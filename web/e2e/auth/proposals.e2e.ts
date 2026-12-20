@@ -26,8 +26,10 @@ describe("sharing settings between machines (#1385)", () => {
     expect(await browser.getUrl()).toContain(FIXTURE_PAGE);
     await $('nav[aria-label="Main"]').$("a=Clusters").click();
     await $(`main a[href="/clusters/${seed.cluster}"]`).click();
-    await $("main .page-head").$("a=Share settings between machines").click();
+    // After adopting, the cluster's next step leads here (ginsys/bronzeward#1541): the machines are adopted and no release uses a fragment.
+    await $('[data-testid="next-step-bar"]').$("a=Split what you imported into shared parts").click();
     await expect($("main h2")).toHaveText("Settings your machines share", { wait: 20_000 });
+    await expect($('[data-testid="proposals-stays"] h3')).toHaveText("What stays on each machine", { wait: 60_000 });
 
     // What the page says first, and that nothing is ticked: Accept is off.
     await expect($('[data-testid="proposals-intro"]')).toHaveText(expect.stringMatching(/^Bronzeward compared the imported configuration of 4 machines of .+ and found settings that repeat\./), { wait: 60_000 });

@@ -4,7 +4,7 @@
 import { describe, expect, test } from "vitest";
 import type { components } from "./api/v1";
 import { readFileSync } from "node:fs";
-import { ADOPTED, badgeOf, chips, clusterBar, machineBar, releaseName, rowStep, showsStrip, titleBadge, type Facts } from "./cluster-state.ts";
+import { ADOPTED, badgeOf, chips, clusterBar, machineBar, releaseName, rowStep, showsStrip, STEPS, titleBadge, type Facts } from "./cluster-state.ts";
 import type { Position } from "./nextstep.tsx";
 
 type S = components["schemas"];
@@ -169,14 +169,28 @@ describe("the next step of a cluster", () => {
     expect(badgeOf({ position: adopted(0, { pendingConvergence: true }), recovery: false }).word).toBe("Adopted");
   });
 
-  test("stage 3: every machine adopted, nothing but the import published", () => {
+  // ginsys/bronzeward#1541: after adopting, the next step leads to the page of settings the machines share.
+  test("stage 3: every machine adopted, nothing but the import published, the next step opens the share page", () => {
     expect(bar(first(all((n) => adopted(n))))).toMatchObject({
       stage: 3,
-      text: "Bronzeward records what each machine runs. Nothing was sent. No release of this cluster uses a fragment yet. What you add is a patch on top of each machine's imported configuration.",
-      action: { to: "/drafts/new?cluster=cl_a", label: "Create draft", needs: ["author"], filled: true },
+      text: "Bronzeward records what each machine runs. Nothing was sent. Split what you imported into shared parts: what several machines repeat becomes a fragment, and the rest stays on each machine. Or create a draft and add a fragment yourself.",
+      action: { to: "/clusters/cl_a/proposals", label: "Split what you imported into shared parts", needs: ["author"], filled: true },
     });
     expect(bar(first(all((n) => adopted(n, { pendingConvergence: true })))).stage).toBe(3);
-    expect(bar(first([upToDate(0)])).text).toMatch(/^No release of this cluster uses a fragment yet/);
+    expect(bar(first(all((n) => adopted(n), 2)))).toMatchObject({ action: { to: "/clusters/cl_a/proposals" } });
+  });
+
+  test("stage 3: one machine has nothing to share with another, so Create draft stays the step and says why", () => {
+    expect(bar(first([upToDate(0)]))).toMatchObject({
+      stage: 3,
+      text: "No release of this cluster uses a fragment yet. What you add is a patch on top of each machine's imported configuration. One machine has nothing to share with another.",
+      action: { to: "/drafts/new?cluster=cl_a", label: "Create draft", needs: ["author"], filled: true },
+    });
+    expect(bar(first([adopted(0)])).text).toMatch(/^Bronzeward records what each machine runs\. Nothing was sent\. No release of this cluster uses a fragment yet/);
+  });
+
+  test("the strip names step 3 for what it now offers, sharing settings", () => {
+    expect(STEPS[2]).toBe("Share settings");
   });
 
   test("stage 4: a draft is open", () => {

@@ -17,9 +17,9 @@ import { type Machine, machineText, openDrafts, sharedAddresses } from "./machin
 import { useClusterContract, useParsed } from "./parsed-document.ts";
 import { codeOf } from "./problems.tsx";
 import {
-  ACCEPTED, acceptBody, COMPARED, confirmation, coversCount, DRAFT_GONE, DRAFTS_OFF, DRAFTS_READING, DRAFTS_UNREAD,draftTitle, forWhom, joined, leftOutWords, MAX_ACCEPTED, machinesWords,
+  ACCEPTED, acceptBody, COMPARED, confirmation, coversCount, DRAFT_GONE, DRAFTS_OFF, DRAFTS_READING, DRAFTS_UNREAD,draftTitle, forWhom, groupRank, leftOutWords, MAX_ACCEPTED, machineRows,
   nameProblems, NAMES_OFF, NAMES_UNREAD, NOTHING_TICKED, nothingToPropose,
-  PROJECTED, PROJECTED_NOTE, refusedWords, SHARED_NOTE, settingCount, settingsWords, STALE_INPUT, TOO_MANY, whyNotOffered, type LeftOut, type Proposal,
+  PROJECTED, PROJECTED_NOTE, refusedWords, SHARED_NOTE, settingCount, settingsWords, STALE_INPUT, STAYS_TITLE, stayWords, TOO_MANY, whyNotOffered, type LeftOut, type MachineRow, type Proposal,
 } from "./proposal-state.ts";
 import { safeText, safeWord } from "./safe.ts";
 import { Action } from "./shell.tsx";
@@ -199,6 +199,43 @@ function Form({ cluster, clusterName, body, machines, drafts, namesRead, draftsR
     return next;
   });
 
+  // The blocks, in the order of the specification: what is common to all machines, to control planes, to workers.
+  const proposalPanel = (p: Proposal) => {
+    const name = named[p.name] ?? p.name;
+    const bad = ticked.has(p.name) ? problems.get(p.name) : undefined;
+    const covers = p.covers.map((c) => c.machine);
+    return (
+      <Panel key={p.name} title={forWhom(p.layer, p.role)} testid="proposal">
+        <p>
+          <label><input type="checkbox" name="proposal" value={p.name} checked={ticked.has(p.name)} onChange={() => toggle(p.name)} disabled={busy} aria-label={`Accept proposal ${shown(p.name)}`} /> Accept this proposal</label>
+        </p>
+        <p>
+          <label>Fragment name{" "}
+            <input name={`name-${p.name}`} value={name} onChange={(e) => setNamed((n) => ({ ...n, [p.name]: e.target.value }))} disabled={busy} aria-invalid={bad !== undefined} {...NO_ASSIST} />
+          </label>
+          {bad !== undefined && <span role="alert"> {bad}</span>}
+        </p>
+        <p>{settingsWords(counts.get(p.name) ?? 0)}.</p>
+        <p data-testid="shared-note">{SHARED_NOTE}</p>
+        <Settings text={p.document} cluster={cluster} label={`Settings of proposal ${shown(p.name)}`} />
+        {namesRead ? <>
+          <p>Machines it covers:</p>
+          <ul data-testid="proposal-covers">{covers.map((m) => <li key={m}><strong>{label(m)}</strong>: {PROJECTED}</li>)}</ul>
+        </> : <p data-testid="proposal-covers-count">{coversCount(covers.length, p.leftOut.length)}</p>}
+        <p data-testid="projected-note">{PROJECTED_NOTE}</p>
+        {p.leftOut.length > 0 && <><p>Left out of this proposal, keeping their own settings:</p><LeftOutList left={p.leftOut} label={label} ofProposal /></>}
+      </Panel>
+    );
+  };
+  // A group that offers no proposal keeps its block, with the reason.
+  const notOfferedPanel = (g: S["ProposalNotOffered"]) => (
+    <Panel key={g.name} title={forWhom(g.layer, g.role)} testid="group-not-offered">
+      <p>{whyNotOffered(g.why)}</p>
+      <LeftOutList left={g.leftOut} label={label} />
+    </Panel>
+  );
+  const rows = machineRows(body, namesRead ? machines.map((m) => m.id) : undefined);
+
   if (done) {
     return (
       <Panel title="Accept" testid="proposals-accepted">
@@ -211,34 +248,11 @@ function Form({ cluster, clusterName, body, machines, drafts, namesRead, draftsR
   const refused = problem === null ? undefined : refusedWords(codeOf(problem), typeof problem.rule === "string" ? problem.rule : undefined, clusterName);
   return (
     <form onSubmit={submit} aria-label="Accept shared settings">
-      {body.proposals.map((p) => {
-        const name = named[p.name] ?? p.name;
-        const bad = ticked.has(p.name) ? problems.get(p.name) : undefined;
-        const covers = p.covers.map((c) => c.machine);
-        const text = p.document;
-        return (
-          <Panel key={p.name} title={`Proposal ${shown(p.name)}`} testid="proposal">
-            <p>
-              <label><input type="checkbox" name="proposal" value={p.name} checked={ticked.has(p.name)} onChange={() => toggle(p.name)} disabled={busy} aria-label={`Accept proposal ${shown(p.name)}`} /> Accept this proposal</label>
-            </p>
-            <p>
-              <label>Fragment name{" "}
-                <input name={`name-${p.name}`} value={name} onChange={(e) => setNamed((n) => ({ ...n, [p.name]: e.target.value }))} disabled={busy} aria-invalid={bad !== undefined} {...NO_ASSIST} />
-              </label>
-              {bad !== undefined && <span role="alert"> {bad}</span>}
-            </p>
-            <p>For {forWhom(p.layer, p.role).toLowerCase()}. {settingsWords(counts.get(p.name) ?? 0)}.</p>
-            <p data-testid="shared-note">{SHARED_NOTE}</p>
-            <Settings text={text} cluster={cluster} label={`Settings of proposal ${shown(p.name)}`} />
-            {namesRead ? <>
-              <p>Machines it covers:</p>
-              <ul data-testid="proposal-covers">{covers.map((m) => <li key={m}><strong>{label(m)}</strong>: {PROJECTED}</li>)}</ul>
-            </> : <p data-testid="proposal-covers-count">{coversCount(covers.length, p.leftOut.length)}</p>}
-            <p data-testid="projected-note">{PROJECTED_NOTE}</p>
-            {p.leftOut.length > 0 && <><p>Left out of this proposal, keeping their own settings:</p><LeftOutList left={p.leftOut} label={label} ofProposal /></>}
-          </Panel>
-        );
+      {[0, 1, 2, 3].flatMap((rank) => {
+        const mine = body.proposals.filter((p) => groupRank(p.layer, p.role) === rank);
+        return mine.length > 0 ? mine.map(proposalPanel) : body.notOffered.filter((g) => groupRank(g.layer, g.role) === rank).map(notOfferedPanel);
       })}
+      <Stays rows={rows} label={label} />
       <Panel title="Accept" label="Accept" testid="proposals-accept">
         {!draftsRead && (
           <>
@@ -319,9 +333,7 @@ export function ProposalsPage({ id }: { id: string }) {
             <p data-testid="proposals-intro">{COMPARED(machines.kind === "ok" ? machines.data.items.length : undefined, clusterName, held.body.proposals.length > 0)}</p>
             {held.body.proposals.length === 0 && <Status testid="proposals-none">{nothingToPropose(held.body.notOffered)}</Status>}
             <Form key={held.read} cluster={id} clusterName={clusterName} body={held.body} machines={machines.kind === "ok" ? machines.data.items : []} drafts={drafts.kind === "ok" ? drafts.data.items : []} namesRead={namesRead} draftsRead={draftsRead} draftsBusy={draftsBusy}
-              readDrafts={() => setListed((n) => n + 1)} again={held.again} stale={stale} made={made} onMade={setMade} gone={gone} fresh={() => setNote(undefined)} />
-            <NotOffered body={held.body} machines={machines.kind === "ok" ? machines.data.items : []} namesRead={namesRead} />
-          </>
+              readDrafts={() => setListed((n) => n + 1)} again={held.again} stale={stale} made={made} onMade={setMade} gone={gone} fresh={() => setNote(undefined)} />          </>
         )
       ) : <>{noMachines}{noDrafts}</>}
       <p><Ref to={`/clusters/${enc(id)}`}>Back to the cluster</Ref></p>
@@ -329,21 +341,27 @@ export function ProposalsPage({ id }: { id: string }) {
   );
 }
 
-// The groups that offer nothing, with their reasons, and the machines left out of every proposal.
-function NotOffered({ body, machines, namesRead }: { body: Body; machines: readonly Machine[]; namesRead: boolean }) {
-  const shared = sharedAddresses(machines);
-  const byId = new Map(machines.map((m) => [m.id, m]));
-  const label = (id: string) => (byId.has(id) ? shown(machineText(byId.get(id)!, shared)) : "a machine");
-  if (body.notOffered.length === 0 && body.leftOut.length === 0) return null;
+// What stays on each machine (ginsys/bronzeward#1541): read only, one row for each machine, from what the server served. A machine
+// that no proposal covers, or that is left out, says why and that all or the rest of its imported configuration stays on it.
+function Stays({ rows, label }: { rows: readonly MachineRow[]; label: (machine: string) => string }) {
+  if (rows.length === 0) return null;
   return (
-    <Panel title="Not offered" testid="proposals-not-offered">
-      {body.notOffered.map((g) => (
-        <div key={g.name}>
-          <p><strong>{forWhom(g.layer, g.role)}</strong>: {whyNotOffered(g.why)}</p>
-          <LeftOutList left={g.leftOut} label={label} />
-        </div>
-      ))}
-      {body.leftOut.length > 0 && <><p>Left out of every proposal, keeping their own settings: {namesRead ? joined(body.leftOut.map((l) => label(l.machine))) : machinesWords(body.leftOut.length)}.</p><LeftOutList left={body.leftOut} label={label} /></>}
+    <Panel title={STAYS_TITLE} testid="proposals-stays">
+      <table aria-label={STAYS_TITLE}>
+        <thead><tr><th scope="col">Machine</th><th scope="col">Shares</th><th scope="col">What stays</th></tr></thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={`${r.machine}${i}`}>
+              <th scope="row">{label(r.machine)}</th>
+              <td>{r.shares.length > 0 ? r.shares.join(", ") : "none"}</td>
+              <td>
+                {r.leftOut.map((l, n) => <p key={`${l.machine}${l.with ?? ""}${n}`}>{leftOutWords(l, (l.differences ?? []).map((d) => safeWord(`${documentWords(d)}, ${placeWords(d.path)}`)))}</p>)}
+                <p>{stayWords(r)}</p>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </Panel>
   );
 }

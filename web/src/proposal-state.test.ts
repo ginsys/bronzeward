@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { acceptBody, confirmation, forWhom, leftOutWords, nameProblems, nothingToPropose, refusedWords, settingCount, settingsWords, whyNotOffered, type Proposal } from "./proposal-state.ts";
+import { acceptBody, confirmation, forWhom, groupRank, leftOutWords, machineRows, nameProblems, nothingToPropose, refusedWords, settingCount, settingsWords, STAYS_TITLE, stayWords, whyNotOffered, type Proposal } from "./proposal-state.ts";
 
 const cases = JSON.parse(readFileSync(new URL("./setting-count-cases.json", import.meta.url), "utf8")) as { cases: { name: string; doc: string; want: number }[] };
 
@@ -16,10 +16,17 @@ describe("words", () => {
     expect(settingsWords(0)).toBe("0 settings");
     expect(settingsWords(14)).toBe("14 settings");
   });
-  it("says whom a proposal is for", () => {
-    expect(forWhom("cluster", null)).toBe("All machines");
-    expect(forWhom("role", "controlplane")).toBe("Control plane machines");
-    expect(forWhom("role", "worker")).toBe("Workers");
+  // ginsys/bronzeward#1541: the three blocks are titled in the owner's words, and come in this order.
+  it("titles each group by what its settings are common to", () => {
+    expect(forWhom("cluster", null)).toBe("Common to all machines");
+    expect(forWhom("role", "controlplane")).toBe("Common to control planes");
+    expect(forWhom("role", "worker")).toBe("Common to workers");
+    expect(STAYS_TITLE).toBe("What stays on each machine");
+  });
+  it("orders the groups: all machines, control planes, workers", () => {
+    const groups = [{ layer: "role", role: "worker" }, { layer: "cluster", role: null }, { layer: "role", role: "controlplane" }] as const;
+    expect([...groups].sort((a, b) => groupRank(a.layer, a.role) - groupRank(b.layer, b.role)).map((g) => forWhom(g.layer, g.role))).toEqual(
+      ["Common to all machines", "Common to control planes", "Common to workers"]);
   });
   it("says each reason a machine is left out, as the table of the specification does", () => {
     const reasons = ["not-readable", "release-waits", "assignment-full", "no-applied", "recovery-mode-active", "not-composed", "unsupported-reference", "key-differs"] as const;
@@ -58,6 +65,43 @@ describe("names", () => {
   it("refuses a name another ticked proposal has, on both", () => {
     const m = nameProblems([p("a", "same"), p("b", "same"), p("c", "other")]);
     expect([...m.keys()].sort()).toEqual(["a", "b"]);
+  });
+});
+
+// What stays on each machine: read only, from what the server served and nothing computed (ginsys/bronzeward#1541).
+describe("what stays on each machine", () => {
+  const covers = (...machines: string[]) => machines.map((machine) => ({ machine, verdict: "same" as const }));
+  const all: Proposal = { name: "shared-settings", layer: "cluster", role: null, document: "a: 1\n", covers: covers("cp", "w1", "w2"), leftOut: [{ machine: "w3", verdict: "not-same", differences: [] }] };
+  const workers: Proposal = { name: "worker-settings", layer: "role", role: "worker", document: "b: 2\n", covers: covers("w1", "w2"), leftOut: [] };
+  const body = {
+    proposals: [workers, all],
+    leftOut: [{ machine: "w4", reason: "no-applied" as const }],
+    notOffered: [{ name: "controlplane-settings", layer: "role" as const, role: "controlplane" as const, why: "one-machine" as const, leftOut: [] }],
+  };
+  it("lists, for each machine, the groups whose proposals cover it, in the order of the blocks", () => {
+    const rows = machineRows(body, ["cp", "w1", "w2", "w3", "w4", "w5"]);
+    expect(rows.map((r) => [r.machine, r.shares])).toEqual([
+      ["cp", ["Common to all machines"]],
+      ["w1", ["Common to all machines", "Common to workers"]],
+      ["w2", ["Common to all machines", "Common to workers"]],
+      ["w3", []],
+      ["w4", []],
+      ["w5", []],
+    ]);
+  });
+  it("keeps each reason a machine is left out, whether of one proposal or of every one", () => {
+    const rows = machineRows(body, ["w3", "w4", "w5"]);
+    expect(rows[0]!.leftOut.map((l) => l.verdict)).toEqual(["not-same"]);
+    expect(rows[1]!.leftOut.map((l) => l.reason)).toEqual(["no-applied"]);
+    expect(rows[2]!.leftOut).toEqual([]);
+  });
+  it("names the machines the answer names where the machine list could not be read, once each, in the order first met", () => {
+    expect(machineRows(body, undefined).map((r) => r.machine)).toEqual(["cp", "w1", "w2", "w3", "w4"]);
+  });
+  it("says in words what a row leaves on the machine", () => {
+    expect(stayWords({ machine: "w1", shares: ["Common to all machines"], leftOut: [] })).toBe("Everything else in its imported configuration stays on the machine.");
+    expect(stayWords({ machine: "w4", shares: [], leftOut: [{ machine: "w4", reason: "no-applied" }] })).toBe("All of its imported configuration stays on the machine.");
+    expect(stayWords({ machine: "w5", shares: [], leftOut: [] })).toBe("No proposal covers this machine. All of its imported configuration stays on the machine.");
   });
 });
 

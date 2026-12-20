@@ -216,7 +216,7 @@ describe("the cluster page", () => {
   test("draws the strip, the next step, one badge per machine and the note last", async () => {
     serve(10);
     await mount(h(ClusterItem, { id: CL }));
-    expect(box.querySelector('[data-testid="path"] [aria-current="step"]')?.textContent).toBe("3. First fragment");
+    expect(box.querySelector('[data-testid="path"] [aria-current="step"]')?.textContent).toBe("3. Share settings");
     expect(box.querySelector('[data-testid="next-step-bar"]')?.textContent).toContain("Add a fragment");
     expect(box.querySelectorAll('[data-testid="cluster-state"] .state')).toHaveLength(1);
     expect(box.querySelectorAll("tbody .state")).toHaveLength(10);
@@ -268,6 +268,43 @@ describe("the cluster page", () => {
       expect(link()?.tagName).toBe("BUTTON");
       expect((link() as HTMLButtonElement).disabled).toBe(true);
       expect(box.textContent).toContain("needs author");
+    });
+  });
+
+  // ginsys/bronzeward#1541: where the machines are adopted and no draft is open, the next step is the way to the share page.
+  describe("after adopting, the next step leads to the settings the machines share", () => {
+    const toProposals = () => [...box.querySelectorAll("a")].filter((a) => a.getAttribute("href") === `/clusters/${CL}/proposals`);
+    const noOpenDraft = (count: number) => {
+      serve(count);
+      served["/drafts"] = { items: [draft("drf_one", "Onboard orchard", "published")] };
+    };
+    test("the bar's button opens the share page, the strip names the step, and the page's header offers no second link to it", async () => {
+      noOpenDraft(2);
+      await mount(h(ClusterItem, { id: CL }));
+      expect(box.querySelector('[data-testid="path"] [aria-current="step"]')?.textContent).toBe("3. Share settings");
+      const bar = box.querySelector('[data-testid="next-step-bar"]')!;
+      expect(bar.querySelector("a")?.textContent).toBe("Split what you imported into shared parts");
+      expect(bar.querySelector("a")?.getAttribute("href")).toBe(`/clusters/${CL}/proposals`);
+      expect(bar.textContent).toContain("Or create a draft and add a fragment yourself.");
+      expect(toProposals()).toHaveLength(1);
+      // Create draft stays the second choice, in the page's own list of drafts.
+      expect([...box.querySelectorAll("button")].some((b) => b.textContent === "Create draft")).toBe(true);
+    });
+    test("is off with its reason for a person without author", async () => {
+      noOpenDraft(2);
+      await mount(h(ClusterItem, { id: CL }), ["viewer"]);
+      const bar = box.querySelector('[data-testid="next-step-bar"]')!;
+      expect(bar.querySelector("a")).toBeNull();
+      expect(bar.textContent).toContain("Split what you imported into shared parts");
+      expect(bar.textContent).toContain("Needs author");
+    });
+    test("one machine has nothing to share with another: the bar says so and keeps Create draft", async () => {
+      noOpenDraft(1);
+      await mount(h(ClusterItem, { id: CL }));
+      const bar = box.querySelector('[data-testid="next-step-bar"]')!;
+      expect(bar.textContent).toContain("One machine has nothing to share with another.");
+      expect(bar.querySelector("a")?.textContent).toBe("Create draft");
+      expect(toProposals()).toHaveLength(0);
     });
   });
 

@@ -129,9 +129,11 @@ describe("the page as it opens", () => {
     await mount();
     const panels = [...box.querySelectorAll('[data-testid="proposal"]')];
     expect(panels).toHaveLength(2);
-    expect(panels[0]!.textContent).toContain("Proposal shared-settings");
-    expect(panels[0]!.textContent).toContain("For all machines. 2 settings.");
-    expect(panels[1]!.textContent).toContain("For workers. 2 settings.");
+    expect(panels[0]!.querySelector("h3")!.textContent).toBe("Common to all machines");
+    expect(box1("name-shared-settings").value).toBe("shared-settings");
+    expect(panels[0]!.textContent).toContain("2 settings.");
+    expect(panels[1]!.querySelector("h3")!.textContent).toBe("Common to workers");
+    expect(panels[1]!.textContent).toContain("2 settings.");
     expect(panels[0]!.querySelector('[data-testid="proposal-covers"]')!.textContent).toBe(["cp-1", "cp-2", "worker-1", "worker-2"].map((n) => `${n}: Projected: the same configuration as the release applied to it.`).join(""));
     expect(panels[0]!.querySelector('[data-testid="shared-note"]')!.textContent).toMatch(/^Accepting makes these settings a fragment, which everyone who can read fragments can read\./);
     expect(panels[0]!.querySelector('[data-testid="projected-note"]')!.textContent).toMatch(/^Projected means Bronzeward compared the texts as the proposal would leave them/);
@@ -146,8 +148,39 @@ describe("the page as it opens", () => {
     await mount();
     const left = box.querySelector('[data-testid="proposal-left-out"]')!.textContent!;
     expect(left).toBe("worker-3: This machine would get different settings: the machine configuration document, machine › sysctls.");
-    expect(text("proposals-not-offered")).toContain("Control plane machines: No setting is shared");
-    expect(text("proposals-not-offered")).toContain("This machine has no applied configuration yet.");
+    expect(text("group-not-offered")).toContain("No setting is shared");
+    expect(text("proposals-stays")).toContain("This machine has no applied configuration yet.");
+  });
+  // ginsys/bronzeward#1541: four blocks, in the owner's words and order, each with the machines it covers.
+  test("shows four blocks in order: common to all machines, to control planes, to workers, and what stays on each machine", async () => {
+    await mount();
+    const blocks = [...box.querySelectorAll('[data-testid="proposal"], [data-testid="group-not-offered"], [data-testid="proposals-stays"]')];
+    expect(blocks.map((b) => b.querySelector("h3")!.textContent)).toEqual(["Common to all machines", "Common to control planes", "Common to workers", "What stays on each machine"]);
+    // The group with no proposal says why and covers no machine; the others name the machines they cover.
+    expect(blocks[1]!.textContent).toContain("No setting is shared");
+    expect(blocks[0]!.querySelector('[data-testid="proposal-covers"]')!.textContent).toContain("cp-1");
+    expect(blocks[2]!.querySelector('[data-testid="proposal-covers"]')!.textContent).toMatch(/^worker-1: .*worker-2: /);
+  });
+  test("what stays on each machine is read only, one row for each machine of the cluster, from what the server served", async () => {
+    await mount();
+    const stays = box.querySelector('[data-testid="proposals-stays"]')!;
+    expect(stays.querySelector("input, button, textarea")).toBeNull();
+    const rows = [...stays.querySelectorAll("tbody tr")].map((r) => [...r.children].map((c) => c.textContent));
+    expect(rows.map((r) => r[0])).toEqual(["cp-1", "cp-2", "worker-1", "worker-2", "worker-3"]);
+    expect(rows[0]![1]).toBe("Common to all machines");
+    expect(rows[2]![1]).toBe("Common to all machines, Common to workers");
+    expect(rows[2]![2]).toBe("Everything else in its imported configuration stays on the machine.");
+    expect(rows[4]![1]).toBe("none");
+    expect(rows[4]![2]).toContain("This machine has no applied configuration yet.");
+    expect(rows[4]![2]).toContain("All of its imported configuration stays on the machine.");
+  });
+  test("with the machine names unread the fourth block still says what stays, and names no machine", async () => {
+    delete served[`/machines?cluster=${CL}`];
+    await mount();
+    const stays = box.querySelector('[data-testid="proposals-stays"]')!;
+    expect(stays.querySelectorAll("tbody tr").length).toBeGreaterThan(0);
+    expect(stays.textContent).not.toMatch(/\b(mch|cl|drf)_[a-z0-9]{20,}/);
+    expect(stays.textContent).toContain("a machine");
   });
   test("shows no identifier of a machine, a cluster or a draft", async () => {
     await mount();

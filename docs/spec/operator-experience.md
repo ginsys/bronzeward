@@ -2148,13 +2148,25 @@ synthetic.
 
 #### Where a person meets it
 
-- A cluster's page links **Share settings between machines** once two of its machines have a release
-  applied, which opens `/clusters/{id}/proposals`. The page offers the link from that plain fact and the
-  server judges the rest: a cluster whose machines share nothing says so. A machine's page does not offer it.
-- `bronzewardctl proposal list`, `show` and `accept` do the same three acts.
+- **After adopting**, the cluster page's next step is **Split what you imported into shared parts**
+  ([ginsys/bronzeward#1541](https://github.com/ginsys/bronzeward/issues/1541)). It shows where every machine
+  is adopted or up to date, no release of the cluster uses a fragment and no draft is open, and it opens
+  `/clusters/{id}/proposals`. The bar says that what several machines repeat becomes a fragment, that the
+  rest stays on each machine, and "Or create a draft and add a fragment yourself."; **Create draft** stays
+  available as the second choice, in the page's list of drafts. The bar's button is `author`, as the link
+  is. A cluster of one machine keeps **Create draft** as its next step and says "One machine has nothing to
+  share with another."
+- A cluster's page also links **Share settings between machines** once two of its machines have a release
+  applied, which opens the same page. The page offers the link from that plain fact and the
+  server judges the rest: a cluster whose machines share nothing says so. Where the next step already
+  opens the page, the header has no second link to it. A machine's page does not offer it.
+- `bronzewardctl proposal list`, `show` and `accept` do the same three acts, in their own words: the
+  command keeps its titles ("all machines", "control plane machines", "workers"), and the blocks below are
+  the console's.
 
-Not taken: a top-level entry in the navigation, and a place in the first-time strip of the cluster
-page, whose stages are unchanged ([console pages §4](../design/console-pages.md)).
+Not taken: a top-level entry in the navigation, and a stage of its own in the first-time strip: the strip
+keeps its six stages, and the third reads **Share settings** where it read "First fragment"
+([console pages §4](../design/console-pages.md)).
 
 #### Roles
 
@@ -2170,8 +2182,11 @@ The page is titled "Settings your machines share". It says, in this order:
 1. "Bronzeward compared the imported configuration of 5 machines of lab-a and found settings that repeat.
    Each proposal below moves them into a fragment and takes them out of those machines' imported
    configuration. Nothing changes until you accept, publish and apply."
-2. For each proposal: its name, which a person may change before accepting; whom it is for ("All
-   machines" or "Control plane machines" or "Workers"); how many settings it moves, which the two clients
+2. Three blocks, in this order, each titled by what its settings are common to: **Common to all
+   machines**, **Common to control planes** and **Common to workers**. A block holds the proposal of its
+   group, or, where the group offers none, the reason (below), so the person sees every group; a cluster
+   with no worker has no workers block. For each proposal: its name, which a person may change before
+   accepting; how many settings it moves, which the two clients
    count alike from the proposal's text (each scalar value of every document of the text once, each item of a list once, an empty mapping
    or list none; both are tested on `web/src/setting-count-cases.json`, and the count decides nothing); the settings
    themselves, as parsed fields and, on **Show raw text**, as text, with the rules of
@@ -2184,8 +2199,17 @@ The page is titled "Settings your machines share". It says, in this order:
 4. Beside the settings, always: "Accepting makes these settings a fragment, which everyone who can read
    fragments can read. A secret that nobody marked and that Talos does not mark is shared with them.
    Read the settings first."
-5. The machines left out of a proposal or of every proposal, each with its reason, as below. A machine
+5. The machines left out of a proposal, each with its reason, as below. A machine
    left out keeps its own settings.
+6. A fourth block, **What stays on each machine**, read only, with no control: a row for each machine of the
+   cluster with the blocks whose proposals cover it ("none" where no proposal does), each reason it is left
+   out, and what that leaves: "Everything else in its imported configuration stays on the machine." where a
+   proposal covers it, "All of its imported configuration stays on the machine." where it is left out, and
+   "No proposal covers this machine. All of its imported configuration stays on the machine." where
+   nothing names it. The block is built only from what the server served (the proposals' covers, their left
+   out machines, and the groups that offer none). It counts nothing and shows no settings: what is left of
+   each machine is not served, and a count of it belongs to a later change
+   ([ginsys/bronzeward#1541](https://github.com/ginsys/bronzeward/issues/1541)).
 
 | Left out because | Said to the person |
 | --- | --- |
@@ -2202,10 +2226,10 @@ The page is titled "Settings your machines share". It says, in this order:
 The proposals route of API revision 39 does not return `renderer` (its reasons are the other eight); both
 clients still word it, so a later server that does is not shown as an unknown reason.
 
-A group that offers nothing says why, with its left out machines listed as above: "Only one machine" for
+A group that offers nothing says why in its own block, with its left out machines listed as above: "Only one machine" for
 `one-machine`, "No setting is shared" for `nothing-common`, "Too large for one fragment" for `too-large`,
 "Fewer than two machines could be compared as the same" for `none-covered`. With no proposal at all the
-page lists those reasons by group and says "Nothing can be proposed now."; only when every group is
+page lists those reasons in the blocks of their groups and says "Nothing can be proposed now."; only when every group is
 `nothing-common` or `one-machine` it says "No setting repeats on enough machines." No identifier is shown
 to a person: a proposal is its name, a machine its name or hostname.
 
@@ -2246,9 +2270,21 @@ and says that running `accept` again picks up the empty draft if it was made, an
 offers the cluster's empty draft where there is one by then.
 
 After the answer the page says "Accepted. Publish the draft to continue." and links the draft, where the
-next step is the one every draft shows ([console pages §5.9](../design/console-pages.md)). Asking the
-check for each covered machine after publishing is the check's own client, which is not specified here
-([ginsys/bronzeward#1373](https://github.com/ginsys/bronzeward/issues/1373)).
+next step is the one every draft shows ([console pages §5.9](../design/console-pages.md)).
+
+#### Checking after publishing
+
+The release page has a panel **Same as what is applied?** with one button, **Check every machine**
+([ginsys/bronzeward#1541](https://github.com/ginsys/bronzeward/issues/1541)). One press sends the
+per-machine check of [ginsys/bronzeward#1373](https://github.com/ginsys/bronzeward/issues/1373) once for
+each machine of the release, at most three at a time, as reads: no body, no idempotency key, no epoch
+header, no repeat. A table names each machine with its answer: "Same", "Not the same" with the number of
+places and the places, "Cannot tell" with the reason in words (for a machine with nothing applied, "nothing
+has been applied to this machine yet."), or **Not read** with the failure where a read failed or was not
+answered. The sentence under it says "3 of 3 machines are the same as the applied configuration." with the
+number that are not the same, that could not be told and that were not read; it never says all are the
+same unless every answer was read. The sentence that same is about the texts shows once. **Check again**
+asks every machine again. The check needs `viewer`; it changes nothing.
 
 **The command.**
 
@@ -2334,7 +2370,7 @@ so the page reads every page of both. It reads one position per machine
 ([#1352](https://github.com/ginsys/bronzeward/issues/1352), which replaces the content decided with
 [#951](https://github.com/ginsys/bronzeward/issues/951), [§12](#12-alternatives-and-recommendations) C7). It shows no
 identifier. In order: the cluster's name with one state badge, the worst of its machines'; while at most one release
-of the cluster uses a fragment, a strip of the six steps of its first time (Connect, Adopt, First fragment, Publish,
+of the cluster uses a fragment, a strip of the six steps of its first time (Connect, Adopt, Share settings, Publish,
 Apply, Up to date); one next step, a sentence with at most one button; the machines, with one badge each, the counts
 as filters over them (so the counts add up to the machines), the release applied and each machine's own next step;
 the open drafts by name and what each holds; the Kubernetes endpoint and the contract; and, to a `warden` only, the

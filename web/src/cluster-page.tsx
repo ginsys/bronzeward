@@ -244,9 +244,11 @@ export function ClusterItem({ id }: { id: string }) {
     : undefined;
   const state = facts && titleBadge(facts);
   const bar = facts && (lack === undefined ? clusterBar(facts) : listsNotRead(lack));
+  // The next step after adopting opens the same page: the header then offers no second link to it (one button for one place).
+  const share = facts !== undefined && appliedCount(facts) >= 2 && bar?.action?.to !== proposalsPath(d.id);
   return (
     <>
-      <PageHead heading={d.name} where={inSection("/clusters")} actions={<>{facts !== undefined && appliedCount(facts) >= 2 && <ShareLink cluster={d.id} />}<Ref to={ruleListPath(d.id)} button="outline">{RULES_LINK}</Ref></>}>
+      <PageHead heading={d.name} where={inSection("/clusters")} actions={<>{share && <ShareLink cluster={d.id} />}<Ref to={ruleListPath(d.id)} button="outline">{RULES_LINK}</Ref></>}>
         {state !== undefined && <p data-testid="cluster-state"><StateBadge of={state} /></p>}
       </PageHead>
       {facts !== undefined && lack === undefined && facts.machines.length > 0 && showsStrip(facts.releases, d.id) && <PathStrip stage={bar?.stage} />}

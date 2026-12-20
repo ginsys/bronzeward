@@ -4,7 +4,7 @@
 // no idempotency key, no epoch header, once, with bounds that outlast the server's own 60 s deadline. Nothing here is a
 // confirmation. No identifier is shown: documents are named by kind and name, places by the keys that lead to them.
 
-import { useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import type { components } from "./api/v1";
 import { type Load, settledPost, useReads, usePending } from "./list.tsx";
 import { Action } from "./shell.tsx";
@@ -85,6 +85,99 @@ export function ComparePanel({ release, machine, cluster }: { release: string; m
       <p>Asks whether this release composes the same configuration as the one applied to the machine. It reads the stored texts only and opens no secret.</p>
       <p><Action label={load === undefined ? "Compare with the applied configuration" : "Compare again"} needs={["viewer"]} scope={{ cluster }} variant="secondary" busy={running} onClick={ask} /></p>
       {load?.kind === "ok" ? <Verdict b={load.data} /> : <div data-testid="compare-pending">{pending}</div>}
+    </Panel>
+  );
+}
+
+// The same check for every machine of a release (ginsys/bronzeward#1541): one press asks the per-machine check once for each machine,
+// at most CHECK_AT_ONCE at a time, and a table says each machine's answer. A machine whose read fails says it was not read, and the
+// summary never says all are the same unless every answer was read.
+const CHECK_AT_ONCE = 3;
+
+// Asks each id once, at most `limit` at a time; `answer` gets each id's answer, or undefined where the ask threw.
+export async function checkAll<T>(ids: readonly string[], ask: (id: string) => Promise<T | undefined>, limit: number, answer: (id: string, got: T | undefined) => void): Promise<void> {
+  let next = 0;
+  const lane = async () => {
+    while (next < ids.length) {
+      const id = ids[next++]!;
+      let got: T | undefined;
+      try {
+        got = await ask(id);
+      } catch {
+        got = undefined;
+      }
+      answer(id, got);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, ids.length) }, lane));
+}
+
+type Answer = Load<Equivalence> | undefined;
+const read = (a: Answer): Equivalence | undefined => (a?.kind === "ok" ? a.data : undefined);
+const count = (n: number, one: string, many: string) => (n === 1 ? one : many);
+
+// "2 of 3 machines are the same as the applied configuration. 1 is not the same. 1 could not be told. 1 was not read."
+export function checkSummary(answers: readonly Answer[]): string {
+  const got = answers.map(read);
+  const same = got.filter((b) => b?.verdict === "same").length;
+  const differ = got.filter((b) => b?.verdict === "not-same").length;
+  const unsure = got.filter((b) => b?.verdict === "cannot-decide").length;
+  const unread = got.filter((b) => b === undefined).length;
+  return [
+    `${same} of ${answers.length} machines are the same as the applied configuration.`,
+    differ > 0 && `${differ} ${count(differ, "is", "are")} not the same.`,
+    unsure > 0 && `${unsure} could not be told.`,
+    unread > 0 && `${unread} ${count(unread, "was", "were")} not read.`,
+  ].filter((s) => s !== false).join(" ");
+}
+
+function Row({ name, answer, failure }: { name: ReactNode; answer: Answer | "waiting"; failure: (res: never) => ReactNode }) {
+  const b = answer === "waiting" ? undefined : read(answer);
+  let cell: ReactNode;
+  if (answer === "waiting") cell = "Checking";
+  else if (b === undefined) cell = <><strong>Not read</strong>{answer !== undefined && answer.kind !== "loading" && answer.kind !== "discarded" && failure(answer as never)}</>;
+  else if (b.verdict === "same") cell = "Same";
+  else if (b.verdict === "not-same") {
+    const places = (b.differences ?? []).map((d) => safeWord(`${documentWords(d)}, ${placeWords(d.path)}`));
+    cell = `Not the same: ${places.length} ${count(places.length, "place", "places")}. ${places.join("; ")}.`;
+  } else cell = `Cannot tell: ${b.reason === undefined ? "no reason was given." : (REASON_WORDS[b.reason] ?? "the server gave a reason this console does not know.")}`;
+  return <tr><th scope="row">{name}</th><td>{cell}</td></tr>;
+}
+
+// `machines` are the release's machines; `name` words one of them, never by identifier.
+export function ReleaseCheck({ release, machines, cluster, name }: { release: string; machines: readonly string[]; cluster: string; name: (machine: string) => ReactNode }) {
+  const reads = useReads();
+  const [answers, setAnswers] = useState<Record<string, Answer>>();
+  const [running, setRunning] = useState(false);
+  const run = useRef(0);
+  if (machines.length === 0) return null;
+  const ask = () => {
+    const mine = ++run.current;
+    setAnswers({});
+    setRunning(true);
+    void checkAll(machines, (m) => settledPost<Equivalence>(reads, `/releases/${enc(release)}/machines/${enc(m)}/equivalence-checks`), CHECK_AT_ONCE, (m, got) => {
+      if (run.current === mine) setAnswers((was) => ({ ...was, [m]: got }));
+    }).then(() => run.current === mine && setRunning(false));
+  };
+  const done = answers !== undefined && !running;
+  return (
+    <Panel title="Same as what is applied?">
+      <p>Asks, for each machine of this release, whether the release composes the same configuration as the one applied to it. It reads the stored texts only and opens no secret.</p>
+      <p><Action label={answers === undefined ? "Check every machine" : "Check again"} needs={["viewer"]} scope={{ cluster }} variant="secondary" busy={running} onClick={ask} /></p>
+      {answers !== undefined && (
+        <div data-testid="check-all">
+          <table>
+            <thead><tr><th scope="col">Machine</th><th scope="col">Answer</th></tr></thead>
+            <tbody>{machines.map((m) => <Row key={m} name={name(m)} answer={m in answers ? answers[m] : "waiting"} failure={reads.failure as never} />)}</tbody>
+          </table>
+        </div>
+      )}
+      {done && (
+        <>
+          <p data-testid="check-all-summary">{checkSummary(machines.map((m) => answers[m]))}</p>
+          <p data-testid="compare-note">{SAME_IS_ABOUT_TEXTS}</p>
+        </>
+      )}
     </Panel>
   );
 }

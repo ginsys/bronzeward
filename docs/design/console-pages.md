@@ -244,7 +244,7 @@ machine page gets the same line for its machine.
 | --- | --- | --- |
 | 1. Connected, imports running | "n of m imports are stored. The rest are still reading." | the import that waits |
 | 2. Imported, not managed | "Bronzeward holds the configuration of all 10 machines in the draft “Onboard orchard”. Adopting records what each machine runs as its starting point. Nothing is sent to a machine." | **Review and adopt**, then on the draft **Adopt these machines** |
-| 3. Adopted | "Bronzeward records what each machine runs. Nothing was sent. No release of this cluster uses a fragment yet. What you add is a patch on top of each machine's imported configuration." | **Create draft** (**New fragment** once row 6 of section 9 lands) |
+| 3. Adopted (the strip names it **Share settings**) | "Bronzeward records what each machine runs. Nothing was sent. Split what you imported into shared parts: what several machines repeat becomes a fragment, and the rest stays on each machine. Or create a draft and add a fragment yourself." With one machine: "Bronzeward records what each machine runs. Nothing was sent. No release of this cluster uses a fragment yet. What you add is a patch on top of each machine's imported configuration. One machine has nothing to share with another." | **Split what you imported into shared parts**, which opens the proposals page (§5.11 of the operator experience specification); with one machine **Create draft** (**New fragment** once row 6 of section 9 lands). **Create draft** stays the second choice in the page's list of drafts |
 | 4. Draft open | "Add a fragment and give it to the machines that should get it, then publish. Publishing sends nothing to a machine." | on the draft: **Add fragment**, **Add assignment**, then **Publish this draft** |
 | 5. Released, not applied | "Read what each machine would receive, then apply. Nothing reaches a machine until a plan is approved." | **Apply to machines** |
 | 6. Up to date | "On all 10 machines the applied configuration matches the selected release's, and no change made on a machine is open. Nothing is left to do." | nothing |
@@ -333,11 +333,13 @@ Two things the apply step must say before the first press:
 - A control-plane machine carries the warning the apply page already has.
 
 After stage 6 the bar reports what is new: "2 machines were changed on the machine: adopt or revert" or "1 plan waits
-for approval". Turning the imported configuration into fragments is offered by a link in the page's header, **Share
-settings between machines**, once two of the cluster's machines have a release applied; it opens the proposals of
-shared fragments ([ginsys/bronzeward#919](https://github.com/ginsys/bronzeward/issues/919),
-[operator experience §5.11](../spec/operator-experience.md#511-sharing-settings-between-machines)). The link is not
-part of the strip, whose stages are unchanged, and a person without `author` sees it off with "needs author".
+for approval". Turning the imported configuration into fragments is what stage 3 leads to after adopting
+([ginsys/bronzeward#1541](https://github.com/ginsys/bronzeward/issues/1541)), and a link in the page's header,
+**Share settings between machines**, offers the same page once two of the cluster's machines have a release applied; it
+opens the proposals of shared fragments ([ginsys/bronzeward#919](https://github.com/ginsys/bronzeward/issues/919),
+[operator experience §5.11](../spec/operator-experience.md#511-sharing-settings-between-machines)). The header has
+no link where the bar already opens that page, the strip keeps its six stages (the third reads **Share settings**), and a
+person without `author` sees the bar's button and the link off with "needs author".
 
 **Reads, no new route, and their cost.** For ten machines the new cluster page sends a warden **15 requests** while
 there are at most 50 drafts and 50 releases (14 to anyone else, who is asked nothing about Talos access): the cluster,
@@ -639,10 +641,15 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   that wait by name and the applied ones
   grouped (each with "Read it" and hostname in the opened list); Built from (name, kind, revision number); Details
   (draft, who, versions).
-- **Actions:** Apply to machines (publisher shows, warden applies).
+- **Actions:** Apply to machines (publisher shows, warden applies). **Check every machine**, in the panel **Same as what
+  is applied?** under Machines, for a `viewer`: one press asks the per-machine equivalence check for every machine of
+  the release, at most three at a time, and a table names each machine with its answer ("Same", "Not the same" with its
+  places, "Cannot tell" with the reason, or "Not read" with the failure), under a sentence that counts them and never
+  says all are the same unless every answer was read ([ginsys/bronzeward#1541](https://github.com/ginsys/bronzeward/issues/1541),
+  [operator experience §5.11](../spec/operator-experience.md#511-sharing-settings-between-machines)).
 - **Wrong today:** an Identifier row, "Publication observation" column, source revisions by date or identifier.
   **[model]**
-- **Built (part B of row 2), and where it differs from the text above.** The panels are Machines, Built from and Details,
+- **Built (part B of row 2), and where it differs from the text above.** The panels are Machines, Same as what is applied?, Built from and Details,
   with the note under them. Machines lists every machine by name but the applied, nothing-to-apply and replaced ones,
   which are in a closed disclosure with their hostname or where it comes from. "Read it" is named "Read it: rendered
   configuration of" the machine. The Publication observation and Mode columns and the Publication row are gone. The
