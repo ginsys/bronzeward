@@ -89,8 +89,8 @@ profiles" only, because a revision does not carry the identifier of the object i
 outside the shell, and the Not found page, have no line.
 
 **A button that approves what is shown stands after it**, never above: Approve at the end of the change it approves,
-Publish at the end of the draft's entries. The next-step bar then says "Read the change below, then approve it" and
-carries no button. Where a plan's change cannot be shown, whatever the cause, nothing is left to read below: the bar says
+Publish on the draft's Publish step, after what it publishes (ginsys/bronzeward#1542). On an apply plan the next-step bar
+then says "Read the change below, then approve it" and carries no button; the draft's bar carries links, never a button that writes. Where a plan's change cannot be shown, whatever the cause, nothing is left to read below: the bar says
 so, and that a warden decides whether to approve the plan without the change, or cancels it (§5.14), except a proposed
 first apply that meets the conditions of the first-apply words (§5.14), which keeps its own. Where the server names the
 cause (`withheldReason`), the bar says that cause (§4). This holds even when

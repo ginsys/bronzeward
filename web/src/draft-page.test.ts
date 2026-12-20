@@ -924,6 +924,12 @@ describe("the Publish step says nothing is left only of what was read (ginsys/br
     await shownAt("published", PUBLISH_STEP);
     expect(box.textContent).not.toContain(NOTHING);
   });
+  test("a published draft whose release list names none says so, and no machine position was read: it claims nothing", async () => {
+    served["/releases"] = { items: [], next: undefined };
+    await shownAt("published", PUBLISH_STEP);
+    expect(box.textContent).toContain("No release of this draft was found.");
+    expect(box.textContent).not.toContain(NOTHING);
+  });
   test("a published draft whose machines are all adopted says nothing is left", async () => {
     await shownAt("published", PUBLISH_STEP);
     expect(box.textContent).toContain(NOTHING);
