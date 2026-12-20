@@ -19,18 +19,19 @@ import (
 // ruleSeen is a standing approval rule as a client reads it (persistence-api.md §10.3.3), decoded
 // by member name.
 type ruleSeen struct {
-	ID         string   `json:"id"`
-	Cluster    string   `json:"cluster"`
-	Operation  string   `json:"operation"`
-	Content    []string `json:"content"`
-	AllWorkers bool     `json:"allWorkers"`
-	Machines   []string `json:"machines"`
-	Reason     string   `json:"reason"`
-	Author     string   `json:"author"`
-	Role       string   `json:"role"`
-	Epoch      string   `json:"epoch"`
-	Act        string   `json:"act"`
-	State      string   `json:"state"`
+	ID         string          `json:"id"`
+	Cluster    string          `json:"cluster"`
+	Operation  string          `json:"operation"`
+	Content    []string        `json:"content"`
+	AllWorkers bool            `json:"allWorkers"`
+	Machines   []string        `json:"machines"`
+	Reason     string          `json:"reason"`
+	Author     string          `json:"author"`
+	Role       string          `json:"role"`
+	Epoch      string          `json:"epoch"`
+	Act        string          `json:"act"`
+	State      string          `json:"state"`
+	Window     *ruleWindowSeen `json:"window"`
 	At         time.Time
 	ExpiresAt  time.Time
 	End        *struct {

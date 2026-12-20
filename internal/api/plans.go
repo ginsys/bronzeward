@@ -220,36 +220,40 @@ type planApplyWindow struct {
 // AwaitsApplyStart is true while a person's approval waits for it. The expected digest it binds is
 // never answered (§9.1).
 type planBody struct {
-	ID                          string            `json:"id"`
-	Revision                    int64             `json:"revision"`
-	State                       string            `json:"state"`
-	CommittedOperation          *string           `json:"committedOperation"`
-	Approval                    *string           `json:"approval"`
-	ApplyStart                  *planApplyStarted `json:"applyStart"`
-	AwaitsApplyStart            bool              `json:"awaitsApplyStart"`
-	Cluster                     string            `json:"cluster"`
-	Machine                     string            `json:"machine"`
-	Release                     string            `json:"release"`
-	Operation                   string            `json:"operation"`
-	Mode                        *string           `json:"mode"`
-	AssignmentRevision          string            `json:"assignmentRevision"`
-	DesiredRelease              *string           `json:"desiredRelease"`
-	BaselineRevision            *int64            `json:"baselineRevision"`
-	DriftRecord                 *int64            `json:"driftRecord"`
-	Route                       string            `json:"route"`
-	MaxObservationAgeSeconds    int64             `json:"maxObservationAgeSeconds"`
-	CheckValiditySeconds        int64             `json:"checkValiditySeconds"`
-	TransportDeadlineSeconds    *int64            `json:"transportDeadlineSeconds"`
-	VerificationDeadlineSeconds *int64            `json:"verificationDeadlineSeconds"`
-	MaxAttempts                 *int64            `json:"maxAttempts"`
-	RolloutLimit                int               `json:"rolloutLimit"`
-	ApprovalPolicy              string            `json:"approvalPolicy"`
-	CreatedBy                   planCreator       `json:"createdBy"`
-	Epoch                       string            `json:"epoch"`
-	TimelineRevision            int64             `json:"timelineRevision"`
-	CreatedAt                   time.Time         `json:"createdAt"`
-	ExpiresAt                   time.Time         `json:"expiresAt"`
-	Evidence                    planEvidence      `json:"evidence"`
+	ID                 string            `json:"id"`
+	Revision           int64             `json:"revision"`
+	State              string            `json:"state"`
+	CommittedOperation *string           `json:"committedOperation"`
+	Approval           *string           `json:"approval"`
+	ApplyStart         *planApplyStarted `json:"applyStart"`
+	AwaitsApplyStart   bool              `json:"awaitsApplyStart"`
+	// ApplyWindow is the window a rule's approval sends the plan in, the occurrence open now or the next to
+	// open; null for a plan no windowed rule approved, and for one that no longer reads approved. A person's
+	// approval gives its window with its start (ApplyStart.Window).
+	ApplyWindow                 *planApplyWindow `json:"applyWindow"`
+	Cluster                     string           `json:"cluster"`
+	Machine                     string           `json:"machine"`
+	Release                     string           `json:"release"`
+	Operation                   string           `json:"operation"`
+	Mode                        *string          `json:"mode"`
+	AssignmentRevision          string           `json:"assignmentRevision"`
+	DesiredRelease              *string          `json:"desiredRelease"`
+	BaselineRevision            *int64           `json:"baselineRevision"`
+	DriftRecord                 *int64           `json:"driftRecord"`
+	Route                       string           `json:"route"`
+	MaxObservationAgeSeconds    int64            `json:"maxObservationAgeSeconds"`
+	CheckValiditySeconds        int64            `json:"checkValiditySeconds"`
+	TransportDeadlineSeconds    *int64           `json:"transportDeadlineSeconds"`
+	VerificationDeadlineSeconds *int64           `json:"verificationDeadlineSeconds"`
+	MaxAttempts                 *int64           `json:"maxAttempts"`
+	RolloutLimit                int              `json:"rolloutLimit"`
+	ApprovalPolicy              string           `json:"approvalPolicy"`
+	CreatedBy                   planCreator      `json:"createdBy"`
+	Epoch                       string           `json:"epoch"`
+	TimelineRevision            int64            `json:"timelineRevision"`
+	CreatedAt                   time.Time        `json:"createdAt"`
+	ExpiresAt                   time.Time        `json:"expiresAt"`
+	Evidence                    planEvidence     `json:"evidence"`
 }
 
 // createPlan is T4 (persistence-api.md §5): the machine locked, not pre-restore unaccounted; the
@@ -489,7 +493,8 @@ func insertPlan(ctx context.Context, tx *sql.Tx, q *request, in *planInput, b *p
 // state the read serves. denied is the SQL term of deniedSubjects' humans.
 func selectPlan(denied string) string {
 	return `SELECT p.id, s.revision, ` + planStateAt("c.t", denied) + `,
-		s.operation, s.approval, st.started_by, st.role, st.at, st.window_from, st.window_until, ` + applyWindowSQL("c.t") + `,
+		s.operation, s.approval, st.started_by, st.role, st.at, ` + applyWindowFromSQL("c.t") + `, ` + applyWindowUntilSQL("c.t") + `,
+			` + applyWindowStateSQL("c.t") + `, a.rule IS NOT NULL,
 		` + awaitsStartSQL("c.t", denied) + `,
 		p.cluster, p.machine, p.release, p.kind, p.mode,
 		p.assignment_revision, p.desired_release, p.baseline_revision, p.drift_record, p.route,
@@ -507,8 +512,9 @@ func scanPlan(r interface{ Scan(...any) error }) (*planBody, error) {
 	var startedBy, startedRole sql.NullString
 	var startedAt, windowFrom, windowUntil sql.NullTime
 	var windowState string
+	var ruled bool
 	if err := r.Scan(&b.ID, &b.Revision, &b.State, &b.CommittedOperation, &b.Approval, &startedBy, &startedRole, &startedAt,
-		&windowFrom, &windowUntil, &windowState, &b.AwaitsApplyStart, &b.Cluster, &b.Machine, &b.Release,
+		&windowFrom, &windowUntil, &windowState, &ruled, &b.AwaitsApplyStart, &b.Cluster, &b.Machine, &b.Release,
 		&b.Operation, &b.Mode, &b.AssignmentRevision, &b.DesiredRelease, &b.BaselineRevision, &b.DriftRecord, &b.Route,
 		&b.MaxObservationAgeSeconds, &b.CheckValiditySeconds, &b.TransportDeadlineSeconds, &b.VerificationDeadlineSeconds,
 		&b.MaxAttempts, &b.RolloutLimit, &b.ApprovalPolicy, &b.CreatedBy.Principal, &b.CreatedBy.Role, &b.Epoch,
@@ -521,6 +527,9 @@ func scanPlan(r interface{ Scan(...any) error }) (*planBody, error) {
 		if windowFrom.Valid {
 			b.ApplyStart.Window = &planApplyWindow{From: windowFrom.Time.UTC(), Until: windowUntil.Time.UTC(), State: windowState}
 		}
+	}
+	if ruled && windowFrom.Valid && b.State == "approved" {
+		b.ApplyWindow = &planApplyWindow{From: windowFrom.Time.UTC(), Until: windowUntil.Time.UTC(), State: windowState}
 	}
 	b.CreatedAt, b.ExpiresAt = b.CreatedAt.UTC(), b.ExpiresAt.UTC()
 	return b, json.Unmarshal(evidence, &b.Evidence)

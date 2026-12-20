@@ -366,6 +366,12 @@ machine rows (see comparison 6a below), never before the others.
    committed and nothing is recorded either, and a plan whose window closed is
    never committed, so never sent
    ([persistence and API §8.1](persistence-api.md#81-plans-and-their-operations)).
+   The same holds for a plan a standing rule approved where the rule carries a
+   daily window: the commitment needs its clock to fall inside an occurrence of
+   that window, on the wall clock of the rule's time zone, and outside one
+   nothing is committed and nothing is recorded
+   ([persistence and API §10.3.3](persistence-api.md#1033-standing-approval-rules),
+   "A rule's window").
    The approval,
    the approving identity's
    principal record and the installation state that holds the current epoch
