@@ -68,6 +68,8 @@ describe("the approvals page", () => {
       lastWrite = w;
       sent.push({ path: w.spec.path, body: w.spec.body });
       w.outcome = outcome(w.spec.path, w.spec.body) as typeof w.outcome;
+      // As the real writes do, tell the write's owner each outcome it settles on, before the submit returns.
+      w.spec.settled?.(w.outcome!, w);
       return w.outcome!;
     });
     const shell = { ...(clusters === undefined ? { roles: ["viewer", "author", "publisher", "warden"], offline: false } : { roles: ["viewer"], clusters, offline: false }), ...(served !== undefined && { revision: served }) };
@@ -165,6 +167,7 @@ describe("the approvals page", () => {
     expect(sent.map((s) => s.path)).toEqual(["/approvals"]);
     await act(async () => {
       lastWrite!.outcome = { kind: "done", status: 201, data: approved(["pln_a1", "pln_b1"]), replayed: true };
+      lastWrite!.spec.settled?.(lastWrite!.outcome, lastWrite!);
       (pageWrites as unknown as { changed(): void }).changed();
     });
     const window = { from: new Date("2026-12-20T02:00").toISOString(), until: new Date("2026-12-20T03:30").toISOString() };
@@ -177,6 +180,24 @@ describe("the approvals page", () => {
       (pageWrites as unknown as { changed(): void }).changed();
     });
     expect(sent.length).toBe(3);
+  });
+
+  // The page was left after the unknown answer (Show current state), and the repeat settles later: the starts belong to the approval, not to the page.
+  test("a repeated approval settled after the page was left still sends the starts, once", async () => {
+    const sent = await mount((path) => (path === "/approvals" ? { kind: "unknown", why: "the answer was lost", problem: null } : { kind: "done", status: 201, data: {}, replayed: false }));
+    await tick("pln_a1");
+    await tick("pln_b1");
+    await alsoStart();
+    await press("Approve 2 plans");
+    const approval = lastWrite!;
+    await act(async () => root.unmount());
+    root = createRoot(box);
+    await act(async () => {
+      approval.outcome = { kind: "done", status: 201, data: approved(["pln_a1", "pln_b1"]), replayed: true };
+      approval.spec.settled?.(approval.outcome, approval);
+      approval.spec.settled?.(approval.outcome, approval);
+    });
+    expect(sent.map((s) => s.path)).toEqual(["/approvals", "/plans/pln_a1/apply-starts", "/plans/pln_b1/apply-starts"]);
   });
 
   test("each row shows what its plan changes before it is ticked", async () => {
