@@ -2184,8 +2184,9 @@ The page is titled "Settings your machines share". It says, in this order:
    configuration. Nothing changes until you accept, publish and apply."
 2. Three blocks, in this order, each titled by what its settings are common to: **Common to all
    machines**, **Common to control planes** and **Common to workers**. A block holds the proposal of its
-   group, or, where the group offers none, the reason (below), so the person sees every group; a cluster
-   with no worker has no workers block. For each proposal: its name, which a person may change before
+   group, or, where the group offers none, the reason (below), so the person sees every group the server
+   served; a group with no machine that could be compared (a cluster with no worker, or whose workers
+   are not readable) has no block. For each proposal: its name, which a person may change before
    accepting; how many settings it moves, which the two clients
    count alike from the proposal's text (each scalar value of every document of the text once, each item of a list once, an empty mapping
    or list none; both are tested on `web/src/setting-count-cases.json`, and the count decides nothing); the settings
