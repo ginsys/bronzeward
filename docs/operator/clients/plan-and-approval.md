@@ -114,15 +114,17 @@ instants, so it means the same in any time zone. The controller commits the plan
 only while the window is open, when it reaches the plan and the plan's own checks pass; it
 promises no time for that, and a busy controller can miss the whole window. A plan it did not
 commit before the window passed is not committed: `plan show` then says so, and the way on is a
-new plan. The window bounds the commitment, not the send: a plan committed inside the window
-sends and finishes its attempts, even if that takes it a few minutes past the end. A window
+new plan. The window bounds the commitment, not the send: once the plan is committed, its
+attempts go on under their own checks (a cancellation or a revoked approval can still stop them)
+and can finish a few minutes past the end of the window. A window
 cannot be changed. To change one that has not
 opened, revoke the plan's approval first (`bronzewardctl approval revoke <approval> --reason <text>`),
 then make, approve and start a new plan; otherwise the old plan is still eligible for commitment when its window opens.
 A server of API revision 44 does not take a window: both clients refuse one before sending anything, and a start with no window still works on it. A flag given with an empty value is refused, never read as no window. `apply` and `approve --start`
 take the same two flags and give every start in the act the same window; `approve` refuses them
 without `--start`. Where the answer to a start is lost, the line the command prints to repeat it
-carries the window, so the repeat never starts the plan at once.
+carries the window as the same UTC instants, so the repeat asks for the window typed first and
+never for an apply with no window.
 
 **Self-approval is allowed and marked.** If you created the plan, published the release, or wrote
 a fragment, profile or assignment revision in it, the approval records that reason (`created-plan`,
@@ -341,12 +343,12 @@ sends nothing.
    only inside a window, fill both "Apply from" and "until" before the press (your time zone; the
    end is in the future and no later than the plan's expiry); the answer and the plan page then say
    the window in your time zone and in UTC. A time the clocks skip (the hour a spring change leaves
-   out) is refused, not moved. A window cannot be changed: to change one that has not opened, revoke the plan's approval first, then make, approve
+   out) is refused, not moved, and so is a time typed only in part. A window cannot be changed: to change one that has not opened, revoke the plan's approval first, then make, approve
    and start a new plan, or the old plan is still eligible for commitment when its window opens. A plan whose window
    closed before it was committed is not committed, and its page offers **Create a new plan**. The
-   window bounds the commitment, not the send: a plan committed inside the window sends and
-   finishes its attempts, even if that takes it a few minutes past the end, and a busy controller
-   can miss the whole window.
+   window bounds the commitment, not the send: once the plan is committed, its attempts go on
+   under their own checks (a cancellation can still stop them) and can finish a few minutes past
+   the end, and a busy controller can miss the whole window.
 5. **Cancel plan** takes a reason of 1 to 1024 bytes. After the controller commits a plan,
    cancelling ends the operation only while no attempt is recorded.
 

@@ -16,7 +16,7 @@ import { savedTitle } from "./titles.ts";
 import { REASON_MAX, reasonProblem } from "./plan.tsx";
 import { Action, useFocusOn, useServerRevision } from "./shell.tsx";
 import { Status, when } from "./states.tsx";
-import { span, WINDOW_CHANGE, WINDOW_SEND_AFTER, windowFor } from "./window.ts";
+import { partlyTyped, span, WINDOW_CHANGE, WINDOW_PARTIAL, WINDOW_SEND_AFTER, windowFor, type WindowInput } from "./window.ts";
 import { NAME_NOT_READ, PLAN_NOTE_APPROVE, revisionWords } from "./words.ts";
 
 type S = components["schemas"];
@@ -186,8 +186,11 @@ export function StartControl({ p, reread }: { p: Plan; reread: () => void }) {
   }, [done, reread]);
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const data = new FormData(e.currentTarget);
-    const input = windowFor(String(data.get("from") ?? ""), String(data.get("until") ?? ""), revision);
+    const form = e.currentTarget;
+    const data = new FormData(form);
+    const input: WindowInput = partlyTyped(form.elements.namedItem("from"), form.elements.namedItem("until"))
+      ? { kind: "problem", text: WINDOW_PARTIAL }
+      : windowFor(String(data.get("from") ?? ""), String(data.get("until") ?? ""), revision);
     setNote(input.kind === "problem" ? input.text : undefined);
     if (input.kind !== "problem" && !done) {
       send({ method: "POST", path: `/plans/${enc(p.id)}/apply-starts`, body: input.kind === "window" ? { window: input.window } : {}, resource: `/plans/${enc(p.id)}` });

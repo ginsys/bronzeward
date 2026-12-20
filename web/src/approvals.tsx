@@ -15,7 +15,7 @@ import { safeWord } from "./safe.ts";
 import { Action, useHoldsOn, useServerRevision } from "./shell.tsx";
 import { when } from "./states.tsx";
 import { ClusterLink, MachineById } from "./titles.tsx";
-import { span, WINDOW_CHANGE, WINDOW_SEND_AFTER, windowFor } from "./window.ts";
+import { partlyTyped, span, WINDOW_CHANGE, WINDOW_PARTIAL, WINDOW_SEND_AFTER, windowFor, type WindowInput } from "./window.ts";
 import { Write } from "./write.ts";
 
 type S = components["schemas"];
@@ -100,6 +100,8 @@ export function Approvals(): ReactNode {
   // The window every start gets (ginsys/bronzeward#1514): the two datetime-local fields, and what is wrong with them.
   const [from, setFrom] = useState("");
   const [until, setUntil] = useState("");
+  const fromField = useRef<HTMLInputElement>(null);
+  const untilField = useRef<HTMLInputElement>(null);
   const [note, setNote] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const [approval, setApproval] = useState<Write>();
@@ -141,7 +143,8 @@ export function Approvals(): ReactNode {
   const press = async () => {
     const ids = picked.map((p) => p.id);
     // A start with a window the fields do not make is refused before the act, so no plan is approved for a start that cannot follow.
-    const input = start ? windowFor(from, until, revision) : ({ kind: "now" } as const);
+    // A field typed in part reads as empty, so two of them would read as "apply now": the browser's own word for it is asked first.
+    const input: WindowInput = !start ? { kind: "now" } : partlyTyped(fromField.current, untilField.current) ? { kind: "problem", text: WINDOW_PARTIAL } : windowFor(from, until, revision);
     setNote(input.kind === "problem" ? input.text : undefined);
     if (input.kind === "problem") return;
     sent.current = ids;
@@ -192,8 +195,8 @@ export function Approvals(): ReactNode {
           <p><label><input type="checkbox" checked={start} disabled={busy || held} onChange={(e) => setStart(e.target.checked)} /> {STRINGS.alsoStart}</label></p>
           <p>{STRINGS.windowHelp} {WINDOW_CHANGE}</p>
           <p>
-            <label>Apply from <input type="datetime-local" name="from" value={from} disabled={!start || busy || held} onChange={(e) => setFrom(e.target.value)} /></label>{" "}
-            <label>until <input type="datetime-local" name="until" value={until} disabled={!start || busy || held} onChange={(e) => setUntil(e.target.value)} /></label>
+            <label>Apply from <input type="datetime-local" name="from" ref={fromField} value={from} disabled={!start || busy || held} onChange={(e) => setFrom(e.target.value)} /></label>{" "}
+            <label>until <input type="datetime-local" name="until" ref={untilField} value={until} disabled={!start || busy || held} onChange={(e) => setUntil(e.target.value)} /></label>
           </p>
           {note !== undefined && <p role="alert" data-testid="approvals-window-input">{note}</p>}
           <p data-testid="approvals-sentence">{STRINGS.sentence(picked.length)}</p>
