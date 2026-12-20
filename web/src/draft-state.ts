@@ -133,7 +133,11 @@ export function draftBar(d: Pick<Draft, "id" | "state" | "entries">, release: Re
   if (release.kind === "reading") return say("Published. Reading its release.");
   if (release.kind === "unread") return say(`Published. ${RELEASE_NOT_READ}`);
   if (release.kind === "none") return say(`Published. ${NO_RELEASE}`);
-  return releaseBar(release.release, standings, `Published ${when(release.release.publishedAt)}.`, "below");
+  // The Publish step offers Adopt for the machines this draft imported, so the bar names it only where the draft holds every unadopted
+  // one; a machine imported by an earlier draft is adopted on its own page.
+  const imported = new Set(d.entries.flatMap((e) => (e.kind === "import-base" && "machine" in e ? [e.machine] : [])));
+  const here = standings?.every((s) => s.reading !== "unadopted" || imported.has(s.machine)) !== false;
+  return releaseBar(release.release, standings, `Published ${when(release.release.publishedAt)}.`, here ? "below" : "machine");
 }
 
 // The next step of a release, from where each of its machines stands. `lead` opens the sentence where the page's title does

@@ -92,7 +92,8 @@ bronzewardctl release provenance <release> <machine>
 
 <!-- bw-web-steps: publication -->
 
-1. Open the draft and read to the panel **Publish this draft**, after the entries. It says that
+1. Open the draft, then its **Publish** step: the link in the strip of steps, or the button of the
+   next-step bar. The panel **Publish this draft** is on that page. It says that
    publishing builds a release from this draft, renders every machine of the cluster whose
    imported configuration is in this draft or in the release applied to it, and makes the release
    their Desired release. It repeats "Nothing has been sent to any machine."

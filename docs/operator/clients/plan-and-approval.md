@@ -400,7 +400,8 @@ for information only: this page chooses, plans and approves nothing for them, be
 for one cluster. Each of those clusters reads the change in its own plan.
 
 **Adopting a draft's machines.** The Publish step of an open draft that holds a machine's import has a panel
-"Adopt these machines" with one outlined button of the same name, on the draft's **Publish** step. The sentence above it reads: "Adopting
+"Adopt these machines" with one button of the same name, on the draft's **Publish** step. The button is filled while the draft is open, because
+adopting comes before publishing a draft that holds an import, and outlined once the draft is published. The sentence above it reads: "Adopting
 records what each machine runs as its starting point. This adds an assignment that selects nothing
 for each machine that has none, publishes the draft, then creates an adopt plan for each machine
 and approves each plan as you, recorded as your own approval. It sends nothing to any machine. A

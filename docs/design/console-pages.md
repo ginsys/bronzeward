@@ -97,7 +97,7 @@ cause (`withheldReason`), the bar says that cause (§4). This holds even when
 the entries fit in view, so that there is one rule and not two. Adopt has no
 per-machine difference to read, and the sentence above its button is its confirmation
 ([client contracts A11](../spec/client-contracts.md#14-proposed-api-gap-issues-and-downstream-refinement)). The press
-stays on the draft page, because it publishes the draft as that page showed it. The cluster page's bar carries a link
+stays on the draft's Publish step, because it publishes the draft as that page read it. The cluster page's bar carries a link
 there, labelled **Review and adopt**: it writes nothing and does not claim to.
 
 ### 2.3 Type, density and state
@@ -549,7 +549,9 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 - **Release link:** `DraftBody` names no release; the page finds it in `GET /releases` by `draft`.
 - **Wrong today:** a published draft lists its entries as if pending and still offers "Adopt these machines"; the state
   line speaks of revisions 23 and 24. **[model]**
-- **Built (part A of row 2), and where it differs from the text above.**
+- **Built (part A of row 2), and where it differs from the text above.** Since ginsys/bronzeward#1542 the two bullets below
+  describe the page as built before it: Publish and Discard, and the entries' differences, are no longer on the draft page
+  but on its Publish and Change steps (see "Pages of the draft" below).
   - The page has the state badge, the four steps, the next-step bar, Entries (open) or "What it held" (published,
     discarded; closed by default, read only), "What it did" for a published draft, Publish this draft as a panel after the
     entries, Discard last and the note last. The state line shows no revision.
@@ -1022,7 +1024,7 @@ Every address keeps working.
 | --- | --- | --- |
 | Assignments list in Fragments and profiles | columns on Machines; "What this machine gets" on the machine | `/assignments` opens the Machines list; `/assignments/{id}` stays |
 | Dependencies and alerts in Fragments and profiles | a Dependencies page under Records | `/dependencies` becomes the list; `/dependencies/{id}` stays |
-| Publish page | a panel of the draft page | `/publications/new?draft=` opens that draft with the panel |
+| Publish page | a panel of the draft's Publish step | `/publications/new?draft=` opens that draft's Publish step |
 | Imports list | reached from machine, draft and cluster | `/ingestions` stays |
 | `/drafts`, `/releases` | one page, as today | unchanged |
 | `/` shows the machine list | shows the cluster list | unchanged address |

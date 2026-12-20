@@ -148,7 +148,7 @@ In the components this is one `Panel` and one `PageHead` wrapper, a `variant` ch
 - **A bar that stays in view.** A sticky page header or action bar would cover a focused control (2.4.11), so the primary action scrolls with the page.
 - **Oat's accordion for the disclosure.** Its file draws the marker as a `data:` image, which the content policy refuses (`img-src 'self'`). The native `details` element with the browser's own marker does the same job and is already used on the apply page.
 - **Other Oat components.** Only six Oat files are bundled: base, theme, form, button, table and animations. Cards, tabs, badges and dialogs are not in the bundle. Adding one is its own decision, and the proposal does not need one. The panel, the alert and the badge are the client's own classes.
-- **Two columns at 1280 px.** With the 15 rem navigation, a second column beside a table leaves both too narrow. An entry's editor opens below the entries, not beside them.
+- **Two columns at 1280 px.** With the 15 rem navigation, a second column beside a table leaves both too narrow. An entry's editor opens on a page of its own (ginsys/bronzeward#1542), not beside the entries.
 
 ## 3. The pages redesigned
 

@@ -329,9 +329,17 @@ export function DraftItem({ id, page = DRAFT_PAGE }: { id: string; page?: DraftP
   });
   // Whether the next read's ETag is kept: the first, and one the operator asked for to see a change.
   const keep = useRef(true);
+  // The Publish step opened after another page read the draft holds that read's ETag, not its own: what was reviewed there is what a
+  // Publish may send, so a change since is refused (412, then "Show their change") instead of published unseen. A step opened first,
+  // and a read the operator asked for, keep their own.
+  const reviewed = useRef(page.is === "publish" && keptETag(id, epoch) !== undefined);
   useEffect(() => {
     if (item.kind !== "ok" || !keep.current) return;
     keep.current = false;
+    if (reviewed.current) {
+      reviewed.current = false;
+      return;
+    }
     if (item.etag !== undefined && item.data.state === "open") keepETag(id, item.etag, epoch);
   }, [item, id, epoch]);
   const pending = usePending(item, "the draft");
@@ -424,8 +432,13 @@ function machinesCell(e: Changed, reach: Load<S["ImpactBody"]>): ReactNode {
 const MachineText = ({ id }: { id: string }) => <>{useMachineText(id) ?? "a machine"}</>;
 
 // An open draft's entries read what the draft reaches once; a closed draft's, which reach nothing now, read nothing.
+// The read keeps what it showed while a newer one runs, and after one that failed, so the answer counts only for the read number it
+// answered under: the entries shown are the ones that number read, and a reach from an older read would sit beside them.
 function ReachingTable({ f, d, changed }: { f: Frame; d: Draft; changed: ReadonlyMap<string, EntryFact> }) {
-  const reach = useItem<S["ImpactBody"]>(`/drafts/${enc(d.id)}/impact`, undefined, f.n);
+  const [answeredAt, setAnsweredAt] = useState<number | undefined>(undefined);
+  const n = f.n;
+  const item = useItem<S["ImpactBody"]>(`/drafts/${enc(d.id)}/impact`, undefined, n, (ok) => setAnsweredAt(ok ? n : undefined));
+  const reach: Load<S["ImpactBody"]> = answeredAt === n ? item : { kind: "loading" };
   return <EntriesTable d={d} changed={changed} reach={reach} open />;
 }
 
@@ -509,7 +522,8 @@ function EntryView({ f, target }: { f: Frame; target: Target }) {
   const [initial] = useState<Initial | undefined>(() => (target.name === "" ? undefined : { name: target.name, shared: target.shared }));
   // The name Add fragment's last Save sent: the pane edits that entry once the draft holds it (H1).
   const [claimed, claim] = useState<string | undefined>();
-  const [opened, setOpened] = useState(false);
+  // Undecided until the first read of the draft says whether it is open: neither the editor nor the closed-draft warning shows before.
+  const [opened, setOpened] = useState<boolean | undefined>(undefined);
   const applied = useRef(false);
   useEffect(() => {
     if (applied.current || d === undefined) return;
@@ -527,8 +541,8 @@ function EntryView({ f, target }: { f: Frame; target: Target }) {
         <p><Ref to={draftPath(f.id)}>{BACK_TO_DRAFT}</Ref></p>
       </PageHead>
       <Notices f={f} />
-      {d !== undefined && !opened && <Status testid="editor-closed">{EDITOR_CLOSED}</Status>}
-      {d !== undefined && opened && <Pane draft={d} entry={entry} seeChange={f.seeChange} claim={claim} shown={!f.unshown} initial={initial} />}
+      {d !== undefined && opened === false && <Status testid="editor-closed">{EDITOR_CLOSED}</Status>}
+      {d !== undefined && opened === true && <Pane draft={d} entry={entry} seeChange={f.seeChange} claim={claim} shown={!f.unshown} initial={initial} />}
     </>
   );
 }
@@ -582,6 +596,9 @@ function PublishView({ f }: { f: Frame }) {
   // Neither panel is offered before the list has answered once, and a list that cannot be read offers both.
   const listed = useRecordedPublication(id, n, written);
   const stillHeld = stillHeldOf(d, unadopted);
+  // "Nothing is left" is said only of what was read: a published draft's release still being read, or not read, claims nothing (the
+  // page's own line says which), and so do positions still being read.
+  const nothingLeft = state !== "published" || facts.release.kind === "none" || (facts.release.kind === "found" && unadopted !== undefined);
   const adopt = adopting ? handedOver : open ? (imports ? handedOver : []) : stillHeld;
   return (
     <>
@@ -594,7 +611,7 @@ function PublishView({ f }: { f: Frame }) {
           {open && <StalePins draft={d} n={n} seeChange={seeChange} waiting={unshown ? NOT_SENT_UNSHOWN : adoptRunning || publishRunning || !listed.answered || listed.held ? PIN_WAITS_FOR_RUN : undefined} />}
           {(open || here) && listed.answered && <PublishPanel draft={d} primary={!imports} shown={!unshown} waiting={adoptRunning ? PUBLISH_WAITS_FOR_ADOPT : listed.held ? PUBLICATION_UNFINISHED : undefined} take={guard.takePublish} running={guard.runPublish} seeChange={seeChange} started={pressed} published={written} />}
           {open && <DiscardDraft draft={d} written={written} seeChange={seeChange} />}
-          {!open && !adopting && !here && stillHeld.length === 0 && <Status>{NOTHING_LEFT}</Status>}
+          {!open && !adopting && !here && stillHeld.length === 0 && (nothingLeft ? <Status>{NOTHING_LEFT}</Status> : <WhatItDid release={facts.release} standings={facts.standings} />)}
         </>
       )}
     </>

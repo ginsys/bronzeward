@@ -9,7 +9,7 @@ import { act, createElement as h, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { type DraftPage, editLink } from "./draft-paths.ts";
-import { DraftItem } from "./drafts.tsx";
+import { DraftItem, settledFragment } from "./drafts.tsx";
 import { WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import { type Role, ShellContext } from "./shell.tsx";
@@ -35,11 +35,14 @@ let box: HTMLElement;
 let served: Record<string, unknown>;
 // Every path the page read, to say what it did not read.
 let readPaths: string[] = [];
+// While set, the read of what the draft reaches waits for it.
+let gate: Promise<void> | undefined;
 const go = vi.fn();
 const reads = (): Reads => ({
   client: {
     read: async (path: string) => {
       readPaths.push(path);
+      if (path.endsWith("/impact") && gate !== undefined) await gate;
       const bare = path.split("?")[0]!;
       if (path in served) return { kind: "ok", data: served[path] };
       if (bare in served) return { kind: "ok", data: served[bare] };
@@ -73,6 +76,7 @@ beforeEach(() => {
   root = createRoot(box);
   served = {};
   readPaths = [];
+  gate = undefined;
   go.mockClear();
 });
 afterEach(async () => {
@@ -98,10 +102,11 @@ describe("the draft's pages, panel by panel", () => {
     await shown("published", [imported]);
     expect(labels()).toEqual(["What it did", "What it held"]);
   });
-  test("a published draft's Publish step has nothing to press once its release is not read: it says so, with no panel", async () => {
+  test("a published draft's Publish step has nothing to press while its release is not read: it says the release was not read, with no panel and no claim that nothing is left", async () => {
     await shown("published", [imported], PUBLISH);
     expect(labels()).toEqual([]);
-    expect(text(box)).toContain("Nothing is left to do here.");
+    expect(text(box)).toContain("The release was not read.");
+    expect(text(box)).not.toContain("Nothing is left to do here.");
   });
   test("a discarded draft shows what it held and nothing to press", async () => {
     await shown("discarded", [fragment]);
@@ -250,6 +255,20 @@ describe("Entries: one panel, one table, one action per row", () => {
       await shown("published", [fragment]);
       expect([...panel("What it held").querySelectorAll("thead th")].map((c) => text(c))).toEqual(["Name", "Kind", "Where", "What changes", "Action"]);
       expect(readPaths.some((p) => p.endsWith("/impact"))).toBe(false);
+    });
+    test("while the draft is read again, the reach of the read before is not shown beside the new entries: it says not read until the new one answers", async () => {
+      reach([{ kind: "fragment", name: "ntp", scope: "cluster", machines: [m("mch_1")], otherClusters: [] }]);
+      await shown("open", [fragment]);
+      expect(cells()).toEqual(["1 machine: worker-1"]);
+      let release: () => void = () => undefined;
+      gate = new Promise<void>((r) => void (release = r));
+      reach([{ kind: "fragment", name: "ntp", scope: "cluster", machines: [m("mch_2")], otherClusters: [] }]);
+      await act(async () => settledFragment(DRF, () => undefined)({ kind: "done", status: 200, data: {}, replayed: false } as never, {} as never));
+      await act(async () => void (await new Promise((r) => setTimeout(r, 30))));
+      expect(cells()).toEqual(["not read"]);
+      release();
+      await act(async () => void (await new Promise((r) => setTimeout(r, 30))));
+      expect(cells()).toEqual(["1 machine: worker-2"]);
     });
     test("an open draft's page reads what it reaches once", async () => {
       reach([]);

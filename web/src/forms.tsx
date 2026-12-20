@@ -4,6 +4,7 @@
 
 import { type ComponentProps, createContext, type FormEvent, type ReactNode, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { components } from "./api/v1";
+import { samePage } from "./draft-paths.ts";
 import { type Dropped, type Listed, type Load, Ref, useList, usePending, useReads } from "./list.tsx";
 import type { Cluster, Machine } from "./machines.tsx";
 import { RequestRef } from "./problems.tsx";
@@ -171,9 +172,9 @@ export function SignInDueNotice({ due }: { due: SignInDue }) {
 // notices. A notice's own [Show current state] (`notice`, W11) is the notice's way out: it asks
 // nothing on the writes' account, but still asks for unsaved text, which leaving drops. `from` is
 // the page shown, which Back and Forward have already left in `location` when they ask.
-export function leaving(writes: Writes, to: string, notice = false, from = location.pathname): boolean {
+export function leaving(writes: Writes, to: string, notice = false, from = location.pathname + location.search): boolean {
   const open = notice ? [] : writes.open;
-  if ((open.length === 0 && unsaved.size === 0) || new URL(to, location.href).pathname === new URL(from, location.href).pathname) return true;
+  if ((open.length === 0 && unsaved.size === 0) || samePage(new URL(to, location.href), new URL(from, location.href))) return true;
   const lines = open.map((w) => (w.outcome === undefined && w.doubt === undefined && w.repeating === undefined && w.aside === undefined ? "Sent, with no answer yet." : "Unknown whether this was saved.") + record(w).named + detail(w, record(w).to));
   for (const what of unsaved) lines.push(`Unsaved text in ${what}: leaving drops it.`);
   return confirm(`${lines.join("\n")}\nLeave this page?`);

@@ -21,6 +21,19 @@ export const editLink = (draft: string, t: Target) => {
 
 const KINDS = ["fragment", "profile", "assignment"];
 
+/**
+ * Whether a move from one address to the other stays on the page shown. An editor's page is told apart by its name and its shared flag
+ * as well as its path: another name remounts the editor and drops its text, so the leave guard has to ask for it too. Every other
+ * address is one page by its path alone.
+ */
+export function samePage(a: URL, b: URL): boolean {
+  if (a.pathname !== b.pathname) return false;
+  const x = draftRoute(a.pathname, a.search)?.page;
+  const y = draftRoute(b.pathname, b.search)?.page;
+  if (x?.is !== "entry" || y?.is !== "entry") return true;
+  return x.target.name === y.target.name && x.target.shared === y.target.shared;
+}
+
 /** The draft and page of an address, where the path is one this module builds for a draft; any other path is not a draft page. */
 export function draftRoute(path: string, query: string): { draft: string; page: DraftPage } | undefined {
   const m = /^\/drafts\/([^/]+)(?:\/([a-z]+))?$/.exec(path);
