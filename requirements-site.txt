@@ -2,7 +2,7 @@
 # plus every dependency, all pinned. `mise run site`, ci.yml's `site` job and pages.yml install
 # exactly this. MkDocs stays on 1.x: 2.0 removes the plugin and hook system the site relies on
 # (renovate.json holds it back).
-babel==2.18.0
+babel==2.19.0
 backrefs==8.0
 certifi==2026.10.23
 charset-normalizer==3.5.3
