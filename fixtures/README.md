@@ -361,7 +361,9 @@ access presence have tokens here, one of each per instance, without OpenBao's de
 their SHA-256, the Kubernetes version and the topology. An experiment report cites the commit of
 that file; `bin/evidence` records it together with the versions the running services report. The
 values are frozen. Bump one only in a commit that says why, because evidence recorded against the
-old value no longer reproduces. The file is deliberately not a format Renovate reads.
+old value no longer reproduces. The file is deliberately not a format Renovate reads, and
+`renovate.json` keeps Renovate off the two service images of `ci.yml`'s `go-db` job, which must equal
+`OPENBAO_IMAGE` and `POSTGRES_IMAGE`: a person moves each pair in one commit.
 
 ## Synthetic secrets
 

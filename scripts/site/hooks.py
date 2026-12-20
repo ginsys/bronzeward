@@ -28,8 +28,10 @@ REPOSITORY = 'https://github.com/ginsys/bronzeward'
 MAIN_DOCUMENT = f'{REPOSITORY}/blob/main/'
 
 
-def _github_unique(id, ids):
-    """GitHub's anchor for a repeated heading: `x`, then `x-1`, `x-2`, ..."""
+def _github_unique(id, ids, counters=None):
+    """GitHub's anchor for a repeated heading: `x`, then `x-1`, `x-2`, ...
+
+    `counters` is the cache Markdown 3.11.4 and later pass as a third argument; this scheme needs none."""
     candidate = id
     suffix = 0
     while candidate in ids or not candidate:
