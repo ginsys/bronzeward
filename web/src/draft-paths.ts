@@ -22,6 +22,13 @@ export const editLink = (draft: string, t: Target) => {
 const KINDS = ["fragment", "profile", "assignment"];
 
 /**
+ * The identity a page of a draft mounts under, the one the leave guard compares too: the draft, the page, and for an editor its kind,
+ * name and shared flag. A query that spells the same editor another way (`shared=0` for none) is the same page, never a remount.
+ */
+export const pageKey = (draft: string, page: DraftPage) =>
+  page.is === "entry" ? `${draft}|entry|${page.target.kind}|${JSON.stringify([page.target.name, page.target.shared])}` : `${draft}|${page.is}`;
+
+/**
  * Whether a move from one address to the other stays on the page shown. An editor's page is told apart by its name and its shared flag
  * as well as its path: another name remounts the editor and drops its text, so the leave guard has to ask for it too. Every other
  * address is one page by its path alone.

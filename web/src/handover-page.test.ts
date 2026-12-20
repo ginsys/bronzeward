@@ -74,14 +74,15 @@ describe("the handover button with unsaved text in the draft editor", () => {
     expect(box.querySelector('[data-testid="handover-line"]')?.textContent).toContain(LINES.noRead);
   });
 
-  test("a publication refused 412 offers Show their change, and the press after it carries the new ETag", async () => {
-    // On the real draft page (DraftItem): the page keeps one ETag per draft read, and after the refusal it keeps a
-    // newer one only through Show their change, so the next press must send what the page holds then. Unsaved
-    // text in the editor holds that reread back, as it does for the discard's 412.
+  test("a publication refused 412 offers Show their change, which opens the Change step and sends nothing under a newer ETag here", async () => {
+    // On the real Publish step (DraftItem): the page keeps one ETag per draft read, and after the refusal it takes a
+    // newer one only from a page that shows the entries. Unsaved text in the editor holds the move back, as it does
+    // for the discard's 412.
     const DRF = "drf_k2pq3rstuvwxyz234567abcdef";
     forgetETag(DRF);
     let served = '"1"';
     let draftReads = 0;
+    const go = vi.fn();
     const draft = { id: DRF, title: "Add the office labels", state: "open", revision: 3, cluster: "cl_a", entries: [{ kind: "import-base", machine: "mch_a", revision: "ibr_a" }, { kind: "assignment", machine: "mch_a", revision: "asr_a" }] };
     const reads = {
       client: {
@@ -98,7 +99,7 @@ describe("the handover button with unsaved text in the draft editor", () => {
         return false;
       },
       undropped: () => () => true,
-      view: "", again: 0, regained: 0, go: () => {}, failure: () => null,
+      view: "", again: 0, regained: 0, go, failure: () => null,
     } as unknown as Reads;
     const writes = new Writes(() => "p");
     const sent: (string | undefined)[] = [];
@@ -131,15 +132,16 @@ describe("the handover button with unsaved text in the draft editor", () => {
     expect(box.querySelector('[data-testid="handover-note"]')!.textContent).toBe(EDITOR_FIRST);
     expect(draftReads).toBe(before);
     expect(keptETag(DRF, "e0")).toBe('"1"');
-    // Without it, the page reads the draft again, keeps that read's ETag, and the next press sends it.
+    // Without it, Show their change opens the Change step, which lists what the draft changes and keeps its own read's ETag
+    // (ginsys/bronzeward#1542): this page shows no entry, so it reads nothing in place and keeps the ETag it had, which a press refuses
+    // again under, rather than send under an ETag whose entries nobody here saw.
     unsaved.clear();
     await click("Show their change");
     await settled();
-    expect(keptETag(DRF, "e0")).toBe('"2"');
-    await click("Adopt these machines");
-    await settled();
-    expect(sent).toEqual(['"1"', '"2"']);
-    expect(epochs).toEqual(["e0", "e0"]);
+    expect(go).toHaveBeenCalledWith(`/drafts/${DRF}/change`);
+    expect(draftReads).toBe(before);
+    expect(keptETag(DRF, "e0")).toBe('"1"');
+    expect(epochs).toEqual(["e0"]);
   });
 
   test("a write of an earlier press that stays open (unknown outcome) holds the next press back until its notice is resolved", async () => {

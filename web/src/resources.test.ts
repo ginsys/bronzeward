@@ -69,8 +69,11 @@ describe("paths (B3)", () => {
   });
 
   test("ginsys/bronzeward#517 H2: each draft's page is its own, so a move to another draft keeps none of its reads or editor", () => {
-    expect(at("/drafts/drf_a")?.key).toBe("/drafts/drf_a?");
-    expect(at("/drafts/drf_b")?.key).toBe("/drafts/drf_b?");
+    expect(at("/drafts/drf_a")?.key).not.toBe(at("/drafts/drf_b")?.key);
+  });
+  test("ginsys/bronzeward#1542: another spelling of an editor's query is the same mount, so the editor keeps its text", () => {
+    expect(at("/drafts/drf_a/fragment", "name=a&shared=0")?.key).toBe(at("/drafts/drf_a/fragment", "name=a")?.key);
+    expect(at("/drafts/drf_a/fragment", "name=a&shared=1")?.key).not.toBe(at("/drafts/drf_a/fragment", "name=a")?.key);
   });
 
   test("ginsys/bronzeward#1542: each of a draft's pages and each entry's editor is its own mount", () => {

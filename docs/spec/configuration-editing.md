@@ -393,12 +393,13 @@ the owner makes to one. It redesigns nothing in the layout: it only says where t
   sits under the Entries panel. The form's groups from section 4 are the content of that panel, in one column.
 - **The panel band** holds the panel's title (the fragment's name) and an *Edit as text* button, secondary.
   In text mode the same button reads *Edit as fields*. The layer list sits at the top of the panel body.
-- **The primary action.** The page keeps one filled button, *Publish this draft*, in the page header. *Save*
-  is the form's one action, at the end of the panel body, and so is drawn as a secondary (outlined) button.
+- **The primary action.** *Publish this draft* is not on this page: it is on the draft's Publish step, which the
+  entry's page links to under "Back to the draft". *Save* is the form's one action, at the end of the panel body,
+  and is drawn as a secondary (outlined) button.
   *Revert to base* is secondary beside it. *Remove* is not in the editor panel. As a destructive action it
   follows the layout design: an outlined red button, alone in a panel of its own at the end of the page, with
-  one sentence above it that names the entry, as the one confirmation pattern says. The panel for
-  *Discard this draft* is the same kind of panel.
+  one sentence above it that names the entry, as the one confirmation pattern says. *Discard this draft* is the
+  same kind of panel, but it sits on the draft's Publish step, not on the entry's page.
 - **The free-text fallback.** The *Other settings* group is the last group of the panel, under the fields. The
   text editor opens in the same panel in place of the fields, with the references table and the embedded
   documents table below it, as today. Nothing opens in a second place, and the page does not need a second column.

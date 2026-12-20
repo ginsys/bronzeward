@@ -98,7 +98,7 @@ the entries fit in view, so that there is one rule and not two. Adopt has no
 per-machine difference to read, and the sentence above its button is its confirmation
 ([client contracts A11](../spec/client-contracts.md#14-proposed-api-gap-issues-and-downstream-refinement)). The press
 stays on the draft's Publish step, because it publishes the draft as that page read it. The cluster page's bar carries a link
-there, labelled **Review and adopt**: it writes nothing and does not claim to.
+to the draft's own page, labelled **Review and adopt**, whose next step opens the Publish step: the link writes nothing and does not claim to.
 
 ### 2.3 Type, density and state
 

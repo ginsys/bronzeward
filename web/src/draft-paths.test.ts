@@ -3,7 +3,7 @@
 // editor and a step have a path of their own, so the in-app leave guard, which compares paths only, asks before unsaved text is dropped.
 
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { changePath, draftPath, draftRoute, editLink, publishPath, type Target } from "./draft-paths.ts";
+import { changePath, draftPath, draftRoute, editLink, pageKey, publishPath, samePage, type Target } from "./draft-paths.ts";
 import { leaving, unsaved } from "./forms.tsx";
 import { Writes } from "./write.ts";
 
@@ -83,6 +83,23 @@ describe("the leave guard on the editor's page", () => {
     expect(leaving(writes(), b, false, b)).toBe(true);
     expect(leaving(writes(), editLink(DRF, { kind: "fragment", name: "b", shared: true }), false, b)).toBe(false);
     expect(ask).toHaveBeenCalledTimes(2);
+  });
+
+  test("an editor's identity is one for the guard and the mount: another spelling of the same query is the same page, another name or scope is not", () => {
+    const at = (q: string) => draftRoute(`/drafts/${DRF}/fragment`, q)!;
+    const key = (q: string) => pageKey(DRF, at(q).page);
+    expect(key("name=ntp&shared=0")).toBe(key("name=ntp"));
+    expect(key("shared=0&name=ntp")).toBe(key("name=ntp"));
+    expect(key("name=ntp&shared=1")).not.toBe(key("name=ntp"));
+    expect(key("name=dns")).not.toBe(key("name=ntp"));
+    expect(pageKey(DRF, draftRoute(`/drafts/${DRF}/profile`, "name=ntp")!.page)).not.toBe(key("name=ntp"));
+    // The guard agrees with the mount.
+    const url = (q: string) => new URL(`https://bw.invalid/drafts/${DRF}/fragment?${q}`);
+    expect(samePage(url("name=ntp&shared=0"), url("name=ntp"))).toBe(true);
+    expect(samePage(url("name=ntp"), url("name=dns"))).toBe(false);
+    // The draft page, the Change step and the Publish step are one page each, whatever the query.
+    expect(pageKey(DRF, { is: "publish" })).toBe(pageKey(DRF, { is: "publish" }));
+    expect(pageKey(DRF, { is: "publish" })).not.toBe(pageKey(DRF, { is: "change" }));
   });
 
   test("the query-only address this replaces asked nothing, which is why it is not the editor's page", () => {

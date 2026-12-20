@@ -45,6 +45,7 @@ describe("a publication refused 412", () => {
     const held: { release?: () => void; next: boolean } = { next: false };
     let draftReads = 0;
     const lives: boolean[] = [];
+    const go = vi.fn();
     const reads = {
       client: {
         read: vi.fn(async (path: string) => {
@@ -60,7 +61,7 @@ describe("a publication refused 412", () => {
       // What the shell is told of each read: the real one acts on a read (the offline banner) only while it is live.
       settle: (res: unknown, set: (r: unknown) => void, live: () => boolean) => (lives.push(live()), live() && set(res), true),
       undropped: () => () => true,
-      view: "", again: 0, regained: 0, go: () => {}, failure: () => null,
+      view: "", again: 0, regained: 0, go, failure: () => null,
     } as unknown as Reads;
     const writes = new Writes(() => "p");
     writes.client = { currentEpoch: "e0" } as unknown as Writes["client"];
@@ -80,12 +81,18 @@ describe("a publication refused 412", () => {
     });
     const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 40))));
     const click = (label: string) => act(async () => void [...box.querySelectorAll("button")].find((b) => b.textContent === label)!.click());
-    await act(async () =>
-      root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: reads }, spy === undefined ? h(PublishDraft, { query: `draft=${DRF}` }) : h(PublishPanel, { draft: { id: DRF, title: "Add the office labels", state: "open", revision: 3, cluster: "cl_a", entries: [{ kind: "fragment", name: "ntp", layer: "role", revision: "frv_a", head: null, base: null }] } as unknown as ComponentProps<typeof PublishPanel>["draft"], primary: true, shown: true, seeChange: () => {}, started: () => {}, published: spy }))))),
-    );
+    // The shell's refresh reads the page's data again, with no write of the page's own: a new `again` under the same tree.
+    let again = 0;
+    const tree = () => h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: { ...reads, again } as Reads }, spy === undefined ? h(PublishDraft, { query: `draft=${DRF}` }) : h(PublishPanel, { draft: { id: DRF, title: "Add the office labels", state: "open", revision: 3, cluster: "cl_a", entries: [{ kind: "fragment", name: "ntp", layer: "role", revision: "frv_a", head: null, base: null }] } as unknown as ComponentProps<typeof PublishPanel>["draft"], primary: true, shown: true, seeChange: () => {}, started: () => {}, published: spy }))));
+    await act(async () => root.render(tree()));
     if (spy !== undefined) keepETag(DRF, draft.etag, "e0");
     await settle();
-    return { draft, held, post, sent, settle, click, lives, reads: () => draftReads };
+    const refresh = async () => {
+      again++;
+      await act(async () => root.render(tree()));
+      await settle();
+    };
+    return { draft, held, post, sent, settle, click, lives, go, refresh, reads: () => draftReads };
   };
 
   test("shows the draft's state without a press, keeps the refusal and no ETag, shows no revision, and Publish then sends nothing", async () => {
@@ -134,8 +141,7 @@ describe("a publication refused 412", () => {
     expect(box.querySelector('section[aria-label="Publish this draft"]')).not.toBeNull();
     p.draft.state = "published";
     p.draft.etag = '"2"';
-    await p.click("Read the draft again");
-    await p.settle();
+    await p.refresh();
     expect(box.textContent).toContain("Published");
     expect(box.querySelector('section[aria-label="Publish this draft"]')).not.toBeNull();
     // It stays for its answer, but a closed draft takes no further publication.
@@ -144,14 +150,18 @@ describe("a publication refused 412", () => {
     expect(box.querySelector('[data-testid="publish-closed"]')!.textContent).toBe(` ${CLOSED_DRAFT}`);
   });
 
-  test("Read the draft again keeps the new ETag, so Publish sends under it", async () => {
+  test("Read the draft again opens the Change step and takes no ETag here: Publish sends under the one the Change step kept", async () => {
     const p = await mount();
     p.draft.etag = '"2"';
     await p.click("Publish");
     await p.settle();
     await p.click("Read the draft again");
     await p.settle();
-    expect(keptETag(DRF, "e0")).toBe('"2"');
+    // This step shows none of the entries, so the newer draft is read where they are listed (ginsys/bronzeward#1542).
+    expect(p.go).toHaveBeenCalledWith(`/drafts/${DRF}/change`);
+    expect(keptETag(DRF, "e0")).toBeUndefined();
+    // The Change step lists what the draft changes and keeps its own read's ETag; Publish, opened again, sends under it.
+    keepETag(DRF, '"2"', "e0");
     await p.click("Publish");
     await p.settle();
     expect(p.sent).toEqual(['"1"', '"2"']);
@@ -165,10 +175,12 @@ describe("a publication refused 412", () => {
     await p.click("Publish");
     await p.settle();
     expect(box.textContent).not.toContain("The draft is now");
-    // The person reads the draft again, then publishes again: the second refusal's read answers at once, with another state.
+    // The person reads the draft again (the Change step keeps its read's ETag), then publishes again: the second refusal's read
+    // answers at once, with another state.
     p.draft.etag = '"3"';
     await p.click("Read the draft again");
     await p.settle();
+    keepETag(DRF, '"3"', "e0");
     p.draft.state = "published";
     await p.click("Publish");
     await p.settle();

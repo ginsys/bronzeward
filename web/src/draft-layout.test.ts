@@ -37,6 +37,8 @@ let served: Record<string, unknown>;
 let readPaths: string[] = [];
 // While set, the read of what the draft reaches waits for it.
 let gate: Promise<void> | undefined;
+// The shell's refresh generation: a refresh reads every page's data again.
+let againN = 0;
 const go = vi.fn();
 const reads = (): Reads => ({
   client: {
@@ -55,7 +57,7 @@ const reads = (): Reads => ({
     return false;
   },
   undropped: () => () => true,
-  view: "v", again: 0, regained: 0, go, failure: () => "FAILED",
+  view: "v", again: againN, regained: 0, go, failure: () => "FAILED",
 }) as unknown as Reads;
 const mount = (page: ReactNode, roles: Role[] = ["viewer", "author", "publisher", "warden"]) =>
   act(async () => void root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles, offline: false } }, h(ReadsProvider, { value: reads() }, page)))));
@@ -77,6 +79,7 @@ beforeEach(() => {
   served = {};
   readPaths = [];
   gate = undefined;
+  againN = 0;
   go.mockClear();
 });
 afterEach(async () => {
@@ -265,6 +268,20 @@ describe("Entries: one panel, one table, one action per row", () => {
       reach([{ kind: "fragment", name: "ntp", scope: "cluster", machines: [m("mch_2")], otherClusters: [] }]);
       await act(async () => settledFragment(DRF, () => undefined)({ kind: "done", status: 200, data: {}, replayed: false } as never, {} as never));
       await act(async () => void (await new Promise((r) => setTimeout(r, 30))));
+      expect(cells()).toEqual(["not read"]);
+      release();
+      await act(async () => void (await new Promise((r) => setTimeout(r, 30))));
+      expect(cells()).toEqual(["1 machine: worker-2"]);
+    });
+    test("a refresh the shell makes, with no write of the page's own, holds back the reach of the read before in the same way", async () => {
+      reach([{ kind: "fragment", name: "ntp", scope: "cluster", machines: [m("mch_1")], otherClusters: [] }]);
+      await shown("open", [fragment]);
+      expect(cells()).toEqual(["1 machine: worker-1"]);
+      let release: () => void = () => undefined;
+      gate = new Promise<void>((r) => void (release = r));
+      reach([{ kind: "fragment", name: "ntp", scope: "cluster", machines: [m("mch_2")], otherClusters: [] }]);
+      againN = 1;
+      await shown("open", [fragment]);
       expect(cells()).toEqual(["not read"]);
       release();
       await act(async () => void (await new Promise((r) => setTimeout(r, 30))));

@@ -432,13 +432,15 @@ function machinesCell(e: Changed, reach: Load<S["ImpactBody"]>): ReactNode {
 const MachineText = ({ id }: { id: string }) => <>{useMachineText(id) ?? "a machine"}</>;
 
 // An open draft's entries read what the draft reaches once; a closed draft's, which reach nothing now, read nothing.
-// The read keeps what it showed while a newer one runs, and after one that failed, so the answer counts only for the read number it
-// answered under: the entries shown are the ones that number read, and a reach from an older read would sit beside them.
+// The read keeps what it showed while a newer one runs, and after one that failed, so the answer counts only for the generation it
+// answered under: the entries shown are the ones that generation read, and a reach from an older read would sit beside them.
 function ReachingTable({ f, d, changed }: { f: Frame; d: Draft; changed: ReadonlyMap<string, EntryFact> }) {
-  const [answeredAt, setAnsweredAt] = useState<number | undefined>(undefined);
-  const n = f.n;
-  const item = useItem<S["ImpactBody"]>(`/drafts/${enc(d.id)}/impact`, undefined, n, (ok) => setAnsweredAt(ok ? n : undefined));
-  const reach: Load<S["ImpactBody"]> = answeredAt === n ? item : { kind: "loading" };
+  const [answeredAt, setAnsweredAt] = useState<string | undefined>(undefined);
+  // What makes the read begin again: the page's read number, the shell's refresh and the view, as the draft's own read counts them.
+  const { again, view } = useReads();
+  const gen = `${f.n}|${again}|${view}`;
+  const item = useItem<S["ImpactBody"]>(`/drafts/${enc(d.id)}/impact`, undefined, f.n, (ok) => setAnsweredAt(ok ? gen : undefined));
+  const reach: Load<S["ImpactBody"]> = answeredAt === gen ? item : { kind: "loading" };
   return <EntriesTable d={d} changed={changed} reach={reach} open />;
 }
 
@@ -570,7 +572,11 @@ function ChangeView({ f }: { f: Frame }) {
 // The Publish step: Adopt these machines, the pins, Publish this draft and, last, Discard this draft. They stay on one page because
 // they write under one ETag of the draft: the flow that is running holds the other, and the one guard they share needs one mount.
 function PublishView({ f }: { f: Frame }) {
-  const { d, id, n, epoch, unshown, written, seeChange } = f;
+  const { d, id, n, epoch, unshown, written } = f;
+  // This page shows none of the entries, so another author's change is never read in place: Show their change opens the Change step,
+  // which reads the draft, keeps that read's ETag and lists what the draft changes, before anything is published under it.
+  const { go } = useReads();
+  const seeChange = useCallback(() => go(changePath(id)), [go, id]);
   const facts = usePublishedFacts(d, n);
   const { unadopted, adoptionKnown } = facts;
   const state = d === undefined ? undefined : stateOf(d);
