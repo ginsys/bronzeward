@@ -3951,7 +3951,7 @@ components:
           maxItems: 256
           description: Machines of the cluster, each once.
         window:
-          description: 'Send the plans the rule approves only inside this window, every day. Absent or null means now. Only an
+          description: 'Commit the plans the rule approves, and so send them, only inside this window, every day. Absent or null means now. Only an
             apply-config rule takes one; a time zone the server does not know, two equal times and a time not as HH:MM are refused
             with validation-failed (API revision 46).'
           oneOf:
