@@ -4,7 +4,7 @@
 // no idempotency key, no epoch header, once, with bounds that outlast the server's own 60 s deadline. Nothing here is a
 // confirmation. No identifier is shown: documents are named by kind and name, places by the keys that lead to them.
 
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { components } from "./api/v1";
 import { type Load, settledPost, useReads, usePending } from "./list.tsx";
 import { Action } from "./shell.tsx";
@@ -94,11 +94,12 @@ export function ComparePanel({ release, machine, cluster }: { release: string; m
 // summary never says all are the same unless every answer was read.
 const CHECK_AT_ONCE = 3;
 
-// Asks each id once, at most `limit` at a time; `answer` gets each id's answer, or undefined where the ask threw.
-export async function checkAll<T>(ids: readonly string[], ask: (id: string) => Promise<T | undefined>, limit: number, answer: (id: string, got: T | undefined) => void): Promise<void> {
+// Asks each id once, at most `limit` at a time; `answer` gets each id's answer, or undefined where the ask threw. Once `live` says no
+// (the page was left), no further id is asked and no answer is handed on.
+export async function checkAll<T>(ids: readonly string[], ask: (id: string) => Promise<T | undefined>, limit: number, answer: (id: string, got: T | undefined) => void, live: () => boolean = () => true): Promise<void> {
   let next = 0;
   const lane = async () => {
-    while (next < ids.length) {
+    while (next < ids.length && live()) {
       const id = ids[next++]!;
       let got: T | undefined;
       try {
@@ -106,7 +107,7 @@ export async function checkAll<T>(ids: readonly string[], ask: (id: string) => P
       } catch {
         got = undefined;
       }
-      answer(id, got);
+      if (live()) answer(id, got);
     }
   };
   await Promise.all(Array.from({ length: Math.min(limit, ids.length) }, lane));
@@ -135,7 +136,10 @@ function Row({ name, answer, failure }: { name: ReactNode; answer: Answer | "wai
   const b = answer === "waiting" ? undefined : read(answer);
   let cell: ReactNode;
   if (answer === "waiting") cell = "Checking";
-  else if (b === undefined) cell = <><strong>Not read</strong>{answer !== undefined && answer.kind !== "loading" && answer.kind !== "discarded" && failure(answer as never)}</>;
+  else if (b === undefined) {
+    const failed = answer !== undefined && answer.kind !== "loading" && answer.kind !== "discarded";
+    cell = <><strong>Not read</strong>{failed ? failure(answer as never) : <p>No answer was received.</p>}</>;
+  }
   else if (b.verdict === "same") cell = "Same";
   else if (b.verdict === "not-same") {
     const places = (b.differences ?? []).map((d) => safeWord(`${documentWords(d)}, ${placeWords(d.path)}`));
@@ -150,14 +154,16 @@ export function ReleaseCheck({ release, machines, cluster, name }: { release: st
   const [answers, setAnswers] = useState<Record<string, Answer>>();
   const [running, setRunning] = useState(false);
   const run = useRef(0);
+  // Leaving the page ends the run: no further machine is asked and no answer is kept.
+  useEffect(() => () => void ++run.current, []);
   if (machines.length === 0) return null;
   const ask = () => {
     const mine = ++run.current;
     setAnswers({});
     setRunning(true);
     void checkAll(machines, (m) => settledPost<Equivalence>(reads, `/releases/${enc(release)}/machines/${enc(m)}/equivalence-checks`), CHECK_AT_ONCE, (m, got) => {
-      if (run.current === mine) setAnswers((was) => ({ ...was, [m]: got }));
-    }).then(() => run.current === mine && setRunning(false));
+      setAnswers((was) => ({ ...was, [m]: got }));
+    }, () => run.current === mine).then(() => run.current === mine && setRunning(false));
   };
   const done = answers !== undefined && !running;
   return (

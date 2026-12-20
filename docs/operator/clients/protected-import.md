@@ -135,10 +135,11 @@ proposes shared fragments that would carry them. Any `author` reads the proposal
 fragments and the matching assignments into an empty draft, and nothing reaches a machine until you
 publish the draft and approve a plan.
 
-In the console, adopt the machines first. The cluster's page then says what to do next: **Split what
-you imported into shared parts**. (Later, the header link **Share settings between machines** opens the
-same page once two machines of the cluster have a release applied.) The page has four blocks: **Common
-to all machines**, **Common to control planes** and **Common to workers**, then **What stays on each
+In the console, adopt the machines first. With two or more machines the cluster's page then says what to do next:
+**Split what you imported into shared parts**. (With one machine it offers **Create draft** and says there is nothing to
+share. Later, the header link **Share settings between machines** opens the same page once two machines of the cluster
+have a release applied.) The page has a block for each group the cluster has: **Common to all machines**, **Common to
+control planes** and **Common to workers** (a cluster with no worker has no workers block), then **What stays on each
 machine**. A block shows the proposal for its group, with its name (you may change it), how many settings
 it moves, the settings as fields (**Show raw text** shows the text), the machines it covers and the
 machines it leaves out, each with its reason; a group with nothing to share says why. **What stays on each

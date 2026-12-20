@@ -161,6 +161,18 @@ describe("the page as it opens", () => {
     expect(blocks[0]!.querySelector('[data-testid="proposal-covers"]')!.textContent).toContain("cp-1");
     expect(blocks[2]!.querySelector('[data-testid="proposal-covers"]')!.textContent).toMatch(/^worker-1: .*worker-2: /);
   });
+  test("a proposal and a not-offered group of two groups this console does not know are both shown, and a machine only the answer names has its row", async () => {
+    const a = answer() as { proposals: unknown[]; notOffered: unknown[]; leftOut: unknown[] };
+    a.proposals.push(proposal("odd-settings", "role", "gpu", [W1, W2]));
+    a.notOffered.push({ name: "other-settings", layer: "role", role: "storage", why: "one-machine", leftOut: [] });
+    a.leftOut.push({ machine: id("mch", "z"), reason: "no-applied" });
+    served[`/clusters/${CL}/proposals`] = a;
+    await mount();
+    expect(text("group-not-offered")).toContain("No setting is shared");
+    expect([...box.querySelectorAll('[data-testid="group-not-offered"]')].map((e) => e.textContent).join("")).toContain("Only one machine");
+    expect(box.querySelectorAll('[data-testid="proposal"]')).toHaveLength(3);
+    expect(box.querySelectorAll('[data-testid="proposals-stays"] tbody tr')).toHaveLength(6);
+  });
   test("what stays on each machine is read only, one row for each machine of the cluster, from what the server served", async () => {
     await mount();
     const stays = box.querySelector('[data-testid="proposals-stays"]')!;
