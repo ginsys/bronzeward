@@ -121,8 +121,13 @@ func ruleWindowNeeds(w *apitypes.ApprovalRuleWindow) int {
 // ruleWindowElsewhere is how a person sends a plan a rule approved by another route: nobody starts it, so its approval or the
 // rule is revoked and a plan no rule approves is made.
 func ruleWindowElsewhere(approval, rule string) string {
-	return "revoke its approval (bronzewardctl approval revoke " + client.ShellWord(approval) + " --reason <text>) or the rule (bronzewardctl rule revoke " +
-		client.ShellWord(rule) + " --reason <text>), then make a plan that no rule approves with bronzewardctl apply"
+	revoke := "revoke its approval (bronzewardctl approval revoke " + client.ShellWord(approval) + " --reason <text>)"
+	if rule == "" { // the approval could not be read, so the rule's name is not known
+		revoke += " or the rule that approved it"
+	} else {
+		revoke += " or the rule (bronzewardctl rule revoke " + client.ShellWord(rule) + " --reason <text>)"
+	}
+	return revoke + ", then make a plan that no rule approves with bronzewardctl apply"
 }
 
 // ruleWindowState says where a plan a windowed rule approved stands against the rule's window, which the server gives as the

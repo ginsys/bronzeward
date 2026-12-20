@@ -293,7 +293,7 @@ the rule expires. The window bounds the commitment, not the send: a plan committ
 while it is sent, and a busy controller can miss an occurrence, in which case the plan waits for the next while the plan and the rule last. A window cannot be changed: revoke
 the rule and write another. A plan a windowed rule approved has no start for you to give: its page says when the
 rule's window opens, and that to send it another way you revoke its approval or the rule, then make a plan no rule approves (the
-apply page, or `bronzewardctl apply`), then approve it and start it, now or in a window you give when you approve. A server below
+apply page, or `bronzewardctl apply`), then approve it and start it. A server below
 API revision 46 refuses a window, before anything is sent. An adoption rule takes none.
 
 On the command line:

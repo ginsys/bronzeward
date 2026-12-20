@@ -105,6 +105,8 @@ describe("a plan is in one group, with one badge", () => {
     const text = barOf(facts(ruled("open"), undefined, true), "ash")!.text;
     expect(text).toContain("The rule's window is open: Bronzeward commits it only from ");
     expect(text).toContain("A send begun just before the end can finish after it");
+    expect(text).toContain("a busy controller can miss this occurrence, in which case the plan waits for the next while the plan and the rule last");
+    expect(text).not.toContain("not committed.");
   });
   test("a plan no window of the rule reaches in time will not be sent, and the next step is a plan no rule approves", () => {
     expect(stateOf(facts(ruled("closed"), undefined, true))).toMatchObject({ group: "wont", word: "Rule window too late", tone: "grey" });

@@ -115,7 +115,7 @@ export const ruleWindowWords = (w: RuleWindow): string => `every day from ${w.fr
 // A plan a windowed rule approved has no start for a person to give: nobody starts it, and its window is the rule's. What a person can do
 // instead is to end the approval or the rule and make a plan no rule approves (the apply page and bronzewardctl apply make one), which
 // is approved and started as any other.
-export const RULE_PLAN_ELSEWHERE = "Nobody starts a plan a rule approved. To send it another way, revoke its approval or the rule, then make a plan no rule approves (the apply page makes one), then approve it and start it, now or in a window you give when you approve.";
+export const RULE_PLAN_ELSEWHERE = "Nobody starts a plan a rule approved. To send it another way, revoke its approval or the rule, then make a plan no rule approves (the apply page makes one), then approve it and start it.";
 export const RULE_WINDOW_CHANGE = "A rule's window cannot be changed: revoke the rule and write another.";
 
 // Where a plan a windowed rule approved stands against the rule's window, which the server gives as the occurrence open now or the next to open.

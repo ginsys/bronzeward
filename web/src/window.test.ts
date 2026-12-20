@@ -107,6 +107,8 @@ describe("the rule form's window (ginsys/bronzeward#1528)", () => {
     const w = (state: "before" | "open" | "closed") => ({ from: "2026-12-21T01:00:00Z", until: "2026-12-21T03:00:00Z", state });
     expect(ruleWindowReading(w("before"))).toMatch(/^The rule's window has not opened: .*Nobody starts a plan a rule approved\./);
     expect(ruleWindowReading(w("open"))).toContain("A send begun just before the end can finish after it");
+    expect(ruleWindowReading(w("open"))).toContain("the plan waits for the next while the plan and the rule last");
+    expect(ruleWindowReading(w("open"))).not.toContain("not committed");
     expect(ruleWindowReading(w("closed"))).toContain("will not be");
   });
 });
