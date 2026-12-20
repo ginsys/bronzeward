@@ -95,6 +95,10 @@ export function Approvals(): ReactNode {
   const [busy, setBusy] = useState(false);
   const [approval, setApproval] = useState<Write>();
   const [starts, setStarts] = useState<readonly { plan: string; w: Write }[]>([]);
+  // The plans an act approved: the list does not read again after a write, so they stay in it as proposed, and a later act
+  // that ticked one would be refused. They are left off the page; the answer still names them.
+  const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
+  const sent = useRef<readonly string[]>([]);
   // The epoch of the reads the list was drawn from: the act is sent under it, so a recovery between the read and the
   // press refuses the act instead of approving plans nobody looked at under the new epoch.
   const shownAt = useRef<string | undefined>(undefined);
@@ -105,18 +109,21 @@ export function Approvals(): ReactNode {
     live.current = true;
     return () => void (live.current = false);
   }, []);
-  // What an act approved is no longer to be ticked, whether the press or a [Repeat exactly] of it was answered: pressing
-  // again sends nothing it already did.
+  // What an act approved is no longer to be ticked or listed, whether the press or a [Repeat exactly] of it was answered:
+  // pressing again sends nothing it already did.
   useEffect(() => {
-    if (approval?.outcome?.kind === "done") setChosen(new Set());
+    if (approval?.outcome?.kind !== "done") return;
+    setChosen(new Set());
+    setGone((was) => new Set([...was, ...sent.current]));
   }, [approval, approval?.outcome?.kind]);
-  const items = list.kind === "ok" ? list.data.items : undefined;
-  for (const p of items ?? []) seen.current.set(p.id, p);
+  const read = list.kind === "ok" ? list.data.items : undefined;
+  for (const p of read ?? []) seen.current.set(p.id, p);
   useEffect(() => {
-    if (items !== undefined) shownAt.current = writes.client?.currentEpoch;
-  }, [items, writes]);
-  if (list.kind !== "ok" || items === undefined) return <><ListHead heading="Approve plans" note={APPROVALS_NOTE} />{pending}</>;
+    if (read !== undefined) shownAt.current = writes.client?.currentEpoch;
+  }, [read, writes]);
+  if (list.kind !== "ok" || read === undefined) return <><ListHead heading="Approve plans" note={APPROVALS_NOTE} />{pending}</>;
 
+  const items = read.filter((p) => !gone.has(p.id));
   const now = Date.now();
   const byId = new Map(items.map((p) => [p.id, p]));
   const picked = items.filter((p) => chosen.has(p.id) && approvable(p, holds(p.cluster), now) === undefined);
@@ -124,6 +131,7 @@ export function Approvals(): ReactNode {
   const choose = (id: string, on: boolean) => setChosen((was) => new Set(on ? [...was, id] : [...was].filter((x) => x !== id)));
   const press = async () => {
     const ids = picked.map((p) => p.id);
+    sent.current = ids;
     setBusy(true);
     setStarts([]);
     const w = new Write({ method: "POST", path: "/approvals", body: { plans: ids }, resource: "/plans", ...(shownAt.current !== undefined && { epoch: shownAt.current }) });
