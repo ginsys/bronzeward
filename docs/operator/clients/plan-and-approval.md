@@ -107,14 +107,18 @@ to start the apply." and keeps its expiry: start it before then, or make a new p
 **Start it inside a time window** with `--from` and `--until`, given together: the controller then
 commits the plan only inside the window. Each is RFC 3339 (`2026-12-20T02:00:00+01:00`) or a date and
 time of day in this machine's time zone (`2026-12-20 02:00`). The command shows the window in local
-time and in UTC before it asks, and refuses one end alone, an end that is not after the start, and
-(from the server) an end in the past or after the plan's expiry. The controller commits the plan
-within a few seconds of the window opening, and not at all if the window passes first: `plan show`
-then says so, and the way on is a new plan. The window bounds the commitment, not the send: a plan
-committed inside the window sends and finishes its attempts, even if that takes it a few minutes
-past the end. A window cannot be changed. To change one that has not
+time and in UTC before it asks, and refuses one end alone, an end that is not after the start, a
+time of day the clocks skip (the hour a spring change leaves out), and (from the server) an end in
+the past or after the plan's expiry. The line that repeats a lost act names the window as UTC
+instants, so it means the same in any time zone. The controller commits the plan
+only while the window is open, when it reaches the plan and the plan's own checks pass; it
+promises no time for that, and a busy controller can miss the whole window. A plan it did not
+commit before the window passed is not committed: `plan show` then says so, and the way on is a
+new plan. The window bounds the commitment, not the send: a plan committed inside the window
+sends and finishes its attempts, even if that takes it a few minutes past the end. A window
+cannot be changed. To change one that has not
 opened, revoke the plan's approval first (`bronzewardctl approval revoke <approval> --reason <text>`),
-then make, approve and start a new plan; otherwise the old plan still commits when its window opens.
+then make, approve and start a new plan; otherwise the old plan is still eligible for commitment when its window opens.
 A server of API revision 44 does not take a window: both clients refuse one before sending anything, and a start with no window still works on it. A flag given with an empty value is refused, never read as no window. `apply` and `approve --start`
 take the same two flags and give every start in the act the same window; `approve` refuses them
 without `--start`. Where the answer to a start is lost, the line the command prints to repeat it
@@ -338,10 +342,11 @@ sends nothing.
    end is in the future and no later than the plan's expiry); the answer and the plan page then say
    the window in your time zone and in UTC. A time the clocks skip (the hour a spring change leaves
    out) is refused, not moved. A window cannot be changed: to change one that has not opened, revoke the plan's approval first, then make, approve
-   and start a new plan, or the old plan still commits when its window opens. A plan whose window
+   and start a new plan, or the old plan is still eligible for commitment when its window opens. A plan whose window
    closed before it was committed is not committed, and its page offers **Create a new plan**. The
    window bounds the commitment, not the send: a plan committed inside the window sends and
-   finishes its attempts, even if that takes it a few minutes past the end.
+   finishes its attempts, even if that takes it a few minutes past the end, and a busy controller
+   can miss the whole window.
 5. **Cancel plan** takes a reason of 1 to 1024 bytes. After the controller commits a plan,
    cancelling ends the operation only while no attempt is recorded.
 

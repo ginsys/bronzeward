@@ -160,6 +160,7 @@ func (e *env) planApply(args []string) error {
 	if err != nil {
 		return usageError{fmt.Errorf("the window cannot be written as a request: %v; nothing was sent", err)}
 	}
+	e.typed.putWindow(win)
 	plan := pos[0]
 	path := "/plans/" + url.PathEscape(plan)
 	w := &client.Write{Method: http.MethodPost, Path: path + "/apply-starts", Body: body, HumanOnly: true, Repeat: rp, NeedsRevision: needsWindow(win),
@@ -213,7 +214,7 @@ func (e *env) planApply(args []string) error {
 		}
 		lines := []string{sf("Apply started (approval %s).", s.Approval)}
 		if s.Window != nil {
-			lines = append(lines, "The controller commits it only "+windowWords(s.Window.From, s.Window.Until)+", within a few seconds of the window opening, and not at all if the window passes first; a send begun just before the end can finish after it.")
+			lines = append(lines, "The controller commits it only "+windowWords(s.Window.From, s.Window.Until)+"; "+windowCaveat+".")
 		}
 		return append(lines, "The controller re-checks the plan at use time; it applies it only if every check passes."), nil
 	})

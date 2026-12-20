@@ -327,10 +327,10 @@ var cmdTable = []cmdEntry{
 			"line of standard input. Enter, n and the end of input send nothing. There is no --yes, and --no-input refuses. A plan a\n" +
 			"person approved is sent only once its apply is started; a standing rule's approval and an adopt plan need no start. It\n" +
 			"does not wait for the operation. --from and --until, given together, give the start a window: the controller commits the plan\n" +
-			"only inside it, and a send begun just before the end can finish after it. Each is RFC 3339 or a date and time of day in this machine's time zone (2026-12-20 02:00); the question shows\n" +
+			"only inside it; a send begun just before the end can finish after it, and a busy controller can miss the whole window. Each is RFC 3339 or a date and time of day in this machine's time zone (2026-12-20 02:00); the question shows\n" +
 			"both local time and UTC. The window ends in the future and by the plan's expiry. A window cannot be changed: to change one that\n" +
 			"has not opened, revoke the plan's approval first (approval revoke), then make, approve and start a new plan; otherwise the old\n" +
-			"plan still commits when its window opens. A plan whose window passed before it was committed is not committed."},
+			"plan is still eligible for commitment when its window opens. A plan the controller did not commit before its window passed is not committed."},
 	{path: "apply", line: "apply a release to the machines you choose", synopsis: "apply <release> (--machine <a,b> | --all) [--diff] [--from <time> --until <time>]", roles: "warden", person: true,
 		notes: "makes one apply-config plan for each machine chosen, by name or ID, or --all of the release's machines, prints each machine with\n" +
 			"its role, profiles and plan expiry, and with --diff each plan's change, on standard error, then asks Approve and start them? [y/N]\n" +

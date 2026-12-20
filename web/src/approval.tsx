@@ -196,7 +196,7 @@ export function StartControl({ p, reread }: { p: Plan; reread: () => void }) {
   const busy = (w !== undefined && !startsNew(writes, w)) || done;
   const recorded = (data: unknown) => {
     const s = data as S["ApplyStartBody"];
-    return <>Apply started. {s.window == null ? "" : `Bronzeward commits the plan only ${span(s.window)}; it may take a few seconds after the window opens. ${WINDOW_SEND_AFTER} `}{AFTER_START}</>;
+    return <>Apply started. {s.window == null ? "" : `Bronzeward commits the plan only ${span(s.window)}. ${WINDOW_SEND_AFTER} `}{AFTER_START}</>;
   };
   return <>
     {p.awaitsApplyStart && (

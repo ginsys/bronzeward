@@ -157,6 +157,30 @@ func TestApproveTogetherRepeatsAfterALostAnswer(t *testing.T) {
 	}
 }
 
+// The line that repeats a lost act carries the window of its starts as UTC instants, never the local times that were typed: the
+// line is read in another time zone as often as not, and the same words must name the same window.
+func TestApproveTogetherRepeatLineCarriesTheWindowInUTC(t *testing.T) {
+	a := newPlanEnv(t)
+	h := []string{"--context", "human"}
+	if planID.FindString(a.ctl(a.create("adopt")...).out) == "" {
+		t.Fatal("no plan")
+	}
+	var s sent
+	a.in.set(s.posting(func(n int, w http.ResponseWriter, r *http.Request) {
+		if n == 0 {
+			a.in.commit(w, r) // the first attempt commits, and its answer is lost
+			return
+		}
+		problem(w, http.StatusServiceUnavailable, "dependency-unavailable", "")
+	}), nil)
+	r := a.ctlIn("y\n", append(h, "approve", "--all", "--start", "--from", "2030-01-02 03:04", "--until", "2030-01-02 05:06")...)
+	a.f.want(r, 3, "outcome unknown")
+	m := repeatCommand.FindStringSubmatch(r.err)
+	if m == nil || !regexp.MustCompile(`--from '?\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ'? --until '?\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ'?`).MatchString(m[1]) || strings.Contains(m[1], "2030-01-02 03:04") {
+		t.Errorf("the repeat line does not carry the window as UTC instants:\n%s", r.err)
+	}
+}
+
 // TestApproveTogetherRepeatsAnActOfOnePlan: an act that sent one plan is still an act. Its repeat line names the plan and
 // keeps the route of the act, so the server answers from its record under the key. (The repeat of the single-plan
 // command, which has its own route, is the AMB cases of approvals_test.go.)

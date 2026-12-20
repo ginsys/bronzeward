@@ -1689,10 +1689,10 @@ prints the plan on standard error, then asks Start the apply? [y/N] and sends on
 line of standard input. Enter, n and the end of input send nothing. There is no --yes, and --no-input refuses. A plan a
 person approved is sent only once its apply is started; a standing rule's approval and an adopt plan need no start. It
 does not wait for the operation. --from and --until, given together, give the start a window: the controller commits the plan
-only inside it, and a send begun just before the end can finish after it. Each is RFC 3339 or a date and time of day in this machine's time zone (2026-12-20 02:00); the question shows
+only inside it; a send begun just before the end can finish after it, and a busy controller can miss the whole window. Each is RFC 3339 or a date and time of day in this machine's time zone (2026-12-20 02:00); the question shows
 both local time and UTC. The window ends in the future and by the plan's expiry. A window cannot be changed: to change one that
 has not opened, revoke the plan's approval first (approval revoke), then make, approve and start a new plan; otherwise the old
-plan still commits when its window opens. A plan whose window passed before it was committed is not committed.
+plan is still eligible for commitment when its window opens. A plan the controller did not commit before its window passed is not committed.
 
 Roles: warden. Needs a person signed in, not an automation token.
 
