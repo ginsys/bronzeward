@@ -30,6 +30,7 @@ type planFake struct {
 	noApplied                 bool   // the machine has no Applied configuration
 	ruled                     bool   // the approval was written under a standing rule
 	awaits                    bool   // the plan answers awaitsApplyStart: a person's approval no warden has started
+	applyWindow               string // the plan's applyWindow member as JSON, the window a standing rule sends it in: "" for none
 	held                      string // another machine's Applied release holds this plan's node name: "" none, "-" the review records no node name, else the name
 	expiresIn                 time.Duration
 	now                       time.Time // the expiry's clock when set, so two renders are equal
@@ -81,6 +82,9 @@ func (f *planFake) plan() string {
 		expires.UTC().Format(time.RFC3339), f.evidence)
 	if f.awaits {
 		body = strings.Replace(body, `"evidence":`, `"awaitsApplyStart":true,"evidence":`, 1)
+	}
+	if f.applyWindow != "" {
+		body = strings.Replace(body, `"evidence":`, `"applyWindow":`+f.applyWindow+`,"evidence":`, 1)
 	}
 	return body
 }
@@ -341,6 +345,25 @@ func TestPlanView(t *testing.T) {
 			f.state, f.approval, f.approvalEpoch, f.ruled, f.expiresIn = "approved", "apr_BWSYNTH", "ep_BWSYNTH-2", true, 0
 			f.desired, f.assignment = "rel_BWSYNTH", "asr_BWSYNTH-1"
 		}, []string{"Approved by rule rul_BWSYNTH, written by h-approver as apr_BWSYNTH. Not committed"}},
+		// A plan a windowed rule approved has no start: its window is the plan's applyWindow, and nobody starts it
+		// (ginsys/bronzeward#1528). The text never sends a person to start it or to start a new plan with a window.
+		{"approved by a rule, window not open", func(f *planFake) {
+			f.state, f.approval, f.approvalEpoch, f.ruled, f.expiresIn = "approved", "apr_BWSYNTH", "ep_BWSYNTH-2", true, 0
+			f.desired, f.assignment = "rel_BWSYNTH", "asr_BWSYNTH-1"
+			f.applyWindow = `{"from":"2026-12-21T01:00:00Z","until":"2026-12-21T03:00:00Z","state":"before"}`
+		}, []string{"The rule's window has not opened: the controller commits this plan only from ", "(2026-12-21 01:00 UTC) until ",
+			"(2026-12-21 03:00 UTC) (the window repeats every day). Nobody starts a plan a rule approved. To send it another way, revoke its approval " +
+				"(bronzewardctl approval revoke 'apr_BWSYNTH' --reason <text>) or the rule (bronzewardctl rule revoke 'rul_BWSYNTH' --reason <text>), " +
+				"then make a plan that no rule approves with bronzewardctl apply."}},
+		{"approved by a rule, window open", func(f *planFake) {
+			f.applyWindow = `{"from":"2026-12-21T01:00:00Z","until":"2026-12-21T03:00:00Z","state":"open"}`
+		}, []string{"The rule's window is open: the controller commits this plan only from ", "(2026-12-21 03:00 UTC); a send begun just before the end can finish after it, and a busy controller can miss the whole window, which leaves the plan not committed."}},
+		{"approved by a rule, no window opens in time", func(f *planFake) {
+			f.applyWindow = `{"from":"2026-12-28T01:00:00Z","until":"2026-12-28T03:00:00Z","state":"closed"}`
+		}, []string{"The rule's next window, from ", "(2026-12-28 01:00 UTC) until ", "(2026-12-28 03:00 UTC), opens too late: this plan or the rule expires first, so it is not committed and will not be. " +
+			"To send it, revoke its approval (bronzewardctl approval revoke 'apr_BWSYNTH' --reason <text>) or the rule (bronzewardctl rule revoke 'rul_BWSYNTH' --reason <text>), " +
+			"then make a plan that no rule approves with bronzewardctl apply, or write a rule with another window and make a new plan."}},
+		{"approved by a rule with no window", func(f *planFake) { f.applyWindow = "" }, []string{"Approved by rule rul_BWSYNTH, written by h-approver as apr_BWSYNTH. Not committed"}},
 	} {
 		f.set(c.set)
 		code, out, errOut := runCtl(t, show...)

@@ -38,7 +38,8 @@ type ruleChoices struct {
 	allWorkers                          bool
 	machines, composedBy                []string
 	profiles, fragments                 []string
-	expires                             int // seconds
+	expires                             int                          // seconds
+	window                              *apitypes.ApprovalRuleWindow // nil for a rule that sends at once
 }
 
 // byIdentifier reports whether every revision is given by identifier, so that no release is read.
@@ -76,7 +77,9 @@ func (e *env) ruleParse(args []string) (*ruleChoices, *client.Repeat, error) {
 	var reason given
 	var expires seconds
 	var rf repeatFlags
+	var wf ruleWindowFlags
 	if _, err := e.parse("rule create", args, 0, func(fs *flag.FlagSet) {
+		wf.flags(fs)
 		fs.StringVar(&ch.cluster, "cluster", "", "")
 		fs.StringVar(&ch.operation, "operation", "", "")
 		fs.BoolVar(&ch.allWorkers, "all-workers", false, "")
@@ -117,6 +120,10 @@ func (e *env) ruleParse(args []string) (*ruleChoices, *client.Repeat, error) {
 		return nil, nil, refuse("give --all-workers or --machine, one of them")
 	case (len(ch.composedBy) > 0) == (len(ch.profiles)+len(ch.fragments) > 0):
 		return nil, nil, refuse("give --composed-by, or --profile and --fragment, one of the two ways")
+	}
+	var err error
+	if ch.window, err = wf.window(ch.operation); err != nil {
+		return nil, nil, err
 	}
 	if err := ruleReason(ch.reason); err != nil {
 		return nil, nil, err
@@ -190,6 +197,9 @@ func (e *env) ruleCreate(args []string) (err error) {
 		if err := serverRead(c); err != nil {
 			return err
 		}
+		if err := ruleWindowServed(c, ch.window); err != nil {
+			return err
+		}
 		moves := c.EpochMoves()
 		names = e.newRuleNames(c, c.Get)
 		d, err := ruleResolve(names, ch, rp != nil)
@@ -197,7 +207,7 @@ func (e *env) ruleCreate(args []string) (err error) {
 			return err
 		}
 		in := apitypes.ApprovalRuleInput{Cluster: d.cluster, Content: d.content, ExpiresInSeconds: ch.expires,
-			Operation: apitypes.ApprovalRuleInputOperation(ch.operation), Reason: ch.reason}
+			Operation: apitypes.ApprovalRuleInputOperation(ch.operation), Reason: ch.reason, Window: ch.window}
 		if ch.allWorkers {
 			in.AllWorkers = &ch.allWorkers
 		} else {
@@ -653,6 +663,9 @@ func ruleSentence(n *ruleNames, ch *ruleChoices, d *ruleDraft, now time.Time) st
 	kind := "a plan to apply without a reboot"
 	when := "when its release composes at least one profile or fragment revision for that machine, every one it composes is " + chosen +
 		", and it keeps the machine's applied import. The controller then sends it when its gates allow."
+	if ch.window != nil {
+		when += " " + ruleWindowSentence(ch.window)
+	}
 	if ch.operation == string(apitypes.ApprovalRuleInputOperationAdopt) {
 		kind = "a plan to adopt a machine"
 		when = "when every profile and fragment revision its release composes for that machine is " + chosen +

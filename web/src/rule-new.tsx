@@ -17,10 +17,11 @@ import { codeOf } from "./problems.tsx";
 import { composition, coverageLine, type Listing, listed, releasesOf, revisionPath, ruleSentence, utcMinute } from "./rule-compose.ts";
 import { ruleListPath, rulePath } from "./rule-paths.ts";
 import { safeText, safeWord } from "./safe.ts";
-import { Action, useFocusOn, useRecoveryState } from "./shell.tsx";
+import { Action, useFocusOn, useRecoveryState, useServerRevision } from "./shell.tsx";
 import { Status, when } from "./states.tsx";
 import { draftName } from "./titles.ts";
 import { useBody } from "./titles.tsx";
+import { RULE_WINDOW_CHANGE, ruleWindowOf } from "./window.ts";
 import { NAME_NOT_READ, NAME_NOT_SHOWN, PERSON_NOT_NAMED, RULE_NO_RELEASE, RULE_NOT_FOUND, RULE_NOT_WRITTEN, RULE_RECOVERY_START, RULE_ROLE_NOTE, RULE_SENTENCE_LATER, revisionWords, WRITE_RULE_NOTE } from "./words.ts";
 
 type S = components["schemas"];
@@ -30,6 +31,9 @@ type Revision = { cluster: string | null; name: string; number?: number; author:
 
 const enc = encodeURIComponent;
 export const CONTENT_MAX = 256;
+
+// The time zones this browser knows, for the zone field to offer. The server judges the name it is sent, in its own database.
+const ZONES: readonly string[] = (Intl as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf?.("timeZone") ?? [];
 
 // The bodies at `paths`, through the page's store: each is undefined until its read answers, null when it failed.
 function useBodies(): { body: (path: string) => unknown; want: (paths: readonly string[]) => void } {
@@ -100,6 +104,12 @@ function Form({ cluster, clusterName, machines, releases }: { cluster: string; c
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [days, setDays] = useState("7");
   const [reason, setReason] = useState("");
+  // The rule's daily window: off unless ticked, and the zone starts as this browser's own.
+  const [windowOn, setWindowOn] = useState(false);
+  const [windowFrom, setWindowFrom] = useState("");
+  const [windowUntil, setWindowUntil] = useState("");
+  const [windowZone, setWindowZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone ?? "");
+  const serverRevision = useServerRevision();
   const [w, send] = useSend();
   const answer = useRef<HTMLDivElement>(null);
   useFocusOn(w?.outcome, answer);
@@ -130,6 +140,8 @@ function Form({ cluster, clusterName, machines, releases }: { cluster: string; c
   const count = Number(days);
   const lasts = /^\d+$/.test(days) && count >= 1 && count <= 30 ? count : undefined;
   const until = lasts === undefined ? undefined : new Date(Date.now() + lasts * 86_400_000);
+  // A window belongs to an apply-config rule: an adoption sends nothing to the machine.
+  const windowed = ruleWindowOf(windowOn && operation === "apply-config", windowFrom, windowUntil, windowZone, serverRevision);
   const missing = operation === "" ? "choose a plan kind"
     : who === "" || (who === "some" && chosen.length === 0) ? "choose a machine"
     : composed?.pending === true ? "wait while what the release composes is read"
@@ -137,6 +149,7 @@ function Form({ cluster, clusterName, machines, releases }: { cluster: string; c
     : content.length === 0 ? "tick at least one revision"
     : content.length > CONTENT_MAX ? `tick at most ${CONTENT_MAX} revisions (${content.length} are ticked)`
     : lasts === undefined ? "give 1 to 30 days"
+    : windowed.kind === "problem" ? windowed.text.replace(/\.$/, "").replace(/^./, (c) => c.toLowerCase())
     : reason.trim() === "" ? "write a reason"
     : new TextEncoder().encode(reason).length > REASON_MAX ? `the reason must be at most ${REASON_MAX} bytes`
     : undefined;
@@ -148,7 +161,7 @@ function Form({ cluster, clusterName, machines, releases }: { cluster: string; c
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (reasonOff !== undefined || operation === "" || lasts === undefined || done) return;
-    const body = { cluster, operation, ...(who === "all" ? { allWorkers: true } : { machines: chosen }), content, expiresInSeconds: lasts * 86_400, reason };
+    const body = { cluster, operation, ...(who === "all" ? { allWorkers: true } : { machines: chosen }), content, expiresInSeconds: lasts * 86_400, reason, ...(windowed.kind === "window" ? { window: windowed.window } : {}) };
     send({ method: "POST", path: "/approval-rules", body, resource: ruleListPath(cluster) });
   };
   const toggle = (set: (f: (was: ReadonlySet<string>) => ReadonlySet<string>) => void, id: string) =>
@@ -159,7 +172,7 @@ function Form({ cluster, clusterName, machines, releases }: { cluster: string; c
     });
   const tick = (ids: readonly string[]) => setTicked((was) => new Set([...was, ...ids]));
   const sentence = operation !== "" && lasts !== undefined && until !== undefined && composed?.pending === false && chosen.length > 0 && content.length > 0
-    ? ruleSentence({ days: lasts, until, operation, machines: who === "all" ? null : chosen.map(label), cluster: clusterName, count: content.length })
+    ? ruleSentence({ days: lasts, until, operation, machines: who === "all" ? null : chosen.map(label), cluster: clusterName, count: content.length, ...(windowed.kind === "window" ? { window: windowed.window } : {}) })
     : undefined;
   const refused = o?.kind === "refused" ? o : undefined;
   const notNames = refused?.status === 422 && refused.problem !== null
@@ -239,6 +252,20 @@ function Form({ cluster, clusterName, machines, releases }: { cluster: string; c
           <label>Ends <input name="days" inputMode="numeric" autoComplete="off" size={3} value={days} onChange={(e) => setDays(e.target.value)} disabled={busy} /> days (1 to 30) after it is recorded</label>
           {until !== undefined && `: about ${utcMinute(until)}`}
         </p>
+        {operation === "apply-config" && (
+          <>
+            <p><label><input type="checkbox" name="window-on" checked={windowOn} onChange={(e) => setWindowOn(e.target.checked)} disabled={busy} /> Commit the plans it approves only inside a daily window</label></p>
+            {windowOn && (
+              <p className="window-row">
+                <label>From <input type="time" name="window-from" value={windowFrom} onChange={(e) => setWindowFrom(e.target.value)} disabled={busy} /></label>{" "}
+                <label>until <input type="time" name="window-until" value={windowUntil} onChange={(e) => setWindowUntil(e.target.value)} disabled={busy} /></label>{" "}
+                <label>in time zone <input name="window-zone" list="window-zones" autoComplete="off" value={windowZone} onChange={(e) => setWindowZone(e.target.value)} disabled={busy} /></label>
+                <datalist id="window-zones">{ZONES.map((z) => <option key={z} value={z} />)}</datalist>
+              </p>
+            )}
+            {windowOn && <p>An until before the from crosses midnight. {RULE_WINDOW_CHANGE}</p>}
+          </>
+        )}
         <p><label>Reason <input name="reason" autoComplete="off" value={reason} onChange={(e) => setReason(e.target.value)} disabled={busy} /></label></p>
       </Panel>
       <Panel title="5. What this records" label="What this records">

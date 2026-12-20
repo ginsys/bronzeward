@@ -6,6 +6,7 @@
 // cluster's own or an adopted shared one, in the layer the assignment selects it in.
 
 import type { components } from "./api/v1";
+import { ruleWindowWords } from "./window.ts";
 
 type S = components["schemas"];
 type Release = S["ReleaseBody"];
@@ -148,15 +149,19 @@ export const utcMinute = (at: Date): string =>
   `${at.getUTCDate()} ${MONTHS[at.getUTCMonth()]} ${at.getUTCFullYear()} ${two(at.getUTCHours())}:${two(at.getUTCMinutes())} UTC`;
 
 // §5.10 step 8. `machines` are hostnames, or null for every worker.
-export function ruleSentence(c: { days: number; until: Date; operation: "adopt" | "apply-config"; machines: readonly string[] | null; cluster: string; count: number }): string {
+export function ruleSentence(c: { days: number; until: Date; operation: "adopt" | "apply-config"; machines: readonly string[] | null; cluster: string; count: number; window?: { from: string; until: string; timeZone: string } }): string {
   const names = c.machines;
   const who = names === null ? `any worker of ${c.cluster}, one added later included`
     : `${names.length > 1 ? `${names.slice(0, -1).join(", ")} or ${names.at(-1)}` : names.join("")} of ${c.cluster}`;
   const fits = c.operation === "adopt"
     ? "when every profile and fragment revision its release composes for that machine is among those chosen here, a machine for which it composes none included. The adoption changes nothing on the machine, and no rule approves the adoption of a drifted machine."
     : `when its release composes at least one profile or fragment revision for that machine, every one it composes is ${c.count === 1 ? "the revision chosen here" : `among the ${c.count} chosen here`}, and it keeps the machine's applied import. The controller then sends it when its gates allow.`;
+  const window = c.window === undefined ? ""
+    : ` The controller commits such a plan only inside this window, ${ruleWindowWords(c.window)}; a plan made outside it waits for the next opening, and is never sent when none opens before the plan or this rule expires.`
+      + " A send begun just before the end can finish after it. A window cannot be changed: revoke the rule and write another.";
   return `This records a standing approval rule written by you. For ${c.days === 1 ? "1 day" : `${c.days} days`} from when it is recorded (until about ${utcMinute(c.until)}), `
     + `${c.operation === "adopt" ? "a plan to adopt a machine" : "a plan to apply without a reboot"} made for ${who}, by anyone who can make one, is approved as it is made, with no person looking at it, ${fits}`
+    + window
     + " The imported configuration and the hostname filled from the machine's name are not part of the list, and a release that drops some of the chosen revisions, or reorders the machine's own fragments, still fits."
     + " No rule approves a plan that already exists, a revert, a reboot, a control plane machine's plan, or the plans of the apply page, \"Adopt these machines\" and bronzewardctl apply."
     + " The rule ends when it expires, when a warden revokes it, or when the server sees that you no longer hold warden or your access is revoked; after a recovery it approves nothing.";

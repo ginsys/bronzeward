@@ -4,7 +4,7 @@
 
 import type { components } from "./api/v1";
 
-type PlanWindow = NonNullable<NonNullable<components["schemas"]["PlanBody"]["applyStart"]>["window"]>;
+type PlanWindow = components["schemas"]["PlanApplyWindow"];
 
 export interface Window { from: string; until: string }
 // What the form's two fields mean: apply now (no window), a window, or what is wrong with them.
@@ -82,5 +82,48 @@ export const windowReading = (w: PlanWindow): string => {
     case "open": return `Its window is open: Bronzeward commits it only ${span(w)}. ${WINDOW_SEND_AFTER}`;
     case "closed": return `Its window closed before it was committed, so it is not committed: ${span(w)}.`;
     default: return `Its window, ${span(w)}, is in a state this page does not know.`;
+  }
+};
+
+// The daily window of a standing rule (ginsys/bronzeward#1528): a time of day each for from and until, on the wall clock of a named time
+// zone, every day. The page does no zone arithmetic: the server gives the instants a plan waits for.
+export const RULE_WINDOW_REVISION = 46;
+export const ruleWindowRefused = (revision: number) => `This server serves API revision ${revision}; a window on a rule needs revision ${RULE_WINDOW_REVISION} or later. Leave the window off to write a rule that sends at once.`;
+export const RULE_WINDOW_FROM = "Give the time the window opens, such as 02:00.";
+export const RULE_WINDOW_UNTIL = "Give the time the window closes, such as 04:00.";
+export const RULE_WINDOW_SAME = "The window opens and closes at the same time. Give two different times; a close before the opening crosses midnight.";
+export const RULE_WINDOW_ZONE = "Choose the time zone the two times are read in.";
+export type RuleWindow = { from: string; until: string; timeZone: string };
+// What the window part of the form means: no window, a window, or what is wrong with it.
+export type RuleWindowInput = { kind: "none" } | { kind: "window"; window: RuleWindow } | { kind: "problem"; text: string };
+
+const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
+// `on` is the form's tick. A time input gives "HH:MM", or "" while it is empty or only partly typed.
+export function ruleWindowOf(on: boolean, from: string, until: string, timeZone: string, revision: number | undefined): RuleWindowInput {
+  if (!on) return { kind: "none" };
+  if (!TIME_OF_DAY.test(from)) return { kind: "problem", text: RULE_WINDOW_FROM };
+  if (!TIME_OF_DAY.test(until)) return { kind: "problem", text: RULE_WINDOW_UNTIL };
+  if (from === until) return { kind: "problem", text: RULE_WINDOW_SAME };
+  if (timeZone.trim() === "") return { kind: "problem", text: RULE_WINDOW_ZONE };
+  if (revision !== undefined && revision < RULE_WINDOW_REVISION) return { kind: "problem", text: ruleWindowRefused(revision) };
+  return { kind: "window", window: { from, until, timeZone } };
+}
+
+// A rule's window said once, as the command says it.
+export const ruleWindowWords = (w: RuleWindow): string => `every day from ${w.from} until ${w.until} ${w.timeZone} time${w.until < w.from ? " (ending the next day)" : ""}`;
+
+// A plan a windowed rule approved has no start for a person to give: nobody starts it, and its window is the rule's. What a person can do
+// instead is to end the approval or the rule and make a plan no rule approves (the apply page and bronzewardctl apply make one), which
+// is approved and started as any other.
+export const RULE_PLAN_ELSEWHERE = "Nobody starts a plan a rule approved. To send it another way, revoke its approval or the rule, then make a plan no rule approves (the apply page makes one), approve it and start it now or in its own window.";
+export const RULE_WINDOW_CHANGE = "A rule's window cannot be changed: revoke the rule and write another.";
+
+// Where a plan a windowed rule approved stands against the rule's window, which the server gives as the occurrence open now or the next to open.
+export const ruleWindowReading = (w: PlanWindow): string => {
+  switch (w.state) {
+    case "before": return `The rule's window has not opened: Bronzeward commits it only ${span(w)}, and the window repeats every day. ${RULE_PLAN_ELSEWHERE}`;
+    case "open": return `The rule's window is open: Bronzeward commits it only ${span(w)}. ${WINDOW_SEND_AFTER}`;
+    case "closed": return `The rule's next window, ${span(w)}, opens too late: this plan or the rule expires first, so it is not committed and will not be. To send it, revoke its approval or the rule, then make a plan no rule approves (the apply page makes one), or write a rule with another window and make a new plan.`;
+    default: return `The rule's window, ${span(w)}, is in a state this page does not know.`;
   }
 };

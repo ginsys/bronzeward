@@ -495,6 +495,8 @@ func (e *env) stateLines(c *client.Client, p *apitypes.PlanBody, m apitypes.Mach
 			e.approvedBy(&a), a.Id, started))
 		if s := p.ApplyStart; s != nil && s.Window != nil {
 			lines = append(lines, windowState(s.Window, a.Id))
+		} else if a.Rule != nil && p.ApplyWindow != nil {
+			lines = append(lines, ruleWindowState(p.ApplyWindow, a.Id, a.Rule.Id))
 		}
 	}
 	var stale, unread []string

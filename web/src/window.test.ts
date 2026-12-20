@@ -1,7 +1,7 @@
 // The window of an apply start (ginsys/bronzeward#1514): what the two fields mean, and the words for an instant.
 
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { instant, partlyTyped, span, WINDOW_BOTH, WINDOW_GAP, WINDOW_NO_TIME, WINDOW_ORDER, windowFor, windowOf, windowRefused } from "./window.ts";
+import { instant, partlyTyped, span, WINDOW_BOTH, WINDOW_GAP, WINDOW_NO_TIME, WINDOW_ORDER, windowFor, windowOf, windowRefused, ruleWindowOf, ruleWindowReading, ruleWindowRefused, RULE_WINDOW_FROM, RULE_WINDOW_SAME, RULE_WINDOW_UNTIL, RULE_WINDOW_ZONE } from "./window.ts";
 
 describe("the start form's two fields", () => {
   test("neither field means apply now", () => {
@@ -80,5 +80,33 @@ describe("an instant in words", () => {
     expect(span({ from: "2026-12-20T02:00:00.100Z", until: "2026-12-20T02:00:00.900000Z" })).toMatch(/^from .*\(2026-12-20 02:00:00\.1 UTC\) until .*\(2026-12-20 02:00:00\.9 UTC\)$/);
     expect(instant("2026-12-20T02:00:00.123456Z")).toContain("(2026-12-20 02:00:00.123456 UTC)");
     expect(instant("2026-12-20T02:00:00.000000Z")).toContain("(2026-12-20 02:00 UTC)");
+  });
+});
+
+describe("the rule form's window (ginsys/bronzeward#1528)", () => {
+  const zone = "Europe/Brussels";
+  test("off means a rule that sends at once, whatever the fields hold", () => {
+    expect(ruleWindowOf(false, "", "", "", 46)).toEqual({ kind: "none" });
+    expect(ruleWindowOf(false, "02:00", "04:00", zone, 44)).toEqual({ kind: "none" });
+  });
+  test("on takes two times of day and a zone, and a window may cross midnight", () => {
+    expect(ruleWindowOf(true, "02:00", "04:00", zone, 46)).toEqual({ kind: "window", window: { from: "02:00", until: "04:00", timeZone: zone } });
+    expect(ruleWindowOf(true, "22:00", "04:00", zone, 46)).toMatchObject({ kind: "window" });
+  });
+  test("a field not given, two equal times and a blank zone are named", () => {
+    expect(ruleWindowOf(true, "", "04:00", zone, 46)).toEqual({ kind: "problem", text: RULE_WINDOW_FROM });
+    expect(ruleWindowOf(true, "02:00", "", zone, 46)).toEqual({ kind: "problem", text: RULE_WINDOW_UNTIL });
+    expect(ruleWindowOf(true, "02:00", "02:00", zone, 46)).toEqual({ kind: "problem", text: RULE_WINDOW_SAME });
+    expect(ruleWindowOf(true, "02:00", "04:00", "  ", 46)).toEqual({ kind: "problem", text: RULE_WINDOW_ZONE });
+  });
+  test("a server below revision 46 refuses it before anything is sent; a revision not read yet is no refusal", () => {
+    expect(ruleWindowOf(true, "02:00", "04:00", zone, 45)).toEqual({ kind: "problem", text: ruleWindowRefused(45) });
+    expect(ruleWindowOf(true, "02:00", "04:00", zone, undefined)).toMatchObject({ kind: "window" });
+  });
+  test("a rule plan's window reads as the rule's, not as a start", () => {
+    const w = (state: "before" | "open" | "closed") => ({ from: "2026-12-21T01:00:00Z", until: "2026-12-21T03:00:00Z", state });
+    expect(ruleWindowReading(w("before"))).toMatch(/^The rule's window has not opened: .*Nobody starts a plan a rule approved\./);
+    expect(ruleWindowReading(w("open"))).toContain("A send begun just before the end can finish after it");
+    expect(ruleWindowReading(w("closed"))).toContain("will not be");
   });
 });

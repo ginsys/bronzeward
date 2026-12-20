@@ -163,7 +163,7 @@ describe("(a) no console source writes an identifier for display", () => {
 // ---------------------------------------------------------------------------------------------------------------- (b)
 
 type Schema = { $ref?: string; type?: string | string[]; enum?: unknown[]; format?: string; oneOf?: Schema[]; anyOf?: Schema[]; allOf?: Schema[];
-  properties?: Record<string, Schema>; items?: Schema; additionalProperties?: boolean | Schema };
+  properties?: Record<string, Schema>; pattern?: string; items?: Schema; additionalProperties?: boolean | Schema };
 type Spec = { paths: Record<string, { get?: { responses?: Record<string, { content?: Record<string, { schema?: Schema }> }> } }>; components: { schemas: Record<string, Schema> } };
 
 const spec = parse(readFileSync(`${dir}../../api/openapi.yaml`, "utf8")) as Spec;
@@ -217,6 +217,8 @@ function gen(schema: Schema | undefined, key: string, own: string, depth = 0): u
     if (key === "next" || key === "older" || key === "tail" || key === "cursor") return undefined;
     if (s.format === "date-time" || /(At|Deadline|created|expires|lastPass|at)$/.test(key)) return "2026-11-19T10:00:00Z";
     if (key === "id") return id(own);
+    // A rule window's two ends are times of day (their pattern says so), whatever the field is called elsewhere.
+    if (s.pattern === "^([01][0-9]|2[0-3]):[0-5][0-9]$") return "02:00";
     if (Object.hasOwn(BY_FIELD, key)) return id(BY_FIELD[key]!);
     if (key === "name") return "alpha-1";
     if (key === "title") return "A title";

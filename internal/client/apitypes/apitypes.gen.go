@@ -2145,7 +2145,7 @@ type ApprovalRuleBody struct {
 	// State The first of these that holds (persistence and API §10.3.3).
 	State ApprovalRuleBodyState `json:"state"`
 
-	// Window The window the rule's plans are sent in; null for a rule that means now (API revision 46).
+	// Window The window the rule's plans are committed in, and sent from once committed; null for a rule that means now (API revision 46).
 	Window *ApprovalRuleWindow `json:"window"`
 }
 
@@ -2185,7 +2185,7 @@ type ApprovalRuleInput struct {
 	// Reason Not blank, at most 1024 octets.
 	Reason string `json:"reason"`
 
-	// Window Commit the plans the rule approves, and so send them, only inside this window, every day. Absent or null means now. Only an apply-config rule takes one; a time zone the server does not know, two equal times and a time not as HH:MM are refused with validation-failed (API revision 46).
+	// Window Commit the plans the rule approves only inside this window, every day; a plan committed inside it is sent at once, even after the window closes. Absent or null means now. Only an apply-config rule takes one; a time zone the server does not know, two equal times and a time not as HH:MM are refused with validation-failed (API revision 46).
 	Window *ApprovalRuleWindow `json:"window,omitempty"`
 }
 

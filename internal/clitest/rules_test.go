@@ -105,6 +105,27 @@ func TestRules(t *testing.T) {
 		t.FailNow()
 	}
 
+	// A daily window (ginsys/bronzeward#1528): the server records it, show and list print it, and a zone it does not know is refused with its own answer.
+	t.Run("a window is recorded and printed", func(t *testing.T) {
+		in.set(nil, workerRole)
+		window := []string{"--window-from", "22:00", "--window-until", "04:00", "--window-zone", "Europe/Brussels"}
+		r := e.ctlIn("y\n", create("human", window...)...)
+		f.want(r, 0, "every day from 22:00 until 04:00 Europe/Brussels time", "A window cannot be changed: revoke the rule and write another.", "Written: ")
+		windowed := ruleID.FindString(r.out)
+		var from, until, zone string
+		if err := f.db.QueryRow(`SELECT window_from::text, window_until::text, window_zone FROM approval_rule WHERE id = $1`, windowed).Scan(&from, &until, &zone); err != nil ||
+			!strings.HasPrefix(from, "22:00") || !strings.HasPrefix(until, "04:00") || zone != "Europe/Brussels" {
+			t.Errorf("recorded %s to %s in %s: %v", from, until, zone, err)
+		}
+		f.want(e.ctl(append(h, "rule", "show", windowed)...), 0, "Window", "every day from 22:00 until 04:00 Europe/Brussels time (ending the next day)")
+		f.want(e.ctl(append(h, "rule", "list", "--cluster", "lab-a")...), 0, "WINDOW", "22:00-04:00 Europe/Brussels", "none")
+		n := e.rules(t)
+		f.want(e.ctlIn("y\n", create("human", "--window-from", "22:00", "--window-until", "04:00", "--window-zone", "Mars/Olympus")...), 1, "validation-failed")
+		if e.rules(t) != n {
+			t.Errorf("a refused window wrote a rule")
+		}
+	})
+
 	t.Run("list and show", func(t *testing.T) {
 		in.set(nil, nil)
 		f.want(e.ctl(append(h, "rule", "list", "--cluster", "lab-a")...), 0, "STATE", "Active", "Apply without a reboot", "worker-1", "workers, labels", rule)
@@ -114,7 +135,8 @@ func TestRules(t *testing.T) {
 			"the cluster's own", "Identifiers", e.s.cluster)
 		r := e.ctl(append(h, "rule", "list", "-o", "json", "--all")...)
 		var page struct{ Items []struct{ ID string } }
-		if f.want(r, 0); json.Unmarshal([]byte(r.out), &page) != nil || len(page.Items) != 2 {
+		// The rule, the 24 h rule and the windowed rule.
+		if f.want(r, 0); json.Unmarshal([]byte(r.out), &page) != nil || len(page.Items) != 3 {
 			t.Errorf("-o json: %q", r.out)
 		}
 		r = e.ctl(append(h, "rule", "show", rule, "-o", "json")...)

@@ -365,14 +365,18 @@ var cmdTable = []cmdEntry{
 	{path: "rule create", line: "write a standing approval rule", roles: "warden", person: true,
 		synopsis: "rule create --cluster <cluster> --operation adopt|apply-config (--all-workers | --machine <a,b>)\n" +
 			"                 (--composed-by <machine,...>|all | [--profile <name or prv_ ID>]... [--fragment <name or frv_ ID>]...)\n" +
-			"                 [--release <release>] [--expires-in <d>] --reason <text>",
+			"                 [--release <release>] [--expires-in <d>]\n" +
+			"                 [--window-from HH:MM --window-until HH:MM --window-zone <zone>] --reason <text>",
 		notes: "--cluster and --machine are names or IDs; a rule names machines that read worker only.\n" +
 			"--composed-by takes everything the release composes for those machines, profile pins included; all is every machine the\n" +
 			"rule is for. --profile and --fragment take the name the release composes for the chosen machines, or a revision's ID;\n" +
 			"--profile adds no pins. The release is the cluster's newest unless --release. --expires-in is 168h unless given, at most\n" +
 			"720h. Prints the content and what the rule will approve on standard error, then asks Write it? [y/N] and writes only on\n" +
 			"y or yes. There is no --yes, and --no-input refuses. A repeat of an unknown outcome gives everything by identifier, as\n" +
-			"printed."},
+			"printed. --window-from, --window-until and --window-zone, given together, give an apply-config rule a daily window: a time\n" +
+			"of day each, HH:MM, on the wall clock of a time zone as the server's database spells it (Europe/Brussels); an until before\n" +
+			"the from crosses midnight. The controller commits the plans the rule approves only inside it, and a send begun just before\n" +
+			"the end can finish after it. With none, the rule sends at once. A window cannot be changed: revoke the rule and write another."},
 	{path: "rule revoke", line: "revoke a standing approval rule", synopsis: "rule revoke <rule> --reason <text>", roles: "warden", person: true,
 		notes: "shows the rule and what its end records on standard error, then asks Revoke it? [y/N] and sends only on y or yes. There\n" +
 			"is no --yes, and --no-input refuses. A rule that already has an end is not revoked again."},

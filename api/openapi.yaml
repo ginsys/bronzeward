@@ -3895,7 +3895,7 @@ components:
           items: {type: string}
           description: The named machines; null for a rule for every worker.
         window:
-          description: The window the rule's plans are sent in; null for a rule that means now (API revision 46).
+          description: The window the rule's plans are committed in, and sent from once committed; null for a rule that means now (API revision 46).
           oneOf:
           - {$ref: '#/components/schemas/ApprovalRuleWindow'}
           - {type: 'null'}
@@ -3951,8 +3951,8 @@ components:
           maxItems: 256
           description: Machines of the cluster, each once.
         window:
-          description: 'Commit the plans the rule approves, and so send them, only inside this window, every day. Absent or null means now. Only an
-            apply-config rule takes one; a time zone the server does not know, two equal times and a time not as HH:MM are refused
+          description: 'Commit the plans the rule approves only inside this window, every day; a plan committed inside it is sent at once, even
+            after the window closes. Absent or null means now. Only an apply-config rule takes one; a time zone the server does not know, two equal times and a time not as HH:MM are refused
             with validation-failed (API revision 46).'
           oneOf:
           - {$ref: '#/components/schemas/ApprovalRuleWindow'}

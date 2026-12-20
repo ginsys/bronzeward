@@ -1932,7 +1932,8 @@ the rule list, `web/src/rules.tsx:121`; a rule's page, `web/src/rules.tsx:256`; 
 `web/src/rule-new.tsx:92`; what a release composes, `web/src/rule-compose.ts:30`; the releases offered,
 `web/src/rule-compose.ts:137`; the confirmation, `web/src/rule-compose.ts:151`. Each client's
 minimum API revision, 25, covers the rule routes (revision 23), so neither the pages nor the command
-has a gate or note of its own. Every state but Active, one the console does not know included, has a badge drawn apart
+has a gate or note of its own, except that a window on a rule needs revision 46: the command and the form refuse it
+below that, before anything is sent. Every state but Active, one the console does not know included, has a badge drawn apart
 from Active's (`web/src/rules.tsx:86`).
 
 #### Where a person meets rules
@@ -1942,6 +1943,14 @@ from Active's (`web/src/rules.tsx:86`).
 - A plan page or machine entry that says "approved by rule …, written by …"
   ([client contracts §3.2](client-contracts.md#32-writes)) links the rule named there to its page.
 - `bronzewardctl rule list`, `show`, `create` and `revoke` do the same four acts.
+- A plan a windowed rule approved has no start for a person to give: its `applyStart` is null and its `applyWindow` is
+  the occurrence of the rule's window open now, or the next to open. The plan page and `bronzewardctl plan show` say
+  where the plan stands against it. Before the window opens, they say that nobody starts a plan a rule approved, and
+  that another route is to revoke its approval or the rule and then make a plan no rule approves (the apply page and
+  `bronzewardctl apply` make one), approve it and start it now or in its own window. While it is open they say the
+  window bounds the commitment, not the send. When no window opens before the plan or the rule expires (`closed`) they
+  say it is not committed and will not be. The position's `awaiting-window` and `window-closed` steps read the same for
+  a rule plan and a started one, as the position names no approver, so their text is true of both.
 
 Not taken: a top-level **Rules** entry in the navigation. A rule belongs to one cluster.
 
@@ -2036,8 +2045,22 @@ changes the API.
 ```text
 bronzewardctl rule create --cluster <cluster> --operation adopt|apply-config (--all-workers | --machine <a,b>)
     (--composed-by <machine,...>|all | [--profile <name or prv_ ID>]... [--fragment <name or frv_ ID>]...)
-    [--release <release>] [--expires-in <d>] --reason <text>
+    [--release <release>] [--expires-in <d>] [--window-from HH:MM --window-until HH:MM --window-zone <zone>] --reason <text>
 ```
+
+**The window** (API revision 46, [ginsys/bronzeward#1528](https://github.com/ginsys/bronzeward/issues/1528)).
+`--window-from`, `--window-until` and `--window-zone` are given together or not at all, and give an `apply-config`
+rule a daily window: a time of day each, `HH:MM` from `00:00` to `23:59`, on the wall clock of a time zone named as the
+server's database spells it (`Europe/Brussels`). An until before the from crosses midnight, and the two differ. The
+command refuses, before any read or write, a window given in part, a time that is no time of day, equal times, a blank
+zone and a window on an `adopt` rule; it does not judge the zone, which the server answers for. It refuses a server below
+revision 46 before it sends anything. The confirmation then adds that the controller commits such a plan only inside
+the window, that a plan made outside it waits for the next opening and is never sent when none opens before the plan or
+the rule expires, that a send begun just before the end can finish after it, and that a window cannot be changed: the
+rule is revoked and another written. The page offers the same on **Write a rule** as a tick, off at first, for an
+apply rule only: two time inputs, and a time zone that starts as the browser's own and is chosen from the zones the
+browser knows or typed. With no window the rule sends at once, as before. A repeat of an unknown outcome carries the
+window as typed.
 
 `--cluster` is a cluster's name or identifier, and a name that two clusters hold is refused with their
 identifiers. `--composed-by` takes everything the release composes for those machines, profile pins included. It
@@ -2080,7 +2103,7 @@ judge a machine's role again. The console repeats the request it holds.
 
 The cluster's list reads every page of `GET /approval-rules` for the cluster, in the server's order,
 and filters by state (all by default). Each row shows the state, the plan kind, the machines ("every
-worker" or hostnames), the content by name, the author, when it expires and how it ended. The page says
+worker" or hostnames), the content by name, the author, when it expires, its window ("none", or from, until and zone) and how it ended. The page says
 what a rule does, that the apply page and "Adopt these machines" never use one, and links back to the
 cluster.
 
@@ -2094,7 +2117,7 @@ cluster.
 | `earlier-epoch` | Earlier epoch | "written before the recovery; write a new rule" |
 
 The rule's page shows every field as a labelled value: state, cluster, plan kind, machines, expiry,
-reason, author and role, when written, epoch, the content as a table (kind, name, cluster's own or
+reason, author and role, when written, epoch, the window ("every day from 22:00 until 04:00 Europe/Brussels time (ending the next day)", or "none: the plans it approves are sent at once"), the content as a table (kind, name, cluster's own or
 shared, saved when and by whom) and the end. Where a read does not give a name, the page says the kind
 of thing and what the rule records about it, with the failure said, and no identifier ([client
 contracts](client-contracts.md#14-proposed-api-gap-issues-and-downstream-refinement) A7 to A10). It

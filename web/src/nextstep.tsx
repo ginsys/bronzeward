@@ -13,6 +13,9 @@ import { Who } from "./principals.tsx";
 import { safeWord } from "./safe.ts";
 import { when } from "./states.tsx";
 import { span, WINDOW_CHANGE } from "./window.ts";
+
+// A plan a windowed rule approved reads the same step as one a person started with a window: the position names no approver.
+const RULE_PLAN_NOT_STARTED = "A plan a standing rule approved has no start, so nobody starts it: to send it another way, revoke its approval or the rule first.";
 import { DECIDE_ON_THE_CHANGE, NOT_MANAGED_YET } from "./words.ts";
 
 export type Position = components["schemas"]["PositionBody"];
@@ -84,14 +87,14 @@ export function nextStep(p: Position, recovery = false): Step | undefined {
     case "awaiting-window": {
       const why = held(p, recovery);
       return {
-        text: `A plan is approved and started with a window that has not opened, so nothing has been sent. ${p.plan?.applyWindow == null ? "" : `${span(p.plan.applyWindow)}. `}${WINDOW_CHANGE}` +
+        text: `A plan is approved with a window that has not opened, so nothing has been sent. ${p.plan?.applyWindow == null ? "" : `${span(p.plan.applyWindow)}. `}${WINDOW_CHANGE} ${RULE_PLAN_NOT_STARTED}` +
           (why.length === 0 ? "" : ` Held now: ${why.join("; ")}.`),
         links: plan,
       };
     }
     case "window-closed":
       return {
-        text: `A plan is approved, but its window closed before it was committed, so it is not committed. ${p.plan?.applyWindow == null ? "" : `${span(p.plan.applyWindow)}. `}Next: make a new plan, approve it and start its apply.`,
+        text: `A plan is approved, but its window has passed, or none opens before the plan or the rule that approved it expires, so it is not committed. ${p.plan?.applyWindow == null ? "" : `${span(p.plan.applyWindow)}. `}Next: make a new plan (the apply page makes one no rule approves), approve it and start its apply.`,
         links: plan,
       };
     case "awaiting-dispatch": {

@@ -284,6 +284,18 @@ and a reason, read the sentence of what the rule records, and press **Write rule
 that are listed and ticked are sent. While a read of what the release composes has failed, the press
 stays off.
 
+**A window for the rule.** A rule for an apply can carry a daily window, so that the plans it
+approves are committed only inside it. On the form, tick **Commit the plans it approves only inside a
+daily window**, give the two times of day and a time zone (it starts as your browser's; the server
+refuses a name it does not know). A close time before the open time crosses midnight. A plan the
+rule approves outside the window waits for the next opening, and is never sent when none opens before the plan or
+the rule expires. The window bounds the commitment, not the send: a plan committed inside it is sent at once, even if the window closes
+while it is sent, and a busy controller can miss a whole window. A window cannot be changed: revoke
+the rule and write another. A plan a windowed rule approved has no start for you to give: its page says when the
+rule's window opens, and that to send it another way you revoke its approval or the rule, then make a plan no rule approves (the
+apply page, or `bronzewardctl apply`), approve it and start it now or in its own window. A server below
+API revision 46 refuses a window, before anything is sent. An adoption rule takes none.
+
 On the command line:
 
 ```text
@@ -299,7 +311,10 @@ later included. Its content is a list of profile and fragment revisions. `--comp
 that a release composes for the machines you name (`all` for every machine of the rule); `--profile`
 and `--fragment` pick revisions by name or ID, and a profile picked that way does not add the
 fragments it pins. The release is the cluster's newest unless `--release` names one. The rule lasts
-seven days unless `--expires-in` says otherwise, at most 30 days (`720h`).
+seven days unless `--expires-in` says otherwise, at most 30 days (`720h`). `--window-from`,
+`--window-until` and `--window-zone`, given together, give an apply rule its daily window, for
+example `--window-from 22:00 --window-until 04:00 --window-zone Europe/Brussels`; `rule list` and
+`rule show` print it, and a rule with none sends at once.
 
 Before it writes, `rule create` prints the content and what the rule will approve, then asks. Where
 it reads the content from a release (`--composed-by`, or a name), it also prints, for each machine,

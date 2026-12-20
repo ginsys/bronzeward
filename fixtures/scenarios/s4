@@ -55,9 +55,13 @@
 # operation and one attempt; each command's output and exit status are kept as cli-<name>.txt.
 # Each check writes PASS, FAIL or SKIP, its acceptance-plan reference and what it checked to s4.tsv
 # in the evidence directory and to stdout. Exit 1 on any FAIL.
-# Usage: scenarios/s4 controls|restores|run|ds|cli   (after scenarios/s1 run, s3 handover, s2 run and
-# s3 run on the same up; controls and restores, when run, before run; ds after run; cli after s2 run
-# instead of s3 run)
+# `window`: a standing rule's window through bronzewardctl (ginsys/bronzeward#1528), on the state `cli` starts from. h-approver writes a
+# rule for the worker whose daily window opens two hours from now in Europe/Brussels; the plan h-publisher makes is approved by it, is
+# not sent in 16 s and reads that its rule's window has not opened. The rule is revoked, which ends the plan's approval, and h-approver writes a rule
+# whose window holds now; the plan h-publisher makes next is committed, sent and completes.
+# Usage: scenarios/s4 controls|restores|run|ds|cli|window   (after scenarios/s1 run, s3 handover, s2 run and
+# s3 run on the same up; controls and restores, when run, before run; ds after run; cli and window after s2 run
+# instead of s3 run, and one of the two per up)
 set -euo pipefail
 here=$(CDPATH='' cd -- "$(dirname "$0")" && pwd)
 bin=$here/../bin
@@ -65,9 +69,9 @@ bin=$here/../bin
 . "$here/../lib.sh"
 
 s4_mode=${1:-}
-case $s4_mode in controls | restores | run | ds | cli) ;; *) die "usage: scenarios/s4 controls|restores|run|ds|cli" ;; esac
+case $s4_mode in controls | restores | run | ds | cli | window) ;; *) die "usage: scenarios/s4 controls|restores|run|ds|cli|window" ;; esac
 need docker curl jq timeout id sleep date awk wc
-[ "$s4_mode" != cli ] || need go grep head chmod
+[ "$s4_mode" != cli ] && [ "$s4_mode" != window ] || need go grep head chmod
 need_state
 # No fixture lock of its own: inject and evidence each take the one they need.
 umask 077
@@ -79,7 +83,7 @@ scenario=s4
 # shellcheck source-path=SCRIPTDIR source=common.sh
 . "$here/common.sh"
 run_key=$(date -u +%s%N)
-case $s4_mode in run) mutation_ref='S4 pass' ;; cli) mutation_ref='S4 CLI pass' ;; ds) mutation_ref='S4 DS re-run' ;; *) mutation_ref='S4 negative controls' ;; esac
+case $s4_mode in run) mutation_ref='S4 pass' ;; cli) mutation_ref='S4 CLI pass' ;; window) mutation_ref='S4 window pass' ;; ds) mutation_ref='S4 DS re-run' ;; *) mutation_ref='S4 negative controls' ;; esac
 ds_ref='S4 DS row'
 # shellcheck source-path=SCRIPTDIR source=dispatch.sh
 . "$here/dispatch.sh"
@@ -340,9 +344,16 @@ one_approval() {
 one_operation() { [ "$(sql "SELECT count(*) || ' ' || bool_and(id = '$op') FROM operation WHERE plan = '$plan'")" = '1 true' ]; }
 
 # window_unopened: the start of the plan holds the window given to plan apply, and no operation of the plan exists yet.
+# A slow start can pass the 25 s margin before this reads the state: that is no failure of the product, so a check that fails
+# once the window is open ends the run as a setup error, and the run is made again.
 window_unopened() {
+  local rc=0
   [ "$(sql "SELECT (s.window_from = '$win_from') || ' ' || (s.window_until = '$win_until') || ' ' || (SELECT count(*) FROM operation WHERE plan = '$plan')
-    FROM apply_start s WHERE s.approval = (SELECT approval FROM plan_state WHERE plan = '$plan')")" = 'true true 0' ]
+    FROM apply_start s WHERE s.approval = (SELECT approval FROM plan_state WHERE plan = '$plan')")" = 'true true 0' ] || rc=1
+  if [ "$rc" -ne 0 ] && [ "$(date -u +%s)" -ge "$(date -u -d "$win_from" +%s)" ]; then
+    die "s4: the window opened at $win_from before the check ran, past the 25 s margin: a setup error, not a failed check; run again"
+  fi
+  return "$rc"
 }
 # committed_in_window: every operation of the plan was created after the window opened and before it closed.
 committed_in_window() {
@@ -393,6 +404,68 @@ cli_apply() {
   check "$ref" "the timeline's approval line names the plan and the approver's principal" cli_kept timeline "  approval +approval apr_[a-z2-7]{26}, plan $plan, by h-approver at http://issuer:5556 \(warden\)"
   check "$ref" 'operation show as h-viewer prints the same completion' ctl show h-viewer operation show "$op"
   check "$ref" "operation show's completion line names the release, without the server's time" cli_kept show "^Completed: applied $rel, "
+  rm -f -- "$cli_dir"/h-*.json
+  evidence_to post || die "no post-state: bin/evidence failed"
+  check "$ref" 'the post-state bundle: complete, no fixture secret but the scan control' scan_clean post
+  check "$ref" "the worker's digest is the artifact's and its resource version moved" node_applied
+  check "$ref" "the control plane's digest and resource version are the pre-state's" unchanged_node "$TALOS_CONTROLPLANE_IP"
+}
+# The rule's window (mode window, ginsys/bronzeward#1528). Times of day are read in Europe/Brussels, the zone the rules name.
+rule_id=''
+# rule_create <name> <from offset> <until offset>: h-approver writes a rule for the worker, apply-config, with the daily window
+# that opens at the first offset and closes at the second, as GNU date reads them; its identifier in rule_id.
+rule_create() {
+  local name=$1 from until
+  from=$(TZ=Europe/Brussels date -d "$2" +%H:%M) || return 1
+  until=$(TZ=Europe/Brussels date -d "$3" +%H:%M) || return 1
+  ctl "$name" h-approver rule create --cluster "$cluster" --operation apply-config --machine "$machine_w" --release "$rel" --composed-by all \
+    --reason "S4 window" --window-from "$from" --window-until "$until" --window-zone Europe/Brussels <<<y || return 1
+  rule_id=$(grep --only-matching --extended-regexp -- 'rul_[a-z2-7]{26}' "$EV/cli-$name.txt" | head -n 1) || return 1
+  [ -n "$rule_id" ]
+}
+# plan_made <name>: h-publisher makes an apply-config plan of the Desired release for the worker; its identifier in plan.
+plan_made() {
+  ctl "$1" h-publisher plan create --release "$rel" --machine "$machine_w" --operation apply-config --mode no-reboot || return 1
+  plan=$(grep --only-matching --extended-regexp -- 'pln_[a-z2-7]{26}' "$EV/cli-$1.txt" | head -n 1) || return 1
+  [ -n "$plan" ]
+}
+# approved_unsent: the plan is approved and has no operation.
+approved_unsent() {
+  [ "$(sql "SELECT (SELECT state FROM plan_state WHERE plan = '$plan') || ' ' || (SELECT count(*) FROM operation WHERE plan = '$plan')")" = 'approved 0' ]
+}
+# plan_ended <state>: the plan reads that state and has no operation.
+plan_ended() {
+  [ "$(sql "SELECT (SELECT state FROM plan_state WHERE plan = '$plan') || ' ' || (SELECT count(*) FROM operation WHERE plan = '$plan')")" = "$1 0" ]
+}
+window_apply() {
+  local ref='S4 window step 1'
+  cli_preconditions
+  pre_state
+  check "$ref" "rule create as h-approver: the worker, apply-config, a daily window that opens in two hours, y answered on standard input" \
+    rule_create window-rule-1 '+2 hours' '+3 hours'
+  check "$ref" "the rule's answer names the window it was written with" cli_kept window-rule-1 'Window .*every day from [0-9:]{5} until [0-9:]{5} Europe/Brussels time'
+  [ -n "$rule_id" ] || die "s4: rule create named no rule; nothing after it can run"
+  check "$ref" "plan create as h-publisher: an apply-config plan of the Desired release for the worker" plan_made window-plan-1
+  check "$ref" "the rule approved the plan as it was made, and nothing was sent" within 30 approved_unsent
+  watched=$(instances) || die "s4: cannot read the instances"
+  sleep 16
+  check "$ref" "sixteen seconds later (three heartbeats): still approved, no operation" approved_unsent
+  check "$ref" "plan show as h-viewer says the rule's window has not opened and that nobody starts a plan a rule approved" \
+    ctl window-show-1 h-viewer plan show "$plan"
+  check "$ref" "the plan's page names the rule's window and what a person can do instead of starting it" \
+    cli_kept window-show-1 "The rule's window has not opened: .*Nobody starts a plan a rule approved\."
+  still_watched "$ref"
+  ref='S4 window step 2'
+  check "$ref" "rule revoke as h-approver, y answered on standard input" ctl window-revoke h-approver rule revoke "$rule_id" --reason "S4 window" <<<y
+  check "$ref" "the plan the rule approved reads revoked, and no operation exists" within 30 plan_ended revoked
+  ref='S4 window step 3'
+  check "$ref" "rule create as h-approver: a daily window that holds now, y answered on standard input" rule_create window-rule-2 '-1 hour' '+1 hour'
+  check "$ref" "plan create as h-publisher: a new plan of the Desired release for the worker" plan_made window-plan-2
+  check "$ref" "the plan's operation completed within four minutes" within 240 completed
+  [ -n "$op" ] || die "s4: the plan has no operation; nothing after it can run"
+  check "$ref" "plan show as h-viewer: approved by the rule" ctl window-show-2 h-viewer plan show "$plan"
+  check "$ref" "the plan's page names the rule that approved it" cli_kept window-show-2 'Approved by rule '"$rule_id"
+  check "$ref" "the plan's operation completed, Applied the release" applied_moved
   rm -f -- "$cli_dir"/h-*.json
   evidence_to post || die "no post-state: bin/evidence failed"
   check "$ref" 'the post-state bundle: complete, no fixture secret but the scan control' scan_clean post
@@ -1199,6 +1272,10 @@ run() {
       cli_apply
       check 'S4 backups' "inject db-snapshot: a dump of the bronzeward database after the CLI's apply" "$bin/inject" db-snapshot "$backup_name"
       ;;
+    window)
+      window_apply
+      check 'S4 backups' "inject db-snapshot: a dump of the bronzeward database after the rule window's apply" "$bin/inject" db-snapshot "$backup_name"
+      ;;
   esac
 }
 
@@ -1222,7 +1299,7 @@ if final=$("$bin/evidence" "$EV" 2>"$ev_log"); then
   # last row's of ds) or the held operation's (controls' or restores') own row inside its COPY block,
   # whose first column is the ID. The held operation's row is in the dump only: the restore after it
   # removed it from the database.
-  if [ "$s4_mode" = run ] || [ "$s4_mode" = ds ] || [ "$s4_mode" = cli ]; then
+  if [ "$s4_mode" = run ] || [ "$s4_mode" = ds ] || [ "$s4_mode" = cli ] || [ "$s4_mode" = window ]; then
     dump_table=attempt dump_row='the attempt'
     dump_id=$(sql "SELECT id FROM attempt WHERE operation = '${op:-none}'") || dump_id=
   else

@@ -717,7 +717,9 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 - **Actions:** Approve (warden, after the change it approves); Start apply (warden, while the plan waits to start; the
   Details then name who started it, and when; two optional fields, a start and an end, give the start a window in the
   reader's time zone, and the plan then reads "Waits for its window" until it opens and "Window closed" when it passed
-  before it was committed); Revoke approval (warden); Cancel plan
+  before it was committed; a plan a windowed standing rule approved has no start, so it reads "Waits for the rule's window", says nobody
+  starts it and that another route is to revoke its approval or the rule and make a plan no rule approves, and reads "Rule window too
+  late" when no window opens before the plan or the rule expires); Revoke approval (warden); Cancel plan
   (publisher own, warden). A plan whose operation has ended has none of these: one that completed says "Nothing is left to
   do.", and one that was rejected, failed or cancelled says what happened and offers a new plan. No scheduling
   ([ginsys/bronzeward#1312](https://github.com/ginsys/bronzeward/issues/1312)).
@@ -887,6 +889,11 @@ is headed "Dependency".
 
 - **Shows:** a rule as "what it approves, for which machines, written <date> by <who>", state In force or Ended.
 - **Actions:** Write a rule, Revoke rule (warden), unchanged. **Wrong today:** identifiers as the rule's name.
+- **Window (API revision 46):** the list has a Window column and the rule's page a Window row ("every day from 22:00 until 04:00
+  Europe/Brussels time", or "none: the plans it approves are sent at once"). **Write a rule** offers, for an apply rule only, a tick
+  "Commit the plans it approves only inside a daily window", off at first, with two time inputs and a time zone that starts as the
+  browser's and is chosen from the zones it knows or typed; the confirmation sentence then says what the window does and that it
+  cannot be changed. A window on a server below revision 46 is refused before anything is sent.
 
 ### 5.24 Recovery: `/recovery`, `/recovery/operations/{id}`
 

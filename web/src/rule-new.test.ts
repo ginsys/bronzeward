@@ -369,6 +369,44 @@ describe("the choices and the press", () => {
     expect(button("Write rule").disabled).toBe(true);
   });
 
+  // ginsys/bronzeward#1528: a daily window, off unless ticked, for an apply-config rule only.
+  test("a window is off by default and sends none", async () => {
+    answers.push(written());
+    await mount();
+    await ready();
+    expect(input("window-on").checked).toBe(false);
+    expect(box.querySelector('input[name="window-from"]')).toBeNull();
+    await press();
+    expect(sent[0]!.body).not.toHaveProperty("window");
+  });
+
+  test("a ticked window needs two different times and a zone, says what it does, and is sent as typed", async () => {
+    answers.push(written());
+    await mount();
+    await ready();
+    await click(input("window-on"));
+    expect(off()).toBe("To write the rule: give the time the window opens, such as 02:00.");
+    await type(input("window-from"), "22:00");
+    await type(input("window-until"), "22:00");
+    expect(off()).toContain("opens and closes at the same time");
+    await type(input("window-until"), "04:00");
+    await type(input("window-zone"), "Europe/Brussels");
+    expect(off()).toBeUndefined();
+    expect(sentence()).toContain("only inside this window, every day from 22:00 until 04:00 Europe/Brussels time (ending the next day);");
+    expect(box.textContent).toContain("A rule's window cannot be changed: revoke the rule and write another.");
+    await press();
+    expect(sent[0]!.body).toMatchObject({ operation: "apply-config", window: { from: "22:00", until: "04:00", timeZone: "Europe/Brussels" } });
+  });
+
+  test("an adoption has no window to give, even after one was ticked for an apply rule", async () => {
+    await mount();
+    await click(input("operation", "apply-config"));
+    await click(input("window-on"));
+    await click(input("operation", "adopt"));
+    expect(box.querySelector('input[name="window-on"]')).toBeNull();
+    expect(box.querySelector('input[name="window-from"]')).toBeNull();
+  });
+
   test("every worker is sent as allWorkers, with no machine list", async () => {
     answers.push(written());
     await mount();
