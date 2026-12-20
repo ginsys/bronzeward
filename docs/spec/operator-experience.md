@@ -1931,7 +1931,7 @@ the rule list, `web/src/rules.tsx:121`; a rule's page, `web/src/rules.tsx:256`; 
 `web/src/rules.tsx:90`; the form, its choices, when the press is off and what it sends,
 `web/src/rule-new.tsx:92`; what a release composes, `web/src/rule-compose.ts:30`; the releases offered,
 `web/src/rule-compose.ts:137`; the confirmation, `web/src/rule-compose.ts:151`. Each client's
-minimum API revision, 25, covers the rule routes (revision 23), so neither the pages nor the command
+minimum API revision, 44, covers the rule routes (revision 23), so neither the pages nor the command
 has a gate or note of its own, except that a window on a rule needs revision 46: the command and the form refuse it
 below that, before anything is sent. Every state but Active, one the console does not know included, has a badge drawn apart
 from Active's (`web/src/rules.tsx:86`).
@@ -2117,7 +2117,7 @@ cluster.
 | `earlier-epoch` | Earlier epoch | "written before the recovery; write a new rule" |
 
 The rule's page shows every field as a labelled value: state, cluster, plan kind, machines, expiry,
-reason, author and role, when written, epoch, the window ("every day from 22:00 until 04:00 Europe/Brussels time (ending the next day)", or "none: the plans it approves are sent at once"), the content as a table (kind, name, cluster's own or
+reason, author and role, when written, epoch, the window ("every day from 22:00 until 04:00 Europe/Brussels time (ending the next day)", or "none: the plans it approves are not held for a window"), the content as a table (kind, name, cluster's own or
 shared, saved when and by whom) and the end. Where a read does not give a name, the page says the kind
 of thing and what the rule records about it, with the failure said, and no identifier ([client
 contracts](client-contracts.md#14-proposed-api-gap-issues-and-downstream-refinement) A7 to A10). It

@@ -102,7 +102,7 @@ const COLUMNS = ["State", "Plan kind", "Machines", "Approved content", "Author",
 
 // A rule's window in a row, and in its details.
 const windowCell = (r: Rule) => (r.window == null ? "none" : `${r.window.from}-${r.window.until} ${safeWord(r.window.timeZone)}`);
-const windowText = (r: Rule) => (r.window == null ? "none: the plans it approves are sent at once" : ruleWindowWords({ ...r.window, timeZone: safeWord(r.window.timeZone) }));
+const windowText = (r: Rule) => (r.window == null ? "none: the plans it approves are not held for a window" : ruleWindowWords({ ...r.window, timeZone: safeWord(r.window.timeZone) }));
 
 function RuleRow({ r }: { r: Rule }) {
   return (

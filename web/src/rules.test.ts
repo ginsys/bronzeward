@@ -362,7 +362,7 @@ describe("one rule's page", () => {
   });
 
   // ginsys/bronzeward#1528
-  test("a rule's window is said once with its zone, and none says the plans are sent at once", async () => {
+  test("a rule's window is said once with its zone, and none says the plans are not held for a window", async () => {
     served[`/approval-rules/${RUL}`] = rule({ window: { from: "22:00", until: "04:00", timeZone: "Europe/Brussels" } });
     await item();
     expect(field("Window")).toBe("every day from 22:00 until 04:00 Europe/Brussels time (ending the next day)");
@@ -370,7 +370,7 @@ describe("one rule's page", () => {
     root = createRoot(box);
     served[`/approval-rules/${RUL}`] = rule();
     await item();
-    expect(field("Window")).toBe("none: the plans it approves are sent at once");
+    expect(field("Window")).toBe("none: the plans it approves are not held for a window");
   });
 
   test("a content revision whose name is not safe text reads `name not shown` with its number, never its identifier", async () => {

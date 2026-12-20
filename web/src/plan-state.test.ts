@@ -110,7 +110,8 @@ describe("a plan is in one group, with one badge", () => {
     expect(stateOf(facts(ruled("closed"), undefined, true))).toMatchObject({ group: "wont", word: "Rule window too late", tone: "grey" });
     const bar = barOf(facts(ruled("closed"), undefined, true), "ash")!;
     expect(bar.text).toContain("opens too late: this plan or the rule expires first, so it is not committed and will not be.");
-    expect(bar.action?.label).toBe("Create a new plan");
+    expect(bar.text).toContain("the apply page makes one");
+    expect(bar.action).toBeUndefined();
   });
 
   test("every group a state can name has a title", () => {

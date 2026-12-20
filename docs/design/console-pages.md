@@ -897,7 +897,7 @@ is headed "Dependency".
 - **Shows:** a rule as "what it approves, for which machines, written <date> by <who>", state In force or Ended.
 - **Actions:** Write a rule, Revoke rule (warden), unchanged. **Wrong today:** identifiers as the rule's name.
 - **Window (API revision 46):** the list has a Window column and the rule's page a Window row ("every day from 22:00 until 04:00
-  Europe/Brussels time", or "none: the plans it approves are sent at once"). **Write a rule** offers, for an apply rule only, a tick
+  Europe/Brussels time", or "none: the plans it approves are not held for a window"). **Write a rule** offers, for an apply rule only, a tick
   "Commit the plans it approves only inside a daily window", off at first, with two time inputs and a time zone that starts as the
   browser's and is chosen from the zones it knows or typed; the confirmation sentence then says what the window does and that it
   cannot be changed. A window on a server below revision 46 is refused before anything is sent.

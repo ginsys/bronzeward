@@ -398,13 +398,20 @@ describe("the choices and the press", () => {
     expect(sent[0]!.body).toMatchObject({ operation: "apply-config", window: { from: "22:00", until: "04:00", timeZone: "Europe/Brussels" } });
   });
 
-  test("an adoption has no window to give, even after one was ticked for an apply rule", async () => {
+  test("an adoption has no window to give, even after one was typed for an apply rule, and sends none", async () => {
+    answers.push(written());
     await mount();
-    await click(input("operation", "apply-config"));
+    await ready();
     await click(input("window-on"));
+    await type(input("window-from"), "22:00");
+    await type(input("window-until"), "04:00");
+    await type(input("window-zone"), "Europe/Brussels");
     await click(input("operation", "adopt"));
     expect(box.querySelector('input[name="window-on"]')).toBeNull();
     expect(box.querySelector('input[name="window-from"]')).toBeNull();
+    await press();
+    expect(sent[0]!.body).toMatchObject({ operation: "adopt" });
+    expect(sent[0]!.body).not.toHaveProperty("window");
   });
 
   test("every worker is sent as allWorkers, with no machine list", async () => {

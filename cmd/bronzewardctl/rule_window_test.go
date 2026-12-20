@@ -138,7 +138,7 @@ func TestRuleListShowWindow(t *testing.T) {
 	_, out, _ = ruleRun(t, "", "rule", "show", "rul_win")
 	holds(t, "show", out, "Window", "every day from 22:00 until 04:00 Europe/Brussels time (ending the next day)")
 	_, out, _ = ruleRun(t, "", "rule", "show", "rul_now")
-	holds(t, "show without a window", out, "Window", "none: the plans it approves are sent at once")
+	holds(t, "show without a window", out, "Window", "none: the plans it approves are not held for a window")
 }
 
 // TestTogetherWindowNote: the note an act prints says its window covers the apply-config plans only when the act holds

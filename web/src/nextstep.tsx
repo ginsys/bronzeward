@@ -15,7 +15,7 @@ import { when } from "./states.tsx";
 import { span, WINDOW_CHANGE } from "./window.ts";
 
 // A plan a windowed rule approved reads the same step as one a person started with a window: the position names no approver.
-const RULE_PLAN_NOT_STARTED = "A plan a standing rule approved has no start, so nobody starts it: to send it another way, revoke its approval or the rule first.";
+const RULE_PLAN_NOT_STARTED = "For a plan a standing rule approved, which has no start and which nobody starts: revoke its approval or the rule first, and make the new plan on the apply page, which no rule approves.";
 import { DECIDE_ON_THE_CHANGE, NOT_MANAGED_YET } from "./words.ts";
 
 export type Position = components["schemas"]["PositionBody"];

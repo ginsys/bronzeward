@@ -5421,7 +5421,7 @@ components:
           type: boolean
           description: True while a person's approval of an apply-config plan waits for a warden to start its apply (API revision 43).
         applyWindow:
-          description: The window a standing rule's approval sends the plan in, the occurrence open now or the next to open, while
+          description: The window a standing rule's approval lets the plan be committed in, the occurrence open now or the next to open, while
             the plan reads approved; null for any other plan (a person's approval gives its window with its start, applyStart.window)
             (API revision 46).
           oneOf:
@@ -5622,7 +5622,7 @@ components:
           type: boolean
           description: True while a person's approval of an apply-config plan waits for a warden to start its apply (API revision 43).
         applyWindow:
-          description: The window the plan's apply was started with (API revision 45), or the one a rule's approval sends it in,
+          description: The window the plan's apply was started with (API revision 45), or the one a rule's approval lets it be committed in,
             the occurrence open now or the next to open (API revision 46); null when it has none.
           oneOf:
           - {$ref: '#/components/schemas/PlanApplyWindow'}
