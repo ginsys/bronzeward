@@ -2065,7 +2065,7 @@ type ApplyStartBody struct {
 
 // ApplyStartInput defines model for ApplyStartInput.
 type ApplyStartInput struct {
-	// Window Send the plan only from window.from until window.until. Absent or null means now. The end must be in the future and at or before the plan's expiry, and after the start; both ends are required (API revision 45).
+	// Window Commit the plan only from window.from until window.until. Absent or null means now. The end must be in the future and at or before the plan's expiry, and after the start; both ends are required (API revision 45).
 	Window *ApplyWindowInput `json:"window,omitempty"`
 }
 
@@ -3293,12 +3293,12 @@ type PlanApplyStarted struct {
 type PlanApplyWindow struct {
 	From time.Time `json:"from"`
 
-	// State Where the plan stands against the window when read. before is not yet open, open is sending allowed, closed is passed, by time alone, so a plan committed inside the window reads closed too, and one not committed by then will not be.
+	// State Where the plan stands against the window when read. before is not yet open, open is committing allowed, closed is passed, by time alone, so a plan committed inside the window reads closed too, and one not committed by then will not be.
 	State PlanApplyWindowState `json:"state"`
 	Until time.Time            `json:"until"`
 }
 
-// PlanApplyWindowState Where the plan stands against the window when read. before is not yet open, open is sending allowed, closed is passed, by time alone, so a plan committed inside the window reads closed too, and one not committed by then will not be.
+// PlanApplyWindowState Where the plan stands against the window when read. before is not yet open, open is committing allowed, closed is passed, by time alone, so a plan committed inside the window reads closed too, and one not committed by then will not be.
 type PlanApplyWindowState string
 
 // PlanBaseline defines model for PlanBaseline.
