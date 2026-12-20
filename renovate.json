@@ -34,7 +34,7 @@
       "groupName": "node"
     },
     {
-      "description": "go.yaml.in/yaml/v4 is held at v4.0.0-rc.6. Talos machinery's encoder renders every machine configuration with it, and v4.0.0 writes the same values in another quoting (`auto: 'off'` becomes `auto: \"off\"`). Each release stores the digest of its compiled bytes and a machine reads pending convergence when that digest differs from Applied's, so every applied machine would show a new plan and an apply for a configuration that did not change. ginsys/bronzeward#1538 decides how an encoder change is accepted; until then it moves only with that decided and the rendered golden files regenerated.",
+      "description": "go.yaml.in/yaml/v4 is held at v4.0.0-rc.6. Talos machinery's encoder renders every machine configuration with it, and v4.0.0 writes the same values in another quoting (`auto: 'off'` becomes `auto: \"off\"`). Each release stores the digest of its compiled bytes and a machine reads pending convergence when that digest differs from Applied's, so an applied machine whose rendered configuration holds such a scalar (the control-plane and composed goldens do, the worker's does not) would show a new plan and an apply for a configuration that did not change. ginsys/bronzeward#1538 decides how an encoder change is accepted; until then it moves only with that decided and the rendered golden files regenerated.",
       "matchManagers": ["gomod"],
       "matchFileNames": ["go.mod"],
       "matchPackageNames": ["go.yaml.in/yaml/v4"],
