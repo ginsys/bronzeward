@@ -34,6 +34,13 @@
       "groupName": "node"
     },
     {
+      "description": "go.yaml.in/yaml/v4 is held at v4.0.0-rc.6. Talos machinery's encoder renders every machine configuration with it, and v4.0.0 writes the same values in another quoting (`auto: 'off'` becomes `auto: \"off\"`). Each release stores the digest of its compiled bytes and a machine reads pending convergence when that digest differs from Applied's, so every applied machine would show a new plan and an apply for a configuration that did not change. ginsys/bronzeward#1538 decides how an encoder change is accepted; until then it moves only with that decided and the rendered golden files regenerated.",
+      "matchManagers": ["gomod"],
+      "matchFileNames": ["go.mod"],
+      "matchPackageNames": ["go.yaml.in/yaml/v4"],
+      "enabled": false
+    },
+    {
       "description": "The Talos machinery module sets the rendered configuration and the supported contract (docs/spec/compilation.md §10.2). A CI test compares rendered output, so the shared preset's automerge of patch and digest updates applies with CI green. A patch still needs a person's commit: the CLI transcripts in internal/clitest/testdata/journeys name the library version. Its own group, so its failure does not hold the rest of go-patch.",
       "matchManagers": ["gomod"],
       "matchPackageNames": ["github.com/siderolabs/talos/pkg/machinery"],
