@@ -21,7 +21,7 @@ import { CONTROL, FIXTURE_ISSUER, FIXTURE_PAGE, syntheticDocument } from "../aut
 import type { Step } from "../injector.ts";
 import { failedWithPane, type Sample } from "../pane-trace.ts";
 import { secondSession } from "../wdio.conf.ts";
-import { absent, dialogsDuring, ENTRIES, entryNames, entryOpen, entryRow, eventually, faults, fixtureSignIn, inSafari, itNarrow, mint, storageEmpty } from "./helpers.ts";
+import { absent, backToDraft, dialogsDuring, draftOfPage, ENTRIES, entryOpen, entryRow, eventually, faults, fixtureSignIn, inSafari, itNarrow, mint, storageEmpty } from "./helpers.ts";
 
 const SERVER = /^Server .+, API revision \d+$/;
 let at = "";
@@ -338,11 +338,10 @@ describe("the draft editor (#339)", () => {
     const asked = await dialogs(false, () => $('nav[aria-label="Main"]').$("a=Drafts and releases").click());
     expect(asked[0]).toContain(`Unsaved text in fragment ${name} of draft`);
     await expect($("main h2")).toHaveText(expect.stringContaining(title));
-    const draft = (await browser.execute(() => location.pathname)).split("/").pop()!;
+    // The editor is the page of its own (ginsys/bronzeward#1542): the draft's identifier is the second part of its address.
+    const draft = await draftOfPage();
     await save(draft, name);
     await expect(result()).toHaveText(expect.stringContaining(`Fragment ${name} saved in draft`), { wait: 30_000 });
-    // The Entries row of the new fragment (name, kind, where, what changes, action) reads new.
-    await eventually(async () => (await entryRow(name)) === `${name} | fragment | this cluster | new | Open`, `the Entries row of fragment ${name} reading new`, 20_000);
     // The guard clears after the save, so a read taken before it clears fails and one taken after it passes.
     await eventually(async () => !(await guarded()), "the leave guard cleared after the save");
     await oneWrite(1);
@@ -359,6 +358,10 @@ describe("the draft editor (#339)", () => {
       // The record ends with the read it was made for; a window that is gone must not hide the failure above.
       await paneTraceStop().catch(() => undefined);
     }
+    // The Entries row of the new fragment (name, kind, where, machines, what changes, action) reads new, on the draft page: no assignment
+    // selects it, so it reaches no machine of the cluster.
+    await backToDraft();
+    await eventually(async () => (await entryRow(name)) === `${name} | fragment | this cluster | no machine of this cluster | new | Open`, `the Entries row of fragment ${name} reading new`, 20_000);
     await $("main").$("button=Add fragment").click();
     await pane().$("label*=name").$("input").setValue(name);
     await pane().$("button=Save").click();
@@ -431,7 +434,9 @@ describe("the draft editor (#339)", () => {
     await browser.pause(3_000);
     await oneWrite(1);
     await pane().$("button=Show their change").click();
-    await eventually(async () => (await entryNames()).some((n) => n.startsWith("other-")), "the other author's fragment in Entries", 20_000);
+    // The Entries are on the draft's page, which the unsaved text keeps this page from leaving: the conflict view that offers Copy is
+    // what shows that the draft was read again (the page's other-author row is a unit case of the draft page).
+    await expect(pane().$("button=Copy my text into the new revision")).toBeExisting({ wait: 20_000 });
     await pane().$("button=Copy my text into the new revision").click();
     await save(id, name);
     await expect(result()).toHaveText(expect.stringContaining(`Fragment ${name} saved in draft`), { wait: 30_000 });
@@ -488,9 +493,14 @@ describe("the draft editor (#339)", () => {
     await faults({ upstream: at });
     await pane().$("button=Remove").click();
     await expect(result()).toHaveText(expect.stringContaining(`Fragment ${name} removed from draft`), { wait: 20_000 });
-    await eventually(async () => (await entryRow(name)) === `${name} | fragment | this cluster | removed | Open`, `the Entries row of fragment ${name} reading removed`, 20_000);
     // ginsys/bronzeward#517 H8: the draft stores the removal, so the text still shown is unsaved.
     await expect(pane().$("p*=Layer:")).toHaveText(expect.stringContaining("(unsaved)"));
+    // The Entries row is on the draft's page, and the Discard sentence and button on its Publish step (ginsys/bronzeward#1542): leaving the
+    // editor asks about the text it still shows, and the answer is to leave.
+    const asked = await dialogs(true, () => backToDraft());
+    expect(asked[0]).toContain(`Unsaved text in fragment ${name} of draft`);
+    await eventually(async () => (await entryRow(name)) === `${name} | fragment | this cluster | no machine of this cluster | removed | Open`, `the Entries row of fragment ${name} reading removed`, 20_000);
+    await $("main").$("a=Publish").click();
     // The page says what the press records, and one press discards the draft: no dialog (ginsys/bronzeward#1241).
     const before = (await writes()).length;
     await expect($('[data-testid="discard-sentence"]')).toHaveText(expect.stringContaining("can no longer be published"));
@@ -708,6 +718,8 @@ describe("the draft editor (#339)", () => {
       expect(saved.status).toBe(200);
       const second = await putFragment(seed.id, a, saved.etag, "h-author", "-2");
       await openDraft(seed.id);
+      // The pins are listed on the draft's Publish step, where Publish is (ginsys/bronzeward#1542).
+      await $("main").$("a=Publish").click();
       const panel = $('[data-testid="stale-pins"]');
       await expect(panel).toHaveText(expect.stringContaining(`Profile ${p} pins revision 1 of the fragment ${a}. This draft saves revision 2, so Publish is refused until the pin moves.`), { wait: 30_000 });
       await panel.$("button=Move the pin to revision 2").click();
@@ -753,7 +765,7 @@ describe("the draft editor (#339)", () => {
     const storedFragments = async (draft: string, m: string) => (await storedAssignment(draft, m)).body["fragments"] as Record<string, string[]>;
     const openAssignment = async (draft: string, count: number) => {
       await openDraft(draft);
-      await $(`${ENTRIES} button[aria-label^="Open assignment"]`).click();
+      await $(`${ENTRIES} a[aria-label^="Open assignment"]`).click();
       await browser.waitUntil(async () => (await names("Layer role")).length === count, { timeout: 20_000, timeoutMsg: "the editor did not load the assignment's list" });
     };
 

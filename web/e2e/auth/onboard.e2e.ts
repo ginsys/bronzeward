@@ -155,6 +155,9 @@ describe("Connect a cluster (#1001)", () => {
     // The result has two links, the draft and the machines list: the draft's is the one this journey opens.
     await result().$('a[href^="/drafts/"]').click();
     await expect($("main h2")).toHaveText(expect.stringContaining("Draft: "));
+    // Adopt these machines is on the draft's Publish step (ginsys/bronzeward#1542), reached from the steps of the draft page.
+    await $("main").$("a=Publish").click();
+    await expect($("main").$("button=Adopt these machines")).toBeExisting({ wait: 20_000 });
     // The sentence above the button says what the press does, and that it sends nothing to any machine.
     await expect($('[data-testid="handover-sentence"]')).toHaveText(expect.stringContaining("It sends nothing to any machine."));
     await $("main").$("button=Adopt these machines").click();

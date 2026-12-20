@@ -7,8 +7,8 @@ import { ADOPT_STEP, draftBadge, draftBar, draftSteps, EMPTY_STEP, groups, NO_RE
 const REL = "rel_a";
 const imp = { kind: "import-base", machine: "mch_a", revision: "ibr_a" };
 const frag = { kind: "fragment", name: "ntp", layer: "role", revision: "frv_a", head: null, base: null };
-const d = (state: string, entries: unknown[] = [frag]) => ({ state, entries }) as never;
-const found: ReleaseRead = { kind: "found", release: { id: REL, publishedAt: "2026-12-01T10:12:00Z", machines: [] } as never };
+const d = (state: string, entries: unknown[] = [frag]) => ({ id: "drf_a", state, entries }) as never;
+const found: ReleaseRead = { kind: "found", release: { id: REL, draft: "drf_a", publishedAt: "2026-12-01T10:12:00Z", machines: [] } as never };
 const st = (reading: Reading, machine = "mch_a", extra: Partial<Standing> = {}): Standing => ({ machine, reading, ...extra });
 
 // A position with what the readings read: `m` overrides the machine's own fields.
@@ -105,11 +105,11 @@ describe("the four steps", () => {
 });
 
 describe("the next step", () => {
-  test("an open draft names publishing after the entries and carries no button; one holding an import names Adopt; an empty one says nothing is to publish", () => {
-    expect(draftBar(d("open"), { kind: "reading" }, undefined)).toMatchObject({ text: OPEN_STEP, action: undefined });
-    expect(draftBar(d("open", [frag, imp]), { kind: "reading" }, undefined)).toMatchObject({ text: ADOPT_STEP, action: undefined });
-    expect(draftBar(d("open", []), { kind: "reading" }, undefined).text).toBe(EMPTY_STEP);
-    expect(OPEN_STEP).toBe("Read what this draft changes, then publish it at the end of the list.");
+  test("an open draft links to its Publish step; one holding an import links to Adopt there; an empty one says nothing is to publish and links nowhere", () => {
+    expect(draftBar(d("open"), { kind: "reading" }, undefined)).toMatchObject({ text: OPEN_STEP, action: { to: "/drafts/drf_a/publish", label: "Publish this draft", needs: ["publisher"] } });
+    expect(draftBar(d("open", [frag, imp]), { kind: "reading" }, undefined)).toMatchObject({ text: ADOPT_STEP, action: { to: "/drafts/drf_a/publish", label: "Adopt these machines", needs: ["warden"] } });
+    expect(draftBar(d("open", []), { kind: "reading" }, undefined)).toMatchObject({ text: EMPTY_STEP, action: undefined });
+    expect(OPEN_STEP).toBe("Read what this draft changes on the Change step, then publish it on the Publish step.");
     expect(EMPTY_STEP).toBe("Nothing to publish: add an entry.");
   });
   test("a discarded draft has nothing left to do, and a state not known names no step", () => {
@@ -142,13 +142,13 @@ describe("the next step", () => {
   // so a machine nothing is applied on is led to adoption, never to the apply flow.
   test("a machine with no Applied configuration is led to adoption, not to Apply (internal/api/plans.go:296-298)", () => {
     const one = draftBar(d("published"), found, [st("unadopted")]);
-    expect(one.text).toMatch(/1 machine is not adopted yet: adopt it below\.$/);
-    expect(one.action).toBeUndefined();
-    expect(draftBar(d("published"), found, [st("unadopted"), st("unadopted", "mch_b")]).text).toMatch(/2 machines are not adopted yet: adopt them below\.$/);
+    expect(one.text).toMatch(/1 machine is not adopted yet: adopt it on the Publish step\.$/);
+    expect(one.action).toMatchObject({ to: "/drafts/drf_a/publish", label: "Adopt these machines", needs: ["warden"] });
+    expect(draftBar(d("published"), found, [st("unadopted"), st("unadopted", "mch_b")]).text).toMatch(/2 machines are not adopted yet: adopt them on the Publish step\.$/);
     // Adoption comes before an apply for another machine.
     const both = draftBar(d("published"), found, [st("not-applied"), st("unadopted", "mch_b")]);
     expect(both.text).toMatch(/not adopted yet/);
-    expect(both.action).toBeUndefined();
+    expect(both.action?.label).toBe("Adopt these machines");
     expect(draftSteps("published", found, [st("unadopted")]).map((x) => x.mark)).toEqual(["done", "done", "current", "later"]);
   });
   // Approval is done for a plan that waits for a warden to start it: the step in hand is the apply, unless another machine

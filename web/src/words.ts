@@ -25,9 +25,9 @@ export const DRAFTS_AND_RELEASES = "Drafts and releases";
 /** The page that lists fragments and profiles, which the word "source" no longer names. */
 export const FRAGMENTS_AND_PROFILES = "Fragments and profiles";
 /** The sentences a page shows under its title: what the page is, what to do here, where to go next. A part is shown only where its control is. */
-export const DRAFT_NOTE = "A draft collects changes to one cluster; its entries are below. Click a fragment, profile or assignment entry to open it.";
-export const DRAFT_NOTE_OPEN = "While the draft is open you can add a fragment, a profile or an assignment, publish it, or discard it. Publishing builds a release and sends nothing to any machine.";
-export const DRAFT_NOTE_START = "To adopt the machines imported into this draft, use Adopt these machines below.";
+export const DRAFT_NOTE = "A draft collects changes to one cluster; its entries are below. Open a fragment, profile or assignment entry to edit it on its own page.";
+export const DRAFT_NOTE_OPEN = "While the draft is open you can add a fragment, a profile or an assignment, and, on the Publish step, publish it or discard it. Publishing builds a release and sends nothing to any machine.";
+export const DRAFT_NOTE_START = "To adopt the machines imported into this draft, use Adopt these machines on the Publish step.";
 /** What the one press of Discard draft records (operator experience §5.9: read what it records, one press, no dialog). */
 export const DISCARD_SENTENCE = "Discard draft records that this draft is discarded. A discarded draft can no longer be published.";
 /** The titles of the draft page's panels, the columns of its entries table and the words of the layout blocks (docs/design/console-layout.md §2 and §3.1). */
@@ -36,6 +36,11 @@ export const ABOUT_PAGE = "What is this page?";
 export const WHERE_YOU_ARE = "Where you are";
 export const ENTRIES_TITLE = "Entries";
 export const ENTRY_COLUMNS = ["Name", "Kind", "Where", "What changes"] as const;
+// The Machines column of an open draft's entries (ginsys/bronzeward#1542): which machines of its cluster each entry reaches.
+export const MACHINES_COLUMN = "Machines";
+export const MACHINES_NOT_READ = "not read";
+export const NO_MACHINE_OF_CLUSTER = "no machine of this cluster";
+export const MACHINES_NOT_FOR_ADOPTION = "not shown for an adoption";
 export const ENTRY_ACTION = "Action";
 export const NO_EDITOR = "No editor";
 export const ENTRIES_HELD = "What it held";
@@ -246,9 +251,8 @@ export const CONNECT_STEP_TWO = "Step 2 of 2: check what was read and connect";
 export const CONNECT_THIS_CLUSTER = "Connect this cluster";
 /** Under an imported configuration's text: why a worker's machine.ca.key is empty. */
 export const CA_KEY_WORKER_NOTE = "The configuration of a worker shows machine.ca.key as an empty value. Talos writes it empty for a worker: only a control-plane machine holds the CA key of the cluster, and that one is shown as a reference.";
-/** The empty lists of fragments and profiles say why they are empty and what adds one; the link to the Drafts and releases page stands between the two parts. */
-export const noSourcesStart = (kind: "fragment" | "profile") => `No ${kind}s recorded yet. An import records one imported configuration for each machine, not ${kind}s. To add a ${kind}, open a draft on`;
-export const noSourcesEnd = (kind: "fragment" | "profile") => `and press Add ${kind}; it is listed here once that draft is published.`;
+/** The empty lists of fragments and profiles say why they are empty and what adds one: the page's own New button (ginsys/bronzeward#1542). */
+export const noSources = (kind: "fragment" | "profile") => `No ${kind}s recorded yet. An import records one imported configuration for each machine, not ${kind}s. To add a ${kind}, press New ${kind} at the top of this page; it is listed here once the draft that collects it is published.`;
 /** The drift page (wireframe W9): its note, the sentences it says of the change, and the three choices. */
 export const DRIFT_NOTE = "This page shows the change made on this machine, where one is open, and is where you freeze or unfreeze the machine. Nothing on this page is sent to the machine.";
 export const DRIFT_NOTE_OPEN = "To decide the change, adopt it or revert the machine; the machine can be frozen while you decide. Each step says who may take it. A plan sends nothing until it is approved.";
@@ -289,9 +293,14 @@ export const AGAIN_ADOPT = "The cluster's adoption may have changed since this w
 export const AGAIN_STOP = "The cluster's adoption changed since this was staged: Stop following again to record the current one.";
 /** The shared choice of the fragment and profile editors: what Save and Remove record for a shared entry, in this draft only. */
 export const SHARED_CHOICE = "Shared (library)";
+// The pages of a draft (ginsys/bronzeward#1542): each entry's editor and each step has a page of its own.
+export const BACK_TO_DRAFT = "Back to the draft";
+export const EDITOR_CLOSED = "This draft is no longer open, so no entry can be opened here.";
 // Starting a change from an object (ginsys/bronzeward#1355).
-export const WHICH_DRAFT = "which draft takes this change?";
-export const STARTS_IN_A_DRAFT = "A change is made in a draft and takes effect when the draft is published.";
+export const WHICH_DRAFT = "choose the draft that collects this change";
+export const STARTS_IN_A_DRAFT = "A change is first collected in a draft. It takes effect only when that draft is published.";
+/** An assignment the draft adds that selects no profile and no fragment: told in words, not as a diff line (ginsys/bronzeward#1542). */
+export const ASSIGNMENT_SELECTS_NOTHING = "This assignment selects no profile and no fragment yet.";
 export const SHARED_MOVES_ONE = "Publishing the draft moves only its cluster to what you save; no other cluster changes.";
 export const ALREADY_CHANGES = "already changes this";
 export const NEW_DRAFT_CHOICE = "A new draft";

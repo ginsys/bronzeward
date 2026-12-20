@@ -72,7 +72,9 @@ describe("the publication page (#342)", () => {
     await $('nav[aria-label="Main"]').$("a=Drafts and releases").click();
     await $(`main a[href$="/${id}"]`).click();
     await expect($("main h2")).toHaveText(expect.stringContaining("synthetic"));
-    // The draft's page carries the publish panel: one press, no page of its own to open first.
+    // The publish panel is on the draft's Publish step (ginsys/bronzeward#1542): open it from the steps, then press.
+    await $("main").$("a=Publish").click();
+    await expect($("main").$("button=Publish")).toBeExisting({ wait: 20_000 });
     await $("main").$("button=Publish").click();
     // The server accepts the write (202, which needs the kept ETag as If-Match) and the operation fails
     // at its node evidence check: the page names the operation, then says nothing was sent.
@@ -128,6 +130,8 @@ describe("the publication page (#342)", () => {
     await $('nav[aria-label="Main"]').$("a=Drafts and releases").click();
     await $(`main a[href$="/${id}"]`).click();
     await expect($("main h2")).toHaveText(expect.stringContaining("Draft: "), { wait: 20_000 });
+    await $("main").$("a=Publish").click();
+    await expect($("main").$("button=Publish")).toBeExisting({ wait: 20_000 });
     await $("main").$("button=Publish").click();
     await expect($('[data-testid="write-result"]')).toHaveText("Publishing this draft.", { wait: 60_000 });
     await expect($('[data-testid="ended"]')).toHaveText(releasePublished(), { wait: 120_000 });
@@ -156,6 +160,11 @@ describe("the publication page (#342)", () => {
     await browser.keys("Enter");
     await expect($("main h2")).toHaveText(expect.stringContaining("synthetic"));
     await focusSettles(onMain, "the new page");
+    // The draft page's steps lead to the Publish step, where the button is (ginsys/bronzeward#1542).
+    await tabTo((f) => f.tag === "A" && f.text === "Publish", "the Publish step");
+    await browser.keys("Enter");
+    await expect($("main").$("button=Publish")).toBeExisting({ wait: 20_000 });
+    await focusSettles(onMain, "the Publish step");
     await tabTo((f) => f.tag === "BUTTON" && f.text === "Publish", "Publish");
     await browser.keys("Enter");
     await expect($('[data-testid="write-result"]')).toHaveText("Publishing this draft.", { wait: 60_000 });
@@ -193,6 +202,9 @@ describe("the publication page (#342)", () => {
       await browser.execute((e: HTMLElement) => e.click(), (await link) as unknown as HTMLElement);
       await expect($("main h2")).toHaveText(expect.stringContaining("Draft: "), { wait: 20_000 });
       expect(["the draft page", await overflows()]).toEqual(["the draft page", 0]);
+      await $("main").$("a=Publish").click();
+      await expect($("main").$("button=Publish")).toBeExisting({ wait: 20_000 });
+      expect(["the Publish step", await overflows()]).toEqual(["the Publish step", 0]);
       await $("main").$("button=Publish").click();
       await expect($('[data-testid="write-result"]')).toHaveText("Publishing this draft.", { wait: 60_000 });
       expect(["the accepted line", await overflows()]).toEqual(["the accepted line", 0]);

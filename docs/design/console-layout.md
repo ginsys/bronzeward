@@ -171,7 +171,7 @@ Reading it from the top:
 5. **Rendered configuration.** A panel that holds today's "Not rendered yet" line. It is where a later render of the compiled result ([ginsys/bronzeward#336](https://github.com/ginsys/bronzeward/issues/336), deferred) would go. Nothing is decided about it here. (Removed from the draft page by part A of row 2 of the [console pages design](console-pages.md), ginsys/bronzeward#1352: a machine's configuration exists only in a release.)
 6. **Discard this draft.** The last panel: one sentence and one outlined red button.
 
-When an entry is opened, its editor is a panel directly under Entries, so a person does not scroll past three other panels to find it. The editor's content is [ginsys/bronzeward#1234](https://github.com/ginsys/bronzeward/issues/1234)'s to design.
+**Since [ginsys/bronzeward#1542](https://github.com/ginsys/bronzeward/issues/1542) the draft page is only the first two parts of this list** (the header and a short Entries table with a Machines column and an Open link per row). Each entry's editor is a page of its own, and the other panels are on the draft's two step pages: Shared names with what the draft changes on the Change step, and Adopt these machines, Publish this draft and, last, Discard this draft on the Publish step. Each of those pages starts with "Back to the draft". The content of the editor is [ginsys/bronzeward#1234](https://github.com/ginsys/bronzeward/issues/1234)'s to design.
 
 ### 3.2 The cluster page
 

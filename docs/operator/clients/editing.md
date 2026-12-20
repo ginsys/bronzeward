@@ -66,7 +66,7 @@ Steps:
    says "Draft" and the draft's name as a link, "created", and its cluster. Press the draft's name
    to open it.
 2. In the draft's **Entries** panel press **Open** on an entry's row to edit it, or press **Add fragment**
-   in the panel's title bar. The editor opens in a panel directly under **Entries**.
+   in the panel's title bar. The editor opens on a page of its own, with **Back to the draft** at the top.
 3. Edit the document in the fragment editor. Where the cluster's Talos version has a schema, it opens
    as fields: a labelled control for each setting the fragment already sets (a text box, a
    whole-number box, a checkbox or a list of allowed values), with Talos's description under it. Press
@@ -115,7 +115,8 @@ Steps:
 6. Press **Show composition and references** to read the order in which the lists compose and, for
    each fragment, each reference with its declared kind and version and whether it is declared, carried
    and not declared, or declared and not in the document. It shows no document and no secret value.
-7. **Discard draft**, alone in the last panel of the page, drops the whole draft. One press sends it.
+7. Press **Back to the draft**, then the draft's **Publish** step. **Discard draft**, alone in the last panel of that
+   page, drops the whole draft. One press sends it.
 
 ## The refusal you will meet: the draft changed
 

@@ -7,6 +7,7 @@ import type { components } from "./api/v1";
 import { applyPath } from "./apply.ts";
 import { type Bar, type BarAction, type Tone, ADOPT_MEANS, APPLY_STEP } from "./cluster-state.ts";
 import type { Seen } from "./cluster-state.ts";
+import { publishPath } from "./draft-paths.ts";
 import { driftPath } from "./plan.tsx";
 import { when } from "./states.tsx";
 
@@ -29,8 +30,8 @@ export function draftBadge(d: Pick<Draft, "state" | "entries">): { word: string;
 }
 
 export const DISCARDED_LINE = "Discarded. Nothing from it was published.";
-export const OPEN_STEP = "Read what this draft changes, then publish it at the end of the list.";
-export const ADOPT_STEP = `Read the entries, then adopt the machines below. ${ADOPT_MEANS}`;
+export const OPEN_STEP = "Read what this draft changes on the Change step, then publish it on the Publish step.";
+export const ADOPT_STEP = `Read the entries, then adopt the machines on the Publish step. ${ADOPT_MEANS}`;
 export const EMPTY_STEP = "Nothing to publish: add an entry.";
 export const NOTHING_LEFT = "Nothing is left to do here.";
 export const RELEASE_NOT_READ = "The release was not read.";
@@ -119,13 +120,15 @@ export function releaseState(standings: readonly Standing[]): { word: string; to
 const open =(to: string, label: string, needs: BarAction["needs"] = []): BarAction => ({ to, label, needs, filled: true });
 const say = (text: string, action?: BarAction): Bar => ({ stage: undefined, label: "Next step", text, action });
 
-// A draft's one next step. The press of Publish and of Adopt stands after the entries (design §2.2), so an open draft's bar
-// names it and carries no button.
-export function draftBar(d: Pick<Draft, "state" | "entries">, release: ReleaseRead, standings: readonly Standing[] | undefined): Bar {
+// A draft's one next step. The press of Publish and of Adopt is on the Publish step's page (ginsys/bronzeward#1542), so an
+// open draft's bar links to that page.
+export function draftBar(d: Pick<Draft, "id" | "state" | "entries">, release: ReleaseRead, standings: readonly Standing[] | undefined): Bar {
   switch (stateOf(d)) {
     case "other": return say("This draft's state is not one this page knows, so no step is named.");
     case "discarded": return say(NOTHING_LEFT);
-    case "open": return say(d.entries.length === 0 ? EMPTY_STEP : holdsImports(d) ? ADOPT_STEP : OPEN_STEP);
+    case "open":
+      if (d.entries.length === 0) return say(EMPTY_STEP);
+      return holdsImports(d) ? say(ADOPT_STEP, open(publishPath(d.id), "Adopt these machines", ["warden"])) : say(OPEN_STEP, open(publishPath(d.id), "Publish this draft", ["publisher"]));
   }
   if (release.kind === "reading") return say("Published. Reading its release.");
   if (release.kind === "unread") return say(`Published. ${RELEASE_NOT_READ}`);
@@ -156,9 +159,9 @@ export function releaseBar(r: S["ReleaseBody"], standings: readonly Standing[] |
   const unadopted = of("unadopted").length;
   if (unadopted > 0) {
     const not = `${counted(unadopted, "machine is", "machines are")} not adopted yet`;
-    if (adopt === "below") return say(after(`${not}: adopt ${unadopted === 1 ? "it" : "them"} below.`));
+    if (adopt === "below") return say(after(`${not}: adopt ${unadopted === 1 ? "it" : "them"} on the Publish step.`), open(publishPath(r.draft), "Adopt these machines", ["warden"]));
     if (adopt === "pending") return say(after(`${not}.`));
-    if (adopt === "draft") return say(after(`${not}.`), open(`/drafts/${r.draft}`, "Review and adopt", ["warden"]));
+    if (adopt === "draft") return say(after(`${not}.`), open(publishPath(r.draft), "Review and adopt", ["warden"]));
     return say(after(`${not}. A machine's own page makes its adopt plan.`), open(`/machines/${of("unadopted")[0]!.machine}`, "Open the machine"));
   }
   if (of("not-applied").length > 0) return say(after(APPLY_STEP), open(applyPath(r.id), "Apply to machines", ["publisher"]));

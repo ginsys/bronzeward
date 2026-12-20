@@ -3,6 +3,7 @@
 
 import { type ComponentProps, useEffect, useState } from "react";
 import type { components } from "./api/v1";
+import { editLink, type Target } from "./draft-paths.ts";
 import { createdId, isShared, isSource, keepOnDone } from "./drafts.tsx";
 import { field, Result, Text, useSend, useWrites } from "./forms.tsx";
 import { ReadsProvider, Ref, useList, usePending, useReads } from "./list.tsx";
@@ -14,19 +15,6 @@ import { ALREADY_CHANGES, DRAFT_MADE, DRAFTS_AND_RELEASES,EDIT_IN_DRAFT, MAKE_AN
 
 type S = components["schemas"];
 type Draft = S["DraftBody"];
-
-/** The editor a change starts in: a name (a machine's identifier for an assignment), "" for a new fragment or profile. */
-export interface Target { kind: "fragment" | "profile" | "assignment"; name: string; shared: boolean }
-
-export const editLink = (draft: string, t: Target) =>
-  `/drafts/${encodeURIComponent(draft)}?${new URLSearchParams({ edit: t.kind, ...(t.name !== "" && { name: t.name }), ...(t.shared && { shared: "1" }) })}`;
-
-/** The editor a draft page's address asks for, if it asks for one. */
-export function targetOf(query: string): Target | undefined {
-  const q = new URLSearchParams(query);
-  const kind = q.get("edit");
-  return kind === "fragment" || kind === "profile" || kind === "assignment" ? { kind, name: q.get("name") ?? "", shared: q.get("shared") === "1" } : undefined;
-}
 
 const NEW = "new";
 

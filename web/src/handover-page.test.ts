@@ -114,7 +114,7 @@ describe("the handover button with unsaved text in the draft editor", () => {
     const settled = () => act(async () => void (await new Promise((r) => setTimeout(r, 40))));
     const click = (label: string) => act(async () => void [...box.querySelectorAll("button")].find((b) => b.textContent === label)!.click());
     await act(async () =>
-      root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: reads }, h(DraftItem, { id: DRF }))))),
+      root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: reads }, h(DraftItem, { id: DRF, page: { is: "publish" } }))))),
     );
     await settled();
     expect(keptETag(DRF, "e0")).toBe('"1"');

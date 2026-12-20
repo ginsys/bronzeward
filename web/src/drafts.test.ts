@@ -628,7 +628,7 @@ describe("the editor's text and a 412's conflict, one transition per row", () =>
   test("#517 review round 2: the components keep the wiring the repairs rely on", () => {
     // The unit suite has no DOM; these guard the lines the reducer and helper rows above assume.
     const src = readFileSync(new URL("./drafts.tsx", import.meta.url), "utf8");
-    expect(src).toMatch(/<FragmentPane [^>]*shown=\{!unshown\}/);
+    expect(src).toMatch(/<Pane [^>]*shown=\{!f\.unshown\}/);
     expect(src).toMatch(/const at = selection\(spot\);\n\s*into\.setSelectionRange\(at\.start, at\.end\);/);
     // A failed revision read of a revision never loaded keeps `reading`: only the cleanup drops it. A reread of the
     // revision already loaded turns it off, or Copy my text stays ignored (ginsys/bronzeward#583 round 9).
@@ -645,7 +645,7 @@ describe("the editor's text and a 412's conflict, one transition per row", () =>
     // one included. An unknown one does not: [Repeat exactly] may still commit it, or answer 412.
     expect(src).toMatch(/\} else if \(o\?\.kind === "refused" \|\| o\?\.kind === "not-done" \|\| o\?\.kind === "set-aside"\) act\(\{ kind: "failed" \}\);/);
     // PR review: also when the page keeps the data it read before (a failed read with no answer).
-    expect(src).toMatch(/\{unshown && item\.kind !== "loading" && <p><button [^>]*onClick=\{\(\) => reread\(\(x\) => x \+ 1\)\}>\{READ_DRAFT_AGAIN\}/);
+    expect(src).toMatch(/\{f\.unshown && f\.item\.kind !== "loading" && <p><button [^>]*onClick=\{f\.reread\}>\{READ_DRAFT_AGAIN\}/);
     // PR review: Copy my text stays off while a repeated Show waits for its reads.
     expect(src).toContain(`disabled={conflict.phase !== "theirs" || conflict.awaits === true || waits || conflict.revision !== draft.revision}`);
   });

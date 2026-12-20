@@ -9,7 +9,7 @@ import { EmptyList, Head, Id, More, Scroll, useItem, useList, usePending } from 
 import { safeText, safeWord } from "./safe.ts";
 import { when } from "./states.tsx";
 import { ClusterLink, MachineById, Named, RevisionNumber } from "./titles.tsx";
-import { NAME_NOT_SHOWN, SHARED_PAGE_NOTE, SHARED_REACH_NOTE } from "./words.ts";
+import { NAME_NOT_SHOWN, NO_MACHINE_OF_CLUSTER, SHARED_PAGE_NOTE, SHARED_REACH_NOTE } from "./words.ts";
 
 type S = components["schemas"];
 type Item = S["ImpactItem"];
@@ -45,6 +45,9 @@ export function Machines({ ids }: { ids: readonly string[] }) {
     </>
   );
 }
+
+/** The machines an entry reaches, as a table cell: how many, then their names; or that it reaches none. */
+export const ReachedMachines = ({ ids }: { ids: readonly string[] }) => (ids.length === 0 ? <>{NO_MACHINE_OF_CLUSTER}</> : <>{machines(ids.length)}: <Machines ids={ids} /></>);
 
 /** One entry's reach: the machines of this cluster by change, and the other clusters it leaves as they are. */
 export function ReachItem({ it }: { it: Item }) {

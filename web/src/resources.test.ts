@@ -37,7 +37,7 @@ describe("paths (B3)", () => {
       ["/assignments/asg_a", SourceItem, { kind: "assignment", id: "asg_a" }],
       ["/fragment-revisions/frv_a", RevisionItem, { kind: "fragment", id: "frv_a" }], ["/profile-revisions/prv_a", RevisionItem, { kind: "profile", id: "prv_a" }],
       ["/assignment-revisions/asr_a", RevisionItem, { kind: "assignment", id: "asr_a" }], ["/releases/rel_a", ReleaseItem, { id: "rel_a" }],
-      ["/drafts/drf_a", DraftItem, { id: "drf_a" }], ["/plans/pln_a", PlanItem, { id: "pln_a" }], ["/operations/op_a", OperationItem, { id: "op_a" }], ["/dependencies/dep_a", DependencyItem, { id: "dep_a" }],
+      ["/drafts/drf_a", DraftItem, { id: "drf_a", page: { is: "draft" } }], ["/drafts/drf_a/publish", DraftItem, { id: "drf_a", page: { is: "publish" } }], ["/plans/pln_a", PlanItem, { id: "pln_a" }], ["/operations/op_a", OperationItem, { id: "op_a" }], ["/dependencies/dep_a", DependencyItem, { id: "dep_a" }],
     ];
     for (const [path, type, props] of items) {
       expect(at(path)?.type, path).toBe(type);
@@ -69,8 +69,17 @@ describe("paths (B3)", () => {
   });
 
   test("ginsys/bronzeward#517 H2: each draft's page is its own, so a move to another draft keeps none of its reads or editor", () => {
-    expect(at("/drafts/drf_a")?.key).toBe("drf_a");
-    expect(at("/drafts/drf_b")?.key).toBe("drf_b");
+    expect(at("/drafts/drf_a")?.key).toBe("/drafts/drf_a?");
+    expect(at("/drafts/drf_b")?.key).toBe("/drafts/drf_b?");
+  });
+
+  test("ginsys/bronzeward#1542: each of a draft's pages and each entry's editor is its own mount", () => {
+    const keys = ["/drafts/drf_a", "/drafts/drf_a/change", "/drafts/drf_a/publish"].map((p) => at(p)?.key);
+    expect(new Set(keys).size).toBe(3);
+    expect(at("/drafts/drf_a/fragment", "name=a")?.key).not.toBe(at("/drafts/drf_a/fragment", "name=b")?.key);
+    expect(at("/drafts/drf_a/fragment", "name=a")?.props).toEqual({ id: "drf_a", page: { is: "entry", target: { kind: "fragment", name: "a", shared: false } } });
+    // An address that is no page of a draft stays none.
+    for (const path of ["/drafts/drf_a/other", "/drafts/drf_a/publish/x"]) expect(at(path), path).toBeUndefined();
   });
 
   test("anything else is not found, an object's own property names included", () => {

@@ -10,7 +10,7 @@ import { unsaved, WritesProvider } from "./forms.tsx";
 import { readingOf } from "./published.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import { ShellContext } from "./shell.tsx";
-import { ADOPTION_MOVED, CHANGE_IN_NEW_DRAFT, CLUSTER_MOVED, DIFFERENCE_NOT_READ, NO_DIFFERENCE, NOT_FOLLOWED_SINCE, SANITIZED_NOTICE, SHARED_REMOVAL_MOVED, SINCE_NOT_READ, WHAT_IT_CHANGES } from "./words.ts";
+import { ADOPTION_MOVED, ASSIGNMENT_SELECTS_NOTHING, CHANGE_IN_NEW_DRAFT, CLUSTER_MOVED, DIFFERENCE_NOT_READ, NO_DIFFERENCE, NOT_FOLLOWED_SINCE, SANITIZED_NOTICE, SHARED_REMOVAL_MOVED, SINCE_NOT_READ, WHAT_IT_CHANGES } from "./words.ts";
 import { Writes } from "./write.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -103,9 +103,16 @@ const read = async (path: string) => {
 const settle = (res: unknown, set: (r: unknown) => void, live: () => boolean) => (live() && set(res), true);
 const reads = { client: { read }, settle, undropped: () => () => true, view: "", again: 0, regained: 0, go: () => {}, failure: () => null } as unknown as Reads;
 const settled = () => act(async () => void (await new Promise((r) => setTimeout(r, 50))));
-const page = async (entries: unknown[], state = "open") => {
+// The change of each entry is the Change step's (ginsys/bronzeward#1542); the mark of the entry another publication overtook is on the
+// draft page's row, so `at: "draft"` shows that page.
+const page = async (entries: unknown[], state = "open", at: "change" | "draft" = "change") => {
   answers[`/drafts/${DRF}`] = { id: DRF, title: "workers", cluster: "cl_a", state, revision: 3, entries };
-  await act(async () => root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["author"], offline: false } }, h(ReadsProvider, { value: reads }, h(DraftItem, { id: DRF }))))));
+  await act(async () => root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["author"], offline: false } }, h(ReadsProvider, { value: reads }, h(DraftItem, { id: DRF, page: { is: at } }))))));
+  await settled();
+};
+// The same draft shown on another of its pages, as a move between them does (the state of the draft's read is the page's own).
+const show = async (at: "change" | "draft", r: Reads) => {
+  await act(async () => root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["author"], offline: false } }, h(ReadsProvider, { value: r }, h(DraftItem, { id: DRF, page: { is: at } }))))));
   await settled();
 };
 const changes = () => [...box.querySelectorAll('[data-testid="entry-change"]')].map((e) => e.textContent!);
@@ -138,13 +145,17 @@ describe("an open draft's page", () => {
     expect(box.textContent).toContain(WHAT_IT_CHANGES);
     expect(box.querySelector("pre.diff")!.textContent).toContain("-ntp: published\n+ntp: draft");
     expect(changes()[0]).not.toContain(CLUSTER_MOVED);
+    await page([entry()], "open", "draft");
     expect(rows()[0]).not.toContain("another publication");
   });
 
   test("says which entry another publication overtook, and offers to make it again elsewhere", async () => {
     answers["/fragments/frg_c"] = { headRevision: 3, revision: "frv_p" };
-    await page([entry()]);
+    await page([entry()], "open", "draft");
     expect(rows()[0]).toContain("changed by another publication");
+    expect(changes()).toEqual([]);
+    await page([entry()]);
+    expect(rows()).toEqual([]);
     expect(changes()[0]).toContain(CLUSTER_MOVED);
     expect([...box.querySelectorAll("button")].map((b) => b.textContent)).toContain(CHANGE_IN_NEW_DRAFT);
   });
@@ -155,6 +166,33 @@ describe("an open draft's page", () => {
     await page([adoption()]);
     expect(changes()[0]).toContain(ADOPTION_MOVED);
     expect(box.querySelector("pre.diff")!.textContent).toContain("-ntp: published\n+ntp: draft");
+  });
+
+  // ginsys/bronzeward#1542: a new assignment that selects nothing is told in words, not as the diff line "+no profiles or fragments selected".
+  describe("an assignment that selects nothing", () => {
+    const assignment = (over: Record<string, unknown> = {}) => ({ kind: "assignment", machine: "mch_a", name: null, head: null, base: null, revision: "asr_a", ...over });
+    test("with nothing published says so in a sentence, and draws no diff line", async () => {
+      answers["/assignment-revisions/asr_a"] = { profiles: [], fragments: {} };
+      await page([assignment()]);
+      expect(changes()[0]).toContain(ASSIGNMENT_SELECTS_NOTHING);
+      expect(ASSIGNMENT_SELECTS_NOTHING).toBe("This assignment selects no profile and no fragment yet.");
+      expect(box.querySelector("pre.diff")).toBeNull();
+      expect(box.textContent).not.toContain("no profiles or fragments selected");
+    });
+    test("over a published assignment that selected something keeps the removal as a diff", async () => {
+      answers["/assignments/asg_h"] = { headRevision: 1, revision: "asr_p" };
+      answers["/assignment-revisions/asr_p"] = { profiles: ["workers"], fragments: {} };
+      answers["/assignment-revisions/asr_a"] = { profiles: [], fragments: {} };
+      await page([assignment({ head: "asg_h", base: 1 })]);
+      expect(box.querySelector("pre.diff")!.textContent).toContain("-profile workers");
+      expect(changes()[0]).not.toContain(ASSIGNMENT_SELECTS_NOTHING);
+    });
+    test("an assignment that selects a profile still draws its addition", async () => {
+      answers["/assignment-revisions/asr_a"] = { profiles: ["workers"], fragments: {} };
+      await page([assignment()]);
+      expect(box.querySelector("pre.diff")!.textContent).toBe("+profile workers");
+      expect(changes()[0]).not.toContain(ASSIGNMENT_SELECTS_NOTHING);
+    });
   });
 
   // The editor offers no Remove for an entry that already is a removal, and no way to start the change again elsewhere
@@ -211,6 +249,7 @@ describe("an open draft's page", () => {
     answers["/fragments/frg_s/adoptions"] = { items: [] };
     await page([adoption({ base: null })]);
     expect(changes()[0]).toContain(NOT_FOLLOWED_SINCE);
+    await page([adoption({ base: null })], "open", "draft");
     expect(rows()[0]).not.toContain("another publication");
   });
 
@@ -223,6 +262,7 @@ describe("an open draft's page", () => {
     await act(async () => settledFragment(DRF, () => "p")({ kind: "done", status: 200, data: {}, replayed: false, etag: '"6-t"' } as never, { epoch: "p" } as never));
     await settled();
     expect(changes()).toEqual([]);
+    await show("draft", reads);
     expect(rows()[0]).not.toContain("another publication");
   });
 
@@ -232,15 +272,16 @@ describe("an open draft's page", () => {
     expect(changes()[0]).toContain(CLUSTER_MOVED);
     hanging = true;
     const again = { ...reads, again: 1 } as unknown as Reads;
-    await act(async () => root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["author"], offline: false } }, h(ReadsProvider, { value: again }, h(DraftItem, { id: DRF }))))));
+    await act(async () => root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["author"], offline: false } }, h(ReadsProvider, { value: again }, h(DraftItem, { id: DRF, page: { is: "change" } }))))));
     await settled();
     expect(changes()).toEqual([]);
+    await show("draft", again);
     expect(rows()[0]).not.toContain("another publication");
   });
 
   test("shows none when the address goes back to the one the old data was read at, while the new read has not answered", async () => {
     answers["/fragments/frg_c"] = { headRevision: 3, revision: "frv_p" };
-    const at = (view: string) => act(async () => root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["author"], offline: false } }, h(ReadsProvider, { value: { ...reads, view } as unknown as Reads }, h(DraftItem, { id: DRF }))))));
+    const at = (view: string) => act(async () => root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["author"], offline: false } }, h(ReadsProvider, { value: { ...reads, view } as unknown as Reads }, h(DraftItem, { id: DRF, page: { is: "change" } }))))));
     await page([entry()]);
     expect(changes()[0]).toContain(CLUSTER_MOVED);
     hanging = true;
@@ -257,7 +298,7 @@ describe("an open draft's page", () => {
     answers[`/drafts/${DRF}`] = { id: DRF, title: "workers", cluster: "cl_a", state: "open", revision: 3, entries: [entry()] };
     let release!: () => void;
     firstGate = new Promise<void>((r) => (release = r));
-    const at = (view: string) => root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["author"], offline: false } }, h(ReadsProvider, { value: { ...reads, view } as unknown as Reads }, h(DraftItem, { id: DRF })))));
+    const at = (view: string) => root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["author"], offline: false } }, h(ReadsProvider, { value: { ...reads, view } as unknown as Reads }, h(DraftItem, { id: DRF, page: { is: "change" } })))));
     await act(async () => at("a"));
     await settled();
     expect(changes()).toEqual([]);
@@ -297,7 +338,7 @@ describe("an open draft's page", () => {
     answers["/fragments/frg_s/adoptions"] = { items: [use(1)] };
     const counting = { ...reads, client: { read: (path: string) => (asked.push(path), read(path)) } } as unknown as Reads;
     answers[`/drafts/${DRF}`] = { id: DRF, title: "workers", cluster: "cl_a", state: "open", revision: 3, entries: [entry({ kind: "profile", name: "workers", head: "prf_c", revision: "prv_d" }), adoption()] };
-    await act(async () => root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["author"], offline: false } }, h(ReadsProvider, { value: counting }, h(DraftItem, { id: DRF }))))));
+    await act(async () => root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["author"], offline: false } }, h(ReadsProvider, { value: counting }, h(DraftItem, { id: DRF, page: { is: "change" } }))))));
     await settled();
     expect(asked.filter((p) => p === "/fragment-revisions/frv_p")).toHaveLength(1);
     expect(asked).not.toContain("/fragments/frg_s");

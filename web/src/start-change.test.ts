@@ -9,7 +9,8 @@ import { DraftItem, editor, EMPTY, forgetETag, FRESH } from "./drafts.tsx";
 import { unsaved, WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import { ShellContext } from "./shell.tsx";
-import { editLink, StartChange, type Target, targetOf } from "./start-change.tsx";
+import { draftRoute, editLink, type Target } from "./draft-paths.ts";
+import { StartChange } from "./start-change.tsx";
 import { NEW_FRAGMENT_CLUSTER } from "./words.ts";
 import { Writes } from "./write.ts";
 
@@ -66,11 +67,22 @@ const chooser = (target = fragment, cluster: string | null = "cl_a") => h(StartC
 const sent = () => (submit.mock.calls[0]![0] as { spec: Record<string, unknown> }).spec;
 
 describe("the choice of the draft", () => {
-  test("a draft page's address carries the editor, and back", () => {
+  test("an editor's address carries the entry, and back (ginsys/bronzeward#1542)", () => {
     const t: Target = { kind: "profile", name: "a b&c", shared: true };
-    expect(targetOf(editLink(DRF, t).split("?")[1]!)).toEqual(t);
-    expect(targetOf("edit=release")).toBeUndefined();
-    expect(targetOf("")).toBeUndefined();
+    const [path, query] = editLink(DRF, t).split("?") as [string, string];
+    expect(draftRoute(path, query)).toEqual({ draft: DRF, page: { is: "entry", target: t } });
+    expect(draftRoute("/drafts/" + DRF + "/release", "")).toBeUndefined();
+  });
+
+  // ginsys/bronzeward#1542: "New profile: which draft takes this change?" never said that a change is first collected in a draft.
+  test("the choice says in words that a change is first collected in a draft, under a title that asks to choose that draft", async () => {
+    await mount(h(StartChange, { target: { kind: "profile", name: "", shared: false }, cluster: null, what: "New profile", label: "New profile" }));
+    await press("New profile");
+    await settled();
+    expect(box.querySelector("form")!.getAttribute("aria-label")).toBe("New profile: choose the draft that collects this change");
+    expect(box.querySelector(".panel-head h3, h3")!.textContent).toBe("New profile: choose the draft that collects this change");
+    expect(box.textContent).toContain("A change is first collected in a draft. It takes effect only when that draft is published.");
+    expect(box.textContent).not.toContain("which draft takes this change");
   });
 
   test("with no open draft nothing is made before the press, which makes one in the object's cluster", async () => {
@@ -215,7 +227,7 @@ describe("the fill", () => {
 });
 
 describe("the editor a draft page opens on", () => {
-  const page = (start: Target) => h(DraftItem, { id: DRF, start });
+  const page = (target: Target) => h(DraftItem, { id: DRF, page: { is: "entry", target } });
   const area = () => box.querySelector("textarea") as HTMLTextAreaElement;
   const asText = async () => {
     if (button("Edit as text") !== undefined) await press("Edit as text");
@@ -282,14 +294,18 @@ describe("the editor a draft page opens on", () => {
     expect(box.textContent).not.toContain("ntp: of the draft");
   });
 
-  test("Add opens a blank pane after the object's one", async () => {
+  test("Add on the draft page goes to a blank editor's own page, which opens a name that is typed and not read only (ginsys/bronzeward#1542)", async () => {
     answers[`/drafts/${DRF}`] = draft(DRF, "workers", "cl_a");
-    await mount(page(fragment));
+    await mount(h(DraftItem, { id: DRF }));
     await settled();
+    expect(box.querySelector("textarea")).toBeNull();
     await press("Add fragment");
+    expect(go).toHaveBeenCalledWith(editLink(DRF, { kind: "fragment", name: "", shared: false }));
+    await mount(page({ kind: "fragment", name: "", shared: false }));
     await settled();
     const name = box.querySelector("h3 input") as HTMLInputElement;
     expect([name.value, name.readOnly]).toEqual(["", false]);
+    expect([...box.querySelectorAll("a")].map((a) => a.textContent)).toContain("Back to the draft");
   });
 
   test("an address opens no editor on a draft that is closed", async () => {
@@ -309,22 +325,6 @@ describe("the editor a draft page opens on", () => {
     await asText();
     expect(area().value).toBe("ntp: published\n");
     expect((box.querySelector("h3 input") as HTMLInputElement).value).toBe("ntp");
-  });
-
-  test("an address that comes after the page was read opens nothing over what the person typed", async () => {
-    answers[`/drafts/${DRF}`] = draft(DRF, "workers", "cl_a");
-    await mount(h(DraftItem, { id: DRF }));
-    await settled();
-    await press("Add fragment");
-    await settled();
-    const name = box.querySelector("h3 input") as HTMLInputElement;
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(name, "mine");
-      name.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    await mount(page(fragment));
-    await settled();
-    expect((box.querySelector("h3 input") as HTMLInputElement).value).toBe("mine");
   });
 
   test("on an entry the draft already holds, the editor holds the draft's text and says so", async () => {
