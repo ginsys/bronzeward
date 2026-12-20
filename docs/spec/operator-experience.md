@@ -1947,7 +1947,7 @@ from Active's (`web/src/rules.tsx:86`).
   the occurrence of the rule's window open now, or the next to open. The plan page and `bronzewardctl plan show` say
   where the plan stands against it. Before the window opens, they say that nobody starts a plan a rule approved, and
   that another route is to revoke its approval or the rule and then make a plan no rule approves (the apply page and
-  `bronzewardctl apply` make one), then approve it and start it, now or in a window given at the approval. While it is open they say the
+  `bronzewardctl apply` make one), then approve it and start it. While it is open they say the
   window bounds the commitment, not the send, and that a busy controller can miss an occurrence, so that the plan waits for the next. When no window opens before the plan or the rule expires (`closed`) they
   say it is not committed and will not be. The position's `awaiting-window` and `window-closed` steps read the same for
   a rule plan and a started one, as the position names no approver, so their text is true of both.

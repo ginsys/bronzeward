@@ -355,7 +355,16 @@ func TestPlanView(t *testing.T) {
 			"(2026-12-21 03:00 UTC) (the window repeats every day). Nobody starts a plan a rule approved. To send it another way, revoke its approval " +
 				"(bronzewardctl approval revoke 'apr_BWSYNTH' --reason <text>) or the rule (bronzewardctl rule revoke 'rul_BWSYNTH' --reason <text>), " +
 				"then make a plan that no rule approves with bronzewardctl apply."}},
+		// The approval cannot be read, so the rule's name is not known; the plan's own window still reads, with the approval to revoke.
+		{"approved by a rule, approval unread, window not open", func(f *planFake) {
+			f.state, f.approval, f.approvalEpoch, f.ruled, f.expiresIn = "approved", "apr_BWSYNTH", "ep_BWSYNTH-2", true, 0
+			f.desired, f.assignment = "rel_BWSYNTH", "asr_BWSYNTH-1"
+			f.applyWindow = `{"from":"2026-12-21T01:00:00Z","until":"2026-12-21T03:00:00Z","state":"before"}`
+			f.fail = map[string]string{"/approvals/apr_BWSYNTH": "BWSYNTH no approval"}
+		}, []string{"Approved by apr_BWSYNTH, which cannot be read: ", "The rule's window has not opened: the controller commits this plan only from ",
+			"revoke its approval (bronzewardctl approval revoke 'apr_BWSYNTH' --reason <text>) or the rule that approved it, then make a plan that no rule approves with bronzewardctl apply."}},
 		{"approved by a rule, window open", func(f *planFake) {
+			f.fail = nil // the cases share one fake: the unreadable approval above ends here
 			f.applyWindow = `{"from":"2026-12-21T01:00:00Z","until":"2026-12-21T03:00:00Z","state":"open"}`
 		}, []string{"The rule's window is open: the controller commits this plan only from ", "(2026-12-21 03:00 UTC); a send begun just before the end can finish after it, and a busy controller can miss this occurrence, in which case the plan waits for the next while the plan and the rule last."}},
 		{"approved by a rule, no window opens in time", func(f *planFake) {

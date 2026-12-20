@@ -476,6 +476,9 @@ func (e *env) stateLines(c *client.Client, p *apitypes.PlanBody, m apitypes.Mach
 		lines = append(lines, "Approved, but the plan names no approval.")
 	} else if err := getJSON(c, "/approvals/"+url.PathEscape(*p.Approval), &a); err != nil {
 		lines = append(lines, sf("Approved by %s, which cannot be read: %v", *p.Approval, err))
+		if p.ApplyWindow != nil { // the plan's own answer carries the rule's window, whatever the approval read gave; only the rule's name is unread
+			lines = append(lines, ruleWindowState(p.ApplyWindow, *p.Approval, ""))
+		}
 		if p.AwaitsApplyStart { // the plan's own answer says it, whatever the approval read gave
 			lines = append(lines, "Not applied: it waits for a warden to start the apply.", startHint+client.ShellWord(p.Id))
 		}

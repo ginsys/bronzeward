@@ -160,13 +160,15 @@ func TestTogetherWindowNote(t *testing.T) {
 		"A plan to adopt sends nothing, so it has no start and this window does not apply to it.")
 }
 
-// A windowed write carries its own revision need, so that a server that answered 46 to the first read and answers lower at the
-// write's own check still refuses it before the request goes out.
-func TestRuleWindowNeeds(t *testing.T) {
-	if got := ruleWindowNeeds(nil); got != 0 {
-		t.Errorf("no window needs revision %d, want 0", got)
+// A windowed write carries its own revision need: a server that answered 46 to the first read and answers 45 at the write's own
+// check still has the request refused before it goes out. Without the need on the write, the POST would be sent.
+func TestRuleCreateWindowWriteChecksRevision(t *testing.T) {
+	f := newRuleFake()
+	f.revision, f.revisionLater = 46, 45
+	f.start(t)
+	code, _, errOut := ruleRun(t, "y\n", windowArgs()...)
+	if code == 0 || len(f.took()) != 0 {
+		t.Errorf("exit %d, posts %v: a lower revision at the write was not refused", code, f.took())
 	}
-	if got := ruleWindowNeeds(&apitypes.ApprovalRuleWindow{From: "02:00", Until: "04:00", TimeZone: "Europe/Brussels"}); got != 46 {
-		t.Errorf("a window needs revision %d, want 46", got)
-	}
+	holds(t, "standard error", errOut, "the server serves API revision 45; this request needs revision 46 or later; nothing was sent")
 }

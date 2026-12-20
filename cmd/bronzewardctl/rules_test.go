@@ -32,14 +32,17 @@ const (
 type ruleFake struct {
 	mu       sync.Mutex
 	revision int // the API revision served, 33 when 0
-	seen     []string
-	posts    []string
-	answers  map[string]string // path, or path?query, to a body; a leading three-digit status is the status
-	post     string            // the answer of a POST, 201 unless it starts with a status
-	twins    bool
-	epoch    string
-	moveAt   string // the epoch moves once this path is served
-	also     string // one more item of the cluster list
+	// revisionLater, when not 0, is the revision served from the second read of /server on: a server that answers lower at the write's own check.
+	revisionLater int
+	serverReads   int
+	seen          []string
+	posts         []string
+	answers       map[string]string // path, or path?query, to a body; a leading three-digit status is the status
+	post          string            // the answer of a POST, 201 unless it starts with a status
+	twins         bool
+	epoch         string
+	moveAt        string // the epoch moves once this path is served
+	also          string // one more item of the cluster list
 }
 
 func ruleRevisionBody(id, kind, name, cluster, saved, extra string) string {
@@ -156,6 +159,9 @@ func (f *ruleFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		rev := f.revision
 		if rev == 0 {
 			rev = 44
+		}
+		if f.serverReads++; f.revisionLater != 0 && f.serverReads > 1 {
+			rev = f.revisionLater
 		}
 		fmt.Fprintf(w, `{"version":"BWSYNTH","apiRevision":%d,"startMode":"normal"}`, rev)
 		return
