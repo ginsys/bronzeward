@@ -73,7 +73,9 @@ describe("sharing settings between machines (#1385)", () => {
     await $("main").$("button=Check every machine").click();
     await expect($('[data-testid="check-all-summary"]')).toHaveText(expect.stringMatching(/^\d+ of 4 machines are the same as the applied configuration\./), { wait: 120_000 });
     await expect($$('[data-testid="check-all"] tbody tr')).toBeElementsArrayOfSize(4);
+    // Every machine was read: a server that answered none would still give a summary and four rows.
     await expect($('[data-testid="check-all"]')).not.toHaveText(expect.stringContaining("Checking"));
+    await expect($('[data-testid="check-all"]')).not.toHaveText(expect.stringContaining("Not read"));
     await expect($("main").$("button=Check again")).toBeEnabled();
   });
 });
