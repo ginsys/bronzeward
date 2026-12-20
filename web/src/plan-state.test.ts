@@ -96,7 +96,8 @@ describe("a plan is in one group, with one badge", () => {
     const text = barOf(facts(ruled("before"), undefined, true), "ash")!.text;
     expect(text).toContain("The rule's window has not opened: Bronzeward commits it only from ");
     expect(text).toContain("(2026-12-21 01:00 UTC) until ");
-    expect(text).toContain("Nobody starts a plan a rule approved. To send it another way, revoke its approval or the rule, then make a plan no rule approves");
+    expect(text).toContain("Nobody starts a plan a rule approved. To send it another way, revoke its approval or the rule, then make a plan no rule approves (the apply page makes one), then approve it and start it.");
+    expect(text).not.toContain("window you give");
     expect(text).toContain("Nothing has been sent to ash.");
     expect(text).not.toContain("then make, approve and start a new plan");
   });
