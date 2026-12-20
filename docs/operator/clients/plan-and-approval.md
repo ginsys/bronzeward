@@ -206,9 +206,11 @@ from another epoch, or you lack `warden` on its cluster), the server approves no
 answers with each plan it refused, and the command prints one line for each: the plan, the reason
 and, where the answer gives them, its cluster and machine (only for a plan you may read) and the
 state it reads as. Nothing is half done. Run the command again after
-you read that plan. If you ran it with `--all` or `--cluster` and the answer was lost, the repeat
-the answer prints sends the same plans or is refused (`idempotency-key-reused`) when the list has
-changed since; read `plan show <plan>` for each plan, then run the command again.
+you read that plan. If the answer was lost, the line the command prints to repeat the act names the
+plans it sent, also when you chose them with `--all` or `--cluster`. Run as printed, it sends those
+plans again although they may read approved by now, and the server answers from its record, or
+refuses (`idempotency-key-reused`) when the list is not the one the key was used for; read
+`plan show <plan>` for each plan, then run the command again.
 
 **A change you cannot see is left out.** A plan whose change cannot be shown, such as the first
 apply to a machine over the configuration read from the node, or whose change a warden hid, is

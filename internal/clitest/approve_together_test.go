@@ -1,6 +1,7 @@
 package clitest
 
 import (
+	"net/http"
 	"regexp"
 	"strings"
 	"testing"
@@ -75,5 +76,47 @@ func TestApproveTogether(t *testing.T) {
 	}
 	if !strings.Contains(r.out, "apply started") {
 		t.Errorf("no apply started:\n%s", r.out)
+	}
+}
+
+// TestApproveTogetherRepeatsAfterALostAnswer: the server commits the act and every answer is lost, so the command
+// sets the write aside and prints how to repeat it. That line names the plans the act sent, whatever chose them, since
+// the proposed plans --all chose are approved by now; and repeated with them, the command sends the same plans under
+// the same key and shows the server's recorded answer, with no second act (ginsys/bronzeward#1509, criterion 5).
+func TestApproveTogetherRepeatsAfterALostAnswer(t *testing.T) {
+	a := newPlanEnv(t)
+	b := a.addCluster(t, secondCluster)
+	f := a.f
+	h := []string{"--context", "human"}
+	pa := planID.FindString(a.ctl(a.create("adopt")...).out)
+	pb := planID.FindString(b.ctl(b.create("apply-config")...).out)
+	if pa == "" || pb == "" {
+		t.Fatalf("the plans of the two clusters are %q and %q", pa, pb)
+	}
+	var s sent
+	a.in.set(s.posting(func(n int, w http.ResponseWriter, r *http.Request) {
+		if n == 0 {
+			a.in.commit(w, r)
+			return
+		}
+		problem(w, http.StatusServiceUnavailable, "dependency-unavailable", "")
+	}), nil)
+	acts := f.actCount()
+	r := a.ctlIn("y\n", append(h, "approve", "--all")...)
+	f.want(r, 3, "outcome unknown: an attempt may have committed")
+	m := repeatCommand.FindStringSubmatch(r.err)
+	if m == nil || !strings.Contains(m[1], pa) || !strings.Contains(m[1], pb) || strings.Contains(m[1], "--all") {
+		t.Errorf("the repeat line does not name both plans and nothing that chose them:\n%s", r.err)
+	}
+	if n := f.actCount() - acts; n != 1 {
+		t.Fatalf("%d acts recorded by the lost answer, want 1", n)
+	}
+
+	// The operator runs exactly the printed line: the plans read as approved or committed now, and are sent all the same.
+	a.in.set(s.posting(func(_ int, w http.ResponseWriter, r *http.Request) { a.in.proxy.ServeHTTP(w, r) }), nil)
+	r = a.ctlIn("y\n", shellWords(m[1])...)
+	f.want(r, 0, "Approved 2 plans in one act (act_")
+	if n := f.actCount() - acts; n != 1 {
+		t.Errorf("%d acts recorded after the repeat, want 1", n)
 	}
 }

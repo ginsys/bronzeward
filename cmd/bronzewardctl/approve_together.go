@@ -54,7 +54,7 @@ func (e *env) approveTogether(c *togetherChoice) (err error) {
 		if err != nil {
 			return err
 		}
-		if items, err = e.togetherRead(cl, ids); err != nil {
+		if items, err = e.togetherRead(cl, ids, c.repeat != nil); err != nil {
 			return err
 		}
 		if err := e.togetherShow(cl, items); err != nil {
@@ -75,6 +75,15 @@ func (e *env) approveTogether(c *togetherChoice) (err error) {
 		body, err := json.Marshal(map[string][]string{"plans": sent})
 		if err != nil {
 			return err
+		}
+		// The line that repeats this act names the plans it sent: the proposed plans --cluster or --all chose are
+		// approved once the act committed, so choosing them again would find none.
+		if e.typed != nil {
+			again := *e.typed
+			again.words = slices.Clone(e.typed.words)
+			again.drop("cluster", "all")
+			again.place(sent...)
+			w.Command = again.args(cl.Context.Name)
 		}
 		w.Body = body
 		w.ReadsFrom(cl)
@@ -208,8 +217,10 @@ func (e *env) togetherPlans(cl *client.Client, c *togetherChoice) ([]string, err
 }
 
 // togetherRead reads each plan and leaves out one an approval must not take unseen: a change that is hidden or
-// withheld. A plan that is no longer proposed is left out too, with its state.
-func (e *env) togetherRead(cl *client.Client, ids []string) ([]*togetherItem, error) {
+// withheld. A plan that is no longer proposed is left out too, with its state, except in a repeat of an act whose
+// answer was lost: its plans are sent as they were named, and the server answers from its record under the key, or
+// refuses a list that is not the one the key was used for.
+func (e *env) togetherRead(cl *client.Client, ids []string, repeat bool) ([]*togetherItem, error) {
 	var items []*togetherItem
 	for _, id := range ids {
 		it := &togetherItem{}
@@ -219,7 +230,7 @@ func (e *env) togetherRead(cl *client.Client, ids []string) ([]*togetherItem, er
 		p := &it.plan
 		d := p.Evidence.Diff
 		switch {
-		case p.State != "proposed":
+		case p.State != "proposed" && !repeat:
 			it.why = "it is " + p.State + ", and only a proposed plan is approved"
 		case d != nil && d.Hidden != nil && *d.Hidden:
 			it.why = "its change is hidden: " + client.HiddenCopy
