@@ -8,6 +8,7 @@ import { applyPath } from "./apply.ts";
 import { machineText, sharedAddresses } from "./machines.tsx";
 import { held, nextStep, type Position } from "./nextstep.tsx";
 import { driftPath } from "./plan.tsx";
+import { proposalsPath } from "./proposal-paths.ts";
 import type { Role } from "./shell.tsx";
 import { draftName, draftText, releaseTitle } from "./titles.ts";
 import { when } from "./states.tsx";
@@ -117,7 +118,7 @@ export const draftTitle = (d: S["DraftBody"]): string => draftText(d) ?? `${draf
 export const showsStrip = (releases: readonly S["ReleaseBody"][], cluster: string): boolean =>
   releases.filter((r) => r.cluster === cluster && r.sources.some((s) => s.kind === "fragment")).length <= 1;
 
-export const STEPS = ["Connect", "Adopt", "First fragment", "Publish", "Apply", "Up to date"] as const;
+export const STEPS = ["Connect", "Adopt", "Share settings", "Publish", "Apply", "Up to date"] as const;
 
 export interface BarAction { to: string; label: string; needs: readonly Role[]; filled: boolean }
 // `stage` is the strip's current step, from 1; 7 when every step is done; undefined for a state outside the steps.
@@ -135,6 +136,10 @@ const createDraft = (cluster: string, filled: boolean): BarAction => ({ to: `/dr
 
 export const ADOPT_MEANS = "Adopting records what each machine runs as its starting point. Nothing is sent to a machine.";
 export const NO_FRAGMENT_YET = "No release of this cluster uses a fragment yet. What you add is a patch on top of each machine's imported configuration.";
+// After adopting, the settings several machines repeat are proposed as fragments (ginsys/bronzeward#1541). With one machine there is nothing to share.
+export const SPLIT_STEP = "Split what you imported into shared parts: what several machines repeat becomes a fragment, and the rest stays on each machine. Or create a draft and add a fragment yourself.";
+export const SPLIT_LABEL = "Split what you imported into shared parts";
+export const ONE_MACHINE = "One machine has nothing to share with another.";
 export const OPEN_DRAFT_STEP = "Add a fragment and give it to the machines that should get it, then publish. Publishing sends nothing to a machine.";
 export const APPLY_STEP = "Read what each machine would receive, then apply. Nothing reaches a machine until a plan is approved.";
 
@@ -235,7 +240,8 @@ export function clusterBar(f: Facts): Bar | undefined {
   const settled = of("adopted", "up-to-date").length === total;
   if (settled && !fragments) {
     const sent = seen.every((x) => x.p.machine.applied?.source === ADOPTED) ? "Bronzeward records what each machine runs. Nothing was sent. " : "";
-    return say(3, `${sent}${NO_FRAGMENT_YET}`, createDraft(f.cluster, true));
+    if (total === 1) return say(3, `${sent}${NO_FRAGMENT_YET} ${ONE_MACHINE}`, createDraft(f.cluster, true));
+    return say(3, `${sent}${SPLIT_STEP}`, go(proposalsPath(f.cluster), SPLIT_LABEL, ["author"]));
   }
   if (of("up-to-date").length === total) {
     // Configurations are compared, not release names: a later release can need nothing while an earlier one is Applied.

@@ -209,7 +209,7 @@ describe("the machine page", () => {
 describe("the release page", () => {
   const serve = (over: Record<string, unknown> = {}) => Object.assign(served, { [`/releases/${REL}`]: release(over) });
   // With the machines not read the bar names no step, so Apply stays in the header, outlined.
-  test("a page header with Apply, the three panels in order and the note under them", async () => {
+  test("a page header with Apply, the four panels in order, with the check of every machine second, and the note under them", async () => {
     serve();
     await shown(h(ReleaseItem, { id: REL }));
     expect(box.querySelectorAll("h2")).toHaveLength(1);
@@ -219,7 +219,7 @@ describe("the release page", () => {
     expect(apply[0]!.getAttribute("href")).toBe(`/releases/${REL}/apply`);
     expect(box.querySelector(".page-head > .actions")!.contains(apply[0]!)).toBe(true);
     expect(filled(box)).toEqual([]);
-    expect(titles().filter((t) => t !== "Next step")).toEqual(["Machines (1)", "Built from", "Details"]);
+    expect(titles().filter((t) => t !== "Next step")).toEqual(["Machines (1)", "Same as what is applied?", "Built from", "Details"]);
     before(panel("Details"), box.querySelector("details.about > summary")!);
     noteOf(firstSentence(RELEASE_NOTE), RELEASE_NOTE);
     expect(box.querySelectorAll(":scope > h3, :scope > dl")).toHaveLength(0);

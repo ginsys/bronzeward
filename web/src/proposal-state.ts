@@ -29,12 +29,45 @@ export function settingCount(text: string): number {
 
 export const settingsWords = (n: number): string => (n === 1 ? "1 setting" : `${n} settings`);
 
-// Whom a proposal is for.
+// What a group's settings are common to: the title of its block (ginsys/bronzeward#1541).
 export function forWhom(layer: string, role: string | null): string {
-  if (layer === "cluster") return "All machines";
-  if (role === "controlplane") return "Control plane machines";
-  if (role === "worker") return "Workers";
+  if (layer === "cluster") return "Common to all machines";
+  if (role === "controlplane") return "Common to control planes";
+  if (role === "worker") return "Common to workers";
   return `${layer} ${role ?? ""}`.trim();
+}
+
+// The order of the blocks: all machines, control planes, workers.
+export const groupRank = (layer: string, role: string | null): number => (layer === "cluster" ? 0 : role === "controlplane" ? 1 : role === "worker" ? 2 : 3);
+
+// The fourth block, read only: what each machine keeps. Built only from what the server served (covers, left out, not offered).
+export const STAYS_TITLE = "What stays on each machine";
+export type MachineRow = { machine: string; shares: string[]; leftOut: LeftOut[] };
+type Served = { proposals: readonly Proposal[]; leftOut: readonly LeftOut[]; notOffered: readonly NotOffered[] };
+
+// One row for each machine: the titles of the blocks whose proposals cover it, and every reason it is left out. `machines` are the
+// cluster's machines in the order to show; where they could not be read (undefined) the machines the answer names, once each, in the
+// order of the blocks.
+export function machineRows(body: Served, machines: readonly string[] | undefined): MachineRow[] {
+  const ranked = [...body.proposals].sort((a, b) => groupRank(a.layer, a.role) - groupRank(b.layer, b.role));
+  const named = [...new Set([
+    ...ranked.flatMap((p) => [...p.covers.map((c) => c.machine), ...p.leftOut.map((l) => l.machine)]),
+    ...body.leftOut.map((l) => l.machine),
+    ...body.notOffered.flatMap((g) => g.leftOut.map((l) => l.machine)),
+  ])];
+  const left = [...ranked.flatMap((p) => p.leftOut), ...body.leftOut, ...body.notOffered.flatMap((g) => g.leftOut)];
+  return (machines ?? named).map((machine) => ({
+    machine,
+    shares: [...new Set(ranked.filter((p) => p.covers.some((c) => c.machine === machine)).map((p) => forWhom(p.layer, p.role)))],
+    leftOut: left.filter((l) => l.machine === machine),
+  }));
+}
+
+// What the row leaves on the machine, in words.
+export function stayWords(row: MachineRow): string {
+  if (row.shares.length > 0) return "Everything else in its imported configuration stays on the machine.";
+  const rest = "All of its imported configuration stays on the machine.";
+  return row.leftOut.length > 0 ? rest : `No proposal covers this machine. ${rest}`;
 }
 
 // "a", "a and b", "a, b and c".

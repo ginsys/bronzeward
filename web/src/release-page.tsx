@@ -4,6 +4,7 @@
 import type { components } from "./api/v1";
 import { applyPath } from "./apply.ts";
 import { NextBar, StateBadge } from "./cluster-page.tsx";
+import { ReleaseCheck } from "./compare.tsx";
 import { useStandings } from "./draft-page.tsx";
 import { READING_WORDS, releaseBar, releaseState, type Standing } from "./draft-state.ts";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
@@ -101,6 +102,7 @@ export function ReleaseItem({ id }: { id: string }) {
           <Panel title={`Machines (${r.machines.length})`} label="The covered machine list">
             <ReleaseMachines r={r} standings={standings} />
           </Panel>
+          <ReleaseCheck release={r.id} machines={r.machines.map((m) => m.machine)} cluster={r.cluster} name={(m) => <MachineById id={m} />} />
           <Panel title="Built from" label="The source list">
             <Rows label="Source revisions" cols={BUILT} items={r.sources} keyOf={(s) => `${s.kind}:${s.head}:${s.revision}`} />
           </Panel>

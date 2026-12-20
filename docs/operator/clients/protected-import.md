@@ -135,12 +135,16 @@ proposes shared fragments that would carry them. Any `author` reads the proposal
 fragments and the matching assignments into an empty draft, and nothing reaches a machine until you
 publish the draft and approve a plan.
 
-In the console, open the cluster's page and choose **Share settings between machines**. The link
-appears once two machines of the cluster have a release applied. Each proposal shows its name (you may
-change it), whom it is for, how many settings it moves, the settings as fields (**Show raw text** shows
-the text), the machines it covers and the machines it leaves out, each with its reason. Nothing is
-ticked at first. Tick what to accept and press **Accept**; the sentence above the button says what
-happens. On the command line:
+In the console, adopt the machines first. The cluster's page then says what to do next: **Split what
+you imported into shared parts**. (Later, the header link **Share settings between machines** opens the
+same page once two machines of the cluster have a release applied.) The page has four blocks: **Common
+to all machines**, **Common to control planes** and **Common to workers**, then **What stays on each
+machine**. A block shows the proposal for its group, with its name (you may change it), how many settings
+it moves, the settings as fields (**Show raw text** shows the text), the machines it covers and the
+machines it leaves out, each with its reason; a group with nothing to share says why. **What stays on each
+machine** only reads: for each machine, which blocks cover it and what stays in its own imported
+configuration. Nothing is ticked at first. Tick what to accept and press **Accept**; the sentence above
+the button says what happens. On the command line:
 
 ```
 bronzewardctl proposal list --cluster lab-a
@@ -158,8 +162,11 @@ empty).
 **Read the settings first.** A fragment can be read by everyone who can read fragments. A secret that
 nobody marked, and that Talos does not mark, is shared with them. "Projected" on a machine means
 Bronzeward compared the texts as the proposal would leave them with those of the release applied to
-it. It does not show what the machine receives or runs. After publishing, ask the check on each machine;
-its answer is the one that stands. The proposals are read again when a machine changed since you read
+it. It does not show what the machine receives or runs. After publishing, open the release and press
+**Check every machine** in **Same as what is applied?**: a table says, for each machine, whether the
+release composes the same configuration as the one applied to it. Its answer is the one that stands. A
+machine it could not read says **Not read**, and the sentence under the table never says all are the
+same unless every machine was read. The proposals are read again when a machine changed since you read
 them, and then nothing is ticked.
 
 ## Move shared settings out: thin the applied import base
