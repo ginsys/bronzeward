@@ -71,6 +71,8 @@ describe("a publication refused 412", () => {
       sent.push(w.spec.ifMatch);
       if (post.next) {
         post.next = false;
+        // As the real submit does at its start: a write in flight is one of the shared writes, which a page opened again can read.
+        (writes as unknown as { all: Set<typeof w> }).all.add(w);
         await new Promise<void>((r) => (post.release = r));
       }
       w.outcome = post.status === 202
@@ -92,7 +94,14 @@ describe("a publication refused 412", () => {
       await act(async () => root.render(tree()));
       await settle();
     };
-    return { draft, held, post, sent, settle, click, lives, go, refresh, reads: () => draftReads };
+    // The step left and opened again: a new mount, with a new guard, over the same writes.
+    const remount = async () => {
+      await act(async () => root.unmount());
+      root = createRoot(box);
+      await act(async () => root.render(tree()));
+      await settle();
+    };
+    return { draft, held, post, sent, settle, click, lives, go, refresh, remount, reads: () => draftReads };
   };
 
   test("shows the draft's state without a press, keeps the refusal and no ETag, shows no revision, and Publish then sends nothing", async () => {
@@ -193,6 +202,25 @@ describe("a publication refused 412", () => {
     expect(box.textContent).not.toContain("The draft is now: Open");
     // The shell was told the slow read is not live, so it cannot touch the connection state either.
     expect(p.lives.at(-1)).toBe(false);
+  });
+
+  test("a publication still being sent when the step is left holds Publish when the step is opened again", async () => {
+    const p = await mount(true);
+    p.post.next = true;
+    await p.click("Publish");
+    await p.settle();
+    expect(p.sent).toEqual(['"1"']);
+    await p.remount();
+    const publish = [...box.querySelectorAll("button")].find((b) => b.textContent === "Publish");
+    expect(publish === undefined || publish.disabled).toBe(true);
+    expect(box.textContent).toContain("A publication of this draft has not finished.");
+    await p.click("Publish");
+    await p.settle();
+    expect(p.sent).toEqual(['"1"']);
+    // Adopt, which publishes too, waits on the same write.
+    const adopt = [...box.querySelectorAll("button")].find((b) => b.textContent === "Adopt these machines");
+    expect(adopt === undefined || adopt.disabled).toBe(true);
+    await act(async () => p.post.release!());
   });
 
   test("a read answered after the page is gone is not live", async () => {
