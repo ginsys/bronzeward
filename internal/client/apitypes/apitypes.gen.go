@@ -2185,7 +2185,7 @@ type ApprovalRuleInput struct {
 	// Reason Not blank, at most 1024 octets.
 	Reason string `json:"reason"`
 
-	// Window Send the plans the rule approves only inside this window, every day. Absent or null means now. Only an apply-config rule takes one; a time zone the server does not know, two equal times and a time not as HH:MM are refused with validation-failed (API revision 46).
+	// Window Commit the plans the rule approves, and so send them, only inside this window, every day. Absent or null means now. Only an apply-config rule takes one; a time zone the server does not know, two equal times and a time not as HH:MM are refused with validation-failed (API revision 46).
 	Window *ApprovalRuleWindow `json:"window,omitempty"`
 }
 
