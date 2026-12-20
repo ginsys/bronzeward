@@ -105,6 +105,38 @@ func TestValidationRefusal(t *testing.T) {
 	}
 }
 
+// TestRefusedActNamesEachPlan checks that the refusal of an approval of several plans names each plan it lists in
+// its `plans` member, with the cluster and machine the server names, why and the state it reads as, escaped like
+// every part from the server, and that a refusal with none adds nothing (ginsys/bronzeward#1509).
+func TestRefusedActNamesEachPlan(t *testing.T) {
+	for _, tc := range []struct {
+		plans any
+		want  string
+	}{
+		{[]any{
+			map[string]any{"plan": "pln_a", "cluster": "clu_1", "machine": "mch_1", "reason": "conflict", "state": "cancelled"},
+			map[string]any{"plan": "pln_b", "cluster": "clu_2", "reason": "forbidden"},
+			map[string]any{"plan": "pln_c", "reason": "not-found"},
+			map[string]any{"plan": "pln\nd", "reason": "something-new"},
+		}, "\nPlan pln_a of cluster clu_1 for machine mch_1: it can no longer be approved (cancelled)." +
+			"\nPlan pln_b of cluster clu_2: you do not hold warden on its cluster." +
+			"\nPlan pln_c: it does not exist, or you cannot read it." +
+			"\nPlan pln\\x0ad: refused (something-new)."},
+		{nil, ""},
+		{[]any{map[string]any{"reason": "conflict"}, "x"}, ""},
+	} {
+		doc := map[string]any{"type": problemPrefix + "conflict", "title": "BWSYNTH", "instance": "req_BWSYNTH"}
+		if tc.plans != nil {
+			doc["plans"] = tc.plans
+		}
+		p := &Problem{Status: 409, Doc: doc}
+		_, after, _ := strings.Cut(p.Error(), "(instance req_BWSYNTH)")
+		if after != tc.want {
+			t.Errorf("%v: after the instance %q, want %q", tc.plans, after, tc.want)
+		}
+	}
+}
+
 // TestNameInUseNamesTheHolder checks that a refusal of a machine name another machine holds names that
 // machine, which the server gives in the `machine` member and not in its detail (client contracts A9
 // item 3), escaped like every part from the server, and that a refusal that names none adds nothing.

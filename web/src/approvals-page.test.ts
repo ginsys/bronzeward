@@ -44,9 +44,9 @@ describe("the approvals page", () => {
     box.remove();
   });
 
-  const mount = async (outcome: (path: string, body: unknown) => unknown, clusters?: Map<string, string[]>) => {
+  const mount = async (outcome: (path: string, body: unknown) => unknown, clusters?: Map<string, string[]>, items: unknown[] = PLANS) => {
     const reads = {
-      client: { read: vi.fn(async (path: string) => (path.startsWith("/plans") ? { kind: "ok", data: { items: PLANS }, etag: '"1"' } : { kind: "refused", status: 404, problem: null })) },
+      client: { read: vi.fn(async (path: string) => (path.startsWith("/plans") ? { kind: "ok", data: { items }, etag: '"1"' } : { kind: "refused", status: 404, problem: null })) },
       settle: (res: unknown, set: (r: unknown) => void, live: () => boolean) => (live() && set(res), true),
       undropped: () => () => true,
       view: "", again: 0, regained: 0, go: () => {}, failure: () => null,
@@ -102,7 +102,27 @@ describe("the approvals page", () => {
     // Each approval names the machine and cluster of its plan, read from the list that showed it.
     expect(box.querySelector('[data-testid="approval-given"]')!.textContent).toMatch(/^Plan for .+ of .+: /);
     expect(box.textContent).toContain(STRINGS.overwritesRecorded);
+    // What the act approved is unticked, so a second press sends nothing it already did.
+    expect([...box.querySelectorAll<HTMLInputElement>('[data-testid="approval-row"] input')].filter((i) => i.checked)).toEqual([]);
+    expect(box.querySelector('[data-testid="approvals-choose"]')).not.toBeNull();
   });
+
+  test("each row shows what its plan changes before it is ticked", async () => {
+    await mount(done, undefined, [plan("pln_d1", "cls_a", "mch_d1", { evidence: { diff: { withheld: false, hidden: false, unified: "-old\n+new", from: "cfg_1", to: "rel_1" } } })]);
+    expect(row("pln_d1").querySelector('[data-testid="diff"]')!.textContent).toBe("-old\n+new");
+    expect(row("pln_d1").querySelector("details")!.open).toBe(true);
+  });
+
+  test("more plans ticked than one act approves cannot be pressed, and says so", async () => {
+    const many = Array.from({ length: 201 }, (_, i) => plan(`pln_m${i}`, "cls_a", `mch_m${i}`));
+    const sent = await mount(done, undefined, many);
+    await act(async () => void box.querySelectorAll<HTMLInputElement>('[data-testid="approval-row"] input').forEach((i) => i.click()));
+    const button = [...box.querySelectorAll("button")].find((b) => b.textContent === "Approve 201 plans")!;
+    expect(button.disabled).toBe(true);
+    expect(box.querySelector('[data-testid="approvals-too-many"]')!.textContent).toBe(STRINGS.tooMany);
+    await act(async () => void button.click());
+    expect(sent).toEqual([]);
+  }, 60000);
 
   test("with Also start each apply, each approved apply-config plan is started and an adoption is not", async () => {
     const sent = await mount(done);

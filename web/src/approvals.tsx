@@ -5,7 +5,8 @@
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { components } from "./api/v1";
-import { approvable, grouped, refusedPlans, startable, STRINGS } from "./approvals.ts";
+import { approvable, grouped, MAX_TOGETHER, refusedPlans, startable, STRINGS } from "./approvals.ts";
+import { Change } from "./change.tsx";
 import { Result, startsNew, useWrites } from "./forms.tsx";
 import { ListHead, Panel } from "./layout.tsx";
 import { Ref, useList, usePending } from "./list.tsx";
@@ -32,6 +33,10 @@ function Row({ p, chosen, choose, locked, may, now }: { p: Plan; chosen: boolean
         <MachineById id={p.machine} /> {safeWord(p.operation)}, expires {when(p.expiresAt)}
       </label>{" "}
       <Ref to={`/plans/${enc(p.id)}`}>Open the plan</Ref>
+      <details open>
+        <summary>What it changes</summary>
+        <Change p={p} />
+      </details>
       {why !== undefined && <p data-testid="approval-left-out">{why}</p>}
       {overwrite && <p data-testid="approval-overwrite">{STRINGS.overwrites}</p>}
     </li>
@@ -119,6 +124,8 @@ export function Approvals(): ReactNode {
     const w = new Write({ method: "POST", path: "/approvals", body: { plans: ids }, resource: "/plans", ...(shownAt.current !== undefined && { epoch: shownAt.current }) });
     setApproval(w);
     await writes.submit(w);
+    // What the act approved is no longer to be ticked: pressing again sends nothing it already did.
+    if (live.current && w.outcome?.kind === "done") setChosen(new Set());
     if (live.current && w.outcome?.kind === "done" && start) {
       for (const id of ids.filter((x) => startable(byId.get(x)!))) {
         const s = new Write({ method: "POST", path: `/plans/${enc(id)}/apply-starts`, body: {}, resource: `/plans/${id}` });
@@ -145,8 +152,9 @@ export function Approvals(): ReactNode {
         <Panel title="Approve">
           <p><label><input type="checkbox" checked={start} disabled={busy || held} onChange={(e) => setStart(e.target.checked)} /> {STRINGS.alsoStart}</label></p>
           <p data-testid="approvals-sentence">{STRINGS.sentence(picked.length)}</p>
-          <p><Action label={picked.length === 1 ? "Approve 1 plan" : `Approve ${picked.length} plans`} needs={["warden"]} scope="anywhere" onClick={() => void press()} busy={busy || held || picked.length === 0} /></p>
+          <p><Action label={picked.length === 1 ? "Approve 1 plan" : `Approve ${picked.length} plans`} needs={["warden"]} scope="anywhere" onClick={() => void press()} busy={busy || held || picked.length === 0 || picked.length > MAX_TOGETHER} /></p>
           {picked.length === 0 && <p data-testid="approvals-choose">{STRINGS.choose}</p>}
+          {picked.length > MAX_TOGETHER && <p data-testid="approvals-too-many">{STRINGS.tooMany}</p>}
         </Panel>
       )}
       <Answer approval={approval} starts={starts} known={seen.current} />

@@ -130,6 +130,7 @@ func (p *Problem) Error() string {
 				"every request but the entry. A restriction of the process, not of one scope: record the recovery entry first, then restart the server without the flag to end it."
 		}
 	}
+	s += p.planLines()
 	switch p.str("rule") {
 	case "copy-hidden":
 		s += "\n" + HiddenCopy
@@ -138,6 +139,46 @@ func (p *Problem) Error() string {
 	}
 	if next := SharedNext(p.Code(), p.Doc); next != "" {
 		s += "\nNext: " + next
+	}
+	return s
+}
+
+// refusedPlanReasons say what a reason of a refused act (POST /approvals; persistence-api.md §9.2) means for its plan.
+var refusedPlanReasons = map[string]string{
+	"forbidden":            "you do not hold warden on its cluster",
+	"not-found":            "it does not exist, or you cannot read it",
+	"recovery-mode-active": "a recovery of this installation is in progress",
+	"conflict":             "it can no longer be approved",
+}
+
+// planLines names each plan a refused act lists in its `plans` member (ginsys/bronzeward#1509), with its cluster and
+// machine where the server names them, why it was refused and the state it reads as. Each value is escaped.
+func (p *Problem) planLines() string {
+	list, _ := p.Doc["plans"].([]any)
+	var s string
+	for _, x := range list {
+		m, _ := x.(map[string]any)
+		str := func(k string) string { v, _ := m[k].(string); return printable(v) }
+		plan, reason := str("plan"), str("reason")
+		if plan == "" || reason == "" {
+			continue
+		}
+		s += "\nPlan " + plan
+		if c := str("cluster"); c != "" {
+			s += " of cluster " + c
+		}
+		if mc := str("machine"); mc != "" {
+			s += " for machine " + mc
+		}
+		if why, ok := refusedPlanReasons[reason]; ok {
+			s += ": " + why
+		} else {
+			s += ": refused (" + reason + ")"
+		}
+		if st := str("state"); st != "" {
+			s += " (" + st + ")"
+		}
+		s += "."
 	}
 	return s
 }

@@ -276,6 +276,7 @@ td.action button { margin: 0; }
 /* The approvals page's plan rows (ginsys/bronzeward#1509): each row starts with its checkbox, with no list marker. */
 ul.approval-rows { margin: 0; padding: 0; list-style: none; }
 ul.approval-rows li { padding-block: var(--s1); }
+ul.approval-rows pre.diff { max-height: 14rem; }
 /* The list before Save: every row, in a box that scrolls. */
 .unmarked { max-height: 18rem; overflow: auto; }
 .unmarked ul { margin: 0; padding: 0; list-style: none; }

@@ -197,12 +197,17 @@ Answering y records your approval of these 3 plans as you, in one act. Approve t
 Only `y` or `yes` sends. Enter, `n` and the end of input send nothing. One approval is recorded for
 each plan, all in one act, so the audit trail (`act list`, action `plan.approve-many`) shows that
 they were given together. Only the plans shown are sent: a plan made or changed after the list was
-read is not approved, and a plan that can no longer be approved is named in the refusal.
+read is not approved, and a plan that can no longer be approved is named in the refusal. One act
+approves at most 200 plans: with more listed, the command sends nothing and tells you to name the
+plans or choose fewer clusters.
 
 **All or none.** If one plan cannot be approved (it expired, was cancelled, was approved already, is
 from another epoch, or you lack `warden` on its cluster), the server approves none of them and
-answers with each plan it refused, with its cluster and the reason. Nothing is half done. Run the
-command again after you read that plan.
+answers with each plan it refused, and the command prints one line for each: the plan, its cluster
+and machine, the reason and the state it reads as. Nothing is half done. Run the command again after
+you read that plan. If you ran it with `--all` or `--cluster` and the answer was lost, the repeat
+the answer prints sends the same plans or is refused (`idempotency-key-reused`) when the list has
+changed since; read `plan show <plan>` for each plan, then run the command again.
 
 **A change you cannot see is left out.** A plan whose change cannot be shown, such as the first
 apply to a machine over the configuration read from the node, or whose change a warden hid, is
@@ -216,13 +221,15 @@ start. If the answer to the act is lost, nothing is started: `plan show <plan>` 
 state, and `plan apply <plan>` starts one that is approved.
 
 **Web client.** The page **Approve plans**, under Work, lists the proposed plans of the clusters you
-read, grouped by cluster, each unticked. A plan you cannot approve is listed and cannot be ticked,
+read, grouped by cluster, each unticked, each with what it changes shown under it. A plan you cannot approve is listed and cannot be ticked,
 with the reason beside it. So is a plan whose change cannot be shown (a first apply over a
 configuration read from the node, or a hidden change): approve it on its own plan page, with the
 warning that page already shows. A plan that overwrites a drifted
 configuration says so. Tick the plans, tick **Also start each apply** if you want the start, and press
 **Approve N plans**. The page then lists each approval with its recorded self-approval reasons, or,
-when the server refused, each plan it refused and that none was approved.
+when the server refused, each plan it refused and that none was approved. After an act the plans it
+approved are unticked. One act takes at most 200 plans: with more ticked, the button stays off and
+the page says so.
 
 ## Standing approval rules, command line
 

@@ -6,6 +6,9 @@ import type { Problem } from "./request.ts";
 
 type Plan = components["schemas"]["PlanBody"];
 
+// The most plans one act approves; the server refuses a longer list (persistence-api.md T5k).
+export const MAX_TOGETHER = 200;
+
 export const STRINGS = {
   none: "No plan is waiting for approval.",
   choose: "Tick at least one plan.",
@@ -18,6 +21,7 @@ export const STRINGS = {
   expired: "Expired: it can no longer be approved.",
   hidden: "Its change is hidden from you, so it is left unticked. Open the plan to read what it records.",
   withheld: "Its change cannot be shown, so it is left unticked: the configuration could not be redacted, or the machine holds a configuration other than the one Bronzeward last applied. Open the plan to read what it records.",
+  tooMany: `One act approves at most ${MAX_TOGETHER} plans. Untick some; they stay listed for the next act.`,
   sentence: (n: number) =>
     n === 0
       ? "Pressing Approve records nothing until a plan is ticked."
