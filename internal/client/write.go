@@ -39,6 +39,10 @@ type Write struct {
 	Ingests          bool
 	Wait             time.Duration
 	Repeat           *Repeat
+	// NeedsRevision is the API revision a field of Body needs where it is newer than MinRevision: a
+	// server below it is not sent the write, which it would refuse as an invalid request (client
+	// contracts §7 item 1). Zero asks nothing.
+	NeedsRevision int
 	// Reads is the epoch of the reads that built Body. A first send under another epoch is refused
 	// (§8.5): the preflight reads of Send can show a newer one than those reads.
 	Reads string
@@ -301,6 +305,9 @@ func (c *Client) Send(w *Write) (r *Response, err error) {
 	_, srv, err := c.Server()
 	if err != nil && !(w.Entry && processRefusal(err)) {
 		return nil, err
+	}
+	if srv != nil && w.NeedsRevision > srv.ApiRevision {
+		return nil, c.Context.fail(fmt.Errorf("the server serves API revision %d; this request needs revision %d or later; nothing was sent", srv.ApiRevision, w.NeedsRevision))
 	}
 	bound := w.Wait
 	if srv == nil {

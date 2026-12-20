@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 // actID is an act ID in the CLI's output.
@@ -69,6 +70,48 @@ func TestApproveTogether(t *testing.T) {
 	}
 	if !strings.Contains(r.out, "apply started") {
 		t.Errorf("no apply started:\n%s", r.out)
+	}
+}
+
+// TestApproveTogetherStartsInsideAWindow is criterion 5 of ginsys/bronzeward#1514 for the command that approves several
+// plans: with --start --from --until each approved apply gets the same window, which the question shows before it
+// and the server records; the flags without --start, one flag alone and an empty one send nothing.
+func TestApproveTogetherStartsInsideAWindow(t *testing.T) {
+	a := newPlanEnv(t)
+	b := a.addCluster(t, secondCluster)
+	f := a.f
+	h := []string{"--context", "human"}
+	pa := planID.FindString(a.ctl(a.create("adopt")...).out)
+	pb := planID.FindString(b.ctl(b.create("apply-config")...).out)
+	if pa == "" || pb == "" {
+		t.Fatalf("the plans of the two clusters are %q and %q", pa, pb)
+	}
+	from, until := time.Now().Add(time.Hour).UTC().Truncate(time.Second), time.Now().Add(2*time.Hour).UTC().Truncate(time.Second)
+	win := []string{"--from", from.Format(time.RFC3339), "--until", until.Format(time.RFC3339)}
+	acts := f.actCount()
+	for _, args := range [][]string{
+		append([]string{"approve", "--all"}, win...),
+		{"approve", "--all", "--start", "--from", from.Format(time.RFC3339)},
+		{"approve", "--all", "--start", "--from", "", "--until", ""},
+		{"approve", "--all", "--start", "--from", until.Format(time.RFC3339), "--until", from.Format(time.RFC3339)},
+	} {
+		r := a.ctlIn("y\n", append(h, args...)...)
+		if r.code == 0 {
+			t.Errorf("%v succeeded:\n%s", args, r.err)
+		}
+		if f.actCount() != acts {
+			t.Fatalf("%v recorded acts", args)
+		}
+	}
+
+	r := a.ctlIn("y\n", append(append(h, "approve", "--all", "--start"), win...)...)
+	f.want(r, 0, "Window: the controller sends the plan only from ", "Approved 2 plans in one act (act_", pa+": an adoption sends nothing", pb+": apply started; the controller sends it only from ")
+	var n int
+	if err := f.db.QueryRow(`SELECT count(*) FROM apply_start s JOIN approval a ON a.id = s.approval WHERE a.plan = $1 AND s.window_from = $2 AND s.window_until = $3`, pb, from, until).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Errorf("plan %s has %d starts with the window %s to %s, want 1", pb, n, from, until)
 	}
 }
 

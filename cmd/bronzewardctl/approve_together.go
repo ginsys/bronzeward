@@ -34,6 +34,12 @@ func (e *env) approveTogether(c *togetherChoice) (err error) {
 	if err := serverRead(cl); err != nil {
 		return err
 	}
+	// A window goes only to a server that serves it (client contracts §7 item 1), before any plan is approved.
+	if c.start {
+		if err := windowServed(cl, c.window); err != nil {
+			return err
+		}
+	}
 	var items []*togetherItem
 	var sent []string
 	w := &client.Write{Method: "POST", Path: "/approvals", HumanOnly: true, Repeat: c.repeat, Check: "plan list --state proposed",
@@ -59,6 +65,11 @@ func (e *env) approveTogether(c *togetherChoice) (err error) {
 		}
 		if err := e.togetherShow(cl, items); err != nil {
 			return notConfirmed{fmt.Errorf("showing the plans: %w; nothing was sent", err)}
+		}
+		if c.window != nil {
+			if err := tf(e.err, "%s\n", windowNote(c.window)); err != nil {
+				return notConfirmed{fmt.Errorf("showing the window: %w; nothing was sent", err)}
+			}
 		}
 		// After the last read the act is built on, so that a restore between any two of them is caught: the act is
 		// then sent under the epoch every plan was read under.
@@ -115,7 +126,7 @@ func (e *env) approveTogether(c *togetherChoice) (err error) {
 	if !c.start {
 		return nil
 	}
-	return e.togetherStart(cl, items, sent)
+	return e.togetherStart(cl, items, sent, c.window)
 }
 
 // maxApprovedTogether is the most plans one act approves; the server refuses a longer list (persistence-api.md T5k).
@@ -127,6 +138,7 @@ type togetherChoice struct {
 	clusters string
 	all      bool
 	start    bool
+	window   *apitypes.ApplyWindowInput // the window every start gets (ginsys/bronzeward#1514); nil starts each apply now
 	repeat   *client.Repeat
 }
 
@@ -292,7 +304,11 @@ func (e *env) togetherShow(cl *client.Client, items []*togetherItem) error {
 
 // togetherStart starts the apply of each plan the act approved, as plan apply does, one request each under the epoch
 // of the act's answer, and carries on past a refusal; the error is every refusal. An adoption has no apply to start.
-func (e *env) togetherStart(cl *client.Client, items []*togetherItem, approved []string) error {
+func (e *env) togetherStart(cl *client.Client, items []*togetherItem, approved []string, win *apitypes.ApplyWindowInput) error {
+	body, err := startBody(win)
+	if err != nil {
+		return fmt.Errorf("the window cannot be written as a request: %w; no apply was started, and the approvals stand", err)
+	}
 	epoch, moves := cl.Context.LastEpoch, cl.EpochMoves()
 	var errs []error
 	for _, it := range items {
@@ -304,17 +320,28 @@ func (e *env) togetherStart(cl *client.Client, items []*togetherItem, approved [
 			tf(e.out, "%s: an adoption sends nothing, so it has no apply to start.\n", p.Id)
 			continue
 		}
-		if err := e.applyWrite(cl, p.Id, "apply-starts", "plan apply", epoch, moves, startBody(nil), func([]byte) error { return nil }); err != nil {
+		if err := e.applyWrite(cl, p.Id, "apply-starts", "plan apply", epoch, moves, body, startWords(win), func([]byte) error { return nil }); err != nil {
 			// A block of unknown outcome carries its own repeat command, and text added to it would flatten the block.
 			var u *client.Unknown
 			if errors.As(err, &u) {
 				errs = append(errs, fmt.Errorf("%s: %w", p.Id, err))
 			} else {
-				errs = append(errs, fmt.Errorf("%s: %w; its approval stands, start it with plan apply %s", p.Id, err, client.ShellWord(p.Id)))
+				// The command it names carries the window, or it would start the plan at once.
+				cmd := "plan apply " + client.ShellWord(p.Id)
+				for _, w := range startWords(win) {
+					for _, t := range w.tokens {
+						cmd += " " + client.ShellWord(t)
+					}
+				}
+				errs = append(errs, fmt.Errorf("%s: %w; its approval stands, start it with %s", p.Id, err, cmd))
 			}
 			continue
 		}
-		tf(e.out, "%s: apply started.\n", p.Id)
+		if win == nil {
+			tf(e.out, "%s: apply started.\n", p.Id)
+		} else {
+			tf(e.out, "%s: apply started; the controller sends it only %s.\n", p.Id, windowWords(win.From, win.Until))
+		}
 	}
 	return errors.Join(errs...)
 }

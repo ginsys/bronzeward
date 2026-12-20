@@ -73,8 +73,12 @@ describe("a plan is in one group, with one badge", () => {
     expect(text).toContain("Nothing has been sent to ash.");
     expect(text).toContain("revoke the plan's approval first, then make, approve and start a new plan; otherwise this plan still sends when its window opens.");
   });
-  test("a plan whose window is open reads as approved", () => {
+  test("a plan whose window is open reads as approved, and says the window and that it bounds the commitment", () => {
     expect(stateOf(facts(started("open"), undefined, true))).toMatchObject({ group: "waiting", word: "Approved" });
+    const text = barOf(facts(started("open"), undefined, true), "ash")!.text;
+    expect(text).toContain("Its window is open: Bronzeward sends it only from ");
+    expect(text).toContain("(2026-11-30 21:00 UTC)");
+    expect(text).toContain("commits it while the window is open, when its own checks pass.");
   });
   test("a plan whose window closed is not sent, and the next step is a new plan", () => {
     expect(stateOf(facts(started("closed"), undefined, true))).toMatchObject({ group: "wont", word: "Window closed", tone: "grey" });

@@ -1728,7 +1728,7 @@ Global flags and exit codes: bronzewardctl help global.
 ## approve
 
 ```text
-usage: bronzewardctl approve (<plan>... | --cluster <a,b> | --all) [--start] [--together]
+usage: bronzewardctl approve (<plan>... | --cluster <a,b> | --all) [--start [--from <time> --until <time>]] [--together]
 
 approve a plan, or the plans of several clusters in one act.
 
@@ -1739,12 +1739,13 @@ sent only once a warden also starts its apply, with plan apply.
 Several plans, --cluster (the proposed plans of those clusters, by name or ID) or --all (those of every cluster where you hold warden)
 are shown together, each with its self-approval prediction, then approved in one act with one approval each: all or none. A plan whose
 change is hidden or withheld is left out with its reason. Only the plans shown are approved; one that can no longer be approved is named in the refusal and none is approved.
---start also starts each approved plan's apply, one request each, after the approval.
+--start also starts each approved plan's apply, one request each, after the approval. With --start, --from and --until, given together,
+give every start the same window, as plan apply does: the controller sends each plan only inside it. They are refused without --start.
 --together sends even one plan as an act of its own, as several plans are: the line that repeats a lost act carries it.
 
 Roles: warden. Needs a person signed in, not an automation token.
 
-Flags: --all, --cluster, --expect-epoch, --expect-principal, --idempotency-key, --start, --together
+Flags: --all, --cluster, --expect-epoch, --expect-principal, --from, --idempotency-key, --start, --together, --until
 
 Global flags and exit codes: bronzewardctl help global.
 ```

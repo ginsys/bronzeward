@@ -40,8 +40,11 @@ describe("the approvals page", () => {
   // The writes of the page mounted last and the write its last press sent.
   let pageWrites: Writes;
   let lastWrite: Write | undefined;
+  // The API revision the shell read from the server; undefined before it reads one.
+  let served: number | undefined;
   beforeEach(() => {
     lastWrite = undefined;
+    served = undefined;
     box = document.createElement("div");
     document.body.append(box);
     root = createRoot(box);
@@ -67,7 +70,7 @@ describe("the approvals page", () => {
       w.outcome = outcome(w.spec.path, w.spec.body) as typeof w.outcome;
       return w.outcome!;
     });
-    const shell = clusters === undefined ? { roles: ["viewer", "author", "publisher", "warden"], offline: false } : { roles: ["viewer"], clusters, offline: false };
+    const shell = { ...(clusters === undefined ? { roles: ["viewer", "author", "publisher", "warden"], offline: false } : { roles: ["viewer"], clusters, offline: false }), ...(served !== undefined && { revision: served }) };
     await act(async () => root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: shell as never }, h(ReadsProvider, { value: reads }, h(Approvals, {}))))));
     await act(async () => void (await new Promise((r) => setTimeout(r, 40))));
     return sent;
@@ -194,6 +197,85 @@ describe("the approvals page", () => {
     await press("Approve 2 plans");
     expect(sent.map((s) => s.path)).toEqual(["/approvals", "/plans/pln_a1/apply-starts"]);
     expect(box.querySelectorAll('[data-testid="approval-starts"] li').length).toBe(1);
+  });
+
+  // The window of every start (ginsys/bronzeward#1514, criterion 5): the same two fields as the plan page's start control.
+  const field = (name: string) => box.querySelector<HTMLInputElement>(`input[type=datetime-local][name=${name}]`)!;
+  const fill = (name: string, value: string) =>
+    act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field(name), value);
+      field(name).dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  const alsoStart = () => act(async () => void [...box.querySelectorAll("label")].find((l) => l.textContent?.includes(STRINGS.alsoStart))!.querySelector("input")!.click());
+
+  test("the window fields are off until the start is asked for", async () => {
+    await mount(done);
+    expect(field("from").disabled).toBe(true);
+    expect(field("until").disabled).toBe(true);
+    expect(box.textContent).toContain(STRINGS.windowHelp);
+    await alsoStart();
+    expect(field("from").disabled).toBe(false);
+  });
+
+  test("with a window, each approved apply-config plan is started with it, and the answer says it", async () => {
+    const answer = (path: string, body: unknown) =>
+      path.endsWith("/apply-starts") ? { kind: "done", status: 201, data: { approval: "apr_0", window: (body as { window?: unknown }).window }, replayed: false } : done(path, body);
+    const sent = await mount(answer);
+    await tick("pln_a1");
+    await tick("pln_b1");
+    await alsoStart();
+    await fill("from", "2026-12-20T02:00");
+    await fill("until", "2026-12-20T03:30");
+    await press("Approve 2 plans");
+    const window = { from: new Date("2026-12-20T02:00").toISOString(), until: new Date("2026-12-20T03:30").toISOString() };
+    expect(sent.map((s) => [s.path, s.body])).toEqual([
+      ["/approvals", { plans: ["pln_a1", "pln_b1"] }],
+      ["/plans/pln_a1/apply-starts", { window }],
+      ["/plans/pln_b1/apply-starts", { window }],
+    ]);
+    expect(box.querySelector('[data-testid="approval-starts"]')!.textContent).toContain("Bronzeward sends the plan only from ");
+  });
+
+  test("a window the fields do not make is refused before the act, and nothing is approved", async () => {
+    const sent = await mount(done);
+    await tick("pln_a1");
+    await alsoStart();
+    await fill("from", "2026-12-20T02:00");
+    await press("Approve 1 plan");
+    expect(sent).toEqual([]);
+    expect(box.querySelector('[data-testid="approvals-window-input"]')!.textContent).toBe("Give both a start and an end, or neither to apply now.");
+    await fill("until", "2026-12-20T01:00");
+    await press("Approve 1 plan");
+    expect(sent).toEqual([]);
+    expect(box.querySelector('[data-testid="approvals-window-input"]')!.textContent).toBe("The end must be after the start.");
+  });
+
+  test("a server below revision 45 is not sent a window, and nothing is approved", async () => {
+    served = 44;
+    const sent = await mount(done);
+    await tick("pln_a1");
+    await alsoStart();
+    await fill("from", "2026-12-20T02:00");
+    await fill("until", "2026-12-20T03:30");
+    await press("Approve 1 plan");
+    expect(sent).toEqual([]);
+    expect(box.querySelector('[data-testid="approvals-window-input"]')!.textContent).toContain("serves API revision 44; a window on the start of an apply needs revision 45 or later");
+    // With no window the same server is sent the start as before.
+    await fill("from", "");
+    await fill("until", "");
+    await press("Approve 1 plan");
+    expect(sent.map((s) => s.path)).toEqual(["/approvals", "/plans/pln_a1/apply-starts"]);
+  });
+
+  test("filled fields without the start option send no window and no start", async () => {
+    const sent = await mount(done);
+    await tick("pln_a1");
+    await alsoStart();
+    await fill("from", "2026-12-20T02:00");
+    await fill("until", "2026-12-20T03:30");
+    await alsoStart();
+    await press("Approve 1 plan");
+    expect(sent.map((s) => s.path)).toEqual(["/approvals"]);
   });
 
   test("a refused act names each plan it refused with its cluster, says none was approved, and starts nothing", async () => {

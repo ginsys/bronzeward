@@ -12,9 +12,10 @@ import { ListHead, Panel } from "./layout.tsx";
 import { Ref, useList, usePending } from "./list.tsx";
 import { recordedReasons } from "./approval.tsx";
 import { safeWord } from "./safe.ts";
-import { Action, useHoldsOn } from "./shell.tsx";
+import { Action, useHoldsOn, useServerRevision } from "./shell.tsx";
 import { when } from "./states.tsx";
 import { ClusterLink, MachineById } from "./titles.tsx";
+import { span, WINDOW_CHANGE, windowFor } from "./window.ts";
 import { Write } from "./write.ts";
 
 type S = components["schemas"];
@@ -78,7 +79,10 @@ function Answer({ approval, starts, known }: { approval: Write | undefined; star
       )}
       {starts.length > 0 && (
         <ul data-testid="approval-starts">
-          {starts.map(({ plan, w }) => <li key={plan}><Named id={plan} known={known} />: <Result w={w} done={() => STRINGS.started} /></li>)}
+          {starts.map(({ plan, w }) => <li key={plan}><Named id={plan} known={known} />: <Result w={w} done={(data) => {
+            const s = data as S["ApplyStartBody"];
+            return s.window == null ? STRINGS.started : `Apply started. Bronzeward sends the plan only ${span(s.window)}; it may take a few seconds after the window opens, and checks the plan again first.`;
+          }} /></li>)}
         </ul>
       )}
     </div>
@@ -88,10 +92,15 @@ function Answer({ approval, starts, known }: { approval: Write | undefined; star
 export function Approvals(): ReactNode {
   const writes = useWrites()!;
   const holds = useHoldsOn("warden");
+  const revision = useServerRevision();
   const [list] = useList<Plan>("/plans", "state=proposed", true);
   const pending = usePending(list, "plans");
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const [start, setStart] = useState(false);
+  // The window every start gets (ginsys/bronzeward#1514): the two datetime-local fields, and what is wrong with them.
+  const [from, setFrom] = useState("");
+  const [until, setUntil] = useState("");
+  const [note, setNote] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const [approval, setApproval] = useState<Write>();
   const [starts, setStarts] = useState<readonly { plan: string; w: Write }[]>([]);
@@ -131,6 +140,10 @@ export function Approvals(): ReactNode {
   const choose = (id: string, on: boolean) => setChosen((was) => new Set(on ? [...was, id] : [...was].filter((x) => x !== id)));
   const press = async () => {
     const ids = picked.map((p) => p.id);
+    // A start with a window the fields do not make is refused before the act, so no plan is approved for a start that cannot follow.
+    const input = start ? windowFor(from, until, revision) : ({ kind: "now" } as const);
+    setNote(input.kind === "problem" ? input.text : undefined);
+    if (input.kind === "problem") return;
     sent.current = ids;
     setBusy(true);
     setStarts([]);
@@ -139,7 +152,7 @@ export function Approvals(): ReactNode {
     await writes.submit(w);
     if (live.current && w.outcome?.kind === "done" && start) {
       for (const id of ids.filter((x) => startable(byId.get(x)!))) {
-        const s = new Write({ method: "POST", path: `/plans/${enc(id)}/apply-starts`, body: {}, resource: `/plans/${id}` });
+        const s = new Write({ method: "POST", path: `/plans/${enc(id)}/apply-starts`, body: input.kind === "window" ? { window: input.window } : {}, resource: `/plans/${id}` });
         if (live.current) setStarts((was) => [...was, { plan: id, w: s }]);
         await writes.submit(s);
         if (!live.current) break;
@@ -162,6 +175,12 @@ export function Approvals(): ReactNode {
       {items.length > 0 && (
         <Panel title="Approve">
           <p><label><input type="checkbox" checked={start} disabled={busy || held} onChange={(e) => setStart(e.target.checked)} /> {STRINGS.alsoStart}</label></p>
+          <p>{STRINGS.windowHelp} {WINDOW_CHANGE}</p>
+          <p>
+            <label>Apply from <input type="datetime-local" name="from" value={from} disabled={!start || busy || held} onChange={(e) => setFrom(e.target.value)} /></label>{" "}
+            <label>until <input type="datetime-local" name="until" value={until} disabled={!start || busy || held} onChange={(e) => setUntil(e.target.value)} /></label>
+          </p>
+          {note !== undefined && <p role="alert" data-testid="approvals-window-input">{note}</p>}
           <p data-testid="approvals-sentence">{STRINGS.sentence(picked.length)}</p>
           <p><Action label={picked.length === 1 ? "Approve 1 plan" : `Approve ${picked.length} plans`} needs={["warden"]} scope="anywhere" onClick={() => void press()} busy={busy || held || picked.length === 0 || picked.length > MAX_TOGETHER} /></p>
           {picked.length === 0 && <p data-testid="approvals-choose">{STRINGS.choose}</p>}
