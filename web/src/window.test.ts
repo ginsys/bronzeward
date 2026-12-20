@@ -1,11 +1,19 @@
 // The window of an apply start (ginsys/bronzeward#1514): what the two fields mean, and the words for an instant.
 
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { instant, span, WINDOW_BOTH, WINDOW_GAP, WINDOW_NO_TIME, WINDOW_ORDER, windowFor, windowOf, windowRefused } from "./window.ts";
+import { instant, partlyTyped, span, WINDOW_BOTH, WINDOW_GAP, WINDOW_NO_TIME, WINDOW_ORDER, windowFor, windowOf, windowRefused } from "./window.ts";
 
 describe("the start form's two fields", () => {
   test("neither field means apply now", () => {
     expect(windowOf("", "")).toEqual({ kind: "now" });
+  });
+  // A field typed in part holds no value, and the browser says so by validity.badInput; a field it has no word for is not one.
+  test("a field typed in part is told from one that is empty", () => {
+    const field = (badInput: boolean) => ({ validity: { badInput } }) as never;
+    expect(partlyTyped(field(true), field(true))).toBe(true);
+    expect(partlyTyped(field(false), field(true))).toBe(true);
+    expect(partlyTyped(field(false), field(false))).toBe(false);
+    expect(partlyTyped(null, undefined)).toBe(false);
   });
   test("both fields make a window, sent as UTC instants", () => {
     const got = windowOf("2026-12-20T02:00", "2026-12-20T03:30");

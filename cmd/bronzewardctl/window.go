@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"regexp"
 	"time"
 
 	"github.com/ginsys/bronzeward/internal/client"
@@ -45,8 +46,15 @@ func (w *windowFlags) flags(fs *flag.FlagSet) {
 // this machine's time zone.
 const localLayout = "2006-01-02 15:04"
 
+// offsetOf reads the hours and minutes of the numeric offset that ends an RFC 3339 time; Z has none.
+var offsetOf = regexp.MustCompile(`[+-](\d\d):(\d\d)$`)
+
 func parseWhen(flagName, s string) (time.Time, error) {
 	if t, err := time.Parse(time.RFC3339, s); err == nil {
+		// Go reads an offset of +01:60 as another instant; RFC 3339 allows no more than 23:59.
+		if m := offsetOf.FindStringSubmatch(s); m != nil && (m[1] > "23" || m[2] > "59") {
+			return time.Time{}, usageError{fmt.Errorf("--%s %q has an offset that does not exist: its hours go to 23 and its minutes to 59; nothing was sent", flagName, s)}
+		}
 		return t, nil
 	}
 	if t, err := time.ParseInLocation(localLayout, s, time.Local); err == nil {
@@ -122,8 +130,8 @@ func startBody(win *apitypes.ApplyWindowInput) ([]byte, error) {
 	return json.Marshal(apitypes.ApplyStartInput{Window: win})
 }
 
-// startWords are the window's flags as a repeat line carries them, so that a repeated start has the same window and
-// never starts the plan at once. Both ends are written in UTC, which names the instant exactly.
+// startWords are the window's flags as a repeat line carries them, so that a repeated start asks for the same window and never
+// for an apply with none. Both ends are written in UTC, which names the instant exactly.
 func startWords(win *apitypes.ApplyWindowInput) []word {
 	if win == nil {
 		return nil

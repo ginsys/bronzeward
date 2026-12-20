@@ -55,7 +55,7 @@ export function stateOf({ plan: p, operation: op, current }: Facts): State | und
       if (!current) return { ...WAITS, next: "A warden approves it again" };
       if (p.awaitsApplyStart) return state("needs", "Waits to start", "amber", "A warden starts the apply");
       // A started plan with a window: not yet open, or closed before it was committed (the plan stays approved until it expires).
-      if (p.applyStart?.window?.state === "before") return state("waiting", "Waits for its window", "blue", `Bronzeward runs it from ${when(p.applyStart.window.from)}`);
+      if (p.applyStart?.window?.state === "before") return state("waiting", "Waits for its window", "blue", `Its window opens ${when(p.applyStart.window.from)}; Bronzeward commits it only inside the window`);
       if (p.applyStart?.window?.state === "closed") return state("wont", "Window closed", "grey", "Nothing runs from it");
       return state("waiting", "Approved", "blue", "Bronzeward runs it when its checks pass");
     case "committed":

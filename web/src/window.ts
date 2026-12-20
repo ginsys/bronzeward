@@ -39,6 +39,13 @@ export function windowOf(from: string, until: string): WindowInput {
   return { kind: "window", window: { from: f.toISOString(), until: u.toISOString() } };
 }
 
+// A datetime-local field the person has only partly typed holds no value, so it reads as empty; with both fields so, the fields read as
+// "apply now". The browser says it has such input (`validity.badInput`), and a press with any such field is refused before anything is
+// approved or started.
+export const WINDOW_PARTIAL = "A time is only partly typed. Finish both times, or clear them to apply now.";
+export const partlyTyped = (...fields: (Element | RadioNodeList | null | undefined)[]): boolean =>
+  fields.some((f) => (f as Partial<HTMLInputElement> | null | undefined)?.validity?.badInput === true);
+
 // What the fields mean for the server this page talks to: a window is refused, before anything is sent, by a server that does not
 // serve revision 45 (client contracts §7 item 1). A revision not read yet is no refusal: the shell reads it before any page.
 export function windowFor(from: string, until: string, revision: number | undefined): WindowInput {

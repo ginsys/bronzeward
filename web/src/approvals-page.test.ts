@@ -10,6 +10,7 @@ import { refusedPlans, STRINGS } from "./approvals.ts";
 import { WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import { ShellContext } from "./shell.tsx";
+import { WINDOW_PARTIAL } from "./window.ts";
 import { type Write, Writes } from "./write.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -323,6 +324,28 @@ describe("the approvals page", () => {
     await press("Approve 1 plan");
     expect(sent).toEqual([]);
     expect(box.querySelector('[data-testid="approvals-window-input"]')!.textContent).toBe("The end must be after the start.");
+  });
+
+  // A datetime-local field typed in part holds no value, so two of them read as "apply now": the browser says so by `validity.badInput`.
+  test("fields typed in part are refused before the act, and nothing is approved or started", async () => {
+    const sent = await mount(done);
+    await tick("pln_a1");
+    await alsoStart();
+    const partly = (name: string) => Object.defineProperty(field(name), "validity", { value: { badInput: true }, configurable: true });
+    partly("from");
+    partly("until");
+    expect(field("from").value).toBe("");
+    await press("Approve 1 plan");
+    expect(sent).toEqual([]);
+    expect(box.querySelector('[data-testid="approvals-window-input"]')!.textContent).toBe(WINDOW_PARTIAL);
+    // One field alone typed in part is refused the same way, whatever the other holds.
+    Object.defineProperty(field("until"), "validity", { value: { badInput: false }, configurable: true });
+    await press("Approve 1 plan");
+    expect(sent).toEqual([]);
+    // The control: with neither field partly typed the same press goes through, as a start with no window.
+    Object.defineProperty(field("from"), "validity", { value: { badInput: false }, configurable: true });
+    await press("Approve 1 plan");
+    expect(sent.map((s) => s.path)).toEqual(["/approvals", "/plans/pln_a1/apply-starts"]);
   });
 
   test("a server below revision 45 is not sent a window, and nothing is approved", async () => {

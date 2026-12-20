@@ -79,6 +79,26 @@ func TestWindowLocalTime(t *testing.T) {
 	}
 }
 
+// An RFC 3339 offset that does not exist is refused: Go reads +01:60 as another instant (here, one hour later than +01:00).
+func TestWindowRefusesAnOffsetThatDoesNotExist(t *testing.T) {
+	control, err := time.Parse(time.RFC3339, "2026-12-20T02:00:00+01:60")
+	if err != nil || !control.Equal(time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)) {
+		t.Fatalf("the control: Go reads +01:60 as %v (%v)", control, err)
+	}
+	for _, bad := range []string{"2026-12-20T02:00:00+01:60", "2026-12-20T02:00:00-00:60", "2026-12-20T02:00:00+24:00"} {
+		wf := windowFlags{from: bad, until: "2026-12-20T05:00:00Z"}
+		if _, err := wf.window(); err == nil || !strings.Contains(err.Error(), "offset that does not exist") || !strings.Contains(err.Error(), "nothing was sent") {
+			t.Errorf("%s: err %v; want a refusal that names the offset", bad, err)
+		}
+	}
+	for _, good := range []string{"2026-12-20T02:00:00+01:00", "2026-12-20T02:00:00-23:59", "2026-12-20T02:00:00Z", "2026-12-20T02:00:00+05:30"} {
+		wf := windowFlags{from: good, until: "2026-12-21T05:00:00Z"}
+		if _, err := wf.window(); err != nil {
+			t.Errorf("%s: refused: %v", good, err)
+		}
+	}
+}
+
 // A time the clocks skip is refused, not moved an hour forward: in Europe/Amsterdam the clocks went from 02:00 to 03:00 on
 // 2027-03-28. The control is the time Go itself moves, and the times either side of the gap are taken.
 func TestWindowRefusesATimeTheClocksSkip(t *testing.T) {
@@ -173,7 +193,7 @@ func TestStartWords(t *testing.T) {
 	}
 }
 
-// The line that repeats an unanswered start carries its window, so that repeating it never starts the plan at once.
+// The line that repeats an unanswered start carries its window, so that repeating it never asks for an apply with none.
 func TestStartRepeatLineKeepsTheWindow(t *testing.T) {
 	wf := windowFlags{from: "2026-12-20T02:00:00+01:00", until: "2026-12-20T03:30:00+01:00"}
 	win, err := wf.window()
