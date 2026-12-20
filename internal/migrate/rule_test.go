@@ -2,6 +2,7 @@ package migrate
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -76,6 +77,32 @@ func TestApprovalRuleConstraints(t *testing.T) {
 	base("a service author", "23503", "author", service)
 	base("another cluster", "23503", "cluster", id.New(id.Cluster))
 	base("no act", "23503", "act", id.New(id.Act))
+
+	// A window is three columns, all or none, of a rule that applies a configuration, a time of day
+	// that differs at its two ends in a zone the database knows.
+	windowed := func(kv ...any) record {
+		// with replaces columns a record already has, so the window's are added here.
+		w := named(id.New("rul"), "")
+		w.cols = append(slices.Clone(w.cols), "window_from", "window_until", "window_zone")
+		return w.with("window_from", "02:00", "window_until", "04:00", "window_zone", "Europe/Brussels").with(kv...)
+	}
+	windowedRefused := func(name, want string, kv ...any) {
+		t.Helper()
+		a := id.New(id.Act)
+		refused(t, db, name, want, windowed(kv...).with("act", a).stmt(), act(a))
+	}
+	a = id.New(id.Act)
+	accepted(t, db, "a rule with a window", windowed("act", a).stmt(), act(a))
+	a = id.New(id.Act)
+	accepted(t, db, "a window across midnight", windowed("act", a, "window_from", "22:00", "window_until", "04:00").stmt(), act(a))
+	windowedRefused("a window with no zone", "23514", "window_zone", nil)
+	windowedRefused("a window with no start", "23514", "window_from", nil)
+	windowedRefused("a window with no end", "23514", "window_until", nil)
+	windowedRefused("a zone alone", "23514", "window_from", nil, "window_until", nil)
+	windowedRefused("a window that starts when it ends", "23514", "window_until", "02:00")
+	windowedRefused("a window on an adopt rule", "23514", "operation", "adopt", "content", list(id.FragmentRevision, 1),
+		"all_workers", true, "machines", nil)
+	windowedRefused("an unknown zone", "22023", "window_zone", "Mars/Olympus")
 
 	kept, keptAct := id.New("rul"), id.New(id.Act)
 	commitRows(t, db, rule(kept, keptAct).stmt(), act(keptAct))

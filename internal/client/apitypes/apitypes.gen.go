@@ -2144,6 +2144,9 @@ type ApprovalRuleBody struct {
 
 	// State The first of these that holds (persistence and API §10.3.3).
 	State ApprovalRuleBodyState `json:"state"`
+
+	// Window The window the rule's plans are sent in; null for a rule that means now (API revision 46).
+	Window *ApprovalRuleWindow `json:"window"`
 }
 
 // ApprovalRuleBodyOperation defines model for ApprovalRuleBody.Operation.
@@ -2181,6 +2184,9 @@ type ApprovalRuleInput struct {
 
 	// Reason Not blank, at most 1024 octets.
 	Reason string `json:"reason"`
+
+	// Window Send the plans the rule approves only inside this window, every day. Absent or null means now. Only an apply-config rule takes one; a time zone the server does not know, two equal times and a time not as HH:MM are refused with validation-failed (API revision 46).
+	Window *ApprovalRuleWindow `json:"window,omitempty"`
 }
 
 // ApprovalRuleInputOperation defines model for ApprovalRuleInput.Operation.
@@ -2195,6 +2201,15 @@ type ApprovalRuleRevocationBody struct {
 	RevokedBy string    `json:"revokedBy"`
 	Role      string    `json:"role"`
 	Rule      string    `json:"rule"`
+}
+
+// ApprovalRuleWindow A rule's apply window, every day: from and until are a time of day, HH:MM, on the wall clock of the IANA time zone timeZone; an until before from crosses midnight, and the two differ. A plan the rule approved is committed only inside it (API revision 46).
+type ApprovalRuleWindow struct {
+	From string `json:"from"`
+
+	// TimeZone A name of the server's time zone database, such as Europe/Brussels, exactly as it spells it.
+	TimeZone string `json:"timeZone"`
+	Until    string `json:"until"`
 }
 
 // ApprovalsInput The plans a person was shown, to be approved in one act, none if any cannot be (API revision 44).
@@ -3293,12 +3308,12 @@ type PlanApplyStarted struct {
 type PlanApplyWindow struct {
 	From time.Time `json:"from"`
 
-	// State Where the plan stands against the window when read. before is not yet open, open is committing allowed, closed is passed, by time alone, so a plan committed inside the window reads closed too, and one not committed by then will not be.
+	// State Where the plan stands against the window when read. before is not yet open, open is committing allowed, closed is passed, by time alone, so a plan committed inside the window reads closed too, and one not committed by then will not be. For a plan a rule approved the window is the occurrence open now or the next to open, and closed says that no occurrence opens before the plan expires or the rule ends, so the plan will not be sent (API revision 46).
 	State PlanApplyWindowState `json:"state"`
 	Until time.Time            `json:"until"`
 }
 
-// PlanApplyWindowState Where the plan stands against the window when read. before is not yet open, open is committing allowed, closed is passed, by time alone, so a plan committed inside the window reads closed too, and one not committed by then will not be.
+// PlanApplyWindowState Where the plan stands against the window when read. before is not yet open, open is committing allowed, closed is passed, by time alone, so a plan committed inside the window reads closed too, and one not committed by then will not be. For a plan a rule approved the window is the occurrence open now or the next to open, and closed says that no occurrence opens before the plan expires or the rule ends, so the plan will not be sent (API revision 46).
 type PlanApplyWindowState string
 
 // PlanBaseline defines model for PlanBaseline.
@@ -3312,10 +3327,13 @@ type PlanBaseline struct {
 // PlanBody defines model for PlanBody.
 type PlanBody struct {
 	// ApplyStart The start of the plan's apply under its approval; null while there is none (API revision 43).
-	ApplyStart         *PlanApplyStarted `json:"applyStart"`
-	Approval           *string           `json:"approval"`
-	ApprovalPolicy     string            `json:"approvalPolicy"`
-	AssignmentRevision string            `json:"assignmentRevision"`
+	ApplyStart *PlanApplyStarted `json:"applyStart"`
+
+	// ApplyWindow The window a standing rule's approval sends the plan in, the occurrence open now or the next to open, while the plan reads approved; null for any other plan (a person's approval gives its window with its start, applyStart.window) (API revision 46).
+	ApplyWindow        *PlanApplyWindow `json:"applyWindow"`
+	Approval           *string          `json:"approval"`
+	ApprovalPolicy     string           `json:"approvalPolicy"`
+	AssignmentRevision string           `json:"assignmentRevision"`
 
 	// AwaitsApplyStart True while a person's approval of an apply-config plan waits for a warden to start its apply (API revision 43).
 	AwaitsApplyStart            bool         `json:"awaitsApplyStart"`
@@ -3498,7 +3516,7 @@ type PositionOperation struct {
 
 // PositionPlan defines model for PositionPlan.
 type PositionPlan struct {
-	// ApplyWindow The window the plan's apply was started with, null when it has none (API revision 45).
+	// ApplyWindow The window the plan's apply was started with (API revision 45), or the one a rule's approval sends it in, the occurrence open now or the next to open (API revision 46); null when it has none.
 	ApplyWindow *PlanApplyWindow `json:"applyWindow"`
 
 	// ApprovalCurrent true when the plan's approval was recorded in the current epoch, false when in an earlier one; null while the plan has no approval.

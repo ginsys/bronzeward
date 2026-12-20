@@ -36,7 +36,8 @@ type positionPlan struct {
 	Release          string `json:"release"`
 	ApprovalCurrent  *bool  `json:"approvalCurrent"`
 	AwaitsApplyStart bool   `json:"awaitsApplyStart"`
-	// ApplyWindow is the window the plan's apply was started with, null when it has none.
+	// ApplyWindow is the window the plan's apply was started with, or the one a rule's approval sends it in
+	// (the occurrence open now, else the next to open); null when it has none.
 	ApplyWindow *planApplyWindow `json:"applyWindow"`
 	CreatedAt   time.Time        `json:"createdAt"`
 	ExpiresAt   time.Time        `json:"expiresAt"`
@@ -207,8 +208,8 @@ func positionPlanAt(ctx context.Context, tx *sql.Tx, m *machineBody, clock time.
 			drift_record, approval_current, awaits_start, window_from, window_until, window_state, created_at, expires_at
 		FROM (SELECT p.id, `+planStateAt("$2", "$3")+` AS state, p.kind, p.release, p.assignment_revision, p.desired_release,
 				p.baseline_revision, p.drift_record, a.epoch = (SELECT epoch FROM installation_state) AS approval_current,
-				`+awaitsStartSQL("$2", "$3")+` AS awaits_start, st.window_from, st.window_until,
-				`+applyWindowSQL("$2")+` AS window_state,
+				`+awaitsStartSQL("$2", "$3")+` AS awaits_start, `+applyWindowFromSQL("$2")+` AS window_from,
+				`+applyWindowUntilSQL("$2")+` AS window_until, `+applyWindowStateSQL("$2")+` AS window_state,
 				p.created_at, p.expires_at
 			`+planFrom+`
 			WHERE p.machine = $1 AND NOT (p.kind = 'adopt' AND EXISTS (SELECT FROM machine_event

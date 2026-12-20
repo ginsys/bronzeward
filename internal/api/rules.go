@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -41,6 +42,35 @@ type ruleInput struct {
 	Machines         []string `json:"machines"`
 	ExpiresInSeconds *int     `json:"expiresInSeconds"`
 	Reason           string   `json:"reason"`
+	// Window is the daily window the rule's plans are sent in; null or absent means now.
+	Window *ruleWindow `json:"window"`
+}
+
+// ruleWindow is a rule's apply window, a daily one (persistence-api.md §10.3.3 "A rule's window"): from
+// and until are a time of day, HH:MM, on the wall clock of the IANA time zone TimeZone. An until before
+// from crosses midnight. It is the input and the answer alike.
+type ruleWindow struct {
+	From     string `json:"from"`
+	Until    string `json:"until"`
+	TimeZone string `json:"timeZone"`
+}
+
+var timeOfDay = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
+
+// check says what is wrong with a window of a rule of the operation, "" when the request alone shows
+// nothing. Whether the time zone exists is the database's to say (writeRule).
+func (w *ruleWindow) check(operation string) string {
+	switch {
+	case operation != "apply-config":
+		return "a window applies to apply-config rules only: an adoption sends nothing"
+	case w.From == "" || w.Until == "" || w.TimeZone == "":
+		return "window needs from, until and timeZone"
+	case !timeOfDay.MatchString(w.From) || !timeOfDay.MatchString(w.Until):
+		return "window.from and window.until must each be a time of day as HH:MM, from 00:00 to 23:59"
+	case w.From == w.Until:
+		return "window.from and window.until must differ: a window of no length never opens"
+	}
+	return ""
 }
 
 // check refuses what the body alone shows to be wrong, each 422 validation-failed (§10.3.3).
@@ -66,6 +96,11 @@ func (in *ruleInput) check(*API) error {
 	case strings.TrimSpace(in.Reason) == "" || len(in.Reason) > maxReason:
 		return invalid(fmt.Sprintf("reason must be 1 to %d bytes and not blank", maxReason))
 	}
+	if in.Window != nil {
+		if detail := in.Window.check(in.Operation); detail != "" {
+			return invalid(detail)
+		}
+	}
 	return nil
 }
 
@@ -89,6 +124,7 @@ type ruleBody struct {
 	Content    []string     `json:"content"`
 	AllWorkers bool         `json:"allWorkers"`
 	Machines   []string     `json:"machines"`
+	Window     *ruleWindow  `json:"window"`
 	ExpiresAt  time.Time    `json:"expiresAt"`
 	Reason     string       `json:"reason"`
 	Author     string       `json:"author"`
@@ -222,19 +258,34 @@ func writeRule(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, err
 			return result{}, err
 		}
 	}
+	// The database that judges the window is the one that names its zones, and only by their name in its
+	// list: an abbreviation, an offset or another case would be read differently or not at all.
+	var from, until, zone sql.NullString
+	if w := in.Window; w != nil {
+		var known bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT FROM pg_timezone_names WHERE name = $1)`, w.TimeZone).Scan(&known); err != nil {
+			return result{}, err
+		}
+		if !known {
+			return result{}, refuse(http.StatusUnprocessableEntity, "validation-failed",
+				"window.timeZone is not a time zone name the server knows: use an IANA name such as Europe/Brussels")
+		}
+		from, until, zone = sql.NullString{String: w.From, Valid: true}, sql.NullString{String: w.Until, Valid: true},
+			sql.NullString{String: w.TimeZone, Valid: true}
+	}
 	b := &ruleBody{ID: id.New(id.ApprovalRule), Cluster: in.Cluster, Operation: in.Operation, Content: in.Content,
-		AllWorkers: in.Machines == nil, Machines: in.Machines, Reason: in.Reason, Author: q.principal.ID, Role: string(q.role),
-		Epoch: q.epoch, Act: q.actID, State: "active"}
+		AllWorkers: in.Machines == nil, Machines: in.Machines, Window: in.Window, Reason: in.Reason, Author: q.principal.ID,
+		Role: string(q.role), Epoch: q.epoch, Act: q.actID, State: "active"}
 	// PA §5 rule 4: the writing time, and so the expiry, follow every lock wait, the act-order
 	// lock's included. The rows referenced are held or are rows nothing locks FOR UPDATE.
 	write := func(ctx context.Context, tx *sql.Tx) error {
 		err := tx.QueryRowContext(ctx, `INSERT INTO approval_rule (id, cluster, operation, content, all_workers, machines,
-				expires_at, reason, author, role, epoch, act, at)
+				expires_at, reason, author, role, epoch, act, at, window_from, window_until, window_zone)
 			SELECT $1, $2, $3, string_to_array($4, ','), $5, string_to_array($6::text, ','), c.t + make_interval(secs => $7),
-				$8, $9, $10, $11, $12, c.t FROM (SELECT clock_timestamp() AS t) c
+				$8, $9, $10, $11, $12, c.t, $13::time, $14::time, $15 FROM (SELECT clock_timestamp() AS t) c
 			RETURNING at, expires_at`,
 			b.ID, b.Cluster, b.Operation, content, b.AllWorkers, machines, *in.ExpiresInSeconds, b.Reason, b.Author, b.Role,
-			b.Epoch, b.Act).Scan(&b.At, &b.ExpiresAt)
+			b.Epoch, b.Act, from, until, zone).Scan(&b.At, &b.ExpiresAt)
 		b.At, b.ExpiresAt = b.At.UTC(), b.ExpiresAt.UTC()
 		return err
 	}
@@ -299,20 +350,24 @@ const ruleFrom = `FROM approval_rule r JOIN principal p ON p.id = r.author LEFT 
 func selectRule(denied string) string {
 	return `SELECT r.id, r.cluster, r.operation, array_to_string(r.content, ','), r.all_workers, array_to_string(r.machines, ','),
 			r.expires_at, r.reason, r.author, r.role, r.epoch, r.at, r.act, ` + ruleStateSQL(denied) + `,
-			e.cause, e.at, e.revoked_by, e.role, e.reason, e.act, e.role_grant
+			e.cause, e.at, e.revoked_by, e.role, e.reason, e.act, e.role_grant,
+			to_char(r.window_from, 'HH24:MI'), to_char(r.window_until, 'HH24:MI'), r.window_zone
 		` + ruleFrom + ` CROSS JOIN (SELECT clock_timestamp() AS t) c`
 }
 
 func scanRule(r interface{ Scan(...any) error }) (*ruleBody, error) {
 	b := &ruleBody{}
 	var content string
-	var machines, cause sql.NullString
+	var machines, cause, from, until, zone sql.NullString
 	var ended sql.NullTime
 	var end ruleEndBody
 	if err := r.Scan(&b.ID, &b.Cluster, &b.Operation, &content, &b.AllWorkers, &machines, &b.ExpiresAt, &b.Reason, &b.Author,
 		&b.Role, &b.Epoch, &b.At, &b.Act, &b.State, &cause, &ended, &end.RevokedBy, &end.Role, &end.Reason, &end.Act,
-		&end.Grant); err != nil {
+		&end.Grant, &from, &until, &zone); err != nil {
 		return nil, err
+	}
+	if zone.Valid {
+		b.Window = &ruleWindow{From: from.String, Until: until.String, TimeZone: zone.String}
 	}
 	b.At, b.ExpiresAt, b.Content = b.At.UTC(), b.ExpiresAt.UTC(), strings.Split(content, ",")
 	if machines.Valid {

@@ -237,6 +237,18 @@ func (a *API) commitTx(ctx context.Context, tx *sql.Tx, plan string) (committed,
 		if !worker {
 			return r, machine, refuseCommitment("1", causeNotWorker)
 		}
+		// A rule with a window sends the plans it approved only inside it, judged at the commitment's
+		// time. The rule is held FOR SHARE above, and it is immutable, so its window is the one read.
+		var open sql.NullBool
+		err = tx.QueryRowContext(ctx, `SELECT `+ruleOpensSQL("$2::timestamptz")+` <= $2::timestamptz FROM approval_rule ru
+			WHERE ru.id = $1 AND ru.window_zone IS NOT NULL`, rule.String, at).Scan(&open)
+		switch {
+		case errors.Is(err, sql.ErrNoRows): // no window: now
+		case err != nil:
+			return r, machine, err
+		case !open.Bool:
+			return r, machine, fmt.Errorf("commitment of plan %s: the rule's window is not open: %w", plan, errApplyOutsideWindow)
+		}
 	} else {
 		// A person's approval is committed only once its apply is started (T5j), and inside the start's
 		// window when it has one, judged at the commitment's time. A start holds the machine FOR UPDATE,

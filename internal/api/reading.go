@@ -29,6 +29,35 @@ func applyWindowSQL(t string) string {
 		WHEN ` + t + ` < st.window_until THEN 'open' ELSE 'closed' END)`
 }
 
+// ruleOpensSQL and ruleClosesSQL are the occurrence of a rule's daily window (persistence-api.md
+// §10.3.3 "A rule's window") that is open at the term t, else the next to open, with the alias ru the
+// rule: NULL for a rule with no window. rule_window is the one place the wall clock is judged.
+func ruleOpensSQL(t string) string {
+	return `(SELECT w.opens FROM rule_window(` + t + `, ru.window_zone, ru.window_from, ru.window_until) w)`
+}
+
+func ruleClosesSQL(t string) string {
+	return `(SELECT w.closes FROM rule_window(` + t + `, ru.window_zone, ru.window_from, ru.window_until) w)`
+}
+
+// applyWindowStateSQL is where an approved plan stands against the window its approval gives it at the
+// term t: none (no window, so now), before (not yet open), open, or closed. A rule's window is closed for
+// a plan when its next opening is no earlier than the plan's expiry or the rule's own, because the plan
+// is then never sent. Otherwise it is a started apply's window (applyWindowSQL), the alias st. It is the
+// one place either is judged: the candidate read, the commitment and every plan read take it from here.
+func applyWindowStateSQL(t string) string {
+	return `(CASE WHEN ru.window_zone IS NULL THEN ` + applyWindowSQL(t) + `
+		WHEN ` + ruleOpensSQL(t) + ` <= ` + t + ` THEN 'open'
+		WHEN ` + ruleOpensSQL(t) + ` < least(p.expires_at, ru.expires_at) THEN 'before' ELSE 'closed' END)`
+}
+
+// applyWindowFromSQL and applyWindowUntilSQL are the ends of the window applyWindowStateSQL judges: a
+// start's, or the occurrence of a rule's that is open or next; NULL for none.
+func applyWindowFromSQL(t string) string { return `coalesce(st.window_from, ` + ruleOpensSQL(t) + `)` }
+func applyWindowUntilSQL(t string) string {
+	return `coalesce(st.window_until, ` + ruleClosesSQL(t) + `)`
+}
+
 // listedSQL is whether deniedSubjects lists the human whose principal row has the alias p.
 func listedSQL(p, denied string) string {
 	return `EXISTS (SELECT FROM jsonb_to_recordset(` + denied + `::jsonb) AS d(iss text, sub text)

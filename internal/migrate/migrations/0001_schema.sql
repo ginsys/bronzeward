@@ -1661,12 +1661,34 @@ CREATE DOMAIN approval_rule_reason AS text
     VALUE ~ '[^\t\n\v\f\r \u0085   -     　]'
     AND octet_length(VALUE) <= 1024);
 
+-- The occurrence of a daily window that is open at t, else the next to open (persistence-api.md
+-- §10.3.3 "A rule's window"): from and until are a time of day on the wall clock of zone, until before
+-- from crossing midnight. An occurrence is judged on the days before, of and after t's own, which
+-- holds every one that can be open at t or next. The conversion to an instant is the database's: a
+-- time the zone skips is read at the offset before the change, and one it repeats at the offset the
+-- database picks (tested, and stated in the contract). An occurrence that ends before it starts
+-- because of a clock change is not offered. closes is exclusive: at that instant the window is
+-- closed. The function reads the time zone data of the server, so it is STABLE.
+CREATE FUNCTION rule_window(t timestamptz, zone text, f time, u time)
+  RETURNS TABLE (opens timestamptz, closes timestamptz) LANGUAGE sql STABLE STRICT AS $$
+  SELECT o.opens, o.closes
+  FROM (SELECT ((b.d + k) + f) AT TIME ZONE zone AS opens,
+               ((b.d + k + CASE WHEN u < f THEN 1 ELSE 0 END) + u) AT TIME ZONE zone AS closes
+        FROM (SELECT (t AT TIME ZONE zone)::date AS d) b, generate_series(-1, 1) AS k) o
+  WHERE o.closes > o.opens AND o.closes > t
+  ORDER BY o.opens LIMIT 1
+$$;
+
 -- A standing approval rule (persistence-api.md §10.3.3), written by a human warden.
 -- Plan creation approves a plan that fits it. The API checks its content and its machines, which
 -- holds for the rule's life: a revision is immutable, no machine is deleted and a machine's cluster
 -- is fixed. It names every worker or its machines, never both. It expires at most 30 days after its
 -- writing: 720 hours, as a token's bound is hours. The act is written after the effect in the same
--- transaction, so its reference is checked at commit.
+-- transaction, so its reference is checked at commit. A rule that applies a configuration may carry
+-- a daily window, set once with it: the plans it approves are committed only inside it. The three
+-- columns are all or none, its two times differ, and the zone is one the database knows (the API
+-- accepts only a name from pg_timezone_names; this check keeps a writer that bypasses it from
+-- storing a zone that would make every candidate read fail).
 CREATE TABLE approval_rule (
   id          text PRIMARY KEY CHECK (id ~ '^rul_[a-z2-7]{26}$'),
   cluster     text NOT NULL REFERENCES cluster (id),
@@ -1682,8 +1704,15 @@ CREATE TABLE approval_rule (
   epoch       text NOT NULL REFERENCES recovery_epoch (epoch),
   act         text NOT NULL UNIQUE REFERENCES act (id) DEFERRABLE INITIALLY DEFERRED,
   at          timestamptz NOT NULL,
+  window_from  time,
+  window_until time,
+  window_zone  text,
   FOREIGN KEY (author, author_kind) REFERENCES principal (id, kind),
   CHECK (all_workers = (machines IS NULL)),
+  CHECK ((window_from IS NULL) = (window_until IS NULL) AND (window_from IS NULL) = (window_zone IS NULL)),
+  CHECK (window_from <> window_until),
+  CHECK (window_from IS NULL OR operation = 'apply-config'),
+  CHECK (window_zone IS NULL OR (now() AT TIME ZONE window_zone) IS NOT NULL),
   UNIQUE (id, author, epoch)
 );
 CREATE INDEX approval_rule_author ON approval_rule (author);

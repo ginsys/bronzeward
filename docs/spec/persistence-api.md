@@ -3714,7 +3714,9 @@ and recovery §3), and `state` reads `closed` once `until` has passed, whether
 or not the plan was sent. The window is no event of its own: the controller
 finds it open at its next pass, one heartbeat after the last. A pass busy with
 an earlier plan's dispatch is later, so a window shorter than a pass can close
-unsent, and a client gives a window many heartbeats long.
+unsent, and a client gives a window many heartbeats long. A standing rule's
+approval takes its window from the rule, every day, and a person's start gives
+none to it (§10.3.3 "A rule's window"; API revision 46).
 
 After `committed`, the operation carries the
 state; a revocation, cancellation or expiry after it is recorded against the
@@ -4022,6 +4024,7 @@ API revisions:
 | 43 | A person's approval of an `apply-config` plan no longer sends it: the plan waits until a `warden` starts its apply (`POST /plans/{id}/apply-starts`, T5j, §5). A plan gains `applyStart` and `awaitsApplyStart`, a position's plan `awaitsApplyStart`, the position step `awaiting-apply`, and the timeline the entry kind `apply-start`. A client of an earlier revision can still approve, and its plan then waits. A plan cancellation takes `onlyUnapproved` (§9.3), which both clients send when they cancel plans of their own that nobody wants. |
 | 44 | Approving the plans of several clusters in one act (§8.1, T5k, choice §17.84): `POST /approvals`, for a `warden` who is a person, holding the role on the cluster of each plan it names. The act records one approval per plan and answers none where one plan cannot be approved. A client of an earlier revision is unaffected. Both clients need this revision ([client contracts §7](client-contracts.md#7-compatibility-and-versioning)) |
 | 45 | A start may carry a window (§8.1, T5j, choice §17.85): `POST /plans/{id}/apply-starts` takes `window` with `from` and `until`; the controller commits the plan only inside it. A start's answer gains `window`, a plan's `applyStart` gains `window` (with its `state`: `before`, `open` or `closed`), a position's plan gains `applyWindow`, and the position gains the steps `awaiting-window` and `window-closed`. A client of an earlier revision is unaffected, and an earlier server refuses a start that names a window (an unknown member), so a window is never silently dropped: no client minimum moves |
+| 46 | A standing rule may carry a daily window (§10.3.3 "A rule's window", choice §17.86): `POST /approval-rules` takes `window` with `from`, `until` and `timeZone`, and only for an `apply-config` rule; the controller commits a plan the rule approved only inside it. A rule gains `window` (`null` for none), a plan gains `applyWindow` (null unless a windowed rule approved it and it reads `approved`), and a position's plan `applyWindow` gives that window too, with the same steps `awaiting-window` and `window-closed`. A client of an earlier revision is unaffected, and an earlier server refuses a rule that names a window (an unknown member), so a window is never silently dropped: no client minimum moves |
 
 ### 9.2 Resources and routes
 
@@ -4063,7 +4066,7 @@ the first-key supply and the talos-access read name the two key permissions,
 | `GET /drafts[/{id}]`, `/ingestions[/{id}]`, `/releases[/{id}]`, `/releases/{id}/machines/{m}/review` (a hidden base empties a machine review for most callers, `hidden: true`, §3.2.1) | 200 | any role |
 | `POST /releases/{id}/machines/{m}/equivalence-checks` (whether the release composes the same configuration as the machine's `Applied` one, §3.2.3; API revision 34). A `POST` that only reads: no body, query, `Idempotency-Key` or `Bronzeward-Expected-Epoch`, and nothing is written | 200, `Cache-Control: no-store`, `release`, `machine`, `applied`, `verdict`, `reason`, `differences` | any role, human only; where the machine has an `Applied`, each import base's document read too |
 | `GET /plans[/{id}]`, `/approvals/{id}`, `/operations[/{id}]`, `/operations/{id}/events`, `/acts`, `/recovery` (a hidden base withholds a plan's diff from most callers, on `POST /plans` too, §3.2.1) | 200 | any role |
-| `GET /approval-rules[/{id}]` (the standing approval rules, §10.3.3; API revision 23; the list takes the filters `cluster` and `state`, is paged and is in identifier order): each rule's `id`, `cluster`, `operation`, `content`, `allWorkers`, `machines` (`null` for every worker), `expiresAt`, `reason`, `author`, `role`, `epoch`, `at`, `act`, `state` and `end`, `null` or the recorded end's `cause`, `at`, `revokedBy`, `role`, `reason`, `act` and `grant` (API revision 27), `revokedBy`, `role`, `reason` and `act` `null` for `author-role-lost` and for `author-grant-revoked`, and `grant` the revoked grant for the latter, `null` otherwise; no ETag. `404 not-found` for no such rule | 200 | any role |
+| `GET /approval-rules[/{id}]` (the standing approval rules, §10.3.3; API revision 23; the list takes the filters `cluster` and `state`, is paged and is in identifier order): each rule's `id`, `cluster`, `operation`, `content`, `allWorkers`, `machines` (`null` for every worker), `window` (`null` for none, else `from`, `until` and `timeZone`; API revision 46), `expiresAt`, `reason`, `author`, `role`, `epoch`, `at`, `act`, `state` and `end`, `null` or the recorded end's `cause`, `at`, `revokedBy`, `role`, `reason`, `act` and `grant` (API revision 27), `revokedBy`, `role`, `reason` and `act` `null` for `author-role-lost` and for `author-grant-revoked`, and `grant` the revoked grant for the latter, `null` otherwise; no ETag. `404 not-found` for no such rule | 200 | any role |
 | `GET /grants[/{id}]` (the stored grants, §10.6; API revision 27; the list takes the filters `principal` and `state`, is paged and is in identifier order): each grant as §10.6 "The grant resource" states it; no ETag. `404 not-found` for no such grant | 200 | `viewer`, installation-wide (§10.6) |
 | `GET /cluster-deletions[/{id}]` (the records of past cluster deletions, §3.6; API revision 36; the list is paged and is in recording order; no query but `limit` and `cursor`, no ETag): each as `POST /clusters/{id}/deletions` answered it. `404 not-found` for no such record | 200 | `viewer`, installation-wide (§10.6) |
 | `GET /dependencies[/{id}[/releases\|/alerts]]`, `/dependency-alerts` ([dependency monitor §7.2](dependency-monitor.md#72-read-routes)) | 200 | any role |
@@ -4101,7 +4104,7 @@ the first-key supply and the talos-access read name the two key permissions,
 | `POST /approvals` (approves the plans a person was shown, of one cluster or several, in one act, §8.1, T5k; API revision 44; body `plans`, 1 to 200 distinct plan identifiers, and the request's `Bronzeward-Expected-Epoch`): `act`, `at` and `approvals`, one approval body each as `POST /plans/{id}/approvals` answers, in plan identifier order, each with the act's `at`. Where any plan cannot be approved none is, and the problem names each in its `plans` member: `plan`, `reason` (`forbidden` for a cluster where the person lacks `warden`, or for a plan that does not exist to a person without `warden` installation-wide; `not-found`; `recovery-mode-active`; `conflict`, with the plan's `state`), and `cluster` and `machine` only where the person may read the cluster. The status is the most specific of `403 forbidden`, `404 not-found` and `409 conflict`; `403 identity-revoked` for an approver whose identity is revoked | 201 | `warden`, human only, on the cluster of each plan (§10.6) |
 | `POST /plans/{id}/apply-starts` (starts the apply of a plan a person approved, §8.1, T5j; API revision 43; body `{}`, or `{"window":{"from","until"}}` from API revision 45, §8.1): `plan`, `approval`, `startedBy` with its `principal` and `role`, `epoch`, `at`, `window` (the one sent, or null). `400 invalid-request` for a window with one end only or with `until` not after `from`; `404 not-found` for no such plan; `409 conflict` for an `adopt` plan, a plan not `approved`, an approval of an earlier epoch, a standing rule's approval, a plan already started or expired, and a window that ends in the past or after the plan expires; `409 recovery-mode-active` for a scope not yet accounted after a restore | 201 | `warden`, human only (design §12.7) |
 | `POST /approvals/{id}/revocations` | 201 | `warden` (EaR) |
-| `POST /approval-rules` (writes a standing approval rule, §10.3.3; API revision 23; body `cluster`, `operation`, `content`, `allWorkers` or `machines`, `expiresInSeconds`, `reason`): the rule as read, with its `Location`. `422 validation-failed` for a body §10.3.3 refuses, `404 not-found` for no such cluster, `409 recovery-mode-active` from a recovery start (§12.2) | 201 | `warden`, human only (§10.3.3) |
+| `POST /approval-rules` (writes a standing approval rule, §10.3.3; API revision 23; body `cluster`, `operation`, `content`, `allWorkers` or `machines`, `expiresInSeconds`, `reason`, and from API revision 46 `window`, §10.3.3): the rule as read, with its `Location`. `422 validation-failed` for a body §10.3.3 refuses (a window included), `404 not-found` for no such cluster, `409 recovery-mode-active` from a recovery start (§12.2) | 201 | `warden`, human only (§10.3.3) |
 | `POST /approval-rules/{id}/revocations` (body `reason`, as an approval revocation's; API revision 23): `rule`, `revokedBy`, `role`, `reason`, `act`, `epoch`, `at`. `404 not-found` for no such rule, `409 conflict` for a rule with a recorded end | 201 | `warden`, human only (§10.3.3) |
 | `POST /machines/{id}/freezes` | 201 | `author` (EaR) |
 | `POST /machines/{id}/unfreezes` | 201 | `warden` (EaR) |
@@ -4744,7 +4747,7 @@ unknown machine, and every refusal that applies to a read applies to it
 | `machine` | The body `GET /machines/{id}` answers, from the same snapshot. |
 | `ingestion` | The machine's newest live ingestion (`held`, `paused` or `resumed`, as a read treats the claim, so one past its expiry is `abandoned`, not live); with none live, its newest ingestion of any state; else null. Newest by `createdAt`, then identifier. Members `id`, `kind`, `state`, `draft`, `operation` and `createdAt`, as the ingestion resource names them, and `leaseLapsed`: `true` when the claim is `held` or `resumed` and its lease has lapsed at the snapshot's clock reading. A transient claim past its lease reads `abandoned`, so this is an encrypted claim whose runner stopped and which waits for a takeover or an abandonment (compilation §3.4); otherwise `false`. |
 | `draft` | The draft that ingestion names, as `id`, `state` (`open`, `published` or `discarded`) and `revision`; null when `ingestion` is null. |
-| `plan` | The newest plan of the machine that reads `proposed` or `approved` at the snapshot (expiry and a revoked approving identity are evaluated as for any plan read, §8.1) and that would pass comparison 2 of a commitment against the machine now (execution and recovery §3.2 item 2), newest by `createdAt`, then identifier; null when there is none. The comparison names three terms that move with the machine, and a plan whose bound value differs on any of them can never commit, so the read does not pick it: the machine's assignment revision, its baseline revision (advanced by an adoption or another operation's completion, so the second of two approved plans is dropped once the first completes) and its `Desired` release (a plan bound to no `Desired` matches a machine with none, as a first adoption does, and an `apply-config` plan is for the `Desired` release it bound). It is the plan's own bound values that are compared: an `adopt` plan's adopted `release` is free of `desired`, so a first adoption with no `Desired` still has its plan picked. The three terms explain the comparison and the comparison decides: if it gains a term the read follows it, so the read never shows a plan the commitment refuses on these grounds. A plan that went stale disappears from the answer and the step falls to the machine's own fields, `needs-plan` where that applies, without saying that an approved plan went stale; the plan still lists under `GET /plans`. A `committed` plan is never picked: its state is final and says nothing of its operation. An `adopt` plan that a refusal entry on the machine names (execution and recovery §6.3: a refused adoption ends its attempts and a new plan is the retry) is not picked either, though its state stays `approved`; a refusal entry on an `apply-config` plan does not exclude it, since that plan is attempted again. A plan the drift gate can never admit is not picked either (execution and recovery §3.2; the commitment's scope gate): while a drift record is open on the machine, only a plan that binds that record is picked (a revert or a drift adoption), and while none is open, only a plan that binds none, so an ordinary plan approved before the drift opened, or one binding a record since closed, reads as no plan and the step is `drift-open` or by the machine's own fields. Members `id`, `state`, `operation` (the plan's kind, `apply-config` or `adopt`), `release`, `approvalCurrent`, `awaitsApplyStart`, `applyWindow`, `createdAt` and `expiresAt`. `awaitsApplyStart` is `true` while a person's current approval of an `apply-config` plan waits for its start (§8.1). `applyWindow` is the window the plan's apply was started with, `from`, `until` and `state` (`before`, `open` or `closed`, at the snapshot's clock), null when the start gave none (API revision 45). `approvalCurrent` is `true` when the plan's approval was recorded in the current epoch, `false` when it is from an earlier one (§8.1: such a plan stays `approved` but cannot commit until approved again), and null while the plan has no approval. |
+| `plan` | The newest plan of the machine that reads `proposed` or `approved` at the snapshot (expiry and a revoked approving identity are evaluated as for any plan read, §8.1) and that would pass comparison 2 of a commitment against the machine now (execution and recovery §3.2 item 2), newest by `createdAt`, then identifier; null when there is none. The comparison names three terms that move with the machine, and a plan whose bound value differs on any of them can never commit, so the read does not pick it: the machine's assignment revision, its baseline revision (advanced by an adoption or another operation's completion, so the second of two approved plans is dropped once the first completes) and its `Desired` release (a plan bound to no `Desired` matches a machine with none, as a first adoption does, and an `apply-config` plan is for the `Desired` release it bound). It is the plan's own bound values that are compared: an `adopt` plan's adopted `release` is free of `desired`, so a first adoption with no `Desired` still has its plan picked. The three terms explain the comparison and the comparison decides: if it gains a term the read follows it, so the read never shows a plan the commitment refuses on these grounds. A plan that went stale disappears from the answer and the step falls to the machine's own fields, `needs-plan` where that applies, without saying that an approved plan went stale; the plan still lists under `GET /plans`. A `committed` plan is never picked: its state is final and says nothing of its operation. An `adopt` plan that a refusal entry on the machine names (execution and recovery §6.3: a refused adoption ends its attempts and a new plan is the retry) is not picked either, though its state stays `approved`; a refusal entry on an `apply-config` plan does not exclude it, since that plan is attempted again. A plan the drift gate can never admit is not picked either (execution and recovery §3.2; the commitment's scope gate): while a drift record is open on the machine, only a plan that binds that record is picked (a revert or a drift adoption), and while none is open, only a plan that binds none, so an ordinary plan approved before the drift opened, or one binding a record since closed, reads as no plan and the step is `drift-open` or by the machine's own fields. Members `id`, `state`, `operation` (the plan's kind, `apply-config` or `adopt`), `release`, `approvalCurrent`, `awaitsApplyStart`, `applyWindow`, `createdAt` and `expiresAt`. `awaitsApplyStart` is `true` while a person's current approval of an `apply-config` plan waits for its start (§8.1). `applyWindow` is the window the plan's apply was started with, `from`, `until` and `state` (`before`, `open` or `closed`, at the snapshot's clock), null when the start gave none (API revision 45); for a plan a windowed standing rule approved it is the rule's occurrence open at the snapshot's clock, else the next to open, with `closed` for one that opens no earlier than the plan's or the rule's expiry (API revision 46, §10.3.3 "A rule's window"). `approvalCurrent` is `true` when the plan's approval was recorded in the current epoch, `false` when it is from an earlier one (§8.1: such a plan stays `approved` but cannot commit until approved again), and null while the plan has no approval. |
 | `operation` | The `apply-config` operation that holds the machine scope (state `committed`, `sending`, `verifying` or `unresolved`), as `id`, `kind`, `state`, `plan` and `createdAt`, or null. At most one exists: the machine-scope unique index of the schema allows one. An `adopt` operation is created `completed` and never holds the scope (§8.1). |
 | `rolloutHeldBy` | The operation that holds the machine's cluster rollout scope when it belongs to another machine, as `id` and `machine`, or null. At most one exists, as the rollout-scope index allows one. It says why an approved plan is not dispatched yet. |
 | `hostnameHeldBy` | The other machine of the cluster whose `Applied` release holds the node name the `plan` member's release gives this machine and this machine's own `Applied` release does not (execution and recovery §3.2 comparison 6a), as `id` and `name` (null when it has none), or null. It is null unless `plan` is an `apply-config` plan, and null where either `nodeName` is null (not compared) or not recorded (§9.3). When several machines hold the name, the one with the lowest identifier. It is computed by the gate's own rule from the same snapshot, never read from a refusal entry, so it also says a plan waits before any commitment was tried. It says why an approved plan is not dispatched yet, and it names no hostname value. |
@@ -4758,8 +4761,8 @@ match wins:
 | `operation-unresolved` | `operation` is not null and its `state` is `unresolved` |
 | `operation-in-flight` | `operation` is not null (its `state` is `committed`, `sending` or `verifying`) |
 | `awaiting-apply` | `plan.awaitsApplyStart` is `true` (API revision 43) |
-| `awaiting-window` | `plan.state` is `approved`, `plan.approvalCurrent` is `true` and `plan.applyWindow.state` is `before`: the plan is started and waits for its window to open (API revision 45) |
-| `window-closed` | `plan.state` is `approved`, `plan.approvalCurrent` is `true` and `plan.applyWindow.state` is `closed`: the window passed before the plan was committed, and it is not (API revision 45) |
+| `awaiting-window` | `plan.state` is `approved`, `plan.approvalCurrent` is `true` and `plan.applyWindow.state` is `before`: the plan is started, or approved by a standing rule with a window, and waits for its window to open (API revision 45; a rule's window, API revision 46) |
+| `window-closed` | `plan.state` is `approved`, `plan.approvalCurrent` is `true` and `plan.applyWindow.state` is `closed`: the window passed before the plan was committed, and it is not; for a standing rule's window, none opens before the plan or the rule expires (API revision 45; a rule's window, API revision 46) |
 | `awaiting-dispatch` | `plan.state` is `approved` and `plan.approvalCurrent` is `true` |
 | `awaiting-approval` | `plan` is not null (it is `proposed`, or `approved` with `approvalCurrent` `false`) |
 | `import-paused` | `ingestion.state` is `paused` |
@@ -5665,6 +5668,7 @@ contract settles.
 | `content` | The approved content: 1 to 256 fragment revision (`frv`) and profile revision (`prv`) identifiers, each of the cluster or of the library. The decision's "template revisions" are fragment revisions: there is no template record |
 | `allWorkers` or `machines` | Exactly one of the two: `allWorkers` `true`, or `machines`, 1 to 256 machines of the cluster |
 | `expiresInSeconds` | Required, 1 to 2592000 (30 days). The server stores `expiresAt`. A rule is not renewed: a new rule is written |
+| `window` | Optional, of an `apply-config` rule: `from` and `until`, each a time of day as `HH:MM`, and `timeZone`, an IANA name. The plans the rule approves are committed only inside it, every day (API revision 46, below). Absent or `null` means now |
 | `reason` | Required, not blank, at most 1024 octets |
 
 The server records the author, the role `warden`, the epoch, the time and the
@@ -5716,6 +5720,56 @@ the approval stays the person's: the web client's apply page, its "Adopt these
 machines" button and `bronzewardctl apply` do ([client contracts
 §3.2](client-contracts.md#32-writes)). Every other creation is matched, a
 person's single plan creation included.
+
+**A rule's window** (owner decision of 30 November 2026, 09:23 CET, taken up by
+ginsys/bronzeward#1528; choice §17.86; API revision 46). A rule that applies a
+configuration may carry `window`: `from` and `until`, each a time of day as
+`HH:MM` (`00:00` to `23:59`), and `timeZone`, a name of the server's time zone
+database spelled as it spells it (`Europe/Brussels`; never an abbreviation, an
+offset or another case). The window repeats every day on the wall clock of that
+zone. An `until` before `from` crosses midnight, and the two differ. A rule
+without a window means now, as before, and the plan it approved is sent at once.
+Writing refuses `422 validation-failed`, naming `window`: a member missing or
+blank, a time not in that form, equal times (a window of no length), a time zone
+the server does not know, and a window on an `adopt` rule, which sends nothing.
+A member of the wrong JSON type is `400 invalid-request`, as everywhere. A window
+is part of the rule and is never changed: a rule is revoked and written again.
+
+*Judged.* One database function, `rule_window`, gives the occurrence open at an
+instant, else the next to open, from the local days before, of and after it; the
+instant an occurrence ends is outside it. The controller's candidate read takes a
+plan a rule approved only while its window is open, and comparison 1 of the
+commitment judges it at the clock it reads after its locks (rule 4): outside the
+window nothing is committed, sent or recorded, and the plan stays `approved`, as
+for a started apply's window (§8.1). **A clock change** is the database's
+conversion of a local time: a time the zone skips (02:30 on the day clocks go
+forward) is read at the offset before the change, so a window inside the skipped
+hour opens an hour later on the wall clock; a time the zone repeats is read at the
+offset after the change; and a window that would end before it starts because of
+the change is skipped that day. Tests pin both changes of `Europe/Brussels`.
+
+*When it is sent.* The controller finds the window open at its next pass, one
+heartbeat after the last, as for a start's window (§8.1): nothing wakes it at the
+opening. One operation holds a cluster at a time, and the plans go oldest approval
+first, so in a long queue a later plan can miss the window and waits for the next.
+A plan committed inside the window is sent after it closes, under the operation's
+own rules.
+
+*What a plan says.* A plan a windowed rule approved reads `applyWindow` (the plan
+resource, and the position's plan): `from`, `until` and `state` of the occurrence
+open now, else the next to open. `state` is `open`; `before`, where that
+occurrence opens before the earlier of the plan's expiry and its rule's expiry; or
+`closed`, where none does, so that the plan will never be sent. A plan that reads
+`closed` stays `approved` until it reads `expired` or its rule ends it. The member
+is `null` for any other plan, and for a plan that no longer reads `approved`. The
+position's steps are `awaiting-window` and `window-closed` (§9.3).
+
+*What a warden does next.* A plan a rule approved cannot be approved again or
+started by a person (§8.1). To send the change otherwise, the warden revokes that
+approval (T5b) or the rule, makes a new plan that skips the rules
+(`skipStandingRules`), approves it and starts it now or in a window of its own;
+or writes a new rule with another window, and a new plan, which the newest rule
+that fits approves. A rule written after a plan approves nothing for it.
 
 **A rule fits a plan only when all of these hold:**
 
@@ -9363,7 +9417,29 @@ design and evidence do not settle the question. Each is marked in place as
     fact (revoking the approval and approving again is impossible, since a
     revoked plan is final, §8.1); a window on a standing rule, which the issue
     excludes; a recurring window; and a wake at `from`, since the heartbeat
-    already passes the loop within seconds.
+    already passes the loop within seconds. A standing rule's window and a
+    recurring one are taken up for rules only by choice §17.86; a start's
+    window stays one interval.
+86. **A standing rule may carry a daily window** (§10.3.3 "A rule's window",
+    T4; ginsys/bronzeward#1528). The owner decided on 30 November 2026, 09:23
+    CET, that a rule's approval means "apply now" and that rules gain apply
+    windows later; this is that later change, and the lead chose its shape from
+    the owner's own words, that an apply "might be approved to auto roll out in a
+    time window". A rule lives up to 30 days and approves many plans, so a window
+    that repeats every day, a time of day in a named zone, rolls out each night's
+    plans unattended; a rule that rolls out one night is a rule that expires
+    within a day. The window is stored with the rule and never changed (a rule
+    is revoked and written again, so the immutable record stays one record), is
+    judged by one database function on the wall clock of its zone, and bounds
+    the commitment as a start's window does: nothing is sent or recorded outside
+    it, and a plan whose next opening is past its own or its rule's expiry reads
+    `closed` and is never sent. Rejected: one fixed interval of two instants,
+    which fits a start but leaves every other day of a 30-day rule idle and sends
+    no plan made after it closes; a window per cluster outside the rules; a
+    change act for a written rule; a second expiry or a longer plan expiry; and a
+    window on an `adopt` rule, which sends nothing. The time zone is the
+    database's own name list, exactly spelt, so that a name reads one way
+    everywhere; a clock change is the database's conversion, pinned by tests.
 
 ## 18. Traceability
 
