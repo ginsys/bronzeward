@@ -57,15 +57,20 @@ func (e *env) approveTogether(c *togetherChoice) (err error) {
 		if items, err = e.togetherRead(cl, ids); err != nil {
 			return err
 		}
-		if cl.EpochMoves() != startMoves {
-			return notConfirmed{errors.New("the epoch changed while the plans were read; nothing is shown and nothing was sent. Run approve again")}
-		}
 		if err := e.togetherShow(cl, items); err != nil {
 			return notConfirmed{fmt.Errorf("showing the plans: %w; nothing was sent", err)}
+		}
+		// After the last read the act is built on, so that a restore between any two of them is caught: the act is
+		// then sent under the epoch every plan was read under.
+		if cl.EpochMoves() != startMoves {
+			return notConfirmed{errors.New("the epoch changed while the plans were read; nothing was sent. Run approve again")}
 		}
 		sent = togetherSending(items)
 		if len(sent) == 0 {
 			return notConfirmed{errors.New("no plan can be approved in this act; nothing was sent")}
+		}
+		if len(sent) > maxApprovedTogether {
+			return usageError{fmt.Errorf("%d plans are listed and one act approves at most %d: name the plans, or choose fewer clusters with --cluster; nothing was sent", len(sent), maxApprovedTogether)}
 		}
 		body, err := json.Marshal(map[string][]string{"plans": sent})
 		if err != nil {
@@ -101,6 +106,9 @@ func (e *env) approveTogether(c *togetherChoice) (err error) {
 	}
 	return e.togetherStart(cl, items, sent)
 }
+
+// maxApprovedTogether is the most plans one act approves; the server refuses a longer list (persistence-api.md T5k).
+const maxApprovedTogether = 200
 
 // togetherChoice is what the command line asked for.
 type togetherChoice struct {
@@ -277,7 +285,13 @@ func (e *env) togetherStart(cl *client.Client, items []*togetherItem, approved [
 			continue
 		}
 		if err := e.applyWrite(cl, p.Id, "apply-starts", "plan apply", epoch, moves, func([]byte) error { return nil }); err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w; its approval stands, start it with plan apply %s", p.Id, err, client.ShellWord(p.Id)))
+			// A block of unknown outcome carries its own repeat command, and text added to it would flatten the block.
+			var u *client.Unknown
+			if errors.As(err, &u) {
+				errs = append(errs, fmt.Errorf("%s: %w", p.Id, err))
+			} else {
+				errs = append(errs, fmt.Errorf("%s: %w; its approval stands, start it with plan apply %s", p.Id, err, client.ShellWord(p.Id)))
+			}
 			continue
 		}
 		tf(e.out, "%s: apply started.\n", p.Id)
