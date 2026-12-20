@@ -71,6 +71,10 @@ func TestRuleWindowGatesCommitment(t *testing.T) {
 			"expiresInSeconds": "259200"})
 		b := m.apply(t)
 		m.wantRuled(t, b, rule.ID)
+		// The answer to the creation says the same as a read of the plan.
+		if b.ApplyWindow == nil || b.ApplyWindow.State != "before" {
+			t.Fatalf("the created plan carries its window as %v, want state before", b.ApplyWindow)
+		}
 		before := count(t, m.db, records)
 		ce, err := m.commit(t, b)
 		if !errors.Is(err, errApplyOutsideWindow) {
@@ -241,6 +245,9 @@ func TestRuleWindowRefusals(t *testing.T) {
 		"no time zone":                  apply(`{"from":"02:00","until":"04:00"}`),
 		"no from":                       apply(`{"until":"04:00","timeZone":"UTC"}`),
 		"no until":                      apply(`{"from":"02:00","timeZone":"UTC"}`),
+		"a null from":                   apply(`{"from":null,"until":"04:00","timeZone":"UTC"}`),
+		"a null until":                  apply(`{"from":"02:00","until":null,"timeZone":"UTC"}`),
+		"a null time zone":              apply(`{"from":"02:00","until":"04:00","timeZone":null}`),
 		"a blank time zone":             apply(windowIn("02:00", "04:00", "")),
 		"a blank from":                  apply(windowIn("", "04:00", "UTC")),
 		"a time with no leading zero":   apply(windowIn("2:00", "04:00", "UTC")),
@@ -303,6 +310,7 @@ func TestRuleWindowOccurrences(t *testing.T) {
 		{"the day after the spring change", "Europe/Brussels", "01:00", "05:00", "2027-03-28 12:00", "2027-03-28 23:00", "2027-03-29 03:00"},
 		{"a window inside the skipped hour is shifted", "Europe/Brussels", "02:30", "02:45", "2027-03-27 23:00", "2027-03-28 01:30", "2027-03-28 01:45"},
 		{"a window that ends in the skipped hour is skipped that day", "Europe/Brussels", "02:30", "03:00", "2027-03-27 23:00", "2027-03-29 00:30", "2027-03-29 01:00"},
+		{"the day before the skipped one, after that day's window closed", "Europe/Brussels", "02:30", "03:00", "2027-03-27 12:00", "2027-03-29 00:30", "2027-03-29 01:00"},
 		{"across the autumn change", "Europe/Brussels", "01:30", "03:30", "2026-10-24 12:00", "2026-10-24 23:30", "2026-10-25 02:30"},
 		{"a window inside the repeated hour is read at the offset after the change", "Europe/Brussels", "02:30", "02:45", "2026-10-24 23:00", "2026-10-25 01:30", "2026-10-25 01:45"},
 		{"across midnight, inside", "Europe/Brussels", "22:00", "04:00", "2027-01-10 01:00", "2027-01-09 21:00", "2027-01-10 03:00"},

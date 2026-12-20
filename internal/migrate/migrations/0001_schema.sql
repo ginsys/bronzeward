@@ -1663,8 +1663,9 @@ CREATE DOMAIN approval_rule_reason AS text
 
 -- The occurrence of a daily window that is open at t, else the next to open (persistence-api.md
 -- §10.3.3 "A rule's window"): from and until are a time of day on the wall clock of zone, until before
--- from crossing midnight. An occurrence is judged on the days before, of and after t's own, which
--- holds every one that can be open at t or next. The conversion to an instant is the database's: a
+-- from crossing midnight. An occurrence is judged on the day before t's own, that day and the two
+-- after, which holds every one that can be open at t or next, even where one day's occurrence is
+-- dropped by a clock change (below). The conversion to an instant is the database's: a
 -- time the zone skips is read at the offset before the change, and one it repeats at the offset the
 -- database picks (tested, and stated in the contract). An occurrence that ends before it starts
 -- because of a clock change is not offered. closes is exclusive: at that instant the window is
@@ -1674,7 +1675,7 @@ CREATE FUNCTION rule_window(t timestamptz, zone text, f time, u time)
   SELECT o.opens, o.closes
   FROM (SELECT ((b.d + k) + f) AT TIME ZONE zone AS opens,
                ((b.d + k + CASE WHEN u < f THEN 1 ELSE 0 END) + u) AT TIME ZONE zone AS closes
-        FROM (SELECT (t AT TIME ZONE zone)::date AS d) b, generate_series(-1, 1) AS k) o
+        FROM (SELECT (t AT TIME ZONE zone)::date AS d) b, generate_series(-1, 2) AS k) o
   WHERE o.closes > o.opens AND o.closes > t
   ORDER BY o.opens LIMIT 1
 $$;

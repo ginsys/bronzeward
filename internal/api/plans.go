@@ -442,7 +442,20 @@ func createPlan(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, er
 		if err != nil || rule == "" {
 			return err
 		}
-		return approveByRule(ctx, tx, &b, rule, author, at)
+		if err := approveByRule(ctx, tx, &b, rule, author, at); err != nil {
+			return err
+		}
+		// The answer carries the window the rule gives the plan, as a read of the plan would.
+		denied, err := a.deniedHumans()
+		if err != nil {
+			return err
+		}
+		read, err := scanPlan(tx.QueryRowContext(ctx, selectPlan("$2")+` WHERE p.id = $1`, b.ID, denied))
+		if err != nil {
+			return err
+		}
+		b.ApplyWindow = read.ApplyWindow
+		return nil
 	}
 	return result{status: http.StatusCreated, location: prefix + "/plans/" + b.ID, body: &b, subjects: []string{b.ID, in.Machine},
 		atActOrder: write, afterCommit: func() {

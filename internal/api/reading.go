@@ -47,7 +47,7 @@ func ruleClosesSQL(t string) string {
 // one place either is judged: the candidate read, the commitment and every plan read take it from here.
 func applyWindowStateSQL(t string) string {
 	return `(CASE WHEN ru.window_zone IS NULL THEN ` + applyWindowSQL(t) + `
-		WHEN ` + ruleOpensSQL(t) + ` <= ` + t + ` THEN 'open'
+		WHEN ` + ruleOpensSQL(t) + ` <= ` + t + ` THEN CASE WHEN ` + t + ` < least(p.expires_at, ru.expires_at) THEN 'open' ELSE 'closed' END
 		WHEN ` + ruleOpensSQL(t) + ` < least(p.expires_at, ru.expires_at) THEN 'before' ELSE 'closed' END)`
 }
 
