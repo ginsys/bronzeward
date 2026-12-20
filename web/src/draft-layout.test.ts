@@ -42,6 +42,8 @@ let draftGate: Promise<void> | undefined;
 let draftFails = false;
 // The shell's refresh generation: a refresh reads every page's data again.
 let againN = 0;
+// The address the shell shows: a move to another address and back is two more reads of the page.
+let viewN = "v";
 const go = vi.fn();
 const reads = (): Reads => ({
   client: {
@@ -62,7 +64,7 @@ const reads = (): Reads => ({
     return false;
   },
   undropped: () => () => true,
-  view: "v", again: againN, regained: 0, go, failure: () => "FAILED",
+  view: viewN, again: againN, regained: 0, go, failure: () => "FAILED",
 }) as unknown as Reads;
 const mount = (page: ReactNode, roles: Role[] = ["viewer", "author", "publisher", "warden"]) =>
   act(async () => void root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles, offline: false } }, h(ReadsProvider, { value: reads() }, page)))));
@@ -87,6 +89,7 @@ beforeEach(() => {
   draftGate = undefined;
   draftFails = false;
   againN = 0;
+  viewN = "v";
   go.mockClear();
 });
 afterEach(async () => {
@@ -316,6 +319,24 @@ describe("Entries: one panel, one table, one action per row", () => {
       release();
       await act(async () => void (await new Promise((r) => setTimeout(r, 30))));
       expect(cells()).toEqual(["not read"]);
+    });
+    test("going to another address and back before the impact of the other answers does not make the first visit's impact current again", async () => {
+      viewN = "a";
+      reach([{ kind: "fragment", name: "ntp", scope: "cluster", machines: [m("mch_1")], otherClusters: [] }]);
+      await shown("open", [fragment]);
+      expect(cells()).toEqual(["1 machine: worker-1"]);
+      // Away and back, with the impact of both later visits held: the draft's own reads answer.
+      let release: () => void = () => undefined;
+      gate = new Promise<void>((r) => void (release = r));
+      reach([{ kind: "fragment", name: "ntp", scope: "cluster", machines: [m("mch_2")], otherClusters: [] }]);
+      viewN = "b";
+      await shown("open", [fragment]);
+      viewN = "a";
+      await shown("open", [fragment]);
+      expect(cells()).toEqual(["not read"]);
+      release();
+      await act(async () => void (await new Promise((r) => setTimeout(r, 30))));
+      expect(cells()).toEqual(["1 machine: worker-2"]);
     });
     test("an open draft's page reads what it reaches once", async () => {
       reach([]);

@@ -24,7 +24,9 @@ export type Recorded = {
 // Read with the draft (`n` is the page's own count of its draft reads) and with every read the shell repeats; while a publication
 // is listed, again WAIT_MS after each read has settled, so the server's record ends the hold whoever followed the publication.
 // `ended` is told when a listed publication is no longer listed, for the page to read the draft again: it may now be published.
-export function useRecordedPublication(draft: string, n: number, ended: () => void): Recorded {
+// `after` counts the events that make an earlier answer old (a publication this page sent has just been accepted, so the list that
+// did not show it is not the list that will): the list is read again and the page offers nothing until it has answered under it.
+export function useRecordedPublication(draft: string, n: number, ended: () => void, after = 0): Recorded {
   const read = useSettled();
   const { again, regained, view } = useReads();
   const [held, setHeld] = useState(false);
@@ -62,7 +64,7 @@ export function useRecordedPublication(draft: string, n: number, ended: () => vo
       const known = unread ? before : found;
       was.current = { draft, held: known };
       setHeld(found);
-      setAnsweredFor(draft);
+      setAnsweredFor(`${draft}|${after}`);
       if (before && !found && !unread) tell.current();
       if (known) timer = setTimeout(() => setTick((x) => x + 1), WAIT_MS);
     })();
@@ -70,7 +72,7 @@ export function useRecordedPublication(draft: string, n: number, ended: () => vo
       live = false;
       clearTimeout(timer);
     };
-  }, [read, draft, n, again, regained, view, tick]);
-  const answered = answeredFor === draft;
+  }, [read, draft, n, again, regained, view, tick, after]);
+  const answered = answeredFor === `${draft}|${after}`;
   return { held: answered && held, answered };
 }

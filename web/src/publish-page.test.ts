@@ -46,9 +46,12 @@ describe("a publication refused 412", () => {
     let draftReads = 0;
     const lives: boolean[] = [];
     const go = vi.fn();
+    const ops = { listed: false };
     const reads = {
       client: {
         read: vi.fn(async (path: string) => {
+          // The queued and running publications the server lists: none until a test says the server accepted one.
+          if (path.startsWith("/operations?")) return { kind: "ok", data: { items: ops.listed && path.includes("state=queued") ? [{ id: "op_a", subject: { draft: DRF } }] : [] } };
           if (path !== `/drafts/${DRF}`) return { kind: "refused", status: 404, problem: null };
           draftReads++;
           const answer = { kind: "ok", data: { id: DRF, title: "Add the office labels", state: draft.state, revision: draft.revision, cluster: "cl_a", entries: [{ kind: "fragment", name: "ntp", layer: "role", revision: "frv_a", head: null, base: null }, ...(draft.imports ? [{ kind: "import-base", machine: "mch_a", revision: "ibr_a" }] : [])] }, etag: draft.etag };
@@ -101,7 +104,9 @@ describe("a publication refused 412", () => {
       await act(async () => root.render(tree()));
       await settle();
     };
-    return { draft, held, post, sent, settle, click, lives, go, refresh, remount, reads: () => draftReads };
+    // What the real Writes does as a write settles: tell the pages that read it.
+    const notify = () => (writes as unknown as { changed(): void }).changed();
+    return { draft, held, post, sent, settle, click, lives, go, refresh, remount, ops, notify, reads: () => draftReads };
   };
 
   test("shows the draft's state without a press, keeps the refusal and no ETag, shows no revision, and Publish then sends nothing", async () => {
@@ -220,7 +225,17 @@ describe("a publication refused 412", () => {
     // Adopt, which publishes too, waits on the same write.
     const adopt = [...box.querySelectorAll("button")].find((b) => b.textContent === "Adopt these machines");
     expect(adopt === undefined || adopt.disabled).toBe(true);
+    // The server accepts it: the write settles and leaves the shared writes before the list is read again. The hold does not end
+    // there: the list is read again, shows the queued publication, and holds both flows to its end.
+    p.post.status = 202;
+    p.ops.listed = true;
     await act(async () => p.post.release!());
+    await act(async () => p.notify());
+    await p.settle();
+    const after = (label: string) => [...box.querySelectorAll("button")].find((b) => b.textContent === label);
+    expect(after("Publish") === undefined || after("Publish")!.disabled).toBe(true);
+    expect(after("Adopt these machines") === undefined || after("Adopt these machines")!.disabled).toBe(true);
+    expect(box.textContent).toContain("A publication of this draft has not finished.");
   });
 
   test("a read answered after the page is gone is not live", async () => {
