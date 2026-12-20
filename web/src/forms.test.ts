@@ -207,6 +207,50 @@ describe("the notice (B11)", () => {
   });
 });
 
+// A write whose form is gone says what it was for in its notice (ginsys/bronzeward#1530), and the refusal's own words stay.
+describe("the notice of a write whose form is gone (spec.about)", () => {
+  const ABOUT = "This is the start of the apply of the plan for cp1. Show current state opens the plan.";
+  const conflict = { type: "urn:bronzeward:problem:conflict", title: "Conflict", status: 409, detail: "the window ends in the past", instance: "req-9" };
+  const start = (about: () => string | undefined) => new Write({ method: "POST", path: "/plans/pln_a1/apply-starts", body: {}, resource: "/plans/pln_a1", about });
+  function sending(answer: unknown): Writes {
+    const writes = new Writes(() => PRINCIPAL, async () => {});
+    writes.client = {
+      currentEpoch: "e1",
+      attempt: async (_m: string, path: string) => (path === "/identity" ? { status: 200, headers: new Headers({ "Bronzeward-Epoch": "e1" }), data: {} } : answer),
+    } as unknown as Client;
+    return writes;
+  }
+
+  test("a kept refusal names the write before its key, and keeps the refusal's words", async () => {
+    const writes = sending({ status: 409, headers: new Headers(), data: conflict });
+    const w = start(() => ABOUT);
+    await writes.submit(w);
+    const out = html(writes, h(WriteNotices, { go: () => {} }));
+    expect(out).toContain("Not saved. This is in a state that does not allow the change.");
+    expect(out).toContain("The server says: the window ends in the past.");
+    expect(out).toContain(` ${ABOUT} Key ${w.key}, POST /api/v1/plans/pln_a1/apply-starts. Read /plans/pln_a1.`);
+    expect(out.indexOf("the window ends in the past")).toBeLessThan(out.indexOf(ABOUT));
+  });
+
+  test("an unknown outcome names the write too", async () => {
+    const writes = sending(undefined);
+    const w = start(() => ABOUT);
+    await writes.submit(w);
+    const out = html(writes, h(WriteNotices, { go: () => {} }));
+    expect(out).toContain(CHECK_STATE);
+    expect(out).toContain(` ${ABOUT} Key ${w.key}`);
+  });
+
+  test("a write that says nothing of itself reads as every write's notice does", async () => {
+    const writes = sending(undefined);
+    const w = start(() => undefined);
+    await writes.submit(w);
+    const out = html(writes, h(WriteNotices, { go: () => {} }));
+    expect(out).not.toContain(ABOUT);
+    expect(out).toContain(`${CHECK_STATE} Key ${w.key}`);
+  });
+});
+
 describe("the in-app leave guard (B11)", () => {
   test("asks only while a write is open and the move is to another page, repeating the notice", async () => {
     const ask = vi.fn(() => false);

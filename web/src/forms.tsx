@@ -87,14 +87,17 @@ export function WriteNotices({ go }: { go: (to: string) => void }) {
   return writes?.notices.map((w) => {
     const o = w.outcome;
     const { named, to } = record(w);
-    const props = { onShow: () => go(to), detail: named + detail(w, to), onDismiss: () => writes.dismiss(w), testid: "write-notice" };
+    // A write whose view is gone says what it was for, in front of its key (ginsys/bronzeward#1530).
+    const about = w.spec.about?.();
+    const whatFor = about === undefined ? "" : ` ${about}`;
+    const props = { onShow: () => go(to), detail: whatFor + named + detail(w, to), onDismiss: () => writes.dismiss(w), testid: "write-notice" };
     const kind = handoutOf(w);
     const handout = o !== undefined && kind !== undefined ? handoutLine(kind, o) : undefined;
     if (o !== undefined && w.kept) {
       // A handout's own words replace the line; the answer's reference and any defect stay (§8.2).
       const said = settled(o);
       const line = handout === undefined ? said.line : `${handout}${o.kind === "done" && o.defect !== undefined ? ` ${o.defect}` : ""}`;
-      return <Repeated key={w.key} line={line} problem={said.problem} role={o.kind === "refused" ? "alert" : "status"} {...props} detail={`${named} Key ${w.key}, ${pathText(w.route)}. Read ${pathText(to)}.`} />;
+      return <Repeated key={w.key} line={line} problem={said.problem} role={o.kind === "refused" ? "alert" : "status"} {...props} detail={`${whatFor}${named} Key ${w.key}, ${pathText(w.route)}. Read ${pathText(to)}.`} />;
     }
     if (o?.kind === "unknown") return <Unknown key={w.key} why={o.why} problem={o.problem} onRepeat={writes.repeatable(w) && !offline ? () => void writes.submit(w) : undefined} {...props} />;
     if (o?.kind === "set-aside") return <SetAside key={w.key} why={o.why} problem={o.problem} {...props} />;

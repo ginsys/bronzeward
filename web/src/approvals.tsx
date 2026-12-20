@@ -3,7 +3,7 @@
 // where the person wants it the same press then starts each approved plan's apply (POST /plans/{id}/apply-starts). Only the
 // plans listed here are sent: a plan made, replaced or changed afterwards is not among them. The logic is approvals.ts.
 
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import type { components } from "./api/v1";
 import { approvable, grouped, MAX_TOGETHER, refusedPlans, startable, STRINGS } from "./approvals.ts";
 import { Change } from "./change.tsx";
@@ -14,7 +14,8 @@ import { recordedReasons } from "./approval.tsx";
 import { safeWord } from "./safe.ts";
 import { Action, useHoldsOn, useServerRevision } from "./shell.tsx";
 import { when } from "./states.tsx";
-import { ClusterLink, MachineById } from "./titles.tsx";
+import { ClusterLink, MachineById, useMachineText } from "./titles.tsx";
+import { THE_MACHINE } from "./words.ts";
 import { partlyTyped, span, WINDOW_CHANGE, WINDOW_PARTIAL, WINDOW_SEND_AFTER, windowFor, type WindowInput } from "./window.ts";
 import { Write } from "./write.ts";
 
@@ -24,8 +25,18 @@ const enc = encodeURIComponent;
 
 export const APPROVALS_NOTE = "Approve the proposed plans of several clusters in one press. Each plan shows what it changes before you tick it, and one approval is recorded for each plan ticked, all together or none. Only the plans listed here are approved: a plan made or changed after this list was read is not.";
 
-function Row({ p, chosen, choose, locked, may, now }: { p: Plan; chosen: boolean; choose: (on: boolean) => void; locked: boolean; may: boolean; now: number }) {
+// What a notice says of a start once the page that sent it is gone (ginsys/bronzeward#1530): which plan, and the way on. The plan is
+// named by its machine, as the page names it. It holds when the start was refused or is unknown, so it does not say which.
+export const startAbout = (machine: string) =>
+  `This is the start of the apply of the plan for ${machine}. Show current state opens the plan: if it was not started, start it there, with a window that holds.`;
+
+function Row({ p, chosen, choose, locked, may, now, named }: { p: Plan; chosen: boolean; choose: (on: boolean) => void; locked: boolean; may: boolean; now: number; named: (plan: string, machine: string) => void }) {
   const why = approvable(p, may, now);
+  // The machine's name as this row read it, kept for a notice that outlives the page: the shell's notices read nothing.
+  const machine = useMachineText(p.machine);
+  useEffect(() => {
+    if (machine !== undefined) named(p.id, machine);
+  }, [named, p.id, machine]);
   const overwrite = p.operation === "apply-config" && p.driftRecord != null;
   return (
     <li data-testid="approval-row" data-plan={p.id} data-ticked={chosen}>
@@ -116,6 +127,9 @@ export function Approvals(): ReactNode {
   const live = useRef(true);
   // Every plan the list has shown, so the answer still names a plan the list no longer holds once it is approved.
   const seen = useRef(new Map<string, Plan>());
+  // The machine each plan listed is named by, as text: a notice of a start sent after the page was left says which plan it was for.
+  const machines = useRef(new Map<string, string>());
+  const named = useCallback((plan: string, machine: string) => void machines.current.set(plan, machine), []);
   useEffect(() => {
     live.current = true;
     return () => void (live.current = false);
@@ -156,7 +170,11 @@ export function Approvals(): ReactNode {
     const begin = () =>
       (running ??= (async () => {
         for (const id of todo) {
-          const s = new Write({ method: "POST", path: `/plans/${enc(id)}/apply-starts`, body, resource: `/plans/${id}` });
+          // Once the page is gone nothing here shows the start's answer, so its notice says which plan it was for and what to do (ginsys/bronzeward#1530).
+          const s = new Write({
+            method: "POST", path: `/plans/${enc(id)}/apply-starts`, body, resource: `/plans/${id}`,
+            about: () => (live.current ? undefined : startAbout(machines.current.get(id) ?? THE_MACHINE)),
+          });
           if (live.current) setStarts((was) => [...was, { plan: id, w: s }]);
           await writes.submit(s);
         }
@@ -186,7 +204,7 @@ export function Approvals(): ReactNode {
       {groups.map((g) => (
         <Panel key={g.cluster} title={<ClusterLink id={g.cluster} />} label={`Plans of cluster ${g.cluster}`}>
           <ul className="approval-rows" aria-label="Proposed plans">
-            {g.plans.map((p) => <Row key={p.id} p={p} chosen={chosen.has(p.id)} choose={(on) => choose(p.id, on)} locked={busy || held} may={holds(p.cluster)} now={now} />)}
+            {g.plans.map((p) => <Row key={p.id} p={p} chosen={chosen.has(p.id)} choose={(on) => choose(p.id, on)} locked={busy || held} may={holds(p.cluster)} now={now} named={named} />)}
           </ul>
         </Panel>
       ))}
