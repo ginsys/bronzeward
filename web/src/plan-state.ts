@@ -158,7 +158,8 @@ export function barOf(f: Facts, machine: string, firstApply = false): Bar | unde
       : "Waits for a warden. Its approval is from an earlier epoch: read the change below, then approve it again.");
   }
   const ruled = p.state === "approved" ? p.applyWindow : null;
-  if (ruled?.state === "closed") return say(`${ruleWindowReading(ruled)} Nothing runs from it.`, newPlan(p));
+  // No "Create a new plan" button: it opens ordinary creation, which a standing rule may approve again; the text names the apply page.
+  if (ruled?.state === "closed") return say(`${ruleWindowReading(ruled)} Nothing runs from it.`);
   const win = p.state === "approved" ? p.applyStart?.window : undefined;
   if (win?.state === "closed") return say(`${windowReading(win)} Nothing runs from it. Make a new plan, approve it and start its apply.`, newPlan(p));
   if (s.group === "wont") return say(TERMINAL[p.state]!(p), newPlan(p));

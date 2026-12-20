@@ -3329,7 +3329,7 @@ type PlanBody struct {
 	// ApplyStart The start of the plan's apply under its approval; null while there is none (API revision 43).
 	ApplyStart *PlanApplyStarted `json:"applyStart"`
 
-	// ApplyWindow The window a standing rule's approval sends the plan in, the occurrence open now or the next to open, while the plan reads approved; null for any other plan (a person's approval gives its window with its start, applyStart.window) (API revision 46).
+	// ApplyWindow The window a standing rule's approval lets the plan be committed in, the occurrence open now or the next to open, while the plan reads approved; null for any other plan (a person's approval gives its window with its start, applyStart.window) (API revision 46).
 	ApplyWindow        *PlanApplyWindow `json:"applyWindow"`
 	Approval           *string          `json:"approval"`
 	ApprovalPolicy     string           `json:"approvalPolicy"`
@@ -3516,7 +3516,7 @@ type PositionOperation struct {
 
 // PositionPlan defines model for PositionPlan.
 type PositionPlan struct {
-	// ApplyWindow The window the plan's apply was started with (API revision 45), or the one a rule's approval sends it in, the occurrence open now or the next to open (API revision 46); null when it has none.
+	// ApplyWindow The window the plan's apply was started with (API revision 45), or the one a rule's approval lets it be committed in, the occurrence open now or the next to open (API revision 46); null when it has none.
 	ApplyWindow *PlanApplyWindow `json:"applyWindow"`
 
 	// ApprovalCurrent true when the plan's approval was recorded in the current epoch, false when in an earlier one; null while the plan has no approval.

@@ -85,7 +85,7 @@ func ruleWindowWords(w *apitypes.ApprovalRuleWindow) string {
 // ruleWindowLine is the window in a rule's detail.
 func ruleWindowLine(w *apitypes.ApprovalRuleWindow) string {
 	if w == nil {
-		return "none: the plans it approves are sent at once"
+		return "none: the plans it approves are not held for a window"
 	}
 	return ruleWindowWords(w)
 }

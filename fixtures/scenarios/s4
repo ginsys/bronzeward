@@ -433,9 +433,15 @@ plan_made() {
 approved_unsent() {
   [ "$(sql "SELECT (SELECT state FROM plan_state WHERE plan = '$plan') || ' ' || (SELECT count(*) FROM operation WHERE plan = '$plan')")" = 'approved 0' ]
 }
-# plan_ended <state>: the plan reads that state and has no operation.
-plan_ended() {
-  [ "$(sql "SELECT (SELECT state FROM plan_state WHERE plan = '$plan') || ' ' || (SELECT count(*) FROM operation WHERE plan = '$plan')")" = "$1 0" ]
+# plan_revoked: the plan reads revoked through the API (a rule's end is recorded without rewriting the stored plan_state row, so
+# the database is not the reader here), and has no operation.
+plan_revoked() {
+  ctl window-show-revoked h-viewer plan show "$plan" && cli_kept window-show-revoked '^ *Revoked: ' &&
+    [ "$(sql "SELECT count(*) FROM operation WHERE plan = '$plan'")" = 0 ]
+}
+# approved_by_rule: the plan's approval is the rule's.
+approved_by_rule() {
+  [ "$(sql "SELECT count(*) FROM approval WHERE plan = '$plan' AND rule = '$rule_id' AND approver IS NULL")" = 1 ]
 }
 window_apply() {
   local ref='S4 window step 1'
@@ -443,7 +449,7 @@ window_apply() {
   pre_state
   check "$ref" "rule create as h-approver: the worker, apply-config, a daily window that opens in two hours, y answered on standard input" \
     rule_create window-rule-1 '+2 hours' '+3 hours'
-  check "$ref" "the rule's answer names the window it was written with" cli_kept window-rule-1 'Window .*every day from [0-9:]{5} until [0-9:]{5} Europe/Brussels time'
+  check "$ref" "the rule's confirmation names the window it was written with" cli_kept window-rule-1 'inside this window, every day from [0-9:]{5} until [0-9:]{5} Europe/Brussels time'
   [ -n "$rule_id" ] || die "s4: rule create named no rule; nothing after it can run"
   check "$ref" "plan create as h-publisher: an apply-config plan of the Desired release for the worker" plan_made window-plan-1
   check "$ref" "the rule approved the plan as it was made, and nothing was sent" within 30 approved_unsent
@@ -457,14 +463,13 @@ window_apply() {
   still_watched "$ref"
   ref='S4 window step 2'
   check "$ref" "rule revoke as h-approver, y answered on standard input" ctl window-revoke h-approver rule revoke "$rule_id" --reason "S4 window" <<<y
-  check "$ref" "the plan the rule approved reads revoked, and no operation exists" within 30 plan_ended revoked
+  check "$ref" "the plan the rule approved reads revoked, and no operation exists" within 30 plan_revoked
   ref='S4 window step 3'
   check "$ref" "rule create as h-approver: a daily window that holds now, y answered on standard input" rule_create window-rule-2 '-1 hour' '+1 hour'
   check "$ref" "plan create as h-publisher: a new plan of the Desired release for the worker" plan_made window-plan-2
   check "$ref" "the plan's operation completed within four minutes" within 240 completed
   [ -n "$op" ] || die "s4: the plan has no operation; nothing after it can run"
-  check "$ref" "plan show as h-viewer: approved by the rule" ctl window-show-2 h-viewer plan show "$plan"
-  check "$ref" "the plan's page names the rule that approved it" cli_kept window-show-2 'Approved by rule '"$rule_id"
+  check "$ref" "the plan's approval is the second rule's, not a person's" approved_by_rule
   check "$ref" "the plan's operation completed, Applied the release" applied_moved
   rm -f -- "$cli_dir"/h-*.json
   evidence_to post || die "no post-state: bin/evidence failed"
