@@ -50,6 +50,11 @@ func parseWhen(flagName, s string) (time.Time, error) {
 		return t, nil
 	}
 	if t, err := time.ParseInLocation(localLayout, s, time.Local); err == nil {
+		// A time the clocks skip (the hour a spring change leaves out) is moved forward by the parser without a word: what is read
+		// back must be what was typed.
+		if t.Format(localLayout) != s {
+			return time.Time{}, usageError{fmt.Errorf("--%s %q does not exist in this machine's time zone: the clocks move forward over it; give another time or RFC 3339 with an offset; nothing was sent", flagName, s)}
+		}
 		return t, nil
 	}
 	return time.Time{}, usageError{fmt.Errorf("--%s %q is no time: give RFC 3339 (2026-12-20T02:00:00+01:00) or a date and time of day in this machine's time zone (2026-12-20 02:00); nothing was sent", flagName, s)}
@@ -129,6 +134,17 @@ func startWords(win *apitypes.ApplyWindowInput) []word {
 	}
 }
 
+// putWindow writes the window's two ends into the command as UTC instants, where the command was typed in this machine's time
+// zone: the line that repeats the write is read in another zone as often as not, and the same words must name the same instants.
+func (c *command) putWindow(win *apitypes.ApplyWindowInput) {
+	if c == nil || win == nil {
+		return
+	}
+	for _, w := range startWords(win) {
+		c.set(w.flag, w.tokens[1])
+	}
+}
+
 // planApplyAgain is the command a refusal names for starting a plan again. It carries the window, or it would start the
 // plan at once.
 func planApplyAgain(plan string, win *apitypes.ApplyWindowInput) string {
@@ -162,9 +178,14 @@ func windowWords(from, until time.Time) string {
 // windowNote is the line shown before the question when the start has a window: what it makes the controller
 // do, and that it cannot be changed afterwards.
 func windowNote(win *apitypes.ApplyWindowInput) string {
-	return "Window: the controller commits the plan only " + windowWords(win.From, win.Until) + "; a send begun just before the end can finish after it" +
-		". A window cannot be changed afterwards: to change one that has not opened, revoke the plan's approval first, then make, approve and start a new plan; otherwise the old plan still commits when its window opens."
+	return "Window: the controller commits the plan only " + windowWords(win.From, win.Until) + "; " + windowCaveat +
+		". A window cannot be changed afterwards: to change one that has not opened, revoke the plan's approval first, then make, approve and start a new plan; otherwise the old plan is still eligible for commitment when its window opens."
 }
+
+// windowCaveat is what the window does not promise: it bounds the commitment, as the plan's expiry does (persistence and API §17
+// decision 85). The controller reaches the plan when it can, so a busy one can miss the whole window, and a send that began
+// before the end is not stopped by it.
+const windowCaveat = "a send begun just before the end can finish after it, and a busy controller can miss the whole window, which leaves the plan not committed"
 
 // windowState says where a started plan stands against its window, and what to do about it.
 func windowState(w *apitypes.PlanApplyWindow, approval string) string {
@@ -172,9 +193,9 @@ func windowState(w *apitypes.PlanApplyWindow, approval string) string {
 	switch w.State {
 	case apitypes.PlanApplyWindowStateBefore:
 		return "Its window has not opened: the controller commits it only " + span + ". A window cannot be changed: to change it, revoke the approval first (bronzewardctl approval revoke " +
-			client.ShellWord(approval) + " --reason <text>), then make, approve and start a new plan; otherwise this plan still commits when its window opens."
+			client.ShellWord(approval) + " --reason <text>), then make, approve and start a new plan; otherwise this plan is still eligible for commitment when its window opens."
 	case apitypes.PlanApplyWindowStateOpen:
-		return "Its window is open: the controller commits it only " + span + "; a send begun just before the end can finish after it."
+		return "Its window is open: the controller commits it only " + span + "; " + windowCaveat + "."
 	case apitypes.PlanApplyWindowStateClosed:
 		return "Its window closed before it was committed, so it is not committed: " + span + ". Make, approve and start a new plan to apply it."
 	}

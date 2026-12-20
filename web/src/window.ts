@@ -62,11 +62,12 @@ export const instant = (iso: string): string => { const d = new Date(iso), s = s
 // "from … until …", the span a window covers.
 export const span = (w: Pick<Window, "from" | "until">): string => `from ${instant(w.from)} until ${instant(w.until)}`;
 
-// A window cannot be changed, and the old plan still commits when its window opens, so the way to change one is stated wherever a
-// window is made or read: revoke the approval first (persistence and API §8.1).
-export const WINDOW_CHANGE = "A window cannot be changed. To change one that has not opened, revoke the plan's approval first, then make, approve and start a new plan; otherwise this plan still commits when its window opens.";
-// The window bounds the commitment, as the expiry does: a send begun before the end is not stopped by it (persistence and API §17 decision 85).
-export const WINDOW_SEND_AFTER = "A send begun just before the end can finish after it.";
+// A window cannot be changed, and the old plan is still eligible for commitment when its window opens, so the way to change one is
+// stated wherever a window is made or read: revoke the approval first (persistence and API §8.1).
+export const WINDOW_CHANGE = "A window cannot be changed. To change one that has not opened, revoke the plan's approval first, then make, approve and start a new plan; otherwise this plan is still eligible for commitment when its window opens.";
+// The window bounds the commitment, as the expiry does (persistence and API §17 decision 85): a send begun before the end is not
+// stopped by it, and a busy controller can miss the whole window, which leaves the plan not committed.
+export const WINDOW_SEND_AFTER = "A send begun just before the end can finish after it, and a busy controller can miss the whole window, which leaves the plan not committed.";
 
 export const windowReading = (w: PlanWindow): string => {
   switch (w.state) {

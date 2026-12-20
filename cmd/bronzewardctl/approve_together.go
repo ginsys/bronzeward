@@ -100,6 +100,7 @@ func (e *env) approveTogether(c *togetherChoice) (err error) {
 			again := *e.typed
 			again.words = slices.Clone(e.typed.words)
 			again.drop("cluster", "all", "together")
+			again.putWindow(c.window)
 			again.place(sent...)
 			again.words = append(again.words, word{"together", []string{"--together"}})
 			w.Command = again.args(cl.Context.Name)

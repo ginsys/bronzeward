@@ -308,7 +308,7 @@ describe("the approvals page", () => {
       ["/plans/pln_b1/apply-starts", { window }],
     ]);
     expect(box.querySelector('[data-testid="approval-starts"]')!.textContent).toContain("Bronzeward commits the plan only from ");
-    expect(box.querySelector('[data-testid="approval-starts"]')!.textContent).toContain("A send begun just before the end can finish after it.");
+    expect(box.querySelector('[data-testid="approval-starts"]')!.textContent).toContain("a busy controller can miss the whole window");
   });
 
   test("a window the fields do not make is refused before the act, and nothing is approved", async () => {

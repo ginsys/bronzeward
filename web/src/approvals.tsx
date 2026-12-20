@@ -81,7 +81,7 @@ function Answer({ approval, starts, known }: { approval: Write | undefined; star
         <ul data-testid="approval-starts">
           {starts.map(({ plan, w }) => <li key={plan}><Named id={plan} known={known} />: <Result w={w} done={(data) => {
             const s = data as S["ApplyStartBody"];
-            return s.window == null ? STRINGS.started : `Apply started. Bronzeward commits the plan only ${span(s.window)}; it may take a few seconds after the window opens, and checks the plan again first. ${WINDOW_SEND_AFTER}`;
+            return s.window == null ? STRINGS.started : `Apply started. Bronzeward commits the plan only ${span(s.window)}, and checks the plan again first. ${WINDOW_SEND_AFTER}`;
           }} /></li>)}
         </ul>
       )}

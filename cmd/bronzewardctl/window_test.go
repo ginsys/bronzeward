@@ -79,6 +79,65 @@ func TestWindowLocalTime(t *testing.T) {
 	}
 }
 
+// A time the clocks skip is refused, not moved an hour forward: in Europe/Amsterdam the clocks went from 02:00 to 03:00 on
+// 2027-03-28. The control is the time Go itself moves, and the times either side of the gap are taken.
+func TestWindowRefusesATimeTheClocksSkip(t *testing.T) {
+	zone, err := time.LoadLocation("Europe/Amsterdam")
+	if err != nil {
+		t.Skipf("no time zone data: %v", err)
+	}
+	old := time.Local
+	time.Local = zone
+	t.Cleanup(func() { time.Local = old })
+	if moved, _ := time.ParseInLocation(localLayout, "2027-03-28 02:15", zone); moved.Hour() != 3 {
+		t.Fatalf("the control: Go reads 02:15 as %v, the gap is not in force", moved)
+	}
+	for _, c := range []windowFlags{
+		{from: "2027-03-28 02:15", until: "2027-03-28 03:45"},
+		{from: "2027-03-28 01:15", until: "2027-03-28 02:45"},
+	} {
+		if _, err := c.window(); err == nil || !strings.Contains(err.Error(), "does not exist in this machine's time zone") || !strings.Contains(err.Error(), "nothing was sent") {
+			t.Errorf("%+v: err %v; want a refusal that names the gap", c, err)
+		}
+	}
+	for _, c := range []windowFlags{
+		{from: "2027-03-28 01:15", until: "2027-03-28 03:45"},
+		{from: "2027-03-28 03:00", until: "2027-03-28 04:00"},
+		{from: "2027-03-28T02:15:00Z", until: "2027-03-28T03:45:00Z"}, // a zone of its own is no case
+	} {
+		if _, err := c.window(); err != nil {
+			t.Errorf("%+v: refused: %v", c, err)
+		}
+	}
+}
+
+// The line that repeats a write is read in another time zone as often as not: a window typed in local time goes into it as UTC
+// instants, and a command with no window is left as it was.
+func TestPutWindowWritesUTCInstants(t *testing.T) {
+	zone := time.FixedZone("CET", 3600)
+	old := time.Local
+	time.Local = zone
+	t.Cleanup(func() { time.Local = old })
+	wf := windowFlags{from: "2026-12-20 02:00", until: "2026-12-20 03:30"}
+	win, err := wf.window()
+	if err != nil {
+		t.Fatal(err)
+	}
+	typed := &command{name: []string{"approve"}, words: []word{argWord("pln_a"), {"start", []string{"--start"}}, flagWord("from", "2026-12-20 02:00"), flagWord("until", "2026-12-20 03:30")}}
+	typed.putWindow(win)
+	got := strings.Join(typed.args("ctx"), " ")
+	if !strings.Contains(got, "--from 2026-12-20T01:00:00Z --until 2026-12-20T02:30:00Z") || strings.Contains(got, "02:00") {
+		t.Errorf("repeat line %q; want the window as UTC instants and no local time", got)
+	}
+	none := &command{name: []string{"approve"}, words: []word{argWord("pln_a")}}
+	none.putWindow(nil)
+	if got := strings.Join(none.args("ctx"), " "); strings.Contains(got, "--from") {
+		t.Errorf("a command with no window gained one: %q", got)
+	}
+	var missing *command
+	missing.putWindow(win) // a write with no typed command is no case
+}
+
 // Seconds an accepted time carries are shown, so that a window of seconds does not read as an empty one.
 func TestWindowWordsShowSeconds(t *testing.T) {
 	zone := time.FixedZone("CET", 3600)
