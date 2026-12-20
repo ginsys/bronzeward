@@ -29,7 +29,7 @@ function Row({ p, chosen, choose, locked, may, now }: { p: Plan; chosen: boolean
   return (
     <li data-testid="approval-row" data-plan={p.id} data-ticked={chosen}>
       <label>
-        <input type="checkbox" checked={chosen} disabled={locked || why !== undefined} onChange={(e) => choose(e.target.checked)} />{" "}
+        <input type="checkbox" checked={chosen && why === undefined} disabled={locked || why !== undefined} onChange={(e) => choose(e.target.checked)} />{" "}
         <MachineById id={p.machine} /> {safeWord(p.operation)}, expires {when(p.expiresAt)}
       </label>{" "}
       <Ref to={`/plans/${enc(p.id)}`}>Open the plan</Ref>
@@ -105,6 +105,11 @@ export function Approvals(): ReactNode {
     live.current = true;
     return () => void (live.current = false);
   }, []);
+  // What an act approved is no longer to be ticked, whether the press or a [Repeat exactly] of it was answered: pressing
+  // again sends nothing it already did.
+  useEffect(() => {
+    if (approval?.outcome?.kind === "done") setChosen(new Set());
+  }, [approval, approval?.outcome?.kind]);
   const items = list.kind === "ok" ? list.data.items : undefined;
   for (const p of items ?? []) seen.current.set(p.id, p);
   useEffect(() => {
@@ -124,8 +129,6 @@ export function Approvals(): ReactNode {
     const w = new Write({ method: "POST", path: "/approvals", body: { plans: ids }, resource: "/plans", ...(shownAt.current !== undefined && { epoch: shownAt.current }) });
     setApproval(w);
     await writes.submit(w);
-    // What the act approved is no longer to be ticked: pressing again sends nothing it already did.
-    if (live.current && w.outcome?.kind === "done") setChosen(new Set());
     if (live.current && w.outcome?.kind === "done" && start) {
       for (const id of ids.filter((x) => startable(byId.get(x)!))) {
         const s = new Write({ method: "POST", path: `/plans/${enc(id)}/apply-starts`, body: {}, resource: `/plans/${id}` });

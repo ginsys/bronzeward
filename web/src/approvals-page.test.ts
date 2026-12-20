@@ -113,6 +113,21 @@ describe("the approvals page", () => {
     expect(row("pln_d1").querySelector("details")!.open).toBe(true);
   });
 
+  test("a ticked plan that expires meanwhile is shown unticked and is not counted", async () => {
+    const soon = new Date(Date.now() + 60_000).toISOString();
+    await mount(done, undefined, [plan("pln_e1", "cls_a", "mch_e1", { expiresAt: soon }), plan("pln_e2", "cls_a", "mch_e2")]);
+    await tick("pln_e1");
+    await tick("pln_e2");
+    const later = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 120_000);
+    try {
+      await act(async () => void [...box.querySelectorAll("label")].find((l) => l.textContent?.includes(STRINGS.alsoStart))!.querySelector("input")!.click());
+      expect(row("pln_e1").querySelector("input")!.checked).toBe(false);
+      expect([...box.querySelectorAll("button")].some((b) => b.textContent === "Approve 1 plan")).toBe(true);
+    } finally {
+      later.mockRestore();
+    }
+  });
+
   test("more plans ticked than one act approves cannot be pressed, and says so", async () => {
     const many = Array.from({ length: 201 }, (_, i) => plan(`pln_m${i}`, "cls_a", `mch_m${i}`));
     const sent = await mount(done, undefined, many);

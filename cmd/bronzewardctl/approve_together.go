@@ -131,7 +131,14 @@ func (it *togetherItem) send() bool { return it.why == "" }
 // where the person holds warden.
 func (e *env) togetherPlans(cl *client.Client, c *togetherChoice) ([]string, error) {
 	if len(c.plans) > 0 {
-		return c.plans, nil
+		// A plan named twice is one plan: the route takes distinct identifiers, and the limit counts plans.
+		var named []string
+		for _, id := range c.plans {
+			if !slices.Contains(named, id) {
+				named = append(named, id)
+			}
+		}
+		return named, nil
 	}
 	var id apitypes.IdentityBody
 	if err := getJSON(cl, "/identity", &id); err != nil {
