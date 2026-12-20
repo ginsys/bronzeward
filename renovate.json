@@ -15,8 +15,9 @@
       "allowedVersions": "<6"
     },
     {
-      "description": "The two service images of ci.yml's go-db job must equal OPENBAO_IMAGE and POSTGRES_IMAGE in fixtures/versions.env, whose values are frozen on purpose (evidence recorded against an old value no longer reproduces) and which Renovate does not read. Bumping one copy fails the job's consistency check, so a person moves both in one commit that says why. A security fix still opens a pull request, as every Renovate rule allows.",
+      "description": "The two service images of ci.yml's go-db job must equal OPENBAO_IMAGE and POSTGRES_IMAGE in fixtures/versions.env, whose values are frozen on purpose (evidence recorded against an old value no longer reproduces) and which Renovate does not read. Bumping one copy fails the job's consistency check, so a person moves both in one commit that says why, a security release of either image included. The rule covers that one file only, so an image added to another workflow is still updated.",
       "matchManagers": ["github-actions"],
+      "matchFileNames": [".github/workflows/ci.yml"],
       "matchDatasources": ["docker"],
       "enabled": false
     },
