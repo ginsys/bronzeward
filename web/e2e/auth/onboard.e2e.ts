@@ -113,7 +113,9 @@ describe("Connect a cluster (#1001)", () => {
     // marked on this import.
     await result().$('a[href^="/drafts/"]').click();
     await expect($("main h2")).toHaveText(expect.stringContaining("Draft: "));
-    const opens = $$(`${ENTRIES} a.button`);
+    // The draft also holds each machine's assignment, whose Open is a link to its own editor page (ginsys/bronzeward#1542): the
+    // imports are the links to an imported configuration.
+    const opens = $$(`${ENTRIES} a[href^="/import-base-revisions/"]`);
     await expect(opens).toBeElementsArrayOfSize(2);
     await absent(() => $('section[aria-label="Protected document"]').isExisting(), "a protected document on the draft page");
     await opens[0]!.click();
