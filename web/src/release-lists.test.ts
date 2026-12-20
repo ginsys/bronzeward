@@ -193,7 +193,8 @@ describe("the release page", () => {
     await mount("/releases/rel_two");
     expect(bar()).toBe("1 machine is not adopted yet.");
     expect(barLink()?.textContent).toBe("Review and adopt");
-    expect(barLink()?.getAttribute("href")).toBe("/drafts/drf_two");
+    // Adopt is on the draft's Publish step (ginsys/bronzeward#1542).
+    expect(barLink()?.getAttribute("href")).toBe("/drafts/drf_two/publish");
   });
   // Desired can go back to an older release (an adoption), so no sentence says which was published later.
   test("a release no machine has selected says another one is, and claims nothing about which is later", async () => {

@@ -119,12 +119,13 @@ export function DraftLines({ d, release }: { d: Draft; release: ReleaseRead }) {
   );
 }
 
-export function StepsStrip({ steps }: { steps: readonly Step[] }) {
+// A step of the strip that has a page of its own (ginsys/bronzeward#1542) is a link to it.
+export function StepsStrip({ steps, links = {} }: { steps: readonly Step[]; links?: Partial<Record<Step["name"], string>> }) {
   if (steps.length === 0) return null;
   return (
     <ol className="path" aria-label="Steps of this draft" data-testid="draft-steps">
       {steps.map((s, i) => (
-        <li key={s.name} {...(s.mark === "current" && { "aria-current": "step" as const })} data-done={s.mark === "done"}>{s.mark === "done" ? "✓" : `${i + 1}.`} {s.name}{s.mark === "unread" && " (not read)"}{s.mark === "blocked" && " (waits for a selected release)"}</li>
+        <li key={s.name} {...(s.mark === "current" && { "aria-current": "step" as const })} data-done={s.mark === "done"}>{s.mark === "done" ? "✓" : `${i + 1}.`} {links[s.name] === undefined ? s.name : <Ref to={links[s.name]!}>{s.name}</Ref>}{s.mark === "unread" && " (not read)"}{s.mark === "blocked" && " (waits for a selected release)"}</li>
       ))}
     </ol>
   );

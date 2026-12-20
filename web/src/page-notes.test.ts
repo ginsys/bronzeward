@@ -245,7 +245,7 @@ describe("the draft page's note, a part only where its control shows", () => {
     expect(panels.length).toBeGreaterThan(0);
     for (const p of panels) expect(p.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING, p.getAttribute("aria-label")!).toBeTruthy();
   };
-  test("an open draft with a machine's import: all three parts, and the Adopt these machines section they point at", async () => {
+  test("an open draft with a machine's import: all three parts, and the Adopt these machines section they point at on the Publish step", async () => {
     served[`/drafts/${DRF}`] = draft("open", [imported]);
     await shown(h(DraftItem, { id: DRF }));
     const n = note();
@@ -253,8 +253,13 @@ describe("the draft page's note, a part only where its control shows", () => {
     expect(n.closest("details.about")).not.toBeNull();
     lastOfPage(n);
     expect(DRAFT_NOTE_START).toContain(HANDOVER_TITLE);
-    expect(button(HANDOVER_TITLE)).toBeDefined();
+    expect(DRAFT_NOTE_START).toContain("on the Publish step");
+    // The draft page holds the entries and their Add actions; the panels the note points at are on the Publish step's page.
     expect(button("Add fragment")).toBeDefined();
+    expect(button(HANDOVER_TITLE)).toBeUndefined();
+    expect(button("Publish")).toBeUndefined();
+    await shown(h(DraftItem, { id: DRF, key: "publish", page: { is: "publish" } }));
+    expect(button(HANDOVER_TITLE)).toBeDefined();
     expect(button("Publish")).toBeDefined();
   });
   test("after a write the page reads again with the last answer kept: the note stays the page's last part, below the read-again control", async () => {

@@ -53,7 +53,7 @@ describe("shared fragments on the draft page and the shared fragment page (#1193
 
   it("the Shared names section shows, once opened, what this cluster follows of each shared fragment, and the controls that apply [step shared-fragments.1]", async function () {
     this.timeout(120_000);
-    await open(`/drafts/${DRF}`, bodies([]));
+    await open(`/drafts/${DRF}/change`, bodies([]));
     await expect($("button=Show shared names")).toBeExisting({ wait: 20_000 });
     await $("button=Show shared names").click();
     const list = () => $('ul[aria-label="Shared fragments"]');
@@ -67,7 +67,7 @@ describe("shared fragments on the draft page and the shared fragment page (#1193
 
   it("What the shared entries reach lists the machines of this cluster and the other clusters that stay as they are [step shared-fragments.2]", async function () {
     this.timeout(120_000);
-    await open(`/drafts/${DRF}`, bodies([adoption]));
+    await open(`/drafts/${DRF}/change`, bodies([adoption]));
     const reach = () => $('section[aria-label="Reach of shared entries"]');
     await expect(reach()).toHaveText(expect.stringContaining("Gains it here: 1 machine"), { wait: 20_000 });
     await expect(reach()).toHaveText(expect.stringContaining("Stays unchanged: lab-b"), { wait: 20_000 });

@@ -1,0 +1,41 @@
+// The addresses of a draft's pages (ginsys/bronzeward#1542, operator experience §5.4): the draft, each entry's editor, and the Change and
+// Publish steps of the strip. Each has a path of its own, because the in-app leave guard compares paths only: an editor that shared the
+// draft page's path would drop unsaved text without asking. A name is query text, never a path segment, whatever characters it holds.
+
+import { viewOf } from "./list.tsx";
+
+/** The editor an entry opens in: a name (a machine's identifier for an assignment), "" for a new fragment or profile. */
+export interface Target { kind: "fragment" | "profile" | "assignment"; name: string; shared: boolean }
+
+export type DraftPage = { is: "draft" } | { is: "change" } | { is: "publish" } | { is: "entry"; target: Target };
+
+export const draftPath = (draft: string) => `/drafts/${encodeURIComponent(draft)}`;
+export const changePath = (draft: string) => `${draftPath(draft)}/change`;
+export const publishPath = (draft: string) => `${draftPath(draft)}/publish`;
+
+/** An entry's editor page; with no name it is a blank editor. */
+export const editLink = (draft: string, t: Target) => {
+  const query = new URLSearchParams({ ...(t.name !== "" && { name: t.name }), ...(t.shared && { shared: "1" }) }).toString();
+  return `${draftPath(draft)}/${t.kind}${query === "" ? "" : `?${query}`}`;
+};
+
+const KINDS = ["fragment", "profile", "assignment"];
+
+/** The draft and page of an address, where the path is one this module builds for a draft; any other path is not a draft page. */
+export function draftRoute(path: string, query: string): { draft: string; page: DraftPage } | undefined {
+  const m = /^\/drafts\/([^/]+)(?:\/([a-z]+))?$/.exec(path);
+  if (m === null) return undefined;
+  let draft: string;
+  try {
+    draft = decodeURIComponent(m[1]!);
+  } catch {
+    return undefined;
+  }
+  if (viewOf(draft) !== "drafts" || !/^[A-Za-z0-9_-]+$/.test(draft) || draftPath(draft) !== `/drafts/${m[1]}`) return undefined;
+  const sub = m[2];
+  if (sub === undefined) return { draft, page: { is: "draft" } };
+  if (sub === "change" || sub === "publish") return { draft, page: { is: sub } };
+  if (!KINDS.includes(sub)) return undefined;
+  const q = new URLSearchParams(query);
+  return { draft, page: { is: "entry", target: { kind: sub as Target["kind"], name: q.get("name") ?? "", shared: q.get("shared") === "1" } } };
+}

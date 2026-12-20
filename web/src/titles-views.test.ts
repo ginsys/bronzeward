@@ -868,7 +868,7 @@ describe("ginsys/bronzeward#1055: the draft and publish pages", () => {
         answers["/clusters/cl_c"] = ok({ id: "cl_c", name: "edge" });
         answers[`/fragment-revisions/${FRV1}`] = ok({ id: FRV1, createdAt: at });
       }
-      await mount(providers(h(DraftItem, { id: DRF })));
+      await mount(providers(h(DraftItem, { id: DRF, page: { is: "change" } })));
       await settled();
       await openSharedNames();
       // The fixture reaches the panels: the reach and the shared names are on the page.
@@ -909,7 +909,7 @@ describe("ginsys/bronzeward#1055: the draft and publish pages", () => {
     await settled();
     const names = [...box.querySelectorAll('[data-testid="entries"] tbody th')].map((b) => b.textContent);
     expect(names).toEqual(["(name not shown)", "(name not shown)", "ok-name"]);
-    const opens = [...box.querySelectorAll('[data-testid="entries"] tbody button')].map((b) => b.getAttribute("aria-label"));
+    const opens = [...box.querySelectorAll('[data-testid="entries"] tbody a')].map((b) => b.getAttribute("aria-label"));
     expect(opens).toEqual(["Open fragment (name not shown)", "Open fragment (name not shown)", "Open fragment ok-name"]);
   });
 
@@ -1313,14 +1313,16 @@ describe("ginsys/bronzeward#1055: a server word on a plan, operation, import, re
 });
 
 describe("ginsys/bronzeward#1233: the empty Fragments and Profiles lists", () => {
-  test("each says what is empty and why, what a person presses to add one, and links the drafts page", async () => {
+  test("each says what is empty and why, and points to the page's own New button, not to the drafts page (ginsys/bronzeward#1542)", async () => {
     for (const path of ["/fragments", "/profiles", "/assignments", "/dependencies", "/dependency-alerts"]) answers[path] = ok({ items: [], next: undefined });
     await mount(providers(h(Sources, { query: "", go: () => {} })));
     await settled();
     const said = [...box.querySelectorAll('[data-testid="status"]')].map((e) => e.textContent);
     for (const kind of ["fragment", "profile"]) {
-      expect(said).toContain(`No ${kind}s recorded yet. An import records one imported configuration for each machine, not ${kind}s. To add a ${kind}, open a draft on Drafts and releases and press Add ${kind}; it is listed here once that draft is published.`);
+      expect(said).toContain(`No ${kind}s recorded yet. An import records one imported configuration for each machine, not ${kind}s. To add a ${kind}, press New ${kind} at the top of this page; it is listed here once the draft that collects it is published.`);
+      // The button the sentence names is on the page.
+      expect([...box.querySelectorAll("button")].map((b) => b.textContent)).toContain(`New ${kind}`);
     }
-    expect([...box.querySelectorAll('a[href="/changes"]')].map((a) => a.textContent)).toEqual(["Drafts and releases", "Drafts and releases"]);
+    expect([...box.querySelectorAll('a[href="/changes"]')].map((a) => a.textContent)).toEqual([]);
   });
 });

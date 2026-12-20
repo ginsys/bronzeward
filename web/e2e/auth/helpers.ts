@@ -45,10 +45,15 @@ export const mirrored = () => browser.execute(() => [...document.querySelectorAl
 export const eventually = (read: () => Promise<boolean>, what: string, timeout = 5_000) =>
   browser.waitUntil(read, { timeout, interval: 25, timeoutMsg: `${what} was not shown within ${timeout} ms` });
 // The draft page's Entries is a table (the layout design, ginsys/bronzeward#1255): a row is read by the name in its first cell, and
-// its Open button is named by its entry. `entryRow` is the row's cells joined by " | " ("ntp | fragment | this cluster | new |
-// Open"), or "" while no row has that name; `entryNames` is the first cell of every row.
+// its Open link is named by its entry and goes to the entry's own page (ginsys/bronzeward#1542). `entryRow` is the row's cells
+// joined by " | " ("ntp | fragment | this cluster | no machine of this cluster | new | Open"), or "" while no row has that name;
+// `entryNames` is the first cell of every row.
 export const ENTRIES = 'main [data-testid="entries"]';
-export const entryOpen = (kind: string, name: string) => `${ENTRIES} button[aria-label="Open ${kind} ${name}"]`;
+export const entryOpen = (kind: string, name: string) => `${ENTRIES} a[aria-label="Open ${kind} ${name}"]`;
+// The identifier of the draft whose page, entry page or step page is open.
+export const draftOfPage = () => browser.execute(() => /^\/drafts\/([^/]+)/.exec(location.pathname)?.[1] ?? "");
+// From an entry's page or a step's page to the draft page, by the link at the top of it.
+export const backToDraft = () => $('main a=Back to the draft').click();
 export const entryRow = (name: string) =>
   browser.execute((table: string, n: string) => {
     const row = [...document.querySelectorAll(`${table} tbody tr`)].find((r) => r.firstElementChild?.textContent === n);

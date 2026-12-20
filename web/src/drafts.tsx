@@ -27,7 +27,7 @@ import type { Cluster } from "./machines.tsx";
 import { type EmbeddedPath, pathAt, pathOfOffset, references, type Spot, spotOfLine, spotOfPath, spotOfReference } from "./position.ts";
 import type { Problem } from "./request.ts";
 import { Action, type Scope, useFocusOn } from "./shell.tsx";
-import { Reach } from "./shared.tsx";
+import { Reach, ReachedMachines } from "./shared.tsx";
 import { inCluster, inSection } from "./where.tsx";
 import { SharedNames } from "./shared-names.tsx";
 import { Conflict, Refused, Status } from "./states.tsx";
@@ -38,14 +38,14 @@ import { safeText, safeWord } from "./safe.ts";
 import { draftCalled, draftName, draftText, importedConfiguration } from "./titles.ts";
 import { adoptedMember, baseMember, claimedName, removalQuery, scopeMember } from "./shared-writes.ts";
 import { FollowedNow, followedSentence, isStaleBase, PublishedView, READ_PUBLISHED_AGAIN, readingOf, readsPublished, usePrefill, usePublished } from "./published.tsx";
-import type { Target } from "./start-change.tsx";
-import { EntryChanges, useEntryChanges } from "./entry-changes.tsx";
+import { changePath, type DraftPage, draftPath, editLink, publishPath, type Target } from "./draft-paths.ts";
+import { type EntryFact, EntryChanges, useEntryChanges } from "./entry-changes.tsx";
 import { holds, NextBar, StateBadge } from "./cluster-page.tsx";
 import { DraftLines, IMPORT_READERS, StepsStrip, UNADOPTED_REASON, UNREAD_ADOPTION_REASON, usePublishedFacts, WhatItDid } from "./draft-page.tsx";
-import { draftBadge, draftBar, draftSteps, type DraftState, holdsImports, NO_RELEASE, RELEASE_NOT_READ, stateOf } from "./draft-state.ts";
+import { draftBadge, draftBar, draftSteps, type DraftState, holdsImports, NO_RELEASE, NOTHING_LEFT, RELEASE_NOT_READ, stateOf, type Step } from "./draft-state.ts";
 import { PublishPanel } from "./publish.tsx";
 import { PIN_WAITS_FOR_RUN, StalePins } from "./stale-pins.tsx";
-import { CHANGED_BY_ANOTHER, CREATE_DRAFT_NOTE, DISCARD_SENTENCE, DISCARD_TITLE, DRAFT_HOLDS_TEXT, DRAFT_NOTE,DRAFT_NOTE_OPEN, DRAFT_NOTE_START, DRAFTS_AND_RELEASES, ENTRIES_HELD, ENTRIES_TITLE, ENTRY_ACTION, ENTRY_COLUMNS, NAME_NOT_SHOWN, NO_EDITOR, revisionWords, SHARED_CHOICE, SHARED_REMOVE_SENTENCE, SHARED_SAVE_SENTENCE, WHAT_IT_DID } from "./words.ts";
+import { BACK_TO_DRAFT, CHANGED_BY_ANOTHER, CREATE_DRAFT_NOTE, EDITOR_CLOSED, DISCARD_SENTENCE, DISCARD_TITLE, DRAFT_HOLDS_TEXT, DRAFT_NOTE,DRAFT_NOTE_OPEN, DRAFT_NOTE_START, DRAFTS_AND_RELEASES, ENTRIES_HELD, ENTRIES_TITLE, ENTRY_ACTION, ENTRY_COLUMNS, MACHINES_COLUMN, MACHINES_NOT_FOR_ADOPTION, MACHINES_NOT_READ, NAME_NOT_SHOWN, NO_EDITOR, revisionWords, SHARED_CHOICE, SHARED_REMOVE_SENTENCE, SHARED_SAVE_SENTENCE, WHAT_IT_DID } from "./words.ts";
 import type { Outcome, Write } from "./write.ts";
 
 type S = components["schemas"];
@@ -295,10 +295,30 @@ export function CreateDraft({ query = "" }: { query?: string }) {
   );
 }
 
-// The draft's page (W4). Its first read's ETag is kept; a later read only shows, so a write after
-// another author's change is refused (412) instead of overwriting it unseen (§8.3). A write's own
-// answer keeps its ETag.
-export function DraftItem({ id, start }: { id: string; start?: Target | undefined }) {
+// The draft's pages (W4; ginsys/bronzeward#1542): the draft with its entries, each entry's editor, and the Change and Publish steps
+// of its strip, each at an address of its own (draft-paths.ts). A page mounts for one address, so it holds nothing of another's
+// editor, reads or writes. Its first read's ETag is kept; a later read only shows, so a write after another author's change is
+// refused (412) instead of overwriting it unseen (§8.3). A write's own answer keeps its ETag.
+const DRAFT_PAGE: DraftPage = { is: "draft" };
+
+// What every page of one draft holds: the read, and what a write or a refused write does to it.
+interface Frame {
+  id: string;
+  d: Draft | undefined;
+  item: Load<Draft>;
+  pending: ReactNode;
+  n: number;
+  epoch: string | undefined;
+  // Set from the press of a write until the page reads the draft again: no pane sends while the entries shown are older than the ETag.
+  unshown: boolean;
+  // The draft as the last read answered it: nothing of an earlier read while this one runs, or after it failed.
+  fresh: Draft | undefined;
+  written: () => void;
+  seeChange: () => void;
+  reread: () => void;
+}
+
+export function DraftItem({ id, page = DRAFT_PAGE }: { id: string; page?: DraftPage }) {
   const writes = useWrites();
   const epoch = writes?.client?.currentEpoch;
   const [n, reread] = useState(0);
@@ -314,13 +334,6 @@ export function DraftItem({ id, start }: { id: string; start?: Target | undefine
     keep.current = false;
     if (item.etag !== undefined && item.data.state === "open") keepETag(id, item.etag, epoch);
   }, [item, id, epoch]);
-  // What the object's page asked for, while its pane is open (ginsys/bronzeward#1355).
-  const [initial, setInitial] = useState<Initial>();
-  const [selected, select] = useState<string | undefined>();
-  // The name Add fragment's last Save sent: the pane edits that entry once the draft holds it (H1).
-  const [claimed, claim] = useState<string | undefined>();
-  // Each pick opens a new pane; binding a new pane to its entry keeps it.
-  const [pane, nextPane] = useState(0);
   const pending = usePending(item, "the draft");
   const last = useRef<{ id: string; data: Draft }>(undefined);
   last.current = lastGood(last.current, id, item);
@@ -348,66 +361,211 @@ export function DraftItem({ id, start }: { id: string; start?: Target | undefine
     if (item.kind === "ok") setUnshown(false);
   }, [item]);
   useEffect(() => watchWrites(id, written), [id, written]);
-  const sources = d?.entries.filter(isSource) ?? [];
-  // What each entry changes, and whether another publication overtook it (console design §5.9).
-  // Of the draft as the last read answered it: nothing of an earlier read while this one runs, or after it failed.
-  const changed = useEntryChanges(item.kind === "ok" && !unshown && answeredAt === readKey ? item.data : undefined);
-  // The machines this draft holds an import of: the handover button takes them under management.
-  const handedOver = d?.entries.flatMap((e) => (isChange(e) ? [] : [e.machine])) ?? [];
-  // An object's page sends the person here for one editor. The address opens it only on the page's first read, and only
-  // on an open draft: nothing of an editor the person has opened since is ever replaced by an address.
-  const applied = useRef(false);
-  useEffect(() => {
-    if (applied.current || d === undefined) return;
-    applied.current = true;
-    if (start === undefined || d.state !== "open") return;
-    setInitial(start.name === "" ? undefined : { name: start.name, shared: start.shared });
-    select(`${start.kind}:`);
-  }, [d]);
-  // The object's pane finds its entry by kind, name and scope, each a field of its own: an address holds any text as a name.
-  const entry = initial === undefined ? paneEntry(sources, selected, claimed) : sources.find((e) => `${e.kind}:` === selected && (e.name ?? e.machine) === initial.name && isShared(e) === initial.shared);
-  // The object's pane on a new entry is not the blank one an Add button opens.
-  const current = entry !== undefined ? keyOf(entry) : initial === undefined ? selected : `${selected} ${initial.name}`;
-  // A switch to another entry, or to a new one, asks first while the editor holds unsaved text.
-  const pick = (k: string) => {
-    if (k === current || !mayDrop()) return;
-    select(k);
-    claim(undefined);
-    setInitial(undefined);
-    nextPane((x) => x + 1);
-  };
   const seeChange = () => {
     keep.current = true;
     reread((x) => x + 1);
   };
-  // The order (docs/design/console-pages.md §2.2, §5.9), which is also the Tab order: the title with its state, the draft's
-  // steps, the next step, then an open draft's Entries with its Add actions in its band, the opened entry's editor directly
-  // under it, Shared names, Adopt these machines, Publish this draft and Discard this draft; a published draft's "What it
-  // did" and what it held; the note last.
+  const frame: Frame = {
+    id, d, item, pending, n, epoch, unshown, written, seeChange,
+    reread: () => reread((x) => x + 1),
+    fresh: item.kind === "ok" && !unshown && answeredAt === readKey ? item.data : undefined,
+  };
+  return (
+    <NoIdentifiers value>
+      {page.is === "entry" ? <EntryView f={frame} target={page.target} /> : page.is === "change" ? <ChangeView f={frame} /> : page.is === "publish" ? <PublishView f={frame} /> : <DraftView f={frame} />}
+    </NoIdentifiers>
+  );
+}
+
+// The machines this draft holds an import of: the handover button takes them under management.
+const handedOverOf = (d: Draft | undefined): string[] => d?.entries.flatMap((e) => (isChange(e) ? [] : [e.machine])) ?? [];
+// The machines of a published draft whose adoption is still to be done.
+const stillHeldOf = (d: Draft | undefined, unadopted: ReadonlySet<string> | undefined): string[] => (d !== undefined && stateOf(d) === "published" && unadopted !== undefined ? handedOverOf(d).filter((m) => unadopted.has(m)) : []);
+
+type Facts = ReturnType<typeof usePublishedFacts>;
+
+// The read's own notices: that it is still going or failed, and, when the page keeps the data read before (no answer), the press that
+// reads it again, which keeps the editor and lets Save and Remove send again.
+function Notices({ f }: { f: Frame }) {
+  return (
+    <>
+      {f.pending}
+      {f.unshown && f.item.kind !== "loading" && <p><button type="button" onClick={f.reread}>{READ_DRAFT_AGAIN}</button></p>}
+    </>
+  );
+}
+
+// The title of every page of the draft, the way back to the draft page where this is not it, and the steps of its strip: the ones
+// that have a page of their own are links to it.
+function Head({ f, facts, back = true }: { f: Frame; facts: Facts; back?: boolean }) {
+  const { d } = f;
+  const state = d === undefined ? undefined : stateOf(d);
+  const links: Partial<Record<Step["name"], string>> = state === "open" ? { Change: changePath(f.id), Publish: publishPath(f.id) } : stillHeldOf(d, facts.unadopted).length > 0 ? { Publish: publishPath(f.id) } : {};
+  return (
+    <>
+      <PageHead heading={d === undefined ? "Draft" : `Draft: ${draftName(d)}`} where={d === undefined ? inSection("/changes") : inCluster(d.cluster, "/changes")}>
+        {back && <p><Ref to={draftPath(f.id)}>{BACK_TO_DRAFT}</Ref></p>}
+        {d !== undefined && <DraftLines d={d} release={facts.release} />}
+      </PageHead>
+      {d !== undefined && state !== undefined && <StepsStrip steps={draftSteps(state, facts.release, facts.standings)} links={links} />}
+    </>
+  );
+}
+
+// The Machines cell of an open draft's entry (ginsys/bronzeward#1542): the machines of the draft's cluster the entry reaches, from the
+// one read of what the draft reaches. An assignment and an import name their own machine; an adoption has no row in that read. An entry
+// the read does not list, and every entry while the read failed or is pending, says "not read": never an empty cell, never "none".
+function machinesCell(e: Changed, reach: Load<S["ImpactBody"]>): ReactNode {
+  if (isAdoption(e)) return MACHINES_NOT_FOR_ADOPTION;
+  if (e.kind === "assignment") return <MachineText id={nameOf(e)} />;
+  const it = reach.kind === "ok" ? reach.data.items.find((i) => i.kind === e.kind && i.name === nameOf(e) && (i.scope === "library") === isShared(e)) : undefined;
+  return it === undefined ? MACHINES_NOT_READ : <ReachedMachines ids={it.machines.map((m) => m.machine)} />;
+}
+const MachineText = ({ id }: { id: string }) => <>{useMachineText(id) ?? "a machine"}</>;
+
+// An open draft's entries read what the draft reaches once; a closed draft's, which reach nothing now, read nothing.
+function ReachingTable({ f, d, changed }: { f: Frame; d: Draft; changed: ReadonlyMap<string, EntryFact> }) {
+  const reach = useItem<S["ImpactBody"]>(`/drafts/${enc(d.id)}/impact`, undefined, f.n);
+  return <EntriesTable d={d} changed={changed} reach={reach} open />;
+}
+
+function EntriesTable({ d, changed, reach, open }: { d: Draft; changed: ReadonlyMap<string, EntryFact>; reach: Load<S["ImpactBody"]> | undefined; open: boolean }) {
+  const columns = reach === undefined ? ENTRY_COLUMNS : [...ENTRY_COLUMNS.slice(0, 3), MACHINES_COLUMN, ENTRY_COLUMNS[3]];
+  return (
+    <Scroll label="Entries table" testid="entries">
+      <thead>
+        <tr>
+          {columns.map((c) => <th key={c} scope="col">{c}</th>)}
+          <th scope="col" className="action"><span className="sr-only">{ENTRY_ACTION}</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        {d.entries.map((e) => isChange(e)
+          ? <EntryRow key={keyOf(e)} draft={d.id} e={e} moved={changed.get(keyOf(e))?.since === "moved"} editable={open} machines={reach === undefined ? undefined : machinesCell(e, reach)} />
+          : <ImportRow key={`import-base:${e.machine}`} machine={e.machine} revision={e.revision} open={open} machines={reach === undefined ? undefined : <MachineText id={e.machine} />} />)}
+      </tbody>
+    </Scroll>
+  );
+}
+
+// The draft page (docs/design/console-pages.md §2.2, §5.9), which is also the Tab order: the title with its state, the draft's steps,
+// the next step, a published draft's "What it did", then the Entries, each with one Open, and its Add actions in the panel's band; the
+// note last. An entry's editor and the panels of the Change and Publish steps are pages of their own.
+function DraftView({ f }: { f: Frame }) {
+  const { d, id } = f;
+  const { go } = useReads();
+  const facts = usePublishedFacts(d, f.n);
+  const { release, standings } = facts;
+  // What each entry changes, and whether another publication overtook it (console design §5.9).
+  const changed = useEntryChanges(f.fresh);
   const state = d === undefined ? undefined : stateOf(d);
   const open = state === "open";
-  const { release, standings, unadopted, adoptionKnown } = usePublishedFacts(d, n);
-  // The publish panel stays from the press on: a re-read that reports the draft published must not unmount it while it watches.
-  const [here, setHere] = useState(false);
-  const pressed = useCallback(() => setHere(true), []);
   const imports = d !== undefined && holdsImports(d);
-  // Entries the page lists: an open draft's are opened here, a closed draft's are only read.
+  const add = (kind: Target["kind"]) => () => go(editLink(id, { kind, name: "", shared: false }));
+  // Entries the page lists: an open draft's are opened on their own page, a closed draft's are only read.
   const table = d !== undefined && (
     <>
-      <Scroll label="Entries table" testid="entries">
-        <thead>
-          <tr>
-            {ENTRY_COLUMNS.map((c) => <th key={c} scope="col">{c}</th>)}
-            <th scope="col" className="action"><span className="sr-only">{ENTRY_ACTION}</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          {d.entries.map((e) => isChange(e) ? <EntryRow key={keyOf(e)} e={e} moved={changed.get(keyOf(e))?.since === "moved"} pressed={current === keyOf(e)} pick={open ? () => pick(keyOf(e)) : undefined} /> : <ImportRow key={`import-base:${e.machine}`} machine={e.machine} revision={e.revision} open={open} />)}
-        </tbody>
-      </Scroll>
+      {open ? <ReachingTable f={f} d={d} changed={changed} /> : <EntriesTable d={d} changed={changed} reach={undefined} open={false} />}
       {imports && <p className="muted" data-testid="import-readers">{IMPORT_READERS}</p>}
     </>
   );
+  const stillHeld = stillHeldOf(d, facts.unadopted);
+  return (
+    <>
+      <Head f={f} facts={facts} back={false} />
+      {d !== undefined && <NextBar bar={draftBar(d, release, standings)} cluster={d.cluster} />}
+      <Notices f={f} />
+      {d !== undefined && (
+        <>
+          {state === "published" && <Panel title={WHAT_IT_DID}><WhatItDid release={release} standings={standings} /></Panel>}
+          <Panel
+            title={open || state === "other" ? ENTRIES_TITLE : ENTRIES_HELD}
+            actions={open ? (
+              <>
+                <Action label="Add fragment" variant="secondary" needs={["author"]} scope={{ cluster: d.cluster }} onClick={add("fragment")} />
+                <Action label="Add profile" variant="secondary" needs={["author"]} scope={{ cluster: d.cluster }} onClick={add("profile")} />
+                <Action label="Add assignment" variant="secondary" needs={["author"]} scope={{ cluster: d.cluster }} onClick={add("assignment")} />
+              </>
+            ) : undefined}
+          >
+            {open || state === "other" ? table : <details><summary>{d.entries.length === 1 ? "1 entry" : `${d.entries.length} entries`}</summary>{table}</details>}
+          </Panel>
+          <Note
+            line={open ? `${firstSentence(DRAFT_NOTE)} ${lastSentence(DRAFT_NOTE_OPEN)}` : firstSentence(DRAFT_NOTE)}
+            parts={[DRAFT_NOTE, open && DRAFT_NOTE_OPEN, ((open && imports) || stillHeld.length > 0) && DRAFT_NOTE_START]}
+          />
+        </>
+      )}
+    </>
+  );
+}
+
+// One entry's editor, on a page of its own: the pane for the kind the address names, opened on the name it names (a blank one with
+// none). The address opens it only on the page's first read, and only on an open draft; an editor already open stays mounted when a
+// refresh reports the draft closed, so the text typed in it and its leave warning do not vanish with the draft's state. Back to the
+// draft asks first while the editor holds unsaved text, as the path differs (forms.tsx `leaving`).
+function EntryView({ f, target }: { f: Frame; target: Target }) {
+  const { d } = f;
+  const [initial] = useState<Initial | undefined>(() => (target.name === "" ? undefined : { name: target.name, shared: target.shared }));
+  // The name Add fragment's last Save sent: the pane edits that entry once the draft holds it (H1).
+  const [claimed, claim] = useState<string | undefined>();
+  const [opened, setOpened] = useState(false);
+  const applied = useRef(false);
+  useEffect(() => {
+    if (applied.current || d === undefined) return;
+    applied.current = true;
+    setOpened(d.state === "open");
+  }, [d]);
+  const selected = `${target.kind}:`;
+  const sources = d?.entries.filter(isSource) ?? [];
+  // The pane finds its entry by kind, name and scope, each a field of its own: an address holds any text as a name.
+  const entry = initial === undefined ? paneEntry(sources, selected, claimed) : sources.find((e) => `${e.kind}:` === selected && (e.name ?? e.machine) === initial.name && isShared(e) === initial.shared);
+  const Pane = target.kind === "fragment" ? FragmentPane : target.kind === "profile" ? ProfilePane : AssignmentPane;
+  return (
+    <>
+      <PageHead heading={d === undefined ? "Draft" : `Draft: ${draftName(d)}`} where={d === undefined ? inSection("/changes") : inCluster(d.cluster, "/changes")}>
+        <p><Ref to={draftPath(f.id)}>{BACK_TO_DRAFT}</Ref></p>
+      </PageHead>
+      <Notices f={f} />
+      {d !== undefined && !opened && <Status testid="editor-closed">{EDITOR_CLOSED}</Status>}
+      {d !== undefined && opened && <Pane draft={d} entry={entry} seeChange={f.seeChange} claim={claim} shown={!f.unshown} initial={initial} />}
+    </>
+  );
+}
+
+// The Change step: what the draft changes, what its shared entries reach, and the shared names it can stage.
+function ChangeView({ f }: { f: Frame }) {
+  const { d } = f;
+  const facts = usePublishedFacts(d, f.n);
+  const changed = useEntryChanges(f.fresh);
+  return (
+    <>
+      <Head f={f} facts={facts} />
+      <Notices f={f} />
+      {d !== undefined && (
+        <>
+          <EntryChanges d={d} facts={changed} />
+          {readsReach(d) && <Reach draft={d.id} n={f.n} />}
+          {stateOf(d) === "open" && <SharedNames draft={d} seeChange={f.seeChange} />}
+        </>
+      )}
+    </>
+  );
+}
+
+// The Publish step: Adopt these machines, the pins, Publish this draft and, last, Discard this draft. They stay on one page because
+// they write under one ETag of the draft: the flow that is running holds the other, and the one guard they share needs one mount.
+function PublishView({ f }: { f: Frame }) {
+  const { d, id, n, epoch, unshown, written, seeChange } = f;
+  const facts = usePublishedFacts(d, n);
+  const { unadopted, adoptionKnown } = facts;
+  const state = d === undefined ? undefined : stateOf(d);
+  const open = state === "open";
+  const imports = d !== undefined && holdsImports(d);
+  const handedOver = handedOverOf(d);
+  // The publish panel stays from the press on: a re-read that reports the draft published must not unmount it while it watches.
+  const [here, setHere] = useState(false);
+  const pressed = useCallback(() => setHere(true), []);
   // A published draft's machines that record nothing applied keep Adopt, with the reason. A press that started keeps the
   // panel and its lines to the end, also once publishing turned the draft published and the machines read adopted. The
   // button is off only where every machine was read and none is unadopted: a machine not read is not adopted, and a press
@@ -423,76 +581,42 @@ export function DraftItem({ id, start }: { id: string; start?: Target | undefine
   // stay off, with one sentence, until the server says it has ended (ginsys/bronzeward#1402); the draft is then read again.
   // Neither panel is offered before the list has answered once, and a list that cannot be read offers both.
   const listed = useRecordedPublication(id, n, written);
-  const stillHeld = state === "published" && unadopted !== undefined ? handedOver.filter((m) => unadopted.has(m)) : [];
+  const stillHeld = stillHeldOf(d, unadopted);
   const adopt = adopting ? handedOver : open ? (imports ? handedOver : []) : stillHeld;
   return (
-    <NoIdentifiers value>
-      <PageHead heading={d === undefined ? "Draft" : `Draft: ${draftName(d)}`} where={d === undefined ? inSection("/changes") : inCluster(d.cluster, "/changes")}>{d !== undefined && <DraftLines d={d} release={release} />}</PageHead>
-      {d !== undefined && state !== undefined && <StepsStrip steps={draftSteps(state, release, standings)} />}
-      {d !== undefined && <NextBar bar={draftBar(d, release, standings)} cluster={d.cluster} />}
-      {pending}
-      {/* That read failed, also when the page keeps the data read before (no answer): reading it
-          again keeps the editor, and lets Save and Remove send again. */}
-      {unshown && item.kind !== "loading" && <p><button type="button" onClick={() => reread((x) => x + 1)}>{READ_DRAFT_AGAIN}</button></p>}
+    <>
+      <Head f={f} facts={facts} />
+      <Notices f={f} />
       {d !== undefined && (
         <>
-          {state === "published" && <Panel title={WHAT_IT_DID}><WhatItDid release={release} standings={standings} /></Panel>}
-          <Panel
-            title={open || state === "other" ? ENTRIES_TITLE : ENTRIES_HELD}
-            actions={open ? (
-              <>
-                <Action label="Add fragment" variant="secondary" needs={["author"]} scope={{ cluster: d.cluster }} onClick={() => pick("fragment:")} />
-                <Action label="Add profile" variant="secondary" needs={["author"]} scope={{ cluster: d.cluster }} onClick={() => pick("profile:")} />
-                <Action label="Add assignment" variant="secondary" needs={["author"]} scope={{ cluster: d.cluster }} onClick={() => pick("assignment:")} />
-              </>
-            ) : undefined}
-          >
-            {open || state === "other" ? table : <details><summary>{d.entries.length === 1 ? "1 entry" : `${d.entries.length} entries`}</summary>{table}</details>}
-          </Panel>
-          {/* An editor stays mounted when a refresh reports the draft closed: the text typed in it and its leave warning must not vanish
-              with the draft's state. A pane can be opened only on an open draft; each editor shows a closed draft read only. */}
-          {selected !== undefined && selected.startsWith("fragment:") && (
-            <FragmentPane key={pane} draft={d} entry={entry} seeChange={seeChange} claim={claim} shown={!unshown} initial={initial} />
-          )}
-          {selected !== undefined && selected.startsWith("profile:") && (
-            <ProfilePane key={pane} draft={d} entry={entry} seeChange={seeChange} claim={claim} shown={!unshown} initial={initial} />
-          )}
-          {selected !== undefined && selected.startsWith("assignment:") && (
-            <AssignmentPane key={pane} draft={d} entry={entry} seeChange={seeChange} claim={claim} shown={!unshown} initial={initial} />
-          )}
-          <EntryChanges d={d} facts={changed} />
-          {readsReach(d) && <Reach draft={d.id} n={n} />}
-          {open && <SharedNames draft={d} seeChange={seeChange} />}
           {!open && !adopting && stillHeld.length > 0 && <p data-testid="unadopted-reason">{adoptionKnown ? UNADOPTED_REASON : UNREAD_ADOPTION_REASON}</p>}
           {adopt.length > 0 && listed.answered && <Handover key={d.id} draft={d.id} cluster={d.cluster} publishScope={open ? publishScope(d) : { cluster: d.cluster }} machines={adopt} primary={open} eligible={(open || state === "published") && (open || !adoptionKnown || stillHeld.length > 0)} waiting={publishRunning ? ADOPT_WAITS_FOR_PUBLISH : listed.held ? PUBLICATION_UNFINISHED : undefined} take={guard.takeAdopt} running={guard.runAdopt} started={() => setAdopting(true)} etag={() => keptETag(d.id, epoch)} seeChange={() => showTheirChange(seeChange)} written={written} />}
           {open && <StalePins draft={d} n={n} seeChange={seeChange} waiting={unshown ? NOT_SENT_UNSHOWN : adoptRunning || publishRunning || !listed.answered || listed.held ? PIN_WAITS_FOR_RUN : undefined} />}
-          {(open || here) && listed.answered && <PublishPanel draft={d} primary={!imports} shown={!unshown} waiting={adoptRunning ? PUBLISH_WAITS_FOR_ADOPT : listed.held ? PUBLICATION_UNFINISHED : undefined}take={guard.takePublish} running={guard.runPublish} seeChange={seeChange} started={pressed} published={written} />}
+          {(open || here) && listed.answered && <PublishPanel draft={d} primary={!imports} shown={!unshown} waiting={adoptRunning ? PUBLISH_WAITS_FOR_ADOPT : listed.held ? PUBLICATION_UNFINISHED : undefined} take={guard.takePublish} running={guard.runPublish} seeChange={seeChange} started={pressed} published={written} />}
           {open && <DiscardDraft draft={d} written={written} seeChange={seeChange} />}
-          <Note
-            line={open ? `${firstSentence(DRAFT_NOTE)} ${lastSentence(DRAFT_NOTE_OPEN)}` : firstSentence(DRAFT_NOTE)}
-            parts={[DRAFT_NOTE, open && DRAFT_NOTE_OPEN, ((open && imports) || stillHeld.length > 0) && DRAFT_NOTE_START]}
-          />
+          {!open && !adopting && !here && stillHeld.length === 0 && <Status>{NOTHING_LEFT}</Status>}
         </>
       )}
-    </NoIdentifiers>
+    </>
   );
 }
 
 // One row of Entries (the layout design §2.5): the name, its kind, where it lives, what it changes, and one action. An adoption
 // has no editor, so its row says so. The button's name carries the entry, so a list of buttons is readable by name, and the
-// shared entry of a name is told from the cluster's own.
-function EntryRow({ e, moved, pressed, pick }: { e: Changed; moved: boolean; pressed: boolean; pick: (() => void) | undefined }) {
+// shared entry of a name is told from the cluster's own. Open is a link to the entry's own page (ginsys/bronzeward#1542).
+function EntryRow({ draft, e, moved, editable, machines }: { draft: string; e: Changed; moved: boolean; editable: boolean; machines: ReactNode }) {
   const { kind, name, shared } = useEntryParts(e);
   return (
     <tr>
       <th scope="row">{name}</th>
       <td>{kind}</td>
       <td>{shared ? SHARED_LIBRARY : THIS_CLUSTER_WHERE}</td>
+      {machines !== undefined && <td>{machines}</td>}
       <td>{change(e)}{moved && <>; <strong>{CHANGED_BY_ANOTHER}</strong></>}</td>
       <td className="action">
         {isAdoption(e)
           ? <span className="muted">{NO_EDITOR}</span>
-          : pick === undefined ? null : <button type="button" className="outline" aria-label={`Open ${kind} ${name}${shared ? ` (${SHARED_LIBRARY})` : ""}`} aria-pressed={pressed} onClick={pick}>Open</button>}
+          : !editable ? null : <Ref to={editLink(draft, { kind: e.kind, name: nameOf(e), shared })} button="outline" label={`Open ${kind} ${name}${shared ? ` (${SHARED_LIBRARY})` : ""}`}>Open</Ref>}
       </td>
     </tr>
   );
@@ -500,7 +624,7 @@ function EntryRow({ e, moved, pressed, pick }: { e: Changed; moved: boolean; pre
 
 // The row of a machine's imported configuration: one Open, a link to the page that shows its text on request. The draft page
 // mounts no protected document of its own, so it reads no text and shows no notice for it.
-function ImportRow({ machine, revision, open }: { machine: string; revision: string; open: boolean }) {
+function ImportRow({ machine, revision, open, machines }: { machine: string; revision: string; open: boolean; machines: ReactNode }) {
   const named = importedConfiguration(useMachineText(machine));
   // Only an open draft is still to be published: a closed one's entry is history, and its parent is rightly not the applied base any more.
   const read = useThinned(machine, revision);
@@ -510,6 +634,7 @@ function ImportRow({ machine, revision, open }: { machine: string; revision: str
       <th scope="row">{named}</th>
       <td>import</td>
       <td>{THIS_CLUSTER_WHERE}</td>
+      {machines !== undefined && <td>{machines}</td>}
       <td>
         {thinned === "plain" || thinned === undefined ? "nothing" : thinned === "unread" ? THINNED_NOT_READ : THINNED_ENTRY}
         {thinned === "moved" && <p><strong data-testid="thinned-moved">{THINNED_MOVED}</strong></p>}

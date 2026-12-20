@@ -984,6 +984,11 @@ The client never fetches the new ETag and repeats the write by itself, which wou
 other author's change unseen ([persistence and API §4.1](persistence-api.md#41-etags)). A
 fragment `document` is never in argv: `--file` or stdin.
 
+In the web console the draft page is a short list of entries, each with an **Open** link, and each entry's editor
+is a page of its own with "Back to the draft" at the top
+([ginsys/bronzeward#1542](https://github.com/ginsys/bronzeward/issues/1542)). What the draft changes and its shared
+names are on its Change step, and Adopt these machines, Publish and Discard on its Publish step.
+
 The web editor edits an assignment as lists. The machine is the entry's key. The list of profile
 names and the list of each layer's fragment names are ordered, and the keyboard moves a row. An
 assignment stores names, so a later save of a profile or fragment changes what the machine
@@ -1106,8 +1111,9 @@ renders nothing (G5): the configuration still appears only after publication. In
 the revision this cluster composes for it (the draft's own entry, its adoption or shared edit, the cluster's own head,
 then the revision it adopted); with `--library` it pins the shared fragment's revision, the draft's shared edit first.
 
-The web editor shows the same: a fragment or profile list marks the shared ones, a draft page lists each adoption
-and each shared entry with the machines it reaches here and the other clusters it leaves unchanged, and a shared
+The web editor shows the same: a fragment or profile list marks the shared ones, a draft's Entries list names the
+machines each entry reaches, its Change step lists each adoption and each shared entry with the machines it reaches here
+and the other clusters it leaves unchanged, and a shared
 fragment's page lists every cluster with the revision it is on and which are behind. A cluster is never moved from
 that page: adopting is a draft entry of that cluster.
 

@@ -6,6 +6,7 @@
 
 import { Fragment, type ReactNode, useEffect, useReducer, useRef, useState } from "react";
 import type { components } from "./api/v1";
+import type { DraftPage } from "./draft-paths.ts";
 import { DraftItem, EntryName, forgetETag, isAdoption, isChange, keptETag, keyOf, NO_ETAG, publishScope, showTheirChange, WriteResult } from "./drafts.tsx";
 import { startsNew, unsaved, useSend, useWrites } from "./forms.tsx";
 import { settledReads, watchView } from "./imports.tsx";
@@ -304,9 +305,10 @@ export function PublishPanel({ draft, primary, shown, waiting, take, running, se
   );
 }
 
-// /publications/new?draft=<id>: the draft's page, which carries the publish panel. Keyed by the draft so a move to another
+// /publications/new?draft=<id>: the draft's Publish step, which carries the publish panel. Keyed by the draft so a move to another
 // keeps none of the last one's reads or ETag.
+const PUBLISH_STEP: DraftPage = { is: "publish" };
 export function PublishDraft({ query }: { query: string }) {
   const draft = new URLSearchParams(query).get("draft") ?? "";
-  return draft === "" ? <Status testid="no-draft">{NO_DRAFT}</Status> : <DraftItem key={draft} id={draft} />;
+  return draft === "" ? <Status testid="no-draft">{NO_DRAFT}</Status> : <DraftItem key={draft} id={draft} page={PUBLISH_STEP} />;
 }

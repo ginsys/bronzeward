@@ -510,13 +510,16 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 ### 5.9 One draft: `/drafts/{id}`
 
 - **Who:** an author collecting a change; a publisher; anyone asking "is this done?"
-- **Open:** state "Open, not published"; the draft's four steps; the next step, "Read what this draft changes, then
-  publish it at the end of the list"; Entries, each with its name, kind, which machines it reaches and **its
-  difference against the published text** (an imported configuration's only as below); **Pins this draft leaves
-  behind**, only where a fragment the draft saves is pinned at an older revision by a cluster profile; **Publish this
-  draft** (publisher) after the last entry; Shared names;
-  Discard last. An entry another publication changed since says so
-  ([ginsys/bronzeward#1355](https://github.com/ginsys/bronzeward/issues/1355)).
+- **Open:** state "Open, not published"; the draft's four steps, whose first two are links to their pages; the next
+  step, "Read what this draft changes on the Change step, then publish it on the Publish step"; Entries, a short list
+  with each entry's name, kind, where, which machines it reaches and what it changes, and one **Open** link to the
+  entry's own page. The rest is a page of its own, each with "Back to the draft" at the top
+  ([ginsys/bronzeward#1542](https://github.com/ginsys/bronzeward/issues/1542), below): each entry's editor; on the
+  Change step **its difference against the published text** (an imported configuration's only as below), the reach of
+  the shared entries and Shared names; on the Publish step Adopt these machines, **Pins this draft leaves behind**
+  (only where a fragment the draft saves is pinned at an older revision by a cluster profile), **Publish this draft**
+  (publisher) and, last, Discard. An entry another publication changed since says so
+  ([ginsys/bronzeward#1355](https://github.com/ginsys/bronzeward/issues/1355)), in its row.
 - **The difference** is made by the client, which holds both sides. The draft's side is the entry's `revision`, read
   as the editor reads it (`GET /fragment-revisions/{id}`, `web/src/drafts.tsx:1030-1036`). The published side is the
   head's current revision (`GET /fragments/{id}`, then its revision, as "Revert to base" does,
@@ -612,6 +615,31 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
     write conflict says "Someone changed this draft.", with no counter, and an entry that changed against its base says
     "changed": the base counter it compared is not a revision's number.
   - The "Rendered configuration" panel is gone: a machine's configuration exists only in a release.
+- **Pages of the draft** ([ginsys/bronzeward#1542](https://github.com/ginsys/bronzeward/issues/1542)). The draft page is
+  a short list; each entry editor and each step has its own address, so the leave guard, which compares addresses,
+  asks about unsaved text when a person moves between them, and each page starts with **Back to the draft**.
+  - `/drafts/{id}` is the list. Its Entries table reads Name, Kind, Where, **Machines**, What changes and an **Open**
+    link, an entry's row ending where its editor is not offered (an adoption). The Add fragment, Add profile and Add
+    assignment buttons go to the blank editor of that kind. The next step and the strip's first two steps link to
+    the pages below. A closed draft keeps the four columns it had, in "What it held".
+  - `/drafts/{id}/fragment`, `/profile` and `/assignment`, with the entry in the query (`name`, and `shared=1` for the
+    shared library; none for a new entry), hold one editor. The old `?edit=` address opens nothing. A draft that is no
+    longer open says so and opens no editor.
+  - `/drafts/{id}/change` holds "What this draft changes", the reach of the shared entries and Shared names.
+  - `/drafts/{id}/publish` holds Adopt these machines, the pins, Publish this draft and, last, Discard this draft.
+    They stay together because they write under one ETag of the draft and share one guard in one mount (above): a
+    page for each would let the two flows start side by side. `/publications/new` opens it. A published draft whose
+    machines are all adopted has nothing left to do there and says so.
+  - **Machines** comes from one read of `GET /drafts/{id}/impact` for an open draft: a fragment or profile entry names
+    the machines of the cluster it reaches (ten names, then "and n more") or "no machine of this cluster"; an
+    assignment or an import names its machine; an adoption says "not shown for an adoption", since the read serves
+    none. An entry that the read did not list, a read that failed and a read still pending say "not read", never an
+    empty cell. A draft that is not open makes no such read.
+  - Three texts say what they meant: an assignment the draft adds that selects nothing reads "This assignment selects no
+    profile and no fragment yet." (not the diff line "+no profiles or fragments selected"; a removal of published
+    selections keeps its diff); the empty Fragments and Profiles lists point to the page's own New fragment and New
+    profile buttons; and the choice of a draft is titled "choose the draft that collects this change", with the
+    sentence "A change is first collected in a draft. It takes effect only when that draft is published."
 
 ![An open draft](console-pages/new-draft-open-1280.webp)
 
@@ -623,8 +651,8 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 
 ### 5.10 Publishing: `/publications/new`
 
-- The confirmation and its progress move into the draft page as its next-step panel: read what publishing does, one
-  press, watch, end on the release. The address keeps working and opens the draft page with that panel. A refusal names
+- The confirmation and its progress move into the draft's Publish step as its panel: read what publishing does, one
+  press, watch, end on the release. The address keeps working and opens that step. A refusal names
   the entry and stays. **[model]** Built: a refusal for a profile's pin (the server names the profile and the pinned
   fragment revision) says what its own rule says, and no more. A cluster profile's pin that is not its fragment's
   revision after the draft reads "Profile <name> pins revision n of the fragment <name>, not the revision the draft

@@ -10,7 +10,7 @@ import { Panel } from "./layout.tsx";
 import { useSettled } from "./list.tsx";
 import { safeText } from "./safe.ts";
 import { StartChange } from "./start-change.tsx";
-import { ADOPTION_MOVED, CHANGE_IN_NEW_DRAFT, CLUSTER_MOVED, DIFFERENCE_NOT_READ, NAME_NOT_SHOWN, NO_ADOPTION_DIFFERENCE, NO_DIFFERENCE, NOT_FOLLOWED_SINCE, SANITIZED_NOTICE, SHARED_LIBRARY_PIN, SHARED_MOVED, SHARED_REMOVAL_MOVED, SINCE_NOT_READ,WHAT_IT_CHANGES } from "./words.ts";
+import { ADOPTION_MOVED, ASSIGNMENT_SELECTS_NOTHING, CHANGE_IN_NEW_DRAFT, CLUSTER_MOVED, DIFFERENCE_NOT_READ, NAME_NOT_SHOWN, NO_ADOPTION_DIFFERENCE, NO_DIFFERENCE, NOT_FOLLOWED_SINCE, SANITIZED_NOTICE, SHARED_LIBRARY_PIN, SHARED_MOVED, SHARED_REMOVAL_MOVED, SINCE_NOT_READ,WHAT_IT_CHANGES } from "./words.ts";
 
 type S = components["schemas"];
 type Head = { headRevision: number; revision: string | null };
@@ -78,11 +78,14 @@ export async function revisionText(kind: "fragment" | "profile" | "assignment", 
   const named = (n: string) => safeText(n) ?? NAME_NOT_SHOWN;
   const profiles = (r.profiles ?? []).map((n) => `profile ${named(n)}`);
   const layers = LAYERS.flatMap((layer) => ((r.fragments as Record<string, string[]>)[layer] ?? []).map((n) => `${layer} fragment ${named(n)}`));
-  return [...profiles, ...layers].join("\n") || "no profiles or fragments selected";
+  return [...profiles, ...layers].join("\n") || NOTHING_SELECTED;
 }
+/** The one line an assignment that selects nothing reads as: told apart from no revision, which reads as "". */
+const NOTHING_SELECTED = "no profiles or fragments selected";
 
-/** `difference` is undefined where a side was not read, "" where the two sides are alike. */
-export interface EntryFact { since: Since; difference: string | undefined }
+/** `difference` is undefined where a side was not read, "" where the two sides are alike. `selectsNothing` is set for an
+ *  assignment the draft adds that selects nothing, which is told in words and not as the one line it would add. */
+export interface EntryFact { since: Since; difference: string | undefined; selectsNothing?: true }
 
 /** The facts of every entry that changes something, of the draft as this read answered it: `d` is undefined while the
  *  draft is read again or that read failed, and facts of an earlier read are never shown. None for a closed one. */
@@ -132,7 +135,9 @@ export function useEntryChanges(d: S["DraftBody"] | undefined): ReadonlyMap<stri
       };
       const [was, is] = before === undefined ? [undefined, undefined] : await Promise.all([side(before), side(e.revision)]);
       const difference = was === undefined || is === undefined ? undefined : was === is ? "" : lineDiff(was, is);
-      return { since: since(e, head, use), difference };
+      // Nothing published and nothing selected: the line "+no profiles or fragments selected" is no change a person can read.
+      const selectsNothing = kind === "assignment" && !isAdoption(e) && was === "" && is === NOTHING_SELECTED;
+      return { since: since(e, head, use), difference, ...(selectsNothing && { selectsNothing: true as const }) };
     };
     const entries = d.entries.filter((e): e is Changed => e.kind !== "import-base");
     // One entry that cannot be worked out leaves the others theirs.
@@ -167,7 +172,8 @@ function EntryChange({ e, fact, draft, cluster }: { e: Changed; fact: EntryFact;
       {fact.since === "moved" && !shared && !isAdoption(e) && (
         <div className="start"><StartChange target={{ kind: e.kind, name: e.name ?? e.machine ?? "", shared: false }} cluster={cluster} except={draft} what={`Change ${kind} ${name} again`} label={CHANGE_IN_NEW_DRAFT} variant="secondary" /></div>
       )}
-      {fact.difference === undefined ? <p>{DIFFERENCE_NOT_READ}</p>
+      {fact.selectsNothing === true ? <p>{ASSIGNMENT_SELECTS_NOTHING}</p>
+        : fact.difference === undefined ? <p>{DIFFERENCE_NOT_READ}</p>
         : fact.difference === "" ? <p>{isAdoption(e) ? NO_ADOPTION_DIFFERENCE : NO_DIFFERENCE}</p>
         : <pre className="diff" tabIndex={0} aria-label={`Change of ${kind} ${name}`} {...(isFragment(e) && { "aria-describedby": NOTICE_ID })}>{fact.difference}</pre>}
     </div>

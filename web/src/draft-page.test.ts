@@ -5,6 +5,7 @@
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import type { DraftPage } from "./draft-paths.ts";
 import { DraftItem, keepETag, settledFragment } from "./drafts.tsx";
 import { unsaved, WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
@@ -66,11 +67,15 @@ const settle = (res: unknown, set: (r: unknown) => void, live: () => boolean, he
 };
 const undropped = () => () => true;
 const reads = (): Reads => ({ client, settle, undropped, view: "v", again: againN, regained: regainedN, go: () => {}, failure: () => "FAILED" }) as unknown as Reads;
-const shown = async (state = "published") => {
+// The draft's own page, and its Publish step (ginsys/bronzeward#1542), where Adopt, Publish and Discard are.
+const DRAFT_PAGE: DraftPage = { is: "draft" };
+const PUBLISH_STEP: DraftPage = { is: "publish" };
+const shownAt = async (state: string, page: DraftPage) => {
   served[`/drafts/${DRF}`] = draft(state);
-  await act(async () => void root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false }}, h(ReadsProvider, { value: reads() }, h(DraftItem, { id: DRF }))))));
+  await act(async () => void root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false }}, h(ReadsProvider, { value: reads() }, h(DraftItem, { id: DRF, page }))))));
   await act(async () => void (await new Promise((r) => setTimeout(r, 60))));
 };
+const shown = (state = "published") => shownAt(state, DRAFT_PAGE);
 const text = (testid: string) => box.querySelector(`[data-testid="${testid}"]`)?.textContent;
 const steps = () => [...box.querySelectorAll('[data-testid="draft-steps"] li')].map((l) => `${l.textContent!.replace(/^\S+ /, "")}:${l.getAttribute("aria-current") === "step" ? "current" : l.getAttribute("data-done") === "true" ? "done" : "other"}`);
 const button = (label: string) => [...box.querySelectorAll("button")].find((b) => b.textContent === label);
@@ -320,6 +325,7 @@ describe("a publication refused for a profile's pin", () => {
 });
 
 describe("Publish after a change the page has not shown yet", () => {
+  const shown = (state = "published") => shownAt(state, PUBLISH_STEP);
   const publish = () => button("Publish")!;
   test("a held re-read of the draft keeps Publish off, and the released one turns it on", async () => {
     await shown("open");
@@ -338,6 +344,7 @@ describe("Publish after a change the page has not shown yet", () => {
 });
 
 describe("Adopt on a published draft", () => {
+  const shown = (state = "published") => shownAt(state, PUBLISH_STEP);
   test("a machine of its imports with nothing applied keeps Adopt, with the reason; one applied does not", async () => {
     served["/machines/mch_a/position"] = stand("mch_a", { applied: null, pendingConvergence: true });
     await shown();
@@ -376,8 +383,10 @@ describe("Adopt on a published draft", () => {
     // The one machine of the draft's imports now answers nothing, and the other nine read applied.
     delete served["/machines/mch_a/position"];
     againN = 1;
-    await shown();
+    // The next-step bar is on the draft page; the Adopt panel is on the Publish step.
+    await shownAt("published", DRAFT_PAGE);
     expect(box.querySelector("[data-testid=next-step-bar]")!.textContent).toContain("The state of 1 machine was not read");
+    await shown();
     expect(box.querySelector('section[aria-label="Adopt these machines"]')).not.toBeNull();
     expect(button("Adopt these machines")!.disabled).toBe(false);
   });
@@ -409,7 +418,7 @@ describe("Adopt on a published draft", () => {
 describe("Adopt and Publish on an open draft hold each other", () => {
   const mount = async (writes: Writes) => {
     served[`/drafts/${DRF}`] = draft("open");
-    await act(async () => void root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: reads() }, h(DraftItem, { id: DRF }))))));
+    await act(async () => void root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: reads() }, h(DraftItem, { id: DRF, page: PUBLISH_STEP }))))));
     await act(async () => void (await new Promise((r) => setTimeout(r, 60))));
   };
   const publish = () => button("Publish")!;
@@ -554,7 +563,7 @@ describe("a publication the server still holds, on a page opened again", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   });
   afterEach(() => void vi.useRealTimers());
-  const render = () => act(async () => void root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: reads() }, h(DraftItem, { id: DRF }))))));
+  const render = () => act(async () => void root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: reads() }, h(DraftItem, { id: DRF, page: PUBLISH_STEP }))))));
   const mount = async (state = "open") => {
     served[`/drafts/${DRF}`] = draft(state);
     served[RUNNING] ??= none;
@@ -685,8 +694,9 @@ describe("a publication the server still holds, on a page opened again", () => {
     fails = () => false;
     served[RUNNING] = none;
     await later(WAIT_MS + 400);
-    // The page's read, and the one the comparison makes of that draft to see it is still the draft it compared.
-    expect(drafts()).toBe(before + 2);
+    // The page's read. The comparison of each entry with what is published (and the draft read it makes) belongs to the draft page and
+    // the Change step, which show the entries' changes; the Publish step shows none and makes no second read (ginsys/bronzeward#1542).
+    expect(drafts()).toBe(before + 1);
   });
   // A scan that is slower than the poll must not be replaced by the next: a replaced scan never answers, so the hold would never end.
   test("the next scan starts after the last one has settled, never beside it", async () => {
@@ -740,18 +750,17 @@ describe("an editor with typed text when the draft closes", () => {
   const profile = { kind: "profile", name: "edge", layer: "role", revision: "prv_a", head: null, base: null };
   const assignment = { kind: "assignment", machine: "mch_a", name: null, revision: "asr_a", head: null, base: null };
   const headings = () => [...box.querySelectorAll("h2, h3")].map((e) => e.textContent);
-  for (const [kind, entry] of [["profile", profile], ["assignment", assignment]] as const) {
+  // The editor's own page: the address names the entry (an assignment's name is its machine), as Open's link does.
+  const editorPage = (kind: "fragment" | "profile" | "assignment", name: string): DraftPage => ({ is: "entry", target: { kind, name, shared: false } });
+  for (const [kind, entry, name] of [["profile", profile, "edge"], ["assignment", assignment, "mch_a"]] as const) {
     test(`the ${kind} editor stays mounted when a refresh reports the draft published`, async () => {
       served[`/drafts/${DRF}`] = draft("open", [entry]);
       served["/fragments"] = { items: [], next: undefined };
       served["/profiles"] = { items: [], next: undefined };
       served["/machines"] = { items: [], next: undefined };
-      await act(async () => void root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: reads() }, h(DraftItem, { id: DRF }))))));
+      await act(async () => void root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: reads() }, h(DraftItem, { id: DRF, page: editorPage(kind, name) }))))));
       await pause();
-      const before = headings();
-      await act(async () => void (button("Open") as HTMLButtonElement).click());
-      await pause();
-      const opened = headings().filter((x) => !before.includes(x));
+      const opened = headings().filter((x) => x !== "Draft: onboard office");
       expect(opened.length).toBeGreaterThan(0);
       served[`/drafts/${DRF}`] = draft("published", [entry]);
       await act(async () => settledFragment(DRF, () => undefined)({ kind: "done", status: 200, data: {}, replayed: false } as never, {} as never));
@@ -763,9 +772,7 @@ describe("an editor with typed text when the draft closes", () => {
     test(`stays mounted, keeps its text and its leave warning when a refresh reports the draft ${closed}`, async () => {
       served[`/drafts/${DRF}`] = draft("open", [fragment]);
       served["/fragments"] = { items: [], next: undefined };
-      await act(async () => void root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: reads() }, h(DraftItem, { id: DRF }))))));
-      await pause();
-      await act(async () => void (button("Open") as HTMLButtonElement).click());
+      await act(async () => void root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: reads() }, h(DraftItem, { id: DRF, page: editorPage("fragment", "ntp") }))))));
       await pause();
       const editor = box.querySelector("textarea") as HTMLTextAreaElement;
       expect(editor).not.toBeNull();
@@ -775,7 +782,8 @@ describe("an editor with typed text when the draft closes", () => {
       served[`/drafts/${DRF}`] = draft(closed, [fragment]);
       await act(async () => settledFragment(DRF, () => undefined)({ kind: "done", status: 200, data: {}, replayed: false } as never, {} as never));
       await pause();
-      expect(text("draft-state")).not.toContain("Open");
+      // The editor's page carries no state line: the draft's closing is not said there, and the editor is neither replaced nor unmounted.
+      expect(text("editor-closed")).toBeUndefined();
       expect(box.querySelector("textarea")).toBe(editor);
       expect((box.querySelector("textarea") as HTMLTextAreaElement).value).toBe("server pool.ntp.org iburst");
       expect(unsaved.size).toBeGreaterThan(0);

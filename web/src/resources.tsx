@@ -15,7 +15,8 @@ import { CreateDraft, DraftItem, Drafts } from "./drafts.tsx";
 import { ReleaseItem, ReleaseList } from "./release-page.tsx";
 
 export { ReleaseItem };
-import { StartChange, targetOf } from "./start-change.tsx";
+import { draftRoute } from "./draft-paths.ts";
+import { StartChange } from "./start-change.tsx";
 import { DriftItem, driftId } from "./drift.tsx";
 import { RecoveryOperation, recoveryOperationId } from "./recovery-operation.tsx";
 import { CancelPlan, FrozenLine, PlanNew, PlanState, PROPOSED, takeFresh } from "./plan.tsx";
@@ -57,7 +58,7 @@ import { nextCell } from "./import-state.ts";
 import { inCluster, inSection, MachineWhere, objectLink } from "./where.tsx";
 import {
   AUDIT_NOTE, BUILT_FROM, CHANGES_NOTE, DEPENDENCIES_NOTE, DEPENDENCY_NOTE, DIFFERS_IN_FORM_ONLY, DRAFTS_AND_RELEASES, FRAGMENTS_AND_PROFILES, IMPORTED_NOTE, IMPORTS_NOTE, OPEN_A_MACHINE, OPERATION_NOTE, OPERATIONS_NOTE, PLAN_NOTE,
-  NAME_NOT_SHOWN, NO_ACTS, NO_DEPENDENCIES, NO_OPERATIONS, noSourcesEnd, noSourcesStart, PLANS_NOTE, PLANS_NOTE_END, RELEASE_NOTE, revisionNote, revisionWords, SOURCES_NOTE, sourceNote, THE_MACHINE, VIA_WORDS,
+  NAME_NOT_SHOWN, NO_ACTS, NO_DEPENDENCIES, NO_OPERATIONS, noSources, PLANS_NOTE, PLANS_NOTE_END, RELEASE_NOTE, revisionNote, revisionWords, SOURCES_NOTE, sourceNote, THE_MACHINE, VIA_WORDS,
   SANITIZED_NOTICE,
 } from "./words.ts";
 
@@ -257,9 +258,7 @@ const lastPass = (l: Listed<unknown>) => {
 
 // An empty list of fragments or profiles says why, and where one is added: an import makes an imported configuration
 // per machine, never a fragment or a profile.
-const NoSources = ({ kind }: { kind: "fragment" | "profile" }) => (
-  <>{noSourcesStart(kind)} <Ref to="/changes">{DRAFTS_AND_RELEASES}</Ref> {noSourcesEnd(kind)}</>
-);
+const NoSources = ({ kind }: { kind: "fragment" | "profile" }) => <>{noSources(kind)}</>;
 
 // Edit on a fragment's, profile's or assignment's page (ginsys/bronzeward#1355): a removed one has no text to start from.
 function EditSource({ kind, s, opened }: { kind: Kind; s: Source; opened: boolean }) {
@@ -794,6 +793,10 @@ export function view(path: string, query: string, go: (to: string) => void): Rea
   if (rules !== undefined) return <RuleList key={path} id={rules} query={query} go={go} />;
   const sharing = proposalsId(path);
   if (sharing !== undefined) return <ProposalsPage key={path} id={sharing} />;
+  // A draft's pages (ginsys/bronzeward#1542), keyed by the whole address: a move to another page or draft keeps none of the last one's
+  // reads, ETag or editor text (ginsys/bronzeward#517 H2).
+  const draft = draftRoute(path, query);
+  if (draft !== undefined) return <DraftItem key={`${path}?${query}`} id={draft.draft} page={draft.page} />;
   const [, kind, id] = /^\/([a-z-]+)(?:\/([^/]+))?$/.exec(path === "/" ? "/clusters" : path) ?? [];
   const source = /^(fragment|profile|assignment)s$/.exec(kind ?? "")?.[1] as Kind | undefined;
   const revision = /^(fragment|profile|assignment)-revisions$/.exec(kind ?? "")?.[1] as Kind | undefined;
@@ -827,7 +830,7 @@ export function view(path: string, query: string, go: (to: string) => void): Rea
   // A draft's page is keyed by its id: a move to another draft keeps none of the last one's reads,
   // ETag or editor text (ginsys/bronzeward#517 H2).
   const items: Record<string, () => ReactNode> = {
-    machines: () => <MachineItem id={id} />, clusters: () => <ClusterItem key={id} id={id} />, releases: () => <ReleaseItem id={id} />, drafts: () => <DraftItem key={id} id={id} start={targetOf(query)} />,
+    machines: () => <MachineItem id={id} />, clusters: () => <ClusterItem key={id} id={id} />, releases: () => <ReleaseItem id={id} />, drafts: () => <DraftItem key={id} id={id} />,
     plans: () => <PlanItem key={id} id={id} />, operations: () => <OperationItem id={id} />, dependencies: () => <DependencyItem id={id} />,
     ingestions: () => <IngestionItem id={id} />, "import-base-revisions": () => <ImportBaseItem id={id} />, rules: () => <RuleItem key={id} id={id} />,
     grants: () => <GrantItem key={id} id={id} />, deletions: () => <DeletionItem key={id} id={id} />,

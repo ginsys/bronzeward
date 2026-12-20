@@ -3580,7 +3580,7 @@ outcome line, and under it the next step an operator can take, from the steps of
    pair says "this command has no description of it". `operation watch` prints the same outcome lines.
 
 **A11. One button adopts a draft's machines (client rule, no API change).**
-The web client's draft page offers "Adopt these machines" for a draft that holds an import base
+The web client's draft Publish step offers "Adopt these machines" for a draft that holds an import base
 ([#1066](https://github.com/ginsys/bronzeward/issues/1066)).
 
 1. It has no route of its own. For each machine of the draft with no assignment entry in it and no assignment head it
