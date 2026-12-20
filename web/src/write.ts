@@ -34,6 +34,10 @@ export interface WriteSpec {
   // Called with each outcome the write settles on, a [Repeat exactly]'s included, whether or not
   // the view that sent it is still shown: a draft's ETag is kept from it (§8.3, #339).
   settled?: (o: Outcome, w: Write) => void;
+  // A sentence naming what the write was for, while the view that sent it is gone and can no longer show its answer; undefined
+  // while that view is shown. Asked when the write settles and when its notice is drawn: a write that settles on anything but a
+  // success while it names itself keeps its notice until dismissed, as one a notice showed before it settled, and the notice says it.
+  about?: () => string | undefined;
   // Called once, when the write can no longer be repeated and the layer has dropped its body
   // (§11.2 item 6, #653): an owner that kept its own copy of the protected input drops it here.
   released?: (w: Write) => void;
@@ -275,7 +279,7 @@ export class Writes {
       const o: Outcome = r.kind === "unknown" && w.aside !== undefined ? { kind: "set-aside", why: w.aside, ambiguous: true, problem: r.problem } : r;
       if (o.kind === "unknown") w.ambiguous = true;
       // Each state the notice shows while the run is in flight (see forms.tsx WriteNotices).
-      const shown = repeat || w.doubt !== undefined || w.aside !== undefined;
+      const shown = repeat || w.doubt !== undefined || w.aside !== undefined || (o.kind !== "done" && w.spec.about?.() !== undefined);
       w.outcome = o;
       w.repeating = undefined;
       w.doubt = undefined;

@@ -5,11 +5,13 @@
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { Approvals } from "./approvals.tsx";
+import { Approvals, startAbout } from "./approvals.tsx";
 import { refusedPlans, STRINGS } from "./approvals.ts";
-import { WritesProvider } from "./forms.tsx";
+import { WriteNotices, WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
+import type { Client } from "./request.ts";
 import { ShellContext } from "./shell.tsx";
+import { THE_MACHINE } from "./words.ts";
 import { WINDOW_PARTIAL } from "./window.ts";
 import { type Write, Writes } from "./write.ts";
 
@@ -45,7 +47,16 @@ describe("the approvals page", () => {
   let served: number | undefined;
   // When set, the apply starts wait for it.
   let startGate: Promise<void> | undefined;
+  // The names the machines read answers with, by identifier; a machine not named here has no read.
+  let machineNames: Record<string, string>;
+  // When set, the starts go through the real write layer and a client that answers each with `startAnswer` (undefined: no answer
+  // at all), so the notices the layer keeps can be read; the approval is always answered by the outcome given to `mount`.
+  let realStarts: boolean;
+  let startAnswer: unknown;
   beforeEach(() => {
+    machineNames = {};
+    realStarts = false;
+    startAnswer = undefined;
     startGate = undefined;
     lastWrite = undefined;
     served = undefined;
@@ -60,17 +71,31 @@ describe("the approvals page", () => {
 
   const mount = async (outcome: (path: string, body: unknown) => unknown, clusters?: Map<string, string[]>, items: unknown[] = PLANS) => {
     const reads = {
-      client: { read: vi.fn(async (path: string) => (path.startsWith("/plans") ? { kind: "ok", data: { items }, etag: '"1"' } : { kind: "refused", status: 404, problem: null })) },
+      client: {
+        read: vi.fn(async (path: string) => {
+          if (path.startsWith("/plans")) return { kind: "ok", data: { items }, etag: '"1"' };
+          const named = machineNames[path.replace("/machines/", "")];
+          return path.startsWith("/machines/") && named !== undefined ? { kind: "ok", data: { id: path.slice(10), name: named }, etag: '"1"' } : { kind: "refused", status: 404, problem: null };
+        }),
+      },
       settle: (res: unknown, set: (r: unknown) => void, live: () => boolean) => (live() && set(res), true),
       undropped: () => () => true,
       view: "", again: 0, regained: 0, go: () => {}, failure: () => null,
     } as unknown as Reads;
-    const writes = new Writes(() => "p");
+    const writes = new Writes(() => "p", async () => {});
     pageWrites = writes;
     const sent: { path: string; body: unknown }[] = [];
+    const real = writes.submit.bind(writes);
+    if (realStarts) {
+      writes.client = {
+        currentEpoch: "e1",
+        attempt: async (_m: string, path: string) => (path === "/identity" ? { status: 200, headers: new Headers({ "Bronzeward-Epoch": "e1" }), data: {} } : startAnswer),
+      } as unknown as Client;
+    }
     vi.spyOn(writes, "submit").mockImplementation(async (w) => {
       lastWrite = w;
       sent.push({ path: w.spec.path, body: w.spec.body });
+      if (realStarts && w.spec.path.endsWith("/apply-starts")) return real(w);
       w.outcome = outcome(w.spec.path, w.spec.body) as typeof w.outcome;
       // As the real writes do, tell the write's owner each outcome it settles on, before the submit returns.
       w.spec.settled?.(w.outcome!, w);
@@ -204,6 +229,98 @@ describe("the approvals page", () => {
       approval.spec.settled?.(approval.outcome, approval);
     });
     expect(sent.map((s) => s.path)).toEqual(["/approvals", "/plans/pln_a1/apply-starts", "/plans/pln_b1/apply-starts"]);
+  });
+
+  // ginsys/bronzeward#1530: a start the page is gone from cannot be answered on the page, so the shell's notice carries the answer.
+  describe("a start answered after the page was left", () => {
+    const conflict = { type: "urn:bronzeward:problem:conflict", title: "Conflict", status: 409, detail: "the window ends in the past", instance: "req-9" };
+    const lost = (path: string) => (path === "/approvals" ? { kind: "unknown", why: "the answer was lost", problem: null } : { kind: "done", status: 201, data: {}, replayed: false });
+    // The shell's notices, rendered apart from the page as the shell renders them in its header.
+    const notices = async () => {
+      const bar = document.createElement("div");
+      document.body.append(bar);
+      const r = createRoot(bar);
+      await act(async () => r.render(h(WritesProvider, { value: pageWrites }, h(ShellContext, { value: { roles: ["warden"], offline: false } as never }, h(WriteNotices, { go: () => {} })))));
+      const text = bar.textContent ?? "";
+      await act(async () => r.unmount());
+      bar.remove();
+      return text;
+    };
+    // The approval is lost, the page is left, and the repeat settles it: its start is sent from nowhere on screen.
+    const leaveAndRepeat = async () => {
+      await tick("pln_a1");
+      await alsoStart();
+      await press("Approve 1 plan");
+      const approval = lastWrite!;
+      await act(async () => root.unmount());
+      root = createRoot(box);
+      await act(async () => {
+        approval.outcome = { kind: "done", status: 201, data: approved(["pln_a1"]), replayed: true };
+        approval.spec.settled?.(approval.outcome, approval);
+      });
+      await act(async () => void (await new Promise((r) => setTimeout(r, 40))));
+    };
+
+    test("a start refused shows a notice that names the plan and the refusal", async () => {
+      machineNames = { mch_a1: "cp1" };
+      realStarts = true;
+      startAnswer = { status: 409, headers: new Headers(), data: conflict };
+      await mount(lost);
+      await leaveAndRepeat();
+      expect(lastWrite!.spec.path).toBe("/plans/pln_a1/apply-starts");
+      expect(pageWrites.notices).toEqual([lastWrite]);
+      const text = await notices();
+      expect(text).toContain(startAbout("cp1"));
+      expect(text).toContain("Not saved. This is in a state that does not allow the change.");
+      expect(text).toContain("The server says: the window ends in the past.");
+      expect(text).toContain("Show current state");
+    });
+
+    test("a start left unknown shows the notice with the plan named", async () => {
+      machineNames = { mch_a1: "cp1" };
+      realStarts = true;
+      startAnswer = undefined;
+      await mount(lost);
+      await leaveAndRepeat();
+      expect(pageWrites.notices).toEqual([lastWrite]);
+      const text = await notices();
+      expect(text).toContain(startAbout("cp1"));
+      expect(text).toContain("Check the current state before you do it again.");
+    });
+
+    test("a machine whose read gave no name is called the machine, never by its identifier", async () => {
+      realStarts = true;
+      startAnswer = { status: 409, headers: new Headers(), data: conflict };
+      await mount(lost);
+      await leaveAndRepeat();
+      const text = await notices();
+      expect(text).toContain(startAbout(THE_MACHINE));
+      expect(text).not.toContain("mch_a1");
+    });
+
+    test("a start that was done shows no notice", async () => {
+      realStarts = true;
+      startAnswer = { status: 201, headers: new Headers({ "Bronzeward-Epoch": "e1" }), data: { plan: "pln_a1", window: null } };
+      await mount(lost);
+      await leaveAndRepeat();
+      expect(lastWrite!.spec.path).toBe("/plans/pln_a1/apply-starts");
+      expect(pageWrites.notices).toEqual([]);
+    });
+
+    // The control: the page still shown answers the start itself, and the shell says nothing more.
+    test("a start refused while the page is still shown is read on the page, with no notice", async () => {
+      machineNames = { mch_a1: "cp1" };
+      realStarts = true;
+      startAnswer = { status: 409, headers: new Headers(), data: conflict };
+      await mount(done);
+      await tick("pln_a1");
+      await alsoStart();
+      await press("Approve 1 plan");
+      expect(lastWrite!.spec.path).toBe("/plans/pln_a1/apply-starts");
+      expect(box.querySelector('[data-testid="approval-starts"]')!.textContent).toContain("the window ends in the past");
+      expect(pageWrites.notices).toEqual([]);
+      expect(await notices()).toBe("");
+    });
   });
 
   // The repeat settles while the page is shown and its first start is slow: the page is busy until the starts are sent, so a second act

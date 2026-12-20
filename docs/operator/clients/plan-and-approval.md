@@ -259,6 +259,7 @@ window (a send begun just before the end can finish after it), and press
 when the server refused, each plan it refused and that none was approved. A window the fields do not
 make (one end only, an end not after the start, or a time the clocks skip) is refused before the act, so nothing is approved.
 A window the server refuses (an end in the past or after a plan's expiry) shows per plan after the approval, which stands: start it again with a window that holds.
+If you leave the page (for example while a lost answer to the approval is repeated) and a start is then refused or left unknown, the refusal shows as a notice at the top of every page instead, naming the plan by its machine, until you dismiss it. **Show current state** opens the plan, where you can start it again.
 After an act the plans it approved leave the list, so a later act cannot tick one again. One act
 takes at most 200 plans: with more ticked, the button stays off and the page says so.
 

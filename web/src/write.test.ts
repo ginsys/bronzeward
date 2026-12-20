@@ -961,6 +961,56 @@ describe("an unknown or set-aside outcome keeps the problem of the answer behind
   });
 });
 
+// A write whose form may be gone when it settles (ginsys/bronzeward#1530): its spec's `about` says so, with a sentence naming it.
+describe("a write whose form may be gone (spec.about)", () => {
+  const start = (about?: () => string | undefined) =>
+    new Write({ method: "POST", path: "/plans/pln_a1/apply-starts", body: {}, resource: "/plans/pln_a1", ...(about !== undefined && { about }) });
+  const refused = () => problem(409, "conflict", { detail: "the window ends in the past" });
+
+  test("a refusal that settles while `about` names the write is kept until dismissed", async () => {
+    const p = page([refused()]);
+    const w = start(() => "ABOUT");
+    expect(await p.writes.submit(w)).toMatchObject({ kind: "refused", status: 409 });
+    expect(w.kept).toBe(true);
+    expect(p.writes.notices).toEqual([w]);
+    p.writes.dismiss(w);
+    expect(p.writes.notices).toEqual([]);
+  });
+
+  test("an answer of 503 that committed nothing is kept the same way", async () => {
+    const p = page(Array.from({ length: BACKOFF.length + 1 }, () => problem(503, "dependency-unavailable")));
+    const w = start(() => "ABOUT");
+    expect(await p.writes.submit(w)).toMatchObject({ kind: "not-done" });
+    expect(p.writes.notices).toEqual([w]);
+  });
+
+  test("with `about` naming nothing (the form still shown), or no `about`, a refusal is dropped as it always was", async () => {
+    for (const w of [start(() => undefined), start()]) {
+      const p = page([refused()]);
+      expect(await p.writes.submit(w)).toMatchObject({ kind: "refused", status: 409 });
+      expect(w.kept).toBe(false);
+      expect(p.writes.notices).toEqual([]);
+    }
+  });
+
+  test("a success is not kept, whatever `about` says", async () => {
+    const p = page([created({ plan: "pln_a1" })]);
+    const w = start(() => "ABOUT");
+    expect(await p.writes.submit(w)).toMatchObject({ kind: "done" });
+    expect(p.writes.notices).toEqual([]);
+  });
+
+  test("`about` is asked when the write settles, so a page left while the write was in flight counts", async () => {
+    const p = page([refused()]);
+    let shown = true;
+    const w = start(() => (shown ? undefined : "ABOUT"));
+    const sending = p.writes.submit(w);
+    shown = false;
+    await sending;
+    expect(p.writes.notices).toEqual([w]);
+  });
+});
+
 describe("a body that never ends does not hold a write", () => {
   const stalled = (status: number, type: string, epoch: string | null = EPOCH) =>
     new Response(new ReadableStream({ start: () => {} }), { status, headers: { "Content-Type": type, ...(epoch === null ? {} : { "Bronzeward-Epoch": epoch }) } });
