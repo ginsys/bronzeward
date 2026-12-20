@@ -207,7 +207,8 @@ answers with each plan it refused, and the command prints one line for each: the
 and, where the answer gives them, its cluster and machine (only for a plan you may read) and the
 state it reads as. Nothing is half done. Run the command again after
 you read that plan. If the answer was lost, the line the command prints to repeat the act names the
-plans it sent, also when you chose them with `--all` or `--cluster`. Run as printed, it sends those
+plans it sent, also when you chose them with `--all` or `--cluster`, and carries `--together`, which
+keeps an act of one plan on the route of acts. Run as printed, it sends those
 plans again although they may read approved by now, and the server answers from its record, or
 refuses (`idempotency-key-reused`) when the list is not the one the key was used for; read
 `plan show <plan>` for each plan, then run the command again.
