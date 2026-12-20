@@ -162,7 +162,13 @@ export function Approvals(): ReactNode {
     setStarts([]);
     const w = new Write({
       method: "POST", path: "/approvals", body: { plans: ids }, resource: "/plans", ...(shownAt.current !== undefined && { epoch: shownAt.current }),
-      settled: (o) => void (o.kind === "done" && todo.length > 0 && begin()),
+      // A repeat that settles after the press returned starts the applies on the page that is still shown: busy until they are sent, so
+      // no second act overlaps them and none of them is listed under it.
+      settled: (o) => {
+        if (o.kind !== "done" || todo.length === 0) return;
+        if (live.current) setBusy(true);
+        void begin().then(() => live.current && setBusy(false));
+      },
     });
     setApproval(w);
     await writes.submit(w);
