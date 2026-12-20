@@ -12,11 +12,33 @@ import (
 
 // windowFlags are the --from and --until of a start of an apply (ginsys/bronzeward#1514): both or neither.
 // Neither means now, as before.
-type windowFlags struct{ from, until string }
+// A flag given with an empty value is given, and is refused as no time: it never reads as an absent flag.
+type windowFlags struct {
+	from, until       string
+	fromSet, untilSet bool
+}
+
+// flagSeen is a string flag that remembers it was set, whatever its value.
+type flagSeen struct {
+	value *string
+	set   *bool
+}
+
+func (g flagSeen) String() string {
+	if g.value == nil {
+		return ""
+	}
+	return *g.value
+}
+
+func (g flagSeen) Set(s string) error {
+	*g.value, *g.set = s, true
+	return nil
+}
 
 func (w *windowFlags) flags(fs *flag.FlagSet) {
-	fs.StringVar(&w.from, "from", "", "")
-	fs.StringVar(&w.until, "until", "", "")
+	fs.Var(flagSeen{&w.from, &w.fromSet}, "from", "")
+	fs.Var(flagSeen{&w.until, &w.untilSet}, "until", "")
 }
 
 // whenLayouts are the two forms of a time: RFC 3339, whose offset is its own, and a date and time of day in
@@ -37,10 +59,11 @@ func parseWhen(flagName, s string) (time.Time, error) {
 // without the other and an end that is not after the start; the server's own refusals (an end in the past or
 // after the plan expires) are not guessed here.
 func (w *windowFlags) window() (*apitypes.ApplyWindowInput, error) {
-	if w.from == "" && w.until == "" {
+	hasFrom, hasUntil := w.fromSet || w.from != "", w.untilSet || w.until != ""
+	if !hasFrom && !hasUntil {
 		return nil, nil
 	}
-	if w.from == "" || w.until == "" {
+	if !hasFrom || !hasUntil {
 		return nil, usageError{fmt.Errorf("--from and --until are given together, or neither for now; nothing was sent")}
 	}
 	from, err := parseWhen("from", w.from)
@@ -54,25 +77,65 @@ func (w *windowFlags) window() (*apitypes.ApplyWindowInput, error) {
 	if !until.After(from) {
 		return nil, usageError{fmt.Errorf("--until must be after --from; nothing was sent")}
 	}
-	return &apitypes.ApplyWindowInput{From: from.UTC(), Until: until.UTC()}, nil
+	win := &apitypes.ApplyWindowInput{From: from.UTC(), Until: until.UTC()}
+	// An instant JSON cannot write (a year past 9999 in UTC) is refused here, before anything is sent.
+	if _, err := startBody(win); err != nil {
+		return nil, usageError{fmt.Errorf("the window cannot be written as a request: %v; nothing was sent", err)}
+	}
+	return win, nil
+}
+
+// windowRevision is the API revision that takes a window on an apply start. A client's minimum is lower, so a window
+// goes only to a server that serves it (client contracts §7 item 1).
+const windowRevision = 45
+
+// needsWindow is the revision a start with this window needs: none for a start now.
+func needsWindow(win *apitypes.ApplyWindowInput) int {
+	if win == nil {
+		return 0
+	}
+	return windowRevision
+}
+
+// windowServed refuses a window on a server below windowRevision, from the revision GET /server last showed.
+func windowServed(c *client.Client, win *apitypes.ApplyWindowInput) error {
+	if n := needsWindow(win); n > c.Revision {
+		return usageError{fmt.Errorf("the server serves API revision %d; a window on the start of an apply needs revision %d or later; nothing was sent", c.Revision, n)}
+	}
+	return nil
 }
 
 // startBody is the body of POST /plans/{id}/apply-starts for a window, {} for none.
-func startBody(win *apitypes.ApplyWindowInput) []byte {
+func startBody(win *apitypes.ApplyWindowInput) ([]byte, error) {
 	if win == nil {
-		return []byte("{}")
+		return []byte("{}"), nil
 	}
-	b, err := json.Marshal(apitypes.ApplyStartInput{Window: win})
-	if err != nil {
-		return []byte("{}")
+	return json.Marshal(apitypes.ApplyStartInput{Window: win})
+}
+
+// startWords are the window's flags as a repeat line carries them, so that a repeated start has the same window and
+// never starts the plan at once. Both ends are written in UTC, which names the instant exactly.
+func startWords(win *apitypes.ApplyWindowInput) []word {
+	if win == nil {
+		return nil
 	}
-	return b
+	return []word{
+		{"from", []string{"--from", win.From.UTC().Format(time.RFC3339Nano)}},
+		{"until", []string{"--until", win.Until.UTC().Format(time.RFC3339Nano)}},
+	}
 }
 
 // whenWords is an instant in this machine's time zone and in UTC, so that a person who typed local time reads
-// what was understood.
+// what was understood. Seconds are shown where the instant has them: a window of seconds reads as one.
 func whenWords(t time.Time) string {
-	return t.In(time.Local).Format("2006-01-02 15:04 MST") + " (" + t.UTC().Format("2006-01-02 15:04 UTC") + ")"
+	layout := "2006-01-02 15:04"
+	switch {
+	case t.Nanosecond() != 0:
+		layout = "2006-01-02 15:04:05.999999999"
+	case t.Second() != 0:
+		layout = "2006-01-02 15:04:05"
+	}
+	return t.In(time.Local).Format(layout+" MST") + " (" + t.UTC().Format(layout+" UTC") + ")"
 }
 
 // windowWords is the window said as the confirmation and the answer say it.

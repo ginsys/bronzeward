@@ -742,8 +742,10 @@ Built in both clients; item 2's rule over every other enumeration was not traced
 1. A client sends only fields the server it talks to is known to accept. Because the server
    refuses unknown request fields, a newer client sending a field an older server lacks fails with
    `400 invalid-request`, which is safe but useless; the client feature-gates such fields on the
-   served API revision. (Built in both clients, which declare the minimum 44, for the start of an apply
-   (item 3 of the list above). 33 added the number
+   served API revision. (Built in both clients, for the one field they send above their minimum 44: the window of an
+   apply start (revision 45), which the CLI and the web client send only to a server that serves it, so a window on a
+   server of revision 44 is refused before anything is sent and a start with no window is unchanged. The other fields below were
+   each added at or below the minimum. 33 added the number
    of a revision on the heads, release sources and draft entries that name one ([persistence and API §3.1](persistence-api.md#31-sources-drafts-and-heads)). 30 added an adoption
    write's `adoptedRevision` ([persistence and API §3.1.1](persistence-api.md#311-shared-fragments-and-profiles-the-library-scope));
    29 added the uncertain address of a discovered member ([persistence and API §3.3](persistence-api.md#33-talos-access));
@@ -755,8 +757,8 @@ Built in both clients; item 2's rule over every other enumeration was not traced
    `web/src/shell.tsx:493`, `internal/client/client.go:18-21`. A server
    below 44 is refused once, with both revisions named, when the client reads `GET /server`
    (`internal/client/client.go:203-205`): before the command's first write, and before `apply`
-   makes a plan. A command's reads before that point are not refused. Neither client has a
-   per-command or per-page gate.)
+   makes a plan. A command's reads before that point are not refused. Apart from the window
+   of an apply start, neither client has a per-command or per-page gate.)
 2. A client ignores unknown response fields, and never maps an unknown enumeration value to a
    known state or to success. It shows a start mode as `unknown` ([§6](#6-tls-trust) item 4) and
    any other such value as the text it received. In the CLI's human output, [§6](#6-tls-trust)
@@ -780,7 +782,8 @@ Built in both clients; item 2's rule over every other enumeration was not traced
    plan at once, so what both clients say about approving would be false against such a server, and below 44 `approve`
    with several plans and the **Approve plans** page have no route. A
    client of this version therefore needs a server of this version, and no command or page checks a
-   lower revision of its own. (Built in the CLI: the declared minimum, the read on context use and the refusal
+   lower revision of its own, except that a window on the start of an apply (revision 45, item 1) is sent only to a
+   server that serves it. (Built in the CLI: the declared minimum, the read on context use and the refusal
    naming both revisions, `internal/client/client.go:18-23`, `internal/client/client.go:180-200`;
    before a write, `internal/client/write.go:252-253`; the recovery-start exception,
    `internal/client/write.go:253`. Built in the web client: `web/src/shell.tsx:36-42`,

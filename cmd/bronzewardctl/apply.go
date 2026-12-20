@@ -68,6 +68,10 @@ func (e *env) apply(args []string) (err error) {
 	if err := serverRead(c); err != nil {
 		return err
 	}
+	// A window goes only to a server that serves it (client contracts §7 item 1), before any plan is made.
+	if err := windowServed(c, win); err != nil {
+		return err
+	}
 	startMoves := c.EpochMoves()
 	rows, err := e.applyRows(c, &rel, machines, all)
 	if err != nil {
@@ -415,7 +419,7 @@ func (e *env) applyShow(rows []*applyRow, diff bool) error {
 // applyWrite is one of the two writes apply makes for a plan: POST /plans/{id}/approvals or
 // /apply-starts, bound to the epoch and move count the list was shown from, repeated exactly by the
 // command of its own.
-func (e *env) applyWrite(c *client.Client, plan, sub, command, epoch string, moves int, body []byte, done func([]byte) error) error {
+func (e *env) applyWrite(c *client.Client, plan, sub, command, epoch string, moves int, body []byte, extra []word, done func([]byte) error) error {
 	w := &client.Write{Method: http.MethodPost, Path: "/plans/" + url.PathEscape(plan) + "/" + sub, Body: body, HumanOnly: true,
 		Check: "plan show " + client.ShellWord(plan),
 		Read: func(c *client.Client) (string, error) {
@@ -428,7 +432,9 @@ func (e *env) applyWrite(c *client.Client, plan, sub, command, epoch string, mov
 			return sf("GET /api/v1/plans/%s shows state %s, approval %s, apply %s", plan, now.State, or(now.Approval, "none"), started), err
 		}}
 	w.ReadsAt(epoch, moves)
-	w.Command = e.typed.replaced(command, argWord(plan)).args(c.Context.Name)
+	// The words of the start's window go with its repeat line: without them the repeat of an unanswered start would
+	// start the plan at once.
+	w.Command = e.typed.replaced(command, append([]word{argWord(plan)}, extra...)...).args(c.Context.Name)
 	return e.writeWith(c, nil, w, func(_ *client.Client, resp *client.Response) ([]string, error) {
 		return nil, done(resp.Body)
 	})
@@ -439,6 +445,10 @@ func (e *env) applyWrite(c *client.Client, plan, sub, command, epoch string, mov
 // started. Only a refused write is said to have done nothing: an unknown outcome may have been
 // committed, and its error says so.
 func (e *env) applyApprove(c *client.Client, rows []*applyRow, epoch string, moves int, win *apitypes.ApplyWindowInput) error {
+	body, err := startBody(win)
+	if err != nil {
+		return fmt.Errorf("the window cannot be written as a request: %w; nothing was sent", err)
+	}
 	var errs []error
 	// unknownAt is the first write of unknown outcome's error in errs, and tried counts the plans sent after it.
 	unknownAt, tried := -1, 0
@@ -465,9 +475,9 @@ func (e *env) applyApprove(c *client.Client, rows []*applyRow, epoch string, mov
 		}
 		approval, reasons := "", ""
 		if !r.approved {
-			err := e.applyWrite(c, r.plan, "approvals", "approve", epoch, moves, []byte("{}"), func(body []byte) error {
+			err := e.applyWrite(c, r.plan, "approvals", "approve", epoch, moves, []byte("{}"), nil, func(answer []byte) error {
 				var a apitypes.ApprovalBody
-				if err := json.Unmarshal(body, &a); err != nil {
+				if err := json.Unmarshal(answer, &a); err != nil {
 					return err
 				}
 				approval, reasons = a.Id, orList(a.SelfApproval.Reasons)
@@ -484,7 +494,12 @@ func (e *env) applyApprove(c *client.Client, rows []*applyRow, epoch string, mov
 		if approval == "" {
 			said, after = "approved", ". The approval's answer could not be read, so its ID and self-approval reasons are not shown."
 		}
-		err := e.applyWrite(c, r.plan, "apply-starts", "plan apply", epoch, moves, startBody(win), func([]byte) error { return nil })
+		err := e.applyWrite(c, r.plan, "apply-starts", "plan apply", epoch, moves, body, startWords(win), func([]byte) error { return nil })
+		// With a window the start is recorded and the controller sends the plan inside it, not now.
+		started := "apply started"
+		if win != nil {
+			started = "apply started; the controller sends it only " + windowWords(win.From, win.Until)
+		}
 		switch {
 		case err != nil && r.approved:
 			fail(r, err, "this command did not start its apply; read where the plan stands: bronzewardctl plan show "+client.ShellWord(r.plan))
@@ -492,9 +507,9 @@ func (e *env) applyApprove(c *client.Client, rows []*applyRow, epoch string, mov
 			tf(e.out, "%s: %s%s\n", r.label(), said, after)
 			fail(r, err, "its approval was recorded, and this command did not start its apply; read where the plan stands: bronzewardctl plan show "+client.ShellWord(r.plan))
 		case r.approved:
-			tf(e.out, "%s: apply started (approved earlier).\n", r.label())
+			tf(e.out, "%s: %s (approved earlier).\n", r.label(), started)
 		default:
-			tf(e.out, "%s: %s and apply started%s\n", r.label(), said, after)
+			tf(e.out, "%s: %s and %s%s\n", r.label(), said, started, after)
 		}
 	}
 	// Unlike the apply page, which holds its batch on an unknown outcome, the command goes on while the epoch

@@ -342,7 +342,7 @@ one_operation() { [ "$(sql "SELECT count(*) || ' ' || bool_and(id = '$op') FROM 
 # window_unopened: the start of the plan holds the window given to plan apply, and no operation of the plan exists yet.
 window_unopened() {
   [ "$(sql "SELECT (s.window_from = '$win_from') || ' ' || (s.window_until = '$win_until') || ' ' || (SELECT count(*) FROM operation WHERE plan = '$plan')
-    FROM apply_start s WHERE s.approval = (SELECT approval FROM plan_state WHERE plan = '$plan')")" = 't t 0' ]
+    FROM apply_start s WHERE s.approval = (SELECT approval FROM plan_state WHERE plan = '$plan')")" = 'true true 0' ]
 }
 # committed_in_window: every operation of the plan was created after the window opened and before it closed.
 committed_in_window() {

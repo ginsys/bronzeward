@@ -6,34 +6,55 @@ import (
 	"time"
 )
 
+// bodyOf is the body a window sends, failing the test where it cannot be written.
+func bodyOf(t *testing.T, win *windowFlags) string {
+	t.Helper()
+	w, err := win.window()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := startBody(w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
 // The window flags give both ends or neither, in RFC 3339 or as a date and time of day in this machine's time
 // zone, and refuse everything else before anything is sent (ginsys/bronzeward#1514).
 func TestWindowFlags(t *testing.T) {
 	for _, c := range []struct {
 		name, from, until, want string
+		fromSet, untilSet       bool
 	}{
-		{"neither", "", "", ""},
-		{"RFC 3339", "2026-12-20T02:00:00+01:00", "2026-12-20T03:30:00+01:00", `{"window":{"from":"2026-12-20T01:00:00Z","until":"2026-12-20T02:30:00Z"}}`},
-		{"one flag", "2026-12-20T02:00:00+01:00", "", "given together"},
-		{"the other flag", "", "2026-12-20T02:00:00+01:00", "given together"},
-		{"no time", "tomorrow", "2026-12-20T02:00:00+01:00", `--from "tomorrow" is no time`},
-		{"until no time", "2026-12-20T02:00:00+01:00", "later", `--until "later" is no time`},
-		{"ends first", "2026-12-20T03:00:00+01:00", "2026-12-20T02:00:00+01:00", "--until must be after --from"},
-		{"ends when it starts", "2026-12-20T02:00:00+01:00", "2026-12-20T02:00:00+01:00", "--until must be after --from"},
+		{name: "neither", want: ""},
+		{name: "RFC 3339", from: "2026-12-20T02:00:00+01:00", until: "2026-12-20T03:30:00+01:00", want: `{"window":{"from":"2026-12-20T01:00:00Z","until":"2026-12-20T02:30:00Z"}}`},
+		{name: "one flag", from: "2026-12-20T02:00:00+01:00", want: "given together"},
+		{name: "the other flag", until: "2026-12-20T02:00:00+01:00", want: "given together"},
+		{name: "no time", from: "tomorrow", until: "2026-12-20T02:00:00+01:00", want: `--from "tomorrow" is no time`},
+		{name: "until no time", from: "2026-12-20T02:00:00+01:00", until: "later", want: `--until "later" is no time`},
+		{name: "ends first", from: "2026-12-20T03:00:00+01:00", until: "2026-12-20T02:00:00+01:00", want: "--until must be after --from"},
+		{name: "ends when it starts", from: "2026-12-20T02:00:00+01:00", until: "2026-12-20T02:00:00+01:00", want: "--until must be after --from"},
+		// A flag given with an empty value is given: it is no time, and never a start now.
+		{name: "an empty --from", fromSet: true, want: "given together"},
+		{name: "both empty", fromSet: true, untilSet: true, want: `--from "" is no time`},
+		{name: "an empty --until", from: "2026-12-20T02:00:00+01:00", untilSet: true, want: `--until "" is no time`},
+		// A year JSON cannot write once in UTC is refused, never turned into {} (a start now).
+		{name: "a year past 9999", from: "2026-12-20T02:00:00+01:00", until: "9999-12-31T23:59:00-01:00", want: "cannot be written as a request"},
 	} {
-		wf := windowFlags{from: c.from, until: c.until}
+		wf := windowFlags{from: c.from, until: c.until, fromSet: c.fromSet, untilSet: c.untilSet}
 		win, err := wf.window()
 		switch {
 		case c.want == "" && (err != nil || win != nil):
 			t.Errorf("%s: window %v, error %v", c.name, win, err)
-		case strings.HasPrefix(c.want, "{") && (err != nil || string(startBody(win)) != c.want):
-			t.Errorf("%s: body %s, error %v; want %s", c.name, startBody(win), err, c.want)
+		case strings.HasPrefix(c.want, "{") && (err != nil || bodyOf(t, &wf) != c.want):
+			t.Errorf("%s: body %s, error %v; want %s", c.name, bodyOf(t, &wf), err, c.want)
 		case c.want != "" && !strings.HasPrefix(c.want, "{") && (err == nil || !strings.Contains(err.Error(), c.want)):
 			t.Errorf("%s: error %v; want %q", c.name, err, c.want)
 		}
 	}
-	if string(startBody(nil)) != "{}" {
-		t.Errorf("a start with no window sends %s, not {}", startBody(nil))
+	if b, err := startBody(nil); err != nil || string(b) != "{}" {
+		t.Errorf("a start with no window sends %s (%v), not {}", b, err)
 	}
 }
 
@@ -48,11 +69,79 @@ func TestWindowLocalTime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := `{"window":{"from":"2026-12-20T01:00:00Z","until":"2026-12-20T02:30:00Z"}}`; string(startBody(win)) != want {
-		t.Fatalf("body %s, want %s", startBody(win), want)
+	if want := `{"window":{"from":"2026-12-20T01:00:00Z","until":"2026-12-20T02:30:00Z"}}`; bodyOf(t, &wf) != want {
+		t.Fatalf("body %s, want %s", bodyOf(t, &wf), want)
 	}
 	if got, want := windowWords(win.From, win.Until), "from 2026-12-20 02:00 CET (2026-12-20 01:00 UTC) until 2026-12-20 03:30 CET (2026-12-20 02:30 UTC)"; got != want {
 		t.Fatalf("words %q, want %q", got, want)
+	}
+}
+
+// Seconds an accepted time carries are shown, so that a window of seconds does not read as an empty one.
+func TestWindowWordsShowSeconds(t *testing.T) {
+	zone := time.FixedZone("CET", 3600)
+	old := time.Local
+	time.Local = zone
+	t.Cleanup(func() { time.Local = old })
+	wf := windowFlags{from: "2026-12-20T02:00:10Z", until: "2026-12-20T02:00:50Z"}
+	win, err := wf.window()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := windowWords(win.From, win.Until), "from 2026-12-20 03:00:10 CET (2026-12-20 02:00:10 UTC) until 2026-12-20 03:00:50 CET (2026-12-20 02:00:50 UTC)"; got != want {
+		t.Fatalf("words %q, want %q", got, want)
+	}
+}
+
+// The words a repeat line carries for a window name both ends exactly, and a start with none carries none.
+func TestStartWords(t *testing.T) {
+	if got := startWords(nil); len(got) != 0 {
+		t.Fatalf("a start with no window carries %v", got)
+	}
+	wf := windowFlags{from: "2026-12-20T02:00:00+01:00", until: "2026-12-20T03:30:00+01:00"}
+	win, err := wf.window()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tokens []string
+	for _, w := range startWords(win) {
+		tokens = append(tokens, w.tokens...)
+	}
+	if want := "--from 2026-12-20T01:00:00Z --until 2026-12-20T02:30:00Z"; strings.Join(tokens, " ") != want {
+		t.Fatalf("repeat words %q, want %q", strings.Join(tokens, " "), want)
+	}
+}
+
+// The line that repeats an unanswered start carries its window, so that repeating it never starts the plan at once.
+func TestStartRepeatLineKeepsTheWindow(t *testing.T) {
+	wf := windowFlags{from: "2026-12-20T02:00:00+01:00", until: "2026-12-20T03:30:00+01:00"}
+	win, err := wf.window()
+	if err != nil {
+		t.Fatal(err)
+	}
+	typed := &command{name: []string{"apply"}}
+	got := strings.Join(typed.replaced("plan apply", append([]word{argWord("pln_a")}, startWords(win)...)...).args("ctx"), " ")
+	if want := "--context ctx plan apply pln_a --from 2026-12-20T01:00:00Z --until 2026-12-20T02:30:00Z"; !strings.Contains(got, "plan apply") || !strings.Contains(got, "--from 2026-12-20T01:00:00Z --until 2026-12-20T02:30:00Z") {
+		t.Errorf("repeat line %q; want it to carry %q", got, want)
+	}
+	if got := strings.Join(typed.replaced("plan apply", argWord("pln_a")).args("ctx"), " "); strings.Contains(got, "--from") {
+		t.Errorf("a start with no window repeats with a window: %q", got)
+	}
+}
+
+// plan apply with a window is not sent to a server below revision 45, and the same start with no window is.
+func TestPlanApplyWindowNeedsRevision(t *testing.T) {
+	f := applyServer(t)
+	f.revision = 44
+	setStdin(t, "y\n")
+	code, out, errOut := runCtl(t, "plan", "apply", "pln_prepared", "--from", "2026-12-20T02:00:00+01:00", "--until", "2026-12-20T03:30:00+01:00")
+	if code == 0 || !strings.Contains(errOut, "the server serves API revision 44; this request needs revision 45 or later; nothing was sent") {
+		t.Errorf("revision 44: exit %d, stdout %q, stderr %q", code, out, errOut)
+	}
+	for _, p := range f.took() {
+		if strings.Contains(p, "apply-starts") {
+			t.Fatalf("a window was sent to revision 44: %v", f.took())
+		}
 	}
 }
 
@@ -60,9 +149,23 @@ func TestWindowLocalTime(t *testing.T) {
 // refused window sends nothing.
 func TestApplyWindow(t *testing.T) {
 	f := applyServer(t)
+	// A server below revision 45 is not sent a window (client contracts §7 item 1): nothing is made or sent, and a start now
+	// still works on it.
+	f.revision = 44
+	setStdin(t, "y\n")
+	code, out, errOut := runCtl(t, "apply", "rel_BWSYNTH", "--all", "--from", "2026-12-20T02:00:00+01:00", "--until", "2026-12-20T03:30:00+01:00")
+	if code == 0 || out != "" || !strings.Contains(errOut, "the server serves API revision 44; a window on the start of an apply needs revision 45 or later; nothing was sent") {
+		t.Errorf("revision 44: exit %d, stdout %q, stderr %q", code, out, errOut)
+	}
+	if b := f.took(); len(b) != 0 {
+		t.Fatalf("revision 44: sent %v", b)
+	}
+	f.revision = 45
 	for _, args := range [][]string{
 		{"--from", "2026-12-20T02:00:00+01:00"},
 		{"--from", "2026-12-20T03:00:00+01:00", "--until", "2026-12-20T02:00:00+01:00"},
+		{"--from", "", "--until", ""},
+		{"--from=", "--until", "2026-12-20T02:00:00+01:00"},
 	} {
 		setStdin(t, "y\n")
 		code, out, errOut := runCtl(t, append([]string{"apply", "rel_BWSYNTH", "--all"}, args...)...)
@@ -74,7 +177,7 @@ func TestApplyWindow(t *testing.T) {
 		}
 	}
 	setStdin(t, "y\n")
-	code, out, errOut := runCtl(t, "apply", "rel_BWSYNTH", "--all", "--from", "2026-12-20T02:00:00+01:00", "--until", "2026-12-20T03:30:00+01:00")
+	code, out, errOut = runCtl(t, "apply", "rel_BWSYNTH", "--all", "--from", "2026-12-20T02:00:00+01:00", "--until", "2026-12-20T03:30:00+01:00")
 	if code != 0 {
 		t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
 	}
@@ -83,6 +186,10 @@ func TestApplyWindow(t *testing.T) {
 		if !strings.Contains(errOut, w) {
 			t.Errorf("stderr has no %q:\n%s", w, errOut)
 		}
+	}
+	// The answer says the start is recorded and the controller sends the plan inside the window.
+	if !strings.Contains(out, "apply started; the controller sends it only from ") || !strings.Contains(out, "(2026-12-20 02:30 UTC)") {
+		t.Errorf("stdout does not say the window of each start:\n%s", out)
 	}
 	const win = `{"window":{"from":"2026-12-20T01:00:00Z","until":"2026-12-20T02:30:00Z"}}`
 	want := []string{`/plans {"machine":"mch_beta","mode":"no-reboot","operation":"apply-config","releaseId":"rel_BWSYNTH","skipStandingRules":true}`,

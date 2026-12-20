@@ -14,9 +14,9 @@ import { Who } from "./principals.tsx";
 import { safeText, safeWord } from "./safe.ts";
 import { savedTitle } from "./titles.ts";
 import { REASON_MAX, reasonProblem } from "./plan.tsx";
-import { Action, useFocusOn } from "./shell.tsx";
+import { Action, useFocusOn, useServerRevision } from "./shell.tsx";
 import { Status, when } from "./states.tsx";
-import { span, WINDOW_CHANGE, windowOf } from "./window.ts";
+import { span, WINDOW_CHANGE, windowFor } from "./window.ts";
 import { NAME_NOT_READ, PLAN_NOTE_APPROVE, revisionWords } from "./words.ts";
 
 type S = components["schemas"];
@@ -175,6 +175,7 @@ export function ApproveControl({ p, reread }: { p: Plan; reread: () => void }) {
 // One press under the sentence that says what it does; the answer keeps one place in the tree, as ApproveControl's.
 export function StartControl({ p, reread }: { p: Plan; reread: () => void }) {
   const writes = useWrites()!;
+  const revision = useServerRevision();
   const [w, send] = useSend();
   const answer = useRef<HTMLDivElement>(null);
   useFocusOn(w?.outcome, answer);
@@ -186,7 +187,7 @@ export function StartControl({ p, reread }: { p: Plan; reread: () => void }) {
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
-    const input = windowOf(String(data.get("from") ?? ""), String(data.get("until") ?? ""));
+    const input = windowFor(String(data.get("from") ?? ""), String(data.get("until") ?? ""), revision);
     setNote(input.kind === "problem" ? input.text : undefined);
     if (input.kind !== "problem" && !done) {
       send({ method: "POST", path: `/plans/${enc(p.id)}/apply-starts`, body: input.kind === "window" ? { window: input.window } : {}, resource: `/plans/${enc(p.id)}` });

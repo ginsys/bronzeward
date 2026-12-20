@@ -114,6 +114,10 @@ then says so, and the way on is a new plan. An apply that started inside the win
 if that takes it a few minutes past the end. A window cannot be changed. To change one that has not
 opened, revoke the plan's approval first (`bronzewardctl approval revoke <approval> --reason <text>`),
 then make, approve and start a new plan; otherwise the old plan still sends when its window opens.
+A server older than API revision 45 does not take a window: both clients refuse one before sending anything, and a start with no window still works. A flag given with an empty value is refused, never read as no window. `apply` and `approve --start`
+take the same two flags and give every start in the act the same window; `approve` refuses them
+without `--start`. Where the answer to a start is lost, the line the command prints to repeat it
+carries the window, so the repeat never starts the plan at once.
 
 **Self-approval is allowed and marked.** If you created the plan, published the release, or wrote
 a fragment, profile or assignment revision in it, the approval records that reason (`created-plan`,
@@ -241,11 +245,13 @@ read, grouped by cluster, each unticked, each with what it changes shown under i
 with the reason beside it. So is a plan whose change cannot be shown (a first apply over a
 configuration read from the node, or a hidden change): approve it on its own plan page, with the
 warning that page already shows. A plan that overwrites a drifted
-configuration says so. Tick the plans, tick **Also start each apply** if you want the start, and press
+configuration says so. Tick the plans, tick **Also start each apply** if you want the start, give the
+start and end fields (in your time zone) if each apply is to start only inside a window, and press
 **Approve N plans**. The page then lists each approval with its recorded self-approval reasons, or,
-when the server refused, each plan it refused and that none was approved. After an act the plans it
-approved are unticked. One act takes at most 200 plans: with more ticked, the button stays off and
-the page says so.
+when the server refused, each plan it refused and that none was approved. A window the fields do not
+make (one end only, or an end not after the start) is refused before the act, so nothing is approved.
+After an act the plans it approved leave the list, so a later act cannot tick one again. One act
+takes at most 200 plans: with more ticked, the button stays off and the page says so.
 
 ## Standing approval rules, command line
 

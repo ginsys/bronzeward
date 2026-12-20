@@ -14,6 +14,11 @@ export const WINDOW_BOTH = "Give both a start and an end, or neither to apply no
 export const WINDOW_ORDER = "The end must be after the start.";
 export const WINDOW_NO_TIME = "That is not a date and time.";
 
+// The API revision that takes a window on an apply start. A client's minimum is lower, so the field is sent only to a server that
+// serves it (client contracts §7 item 1).
+export const WINDOW_REVISION = 45;
+export const windowRefused = (revision: number) => `This server serves API revision ${revision}; a window on the start of an apply needs revision ${WINDOW_REVISION} or later. Leave both fields empty to start now.`;
+
 // `from` and `until` are the values of two datetime-local inputs, "2026-12-20T02:00" or empty.
 export function windowOf(from: string, until: string): WindowInput {
   if (from === "" && until === "") return { kind: "now" };
@@ -24,10 +29,19 @@ export function windowOf(from: string, until: string): WindowInput {
   return { kind: "window", window: { from: f.toISOString(), until: u.toISOString() } };
 }
 
-const zoneOf = (d: Date) => new Intl.DateTimeFormat("en-GB", { timeZoneName: "short" }).formatToParts(d).find((p) => p.type === "timeZoneName")?.value ?? "";
+// What the fields mean for the server this page talks to: a window is refused, before anything is sent, by a server that does not
+// serve revision 45 (client contracts §7 item 1). A revision not read yet is no refusal: the shell reads it before any page.
+export function windowFor(from: string, until: string, revision: number | undefined): WindowInput {
+  const input = windowOf(from, until);
+  return input.kind === "window" && revision !== undefined && revision < WINDOW_REVISION ? { kind: "problem", text: windowRefused(revision) } : input;
+}
+
+const zoneOf =(d: Date) => new Intl.DateTimeFormat("en-GB", { timeZoneName: "short" }).formatToParts(d).find((p) => p.type === "timeZoneName")?.value ?? "";
 const pad = (n: number) => String(n).padStart(2, "0");
-const local = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())} ${zoneOf(d)}`;
-const utc = (d: Date) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} UTC`;
+// Seconds are shown where the instant has them, so that a window set from the command line in seconds does not read as an empty one.
+const secs = (d: Date) => (d.getUTCSeconds() === 0 ? "" : `:${pad(d.getUTCSeconds())}`);
+const local = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}${secs(d)} ${zoneOf(d)}`;
+const utc = (d: Date) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}${secs(d)} UTC`;
 // One instant: 2026-12-20 02:00 CET (2026-12-20 01:00 UTC).
 export const instant = (iso: string): string => { const d = new Date(iso); return `${local(d)} (${utc(d)})`; };
 // "from … until …", the span a window covers.

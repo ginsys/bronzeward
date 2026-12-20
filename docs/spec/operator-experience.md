@@ -425,7 +425,7 @@ bronzewardctl
   release list | show | review | provenance
   plan create | list | show | cancel
   approve <plan>                      shows the plan evidence and asks Approve it? [y/N]
-  approve <plan>... | --cluster <a,b> | --all [--start]   the same for several plans, approved in one act
+  approve <plan>... | --cluster <a,b> | --all [--start [--from <time> --until <time>]]   the same for several plans, approved in one act; the window is the one of plan apply, the same for every start
   approval show | revoke
   rule list | show | create | revoke  standing approval rules (§5.10); create and revoke ask y/N
 
@@ -2695,7 +2695,7 @@ floor: every role above it qualifies too ([§3](#3-roles-humans-and-automation))
 | `plan create`, `drift revert` | `POST /plans` | publisher | no | no |
 | `plan cancel` | `POST /plans/{id}/cancellations` | publisher (own), else warden | no | no |
 | `approve` | `POST /plans/{id}/approvals` | warden | yes | no |
-| `approve` with several plans, `--cluster` or `--all` (web: the **Approve plans** page; served from API revision 44) | `POST /approvals`, one act, one approval for each plan, all or none | warden, on each plan's cluster | yes | no |
+| `approve` with several plans, `--cluster` or `--all`, with `--start` and an optional `--from <time> --until <time>` (web: the **Approve plans** page, with an optional start and end beside **Also start each apply**; served from API revision 44, the window from 45) | `POST /approvals`, one act, one approval for each plan, all or none; with `--start` then `POST /plans/{id}/apply-starts` for each plan, each with the same window | warden, on each plan's cluster | yes | no |
 | `plan apply [--from <time> --until <time>]` (web: **Start apply** on the plan page, with an optional start and end; served from API revision 43, the window from 45) | `POST /plans/{id}/apply-starts` | warden | yes | no |
 | `approval revoke` | `POST /approvals/{id}/revocations` | warden | no | no |
 | `rule list` / `show` ([§5.10](#510-standing-approval-rules); web: a cluster's rule list and a rule's page, `web/src/rules.tsx:121`, `web/src/rules.tsx:256`) | `GET /approval-rules`, `/approval-rules/{id}` (API revision 23; `cmd/bronzewardctl/rules.go:430`, `cmd/bronzewardctl/rules.go:496`) | any | no | no |

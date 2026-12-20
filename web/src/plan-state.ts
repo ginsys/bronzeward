@@ -159,6 +159,7 @@ export function barOf(f: Facts, machine: string, firstApply = false): Bar | unde
   if (s.group === "wont") return say(TERMINAL[p.state]!(p), newPlan(p));
   if (win?.state === "before") return say(`${windowReading(win)} Nothing has been sent to ${machine}. ${WINDOW_CHANGE}`);
   // No claim that nothing is left to do: a frozen machine holds an approved plan until a warden unfreezes it, which the page's own line says.
+  if (p.state === "approved" && win?.state === "open") return say(`${windowReading(win)} Bronzeward commits it while the window is open, when its own checks pass.`);
   if (p.state === "approved") return say("Bronzeward commits it when its own checks pass.");
   if (op == null) return undefined;
   const now = operationNow(op.kind, op.state), next = operationNext(op.kind, op.state);

@@ -54,7 +54,7 @@ export const deprecated = (route: string) => `The server marks ${route} as depre
 // start mode the last answer showed and whether recovery mode is on.
 // `roles` are those of the whole installation; `held` (shellRoles) those a control with no cluster yet may be pressed with;
 // `clusters` the effective roles on each cluster that adds to `roles` (GET /identity `clusterRoles`).
-const Shell = createContext<{ roles: readonly Role[]; held?: readonly Role[]; clusters?: ReadonlyMap<string, readonly Role[]>; offline: boolean; principal?: string | null; kept?: boolean; due?: boolean; mode?: StartMode; recoveryMode?: boolean }>({ roles: [], offline: false });
+const Shell = createContext<{ roles: readonly Role[]; held?: readonly Role[]; clusters?: ReadonlyMap<string, readonly Role[]>; offline: boolean; principal?: string | null; kept?: boolean; due?: boolean; mode?: StartMode; recoveryMode?: boolean; revision?: number }>({ roles: [], offline: false });
 export const ShellContext = Shell.Provider;
 export const useRecoveryState = () => {
   const { mode = "unknown", recoveryMode = false } = useContext(Shell);
@@ -80,6 +80,9 @@ export const rolesLine = (roles: readonly string[]) => `Roles: ${roles.length > 
 export const useOffline = () => useContext(Shell).offline;
 // The page is held for the sign-in over unsaved text (§9.3 item 1).
 export const useSignInHeld = () => useContext(Shell).due === true;
+// The API revision the server served on its last read, or undefined before it is read: a client sends a field newer than its
+// minimum only to a server that serves it (client contracts §7 item 1).
+export const useServerRevision = () => useContext(Shell).revision;
 
 export const KEPT_PAGE = "The epoch changed: copy your text, then open the page again";
 export const SIGN_IN_DUE_GATE = "The sign-in has to be renewed: copy your text, then sign in again";
@@ -592,7 +595,7 @@ export function SignedIn({ auth, principal, sub, onUnauthenticated, onRevoked, o
 
   const id = identity.load.kind === "ok" ? identity.load.data : undefined;
   return (
-    <ShellContext value={{ ...(id === undefined ? { roles: [] } : shellRoles(id)), offline: offline !== undefined, principal: id?.principal ?? null, kept, due: quiet, mode, recoveryMode }}>
+    <ShellContext value={{ ...(id === undefined ? { roles: [] } : shellRoles(id)), offline: offline !== undefined, principal: id?.principal ?? null, kept, due: quiet, mode, recoveryMode, ...(known && { revision: server.data.apiRevision }) }}>
       <StatusPage>
       <a className="skip" href="#main">Skip to the page</a>
       <div className={id !== undefined ? "shell with-nav" : "shell"}>

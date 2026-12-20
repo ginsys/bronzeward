@@ -96,8 +96,10 @@ export function nextStep(p: Position, recovery = false): Step | undefined {
       };
     case "awaiting-dispatch": {
       const why = held(p, recovery);
+      const w = p.plan?.applyWindow;
       return {
-        text: "A plan is approved and its approval is current. The controller runs it when its gates allow." + (why.length === 0 ? "" : ` Held now: ${why.join("; ")}.`),
+        text: "A plan is approved and its approval is current." + (w?.state === "open" ? ` Its window is open: ${span(w)}, and the controller commits it only while the window is open.` : "") +
+          " The controller runs it when its gates allow." + (why.length === 0 ? "" : ` Held now: ${why.join("; ")}.`),
         links: plan,
       };
     }

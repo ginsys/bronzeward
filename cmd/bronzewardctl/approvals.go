@@ -27,10 +27,12 @@ import (
 // approve does not wait.
 func (e *env) approve(args []string) error {
 	var rf repeatFlags
+	var wf windowFlags
 	var clusters string
 	var all, start, together bool
 	pos, err := e.parse("approve", args, anyArgs, func(fs *flag.FlagSet) {
 		rf.flags(fs)
+		wf.flags(fs)
 		fs.StringVar(&clusters, "cluster", "", "")
 		fs.BoolVar(&all, "all", false, "")
 		fs.BoolVar(&start, "start", false, "")
@@ -46,13 +48,20 @@ func (e *env) approve(args []string) error {
 	if err != nil {
 		return err
 	}
+	win, err := wf.window()
+	if err != nil {
+		return err
+	}
+	if win != nil && !start {
+		return usageError{errors.New("--from and --until give the start of an apply its window, so they go with --start; nothing was sent")}
+	}
 	switch {
 	case all && clusters != "", (all || clusters != "") && len(pos) > 0:
 		return usageError{errors.New("approve takes plans, or --cluster <a,b>, or --all, one of them; nothing was sent")}
 	case len(pos) == 0 && !all && clusters == "":
 		return usageError{errors.New("approve takes a plan, several plans, --cluster <a,b> or --all; nothing was sent")}
 	case len(pos) > 1 || all || clusters != "" || start || together:
-		return e.approveTogether(&togetherChoice{plans: pos, clusters: clusters, all: all, start: start, repeat: rp})
+		return e.approveTogether(&togetherChoice{plans: pos, clusters: clusters, all: all, start: start, window: win, repeat: rp})
 	}
 	plan := pos[0]
 	path := "/plans/" + url.PathEscape(plan)
@@ -147,9 +156,13 @@ func (e *env) planApply(args []string) error {
 	if err != nil {
 		return err
 	}
+	body, err := startBody(win)
+	if err != nil {
+		return usageError{fmt.Errorf("the window cannot be written as a request: %v; nothing was sent", err)}
+	}
 	plan := pos[0]
 	path := "/plans/" + url.PathEscape(plan)
-	w := &client.Write{Method: http.MethodPost, Path: path + "/apply-starts", Body: startBody(win), HumanOnly: true, Repeat: rp,
+	w := &client.Write{Method: http.MethodPost, Path: path + "/apply-starts", Body: body, HumanOnly: true, Repeat: rp, NeedsRevision: needsWindow(win),
 		Check: "plan show " + client.ShellWord(plan),
 		Read: func(c *client.Client) (string, error) {
 			var now apitypes.PlanBody
