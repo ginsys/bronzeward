@@ -476,8 +476,15 @@ func (e *env) stateLines(c *client.Client, p *apitypes.PlanBody, m apitypes.Mach
 		lines = append(lines, "Approved, but the plan names no approval.")
 	} else if err := getJSON(c, "/approvals/"+url.PathEscape(*p.Approval), &a); err != nil {
 		lines = append(lines, sf("Approved by %s, which cannot be read: %v", *p.Approval, err))
-		if p.ApplyWindow != nil { // the plan's own answer carries the rule's window, whatever the approval read gave; only the rule's name is unread
-			lines = append(lines, ruleWindowState(p.ApplyWindow, *p.Approval, ""))
+		if p.ApplyWindow != nil {
+			// The plan's own answer carries the rule's window, only the rule's name is unread. But a plan keeps that window after a
+			// recovery entry, when its earlier approval authorizes nothing: the window is stated only where the plan was made in the
+			// current epoch, so that its approval, made after it, cannot be from an earlier one.
+			if p.Epoch == c.Context.LastEpoch {
+				lines = append(lines, ruleWindowState(p.ApplyWindow, *p.Approval, ""))
+			} else {
+				lines = append(lines, sf("The plan carries a rule window, but it was made in epoch %s and its approval cannot be read, so whether the approval still authorizes it is not known.", p.Epoch))
+			}
 		}
 		if p.AwaitsApplyStart { // the plan's own answer says it, whatever the approval read gave
 			lines = append(lines, "Not applied: it waits for a warden to start the apply.", startHint+client.ShellWord(p.Id))

@@ -25,6 +25,7 @@ type planFake struct {
 	mu                        sync.Mutex
 	state, op, evidence       string
 	approval, approvalEpoch   string
+	planEpoch                 string // the epoch the plan was made in, ep_BWSYNTH-1 when ""
 	desired, assignment, open string
 	drift                     string // the plan's drift record, "" for none
 	noApplied                 bool   // the machine has no Applied configuration
@@ -85,6 +86,9 @@ func (f *planFake) plan() string {
 	}
 	if f.applyWindow != "" {
 		body = strings.Replace(body, `"evidence":`, `"applyWindow":`+f.applyWindow+`,"evidence":`, 1)
+	}
+	if f.planEpoch != "" {
+		body = strings.Replace(body, `"epoch":"ep_BWSYNTH-1"`, `"epoch":"`+f.planEpoch+`"`, 1)
 	}
 	return body
 }
@@ -361,10 +365,16 @@ func TestPlanView(t *testing.T) {
 			f.desired, f.assignment = "rel_BWSYNTH", "asr_BWSYNTH-1"
 			f.applyWindow = `{"from":"2026-12-21T01:00:00Z","until":"2026-12-21T03:00:00Z","state":"before"}`
 			f.fail = map[string]string{"/approvals/apr_BWSYNTH": "BWSYNTH no approval"}
+			f.planEpoch = "ep_BWSYNTH-2" // made in the current epoch, so its approval is not from an earlier one
 		}, []string{"Approved by apr_BWSYNTH, which cannot be read: ", "The rule's window has not opened: the controller commits this plan only from ",
 			"revoke its approval (bronzewardctl approval revoke 'apr_BWSYNTH' --reason <text>) or the rule that approved it, then make a plan that no rule approves with bronzewardctl apply."}},
+		// Made in an earlier epoch, the plan still carries the window while its approval may authorize nothing: no window is stated.
+		{"approved by a rule, approval unread, plan from an earlier epoch", func(f *planFake) {
+			f.planEpoch = "ep_BWSYNTH-1"
+		}, []string{"Approved by apr_BWSYNTH, which cannot be read: ",
+			"The plan carries a rule window, but it was made in epoch ep_BWSYNTH-1 and its approval cannot be read, so whether the approval still authorizes it is not known."}},
 		{"approved by a rule, window open", func(f *planFake) {
-			f.fail = nil // the cases share one fake: the unreadable approval above ends here
+			f.fail, f.planEpoch = nil, "" // the cases share one fake: the unreadable approval above ends here
 			f.applyWindow = `{"from":"2026-12-21T01:00:00Z","until":"2026-12-21T03:00:00Z","state":"open"}`
 		}, []string{"The rule's window is open: the controller commits this plan only from ", "(2026-12-21 03:00 UTC); a send begun just before the end can finish after it, and a busy controller can miss this occurrence, in which case the plan waits for the next while the plan and the rule last."}},
 		{"approved by a rule, no window opens in time", func(f *planFake) {
