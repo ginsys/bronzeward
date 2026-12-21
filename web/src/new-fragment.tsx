@@ -1,0 +1,58 @@
+// The New fragment page (ginsys/bronzeward#1543, step 2; operator experience §5.4): a shared fragment starts from a Talos version
+// and a name, not from a cluster. The draft that collects it still belongs to a cluster, so the page ends in the choice of that
+// draft (start-change.tsx), and the editor it opens carries the version (draft-paths.ts), keeps it, and sends it with the first Save.
+
+import { useId, useState } from "react";
+import { Note, PageHead, Panel } from "./layout.tsx";
+import { StartChange } from "./start-change.tsx";
+import { contractsWithForm } from "./talos-schema.ts";
+import { inSection } from "./where.tsx";
+import { NEW_FRAGMENT_HEADING, NEW_FRAGMENT_NAME, NEW_FRAGMENT_NAME_FIRST, NEW_FRAGMENT_NO_VERSION, NEW_FRAGMENT_NOTE, NEW_FRAGMENT_VERSION } from "./words.ts";
+import { NO_ASSIST } from "./forms.tsx";
+
+// The versions this console can list documents for, newest last by their numbers (v1.9 before v1.14), never by their text.
+const versions = () =>
+  contractsWithForm().sort((a, b) => {
+    const [ax = 0, ay = 0] = /^v(\d+)\.(\d+)$/.exec(a)?.slice(1).map(Number) ?? [];
+    const [bx = 0, by = 0] = /^v(\d+)\.(\d+)$/.exec(b)?.slice(1).map(Number) ?? [];
+    return ax - bx || ay - by;
+  });
+
+export function NewFragment() {
+  const id = useId();
+  const known = versions();
+  const [version, setVersion] = useState(known.at(-1) ?? "");
+  const [name, setName] = useState("");
+  const trimmed = name.trim();
+  return (
+    <>
+      <PageHead heading={NEW_FRAGMENT_HEADING} where={inSection("/sources")} />
+      <Note line={NEW_FRAGMENT_NOTE} parts={[NEW_FRAGMENT_NOTE]} />
+      <Panel title={NEW_FRAGMENT_HEADING}>
+        {known.length === 0 ? <p role="status">{NEW_FRAGMENT_NO_VERSION}</p> : (
+          <>
+            <p>
+              <label htmlFor={`${id}-v`}>{NEW_FRAGMENT_VERSION}</label>{" "}
+              <select id={`${id}-v`} value={version} onChange={(e) => setVersion(e.target.value)}>
+                {known.map((v) => <option key={v} value={v}>{v}</option>)}
+              </select>
+            </p>
+            <p>
+              <label htmlFor={`${id}-n`}>{NEW_FRAGMENT_NAME}</label>{" "}
+              <input id={`${id}-n`} type="text" value={name} onChange={(e) => setName(e.target.value)} {...NO_ASSIST} />
+            </p>
+            {trimmed === "" ? <p className="help" role="status">{NEW_FRAGMENT_NAME_FIRST}</p> : (
+              <StartChange
+                key={`${version}|${trimmed}`}
+                target={{ kind: "fragment", name: trimmed, shared: true, contract: version }}
+                cluster={null}
+                what={`New fragment ${trimmed}`}
+                label="Choose a draft"
+              />
+            )}
+          </>
+        )}
+      </Panel>
+    </>
+  );
+}

@@ -96,7 +96,7 @@ function Choice({ target, cluster, what, label, except }: { target: Target; clus
           <>
             {cluster === null && (
               <p>
-                <label>{target.kind === "fragment" ? NEW_FRAGMENT_CLUSTER : "Cluster:"}{" "}
+                <label>{target.kind === "fragment" && target.contract === undefined ? NEW_FRAGMENT_CLUSTER : "Cluster:"}{" "}
                   <select name="cluster" required value={newOn} onChange={(e) => chooseCluster(e.target.value)}>
                     <option value="" disabled>choose</option>
                     {known.map((c) => <option key={c.id} value={c.id}>{clusterName(c.id)}</option>)}
