@@ -177,11 +177,19 @@ func TestProposalAcceptKeepsItsSignIn(t *testing.T) {
 	if sent := before.took(t); code == 0 || sent != "" || !strings.Contains(errOut, changedSignIn) || strings.Contains(errOut, "was created") {
 		t.Errorf("before the y: exit %d, sent %q, screen %q, stderr %q", code, sent, screen, errOut)
 	}
-	for _, next := range []string{"h-second", "h-first"} {
+	// "" renews into a pair whose access token cannot be read: who is signed in is then unknown.
+	for _, next := range []string{"h-second", "h-first", ""} {
 		f := &proposalFake{revision: 44, body: proposalsAnswer, drafts: usedDraft, post: acceptedAnswer}
 		s := swapServer(t, f, "POST /drafts", next)
 		code, screen, errOut := onProposalPty(t, acceptArgs, "y\r")
 		sent := s.took(t)
+		if next == "" {
+			if code == 0 || sent != "/drafts h-first" || !strings.Contains(errOut, "the access token cannot be read") ||
+				!strings.Contains(errOut, "; the new draft drf_new was created") {
+				t.Errorf("unreadable: exit %d, sent %q, screen %q, stderr %q", code, sent, screen, errOut)
+			}
+			continue
+		}
 		if next == "h-first" {
 			if code != 0 || sent != "/drafts h-first\n/drafts/drf_new/proposal-acceptances h-first" {
 				t.Errorf("the same person: exit %d, sent %q, screen %q, stderr %q", code, sent, screen, errOut)

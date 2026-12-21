@@ -301,7 +301,15 @@ func (c *Client) Send(w *Write) (r *Response, err error) {
 	if err != nil {
 		return nil, err
 	}
-	who, err := c.principal(w.Repeat)
+	// A confirmed write whose principal cannot be read is refused unsent, and its command says what else it did.
+	principal := func(rp *Repeat) (string, error) {
+		p, err := c.principal(rp)
+		if err != nil && w.confirmed != "" {
+			err = NotSent{err}
+		}
+		return p, err
+	}
+	who, err := principal(w.Repeat)
 	if err != nil {
 		return nil, err
 	}
@@ -326,7 +334,7 @@ func (c *Client) Send(w *Write) (r *Response, err error) {
 	}
 	// GET /server can renew the sign-in and adopt one another process stored for another subject
 	// (§9.5 item 2), so the principal is read again before the first send (§8.4 item 3, T10).
-	if who, err = c.principal(w.Repeat); err != nil {
+	if who, err = principal(w.Repeat); err != nil {
 		return nil, err
 	}
 	if rp := w.Repeat; rp != nil && !w.Entry && c.Context.LastEpoch != rp.Epoch {
@@ -364,7 +372,7 @@ func (c *Client) Send(w *Write) (r *Response, err error) {
 	}
 	if w.confirmed != "" {
 		// After every read before the first send, any of which can renew the sign-in.
-		now, err := c.principal(nil)
+		now, err := principal(nil)
 		if err != nil {
 			return nil, err
 		}
