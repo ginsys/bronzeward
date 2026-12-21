@@ -17,7 +17,7 @@ import { Writes } from "./write.ts";
 type Source = components["schemas"]["SourceEntry"];
 type Fragment = components["schemas"]["FragmentBody"];
 const src = (e: Partial<Source>): Source => ({ kind: "fragment", name: "f", head: "frg_1", base: 1, revision: "frv_2", number: 2, document: "a: 1\n", ...e });
-const frag = (e: Partial<Fragment>): Fragment => ({ id: "frg_1", cluster: "cl_1", scope: "s", name: "f", layer: "role", revision: "frv_1", revisionNumber: 1, headRevision: 1, createdAt: "2026-11-02T00:00:00Z", ...e });
+const frag = (e: Partial<Fragment>): Fragment => ({ id: "frg_1", cluster: "cl_1", scope: "s", name: "f", layer: "role", revision: "frv_1", revisionNumber: 1, contract: null, headRevision: 1, createdAt: "2026-11-02T00:00:00Z", ...e });
 
 describe("a profile's pins, as a list the keyboard moves (W4)", () => {
   test("move up and down swap with the neighbour and change nothing at an end", () => {
