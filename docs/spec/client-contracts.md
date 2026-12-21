@@ -169,6 +169,7 @@ no role included (`internal/api/api.go:339`).
 | Client action | Route | Paged | ETag served | Notes |
 | --- | --- | --- | --- | --- |
 | cluster list / show | `GET /clusters`, `/clusters/{id}` | list | no | |
+| new-document kind marks (web only) | `GET /clusters/{id}/document-kinds` | no | no | API revision 48, asked only of a server that serves it ([§7](#7-compatibility-and-versioning) item 1); `Cache-Control: no-store` ([persistence and API §3.2.5](persistence-api.md#325-the-document-kinds-a-clusters-machines-set)) |
 | machine list / show | `GET /machines`, `/machines/{id}` | list | no | filter `cluster`; `pendingConvergence` (G24), `formOnly` (API revision 13, persistence and API choice §17.48) and `contentEqual` (API revision 47, choice §17.87) (`internal/api/reads.go:199-218`) |
 | machine position | `GET /machines/{id}/position` | no | no | one snapshot (G25, [persistence and API §9.3](persistence-api.md#93-examples)) |
 | machine observations | `GET /machines/{id}/observations` | yes | no | |
@@ -742,12 +743,14 @@ Built in both clients; item 2's rule over every other enumeration was not traced
 1. A client sends only fields the server it talks to is known to accept. Because the server
    refuses unknown request fields, a newer client sending a field an older server lacks fails with
    `400 invalid-request`, which is safe but useless; the client feature-gates such fields on the
-   served API revision. (Built in both clients, for the two fields they send above their minimum 44: the window of an
+   served API revision. (Built in both clients, for the three fields they send above their minimum 44: the window of an
    apply start (revision 45) and the daily window of a standing rule (revision 46), which the CLI and the web client send
    only to a server that serves them, so a window on a server below the revision is refused before anything is sent and
    a start or a rule with no window is unchanged; the CLI does the same for the Talos version of a shared fragment
    (`fragment set --library --contract`, revision 47), and so does the web client: its New fragment page is not offered below 47 and a
-   shared Save sends no `contract` there). The other fields below were
+   shared Save sends no `contract` there. The web client gates one read too: the kinds a cluster's machines set
+   (`GET /clusters/{id}/document-kinds`, revision 48), which its new-document chooser asks only of a server that serves
+   it). The other fields below were
    each added at or below the minimum. 33 added the number
    of a revision on the heads, release sources and draft entries that name one ([persistence and API §3.1](persistence-api.md#31-sources-drafts-and-heads)). 30 added an adoption
    write's `adoptedRevision` ([persistence and API §3.1.1](persistence-api.md#311-shared-fragments-and-profiles-the-library-scope));
@@ -761,7 +764,8 @@ Built in both clients; item 2's rule over every other enumeration was not traced
    below 44 is refused once, with both revisions named, when the client reads `GET /server`
    (`internal/client/client.go:203-205`): before the command's first write, and before `apply`
    makes a plan. A command's reads before that point are not refused. Apart from the window
-   of an apply start and the window of a rule, neither client has a per-command or per-page gate.)
+   of an apply start, the window of a rule, the Talos version of a shared fragment and the web client's
+   kinds read, neither client has a per-command or per-page gate.)
 2. A client ignores unknown response fields, and never maps an unknown enumeration value to a
    known state or to success. It shows a start mode as `unknown` ([§6](#6-tls-trust) item 4) and
    any other such value as the text it received. In the CLI's human output, [§6](#6-tls-trust)
@@ -786,7 +790,8 @@ Built in both clients; item 2's rule over every other enumeration was not traced
    with several plans and the **Approve plans** page have no route. A
    client of this version therefore needs a server of this version, and no command or page checks a
    lower revision of its own, except that a window on the start of an apply (revision 45, item 1), a window on a rule (revision 46) and the CLI's `--contract` on a shared fragment (revision 47) are sent only to a
-   server that serves them. (Built in the CLI: the declared minimum, the read on context use and the refusal
+   server that serves them, and the web client asks for a cluster's machines' document kinds (revision 48, item 1) only of
+   a server that serves them. (Built in the CLI: the declared minimum, the read on context use and the refusal
    naming both revisions, `internal/client/client.go:18-23`, `internal/client/client.go:180-200`;
    before a write, `internal/client/write.go:252-253`; the recovery-start exception,
    `internal/client/write.go:253`. Built in the web client: `web/src/shell.tsx:36-42`,
