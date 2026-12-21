@@ -153,18 +153,19 @@ describe("the page", () => {
     expect(box.textContent).toContain("cannot be checked");
   });
 
-  test("a name changed while the choice is open keeps the choice, and the title of a new draft follows the name", async () => {
+  test("the name and the version stay fixed once the choice is open, until the person asks to change them", async () => {
     answers["/drafts"] = { items: [] };
     await mount(h(NewFragment));
     await settled();
     await type(box.querySelector('input[type="text"]')!, "ntp");
     await press("Choose a draft");
     await settled();
+    expect((box.querySelector('input[type="text"]') as HTMLInputElement).readOnly).toBe(true);
+    expect((box.querySelector("select") as HTMLSelectElement).disabled).toBe(true);
     expect((box.querySelector('input[name="title"]') as HTMLInputElement).value).toBe("New fragment ntp");
-    await type(box.querySelector('input[type="text"]')!, "ntp2");
-    await settled();
-    expect(button("Choose a draft")).toBeUndefined();
-    expect((box.querySelector('input[name="title"]') as HTMLInputElement).value).toBe("New fragment ntp2");
+    await press("Change the name or version");
+    expect((box.querySelector('input[type="text"]') as HTMLInputElement).readOnly).toBe(false);
+    expect(button("Choose a draft")).toBeDefined();
   });
 
   test("a name opens the choice of the draft, and the press opens the editor with the name and the version, with no write", async () => {
@@ -216,9 +217,20 @@ describe("the editor of a new shared fragment", () => {
     await mount(page({ kind: "fragment", name: "ntp", shared: true }));
     await settled();
     expect(note()).toBe("Made for Talos v1.14; this draft's cluster is on Talos v1.15. Publishing adopts it for that cluster, which compiles it on its own version.");
+    await press("Edit as text");
     await type(box.querySelector("textarea")!, "machine:\n  type: controlplane\n");
     await press("Save");
-    expect(sent().body).toMatchObject({ scope: "library", contract: "v1.14" });
+    expect(sent().body).toMatchObject({ scope: "library", contract: "v1.14", document: "machine:\n  type: controlplane\n" });
+  });
+
+  test("opened for a new fragment whose name a shared fragment holds, it says so and takes no Save", async () => {
+    answers["/fragments"] = { items: [{ id: "frg_ntp", cluster: null, name: "ntp", revision: "frv_ntp", headRevision: 1 }] };
+    answers["/fragments/frg_ntp/adoptions"] = { items: [] };
+    answers["/fragment-revisions/frv_ntp"] = { id: "frv_ntp", name: "ntp", layer: "role", document: "machine: {}\n", declarations: { references: {}, embedded: [] }, contract: "v1.14" };
+    await mount(page(made));
+    await settled();
+    expect(box.querySelector('[data-testid="name-taken"]')?.textContent).toContain("A shared fragment with this name exists already.");
+    expect((button("Save") as HTMLButtonElement | undefined)?.disabled).toBe(true);
   });
 
   test("opened on a published shared fragment, with no version in its address, it is made for the version that fragment names", async () => {

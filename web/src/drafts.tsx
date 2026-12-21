@@ -45,7 +45,7 @@ import { DraftLines, IMPORT_READERS, StepsStrip, UNADOPTED_REASON, UNREAD_ADOPTI
 import { draftBadge, draftBar, draftSteps, type DraftState, holdsImports, NO_RELEASE, NOTHING_LEFT, RELEASE_NOT_READ, stateOf, type Step } from "./draft-state.ts";
 import { PublishPanel } from "./publish.tsx";
 import { PIN_WAITS_FOR_RUN, StalePins } from "./stale-pins.tsx";
-import { BACK_TO_DRAFT, madeForOther, madeForWords, CHANGED_BY_ANOTHER, CREATE_DRAFT_NOTE, EDITOR_CLOSED, DISCARD_SENTENCE, DISCARD_TITLE, DRAFT_HOLDS_TEXT, DRAFT_NOTE,DRAFT_NOTE_OPEN, DRAFT_NOTE_START, DRAFTS_AND_RELEASES, ENTRIES_HELD, ENTRIES_TITLE, ENTRY_ACTION, ENTRY_COLUMNS, MACHINES_COLUMN, MACHINES_NOT_FOR_ADOPTION, MACHINES_NOT_READ, NAME_NOT_SHOWN, NO_EDITOR, revisionWords, SHARED_CHOICE, SHARED_FRAGMENT_SENTENCE, SHARED_REMOVE_SENTENCE, SHARED_SAVE_SENTENCE, WHAT_IT_DID, WHO_GETS_A_FRAGMENT, LAYER_SENTENCE, LAYER_USE } from "./words.ts";
+import { BACK_TO_DRAFT, madeForOther, madeForWords, NEW_FRAGMENT_TAKEN, CHANGED_BY_ANOTHER, CREATE_DRAFT_NOTE, EDITOR_CLOSED, DISCARD_SENTENCE, DISCARD_TITLE, DRAFT_HOLDS_TEXT, DRAFT_NOTE,DRAFT_NOTE_OPEN, DRAFT_NOTE_START, DRAFTS_AND_RELEASES, ENTRIES_HELD, ENTRIES_TITLE, ENTRY_ACTION, ENTRY_COLUMNS, MACHINES_COLUMN, MACHINES_NOT_FOR_ADOPTION, MACHINES_NOT_READ, NAME_NOT_SHOWN, NO_EDITOR, revisionWords, SHARED_CHOICE, SHARED_FRAGMENT_SENTENCE, SHARED_REMOVE_SENTENCE, SHARED_SAVE_SENTENCE, WHAT_IT_DID, WHO_GETS_A_FRAGMENT, LAYER_SENTENCE, LAYER_USE } from "./words.ts";
 import type { Outcome, Write } from "./write.ts";
 
 type S = components["schemas"];
@@ -1242,16 +1242,19 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
   const [entryContract, setEntryContract] = useState<string | undefined>();
   const waits = unread(entry?.revision, loaded);
   const open = draft.state === "open";
-  const editable = open && !waits;
+  // The published fragment, where this pane's Save or Remove has to name it (published.tsx): a new entry's name, or a
+  // shared entry's. It is read for the name typed now and shown beside the editor; a stale answer reads it again.
+  const [rereads, setRereads] = useState(0);
+  const published = usePublished<Revision>("fragment", readsPublished(entry, shared) ? name : "", shared, draft.cluster, rereads);
+  // A pane opened by the New fragment page makes a fragment no shared name holds: where one does (it was published since the page
+  // checked, or the address was typed), Save would revise it, which the list's own Open is for.
+  const taken = initial?.contract !== undefined && entry === undefined && shared && published.state === "shown";
+  const editable = open && !waits && !taken;
   // The form: the held text read with the schema of the draft's cluster. Where there is none, the text area stays, with one sentence
   // that says why (no schema, a contract that cannot be read, a text that does not parse, a text with no settings yet).
   // A shared fragment is made for one version, whatever the draft's cluster runs (ginsys/bronzeward#1543): the one its page chose, else
   // the one its own revision in this draft names, else the one it is published for; any other entry reads the draft's cluster.
   const clusterContract = useClusterContract(draft.cluster);
-  // The published fragment, where this pane's Save or Remove has to name it (published.tsx): a new entry's name, or a
-  // shared entry's. It is read for the name typed now and shown beside the editor; a stale answer reads it again.
-  const [rereads, setRereads] = useState(0);
-  const published = usePublished<Revision>("fragment", readsPublished(entry, shared) ? name : "", shared, draft.cluster, rereads);
   const madeFor = shared ? (initial?.contract ?? entryContract ?? (published.state === "shown" ? (published.content.contract ?? undefined) : undefined)) : undefined;
   const parsed = useParsed(held.document, madeFor ?? clusterContract, true, held.marks);
   const docs = parsed?.state === "fields" ? parsed.docs : [];
@@ -1392,10 +1395,10 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
         return setFailed(true);
       }
       setLoaded(revision);
-      setEntryContract(r.data.contract ?? undefined);
       // The draft revision shown when the read answers: one that changed only another entry while
       // it was pending still names this text, and Copy my text compares with it (PR review).
       act({ kind: "read", text: fromRevision(r.data), since: done, revision: drafted.current, id: revision, ...(loaded === revision && { reread: true as const }) });
+      setEntryContract(r.data.contract ?? undefined);
     });
     return () => {
       live = false;
@@ -1558,6 +1561,7 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
     <section className="editor" aria-label={`Fragment ${called || "(new)"}`}>
       <h3>Fragment {entry === undefined ? <label>name <input value={name} onChange={(e) => setName(e.target.value)} readOnly={initial !== undefined} autoComplete="off" required /></label> : called}{shared && ` (${SHARED_LIBRARY})`}</h3>
       {openedHeld && <p>{DRAFT_HOLDS_TEXT}</p>}
+      {taken && <p role="status" data-testid="name-taken">{NEW_FRAGMENT_TAKEN}</p>}
       <p className="help" data-testid="who-gets-fragment">{WHO_GETS_A_FRAGMENT}</p>
       {shownFor !== undefined && (
         <p className="help" data-testid="made-for">
@@ -1639,7 +1643,7 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
       )}
       {open && (
         <p>
-          <Action label="Save" needs={["author"]} scope={scope} onClick={save} busy={w !== undefined && w.outcome === undefined} />{" "}
+          <Action label="Save" needs={["author"]} scope={scope} onClick={save} busy={taken || (w !== undefined && w.outcome === undefined)} />{" "}
           <Action label="Revert to base" needs={["author"]} scope={{ cluster: draft.cluster }} onClick={() => void revert()} />{" "}
           {entry !== undefined && entry.revision !== null && <Action label="Remove" needs={["author"]} scope={scope} onClick={remove} />}
         </p>

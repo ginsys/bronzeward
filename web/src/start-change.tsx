@@ -33,14 +33,14 @@ const changes = (d: Draft, t: Target) => d.entries.some((e) => isSource(e) && e.
 /** The button on an object's page, and the choice it opens. `cluster` is the object's, null where any cluster's draft can
  *  take the change (a shared name, a new one); `except` is left out of the drafts offered; `what` names the object in the new draft's title; `opened` shows the choice
  *  at once, for a link that asked for it. */
-export function StartChange({ target, cluster, what, label, except, opened = false, variant = "primary" }: { target: Target; cluster: string | null; what: string; label: string; except?: string; opened?: boolean | undefined; variant?: ComponentProps<typeof Action>["variant"] }) {
+export function StartChange({ target, cluster, what, label, except, opened = false, variant = "primary", onOpen }: { target: Target; cluster: string | null; what: string; label: string; except?: string; opened?: boolean | undefined; variant?: ComponentProps<typeof Action>["variant"]; onOpen?: () => void }) {
   const [open, setOpen] = useState(opened);
   const reads = useReads();
   // Also a link that asks for the choice opens it for an author only.
   // A known library object is written by an author of the whole installation; a new one, or any draft to start in, has no cluster yet.
   const scope: Scope = cluster !== null ? { cluster } : target.shared && target.name !== "" ? "installation" : "anywhere";
   const author = useRolesFor(scope).includes("author");
-  if (!open || !author) return <Action label={label} needs={["author"]} scope={scope} variant={variant} onClick={() => setOpen(true)} />;
+  if (!open || !author) return <Action label={label} needs={["author"]} scope={scope} variant={variant} onClick={() => { setOpen(true); onOpen?.(); }} />;
   // The choice's reads settle as the shell's own, so a page that counts its reads (a machine's) does not count these.
   return <ReadsProvider value={{ ...reads, settle: reads.shell ?? reads.settle }}><Choice target={target} cluster={cluster} what={what} label={label} except={except} /></ReadsProvider>;
 }
@@ -104,7 +104,7 @@ function Choice({ target, cluster, what, label, except }: { target: Target; clus
                 </label>
               </p>
             )}
-            <Text key={what} label="Title:" name="title" value={bounded(what)} />
+            <Text label="Title:" name="title" value={bounded(what)} />
           </>
         )}
         <p><Action label={chosen === NEW ? MAKE_AND_EDIT : EDIT_IN_DRAFT} needs={["author"]} scope={scope} submit busy={w !== undefined && writes?.open.includes(w) === true} /></p>
