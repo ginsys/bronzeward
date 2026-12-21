@@ -4735,7 +4735,7 @@ components:
       required: [kinds, legacy]
       description: >-
         The document kinds a cluster's machines set: `kinds` are the `kind` names, sorted, each once;
-        `legacy` is true when a machine's configuration has a document with no kind (the legacy
+        `legacy` is true when a machine's configuration has a document with no kind and one of the legacy keys (the legacy
         configuration). Names only.
       properties:
         kinds:

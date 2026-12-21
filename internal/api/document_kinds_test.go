@@ -82,20 +82,42 @@ func TestClusterDocumentKindsOfAHiddenCopy(t *testing.T) {
 	wantKinds(t, me.env, me.cluster, `{"kinds":["KubeNodeConfig","UnattendedInstallConfig"],"legacy":true}`)
 }
 
+// copyBase writes another revision of machine from the base revision from, which it copies the
+// baseline of, with the recorded kinds (nil for none) and a creation time shifted by the interval.
+func copyBase(t *testing.T, e *env, from, machine string, kinds any, shift string) {
+	t.Helper()
+	if _, err := e.db.Exec(`INSERT INTO import_base_revision (id, machine, document, embedded, baseline_ciphertext, baseline_digest,
+		baseline_digest_key, configuration_digest, document_kinds, created_at, author)
+		SELECT $1, $3, 'kind: Copy' || chr(10), '[]', baseline_ciphertext, baseline_digest, baseline_digest_key, configuration_digest,
+		$4::jsonb, created_at + $5::interval, author FROM import_base_revision WHERE id = $2`,
+		id.New(id.ImportBase), from, machine, kinds, shift); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // ginsys/bronzeward#1543: the read counts the newest revision of each machine, as the machine's role
-// does, so a machine whose newest import dropped a kind no longer sets it.
+// does, so a machine whose newest import dropped a kind no longer sets it, and a newest revision that
+// recorded none sets none even where an older one recorded a kind.
 func TestClusterDocumentKindsNewestRevisionOfEachMachine(t *testing.T) {
 	ie := newIngestEnv(t, options{})
 	ibr := ie.importedBase(t)
 	// An older revision of the same machine that set a kind the newest does not.
-	if _, err := ie.db.Exec(`INSERT INTO import_base_revision (id, machine, document, embedded, baseline_ciphertext, baseline_digest,
-		baseline_digest_key, configuration_digest, document_kinds, created_at, author)
-		SELECT $1, machine, 'kind: Older' || chr(10), '[]', baseline_ciphertext, baseline_digest, baseline_digest_key, configuration_digest,
-		'{"kinds":["Older"],"legacy":false}', created_at - interval '1 hour', author FROM import_base_revision WHERE id = $2`,
-		id.New(id.ImportBase), ibr); err != nil {
-		t.Fatal(err)
-	}
+	copyBase(t, ie.env, ibr, ie.machine, `{"kinds":["Older"],"legacy":false}`, "-1 hour")
 	wantKinds(t, ie.env, ie.cluster, `{"kinds":[],"legacy":true}`)
+	// A newer revision that recorded no kinds: the machine now sets none, and the older ones do not return.
+	copyBase(t, ie.env, ibr, ie.machine, nil, "1 hour")
+	wantKinds(t, ie.env, ie.cluster, `{"kinds":[],"legacy":false}`)
+}
+
+// ginsys/bronzeward#1543: the union over machines is sorted and names each kind once.
+func TestClusterDocumentKindsUnionIsSortedOnce(t *testing.T) {
+	ie := newIngestEnv(t, options{})
+	ibr := ie.importedBase(t)
+	second := decode[machineBody](t, ie.do(ie.api, machineCall(ie.human("h-importer"), "k-machine-two-0123456", ie.cluster,
+		"1c6b7d2f-3e4a-4f60-9b0c-1d2e3f4a5b6c")), http.StatusCreated).ID
+	copyBase(t, ie.env, ibr, ie.machine, `{"kinds":["Alpha","Zeta"],"legacy":false}`, "1 hour")
+	copyBase(t, ie.env, ibr, second, `{"kinds":["Alpha","Mid"],"legacy":false}`, "1 hour")
+	wantKinds(t, ie.env, ie.cluster, `{"kinds":["Alpha","Mid","Zeta"],"legacy":false}`)
 }
 
 // ginsys/bronzeward#1543: an unknown cluster and a malformed identifier are 404, a query is 400, and
