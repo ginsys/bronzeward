@@ -7,6 +7,11 @@
   "rebaseWhen": "conflicted",
   "packageRules": [
     {
+      "description": "The e2 and e3 experiment modules are recorded evidence: each pins the machinery version its report names, and the e3 directories are named for the version they pin (experiments/e3-talos-compatibility/versions.env freezes the pairings). A bump makes the directory test another release and the evidence stop reproducing, so Renovate proposes nothing for them. A rule rather than ignorePaths, because a repository ignorePaths replaces the shared preset's list (node_modules, vendor, testdata, mise locks).",
+      "matchFileNames": ["experiments/e2-sensitivity-provenance/**", "experiments/e3-talos-compatibility/**"],
+      "enabled": false
+    },
+    {
       "description": "MkDocs 2.0 removes the plugin and hook system the documentation site (mkdocs.yml, scripts/site/hooks.py) relies on; moving off 1.x is a migration, not a bump.",
       "matchManagers": ["pip_requirements"],
       "matchPackageNames": ["mkdocs"],
