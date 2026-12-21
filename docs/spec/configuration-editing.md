@@ -321,10 +321,12 @@ Three accepted rules bound this specification and stay as they are:
       its name keeps that layer. A line under the layer says what the chosen layer is for: *cluster* for settings every machine
       of the cluster takes, *role* for the control planes or the workers, *override* for one machine's own settings, and one
       line each for *global*, *site* and *workload*. These are conventions of use, which nothing enforces: reach is decided by
-      the assignments alone. *When to share:* a new fragment's *Shared (library)* box carries a sentence that more than one
-      cluster should use the same text, that a cluster takes a shared fragment only by adopting one of its revisions, that
-      publishing moves only the draft's own cluster, and that a shared fragment holds no secret. The profile form's box keeps
-      its word.
+      the assignments alone; the line for *override* says only that the layer is merged last, because two fragments of one
+      layer are ordered by position and the later one wins. *When to share:* a sentence stands before a new fragment's
+      *Shared (library)* box, and is that box's description, saying that more than one cluster should use the same text, that
+      a cluster takes a shared fragment only by adopting it or a shared profile that pins it (persistence API, section
+      3.1.1), that publishing moves only the draft's own cluster, and that a shared fragment holds no secret. The profile
+      form's box keeps its word.
     - **The contract** is the draft cluster's, as section 3 decided: a fragment revision records none, and the editor says
       which Talos version the kinds are from. A new fragment started from the list of fragments asks which cluster takes the
       draft, and says that the cluster's Talos version decides the documents. A shared fragment adds a sentence that other

@@ -108,7 +108,7 @@ describe("a new fragment as a form", () => {
       cluster: "For settings every machine of this cluster takes.",
       role: "For settings of the control planes, or of the workers.",
       workload: "For settings of the machines that run one kind of workload.",
-      override: "For the settings of one machine; it is merged last and wins.",
+      override: "For the settings of one machine; this layer is merged last.",
     };
     expect([...layers.options].map((o) => o.value)).toEqual(Object.keys(wanted));
     for (const [layer, line] of Object.entries(wanted)) {
@@ -116,7 +116,12 @@ describe("a new fragment as a form", () => {
       expect(use(), layer).toBe(line);
     }
     const shared = () => box.querySelector('[data-testid="shared-fragment-sentence"]')?.textContent;
-    expect(shared()).toBe("Share it when more than one cluster should use the same text. A cluster takes a shared fragment only by adopting one of its revisions, and publishing it moves only this draft's cluster. A shared fragment holds no secret.");
+    expect(shared()).toBe("Share it when more than one cluster should use the same text. A cluster takes a shared fragment only by adopting it, or a shared profile that pins it, and publishing it moves only this draft's cluster. A shared fragment holds no secret.");
+    // The sentence stands before its box and is the box's description.
+    const boxOf = box.querySelector('input[type="checkbox"]')!;
+    const sentence = box.querySelector('[data-testid="shared-fragment-sentence"]')!;
+    expect(boxOf.getAttribute("aria-describedby")).toBe(sentence.id);
+    expect(sentence.compareDocumentPosition(boxOf) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // The word on the box itself is the profile form's too, and stays.
     expect(box.querySelector('input[type="checkbox"]')!.closest("label")!.textContent).toContain("Shared (library)");
   });

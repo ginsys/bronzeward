@@ -40,7 +40,7 @@ const DOC = [
   "",
 ].join("\r\n");
 const entry = { kind: "fragment", name: "cfg", head: "frg_c", base: 1, revision: "frv_c" };
-const revision = (id: string, document: string) => ({ id, cluster: "cl_a", name: "cfg", layer: "role", document, declarations: { references: {}, embedded: [] }, author: "idn_a", createdAt: "2026-11-02T00:00:00Z" });
+const revision = (id: string, document: string, layer = "role") => ({ id, cluster: "cl_a", name: "cfg", layer, document, declarations: { references: {}, embedded: [] }, author: "idn_a", createdAt: "2026-11-02T00:00:00Z" });
 const draftOf = (state = "open") => ({ id: DRF, cluster: "cl_a", title: "t", state, revision: 3, entries: [entry] }) as never;
 
 describe("the fragment editor as a form", () => {
@@ -113,6 +113,15 @@ describe("the fragment editor as a form", () => {
     expect(box.querySelector('[data-testid="layer-sentence"]')?.textContent).toContain("from global first to override last");
     expect(box.querySelector('[data-testid="layer-use"]')?.textContent).toBe("For settings of the control planes, or of the workers.");
     expect(box.querySelector('[data-testid="shared-fragment-sentence"]')).toBeNull();
+  });
+
+  // A held layer outside the six (the server accepts only the six) shows no line and never throws: "__proto__" once returned Object.prototype.
+  test("a held layer that is no layer name shows no line for it and renders", async () => {
+    answers["/fragment-revisions/frv_c"] = revision("frv_c", DOC, "__proto__");
+    await mount();
+    await ready();
+    expect(box.querySelector('[data-testid="layer-use"]')?.textContent).toBe("");
+    expect(box.querySelector('[data-testid="layer-sentence"]')).not.toBeNull();
   });
 
   test("open and Save with no edit sends the stored text byte for byte", async () => {
