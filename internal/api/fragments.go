@@ -355,15 +355,21 @@ func revisionContract(ctx context.Context, tx *sql.Tx, in *fragmentInput, k sour
 	refusal := func(rule, detail string) *refusal {
 		return refuse(http.StatusUnprocessableEntity, "validation-failed", detail).with("path", "contract").with("rule", rule)
 	}
-	sent := ""
-	if in.Contract != nil {
+	// A member that is present is a contract, whatever its text: an empty one is refused as any other.
+	present, sent := in.Contract != nil, ""
+	if present {
 		sent = *in.Contract
 	}
 	if !k.shared {
-		if sent != "" {
+		if present {
 			return "", refusal("cluster-contract", "a fragment of the cluster carries no contract: the cluster's own decides"), nil
 		}
 		return "", nil, nil
+	}
+	// The name's lock is the one the revision number trigger takes (0001_schema.sql, stamp_revision_number), so a
+	// second draft creating the same new name waits here and then reads the first one's contract.
+	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(1651995254, hashtext('fragment/library/' || $1::text))`, k.name); err != nil {
+		return "", nil, err
 	}
 	var kept sql.NullString
 	err := tx.QueryRowContext(ctx, `SELECT contract FROM fragment_revision WHERE owner = 'library' AND name = $1
@@ -372,7 +378,7 @@ func revisionContract(ctx context.Context, tx *sql.Tx, in *fragmentInput, k sour
 		return "", nil, err
 	}
 	switch {
-	case kept.Valid && sent != "" && sent != kept.String:
+	case kept.Valid && present && sent != kept.String:
 		return "", refusal("library-contract-fixed", fmt.Sprintf("the shared fragment %s is made for %s: a revision keeps it, and another version is another name", k.name, kept.String)), nil
 	case kept.Valid:
 		return kept.String, nil, nil
