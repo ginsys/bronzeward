@@ -238,7 +238,7 @@ v1.15's, writes `auto: "off"` where the one before wrote `auto: 'off'`, so a rel
 differs in bytes from the `Applied` release and holds the same content. Publication records, per machine,
 that the release equals the `Applied` release in content, and the machine then reads not pending: its
 `pendingConvergence` is `false` and its `contentEqual` is `true`, so the person has no plan to make and no
-approval to give. `Applied`, drift and the read-back stay what they were, so the node still holds the
+approval to give for it (an open drift is read as before and keeps its revert plan). `Applied`, drift and the read-back stay what they were, so the node still holds the
 `Applied` release's bytes. A later plan from the `Applied` release to another one can show the quoting line in
 its diff until some release is applied. The verdict is true only when the two releases hold a redacted
 configuration, name the same import base, assignment and sources, and their redacted configurations hold the
@@ -338,7 +338,7 @@ timeline:
 | formOnly | adds "Differs in form only (comments and encoding): the selected release `<desired>` for this machine. The release has the same documents, keys and values as the configuration Bronzeward adopted from the machine. The first apply sends the release's text, without the comments of the adopted configuration." in place of the previous row's sentence |
 | pendingConvergence, applied null | adds "Release not applied yet: the selected release `<desired>` has not been applied to this machine." |
 | desired not null, desired ≠ applied.release, not pendingConvergence, no open drift | adds "The selected release `<desired>` carries this machine's applied configuration unchanged." |
-| contentEqual | adds "The selected release `<desired>` holds the same settings as the configuration Bronzeward applied and is written differently (quoting, say). Nothing needs applying." in place of the previous row's sentence |
+| contentEqual, no open drift | adds "The selected release `<desired>` holds the same settings as the configuration Bronzeward applied and is written differently (quoting, say). Nothing needs applying." in place of the previous row's sentence. With an open drift this row adds nothing: the drift sentence below stands alone, and its revert plan is the plan to make |
 | openDrift not null | "Changed on the machine since `<at of the openDrift.observation observation>`: a read differed from what Bronzeward last verified (`<applied.release>`)." If observed.release = desired, adds "It equals the selected release; that does not close the drift." |
 | no open drift, observed.release null | "The configuration read at `<observed.at>` matched neither `Applied` nor `Desired`, and no drift is open; an operation may hold the machine. See the timeline." |
 | no open drift, observed.release = desired ≠ applied.release (an operation holds the machine: no drift opens while one does, [execution and recovery §6.1](execution-recovery.md#61-detection)) | "The configuration read at `<observed.at>` is attributed to the selected release `<observed.release>`." |
