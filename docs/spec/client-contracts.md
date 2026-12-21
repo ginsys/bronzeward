@@ -759,7 +759,7 @@ Built in both clients; item 2's rule over every other enumeration was not traced
    26 added the hide of a stored copy ([persistence and API §3.2.1](persistence-api.md#321-hiding-a-stored-copy)); at 25
    the role ladder changed the role values in place ([persistence and API
    §10.3.4](persistence-api.md#1034-the-role-ladder)); every route and request field a client uses
-   is at or below it, `skipStandingRules` (24) among them, `web/src/shell.tsx:26-36`,
+   without a gate is at or below the minimum, `skipStandingRules` (24) among them, `web/src/shell.tsx:26-36`,
    `web/src/shell.tsx:493`, `internal/client/client.go:18-21`. A server
    below 44 is refused once, with both revisions named, when the client reads `GET /server`
    (`internal/client/client.go:203-205`): before the command's first write, and before `apply`
@@ -789,8 +789,8 @@ Built in both clients; item 2's rule over every other enumeration was not traced
    plan at once, so what both clients say about approving would be false against such a server, and below 44 `approve`
    with several plans and the **Approve plans** page have no route. A
    client of this version therefore needs a server of this version, and no command or page checks a
-   lower revision of its own, except that a window on the start of an apply (revision 45, item 1), a window on a rule (revision 46) and the CLI's `--contract` on a shared fragment (revision 47) are sent only to a
-   server that serves them, and the web client asks for a cluster's machines' document kinds (revision 48, item 1) only of
+   lower revision of its own, except that a window on the start of an apply (revision 45, item 1), a window on a rule (revision 46) and the Talos version of a shared fragment (revision 47, both clients, item 1) are
+   sent only to a server that serves them, and the web client asks for a cluster's machines' document kinds (revision 48, item 1) only of
    a server that serves them. (Built in the CLI: the declared minimum, the read on context use and the refusal
    naming both revisions, `internal/client/client.go:18-23`, `internal/client/client.go:180-200`;
    before a write, `internal/client/write.go:252-253`; the recovery-start exception,

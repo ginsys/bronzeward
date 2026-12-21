@@ -315,8 +315,8 @@ Three accepted rules bound this specification and stay as they are:
       the draft's cluster already sets carries *already set*, read from `GET /clusters/{id}/document-kinds`
       ([persistence API, section 3.2.5](persistence-api.md#325-the-document-kinds-a-clusters-machines-set), API revision 48): the
       kinds of the documents in the machines' import bases, and the legacy document for *v1alpha1 configuration*. One line
-      above the groups, shown where at least one kind is marked, says so, and that a kind with no mark may still be set, for
-      example by a fragment. The mark hides and disables nothing. A shared fragment made for another Talos version shows the
+      above the groups, shown where at least one kind of the contract is marked and kept while a search hides the marked
+      ones, says so, and that a kind with no mark may still be set, for example by a fragment. The mark hides and disables nothing. A shared fragment made for another Talos version shows the
       same marks, which are about the draft's cluster. While the read is out nothing is added. Where it fails, nothing is
       marked and one line says the marks could not be read, so a missing mark is never read as "no machine sets this kind".
       A server below revision 48 is not asked, and the list stands without marks.

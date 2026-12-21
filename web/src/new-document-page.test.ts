@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ADD_ALREADY_NAMED, forgetETag, FragmentPane, keepETag, NO_SETTINGS, notSentVersion } from "./drafts.tsx";
 import { BAD_REFERENCE_PROBLEM, BAD_VERSION_PROBLEM } from "./config-fields.tsx";
 import { NOT_WHOLE, SEPARATOR } from "./config-live-fields.tsx";
-import { cannotWrite, emptyRequired, NEW_DOCUMENT_CONTRACT, textForKind, WRITE_IN_TEXT } from "./config-new-document.tsx";
+import { cannotWrite, emptyRequired, NEW_DOCUMENT_CONTRACT, NewDocument, textForKind, WRITE_IN_TEXT } from "./config-new-document.tsx";
 import { unsaved, WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import { ShellContext } from "./shell.tsx";
@@ -477,6 +477,8 @@ describe("a new fragment as a form", () => {
     await type(control("Search the kinds"), "software raid");
     expect(rows().length).toBeGreaterThan(0);
     expect(marked()).toEqual([]);
+    // The line stays: it is what keeps a filtered list with no mark from reading as "nothing here is set".
+    expect(markLine()).toBe(LEGEND);
   });
 
   test("a shared fragment made for another version than the draft's cluster shows that cluster's marks", async () => {
@@ -493,11 +495,22 @@ describe("a new fragment as a form", () => {
     await mount(draftOf(), 48);
     await settled();
     expect([marked(), markLine()]).toEqual([[], undefined]);
+    expect(rows().filter((r) => r.querySelector("button")!.disabled)).toEqual([]);
     await act(async () => answer({ kind: "refused", status: 404, problem: null }));
     expect(marked()).toEqual([]);
     expect(markLine()).toBe(NOT_READ);
     expect(rows()).toHaveLength(89);
     expect(rows().filter((r) => r.querySelector("button")!.disabled)).toEqual([]);
+  });
+
+  // An entry the schema gives no `kind` is listed by its definition's name (config-tree.ts), which is no document kind.
+  test("an entry with no document kind is never marked, even where the answer holds its definition's name", async () => {
+    answers[kindsPath()] = { kinds: ["pkg.NoKind"], legacy: true };
+    const noKind = { def: "pkg.NoKind", name: "pkg.NoKind", line: "A document.", head: null, required: [], route: { form: false as const, why: "no-list" as const, names: [] } };
+    const props = { kinds: [noKind], contract: "v1.14", cluster: "cl_a", shared: false, secrets: {} as never, disabled: false, first: true, onAdd: () => false, onText: () => {} };
+    await act(async () => root.render(h(ShellContext, { value: { roles: ["author"], offline: false, revision: 48 } }, h(ReadsProvider, { value: reads }, h(NewDocument, props)))));
+    await settled(1);
+    expect([marked(), markLine()]).toEqual([[], undefined]);
   });
 
   // Guards, not red first: the chooser before the change shows the same.

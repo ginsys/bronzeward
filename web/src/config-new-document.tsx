@@ -202,10 +202,11 @@ export function NewDocument(props: Props) {
   const q = query.trim().toLowerCase();
   const matching = props.kinds.filter((k) => q === "" || k.name.toLowerCase().includes(q) || k.line.toLowerCase().includes(q));
   // What the cluster's machines already set (persistence-api §3.2.5): undefined while not asked or not answered, null where
-  // the read failed. The old whole configuration has no kind of its own, so the answer says it apart.
+  // the read failed. The old whole configuration has no kind of its own, so the answer says it apart. An entry is matched by
+  // its document kind, never by its name: one the schema gives no kind is named by its definition.
   const revision = useServerRevision();
   const set = useBody<components["schemas"]["DocumentKindsBody"]>(revision !== undefined && revision >= KINDS_REVISION ? `/clusters/${encodeURIComponent(props.cluster)}/document-kinds` : undefined);
-  const isSet = (k: KindChoice) => set != null && (k.name === LEGACY_NAME ? set.legacy : set.kinds.includes(k.name));
+  const isSet = (k: KindChoice) => set != null && (k.name === LEGACY_NAME ? set.legacy : k.head !== null && set.kinds.includes(k.head.kind));
   const note = set === null ? KIND_SET_NOT_READ : props.kinds.some(isSet) ? KIND_SET_LEGEND : undefined;
   return (
     <div data-testid="new-document">
