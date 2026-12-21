@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -24,6 +25,8 @@ type draftFake struct {
 	rev    int
 	state  string
 	writes []string
+	// apiRevision is the revision GET /server answers; zero answers 44, the client's minimum.
+	apiRevision int
 	// unreadable adds an entry no SourceEntry decodes: its name is a number.
 	unreadable bool
 	// lost redirects a profile PUT, so its outcome is unknown; reads records each GET's route.
@@ -104,7 +107,7 @@ func (f *draftFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if f.serverEpoch != "" {
 			w.Header().Set("Bronzeward-Epoch", f.serverEpoch)
 		}
-		fmt.Fprint(w, `{"version":"BWSYNTH","apiRevision":44,"startMode":"normal"}`)
+		fmt.Fprintf(w, `{"version":"BWSYNTH","apiRevision":%d,"startMode":"normal"}`, cmp.Or(f.apiRevision, 44))
 	case "GET /identity":
 		if f.identityEpoch != "" {
 			w.Header().Set("Bronzeward-Epoch", f.identityEpoch)

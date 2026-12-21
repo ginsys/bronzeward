@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"github.com/ginsys/bronzeward/internal/id"
@@ -67,6 +66,8 @@ func TestLibraryFragmentContractRefusals(t *testing.T) {
 		{"an unsupported version", libraryBody(t, "library", "v1.13", ""), "library-contract"},
 		{"a malformed version", libraryBody(t, "library", "1.14", ""), "library-contract"},
 		{"a version at cluster scope", libraryBody(t, "cluster", "v1.14", ""), "cluster-contract"},
+		{"an empty version", `{"scope":"library","contract":"","layer":"cluster","document":"machine: {}\n","marks":[]}`, "library-contract"},
+		{"an empty version at cluster scope", `{"contract":"","layer":"cluster","document":"machine: {}\n","marks":[]}`, "cluster-contract"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			p := wantProblem(t, ie.putFragment("refused", c.body, ie.etag, "k-contract-refused-"+string(rune('a'+i))),
@@ -114,29 +115,76 @@ func TestFragmentRevisionContractConstraint(t *testing.T) {
 	}
 }
 
-// A revision after the first keeps its name's version: another version is refused, and none is
-// the version it was made for. A seeded v1.13 revision stands for a name made for a version the
-// server no longer compiles.
+// seedShared seeds a shared revision of name made for contract, and with head a shared head: at the
+// revision, or removed. A v1.13 revision stands for a name made for a version the server no longer compiles.
+func seedShared(t *testing.T, ie *ingestEnv, name, contract string, head, removed bool) (frv, frg string) {
+	t.Helper()
+	author := id.New(id.Principal)
+	mustExec(t, ie.db, `INSERT INTO principal (id, kind, iss, sub, created_at) VALUES ($1, 'human', 'https://idp.test', $2, now())`, author, "seed-"+name)
+	frv = id.New(id.FragmentRevision)
+	mustExec(t, ie.db, `INSERT INTO fragment_revision (id, cluster, name, layer, document, author, embedded, created_at, contract)
+		VALUES ($1, NULL, $2, 'cluster', 'machine: {}', $3, '[]', now(), $4)`, frv, name, author, contract)
+	if !head {
+		return frv, ""
+	}
+	frg = id.New(id.Fragment)
+	var rev any = frv
+	if removed {
+		rev = nil
+	}
+	mustExec(t, ie.db, `INSERT INTO fragment (id, cluster, scope, name, layer, head_revision_id, head_revision, etag_token, created_at)
+		VALUES ($1, NULL, 'library', $2, 'cluster', $3, 1, 'm3oxmlfh6phr7aigshdydcb4ji', now())`, frg, name, rev)
+	return frv, frg
+}
+
+// A revision after the first keeps its name's version: another version is refused, an empty one too,
+// and none is the version it was made for, whether the name's head holds the revision, is removed, or
+// does not exist because the revision is another draft's or this one's own.
 func TestLibraryFragmentContractIsFixed(t *testing.T) {
 	ie := newFragmentEnv(t, options{})
-	d := &draftEnv{env: ie.env, cluster: ie.cluster, machine: ie.machine, draft: ie.draft, seed: id.New(id.Principal)}
-	mustExec(t, ie.db, `INSERT INTO principal (id, kind, iss, sub, created_at) VALUES ($1, 'human', 'https://idp.test', 'seed', now())`, d.seed)
-	frv := id.New(id.FragmentRevision)
-	mustExec(t, ie.db, `INSERT INTO fragment_revision (id, cluster, name, layer, document, author, embedded, created_at, contract)
-		VALUES ($1, NULL, 'kept', 'cluster', 'machine: {}', $2, '[]', now(), 'v1.13')`, frv, d.seed)
-	mustExec(t, ie.db, `INSERT INTO fragment (id, cluster, scope, name, layer, head_revision_id, head_revision, etag_token, created_at)
-		VALUES ($1, NULL, 'library', 'kept', 'cluster', $2, 1, 'm3oxmlfh6phr7aigshdydcb4ji', now())`, id.New(id.Fragment), frv)
-
-	p := wantProblem(t, ie.putFragment("kept", libraryBody(t, "library", "v1.14", frv), ie.etag, "k-contract-fixed-0001"),
-		http.StatusUnprocessableEntity, "validation-failed")
-	if p["rule"] != "library-contract-fixed" || p["path"] != "contract" {
-		t.Fatalf("problem %v; want rule library-contract-fixed at path contract", p)
+	frv, frg := seedShared(t, ie, "kept", "v1.13", true, false)
+	for i, contract := range []string{"v1.14", ""} {
+		body := libraryBody(t, "library", "v1.14", frv)
+		if contract == "" {
+			body = `{"scope":"library","contract":"","baseRevision":"` + frv + `","layer":"cluster","document":"machine: {}\n","marks":[]}`
+		}
+		p := wantProblem(t, ie.putFragment("kept", body, ie.etag, "k-contract-fixed-000"+string(rune('1'+i))),
+			http.StatusUnprocessableEntity, "validation-failed")
+		if p["rule"] != "library-contract-fixed" || p["path"] != "contract" {
+			t.Fatalf("contract %q: problem %v; want rule library-contract-fixed at path contract", contract, p)
+		}
 	}
-	e := updated(t, &ie.etag, ie.putFragment("kept", libraryBody(t, "library", "", frv), ie.etag, "k-contract-fixed-0002"))
+	e := updated(t, &ie.etag, ie.putFragment("kept", libraryBody(t, "library", "", frv), ie.etag, "k-contract-fixed-0003"))
 	if n := count(t, ie.db, `SELECT count(*) FROM fragment_revision WHERE id = $1 AND contract = 'v1.13'`, e["revision"]); n != 1 {
 		t.Fatalf("the later revision %v does not keep v1.13", e["revision"])
 	}
-	if !strings.HasPrefix(e["revision"].(string), "frv_") {
-		t.Fatalf("entry %v", e)
+
+	// The head answers the revision's contract: v1.13 here, and null once the head is removed.
+	if got := decode[map[string]any](t, ie.do(ie.api, call{method: "GET", path: prefix + "/fragments/" + frg, token: ie.human("h-author")}),
+		http.StatusOK)["contract"]; got != "v1.13" {
+		t.Fatalf("the head answers contract %v; want v1.13", got)
+	}
+	_, gone := seedShared(t, ie, "gone", "v1.13", true, true)
+	body := decode[map[string]any](t, ie.do(ie.api, call{method: "GET", path: prefix + "/fragments/" + gone, token: ie.human("h-author")}), http.StatusOK)
+	if got, present := body["contract"]; !present || got != nil {
+		t.Fatalf("a removed head answers contract %v (present %t); want null", got, present)
+	}
+
+	// A removed head still holds the name: the revision after it keeps the contract.
+	e = updated(t, &ie.etag, ie.putFragment("gone", libraryBody(t, "library", "", ""), ie.etag, "k-contract-fixed-0004"))
+	if n := count(t, ie.db, `SELECT count(*) FROM fragment_revision WHERE id = $1 AND contract = 'v1.13'`, e["revision"]); n != 1 {
+		t.Fatalf("the revision after a removed head %v does not keep v1.13", e["revision"])
+	}
+	// A name no head holds yet, with a revision of another draft: the same.
+	seedShared(t, ie, "unpublished", "v1.13", false, false)
+	e = updated(t, &ie.etag, ie.putFragment("unpublished", libraryBody(t, "library", "", ""), ie.etag, "k-contract-fixed-0005"))
+	if n := count(t, ie.db, `SELECT count(*) FROM fragment_revision WHERE id = $1 AND contract = 'v1.13'`, e["revision"]); n != 1 {
+		t.Fatalf("the revision after an unpublished one %v does not keep v1.13", e["revision"])
+	}
+	// This draft's own first revision, written again with none.
+	updated(t, &ie.etag, ie.putFragment("fresh", libraryBody(t, "library", "v1.14", ""), ie.etag, "k-contract-fixed-0006"))
+	e = updated(t, &ie.etag, ie.putFragment("fresh", libraryBody(t, "library", "", ""), ie.etag, "k-contract-fixed-0007"))
+	if n := count(t, ie.db, `SELECT count(*) FROM fragment_revision WHERE id = $1 AND contract = 'v1.14'`, e["revision"]); n != 1 {
+		t.Fatalf("the second revision of a fresh name %v does not keep v1.14", e["revision"])
 	}
 }

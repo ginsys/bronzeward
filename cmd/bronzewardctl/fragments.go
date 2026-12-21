@@ -37,6 +37,10 @@ var stdin = os.Stdin
 // ttyPath is the controlling terminal, which tests point elsewhere because a test process can have one.
 var ttyPath = "/dev/tty"
 
+// contractRevision is the API revision that takes a shared fragment's contract. A client's minimum is lower, so
+// --contract goes only to a server that serves it (client contracts §7 item 1).
+const contractRevision = 47
+
 // fragmentSet puts a fragment in a draft (PUT /drafts/{id}/fragments/{name}). The document comes
 // from --file, a path or - for standard input, and the declarations from --declarations; with
 // --marks, marks come one per line from the prompt or standard input (decision T12 of #256), never
@@ -45,7 +49,8 @@ var ttyPath = "/dev/tty"
 // for, up to --ingest-wait or the server's claim lease, whichever is longer (client-contracts.md
 // §8.4 item 2).
 func (e *env) fragmentSet(args []string) error {
-	var draft, layer, file, decl, base, following, contract string
+	var draft, layer, file, decl, base, following string
+	var contract *string // set when the flag is given, empty or not
 	var marks, library bool
 	wait := 2 * time.Minute
 	var rf repeatFlags
@@ -58,7 +63,7 @@ func (e *env) fragmentSet(args []string) error {
 		fs.BoolVar(&library, "library", false, "")
 		fs.StringVar(&base, "base", "", "")
 		fs.StringVar(&following, "following", "", "")
-		fs.StringVar(&contract, "contract", "", "")
+		fs.Func("contract", "", func(s string) error { contract = &s; return nil })
 		fs.DurationVar(&wait, "ingest-wait", wait, "")
 		rf.flags(fs)
 	})
@@ -71,7 +76,7 @@ func (e *env) fragmentSet(args []string) error {
 	if following != "" && !library {
 		return usageError{errors.New("--following names the adoption a shared fragment is written over: it goes with --library")}
 	}
-	if contract != "" && !library {
+	if contract != nil && !library {
 		return usageError{errors.New("--contract names the Talos version a shared fragment is made for: it goes with --library")}
 	}
 	if u := stdinUsers(file, decl, e.tokenStdin); len(u) > 1 {
@@ -91,11 +96,12 @@ func (e *env) fragmentSet(args []string) error {
 	if library {
 		in.Scope = ptr(apitypes.FragmentInputScopeLibrary)
 	}
-	if contract != "" {
-		in.Contract = &contract
-	}
+	in.Contract = contract
 	in.BaseRevision = baseOf(base)
 	in.AdoptedRevision = baseOf(following)
+	if contract != nil {
+		w.NeedsRevision = contractRevision
+	}
 	return e.writeAfter(func(*client.Client) (err error) {
 		w.Body, err = e.fragmentBody(in, file, decl, marks)
 		return err

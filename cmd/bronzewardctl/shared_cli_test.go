@@ -157,8 +157,34 @@ const ifMatch = `--if-match="3-BWSYNTH"`
 
 // --library writes a shared entry: the body names the scope, a removal names it in the query, and
 // the answer says whom publishing moves.
+// --contract goes only to a server that serves it (API revision 47), and an empty flag is a contract
+// like any other: it reaches the server, or is refused at once without --library.
+func TestLibraryContractFlag(t *testing.T) {
+	f := sharedServer(t)
+	doc := filepath.Join(t.TempDir(), "ntp.yaml")
+	if err := os.WriteFile(doc, []byte("machine: {}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	set := func(extra ...string) (int, string) {
+		code, _, errText := sharedRun(t, f, append([]string{"fragment", "set", "ntp", "--draft", "drf_BWSYNTH", "--layer", "global", "--file", doc, ifMatch}, extra...)...)
+		return code, errText
+	}
+	if code, errText := set("--library", "--contract", "v1.14"); code != 1 || !strings.Contains(errText, "serves API revision 44; this request needs revision 47 or later; nothing was sent") || len(f.took()) != 0 {
+		t.Errorf("revision 44: exit %d, sent %q: %s", code, f.took(), errText)
+	}
+	if code, errText := set("--contract="); code != 2 || !strings.Contains(errText, "--contract names the Talos version") || len(f.took()) != 0 {
+		t.Errorf("an empty --contract without --library: exit %d, sent %q: %s", code, f.took(), errText)
+	}
+	f.apiRevision = 47
+	code, errText := set("--library", "--contract=")
+	if took := f.took(); code != 0 || len(took) != 1 || !strings.Contains(took[0], `"contract":""`) {
+		t.Errorf("an empty --contract with --library: exit %d, sent %q: %s", code, took, errText)
+	}
+}
+
 func TestLibraryWrites(t *testing.T) {
 	f := sharedServer(t)
+	f.apiRevision = 47
 	doc := filepath.Join(t.TempDir(), "ntp.yaml")
 	if err := os.WriteFile(doc, []byte("machine:\n  env:\n    BW_NTP: pool\n"), 0o600); err != nil {
 		t.Fatal(err)
