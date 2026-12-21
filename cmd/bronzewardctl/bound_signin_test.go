@@ -102,7 +102,7 @@ func swapServer(t *testing.T, h http.Handler, after, next string) *signInSwap {
 const changedSignIn = "not sent: you confirmed as " + issuerBWSYNTH + "|h-first and this context is now signed in as " + issuerBWSYNTH + "|h-second"
 
 // signInAgain is what follows changedSignIn: how the person who confirmed gets the write sent.
-const signInAgain = " (to send it as yourself, sign in again with: bronzewardctl --context 'lab' login, then run the command again)"
+const signInAgain = " (to send it as yourself, first sign in again with: bronzewardctl --context 'lab' login)"
 
 // TestConfirmedWritesKeepTheirSignIn: every write a y covers goes as the person signed in at that y. Where the context's
 // sign-in became another person's, the next write is refused before it is sent, the writes already answered are named,
