@@ -62,11 +62,11 @@ func TestLibraryLayerKeptAtUpdate(t *testing.T) {
 		mustExec(t, ie.db, `INSERT INTO principal (id, kind, iss, sub, created_at) VALUES ($1, 'human', 'https://idp.test', 'seed', now())`, d.seed)
 		(&publishEnv{draftEnv: d}).seedLayerHead(shared, removed)
 		body := func(layer string) string {
-			scope := "cluster"
+			scope, contract := "cluster", ""
 			if shared {
-				scope = "library"
+				scope, contract = "library", `"contract":"v1.14",`
 			}
-			return based(`{"scope":"`+scope+`","layer":"`+layer+`","document":"machine:\n  env:\n    BW_LAYER: edge\n","marks":[]}`,
+			return based(`{"scope":"`+scope+`",`+contract+`"layer":"`+layer+`","document":"machine:\n  env:\n    BW_LAYER: edge\n","marks":[]}`,
 				d.current("fragment", "layered", scope))
 		}
 		first := ie.putFragment("layered", body("role"), ie.etag, "k-fragment-layer-0001")

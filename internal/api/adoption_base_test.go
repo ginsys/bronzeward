@@ -104,7 +104,7 @@ func adoptionWrites(t *testing.T) []adoptionWrite {
 			}},
 		{name: "shared edit",
 			write: func(a *adoptionBaseEnv, named, k string) *httptest.ResponseRecorder {
-				body := `{"scope":"library",` + fragmentPut(t, "cluster", "machine:\n  nodeLabels:\n    tier: edge\n", []string{}, nil)[1:]
+				body := `{"scope":"library","contract":"v1.14",` + fragmentPut(t, "cluster", "machine:\n  nodeLabels:\n    tier: edge\n", []string{}, nil)[1:]
 				body = withMember(body, "baseRevision", a.f.newer)
 				return a.send("PUT", "/fragments/ntp", withMember(body, "adoptedRevision", named), k)
 			},
@@ -170,7 +170,7 @@ func TestSharedEditWithBothBasesStaleIsRefusedForTheAdoption(t *testing.T) {
 	a.moveTo(a.f.newer, 2)
 	etag := a.etag
 	both := func(adopted, key string) *httptest.ResponseRecorder {
-		body := `{"scope":"library",` + fragmentPut(t, "cluster", "machine:\n  nodeLabels:\n    tier: edge\n", []string{}, nil)[1:]
+		body := `{"scope":"library","contract":"v1.14",` + fragmentPut(t, "cluster", "machine:\n  nodeLabels:\n    tier: edge\n", []string{}, nil)[1:]
 		return a.send("PUT", "/fragments/ntp", withMember(withMember(body, "baseRevision", a.f.older), "adoptedRevision", adopted), key)
 	}
 	a.staleAdoption(both(a.f.older, "k-both-stale-0123456789"), a.f.newer, etag)

@@ -222,7 +222,7 @@ func TestSharedWriteNamesTheRevisionRead(t *testing.T) {
 	b := newBaseEnv(t)
 	first, frg := b.seed.sharedRows("ntp", true, 3)
 	body := func(base string) string {
-		return based(`{"scope":"library",`+fragmentPut(t, "cluster", "machine:\n  nodeLabels:\n    tier: edge\n", []string{}, nil)[1:], base)
+		return based(`{"scope":"library","contract":"v1.14",`+fragmentPut(t, "cluster", "machine:\n  nodeLabels:\n    tier: edge\n", []string{}, nil)[1:], base)
 	}
 	del := func(base, k string) *httptest.ResponseRecorder {
 		q := "/fragments/ntp?scope=library"

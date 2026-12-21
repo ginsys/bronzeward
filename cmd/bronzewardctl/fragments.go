@@ -45,7 +45,7 @@ var ttyPath = "/dev/tty"
 // for, up to --ingest-wait or the server's claim lease, whichever is longer (client-contracts.md
 // §8.4 item 2).
 func (e *env) fragmentSet(args []string) error {
-	var draft, layer, file, decl, base, following string
+	var draft, layer, file, decl, base, following, contract string
 	var marks, library bool
 	wait := 2 * time.Minute
 	var rf repeatFlags
@@ -58,6 +58,7 @@ func (e *env) fragmentSet(args []string) error {
 		fs.BoolVar(&library, "library", false, "")
 		fs.StringVar(&base, "base", "", "")
 		fs.StringVar(&following, "following", "", "")
+		fs.StringVar(&contract, "contract", "", "")
 		fs.DurationVar(&wait, "ingest-wait", wait, "")
 		rf.flags(fs)
 	})
@@ -69,6 +70,9 @@ func (e *env) fragmentSet(args []string) error {
 	}
 	if following != "" && !library {
 		return usageError{errors.New("--following names the adoption a shared fragment is written over: it goes with --library")}
+	}
+	if contract != "" && !library {
+		return usageError{errors.New("--contract names the Talos version a shared fragment is made for: it goes with --library")}
 	}
 	if u := stdinUsers(file, decl, e.tokenStdin); len(u) > 1 {
 		return usageError{fmt.Errorf("%s read standard input, which only one of them can: give the others from a file, the token with --token-file", strings.Join(u, " and "))}
@@ -86,6 +90,9 @@ func (e *env) fragmentSet(args []string) error {
 	in := apitypes.FragmentInput{Layer: apitypes.FragmentInputLayer(layer)}
 	if library {
 		in.Scope = ptr(apitypes.FragmentInputScopeLibrary)
+	}
+	if contract != "" {
+		in.Contract = &contract
 	}
 	in.BaseRevision = baseOf(base)
 	in.AdoptedRevision = baseOf(following)
