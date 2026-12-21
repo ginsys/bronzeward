@@ -320,8 +320,9 @@ CREATE TABLE import_base_revision (
   -- null when it names no single one of the two. The reads serve as a machine's role the value of the
   -- newest revision written for it, published or not (persistence-api.md §3.2).
   machine_role         text CHECK (machine_role IN ('controlplane', 'worker')),
-  -- the document kinds this revision's document sets, {"kinds": [sorted names], "legacy": whether a document
-  -- has no kind}, read when it is written so the kinds read never parses or shows the document
+  -- the document kinds this revision's document sets, {"kinds": [sorted names], "legacy": whether a
+  -- document has no kind and one of the legacy configuration's own keys: machine, cluster, debug,
+  -- persist}, read when it is written so the kinds read never parses or shows the document
   -- (ginsys/bronzeward#1543); null for a revision that recorded none, which sets none.
   document_kinds       jsonb CHECK (jsonb_typeof(document_kinds) = 'object'),
   -- the machine name whose HostnameConfig the import removed (compilation §2.3 step 2a) and whether that
