@@ -745,7 +745,8 @@ Built in both clients; item 2's rule over every other enumeration was not traced
    served API revision. (Built in both clients, for the two fields they send above their minimum 44: the window of an
    apply start (revision 45) and the daily window of a standing rule (revision 46), which the CLI and the web client send
    only to a server that serves them, so a window on a server below the revision is refused before anything is sent and
-   a start or a rule with no window is unchanged. The other fields below were
+   a start or a rule with no window is unchanged; the CLI does the same for the Talos version of a shared fragment
+   (`fragment set --library --contract`, revision 47). The other fields below were
    each added at or below the minimum. 33 added the number
    of a revision on the heads, release sources and draft entries that name one ([persistence and API §3.1](persistence-api.md#31-sources-drafts-and-heads)). 30 added an adoption
    write's `adoptedRevision` ([persistence and API §3.1.1](persistence-api.md#311-shared-fragments-and-profiles-the-library-scope));
@@ -783,7 +784,7 @@ Built in both clients; item 2's rule over every other enumeration was not traced
    plan at once, so what both clients say about approving would be false against such a server, and below 44 `approve`
    with several plans and the **Approve plans** page have no route. A
    client of this version therefore needs a server of this version, and no command or page checks a
-   lower revision of its own, except that a window on the start of an apply (revision 45, item 1) and a window on a rule (revision 46) are sent only to a
+   lower revision of its own, except that a window on the start of an apply (revision 45, item 1), a window on a rule (revision 46) and the CLI's `--contract` on a shared fragment (revision 47) are sent only to a
    server that serves them. (Built in the CLI: the declared minimum, the read on context use and the refusal
    naming both revisions, `internal/client/client.go:18-23`, `internal/client/client.go:180-200`;
    before a write, `internal/client/write.go:252-253`; the recovery-start exception,

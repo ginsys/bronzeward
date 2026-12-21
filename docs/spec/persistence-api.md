@@ -428,7 +428,7 @@ decides. A write of a library fragment must name `contract` with the name's firs
 must be one this server renders (`422 validation-failed`, `path: contract`, `rule: library-contract`
 otherwise). A later revision of the name names the same contract or leaves it out and keeps it: another
 one is `422` with `rule: library-contract-fixed`, and a fragment for another version is another
-name. A write at cluster scope that names a `contract` is `422` with `rule: cluster-contract`. A
+name. A write at cluster scope that names a `contract` string is `422` with `rule: cluster-contract`; a `contract` that is no string, `null` included, is a malformed member and `400 invalid-request` at either scope. A
 library fragment is adopted by a cluster of any contract: nothing in an adoption, a draft or a
 publication compares the two, and the compilation of the cluster's release is the check that a
 document fits. A client shows "made for Talos X, this cluster is on Y" where they differ. A library
