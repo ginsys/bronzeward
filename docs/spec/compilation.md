@@ -1259,9 +1259,17 @@ The verdict is true only when **all** of the following hold, and records the
 
 1. both releases hold a redacted configuration;
 2. both name the same import base revision and the same assignment revision
-   for the machine, and the same set of sources: every source row of the one
-   (kind, name, scope and revision, a removal included) is a source row of the
-   other, and no other (persistence and API §6.2);
+   for the machine, and the same revision of each source that assignment
+   revision selects: for each profile name it lists, the same profile revision
+   (which fixes the fragment revisions that profile pins), and for each
+   fragment name and layer it lists, the same fragment revision. These are the
+   inputs of the machine's composition, step 1 above, and publication holds
+   them: the assignment revision's selections and each release's source rows,
+   which a release names for exactly the sources its compilation used
+   (persistence and API §6.2). A source that the assignment revision does not
+   select, because only another machine reads it, does not enter, so one
+   changed fragment for one machine leaves every other machine's verdict as it
+   was;
 3. the two redacted configurations compare equal as above.
 
 What it decides and what it does not. Every leaf that holds a referenced value
@@ -1269,7 +1277,9 @@ is a token naming the reference and its pinned version (§8.3), so equal tokens
 mean the same version of the same reference. A leaf a token of the schema or
 value kind covers reads the same whatever it holds, so the comparison alone
 cannot tell two such leaves apart; condition 2 closes that, because what such a
-leaf holds can only come from a source, and the sources are the same. Nothing
+leaf holds can only come from an input of the machine's composition (step 1:
+the import base, and the fragments and profiles its assignment selects), and
+those are the same. Nothing
 is decrypted and no key is opened. It proves that the new release's content
 is the `Applied` release's, which is as much as the node is known to hold: the
 pinned secret values are the provider's version, as for the form-only verdict.
@@ -3604,7 +3614,9 @@ in place as
     `Applied` release made before it. The lead's decision, 21 December 2026,
     reversible by the owner. The comparison is of the two redacted
     configurations, with the form-only comparison, guarded by the same import
-    base, assignment and sources. Not chosen: a comparison of the two
+    base, assignment and the revisions of the sources that assignment selects,
+    never the cluster's whole source set, which one changed fragment would turn
+    against every machine. Not chosen: a comparison of the two
     plaintexts, which needs the `Applied` artifact decrypted by the compiler
     identity (§1 forbids it); a content digest stored with each release, which no
     release published before it has, so it misses the machines the change is
