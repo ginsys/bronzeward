@@ -1238,15 +1238,21 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
   // the draft shown names, the pane takes no edit (H9).
   const [loaded, setLoaded] = useState<string | undefined>();
   const [failed, setFailed] = useState(false);
+  // The Talos version the entry's own revision names, once read: a shared fragment opened from the draft's entries carries none in its address.
+  const [entryContract, setEntryContract] = useState<string | undefined>();
   const waits = unread(entry?.revision, loaded);
   const open = draft.state === "open";
   const editable = open && !waits;
   // The form: the held text read with the schema of the draft's cluster. Where there is none, the text area stays, with one sentence
   // that says why (no schema, a contract that cannot be read, a text that does not parse, a text with no settings yet).
-  // A shared fragment the pane was opened to create is made for the version its page chose, whatever the draft's cluster runs
-  // (ginsys/bronzeward#1543); any other reads the draft's cluster.
+  // A shared fragment is made for one version, whatever the draft's cluster runs (ginsys/bronzeward#1543): the one its page chose, else
+  // the one its own revision in this draft names, else the one it is published for; any other entry reads the draft's cluster.
   const clusterContract = useClusterContract(draft.cluster);
-  const madeFor = shared ? initial?.contract : undefined;
+  // The published fragment, where this pane's Save or Remove has to name it (published.tsx): a new entry's name, or a
+  // shared entry's. It is read for the name typed now and shown beside the editor; a stale answer reads it again.
+  const [rereads, setRereads] = useState(0);
+  const published = usePublished<Revision>("fragment", readsPublished(entry, shared) ? name : "", shared, draft.cluster, rereads);
+  const madeFor = shared ? (initial?.contract ?? entryContract ?? (published.state === "shown" ? (published.content.contract ?? undefined) : undefined)) : undefined;
   const parsed = useParsed(held.document, madeFor ?? clusterContract, true, held.marks);
   const docs = parsed?.state === "fields" ? parsed.docs : [];
   const hasForm = docs.length > 0;
@@ -1386,6 +1392,7 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
         return setFailed(true);
       }
       setLoaded(revision);
+      setEntryContract(r.data.contract ?? undefined);
       // The draft revision shown when the read answers: one that changed only another entry while
       // it was pending still names this text, and Copy my text compares with it (PR review).
       act({ kind: "read", text: fromRevision(r.data), since: done, revision: drafted.current, id: revision, ...(loaded === revision && { reread: true as const }) });
@@ -1407,15 +1414,11 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
     if (!changed && failed) retry((x) => x + 1);
   }, [draft]);
 
-  // The published fragment, where this pane's Save or Remove has to name it (published.tsx): a new entry's name, or a
-  // shared entry's. It is read for the name typed now and shown beside the editor; a stale answer reads it again.
-  const [rereads, setRereads] = useState(0);
-  const published = usePublished<Revision>("fragment", readsPublished(entry, shared) ? name : "", shared, draft.cluster, rereads);
   const publishedText = published.state === "shown" ? fromRevision(published.content) : undefined;
   const prefilled = usePrefill(initial !== undefined && entry === undefined, published, (r) => act({ kind: "load", text: fromRevision(r) }));
   const named = readingOf("fragment", entry, shared, published, prefilled);
-  // The version a shared fragment is made for: the page's choice for a new one, else the one its published revision names.
-  const shownFor = madeFor ?? (shared && published.state === "shown" ? (published.content.contract ?? undefined) : undefined);
+  // The version a shared fragment is made for, as the note names it: the one the form is read with.
+  const shownFor = madeFor;
 
   const o = w?.outcome;
   useEffect(() => {
@@ -1465,7 +1468,7 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
       act({ kind: "send" });
       if (entry === undefined) claim(claimedName(name, shared));
     }
-    send({ method: "PUT", path, ifMatch: m, ingests: true, resource: `/drafts/${draft.id}`, body: { ...scopeMember(shared), ...contractMember(shared, initial?.contract), ...baseMember(named.base), ...adoptedMember(shared, named.adopted), layer: held.layer, document: held.document, marks: lines.length === 0 ? null : lines, declarations }, settled, released: releasedSent(act) });
+    send({ method: "PUT", path, ifMatch: m, ingests: true, resource: `/drafts/${draft.id}`, body: { ...scopeMember(shared), ...contractMember(shared, madeFor), ...baseMember(named.base), ...adoptedMember(shared, named.adopted), layer: held.layer, document: held.document, marks: lines.length === 0 ? null : lines, declarations }, settled, released: releasedSent(act) });
   };
   const remove = () => {
     const m = ifMatch();

@@ -104,7 +104,7 @@ function Choice({ target, cluster, what, label, except }: { target: Target; clus
                 </label>
               </p>
             )}
-            <Text label="Title:" name="title" value={bounded(what)} />
+            <Text key={what} label="Title:" name="title" value={bounded(what)} />
           </>
         )}
         <p><Action label={chosen === NEW ? MAKE_AND_EDIT : EDIT_IN_DRAFT} needs={["author"]} scope={scope} submit busy={w !== undefined && writes?.open.includes(w) === true} /></p>

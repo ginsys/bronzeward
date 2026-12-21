@@ -1055,8 +1055,11 @@ replaces no editor. The command line has no equal form: `draft create` and `--dr
 
 **A new fragment from a Talos version (web).** **New fragment** opens a page of its own, which starts from a Talos version and
 a name and not from a cluster. The versions are those the console has a document list for; the page asks the name, then the
-choice of the draft above, where a new draft asks only its cluster. The fragment is shared (library scope): the editor it
-opens lists the documents of the version chosen, says "Made for Talos v1.14", and sends that version with the first Save
+choice of the draft above, where a new draft asks only its cluster. Only an author of the whole installation may start it, as
+for any change to a shared name, and a name that a shared fragment holds already is refused on the page (to change that
+fragment, open it from the list). The fragment is shared (library scope): the editor it
+opens lists the documents of the version chosen, says "Made for Talos v1.14", and sends that version with every Save; opened
+again from the draft's entries or from the published fragment, it takes the version from that revision
 ([persistence and API §3.1.1](persistence-api.md#311-shared-fragments-and-profiles-the-library-scope)). A draft still belongs to one cluster,
 so publishing it adopts the fragment for that cluster only, and where that cluster is on another version the editor says so
 ("this draft's cluster is on Talos v1.15") and refuses nothing: the cluster compiles the fragment on its own version.
