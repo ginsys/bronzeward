@@ -210,6 +210,9 @@ func (f *applyFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case strings.HasSuffix(path, "/approvals") && f.garbled != "" && strings.Contains(path, f.garbled):
 			w.WriteHeader(http.StatusCreated)
 			fmt.Fprint(w, "BWSYNTH not an approval")
+		case path == "/approvals": // the one act of approve --together
+			w.WriteHeader(http.StatusCreated)
+			fmt.Fprint(w, `{"act":"act_BWSYNTH","approvals":[{"id":"apr_prepared","plan":"pln_prepared"},{"id":"apr_made","plan":"pln_made"}]}`)
 		case strings.HasSuffix(path, "/approvals"):
 			w.WriteHeader(http.StatusCreated)
 			fmt.Fprintf(w, approvalJSON, false)
