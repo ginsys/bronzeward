@@ -33,12 +33,27 @@ func fragmentUpdate() effectRoute {
 		prepare: prepareFragment, effect: updateFragment, keyed: "document"}
 }
 
+// contractMember is a body's contract member: present or absent, never null. An explicit null is no
+// contract and no absence, so it is refused where the body is read, as strictBool refuses a null.
+type contractMember struct {
+	present bool
+	value   string
+}
+
+func (c *contractMember) UnmarshalJSON(b []byte) error {
+	if string(b) == "null" {
+		return errors.New("contract is a string, or left out")
+	}
+	c.present = true
+	return json.Unmarshal(b, &c.value)
+}
+
 type fragmentInput struct {
 	Scope scopeMember `json:"scope,omitempty"`
 	Layer string      `json:"layer"`
 	// Contract is the Talos contract a shared fragment is made for (§3.1.1): required with its name's
 	// first revision, and never sent for a cluster's own.
-	Contract     *string             `json:"contract,omitempty"`
+	Contract     contractMember      `json:"contract"`
 	Document     ingest.Unresolved   `json:"document"`
 	Marks        []string            `json:"marks"`
 	Declarations ingest.Declarations `json:"declarations"`
@@ -356,10 +371,7 @@ func revisionContract(ctx context.Context, tx *sql.Tx, in *fragmentInput, k sour
 		return refuse(http.StatusUnprocessableEntity, "validation-failed", detail).with("path", "contract").with("rule", rule)
 	}
 	// A member that is present is a contract, whatever its text: an empty one is refused as any other.
-	present, sent := in.Contract != nil, ""
-	if present {
-		sent = *in.Contract
-	}
+	present, sent := in.Contract.present, in.Contract.value
 	if !k.shared {
 		if present {
 			return "", refusal("cluster-contract", "a fragment of the cluster carries no contract: the cluster's own decides"), nil

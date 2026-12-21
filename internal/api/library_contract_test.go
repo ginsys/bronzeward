@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/ginsys/bronzeward/internal/id"
 )
@@ -83,6 +84,59 @@ func TestLibraryFragmentContractRefusals(t *testing.T) {
 				t.Fatal("the refused write moved the draft")
 			}
 		})
+	}
+}
+
+// A null contract is no contract and no absence: it is refused where the body is read, at either scope
+// and over a name that already has a version, and nothing is written.
+func TestLibraryFragmentContractNullIsRefused(t *testing.T) {
+	ie := newFragmentEnv(t, options{})
+	seedShared(t, ie, "kept", "v1.14", false, false)
+	for i, c := range []struct{ name, body string }{
+		{"a first shared revision", `{"scope":"library","contract":null,"layer":"cluster","document":"machine: {}\n","marks":[]}`},
+		{"a cluster revision", `{"contract":null,"layer":"cluster","document":"machine: {}\n","marks":[]}`},
+	} {
+		wantProblem(t, ie.putFragment("nulled", c.body, ie.etag, "k-contract-null-"+string(rune('a'+i))), http.StatusBadRequest, "invalid-request")
+	}
+	wantProblem(t, ie.putFragment("kept", `{"scope":"library","contract":null,"layer":"cluster","document":"machine: {}\n","marks":[]}`, ie.etag, "k-contract-null-c"),
+		http.StatusBadRequest, "invalid-request")
+	if n := count(t, ie.db, `SELECT count(*) FROM fragment_revision WHERE name IN ('nulled', 'kept')`); n != 1 {
+		t.Fatalf("%d revisions of the two names; want only the seeded one", n)
+	}
+}
+
+// A write waits for the revision another draft has inserted for the same new name and not yet
+// committed, and then inherits its version: the lookup runs under the name's lock, as the revision
+// number does. Read before the lock, it would see no revision and refuse the missing contract.
+func TestLibraryFragmentContractWaitsForTheNamesLock(t *testing.T) {
+	ie := newFragmentEnv(t, options{})
+	author := id.New(id.Principal)
+	mustExec(t, ie.db, `INSERT INTO principal (id, kind, iss, sub, created_at) VALUES ($1, 'human', 'https://idp.test', 'seed-racy', now())`, author)
+	other, err := ie.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Rollback()
+	if _, err := other.Exec(`INSERT INTO fragment_revision (id, cluster, name, layer, document, author, embedded, created_at, contract)
+		VALUES ($1, NULL, 'racy', 'cluster', 'machine: {}', $2, '[]', now(), 'v1.14')`, id.New(id.FragmentRevision), author); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		done <- ie.putFragment("racy", libraryBody(t, "library", "", ""), ie.etag, "k-contract-lock-0001")
+	}()
+	select {
+	case rec := <-done:
+		t.Fatalf("the write did not wait for the name's lock: %d %s", rec.Code, rec.Body.String())
+	case <-time.After(500 * time.Millisecond):
+	}
+	if err := other.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	rec := <-done
+	e := updated(t, &ie.etag, rec)
+	if n := count(t, ie.db, `SELECT count(*) FROM fragment_revision WHERE id = $1 AND contract = 'v1.14'`, e["revision"]); n != 1 {
+		t.Fatalf("the revision %v did not inherit v1.14 from the one it waited for", e["revision"])
 	}
 }
 
