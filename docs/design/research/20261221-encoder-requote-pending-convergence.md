@@ -52,25 +52,30 @@ against the goldens by `TestEncoderRuleIsTheMeasuredDifference`). Observed, at b
 | `apply-config` plan to that release | created; diff shown (`withheld` false), with exactly two changed lines: `-auto: 'off'` and `+auto: "off"` |
 | Equivalence check of that release against Applied | `same`; the reason `renderer` is not given |
 
-`formOnly` stays false because it softens pending only against the import base and only before a first
-apply (`internal/api/reads.go`, the `form_only` column). The diff shows the quoting line because a release's
+`formOnly` stays false: the read sets it only where the Desired release is marked `form_only`, its import
+base's digest equals the Applied digest and no drift is open (`selectMachine` in `internal/api/reads.go`),
+which holds only while Applied still carries the import base's own bytes; here Applied is a release. The diff shows the quoting line because a release's
 redacted text keeps each scalar's quoting; the test gives the seeded release a redacted text in the other
 quoting, as a server of that encoder would write it. The equivalence check answers `renderer` only when a
 release's machinery version, checksum or contract differs from the server's (`internal/api/equivalence.go`);
 the yaml module is not in that identity, and the check composes both sides with the server's own encoder,
 so its `same` is true.
 
-What an operator therefore sees after the bump: each machine whose rendered configuration holds such a
-scalar reads pending, with a plan whose whole diff is one line of quoting. Each needs a plan and an
-approval, and the apply sends content the node already holds. Which machines hold one is a property of
+The pending read compares stored digests, so a bump changes nothing for a release already published:
+a Desired release keeps the digest it was stored with. The prerequisite is a release published by a
+server of the other encoder. What an operator then sees, for each machine whose rendered configuration
+holds such a scalar, is pending with a plan whose whole diff is one line of quoting. Each needs a plan
+and an approval (a standing rule may give it, for a qualifying worker plan: `ruleCandidates` in
+`internal/api/matching.go`), and the apply sends content the node already holds. Which machines hold one is a property of
 the configuration: the HostnameConfig that a named machine gets (`auto: "off"` plus its name) is one; the
 worker golden has none.
 
 **3. The other places that encode do not read the other encoder's bytes.** `schemaLeaves`
 (`internal/compile/render.go`) requires a configuration to encode again as it stands. It refuses the other
 encoder's bytes with `errRedactEncode`, though they load to the same configuration
-(`TestSchemaLeavesRefusesBytesOfTheOtherEncoder`). Its only caller, `redactedText`, passes bytes this build
-has just composed, so no stored byte reaches it: a boundary, not a defect today. `ingest`'s
+(`TestSchemaLeavesRefusesBytesOfTheOtherEncoder`). Its callers are `redactedText` and, through the exported `SchemaLeaves`,
+`secretgen`; both pass bytes this build has just encoded, so no stored byte reaches it: a boundary, not a
+defect today. `ingest`'s
 `schemaPointers` (`identify.go`) encodes and then compares parsed scalar values, which the quoting does not
 change. The secret-field generator (`secretgen`) encodes a stub and reads the paths of the leaves. The
 `internal/ingest` and `internal/compile/secretgen` test suites passed unchanged at v4.0.0 (a read, with no
@@ -84,8 +89,9 @@ machinery is bumped to v1.15; it holds only while machinery stays on v1.14.
 ## 4. Limits
 
 - The other side of finding 2 (the stored digest and the redacted text) is the measured rule applied to
-  this build's output, not a compile by the other encoder inside the same process. Running the same test at the v4.0.0 build (the roles swapped: its own bytes are
-  `auto: "off"`) passes, which holds the rule in both directions for a full composed configuration.
+  this build's output, not a compile by the other encoder inside the same process. Each build derives its
+  counterpart from its own bytes, so the two passes do not show that no other difference exists in the
+  full generated configuration; only the three golden pairs are compared across the encoders.
 - The goldens and the test base show one differing scalar. A machinery with other quoting differences is
   not covered; the fixtures are regenerated at each pin and the guards fail until they are.
 - Nothing here applies a configuration to a node. That an apply of unchanged content, and the read-back
@@ -99,7 +105,7 @@ machinery is bumped to v1.15; it holds only while machinery stays on v1.14.
 | a. Renderer identity includes the encoder | a release records the yaml/v4 version beside machinery's | pending unchanged; equivalence now says `renderer` (cannot decide) for a pair that is the same | worse than today for the check; every existing release lacks the record; fixes nothing it was meant to |
 | b. Compare releases by parsed content | the digest becomes a digest of a canonical parse | no pending for an encoding change | the digest is the contract of publication, execution and recovery (`ConfigurationDigest`, over read-backs too); a canonicaliser and a migration of every stored digest |
 | c. Hold the module, bump with a decided migration | status quo | nothing until the bump | holds only on machinery v1.14; v1.15 forces v4.0.0 (finding 4), so the migration must be decided before it |
-| d. Keep byte digests; treat a Desired release equal in content to Applied's as not pending | publication records that a release equals in content a stated digest (as `form_only` does for the import base); the machine read compares that digest with Applied's | no pending for an encoding-only change; a later plan's diff may still show the quoting line until the release is applied | one column and the publish-time verdict against the Applied release (the equivalence composer exists); plans, `expected_digest` and read-backs stay byte-based |
+| d. Keep byte digests; treat a Desired release equal in content to Applied's as not pending | publication records that a release equals in content a stated digest (as `form_only` does for the import base); the machine read compares that digest with Applied's | no pending for an encoding-only change; a later plan's diff may still show the quoting line until the release is applied | one column and a new publish-time comparison of the release's bytes with the Applied artifact's, which needs those bytes at publication; plans, `expected_digest` and read-backs stay byte-based. The equivalence check cannot carry it as it is: it answers `renderer` before composing when either release's machinery differs from the server's (`internal/api/equivalence.go`), so across the machinery bump that forces the issue it reaches no verdict, and it refuses fragment and some base references (`internal/compile/equivalence.go`). The nearer model is `form_only`, which compares the composed bytes with the import base's text (`sameInForm`, `internal/compile/compiler.go`) |
 
 Under d the node keeps the Applied bytes and the drift read still equals Applied's digest. A plan made from
 Applied to a later real change would diff the Applied release's redacted text against the new one, so the
@@ -110,7 +116,8 @@ that ignores quoting is a separate change to `pairRedacted`.
 
 Take d. The encoder change is forced for every machine at once by machinery v1.15, and a machine pending
 with a plan that only requotes a scalar looks like real pending work, which a fleet of about a hundred
-machines would have to approve one by one. d removes that at the cost of one column and a publish-time check that reuses
-the verdict `form_only` already trusts; a and b change the digest or the check that other behaviour rests
+machines would have to plan and approve (a standing rule may approve a qualifying worker plan, not a
+control-plane one). d removes that at the cost of one column and a new publish-time comparison, modelled on
+the one `form_only` already trusts and not on the equivalence check; a and b change the digest or the check that other behaviour rests
 on, and c only postpones the question to the day machinery moves. The decision itself, and its place in
 the design text, are the lead's.
