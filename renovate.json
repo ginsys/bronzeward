@@ -3,7 +3,8 @@
   "extends": ["github>go-kure/.github//renovate/shared"],
   "description": [
     "The shared preset rebases every open pull request whenever the base branch moves (behind-base-branch). The merge queue already tests each entry on top of main, so that rebase only restarts CI and voids review evidence on every landing. A conflicted branch is still rebased.",
-    "The e2 and e3 experiment modules are recorded evidence: each pins the machinery version its report names, and the e3 directories are named for the version they pin (experiments/e3-talos-compatibility/versions.env freezes the pairings). A bump makes the directory test another release and the evidence stop reproducing, so Renovate drops those files before extraction, which also stops a security alert from proposing a bump there (an alert's rule overrides a disabling package rule). A repository ignorePaths replaces the shared preset's list, so the first eleven entries restate it in full; keep them equal to the preset's."
+    "The e2 and e3 experiment modules are recorded evidence: each pins the machinery version its report names, and the e3 directories are named for the version they pin (experiments/e3-talos-compatibility/versions.env freezes the pairings). A bump makes the directory test another release and the evidence stop reproducing, so Renovate drops those files before extraction, which also stops a security alert from proposing a bump there (an alert's rule overrides a disabling package rule). A repository ignorePaths replaces the shared preset's list, so the first eleven entries restate it in full; keep them equal to the preset's.",
+    "The scanner experiment's oracle (experiments/scanner-cross-line/go.mod and go.sum) pins go-yaml v3.0.5 on purpose: its README records the results against that version, and another version can read a corner case differently. Its serverprobe module is left to Renovate, because it is meant to follow the server's yaml version."
   ],
   "rebaseWhen": "conflicted",
   "ignorePaths": [
@@ -19,7 +20,9 @@
     "**/.config/mise/locks/**",
     "**/testdata/**",
     "experiments/e2-sensitivity-provenance/**",
-    "experiments/e3-talos-compatibility/**"
+    "experiments/e3-talos-compatibility/**",
+    "experiments/scanner-cross-line/go.mod",
+    "experiments/scanner-cross-line/go.sum"
   ],
   "packageRules": [
     {
