@@ -1552,8 +1552,8 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
       <p className="help" data-testid="who-gets-fragment">{WHO_GETS_A_FRAGMENT}</p>
       {entry === undefined && initial === undefined && (
         <>
-          <p><label><input type="checkbox" checked={sharedNew} onChange={(e) => setSharedNew(e.target.checked)} /> {SHARED_CHOICE}</label></p>
-          <p className="help" data-testid="shared-fragment-sentence">{SHARED_FRAGMENT_SENTENCE}</p>
+          <p className="help" id={`${layerHelp}-share`} data-testid="shared-fragment-sentence">{SHARED_FRAGMENT_SENTENCE}</p>
+          <p><label><input type="checkbox" checked={sharedNew} onChange={(e) => setSharedNew(e.target.checked)} aria-describedby={`${layerHelp}-share`} /> {SHARED_CHOICE}</label></p>
         </>
       )}
       <p>
@@ -1565,7 +1565,7 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
         {entry === undefined ? "new" : change(entry)}{!same(held, saved) && " (unsaved)"}
       </p>
       <p className="help" id={`${layerHelp}-sentence`} data-testid="layer-sentence">{LAYER_SENTENCE}</p>
-      <p className="help" id={`${layerHelp}-use`} data-testid="layer-use">{LAYER_USE[held.layer as keyof typeof LAYER_USE] ?? ""}</p>
+      <p className="help" id={`${layerHelp}-use`} data-testid="layer-use">{Object.hasOwn(LAYER_USE, held.layer) ? LAYER_USE[held.layer as keyof typeof LAYER_USE] : ""}</p>
       {entry?.revision === null && <Status>Removed in this draft.</Status>}
       {waits && (failed
         ? <p><button type="button" onClick={() => retry((x) => x + 1)}>Read the entry again</button></p>

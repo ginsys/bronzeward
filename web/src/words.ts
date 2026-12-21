@@ -308,10 +308,10 @@ export const LAYER_USE: Readonly<Record<(typeof LAYERS)[number], string>> = {
   cluster: "For settings every machine of this cluster takes.",
   role: "For settings of the control planes, or of the workers.",
   workload: "For settings of the machines that run one kind of workload.",
-  override: "For the settings of one machine; it is merged last and wins.",
+  override: "For the settings of one machine; this layer is merged last.",
 };
 /** When to share a fragment, beside the box (persistence-api §3.1.1): a cluster takes a shared fragment only by adopting it. */
-export const SHARED_FRAGMENT_SENTENCE = "Share it when more than one cluster should use the same text. A cluster takes a shared fragment only by adopting one of its revisions, and publishing it moves only this draft's cluster. A shared fragment holds no secret.";
+export const SHARED_FRAGMENT_SENTENCE = "Share it when more than one cluster should use the same text. A cluster takes a shared fragment only by adopting it, or a shared profile that pins it, and publishing it moves only this draft's cluster. A shared fragment holds no secret.";
 // The pages of a draft (ginsys/bronzeward#1542): each entry's editor and each step has a page of its own.
 export const BACK_TO_DRAFT = "Back to the draft";
 export const EDITOR_CLOSED = "This draft is no longer open, so no entry can be opened here.";
