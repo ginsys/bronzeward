@@ -63,3 +63,23 @@ func TestFormOnly(t *testing.T) {
 		})
 	}
 }
+
+// SameContent is formOnly for the two stored redacted texts of publication (persistence-api.md §17.87,
+// ginsys/bronzeward#1557): a requoted scalar is the same content, a scalar of another type is not.
+func TestSameContent(t *testing.T) {
+	for _, c := range []struct {
+		name, a, b string
+		want       bool
+	}{
+		{"a scalar requoted by the other encoder", "auto: 'off'\n", "auto: \"off\"\n", true},
+		{"a string and a boolean", "auto: \"true\"\n", "auto: true\n", false},
+		{"a changed value", "auto: stable\n", "auto: off\n", false},
+		{"a parse error", "a: [1\n", "a: [1\n", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := SameContent([]byte(c.a), []byte(c.b)); got != c.want {
+				t.Errorf("SameContent = %t, want %t", got, c.want)
+			}
+		})
+	}
+}

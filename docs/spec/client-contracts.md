@@ -170,7 +170,7 @@ no role included (`internal/api/api.go:339`).
 | --- | --- | --- | --- | --- |
 | cluster list / show | `GET /clusters`, `/clusters/{id}` | list | no | |
 | new-document kind marks (web only) | `GET /clusters/{id}/document-kinds` | no | no | API revision 48, asked only of a server that serves it ([§7](#7-compatibility-and-versioning) item 1); `Cache-Control: no-store` ([persistence and API §3.2.5](persistence-api.md#325-the-document-kinds-a-clusters-machines-set)) |
-| machine list / show | `GET /machines`, `/machines/{id}` | list | no | filter `cluster`; `pendingConvergence` (G24), `formOnly` (API revision 13, persistence and API choice §17.48) and `contentEqual` (API revision 47, choice §17.87) (`internal/api/reads.go:199-218`) |
+| machine list / show | `GET /machines`, `/machines/{id}` | list | no | filter `cluster`; `pendingConvergence` (G24), `formOnly` (API revision 13, persistence and API choice §17.48) and `contentEqual` (API revision 49, choice §17.87) (`internal/api/reads.go:199-218`) |
 | machine position | `GET /machines/{id}/position` | no | no | one snapshot (G25, [persistence and API §9.3](persistence-api.md#93-examples)) |
 | machine observations | `GET /machines/{id}/observations` | yes | no | |
 | machine timeline | `GET /machines/{id}/timeline` | yes, by revision, oldest or newest first | no | JSON only, no stream (G9); `order`, and `tail`, the forward cursor from the newest entry, API revision 3 ([persistence and API §9.2](persistence-api.md#92-resources-and-routes)) |

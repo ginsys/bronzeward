@@ -394,11 +394,6 @@ func (a *API) commitRelease(ctx context.Context, tx *sql.Tx, j publishJob, u rel
 		r.KubernetesVersion, j.op, by, role, epoch); err != nil {
 		return "", nil, err
 	}
-	for _, m := range u.machines {
-		if err := insertReleaseMachine(ctx, tx, rel, j.cluster, m); err != nil {
-			return "", nil, err
-		}
-	}
 	// The heads move before the release's sources are written, so each source names the head
 	// revision the release left its head at (ruling R10).
 	for i := range heads {
@@ -447,6 +442,18 @@ func (a *API) commitRelease(ctx context.Context, tx *sql.Tx, j publishJob, u rel
 		if _, err := tx.ExecContext(ctx, `INSERT INTO release_source (release, cluster, kind, `+h.kind+`, name, machine, `+
 			k.revision+`, head_revision) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, rel, j.cluster, h.kind, h.head, name, machine,
 			sql.NullString{String: h.revision, Valid: h.revision != ""}, h.base); err != nil {
+			return "", nil, err
+		}
+	}
+	// The machines come after the sources, so each one's content-equal verdict reads the release's stored
+	// sources beside the Applied release's (persistence-api.md §17.87); the machine's source reference is
+	// deferred, and nothing between reads release_machine.
+	for _, m := range u.machines {
+		equal, err := contentEqualApplied(ctx, tx, rel, m)
+		if err != nil {
+			return "", nil, err
+		}
+		if err := insertReleaseMachine(ctx, tx, rel, j.cluster, m, equal); err != nil {
 			return "", nil, err
 		}
 	}
@@ -1056,7 +1063,8 @@ func nameOrNull(name string) any {
 // UTC with its nanoseconds, trailing zeros dropped.
 func createdText(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
 
-func insertReleaseMachine(ctx context.Context, tx *sql.Tx, rel, cluster string, m unitMachine) error {
+// insertReleaseMachine writes m's row; contentEqual is the Applied digest the release equals in content, or nil.
+func insertReleaseMachine(ctx context.Context, tx *sql.Tx, rel, cluster string, m unitMachine, contentEqual []byte) error {
 	records := make([]provenanceRecord, 0, len(m.provenance))
 	for _, r := range m.provenance {
 		p := provenanceRecord{Reference: r.Reference, Version: r.Version, Encoding: r.Encoding,
@@ -1081,11 +1089,11 @@ func insertReleaseMachine(ctx context.Context, tx *sql.Tx, rel, cluster string, 
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO release_machine (release, cluster, machine, import_base_revision,
 		assignment_revision, mode, ciphertext, ciphertext_digest, configuration_digest, redacted, provenance, key_name, publication_observation,
-		form_only, hostname_source, hostname_name, node_name_recorded, node_name, machine_role)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, true, $17, nullif($18, ''))`, rel, cluster, m.machine, m.importBase,
+		form_only, hostname_source, hostname_name, node_name_recorded, node_name, machine_role, content_equal_applied)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, true, $17, nullif($18, ''), $19)`, rel, cluster, m.machine, m.importBase,
 		sql.NullString{String: m.assignment, Valid: m.assignment != ""}, m.mode, string(m.ciphertext), cipherDigest[:],
 		m.configuration[:], redacted, string(provenance), m.encryption.object, m.observation, m.formOnly,
-		string(m.hostname.Source), sql.NullString{String: m.hostname.Name, Valid: m.hostname.Name != ""}, m.nodeName, m.role)
+		string(m.hostname.Source), sql.NullString{String: m.hostname.Name, Valid: m.hostname.Name != ""}, m.nodeName, m.role, contentEqual)
 	return err
 }
 

@@ -41,6 +41,11 @@ func formOnly(a, b []byte) bool {
 	return true
 }
 
+// SameContent is formOnly for two stored redacted configurations: publication, which cannot decrypt
+// the Applied release's artifact, compares what it keeps of both (persistence-api.md §17.87). Equal
+// redacted texts built from equal sources are equal in content; anything undecidable is false.
+func SameContent(a, b []byte) bool { return formOnly(a, b) }
+
 // sameInFormBut is formOnly of the base's text and the composition without the one HostnameConfig the
 // compiler filled for name, which an import removed from the base (compilation.md §2.3 step 2a). The
 // document is set aside only when it is exactly what the fill writes: apiVersion v1alpha1, kind, auto off

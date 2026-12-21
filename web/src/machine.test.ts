@@ -12,7 +12,7 @@ import type { ReadResult } from "./request.ts";
 // Synthetic machine and observation reads, as the generated types describe them.
 const machine = (over: Partial<Machine>): Machine => ({
   id: "mch_a", cluster: "cl_a", name: null, role: null, hardware: { smbiosUuid: null, talosNodeId: "node-a", serial: null }, platform: "metal", talosEndpoint: "10.5.0.2:50000",
-  desired: "rel_new", applied: { release: "rel_new", source: "operation", importBase: null }, pendingConvergence: false, formOnly: false,
+  desired: "rel_new", applied: { release: "rel_new", source: "operation", importBase: null }, pendingConvergence: false, formOnly: false, contentEqual: false,
   observed: { observation: "obs_a", at: "2026-10-26T09:46:00Z", release: "rel_new" }, frozen: false, scopeState: "normal", openDrift: null, ...over,
 });
 const observation = (id: string, basis: number, at: string, unread: Observation["unread"] = {}): Observation => ({

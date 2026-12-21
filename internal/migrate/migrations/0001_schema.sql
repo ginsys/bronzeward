@@ -1372,6 +1372,12 @@ CREATE TABLE release_machine (
   -- (persistence-api.md §10.3.3), which the import base's role does not decide, since a fragment can
   -- change the type; null when it names no single one of the two.
   machine_role         text CHECK (machine_role IN ('controlplane', 'worker')),
+  -- The Applied digest this release was found equal to in content when it was published
+  -- (persistence-api.md §17.87): the machine's Applied release held the same import base, assignment
+  -- and source revisions, and the two redacted configurations hold the same documents, keys and
+  -- values. Null when it was not found equal, or was published before the column existed. A machine
+  -- read uses it only while it still equals the machine's Applied digest.
+  content_equal_applied bytea CHECK (length(content_equal_applied) = 32),
   PRIMARY KEY (release, machine),
   UNIQUE (release, machine, import_base_revision),
   UNIQUE (release, machine, key_name, key_version),
