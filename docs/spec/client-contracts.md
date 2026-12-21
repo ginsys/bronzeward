@@ -746,7 +746,8 @@ Built in both clients; item 2's rule over every other enumeration was not traced
    apply start (revision 45) and the daily window of a standing rule (revision 46), which the CLI and the web client send
    only to a server that serves them, so a window on a server below the revision is refused before anything is sent and
    a start or a rule with no window is unchanged; the CLI does the same for the Talos version of a shared fragment
-   (`fragment set --library --contract`, revision 47). The other fields below were
+   (`fragment set --library --contract`, revision 47), and so does the web client: its New fragment page is not offered below 47 and a
+   shared Save sends no `contract` there). The other fields below were
    each added at or below the minimum. 33 added the number
    of a revision on the heads, release sources and draft entries that name one ([persistence and API §3.1](persistence-api.md#31-sources-drafts-and-heads)). 30 added an adoption
    write's `adoptedRevision` ([persistence and API §3.1.1](persistence-api.md#311-shared-fragments-and-profiles-the-library-scope));
