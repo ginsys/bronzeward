@@ -165,7 +165,22 @@ describe("the page", () => {
     expect((box.querySelector('input[name="title"]') as HTMLInputElement).value).toBe("New fragment ntp");
     await press("Change the name or version");
     expect((box.querySelector('input[type="text"]') as HTMLInputElement).readOnly).toBe(false);
+    expect((box.querySelector("select") as HTMLSelectElement).disabled).toBe(false);
     expect(button("Choose a draft")).toBeDefined();
+  });
+
+  test("the name cannot be changed while the new draft is being made", async () => {
+    answers["/drafts"] = { items: [] };
+    submit.mockImplementation(() => new Promise(() => {}) as never);
+    await mount(h(NewFragment));
+    await settled();
+    await type(box.querySelector('input[type="text"]')!, "ntp");
+    await press("Choose a draft");
+    await settled();
+    expect((button("Change the name or version") as HTMLButtonElement).disabled).toBe(false);
+    await press("Make the draft and edit");
+    expect(submit).toHaveBeenCalled();
+    expect((button("Change the name or version") as HTMLButtonElement).disabled).toBe(true);
   });
 
   test("a name opens the choice of the draft, and the press opens the editor with the name and the version, with no write", async () => {
