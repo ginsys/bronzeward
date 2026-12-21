@@ -1,0 +1,2 @@
+Fixed
+- `bronzewardctl` sends a write you confirmed with `y` only as the person signed in when you answered. If another process signed somebody else into the context meanwhile and the client takes that sign-in up, the write is not sent, and the command says who confirmed and who is signed in now. This holds for single confirmed writes and for each write of `apply`, `approve --together --start` and `proposal accept`. Refs ginsys/bronzeward#1312.

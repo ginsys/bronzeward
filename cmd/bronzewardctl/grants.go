@@ -289,7 +289,7 @@ func (e *env) grantCreate(args []string) error {
 			return err
 		}
 		w.ReadsFrom(c)
-		return e.confirmYes("Grant it?")
+		return e.confirmWrite(c, w, "Grant it?")
 	}
 	return e.writeAfter(ask, w, func(c *client.Client, r *client.Response) ([]string, error) {
 		var g apitypes.GrantBody
@@ -391,7 +391,7 @@ func (e *env) grantRevoke(args []string) (err error) {
 			return err
 		}
 		w.ReadsFrom(c)
-		return e.confirmYes("Revoke it?")
+		return e.confirmWrite(c, w, "Revoke it?")
 	}
 	return e.writeWith(c, ask, w, func(c *client.Client, r *client.Response) ([]string, error) {
 		var x apitypes.GrantRevocationBody

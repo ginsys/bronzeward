@@ -291,16 +291,17 @@ func (e *env) recoveryEnter(args []string) error {
 	}
 	in.Restored, in.StoppedAt = restored, t
 	body, _ := json.Marshal(in)
+	w := &client.Write{Method: http.MethodPost, Path: "/recovery/entries", Body: body, HumanOnly: true, Entry: true,
+		Repeat: rp, Check: "recovery status", Read: recoveryEntryRead}
 	confirm := func(c *client.Client) error {
 		fmt.Fprintf(e.err, "Recovery entry in %s\n  restored:   %s\n  stopped at: %s\n  reason:     %s\n", c.Context.Where(), restoredList(restored), when(t), client.Printable(in.Reason))
 		fmt.Fprint(e.err, "The entry mints a new epoch: every other client's pending write is refused.\n"+
 			"It marks every machine's scope pre-restore-unaccounted.\n"+
 			"It takes over every non-terminal apply-config operation as unresolved, and ends the running import and publish jobs.\n"+
 			"Recovery mode then lasts until recovery exit, once every scope is released.\n")
-		return e.confirmYes("Enter recovery in " + c.Context.Where() + "?")
+		return e.confirmWrite(c, w, "Enter recovery in "+c.Context.Where()+"?")
 	}
-	return e.writeAfter(confirm, &client.Write{Method: http.MethodPost, Path: "/recovery/entries", Body: body, HumanOnly: true, Entry: true,
-		Repeat: rp, Check: "recovery status", Read: recoveryEntryRead}, func(_ *client.Client, resp *client.Response) ([]string, error) {
+	return e.writeAfter(confirm, w, func(_ *client.Client, resp *client.Response) ([]string, error) {
 		var x apitypes.EntryBody
 		err := json.Unmarshal(resp.Body, &x)
 		return []string{fmt.Sprintf("Recovery mode entered (act %s). Epoch %s, was %s.", client.Printable(x.Act), client.Printable(x.Epoch), client.Printable(x.PreviousEpoch)),
@@ -430,15 +431,15 @@ func (e *env) identityCmd(args []string) error {
 		return err
 	}
 	body, _ := json.Marshal(in)
+	w := &client.Write{Method: http.MethodPost, Path: "/identity-revocations", Body: body, HumanOnly: true, Repeat: rp, Check: "act list --all"}
 	confirm := func(c *client.Client) error {
 		fmt.Fprintf(e.err, "Revoking %s in %s. Reason: %s\n", named, c.Context.Where(), client.Printable(in.Reason))
 		fmt.Fprint(e.err, "A revocation is permanent: no command undoes it.\n"+
 			"It adds no auth.deniedSubjects entry and reissues no token, and a restore of the database can erase it.\n"+
 			"Administrator steps (operator guide, recovery): first add the subject to auth.deniedSubjects, a human by iss and sub,\n"+
 			"  a service identity by its identity and name, and leave it there; after a restore, record this revocation again.\n")
-		return e.confirmYes("Revoke " + named + " in " + c.Context.Where() + "? A revocation is permanent")
+		return e.confirmWrite(c, w, "Revoke "+named+" in "+c.Context.Where()+"? A revocation is permanent")
 	}
-	w := &client.Write{Method: http.MethodPost, Path: "/identity-revocations", Body: body, HumanOnly: true, Repeat: rp, Check: "act list --all"}
 	if identity != "" {
 		w.Read = func(c *client.Client) (string, error) {
 			return find(c, "/acts", "identity.revoke act for "+client.Printable(identity), func(a apitypes.ActItem) string {

@@ -111,7 +111,7 @@ func (e *env) approve(args []string) error {
 		// The approval is sent only under the epoch the operator saw (§8.5): Send refuses a first send
 		// once its own preflight read shows another.
 		w.ReadsFrom(c)
-		return e.confirmYes("Answering y records your approval of this plan as you. Approve it?")
+		return e.confirmWrite(c, w, "Answering y records your approval of this plan as you. Approve it?")
 	}
 	return e.writeAfter(confirm, w, func(_ *client.Client, r *client.Response) ([]string, error) {
 		var a apitypes.ApprovalBody
@@ -205,7 +205,7 @@ func (e *env) planApply(args []string) error {
 				return notConfirmed{fmt.Errorf("showing the window: %w; nothing was sent", err)}
 			}
 		}
-		return e.confirmYes("Answering y starts the apply of this plan as you. Start the apply?")
+		return e.confirmWrite(c, w, "Answering y starts the apply of this plan as you. Start the apply?")
 	}
 	return e.writeAfter(confirm, w, func(_ *client.Client, r *client.Response) ([]string, error) {
 		var s apitypes.ApplyStartBody

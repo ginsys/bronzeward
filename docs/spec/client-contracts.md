@@ -1238,6 +1238,16 @@ Items 1 to 8 are built in the clients they name, except where marked **Proposed*
    `internal/api/recovery_entries.go:256`). That is accepted with the exception, like the
    residual of AMB-10, and A6 does not close it. The entry's answer is then handled as in
    [§8.5](#85-epoch-changes), without setting the entry itself aside (REC-04).
+
+   The CLI binds every write a y/N question confirms to the principal signed in at that answer,
+   the one write of a single command and each write of several (`apply`'s approvals and starts,
+   `approve --together --start`, `proposal accept` making its draft). It reads the principal again
+   after the last read before the first send. Where the client has meanwhile taken up another
+   person's sign-in ([§9.5](#95-renewal) item 2), the write is not sent, and the command says who
+   confirmed and who is signed in now. Writes already answered stand and are named. A write no y
+   confirmed is not bound: `apply`'s plan creations and cancellations, and `cluster onboard`'s
+   writes ([#1312](https://github.com/ginsys/bronzeward/issues/1312)).
+
    Built in both clients: the principal check before a repeat, CLI `internal/client/write.go:335-341`,
    `internal/client/write.go:613-642`, web `web/src/write.ts:525-537`, `web/src/write.ts:560`,
    `web/src/app.tsx:123`; the automation identity read once and refused when unreadable, CLI

@@ -779,11 +779,13 @@ func (e *env) acceptFirst(f acceptFlags, chosen []choice) (err error) {
 		len(chosen), frags, joined(names), where, joined(ordered), frags, len(ordered))}); err != nil {
 		return err
 	}
-	if err := e.confirmYes("Accept them?"); err != nil {
+	who, err := e.confirmAs(c, "Accept them?")
+	if err != nil {
 		return err
 	}
-	if draft == "" {
-		if draft, etag, err = e.newDraft(c, s); err != nil {
+	made := draft == ""
+	if made {
+		if draft, etag, err = e.newDraft(c, s, who); err != nil {
 			return draftUnknown(err, e.contextArgs(c))
 		}
 		title = "Share settings of " + s.cluster.Name
@@ -794,7 +796,11 @@ func (e *env) acceptFirst(f acceptFlags, chosen []choice) (err error) {
 	}
 	w := e.acceptWrite(draft, etag, body, nil, s.cluster.Id, chosen, s.body.Fingerprint)
 	w.ReadsAt(s.epoch, s.moves)
+	w.SentAs(who)
 	err = e.writeWith(c, nil, w, func(c *client.Client, r *client.Response) ([]string, error) { return e.accepted(c, r, draft, title) })
+	if made && errors.As(err, new(client.NotSent)) {
+		return fmt.Errorf("%w; the new draft %s was created and holds nothing", err, client.Printable(draft))
+	}
 	return proposalRefused(err, s, chosen)
 }
 
@@ -847,7 +853,7 @@ func (e *env) acceptDraft(c *client.Client, s *proposalSet, f acceptFlags) (draf
 }
 
 // newDraft makes the draft the proposals go into (POST /drafts) and returns it with its ETag.
-func (e *env) newDraft(c *client.Client, s *proposalSet) (draft, etag string, err error) {
+func (e *env) newDraft(c *client.Client, s *proposalSet, who string) (draft, etag string, err error) {
 	in := apitypes.DraftInput{Cluster: s.cluster.Id, Title: "Share settings of " + s.cluster.Name}
 	body, _ := json.Marshal(in)
 	w := &client.Write{Method: http.MethodPost, Path: "/drafts", Body: body,
@@ -859,6 +865,7 @@ func (e *env) newDraft(c *client.Client, s *proposalSet) (draft, etag string, er
 		}}
 	// The draft is made in the epoch the proposals were read in: a change since refuses it, and no draft is left behind.
 	w.ReadsAt(s.epoch, s.moves)
+	w.SentAs(who)
 	r, err := c.Send(w)
 	if err != nil {
 		return "", "", err

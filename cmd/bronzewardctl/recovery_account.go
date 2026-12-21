@@ -315,7 +315,7 @@ func (e *env) recoveryScopeAccount(args []string) error {
 		// a first send once its own preflight read shows another.
 		w.Body = body
 		w.ReadsFrom(c)
-		return e.confirmYes(question)
+		return e.confirmWrite(c, w, question)
 	}
 	err = e.writeNamed(pos[0], cluster, rp, prep, func(id string) *client.Write {
 		machine, label = id, givenLabel(pos[0], id)
@@ -428,7 +428,7 @@ func (e *env) recoveryAccount(args []string) error {
 		w.Body = body
 		w.ReadsFrom(c)
 		w.Read = newestEntry(machine)
-		return e.confirmYes(question)
+		return e.confirmWrite(c, w, question)
 	}
 	err = e.writeAfter(prep, w, func(c *client.Client, resp *client.Response) ([]string, error) {
 		var x apitypes.AccountingBody
