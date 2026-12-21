@@ -86,11 +86,17 @@ func TestClusterDocumentKindsOfAHiddenCopy(t *testing.T) {
 // baseline of, with the recorded kinds (nil for none) and a creation time shifted by the interval.
 func copyBase(t *testing.T, e *env, from, machine string, kinds any, shift string) {
 	t.Helper()
+	copyBaseAs(t, e, id.New(id.ImportBase), from, machine, kinds, shift)
+}
+
+// copyBaseAs is copyBase writing the revision under the identifier rev.
+func copyBaseAs(t *testing.T, e *env, rev, from, machine string, kinds any, shift string) {
+	t.Helper()
 	if _, err := e.db.Exec(`INSERT INTO import_base_revision (id, machine, document, embedded, baseline_ciphertext, baseline_digest,
 		baseline_digest_key, configuration_digest, document_kinds, created_at, author)
 		SELECT $1, $3, 'kind: Copy' || chr(10), '[]', baseline_ciphertext, baseline_digest, baseline_digest_key, configuration_digest,
 		$4::jsonb, created_at + $5::interval, author FROM import_base_revision WHERE id = $2`,
-		id.New(id.ImportBase), from, machine, kinds, shift); err != nil {
+		rev, from, machine, kinds, shift); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -107,6 +113,14 @@ func TestClusterDocumentKindsNewestRevisionOfEachMachine(t *testing.T) {
 	// A newer revision that recorded no kinds: the machine now sets none, and the older ones do not return.
 	copyBase(t, ie.env, ibr, ie.machine, nil, "1 hour")
 	wantKinds(t, ie.env, ie.cluster, `{"kinds":[],"legacy":false}`)
+	// Two revisions written at the same instant: the higher identifier is the newest, as for the role.
+	low, high := id.New(id.ImportBase), id.New(id.ImportBase)
+	if low > high {
+		low, high = high, low
+	}
+	copyBaseAs(t, ie.env, low, ibr, ie.machine, `{"kinds":["Lower"],"legacy":false}`, "2 hours")
+	copyBaseAs(t, ie.env, high, ibr, ie.machine, `{"kinds":["Higher"],"legacy":false}`, "2 hours")
+	wantKinds(t, ie.env, ie.cluster, `{"kinds":["Higher"],"legacy":false}`)
 }
 
 // ginsys/bronzeward#1543: the union over machines is sorted and names each kind once.
