@@ -13,9 +13,13 @@ export const draftPath = (draft: string) => `/drafts/${encodeURIComponent(draft)
 export const changePath = (draft: string) => `${draftPath(draft)}/change`;
 export const publishPath = (draft: string) => `${draftPath(draft)}/publish`;
 
+/** The Talos contract an address carries: a shared fragment's only, as `draftRoute` reads it back; no other editor has one. */
+const contractOf = (t: Target) => (t.kind === "fragment" && t.shared ? t.contract : undefined);
+
 /** An entry's editor page; with no name it is a blank editor. A new shared fragment also names the Talos contract it is made for. */
 export const editLink = (draft: string, t: Target) => {
-  const query = new URLSearchParams({ ...(t.name !== "" && { name: t.name }), ...(t.shared && { shared: "1" }), ...(t.shared && t.contract !== undefined && { contract: t.contract }) }).toString();
+  const contract = contractOf(t);
+  const query = new URLSearchParams({ ...(t.name !== "" && { name: t.name }), ...(t.shared && { shared: "1" }), ...(contract !== undefined && { contract }) }).toString();
   return `${draftPath(draft)}/${t.kind}${query === "" ? "" : `?${query}`}`;
 };
 
@@ -26,7 +30,7 @@ const KINDS = ["fragment", "profile", "assignment"];
  * name and shared flag. A query that spells the same editor another way (`shared=0` for none) is the same page, never a remount.
  */
 export const pageKey = (draft: string, page: DraftPage) =>
-  page.is === "entry" ? `${draft}|entry|${page.target.kind}|${JSON.stringify([page.target.name, page.target.shared, page.target.contract ?? null])}` : `${draft}|${page.is}`;
+  page.is === "entry" ? `${draft}|entry|${page.target.kind}|${JSON.stringify([page.target.name, page.target.shared, contractOf(page.target) ?? null])}` : `${draft}|${page.is}`;
 
 /**
  * Whether a move from one address to the other stays on the page shown. An editor's page is told apart by its name and its shared flag

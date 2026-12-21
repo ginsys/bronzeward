@@ -319,6 +319,9 @@ export const NEW_FRAGMENT_VERSION = "Talos version (it decides which documents y
 export const NEW_FRAGMENT_NAME = "Name:";
 export const NEW_FRAGMENT_NO_VERSION = "This web console has no document list for any Talos version, so a fragment cannot be started here.";
 export const NEW_FRAGMENT_NAME_FIRST = "Give the fragment a name to choose its draft.";
+export const NEW_FRAGMENT_CHECKING = "Checking that no shared fragment has this name.";
+export const NEW_FRAGMENT_NOT_CHECKED = "The shared fragments could not be read, so the name cannot be checked. Reload the page to try again.";
+export const NEW_FRAGMENT_TAKEN = "A shared fragment with this name exists already. To change it, open it from the Fragments list; to make a new one, choose another name.";
 /** The editor of a shared fragment says which version its documents are for. */
 export const madeForWords = (made: string) => `Made for Talos ${made}. The documents you can add are those of that version.`;
 /** Where the version of a shared fragment is not the one of the draft's cluster: said, never refused (persistence-api §3.1.1). */

@@ -3,20 +3,25 @@
 // draft (start-change.tsx), and the editor it opens carries the version (draft-paths.ts), keeps it, and sends it with the first Save.
 
 import { useId, useState } from "react";
+import type { components } from "./api/v1";
 import { Note, PageHead, Panel } from "./layout.tsx";
+import { usePublished } from "./published.tsx";
 import { StartChange } from "./start-change.tsx";
 import { contractsWithForm } from "./talos-schema.ts";
 import { inSection } from "./where.tsx";
-import { NEW_FRAGMENT_HEADING, NEW_FRAGMENT_NAME, NEW_FRAGMENT_NAME_FIRST, NEW_FRAGMENT_NO_VERSION, NEW_FRAGMENT_NOTE, NEW_FRAGMENT_VERSION } from "./words.ts";
+import { NEW_FRAGMENT_CHECKING, NEW_FRAGMENT_HEADING, NEW_FRAGMENT_NAME, NEW_FRAGMENT_NAME_FIRST, NEW_FRAGMENT_NO_VERSION, NEW_FRAGMENT_NOT_CHECKED, NEW_FRAGMENT_NOTE, NEW_FRAGMENT_TAKEN, NEW_FRAGMENT_VERSION } from "./words.ts";
 import { NO_ASSIST } from "./forms.tsx";
 
+type S = components["schemas"];
+
 // The versions this console can list documents for, newest last by their numbers (v1.9 before v1.14), never by their text.
-const versions = () =>
-  contractsWithForm().sort((a, b) => {
+export const sortVersions = (list: readonly string[]) =>
+  [...list].sort((a, b) => {
     const [ax = 0, ay = 0] = /^v(\d+)\.(\d+)$/.exec(a)?.slice(1).map(Number) ?? [];
     const [bx = 0, by = 0] = /^v(\d+)\.(\d+)$/.exec(b)?.slice(1).map(Number) ?? [];
     return ax - bx || ay - by;
   });
+const versions = () => sortVersions(contractsWithForm());
 
 export function NewFragment() {
   const id = useId();
@@ -24,6 +29,9 @@ export function NewFragment() {
   const [version, setVersion] = useState(known.at(-1) ?? "");
   const [name, setName] = useState("");
   const trimmed = name.trim();
+  // A new fragment takes a name no shared fragment holds: Save of an existing one would revise it, which is the editor's own way in.
+  const library = usePublished<S["FragmentRevisionBody"]>("fragment", trimmed, true, "", 0);
+  const free = library.state === "reading" ? NEW_FRAGMENT_CHECKING : library.state === "failed" ? NEW_FRAGMENT_NOT_CHECKED : library.state === "shown" ? NEW_FRAGMENT_TAKEN : undefined;
   return (
     <>
       <PageHead heading={NEW_FRAGMENT_HEADING} where={inSection("/sources")} />
@@ -41,9 +49,8 @@ export function NewFragment() {
               <label htmlFor={`${id}-n`}>{NEW_FRAGMENT_NAME}</label>{" "}
               <input id={`${id}-n`} type="text" value={name} onChange={(e) => setName(e.target.value)} {...NO_ASSIST} />
             </p>
-            {trimmed === "" ? <p className="help" role="status">{NEW_FRAGMENT_NAME_FIRST}</p> : (
+            {trimmed === "" ? <p className="help" role="status">{NEW_FRAGMENT_NAME_FIRST}</p> : free !== undefined ? <p role="status">{free}</p> : (
               <StartChange
-                key={`${version}|${trimmed}`}
                 target={{ kind: "fragment", name: trimmed, shared: true, contract: version }}
                 cluster={null}
                 what={`New fragment ${trimmed}`}

@@ -8,7 +8,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { DraftItem, forgetETag } from "./drafts.tsx";
 import { unsaved, WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
-import { NewFragment } from "./new-fragment.tsx";
+import { NewFragment, sortVersions } from "./new-fragment.tsx";
+import { Sources } from "./resources.tsx";
 import { ShellContext } from "./shell.tsx";
 import { draftRoute, editLink, pageKey, samePage, type Target } from "./draft-paths.ts";
 import { Writes } from "./write.ts";
@@ -85,6 +86,35 @@ describe("the address of a shared fragment's editor", () => {
     expect(draftRoute(`/drafts/${DRF}/fragment`, "name=ntp&contract=v1.14")?.page).toEqual({ is: "entry", target: { kind: "fragment", name: "ntp", shared: false } });
     expect(draftRoute(`/drafts/${DRF}/profile`, "name=ntp&shared=1&contract=v1.14")?.page).toEqual({ is: "entry", target: { kind: "profile", name: "ntp", shared: true } });
   });
+
+  test("is written and told apart for no other editor either, so the address and the page identity agree with what is read back", () => {
+    const profile: Target = { kind: "profile", name: "ntp", shared: true, contract: "v1.14" };
+    expect(editLink(DRF, profile)).toBe(`/drafts/${DRF}/profile?name=ntp&shared=1`);
+    expect(pageKey(DRF, { is: "entry", target: profile })).toBe(pageKey(DRF, { is: "entry", target: { ...profile, contract: undefined } }));
+    const cluster: Target = { ...made, shared: false };
+    expect(pageKey(DRF, { is: "entry", target: cluster })).toBe(pageKey(DRF, { is: "entry", target: { ...cluster, contract: undefined } }));
+  });
+});
+
+describe("who may start one", () => {
+  const sources = (shell: Record<string, unknown>) => act(async () => root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { offline: false, ...shell } as never }, h(ReadsProvider, { value: reads }, h(Sources))))));
+  const action = () => button("New fragment") as HTMLButtonElement | undefined;
+
+  test("an author of the whole installation may, and one of a single cluster may not, as the choice of a draft judges it too", async () => {
+    answers["/profiles"] = { items: [] };
+    await sources({ roles: ["author"] });
+    await settled();
+    expect(action()?.disabled).toBe(false);
+    await sources({ roles: [], held: ["author"], clusters: new Map([["cl_a", ["author"]]]) });
+    await settled();
+    expect(action()?.disabled).toBe(true);
+  });
+});
+
+describe("the versions offered", () => {
+  test("go by their numbers, so v1.9 comes before v1.14 and the newest is last", () => {
+    expect(sortVersions(["v1.14", "v1.9", "v1.15", "v1.10"])).toEqual(["v1.9", "v1.10", "v1.14", "v1.15"]);
+  });
 });
 
 describe("the page", () => {
@@ -98,7 +128,46 @@ describe("the page", () => {
     expect(box.textContent).not.toContain("Cluster (its Talos version");
   });
 
-  test("a name opens the choice of the draft, and the press opens the editor with the name, the layer and the version, with no write", async () => {
+  test("a name that a shared fragment holds already offers no draft, and one that is free does", async () => {
+    answers["/fragments"] = { items: [{ id: "frg_ntp", cluster: null, name: "ntp", revision: "frv_ntp", headRevision: 1 }] };
+    answers["/fragments/frg_ntp/adoptions"] = { items: [] };
+    answers["/fragment-revisions/frv_ntp"] = { id: "frv_ntp", name: "ntp", layer: "role", document: "machine: {}\n", declarations: { references: {}, embedded: [] }, contract: "v1.14" };
+    await mount(h(NewFragment));
+    await settled();
+    await type(box.querySelector('input[type="text"]')!, "ntp");
+    await settled();
+    expect(button("Choose a draft")).toBeUndefined();
+    expect(box.textContent).toContain("A shared fragment with this name exists already.");
+    await type(box.querySelector('input[type="text"]')!, "chrony");
+    await settled();
+    expect(button("Choose a draft")).toBeDefined();
+  });
+
+  test("a library that cannot be read leaves the name unchecked and offers no draft", async () => {
+    delete answers["/fragments"];
+    await mount(h(NewFragment));
+    await settled();
+    await type(box.querySelector('input[type="text"]')!, "ntp");
+    await settled();
+    expect(button("Choose a draft")).toBeUndefined();
+    expect(box.textContent).toContain("cannot be checked");
+  });
+
+  test("a name changed while the choice is open keeps the choice, and the title of a new draft follows the name", async () => {
+    answers["/drafts"] = { items: [] };
+    await mount(h(NewFragment));
+    await settled();
+    await type(box.querySelector('input[type="text"]')!, "ntp");
+    await press("Choose a draft");
+    await settled();
+    expect((box.querySelector('input[name="title"]') as HTMLInputElement).value).toBe("New fragment ntp");
+    await type(box.querySelector('input[type="text"]')!, "ntp2");
+    await settled();
+    expect(button("Choose a draft")).toBeUndefined();
+    expect((box.querySelector('input[name="title"]') as HTMLInputElement).value).toBe("New fragment ntp2");
+  });
+
+  test("a name opens the choice of the draft, and the press opens the editor with the name and the version, with no write", async () => {
     await mount(h(NewFragment));
     await settled();
     await type(box.querySelector('input[type="text"]')!, "  ntp ");
@@ -125,16 +194,41 @@ describe("the page", () => {
 describe("the editor of a new shared fragment", () => {
   const page = (target: Target) => h(DraftItem, { id: DRF, page: { is: "entry", target } });
   const note = () => box.querySelector('[data-testid="made-for"]')?.textContent;
+  const layer = () => ([...box.querySelectorAll("select")].find((s) => [...s.options].some((o) => o.textContent === "role")) as HTMLSelectElement | undefined)?.value;
 
   test("lists the documents of its own version, says so, and sends the version with the first Save", async () => {
     await mount(page(made));
     await settled();
     expect(note()).toBe("Made for Talos v1.14. The documents you can add are those of that version.");
+    expect(layer()).toBe("role");
     await until(() => chooser() !== null);
     await press("Edit as text");
     await type(box.querySelector("textarea")!, "machine:\n  type: worker\n");
     await press("Save");
-    expect(sent()).toMatchObject({ method: "PUT", path: `/drafts/${DRF}/fragments/ntp`, body: { scope: "library", contract: "v1.14", document: "machine:\n  type: worker\n" } });
+    expect(sent()).toMatchObject({ method: "PUT", path: `/drafts/${DRF}/fragments/ntp`, body: { scope: "library", layer: "role", contract: "v1.14", document: "machine:\n  type: worker\n" } });
+  });
+
+  test("reopened from the draft's entries, with no version in its address, it keeps the version its own revision names", async () => {
+    answers["/clusters/cl_a"] = { id: "cl_a", name: "orchard", contract: "v1.15" };
+    answers["/drafts"] = { items: [{ ...draft(DRF, "workers", "cl_a"), entries: [{ kind: "fragment", name: "ntp", scope: "library", revision: "frv_mine" }] }] };
+    answers[`/drafts/${DRF}`] = (answers["/drafts"] as { items: unknown[] }).items[0];
+    answers["/fragment-revisions/frv_mine"] = { id: "frv_mine", name: "ntp", layer: "role", document: "machine:\n  type: worker\n", declarations: { references: {}, embedded: [] }, contract: "v1.14" };
+    await mount(page({ kind: "fragment", name: "ntp", shared: true }));
+    await settled();
+    expect(note()).toBe("Made for Talos v1.14; this draft's cluster is on Talos v1.15. Publishing adopts it for that cluster, which compiles it on its own version.");
+    await type(box.querySelector("textarea")!, "machine:\n  type: controlplane\n");
+    await press("Save");
+    expect(sent().body).toMatchObject({ scope: "library", contract: "v1.14" });
+  });
+
+  test("opened on a published shared fragment, with no version in its address, it is made for the version that fragment names", async () => {
+    answers["/clusters/cl_a"] = { id: "cl_a", name: "orchard", contract: "v1.15" };
+    answers["/fragments"] = { items: [{ id: "frg_ntp", cluster: null, name: "ntp", revision: "frv_ntp", headRevision: 1 }] };
+    answers["/fragments/frg_ntp/adoptions"] = { items: [] };
+    answers["/fragment-revisions/frv_ntp"] = { id: "frv_ntp", name: "ntp", layer: "role", document: "machine:\n  type: worker\n", declarations: { references: {}, embedded: [] }, contract: "v1.14" };
+    await mount(page({ kind: "fragment", name: "ntp", shared: true }));
+    await settled();
+    expect(note()).toBe("Made for Talos v1.14; this draft's cluster is on Talos v1.15. Publishing adopts it for that cluster, which compiles it on its own version.");
   });
 
   test("says where the draft's cluster is on another version, and still lists the documents of the fragment's own", async () => {

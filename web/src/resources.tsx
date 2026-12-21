@@ -278,7 +278,7 @@ export function Sources() {
     <>
       <ListHead heading={FRAGMENTS_AND_PROFILES} note={SOURCES_NOTE} />
       <div className="start">
-        <Action label="New fragment" needs={["author"]} scope="anywhere" variant="secondary" onClick={() => go("/fragments/new")} />{" "}
+        <Action label="New fragment" needs={["author"]} scope="installation" variant="secondary" onClick={() => go("/fragments/new")} />{" "}
         <StartChange target={{ kind: "profile", name: "", shared: false }} cluster={null} what="New profile" label="New profile" variant="secondary" />
       </div>
       {/* Each panel's name differs from its table region's, so a screen reader never meets two regions of one name. */}
