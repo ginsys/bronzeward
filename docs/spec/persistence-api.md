@@ -1022,7 +1022,7 @@ no configuration digest and no record of a removed hostname**: no node was read
 to make it, and a copied digest would let a read say that an apply changes only
 the form of what the node holds. §16 lists the readers of those fields. A
 release machine compiled on a thinned revision records its form-only verdict
-(choice §17.48) as `false`. The write reads no provider, starts no ingestion and
+(choice §17.48) as `false` and no content-equal record (choice §17.87). The write reads no provider, starts no ingestion and
 creates no secret generation. The `warden` who writes it is its author, so a
 plan on it that they approve is marked `authored-change` (§10.5).
 
@@ -3067,7 +3067,9 @@ INSERT INTO release_machine ...;     -- per machine: ciphertext and its digest,
                                      -- sets it, and whether it was
                                      -- recorded; §9.3); its
                                      -- assignment revision its assignment
-                                     -- source's (checked at commit)
+                                     -- source's (checked at commit); the
+                                     -- Applied digest it equals in content,
+                                     -- or NULL (choice §17.87)
 INSERT INTO release_source ...;      -- every revision and head revision used:
                                      -- each profile pin a fragment source,
                                      -- each selected name a source with a
@@ -4025,6 +4027,7 @@ API revisions:
 | 44 | Approving the plans of several clusters in one act (§8.1, T5k, choice §17.84): `POST /approvals`, for a `warden` who is a person, holding the role on the cluster of each plan it names. The act records one approval per plan and answers none where one plan cannot be approved. A client of an earlier revision is unaffected. Both clients need this revision ([client contracts §7](client-contracts.md#7-compatibility-and-versioning)) |
 | 45 | A start may carry a window (§8.1, T5j, choice §17.85): `POST /plans/{id}/apply-starts` takes `window` with `from` and `until`; the controller commits the plan only inside it. A start's answer gains `window`, a plan's `applyStart` gains `window` (with its `state`: `before`, `open` or `closed`), a position's plan gains `applyWindow`, and the position gains the steps `awaiting-window` and `window-closed`. A client of an earlier revision is unaffected, and an earlier server refuses a start that names a window (an unknown member), so a window is never silently dropped: no client minimum moves |
 | 46 | A standing rule may carry a daily window (§10.3.3 "A rule's window", choice §17.86): `POST /approval-rules` takes `window` with `from`, `until` and `timeZone`, and only for an `apply-config` rule; the controller commits a plan the rule approved only inside it. A rule gains `window` (`null` for none), a plan gains `applyWindow` (null unless a windowed rule approved it and it reads `approved`), and a position's plan `applyWindow` gives that window too, with the same steps `awaiting-window` and `window-closed`. A client of an earlier revision is unaffected, and an earlier server refuses a rule that names a window (an unknown member), so a window is never silently dropped: no client minimum moves |
+| 47 | A release equal in content to the `Applied` one (§9.3, choice §17.87; specified, not built, so the server answers revision 46 until it is): a machine's `pendingConvergence` is `false` where its `Desired` release's artifact differs in bytes from the `Applied` one and publication recorded that it equals it in content, and the machine gains `contentEqual`, `true` for exactly that case. A client of an earlier revision reads such a machine as not pending and does not read `contentEqual`; no client minimum moves |
 
 ### 9.2 Resources and routes
 
@@ -4707,14 +4710,30 @@ HTTP/1.1 200 OK
 
 A machine's `pendingConvergence` is `true` exactly when it has a `Desired`
 release whose artifact's configuration digest differs from its `Applied`
-digest, or a `Desired` release and no `Applied`; with no `Desired` it is
-`false`. It compares digests, never release identifiers: after an adoption the
+digest, unless publication recorded that the release equals the artifact with
+that digest in content (API revision 47, below), or a `Desired` release and no
+`Applied`; with no `Desired` it is `false`. It compares digests, never release
+identifiers: after an adoption the
 `Applied` digest is the import base's (execution-recovery.md §6.3), so an
 adopted machine whose release compiled other bytes is pending although
 `desired` and `applied.release` name the same release. Neither digest is
 served (choice §17.38). It is also `true` (§3.2.2, API revision 37) when
 the `Desired` release's import base for the machine is a thinned revision other
 than the `Applied` release's import base, whatever the digests.
+
+A machine's `contentEqual` (API revision 47, choice §17.87; specified, not
+built) is `true` exactly
+when its `Desired` release's artifact differs in bytes from its `Applied` one
+and `release_machine.content_equal_applied`, the `Applied` configuration digest
+that publication found the release equal to in content (compilation §6 step 8,
+choice §16.47), equals the machine's `Applied` digest now. Then
+`pendingConvergence` is `false` (the verdict needs the same import base as the
+`Applied` release's, so the thinned-base clause above cannot also hold), and the machine's `Applied` release and digest, its drift record and
+every read-back stay what they were. The stored digest is never served. It
+follows `Applied`: when an apply moves `Applied`, the stored digest no longer
+equals it, and `contentEqual` reads `false` and `pendingConvergence` is again
+the comparison of digests. A `Desired` release published before the column
+reads `null` there, so it is never content-equal.
 
 A machine's `applied.importBase` is the identifier of the import base revision
 of its `Applied` release (§3.2), so a client reaches that revision's summary
@@ -8743,7 +8762,10 @@ design and evidence do not settle the question. Each is marked in place as
     §6). So does one whose import removed a legacy `machine.network.hostname`
     key equal to its name (compilation §2.3 step 2a): the node holds a key and
     the release sends a document, and whether that changes nothing on the node
-    is unmeasured (ginsys/bronzeward#1040). The verdict is read in three places, each with its own condition:
+    is unmeasured (ginsys/bronzeward#1040). A release that replaces an
+    `Applied` release, rather than the adopted text, is compared with that
+    release's own content, and the machine then reads not pending (choice
+    §17.87). The verdict is read in three places, each with its own condition:
     the machine's `formOnly`, true while its Desired release is pending, no
     drift is open and Applied's digest is the import base's; an adopt plan's
     `baseline.formOnly`, true for a first adoption whose release is pending,
@@ -8765,7 +8787,9 @@ design and evidence do not settle the question. Each is marked in place as
     text when nothing is added, which one later fragment defeats and which drops
     a normalisation the compilation states on purpose; a normalised form in every
     comparison, which makes Applied and drift stop meaning the bytes on the node,
-    the largest contract change for the same gain.
+    the largest contract change for the same gain. Comparing a release with
+    the content of an `Applied` release is choice §17.87: there the machine
+    reads not pending, where here it stays pending.
 
 49. **A machine's role is read from its import base at import and served as
     `role`** (§3.2, §9.2, API revision 14; ginsys/bronzeward#1096). The page
@@ -9449,6 +9473,74 @@ design and evidence do not settle the question. Each is marked in place as
     database's own name list, exactly spelt, so that a name reads one way
     everywhere; a clock change is the database's conversion, pinned by tests.
 
+87. **A release equal in content to the `Applied` one, differing only in bytes,
+    does not leave the machine pending** (§9.3, API revision 47; specified, not
+    built; compilation
+    §6 step 8 and its choice §16.47;
+    [ginsys/bronzeward#1557](https://github.com/ginsys/bronzeward/issues/1557),
+    from the report of
+    [ginsys/bronzeward#1538](https://github.com/ginsys/bronzeward/issues/1538)).
+    The lead's decisions of 21 December 2026, reversible by the owner. Talos
+    machinery v1.15 needs `go.yaml.in/yaml/v4` v4.0.0, which writes `auto: "off"`
+    where the pinned release candidate wrote `auto: 'off'`. A release stores the
+    digest of its bytes, so every `Applied` machine whose configuration holds
+    such a scalar would read pending convergence under a release made after the
+    bump, with a plan whose whole diff is a line of quoting, and each would need a
+    plan and an approval to send what the node already holds. **Digests stay
+    byte-based**: `Applied`, drift, `expected_digest` and every read-back mean
+    what they meant. Publication records, per machine, in a new nullable column
+    `release_machine.content_equal_applied` (32 bytes), the `Applied` digest the
+    release was found equal to in content (compilation choice §16.47), or `NULL`:
+    the verdict was not made or came out false. The machine read then follows
+    one rule: where the `Desired` release's artifact differs from the
+    `Applied` digest and the column equals that digest now,
+    `pendingConvergence` is `false` and `contentEqual` is `true`.
+    **Why not pending, where choice §17.48 kept the machine pending.** There the
+    node holds the adopted bytes and the first apply sends different text (the
+    comments go), so the person approves a real, if harmless, change. Here the
+    node holds the `Applied` release's own content and the apply would send
+    nothing the node lacks, so a plan and an approval for each machine would
+    ask a person to confirm no change, for every machine at once. **What
+    follows.** `Applied` stays the release it was and moves only when an apply
+    moves it. `Desired` stays the new release. A plan for it can still be
+    created and approved by anyone who wants the node to hold the new bytes; its
+    diff from the `Applied` release is built as before from the two redacted
+    configurations and may show the quoting line, which a separate change to
+    the pairing of redacted text may hide (not decided here). An open drift is
+    read as before: the node holds other bytes than `Applied`, the machine reads
+    changed on the machine whatever `pendingConvergence` says, and a revert plan
+    is the same plan. If `Applied`
+    moves, the stored digest no longer matches and the machine reads pending
+    from the digests again, so a release equal in content to a release that is
+    no longer applied is never counted equal to its successor. A release
+    published before the column reads `NULL`. **What it decides.** Equal only
+    when both releases hold a redacted configuration, name the same import base
+    revision, the same assignment revision and the same set of sources, and
+    the two redacted configurations hold the same documents, keys and values
+    (compilation §6 step 8). It opens no key and decrypts nothing. Tokens name
+    each reference and its pinned version; the sources being the same is what
+    makes the leaves a schema or value token covers the same. A machinery bump
+    that also changes generated content reads false, because the new value or
+    token is in the redacted configuration; a release that also changes any
+    source anywhere in the cluster reads false for every machine, as today.
+    A machine with no `Applied` release, and one whose `Applied` is an adoption
+    (its digest is the import base's, which choice §17.48 covers), record
+    nothing here. **A person who wants the new bytes on the node** creates the
+    plan as before. **Not chosen:** the machine stays pending and a flag says
+    so, as choice §17.48 does, which keeps every plan and approval the change was
+    meant to remove; the renderer identity includes the encoder, which makes the
+    equivalence check answer `renderer` for a pair that is the same and gives
+    every existing release no record; a digest over parsed content in
+    place of the bytes, which changes the contract of publication, execution
+    and recovery; holding the module on v4.0.0-rc.6, which holds only while
+    machinery stays on v1.14; a comparison of the plaintexts, which needs the
+    `Applied` artifact decrypted at publication, an identity change the owner's
+    decision of 2 October 2026 keeps with the executor; a content digest stored
+    with each release, which no release published before it has; and the
+    redacted comparison without the sources clause, which cannot tell two
+    schema-redacted leaves apart. A client may say that the new release differs
+    in encoding only, in its own words (operator experience §2.4).
+
 ## 18. Traceability
 
 | Clause | Design | Evidence |
@@ -9472,7 +9564,7 @@ design and evidence do not settle the question. Each is marked in place as
 | §6.4 orphans | §7.4, §7.8, §13.2 | DB §9; KL case G; PC §4 row 065; the orphan-report identity's grants and the report's selection: §16 check, the pinned OpenBao only (choice §17.30) |
 | §7 idempotency | §11.1, §12.5 | [DB §4.3](../design/research/20260924-database-semantics.md#43-s3-unique-operation-intent) rows 012, 013; DB row 061; DB §4.6 (advisory lock); [E1 §7](../design/research/20260922-secret-ingress-extraction-before-persistence.md#7-limits), [E1 §4.4](../design/research/20260922-secret-ingress-extraction-before-persistence.md#44-the-forbidden-design-measured) |
 | §8 operations | §11.1, §12.5, §15.2 | [DS §4.2](../design/research/20260925-dispatch-safety.md#42-ownership-loss-and-a-second-executor-criterion-2) row 009; DB §4.5 rows 020, 021 |
-| §9 API | §11.1, §11.2, §13.7 | none: FR §9 item 5; the review route: choice §17.36, compilation §3.6; plan durations and adopt evidence: choices §17.37, §17.38; the principals read: choice §17.40; the import base text read: choice §17.41 |
+| §9 API | §11.1, §11.2, §13.7 | none: FR §9 item 5; the review route: choice §17.36, compilation §3.6; plan durations and adopt evidence: choices §17.37, §17.38; a release equal in content to the `Applied` one: choice §17.87, compilation choice §16.47, the [encoder report](../design/research/20261221-encoder-requote-pending-convergence.md) (ginsys/bronzeward#1538); the principals read: choice §17.40; the import base text read: choice §17.41 |
 | §10 authentication, authorization | §13.1, §13.3, §13.6, §13.7 | none: FR §9 item 5; [DS §4.1](../design/research/20260925-dispatch-safety.md#41-revocation-around-the-commitment-boundary-criterion-1) row 003 for approval revocation and its lock; self-approval reasons: choice §17.39 |
 | §10.3.4 the role ladder | §13.7 | none: the owner's decision on [ginsys/bronzeward#1312](https://github.com/ginsys/bronzeward/issues/1312); choices §17.60 to §17.66 |
 | §11 migrations | §7.2, §14.2 | [DB §4.6](../design/research/20260924-database-semantics.md#46-s6-migrations) rows 022–026; [DB §6.2](../design/research/20260924-database-semantics.md#62-criterion-2-intent-ownership-queue-claims-migrations-restored-state) |

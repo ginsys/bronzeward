@@ -116,8 +116,13 @@ as the second source of the applied release; it also establishes the first
 Two differences are kept apart:
 
 - **Pending convergence**: the `Desired` release's artifact digest for the
-  machine differs from the `Applied` digest. A plan and approval resolve it; an
-  offline machine in this state is simply not yet converged.
+  machine differs from the `Applied` digest, unless publication recorded that
+  the release equals the `Applied` release's content, as a change of the
+  encoder alone makes it differ in bytes (specified, not built;
+  [persistence and API](persistence-api.md) choice §17.87). A plan and approval
+  resolve it; an offline machine in this state is simply not yet converged. The
+  digests stay byte digests: `Applied`, drift, the plan's expected digest and
+  the read-back compare bytes.
 - **Drift**: the observed digest differs from the `Applied` digest while no
   operation holds the machine's scope (§6).
 

@@ -1233,6 +1233,58 @@ key the composition writes with an empty value (a configuration not written by
 default as absent; that would change what the verdict means. The compilation's
 own transformations, the digest and the artifact are unchanged.
 
+**The content-equal verdict (choice §16.47; specified, not built).** The form-only verdict compares
+the composition with the import base, whose text publication holds. A release
+that replaces another release as a machine's `Applied` has no such text to
+compare with: publication holds the new composition in plaintext and the
+`Applied` release's artifact only as ciphertext, which the compiler identity
+encrypts and must not decrypt (§1, the identity table; only the executor
+decrypts, gated by approval). What publication can read is the `Applied`
+release's redacted configuration (§8.3), stored with the release. For each
+machine whose `Applied` release is that release's own artifact (the machine's
+`Applied` digest is the digest that release records for it, so an adoption's
+import base is excluded), publication therefore
+compares the new composition's redacted configuration with the `Applied`
+release's, as two texts, with the comparison of the form-only verdict: the same
+documents in the same order, every key and every value equal, differing in
+comments, key order, indentation, quoting or flow style only, and false for
+anything it cannot decide (an alias, an anchor, a key that is not a string, a
+repeated key, a tag outside YAML's core schema, a parse error). A text read as
+YAML must read the same value for each scalar, so a single-quoted `'off'` and a
+double-quoted `"off"` are one value, while a quoted `"true"` and a bare `true`
+are two (the comparison of the form-only verdict reads a bool and a string as
+different).
+The verdict is true only when **all** of the following hold, and records the
+`Applied` digest it was made against; otherwise it records nothing:
+
+1. both releases hold a redacted configuration;
+2. both name the same import base revision and the same assignment revision
+   for the machine, and the same set of sources: every source row of the one
+   (kind, name, scope and revision, a removal included) is a source row of the
+   other, and no other (persistence and API §6.2);
+3. the two redacted configurations compare equal as above.
+
+What it decides and what it does not. Every leaf that holds a referenced value
+is a token naming the reference and its pinned version (§8.3), so equal tokens
+mean the same version of the same reference. A leaf a token of the schema or
+value kind covers reads the same whatever it holds, so the comparison alone
+cannot tell two such leaves apart; condition 2 closes that, because what such a
+leaf holds can only come from a source, and the sources are the same. Nothing
+is decrypted and no key is opened. It proves that the new release's content
+is the `Applied` release's, which is as much as the node is known to hold: the
+pinned secret values are the provider's version, as for the form-only verdict.
+It cannot see a value that the machinery itself writes at a field it marks
+secret, should a bump change one; no such default is known, and it is not
+measured.
+**A machinery bump can change generated content as well as encoding**: a new
+default, a field the new machinery adds or removes, or one it newly marks
+secret (`<redacted:schema>` in its redacted configuration) differ in the two
+redacted configurations, so the comparison reads false and the machine stays
+pending. Only a difference that the two texts show no value of, in quoting,
+comments, order or flow, is ignored. A release published before this verdict
+existed records none. The digest, the artifact and the compilation's own
+transformations are unchanged.
+
 The compiler's only transformations of native YAML are step 4's replacement of
 tagged nodes and re-serialization of identified embedded documents, and the
 one hostname patch of step 5a. Everything
@@ -2722,7 +2774,9 @@ or encrypted values:
   the redacted review data, the provenance records (§8.2), the hostname record
   (§6.1 item 4: its source, where filled the name used, and the derived node
   name of §6.1 item 6, `null` where a secret reference or a value the review
-  redacts is an input, or no hostname is set)
+  redacts is an input, or no hostname is set),
+  the content-equal record of §6 step 8 (the `Applied` digest the composition
+  equalled in content, or none)
   and both
   dependency records with the encryption dependency (§9);
 - per pinned version and encryption dependency: the classification step 3 and
@@ -3378,7 +3432,9 @@ in place as
     Alternatives: a compilation that reproduces the node's text when nothing is
     added, which one later fragment defeats and which drops a normalisation the
     compilation states on purpose; a normalised form in every comparison, which
-    makes Applied and drift stop meaning the bytes on the node.
+    makes Applied and drift stop meaning the bytes on the node. The comparison
+    with the `Applied` release's content, not the import base's, is choice
+    §16.47.
 40. **The cluster's Talos CA key is verified against the signer and referenced,
     never copied into a generation; the compiler reads the signer's path**
     (§1, §2.3 step 3a, §5.1; persistence and API choice §17.51;
@@ -3539,6 +3595,25 @@ in place as
     library redaction as the generator, so the list is their set by inference;
     they were not run on v1.15.0-rc.0, and a field the generator cannot fill
     is not covered.
+47. **Publication records whether a machine's configuration equals its
+    `Applied` release's in content** (§6 step 8; specified, not built;
+    [ginsys/bronzeward#1557](https://github.com/ginsys/bronzeward/issues/1557);
+    persistence and API choice §17.87). The Talos machinery v1.15 needs a YAML
+    encoder that writes `auto: "off"` where v1.14's wrote `auto: 'off'`, so every
+    release made after the bump differs in bytes, not in content, from every
+    `Applied` release made before it. The lead's decision, 21 December 2026,
+    reversible by the owner. The comparison is of the two redacted
+    configurations, with the form-only comparison, guarded by the same import
+    base, assignment and sources. Not chosen: a comparison of the two
+    plaintexts, which needs the `Applied` artifact decrypted by the compiler
+    identity (§1 forbids it); a content digest stored with each release, which no
+    release published before it has, so it misses the machines the change is
+    for; a digest of the parsed content in place of the bytes, which changes
+    the contract that publication, execution and recovery rest on; the
+    equivalence check (§6.2), which answers `cannot-decide` across a machinery
+    bump and refuses some references; and the redacted comparison without the
+    guard, which would read two schema-redacted leaves as one value whatever
+    each holds.
 
 ## 17. Traceability
 

@@ -232,6 +232,19 @@ no change on the node is unmeasured
 ([ginsys/bronzeward#1040](https://github.com/ginsys/bronzeward/issues/1040)). A machine with an open
 drift never reads form only, and its adopt plan does not say it.
 
+**Same content, other encoding (API revision 47, [persistence and API](persistence-api.md) choice
+§17.87; specified, not built).** A change of the encoder that writes the compiled configuration, such as the Talos machinery
+v1.15's, writes `auto: "off"` where the one before wrote `auto: 'off'`, so a release made afterwards
+differs in bytes from the `Applied` release and holds the same content. Publication records, per machine,
+that the release equals the `Applied` release in content, and the machine then reads not pending: its
+`pendingConvergence` is `false` and its `contentEqual` is `true`, so the person has no plan to make and no
+approval to give. `Applied`, drift and the read-back stay what they were, so the node still holds the
+`Applied` release's bytes. A later plan from the `Applied` release to another one can show the quoting line in
+its diff until some release is applied. The verdict is true only when the two releases hold a redacted
+configuration, name the same import base, assignment and sources, and their redacted configurations hold the
+same documents, keys and values (compilation §6 step 8); a change that also changes a value, a default or what is
+marked secret reads pending as before.
+
 **Proposed: "where you are, what next" on the machine page.** Under the status sentences
 ([§2.4](#24-desired-applied-and-observed)) the page shows at most one line, drawn from one answer and from nothing
 else: the `step` of `GET /machines/{id}/position` ([persistence and API §9.3](persistence-api.md#93-examples),
@@ -269,7 +282,8 @@ records and offers "Review and adopt", a link to the draft. Two states come from
 sentence `formOnly` selects; and "Up to date", only where the `step` is `no-step` and the machine has a `Desired` and an
 `Applied`, is not pending, has no open drift and is not frozen or in recovery: "The applied configuration matches the
 selected release's, and no change made on the machine is open. Nothing is left to do." It compares configurations, not
-release identifiers ([persistence and API §9.3](persistence-api.md#93-examples)). That bar is the one exception to the paragraph above: its
+release identifiers ([persistence and API §9.3](persistence-api.md#93-examples)), and a machine whose `contentEqual` is
+true reads it too: its configurations hold the same content. That bar is the one exception to the paragraph above: its
 words are drawn from the machine's fields, which say that nothing waits in Bronzeward, and say nothing about what the
 node runs now. Its import action, like the cluster page's, is off for a person without `warden`. The rendered review
 keeps the table's lines.
@@ -324,6 +338,7 @@ timeline:
 | formOnly | adds "Differs in form only (comments and encoding): the selected release `<desired>` for this machine. The release has the same documents, keys and values as the configuration Bronzeward adopted from the machine. The first apply sends the release's text, without the comments of the adopted configuration." in place of the previous row's sentence |
 | pendingConvergence, applied null | adds "Release not applied yet: the selected release `<desired>` has not been applied to this machine." |
 | desired not null, desired ≠ applied.release, not pendingConvergence, no open drift | adds "The selected release `<desired>` carries this machine's applied configuration unchanged." |
+| contentEqual | adds "The selected release `<desired>` holds the same settings as the configuration Bronzeward applied and is written differently (quoting, say). Nothing needs applying." in place of the previous row's sentence |
 | openDrift not null | "Changed on the machine since `<at of the openDrift.observation observation>`: a read differed from what Bronzeward last verified (`<applied.release>`)." If observed.release = desired, adds "It equals the selected release; that does not close the drift." |
 | no open drift, observed.release null | "The configuration read at `<observed.at>` matched neither `Applied` nor `Desired`, and no drift is open; an operation may hold the machine. See the timeline." |
 | no open drift, observed.release = desired ≠ applied.release (an operation holds the machine: no drift opens while one does, [execution and recovery §6.1](execution-recovery.md#61-detection)) | "The configuration read at `<observed.at>` is attributed to the selected release `<observed.release>`." |
@@ -343,8 +358,9 @@ which after an adoption is the digest of the node's own bytes
 ([execution and recovery §6.3](execution-recovery.md#63-adopt)), so equal release IDs do not
 rule it out. The machine read serves it as `pendingConvergence`, without either digest
 (`internal/api/reads.go:155-171`; [§11](#11-api-gap-audit), G16). A newly selected release can
-carry the same configuration for an unchanged machine, and is then not pending; a machine with a
-`Desired` release and no `Applied` is. The adopt plan's `pendingConvergence` evidence shows the
+carry the same configuration for an unchanged machine, and is then not pending; so is one that holds the same
+content written in another encoding (`contentEqual`, API revision 47, choice §17.87 of persistence and API); a
+machine with a `Desired` release and no `Applied` is pending. The adopt plan's `pendingConvergence` evidence shows the
 same comparison for the release it adopts (`internal/api/plans.go:315`). A freeze closes the scope gate for commitments and attempts but
 does not stop an attempt already recorded, and does not block an adoption record
 ([execution and recovery §6.2](execution-recovery.md#62-freeze),
