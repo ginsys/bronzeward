@@ -9515,14 +9515,24 @@ design and evidence do not settle the question. Each is marked in place as
     no longer applied is never counted equal to its successor. A release
     published before the column reads `NULL`. **What it decides.** Equal only
     when both releases hold a redacted configuration, name the same import base
-    revision, the same assignment revision and the same set of sources, and
-    the two redacted configurations hold the same documents, keys and values
-    (compilation §6 step 8). It opens no key and decrypts nothing. Tokens name
-    each reference and its pinned version; the sources being the same is what
-    makes the leaves a schema or value token covers the same. A machinery bump
-    that also changes generated content reads false, because the new value or
-    token is in the redacted configuration; a release that also changes any
-    source anywhere in the cluster reads false for every machine, as today.
+    revision, the same assignment revision and the same revision of each source
+    that assignment revision selects (the profile revisions it lists, which fix
+    the fragment revisions they pin, and the fragments it lists by name and
+    layer), and the two redacted configurations hold the same documents, keys
+    and values (compilation §6 step 8). It opens no key and decrypts nothing.
+    Tokens name each reference and its pinned version; the machine's own inputs
+    being the same is what makes the leaves a schema or value token covers the
+    same. A machinery bump that also changes generated content reads false,
+    because the new value or token is in the redacted configuration. A release
+    that changes a source reads false only for the machines whose assignment
+    selects it: a fragment changed for one machine leaves every other machine
+    not pending. A source of the release that no assignment selects, and a head
+    another machine reads, does not enter a machine's verdict. The per-machine
+    inputs are read from what is stored: the assignment revision's profile and
+    fragment selections (`assignment_revision_profile`,
+    `assignment_revision_fragment`), the profile revision's pins
+    (`profile_revision_fragment`) and each release's source rows, which hold
+    exactly the sources its compilation used (§6.2).
     A machine with no `Applied` release, and one whose `Applied` is an adoption
     (its digest is the import base's, which choice §17.48 covers), record
     nothing here. **A person who wants the new bytes on the node** creates the
@@ -9536,9 +9546,11 @@ design and evidence do not settle the question. Each is marked in place as
     machinery stays on v1.14; a comparison of the plaintexts, which needs the
     `Applied` artifact decrypted at publication, an identity change the owner's
     decision of 2 October 2026 keeps with the executor; a content digest stored
-    with each release, which no release published before it has; and the
+    with each release, which no release published before it has; the
     redacted comparison without the sources clause, which cannot tell two
-    schema-redacted leaves apart. A client may say that the new release differs
+    schema-redacted leaves apart; and the sources clause over every source of
+    the cluster, which reads every machine pending as soon as the first release
+    after a bump changes any one fragment. A client may say that the new release differs
     in encoding only, in its own words (operator experience §2.4).
 
 ## 18. Traceability
