@@ -597,6 +597,28 @@ export type KindChoice = {
 /** The legacy document's name in a list, as its heading in the form calls it. */
 export const LEGACY_NAME = "v1alpha1 configuration";
 
+/** The heading of a kind whose package no group names, so a later Talos version's new package is listed and never lost. */
+export const OTHER_KINDS = "Other kinds";
+/**
+ * The chooser's groups (ginsys/bronzeward#1543), in the order shown, each with the schema packages it holds. A kind's `def` is
+ * `<package>.<Name>`, the package Talos itself puts it in, so no kind is placed by hand.
+ */
+const GROUP_PACKAGES: readonly (readonly [string, readonly string[]])[] = [
+  ["Network", ["network"]],
+  ["Kubernetes", ["k8s"]],
+  ["Disks and volumes", ["block", "storage"]],
+  ["System and runtime", ["runtime", "hardware", "extensions", "security", "container"]],
+  ["Images and registries", ["cri"]],
+  ["Discovery and SideroLink", ["cluster", "siderolink"]],
+  ["The whole configuration, old form", ["v1alpha1"]],
+];
+export const KIND_GROUPS: readonly string[] = [...GROUP_PACKAGES.map(([title]) => title), OTHER_KINDS];
+/** The group a kind stands in, from the package its `def` names. */
+export function kindGroup(def: string): string {
+  const pkg = def.split(".")[0] ?? "";
+  return GROUP_PACKAGES.find(([, packages]) => packages.includes(pkg))?.[0] ?? OTHER_KINDS;
+}
+
 /**
  * Every document kind of the schema's top-level choice, in the schema's order, whatever it takes to write: a kind the form cannot
  * write stays in the list, with the reason (`route`), so the list is the schema's and not the form's. What a required field takes is

@@ -299,9 +299,32 @@ Three accepted rules bound this specification and stay as they are:
     cluster's contract in place of the text box, and *Edit as text* stays one press away. Where it holds one, the same
     choice sits behind *Add another document* under the fields. The text of the document is never typed first.
     - **The kinds** are every document kind of the schema's top-level choice (89 for v1.14, so the list is tested against the
-      schema), by name and the first line of its description, in the schema's order, with a search over both. The legacy
-      `v1alpha1` document is one of them, named *v1alpha1 configuration*. The schema writes some line breaks of a description
-      as the two characters backslash and `n`; the form reads them as line breaks, for these lines and for field help alike.
+      schema), by name and the first line of its description, in the schema's order within a group, with a search over both.
+      The legacy `v1alpha1` document is one of them, named *v1alpha1 configuration*. The schema writes some line breaks of a
+      description as the two characters backslash and `n`; the form reads them as line breaks, for these lines and for field
+      help alike.
+    - **The groups** ([ginsys/bronzeward#1543](https://github.com/ginsys/bronzeward/issues/1543)) put the kinds under
+      headings, so a person who knows what they want to set finds it without reading 89 names. A kind stands in the group of
+      the Talos package the schema names it in (the part of its definition name before the dot), so no kind is placed by hand:
+      *Network* (`network`), *Kubernetes* (`k8s`), *Disks and volumes* (`block`, `storage`), *System and runtime* (`runtime`,
+      `hardware`, `extensions`, `security`, `container`), *Images and registries* (`cri`), *Discovery and SideroLink*
+      (`cluster`, `siderolink`) and *The whole configuration, old form* (`v1alpha1`). A package no group names stands under
+      *Other kinds*, so a later Talos version's new package is listed and never lost; the v1.14 test asserts that none stands
+      there. A search hides a group with no match. *Which kinds the cluster's machines already set* is not marked in this
+      step: no read gives it without opening each machine's protected document, so it waits for a server summary field.
+    - **The words of the form** say, in the fragment form and before the first control that depends on them, what a person
+      cannot tell from the names. They stand in the console's word list (`words.ts`) and state only what the specifications
+      already say. *Who gets a fragment:* a machine gets a fragment only when its assignment selects it, by name or through a
+      profile, and saving a fragment sends it to no machine (persistence API, section 3.1); the form never says a fragment
+      targets machines. *What the layer does:* the layer is the fragment's place in the merge order, global first and override
+      last, a later layer taking precedence; a machine can select the fragment only in its own layer, and once it is published
+      its name keeps that layer. A line under the layer says what the chosen layer is for: *cluster* for settings every machine
+      of the cluster takes, *role* for the control planes or the workers, *override* for one machine's own settings, and one
+      line each for *global*, *site* and *workload*. These are conventions of use, which nothing enforces: reach is decided by
+      the assignments alone. *When to share:* a new fragment's *Shared (library)* box carries a sentence that more than one
+      cluster should use the same text, that a cluster takes a shared fragment only by adopting one of its revisions, that
+      publishing moves only the draft's own cluster, and that a shared fragment holds no secret. The profile form's box keeps
+      its word.
     - **The contract** is the draft cluster's, as section 3 decided: a fragment revision records none, and the editor says
       which Talos version the kinds are from. A new fragment started from the list of fragments asks which cluster takes the
       draft, and says that the cluster's Talos version decides the documents. A shared fragment adds a sentence that other
@@ -392,7 +415,9 @@ the owner makes to one. It redesigns nothing in the layout: it only says where t
   ginsys/bronzeward#1542 that panel is the body of the entry's own page, under "Back to the draft", and no longer
   sits under the Entries panel. The form's groups from section 4 are the content of that panel, in one column.
 - **The panel band** holds the panel's title (the fragment's name) and an *Edit as text* button, secondary.
-  In text mode the same button reads *Edit as fields*. The layer list sits at the top of the panel body.
+  In text mode the same button reads *Edit as fields*. The layer list sits at the top of the panel body, under the
+  sentence on who gets a fragment (and, for a new fragment, beside the *Shared (library)* box and its sentence), and above
+  the sentence on what the layer does and the line for the chosen layer (section 4, item 11).
 - **The primary action.** *Publish this draft* is not on this page: press **Back to the draft**, then the draft's
   **Publish** step. *Save*, *Revert to base* and *Remove* stand together in one row at the end of the panel body,
   drawn as the console's ordinary buttons; *Remove* shows only for an entry the draft already holds. The one-sentence

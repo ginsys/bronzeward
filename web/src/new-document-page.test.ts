@@ -91,6 +91,52 @@ describe("a new fragment as a form", () => {
     expect(box.textContent).toContain(NEW_DOCUMENT_CONTRACT("v1.14"));
   });
 
+  // ginsys/bronzeward#1543, step 1: the form says in words who gets a fragment, what its layer does and when to share it.
+  test("the fragment form says who gets a fragment before Layer, what the layer does and when to share it", async () => {
+    await mount();
+    await until(() => rows().length > 0);
+    const who = box.querySelector('[data-testid="who-gets-fragment"]');
+    expect(who?.textContent).toBe("A machine gets a fragment only when its assignment selects the fragment, by name or through a profile. Saving a fragment sends it to no machine.");
+    const layerLabel = [...box.querySelectorAll("label")].find((l) => l.textContent?.startsWith("Layer"))!;
+    expect(who!.compareDocumentPosition(layerLabel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(box.querySelector('[data-testid="layer-sentence"]')?.textContent).toBe("The layer is where this fragment stands in the order a machine's fragments are merged, from global first to override last; a later layer takes precedence over an earlier one. A machine can select it only in this layer, and once it is published its name keeps that layer.");
+    const layers = layerLabel.querySelector("select")!;
+    const use = () => box.querySelector('[data-testid="layer-use"]')?.textContent;
+    const wanted = {
+      global: "For defaults you want on every machine that selects it, in any cluster.",
+      site: "For settings that belong to one place and are shared by the machines there.",
+      cluster: "For settings every machine of this cluster takes.",
+      role: "For settings of the control planes, or of the workers.",
+      workload: "For settings of the machines that run one kind of workload.",
+      override: "For the settings of one machine; it is merged last and wins.",
+    };
+    expect([...layers.options].map((o) => o.value)).toEqual(Object.keys(wanted));
+    for (const [layer, line] of Object.entries(wanted)) {
+      await type(layers, layer);
+      expect(use(), layer).toBe(line);
+    }
+    const shared = () => box.querySelector('[data-testid="shared-fragment-sentence"]')?.textContent;
+    expect(shared()).toBe("Share it when more than one cluster should use the same text. A cluster takes a shared fragment only by adopting one of its revisions, and publishing it moves only this draft's cluster. A shared fragment holds no secret.");
+    // The word on the box itself is the profile form's too, and stays.
+    expect(box.querySelector('input[type="checkbox"]')!.closest("label")!.textContent).toContain("Shared (library)");
+  });
+
+  test("the kinds stand under named groups, each with its own list, and the search hides a group with no match", async () => {
+    await mount();
+    await until(() => rows().length === 89);
+    const groups = () => [...box.querySelectorAll('[data-testid="kind-group"]')];
+    expect(groups().map((g) => g.getAttribute("aria-label"))).toEqual(["Network", "Kubernetes", "Disks and volumes", "System and runtime", "Images and registries", "Discovery and SideroLink", "The whole configuration, old form"]);
+    for (const g of groups()) {
+      expect(g.querySelector("h5")!.textContent, g.getAttribute("aria-label")!).toBe(g.getAttribute("aria-label"));
+      expect(g.querySelectorAll('[data-testid="kinds"] li').length, g.getAttribute("aria-label")!).toBeGreaterThan(0);
+    }
+    expect(groups().find((g) => g.getAttribute("aria-label") === "Network")!.textContent).toContain("DummyLinkConfig");
+    expect(groups().find((g) => g.getAttribute("aria-label") === "Kubernetes")!.textContent).not.toContain("DummyLinkConfig");
+    await type(control("Search the kinds"), "dummylink");
+    expect(groups().map((g) => g.getAttribute("aria-label"))).toEqual(["Network"]);
+    expect(rows()).toHaveLength(1);
+  });
+
   test("the search narrows the list by name and by description, and says when nothing is left", async () => {
     await mount();
     await until(() => rows().length === 89);
