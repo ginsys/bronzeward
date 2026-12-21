@@ -123,7 +123,7 @@ jobs:
           v=$(sed -n 's/^node = "\(.*\)"$/\1/p' mise.toml)
           [ -n "$v" ] || { echo "test: no node = \"<version>\" line in mise.toml" >&2; exit 1; }
           echo "version=$v" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ steps.node.outputs.version }}
       # The fixtures need bash, git, python3 and node (the t5 leak scan's test). node is the only
@@ -186,7 +186,7 @@ jobs:
       # ginsys/bronzeward#788: a cold runner pod fetched every package for `npm ci` from the npm
       # registry (6 to 8 minutes, or ETIMEDOUT). `cache: npm` restores npm's download directory from
       # GitHub's actions cache instead, keyed on the lockfile; web/node_modules is not cached.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ steps.node.outputs.version }}
           cache: npm
