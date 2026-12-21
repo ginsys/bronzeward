@@ -1402,8 +1402,10 @@ thinned revision records its own document's kinds, so thinning away a whole
 document removes that kind): `{"kinds": [...], "legacy": ...}`, the `kind` of
 each document that has one, sorted and once each, and whether a document is the
 legacy configuration: it has no `kind` and one of that configuration's own
-top-level keys (`machine`, `cluster`, `debug` or `persist`), which is how the
-decoder tells it; a document whose `kind` thinning removed is neither. A `kind`
+top-level keys (`machine`, `cluster`, `debug` or `persist`). That is narrower
+than the decoder's rule, which also reads `apiVersion: v1alpha1` with no `kind`
+as that configuration: a document whose `kind` thinning removed marks nothing
+here. A `kind`
 that is not a string sets no kind; text that does not parse sets nothing and
 refuses nothing. It is names only: no value, reference or document text. A revision that recorded none (one
 written before the column) sets none, and nothing backfills it.
