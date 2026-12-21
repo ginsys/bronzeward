@@ -4027,7 +4027,15 @@ API revisions:
 | 44 | Approving the plans of several clusters in one act (§8.1, T5k, choice §17.84): `POST /approvals`, for a `warden` who is a person, holding the role on the cluster of each plan it names. The act records one approval per plan and answers none where one plan cannot be approved. A client of an earlier revision is unaffected. Both clients need this revision ([client contracts §7](client-contracts.md#7-compatibility-and-versioning)) |
 | 45 | A start may carry a window (§8.1, T5j, choice §17.85): `POST /plans/{id}/apply-starts` takes `window` with `from` and `until`; the controller commits the plan only inside it. A start's answer gains `window`, a plan's `applyStart` gains `window` (with its `state`: `before`, `open` or `closed`), a position's plan gains `applyWindow`, and the position gains the steps `awaiting-window` and `window-closed`. A client of an earlier revision is unaffected, and an earlier server refuses a start that names a window (an unknown member), so a window is never silently dropped: no client minimum moves |
 | 46 | A standing rule may carry a daily window (§10.3.3 "A rule's window", choice §17.86): `POST /approval-rules` takes `window` with `from`, `until` and `timeZone`, and only for an `apply-config` rule; the controller commits a plan the rule approved only inside it. A rule gains `window` (`null` for none), a plan gains `applyWindow` (null unless a windowed rule approved it and it reads `approved`), and a position's plan `applyWindow` gives that window too, with the same steps `awaiting-window` and `window-closed`. A client of an earlier revision is unaffected, and an earlier server refuses a rule that names a window (an unknown member), so a window is never silently dropped: no client minimum moves |
-| 47 | A release equal in content to the `Applied` one (§9.3, choice §17.87; specified, not built, so the server answers revision 46 until it is): a machine's `pendingConvergence` is `false` where its `Desired` release's artifact differs in bytes from the `Applied` one and publication recorded that it equals it in content, and the machine gains `contentEqual`, `true` for exactly that case. A client of an earlier revision reads such a machine as not pending and does not read `contentEqual`; no client minimum moves |
+
+**Revision 47, specified and not built** (§9.3, choice §17.87). The table above lists only
+revisions the server serves, and the server's test requires its last row to be the served
+revision (46 now), so its row is added by the change that builds it. A release equal in
+content to the `Applied` one: a machine's `pendingConvergence` is `false` where its `Desired`
+release's artifact differs in bytes from the `Applied` one and publication recorded that it
+equals it in content, and the machine gains `contentEqual`, `true` for exactly that case. A
+client of an earlier revision reads such a machine as not pending and does not read
+`contentEqual`; no client minimum moves.
 
 ### 9.2 Resources and routes
 
