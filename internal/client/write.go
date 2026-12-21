@@ -369,7 +369,8 @@ func (c *Client) Send(w *Write) (r *Response, err error) {
 			return nil, err
 		}
 		if now != w.confirmed {
-			return nil, NotSent{c.Context.fail(fmt.Errorf("%s not sent: you confirmed as %s and this context is now signed in as %s", route, printable(w.confirmed), printable(now)))}
+			return nil, NotSent{c.Context.fail(fmt.Errorf("%s not sent: you confirmed as %s and this context is now signed in as %s (to send it as yourself, sign in again with: bronzewardctl --context %s login, then run the command again)",
+				route, printable(w.confirmed), printable(now), ShellWord(c.Context.Name)))}
 		}
 	}
 	u := &Unknown{Key: key, Route: route, Where: c.Context.Where(), Principal: who, Epoch: ref, IfMatch: w.IfMatch, Command: w.Command, Again: w.Again, CarryOn: w.CarryOn, Entry: w.Entry,

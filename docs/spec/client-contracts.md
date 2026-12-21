@@ -1244,7 +1244,9 @@ Items 1 to 8 are built in the clients they name, except where marked **Proposed*
    `approve --together --start`, `proposal accept` making its draft). It reads the principal again
    after the last read before the first send. Where the client has meanwhile taken up another
    person's sign-in ([§9.5](#95-renewal) item 2), the write is not sent, and the command says who
-   confirmed and who is signed in now. Writes already answered stand and are named. A write no y
+   confirmed, who is signed in now and how to sign in again. A write whose own answer is what makes
+   the client renew was already sent as the confirming principal; it is not sent again as another
+   (this item's check before a repeat). Writes already answered stand and are named. A write no y
    confirmed is not bound: `apply`'s plan creations and cancellations, and `cluster onboard`'s
    writes ([#1312](https://github.com/ginsys/bronzeward/issues/1312)).
 

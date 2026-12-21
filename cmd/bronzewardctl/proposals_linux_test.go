@@ -171,6 +171,12 @@ func TestProposalAcceptAnswers(t *testing.T) {
 // them, the acceptance is not sent and the draft that was made is named (ginsys/bronzeward#1312). A renewed pair of the
 // same person sends both.
 func TestProposalAcceptKeepsItsSignIn(t *testing.T) {
+	// A change before the first write, the one that makes the draft: nothing is sent at all.
+	before := swapServer(t, &proposalFake{revision: 44, body: proposalsAnswer, drafts: usedDraft, post: acceptedAnswer}, "GET /drafts", "h-second")
+	code, screen, errOut := onProposalPty(t, acceptArgs, "y\r")
+	if sent := before.took(t); code == 0 || sent != "" || !strings.Contains(errOut, changedSignIn) || strings.Contains(errOut, "was created") {
+		t.Errorf("before the y: exit %d, sent %q, screen %q, stderr %q", code, sent, screen, errOut)
+	}
 	for _, next := range []string{"h-second", "h-first"} {
 		f := &proposalFake{revision: 44, body: proposalsAnswer, drafts: usedDraft, post: acceptedAnswer}
 		s := swapServer(t, f, "POST /drafts", next)
@@ -182,7 +188,8 @@ func TestProposalAcceptKeepsItsSignIn(t *testing.T) {
 			}
 			continue
 		}
-		if code == 0 || sent != "/drafts h-first" || !strings.Contains(errOut, changedSignIn+"; the new draft drf_new was created and holds nothing") {
+		if code == 0 || sent != "/drafts h-first" || !strings.Contains(errOut, changedSignIn) ||
+			!strings.Contains(errOut, "; the new draft drf_new was created and this command added nothing to it; read it with: bronzewardctl --context 'lab' draft show 'drf_new'") {
 			t.Errorf("another person: exit %d, sent %q, screen %q, stderr %q", code, sent, screen, errOut)
 		}
 	}

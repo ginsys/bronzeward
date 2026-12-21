@@ -101,6 +101,9 @@ func swapServer(t *testing.T, h http.Handler, after, next string) *signInSwap {
 
 const changedSignIn = "not sent: you confirmed as " + issuerBWSYNTH + "|h-first and this context is now signed in as " + issuerBWSYNTH + "|h-second"
 
+// signInAgain is what follows changedSignIn: how the person who confirmed gets the write sent.
+const signInAgain = " (to send it as yourself, sign in again with: bronzewardctl --context 'lab' login, then run the command again)"
+
 // TestConfirmedWritesKeepTheirSignIn: every write a y covers goes as the person signed in at that y. Where the context's
 // sign-in became another person's, the next write is refused before it is sent, the writes already answered are named,
 // and nothing goes as the other person (ginsys/bronzeward#1312). A renewed pair of the same person changes nothing.
@@ -118,16 +121,18 @@ func TestConfirmedWritesKeepTheirSignIn(t *testing.T) {
 		says        []string // what standard output and standard error together hold
 	}{
 		{"apply, before the y", "GET /plans/pln_made", apply, planned,
-			[]string{changedSignIn + "; nothing was approved for this machine"}},
+			[]string{changedSignIn + signInAgain + "; nothing was approved for this machine"}},
 		{"apply, between an approval and its start", "POST /plans/pln_prepared/approvals", apply, approved1,
-			[]string{"alpha: approved (apr_BWSYNTH)", changedSignIn + "; its approval was recorded, and this command did not start its apply",
-				changedSignIn + "; nothing was approved for this machine"}},
+			[]string{"alpha: approved (apr_BWSYNTH)", changedSignIn + signInAgain + "; its approval was recorded, and this command did not start its apply",
+				changedSignIn + signInAgain + "; nothing was approved for this machine"}},
 		{"apply, between two plans", "POST /plans/pln_prepared/apply-starts", apply, started1,
-			[]string{"alpha: approved (apr_BWSYNTH) and apply started", changedSignIn + "; nothing was approved for this machine"}},
-		{"approve --together --start, between the act and its starts", "POST /approvals", together, "/approvals h-first",
-			[]string{"Approved ", changedSignIn + "; its approval stands, start it with "}},
-		{"approve, before the y", "GET /plans/pln_prepared", single, "",
+			[]string{"alpha: approved (apr_BWSYNTH) and apply started", changedSignIn + signInAgain + "; nothing was approved for this machine"}},
+		{"approve --together --start, before the y", "GET /plans/pln_made", together, "",
 			[]string{changedSignIn}},
+		{"approve --together --start, between the act and its starts", "POST /approvals", together, "/approvals h-first",
+			[]string{"Approved 2 plans in one act (act_BWSYNTH).", "pln_prepared: approval apr_prepared.", "pln_made: approval apr_made.", changedSignIn, "; its approval stands, start it with "}},
+		{"approve, before the y", "GET /plans/pln_prepared", single, "",
+			[]string{changedSignIn + signInAgain}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			s := swapServer(t, &applyFake{}, c.after, "h-second")

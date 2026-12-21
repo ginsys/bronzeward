@@ -799,7 +799,8 @@ func (e *env) acceptFirst(f acceptFlags, chosen []choice) (err error) {
 	w.SentAs(who)
 	err = e.writeWith(c, nil, w, func(c *client.Client, r *client.Response) ([]string, error) { return e.accepted(c, r, draft, title) })
 	if made && errors.As(err, new(client.NotSent)) {
-		return fmt.Errorf("%w; the new draft %s was created and holds nothing", err, client.Printable(draft))
+		return fmt.Errorf("%w; the new draft %s was created and this command added nothing to it; read it with: bronzewardctl --context %s draft show %s",
+			err, client.Printable(draft), client.ShellWord(c.Context.Name), client.ShellWord(draft))
 	}
 	return proposalRefused(err, s, chosen)
 }
