@@ -169,7 +169,7 @@ no role included (`internal/api/api.go:339`).
 | Client action | Route | Paged | ETag served | Notes |
 | --- | --- | --- | --- | --- |
 | cluster list / show | `GET /clusters`, `/clusters/{id}` | list | no | |
-| machine list / show | `GET /machines`, `/machines/{id}` | list | no | filter `cluster`; `pendingConvergence` (G24) and `formOnly` (API revision 13, persistence and API choice §17.48) (`internal/api/reads.go:199-218`) |
+| machine list / show | `GET /machines`, `/machines/{id}` | list | no | filter `cluster`; `pendingConvergence` (G24), `formOnly` (API revision 13, persistence and API choice §17.48) and `contentEqual` (API revision 47, choice §17.87) (`internal/api/reads.go:199-218`) |
 | machine position | `GET /machines/{id}/position` | no | no | one snapshot (G25, [persistence and API §9.3](persistence-api.md#93-examples)) |
 | machine observations | `GET /machines/{id}/observations` | yes | no | |
 | machine timeline | `GET /machines/{id}/timeline` | yes, by revision, oldest or newest first | no | JSON only, no stream (G9); `order`, and `tail`, the forward cursor from the newest entry, API revision 3 ([persistence and API §9.2](persistence-api.md#92-resources-and-routes)) |
