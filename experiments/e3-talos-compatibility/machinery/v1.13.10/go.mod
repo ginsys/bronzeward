@@ -4,7 +4,7 @@ go 1.27.1
 
 require (
 	github.com/cosi-project/runtime v1.16.3
-	github.com/siderolabs/talos/pkg/machinery v1.13.10
+	github.com/siderolabs/talos/pkg/machinery v1.13.14
 	gopkg.in/yaml.v3 v3.0.1
 )
 
