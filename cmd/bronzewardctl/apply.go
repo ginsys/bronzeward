@@ -131,8 +131,16 @@ func (e *env) apply(args []string) (err error) {
 	if err != nil {
 		failed = append(failed, e.applyCancel(c, made))
 		// The plans this command made are already created, so "nothing was sent" would be false: nothing was approved.
-		msg, _ := strings.CutSuffix(err.Error(), "nothing was sent")
-		return errors.Join(append(failed, notConfirmed{errors.New(msg + "nothing was approved")})...)
+		msg, cut := strings.CutSuffix(err.Error(), "nothing was sent")
+		if !cut {
+			msg += "; "
+		}
+		end := errors.New(msg + "nothing was approved")
+		// After a y the failure can be the read of who gave it, which is no refusal to confirm.
+		if errors.As(err, new(notConfirmed)) {
+			end = notConfirmed{end}
+		}
+		return errors.Join(append(failed, end)...)
 	}
 	return errors.Join(append(failed, e.applyApprove(c, rows, who, epoch, moves, win))...)
 }

@@ -41,7 +41,11 @@ func (s *signInSwap) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	if s.armed && r.Method == http.MethodGet && path == "/server" {
 		s.armed, s.after = false, ""
-		s.swapFailed = client.WriteTokens(s.tok, synthTokens(s.next, "second"))
+		next := synthTokens(s.next, "second")
+		if s.next == "" {
+			next.AccessToken = "BWSYNTH-opaque" // a pair whose access token names nobody
+		}
+		s.swapFailed = client.WriteTokens(s.tok, next)
 		s.mu.Unlock()
 		w.Header().Set("Content-Type", "application/problem+json")
 		w.WriteHeader(http.StatusUnauthorized)
@@ -103,6 +107,28 @@ const changedSignIn = "not sent: you confirmed as " + issuerBWSYNTH + "|h-first 
 
 // signInAgain is what follows changedSignIn: how the person who confirmed gets the write sent.
 const signInAgain = " (to send it as yourself, first sign in again with: bronzewardctl --context 'lab' login)"
+
+// TestApplyWhoCannotBeRead: where the y was given and GET /identity then fails, apply reports that failure and that
+// nothing was approved, not an unconfirmed question (ginsys/bronzeward#1312).
+func TestApplyWhoCannotBeRead(t *testing.T) {
+	f := &applyFake{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/identity" {
+			w.Header().Set("Content-Type", "application/problem+json")
+			w.WriteHeader(http.StatusInternalServerError)
+			fmt.Fprint(w, `{"type":"urn:bronzeward:problem:internal","title":"Internal BWSYNTH","status":500}`)
+			return
+		}
+		f.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	automationContext(t, srv.URL)
+	setStdin(t, "y\n")
+	code, out, errOut := runCtl(t, "apply", "rel_BWSYNTH", "--all")
+	if code != 1 || !strings.Contains(errOut, "Internal BWSYNTH") || !strings.Contains(errOut, "; nothing was approved") {
+		t.Errorf("exit %d\n%s%s", code, out, errOut)
+	}
+}
 
 // TestConfirmedWritesKeepTheirSignIn: every write a y covers goes as the person signed in at that y. Where the context's
 // sign-in became another person's, the next write is refused before it is sent, the writes already answered are named,
