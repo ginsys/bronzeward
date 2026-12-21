@@ -64,7 +64,9 @@ so its `same` is true.
 The pending read compares stored digests, so a bump changes nothing for a release already published:
 a Desired release keeps the digest it was stored with. The prerequisite is a release published by a
 server of the other encoder. What an operator then sees, for each machine whose rendered configuration
-holds such a scalar, is pending with a plan whose whole diff is one line of quoting. Each needs a plan
+holds such a scalar, is pending with a plan whose whole diff is one line of quoting, where both releases
+carry a redacted form (publication permits a release without one, and `planDiffFrom` in
+`internal/api/plans.go` then withholds the diff as `no-redacted-form`). Each needs a plan
 and an approval (a standing rule may give it, for a qualifying worker plan: `ruleCandidates` in
 `internal/api/matching.go`), and the apply sends content the node already holds. Which machines hold one is a property of
 the configuration: the HostnameConfig that a named machine gets (`auto: "off"` plus its name) is one; the
