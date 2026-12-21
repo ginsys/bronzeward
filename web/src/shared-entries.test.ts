@@ -58,8 +58,8 @@ describe("shared draft entries", () => {
 // name (operator experience §5.4): the draft's own entry, its adoption or shared edit, the cluster's own head, the
 // revision the cluster adopted.
 describe("the pickers and a shared name", () => {
-  const head = { id: "frg_1", cluster: "cl_1", scope: "cluster", name: "ntp", layer: "cluster", revision: "frv_head", revisionNumber: 1, headRevision: 1, createdAt: "2026-11-02T00:00:00Z" };
-  const library = { ...head, id: "frg_2", cluster: null, scope: "library", name: "dns", layer: "global", revision: "frv_newest" };
+  const head = { id: "frg_1", cluster: "cl_1", scope: "cluster", name: "ntp", layer: "cluster", revision: "frv_head", revisionNumber: 1, contract: null, headRevision: 1, createdAt: "2026-11-02T00:00:00Z" };
+  const library ={ ...head, id: "frg_2", cluster: null, scope: "library", name: "dns", layer: "global", revision: "frv_newest" };
   const other = { ...library, id: "frg_3", name: "motd" };
   const follows = new Map([["dns", "frv_followed"]]);
   const adopting: Adoption = { ...adopted, name: "dns" };
