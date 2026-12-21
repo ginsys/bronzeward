@@ -90,7 +90,7 @@ else
 fi
 tar -xzf "$dir/$archive" -C "$work/unpack" bronzewardctl
 install -m 0755 "$work/unpack/bronzewardctl" "$work/bin/bronzewardctl"
-grep -F -q "$kind" <<<"$(file "$work/bin/bronzewardctl")" || fail "bronzewardctl is not a $kind: $(file "$work/bin/bronzewardctl")"
+{ described=$(file "$work/bin/bronzewardctl") && grep -F -q "$kind" <<<"$described"; } || fail "bronzewardctl is not a $kind: $(file "$work/bin/bronzewardctl")"
 
 # The stub identity provider also stands in as the server while contexts are added: `context add` wants
 # GET /livez to answer 204. It is stopped before the version report, so that the server is gone.
