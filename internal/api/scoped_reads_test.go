@@ -22,7 +22,7 @@ import (
 // scopedReadOps are the item reads that find their cluster in the resource their path names. Each
 // kind names the resource of s.ids.
 var scopedReadOps = []scopedOp{
-	{"GET /clusters/{id}", "cluster"},
+	{"GET /clusters/{id}", "cluster"}, {"GET /clusters/{id}/document-kinds", "cluster"},
 	{"GET /machines/{id}", "machine"}, {"GET /machines/{id}/position", "machine"},
 	{"GET /machines/{id}/observations", "machine"}, {"GET /machines/{id}/timeline", "machine"},
 	{"GET /drafts/{id}", "draft"}, {"GET /drafts/{id}/impact", "openDraft"}, {"GET /ingestions/{id}", "ingestion"},

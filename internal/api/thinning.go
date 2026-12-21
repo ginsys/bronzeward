@@ -102,8 +102,9 @@ func writeThinned(ctx context.Context, tx *sql.Tx, q *request, d lockedDraft, ma
 		return "", err
 	}
 	ibr := id.New(id.ImportBase)
-	if _, err := tx.ExecContext(ctx, `INSERT INTO import_base_revision (id, machine, parent, document, embedded, machine_role, created_at, author)
-		VALUES ($1, $2, $3, $4, $5, $6, now(), $7)`, ibr, machine, root, string(thinned.Documents()), emb, role, q.principal.ID); err != nil {
+	docs := thinned.Documents()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO import_base_revision (id, machine, parent, document, embedded, machine_role, document_kinds, created_at, author)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, now(), $8)`, ibr, machine, root, string(docs), emb, role, recordedKinds(docs), q.principal.ID); err != nil {
 		return "", err
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO import_base_reference (revision, name, kind, version, encoding, generation)

@@ -440,10 +440,10 @@ func (a *API) commitImport(ctx context.Context, j job, imp imported) (*refusal, 
 		filledName := sql.NullString{String: imp.filled.Name, Valid: imp.filled.Name != ""}
 		filledEqual := sql.NullBool{Bool: imp.filled.Equal, Valid: imp.filled.Name != ""}
 		res, err := tx.ExecContext(ctx, `INSERT INTO import_base_revision (id, machine, document, embedded, baseline_ciphertext,
-			baseline_digest, baseline_digest_key, configuration_digest, machine_role, filled_hostname, filled_hostname_equal, created_at, author)
-			SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now(), created_by FROM operation WHERE id = $12`,
+			baseline_digest, baseline_digest_key, configuration_digest, machine_role, document_kinds, filled_hostname, filled_hostname_equal, created_at, author)
+			SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, now(), created_by FROM operation WHERE id = $13`,
 			ibr, j.claim.Machine, string(docs), emb, []byte(b.Ciphertext), b.Digest[:], b.DigestKey,
-			b.Configuration[:], sql.NullString{String: role, Valid: role != ""}, filledName, filledEqual, j.op)
+			b.Configuration[:], sql.NullString{String: role, Valid: role != ""}, recordedKinds(docs), filledName, filledEqual, j.op)
 		if err != nil {
 			return err
 		}

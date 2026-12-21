@@ -1388,6 +1388,43 @@ does (compilation §6.3). The server's part is built, and so are its clients
 (ginsys/bronzeward#1385), the check's (ginsys/bronzeward#1373) and thinning's
 (ginsys/bronzeward#1374).
 
+### 3.2.5 The document kinds a cluster's machines set
+
+**Decided** by the campaign lead for ginsys/bronzeward#1543 (the plan's
+rulings D3 and D4 and the limit of its second ruling, 21 December 2026); the
+owner may reverse it. The kind chooser of a new document marks the kinds the
+cluster's machines already set, so a person does not write a second document of
+a kind a machine already has.
+
+**What is stored.** An import base revision records `document_kinds`, read from
+its document when it is written, by the import and by thinning alike (§3.2.2: a
+thinned revision records its own document's kinds, so thinning away a whole
+document removes that kind): `{"kinds": [...], "legacy": ...}`, the `kind` of
+each document that has one, sorted and once each, and whether a document has
+none, which is the legacy configuration. A `kind` that is not a string sets no
+kind; text that does not parse sets nothing and refuses nothing. It is names
+only: no value, reference or document text. A revision that recorded none (one
+written before the column) sets none, and nothing backfills it.
+
+**Reading them.** `GET /clusters/{id}/document-kinds` (API revision 48), no
+query, no ETag, `Cache-Control: no-store`, any role on the cluster (`viewer`
+and above, a service included), whose answer is `{"kinds": [...], "legacy":
+...}`: the sorted union over the cluster's machines of the kinds recorded on the
+newest import base revision written for each machine, published or not, by the
+rule the machine's role uses (§3.2). An unknown cluster, or an identifier that
+is not a cluster's, is `404 not-found`.
+
+**It reads no stored copy.** The route selects the recorded column and never a
+`document`, so the three refusals of the document read (not the importer, not
+reviewed, copy hidden; §9.2) cannot arise and none is bypassed. A copy a warden
+hid still counts: a kind's name is not the document, and the hide narrows who
+reads text (§3.2.1). Any role on the cluster reads kind names, and no more.
+
+**What it does not say.** Only the machines' import bases count. A kind that a
+fragment, a profile or an assignment sets is not here: it says what the
+machines already have, as imported, and not what a release composes. A kind
+set on a machine but not yet published counts, because the newest revision does.
+
 ### 3.3 Talos access
 
 Design: [§7.1](../design/Talos_Configuration_and_Machine_Management_Design.md#71-responsibility-split-and-secret-ingress),
@@ -4041,6 +4078,7 @@ API revisions:
 | 45 | A start may carry a window (§8.1, T5j, choice §17.85): `POST /plans/{id}/apply-starts` takes `window` with `from` and `until`; the controller commits the plan only inside it. A start's answer gains `window`, a plan's `applyStart` gains `window` (with its `state`: `before`, `open` or `closed`), a position's plan gains `applyWindow`, and the position gains the steps `awaiting-window` and `window-closed`. A client of an earlier revision is unaffected, and an earlier server refuses a start that names a window (an unknown member), so a window is never silently dropped: no client minimum moves |
 | 46 | A standing rule may carry a daily window (§10.3.3 "A rule's window", choice §17.86): `POST /approval-rules` takes `window` with `from`, `until` and `timeZone`, and only for an `apply-config` rule; the controller commits a plan the rule approved only inside it. A rule gains `window` (`null` for none), a plan gains `applyWindow` (null unless a windowed rule approved it and it reads `approved`), and a position's plan `applyWindow` gives that window too, with the same steps `awaiting-window` and `window-closed`. A client of an earlier revision is unaffected, and an earlier server refuses a rule that names a window (an unknown member), so a window is never silently dropped: no client minimum moves |
 | 47 | The Talos version of a shared fragment (§3.1.1, ginsys/bronzeward#1543): a library fragment revision carries `contract`; `PUT /drafts/{id}/fragments/{name}` with `scope: library` takes `contract`, required with the name's first revision and refused for a cluster's own fragment; a fragment head and a fragment revision answer `contract` (`null` for a cluster's own). A client that sends no `contract` is refused only when it writes a new shared name, and an earlier server refuses `contract` as an unknown member, so a contract is never silently dropped: no client minimum moves; every read member is additive |
+| 48 | The document kinds a cluster's machines set (§3.2.5): `GET /clusters/{id}/document-kinds`, for any role on the cluster, answers `kinds` and `legacy` from what each machine's newest import base recorded when it was written (a new `document_kinds` column, written by the import and by thinning), names only. A client of an earlier revision is unaffected, and a client that reads it first reads `apiRevision`: an earlier server answers `404` for the route. No client minimum moves |
 
 **Revision 47, specified and not built** (§9.3, choice §17.87). The table above lists only
 revisions the server serves, and the server's test requires its last row to be the served
@@ -4102,6 +4140,7 @@ the first-key supply and the talos-access read name the two key permissions,
 | `POST /clusters/{id}/talosconfigs` (hand out an admin talosconfig, §3.4; API revision 40; body `{}` or `lifetimeSeconds`); synchronous, no operation. `404 not-found` for no such cluster; `422 validation-failed` with `rule` and `maximumSeconds` for a lifetime that is not met; `503 talos-access-unavailable` with `cause` where no usable key is stored. The idempotency record keeps a `409 conflict` "handed out; shown once", which a repeat of the request answers, and never the file | 201 with `talosconfig`, `cluster`, `context`, `endpoints`, `notAfter`, `serial`, `act`, `epoch`; an act (§10.5) | `warden`, human only |
 | `POST /clusters/{id}/kubeconfigs` (hand out an admin kubeconfig, §3.4; API revision 42; body `{}` or `lifetimeSeconds`); synchronous, no operation. The refusals and the idempotency record are those of the talosconfig route above, with the cause `no-kubernetes-ca` where the latest first key holds no Kubernetes CA | 201 with `kubeconfig`, `cluster`, `context`, `server`, `notAfter`, `serial`, `act`, `epoch`; an act (§10.5) | `warden`, human only |
 | `GET /clusters/{id}/talos-access` (whether Bronzeward holds the cluster's Talos CA key, §3.3 "Presence"; no query, no ETag; API revision 12): `present`, and `version` and `createdTime` when present, `reason` when not; `secretsMissing` where a first-key act names a set (API revision 41); never a key, a path or a policy | 200, `Cache-Control: no-store`; `404 not-found` for no such cluster | `warden`; a service `author` and the *first-key* or the *key-replacement* permission (§10.3.1; API revision 22) |
+| `GET /clusters/{id}/document-kinds` (the document kinds the cluster's machines already set, from what each machine's newest import base recorded, §3.2.5; no query, no ETag; API revision 48): `kinds`, the sorted kind names, and `legacy`, whether a document has no kind; names only, never document text, and it reads no stored copy | 200, `Cache-Control: no-store`; `404 not-found` for no such cluster | `viewer` on the cluster |
 | `POST /ingestions` (import or drift adoption of a machine's configuration), with `If-Match` carrying the named draft's ETag, which the operation binds | 202, `ingest`, created `running` with its staging claim (§5.1) | `warden`, human only (§10.3) |
 | `GET /ingestions/{id}/review` (the staged change of a paused ingestion, compilation §3.6) | 200, `Cache-Control: no-store` | `warden`, human only (§10.3) |
 | `GET /import-base-revisions/{id}` (the summary of an import base revision, §3.2; no query, no ETag): `id`; `machine`; `author`, the principal that wrote it; `createdAt`; `documentBytes`, the size of its sanitized document; `references`, how many reference rows it holds; `embedded`, how many embedded entries it holds; `parent` (API revision 37, §3.2.2), `null` for a revision an ingestion wrote, the identifier of the revision it was thinned from, and left out for a caller who may not read that revision's document. No document text, no digest, no reference name and no generation path **(choice §17.38)**; the read records no act. `hidden`: `null`, or `by` and `at`, with `reason` for a permitted reader alone (§3.2.1; API revision 26) | 200, `Cache-Control: no-store` | `author`, human only (§10.3) |
@@ -6093,7 +6132,8 @@ ladder, required; a route added since says that it did not exist.
 | `admin`, human only | the routes did not exist (API revision 27, §10.6) | `POST /grants`, `POST /grants/{id}/revocations` | 2 |
 | `admin`, human only | the routes did not exist (API revision 35, §3.6) | `GET /clusters/{id}/deletion`, `POST /clusters/{id}/deletions` | 2 |
 | `viewer` | the routes did not exist (API revision 36, §3.6) | `GET /cluster-deletions`, `GET /cluster-deletions/{id}` | 2 |
-| **All** | | | **109** |
+| `viewer` | the route did not exist (API revision 48, §3.2.5) | `GET /clusters/{id}/document-kinds` | 1 |
+| **All** | | | **110** |
 
 **What a person loses.** On the thirteen operations of the three rows from
 `POST /ingestions` to `GET /clusters/{id}/talos-access`, an `author` or a
@@ -6172,7 +6212,7 @@ file corrected its comment that said library scope is refused, which it is not
 
 **Tests the contract requires.** Each with a control that can fail.
 
-1. For all 109 operations, from a table of floors written in the test and not
+1. For all 110 operations, from a table of floors written in the test and not
    derived from the server's route table: a human granted each single role, and
    a service granted each of `viewer`, `author` and `publisher`, with and
    without each permission. Admitted at the floor and above; refused `403` with
@@ -6679,12 +6719,12 @@ without running the request's transaction body, so a check made there would
 answer a person who lost the role. Not chosen: the check inside each
 transaction; `404` for another cluster's resource.
 
-**Where each of the 109 operations of §10.3.4 finds its cluster.** The route's
+**Where each of the 110 operations of §10.3.4 finds its cluster.** The route's
 floor does not change; it is checked on the cluster named here.
 
 | Cluster read from | Operations | Count |
 | --- | --- | ---: |
-| the path | `GET /clusters/{id}`, `POST /clusters/{id}/first-keys`, `GET /clusters/{id}/talos-access`, `GET /clusters/{id}/proposals`, `POST /clusters/{id}/talosconfigs`, `POST /clusters/{id}/kubeconfigs` | 6 |
+| the path | `GET /clusters/{id}`, `POST /clusters/{id}/first-keys`, `GET /clusters/{id}/talos-access`, `GET /clusters/{id}/proposals`, `GET /clusters/{id}/document-kinds`, `POST /clusters/{id}/talosconfigs`, `POST /clusters/{id}/kubeconfigs` | 7 |
 | the machine | `GET /machines/{id}`, `GET /machines/{id}/observations`, `GET /machines/{id}/position`, `GET /machines/{id}/timeline`, `POST /machines/{id}/talos-endpoints`, `POST /machines/{id}/names`, `POST /machines/{id}/freezes`, `POST /machines/{id}/unfreezes`, `GET /import-base-revisions/{id}`, `GET /import-base-revisions/{id}/document`, `POST /import-base-revisions/{id}/hides` | 11 |
 | the draft | `GET /drafts/{id}`, `GET /drafts/{id}/impact`, `PUT /drafts/{id}/fragments/{name}`, `DELETE /drafts/{id}/fragments/{name}`, `PUT /drafts/{id}/profiles/{name}`, `DELETE /drafts/{id}/profiles/{name}`, `PUT /drafts/{id}/assignments/{machine}`, `DELETE /drafts/{id}/assignments/{machine}`, `PUT /drafts/{id}/adoptions/{kind}/{name}`, `DELETE /drafts/{id}/adoptions/{kind}/{name}`, `POST /drafts/{id}/adoptions/{kind}/{name}/detachments`, `POST /drafts/{id}/discard`, `POST /drafts/{id}/publications`, `PUT /drafts/{id}/import-bases/{machine}`, `POST /drafts/{id}/proposal-acceptances` | 15 |
 | the ingestion: the cluster its staging claim records, for an import and a draft update alike | `GET /ingestions/{id}`, `GET /ingestions/{id}/review`, `POST /ingestions/{id}/marks`, `POST /ingestions/{id}/continuations`, `POST /ingestions/{id}/takeovers`, `POST /ingestions/{id}/abandonments` | 6 |
@@ -6701,7 +6741,7 @@ floor does not change; it is checked on the cluster named here.
 | none: these span clusters | `GET /dependencies`, `GET /dependencies/{id}`, `GET /dependencies/{id}/releases`, `GET /dependencies/{id}/alerts`, `GET /dependency-alerts` | 5 |
 | none | `GET /identity`, `POST /identity/token-renewals`, `GET /server`, `GET /principals`, `GET /acts`, `GET /recovery`, `POST /clusters`, `POST /discoveries`, `GET /grants`, `GET /grants/{id}`, `GET /cluster-deletions`, `GET /cluster-deletions/{id}` | 12 |
 | none: `admin`, which is installation-wide only | `POST /recovery/entries`, `POST /recovery/exits`, `POST /recovery/scopes/{machine}/marks`, `POST /recovery/scopes/{machine}/releases`, `POST /recovery/accountings`, `POST /operations/{id}/attempts/{attempt}/accountings`, `POST /operations/{id}/takeovers`, `POST /operations/{id}/resolutions`, `POST /identity-revocations`, `POST /grants`, `POST /grants/{id}/revocations`, `GET /clusters/{id}/deletion`, `POST /clusters/{id}/deletions` | 13 |
-| **All** | | **109** |
+| **All** | | **110** |
 
 `GET /identity` needs no role, as today. A service's roles are
 installation-wide, so nothing here changes what a service may do.

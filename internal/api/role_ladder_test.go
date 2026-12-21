@@ -45,7 +45,7 @@ func ladderFloors(t *testing.T) map[string]ladderRow {
 		"GET /acts", "GET /approval-rules", "GET /approval-rules/{id}", "GET /approvals/{id}", "GET /assignment-revisions/{id}",
 		"GET /assignments", "GET /assignments/{id}", "GET /assignments/{id}/revisions", "GET /clusters", "GET /clusters/{id}",
 		"GET /dependencies", "GET /dependencies/{id}", "GET /dependencies/{id}/alerts", "GET /dependencies/{id}/releases",
-		"GET /dependency-alerts", "GET /drafts", "GET /drafts/{id}", "GET /drafts/{id}/impact", "GET /fragment-revisions/{id}",
+		"GET /clusters/{id}/document-kinds", "GET /dependency-alerts", "GET /drafts", "GET /drafts/{id}", "GET /drafts/{id}/impact", "GET /fragment-revisions/{id}",
 		"GET /fragments", "GET /fragments/{id}", "GET /fragments/{id}/adoptions", "GET /fragments/{id}/revisions",
 		"GET /grants", "GET /grants/{id}", "GET /cluster-deletions", "GET /cluster-deletions/{id}",
 		"GET /ingestions", "GET /ingestions/{id}", "GET /machines", "GET /machines/{id}", "GET /machines/{id}/observations",
@@ -146,14 +146,14 @@ func (row ladderRow) want(c ladderCaller) (admitted bool, members map[string]str
 	return true, nil
 }
 
-// Test 1: all 109 operations, each human role and each service role with and without each
+// Test 1: all 110 operations, each human role and each service role with and without each
 // permission. A mutating request carries no Idempotency-Key, so an admitted one is refused after
 // the role check and writes nothing.
 func TestRoleLadderFloors(t *testing.T) {
 	e := newEnv(t, options{})
 	floors := ladderFloors(t)
-	if len(floors) != 109 {
-		t.Fatalf("%d operations listed; §10.3.4 has 109", len(floors))
+	if len(floors) != 110 {
+		t.Fatalf("%d operations listed; §10.3.4 has 110", len(floors))
 	}
 	var callers []ladderCaller
 	for _, r := range ladder {

@@ -2595,6 +2595,12 @@ type DiscoveryMember struct {
 // DiscoveryMemberRole defines model for DiscoveryMember.Role.
 type DiscoveryMemberRole string
 
+// DocumentKindsBody The document kinds a cluster's machines set: `kinds` are the `kind` names, sorted, each once; `legacy` is true when a machine's configuration has a document with no kind (the legacy configuration). Names only.
+type DocumentKindsBody struct {
+	Kinds  []string `json:"kinds"`
+	Legacy bool     `json:"legacy"`
+}
+
 // DraftBody defines model for DraftBody.
 type DraftBody struct {
 	Cluster  string                   `json:"cluster"`
