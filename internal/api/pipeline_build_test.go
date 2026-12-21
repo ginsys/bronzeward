@@ -46,8 +46,9 @@ func buildFragment(extra string) string {
 // (1 when unset) to a digest of it, never to the plaintext (or fails with encryptErr), after slow.
 type heldValues struct {
 	values     map[string]provider.Value
-	caCreated  []time.Time // the CA key path's versions, oldest first
-	onCARead   func()      // run while the compiler reads the CA key
+	caCreated  []time.Time  // the CA key path's versions, oldest first
+	onCARead   func()       // run while the compiler reads the CA key
+	onEncrypt  func([]byte) // given each artifact's plaintext, as the compiler hands it to the encrypter
 	keyVersion int
 	readErr    error
 	encryptErr error
@@ -109,6 +110,9 @@ func (h heldValues) EncryptArtifact(_ context.Context, plaintext []byte) (provid
 	time.Sleep(h.slow)
 	if h.encryptErr != nil {
 		return "", h.encryptErr
+	}
+	if h.onEncrypt != nil {
+		h.onEncrypt(plaintext)
 	}
 	sum := sha256.Sum256(plaintext)
 	return provider.Ciphertext(fmt.Sprintf("vault:v%d:", max(h.keyVersion, 1)) + base64.StdEncoding.EncodeToString(sum[:])), nil
