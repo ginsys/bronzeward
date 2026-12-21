@@ -36,7 +36,7 @@ import { ClusterLink, ClusterOption, ClusterRef, ReleaseRef, useMachineText } fr
 import { THINNED_ENTRY, THINNED_MOVED, THINNED_NOT_READ, useThinned } from "./thinned.ts";
 import { safeText, safeWord } from "./safe.ts";
 import { draftCalled, draftName, draftText, importedConfiguration } from "./titles.ts";
-import { adoptedMember, baseMember, claimedName, removalQuery, scopeMember } from "./shared-writes.ts";
+import { adoptedMember, baseMember, claimedName, contractMember, removalQuery, scopeMember } from "./shared-writes.ts";
 import { FollowedNow, followedSentence, isStaleBase, PublishedView, READ_PUBLISHED_AGAIN, readingOf, readsPublished, usePrefill, usePublished } from "./published.tsx";
 import { changePath, type DraftPage, draftPath, editLink, publishPath, type Target } from "./draft-paths.ts";
 import { type EntryFact, EntryChanges, useEntryChanges } from "./entry-changes.tsx";
@@ -45,7 +45,7 @@ import { DraftLines, IMPORT_READERS, StepsStrip, UNADOPTED_REASON, UNREAD_ADOPTI
 import { draftBadge, draftBar, draftSteps, type DraftState, holdsImports, NO_RELEASE, NOTHING_LEFT, RELEASE_NOT_READ, stateOf, type Step } from "./draft-state.ts";
 import { PublishPanel } from "./publish.tsx";
 import { PIN_WAITS_FOR_RUN, StalePins } from "./stale-pins.tsx";
-import { BACK_TO_DRAFT, CHANGED_BY_ANOTHER, CREATE_DRAFT_NOTE, EDITOR_CLOSED, DISCARD_SENTENCE, DISCARD_TITLE, DRAFT_HOLDS_TEXT, DRAFT_NOTE,DRAFT_NOTE_OPEN, DRAFT_NOTE_START, DRAFTS_AND_RELEASES, ENTRIES_HELD, ENTRIES_TITLE, ENTRY_ACTION, ENTRY_COLUMNS, MACHINES_COLUMN, MACHINES_NOT_FOR_ADOPTION, MACHINES_NOT_READ, NAME_NOT_SHOWN, NO_EDITOR, revisionWords, SHARED_CHOICE, SHARED_FRAGMENT_SENTENCE, SHARED_REMOVE_SENTENCE, SHARED_SAVE_SENTENCE, WHAT_IT_DID, WHO_GETS_A_FRAGMENT, LAYER_SENTENCE, LAYER_USE } from "./words.ts";
+import { BACK_TO_DRAFT, madeForOther, madeForWords, CHANGED_BY_ANOTHER, CREATE_DRAFT_NOTE, EDITOR_CLOSED, DISCARD_SENTENCE, DISCARD_TITLE, DRAFT_HOLDS_TEXT, DRAFT_NOTE,DRAFT_NOTE_OPEN, DRAFT_NOTE_START, DRAFTS_AND_RELEASES, ENTRIES_HELD, ENTRIES_TITLE, ENTRY_ACTION, ENTRY_COLUMNS, MACHINES_COLUMN, MACHINES_NOT_FOR_ADOPTION, MACHINES_NOT_READ, NAME_NOT_SHOWN, NO_EDITOR, revisionWords, SHARED_CHOICE, SHARED_FRAGMENT_SENTENCE, SHARED_REMOVE_SENTENCE, SHARED_SAVE_SENTENCE, WHAT_IT_DID, WHO_GETS_A_FRAGMENT, LAYER_SENTENCE, LAYER_USE } from "./words.ts";
 import type { Outcome, Write } from "./write.ts";
 
 type S = components["schemas"];
@@ -525,7 +525,7 @@ function DraftView({ f }: { f: Frame }) {
 // draft asks first while the editor holds unsaved text, as the path differs (forms.tsx `leaving`).
 function EntryView({ f, target }: { f: Frame; target: Target }) {
   const { d } = f;
-  const [initial] = useState<Initial | undefined>(() => (target.name === "" ? undefined : { name: target.name, shared: target.shared }));
+  const [initial] = useState<Initial | undefined>(() => (target.name === "" ? undefined : { name: target.name, shared: target.shared, contract: target.contract }));
   // The name Add fragment's last Save sent: the pane edits that entry once the draft holds it (H1).
   const [claimed, claim] = useState<string | undefined>();
   // Undecided until the first read of the draft says whether it is open: neither the editor nor the closed-draft warning shows before.
@@ -1185,7 +1185,7 @@ export const MARKS_UNCONFIRMED ="Not sent: a mark no longer names the row it was
 export const TEXT_CHANGED = "The text changed since this Save was sent, so the page cannot tell which field the refusal means. Save again.";
 
 /** What a pane opened from an object starts on: the name (a machine's identifier for an assignment) and its scope. */
-export interface Initial { name: string; shared: boolean }
+export interface Initial { name: string; shared: boolean; contract?: string | undefined }
 
 // The fragment entry (W4): name, layer, the fields of the document as a form or the B12 textarea, marks, and the references list with each
 // `!bwref` and its declaration. Save is PUT, remove DELETE; Revert to base restores the base text
@@ -1243,7 +1243,11 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
   const editable = open && !waits;
   // The form: the held text read with the schema of the draft's cluster. Where there is none, the text area stays, with one sentence
   // that says why (no schema, a contract that cannot be read, a text that does not parse, a text with no settings yet).
-  const parsed = useParsed(held.document, useClusterContract(draft.cluster), true, held.marks);
+  // A shared fragment the pane was opened to create is made for the version its page chose, whatever the draft's cluster runs
+  // (ginsys/bronzeward#1543); any other reads the draft's cluster.
+  const clusterContract = useClusterContract(draft.cluster);
+  const madeFor = shared ? initial?.contract : undefined;
+  const parsed = useParsed(held.document, madeFor ?? clusterContract, true, held.marks);
   const docs = parsed?.state === "fields" ? parsed.docs : [];
   const hasForm = docs.length > 0;
   const form = hasForm && !asText;
@@ -1410,6 +1414,8 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
   const publishedText = published.state === "shown" ? fromRevision(published.content) : undefined;
   const prefilled = usePrefill(initial !== undefined && entry === undefined, published, (r) => act({ kind: "load", text: fromRevision(r) }));
   const named = readingOf("fragment", entry, shared, published, prefilled);
+  // The version a shared fragment is made for: the page's choice for a new one, else the one its published revision names.
+  const shownFor = madeFor ?? (shared && published.state === "shown" ? (published.content.contract ?? undefined) : undefined);
 
   const o = w?.outcome;
   useEffect(() => {
@@ -1459,7 +1465,7 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
       act({ kind: "send" });
       if (entry === undefined) claim(claimedName(name, shared));
     }
-    send({ method: "PUT", path, ifMatch: m, ingests: true, resource: `/drafts/${draft.id}`, body: { ...scopeMember(shared), ...baseMember(named.base), ...adoptedMember(shared, named.adopted), layer: held.layer, document: held.document, marks: lines.length === 0 ? null : lines, declarations }, settled, released: releasedSent(act) });
+    send({ method: "PUT", path, ifMatch: m, ingests: true, resource: `/drafts/${draft.id}`, body: { ...scopeMember(shared), ...contractMember(shared, initial?.contract), ...baseMember(named.base), ...adoptedMember(shared, named.adopted), layer: held.layer, document: held.document, marks: lines.length === 0 ? null : lines, declarations }, settled, released: releasedSent(act) });
   };
   const remove = () => {
     const m = ifMatch();
@@ -1550,6 +1556,11 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
       <h3>Fragment {entry === undefined ? <label>name <input value={name} onChange={(e) => setName(e.target.value)} readOnly={initial !== undefined} autoComplete="off" required /></label> : called}{shared && ` (${SHARED_LIBRARY})`}</h3>
       {openedHeld && <p>{DRAFT_HOLDS_TEXT}</p>}
       <p className="help" data-testid="who-gets-fragment">{WHO_GETS_A_FRAGMENT}</p>
+      {shownFor !== undefined && (
+        <p className="help" data-testid="made-for">
+          {typeof clusterContract === "string" && clusterContract !== shownFor ? madeForOther(shownFor, clusterContract) : madeForWords(shownFor)}
+        </p>
+      )}
       {entry === undefined && initial === undefined && (
         <>
           <p className="help" id={`${layerHelp}-share`} data-testid="shared-fragment-sentence">{SHARED_FRAGMENT_SENTENCE}</p>

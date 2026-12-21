@@ -1053,6 +1053,15 @@ draft is shown chosen; of several none is; a draft is made only on the press tha
 then opens that editor, when it is first read and the draft is open; an address that changes later on the same page
 replaces no editor. The command line has no equal form: `draft create` and `--draft` already make the choice.
 
+**A new fragment from a Talos version (web).** **New fragment** opens a page of its own, which starts from a Talos version and
+a name and not from a cluster. The versions are those the console has a document list for; the page asks the name, then the
+choice of the draft above, where a new draft asks only its cluster. The fragment is shared (library scope): the editor it
+opens lists the documents of the version chosen, says "Made for Talos v1.14", and sends that version with the first Save
+([persistence and API §3.1.1](persistence-api.md#311-shared-fragments-and-profiles-the-library-scope)). A draft still belongs to one cluster,
+so publishing it adopts the fragment for that cluster only, and where that cluster is on another version the editor says so
+("this draft's cluster is on Talos v1.15") and refuses nothing: the cluster compiles the fragment on its own version.
+The command line has `fragment set --library --contract`, which names the version the same way.
+
 **What an open draft changes (web).** Under its entries the draft's page shows each one's difference against what is
 published now, or, for an adoption, against what the cluster follows: a fragment's layer and declarations with its
 text, a profile's and an assignment's pins by name and number. An entry another publication overtook says **changed by

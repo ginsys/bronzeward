@@ -5,7 +5,7 @@
 import { viewOf } from "./list.tsx";
 
 /** The editor an entry opens in: a name (a machine's identifier for an assignment), "" for a new fragment or profile. */
-export interface Target { kind: "fragment" | "profile" | "assignment"; name: string; shared: boolean }
+export interface Target { kind: "fragment" | "profile" | "assignment"; name: string; shared: boolean; contract?: string | undefined }
 
 export type DraftPage = { is: "draft" } | { is: "change" } | { is: "publish" } | { is: "entry"; target: Target };
 
@@ -13,9 +13,9 @@ export const draftPath = (draft: string) => `/drafts/${encodeURIComponent(draft)
 export const changePath = (draft: string) => `${draftPath(draft)}/change`;
 export const publishPath = (draft: string) => `${draftPath(draft)}/publish`;
 
-/** An entry's editor page; with no name it is a blank editor. */
+/** An entry's editor page; with no name it is a blank editor. A new shared fragment also names the Talos contract it is made for. */
 export const editLink = (draft: string, t: Target) => {
-  const query = new URLSearchParams({ ...(t.name !== "" && { name: t.name }), ...(t.shared && { shared: "1" }) }).toString();
+  const query = new URLSearchParams({ ...(t.name !== "" && { name: t.name }), ...(t.shared && { shared: "1" }), ...(t.shared && t.contract !== undefined && { contract: t.contract }) }).toString();
   return `${draftPath(draft)}/${t.kind}${query === "" ? "" : `?${query}`}`;
 };
 
@@ -26,7 +26,7 @@ const KINDS = ["fragment", "profile", "assignment"];
  * name and shared flag. A query that spells the same editor another way (`shared=0` for none) is the same page, never a remount.
  */
 export const pageKey = (draft: string, page: DraftPage) =>
-  page.is === "entry" ? `${draft}|entry|${page.target.kind}|${JSON.stringify([page.target.name, page.target.shared])}` : `${draft}|${page.is}`;
+  page.is === "entry" ? `${draft}|entry|${page.target.kind}|${JSON.stringify([page.target.name, page.target.shared, page.target.contract ?? null])}` : `${draft}|${page.is}`;
 
 /**
  * Whether a move from one address to the other stays on the page shown. An editor's page is told apart by its name and its shared flag
@@ -38,7 +38,7 @@ export function samePage(a: URL, b: URL): boolean {
   const x = draftRoute(a.pathname, a.search)?.page;
   const y = draftRoute(b.pathname, b.search)?.page;
   if (x?.is !== "entry" || y?.is !== "entry") return true;
-  return x.target.name === y.target.name && x.target.shared === y.target.shared;
+  return x.target.name === y.target.name && x.target.shared === y.target.shared && x.target.contract === y.target.contract;
 }
 
 /** The draft and page of an address, where the path is one this module builds for a draft; any other path is not a draft page. */
@@ -57,5 +57,7 @@ export function draftRoute(path: string, query: string): { draft: string; page: 
   if (sub === "change" || sub === "publish") return { draft, page: { is: sub } };
   if (!KINDS.includes(sub)) return undefined;
   const q = new URLSearchParams(query);
-  return { draft, page: { is: "entry", target: { kind: sub as Target["kind"], name: q.get("name") ?? "", shared: q.get("shared") === "1" } } };
+  // The contract names a new shared fragment's Talos version; no other editor has one (a cluster's own fragment takes its cluster's).
+  const contract = sub === "fragment" && q.get("shared") === "1" ? (q.get("contract") ?? undefined) : undefined;
+  return { draft, page: { is: "entry", target: { kind: sub as Target["kind"], name: q.get("name") ?? "", shared: q.get("shared") === "1", ...(contract !== undefined && { contract }) } } };
 }

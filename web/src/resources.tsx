@@ -16,6 +16,7 @@ import { ReleaseItem, ReleaseList } from "./release-page.tsx";
 
 export { ReleaseItem };
 import { draftRoute, pageKey } from "./draft-paths.ts";
+import { NewFragment } from "./new-fragment.tsx";
 import { StartChange } from "./start-change.tsx";
 import { DriftItem, driftId } from "./drift.tsx";
 import { RecoveryOperation, recoveryOperationId } from "./recovery-operation.tsx";
@@ -272,11 +273,12 @@ const editColumn = <T extends { id: string; revision: string | null }>(kind: "fr
   ["Edit", (s) => s.revision === null ? "removed" : <Ref to={`/${kind}s/${encodeURIComponent(s.id)}?edit=1`}>Edit</Ref>];
 
 export function Sources() {
+  const { go } = useReads();
   return (
     <>
       <ListHead heading={FRAGMENTS_AND_PROFILES} note={SOURCES_NOTE} />
       <div className="start">
-        <StartChange target={{ kind: "fragment", name: "", shared: false }} cluster={null} what="New fragment" label="New fragment" variant="secondary" />{" "}
+        <Action label="New fragment" needs={["author"]} scope="anywhere" variant="secondary" onClick={() => go("/fragments/new")} />{" "}
         <StartChange target={{ kind: "profile", name: "", shared: false }} cluster={null} what="New profile" label="New profile" variant="secondary" />
       </div>
       {/* Each panel's name differs from its table region's, so a screen reader never meets two regions of one name. */}
@@ -803,6 +805,8 @@ export function view(path: string, query: string, go: (to: string) => void): Rea
   const revision = /^(fragment|profile|assignment)-revisions$/.exec(kind ?? "")?.[1] as Kind | undefined;
   // No identifier is "new": every one starts with its type's prefix.
   if (id === "new" && kind === "clusters") return <AddCluster />;
+  // A fragment name is never "new" either: the page that starts a shared fragment from a Talos version (ginsys/bronzeward#1543).
+  if (id === "new" && kind === "fragments") return <NewFragment />;
   // Not an identifier either: every cluster's starts with cl_.
   if (id === "onboard" && kind === "clusters") return <OnboardCluster />;
   if (id === "new" && kind === "machines") return <RecordMachine query={query} />;

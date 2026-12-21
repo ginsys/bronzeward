@@ -18,5 +18,9 @@ export const baseMember = (base: string | undefined) => (base === undefined ? {}
  *  §3.1.1): a shared Save only, and absent where the cluster follows none. */
 export const adoptedMember = (shared: boolean, adopted: string | undefined) => (shared && adopted !== undefined ? { adoptedRevision: adopted } : {});
 
+/** The body member that names the Talos contract a new shared fragment is made for (persistence and API §3.1.1): a shared Save of a
+ *  fragment the pane was opened to create, never a cluster's own entry. */
+export const contractMember = (shared: boolean, contract: string | undefined) => (shared && contract !== undefined ? { contract } : {});
+
 /** The name a new entry's Save claims: a shared entry has its own key, apart from the cluster's entry of the name. */
 export const claimedName = (name: string, shared: boolean) => (shared ? `${name}:library` : name);

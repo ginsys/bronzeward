@@ -312,6 +312,17 @@ export const LAYER_USE: Readonly<Record<(typeof LAYERS)[number], string>> = {
 };
 /** When to share a fragment, before the box (persistence-api §3.1.1): a cluster takes a shared fragment only by adopting it, or a shared profile that pins it. */
 export const SHARED_FRAGMENT_SENTENCE = "Share it when more than one cluster should use the same text. A cluster takes a shared fragment only by adopting it, or a shared profile that pins it, and publishing it moves only this draft's cluster. A shared fragment holds no secret.";
+// The New fragment page (ginsys/bronzeward#1543, step 2): a shared fragment starts from a Talos version, not from a cluster.
+export const NEW_FRAGMENT_HEADING = "New fragment";
+export const NEW_FRAGMENT_NOTE = "A new fragment is shared: every cluster on the Talos version you choose can adopt it. Choose that version and a name, then the draft that collects it. A draft belongs to one cluster, and publishing it adopts the fragment for that cluster only.";
+export const NEW_FRAGMENT_VERSION = "Talos version (it decides which documents you can add):";
+export const NEW_FRAGMENT_NAME = "Name:";
+export const NEW_FRAGMENT_NO_VERSION = "This web console has no document list for any Talos version, so a fragment cannot be started here.";
+export const NEW_FRAGMENT_NAME_FIRST = "Give the fragment a name to choose its draft.";
+/** The editor of a shared fragment says which version its documents are for. */
+export const madeForWords = (made: string) => `Made for Talos ${made}. The documents you can add are those of that version.`;
+/** Where the version of a shared fragment is not the one of the draft's cluster: said, never refused (persistence-api §3.1.1). */
+export const madeForOther = (made: string, cluster: string) => `Made for Talos ${made}; this draft's cluster is on Talos ${cluster}. Publishing adopts it for that cluster, which compiles it on its own version.`;
 // The pages of a draft (ginsys/bronzeward#1542): each entry's editor and each step has a page of its own.
 export const BACK_TO_DRAFT = "Back to the draft";
 export const EDITOR_CLOSED = "This draft is no longer open, so no entry can be opened here.";
