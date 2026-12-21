@@ -39,7 +39,7 @@ publish() {
 
 # holds PATH: whether a file under PATH, or the name of one, holds the value.
 holds() {
-  grep -rqF -- "$value" "$1" || find "$1" -name "*$value*" | grep -q .
+  grep -rqF -- "$value" "$1" || grep -q . <<<"$(find "$1" -name "*$value*")"
 }
 
 # 1. A clean run: the scan passes and the whole artifact directory is the upload.
@@ -151,7 +151,7 @@ rc=0
 if [ "$rc" -eq 0 ] && [ "$(cat "$case/dev/status")" = passed ]; then ok; else bad "a value held by the control's file names: rc=$rc $(cat "$root/err")"; fi
 
 # 4d. The upload of a passed scan carries hidden files, which the scan read.
-if sed -n '/^  browser-auth:/,/^  package:/p' "$here/../../.github/workflows/ci.yml" | grep -q 'include-hidden-files: true'; then ok; else bad "ci.yml's browser-auth upload does not set include-hidden-files: true"; fi
+if grep -q 'include-hidden-files: true' <<<"$(sed -n '/^  browser-auth:/,/^  package:/p' "$here/../../.github/workflows/ci.yml")"; then ok; else bad "ci.yml's browser-auth upload does not set include-hidden-files: true"; fi
 
 # 5. A run that never reached the scan, or left an odd status: nothing is uploaded, never the files.
 fresh no-status

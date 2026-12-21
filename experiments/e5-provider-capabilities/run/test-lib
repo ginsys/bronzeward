@@ -55,7 +55,7 @@ if [ -x "$CACHE/sops" ] && [ -x "$CACHE/age-keygen" ]; then
   printf '{"k": "v"}\n' | e5_sops - --config "$E5_OUT/sops.yaml" encrypt --input-type json --output-type json \
     /dev/stdin >"$E5_OUT/nobody.enc.json"
   looked() { { "$@" --config "$E5_OUT/sops.yaml" decrypt "$E5_OUT/nobody.enc.json" >/dev/null; } 2>&1 || true; }
-  names() { local where=$1; shift; if looked "$@" | grep -qF -- "$where"; then echo yes; else echo no; fi; }
+  names() { local where=$1; shift; if grep -qF -- "$where" <<<"$(looked "$@")"; then echo yes; else echo no; fi; }
   check 'raw sops looks in the caller ~/.ssh (control)' yes "$(names "$HOME/.ssh/" "$CACHE/sops")"
   check 'raw sops does not look in the empty home (control)' no "$(names "$E5_WORK/no-home/.ssh/" "$CACHE/sops")"
   check 'e5_sops does not look in the caller ~/.ssh' no "$(names "$HOME/.ssh/" e5_sops -)"

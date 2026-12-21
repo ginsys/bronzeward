@@ -584,6 +584,7 @@ case $action in
       # token. --disable: the caller's curlrc is not read.
       A | B | C | B-recovery)
         case $1 in A) port=$SERVER_A_PORT ;; B | B-recovery) port=$SERVER_B_PORT ;; C) port=$SERVER_C_PORT ;; esac
+        # shellcheck disable=SC2033 # timeout runs the real curl, not the curl() wrapper of lib.sh; --disable is passed here
         instance_live() { timeout "$REQUEST_LIMIT" curl --disable --noproxy '*' --fail --silent -o /dev/null "http://127.0.0.1:$port/livez"; }
         # Asked once more by finish after a signal: answering is not enough, the recorded splits
         # must be back too.

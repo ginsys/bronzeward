@@ -36,7 +36,7 @@ export BRONZEWARD_TOKEN_FILE=$t/caller-token.json BRONZEWARD_CONTEXT=caller-cont
 
 got=$(ctl_env --context h-viewer operation show op_x)
 expect() {
-  if printf '%s\n' "$got" | grep -qxF -- "$1"; then
+  if grep -qxF -- "$1" <<<"$got"; then
     echo "ok   $2"
   else
     echo "FAIL $2: want the line '$1' in:"
