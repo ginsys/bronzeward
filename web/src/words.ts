@@ -2,6 +2,8 @@
 // from here and never writes it again, so a word Serge answers differently is one edit. Each pull request of that
 // work adds only the words it renders; the operation sentences stay in operation-words.ts (client contracts A10).
 
+import type { LAYERS } from "./layers.ts";
+
 /** What a draft whose title is not safe text is called; its shortened identifier stands beside it where the view shows no other. */
 export const UNTITLED_DRAFT = "Untitled draft";
 /** The heading of a machine with no name and no address to show. */
@@ -293,6 +295,23 @@ export const AGAIN_ADOPT = "The cluster's adoption may have changed since this w
 export const AGAIN_STOP = "The cluster's adoption changed since this was staged: Stop following again to record the current one.";
 /** The shared choice of the fragment and profile editors: what Save and Remove record for a shared entry, in this draft only. */
 export const SHARED_CHOICE = "Shared (library)";
+// The fragment form in plain words (ginsys/bronzeward#1543, docs/spec/configuration-editing.md §4 item 11). Reach comes from the assignments
+// (persistence-api §3.1), never from the fragment: no sentence below says a fragment targets machines.
+/** Who gets a fragment, before the layer: the assignment selects it, so saving it sends it nowhere. */
+export const WHO_GETS_A_FRAGMENT = "A machine gets a fragment only when its assignment selects the fragment, by name or through a profile. Saving a fragment sends it to no machine.";
+/** What the layer does: the merge order of design §6.2, and the rules that a name keeps its layer and is selected only in it (persistence-api §3.1). */
+export const LAYER_SENTENCE = "The layer is where this fragment stands in the order a machine's fragments are merged, from global first to override last; a later layer takes precedence over an earlier one. A machine can select it only in this layer, and once it is published its name keeps that layer.";
+/** When to use each layer (design §6.2 and §20.4). Every line begins "For": the layers are a convention for who it is meant for, and no layer enforces an audience. */
+export const LAYER_USE: Readonly<Record<(typeof LAYERS)[number], string>> = {
+  global: "For defaults you want on every machine that selects it, in any cluster.",
+  site: "For settings that belong to one place and are shared by the machines there.",
+  cluster: "For settings every machine of this cluster takes.",
+  role: "For settings of the control planes, or of the workers.",
+  workload: "For settings of the machines that run one kind of workload.",
+  override: "For the settings of one machine; it is merged last and wins.",
+};
+/** When to share a fragment, beside the box (persistence-api §3.1.1): a cluster takes a shared fragment only by adopting it. */
+export const SHARED_FRAGMENT_SENTENCE = "Share it when more than one cluster should use the same text. A cluster takes a shared fragment only by adopting one of its revisions, and publishing it moves only this draft's cluster. A shared fragment holds no secret.";
 // The pages of a draft (ginsys/bronzeward#1542): each entry's editor and each step has a page of its own.
 export const BACK_TO_DRAFT = "Back to the draft";
 export const EDITOR_CLOSED = "This draft is no longer open, so no entry can be opened here.";

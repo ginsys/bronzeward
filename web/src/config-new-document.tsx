@@ -8,7 +8,7 @@ import { useId, useRef, useState } from "react";
 import { type DocumentToAdd, type Entry, type NewValue, UNWRITABLE } from "./config-edit.ts";
 import { type Live, LiveOffer, NOT_A_CHOICE, NOT_WHOLE, SEPARATOR } from "./config-live-fields.tsx";
 import type { Adding, Secrets } from "./config-fields.tsx";
-import type { KindChoice, KindRoute, Setting } from "./config-tree.ts";
+import { KIND_GROUPS, kindGroup, type KindChoice, type KindRoute, type Setting } from "./config-tree.ts";
 import type { Declaration } from "./declaration.tsx";
 import { NO_ASSIST } from "./forms.tsx";
 
@@ -201,13 +201,19 @@ export function NewDocument(props: Props) {
           {kind !== undefined ? <Fill key={kind.def} kind={kind} props={props} back={() => pick(undefined)} done={finish} /> : (
             <>
               <p><label htmlFor={`${id}-q`}>Search the kinds</label>{" "}<input id={`${id}-q`} type="text" {...NO_ASSIST} value={query} onChange={(e) => search(e.target.value)} /></p>
-              {matching.length === 0 ? <p role="status">{NO_KIND_MATCHES}</p> : (
-                <ul data-testid="kinds" aria-label="Document kinds">
-                  {matching.map((k) => (
-                    <li key={k.def}><button type="button" className="outline" disabled={props.disabled} onClick={() => pick(k.def)}>{k.name}</button> <span className="help">{k.line}</span></li>
-                  ))}
-                </ul>
-              )}
+              {matching.length === 0 ? <p role="status">{NO_KIND_MATCHES}</p> : KIND_GROUPS.map((group) => {
+                const here = matching.filter((k) => kindGroup(k.def) === group);
+                return here.length === 0 ? null : (
+                  <section key={group} data-testid="kind-group" aria-label={group}>
+                    <h5>{group}</h5>
+                    <ul data-testid="kinds" aria-label={`Document kinds: ${group}`}>
+                      {here.map((k) => (
+                        <li key={k.def}><button type="button" className="outline" disabled={props.disabled} onClick={() => pick(k.def)}>{k.name}</button> <span className="help">{k.line}</span></li>
+                      ))}
+                    </ul>
+                  </section>
+                );
+              })}
               {!props.first && <p><button type="button" className="outline" onClick={finish}>Close</button></p>}
             </>
           )}

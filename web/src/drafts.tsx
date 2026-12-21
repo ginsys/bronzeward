@@ -5,7 +5,7 @@
 // this page's state only: never stored, and guarded while unsaved (§11.4).
 
 import { parseAllDocuments } from "yaml";
-import { type ReactNode, useCallback, useEffect, useMemo, useReducer, useRef,useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useId, useReducer, useRef,useState } from "react";
 import type { components } from "./api/v1";
 import { AssignmentPane, ProfilePane } from "./composition.tsx";
 import { type Adds, type Change, ConfigFields, focusPlace, type Places, type RowsChange, type Secrets } from "./config-fields.tsx";
@@ -45,7 +45,7 @@ import { DraftLines, IMPORT_READERS, StepsStrip, UNADOPTED_REASON, UNREAD_ADOPTI
 import { draftBadge, draftBar, draftSteps, type DraftState, holdsImports, NO_RELEASE, NOTHING_LEFT, RELEASE_NOT_READ, stateOf, type Step } from "./draft-state.ts";
 import { PublishPanel } from "./publish.tsx";
 import { PIN_WAITS_FOR_RUN, StalePins } from "./stale-pins.tsx";
-import { BACK_TO_DRAFT, CHANGED_BY_ANOTHER, CREATE_DRAFT_NOTE, EDITOR_CLOSED, DISCARD_SENTENCE, DISCARD_TITLE, DRAFT_HOLDS_TEXT, DRAFT_NOTE,DRAFT_NOTE_OPEN, DRAFT_NOTE_START, DRAFTS_AND_RELEASES, ENTRIES_HELD, ENTRIES_TITLE, ENTRY_ACTION, ENTRY_COLUMNS, MACHINES_COLUMN, MACHINES_NOT_FOR_ADOPTION, MACHINES_NOT_READ, NAME_NOT_SHOWN, NO_EDITOR, revisionWords, SHARED_CHOICE, SHARED_REMOVE_SENTENCE, SHARED_SAVE_SENTENCE, WHAT_IT_DID } from "./words.ts";
+import { BACK_TO_DRAFT, CHANGED_BY_ANOTHER, CREATE_DRAFT_NOTE, EDITOR_CLOSED, DISCARD_SENTENCE, DISCARD_TITLE, DRAFT_HOLDS_TEXT, DRAFT_NOTE,DRAFT_NOTE_OPEN, DRAFT_NOTE_START, DRAFTS_AND_RELEASES, ENTRIES_HELD, ENTRIES_TITLE, ENTRY_ACTION, ENTRY_COLUMNS, MACHINES_COLUMN, MACHINES_NOT_FOR_ADOPTION, MACHINES_NOT_READ, NAME_NOT_SHOWN, NO_EDITOR, revisionWords, SHARED_CHOICE, SHARED_FRAGMENT_SENTENCE, SHARED_REMOVE_SENTENCE, SHARED_SAVE_SENTENCE, WHAT_IT_DID, WHO_GETS_A_FRAGMENT, LAYER_SENTENCE, LAYER_USE } from "./words.ts";
 import type { Outcome, Write } from "./write.ts";
 
 type S = components["schemas"];
@@ -1204,6 +1204,7 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
   const called = name === "" ? "" : (safeText(name) ?? NAME_NOT_SHOWN);
   // Whether the entry is the shared (library) one: chosen for a new entry, fixed by the entry it opens (never changed by a save).
   const [sharedNew, setSharedNew] = useState(initial?.shared ?? false);
+  const layerHelp = useId();
   const shared = entry === undefined ? sharedNew : isShared(entry);
   // A library entry is written and removed by an author of the whole installation; a cluster's own by one of the draft's cluster.
   const scope: Scope = shared ? "installation" : { cluster: draft.cluster };
@@ -1548,15 +1549,23 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
     <section className="editor" aria-label={`Fragment ${called || "(new)"}`}>
       <h3>Fragment {entry === undefined ? <label>name <input value={name} onChange={(e) => setName(e.target.value)} readOnly={initial !== undefined} autoComplete="off" required /></label> : called}{shared && ` (${SHARED_LIBRARY})`}</h3>
       {openedHeld && <p>{DRAFT_HOLDS_TEXT}</p>}
-      {entry === undefined && initial === undefined && <p><label><input type="checkbox" checked={sharedNew} onChange={(e) => setSharedNew(e.target.checked)} /> {SHARED_CHOICE}</label></p>}
+      <p className="help" data-testid="who-gets-fragment">{WHO_GETS_A_FRAGMENT}</p>
+      {entry === undefined && initial === undefined && (
+        <>
+          <p><label><input type="checkbox" checked={sharedNew} onChange={(e) => setSharedNew(e.target.checked)} /> {SHARED_CHOICE}</label></p>
+          <p className="help" data-testid="shared-fragment-sentence">{SHARED_FRAGMENT_SENTENCE}</p>
+        </>
+      )}
       <p>
         <label>Layer:{" "}
-          <select value={held.layer} onChange={(e) => hold({ ...held, layer: e.target.value })} disabled={!editable}>
+          <select value={held.layer} onChange={(e) => hold({ ...held, layer: e.target.value })} disabled={!editable} aria-describedby={`${layerHelp}-sentence ${layerHelp}-use`}>
             {LAYERS.map((l) => <option key={l}>{l}</option>)}
           </select>
         </label>{" "}
         {entry === undefined ? "new" : change(entry)}{!same(held, saved) && " (unsaved)"}
       </p>
+      <p className="help" id={`${layerHelp}-sentence`} data-testid="layer-sentence">{LAYER_SENTENCE}</p>
+      <p className="help" id={`${layerHelp}-use`} data-testid="layer-use">{LAYER_USE[held.layer as keyof typeof LAYER_USE] ?? ""}</p>
       {entry?.revision === null && <Status>Removed in this draft.</Status>}
       {waits && (failed
         ? <p><button type="button" onClick={() => retry((x) => x + 1)}>Read the entry again</button></p>

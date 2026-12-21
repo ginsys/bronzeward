@@ -3,7 +3,7 @@
 // Every value is synthetic.
 
 import { describe, expect, test } from "vitest";
-import { documentKinds, firstLine, schemaText, type KindChoice } from "./config-tree.ts";
+import { documentKinds, firstLine, KIND_GROUPS, kindGroup, OTHER_KINDS, schemaText, type KindChoice } from "./config-tree.ts";
 import { schemaFor, type FormSchema } from "./talos-schema.ts";
 
 import { secretFieldsFor, type SecretFields } from "./talos-secret-fields.ts";
@@ -48,6 +48,22 @@ describe("the list of kinds a new document can be", () => {
     expect(want).toHaveLength(89);
     expect((await kinds()).map((k) => k.def)).toEqual(want);
     expect((await kinds(true)).map((k) => k.def)).toEqual(want);
+  });
+
+  // ginsys/bronzeward#1543, step 1: the chooser groups the kinds by the package the schema names each in.
+  test("every kind of v1.14 stands in one named group and none in Other", async () => {
+    const list = await kinds();
+    const count = new Map<string, number>();
+    for (const k of list) count.set(kindGroup(k.def), (count.get(kindGroup(k.def)) ?? 0) + 1);
+    expect([...count.keys()].sort()).toEqual([...KIND_GROUPS].filter((g) => g !== OTHER_KINDS).sort());
+    expect(count.has(OTHER_KINDS)).toBe(false);
+    expect([...count.values()].reduce((a, b) => a + b, 0)).toBe(89);
+    expect(kindGroup("network.BondConfigV1Alpha1")).toBe("Network");
+    expect(kindGroup("block.RawVolumeConfigV1Alpha1")).toBe("Disks and volumes");
+    expect(kindGroup("storage.RAIDArrayConfigV1Alpha1")).toBe("Disks and volumes");
+    expect(kindGroup("v1alpha1.Config")).toBe("The whole configuration, old form");
+    // A package a later Talos version adds is not lost: it stands under Other kinds.
+    expect(kindGroup("brandnew.ThingConfigV1Alpha1")).toBe(OTHER_KINDS);
   });
 
   test("each kind has a name and one line of description with no line break and no backslash-n", async () => {
