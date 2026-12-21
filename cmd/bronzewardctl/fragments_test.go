@@ -90,6 +90,7 @@ func TestFragmentEditing(t *testing.T) {
 	step("marks over 1 MiB together", append(set, "--file", doc, "--marks"), 1, "", "the marks are over the server's 1 MiB body limit; nothing was sent")
 	step("a document that is not UTF-8", append(set, "--file", write("bin", "\xff\xfe")), 1, "", "the document is not UTF-8 text; nothing was sent")
 	// The decoders quote member names and some values; the refusals quote nothing from the file.
+	// The refusal does quote the file's path, so the name holds 4242: the number check must not take a path for the file.
 	for _, c := range []struct{ name, file, says string }{
 		{"an unknown declarations member", "BWSYNTH-member: [x]\n", "a member the API does not define, or a value of the wrong type; nothing was sent"},
 		{"a number where the API takes a string", "embedded:\n- {path: 4242424242, format: yaml}\n", "a member the API does not define, or a value of the wrong type; nothing was sent"},
@@ -103,8 +104,8 @@ func TestFragmentEditing(t *testing.T) {
 		{"a declaration in a second YAML document", "{}\n---\nembedded:\n- {path: machine.BWSYNTH-4242, format: json}\n", "more than one YAML document; nothing was sent"},
 	} {
 		var o, e bytes.Buffer
-		if got := run(append(set, "--file", doc, "--declarations", write("bad.yaml", c.file)), &o, &e); got != 1 || !strings.Contains(e.String(), c.says) ||
-			strings.Contains(e.String(), "BWSYNTH-") || strings.Contains(e.String(), "4242") {
+		if got := run(append(set, "--file", doc, "--declarations", write("bad4242.yaml", c.file)), &o, &e); got != 1 || !strings.Contains(e.String(), c.says) ||
+			strings.Contains(e.String(), "BWSYNTH-") || strings.Contains(e.String(), "4242424242") {
 			t.Errorf("%s: exit %d, stderr %q; want 1 and %q, with nothing from the file", c.name, got, e.String(), c.says)
 		}
 		if took := f.took(); len(took) != 0 {
