@@ -3158,7 +3158,10 @@ type LayerFragments = []SourceName
 type MachineBody struct {
 	Applied *Applied `json:"applied"`
 	Cluster string   `json:"cluster"`
-	Desired *string  `json:"desired"`
+
+	// ContentEqual True when the Desired release's artifact differs in bytes from the Applied one and publication recorded that it equals it in content, with the same sources: the machine is then not pending convergence. False otherwise, and always for a machine with no Desired release (persistence and API §9.3, choice §17.87, API revision 49).
+	ContentEqual bool    `json:"contentEqual"`
+	Desired      *string `json:"desired"`
 
 	// FormOnly True only while pendingConvergence is true, no drift is open and the Desired release's compiled configuration holds the same documents, keys and values as the machine's adopted configuration, differing in comments and encoding only (persistence and API §9.3, API revision 13).
 	FormOnly bool     `json:"formOnly"`
@@ -3171,7 +3174,7 @@ type MachineBody struct {
 	Observed  *ObservedBody  `json:"observed"`
 	OpenDrift *OpenDriftBody `json:"openDrift"`
 
-	// PendingConvergence Whether the Desired release's artifact differs from the Applied one, or its import base is a thinned revision other than the Applied release's (API revision 37), whatever the artifacts; true for a machine with a Desired release and no Applied state (persistence and API §9.3).
+	// PendingConvergence Whether the Desired release's artifact differs from the Applied one, or its import base is a thinned revision other than the Applied release's (API revision 37), whatever the artifacts; true for a machine with a Desired release and no Applied state; false for a Desired release whose artifact differs in bytes only, where contentEqual is true (persistence and API §9.3).
 	PendingConvergence bool   `json:"pendingConvergence"`
 	Platform           string `json:"platform"`
 

@@ -206,22 +206,30 @@ var (
 	})
 )
 
+// contentEqualRead is true when publication found the Desired release equal in content to a release
+// whose digest is the Applied digest now (persistence-api.md §17.87). It decides nothing by itself: the
+// open drift and the Observed read ignore it.
+const contentEqualRead = `COALESCE(rd.content_equal_applied = s.applied_digest
+		AND rd.configuration_digest IS DISTINCT FROM s.applied_digest, false)`
+
 // Observed is the observation of the highest basis (execution-recovery §4.1) that read the
 // configuration, matched by digest against the
 // Applied artifact's and then the Desired release's; the digest is compared here and never served.
 // Pending convergence (execution-recovery §1) compares the Desired release's artifact digest for
 // the machine with the Applied digest, which after an adoption is the import base's, never the
-// release identifiers; a machine with a Desired release and no Applied state is pending.
+// release identifiers; a machine with a Desired release and no Applied state is pending, and a
+// Desired release that differs by digest is not when it is equal in content to the Applied one.
 const selectMachine = `SELECT m.id, m.cluster, m.name, m.smbios_uuid::text, m.talos_node_id, m.serial, m.platform, m.talos_endpoint, m.frozen, m.scope_state, s.desired,
 		s.applied_release, s.applied_source, ra.import_base_revision, ob.id, ob.at,
 		CASE WHEN ob.configuration_digest = s.applied_digest THEN s.applied_release
 			WHEN ob.configuration_digest = rd.configuration_digest THEN s.desired END,
 		d.opened, d.observation, d.last_observation, d.late_landing,
-		s.desired IS NOT NULL AND (rd.configuration_digest IS DISTINCT FROM s.applied_digest
+		s.desired IS NOT NULL AND ((rd.configuration_digest IS DISTINCT FROM s.applied_digest AND NOT ` + contentEqualRead + `)
 			OR rdi.parent IS NOT NULL AND rd.import_base_revision IS DISTINCT FROM ra.import_base_revision),
 		COALESCE(s.desired IS NOT NULL AND rd.configuration_digest IS DISTINCT FROM s.applied_digest AND rd.form_only
-			AND rdi.configuration_digest = s.applied_digest AND d.opened IS NULL, false),
-		(SELECT ib.machine_role FROM import_base_revision ib WHERE ib.machine = m.id ORDER BY ib.created_at DESC, ib.id DESC LIMIT 1)
+			AND NOT ` + contentEqualRead + ` AND rdi.configuration_digest = s.applied_digest AND d.opened IS NULL, false),
+		(SELECT ib.machine_role FROM import_base_revision ib WHERE ib.machine = m.id ORDER BY ib.created_at DESC, ib.id DESC LIMIT 1),
+		s.desired IS NOT NULL AND ` + contentEqualRead + `
 	FROM machine m JOIN machine_state s ON s.machine = m.id
 	LEFT JOIN release_machine rd ON rd.release = s.desired AND rd.machine = m.id
 	LEFT JOIN import_base_revision rdi ON rdi.id = rd.import_base_revision
@@ -236,7 +244,7 @@ func scanMachine(r interface{ Scan(...any) error }) (machineBody, error) {
 	var observedAt sql.NullTime
 	var opened sql.NullInt64
 	err := r.Scan(&b.ID, &b.Cluster, &b.Name, &b.Hardware.SMBIOSUUID, &b.Hardware.TalosNodeID, &b.Hardware.Serial, &b.Platform, &b.TalosEndpoint, &b.Frozen, &b.ScopeState, &b.Desired, &rel, &source, &base,
-		&obs, &observedAt, &observedRelease, &opened, &driftObs, &driftLast, &late, &b.PendingConvergence, &b.FormOnly, &b.Role)
+		&obs, &observedAt, &observedRelease, &opened, &driftObs, &driftLast, &late, &b.PendingConvergence, &b.FormOnly, &b.Role, &b.ContentEqual)
 	if opened.Valid {
 		b.OpenDrift = &openDriftBody{Revision: opened.Int64, Observation: driftObs.String, LastObservation: driftLast.String}
 		if late.Valid {

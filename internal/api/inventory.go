@@ -289,6 +289,8 @@ type observedBody struct {
 // PendingConvergence states whether the Desired artifact differs from the Applied one; it names
 // no digest (choice §17.38). FormOnly states that the Desired release's compiled configuration is
 // pending and differs from the machine's adopted configuration in comments and encoding only.
+// ContentEqual states that publication found the Desired release equal in content to the Applied
+// one, with the same sources, so the machine is not pending on it (choice §17.87).
 type machineBody struct {
 	ID      string  `json:"id"`
 	Cluster string  `json:"cluster"`
@@ -305,6 +307,7 @@ type machineBody struct {
 	Applied            *applied       `json:"applied"`
 	PendingConvergence bool           `json:"pendingConvergence"`
 	FormOnly           bool           `json:"formOnly"`
+	ContentEqual       bool           `json:"contentEqual"`
 	Observed           *observedBody  `json:"observed"`
 	Frozen             bool           `json:"frozen"`
 	ScopeState         string         `json:"scopeState"`

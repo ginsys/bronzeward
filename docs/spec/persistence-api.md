@@ -4083,15 +4083,7 @@ API revisions:
 | 46 | A standing rule may carry a daily window (§10.3.3 "A rule's window", choice §17.86): `POST /approval-rules` takes `window` with `from`, `until` and `timeZone`, and only for an `apply-config` rule; the controller commits a plan the rule approved only inside it. A rule gains `window` (`null` for none), a plan gains `applyWindow` (null unless a windowed rule approved it and it reads `approved`), and a position's plan `applyWindow` gives that window too, with the same steps `awaiting-window` and `window-closed`. A client of an earlier revision is unaffected, and an earlier server refuses a rule that names a window (an unknown member), so a window is never silently dropped: no client minimum moves |
 | 47 | The Talos version of a shared fragment (§3.1.1, ginsys/bronzeward#1543): a library fragment revision carries `contract`; `PUT /drafts/{id}/fragments/{name}` with `scope: library` takes `contract`, required with the name's first revision and refused for a cluster's own fragment; a fragment head and a fragment revision answer `contract` (`null` for a cluster's own). A client that sends no `contract` is refused only when it writes a new shared name, and an earlier server refuses `contract` as an unknown member, so a contract is never silently dropped: no client minimum moves; every read member is additive |
 | 48 | The document kinds a cluster's machines set (§3.2.5): `GET /clusters/{id}/document-kinds`, for any role on the cluster, answers `kinds` and `legacy` from what each machine's newest import base recorded when it was written (a new `document_kinds` column, written by the import and by thinning), names only. A client of an earlier revision is unaffected, and a client that reads it first reads `apiRevision`: an earlier server answers `404` for the route. No client minimum moves |
-
-**Revision 47, specified and not built** (§9.3, choice §17.87). The table above lists only
-revisions the server serves, and the server's test requires its last row to be the served
-revision (46 now), so its row is added by the change that builds it. A release equal in
-content to the `Applied` one: a machine's `pendingConvergence` is `false` where its `Desired`
-release's artifact differs in bytes from the `Applied` one and publication recorded that it
-equals it in content, and the machine gains `contentEqual`, `true` for exactly that case. A
-client of an earlier revision reads such a machine as not pending and does not read
-`contentEqual`; no client minimum moves.
+| 49 | A release equal in content to the `Applied` one (§9.3, choice §17.87): a machine's `pendingConvergence` is `false` where its `Desired` release's artifact differs in bytes from the `Applied` one and publication recorded that it equals it in content, and the machine gains `contentEqual`, `true` for exactly that case. A client of an earlier revision reads such a machine as not pending and does not read `contentEqual`; no client minimum moves |
 
 ### 9.2 Resources and routes
 
@@ -4777,7 +4769,7 @@ A machine's `pendingConvergence` is `true` exactly when it has a `Desired`
 release and no `Applied`, or a `Desired` release whose artifact's
 configuration digest differs from its `Applied` digest and publication did not
 record that the release equals the artifact with that digest in content (API
-revision 47, below); with no `Desired` it is `false`. It compares digests,
+revision 49, below); with no `Desired` it is `false`. It compares digests,
 never release identifiers: after an adoption the
 `Applied` digest is the import base's (execution-recovery.md §6.3), so an
 adopted machine whose release compiled other bytes is pending although
@@ -4786,8 +4778,7 @@ served (choice §17.38). It is also `true` (§3.2.2, API revision 37) when
 the `Desired` release's import base for the machine is a thinned revision other
 than the `Applied` release's import base, whatever the digests.
 
-A machine's `contentEqual` (API revision 47, choice §17.87; specified, not
-built) is `true` exactly
+A machine's `contentEqual` (API revision 49, choice §17.87) is `true` exactly
 when its `Desired` release's artifact differs in bytes from its `Applied` one
 and `release_machine.content_equal_applied`, the `Applied` configuration digest
 that publication found the release equal to in content (compilation §6 step 8,
@@ -9540,8 +9531,8 @@ design and evidence do not settle the question. Each is marked in place as
     everywhere; a clock change is the database's conversion, pinned by tests.
 
 87. **A release equal in content to the `Applied` one, differing only in bytes,
-    does not leave the machine pending** (§9.3, API revision 47; specified, not
-    built; compilation
+    does not leave the machine pending** (§9.3, API revision 49; built on the
+    server; compilation
     §6 step 8 and its choice §16.47;
     [ginsys/bronzeward#1557](https://github.com/ginsys/bronzeward/issues/1557),
     from the report of

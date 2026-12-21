@@ -1233,7 +1233,7 @@ key the composition writes with an empty value (a configuration not written by
 default as absent; that would change what the verdict means. The compilation's
 own transformations, the digest and the artifact are unchanged.
 
-**The content-equal verdict (choice §16.47; specified, not built).** The form-only verdict compares
+**The content-equal verdict (choice §16.47).** The form-only verdict compares
 the composition with the import base, whose text publication holds. A release
 that replaces another release as a machine's `Applied` has no such text to
 compare with: publication holds the new composition in plaintext and the
@@ -3606,7 +3606,7 @@ in place as
     they were not run on v1.15.0-rc.0, and a field the generator cannot fill
     is not covered.
 47. **Publication records whether a machine's configuration equals its
-    `Applied` release's in content** (§6 step 8; specified, not built;
+    `Applied` release's in content** (§6 step 8;
     [ginsys/bronzeward#1557](https://github.com/ginsys/bronzeward/issues/1557);
     persistence and API choice §17.87). The Talos machinery v1.15 needs a YAML
     encoder that writes `auto: "off"` where v1.14's wrote `auto: 'off'`, so every

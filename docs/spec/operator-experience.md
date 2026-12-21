@@ -232,8 +232,8 @@ no change on the node is unmeasured
 ([ginsys/bronzeward#1040](https://github.com/ginsys/bronzeward/issues/1040)). A machine with an open
 drift never reads form only, and its adopt plan does not say it.
 
-**Same content, other encoding (API revision 47, [persistence and API](persistence-api.md) choice
-§17.87; specified, not built).** A change of the encoder that writes the compiled configuration, such as the Talos machinery
+**Same content, other encoding (API revision 49, [persistence and API](persistence-api.md) choice
+§17.87; built on the server, and neither client says so yet).** A change of the encoder that writes the compiled configuration, such as the Talos machinery
 v1.15's, writes `auto: "off"` where the one before wrote `auto: 'off'`, so a release made afterwards
 differs in bytes from the `Applied` release and holds the same content. Publication records, per machine,
 that the release equals the `Applied` release in content, and the machine then reads not pending: its
@@ -359,7 +359,7 @@ which after an adoption is the digest of the node's own bytes
 rule it out. The machine read serves it as `pendingConvergence`, without either digest
 (`internal/api/reads.go:155-171`; [§11](#11-api-gap-audit), G16). A newly selected release can
 carry the same configuration for an unchanged machine, and is then not pending; so is one that holds the same
-content written in another encoding (`contentEqual`, API revision 47, choice §17.87 of persistence and API); a
+content written in another encoding (`contentEqual`, API revision 49, choice §17.87 of persistence and API); a
 machine with a `Desired` release and no `Applied` is pending. The adopt plan's `pendingConvergence` evidence shows the
 same comparison for the release it adopts (`internal/api/plans.go:315`). A freeze closes the scope gate for commitments and attempts but
 does not stop an attempt already recorded, and does not block an adoption record
