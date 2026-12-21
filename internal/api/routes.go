@@ -159,6 +159,7 @@ func routes() []*route {
 	rows := func(rt *route) *route { return scopedTo(fromRows, rt) }
 	rs := []*route{
 		rows(list("/clusters", listClusters)), scopedTo(fromCluster, read(g("/clusters/{id}"), getCluster)),
+		scopedTo(fromCluster, read(g("/clusters/{id}/document-kinds"), getDocumentKinds)),
 		rows(list("/machines", listMachines, "cluster")), scopedTo(fromMachine, read(g("/machines/{id}"), getMachine)),
 		scopedTo(fromMachine, read(g("/machines/{id}/position"), getPosition)),
 		scopedTo(fromMachine, list("/machines/{id}/observations", listObservations)),

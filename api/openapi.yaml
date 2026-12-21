@@ -550,6 +550,35 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ClusterDeletionBody'}
         default: {$ref: '#/components/responses/Problem'}
+  /clusters/{id}/document-kinds:
+    get:
+      operationId: getClustersIdDocumentKinds
+      tags: [clusters]
+      x-bronzeward-roles: [viewer, author, publisher, warden, admin]
+      description: >-
+        The document kinds the cluster's machines already set (persistence and API §3.2), for the kind
+        chooser's mark: the union of the kinds recorded on the newest import base revision of each machine,
+        sorted, and whether one of them sets the legacy configuration, which has no kind. It answers kind
+        names and never document text, so a machine whose stored copy the caller may not read (an import
+        nobody reviewed, a hidden copy) still counts. Only the machines' import bases count: a kind set by
+        a fragment or a profile does not. A revision that recorded no kinds sets none. API revision 48.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            Bronzeward-Request-ID: {$ref: '#/components/headers/RequestID'}
+            Bronzeward-Epoch: {$ref: '#/components/headers/Epoch'}
+            Bronzeward-Recovery-Mode: {$ref: '#/components/headers/RecoveryMode'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocumentKindsBody'}
+        default: {$ref: '#/components/responses/Problem'}
   /clusters/{id}/first-keys:
     post:
       operationId: postClustersIdFirstKeys
@@ -4701,6 +4730,18 @@ components:
         type: string
         enum: [cluster-id, cluster-secret, bootstrap-token, trustd-token, etcd-encryption-key, etcd-ca,
           kubernetes-ca, kubernetes-aggregator-ca, kubernetes-service-account-key]
+    DocumentKindsBody:
+      type: object
+      required: [kinds, legacy]
+      description: >-
+        The document kinds a cluster's machines set: `kinds` are the `kind` names, sorted, each once;
+        `legacy` is true when a machine's configuration has a document with no kind (the legacy
+        configuration). Names only.
+      properties:
+        kinds:
+          type: array
+          items: {type: string}
+        legacy: {type: boolean}
     TalosAccessBody:
       type: object
       required: [present]
