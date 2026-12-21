@@ -4709,11 +4709,11 @@ HTTP/1.1 200 OK
 ```
 
 A machine's `pendingConvergence` is `true` exactly when it has a `Desired`
-release whose artifact's configuration digest differs from its `Applied`
-digest, unless publication recorded that the release equals the artifact with
-that digest in content (API revision 47, below), or a `Desired` release and no
-`Applied`; with no `Desired` it is `false`. It compares digests, never release
-identifiers: after an adoption the
+release and no `Applied`, or a `Desired` release whose artifact's
+configuration digest differs from its `Applied` digest and publication did not
+record that the release equals the artifact with that digest in content (API
+revision 47, below); with no `Desired` it is `false`. It compares digests,
+never release identifiers: after an adoption the
 `Applied` digest is the import base's (execution-recovery.md §6.3), so an
 adopted machine whose release compiled other bytes is pending although
 `desired` and `applied.release` name the same release. Neither digest is
