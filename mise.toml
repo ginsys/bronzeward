@@ -3,13 +3,13 @@
 # tool also needs naming in the `install_args` of every job that runs a task using it, since each
 # job installs only what it names.
 actionlint = "1.7.12"
-shellcheck = "0.11.0"
+shellcheck = "0.12.0"
 go = "1.27.1"
 # The current LTS; web/package.json's engines names the same version. safari.yml's safari job reads
 # this line, in this form, for actions/setup-node (ginsys/bronzeward#415).
 node = "24.22.3"
 # mise run package: the release archives (.goreleaser.yaml).
-goreleaser = "2.19.0"
+goreleaser = "2.20.6"
 
 [tasks.lint]
 description = "actionlint on the workflows, shellcheck on the scripts"
