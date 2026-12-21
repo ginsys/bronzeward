@@ -42,8 +42,9 @@ func DocumentKinds(docs []byte) (kinds []string, legacy bool) {
 }
 
 // holdsLegacyKey reports whether a kindless mapping is the legacy configuration: it has one of the
-// top-level keys that configuration alone has (`machine`, `cluster`, `debug`, `persist`), which is how
-// the decoder tells it from a document of a kind whose `kind` was removed (`compile.documentType`).
+// top-level keys that configuration alone has (`machine`, `cluster`, `debug`, `persist`). The chooser's
+// rule is narrower than the decoder's (`compile.documentType` also reads `apiVersion: v1alpha1` with no
+// kind as that configuration): a document whose `kind` was removed marks nothing.
 func holdsLegacyKey(m *yaml.Node) bool {
 	for _, key := range []string{"machine", "cluster", "debug", "persist"} {
 		if mappingValue(m, key) != nil {
