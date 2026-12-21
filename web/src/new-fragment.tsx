@@ -9,7 +9,7 @@ import { usePublished } from "./published.tsx";
 import { StartChange } from "./start-change.tsx";
 import { contractsWithForm } from "./talos-schema.ts";
 import { inSection } from "./where.tsx";
-import { NEW_FRAGMENT_CHECKING, NEW_FRAGMENT_HEADING, NEW_FRAGMENT_NAME, NEW_FRAGMENT_NAME_FIRST, NEW_FRAGMENT_NO_VERSION, NEW_FRAGMENT_NOT_CHECKED, NEW_FRAGMENT_NOTE, NEW_FRAGMENT_TAKEN, NEW_FRAGMENT_VERSION } from "./words.ts";
+import { NEW_FRAGMENT_CHANGE, NEW_FRAGMENT_CHECKING, NEW_FRAGMENT_HEADING, NEW_FRAGMENT_NAME, NEW_FRAGMENT_NAME_FIRST, NEW_FRAGMENT_NO_VERSION, NEW_FRAGMENT_NOT_CHECKED, NEW_FRAGMENT_NOTE, NEW_FRAGMENT_TAKEN, NEW_FRAGMENT_VERSION } from "./words.ts";
 import { NO_ASSIST } from "./forms.tsx";
 
 type S = components["schemas"];
@@ -29,6 +29,10 @@ export function NewFragment() {
   const [version, setVersion] = useState(known.at(-1) ?? "");
   const [name, setName] = useState("");
   const trimmed = name.trim();
+  // Once the choice of the draft is open the name and the version stay as they are, since a draft made for them opens their editor;
+  // starting again is a press of its own, which drops that choice.
+  const [locked, lock] = useState(false);
+  const [attempt, again] = useState(0);
   // A new fragment takes a name no shared fragment holds: Save of an existing one would revise it, which is the editor's own way in.
   const library = usePublished<S["FragmentRevisionBody"]>("fragment", trimmed, true, "", 0);
   const free = library.state === "reading" ? NEW_FRAGMENT_CHECKING : library.state === "failed" ? NEW_FRAGMENT_NOT_CHECKED : library.state === "shown" ? NEW_FRAGMENT_TAKEN : undefined;
@@ -41,16 +45,19 @@ export function NewFragment() {
           <>
             <p>
               <label htmlFor={`${id}-v`}>{NEW_FRAGMENT_VERSION}</label>{" "}
-              <select id={`${id}-v`} value={version} onChange={(e) => setVersion(e.target.value)}>
+              <select id={`${id}-v`} value={version} disabled={locked} onChange={(e) => setVersion(e.target.value)}>
                 {known.map((v) => <option key={v} value={v}>{v}</option>)}
               </select>
             </p>
             <p>
               <label htmlFor={`${id}-n`}>{NEW_FRAGMENT_NAME}</label>{" "}
-              <input id={`${id}-n`} type="text" value={name} onChange={(e) => setName(e.target.value)} {...NO_ASSIST} />
+              <input id={`${id}-n`} type="text" value={name} readOnly={locked} onChange={(e) => setName(e.target.value)} {...NO_ASSIST} />
+              {locked && <>{" "}<button type="button" onClick={() => { lock(false); again((a) => a + 1); }}>{NEW_FRAGMENT_CHANGE}</button></>}
             </p>
             {trimmed === "" ? <p className="help" role="status">{NEW_FRAGMENT_NAME_FIRST}</p> : free !== undefined ? <p role="status">{free}</p> : (
               <StartChange
+                key={attempt}
+                onOpen={() => lock(true)}
                 target={{ kind: "fragment", name: trimmed, shared: true, contract: version }}
                 cluster={null}
                 what={`New fragment ${trimmed}`}
