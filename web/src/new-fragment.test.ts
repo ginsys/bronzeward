@@ -52,8 +52,8 @@ afterEach(async () => {
   box.remove();
 });
 
-const mount = (child: unknown) =>
-  act(async () => root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["author"] as never, offline: false } }, h(ReadsProvider, { value: reads }, child as never)))));
+const mount = (child: unknown, revision?: number) =>
+  act(async () => root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["author"] as never, offline: false, ...(revision !== undefined && { revision }) } }, h(ReadsProvider, { value: reads }, child as never)))));
 const settled = () => act(async () => void (await new Promise((r) => setTimeout(r, 30))));
 // The schema of a version is a chunk loaded when asked, so a list drawn from it appears after a wait.
 const until = async (ready: () => boolean) => {
@@ -126,6 +126,16 @@ describe("the page", () => {
     expect(button("Choose a draft")).toBeUndefined();
     expect(box.textContent).toContain("Give the fragment a name to choose its draft.");
     expect(box.textContent).not.toContain("Cluster (its Talos version");
+  });
+
+  test("is not offered by a server below API revision 47, which would refuse the version", async () => {
+    await mount(h(NewFragment), 46);
+    await settled();
+    expect(box.textContent).toContain("This server serves API revision 46; a new fragment made for a Talos version needs revision 47 or later.");
+    expect(box.querySelector('input[type="text"]')).toBeNull();
+    await mount(h(NewFragment), 47);
+    await settled();
+    expect(box.querySelector('input[type="text"]')).not.toBeNull();
   });
 
   test("a name that a shared fragment holds already offers no draft, and one that is free does", async () => {
@@ -222,6 +232,17 @@ describe("the editor of a new shared fragment", () => {
     await type(box.querySelector("textarea")!, "machine:\n  type: worker\n");
     await press("Save");
     expect(sent()).toMatchObject({ method: "PUT", path: `/drafts/${DRF}/fragments/ntp`, body: { scope: "library", layer: "role", contract: "v1.14", document: "machine:\n  type: worker\n" } });
+  });
+
+  test("sends no version to a server below API revision 47, whatever the address says", async () => {
+    await mount(page(made), 46);
+    await settled();
+    await until(() => chooser() !== null);
+    await press("Edit as text");
+    await type(box.querySelector("textarea")!, "machine:\n  type: worker\n");
+    await press("Save");
+    expect(sent().body).toMatchObject({ scope: "library" });
+    expect(sent().body).not.toHaveProperty("contract");
   });
 
   test("reopened from the draft's entries, with no version in its address, it keeps the version its own revision names", async () => {

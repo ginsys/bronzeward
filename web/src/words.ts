@@ -319,6 +319,7 @@ export const NEW_FRAGMENT_VERSION = "Talos version (it decides which documents y
 export const NEW_FRAGMENT_NAME = "Name:";
 export const NEW_FRAGMENT_NO_VERSION = "This web console has no document list for any Talos version, so a fragment cannot be started here.";
 export const NEW_FRAGMENT_NAME_FIRST = "Give the fragment a name to choose its draft.";
+export const contractRefused = (revision: number) => `This server serves API revision ${revision}; a new fragment made for a Talos version needs revision 47 or later.`;
 export const NEW_FRAGMENT_CHANGE = "Change the name or version";
 export const NEW_FRAGMENT_CHECKING = "Checking that no shared fragment has this name.";
 export const NEW_FRAGMENT_NOT_CHECKED = "The shared fragments could not be read, so the name cannot be checked. Reload the page to try again.";

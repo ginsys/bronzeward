@@ -26,7 +26,7 @@ import { type Dropped, type Listed, type Load, NoIdentifiers,Ref, Scroll, useIte
 import type { Cluster } from "./machines.tsx";
 import { type EmbeddedPath, pathAt, pathOfOffset, references, type Spot, spotOfLine, spotOfPath, spotOfReference } from "./position.ts";
 import type { Problem } from "./request.ts";
-import { Action, type Scope, useFocusOn } from "./shell.tsx";
+import { Action, type Scope, useFocusOn, useServerRevision } from "./shell.tsx";
 import { Reach, ReachedMachines } from "./shared.tsx";
 import { inCluster, inSection } from "./where.tsx";
 import { SharedNames } from "./shared-names.tsx";
@@ -1193,6 +1193,8 @@ export interface Initial { name: string; shared: boolean; contract?: string | un
 // node it changes (config-edit.ts), so switching to the text keeps every unsaved edit, and the text is what Save sends.
 export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown = true, initial }: { draft: Draft; entry: Source | undefined; seeChange: () => void; claim?: (name: string) => void; shown?: boolean; initial?: Initial | undefined }) {
   const writes = useWrites();
+  // The API revision the server serves, which a shared Save's `contract` is sent against.
+  const revision = useServerRevision();
   // Every read settles through the shell: a refusal of the credentials ends the page (H11).
   const read = useSettled();
   // A new fragment's typed name, until the pane edits the entry its Save created (H1).
@@ -1471,7 +1473,7 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
       act({ kind: "send" });
       if (entry === undefined) claim(claimedName(name, shared));
     }
-    send({ method: "PUT", path, ifMatch: m, ingests: true, resource: `/drafts/${draft.id}`, body: { ...scopeMember(shared), ...contractMember(shared, madeFor), ...baseMember(named.base), ...adoptedMember(shared, named.adopted), layer: held.layer, document: held.document, marks: lines.length === 0 ? null : lines, declarations }, settled, released: releasedSent(act) });
+    send({ method: "PUT", path, ifMatch: m, ingests: true, resource: `/drafts/${draft.id}`, body: { ...scopeMember(shared), ...contractMember(shared, madeFor, revision), ...baseMember(named.base), ...adoptedMember(shared, named.adopted), layer: held.layer, document: held.document, marks: lines.length === 0 ? null : lines, declarations }, settled, released: releasedSent(act) });
   };
   const remove = () => {
     const m = ifMatch();

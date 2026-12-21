@@ -9,7 +9,9 @@ import { usePublished } from "./published.tsx";
 import { StartChange } from "./start-change.tsx";
 import { contractsWithForm } from "./talos-schema.ts";
 import { inSection } from "./where.tsx";
-import { NEW_FRAGMENT_CHANGE, NEW_FRAGMENT_CHECKING, NEW_FRAGMENT_HEADING, NEW_FRAGMENT_NAME, NEW_FRAGMENT_NAME_FIRST, NEW_FRAGMENT_NO_VERSION, NEW_FRAGMENT_NOT_CHECKED, NEW_FRAGMENT_NOTE, NEW_FRAGMENT_TAKEN, NEW_FRAGMENT_VERSION } from "./words.ts";
+import { CONTRACT_REVISION } from "./shared-writes.ts";
+import { useServerRevision } from "./shell.tsx";
+import { contractRefused, NEW_FRAGMENT_CHANGE, NEW_FRAGMENT_CHECKING, NEW_FRAGMENT_HEADING, NEW_FRAGMENT_NAME, NEW_FRAGMENT_NAME_FIRST, NEW_FRAGMENT_NO_VERSION, NEW_FRAGMENT_NOT_CHECKED, NEW_FRAGMENT_NOTE, NEW_FRAGMENT_TAKEN, NEW_FRAGMENT_VERSION } from "./words.ts";
 import { NO_ASSIST } from "./forms.tsx";
 
 type S = components["schemas"];
@@ -25,6 +27,7 @@ const versions = () => sortVersions(contractsWithForm());
 
 export function NewFragment() {
   const id = useId();
+  const revision = useServerRevision();
   const known = versions();
   const [version, setVersion] = useState(known.at(-1) ?? "");
   const [name, setName] = useState("");
@@ -42,7 +45,7 @@ export function NewFragment() {
       <PageHead heading={NEW_FRAGMENT_HEADING} where={inSection("/sources")} />
       <Note line={NEW_FRAGMENT_NOTE} parts={[NEW_FRAGMENT_NOTE]} />
       <Panel title={NEW_FRAGMENT_HEADING}>
-        {known.length === 0 ? <p role="status">{NEW_FRAGMENT_NO_VERSION}</p> : (
+        {revision !== undefined && revision < CONTRACT_REVISION ? <p role="status">{contractRefused(revision)}</p> : known.length === 0 ? <p role="status">{NEW_FRAGMENT_NO_VERSION}</p> : (
           <>
             <p>
               <label htmlFor={`${id}-v`}>{NEW_FRAGMENT_VERSION}</label>{" "}
