@@ -33,7 +33,7 @@ const changes = (d: Draft, t: Target) => d.entries.some((e) => isSource(e) && e.
 /** The button on an object's page, and the choice it opens. `cluster` is the object's, null where any cluster's draft can
  *  take the change (a shared name, a new one); `except` is left out of the drafts offered; `what` names the object in the new draft's title; `opened` shows the choice
  *  at once, for a link that asked for it. */
-export function StartChange({ target, cluster, what, label, except, opened = false, variant = "primary", onOpen }: { target: Target; cluster: string | null; what: string; label: string; except?: string; opened?: boolean | undefined; variant?: ComponentProps<typeof Action>["variant"]; onOpen?: () => void }) {
+export function StartChange({ target, cluster, what, label, except, opened = false, variant = "primary", onOpen, onBusy }: { target: Target; cluster: string | null; what: string; label: string; except?: string; opened?: boolean | undefined; variant?: ComponentProps<typeof Action>["variant"]; onOpen?: () => void; onBusy?: (busy: boolean) => void }) {
   const [open, setOpen] = useState(opened);
   const reads = useReads();
   // Also a link that asks for the choice opens it for an author only.
@@ -42,10 +42,10 @@ export function StartChange({ target, cluster, what, label, except, opened = fal
   const author = useRolesFor(scope).includes("author");
   if (!open || !author) return <Action label={label} needs={["author"]} scope={scope} variant={variant} onClick={() => { setOpen(true); onOpen?.(); }} />;
   // The choice's reads settle as the shell's own, so a page that counts its reads (a machine's) does not count these.
-  return <ReadsProvider value={{ ...reads, settle: reads.shell ?? reads.settle }}><Choice target={target} cluster={cluster} what={what} label={label} except={except} /></ReadsProvider>;
+  return <ReadsProvider value={{ ...reads, settle: reads.shell ?? reads.settle }}><Choice target={target} cluster={cluster} what={what} label={label} except={except} onBusy={onBusy} /></ReadsProvider>;
 }
 
-function Choice({ target, cluster, what, label, except }: { target: Target; cluster: string | null; what: string; label: string; except: string | undefined }) {
+function Choice({ target, cluster, what, label, except, onBusy }: { target: Target; cluster: string | null; what: string; label: string; except: string | undefined; onBusy: ((busy: boolean) => void) | undefined }) {
   const { go } = useReads();
   const writes = useWrites();
   const [drafts] = useList<Draft>("/drafts", "", true);
@@ -57,6 +57,9 @@ function Choice({ target, cluster, what, label, except }: { target: Target; clus
   const outcome = w?.outcome;
   // The draft this choice made: once there is one, it is offered and no second one is made, also where leaving was declined.
   const made = outcome?.kind === "done" ? createdId(outcome.data) : undefined;
+  // Whether the draft is being made, or was: a page that holds this choice open leaves it alone until it is not.
+  const making = w !== undefined && (writes?.open.includes(w) === true || outcome === undefined || outcome.kind === "done");
+  useEffect(() => onBusy?.(making), [making]);
   useEffect(() => {
     if (made !== undefined) go(editLink(made, target));
   }, [made]);

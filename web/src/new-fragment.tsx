@@ -32,6 +32,7 @@ export function NewFragment() {
   // Once the choice of the draft is open the name and the version stay as they are, since a draft made for them opens their editor;
   // starting again is a press of its own, which drops that choice.
   const [locked, lock] = useState(false);
+  const [making, make] = useState(false);
   const [attempt, again] = useState(0);
   // A new fragment takes a name no shared fragment holds: Save of an existing one would revise it, which is the editor's own way in.
   const library = usePublished<S["FragmentRevisionBody"]>("fragment", trimmed, true, "", 0);
@@ -52,12 +53,13 @@ export function NewFragment() {
             <p>
               <label htmlFor={`${id}-n`}>{NEW_FRAGMENT_NAME}</label>{" "}
               <input id={`${id}-n`} type="text" value={name} readOnly={locked} onChange={(e) => setName(e.target.value)} {...NO_ASSIST} />
-              {locked && <>{" "}<button type="button" onClick={() => { lock(false); again((a) => a + 1); }}>{NEW_FRAGMENT_CHANGE}</button></>}
+              {locked && <>{" "}<button type="button" disabled={making} onClick={() => { lock(false); again((a) => a + 1); }}>{NEW_FRAGMENT_CHANGE}</button></>}
             </p>
             {trimmed === "" ? <p className="help" role="status">{NEW_FRAGMENT_NAME_FIRST}</p> : free !== undefined ? <p role="status">{free}</p> : (
               <StartChange
                 key={attempt}
                 onOpen={() => lock(true)}
+                onBusy={make}
                 target={{ kind: "fragment", name: trimmed, shared: true, contract: version }}
                 cluster={null}
                 what={`New fragment ${trimmed}`}
