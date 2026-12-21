@@ -9575,8 +9575,9 @@ design and evidence do not settle the question. Each is marked in place as
     revision, the same assignment revision and the same revision of each source
     that assignment revision selects (the profile revisions it lists, which fix
     the fragment revisions they pin, and the fragments it lists by name and
-    layer), and the two redacted configurations hold the same documents, keys
-    and values (compilation §6 step 8). It opens no key and decrypts nothing.
+    layer), recorded the same hostname decision (its source and the name
+    compilation filled), and the two redacted configurations hold the same
+    documents, keys and values (compilation §6 step 8). It opens no key and decrypts nothing.
     Tokens name each reference and its pinned version; the machine's own inputs
     being the same is what makes the leaves a schema or value token covers the
     same. A machinery bump that also changes generated content reads false,

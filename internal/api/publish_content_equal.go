@@ -19,7 +19,8 @@ import (
 //   - the machine's Applied was set by an operation, and its digest is its Applied release's own (an adoption
 //     is neither, even where the import base happens to hold the release's bytes),
 //   - both releases hold a redacted configuration, and the digests differ,
-//   - both hold the same import base and the same assignment revision,
+//   - both hold the same import base and the same assignment revision, and recorded the same hostname (its
+//     source and the name the compiler filled),
 //   - every profile and fragment the assignment selects is the same revision in both. A source no selection
 //     names does not enter, so a change to a fragment another machine selects leaves this machine equal.
 //
@@ -28,15 +29,16 @@ import (
 func contentEqualApplied(ctx context.Context, tx *sql.Tx, rel string, m unitMachine) ([]byte, error) {
 	var releaseDigest, appliedDigest []byte
 	var appliedRelease, appliedImport, appliedAssignment string
-	var appliedRedacted sql.NullString
+	var appliedRedacted, appliedHostName sql.NullString
+	var appliedHostSource string
 	// A thinned import base records no verdict (§3.2.2): no node was read to make it.
 	err := tx.QueryRowContext(ctx, `SELECT s.applied_release, s.applied_digest, rm.configuration_digest, rm.import_base_revision,
-			coalesce(rm.assignment_revision, ''), rm.redacted
+			coalesce(rm.assignment_revision, ''), rm.redacted, rm.hostname_source, rm.hostname_name
 		FROM machine_state s
 		JOIN release_machine rm ON rm.release = s.applied_release AND rm.machine = s.machine
 		WHERE s.machine = $1 AND s.applied_digest IS NOT NULL AND s.applied_source = 'operation'
 		  AND NOT EXISTS (SELECT FROM import_base_revision b WHERE b.id = $2 AND b.parent IS NOT NULL)`, m.machine, m.importBase).
-		Scan(&appliedRelease, &appliedDigest, &releaseDigest, &appliedImport, &appliedAssignment, &appliedRedacted)
+		Scan(&appliedRelease, &appliedDigest, &releaseDigest, &appliedImport, &appliedAssignment, &appliedRedacted, &appliedHostSource, &appliedHostName)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -48,6 +50,11 @@ func contentEqualApplied(ctx context.Context, tx *sql.Tx, rel string, m unitMach
 	}
 	// A machine with no assignment (both empty) composes its import base alone: no source enters.
 	if m.redacted == nil || !appliedRedacted.Valid || appliedImport != m.importBase || appliedAssignment != m.assignment {
+		return nil, nil
+	}
+	// The filled hostname is masked in the redacted text where it equals the value of a secret reference, so two
+	// names can read as one token: the hostname each release recorded tells a rename.
+	if appliedHostSource != string(m.hostname.Source) || appliedHostName.String != m.hostname.Name {
 		return nil, nil
 	}
 	if !compile.SameContent([]byte(appliedRedacted.String), []byte(*m.redacted)) {

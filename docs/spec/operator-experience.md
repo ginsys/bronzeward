@@ -241,7 +241,7 @@ that the release equals the `Applied` release in content, and the machine then r
 approval to give for it (an open drift is read as before and keeps its revert plan). `Applied`, drift and the read-back stay what they were, so the node still holds the
 `Applied` release's bytes. A later plan from the `Applied` release to another one can show the quoting line in
 its diff until some release is applied. The verdict is true only when the two releases hold a redacted
-configuration, name the same import base, the same assignment and the same revisions of the sources it selects, and their redacted configurations hold the
+configuration, name the same import base, the same assignment and the same revisions of the sources it selects and the same hostname decision, and their redacted configurations hold the
 same documents, keys and values (compilation §6 step 8); a change that also changes a value, a default or what is
 marked secret reads pending as before.
 

@@ -9,6 +9,7 @@ import (
 
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 
+	"github.com/ginsys/bronzeward/internal/compile"
 	"github.com/ginsys/bronzeward/internal/id"
 )
 
@@ -364,6 +365,38 @@ func TestContentEqualNotForAThinnedBase(t *testing.T) {
 	e.applied(e.machine, e.second("thin1", thin))
 	e.second("thin2", nil, of(e.machine, requoted(t)))
 	e.want(e.machine, true, false, "a release on a thinned import base")
+}
+
+// named gives the unit the hostname the compiler filled from the machine's name. The redacted text is left as it
+// is: where the name equals the value of a secret reference, the text masks it, and two names then read the same.
+func named(name string) func(*unitMachine) {
+	return func(m *unitMachine) {
+		m.hostname = compile.Hostname{Source: compile.HostnameMachineName, Name: name}
+	}
+}
+
+// A rename between two releases changes the hostname the machine takes, whatever the redacted texts show: where
+// both names equal values of secret references the texts mask both to one token, so only the hostname each
+// release recorded tells the rename (Codex review of ginsys/bronzeward#1575).
+func TestContentEqualNotForAMaskedRename(t *testing.T) {
+	e := newContentEqualEnv(t)
+	e.applied(e.machine, e.first(of(e.machine, named("old-name"))))
+	e.second("rename", nil, of(e.machine, func(m *unitMachine) {
+		requoted(t)(m)
+		named("new-name")(m)
+	}))
+	e.want(e.machine, true, false, "a rename whose redacted text does not show it")
+}
+
+// The control of the case above: the same filled hostname in both releases leaves the machine equal in content.
+func TestContentEqualSameFilledHostname(t *testing.T) {
+	e := newContentEqualEnv(t)
+	e.applied(e.machine, e.first(of(e.machine, named("same-name"))))
+	e.second("same-name", nil, of(e.machine, func(m *unitMachine) {
+		requoted(t)(m)
+		named("same-name")(m)
+	}))
+	e.want(e.machine, false, true, "the same filled hostname")
 }
 
 // A machine whose Applied is an adoption records nothing here (choice §17.48), even where the adopted digest is

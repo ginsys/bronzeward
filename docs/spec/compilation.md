@@ -1270,7 +1270,12 @@ The verdict is true only when **all** of the following hold, and records the
    select, because only another machine reads it, does not enter, so one
    changed fragment for one machine leaves every other machine's verdict as it
    was;
-3. the two redacted configurations compare equal as above.
+3. both record the same hostname decision (§6.1 item 2): the same source and the
+   same name where compilation filled the machine's name. The redacted
+   configuration masks a filled name that equals a referenced value, so a
+   rename between two such names reads as one token and only the recorded
+   decision tells it;
+4. the two redacted configurations compare equal as above.
 
 What it decides and what it does not. Every leaf that holds a referenced value
 is a token naming the reference and its pinned version (§8.3), so equal tokens
