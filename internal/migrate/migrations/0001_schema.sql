@@ -924,6 +924,10 @@ CREATE TABLE fragment_revision (
   writer     xid8 NOT NULL,
   number     integer NOT NULL CHECK (number >= 1),
   embedded   jsonb NOT NULL CHECK (jsonb_typeof(embedded) = 'array'),
+  -- The Talos configuration contract a shared revision is made for, in a cluster's own form
+  -- (`v1.14`); null for a cluster's own revision, whose cluster decides. The write route requires it
+  -- with a shared name's first revision (persistence-api.md §3.1.1).
+  contract   text CHECK (contract IS NULL OR (contract ~ '^v[0-9]{1,4}\.[0-9]{1,4}$' AND cluster IS NULL)),
   UNIQUE (id, owner),
   UNIQUE (id, owner, name),
   UNIQUE (id, owner, name, layer),

@@ -176,11 +176,13 @@ var cmdTable = []cmdEntry{
 	{path: "fragment history", line: "a fragment's revisions", synopsis: "fragment history <head ID>", roles: "any"},
 	{path: "fragment set", line: "set a fragment in a draft", roles: "author",
 		synopsis: "fragment set <name> --draft <draft> --layer <layer> --file <path or -> [--declarations <path>]\n" +
-			"             [--marks] [--library [--following <frv_ ID>]] [--base <frv_ ID>] [--ingest-wait <duration>]",
+			"             [--marks] [--library [--contract <vX.Y>] [--following <frv_ ID>]] [--base <frv_ ID>] [--ingest-wait <duration>]",
 		ifMatch: true,
 		notes: "the document comes from a file, or - for standard input; --marks reads one mark per line from a prompt or standard input\n" +
 			"until an empty line. fragment set runs on Linux only. A repeat waits while the first request still ingests, for\n" +
-			"--ingest-wait (2m) or the server's claim lease, whichever is longer.\n" + libraryNote + baseNote + followingNote + draftWrite},
+			"--ingest-wait (2m) or the server's claim lease, whichever is longer.\n" + libraryNote +
+			"--contract is the Talos version the shared fragment is made for, as a cluster names it (v1.14). The first revision of a shared\n" +
+			"name needs it; a later one names the same version or leaves it out.\n" + baseNote + followingNote + draftWrite},
 	{path: "fragment rm", line: "remove a fragment from a draft", synopsis: "fragment rm <name> --draft <draft> [--library] [--base <frv_ ID>]", roles: "author", ifMatch: true,
 		notes: "--library removes the shared fragment's head; no cluster loses it by that, each keeps its adoption.\n" + baseNote + draftWrite},
 	{path: "fragment adopt", line: "adopt a shared fragment in a draft", roles: "author", ifMatch: true,

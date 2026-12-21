@@ -169,10 +169,10 @@ func TestLibraryWrites(t *testing.T) {
 		want  []string
 		wrote string
 	}{
-		{"set a shared fragment", []string{"fragment", "set", "ntp", "--library", "--draft", "drf_BWSYNTH", "--layer", "global", "--file", doc, ifMatch},
+		{"set a shared fragment", []string{"fragment", "set", "ntp", "--library", "--draft", "drf_BWSYNTH", "--layer", "global", "--file", doc, "--contract", "v1.14", ifMatch},
 			[]string{"Shared fragment ntp saved in draft drf_BWSYNTH as frv_new; draft revision 9.",
 				"Publishing this draft moves cluster lab-a to it. No other cluster changes."},
-			`PUT /drafts/drf_BWSYNTH/fragments/ntp {"document":"machine:\n  env:\n    BW_NTP: pool\n","layer":"global","scope":"library"}`},
+			`PUT /drafts/drf_BWSYNTH/fragments/ntp {"contract":"v1.14","document":"machine:\n  env:\n    BW_NTP: pool\n","layer":"global","scope":"library"}`},
 		{"remove a shared fragment", []string{"fragment", "rm", "ntp", "--library", "--draft", "drf_BWSYNTH", ifMatch},
 			[]string{"Shared fragment ntp removed from draft drf_BWSYNTH (draft revision 9)."},
 			`DELETE /drafts/drf_BWSYNTH/fragments/ntp?scope=library `},

@@ -2757,7 +2757,10 @@ type FirstKeyInputKind string
 // FragmentBody defines model for FragmentBody.
 type FragmentBody struct {
 	// Cluster Null for a shared (library) record.
-	Cluster      *string   `json:"cluster"`
+	Cluster *string `json:"cluster"`
+
+	// Contract The contract of `revision` (persistence and API §3.1.1): the Talos version a shared fragment is made for, null for a cluster's own fragment and with `revision`.
+	Contract     *string   `json:"contract"`
 	CreatedAt    time.Time `json:"createdAt"`
 	HeadRevision int       `json:"headRevision"`
 	Id           string    `json:"id"`
@@ -2782,7 +2785,10 @@ type FragmentInput struct {
 	AdoptedRevision *string `json:"adoptedRevision,omitempty"`
 
 	// BaseRevision The fragment revision (frv) the author read, as the head holds it. Absent where the head holds none. Compared where this write takes its base from the head (persistence and API §3.1).
-	BaseRevision *string       `json:"baseRevision,omitempty"`
+	BaseRevision *string `json:"baseRevision,omitempty"`
+
+	// Contract A shared entry only: the Talos contract the fragment is made for, as a cluster names it (`v1.14`). Required with the name's first shared revision, one this server renders; a later revision names the same one or leaves it out. Never sent for a cluster's own fragment (persistence and API §3.1.1).
+	Contract     *string       `json:"contract,omitempty"`
 	Declarations *Declarations `json:"declarations,omitempty"`
 
 	// Document The YAML document, at most 512 KiB.
@@ -2805,7 +2811,10 @@ type FragmentRevisionBody struct {
 	Author string `json:"author"`
 
 	// Cluster Null for a shared (library) record.
-	Cluster      *string              `json:"cluster"`
+	Cluster *string `json:"cluster"`
+
+	// Contract The Talos contract a shared revision is made for (`v1.14`); null for a cluster's own revision, whose cluster decides (persistence and API §3.1.1).
+	Contract     *string              `json:"contract"`
 	CreatedAt    time.Time            `json:"createdAt"`
 	Declarations FragmentDeclarations `json:"declarations"`
 	Document     string               `json:"document"`

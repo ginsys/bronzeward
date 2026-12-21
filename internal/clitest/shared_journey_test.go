@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -117,7 +118,7 @@ func TestSharedJourney(t *testing.T) {
 	}
 
 	// Cluster A publishes the shared fragment, which moves A to it and no other cluster.
-	dA1 := a.draftWith(t, "shared one", []string{"fragment", "set", "ntp", "--draft", "<draft>", "--layer", "global", "--file", doc("one"), "--library"})
+	dA1 := a.draftWith(t, "shared one", []string{"fragment", "set", "ntp", "--draft", "<draft>", "--layer", "global", "--file", doc("one"), "--library", "--contract", "v1.14"})
 	a.publishDraft(t, dA1)
 
 	holds := func(out, what string) bool { return strings.Contains(out, what) }
@@ -208,4 +209,28 @@ func TestSharedJourney(t *testing.T) {
 	if got := adoptions(true); len(got) != 0 {
 		t.Fatalf("clusters are listed behind ntp after B adopted its head: %+v", got)
 	}
+}
+
+// A shared fragment's first revision names the Talos version it is made for (persistence-api.md §3.1.1):
+// without --contract the server refuses it, and with it the write is saved and a later revision of the
+// name may leave it out.
+func TestSharedFragmentNeedsItsContract(t *testing.T) {
+	a := newPlanEnv(t)
+	doc := filepath.Join(t.TempDir(), "versioned.yaml")
+	if err := os.WriteFile(doc, []byte("apiVersion: v1alpha1\nkind: KubeNodeConfig\nlabels:\n  node.example.test/shared: v\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h := []string{"--context", "human"}
+	d := draftID.FindString(a.ctl(append(h, "draft", "create", "--cluster", a.s.cluster, "--title", "contract")...).out)
+	if d == "" {
+		t.Fatal("draft create printed no draft")
+	}
+	a.f.importMachine(t, a.s.machine, d)
+	a.f.want(a.ctl(append(h, "draft", "show", d)...), 0)
+	set := func(extra ...string) result {
+		return a.ctl(append(slices.Concat(h, []string{"fragment", "set", "versioned", "--draft", d, "--layer", "global", "--file", doc, "--library"}), extra...)...)
+	}
+	a.f.want(set(), 1, "422", "library-contract")
+	a.f.want(set("--contract", "v1.13"), 1, "422", "library-contract")
+	a.f.want(set("--contract", "v1.14"), 0, "Shared fragment versioned saved in draft "+d)
 }

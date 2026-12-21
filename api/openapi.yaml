@@ -4799,7 +4799,7 @@ components:
       additionalProperties: false
     FragmentBody:
       type: object
-      required: [id, cluster, scope, name, layer, revision, revisionNumber, headRevision, createdAt]
+      required: [id, cluster, scope, name, layer, revision, revisionNumber, contract, headRevision, createdAt]
       properties:
         id: {type: string}
         cluster: {type: [string, 'null'], description: 'Null for a shared (library) record.'}
@@ -4808,6 +4808,7 @@ components:
         layer: {type: string}
         revision: {type: [string, 'null']}
         revisionNumber: {type: [integer, 'null'], minimum: 1, description: 'The number of `revision` (persistence and API §3.1), null with it. It is not headRevision.'}
+        contract: {type: [string, 'null'], description: 'The contract of `revision` (persistence and API §3.1.1): the Talos version a shared fragment is made for, null for a cluster''s own fragment and with `revision`.'}
         headRevision: {type: integer}
         createdAt: {type: string, format: date-time}
       additionalProperties: false
@@ -4828,6 +4829,7 @@ components:
       properties:
         scope: {type: string, enum: [cluster, library], description: 'Absent is cluster.'}
         layer: {type: string, enum: [global, site, cluster, role, workload, override]}
+        contract: {type: string, pattern: '^v[0-9]{1,4}\.[0-9]{1,4}$', description: 'A shared entry only: the Talos contract the fragment is made for, as a cluster names it (`v1.14`). Required with the name''s first shared revision, one this server renders; a later revision names the same one or leaves it out. Never sent for a cluster''s own fragment (persistence and API §3.1.1).'}
         document: {type: string, minLength: 1, description: 'The YAML document, at most 512 KiB.'}
         marks:
           type: [array, 'null']
@@ -4842,13 +4844,14 @@ components:
       additionalProperties: false
     FragmentRevisionBody:
       type: object
-      required: [id, number, cluster, name, layer, document, declarations, author, createdAt]
+      required: [id, number, cluster, name, layer, contract, document, declarations, author, createdAt]
       properties:
         id: {type: string}
         number: {type: integer, minimum: 1, description: 'The revision''s number among the revisions of its name in its cluster, or among the shared revisions of the name, from 1, in the order they were stored. It never changes and is not the head''s headRevision (persistence and API §3.1).'}
         cluster: {type: [string, 'null'], description: 'Null for a shared (library) record.'}
         name: {type: string}
         layer: {type: string}
+        contract: {type: [string, 'null'], description: 'The Talos contract a shared revision is made for (`v1.14`); null for a cluster''s own revision, whose cluster decides (persistence and API §3.1.1).'}
         document: {type: string}
         declarations: {$ref: '#/components/schemas/FragmentDeclarations'}
         author: {type: string}

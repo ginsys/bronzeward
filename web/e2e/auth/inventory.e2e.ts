@@ -613,9 +613,9 @@ const sid = (prefix: string, c: string) => `${prefix}_${c.repeat(26)}`;
 const T0 = "2026-10-26T08:30:00Z";
 function synthetic(cl: string, machine: string) {
   const author = sid("idn", "a");
-  const frg: S["FragmentBody"] = { id: sid("frg", "f"), cluster: cl, scope: "cluster", name: "registries", layer: "cluster", revision: sid("frv", "r"), revisionNumber: 3, headRevision: 3, createdAt: T0 };
+  const frg: S["FragmentBody"] = { id: sid("frg", "f"), cluster: cl, scope: "cluster", name: "registries", layer: "cluster", revision: sid("frv", "r"), revisionNumber: 3, contract: null, headRevision: 3, createdAt: T0 };
   const frv: S["FragmentRevisionBody"] = {
-    id: frg.revision!, number: 3, cluster: cl, name: "registries", layer: "cluster", author, createdAt: T0,
+    id: frg.revision!, number: 3, cluster: cl, name: "registries", layer: "cluster", contract: null, author, createdAt: T0,
     document: `machine:\n  registries:\n    config:\n      registry.example.test:\n        auth: {username: "${"x".repeat(120)}"}\n`,
     declarations: { references: { "registry/example-pass": { kind: "string", version: 1 } }, embedded: [] },
   };

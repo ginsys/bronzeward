@@ -28,9 +28,11 @@ The rules this page rests on:
 The blocks below run in order. The first is cluster A, which publishes the shared fragment
 `ntp` from a draft whose machine is imported. The second is cluster B, which adopts it, selects it
 for a machine and publishes. Flags are in the [reference](cli-reference.md#fragment-set).
+`--contract` is the Talos version the shared fragment is made for. The first revision of a shared name needs
+it; a later revision of the name names the same version or leaves it out.
 
 ```bash {.bw-run .bw-db}
-bronzewardctl fragment set ntp --draft <draft> --layer global --file ntp.yaml --library
+bronzewardctl fragment set ntp --draft <draft> --layer global --file ntp.yaml --library --contract v1.14
 bronzewardctl draft impact <draft>
 bronzewardctl publish <draft>
 ```

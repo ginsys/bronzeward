@@ -9,8 +9,10 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 
+	"github.com/ginsys/bronzeward/internal/compile"
 	"github.com/ginsys/bronzeward/internal/id"
 	"github.com/ginsys/bronzeward/internal/ingest"
 	"github.com/ginsys/bronzeward/internal/provider"
@@ -32,8 +34,11 @@ func fragmentUpdate() effectRoute {
 }
 
 type fragmentInput struct {
-	Scope        scopeMember         `json:"scope,omitempty"`
-	Layer        string              `json:"layer"`
+	Scope scopeMember `json:"scope,omitempty"`
+	Layer string      `json:"layer"`
+	// Contract is the Talos contract a shared fragment is made for (§3.1.1): required with its name's
+	// first revision, and never sent for a cluster's own.
+	Contract     *string             `json:"contract,omitempty"`
 	Document     ingest.Unresolved   `json:"document"`
 	Marks        []string            `json:"marks"`
 	Declarations ingest.Declarations `json:"declarations"`
@@ -282,6 +287,13 @@ func updateFragment(ctx context.Context, a *API, tx *sql.Tx, q *request) (result
 	case kept != in.Layer:
 		return g.refused(ctx, a, tx, q, layerRefusal("The fragment's name keeps the layer it was published in.", k.name))
 	}
+	contract, ref, err := revisionContract(ctx, tx, in, k)
+	switch {
+	case err != nil:
+		return result{}, err
+	case ref != nil:
+		return g.refused(ctx, a, tx, q, ref)
+	}
 	// Before any row is written: a refusal here commits with the abandoned claim.
 	h, err := admitBase(ctx, tx, d, k, string(in.BaseRevision), string(in.AdoptedRevision))
 	if ref := (*refusal)(nil); errors.As(err, &ref) {
@@ -307,8 +319,9 @@ func updateFragment(ctx context.Context, a *API, tx *sql.Tx, q *request) (result
 	}
 	doc := string(g.sanitized.Documents())
 	frv := id.New(id.FragmentRevision)
-	if _, err := tx.ExecContext(ctx, `INSERT INTO fragment_revision (id, cluster, name, layer, document, author, created_at, embedded)
-		VALUES ($1, $2, $3, $4, $5, $6, now(), $7::jsonb)`, frv, cluster, k.name, in.Layer, doc, q.principal.ID, string(emb)); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO fragment_revision (id, cluster, name, layer, document, author, created_at, embedded, contract)
+		VALUES ($1, $2, $3, $4, $5, $6, now(), $7::jsonb, $8)`, frv, cluster, k.name, in.Layer, doc, q.principal.ID, string(emb),
+		nullable(contract)); err != nil {
 		return result{}, err
 	}
 	for _, name := range slices.Sorted(maps.Keys(decl.References)) {
@@ -332,6 +345,46 @@ func updateFragment(ctx context.Context, a *API, tx *sql.Tx, q *request) (result
 	}
 	res.body = sourceUpdate{Draft: d.id, Entry: e, Ingestion: g.claim.ID}
 	return res, nil
+}
+
+// revisionContract is the Talos contract the write's revision carries (persistence-api.md §3.1.1): a
+// cluster's own revision none, and a shared one the contract its name was made for. The first
+// revision of a shared name names a contract this server renders; a later one names that contract
+// again or leaves it out. Anything else is the refusal returned, before any row is written.
+func revisionContract(ctx context.Context, tx *sql.Tx, in *fragmentInput, k sourceKey) (string, *refusal, error) {
+	refusal := func(rule, detail string) *refusal {
+		return refuse(http.StatusUnprocessableEntity, "validation-failed", detail).with("path", "contract").with("rule", rule)
+	}
+	sent := ""
+	if in.Contract != nil {
+		sent = *in.Contract
+	}
+	if !k.shared {
+		if sent != "" {
+			return "", refusal("cluster-contract", "a fragment of the cluster carries no contract: the cluster's own decides"), nil
+		}
+		return "", nil, nil
+	}
+	var kept sql.NullString
+	err := tx.QueryRowContext(ctx, `SELECT contract FROM fragment_revision WHERE owner = 'library' AND name = $1
+		ORDER BY number DESC LIMIT 1`, k.name).Scan(&kept)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", nil, err
+	}
+	switch {
+	case kept.Valid && sent != "" && sent != kept.String:
+		return "", refusal("library-contract-fixed", fmt.Sprintf("the shared fragment %s is made for %s: a revision keeps it, and another version is another name", k.name, kept.String)), nil
+	case kept.Valid:
+		return kept.String, nil, nil
+	}
+	supported, err := compile.SupportedContracts()
+	switch {
+	case err != nil:
+		return "", nil, err
+	case !slices.Contains(supported, sent):
+		return "", refusal("library-contract", "contract is required with a shared fragment's first revision, as one of: "+strings.Join(supported, ", ")), nil
+	}
+	return sent, nil, nil
 }
 
 // layerRefusal refuses a fragment revision in another layer than its name's published head.

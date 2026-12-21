@@ -749,7 +749,7 @@ Global flags and exit codes: bronzewardctl help global.
 
 ```text
 usage: bronzewardctl fragment set <name> --draft <draft> --layer <layer> --file <path or -> [--declarations <path>]
-                     [--marks] [--library [--following <frv_ ID>]] [--base <frv_ ID>] [--ingest-wait <duration>]
+                     [--marks] [--library [--contract <vX.Y>] [--following <frv_ ID>]] [--base <frv_ ID>] [--ingest-wait <duration>]
 
 set a fragment in a draft.
 
@@ -758,6 +758,8 @@ until an empty line. fragment set runs on Linux only. A repeat waits while the f
 --ingest-wait (2m) or the server's claim lease, whichever is longer.
 --library writes a shared entry instead of the cluster's own: publishing the draft moves this cluster to it and no other cluster.
 A shared document holds no secret reference, so a fragment with a secret stays in one cluster.
+--contract is the Talos version the shared fragment is made for, as a cluster names it (v1.14). The first revision of a shared
+name needs it; a later one names the same version or leaves it out.
 --base is the revision ID whose content you read, the current one show printed for the head. It is required where the
 write would be the draft's first of that name or machine (every write of a shared one) and something is published
 there; leave it out where nothing is. A write that names another revision, or none where one is needed, is refused,
@@ -772,7 +774,7 @@ changed since, it saves nothing and says so. Draft writes take author; repeat on
 
 Roles: author.
 
-Flags: --base, --declarations, --draft, --expect-epoch, --expect-principal, --file, --following, --idempotency-key, --if-match, --ingest-wait, --layer, --library, --marks
+Flags: --base, --contract, --declarations, --draft, --expect-epoch, --expect-principal, --file, --following, --idempotency-key, --if-match, --ingest-wait, --layer, --library, --marks
 
 Global flags and exit codes: bronzewardctl help global.
 ```

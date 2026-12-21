@@ -71,7 +71,7 @@ func TestLibraryWriteRefusesAReference(t *testing.T) {
 		if err := json.Unmarshal([]byte(fragmentPut(t, layer, doc, marks, decl)), &m); err != nil {
 			t.Fatal(err)
 		}
-		m["scope"] = "library"
+		m["scope"], m["contract"] = "library", "v1.14"
 		b, _ := json.Marshal(m)
 		return string(b)
 	}
@@ -385,7 +385,7 @@ func TestLibraryWritePublishAndUse(t *testing.T) {
 	etag := d.etag
 	entry := updated(t, &etag, d.do(api, call{method: "PUT", path: prefix + "/drafts/" + d.draft + "/fragments/edge", token: author,
 		key: "k-fragment-shared-use1", ifMatch: etag,
-		body: `{"scope":"library","layer":"cluster","document":"machine:\n  env:\n    BW_SHARED_TIER: edge\n","marks":[]}`}))
+		body: `{"scope":"library","contract":"v1.14","layer":"cluster","document":"machine:\n  env:\n    BW_SHARED_TIER: edge\n","marks":[]}`}))
 	frv, _ := entry["revision"].(string)
 	// The fixture's publish operation binds draft revision 1; the write above is part of it. The
 	// assignment is seeded: once that operation exists the draft takes no more writes.
