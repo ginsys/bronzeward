@@ -1400,10 +1400,12 @@ a kind a machine already has.
 its document when it is written, by the import and by thinning alike (§3.2.2: a
 thinned revision records its own document's kinds, so thinning away a whole
 document removes that kind): `{"kinds": [...], "legacy": ...}`, the `kind` of
-each document that has one, sorted and once each, and whether a document has
-none, which is the legacy configuration. A `kind` that is not a string sets no
-kind; text that does not parse sets nothing and refuses nothing. It is names
-only: no value, reference or document text. A revision that recorded none (one
+each document that has one, sorted and once each, and whether a document is the
+legacy configuration: it has no `kind` and one of that configuration's own
+top-level keys (`machine`, `cluster`, `debug` or `persist`), which is how the
+decoder tells it; a document whose `kind` thinning removed is neither. A `kind`
+that is not a string sets no kind; text that does not parse sets nothing and
+refuses nothing. It is names only: no value, reference or document text. A revision that recorded none (one
 written before the column) sets none, and nothing backfills it.
 
 **Reading them.** `GET /clusters/{id}/document-kinds` (API revision 48), no
@@ -4140,7 +4142,7 @@ the first-key supply and the talos-access read name the two key permissions,
 | `POST /clusters/{id}/talosconfigs` (hand out an admin talosconfig, §3.4; API revision 40; body `{}` or `lifetimeSeconds`); synchronous, no operation. `404 not-found` for no such cluster; `422 validation-failed` with `rule` and `maximumSeconds` for a lifetime that is not met; `503 talos-access-unavailable` with `cause` where no usable key is stored. The idempotency record keeps a `409 conflict` "handed out; shown once", which a repeat of the request answers, and never the file | 201 with `talosconfig`, `cluster`, `context`, `endpoints`, `notAfter`, `serial`, `act`, `epoch`; an act (§10.5) | `warden`, human only |
 | `POST /clusters/{id}/kubeconfigs` (hand out an admin kubeconfig, §3.4; API revision 42; body `{}` or `lifetimeSeconds`); synchronous, no operation. The refusals and the idempotency record are those of the talosconfig route above, with the cause `no-kubernetes-ca` where the latest first key holds no Kubernetes CA | 201 with `kubeconfig`, `cluster`, `context`, `server`, `notAfter`, `serial`, `act`, `epoch`; an act (§10.5) | `warden`, human only |
 | `GET /clusters/{id}/talos-access` (whether Bronzeward holds the cluster's Talos CA key, §3.3 "Presence"; no query, no ETag; API revision 12): `present`, and `version` and `createdTime` when present, `reason` when not; `secretsMissing` where a first-key act names a set (API revision 41); never a key, a path or a policy | 200, `Cache-Control: no-store`; `404 not-found` for no such cluster | `warden`; a service `author` and the *first-key* or the *key-replacement* permission (§10.3.1; API revision 22) |
-| `GET /clusters/{id}/document-kinds` (the document kinds the cluster's machines already set, from what each machine's newest import base recorded, §3.2.5; no query, no ETag; API revision 48): `kinds`, the sorted kind names, and `legacy`, whether a document has no kind; names only, never document text, and it reads no stored copy | 200, `Cache-Control: no-store`; `404 not-found` for no such cluster | `viewer` on the cluster |
+| `GET /clusters/{id}/document-kinds` (the document kinds the cluster's machines already set, from what each machine's newest import base recorded, §3.2.5; no query, no ETag; API revision 48): `kinds`, the sorted kind names, and `legacy`, whether a document is the legacy configuration (no kind, and `machine`, `cluster`, `debug` or `persist`); names only, never document text, and it reads no stored copy | 200, `Cache-Control: no-store`; `404 not-found` for no such cluster | `viewer` on the cluster |
 | `POST /ingestions` (import or drift adoption of a machine's configuration), with `If-Match` carrying the named draft's ETag, which the operation binds | 202, `ingest`, created `running` with its staging claim (§5.1) | `warden`, human only (§10.3) |
 | `GET /ingestions/{id}/review` (the staged change of a paused ingestion, compilation §3.6) | 200, `Cache-Control: no-store` | `warden`, human only (§10.3) |
 | `GET /import-base-revisions/{id}` (the summary of an import base revision, §3.2; no query, no ETag): `id`; `machine`; `author`, the principal that wrote it; `createdAt`; `documentBytes`, the size of its sanitized document; `references`, how many reference rows it holds; `embedded`, how many embedded entries it holds; `parent` (API revision 37, §3.2.2), `null` for a revision an ingestion wrote, the identifier of the revision it was thinned from, and left out for a caller who may not read that revision's document. No document text, no digest, no reference name and no generation path **(choice §17.38)**; the read records no act. `hidden`: `null`, or `by` and `at`, with `reason` for a permitted reader alone (§3.2.1; API revision 26) | 200, `Cache-Control: no-store` | `author`, human only (§10.3) |
