@@ -1595,10 +1595,10 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
         <>
           <p data-testid="form-secret-note">{FORM_SECRET_NOTE}</p>
           <ConfigFields docs={docs} label={`Fields of fragment ${called || "(new)"}`} ref={region} change={edited} rows={rowsEdited} secrets={secrets} add={added} places={places.current} disabled={!editable} />
-          {kinds !== undefined && <NewDocument kinds={kinds} contract={contractOf} shared={shared} secrets={secrets} disabled={!editable} first={false} onAdd={addedDocument} onText={() => setAsText(true)} />}
+          {kinds !== undefined && <NewDocument kinds={kinds} contract={contractOf} cluster={draft.cluster} shared={shared} secrets={secrets} disabled={!editable} first={false} onAdd={addedDocument} onText={() => setAsText(true)} />}
         </>
       ) : starting ? (
-        <NewDocument kinds={kinds} contract={contractOf} shared={shared} secrets={secrets} disabled={!editable} first onAdd={addedDocument} onText={() => setAsText(true)} />
+        <NewDocument kinds={kinds} contract={contractOf} cluster={draft.cluster} shared={shared} secrets={secrets} disabled={!editable} first onAdd={addedDocument} onText={() => setAsText(true)} />
       ) : (
         <>
           {why !== undefined && <p data-testid="no-form">{why}</p>}

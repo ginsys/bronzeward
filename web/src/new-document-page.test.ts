@@ -28,9 +28,11 @@ describe("a new fragment as a form", () => {
   let writes: Writes;
   let submit: ReturnType<typeof vi.spyOn>;
   let answers: Record<string, unknown>;
-  const read = vi.fn(async (path: string) => (Object.hasOwn(answers, path) ? { kind: "ok", data: answers[path] } : { kind: "refused", status: 404, problem: null }));
+  // An answer that is a promise is the read's own answer, so a test decides when it comes and what it says.
+  const read = vi.fn(async (path: string) => (answers[path] instanceof Promise ? await (answers[path] as Promise<unknown>) : Object.hasOwn(answers, path) ? { kind: "ok", data: answers[path] } : { kind: "refused", status: 404, problem: null }));
   let reads: Reads;
   beforeEach(() => {
+    read.mockClear();
     reads = { client: { read }, settle: (res: unknown, set: (r: unknown) => void, live: () => boolean) => (live() && set(res), true), undropped: () => () => true, view: "", again: 0, regained: 0, go: () => {}, failure: () => null } as unknown as Reads;
     box = document.createElement("div");
     document.body.append(box);
@@ -53,8 +55,8 @@ describe("a new fragment as a form", () => {
     box.remove();
     vi.restoreAllMocks();
   });
-  const mount = (draft: never = draftOf()) =>
-    act(async () => root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["author"], offline: false } }, h(ReadsProvider, { value: reads }, h(FragmentPane, { draft, entry: undefined, seeChange: () => {} }))))));
+  const mount = (draft: never = draftOf(), revision?: number, initial?: { name: string; shared: boolean; contract: string }) =>
+    act(async () => root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["author"], offline: false, ...(revision !== undefined && { revision }) } }, h(ReadsProvider, { value: reads }, h(FragmentPane, { draft, entry: undefined, seeChange: () => {}, initial }))))));
   const until = (ok: () => boolean) => waitFor(ok, box);
   const chooser = () => box.querySelector('[data-testid="new-document"]');
   const rows = () => [...box.querySelectorAll('[data-testid="kinds"] li')];
@@ -430,5 +432,87 @@ describe("a new fragment as a form", () => {
     await until(() => box.querySelector('[data-testid="no-form"]') !== null);
     expect(chooser()).toBeNull();
     expect(box.querySelector("textarea[rows='16']")).not.toBeNull();
+  });
+
+  // ginsys/bronzeward#1543, step 1: the chooser marks the kinds the cluster's machines already set, from the server's
+  // summary (persistence-api §3.2.5). A mark is the only claim made: no mark never reads as "no machine sets this kind".
+  const kindsPath = (cluster = "cl_a") => `/clusters/${cluster}/document-kinds`;
+  const LEGEND = "“Already set” marks a kind that a machine of this draft's cluster holds in its imported configuration. A kind with no mark may still be set, for example by a fragment.";
+  const NOT_READ = "Which kinds the cluster's machines already set could not be read, so none is marked.";
+  const marked = () => rows().filter((r) => r.querySelector(".badge") !== null).map((r) => r.querySelector("button")!.textContent);
+  const markLine = () => box.querySelector('[data-testid="kind-marks"]')?.textContent;
+  const settled = async (count = 89) => {
+    await until(() => rows().length === count);
+    await act(async () => {});
+  };
+
+  test("a kind a machine of the cluster sets is marked and stays usable, an unset one is not, and one line says what the mark means", async () => {
+    answers[kindsPath()] = { kinds: ["DummyLinkConfig"], legacy: false };
+    await mount(draftOf(), 48);
+    await settled();
+    expect(marked()).toEqual(["DummyLinkConfig"]);
+    const badge = box.querySelector('[data-testid="kinds"] .badge')!;
+    expect(badge.textContent).toBe("already set");
+    const press = badge.previousElementSibling as HTMLButtonElement;
+    expect([press.textContent, press.disabled]).toEqual(["DummyLinkConfig", false]);
+    expect(markLine()).toBe(LEGEND);
+    await act(async () => press.click());
+    expect(button("Add this document")).toBeDefined();
+  });
+
+  test("the old whole configuration is marked where a machine's import holds it", async () => {
+    answers[kindsPath()] = { kinds: [], legacy: true };
+    await mount(draftOf(), 48);
+    await settled();
+    expect(marked()).toEqual(["v1alpha1 configuration"]);
+  });
+
+  test("the search narrows marked kinds as before and keeps their marks", async () => {
+    answers[kindsPath()] = { kinds: ["DummyLinkConfig"], legacy: false };
+    await mount(draftOf(), 48);
+    await settled();
+    await type(control("Search the kinds"), "dummylink");
+    expect(rows()).toHaveLength(1);
+    expect(marked()).toEqual(["DummyLinkConfig"]);
+    await type(control("Search the kinds"), "software raid");
+    expect(rows().length).toBeGreaterThan(0);
+    expect(marked()).toEqual([]);
+  });
+
+  test("a shared fragment made for another version than the draft's cluster shows that cluster's marks", async () => {
+    answers[kindsPath("cl_old")] = { kinds: ["DummyLinkConfig"], legacy: false };
+    await mount(draftOf("cl_old"), 48, { name: "net", shared: true, contract: "v1.14" });
+    await settled();
+    expect(marked()).toEqual(["DummyLinkConfig"]);
+    expect(markLine()).toBe(LEGEND);
+  });
+
+  test("a read that fails marks nothing and says so; while it is out, nothing is added and every kind can be chosen", async () => {
+    let answer!: (result: unknown) => void;
+    answers[kindsPath()] = new Promise((resolve) => (answer = resolve));
+    await mount(draftOf(), 48);
+    await settled();
+    expect([marked(), markLine()]).toEqual([[], undefined]);
+    await act(async () => answer({ kind: "refused", status: 404, problem: null }));
+    expect(marked()).toEqual([]);
+    expect(markLine()).toBe(NOT_READ);
+    expect(rows()).toHaveLength(89);
+    expect(rows().filter((r) => r.querySelector("button")!.disabled)).toEqual([]);
+  });
+
+  // Guards, not red first: the chooser before the change shows the same.
+  test("a server below API revision 48 is not asked, and the chooser is as it was", async () => {
+    answers[kindsPath()] = { kinds: ["DummyLinkConfig"], legacy: true };
+    await mount(draftOf(), 47);
+    await settled();
+    expect(read.mock.calls.map(([path]) => path)).not.toContain(kindsPath());
+    expect([marked(), markLine()]).toEqual([[], undefined]);
+  });
+
+  test("an answer that names no kind of the contract adds no mark and no line", async () => {
+    answers[kindsPath()] = { kinds: ["NoSuchKind"], legacy: false };
+    await mount(draftOf(), 48);
+    await settled();
+    expect([marked(), markLine()]).toEqual([[], undefined]);
   });
 });

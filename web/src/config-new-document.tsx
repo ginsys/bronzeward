@@ -5,12 +5,20 @@
 // reference only (config-add.tsx), and a kind the form cannot write says why and leaves the text editor to the person.
 
 import { useId, useRef, useState } from "react";
+import type { components } from "./api/v1";
 import { type DocumentToAdd, type Entry, type NewValue, UNWRITABLE } from "./config-edit.ts";
 import { type Live, LiveOffer, NOT_A_CHOICE, NOT_WHOLE, SEPARATOR } from "./config-live-fields.tsx";
 import type { Adding, Secrets } from "./config-fields.tsx";
-import { KIND_GROUPS, kindGroup, type KindChoice, type KindRoute, type Setting } from "./config-tree.ts";
+import { KIND_GROUPS, kindGroup, type KindChoice, type KindRoute, LEGACY_NAME, type Setting } from "./config-tree.ts";
 import type { Declaration } from "./declaration.tsx";
 import { NO_ASSIST } from "./forms.tsx";
+import { useServerRevision } from "./shell.tsx";
+import { useBody } from "./titles.tsx";
+import { KIND_SET, KIND_SET_LEGEND, KIND_SET_NOT_READ } from "./words.ts";
+
+// The first API revision with `GET /clusters/{id}/document-kinds`; an earlier server answers 404, so it is not asked
+// (client contracts §7, item 1).
+const KINDS_REVISION = 48;
 
 /** Where the kinds come from: the contract of the draft's cluster, which is what decides what a fragment of it can hold. */
 export const NEW_DOCUMENT_CONTRACT = (contract: string) => `The kinds below are those of Talos ${contract}, the contract of this draft's cluster.`;
@@ -35,6 +43,8 @@ export function textForKind(why: Exclude<KindRoute, { form: true }>["why"], name
 type Props = {
   readonly kinds: readonly KindChoice[];
   readonly contract: string;
+  /** The draft's cluster, whose machines' kinds are marked. */
+  readonly cluster: string;
   readonly shared: boolean;
   readonly secrets: Secrets;
   readonly disabled: boolean;
@@ -191,6 +201,12 @@ export function NewDocument(props: Props) {
   const kind = props.kinds.find((k) => k.def === picked);
   const q = query.trim().toLowerCase();
   const matching = props.kinds.filter((k) => q === "" || k.name.toLowerCase().includes(q) || k.line.toLowerCase().includes(q));
+  // What the cluster's machines already set (persistence-api §3.2.5): undefined while not asked or not answered, null where
+  // the read failed. The old whole configuration has no kind of its own, so the answer says it apart.
+  const revision = useServerRevision();
+  const set = useBody<components["schemas"]["DocumentKindsBody"]>(revision !== undefined && revision >= KINDS_REVISION ? `/clusters/${encodeURIComponent(props.cluster)}/document-kinds` : undefined);
+  const isSet = (k: KindChoice) => set != null && (k.name === LEGACY_NAME ? set.legacy : set.kinds.includes(k.name));
+  const note = set === null ? KIND_SET_NOT_READ : props.kinds.some(isSet) ? KIND_SET_LEGEND : undefined;
   return (
     <div data-testid="new-document">
       {!open && <p><button type="button" ref={opener} className="outline" disabled={props.disabled} onClick={() => show(true)}>Add another document</button></p>}
@@ -201,6 +217,7 @@ export function NewDocument(props: Props) {
           {kind !== undefined ? <Fill key={kind.def} kind={kind} props={props} back={() => pick(undefined)} done={finish} /> : (
             <>
               <p><label htmlFor={`${id}-q`}>Search the kinds</label>{" "}<input id={`${id}-q`} type="text" {...NO_ASSIST} value={query} onChange={(e) => search(e.target.value)} /></p>
+              {note !== undefined && <p className="help" data-testid="kind-marks">{note}</p>}
               {matching.length === 0 ? <p role="status">{NO_KIND_MATCHES}</p> : KIND_GROUPS.map((group) => {
                 const here = matching.filter((k) => kindGroup(k.def) === group);
                 return here.length === 0 ? null : (
@@ -208,7 +225,7 @@ export function NewDocument(props: Props) {
                     <h5>{group}</h5>
                     <ul data-testid="kinds" aria-label={`Document kinds: ${group}`}>
                       {here.map((k) => (
-                        <li key={k.def}><button type="button" className="outline" disabled={props.disabled} onClick={() => pick(k.def)}>{k.name}</button> <span className="help">{k.line}</span></li>
+                        <li key={k.def}><button type="button" className="outline" disabled={props.disabled} onClick={() => pick(k.def)}>{k.name}</button> {isSet(k) && <><span className="badge">{KIND_SET}</span> </>}<span className="help">{k.line}</span></li>
                       ))}
                     </ul>
                   </section>

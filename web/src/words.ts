@@ -328,6 +328,10 @@ export const NEW_FRAGMENT_TAKEN = "A shared fragment with this name exists alrea
 export const madeForWords = (made: string) => `Made for Talos ${made}. The documents you can add are those of that version.`;
 /** Where the version of a shared fragment is not the one of the draft's cluster: said, never refused (persistence-api §3.1.1). */
 export const madeForOther = (made: string, cluster: string) => `Made for Talos ${made}; this draft's cluster is on Talos ${cluster}. Publishing adopts it for that cluster, which compiles it on its own version.`;
+// The marks of the new-document chooser (ginsys/bronzeward#1543, persistence-api §3.2.5): only a mark says something, its absence does not.
+export const KIND_SET = "already set";
+export const KIND_SET_LEGEND = "“Already set” marks a kind that a machine of this draft's cluster holds in its imported configuration. A kind with no mark may still be set, for example by a fragment.";
+export const KIND_SET_NOT_READ = "Which kinds the cluster's machines already set could not be read, so none is marked.";
 // The pages of a draft (ginsys/bronzeward#1542): each entry's editor and each step has a page of its own.
 export const BACK_TO_DRAFT = "Back to the draft";
 export const EDITOR_CLOSED = "This draft is no longer open, so no entry can be opened here.";
