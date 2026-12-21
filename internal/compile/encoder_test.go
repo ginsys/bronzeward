@@ -108,6 +108,22 @@ func TestEncoderPinsWriteOneContentInTwoStreams(t *testing.T) {
 			t.Errorf("%s: bytes equal %t but digests equal %t", name, same, digests)
 		}
 		differing[name] = !same
+		if !same {
+			// The whole difference is the one scalar: every other line is byte for byte the same.
+			oldLines, nextLines := bytes.Split(old, []byte("\n")), bytes.Split(next, []byte("\n"))
+			if len(oldLines) != len(nextLines) {
+				t.Fatalf("%s: %d lines at rc.6, %d at v4.0.0", name, len(oldLines), len(nextLines))
+			}
+			var changed []string
+			for i := range oldLines {
+				if !bytes.Equal(oldLines[i], nextLines[i]) {
+					changed = append(changed, string(oldLines[i])+" -> "+string(nextLines[i]))
+				}
+			}
+			if want := []string{`auto: 'off' -> auto: "off"`}; !reflect.DeepEqual(changed, want) {
+				t.Errorf("%s: the lines that differ between the pins: %q, want %q", name, changed, want)
+			}
+		}
 	}
 	want := map[string]bool{"composed.yaml": true, "controlplane.yaml": true, "worker.yaml": false}
 	if !reflect.DeepEqual(differing, want) {
@@ -117,9 +133,9 @@ func TestEncoderPinsWriteOneContentInTwoStreams(t *testing.T) {
 
 // schemaLeaves, which reads each leaf the machinery redacts, requires a composed configuration to
 // encode again as it stands. Bytes the other encoder wrote are refused, though they load to the same
-// configuration, so a stored plaintext of the other encoder would not pass it. Its only caller is
-// redactedText, which is given the bytes this build's encoder has just composed, so no stored byte
-// reaches it; this case is the boundary of that fact, not a defect today.
+// configuration, so a stored plaintext of the other encoder would not pass it. Its caller redactedText
+// is given the bytes this build's encoder has just composed, so no stored byte reaches it; this case is the boundary of that fact, not a defect today. (SchemaLeaves, its exported
+// form, has one more caller, secretgen, which also passes bytes it has just encoded.)
 func TestSchemaLeavesRefusesBytesOfTheOtherEncoder(t *testing.T) {
 	cfg, err := configloader.NewFromBytes([]byte("apiVersion: v1alpha1\nkind: HostnameConfig\nauto: \"off\"\nhostname: synthetic\n"))
 	if err != nil {

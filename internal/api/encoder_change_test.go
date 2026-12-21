@@ -153,7 +153,7 @@ func TestEncoderChangeOnAnAppliedMachine(t *testing.T) {
 	}
 	mustExec(t, b.db, `UPDATE machine_state SET desired = $2 WHERE machine = $1`, b.machine, rel)
 	if m := b.machineRead(); !m.PendingConvergence || m.FormOnly {
-		t.Fatalf("the same content in another encoding: pendingConvergence %t (want true), formOnly %t (want false: it softens only against the import base, before the first apply)",
+		t.Fatalf("the same content in another encoding: pendingConvergence %t (want true), formOnly %t (want false: it holds only while Applied carries the import base's own digest)",
 			m.PendingConvergence, m.FormOnly)
 	}
 
