@@ -177,7 +177,7 @@ func (e *env) clusterDelete(args []string) (err error) {
 				return err
 			}
 			w.ReadsFrom(c)
-			return e.confirmYes(sf("Repeat the deletion of cluster %s?", cluster))
+			return e.confirmWrite(c, w, sf("Repeat the deletion of cluster %s?", cluster))
 		}
 		if err != nil {
 			return err
@@ -186,7 +186,7 @@ func (e *env) clusterDelete(args []string) (err error) {
 			return err
 		}
 		w.ReadsFrom(c)
-		return e.confirmYes(sf("Delete cluster %s and its records?", pv.Name))
+		return e.confirmWrite(c, w, sf("Delete cluster %s and its records?", pv.Name))
 	}
 	return e.writeWith(c, ask, w, func(c *client.Client, r *client.Response) ([]string, error) {
 		var x apitypes.ClusterDeletionBody

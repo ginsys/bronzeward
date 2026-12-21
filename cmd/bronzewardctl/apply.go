@@ -127,13 +127,14 @@ func (e *env) apply(args []string) (err error) {
 	if win != nil {
 		tf(e.err, "%s\n", windowNote(win))
 	}
-	if err := e.confirmYes(applyQuestion(rows)); err != nil {
+	who, err := e.confirmAs(c, applyQuestion(rows))
+	if err != nil {
 		failed = append(failed, e.applyCancel(c, made))
 		// The plans this command made are already created, so "nothing was sent" would be false: nothing was approved.
 		msg, _ := strings.CutSuffix(err.Error(), "nothing was sent")
 		return errors.Join(append(failed, notConfirmed{errors.New(msg + "nothing was approved")})...)
 	}
-	return errors.Join(append(failed, e.applyApprove(c, rows, epoch, moves, win))...)
+	return errors.Join(append(failed, e.applyApprove(c, rows, who, epoch, moves, win))...)
 }
 
 // applyQuestion asks for what one y does to the listed plans: it approves those that have no
@@ -417,13 +418,13 @@ func (e *env) applyShow(rows []*applyRow, diff bool) error {
 }
 
 // applyWrite is one of the two writes apply makes for a plan: POST /plans/{id}/approvals or
-// /apply-starts, bound to the epoch and move count the list was shown from, repeated exactly by the
-// command of its own.
+// /apply-starts, bound to the epoch and move count the list was shown from and to who confirmed it,
+// repeated exactly by the command of its own.
 //
 // win is the window of the start the command is making. Both writes carry the revision it needs, so that a server
 // instance below it, met at the write's own preflight, is refused before a plan is approved for a start that cannot follow;
 // only the start repeats with the window's words.
-func (e *env) applyWrite(c *client.Client, plan, sub, command, epoch string, moves int, body []byte, win *apitypes.ApplyWindowInput, done func([]byte) error) error {
+func (e *env) applyWrite(c *client.Client, plan, sub, command, who, epoch string, moves int, body []byte, win *apitypes.ApplyWindowInput, done func([]byte) error) error {
 	var extra []word
 	if sub == "apply-starts" {
 		extra = startWords(win)
@@ -440,6 +441,7 @@ func (e *env) applyWrite(c *client.Client, plan, sub, command, epoch string, mov
 			return sf("GET /api/v1/plans/%s shows state %s, approval %s, apply %s", plan, now.State, or(now.Approval, "none"), started), err
 		}}
 	w.ReadsAt(epoch, moves)
+	w.SentAs(who)
 	// The words of the start's window go with its repeat line: without them the repeat of an unanswered start would
 	// start the plan at once.
 	w.Command = e.typed.replaced(command, append([]word{argWord(plan)}, extra...)...).args(c.Context.Name)
@@ -452,7 +454,7 @@ func (e *env) applyWrite(c *client.Client, plan, sub, command, epoch string, mov
 // carries on past a refusal; the error is every refusal. A plan whose approval was not answered is not
 // started. Only a refused write is said to have done nothing: an unknown outcome may have been
 // committed, and its error says so.
-func (e *env) applyApprove(c *client.Client, rows []*applyRow, epoch string, moves int, win *apitypes.ApplyWindowInput) error {
+func (e *env) applyApprove(c *client.Client, rows []*applyRow, who, epoch string, moves int, win *apitypes.ApplyWindowInput) error {
 	body, err := startBody(win)
 	if err != nil {
 		return fmt.Errorf("the window cannot be written as a request: %w; nothing was sent", err)
@@ -483,7 +485,7 @@ func (e *env) applyApprove(c *client.Client, rows []*applyRow, epoch string, mov
 		}
 		approval, reasons := "", ""
 		if !r.approved {
-			err := e.applyWrite(c, r.plan, "approvals", "approve", epoch, moves, []byte("{}"), win, func(answer []byte) error {
+			err := e.applyWrite(c, r.plan, "approvals", "approve", who, epoch, moves, []byte("{}"), win, func(answer []byte) error {
 				var a apitypes.ApprovalBody
 				if err := json.Unmarshal(answer, &a); err != nil {
 					return err
@@ -502,7 +504,7 @@ func (e *env) applyApprove(c *client.Client, rows []*applyRow, epoch string, mov
 		if approval == "" {
 			said, after = "approved", ". The approval's answer could not be read, so its ID and self-approval reasons are not shown."
 		}
-		err := e.applyWrite(c, r.plan, "apply-starts", "plan apply", epoch, moves, body, win, func([]byte) error { return nil })
+		err := e.applyWrite(c, r.plan, "apply-starts", "plan apply", who, epoch, moves, body, win, func([]byte) error { return nil })
 		// With a window the start is recorded and the controller commits the plan inside it, not now.
 		started := "apply started"
 		if win != nil {

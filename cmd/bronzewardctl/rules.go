@@ -617,7 +617,7 @@ func (e *env) ruleRevoke(args []string) (err error) {
 			return err
 		}
 		w.ReadsFrom(c)
-		return e.confirmYes("Revoke it?")
+		return e.confirmWrite(c, w, "Revoke it?")
 	}, w, func(c *client.Client, r *client.Response) ([]string, error) {
 		var x apitypes.ApprovalRuleRevocationBody
 		if err := json.Unmarshal(r.Body, &x); err != nil || e.output != "table" {

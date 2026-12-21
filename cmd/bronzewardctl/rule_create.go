@@ -232,7 +232,7 @@ func (e *env) ruleCreate(args []string) (err error) {
 			return err
 		}
 		w.ReadsFrom(c)
-		return e.confirmYes("Answering y writes it. Write it?")
+		return e.confirmWrite(c, w, "Answering y writes it. Write it?")
 	}
 	c, err := e.open()
 	if err != nil {

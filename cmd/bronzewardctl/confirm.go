@@ -45,6 +45,21 @@ func (e *env) confirmYes(question string) error {
 	return notConfirmed{errors.New("stopped: the answer is not y or yes; nothing was sent")}
 }
 
+// confirmAs is confirmYes with who confirmed: the principal the writes the y covers are sent as, for SentAs.
+func (e *env) confirmAs(c *client.Client, question string) (string, error) {
+	if err := e.confirmYes(question); err != nil {
+		return "", err
+	}
+	return c.Principal()
+}
+
+// confirmWrite is confirmAs for the one write w.
+func (e *env) confirmWrite(c *client.Client, w *client.Write, question string) error {
+	who, err := e.confirmAs(c, question)
+	w.SentAs(who)
+	return err
+}
+
 // answer shows prompt and returns the one line typed at it, without its line end. An empty line stops
 // before the caller compares it. what names the answer in the errors.
 func (e *env) answer(prompt, what string) (string, error) {

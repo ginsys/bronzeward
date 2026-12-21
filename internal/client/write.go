@@ -69,7 +69,16 @@ type Write struct {
 	// checked is the client whose CheckRepeat passed for the next Send of this write; that Send
 	// consumes it.
 	checked *Client
+	// confirmed is the principal the person's y was given as, set only by SentAs.
+	confirmed string
 }
+
+// SentAs binds the send to the principal c.Principal() showed when the person confirmed it: a first send that would go
+// as anyone else is refused, since another process's sign-in can be adopted between the y and the send (§9.5 item 2).
+func (w *Write) SentAs(who string) { w.confirmed = who }
+
+// Principal is who a write of c would be sent as now (§8.4 item 3).
+func (c *Client) Principal() (string, error) { return c.principal(nil) }
 
 // ReadsFrom binds the send to the epoch and the move count of the reads c made so far, so that a
 // caller cannot set Reads without the count (§8.5, §8.6 item 3).
@@ -351,6 +360,16 @@ func (c *Client) Send(w *Write) (r *Response, err error) {
 		// A context that has seen no epoch takes it from GET /identity (§8.4 item 3).
 		if ref, _ = c.confirm(); ref == "" {
 			return nil, c.Context.fail(fmt.Errorf("%s not sent: GET /api/v1/identity showed no epoch to send it under", route))
+		}
+	}
+	if w.confirmed != "" {
+		// After every read before the first send, any of which can renew the sign-in.
+		now, err := c.principal(nil)
+		if err != nil {
+			return nil, err
+		}
+		if now != w.confirmed {
+			return nil, NotSent{c.Context.fail(fmt.Errorf("%s not sent: you confirmed as %s and this context is now signed in as %s", route, printable(w.confirmed), printable(now)))}
 		}
 	}
 	u := &Unknown{Key: key, Route: route, Where: c.Context.Where(), Principal: who, Epoch: ref, IfMatch: w.IfMatch, Command: w.Command, Again: w.Again, CarryOn: w.CarryOn, Entry: w.Entry,

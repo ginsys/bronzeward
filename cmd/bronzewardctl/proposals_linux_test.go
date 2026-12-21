@@ -167,6 +167,27 @@ func TestProposalAcceptAnswers(t *testing.T) {
 	}
 }
 
+// A new draft and the acceptance into it are two writes of one y: where another person signed into the context between
+// them, the acceptance is not sent and the draft that was made is named (ginsys/bronzeward#1312). A renewed pair of the
+// same person sends both.
+func TestProposalAcceptKeepsItsSignIn(t *testing.T) {
+	for _, next := range []string{"h-second", "h-first"} {
+		f := &proposalFake{revision: 44, body: proposalsAnswer, drafts: usedDraft, post: acceptedAnswer}
+		s := swapServer(t, f, "POST /drafts", next)
+		code, screen, errOut := onProposalPty(t, acceptArgs, "y\r")
+		sent := s.took(t)
+		if next == "h-first" {
+			if code != 0 || sent != "/drafts h-first\n/drafts/drf_new/proposal-acceptances h-first" {
+				t.Errorf("the same person: exit %d, sent %q, screen %q, stderr %q", code, sent, screen, errOut)
+			}
+			continue
+		}
+		if code == 0 || sent != "/drafts h-first" || !strings.Contains(errOut, changedSignIn+"; the new draft drf_new was created and holds nothing") {
+			t.Errorf("another person: exit %d, sent %q, screen %q, stderr %q", code, sent, screen, errOut)
+		}
+	}
+}
+
 // With no empty open draft the acceptance makes one, in the same step and after the y: an answer of n makes none. The
 // draft that is used is the one a person gave, or the cluster's only empty one; of several, the person chooses.
 func TestProposalAcceptDraftChoice(t *testing.T) {

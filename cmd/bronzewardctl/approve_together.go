@@ -42,6 +42,7 @@ func (e *env) approveTogether(c *togetherChoice) (err error) {
 	}
 	var items []*togetherItem
 	var sent []string
+	var who string // who confirmed: the act and every start are sent as this principal
 	// With a window the act needs revision 45 at its own preflight too, or plans could be approved for starts a server
 	// instance below it would refuse.
 	needs := 0
@@ -107,7 +108,9 @@ func (e *env) approveTogether(c *togetherChoice) (err error) {
 		}
 		w.Body = body
 		w.ReadsFrom(cl)
-		return e.confirmYes(sf("Answering y records your approval of %s as you, in one act. Approve %s?", plural(len(sent), "this plan", sf("these %d plans", len(sent))), plural(len(sent), "it", "them")))
+		who, err = e.confirmAs(cl, sf("Answering y records your approval of %s as you, in one act. Approve %s?", plural(len(sent), "this plan", sf("these %d plans", len(sent))), plural(len(sent), "it", "them")))
+		w.SentAs(who)
+		return err
 	}
 	say := func(_ *client.Client, r *client.Response) ([]string, error) {
 		var a apitypes.ApprovedTogetherBody
@@ -133,7 +136,7 @@ func (e *env) approveTogether(c *togetherChoice) (err error) {
 	if !c.start {
 		return nil
 	}
-	return e.togetherStart(cl, items, sent, c.window)
+	return e.togetherStart(cl, items, sent, who, c.window)
 }
 
 // maxApprovedTogether is the most plans one act approves; the server refuses a longer list (persistence-api.md T5k).
@@ -324,7 +327,7 @@ func togetherWindowNote(win *apitypes.ApplyWindowInput, items []*togetherItem) s
 
 // togetherStart starts the apply of each plan the act approved, as plan apply does, one request each under the epoch
 // of the act's answer, and carries on past a refusal; the error is every refusal. An adoption has no apply to start.
-func (e *env) togetherStart(cl *client.Client, items []*togetherItem, approved []string, win *apitypes.ApplyWindowInput) error {
+func (e *env) togetherStart(cl *client.Client, items []*togetherItem, approved []string, who string, win *apitypes.ApplyWindowInput) error {
 	body, err := startBody(win)
 	if err != nil {
 		return fmt.Errorf("the window cannot be written as a request: %w; no apply was started, and the approvals stand", err)
@@ -340,7 +343,7 @@ func (e *env) togetherStart(cl *client.Client, items []*togetherItem, approved [
 			tf(e.out, "%s: an adoption sends nothing, so it has no apply to start.\n", p.Id)
 			continue
 		}
-		if err := e.applyWrite(cl, p.Id, "apply-starts", "plan apply", epoch, moves, body, win, func([]byte) error { return nil }); err != nil {
+		if err := e.applyWrite(cl, p.Id, "apply-starts", "plan apply", who, epoch, moves, body, win, func([]byte) error { return nil }); err != nil {
 			// A block of unknown outcome carries its own repeat command, and text added to it would flatten the block.
 			var u *client.Unknown
 			if errors.As(err, &u) {
