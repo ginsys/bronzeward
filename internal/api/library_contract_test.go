@@ -125,9 +125,17 @@ func TestLibraryFragmentContractWaitsForTheNamesLock(t *testing.T) {
 	go func() {
 		done <- ie.putFragment("racy", libraryBody(t, "library", "", ""), ie.etag, "k-contract-lock-0001")
 	}()
-	// Commit only once PostgreSQL shows a session waiting for an advisory lock: the write is then
-	// blocked by the open transaction, not merely slow to start.
-	for deadline := time.Now().Add(20 * time.Second); count(t, ie.db, `SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted`) == 0; {
+	// Commit only once PostgreSQL shows a session of this database waiting for the advisory lock the open
+	// transaction holds: the write is then blocked by it, not merely slow to start. pg_locks spans every
+	// database of the server, so a waiter of a parallel test must not count.
+	var holder int
+	if err := other.QueryRow(`SELECT pg_backend_pid()`).Scan(&holder); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(20 * time.Second); count(t, ie.db, `SELECT count(*) FROM pg_locks w
+		JOIN pg_locks h ON h.locktype = 'advisory' AND h.granted AND h.pid = $1 AND h.database = w.database
+			AND h.classid = w.classid AND h.objid = w.objid AND h.objsubid = w.objsubid
+		WHERE w.locktype = 'advisory' AND NOT w.granted AND w.database = (SELECT oid FROM pg_database WHERE datname = current_database())`, holder) == 0; {
 		select {
 		case rec := <-done:
 			t.Fatalf("the write did not wait for the name's lock: %d %s", rec.Code, rec.Body.String())
