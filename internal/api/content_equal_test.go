@@ -70,8 +70,7 @@ func (e *contentEqualEnv) digest(rel, machine string) []byte {
 	return d
 }
 
-// noVerdict fails where publication stored a content-equal verdict for the machine. The machine read checks the
-// Applied source itself, so it cannot tell.
+// noVerdict fails where publication stored a content-equal verdict for the machine.
 func (e *contentEqualEnv) noVerdict(rel, machine string) {
 	e.t.Helper()
 	var d []byte
