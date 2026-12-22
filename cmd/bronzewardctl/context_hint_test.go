@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/ginsys/bronzeward/internal/client"
@@ -45,6 +46,23 @@ func TestPrintedCommandsNameTheRunsContext(t *testing.T) {
 		code, out, errOut := runCtl(t, "--context", "missing", "cluster", "discover", "--talosconfig", c.file)
 		if want := "  bronzewardctl --context 'missing' cluster add "; code != 0 || !strings.Contains(out, want) {
 			t.Errorf("exit %d, stdout lacks %q\nstdout %q\nstderr %q", code, want, out, errOut)
+		}
+	})
+
+	// A composite run opens a client for more than one step. A context made current in another shell
+	// between two of them moves no later request of the run.
+	t.Run("a composite run stays on the context it started with", func(t *testing.T) {
+		f := adoptChainServer(t)
+		var once sync.Once
+		f.rec.fake = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/api/v1/identity" {
+				once.Do(func() { otherCurrent(t) })
+			}
+			f.ServeHTTP(w, r)
+		})
+		code, out, errOut := runDrift(t, "drift", "adopt", "mch_BWSYNTH", "--draft", "drf_BWSYNTH")
+		if got, want := f.plan.took(), "bronzewardctl --context 'lab' approve 'pln_BWSYNTH'"; code != 0 || len(got) != 1 || !strings.Contains(out, want) {
+			t.Errorf("exit %d, plan sent %q, stdout lacks %q\nstdout %q\nstderr %q", code, got, want, out, errOut)
 		}
 	})
 

@@ -450,13 +450,18 @@ func (e *env) openContext(x *client.Context, notices, verbose io.Writer) (*clien
 	return c, err
 }
 
-// selected is the context §5 item 1 selects.
+// selected is the context §5 item 1 selects. A run keeps the one it selected first: a "context use" in
+// another shell moves no later request of a composite run.
 func (e *env) selected() (*client.Context, error) {
 	cfg, err := client.LoadConfig()
 	if err != nil {
 		return nil, err
 	}
-	x, err := cfg.Select(e.context)
+	name := e.context
+	if e.sel != nil {
+		name = e.sel.Name
+	}
+	x, err := cfg.Select(name)
 	if err != nil {
 		return nil, err
 	}
