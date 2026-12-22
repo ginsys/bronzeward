@@ -24,7 +24,11 @@ func SharedNext(x *Context, code string, doc map[string]any) string {
 	case code == "validation-failed" && s("rule") == "library-pin-conflict":
 		return fmt.Sprintf("two sources of this release pin different revisions of the fragment %s: make them agree, by setting the profile that pins the older one again or by adopting the revision the other source pins, then publish again.", or(s("fragment"), "name"))
 	case code == "validation-failed" && s("rule") == "detach-pin-not-in-view":
-		return fmt.Sprintf("a profile of this cluster pins the fragment %s at a revision the cluster does not hold: adopt that fragment at the pinned revision (%s), or set the profile again, then publish again.", or(s("fragment"), "name"), x.Command("fragment adopt "+or(s("fragment"), "<name>")+" --revision <the pinned one>"))
+		word := "<name>"
+		if v := s("fragment"); v != "" {
+			word = ShellWord(v)
+		}
+		return fmt.Sprintf("a profile of this cluster pins the fragment %s at a revision the cluster does not hold: adopt that fragment at the pinned revision (%s), or set the profile again, then publish again.", or(s("fragment"), "name"), x.Command("fragment adopt "+word+" --revision <the pinned one>"))
 	case code == "stale-input":
 		return staleInput(doc)
 	case code == "conflict" && s("rule") == "stale-base" && s("scope") == "adoption":
