@@ -138,6 +138,7 @@ type collector struct {
 	obj      adoption
 	cur      int // the step whose write is being answered; 0 before the first
 	accepted [3]bool
+	sel      *client.Context // the context the steps' commands name
 }
 
 // newCollector is the object before any step ran: every step is not-run, with the command that runs it.
@@ -186,19 +187,19 @@ func (co *collector) settle(n int, err error) {
 	}
 	var unread unreadOperation
 	if errors.As(err, &unread) {
-		s.Command = "bronzewardctl operation show " + client.ShellWord(unread.operation)
+		s.Command = co.sel.Command("operation show " + client.ShellWord(unread.operation))
 	}
 	// A run that recorded resume-failed is read with import status, not restarted (§5.8, the failed state).
 	var resume resumeFailedErr
 	if errors.As(err, &resume) {
-		s.Command = "bronzewardctl import status " + client.ShellWord(resume.ingestion)
+		s.Command = co.sel.Command("import status " + client.ShellWord(resume.ingestion))
 	}
 }
 
 // pause marks step 1 as paused for review: the draft has not changed, and its command is import mark.
 func (co *collector) pause(ingestion string) {
 	co.obj.Steps[0].State = statePaused
-	co.obj.Steps[0].Command = "bronzewardctl import mark " + client.ShellWord(ingestion)
+	co.obj.Steps[0].Command = co.sel.Command("import mark " + client.ShellWord(ingestion))
 }
 
 // reread settles step 1 by the state the re-read of the import answered, where that state is not
@@ -213,7 +214,7 @@ func (co *collector) reread(ingestion, state string, saved error) {
 	if state == "abandoned" {
 		s.State = stateFailed
 	}
-	s.Command = "bronzewardctl import status " + client.ShellWord(ingestion)
+	s.Command = co.sel.Command("import status " + client.ShellWord(ingestion))
 	why := "the import is " + client.Printable(state) + " when it is read again"
 	if saved != nil {
 		why = client.Shown(saved)
@@ -227,7 +228,7 @@ func (co *collector) reread(ingestion, state string, saved error) {
 // release names the release a done publication made; the plan step's command carries it from then on.
 func (co *collector) release(r string) {
 	co.obj.Steps[1].Release = r
-	co.obj.Steps[2].Command = strings.TrimSpace(adoptStep(3, co.obj.Machine, co.obj.Draft, r)[1])
+	co.obj.Steps[2].Command = strings.TrimSpace(adoptStep(co.sel, 3, co.obj.Machine, co.obj.Draft, r)[1])
 }
 
 // command replaces step n's command, for the cases where it is not the one the table output names first,
@@ -247,9 +248,9 @@ func (co *collector) object() adoption {
 		case s.State == stateDone:
 			s.Command = ""
 		case s.Command == "" && s.State == stateUnknown && co.accepted[i]:
-			s.Command = readCommand(i+1, s.Answer)
+			s.Command = readCommand(co.sel, i+1, s.Answer)
 		case s.Command == "":
-			s.Command = strings.TrimSpace(adoptStep(i+1, out.Machine, out.Draft, "")[1])
+			s.Command = strings.TrimSpace(adoptStep(co.sel, i+1, out.Machine, out.Draft, "")[1])
 		}
 	}
 	return out
@@ -259,18 +260,18 @@ func (co *collector) object() adoption {
 // server gave to it: import status for the import, operation show for the publication or the plan. An
 // answer that names nothing to read, such as one that cannot be nested, gives the list of the operations,
 // which is still a read.
-func readCommand(n int, answer json.RawMessage) string {
+func readCommand(x *client.Context, n int, answer json.RawMessage) string {
 	var a struct{ Ingestion, Operation, ID string }
 	_ = json.Unmarshal(answer, &a)
 	switch {
 	case n == 1 && a.Ingestion != "":
-		return "bronzewardctl import status " + client.ShellWord(a.Ingestion)
+		return x.Command("import status " + client.ShellWord(a.Ingestion))
 	case a.Operation != "":
-		return "bronzewardctl operation show " + client.ShellWord(a.Operation)
+		return x.Command("operation show " + client.ShellWord(a.Operation))
 	case n == 2 && a.ID != "":
-		return "bronzewardctl operation show " + client.ShellWord(a.ID)
+		return x.Command("operation show " + client.ShellWord(a.ID))
 	case n == 2:
-		return "bronzewardctl operation list --kind publish"
+		return x.Command("operation list --kind publish")
 	}
-	return "bronzewardctl operation list"
+	return x.Command("operation list")
 }

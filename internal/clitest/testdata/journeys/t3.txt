@@ -6,9 +6,9 @@ $ bronzewardctl --context human import start --machine {machine} --draft {draft}
 Import ing_… started (operation op_…). Staging: encrypted. Review: requested.
 Paused for review (generation 1, expires <time>).
 Review it, then continue it, or abandon it:
-  bronzewardctl import review ing_…
-  bronzewardctl import continue ing_…
-  bronzewardctl import abandon ing_…
+  bronzewardctl --context 'human' import review ing_…
+  bronzewardctl --context 'human' import continue ing_…
+  bronzewardctl --context 'human' import abandon ing_…
   started
   talos-access
   ca-key-match
@@ -46,8 +46,8 @@ $ bronzewardctl --context human publish {draft}
 Publishing draft drf_… revision 4 (operation op_…).
 Publication succeeded: release rel_… (import worker, published <local time>) is now Desired for 1 machine. Nothing has been sent to any machine.
   mch_… has no Applied release: adopt it with an adopt plan:
-    bronzewardctl plan create --release 'rel_…' --machine 'mch_…' --operation 'adopt'
-Review a machine's rendered configuration: bronzewardctl release review rel_… <machine>
+    bronzewardctl --context 'human' plan create --release 'rel_…' --machine 'mch_…' --operation 'adopt'
+Review a machine's rendered configuration: bronzewardctl --context 'human' release review rel_… <machine>
   queued
   claimed
   succeeded
@@ -82,7 +82,7 @@ Evidence
   Dry run                  not available: no dry run is available for this operation
   Baseline                 import base ibr_…, the node's own bytes
   Release not applied yet  yes: the release's compiled configuration differs from the node's, which the adoption records; a later apply-config plan withholds its diff
-It is not approved and nothing runs until a warden approves: bronzewardctl approve 'pln_…'
+It is not approved and nothing runs until a warden approves: bronzewardctl --context 'human' approve 'pln_…'
 [exit 0]
 
 $ bronzewardctl --context human approve {plan}
@@ -121,7 +121,7 @@ Evidence
   Dry run                  not available: no dry run is available for this operation
   Baseline                 import base ibr_…, the node's own bytes
   Release not applied yet  yes: the release's compiled configuration differs from the node's, which the adoption records; a later apply-config plan withholds its diff
-Committed: operation op_… (Adopt of mch_… to import worker, published <local time>). Follow it with: bronzewardctl operation watch 'op_…'
+Committed: operation op_… (Adopt of mch_… to import worker, published <local time>). Follow it with: bronzewardctl --context 'human' operation watch 'op_…'
 [exit 0]
 
 $ bronzewardctl --context human operation watch {operation}

@@ -86,7 +86,7 @@ Evidence
        issuerURL: https://cp.example.test:6443
      ---
      apiVersion: v1alpha1
-It is not approved and nothing runs until a warden approves, then starts the apply: bronzewardctl approve 'pln_…'
+It is not approved and nothing runs until a warden approves, then starts the apply: bronzewardctl --context 'publisher' approve 'pln_…'
 [exit 0]
 
 $ bronzewardctl --context approver approve pln_…
@@ -181,7 +181,7 @@ Self-approval  predicted: you did not create this plan or publish this release, 
                Import-base authorship and automation you own are not predicted. The approval records the actual reasons; self-approval is marked and allowed.
 Answering y records your approval of this plan as you. Approve it? [y/N]:
 Approved (apr_…). Recorded self-approval reasons: none.
-Nothing is sent until a warden starts the apply: bronzewardctl plan apply 'pln_…'
+Nothing is sent until a warden starts the apply: bronzewardctl --context 'approver' plan apply 'pln_…'
 [exit 0]
 
 $ bronzewardctl --context approver plan apply pln_…
@@ -273,7 +273,7 @@ Evidence
      ---
      apiVersion: v1alpha1
 Approved by h-approver at http://127.0.0.1:<port> (warden) as apr_…. Not applied: it waits for a warden to start the apply.
-A change of the machine's baseline revision is served by no read: the controller's refusal shows it on the timeline: bronzewardctl machine timeline 'mch_…'
+A change of the machine's baseline revision is served by no read: the controller's refusal shows it on the timeline: bronzewardctl --context 'approver' machine timeline 'mch_…'
 Answering y starts the apply of this plan as you. Start the apply? [y/N]:
 Apply started (approval apr_…).
 The controller re-checks the plan at use time; it applies it only if every check passes.

@@ -181,7 +181,7 @@ func TestImports(t *testing.T) {
 		e := e.sub(t)
 		r, ing := e.start("", "--review")
 		e.f.want(r, 0, "Import "+ing+" started", "Staging: encrypted. Review: requested.", "Paused for review (generation 1, expires ",
-			"bronzewardctl import continue "+ing)
+			"bronzewardctl --context 'human' import continue "+ing)
 		if state, staged, op := e.claim(ing); state != "paused" || !staged || op != "running" {
 			t.Errorf("claim %s (staged %v), operation %s; want paused, staged, running", state, staged, op)
 		}
@@ -226,7 +226,7 @@ func TestImports(t *testing.T) {
 		e.f.want(e.fragment("moved"), 0, "saved in draft")
 		r = e.run("import", "continue", ing)
 		e.f.want(r, 4, "precondition-failed", "The draft changed after this import started, so the import was not applied and its claim is abandoned.",
-			"bronzewardctl import start --machine '"+e.s.machine+"' --draft '"+e.s.draft+"'")
+			"bronzewardctl --context 'human' import start --machine '"+e.s.machine+"' --draft '"+e.s.draft+"'")
 		if state, staged, op := e.claim(ing); state != "abandoned" || staged || op != "failed" {
 			t.Errorf("claim %s (staged %v), operation %s; want abandoned, cleared, failed", state, staged, op)
 		}
@@ -260,7 +260,7 @@ func TestImports(t *testing.T) {
 				t.Fatal(err)
 			}
 			e.f.want(r, 3, "import "+ing+": its claim is "+c.state+" and its lease lapsed", "still runs: the outcome is unknown",
-				"bronzewardctl import status "+ing, "bronzewardctl import takeover "+ing, "bronzewardctl import abandon "+ing)
+				"bronzewardctl --context 'human' import status "+ing, "bronzewardctl --context 'human' import takeover "+ing, "bronzewardctl --context 'human' import abandon "+ing)
 			if strings.Contains(r.err, "not applied") {
 				t.Errorf("%s: the outcome was reported as not applied", c.verb)
 			}
@@ -329,7 +329,7 @@ func importDraftCommitDelay(t *testing.T) {
 	go func() { done <- e.run("import", "continue", ing) }()
 	r = <-done
 	e.f.want(r, 3, "import "+ing+": its claim is held and its lease lapsed", "still runs: the outcome is unknown",
-		"bronzewardctl import status "+ing)
+		"bronzewardctl --context 'human' import status "+ing)
 	if strings.Contains(r.err, "not applied") {
 		t.Error("the outcome was reported as not applied")
 	}
@@ -367,7 +367,7 @@ func importExpiry(t *testing.T) {
 		}
 	}
 	e.f.want(e.run("import", "status", ing), 0, "Ended: abandoned. Import again:",
-		"bronzewardctl import start --machine '"+e.s.machine+"' --draft '"+e.s.draft+"'")
+		"bronzewardctl --context 'human' import start --machine '"+e.s.machine+"' --draft '"+e.s.draft+"'")
 	e.f.want(e.run("import", "continue", ing), 1, "the ingestion has ended")
 }
 

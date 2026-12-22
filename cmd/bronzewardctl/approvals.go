@@ -94,7 +94,7 @@ func (e *env) approve(args []string) error {
 			prediction = e.predict(c, &p)
 			return nil
 		}); change != "" {
-			return fmt.Errorf("%s while the plan was read; nothing is shown and nothing was sent. Approve it again with: approve %s", change, client.ShellWord(p.Id))
+			return fmt.Errorf("%s while the plan was read; nothing is shown and nothing was sent. Approve it again with: %s", change, e.next("approve "+client.ShellWord(p.Id)))
 		}
 		tw := tabwriter.NewWriter(e.err, 0, 0, 2, ' ', tabwriter.StripEscape) // as output.go's, for planView's verbatim diff lines
 		printLines(tw, view)
@@ -125,12 +125,12 @@ func (e *env) approve(args []string) error {
 		if p.Operation == "adopt" {
 			return append(lines, sf("The controller records the adoption without sending anything; Applied becomes %s (adoption) once it does.", p.Release)), nil
 		}
-		return append(lines, "Nothing is sent until a warden starts the apply: bronzewardctl plan apply "+client.ShellWord(plan)), nil
+		return append(lines, "Nothing is sent until a warden starts the apply: "+e.next("plan apply "+client.ShellWord(plan))), nil
 	})
 }
 
 // startHint begins plan show's line naming plan apply, which plan apply's own display leaves out.
-const startHint = "Start it with: bronzewardctl plan apply "
+const startHint = "Start it with: "
 
 // planApply starts the apply of a plan a person approved (POST /plans/{id}/apply-starts, warden,
 // human only, normal start only). The plan display goes to standard error with the question, and only
@@ -192,7 +192,7 @@ func (e *env) planApply(args []string) error {
 			view = slices.DeleteFunc(e.planView(c, &p), func(l string) bool { return strings.HasPrefix(l, startHint) })
 			return nil
 		}); change != "" {
-			return fmt.Errorf("%s while the plan was read; nothing is shown and nothing was sent. Start it again with: %s", change, planApplyAgain(p.Id, win))
+			return fmt.Errorf("%s while the plan was read; nothing is shown and nothing was sent. Start it again with: %s", change, planApplyAgain(c.Context, p.Id, win))
 		}
 		tw := tabwriter.NewWriter(e.err, 0, 0, 2, ' ', tabwriter.StripEscape)
 		printLines(tw, view)
@@ -386,7 +386,7 @@ func (e *env) approvalCmd(args []string) error {
 		if a.Epoch != current {
 			fmt.Fprintln(w, "From before the last recovery entry: it authorizes nothing.")
 		}
-		fmt.Fprintln(w, "Whether it was revoked, and the plan's state: bronzewardctl plan show "+client.ShellWord(a.Plan))
+		fmt.Fprintln(w, "Whether it was revoked, and the plan's state: "+e.next("plan show "+client.ShellWord(a.Plan)))
 	})
 }
 
@@ -458,8 +458,8 @@ func (e *env) approvalRevoke(args []string) error {
 		// A restore between the answer and the read can undo the revocation, so the read says what
 		// it ended only from the answer's epoch (client-contracts.md section 8.5).
 		if _, change := snapshot(c, r, func() []string { err = getJSON(c, "/plans/"+url.PathEscape(x.Plan), &p); return nil }); change != "" {
-			return append(lines, sf("%s after the revocation was recorded, so whether it still stands is not known. Read the plan with: plan show ", change)+
-				client.ShellWord(x.Plan), revokeLimits), nil
+			return append(lines, sf("%s after the revocation was recorded, so whether it still stands is not known. Read the plan with: ", change)+
+				e.next("plan show "+client.ShellWord(x.Plan)), revokeLimits), nil
 		}
 		if err != nil {
 			return append(lines, sf("The plan %s cannot be read: %v", x.Plan, err), revokeLimits), nil
@@ -470,7 +470,7 @@ func (e *env) approvalRevoke(args []string) error {
 		case "committed":
 			op := or(p.CommittedOperation, "?")
 			return append(lines, sf("The plan %s stays committed to operation %s. ", p.Id, op)+revokeLimits,
-				"Follow it with: bronzewardctl operation watch "+client.ShellWord(op)), nil
+				"Follow it with: "+e.next("operation watch "+client.ShellWord(op))), nil
 		}
 		return append(lines, sf("The plan %s is %s, with approval %s. ", p.Id, p.State, or(p.Approval, "none"))+revokeLimits), nil
 	})

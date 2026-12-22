@@ -273,7 +273,7 @@ func TestDrift(t *testing.T) {
 	// With no open drift record there is nothing to revert: nothing is sent, and the refusal names plan create.
 	before := f.actCount()
 	f.want(e.ctl(append(publisher, "drift", "revert", m)...), 2, "machine "+m+" has no open drift record; nothing was sent.",
-		"bronzewardctl plan create --release '"+e.rel+"' --machine '"+m+"' --operation 'apply-config'")
+		"bronzewardctl --context 'publisher' plan create --release '"+e.rel+"' --machine '"+m+"' --operation 'apply-config'")
 	if n := f.actCount(); n != before {
 		t.Errorf("%d acts recorded by a refused revert", n-before)
 	}
@@ -297,7 +297,7 @@ func TestDrift(t *testing.T) {
 	r := step("", with(publisher, "drift", "revert", m)...)
 	revert := planID.FindString(r.out)
 	f.want(r, 0, "Plan "+revert, fmt.Sprintf("Revert of drift record %d to Desired %s.", opened, e.rel),
-		"Approving it approves an unseen overwrite", "The machine is frozen: the plan cannot commit until a warden approves it, starts its apply and, separately, unfreezes the machine: bronzewardctl machine unfreeze '"+m+"' --reason <text>")
+		"Approving it approves an unseen overwrite", "The machine is frozen: the plan cannot commit until a warden approves it, starts its apply and, separately, unfreezes the machine: bronzewardctl --context 'publisher' machine unfreeze '"+m+"' --reason <text>")
 	var bound int64
 	var operation string
 	if err := f.db.QueryRow(`SELECT drift_record, kind FROM plan WHERE id = $1`, revert).Scan(&bound, &operation); err != nil || bound != opened || operation != "apply-config" {
@@ -305,7 +305,7 @@ func TestDrift(t *testing.T) {
 	}
 	f.want(step("", with(approver, "machine", "unfreeze", m, "--reason", "BWSYNTH: decided to revert")...), 0, "Unfrozen.")
 	f.want(step("y\n", with(approver, "approve", revert)...), 0, "which no reviewer has seen",
-		"Nothing is sent until a warden starts the apply: bronzewardctl plan apply '"+revert+"'")
+		"Nothing is sent until a warden starts the apply: bronzewardctl --context 'approver' plan apply '"+revert+"'")
 	f.want(step("y\n", with(approver, "plan", "apply", revert)...), 0, "Apply started (approval apr_")
 	e.until(t, "committed", `SELECT state FROM plan_state WHERE plan = $1`, revert)
 	if got := e.closedAs(t, opened); got != "reverted" {
@@ -333,7 +333,7 @@ func TestDrift(t *testing.T) {
 	adopt := planID.FindString(r.out)
 	f.want(r, 0, "Step 1/3  import (drift-adoption) of machine "+m+" into draft "+draft, "Step 2/3  publish draft "+draft,
 		"Step 3/3  plan an adoption of release rel_", fmt.Sprintf("This plan binds drift record %d.", opened),
-		"drift adopt never approves: a warden runs bronzewardctl approve '"+adopt+"'")
+		"drift adopt never approves: a warden runs bronzewardctl --context 'human' approve '"+adopt+"'")
 	if state, approval := e.planState(t, adopt); state != "proposed" || approval != "" {
 		t.Errorf("the adopt plan is %s with approval %q after drift adopt, want proposed with none", state, approval)
 	}

@@ -103,8 +103,8 @@ func (v *draftView) headsOf(k sharedKind) ([]sourceHead, error) {
 		return nil, err
 	}
 	if v.first != "" && listed != "" && listed != v.first {
-		return nil, ef("the epoch changed from %s to %s while the pins were read, so nothing was sent; read the draft again with: bronzewardctl draft show %s",
-			client.ShellWord(v.first), client.ShellWord(listed), client.ShellWord(v.d.Id))
+		return nil, ef("the epoch changed from %s to %s while the pins were read, so nothing was sent; read the draft again with: %s",
+			client.ShellWord(v.first), client.ShellWord(listed), v.c.Context.Command("draft show "+client.ShellWord(v.d.Id)))
 	}
 	v.heads[k.name] = h
 	return h, nil

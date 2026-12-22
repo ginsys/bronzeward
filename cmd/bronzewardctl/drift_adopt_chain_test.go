@@ -192,7 +192,7 @@ func TestDriftAdoptSendsItsPlanWhenTheEpochHolds(t *testing.T) {
 	if got := f.plan.took(); code != 0 || len(got) != 1 || !strings.Contains(got[0], `"operation":"adopt"`) || !strings.Contains(got[0], `"releaseId":"rel_BWSYNTH"`) {
 		t.Errorf("exit %d, plan sent %q, stdout %q, stderr %q; want exit 0 and one adopt plan of rel_BWSYNTH", code, got, out, errOut)
 	}
-	if !strings.Contains(out, "drift adopt never approves: a warden runs bronzewardctl approve 'pln_BWSYNTH'") {
+	if !strings.Contains(out, "drift adopt never approves: a warden runs bronzewardctl --context 'lab' approve 'pln_BWSYNTH'") {
 		t.Errorf("stdout %q does not give the adoption guidance", out)
 	}
 	if got := savedEpoch(t); got != "ep_BWSYNTH-1" {

@@ -87,7 +87,7 @@ func (e *env) publishDraftOn(c *client.Client, bind *epochBind, d string, rp *cl
 		}
 		lines := []string{fmt.Sprintf("Publishing draft %s revision %s (operation %s).", d, rev, pr(op.Id))}
 		if noWait {
-			lines = append(lines, "Nothing has been sent to any machine. Follow it with: bronzewardctl operation show "+pr(op.Id))
+			lines = append(lines, "Nothing has been sent to any machine. Follow it with: "+e.next("operation show "+pr(op.Id)))
 		}
 		return lines, nil
 	})
@@ -95,7 +95,7 @@ func (e *env) publishDraftOn(c *client.Client, bind *epochBind, d string, rp *cl
 	case err != nil:
 		return "", err
 	case op.Id == "":
-		return "", fmt.Errorf("%s: the publication was accepted without naming its operation; find it with: bronzewardctl operation list --kind publish", c.Context.Where())
+		return "", fmt.Errorf("%s: the publication was accepted without naming its operation; find it with: %s", c.Context.Where(), e.next("operation list --kind publish"))
 	case noWait:
 		return "", nil
 	}
@@ -105,7 +105,7 @@ func (e *env) publishDraftOn(c *client.Client, bind *epochBind, d string, rp *cl
 	})
 	// No operation was read, so the state is not known: the error says so and names the read.
 	if o == nil {
-		return "", noOperation(op.Id, err)
+		return "", noOperation(c.Context, op.Id, err)
 	}
 	// The operation's end decides the exit; a failed read of the events after it is reported beside.
 	if err != nil {
@@ -116,7 +116,7 @@ func (e *env) publishDraftOn(c *client.Client, bind *epochBind, d string, rp *cl
 		return "", rerr
 	}
 	if o.State != "succeeded" {
-		return "", operationFailed{fmt.Errorf("%s: publication operation %s %s: %s; nothing was sent to any machine%s", c.Context.Where(), pr(o.Id), pr(o.State), pr(compact(o.Error)), publishNext(o.Error))}
+		return "", operationFailed{fmt.Errorf("%s: publication operation %s %s: %s; nothing was sent to any machine%s", c.Context.Where(), pr(o.Id), pr(o.State), pr(compact(o.Error)), publishNext(c.Context, o.Error))}
 	}
 	keep(e, c, d, "")
 	var res apitypes.PublishResult
@@ -132,7 +132,7 @@ func (e *env) publishDraftOn(c *client.Client, bind *epochBind, d string, rp *cl
 // publishNext is the table row's next step for the code a failed publication carries
 // (client-contracts.md §8.2): recovery-mode-entered, which entering recovery mode gives a publish job,
 // and the refusals about a shared fragment or profile have one the CLI words; another code has none.
-func publishNext(opErr any) string {
+func publishNext(x *client.Context, opErr any) string {
 	var doc map[string]any
 	_ = json.Unmarshal([]byte(compact(opErr)), &doc)
 	typ, _ := doc["type"].(string)
@@ -140,7 +140,7 @@ func publishNext(opErr any) string {
 	if code == "recovery-mode-entered" {
 		return ". Wait for the recovery to finish, then publish again."
 	}
-	if next := client.SharedNext(code, doc); next != "" {
+	if next := client.SharedNext(x, code, doc); next != "" {
 		return ". Next: " + next
 	}
 	return ""
@@ -196,9 +196,9 @@ func (e *env) nextSteps(c *client.Client, release string) ([]string, error) {
 			}
 			return []string{
 				sf("Publication succeeded: release %s was published for %s. Nothing has been sent to any machine.", pr(e.ref("release", rel.Id)), machines),
-				sf("  %s while the machines were read, so no next step is shown. Read them again with: release show %s",
-					change, client.ShellWord(rel.Id)),
-				"Review a machine's rendered configuration: bronzewardctl release review " + pr(rel.Id) + " <machine>"}, nil
+				sf("  %s while the machines were read, so no next step is shown. Read them again with: %s",
+					change, e.next("release show "+client.ShellWord(rel.Id))),
+				"Review a machine's rendered configuration: " + e.next("release review "+pr(rel.Id)+" <machine>")}, nil
 		}
 		switch {
 		case err != nil:
@@ -211,10 +211,10 @@ func (e *env) nextSteps(c *client.Client, release string) ([]string, error) {
 			lines = append(lines, fmt.Sprintf("  %s has Desired release %s, not this one: plan nothing for it from this release.", pr(m.Machine), pr(*x.Desired)))
 		case x.Applied == nil:
 			lines = append(lines, fmt.Sprintf("  %s has no Applied release: adopt it with an adopt plan:", pr(m.Machine)),
-				"    "+createLine(rel.Id, m.Machine, "adopt"))
+				"    "+createLine(c.Context, rel.Id, m.Machine, "adopt"))
 		default:
 			lines = append(lines, fmt.Sprintf("  %s has Applied release %s: plan an apply-config:", pr(m.Machine), pr(x.Applied.Release)),
-				"    "+createLine(rel.Id, m.Machine, "apply-config"))
+				"    "+createLine(c.Context, rel.Id, m.Machine, "apply-config"))
 		}
 	}
 	lines[0] = fmt.Sprintf("Publication succeeded: release %s is now Desired for %s. Nothing has been sent to any machine.", pr(e.ref("release", rel.Id)), machines)
@@ -222,7 +222,7 @@ func (e *env) nextSteps(c *client.Client, release string) ([]string, error) {
 		lines[0] = fmt.Sprintf("Publication succeeded: release %s was published for %s, but it is no longer Desired for %d of them. Nothing has been sent to any machine.",
 			pr(e.ref("release", rel.Id)), machines, replaced)
 	}
-	return append(lines, "Review a machine's rendered configuration: bronzewardctl release review "+pr(rel.Id)+" <machine>"), nil
+	return append(lines, "Review a machine's rendered configuration: "+e.next("release review "+pr(rel.Id)+" <machine>")), nil
 }
 
 // releaseReview prints a machine's review of a release (GET /releases/{id}/machines/{m}/review,

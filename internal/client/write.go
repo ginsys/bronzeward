@@ -348,20 +348,20 @@ func (c *Client) Send(w *Write) (r *Response, err error) {
 		if w.IfMatch, err = ETag(c.Context, w.Draft); err != nil {
 			return nil, c.Context.fail(fmt.Errorf("reading the kept ETag of %s: %w", printable(w.Draft), err))
 		} else if w.IfMatch == "" {
-			return nil, NotSent{c.Context.fail(fmt.Errorf("%s not sent: no ETag of draft %s is kept for this context at its current epoch. Read the draft first: bronzewardctl --context %s draft show %s",
-				route, printable(w.Draft), ShellWord(c.Context.Name), ShellWord(w.Draft)))}
+			return nil, NotSent{c.Context.fail(fmt.Errorf("%s not sent: no ETag of draft %s is kept for this context at its current epoch. Read the draft first: %s",
+				route, printable(w.Draft), c.Context.Command("draft show "+ShellWord(w.Draft))))}
 		}
 	}
 	if w.Repeat == nil && !w.Entry {
 		// The last epoch seen before the first send, the context-use read's included (§8.4 item 3).
 		ref = c.Context.LastEpoch
 		if w.Reads != "" && ref != "" && ref != w.Reads {
-			return nil, NotSent{c.Context.fail(fmt.Errorf("%s not sent: the epoch changed from %s to %s after the request was built from reads of the earlier one. Nothing was sent. Read again with: bronzewardctl --context %s %s, then run this command again",
-				route, ShellWord(w.Reads), ShellWord(ref), ShellWord(c.Context.Name), w.Check))}
+			return nil, NotSent{c.Context.fail(fmt.Errorf("%s not sent: the epoch changed from %s to %s after the request was built from reads of the earlier one. Nothing was sent. Read again with: %s, then run this command again",
+				route, ShellWord(w.Reads), ShellWord(ref), c.Context.Command(w.Check)))}
 		}
 		if w.counted && c.moves != w.readMoves {
-			return nil, NotSent{c.Context.fail(fmt.Errorf("%s not sent: the epoch changed after the request was built from reads of %s, though the last read shows %s as at those reads. Nothing was sent. Read again with: bronzewardctl --context %s %s, then run this command again",
-				route, ShellWord(w.Reads), ShellWord(ref), ShellWord(c.Context.Name), w.Check))}
+			return nil, NotSent{c.Context.fail(fmt.Errorf("%s not sent: the epoch changed after the request was built from reads of %s, though the last read shows %s as at those reads. Nothing was sent. Read again with: %s, then run this command again",
+				route, ShellWord(w.Reads), ShellWord(ref), c.Context.Command(w.Check)))}
 		}
 	}
 	if ref == "" && !w.Entry {
@@ -377,12 +377,12 @@ func (c *Client) Send(w *Write) (r *Response, err error) {
 			return nil, err
 		}
 		if now != w.confirmed {
-			return nil, NotSent{c.Context.fail(fmt.Errorf("%s not sent: you confirmed as %s and this context is now signed in as %s (to send it as yourself, first sign in again with: bronzewardctl --context %s login)",
-				route, printable(w.confirmed), printable(now), ShellWord(c.Context.Name)))}
+			return nil, NotSent{c.Context.fail(fmt.Errorf("%s not sent: you confirmed as %s and this context is now signed in as %s (to send it as yourself, first sign in again with: %s)",
+				route, printable(w.confirmed), printable(now), c.Context.Command("login")))}
 		}
 	}
 	u := &Unknown{Key: key, Route: route, Where: c.Context.Where(), Principal: who, Epoch: ref, IfMatch: w.IfMatch, Command: w.Command, Again: w.Again, CarryOn: w.CarryOn, Entry: w.Entry,
-		Check: "bronzewardctl --context " + ShellWord(c.Context.Name) + " " + w.Check}
+		Check: c.Context.Command(w.Check)}
 	// A T10 repeat exists because an earlier process's attempt was ambiguous (§8.4 item 4).
 	ambiguous, renewed := w.Repeat != nil, false
 	var last error
@@ -471,12 +471,12 @@ func (c *Client) Send(w *Write) (r *Response, err error) {
 			// aside, since only an earlier attempt of this one can make it ambiguous (§8.4 item 3; REC-02).
 			// A refusal shows the epoch; an unknown-outcome block prints none for the entry (REC-04 (a)).
 			if ambiguous {
-				last = fmt.Errorf("%w\nAnother recovery entry committed first; this one recorded nothing. Read it with: recovery status.", a.err)
+				last = fmt.Errorf("%w\nAnother recovery entry committed first; this one recorded nothing. Read it with: %s.", a.err, c.Context.Command("recovery status"))
 			} else if ep, _ := p.Doc["epoch"].(string); ep != "" {
-				last = fmt.Errorf("%w\nAnother recovery entry committed first (epoch %s); this one recorded nothing. Read it with: recovery status.",
-					a.err, printable(ep))
+				last = fmt.Errorf("%w\nAnother recovery entry committed first (epoch %s); this one recorded nothing. Read it with: %s.",
+					a.err, printable(ep), c.Context.Command("recovery status"))
 			} else {
-				last = fmt.Errorf("%w\nAnother recovery entry committed first; this one recorded nothing. Read it with: recovery status.", a.err)
+				last = fmt.Errorf("%w\nAnother recovery entry committed first; this one recorded nothing. Read it with: %s.", a.err, c.Context.Command("recovery status"))
 			}
 			return nil, c.after(ambiguous, w, u, last)
 		case a.r != nil:
@@ -672,7 +672,7 @@ func (c *Client) moved(w *Write, err error) error {
 	}
 	return &Blocked{err, []string{
 		fmt.Sprintf("The draft changed since you last read it (you saw revision %s, it is now revision %s). Nothing was saved. Review the change before writing again:", DraftRevision(w.IfMatch), now),
-		fmt.Sprintf("  bronzewardctl --context %s draft show %s", ShellWord(c.Context.Name), ShellWord(w.Draft))}}
+		"  " + c.Context.Command("draft show "+ShellWord(w.Draft))}}
 }
 
 // DraftRevision is the draft revision a draft's ETag names: the server writes "<revision>-<token>"

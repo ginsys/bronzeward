@@ -151,6 +151,15 @@ func (x *Context) Where() string { return printable(x.Name + " (" + x.Server + "
 
 func (x *Context) fail(err error) error { return fmt.Errorf("%s: %w", x.Where(), err) }
 
+// Command is a command printed for a person to run next: it names the context, so that it reaches the
+// same server whatever context is current by then. With no context it names none.
+func (x *Context) Command(rest string) string {
+	if x == nil || x.Name == "" {
+		return "bronzewardctl " + rest
+	}
+	return "bronzewardctl --context " + ShellWord(x.Name) + " " + rest
+}
+
 // Live checks a new context's server: GET /livez must answer 204 (§5 item 5). It sends no
 // credential and shows only that something answers.
 func Live(x *Context, verbose io.Writer) error { return LiveContext(context.Background(), x, verbose) }
@@ -416,7 +425,7 @@ func (c *Client) problem(route string, r *http.Response, body []byte) *Problem {
 	if t, _ := doc["type"].(string); !strings.HasPrefix(t, problemPrefix) {
 		return nil
 	}
-	p := &Problem{Status: r.StatusCode, Doc: doc, Route: route, Where: c.Context.Where(), Subject: c.Subject()}
+	p := &Problem{Status: r.StatusCode, Doc: doc, Route: route, Where: c.Context.Where(), Context: c.Context, Subject: c.Subject()}
 	c.signedIn(p)
 	// Any answer 409 recovery-mode-active without a scope member is a recovery start before its
 	// entry (§8.5 item 1).

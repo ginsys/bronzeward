@@ -519,7 +519,7 @@ func (e *env) ruleShow(args []string) error {
 		if e.output == "table" {
 			var change string
 			if lines, change = snapshot(c, r, func() []string { return ruleLines(e.newRuleNames(c, c.GetOnce), &v[0]) }); change != "" {
-				return ef("%s while the rule was read; nothing is shown. Read it again with: rule show %s", change, client.ShellWord(pos[0]))
+				return ef("%s while the rule was read; nothing is shown. Read it again with: %s", change, c.Context.Command("rule show "+client.ShellWord(pos[0])))
 			}
 		}
 		return e.emit(r.Body, func(w *tabwriter.Writer) {

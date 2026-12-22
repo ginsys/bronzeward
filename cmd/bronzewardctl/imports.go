@@ -203,7 +203,7 @@ func (e *env) ingest(name, kind string, args []string) (*client.Client, accepted
 			lines := []string{sf("Import %s started (operation %s). Staging: %s. Review: %s.", a.Ingestion, a.Operation, staging,
 				map[bool]string{true: "requested", false: "not requested"}[review])}
 			if noWait {
-				lines = append(lines, "Follow it with: bronzewardctl import status "+pr(a.Ingestion))
+				lines = append(lines, "Follow it with: "+e.next("import status "+pr(a.Ingestion)))
 			}
 			return lines, err
 		})
@@ -246,7 +246,7 @@ func (e *env) importResume(verb string, args []string) error {
 				err := json.Unmarshal(r.Body, &a)
 				lines := []string{sf("%s import %s (operation %s).", done, a.Ingestion, a.Operation)}
 				if noWait {
-					lines = append(lines, "Follow it with: bronzewardctl import status "+pr(a.Ingestion))
+					lines = append(lines, "Follow it with: "+e.next("import status "+pr(a.Ingestion)))
 				}
 				return lines, err
 			})
@@ -337,7 +337,7 @@ func (e *env) importStatus(args []string) error {
 		tf(w, "Machine\t%s\tdraft %s, operation %s\n", or(b.Machine, "-"), e.ref("draft", b.Draft), or(e.refp("operation", b.Operation), "-"))
 		tf(w, "Owner generation\t%d\treview %s\n", b.OwnerGeneration, or(b.Review, "not requested"))
 		tf(w, "Lease\t%s\texpires %s\n", lease(b), when(b.ExpiresAt))
-		for _, l := range allowed(b) {
+		for _, l := range allowed(e.sel, b) {
 			fmt.Fprintln(w, l)
 		}
 	})
@@ -355,15 +355,15 @@ func lease(b *apitypes.IngestionBody) string {
 }
 
 // allowed is what an ingestion's state allows, as commands to run.
-func allowed(b *apitypes.IngestionBody) []string {
-	cmd := func(verb string) string { return "  bronzewardctl import " + verb + " " + pr(b.Id) }
+func allowed(x *client.Context, b *apitypes.IngestionBody) []string {
+	cmd := func(verb string) string { return "  " + x.Command("import "+verb+" "+pr(b.Id)) }
 	switch b.State {
 	case "paused":
 		return []string{"Paused for review. Review it, continue it, or abandon it:", cmd("review"), cmd("continue"), cmd("abandon")}
 	case "held", "resumed":
 		switch {
 		case b.Mode != "encrypted" && time.Now().After(b.LeaseUntil):
-			return append([]string{"Its run stopped renewing the lease. Transient staging cannot be taken over: abandon it and import again:", cmd("abandon")}, restart(b)...)
+			return append([]string{"Its run stopped renewing the lease. Transient staging cannot be taken over: abandon it and import again:", cmd("abandon")}, restart(x, b)...)
 		case b.Mode != "encrypted":
 			return []string{"Its run holds the claim. Transient staging cannot be taken over; it can be abandoned now:", cmd("abandon")}
 		case time.Now().After(b.LeaseUntil):
@@ -373,13 +373,13 @@ func allowed(b *apitypes.IngestionBody) []string {
 	case "released":
 		return []string{"Released into draft " + pr(b.Draft) + ". Nothing is left to do."}
 	}
-	return append([]string{"Ended: " + pr(b.State) + ". Import again:"}, restart(b)...)
+	return append([]string{"Ended: " + pr(b.State) + ". Import again:"}, restart(x, b)...)
 }
 
 // restart is the command that imports the ingestion's machine into its draft again, with its
 // staging and review. The ingestion does not show its source or marks, so a note asks for them.
-func restart(b *apitypes.IngestionBody) []string {
-	cmd := "  bronzewardctl import start --machine " + client.ShellWord(or(b.Machine, "<machine>")) + " --draft " + client.ShellWord(b.Draft)
+func restart(x *client.Context, b *apitypes.IngestionBody) []string {
+	cmd := "  " + x.Command("import start --machine "+client.ShellWord(or(b.Machine, "<machine>"))+" --draft "+client.ShellWord(b.Draft))
 	if b.Mode == "transient" {
 		cmd += " --staging transient"
 	}
@@ -398,7 +398,7 @@ func restart(b *apitypes.IngestionBody) []string {
 // one after the marked event at the 202's generation, and markOutcome reports it.
 func (e *env) follow(c *client.Client, a accepted, before int) (err error) {
 	if a.Ingestion == "" || a.Operation == "" {
-		return fmt.Errorf("%s: the server accepted the import without naming its ingestion and operation; find it with: bronzewardctl import status --state held", c.Context.Where())
+		return fmt.Errorf("%s: the server accepted the import without naming its ingestion and operation; find it with: %s", c.Context.Where(), c.Context.Command("import status --state held"))
 	}
 	defer func() { err = joinSave(err, c.Save()) }()
 	b, err := readIngestion(c, a.Ingestion)
@@ -504,7 +504,7 @@ func (e *env) follow(c *client.Client, a accepted, before int) (err error) {
 	})
 	// No operation was read, so the state is not known: the error says so and names the read.
 	if o == nil {
-		return noOperation(a.Operation, err)
+		return noOperation(e.sel, a.Operation, err)
 	}
 	// A terminal operation decides the exit; a failed read of the events after it is reported beside.
 	if err != nil {
@@ -523,7 +523,7 @@ func (e *env) follow(c *client.Client, a accepted, before int) (err error) {
 		return e.ended(c, b, o)
 	case s.how == "paused":
 		return e.say(append([]string{sf("Paused for review (generation %d, expires %s).", gen, when(b.ExpiresAt)),
-			"Review it, then continue it, or abandon it:"}, remedies(b.Id, "review", "continue", "abandon")...)...)
+			"Review it, then continue it, or abandon it:"}, remedies(c.Context, b.Id, "review", "continue", "abandon")...)...)
 	case s.how == "resume-failed":
 		return resumeFailed(c, b, "import "+b.Id, s.code)
 	}
@@ -534,7 +534,7 @@ func (e *env) follow(c *client.Client, a accepted, before int) (err error) {
 func resumeFailed(c *client.Client, b *apitypes.IngestionBody, what, code string) error {
 	return &client.Blocked{Err: resumeFailedErr{fmt.Errorf("%s: %s was not applied: its staged input could not be decrypted (resume-failed, %s). "+
 		"The claim stays held until its lease lapses. Read its lease with the first command; once it lapsed, take it over, or abandon it now:",
-		c.Context.Where(), pr(what), pr(or(&code, "no code"))), b.Id}, More: remedies(b.Id, "status", "takeover", "abandon")}
+		c.Context.Where(), pr(what), pr(or(&code, "no code"))), b.Id}, More: remedies(c.Context, b.Id, "status", "takeover", "abandon")}
 }
 
 // lapsed reports what, whose claim's lease lapsed while its operation runs, as unknown: exit 3.
@@ -545,14 +545,14 @@ func lapsed(c *client.Client, b *apitypes.IngestionBody, o *apitypes.OperationBo
 	}
 	return &client.Blocked{Err: outcomeUnknown{fmt.Errorf("%s: %s: its claim is %s and its lease lapsed %s, while operation %s still runs: the outcome is unknown. "+
 		"Read it again later, %s:",
-		c.Context.Where(), pr(what), b.State, ago(b.LeaseUntil), o.Id, act)}, More: remedies(b.Id, verbs...)}
+		c.Context.Where(), pr(what), b.State, ago(b.LeaseUntil), o.Id, act)}, More: remedies(c.Context, b.Id, verbs...)}
 }
 
 // remedies are the lines `bronzewardctl import <verb> <id>`, one per verb, of an error's remedy.
-func remedies(id string, verbs ...string) []string {
+func remedies(x *client.Context, id string, verbs ...string) []string {
 	lines := make([]string, len(verbs))
 	for i, v := range verbs {
-		lines[i] = "  bronzewardctl import " + v + " " + pr(id)
+		lines[i] = "  " + x.Command("import "+v+" "+pr(id))
 	}
 	return lines
 }
@@ -595,10 +595,10 @@ func (e *env) ended(c *client.Client, b *apitypes.IngestionBody, o *apitypes.Ope
 		switch strings.TrimPrefix(p.Type, "urn:bronzeward:problem:") {
 		case "precondition-failed":
 			why += " The draft changed after this import started, so the import was not applied and its claim is abandoned. Read the draft's current revision, which keeps its ETag, then import again:"
-			more = append([]string{"  bronzewardctl --context " + client.ShellWord(c.Context.Name) + " draft show " + client.ShellWord(b.Draft)}, restart(b)...)
+			more = append([]string{"  " + c.Context.Command("draft show "+client.ShellWord(b.Draft))}, restart(c.Context, b)...)
 		case "ingestion-abandoned":
 			why += " The ingestion was abandoned, so nothing of it reached the draft. Import again:"
-			more = restart(b)
+			more = restart(c.Context, b)
 		// The next step of the other codes a failed operation carries is the row's, as the web client's
 		// table words it (client-contracts.md §8.2; the two clients cannot share one file).
 		case "machine-identity-mismatch":
@@ -626,14 +626,14 @@ func (e *env) ended(c *client.Client, b *apitypes.IngestionBody, o *apitypes.Ope
 		// over a draft edit this client never read. An ETag kept from before the import is stale too.
 		keep(e, c, res.Draft, "")
 		return e.say(sf("This client did not start import %s, so it keeps no ETag of draft %s. Read the draft before writing to it:", b.Id, res.Draft),
-			"  bronzewardctl --context "+client.ShellWord(c.Context.Name)+" draft show "+client.ShellWord(res.Draft))
+			"  "+c.Context.Command("draft show "+client.ShellWord(res.Draft)))
 	}
 	epoch := c.Context.LastEpoch
 	r, err := c.Get("/drafts/" + url.PathEscape(res.Draft))
 	if err != nil {
 		return afterEnd{err}
 	}
-	show := []string{"  bronzewardctl --context " + client.ShellWord(c.Context.Name) + " draft show " + client.ShellWord(res.Draft)}
+	show := []string{"  " + c.Context.Command("draft show "+client.ShellWord(res.Draft))}
 	if epoch != "" && c.Context.LastEpoch != epoch {
 		// A restored draft can show the import's revision with other content (client-contracts.md §8.3).
 		return afterEnd{&client.Blocked{Err: fmt.Errorf("%s: the server's epoch changed while draft %s was read again after this import. Its ETag is not kept. Review the draft before writing again:",

@@ -217,10 +217,10 @@ func TestPlanApplyAgainKeepsTheWindow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := planApplyAgain("pln_a", win), "plan apply 'pln_a' '--from' '2026-12-20T01:00:00Z' '--until' '2026-12-20T02:30:00Z'"; got != want {
+	if got, want := planApplyAgain(labContext, "pln_a", win), "bronzewardctl --context 'lab' plan apply 'pln_a' '--from' '2026-12-20T01:00:00Z' '--until' '2026-12-20T02:30:00Z'"; got != want {
 		t.Errorf("with a window %q, want %q", got, want)
 	}
-	if got := planApplyAgain("pln_a", nil); got != "plan apply 'pln_a'" {
+	if got := planApplyAgain(labContext, "pln_a", nil); got != "bronzewardctl --context 'lab' plan apply 'pln_a'" {
 		t.Errorf("with none %q", got)
 	}
 }

@@ -937,7 +937,7 @@ func TestOnboardSettleAfterASaveFailure(t *testing.T) {
 				}
 				return &apitypes.IngestionBody{Id: id, State: c.state}, nil
 			}
-			onboardSettle(m, id, "--context 'lab' ", read)
+			onboardSettle(m, id, &client.Context{Name: "lab"}, read)
 			if m.Import.State != c.want || !strings.HasPrefix(m.Import.Command, c.command) || m.Import.ID != id {
 				t.Errorf("import %+v; want state %q, a command starting %q and id %q", m.Import, c.want, c.command, id)
 			}
@@ -973,22 +973,6 @@ func TestOnboardAdoptsOnlyAConflict(t *testing.T) {
 			if err := json.Unmarshal([]byte(out), &obj); err != nil || len(obj.Machines) == 0 || obj.Machines[0].Add.State == "existing" {
 				t.Errorf("%s: machines %+v (%v); want the first machine not adopted", c.code, obj.Machines, err)
 			}
-		}
-	}
-}
-
-// TestQualifyNamesTheContextOnce: a command that already names --context is left alone, and so are an
-// empty prefix and an empty command.
-func TestQualifyNamesTheContextOnce(t *testing.T) {
-	const ctx = "--context 'lab' "
-	for _, c := range []struct{ ctx, cmd, want string }{
-		{ctx, "bronzewardctl import status 'i'", "bronzewardctl --context 'lab' import status 'i'"},
-		{ctx, "bronzewardctl --context 'lab' import status 'i'", "bronzewardctl --context 'lab' import status 'i'"},
-		{"", "bronzewardctl import status 'i'", "bronzewardctl import status 'i'"},
-		{ctx, "", ""},
-	} {
-		if got := qualify(c.ctx, c.cmd); got != c.want {
-			t.Errorf("qualify(%q, %q) = %q, want %q", c.ctx, c.cmd, got, c.want)
 		}
 	}
 }

@@ -26,15 +26,15 @@ func operationNext(err error, operation string) error {
 		return err
 	}
 	detail, _ := p.Doc["detail"].(string)
-	op := client.ShellWord(operation)
+	show := p.Context.Command("operation show " + client.ShellWord(operation))
 	switch {
 	case strings.Contains(detail, "owner generation is not"):
 		// The refusal carries no new generation (G10): the operation must be read again.
-		return &client.Blocked{Err: err, More: []string{"The owner generation moved after it was read. Next: operation show " + op + ", then repeat this command."}}
+		return &client.Blocked{Err: err, More: []string{"The owner generation moved after it was read. Next: " + show + ", then repeat this command."}}
 	case strings.Contains(detail, "an attempt is recorded"):
-		return &client.Blocked{Err: err, More: []string{"Next: an operation with an attempt is classified after the normal restart, or its attempts are accounted: operation show " + op + "."}}
+		return &client.Blocked{Err: err, More: []string{"Next: an operation with an attempt is classified after the normal restart, or its attempts are accounted: " + show + "."}}
 	case strings.Contains(detail, "the operation is "):
-		return &client.Blocked{Err: err, More: []string{"Next: operation show " + op + " names its state."}}
+		return &client.Blocked{Err: err, More: []string{"Next: " + show + " names its state."}}
 	}
 	return err
 }
@@ -153,7 +153,7 @@ func (e *env) recoveryTakeover(args []string) error {
 		e.preload(c, x.RequestedBy)
 		return []string{sf("Operation %s taken over (act %s): %s at generation %d.", x.Operation, x.Act, x.State, x.Generation),
 			sf("Recorded by %s (%s).", e.who(x.RequestedBy), x.Role),
-			"Next: recovery account, or recovery resolve if the operation has no attempt."}, err
+			sf("Next: %s, or %s if the operation has no attempt.", c.Context.Command("recovery account"), c.Context.Command("recovery resolve"))}, err
 	})
 	return operationNext(err, operation)
 }
@@ -194,10 +194,10 @@ func (e *env) recoveryResolve(args []string) error {
 			return err
 		}
 		if op.State != "unresolved" {
-			return ef("operation %s is %s: only an unresolved operation is resolved; operation show %s; nothing was sent", operation, op.State, client.ShellWord(operation))
+			return ef("operation %s is %s: only an unresolved operation is resolved; %s; nothing was sent", operation, op.State, c.Context.Command("operation show "+client.ShellWord(operation)))
 		}
 		if len(deref0(op.Attempts)) > 0 {
-			return ef("operation %s has an attempt: it is classified after the normal restart, or its attempts are accounted (recovery account); nothing was sent", operation)
+			return ef("operation %s has an attempt: it is classified after the normal restart, or its attempts are accounted (%s); nothing was sent", operation, c.Context.Command("recovery account"))
 		}
 		// The checks above read the operation, so the send is bound to the epoch and move count of that answer (§8.5).
 		w.ReadsAt(epoch, moves)
@@ -211,7 +211,7 @@ func (e *env) recoveryResolve(args []string) error {
 		e.preload(c, x.ResolvedBy)
 		return []string{sf("Operation %s resolved (act %s): %s.", x.Operation, x.Act, x.State),
 			sf("Recorded by %s (%s). It records no remote outcome.", e.who(x.ResolvedBy), x.Role),
-			"Next: recovery status names the scope's next step."}, err
+			"Next: " + c.Context.Command("recovery status") + " names the scope's next step."}, err
 	})
 	return operationNext(err, operation)
 }

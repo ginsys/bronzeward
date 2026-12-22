@@ -266,7 +266,7 @@ func TestApprovalByRuleShown(t *testing.T) {
 func TestPlanView(t *testing.T) {
 	f := planServer(t)
 	show := []string{"plan", "show", "pln_BWSYNTH"}
-	again := "Create a new plan: bronzewardctl plan create --release 'rel_BWSYNTH' --machine 'mch_a' --operation 'apply-config'"
+	again := "Create a new plan: bronzewardctl --context 'lab' plan create --release 'rel_BWSYNTH' --machine 'mch_a' --operation 'apply-config'"
 	for _, c := range []struct {
 		name string
 		set  func(*planFake)
@@ -284,7 +284,7 @@ func TestPlanView(t *testing.T) {
 			"passed at publication (contract v1.14, machinery v1.14.5, Kubernetes v1.34.1, metal)",
 			"Dry run     not available: no dry run is available for this operation",
 			"Changes shown below: the whole redacted configuration, rel_BWSYNTH-old -> rel_BWSYNTH\n    @@ -1 +1 @@\n    -team: a\n    +team: b\n",
-			"It is not approved and nothing runs until a warden approves, then starts the apply: bronzewardctl approve 'pln_BWSYNTH'",
+			"It is not approved and nothing runs until a warden approves, then starts the apply: bronzewardctl --context 'lab' approve 'pln_BWSYNTH'",
 		}},
 		{"a withheld diff", func(f *planFake) { f.evidence = withheldEvidence }, []string{"Diff withheld: the change cannot be shown (rel_BWSYNTH-old -> rel_BWSYNTH)"}},
 		{"a hidden diff", func(f *planFake) {
@@ -313,16 +313,16 @@ func TestPlanView(t *testing.T) {
 			"Release not applied yet  yes: the release's compiled configuration differs from the node's",
 		}},
 		{"committed", func(f *planFake) { f.op, f.evidence, f.state = "apply-config", diffEvidence, "committed" },
-			[]string{"Committed: operation op_BWSYNTH-apply. Follow it with: bronzewardctl operation watch 'op_BWSYNTH-apply'"}},
+			[]string{"Committed: operation op_BWSYNTH-apply. Follow it with: bronzewardctl --context 'lab' operation watch 'op_BWSYNTH-apply'"}},
 		{"expired", func(f *planFake) { f.state = "expired" }, []string{"Expired: it can no longer be approved or committed. " + again, "ago by this client's clock)"}},
 		{"revoked", func(f *planFake) { f.state = "revoked" }, []string{"Revoked: its approval, the approving identity or the rule that approved it ended, so it cannot be committed. " + again}},
 		{"cancelled", func(f *planFake) { f.state = "cancelled" }, []string{"Cancelled: it cannot be committed. " + again}},
 		{"approved in an earlier epoch", func(f *planFake) { f.state, f.approval, f.approvalEpoch = "approved", "apr_BWSYNTH", "ep_BWSYNTH-1" }, []string{
 			"Approved by h-approver (warden) in epoch ep_BWSYNTH-1. This approval is from before the last recovery entry and authorizes nothing; " +
-				"a warden may approve again: bronzewardctl approve 'pln_BWSYNTH'\n" + again}},
+				"a warden may approve again: bronzewardctl --context 'lab' approve 'pln_BWSYNTH'\n" + again}},
 		{"approved, nothing moved", func(f *planFake) { f.approvalEpoch = "ep_BWSYNTH-2" }, []string{
 			"Approved by h-approver (warden) as apr_BWSYNTH. Not committed",
-			"A change of the machine's baseline revision is served by no read: the controller's refusal shows it on the timeline: bronzewardctl machine timeline 'mch_a'"}},
+			"A change of the machine's baseline revision is served by no read: the controller's refusal shows it on the timeline: bronzewardctl --context 'lab' machine timeline 'mch_a'"}},
 		{"approved, Desired moved", func(f *planFake) { f.desired = "rel_BWSYNTH-new" }, []string{
 			"Predicted stale, by this client's reads: the machine's Desired is now rel_BWSYNTH-new. The controller will refuse its commitment, so it cannot run. " + again}},
 		{"approved, assignment moved and a drift opened", func(f *planFake) { f.desired, f.assignment, f.open = "rel_BWSYNTH", "asr_BWSYNTH-2", "12" }, []string{
@@ -357,8 +357,8 @@ func TestPlanView(t *testing.T) {
 			f.applyWindow = `{"from":"2026-12-21T01:00:00Z","until":"2026-12-21T03:00:00Z","state":"before"}`
 		}, []string{"The rule's window has not opened: the controller commits this plan only from ", "(2026-12-21 01:00 UTC) until ",
 			"(2026-12-21 03:00 UTC) (the window repeats every day). Nobody starts a plan a rule approved. To send it another way, revoke its approval " +
-				"(bronzewardctl approval revoke 'apr_BWSYNTH' --reason <text>) or the rule (bronzewardctl rule revoke 'rul_BWSYNTH' --reason <text>), " +
-				"then make a plan that no rule approves with bronzewardctl apply."}},
+				"(bronzewardctl --context 'lab' approval revoke 'apr_BWSYNTH' --reason <text>) or the rule (bronzewardctl --context 'lab' rule revoke 'rul_BWSYNTH' --reason <text>), " +
+				"then make a plan that no rule approves with bronzewardctl --context 'lab' apply."}},
 		// The approval cannot be read, so the rule's name is not known; the plan's own window still reads, with the approval to revoke.
 		{"approved by a rule, approval unread, window not open", func(f *planFake) {
 			f.state, f.approval, f.approvalEpoch, f.ruled, f.expiresIn = "approved", "apr_BWSYNTH", "ep_BWSYNTH-2", true, 0
@@ -367,7 +367,7 @@ func TestPlanView(t *testing.T) {
 			f.fail = map[string]string{"/approvals/apr_BWSYNTH": "BWSYNTH no approval"}
 			f.planEpoch = "ep_BWSYNTH-2" // made in the current epoch, so its approval is not from an earlier one
 		}, []string{"Approved by apr_BWSYNTH, which cannot be read: ", "The rule's window has not opened: the controller commits this plan only from ",
-			"revoke its approval (bronzewardctl approval revoke 'apr_BWSYNTH' --reason <text>) or the rule that approved it, then make a plan that no rule approves with bronzewardctl apply."}},
+			"revoke its approval (bronzewardctl --context 'lab' approval revoke 'apr_BWSYNTH' --reason <text>) or the rule that approved it, then make a plan that no rule approves with bronzewardctl --context 'lab' apply."}},
 		// Made in an earlier epoch, the plan still carries the window while its approval may authorize nothing: no window is stated.
 		{"approved by a rule, approval unread, plan from an earlier epoch", func(f *planFake) {
 			f.planEpoch = "ep_BWSYNTH-1"
@@ -380,8 +380,8 @@ func TestPlanView(t *testing.T) {
 		{"approved by a rule, no window opens in time", func(f *planFake) {
 			f.applyWindow = `{"from":"2026-12-28T01:00:00Z","until":"2026-12-28T03:00:00Z","state":"closed"}`
 		}, []string{"The rule's next window, from ", "(2026-12-28 01:00 UTC) until ", "(2026-12-28 03:00 UTC), opens too late: this plan or the rule expires first, so it is not committed and will not be. " +
-			"To send it, revoke its approval (bronzewardctl approval revoke 'apr_BWSYNTH' --reason <text>) or the rule (bronzewardctl rule revoke 'rul_BWSYNTH' --reason <text>), " +
-			"then make a plan that no rule approves with bronzewardctl apply, or write a rule with another window and make a new plan."}},
+			"To send it, revoke its approval (bronzewardctl --context 'lab' approval revoke 'apr_BWSYNTH' --reason <text>) or the rule (bronzewardctl --context 'lab' rule revoke 'rul_BWSYNTH' --reason <text>), " +
+			"then make a plan that no rule approves with bronzewardctl --context 'lab' apply, or write a rule with another window and make a new plan."}},
 		{"approved by a rule with no window", func(f *planFake) { f.applyWindow = "" }, []string{"Approved by rule rul_BWSYNTH, written by h-approver as apr_BWSYNTH. Not committed"}},
 	} {
 		f.set(c.set)
@@ -436,7 +436,7 @@ func TestPlanSnapshot(t *testing.T) {
 			f := planServer(t)
 			f.set(moved(c.back))
 			code, out, errOut := runCtl(t, "plan", "show", "pln_BWSYNTH")
-			if code == 0 || out != "" || !strings.Contains(errOut, c.want+" while the plan was read; nothing is shown. Read it again with: plan show 'pln_BWSYNTH'") {
+			if code == 0 || out != "" || !strings.Contains(errOut, c.want+" while the plan was read; nothing is shown. Read it again with: bronzewardctl --context 'lab' plan show 'pln_BWSYNTH'") {
 				t.Errorf("plan show: exit %d, stdout %q, stderr %q; want a failure naming %q", code, out, errOut, c.want)
 			}
 		})
@@ -530,7 +530,7 @@ func TestPlanSnapshot(t *testing.T) {
 		f.set(moved(false))
 		code, out, errOut := runCtl(t, "plan", "create", "--release", "rel_BWSYNTH", "--machine", "mch_a", "--operation", "apply-config")
 		want := "Plan pln_BWSYNTH was created for machine mch_a, operation apply-config.\n" +
-			"  the epoch changed from ep_BWSYNTH-2 to ep_BWSYNTH-3 while the plan was read, so it is not shown. Read it again with: plan show 'pln_BWSYNTH'\n"
+			"  the epoch changed from ep_BWSYNTH-2 to ep_BWSYNTH-3 while the plan was read, so it is not shown. Read it again with: bronzewardctl --context 'lab' plan show 'pln_BWSYNTH'\n"
 		if code != 0 || !strings.Contains(out, want) || strings.Contains(out, "Evidence") {
 			t.Errorf("plan create: exit %d, stdout %q, stderr %q; want %q and no view", code, out, errOut, want)
 		}
@@ -588,9 +588,9 @@ func TestPlanViewEscapes(t *testing.T) {
 		want      []string
 	}{
 		{"committed", map[string]string{"/plans/pln_BWSYNTH": plan("committed", map[string]any{"committedOperation": bad})}, nil,
-			[]string{"bronzewardctl operation watch " + word}},
+			[]string{"bronzewardctl --context 'lab' operation watch " + word}},
 		{"expired", map[string]string{"/plans/pln_BWSYNTH": plan("expired", map[string]any{"operation": bad, "release": bad})}, nil,
-			[]string{"bronzewardctl plan create --release " + word + " --machine 'mch_a' --operation " + word}},
+			[]string{"bronzewardctl --context 'lab' plan create --release " + word + " --machine 'mch_a' --operation " + word}},
 		{"approved, every read hostile", map[string]string{
 			"/plans/pln_BWSYNTH": plan("approved", map[string]any{"approval": bad, "assignmentRevision": bad, "desiredRelease": "rel_BWSYNTH"}),
 			"/machines/mch_a":    machine, "/assignments": assignments, "/approvals/" + bad: approval,
@@ -602,7 +602,7 @@ func TestPlanViewEscapes(t *testing.T) {
 			map[string]string{"/assignments": bad}, []string{"Predicted stale", "the assignment cannot be read"}},
 		{"approved in an earlier epoch", map[string]string{"/plans/pln_BWSYNTH": plan("approved", map[string]any{"approval": bad, "release": bad}),
 			"/approvals/" + bad: approvalIn(bad)}, nil,
-			[]string{"This approval is from before the last recovery entry", "bronzewardctl plan create --release " + word}},
+			[]string{"This approval is from before the last recovery entry", "bronzewardctl --context 'lab' plan create --release " + word}},
 	} {
 		f.set(func(f *planFake) { f.raw, f.fail = c.raw, c.fail })
 		code, out, errOut := runCtl(t, "plan", "show", "pln_BWSYNTH")
@@ -634,7 +634,7 @@ func TestPlanViewEscapes(t *testing.T) {
 	})
 	code, out, errOut := runCtl(t, "plan", "show", "pln_BWSYNTH")
 	clean("plan show", errOut)
-	if code == 0 || out != "" || !strings.Contains(errOut, "Read it again with: plan show "+word) {
+	if code == 0 || out != "" || !strings.Contains(errOut, "Read it again with: bronzewardctl --context 'lab' plan show "+word) {
 		t.Errorf("plan show: exit %d, stdout %q, stderr %q; want the quoted ID", code, out, errOut)
 	}
 	f.set(func(f *planFake) {
@@ -647,7 +647,7 @@ func TestPlanViewEscapes(t *testing.T) {
 	code, out, errOut = runCtl(t, "plan", "create", "--release", "rel_BWSYNTH", "--machine", "mch_a", "--operation", "apply-config")
 	clean("plan create", out)
 	if want := `Plan x\x1b[31m\x0aForged: line 'q was created for machine x\x1b[31m\x0aForged: line 'q, operation x\x1b[31m\x0aForged: line 'q.`; code != 0 ||
-		!strings.Contains(out, want) || !strings.Contains(out, "Read it again with: plan show "+word) {
+		!strings.Contains(out, want) || !strings.Contains(out, "Read it again with: bronzewardctl --context 'lab' plan show "+word) {
 		t.Errorf("plan create: exit %d, stdout %q, stderr %q; want %q and the quoted ID", code, out, errOut, want)
 	}
 }
@@ -695,7 +695,7 @@ func TestPlanCreate(t *testing.T) {
 
 	answer.status, answer.body = http.StatusCreated, f.plan()
 	code, out, errOut := runCtl(t, append(create, "--operation", "apply-config", "--expires-in", "2h", "--transport-deadline", "90s")...)
-	if code != 0 || !strings.Contains(out, "Plan pln_BWSYNTH  proposed") || !strings.HasSuffix(out, "nothing runs until a warden approves, then starts the apply: bronzewardctl approve 'pln_BWSYNTH'\n") {
+	if code != 0 || !strings.Contains(out, "Plan pln_BWSYNTH  proposed") || !strings.HasSuffix(out, "nothing runs until a warden approves, then starts the apply: bronzewardctl --context 'lab' approve 'pln_BWSYNTH'\n") {
 		t.Errorf("apply-config: exit %d, stdout %q, stderr %q", code, out, errOut)
 	}
 	f.set(func(f *planFake) { f.op = "adopt" })
@@ -720,13 +720,13 @@ func TestPlanCreate(t *testing.T) {
 
 	for _, c := range []struct{ name, problem, want string }{
 		{"not the machine's Desired", `"detail":"an apply-config plan is for the machine's Desired release","desired":"rel_BWSYNTH-new"`,
-			"Plan the machine's Desired release instead: bronzewardctl plan create --release 'rel_BWSYNTH-new' --machine 'mch_a' --operation 'apply-config'"},
+			"Plan the machine's Desired release instead: bronzewardctl --context 'lab' plan create --release 'rel_BWSYNTH-new' --machine 'mch_a' --operation 'apply-config'"},
 		{"no Applied", `"detail":"the machine has no Applied configuration to plan an apply-config from; adopt it first","machine":"mch_a"`,
-			"Adopt the machine with an adopt plan, which records what the machine runs as its starting point and sends nothing: bronzewardctl plan create --release 'rel_BWSYNTH' --machine 'mch_a' --operation 'adopt'"},
+			"Adopt the machine with an adopt plan, which records what the machine runs as its starting point and sends nothing: bronzewardctl --context 'lab' plan create --release 'rel_BWSYNTH' --machine 'mch_a' --operation 'adopt'"},
 		{"no assignment", `"detail":"the machine has no assignment: the release was published with the machine's import base. Add an assignment","release":"rel_BWSYNTH","machine":"mch_a"`,
-			"Add an assignment for the machine to a draft, one that selects nothing is enough: bronzewardctl assignment set 'mch_a' --draft <draft> --none. Publish that draft, then plan the release it makes."},
+			"Add an assignment for the machine to a draft, one that selects nothing is enough: bronzewardctl --context 'lab' assignment set 'mch_a' --draft <draft> --none. Publish that draft, then plan the release it makes."},
 		{"assignment moved", `"detail":"the machine's assignment has moved since the release was compiled","release":"rel_BWSYNTH","machine":"mch_a"`,
-			"Publish a release from the machine's current assignment, then plan that release. The assignment's history: bronzewardctl machine timeline 'mch_a'"},
+			"Publish a release from the machine's current assignment, then plan that release. The assignment's history: bronzewardctl --context 'lab' machine timeline 'mch_a'"},
 	} {
 		answer.status = http.StatusConflict
 		answer.body = `{"type":"urn:bronzeward:problem:conflict","title":"Conflict","status":409,"instance":"urn:bronzeward:act:BWSYNTH",` + c.problem + `}`
@@ -772,7 +772,7 @@ func TestPlanCancel(t *testing.T) {
 	f.set(func(f *planFake) { f.state = "committed" })
 	code, out, _ = runCtl(t, append(cancel, "--reason", "BWSYNTH")...)
 	if code != 0 || !strings.Contains(out, "The plan stays committed to operation op_BWSYNTH-apply. A cancellation ends a committed plan's operation "+
-		"only while no attempt is recorded; it does not stop an attempt already recorded.\nFollow it with: bronzewardctl operation watch 'op_BWSYNTH-apply'\n") {
+		"only while no attempt is recorded; it does not stop an attempt already recorded.\nFollow it with: bronzewardctl --context 'lab' operation watch 'op_BWSYNTH-apply'\n") {
 		t.Errorf("a committed plan: exit %d, stdout %q", code, out)
 	}
 
@@ -796,7 +796,7 @@ func TestPlanCancel(t *testing.T) {
 		})
 		code, out, errOut := runCtl(t, append(cancel, "--reason", "BWSYNTH")...)
 		if code != 0 || strings.Contains(out, "cannot be committed") || !strings.HasSuffix(out, c.want+
-			" after the cancellation was recorded, so whether it still stands is not known. Read the plan with: plan show 'pln_BWSYNTH'\n"+cancelLimits+"\n") {
+			" after the cancellation was recorded, so whether it still stands is not known. Read the plan with: bronzewardctl --context 'lab' plan show 'pln_BWSYNTH'\n"+cancelLimits+"\n") {
 			t.Errorf("%s: exit %d, stdout %q, stderr %q", c.name, code, out, errOut)
 		}
 		f.set(func(f *planFake) { f.epochFor = nil })

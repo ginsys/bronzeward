@@ -155,14 +155,14 @@ func (c *command) putWindow(win *apitypes.ApplyWindowInput) {
 
 // planApplyAgain is the command a refusal names for starting a plan again. It carries the window, or it would start the
 // plan at once.
-func planApplyAgain(plan string, win *apitypes.ApplyWindowInput) string {
-	cmd := "plan apply " + client.ShellWord(plan)
+func planApplyAgain(x *client.Context, plan string, win *apitypes.ApplyWindowInput) string {
+	window := ""
 	for _, w := range startWords(win) {
 		for _, t := range w.tokens {
-			cmd += " " + client.ShellWord(t)
+			window += " " + client.ShellWord(t)
 		}
 	}
-	return cmd
+	return x.Command("plan apply " + client.ShellWord(plan) + window)
 }
 
 // whenWords is an instant in this machine's time zone and in UTC, so that a person who typed local time reads
@@ -196,12 +196,12 @@ func windowNote(win *apitypes.ApplyWindowInput) string {
 const windowCaveat = "a send begun just before the end can finish after it, and a busy controller can miss the whole window, which leaves the plan not committed"
 
 // windowState says where a started plan stands against its window, and what to do about it.
-func windowState(w *apitypes.PlanApplyWindow, approval string) string {
+func windowState(x *client.Context, w *apitypes.PlanApplyWindow, approval string) string {
 	span := windowWords(w.From, w.Until)
 	switch w.State {
 	case apitypes.PlanApplyWindowStateBefore:
-		return "Its window has not opened: the controller commits it only " + span + ". A window cannot be changed: to change it, revoke the approval first (bronzewardctl approval revoke " +
-			client.ShellWord(approval) + " --reason <text>), then make, approve and start a new plan; otherwise this plan is still eligible for commitment when its window opens."
+		return "Its window has not opened: the controller commits it only " + span + ". A window cannot be changed: to change it, revoke the approval first (" +
+			x.Command("approval revoke "+client.ShellWord(approval)+" --reason <text>") + "), then make, approve and start a new plan; otherwise this plan is still eligible for commitment when its window opens."
 	case apitypes.PlanApplyWindowStateOpen:
 		return "Its window is open: the controller commits it only " + span + "; " + windowCaveat + "."
 	case apitypes.PlanApplyWindowStateClosed:

@@ -192,7 +192,7 @@ func TestProposalList(t *testing.T) {
 		"Settings that repeat on the machines of lab-a (projected, texts only: not what a machine receives or runs):",
 		"shared-settings  all machines  2 settings  covers cp-1, cp-2, worker-1, worker-2  projected: same on all 4",
 		"worker-settings  workers  2 settings  covers worker-1, worker-2  projected: same on both",
-		"left out of shared-settings: worker-3  This machine would get different settings; see bronzewardctl proposal show 'shared-settings' --cluster 'cl_lab'\n",
+		"left out of shared-settings: worker-3  This machine would get different settings; see bronzewardctl --context 'lab' proposal show 'shared-settings' --cluster 'cl_lab'\n",
 		"Not offered: controlplane-settings (control plane machines)  No setting is shared",
 		"Left out: worker-3  A release is waiting to be applied to this machine. Apply it first.")
 	for _, never := range []string{"BWSYNTH-value", "BWSYNTH-path", "vm.max_map_count", "mch_"} {
@@ -337,7 +337,7 @@ func TestProposalAcceptRepeat(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("%d\n%s\n%s", code, out, errOut)
 	}
-	holds(t, "the answer", out, "Accepted into draft drf_empty. Publish it with: bronzewardctl publish 'drf_empty'")
+	holds(t, "the answer", out, "Accepted into draft drf_empty. Publish it with: bronzewardctl --context 'lab' publish 'drf_empty'")
 	want := `POST /drafts/drf_empty/proposal-acceptances if-match="3-BWSYNTH" key=true epoch=ep_BWSYNTH-1 body=` + acceptRepeated
 	if got := f.sent(); len(got) != 1 || got[0] != want {
 		t.Errorf("sent %q, want %q", got, want)
@@ -460,12 +460,12 @@ func TestLeftOutPointerToShowIsPasteable(t *testing.T) {
 		{"shared-settings", "cl_lab", []string{"bronzewardctl", "proposal", "show", "shared-settings", "--cluster", "cl_lab"}},
 		{"shared-settings", "lab a", []string{"bronzewardctl", "proposal", "show", "shared-settings", "--cluster", "lab a"}},
 	} {
-		got := pointerAfter(t, leftOutWords(l, c.proposal, c.cluster, false), "see ")
+		got := pointerAfter(t, leftOutWords(nil, l, c.proposal, c.cluster, false), "see ")
 		if !slices.Equal(got, c.want) {
 			t.Errorf("proposal %q cluster %q: pasted, the arguments are %q, want %q", c.proposal, c.cluster, got, c.want)
 		}
 	}
-	if got, want := leftOutWords(l, "", "cl_lab", false), "This machine would get different settings."; got != want {
+	if got, want := leftOutWords(nil, l, "", "cl_lab", false), "This machine would get different settings."; got != want {
 		t.Errorf("no proposal: %q, want %q", got, want)
 	}
 }
@@ -482,7 +482,7 @@ func TestProposalPointersNameTheClusterByIdentifier(t *testing.T) {
 				line = l
 			}
 		}
-		if got, want := pointerAfter(t, line, "see "), []string{"bronzewardctl", "proposal", "show", "shared-settings", "--cluster", "cl_lab"}; !slices.Equal(got, want) {
+		if got, want := pointerAfter(t, line, "see "), []string{"bronzewardctl", "--context", "lab", "proposal", "show", "shared-settings", "--cluster", "cl_lab"}; !slices.Equal(got, want) {
 			t.Errorf("--cluster %s: the list points to %q, want %q\n%s\n%s", ref, got, want, out, errOut)
 		}
 	}
@@ -497,7 +497,7 @@ func TestProposalPointersNameTheClusterByIdentifier(t *testing.T) {
 			line = l
 		}
 	}
-	if got, want := pointerAfter(t, line, "see "), []string{"bronzewardctl", "proposal", "show", "workers-group", "--cluster", "cl_lab"}; !slices.Equal(got, want) {
+	if got, want := pointerAfter(t, line, "see "), []string{"bronzewardctl", "--context", "lab", "proposal", "show", "workers-group", "--cluster", "cl_lab"}; !slices.Equal(got, want) {
 		t.Errorf("a group with no proposal: the list points to %q, want %q\n%s\n%s", got, want, out, errOut)
 	}
 	p := &client.Problem{Status: 409, Doc: map[string]any{"type": "urn:bronzeward:problem:stale-input"}}

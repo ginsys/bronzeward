@@ -183,7 +183,7 @@ func TestRecordReads(t *testing.T) {
 		parts []string
 	}{
 		{[]string{"fragment", "show", "frg_test"}, []string{"Fragment frg_test", "worker-labels, layer role, scope cluster", "frv_test, head revision 2",
-			"bronzewardctl fragment show frv_test", "2026-10-22 09:00:00 UTC"}},
+			"bronzewardctl --context 'lab' fragment show frv_test", "2026-10-22 09:00:00 UTC"}},
 		{[]string{"fragment", "show", "frv_test"}, []string{"References  registry-pass (string, version 1)", "\n  machine:\n", "\n      team: storage\n",
 			"\n      motd: \"a\\x09b\"\n"}},
 		{[]string{"fragment", "history", "frg_test"}, []string{"REVISION", "frv_test", "h-author", "fragment worker-labels, layer role"}},
@@ -197,7 +197,7 @@ func TestRecordReads(t *testing.T) {
 		{[]string{"plan", "show", "pln_test"}, []string{"Plan pln_test  proposed", "apply-config, mode no-reboot", "machine Desired: rel_test at plan creation",
 			"baseline revision 4, drift record none", "transport 60s, verification 600s, observation age 300s, check validity 60s, attempts 3",
 			"Dry run     not available: the PoC has none", "rel_old -> rel_test", "\n    +  team: storage\n",
-			"nothing runs until a warden approves, then starts the apply: bronzewardctl approve 'pln_test'"}},
+			"nothing runs until a warden approves, then starts the apply: bronzewardctl --context 'lab' approve 'pln_test'"}},
 		{[]string{"plan", "show", "pln_adopt"}, []string{"adopt: records Applied from the node's own bytes and sends nothing to the machine",
 			"transport -, verification -, observation age 300s, check validity 60s, attempts -"}},
 		{[]string{"release", "list", "--draft", "drf_y", "--limit", "1"}, []string{"None on this page.", "Next page: --cursor c2"}},

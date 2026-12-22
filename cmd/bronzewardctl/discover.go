@@ -114,7 +114,10 @@ func (e *env) clusterDiscover(args []string) error {
 	} else if err != nil {
 		return err
 	}
-	return e.say(discoverLines(res, file, talosContext, endpoint)...)
+	// The command opens no client, so the context the printed commands name is selected here. With none
+	// configured there is none to name.
+	sel, _ := e.selected()
+	return e.say(discoverLines(sel, res, file, talosContext, endpoint)...)
 }
 
 // unprintable says that a file name holds a byte or character that a command printed back cannot show.
@@ -177,7 +180,7 @@ func unwrapPath(err error) error {
 // discoverLines is the listing and the commands that record it. A member that did not answer, or
 // reported no platform, has no command: its identity or platform would be a guess. An unsupported
 // contract has none for the cluster either, because the server would refuse it.
-func discoverLines(res discover.Result, file, talosContext, override string) []string {
+func discoverLines(x *client.Context, res discover.Result, file, talosContext, override string) []string {
 	out := []string{sf("Talos cluster ID %s, Talos %s, contract %s.", res.ClusterID, res.Version, res.Contract)}
 	if res.ResolvedFrom != "" {
 		out = append(out, sf("Dialled %s: the address that %s resolved to, once. The first reads used that address. Each member was read at its own listed address.", res.Endpoint, res.ResolvedFrom))
@@ -216,7 +219,7 @@ func discoverLines(res discover.Result, file, talosContext, override string) []s
 		endpoint = client.ShellWord(res.KubernetesEndpoint)
 	}
 	out = append(out, "", "Record it with these commands, in this order. The cluster ID is the one cluster add prints:", "",
-		"  bronzewardctl cluster add --name <name> --endpoint "+endpoint+" --contract "+client.ShellWord(res.Contract)+" --talos-cluster-id "+client.ShellWord(res.ClusterID))
+		"  "+x.Command("cluster add --name <name> --endpoint "+endpoint+" --contract "+client.ShellWord(res.Contract)+" --talos-cluster-id "+client.ShellWord(res.ClusterID)))
 	var notRecorded []string
 	for _, m := range res.Members {
 		key := "--talos-node-id " + client.ShellWord(m.NodeID)
@@ -232,7 +235,7 @@ func discoverLines(res discover.Result, file, talosContext, override string) []s
 		case m.Platform == "":
 			notRecorded = append(notRecorded, sf("%s (%s) answered but reported no platform. Add it with machine add once it answers.", m.NodeID, m.Hostname))
 		default:
-			out = append(out, "  bronzewardctl machine add --cluster <cluster id> "+key+" --platform "+client.ShellWord(m.Platform)+" --talos-endpoint "+client.ShellWord(endpointArg(m.Address)))
+			out = append(out, "  "+x.Command("machine add --cluster <cluster id> "+key+" --platform "+client.ShellWord(m.Platform)+" --talos-endpoint "+client.ShellWord(endpointArg(m.Address))))
 		}
 	}
 	selection := ""
@@ -243,11 +246,11 @@ func discoverLines(res discover.Result, file, talosContext, override string) []s
 		selection += " --endpoint " + client.ShellWord(override)
 	}
 	if address, ok := firstControlPlane(res); ok {
-		first := "  bronzewardctl cluster first-key --cluster <cluster id> --kind talosconfig --file " + client.ShellWord(file) + " --endpoint " + client.ShellWord(endpointArg(address))
+		first := "cluster first-key --cluster <cluster id> --kind talosconfig --file " + client.ShellWord(file) + " --endpoint " + client.ShellWord(endpointArg(address))
 		if talosContext != "" {
 			first += " --talos-context " + client.ShellWord(talosContext)
 		}
-		out = append(out, first)
+		out = append(out, "  "+x.Command(first))
 	} else {
 		out = append(out, "", "Not recorded: the first key. No control-plane member answered, so no address can carry it; run cluster discover again once one does.")
 	}
@@ -255,6 +258,6 @@ func discoverLines(res discover.Result, file, talosContext, override string) []s
 		out = append(out, "", "Not recorded: "+n)
 	}
 	return append(out, "", "Nothing was sent to the server. Until the first-key command has run, the first source: machine import fails with talos-access-unavailable.",
-		"cluster onboard does all of this in one run, and imports each machine into a draft: bronzewardctl cluster onboard --talosconfig "+client.ShellWord(file)+selection+
-			" --name <name> --kubernetes-endpoint proposed")
+		"cluster onboard does all of this in one run, and imports each machine into a draft: "+x.Command("cluster onboard --talosconfig "+client.ShellWord(file)+selection+
+			" --name <name> --kubernetes-endpoint proposed"))
 }

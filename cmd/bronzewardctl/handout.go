@@ -295,7 +295,7 @@ func handoutRefused(k handoutKind, err error) error {
 			said = "The longest lifetime this server hands out is " + longestLifetime(p) + "."
 		case "handout-lifetime-outlasts-authority":
 			// This check moves with the clock, so it says nothing of an earlier attempt that got no answer.
-			said = "The cluster's " + k.ca + " CA certificate ends first: the longest it can give now is " + longestLifetime(p) + ". If an answer was lost before this one, act list --all shows whether a file was handed out; it needs the installation-wide viewer role, so ask someone who has it."
+			said = "The cluster's " + k.ca + " CA certificate ends first: the longest it can give now is " + longestLifetime(p) + ". If an answer was lost before this one, " + p.Context.Command("act list --all") + " shows whether a file was handed out; it needs the installation-wide viewer role, so ask someone who has it."
 		}
 	case "talos-access-unavailable":
 		switch p.Doc["cause"] {

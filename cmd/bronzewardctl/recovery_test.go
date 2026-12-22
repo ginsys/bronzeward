@@ -348,10 +348,10 @@ func TestRecoveryStatus(t *testing.T) {
 	}
 	flat := strings.Join(strings.Fields(out.String()), " ") // the table's column widths aside
 	for _, want := range []string{"Recovery mode on", "Start mode recovery", "BWSYNTH drill", "database backup BWSYNTH-pg taken at 2026-11-01 08:30:00 UTC",
-		"mch_a pre-restore-unaccounted account the scope: recovery scope-account 'mch_a'",
-		"mch_b unresolved operation op_b holds it, with an attempt: classified after the normal restart, then recovery mark 'mch_b'",
-		"mch_c blocked missing provider, talos-access: then recovery mark 'mch_c' again, or a new release for a lost key version",
-		"mch_d ready release: recovery release 'mch_d'", "mch_e released none"} {
+		"mch_a pre-restore-unaccounted account the scope: bronzewardctl --context 'lab' recovery scope-account 'mch_a'",
+		"mch_b unresolved operation op_b holds it, with an attempt: classified after the normal restart, then bronzewardctl --context 'lab' recovery mark 'mch_b'",
+		"mch_c blocked missing provider, talos-access: then bronzewardctl --context 'lab' recovery mark 'mch_c' again, or a new release for a lost key version",
+		"mch_d ready release: bronzewardctl --context 'lab' recovery release 'mch_d'", "mch_e released none"} {
 		if !strings.Contains(flat, want) {
 			t.Errorf("output lacks %q:\n%s", want, out.String())
 		}
@@ -366,8 +366,8 @@ func TestRecoveryStatus(t *testing.T) {
 // lookup advises the mark; a failed lookup keeps the command that shows the operations.
 func TestRecoveryStatusUnresolvedWithNoHolder(t *testing.T) {
 	for _, tc := range []struct{ name, list, want string }{
-		{"empty lookup", `{"items":[]}`, "mch_b unresolved no unresolved operation holds it now: recovery mark 'mch_b'"},
-		{"failed lookup", `404 {"type":"about:blank","title":"x","status":404}`, "mch_b unresolved an operation holds it: operation list --machine 'mch_b'"},
+		{"empty lookup", `{"items":[]}`, "mch_b unresolved no unresolved operation holds it now: bronzewardctl --context 'lab' recovery mark 'mch_b'"},
+		{"failed lookup", `404 {"type":"about:blank","title":"x","status":404}`, "mch_b unresolved an operation holds it: bronzewardctl --context 'lab' operation list --machine 'mch_b'"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			recoveryServer(t, map[string]string{
@@ -412,8 +412,8 @@ func TestRecoveryStatusFollowsTheTimeline(t *testing.T) {
 	scopes := `"exit":null,"scopes":[{"machine":"mch_c","state":"blocked"}]}`
 	for _, c := range []struct{ name, page2, want string }{
 		{"mark on page 2", `{"items":[{"kind":"scope-state","entry":{"to":"blocked","cause":"restoration-mark","missing":["provider"]}}]}`,
-			"missing provider: then recovery mark 'mch_c' again"},
-		{"no mark in the history", `{"items":[{"kind":"observation","entry":{}}]}`, "not marked since it was blocked: recovery mark 'mch_c'"},
+			"missing provider: then bronzewardctl --context 'lab' recovery mark 'mch_c' again"},
+		{"no mark in the history", `{"items":[{"kind":"observation","entry":{}}]}`, "not marked since it was blocked: bronzewardctl --context 'lab' recovery mark 'mch_c'"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			recoveryServer(t, map[string]string{
@@ -498,7 +498,7 @@ func TestMachineShowRefusesAMixedSnapshot(t *testing.T) {
 			var out, errb bytes.Buffer
 			rc := run([]string{"machine", "show", "mch_a"}, &out, &errb)
 			if rc == 0 || out.Len() != 0 || !strings.Contains(errb.String(), "the epoch changed from 'ep_BWSYNTH-1' to 'ep_BWSYNTH-2'") ||
-				!strings.Contains(errb.String(), "Read it again with: machine show 'mch_a'") {
+				!strings.Contains(errb.String(), "Read it again with: bronzewardctl --context 'lab' machine show 'mch_a'") {
 				t.Errorf("rc %d, out %q, err %q; want a refusal that shows no table", rc, out.String(), errb.String())
 			}
 		})
@@ -531,7 +531,7 @@ func TestMachineShowRefusesAMixedSnapshot(t *testing.T) {
 		var out, errb bytes.Buffer
 		rc := run([]string{"machine", "show", "mch_a"}, &out, &errb)
 		if rc == 0 || out.Len() != 0 || !strings.Contains(errb.String(), "the epoch moved and came back to 'ep_BWSYNTH-1'") ||
-			!strings.Contains(errb.String(), "Read it again with: machine show 'mch_a'") {
+			!strings.Contains(errb.String(), "Read it again with: bronzewardctl --context 'lab' machine show 'mch_a'") {
 			t.Errorf("rc %d, out %q, err %q; want a refusal that shows no table", rc, out.String(), errb.String())
 		}
 	})
@@ -574,7 +574,7 @@ func TestStatusRefusesAStaleSnapshot(t *testing.T) {
 				var out, errb bytes.Buffer
 				rc := run(form, &out, &errb)
 				if rc == 0 || out.Len() != 0 || !strings.Contains(errb.String(), "the epoch changed from 'ep_BWSYNTH-1' to 'ep_BWSYNTH-2'") ||
-					!strings.Contains(errb.String(), "Read it again with: status") {
+					!strings.Contains(errb.String(), "Read it again with: bronzewardctl --context 'lab' status") {
 					t.Errorf("rc %d, out %q, err %q; want a refusal that shows no snapshot", rc, out.String(), errb.String())
 				}
 			})
@@ -587,7 +587,7 @@ func TestStatusRefusesAStaleSnapshot(t *testing.T) {
 				var out, errb bytes.Buffer
 				rc := run(form, &out, &errb)
 				if rc == 0 || out.Len() != 0 || !strings.Contains(errb.String(), "the epoch moved and came back to 'ep_BWSYNTH-1'") ||
-					!strings.Contains(errb.String(), "Read it again with: status") {
+					!strings.Contains(errb.String(), "Read it again with: bronzewardctl --context 'lab' status") {
 					t.Errorf("rc %d, out %q, err %q; want a refusal that shows no snapshot", rc, out.String(), errb.String())
 				}
 			})

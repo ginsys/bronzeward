@@ -244,7 +244,7 @@ func (e *env) ruleCreate(args []string) (err error) {
 		if err := json.Unmarshal(r.Body, &x); err != nil || e.output != "table" {
 			return nil, err
 		}
-		return []string{sf("Written: %s, ends %s. Read it with: bronzewardctl rule show ", x.Id, minute(x.ExpiresAt)) + client.ShellWord(x.Id)}, nil
+		return []string{sf("Written: %s, ends %s. Read it with: ", x.Id, minute(x.ExpiresAt)) + e.next("rule show "+client.ShellWord(x.Id))}, nil
 	})
 	return ruleRefused(err, "create", names)
 }

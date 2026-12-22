@@ -189,9 +189,9 @@ func TestPublication(t *testing.T) {
 	step("publish", pub, 0, "Publishing draft drf_BWSYNTH revision 1 (operation op_BWSYNTH-pub).\n"+
 		"Publication succeeded: release rel_BWSYNTH is now Desired for 2 machines. Nothing has been sent to any machine.\n"+
 		"  mch_a has Applied release rel_BWSYNTH-old: plan an apply-config:\n"+
-		"    bronzewardctl plan create --release 'rel_BWSYNTH' --machine 'mch_a' --operation 'apply-config'\n"+
+		"    bronzewardctl --context 'lab' plan create --release 'rel_BWSYNTH' --machine 'mch_a' --operation 'apply-config'\n"+
 		"  mch_b has no Applied release: adopt it with an adopt plan:\n"+
-		"    bronzewardctl plan create --release 'rel_BWSYNTH' --machine 'mch_b' --operation 'adopt'\n", "  queued\n  succeeded\n")
+		"    bronzewardctl --context 'lab' plan create --release 'rel_BWSYNTH' --machine 'mch_b' --operation 'adopt'\n", "  queued\n  succeeded\n")
 	if w := f.took(); len(w) != 1 || w[0] != `POST /drafts/drf_BWSYNTH/publications if-match="1-BWSYNTH"` {
 		t.Errorf("sent %q; want one publication with the kept ETag", w)
 	}
@@ -199,7 +199,7 @@ func TestPublication(t *testing.T) {
 
 	step("an ETag kept after the last one was forgotten", []string{"draft", "show", "drf_BWSYNTH"}, 0, "drf_BWSYNTH", "")
 	f.streams = 0
-	step("--no-wait", append(pub, "--no-wait"), 0, "Nothing has been sent to any machine. Follow it with: bronzewardctl operation show op_BWSYNTH-pub", "",
+	step("--no-wait", append(pub, "--no-wait"), 0, "Nothing has been sent to any machine. Follow it with: bronzewardctl --context 'lab' operation show op_BWSYNTH-pub", "",
 		"Publication succeeded")
 	if f.streams != 0 {
 		t.Errorf("--no-wait opened %d streams", f.streams)
@@ -266,8 +266,8 @@ func TestPublication(t *testing.T) {
 	step("draft show before the moved publish", []string{"draft", "show", "drf_BWSYNTH"}, 0, "drf_BWSYNTH", "")
 	step("an epoch change between the release and a machine shows no next step", pub, 0,
 		"Publication succeeded: release rel_BWSYNTH was published for 2 machines. Nothing has been sent to any machine.\n"+
-			"  The epoch changed from 'ep_BWSYNTH-1' to 'ep_BWSYNTH-2' while the machines were read, so no next step is shown. Read them again with: release show 'rel_BWSYNTH'\n"+
-			"Review a machine's rendered configuration: bronzewardctl release review rel_BWSYNTH <machine>\n",
+			"  The epoch changed from 'ep_BWSYNTH-1' to 'ep_BWSYNTH-2' while the machines were read, so no next step is shown. Read them again with: bronzewardctl --context 'lab' release show 'rel_BWSYNTH'\n"+
+			"Review a machine's rendered configuration: bronzewardctl --context 'lab' release review rel_BWSYNTH <machine>\n",
 		"", "plan an", "adopt it", "is now Desired", "no Desired")
 
 	// The change shows first in the failed read of the release's last machine: the advice built for
@@ -278,7 +278,7 @@ func TestPublication(t *testing.T) {
 	step("draft show before the failed publish", []string{"draft", "show", "drf_BWSYNTH"}, 0, "drf_BWSYNTH", "")
 	step("an epoch change shown by a failed machine read shows no next step", pub, 0,
 		"Publication succeeded: release rel_BWSYNTH was published for 2 machines. Nothing has been sent to any machine.\n"+
-			"  The epoch changed from 'ep_BWSYNTH-1' to 'ep_BWSYNTH-2' while the machines were read, so no next step is shown. Read them again with: release show 'rel_BWSYNTH'\n",
+			"  The epoch changed from 'ep_BWSYNTH-1' to 'ep_BWSYNTH-2' while the machines were read, so no next step is shown. Read them again with: bronzewardctl --context 'lab' release show 'rel_BWSYNTH'\n",
 		"", "plan an", "adopt it", "is now Desired", "cannot be read")
 
 	// The failed read shows the new epoch and the refresh after it answers the first one again: the
@@ -289,7 +289,7 @@ func TestPublication(t *testing.T) {
 	step("draft show before the flapping publish", []string{"draft", "show", "drf_BWSYNTH"}, 0, "drf_BWSYNTH", "")
 	step("an epoch set back after a failed machine read shows no next step", pub, 0,
 		"Publication succeeded: release rel_BWSYNTH was published for 2 machines. Nothing has been sent to any machine.\n"+
-			"  The epoch changed and changed back from 'ep_BWSYNTH-1' while the machines were read, so no next step is shown. Read them again with: release show 'rel_BWSYNTH'\n",
+			"  The epoch changed and changed back from 'ep_BWSYNTH-1' while the machines were read, so no next step is shown. Read them again with: bronzewardctl --context 'lab' release show 'rel_BWSYNTH'\n",
 		"", "plan an", "adopt it", "is now Desired", "cannot be read")
 }
 

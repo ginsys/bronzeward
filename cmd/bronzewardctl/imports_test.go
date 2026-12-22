@@ -382,36 +382,36 @@ func TestImportLifecycle(t *testing.T) {
 		"The draft changed after this import started, so the import was not applied and its claim is abandoned. "+
 			"Read the draft's current revision, which keeps its ETag, then import again:\n"+
 			"  bronzewardctl --context 'lab' draft show 'drf_BWSYNTH'\n"+
-			"  bronzewardctl import start --machine 'mch_BWSYNTH' --draft 'drf_BWSYNTH' --review\n", `POST /ingestions/ing_BWSYNTH/continuations if-match= body={}`)
+			"  bronzewardctl --context 'lab' import start --machine 'mch_BWSYNTH' --draft 'drf_BWSYNTH' --review\n", `POST /ingestions/ing_BWSYNTH/continuations if-match= body={}`)
 
 	f.set("held", 1, time.Hour, "running", "", "",
 		ev("paused", `{"type":"paused","generation":1}`), ev("continued", `{"type":"continued","generation":2}`), ev("resume-failed", `{"type":"resume-failed","code":"dependency-unavailable"}`))
 	// The lease read before the resume-failed can be stale, so the message names no deadline.
 	step("resume-failed exits 1, offering status, takeover and abandon", []string{"import", "continue", "ing_BWSYNTH"}, 1, "",
 		"The claim stays held until its lease lapses. Read its lease with the first command; once it lapsed, take it over, or abandon it now:\n"+
-			"  bronzewardctl import status ing_BWSYNTH\n  bronzewardctl import takeover ing_BWSYNTH\n  bronzewardctl import abandon ing_BWSYNTH\n",
+			"  bronzewardctl --context 'lab' import status ing_BWSYNTH\n  bronzewardctl --context 'lab' import takeover ing_BWSYNTH\n  bronzewardctl --context 'lab' import abandon ing_BWSYNTH\n",
 		`POST /ingestions/ing_BWSYNTH/continuations if-match= body={}`)
 
 	f.set("held", 1, -time.Minute, "running", "", "", ev("continued", `{"type":"continued","generation":2}`))
 	// Exit 3 leaves standard output empty, the accepted answer included (#256's output rule).
 	step("a lease lapsed with the operation running exits 3 (PROT-06) with nothing on stdout", []string{"import", "continue", "ing_BWSYNTH", "-o", "json"}, 3, nothing,
-		"or abandon it:\n  bronzewardctl import status ing_BWSYNTH\n  bronzewardctl import takeover ing_BWSYNTH\n", `POST /ingestions/ing_BWSYNTH/continuations if-match= body={}`)
+		"or abandon it:\n  bronzewardctl --context 'lab' import status ing_BWSYNTH\n  bronzewardctl --context 'lab' import takeover ing_BWSYNTH\n", `POST /ingestions/ing_BWSYNTH/continuations if-match= body={}`)
 	step("status of a lapsed claim offers takeover", []string{"import", "status", "ing_BWSYNTH"}, 0,
-		"Its run stopped renewing the lease. Take it over to resume, or abandon it:\n  bronzewardctl import takeover ing_BWSYNTH", "")
+		"Its run stopped renewing the lease. Take it over to resume, or abandon it:\n  bronzewardctl --context 'lab' import takeover ing_BWSYNTH", "")
 	step("status lists with --state", []string{"import", "status", "--state", "held"}, 0, "ing_BWSYNTH  held   lapsed", "")
 
 	f.set("paused", 2, time.Hour, "running", "", "", ev("paused", `{"type":"paused","generation":2}`), ev("taken-over", `{"type":"taken-over","generation":3}`),
 		ev("paused", `{"type":"paused","generation":3}`))
 	step("takeover waits for its own pause, not an earlier one", []string{"import", "takeover", "ing_BWSYNTH"}, 0, "Paused for review (generation 3,", "",
 		`POST /ingestions/ing_BWSYNTH/takeovers if-match= body={}`)
-	step("--no-wait", []string{"import", "takeover", "ing_BWSYNTH", "--no-wait"}, 0, "Follow it with: bronzewardctl import status ing_BWSYNTH", "",
+	step("--no-wait", []string{"import", "takeover", "ing_BWSYNTH", "--no-wait"}, 0, "Follow it with: bronzewardctl --context 'lab' import status ing_BWSYNTH", "",
 		`POST /ingestions/ing_BWSYNTH/takeovers if-match= body={}`)
 	step("abandon", []string{"import", "abandon", "ing_BWSYNTH"}, 0, "Import ing_BWSYNTH abandoned", "",
 		`POST /ingestions/ing_BWSYNTH/abandonments if-match= body={}`)
 	// The ingestion shows its review and staging, not its source or marks: the new start keeps the
 	// first two and asks for the others again.
 	step("status of an ended import offers a new start with its review", []string{"import", "status", "ing_BWSYNTH"}, 0,
-		"Ended: abandoned. Import again:\n  bronzewardctl import start --machine 'mch_BWSYNTH' --draft 'drf_BWSYNTH' --review\n"+
+		"Ended: abandoned. Import again:\n  bronzewardctl --context 'lab' import start --machine 'mch_BWSYNTH' --draft 'drf_BWSYNTH' --review\n"+
 			"  (the server keeps no document and no marks: if the import had --file or --marks, add them again)", "")
 
 	// A replayed continuation or takeover started no run: the claim's generation already counts the
@@ -473,11 +473,11 @@ func TestImportLifecycle(t *testing.T) {
 	step("draft show reads the current revision", []string{"draft", "show", "drf_BWSYNTH"}, 0, "drf_BWSYNTH", "")
 	f.set("held", 1, -time.Minute, "running", "", "", ev("started", `{"type":"started"}`))
 	step("a lapsed transient import exits 3 offering no takeover", append(start, "--staging", "transient"), 3, nothing,
-		"or abandon it (transient staging cannot be taken over):\n  bronzewardctl import status ing_BWSYNTH\n  bronzewardctl import abandon ing_BWSYNTH\n",
+		"or abandon it (transient staging cannot be taken over):\n  bronzewardctl --context 'lab' import status ing_BWSYNTH\n  bronzewardctl --context 'lab' import abandon ing_BWSYNTH\n",
 		strings.Replace(startBody(`"5-BWSYNTH"`, ""), `"encrypted"`, `"transient"`, 1))
 	step("status of a lapsed transient claim offers abandon and a new start", []string{"import", "status", "ing_BWSYNTH"}, 0,
-		"Transient staging cannot be taken over: abandon it and import again:\n  bronzewardctl import abandon ing_BWSYNTH\n"+
-			"  bronzewardctl import start --machine 'mch_BWSYNTH' --draft 'drf_BWSYNTH' --staging transient\n", "")
+		"Transient staging cannot be taken over: abandon it and import again:\n  bronzewardctl --context 'lab' import abandon ing_BWSYNTH\n"+
+			"  bronzewardctl --context 'lab' import start --machine 'mch_BWSYNTH' --draft 'drf_BWSYNTH' --staging transient\n", "")
 	f.set("held", 1, time.Hour, "running", "", "")
 	step("status of a live transient claim promises no takeover", []string{"import", "status", "ing_BWSYNTH"}, 0,
 		"Its run holds the claim. Transient staging cannot be taken over; it can be abandoned now:", "")

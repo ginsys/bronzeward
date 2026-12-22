@@ -112,9 +112,9 @@ func TestDriftAdoptFailedRereadPrintsTheSteps(t *testing.T) {
 		t.Errorf("exit 0; want a failure, stdout %q", out)
 	}
 	for _, want := range []string{
-		"The import was accepted, but its state is not known. Read it with: bronzewardctl import status ing_BWSYNTH",
+		"The import was accepted, but its state is not known. Read it with: bronzewardctl --context 'lab' import status ing_BWSYNTH",
 		"The later steps, once it is released into the draft:",
-		"bronzewardctl publish 'drf_BWSYNTH'",
+		"bronzewardctl --context 'lab' publish 'drf_BWSYNTH'",
 		"--operation 'adopt'",
 	} {
 		if !strings.Contains(out, want) {

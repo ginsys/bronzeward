@@ -233,12 +233,12 @@ func (e *env) machineObservations(args []string) error {
 
 // head prints a source head: what its revision is now, or that it was removed (persistence-api.md
 // §3.1).
-func head(w *tabwriter.Writer, kind, id, what, owner string, rev *string, num *int, n int, created time.Time) {
+func head(w *tabwriter.Writer, x *client.Context, kind, id, what, owner string, rev *string, num *int, n int, created time.Time) {
 	tf(w, "%s %s\t%s\t%s\n", kind, id, what, owner)
 	if rev == nil {
 		tf(w, "Revision\tnone: removed at head revision %d\n", n)
 	} else {
-		tf(w, "Revision\t%s, head revision %d\tbronzewardctl %s show %s\n", numbered(*rev, num), n, strings.ToLower(kind), *rev)
+		tf(w, "Revision\t%s, head revision %d\t%s\n", numbered(*rev, num), n, x.Command(strings.ToLower(kind)+" show "+*rev))
 	}
 	tf(w, "Created\t%s\n", when(created))
 }
@@ -358,7 +358,7 @@ func (e *env) fragmentCmd(args []string) error {
 		return e.sharedAdoptions(fragmentKind, rest)
 	}
 	return sourceShow(e, "fragment", "frv", args, func(w *tabwriter.Writer, f *apitypes.FragmentBody) {
-		head(w, "Fragment", f.Id, f.Name+", layer "+f.Layer+", scope "+f.Scope, ownerWords(f.Cluster), f.Revision, f.RevisionNumber, f.HeadRevision, f.CreatedAt)
+		head(w, e.sel, "Fragment", f.Id, f.Name+", layer "+f.Layer+", scope "+f.Scope, ownerWords(f.Cluster), f.Revision, f.RevisionNumber, f.HeadRevision, f.CreatedAt)
 	}, func(r *apitypes.FragmentRevisionBody) string { return r.Author }, func(w *tabwriter.Writer, r *apitypes.FragmentRevisionBody) {
 		tf(w, "%s\t%s\t%s\tfragment %s, layer %s\n", numbered(r.Id, &r.Number), e.who(r.Author), when(r.CreatedAt), r.Name, r.Layer)
 	}, func(w *tabwriter.Writer, r *apitypes.FragmentRevisionBody) {
@@ -389,7 +389,7 @@ func (e *env) profileCmd(args []string) error {
 		return e.sharedAdoptions(profileKind, rest)
 	}
 	return sourceShow(e, "profile", "prv", args, func(w *tabwriter.Writer, p *apitypes.ProfileBody) {
-		head(w, "Profile", p.Id, p.Name+", scope "+p.Scope, ownerWords(p.Cluster), p.Revision, p.RevisionNumber, p.HeadRevision, p.CreatedAt)
+		head(w, e.sel, "Profile", p.Id, p.Name+", scope "+p.Scope, ownerWords(p.Cluster), p.Revision, p.RevisionNumber, p.HeadRevision, p.CreatedAt)
 	}, func(r *apitypes.ProfileRevisionBody) string { return r.Author }, func(w *tabwriter.Writer, r *apitypes.ProfileRevisionBody) {
 		tf(w, "%s\t%s\t%s\tprofile %s pins %s\n", numbered(r.Id, &r.Number), e.who(r.Author), when(r.CreatedAt), r.Name, strings.Join(r.Fragments, ", "))
 	}, func(w *tabwriter.Writer, r *apitypes.ProfileRevisionBody) {
@@ -406,7 +406,7 @@ func (e *env) assignmentCmd(args []string) error {
 		return e.sourceRm(apitypes.SourceEntryKindAssignment, rest)
 	}
 	return sourceShow(e, "assignment", "asr", args, func(w *tabwriter.Writer, a *apitypes.AssignmentBody) {
-		head(w, "Assignment", a.Id, "machine "+a.Machine, ownerWords(&a.Cluster), a.Revision, a.RevisionNumber, a.HeadRevision, a.CreatedAt)
+		head(w, e.sel, "Assignment", a.Id, "machine "+a.Machine, ownerWords(&a.Cluster), a.Revision, a.RevisionNumber, a.HeadRevision, a.CreatedAt)
 	}, func(r *apitypes.AssignmentRevisionBody) string { return r.Author }, func(w *tabwriter.Writer, r *apitypes.AssignmentRevisionBody) {
 		parts := []string{"profiles: " + map[bool]string{true: "none"}[len(r.Profiles) == 0] + strings.Join(r.Profiles, ", ")}
 		for _, layer := range []string{"global", "site", "cluster", "role", "workload", "override"} {
@@ -628,7 +628,7 @@ func (e *env) operationCmd(args []string) error {
 			}
 		}
 		if o.State == "unresolved" || client.Terminal(o.State) {
-			lines, _ := outcome(o, cause)
+			lines, _ := outcome(e.sel, o, cause)
 			fmt.Fprintln(w, strings.Join(lines, "\n"))
 		}
 		if next := operationNextStep(o.Kind, o.State); next != "" && !endsWithItsOwnNext(o.State) {

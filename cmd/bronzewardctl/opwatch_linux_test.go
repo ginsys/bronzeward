@@ -62,7 +62,7 @@ func TestOperationWatchInterruptDuringOpen(t *testing.T) {
 	select {
 	case err := <-ended:
 		stop := "Stopped watching at your request. Operation op_BWSYNTH goes on; the state it has now was not read.\n"
-		follow := "Follow it again with: bronzewardctl operation watch 'op_BWSYNTH'\n"
+		follow := "Follow it again with: bronzewardctl --context 'lab' operation watch 'op_BWSYNTH'\n"
 		var x *exec.ExitError
 		if !errors.As(err, &x) || x.ExitCode() != 130 || !strings.HasSuffix(stdout.String(), stop+follow) {
 			t.Errorf("the process ended with %v, stdout\n%s\nstderr %q; want exit 130 and the stop lines last", err, stdout.String(), stderr.String())

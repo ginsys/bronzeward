@@ -162,7 +162,7 @@ func (e *env) grantList(args []string) error {
 			}
 			// The states were read before the names: across an epoch change they no longer hold.
 			if c.EpochMoves() != moves {
-				return errors.New("the epoch changed while the grants were read; nothing is shown. List them again with: grant list")
+				return errors.New("the epoch changed while the grants were read; nothing is shown. List them again with: " + c.Context.Command("grant list"))
 			}
 		}
 		return e.emit(raw, func(w *tabwriter.Writer) {
@@ -199,7 +199,7 @@ func (e *env) grantShow(args []string) error {
 		if e.output == "table" {
 			var change string
 			if lines, change = snapshot(c, r, func() []string { return grantLines(e.newRuleNames(c, c.GetOnce), &v[0]) }); change != "" {
-				return ef("%s while the grant was read; nothing is shown. Read it again with: grant show %s", change, client.ShellWord(pos[0]))
+				return ef("%s while the grant was read; nothing is shown. Read it again with: %s", change, c.Context.Command("grant show "+client.ShellWord(pos[0])))
 			}
 		}
 		return e.emit(r.Body, func(w *tabwriter.Writer) { printLines(w, lines) })

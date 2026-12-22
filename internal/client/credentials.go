@@ -240,7 +240,7 @@ func openSignIn(x *Context, noInput bool, prompts, verbose io.Writer) (*signIn, 
 	case err != nil:
 		return nil, err
 	case t == nil && s.store.none == "":
-		return nil, fmt.Errorf("not signed in: nothing is stored in %s; sign in with bronzewardctl login", s.store.kept())
+		return nil, fmt.Errorf("not signed in: nothing is stored in %s; sign in with %s", s.store.kept(), x.Command("login"))
 	case t == nil && noInput:
 		return nil, fmt.Errorf("not signed in: the sign-in is kept in %s, so each command signs in for itself, which --no-input forbids", s.store.kept())
 	case t == nil:

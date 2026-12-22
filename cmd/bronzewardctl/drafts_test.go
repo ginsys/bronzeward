@@ -546,7 +546,7 @@ func TestProfileSetRefusesEpochBack(t *testing.T) {
 // snapshot: nothing is sent, and the refusal says so (client-contracts.md section 8.5).
 func TestProfileSetRefusesMixedPins(t *testing.T) {
 	const listWant = "the epoch changed from 'ep_BWSYNTH-1' to 'ep_BWSYNTH-2' while the pins were read, so nothing was sent; " +
-		"read the draft again with: bronzewardctl draft show 'drf_BWSYNTH'"
+		"read the draft again with: bronzewardctl --context 'lab' draft show 'drf_BWSYNTH'"
 	const sendWant = "not sent: the epoch changed from 'ep_BWSYNTH-1' to 'ep_BWSYNTH-2' after the request was built from reads of the earlier one. Nothing was sent. " +
 		"Read again with: bronzewardctl --context 'lab' draft show 'drf_BWSYNTH', then run this command again"
 	for _, c := range []struct {

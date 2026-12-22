@@ -10,7 +10,8 @@ import (
 // (persistence-api.md §3.1.1, operator-experience.md §5.4), from the problem code and its members, or
 // "" for any other refusal. The write routes answer them directly and a failed publication carries
 // them in its operation's error, so one text serves both. Every value the server chose is printable.
-func SharedNext(code string, doc map[string]any) string {
+// A command the step names names x.
+func SharedNext(x *Context, code string, doc map[string]any) string {
 	s := func(k string) string { v, _ := doc[k].(string); return printable(v) }
 	named := strings.TrimSpace(s("kind") + " " + s("name"))
 	switch {
@@ -23,13 +24,13 @@ func SharedNext(code string, doc map[string]any) string {
 	case code == "validation-failed" && s("rule") == "library-pin-conflict":
 		return fmt.Sprintf("two sources of this release pin different revisions of the fragment %s: make them agree, by setting the profile that pins the older one again or by adopting the revision the other source pins, then publish again.", or(s("fragment"), "name"))
 	case code == "validation-failed" && s("rule") == "detach-pin-not-in-view":
-		return fmt.Sprintf("a profile of this cluster pins the fragment %s at a revision the cluster does not hold: adopt that fragment at the pinned revision (fragment adopt %s --revision <the pinned one>), or set the profile again, then publish again.", or(s("fragment"), "name"), or(s("fragment"), "<name>"))
+		return fmt.Sprintf("a profile of this cluster pins the fragment %s at a revision the cluster does not hold: adopt that fragment at the pinned revision (%s), or set the profile again, then publish again.", or(s("fragment"), "name"), x.Command("fragment adopt "+or(s("fragment"), "<name>")+" --revision <the pinned one>"))
 	case code == "stale-input":
 		return staleInput(doc)
 	case code == "conflict" && s("rule") == "stale-base" && s("scope") == "adoption":
-		return staleAdoptionNext(s("head"), s("name"))
+		return staleAdoptionNext(x, s("head"), s("name"))
 	case code == "conflict" && s("rule") == "stale-base":
-		return staleBaseNext(s("head"))
+		return staleBaseNext(x, s("head"))
 	case code == "validation-failed" && s("rule") == "import-base":
 		at := ""
 		// The refusal line above names the path; this says the place in words, so the path is shown once.
@@ -78,10 +79,10 @@ const ThinnedMoved = "the configuration it was thinned from is no longer the one
 // staleAdoptionNext is the next step after a draft write that did not name the revision the cluster's
 // adoption holds now (§3.1.1). The shared head's identifier says which adoptions command reads it; the
 // name goes into that command quoted, as the server chose it.
-func staleAdoptionNext(head, name string) string {
+func staleAdoptionNext(x *Context, head, name string) string {
 	for prefix, noun := range map[string]string{"frg_": "fragment", "prf_": "profile"} {
 		if strings.HasPrefix(head, prefix) {
-			return fmt.Sprintf("read what this cluster follows now with %s adoptions %s, then run the command again with --following <the revision shown for this cluster>, or without --following where it shows the cluster follows none.", noun, ShellWord(name))
+			return fmt.Sprintf("read what this cluster follows now with %s, then run the command again with --following <the revision shown for this cluster>, or without --following where it shows the cluster follows none.", x.Command(noun+" adoptions "+ShellWord(name)))
 		}
 	}
 	return "this cluster's adoption of the shared name changed after you read it: run the command again with the revision it holds now in --following, or without it where it holds none."
@@ -90,10 +91,10 @@ func staleAdoptionNext(head, name string) string {
 // staleBaseNext is the next step after a draft write that did not name the revision its source's
 // head holds now (§3.1). The head's identifier says which show command reads it, and goes into that command
 // quoted, as the server chose it; with no head the write named a revision of a source that has none.
-func staleBaseNext(head string) string {
+func staleBaseNext(x *Context, head string) string {
 	for prefix, noun := range map[string]string{"frg_": "fragment", "prf_": "profile", "asg_": "assignment"} {
 		if strings.HasPrefix(head, prefix) {
-			return fmt.Sprintf("read what is published now with %s show %s, make your change from the current revision it shows, then run the command again with --base <that revision ID>, or without --base where it shows none.", noun, ShellWord(head))
+			return fmt.Sprintf("read what is published now with %s, make your change from the current revision it shows, then run the command again with --base <that revision ID>, or without --base where it shows none.", x.Command(noun+" show "+ShellWord(head)))
 		}
 	}
 	return "nothing is published under this name or machine: run the command again without --base."

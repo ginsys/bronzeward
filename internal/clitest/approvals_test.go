@@ -226,7 +226,7 @@ func TestApprovals(t *testing.T) {
 		defer release()
 		p := planID.FindString(e.ctl(e.create("apply-config", "--transport-deadline", "1m", "--verification-deadline", "1m", "--max-attempts", "1")...).out)
 		r := e.approveYes("human", p)
-		f.want(r, 0, "Nothing is sent until a warden starts the apply: bronzewardctl plan apply '"+p+"'")
+		f.want(r, 0, "Nothing is sent until a warden starts the apply: bronzewardctl --context 'human' plan apply '"+p+"'")
 		a := aprID.FindString(r.out)
 		f.want(e.ctlIn("y\n", append(h, "plan", "apply", p)...), 0, "Apply started (approval "+a+").",
 			"The controller re-checks the plan at use time; it applies it only if every check passes.")
@@ -242,7 +242,7 @@ func TestApprovals(t *testing.T) {
 		r = e.ctl(append(h, "approval", "revoke", a, "--reason", "BWSYNTH revoked after commitment")...)
 		release()
 		f.want(r, 0, "The plan "+p+" stays committed to operation "+op, ". A revocation ends an uncommitted approval and undoes no commitment; "+
-			"it does not stop an attempt already recorded.\nFollow it with: bronzewardctl operation watch '"+op+"'\n")
+			"it does not stop an attempt already recorded.\nFollow it with: bronzewardctl --context 'human' operation watch '"+op+"'\n")
 		if state := f.ended(op); state != "completed" {
 			t.Errorf("the operation with a recorded attempt ended %s: %s", state, f.events(op))
 		}

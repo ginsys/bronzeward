@@ -86,7 +86,7 @@ func (e *env) apply(args []string) (err error) {
 				r.line = sf("not planned: %v", err)
 				var u *client.Unknown
 				if errors.As(err, &u) {
-					r.line = "not planned: whether its plan was made is unknown (the error above); plan list --machine shows it"
+					r.line = "not planned: whether its plan was made is unknown (the error above); " + e.next("plan list --machine "+client.ShellWord(r.id)) + " shows it"
 				}
 			} else {
 				made = append(made, r.plan)
@@ -228,7 +228,7 @@ func (e *env) applyRows(c *client.Client, rel *apitypes.ReleaseBody, chosen stri
 		}
 		delete(want, r.id)
 		delete(want, r.name)
-		r.plan, r.line = applyStanding(&pos, rel.Id)
+		r.plan, r.line = applyStanding(c.Context, &pos, rel.Id)
 		r.approved = r.plan != "" && pos.Step == apitypes.PositionBodyStepAwaitingApply
 		// An approved plan that waits for another machine's hostname says so in A9 item 8's words, not "approved already".
 		if r.line == approvedAlready && pos.Plan != nil {
@@ -253,7 +253,7 @@ const approvedAlready = "approved already: the controller sends it when its gate
 // applyStanding says where a machine stands for the release: the plan to approve or start where one is
 // ready (somebody prepared it), the reason there is nothing to do, or neither, which means a plan is to be made.
 // The apply page's rowOf (web/src/apply.ts) decides the same cases the same way.
-func applyStanding(p *apitypes.PositionBody, release string) (plan, line string) {
+func applyStanding(x *client.Context, p *apitypes.PositionBody, release string) (plan, line string) {
 	m := p.Machine
 	ofRelease := p.Plan != nil && p.Plan.Release == release
 	mine := ofRelease && p.Plan.Operation == apitypes.PositionPlanOperationApplyConfig
@@ -261,16 +261,16 @@ func applyStanding(p *apitypes.PositionBody, release string) (plan, line string)
 	waiting := ready || p.Step == apitypes.PositionBodyStepAwaitingDispatch
 	switch {
 	case p.Step == apitypes.PositionBodyStepOperationUnresolved:
-		return "", "stopped: an operation on this machine is unresolved; open it with operation list"
+		return "", "stopped: an operation on this machine is unresolved; open it with " + x.Command("operation list")
 	case p.Step == apitypes.PositionBodyStepOperationInFlight:
 		return "", "applying: its operation is in progress"
 	case p.Plan != nil && waiting && !mine:
 		// Not this release's apply plan: another operation's (an adopt is decided on the machine's page) or another
 		// release's, which the server would refuse a plan for (409) since an apply-config plan is for the Desired release.
 		if !ofRelease {
-			return "", sf("stopped: the plan waiting for this machine is for another release (%s); open it with plan show %s", p.Plan.Release, client.ShellWord(p.Plan.Id))
+			return "", sf("stopped: the plan waiting for this machine is for another release (%s); open it with %s", p.Plan.Release, x.Command("plan show "+client.ShellWord(p.Plan.Id)))
 		}
-		return "", "stopped: the plan waiting for this machine is not an apply plan; open it with plan show " + client.ShellWord(p.Plan.Id)
+		return "", "stopped: the plan waiting for this machine is not an apply plan; open it with " + x.Command("plan show "+client.ShellWord(p.Plan.Id))
 	case p.Step == apitypes.PositionBodyStepAwaitingDispatch && mine:
 		return "", approvedAlready
 	case m.OpenDrift != nil:
@@ -311,7 +311,7 @@ func (e *env) applyPlan(c *client.Client, release string, r *applyRow) (string, 
 		return nil, err
 	})
 	if err == nil && id == "" {
-		err = errors.New("the plan was created, but the answer named no plan; read it with plan list --machine " + client.ShellWord(r.id))
+		err = errors.New("the plan was created, but the answer named no plan; read it with " + e.next("plan list --machine "+client.ShellWord(r.id)))
 	}
 	r.made = err == nil
 	return id, err
@@ -342,9 +342,9 @@ func (e *env) applyRead(c *client.Client, rows []*applyRow) {
 		} else if r.body.DriftRecord != nil {
 			why = sf("stopped: its plan overwrites the drifted configuration of drift record %d, which no reviewer has seen; it is left out. ", *r.body.DriftRecord)
 		}
-		single := "approve it with approve %[1]s"
+		single := "approve it with " + e.next("approve "+client.ShellWord(r.plan))
 		if r.approved {
-			single = "start it with plan apply %[1]s"
+			single = "start it with " + e.next("plan apply "+client.ShellWord(r.plan))
 		}
 		if why == "" {
 			continue
@@ -353,7 +353,7 @@ func (e *env) applyRead(c *client.Client, rows []*applyRow) {
 			// The plan is this command's own and is cancelled below, so approving it is no way forward.
 			why += "This command asks for the plan it made to be cancelled; to apply this machine anyway, make a plan with plan create, read it with plan show, approve it with approve and start it with plan apply, or leave this machine out"
 		} else {
-			why += sf("Read it with plan show %[1]s, "+single+", or leave this machine out", client.ShellWord(r.plan))
+			why += sf("Read it with %s, %s, or leave this machine out", e.next("plan show "+client.ShellWord(r.plan)), single)
 		}
 		r.plan, r.line = "", why
 	}
@@ -520,10 +520,10 @@ func (e *env) applyApprove(c *client.Client, rows []*applyRow, who, epoch string
 		}
 		switch {
 		case err != nil && r.approved:
-			fail(r, err, "this command did not start its apply; read where the plan stands: bronzewardctl plan show "+client.ShellWord(r.plan))
+			fail(r, err, "this command did not start its apply; read where the plan stands: "+e.next("plan show "+client.ShellWord(r.plan)))
 		case err != nil:
 			tf(e.out, "%s: %s%s\n", r.label(), said, after)
-			fail(r, err, "its approval was recorded, and this command did not start its apply; read where the plan stands: bronzewardctl plan show "+client.ShellWord(r.plan))
+			fail(r, err, "its approval was recorded, and this command did not start its apply; read where the plan stands: "+e.next("plan show "+client.ShellWord(r.plan)))
 		case r.approved:
 			tf(e.out, "%s: %s (approved earlier).\n", r.label(), started)
 		default:
@@ -565,16 +565,16 @@ func (e *env) applyCancel(c *client.Client, made []string) error {
 		if err := e.writeWith(c, nil, w, func(*client.Client, *client.Response) ([]string, error) { return nil, nil }); err != nil {
 			var u *client.Unknown
 			if errors.As(err, &u) {
-				tf(e.err, "whether plan %s was cancelled is unknown (the error above); plan show %s reads it\n", id, client.ShellWord(id))
+				tf(e.err, "whether plan %s was cancelled is unknown (the error above); %s reads it\n", id, e.next("plan show "+client.ShellWord(id)))
 				unknown = append(unknown, fmt.Errorf("plan %s: %w", id, err))
 				continue
 			}
 			var p *client.Problem
 			if errors.As(err, &p) && (p.Doc["state"] == "approved" || p.Doc["state"] == "committed") {
-				tf(e.err, "plan %s was approved meanwhile and is left as it is; plan show %s reads it\n", id, client.ShellWord(id))
+				tf(e.err, "plan %s was approved meanwhile and is left as it is; %s reads it\n", id, e.next("plan show "+client.ShellWord(id)))
 				continue
 			}
-			tf(e.err, "the request to cancel plan %s was refused (%v); plan show %s reads its state\n", id, err, client.ShellWord(id))
+			tf(e.err, "the request to cancel plan %s was refused (%v); %s reads its state\n", id, err, e.next("plan show "+client.ShellWord(id)))
 			continue
 		}
 		cancelled = append(cancelled, id)

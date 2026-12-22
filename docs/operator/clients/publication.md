@@ -35,15 +35,15 @@ bronzewardctl publish <draft>
 Publishing draft <draft> revision <n> (operation <operation>).
 Publication succeeded: release <release> is now Desired for <n> machines. Nothing has been sent to any machine.
   <machine> has no Applied release: adopt it with an adopt plan:
-    bronzewardctl plan create --release <release> --machine <machine> --operation adopt
+    bronzewardctl --context <context> plan create --release <release> --machine <machine> --operation adopt
   <machine> has Applied release <release>: plan an apply-config:
-    bronzewardctl plan create --release <release> --machine <machine> --operation apply-config
-Review a machine's rendered configuration: bronzewardctl release review <release> <machine>
+    bronzewardctl --context <context> plan create --release <release> --machine <machine> --operation apply-config
+Review a machine's rendered configuration: bronzewardctl --context <context> release review <release> <machine>
 ```
 
 The command follows the publication operation until it ends and prints its events on standard
 error. With `--no-wait` it prints the operation and stops: "Nothing has been sent to any machine.
-Follow it with: bronzewardctl operation show <operation>". A published draft takes no more writes.
+Follow it with: bronzewardctl --context <context> operation show <operation>". A published draft takes no more writes.
 
 The lines after the first name the next command for each machine of the release.
 A machine with no Applied release is **adopted** first; a machine with one gets an
@@ -120,7 +120,7 @@ bronzewardctl release provenance <release> <machine>
 | "This draft is <state>, not open: it cannot be published." | The draft was published or discarded. |
 | "release <release> was published for <n> machines, but it is no longer Desired for <k> of them" | A later publication replaced it for those machines. Plan nothing for them from this release. |
 | "The epoch changed from <a> to <b> while the machines were read, so no next step is shown." | The installation was restored while the command read the machines. Read them again with `release show`. |
-| "the publication was accepted without naming its operation; find it with: bronzewardctl operation list --kind publish" | The server answered without an operation ID. Find the operation with the command named. |
+| "the publication was accepted without naming its operation; find it with: bronzewardctl --context <context> operation list --kind publish" | The server answered without an operation ID. Find the operation with the command named. |
 
 ## What the result does and does not show
 

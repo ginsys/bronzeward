@@ -60,6 +60,9 @@ type env struct {
 	// answer to it and prints nothing (composite.go).
 	collect *collector
 
+	// sel is the context this run selected, which every command it prints names (next).
+	sel *client.Context
+
 	// names is who the principals a table output prints name, read by GET /principals (names.go);
 	// an identifier asked and not answered is nil. Held for this run only.
 	names map[string]*apitypes.PrincipalBody
@@ -448,8 +451,17 @@ func (e *env) selected() (*client.Context, error) {
 	if err != nil {
 		return nil, err
 	}
-	return cfg.Select(e.context)
+	x, err := cfg.Select(e.context)
+	if err != nil {
+		return nil, err
+	}
+	e.sel = x
+	return x, nil
 }
+
+// next is a command for the person to run next, naming the context this run selected, however it was
+// selected: the current one can have changed by the time the command is pasted.
+func (e *env) next(rest string) string { return e.sel.Command(rest) }
 
 // verboseOut is where -v output goes: standard error, or nowhere.
 func (e *env) verboseOut() io.Writer {

@@ -18,9 +18,16 @@ import (
 // Each test names the line of docs/spec/operator-experience.md (§5.8, "Structured output of a
 // composite") it checks, as "contract line N".
 
+// labCollector is a collector of a run that selected the context lab.
+func labCollector(machine, draft string) *collector {
+	co := newCollector(machine, draft)
+	co.sel = labContext
+	return co
+}
+
 // settled is a collector after a run that finished step 1 and 2 well and ended step 3 with err.
 func settled(err error) *collector {
-	co := newCollector("mch_BWSYNTH", "drf_BWSYNTH")
+	co := labCollector("mch_BWSYNTH", "drf_BWSYNTH")
 	co.begin(1)
 	co.record([]byte(`{"ingestion":"ing_BWSYNTH","operation":"op_BWSYNTH-ing"}`), nil)
 	co.settle(1, nil)
@@ -46,7 +53,7 @@ func TestCompositeObjectShape_JSON(t *testing.T) {
 	want := `{"machine":"mch_BWSYNTH","draft":"drf_BWSYNTH","steps":[` +
 		`{"step":1,"name":"import","role":"warden","state":"done","answer":{"ingestion":"ing_BWSYNTH","operation":"op_BWSYNTH-ing"}},` +
 		`{"step":2,"name":"publish","role":"publisher","state":"done","answer":{"id":"op_BWSYNTH-pub","state":"queued"},"release":"rel_BWSYNTH"},` +
-		`{"step":3,"name":"plan","role":"publisher","state":"failed","command":"bronzewardctl plan create --release 'rel_BWSYNTH' --machine 'mch_BWSYNTH' --operation 'adopt'","error":"plan operation failed"}]}` + "\n"
+		`{"step":3,"name":"plan","role":"publisher","state":"failed","command":"bronzewardctl --context 'lab' plan create --release 'rel_BWSYNTH' --machine 'mch_BWSYNTH' --operation 'adopt'","error":"plan operation failed"}]}` + "\n"
 	if out.String() != want {
 		t.Errorf("printed\n%s\nwant\n%s", out.String(), want)
 	}
@@ -84,14 +91,14 @@ func TestCompositeObjectShape_YAML(t *testing.T) {
 // TestCompositeNotRunSteps: contract lines 914-915 and 939: before any step ran, every step is not-run
 // and has the command that runs it; a caller who is not an author gets exactly that.
 func TestCompositeNotRunSteps(t *testing.T) {
-	obj := newCollector("mch_1", "drf_1").object()
+	obj := labCollector("mch_1", "drf_1").object()
 	for i, s := range obj.Steps {
 		if s.Step != i+1 || s.State != stateNotRun || s.Command == "" || s.Answer != nil || s.Error != "" {
 			t.Errorf("step %d is %+v; want not-run with a command only", i+1, s)
 		}
 	}
-	if !strings.HasPrefix(obj.Steps[0].Command, "bronzewardctl drift adopt 'mch_1' --draft 'drf_1'") ||
-		obj.Steps[1].Command != "bronzewardctl publish 'drf_1'" || !strings.Contains(obj.Steps[2].Command, "plan create --release <release> --machine 'mch_1'") {
+	if !strings.HasPrefix(obj.Steps[0].Command, "bronzewardctl --context 'lab' drift adopt 'mch_1' --draft 'drf_1'") ||
+		obj.Steps[1].Command != "bronzewardctl --context 'lab' publish 'drf_1'" || !strings.Contains(obj.Steps[2].Command, "plan create --release <release> --machine 'mch_1'") {
 		t.Errorf("commands are %q, %q, %q", obj.Steps[0].Command, obj.Steps[1].Command, obj.Steps[2].Command)
 	}
 }
@@ -99,12 +106,12 @@ func TestCompositeNotRunSteps(t *testing.T) {
 // TestCompositePausedStep: contract lines 912-913 and 940-943: step 1 paused, its command the import
 // mark command, the later steps not-run.
 func TestCompositePausedStep(t *testing.T) {
-	co := newCollector("mch_1", "drf_1")
+	co := labCollector("mch_1", "drf_1")
 	co.begin(1)
 	co.record([]byte(`{"ingestion":"ing_1","operation":"op_1"}`), nil)
 	co.pause("ing_1")
 	obj := co.object()
-	if s := obj.Steps[0]; s.State != statePaused || s.Command != "bronzewardctl import mark 'ing_1'" || string(s.Answer) == "" {
+	if s := obj.Steps[0]; s.State != statePaused || s.Command != "bronzewardctl --context 'lab' import mark 'ing_1'" || string(s.Answer) == "" {
 		t.Errorf("step 1 is %+v; want paused with its answer and the import mark command", s)
 	}
 	if obj.Steps[1].State != stateNotRun || obj.Steps[2].State != stateNotRun {
@@ -146,7 +153,7 @@ func TestClassifyStates(t *testing.T) {
 // TestCompositeSettleKeepsErrorText: contract lines 944-945: the error is the line printed on standard
 // error for the step, escaped; a done step has none, and a refused write has no answer (line 905).
 func TestCompositeSettleKeepsErrorText(t *testing.T) {
-	co := newCollector("mch_1", "drf_1")
+	co := labCollector("mch_1", "drf_1")
 	co.begin(1)
 	co.settle(1, &client.Problem{Status: 409, Doc: map[string]any{"detail": "stale\x07\u0085"}})
 	s := co.object().Steps[0]
@@ -158,7 +165,7 @@ func TestCompositeSettleKeepsErrorText(t *testing.T) {
 // TestCompositeReleaselessPublication: contract lines 936-939 and 945-946: done without release or
 // command, carrying its error, the plan step not-run with its <release> placeholder.
 func TestCompositeReleaselessPublication(t *testing.T) {
-	co := newCollector("mch_1", "drf_1")
+	co := labCollector("mch_1", "drf_1")
 	co.begin(2)
 	co.record([]byte(`{"id":"op_1"}`), nil)
 	co.settle(2, releaselessErr{errors.New("no release named")})
@@ -174,7 +181,7 @@ func TestCompositeReleaselessPublication(t *testing.T) {
 // TestCompositeUnreadableAnswer: contract lines 934-936 and 944: an answer that is not JSON is absent,
 // the state stays that of the step, and error says the answer cannot be read.
 func TestCompositeUnreadableAnswer(t *testing.T) {
-	co := newCollector("mch_1", "drf_1")
+	co := labCollector("mch_1", "drf_1")
 	co.begin(1)
 	co.record([]byte("<html>"), errors.New("the answer is not JSON"))
 	co.settle(1, nil)
@@ -190,7 +197,7 @@ func TestCompositeUnreadableAnswer(t *testing.T) {
 // be read.
 func TestCompositeRereadKeepsTheUnreadableAnswerNote(t *testing.T) {
 	for _, saved := range []error{errors.New("keeping the epoch"), nil} {
-		co := newCollector("mch_1", "drf_1")
+		co := labCollector("mch_1", "drf_1")
 		co.begin(1)
 		co.record([]byte(`{"ingestion":"ing_1","generation":"bad"}`), errors.New("the generation is not a number"))
 		co.reread("ing_1", "abandoned", saved)
@@ -209,11 +216,11 @@ func TestCompositeRereadKeepsTheUnreadableAnswerNote(t *testing.T) {
 // control characters in the whole object, a nested answer, the command and the error included.
 func TestCompositeEscapesTheWholeObject(t *testing.T) {
 	const bad = "\x7f\u0085‮"
-	co := newCollector("mch_1", "drf_1")
+	co := labCollector("mch_1", "drf_1")
 	co.begin(1)
 	co.record([]byte(`{"note":"a`+bad+`b","nested":{"deep":["`+bad+`"]}}`), nil)
 	co.settle(1, errors.New("refused"+bad))
-	co.command(1, "bronzewardctl import status ing"+bad)
+	co.command(1, "bronzewardctl --context 'lab' import status ing"+bad)
 	var out bytes.Buffer
 	e := &env{output: "json"}
 	e.out = tableGuard{e, &out, &out}
@@ -278,7 +285,7 @@ func TestWriteWithCollectsAnswer(t *testing.T) {
 			var out, errb bytes.Buffer
 			e := &env{output: o, err: &errb}
 			e.out = tableGuard{e, &out, &out}
-			e.collect = newCollector("mch_1", "drf_1")
+			e.collect = labCollector("mch_1", "drf_1")
 			e.collect.begin(1)
 			if err := e.clusterAdd([]string{"--name", "lab-a"}); err != nil {
 				t.Fatalf("-o %s, %s: %v", o, c.name, err)
@@ -300,7 +307,7 @@ func TestWriteWithCollectsAnswer(t *testing.T) {
 // TestCompositeDoneStepKeepsItsError: contract lines 945-946: a done step whose result could not be read
 // after its operation ended well, here a client failure marked afterEnd, carries that error.
 func TestCompositeDoneStepKeepsItsError(t *testing.T) {
-	co := newCollector("mch_1", "drf_1")
+	co := labCollector("mch_1", "drf_1")
 	co.begin(1)
 	co.record([]byte(`{"ingestion":"ing_1"}`), nil)
 	co.settle(1, afterEnd{errors.New("the draft cannot be read again")})
@@ -333,7 +340,7 @@ func TestJoinSave(t *testing.T) {
 func TestCompositeUnknownAfterAcceptedIsRead(t *testing.T) {
 	plain := errors.New("a read failed")
 	answers := map[int]string{1: `{"ingestion":"ing_1","operation":"op_1"}`, 2: `{"id":"op_2","state":"running"}`}
-	want := map[int]string{1: "bronzewardctl import status 'ing_1'", 2: "bronzewardctl operation show 'op_2'"}
+	want := map[int]string{1: "bronzewardctl --context 'lab' import status 'ing_1'", 2: "bronzewardctl --context 'lab' operation show 'op_2'"}
 	for _, c := range []struct {
 		name string
 		err  error
@@ -346,7 +353,7 @@ func TestCompositeUnknownAfterAcceptedIsRead(t *testing.T) {
 		{"a read that gave no answer", plain},
 	} {
 		for n := 1; n <= 2; n++ {
-			co := newCollector("mch_1", "drf_1")
+			co := labCollector("mch_1", "drf_1")
 			co.begin(n)
 			co.record([]byte(answers[n]), nil)
 			co.settle(n, c.err)
@@ -370,7 +377,7 @@ func TestCompositeKeepsTheUnreadableAnswerNote(t *testing.T) {
 		{"failed", errors.New("accepted without naming its operation"), stateUnknown},
 		{"releaseless", releaselessErr{errors.New("accepted without naming its operation")}, stateDone},
 	} {
-		co := newCollector("mch_1", "drf_1")
+		co := labCollector("mch_1", "drf_1")
 		co.begin(2)
 		co.record([]byte("<html>"), errors.New("the answer is not JSON"))
 		co.settle(2, c.err)

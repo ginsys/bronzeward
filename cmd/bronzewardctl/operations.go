@@ -24,7 +24,7 @@ type interrupted struct{ error }
 // cancellation's cause, since a cancelled operation records neither result nor error. Only a
 // completed apply-config with an applied release is reported as applied, and only an adoption as
 // adopted.
-func outcome(o *apitypes.OperationBody, last *lastEvent) ([]string, bool) {
+func outcome(x *client.Context, o *apitypes.OperationBody, last *lastEvent) ([]string, bool) {
 	stamp := ""
 	if last != nil && last.At != nil {
 		stamp = " at " + when(last.At.Local()) + " (server)"
@@ -90,7 +90,7 @@ func outcome(o *apitypes.OperationBody, last *lastEvent) ([]string, bool) {
 		lines := []string{sf("%s%s: %s%s.", state, stamp, cause, attempts)}
 		// A pair the table does not know has no next step (A10 item 3): no command is made up for it.
 		if _, known := operationRow(o.Kind, o.State); known {
-			if next := endNextStep(o.Kind, o.State, plan, machine); next != "" {
+			if next := endNextStep(x, o.Kind, o.State, plan, machine); next != "" {
 				lines = append(lines, next)
 			}
 		}
@@ -102,7 +102,7 @@ func outcome(o *apitypes.OperationBody, last *lastEvent) ([]string, bool) {
 }
 
 // endNextStep is the next safe step after an operation that ended without success, "" for a pair with none.
-func endNextStep(kind, state, plan, machine string) string {
+func endNextStep(x *client.Context, kind, state, plan, machine string) string {
 	switch {
 	case state == "cancelled":
 		// plan show is no way on: a plan whose operation was cancelled before any attempt stays committed,
@@ -114,16 +114,16 @@ func endNextStep(kind, state, plan, machine string) string {
 		if machine != "" {
 			machineWord = client.ShellWord(machine)
 		}
-		return sf("Nothing more is sent for this plan. Create a new plan: %s", createWords("<release>", machineWord, "<operation>"))
+		return sf("Nothing more is sent for this plan. Create a new plan: %s", createWords(x, "<release>", machineWord, "<operation>"))
 	case plan == "", machine == "" && state != "rejected":
 		// Without a plan, or without the machine the last case names, there is no command to give: the
 		// next step is the one the pair's table gives (A10), never a line that sends the reader back to the
 		// operation they are reading.
 		return operationNextStep(kind, state)
 	case state == "rejected":
-		return sf("The node refused the configuration as invalid, so it applied nothing. Review the plan's release before a new plan: bronzewardctl plan show %s", client.ShellWord(plan))
+		return sf("The node refused the configuration as invalid, so it applied nothing. Review the plan's release before a new plan: %s", x.Command("plan show "+client.ShellWord(plan)))
 	}
-	return sf("Nothing more is sent for this plan. Read what the machine runs before a new plan: bronzewardctl machine show %s", client.ShellWord(machine))
+	return sf("Nothing more is sent for this plan. Read what the machine runs before a new plan: %s", x.Command("machine show "+client.ShellWord(machine)))
 }
 
 // remarshal decodes v, an API union held as a generated type, into out.

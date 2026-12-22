@@ -355,7 +355,7 @@ func TestRuleCreate(t *testing.T) {
 	if strings.Contains(errOut, "frv_pinonly") || strings.Contains(errOut, "frv_otherlayer") {
 		t.Errorf("a fragment no assignment selects is offered:\n%s", errOut)
 	}
-	if want := "Written: rul_new, ends 2026-12-07 00:12 UTC. Read it with: bronzewardctl rule show 'rul_new'\n"; out != want {
+	if want := "Written: rul_new, ends 2026-12-07 00:12 UTC. Read it with: bronzewardctl --context 'lab' rule show 'rul_new'\n"; out != want {
 		t.Errorf("standard output %q, want %q", out, want)
 	}
 	want := `/approval-rules {"cluster":"cl_lab","content":["prv_base","frv_ntp","frv_labels","frv_ntp2"],"expiresInSeconds":604800,` +

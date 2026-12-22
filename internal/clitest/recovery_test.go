@@ -199,7 +199,7 @@ func TestRecovery(t *testing.T) {
 	for _, verb := range []string{"mark", "release"} {
 		r := ctl("", "recovery", verb, s.machine)
 		f.want(r, 1, "409", "Recovery mode: the scope of machine "+s.machine+" is pre-restore-unaccounted.",
-			"Next: account the scope first: recovery scope-account '"+s.machine+"'.")
+			"Next: account the scope first: bronzewardctl --context 'human' recovery scope-account '"+s.machine+"'.")
 		if strings.Contains(r.err, "started for recovery") {
 			t.Errorf("recovery %s: the scope's refusal holds the process's restriction:\n%s", verb, r.err)
 		}
@@ -249,7 +249,7 @@ func TestRecovery(t *testing.T) {
 	scope := []string{"Recovery mode: the scope of machine " + s.machine + " is pre-restore-unaccounted.",
 		"Why: a restore can erase the record of a request sent to this machine, and a request sent before the restore may still land. " +
 			"Until an admin accounts for the scope, unfreezing is refused.",
-		"Next: recovery status names the next step of each scope."}
+		"Next: bronzewardctl --context 'human' recovery status names the next step of each scope."}
 	r = ctl("", unfreeze...)
 	f.want(r, 1, append([]string{"409"}, scope...)...)
 	for _, absent := range []string{"started for recovery", "restart the server"} {

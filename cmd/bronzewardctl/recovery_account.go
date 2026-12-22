@@ -31,26 +31,35 @@ const accountRisk = "This records your judgment that %s can still land on this m
 	"admitted once the scope is released, and would be seen only as drift at a later observation."
 
 // settleCauses are the server's named refusals of a settle (internal/api/settle.go), each with the
-// one next step the operator can take. A cause matches by the text its detail holds.
-var settleCauses = []struct{ cause, next string }{
+// one next step the operator can take. A cause matches by the text its detail holds. Where the step runs
+// a command, next holds a %s for it, and command names it with {machine} or {operation}.
+var settleCauses = []struct{ cause, next, command string }{
 	{"is not the first successful read of the machine after the transport deadline",
-		"Next: give the first read of the machine after that deadline that read a node value as --start: machine observations %[1]s."},
+		"Next: give the first read of the machine after that deadline that read a node value as --start: %s.",
+		"machine observations {machine}"},
 	{"is not a recovery observation",
-		"Next: give a recovery observation as --end. Bronzeward takes one while the server runs for recovery: machine observations %[1]s."},
+		"Next: give a recovery observation as --end. Bronzeward takes one while the server runs for recovery: %s.",
+		"machine observations {machine}"},
 	{"was not read at both ends of the settle",
-		"Next: give observations that both read the machine-configuration resource version: machine observations %[1]s."},
+		"Next: give observations that both read the machine-configuration resource version: %s.",
+		"machine observations {machine}"},
 	{"did not begin after the start observation was recorded",
-		"Next: give an --end observation that began after --start was recorded: machine observations %[1]s."},
+		"Next: give an --end observation that began after --start was recorded: %s.",
+		"machine observations {machine}"},
 	{"began before the settle floor of",
-		"Next: wait until the floor has passed since the time named, wait for a recovery observation that begins after it, then repeat with that observation as --end: machine observations %[1]s."},
+		"Next: wait until the floor has passed since the time named, wait for a recovery observation that begins after it, then repeat with that observation as --end: %s.",
+		"machine observations {machine}"},
 	{"changed during the settle and no explanation is recorded",
-		"Next: repeat this command with --explanation <text> that says why the version changed."},
+		"Next: repeat this command with --explanation <text> that says why the version changed.", ""},
 	{"is already accounted for",
-		"Next: nothing to record. The accounting is on the machine's timeline: machine timeline %[1]s."},
+		"Next: nothing to record. The accounting is on the machine's timeline: %s.",
+		"machine timeline {machine}"},
 	{"executor is not stopped or taken over",
-		"Next: stop the executor or take the operation over, then repeat this command: recovery takeover %[2]s."},
+		"Next: stop the executor or take the operation over, then repeat this command: %s.",
+		"recovery takeover {operation}"},
 	{"not pre-restore unaccounted",
-		"Next: recovery status names the state and the next step of the scope."},
+		"Next: %s names the state and the next step of the scope.",
+		"recovery status"},
 }
 
 // settleNext adds the next step of a settle refusal to err. machine and operation fill the steps.
@@ -62,7 +71,12 @@ func settleNext(err error, machine, operation string) error {
 	detail, _ := p.Doc["detail"].(string)
 	for _, c := range settleCauses {
 		if strings.Contains(detail, c.cause) {
-			return &client.Blocked{Err: err, More: []string{fmt.Sprintf(c.next, client.ShellWord(machine), client.ShellWord(operation))}}
+			next := c.next
+			if c.command != "" {
+				values := strings.NewReplacer("{machine}", client.ShellWord(machine), "{operation}", client.ShellWord(operation))
+				next = fmt.Sprintf(next, p.Context.Command(values.Replace(c.command)))
+			}
+			return &client.Blocked{Err: err, More: []string{next}}
 		}
 	}
 	return err
@@ -133,18 +147,18 @@ func machineObservations(c *client.Client, machine string) (map[string]apitypes.
 // checkSettle refuses, sending nothing, what the observations show for themselves: an observation
 // of another machine, an end that is not a recovery observation, a version not read at an end, and
 // a version that moved without an explanation. The server states the rest (settleCauses).
-func checkSettle(machine string, by map[string]apitypes.ObservationBody, start, end, explanation string) error {
+func checkSettle(x *client.Context, machine string, by map[string]apitypes.ObservationBody, start, end, explanation string) error {
 	refuse := func(format string, args ...any) error {
 		return usageError{ef(format+"; nothing was sent", args...)}
 	}
 	s, ok := by[start]
 	if !ok {
-		return refuse("--start %s: no such observation of machine %s; machine observations %s lists them", start, machine, client.ShellWord(machine))
+		return refuse("--start %s: no such observation of machine %s; %s lists them", start, machine, x.Command("machine observations "+client.ShellWord(machine)))
 	}
 	e, ok := by[end]
 	switch {
 	case !ok:
-		return refuse("--end %s: no such observation of machine %s; machine observations %s lists them", end, machine, client.ShellWord(machine))
+		return refuse("--end %s: no such observation of machine %s; %s lists them", end, machine, x.Command("machine observations "+client.ShellWord(machine)))
 	case start == end:
 		return refuse("--start and --end are the same observation, %s; the settle runs between two", start)
 	case e.Purpose != "recovery":
@@ -190,14 +204,15 @@ func observationLine(label string, o apitypes.ObservationBody) string {
 // and only an entry of the answer's own epoch: another epoch's entry of the same kind and revision
 // is another snapshot's record.
 func settleFacts(c *client.Client, machine, kind string, revision int, epoch string) string {
-	const none = "The settle floor and its anchor are on the machine's timeline: machine timeline %s."
+	const none = "The settle floor and its anchor are on the machine's timeline: %s."
+	timeline := c.Context.Command("machine timeline " + client.ShellWord(machine))
 	pg, err := c.Page("/machines/"+url.PathEscape(machine)+"/timeline?order=newest&limit=100", "")
 	if err != nil {
-		return sf(none, client.ShellWord(machine))
+		return sf(none, timeline)
 	}
 	entries, err := decode[apitypes.TimelineEntry](c, pg.Items...)
 	if err != nil {
-		return sf(none, client.ShellWord(machine))
+		return sf(none, timeline)
 	}
 	for _, t := range entries {
 		x, _ := t.Entry.(map[string]any)
@@ -207,7 +222,7 @@ func settleFacts(c *client.Client, machine, kind string, revision int, epoch str
 		}
 		return sf("Settle floor %v, counted from %v.", facts["settleFloor"], facts["anchor"])
 	}
-	return sf(none, client.ShellWord(machine))
+	return sf(none, timeline)
 }
 
 // newestEntry is what GET /machines/{id}/timeline shows last, for the block of an unknown outcome.
@@ -282,7 +297,7 @@ func (e *env) recoveryScopeAccount(args []string) error {
 			return err
 		}
 		if recs[0].Entry == nil {
-			return ef("GET /api/v1/recovery shows no recovery entry on %s; nothing was sent. Enter recovery first: recovery enter", c.Context.Where())
+			return ef("GET /api/v1/recovery shows no recovery entry on %s; nothing was sent. Enter recovery first: %s", c.Context.Where(), c.Context.Command("recovery enter"))
 		}
 		by, err := machineObservations(c, machine)
 		if err != nil {
@@ -297,7 +312,7 @@ func (e *env) recoveryScopeAccount(args []string) error {
 				return err
 			}
 		}
-		if err := checkSettle(machine, by, start, end, explanation); err != nil {
+		if err := checkSettle(c.Context, machine, by, start, end, explanation); err != nil {
 			return err
 		}
 		srv := srvs[0]
@@ -329,10 +344,10 @@ func (e *env) recoveryScopeAccount(args []string) error {
 		}
 		s := x.Scopes[0]
 		held := "blocked until it is marked"
-		next := "Next: recovery mark " + client.ShellWord(machine) + "."
+		next := "Next: " + c.Context.Command("recovery mark "+client.ShellWord(machine)) + "."
 		if s.State == "unresolved" {
 			held = "unresolved: a restored operation still holds it"
-			next = "Next: recovery status names what that operation needs."
+			next = "Next: " + c.Context.Command("recovery status") + " names what that operation needs."
 		}
 		lines := []string{sf("Recorded. Scope %s is now %s.", s.Machine, held), sf("Attempts accounted: %s.", shownIDs(s.Attempts))}
 		if e.output != "table" {
@@ -393,7 +408,7 @@ func (e *env) recoveryAccount(args []string) error {
 			}
 		}
 		if at == nil {
-			return usageError{ef("operation %s has no attempt %s; operation show %s lists its attempts; nothing was sent", operation, attempt, client.ShellWord(operation))}
+			return usageError{ef("operation %s has no attempt %s; %s lists its attempts; nothing was sent", operation, attempt, c.Context.Command("operation show "+client.ShellWord(operation)))}
 		}
 		r, err = c.Get("/server")
 		if err != nil {
@@ -411,7 +426,7 @@ func (e *env) recoveryAccount(args []string) error {
 		if err := epochHeld(c, first, moves); err != nil {
 			return err
 		}
-		if err := checkSettle(machine, by, start, end, explanation); err != nil {
+		if err := checkSettle(c.Context, machine, by, start, end, explanation); err != nil {
 			return err
 		}
 		srv := srvs[0]
@@ -440,7 +455,7 @@ func (e *env) recoveryAccount(args []string) error {
 		}
 		e.preload(c, x.DecidedBy)
 		return append(lines, settleFacts(c, machine, "accounting", x.Revision, x.Epoch), sf("Recorded by %s (%s): act %s.", e.who(x.DecidedBy), x.Role, x.Act),
-			"Next: operation show "+client.ShellWord(operation)+"."), err
+			"Next: "+c.Context.Command("operation show "+client.ShellWord(operation))+"."), err
 	})
 	return settleNext(err, machine, operation)
 }

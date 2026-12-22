@@ -504,7 +504,7 @@ func TestPublishNextForSharedRefusals(t *testing.T) {
 		{map[string]any{"type": "urn:bronzeward:problem:recovery-mode-entered"}, ". Wait for the recovery to finish, then publish again."},
 		{map[string]any{"type": "urn:bronzeward:problem:validation-failed", "rule": "other"}, ""},
 	} {
-		if got := publishNext(c.doc); !strings.HasPrefix(got, c.want) {
+		if got := publishNext(nil, c.doc); !strings.HasPrefix(got, c.want) {
 			t.Errorf("%v: next step %q, want it to start %q", c.doc, got, c.want)
 		}
 	}
