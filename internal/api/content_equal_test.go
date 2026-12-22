@@ -70,6 +70,19 @@ func (e *contentEqualEnv) digest(rel, machine string) []byte {
 	return d
 }
 
+// noVerdict fails where publication stored a content-equal verdict for the machine. The machine read checks the
+// Applied source itself, so it cannot tell.
+func (e *contentEqualEnv) noVerdict(rel, machine string) {
+	e.t.Helper()
+	var d []byte
+	if err := e.db.QueryRow(`SELECT content_equal_applied FROM release_machine WHERE release = $1 AND machine = $2`, rel, machine).Scan(&d); err != nil {
+		e.t.Fatal(err)
+	}
+	if d != nil {
+		e.t.Fatalf("a release published for an adopted machine records %x", d)
+	}
+}
+
 // applied records rel as the machine's Applied release, by an operation: its digest is the release's own.
 func (e *contentEqualEnv) applied(machine, rel string) {
 	e.t.Helper()
@@ -412,7 +425,8 @@ func TestContentEqualNotForAnAdoptionOfTheSameBytes(t *testing.T) {
 		WHERE s.machine = $1`, e.machine).Scan(&coincide); err != nil || !coincide {
 		t.Fatalf("the adopted digest is not the Applied release's own (%v, %v)", coincide, err)
 	}
-	e.second("adopt-same", nil, of(e.machine, requoted(t)))
+	rel2 := e.second("adopt-same", nil, of(e.machine, requoted(t)))
+	e.noVerdict(rel2, e.machine)
 	e.want(e.machine, true, false, "an adopted machine whose import base is the release's bytes")
 }
 
@@ -425,11 +439,5 @@ func TestContentEqualNotForAnAdoption(t *testing.T) {
 	if m := e.read(e.machine); !m.PendingConvergence || m.ContentEqual {
 		t.Fatalf("an adopted machine reads pendingConvergence %t, contentEqual %t", m.PendingConvergence, m.ContentEqual)
 	}
-	var recorded []byte
-	if err := e.db.QueryRow(`SELECT content_equal_applied FROM release_machine WHERE release = $1 AND machine = $2`, rel2, e.machine).Scan(&recorded); err != nil {
-		t.Fatal(err)
-	}
-	if recorded != nil {
-		t.Fatalf("a release published for an adopted machine records %x", recorded)
-	}
+	e.noVerdict(rel2, e.machine)
 }
