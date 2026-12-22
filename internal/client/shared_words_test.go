@@ -24,7 +24,11 @@ func TestSharedRefusalWords(t *testing.T) {
 			`"sources":[{"profile":"base-set","revision":"frv_a"},{"adoption":"frv_x","revision":"frv_b"}]}`,
 			[]string{"fragment ntp, sources profile base-set at frv_a and adoption frv_x at frv_b", "Next: two sources of this release pin different revisions of the fragment ntp"}},
 		{"a detached profile's pin", `{"type":"urn:bronzeward:problem:validation-failed","title":"BWSYNTH","status":422,"instance":"req_1","rule":"detach-pin-not-in-view","fragment":"ntp"}`,
-			[]string{"Next: a profile of this cluster pins the fragment ntp at a revision the cluster does not hold: adopt that fragment at the pinned revision (bronzewardctl --context 'lab' fragment adopt ntp --revision"}},
+			[]string{"Next: a profile of this cluster pins the fragment ntp at a revision the cluster does not hold: adopt that fragment at the pinned revision (bronzewardctl --context 'lab' fragment adopt 'ntp' --revision"}},
+		{"a pin's name with shell metacharacters", `{"type":"urn:bronzeward:problem:validation-failed","title":"BWSYNTH","status":422,"instance":"req_1","rule":"detach-pin-not-in-view","fragment":"$(printf BWSYNTH_EXPANDED)"}`,
+			[]string{"(bronzewardctl --context 'lab' fragment adopt '$(printf BWSYNTH_EXPANDED)' --revision"}},
+		{"a pin with no name", `{"type":"urn:bronzeward:problem:validation-failed","title":"BWSYNTH","status":422,"instance":"req_1","rule":"detach-pin-not-in-view"}`,
+			[]string{"(bronzewardctl --context 'lab' fragment adopt <name> --revision"}},
 		{"an adoption that moved", `{"type":"urn:bronzeward:problem:stale-input","title":"BWSYNTH","status":409,"instance":"req_1","conflicts":[` +
 			`{"machine":"mch_x","expected":"a","actual":"b"},{"head":"frg_ntp","scope":"adoption","expected":3,"actual":4}]}`,
 			[]string{"Next: the shared name moved after the draft was read (frg_ntp was at adoption 3 and is at 4): read the draft again with draft show, stage the adoption again in a new draft and publish that."}},
