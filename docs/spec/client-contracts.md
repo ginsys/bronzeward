@@ -438,9 +438,10 @@ file's `audience` (`cmd/bronzewardctl/commands.go:144-148`, `cmd/bronzewardctl/c
 1. The CLI keeps contexts in a configuration file under the user's configuration directory, with
    one current context. Precedence: `--context`, then `BRONZEWARD_CONTEXT`, then the current
    context. The file holds no token, key or secret; tokens live in the store of
-   [§9.2](#92-cli-sign-in). (Built: `internal/client/config.go:58`, `internal/client/config.go:148-162`.)
+   [§9.2](#92-cli-sign-in). (Built: `internal/client/config.go:58`, `internal/client/config.go:146-168`.)
    Every command the CLI prints for the person to run next names the context the run selected,
-   however it was selected.
+   however it was selected. A run keeps the context it selected first, so a change of the current
+   context while it runs moves no later request of it.
 2. Every command that talks to a server shows the context's name and server in its error and
    wait output, so an operator with two installations never acts on the wrong one unseen (built:
    `internal/client/client.go:140`, `internal/client/client.go:281-299`). A
