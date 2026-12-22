@@ -228,11 +228,6 @@ func (e *env) operationWatch(args []string) (err error) {
 			err = errors.Join(err, c.Save())
 		}
 	}()
-	// Selected here and not by the reader: a watch given up on names the context while the reader still runs.
-	x, err := e.selected()
-	if err != nil {
-		return err
-	}
 	// The handler and the timeout come before the opening of the client and the first read, so a Ctrl-C or
 	// the timeout during any of them gets the grace and the stop lines. The opening can wait on the lock of
 	// the token file for its renewal, and an interactive sign-in can wait on the terminal.
@@ -252,8 +247,15 @@ func (e *env) operationWatch(args []string) (err error) {
 		err     error
 	}
 	done := make(chan result, 1)
+	// The reader selects the context; a watch given up on names it while the reader may still run.
+	var chosen atomic.Pointer[client.Context]
 	go func() {
-		oc, err := e.openContext(x, out.gate(errSink), out.gate(verbose))
+		var oc *client.Client
+		x, err := e.selected()
+		if err == nil {
+			chosen.Store(x)
+			oc, err = e.openContext(x, out.gate(errSink), out.gate(verbose))
+		}
 		if err != nil {
 			done <- result{openErr: err}
 			return
@@ -325,7 +327,14 @@ func (e *env) operationWatch(args []string) (err error) {
 	// The reads below take no Ctrl-C: from here the default action ends the client at once, as a
 	// second Ctrl-C does, instead of a handler nobody reads swallowing it.
 	signal.Stop(sig)
-	follow := sf("Follow it again with: %s", e.next("operation watch "+client.ShellWord(id)))
+	// Given up on while the configuration was still being read, the run has selected nothing yet: what it
+	// was told is all there is to name.
+	x := chosen.Load()
+	if x == nil {
+		name, _ := (&client.Config{}).Named(e.context)
+		x = &client.Context{Name: name}
+	}
+	follow := sf("Follow it again with: %s", x.Command("operation watch "+client.ShellWord(id)))
 	if gaveUp {
 		abandoned = true
 		out.stop(errSink, sf("Stopped watching at your request. Operation %s goes on; the state it has now was not read.", id), follow)

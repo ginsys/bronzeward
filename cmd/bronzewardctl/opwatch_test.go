@@ -79,6 +79,53 @@ func TestOperationWatchInterruptStderrBlocked(t *testing.T) {
 	}
 }
 
+// TestOperationWatchInterruptConfigurationBlocked: the read of the configuration does not return. The
+// first Ctrl-C still prints the stop lines and exits 130 after the grace, and the follow line names the
+// context the run was told.
+func TestOperationWatchInterruptConfigurationBlocked(t *testing.T) {
+	automationContext(t, "http://127.0.0.1:1")
+	p, err := client.ConfigPath()
+	if err == nil {
+		err = os.Remove(p)
+	}
+	if err == nil {
+		err = syscall.Mkfifo(p, 0o600)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	guard := make(chan os.Signal, 1)
+	signal.Notify(guard, os.Interrupt) // a Ctrl-C the watch does not take cannot end the test binary
+	defer signal.Stop(guard)
+	grace := interruptGrace
+	interruptGrace = 100 * time.Millisecond
+	defer func() { interruptGrace = grace }()
+	var stdout, stderr bytes.Buffer
+	done := make(chan int, 1)
+	go func() {
+		done <- run([]string{"--context", "lab", "operation", "watch", "op_BWSYNTH"}, &stdout, &stderr)
+	}()
+	// The open for writing succeeds once the watch is reading the file.
+	var w *os.File
+	for deadline := time.Now().Add(5 * time.Second); w == nil; time.Sleep(10 * time.Millisecond) {
+		if w, err = os.OpenFile(p, os.O_WRONLY|syscall.O_NONBLOCK, 0); err != nil && time.Now().After(deadline) {
+			t.Fatalf("nobody reads the configuration: %v", err)
+		}
+	}
+	defer w.Close() // the abandoned read ends with the test, whatever the outcome
+	_ = syscall.Kill(os.Getpid(), syscall.SIGINT)
+	select {
+	case code := <-done:
+		want := "Stopped watching at your request. Operation op_BWSYNTH goes on; the state it has now was not read.\n" +
+			"Follow it again with: bronzewardctl --context 'lab' operation watch 'op_BWSYNTH'\n"
+		if code != 130 || !strings.HasSuffix(stdout.String(), want) {
+			t.Errorf("exit %d, stdout %q, stderr %q; want 130 and the stop lines", code, stdout.String(), stderr.String())
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the command did not return within 5 s of the first Ctrl-C")
+	}
+}
+
 // TestOperationWatchInterrupt: the first Ctrl-C on a watch whose stream stays silent waits for the
 // grace time, then prints the stop line and exits 130; the watch still running prints nothing more,
 // and nothing follows the follow line, on the stream the stop lines go to (standard output, or with
