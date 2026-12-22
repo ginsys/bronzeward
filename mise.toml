@@ -9,7 +9,7 @@ go = "1.27.1"
 # this line, in this form, for actions/setup-node (ginsys/bronzeward#415).
 node = "24.24.0"
 # mise run package: the release archives (.goreleaser.yaml).
-goreleaser = "2.20.6"
+goreleaser = "2.20.7"
 
 [tasks.lint]
 description = "actionlint on the workflows, shellcheck on the scripts"
