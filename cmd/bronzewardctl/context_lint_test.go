@@ -20,6 +20,10 @@ var helpFiles = []string{"commandtable.go", "completion.go", "reference.go"}
 var notPrinted = map[string]string{
 	"no context selected: add one with bronzewardctl context add": "there is no context to name",
 	"bronzewardctl %s, needs API revision":                        "the version line",
+	"Next: recovery account, or recovery resolve if":              "names two verbs, without their arguments",
+	"run bronzewardctl proposal accept again":                     "names the verb to repeat; the line to run follows",
+	"bronzewardctl --context ":                                    "the helper that writes the context",
+	"Enter recovery first: %s":                                    "qualified where it is filled",
 	`"Adopt these machines" and bronzewardctl apply`:              "names the ways a plan is made, in the sentence the console shows word for word",
 	"help %s: %v": "an error's prefix",
 	"GET /api/v1/plans/%s shows state %s, approval %s, apply %s": "a read's result",
@@ -38,12 +42,12 @@ func commandRules() []*regexp.Regexp {
 	}
 	leaf := `(?:` + strings.Join(leaves, "|") + `)(?: --[a-z-]+)*`
 	return []*regexp.Regexp{
-		// the program's name before a command
-		regexp.MustCompile(`bronzewardctl (?:` + strings.Join(first, "|") + `)\b`),
+		// the program's name before a command, or before a global flag of one
+		regexp.MustCompile(`bronzewardctl (?:-|(?:` + strings.Join(first, "|") + `)\b)`),
 		// a command that an argument follows
 		regexp.MustCompile(`(?:^|[\s(])` + leaf + `(?: $| %)`),
 		// a command that ends a sentence which leads to it
-		regexp.MustCompile(`(?:with|:) ` + leaf + `\.?$`),
+		regexp.MustCompile(`(?:with|:|[Rr]un) ` + leaf + `\.?$`),
 		// a command named as the next thing to do, whatever follows it
 		regexp.MustCompile(`[Nn]ext: ` + leaf + `\b`),
 		// the program's name before a command put together at run time
@@ -121,6 +125,8 @@ func TestCommandRules(t *testing.T) {
 		"plan list --machine ",
 		"Next: recovery status names the next step of each scope.",
 		"bronzewardctl %s show %s\n",
+		"bronzewardctl -o json operation list",
+		"Run operation list",
 	} {
 		if !printsCommand(rules, s) {
 			t.Errorf("not caught: %q", s)

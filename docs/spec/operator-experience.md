@@ -1600,7 +1600,7 @@ Adopt, as a composite command over existing routes:
 $ bronzewardctl drift adopt mch_w4ze…n3fa --draft drf_9pq…a1ka --review   # role: warden, human
 Step 1/3  import (drift-adoption) ing_4hw…, paused for review -> review and mark, then continue
 ...
-Step 2/3  publish: needs a publisher.   bronzewardctl publish drf_9pq…a1ka
+Step 2/3  publish: needs a publisher.   bronzewardctl --context 'lab' publish drf_9pq…a1ka
 Step 3/3  plan an adoption: needs a publisher, then a warden.
           bronzewardctl --context 'lab' plan create --release <release> --machine mch_w4ze…n3fa --operation adopt
 ```
@@ -1623,7 +1623,7 @@ has three members: `machine`, `draft` and `steps`, which always holds the three 
 {"machine": "mch_w4ze…n3fa", "draft": "drf_9pq…a1ka", "steps": [
   {"step": 1, "name": "import", "role": "warden", "state": "done", "answer": {"ingestion": "ing_4hw…", "operation": "op_…"}},
   {"step": 2, "name": "publish", "role": "publisher", "state": "done", "answer": {"id": "op_…", "state": "queued"}, "release": "rel_fgqv…j6m"},
-  {"step": 3, "name": "plan", "role": "publisher", "state": "failed", "command": "bronzewardctl plan create …", "error": "…"}]}
+  {"step": 3, "name": "plan", "role": "publisher", "state": "failed", "command": "bronzewardctl --context 'lab' plan create …", "error": "…"}]}
 ```
 
 The answers are shortened here. A `failed` step has no `answer` when the server refused the write.

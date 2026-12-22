@@ -368,7 +368,7 @@ func (e *env) recoveryExit(args []string) error {
 	})
 	var p *client.Problem
 	if errors.As(err, &p) && p.Code() == "conflict" && p.Doc["machine"] != nil {
-		return &client.Blocked{Err: err, More: []string{fmt.Sprintf("The first scope not released: machine %s, %s. Its next step: %s",
+		return &client.Blocked{Err: err, More: []string{fmt.Sprintf("The first scope not released: machine %s, %s. Its next step: %s.",
 			client.ShellWord(fmt.Sprint(p.Doc["machine"])), client.ShellWord(fmt.Sprint(p.Doc["scope"])), p.Context.Command("recovery status"))}}
 	}
 	return err

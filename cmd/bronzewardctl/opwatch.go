@@ -228,6 +228,11 @@ func (e *env) operationWatch(args []string) (err error) {
 			err = errors.Join(err, c.Save())
 		}
 	}()
+	// Selected here and not by the reader: a watch given up on names the context while the reader still runs.
+	x, err := e.selected()
+	if err != nil {
+		return err
+	}
 	// The handler and the timeout come before the opening of the client and the first read, so a Ctrl-C or
 	// the timeout during any of them gets the grace and the stop lines. The opening can wait on the lock of
 	// the token file for its renewal, and an interactive sign-in can wait on the terminal.
@@ -248,7 +253,7 @@ func (e *env) operationWatch(args []string) (err error) {
 	}
 	done := make(chan result, 1)
 	go func() {
-		oc, err := e.openTo(out.gate(errSink), out.gate(verbose))
+		oc, err := e.openContext(x, out.gate(errSink), out.gate(verbose))
 		if err != nil {
 			done <- result{openErr: err}
 			return

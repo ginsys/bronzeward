@@ -40,7 +40,7 @@ func scopeNext(err error, machine string) error {
 	case p.Code() != "conflict":
 		return err
 	case strings.Contains(detail, "only a ready scope is released"):
-		next = "A release is not an approval. Next: mark the scope until it is ready: " + p.Context.Command("recovery mark "+m) + "."
+		next = "Next: mark the scope until it is ready: " + p.Context.Command("recovery mark "+m) + ". A release is not an approval."
 	case strings.Contains(detail, "Desired release changed"):
 		next = "Next: mark the scope again: " + p.Context.Command("recovery mark "+m) + "."
 	case strings.Contains(detail, "is not marked"):

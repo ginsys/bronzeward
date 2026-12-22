@@ -432,6 +432,11 @@ func (e *env) openTo(notices, verbose io.Writer) (*client.Client, error) {
 	if err != nil {
 		return nil, err
 	}
+	return e.openContext(x, notices, verbose)
+}
+
+// openContext is openTo for a context that is selected already.
+func (e *env) openContext(x *client.Context, notices, verbose io.Writer) (*client.Client, error) {
 	c, err := client.Open(x, client.TokenInput{NoInput: e.noInput, File: e.tokenFile, Stdin: e.tokenStdin}, notices, verbose)
 	if c != nil {
 		c.Arm, c.Cut = e.arm, e.cutNow

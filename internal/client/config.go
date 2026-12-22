@@ -143,16 +143,21 @@ func (c *Config) Find(name string) *Context {
 	return nil
 }
 
-// Select applies §5 item 1's precedence: the --context flag, then BRONZEWARD_CONTEXT, then the
-// current context.
+// Named is the context name §5 item 1's precedence gives, and where it comes from: the --context flag,
+// then BRONZEWARD_CONTEXT, then the current context. No context of that name need exist.
+func (c *Config) Named(flag string) (name, from string) {
+	if flag != "" {
+		return flag, "--context"
+	}
+	if name = os.Getenv("BRONZEWARD_CONTEXT"); name != "" {
+		return name, "BRONZEWARD_CONTEXT"
+	}
+	return c.Current, "the current context"
+}
+
+// Select is the context Named names.
 func (c *Config) Select(flag string) (*Context, error) {
-	name, from := flag, "--context"
-	if name == "" {
-		name, from = os.Getenv("BRONZEWARD_CONTEXT"), "BRONZEWARD_CONTEXT"
-	}
-	if name == "" {
-		name, from = c.Current, "the current context"
-	}
+	name, from := c.Named(flag)
 	if name == "" {
 		return nil, errors.New("no context selected: add one with bronzewardctl context add")
 	}

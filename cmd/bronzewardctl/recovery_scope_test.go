@@ -76,7 +76,7 @@ func TestTakeoverSendsTheHighestGeneration(t *testing.T) {
 			t.Errorf("%s: exit %d, body %v; want 0 and %s\n%s", c.op, code, recoveryPosted, wantBody, errb)
 		}
 		flat := strings.Join(strings.Fields(out), " ")
-		for _, s := range []string{"taken over (act act_BWSYNTH): unresolved at generation 4", "Next: bronzewardctl --context 'lab' recovery account"} {
+		for _, s := range []string{"taken over (act act_BWSYNTH): unresolved at generation 4", "Next: recovery account"} {
 			if !strings.Contains(flat, s) {
 				t.Errorf("%s: output lacks %q:\n%s", c.op, s, out)
 			}
@@ -192,7 +192,7 @@ func TestScopeRefusalsGetNextSteps(t *testing.T) {
 	for _, c := range []struct {
 		verb, refusal, want string
 	}{
-		{"release", problem("409", "conflict", "the scope is blocked; only a ready scope is released", `,"machine":"mch_a","scope":"blocked"`), "A release is not an approval. Next: mark the scope until it is ready: bronzewardctl --context 'lab' recovery mark 'mch_a'."},
+		{"release", problem("409", "conflict", "the scope is blocked; only a ready scope is released", `,"machine":"mch_a","scope":"blocked"`), "Next: mark the scope until it is ready: bronzewardctl --context 'lab' recovery mark 'mch_a'. A release is not an approval."},
 		{"release", problem("409", "conflict", "the Desired release changed since the scope was marked; mark it again", `,"machine":"mch_a"`), "Next: mark the scope again: bronzewardctl --context 'lab' recovery mark 'mch_a'."},
 		{"release", scope, "Next: account the scope first: bronzewardctl --context 'lab' recovery scope-account 'mch_a'."},
 		{"mark", scope, "Next: account the scope first: bronzewardctl --context 'lab' recovery scope-account 'mch_a'."},

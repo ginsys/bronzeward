@@ -111,7 +111,7 @@ func TestProposalDraftCreationOutcomeUnknownOnTerminal(t *testing.T) {
 	if code != 3 || len(f.sent()) != 1 {
 		t.Fatalf("exit %d, sent %q, stderr %q", code, f.sent(), errOut)
 	}
-	holds(t, "the block", errOut, "outcome unknown", "draft list --cluster 'cl_lab'", "run proposal accept again with the same choices",
+	holds(t, "the block", errOut, "outcome unknown", "draft list --cluster 'cl_lab'", "run bronzewardctl proposal accept again with the same choices",
 		"picks up the empty draft", "or offers the cluster's empty draft where there is one by then", "\n  bronzewardctl --context lab proposal accept")
 	if strings.Contains(errOut, "To repeat exactly") {
 		t.Errorf("the generic repeat line is still there:\n%s", errOut)

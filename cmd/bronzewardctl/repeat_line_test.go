@@ -319,7 +319,7 @@ func TestNoCarryOnLineForAWordThatCannotBePrinted(t *testing.T) {
 	u := &client.Unknown{CarryOn: &client.CarryOn{Why: "BWSYNTH why", Args: words}}
 	for name, lines := range map[string][]string{"carry-on": u.Lines(), "draft creation": draftUnknownError{&client.Unknown{}, words}.Lines()} {
 		said := strings.Join(lines, "\n")
-		if strings.Contains(said, "bronzewardctl --context 'lab' cluster onboard") || !strings.Contains(said, "control or direction character") {
+		if strings.Contains(said, "bronzewardctl cluster onboard") || !strings.Contains(said, "control or direction character") {
 			t.Errorf("%s:\n%s", name, said)
 		}
 	}
