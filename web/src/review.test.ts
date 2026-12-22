@@ -131,6 +131,13 @@ describe("the rendered review page (ginsys/bronzeward#342, journeys §5.5, W6)",
     expect(releaseNote(rel, { desired: null, applied: null, pendingConvergence: pc })).toContain("needs no step");
   });
 
+  test("a release equal in content to the Applied one says what the machine page says, not that it is unchanged", () => {
+    const rel = "rel_BWSYNTH-h7rt2bd";
+    const applied = { release: "rel_BWSYNTH-old", source: "operation", importBase: null };
+    expect(releaseNote(rel, { desired: rel, applied, pendingConvergence: false, contentEqual: true })).toBe(
+      "The selected release (name not read) holds the same settings as the configuration Bronzeward applied and is written differently (quoting, say). Nothing needs applying.");
+  });
+
   test("after an adoption whose release differs in form only, the note says so and what the first apply does", () => {
     const rel = "rel_BWSYNTH-h7rt2bd";
     const text = releaseNote(rel, { desired: rel, applied: { release: rel, source: "adoption", importBase: null }, pendingConvergence: true, formOnly: true });

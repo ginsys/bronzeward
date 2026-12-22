@@ -233,7 +233,7 @@ no change on the node is unmeasured
 drift never reads form only, and its adopt plan does not say it.
 
 **Same content, other encoding (API revision 49, [persistence and API](persistence-api.md) choice
-§17.87; built on the server, and neither client says so yet).** A change of the encoder that writes the compiled configuration, such as the Talos machinery
+§17.87).** A change of the encoder that writes the compiled configuration, such as the Talos machinery
 v1.15's, writes `auto: "off"` where the one before wrote `auto: 'off'`, so a release made afterwards
 differs in bytes from the `Applied` release and holds the same content. Publication records, per machine,
 that the release equals the `Applied` release in content, and the machine then reads not pending: its
