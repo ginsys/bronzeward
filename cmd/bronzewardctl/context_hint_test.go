@@ -38,6 +38,16 @@ func TestPrintedCommandsNameTheRunsContext(t *testing.T) {
 		}
 	})
 
+	// Commands without the context named would reach the current one, another server than the person meant.
+	t.Run("cluster discover names a named context that does not exist", func(t *testing.T) {
+		automationContext(t, "http://127.0.0.1:1")
+		c := discoverFixture(t, twoMembers, nil)
+		code, out, errOut := runCtl(t, "--context", "missing", "cluster", "discover", "--talosconfig", c.file)
+		if want := "  bronzewardctl --context 'missing' cluster add "; code != 0 || !strings.Contains(out, want) {
+			t.Errorf("exit %d, stdout lacks %q\nstdout %q\nstderr %q", code, want, out, errOut)
+		}
+	})
+
 	t.Run("after a refusal", func(t *testing.T) {
 		f := applyServer(t)
 		f.adoptPlan = true

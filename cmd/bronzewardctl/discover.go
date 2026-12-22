@@ -114,10 +114,15 @@ func (e *env) clusterDiscover(args []string) error {
 	} else if err != nil {
 		return err
 	}
-	// The command opens no client, so the context the printed commands name is selected here. With none
-	// configured there is none to name.
-	sel, _ := e.selected()
-	return e.say(discoverLines(sel, res, file, talosContext, endpoint)...)
+	// The command opens no client. Its printed commands name what this run was told, whether or not a
+	// context of that name exists: without the name they would reach the current one. A configuration that
+	// cannot be read does not stop a command that reads only the cluster.
+	cfg, err := client.LoadConfig()
+	if err != nil {
+		cfg = &client.Config{}
+	}
+	name, _ := cfg.Named(e.context)
+	return e.say(discoverLines(&client.Context{Name: name}, res, file, talosContext, endpoint)...)
 }
 
 // unprintable says that a file name holds a byte or character that a command printed back cannot show.

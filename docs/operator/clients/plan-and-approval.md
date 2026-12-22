@@ -84,8 +84,8 @@ enforces the human-only rule: an automation token is refused, and the client say
 sends.
 
 After `y` the command prints "Approved (<approval>). Recorded self-approval reasons: <reasons>."
-and, for an apply plan, "Nothing is sent until a warden starts the apply: bronzewardctl plan
-apply <plan>". For an adopt plan it says the controller records the adoption without sending
+and, for an apply plan, "Nothing is sent until a warden starts the apply: bronzewardctl --context
+<context> plan apply <plan>". For an adopt plan it says the controller records the adoption without sending
 anything.
 
 **Start the apply** when you want the release sent:

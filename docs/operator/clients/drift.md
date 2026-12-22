@@ -82,7 +82,7 @@ bronzewardctl drift adopt <machine> --draft <draft> --review
 Step 1/3  import (drift-adoption) of machine <machine> into draft <draft>
 Step 2/3  publish draft <draft>: it publishes the whole draft
 Step 3/3  plan an adoption of release <release>
-This plan binds drift record <n>. drift adopt never approves: a warden runs bronzewardctl approve <plan>
+This plan binds drift record <n>. drift adopt never approves: a warden runs bronzewardctl --context <context> approve <plan>
 Approval leads the controller to record the adoption without sending anything, even while the machine is frozen.
 ```
 
@@ -113,7 +113,7 @@ Plan <plan>  proposed  expires <time> (in <duration> by this client's clock)
   ... (the plan, as `plan show` prints it, with its evidence)
 Revert of drift record <n> to Desired <release>. The plan expects the drifted digest before dispatch: if the machine drifts again first, it fails and must be made again.
 Approving it approves an unseen overwrite: it replaces the drifted configuration, which no reviewer has seen.
-The machine is frozen: the plan cannot commit until a warden approves it, starts its apply and, separately, unfreezes the machine: bronzewardctl machine unfreeze <machine> --reason <text>
+The machine is frozen: the plan cannot commit until a warden approves it, starts its apply and, separately, unfreezes the machine: bronzewardctl --context <context> machine unfreeze <machine> --reason <text>
 ```
 
 The command makes an `apply-config` plan of the machine's Desired release, bound to the open drift

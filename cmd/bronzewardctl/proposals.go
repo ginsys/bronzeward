@@ -900,7 +900,7 @@ func (d draftUnknownError) Lines() []string {
 		line = "No command line can be printed: a value holds a control or direction character."
 	}
 	return append(ls[:len(ls)-1],
-		"If the draft was made, run proposal accept again with the same choices: it picks up the empty draft (with several empty drafts, give one with --draft).",
+		"If the draft was made, run bronzewardctl proposal accept again with the same choices: it picks up the empty draft (with several empty drafts, give one with --draft).",
 		"If it was not made, the same command makes one, or offers the cluster's empty draft where there is one by then.",
 		line)
 }
