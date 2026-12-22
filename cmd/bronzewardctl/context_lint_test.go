@@ -32,24 +32,32 @@ var notPrinted = map[string]string{
 // commandRules give the forms of a command written out in a literal. A literal under next, Command or a
 // write's Check is named by the context there.
 func commandRules() []*regexp.Regexp {
-	var leaves, first []string
+	var all, leaves, first []string
 	for _, c := range cmdTable {
 		first = append(first, strings.Fields(c.path)[0])
-		// A one-word command that takes nothing, such as version, is a plain word in prose.
-		if (c.synopsis != c.path || strings.Contains(c.path, " ")) && !slices.ContainsFunc(cmdTable, func(o cmdEntry) bool { return strings.HasPrefix(o.path, c.path+" ") }) {
+		if slices.ContainsFunc(cmdTable, func(o cmdEntry) bool { return strings.HasPrefix(o.path, c.path+" ") }) {
+			continue
+		}
+		all = append(all, regexp.QuoteMeta(c.path))
+		// A one-word command that takes nothing, such as status, is a plain word in the middle of prose.
+		if c.synopsis != c.path || strings.Contains(c.path, " ") {
 			leaves = append(leaves, regexp.QuoteMeta(c.path))
 		}
 	}
-	leaf := `(?:` + strings.Join(leaves, "|") + `)(?: --[a-z-]+)*`
+	const flag = `(?: --[a-z-]+)`
+	leaf := `(?:` + strings.Join(leaves, "|") + `)` + flag + `*`
+	led := `(?:` + strings.Join(all, "|") + `)` + flag + `*` // a command the sentence leads to
 	return []*regexp.Regexp{
 		// the program's name before a command, or before a global flag of one
 		regexp.MustCompile(`bronzewardctl (?:-|(?:` + strings.Join(first, "|") + `)\b)`),
 		// a command that an argument follows
 		regexp.MustCompile(`(?:^|[\s(])` + leaf + `(?: $| %)`),
 		// a command that ends a sentence which leads to it
-		regexp.MustCompile(`(?:with|:|[Rr]un) ` + leaf + `\.?$`),
+		regexp.MustCompile(`(?:with|:|[Rr]un) ` + led + `\.?$`),
 		// a command named as the next thing to do, whatever follows it
-		regexp.MustCompile(`[Nn]ext: ` + leaf + `\b`),
+		regexp.MustCompile(`[Nn]ext: ` + led + `\b`),
+		// a command said to show what the sentence sends the person to read
+		regexp.MustCompile(`(?:^|[\s(])` + leaf + ` (?:shows|reads|lists) (?:it|its|them|whether)\b`),
 		// the program's name before a command put together at run time
 		regexp.MustCompile(`bronzewardctl %`),
 	}
@@ -127,6 +135,8 @@ func TestCommandRules(t *testing.T) {
 		"bronzewardctl %s show %s\n",
 		"bronzewardctl -o json operation list",
 		"Run operation list",
+		"Read it again with: status",
+		"act list --all shows whether a file was handed out",
 	} {
 		if !printsCommand(rules, s) {
 			t.Errorf("not caught: %q", s)
