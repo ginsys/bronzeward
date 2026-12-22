@@ -256,11 +256,19 @@ func TestTalosconfigHandoutLifetimes(t *testing.T) {
 		if d := cert.NotAfter.Sub(before); d < 0 || d > 8*time.Second {
 			t.Errorf("one second: the certificate lasts %s", d)
 		}
+		// NotBefore is 300 s before the signing instant and NotAfter is rounded up to a whole second (PA §3.4).
+		if d := cert.NotAfter.Sub(cert.NotBefore); d < 301*time.Second || d > 302*time.Second {
+			t.Errorf("one second: the certificate spans %s", d)
+		}
 		if n := count(t, h.db, `SELECT lifetime_seconds FROM talosconfig_handout WHERE act = $1`, b.Act); n != 1 {
 			t.Errorf("one second: recorded %d s", n)
 		}
 	} else {
 		wantProblem(t, rec, http.StatusServiceUnavailable, "dependency-unavailable")
+		// The code alone also names a failed commit: the 503 accepted here is the expiry refusal.
+		if !h.logged("the certificate lapsed before the commit") {
+			t.Error("one second: refused without the certificate having lapsed")
+		}
 	}
 	held, reads := h.recorded(t), len(h.keys.kv.readVersions())
 	for _, c := range []struct {
