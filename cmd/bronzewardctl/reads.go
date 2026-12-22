@@ -419,6 +419,8 @@ func sentences(m apitypes.MachineBody, obs []apitypes.ObservationBody) []string 
 		add("Differs in form only (comments and encoding): the selected release %s for this machine. The release has the same documents, keys and values as the configuration Bronzeward adopted from the machine. The first apply sends the release's text, without the comments of the adopted configuration.", *m.Desired)
 	case m.PendingConvergence:
 		add("Release not applied yet: the configuration of the selected release %s for this machine differs from what Bronzeward applied.", *m.Desired)
+	case m.ContentEqual:
+		add("The selected release %s holds the same settings as the configuration Bronzeward applied and is written differently (quoting, say). Nothing needs applying.", *m.Desired)
 	case m.Applied != nil && *m.Desired != m.Applied.Release:
 		add("The selected release %s carries this machine's applied configuration unchanged.", *m.Desired)
 	}

@@ -15,7 +15,7 @@ import { withKinds } from "./problems.tsx";
 import { safeWord } from "./safe.ts";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
 import { inCluster, inSection } from "./where.tsx";
-import { CHANGED_ON_THE_MACHINE, NAME_NOT_READ, CONFIG_IT_WOULD_RECEIVE, CREATE_A_DRAFT, DECIDE_ON_THE_CHANGE, NO_CONFIG_TO_RECEIVE, OPEN_THE_FULL_REVIEW, DIFFERS_IN_FORM_ONLY, FORM_ONLY_NOTE, FREEZE_THIS_MACHINE, MACHINE_NOTE, NAME_THIS_MACHINE, RELEASE_NOT_APPLIED_YET, RENAME_MACHINE, roleWords, UNFREEZE_OR_DECIDE, UNFREEZE_THE_MACHINE } from "./words.ts";
+import { CHANGED_ON_THE_MACHINE, contentEqualSentence, NAME_NOT_READ, CONFIG_IT_WOULD_RECEIVE, CREATE_A_DRAFT, DECIDE_ON_THE_CHANGE, NO_CONFIG_TO_RECEIVE, OPEN_THE_FULL_REVIEW, DIFFERS_IN_FORM_ONLY, FORM_ONLY_NOTE, FREEZE_THIS_MACHINE, MACHINE_NOTE, NAME_THIS_MACHINE, RELEASE_NOT_APPLIED_YET, RENAME_MACHINE, roleWords, UNFREEZE_OR_DECIDE, UNFREEZE_THE_MACHINE } from "./words.ts";
 import { HostWaits, hostRefusalNode } from "./host-waits.tsx";
 import { NextBar, StateBadge } from "./cluster-page.tsx";
 import { badgeOf, machineBar } from "./cluster-state.ts";
@@ -94,6 +94,7 @@ export function sentences(m: Machine, obs: Observation[], name: (release: string
   else if (m.pendingConvergence && a === null) out.push(`${RELEASE_NOT_APPLIED_YET}: the selected release ${name(d)} has not been applied to this machine.`);
   else if (m.formOnly) out.push(`${DIFFERS_IN_FORM_ONLY}: the selected release ${name(d)} for this machine. ${FORM_ONLY_NOTE}`);
   else if (m.pendingConvergence && drift === null) out.push(`${RELEASE_NOT_APPLIED_YET}: the configuration of the selected release ${name(d)} for this machine differs from what Bronzeward applied.`);
+  else if (!m.pendingConvergence && drift === null && m.contentEqual) out.push(contentEqualSentence(name(d)));
   else if (!m.pendingConvergence && drift === null && a !== null && d !== a.release) out.push(`The selected release ${name(d)} carries this machine's applied configuration unchanged.`);
   if (m.frozen) out.push(FROZEN);
   out.push(HEALTH);

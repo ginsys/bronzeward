@@ -200,6 +200,8 @@ export const RELEASE_NOT_APPLIED_YET = "Release not applied yet";
 export const DIFFERS_IN_FORM_ONLY = "Differs in form only (comments and encoding)";
 export const FORM_ONLY_NOTE = "The release has the same documents, keys and values as the configuration Bronzeward adopted from the machine. The first apply sends the release's text, without the comments of the adopted configuration.";
 export const FORM_ONLY_DIFF_NOTE = "This apply removes the comments of the configuration Bronzeward adopted: the release's text carries none.";
+/** The server's contentEqual verdict (ginsys/bronzeward#1557), worded as operator experience §2.4's row has it. */
+export const contentEqualSentence = (release: string): string => `The selected release ${release} holds the same settings as the configuration Bronzeward applied and is written differently (quoting, say). Nothing needs applying.`;
 /** The buttons and headings that record a cluster by hand and add a machine. */
 export const ENTER_A_CLUSTER_BY_HAND = "Enter a cluster by hand";
 export const ADD_MACHINE = "Add machine";

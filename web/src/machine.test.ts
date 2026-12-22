@@ -57,6 +57,15 @@ describe("journeys §2.4 status sentences, field by field", () => {
     expect(out.join(" ")).not.toContain("differs from what Bronzeward applied");
   });
 
+  test("contentEqual says the release holds the same settings, written differently, and nothing needs applying", () => {
+    const out = sentences(machine({ desired: "rel_next", contentEqual: true }), [obsA]);
+    expect(out).toContain("The selected release (name not read) holds the same settings as the configuration Bronzeward applied and is written differently (quoting, say). Nothing needs applying.");
+    expect(out.join(" ")).not.toContain("carries this machine's applied configuration unchanged");
+    // With an open drift the row adds nothing, and a release not applied yet wins over it.
+    expect(sentences(machine({ desired: "rel_next", contentEqual: true, openDrift: drift }), [obsA, opened]).join(" ")).not.toContain("same settings");
+    expect(sentences(machine({ desired: "rel_next", contentEqual: true, pendingConvergence: true }), [obsA]).join(" ")).not.toContain("same settings");
+  });
+
   test("openDrift is the only authority for drift, even when the read equals the selected release", () => {
     const m = machine({ desired: "rel_next", openDrift: drift, pendingConvergence: true, observed: { observation: "obs_a", at: READ, release: "rel_next" } });
     expect(sentences(m, [obsA, opened])).toEqual([

@@ -1281,10 +1281,11 @@ What it decides and what it does not. Every leaf that holds a referenced value
 is a token naming the reference and its pinned version (§8.3), so equal tokens
 mean the same version of the same reference. A leaf a token of the schema or
 value kind covers reads the same whatever it holds, so the comparison alone
-cannot tell two such leaves apart; condition 2 closes that, because what such a
-leaf holds can only come from an input of the machine's composition (step 1:
-the import base, and the fragments and profiles its assignment selects), and
-those are the same. Nothing
+cannot tell two such leaves apart; conditions 2 and 3 together close that,
+because what such a leaf holds can only come from an input of the machine's
+composition (step 1: the import base, and the fragments and profiles its
+assignment selects), which condition 2 holds the same, or from the machine's name
+where compilation filled it, which condition 3 does. Nothing
 is decrypted and no key is opened. It proves that the new release's content
 is the `Applied` release's, which is as much as the node is known to hold: the
 pinned secret values are the provider's version, as for the form-only verdict.

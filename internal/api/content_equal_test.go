@@ -421,8 +421,15 @@ func TestContentEqualNotForAnAdoption(t *testing.T) {
 	e := newContentEqualEnv(t)
 	rel1, base := e.published()
 	e.adopted(rel1, base)
-	e.second("adopt", nil, of(e.machine, requoted(t)))
+	rel2 := e.second("adopt", nil, of(e.machine, requoted(t)))
 	if m := e.read(e.machine); !m.PendingConvergence || m.ContentEqual {
 		t.Fatalf("an adopted machine reads pendingConvergence %t, contentEqual %t", m.PendingConvergence, m.ContentEqual)
+	}
+	var recorded []byte
+	if err := e.db.QueryRow(`SELECT content_equal_applied FROM release_machine WHERE release = $1 AND machine = $2`, rel2, e.machine).Scan(&recorded); err != nil {
+		t.Fatal(err)
+	}
+	if recorded != nil {
+		t.Fatalf("a release published for an adopted machine records %x", recorded)
 	}
 }

@@ -21,7 +21,7 @@ import { Marked, type Part, parts, tokenLabel } from "./redaction.tsx";
 import { ComparePanel } from "./compare.tsx";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
 import { inCluster, inSection, objectLink } from "./where.tsx";
-import { DIFFERS_IN_FORM_ONLY, FORM_ONLY_NOTE, NAME_NOT_READ, REVIEW_NOTE, THE_MACHINE } from "./words.ts";
+import { contentEqualSentence, DIFFERS_IN_FORM_ONLY, FORM_ONLY_NOTE, NAME_NOT_READ, REVIEW_NOTE, THE_MACHINE } from "./words.ts";
 
 type S = components["schemas"];
 type Review = S["ReviewBody"];
@@ -61,9 +61,9 @@ export { type Part, parts, tokenLabel };
 const OPEN_STEPS = ["operation-in-flight", "operation-unresolved", "awaiting-approval", "awaiting-apply", "awaiting-dispatch"];
 export const positionOwns = (p: Position, release: string): boolean => p.machine.desired === release && OPEN_STEPS.includes(p.step);
 
-// What this release is to the machine (B18), from its Desired, Applied and pendingConvergence. It says nothing of
+// What this release is to the machine (B18), from its Desired, Applied, pendingConvergence and contentEqual. It says nothing of
 // what was sent: the machine record cannot show that, and a plan or an operation open on it is the position's line.
-export function releaseNote(release: string, m: Pick<Machine, "desired" | "applied" | "pendingConvergence"> & Partial<Pick<Machine, "openDrift" | "formOnly">>, name: (release: string) => string = () => NAME_NOT_READ): string {
+export function releaseNote(release: string, m: Pick<Machine, "desired" | "applied" | "pendingConvergence"> & Partial<Pick<Machine, "openDrift" | "formOnly" | "contentEqual">>, name: (release: string) => string = () => NAME_NOT_READ): string {
   if (m.desired !== release) {
     return `This release is not the Desired release of this machine${m.desired === null ? "" : ` (Desired is ${name(m.desired)})`}, so it needs no step for this release.`;
   }
@@ -78,6 +78,7 @@ export function releaseNote(release: string, m: Pick<Machine, "desired" | "appli
   if (m.pendingConvergence) {
     return `${same ? `This release is Desired and Applied on this machine, but its configuration differs from what Bronzeward applied.` : `This machine has an Applied configuration (release ${name(m.applied.release)}) that differs from this release.`} An apply-config plan sends this release to it.`;
   }
+  if (m.contentEqual === true) return contentEqualSentence(name(release));
   return same
     ? "This release is the one Applied on this machine. Nothing is left to send."
     : `This release carries this machine's Applied configuration (release ${name(m.applied.release)}) unchanged. Nothing is left to send.`;
