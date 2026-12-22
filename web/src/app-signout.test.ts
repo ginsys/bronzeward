@@ -11,7 +11,7 @@ import type { Message } from "./renewer.ts";
 import { MIN_API_REVISION } from "./shell.tsx";
 import { Write, Writes } from "./write.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const ownLocks = Object.getOwnPropertyDescriptor(navigator, "locks");
 
 const CL = `cl_${"c".repeat(25)}a`;
 const ISSUER = "https://idp.example";
@@ -44,7 +44,7 @@ const answer = async (url: string, method: string): Promise<Response> => {
   if (url === "/api/v1/server") return json(200, { apiRevision: MIN_API_REVISION });
   if (url === "/api/v1/identity") return json(200, { kind: "human", issuer: ISSUER, subject: "s", service: null, principal: "p", roles: ["viewer", "warden"], clusterRoles: [], expiresAt: "2030-01-01T00:00:00Z", epoch: "e1" });
   if (url === `/api/v1/clusters/${CL}` && method === "GET") return json(200, { id: CL, name: "orchard", endpoint: "https://10.0.0.1:6443", contract: "v1.11" });
-  if (url === `/api/v1/clusters/${CL}/talosconfigs`) return new Promise((r) => (answerHandout = r));
+  if (url === `/api/v1/clusters/${CL}/talosconfigs` && method === "POST") return new Promise((r) => (answerHandout = r));
   // The other write: its send fails, so whether it committed is unknown.
   if (url === "/api/v1/groups" && method === "POST") throw new TypeError("network");
   return json(404, { type: "urn:bronzeward:problem:not-found", title: "not found", status: 404 }, "application/problem+json");
@@ -56,6 +56,7 @@ const settle = async () => {
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("fetch", vi.fn((url: RequestInfo | URL, init?: RequestInit) => answer(String(url), init?.method ?? "GET")));
   vi.stubGlobal("BroadcastChannel", FakeChannel);
   Object.defineProperty(navigator, "locks", {
@@ -78,6 +79,8 @@ afterEach(async () => {
   await act(async () => root.unmount());
   box.remove();
   sessionStorage.clear();
+  if (ownLocks) Object.defineProperty(navigator, "locks", ownLocks);
+  else Reflect.deleteProperty(navigator, "locks");
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -101,6 +104,9 @@ test.each([
   await settle();
   expect(other.outcome?.kind).toBe("unknown");
   expect(released).not.toHaveBeenCalled();
+  // The other write's own notice is told from the handout's by its key.
+  const notices = () => [...box.querySelectorAll('[data-testid="write-notice"]')].map((n) => n.textContent);
+  expect(notices()).toContainEqual(expect.stringContaining(other.key));
 
   if (signOut) await act(async () => channel!.onmessage!({ data: { type: "signed-out" } satisfies Message } as MessageEvent));
   await act(async () => answerHandout(json(201, { act: "act_x", cluster: CL, context: "orchard", endpoints: [], epoch: "e1", notAfter: "2030-01-01T00:00:00Z", serial: "0a", talosconfig: FILE })));
@@ -111,7 +117,7 @@ test.each([
   expect(saved).toEqual(signOut ? [] : ["talosconfig-orchard"]);
   if (!signOut) return;
   expect(box.textContent).toContain("Signing out");
-  expect([...box.querySelectorAll('[data-testid="write-notice"]')]).toHaveLength(1);
+  expect(notices()).toEqual([expect.stringContaining(other.key)]);
   expect(released).toHaveBeenCalledTimes(1);
   expect(other.spec.body).toBeUndefined();
   expect(location.replace).toHaveBeenCalledWith("/signed-out");
