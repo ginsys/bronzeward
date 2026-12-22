@@ -92,7 +92,7 @@ func TestApprove(t *testing.T) {
 		}
 	}
 	if code != 0 || out != "Approved (apr_BWSYNTH). Recorded self-approval reasons: created-plan, published, authored-change.\n"+
-		"Nothing is sent until a warden starts the apply: bronzewardctl plan apply 'pln_BWSYNTH'\n" || strings.Contains(errOut, "Overwrites") ||
+		"Nothing is sent until a warden starts the apply: bronzewardctl --context 'lab' plan apply 'pln_BWSYNTH'\n" || strings.Contains(errOut, "Overwrites") ||
 		strings.Contains(errOut, "until a warden approves") {
 		t.Errorf("approved: exit %d, stdout %q, stderr %q", code, out, errOut)
 	}
@@ -192,7 +192,7 @@ func TestApprovalShowRevoke(t *testing.T) {
 	code, out, errOut := runCtl(t, "approval", "show", "apr_BWSYNTH")
 	for _, w := range []string{"Approval apr_BWSYNTH of plan pln_BWSYNTH, epoch ep_BWSYNTH-1", "Approver       h-approver (warden)",
 		"Self-approval  recorded reasons: none", "Overwrites     nothing unseen", "From before the last recovery entry: it authorizes nothing.",
-		"Whether it was revoked, and the plan's state: bronzewardctl plan show 'pln_BWSYNTH'"} {
+		"Whether it was revoked, and the plan's state: bronzewardctl --context 'lab' plan show 'pln_BWSYNTH'"} {
 		if code != 0 || !strings.Contains(out, w) {
 			t.Errorf("approval show: exit %d, no %q in\n%s%s", code, w, out, errOut)
 		}
@@ -219,7 +219,7 @@ func TestApprovalShowRevoke(t *testing.T) {
 	f.set(func(f *planFake) { f.state = "committed" })
 	code, out, _ = runCtl(t, append(revoke, "--reason", "BWSYNTH")...)
 	if code != 0 || !strings.HasSuffix(out, "The plan pln_BWSYNTH stays committed to operation op_BWSYNTH-apply. A revocation ends an uncommitted "+
-		"approval and undoes no commitment; it does not stop an attempt already recorded.\nFollow it with: bronzewardctl operation watch 'op_BWSYNTH-apply'\n") {
+		"approval and undoes no commitment; it does not stop an attempt already recorded.\nFollow it with: bronzewardctl --context 'lab' operation watch 'op_BWSYNTH-apply'\n") {
 		t.Errorf("a committed plan: exit %d, stdout %q", code, out)
 	}
 }
@@ -265,7 +265,7 @@ func TestApprovalEpochs(t *testing.T) {
 		setStdin(t, "y\n")
 		code, out, errOut := runCtl(t, "approve", "pln_BWSYNTH")
 		if code == 0 || out != "" || !strings.Contains(errOut, c.want+" while the plan was read; nothing is shown and nothing was sent. "+
-			"Approve it again with: approve 'pln_BWSYNTH'") || strings.Contains(errOut, "Self-approval") || strings.Contains(errOut, "Approve it? [y/N]") {
+			"Approve it again with: bronzewardctl --context 'lab' approve 'pln_BWSYNTH'") || strings.Contains(errOut, "Self-approval") || strings.Contains(errOut, "Approve it? [y/N]") {
 			t.Errorf("approve, %s: exit %d, stdout %q, stderr %q", c.name, code, out, errOut)
 		}
 		if b := f.took(); len(b) != 0 {
@@ -328,7 +328,7 @@ func TestApprovalEpochs(t *testing.T) {
 		})
 		code, out, errOut := runCtl(t, "approval", "revoke", "apr_BWSYNTH", "--reason", "BWSYNTH")
 		if code != 0 || strings.Contains(out, "is revoked") || !strings.HasSuffix(out, c.want+" after the revocation was recorded, "+
-			"so whether it still stands is not known. Read the plan with: plan show 'pln_BWSYNTH'\n"+revokeLimits+"\n") {
+			"so whether it still stands is not known. Read the plan with: bronzewardctl --context 'lab' plan show 'pln_BWSYNTH'\n"+revokeLimits+"\n") {
 			t.Errorf("revoke, %s: exit %d, stdout %q, stderr %q", c.name, code, out, errOut)
 		}
 		f.took()

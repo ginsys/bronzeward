@@ -70,11 +70,11 @@ func (e *env) recoveryStatus(args []string) error {
 		// release that the entry has reset. A move and a move back leave the same epoch, so the moves
 		// are counted too, as snapshot does.
 		if now := c.Context.LastEpoch; now != "" && now != rec.Epoch {
-			return fmt.Errorf("the epoch changed from %s to %s while the next steps were read; nothing is shown. Read it again with: recovery status",
-				client.ShellWord(rec.Epoch), client.ShellWord(now))
+			return fmt.Errorf("the epoch changed from %s to %s while the next steps were read; nothing is shown. Read it again with: %s",
+				client.ShellWord(rec.Epoch), client.ShellWord(now), c.Context.Command("recovery status"))
 		} else if c.EpochMoves() != r.Moves {
-			return fmt.Errorf("the epoch changed from %s and changed back while the next steps were read; nothing is shown. Read it again with: recovery status",
-				client.ShellWord(rec.Epoch))
+			return fmt.Errorf("the epoch changed from %s and changed back while the next steps were read; nothing is shown. Read it again with: %s",
+				client.ShellWord(rec.Epoch), c.Context.Command("recovery status"))
 		}
 		return e.emit(r.Body, func(w *tabwriter.Writer) {
 			fmt.Fprintf(w, "Epoch\t%s\n", client.Printable(rec.Epoch))
@@ -97,7 +97,7 @@ func (e *env) recoveryStatus(args []string) error {
 				fmt.Fprintln(w, row)
 			}
 			if released == len(rows) && rec.RecoveryMode {
-				fmt.Fprintln(w, "\nEvery scope is released: recovery exit leaves recovery mode.")
+				fmt.Fprintf(w, "\nEvery scope is released: %s leaves recovery mode.\n", c.Context.Command("recovery exit"))
 			}
 		})
 	})
@@ -107,34 +107,36 @@ func (e *env) recoveryStatus(args []string) error {
 // operation of an unresolved scope, and the last mark of a blocked one. A failed read names the
 // command that shows it.
 func nextStep(c *client.Client, s apitypes.RecoveryScope) string {
-	m := client.ShellWord(s.Machine)
+	m, x := client.ShellWord(s.Machine), c.Context
+	mark := x.Command("recovery mark " + m)
+	timeline := x.Command("machine timeline " + m)
 	switch s.State {
 	case "pre-restore-unaccounted":
-		return "account the scope: recovery scope-account " + m
+		return "account the scope: " + x.Command("recovery scope-account "+m)
 	case "ready":
-		return "release: recovery release " + m
+		return "release: " + x.Command("recovery release "+m)
 	case "released":
 		return "none"
 	case "unresolved":
 		items, err := c.List("/operations?" + url.Values{"machine": {s.Machine}, "state": {"unresolved"}}.Encode())
 		ops, derr := decode[apitypes.OperationBody](c, items...)
 		if err != nil || derr != nil {
-			return "an operation holds it: operation list --machine " + m
+			return "an operation holds it: " + x.Command("operation list --machine "+m)
 		}
 		if len(ops) == 0 {
 			// A cancelled or classified operation updates itself, not the scope: it stays unresolved
 			// until it is marked again.
-			return "no unresolved operation holds it now: recovery mark " + m
+			return "no unresolved operation holds it now: " + mark
 		}
 		r, err := c.Get("/operations/" + url.PathEscape(ops[0].Id))
 		var op apitypes.OperationBody
 		if err != nil || json.Unmarshal(r.Body, &op) != nil {
-			return "operation " + client.Printable(ops[0].Id) + " holds it: operation show " + client.ShellWord(ops[0].Id)
+			return "operation " + client.Printable(ops[0].Id) + " holds it: " + x.Command("operation show "+client.ShellWord(ops[0].Id))
 		}
 		if op.Attempts != nil && len(*op.Attempts) > 0 {
-			return "operation " + client.Printable(op.Id) + " holds it, with an attempt: classified after the normal restart, then recovery mark " + m
+			return "operation " + client.Printable(op.Id) + " holds it, with an attempt: classified after the normal restart, then " + mark
 		}
-		return "operation " + client.Printable(op.Id) + " holds it, with no attempt: recovery resolve " + client.ShellWord(op.Id)
+		return "operation " + client.Printable(op.Id) + " holds it, with no attempt: " + x.Command("recovery resolve "+client.ShellWord(op.Id))
 	case "blocked":
 		// Newest first, page by page, until the scope's latest move to blocked: later observations can
 		// push it past the first page. A bound on the pages ends in the command that shows the history.
@@ -146,29 +148,29 @@ func nextStep(c *client.Client, s apitypes.RecoveryScope) string {
 				entries, err = decode[apitypes.TimelineEntry](c, pg.Items...)
 			}
 			if err != nil {
-				return "see machine timeline " + m + ", then recovery mark " + m
+				return "see " + timeline + ", then " + mark
 			}
 			for _, t := range entries {
-				x, _ := t.Entry.(map[string]any)
-				if t.Kind != "scope-state" || x["to"] != "blocked" {
+				entry, _ := t.Entry.(map[string]any)
+				if t.Kind != "scope-state" || entry["to"] != "blocked" {
 					continue
 				}
 				var missing []string
-				for _, v := range asList(x["missing"]) {
+				for _, v := range asList(entry["missing"]) {
 					missing = append(missing, client.Printable(fmt.Sprint(v)))
 				}
-				if x["cause"] != "restoration-mark" || len(missing) == 0 {
-					return "not marked since it was blocked: recovery mark " + m
+				if entry["cause"] != "restoration-mark" || len(missing) == 0 {
+					return "not marked since it was blocked: " + mark
 				}
-				return "missing " + strings.Join(missing, ", ") + ": then recovery mark " + m + " again, or a new release for a lost key version"
+				return "missing " + strings.Join(missing, ", ") + ": then " + mark + " again, or a new release for a lost key version"
 			}
 			if cursor = pg.Next; cursor == "" {
-				return "not marked since it was blocked: recovery mark " + m
+				return "not marked since it was blocked: " + mark
 			}
 		}
-		return "see machine timeline " + m + ", then recovery mark " + m
+		return "see " + timeline + ", then " + mark
 	}
-	return "see machine timeline " + m
+	return "see " + timeline
 }
 
 func asList(v any) []any { l, _ := v.([]any); return l }
@@ -301,13 +303,13 @@ func (e *env) recoveryEnter(args []string) error {
 			"Recovery mode then lasts until recovery exit, once every scope is released.\n")
 		return e.confirmWrite(c, w, "Enter recovery in "+c.Context.Where()+"?")
 	}
-	return e.writeAfter(confirm, w, func(_ *client.Client, resp *client.Response) ([]string, error) {
+	return e.writeAfter(confirm, w, func(c *client.Client, resp *client.Response) ([]string, error) {
 		var x apitypes.EntryBody
 		err := json.Unmarshal(resp.Body, &x)
 		return []string{fmt.Sprintf("Recovery mode entered (act %s). Epoch %s, was %s.", client.Printable(x.Act), client.Printable(x.Epoch), client.Printable(x.PreviousEpoch)),
 			fmt.Sprintf("Scopes marked pre-restore-unaccounted: %d machines. Apply-config operations taken over: %s.", x.Machines, shownIDs(x.Operations)),
 			"Restart the server normally when ready; recovery mode continues.",
-			"Next: recovery status."}, err
+			"Next: " + c.Context.Command("recovery status") + "."}, err
 	})
 }
 
@@ -366,8 +368,8 @@ func (e *env) recoveryExit(args []string) error {
 	})
 	var p *client.Problem
 	if errors.As(err, &p) && p.Code() == "conflict" && p.Doc["machine"] != nil {
-		return &client.Blocked{Err: err, More: []string{fmt.Sprintf("The first scope not released: machine %s, %s. Its next step: recovery status.",
-			client.ShellWord(fmt.Sprint(p.Doc["machine"])), client.ShellWord(fmt.Sprint(p.Doc["scope"])))}}
+		return &client.Blocked{Err: err, More: []string{fmt.Sprintf("The first scope not released: machine %s, %s. Its next step: %s",
+			client.ShellWord(fmt.Sprint(p.Doc["machine"])), client.ShellWord(fmt.Sprint(p.Doc["scope"])), p.Context.Command("recovery status"))}}
 	}
 	return err
 }

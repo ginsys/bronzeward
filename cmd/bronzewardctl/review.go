@@ -83,7 +83,7 @@ func (e *env) importReview(args []string) (err error) {
 		return err
 	}
 	if len(marks) == 0 {
-		return e.say(append([]string{"No marks given. Review again, continue or abandon it:"}, remedies(ing, "review", "continue", "abandon")...)...)
+		return e.say(append([]string{"No marks given. Review again, continue or abandon it:"}, remedies(e.sel, ing, "review", "continue", "abandon")...)...)
 	}
 	// import review takes no repeat flags: this write is import mark's.
 	e.typed = e.typed.replaced("import mark", argWord(ing))
@@ -287,7 +287,7 @@ func (e *env) sendMarks(c *client.Client, ing string, marks []string, rp *client
 			err := json.Unmarshal(r.Body, &a)
 			lines := []string{sf("Sent %s for import %s (operation %s, generation %d).", paths(a.marks), a.Ingestion, a.Operation, a.Generation)}
 			if noWait {
-				lines = append(lines, "Follow it with: bronzewardctl import status "+pr(a.Ingestion))
+				lines = append(lines, "Follow it with: "+e.next("import status "+pr(a.Ingestion)))
 			}
 			return lines, err
 		})
@@ -296,7 +296,7 @@ func (e *env) sendMarks(c *client.Client, ing string, marks []string, rp *client
 	}
 	if a.Generation == 0 {
 		return &client.Blocked{Err: fmt.Errorf("%s: the server accepted the mark without naming its generation. Read the import with:", c.Context.Where()),
-			More: remedies(ing, "status")}
+			More: remedies(c.Context, ing, "status")}
 	}
 	return e.follow(c, a, 0)
 }
@@ -348,22 +348,22 @@ func (e *env) markOutcome(c *client.Client, a accepted, b *apitypes.IngestionBod
 				c.Context.Where(), what, o.Id, a.Generation)
 		}
 		blocked := &client.Blocked{Err: fmt.Errorf("%w Read the draft before marking again:", why),
-			More: []string{"  bronzewardctl draft show " + pr(client.ShellWord(b.Draft))}}
+			More: []string{"  " + c.Context.Command("draft show "+pr(client.ShellWord(b.Draft)))}}
 		return errors.Join(blocked, e.ended(c, b, o))
 	}
 	switch {
 	case s.how == "paused":
 		return e.say(append([]string{sf("Marked %s; re-staged and paused again (generation %d). Review again, continue or abandon it:", paths(a.marks), a.Generation)},
-			remedies(b.Id, "review", "continue", "abandon")...)...)
+			remedies(c.Context, b.Id, "review", "continue", "abandon")...)...)
 	case s.how == "mark-refused":
 		return &client.Blocked{Err: fmt.Errorf("%s: %s was not applied: it was refused (%s). The import is paused again at generation %d. "+
 			"Review it again and mark again, continue it, or abandon it:", c.Context.Where(), what, refusal(s.problem), a.Generation),
-			More: remedies(b.Id, "review", "continue", "abandon")}
+			More: remedies(c.Context, b.Id, "review", "continue", "abandon")}
 	case s.how == "resume-failed":
 		return resumeFailed(c, b, what, s.code)
 	case s.how == "taken-over":
 		return &client.Blocked{Err: fmt.Errorf("%s: %s was not applied: a takeover at generation %d resumed the import without it. Once the import pauses again, review it and mark again:",
-			c.Context.Where(), what, s.gen), More: remedies(b.Id, "status")}
+			c.Context.Where(), what, s.gen), More: remedies(c.Context, b.Id, "status")}
 	}
 	return lapsed(c, b, o, what)
 }

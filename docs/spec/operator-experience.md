@@ -619,13 +619,13 @@ Members:
 
 Record it with these commands, in this order. The cluster ID is the one cluster add prints:
 
-  bronzewardctl cluster add --name <name> --endpoint 'https://10.5.0.2:6443' --contract 'v1.13' --talos-cluster-id '7c1…'
-  bronzewardctl machine add --cluster <cluster id> --smbios-uuid '4c4c…' --platform 'metal' --talos-endpoint '10.5.0.2'
-  bronzewardctl machine add --cluster <cluster id> --smbios-uuid '5d1d…' --platform 'metal' --talos-endpoint '10.5.0.5'
-  bronzewardctl cluster first-key --cluster <cluster id> --kind talosconfig --file ./talosconfig --endpoint '10.5.0.2'
+  bronzewardctl --context 'lab' cluster add --name <name> --endpoint 'https://10.5.0.2:6443' --contract 'v1.13' --talos-cluster-id '7c1…'
+  bronzewardctl --context 'lab' machine add --cluster <cluster id> --smbios-uuid '4c4c…' --platform 'metal' --talos-endpoint '10.5.0.2'
+  bronzewardctl --context 'lab' machine add --cluster <cluster id> --smbios-uuid '5d1d…' --platform 'metal' --talos-endpoint '10.5.0.5'
+  bronzewardctl --context 'lab' cluster first-key --cluster <cluster id> --kind talosconfig --file ./talosconfig --endpoint '10.5.0.2'
 
 Nothing was sent to the server. Until the first-key command has run, the first source: machine import fails with talos-access-unavailable.
-cluster onboard does all of this in one run, and imports each machine into a draft: bronzewardctl cluster onboard --talosconfig ./talosconfig --name <name> --kubernetes-endpoint proposed
+cluster onboard does all of this in one run, and imports each machine into a draft: bronzewardctl --context 'lab' cluster onboard --talosconfig ./talosconfig --name <name> --kubernetes-endpoint proposed
 ```
 
 A member that does not answer, or reports no platform, gets no command and a "Not recorded" line.
@@ -796,7 +796,7 @@ while the request was in flight) leaves the outcome unknown, exit 3: the next st
 command again, or to read the cluster's `caKeyVersion` from the audit trail. No OpenBao address or
 token is needed, and no policy of the operator's own is used.
 
-The commands that the run prints name the global `--context` it was given, so each reaches the same
+The commands that the run prints name the context the run selected, so each reaches the same
 server. A missing endpoint (none in the context, none given with `--endpoint`) is exit 2 before any
 request, like a file name that cannot be printed back in a command.
 
@@ -847,7 +847,7 @@ Draft drf_2rmp…457a open, revision 1.
 $ bronzewardctl import start --machine mch_b3c…aa2q --draft drf_2rmp…457a --review
 Import ing_6fd…q2la started (operation op_zcfw…5mcm). Staging: encrypted. Review: requested.
   staged ... paused for review (generation 1, expires 14:52).
-Run: bronzewardctl import review ing_6fd…q2la
+Run: bronzewardctl --context 'lab' import review ing_6fd…q2la
 $ bronzewardctl import review ing_6fd…q2la
 [ protected review: this client writes it nowhere but this terminal. Terminal scrollback,
   session recording and screen capture are outside its control. ]
@@ -902,12 +902,12 @@ Continued (operation op_zcfw…5mcm) ... failed: precondition-failed. The draft 
 this import started, so the import was not applied and its claim is abandoned.   # exit 4
 Read the draft's current revision, which keeps its ETag, then import again:
   bronzewardctl --context lab draft show drf_2rmp…457a
-  bronzewardctl import start --machine mch_b3c…aa2q --draft drf_2rmp…457a --review
+  bronzewardctl --context 'lab' import start --machine mch_b3c…aa2q --draft drf_2rmp…457a --review
   (the server keeps no document and no marks: if the import had --file or --marks, add them again)
 $ bronzewardctl import status ing_8nw…c5ra                 # a different import, its runner gone
 State: held, lease lapsed 3m ago (owner generation 2). Encrypted staging.
 Take it over to resume, or abandon it:
-  bronzewardctl import takeover ing_8nw…c5ra
+  bronzewardctl --context 'lab' import takeover ing_8nw…c5ra
 ```
 
 A machine recorded from an existing cluster has no `Applied` yet, and an `apply-config` plan
@@ -993,7 +993,7 @@ stores the new one from each response (`internal/client/state.go:80-104`,
 $ bronzewardctl fragment set worker-labels --draft drf_8kdq…z6pa --file worker-labels.yaml
 Refused: precondition-failed. The draft changed since you last read it (you saw revision 6, it is
 now revision 7). Nothing was saved. Review the change before writing again:
-  bronzewardctl draft show drf_8kdq…z6pa
+  bronzewardctl --context 'lab' draft show drf_8kdq…z6pa
 ```
 
 The client never fetches the new ETag and repeats the write by itself, which would overwrite the
@@ -1185,7 +1185,7 @@ Publishing draft drf_8kdq…z6pa revision 6 (operation op_m2a…z7ka) ... succee
 Release rel_h7rt…2bd is now Desired for 4 machines: every machine of cluster cl_9fd…m3ka with
 an import base. Nothing has been sent to any machine.
 Next (mch_b3c…aa2q has an Applied, so apply-config; a machine with none is adopted first, §5.3):
-  bronzewardctl plan create --release rel_h7rt…2bd --machine mch_b3c…aa2q --operation apply-config
+  bronzewardctl --context 'lab' plan create --release rel_h7rt…2bd --machine mch_b3c…aa2q --operation apply-config
 $ bronzewardctl release show rel_h7rt…2bd
 Release rel_h7rt…2bd  cluster cl_9fd… (lab-a)  published by ops-ben (publisher) 10:02
 Renderer   contract v1.14, machinery v1.14.7, Kubernetes v1.36.2
@@ -1475,7 +1475,7 @@ The watch checks the timeout between its reads, so it can pass by about 45 secon
 received 10:07:03  operation-state       from verifying, to unresolved, cause an attempt is not accounted for
 Still unresolved after --timeout 30m0s.
 Unresolved: completion and retry safety are unknown. An admin must account for attempt 1. No conflicting work on this machine proceeds until then.
-Follow it again with: bronzewardctl operation watch 'op_q8r…t2na'
+Follow it again with: bronzewardctl --context 'lab' operation watch 'op_q8r…t2na'
 ```
 
 A `failed`, `rejected` or `cancelled` operation ends the watch with exit 4. The outcome line names
@@ -1602,7 +1602,7 @@ Step 1/3  import (drift-adoption) ing_4hw…, paused for review -> review and ma
 ...
 Step 2/3  publish: needs a publisher.   bronzewardctl publish drf_9pq…a1ka
 Step 3/3  plan an adoption: needs a publisher, then a warden.
-          bronzewardctl plan create --release <release> --machine mch_w4ze…n3fa --operation adopt
+          bronzewardctl --context 'lab' plan create --release <release> --machine mch_w4ze…n3fa --operation adopt
 ```
 
 The adopt plan binds the open drift record; approval leads the controller to record the
@@ -1718,7 +1718,7 @@ Revert of drift record 7 to Desired rel_fgqv…j6m. The plan expects the drifted
 Approving it approves an unseen overwrite: it replaces the drifted configuration, which no
   reviewer has seen.
 The machine is frozen: the plan cannot commit until a warden approves it, starts its apply and,
-  separately, unfreezes the machine: bronzewardctl machine unfreeze mch_w4ze…n3fa --reason <text>
+  separately, unfreezes the machine: bronzewardctl --context 'lab' machine unfreeze mch_w4ze…n3fa --reason <text>
 ```
 
 The plan names the drift record by its number, not by an opening time: the API serves none
@@ -2121,7 +2121,7 @@ worker-1: this release composes only listed revisions.
 worker-2: this release composes only listed revisions.
 This records a standing approval rule written by you. [the confirmation of step 8]
 Answering y writes it. Write it? [y/N]: y
-Written: rul_7pqa…m4te, ends 2026-12-07 00:12 UTC. Read it with: bronzewardctl rule show rul_7pqa…m4te
+Written: rul_7pqa…m4te, ends 2026-12-07 00:12 UTC. Read it with: bronzewardctl --context 'lab' rule show rul_7pqa…m4te
 ```
 
 The summary and the question go to standard error, and standard output holds the rule (`-o json` and
@@ -2379,7 +2379,7 @@ This puts the 2 fragments, shared-settings and workers, into a new draft of lab-
 settings out of the imported configuration of cp-1, cp-2, worker-1 and worker-2, and adds the fragments
 to each machine's assignment. [the rest of the confirmation]
 Accept them? [y/N]: y
-Accepted into draft "Share settings of lab-a". Publish it with: bronzewardctl publish <draft>
+Accepted into draft "Share settings of lab-a". Publish it with: bronzewardctl --context 'lab' publish <draft>
 ```
 
 The summary and the question go to standard error. The write carries an idempotency key and the expected

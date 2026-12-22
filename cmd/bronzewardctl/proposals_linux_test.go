@@ -111,7 +111,7 @@ func TestProposalDraftCreationOutcomeUnknownOnTerminal(t *testing.T) {
 	if code != 3 || len(f.sent()) != 1 {
 		t.Fatalf("exit %d, sent %q, stderr %q", code, f.sent(), errOut)
 	}
-	holds(t, "the block", errOut, "outcome unknown", "draft list --cluster 'cl_lab'", "run bronzewardctl proposal accept again with the same choices",
+	holds(t, "the block", errOut, "outcome unknown", "draft list --cluster 'cl_lab'", "run proposal accept again with the same choices",
 		"picks up the empty draft", "or offers the cluster's empty draft where there is one by then", "\n  bronzewardctl --context lab proposal accept")
 	if strings.Contains(errOut, "To repeat exactly") {
 		t.Errorf("the generic repeat line is still there:\n%s", errOut)
@@ -155,7 +155,7 @@ func TestProposalAcceptAnswers(t *testing.T) {
 		sent := f.sent()
 		if c.sends {
 			want := `POST /drafts/drf_empty/proposal-acceptances if-match="3-BWSYNTH" key=true epoch=ep_BWSYNTH-1 body=` + acceptedBody
-			if code != 0 || len(sent) != 1 || sent[0] != want || !strings.Contains(screen, `Accepted into draft "Empty one" (drf_empty). Publish it with: bronzewardctl publish 'drf_empty'`) {
+			if code != 0 || len(sent) != 1 || sent[0] != want || !strings.Contains(screen, `Accepted into draft "Empty one" (drf_empty). Publish it with: bronzewardctl --context 'lab' publish 'drf_empty'`) {
 				t.Errorf("%q: exit %d, sent %q, screen %q, stderr %q", c.answer, code, sent, screen, errOut)
 			}
 		} else if code != 2 || len(sent) != 0 {
@@ -273,9 +273,9 @@ func TestProposalAcceptRefusedBeforeShowing(t *testing.T) {
 // nothing and repeats nothing.
 func TestProposalRefusals(t *testing.T) {
 	for _, c := range []struct{ name, post, want string }{
-		{"stale", problemOf(409, "stale-input", "", ""), "These machines changed since you read the proposals, so nothing was written. Read them again with: bronzewardctl proposal list --cluster 'cl_lab'"},
+		{"stale", problemOf(409, "stale-input", "", ""), "These machines changed since you read the proposals, so nothing was written. Read them again with: bronzewardctl --context 'lab' proposal list --cluster 'cl_lab'"},
 		{"draft not clean", problemOf(409, "conflict", "draft-not-clean", ""), "That draft already holds changes. Use an empty draft, or discard it."},
-		{"name taken", problemOf(409, "conflict", "name-taken", `,"name":"workers"`), "A fragment with that name exists in lab-a. Choose another name: bronzewardctl proposal accept 'worker-settings=<other name>' ..."},
+		{"name taken", problemOf(409, "conflict", "name-taken", `,"name":"workers"`), "A fragment with that name exists in lab-a. Choose another name: bronzewardctl --context 'lab' proposal accept 'worker-settings=<other name>' ..."},
 		{"twice", problemOf(422, "validation-failed", "proposal", `,"path":"accept[1].proposal"`), "Not written: a proposal can be accepted once."},
 		{"machines", problemOf(422, "validation-failed", "machines", `,"path":"accept[0].machines"`), "Not written: a proposal needs at least two of its own machines."},
 		{"name", problemOf(422, "validation-failed", "name", `,"path":"accept[0].name"`), "Not written: the name is not valid or is used twice."},

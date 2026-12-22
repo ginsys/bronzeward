@@ -55,6 +55,7 @@ type proposalSet struct {
 	// namesErr is why the machine list could not be read, nil when it was: list and show then show no machine at all,
 	// since a machine's identifier is not a name a person is shown beside the settings.
 	namesErr error
+	sel      *client.Context // the context the commands its lines name
 }
 
 // machine is a machine's name, or its address where it has none, or "a machine" where the machine list gave neither: it was
@@ -92,7 +93,7 @@ func readProposals(c *client.Client, command, ref string, needNames bool) (*prop
 	if err != nil {
 		return nil, err
 	}
-	s := &proposalSet{cluster: cl, epoch: r.Header.Get("Bronzeward-Epoch"), moves: r.Moves, names: map[string]string{}}
+	s := &proposalSet{cluster: cl, epoch: r.Header.Get("Bronzeward-Epoch"), moves: r.Moves, names: map[string]string{}, sel: c.Context}
 	err = json.Unmarshal(r.Body, &s.body)
 	clear(r.Body)
 	if err != nil {
@@ -325,7 +326,7 @@ func projectedWords(n int) string {
 
 // leftOutWords says why a machine is left out, in the words of operator-experience.md §5.11. The paths of a
 // difference are shown only by show; list points to it.
-func leftOutWords(l apitypes.ProposalLeftOut, proposal, cluster string, paths bool) string {
+func leftOutWords(x *client.Context, l apitypes.ProposalLeftOut, proposal, cluster string, paths bool) string {
 	reason := ""
 	if l.Reason != nil {
 		reason = string(*l.Reason)
@@ -336,7 +337,7 @@ func leftOutWords(l apitypes.ProposalLeftOut, proposal, cluster string, paths bo
 			if proposal == "" {
 				return "This machine would get different settings."
 			}
-			return "This machine would get different settings; see bronzewardctl proposal show " + client.ShellWord(proposal) + " --cluster " + client.ShellWord(cluster)
+			return "This machine would get different settings; see " + x.Command("proposal show "+client.ShellWord(proposal)+" --cluster "+client.ShellWord(cluster))
 		}
 		var places []string
 		if l.Differences != nil {
@@ -398,7 +399,7 @@ func (s *proposalSet) listLines() ([]string, error) {
 		}
 		lines = append(lines, sf("  %s\t%s\t%s\tcovers %s\t%s", p.Name, who(string(p.Layer), roleOf(p.Role)), settingsWords(n), names, projectedWords(len(covers))))
 		for _, l := range p.LeftOut {
-			lines = append(lines, sf("    left out of %s: %s  %s", p.Name, s.machine(l.Machine), leftOutWords(l, p.Name, s.cluster.Id, false)))
+			lines = append(lines, sf("    left out of %s: %s  %s", p.Name, s.machine(l.Machine), leftOutWords(s.sel, l, p.Name, s.cluster.Id, false)))
 		}
 	}
 	if len(b.Proposals) == 0 {
@@ -407,11 +408,11 @@ func (s *proposalSet) listLines() ([]string, error) {
 	for _, g := range b.NotOffered {
 		lines = append(lines, sf("  Not offered: %s (%s)  %s", g.Name, who(string(g.Layer), notOfferedRoleOf(g.Role)), whyNotOffered(g.Why)))
 		for _, l := range g.LeftOut {
-			lines = append(lines, sf("    left out: %s  %s", s.machine(l.Machine), leftOutWords(l, g.Name, s.cluster.Id, false)))
+			lines = append(lines, sf("    left out: %s  %s", s.machine(l.Machine), leftOutWords(s.sel, l, g.Name, s.cluster.Id, false)))
 		}
 	}
 	for _, l := range b.LeftOut {
-		lines = append(lines, sf("Left out: %s  %s", s.machine(l.Machine), leftOutWords(l, "", s.cluster.Id, false)))
+		lines = append(lines, sf("Left out: %s  %s", s.machine(l.Machine), leftOutWords(s.sel, l, "", s.cluster.Id, false)))
 	}
 	return lines, nil
 }
@@ -463,7 +464,7 @@ func (s *proposalSet) pagerText(p *apitypes.Proposal) ([]string, error) {
 	if len(p.LeftOut) > 0 {
 		lines = append(lines, "", "# Left out, keeping their own settings:")
 		for _, l := range p.LeftOut {
-			lines = append(lines, fmt.Sprintf("#   %s: %s", s.machine(l.Machine), leftOutWords(l, p.Name, s.cluster.Name, true)))
+			lines = append(lines, fmt.Sprintf("#   %s: %s", s.machine(l.Machine), leftOutWords(s.sel, l, p.Name, s.cluster.Name, true)))
 		}
 	}
 	return append(lines, ""), nil
@@ -547,7 +548,7 @@ func (s *proposalSet) groupText(g *apitypes.ProposalNotOffered) []string {
 	if len(g.LeftOut) > 0 {
 		lines = append(lines, "", "# Left out, keeping their own settings:")
 		for _, l := range g.LeftOut {
-			lines = append(lines, fmt.Sprintf("#   %s: %s", s.machine(l.Machine), leftOutWords(l, g.Name, s.cluster.Name, true)))
+			lines = append(lines, fmt.Sprintf("#   %s: %s", s.machine(l.Machine), leftOutWords(s.sel, l, g.Name, s.cluster.Name, true)))
 		}
 	}
 	return append(lines, "")
@@ -708,7 +709,7 @@ func (e *env) accepted(c *client.Client, r *client.Response, draft, title string
 	if title != "" {
 		of = "draft \"" + title + "\" (" + draft + ")"
 	}
-	return []string{sf("Accepted into %s. Publish it with: bronzewardctl publish %s", of, client.ShellWord(draft))}, nil
+	return []string{sf("Accepted into %s. Publish it with: %s", of, e.next("publish "+client.ShellWord(draft)))}, nil
 }
 
 // acceptFirst is the first form: read, show, confirm, write.
@@ -799,8 +800,8 @@ func (e *env) acceptFirst(f acceptFlags, chosen []choice) (err error) {
 	w.SentAs(who)
 	err = e.writeWith(c, nil, w, func(c *client.Client, r *client.Response) ([]string, error) { return e.accepted(c, r, draft, title) })
 	if made && errors.As(err, new(client.NotSent)) {
-		return fmt.Errorf("%w; the new draft %s was created and this command added nothing to it; read it with: bronzewardctl --context %s draft show %s",
-			err, client.Printable(draft), client.ShellWord(c.Context.Name), client.ShellWord(draft))
+		return fmt.Errorf("%w; the new draft %s was created and this command added nothing to it; read it with: %s",
+			err, client.Printable(draft), c.Context.Command("draft show "+client.ShellWord(draft)))
 	}
 	return proposalRefused(err, s, chosen)
 }
@@ -899,7 +900,7 @@ func (d draftUnknownError) Lines() []string {
 		line = "No command line can be printed: a value holds a control or direction character."
 	}
 	return append(ls[:len(ls)-1],
-		"If the draft was made, run bronzewardctl proposal accept again with the same choices: it picks up the empty draft (with several empty drafts, give one with --draft).",
+		"If the draft was made, run proposal accept again with the same choices: it picks up the empty draft (with several empty drafts, give one with --draft).",
 		"If it was not made, the same command makes one, or offers the cluster's empty draft where there is one by then.",
 		line)
 }
@@ -924,11 +925,11 @@ func proposalRefused(err error, s *proposalSet, chosen []choice) error {
 	var said string
 	switch {
 	case p.Code() == "stale-input":
-		said = sf("These machines changed since you read the proposals, so nothing was written. Read them again with: bronzewardctl proposal list --cluster %s", client.ShellWord(s.cluster.Id))
+		said = sf("These machines changed since you read the proposals, so nothing was written. Read them again with: %s", p.Context.Command("proposal list --cluster "+client.ShellWord(s.cluster.Id)))
 	case p.Code() == "conflict" && rule == "draft-not-clean":
 		said = "That draft already holds changes. Use an empty draft, or discard it."
 	case p.Code() == "conflict" && rule == "name-taken":
-		said = sf("A fragment with that name exists in %s. Choose another name: bronzewardctl proposal accept %s", cluster, nameForm(chosen, p.Doc["name"]))
+		said = sf("A fragment with that name exists in %s. Choose another name: %s", cluster, p.Context.Command("proposal accept "+nameForm(chosen, p.Doc["name"])))
 	case p.Code() == "validation-failed" && rule == "proposal":
 		said = "Not written: a proposal can be accepted once."
 	case p.Code() == "validation-failed" && rule == "machines":

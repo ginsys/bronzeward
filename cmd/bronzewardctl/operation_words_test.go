@@ -260,7 +260,7 @@ func TestOperationShowNextStepHasOneOwner(t *testing.T) {
 	wordsServer(t, "apply-config", "failed", `null`)
 	_, out, _ := runCtl(t, "operation", "show", "op_x")
 	if strings.Count(out, "create a new plan")+strings.Count(out, "before a new plan") != 1 || strings.Contains(out, "Read the machine's drift") ||
-		!strings.Contains(out, "bronzewardctl machine show 'mch_a'") {
+		!strings.Contains(out, "bronzewardctl --context 'lab' machine show 'mch_a'") {
 		t.Errorf("a failed apply-config:\n%s", out)
 	}
 	wordsServer(t, "publish", "failed", `null`)

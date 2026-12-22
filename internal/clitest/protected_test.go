@@ -345,7 +345,7 @@ func TestProtected(t *testing.T) {
 	t.Run("PROT-01", func(t *testing.T) {
 		e := e.sub(t)
 		r, ing := e.start("", "--review")
-		e.f.want(r, 0, "Paused for review (generation 1", "bronzewardctl import review "+ing)
+		e.f.want(r, 0, "Paused for review (generation 1", "bronzewardctl --context 'human' import review "+ing)
 		if code := e.review(ing, "q", true, []string{unmarkedPath}, "Mark a value as secret by its path, one per line; empty line to finish:",
 			"Marked 1 path; re-staged and paused again (generation 2)."); code != 0 {
 			t.Errorf("the review and mark exited %d", code)
@@ -397,7 +397,7 @@ func TestProtected(t *testing.T) {
 			r := e.mark(ing, c.mark)
 			e.bao.fail.Store(nil)
 			e.f.want(r, 1, fmt.Sprintf("  marked (generation %d)\n", c.gen), fmt.Sprintf("  mark-refused (generation %d)\n", c.gen), c.want,
-				"bronzewardctl import review "+ing)
+				"bronzewardctl --context 'human' import review "+ing)
 			if strings.Contains(r.out+r.err, "Marked") || strings.Contains(r.out+r.err, c.mark) {
 				t.Errorf("%s: reported as accepted, or the path shown", c.name)
 			}
@@ -441,7 +441,7 @@ func TestProtected(t *testing.T) {
 		e.bao.fail.Store(nil)
 		e.f.want(r, 1, "  marked (generation 2)\n", "  resume-failed: dependency-unavailable\n",
 			"the mark on import "+ing+" was not applied: its staged input could not be decrypted (resume-failed, dependency-unavailable)",
-			"bronzewardctl import takeover "+ing, "bronzewardctl import abandon "+ing)
+			"bronzewardctl --context 'human' import takeover "+ing, "bronzewardctl --context 'human' import abandon "+ing)
 		if state, staged, op := e.claim(ing); state != "held" || !staged || op != "running" {
 			t.Errorf("claim %s (staged %v), operation %s; want held, staged, running", state, staged, op)
 		}
@@ -475,7 +475,7 @@ func TestProtected(t *testing.T) {
 			t.Fatal(err)
 		}
 		e.f.want(r, 3, "  marked (generation 2)\n", "the mark on import "+ing+": its claim is held and its lease lapsed", "still runs: the outcome is unknown",
-			"bronzewardctl import status "+ing, "bronzewardctl import takeover "+ing, "bronzewardctl import abandon "+ing)
+			"bronzewardctl --context 'human' import status "+ing, "bronzewardctl --context 'human' import takeover "+ing, "bronzewardctl --context 'human' import abandon "+ing)
 		if strings.Contains(r.err, "not applied") {
 			t.Error("the outcome was reported as not applied")
 		}

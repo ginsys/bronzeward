@@ -24,7 +24,7 @@ func TestSharedRefusalWords(t *testing.T) {
 			`"sources":[{"profile":"base-set","revision":"frv_a"},{"adoption":"frv_x","revision":"frv_b"}]}`,
 			[]string{"fragment ntp, sources profile base-set at frv_a and adoption frv_x at frv_b", "Next: two sources of this release pin different revisions of the fragment ntp"}},
 		{"a detached profile's pin", `{"type":"urn:bronzeward:problem:validation-failed","title":"BWSYNTH","status":422,"instance":"req_1","rule":"detach-pin-not-in-view","fragment":"ntp"}`,
-			[]string{"Next: a profile of this cluster pins the fragment ntp at a revision the cluster does not hold: adopt that fragment at the pinned revision (fragment adopt ntp --revision"}},
+			[]string{"Next: a profile of this cluster pins the fragment ntp at a revision the cluster does not hold: adopt that fragment at the pinned revision (bronzewardctl --context 'lab' fragment adopt ntp --revision"}},
 		{"an adoption that moved", `{"type":"urn:bronzeward:problem:stale-input","title":"BWSYNTH","status":409,"instance":"req_1","conflicts":[` +
 			`{"machine":"mch_x","expected":"a","actual":"b"},{"head":"frg_ntp","scope":"adoption","expected":3,"actual":4}]}`,
 			[]string{"Next: the shared name moved after the draft was read (frg_ntp was at adoption 3 and is at 4): read the draft again with draft show, stage the adoption again in a new draft and publish that."}},
@@ -37,20 +37,20 @@ func TestSharedRefusalWords(t *testing.T) {
 			`{"head":"frg_ntp","scope":"adoption","expected":3,"actual":4},{"head":"prf_base","expected":1,"actual":2}]}`,
 			[]string{"Next: the shared name moved after the draft was read (frg_ntp was at adoption 3 and is at 4) and another publication changed a source of this release:", "stage the adoption again in the draft you publish.", "make the change in a new draft, from the current revision (--base), and publish that draft."}},
 		{"a write that read an older revision", `{"type":"urn:bronzeward:problem:conflict","title":"BWSYNTH","status":409,"instance":"req_1","rule":"stale-base","name":"ntp","head":"prf_ntp"}`,
-			[]string{"Next: read what is published now with profile show 'prf_ntp', make your change from the current revision it shows, then run the command again with --base <that revision ID>"}},
+			[]string{"Next: read what is published now with bronzewardctl --context 'lab' profile show 'prf_ntp', make your change from the current revision it shows, then run the command again with --base <that revision ID>"}},
 		// The head is the server's text: it goes into the suggested command quoted, so a copy cannot substitute.
 		{"a head with shell metacharacters", `{"type":"urn:bronzeward:problem:conflict","title":"BWSYNTH","status":409,"instance":"req_1","rule":"stale-base","name":"ntp","head":"frg_$(printf BWSYNTH_EXPANDED)"}`,
-			[]string{"Next: read what is published now with fragment show 'frg_$(printf BWSYNTH_EXPANDED)', make your change"}},
+			[]string{"Next: read what is published now with bronzewardctl --context 'lab' fragment show 'frg_$(printf BWSYNTH_EXPANDED)', make your change"}},
 		// An adoption write that did not name the adoption the cluster holds now: the shared head says which adoptions
 		// command reads it, and the name goes in quoted, as the server chose it.
 		{"an adoption write that read an older adoption", `{"type":"urn:bronzeward:problem:conflict","title":"BWSYNTH","status":409,"instance":"req_1","rule":"stale-base","scope":"adoption","name":"ntp","head":"frg_ntp"}`,
-			[]string{"Next: read what this cluster follows now with fragment adoptions 'ntp', then run the command again with --following <the revision shown for this cluster>, or without --following where it shows the cluster follows none."}},
+			[]string{"Next: read what this cluster follows now with bronzewardctl --context 'lab' fragment adoptions 'ntp', then run the command again with --following <the revision shown for this cluster>, or without --following where it shows the cluster follows none."}},
 		{"a shared profile's adoption write", `{"type":"urn:bronzeward:problem:conflict","title":"BWSYNTH","status":409,"instance":"req_1","rule":"stale-base","scope":"adoption","name":"$(printf BWSYNTH_EXPANDED)","head":"prf_base"}`,
-			[]string{"Next: read what this cluster follows now with profile adoptions '$(printf BWSYNTH_EXPANDED)', then run the command again with --following"}},
+			[]string{"Next: read what this cluster follows now with bronzewardctl --context 'lab' profile adoptions '$(printf BWSYNTH_EXPANDED)', then run the command again with --following"}},
 		{"a write that named a revision of nothing", `{"type":"urn:bronzeward:problem:conflict","title":"BWSYNTH","status":409,"instance":"req_1","rule":"stale-base","name":"ntp"}`,
 			[]string{"Next: nothing is published under this name or machine: run the command again without --base."}},
 	} {
-		p := &Problem{Doc: map[string]any{}, Status: 422, Route: "PUT /api/v1/x", Where: "lab"}
+		p := &Problem{Doc: map[string]any{}, Status: 422, Route: "PUT /api/v1/x", Where: "lab", Context: &Context{Name: "lab"}}
 		if err := json.Unmarshal([]byte(c.doc), &p.Doc); err != nil {
 			t.Fatal(err)
 		}
@@ -60,7 +60,7 @@ func TestSharedRefusalWords(t *testing.T) {
 				t.Errorf("%s: no %q in\n%s", c.name, want, got)
 			}
 		}
-		if next := SharedNext(p.Code(), p.Doc); !strings.Contains(got, "Next: "+next) {
+		if next := SharedNext(p.Context, p.Code(), p.Doc); !strings.Contains(got, "Next: "+next) {
 			t.Errorf("%s: SharedNext %q is not the line of the problem", c.name, next)
 		}
 	}
@@ -78,7 +78,7 @@ func TestSharedRefusalWords(t *testing.T) {
 	}
 	for _, other := range []map[string]any{{"type": "urn:bronzeward:problem:validation-failed", "rule": "other"},
 		{"type": "urn:bronzeward:problem:stale-input", "conflicts": []any{map[string]any{"machine": "mch_x", "expected": "a", "actual": "b"}}}} {
-		if next := SharedNext(strings.TrimPrefix(other["type"].(string), problemPrefix), other); next != "" {
+		if next := SharedNext(nil, strings.TrimPrefix(other["type"].(string), problemPrefix), other); next != "" {
 			t.Errorf("%v: a next step %q for a refusal that is no shared one", other, next)
 		}
 	}

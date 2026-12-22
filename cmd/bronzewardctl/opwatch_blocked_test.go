@@ -98,7 +98,7 @@ func TestOperationWatchInterruptSaveNoteStderrBlocked(t *testing.T) {
 		t.Error("nothing was written to standard error: the save failure was not noted, so the test proves nothing")
 	}
 	stop := "Stopped watching at your request. Operation op_BWSYNTH is still running, as the server last read it; it goes on.\n" +
-		"Follow it again with: bronzewardctl operation watch 'op_BWSYNTH'\n"
+		"Follow it again with: bronzewardctl --context 'lab' operation watch 'op_BWSYNTH'\n"
 	if code != 130 || !strings.HasSuffix(stdout.String(), stop) {
 		t.Errorf("exit %d, stdout %q; want 130 and the stop lines last on standard output", code, stdout.String())
 	}

@@ -15,6 +15,8 @@ type Problem struct {
 	Doc    map[string]any
 	Route  string
 	Where  string
+	// Context is the one that was asked, for the commands a next step names.
+	Context *Context
 	// Subject is the signed-in subject by the client's reading, "" for automation; Reading the
 	// client's own reading of a token refused 401, and Cleared what an identity-revoked answer
 	// cleared (§9.6).
@@ -137,7 +139,7 @@ func (p *Problem) Error() string {
 	case "already-hidden":
 		s += "\nThe copy is already hidden; nothing changed."
 	}
-	if next := SharedNext(p.Code(), p.Doc); next != "" {
+	if next := SharedNext(p.Context, p.Code(), p.Doc); next != "" {
 		s += "\nNext: " + next
 	}
 	return s

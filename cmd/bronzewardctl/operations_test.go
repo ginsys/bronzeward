@@ -273,14 +273,14 @@ func TestOperationWatch(t *testing.T) {
 			"the adoption of plan pln_BWSYNTH records Applied from the node's own bytes. Nothing was sent to the machine."},
 		{"apply-config", "failed", "null", `{"cause":"verification-mismatch","attempts":2,"observation":"obs_d"}`,
 			"Failed at 2026-11-01 06:00:03 UTC (server): verification-mismatch, after 2 attempts.\n" +
-				"Nothing more is sent for this plan. Read what the machine runs before a new plan: bronzewardctl machine show 'mch_a'"},
+				"Nothing more is sent for this plan. Read what the machine runs before a new plan: bronzewardctl --context 'lab' machine show 'mch_a'"},
 		{"apply-config", "rejected", "null", `{"cause":"invalid-configuration","attempts":1}`,
 			"Rejected at 2026-11-01 06:00:03 UTC (server): invalid-configuration, after 1 attempt.\n" +
-				"The node refused the configuration as invalid, so it applied nothing. Review the plan's release before a new plan: bronzewardctl plan show 'pln_BWSYNTH'"},
+				"The node refused the configuration as invalid, so it applied nothing. Review the plan's release before a new plan: bronzewardctl --context 'lab' plan show 'pln_BWSYNTH'"},
 		// The problem shows its title, its detail when present and its instance (client-contracts.md §8.2), each escaped.
 		{"apply-config", "failed", "null", `{"title":"Ingestion abandoned","status":409,"detail":"the staging claim passed its lease; ingest the input again\u001b[31m","instance":"op_BWSYNTH"}`,
 			"Failed at 2026-11-01 06:00:03 UTC (server): Ingestion abandoned: the staging claim passed its lease; ingest the input again\\x1b[31m (instance op_BWSYNTH).\n" +
-				"Nothing more is sent for this plan. Read what the machine runs before a new plan: bronzewardctl machine show 'mch_a'"},
+				"Nothing more is sent for this plan. Read what the machine runs before a new plan: bronzewardctl --context 'lab' machine show 'mch_a'"},
 		// A failed ingest names the identity field that differed first (the server's cause member of a
 		// machine-identity-mismatch, ginsys/bronzeward#813), so the operator knows which flag of machine add to change.
 		{"ingest", "failed", "null", `{"type":"urn:bronzeward:problem:machine-identity-mismatch","title":"The node read is not the recorded machine","status":409,` +
@@ -290,7 +290,7 @@ func TestOperationWatch(t *testing.T) {
 		// A cancelled operation records neither result nor error: its cause is its last event's.
 		{"apply-config", "cancelled", "null", "null",
 			"Cancelled at 2026-11-01 06:00:03 UTC (server): resolution.\n" +
-				"Nothing more is sent for this plan. Create a new plan: bronzewardctl plan create --release <release> --machine 'mch_a' --operation <operation>"},
+				"Nothing more is sent for this plan. Create a new plan: bronzewardctl --context 'lab' plan create --release <release> --machine 'mch_a' --operation <operation>"},
 	} {
 		pages := all
 		if c.state == "cancelled" {
@@ -368,7 +368,7 @@ func TestOperationWatch(t *testing.T) {
 	for _, w := range []string{"operation-state       from sending, to unresolved, cause transport-deadline\n",
 		`BWSYNTH-new           {"n":9007199254740993,"x":"\u001b[31m"}` + "\n",
 		"Still unresolved after --timeout 2s.\nUnresolved: completion and retry safety are unknown. An admin must account for attempt 1.",
-		"Follow it again with: bronzewardctl operation watch 'op_BWSYNTH'\n"} {
+		"Follow it again with: bronzewardctl --context 'lab' operation watch 'op_BWSYNTH'\n"} {
 		if !strings.Contains(out, w) {
 			t.Errorf("unresolved: no %q in\n%s", w, out)
 		}
@@ -413,7 +413,7 @@ func TestCancelledNextStep(t *testing.T) {
 		f.body = strings.Replace(fmt.Sprintf(opJSON, "apply-config", "cancelled", "null", "null", "[]"),
 			`{"plan":"pln_BWSYNTH","machine":"mch_a"}`, c.subject, 1)
 		f.mu.Unlock()
-		want := "Nothing more is sent for this plan. Create a new plan: bronzewardctl plan create --release <release> --machine " +
+		want := "Nothing more is sent for this plan. Create a new plan: bronzewardctl --context 'lab' plan create --release <release> --machine " +
 			c.machine + " --operation <operation>\n"
 		if code, show, _ := runCtl(t, "operation", "show", "op_BWSYNTH"); code != 0 || !strings.Contains(show, want) || strings.Contains(show, "plan show") || strings.Contains(show, "Read it:") {
 			t.Errorf("%s: operation show, exit %d, want %q and no plan show in\n%s", c.name, code, want, show)
@@ -442,12 +442,12 @@ func TestEventLineKeepsLargeNumbers(t *testing.T) {
 func TestFailedNextStepWithoutMachine(t *testing.T) {
 	for _, c := range []struct{ name, kind, state, plan, machine, want string }{
 		{"failed, plan, no machine", "apply-config", "failed", "pln_BWSYNTH", "", "Read the machine's drift and observations, then create a new plan."},
-		{"failed, plan and machine", "apply-config", "failed", "pln_BWSYNTH", "mch_a", "bronzewardctl machine show 'mch_a'"},
-		{"rejected, plan, no machine", "apply-config", "rejected", "pln_BWSYNTH", "", "bronzewardctl plan show 'pln_BWSYNTH'"},
+		{"failed, plan and machine", "apply-config", "failed", "pln_BWSYNTH", "mch_a", "bronzewardctl --context 'lab' machine show 'mch_a'"},
+		{"rejected, plan, no machine", "apply-config", "rejected", "pln_BWSYNTH", "", "bronzewardctl --context 'lab' plan show 'pln_BWSYNTH'"},
 		{"failed publish, no plan", "publish", "failed", "", "", "Fix the cause named above and publish again; a publish is safe to repeat."},
 		{"failed, unknown kind", "frobnicate", "failed", "", "", ""},
 	} {
-		got := endNextStep(c.kind, c.state, c.plan, c.machine)
+		got := endNextStep(labContext, c.kind, c.state, c.plan, c.machine)
 		if !strings.Contains(got, c.want) || (c.want == "" && got != "") || strings.Contains(got, "show ''") || strings.Contains(got, "operation show") {
 			t.Errorf("%s: next step %q, want it to hold %q, no empty word and no operation show", c.name, got, c.want)
 		}

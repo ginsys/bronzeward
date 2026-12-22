@@ -320,7 +320,7 @@ func (e *env) operationWatch(args []string) (err error) {
 	// The reads below take no Ctrl-C: from here the default action ends the client at once, as a
 	// second Ctrl-C does, instead of a handler nobody reads swallowing it.
 	signal.Stop(sig)
-	follow := sf("Follow it again with: bronzewardctl operation watch %s", client.ShellWord(id))
+	follow := sf("Follow it again with: %s", e.next("operation watch "+client.ShellWord(id)))
 	if gaveUp {
 		abandoned = true
 		out.stop(errSink, sf("Stopped watching at your request. Operation %s goes on; the state it has now was not read.", id), follow)
@@ -335,12 +335,12 @@ func (e *env) operationWatch(args []string) (err error) {
 	// No operation read: the state is unknown, whatever the output did. The write error, if any, stays
 	// beside it, and the error of the read decides the exit code.
 	if res.o == nil {
-		return errors.Join(unreadState(id, res.err), out.failure())
+		return errors.Join(unreadState(e.sel, id, res.err), out.failure())
 	}
 	// The watch stopped because its output failed, with no end and no Ctrl-C or timeout: the operation
 	// goes on, and the watch says why it stopped instead of waiting on.
 	if werr := out.failure(); werr != nil && ended.Load() == 0 && !client.Terminal(res.o.State) {
-		return ef("the output of the watch cannot be written: %w; operation %s goes on. Follow it again with: bronzewardctl operation watch %s", werr, id, client.ShellWord(id))
+		return ef("the output of the watch cannot be written: %w; operation %s goes on. Follow it again with: %s", werr, id, e.next("operation watch "+client.ShellWord(id)))
 	}
 	// The operation's end decides the outcome and the exit; a failed read of the events after it is
 	// reported beside, as publish and import do.
@@ -356,10 +356,10 @@ func (e *env) operationWatch(args []string) (err error) {
 		// holds for every terminal read: the first read, a read kept after the drain of its events failed,
 		// and the read of a watch that drained its events to the end.
 		if !c.EpochHolds(res.read) {
-			return errors.Join(unreadState(id, errors.Join(client.ErrWatchEnded, client.ErrWatchRestored)), out.failure())
+			return errors.Join(unreadState(e.sel, id, errors.Join(client.ErrWatchEnded, client.ErrWatchRestored)), out.failure())
 		}
 	}
-	lines, ok := outcome(o, last)
+	lines, ok := outcome(e.sel, o, last)
 	if client.Terminal(o.State) && (last == nil || last.At == nil) {
 		lines = append(lines, "The server's time of this end was not read.")
 	}
@@ -410,17 +410,17 @@ func restoredRead(c *client.Client, id string, o *apitypes.OperationBody, read c
 	if o == nil || !client.Terminal(o.State) || c.EpochHolds(read) {
 		return nil
 	}
-	return unreadState(id, errors.Join(client.ErrWatchEnded, client.ErrWatchRestored))
+	return unreadState(c.Context, id, errors.Join(client.ErrWatchEnded, client.ErrWatchRestored))
 }
 
 // noOperation is the error for a watch that read no operation: the state is unknown, and the error
 // says so and names the read. A Ctrl-C stands as it is, because the command ends on it with its own
 // exit code and stop line.
-func noOperation(id string, err error) error {
+func noOperation(x *client.Context, id string, err error) error {
 	if errors.As(err, new(*client.Interrupted)) {
 		return err
 	}
-	return unreadOperation{unreadState(id, err), id}
+	return unreadOperation{unreadState(x, id, err), id}
 }
 
 // unreadState is the error of a watch that ended with no operation read. A problem document the
@@ -432,7 +432,7 @@ func noOperation(id string, err error) error {
 // A joined error (the events of the end, then the operation read) is classified by its last part, the
 // operation read: a refusal of the events says nothing of the state the read could not give. The text
 // stays whole.
-func unreadState(id string, err error) error {
+func unreadState(x *client.Context, id string, err error) error {
 	decisive := err
 	for {
 		joined, ok := decisive.(interface{ Unwrap() []error })
@@ -447,8 +447,8 @@ func unreadState(id string, err error) error {
 	if errors.As(decisive, &problem) || errors.As(decisive, &settled) {
 		return err
 	}
-	return outcomeUnknown{ef("%w; the state of operation %s was not read, so it may still be running or may have ended. Read it before deciding: bronzewardctl operation show %s",
-		err, id, client.ShellWord(id))}
+	return outcomeUnknown{ef("%w; the state of operation %s was not read, so it may still be running or may have ended. Read it before deciding: %s",
+		err, id, x.Command("operation show "+client.ShellWord(id)))}
 }
 
 // recordsEnd is whether ev records the operation's end in state, by the event types the server writes

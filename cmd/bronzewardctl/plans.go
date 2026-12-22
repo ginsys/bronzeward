@@ -59,7 +59,7 @@ func (e *env) planCmd(args []string) error {
 		}
 		var change string
 		if lines, change = e.planSnapshot(c, r, p); change != "" {
-			return fmt.Errorf("%s while the plan was read; nothing is shown. Read it again with: plan show %s", change, client.ShellWord(p.Id))
+			return fmt.Errorf("%s while the plan was read; nothing is shown. Read it again with: %s", change, e.next("plan show "+client.ShellWord(p.Id)))
 		}
 		if t := e.titleOf("plan", p.Id); t != "" {
 			lines = slices.Insert(lines, 1, sf("  Title\t%s", t))
@@ -276,11 +276,11 @@ func (e *env) planCreateOn(c *client.Client, req *planRequest, opts planOpts) er
 		}); change != "" {
 			// The plan was created, which stands; only the view of it is not shown.
 			view = []string{sf("Plan %s was created for machine %s, operation %s.", p.Id, p.Machine, p.Operation),
-				sf("  %s while the plan was read, so it is not shown. Read it again with: plan show ", change) + client.ShellWord(p.Id)}
+				sf("  %s while the plan was read, so it is not shown. Read it again with: ", change) + e.next("plan show "+client.ShellWord(p.Id))}
 		}
 		return nil, nil
 	})
-	if next := createRefusalNext(err, in.ReleaseId, in.Machine); next != "" && !errors.As(err, new(*client.Unknown)) {
+	if next := createRefusalNext(c.Context, err, in.ReleaseId, in.Machine); next != "" && !errors.As(err, new(*client.Unknown)) {
 		return fmt.Errorf("%w\n%s", err, next)
 	}
 	if view == nil {
@@ -295,7 +295,7 @@ func (e *env) planCreateOn(c *client.Client, req *planRequest, opts planOpts) er
 // createRefusalNext is the next step T19 names for plan creation's conflicts (internal/api/plans.go):
 // a release that is not the machine's Desired, a machine with no Applied, a machine with no assignment
 // at all, and an assignment moved since publication. It is "" for any other answer.
-func createRefusalNext(err error, release, machine string) string {
+func createRefusalNext(x *client.Context, err error, release, machine string) string {
 	var p *client.Problem
 	if !errors.As(err, &p) || p.Code() != "conflict" {
 		return ""
@@ -304,32 +304,32 @@ func createRefusalNext(err error, release, machine string) string {
 	switch {
 	case strings.Contains(detail, "is for the machine's Desired release"):
 		if d, _ := p.Doc["desired"].(string); d != "" {
-			return "Plan the machine's Desired release instead: " + createLine(d, machine, "apply-config")
+			return "Plan the machine's Desired release instead: " + createLine(x, d, machine, "apply-config")
 		}
 		return "The machine has no Desired release: publish a release that covers it first."
 	case strings.Contains(detail, "has no Applied configuration"):
-		return "Adopt the machine with an adopt plan, which records what the machine runs as its starting point and sends nothing: " + createLine(release, machine, "adopt")
+		return "Adopt the machine with an adopt plan, which records what the machine runs as its starting point and sends nothing: " + createLine(x, release, machine, "adopt")
 	case strings.Contains(detail, "the machine has no assignment"):
-		return "Add an assignment for the machine to a draft, one that selects nothing is enough: bronzewardctl assignment set " +
-			client.ShellWord(machine) + " --draft <draft> --none. Publish that draft, then plan the release it makes."
+		return "Add an assignment for the machine to a draft, one that selects nothing is enough: " +
+			x.Command("assignment set "+client.ShellWord(machine)+" --draft <draft> --none") + ". Publish that draft, then plan the release it makes."
 	case strings.Contains(detail, "assignment has moved since the release was compiled"):
 		return "Publish a release from the machine's current assignment, then plan that release. The assignment's history: " +
-			"bronzewardctl machine timeline " + client.ShellWord(machine)
+			x.Command("machine timeline "+client.ShellWord(machine))
 	}
 	return ""
 }
 
 // createLine is the plan create command for release, machine and operation; the client never
 // sends it by itself.
-func createLine(release, machine, operation string) string {
-	return createWords(client.ShellWord(release), client.ShellWord(machine), client.ShellWord(operation))
+func createLine(x *client.Context, release, machine, operation string) string {
+	return createWords(x, client.ShellWord(release), client.ShellWord(machine), client.ShellWord(operation))
 }
 
 // createWords is the plan create command from three shell words that are already quoted. A caller that
 // has no value for a flag passes a bare placeholder such as <release>; a value the server chose is passed
 // through client.ShellWord, as createLine does.
-func createWords(release, machine, operation string) string {
-	return "bronzewardctl plan create --release " + release + " --machine " + machine + " --operation " + operation
+func createWords(x *client.Context, release, machine, operation string) string {
+	return x.Command("plan create --release " + release + " --machine " + machine + " --operation " + operation)
 }
 
 // planView is T20's plan display: every PlanBody field, the machine and cluster reads, the
@@ -448,17 +448,17 @@ func (e *env) planView(c *client.Client, p *apitypes.PlanBody) []string {
 // approval is read for its epoch; an uncommitted one is checked against the machine and its
 // assignment, a prediction the controller's commitment settles.
 func (e *env) stateLines(c *client.Client, p *apitypes.PlanBody, m apitypes.MachineBody, mErr error) []string {
-	again := "Create a new plan: " + createLine(p.Release, p.Machine, p.Operation)
+	again := "Create a new plan: " + createLine(c.Context, p.Release, p.Machine, p.Operation)
 	switch p.State {
 	case "proposed":
 		then := ""
 		if p.Operation == "apply-config" {
 			then = ", then starts the apply"
 		}
-		return []string{"It is not approved and nothing runs until a warden approves" + then + ": bronzewardctl approve " + client.ShellWord(p.Id)}
+		return []string{"It is not approved and nothing runs until a warden approves" + then + ": " + e.next("approve "+client.ShellWord(p.Id))}
 	case "committed":
 		op := or(p.CommittedOperation, "?")
-		return []string{sf("Committed: operation %s. Follow it with: bronzewardctl operation watch ", e.ref("operation", op)) + client.ShellWord(op)}
+		return []string{sf("Committed: operation %s. Follow it with: ", e.ref("operation", op)) + e.next("operation watch "+client.ShellWord(op))}
 	case "expired":
 		return []string{"Expired: it can no longer be approved or committed. " + again}
 	case "revoked":
@@ -481,20 +481,20 @@ func (e *env) stateLines(c *client.Client, p *apitypes.PlanBody, m apitypes.Mach
 			// recovery entry, when its earlier approval authorizes nothing: the window is stated only where the plan was made in the
 			// current epoch, so that its approval, made after it, cannot be from an earlier one.
 			if p.Epoch == c.Context.LastEpoch {
-				lines = append(lines, ruleWindowState(p.ApplyWindow, *p.Approval, ""))
+				lines = append(lines, ruleWindowState(c.Context, p.ApplyWindow, *p.Approval, ""))
 			} else {
 				lines = append(lines, sf("The plan carries a rule window, but it was made in epoch %s and its approval cannot be read, so whether the approval still authorizes it is not known.", p.Epoch))
 			}
 		}
 		if p.AwaitsApplyStart { // the plan's own answer says it, whatever the approval read gave
-			lines = append(lines, "Not applied: it waits for a warden to start the apply.", startHint+client.ShellWord(p.Id))
+			lines = append(lines, "Not applied: it waits for a warden to start the apply.", startHint+e.next("plan apply "+client.ShellWord(p.Id)))
 		}
 	} else if e.preload(c, approvalPrincipal(&a)); a.Epoch != c.Context.LastEpoch { // the names read counts: it may show a newer epoch
 		return []string{sf("Approved by %s in epoch %s. This approval is from before the last recovery entry and authorizes nothing; "+
-			"a warden may approve again: bronzewardctl approve ", e.approvedBy(&a), a.Epoch) + client.ShellWord(p.Id), again}
+			"a warden may approve again: ", e.approvedBy(&a), a.Epoch) + e.next("approve "+client.ShellWord(p.Id)), again}
 	} else if p.AwaitsApplyStart {
 		lines = append(lines, sf("Approved by %s as %s. Not applied: it waits for a warden to start the apply.", e.approvedBy(&a), a.Id),
-			startHint+client.ShellWord(p.Id))
+			startHint+e.next("plan apply "+client.ShellWord(p.Id)))
 	} else {
 		started := ""
 		if s := p.ApplyStart; s != nil {
@@ -504,9 +504,9 @@ func (e *env) stateLines(c *client.Client, p *apitypes.PlanBody, m apitypes.Mach
 		lines = append(lines, sf("Approved by %s as %s.%s Not committed: the controller commits it only if its own checks pass; plan show then names the operation.",
 			e.approvedBy(&a), a.Id, started))
 		if s := p.ApplyStart; s != nil && s.Window != nil {
-			lines = append(lines, windowState(s.Window, a.Id))
+			lines = append(lines, windowState(c.Context, s.Window, a.Id))
 		} else if a.Rule != nil && p.ApplyWindow != nil {
-			lines = append(lines, ruleWindowState(p.ApplyWindow, a.Id, a.Rule.Id))
+			lines = append(lines, ruleWindowState(c.Context, p.ApplyWindow, a.Id, a.Rule.Id))
 		}
 	}
 	var stale, unread []string
@@ -550,7 +550,7 @@ func (e *env) stateLines(c *client.Client, p *apitypes.PlanBody, m apitypes.Mach
 		return lines
 	}
 	return append(lines, "A change of the machine's baseline revision is served by no read: the controller's refusal shows it on the timeline: "+
-		"bronzewardctl machine timeline "+client.ShellWord(p.Machine))
+		e.next("machine timeline "+client.ShellWord(p.Machine)))
 }
 
 // assignmentHead is the revision of machine's assignment head, "" when it has none or it was
@@ -635,8 +635,8 @@ func (e *env) planCancel(args []string) error {
 			}
 			return nil
 		}); change != "" {
-			return append(lines, sf("%s after the cancellation was recorded, so whether it still stands is not known. Read the plan with: plan show ", change)+
-				client.ShellWord(plan), cancelLimits), nil
+			return append(lines, sf("%s after the cancellation was recorded, so whether it still stands is not known. Read the plan with: ", change)+
+				e.next("plan show "+client.ShellWord(plan)), cancelLimits), nil
 		}
 		if err != nil {
 			return append(lines, sf("The plan cannot be read: %v", err), cancelLimits), nil
@@ -646,7 +646,7 @@ func (e *env) planCancel(args []string) error {
 		}
 		op := or(p.CommittedOperation, "?")
 		return append(lines, sf("The plan stays committed to operation %s. ", e.ref("operation", op))+cancelLimits,
-			"Follow it with: bronzewardctl operation watch "+client.ShellWord(op)), nil
+			"Follow it with: "+e.next("operation watch "+client.ShellWord(op))), nil
 	})
 }
 

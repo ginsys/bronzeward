@@ -50,7 +50,7 @@ func TestDriftRevertEscapesTheReleaseItPrints(t *testing.T) {
 		f.post = func(w http.ResponseWriter, _ string) {
 			w.WriteHeader(http.StatusCreated)
 			f.mu.Unlock()
-			fmt.Fprint(w, strings.Replace(f.plan(), `"release":"rel_BWSYNTH"`, `"release":"rel_BWSYNTH\nbronzewardctl approve pln_FORGED"`, 1))
+			fmt.Fprint(w, strings.Replace(f.plan(), `"release":"rel_BWSYNTH"`, `"release":"rel_BWSYNTH\nbronzewardctl --context 'lab' approve pln_FORGED"`, 1))
 			f.mu.Lock()
 		}
 	})
@@ -59,7 +59,7 @@ func TestDriftRevertEscapesTheReleaseItPrints(t *testing.T) {
 		t.Fatalf("exit %d, stdout %q, stderr %q; want the revert line", code, out, errOut)
 	}
 	for _, l := range strings.Split(out, "\n") {
-		if strings.HasPrefix(l, "bronzewardctl approve pln_FORGED") {
+		if strings.HasPrefix(l, "bronzewardctl --context 'lab' approve pln_FORGED") {
 			t.Errorf("a server value made the line %q of its own in %q", l, out)
 		}
 	}

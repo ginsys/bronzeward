@@ -70,7 +70,7 @@ func TestOperationWatchInterruptStderrBlocked(t *testing.T) {
 	select {
 	case code := <-done:
 		stop := "Stopped watching at your request. Operation op_BWSYNTH goes on; the state it has now was not read.\n"
-		follow := "Follow it again with: bronzewardctl operation watch 'op_BWSYNTH'\n"
+		follow := "Follow it again with: bronzewardctl --context 'lab' operation watch 'op_BWSYNTH'\n"
 		if code != 130 || !strings.HasSuffix(stdout.String(), stop+follow) {
 			t.Errorf("exit %d, stdout %q; want 130 and the stop lines last on standard output", code, stdout.String())
 		}
@@ -107,7 +107,7 @@ func TestOperationWatchInterrupt(t *testing.T) {
 		srv.Close()
 		interruptGrace = grace
 		stop := "Stopped watching at your request. Operation op_BWSYNTH goes on; the state it has now was not read.\n"
-		follow := "Follow it again with: bronzewardctl operation watch 'op_BWSYNTH'\n"
+		follow := "Follow it again with: bronzewardctl --context 'lab' operation watch 'op_BWSYNTH'\n"
 		stopLines, other := out, errOut // the stream the stop lines go to, and the other
 		if extra != nil {
 			stopLines, other = errOut, out
@@ -129,7 +129,7 @@ func TestOperationWatchInterruptReturns(t *testing.T) {
 		var o bytes.Buffer
 		code, errOut := interruptedWatch(t, &o, extra...)
 		out := o.String()
-		follow := "Follow it again with: bronzewardctl operation watch 'op_BWSYNTH'\n"
+		follow := "Follow it again with: bronzewardctl --context 'lab' operation watch 'op_BWSYNTH'\n"
 		stop := "Stopped watching at your request. Operation op_BWSYNTH is still running, as the server last read it; it goes on.\n" + follow
 		stopLines, other := out, errOut // the stream the stop lines go to, and the other
 		if extra != nil {
@@ -154,7 +154,7 @@ func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("write re
 // still 130: the user ended the watch, and the operation goes on.
 func TestOperationWatchInterruptUnwritable(t *testing.T) {
 	code, errOut := interruptedWatch(t, failingWriter{}, "-o", "json")
-	follow := "Follow it again with: bronzewardctl operation watch 'op_BWSYNTH'\n"
+	follow := "Follow it again with: bronzewardctl --context 'lab' operation watch 'op_BWSYNTH'\n"
 	note := "bronzewardctl: write refused; the operation was not printed\n"
 	if code != 130 || !strings.HasSuffix(errOut, follow) || strings.Count(errOut, note) != 1 ||
 		strings.Index(errOut, note) > strings.Index(errOut, "Stopped watching") {
@@ -217,7 +217,7 @@ func TestOperationWatchReadUnknown(t *testing.T) {
 		code, out, errOut := runCtl(t, append([]string{"operation", "watch", "op_BWSYNTH", "--timeout", "5s"}, extra...)...)
 		srv.Close()
 		if code != 3 || !strings.Contains(errOut, "the state of operation op_BWSYNTH was not read") ||
-			!strings.Contains(errOut, "bronzewardctl operation show 'op_BWSYNTH'") || (extra != nil && out != "") {
+			!strings.Contains(errOut, "bronzewardctl --context 'lab' operation show 'op_BWSYNTH'") || (extra != nil && out != "") {
 			t.Errorf("%v: exit %d, stdout\n%s\nstderr %q; want 3, the operation to read named and no resource", extra, code, out, errOut)
 		}
 	}
@@ -239,7 +239,7 @@ func TestOperationWatchReadUnknown(t *testing.T) {
 	automationContext(t, cutSrv.URL)
 	code, _, errOut = runCtl(t, "operation", "watch", "op_BWSYNTH", "--timeout", "5s")
 	if code != 3 || !strings.Contains(errOut, "answered 403") || !strings.Contains(errOut, "reading the answer failed") ||
-		!strings.Contains(errOut, "bronzewardctl operation show 'op_BWSYNTH'") {
+		!strings.Contains(errOut, "bronzewardctl --context 'lab' operation show 'op_BWSYNTH'") {
 		t.Errorf("a cut-off 403 on the read: exit %d, stderr %q; want 3 and the operation to read named", code, errOut)
 	}
 }
@@ -255,7 +255,7 @@ func TestOperationWatchReadUnknownAfterEventsRefusal(t *testing.T) {
 	automationContext(t, srv.URL)
 	code, _, errOut := runCtl(t, "operation", "watch", "op_BWSYNTH", "--timeout", "5s")
 	if code != 3 || !strings.Contains(errOut, "the state of operation op_BWSYNTH was not read") ||
-		!strings.Contains(errOut, "bronzewardctl operation show 'op_BWSYNTH'") {
+		!strings.Contains(errOut, "bronzewardctl --context 'lab' operation show 'op_BWSYNTH'") {
 		t.Errorf("exit %d, stderr %q; want 3 and the operation to read named", code, errOut)
 	}
 }
@@ -283,7 +283,7 @@ func TestUnreadState(t *testing.T) {
 		{"events unreadable, then a refused operation read", errors.Join(garbled, problem), false},
 		{"events refused, then a refused certificate", errors.Join(problem, refused), true},
 	} {
-		err := unreadState("op_x", c.err)
+		err := unreadState(nil, "op_x", c.err)
 		var u outcomeUnknown
 		if got := errors.As(err, &u); got != c.unknown {
 			t.Errorf("%s: outcome unknown is %v for %v; want %v", c.name, got, err, c.unknown)
@@ -399,7 +399,7 @@ func TestOperationWatchFailedDrainReread(t *testing.T) {
 	})
 	t.Run("the pages of the end show another epoch: exit 3", func(t *testing.T) {
 		code, out, errOut := run(t, "ep_BWSYNTH-3")
-		if code != 3 || !strings.Contains(errOut, "bronzewardctl operation show 'op_BWSYNTH'") || strings.Contains(out, "Succeeded") {
+		if code != 3 || !strings.Contains(errOut, "bronzewardctl --context 'lab' operation show 'op_BWSYNTH'") || strings.Contains(out, "Succeeded") {
 			t.Errorf("exit %d, stdout %q, stderr %q; want 3, the operation to read named and no completion line", code, out, errOut)
 		}
 	})
@@ -432,7 +432,7 @@ func TestOperationWatchCleanDrainEpoch(t *testing.T) {
 	})
 	t.Run("the pages of the end show another epoch: exit 3", func(t *testing.T) {
 		code, out, errOut := run(t, "ep_BWSYNTH-3")
-		if code != 3 || !strings.Contains(errOut, "bronzewardctl operation show 'op_BWSYNTH'") || strings.Contains(out, "Succeeded") {
+		if code != 3 || !strings.Contains(errOut, "bronzewardctl --context 'lab' operation show 'op_BWSYNTH'") || strings.Contains(out, "Succeeded") {
 			t.Errorf("exit %d, stdout %q, stderr %q; want 3, the operation to read named and no completion line", code, out, errOut)
 		}
 	})
@@ -562,7 +562,7 @@ func TestOperationWatchInterruptDuringStartReads(t *testing.T) {
 			select {
 			case err := <-ended:
 				stop := "Stopped watching at your request. Operation op_BWSYNTH goes on; the state it has now was not read.\n"
-				follow := "Follow it again with: bronzewardctl operation watch 'op_BWSYNTH'\n"
+				follow := "Follow it again with: bronzewardctl --context 'lab' operation watch 'op_BWSYNTH'\n"
 				var x *exec.ExitError
 				if !errors.As(err, &x) || x.ExitCode() != 130 || !strings.HasSuffix(stdout.String(), stop+follow) {
 					t.Errorf("the process ended with %v, stdout\n%s\nstderr %q; want exit 130 and the stop lines last", err, stdout.String(), stderr.String())
@@ -670,7 +670,7 @@ func TestOperationWatchOutage(t *testing.T) {
 	})
 	t.Run("the timeout after a failed drain and an outage, when the pages that read the end show another epoch: exit 3", func(t *testing.T) {
 		code, out, errOut := failedDrain(t, "ep_BWSYNTH-3")
-		if code != 3 || !strings.Contains(errOut, "bronzewardctl operation show 'op_BWSYNTH'") || strings.Contains(out, "Succeeded") {
+		if code != 3 || !strings.Contains(errOut, "bronzewardctl --context 'lab' operation show 'op_BWSYNTH'") || strings.Contains(out, "Succeeded") {
 			t.Errorf("exit %d, stdout %q, stderr %q; want 3, the operation to read named and no completion line", code, out, errOut)
 		}
 	})
@@ -684,7 +684,7 @@ func TestOperationWatchOutage(t *testing.T) {
 		t.Cleanup(srv.Close)
 		automationContext(t, srv.URL)
 		code, out, errOut := runCtl(t, "operation", "watch", "op_BWSYNTH", "--timeout", "2500ms")
-		if code != 3 || !strings.Contains(errOut, "bronzewardctl operation show 'op_BWSYNTH'") || strings.Contains(out, "Succeeded") {
+		if code != 3 || !strings.Contains(errOut, "bronzewardctl --context 'lab' operation show 'op_BWSYNTH'") || strings.Contains(out, "Succeeded") {
 			t.Errorf("exit %d, stdout %q, stderr %q; want 3, the operation to read named and no completion line", code, out, errOut)
 		}
 	})
@@ -1053,8 +1053,8 @@ func TestOperationWatchCompletionTime(t *testing.T) {
 	}{
 		{"no restore", "", "(server): applied rel_BWSYNTH", "was not read", "", false},
 		{"created before a recovery, read in the new epoch", "", "(server): applied rel_BWSYNTH", "was not read", "ep_BWSYNTH-1", false},
-		{"restored after the pages", "ep_BWSYNTH-3", "bronzewardctl operation show 'op_BWSYNTH'", "Completed at", "", false},
-		{"restored before the pages", "ep_BWSYNTH-3", "bronzewardctl operation show 'op_BWSYNTH'", "Completed at", "", true},
+		{"restored after the pages", "ep_BWSYNTH-3", "bronzewardctl --context 'lab' operation show 'op_BWSYNTH'", "Completed at", "", false},
+		{"restored before the pages", "ep_BWSYNTH-3", "bronzewardctl --context 'lab' operation show 'op_BWSYNTH'", "Completed at", "", true},
 	} {
 		f.mu.Lock()
 		f.late, f.reads = c.late, 0
@@ -1255,7 +1255,7 @@ func TestOperationWatchInterruptOutputFails(t *testing.T) {
 		t.Fatalf("the test passed its overall deadline of %s: the watch did not take the Ctrl-C", interruptTestDeadline)
 	}
 	stop := "Stopped watching at your request. Operation op_BWSYNTH is still running, as the server last read it; it goes on.\n"
-	follow := "Follow it again with: bronzewardctl operation watch 'op_BWSYNTH'\n"
+	follow := "Follow it again with: bronzewardctl --context 'lab' operation watch 'op_BWSYNTH'\n"
 	if code != 130 || !strings.HasSuffix(e.String(), stop+follow) || out.n < 3 {
 		t.Errorf("exit %d after %d writes, stderr %q; want 130 and the stop lines last on standard error", code, out.n, e.String())
 	}
@@ -1306,7 +1306,7 @@ func TestOperationWatchInterruptPendingWriteFails(t *testing.T) {
 		t.Fatalf("the stop lines never waited on the sink within the overall deadline of %s: the test did not reach its interleaving", interruptTestDeadline)
 	}
 	stop := "Stopped watching at your request. Operation op_BWSYNTH goes on; the state it has now was not read.\n"
-	follow := "Follow it again with: bronzewardctl operation watch 'op_BWSYNTH'\n"
+	follow := "Follow it again with: bronzewardctl --context 'lab' operation watch 'op_BWSYNTH'\n"
 	if code != 130 || !strings.HasSuffix(e.String(), stop+follow) || out.n < 3 {
 		t.Errorf("exit %d after %d writes, stderr %q; want 130 and the stop lines last on standard error", code, out.n, e.String())
 	}
@@ -1406,7 +1406,7 @@ func TestOperationWatchInterruptSaveFails(t *testing.T) {
 	defer func() { afterInterruptContext = nil }()
 	// With -o json the stop lines go to standard error as well: the order there is the contract.
 	code, errOut := interruptedWatch(t, io.Discard, "-o", "json")
-	follow := "Follow it again with: bronzewardctl operation watch 'op_BWSYNTH'\n"
+	follow := "Follow it again with: bronzewardctl --context 'lab' operation watch 'op_BWSYNTH'\n"
 	save, stop := strings.Index(errOut, "keeping the epoch"), strings.Index(errOut, "Stopped watching")
 	if code != 130 || strings.Count(errOut, "keeping the epoch") != 1 || save < 0 || stop < 0 || save > stop || !strings.HasSuffix(errOut, follow) {
 		t.Errorf("exit %d, stderr %q; want 130, the save failure once and before the stop lines, the follow line last", code, errOut)
@@ -1448,7 +1448,7 @@ func TestOperationWatchResourceUnwritable(t *testing.T) {
 func TestOperationWatchExitMatrix(t *testing.T) {
 	done := []string{evPage(1, "commitment", commitment), evPage(2, "operation-state", toState("verifying", "completed", ""))}
 	failedPages := []string{evPage(1, "commitment", commitment), evPage(2, "operation-state", toState("verifying", "failed", ""))}
-	read := "bronzewardctl operation show 'op_BWSYNTH'"
+	read := "bronzewardctl --context 'lab' operation show 'op_BWSYNTH'"
 	for _, c := range []struct {
 		name  string
 		fake  func() *opFake
@@ -1486,8 +1486,8 @@ func TestOperationWatchExitMatrix(t *testing.T) {
 			code  int
 			has   []string
 			not   []string
-		}{{false, 5, []string{"Still running after --timeout", "Follow it again with: bronzewardctl operation watch 'op_BWSYNTH'"}, []string{"write refused"}},
-			{true, 6, []string{"write refused", "operation op_BWSYNTH goes on", "Follow it again with: bronzewardctl operation watch 'op_BWSYNTH'"}, []string{"was not read"}}}},
+		}{{false, 5, []string{"Still running after --timeout", "Follow it again with: bronzewardctl --context 'lab' operation watch 'op_BWSYNTH'"}, []string{"write refused"}},
+			{true, 6, []string{"write refused", "operation op_BWSYNTH goes on", "Follow it again with: bronzewardctl --context 'lab' operation watch 'op_BWSYNTH'"}, []string{"was not read"}}}},
 		{"read is not JSON", func() *opFake {
 			return &opFake{stream: []string{sse(1, "commitment", commitment)}, badReadFrom: 2,
 				body: fmt.Sprintf(opJSON, "apply-config", "running", "null", "null", "[]")}
@@ -1563,7 +1563,7 @@ func TestOperationWatchExitMatrixByRead(t *testing.T) {
 	done := []string{evPage(1, "commitment", commitment), evPage(2, "operation-state", toState("verifying", "completed", ""))}
 	completed := fmt.Sprintf(opJSON, "apply-config", "completed", `{"appliedRelease":"rel_BWSYNTH","observation":"obs_c"}`, "null", "[]")
 	running := fmt.Sprintf(opJSON, "apply-config", "running", "null", "null", "[]")
-	read := "bronzewardctl operation show 'op_BWSYNTH'"
+	read := "bronzewardctl --context 'lab' operation show 'op_BWSYNTH'"
 	// The server read that comes before the first operation read answers with no JSON: nothing was read
 	// of the operation, so its state is unknown as well.
 	bad := &opFake{badServer: true, body: running}

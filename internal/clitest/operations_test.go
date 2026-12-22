@@ -599,7 +599,7 @@ var operationCases = map[string]func(*testing.T, *watchEnv){
 			t.Fatal("the watch did not end within two minutes of the resolution")
 		}
 		f.want(r, 4, "operation-state       from committed, to unresolved, cause takeover\n", "Cancelled at ", " (server): resolution.\n"+
-			"Nothing more is sent for this plan. Create a new plan: bronzewardctl plan create --release <release> --machine '"+e.s.machine+"' --operation <operation>\n",
+			"Nothing more is sent for this plan. Create a new plan: bronzewardctl --context 'human' plan create --release <release> --machine '"+e.s.machine+"' --operation <operation>\n",
 			"operation "+op+" ended cancelled")
 		_, types, data := e.served(t, op)
 		if got := shown(r.out); len(got) != 1 || !slices.Equal(got[0], types) || payloadsDiffer(r.out, data) != "" ||
@@ -653,7 +653,7 @@ var operationCases = map[string]func(*testing.T, *watchEnv){
 			}, nil)
 			r := e.watch(op, "--timeout", "20s")
 			e.f.want(r, 5, clearedLine, "restored or entered recovery mode; the operation's events are shown again from the start",
-				"Still sending after --timeout 20s.\n", "Follow it again with: bronzewardctl operation watch '"+op+"'\n")
+				"Still sending after --timeout 20s.\n", "Follow it again with: bronzewardctl --context 'human' operation watch '"+op+"'\n")
 			_, types, data := e.served(t, op)
 			mu.Lock()
 			wantResumed := first // the reader sent the stale ID, or none when the operation read showed the new epoch
@@ -755,7 +755,7 @@ var operationCases = map[string]func(*testing.T, *watchEnv){
 		// now was not read"), which depends on an event or keep-alive on the quiet stream. The row
 		// proves the clear and the reopening; the stop asserts what both forms share.
 		f.want(r, 130, clearedLine, "entered recovery mode or was restored while the events were read",
-			"Stopped watching at your request. Operation "+op+" ", "goes on", "Follow it again with: bronzewardctl operation watch '"+op+"'\n")
+			"Stopped watching at your request. Operation "+op+" ", "goes on", "Follow it again with: bronzewardctl --context 'human' operation watch '"+op+"'\n")
 		var state string
 		if err := f.db.QueryRow(`SELECT state FROM operation WHERE id = $1`, op).Scan(&state); err != nil || state != "unresolved" {
 			t.Errorf("after Ctrl-C the operation is %q, %v; want unresolved", state, err)

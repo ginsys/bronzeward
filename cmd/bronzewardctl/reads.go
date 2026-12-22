@@ -340,11 +340,11 @@ func (e *env) machineShow(c *client.Client, id string) error {
 		// different snapshots, and the sentences could describe a state that never existed.
 		now := c.Context.LastEpoch
 		if now == first {
-			return fmt.Errorf("the epoch moved and came back to %s while the machine was read; nothing is shown. Read it again with: machine show %s",
-				client.ShellWord(first), client.ShellWord(id))
+			return fmt.Errorf("the epoch moved and came back to %s while the machine was read; nothing is shown. Read it again with: %s",
+				client.ShellWord(first), c.Context.Command("machine show "+client.ShellWord(id)))
 		}
-		return fmt.Errorf("the epoch changed from %s to %s while the machine was read; nothing is shown. Read it again with: machine show %s",
-			client.ShellWord(first), client.ShellWord(now), client.ShellWord(id))
+		return fmt.Errorf("the epoch changed from %s to %s while the machine was read; nothing is shown. Read it again with: %s",
+			client.ShellWord(first), client.ShellWord(now), c.Context.Command("machine show "+client.ShellWord(id)))
 	}
 	m := ms[0]
 	return e.emit(r.Body, func(w *tabwriter.Writer) {
@@ -491,11 +491,11 @@ func (e *env) statusCmd(args []string) error {
 			// is stale, and so is every other part of this snapshot.
 			now := c.Context.LastEpoch
 			if now == first {
-				return fmt.Errorf("the epoch moved and came back to %s while the status was read; nothing is shown. Read it again with: status",
-					client.ShellWord(first))
+				return fmt.Errorf("the epoch moved and came back to %s while the status was read; nothing is shown. Read it again with: %s",
+					client.ShellWord(first), c.Context.Command("status"))
 			}
-			return fmt.Errorf("the epoch changed from %s to %s while the status was read; nothing is shown. Read it again with: status",
-				client.ShellWord(first), client.ShellWord(now))
+			return fmt.Errorf("the epoch changed from %s to %s while the status was read; nothing is shown. Read it again with: %s",
+				client.ShellWord(first), client.ShellWord(now), c.Context.Command("status"))
 		}
 		snapshot := map[string]any{"server": json.RawMessage(sr.Body), "recovery": recBody,
 			"driftedMachines": drifted, "unresolvedOperations": ops}

@@ -266,7 +266,7 @@ func TestLogin(t *testing.T) {
 
 	t.Run("loopback", func(t *testing.T) {
 		f.idp.login(nil, "")
-		f.want(login(nil, "file"), 0, "Sign in to file", "run bronzewardctl login --device instead", "Signed in to file",
+		f.want(login(nil, "file"), 0, "Sign in to file", "run bronzewardctl --context 'file' login --device instead", "Signed in to file",
 			"as h-viewer at "+f.iss.URL, "kept in the token file "+file)
 		q := f.idp.asked()
 		redirect, _ := url.Parse(q.Get("redirect_uri"))

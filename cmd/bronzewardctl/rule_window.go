@@ -120,29 +120,29 @@ func ruleWindowNeeds(w *apitypes.ApprovalRuleWindow) int {
 
 // ruleWindowElsewhere is how a person sends a plan a rule approved by another route: nobody starts it, so its approval or the
 // rule is revoked and a plan no rule approves is made.
-func ruleWindowElsewhere(approval, rule string) string {
-	revoke := "revoke its approval (bronzewardctl approval revoke " + client.ShellWord(approval) + " --reason <text>)"
+func ruleWindowElsewhere(x *client.Context, approval, rule string) string {
+	revoke := "revoke its approval (" + x.Command("approval revoke "+client.ShellWord(approval)+" --reason <text>") + ")"
 	if rule == "" { // the approval could not be read, so the rule's name is not known
 		revoke += " or the rule that approved it"
 	} else {
-		revoke += " or the rule (bronzewardctl rule revoke " + client.ShellWord(rule) + " --reason <text>)"
+		revoke += " or the rule (" + x.Command("rule revoke "+client.ShellWord(rule)+" --reason <text>") + ")"
 	}
-	return revoke + ", then make a plan that no rule approves with bronzewardctl apply"
+	return revoke + ", then make a plan that no rule approves with " + x.Command("apply")
 }
 
 // ruleWindowState says where a plan a windowed rule approved stands against the rule's window, which the server gives as the
 // occurrence open now or the next to open, and what a person can do about it.
-func ruleWindowState(w *apitypes.PlanApplyWindow, approval, rule string) string {
+func ruleWindowState(x *client.Context, w *apitypes.PlanApplyWindow, approval, rule string) string {
 	span := windowWords(w.From, w.Until)
 	switch w.State {
 	case apitypes.PlanApplyWindowStateBefore:
 		return "The rule's window has not opened: the controller commits this plan only " + span + " (the window repeats every day). " +
-			"Nobody starts a plan a rule approved. To send it another way, " + ruleWindowElsewhere(approval, rule) + "."
+			"Nobody starts a plan a rule approved. To send it another way, " + ruleWindowElsewhere(x, approval, rule) + "."
 	case apitypes.PlanApplyWindowStateOpen:
 		return "The rule's window is open: the controller commits this plan only " + span + "; " + ruleWindowCaveat + "."
 	case apitypes.PlanApplyWindowStateClosed:
 		return "The rule's next window, " + span + ", opens too late: this plan or the rule expires first, so it is not committed and will not be. " +
-			"To send it, " + ruleWindowElsewhere(approval, rule) + ", or write a rule with another window and make a new plan."
+			"To send it, " + ruleWindowElsewhere(x, approval, rule) + ", or write a rule with another window and make a new plan."
 	}
 	return sf("The rule's window %s is in state %s, which this client does not know.", span, w.State)
 }

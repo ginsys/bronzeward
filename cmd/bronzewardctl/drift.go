@@ -82,15 +82,15 @@ func (e *env) driftShow(args []string) error {
 			if c.EpochMoves() != r.Moves {
 				now := c.Context.LastEpoch
 				if now == first {
-					return fmt.Errorf("the epoch moved and came back to %s while the drift was read; nothing is shown. Read it again with: drift show %s",
-						client.ShellWord(first), client.ShellWord(id))
+					return fmt.Errorf("the epoch moved and came back to %s while the drift was read; nothing is shown. Read it again with: %s",
+						client.ShellWord(first), e.next("drift show "+client.ShellWord(id)))
 				}
-				return fmt.Errorf("the epoch changed from %s to %s while the drift was read; nothing is shown. Read it again with: drift show %s",
-					client.ShellWord(first), client.ShellWord(now), client.ShellWord(id))
+				return fmt.Errorf("the epoch changed from %s to %s while the drift was read; nothing is shown. Read it again with: %s",
+					client.ShellWord(first), client.ShellWord(now), e.next("drift show "+client.ShellWord(id)))
 			}
 		}
 		return e.emit(r.Body, func(w *tabwriter.Writer) {
-			for _, l := range driftLines(m, obs) {
+			for _, l := range driftLines(c.Context, m, obs) {
 				fmt.Fprintln(w, l)
 			}
 		})
@@ -100,16 +100,16 @@ func (e *env) driftShow(args []string) error {
 // noDriftWhy says why a machine with no open drift record cannot be adopted or reverted (row 1 of
 // #260: "explain why unknown observations ... block changes"): an observation opens a record only
 // when it differs from Applied.
-func noDriftWhy(machine string) string {
-	return sf("Why: only a configuration read that differs from Applied opens a drift record; a read that matches it, or one that could not be read, opens none. See: machine observations %s",
-		client.ShellWord(machine))
+func noDriftWhy(x *client.Context, machine string) string {
+	return sf("Why: only a configuration read that differs from Applied opens a drift record; a read that matches it, or one that could not be read, opens none. See: %s",
+		x.Command("machine observations "+client.ShellWord(machine)))
 }
 
 // driftLines are the sentences of drift show for machine m, whose observations are obs.
-func driftLines(m apitypes.MachineBody, obs []apitypes.ObservationBody) []string {
+func driftLines(x *client.Context, m apitypes.MachineBody, obs []apitypes.ObservationBody) []string {
 	d := m.OpenDrift
 	if d == nil {
-		s := []string{sf("No open drift on machine %s.", m.Id), noDriftWhy(m.Id)}
+		s := []string{sf("No open drift on machine %s.", m.Id), noDriftWhy(x, m.Id)}
 		if m.Frozen {
 			s = append(s, freezeSentence)
 		}
@@ -233,7 +233,7 @@ func whyBlocked(err error, verb string) error {
 		return err
 	}
 	if scope, _ := p.Doc["scope"].(string); scope != "" {
-		more := []string{"Next: recovery status names the next step of each scope."}
+		more := []string{"Next: " + p.Context.Command("recovery status") + " names the next step of each scope."}
 		if verb == "unfreeze" && scope == "pre-restore-unaccounted" {
 			more = append([]string{"Why: a restore can erase the record of a request sent to this machine, and a request sent before the restore may still land. " +
 				"Until an admin accounts for the scope, unfreezing is refused."}, more...)
@@ -293,13 +293,13 @@ func (e *env) driftRevert(args []string) (err error) {
 			op = "adopt"
 		}
 		return notSent{fmt.Errorf("machine %s has no Desired release to revert to; nothing was sent. Publish a release that covers it, then: %s",
-			label, createWords("<release>", client.ShellWord(m), client.ShellWord(op)))}
+			label, createWords(c.Context, "<release>", client.ShellWord(m), client.ShellWord(op)))}
 	case x.Applied == nil:
 		return notSent{fmt.Errorf("machine %s has no Applied configuration, so it has no drift to revert; nothing was sent. Adopt it with an adopt plan: %s",
-			label, createLine(*x.Desired, m, "adopt"))}
+			label, createLine(c.Context, *x.Desired, m, "adopt"))}
 	case x.OpenDrift == nil:
 		return notSent{fmt.Errorf("machine %s has no open drift record; nothing was sent. To apply its Desired release without a revert: %s",
-			label, createLine(*x.Desired, m, "apply-config"))}
+			label, createLine(c.Context, *x.Desired, m, "apply-config"))}
 	}
 	req, err := e.planParse("drift revert", []string{"--release", *x.Desired, "--machine", m, "--operation", "apply-config"})
 	if err != nil {
@@ -333,8 +333,8 @@ func revertLines(c *client.Client, p *apitypes.PlanBody) []string {
 		return append(lines, "Whether the machine is frozen cannot be read: "+pr(err.Error()))
 	}
 	if m.Frozen {
-		lines = append(lines, "The machine is frozen: the plan cannot commit until a warden approves it, starts its apply and, separately, unfreezes the machine: bronzewardctl machine unfreeze "+
-			client.ShellWord(p.Machine)+" --reason <text>")
+		lines = append(lines, "The machine is frozen: the plan cannot commit until a warden approves it, starts its apply and, separately, unfreezes the machine: "+
+			c.Context.Command("machine unfreeze "+client.ShellWord(p.Machine)+" --reason <text>"))
 	}
 	return lines
 }
@@ -429,7 +429,8 @@ func (e *env) driftAdopt(args []string) (err error) {
 		}
 		label, m = givenLabel(m, machineID), machineID
 		co.obj.Machine = m
-		read = true
+		// Set with read, so the object printed after a failed save of this client names the context too.
+		co.sel, read = e.sel, true
 		return nil
 	}); err != nil {
 		return err
@@ -438,7 +439,7 @@ func (e *env) driftAdopt(args []string) (err error) {
 	from := func(n int, release string) []string {
 		var l []string
 		for i := n; i <= 3; i++ {
-			l = append(l, adoptStep(i, m, draft, release)...)
+			l = append(l, adoptStep(e.sel, i, m, draft, release)...)
 		}
 		return l
 	}
@@ -479,7 +480,7 @@ func (e *env) driftAdopt(args []string) (err error) {
 		// The import was accepted and its state is not read: the command is the one the table output
 		// names, a read of it, never the drift adopt repeat, which would write again (§5.8, the command).
 		co.settle(1, err)
-		co.command(1, "bronzewardctl import status "+client.ShellWord(a.Ingestion))
+		co.command(1, e.next("import status "+client.ShellWord(a.Ingestion)))
 	case b.State == "released":
 		co.settle(1, nil)
 	case b.State == "paused":
@@ -490,14 +491,14 @@ func (e *env) driftAdopt(args []string) (err error) {
 	}
 	if err != nil || saved != nil {
 		// A failed read leaves the state unknown; a read that worked and a save that did not leaves it known.
-		head := "The import was accepted, but its state is not known. Read it with: bronzewardctl import status " + pr(a.Ingestion)
+		head := "The import was accepted, but its state is not known. Read it with: " + e.next("import status "+pr(a.Ingestion))
 		if err == nil {
-			head = "The import was accepted and is " + pr(b.State) + ", but the context could not be saved, so no later step ran. Read it with: bronzewardctl import status " + pr(a.Ingestion)
+			head = "The import was accepted and is " + pr(b.State) + ", but the context could not be saved, so no later step ran. Read it with: " + e.next("import status "+pr(a.Ingestion))
 		}
 		return errors.Join(err, saved, e.say(append([]string{head, "The later steps, once it is released into the draft:"}, from(2, "")...)...))
 	}
 	if b.State != "released" {
-		return e.say(append([]string{"Mark values while it is paused: bronzewardctl import mark " + client.ShellWord(b.Id),
+		return e.say(append([]string{"Mark values while it is paused: " + e.next("import mark "+client.ShellWord(b.Id)),
 			"Once the import is continued and released into the draft, the later steps:"}, from(2, "")...)...)
 	}
 	if err := e.say("Step 2/3  publish draft " + draft + ": it publishes the whole draft"); err != nil {
@@ -548,7 +549,7 @@ func (e *env) driftAdopt(args []string) (err error) {
 
 // adoptStep is drift adopt's step n as its commands, each with the role it needs; release is ""
 // until step 2 names it.
-func adoptStep(n int, m, draft, release string) []string {
+func adoptStep(x *client.Context, n int, m, draft, release string) []string {
 	// A release not yet named is a bare placeholder, which the reader replaces; a named one is quoted.
 	word := "<release>"
 	if release != "" {
@@ -557,22 +558,22 @@ func adoptStep(n int, m, draft, release string) []string {
 	switch n {
 	case 1:
 		return []string{"Step 1/3  import (drift-adoption): a warden, signed in as a person.",
-			"          bronzewardctl drift adopt " + client.ShellWord(m) + " --draft " + client.ShellWord(draft) + " --review"}
+			"          " + x.Command("drift adopt "+client.ShellWord(m)+" --draft "+client.ShellWord(draft)+" --review")}
 	case 2:
-		return []string{"Step 2/3  publish, which publishes the whole draft: a publisher.", "          bronzewardctl publish " + client.ShellWord(draft)}
+		return []string{"Step 2/3  publish, which publishes the whole draft: a publisher.", "          " + x.Command("publish "+client.ShellWord(draft))}
 	}
-	return []string{"Step 3/3  plan an adoption: a publisher, then a warden.", "          " + createWords(word, client.ShellWord(m), client.ShellWord("adopt")),
-		"          bronzewardctl approve <plan>"}
+	return []string{"Step 3/3  plan an adoption: a publisher, then a warden.", "          " + createWords(x, word, client.ShellWord(m), client.ShellWord("adopt")),
+		"          " + x.Command("approve <plan>")}
 }
 
 // adoptLines say what the created adopt plan binds and what its approval leads to; the approval
 // itself is always left to a warden's approve.
-func adoptLines(_ *client.Client, p *apitypes.PlanBody) []string {
+func adoptLines(c *client.Client, p *apitypes.PlanBody) []string {
 	bound := "This plan binds no drift record."
 	if p.DriftRecord != nil {
 		bound = fmt.Sprintf("This plan binds drift record %d.", *p.DriftRecord)
 	}
-	return []string{bound + " drift adopt never approves: a warden runs bronzewardctl approve " + client.ShellWord(p.Id),
+	return []string{bound + " drift adopt never approves: a warden runs " + c.Context.Command("approve "+client.ShellWord(p.Id)),
 		"Approval leads the controller to record the adoption without sending anything, even while the machine is frozen.",
 		"The adopted base holds each marked value as a reference: a fragment that overrides such a value refuses publication, so stop selecting it."}
 }

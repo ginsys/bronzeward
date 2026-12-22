@@ -36,15 +36,15 @@ func scopeNext(err error, machine string) error {
 	var next string
 	switch {
 	case p.Code() == "recovery-mode-active" && p.Doc["scope"] == "pre-restore-unaccounted":
-		next = "Next: account the scope first: recovery scope-account " + m + "."
+		next = "Next: account the scope first: " + p.Context.Command("recovery scope-account "+m) + "."
 	case p.Code() != "conflict":
 		return err
 	case strings.Contains(detail, "only a ready scope is released"):
-		next = "Next: mark the scope until it is ready: recovery mark " + m + ". A release is not an approval."
+		next = "A release is not an approval. Next: mark the scope until it is ready: " + p.Context.Command("recovery mark "+m) + "."
 	case strings.Contains(detail, "Desired release changed"):
-		next = "Next: mark the scope again: recovery mark " + m + "."
+		next = "Next: mark the scope again: " + p.Context.Command("recovery mark "+m) + "."
 	case strings.Contains(detail, "is not marked"):
-		next = "Next: recovery status names the state and the next step of the scope."
+		next = "Next: " + p.Context.Command("recovery status") + " names the state and the next step of the scope."
 	default:
 		return err
 	}
@@ -78,7 +78,7 @@ func (e *env) recoveryMark(args []string) error {
 		machine, label = id, givenLabel(pos[0], id)
 		return &client.Write{Method: http.MethodPost, Path: "/recovery/scopes/" + url.PathEscape(id) + "/marks", Body: body, HumanOnly: true,
 			Repeat: rp, Check: "machine timeline " + client.ShellWord(id), Read: newestEntry(id)}
-	}, func(_ *client.Client, resp *client.Response) ([]string, error) {
+	}, func(c *client.Client, resp *client.Response) ([]string, error) {
 		var x apitypes.ScopeMarkBody
 		err := json.Unmarshal(resp.Body, &x)
 		lines := []string{sf("Scope %s marked %s, was %s (act %s). Observation %s.", label, x.State, x.From, x.Act, x.Observation)}
@@ -91,11 +91,11 @@ func (e *env) recoveryMark(args []string) error {
 		}
 		switch x.State {
 		case "ready":
-			lines = append(lines, "Next: recovery release "+client.ShellWord(x.Machine)+".")
+			lines = append(lines, "Next: "+c.Context.Command("recovery release "+client.ShellWord(x.Machine))+".")
 		case "unresolved":
-			lines = append(lines, "A restored operation still holds the scope. Next: recovery status.")
+			lines = append(lines, "A restored operation still holds the scope. Next: "+c.Context.Command("recovery status")+".")
 		default:
-			lines = append(lines, "Next: fix what is missing, then recovery mark "+client.ShellWord(x.Machine)+" again.")
+			lines = append(lines, "Next: fix what is missing, then "+c.Context.Command("recovery mark "+client.ShellWord(x.Machine))+" again.")
 		}
 		return lines, err
 	})
@@ -130,12 +130,12 @@ func (e *env) recoveryRelease(args []string) error {
 		machine, label = id, givenLabel(pos[0], id)
 		return &client.Write{Method: http.MethodPost, Path: "/recovery/scopes/" + url.PathEscape(id) + "/releases", Body: body, HumanOnly: true,
 			Repeat: rp, Check: "machine timeline " + client.ShellWord(id), Read: newestEntry(id)}
-	}, func(_ *client.Client, resp *client.Response) ([]string, error) {
+	}, func(c *client.Client, resp *client.Response) ([]string, error) {
 		var x apitypes.ScopeReleaseBody
 		err := json.Unmarshal(resp.Body, &x)
 		return []string{sf("Scope %s released, was %s (act %s).", label, x.From, x.Act),
 			"A release is not an approval: it approves no plan and sends nothing. A plan still needs its own approval.",
-			"Next: recovery status."}, err
+			"Next: " + c.Context.Command("recovery status") + "."}, err
 	})
 	return scopeNext(err, machine)
 }

@@ -89,7 +89,7 @@ func TestImportMark(t *testing.T) {
 			[][2]string{refusedAt("2"), ev("continued", `{"type":"continued","generation":3}`), ev("succeeded", `{"type":"succeeded"}`)}, 1,
 			"Import ing_BWSYNTH released into draft drf_BWSYNTH (revision 2)",
 			"was not applied: it was refused (422 validation-failed, the mark at position 0 (the first is 0)), and operation op_BWSYNTH-ing then released the import without it. " +
-				"Read the draft before marking again:\n  bronzewardctl draft show 'drf_BWSYNTH'\n"},
+				"Read the draft before marking again:\n  bronzewardctl --context 'lab' draft show 'drf_BWSYNTH'\n"},
 		{"paused, then continued and released: applied", "released", "succeeded", `{"draft":"drf_BWSYNTH","draftRevision":2,"importBaseRevision":"ibr_BWSYNTH"}`, "",
 			[][2]string{ev("paused", `{"type":"paused","generation":2}`), ev("continued", `{"type":"continued","generation":3}`), ev("succeeded", `{"type":"succeeded"}`)}, 0,
 			"Marked 1 path; re-staged and paused at generation 2, and released since.\nImport ing_BWSYNTH released into draft drf_BWSYNTH (revision 2)", ""},

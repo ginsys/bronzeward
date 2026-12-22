@@ -200,8 +200,8 @@ func (i *idp) loopback(x *Context, prompts io.Writer) (*oauth2.Token, error) {
 			x.Where(), authURL)
 	} else {
 		fmt.Fprintf(prompts, "Sign in to %s in the browser: open this address on this host:\n\n    %s\n\n"+
-			"On a host without a browser, stop this and run bronzewardctl login --device instead.\n\nWaiting for the sign-in...\n",
-			x.Where(), authURL)
+			"On a host without a browser, stop this and run %s instead.\n\nWaiting for the sign-in...\n",
+			x.Where(), authURL, x.Command("login --device"))
 	}
 	// One callback carrying this sign-in's state. One carrying another, which any local process
 	// that finds the port can send, is ignored, and the wait goes on; anything else on the listener

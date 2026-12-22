@@ -107,6 +107,7 @@ func TestClusterDiscoverTalosContext(t *testing.T) {
 }
 
 func TestClusterDiscoverPrintsCommands(t *testing.T) {
+	automationContext(t, "http://127.0.0.1:1") // the context the printed commands name
 	c := discoverFixture(t, twoMembers, nil)
 	code, out, errOut := runCtl(t, "cluster", "discover", "--talosconfig", c.file, "--endpoint", "10.0.0.1:50000")
 	if code != 0 || errOut != "" {
@@ -117,13 +118,13 @@ func TestClusterDiscoverPrintsCommands(t *testing.T) {
 	}
 	for _, want := range []string{
 		"Talos cluster ID c-1, Talos v1.13.6, contract v1.13",
-		"bronzewardctl cluster add --name <name> --endpoint 'https://10.0.0.1:6443' --contract 'v1.13' --talos-cluster-id 'c-1'",
-		"bronzewardctl machine add --cluster <cluster id> --smbios-uuid '11111111-2222-3333-4444-555555555555' --platform 'metal' --talos-endpoint '10.0.0.1'",
-		"bronzewardctl machine add --cluster <cluster id> --talos-node-id 'n2' --platform 'container' --talos-endpoint '10.0.0.2'",
-		"bronzewardctl cluster first-key --cluster <cluster id> --kind talosconfig --file '" + c.file + "' --endpoint '10.0.0.1'",
+		"bronzewardctl --context 'lab' cluster add --name <name> --endpoint 'https://10.0.0.1:6443' --contract 'v1.13' --talos-cluster-id 'c-1'",
+		"bronzewardctl --context 'lab' machine add --cluster <cluster id> --smbios-uuid '11111111-2222-3333-4444-555555555555' --platform 'metal' --talos-endpoint '10.0.0.1'",
+		"bronzewardctl --context 'lab' machine add --cluster <cluster id> --talos-node-id 'n2' --platform 'container' --talos-endpoint '10.0.0.2'",
+		"bronzewardctl --context 'lab' cluster first-key --cluster <cluster id> --kind talosconfig --file '" + c.file + "' --endpoint '10.0.0.1'",
 		"Nothing was sent to the server.",
 		"talos-access-unavailable",
-		"bronzewardctl cluster onboard --talosconfig '" + c.file + "' --endpoint '10.0.0.1:50000' --name <name> --kubernetes-endpoint proposed",
+		"bronzewardctl --context 'lab' cluster onboard --talosconfig '" + c.file + "' --endpoint '10.0.0.1:50000' --name <name> --kubernetes-endpoint proposed",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in:\n%s", want, out)
@@ -164,6 +165,7 @@ func TestClusterDiscoverNamesTheResolvedAddress(t *testing.T) {
 // TestClusterDiscoverRecordsNoMemberItCannotName: a member that did not answer, one that reported
 // no platform, and an unsupported contract each get no command.
 func TestClusterDiscoverRecordsNoMemberItCannotName(t *testing.T) {
+	automationContext(t, "http://127.0.0.1:1") // the context the printed commands name
 	res := twoMembers
 	res.Members = append(append([]discover.Member(nil), res.Members...),
 		discover.Member{NodeID: "n3", Hostname: "w-2", Address: "10.0.0.3", Role: "worker"},
@@ -175,14 +177,14 @@ func TestClusterDiscoverRecordsNoMemberItCannotName(t *testing.T) {
 			t.Errorf("no %q in:\n%s", want, out)
 		}
 	}
-	if strings.Count(out, "bronzewardctl machine add") != 2 {
+	if strings.Count(out, "bronzewardctl --context 'lab' machine add") != 2 {
 		t.Errorf("machine add lines for members that cannot be named:\n%s", out)
 	}
 
 	res.Supported = false
 	discoverFixture(t, res, nil)
 	_, out, _ = runCtl(t, "cluster", "discover", "--talosconfig", c.file)
-	if strings.Contains(out, "bronzewardctl cluster add") || strings.Contains(out, "cluster first-key") || !strings.Contains(out, "Not recorded: contract v1.13") {
+	if strings.Contains(out, "bronzewardctl --context 'lab' cluster add") || strings.Contains(out, "cluster first-key") || !strings.Contains(out, "Not recorded: contract v1.13") {
 		t.Errorf("an unsupported contract:\n%s", out)
 	}
 }
@@ -192,6 +194,7 @@ func TestClusterDiscoverRecordsNoMemberItCannotName(t *testing.T) {
 // worker, and carries --talos-context as given. With no control-plane member answering there is no
 // command, and the output says so.
 func TestClusterDiscoverFirstKeyCommand(t *testing.T) {
+	automationContext(t, "http://127.0.0.1:1") // the context the printed commands name
 	res := twoMembers
 	res.Members = []discover.Member{
 		{NodeID: "w0", Hostname: "w-0", Address: "10.0.0.9", Role: "worker", Platform: "metal", Answered: true},
@@ -201,7 +204,7 @@ func TestClusterDiscoverFirstKeyCommand(t *testing.T) {
 	}
 	c := discoverFixture(t, res, nil)
 	_, out, _ := runCtl(t, "cluster", "discover", "--talosconfig", c.file, "--talos-context", "prod")
-	want := "bronzewardctl cluster first-key --cluster <cluster id> --kind talosconfig --file '" + c.file + "' --endpoint '[fd00::1]' --talos-context 'prod'"
+	want := "bronzewardctl --context 'lab' cluster first-key --cluster <cluster id> --kind talosconfig --file '" + c.file + "' --endpoint '[fd00::1]' --talos-context 'prod'"
 	if !strings.Contains(out, want) || strings.Count(out, "cluster first-key") != 1 {
 		t.Errorf("no %q, once, in:\n%s", want, out)
 	}
@@ -210,7 +213,7 @@ func TestClusterDiscoverFirstKeyCommand(t *testing.T) {
 		{NodeID: "w0", Hostname: "w-0", Address: "10.0.0.9", Role: "worker", Platform: "metal", Answered: true}}
 	discoverFixture(t, res, nil)
 	_, out, _ = runCtl(t, "cluster", "discover", "--talosconfig", c.file)
-	if strings.Contains(out, "bronzewardctl cluster first-key") || !strings.Contains(out, "Not recorded: the first key. No control-plane member answered") {
+	if strings.Contains(out, "bronzewardctl --context 'lab' cluster first-key") || !strings.Contains(out, "Not recorded: the first key. No control-plane member answered") {
 		t.Errorf("no control-plane member answered:\n%s", out)
 	}
 }
@@ -285,6 +288,7 @@ func TestClusterDiscoverRefusesAFileNameThatIsNotUTF8(t *testing.T) {
 // TestClusterDiscoverHintKeepsTheSelection: the onboarding command the output ends with carries the
 // --talos-context and --endpoint the discovery was given, so following it reads the same cluster.
 func TestClusterDiscoverHintKeepsTheSelection(t *testing.T) {
+	automationContext(t, "http://127.0.0.1:1") // the context the printed commands name
 	c := discoverFixture(t, twoMembers, nil)
 	code, out, errOut := runCtl(t, "cluster", "discover", "--talosconfig", c.file, "--talos-context", "prod", "--endpoint", "10.0.0.1:50000")
 	if code != 0 {
@@ -292,7 +296,7 @@ func TestClusterDiscoverHintKeepsTheSelection(t *testing.T) {
 	}
 	var hint string
 	for _, l := range strings.Split(out, "\n") {
-		if strings.Contains(l, "bronzewardctl cluster onboard --talosconfig") {
+		if strings.Contains(l, "bronzewardctl --context 'lab' cluster onboard --talosconfig") {
 			hint = l
 		}
 	}

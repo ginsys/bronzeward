@@ -310,7 +310,7 @@ func TestTitlesRefsPlan(t *testing.T) {
 	code, out, errOut = runCtl(t, "plan", "show", "pln_BWSYNTH")
 	out = flat(out)
 	committed := refOf("op_BWSYNTH-apply", refPlan)
-	for _, w := range []string{"Release " + refRelease, "committed operation " + committed, committed + ". Follow it with: bronzewardctl operation watch 'op_BWSYNTH-apply'",
+	for _, w := range []string{"Release " + refRelease, "committed operation " + committed, committed + ". Follow it with: bronzewardctl --context 'lab' operation watch 'op_BWSYNTH-apply'",
 		"Changes shown below: the whole redacted configuration, " + refOldRel + " -> " + refRelease} {
 		if code != 0 || !strings.Contains(out, w) {
 			t.Errorf("plan show lacks %q: exit %d, out\n%s\nerr\n%s", w, code, out, errOut)

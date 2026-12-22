@@ -184,10 +184,10 @@ func TestAccountRequestAndAnswer(t *testing.T) {
 	}{
 		{"scope-account", append(slices.Clone(scopeArgs), "--explanation", "the node was cut off"), accScopeAnswer,
 			`{"scopes":[{"end":"obs_e","machine":"mch_a","start":"obs_s"}],"facts":{"explanation":"the node was cut off"}}`,
-			[]string{"Recorded. Scope mch_a is now blocked until it is marked.", "Attempts accounted: 1: att_1.", "Settle floor 30s, counted from 2026-11-01T08:51:00Z.", "Next: recovery mark 'mch_a'."}},
+			[]string{"Recorded. Scope mch_a is now blocked until it is marked.", "Attempts accounted: 1: att_1.", "Settle floor 30s, counted from 2026-11-01T08:51:00Z.", "Next: bronzewardctl --context 'lab' recovery mark 'mch_a'."}},
 		{"account", attemptArgs, accAttemptAnswer,
 			`{"end":"obs_e","start":"obs_s"}`,
-			[]string{"Recorded. Attempt att_1 of operation op_1 is accounted for by decision.", "changes no state", "Settle floor 30s, counted from 2026-11-01T08:50:00Z.", "Next: operation show 'op_1'."}},
+			[]string{"Recorded. Attempt att_1 of operation op_1 is accounted for by decision.", "changes no state", "Settle floor 30s, counted from 2026-11-01T08:50:00Z.", "Next: bronzewardctl --context 'lab' operation show 'op_1'."}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			resetPosted()
@@ -335,7 +335,7 @@ func TestAccountSettleFactsEpoch(t *testing.T) {
 			recoveryServer(t, a, c.post)
 			code, out, errb := account(t, "y\n", c.args...)
 			flat := strings.Join(strings.Fields(out), " ")
-			if code != 0 || strings.Contains(flat, "Settle floor 30s, counted from") || !strings.Contains(flat, "The settle floor and its anchor are on the machine's timeline: machine timeline 'mch_a'.") {
+			if code != 0 || strings.Contains(flat, "Settle floor 30s, counted from") || !strings.Contains(flat, "The settle floor and its anchor are on the machine's timeline: bronzewardctl --context 'lab' machine timeline 'mch_a'.") {
 				t.Errorf("exit %d; want the timeline named and no facts of another epoch\n%s\n%s", code, out, errb)
 			}
 		})

@@ -52,9 +52,9 @@ func TestRecoveryJourney(t *testing.T) {
 	}
 	before := f.actCount()
 	f.want(step("", "recovery", "status"), 0, m, "pre-restore-unaccounted", "recovery scope-account '"+m+"'")
-	f.want(step("y\n", e.scopeAccount()...), 0, "Recorded. Scope "+m+" is now blocked until it is marked.", "Next: recovery mark '"+m+"'.")
+	f.want(step("y\n", e.scopeAccount()...), 0, "Recorded. Scope "+m+" is now blocked until it is marked.", "Next: bronzewardctl --context 'human' recovery mark '"+m+"'.")
 	f.want(step("", "recovery", "mark", m, "--fact", "evidence=BWSYNTH restore drill read"), 0,
-		"Scope "+m+" marked ready, was blocked", "Next: recovery release '"+m+"'.")
+		"Scope "+m+" marked ready, was blocked", "Next: bronzewardctl --context 'human' recovery release '"+m+"'.")
 	f.want(step("", "recovery", "release", m, "--fact", "evidence=BWSYNTH restore drill read"), 0,
 		"Scope "+m+" released, was ready", "A release is not an approval: it approves no plan and sends nothing.")
 	f.want(step("", "recovery", "status"), 0, m)

@@ -342,7 +342,7 @@ func planEnvOf(t *testing.T, execution string, assigned bool) *planEnv {
 	}
 	r := e.ctl(append(h, "publish", draft)...)
 	f.want(r, 0, e.s.machine+" has no Applied release: adopt it with an adopt plan:\n    "+
-		"bronzewardctl plan create --release '")
+		"bronzewardctl --context 'human' plan create --release '")
 	if e.rel = release.FindString(r.out); e.rel0 == "" || e.rel == "" {
 		t.Fatalf("the publications named releases %q and %q", e.rel0, e.rel)
 	}
@@ -365,12 +365,12 @@ func TestPlans(t *testing.T) {
 		before := f.actCount()
 		f.want(e.ctl(append(h, "plan", "create", "--release", e.rel0, "--machine", e.s.machine, "--operation", "adopt")...), 1,
 			"409", "the machine's assignment has moved since the release was compiled",
-			"Publish a release from the machine's current assignment, then plan that release. The assignment's history: bronzewardctl machine timeline "+m)
+			"Publish a release from the machine's current assignment, then plan that release. The assignment's history: bronzewardctl --context 'human' machine timeline "+m)
 		f.want(e.ctl(append(h, "plan", "create", "--release", e.rel0, "--machine", e.s.machine, "--operation", "apply-config")...), 1,
 			"an apply-config plan is for the machine's Desired release",
-			"Plan the machine's Desired release instead: bronzewardctl plan create --release '"+e.rel+"' --machine "+m+" --operation 'apply-config'")
+			"Plan the machine's Desired release instead: bronzewardctl --context 'human' plan create --release '"+e.rel+"' --machine "+m+" --operation 'apply-config'")
 		f.want(e.ctl(e.create("apply-config")...), 1, "has no Applied configuration",
-			"Adopt the machine with an adopt plan, which records what the machine runs as its starting point and sends nothing: bronzewardctl plan create --release '"+e.rel+"' --machine "+m+" --operation 'adopt'")
+			"Adopt the machine with an adopt plan, which records what the machine runs as its starting point and sends nothing: bronzewardctl --context 'human' plan create --release '"+e.rel+"' --machine "+m+" --operation 'adopt'")
 		in.set(nil, nil)
 		f.want(e.ctl(e.create("adopt", "--mode", "no-reboot")...), 2, "an adopt plan takes no --mode", "nothing was sent")
 		f.want(e.ctl(e.create("adopt", "--expires-in", "1500ms")...), 2, "whole seconds")
@@ -399,12 +399,12 @@ func TestPlans(t *testing.T) {
 		p := planID.FindString(r.out)
 		f.want(r, 0, "Plan "+p, "proposed", "adopt: records Applied from the node's own bytes and sends nothing to the machine",
 			"Baseline", "import base ibr_", "Release not applied yet",
-			"It is not approved and nothing runs until a warden approves: bronzewardctl approve '"+p+"'") // an adopt takes no start
+			"It is not approved and nothing runs until a warden approves: bronzewardctl --context 'human' approve '"+p+"'") // an adopt takes no start
 		f.wantMatch(r, "machine Desired: "+titled(e.rel)+" at plan creation, "+titled(e.rel)+" now")
 		f.want(e.ctl(append(h, "plan", "cancel", p)...), 2, "--reason: give a reason of 1 to 1024 bytes; nothing was sent")
 		f.want(e.ctl(append(h, "plan", "cancel", p, "--reason", "BWSYNTH superseded")...), 0,
 			"Cancellation of plan "+p+" recorded by ", "(publisher), act act_", "The plan is cancelled: it cannot be committed.")
-		f.want(e.ctl(append(h, "plan", "show", p)...), 0, "Cancelled: it cannot be committed. Create a new plan: bronzewardctl plan create --release '"+
+		f.want(e.ctl(append(h, "plan", "show", p)...), 0, "Cancelled: it cannot be committed. Create a new plan: bronzewardctl --context 'human' plan create --release '"+
 			e.rel+"' --machine "+m+" --operation 'adopt'")
 
 		p = planID.FindString(e.ctl(e.create("adopt", "--expires-in", "1s")...).out)
@@ -422,7 +422,7 @@ func TestPlans(t *testing.T) {
 		r := e.ctl(append(h, "plan", "show", adopted)...)
 		op := opID.FindString(r.out)
 		f.want(r, 0)
-		f.wantMatch(r, `Committed: operation `+titled(op)+`\. Follow it with: bronzewardctl operation watch '`+regexp.QuoteMeta(op)+`'`)
+		f.wantMatch(r, `Committed: operation `+titled(op)+`\. Follow it with: bronzewardctl --context 'human' operation watch '`+regexp.QuoteMeta(op)+`'`)
 		if state := f.ended(op); state != "completed" {
 			t.Fatalf("the adoption ended %s: %s", state, f.events(op))
 		}
@@ -459,7 +459,7 @@ func TestPlans(t *testing.T) {
 		f.wantMatch(r, `The plan stays committed to operation `+titled(op)+`\. A cancellation ends a committed plan's operation`)
 		f.want(r, 0, "Cancellation of plan "+p+" recorded by ",
 			". A cancellation ends a committed plan's operation only while no attempt is recorded; it does not stop an attempt already recorded.\n"+
-				"Follow it with: bronzewardctl operation watch '"+op+"'\n")
+				"Follow it with: bronzewardctl --context 'human' operation watch '"+op+"'\n")
 		// The released stand-in applies the configuration, so the attempt verifies: only
 		// "completed" shows that the cancellation did not stop it, and not a failure for another cause.
 		if state := f.ended(op); state != "completed" {

@@ -50,7 +50,7 @@ func TestDriftShow(t *testing.T) {
 				"Frozen: no new commitment or attempt until a warden unfreezes; an attempt already recorded is not stopped, and an adoption can still be recorded.\n"},
 		{"no drift", noDriftMachine, driftObservations,
 			"No open drift on machine mch_a.\n" +
-				"Why: only a configuration read that differs from Applied opens a drift record; a read that matches it, or one that could not be read, opens none. See: machine observations 'mch_a'\n"},
+				"Why: only a configuration read that differs from Applied opens a drift record; a read that matches it, or one that could not be read, opens none. See: bronzewardctl --context 'lab' machine observations 'mch_a'\n"},
 	} {
 		seen := recoveryServer(t, map[string]string{
 			"GET /api/v1/machines/mch_a":              c.machine,
@@ -74,7 +74,7 @@ func TestDriftShowEpoch(t *testing.T) {
 		"GET /api/v1/machines/mch_a":              driftJSON("null", "false"),
 		"GET /api/v1/machines/mch_a/observations": driftObservations,
 	}
-	again := "Read it again with: drift show 'mch_a'"
+	again := "Read it again with: bronzewardctl --context 'lab' drift show 'mch_a'"
 	for _, c := range []struct {
 		name    string
 		moves   map[string]string
@@ -171,7 +171,7 @@ func TestUnfreezeWhyBlocked(t *testing.T) {
 	const (
 		scopeWhy = "Why: a restore can erase the record of a request sent to this machine, and a request sent before the restore may still land. " +
 			"Until an admin accounts for the scope, unfreezing is refused.\n" +
-			"Next: recovery status names the next step of each scope."
+			"Next: bronzewardctl --context 'lab' recovery status names the next step of each scope."
 		// The scope-less refusal is the same before and after the recovery entry, so the text covers both.
 		processWhy = "Why: a server started for recovery refuses every request but the recovery entry until the entry is recorded. After the entry it still refuses unfreezing, plan creation and approval.\n" +
 			"Next: if the recovery entry is not recorded yet, record it with recovery enter. Then restart the server without the recovery flag and repeat this command."
@@ -192,7 +192,7 @@ func TestUnfreezeWhyBlocked(t *testing.T) {
 	code, out, errOut = runDrift(t, unfreeze...)
 	if code != 1 || out != "" || !strings.Contains(errOut, "Recovery mode: the server was started for recovery: it refuses plan creation, approval and unfreeze") ||
 		!strings.Contains(errOut, processWhy+"\n") || strings.Contains(errOut, "the scope of machine") || strings.Contains(errOut, "Why: a restore can erase") ||
-		strings.Contains(errOut, "recovery status names") {
+		strings.Contains(errOut, "recovery status names the next step") {
 		t.Errorf("the process's refusal: exit %d, stdout %q, stderr %q", code, out, errOut)
 	}
 
@@ -203,7 +203,7 @@ func TestUnfreezeWhyBlocked(t *testing.T) {
 		recoveryServer(t, map[string]string{"POST /api/v1/machines/mch_a/" + c.verb + "s": "409 " + problemHead + `recovery-mode-active","title":"Recovery mode active","status":409,` +
 			`"machine":"mch_a","scope":"` + c.scope + `"` + problemTail}, "")
 		_, _, errOut = runDrift(t, "machine", c.verb, "mch_a", "--reason", "decided")
-		if strings.Contains(errOut, "Why:") || !strings.Contains(errOut, "Next: recovery status names the next step of each scope.\n") {
+		if strings.Contains(errOut, "Why:") || !strings.Contains(errOut, "Next: bronzewardctl --context 'lab' recovery status names the next step of each scope.\n") {
 			t.Errorf("%s on a %s scope: stderr %q; want the next step and no reason of the client's own", c.verb, c.scope, errOut)
 		}
 	}
@@ -232,15 +232,15 @@ func TestDriftRevertRefusesBeforeSending(t *testing.T) {
 		`"openDrift":{"observation":"obs_open","lastObservation":"obs_open","revision":7},"frozen":false,"scopeState":"normal"}`
 	for _, c := range []struct{ name, machine, want string }{
 		{"no Desired", noDesired,
-			"machine mch_a has no Desired release to revert to; nothing was sent. Publish a release that covers it, then: bronzewardctl plan create --release <release> --machine 'mch_a' --operation 'apply-config'"},
+			"machine mch_a has no Desired release to revert to; nothing was sent. Publish a release that covers it, then: bronzewardctl --context 'lab' plan create --release <release> --machine 'mch_a' --operation 'apply-config'"},
 		{"no open drift", noDriftMachine,
-			"machine mch_a has no open drift record; nothing was sent. To apply its Desired release without a revert: bronzewardctl plan create --release 'rel_b' --machine 'mch_a' --operation 'apply-config'"},
+			"machine mch_a has no open drift record; nothing was sent. To apply its Desired release without a revert: bronzewardctl --context 'lab' plan create --release 'rel_b' --machine 'mch_a' --operation 'apply-config'"},
 		// The server refuses an apply-config plan for a machine with no Applied configuration
 		// (internal/api/plans.go), so the guidance is an adopt plan.
 		{"no Applied", `{"id":"mch_a","cluster":"cls_a","desired":"rel_b","applied":null,"openDrift":null,"frozen":false,"scopeState":"normal"}`,
-			"machine mch_a has no Applied configuration, so it has no drift to revert; nothing was sent. Adopt it with an adopt plan: bronzewardctl plan create --release 'rel_b' --machine 'mch_a' --operation 'adopt'"},
+			"machine mch_a has no Applied configuration, so it has no drift to revert; nothing was sent. Adopt it with an adopt plan: bronzewardctl --context 'lab' plan create --release 'rel_b' --machine 'mch_a' --operation 'adopt'"},
 		{"no Applied and no Desired", `{"id":"mch_a","cluster":"cls_a","desired":null,"applied":null,"openDrift":null,"frozen":false,"scopeState":"normal"}`,
-			"machine mch_a has no Desired release to revert to; nothing was sent. Publish a release that covers it, then: bronzewardctl plan create --release <release> --machine 'mch_a' --operation 'adopt'"},
+			"machine mch_a has no Desired release to revert to; nothing was sent. Publish a release that covers it, then: bronzewardctl --context 'lab' plan create --release <release> --machine 'mch_a' --operation 'adopt'"},
 	} {
 		seen := recoveryServer(t, map[string]string{"GET /api/v1/machines/mch_a": c.machine}, "")
 		if code, out, errOut := runDrift(t, "drift", "revert", "mch_a"); code != 2 || out != "" || !strings.Contains(errOut, c.want) {
@@ -381,12 +381,12 @@ func TestDriftAdoptNeedsAWardenAndADraft(t *testing.T) {
 	}
 	const want = "Not run: step 1 needs a warden signed in as a person. The steps:\n" +
 		"Step 1/3  import (drift-adoption): a warden, signed in as a person.\n" +
-		"          bronzewardctl drift adopt 'mch_a' --draft 'drf_a' --review\n" +
+		"          bronzewardctl --context 'lab' drift adopt 'mch_a' --draft 'drf_a' --review\n" +
 		"Step 2/3  publish, which publishes the whole draft: a publisher.\n" +
-		"          bronzewardctl publish 'drf_a'\n" +
+		"          bronzewardctl --context 'lab' publish 'drf_a'\n" +
 		"Step 3/3  plan an adoption: a publisher, then a warden.\n" +
-		"          bronzewardctl plan create --release <release> --machine 'mch_a' --operation 'adopt'\n" +
-		"          bronzewardctl approve <plan>\n"
+		"          bronzewardctl --context 'lab' plan create --release <release> --machine 'mch_a' --operation 'adopt'\n" +
+		"          bronzewardctl --context 'lab' approve <plan>\n"
 	if code, out, errOut := runDrift(t, "drift", "adopt", "mch_a", "--draft", "drf_a"); code != 0 || out != want {
 		t.Errorf("a service: exit %d, stdout %q, stderr %q; want %q", code, out, errOut, want)
 	}
@@ -452,7 +452,7 @@ func TestDriftAdoptNoOpenDriftRefused(t *testing.T) {
 		t.Errorf("exit %d, stderr %q; want exit 1 and %q", code, errOut, refusal)
 	}
 	if !strings.HasPrefix(out, "Step 1/3  import (drift-adoption) of machine mch_BWSYNTH into draft drf_BWSYNTH\nThe later steps:\n") ||
-		!strings.Contains(out, "bronzewardctl publish 'drf_BWSYNTH'") || !strings.Contains(out, "--operation 'adopt'") {
+		!strings.Contains(out, "bronzewardctl --context 'lab' publish 'drf_BWSYNTH'") || !strings.Contains(out, "--operation 'adopt'") {
 		t.Errorf("stdout %q; want step 1 as the step that was tried, and steps 2 and 3 as not run", out)
 	}
 	posts := 0

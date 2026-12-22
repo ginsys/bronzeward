@@ -52,7 +52,7 @@ func TestPlanShowWaitsToStartWhenTheApprovalCannotBeRead(t *testing.T) {
 		if code != 0 || !strings.Contains(out, "Approved by apr_BWSYNTH, which cannot be read") {
 			t.Fatalf("awaits %v: exit %d, stdout %q, stderr %q", c.awaits, code, out, errOut)
 		}
-		for _, want := range []string{"it waits for a warden to start the apply", "bronzewardctl plan apply 'pln_BWSYNTH'"} {
+		for _, want := range []string{"it waits for a warden to start the apply", "bronzewardctl --context 'lab' plan apply 'pln_BWSYNTH'"} {
 			if has := strings.Contains(out, want); has != c.awaits {
 				t.Errorf("awaits %v: %q present %v in\n%s", c.awaits, want, has, out)
 			}

@@ -136,7 +136,7 @@ func TestDriftAdoptObject_Paused(t *testing.T) {
 	f.imp.set("paused", 1, time.Hour, "running", "", "", ev("started", `{"type":"started"}`), ev("staged", `{"type":"staged"}`), ev("paused", `{"type":"paused","generation":1}`))
 	code, obj, _, errOut := adoptObject(t, "--review")
 	wantStates(t, obj, statePaused, stateNotRun, stateNotRun)
-	if code != 0 || obj.Steps[0].Command != "bronzewardctl import mark 'ing_BWSYNTH'" || obj.Steps[0].Answer == nil {
+	if code != 0 || obj.Steps[0].Command != "bronzewardctl --context 'lab' import mark 'ing_BWSYNTH'" || obj.Steps[0].Answer == nil {
 		t.Errorf("exit %d, step 1 %+v, stderr %q; want 0, the import mark command and the answer", code, obj.Steps[0], errOut)
 	}
 }
@@ -149,7 +149,7 @@ func TestDriftAdoptObject_NotSent(t *testing.T) {
 	f.moveOnReread = true
 	code, obj, _, errOut := adoptObject(t)
 	wantStates(t, obj, stateDone, stateFailed, stateNotRun)
-	if code == 0 || obj.Steps[1].Answer != nil || obj.Steps[1].Error == "" || obj.Steps[1].Command != "bronzewardctl publish 'drf_BWSYNTH'" {
+	if code == 0 || obj.Steps[1].Answer != nil || obj.Steps[1].Error == "" || obj.Steps[1].Command != "bronzewardctl --context 'lab' publish 'drf_BWSYNTH'" {
 		t.Errorf("exit %d, step 2 %+v, stderr %q; want a failed step 2 with its error, its command and no answer", code, obj.Steps[1], errOut)
 	}
 
@@ -169,7 +169,7 @@ func TestDriftAdoptObject_FailedPublication(t *testing.T) {
 	f.pub.state = "failed"
 	code, obj, _, errOut := adoptObject(t)
 	wantStates(t, obj, stateDone, stateFailed, stateNotRun)
-	if code != 4 || obj.Steps[1].Command != "bronzewardctl publish 'drf_BWSYNTH'" || obj.Steps[1].Answer == nil {
+	if code != 4 || obj.Steps[1].Command != "bronzewardctl --context 'lab' publish 'drf_BWSYNTH'" || obj.Steps[1].Answer == nil {
 		t.Errorf("exit %d, step 2 %+v, stderr %q; want 4, the publish command and the accepted answer", code, obj.Steps[1], errOut)
 	}
 }
@@ -181,7 +181,7 @@ func TestDriftAdoptObject_ResumeFailed(t *testing.T) {
 	f.imp.set("released", 1, time.Hour, "running", "", "", ev("started", `{"type":"started"}`), ev("resume-failed", `{"type":"resume-failed","code":"dependency-unavailable"}`))
 	code, obj, _, errOut := adoptObject(t)
 	wantStates(t, obj, stateFailed, stateNotRun, stateNotRun)
-	if code != 1 || obj.Steps[0].Command != "bronzewardctl import status 'ing_BWSYNTH'" {
+	if code != 1 || obj.Steps[0].Command != "bronzewardctl --context 'lab' import status 'ing_BWSYNTH'" {
 		t.Errorf("exit %d, step 1 %+v, stderr %q; want 1 and the import status command", code, obj.Steps[0], errOut)
 	}
 }
@@ -193,7 +193,7 @@ func TestDriftAdoptObject_Unknown(t *testing.T) {
 	f.pubUnknown = true
 	code, obj, _, errOut := adoptObject(t)
 	wantStates(t, obj, stateDone, stateUnknown, stateNotRun)
-	if code != 3 || !strings.Contains(errOut, "--idempotency-key ") || obj.Steps[1].Command != "bronzewardctl publish 'drf_BWSYNTH'" {
+	if code != 3 || !strings.Contains(errOut, "--idempotency-key ") || obj.Steps[1].Command != "bronzewardctl --context 'lab' publish 'drf_BWSYNTH'" {
 		t.Errorf("exit %d, step 2 %+v, stderr %q; want 3, the key block on stderr and the publish command", code, obj.Steps[1], errOut)
 	}
 }
@@ -332,8 +332,26 @@ func TestDriftAdoptObject_PausedThenSaveFails(t *testing.T) {
 	}
 	code, obj, _, errOut := adoptObject(t, "--review")
 	wantStates(t, obj, statePaused, stateNotRun, stateNotRun)
-	if code == 0 || !strings.Contains(errOut, "keeping the epoch") || obj.Steps[0].Command != "bronzewardctl import mark 'ing_BWSYNTH'" {
+	if code == 0 || !strings.Contains(errOut, "keeping the epoch") || obj.Steps[0].Command != "bronzewardctl --context 'lab' import mark 'ing_BWSYNTH'" {
 		t.Errorf("exit %d, step 1 %+v, stderr %q; want a nonzero exit naming the epoch that could not be kept, and the import mark command", code, obj.Steps[0], errOut)
+	}
+}
+
+// A save that fails after the identity read ends the command before any step ran, and the three commands
+// still name the context.
+func TestDriftAdoptObject_IdentitySaveFailsNamesTheContext(t *testing.T) {
+	f := adoptChainServer(t)
+	f.identityEpoch = "ep_BWSYNTH-2"
+	f.rec.fake = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		failSaveAt(t, "/identity")(strings.TrimPrefix(r.URL.Path, "/api/v1"), w)
+		f.ServeHTTP(w, r)
+	})
+	code, obj, out, errOut := adoptObject(t)
+	wantStates(t, obj, stateNotRun, stateNotRun, stateNotRun)
+	for _, s := range obj.Steps {
+		if !strings.HasPrefix(s.Command, "bronzewardctl --context 'lab' ") {
+			t.Errorf("exit %d, step %d command %q does not name the context\nstdout %q\nstderr %q", code, s.Step, s.Command, out, errOut)
+		}
 	}
 }
 
@@ -361,7 +379,7 @@ func TestDriftAdoptObject_ImportChangedBeforeTheReread(t *testing.T) {
 			}
 			code, obj, _, errOut := adoptObject(t)
 			wantStates(t, obj, c.want, stateNotRun, stateNotRun)
-			if code == 0 || !strings.Contains(errOut, "keeping the epoch") || obj.Steps[0].Command != "bronzewardctl import status 'ing_BWSYNTH'" {
+			if code == 0 || !strings.Contains(errOut, "keeping the epoch") || obj.Steps[0].Command != "bronzewardctl --context 'lab' import status 'ing_BWSYNTH'" {
 				t.Errorf("exit %d, step 1 %+v, stderr %q; want a nonzero exit naming the epoch that could not be kept, and the import status command", code, obj.Steps[0], errOut)
 			}
 			// A step that is not done carries the error (§5.8, the error member): here the failed save.
@@ -380,7 +398,7 @@ func TestDriftAdoptObject_ImportChangedWithoutAFailedSave(t *testing.T) {
 	f.rereadClaim = "resumed"
 	code, obj, _, errOut := adoptObject(t)
 	wantStates(t, obj, stateUnknown, stateNotRun, stateNotRun)
-	if code != 0 || obj.Steps[0].Command != "bronzewardctl import status 'ing_BWSYNTH'" || !strings.Contains(obj.Steps[0].Error, "resumed") {
+	if code != 0 || obj.Steps[0].Command != "bronzewardctl --context 'lab' import status 'ing_BWSYNTH'" || !strings.Contains(obj.Steps[0].Error, "resumed") {
 		t.Errorf("exit %d, step 1 %+v, stderr %q; want 0, the import status command and an error that names the state", code, obj.Steps[0], errOut)
 	}
 }
@@ -393,7 +411,7 @@ func wantReadCommand(t *testing.T, s compositeStep) {
 	if s.State != stateUnknown {
 		t.Errorf("step %d is %v; want unknown", s.Step, s.State)
 	}
-	if !strings.HasPrefix(s.Command, "bronzewardctl import status ") && !strings.HasPrefix(s.Command, "bronzewardctl operation show ") {
+	if !strings.HasPrefix(s.Command, "bronzewardctl --context 'lab' import status ") && !strings.HasPrefix(s.Command, "bronzewardctl --context 'lab' operation show ") {
 		t.Errorf("step %d is unknown with the command %q; want import status or operation show, never the repeat of the write", s.Step, s.Command)
 	}
 }
@@ -407,7 +425,7 @@ func TestDriftAdoptObject_LapsedClaim(t *testing.T) {
 	code, obj, _, errOut := adoptObject(t)
 	wantStates(t, obj, stateUnknown, stateNotRun, stateNotRun)
 	wantReadCommand(t, obj.Steps[0])
-	if code != 3 || obj.Steps[0].Command != "bronzewardctl import status 'ing_BWSYNTH'" {
+	if code != 3 || obj.Steps[0].Command != "bronzewardctl --context 'lab' import status 'ing_BWSYNTH'" {
 		t.Errorf("exit %d, step 1 %+v, stderr %q; want 3 and the import status command", code, obj.Steps[0], errOut)
 	}
 }
@@ -447,7 +465,7 @@ func TestDriftAdoptObject_RereadFails(t *testing.T) {
 	code, obj, _, errOut := adoptObject(t)
 	wantStates(t, obj, stateUnknown, stateNotRun, stateNotRun)
 	wantReadCommand(t, obj.Steps[0])
-	if code == 0 || obj.Steps[0].Command != "bronzewardctl import status 'ing_BWSYNTH'" || obj.Steps[0].Answer == nil {
+	if code == 0 || obj.Steps[0].Command != "bronzewardctl --context 'lab' import status 'ing_BWSYNTH'" || obj.Steps[0].Answer == nil {
 		t.Errorf("exit %d, step 1 %+v, stderr %q; want a nonzero exit, the import status command and the accepted answer", code, obj.Steps[0], errOut)
 	}
 }
@@ -461,7 +479,7 @@ func TestDriftAdoptObject_OperationNotRead(t *testing.T) {
 	code, obj, _, errOut := adoptObject(t)
 	wantStates(t, obj, stateUnknown, stateNotRun, stateNotRun)
 	wantReadCommand(t, obj.Steps[0])
-	if code == 0 || obj.Steps[0].Command != "bronzewardctl operation show 'op_BWSYNTH-ing'" {
+	if code == 0 || obj.Steps[0].Command != "bronzewardctl --context 'lab' operation show 'op_BWSYNTH-ing'" {
 		t.Errorf("import: exit %d, step 1 %+v, stderr %q; want a nonzero exit and the operation show command", code, obj.Steps[0], errOut)
 	}
 
@@ -470,7 +488,7 @@ func TestDriftAdoptObject_OperationNotRead(t *testing.T) {
 	code, obj, _, errOut = adoptObject(t)
 	wantStates(t, obj, stateDone, stateUnknown, stateNotRun)
 	wantReadCommand(t, obj.Steps[1])
-	if code == 0 || obj.Steps[1].Command != "bronzewardctl operation show 'op_BWSYNTH-pub'" {
+	if code == 0 || obj.Steps[1].Command != "bronzewardctl --context 'lab' operation show 'op_BWSYNTH-pub'" {
 		t.Errorf("publication: exit %d, step 2 %+v, stderr %q; want a nonzero exit and the operation show command", code, obj.Steps[1], errOut)
 	}
 }

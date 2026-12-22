@@ -126,7 +126,7 @@ func (e *env) approveTogether(c *togetherChoice) (err error) {
 			lines = append(lines, line)
 		}
 		if !c.start {
-			lines = append(lines, "Nothing is sent until a warden starts each apply: bronzewardctl plan apply <plan>, or approve --start.")
+			lines = append(lines, "Nothing is sent until a warden starts each apply: "+e.next("plan apply <plan>")+", or approve --start.")
 		}
 		return lines, nil
 	}
@@ -350,7 +350,7 @@ func (e *env) togetherStart(cl *client.Client, items []*togetherItem, approved [
 				errs = append(errs, fmt.Errorf("%s: %w", p.Id, err))
 			} else {
 				// The command it names carries the window, or it would start the plan at once.
-				errs = append(errs, fmt.Errorf("%s: %w; its approval stands, start it with %s", p.Id, err, planApplyAgain(p.Id, win)))
+				errs = append(errs, fmt.Errorf("%s: %w; its approval stands, start it with %s", p.Id, err, planApplyAgain(cl.Context, p.Id, win)))
 			}
 			continue
 		}

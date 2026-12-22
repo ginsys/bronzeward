@@ -76,7 +76,7 @@ func TestTakeoverSendsTheHighestGeneration(t *testing.T) {
 			t.Errorf("%s: exit %d, body %v; want 0 and %s\n%s", c.op, code, recoveryPosted, wantBody, errb)
 		}
 		flat := strings.Join(strings.Fields(out), " ")
-		for _, s := range []string{"taken over (act act_BWSYNTH): unresolved at generation 4", "Next: recovery account"} {
+		for _, s := range []string{"taken over (act act_BWSYNTH): unresolved at generation 4", "Next: bronzewardctl --context 'lab' recovery account"} {
 			if !strings.Contains(flat, s) {
 				t.Errorf("%s: output lacks %q:\n%s", c.op, s, out)
 			}
@@ -114,7 +114,7 @@ func TestTakeoverGenerationMoved(t *testing.T) {
 	a := scAnswers()
 	a[scTake] = problem("409", "conflict", "the operation's owner generation is not 3", `,"transaction":"takeover"`)
 	code, out, errb := scRun(t, a, "", "recovery", "takeover", "op_1", "--reason", "BWSYNTH")
-	if code != 1 || out != "" || !strings.Contains(errb, "owner generation is not 3") || !strings.Contains(errb, "Next: operation show 'op_1', then repeat this command.") {
+	if code != 1 || out != "" || !strings.Contains(errb, "owner generation is not 3") || !strings.Contains(errb, "Next: bronzewardctl --context 'lab' operation show 'op_1', then repeat this command.") {
 		t.Errorf("exit %d, stdout %q\n%s", code, out, errb)
 	}
 }
@@ -145,9 +145,9 @@ func TestMarkShowsWhatIsMissing(t *testing.T) {
 		post  string
 		shows []string
 	}{
-		{markAnswer("blocked", "observation", "access"), []string{"marked blocked, was blocked", "missing observation: the restoration observation", "missing access: the cluster's Talos access", "then recovery mark 'mch_a' again"}},
+		{markAnswer("blocked", "observation", "access"), []string{"marked blocked, was blocked", "missing observation: the restoration observation", "missing access: the cluster's Talos access", "then bronzewardctl --context 'lab' recovery mark 'mch_a' again"}},
 		{markAnswer("blocked", "identity", "artifact"), []string{"missing identity:", "missing artifact:"}},
-		{markAnswer("ready"), []string{"marked ready", "Next: recovery release 'mch_a'."}},
+		{markAnswer("ready"), []string{"marked ready", "Next: bronzewardctl --context 'lab' recovery release 'mch_a'."}},
 		{markAnswer("unresolved"), []string{"marked unresolved", "A restored operation still holds the scope."}},
 	} {
 		code, out, errb := scRun(t, scAnswers(), c.post, "recovery", "mark", "mch_a", "--fact", "note=BWSYNTH")
@@ -192,10 +192,10 @@ func TestScopeRefusalsGetNextSteps(t *testing.T) {
 	for _, c := range []struct {
 		verb, refusal, want string
 	}{
-		{"release", problem("409", "conflict", "the scope is blocked; only a ready scope is released", `,"machine":"mch_a","scope":"blocked"`), "Next: mark the scope until it is ready: recovery mark 'mch_a'. A release is not an approval."},
-		{"release", problem("409", "conflict", "the Desired release changed since the scope was marked; mark it again", `,"machine":"mch_a"`), "Next: mark the scope again: recovery mark 'mch_a'."},
-		{"release", scope, "Next: account the scope first: recovery scope-account 'mch_a'."},
-		{"mark", scope, "Next: account the scope first: recovery scope-account 'mch_a'."},
+		{"release", problem("409", "conflict", "the scope is blocked; only a ready scope is released", `,"machine":"mch_a","scope":"blocked"`), "A release is not an approval. Next: mark the scope until it is ready: bronzewardctl --context 'lab' recovery mark 'mch_a'."},
+		{"release", problem("409", "conflict", "the Desired release changed since the scope was marked; mark it again", `,"machine":"mch_a"`), "Next: mark the scope again: bronzewardctl --context 'lab' recovery mark 'mch_a'."},
+		{"release", scope, "Next: account the scope first: bronzewardctl --context 'lab' recovery scope-account 'mch_a'."},
+		{"mark", scope, "Next: account the scope first: bronzewardctl --context 'lab' recovery scope-account 'mch_a'."},
 		{"mark", problem("409", "conflict", "the scope is released and is not marked", `,"machine":"mch_a","scope":"released"`), "recovery status names the state"},
 		{"mark", problem("409", "conflict", "the Desired release changed while the scope was checked; nothing was marked", `,"machine":"mch_a"`), "Next: mark the scope again"},
 	} {

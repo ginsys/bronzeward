@@ -42,7 +42,7 @@ func TestApplyStandingUnchangedMachine(t *testing.T) {
 		{"this release applied, nothing pending", position(&r, rel, false), true},
 		{"no Applied state", position(nil, rel, false), false},
 	} {
-		if _, line := applyStanding(c.p, rel); (line != "") != c.want || (c.want && !strings.HasPrefix(line, "applied:")) {
+		if _, line := applyStanding(nil, c.p, rel); (line != "") != c.want || (c.want && !strings.HasPrefix(line, "applied:")) {
 			t.Errorf("%s: line %q, want applied=%v", c.name, line, c.want)
 		}
 	}
@@ -362,7 +362,7 @@ func TestApplyStartsWhatWaits(t *testing.T) {
 	setStdin(t, "y\n")
 	code, out, errOut = runCtl(t, "apply", "rel_BWSYNTH", "--all")
 	if code == 0 || !strings.Contains(out, "alpha: approved (apr_BWSYNTH).") || strings.Contains(out, "alpha: approved (apr_BWSYNTH) and apply started") ||
-		!strings.Contains(errOut, "its approval was recorded, and this command did not start its apply; read where the plan stands: bronzewardctl plan show 'pln_prepared'") || !strings.Contains(out, "beta: approved (apr_BWSYNTH) and apply started.") {
+		!strings.Contains(errOut, "its approval was recorded, and this command did not start its apply; read where the plan stands: bronzewardctl --context 'lab' plan show 'pln_prepared'") || !strings.Contains(out, "beta: approved (apr_BWSYNTH) and apply started.") {
 		t.Errorf("a refused start: exit %d, stdout %q, stderr %q", code, out, errOut)
 	}
 
@@ -445,7 +445,7 @@ func TestApplyFaults(t *testing.T) {
 	sent := func(f *applyFake) string { return strings.Join(f.took(), "\n") }
 
 	f, code, out, errOut := run(func(f *applyFake) { f.adoptPlan = true })
-	if code != 0 || !strings.Contains(errOut, "alpha  controlplane  cp-base  stopped: the plan waiting for this machine is not an apply plan; open it with plan show 'pln_prepared'") ||
+	if code != 0 || !strings.Contains(errOut, "alpha  controlplane  cp-base  stopped: the plan waiting for this machine is not an apply plan; open it with bronzewardctl --context 'lab' plan show 'pln_prepared'") ||
 		!strings.Contains(out, "beta: approved") || strings.Contains(sent(f), "pln_prepared") {
 		t.Errorf("adopt plan: exit %d, stdout %q, stderr %q, sent %q", code, out, errOut, f.took())
 	}
@@ -593,7 +593,7 @@ func TestApplySentences(t *testing.T) {
 			[]string{"the request to cancel plan pln_made was refused (", "plan show 'pln_made' reads its state"},
 			[]string{"Cancellation recorded", "was not cancelled", "stays until it expires"}, []string{"pln_made/cancellations"}, []string{"/approvals"}},
 		{"made, approved by somebody else meanwhile", func(f *applyFake) { f.cancelApproved = true }, "n\n", 2,
-			[]string{"plan pln_made was approved meanwhile and is left as it is; plan show 'pln_made' reads it"},
+			[]string{"plan pln_made was approved meanwhile and is left as it is; bronzewardctl --context 'lab' plan show 'pln_made' reads it"},
 			[]string{"Cancellation recorded", "was refused", "was not cancelled"}, []string{`pln_made/cancellations {"onlyUnapproved":true,`}, []string{"/approvals"}},
 		{"made, withheld", func(f *applyFake) { f.withheld = "pln_made" }, "y\n", 0,
 			[]string{"beta  worker  worker-base,storage  stopped: the change of its plan cannot be shown", "make a plan with plan create", cancelled + cancelLimits, "alpha: approved"},
@@ -699,13 +699,13 @@ func TestApplyStandingLeavesOutAnotherWaitingPlan(t *testing.T) {
 	}{
 		{"apply of this release, awaiting approval", waiting(rel, apitypes.PositionPlanOperationApplyConfig, apitypes.PositionBodyStepAwaitingApproval), "pln_w", ""},
 		{"apply of this release, approved and waiting for its start", waiting(rel, apitypes.PositionPlanOperationApplyConfig, apitypes.PositionBodyStepAwaitingApply), "pln_w", ""},
-		{"apply of another release, waiting for its start", waiting("rel_other", apitypes.PositionPlanOperationApplyConfig, apitypes.PositionBodyStepAwaitingApply), "", "is for another release (rel_other); open it with plan show 'pln_w'"},
-		{"adopt of this release", waiting(rel, apitypes.PositionPlanOperationAdopt, apitypes.PositionBodyStepAwaitingApproval), "", "is not an apply plan; open it with plan show 'pln_w'"},
-		{"apply of another release, awaiting approval", waiting("rel_other", apitypes.PositionPlanOperationApplyConfig, apitypes.PositionBodyStepAwaitingApproval), "", "is for another release (rel_other); open it with plan show 'pln_w'"},
-		{"apply of another release, awaiting dispatch", waiting("rel_other", apitypes.PositionPlanOperationApplyConfig, apitypes.PositionBodyStepAwaitingDispatch), "", "is for another release (rel_other); open it with plan show 'pln_w'"},
-		{"adopt of another release", waiting("rel_other", apitypes.PositionPlanOperationAdopt, apitypes.PositionBodyStepAwaitingApproval), "", "is for another release (rel_other); open it with plan show 'pln_w'"},
+		{"apply of another release, waiting for its start", waiting("rel_other", apitypes.PositionPlanOperationApplyConfig, apitypes.PositionBodyStepAwaitingApply), "", "is for another release (rel_other); open it with bronzewardctl --context 'lab' plan show 'pln_w'"},
+		{"adopt of this release", waiting(rel, apitypes.PositionPlanOperationAdopt, apitypes.PositionBodyStepAwaitingApproval), "", "is not an apply plan; open it with bronzewardctl --context 'lab' plan show 'pln_w'"},
+		{"apply of another release, awaiting approval", waiting("rel_other", apitypes.PositionPlanOperationApplyConfig, apitypes.PositionBodyStepAwaitingApproval), "", "is for another release (rel_other); open it with bronzewardctl --context 'lab' plan show 'pln_w'"},
+		{"apply of another release, awaiting dispatch", waiting("rel_other", apitypes.PositionPlanOperationApplyConfig, apitypes.PositionBodyStepAwaitingDispatch), "", "is for another release (rel_other); open it with bronzewardctl --context 'lab' plan show 'pln_w'"},
+		{"adopt of another release", waiting("rel_other", apitypes.PositionPlanOperationAdopt, apitypes.PositionBodyStepAwaitingApproval), "", "is for another release (rel_other); open it with bronzewardctl --context 'lab' plan show 'pln_w'"},
 	} {
-		plan, line := applyStanding(c.p, rel)
+		plan, line := applyStanding(labContext, c.p, rel)
 		if plan != c.plan || (c.line == "") != (line == "") || !strings.Contains(line, c.line) || (c.line != "" && !strings.HasPrefix(line, "stopped: the plan waiting for this machine ")) {
 			t.Errorf("%s: plan %q, line %q; want plan %q and a reason holding %q", c.name, plan, line, c.plan, c.line)
 		}
@@ -719,7 +719,7 @@ func TestApplyLeavesOutAnotherReleasesWaitingPlan(t *testing.T) {
 	f.planRelease = "rel_other"
 	setStdin(t, "y\n")
 	code, out, errOut := runCtl(t, "apply", "rel_BWSYNTH", "--all")
-	const reason = "alpha: stopped: the plan waiting for this machine is for another release (rel_other); open it with plan show 'pln_prepared'"
+	const reason = "alpha: stopped: the plan waiting for this machine is for another release (rel_other); open it with bronzewardctl --context 'lab' plan show 'pln_prepared'"
 	if code != 0 || !strings.Contains(out, reason) || !strings.Contains(errOut, "alpha  controlplane  cp-base  stopped: the plan waiting for this machine is for another release (rel_other)") ||
 		strings.Contains(errOut, "not planned") || !strings.Contains(out, "beta: approved") {
 		t.Errorf("exit %d, stdout %q, stderr %q", code, out, errOut)

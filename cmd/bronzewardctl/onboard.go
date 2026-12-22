@@ -85,9 +85,10 @@ type onboarding struct {
 	FirstKey onboardPart      `json:"firstKey"`
 	Draft    *onboardDraft    `json:"draft,omitempty"`
 	Machines []onboardMachine `json:"machines"`
-	// again is the command that carries the run on, once a paused import is continued; ctx is the
-	// --context the commands name, so each one reaches the server this run did.
-	again, ctx string
+	// again is the command that carries the run on, once a paused import is continued; sel is the
+	// context the commands name, so each one reaches the server this run did.
+	again string
+	sel   *client.Context
 }
 
 // runPin is the epoch a cluster onboard run began under, the one the run's latest answer showed, and whether any
@@ -338,7 +339,7 @@ func (e *env) clusterOnboard(args []string) (err error) {
 		return a.skipFirstKey || slices.Contains([]string{obStored, obReplaced, obSkipped}, obj.FirstKey.State)
 	}
 	rerun := func() string { return a.rerun(used, skipFirstKey()) }
-	obj.ctx = e.ctxPrefix()
+	obj.sel = e.sel
 	// A rerun finds what exists, so an unknown step prints the run's command rather than the step's.
 	e.carryOn = func(c *client.Client) *client.CarryOn {
 		return &client.CarryOn{Why: "cluster onboard takes no repeat flags",
@@ -346,16 +347,6 @@ func (e *env) clusterOnboard(args []string) (err error) {
 	}
 	defer func() {
 		obj.again = rerun()
-		parts := []*onboardPart{&obj.Cluster.onboardPart, &obj.FirstKey}
-		if obj.Draft != nil {
-			parts = append(parts, &obj.Draft.onboardPart)
-		}
-		for i := range obj.Machines {
-			parts = append(parts, &obj.Machines[i].Add, &obj.Machines[i].Import)
-		}
-		for _, p := range parts {
-			p.Command = obj.q(p.Command)
-		}
 		lines := onboardLines(obj)
 		if p := e.runEpoch; err != nil && p != nil && p.cause() != "" {
 			// The cause of a stop, whichever guard refused the write.
@@ -757,7 +748,7 @@ func (e *env) onboardImport(a *onboardArgs, m *onboardMachine, draft string, rer
 		return false, err
 	}
 	if found != nil {
-		return onboardImportState(m, found, e.ctxPrefix())
+		return onboardImportState(m, found, e.sel)
 	}
 	args := []string{"--machine", m.Machine, "--draft", draft, "--staging", a.staging}
 	if a.review {
@@ -772,12 +763,12 @@ func (e *env) onboardImport(a *onboardArgs, m *onboardMachine, draft string, rer
 	if err != nil {
 		state, cmd := classify(err, acc.Ingestion != ""), rerun()
 		if acc.Ingestion != "" {
-			cmd = statusCmd(acc.Ingestion)
+			cmd = statusCmd(e.sel, acc.Ingestion)
 		}
 		m.Import = onboardPart{State: state.s(), ID: acc.Ingestion, Command: cmd, Error: client.Shown(err)}
 		if state == stateDone {
 			// The follow ended well or paused, and only the context could not be saved: read which.
-			onboardSettle(m, acc.Ingestion, e.ctxPrefix(), func(id string) (b *apitypes.IngestionBody, err error) {
+			onboardSettle(m, acc.Ingestion, e.sel, func(id string) (b *apitypes.IngestionBody, err error) {
 				if c != nil {
 					return readIngestion(c, id)
 				}
@@ -793,33 +784,33 @@ func (e *env) onboardImport(a *onboardArgs, m *onboardMachine, draft string, rer
 	b, rerr := readIngestion(c, acc.Ingestion)
 	rerr = errors.Join(rerr, c.Save())
 	if rerr != nil {
-		m.Import = onboardPart{State: stateUnknown.s(), ID: acc.Ingestion, Command: statusCmd(acc.Ingestion), Error: client.Shown(rerr)}
+		m.Import = onboardPart{State: stateUnknown.s(), ID: acc.Ingestion, Command: statusCmd(e.sel, acc.Ingestion), Error: client.Shown(rerr)}
 		return false, rerr
 	}
-	return onboardImportState(m, b, e.ctxPrefix())
+	return onboardImportState(m, b, e.sel)
 }
 
 // onboardSettle sets the import of m from the ingestion read, for an import whose follow ended well or
 // paused. The error that ended the run stays on the import. A failed read leaves the state unknown.
-func onboardSettle(m *onboardMachine, id, ctx string, read func(string) (*apitypes.IngestionBody, error)) {
+func onboardSettle(m *onboardMachine, id string, x *client.Context, read func(string) (*apitypes.IngestionBody, error)) {
 	stopped := m.Import.Error
 	b, err := read(id)
 	if err != nil {
-		m.Import = onboardPart{State: stateUnknown.s(), ID: id, Command: qualify(ctx, statusCmd(id))}
+		m.Import = onboardPart{State: stateUnknown.s(), ID: id, Command: statusCmd(x, id)}
 	} else {
-		_, _ = onboardImportState(m, b, ctx)
+		_, _ = onboardImportState(m, b, x)
 	}
 	m.Import.Error = stopped
 }
 
 // statusCmd is the command that reads an import.
-func statusCmd(ingestion string) string {
-	return "bronzewardctl import status " + client.ShellWord(ingestion)
+func statusCmd(x *client.Context, ingestion string) string {
+	return x.Command("import status " + client.ShellWord(ingestion))
 }
 
 // onboardImportState settles a machine's import by the state the server shows for it.
-func onboardImportState(m *onboardMachine, b *apitypes.IngestionBody, ctx string) (bool, error) {
-	status := qualify(ctx, statusCmd(b.Id))
+func onboardImportState(m *onboardMachine, b *apitypes.IngestionBody, x *client.Context) (bool, error) {
+	status := statusCmd(x, b.Id)
 	switch b.State {
 	case "released":
 		m.Import = onboardPart{State: obReleased, ID: b.Id}
@@ -834,25 +825,6 @@ func onboardImportState(m *onboardMachine, b *apitypes.IngestionBody, ctx string
 
 // onboardLines is the text summary: the cluster, the first key, the draft and a row per member, then the
 // next step.
-func (o *onboarding) q(cmd string) string { return qualify(o.ctx, cmd) }
-
-// ctxPrefix is the global --context of this run as a command prefix, or empty.
-func (e *env) ctxPrefix() string {
-	if e.context == "" {
-		return ""
-	}
-	return "--context " + client.ShellWord(e.context) + " "
-}
-
-// qualify names the global --context in a printed command, once, so that the command reaches the server
-// this run did. ctx is "--context '<name>' " or empty.
-func qualify(ctx, cmd string) string {
-	if ctx == "" || cmd == "" || strings.Contains(cmd, "--context") {
-		return cmd
-	}
-	return strings.Replace(cmd, "bronzewardctl ", "bronzewardctl "+ctx, 1)
-}
-
 func onboardLines(obj *onboarding) []string {
 	c := obj.Cluster
 	out := []string{"Cluster: " + c.State}
@@ -872,7 +844,7 @@ func onboardLines(obj *onboarding) []string {
 	var commands []string
 	add := func(cmds ...string) {
 		for _, c := range cmds {
-			if c = obj.q(c); c != "" && !slices.Contains(commands, c) {
+			if c != "" && !slices.Contains(commands, c) {
 				commands = append(commands, c)
 			}
 		}
@@ -901,7 +873,7 @@ func onboardLines(obj *onboarding) []string {
 		}
 		if m.Import.State == statePaused.s() {
 			paused = true
-			add("bronzewardctl import review "+client.ShellWord(m.Import.ID), "bronzewardctl import continue "+client.ShellWord(m.Import.ID), obj.again)
+			add(obj.sel.Command("import review "+client.ShellWord(m.Import.ID)), obj.sel.Command("import continue "+client.ShellWord(m.Import.ID)), obj.again)
 		}
 	}
 	add(c.Command, obj.FirstKey.Command)
@@ -918,7 +890,7 @@ func onboardLines(obj *onboarding) []string {
 			out = append(out, "", "Run the cluster onboard command after the continue: it imports the machines that follow.")
 		}
 	case obj.Draft != nil:
-		out = append(out, "", obj.q("Next: read the draft, then publish it: bronzewardctl draft show "+client.ShellWord(obj.Draft.ID)))
+		out = append(out, "", "Next: read the draft, then publish it: "+obj.sel.Command("draft show "+client.ShellWord(obj.Draft.ID)))
 	}
 	return out
 }

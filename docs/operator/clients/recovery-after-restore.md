@@ -105,7 +105,7 @@ scope is released, and would be seen only as drift at a later observation."
 The answer is "Recorded. Scope <machine> is now blocked until it is marked." or, where a restored
 operation still holds the scope, "unresolved: a restored operation still holds it". Run it again for
 each machine. With no recovery entry the command stops: "shows no recovery entry on <where>;
-nothing was sent. Enter recovery first: recovery enter".
+nothing was sent. Enter recovery first: bronzewardctl --context <context> recovery enter".
 
 ### 3. Settle an unresolved operation
 
@@ -243,7 +243,7 @@ before the role ladder, so its header shows the earlier role name, `recovery-adm
 
 | What you see | Why, and what to do |
 |---|---|
-| "shows no recovery entry on <where>; nothing was sent. Enter recovery first: recovery enter" | The server has no entry yet. Enter recovery first (step 1). |
+| "shows no recovery entry on <where>; nothing was sent. Enter recovery first: bronzewardctl --context <context> recovery enter" | The server has no entry yet. Enter recovery first (step 1). |
 | "Recovery mode: the scope of machine <machine> is <state>." | A restriction of one machine's scope. Follow that scope's next step in `recovery status`. |
 | "Recovery mode: the server was started for recovery: it refuses plan creation, approval and unfreeze, and before its recovery entry every request but the entry. A restriction of the process, not of one scope: record the recovery entry first, then restart the server without the flag to end it." | The process, not a scope, refuses. If the entry is not recorded yet, record it (step 1). Then restart the server normally (see the [server recovery guide](../recovery.md)). |
 | `recovery exit` refused, naming a scope | That scope is not released. Follow its next step in `recovery status`. |
@@ -253,7 +253,7 @@ before the role ladder, so its header shows the earlier role name, `recovery-adm
 | An end observation refused | The end must be a recovery observation with a resource version, begun after the start and at least the settle floor later. Read the observations again once a later one exists. |
 | A takeover refused for a generation that is not current | Nothing changed. Read the operation with `operation show` and repeat. |
 | "An attempt is recorded, and the request may have landed: an attempt is accounted for, not cancelled." (web) | Resolve is only for an operation with no attempt. If the scope accounting of step 2 covered the attempt, do nothing here: the controller classifies the operation after the normal restart. Only an attempt that is not yet accounted for takes `recovery account`. |
-| "the epoch changed from <a> to <b> while the next steps were read; nothing is shown. Read it again with: recovery status" | A recovery entry was recorded while the command read. Read again. |
+| "the epoch changed from <a> to <b> while the next steps were read; nothing is shown. Read it again with: bronzewardctl --context <context> recovery status" | A recovery entry was recorded while the command read. Read again. |
 
 ## What the result does and does not show
 
