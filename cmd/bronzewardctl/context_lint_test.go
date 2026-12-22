@@ -53,7 +53,7 @@ func commandRules() []*regexp.Regexp {
 		// a command that an argument follows
 		regexp.MustCompile(`(?:^|[\s(])` + leaf + `(?: $| %)`),
 		// a command that ends a sentence which leads to it
-		regexp.MustCompile(`(?:with|:|[Rr]un) ` + led + `\.?$`),
+		regexp.MustCompile(`(?:with|:|[Rr]un) ` + led + `\.?\n*$`),
 		// a command named as the next thing to do, whatever follows it
 		regexp.MustCompile(`[Nn]ext: ` + led + `\b`),
 		// a command said to show what the sentence sends the person to read
@@ -136,6 +136,7 @@ func TestCommandRules(t *testing.T) {
 		"bronzewardctl -o json operation list",
 		"Run operation list",
 		"Read it again with: status",
+		"Read it again with: status\n",
 		"act list --all shows whether a file was handed out",
 	} {
 		if !printsCommand(rules, s) {
