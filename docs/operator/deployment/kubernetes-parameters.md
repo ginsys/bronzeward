@@ -18,7 +18,7 @@ settings when it starts.
 | `stopped` | `false` | `true` runs no pod, for a restore or a release that needs a stop |
 | `recoveryStart` | `false` | `true` runs one pod with `serve -recovery-start` |
 | `internalTLSSecret` | required | The pod's certificate |
-| `internalTLSCAConfigMap` | required for `httproute` | The authority the gateway checks the pod against |
+| `internalTLSCAConfigMap` | required for `httproute` | The authority the gateway checks the pod against. Leave it out otherwise |
 | `caBundleSecret` | none | Private CA certificates the pod trusts |
 | `resources.server` | none | `requests` and `limits` of the server container. No sizing was measured |
 | `resources.web` | none | The same for the web container |
@@ -58,6 +58,10 @@ kubectl -n bronzeward patch cluster.postgresql.cnpg.io/bronzeward-db --type merg
   '{"spec":{"plugins":[{"name":"barman-cloud.cloudnative-pg.io","isWALArchiver":true,"parameters":{"barmanObjectName":"<your ObjectStore>"}}]}}'
 ```
 
+Flux creates the schedule and the plugin once. Changing or clearing the two parameters afterwards changes
+neither, and removing Bronzeward leaves both: edit `scheduledbackup.postgresql.cnpg.io/bronzeward-db` and
+the `Cluster` yourself.
+
 ## The secret store
 
 | Name | Default | What it sets |
@@ -76,7 +80,7 @@ kubectl -n bronzeward patch cluster.postgresql.cnpg.io/bronzeward-db --type merg
 | `secretStore.signer` | `true` | Use the signer identity |
 | `secretStore.presence` | `true` | Use the presence identity |
 | `secretStore.report` | `false` | Use the orphan report's identity |
-| `secretStore.tlsSecret` | required when `in-cluster` | OpenBao's certificate |
+| `secretStore.tlsSecret` | required when `in-cluster` | OpenBao's certificate. OpenBao keeps the Secret name it was created with, so renew inside that Secret: under another name Bronzeward trusts an authority that OpenBao does not present |
 | `secretStore.storage.size` | `10Gi` | `in-cluster` only, at creation |
 | `secretStore.storage.class` | cluster default | `in-cluster` only, at creation |
 | `secretStore.seal.type` | `shamir` | `in-cluster` only, at creation: `shamir` (you unlock) or `static` (a key in a Secret). The other seals are [ginsys/bronzeward#1613](https://github.com/ginsys/bronzeward/issues/1613) |

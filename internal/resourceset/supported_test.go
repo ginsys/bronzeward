@@ -131,6 +131,10 @@ func check(t *testing.T, namespace string, p map[string]any) result {
 	if want := fmt.Sprintf("%x", sha256.Sum256([]byte(read.String()))); sum != want {
 		t.Errorf("config checksum %v, want %s", sum, want)
 	}
+	// Without it the ResourceSet counts the update complete before the new pods are ready.
+	if wait := at(find(r.objects, "Kustomization", "bronzeward-app"), "spec", "wait"); wait != true {
+		t.Errorf("bronzeward-app waits for its pods: %v", wait)
+	}
 	wantMounts(t, r)
 	rbacCovers(t, r)
 	keepForValidation(t, r)
@@ -158,6 +162,10 @@ func wantMounts(t *testing.T, r result) {
 		if !slices.Equal(got, c.want) {
 			t.Errorf("%s mounts %v, want %v", c.name, got, c.want)
 		}
+	}
+	// The web server serves this one file of the ConfigMap, not the directory.
+	if got := r.pod(t, "containers", "web", "volumeMounts", "client", "subPath"); got != "bronzeward-client.json" {
+		t.Errorf("the client file is mounted from %v", got)
 	}
 }
 
@@ -625,7 +633,7 @@ func everyParameter(t *testing.T) {
 		"roles.author":          role("bw-authors"), "roles.publisher": role("bw-publishers"), "roles.warden": role("bw-approvers"),
 		"deniedSubjects":                 []any{map[string]any{"iss": "https://idp.example.com", "sub": "1"}},
 		"execution.maxTransportDeadline": "4m", "execution.settleFloor": "45s", "execution.driftInterval": "10m",
-		"execution.planDefaults.expiry": "12h", "execution.planDefaults.maxObservationAge": "4m",
+		"execution.planDefaults.expiry": "12h", "execution.planDefaults.maxObservationAge": "3m",
 		"execution.planDefaults.checkValidity": "4m", "execution.planDefaults.transportDeadline": "2m",
 		"execution.planDefaults.verificationDeadline": "8m", "execution.planDefaults.maxAttempts": 2,
 		"talos.maxCertLifetime": "20m", "handouts.maxLifetime": "48h",
@@ -672,7 +680,7 @@ func everyParameter(t *testing.T) {
 		"listen": "127.0.0.1:8080", "auth.oidc.groupsClaim": "roles", "auth.oidc.displayClaim": "name",
 		"auth.oidc.maxTokenLifetime": "10m", "execution.maxTransportDeadline": "4m", "execution.settleFloor": "45s",
 		"execution.driftInterval": "10m", "execution.planDefaults.expiry": "12h",
-		"execution.planDefaults.maxObservationAge": "4m", "execution.planDefaults.checkValidity": "4m",
+		"execution.planDefaults.maxObservationAge": "3m", "execution.planDefaults.checkValidity": "4m",
 		"execution.planDefaults.transportDeadline": "2m", "execution.planDefaults.verificationDeadline": "8m",
 		"execution.planDefaults.maxAttempts": 2, "talos.maxCertLifetime": "20m", "handouts.maxLifetime": "48h",
 		"ingestion.instance": "bronzeward", "ingestion.heartbeat": "6s", "ingestion.lease": "20s",
@@ -711,6 +719,9 @@ func steps(t *testing.T) {
 	all, _ := at(rs, "spec", "steps").([]any)
 	if len(all) < 2 {
 		t.Fatalf("%d step: old objects are deleted before it is health-checked", len(all))
+	}
+	if at(rs, "spec", "wait") != true {
+		t.Error("the ResourceSet does not health-check its steps")
 	}
 	p := nest(params(merge(inClusterDB, inClusterStore, ingress, map[string]any{
 		"replicas": 2, "secretStore.setup": "job", "secretStore.rootTokenSecret": "root",
