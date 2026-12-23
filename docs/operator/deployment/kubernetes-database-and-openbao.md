@@ -6,10 +6,9 @@ optional PostgreSQL and an optional OpenBao beside it. The design is in the
 with `kubectl apply -k`, except `options/postgres-backup`, which you add to the database's (below).
 
 **Not everything runs yet.** The database and OpenBao parts work today. Bronzeward itself does not: no
-images are published ([ginsys/bronzeward#1609](https://github.com/ginsys/bronzeward/issues/1609)), it has
-no health listener ([ginsys/bronzeward#1597](https://github.com/ginsys/bronzeward/issues/1597)) and it
-cannot yet sign in to OpenBao with its pod's identity
-([ginsys/bronzeward#1596](https://github.com/ginsys/bronzeward/issues/1596)). The `base/` manifests
+release is published, so there are no images to pull
+([ginsys/bronzeward#1609](https://github.com/ginsys/bronzeward/issues/1609)), and it has no health listener
+([ginsys/bronzeward#1597](https://github.com/ginsys/bronzeward/issues/1597)). The `base/` manifests
 describe the finished shape, with image tags `unset` that cannot be pulled.
 
 The commands use the namespace `bronzeward`. In another one, change it in
@@ -187,6 +186,12 @@ comment at its top lists them. Set them before `sh /setup/setup.sh`, or in the J
 role and policy of an identity that is switched off. The policies name the four keys, so other key names
 need policies of your own. A key name is chosen once, and an existing key that is derived or cannot encrypt
 is refused.
+
+**Signing Bronzeward in.** In `bronzeward.yaml`, point `provider.address` at port 8200 of
+`bronzeward-openbao.<namespace>.svc`, over HTTPS, and set `provider.kubernetesAuth` as in
+[pod sign-in](../README.md#pod-sign-in), with no `*TokenFile` key. The setup makes the roles `bw-ingestion`,
+`bw-compiler`, `bw-metadata`, `bw-executor`, `bw-signer` and `bw-presence`, so name `orphanReport` only if
+you ran it with `BW_REPORT=true`.
 
 ### A new root token
 
