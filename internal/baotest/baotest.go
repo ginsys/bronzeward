@@ -28,7 +28,7 @@ import (
 var Keys = []string{"bw-artifact", "bw-baseline", "bw-staging", "bw-digest"}
 
 // Policies are the fixture's policy files, by the name bin/up writes each under.
-var Policies = []string{"bw-ingestion", "bw-compiler", "bw-executor", "bw-metadata", "bw-metadata-only", "bw-orphan-report", "bw-signer", "bw-presence"}
+var Policies = []string{"bw-ingestion", "bw-compiler", "bw-executor", "bw-metadata", "bw-metadata-only", "bw-orphan-report", "bw-signer", "bw-presence", "bw-token-self"}
 
 // Bao is one test's view of the server: the root namespace from New, or one namespace from Namespace.
 type Bao struct {
@@ -131,28 +131,47 @@ func (b *Bao) Name(name string) string { return b.prefix + name }
 // ends.
 func (b *Bao) Token(policies ...string) string {
 	b.t.Helper()
+	tok, _ := b.TokenWith(map[string]any{"ttl": "5m"}, policies...)
+	return tok
+}
+
+// TokenWith is Token with the lifetime parameters of auth/token/create given (ttl, period,
+// explicit_max_ttl, renewable), and returns the accessor too. A token that has already expired is
+// not revoked again.
+func (b *Bao) TokenWith(params map[string]any, policies ...string) (token, accessor string) {
+	b.t.Helper()
 	full := make([]string, len(policies))
 	for i, p := range policies {
 		full[i] = b.prefix + p
 	}
+	in := map[string]any{"policies": full, "no_default_policy": true}
+	for k, v := range params {
+		in[k] = v
+	}
 	var out struct {
 		Auth struct {
 			ClientToken string `json:"client_token"`
+			Accessor    string `json:"accessor"`
 		} `json:"auth"`
 	}
-	b.must(http.MethodPost, "/v1/auth/token/create", map[string]any{
-		"policies": full, "no_default_policy": true, "ttl": "5m",
-	}, &out)
-	if out.Auth.ClientToken == "" {
-		b.t.Fatal("token create returned no token")
+	b.must(http.MethodPost, "/v1/auth/token/create", in, &out)
+	if out.Auth.ClientToken == "" || out.Auth.Accessor == "" {
+		b.t.Fatal("token create returned no token or no accessor")
 	}
 	tok := out.Auth.ClientToken
 	b.t.Cleanup(func() {
+		// Revoking a token that is gone answers 204 too, so any other answer is a failure.
 		if status, _, err := b.Do(b.admin, http.MethodPost, "/v1/auth/token/revoke", map[string]string{"token": tok}); err != nil || status/100 != 2 {
 			b.t.Errorf("revoking a test token: status %d, %v", status, err)
 		}
 	})
-	return tok
+	return tok, out.Auth.Accessor
+}
+
+// Revoke revokes token now.
+func (b *Bao) Revoke(token string) {
+	b.t.Helper()
+	b.must(http.MethodPost, "/v1/auth/token/revoke", map[string]string{"token": token}, nil)
 }
 
 // oneShot keeps no connection: on a kept one net/http writes what a server sends beyond its answer,

@@ -151,6 +151,10 @@ func TestServePodSignInWaitsForTheUnseal(t *testing.T) {
 	if n := proxy.Count("/v1/auth/" + a.Mount + "/login"); n != len(serverIdentities) {
 		t.Errorf("%d sign-ins, want one for each of %d identities and none for the orphan report", n, len(serverIdentities))
 	}
+	// Pod sign-in neither looks a token up nor renews it (compilation.md §1.1.1).
+	if n := proxy.Count("/v1/auth/token/"); n != 0 || strings.Contains(logged.String(), "openbao token:") {
+		t.Errorf("%d token lookups or renewals under pod sign-in", n)
+	}
 	if text := logged.String(); strings.Contains(text, "identity=orphanReport") || strings.Contains(text, podToken) || strings.Contains(out.String(), podToken) {
 		t.Error("the log names the orphan report, or holds the pod token")
 	}

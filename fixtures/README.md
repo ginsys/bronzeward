@@ -350,11 +350,18 @@ the files in [`openbao/policies`](openbao/policies):
 - `bw-presence`: the access-presence identity (persistence-api §3.3 "Presence"): `read` on
   `secret/metadata/access/talos-ca/<cluster>`, which says whether a version of the cluster's CA key is
   stored and never returns the key, and nothing else: no data path, list, write, delete or Transit.
+- `bw-token-self`: no identity of its own, the grant token renewal needs (compilation §1.1.1):
+  `auth/token/lookup-self` and `auth/token/renew-self`, which act only on the token that calls them.
+  Every token in a file holds it beside its identity's policy.
 
 `bin/up` writes them from those files, which `mise run go-db` also writes into a dev-mode OpenBao
 for the policy tests (`internal/provider`), so the fixture and the tests hold the same policies.
 Ingestion, the compiler, the metadata identity, the executor, the orphan report, the signer and the
-access presence have tokens here, one of each per instance, without OpenBao's default policy.
+access presence have tokens here, one of each per instance, without OpenBao's default policy. Each
+token is periodic (768h), as the [operator page](../docs/operator/README.md#configure) makes them:
+each instance renews its own and logs it `renewed`, where an ordinary token of the default lifetime
+would read `ending` from its first renewal. `bw-orphan-report`'s is renewed only when `bw orphans`
+runs.
 
 ## Versions
 
@@ -379,22 +386,23 @@ No secret is committed. `bin/up` generates all of them into the gitignored `.sta
   value the caller's shell holds under one of those names is never used.
 - `bao-init.json`: the single OpenBao unseal key, in base64 and in hex, and the root token.
 - `server/a/openbao-ingestion.token`, `server/b/openbao-ingestion.token`,
-  `server/c/openbao-ingestion.token`: each instance's OpenBao token, under `bw-ingestion` alone, beside its `config.yaml` and read by it as
+  `server/c/openbao-ingestion.token`: each instance's OpenBao token, under `bw-ingestion` and `bw-token-self` alone, beside its `config.yaml` and read by it as
   `/etc/bronzeward/openbao-ingestion.token` (see [OpenBao keys and policies](#openbao-keys-and-policies)).
   A missing one fails the scan-pattern list.
 - `server/a/openbao-report.token`, `server/b/openbao-report.token`, `server/c/openbao-report.token`:
-  each instance's orphan-report token, under `bw-orphan-report` alone, read as
+  each instance's orphan-report token, under `bw-orphan-report` and `bw-token-self` alone, read as
   `/etc/bronzeward/openbao-report.token` by `bw orphans`. A missing one fails the scan-pattern list.
 - `server/<instance>/openbao-compiler.token`, `server/<instance>/openbao-metadata.token` and
   `server/<instance>/openbao-executor.token` for instances a, b and c: each instance's compiler,
-  metadata and executor tokens, under `bw-compiler`, `bw-metadata` and `bw-executor` alone, read as
+  metadata and executor tokens, under `bw-compiler`, `bw-metadata` and `bw-executor` respectively,
+  each with `bw-token-self`, read as
   `/etc/bronzeward/openbao-compiler.token`, `/etc/bronzeward/openbao-metadata.token` and
   `/etc/bronzeward/openbao-executor.token`. A missing one fails the scan-pattern list.
 - `server/a/openbao-signer.token`, `server/b/openbao-signer.token`, `server/c/openbao-signer.token`:
-  each instance's signer token, under `bw-signer` alone, read as
+  each instance's signer token, under `bw-signer` and `bw-token-self` alone, read as
   `/etc/bronzeward/openbao-signer.token`. A missing one fails the scan-pattern list.
 - `server/a/openbao-presence.token`, `server/b/openbao-presence.token`, `server/c/openbao-presence.token`:
-  each instance's access-presence token, under `bw-presence` alone, read as
+  each instance's access-presence token, under `bw-presence` and `bw-token-self` alone, read as
   `/etc/bronzeward/openbao-presence.token`. A missing one fails the scan-pattern list.
 - `talos-secrets.yaml`, `controlplane.yaml`, `talosconfig`, `kubeconfig`: the cluster's own
   generated secrets bundle and client configs.

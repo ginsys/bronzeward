@@ -279,6 +279,16 @@ export BW_TEST_PG_DSN BW_TEST_BAO_ADDR BW_TEST_BAO_TOKEN BW_TEST_BAO_CALLBACK_HO
 export BW_DOC_RECORD="$PWD/.dev/doc-journeys"
 rm -rf "$BW_DOC_RECORD"
 BW_REQUIRE_PG=1 BW_REQUIRE_BAO=1 go test -count=1 -timeout 25m ./... || exit 1
+# The token mount maximum test changes the whole dev OpenBao while it runs (it tunes the root's
+# token/ mount), so it runs alone, after the others, against a server nothing else uses at that
+# moment: locally, name your own with BW_DEV_INSTANCE. Its PASS line is looked for, so that a
+# renamed or skipped test fails this task.
+past_max=$(BW_TEST_BAO_EXCLUSIVE=1 BW_REQUIRE_BAO=1 go test -v -count=1 -run '^TestLiveRenewPastMountMax$' ./internal/provider/) || { printf '%s\n' "$past_max"; exit 1; }
+printf '%s\n' "$past_max"
+case $past_max in
+*'--- PASS: TestLiveRenewPastMountMax '*) ;;
+*) echo "go-db: TestLiveRenewPastMountMax did not run" >&2; exit 1 ;;
+esac
 bash scripts/release/run-doc-blocks.sh account-db "$BW_DOC_RECORD/ran.list"
 '''
 

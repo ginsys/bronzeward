@@ -188,14 +188,15 @@ func serveContext(ctx context.Context, args []string, out io.Writer) error {
 	var sg api.Signer
 	var pr api.Presence
 	if cfg.Provider != nil {
-		var signIns []*provider.SignIn
-		if ing, pub, exe, sg, pr, signIns, err = providerClients(cfg.Provider); err != nil {
+		var keep []func(context.Context)
+		if ing, pub, exe, sg, pr, keep, err = providerClients(cfg.Provider); err != nil {
 			return err
 		}
-		// Each identity signs in from the start, again until it succeeds: a sealed or unreachable
-		// OpenBao does not end the server (compilation §1.1).
-		for _, s := range signIns {
-			go func() { _ = s.Await(ctx, signInRetry) }()
+		// Each identity's token is looked after from the start and apart from it: a token file's is
+		// renewed (compilation §1.1.1), a pod sign-in tried until it succeeds (§1.1). A sealed or
+		// unreachable OpenBao does not end the server.
+		for _, k := range keep {
+			go k(ctx)
 		}
 	}
 	// Every server sweeps, ingestion configured or not: another instance on the same database
@@ -248,31 +249,33 @@ func serveContext(ctx context.Context, args []string, out io.Writer) error {
 // signer's, which stores each cluster's CA key (§3.4) and is nil when unconfigured (no control plane
 // configuration can then be imported, compilation.md §2.3 step 3a), and the access presence
 // identity's, which reads the metadata of that key (§3.3) and is nil when unconfigured. With
-// provider.kubernetesAuth each identity signs in with the pod's token (§1.1) and the returned
-// sign-ins are the ones the server completes at start; otherwise each reads its token file, an
-// unreadable one named by its field, and there are none.
-func providerClients(p *config.Provider) (api.Ingester, *api.Publishers, api.Executor, api.Signer, api.Presence, []*provider.SignIn, error) {
-	var signIns []*provider.SignIn
+// provider.kubernetesAuth each identity signs in with the pod's token (§1.1); otherwise each reads
+// its token file, an unreadable one named by its field. keep holds one function for each identity,
+// which the server runs from start until it ends: the sign-in, or the token file's renewal (§1.1.1).
+func providerClients(p *config.Provider) (api.Ingester, *api.Publishers, api.Executor, api.Signer, api.Presence, []func(context.Context), error) {
+	var keep []func(context.Context)
 	var roles config.KubernetesRoles
 	if p.KubernetesAuth != nil {
 		roles = p.KubernetesAuth.Roles
 	}
 	credential := func(identity, role, field, path string) (provider.Credential, error) {
 		if p.KubernetesAuth == nil {
-			tok, err := provider.ReadTokenFile(path)
+			f, err := provider.NewFileToken(provider.FileTokenConfig{Address: p.Address, Namespace: p.Namespace,
+				Identity: identity, Path: path, Logf: log.Printf})
 			if err != nil {
 				return nil, fmt.Errorf("provider.%s: %w", field, err)
 			}
-			return tok, nil
+			keep = append(keep, f.Run)
+			return f, nil
 		}
 		s, err := podSignIn(p, identity, role)
 		if err != nil {
 			return nil, err
 		}
-		signIns = append(signIns, s)
+		keep = append(keep, func(ctx context.Context) { _ = s.Await(ctx, signInRetry) })
 		return s, nil
 	}
-	fail := func(err error) (api.Ingester, *api.Publishers, api.Executor, api.Signer, api.Presence, []*provider.SignIn, error) {
+	fail := func(err error) (api.Ingester, *api.Publishers, api.Executor, api.Signer, api.Presence, []func(context.Context), error) {
 		return nil, nil, nil, nil, nil, nil, err
 	}
 	k := p.Keys
@@ -324,7 +327,7 @@ func providerClients(p *config.Provider) (api.Ingester, *api.Publishers, api.Exe
 			return fail(err)
 		}
 	}
-	return ing, &api.Publishers{Meta: meta, Compiler: compiler}, exe, sg, pr, signIns, nil
+	return ing, &api.Publishers{Meta: meta, Compiler: compiler}, exe, sg, pr, keep, nil
 }
 
 // podSignIn prepares one identity's sign-in under provider.kubernetesAuth.

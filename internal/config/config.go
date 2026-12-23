@@ -151,27 +151,28 @@ type Provider struct {
 	// environment names.
 	PlainHTTPHosts []string     `yaml:"plainHTTPHosts"`
 	Keys           ProviderKeys `yaml:"keys"`
-	// IngestionTokenFile holds ingestion's static token: a regular file of mode 0600 or tighter,
-	// read at use, one trailing newline trimmed, never renewed.
+	// IngestionTokenFile holds ingestion's token: a regular file of mode 0600 or tighter, one
+	// trailing newline trimmed. The server renews it and reads it again when it is replaced
+	// (compilation.md §1.1.1), as it does every token file below but the report's.
 	IngestionTokenFile string `yaml:"ingestionTokenFile"`
-	// CompilerTokenFile holds the compiler identity's static token (compilation.md §1), under the
-	// same rules: it reads pinned generations and encrypts under the artifact key.
+	// CompilerTokenFile holds the compiler identity's token (compilation.md §1), under the same
+	// rules: it reads pinned generations and encrypts under the artifact key.
 	CompilerTokenFile string `yaml:"compilerTokenFile"`
-	// MetadataTokenFile holds the metadata identity's static token (dependency-monitor.md §4),
+	// MetadataTokenFile holds the metadata identity's token (dependency-monitor.md §4),
 	// under the same rules: it reads KV and Transit metadata by name, nothing else.
 	MetadataTokenFile string `yaml:"metadataTokenFile"`
-	// ExecutorTokenFile holds the executor identity's static token (compilation.md §1,
+	// ExecutorTokenFile holds the executor identity's token (compilation.md §1,
 	// persistence-api.md §3.3), under the same rules: observations read each cluster's Talos
 	// access with it.
 	ExecutorTokenFile string `yaml:"executorTokenFile"`
-	// ReportTokenFile holds the orphan-report identity's static token (persistence-api.md §6.4),
-	// under the same rules. The server does not use it; `bronzeward orphans` requires it.
+	// ReportTokenFile holds the orphan-report identity's token (persistence-api.md §6.4), under the
+	// same rules. The server does not use it; `bronzeward orphans` requires it and renews it once.
 	ReportTokenFile string `yaml:"reportTokenFile"`
-	// SignerTokenFile holds the signer identity's static token (persistence-api.md §3.4), under the
+	// SignerTokenFile holds the signer identity's token (persistence-api.md §3.4), under the
 	// same rules: it reads and writes each cluster's CA key and nothing else. Optional, like the
 	// report's: without it the server starts and answers a first key with 503 dependency-unavailable.
 	SignerTokenFile string `yaml:"signerTokenFile"`
-	// PresenceTokenFile holds the access-presence identity's static token (persistence-api.md
+	// PresenceTokenFile holds the access-presence identity's token (persistence-api.md
 	// §3.3), under the same rules: one `read` on the metadata of each cluster's CA key, never its
 	// data. Optional, like the signer's: without it the server starts and answers a presence read
 	// with 503 dependency-unavailable.

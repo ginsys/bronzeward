@@ -138,10 +138,9 @@ process.
 **Token files.** The way that is built, and the way outside Kubernetes.
 `provider.<identity>TokenFile` names a file holding one fixed token: a regular
 file and no symlink, mode 0600 or tighter. The server reads its files at start;
-`bronzeward orphans` reads the orphan report's when it runs. As built,
-Bronzeward does not renew a token: it dies at the end of its lifetime, and the
-operator replaces the file and restarts the server. Renewal by Bronzeward is
-specified in [§1.1.1](#111-renewing-file-tokens), not built.
+`bronzeward orphans` reads the orphan report's when it runs. Bronzeward renews
+these tokens and reads a replaced file without a restart
+([§1.1.1](#111-renewing-file-tokens)).
 
 **Pod sign-in**
 ([ginsys/bronzeward#1596](https://github.com/ginsys/bronzeward/issues/1596)).
@@ -275,8 +274,7 @@ One sign-in on a real cluster belongs to the deployment's tests
 
 #### 1.1.1 Renewing file tokens
 
-**Specified, not built**
-([ginsys/bronzeward#1603](https://github.com/ginsys/bronzeward/issues/1603)).
+**Built** ([ginsys/bronzeward#1603](https://github.com/ginsys/bronzeward/issues/1603)).
 Bronzeward renews the tokens it reads from files. The owner chose this on
 23 December 2026 over long-lived tokens rotated by hand and over a job that
 renews them. Pod sign-in is unchanged: it neither looks a token up nor renews
@@ -3928,8 +3926,8 @@ in place as
     which would spare one refused request per identity per hour in OpenBao's
     audit log at the cost of tracking each token's expiry. For token files the
     owner chose renewal by Bronzeward
-    ([ginsys/bronzeward#1603](https://github.com/ginsys/bronzeward/issues/1603));
-    until then they are long-lived and replaced by hand.
+    ([ginsys/bronzeward#1603](https://github.com/ginsys/bronzeward/issues/1603),
+    §1.1.1).
 49. **Any `403` leads to one sign-in and one repeat** (§1.1). OpenBao answers a
     dead token and a policy refusal with the same status. Not chosen: looking
     the token up after a refusal, which needs a policy grant and a further
@@ -3971,7 +3969,7 @@ in place as
 | --- | --- | --- |
 | §1 identities | §7.7, §13.1, §13.2 | [PC §2](../design/research/20260924-provider-capability-comparison.md#2-candidates-and-identities), [PC §4.1](../design/research/20260924-provider-capability-comparison.md#41-permissions) |
 | §1.1 signing in to OpenBao | §7.7, §13.2 | choices §16.48 to §16.50; the tests of `internal/provider` sign in against a development-mode OpenBao (live cases) and a stand-in server; readiness is not built |
-| §1.1.1 renewing file tokens | §7.7, §13.2 | choices §16.51 to §16.53; [OpenBao token renewal](../design/research/20261223-openbao-token-renewal.md); not built |
+| §1.1.1 renewing file tokens | §7.7, §13.2 | choices §16.51 to §16.53; [OpenBao token renewal](../design/research/20261223-openbao-token-renewal.md); the tests of `internal/provider` renew against a development-mode OpenBao (live cases) and those of `cmd/bronzeward` run `serve` and `orphans` |
 | §2.1 typed boundary | §7.1 | [E1 §6](../design/research/20260922-secret-ingress-extraction-before-persistence.md#6-what-this-decides), [E1 §8](../design/research/20260922-secret-ingress-extraction-before-persistence.md#8-recommendation) item 2 |
 | §2.2 addressing | §7.1 | [E1 §7](../design/research/20260922-secret-ingress-extraction-before-persistence.md#7-limits); E1 §8 item 5 |
 | §2.3 pipeline, orphans | §7.1, §7.4, §7.8 | [E1 §4](../design/research/20260922-secret-ingress-extraction-before-persistence.md#4-expected-and-observed) (4.2, 4.4, 4.6); [DB §4.7](../design/research/20260924-database-semantics.md#47-s7-restored-state), [DB §9](../design/research/20260924-database-semantics.md#9-hand-off) |

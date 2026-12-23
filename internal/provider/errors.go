@@ -10,8 +10,8 @@ import (
 // errors.Is tells them apart.
 var (
 	// ErrDenied is a 403: the identity's policy refused the request, or its token is invalid
-	// or expired (a fixed token is never renewed; with pod sign-in the request has then been
-	// repeated once with a new token). It is also a sign-in OpenBao refused.
+	// or expired (the request has then been repeated once where there was a new token: a pod
+	// sign-in's, or a replaced file's). It is also a sign-in OpenBao refused.
 	ErrDenied = errors.New("refused by the provider")
 	// ErrExists is KV v2's check-and-set refusal of a cas=0 create: the path already holds a
 	// version.

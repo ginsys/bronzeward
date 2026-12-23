@@ -116,7 +116,7 @@ func newOrphanEnv(t *testing.T) *orphanEnv {
 		user: id.New(id.Principal)}
 	dir := t.TempDir()
 	e.tokenFile = filepath.Join(dir, "openbao-report.token")
-	writeFile(t, e.tokenFile, b.Token("bw-orphan-report"), 0o600)
+	writeFile(t, e.tokenFile, b.Token("bw-orphan-report", "bw-token-self"), 0o600)
 	e.config = filepath.Join(dir, "bronzeward.yaml")
 	writeFile(t, e.config, "listen: 127.0.0.1:0\ndatabase:\n  dsn: "+dsn+"\nauth:\n  oidc:\n    issuer: https://idp.test\n    audience: bronzeward\n"+
 		"execution: {maxTransportDeadline: 5m}\nprovider:\n  address: "+e.p.url+"\n  namespace: \"\"\n"+
@@ -311,7 +311,34 @@ func TestOrphansSelects(t *testing.T) {
 	t.Logf("reported abandoned, released, absent-row and restore-removed generations; not referenced, held, resumed or paused")
 }
 
-// TestOrphansClusterScope: --cluster lists and reports only that cluster's subtree, and never
+// renewalRequests are the requests of one check of a renewable token.
+var renewalRequests = []string{"GET /v1/auth/token/lookup-self", "POST /v1/auth/token/renew-self"}
+
+// TestOrphansRenewsTheReportToken: the command renews the report token once, before its first
+// listing; a refused renewal is printed and the report still runs (compilation.md §1.1.1).
+func TestOrphansRenewsTheReportToken(t *testing.T) {
+	e := newOrphanEnv(t)
+	gen := e.gen(t, e.a, id.New(id.Ingestion))
+	for _, granted := range []bool{true, false} {
+		if !granted {
+			writeFile(t, e.tokenFile, e.b.Token("bw-orphan-report"), 0o600)
+		}
+		before := len(e.p.requests())
+		out, other, err := e.run("-cluster", e.a)
+		if err != nil || !strings.Contains(out, "orphan\t"+gen+"\t") {
+			t.Fatalf("granted %t: err %v, printed %q", granted, err, out)
+		}
+		requests := e.p.requests()[before:]
+		switch {
+		case granted && (len(requests) < 3 || !slices.Equal(requests[:2], renewalRequests) || strings.Contains(other, "renewing")):
+			t.Fatalf("a granted token: requests %v, stderr %q", requests, other)
+		case !granted && (requests[0] != renewalRequests[0] || !strings.Contains(other, "renewing the report token: ") || !strings.Contains(other, "status 403") || leaks(other)):
+			t.Fatalf("a refused renewal: requests %v, stderr %q", requests, other)
+		}
+	}
+}
+
+// TestOrphansClusterScope:--cluster lists and reports only that cluster's subtree, and never
 // lists gen/; control: a run that always walks every cluster reports the other.
 func TestOrphansClusterScope(t *testing.T) {
 	e := newOrphanEnv(t)
@@ -324,7 +351,12 @@ func TestOrphansClusterScope(t *testing.T) {
 	if !strings.Contains(out, mine) || strings.Contains(out, theirs) {
 		t.Fatalf("scoped output:\n%s", out)
 	}
-	for _, r := range e.p.requests() {
+	// The token's one lookup and renewal, then only the cluster's listings.
+	requests := e.p.requests()
+	if len(requests) < 3 || !slices.Equal(requests[:2], renewalRequests) {
+		t.Fatalf("a scoped run began with %v", requests)
+	}
+	for _, r := range requests[2:] {
 		if !strings.HasPrefix(r, "GET /v1/secret/metadata/gen/"+e.a+"/") {
 			t.Fatalf("a scoped run requested %s", r)
 		}
@@ -345,7 +377,7 @@ func TestOrphansClusterScope(t *testing.T) {
 // regular 0600 file reaches the provider.
 func TestOrphansTokenFileRefused(t *testing.T) {
 	e := newOrphanEnv(t)
-	good := e.b.Token("bw-orphan-report")
+	good := e.b.Token("bw-orphan-report", "bw-token-self")
 	e.gen(t, e.a, id.New(id.Ingestion))
 	if _, _, err := e.run("-cluster", e.a); err != nil || len(e.p.requests()) == 0 {
 		t.Fatalf("baseline: err %v, %d provider requests", err, len(e.p.requests()))
@@ -416,7 +448,7 @@ func TestOrphansStartupFailuresNameTheStep(t *testing.T) {
 // the old one.
 func TestOrphansTokenReadAtUse(t *testing.T) {
 	e := newOrphanEnv(t)
-	old, replacement := e.b.Token("bw-ingestion"), e.b.Token("bw-orphan-report")
+	old, replacement := e.b.Token("bw-ingestion"), e.b.Token("bw-orphan-report", "bw-token-self")
 	e.gen(t, e.a, id.New(id.Ingestion))
 	for _, atLoad := range []bool{false, true} {
 		writeFile(t, e.tokenFile, old, 0o600)

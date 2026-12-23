@@ -172,7 +172,7 @@ server_template=$(cat -- "$FIXTURES/server.yaml.in") || die "cannot read $FIXTUR
 # The OpenBao policies too, the files internal/baotest also writes (fixtures/openbao/policies):
 # read once here, written to OpenBao from this reading, held below to the files the tree check sees.
 declare -A policies
-for policy in bw-ingestion bw-compiler bw-executor bw-metadata bw-metadata-only bw-orphan-report bw-signer bw-presence; do
+for policy in bw-ingestion bw-compiler bw-executor bw-metadata bw-metadata-only bw-orphan-report bw-signer bw-presence bw-token-self; do
   policies[$policy]=$(cat -- "$FIXTURES/openbao/policies/$policy.hcl") ||
     die "cannot read $FIXTURES/openbao/policies/$policy.hcl"
 done
@@ -481,14 +481,18 @@ for policy in "${!policies[@]}"; do
     die "could not write the OpenBao policy $policy"
 done
 unset policies policy key
-# Per instance, one token per server identity, each under its one policy alone: ingestion,
-# compiler, metadata, executor, orphan report, signer and access presence (no default policy, as the live policy tests issue theirs),
-# each written whole beside the instance's configuration (mktemp in the directory, then a rename):
-# an instance never reads a cut token.
+# Per instance, one token per server identity, each under its one policy and bw-token-self, the
+# renewal's: ingestion, compiler, metadata, executor, orphan report, signer and access presence (no
+# default policy, as the live policy tests issue theirs), each written whole beside the instance's
+# configuration (mktemp in the directory, then a rename): an instance never reads a cut token.
+# The tokens are periodic, as the operator page's are (compilation §1.1.1): renewal holds a periodic
+# token's lifetime, so each instance logs it `renewed`, where an ordinary token of the default
+# lifetime reads `ending` from its first renewal.
 for instance in a b c; do
   for role in ingestion:bw-ingestion compiler:bw-compiler metadata:bw-metadata executor:bw-executor report:bw-orphan-report signer:bw-signer presence:bw-presence; do
     # Assigned first: a command substitution that is only a printf argument cannot fail the script.
-    role_token=$(bao token create -policy="${role#*:}" -no-default-policy -format=json | jq -er .auth.client_token) ||
+    role_token=$(bao token create -period=768h -policy="${role#*:}" -policy=bw-token-self -no-default-policy -format=json |
+      jq -er .auth.client_token) ||
       die "could not create instance $instance's OpenBao ${role%%:*} token"
     token_file=$(mktemp "$STATE/server/$instance/openbao-${role%%:*}.token.XXXXXX") ||
       die "could not write instance $instance's OpenBao ${role%%:*} token"

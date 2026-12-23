@@ -12,11 +12,18 @@ import (
 	"time"
 )
 
-// Credential is what a client authenticates with: a fixed Token, or a SignIn whose token is
-// replaced when OpenBao refuses it.
+// Credential is what a client authenticates with: a fixed Token, a FileToken, renewed and read
+// again from its file, or a SignIn, whose token is replaced when OpenBao refuses it.
 type Credential interface {
 	// current is the token to send.
 	current(ctx context.Context) (Token, error)
+}
+
+// replacer is a credential that may hold another token once OpenBao has refused one.
+type replacer interface {
+	// replace is the token to repeat a call with after OpenBao refused refused, which the call sent
+	// at sent: refused itself where there is no other.
+	replace(ctx context.Context, refused Token, sent time.Time) (Token, error)
 }
 
 func (t Token) current(context.Context) (Token, error) { return t, nil }
@@ -113,10 +120,9 @@ func (s *SignIn) current(ctx context.Context) (Token, error) {
 	return s.join(ctx)
 }
 
-// renew is the token to repeat a call with after OpenBao refused refused, which the call sent at
-// sent: the one that has already replaced it, or a new sign-in's, which concurrent callers share. A
-// sign-in that failed while the call was on its way is the call's too.
-func (s *SignIn) renew(ctx context.Context, refused Token, sent time.Time) (Token, error) {
+// replace is the token that has already replaced refused, or a new sign-in's, which concurrent
+// callers share. A sign-in that failed while the call was on its way is the call's too.
+func (s *SignIn) replace(ctx context.Context, refused Token, sent time.Time) (Token, error) {
 	s.mu.Lock()
 	if tok := s.tok; tok.p != refused.p {
 		s.mu.Unlock()
