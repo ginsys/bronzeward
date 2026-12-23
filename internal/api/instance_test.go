@@ -715,7 +715,14 @@ func TestReplicaTakeoverWaitsForTheRegistration(t *testing.T) {
 	select {
 	case a = <-built:
 	case <-time.After(10 * time.Second):
-		stopping(<-built, stop) // the end of life releases a New that waits
+		// Either releases a New that waits: the end of life, or the insert it waits for.
+		stop()
+		_ = tx.Rollback()
+		select {
+		case a = <-built:
+			stopping(a, stop)
+		case <-time.After(10 * time.Second):
+		}
 		t.Fatal("New waited for the registration")
 	}
 	defer stopping(a, stop)
@@ -781,8 +788,9 @@ func TestReplicaRenewalDatesFromItsOneReading(t *testing.T) {
 	if lapsed {
 		t.Fatal("a registration read while live is answered as lapsed")
 	}
-	if n := count(t, xe.db, `SELECT count(*) FROM instance WHERE id = $1 AND expires_at - lease < $2`, a.d.owner.ID, expiry); n != 1 {
-		t.Fatal("renewed as unbroken from a time after it had expired")
+	if n := count(t, xe.db, `SELECT count(*) FROM instance WHERE id = $1 AND expires_at > $2 AND expires_at - lease < $2`,
+		a.d.owner.ID, expiry); n != 1 {
+		t.Fatal("not extended, or extended as unbroken from a time after it had expired")
 	}
 }
 
