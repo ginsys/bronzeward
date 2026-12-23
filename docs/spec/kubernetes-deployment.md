@@ -688,9 +688,7 @@ kubectl -n bronzeward exec -it bronzeward-openbao-0 -- sh
 bao operator init -key-shares=1 -key-threshold=1   # store the unseal key and root token elsewhere
 bao operator unseal                                # asks for the unseal key; again after every restart
 read -r -s BAO_TOKEN && export BAO_TOKEN           # paste the root token; it is written nowhere
-sh /setup/setup.sh
-bao token revoke -self
-unset BAO_TOKEN
+sh /setup/setup.sh && bao token revoke -self && unset BAO_TOKEN   # kept if the script fails
 ```
 
 One key share is what the design's evidence covers (§7.8 item 4).

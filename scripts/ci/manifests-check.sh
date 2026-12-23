@@ -50,9 +50,10 @@ for dir in "${dirs[@]}"; do
   [ -f "$dir/kustomization.yaml" ] || fail "$rel has no kustomization.yaml"
   # A file its kustomization does not name is applied by nobody and checked by nothing. Read the
   # parsed lists: a commented-out line names nothing.
-  named=$(python3 -c 'import sys, yaml
+  named=$(python3 -c 'import os, sys, yaml
 k = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))
-print(*k.get("resources", []), *(p["path"] for p in k.get("patches", []) if "path" in p), sep="\n")' \
+paths = [*k.get("resources", []), *(p["path"] for p in k.get("patches", []) if "path" in p)]
+print(*map(os.path.normpath, paths), sep="\n")' \
     "$dir/kustomization.yaml") || fail "$rel/kustomization.yaml cannot be read"
   for file in "$dir"/*.yaml; do
     [ -e "$file" ] || continue

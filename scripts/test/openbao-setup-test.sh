@@ -137,7 +137,7 @@ is "the waiting run completes after the unseal" "$rc" 0
 
 rc=0
 as "$root" "" token lookup >"$tmp/lookup.log" 2>&1 || rc=$?
-expect "the root token is revoked" says "$rc" "$tmp/lookup.log" "permission denied"
+expect "the root token is revoked" says "$rc" "$tmp/lookup.log" "Code: 403"
 # The refusal is the token's: OpenBao still answers.
 expect "OpenBao still answers" in_bao bao status
 
@@ -224,20 +224,22 @@ by_hand() { # [-e NAME=VALUE]...
   [ "$rc" -eq 0 ] || cat "$tmp/hand.log" >&2
 }
 versions() {
-  local key
+  local key version
   for key in artifact baseline digest staging; do
-    as "$inspector" bronzeward read -field=latest_version "transit/keys/bw-$key"
-    echo
-  done | tr -s '\n' ' '
+    version=$(as "$inspector" bronzeward read -field=latest_version "transit/keys/bw-$key") || return 1
+    printf '%s ' "$version"
+  done
 }
 roles() { as "$inspector" bronzeward list -format=json auth/kubernetes/role | json '" ".join(sorted(v))'; }
-before=$(versions)
+before=$(versions) || die "cannot read the key versions"
+is "four keys, one version each" "$before" "1 1 1 1 "
 by_hand
 by_hand -e BW_REPORT=true
 rc=0
 as "$inspector" "" token lookup >/dev/null 2>&1 || rc=$?
 is "by hand the token is kept" "$rc" 0
-is "a repeat adds no key version" "$(versions)" "$before"
+after=$(versions) || die "cannot read the key versions"
+is "a repeat adds no key version" "$after" "$before"
 is "report: true adds its role" \
   "$(as "$inspector" bronzeward read -field=token_policies auth/kubernetes/role/bw-orphan-report)" "[bw-orphan-report]"
 by_hand -e BW_SIGNER=false -e BW_PRESENCE=false
@@ -255,17 +257,26 @@ refused() { # <case> <text the output holds> [-e NAME=VALUE]...
 refused "a value that is no boolean is refused" BW_SIGNER -e BW_SIGNER=yes
 refused "every namespace is refused" "one Kubernetes namespace" -e 'BW_KUBERNETES_NAMESPACE=*'
 refused "a list of namespaces is refused" "one Kubernetes namespace" -e BW_KUBERNETES_NAMESPACE=bronzeward,other
+refused "a namespace no cluster can have is refused" "one Kubernetes namespace" -e BW_KUBERNETES_NAMESPACE=bronzeward-
 refused "one name for two keys is refused" "four different names" -e BW_KEY_STAGING=bw-baseline
+refused "a key name with a space is refused" "no Transit key name" -e "BW_KEY_STAGING=bw staging"
+refused "a key name with a pattern is refused" "no Transit key name" -e 'BW_KEY_STAGING=bw-[s]taging'
 as "$inspector" bronzeward write transit/keys/bw-derived derived=true >/dev/null
 refused "a derived key is refused" "cannot use it" -e BW_KEY_STAGING=bw-derived
+as "$inspector" bronzeward write transit/keys/bw-signs type=ed25519 >/dev/null
+refused "a key that cannot encrypt is refused" "cannot use it" -e BW_KEY_STAGING=bw-signs
 refused "an OpenBao that does not answer is not a refused token" "could not look up the token" \
   -e BAO_ADDR=https://127.0.0.1:1 -e BAO_MAX_RETRIES=0
 
 # The operator page's backup command: the snapshot comes out on standard output.
+rc=0
 printf '%s\n' "$inspector" | docker exec -i "$name" sh -c \
   'read -r BAO_TOKEN && export BAO_TOKEN && bao operator raft snapshot save /openbao/data/backup.snap >&2 && cat /openbao/data/backup.snap && rm /openbao/data/backup.snap' \
-  >"$tmp/openbao.snap" 2>"$tmp/snapshot.log" || cat "$tmp/snapshot.log" >&2
-expect "the backup command gives a snapshot" gzip -t "$tmp/openbao.snap"
+  >"$tmp/openbao.snap" 2>"$tmp/snapshot.log" || rc=$?
+is "the backup command succeeds" "$rc" 0
+[ "$rc" -eq 0 ] || cat "$tmp/snapshot.log" >&2
+tar -tzf "$tmp/openbao.snap" >"$tmp/snapshot.list" 2>&1 || true
+expect "and gives a Raft snapshot" grep -qx state.bin "$tmp/snapshot.list"
 expect "and leaves no file behind" in_bao test ! -e /openbao/data/backup.snap
 
 docker logs "$name" >"$tmp/server.log" 2>&1

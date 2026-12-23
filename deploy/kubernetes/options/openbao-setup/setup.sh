@@ -36,12 +36,23 @@ boolean() { # <name> <value>
 dir=$(dirname "$0")
 [ -n "${BW_KUBERNETES_NAMESPACE:-}" ] || die "BW_KUBERNETES_NAMESPACE is not set: the namespace of ServiceAccount bronzeward"
 # One namespace: a role would read * or a list as more than one.
+one_namespace="BW_KUBERNETES_NAMESPACE is '$BW_KUBERNETES_NAMESPACE': want the name of one Kubernetes namespace"
 case $BW_KUBERNETES_NAMESPACE in
-*[!a-z0-9-]*) die "BW_KUBERNETES_NAMESPACE is '$BW_KUBERNETES_NAMESPACE': want the name of one Kubernetes namespace" ;;
+*[!a-z0-9-]* | -* | *-) die "$one_namespace" ;;
 esac
-keys="${BW_KEY_BASELINE:-bw-baseline} ${BW_KEY_STAGING:-bw-staging} ${BW_KEY_DIGEST:-bw-digest} ${BW_KEY_ARTIFACT:-bw-artifact}"
-# shellcheck disable=SC2086 # key names hold no space
-[ -z "$(printf '%s\n' $keys | sort | uniq -d)" ] || die "the four Transit keys need four different names: $keys"
+[ "${#BW_KUBERNETES_NAMESPACE}" -le 63 ] || die "$one_namespace"
+# Four different names, each one that holds no space and no pattern character.
+keys=
+for key in "${BW_KEY_BASELINE:-bw-baseline}" "${BW_KEY_STAGING:-bw-staging}" \
+  "${BW_KEY_DIGEST:-bw-digest}" "${BW_KEY_ARTIFACT:-bw-artifact}"; do
+  case $key in
+  . | .. | *[!A-Za-z0-9_.-]*) die "'$key' is no Transit key name: letters, digits, '_', '.' and '-' only" ;;
+  esac
+  case " $keys " in
+  *" $key "*) die "the four Transit keys need four different names: $key is there twice" ;;
+  esac
+  keys="$keys $key"
+done
 namespace=${BW_BAO_NAMESPACE-bronzeward}
 mount=${BW_AUTH_MOUNT:-kubernetes}
 audience=${BW_AUDIENCE:-bronzeward-openbao}
@@ -78,8 +89,9 @@ fi
 unset BAO_NAMESPACE
 if ! answer=$(bao token lookup 2>&1); then
   printf '%s\n' "$answer" >&2
+  # OpenBao's own refusal: "permission denied" alone is also what an unreadable CA file gives.
   case $answer in
-  *'permission denied'*) die "the token is refused: setup already finished (set setup: manual), or the token is wrong" ;;
+  *'Code: 403'*) die "the token is refused: setup already finished (set setup: manual), or the token is wrong" ;;
   *) die "could not look up the token: run again when OpenBao answers" ;;
   esac
 fi
@@ -115,8 +127,9 @@ esac
 for key in $keys; do
   bao read "transit/keys/$key" >/dev/null 2>&1 || bao write -f "transit/keys/$key" >/dev/null
   # A derived key wants a context Bronzeward never sends; never replace a key, it may hold data.
-  if [ "$(bao read -field=derived "transit/keys/$key")" != false ] ||
-    [ "$(bao read -field=supports_encryption "transit/keys/$key")" != true ]; then
+  derived=$(bao read -field=derived "transit/keys/$key") || die "could not read transit/keys/$key"
+  encrypts=$(bao read -field=supports_encryption "transit/keys/$key") || die "could not read transit/keys/$key"
+  if [ "$derived" != false ] || [ "$encrypts" != true ]; then
     die "transit/keys/$key is derived or cannot encrypt, so Bronzeward cannot use it; it is left as it is"
   fi
 done
@@ -158,7 +171,7 @@ if [ -n "${BW_ROOT_TOKEN_FILE:-}" ]; then
     die "the root token still works after its revocation: revoke it by hand"
   fi
   case $answer in
-  *'permission denied'*) ;;
+  *'Code: 403'*) ;;
   *)
     printf '%s\n' "$answer" >&2
     die "could not confirm that the root token is revoked"
