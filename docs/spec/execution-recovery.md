@@ -639,20 +639,77 @@ attempt and send; the rows do not show that either half alone suffices
 (DS §4.2), so both are required. Concurrent takeovers of one generation elect
 exactly one winner (DB §4.4 row 015, PostgreSQL).
 
-The controller takes over, at its start, every non-terminal operation owned by
-another instance, and `admin` may request a takeover explicitly; no
-timer or lease takes an operation over **(choice §10.7)**. A takeover sends
-nothing and never classifies an outcome: it only stops the old owner from
-recording further attempts.
+A controller instance takes over every non-terminal `apply-config` operation
+whose owner is **lapsed**, in every pass of its executor loop: at its start,
+after each approval's wake and every `ingestion.heartbeat`. `admin` may request
+a takeover explicitly, of a lapsed owner or a live one, and recovery-mode entry
+takes over every non-terminal operation regardless (§7.2) **(choice §10.7)**.
+The automatic takeover never takes an operation from a live owner, so another
+instance's start or restart moves nothing. A takeover sends nothing and never
+classifies an outcome: it only stops the old owner from recording further
+attempts.
+
+**Registration and lapse.** A process that runs an executor registers its owner
+identity before its executor loop starts, and renews the registration every
+`ingestion.heartbeat` on a schedule of its own, never from the executor loop,
+which a send can hold until its transport deadline. Registration and renewal
+set the row's expiry to the database's time plus that process's
+`ingestion.lease`
+([persistence and API §5.1](persistence-api.md#51-fences-and-claims)). An owner
+is lapsed when that expiry has passed, or it has no registration. Only the
+database's clock is read and each row carries its own expiry, so instances
+need not agree on clocks or timer values for a takeover to be safe.
+
+**No registration means not running.** This contract requires every binary,
+from the release that adds registrations on, to register and renew, and the
+upgrade into that release to stop every server before a new one starts, so that
+no earlier binary runs beside a registering one. A later contract that lets two
+releases serve at once
+([ginsys/bronzeward#1598](https://github.com/ginsys/bronzeward/issues/1598))
+therefore starts from a release that registers: the range of schemas its two
+binaries share holds the registrations on both sides. One process runs no
+executor and can still own operations: the recovery start, which owns what its
+entry took over (§7.2). It registers nothing, so the instances started after it
+take those operations over.
+
+**Grace.** The automatic takeover takes nothing until the instance's own
+registration has been live without a break for one `ingestion.lease`. A renewal
+that finds its registration lapsed starts that period again. Without this,
+after a database outage longer than the lease, when every registration reads
+lapsed, the first instance to renew would take the others' operations. The cost
+is that a restarted process takes over its predecessor's operations within one
+lease and one heartbeat of its start, where the two have the same timer values,
+not at once.
+
+**A lapsed owner that is still running** is stopped by the fence, not by the
+lapse rule, which decides only when a takeover starts:
+
+| Its next write | Result |
+| --- | --- |
+| An attempt of an operation taken over | refused by comparison 7 (§3.3); nothing is sent |
+| The response of a request it had already sent | recorded, and accounts for the attempt; the operation stays with its new owner and moves only as a late response may (§4) |
+| Its own classification or state change of an operation taken over | refused: every owner transition is conditional on the owner token |
+| A new commitment | admitted under §3.2; if the owner is still lapsed when another instance looks, that operation is taken over, and with no attempt recorded it is classified safe to retry |
+| Renewal | live again; it keeps what was not taken over, and takes nothing over for one lease |
 
 The fence bounds only work not yet recorded. It cannot stop a request already
 sent, or one sent by anything that bypasses the database, direct `talosctl`
 included. A database fence is not a Talos fence (DS §7; design §12.5). A
 restore rewinds generations, so the fence alone does not survive one (§7.1).
 
-Alternatives E4 names and neither built nor measured: an expiring lease, an
-advisory lock held for the executor's lifetime, and a Talos-side
-compare-and-apply (DS §8).
+Alternatives E4 names and neither built nor measured: an expiring lease as the
+ownership mechanism, an advisory lock held for the executor's lifetime, and a
+Talos-side compare-and-apply (DS §8). The registration above expires, but it
+fences nothing.
+
+Registration, lapse, grace and the automatic takeover are accepted and **not yet
+implemented**
+([ginsys/bronzeward#1597](https://github.com/ginsys/bronzeward/issues/1597)).
+The server today takes over, once at its start, every non-terminal operation
+another process owns, live or not, and registers nothing, so only one instance
+can run safely. The acceptance plan's
+[S6](acceptance-plan.md#s6-interruption-executor-loss-uncertain-send-takeover),
+where instance B takes over at its start, ran under that rule.
 
 ### 3.5 Talos client and route
 
@@ -1125,7 +1182,8 @@ digest while no operation on that machine is `committed`, `sending`,
   that operation's classification (§5).
 
 The controller observes each managed machine periodically (purpose `drift`),
-every configured drift interval **(choice §10.36)**. A mismatch in a `drift` observation, in a
+every configured drift interval, once for the installation however many
+instances run **(choice §10.36)**. A mismatch in a `drift` observation, in a
 `restoration` observation after a restore (§7.3 step 4), or in the `evidence`
 observation of a commitment that comparison 3 refused on its digest (§3.2),
 opens a **drift record** on the machine's
@@ -1944,6 +2002,7 @@ E4 proved and the selected policies:
 | Assignment change refused while the scope is held (invariant 9) | **unsupported**: not exercised | none |
 | Scope gate (comparison 6) under a freeze or recovery mode | **unsupported**: in the prototype's code, exercised by no row | DS §7 |
 | Takeover at controller start | **unsupported**: E4's takeovers were harness commands | DS §2.1 |
+| Takeover of a lapsed owner by a running instance (§3.4) | **unsupported**: not built or measured | — |
 | Safe retry against `failed` on a pre-dispatch observation (§5) | **unsupported**: a harness flag in E4 | DS §2.1 |
 | Identity revocation, including its refusal of retries | **unsupported**: not measured | design §13.7 item 4 |
 | Observation ordering under concurrent writers | **unsupported**: prototype basis unsound; this contract's read-start basis (§4.1) is not yet evidenced | DS §7 |
@@ -1984,7 +2043,18 @@ fail:
   that `Applied` changes, with the controls that a `null` or absent `nodeName` on
   either side and the machine's own `Applied` are not refused, and the unlocked
   control showing the race with an adoption record on the other machine (§3.2);
-- takeover at controller start of every operation another instance owns;
+- takeover of a lapsed owner (§3.4), with two instances on one database: B
+  starts and restarts while A holds an apply with its send blocked, takes
+  nothing, and A completes it; A stops renewing mid-send, B takes over only
+  once A has lapsed and B's own grace has passed, and the operation ends
+  `unresolved` with its attempt unaccounted; A stops after commitment and
+  before the attempt, and B takes over, classifies it safe to retry and sends
+  once; A lapses and keeps running, its attempt is refused with nothing sent
+  and its late response is recorded and accounted; A renews before B's takeover
+  commits, and the takeover is refused; after a database outage longer than the
+  lease no live instance is taken over; one approval seen by both creates one
+  operation, one send and no refusal entry; and two drift loops observe one
+  machine once per interval (choice §10.36);
 - the §5 precedence: a retry admitted only with attempts left, a passing
   approval, an open gate and no definitive rejection, and `failed` otherwise;
 - identity revocation before commitment, after it with no attempt, and after an
@@ -2194,9 +2264,30 @@ conservative option; those that do not say so. Each is marked in place as
    choice §17.19. Alternative:
    let an approval already used by an attempt stay valid for that operation's
    bounded retries, unless the approval itself is revoked.
-7. **Takeover at controller start and on `admin` request only; no
-   timer** (§3.4). Alternative: a lease that expires into takeover, which E4
-   did not build and which cannot stop a sent request either.
+7. **Any running instance takes over a lapsed owner's operations; `admin` may
+   take over at any time** (§3.4). An owner is lapsed once its registration's
+   renewals stop. With several instances, a takeover at each start of every
+   other owner's operations would move a live instance's running applies to
+   `unresolved` at every restart or scale-up; and a takeover at start alone,
+   restricted to lapsed owners, would leave a dead instance's applies with it
+   while the others keep running, and would miss a process restarted within one
+   lease. This replaces the earlier choice, takeover at controller start and on
+   `admin` request only with no timer, whose rejected alternative was a lease
+   that expires into takeover: E4 did not build one, and no lease can stop a
+   sent request. Both remain true. The timer is safe because it decides only
+   when a takeover starts. The takeover fence decides what the old owner may
+   still do: it records no further attempt, the takeover sends and classifies
+   nothing, and a sent request stays unaccounted until its late response or an
+   `admin` decision (§5.2), so the timer adds no way to send. Agent decision,
+   2026-12-23
+   ([ginsys/bronzeward#1597](https://github.com/ginsys/bronzeward/issues/1597)).
+   Alternatives: one active executor elected by a Kubernetes lease, which binds
+   the server to Kubernetes, still expires on a timer and needs the same fence,
+   while the other instances execute nothing; a separate work queue for applies,
+   which records a second time what the database already holds (approved plans,
+   claimed by commitment) and still needs a liveness rule for a claimed item;
+   and a lease on each operation, as publish jobs have, to be renewed by a loop
+   that one send can hold past it. None of these was built or measured.
 8. **Machinery Talos client in process, conditional on re-running DS rows; the
    fallback under the same condition** (§3.5). Chosen to keep the decrypted
    artifact in one process, not as the most conservative option: neither the
@@ -2543,20 +2634,32 @@ conservative option; those that do not say so. Each is marked in place as
     a separate alert table or notifier, a delivery surface no PoC acceptance
     row asks for; one entry kind per change, which triples the kinds a
     timeline reader must know.
-36. **The drift interval is one configured period** (§6.1). Every controller
-    with an executor runs a drift loop: one interval after it starts and every
-    `execution.driftInterval` after that (default 5 minutes, at least 1
-    second), it takes a plan-less `drift` observation of each machine that has
-    an `Applied`, whose scope no operation holds and that recovery mode leaves
-    open, as the adoption loop reads that scope. The transaction recording the
-    observation applies §6.1 and §6.5 to it. The loop skips the machines whose
-    observation the basis rules would exclude anyway, and a pass does not run
-    at startup, so a restart reads no machine sooner than an interval later. A
-    failed read is logged and retried at the next pass. Agent decision,
-    2026-10-15 (ginsys/bronzeward#27). Alternatives: a per-machine schedule
-    spreading the reads, which the PoC's machine count does not need; a pass
-    at startup, which would read every machine on each restart of a fixture
-    run.
+36. **The drift interval is one configured period, and a machine is observed at
+    most once in it for the installation** (§6.1). Every controller with an
+    executor runs a drift loop. It takes a plan-less `drift` observation of
+    each machine that has an `Applied`, whose scope no operation holds and that
+    recovery mode leaves open, as the adoption loop reads that scope. Before
+    observing a machine it claims it with one conditional write of the
+    machine's next drift time, `execution.driftInterval` (default 5 minutes, at
+    least 1 second) ahead on the database's clock, and only the instance whose
+    write changed the row observes
+    ([persistence and API §5.1](persistence-api.md#51-fences-and-claims)). The
+    loop first looks one interval after it starts, then every
+    `ingestion.heartbeat` or `execution.driftInterval`, whichever is shorter, so
+    that instances whose timers are offset do not stretch the period. The
+    transaction recording the observation applies §6.1 and §6.5 to it. The
+    loop skips the machines whose observation the basis rules would exclude
+    anyway, and no pass runs at startup, so a restart reads no machine sooner
+    than an interval later. A failed read is logged, and the machine is due
+    again at its next drift time. Agent decision, 2026-10-15
+    (ginsys/bronzeward#27), the claim added 2026-12-23
+    (ginsys/bronzeward#1597). Alternatives: a per-machine schedule spreading
+    the reads, which the PoC's machine count did not need; a pass at startup,
+    which would read every machine on each restart of a fixture run; one
+    elected instance observing every machine, which leaves the others idle and
+    lets one unanswering machine delay all of them. The claim is accepted and
+    not yet implemented: today every instance observes every machine each
+    interval.
 37. **A drift adoption is an ingestion of kind `drift-adoption` that needs an
     open drift record** (§6.3 step 1). `POST /ingestions` takes `"kind":
     "drift-adoption"` with `"source": "machine"` only, since the configuration
