@@ -6870,9 +6870,11 @@ require exactly the binary's migrations.
    newer schema which admits its program (rule 7) changes nothing and
    succeeds.
 2. `serve`, and every other command run on the server host that uses the
-   database, refuses unless the schema admits its program (rule 7). An older
-   schema, a floor above the program and an edited migration are each refused
-   with a message naming the versions.
+   database except `migrate`, refuses unless the schema admits its program
+   (rule 7). An older schema, a floor above the program and an edited migration
+   are each refused with a message naming the versions. `migrate` runs on an
+   empty or older schema, which is what it is for; it still refuses a floor
+   above its program, an edited migration and a skipped release (rule 9).
 3. A migration touches no provider and dispatches nothing.
 4. A migration never rewrites existing rows of an immutable table and removes
    no column or table of an immutable record. It waits for a table lock no

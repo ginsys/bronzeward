@@ -56,8 +56,10 @@ release that brings that stops every server. The rules are
 2. Replace the servers one at a time. Each new server runs `migrate`, then `serve`. A database lock
    makes each migration run once, however many start together.
 3. Go one release at a time.
-4. Upgrade the CLI after the servers. A console page that was open keeps working; a page loaded
-   during the update can reload once.
+4. Upgrade the CLI after the servers. A console page that was open keeps working. While servers
+   of both releases serve, loading the console can fail: the page tries again a few times, then
+   shows an error. It loads once the previous release's servers have stopped. Replace servers one
+   at a time (Kubernetes `maxSurge: 1`, `maxUnavailable: 0`), so this lasts only for the rollout.
 
 To go back one release, start the previous release's servers the same way. No restore is needed, and
 nothing written is lost, also when the new release removed something. Do not restore a backup to

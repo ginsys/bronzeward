@@ -820,8 +820,12 @@ Built in both clients; item 2's rule over every other enumeration was not traced
    3. Each release's web files include the previous release's hashed assets, so a page that is
       already open can load them from a newer server. A path under `assets/` that has no file
       answers `404`, never `index.html`.
-   4. A page that fails to load one of its own files reloads. A load during the update can show
-      this as one extra reload. No gateway session affinity is required.
+   4. No gateway session affinity is required. So while servers of both releases serve, a load can
+      fail: the page may come from one server and a file of it from the other. A page that fails to
+      load one of its own files reloads after a delay, a bounded number of times, and then shows an
+      error. It loads once no server of the previous release serves. A page of the previous release
+      that was already open keeps working (item 3). With the servers replaced one at a time
+      (Kubernetes `maxSurge: 1`, `maxUnavailable: 0`), this window lasts as long as the rollout.
 
    **Not built** ([ginsys/bronzeward#1598](https://github.com/ginsys/bronzeward/issues/1598)).
 
