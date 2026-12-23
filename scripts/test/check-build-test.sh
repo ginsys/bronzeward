@@ -94,6 +94,30 @@ pack "$a"
 resum
 expect 1 "a darwin/arm64 client stamped with a longer version" "darwin_arm64.tar.gz: the binary holds no version"
 
+webdir=bronzeward-web_$v
+repack() { tar -czf "$work/d/$web" -C "$work/x" "$webdir" && resum; }
+
+fresh
+unpack "$web" "$work/x"
+rm "$work/x/$webdir/web-assets.txt"
+repack
+expect 1 "a web tarball without its own asset list" "holds no web-assets.txt"
+
+# A file the list does not name is one carried from the previous release.
+fresh
+unpack "$web" "$work/x"
+echo old >"$work/x/$webdir/dist/assets/planted-old.js"
+rm -f "$work/x/$webdir/THIRD_PARTY_NOTICES.previous.txt"
+repack
+expect 1 "a carried file without its notices" "without THIRD_PARTY_NOTICES.previous.txt"
+
+fresh
+unpack "$web" "$work/x"
+(cd "$work/x/$webdir/dist" && find assets -type f) >"$work/x/$webdir/web-assets.txt"
+echo notices >"$work/x/$webdir/THIRD_PARTY_NOTICES.previous.txt"
+repack
+expect 1 "previous notices with nothing carried" "and no previous release's file"
+
 fresh
 EXPECT_REVISION=0000000000000000000000000000000000000000 expect 1 "another revision" "vcs.revision is not"
 

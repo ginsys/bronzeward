@@ -46,6 +46,10 @@ tar -xzf "$archives/bronzeward-web_$v.tar.gz" -C "$context/unpacked"
 web=$context/unpacked/bronzeward-web_$v
 mkdir -p "$context/web"
 cp -R "$web/dist" "$web/LICENSE" "$context/web/"
+# Present when the console carries the previous release's files (previous-assets.sh).
+if [ -f "$web/THIRD_PARTY_NOTICES.previous.txt" ]; then
+	cp "$web/THIRD_PARTY_NOTICES.previous.txt" "$context/web/"
+fi
 python3 scripts/release/render-caddy.py --pod "$web/headers.json" >"$context/web/Caddyfile"
 cp packaging/web-entrypoint.sh "$context/web/"
 docker buildx create --name "$builder" --driver docker-container --driver-opt "image=$buildkit" >/dev/null

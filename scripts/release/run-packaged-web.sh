@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run the web client's real-browser cases on the release's own web bundle (ginsys/bronzeward#405, the negative cases of
-# ginsys/bronzeward#262 acceptance 3): TLS-02 and TLS-03's read case (web/e2e/tls.e2e.ts) and the footer case
-# (web/e2e/packaged.e2e.ts), with the page served by the pinned Caddy image from the bundle's own Caddyfile and dist/
+# ginsys/bronzeward#262 acceptance 3): TLS-02 and TLS-03's read case (web/e2e/tls.e2e.ts), the footer case
+# (web/e2e/packaged.e2e.ts) and a page's reload for a missing file (web/e2e/boot.e2e.ts), with the page served by the pinned Caddy image from the bundle's own Caddyfile and dist/
 # (BW_PACKAGED_WEB, web/e2e/wdio.conf.ts), and bin/webhost -redirect-api as the API stand-in behind it. The bundle is
 # <dir>/bronzeward-web_<version>.tar.gz, where <version> is BW_EXPECT_VERSION without its leading v (the name
 # scripts/release/web-package.sh writes). BW_BROWSERS picks the browsers, as for `mise run browser`. Needs Docker. Two things
@@ -25,7 +25,7 @@ tar -xzf "$archive" -C "$work"
 [ -f "$work/$name/Caddyfile" ] || { echo "run-packaged-web: $archive holds no $name/Caddyfile" >&2; exit 1; }
 
 export BW_PACKAGED_WEB=$work/$name
-BW_SPECS=tls,packaged mise run browser
+BW_SPECS=tls,packaged,boot mise run browser
 
 # The planted defect: a version the bundle was not built at must fail the footer case.
 # NO_COLOR keeps the assertion's diff plain; the escapes are stripped below as well, for a runner that colours anyway.

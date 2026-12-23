@@ -834,8 +834,11 @@ Built in both clients; item 2's rule over every other enumeration was not traced
       (Kubernetes `maxSurge: 1`, `maxUnavailable: 0`), this window lasts as long as the rollout.
 
    **Not built** ([ginsys/bronzeward#1598](https://github.com/ginsys/bronzeward/issues/1598)),
-   except item 1's minimum revision: the release workflow refuses a release whose command line or
-   console declares one above the previous release's.
+   except item 1's minimum revision, which the release workflow refuses to raise above the previous
+   release's, and items 3 and 4 (`scripts/release/previous-assets.sh`, the web archive's `Caddyfile`,
+   `web/public/boot.js`). Item 4's reload covers the files a page loads as it starts; a schema file
+   loaded later that is missing leaves the page as it is, and the form says so
+   (`web/src/talos-schema.ts`).
 
 ## 8. Request handling
 
@@ -2526,8 +2529,8 @@ package ships the static files and the response headers the static host must sen
 
 The two header lists below stay **Proposed**: they bind the static host of D1 (a), which is
 packaging, and this tree only ships their values (`web/headers.json:2-6`, rendered by
-`scripts/release/web-package.sh:20`) and sends them from its test host
-(`fixtures/webhost/main.go:116-118`). The rest of this section is built in the web client, with
+`scripts/release/web-package.sh:29`) and sends them from its test host
+(`fixtures/webhost/main.go:117-119`). The rest of this section is built in the web client, with
 sources after each paragraph. The static host sends, on every page:
 
 - `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self';
@@ -2544,7 +2547,8 @@ remote error reporting. Every value from the API, configuration documents includ
 as text, never as HTML; a YAML or diff view that highlights syntax builds its nodes from escaped
 text. These limit, but cannot remove, the risk that an injected script uses the in-memory token:
 any script running in the page can call the API as the operator. (Built in the web client:
-`web/index.html:8` loads only `/src/main.tsx`; a search of `web/src` and `web/index.html` outside
+`web/index.html:8-9` loads only `/boot.js` (`web/public/boot.js`, §7 item 6.4) and `/src/main.tsx`;
+a search of `web/src` and `web/index.html` outside
 tests for `https?://` finds a documentation link (`web/src/recovery.tsx:95`), the icon attribution comment
 (`web/src/icons.tsx:1`) and URL-shape strings,
 and a search for `sentry|analytics|telemetry|onerror|unhandledrejection|sendBeacon|EventSource|WebSocket`

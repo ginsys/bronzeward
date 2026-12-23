@@ -22,6 +22,14 @@ A release's `bronzeward-web_<version>.tar.gz` holds:
 | `Caddyfile` | The reference configuration, rendered from `headers.json`. Render it again rather than edit it. |
 | `bronzeward-client.example.json` | The client-configuration file to copy and fill in (below). |
 | `LICENSE`, `THIRD_PARTY_NOTICES.txt` | The licence (Apache-2.0) and the notices of what the files include. |
+| `web-assets.txt` | The files of `dist/assets/` this release built. |
+| `THIRD_PARTY_NOTICES.previous.txt` | The notices of the files carried from the previous release. Present only when `dist/` holds some. |
+
+`dist/assets/` also holds the previous release's files, so that a page of that release that is
+already open can load them from this one
+([client contracts §7](../../spec/client-contracts.md#7-compatibility-and-versioning) item 6).
+They are taken from that release's published archive. Serve the whole `dist/`, not a mix of two
+archives.
 
 No release is published yet. To build the same archive from a checkout, run
 `BW_VERSION=v0.0.0-dev mise run package`, which writes it to `dist/`.
@@ -56,9 +64,9 @@ missing origin makes the browser refuse sign-in or sign-out under the page's `co
 `mise run hosting` serves a built archive through this `Caddyfile` in the pinned image
 ([`scripts/test/hosting-test.py`](../../../scripts/test/hosting-test.py)). It checks every page's
 headers against `headers.json`, with and without a `Range` header. It checks that `/livez` and
-`/api/v1/` reach the server, and that a client route or a missing file answers with the
-application. A deployment that runs another Caddy release, or edits the
-file, runs a configuration this repository has not tested.
+`/api/v1/` reach the server, that a client route or a missing file answers with the application,
+and that a missing file under `/assets/` answers `404`. A deployment that runs another Caddy
+release, or edits the file, runs a configuration this repository has not tested.
 
 ## Container images
 
@@ -72,8 +80,9 @@ published yet, so no image is either.
 | `ghcr.io/ginsys/bronzeward` | The server, as `/bronzeward`, on a minimal base with CA certificates. |
 | `ghcr.io/ginsys/bronzeward-web` | Caddy, the web files and a `Caddyfile` for a pod that also runs the server. |
 
-Both run as user 65532 and hold `/LICENSE` and `/THIRD_PARTY_NOTICES.txt`. Both work with every
-capability dropped and a read-only root filesystem.
+Both run as user 65532 and hold `/LICENSE` and `/THIRD_PARTY_NOTICES.txt`. The web image also holds
+`/THIRD_PARTY_NOTICES.previous.txt` when its web files include the previous release's. Both work
+with every capability dropped and a read-only root filesystem.
 
 The web image's `Caddyfile` differs from the one above. It expects:
 
@@ -100,7 +109,8 @@ Any TLS terminator works if it does what the `Caddyfile` does:
    context with `--certificate-authority`, never by turning verification off. No option turns it
    off.
 2. Route `/api/v1/*` and `/livez` to the server, unchanged, and send nothing else there.
-3. Serve every other path from `dist/`, answering a path with no file with `dist/index.html`.
+3. Serve every other path from `dist/`, answering a path with no file with `dist/index.html`,
+   except under `/assets/`: there a path with no file is `404`, never the application.
 4. Send every header in `headers.json` on every response from the web files, with `{issuerOrigin}`
    and `{providerOrigins}` replaced as above. Serve whole files only: ignore a `Range` header, as the
    `Caddyfile` does, because Caddy sends a refused range's answer without these headers.

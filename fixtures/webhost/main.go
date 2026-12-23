@@ -1,7 +1,8 @@
 // Command webhost is the web client's test static host (client contracts §10.1, §10.2): it serves
 // the built web package with the response headers web/headers.json holds, proxies /api/v1/ and
-// /livez to the server, and answers every other path with the application. With -redirect-api it
-// answers every API request with a redirect to another origin instead (cases TLS-02 and TLS-03).
+// /livez to the server, and answers every other path with the application, but 404 for a file
+// missing under assets/. With -redirect-api it answers every API request with a redirect to another
+// origin instead (cases TLS-02 and TLS-03).
 // Never a deployment host: packaging renders the deployment's configuration from the same file.
 package main
 
@@ -124,6 +125,11 @@ func handler(c config) (http.Handler, error) {
 		if r.URL.Path == "/bronzeward-client.json" && c.clientConfig != "" {
 			f, err = os.Open(c.clientConfig)
 		} else if fi, serr := dist.Stat(name); name == "" || serr != nil || fi.IsDir() {
+			// A file of another release is missing, never the application (client contracts §7 item 6.3).
+			if strings.HasPrefix(name, "assets/") {
+				http.Error(w, "not found", http.StatusNotFound)
+				return
+			}
 			f, err = dist.Open("index.html") // every other path is the application (B3)
 		} else {
 			f, err = dist.Open(name)

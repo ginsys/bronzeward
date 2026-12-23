@@ -67,9 +67,9 @@ says() { # <name> <text>: the last run's output holds the text
     cat "$work/err" >&2
   fi
 }
-tagis() { # <name> <dir> <tag or nothing>
+tagis() { # <name> <dir> <tag or nothing> [<option>]
   local got
-  got=$(cd "$work/$2" && "$previous" 2>&1) || got="rc=$?: $got"
+  got=$(cd "$work/$2" && "$previous" ${4:+"$4"} 2>&1) || got="rc=$?: $got"
   if [ "$got" = "$3" ]; then
     pass=$((pass + 1))
   else
@@ -106,6 +106,13 @@ expect 0 "a run on the released commit" onhead
 repo next
 released next v0.1.0-alpha.1
 tagis "one release" next v0.1.0-alpha.1
+repo several
+tagis "no tag, all of them" several "" --all
+released several v0.1.0-alpha.1
+released several v0.1.0
+git -C "$work/several" tag v0.2.0
+tagis "two releases" several v0.1.0
+tagis "two releases, all of them, highest first" several $'v0.1.0\nv0.1.0-alpha.1' --all
 expect 1 "no new migration" next
 says "the refusal names n" "no migration was added since v0.1.0-alpha.1"
 expect 0 "no new migration, dry run" next 1

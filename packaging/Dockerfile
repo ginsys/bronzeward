@@ -29,7 +29,8 @@ COPY --from=caddy-plain /caddy /usr/bin/caddy
 COPY web/dist /srv/bronzeward
 COPY --chmod=0644 web/Caddyfile /etc/caddy/Caddyfile
 COPY --chmod=0755 web/web-entrypoint.sh /usr/local/bin/web-entrypoint
-COPY --chmod=0644 web/LICENSE web/THIRD_PARTY_NOTICES.txt /
+# The wildcard takes THIRD_PARTY_NOTICES.previous.txt too, where the context has one.
+COPY --chmod=0644 web/LICENSE web/THIRD_PARTY_NOTICES*.txt /
 USER 65532:65532
 EXPOSE 8443
 ENTRYPOINT ["/usr/local/bin/web-entrypoint"]
