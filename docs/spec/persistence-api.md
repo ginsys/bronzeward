@@ -252,7 +252,7 @@ statement.
 | DependencyMonitor | mutable singleton | the monitor's progress, last completed pass, last stall alert and last logged alert | [dependency monitor §5.1](dependency-monitor.md#51-records) |
 | Staging claim | mutable, fenced | state, owner, owner generation, lease, expiry, payload, and an encrypted claim's review: `pending` or `continued`, none when not requested (compilation §3.6), and, once continued, the principal that continued it (choice §17.41); an import's source, `document` or `machine`, none for a draft update (choice §17.41); for a draft entry route, the principal and idempotency key (§7.2) | compilation §3 |
 | MachineState | mutable, revisioned | Desired, Applied (with source), baseline revision; the next drift time, whose claim advances no revision (§5.1) | execution and recovery (Desired, Applied and Observed) |
-| Instance registration | mutable | a serving process's owner identity, when its registration expires and since when it has been live without a break; never deleted (§5.1; accepted, not yet implemented) | execution and recovery §3.4; this contract |
+| Instance registration | mutable | a serving process's owner identity, its lease and when its registration expires; never deleted (§5.1; accepted, not yet implemented) | execution and recovery §3.4; this contract |
 | Observation | immutable | purpose, read-start basis, machine revision, identity, assignment evidence, running version, configuration digest, health, or what could not be read | execution and recovery §4.1 |
 | Plan | immutable | the binding, creator and role | execution and recovery (plan binding) |
 | PlanState | mutable, revisioned | the plan's state (§8.1) with its reason, and its operation once committed | execution and recovery §2; §8.1 |
@@ -2798,37 +2798,37 @@ steps 1 and 5).
 
 **Instance registrations** (execution and recovery §3.4; accepted, not yet
 implemented). A serving process that runs an executor inserts one registration
-under its owner identity before its executor loop starts, live from that
-moment, and renews it every `ingestion.heartbeat`. Both times are
-`clock_timestamp()` read after the row's lock (rule 4), and the lease is the
-renewing process's own `ingestion.lease`:
+under its owner identity, with its own `ingestion.lease`, before its executor
+loop starts, and renews it every `ingestion.heartbeat`. The expiry is the lease
+added to `clock_timestamp()` read after the row's lock (rule 4):
 
 ```sql
 -- renewal, the row locked first
 SELECT FROM instance WHERE id = $me FOR UPDATE;
-UPDATE instance
-   SET live_since = CASE WHEN expires_at > clock_timestamp()
-                         THEN live_since ELSE clock_timestamp() END,
-       expires_at = clock_timestamp() + $lease
- WHERE id = $me;
+SELECT expires_at <= clock_timestamp() AS was_lapsed FROM instance WHERE id = $me;
+UPDATE instance SET expires_at = clock_timestamp() + lease WHERE id = $me;
 ```
 
-A renewal is not retried within itself; the next heartbeat tries again, as the
-claim heartbeat does. A registration is never deleted (choice §17.9), and
-grants no authority: every issuance of ownership still compares the epoch.
+A renewal is abandoned after one heartbeat and is not retried within itself;
+the next heartbeat tries again, as the claim heartbeat does. A registration is
+never deleted (choice §17.9), and grants no authority: every issuance of
+ownership still compares the epoch.
 
 An **automatic** takeover is the takeover above, with a test in the same
-transaction. After the machine and operation locks it takes its own
+transaction. For each other owner it finds lapsed, the loop keeps the expiry it
+read and the database time at which it first read it (execution and recovery
+§3.4). After the machine and operation locks the takeover takes its own
 registration and the owner's `FOR SHARE`, in id order:
 
 ```sql
-SELECT id, expires_at, live_since FROM instance
+SELECT id, expires_at, lease FROM instance
  WHERE id IN ($me, $owner) ORDER BY id FOR SHARE;
 ```
 
 It proceeds only where, at a time read after those locks, the taker's row is
-unexpired with `live_since` at least one of the taker's leases ago, and the
-owner has no row or an expired one. The row lock is what makes the test part of
+unexpired, and the owner either has no row, or has an expiry that has passed,
+equals the one the loop kept, and was first read at least the owner's `lease`
+ago. The row lock is what makes the test part of
 the write (rule 2): a renewal cannot commit between the test and the `UPDATE`,
 and one that committed first refuses the takeover. A takeover `admin` requests,
 and recovery-mode entry's, test no registration. An absent row cannot be
@@ -3843,7 +3843,8 @@ transaction, under the machine row and operation locks, records the operation
 transaction records it `cancelled` (`unresolved` → `cancelled`), which
 releases its scope. The owner holds no lease on the operation. An owner that
 stops before that keeps the operation until a takeover (T8): any running
-controller takes over once that owner's registration has lapsed, and `admin`
+controller takes over once it has found that owner's registration lapsed for
+one of the owner's leases, and `admin`
 may request a takeover at any time (execution and recovery §3.4; recovery-mode
 entry takes over too, its §7.2). The takeover records the operation
 `unresolved`, and a new owner that runs an executor performs the same
@@ -5312,12 +5313,23 @@ request body or answers one:
 A recovery start is ready before its entry commits, since it must be reachable
 to take the entry. The API listener is unchanged, its own `/livez` included,
 and serves no `/readyz`. The health listener is not part of `/api/v1`, so it
-moves no API revision. Readiness does not test OpenBao, the OIDC issuer or a
-Talos node, and it does not show that an executor loop is advancing.
+moves no API revision.
+
+**Start condition.** Where the binary signs in to OpenBao
+([ginsys/bronzeward#1596](https://github.com/ginsys/bronzeward/issues/1596)),
+`/readyz` also answers `503` until each identity has signed in once, and the
+server retries the sign-in without exiting. After that, a sealed OpenBao or a
+failed sign-in does not change readiness. With token files read at start, as
+today, there is no such condition. Beyond it, readiness does not test OpenBao,
+the OIDC issuer or a Talos node, and it does not show that an executor loop is
+advancing.
 
 Required verification: with the database unreachable, `/livez` answers `204`
 and `/readyz` `503`; with a schema the binary does not serve, `/readyz` answers
-`503`; and the health listener answers `404` to every path of `/api/v1`.
+`503`; where the binary signs in, `/readyz` answers `503` while one identity
+has not signed in, the process keeps running, and it stays `204` when OpenBao
+is sealed afterwards; and the health listener answers `404` to every path of
+`/api/v1`.
 Alternatives: probes on the API listener, which a loopback address puts out of
 reach; and `/readyz` on the API listener as well, which would add an
 unauthenticated route that reads the database to the address clients use.
