@@ -636,6 +636,25 @@ func TestReplicaIdleLockEndsAtTheDatabase(t *testing.T) {
 				op, row = dueFrom(t, b, &executorState{}), owner
 			}
 			b.d.timers.Heartbeat = 200 * time.Millisecond
+			// The release below bounds the wait loosely; the setting itself says how long.
+			tx, err := xe.db.Begin()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback() }()
+			var set string
+			if err := b.boundIdle(t.Context(), tx); err != nil {
+				t.Fatal(err)
+			}
+			if err := tx.QueryRow(`SELECT current_setting('idle_in_transaction_session_timeout')`).Scan(&set); err != nil {
+				t.Fatal(err)
+			}
+			if set != "200ms" {
+				t.Fatalf("a transaction may stay idle for %s, the heartbeat is 200ms", set)
+			}
+			if err := tx.Rollback(); err != nil {
+				t.Fatal(err)
+			}
 			release := sync.OnceFunc(func() { close(resume) })
 			defer release()
 			done := make(chan error, 1)
@@ -655,7 +674,7 @@ func TestReplicaIdleLockEndsAtTheDatabase(t *testing.T) {
 			// Fifteen heartbeats: room for a loaded host, none for a bound many times too long.
 			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 			defer cancel()
-			_, err := xe.db.ExecContext(ctx, `SELECT FROM instance WHERE id = $1 FOR UPDATE`, row)
+			_, err = xe.db.ExecContext(ctx, `SELECT FROM instance WHERE id = $1 FOR UPDATE`, row)
 			release()
 			if err != nil {
 				t.Fatalf("the lock of a process paused in its %s: %v", name, err)
@@ -674,8 +693,8 @@ func (xe *execEnv) handler(life context.Context, sg Signer, epoch string, recove
 		epoch, recovery, func() {}).(*API)
 }
 
-// ER §3.4: no operation is a process's before its registration exists, or another instance would
-// take it at once. New answers meanwhile, and refuses the takeover an admin asks of it.
+// ER §3.4: no apply-config operation is a process's before its registration exists, or another
+// instance would take it at once. New answers meanwhile, and refuses the takeover an admin asks of it.
 func TestReplicaTakeoverWaitsForTheRegistration(t *testing.T) {
 	t.Parallel()
 	xe := newExecEnv(t)
@@ -689,7 +708,16 @@ func TestReplicaTakeoverWaitsForTheRegistration(t *testing.T) {
 	defer func() { _ = tx.Rollback() }()
 	mustExec(t, tx, `LOCK TABLE instance IN EXCLUSIVE MODE`) // reads pass, the insert waits
 	life, stop := context.WithCancel(t.Context())
-	a := xe.handler(life, sg, ep, false)
+	defer stop()
+	built := make(chan *API, 1)
+	go func() { built <- xe.handler(life, sg, ep, false) }()
+	var a *API
+	select {
+	case a = <-built:
+	case <-time.After(10 * time.Second):
+		stopping(<-built, stop) // the end of life releases a New that waits
+		t.Fatal("New waited for the registration")
+	}
 	defer stopping(a, stop)
 	take := func() *httptest.ResponseRecorder {
 		return xe.do(a, call{method: "POST", path: prefix + "/operations/" + cm.Operation + "/takeovers", token: xe.human("h-recovery"),
@@ -739,8 +767,9 @@ func TestReplicaRecoveryStartRegistersNothing(t *testing.T) {
 func TestReplicaRenewalDatesFromItsOneReading(t *testing.T) {
 	t.Parallel()
 	xe := newExecEnv(t)
-	a := observer(t, xe.env, &fakeExecutor{}, options{renewalLocked: func() { time.Sleep(2 * time.Second) }})
-	xe.registerAs(t, a.d.owner.ID, time.Second, time.Second)
+	a := observer(t, xe.env, &fakeExecutor{}, options{renewalLocked: func() { time.Sleep(4 * time.Second) }})
+	a.d.timers.Heartbeat = time.Hour // the pause is idle time, which the database must allow
+	xe.registerAs(t, a.d.owner.ID, time.Hour, 3*time.Second)
 	var expiry time.Time
 	if err := xe.db.QueryRow(`SELECT expires_at FROM instance WHERE id = $1`, a.d.owner.ID).Scan(&expiry); err != nil {
 		t.Fatal(err)
@@ -749,7 +778,10 @@ func TestReplicaRenewalDatesFromItsOneReading(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !lapsed && count(t, xe.db, `SELECT count(*) FROM instance WHERE id = $1 AND expires_at - lease < $2`, a.d.owner.ID, expiry) != 1 {
+	if lapsed {
+		t.Fatal("a registration read while live is answered as lapsed")
+	}
+	if n := count(t, xe.db, `SELECT count(*) FROM instance WHERE id = $1 AND expires_at - lease < $2`, a.d.owner.ID, expiry); n != 1 {
 		t.Fatal("renewed as unbroken from a time after it had expired")
 	}
 }
