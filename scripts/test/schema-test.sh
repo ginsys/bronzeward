@@ -186,7 +186,14 @@ next_release() { # <name> <previous versions> <tree versions> <said> <migrations
 		echo "FAIL: $1: ${#files[@]} migrations, p $p and rc=$rc, want $5, $6 and rc=$7" >&2
 	fi
 }
+shopt -s nullglob # a count of no migration is 0
 next_release same 2 2 "next release: this tree with the test-only migration on top, schema version 3" 3 2 0
+if cmp -s "$work/new-same/internal/migrate/migrations/0003_next_release_test_only.sql" "$here/../ci/next-release-test-only.sql"; then
+	pass=$((pass + 1))
+else
+	fail=$((fail + 1))
+	echo "FAIL: same: the added migration is not next-release-test-only.sql" >&2
+fi
 next_release own 1 2 "next release: this tree with its own migrations, schema version 2" 2 1 0
 next_release behind 2 1 "::error::this tree has schema version 1, below the previous release's 2" 1 1 1
 
