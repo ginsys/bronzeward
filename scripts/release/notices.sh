@@ -28,7 +28,8 @@ done | LC_ALL=C sort -u)
 packages=$(cd web && npm ls --omit=dev --all --parseable | tail -n +2 | LC_ALL=C sort -u)
 
 {
-	printf 'Third-party notices for Bronzeward. Bronzeward itself: see LICENSE-STATUS.md.\n\n'
+	printf 'Third-party notices for Bronzeward. Bronzeward itself is under the Apache License 2.0: see LICENSE.\n'
+	printf 'Source code of the listed components, those under the Mozilla Public License 2.0 among them, is available for the version shown: Go modules from https://proxy.golang.org, Go from https://go.dev/dl and npm packages from https://registry.npmjs.org.\n\n'
 	notice "Go $(go env GOVERSION) (standard library and runtime)" "$(go env GOROOT)"
 	while read -r mod dir; do
 		notice "$mod" "$dir"

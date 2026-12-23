@@ -4,7 +4,7 @@
 # (or -beta.M, -rc.M, M from 0 as the shared scheme counts), and the repository carries a LICENSE.
 # Every failure is named, not only the first. With DRY_RUN=1 a missing LICENSE is a warning, so a
 # dry run still checks and builds everything else; a real run stops on it, since no release is
-# published until the licence is chosen (ginsys/bronzeward#16). Run from the repository root.
+# published without one. Run from the repository root.
 set -uo pipefail
 
 failed=0
@@ -17,7 +17,7 @@ v=$(cat VERSION 2>/dev/null) || v=
 	fail "VERSION '$v' is not a pre-release v0.N.0-alpha.M (or -beta.M, -rc.M)"
 
 if [ ! -s LICENSE ]; then
-	msg="the repository has no LICENSE: no release is published until the licence is chosen (ginsys/bronzeward#16)"
+	msg="the repository has no LICENSE: no release is published without one"
 	if [ "${DRY_RUN:-0}" = 1 ]; then
 		echo "::warning::$msg; a real run stops here" >&2
 	else

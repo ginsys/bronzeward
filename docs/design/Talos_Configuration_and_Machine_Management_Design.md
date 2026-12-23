@@ -170,7 +170,7 @@ The September review then narrowed first delivery to existing-cluster configurat
 | Scale target (version 1)         | Roughly 100 machines across several sites and 5-15 clusters; design and test at this order of magnitude                | Decided            |
 | etcd backups                     | Scheduled snapshots to S3-compatible object storage with retention; RecoverEtcd starts from platform-owned snapshots   | Decided            |
 | Installer image sourcing         | Public Image Factory in version 1; per-site platform image proxy/cache reserved for a later phase                      | Decided            |
-| Project licence                  | OSI-approved licence required; exact licence (Apache-2.0, AGPLv3, MPL-2.0) not yet chosen; must be selected before first public release | Open point         |
+| Project licence                  | Apache-2.0, an OSI-approved licence (owner, 23 December 2026: "Apache-2.0, same as the go-kure projects"). Alternatives considered: AGPL-3.0 and MPL-2.0 (§19.2) | Decided            |
 
 > **Important:** “Open option” does not mean the architecture is undefined. It means the core is deliberately designed so that the option can be selected per environment without changing configuration, secrets or lifecycle semantics.
 
@@ -1425,7 +1425,7 @@ The platform should generate redacted support bundles containing machine invento
 | Build versus adopt Omni         | Implement this platform versus deploy self-hosted Omni.                                          | Gate evaluated 3 Aug 2026: three hard differentiators confirmed; currently favours build.     |
 | etcd backups                    | Platform-owned scheduled snapshots versus external tooling.                                      | Decided: in scope for version 1 (SnapshotEtcd operation).                                     |
 | Installer image sourcing        | Public Image Factory, self-hosted Image Factory or static image list.                            | Decided: public Image Factory in v1; per-site platform image proxy/cache in a later phase.    |
-| Project licence                 | Apache-2.0 versus AGPLv3 versus MPL-2.0.                                                         | Open; must be chosen before first public release; fork-and-SaaS stance undecided.             |
+| Project licence                 | Apache-2.0 versus AGPLv3 versus MPL-2.0.                                                         | Decided: Apache-2.0 (23 December 2026).                                                       |
 
 Reference grammar/declaration, resolution timing and the closed encoding enum are specified for the PoC, pending owner review ([compilation contract §16](../spec/compilation.md#16-choices-for-owner-review)). Additional decisions still open: the physical provider layout beyond the PoC constraints in [that contract's §2.3](../spec/compilation.md#23-pipeline), and, beyond the PoC profile and policy (§7.7, §7.8), retention windows with cleanup, local encryption/key custody, SQLite suitability and any cost-free additional database support; API token lifetimes and, beyond the PoC identity and approval policy (§13.7), narrower role grants and multi-party approval; and the dispatch/ownership protocol. Section 18.1 assigns evidence rather than pretending these are settled implementations.
 
@@ -1648,7 +1648,7 @@ Additional critical risks are plaintext entering persistent history before extra
 
 - What level of import/export or migration interoperability with Omni is desirable?
 
-- Which open-source licence should the project itself use, and is preventing a proprietary fork-and-SaaS a goal?
+- Which open-source licence should the project itself use, and is preventing a proprietary fork-and-SaaS a goal? *Answered on 23 December 2026 by the owner: "Apache-2.0, same as the go-kure projects". Apache-2.0 allows both a closed fork and a hosted service, and the owner chose it knowing that. Alternatives considered: AGPL-3.0, the only one of the three that requires a modified hosted version to offer its source, but some companies ban it by policy; MPL-2.0, the licence of Talos and OpenBao, which keeps changed files open but lets new files be closed and asks nothing of a hosted copy.*
 
 - Are air-gapped sites a target environment, making a self-hosted Image Factory a supported dependency? *Answered in 0.4: not in version 1; a per-site platform image proxy/cache is reserved for a later phase.*
 
@@ -1683,7 +1683,7 @@ Omni already manages machine registration, maintenance-mode inventory, cluster a
 | Kubernetes API            | Omni supplies an authenticated managed endpoint/proxy.                                                                          | Use each cluster's normal VIP/LB/DNS endpoint; proxy only where transport requires it.                           |
 | Existing-cluster adoption | Supported through generated base + derived patches, locked handover and optional CA rotation.                                   | Exact baseline first, then optional reconstruction into shared profiles and explicit authority cut-over.         |
 | Maintenance pool          | Unassigned machines remain connected and can be assigned/reused.                                                                | Same lifecycle concept, with direct or optional call-home transport.                                             |
-| Licence                   | BUSL 1.1 (client library MPL-2.0); production use requires a commercial licence; self-hosting requires an Enterprise subscription; the lowest tier is a paid, non-commercial Hobby plan. [M1] [M11] | Target should be an OSI-approved open-source licence if this is a core justification.                            |
+| Licence                   | BUSL 1.1 (client library MPL-2.0); production use requires a commercial licence; self-hosting requires an Enterprise subscription; the lowest tier is a paid, non-commercial Hobby plan. [M1] [M11] | Apache-2.0, an OSI-approved open-source licence.                                                                 |
 | Maturity                  | Shipping product, SaaS/on-prem options, UI, support and proven workflows.                                                       | Architecture-stage project whose safety and lifecycle semantics still need implementation.                       |
 
 ### 20.3 Talos configuration pipeline
