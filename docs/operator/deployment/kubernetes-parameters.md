@@ -4,7 +4,9 @@ The values of ResourceSetInputProvider `bronzeward` under `spec.defaultValues`
 ([installing](kubernetes.md)). A dot is a level: `database.host` is `host` under `database`.
 
 The template refuses an unknown name, a value of the wrong type, and a value outside the characters a
-name, address or key may have. Give a parameter a value or leave it out. The server checks the rest of its
+name, address or key may have. Give a parameter a value or leave it out. It also refuses a parameter of a
+choice you did not make, such as `database.storage.size` with an external database;
+`secretStore.rootTokenSecret` may stay once the setup Job is done. The server checks the rest of its
 settings when it starts.
 
 ## The installation
@@ -44,6 +46,17 @@ settings when it starts.
 | `database.storage.class` | cluster default | `in-cluster` only, at creation |
 | `database.backup.objectStore` | none | `in-cluster` only, at creation: an existing Barman ObjectStore. Give it with a schedule |
 | `database.backup.schedule` | none | When a base backup is taken, seconds first, as `"0 0 2 * * *"` |
+
+### Adding a backup later
+
+Set both parameters before the database is first created. Added later, they create the `ScheduledBackup`,
+but Flux leaves your existing `Cluster` without the plugin, so the backups fail. Add the plugin yourself
+(this command was not run):
+
+```sh
+kubectl -n bronzeward patch cluster.postgresql.cnpg.io/bronzeward-db --type merge -p \
+  '{"spec":{"plugins":[{"name":"barman-cloud.cloudnative-pg.io","isWALArchiver":true,"parameters":{"barmanObjectName":"<your ObjectStore>"}}]}}'
+```
 
 ## The secret store
 

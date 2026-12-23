@@ -29,10 +29,12 @@ renders nothing and says so.
 1. A namespace, here `bronzeward`. **The namespace is the trust boundary:** whoever can create pods or read
    Secrets in it can reach what Bronzeward can reach, and whoever writes the parameters administers it.
 2. Flux's source-controller and kustomize-controller, and the Flux Operator (designed against 0.65.0).
-3. As a cluster administrator, apply `deploy/kubernetes/prerequisites/`: the ServiceAccount
-   `bronzeward-reconciler`, which Flux applies everything as and which is limited to this namespace and
-   cannot read Secrets, and the binding that lets an included OpenBao check pod tokens. In another
-   namespace, change the namespace in both files.
+3. As a cluster administrator, apply `deploy/kubernetes/prerequisites/reconciler-rbac.yaml`: the
+   ServiceAccount `bronzeward-reconciler`, which Flux applies everything as and which is limited to this
+   namespace and cannot read Secrets. With an included OpenBao also apply `openbao-token-review.yaml` from
+   the same directory, the cluster-wide binding that lets it check pod tokens. In another namespace, change
+   the namespace in the files; give the binding a name of its own for each installation, or it replaces the
+   other one's.
 4. Your PostgreSQL and OpenBao, or the [CloudNativePG](https://cloudnative-pg.io/) operator for an included
    database.
 5. For a route: a Gateway with an HTTPS listener that admits this namespace, from an implementation that
@@ -129,14 +131,76 @@ A wrong or unknown parameter stops the whole installation and changes nothing. R
 The ResourceSet writes the ConfigMap `bronzeward-openbao-setup`: the script `setup.sh`, which reads your
 names and namespace as its defaults, and one policy per identity with your key names.
 
-**An included OpenBao** starts empty and locked. Bronzeward is not ready until it is set up. Follow
-[Start, initialise and set up](kubernetes-database-and-openbao.md#start-initialise-and-set-up) with these
-differences: the ResourceSet makes the ConfigMap, so do not make it; and with `secretStore.setup: job` set
-the parameter back to `manual` afterwards, which removes the Job. With the static seal, create the key
-first ([unlocking by itself](kubernetes-database-and-openbao.md#unlocking-by-itself-the-static-seal)).
+### An included OpenBao
 
-**Your own OpenBao:** take the files from the ConfigMap and run the script against it, with `BAO_ADDR`,
-`BAO_CACERT` and `BAO_TOKEN` set. These commands were not run:
+It starts empty and locked, and Bronzeward is not ready until you set it up. The ResourceSet has already
+applied OpenBao and the ConfigMap: apply no manifest by hand. These commands were not run.
+
+**With `secretStore.seal.type: static`**, create the key before you write the three objects, and name the
+Secret in `secretStore.seal.keySecret`:
+
+```sh
+( mkdir -m 700 seal-key && cd ./seal-key &&
+  ( umask 077; openssl rand 32 >unseal.key ) &&
+  kubectl -n bronzeward create secret generic bronzeward-openbao-seal --from-file=unseal.key )
+```
+
+Keep a copy of `seal-key/unseal.key` outside the cluster, apart from every backup, then delete the
+directory. Read [what this seal risks](kubernetes-database-and-openbao.md#unlocking-by-itself-the-static-seal).
+
+**Initialise**, once the pod runs:
+
+```sh
+kubectl -n bronzeward wait --for=create pod/bronzeward-openbao-0 --timeout=5m
+kubectl -n bronzeward wait --for=jsonpath='{.status.phase}'=Running pod/bronzeward-openbao-0 --timeout=5m
+kubectl -n bronzeward exec -it bronzeward-openbao-0 -- sh
+```
+
+Inside the pod:
+
+```sh
+bao operator init -key-shares=1 -key-threshold=1   # store the unseal key and root token elsewhere
+bao operator unseal                                # asks for the unseal key; again after every restart
+```
+
+With the static seal, initialise with `bao operator init -recovery-shares=1 -recovery-threshold=1` instead
+and leave out `bao operator unseal`.
+
+**Set it up** with `secretStore.setup: manual`, still inside the pod:
+
+```sh
+read -r -s BAO_TOKEN && export BAO_TOKEN           # paste the root token; it is written nowhere
+```
+
+Then, on its own:
+
+```sh
+sh /setup/setup.sh && bao token revoke -self && unset BAO_TOKEN
+```
+
+If the script fails, the token is kept: fix the cause and run that line again, or revoke the token.
+
+**With `secretStore.setup: job`**, leave the pod shell (`exit`) and store the root token. The Job revokes
+it, and anyone who can read Secrets or create pods in the namespace can use it until then:
+
+```sh
+read -r -s T && printf %s "$T" |
+  kubectl -n bronzeward create secret generic bronzeward-openbao-root --from-file=token=/dev/stdin; unset T
+```
+
+```sh
+kubectl -n bronzeward wait --for=condition=complete job/bronzeward-openbao-setup --timeout=10m &&
+  kubectl -n bronzeward delete secret bronzeward-openbao-root
+```
+
+Then set `setup: manual`, which removes the Job. If the Job did not succeed, read
+`kubectl -n bronzeward logs job/bronzeward-openbao-setup`; delete the Job and Flux creates it again. If you
+give up, revoke the root token by hand before you delete the Secret: deleting it revokes nothing.
+
+### Your own OpenBao
+
+Take the files from the ConfigMap and run the script against it, with `BAO_ADDR` and `BAO_CACERT` set.
+These commands were not run:
 
 ```sh
 mkdir bronzeward-openbao-setup && cd bronzeward-openbao-setup
@@ -144,16 +208,27 @@ for f in setup.sh bw-ingestion.hcl bw-compiler.hcl bw-metadata.hcl bw-executor.h
   bw-presence.hcl bw-orphan-report.hcl; do
   kubectl -n bronzeward get configmap bronzeward-openbao-setup -o "go-template={{index .data \"$f\"}}" >"$f"
 done
-BW_KUBERNETES_NAMESPACE=bronzeward sh setup.sh
+read -r -s BAO_TOKEN && export BAO_TOKEN    # a root token made for this; it is written nowhere
 ```
 
+Then, on its own:
+
+```sh
+BW_KUBERNETES_NAMESPACE=bronzeward sh setup.sh && bao token revoke -self && unset BAO_TOKEN
+```
+
+If the script fails, the token is kept: fix the cause and run that line again, or revoke the token.
 The script does not configure how your OpenBao checks this cluster's tokens; see
 [pod sign-in](../README.md#pod-sign-in).
 
 ## Changes afterwards
 
-- A changed parameter gives new pods. A change to an included database or OpenBao does nothing: those
-  objects are yours after creation.
+- A changed parameter of Bronzeward gives new pods. A change to an included database or OpenBao does not
+  reach the existing object: those are yours after creation. A backup added later needs
+  [one step of yours](kubernetes-parameters.md#adding-a-backup-later).
+- Flux deletes what you switched off, such as a route or the setup Job, only after everything else is
+  healthy. While something is not, it stays. `stopped: true` still stops the pods, the console with them,
+  and waits for no database; Flux may first finish a health check that is running (not tested).
 - A changed Secret restarts nothing. After a new database password or authority:
   `kubectl -n bronzeward rollout restart deployment/bronzeward`.
 - A longer `execution.maxTransportDeadline` can need a higher `talos.maxCertLifetime`, or the server

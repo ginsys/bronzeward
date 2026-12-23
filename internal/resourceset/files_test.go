@@ -222,38 +222,60 @@ func resourceKey(t *testing.T, o object) string {
 	return key
 }
 
-// made collects every resource the cases make, for TestRoleIsMinimal.
-var made = map[string]bool{"fluxcd.controlplane.io/resourcesets": true}
+// made collects every resource the cases make, for roleIsMinimal; pruned, those something deletes:
+// the ResourceSet what it no longer renders, a Kustomization with prune what it no longer builds.
+var (
+	made   = map[string]bool{"fluxcd.controlplane.io/resourcesets": true}
+	pruned = map[string]bool{"fluxcd.controlplane.io/resourcesets": true}
+)
+
+// verbs the Role must give on a resource Flux applies; delete only where something deletes it.
+func verbs(prunes bool) []string {
+	v := []string{"create", "get", "list", "patch", "update", "watch"}
+	if prunes {
+		v = []string{"create", "delete", "get", "list", "patch", "update", "watch"}
+	}
+	return v
+}
 
 func rbacCovers(t *testing.T, r result) {
 	t.Helper()
 	granted := role(t)
-	all := slices.Clone(r.objects)
-	for _, objects := range r.built {
-		all = append(all, objects...)
-	}
-	for _, o := range all {
+	need := func(o object, prunes bool) {
 		key := resourceKey(t, o)
 		made[key] = true
-		for _, verb := range []string{"get", "list", "watch", "create", "update", "patch", "delete"} {
+		pruned[key] = pruned[key] || prunes
+		for _, verb := range verbs(prunes) {
 			if !slices.Contains(granted[key], verb) {
 				t.Errorf("the reconciler may not %s %s", verb, key)
 			}
+		}
+	}
+	for _, o := range r.objects {
+		need(o, true)
+	}
+	for name, objects := range r.built {
+		prunes := at(find(r.objects, "Kustomization", name), "spec", "prune") == true
+		for _, o := range objects {
+			need(o, prunes)
 		}
 	}
 }
 
 // Run after the supported cases, which fill made: a rule for a kind nothing makes is a right too many.
 func roleIsMinimal(t *testing.T) {
-	for key, verbs := range role(t) {
-		if slices.Contains(healthOnly, key) {
-			if !slices.Equal(verbs, []string{"get", "list", "watch"}) {
-				t.Errorf("%s: verbs %v", key, verbs)
-			}
+	for key, got := range role(t) {
+		want := verbs(pruned[key])
+		switch {
+		case slices.Contains(healthOnly, key):
+			want = []string{"get", "list", "watch"}
+		case !made[key]:
+			t.Errorf("a rule for %s, which no case makes", key)
 			continue
 		}
-		if !made[key] {
-			t.Errorf("a rule for %s, which no case makes", key)
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: verbs %v, want %v", key, got, want)
 		}
 	}
 }

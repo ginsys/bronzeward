@@ -404,9 +404,9 @@ spec:
   serviceAccountName: bronzeward-reconciler
   inputsFrom:
     - {kind: ResourceSetInputProvider, name: bronzeward}
-  wait: true                              # the step below is health-checked
+  wait: true                              # the steps are health-checked
   steps:
-    - name: apply                         # one step: old objects go only after it is healthy
+    - name: apply                         # everything; healthy before anything old is deleted
       timeout: 10m
       resourcesTemplate: |
         <<- $release := "v0.1.0-alpha.1" >>   # written by the release build
@@ -440,7 +440,7 @@ spec:
           timeout: 9m
           sourceRef: {kind: OCIRepository, name: bronzeward-<< $release >>}
           serviceAccountName: bronzeward-reconciler
-          dependsOn: [{name: bronzeward-database}]     # only with an included database
+          dependsOn: [{name: bronzeward-database}]     # included database, and not stopped
           path: ./base
           prune: true
           wait: true                      # ready only when the rollout is complete
@@ -450,7 +450,9 @@ spec:
               patch: |
                 ...replicas, Secret names, arguments, environment, the volume
                 bronzeward-config-<< $release >>, and the annotation
-                bronzeward/config-checksum: << print $config $client | sha256sum >>
+                bronzeward/config-checksum: << print $config $client $origins | sha256sum >>
+    - name: settle                        # last: the marker ConfigMap bronzeward-release, nothing else
+      resourcesTemplate: ...
 ```
 
 **One configuration file per release.** The program refuses settings it does not know
@@ -458,11 +460,13 @@ spec:
 an update would not start. The pods of release `X` mount `bronzeward-config-X`.
 
 **The previous file stays until the update is complete.** It is no longer rendered, so the ResourceSet deletes
-it, but with steps it does so only after everything is healthy: "stale resources are garbage collected only after
-all steps have been applied and their health checks have passed"
-([ResourceSet, steps](https://fluxoperator.dev/docs/crd/resourceset/#steps-configuration)). With `wait: true` on
-the ResourceSet and on `bronzeward-app`, healthy means the new pods are ready and the old ones gone. If the
-update fails, the old file stays. This is documented behaviour, not tested here (follow-up 5).
+it. The operator health-checks its last step only **after** it has deleted what is stale
+([resourceset_controller.go, v0.65.0](https://github.com/controlplaneio-fluxcd/flux-operator/blob/v0.65.0/internal/controller/resourceset_controller.go)),
+so the template has two steps: `apply` holds everything and is checked before anything is deleted, and `settle`
+holds only the marker ConfigMap. With `wait: true` on the ResourceSet and on `bronzeward-app`, healthy means the
+new pods are ready and the old ones gone. If the update fails, the old file stays. The price: while anything
+rendered is unhealthy nothing is deleted, so an object you switched off stays until it recovers. This is read
+from the source, not tested here (follow-up 5).
 
 **What waits for a person.** The `vault` and `setup` Kustomizations have no `wait: true`. On a first install with an included OpenBao the ResourceSet stays not ready until you set OpenBao
 up; everything is already applied, and it recovers by itself (§7, "While OpenBao is not set up").
@@ -479,6 +483,8 @@ because every other object, the new source included, comes from it.
 - Host names and ports are checked; a database name or user outside letters, digits, `_`, `-` and `.` is
   refused; a URL holding a user or password is refused; an `http` issuer is refused; a missing
   `internalTLSSecret` is refused.
+- A parameter of a choice not made is refused, so that nothing set is silently ignored;
+  `secretStore.rootTokenSecret` may stay with `setup: manual` once the Job is done.
 
 **Configuration changes** within a release update that release's file and change the checksum, and web
 environment changes are in the patch, so the pods are replaced one at a time. **A changed Secret restarts nothing.** After changing the database
@@ -918,7 +924,7 @@ claim. Failover and pooling of the database and OpenBao are unmeasured and unsup
 | Included database and OpenBao follow every release | An upgrade would restart OpenBao, and a rollback would downgrade both on newer data |
 | One configuration file shared by all releases | An old pod restarting during an update refuses the new release's settings |
 | The per-release file inside a generated Kustomization | Flux removes old objects before it checks health ([kustomize-controller](https://github.com/fluxcd/kustomize-controller/blob/main/internal/controller/kustomization_controller.go): apply, prune, health check) |
-| Keeping every old file with `prune: disabled` | They pile up; one health-checked step removes them at the right moment |
+| Keeping every old file with `prune: disabled` | They pile up; the two steps of §5.4 remove them at the right moment |
 | The static seal as default | The owner chose manual as the default (D8) |
 | First release with `Recreate`, rolling later | The owner requires uninterrupted upgrades in the first implementation |
 | Readiness that follows OpenBao's state | One sealed OpenBao would take every pod, and the console, out of the Service |
@@ -1016,7 +1022,7 @@ Shelly Manager design on 23 December.
 | Subject | Convention |
 |---|---|
 | Artifact | `oci://ghcr.io/ginsys/<app>/deploy`, tag = the release, public, signed; the signer pattern names only the release workflow; the example has the check on |
-| Settings per release | One object per release, made by the ResourceSet in one health-checked step, so the old one goes only when the update is complete |
+| Settings per release | One object per release, made by the ResourceSet in a step it health-checks before a last, trivial one, so the old object goes only when the update is complete |
 | Layout | `base/`, `options/<option>/`, `prerequisites/`, `install/resourceset.yaml`, under `deploy/kubernetes/`; template text only in `install/` |
 | What you write | Three objects named `<app>` (the Kustomization `<app>-install`) |
 | Version | The release writes its tag into the ResourceSet, which makes the second source; one Kustomization per option, ordered source, database, application, route; no object's apply waits on a person |

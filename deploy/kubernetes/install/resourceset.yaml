@@ -124,12 +124,14 @@ spec:
         <<- define "walk" >>
         <<- range $key, $x := .in >>
         <<- $name := printf "%s%s" $.prefix $key >>
+        <<- if contains "." $key >><< fail (printf "%s: a dot is a level, write it nested" $name) >><< end >>
         <<- if kindIs "invalid" $x >><< fail (printf "%s: no value" $name) >><< end >>
         <<- if hasKey $.p $name >>
         <<- $_ := set $.v $name $x >>
+        <<- $_ := set $.given $name true >>
         <<- else if hasKey $.branches $name >>
         <<- if not (kindIs "map" $x) >><< fail (printf "%s: want a map" $name) >><< end >>
-        <<- template "walk" (dict "in" $x "prefix" (printf "%s." $name) "p" $.p "v" $.v "branches" $.branches) >>
+        <<- template "walk" (dict "in" $x "prefix" (printf "%s." $name) "p" $.p "v" $.v "given" $.given "branches" $.branches) >>
         <<- else >><< fail (printf "unknown parameter %s" $name) >>
         <<- end >>
         <<- end >>
@@ -144,7 +146,8 @@ spec:
         <<- $at = ternary $part (printf "%s.%s" $at $part) (eq $at "") >>
         <<- end >>
         <<- end >>
-        <<- template "walk" (dict "in" (omit inputs "id" "provider") "prefix" "" "p" $p "v" $v "branches" $branches) >>
+        <<- $given := dict >>
+        <<- template "walk" (dict "in" (omit inputs "id" "provider") "prefix" "" "p" $p "v" $v "given" $given "branches" $branches) >>
         <<- $ns := inputs.provider.namespace >>
 
         <<- /* Types. The parameters named in $other are lists, maps or optional numbers. */>>
@@ -176,6 +179,8 @@ spec:
         <<- range $name := list "secretStore.seal.settings" "secretStore.seal.credentialsSecret" "secretStore.seal.caSecret" >>
         <<- if ne (toString (index $v $name)) "" >><< fail (printf "%s: planned (ginsys/bronzeward#1613)" $name) >><< end >>
         <<- end >>
+        <<- if eq (index $v "secretStore.type") "age" >><< fail "secretStore.type age: a local age store is not selected" >><< end >>
+        <<- if eq (index $v "secretStore.type") "sops" >><< fail "secretStore.type sops: import and export only, not a provider" >><< end >>
         <<- $choices := dict "database.type" (list "postgresql") "database.sslMode" (list "disable" "require" "verify-ca" "verify-full") "database.provisioning" (list "external" "in-cluster") "secretStore.type" (list "openbao") "secretStore.provisioning" (list "external" "in-cluster") "secretStore.setup" (list "manual" "job") "secretStore.seal.type" (list "shamir" "static") "exposure.type" (list "none" "httproute" "ingress") >>
         <<- range $name, $of := $choices >>
         <<- if not (has (index $v $name) $of) >><< fail (printf "%s: want one of %s" $name (join ", " $of)) >><< end >>
@@ -190,6 +195,25 @@ spec:
         <<- $schedule := index $v "database.backup.schedule" >>
         <<- if ne (eq $backupStore "") (eq $schedule "") >><< fail "database.backup: give both objectStore and schedule, or neither" >><< end >>
         <<- if and $backupStore (not $includedDB) >><< fail "database.backup: only with database.provisioning in-cluster" >><< end >>
+
+        <<- /* A value of a choice you did not make would do nothing: refused. The root token's Secret
+               stays allowed with setup manual, which is what you set once the Job is done. */>>
+        <<- $unused := list >>
+        <<- $unused = append $unused (list $includedDB "not with database.provisioning in-cluster, which sets it" "database.host database.port database.name database.user database.passwordSecret") >>
+        <<- $unused = append $unused (list (not $includedDB) "only with database.provisioning in-cluster" "database.instances database.storage.size database.storage.class images.postgres") >>
+        <<- $unused = append $unused (list $includedStore "not with secretStore.provisioning in-cluster, which sets it" "secretStore.address") >>
+        <<- $unused = append $unused (list $includedStore "only with secretStore.provisioning external" "secretStore.plainHTTPHosts") >>
+        <<- $unused = append $unused (list (not $includedStore) "only with secretStore.provisioning in-cluster" "secretStore.tlsSecret secretStore.storage.size secretStore.storage.class secretStore.seal.type secretStore.seal.keySecret secretStore.rootTokenSecret images.openbao") >>
+        <<- $unused = append $unused (list (ne $seal "static") "only with secretStore.seal.type static" "secretStore.seal.keySecret") >>
+        <<- $unused = append $unused (list (ne $exposure "httproute") "only with exposure.type httproute" "exposure.gateway.name exposure.gateway.namespace exposure.gateway.sectionName") >>
+        <<- $unused = append $unused (list (ne $exposure "ingress") "only with exposure.type ingress" "exposure.ingressClassName exposure.annotations exposure.tlsSecret") >>
+        <<- range $rule := $unused >>
+        <<- if index $rule 0 >>
+        <<- range $name := splitList " " (index $rule 2) >>
+        <<- if hasKey $given $name >><< fail (printf "%s: %s" $name (index $rule 1)) >><< end >>
+        <<- end >>
+        <<- end >>
+        <<- end >>
 
         <<- /* Required values, by choice. */>>
         <<- $required := list "hostname" "internalTLSSecret" "oidc.issuer" "oidc.audience" "oidc.cliClientId" "oidc.webClientId" >>
@@ -206,8 +230,10 @@ spec:
         <<- end >>
 
         <<- /* Patterns. An optional value left "" is not checked. */>>
-        <<- $hostPattern := "[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?" >>
-        <<- $authority := printf "(%s|\\[[0-9A-Fa-f:.]+\\])(:[0-9]{1,5})?" $hostPattern >>
+        <<- $label := "[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?" >>
+        <<- $hostPattern := printf "%s(\\.%s)*\\.?" $label $label >>
+        <<- $port := "(:(6553[0-5]|655[0-2][0-9]|65[0-4][0-9]{2}|6[0-4][0-9]{3}|[1-5][0-9]{4}|[1-9][0-9]{0,3}))?" >>
+        <<- $authority := printf "(%s|\\[[0-9A-Fa-f:.]+\\])%s" $hostPattern $port >>
         <<- $urlPath := "(/[A-Za-z0-9._~%/-]*)?" >>
         <<- $optional := dict >>
         <<- range $name := list "internalTLSSecret" "internalTLSCAConfigMap" "caBundleSecret" "database.passwordSecret" "database.storage.class" "database.backup.objectStore" "secretStore.tlsSecret" "secretStore.storage.class" "secretStore.seal.keySecret" "secretStore.rootTokenSecret" "exposure.gateway.name" "exposure.gateway.namespace" "exposure.gateway.sectionName" "exposure.ingressClassName" "exposure.tlsSecret" >>
@@ -216,10 +242,11 @@ spec:
         <<- range $name := list "images.server" "images.web" "images.postgres" "images.openbao" >>
         <<- $_ := set $optional $name (list "[A-Za-z0-9][A-Za-z0-9._:/@-]*" "an image reference") >>
         <<- end >>
-        <<- $_ := set $optional "hostname" (list "[a-z0-9]([a-z0-9.-]*[a-z0-9])?" "a host name in lower case") >>
+        <<- $lower := "[a-z0-9]([a-z0-9-]*[a-z0-9])?" >>
+        <<- $_ := set $optional "hostname" (list (printf "%s(\\.%s)*" $lower $lower) "a host name in lower case") >>
         <<- $_ := set $optional "database.host" (list (printf "%s|[0-9A-Fa-f]*:[0-9A-Fa-f]*:[0-9A-Fa-f:.]*" $hostPattern) "a host name or an IP address, without a port") >>
         <<- $_ := set $optional "oidc.issuer" (list (printf "https://%s%s" $authority $urlPath) "an https URL without user, query or fragment") >>
-        <<- $_ := set $optional "secretStore.address" (list (printf "https?://%s%s" $authority $urlPath) "an http or https URL without user, query or fragment") >>
+        <<- $_ := set $optional "secretStore.address" (list (printf "https?://%s/?" $authority) "an http or https URL without user, path, query or fragment") >>
         <<- $_ := set $optional "source.url" (list (printf "oci://%s%s" $authority $urlPath) "an oci URL") >>
         <<- $_ := set $optional "oidc.providerOrigins" (list (printf "https://%s( https://%s)*" $authority $authority) "https origins separated by single spaces") >>
         <<- range $name, $rule := $optional >>
@@ -247,7 +274,8 @@ spec:
         <<- if ne (toString $plainHosts) "" >>
         <<- if not (kindIs "slice" $plainHosts) >><< fail "secretStore.plainHTTPHosts: want host names in a list" >><< end >>
         <<- range $host := $plainHosts >>
-        <<- if not (regexMatch (printf "^%s$" $hostPattern) (toString $host)) >><< fail "secretStore.plainHTTPHosts: want host names" >><< end >>
+        <<- if not (kindIs "string" $host) >><< fail "secretStore.plainHTTPHosts: want host names" >><< end >>
+        <<- if not (regexMatch (printf "^%s$" $hostPattern) $host) >><< fail "secretStore.plainHTTPHosts: want host names" >><< end >>
         <<- end >>
         <<- end >>
         <<- $deadline := index $v "execution.maxTransportDeadline" >>
@@ -275,6 +303,18 @@ spec:
         <<- if not (kindIs "slice" $x) >><< fail (printf "%s: want a list" $name) >><< end >>
         <<- range $entry := $x >>
         <<- template "keys" (dict "name" $name "x" $entry "known" (list "group" "installation" "clusters")) >>
+        <<- if hasKey $entry "group" >>
+        <<- if not (kindIs "string" (index $entry "group")) >><< fail (printf "%s: group: want a string" $name) >><< end >>
+        <<- end >>
+        <<- if hasKey $entry "installation" >>
+        <<- if not (kindIs "bool" (index $entry "installation")) >><< fail (printf "%s: installation: want true or false" $name) >><< end >>
+        <<- end >>
+        <<- if hasKey $entry "clusters" >>
+        <<- if not (kindIs "slice" (index $entry "clusters")) >><< fail (printf "%s: clusters: want a list of names" $name) >><< end >>
+        <<- range $cluster := index $entry "clusters" >>
+        <<- if not (kindIs "string" $cluster) >><< fail (printf "%s: clusters: want a list of names" $name) >><< end >>
+        <<- end >>
+        <<- end >>
         <<- /* The server reads roles only as plain values; a line break would be written as a block. */>>
         <<- if regexMatch "[\r\n]" (printf "%v%v" (index $entry "group") (index $entry "clusters")) >><< fail (printf "%s: want names without line breaks" $name) >><< end >>
         <<- end >>
@@ -287,17 +327,29 @@ spec:
         <<- if not (kindIs "slice" $denied) >><< fail "deniedSubjects: want a list" >><< end >>
         <<- range $entry := $denied >>
         <<- template "keys" (dict "name" "deniedSubjects" "x" $entry "known" (list "iss" "sub" "identity" "name")) >>
+        <<- range $key, $x := $entry >>
+        <<- if not (kindIs "string" $x) >><< fail (printf "deniedSubjects: %s: want a string" $key) >><< end >>
+        <<- end >>
         <<- end >>
         <<- end >>
         <<- range $name := list "resources.server" "resources.web" >>
         <<- if ne (toString (index $v $name)) "" >>
         <<- template "keys" (dict "name" $name "x" (index $v $name) "known" (list "requests" "limits")) >>
+        <<- range $part, $amounts := index $v $name >>
+        <<- if not (kindIs "map" $amounts) >><< fail (printf "%s.%s: want a map" $name $part) >><< end >>
+        <<- range $what, $q := $amounts >>
+        <<- if not (or (kindIs "string" $q) (kindIs "int" $q) (kindIs "int64" $q) (kindIs "float64" $q)) >>
+        <<- fail (printf "%s.%s.%s: want a quantity" $name $part $what) >>
+        <<- end >>
+        <<- end >>
+        <<- end >>
         <<- end >>
         <<- end >>
         <<- $annotations := index $v "exposure.annotations" >>
         <<- if ne (toString $annotations) "" >>
         <<- if not (kindIs "map" $annotations) >><< fail "exposure.annotations: want a map" >><< end >>
-        <<- range $a := $annotations >>
+        <<- range $key, $a := $annotations >>
+        <<- if regexMatch "(^|\\.)fluxcd\\.(io|controlplane\\.io)/" $key >><< fail (printf "exposure.annotations: %s is Flux's" $key) >><< end >>
         <<- if not (kindIs "string" $a) >><< fail "exposure.annotations: want strings" >><< end >>
         <<- end >>
         <<- end >>
@@ -354,7 +406,10 @@ spec:
         <<- template "set" (dict "v" $v "to" $client "prefix" "web." "names" (list "ingestWaitSeconds")) >>
         <<- $serverFile := toYaml $server >>
         <<- $clientFile := mustToJson $client >>
-        <<- $checksum := sha256sum (printf "%s%s" $serverFile $clientFile) >>
+        <<- $issuerOrigin := regexFind "^https://[^/]+" (index $v "oidc.issuer") >>
+        <<- $providerOrigins := index $v "oidc.providerOrigins" | default $issuerOrigin >>
+        <<- /* Everything of the ConfigMap the pod reads: a change of any of it replaces the pods. */>>
+        <<- $checksum := sha256sum (printf "%s%s%s%s" $serverFile $clientFile $issuerOrigin $providerOrigins) >>
         <<- $configName := printf "bronzeward-config-%s" $release >>
         <<- $source := printf "bronzeward-%s" $release >>
         <<- $objects := list >>
@@ -366,8 +421,7 @@ spec:
         <<- end >>
         <<- $objects = append $objects (dict "apiVersion" "source.toolkit.fluxcd.io/v1" "kind" "OCIRepository" "metadata" (dict "name" $source "namespace" $ns) "spec" $repository) >>
 
-        <<- $issuerOrigin := regexFind "^https://[^/]+" (index $v "oidc.issuer") >>
-        <<- $data := dict "bronzeward.yaml" $serverFile "bronzeward-client.json" $clientFile "issuerOrigin" $issuerOrigin "providerOrigins" (index $v "oidc.providerOrigins" | default $issuerOrigin) >>
+        <<- $data := dict "bronzeward.yaml" $serverFile "bronzeward-client.json" $clientFile "issuerOrigin" $issuerOrigin "providerOrigins" $providerOrigins >>
         <<- $objects = append $objects (dict "apiVersion" "v1" "kind" "ConfigMap" "metadata" (dict "name" $configName "namespace" $ns) "data" $data) >>
 
         <<- /* The OpenBao setup: the script reads your values as defaults of its variables. */>>
@@ -464,21 +518,23 @@ spec:
         <<- end >>
         <<- $token := dict "audience" $audience "expirationSeconds" 600 "path" "token" >>
         <<- $volumes := list (dict "name" "config" "configMap" (dict "name" $configName)) (dict "name" "client" "configMap" (dict "name" $configName)) (dict "name" "tls" "secret" (dict "secretName" (index $v "internalTLSSecret"))) (dict "name" "bao-token" "projected" (dict "sources" (list (dict "serviceAccountToken" $token)))) >>
-        <<- $storeCA := index $v "secretStore.tlsSecret" >>
-        <<- $bundle := index $v "caBundleSecret" >>
-        <<- if or $storeCA $bundle >>
+        <<- /* Only the authorities of what you chose: this list replaces the manifests' own. */>>
+        <<- $cas := list >>
+        <<- if $includedDB >><<- $cas = append $cas (list "bronzeward-db-ca" "database.crt") >><<- end >>
+        <<- if $includedStore >><<- $cas = append $cas (list (index $v "secretStore.tlsSecret") "openbao.crt") >><<- end >>
+        <<- if index $v "caBundleSecret" >><<- $cas = append $cas (list (index $v "caBundleSecret") "ca-bundle.crt") >><<- end >>
         <<- $sources := list >>
-        <<- range $ca := list (list "bronzeward-db-ca" "database.crt") (list (default "bronzeward-openbao-tls" $storeCA) "openbao.crt") (list (default "bronzeward-ca-bundle" $bundle) "ca-bundle.crt") >>
+        <<- range $ca := $cas >>
         <<- $sources = append $sources (dict "secret" (dict "name" (index $ca 0) "optional" true "items" (list (dict "key" "ca.crt" "path" (index $ca 1))))) >>
         <<- end >>
         <<- $volumes = append $volumes (dict "name" "private-cas" "projected" (dict "sources" $sources)) >>
-        <<- end >>
         <<- $pod := dict "terminationGracePeriodSeconds" (add $seconds 30) "initContainers" (list (dict "name" "prepare" "image" $webImage) $migrate) "containers" (list $main $web) "volumes" $volumes >>
         <<- $deployment := dict "replicas" $replicas "template" (dict "metadata" (dict "annotations" (dict "bronzeward/config-checksum" $checksum)) "spec" $pod) >>
         <<- if index $v "recoveryStart" >><<- $_ := set $deployment "strategy" (dict "$patch" "replace" "type" "Recreate") >><<- end >>
         <<- $patch := dict "apiVersion" "apps/v1" "kind" "Deployment" "metadata" (dict "name" "bronzeward") "spec" $deployment >>
         <<- $app := dict "path" "./base" "prune" true "wait" true "patches" (list (dict "patch" (toYaml $patch))) >>
-        <<- if $includedDB >><<- $_ := set $app "dependsOn" (list (dict "name" "bronzeward-database")) >><<- end >>
+        <<- /* Not while stopped: a database that is not ready must not keep the pods running. */>>
+        <<- if and $includedDB (not (index $v "stopped")) >><<- $_ := set $app "dependsOn" (list (dict "name" "bronzeward-database")) >><<- end >>
         <<- $_ := set $kustomizations "bronzeward-app" $app >>
 
         <<- if ne $exposure "none" >>
@@ -516,3 +572,13 @@ spec:
         ---
         << toYaml $object >>
         <<- end >>
+    # The operator health-checks its last step only after it has deleted what is no longer rendered
+    # (flux-operator v0.65.0, resourceset_controller.go). This step is last so that the one before is
+    # checked before anything goes. Never add an object that needs a health check here.
+    - name: settle
+      resourcesTemplate: |
+        <<- $release := "" >><</* bw:settle-release */>>
+        apiVersion: v1
+        kind: ConfigMap
+        metadata: {name: bronzeward-release, namespace: << inputs.provider.namespace >>}
+        data: {release: "<< $release >>"}
