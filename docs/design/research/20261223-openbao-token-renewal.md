@@ -83,11 +83,38 @@ a=$(bao token create -orphan -no-default-policy -policy=none -ttl=1h -field=toke
 bao token renew -accessor "$a" >/dev/null 2>&1 && echo "  renewed" || echo "  refused"
 bao token revoke -accessor "$a" >/dev/null 2>&1 && echo "  revoked" || echo "  refused"
 bao token lookup -accessor "$a" >/dev/null 2>&1 && echo "  still there" || echo "  gone"
+
+fields() { # fields <token>: the lookup-self fields renewal reads, never the token
+	BAO_TOKEN=$1 bao read -format=json auth/token/lookup-self |
+		sed -n '/"data": {/,/^  }/p' | # the data object only: the envelope has its own "renewable"
+		sed -nE 's/^ *"(period|explicit_max_ttl|creation_ttl|renewable|expire_time)": *"?([^",]*)"?,?$/  \1=\2/p' |
+		sed 's/expire_time=2.*/expire_time=(a time)/'
+}
+
+echo "9. what lookup-self answers"
+t=$(new -policy=bw-token-self -period=1h -explicit-max-ttl=2h)
+fields "$t"
+[ "$(BAO_TOKEN=$t bao read -field=id auth/token/lookup-self)" = "$t" ] && echo "  id is the token itself"
+
+echo "10. non-renewable token"
+t=$(new -policy=bw-token-self -ttl=1h -renewable=false)
+fields "$t"
+BAO_TOKEN=$t bao write -force auth/token/renew-self 2>&1 | sed -n 's/.*Code: \([0-9]*\).*/  renew-self refused \1/p; s/^\* /  /p'
+
+echo "11. expired token"
+t=$(new -policy=bw-token-self -ttl=2s)
+sleep 4
+BAO_TOKEN=$t bao read auth/token/lookup-self 2>&1 | sed -n 's/.*Code: \([0-9]*\).*/  lookup-self refused \1/p'
+renew "$t" "  renew-self"
+
+echo "12. root token"
+fields "$BAO_TOKEN"
 ```
 
 ## 3. Observed
 
-Lifetimes are what the renewal granted, in seconds. A second either way varies between runs.
+Lifetimes are what the renewal granted, in seconds. A second or two either way varies between
+runs.
 
 | Case | Observed |
 | --- | --- |
@@ -99,11 +126,10 @@ Lifetimes are what the renewal granted, in seconds. A second either way varies b
 | 6. Periodic with an explicit maximum | 20, 12, 3, then `403` |
 | 7. Periodic, creator without `sudo` | refused: `root or sudo privileges required to create periodic token` |
 | 8. By accessor | renewed, revoked, gone |
-
-Also observed, through the HTTP API with the same image: `lookup-self` answers `period`,
-`explicit_max_ttl`, `creation_ttl`, `ttl`, `renewable` and `expire_time`, and the token itself as
-`id`; a token past its lifetime gets `403`, the status a policy refusal gets; a token created
-non-renewable answers `400 lease is not renewable`; a root token has no `expire_time`.
+| 9. `lookup-self` | `period`, `explicit_max_ttl`, `creation_ttl`, `renewable`, `expire_time`, and the token itself as `id` |
+| 10. Non-renewable | `renewable` false, no `period`; `renew-self` `400 lease is not renewable` |
+| 11. Expired | `lookup-self` and `renew-self` both `403`, the status a policy refusal gets |
+| 12. Root token | `expire_time` null |
 
 ## 4. What this decides
 
