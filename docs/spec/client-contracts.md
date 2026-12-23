@@ -416,7 +416,10 @@ naming each missing field and what to add, and `Open` and the sign-in run it bef
 (`internal/client/config.go:166-203`, `internal/client/client.go:109`, `internal/client/login.go:312`,
 `cmd/bronzewardctl/commands.go:164`). A contexts file written
 before the rule still loads, and `context list`, `use` and `remove` work on it; only a command that
-opens the context refuses. `context add` stores `openid offline_access` when no `--scopes` is given
+opens the context refuses. `context add` also refuses a name that holds a control character, a
+bidirectional control or a byte that is not UTF-8: a command printed to run next would show it
+escaped and not find the context. A contexts file that already holds such a name keeps working.
+`context add` stores `openid offline_access` when no `--scopes` is given
 and requires `--audience`; `--from` stores the base scopes followed by the file's and requires the
 file's `audience` (`cmd/bronzewardctl/commands.go:144-148`, `cmd/bronzewardctl/commands.go:160-162`,
 `internal/client/discovery.go:31-36`, `internal/client/discovery.go:115-117`). The audience pre-check
