@@ -163,7 +163,38 @@ refused "a listed file the archive lacks" v0.10.0 "lists assets/gone.js and hold
 ln -s /etc/hostname "$work/bare/dist/assets/link.js"
 printf 'assets/link.js\n' >"$work/bare/web-assets.txt"
 publish v0.11.0 "$work/bare"
-refused "a listed symbolic link" v0.11.0 "lists assets/link.js and holds no such file"
+refused "a listed symbolic link" v0.11.0 "holds a symbolic link"
+
+# A link above the listed file leads outside the archive just as well.
+package "$work/linked" y.js
+rm -r "$work/linked/dist/assets"
+mkdir -p "$work/outside"
+echo secret >"$work/outside/y.js"
+ln -s "$work/outside" "$work/linked/dist/assets"
+printf 'assets/y.js\n' >"$work/linked/web-assets.txt"
+publish v0.12.0 "$work/linked"
+refused "a linked assets directory" v0.12.0 "holds a symbolic link"
+
+package "$work/bare" x.js
+: >"$work/bare/web-assets.txt"
+publish v0.13.0 "$work/bare"
+refused "an empty list" v0.13.0 "lists no files"
+
+printf 'assets/x.js' >"$work/bare/web-assets.txt"
+publish v0.14.0 "$work/bare"
+package "$work/new" new.js
+run "$work/new" v0.14.0
+ok "a list without a last newline: passes" [ "$rc" -eq 0 ]
+ok "a list without a last newline: carries its last file" [ "$(assets "$work/new")" = "new.js x.js" ]
+
+# One name, two contents: the previous page would get this build's file.
+printf 'assets/x.js\n' >"$work/bare/web-assets.txt"
+publish v0.15.0 "$work/bare"
+package "$work/new" x.js
+echo other >"$work/new/dist/assets/x.js"
+run "$work/new" v0.15.0
+ok "a shared name with other bytes: refused" [ "$rc" -ne 0 ]
+ok "a shared name with other bytes: says why" grep -qF -- "assets/x.js differs from this build's" "$work/out"
 
 echo "previous-assets-test: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

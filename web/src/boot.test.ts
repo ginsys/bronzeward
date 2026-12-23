@@ -41,7 +41,12 @@ function load(storage: Map<string, string> | null, parsed = true) {
     return storage;
   };
   runInNewContext(source(), {
-    window: { addEventListener: (type: string, listener: (event: { target: unknown }) => void) => listeners.set(type, listener) },
+    window: {
+      addEventListener: (type: string, listener: (event: { target: unknown }) => void) => listeners.set(type, listener),
+      removeEventListener: (type: string, listener: (event: { target: unknown }) => void) => {
+        if (listeners.get(type) === listener) listeners.delete(type);
+      },
+    },
     document,
     sessionStorage: {
       getItem: (key: string) => store().get(key) ?? null,
@@ -103,6 +108,19 @@ describe("a page one of whose files does not load", () => {
     first.fail();
     load(tab).loaded();
     expect(tab.size).toBe(0);
+  });
+
+  test("stops watching once the page has its files", () => {
+    const page = load(new Map());
+    page.loaded();
+    page.fail();
+    expect(page.reloads()).toBe(0);
+    expect(page.shown).toEqual([]);
+  });
+
+  test("leaves a word on the page for when this script is the file that does not load", () => {
+    const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+    expect(html).toContain('<div id="root"><p>Loading Bronzeward. If this stays, reload the page.</p></div>');
   });
 
   test("does nothing for a file that is no part of the application", () => {

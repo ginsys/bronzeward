@@ -14,29 +14,28 @@
     else document.addEventListener("DOMContentLoaded", () => document.body.prepend(box));
   };
 
-  window.addEventListener(
-    "error",
-    ({ target }) => {
-      if (failed || !(target instanceof HTMLScriptElement || target instanceof HTMLLinkElement)) return;
-      failed = true;
-      try {
-        const reloads = Number(sessionStorage.getItem(KEY));
-        if (reloads < 3) {
-          sessionStorage.setItem(KEY, String(reloads + 1));
-          setTimeout(() => location.reload(), 5000);
-          return;
-        }
-      } catch {
-        // Without storage the reloads cannot be counted, so there are none.
+  const onError = ({ target }) => {
+    if (failed || !(target instanceof HTMLScriptElement || target instanceof HTMLLinkElement)) return;
+    failed = true;
+    try {
+      const reloads = Number(sessionStorage.getItem(KEY));
+      if (reloads < 3) {
+        sessionStorage.setItem(KEY, String(reloads + 1));
+        setTimeout(() => location.reload(), 5000);
+        return;
       }
-      show();
-    },
-    true,
-  );
+    } catch {
+      // Without storage the reloads cannot be counted, so there are none.
+    }
+    show();
+  };
+  window.addEventListener("error", onError, true);
 
-  // Every file arrived: the next failure starts a new count.
+  // Every file arrived, so the page has started: no later failure reloads it, which would lose what
+  // was typed, and the next start counts afresh.
   window.addEventListener("load", () => {
     if (failed) return;
+    window.removeEventListener("error", onError, true);
     try {
       sessionStorage.removeItem(KEY);
     } catch {

@@ -53,21 +53,27 @@ grep -E "^[0-9a-f]{64} [ *]${name//./\\.}\.tar\.gz\$" "$work/SHA256SUMS" >"$work
 	die "$prev's SHA256SUMS does not name $name.tar.gz"
 (cd "$work" && sha256sum --check --strict --status sum) || die "$prev's web archive does not match its SHA256SUMS"
 tar -xzf "$work/$name.tar.gz" -C "$work"
+# A link anywhere in the archive could lead a copy outside it, and a release holds none.
+links=$(find "$work/$name" -type l)
+[ -z "$links" ] || die "$prev's web archive holds a symbolic link"
 
-regular() { [ -f "$1" ] && [ ! -L "$1" ]; }
 list=$work/$name/web-assets.txt
-regular "$list" || die "$prev's web archive holds no web-assets.txt"
+[ -f "$list" ] || die "$prev's web archive holds no web-assets.txt"
+[ -s "$list" ] || die "$prev's web-assets.txt lists no files"
 carried=
-while IFS= read -r file; do
+while IFS= read -r file || [ -n "$file" ]; do
 	[[ $file =~ ^assets/[A-Za-z0-9_][A-Za-z0-9._-]*$ ]] || die "$prev lists '$file', which is not a file name under assets/"
-	regular "$work/$name/dist/$file" || die "$prev's web archive lists $file and holds no such file"
+	from=$work/$name/dist/$file
+	[ -f "$from" ] || die "$prev's web archive lists $file and holds no such file"
 	if [ ! -e "$pkg/dist/$file" ]; then
-		cp "$work/$name/dist/$file" "$pkg/dist/$file"
+		cp "$from" "$pkg/dist/$file"
 		carried=1
+	else
+		cmp -s "$from" "$pkg/dist/$file" || die "$prev's $file differs from this build's file of that name"
 	fi
 done <"$list"
 if [ -n "$carried" ]; then
 	notices=$work/$name/THIRD_PARTY_NOTICES.txt
-	regular "$notices" || die "$prev's web archive holds no THIRD_PARTY_NOTICES.txt"
+	[ -f "$notices" ] || die "$prev's web archive holds no THIRD_PARTY_NOTICES.txt"
 	cp "$notices" "$pkg/THIRD_PARTY_NOTICES.previous.txt"
 fi

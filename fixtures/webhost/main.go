@@ -126,7 +126,7 @@ func handler(c config) (http.Handler, error) {
 			f, err = os.Open(c.clientConfig)
 		} else if fi, serr := dist.Stat(name); name == "" || serr != nil || fi.IsDir() {
 			// A file of another release is missing, never the application (client contracts §7 item 6.3).
-			if strings.HasPrefix(name, "assets/") {
+			if strings.HasPrefix(name, "assets/") || (name == "assets" && strings.HasSuffix(r.URL.Path, "/")) {
 				http.Error(w, "not found", http.StatusNotFound)
 				return
 			}
