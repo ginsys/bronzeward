@@ -61,7 +61,7 @@ jobs:
       action: ${{ inputs.action }}
       dry_run: ${{ inputs.dry_run }}
 
-  # The three jobs below run only for an action that makes a tag: the others leave `tag` empty.
+  # The four jobs below run only for an action that makes a tag: the others leave `tag` empty.
   build:
     needs: release
     if: ${{ needs.release.outputs.tag != '' }}
@@ -89,9 +89,23 @@ jobs:
     with:
       sha: ${{ needs.release.outputs.sha }}
 
+  # The container images of the same archives (ginsys/bronzeward#1609), pushed to ghcr.io only in a
+  # real run. A release without its images is not published.
+  images:
+    needs: [release, build]
+    if: ${{ needs.release.outputs.tag != '' }}
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/release-images.yml
+    with:
+      tag: ${{ needs.release.outputs.tag }}
+      sha: ${{ needs.release.outputs.sha }}
+      push: ${{ !inputs.dry_run }}
+
   publish:
-    needs: [release, build, sbom]
-    if: ${{ !cancelled() && needs.build.result == 'success' && needs.sbom.result == 'success' }}
+    needs: [release, build, sbom, images]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.sbom.result == 'success' && needs.images.result == 'success' }}
     permissions:
       contents: write
       id-token: write

@@ -30,8 +30,8 @@ permissions:
 # skips forks and merge groups outright (the proxy is in-cluster only). The exceptions to this
 # rule always run GitHub-hosted: go-db and idp, whose containers need a Docker daemon, browser,
 # which needs browsers, and browser-auth, which needs both; the in-cluster runners have neither.
-# package, package-check, hosting, doc-blocks, packaged-cli and packaged-web run GitHub-hosted too: two separate machines build
-# the archives, hosting, doc-blocks and packaged-cli need Docker, and packaged-web needs Docker and browsers. No job on a macOS
+# package, package-check, hosting, images, doc-blocks, packaged-cli and packaged-web run GitHub-hosted too: two separate machines build
+# the archives, hosting, images, doc-blocks and packaged-cli need Docker, and packaged-web needs Docker and browsers. No job on a macOS
 # runner starts by itself (ginsys/bronzeward#1607): packaged-darwin, the one here, runs only on a manual
 # run of this workflow and is not in `checks`, and keychain.yml and safari.yml run only by hand too.
 # The previous major of Chrome, Edge and Firefox is not here either: previous-majors.yml runs those daily,
@@ -504,6 +504,32 @@ jobs:
           path: package
       - run: python3 scripts/test/hosting-test.py package
 
+  images:
+    # The two container images (ginsys/bronzeward#1609), built from each of the `package` job's two
+    # builds: the digests must agree, and the images pass scripts/test/images-test.py (mise run
+    # images). Nothing is pushed. GitHub-hosted for the Docker daemon, as hosting.
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      BW_VERSION: v0.0.0-ci.g${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4
+        with:
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
+          install_args: go
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: package-*
+          path: packages
+      # IMAGES_LOAD: the linux/amd64 images too, for the test.
+      - run: IMAGES_LOAD=1 mise exec -- scripts/release/images.sh packages/package-a out/a
+      - run: mise exec -- scripts/release/images.sh packages/package-b out/b
+      - name: The two builds give the same digests
+        run: diff out/a/images.txt out/b/images.txt
+      - run: python3 scripts/test/images-test.py out/a packages/package-a
+
   doc-blocks:
     # The operator pages' blocks marked {.bw-run} (ginsys/bronzeward#405): a fresh build at the
     # version the pages name (v0.0.0-dev), its archives installed in a clean container, and the
@@ -604,7 +630,7 @@ jobs:
     # outside pull requests, so `skipped` counts as success only for that job there. Any other
     # result fails, including `abandoned` (a job that never got a runner).
     if: always()
-    needs: [docs, site, actionlint, test, go, web, browser, go-db, idp, browser-auth, commit-lint, action-pins, package-check, hosting, doc-blocks, packaged-cli, packaged-web]
+    needs: [docs, site, actionlint, test, go, web, browser, go-db, idp, browser-auth, commit-lint, action-pins, package-check, hosting, images, doc-blocks, packaged-cli, packaged-web]
     runs-on: ${{ (github.event_name == 'merge_group' || github.event.pull_request.head.repo.fork) && 'ubuntu-latest' || 'autops-kube-ginsys' }}
     timeout-minutes: 2
     steps:

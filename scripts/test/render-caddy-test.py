@@ -36,6 +36,20 @@ for want in ("connect-src 'self' {$BW_PROVIDER_ORIGINS};", "form-action {$BW_ISS
 if "{providerOrigins}" in out or "{issuerOrigin}" in out:
     failures.append("web/headers.json: a placeholder is left unfilled")
 
+if "\n{$BW_SITE_ADDRESS} {\n" not in out or "reverse_proxy {$BW_SERVER}\n" not in out or "root * {$BW_WEB_ROOT}\n" not in out:
+    failures.append("reference: the site, the server or the web root is not the deployment's")
+
+pod = rc.render(real, pod=True)
+for name in real:
+    if pod.count(f"\t\t\t{name} \"") != 1:
+        failures.append(f"pod: {name} is not rendered once")
+for want in ("\nhttps://:8443 {\n\ttls /tls/tls.crt /tls/tls.key\n", "reverse_proxy 127.0.0.1:8080\n", "root * /srv/bronzeward\n"):
+    if want not in pod:
+        failures.append(f"pod: the rendering lacks {want!r}")
+for unwanted in ("{$BW_SITE_ADDRESS}", "{$BW_SERVER}", "{$BW_WEB_ROOT}", "@UPSTREAM@", "@ROOT@"):
+    if unwanted in pod:
+        failures.append(f"pod: the rendering holds {unwanted!r}")
+
 refused("a double quote", {"X-A": 'a "b"'})
 refused("a backslash", {"X-A": "a\\b"})
 refused("a newline", {"X-A": "a\nb"})
