@@ -30,7 +30,8 @@ The guide has three parts:
   says which state it shows and which it does not.
 - **Deployment**: [hosting](deployment/hosting.md) (TLS, routing, the web files and the
   client-configuration file), the [identity provider](deployment/identity-provider.md) (Zitadel),
-  and [upgrade and rollback](deployment/upgrade.md).
+  and [upgrade and rollback](deployment/upgrade.md). A Kubernetes deployment is
+  [specified](../spec/kubernetes-deployment.md) and not built yet.
 - **Server administration**: this page (build, configuration, migration, tokens), the
   [walkthrough](walkthrough.md), [recovery](recovery.md) with its external prerequisites,
   [limits](limits.md) and [troubleshooting](troubleshooting.md).
