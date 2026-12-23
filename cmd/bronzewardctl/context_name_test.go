@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/ginsys/bronzeward/internal/client"
@@ -42,6 +43,17 @@ func TestContextAddRefusesANameThatCannotBePasted(t *testing.T) {
 			t.Errorf("%q: the refused context was written", c.name)
 		}
 	}
+	// The name is refused before --from reads anything from the server.
+	var asked atomic.Bool
+	from := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		asked.Store(true)
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer from.Close()
+	code, out, errOut := runCtl(t, "context", "add", "a\x1bb", "--from", from.URL)
+	if code != 2 || !strings.Contains(errOut, `cannot hold \x1b`) || asked.Load() {
+		t.Errorf("with --from: exit %d, the server was asked: %t, output %q", code, asked.Load(), out+errOut)
+	}
 	// A quotation mark, an apostrophe, a letter outside ASCII and U+FFFD itself paste as they are.
 	for _, name := range []string{`a"b`, "a'b", "é", "a\ufffdb"} {
 		ctl(t, "context", "add", name, "--server", live.URL)
@@ -57,8 +69,11 @@ func TestContextAddRefusesANameThatCannotBePasted(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	ctl(t, "context", "list")
+	wantIn(t, ctl(t, "context", "list"), `a\x1bb`)
 	ctl(t, "context", "use", old)
+	if cfg, err := client.LoadConfig(); err != nil || cfg.Current != old {
+		t.Fatalf("after context use: %v, the current context is not %q", err, old)
+	}
 	ctl(t, "context", "remove", old)
 	if has(old) {
 		t.Errorf("%q: the context was not removed", old)

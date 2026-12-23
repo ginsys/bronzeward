@@ -115,6 +115,17 @@ func (e *env) contextAdd(args []string) error {
 		return err
 	}
 	x.Name = pos[0]
+	// A command printed to run next names the context as Printable writes it, so a name that this
+	// changes cannot be pasted back (ginsys/bronzeward#1312). Refused here, before --from reads
+	// anything, and only for an added name: a contexts file that holds one loads as before, and
+	// removing it still removes its stored sign-in. A tab and a newline are Check's to refuse.
+	for i := 0; i < len(x.Name); {
+		_, n := utf8.DecodeRuneInString(x.Name[i:])
+		if c := x.Name[i : i+n]; c != "\t" && c != "\n" && client.Printable(c) != c {
+			return usageError{fmt.Errorf("context name \"%s\": a printed command cannot hold %s; give the name without it", client.Quoted(x.Name), client.Printable(c))}
+		}
+		i += n
+	}
 	if scopes != "" {
 		o.Scopes = strings.Split(scopes, ",")
 	}
@@ -164,16 +175,6 @@ func (e *env) contextAdd(args []string) error {
 	}
 	if err := x.Check(); err != nil {
 		return usageError{err}
-	}
-	// A command printed to run next names the context as Printable writes it, so a name that this
-	// changes cannot be pasted back (ginsys/bronzeward#1312). Only an added name is refused: a
-	// contexts file that holds one keeps working, its stored sign-in's removal included.
-	for i := 0; i < len(x.Name); {
-		_, n := utf8.DecodeRuneInString(x.Name[i:])
-		if c := x.Name[i : i+n]; client.Printable(c) != c {
-			return usageError{fmt.Errorf("context name \"%s\": a printed command cannot hold %s; give the name without it", client.Quoted(x.Name), client.Printable(c))}
-		}
-		i += n
 	}
 	err = e.cancellable("GET /livez", func(ctx context.Context) error {
 		return client.LiveContext(ctx, &x, e.verboseOut())

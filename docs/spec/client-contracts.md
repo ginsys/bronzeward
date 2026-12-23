@@ -418,7 +418,8 @@ naming each missing field and what to add, and `Open` and the sign-in run it bef
 before the rule still loads, and `context list`, `use` and `remove` work on it; only a command that
 opens the context refuses. `context add` also refuses a name that holds a control character, a
 bidirectional control or a byte that is not UTF-8: a command printed to run next would show it
-escaped and not find the context. A contexts file that already holds such a name keeps working.
+escaped and not find the context. Only `context add` applies this: a contexts file that already
+holds such a name loads as before.
 `context add` stores `openid offline_access` when no `--scopes` is given
 and requires `--audience`; `--from` stores the base scopes followed by the file's and requires the
 file's `audience` (`cmd/bronzewardctl/commands.go:144-148`, `cmd/bronzewardctl/commands.go:160-162`,
