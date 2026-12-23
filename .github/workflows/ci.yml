@@ -34,8 +34,8 @@ permissions:
 # the archives, hosting, doc-blocks and packaged-cli need Docker, and packaged-web needs Docker and browsers. No job on a macOS
 # runner starts by itself (ginsys/bronzeward#1607): packaged-darwin, the one here, runs only on a manual
 # run of this workflow and is not in `checks`, and keychain.yml and safari.yml run only by hand too.
-# The previous major of each browser is not here either: previous-majors.yml runs it daily, outside the
-# required checks (ginsys/bronzeward#893).
+# The previous major of Chrome, Edge and Firefox is not here either: previous-majors.yml runs those daily,
+# outside the required checks (ginsys/bronzeward#893).
 
 env:
   # The setting `mise run` honours (`mise help run`, --skip-tools); MISE_EXEC_AUTO_INSTALL does

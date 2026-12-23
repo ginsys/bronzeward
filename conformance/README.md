@@ -125,8 +125,9 @@ previous major.
 
 `safari.yml` is outside the required checks (ginsys/bronzeward#612) and runs only on request
 (ginsys/bronzeward#1607): no pull request, push or schedule starts it, so nothing tests Safari until someone
-runs it. It has two jobs, `safari` (`mise run browser`) and `safari-auth` (`mise run browser-auth`), and a
-failure of either in a run on main opens one issue (ginsys/bronzeward#892).
+runs it. It has two browser jobs, `safari` (`mise run browser`) and `safari-auth` (`mise run browser-auth`).
+When either fails in a run on main, a third job, `report`, opens one issue or comments on the open one
+(ginsys/bronzeward#892).
 
 The run on 19 November 2026 ([run 44556204194](https://github.com/ginsys/bronzeward/actions/runs/44556204194))
 ran Safari 27.2 on macOS: `browser` passed 3 of 3 spec files, and `browser-auth` passed 15 of 15 (the 14

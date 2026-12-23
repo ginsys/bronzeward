@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The `report` job of safari.yml and previous-majors.yml, the browser runs outside the required
-# checks: a failed run on main or on the schedule opens one issue, or comments on the one that is
+# checks: a failed run on main opens one issue, or comments on the one that is
 # open. RESULT is the needed job's result and REF is github.ref. Only a `failure` on
 # refs/heads/main reports: a run cancelled or abandoned for want of a runner, a skipped run, and a
 # manual run of another branch open nothing. SIMULATED=true (the workflow_dispatch input) reports
@@ -53,8 +53,8 @@ else
 
 $facts
 
-$subject does not block pull requests (ginsys/bronzeward#612). A failed run on main is
-reported here. A later failed run adds a comment. Close this issue when $subject passes.
+$subject does not block pull requests (ginsys/bronzeward#612). A later failed run adds a
+comment. Close this issue when $subject passes.
 
 $marker"
   echo "report-browser-run: opened a new issue"
