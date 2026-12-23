@@ -172,49 +172,63 @@ func TestServeRefusesAnUnreadablePodToken(t *testing.T) {
 	}
 }
 
-// Each client the server builds signs in under its own identity's role: every one makes a call its
-// identity's policy allows, and the compiler's and the executor's are refused each other's.
-func TestProviderClientsPodSignInPolicies(t *testing.T) {
+// Each client the server builds signs in under its own identity's role: with one identity's role
+// granting nothing, its client is refused and no other. Policies that share a grant, the compiler's
+// and the signer's or the metadata's and the presence's, would hide an exchange of the two.
+func TestProviderClientsPodSignInRoles(t *testing.T) {
 	b := baotest.New(t)
 	a := b.PodAuth()
 	file := filepath.Join(t.TempDir(), "pod-token")
 	writeFile(t, file, a.Token(baotest.Bronzeward), 0o644)
-	role := func(identity string) string { return a.Role(identity, "1h", identityPolicies[identity]) }
-	p := &config.Provider{Address: b.Addr, Keys: config.ProviderKeys{Baseline: "bw-baseline", Staging: "bw-staging", Digest: "bw-digest", Artifact: "bw-artifact"},
-		KubernetesAuth: &config.KubernetesAuth{Mount: a.Mount, TokenFile: file, Roles: config.KubernetesRoles{
-			Ingestion: role("ingestion"), Compiler: role("compiler"), Metadata: role("metadata"), Executor: role("executor"),
-			Signer: role("signer"), Presence: role("presence")}}}
-	ing, pub, exe, sg, pr, _, err := providerClients(p)
-	if err != nil {
-		t.Fatal(err)
-	}
 	ctx, cluster := t.Context(), id.New(id.Cluster)
 	gp, err := provider.NewGenerationPath(cluster, id.New(id.Ingestion), provider.NewValueID())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ing.EncryptBaseline(ctx, []byte("synthetic")); err != nil {
-		t.Errorf("ingestion: %v", err)
-	}
-	ct, err := pub.Compiler.EncryptArtifact(ctx, []byte("synthetic"))
-	if err != nil {
-		t.Fatalf("compiler: %v", err)
-	}
-	version, err := ct.KeyVersion()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := exe.DecryptArtifact(ctx, ct, version); err != nil {
-		t.Errorf("executor: %v", err)
-	}
-	if got, err := pub.Meta.KV(ctx, gp); err != nil || got.Status != http.StatusNotFound {
-		t.Errorf("metadata: %v, %v; want the 404 of a path that holds nothing", got, err)
-	}
-	if _, err := sg.ReadCAKey(ctx, cluster); !errors.Is(err, provider.ErrAbsent) {
-		t.Errorf("signer: %v, want ErrAbsent", err)
-	}
-	if got, err := pr.CAKeyMetadata(ctx, cluster); err != nil || got.Status != http.StatusNotFound {
-		t.Errorf("presence: %v, %v; want the 404 of a path that holds nothing", got, err)
+	var artifact provider.Ciphertext // the compiler's, from the run in which every role grants
+	var version int
+	for _, without := range []string{"", "ingestion", "compiler", "metadata", "executor", "signer", "presence"} {
+		role := func(identity string) string {
+			if identity == without {
+				return a.Role(identity, "1h")
+			}
+			return a.Role(identity, "1h", identityPolicies[identity])
+		}
+		p := &config.Provider{Address: b.Addr, Keys: config.ProviderKeys{Baseline: "bw-baseline", Staging: "bw-staging", Digest: "bw-digest", Artifact: "bw-artifact"},
+			KubernetesAuth: &config.KubernetesAuth{Mount: a.Mount, TokenFile: file, Roles: config.KubernetesRoles{
+				Ingestion: role("ingestion"), Compiler: role("compiler"), Metadata: role("metadata"), Executor: role("executor"),
+				Signer: role("signer"), Presence: role("presence")}}}
+		ing, pub, exe, sg, pr, _, err := providerClients(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		check := func(identity string, refused bool, err error) {
+			t.Helper()
+			if want := identity == without; refused != want || (!want && err != nil) {
+				t.Errorf("without %q: %s refused %v (%v), want %v", without, identity, refused, err, want)
+			}
+		}
+		_, err = ing.EncryptBaseline(ctx, []byte("synthetic"))
+		check("ingestion", errors.Is(err, provider.ErrDenied), err)
+		ct, err := pub.Compiler.EncryptArtifact(ctx, []byte("synthetic"))
+		check("compiler", errors.Is(err, provider.ErrDenied), err)
+		if without == "" {
+			artifact = ct
+			if version, err = ct.KeyVersion(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		_, err = exe.DecryptArtifact(ctx, artifact, version)
+		check("executor", errors.Is(err, provider.ErrDenied), err)
+		got, err := pub.Meta.KV(ctx, gp)
+		check("metadata", got.Status == http.StatusForbidden, err)
+		_, err = sg.ReadCAKey(ctx, cluster)
+		if errors.Is(err, provider.ErrAbsent) {
+			err = nil
+		}
+		check("signer", errors.Is(err, provider.ErrDenied), err)
+		got, err = pr.CAKeyMetadata(ctx, cluster)
+		check("presence", got.Status == http.StatusForbidden, err)
 	}
 }
 
@@ -267,13 +281,13 @@ func TestOrphansPodSignIn(t *testing.T) {
 	g := e.gen(t, e.a, e.claim(t, "transient", "abandoned", "-1 hour", "-1 hour"))
 	printed, other, err := e.run()
 	if err != nil {
-		t.Fatalf("orphans: %v: %s", err, other)
+		t.Fatalf("orphans: %v", err)
 	}
 	if !strings.Contains(printed, g) {
-		t.Errorf("the generation %s is not reported: %q", g, printed)
+		t.Errorf("the generation %s is not reported", g)
 	}
 	if !signInLine(other, "orphanReport", "status=200 class=signed-in") || strings.Count(other, "openbao sign-in:") != 1 {
-		t.Errorf("want one sign-in, the orphan report's: %q", other)
+		t.Error("want one sign-in line, the orphan report's")
 	}
 }
 
@@ -290,10 +304,10 @@ func TestOrphansPodSignInFailures(t *testing.T) {
 			e := podOrphans(t, func(block string) string { return role.ReplaceAllString(block, c.with) })
 			printed, other, err := e.run()
 			if err == nil || !strings.Contains(err.Error(), c.want) || printed != "" {
-				t.Fatalf("orphans: %v, printed %q; want an error naming %q", err, printed, c.want)
+				t.Fatalf("orphans: %v, %d bytes printed; want an error naming %q and no output", err, len(printed), c.want)
 			}
 			if c.line != "" && !signInLine(other, "orphanReport", c.line) {
-				t.Errorf("no %q sign-in line: %q", c.line, other)
+				t.Errorf("no %q sign-in line", c.line)
 			}
 		})
 	}

@@ -211,8 +211,9 @@ func (b *Bao) Proxy(t testing.TB) *Proxy {
 	p := &Proxy{}
 	forward := &httputil.ReverseProxy{
 		// The default logger writes a transport error, which may quote what a peer sent.
-		ErrorLog: log.New(io.Discard, "", 0),
-		Rewrite:  func(r *httputil.ProxyRequest) { r.SetURL(target) },
+		Transport: oneShot,
+		ErrorLog:  log.New(io.Discard, "", 0),
+		Rewrite:   func(r *httputil.ProxyRequest) { r.SetURL(target) },
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p.mu.Lock()

@@ -43,7 +43,7 @@ func TestCutLoginRefusalIsDenied(t *testing.T) {
 			t.Errorf("status %d: %v, want ErrDenied", status, err)
 		}
 		if got := log.all(); len(got) != 1 || !strings.HasSuffix(got[0], fmt.Sprintf("status=%d class=denied", status)) {
-			t.Errorf("status %d: log %q", status, got)
+			t.Errorf("status %d: %d log lines, want one ending in that status, denied", status, len(got))
 		}
 	}
 }
@@ -66,6 +66,22 @@ func TestCutSecondRefusalIsDenied(t *testing.T) {
 	}
 	if logins.Load() != 2 || calls.Load() != 2 {
 		t.Fatalf("%d sign-ins and %d calls, want 2 and 2", logins.Load(), calls.Load())
+	}
+}
+
+// A token file has no second sign-in: a 403 whose body is cut stays no answer, as before.
+func TestCutRefusalOfAFixedTokenIsUnavailable(t *testing.T) {
+	addr := serveTest(t, func(w http.ResponseWriter, _ *http.Request) { cut(w, http.StatusForbidden) })
+	tok := "synthetic-token"
+	if _, err := reportWith(t, addr, Token{p: &tok}).Clusters(context.Background()); !errors.Is(err, ErrUnavailable) {
+		t.Errorf("%v, want ErrUnavailable", err)
+	}
+	m, err := NewMetadata(addr, "", Token{p: &tok})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := m.c.get(context.Background(), "/v1/secret/metadata/x"); !got.Unreachable {
+		t.Errorf("metadata answered status %d, want Unreachable", got.Status)
 	}
 }
 
@@ -186,31 +202,62 @@ func (l *lockedBuffer) String() string {
 }
 
 // Bytes a server sends beyond its answer, which may echo what it was sent, reach no log: net/http
-// writes them to the process log when it keeps the connection.
+// writes them to the process log when it keeps the connection. The same exchange on a kept
+// connection shows that the capture finds them.
 func TestExtraServerBytesReachNoLog(t *testing.T) {
 	logged, was := &lockedBuffer{}, log.Writer()
 	log.SetOutput(logged)
 	t.Cleanup(func() { log.SetOutput(was) })
+	echoed := make(chan error, 2)
 	addr := serveTest(t, func(w http.ResponseWriter, r *http.Request) {
 		c, rw, err := w.(http.Hijacker).Hijack()
 		if err != nil {
-			t.Error(err)
+			echoed <- err
 			return
 		}
 		t.Cleanup(func() { c.Close() })
 		const body = `{"data":{"keys":[]}}`
 		fmt.Fprintf(rw, "HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n%s", len(body), body)
-		rw.Flush()
+		if err := rw.Flush(); err != nil {
+			echoed <- err
+			return
+		}
+		// Late enough for the client to have read the answer and, if it keeps the connection, to
+		// have put it aside. A client that keeps none has closed it, so this write may fail.
 		time.Sleep(50 * time.Millisecond)
 		fmt.Fprintf(rw, "echo %s", r.Header.Get("X-Vault-Token"))
 		rw.Flush()
+		echoed <- nil
 	})
-	tok := "synthetic-echoed-token"
-	if _, err := reportWith(t, addr, Token{p: &tok}).Clusters(context.Background()); err != nil {
-		t.Fatal(err)
+	exchange := func(tok string, keep bool) {
+		t.Helper()
+		r := reportWith(t, addr, Token{p: &tok})
+		if keep {
+			r.c.http.Transport.(*http.Transport).DisableKeepAlives = false
+		}
+		if _, err := r.Clusters(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-echoed; err != nil {
+			t.Fatal(err)
+		}
 	}
-	time.Sleep(200 * time.Millisecond)
-	if strings.Contains(logged.String(), tok) {
+	found := func(tok string, wait time.Duration) bool {
+		for deadline := time.Now().Add(wait); ; time.Sleep(10 * time.Millisecond) {
+			if strings.Contains(logged.String(), tok) {
+				return true
+			}
+			if time.Now().After(deadline) {
+				return false
+			}
+		}
+	}
+	exchange("synthetic-echoed-token", false)
+	exchange("synthetic-control-token", true)
+	if !found("synthetic-control-token", 5*time.Second) {
+		t.Fatal("the capture does not find the bytes a kept connection logs")
+	}
+	if found("synthetic-echoed-token", 0) {
 		t.Fatal("the echoed token is in the process log")
 	}
 }

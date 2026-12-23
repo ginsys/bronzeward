@@ -163,14 +163,14 @@ contract.
          orphanReport: bw-orphan-report   # `bronzeward orphans` needs it
    ```
 
-The server signs in at start and tries again every 5 seconds until OpenBao answers, so a sealed
-OpenBao does not end it. Its log has one line each time an identity's sign-in outcome changes, with
+The server signs in at start and tries again every 5 seconds until each identity has signed in, so
+a sealed or refusing OpenBao does not end it. Its log has one line each time an identity's sign-in outcome changes, with
 the class `signed-in`, `denied` (the role or the pod token was refused) or `unavailable`.
 
 **The namespace.** Every request goes to the namespace in `provider.namespace`, sent as the
 `X-Vault-Namespace` header (OpenBao 2.3 or later). When the setting is absent the namespace is
-`bronzeward`. You create the namespace, its two mounts, the four keys, the policies and the tokens
-yourself; Bronzeward creates none of them, and a namespace that does not exist makes every provider
+`bronzeward`. You create the namespace, its two mounts, the four keys, the policies, and the tokens
+or, for pod sign-in, the roles yourself; Bronzeward creates none of them, and a namespace that does not exist makes every provider
 request fail. A nested name such as `ops/bronzeward` is allowed. A name with a leading, trailing or
 doubled `/`, a `.` or `..` part, or a `%`, `#`, `?`, `\`, space or control character is refused when
 the configuration loads. To use OpenBao's root namespace, write `namespace: ""`: that is how to run

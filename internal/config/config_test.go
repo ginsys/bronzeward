@@ -499,6 +499,10 @@ func TestKubernetesAuthBlock(t *testing.T) {
 }
 
 func TestKubernetesAuthRefusals(t *testing.T) {
+	// The last printable ASCII characters are part of a name.
+	if _, err := Load(strings.NewReader(base + authBlock + strings.Replace(podBlock, "compiler: bw-compiler", `compiler: "!bw~"`, 1) + ingestionBlock)); err != nil {
+		t.Errorf("a role of printable ASCII: %v", err)
+	}
 	without := func(line string) string {
 		s := strings.Replace(podBlock, line, "", 1)
 		if s == podBlock {
@@ -518,6 +522,8 @@ func TestKubernetesAuthRefusals(t *testing.T) {
 		"shared role by case": {strings.Replace(podBlock, "compiler: bw-compiler", "compiler: BW-Ingestion", 1), "name the same role"},
 		"role with newline":   {strings.Replace(podBlock, "compiler: bw-compiler", `compiler: "bw\ncompiler"`, 1), "provider.kubernetesAuth.roles.compiler"},
 		"role with space":     {strings.Replace(podBlock, "compiler: bw-compiler", `compiler: "bw compiler"`, 1), "provider.kubernetesAuth.roles.compiler"},
+		"role with DEL":       {strings.Replace(podBlock, "compiler: bw-compiler", `compiler: "bw\x7Fcompiler"`, 1), "provider.kubernetesAuth.roles.compiler"},
+		"role beyond ASCII":   {strings.Replace(podBlock, "compiler: bw-compiler", `compiler: bw-compilér`, 1), "provider.kubernetesAuth.roles.compiler"},
 		"empty mount segment": {strings.Replace(podBlock, "    tokenFile:", "    mount: a//b\n    tokenFile:", 1), "provider.kubernetesAuth.mount"},
 		"mount dot-dot":       {strings.Replace(podBlock, "    tokenFile:", "    mount: ../sys\n    tokenFile:", 1), "provider.kubernetesAuth.mount"},
 		"mount with query":    {strings.Replace(podBlock, "    tokenFile:", "    mount: \"a?x\"\n    tokenFile:", 1), "provider.kubernetesAuth.mount"},
