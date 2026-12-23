@@ -25,7 +25,7 @@ A release is one set of seven archives and a checksum file. The names come from
 | `bronzeward-web_<version>.tar.gz` | the web files, a ready web server configuration and an example client configuration | the administrator ([hosting](../deployment/hosting.md)) |
 | `SHA256SUMS` | one checksum for each file of the release: the archives above and the bill of materials files below | everyone who verifies |
 
-Each client and server archive also holds `LICENSE-STATUS.md` and `THIRD_PARTY_NOTICES.txt`.
+Each client and server archive also holds `LICENSE` and `THIRD_PARTY_NOTICES.txt`.
 The release workflow (`.github/workflows/release.yml`) builds the archives with the shared Go build
 workflow of ginsys/.github (`build-go.yml`) and adds a software bill of materials file for each
 archive (`<archive>.spdx.json`) in `.github/workflows/release-sbom.yml`. The shared publish
@@ -119,7 +119,7 @@ tar -xzf dist/bronzewardctl_0.0.0-dev_linux_amd64.tar.gz -C dist bronzewardctl
 install -m 0755 dist/bronzewardctl ~/.local/bin/bronzewardctl
 ```
 
-Use the archive for your system and version. The archive also holds `LICENSE-STATUS.md` and
+Use the archive for your system and version. The archive also holds `LICENSE` and
 `THIRD_PARTY_NOTICES.txt`; read them before you use the client.
 
 Check that it starts. At this point you have no context, which is the server your client talks to

@@ -5,8 +5,7 @@ How to build, configure and start the Bronzeward proof of concept, and where to 
 approval, a safe apply and drift handling.
 
 Bronzeward is a proof of concept. Its releases are pre-releases (`v0.N.0-alpha.M`), never a
-production version, and none is published until the licence is decided
-([ginsys/bronzeward#16](https://github.com/ginsys/bronzeward/issues/16)). The supported scope is
+production version, and none is published yet. The supported scope is
 [design §18.2](../design/Talos_Configuration_and_Machine_Management_Design.md#182-phase-1---configuration-control-on-an-existing-cluster),
 and the [acceptance plan](../spec/acceptance-plan.md) defines what must be checked.
 

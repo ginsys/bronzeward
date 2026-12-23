@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fixture tests for scripts/release/stop.sh, the stop before a release (ginsys/bronzeward#262): the
 # VERSION file holds a pre-release of the decided form, and the repository has a LICENSE. A dry run
-# without a LICENSE passes with a warning, a real run fails (ginsys/bronzeward#16).
+# without a LICENSE passes with a warning, a real run fails.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 stop="$here/../release/stop.sh"
@@ -60,7 +60,7 @@ for i in "${!bad[@]}"; do
 done
 expect 1 "no VERSION file" nofile
 expect 1 "no licence, real run" nolicence
-check "the refusal names the licence issue" grep -qF "ginsys/bronzeward#16" "$work/err"
+check "the refusal says a release needs a LICENSE" grep -qF "no release is published without one" "$work/err"
 expect 0 "no licence, dry run" nolicence 1
 check "the dry run says a real run stops" grep -qF "a real run stops here" "$work/err"
 expect 1 "no licence and a bad VERSION, dry run" nolicence-badversion 1

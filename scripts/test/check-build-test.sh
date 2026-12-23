@@ -69,6 +69,14 @@ resum
 expect 1 "a server binary without its execute bit" "bronzeward is not executable"
 
 fresh
+a=bronzeward_${v}_linux_amd64.tar.gz
+unpack "$a" "$work/x"
+rm "$work/x/LICENSE"
+pack "$a"
+resum
+expect 1 "a server archive without the licence" "holds no LICENSE"
+
+fresh
 a=bronzewardctl_${v}_darwin_arm64.tar.gz
 unpack "$a" "$work/x"
 unpack "bronzewardctl_${v}_linux_amd64.tar.gz" "$work/y"

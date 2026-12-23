@@ -3,7 +3,7 @@
 # (ginsys/bronzeward#262 P7): SHA256SUMS names exactly the seven artifacts and matches them; each
 # binary is executable, built for its archive's GOOS and GOARCH, holds BW_VERSION and records
 # vcs.revision=EXPECT_REVISION and vcs.modified=false; the linux/amd64 binaries report
-# BW_VERSION when run; each archive holds the licence status and notices; the web bundle's footer
+# BW_VERSION when run; each archive holds the licence and notices; the web bundle's footer
 # string is BW_VERSION and its headers.json is web/headers.json. Run from the repository root on
 # linux/amd64 with go on PATH.
 set -euo pipefail
@@ -36,7 +36,7 @@ for os_arch in linux_amd64 linux_arm64 darwin_amd64 darwin_arm64; do
 		d=$work/$(basename "$a" .tar.gz)
 		mkdir -p "$d"
 		tar -xzf "$a" -C "$d"
-		for f in LICENSE-STATUS.md THIRD_PARTY_NOTICES.txt; do
+		for f in LICENSE THIRD_PARTY_NOTICES.txt; do
 			[ -s "$d/$f" ] || fail "${a##*/} holds no $f"
 		done
 		bin=$d/$(basename "$a" | cut -d_ -f1)
@@ -67,7 +67,7 @@ web=$dir/bronzeward-web_$v.tar.gz
 if [ -f "$web" ]; then
 	tar -xzf "$web" -C "$work"
 	w=$work/bronzeward-web_$v
-	for f in Caddyfile bronzeward-client.example.json LICENSE-STATUS.md THIRD_PARTY_NOTICES.txt dist/index.html; do
+	for f in Caddyfile bronzeward-client.example.json LICENSE THIRD_PARTY_NOTICES.txt dist/index.html; do
 		[ -s "$w/$f" ] || fail "${web##*/} holds no $f"
 	done
 	cmp -s "$w/headers.json" web/headers.json || fail "${web##*/}: headers.json is not web/headers.json"
