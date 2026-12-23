@@ -41,7 +41,8 @@ nothing upgrades a database made by an earlier version of it
 ([§11](../../spec/persistence-api.md#11-migrations) item 6). If `migrate` refuses because the
 database records the migration with another name or checksum, the build you run changed the schema.
 The database has to be created again, and its contents are lost. From the first published release
-on, pre-releases included, a release adds migrations and never edits one.
+on, pre-releases included, a release adds migrations and never edits one, so an upgrade keeps your
+data. You may still choose to start over on a new database; what the old one holds is then lost.
 
 ## Update without a stop
 
@@ -64,9 +65,8 @@ undo an update of one release.
 
 A stop is still needed:
 
-- to skip a release: `migrate` refuses. Stop every server, confirm it, and run
-  `migrate --servers-stopped`. Where the skipped release changed no schema, `migrate` cannot tell,
-  and the console may fail until the update ends;
+- to skip a release, a patch release included: `migrate` refuses. Stop every server, confirm it,
+  and run `migrate --servers-stopped`;
 - to go back two releases or more, which is a restore (below);
 - after a restore, which starts one server in recovery mode;
 - for a release whose notes say so.
