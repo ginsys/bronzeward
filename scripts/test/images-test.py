@@ -13,6 +13,7 @@ included, under the same restrictions. Needs Docker, go and openssl.
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -28,8 +29,29 @@ MACHINES = {"amd64": 62, "arm64": 183}  # ELF e_machine
 PROGRAMS = {"server": "bronzeward", "web": "usr/bin/caddy"}
 
 
-def filesystems(oci):
-    """Each platform's files (path to bytes, the last layer's copy), from an OCI image archive."""
+def apply_layer(files, layer):
+    """Change files (path to bytes) as one layer does, its whiteouts included."""
+    entries = list(layer)
+    # A whiteout removes what earlier layers hold, never an entry of its own layer.
+    for e in entries:
+        directory, _, name = e.name.removeprefix("./").rpartition("/")
+        if not name.startswith(".wh."):
+            continue
+        opaque = name == ".wh..wh..opq"
+        gone = directory if opaque else os.path.join(directory, name.removeprefix(".wh."))
+        for path in [p for p in files if p.startswith(f"{gone}/") or (not opaque and p == gone)]:
+            del files[path]
+    for e in entries:
+        path = e.name.removeprefix("./")
+        if e.isdir() or os.path.basename(path).startswith(".wh."):
+            continue
+        files.pop(path, None)
+        if e.isfile():
+            files[path] = layer.extractfile(e).read()
+
+
+def platforms(oci):
+    """Each platform's image configuration and files, from an OCI image archive."""
     found = {}
     with tarfile.open(oci) as image:
         def blob(digest):
@@ -39,12 +61,13 @@ def filesystems(oci):
         if len(manifests) == 1 and "index" in manifests[0]["mediaType"]:
             manifests = json.load(blob(manifests[0]["digest"]))["manifests"]
         for m in manifests:
-            files = found[m["platform"]["architecture"]] = {}
-            for layer in json.load(blob(m["digest"]))["layers"]:
+            manifest = json.load(blob(m["digest"]))
+            files = {}
+            for layer in manifest["layers"]:
                 with tarfile.open(fileobj=blob(layer["digest"]), mode="r:*") as t:
-                    for e in t:
-                        if e.isfile():
-                            files[e.name.lstrip("./")] = t.extractfile(e).read()
+                    apply_layer(files, t)
+            name = f"{m['platform']['os']}/{m['platform']['architecture']}"
+            found[name] = (json.load(blob(manifest["config"]["digest"])), files)
     return found
 
 
@@ -63,9 +86,15 @@ def modules(binary, work):
     return found
 
 
-def check_files(target, arch, files, directory, work):
-    """One platform's files against the unpacked archive they come from."""
+def check_image(target, arch, config, files, directory, work):
+    """One platform's configuration, and its files against the unpacked archive they come from."""
     failures = []
+    if (config.get("os"), config.get("architecture")) != ("linux", arch):
+        failures.append(f"the configuration says {config.get('os')}/{config.get('architecture')}")
+    user = config.get("config", {}).get("User", "")
+    uid = user.split(":")[0]
+    if not uid.isdigit() or int(uid) == 0:
+        failures.append(f"runs as {user!r}, not a numeric non-root user")
     machine = int.from_bytes(files.get(PROGRAMS[target], b"")[18:20], "little")
     if machine != MACHINES[arch]:
         failures.append(f"the program's ELF machine is {machine}, want {MACHINES[arch]}")
@@ -88,7 +117,10 @@ def check_files(target, arch, files, directory, work):
                     failures.append(f"the console's {relative} is not the archive's")
         linked = modules(files.get(PROGRAMS[target], b""), work)
         added = got[len(notices) :]
-        missing = [m for m in linked if f"\n{m}: ".encode() not in added]
+        # A section is a rule, "path@version: file name", a blank line and that file's text.
+        sections = re.findall(rb"={80}\n([^\n]+?): [^\n]+\n\n(.*?)(?=\n={80}\n|\Z)", added, re.DOTALL)
+        with_text = {name.decode() for name, text in sections if text.strip()}
+        missing = [m for m in linked if m not in with_text]
         if not got.startswith(notices) or not linked or missing:
             failures.append(f"the notices are not the archive's followed by Caddy's; missing {missing}")
     return [f"{target} linux/{arch}: {f}" for f in failures]
@@ -111,19 +143,16 @@ def main(argv):
         web = hosting.unpack(archives, os.path.join(work, "web"))
         if web is None:
             return 1
-        for target, image in images.items():
+        for target in images:
             hosting.docker("load", "-i", os.path.join(out, f"{target}.tar"))
-            user = hosting.docker("inspect", "-f", "{{.Config.User}}", image)
-            uid = user.split(":")[0]
-            if not uid.isdigit() or int(uid) == 0:
-                failures.append(f"{target}: runs as {user!r}, not a numeric non-root user")
-            platforms = filesystems(os.path.join(out, f"{target}.oci.tar"))
-            if set(platforms) != set(MACHINES):
-                failures.append(f"{target}: built for {sorted(platforms)}, want {sorted(MACHINES)}")
-            for arch, files in platforms.items():
-                if arch in MACHINES:
+            built = platforms(os.path.join(out, f"{target}.oci.tar"))
+            want = [f"linux/{arch}" for arch in MACHINES]
+            if sorted(built) != want:
+                failures.append(f"{target}: built for {sorted(built)}, want {want}")
+            for arch in MACHINES:
+                if f"linux/{arch}" in built:
                     directory = web if target == "web" else os.path.join(work, arch)
-                    failures += check_files(target, arch, files, directory, work)
+                    failures += check_image(target, arch, *built[f"linux/{arch}"], directory, work)
         got = hosting.docker("run", "--rm", "--read-only", "--cap-drop", "ALL", images["server"], "version")
         if got != version:
             failures.append(f"server: version reports {got!r}, not {version!r}")
