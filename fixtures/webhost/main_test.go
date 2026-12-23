@@ -107,7 +107,7 @@ func TestHeadersOnEveryPage(t *testing.T) {
 	srv, _ := host(t, "")
 	for path, want := range map[string]string{
 		"/": "<!doctype html>app", "/machines/m1": "<!doctype html>app", "/callback": "<!doctype html>app",
-		"/signed-out": "<!doctype html>app", "/assets/": "<!doctype html>app", "/../index.html": "<!doctype html>app",
+		"/signed-out": "<!doctype html>app", "/assets": "<!doctype html>app", "/../index.html": "<!doctype html>app",
 		"/assets/index-x.js": "js", "/bronzeward-client.json": `{"issuer":"http://idp.test"}`,
 	} {
 		res, body := get(t, srv.URL+path)
@@ -127,7 +127,7 @@ func TestHeadersOnEveryPage(t *testing.T) {
 // outside it, which is not followed.
 func TestMissingAsset(t *testing.T) {
 	srv, _ := host(t, "")
-	for _, path := range []string{"/assets/missing.js", "/assets/outside/secret.txt"} {
+	for _, path := range []string{"/assets/", "/assets/missing.js", "/assets/outside/secret.txt"} {
 		res, body := get(t, srv.URL+path)
 		if res.StatusCode != http.StatusNotFound || body != "not found\n" {
 			t.Errorf("%s: got %d %q, want 404", path, res.StatusCode, body)

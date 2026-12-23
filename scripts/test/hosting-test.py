@@ -88,12 +88,13 @@ def check(base, web, expected):
             if got.get(UPSTREAM_MARK):
                 failures.append(f"{where}: answered by the server, not the web files")
     # A file of another release is missing, never the application (client contracts §7 item 6.3).
-    status, got, data = fetch(base, "/assets/missing.js")
-    if status != 404 or data == index:
-        failures.append(f"GET /assets/missing.js: {status}, {len(data)} bytes, not a 404")
-    for name, value in expected.items():
-        if got.get(name) != value:
-            failures.append(f"GET /assets/missing.js: {name} is {got.get(name)!r}, want {value!r}")
+    for path in ("/assets/missing.js", "/assets/"):
+        status, got, data = fetch(base, path)
+        if status != 404 or data == index:
+            failures.append(f"GET {path}: {status}, {len(data)} bytes, not a 404")
+        for name, value in expected.items():
+            if got.get(name) != value:
+                failures.append(f"GET {path}: {name} is {got.get(name)!r}, want {value!r}")
     for path in ("/livez", "/api/v1/server", "/api/v1/machines?limit=1"):
         status, got, _ = fetch(base, path)
         if got.get(UPSTREAM_MARK) != "server":
