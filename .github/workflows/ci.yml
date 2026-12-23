@@ -28,7 +28,7 @@ permissions:
 # every candidate to a hosted runner is the only branch-independent rule. The org-level fork-PR
 # approval gate still applies on top. The Claude review job is a separate workflow whose reusable
 # skips forks and merge groups outright (the proxy is in-cluster only). The exceptions to this
-# rule always run GitHub-hosted: go-db and idp, whose containers need a Docker daemon, browser,
+# rule always run GitHub-hosted: go-db, previous-release and idp, whose containers need a Docker daemon, browser,
 # which needs browsers, and browser-auth, which needs both; the in-cluster runners have neither.
 # package, package-check, hosting, images, doc-blocks, packaged-cli and packaged-web run GitHub-hosted too: two separate machines build
 # the archives, hosting, images, doc-blocks and packaged-cli need Docker, and packaged-web needs Docker and browsers. No job on a macOS
@@ -301,12 +301,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends dbus-daemon dbus-bin gnome-keyring
       - name: Service images are the fixture's pins
-        # Each service's `image:` line against its versions.env pin, and no other `image:` line in
-        # this file, so either side moving alone fails.
+        # Each service's `image:` lines, here and in previous-release, against its versions.env pin,
+        # and no other `image:` line in this file, so either side moving alone fails.
         run: |
           check() { # <service> <versions.env name>
             pin=$(sed -n "s/^$2=//p" fixtures/versions.env)
-            image=$(sed -n "/^      $1:\$/,/^ *image:/s/^ *image: *//p" .github/workflows/ci.yml)
+            image=$(sed -n "/^      $1:\$/,/^ *image:/s/^ *image: *//p" .github/workflows/ci.yml | sort -u)
             if [ -z "$pin" ] || [ "$image" != "$pin" ]; then
               echo "service $1's image '$image' differs from $2 '$pin'" >&2
               return 1
@@ -315,8 +315,8 @@ jobs:
           check postgres POSTGRES_IMAGE
           check openbao OPENBAO_IMAGE
           count=$(grep -c '^ *image:' .github/workflows/ci.yml)
-          if [ "$count" -ne 2 ]; then
-            echo "$count image: lines, want the two services' only" >&2
+          if [ "$count" -ne 4 ]; then
+            echo "$count image: lines, want the two services of go-db and previous-release only" >&2
             exit 1
           fi
       - name: Make the test PostgreSQL non-durable
@@ -359,6 +359,60 @@ jobs:
           name: doc-journeys
           path: .dev/doc-journeys
           retention-days: 14
+
+  previous-release:
+    # persistence-api.md §11 evidence 1: the previous release's database tests on the next release's
+    # schema (scripts/ci/previous-release.sh). The services are go-db's, and go-db's pin step checks
+    # their images.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      postgres:
+        image: docker.io/library/postgres:17-alpine@sha256:f02121de6f74d30d8a94cd1d9584125e2178d7e6c377d8130112d4e52d867995
+        env:
+          POSTGRES_USER: bronzeward
+          POSTGRES_DB: bronzeward
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U bronzeward -d bronzeward"
+          --health-interval 2s --health-timeout 2s --health-retries 30
+      openbao:
+        image: ghcr.io/openbao/openbao:2.6.6@sha256:91f37e006ca5a1ea274b146c5406e2abfb67e5338267ce56c0874285879d9e2d
+        env:
+          BAO_DEV_ROOT_TOKEN_ID: bw-dev-root-token
+          BAO_DEV_LISTEN_ADDRESS: 0.0.0.0:8200
+        ports:
+          - 8200:8200
+        options: >-
+          --add-host=host.docker.internal:host-gateway
+          --health-cmd "bao status -address=http://127.0.0.1:8200"
+          --health-interval 2s --health-timeout 2s --health-retries 30
+    env:
+      BW_TEST_PG_DSN: postgres://bronzeward@localhost:5432/bronzeward?sslmode=disable
+      BW_TEST_BAO_ADDR: http://localhost:8200
+      BW_TEST_BAO_TOKEN: bw-dev-root-token
+      BW_TEST_BAO_CALLBACK_HOST: host.docker.internal
+      BW_REQUIRE_BAO: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0 # the previous release's tag
+      - name: Make the test PostgreSQL non-durable
+        # As in go-db.
+        run: |
+          c=$(docker ps -q --filter publish=5432)
+          docker exec "$c" psql -U bronzeward -d bronzeward -v ON_ERROR_STOP=1 \
+            -c 'ALTER SYSTEM SET fsync = off' \
+            -c 'ALTER SYSTEM SET synchronous_commit = off' \
+            -c 'ALTER SYSTEM SET full_page_writes = off' \
+            -c 'SELECT pg_reload_conf()'
+      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4
+        with:
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
+          install_args: go
+      - run: mise exec -- scripts/ci/previous-release.sh
 
   idp:
     # The sign-in self-test against the test identity provider (fixtures/dev-idp). In `checks`'
@@ -651,7 +705,7 @@ jobs:
     # outside pull requests, so `skipped` counts as success only for that job there. Any other
     # result fails, including `abandoned` (a job that never got a runner).
     if: always()
-    needs: [docs, site, actionlint, manifests, test, go, web, browser, go-db, idp, browser-auth, commit-lint, action-pins, package-check, hosting, images, doc-blocks, packaged-cli, packaged-web]
+    needs: [docs, site, actionlint, manifests, test, go, web, browser, go-db, previous-release, idp, browser-auth, commit-lint, action-pins, package-check, hosting, images, doc-blocks, packaged-cli, packaged-web]
     runs-on: ${{ (github.event_name == 'merge_group' || github.event.pull_request.head.repo.fork) && 'ubuntu-latest' || 'autops-kube-ginsys' }}
     timeout-minutes: 2
     steps:

@@ -6961,10 +6961,10 @@ rows 022–026).
 
 Rules **(choice §17.24)**. Of updating without a stop
 ([ginsys/bronzeward#1598](https://github.com/ginsys/bronzeward/issues/1598)),
-the schema versions, the floor and the update (rules 1, 2, 7 and 9) are built.
-**Not built:** the release workflow's check of rule 7, the drain of rule 10,
-and evidence 1, 2 and 7 below. A server stopped today can leave a send
-unrecorded.
+the schema versions, the floor and the update (rules 1, 2, 7 and 9) are built,
+with the release workflow's check of rule 7 and evidence 1 below (the CI job
+`previous-release`). **Not built:** the drain of rule 10, and evidence 2 and 7.
+A server stopped today can leave a send unrecorded.
 
 1. Migrations run only through the explicit `migrate` command; `serve` never
    migrates. A deployment runs `migrate` before `serve` at every start of a
