@@ -28,7 +28,7 @@ kubernetes=$(pin "$repo/fixtures/versions.env" KUBERNETES_VERSION)
 cache=${BW_CRD_CACHE:-$tmp/crds}
 mkdir -p "$cache" "$tmp/schemas"
 crds=()
-for name in CNPG GATEWAY; do
+for name in CNPG GATEWAY FLUX_OPERATOR FLUX; do
   url=$(pin "$repo/deploy/kubernetes-versions.env" "${name}_CRDS_URL")
   sum=$(pin "$repo/deploy/kubernetes-versions.env" "${name}_CRDS_SHA256")
   file=$cache/$sum.yaml

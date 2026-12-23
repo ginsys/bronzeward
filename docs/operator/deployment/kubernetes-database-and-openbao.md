@@ -3,7 +3,8 @@
 The manifests in [`deploy/kubernetes/`](../../../deploy/kubernetes/) run Bronzeward on a cluster, with an
 optional PostgreSQL and an optional OpenBao beside it. The design is in the
 [deployment specification](../../spec/kubernetes-deployment.md). Without Flux you apply each directory
-with `kubectl apply -k`, except `options/postgres-backup`, which you add to the database's (below).
+with `kubectl apply -k`, except `options/postgres-backup`, which you add to the database's (below). With
+the Flux Operator, one [ResourceSet](kubernetes.md) applies them from your parameters.
 
 **Not everything runs yet.** The database and OpenBao parts work today. Bronzeward itself does not: no
 release is published, so there are no images to pull
