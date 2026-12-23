@@ -2817,9 +2817,10 @@ automatic takeover set `idle_in_transaction_session_timeout` to one heartbeat
 for their transaction, so that the database releases the locks of a process
 paused or cut off between two statements. A renewal that finds its row lapsed
 discards what the loop has seen and refuses a takeover that has not yet passed
-the test below. A registration is
-never deleted (choice §17.9), and grants no authority: every issuance of
-ownership still compares the epoch.
+the test below. A renewal that finds no row, as a database restored under a
+running process leaves it, writes the row again and counts as one that found it
+lapsed. A registration is never deleted (choice §17.9), and grants no
+authority: every issuance of ownership still compares the epoch.
 
 An **automatic** takeover is the takeover above, with a test in the same
 transaction. For each other owner it finds lapsed, the loop keeps the expiry it
