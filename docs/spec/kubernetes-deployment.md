@@ -27,11 +27,16 @@ adds after the PoC (§7.7, §7.8). Its PoC limits (one instance, manual unsealin
 
 ## 1. What you get
 
-**Not installable today.** No container image is built and no release is published (`.goreleaser.yaml`;
-`docs/operator/deployment/hosting.md:25`). The licence is Apache-2.0
-([ginsys/bronzeward#16](https://github.com/ginsys/bronzeward/issues/16)); releases wait on that licence change
-landing and on a one-time release setup by the owner. The three changes above are also missing. This design is
-ready to build from, not ready to install.
+**Not installable today.** No release is published, so no container image is either
+(`docs/operator/deployment/hosting.md:25`). The licence is Apache-2.0
+([ginsys/bronzeward#16](https://github.com/ginsys/bronzeward/issues/16)); releases wait on a one-time release
+setup by the owner. The three changes above are also missing. This design is ready to build from, not ready to
+install.
+
+The release workflow builds both container images of §3 from the release's archives
+([ginsys/bronzeward#1609](https://github.com/ginsys/bronzeward/issues/1609)). This changes the release channel
+decided in [ginsys/bronzeward#262](https://github.com/ginsys/bronzeward/issues/262), GitHub Releases only and
+no container image: a deployment on Kubernetes needs images.
 
 **The idea.** Each release publishes one Flux OCI artifact holding plain Kubernetes manifests and one
 ResourceSet (the Flux Operator's templating object). You write your parameters once; the ResourceSet turns them
@@ -96,8 +101,8 @@ several Bronzeward instances and change that text. Database and OpenBao replicas
 | OpenBao tokens are read from files at start and never renewed; there is no other sign-in | `internal/provider/token.go:35-38`; `config.go:155` | The sign-in of §6 is product work: ginsys/bronzeward#1596 |
 | `migrate` is the only way the schema changes; `serve` refuses another schema | `cmd/bronzeward/main.go:91,175`; `docs/operator/deployment/upgrade.md` | A migrate step before the server; ginsys/bronzeward#1598 lets old and new run together |
 | Plain HTTP, no static files, one health path `/livez` (no token needed) | `internal/server/server.go:19`; `hosting.md:6` | A web server beside it that ends TLS; health endpoints from ginsys/bronzeward#1597 |
-| The console needs a web server that sends the headers of `web/headers.json` | `hosting.md:61-76` | A web container: the pinned Caddy image with the console files |
-| The console and CLI accept only an `https` issuer (or `http` to loopback) | `hosting.md:107-109` | The deployment refuses an `http` issuer |
+| The console needs a web server that sends the headers of `web/headers.json` | `hosting.md:93-106` | A web container: the pinned Caddy image with the console files |
+| The console and CLI accept only an `https` issuer (or `http` to loopback) | `hosting.md:137-139` | The deployment refuses an `http` issuer |
 
 ## 3. The plain manifests
 
@@ -124,7 +129,10 @@ for the site name (`hosting.md`, "Caddy"). In the pod it listens on `:8443`, ans
 certificate from `internalTLSSecret`. Caddy does not notice a renewed certificate file by itself, so the web
 container runs `caddy reload --force` on a timer
 ([Caddy](https://caddyserver.com/docs/command-line#caddy-reload) documents that it reloads loaded certificates).
-`render-caddy.py` gets this variant and `mise run hosting` tests it.
+`render-caddy.py --pod` renders this variant and `mise run hosting` tests it. The page headers name the identity
+provider, so the web container needs `BW_ISSUER_ORIGIN` and `BW_PROVIDER_ORIGINS` (from `oidc.providerOrigins`,
+§5) in its environment, as the reference configuration does. The timer is hourly unless `BW_RELOAD_SECONDS`
+says otherwise.
 
 ### Health probes
 
@@ -848,7 +856,7 @@ included OpenBao also to the Kubernetes API. That reachability, and any NetworkP
 can turn encryption off on those connections: `secretStore.plainHTTPHosts` and `database.sslMode: disable`.
 Neither is a default.
 
-The route must add no cookie, CORS header or authentication of its own (`hosting.md:76`), and set no total
+The route must add no cookie, CORS header or authentication of its own (`hosting.md:106`), and set no total
 request timeout, which would cut the event stream. After installing, check that the route is accepted and that
 plain `http://` on the host name serves nothing.
 

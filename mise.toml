@@ -17,7 +17,7 @@ description = "actionlint on the workflows, shellcheck on the scripts"
 # finding CI reports with a clean environment.
 run = """
 env -u SHELLCHECK_OPTS actionlint
-env -u SHELLCHECK_OPTS shellcheck scripts/ci/*.sh scripts/dev/*.sh scripts/release/*.sh scripts/test/*.sh
+env -u SHELLCHECK_OPTS shellcheck scripts/ci/*.sh scripts/dev/*.sh scripts/release/*.sh scripts/test/*.sh packaging/*.sh
 env -u SHELLCHECK_OPTS shellcheck -x fixtures/lib.sh fixtures/dev-idp fixtures/bin/* fixtures/scenarios/* experiments/e1-secret-ingress/run/* \
   experiments/e5-provider-capabilities/run/* experiments/e5-retention-classification/run/* \
   experiments/e4-dispatch-safety/run/* \
@@ -65,6 +65,15 @@ run = [
 [tasks.hosting]
 description = "Serve dist/'s web tarball through its rendered Caddyfile in the pinned Caddy image and compare the served headers and routes (needs Docker)"
 run = "python3 scripts/test/hosting-test.py dist"
+
+[tasks.images]
+description = "Build the two container images from dist/'s archives (mise run package) and check them (ginsys/bronzeward#1609; scripts/release/images.sh, into BW_IMAGES_DIR, default build/images; needs Docker); publishes nothing"
+run = """
+: "${BW_VERSION:?set BW_VERSION, e.g. v0.0.0-dev}"
+out=${BW_IMAGES_DIR:-build/images}
+IMAGES_LOAD=1 bash scripts/release/images.sh dist "$out" || exit 1
+python3 scripts/test/images-test.py "$out" dist
+"""
 
 [tasks.doc-blocks]
 description = "Run the operator pages' blocks marked {.bw-run}: build at v0.0.0-dev, install the archives in a clean container (fixtures/versions.env CURL_IMAGE) and run the pages' commands against a disposable server (needs Docker; state in .dev/doc-blocks/, record in its record/; scripts/release/run-doc-blocks.sh)"

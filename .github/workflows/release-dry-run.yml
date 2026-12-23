@@ -13,7 +13,9 @@ on:
     paths:
       - ".github/workflows/release.yml"
       - ".github/workflows/release-sbom.yml"
+      - ".github/workflows/release-images.yml"
       - ".github/workflows/release-dry-run.yml"
+      - "packaging/**"
       - ".goreleaser.yaml"
       - "mise.toml"
       - "VERSION"
@@ -75,9 +77,21 @@ jobs:
     with:
       sha: ${{ needs.release.outputs.sha }}
 
+  # The same images job, building only: no sign-in and no package grant.
+  images:
+    needs: [release, build]
+    if: ${{ needs.release.outputs.tag != '' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/release-images.yml
+    with:
+      tag: ${{ needs.release.outputs.tag }}
+      sha: ${{ needs.release.outputs.sha }}
+      push: false
+
   publish:
-    needs: [release, build, sbom]
-    if: ${{ !cancelled() && needs.build.result == 'success' && needs.sbom.result == 'success' }}
+    needs: [release, build, sbom, images]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.sbom.result == 'success' && needs.images.result == 'success' }}
     # A dry run reads and previews only, so it needs no write grant.
     permissions:
       contents: read

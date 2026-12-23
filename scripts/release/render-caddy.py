@@ -4,14 +4,17 @@
 The configuration is client contracts §10.1-§10.2 for Caddy: TLS for the site, /api/v1/ and /livez
 to the server, every other path from the web files with the application as fallback, and the
 header set of headers.json on every page. Deployment values stay Caddy environment placeholders,
-so one rendering serves every deployment. Usage: render-caddy.py <headers.json> > Caddyfile
+so one rendering serves every deployment. With --pod it renders the variant the web container
+image holds (ginsys/bronzeward#1609; docs/spec/kubernetes-deployment.md §3): HTTPS on 8443 with
+the pod's certificate, any host name, the server and the web files at fixed places.
+Usage: render-caddy.py [--pod] <headers.json> > Caddyfile
 """
 
 import json
 import re
 import sys
 
-HEAD = """\
+REFERENCE_SITE = """\
 # Rendered from web/headers.json by scripts/release/render-caddy.py; render again rather than edit.
 # The reference hosting of client contracts §10.1-§10.2. Caddy reads these environment variables:
 #   BW_SITE_ADDRESS     the site, as https://bronzeward.example.com; Caddy obtains its certificate
@@ -21,9 +24,33 @@ HEAD = """\
 #   BW_PROVIDER_ORIGINS the issuer's origin and those of the token and revocation endpoints its
 #                       discovery document names, space-separated (client contracts §10.2)
 {$BW_SITE_ADDRESS} {
+"""
+
+# The pod's server container listens on loopback only. HTTP/3 is off: the Service carries TCP only,
+# and Caddy would otherwise announce it on the container's port.
+POD_SITE = """\
+# Rendered from web/headers.json by scripts/release/render-caddy.py --pod, for the web container
+# image. Caddy reads these environment variables:
+#   BW_ISSUER_ORIGIN    the identity provider's issuer origin, as https://idp.example.com
+#   BW_PROVIDER_ORIGINS the issuer's origin and those of the token and revocation endpoints its
+#                       discovery document names, space-separated (client contracts §10.2)
+{
+\tadmin localhost:2019
+\tauto_https off
+\tocsp_stapling off
+\tpersist_config off
+\tservers {
+\t\tprotocols h1 h2
+\t}
+}
+https://:8443 {
+\ttls /tls/tls.crt /tls/tls.key
+"""
+
+HEAD = """\
 \t@server path /api/v1/* /livez
 \thandle @server {
-\t\treverse_proxy {$BW_SERVER}
+\t\treverse_proxy @UPSTREAM@
 \t}
 \thandle {
 \t\theader {
@@ -33,7 +60,7 @@ TAIL = """\
 \t\t}
 \t\t# Whole files only, as the test host: a refused range would answer without these headers.
 \t\trequest_header -Range
-\t\troot * {$BW_WEB_ROOT}
+\t\troot * @ROOT@
 \t\ttry_files {path} /index.html
 \t\tfile_server
 \t}
@@ -46,7 +73,7 @@ PLACEHOLDERS = {
 }
 
 
-def render(headers):
+def render(headers, pod=False):
     lines = []
     for name, value in headers.items():
         if not re.fullmatch(r"[A-Za-z0-9-]+", name):
@@ -59,19 +86,22 @@ def render(headers):
         if re.search(r"\{(?!\$BW_ISSUER_ORIGIN\}|\$BW_PROVIDER_ORIGINS\})[^}]*\}", value):
             raise ValueError(f"{name}: unknown placeholder in {value!r}")
         lines.append(f'\t\t\t{name} "{value}"\n')
-    return HEAD + "".join(lines) + TAIL
+    site, upstream, root = (POD_SITE, "127.0.0.1:8080", "/srv/bronzeward") if pod else (REFERENCE_SITE, "{$BW_SERVER}", "{$BW_WEB_ROOT}")
+    return site + HEAD.replace("@UPSTREAM@", upstream) + "".join(lines) + TAIL.replace("@ROOT@", root)
 
 
 def main(argv):
-    if len(argv) != 2:
-        print("usage: render-caddy.py <headers.json>", file=sys.stderr)
+    pod = argv[1:2] == ["--pod"]
+    paths = argv[2 if pod else 1 :]
+    if len(paths) != 1:
+        print("usage: render-caddy.py [--pod] <headers.json>", file=sys.stderr)
         return 2
-    with open(argv[1], encoding="utf-8") as f:
+    with open(paths[0], encoding="utf-8") as f:
         headers = json.load(f)
     try:
-        sys.stdout.write(render(headers))
+        sys.stdout.write(render(headers, pod))
     except ValueError as e:
-        print(f"render-caddy: {argv[1]}: {e}", file=sys.stderr)
+        print(f"render-caddy: {paths[0]}: {e}", file=sys.stderr)
         return 1
     return 0
 

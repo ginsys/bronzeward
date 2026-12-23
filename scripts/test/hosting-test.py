@@ -7,10 +7,16 @@ Usage: hosting-test.py <directory holding one bronzeward-web_*.tar.gz>
 The pinned Caddy image (packaging/versions.env) runs the archive's Caddyfile on a private Docker
 network, with a second Caddy standing in for the Bronzeward server. Every page path must answer
 with exactly web/headers.json's set, its placeholders filled with the test's values, and the
-application as fallback; /api/v1/ and /livez must reach the server. Needs Docker.
+application as fallback; /api/v1/ and /livez must reach the server.
+
+The same checks then run on the web container's variant (render-caddy.py --pod, with
+packaging/web-entrypoint.sh; ginsys/bronzeward#1609): HTTPS on 8443 with a certificate from files,
+any host name, as a non-root user on a read-only root filesystem, and a replaced certificate served
+without a restart. Needs Docker and openssl.
 """
 
 import glob
+import http.client
 import json
 import os
 import shutil
@@ -89,24 +95,118 @@ def check(base, web, expected):
     return failures
 
 
+def certificate(directory, name):
+    """Write a new self-signed tls.crt and tls.key, replacing any there, and return the certificate."""
+    crt, key = os.path.join(directory, "tls.crt"), os.path.join(directory, "tls.key")
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
+                    "-days", "1", "-subj", f"/CN={name}", "-addext", f"subjectAltName=DNS:{name}",
+                    "-keyout", key + ".new", "-out", crt + ".new"], check=True, capture_output=True)
+    for path in (crt, key):
+        os.chmod(path + ".new", 0o644)  # the container's user reads it
+        os.replace(path + ".new", path)
+    return read(crt).decode().strip()
+
+
+def served(port):
+    return ssl.get_server_certificate(("127.0.0.1", port), timeout=5).strip()
+
+
+def wait_for(base):
+    for _ in range(60):
+        try:
+            fetch(base, "/")
+            return
+        except (OSError, ssl.SSLError, http.client.HTTPException):
+            time.sleep(0.5)
+
+
+def check_pod(image, web, expected, run_args, command):
+    """Run the web container's variant and return its failures. run_args adds `docker run` options
+    (the mounts, for an image that does not hold the files yet); command follows the image name."""
+    work = tempfile.mkdtemp(prefix="bw-pod-")
+    name = f"bw-pod-test-{os.getpid()}"
+    try:
+        os.chmod(work, 0o755)
+        first = certificate(work, "first.example.invalid")
+        client = os.path.join(web, "bronzeward-client.example.json")
+        docker("run", "-d", "--name", name + "-web", "-p", "127.0.0.1::8443", "--user", "65532:65532", "--read-only",
+               "-v", f"{work}:/tls:ro", "-v", f"{client}:/srv/bronzeward/bronzeward-client.json:ro",
+               "-e", f"BW_ISSUER_ORIGIN={ISSUER}", "-e", f"BW_PROVIDER_ORIGINS={PROVIDERS}", "-e", "BW_RELOAD_SECONDS=1",
+               *run_args, image, *command)
+        # In the web container's network namespace, on loopback only, as the pod's server container.
+        docker("run", "-d", "--name", name + "-server", "--network", f"container:{name}-web", pin("CADDY_IMAGE"),
+               "caddy", "respond", "--listen", "127.0.0.1:8080", "--header", f"{UPSTREAM_MARK}: server", "server")
+        port = int(docker("port", name + "-web", "8443/tcp").splitlines()[0].rsplit(":", 1)[1])
+        base = f"https://localhost:{port}"
+        wait_for(base)
+        failures = check(base, web, expected)
+        # Any host name: neither the request's nor the certificate's, and no SNI (an IP address).
+        status, got, _ = fetch(f"https://127.0.0.1:{port}", "/livez", {"Host": "other.example.invalid"})
+        if got.get(UPSTREAM_MARK) != "server":
+            failures.append(f"GET /livez for another host name: {status}, not routed to the server")
+        if served(port) != first:
+            failures.append("the served certificate is not the mounted one")
+        started = docker("inspect", "-f", "{{.State.StartedAt}} {{.RestartCount}}", name + "-web")
+        second = certificate(work, "second.example.invalid")
+        deadline = time.monotonic() + 30
+        while (now := served(port)) != second and time.monotonic() < deadline:
+            time.sleep(0.5)
+        if now != second:
+            failures.append("a replaced certificate is not served after 30 s")
+        if docker("inspect", "-f", "{{.State.StartedAt}} {{.RestartCount}}", name + "-web") != started:
+            failures.append("the web container restarted")
+        if failures:
+            print(docker("logs", name + "-web"), file=sys.stderr)
+        return failures
+    except (OSError, ssl.SSLError, http.client.HTTPException, subprocess.CalledProcessError) as e:
+        logs = subprocess.run(["docker", "logs", name + "-web"], check=False, capture_output=True, text=True)
+        print(logs.stdout + logs.stderr, file=sys.stderr)
+        return [f"the web container could not be checked: {e} {getattr(e, 'stderr', '') or ''}"]
+    finally:
+        subprocess.run(["docker", "rm", "-f", name + "-server", name + "-web"], check=False, capture_output=True)
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def pod_mounts(web, work):
+    """What the web image holds, mounted into the pinned Caddy image instead."""
+    caddyfile = os.path.join(work, "Caddyfile.pod")
+    with open(caddyfile, "wb") as f:
+        subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "release", "render-caddy.py"), "--pod",
+                        os.path.join(web, "headers.json")], check=True, stdout=f)
+    os.chmod(caddyfile, 0o644)
+    return ["-v", f"{caddyfile}:/etc/caddy/Caddyfile:ro", "-v", f"{os.path.join(web, 'dist')}:/srv/bronzeward:ro",
+            "-v", f"{os.path.join(ROOT, 'packaging', 'web-entrypoint.sh')}:/web-entrypoint.sh:ro"]
+
+
+def expected_headers():
+    with open(os.path.join(ROOT, "web", "headers.json"), encoding="utf-8") as f:
+        return {k: v.replace("{providerOrigins}", PROVIDERS).replace("{issuerOrigin}", ISSUER) for k, v in json.load(f).items()}
+
+
+def unpack(directory, work):
+    """Unpack the one web tarball in directory into work and return its directory, or None."""
+    tarballs = glob.glob(os.path.join(directory, "bronzeward-web_*.tar.gz"))
+    if len(tarballs) != 1:
+        print(f"hosting-test: want one bronzeward-web_*.tar.gz in {directory}, found {len(tarballs)}", file=sys.stderr)
+        return None
+    with tarfile.open(tarballs[0]) as t:
+        t.extractall(work, filter="data")
+    os.chmod(work, 0o755)
+    return glob.glob(os.path.join(work, "bronzeward-web_*"))[0]
+
+
 def main(argv):
     if len(argv) != 2:
         print(__doc__, file=sys.stderr)
         return 2
-    tarballs = glob.glob(os.path.join(argv[1], "bronzeward-web_*.tar.gz"))
-    if len(tarballs) != 1:
-        print(f"hosting-test: want one bronzeward-web_*.tar.gz in {argv[1]}, found {len(tarballs)}", file=sys.stderr)
-        return 1
-    with open(os.path.join(ROOT, "web", "headers.json"), encoding="utf-8") as f:
-        expected = {k: v.replace("{providerOrigins}", PROVIDERS).replace("{issuerOrigin}", ISSUER) for k, v in json.load(f).items()}
+    expected = expected_headers()
     image = pin("CADDY_IMAGE")
     work = tempfile.mkdtemp(prefix="w3-hosting-")
     name = f"bw-hosting-test-{os.getpid()}"
     try:
-        with tarfile.open(tarballs[0]) as t:
-            t.extractall(work, filter="data")
-        web = glob.glob(os.path.join(work, "bronzeward-web_*"))[0]
-        os.chmod(work, 0o755)
+        web = unpack(argv[1], work)
+        if web is None:
+            return 1
         shutil.copy(os.path.join(web, "bronzeward-client.example.json"), os.path.join(web, "dist", "bronzeward-client.json"))
         docker("network", "create", name)
         docker("run", "-d", "--name", name + "-server", "--network", name, image,
@@ -118,18 +218,14 @@ def main(argv):
                image, "caddy", "run", "--config", "/srv/Caddyfile", "--adapter", "caddyfile")
         port = docker("port", name + "-web", "443/tcp").splitlines()[0].rsplit(":", 1)[1]
         base = f"https://localhost:{port}"
-        for _ in range(60):
-            try:
-                fetch(base, "/")
-                break
-            except (OSError, ssl.SSLError):
-                time.sleep(0.5)
+        wait_for(base)
         failures = check(base, web, expected)
         if failures:
             print(docker("logs", name + "-web"), file=sys.stderr)
+        failures += [f"pod: {f}" for f in check_pod(image, web, expected, pod_mounts(web, work), ["sh", "/web-entrypoint.sh"])]
         for f in failures:
             print("FAIL:", f, file=sys.stderr)
-        print(f"hosting-test: {image.split('@')[0]}: {'failed' if failures else 'every page has the header set; /api/v1/ and /livez reach the server'}")
+        print(f"hosting-test: {image.split('@')[0]}: {'failed' if failures else 'every page has the header set; /api/v1/ and /livez reach the server; the pod variant serves a replaced certificate'}")
         return 1 if failures else 0
     finally:
         # Best effort: what was never created has nothing to remove.

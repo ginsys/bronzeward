@@ -13,8 +13,9 @@ two are described.
 
 ## What a release will carry
 
-A release is one set of seven archives and a checksum file. The names come from
-`scripts/release/check-build.sh` (lines 18-22), which checks every build against this list.
+A release is one set of seven archives, a list of its container images and a checksum file. The
+archive names come from `scripts/release/check-build.sh` (lines 18-22), which checks every build
+against this list.
 `<version>` is the tag without its leading `v`.
 
 | File | What it is | Who needs it |
@@ -23,7 +24,8 @@ A release is one set of seven archives and a checksum file. The names come from
 | `bronzewardctl_<version>_darwin_amd64.tar.gz`, `..._darwin_arm64.tar.gz` | the command-line client for macOS | an operator on a Mac |
 | `bronzeward_<version>_linux_amd64.tar.gz`, `..._linux_arm64.tar.gz` | the server | the administrator |
 | `bronzeward-web_<version>.tar.gz` | the web files, a ready web server configuration and an example client configuration | the administrator ([hosting](../deployment/hosting.md)) |
-| `SHA256SUMS` | one checksum for each file of the release: the archives above and the bill of materials files below | everyone who verifies |
+| `images.txt` | the two [container images](../deployment/hosting.md#container-images) of the release, by digest | whoever deploys on containers |
+| `SHA256SUMS` | one checksum for each file of the release: the files above and the bill of materials files below | everyone who verifies |
 
 Each client and server archive also holds `LICENSE` and `THIRD_PARTY_NOTICES.txt`.
 The release workflow (`.github/workflows/release.yml`) builds the archives with the shared Go build

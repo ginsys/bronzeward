@@ -59,6 +59,37 @@ headers against `headers.json`, with and without a `Range` header. It checks tha
 application. A deployment that runs another Caddy release, or edits the
 file, runs a configuration this repository has not tested.
 
+## Container images
+
+A release also puts two images on `ghcr.io/ginsys`, for `linux/amd64` and `linux/arm64`
+([ginsys/bronzeward#1609](https://github.com/ginsys/bronzeward/issues/1609)). They are built from
+the release's archives, and the release's `images.txt` names each one by digest. No release is
+published yet, so no image is either.
+
+| Image | What it holds |
+|---|---|
+| `ghcr.io/ginsys/bronzeward` | The server, as `/bronzeward`, on a minimal base with CA certificates. |
+| `ghcr.io/ginsys/bronzeward-web` | Caddy, the web files and a `Caddyfile` for a pod that also runs the server. |
+
+Both run as user 65532 and hold `/LICENSE` and `/THIRD_PARTY_NOTICES.txt`. Both work with every
+capability dropped and a read-only root filesystem.
+
+The web image's `Caddyfile` differs from the one above. It expects:
+
+| What | Where |
+|---|---|
+| HTTPS | Port 8443, for any host name. |
+| The certificate and its key | `/tls/tls.crt` and `/tls/tls.key`. |
+| The client-configuration file | `/srv/bronzeward/bronzeward-client.json`. |
+| The server | `127.0.0.1:8080`, in the same network namespace. |
+| `BW_ISSUER_ORIGIN`, `BW_PROVIDER_ORIGINS` | As above. |
+
+Caddy does not notice a renewed certificate file by itself, so the container loads its
+configuration again every hour. `BW_RELOAD_SECONDS` sets another interval.
+
+`mise run package` and then `mise run images`, both with `BW_VERSION=v0.0.0-dev`, build the images
+from a checkout and check them; nothing is pushed.
+
 ## Another terminator
 
 Any TLS terminator works if it does what the `Caddyfile` does:
