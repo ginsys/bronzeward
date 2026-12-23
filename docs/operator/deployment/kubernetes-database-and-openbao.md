@@ -130,7 +130,7 @@ changing later is OpenBao's [seal migration](https://openbao.org/docs/concepts/s
 Make the key, 32 random bytes, and its Secret, in a new directory that only you can enter:
 
 ```sh
-( mkdir -m 700 seal-key && cd seal-key &&
+( mkdir -m 700 seal-key && cd ./seal-key &&
   ( umask 077; openssl rand 32 >unseal.key ) &&
   kubectl -n bronzeward create secret generic bronzeward-openbao-seal --from-file=unseal.key )
 ```
@@ -218,7 +218,7 @@ token and checks that it is refused. If the `wait` fails or times out, read
 - **It fails with "the token is refused":** the setup already finished and revoked the token, or the token
   is wrong.
 - **It did not succeed and you give up:** revoke the root token by hand before you delete the Secret.
-  Deleting the Secret revokes nothing, and a root token does not expire.
+  Deleting the Secret revokes nothing.
 
 The script reads `BW_BAO_NAMESPACE`, the key names, `BW_SIGNER`, `BW_PRESENCE` and `BW_REPORT`; the
 comment at its top lists them. Set them before `sh /setup/setup.sh`, or in the Job's `env`. It removes the
@@ -294,8 +294,9 @@ the unseal key.
 The volume holds every secret. Back it up with a Raft snapshot and keep the key that opens it outside the
 cluster: the unseal key, or with the static seal `unseal.key` and the recovery key. The command needs a root
 token (above), or one of your own that may read `sys/storage/raft/snapshot`. It replaces `openbao.snap` only
-when the new snapshot arrived whole. Note that token's accessor, which `bao token lookup` shows: after a
-restore it names the token to revoke again.
+when the new snapshot arrived whole. Note that token's accessor, which
+`bao read -field=accessor auth/token/lookup-self` prints in a pod shell signed in with it: after a restore
+it names the token to revoke again.
 
 ```sh
 read -r -s T && printf '%s\n' "$T" | kubectl -n bronzeward exec -i bronzeward-openbao-0 -- sh -c \
@@ -335,9 +336,9 @@ bao operator raft snapshot restore -force /openbao/data/restore.snap &&
 ```
 
 The restored OpenBao unlocks itself and is as it was when the snapshot was taken, with the old recovery key;
-the setup does not run again. The root token you just got is gone, and **a token revoked since the snapshot
-works again** while its lifetime lasts (the root tokens of this page have no end), the one that took the
-snapshot included. Revoke it again: `bao token revoke -self` signed in with it, or, with a new root token,
+the setup does not run again. The root token you just got is gone, and **a token present in the snapshot and
+revoked afterward can work again** while its lifetime lasts (the root tokens of this page have no end), the
+one that took the snapshot included. Revoke it again: `bao token revoke -self` signed in with it, or, with a new root token,
 `bao token revoke -accessor <accessor>`. If you did not note the accessor,
 `bao list auth/token/accessors` lists them and `bao token lookup -accessor <accessor>` shows each token's
 policies and creation time.
