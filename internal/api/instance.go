@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"database/sql"
+	"math"
 	"strconv"
 	"time"
 )
@@ -91,19 +92,22 @@ func (a *API) renewRegistration(ctx context.Context) (lapsed bool, err error) {
 		if _, err := tx.ExecContext(ctx, `SELECT FROM instance WHERE id = $1 FOR UPDATE`, a.d.owner.ID); err != nil {
 			return err
 		}
+		// One reading of the clock judges the lapse and dates the new expiry: a registration that
+		// expires under this renewal counts as renewed while it was live.
+		var now time.Time
+		if err := tx.QueryRowContext(ctx, `SELECT c.t, i.expires_at <= c.t
+			FROM instance i, (SELECT clock_timestamp() AS t) c WHERE i.id = $1`, a.d.owner.ID).Scan(&now, &lapsed); err != nil {
+			return err
+		}
 		if a.o.renewalLocked != nil {
 			a.o.renewalLocked()
-		}
-		if err := tx.QueryRowContext(ctx, `SELECT expires_at <= clock_timestamp() FROM instance WHERE id = $1`,
-			a.d.owner.ID).Scan(&lapsed); err != nil {
-			return err
 		}
 		if lapsed {
 			// Counted with the row locked: a takeover of this process's that gets its share of the
 			// row after this renewal sees the count moved.
 			a.lapses.Add(1)
 		}
-		_, err := tx.ExecContext(ctx, `UPDATE instance SET expires_at = clock_timestamp() + lease WHERE id = $1`, a.d.owner.ID)
+		_, err := tx.ExecContext(ctx, `UPDATE instance SET expires_at = $2::timestamptz + lease WHERE id = $1`, a.d.owner.ID, now)
 		return err
 	})
 	return lapsed, err
@@ -114,8 +118,18 @@ func (a *API) renewRegistration(ctx context.Context) (lapsed bool, err error) {
 // waits for it waiting, until its connection drops.
 func (a *API) boundIdle(ctx context.Context, tx *sql.Tx) error {
 	_, err := tx.ExecContext(ctx, `SELECT set_config('idle_in_transaction_session_timeout', $1, true)`,
-		strconv.FormatInt(a.d.timers.Heartbeat.Milliseconds(), 10))
+		strconv.FormatInt(idleMillis(a.d.timers.Heartbeat), 10))
 	return err
+}
+
+// idleMillis is d in PostgreSQL's whole milliseconds: rounded up, so that a heartbeat under one does
+// not read as no timeout, and no more than the setting holds.
+func idleMillis(d time.Duration) int64 {
+	ms := int64(d / time.Millisecond)
+	if d%time.Millisecond > 0 {
+		ms++
+	}
+	return min(ms, math.MaxInt32)
 }
 
 // lapsedOperations are the non-terminal apply-config operations another process owns that this one

@@ -650,10 +650,11 @@ classifies an outcome: it only stops the old owner from recording further
 attempts.
 
 **Registration and lapse.** A process that runs an executor registers its owner
-identity before its executor loop starts and before it serves a request, and
-renews the registration every `ingestion.heartbeat` on a schedule of its own,
-never from the executor loop, which a send can hold until its transport
-deadline. Registration and renewal
+identity before its executor loop starts, and renews the registration every
+`ingestion.heartbeat` on a schedule of its own, never from the executor loop,
+which a send can hold until its transport deadline. Until the registration
+exists, a takeover `admin` asks of that process is refused `503`, so that no
+operation is its before it is registered. Registration and renewal
 set the row's expiry to the database's time plus that process's
 `ingestion.lease`
 ([persistence and API §5.1](persistence-api.md#51-fences-and-claims)). An owner

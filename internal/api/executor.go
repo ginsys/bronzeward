@@ -33,14 +33,14 @@ type executorState struct {
 }
 
 // startExecutor registers this process and starts its executor loop, which makes its first pass
-// once the registration exists and runs until life ends. It answers a channel closed when the
-// registration exists; a process with no executor, or no controller identity, has none of the three
-// and answers nil.
-func (a *API) startExecutor() <-chan struct{} {
+// once the registration exists and runs until life ends; a process with no executor, or no
+// controller identity, has neither.
+func (a *API) startExecutor() {
 	if a.d.exe == nil || a.d.owner.ID == "" {
-		return nil
+		return
 	}
 	registered := a.startRegistration()
+	a.registered = registered
 	a.d.runs.Add(1)
 	go func() {
 		defer a.d.runs.Done()
@@ -50,7 +50,6 @@ func (a *API) startExecutor() <-chan struct{} {
 		case <-a.d.life.Done():
 		}
 	}()
-	return registered
 }
 
 // wakeExecutor tells this process's executor loop a plan was approved; a wake already pending

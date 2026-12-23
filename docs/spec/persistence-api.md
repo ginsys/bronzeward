@@ -2799,15 +2799,16 @@ steps 1 and 5).
 
 **Instance registrations** (execution and recovery §3.4). A serving process that runs an executor inserts one registration
 under its owner identity, with its own `ingestion.lease`, before its executor
-loop starts and before it serves a request, and renews it every
-`ingestion.heartbeat`. The expiry is the lease
+loop starts, and renews it every `ingestion.heartbeat`; until the row exists it
+refuses `503` a takeover `admin` asks of it. The expiry is the lease
 added to `clock_timestamp()` read after the row's lock (rule 4):
 
 ```sql
--- renewal, the row locked first
+-- renewal, the row locked first; one reading judges the lapse and dates the expiry
 SELECT FROM instance WHERE id = $me FOR UPDATE;
-SELECT expires_at <= clock_timestamp() AS was_lapsed FROM instance WHERE id = $me;
-UPDATE instance SET expires_at = clock_timestamp() + lease WHERE id = $me;
+SELECT c.t, i.expires_at <= c.t AS was_lapsed
+  FROM instance i, (SELECT clock_timestamp() AS t) c WHERE i.id = $me;
+UPDATE instance SET expires_at = $t + lease WHERE id = $me;
 ```
 
 A renewal is abandoned after one heartbeat and is not retried within itself;
