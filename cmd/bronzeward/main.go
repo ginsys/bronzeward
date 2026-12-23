@@ -67,15 +67,6 @@ func main() {
 	}
 }
 
-func loadConfig(name string, args []string) (config.Config, error) {
-	fs := flag.NewFlagSet(name, flag.ContinueOnError)
-	path := fs.String("config", "", "deployment configuration file")
-	if err := fs.Parse(args); err != nil {
-		return config.Config{}, err
-	}
-	return readConfig(*path)
-}
-
 func readConfig(path string) (config.Config, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -85,47 +76,57 @@ func readConfig(path string) (config.Config, error) {
 	return config.Load(f)
 }
 
-// runMigrate applies the binary's migrations, records the installation, then checks the schema as
-// serve does (persistence-api.md §11: the only way the schema changes; run it with the service
-// stopped).
+// runMigrate brings the schema to this binary's version, then checks it as serve does
+// (persistence-api.md §11 rule 9: the only way the schema changes; servers of the previous release
+// may keep running). -servers-stopped, on the command line only, states that every server is
+// stopped and admits a skipped release.
 func runMigrate(args []string, out io.Writer) error {
-	cfg, err := loadConfig("migrate", args)
+	fs := flag.NewFlagSet("migrate", flag.ContinueOnError)
+	path := fs.String("config", "", "deployment configuration file")
+	stopped := fs.Bool("servers-stopped", false, "every server is stopped: admit an update that skips a release")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	cfg, err := readConfig(*path)
 	if err != nil {
 		return err
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	db, err := database.Open(ctx, cfg.Database.DSN)
+	db, program, err := openProgram(ctx, cfg.Database.DSN)
 	if err != nil {
 		return err
 	}
 	defer db.Close()
-	ms, err := migrate.Embedded()
+	u, err := migrate.Update(ctx, db, program, *stopped)
 	if err != nil {
 		return err
 	}
-	applied, err := migrate.Apply(ctx, db, ms)
-	if err != nil {
+	if u.Applied == nil {
+		u.Applied = []int{}
+	}
+	fmt.Fprintf(out, "applied %v\n", u.Applied)
+	if u.Created {
+		fmt.Fprintf(out, "installation epoch %s recorded\n", u.Epoch)
+	}
+	// A newer release may have migrated since: the version is stated only once the server's check
+	// passes.
+	if err := migrate.Check(ctx, db, program.Migrations); err != nil {
 		return err
 	}
-	epoch, created, err := migrate.Install(ctx, db)
-	if err != nil {
-		return err
-	}
-	if applied == nil {
-		applied = []int{}
-	}
-	fmt.Fprintf(out, "applied %v\n", applied)
-	if created {
-		fmt.Fprintf(out, "installation epoch %s recorded\n", epoch)
-	}
-	// Apply refuses unknown migrations only in its preflight: one a newer binary commits after
-	// that is seen here, so the schema version is stated only once the server's check passes.
-	if err := migrate.Check(ctx, db, ms); err != nil {
-		return err
-	}
-	fmt.Fprintf(out, "the schema is at version %d, exactly this binary's migrations\n", len(ms))
+	fmt.Fprintf(out, "the schema is at version %d and admits this binary, at %d\n", u.Version, len(program.Migrations))
 	return nil
+}
+
+// openProgram opens the database as this binary: its sessions carry its schema version, and a
+// floor above it refuses every connection (§11 rule 9).
+func openProgram(ctx context.Context, dsn string) (*sql.DB, migrate.Program, error) {
+	program, err := migrate.Current()
+	if err != nil {
+		return nil, program, err
+	}
+	db, err := database.OpenAs(ctx, dsn, program)
+	return db, program, err
 }
 
 // signInRetry is how long a failed pod sign-in waits before the next.
@@ -166,16 +167,12 @@ func serveContext(ctx context.Context, args []string, out io.Writer) error {
 	_, _ = fmt.Fprintf(out, "listening on %s\n", ln.Addr())
 	startCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	db, err := database.Open(startCtx, cfg.Database.DSN)
+	db, program, err := openProgram(startCtx, cfg.Database.DSN)
 	if err != nil {
 		return err
 	}
 	defer db.Close()
-	ms, err := migrate.Embedded()
-	if err != nil {
-		return err
-	}
-	if err := migrate.Check(startCtx, db, ms); err != nil {
+	if err := migrate.Check(startCtx, db, program.Migrations); err != nil {
 		return err
 	}
 	// The epoch this process starts in: it issues ownership under it only (persistence-api §5.1).

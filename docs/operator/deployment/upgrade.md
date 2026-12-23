@@ -2,7 +2,7 @@
 
 **Upgrade the server first, then the clients.** Roll the server back only by restoring a database
 backup. Every upgrade stops every server today; an [update without a stop](#update-without-a-stop)
-is specified and not built.
+is specified and not yet complete.
 
 ## Why this order
 
@@ -17,9 +17,9 @@ revision.
 
 ## Upgrade the server
 
-Migrations change the schema, only through `migrate`, with every server stopped
+Migrations change the schema, only through `migrate`
 ([persistence and API §11](../../spec/persistence-api.md#11-migrations)). `serve` refuses a schema
-that is not exactly its own binary's, so no instance runs across a migration.
+that is older than its binary's or no longer admits it.
 
 0. If you upgrade across API revision 32, rewrite `auth.roles` first: each group becomes
    `{group: <name>, installation: true}`, or `{group: <name>, clusters: [cl_...]}` for a role on named
@@ -29,9 +29,10 @@ that is not exactly its own binary's, so no instance runs across a migration.
    PostgreSQL, the OpenBao node and the credential store holding provider tokens, with the OpenBao
    backup taken no earlier than the database one. Check that you can restore them: they are the only
    way back (below).
-2. Stop every instance. Today `migrate` must run with the service stopped (§11).
+2. Stop every instance. A server stopped during a send can still leave it unrecorded, and nothing
+   yet checks that a release is safe to install beside the previous one (§11).
 3. Run the new binary's `bronzeward migrate -config bronzeward.yaml`. It prints
-   `the schema is at version N, exactly this binary's migrations`.
+   `the schema is at version N and admits this binary, at N`.
 4. Start every instance on the new binary.
 5. Upgrade the CLI and the web files ([hosting](hosting.md)). Render the `Caddyfile` again from the
    new `headers.json`, or take the release's.
@@ -46,8 +47,9 @@ data. You may still choose to start over on a new database; what the old one hol
 
 ## Update without a stop
 
-**Not built** ([ginsys/bronzeward#1598](https://github.com/ginsys/bronzeward/issues/1598)). Until
-it is, follow the procedure above. It also needs several servers to run side by side
+**Not yet complete** ([ginsys/bronzeward#1598](https://github.com/ginsys/bronzeward/issues/1598)):
+`migrate` and the schema floor work as described here, the rest does not yet. Until it does, follow
+the procedure above. It also needs several servers to run side by side
 ([ginsys/bronzeward#1597](https://github.com/ginsys/bronzeward/issues/1597)); the upgrade into the
 release that brings that stops every server. The rules are
 [§11](../../spec/persistence-api.md#11-migrations) rules 7 to 10.
@@ -79,9 +81,8 @@ longer than the longest apply attempt, so that a server finishes a send before i
 
 ## Roll back
 
-There is no downgrade ([§11](../../spec/persistence-api.md#11-migrations) item 5). Today an older
-binary refuses a schema that a newer one migrated, so going back across a migration means restoring
-the backup of step 1:
+There is no downgrade ([§11](../../spec/persistence-api.md#11-migrations) item 5). Until an update
+without a stop is complete, going back across a migration means restoring the backup of step 1:
 
 1. Stop every instance.
 2. Restore the database from step 1, and OpenBao or the credential store only from the same matched

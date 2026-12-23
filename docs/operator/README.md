@@ -225,9 +225,9 @@ kernel accepts connections while `serve` opens the database, and `/livez` answer
 
 `migrate` is the only way the schema changes. Run it with every server stopped. It applies the
 binary's migrations, records the installation epoch on first use, and prints
-`the schema is at version N, exactly this binary's migrations`. `serve` refuses a schema that is
-not exactly its own. An [update without a stop](deployment/upgrade.md#update-without-a-stop) is
-specified and not built.
+`the schema is at version N and admits this binary, at M`. `serve` refuses a schema that is older
+than its own or no longer admits it. An
+[update without a stop](deployment/upgrade.md#update-without-a-stop) is not yet complete.
 
 `serve -recovery-start` is only for starting after a database or provider restore. It is
 covered with recovery, not here.

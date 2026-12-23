@@ -11,7 +11,6 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/ginsys/bronzeward/internal/database"
 	"github.com/ginsys/bronzeward/internal/id"
 	"github.com/ginsys/bronzeward/internal/migrate"
 	"github.com/ginsys/bronzeward/internal/orphans"
@@ -75,16 +74,12 @@ func runOrphans(args []string, stdout, stderr io.Writer) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	db, err := database.Open(ctx, cfg.Database.DSN)
+	db, program, err := openProgram(ctx, cfg.Database.DSN)
 	if err != nil {
 		return fmt.Errorf("opening the database: %w", err)
 	}
 	defer db.Close()
-	ms, err := migrate.Embedded()
-	if err != nil {
-		return fmt.Errorf("checking the schema: %w", err)
-	}
-	if err := migrate.Check(ctx, db, ms); err != nil {
+	if err := migrate.Check(ctx, db, program.Migrations); err != nil {
 		return fmt.Errorf("checking the schema: %w", err)
 	}
 	var cred provider.Credential = early

@@ -98,7 +98,9 @@ func newerMigration(t *testing.T, x interface {
 	return next
 }
 
-func TestMigrateCommandRefusesANewerSchema(t *testing.T) {
+// On a newer schema that admits it, migrate changes nothing and says which version it found
+// (§11 rule 9 item 1); above the floor it refuses.
+func TestMigrateCommandOnANewerSchema(t *testing.T) {
 	db, dsn := dbtest.New(t)
 	cfg := configFile(t, dsn)
 	if err := runMigrate([]string{"-config", cfg}, io.Discard); err != nil {
@@ -106,67 +108,19 @@ func TestMigrateCommandRefusesANewerSchema(t *testing.T) {
 	}
 	next := newerMigration(t, db)
 	var out bytes.Buffer
+	if err := runMigrate([]string{"-config", cfg}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if want := "applied []\nthe schema is at version " + strconv.Itoa(next) + " and admits this binary"; !strings.HasPrefix(out.String(), want) {
+		t.Fatalf("migrate on a newer schema printed %q", out.String())
+	}
+	if _, err := db.Exec("UPDATE schema_floor SET floor = $1", next); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
 	err := runMigrate([]string{"-config", cfg}, &out)
-	if err == nil || !strings.Contains(err.Error(), "["+strconv.Itoa(next)+"]") {
-		t.Fatalf("migrate on a newer schema: %v, printed %q", err, out.String())
-	}
-}
-
-// A newer binary's migrate commits its migration after this run's preflight found none unknown:
-// the run must still fail rather than report the schema at its own version. The other session
-// holds installation_state, so this run is past its preflight and waiting in Install when the
-// newer migration is committed.
-func TestMigrateCommandRefusesANewerMigrationCommittedDuringItsRun(t *testing.T) {
-	db, dsn := dbtest.New(t)
-	cfg := configFile(t, dsn)
-	if err := runMigrate([]string{"-config", cfg}, io.Discard); err != nil {
-		t.Fatal(err)
-	}
-	ctx := context.Background()
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, "LOCK TABLE installation_state IN EXCLUSIVE MODE"); err != nil {
-		t.Fatal(err)
-	}
-	var out bytes.Buffer
-	errc := make(chan error, 1)
-	go func() { errc <- runMigrate([]string{"-config", cfg}, &out) }()
-	for deadline := time.Now().Add(15 * time.Second); ; {
-		var waiting int
-		if err := db.QueryRowContext(ctx, `SELECT count(*) FROM pg_stat_activity
-			WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%installation_state%'`).Scan(&waiting); err != nil {
-			t.Fatal(err)
-		}
-		if waiting > 0 {
-			break
-		}
-		select {
-		case err := <-errc:
-			t.Fatalf("migrate ended before it reached Install: %v", err)
-		default:
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("migrate never waited on installation_state")
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	next := newerMigration(t, tx)
-	if err := tx.Commit(); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case err := <-errc:
-		if err == nil || !strings.Contains(err.Error(), "["+strconv.Itoa(next)+"]") {
-			t.Fatalf("migrate: %v, printed %q; want a refusal naming migration %d", err, out.String(), next)
-		}
-		if strings.Contains(out.String(), "schema is at version") {
-			t.Fatalf("migrate printed %q", out.String())
-		}
-	case <-time.After(15 * time.Second):
-		t.Fatal("migrate did not finish")
+	if err == nil || !strings.Contains(err.Error(), "floor") || out.Len() != 0 {
+		t.Fatalf("migrate below the floor: %v, printed %q", err, out.String())
 	}
 }
 

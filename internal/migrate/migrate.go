@@ -73,8 +73,10 @@ func load(fsys fs.FS, dir string) ([]Migration, error) {
 	return ms, nil
 }
 
-// Check refuses unless schema_migrations holds exactly ms with matching names and checksums and
-// the installation is recorded (§11 rule 2). The server calls it before serving; it never migrates.
+// Check refuses unless the schema admits the program whose migrations are ms (§11 rule 2): all of
+// ms recorded with matching names and checksums, a floor no higher than len(ms), and an
+// installation at len(ms) or later. A newer schema is admitted. The server calls it before serving;
+// it never migrates.
 func Check(ctx context.Context, db *sql.DB, ms []Migration) error {
 	recorded, err := recordedMigrations(ctx, db)
 	if err != nil {
@@ -84,7 +86,7 @@ func Check(ctx context.Context, db *sql.DB, ms []Migration) error {
 		}
 		return fmt.Errorf("schema: %w", err)
 	}
-	var missing, edited, unknown []int
+	var missing, edited []int
 	for _, m := range ms {
 		r, ok := recorded[m.Version]
 		switch {
@@ -93,24 +95,23 @@ func Check(ctx context.Context, db *sql.DB, ms []Migration) error {
 		case r.name != m.Name || r.checksum != m.Checksum:
 			edited = append(edited, m.Version)
 		}
-		delete(recorded, m.Version)
 	}
-	for v := range recorded {
-		unknown = append(unknown, v)
-	}
-	slices.Sort(unknown)
 	var problems []string
 	if len(missing) > 0 {
 		problems = append(problems, fmt.Sprintf("migrations %v are not applied: the schema is older than this binary; run bronzeward migrate", missing))
-	}
-	if len(unknown) > 0 {
-		problems = append(problems, fmt.Sprintf("migrations %v are applied but unknown to this binary: the schema is newer than this binary", unknown))
 	}
 	if len(edited) > 0 {
 		problems = append(problems, fmt.Sprintf("migrations %v were applied with another name or checksum: edited after they were applied", edited))
 	}
 	if len(problems) > 0 {
 		return fmt.Errorf("schema: %s", strings.Join(problems, "; "))
+	}
+	floor, err := readFloor(ctx, db)
+	if err != nil {
+		return fmt.Errorf("schema: the floor: %w", err)
+	}
+	if err := admits(floor, len(ms)); err != nil {
+		return err
 	}
 	// A migrate run stopped between Apply and Install leaves schema_version behind (§12.1).
 	var version int
@@ -120,7 +121,7 @@ func Check(ctx context.Context, db *sql.DB, ms []Migration) error {
 		return errors.New("schema: no installation is recorded; run bronzeward migrate")
 	case err != nil:
 		return fmt.Errorf("schema: %w", err)
-	case version != len(ms):
+	case version < len(ms):
 		return fmt.Errorf("schema: the installation records schema version %d, the migrations reach %d; run bronzeward migrate", version, len(ms))
 	}
 	return nil
@@ -129,7 +130,7 @@ func Check(ctx context.Context, db *sql.DB, ms []Migration) error {
 // recordedRow is one schema_migrations row's identity beyond its version.
 type recordedRow struct{ name, checksum string }
 
-func recordedMigrations(ctx context.Context, db *sql.DB) (map[int]recordedRow, error) {
+func recordedMigrations(ctx context.Context, db querier) (map[int]recordedRow, error) {
 	rows, err := db.QueryContext(ctx, "SELECT version, name, checksum FROM schema_migrations")
 	if err != nil {
 		return nil, err
@@ -163,14 +164,19 @@ type options struct {
 	noLock    bool                   // the control: no advisory lock
 	afterBody func(version, pid int) // inside a migration's transaction, before COMMIT
 	afterRead func()                 // inside Install's transaction, after it found no installation
+	// The points of an update a test interrupts (§11 evidence 8).
+	afterFloor    func()
+	afterSessions func()
+	beforeStep    func(version int)
 }
 
 var errSkip = errors.New("already applied")
 
 // Apply applies, in order, each migration not yet recorded, each in its own transaction on one
-// connection under the advisory lock, and returns the versions this call applied. It refuses a
-// database holding a migration the binary does not know, or one whose recorded name or checksum
-// differs. A failure stops at that migration; the ones before it stay applied.
+// connection under the advisory lock, and returns the versions this call applied. It leaves the
+// migrations of a newer release alone and refuses one of ms whose recorded name or checksum
+// differs. A failure, such as a table lock not had within lockTimeout, stops at that migration;
+// the ones before it stay applied.
 func Apply(ctx context.Context, db *sql.DB, ms []Migration) ([]int, error) {
 	return apply(ctx, db, ms, options{})
 }
@@ -182,37 +188,17 @@ func apply(ctx context.Context, db *sql.DB, ms []Migration, o options) ([]int, e
 	}
 	defer conn.Close()
 	err = inTx(ctx, conn, o, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, createSchemaMigrations); err != nil {
-			return err
-		}
-		rows, err := tx.QueryContext(ctx, "SELECT version FROM schema_migrations ORDER BY version")
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		var unknown []int
-		for rows.Next() {
-			var v int
-			if err := rows.Scan(&v); err != nil {
-				return err
-			}
-			if !slices.ContainsFunc(ms, func(m Migration) bool { return m.Version == v }) {
-				unknown = append(unknown, v)
-			}
-		}
-		if err := rows.Err(); err != nil {
-			return err
-		}
-		if len(unknown) > 0 {
-			return fmt.Errorf("the database holds migrations %v this binary does not know: it is newer than this binary", unknown)
-		}
-		return nil
+		_, err := tx.ExecContext(ctx, createSchemaMigrations)
+		return err
 	})
 	if err != nil {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
 	var applied []int
 	for _, m := range ms {
+		if o.beforeStep != nil {
+			o.beforeStep(m.Version)
+		}
 		err := inTx(ctx, conn, o, func(tx *sql.Tx) error { return applyOne(ctx, tx, m, o) })
 		switch {
 		case errors.Is(err, errSkip):
@@ -235,6 +221,11 @@ func applyOne(ctx context.Context, tx *sql.Tx, m Migration, o options) error {
 	case err == nil:
 		return errSkip
 	case !errors.Is(err, sql.ErrNoRows):
+		return err
+	}
+	// §11 rule 4: a step waits for a table lock only so long, so that serving transactions queued
+	// behind it are not held up.
+	if _, err := tx.ExecContext(ctx, "SET LOCAL lock_timeout = '5s'"); err != nil {
 		return err
 	}
 	// No arguments: pgx sends the file over the simple protocol, which runs every statement in it.
@@ -286,7 +277,8 @@ const DeletionSetting = "bronzeward.deleting_cluster"
 
 // Install records the installation once (§12.1): the first run mints its epoch, with that
 // epoch's recovery_epoch row, and every run sets schema_version to the highest applied
-// migration. Run it after Apply; it takes the same lock, so concurrent runs mint one epoch.
+// migration. Run it after Apply; it takes the same lock, so concurrent runs mint one epoch. It
+// takes no row lock and writes only what differs, so it does not wait for serving transactions.
 func Install(ctx context.Context, db *sql.DB) (epoch string, created bool, err error) {
 	return install(ctx, db, options{})
 }
@@ -300,7 +292,7 @@ func install(ctx context.Context, db *sql.DB, o options) (string, bool, error) {
 	var epoch string
 	var created bool
 	err = inTx(ctx, conn, o, func(tx *sql.Tx) error {
-		err := tx.QueryRowContext(ctx, "SELECT epoch FROM installation_state FOR UPDATE").Scan(&epoch)
+		err := tx.QueryRowContext(ctx, "SELECT epoch FROM installation_state").Scan(&epoch)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
 			if o.afterRead != nil {
@@ -320,7 +312,8 @@ func install(ctx context.Context, db *sql.DB, o options) (string, bool, error) {
 		case err != nil:
 			return err
 		}
-		_, err = tx.ExecContext(ctx, "UPDATE installation_state SET schema_version = (SELECT max(version) FROM schema_migrations)")
+		_, err = tx.ExecContext(ctx, `UPDATE installation_state SET schema_version = s.v
+			FROM (SELECT max(version) AS v FROM schema_migrations) s WHERE schema_version <> s.v`)
 		return err
 	})
 	if err != nil {

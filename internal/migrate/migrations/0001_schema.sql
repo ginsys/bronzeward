@@ -102,6 +102,15 @@ CREATE TABLE installation_state (
   schema_version integer NOT NULL
 );
 
+-- The lowest program schema version the database still admits (§11 rule 7), written only by
+-- migrate. Its own row: every new connection reads it, and raising it must not wait for the
+-- transactions that hold the installation row FOR SHARE, so that a cut-off server's session can be
+-- ended.
+CREATE TABLE schema_floor (
+  singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+  floor     integer NOT NULL
+);
+
 -- Only SHA-256 of the secret is stored (§10.2). Automation never holds warden or admin (§10.3.4;
 -- design §13.7 item 2). Expiry is at most 90 days: 2160 hours, not '90 days',
 -- so a DST change cannot make the bound differ from the tool's. permissions are the separate
