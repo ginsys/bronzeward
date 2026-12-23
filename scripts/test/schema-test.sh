@@ -150,8 +150,11 @@ tagis "a release after its candidate" order v0.1.0
 released order v9-test
 tagis "a tag that is no release" order v0.1.0
 git -C "$work/order" switch -q -c side
+echo side >"$work/order/side"
+commit "$work/order"
 released order v0.9.0
 git -C "$work/order" switch -q main
+commit "$work/order" # main moves on, so the side tag neither is in HEAD nor contains it
 tagis "a release HEAD does not contain" order v0.1.0
 
 # A shallow checkout hides releases, so nothing is concluded from it.
@@ -168,23 +171,24 @@ tree() { # <dir> <versions>: a tree with that many migrations and p = 1
 	for ((i = 1; i <= $2; i++)); do echo 'SELECT 1;' >"$d/internal/migrate/migrations/000${i}_m.sql"; done
 	echo 1 >"$d/internal/migrate/previous"
 }
-next_release() { # <name> <previous versions> <tree versions> <said> <migrations after> <p after>
+next_release() { # <name> <previous versions> <tree versions> <said> <migrations after> <p after> <rc>
 	tree "old-$1" "$2"
 	tree "new-$1" "$3"
-	"$here/../ci/next-release.sh" "$work/old-$1" "$work/new-$1" >"$work/err" 2>&1 || true
+	local rc=0
+	"$here/../ci/next-release.sh" "$work/old-$1" "$work/new-$1" >"$work/err" 2>&1 || rc=$?
 	says "$1" "$4"
 	local files=("$work/new-$1"/internal/migrate/migrations/*.sql) p
 	p=$(cat "$work/new-$1/internal/migrate/previous")
-	if [ "${#files[@]} $p" = "$5 $6" ]; then
+	if [ "${#files[@]} $p $rc" = "$5 $6 $7" ]; then
 		pass=$((pass + 1))
 	else
 		fail=$((fail + 1))
-		echo "FAIL: $1: ${#files[@]} migrations and p $p, want $5 and $6" >&2
+		echo "FAIL: $1: ${#files[@]} migrations, p $p and rc=$rc, want $5, $6 and rc=$7" >&2
 	fi
 }
-next_release same 2 2 "next release: this tree with the test-only migration on top, schema version 3" 3 2
-next_release own 1 2 "next release: this tree with its own migrations, schema version 2" 2 1
-next_release behind 2 1 "::error::this tree has schema version 1, below the previous release's 2" 1 1
+next_release same 2 2 "next release: this tree with the test-only migration on top, schema version 3" 3 2 0
+next_release own 1 2 "next release: this tree with its own migrations, schema version 2" 2 1 0
+next_release behind 2 1 "::error::this tree has schema version 1, below the previous release's 2" 1 1 1
 
 echo "schema-test: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
