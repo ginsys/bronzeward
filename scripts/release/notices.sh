@@ -29,7 +29,7 @@ packages=$(cd web && npm ls --omit=dev --all --parseable | tail -n +2 | LC_ALL=C
 
 {
 	printf 'Third-party notices for Bronzeward. Bronzeward itself is under the Apache License 2.0: see LICENSE.\n'
-	printf 'Source code of the listed components, those under the Mozilla Public License 2.0 among them, is available for the version shown: Go modules from https://proxy.golang.org, Go from https://go.dev/dl and npm packages from https://registry.npmjs.org.\n\n'
+	printf 'Source code of the listed components is available: Go modules, those under the Mozilla Public License 2.0 among them, for the version shown from https://proxy.golang.org; Go from https://go.dev/dl; npm packages from the source repository that each one names at https://registry.npmjs.org.\n\n'
 	notice "Go $(go env GOVERSION) (standard library and runtime)" "$(go env GOROOT)"
 	while read -r mod dir; do
 		notice "$mod" "$dir"

@@ -1648,7 +1648,7 @@ Additional critical risks are plaintext entering persistent history before extra
 
 - What level of import/export or migration interoperability with Omni is desirable?
 
-- Which open-source licence should the project itself use, and is preventing a proprietary fork-and-SaaS a goal? *Answered on 23 December 2026 by the owner: "Apache-2.0, same as the go-kure projects". Apache-2.0 allows both a closed fork and a hosted service, and the owner chose it knowing that. Alternatives considered: AGPL-3.0, the only one of the three that requires a modified hosted version to offer its source, but some companies ban it by policy; MPL-2.0, the licence of Talos and OpenBao, which keeps changed files open but lets new files be closed and asks nothing of a hosted copy.*
+- Which open-source licence should the project itself use, and is preventing a proprietary fork-and-SaaS a goal? *Answered on 23 December 2026 by the owner: "Apache-2.0, same as the go-kure projects". Apache-2.0 allows both a closed fork and a hosted service, so this choice prevents neither. Alternatives considered: AGPL-3.0, the only one of the three that requires a modified hosted version to offer its source, but some companies ban it by policy; MPL-2.0, the licence of Talos and OpenBao, which keeps changed files open but lets separate files that hold no covered code be closed, and asks nothing of a hosted copy.*
 
 - Are air-gapped sites a target environment, making a self-hosted Image Factory a supported dependency? *Answered in 0.4: not in version 1; a per-site platform image proxy/cache is reserved for a later phase.*
 
