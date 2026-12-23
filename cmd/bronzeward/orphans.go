@@ -57,11 +57,15 @@ func runOrphans(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("reading the configuration: %w", err)
 	}
-	if cfg.Provider == nil || cfg.Provider.ReportTokenFile == "" {
+	pod := cfg.Provider != nil && cfg.Provider.KubernetesAuth != nil
+	switch {
+	case pod && cfg.Provider.KubernetesAuth.Roles.OrphanReport == "":
+		return errors.New("reading the configuration: it names no provider.kubernetesAuth.roles.orphanReport")
+	case !pod && (cfg.Provider == nil || cfg.Provider.ReportTokenFile == ""):
 		return errors.New("reading the configuration: it names no provider.reportTokenFile")
 	}
 	var early provider.Token
-	if orphanHooks.tokenAtLoad {
+	if orphanHooks.tokenAtLoad && !pod {
 		if early, err = provider.ReadTokenFile(cfg.Provider.ReportTokenFile); err != nil {
 			return fmt.Errorf("reading the report token: %w", err)
 		}
@@ -83,13 +87,23 @@ func runOrphans(args []string, stdout, stderr io.Writer) error {
 	if err := migrate.Check(ctx, db, ms); err != nil {
 		return fmt.Errorf("checking the schema: %w", err)
 	}
-	tok := early
-	if !orphanHooks.tokenAtLoad {
-		if tok, err = provider.ReadTokenFile(cfg.Provider.ReportTokenFile); err != nil {
+	var cred provider.Credential = early
+	switch {
+	case pod:
+		// The sign-in happens at the first listing, not before: this command makes no other call.
+		s, err := podSignIn(cfg.Provider, "orphanReport", cfg.Provider.KubernetesAuth.Roles.OrphanReport)
+		if err != nil {
+			return fmt.Errorf("reading the configuration: %w", err)
+		}
+		cred = s
+	case !orphanHooks.tokenAtLoad:
+		tok, err := provider.ReadTokenFile(cfg.Provider.ReportTokenFile)
+		if err != nil {
 			return fmt.Errorf("reading the report token: %w", err)
 		}
+		cred = tok
 	}
-	rep, err := provider.NewReport(cfg.Provider.Address, cfg.Provider.Namespace, tok)
+	rep, err := provider.NewReport(cfg.Provider.Address, cfg.Provider.Namespace, cred)
 	if err != nil {
 		return fmt.Errorf("reading the configuration: %w", err)
 	}

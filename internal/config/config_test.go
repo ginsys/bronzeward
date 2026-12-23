@@ -460,6 +460,78 @@ func TestLoadRefusesUncleanTokenFilePaths(t *testing.T) {
 	}
 }
 
+// podBlock is the smallest valid provider block with pod sign-in (compilation.md §1.1).
+const podBlock = `provider:
+  address: https://bao.example.test:8200
+  keys: {baseline: bw-baseline, staging: bw-staging, digest: bw-digest, artifact: bw-artifact}
+  kubernetesAuth:
+    tokenFile: /var/run/secrets/bronzeward-openbao/token
+    roles:
+      ingestion: bw-ingestion
+      compiler: bw-compiler
+      metadata: bw-metadata
+      executor: bw-executor
+`
+
+func TestKubernetesAuthBlock(t *testing.T) {
+	c, err := Load(strings.NewReader(base + authBlock + podBlock + ingestionBlock))
+	if err != nil {
+		t.Fatal(err)
+	}
+	k := c.Provider.KubernetesAuth
+	if k == nil {
+		t.Fatal("no kubernetesAuth")
+	}
+	want := KubernetesAuth{Mount: "kubernetes", TokenFile: "/var/run/secrets/bronzeward-openbao/token",
+		Roles: KubernetesRoles{Ingestion: "bw-ingestion", Compiler: "bw-compiler", Metadata: "bw-metadata", Executor: "bw-executor"}}
+	if *k != want {
+		t.Fatalf("kubernetesAuth %+v, want %+v", *k, want)
+	}
+	all := strings.Replace(podBlock, "    roles:\n", "    roles:\n      signer: bw-signer\n      presence: bw-presence\n      orphanReport: bw-orphan-report\n", 1)
+	all = strings.Replace(all, "    tokenFile:", "    mount: auth/cluster-1\n    tokenFile:", 1)
+	if c, err = Load(strings.NewReader(base + authBlock + all + ingestionBlock)); err != nil {
+		t.Fatal(err)
+	}
+	k = c.Provider.KubernetesAuth
+	if k.Mount != "auth/cluster-1" || k.Roles.Signer != "bw-signer" || k.Roles.Presence != "bw-presence" || k.Roles.OrphanReport != "bw-orphan-report" {
+		t.Fatalf("kubernetesAuth %+v", *k)
+	}
+}
+
+func TestKubernetesAuthRefusals(t *testing.T) {
+	without := func(line string) string {
+		s := strings.Replace(podBlock, line, "", 1)
+		if s == podBlock {
+			t.Fatalf("podBlock has no %q", line)
+		}
+		return s
+	}
+	cases := map[string]struct{ block, want string }{
+		"no pod token file":   {without("    tokenFile: /var/run/secrets/bronzeward-openbao/token\n"), "provider.kubernetesAuth.tokenFile is required"},
+		"relative pod token":  {strings.Replace(podBlock, "/var/run/secrets/bronzeward-openbao/token", "token", 1), "provider.kubernetesAuth.tokenFile must be an absolute path"},
+		"no ingestion role":   {without("      ingestion: bw-ingestion\n"), "provider.kubernetesAuth.roles.ingestion is required"},
+		"no compiler role":    {without("      compiler: bw-compiler\n"), "provider.kubernetesAuth.roles.compiler is required"},
+		"no metadata role":    {without("      metadata: bw-metadata\n"), "provider.kubernetesAuth.roles.metadata is required"},
+		"no executor role":    {without("      executor: bw-executor\n"), "provider.kubernetesAuth.roles.executor is required"},
+		"shared role":         {strings.Replace(podBlock, "compiler: bw-compiler", "compiler: bw-ingestion", 1), "provider.kubernetesAuth.roles.ingestion and provider.kubernetesAuth.roles.compiler name the same role"},
+		"unknown role field":  {podBlock + "      report: bw-report\n", "field report not found"},
+		"empty mount segment": {strings.Replace(podBlock, "    tokenFile:", "    mount: a//b\n    tokenFile:", 1), "provider.kubernetesAuth.mount"},
+		"mount dot-dot":       {strings.Replace(podBlock, "    tokenFile:", "    mount: ../sys\n    tokenFile:", 1), "provider.kubernetesAuth.mount"},
+		"mount with query":    {strings.Replace(podBlock, "    tokenFile:", "    mount: \"a?x\"\n    tokenFile:", 1), "provider.kubernetesAuth.mount"},
+	}
+	// Both ways at once, one case per token file field.
+	for _, f := range []string{"ingestionTokenFile", "compilerTokenFile", "metadataTokenFile", "executorTokenFile", "reportTokenFile", "signerTokenFile", "presenceTokenFile"} {
+		cases["also "+f] = struct{ block, want string }{podBlock + "  " + f + ": /etc/bronzeward/openbao.token\n",
+			"provider.kubernetesAuth and provider." + f + " are both set"}
+	}
+	for name, c := range cases {
+		_, err := Load(strings.NewReader(base + authBlock + c.block + ingestionBlock))
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v; want an error naming %q", name, err, c.want)
+		}
+	}
+}
+
 // ingestionBlock is the smallest valid ingestion block: the fixture's timers (compilation.md §3.2
 // leaves the values open and requires only heartbeat < lease < absolute expiry).
 const ingestionBlock = `ingestion:

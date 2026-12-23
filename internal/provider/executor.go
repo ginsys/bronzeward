@@ -19,7 +19,7 @@ type Executor struct {
 
 // NewExecutor builds the client without contacting the provider. artifactKey is the Transit key
 // the compiler encrypts artifacts under, held to the same rule as every key name (transitPath).
-func NewExecutor(addr, namespace string, tok Token, artifactKey string) (*Executor, error) {
+func NewExecutor(addr, namespace string, tok Credential, artifactKey string) (*Executor, error) {
 	if err := keySegment(artifactKey); err != nil {
 		return nil, err
 	}

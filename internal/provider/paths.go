@@ -137,6 +137,17 @@ func keySegment(key string) error {
 	return nil
 }
 
+// CheckMount refuses an auth mount path that the sign-in URL would not carry as written: one or
+// more literal segments separated by '/'.
+func CheckMount(mount string) error {
+	for _, seg := range strings.Split(mount, "/") {
+		if seg == "" || seg == "." || seg == ".." || strings.IndexFunc(seg, notLiteral) >= 0 {
+			return fmt.Errorf("provider: mount %q is not a path of literal segments", mount)
+		}
+	}
+	return nil
+}
+
 // notLiteral is a rune a URL path or a header value does not carry as part of one literal name:
 // the separator, the characters that end or escape a path, and anything that is space or control.
 func notLiteral(r rune) bool {

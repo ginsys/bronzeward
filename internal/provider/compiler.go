@@ -21,7 +21,7 @@ type Compiler struct {
 
 // NewCompiler builds the client without contacting the provider. artifactKey is the Transit key
 // artifacts are encrypted under (compilation.md §11).
-func NewCompiler(addr, namespace string, tok Token, artifactKey string) (*Compiler, error) {
+func NewCompiler(addr, namespace string, tok Credential, artifactKey string) (*Compiler, error) {
 	c, err := newClient(addr, namespace, tok)
 	if err != nil {
 		return nil, err

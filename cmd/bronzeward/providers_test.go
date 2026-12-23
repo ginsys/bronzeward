@@ -47,7 +47,7 @@ func tokenStandIn(t *testing.T) (*config.Provider, func() []string) {
 // ingestion's, not the compiler's.
 func TestProviderClientsMetadataToken(t *testing.T) {
 	p, sent := tokenStandIn(t)
-	_, pub, _, _, _, err := providerClients(p)
+	_, pub, _, _, _, _, err := providerClients(p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +76,7 @@ func TestProviderClientsMetadataToken(t *testing.T) {
 // identity's token, read from executorTokenFile (persistence-api §3.3): not ingestion's.
 func TestProviderClientsExecutorToken(t *testing.T) {
 	p, sent := tokenStandIn(t)
-	_, _, exe, _, _, err := providerClients(p)
+	_, _, exe, _, _, _, err := providerClients(p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestProviderClientsExecutorToken(t *testing.T) {
 // the route answers 503 dependency-unavailable.
 func TestProviderClientsPresenceToken(t *testing.T) {
 	p, sent := tokenStandIn(t)
-	_, _, _, _, none, err := providerClients(p)
+	_, _, _, _, none, _, err := providerClients(p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +102,7 @@ func TestProviderClientsPresenceToken(t *testing.T) {
 	}
 	p.PresenceTokenFile = filepath.Join(t.TempDir(), "presence")
 	writeFile(t, p.PresenceTokenFile, "synthetic-presence-token\n", 0o600)
-	_, _, _, _, pr, err := providerClients(p)
+	_, _, _, _, pr, _, err := providerClients(p)
 	if err != nil || pr == nil {
 		t.Fatalf("%v, %v", pr, err)
 	}
@@ -113,7 +113,7 @@ func TestProviderClientsPresenceToken(t *testing.T) {
 		t.Fatalf("sent %q, want the presence identity's token once", tokens)
 	}
 	p.PresenceTokenFile = filepath.Join(t.TempDir(), "missing")
-	if _, _, _, _, _, err := providerClients(p); err == nil || !strings.Contains(err.Error(), "provider.presenceTokenFile") {
+	if _, _, _, _, _, _, err := providerClients(p); err == nil || !strings.Contains(err.Error(), "provider.presenceTokenFile") {
 		t.Fatalf("an unreadable presence token file: %v; want it named by its field", err)
 	}
 }

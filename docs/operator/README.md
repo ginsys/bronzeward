@@ -98,16 +98,17 @@ The blocks:
 | `auth.roles` | Which groups grant `viewer`, `author`, `publisher`, `warden` and `admin`, each on the whole installation or on named clusters ([Identities and roles](#identities-and-roles)). |
 | `auth.deniedSubjects` | Subjects refused from configuration, which survives a database restore; list a subject here before revoking it: a human as `{iss: ..., sub: ...}`, a service identity as `{identity: idn_..., name: ...}`, both in one entry (persistence API §10.4). |
 | `execution` | `maxTransportDeadline` (required), and the defaults a plan binds when its request leaves a value out. |
-| `provider` | OpenBao's address, its namespace (`namespace`, default `bronzeward`), the four Transit key names and one token file per identity. Without it, ingestion and publication answer `503`. |
+| `provider` | OpenBao's address, its namespace (`namespace`, default `bronzeward`), the four Transit key names, and one token file per identity or, on Kubernetes, `kubernetesAuth` ([pod sign-in](#pod-sign-in)). Without it, ingestion and publication answer `503`. |
 | `ingestion` | Required with `provider`: this instance's name and the claim and job timers. |
 
-OpenBao needs KV v2 at `secret/`, Transit at `transit/`, the four Transit keys, and one token per
-identity under its own policy, all inside one namespace. The fixture's policies are the reference:
+OpenBao needs KV v2 at `secret/`, Transit at `transit/`, the four Transit keys, and one policy per
+identity, all inside one namespace. The fixture's policies are the reference:
 [`fixtures/openbao/policies`](../../fixtures/openbao/policies), described in
-[OpenBao keys and policies](../../fixtures/README.md#openbao-keys-and-policies). Each token file is
-mode 0600 and named by an absolute path.
+[OpenBao keys and policies](../../fixtures/README.md#openbao-keys-and-policies). Each identity gets
+its OpenBao token in one of two ways, the same for all of them: from a token file, or on Kubernetes
+by [pod sign-in](#pod-sign-in). A token file is mode 0600 and named by an absolute path.
 
-**Token lifetime.** Bronzeward reads each token file when the server starts (`bronzeward orphans`
+**Token lifetime.** This and the next paragraph are about token files. Bronzeward reads each token file when the server starts (`bronzeward orphans`
 when it runs) and never renews the token. When a token's lifetime ends, OpenBao refuses the requests
 that use it, and nothing in Bronzeward warns you first. With OpenBao's defaults a token lasts 32 days
 (768h), and asking for more is capped at that. For a longer lifetime, first raise the limit: set
@@ -126,10 +127,46 @@ The output holds the token, for the file, and its accessor. Keep the accessor:
 
 **Replacing tokens.** Before the old ones expire, create a new token for each identity, write it over
 that identity's file (mode 0600) and restart the server. Renewal by Bronzeward is not built
-([ginsys/bronzeward#1603](https://github.com/ginsys/bronzeward/issues/1603)). On Kubernetes, signing
-in with the pod's identity, with no stored token, is specified and not built
-([compilation §1.1](../spec/compilation.md#11-signing-in-to-openbao);
-[ginsys/bronzeward#1596](https://github.com/ginsys/bronzeward/issues/1596)).
+([ginsys/bronzeward#1603](https://github.com/ginsys/bronzeward/issues/1603)).
+
+#### Pod sign-in
+
+With `provider.kubernetesAuth` no OpenBao token is stored. Each identity signs in to OpenBao's
+Kubernetes auth method with the pod's ServiceAccount token, and signs in again when OpenBao refuses
+a call. [Compilation §1.1](../spec/compilation.md#11-signing-in-to-openbao) holds the whole
+contract.
+
+1. In Bronzeward's namespace, enable the Kubernetes auth method and let OpenBao call the Kubernetes
+   TokenReview API, as OpenBao's Kubernetes auth documentation describes.
+2. Write one role per identity, each with that identity's policy and no other:
+
+   ```sh
+   BAO_NAMESPACE=bronzeward bao write auth/kubernetes/role/bw-executor \
+     bound_service_account_names=bronzeward bound_service_account_namespaces=bronzeward \
+     audience=bronzeward-openbao token_policies=bw-executor token_no_default_policy=true \
+     token_ttl=1h token_max_ttl=1h
+   ```
+
+3. Give the pod a projected ServiceAccount token for the audience `bronzeward-openbao`, valid 600 s.
+4. Configure Bronzeward, with no `*TokenFile` key:
+
+   ```yaml
+   provider:
+     kubernetesAuth:
+       tokenFile: /var/run/secrets/bronzeward-openbao/token
+       roles:
+         ingestion: bw-ingestion
+         compiler: bw-compiler
+         metadata: bw-metadata
+         executor: bw-executor
+         signer: bw-signer                # optional
+         presence: bw-presence            # optional
+         orphanReport: bw-orphan-report   # `bronzeward orphans` needs it
+   ```
+
+The server signs in at start and tries again every 5 seconds until OpenBao answers, so a sealed
+OpenBao does not end it. Its log has one line each time an identity's sign-in outcome changes, with
+the class `signed-in`, `denied` (the role or the pod token was refused) or `unavailable`.
 
 **The namespace.** Every request goes to the namespace in `provider.namespace`, sent as the
 `X-Vault-Namespace` header (OpenBao 2.3 or later). When the setting is absent the namespace is

@@ -1728,8 +1728,7 @@ They are held apart **(choice §17.29)**.
   **access-presence identity** and no other: a token of its own, from the file
   the configuration's `provider.presenceTokenFile` names (mode 0600 or tighter,
   read at start) or from the pod sign-in of
-  [compilation §1.1](compilation.md#11-signing-in-to-openbao) (specified, not
-  built). It is optional, like the signer: without it the server starts and the
+  [compilation §1.1](compilation.md#11-signing-in-to-openbao). It is optional, like the signer: without it the server starts and the
   route answers `503 dependency-unavailable`. Its one policy grants `read` on
   `secret/metadata/access/talos-ca/*` and nothing else: no `list`, no
   `secret/data/*`, no other metadata path, no Transit. The signer identity is
@@ -3412,8 +3411,8 @@ Handling in the PoC:
   **orphan-report identity** and no other: a token of its own, from the file
   the configuration's `provider.reportTokenFile` names (mode 0600 or tighter,
   read at use) or from the pod sign-in of
-  [compilation §1.1](compilation.md#11-signing-in-to-openbao) (specified, not
-  built), whose policy grants `read` and `list` on
+  [compilation §1.1](compilation.md#11-signing-in-to-openbao), whose policy
+  grants `read` and `list` on
   `secret/metadata/gen/*` and nothing else: no `secret/data/*`, no other
   metadata path, no Transit **(choice §17.30)**. The command lists
   `secret/metadata/gen/<cluster id>/` and then each `<claim id>/` under it,

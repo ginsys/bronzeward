@@ -60,7 +60,7 @@ func loadProvider(t *testing.T, addr, namespaceLine string) *config.Provider {
 func callAll(t *testing.T, p *config.Provider) {
 	t.Helper()
 	ctx := t.Context()
-	ing, pub, exe, sg, pr, err := providerClients(p)
+	ing, pub, exe, sg, pr, _, err := providerClients(p)
 	if err != nil {
 		t.Fatal(err)
 	}

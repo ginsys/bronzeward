@@ -1,7 +1,6 @@
 package provider
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -48,27 +47,47 @@ func ReadTokenFile(path string) (Token, error) {
 	if err != nil {
 		return Token{}, fmt.Errorf("provider: token file: %w", err)
 	}
-	if !fi.Mode().IsRegular() {
-		return Token{}, fmt.Errorf("provider: token file %s is not a regular file", path)
-	}
-	if fi.Mode().Perm()&0o077 != 0 {
+	if fi.Mode().IsRegular() && fi.Mode().Perm()&0o077 != 0 {
 		return Token{}, fmt.Errorf("provider: token file %s has mode %o; it must grant nothing to group or others (0600)", path, fi.Mode().Perm())
+	}
+	return readToken(f, "token file")
+}
+
+// readToken reads one token from f, which what names in an error: a regular file of at most
+// maxTokenFile bytes holding printable ASCII, one trailing newline removed. Errors name the path
+// and never the content.
+func readToken(f *os.File, what string) (Token, error) {
+	path := f.Name()
+	fi, err := f.Stat()
+	if err != nil {
+		return Token{}, fmt.Errorf("provider: %s: %w", what, err)
+	}
+	if !fi.Mode().IsRegular() {
+		return Token{}, fmt.Errorf("provider: %s %s is not a regular file", what, path)
 	}
 	b, err := io.ReadAll(io.LimitReader(f, maxTokenFile+1))
 	if err != nil {
-		return Token{}, fmt.Errorf("provider: token file: %w", err)
+		return Token{}, fmt.Errorf("provider: %s: %w", what, err)
 	}
 	if len(b) > maxTokenFile {
-		return Token{}, fmt.Errorf("provider: token file %s is larger than %d bytes", path, maxTokenFile)
+		return Token{}, fmt.Errorf("provider: %s %s is larger than %d bytes", what, path, maxTokenFile)
 	}
 	s := strings.TrimSuffix(string(b), "\n")
 	if s == "" {
-		return Token{}, fmt.Errorf("provider: token file %s is empty", path)
+		return Token{}, fmt.Errorf("provider: %s %s is empty", what, path)
 	}
-	for i := 0; i < len(s); i++ {
-		if s[i] <= ' ' || s[i] > '~' {
-			return Token{}, errors.New("provider: token file " + path + " holds a character outside printable ASCII, or more than one line")
-		}
+	if !printable(s) {
+		return Token{}, fmt.Errorf("provider: %s %s holds a character outside printable ASCII, or more than one line", what, path)
 	}
 	return Token{p: &s}, nil
+}
+
+// printable is true of a non-empty string of printable ASCII without spaces: what a header carries.
+func printable(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] <= ' ' || s[i] > '~' {
+			return false
+		}
+	}
+	return s != ""
 }

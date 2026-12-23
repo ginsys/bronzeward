@@ -176,6 +176,30 @@ type Provider struct {
 	// data. Optional, like the signer's: without it the server starts and answers a presence read
 	// with 503 dependency-unavailable.
 	PresenceTokenFile string `yaml:"presenceTokenFile"`
+	// KubernetesAuth is pod sign-in (compilation.md §1.1), used instead of every token file above.
+	KubernetesAuth *KubernetesAuth `yaml:"kubernetesAuth"`
+}
+
+// KubernetesAuth signs each identity in to OpenBao with the pod's ServiceAccount token.
+type KubernetesAuth struct {
+	// Mount is the auth method's mount path below auth/, in provider.namespace; "kubernetes" when
+	// absent.
+	Mount string `yaml:"mount"`
+	// TokenFile is the projected ServiceAccount token, read again before every sign-in.
+	TokenFile string          `yaml:"tokenFile"`
+	Roles     KubernetesRoles `yaml:"roles"`
+}
+
+// KubernetesRoles names one OpenBao role per identity. Signer, Presence and OrphanReport are
+// optional: an identity without a role is absent, as one without a token file is.
+type KubernetesRoles struct {
+	Ingestion    string `yaml:"ingestion"`
+	Compiler     string `yaml:"compiler"`
+	Metadata     string `yaml:"metadata"`
+	Executor     string `yaml:"executor"`
+	Signer       string `yaml:"signer"`
+	Presence     string `yaml:"presence"`
+	OrphanReport string `yaml:"orphanReport"`
 }
 
 // ProviderKeys names the Transit keys: the three ingestion uses and the one artifacts are
@@ -439,6 +463,14 @@ func (p *Provider) validate() error {
 		{"reportTokenFile", p.ReportTokenFile}, {"signerTokenFile", p.SignerTokenFile},
 		{"presenceTokenFile", p.PresenceTokenFile},
 	}
+	if p.KubernetesAuth != nil {
+		for _, f := range files {
+			if f.path != "" {
+				return fmt.Errorf("config: provider.kubernetesAuth and provider.%s are both set; use one way to authenticate", f.field)
+			}
+		}
+		return p.KubernetesAuth.validate()
+	}
 	for i, f := range files {
 		if f.path == "" {
 			if f.field == "reportTokenFile" || f.field == "signerTokenFile" || f.field == "presenceTokenFile" {
@@ -452,6 +484,45 @@ func (p *Provider) validate() error {
 		for _, o := range files[:i] {
 			if o.path == f.path {
 				return fmt.Errorf("config: provider.%s and provider.%s name the same file; each identity has its own token", o.field, f.field)
+			}
+		}
+	}
+	return nil
+}
+
+// validate applies the default mount and refuses a block no identity could sign in with.
+func (k *KubernetesAuth) validate() error {
+	if k.Mount == "" {
+		k.Mount = "kubernetes"
+	}
+	if err := provider.CheckMount(k.Mount); err != nil {
+		return fmt.Errorf("config: provider.kubernetesAuth.mount: %w", err)
+	}
+	if k.TokenFile == "" {
+		return errors.New("config: provider.kubernetesAuth.tokenFile is required")
+	}
+	if !filepath.IsAbs(k.TokenFile) {
+		return errors.New("config: provider.kubernetesAuth.tokenFile must be an absolute path")
+	}
+	r := k.Roles
+	roles := []struct {
+		field, name string
+		optional    bool
+	}{
+		{"ingestion", r.Ingestion, false}, {"compiler", r.Compiler, false}, {"metadata", r.Metadata, false},
+		{"executor", r.Executor, false}, {"signer", r.Signer, true}, {"presence", r.Presence, true},
+		{"orphanReport", r.OrphanReport, true},
+	}
+	for i, f := range roles {
+		if f.name == "" {
+			if f.optional {
+				continue
+			}
+			return fmt.Errorf("config: provider.kubernetesAuth.roles.%s is required", f.field)
+		}
+		for _, o := range roles[:i] {
+			if o.name == f.name {
+				return fmt.Errorf("config: provider.kubernetesAuth.roles.%s and provider.kubernetesAuth.roles.%s name the same role; each identity has its own", o.field, f.field)
 			}
 		}
 	}

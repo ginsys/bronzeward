@@ -3,7 +3,6 @@ package provider
 import (
 	"context"
 	"errors"
-	"io"
 	"net/http"
 
 	"github.com/ginsys/bronzeward/internal/classify"
@@ -17,7 +16,7 @@ type Metadata struct{ c *client }
 
 // NewMetadata builds the client without contacting the provider. namespace is the OpenBao namespace
 // the requests are sent in, "" for the root (CheckNamespace); every constructor takes it the same way.
-func NewMetadata(addr, namespace string, tok Token) (*Metadata, error) {
+func NewMetadata(addr, namespace string, tok Credential) (*Metadata, error) {
 	c, err := newClient(addr, namespace, tok)
 	if err != nil {
 		return nil, err
@@ -48,22 +47,23 @@ func (m *Metadata) Transit(ctx context.Context, key string) (classify.Answer, er
 // (a transport failure, a timeout, a cancelled context, or a body that could not be read in
 // full) is Unreachable. A body over maxResponse is dropped, which the classifier finds
 // unreadable. A redirect is not followed (newClient).
+//
+// A call the identity has no token for takes its sign-in's class (compilation.md §1.1): denied is a
+// 403, a sealed provider's 503 stays one, and anything else is Unreachable.
 func (c *client) get(ctx context.Context, path string) classify.Answer {
-	req, err := c.newRequest(ctx, http.MethodGet, path, nil)
-	if err != nil {
+	a, err := c.send(ctx, http.MethodGet, path, nil)
+	var failed *signInError
+	switch {
+	case errors.As(err, &failed) && errors.Is(err, ErrDenied):
+		// The refused answer, when the call got one, keeps its Date.
+		a.status = http.StatusForbidden
+	case errors.As(err, &failed) && failed.status == http.StatusServiceUnavailable:
+		return classify.Answer{Status: failed.status}
+	case err != nil:
 		return classify.Answer{Unreachable: true}
 	}
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return classify.Answer{Unreachable: true}
+	if len(a.body) > maxResponse {
+		a.body = nil
 	}
-	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse+1))
-	if err != nil {
-		return classify.Answer{Unreachable: true}
-	}
-	if len(body) > maxResponse {
-		body = nil
-	}
-	return classify.Answer{Status: resp.StatusCode, Date: resp.Header.Get("Date"), Body: classify.NewBody(body)}
+	return classify.Answer{Status: a.status, Date: a.date, Body: classify.NewBody(a.body)}
 }
