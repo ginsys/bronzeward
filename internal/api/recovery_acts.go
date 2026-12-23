@@ -105,6 +105,16 @@ type takeoverBody struct {
 func requestTakeover(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, error) {
 	in := q.input.(*takeoverRequest)
 	operation := q.r.PathValue("id")
+	// Another instance takes an operation of an owner with no registration at once, so this process
+	// is given none before its own is written.
+	if a.registered != nil {
+		select {
+		case <-a.registered:
+		default:
+			return result{}, refuse(http.StatusServiceUnavailable, "dependency-unavailable",
+				"this server has not written its instance registration yet; nothing was committed")
+		}
+	}
 	machine, err := operationMachine(ctx, tx, operation)
 	if err != nil {
 		return result{}, err

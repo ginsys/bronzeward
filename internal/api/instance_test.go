@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"math"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -650,7 +652,8 @@ func TestReplicaIdleLockEndsAtTheDatabase(t *testing.T) {
 			case err := <-done:
 				t.Fatalf("the %s ended before it could be paused: %v", name, err)
 			}
-			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			// Fifteen heartbeats: room for a loaded host, none for a bound many times too long.
+			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 			defer cancel()
 			_, err := xe.db.ExecContext(ctx, `SELECT FROM instance WHERE id = $1 FOR UPDATE`, row)
 			release()
@@ -671,11 +674,13 @@ func (xe *execEnv) handler(life context.Context, sg Signer, epoch string, recove
 		epoch, recovery, func() {}).(*API)
 }
 
-// New serves nothing before the registration exists: an operation a request gave this process before
-// then would read as an unregistered owner's.
-func TestReplicaServesOnlyOnceRegistered(t *testing.T) {
+// ER §3.4: no operation is a process's before its registration exists, or another instance would
+// take it at once. New answers meanwhile, and refuses the takeover an admin asks of it.
+func TestReplicaTakeoverWaitsForTheRegistration(t *testing.T) {
 	t.Parallel()
 	xe := newExecEnv(t)
+	cm := xe.committedBy(t)
+	xe.registerAs(t, xe.a.d.owner.ID, time.Hour, time.Hour)
 	sg, ep := xe.signer(), epoch(t, xe.db)
 	tx, err := xe.db.Begin()
 	if err != nil {
@@ -684,25 +689,30 @@ func TestReplicaServesOnlyOnceRegistered(t *testing.T) {
 	defer func() { _ = tx.Rollback() }()
 	mustExec(t, tx, `LOCK TABLE instance IN EXCLUSIVE MODE`) // reads pass, the insert waits
 	life, stop := context.WithCancel(t.Context())
-	served := make(chan *API, 1)
-	go func() { served <- xe.handler(life, sg, ep, false) }()
-	select {
-	case a := <-served:
-		stopping(a, stop)
-		t.Fatal("New answered a handler before the instance could register")
-	case <-time.After(2 * time.Second):
+	a := xe.handler(life, sg, ep, false)
+	defer stopping(a, stop)
+	take := func() *httptest.ResponseRecorder {
+		return xe.do(a, call{method: "POST", path: prefix + "/operations/" + cm.Operation + "/takeovers", token: xe.human("h-recovery"),
+			key: xe.key(), body: `{"generation":1,"reason":"moving it by hand"}`})
 	}
+	if w := take(); w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("a takeover before the registration: %d %s", w.Code, w.Body)
+	}
+	xe.wantUntaken(t, xe.a.d.owner.ID)
 	if err := tx.Rollback(); err != nil {
 		t.Fatal(err)
 	}
-	select {
-	case a := <-served:
-		defer stopping(a, stop)
-		if n := count(t, xe.db, `SELECT count(*) FROM instance WHERE id = $1`, a.d.owner.ID); n != 1 {
-			t.Fatal("the handler's instance is not registered")
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		w := take()
+		if w.Code == http.StatusCreated {
+			break
 		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("New never answered once the registration could be written")
+		if w.Code != http.StatusServiceUnavailable || time.Now().After(deadline) {
+			t.Fatalf("a takeover once the registration can be written: %d %s", w.Code, w.Body)
+		}
+	}
+	if n := count(t, xe.db, `SELECT count(*) FROM instance WHERE id = $1`, a.d.owner.ID); n != 1 {
+		t.Fatal("the new owner is not registered")
 	}
 }
 
@@ -722,4 +732,36 @@ func TestReplicaRecoveryStartRegistersNothing(t *testing.T) {
 	none("before")
 	decode[entryBody](t, xe.enter(a, "1", entryBodyText), http.StatusCreated)
 	none("after")
+}
+
+// PA §5.1: one reading of the clock judges the lapse and dates the expiry, so a registration that
+// expires while its renewal runs is not extended from after the lapse as though unbroken.
+func TestReplicaRenewalDatesFromItsOneReading(t *testing.T) {
+	t.Parallel()
+	xe := newExecEnv(t)
+	a := observer(t, xe.env, &fakeExecutor{}, options{renewalLocked: func() { time.Sleep(2 * time.Second) }})
+	xe.registerAs(t, a.d.owner.ID, time.Second, time.Second)
+	var expiry time.Time
+	if err := xe.db.QueryRow(`SELECT expires_at FROM instance WHERE id = $1`, a.d.owner.ID).Scan(&expiry); err != nil {
+		t.Fatal(err)
+	}
+	lapsed, err := a.renewRegistration(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !lapsed && count(t, xe.db, `SELECT count(*) FROM instance WHERE id = $1 AND expires_at - lease < $2`, a.d.owner.ID, expiry) != 1 {
+		t.Fatal("renewed as unbroken from a time after it had expired")
+	}
+}
+
+// The database reads the bound in whole milliseconds, zero as none, and holds no more than an int32.
+func TestReplicaIdleBound(t *testing.T) {
+	t.Parallel()
+	for d, want := range map[time.Duration]int64{
+		0: 0, 500 * time.Microsecond: 1, 1500 * time.Microsecond: 2, 5 * time.Second: 5000, 1000 * time.Hour: math.MaxInt32,
+	} {
+		if got := idleMillis(d); got != want {
+			t.Errorf("idleMillis(%s) = %d, want %d", d, got, want)
+		}
+	}
 }
