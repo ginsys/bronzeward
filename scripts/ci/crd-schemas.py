@@ -42,8 +42,14 @@ def main(argv):
                 for version in spec["versions"]:
                     if not version.get("served"):
                         continue
-                    name = f"{spec['group']}_{spec['names']['kind'].lower()}_{version['name']}.json"
+                    kind = spec["names"]["kind"]
+                    name = f"{spec['group']}_{kind.lower()}_{version['name']}.json"
                     schema = strict(version["schema"]["openAPIV3Schema"])
+                    # kubeconform looks the schema up in lower case; the API server does not.
+                    schema.setdefault("properties", {}).update(
+                        kind={"enum": [kind]},
+                        apiVersion={"enum": [f"{spec['group']}/{version['name']}"]},
+                    )
                     (out / name).write_text(json.dumps(schema), encoding="utf-8")
                     written += 1
         if not written:

@@ -17,7 +17,8 @@
 # BW_AUDIENCE              bronzeward-openbao
 # BW_KEY_BASELINE, _STAGING, _DIGEST, _ARTIFACT  bw-baseline, bw-staging, bw-digest, bw-artifact. The
 #                          policies name the keys: with other names, bring policies that name them
-# BW_SIGNER true, BW_PRESENCE true, BW_REPORT false  which optional identities get a role
+# BW_SIGNER true, BW_PRESENCE true, BW_REPORT false  which optional identities get a role. The role
+#                          and policy of one that is switched off are removed
 set -eu
 
 die() {
@@ -34,6 +35,13 @@ boolean() { # <name> <value>
 
 dir=$(dirname "$0")
 [ -n "${BW_KUBERNETES_NAMESPACE:-}" ] || die "BW_KUBERNETES_NAMESPACE is not set: the namespace of ServiceAccount bronzeward"
+# One namespace: a role would read * or a list as more than one.
+case $BW_KUBERNETES_NAMESPACE in
+*[!a-z0-9-]*) die "BW_KUBERNETES_NAMESPACE is '$BW_KUBERNETES_NAMESPACE': want the name of one Kubernetes namespace" ;;
+esac
+keys="${BW_KEY_BASELINE:-bw-baseline} ${BW_KEY_STAGING:-bw-staging} ${BW_KEY_DIGEST:-bw-digest} ${BW_KEY_ARTIFACT:-bw-artifact}"
+# shellcheck disable=SC2086 # key names hold no space
+[ -z "$(printf '%s\n' $keys | sort | uniq -d)" ] || die "the four Transit keys need four different names: $keys"
 namespace=${BW_BAO_NAMESPACE-bronzeward}
 mount=${BW_AUTH_MOUNT:-kubernetes}
 audience=${BW_AUDIENCE:-bronzeward-openbao}
@@ -70,7 +78,10 @@ fi
 unset BAO_NAMESPACE
 if ! answer=$(bao token lookup 2>&1); then
   printf '%s\n' "$answer" >&2
-  die "the token is refused: setup already finished (set setup: manual), or the token is wrong"
+  case $answer in
+  *'permission denied'*) die "the token is refused: setup already finished (set setup: manual), or the token is wrong" ;;
+  *) die "could not look up the token: run again when OpenBao answers" ;;
+  esac
 fi
 
 # Nested names, as ops/bronzeward, one level at a time.
@@ -101,9 +112,13 @@ transit) ;;
 *) die "transit/ holds another kind of engine" ;;
 esac
 
-for key in "${BW_KEY_BASELINE:-bw-baseline}" "${BW_KEY_STAGING:-bw-staging}" \
-  "${BW_KEY_DIGEST:-bw-digest}" "${BW_KEY_ARTIFACT:-bw-artifact}"; do
+for key in $keys; do
   bao read "transit/keys/$key" >/dev/null 2>&1 || bao write -f "transit/keys/$key" >/dev/null
+  # A derived key wants a context Bronzeward never sends; never replace a key, it may hold data.
+  if [ "$(bao read -field=derived "transit/keys/$key")" != false ] ||
+    [ "$(bao read -field=supports_encryption "transit/keys/$key")" != true ]; then
+    die "transit/keys/$key is derived or cannot encrypt, so Bronzeward cannot use it; it is left as it is"
+  fi
 done
 
 case $(bao read -field=type "sys/auth/$mount" 2>/dev/null || true) in
@@ -123,6 +138,16 @@ for identity in $identities; do
     bound_service_account_namespaces="$BW_KUBERNETES_NAMESPACE" \
     audience="$audience" token_policies="$name" token_no_default_policy=true \
     token_ttl=1h token_max_ttl=1h >/dev/null
+done
+# Deleting what is not there succeeds.
+for identity in signer presence orphan-report; do
+  case " $identities " in
+  *" $identity "*) ;;
+  *)
+    bao delete "auth/$mount/role/bw-$identity" >/dev/null
+    bao policy delete "bw-$identity" >/dev/null
+    ;;
+  esac
 done
 say "OpenBao holds the mounts, the keys and a policy and role for: $identities"
 

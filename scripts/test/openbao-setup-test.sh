@@ -41,7 +41,10 @@ says() { # <exit> <file> <text>: a failed run whose output holds the text
 
 mkdir "$tmp/tls" "$tmp/setup" "$tmp/shim" "$tmp/token" "$tmp/config" "$tmp/serviceaccount"
 # What the Pod mounts at /setup: the script and the policies, as ConfigMap bronzeward-openbao-setup.
-cp "$setup_dir/setup.sh" "$repo"/fixtures/openbao/policies/*.hcl "$tmp/setup/"
+cp "$setup_dir/setup.sh" "$tmp/setup/"
+for identity in ingestion compiler metadata executor signer presence orphan-report; do
+  cp "$repo/fixtures/openbao/policies/bw-$identity.hcl" "$tmp/setup/"
+done
 python3 - "$repo/deploy/kubernetes/options/openbao/config.yaml" >"$tmp/config/config.hcl" <<'EOF'
 import sys, yaml
 print(yaml.safe_load(open(sys.argv[1], encoding="utf-8"))["data"]["config.hcl"], end="")
@@ -133,8 +136,10 @@ is "the waiting run completes after the unseal" "$rc" 0
 [ "$rc" -eq 0 ] || cat "$tmp/first.log" >&2
 
 rc=0
-as "$root" "" token lookup >/dev/null 2>&1 || rc=$?
-expect "the root token is revoked" test "$rc" -ne 0
+as "$root" "" token lookup >"$tmp/lookup.log" 2>&1 || rc=$?
+expect "the root token is revoked" says "$rc" "$tmp/lookup.log" "permission denied"
+# The refusal is the token's: OpenBao still answers.
+expect "OpenBao still answers" in_bao bao status
 
 rc=0
 job >"$tmp/again.log" 2>&1 || rc=$?
@@ -218,22 +223,50 @@ by_hand() { # [-e NAME=VALUE]...
   is "by hand${*:+ with $*}" "$rc" 0
   [ "$rc" -eq 0 ] || cat "$tmp/hand.log" >&2
 }
+versions() {
+  local key
+  for key in artifact baseline digest staging; do
+    as "$inspector" bronzeward read -field=latest_version "transit/keys/bw-$key"
+    echo
+  done | tr -s '\n' ' '
+}
+roles() { as "$inspector" bronzeward list -format=json auth/kubernetes/role | json '" ".join(sorted(v))'; }
+before=$(versions)
 by_hand
 by_hand -e BW_REPORT=true
 rc=0
 as "$inspector" "" token lookup >/dev/null 2>&1 || rc=$?
 is "by hand the token is kept" "$rc" 0
-is "a repeat adds no key version" "$(as "$inspector" bronzeward read -field=latest_version transit/keys/bw-artifact)" 1
+is "a repeat adds no key version" "$(versions)" "$before"
 is "report: true adds its role" \
   "$(as "$inspector" bronzeward read -field=token_policies auth/kubernetes/role/bw-orphan-report)" "[bw-orphan-report]"
-by_hand -e BW_BAO_NAMESPACE=plain -e BW_SIGNER=false -e BW_PRESENCE=false
-is "signer and presence false leave their roles out" \
-  "$(as "$inspector" plain list -format=json auth/kubernetes/role | json '" ".join(sorted(v))')" \
+by_hand -e BW_SIGNER=false -e BW_PRESENCE=false
+is "switching identities off removes their roles" "$(roles)" "bw-compiler bw-executor bw-ingestion bw-metadata"
+is "and their policies" \
+  "$(as "$inspector" bronzeward policy list -format=json | json '" ".join(sorted(p for p in v if p.startswith("bw-")))')" \
   "bw-compiler bw-executor bw-ingestion bw-metadata"
 
-rc=0
-docker exec -e "BAO_TOKEN=$inspector" -e BW_SIGNER=yes "$name" sh /setup/setup.sh >"$tmp/bad.log" 2>&1 || rc=$?
-expect "a value that is no boolean is refused" says "$rc" "$tmp/bad.log" BW_SIGNER
+refused() { # <case> <text the output holds> [-e NAME=VALUE]...
+  local case=$1 text=$2 rc=0
+  shift 2
+  docker exec -e "BAO_TOKEN=$inspector" "$@" "$name" sh /setup/setup.sh >"$tmp/bad.log" 2>&1 || rc=$?
+  expect "$case" says "$rc" "$tmp/bad.log" "$text"
+}
+refused "a value that is no boolean is refused" BW_SIGNER -e BW_SIGNER=yes
+refused "every namespace is refused" "one Kubernetes namespace" -e 'BW_KUBERNETES_NAMESPACE=*'
+refused "a list of namespaces is refused" "one Kubernetes namespace" -e BW_KUBERNETES_NAMESPACE=bronzeward,other
+refused "one name for two keys is refused" "four different names" -e BW_KEY_STAGING=bw-baseline
+as "$inspector" bronzeward write transit/keys/bw-derived derived=true >/dev/null
+refused "a derived key is refused" "cannot use it" -e BW_KEY_STAGING=bw-derived
+refused "an OpenBao that does not answer is not a refused token" "could not look up the token" \
+  -e BAO_ADDR=https://127.0.0.1:1 -e BAO_MAX_RETRIES=0
+
+# The operator page's backup command: the snapshot comes out on standard output.
+printf '%s\n' "$inspector" | docker exec -i "$name" sh -c \
+  'read -r BAO_TOKEN && export BAO_TOKEN && bao operator raft snapshot save /openbao/data/backup.snap >&2 && cat /openbao/data/backup.snap && rm /openbao/data/backup.snap' \
+  >"$tmp/openbao.snap" 2>"$tmp/snapshot.log" || cat "$tmp/snapshot.log" >&2
+expect "the backup command gives a snapshot" gzip -t "$tmp/openbao.snap"
+expect "and leaves no file behind" in_bao test ! -e /openbao/data/backup.snap
 
 docker logs "$name" >"$tmp/server.log" 2>&1
 expect "the audit device writes to the log" grep -q '"type":"response"' "$tmp/server.log"

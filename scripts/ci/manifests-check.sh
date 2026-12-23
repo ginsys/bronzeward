@@ -48,11 +48,16 @@ mapfile -t dirs < <(find "$root" -type f -printf '%h\n' | sort -u)
 for dir in "${dirs[@]}"; do
   rel=${dir#"$root"/}
   [ -f "$dir/kustomization.yaml" ] || fail "$rel has no kustomization.yaml"
-  # A file its kustomization does not name is applied by nobody and checked by nothing.
+  # A file its kustomization does not name is applied by nobody and checked by nothing. Read the
+  # parsed lists: a commented-out line names nothing.
+  named=$(python3 -c 'import sys, yaml
+k = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))
+print(*k.get("resources", []), *(p["path"] for p in k.get("patches", []) if "path" in p), sep="\n")' \
+    "$dir/kustomization.yaml") || fail "$rel/kustomization.yaml cannot be read"
   for file in "$dir"/*.yaml; do
     [ -e "$file" ] || continue
     name=${file##*/}
-    [ "$name" = kustomization.yaml ] || grep -qF -- "$name" "$dir/kustomization.yaml" ||
+    [ "$name" = kustomization.yaml ] || grep -qxF -- "$name" <<<"$named" ||
       fail "$rel/$name is not named in $rel/kustomization.yaml"
   done
 
