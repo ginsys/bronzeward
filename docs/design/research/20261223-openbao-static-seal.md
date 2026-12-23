@@ -35,7 +35,9 @@ it at `/seal` with the key from Secret `bronzeward-openbao-seal` (mode 0440, the
 ## Live run
 
 The [operator page](../../operator/deployment/kubernetes-database-and-openbao.md)'s steps, in its order.
-Commands the page runs inside the pod were fed to it on standard input.
+Commands the page runs inside the pod were fed to it on standard input. The run made the key with
+`openssl rand -out`; the page's key commands were tried separately, with a stand-in for `kubectl`: directory
+mode 700, key file mode 600 and 32 bytes, and a second run leaves the key as it was.
 
 | Step | Observed |
 | :--- | :--- |
@@ -59,7 +61,7 @@ repository's two configuration files. It needs Docker, `openssl` and `python3` w
 bash docs/design/research/evidence/20261223-openbao-static-seal/probe.sh
 ```
 
-It also shows that a token revoked after the snapshot works again. On this change it reported 18 cases
+It also shows that a token revoked after the snapshot works again. On this change it reported 20 cases
 passed, none failed. It does not run the pod's manifests; the live run
 above did.
 

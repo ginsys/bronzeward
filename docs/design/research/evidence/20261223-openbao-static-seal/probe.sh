@@ -112,11 +112,14 @@ BAO_TOKEN=$token_a docker exec -e BAO_TOKEN "$a" sh -c \
   'bao operator raft snapshot save /openbao/data/backup.snap >&2 &&
    cat /openbao/data/backup.snap && rm /openbao/data/backup.snap' >"$tmp/openbao.snap"
 is "a snapshot is taken" "$(gzip -t "$tmp/openbao.snap" && echo yes)" yes
-as "$late" "$a" token revoke -self >/dev/null
-refused() { # <token> <container>: OpenBao's own status for the token's lookup
-  as "$1" "$2" token lookup >"$tmp/lookup" 2>&1 || true
-  sed -n 's/^Code: \([0-9]*\).*/\1/p' "$tmp/lookup"
+refused() { # <token> <container>: OpenBao's own status for the token's lookup, 200 when it answers
+  local rc=0
+  as "$1" "$2" token lookup >"$tmp/lookup" 2>&1 || rc=$?
+  if [ "$rc" = 0 ]; then echo 200; else sed -n 's/^Code: \([0-9]*\).*/\1/p' "$tmp/lookup"; fi
 }
+# The same lookup answers before and is refused after: the refusal is the revocation's.
+is "the token works before it is revoked" "$(refused "$late" "$a")" 200
+as "$late" "$a" token revoke -self >/dev/null
 is "the revoked token is refused" "$(refused "$late" "$a")" 403
 
 volume "$b"
@@ -127,6 +130,7 @@ is "the empty volume is not initialised" "$(field "$tmp/status.json" 'v["initial
 initialise "$b"
 token_b=$root
 is "the second one is unsealed" "$(settled "$b")" 0
+is "its own token works before the restore" "$(refused "$token_b" "$b")" 200
 docker exec -i "$b" sh -c 'cat >/openbao/data/restore.snap' <"$tmp/openbao.snap"
 rc=0
 as "$token_b" "$b" operator raft snapshot restore -force /openbao/data/restore.snap || rc=$?

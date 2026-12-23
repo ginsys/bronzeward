@@ -127,17 +127,18 @@ loses the data, backups included. OpenBao recommends this seal only where a trus
 the key ([static seal](https://openbao.org/docs/configuration/seal/static/)). Decide before the first start:
 changing later is OpenBao's [seal migration](https://openbao.org/docs/concepts/seal/#seal-migration).
 
-Make the key, 32 random bytes, and its Secret, in a directory that only you can read:
+Make the key, 32 random bytes, and its Secret, in a new directory that only you can enter:
 
 ```sh
-( umask 077; set -C; openssl rand 32 >unseal.key ) &&
-  kubectl -n bronzeward create secret generic bronzeward-openbao-seal --from-file=unseal.key
+( mkdir -m 700 seal-key && cd seal-key &&
+  ( umask 077; openssl rand 32 >unseal.key ) &&
+  kubectl -n bronzeward create secret generic bronzeward-openbao-seal --from-file=unseal.key )
 ```
 
-The first line refuses to write over a file that is already there. Keep a copy of `unseal.key` outside the
-cluster, apart from every backup, then delete the file. If the command failed because the Secret already
-exists, the new file is not the key in use: delete it. Leave this Secret out of any cluster backup that also
-copies the volume.
+The commands stop when `seal-key` is already there, so they never write over an earlier key. Keep a copy of
+`seal-key/unseal.key` outside the cluster, apart from every backup, then delete the directory. If the
+command failed because the Secret already exists, the new file is not the key in use: delete it. Leave this
+Secret out of any cluster backup that also copies the volume.
 
 Then apply your own kustomization in place of `options/openbao` below:
 
@@ -293,7 +294,8 @@ the unseal key.
 The volume holds every secret. Back it up with a Raft snapshot and keep the key that opens it outside the
 cluster: the unseal key, or with the static seal `unseal.key` and the recovery key. The command needs a root
 token (above), or one of your own that may read `sys/storage/raft/snapshot`. It replaces `openbao.snap` only
-when the new snapshot arrived whole:
+when the new snapshot arrived whole. Note that token's accessor, which `bao token lookup` shows: after a
+restore it names the token to revoke again.
 
 ```sh
 read -r -s T && printf '%s\n' "$T" | kubectl -n bronzeward exec -i bronzeward-openbao-0 -- sh -c \
@@ -334,10 +336,11 @@ bao operator raft snapshot restore -force /openbao/data/restore.snap &&
 
 The restored OpenBao unlocks itself and is as it was when the snapshot was taken, with the old recovery key;
 the setup does not run again. The root token you just got is gone, and **a token revoked since the snapshot
-works again** while its lifetime lasts (a root token has no end), the one that took the snapshot included.
-Revoke it again: `bao token revoke -self` signed in with it, or, with a new root token,
-`bao token revoke -accessor <accessor>`. `bao list auth/token/accessors` lists the accessors, and
-`bao token lookup -accessor <accessor>` says which token each is.
+works again** while its lifetime lasts (the root tokens of this page have no end), the one that took the
+snapshot included. Revoke it again: `bao token revoke -self` signed in with it, or, with a new root token,
+`bao token revoke -accessor <accessor>`. If you did not note the accessor,
+`bao list auth/token/accessors` lists them and `bao token lookup -accessor <accessor>` shows each token's
+policies and creation time.
 
 `kubectl -n bronzeward delete -k deploy/kubernetes/options/openbao` leaves the volume claim
 `data-bronzeward-openbao-0`.
