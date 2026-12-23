@@ -13,9 +13,9 @@ Code statements are read from `main` at commit 195ad3544; the cited files are un
 the operator who installs it.
 
 Installing it on a particular cluster is a separate step with its own decision (§7, "The install on `kube`"). A
-choice for one cluster is a parameter value, never a limit of the design. Where this specification differs from
-the [current design](../design/Talos_Configuration_and_Machine_Management_Design.md) (several instances,
-automatic unsealing), the design changes in the change that builds that part.
+choice for one cluster is a parameter value, never a limit of the design. The
+[current design](../design/Talos_Configuration_and_Machine_Management_Design.md) records what this specification
+adds after the PoC (§7.7, §7.8). Its PoC limits (one instance, manual unsealing) stand until there is evidence.
 
 **The first release of this deployment needs three changes to the program,** none built yet:
 
@@ -587,9 +587,9 @@ attributes and variables, and tests what it claims.
 nothing. Moving to another seal is OpenBao's seal migration, done by hand with OpenBao stopped for a time
 ([seal migration](https://openbao.org/docs/concepts/seal/#seal-migration)).
 
-**Only `shamir` matches the design today.** It says manual unseal (§7.8 item 4) and that auto-unseal is
-unmeasured and unsupported (§7.7). Each other seal changes that text in the change that builds it, with
-a test of restart and of restore.
+**Only `shamir` matches the PoC design.** It says manual unseal (§7.8 item 4) and that auto-unseal is
+unmeasured and unsupported for the PoC (§7.7). The change that builds another seal records its evidence in the
+design, with a test of restart and of restore.
 
 **If Bronzeward manages the cluster it runs on,** a reboot of the node with OpenBao stops applies while the node
 is down. With an automatic seal it continues by itself afterwards; by hand it waits for you.
@@ -907,8 +907,8 @@ command, and the test records what each object reports while it waits, as in §7
    landing and on the owner's one-time release setup.
 2. Add the `deploy/kubernetes/` manifests, the included database and OpenBao, the setup script and Job, with a
    CI check that each directory builds and validates, and tests of a stopped-half-way setup and of the setup by
-   hand. Unsealing by hand first, then `static`; with `static`, change the design's custody decision and test
-   restart and restore with the key. The slow initialisation test with the setup Job and by hand. Page: database
+   hand. Unsealing by hand first, then `static`; with `static`, test restart and restore with the key and
+   record its evidence and custody in the design. The slow initialisation test with the setup Job and by hand. Page: database
    and OpenBao.
 3. Add the ResourceSet, with rendering tests: every supported combination loads in `config.Load`; every
    unsupported value, unknown key and refused value of §5.4 fails; four non-default key names reach the
