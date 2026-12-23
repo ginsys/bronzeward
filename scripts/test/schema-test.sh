@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Fixture tests for scripts/release/schema.sh and previous-tag.sh (ginsys/bronzeward#1598): a release
+# Fixture tests for scripts/release/schema.sh, previous-tag.sh and scripts/ci/next-release.sh, last
+# (ginsys/bronzeward#1598): a release
 # adds a migration, names the previous release's schema version and keeps its clients within the
 # previous release's API revision (persistence-api.md §11 rule 7, client-contracts.md §7 item 6.1).
 # The fixtures hold copies of the real files that carry the revisions, so a renamed constant fails here.
@@ -150,6 +151,32 @@ git clone -q --depth 1 "file://$work/next" "$work/shallow"
 expect 1 "a shallow checkout" shallow
 says "the shallow refusal" "shallow"
 expect 1 "a shallow checkout, dry run" shallow 1
+
+# The tree the previous-release job migrates (scripts/ci/next-release.sh): the test-only migration
+# only while the tree has none the previous release lacks, and the log says which.
+tree() { # <dir> <versions>: a tree with that many migrations and p = 1
+	local d=$work/$1 i
+	mkdir -p "$d/internal/migrate/migrations"
+	for ((i = 1; i <= $2; i++)); do echo 'SELECT 1;' >"$d/internal/migrate/migrations/000${i}_m.sql"; done
+	echo 1 >"$d/internal/migrate/previous"
+}
+next_release() { # <name> <previous versions> <tree versions> <said> <migrations after> <p after>
+	tree "old-$1" "$2"
+	tree "new-$1" "$3"
+	"$here/../ci/next-release.sh" "$work/old-$1" "$work/new-$1" >"$work/err" 2>&1 || true
+	says "$1" "$4"
+	local files=("$work/new-$1"/internal/migrate/migrations/*.sql) p
+	p=$(cat "$work/new-$1/internal/migrate/previous")
+	if [ "${#files[@]} $p" = "$5 $6" ]; then
+		pass=$((pass + 1))
+	else
+		fail=$((fail + 1))
+		echo "FAIL: $1: ${#files[@]} migrations and p $p, want $5 and $6" >&2
+	fi
+}
+next_release same 2 2 "next release: this tree with the test-only migration on top, schema version 3" 3 2
+next_release own 1 2 "next release: this tree with its own migrations, schema version 2" 2 1
+next_release behind 2 1 "::error::this tree has schema version 1, below the previous release's 2" 1 1
 
 echo "schema-test: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
