@@ -193,6 +193,10 @@ func role(t *testing.T) map[string][]string {
 		case "Role":
 			rules, _ := o["rules"].([]any)
 			for _, rule := range rules {
+				// A rule limited to names would not cover what the tests count it for.
+				if names := at(rule, "resourceNames"); names != nil {
+					t.Errorf("a rule is limited to %v", names)
+				}
 				for _, g := range at(rule, "apiGroups").([]any) {
 					for _, r := range at(rule, "resources").([]any) {
 						for _, v := range at(rule, "verbs").([]any) {

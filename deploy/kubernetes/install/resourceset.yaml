@@ -205,7 +205,7 @@ spec:
         <<- $unused = append $unused (list $includedStore "only with secretStore.provisioning external" "secretStore.plainHTTPHosts") >>
         <<- $unused = append $unused (list (not $includedStore) "only with secretStore.provisioning in-cluster" "secretStore.tlsSecret secretStore.storage.size secretStore.storage.class secretStore.seal.type secretStore.seal.keySecret secretStore.rootTokenSecret images.openbao") >>
         <<- $unused = append $unused (list (ne $seal "static") "only with secretStore.seal.type static" "secretStore.seal.keySecret") >>
-        <<- $unused = append $unused (list (ne $exposure "httproute") "only with exposure.type httproute" "exposure.gateway.name exposure.gateway.namespace exposure.gateway.sectionName") >>
+        <<- $unused = append $unused (list (ne $exposure "httproute") "only with exposure.type httproute" "internalTLSCAConfigMap exposure.gateway.name exposure.gateway.namespace exposure.gateway.sectionName") >>
         <<- $unused = append $unused (list (ne $exposure "ingress") "only with exposure.type ingress" "exposure.ingressClassName exposure.annotations exposure.tlsSecret") >>
         <<- range $rule := $unused >>
         <<- if index $rule 0 >>
@@ -275,7 +275,8 @@ spec:
         <<- if not (kindIs "slice" $plainHosts) >><< fail "secretStore.plainHTTPHosts: want host names in a list" >><< end >>
         <<- range $host := $plainHosts >>
         <<- if not (kindIs "string" $host) >><< fail "secretStore.plainHTTPHosts: want host names" >><< end >>
-        <<- if not (regexMatch (printf "^%s$" $hostPattern) $host) >><< fail "secretStore.plainHTTPHosts: want host names" >><< end >>
+        <<- /* As the server reads this list: no trailing dot. */>>
+        <<- if not (regexMatch (printf "^%s(\\.%s)*$" $label $label) $host) >><< fail "secretStore.plainHTTPHosts: want host names" >><< end >>
         <<- end >>
         <<- end >>
         <<- $deadline := index $v "execution.maxTransportDeadline" >>

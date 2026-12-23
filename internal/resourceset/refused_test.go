@@ -90,6 +90,7 @@ func TestRefused(t *testing.T) {
 		{map[string]any{"database.passwordSecret": "My_Secret"}, "database.passwordSecret: want a Kubernetes object name"},
 		{map[string]any{"images.server": "a b"}, "images.server: want an image reference"},
 		{map[string]any{"secretStore.plainHTTPHosts": []any{"a/b"}}, "secretStore.plainHTTPHosts: want host names"},
+		{map[string]any{"secretStore.plainHTTPHosts": []any{"openbao.vault."}}, "secretStore.plainHTTPHosts: want host names"},
 		{map[string]any{"secretStore.keys.baseline": "a/b"}, "secretStore.keys.baseline: want a Transit key name"},
 		{map[string]any{"secretStore.keys.baseline": "bw-digest"}, "secretStore.keys: the four names must differ"},
 		{map[string]any{"secretStore.auth.audience": "@/etc/passwd"}, "secretStore.auth.audience: want"},
@@ -130,6 +131,8 @@ func TestRefused(t *testing.T) {
 	for _, name := range []string{"exposure.gateway.name", "exposure.gateway.namespace", "exposure.gateway.sectionName"} {
 		unused(ingress, name, "x", "only with exposure.type httproute")
 	}
+	unused(nil, "internalTLSCAConfigMap", "x", "only with exposure.type httproute")
+	unused(ingress, "internalTLSCAConfigMap", "x", "only with exposure.type httproute")
 	unused(httpRoute, "exposure.ingressClassName", "x", "only with exposure.type ingress")
 	unused(httpRoute, "exposure.annotations", map[string]any{"a": "b"}, "only with exposure.type ingress")
 	unused(nil, "exposure.tlsSecret", "x", "only with exposure.type ingress")

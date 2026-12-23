@@ -180,8 +180,9 @@ sh /setup/setup.sh && bao token revoke -self && unset BAO_TOKEN
 
 If the script fails, the token is kept: fix the cause and run that line again, or revoke the token.
 
-**With `secretStore.setup: job`**, leave the pod shell (`exit`) and store the root token. The Job revokes
-it, and anyone who can read Secrets or create pods in the namespace can use it until then:
+**With `secretStore.setup: job`**, also set `secretStore.rootTokenSecret: bronzeward-openbao-root`, leave
+the pod shell (`exit`) and store the root token. The Job revokes it, and anyone who can read Secrets or
+create pods in the namespace can use it until then:
 
 ```sh
 read -r -s T && printf %s "$T" |
@@ -226,9 +227,12 @@ The script does not configure how your OpenBao checks this cluster's tokens; see
 - A changed parameter of Bronzeward gives new pods. A change to an included database or OpenBao does not
   reach the existing object: those are yours after creation. A backup added later needs
   [one step of yours](kubernetes-parameters.md#adding-a-backup-later).
-- Flux deletes what you switched off, such as a route or the setup Job, only after everything else is
-  healthy. While something is not, it stays. `stopped: true` still stops the pods, the console with them,
-  and waits for no database; Flux may first finish a health check that is running (not tested).
+- Flux deletes what you switched off, such as `exposure.type: none` or the setup Job, only after
+  everything else is healthy. While something is not, it stays. A change from one route type to another is
+  not held back: the old route goes as the new one is applied.
+- `stopped: true` stops the pods, the console with them, and waits for no database; Flux may first finish
+  a health check that is running (not tested). The ResourceSet itself stays not ready while an included
+  database is unhealthy.
 - A changed Secret restarts nothing. After a new database password or authority:
   `kubectl -n bronzeward rollout restart deployment/bronzeward`.
 - A longer `execution.maxTransportDeadline` can need a higher `talos.maxCertLifetime`, or the server
