@@ -6890,15 +6890,26 @@ require exactly the binary's migrations.
    statement that creates what it changes, and no migration alters another. A
    database migrated from an earlier version of that file fails the checksum
    comparison and is recreated; nothing upgrades it. From that release on, its
-   migrations are never edited and every change is a new one. **The first
-   release**, as other sections use the term, is still the first tag without a
-   pre-release suffix (owner decision BW-262-firstrel-1,
-   [ginsys/bronzeward#262](https://github.com/ginsys/bronzeward/issues/262));
-   for the schema alone, this rule replaces that decision's freeze point.
+   migrations are never edited and every change is a new one. Tests may still
+   start from an empty database, and an operator may choose to start over on a
+   new database, losing what the old one holds. Owner decision, 23 December
+   2026, in two answers: "A earlier rule stays in general for your tests,
+   otherwise choice of the user / B for the specific deploy on the kube
+   cluster"; then "A" to "Keep the data from alpha.1 on: Every database change
+   ships with an upgrade step, so any user can upgrade alpha to alpha without
+   losing data and without a stop. Our own tests may still start from an empty
+   database. On kube you may still choose to start over." For the schema, this
+   replaces the freeze point of owner decision BW-262-firstrel-1
+   ([ginsys/bronzeward#262](https://github.com/ginsys/bronzeward/issues/262)).
+   **The first release**, as other sections use the term, is still the first
+   tag without a pre-release suffix.
 7. **Versions and the floor.** A program carries two schema versions: its own,
    *n*, the highest migration it embeds, and the previous one, *p*, the *n* of
-   the release published before it (the first release has *p* = *n*). A release
-   check compares *p* with that release's tag. `InstallationState` records the
+   the release published before it (the first published one has *p* = *n*). Every
+   later published release adds at least one migration, an empty one if the
+   schema does not change, so *n* > *p*. The release workflow refuses to make a
+   tag whose *n* is not above the previous release's, or whose *p* is not that
+   release's *n*. `InstallationState` records the
    floor, the lowest *n* that may use the database. A schema admits a program
    when migrations 1 to *n* are recorded with matching names and checksums and
    the floor is at most *n*. Migrations above *n* are unknown to the program
@@ -6906,19 +6917,16 @@ require exactly the binary's migrations.
    the floor still admits it to.
 8. **What a release may change.** The previous release reads and writes the
    database while the new one does, and may be started again afterwards.
-   1. A release whose stored data differs from the previous release's in
-      format or in meaning adds a migration, an empty one if the schema does
-      not change.
-   2. A migration may add tables, columns that are nullable or have a constant
+   1. A migration may add tables, columns that are nullable or have a constant
       default, indexes, and constraints that every row the previous release
       writes satisfies.
-   3. A value the previous release cannot read (a state, a kind, an event, a
+   2. A value the previous release cannot read (a state, a kind, an event, a
       stored format, a provider object) is read by release *r* and written no
       earlier than release *r*+1.
-   4. A new restriction, such as a time window on an approval, is stored no
+   3. A new restriction, such as a time window on an approval, is stored no
       earlier than the release after the one that enforces it. Otherwise a
       server of the previous release acts past it.
-   5. Release *r* removes or tightens only what release *r*−1 neither reads nor
+   4. Release *r* removes or tightens only what release *r*−1 neither reads nor
       writes.
 9. **The update.** Before its first step, and also when it has no step to
    apply, `migrate` acts on its program's *p*.
@@ -6943,14 +6951,11 @@ require exactly the binary's migrations.
    One release at a time is therefore supported in both directions. After
    release *r* has migrated, servers of *r* and *r*−1 run side by side, and
    *r*−1 can be started again, also after *r* removed something (rule 8 item
-   5), with no restore. Going back two releases needs a restore. A release with
-   no new migration has *n* = *p* = the previous release's *n*: the floor then
-   admits every release with that *n*, which may include *r*−2. That is safe
-   for the database, because by rule 8 item 1 releases with one *n* store the
-   same data with the same meaning. The clients' compatibility is still one
-   release ([client contracts §7](client-contracts.md#7-compatibility-and-versioning)
-   item 6), so an update goes one release at a time there too, although
-   `migrate` cannot refuse a skip the versions do not show.
+   4), with no restore. Going back two releases needs a restore. Skipping any
+   release, a patch release included, needs a full stop: each has its own *n*,
+   so `migrate` sees every skip. The clients' compatibility is one release too
+   ([client contracts §7](client-contracts.md#7-compatibility-and-versioning)
+   item 6).
 10. **Stopping a server.** On `SIGTERM` a server accepts no new request, claims
     no new job and starts no new send. It waits for a send in flight and
     records its response, no longer than that attempt's transport deadline,
@@ -6973,6 +6978,10 @@ test-only migration on top of the current schema stands for the next release.
    is reconnected: nothing it still writes arrives.
 6. Servers starting at once apply each step once.
 7. A server stopped with a send in flight records its response.
+8. An update is killed at each of its steps in turn (after the floor commits,
+   after the sessions are ended, and before and inside each migration) and run
+   again. The end state equals that of an uninterrupted run, and servers of the
+   previous release serve throughout.
 
 DB tested the engine properties only. No v1 migration tool, online migration
 of a large table or downgrade was attempted
@@ -8418,13 +8427,18 @@ design and evidence do not settle the question. Each is marked in place as
     the earlier choice, which interrupts the service at each update; `serve`
     migrates itself, which gives the serving process the schema change; each
     removing migration declares its own floor, which lets a server two releases
-    back survive a release that removes nothing; support more than one release
+    back survive a release that removes nothing; add a migration only when
+    stored data changes, which leaves that server admitted after a release that
+    only starts to read or enforce something; support more than one release
     apart, which delays every removal and multiplies the pairs to test. Until
     the first published release, one migration edited in place, with earlier
     databases recreated (§11 rule 6). Owner decision, 2026-10-05
     (ginsys/bronzeward#112). Alternative: a migration per change from the start,
     each altering earlier ones, which is an upgrade path no unreleased database
-    needs.
+    needs. The schema freezes at the first published release, pre-release or
+    not (owner decision, 23 December 2026, §11 rule 6). Alternative: at the
+    first release without a suffix, which lets an update between pre-releases
+    lose data.
 25. **The epoch is a random, never-reissued 128-bit identity compared by
     equality, with no counter** (§12.1), as execution and recovery's revision
     requires (§1.2 item 10).
@@ -9255,8 +9269,8 @@ design and evidence do not settle the question. Each is marked in place as
     owner). It removes the role values `approver` and `recovery-admin` and
     raises route floors, which §9.1's deprecation policy (choice §17.14) does
     not allow within a version. That policy binds from the first release, in
-    the sense of §11 rule 6. Three reasons: the schema already changes in place
-    before that release (§11 rule 6, owner decision BW-262-firstrel-1); the
+    the sense of §11 rule 6. Three reasons: the schema still changes in place
+    until the first published release, which comes no later (§11 rule 6); the
     server and both clients are built from one tree, and each client's minimum
     becomes 25; and the owner said, on 30 November 2026 at 11:20 CET,
     answering a question about clusters keyed before another change,
