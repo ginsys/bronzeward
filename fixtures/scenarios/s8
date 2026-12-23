@@ -238,11 +238,11 @@ run_steps() {
   # shellcheck disable=SC2016  # a jq program
   check "$ref" 's5: the committed approval approves an unseen overwrite' \
     answered s5 '.commitment[-1].approval as $a | any(.approved[]; .approval == $a and .unseenOverwrite == true)'
-  check "$ref" "s6: two attempts; the first's sending known from h-recovery's accounting by decision, as admin, on a start and an end observation; the second answered; held by B's takeover at its start; completed" \
-    answered s6 '(.attempts | length) == 2 and .attempts[0].sending == "accounting:decision"
+  check "$ref" "s6: two attempts; the first's sending known from h-recovery's accounting by decision, as admin, on a start and an end observation; the second answered; held by B's takeover of the lapsed owner; completed" \
+    answered s6'(.attempts | length) == 2 and .attempts[0].sending == "accounting:decision"
       and .attempts[0].accounting.role == "admin" and (.attempts[0].accounting.decidedBy | type == "string" and . != "")
       and .attempts[0].accounting.start != null and .attempts[0].accounting.end != null
-      and .attempts[1].response != null and any(.held[]; .kind == "ownership-transition" and .why == "controller-start")
+      and .attempts[1].response != null and any(.held[]; .kind == "ownership-transition" and .why == "owner-lapsed")
       and .ended == "completed" and .state == "completed"'
   check "$ref" "s7: its commitment approved; held by the recovery entry; the scope's post-restore accounting recorded while it was held, by an admin on a start and an end observation with its facts; no attempt; cancelled" \
     answered s7 '.commitmentApproved and any(.held[]; .kind == "ownership-transition" and .why == "recovery-entry")
@@ -274,7 +274,7 @@ run_steps() {
   check 'S8 pass criteria' "the resumption with the same unexpired token, the subject revoked: 403 identity-revoked" \
     resume_refused s8-resume-revoked "$last"
   ds_done s8 1
-  check "$ref" "B took the operation over at its start, one ownership transition to generation 2" started_takeover
+  check "$ref" "B, restarted, took its lapsed predecessor's operation over, one ownership transition to generation 2" started_takeover
 }
 
 controls() {

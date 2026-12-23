@@ -3,12 +3,12 @@
 # instance A is the fixture's C, the one interruption build; B is B; the fixture's A stays paused.
 # Each point of ER §5.3 on a release of its own: C killed at it (018 before the commitment, 019
 # after it with no attempt, 020 once the request is made, 021 once its completion observation is
-# recorded), then B started: it takes over what C owned at its start and resolves the point as the
-# table says; then B stopped and C started for the next. The stale owner: C stalls after the
-# commitment, B started with its link to the worker cut takes the operation over, and C released
-# is refused by comparison 7 and sends nothing; B's link joined, it retries and completes. The
-# lost response: the worker detached while C's request is in flight, B started takes the operation
-# over, and once the worker is back h-approver's accounting is refused and h-recovery's, after the
+# recorded), then B started: it takes over what C owned once C's registration lapsed and resolves
+# the point as the table says; then B stopped and C started for the next. The stale owner: C stalls
+# after the commitment and is paused, B started with its link to the worker cut takes the operation
+# over, and C released is refused by comparison 7 and sends nothing; B's link joined, it retries and
+# completes. The lost response: the worker detached while C's request is in flight, C paused, B
+# started takes the operation over, and once the worker is back h-approver's accounting is refused and h-recovery's, after the
 # settle floor, completes it with a retry; a newer plan approved meanwhile waits and is revoked.
 # Step 7: C killed after the commitment, B started with its link cut cannot classify the operation,
 # and h-recovery resolves it cancelled. The settle-floor, fence and scope-index controls are S4's
@@ -276,7 +276,7 @@ s6() {
   outcome_bundle "$ref" s6-019-killed
   b_takes_over 019
   ds_done 019 1
-  check "$ref" "B took the operation over at its start, one ownership transition to generation 2" started_takeover
+  check "$ref" "B took the lapsed C's operation over, one ownership transition to generation 2" started_takeover
   check "$ref" "the one attempt is B's at generation 2, after its classification safe to retry" retried_by_taker
   check "$ref" "its completion names a completion observation" completed_by_observation
   point_row 019 "$killed" 'committed, no attempt; B took it over and retried: completed, 1 attempt, 1 landing'
@@ -287,8 +287,8 @@ s6() {
   check "$ref" 'its operation sending, one attempt, no response' sending_unanswered
   outcome_bundle "$ref" s6-020-killed
   b_takes_over 020
-  check "$ref" "B took the operation over at its start: unresolved, its attempt unaccounted" within 60 op_unaccounted
-  check "$ref" "one ownership transition, B's start, to generation 2" started_takeover
+  check "$ref" "B took the lapsed C's operation over: unresolved, its attempt unaccounted" within 60 op_unaccounted
+  check "$ref" "one ownership transition, B's takeover, to generation 2" within 60 started_takeover
   check "$ref" "B's paced recovery observations read the worker after the transport deadline" within 120 first_read
   check "$ref" 'a recovery observation begun a settle floor after the deadline, the takeover and the first read' within 120 floor_read
   check "$ref" 'the request landed, yet the operation is still unresolved and its attempt unaccounted: the scope held until the decision' \
@@ -307,7 +307,7 @@ s6() {
   outcome_bundle "$ref" s6-021-killed
   b_takes_over 021
   ds_done 021 1
-  check "$ref" "one ownership transition, B's start, to generation 2" started_takeover
+  check "$ref" "one ownership transition, B's takeover, to generation 2" started_takeover
   check "$ref" "its completion names a new completion observation, B's, begun after the takeover" completed_by_observation "$taker"
   point_row 021 "$killed" 'verifying; B took it over, a new completion observation: completed, 1 attempt, 1 landing'
   # B's link cut while it runs (a split lives in its namespace), for the stale owner's start.
@@ -323,8 +323,11 @@ s6() {
   check "$ref" 'approved and its apply started as h-approver: 201' approve_start "$plan" s6stale
   check "$ref" 'the plan committed, its operation committed with no attempt; C stalls there' within 120 committed_held "$plan" "$n"
   op=$held
+  # Paused, C renews no registration and lapses; B takes a live owner's operation from nobody.
+  must "$ref" 'inject pause C' "$bin/inject" pause C
   must "$ref" 'B started, its link to the worker cut' start_b_detached
-  check "$ref" "B took the operation over at its start, one ownership transition to generation 2" within 60 started_takeover
+  check "$ref" "B took the lapsed C's operation over, one ownership transition to generation 2" within 60 started_takeover
+  must "$ref" 'inject unpause C' "$bin/inject" unpause C
   must "$ref" "C released, its control file removed" interrupt -
   check "$ref" "C's attempt refused by comparison 7, the owner token not C's; no attempt" within 90 owner_refused
   check "$ref" 'nothing sent: no mutating request in the worker'"'"'s apid log since the row began' none_sent
@@ -348,10 +351,12 @@ s6() {
   check "$ref" 'the partition holds with the transport deadline at least 10 s away' deadline_ahead 10
   must "$ref" "C released, its control file removed" interrupt -
   check "$ref" 'the response is lost: the operation unresolved, its attempt unaccounted' within 90 op_unaccounted
+  must "$ref" 'inject pause C' "$bin/inject" pause C
   must "$ref" 'inject start B' "$bin/inject" start B
   call_port=$SERVER_B_PORT
   check "$ref" 'B answers /livez' within 30 answers 204 - GET /livez ''
-  check "$ref" "B took the operation over at its start, one ownership transition to generation 2" within 60 started_takeover
+  check "$ref" "B took the lapsed C's operation over, one ownership transition to generation 2" within 60 started_takeover
+  must "$ref" 'inject unpause C' "$bin/inject" unpause C
   must "$ref" 'inject netjoin worker' "$bin/inject" netjoin worker
   check "$ref" "B's paced recovery observations read the worker after the transport deadline" within 120 first_read
   # Step 6, while the operation is unresolved.
@@ -398,7 +403,7 @@ s6() {
   op=$held
   must "$ref" "C's control file removed" interrupt -
   must "$ref" 'B started, its link to the worker cut' start_b_detached
-  check "$ref" "B took the operation over at its start, one ownership transition to generation 2" within 60 started_takeover
+  check "$ref" "B took the lapsed C's operation over, one ownership transition to generation 2" within 60 started_takeover
   sleep 16
   check "$ref" 'three heartbeats on, B has not classified it: unresolved, no attempt, no classification' unclassified
   reason='S6.1 step 7: the worker cannot be read, and the release is not needed'

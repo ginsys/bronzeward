@@ -252,7 +252,7 @@ statement.
 | DependencyMonitor | mutable singleton | the monitor's progress, last completed pass, last stall alert and last logged alert | [dependency monitor §5.1](dependency-monitor.md#51-records) |
 | Staging claim | mutable, fenced | state, owner, owner generation, lease, expiry, payload, and an encrypted claim's review: `pending` or `continued`, none when not requested (compilation §3.6), and, once continued, the principal that continued it (choice §17.41); an import's source, `document` or `machine`, none for a draft update (choice §17.41); for a draft entry route, the principal and idempotency key (§7.2) | compilation §3 |
 | MachineState | mutable, revisioned | Desired, Applied (with source), baseline revision; the next drift time, whose claim advances no revision (§5.1) | execution and recovery (Desired, Applied and Observed) |
-| Instance registration | mutable | a serving process's owner identity, its lease and when its registration expires; never deleted (§5.1; accepted, not yet implemented) | execution and recovery §3.4; this contract |
+| Instance registration | mutable | a serving process's owner identity, its lease and when its registration expires; never deleted (§5.1) | execution and recovery §3.4; this contract |
 | Observation | immutable | purpose, read-start basis, machine revision, identity, assignment evidence, running version, configuration digest, health, or what could not be read | execution and recovery §4.1 |
 | Plan | immutable | the binding, creator and role | execution and recovery (plan binding) |
 | PlanState | mutable, revisioned | the plan's state (§8.1) with its reason, and its operation once committed | execution and recovery §2; §8.1 |
@@ -2730,7 +2730,7 @@ The transactions this contract defines or constrains:
 | T10 | Migration | `pg_advisory_lock`, held by `migrate` for its whole run; `pg_advisory_xact_lock` in each step | §11 |
 | T12 | Cluster deletion (§3.6) | key lock; installation state `FOR UPDATE`; the cluster row, its machine rows by id, the dependency statuses its releases refer to and its operations by id `FOR UPDATE`; the refusals read after those locks | the deletes, the deletion record, idempotency record, act |
 | T11 | Any other API request (§9.2): inventory, draft creation and discard, ingestion start, marks, continuation, takeover and abandonment, plan cancellation, freeze and unfreeze, recovery acts other than entry, accounting decisions, resolutions, takeover requests | key lock; installation state `FOR SHARE` (§12.2); the effect's own locks in rule 5's order, as execution and recovery or compilation define the effect. Leaving recovery mode takes installation state `FOR UPDATE` instead, before it checks that every machine scope is released: it waits for an inventory request, which holds that row `FOR SHARE`, and then sees the machine that request inserted | the effect, idempotency record, act. Ingestion start writes the staging claim and its `ingest` operation `running` together, only if the serving process's epoch is the current one (§5.1), after writing abandoned a due claim whose operation holds its draft revision's natural key (§7.3, compilation §3.5); a mark or a continuation takes a `paused` claim (compilation §3.6) and moves its operation's owner fields with it, with its event, only if the serving process's epoch is the current one; an abandonment also fails the claim's `ingest` operation `ingestion-abandoned`, with its terminal event (§8.2) |
-| T13 | Instance registration and renewal (§5.1; accepted, not yet implemented) | the process's own registration row `FOR UPDATE`; no other lock | the registration |
+| T13 | Instance registration and renewal (§5.1) | the process's own registration row `FOR UPDATE`; no other lock | the registration |
 | T14 | Drift claim (§5.1, execution and recovery choice §10.36; accepted, not yet implemented) | one conditional `UPDATE` of the machine's next drift time; no other lock | that time |
 
 T7 allocates every revision in a machine scope, for a plan, an operation or a
@@ -2797,8 +2797,7 @@ would issue ownership is refused `503 epoch-superseded`. Entry's own takeovers m
 comparison before entry mints the new epoch, and take over into it (§12.2
 steps 1 and 5).
 
-**Instance registrations** (execution and recovery §3.4; accepted, not yet
-implemented). A serving process that runs an executor inserts one registration
+**Instance registrations** (execution and recovery §3.4). A serving process that runs an executor inserts one registration
 under its owner identity, with its own `ingestion.lease`, before its executor
 loop starts, and renews it every `ingestion.heartbeat`. The expiry is the lease
 added to `clock_timestamp()` read after the row's lock (rule 4):

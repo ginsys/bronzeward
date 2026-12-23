@@ -22,26 +22,30 @@ type heldOperation struct {
 	sent, unaccounted, retry          bool
 }
 
-// executorState is what the loop keeps between passes: whether the controller-start read of the
-// operations to take over is still owed, the ones read and not yet taken over, the retry times of
-// what failed short of a refusal, and the plans a refusal ended.
+// executorState is what the loop keeps between passes: the lapsed owners it has seen, by owner,
+// the retry times of what failed short of a refusal, and the plans a refusal ended.
 type executorState struct {
-	takeover bool
-	owed     []heldOperation
-	retry    map[string]time.Time
-	ended    map[string]bool
+	seen  map[string]sighting
+	retry map[string]time.Time
+	ended map[string]bool
 }
 
-// startExecutor starts this process's executor loop, which runs until life ends; a process with no
-// executor, or no controller identity, has none.
+// startExecutor registers this process and starts its executor loop, which makes its first pass
+// once the registration exists and runs until life ends; a process with no executor, or no
+// controller identity, has neither.
 func (a *API) startExecutor() {
 	if a.d.exe == nil || a.d.owner.ID == "" {
 		return
 	}
+	registered := a.startRegistration()
 	a.d.runs.Add(1)
 	go func() {
 		defer a.d.runs.Done()
-		a.executorLoop(a.d.life)
+		select {
+		case <-registered:
+			a.executorLoop(a.d.life)
+		case <-a.d.life.Done():
+		}
 	}()
 }
 
@@ -63,14 +67,12 @@ func (a *API) wakeLoops() {
 
 // executorLoop dispatches each approved apply-config plan (execution-recovery.md §3) and carries
 // the operations this process owns to their outcome, a pass at its start, after each approval's
-// wake and every heartbeat. Its first pass starts §3.4's controller-start takeover of every
-// non-terminal operation another process owned; an operation whose takeover fails short of a
-// refusal is retried in a later pass, still as that start takeover. No timer takes an operation
-// over. A superseded epoch ends it: such a process dispatches nothing until it is restarted.
+// wake and every heartbeat. Each pass takes over the non-terminal operations whose owner is lapsed
+// (§3.4). A superseded epoch ends it: such a process dispatches nothing until it is restarted.
 func (a *API) executorLoop(ctx context.Context) {
 	t := time.NewTicker(a.d.timers.Heartbeat)
 	defer t.Stop()
-	st := &executorState{takeover: true, retry: map[string]time.Time{}, ended: map[string]bool{}}
+	st := &executorState{retry: map[string]time.Time{}, ended: map[string]bool{}}
 	for a.executorPass(ctx, st) {
 		if a.o.onExecIdle != nil {
 			a.o.onExecIdle()
@@ -115,38 +117,31 @@ func (a *API) executorPass(ctx context.Context, st *executorState) bool {
 		}
 		return true
 	}
-	if st.takeover {
-		ops, err := a.foreignOperations(ctx)
-		if err != nil {
-			return step("takeover", err) // the first pass is repeated until it has read them
-		}
-		st.takeover, st.owed = false, ops
+	lapsed, err := a.lapsedOperations(ctx, st)
+	if err != nil {
+		return step("takeover", err)
 	}
-	// A takeover that failed short of a refusal is kept, with the generation read, and retried after
-	// the lease: the operation is not this process's until it has been taken over.
-	var kept []heldOperation
-	for _, op := range st.owed {
+	if a.o.takeoversRead != nil {
+		a.o.takeoversRead()
+	}
+	// A takeover that failed short of a refusal is retried after the lease.
+	for _, op := range lapsed {
 		if time.Now().Before(st.retry[op.id]) {
-			kept = append(kept, op)
 			continue
 		}
 		delete(st.retry, op.id)
-		_, err := a.takeOver(ctx, op.id, op.gen, "controller-start")
+		err := a.takeOverLapsed(ctx, op)
 		var refused *outcomeRefused
-		if errors.As(err, &refused) { // another process took it over first, or it ended
+		if errors.As(err, &refused) { // its owner renewed, another process took it first, or it ended
 			continue
 		}
 		if err != nil && a.gone(ctx, err, "operation", op.id) { // deleted with its cluster (persistence-api.md §3.6)
 			continue
 		}
-		if err != nil {
-			kept = append(kept, op)
-		}
 		if !step(op.id, err) {
 			return false
 		}
 	}
-	st.owed = kept
 	held, err := a.heldOperations(ctx)
 	if err != nil {
 		return step("operations", err)
@@ -206,33 +201,9 @@ func (a *API) currentEpoch(ctx context.Context) (string, error) {
 	return current, nil
 }
 
-// foreignOperations are the non-terminal apply-config operations another process owns, which a
-// starting controller takes over once.
-func (a *API) foreignOperations(ctx context.Context) ([]heldOperation, error) {
-	if _, err := a.currentEpoch(ctx); err != nil {
-		return nil, err
-	}
-	rows, err := a.db.QueryContext(ctx, `SELECT id, owner_gen FROM operation WHERE kind = 'apply-config'
-		AND state IN ('committed', 'sending', 'verifying', 'unresolved') AND owner IS DISTINCT FROM $1 ORDER BY created_at, id`,
-		a.d.owner.ID)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
-	var ops []heldOperation
-	for rows.Next() {
-		var op heldOperation
-		if err := rows.Scan(&op.id, &op.gen); err != nil {
-			return nil, err
-		}
-		ops = append(ops, op)
-	}
-	return ops, rows.Err()
-}
-
 // heldOperations are the operations this process owns that the loop advances: committed (its
-// attempt not yet recorded), verifying and unresolved. A sending one is not: only a takeover moves
-// it, as no timer does (§3.4). sent marks an operation with a recorded attempt. retry marks an
+// attempt not yet recorded), verifying and unresolved. A sending one is not: its response or a
+// takeover moves it (§3.4). sent marks an operation with a recorded attempt. retry marks an
 // unresolved operation whose latest classification is this token's safe-to-retry, its observation
 // still within the plan's age, with no attempt, response, takeover or classification since: one
 // that has aged out is observed and classified again.

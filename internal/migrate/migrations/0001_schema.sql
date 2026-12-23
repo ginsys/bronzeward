@@ -498,6 +498,19 @@ CREATE UNIQUE INDEX staging_claim_live_key ON staging_claim (principal, idempote
 -- The sweep's scan (compilation §3.5): the live claims, by the time they become due.
 CREATE INDEX staging_claim_live_expiry ON staging_claim (expires_at) WHERE state IN ('held', 'paused', 'resumed');
 
+-- Instance registrations (execution-recovery.md §3.4; persistence-api.md §5.1) ----------------
+
+-- A serving process that runs an executor, under its owner identity: the lease it renews and the
+-- database time its registration expires. Its owner is lapsed once that time has passed, or with no
+-- row. It grants no authority and is never deleted (§17.9).
+CREATE TABLE instance (
+  id         text PRIMARY KEY CHECK (btrim(id) <> ''),
+  lease      interval NOT NULL CHECK (lease > interval '0'),
+  expires_at timestamptz NOT NULL
+);
+CREATE TRIGGER no_delete BEFORE DELETE ON instance FOR EACH ROW EXECUTE FUNCTION refuse_mutation();
+CREATE TRIGGER no_truncate BEFORE TRUNCATE ON instance FOR EACH STATEMENT EXECUTE FUNCTION refuse_mutation();
+
 -- Operations (§8; execution-recovery.md §3.2, §3.4) --------------------------------------------
 
 -- An operation (§8): a mutable projection under a fence (§5.1). Its states are the job states for

@@ -49,8 +49,9 @@ The PoC supports one deployment profile
 No other database, provider or topology is supported. Replication, failover and several Bronzeward
 instances behind one address are unmeasured, as is auto-unseal apart from restart and restore with the
 [Kubernetes static seal](deployment/kubernetes-database-and-openbao.md#unlocking-by-itself-the-static-seal).
-Run one instance: a second one,
-when it starts, takes over the applies the first is running and leaves them `unresolved`. You run,
+Run one instance. A server that
+stops or restarts in the middle of an apply leaves it for another process to take over, which
+happens about two `ingestion.lease` periods after its last renewal. You run,
 secure and back up PostgreSQL, OpenBao and the store holding Bronzeward's provider tokens yourself
 (design §7.7, "Operator responsibilities").
 
