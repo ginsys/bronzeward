@@ -5,7 +5,7 @@ import { describe, expect, test } from "vitest";
 import { WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import {
-  ConfirmationLine, ENTRY_EFFECTS, EnterRecovery, Entered, ExitRecovery, nextStep, NORMAL_START, noteEntry, PRE_ENTRY, PreEntry, RECOVERY_START, RecoveryBanner, RecoveryRead, recoveryWithheld, REVOCATION_LIMITS, Revocation, revocationConfirmation, scopeSummary,
+  type Choice, ConfirmationLine, ENTRY_EFFECTS, identityChoices, type Line,EnterRecovery, Entered, ExitRecovery, nextStep, NORMAL_START, noteEntry, PRE_ENTRY, PreEntry, RECOVERY_START, RecoveryBanner, RecoveryRead, recoveryWithheld, REVOCATION_LIMITS, Revocation, revocationConfirmation, scopeSummary,
   stamp, startModeOf, startRefusal, UNKNOWN_START, unreleased,
 } from "./recovery.tsx";
 import { type Problem, type ReadResult, TRANSPORT_FAILURE } from "./request.ts";
@@ -201,14 +201,15 @@ describe("the console's parts (#364)", () => {
     }
   });
 
-  test("the revocation states its limits, and stays off without admin or a named identity", () => {
+  test("the revocation states its limits, and stays off without admin or a named target", () => {
     for (const roles of [["viewer", "author"], ADMIN] as Role[][]) {
       const form = shell(roles, h(Revocation));
       for (const limit of REVOCATION_LIMITS) expect(form).toContain(limit);
       expect(form).toMatch(/<button type="submit" class="outline" disabled="">Revoke identity<\/button>/);
     }
     expect(shell(["viewer", "author", "publisher", "warden"], h(Revocation))).toContain("Needs admin");
-    expect(shell(ADMIN, h(Revocation))).toContain("Name the identity, or the issuer and subject, and give a reason");
+    // This shell has read no server revision, so no choice is offered (revocation-choice.test.ts has it).
+    expect(shell(ADMIN, h(Revocation))).toContain("Name the issuer and subject, and give a reason");
     expect(shell(ADMIN, h(Revocation))).not.toContain("type the identity back");
   });
 
@@ -217,21 +218,28 @@ describe("the console's parts (#364)", () => {
   // non-ASCII character cannot reach a confirmation by construction), and the line names it exactly as entered.
   describe("the revocation's confirmation line", () => {
     const reason = (field: string) => `The ${field} holds a character that cannot be confirmed here. Only plain letters, digits and signs are accepted, with no space at the start or end.`;
-    test("an identity is named exactly as entered, with the act's permanence", () => {
-      expect(revocationConfirmation("idn_BWSYNTH", "", "", " left ")).toEqual({
-        line: "Revokes the identity idn_BWSYNTH. A revocation is permanent.", target: { identity: "idn_BWSYNTH", reason: "left" },
-      });
+    const chosen: Choice = { id: "idn_BWSYNTH", kind: "human", option: "Ada, subject sub-1 at https://idp.example", line: ["the person with subject sub-1 at https://idp.example, shown as \"", { name: "Ada" }, "\""] };
+    const text = (line: Line | undefined) => line?.map((p) => (typeof p === "string" ? p : p.name)).join("");
+    test("a chosen identity is named as its entry reads, with the act's permanence, and its identifier is sent", () => {
+      const c = revocationConfirmation(chosen, "", "", " left ", true);
+      expect(text(c.line)).toBe("Revokes the person with subject sub-1 at https://idp.example, shown as \"Ada\". A revocation is permanent.");
+      expect(c.target).toEqual({ identity: "idn_BWSYNTH", reason: "left" });
     });
     test("an issuer and a subject are both named, each as entered", () => {
-      const c = revocationConfirmation("", "https://idp.example", "sub-1", " left ");
-      expect(c.line).toBe("Revokes the subject sub-1 of the issuer https://idp.example. A revocation is permanent.");
+      const c = revocationConfirmation(undefined, "https://idp.example", "sub-1", " left ");
+      expect(text(c.line)).toBe("Revokes the subject sub-1 of the issuer https://idp.example. A revocation is permanent.");
       expect(c.target).toEqual({ iss: "https://idp.example", sub: "sub-1", reason: "left" });
     });
     test("the accepted shapes: plain, a space inside, a single quote, a backslash and x09 as text", () => {
       for (const v of ["alice", "alice smith", "alice  smith", "o'brien", "a\\x09b", "a~!#%^&*()+={}[]|;:,.<>?/\\\"-_@$`"]) {
-        expect(revocationConfirmation(v, "", "", "left").target, v).toEqual({ identity: v, reason: "left" });
-        expect(revocationConfirmation("", "https://idp.example", v, "left").target, v).toEqual({ iss: "https://idp.example", sub: v, reason: "left" });
+        expect(revocationConfirmation(undefined, "https://idp.example", v, "left").target, v).toEqual({ iss: "https://idp.example", sub: v, reason: "left" });
       }
+    });
+    test("an entry whose subject or service name cannot be confirmed is offered off, and so is a revoked one", () => {
+      const row = (id: string, more: Partial<Record<"subject" | "service", string>> & { revoked?: boolean }) =>
+        ({ id, kind: more.service === undefined ? "human" : "service", issuer: more.service === undefined ? "https://idp.example" : null, subject: more.subject ?? null, display: null, service: more.service ?? null, responsible: null, revoked: more.revoked ?? false }) as const;
+      expect(identityChoices([row("a", { subject: "ok" }), row("b", { subject: " edge" }), row("c", { service: "c\u200bi" }), row("d", { service: "ci", revoked: true })], null).map((c) => [c.id, c.off]).sort())
+        .toEqual([["a", undefined], ["b", "revoke on the command line"], ["c", "revoke on the command line"], ["d", "already revoked"]]);
     });
     test("anything but printable ASCII with no space at either edge keeps the press off with a reason that names the field", () => {
       const refused = [
@@ -240,23 +248,23 @@ describe("the console's parts (#364)", () => {
         " alice", "alice ", "\u00a0alice", "alice\u00a0", "\talice", "alice\t", "\ufeffalice", "alice\u200b", // an edge
       ];
       for (const v of refused) {
-        for (const [args, field] of [[[v, "", ""], "identity"], [["", "https://idp.example", v], "subject"], [["", v, "sub-1"], "issuer"]] as [[string, string, string], string][]) {
-          const c = revocationConfirmation(args[0], args[1], args[2], "left");
+        for (const [args, field] of [[["https://idp.example", v], "subject"], [[v, "sub-1"], "issuer"]] as [[string, string], string][]) {
+          const c = revocationConfirmation(undefined, args[0], args[1], "left");
           expect([JSON.stringify(args), c.target, c.line, c.why]).toEqual([JSON.stringify(args), undefined, undefined, reason(field)]);
         }
       }
     });
     test("the line keeps the spaces of the target, so two targets that differ in spaces read differently", () => {
-      const line = (v: string) => renderToStaticMarkup(h(ConfirmationLine, { line: revocationConfirmation(v, "", "", "left").line! }));
+      const line = (v: string) => renderToStaticMarkup(h(ConfirmationLine, { line: revocationConfirmation(undefined, "https://idp.example", v, "left").line! }));
       expect(line("alice  smith")).toContain("alice  smith");
       expect(line("alice  smith")).toContain('class="exact"');
       expect(line("alice  smith")).not.toBe(line("alice smith"));
       expect(readFileSync(new URL("./app.css", import.meta.url), "utf8")).toMatch(/\.exact\s*\{[^}]*white-space:\s*pre-wrap/);
     });
     test("the press stays off while the identity, the pair or the reason is missing or both forms are filled", () => {
-      for (const args of [["", "", "", "left"], ["idn_a", "", "", "  "], ["idn_a", "https://i", "", "left"], ["", "https://i", "", "left"], ["idn_a", "", "s", "left"]] as [string, string, string, string][]) {
-        const c = revocationConfirmation(args[0], args[1], args[2], args[3]);
-        expect(c.why, args.join("|")).toBe("Name the identity, or the issuer and subject, and give a reason.");
+      for (const args of [[undefined, "", "", "left"], [chosen, "", "", "  "], [chosen, "https://i", "", "left"], [undefined, "https://i", "", "left"], [chosen, "", "s", "left"]] as [Choice | undefined, string, string, string][]) {
+        const c = revocationConfirmation(args[0], args[1], args[2], args[3], true);
+        expect(c.why, args.slice(1).join("|")).toBe("Choose the identity, or name the issuer and subject, and give a reason.");
         expect(c.target).toBeUndefined();
       }
     });

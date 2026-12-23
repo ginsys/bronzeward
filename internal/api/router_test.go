@@ -38,6 +38,7 @@ var specRoutes = []string{
 	"GET /operations/{id}/events any", "GET /acts any", "GET /recovery any",
 	"GET /dependencies any", "GET /dependencies/{id} any", "GET /dependencies/{id}/releases any",
 	"GET /dependencies/{id}/alerts any", "GET /dependency-alerts any", "GET /identity credential", "GET /principals any",
+	"GET /identities admin human",
 	"GET /server any",
 	"POST /ingestions" + fromWarden + " human if-match", "GET /ingestions/{id}/review" + fromWarden + " human",
 	"GET /clusters/{id}/talos-access" + fromWarden + " permission:first-key,key-replacement",

@@ -4,18 +4,19 @@
 
 import { type FormEvent, Fragment, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Result, useSend, useWrites } from "./forms.tsx";
-import { Head, Id, type Load, Scroll, useReads, useSettled } from "./list.tsx";
+import { Head, Id, type Load, Scroll, useList, usePending, useReads, useSettled } from "./list.tsx";
+import { NO_NAME } from "./principals.ts";
 import { Who } from "./principals.tsx";
 import type { Problem, ReadResult } from "./request.ts";
 import type { Outcome } from "./write.ts";
-import { useGate, useOffline, useRecoveryState, useRoles } from "./shell.tsx";
+import { useGate, useOffline, usePrincipal, useRecoveryState, useRoles, useRolesFor, useServerRevision } from "./shell.tsx";
 import { ENTER_RECOVERY_NOTE, RECOVERY_NOTE, RECOVERY_ROLE_NOTE } from "./words.ts";
 import { RequestRef } from "./problems.tsx";
 import { clock, Disconnected, ProblemFields, problemFields, problemSentences, Refused, Status, when } from "./states.tsx";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
 import { nextStep, ScopeDecision } from "./scope-decisions.tsx";
 import { MachineById } from "./titles.tsx";
-import { safeWord } from "./safe.ts";
+import { safeSentence, safeWord } from "./safe.ts";
 import type { components } from "./api/v1";
 
 export type Recovery = components["schemas"]["RecoveryBody"];
@@ -125,7 +126,7 @@ export const NORMAL_START = "This server was started normally, so it takes no re
 export const REVOCATION_LIMITS = [
   "A revocation is permanent: nothing undoes it.",
   "It adds no auth.deniedSubjects entry and reissues no token, and a restore of the database can erase it.",
-  "First add the subject to auth.deniedSubjects, a human by iss and sub, a service identity by its identity and name, and leave it there. After a restore, record this revocation again.",
+  "First add the subject to auth.deniedSubjects, a human by iss and sub, a service identity by its identity and name (bronzeward token list on the server shows both), and leave it there. After a restore, record this revocation again.",
 ];
 
 export { nextStep };
@@ -386,48 +387,113 @@ export function ExitRecovery({ held, recoveryMode, onChanged }: { held: number; 
   );
 }
 
-// A target is confirmed only when every character of it is printable ASCII (U+0020 to U+007E) and neither edge is a
-// space: an allow list, so an invisible, look-alike or non-ASCII character cannot reach a confirmation by construction,
-// and a space at an edge, which the line cannot show and the server would act on as typed, cannot either. An OpenID
-// Connect subject is ASCII by definition (OIDC Core, ID Token; recalled, not read), the identity is our own idn_
-// identifier and the issuer must be the configured one, so no valid target falls outside it.
+// A target is confirmed only when every character of what names it is printable ASCII (U+0020 to U+007E) and neither
+// edge is a space: an allow list, so an invisible, look-alike or non-ASCII character cannot reach a confirmation by
+// construction, and a space at an edge, which the line cannot show, cannot either. What names a target is the issuer and
+// the subject, typed or read from the list, or a service identity's name: the chosen identity's identifier is sent as the
+// server gave it and never shown. An OpenID Connect subject is ASCII by definition (OIDC Core, ID Token; recalled, not
+// read) and the issuer must be the configured one. A person's display name, which its owner chooses, names nothing: it is
+// shown after those, quoted, with its control and format characters marked.
 const CONFIRMABLE = /^[\x21-\x7e]([\x20-\x7e]*[\x21-\x7e])?$/;
 const NOT_CONFIRMABLE = (field: string) => `The ${field} holds a character that cannot be confirmed here. Only plain letters, digits and signs are accepted, with no space at the start or end.`;
 
-// What the revocation form shows before its one press, and what that press sends. The identity, or the issuer and
+// The first API revision with `GET /identities`; an earlier server answers 404, so it is not asked.
+const IDENTITIES_REVISION = 50;
+type Identity = components["schemas"]["IdentityEntry"];
+
+// A line's parts: the text, and each display name apart, which is drawn in an element of its own.
+export type Line = readonly (string | { name: string })[];
+
+// An identity the list offers: its entry in the choice, what the line above the button calls it, and why it cannot be
+// chosen where it cannot.
+export interface Choice { id: string; kind: Identity["kind"]; option: string; line: Line; off?: "already revoked" | "revoke on the command line" }
+
+const fixed = (p: Identity) => `subject ${safeSentence(p.subject ?? "")} at ${safeSentence(p.issuer ?? "")}`;
+const personOption = (p: Identity) => `${p.display ? safeSentence(p.display) : NO_NAME}, ${fixed(p)}`;
+// The fixed values first and the display name last, quoted: a display name cannot make the line name another person.
+const personLine = (p: Identity): Line =>
+  p.display ? [`the person with ${fixed(p)}, shown as "`, { name: safeSentence(p.display) }, '"'] : [`the person with ${fixed(p)}`];
+
+export function identityChoices(items: readonly Identity[], me: string | null): Choice[] {
+  const byId = new Map(items.map((i) => [i.id, i]));
+  return items
+    .map((i): Choice => {
+      const service = i.kind === "service";
+      const responsible = service ? byId.get(i.responsible ?? "") : undefined;
+      const name = safeSentence(i.service ?? "");
+      const option = service ? `${name}, responsible ${responsible ? personOption(responsible) : "not read"}` : personOption(i);
+      const confirmable = (service ? [i.service] : [i.issuer, i.subject]).every((v) => CONFIRMABLE.test(v ?? ""));
+      const off = i.revoked ? "already revoked" : confirmable ? undefined : "revoke on the command line";
+      return {
+        id: i.id,
+        kind: i.kind,
+        option: `${option}${i.id === me ? " (you)" : ""}${off === undefined ? "" : ` (${off})`}`,
+        line: service ? [`the service identity ${name}, responsible: `, ...(responsible ? personLine(responsible) : ["not read"])] : personLine(i),
+        ...(off !== undefined && { off }),
+      };
+    })
+    .sort((a, b) => a.option.localeCompare(b.option));
+}
+
+// What the revocation form shows before its one press, and what that press sends. The chosen identity, or the issuer and
 // subject, not both (RevocationInput), and a reason. One press confirms a permanent act, so the line is the only check
-// a person has: it names the target exactly as entered (the issuer and the subject both), and a target that is not
-// confirmable keeps the press off, never trimmed, so the value sent is the value shown.
-export function revocationConfirmation(identity: string, iss: string, sub: string, reason: string): { line?: string; target?: { identity: string; reason: string } | { iss: string; sub: string; reason: string }; why?: string } {
-  const [i, s, u, r] = [identity, iss, sub, reason.trim()];
+// a person has: it names the chosen entry, or the typed issuer and subject exactly as entered, and a target that is not
+// confirmable keeps the press off, never trimmed, so the value sent is the value shown. `listed`: the choice is offered.
+export function revocationConfirmation(chosen: Choice | undefined, iss: string, sub: string, reason: string, listed = false): { line?: Line; target?: { identity: string; reason: string } | { iss: string; sub: string; reason: string }; why?: string } {
+  const [s, u, r] = [iss, sub, reason.trim()];
   const blank = (v: string) => v.trim() === "";
-  const byIdentity = !blank(i) && blank(s) && blank(u);
-  const bySubject = blank(i) && !blank(s) && !blank(u);
-  if (!(byIdentity || bySubject) || r === "") return { why: "Name the identity, or the issuer and subject, and give a reason." };
-  const named: [string, string][] = byIdentity ? [["identity", i]] : [["issuer", s], ["subject", u]];
-  const bad = named.find(([, v]) => !CONFIRMABLE.test(v));
+  const byIdentity = chosen !== undefined && blank(s) && blank(u);
+  const bySubject = chosen === undefined && !blank(s) && !blank(u);
+  if (!(byIdentity || bySubject) || r === "") return { why: `${listed ? "Choose the identity, or name" : "Name"} the issuer and subject, and give a reason.` };
+  if (byIdentity) return { line: ["Revokes ", ...chosen.line, ". A revocation is permanent."], target: { identity: chosen.id, reason: r } };
+  const bad = ([["issuer", s], ["subject", u]] as const).find(([, v]) => !CONFIRMABLE.test(v));
   if (bad !== undefined) return { why: NOT_CONFIRMABLE(bad[0]) };
-  return byIdentity
-    ? { line: `Revokes the identity ${i}. A revocation is permanent.`, target: { identity: i, reason: r } }
-    : { line: `Revokes the subject ${u} of the issuer ${s}. A revocation is permanent.`, target: { iss: s, sub: u, reason: r } };
+  return { line: [`Revokes the subject ${u} of the issuer ${s}. A revocation is permanent.`], target: { iss: s, sub: u, reason: r } };
 }
 
-// The line that names the target keeps its spaces (class exact): two subjects that differ only in spaces must read differently.
-export function ConfirmationLine({ line }: { line: string }) {
-  return <p className="exact" data-testid="revocation-line">{line}</p>;
+// The line that names the target keeps its spaces (class exact): two subjects that differ only in spaces must read
+// differently. A display name is isolated (bdi), so its direction cannot reorder the words around it.
+export function ConfirmationLine({ line }: { line: Line }) {
+  return <p className="exact" data-testid="revocation-line">{line.map((p, i) => (typeof p === "string" ? p : <bdi key={i}>{p.name}</bdi>))}</p>;
 }
 
-// B35: the identity, or the issuer and subject, and a reason; one press sends it after the line that names the target.
+// Mounted only where the choice is offered, so the list is read only then; it hands the form what it read, and shows what
+// stands in its way. `n` reads it again.
+function IdentityReads({ n, onRead }: { n: number; onRead: (items: readonly Identity[] | undefined) => void }) {
+  const [list] = useList<Identity>("/identities", "", true, undefined, n);
+  const items = list.kind === "ok" ? list.data.items : undefined;
+  useEffect(() => onRead(items), [items, onRead]);
+  useEffect(() => () => onRead(undefined), [onRead]);
+  return <>{usePending(list, "identities")}</>;
+}
+
+// B35: the identity chosen by name, or the issuer and subject, and a reason; one press sends it after the line that names
+// the target (console-pages.md §5.24).
 export function Revocation() {
   const [w, send] = useSend();
   const [identity, setIdentity] = useState("");
+  const [items, setItems] = useState<readonly Identity[]>();
+  const [n, setN] = useState(0);
+  const revision = useServerRevision();
+  const admin = useRolesFor("installation").includes("admin");
+  const listed = admin && revision !== undefined && revision >= IDENTITIES_REVISION;
+  const me = usePrincipal();
+  const choices = listed && items !== undefined ? identityChoices(items, me) : undefined;
+  const chosen = choices?.find((c) => c.id === identity && c.off === undefined);
+  const done = w?.outcome?.kind === "done";
+  // Once per recorded revocation: the list is read again, and nothing stays chosen.
+  useEffect(() => {
+    if (!done) return;
+    setIdentity("");
+    setN((v) => v + 1);
+  }, [done]);
   const [iss, setIss] = useState("");
   const [sub, setSub] = useState("");
   const [reason, setReason] = useState("");
   const gate = useGate(["admin"], "installation");
   const writes = useWrites();
   const busy = w !== undefined && writes?.open.includes(w) === true;
-  const confirmation = revocationConfirmation(identity, iss, sub, reason);
+  const confirmation = revocationConfirmation(chosen, iss, sub, reason, listed);
   const why = gate ?? confirmation.why;
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -440,8 +506,27 @@ export function Revocation() {
     <Panel title="Revoke identity">
       <form aria-label="Revoke identity" onSubmit={submit}>
         <ul>{REVOCATION_LIMITS.map((l) => <li key={l}>{l}</li>)}</ul>
-        <p><label>Identity: <input value={identity} onChange={(e) => setIdentity(e.target.value)} autoComplete="off" /></label></p>
-        <p>or <label>Issuer: <input value={iss} onChange={(e) => setIss(e.target.value)} autoComplete="off" /></label></p>
+        {listed && <IdentityReads n={n} onRead={setItems} />}
+        {choices !== undefined && (
+          <>
+            <p>
+              <label>
+                Identity:{" "}
+                <select value={chosen?.id ?? ""} onChange={(e) => setIdentity(e.target.value)}>
+                  <option value="">Choose one</option>
+                  {([["People", "human"], ["Service identities", "service"]] as const).map(([label, kind]) => (
+                    <optgroup key={kind} label={label}>
+                      {choices.filter((c) => c.kind === kind).map((c) => <option key={c.id} value={c.id} disabled={c.off !== undefined}>{c.option}</option>)}
+                    </optgroup>
+                  ))}
+                </select>
+              </label>
+            </p>
+            {choices.some((c) => c.off === "revoke on the command line") && <p>An entry marked “revoke on the command line” cannot be confirmed here: use bronzewardctl identity revoke.</p>}
+            <p>Issuer and subject are for a person the list lacks: one who has only read has no record.</p>
+          </>
+        )}
+        <p>{choices !== undefined && "or "}<label>Issuer: <input value={iss} onChange={(e) => setIss(e.target.value)} autoComplete="off" /></label></p>
         <p><label>Subject: <input value={sub} onChange={(e) => setSub(e.target.value)} autoComplete="off" /></label></p>
         <p><label>Reason: <input value={reason} onChange={(e) => setReason(e.target.value)} autoComplete="off" /></label></p>
         {confirmation.line !== undefined && <ConfirmationLine line={confirmation.line} />}

@@ -84,7 +84,7 @@ func ladderFloors(t *testing.T) map[string]ladderRow {
 		"POST /recovery/scopes/{machine}/releases", "POST /recovery/accountings",
 		"POST /operations/{id}/attempts/{attempt}/accountings", "POST /operations/{id}/takeovers",
 		"POST /operations/{id}/resolutions", "POST /identity-revocations", "POST /grants", "POST /grants/{id}/revocations",
-		"GET /clusters/{id}/deletion", "POST /clusters/{id}/deletions")
+		"GET /clusters/{id}/deletion", "POST /clusters/{id}/deletions", "GET /identities")
 	return m
 }
 

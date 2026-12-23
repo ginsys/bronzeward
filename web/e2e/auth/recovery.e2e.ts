@@ -220,16 +220,20 @@ describe("the recovery entry (#364)", () => {
     expect(await $("body").getText()).not.toContain("Revoked ");
   });
 
-  it("a revocation by issuer and subject is sent once and revokes that subject; one by its identity reaches that identity, not the signed-in human", async function () {
+  it("a revocation by issuer and subject is sent once and revokes that subject; one by a chosen identity reaches that identity, not the signed-in human", async function () {
     this.timeout(60_000);
     const at = await openRevocation("revocation-targets");
     const sub = "h-publisher";
+    // A second person with a record, for the choice by name (ginsys/bronzeward#1397): a grant gives a subject that never
+    // signed in its row. The list is read again after the first revocation, so it holds both.
+    const chosen = "h-grantee";
+    const granted = await api(at, "h-recovery", "POST", "/grants", { subject: { issuer: FIXTURE_ISSUER, subject: chosen }, role: "viewer", installation: true, reason: "synthetic grantee" });
+    expect(granted.status).toBe(201);
     await fillRevocation({ iss: FIXTURE_ISSUER, sub, reason: "synthetic revocation by subject" });
     const form = $("main form[aria-label='Revoke identity']");
     // One press sends it, so the line before it names the subject and the issuer as entered, and says it is permanent.
     await expect(form.$('[data-testid="revocation-line"]')).toHaveText(`Revokes the subject ${sub} of the issuer ${FIXTURE_ISSUER}. A revocation is permanent.`);
-    // The page names the revoked identity by its name, never by its identifier: the identifier typed in the second revocation
-    // is read from the identity route before the revocation, as a client of the API would.
+    // The page names the revoked identity by its name, never by its identifier.
     const identity = (human: string) => fetch(`${at}/api/v1/identity`, { headers: { Authorization: `Bearer ${mint(human)}` } });
     // The identity the act names as its subject is the one revoked: the acts before and after the revocation tell it.
     const subjects = async () => ((await api(at, "h-recovery", "GET", "/acts")).body!["items"] as { subjects: string[] }[]).flatMap((a) => a.subjects.filter((x) => x.startsWith("idn_")));
@@ -244,17 +248,22 @@ describe("the recovery entry (#364)", () => {
     // The subject is the one revoked: its next request is refused as revoked, the caller's is not.
     expect((await identity(sub)).status).toBe(403);
     expect((await identity("h-recovery")).status).toBe(200);
-    // By identity: the identity the result named, not the caller's. The server resolves that one,
-    // finds it revoked and refuses with 409; a send that named the caller would revoke the caller.
-    await form.$("label*=Identity:").$("input").setValue(named);
+    // By name: the list marks the one just revoked, which cannot be chosen again, and offers the other.
+    const entry = (subject: string) => `an operator with no name on record, subject ${subject} at ${FIXTURE_ISSUER}`;
+    const revokedEntry = form.$(`option=${entry(sub)} (already revoked)`);
+    await revokedEntry.waitForExist({ timeout: 20_000 });
+    expect(await revokedEntry.isEnabled()).toBe(false);
     await clearRevocation(["Issuer", "Subject"]);
+    await form.$("select").selectByVisibleText(entry(chosen));
     await form.$("label*=Reason").$("input").setValue("synthetic revocation by identity");
-    // The form reads the identity alone: the cleared issuer and subject are gone from its state too.
+    // The form reads the choice alone: the cleared issuer and subject are gone from its state too.
     await browser.waitUntil(async () => form.$("button=Revoke identity").isEnabled(), { timeout: 5_000, timeoutMsg: "the revocation by identity stayed off" });
-    await expect(form.$('[data-testid="revocation-line"]')).toHaveText(`Revokes the identity ${named}. A revocation is permanent.`);
+    await expect(form.$('[data-testid="revocation-line"]')).toHaveText(`Revokes the person with subject ${chosen} at ${FIXTURE_ISSUER}. A revocation is permanent.`);
     await form.$("button=Revoke identity").click();
     await browser.waitUntil(async () => (await answers()).filter((a) => a.startsWith("/identity-revocations ")).length === 2, { timeout: 20_000, timeoutMsg: "the revocation by identity was not answered" });
-    expect((await answers()).filter((a) => a.startsWith("/identity-revocations "))).toEqual(["/identity-revocations 201", "/identity-revocations 409"]);
+    expect((await answers()).filter((a) => a.startsWith("/identity-revocations "))).toEqual(["/identity-revocations 201", "/identity-revocations 201"]);
+    // The chosen identity is the one revoked, not the caller's.
+    expect((await identity(chosen)).status).toBe(403);
     expect((await identity("h-recovery")).status).toBe(200);
   });
 });

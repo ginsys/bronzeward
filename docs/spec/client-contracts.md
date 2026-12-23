@@ -195,6 +195,7 @@ no role included (`internal/api/api.go:339`).
 | fragment, profile adoptions (the clusters on each revision) | `GET /fragments/{id}/adoptions`, `/profiles/{id}/adoptions` | list | no | filter `behind`, any other value `400 invalid-request`; `404 not-found` for a cluster-scope source (API revision 19, [persistence and API §9.2](persistence-api.md#92-resources-and-routes)) |
 | draft impact | `GET /drafts/{id}/impact` | no | no | what an open draft changes and reaches, before publication; `409 conflict` for a draft that is not open (API revision 19) |
 | principal names | `GET /principals?id=…` | no, one batch | no | what identifiers name, for display; takes no pagination (A7) |
+| none: the web client's choice of the identity to revoke (API revision 50); `bronzewardctl identity revoke` takes an identifier, or issuer and subject | `GET /identities` | list | no | `admin`, human ([persistence and API §9.2](persistence-api.md#92-resources-and-routes)) |
 | `grant list` / `show` | `GET /grants`, `/grants/{id}` | list | no | `viewer` on the whole installation; the route filters `principal` and `state`, the CLI offers `--state` ([persistence and API §10.6](persistence-api.md#106-stored-grants)) |
 | Talos access held | `GET /clusters/{id}/talos-access` | no | no | `warden`; a service `author` and `first-key` or `key-replacement` (API revision 22; human only before it); `Cache-Control: no-store`; whether the cluster's CA key is held, never the key (API revision 12) |
 | find a cluster from a first key | `POST /discoveries` | no | no | `warden`; a service `author` and `inventory` (API revision 21; human only before it); one of the two `POST`s that only read (the other is the equivalence check): it takes no `Idempotency-Key`, no `Bronzeward-Expected-Epoch` and no query, records nothing and has no replay; the body is a first key's `kind`, `document` and `endpoint`; `200`, `no-store` (API revision 11, [persistence and API §9.2](persistence-api.md#92-resources-and-routes)) |
@@ -757,7 +758,8 @@ Built in both clients; item 2's rule over every other enumeration was not traced
    (`fragment set --library --contract`, revision 47), and so does the web client: its New fragment page is not offered below 47 and a
    shared Save sends no `contract` there. The web client gates one read too: the kinds a cluster's machines set
    (`GET /clusters/{id}/document-kinds`, revision 48), which its new-document chooser asks only of a server that serves
-   it). The other fields below were
+   it. The web client also asks for the identities a revocation is chosen from
+   (`GET /identities`, revision 50) only of a server that serves them). The other fields below were
    each added at or below the minimum. 33 added the number
    of a revision on the heads, release sources and draft entries that name one ([persistence and API §3.1](persistence-api.md#31-sources-drafts-and-heads)). 30 added an adoption
    write's `adoptedRevision` ([persistence and API §3.1.1](persistence-api.md#311-shared-fragments-and-profiles-the-library-scope));
@@ -772,7 +774,7 @@ Built in both clients; item 2's rule over every other enumeration was not traced
    (`internal/client/client.go:203-205`): before the command's first write, and before `apply`
    makes a plan. A command's reads before that point are not refused. Apart from the window
    of an apply start, the window of a rule, the Talos version of a shared fragment and the web client's
-   kinds read, neither client has a per-command or per-page gate.)
+   kinds and identities reads, neither client has a per-command or per-page gate.)
 2. A client ignores unknown response fields, and never maps an unknown enumeration value to a
    known state or to success. It shows a start mode as `unknown` ([§6](#6-tls-trust) item 4) and
    any other such value as the text it received. In the CLI's human output, [§6](#6-tls-trust)
@@ -798,7 +800,7 @@ Built in both clients; item 2's rule over every other enumeration was not traced
    client of this version therefore needs a server of this version, and no command or page checks a
    lower revision of its own, except that a window on the start of an apply (revision 45, item 1), a window on a rule (revision 46) and the Talos version of a shared fragment (revision 47, both clients, item 1) are
    sent only to a server that serves them, and the web client asks for a cluster's machines' document kinds (revision 48, item 1) only of
-   a server that serves them. (Built in the CLI: the declared minimum, the read on context use and the refusal
+   a server that serves them, and for the identities a revocation chooses from (revision 50, item 1) likewise. (Built in the CLI: the declared minimum, the read on context use and the refusal
    naming both revisions, `internal/client/client.go:18-23`, `internal/client/client.go:180-200`;
    before a write, `internal/client/write.go:252-253`; the recovery-start exception,
    `internal/client/write.go:253`. Built in the web client: `web/src/shell.tsx:36-42`,
@@ -3291,11 +3293,12 @@ within its operation (1, 2, 3) is no machine-made identifier and is shown: an un
 page name by it the attempt to account for. A link whose name is not read
 says "name unavailable"; a release, plan or operation whose title cannot be built says what it is and its date. A guard
 test (`web/src/identifier-display.test.ts`) scans the sources for the ways a page shows one and mounts every page route
-on bodies that hold an identifier in every identifier field, with an injected identifier it must see. A form that takes
-an identifier as input (a revocation by identity) still takes it, and the console cannot find that identity for the
-person, where the command line can: `GET /principals` only names identifiers the caller already holds (1 to 100 `id`
-values, no listing), and no other route lists identities
-([ginsys/bronzeward#1397](https://github.com/ginsys/bronzeward/issues/1397)). Any other sentence of this document or of operator experience that has the web
+on bodies that hold an identifier in every identifier field, with an injected identifier it must see. A revocation by
+identity takes an identifier in the API and on the command line. The web client has no one type it: its Recovery page
+reads `GET /identities` and the person chooses by name, subject and issuer, or service name
+([console pages §5.24](../design/console-pages.md#524-recovery-recovery-recoveryoperationsid),
+[ginsys/bronzeward#1397](https://github.com/ginsys/bronzeward/issues/1397)). `GET /principals` only names identifiers
+the caller already holds. Any other sentence of this document or of operator experience that has the web
 client show an identifier is replaced by this rule.
 
 **A7. Principal display names.** A way to show a principal identifier as a person or service:

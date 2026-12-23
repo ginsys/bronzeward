@@ -1816,6 +1816,40 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/IdentityBody'}
         default: {$ref: '#/components/responses/Problem'}
+  /identities:
+    get:
+      operationId: getIdentities
+      tags: [identity]
+      description: >-
+        Every identity a principal row holds, for choosing the one to revoke (persistence and API §9.2, choice §17.88, API
+        revision 50), in identifier order. A revoked identity is listed. A subject with no row is not: a row is created by
+        the subject's first admitted mutating request, by the token tool or by an identity revocation. The read records no
+        act and takes no filter.
+      x-bronzeward-roles: [admin]
+      x-bronzeward-human-only: true
+      parameters:
+      - {$ref: '#/components/parameters/Limit'}
+      - {$ref: '#/components/parameters/Cursor'}
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            Bronzeward-Request-ID: {$ref: '#/components/headers/RequestID'}
+            Bronzeward-Epoch: {$ref: '#/components/headers/Epoch'}
+            Bronzeward-Recovery-Mode: {$ref: '#/components/headers/RecoveryMode'}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/IdentityEntry'}
+                  next: {type: string, description: The cursor of the next page; absent on the last.}
+                additionalProperties: false
+        default: {$ref: '#/components/responses/Problem'}
   /identity-revocations:
     post:
       operationId: postIdentityRevocations
@@ -5107,6 +5141,23 @@ components:
           items: {$ref: '#/components/schemas/IdentityClusterRoles'}
         expiresAt: {type: string, format: date-time}
         epoch: {type: string, description: 'The epoch the read held, as its Bronzeward-Epoch.'}
+      additionalProperties: false
+    IdentityEntry:
+      description: One identity a principal row holds (persistence and API §9.2). A member that does not apply to its kind is
+        null.
+      type: object
+      required: [id, kind, issuer, subject, display, service, responsible, revoked]
+      properties:
+        id: {type: string}
+        kind: {type: string, enum: [human, service]}
+        issuer: {type: [string, 'null'], description: A human's token issuer; null otherwise.}
+        subject: {type: [string, 'null'], description: A human's token subject; null otherwise.}
+        display: {type: [string, 'null'], description: 'A human''s display name, as PrincipalBody''s; the user can usually edit
+            it at the provider, so it does not identify the human.'}
+        service: {type: [string, 'null'], description: The service identity's name; null otherwise.}
+        responsible: {type: [string, 'null'], description: The identifier of a service identity's responsible human; null otherwise.}
+        revoked: {type: boolean, description: 'The row''s revocation flag. False does not say the identity is admitted: auth.deniedSubjects
+            can refuse it.'}
       additionalProperties: false
     IdentityClusterRoles:
       type: object

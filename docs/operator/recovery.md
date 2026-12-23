@@ -25,8 +25,9 @@ nothing in Bronzeward checks them:
 - Keep the OpenBao unseal share apart from every backup. Without it OpenBao stays sealed: `serve`
   still starts and answers reads, but compilation, execution and provider-dependent recovery fail.
 - Before recording any identity revocation, add its subject to `auth.deniedSubjects`, and leave it
-  there: a human by `iss` and `sub`, a service identity by its `identity` and its `name`. A restore
-  can erase the revocation, and a service identity's row with it; it does not rewind the list.
+  there: a human by `iss` and `sub`, a service identity by its `identity` and its `name`
+  (`bronzeward token list` shows both). A restore can erase the revocation, and a service identity's
+  row with it; it does not rewind the list.
 - Take the OpenBao backup no earlier than the database backup it pairs with, and keep the
   credential store's backup matched to them.
 - While a database backup that names a Transit key version may still be restored, keep that
@@ -424,8 +425,10 @@ These actions are on the web:
   page repeats the entry with the same key. After a reload the page cannot repeat it. Read
   `GET /recovery` to see if the entry was recorded.
 - **Exit recovery** stays off until every scope is released. The state `ready` is not released.
-- **Revoke identity** takes the identity, or the issuer and subject, and a reason. It sends only
-  after one press, under a line that names the identity, or the subject and its issuer, as you entered them. A
+- **Revoke identity** takes an identity you choose by name (a person with subject and issuer, a
+  service identity with its responsible person), or the issuer and subject of a person with no
+  record, and a reason. A person who has only read has no record. It sends only after one press,
+  under a line that names the chosen identity, or the subject and its issuer as you entered them. A
   revocation is permanent. It adds no `auth.deniedSubjects`
   entry and it issues no token again.
 
