@@ -79,8 +79,39 @@ func TestTestDSN(t *testing.T) {
 	}
 }
 
+// BW_TEST_PG_TEMPLATE names a database that every new one is copied from, so that a release's tests
+// run on a newer release's schema (persistence-api.md §11 evidence 1). Empty stays empty.
+func TestNamedTemplate(t *testing.T) {
+	tp := NewTemplate(t, func(ctx context.Context, db *sql.DB) error {
+		_, err := db.ExecContext(ctx, `CREATE TABLE named_template (v text)`)
+		return err
+	})
+	t.Cleanup(tp.Drop)
+	t.Setenv("BW_TEST_PG_TEMPLATE", tp.name)
+
+	has := func(db *sql.DB) bool {
+		t.Helper()
+		var ok bool
+		if err := db.QueryRow(`SELECT to_regclass('named_template') IS NOT NULL`).Scan(&ok); err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	if db, _ := New(t); !has(db) {
+		t.Error("New gave a database without the template's table")
+	}
+	built := NewTemplate(t, func(context.Context, *sql.DB) error { return nil })
+	t.Cleanup(built.Drop)
+	if db, _ := built.New(t); !has(db) {
+		t.Error("NewTemplate built on a database without the template's table")
+	}
+	if db, _ := Empty(t); has(db) {
+		t.Error("Empty gave a database with the template's table")
+	}
+}
+
 func TestNewGivesAnEmptyDatabase(t *testing.T) {
-	db, dsn := New(t)
+	db, dsn := Empty(t)
 	var n int
 	if err := db.QueryRow("SELECT count(*) FROM pg_tables WHERE schemaname = 'public'").Scan(&n); err != nil || n != 0 {
 		t.Fatalf("fresh database: %d tables, %v", n, err)
