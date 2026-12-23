@@ -107,7 +107,7 @@ jobs:
       - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4
         with:
           cache_save: ${{ github.ref == 'refs/heads/main' }}
-          install_args: kustomize kubeconform
+          install_args: kustomize kubeconform go flux-operator
       - run: mise run manifests
       - run: mise run manifests:setup
 

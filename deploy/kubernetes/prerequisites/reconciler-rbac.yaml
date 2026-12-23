@@ -1,0 +1,65 @@
+# The account Flux applies the installation as: your Kustomization bronzeward-install, the ResourceSet
+# and every Kustomization it makes name it. It works in this namespace only and reads no Secret.
+# pods and replicasets are read for the health check of the Deployment.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: bronzeward-reconciler
+  namespace: bronzeward
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: bronzeward-reconciler
+  namespace: bronzeward
+rules:
+  - apiGroups: [""]
+    resources: [serviceaccounts, configmaps, services]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [apps]
+    resources: [deployments, statefulsets]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [policy]
+    resources: [poddisruptionbudgets]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [gateway.networking.k8s.io]
+    resources: [httproutes, backendtlspolicies]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [postgresql.cnpg.io]
+    resources: [clusters, scheduledbackups]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [source.toolkit.fluxcd.io]
+    resources: [ocirepositories]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [kustomize.toolkit.fluxcd.io]
+    resources: [kustomizations]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [fluxcd.controlplane.io]
+    resources: [resourcesets]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: bronzeward-reconciler
+  namespace: bronzeward
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: bronzeward-reconciler
+subjects:
+  - kind: ServiceAccount
+    name: bronzeward-reconciler
+    namespace: bronzeward

@@ -17,6 +17,9 @@ revision.
 
 ## Upgrade the server
 
+With the [Kubernetes ResourceSet](kubernetes.md) you change the version in one place; the rules below
+about backups, one release at a time and stops still hold.
+
 Migrations change the schema, only through `migrate`
 ([persistence and API §11](../../spec/persistence-api.md#11-migrations)). `serve` refuses a schema
 that is older than its binary's or no longer admits it.

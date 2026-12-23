@@ -4,7 +4,12 @@ Specification of a general-purpose Kubernetes deployment of Bronzeward
 ([ginsys/bronzeward#1595](https://github.com/ginsys/bronzeward/issues/1595)): plain manifests in a Flux OCI
 artifact, deployed with parameters through a ResourceSet. It is a post-PoC design, not a PoC contract.
 
-**Status: accepted by the owner on 23 December 2026. Not built, and nothing was run on a cluster.** The owner:
+**Status: accepted by the owner on 23 December 2026. Partly built:** the manifests of §3 and §6 and the
+ResourceSet of §5. On a throwaway cluster
+([ginsys/bronzeward#1617](https://github.com/ginsys/bronzeward/pull/1617),
+[ginsys/bronzeward#1624](https://github.com/ginsys/bronzeward/pull/1624)) the database, OpenBao with setup by
+hand and by the Job, the static seal, and Bronzeward with locally built images and without health probes were
+run. The ResourceSet was rendered in tests and has not run on a cluster. The owner:
 "Validate version 9 and start the build. Keep manual OpenBao unlocking as the default and static unlocking as the
 second option. Include a test where manual OpenBao initialization takes longer than the Flux timeout and confirm
 automatic recovery. Installation on kube remains a separate decision."
@@ -381,6 +386,11 @@ certificate Secret also hold private keys, which never reach the pod. `migrate` 
 as `SSL_CERT_FILE`, which replaces the system's default file
 ([Go crypto/x509](https://pkg.go.dev/crypto/x509#SystemCertPool)), and as `PGSSLROOTCERT`. The web container
 mounts `tls.crt` and `tls.key` of `internalTLSSecret`.
+
+**What `database.sslMode` means here.** `PGSSLROOTCERT` is always set, and with a root certificate the driver
+reads `require` as `verify-ca`: it checks the certificate authority too (pgx v5.11.0,
+`pgconn/config.go:945-952`). A database behind a private authority therefore needs `caBundleSecret` with
+`require` as well as with `verify-ca` and `verify-full`.
 
 ### 5.4 How the template works
 

@@ -13,6 +13,9 @@ goreleaser = "2.20.7"
 # mise run manifests: what builds and validates deploy/kubernetes.
 kustomize = "5.8.3"
 kubeconform = "0.8.0"
+# mise run manifests: renders deploy/kubernetes/install/ as the operator's controller does. AGPL-3.0;
+# run as its own process by the tests, neither linked nor shipped.
+flux-operator = "0.65.0"
 
 [tasks.lint]
 description = "actionlint on the workflows, shellcheck on the scripts"
@@ -44,8 +47,8 @@ description = "Fixture tests for scripts/ci/commit-lint.sh, scripts/ci/needs-che
 run = ["bash scripts/test/commit-lint-test.sh", "bash scripts/test/needs-check-test.sh", "bash scripts/test/report-browser-run-test.sh", "bash scripts/test/report-pin-drift-test.sh", "python3 scripts/test/previous-major-pins-test.py","bash scripts/test/browser-tmp-test.sh", "bash scripts/test/browser-artifact-test.sh","bash scripts/test/dev-instance-test.sh", "bash scripts/test/dev-idp-origin-test.sh", "bash scripts/test/dev-idp-native-down-test.sh", "bash scripts/test/native-services-test.sh","bash scripts/test/participant-session-test.sh", "bash scripts/test/scenario-ctl-env-test.sh", "bash scripts/test/s5-cli-test.sh", "node --test scripts/test/collide-scan-test.mjs", "node --test scripts/test/watch-compare-test.mjs","bash scripts/test/compare-sums-test.sh", "python3 scripts/test/render-caddy-test.py", "bash scripts/test/stop-test.sh", "bash scripts/test/run-doc-blocks-test.sh", "bash scripts/test/isolated-run-test.sh", "bash scripts/test/leak-shape-test.sh"]
 
 [tasks.manifests]
-description = "Build every directory of deploy/kubernetes with kustomize and validate it with kubeconform (scripts/ci/manifests-check.sh), and check that planted defects fail it; downloads the pinned CRDs once (needs python3 with PyYAML 6)"
-run = ["bash scripts/ci/manifests-check.sh", "bash scripts/test/manifests-check-test.sh"]
+description = "Build every directory of deploy/kubernetes with kustomize and validate it with kubeconform (scripts/ci/manifests-check.sh), check that planted defects fail it, and render the ResourceSet of deploy/kubernetes/install (internal/resourceset); downloads the pinned CRDs (needs python3 with PyYAML 6)"
+run = ["bash scripts/ci/manifests-check.sh", "bash scripts/test/manifests-check-test.sh", "go vet -tags resourceset ./internal/resourceset/", "go test -tags resourceset ./internal/resourceset/"]
 
 [tasks."manifests:setup"]
 description = "Run deploy/kubernetes' OpenBao setup script against a real OpenBao at the fixture's pin (needs Docker, openssl and python3 with PyYAML 6)"

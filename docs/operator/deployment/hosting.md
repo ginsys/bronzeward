@@ -8,7 +8,8 @@ header, and the API never accepts a cookie. The reference terminator is Caddy, a
 `CADDY_IMAGE` in [`packaging/versions.env`](../../../packaging/versions.env), pinned by digest.
 
 Host names on this page are synthetic: `bronzeward.example.com` for the site and
-`idp.example.com` for the identity provider.
+`idp.example.com` for the identity provider. On Kubernetes, the
+[ResourceSet](kubernetes.md) arranges this inside the pod and its route.
 
 ## The web archive
 

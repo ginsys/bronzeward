@@ -137,6 +137,14 @@ with tempfile.TemporaryDirectory() as work:
                     'http://127.0.0.1:28080', 'https://github.com/ginsys/bronzeward/releases', 'https://$HOST/x',
                     'https://${HOST}/x', 'https://{$BW_SITE_ADDRESS}/x', 'https://user@idp.example.com/'):
         passes(f'allowed {allowed}', OPERATOR, f'\n`{allowed}`\n')
+    # The project's published artifact and signer identity, which the install page has the reader copy.
+    for allowed in ('oci://ghcr.io/ginsys/bronzeward/deploy', r'^https://github\.com/ginsys/bronzeward/x$',
+                    r'^https://token\.actions\.githubusercontent\.com$'):
+        passes(f'allowed {allowed}', OPERATOR, f'\n`{allowed}`\n')
+    for refused in ('oci://ghcr.io/someone/bronzeward/deploy', 'oci://ghcr.io/ginsys/bronzeward-fork/deploy',
+                    r'^https://github\.com/ginsys/bronzeward-fork/x$',
+                    r'^https://token\.actions\.githubusercontent\.com\.corp\.test$'):
+        fails(f'refused {refused}', OPERATOR, f'\n`{refused}`\n', HOST)
     fails('another project on GitHub', OPERATOR, '\n`https://github.com/ginsys/bronzeward-fork/`\n', HOST)
     fails('look-alike domain', OPERATOR, '\n`https://example.com.corp.test/`\n', HOST)
     fails('a host only prefixed by a placeholder', OPERATOR, '\n`https://$HOST.corp.test/`\n', HOST)

@@ -164,7 +164,14 @@ HOSTS = (
 # A shell or Caddy environment placeholder in host position names no host.
 PLACEHOLDER = re.compile(r'\$\w+|\$\{\w+\}|\{\$\w+\}')
 ALLOWED_DOMAINS = ('example.invalid', 'example.com', 'localhost')
-PROJECT_URL = 'https://github.com/ginsys/bronzeward/'
+# The project's own public addresses: its repository, its published deployment artifact and the signer
+# identity a reader copies to check that artifact, whose two forms are regular expressions.
+PROJECT_URLS = (
+    'https://github.com/ginsys/bronzeward/',
+    'oci://ghcr.io/ginsys/bronzeward/',
+    r'https://github\.com/ginsys/bronzeward/',
+    r'https://token\.actions\.githubusercontent\.com$',
+)
 # Known synthetic development values, each allowed by exact value: the walkthrough's registry
 # patches, the fixture's Talos nodes (fixtures/versions.env:45-46) and its issuer on the Compose
 # network (fixtures/compose.yaml:133).
@@ -180,7 +187,7 @@ def disallowed_hosts(text):
             host = match.group(1)
             if not host or PLACEHOLDER.fullmatch(host):
                 continue
-            if pattern is HOSTS[0] and text.startswith(PROJECT_URL, match.start()):
+            if pattern is HOSTS[0] and text.startswith(PROJECT_URLS, match.start()):
                 continue
             host = host.lower().rstrip('.')
             if host == '127.0.0.1' or host in SYNTHETIC_HOSTS:
