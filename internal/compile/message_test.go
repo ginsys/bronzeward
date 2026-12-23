@@ -146,6 +146,16 @@ func TestRedactMessage(t *testing.T) {
 			t.Errorf("overlapping copies: %q, %s", got, outcome)
 		}
 	})
+	t.Run("copy of a value of short lines", func(t *testing.T) {
+		// Lines this short mark no quote, so only the whole value is found: in a message both
+		// passes print alike, as of a restored secret, it is what keeps the value out.
+		o := newRedactor([]Source{{Values: map[string]provider.Value{"app/multi": value(t, provider.KindString, "ab\ncd\nef")}}})
+		const msg = "key ab\ncd\nef is short"
+		if got, outcome := redactMessage("validation", msg, msg, nil, false, o); outcome != messageVerbatim ||
+			got != "key "+valueToken+" is short" {
+			t.Errorf("a multi-line copy: %q, %s", got, outcome)
+		}
+	})
 	t.Run("copies of one value overlapping each other", func(t *testing.T) {
 		// "abababab" starts at 0 and 2 of "ababababab"; matching only copies that do not overlap
 		// would leave the last "ab" shown.

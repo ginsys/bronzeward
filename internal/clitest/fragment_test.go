@@ -640,8 +640,14 @@ func TestGeneratedBase64(t *testing.T) {
 // provenance.
 var secretRefs = regexp.MustCompile(`\bs-[a-z2-7]{26}\b`)
 
+// machineryPatch is the patch number of the machinery a validation names. It is the build's, so a
+// patch update moves it in every journey with no change of behaviour; the tests of the version
+// itself are TestMachineryVersion and internal/api's pipeline_build_test.go.
+var machineryPatch = regexp.MustCompile(`(machinery v1\.14\.)\d+`)
+
 // keepJourney keeps a scripted journey's output in testdata/journeys/<name>.txt, identifiers
-// replaced by their prefix and dir's paths by their file name, or with -update rewrites it.
+// replaced by their prefix, the machinery's patch number by <patch> and dir's paths by their file
+// name, or with -update rewrites it.
 func keepJourney(t *testing.T, name, out, dir string) {
 	t.Helper()
 	// The steps are separated by a blank line; the file ends with the last step's exit line.
@@ -659,6 +665,7 @@ func keepJourney(t *testing.T, name, out, dir string) {
 	kept = strings.ReplaceAll(kept, dir+string(filepath.Separator), "")
 	kept = maskGenerated(kept)
 	kept = secretRefs.ReplaceAllString(kept, "s-…")
+	kept = machineryPatch.ReplaceAllString(kept, "${1}<patch>")
 	path := filepath.Join("testdata", "journeys", name+".txt")
 	if *update {
 		if err := os.WriteFile(path, []byte(kept), 0o644); err != nil {
