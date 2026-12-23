@@ -120,7 +120,11 @@ kubectl -n bronzeward apply -k deploy/kubernetes/options/openbao
 kubectl -n bronzeward wait --for=create pod/bronzeward-openbao-0 --timeout=5m
 kubectl -n bronzeward wait --for=jsonpath='{.status.phase}'=Running pod/bronzeward-openbao-0 --timeout=5m
 kubectl -n bronzeward exec -it bronzeward-openbao-0 -- sh
-# inside the pod:
+```
+
+Inside the pod:
+
+```sh
 bao operator init -key-shares=1 -key-threshold=1   # store the unseal key and root token elsewhere
 bao operator unseal                                # asks for the unseal key
 ```
@@ -201,7 +205,11 @@ asks for a token.
    kubectl -n bronzeward wait --for=create pod/bronzeward-openbao-0 --timeout=5m
    kubectl -n bronzeward wait --for=jsonpath='{.status.phase}'=Running pod/bronzeward-openbao-0 --timeout=5m
    kubectl -n bronzeward exec -it bronzeward-openbao-0 -- sh
-   # inside the pod:
+   ```
+
+   Inside the pod:
+
+   ```sh
    bao operator unseal
    ```
 

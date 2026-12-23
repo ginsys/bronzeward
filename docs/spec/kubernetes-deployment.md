@@ -684,7 +684,11 @@ With `setup: manual` (and unsealing by hand, the default):
 
 ```sh
 kubectl -n bronzeward exec -it bronzeward-openbao-0 -- sh
-# inside the pod:
+```
+
+Inside the pod:
+
+```sh
 bao operator init -key-shares=1 -key-threshold=1   # store the unseal key and root token elsewhere
 bao operator unseal                                # asks for the unseal key; again after every restart
 ```
