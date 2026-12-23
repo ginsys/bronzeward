@@ -74,7 +74,7 @@ func (b *bao) serve(w http.ResponseWriter, r *http.Request) {
 			b.t.Errorf("login body: %v", err)
 		}
 		if r.Method != http.MethodPost || r.Header.Get("X-Vault-Token") != "" {
-			b.t.Errorf("login: %s with token header %q", r.Method, r.Header.Get("X-Vault-Token"))
+			b.t.Errorf("login: %s, carrying a token header: %v", r.Method, r.Header.Get("X-Vault-Token") != "")
 		}
 		b.logins = append(b.logins, in)
 		b.loginNs = append(b.loginNs, r.Header.Get("X-Vault-Namespace"))
@@ -178,7 +178,7 @@ func TestSignInRequest(t *testing.T) {
 		t.Fatalf("%d sign-ins and %d calls, want 1 and 2", logins, calls)
 	}
 	if got := b.logins[0]; got["role"] != testRole || got["jwt"] != testPodToken || len(got) != 2 {
-		t.Fatalf("login body %v", got)
+		t.Fatalf("the login body does not hold exactly the role and the pod token: %d fields", len(got))
 	}
 	if b.loginNs[0] != "team/bw" {
 		t.Fatalf("login namespace %q", b.loginNs[0])
@@ -236,7 +236,7 @@ func TestRefusedCreateIsRepeated(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(b.calls) != 2 || string(b.calls[0].body) != `{"options":{"cas":0}}` || string(b.calls[1].body) != string(b.calls[0].body) {
-		t.Fatalf("calls %v", b.calls)
+		t.Fatalf("%d calls, or the repeat's body differs", len(b.calls))
 	}
 }
 
@@ -310,7 +310,7 @@ func TestFailedSignInClasses(t *testing.T) {
 					t.Fatalf("%v, want %v", err, c.kind)
 				}
 				if strings.Contains(err.Error(), testPodToken) || strings.Contains(err.Error(), "server text") {
-					t.Fatalf("the error quotes a token or server text: %v", err)
+					t.Fatal("the error quotes a token or server text")
 				}
 			}
 			if _, calls := b.counts(); calls != 0 {
@@ -318,7 +318,7 @@ func TestFailedSignInClasses(t *testing.T) {
 			}
 			// Two failures of one outcome are one line.
 			if got := log.all(); len(got) != 1 || !strings.HasSuffix(got[0], c.class) || strings.Contains(got[0], testPodToken) {
-				t.Fatalf("log %q, want one line ending %q", got, c.class)
+				t.Fatalf("%d log lines, want one ending %q with no token", len(got), c.class)
 			}
 		})
 	}
@@ -344,7 +344,7 @@ func TestRefusedCallWithoutANewToken(t *testing.T) {
 	}{
 		{400, ErrDenied, classify.Answer{Status: 403}},
 		{503, ErrUnavailable, classify.Answer{Status: 503}},
-		{500, ErrUnavailable, classify.Answer{Unreachable: true}},
+		{500, ErrUnavailable, classify.Answer{Status: 503}},
 	} {
 		b := newBao(t, accept())
 		s, _ := newTestSignIn(t, b.srv.URL, "", podFile(t, testPodToken))
@@ -480,7 +480,7 @@ func TestPodTokenThroughSymlinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	if b.logins[0]["jwt"] != "first.pod.token" || b.logins[1]["jwt"] != "second.pod.token" {
-		t.Fatalf("logins %v", b.logins)
+		t.Fatal("the two sign-ins did not send the file's two tokens in turn")
 	}
 }
 
@@ -497,7 +497,7 @@ func TestPodTokenFileRefusals(t *testing.T) {
 	for name, path := range cases {
 		_, err := NewSignIn(SignInConfig{Address: "http://127.0.0.1:1", Mount: "kubernetes", Role: testRole, TokenFile: path, Identity: "compiler", Logf: t.Logf})
 		if err == nil || !strings.Contains(err.Error(), "pod token file") || strings.Contains(err.Error(), testPodToken) {
-			t.Errorf("%s: %v", name, err)
+			t.Errorf("%s: no error naming the pod token file, or one that quotes it", name)
 		}
 	}
 }
@@ -556,7 +556,7 @@ func TestSignInKeepsTokensOutOfLogsAndErrors(t *testing.T) {
 		t.Fatalf("only %d texts to scan: %q", len(seen), seen)
 	}
 	if leaks(seen) {
-		t.Fatalf("a token is in %q", seen)
+		t.Fatalf("a token is in one of %d log lines, errors and printed structs", len(seen))
 	}
 	if !leaks(append(seen, "planted "+testPodToken)) || !leaks(append(seen, "planted tok-1")) {
 		t.Fatal("the scan does not find a planted token")

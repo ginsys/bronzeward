@@ -101,6 +101,7 @@ execution:
 #   #   tokenFile: /var/run/secrets/bronzeward-openbao/token
 #   #   roles: {ingestion: bw-ingestion, compiler: bw-compiler, metadata: bw-metadata, executor: bw-executor,
 #   #     signer: bw-signer, presence: bw-presence, orphanReport: bw-orphan-report}
+#   # There an identity named above as holding a token in an optional file is absent without its role.
 # Required with provider, refused without it: the staging claims' timers (compilation.md §3.2
 # requires only heartbeat < lease < absoluteExpiry; the values are open) and this instance's
 # name, which starts the owner identity of its claims. Publish jobs run under the same heartbeat

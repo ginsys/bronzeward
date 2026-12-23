@@ -76,6 +76,10 @@ func dial(addr, namespace string) (*client, error) {
 	c := &client{base: u.Scheme + "://" + u.Host, ns: namespace, proxy: http.ProxyFromEnvironment}
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.Proxy = c.proxyFor
+	// One connection for each request. On a kept one net/http sends an idempotent request again
+	// when the connection drops, though only a refusal repeats a call (compilation.md §1.1), and
+	// writes what the server sends beyond its answer, which may echo a token, to the process log.
+	t.DisableKeepAlives = true
 	c.http = &http.Client{
 		Timeout:   requestTimeout,
 		Transport: t,
@@ -173,25 +177,29 @@ func (c *client) exchange(ctx context.Context, method, path string, body []byte,
 // send is exchange with the client's credential. A 403 may be a token that expired or was revoked
 // (compilation.md §16.49), so the credential is renewed and the same request sent once more; OpenBao
 // did nothing for a 403, so that is safe for a write. A renewal that fails returns its error with
-// the refused answer.
+// the refused answer. A 403 is the answer even when its body could not be read.
 func (c *client) send(ctx context.Context, method, path string, body []byte) (answer, error) {
 	tok, err := c.cred.current(ctx)
 	if err != nil {
 		return answer{}, err
 	}
+	sent := time.Now()
 	a, err := c.exchange(ctx, method, path, body, tok)
 	if a.status != http.StatusForbidden {
 		return a, err
 	}
 	s, ok := c.cred.(*SignIn)
 	if !ok {
-		return a, err
+		return a, nil
 	}
-	next, err := s.renew(ctx, tok)
+	next, err := s.renew(ctx, tok, sent)
 	if err != nil {
 		return a, err
 	}
-	return c.exchange(ctx, method, path, body, next)
+	if a, err = c.exchange(ctx, method, path, body, next); a.status == http.StatusForbidden {
+		return a, nil
+	}
+	return a, err
 }
 
 // do sends body (JSON, or nil) and returns a 2xx response. create marks a KV create, the one

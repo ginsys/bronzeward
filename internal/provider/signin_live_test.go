@@ -6,7 +6,11 @@ package provider
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -250,5 +254,89 @@ func TestLivePodSignInInANamespace(t *testing.T) {
 	}
 	if _, err := comp.EncryptArtifact(t.Context(), []byte("synthetic")); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The pod token as the kubelet publishes it, behind symlinks with mode 0644, signs in, and neither
+// it nor the OpenBao token reaches a log line or an error, however the sign-in and the call end. The
+// scan is shown to find a planted one.
+func TestLivePodSignInThroughSymlinksKeepsTokensOut(t *testing.T) {
+	b := live(t)
+	a := b.PodAuth()
+	p := b.Proxy(t)
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "..data_1"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	pod := a.Token(baotest.Bronzeward)
+	file := filepath.Join(dir, "..data_1", "token")
+	if err := os.WriteFile(file, []byte(pod), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(file, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for link, to := range map[string]string{"..data": "..data_1", "token": "..data/token"} {
+		if err := os.Symlink(to, filepath.Join(dir, link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	log := &signLog{}
+	s, err := NewSignIn(SignInConfig{Address: p.Addr, Mount: a.Mount, Role: a.Role("report", "1h", "bw-orphan-report"),
+		TokenFile: filepath.Join(dir, "token"), Identity: "orphanReport", Logf: log.logf})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep := reportWith(t, p.Addr, s)
+	comp, err := NewCompiler(p.Addr, "", s, "bw-artifact")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var seen []string
+	note := func(err error) {
+		if err != nil {
+			seen = append(seen, err.Error(), fmt.Sprintf("%+v %#v", err, err))
+		}
+	}
+	if _, err := rep.Clusters(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	token := held(s)
+	_, err = comp.EncryptArtifact(t.Context(), []byte("synthetic"))
+	if !errors.Is(err, ErrDenied) {
+		t.Fatalf("%v, want ErrDenied", err)
+	}
+	note(err)
+	second := held(s)
+	p.Seal(true)
+	_, err = rep.Clusters(t.Context())
+	if err == nil {
+		t.Fatal("a call to a sealed provider answered")
+	}
+	note(err)
+	seen = append(seen, log.all()...)
+	s.mu.Lock()
+	seen = append(seen, fmt.Sprintf("%v %+v %#v", s, s, s))
+	s.mu.Unlock()
+	secrets := []string{pod, token, second}
+	leaks := func(texts []string) bool {
+		all := strings.Join(texts, "\n")
+		for _, secret := range secrets {
+			if strings.Contains(all, secret) {
+				return true
+			}
+		}
+		return false
+	}
+	if len(seen) < 5 || token == "" || second == "" {
+		t.Fatalf("only %d texts to scan, or no token was held", len(seen))
+	}
+	if leaks(seen) {
+		t.Fatalf("a token is in one of %d log lines, errors and printed structs", len(seen))
+	}
+	for _, secret := range secrets {
+		if !leaks(append(seen, "planted "+secret)) {
+			t.Fatal("the scan does not find a planted token")
+		}
 	}
 }

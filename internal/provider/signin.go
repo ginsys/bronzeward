@@ -44,6 +44,9 @@ type SignIn struct {
 	flight   *flight // the sign-in under way, shared by every caller that needs it
 	signedIn bool
 	last     outcome
+	// failure is the last sign-in that failed and failedAt when it did.
+	failure  error
+	failedAt time.Time
 }
 
 type flight struct {
@@ -110,13 +113,18 @@ func (s *SignIn) current(ctx context.Context) (Token, error) {
 	return s.join(ctx)
 }
 
-// renew is the token to repeat a call with after OpenBao refused refused: the one that has already
-// replaced it, or a new sign-in's, which concurrent callers share.
-func (s *SignIn) renew(ctx context.Context, refused Token) (Token, error) {
+// renew is the token to repeat a call with after OpenBao refused refused, which the call sent at
+// sent: the one that has already replaced it, or a new sign-in's, which concurrent callers share. A
+// sign-in that failed while the call was on its way is the call's too.
+func (s *SignIn) renew(ctx context.Context, refused Token, sent time.Time) (Token, error) {
 	s.mu.Lock()
 	if tok := s.tok; tok.p != refused.p {
 		s.mu.Unlock()
 		return tok, nil
+	}
+	if s.flight == nil && s.failedAt.After(sent) {
+		defer s.mu.Unlock()
+		return Token{}, s.failure
 	}
 	return s.join(ctx)
 }
@@ -153,6 +161,9 @@ func (s *SignIn) run(ctx context.Context, f *flight) {
 	default:
 		o.class = "unavailable"
 	}
+	if err != nil {
+		s.failure, s.failedAt = err, time.Now()
+	}
 	if o != s.last {
 		s.last = o
 		s.cfg.Logf("openbao sign-in: identity=%s role=%s mount=%s status=%d class=%s", s.cfg.Identity, s.cfg.Role, s.cfg.Mount, o.status, o.class)
@@ -188,11 +199,10 @@ func (s *SignIn) login(ctx context.Context) (Token, int, error) {
 	}
 	a, err := s.c.exchange(ctx, http.MethodPost, s.path(), body, Token{})
 	switch {
-	case err != nil:
-		return Token{}, a.status, s.failed(a.status, ErrUnavailable, nil)
+	// A refusal is one whatever became of its body.
 	case a.status == http.StatusBadRequest || a.status == http.StatusForbidden:
 		return Token{}, a.status, s.failed(a.status, ErrDenied, nil)
-	case a.status != http.StatusOK:
+	case err != nil || a.status != http.StatusOK || len(a.body) > maxResponse:
 		return Token{}, a.status, s.failed(a.status, ErrUnavailable, nil)
 	}
 	var out struct {
