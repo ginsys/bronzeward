@@ -59,7 +59,7 @@ repository's two configuration files. It needs Docker, `openssl` and `python3` w
 bash docs/design/research/evidence/20261223-openbao-static-seal/probe.sh
 ```
 
-It also shows that a token revoked after the snapshot works again. On this change it reported 17 cases
+It also shows that a token revoked after the snapshot works again. On this change it reported 18 cases
 passed, none failed. It does not run the pod's manifests; the live run
 above did.
 
