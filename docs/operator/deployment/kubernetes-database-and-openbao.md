@@ -52,6 +52,7 @@ patches:
         template:
           spec:
             initContainers:
+              - name: prepare
               - name: migrate
                 env:
                   - name: PGPASSWORD
@@ -62,6 +63,9 @@ patches:
                   - name: PGPASSWORD
                     valueFrom: {secretKeyRef: {name: bronzeward-db-app, key: password}}
 ```
+
+Keep `prepare` in any patch of the init containers, first: kustomize moves the containers a patch names to
+the front, and `migrate` fails when it runs before `prepare`.
 
 There is one instance and no disruption budget: draining its node stops the database for that time.
 **Deleting the Cluster deletes its volume and every record.**
