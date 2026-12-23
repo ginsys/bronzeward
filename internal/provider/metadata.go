@@ -49,18 +49,20 @@ func (m *Metadata) Transit(ctx context.Context, key string) (classify.Answer, er
 // unreadable. A redirect is not followed (newClient).
 //
 // A call the identity has no token for takes its sign-in's class (compilation.md §1.1): denied is a
-// 403, a sealed provider's 503 stays one, and anything else is Unreachable.
+// 403, and every other failed sign-in is a 503, which reads as unavailable.
 func (c *client) get(ctx context.Context, path string) classify.Answer {
 	a, err := c.send(ctx, http.MethodGet, path, nil)
 	var failed *signInError
 	switch {
-	case errors.As(err, &failed) && errors.Is(err, ErrDenied):
+	case !errors.As(err, &failed):
+		if err != nil {
+			return classify.Answer{Unreachable: true}
+		}
+	case errors.Is(err, ErrDenied):
 		// The refused answer, when the call got one, keeps its Date.
 		a.status = http.StatusForbidden
-	case errors.As(err, &failed) && failed.status == http.StatusServiceUnavailable:
-		return classify.Answer{Status: failed.status}
-	case err != nil:
-		return classify.Answer{Unreachable: true}
+	default:
+		return classify.Answer{Status: http.StatusServiceUnavailable}
 	}
 	if len(a.body) > maxResponse {
 		a.body = nil

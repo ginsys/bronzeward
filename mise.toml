@@ -339,6 +339,11 @@ for _ in $(seq 30); do
     }
   elif [ -n "$(docker ps -q --filter "name=^$c\$" --filter status=running)" ] &&
     docker exec "$c" bao status -address=http://127.0.0.1:8200 >/dev/null 2>&1; then
+    # A container started before the pod sign-in tests cannot reach the test process.
+    docker exec "$c" grep -q host.docker.internal /etc/hosts || {
+      echo "dev-bao: $c has no host.docker.internal: remove it (mise run dev-down, which stops dev-db and dev-idp too) and run this again" >&2
+      exit 1
+    }
     echo "$BW_DEV_BAO_ADDR"
     exit 0
   fi

@@ -170,7 +170,8 @@ provider:
 `*TokenFile` is a configuration error. `tokenFile` is required, an absolute
 path. The `ingestion`, `compiler`, `metadata` and `executor` roles are required.
 An identity whose optional role is absent is absent, as one with no token file
-is. Role names are distinct.
+is. Role names are printable ASCII without spaces and distinct whatever their
+case, as OpenBao reads them.
 
 **The pod token.** A ServiceAccount token projected for OpenBao's audience,
 valid 600 s and renewed by the kubelet. Its audience and lifetime are settings
@@ -3804,7 +3805,7 @@ in place as
 | Clause | Design | Evidence |
 | --- | --- | --- |
 | §1 identities | §7.7, §13.1, §13.2 | [PC §2](../design/research/20260924-provider-capability-comparison.md#2-candidates-and-identities), [PC §4.1](../design/research/20260924-provider-capability-comparison.md#41-permissions) |
-| §1.1 signing in to OpenBao | §7.7, §13.2 | none: choices §16.48 to §16.50; status codes of a refused, expired or revoked token and of a sealed OpenBao, and the role fields, were read on a development-mode OpenBao 2.6.1, not from a test of this repository |
+| §1.1 signing in to OpenBao | §7.7, §13.2 | choices §16.48 to §16.50; the tests of `internal/provider` sign in against a development-mode OpenBao (live cases) and a stand-in server; readiness is not built |
 | §2.1 typed boundary | §7.1 | [E1 §6](../design/research/20260922-secret-ingress-extraction-before-persistence.md#6-what-this-decides), [E1 §8](../design/research/20260922-secret-ingress-extraction-before-persistence.md#8-recommendation) item 2 |
 | §2.2 addressing | §7.1 | [E1 §7](../design/research/20260922-secret-ingress-extraction-before-persistence.md#7-limits); E1 §8 item 5 |
 | §2.3 pipeline, orphans | §7.1, §7.4, §7.8 | [E1 §4](../design/research/20260922-secret-ingress-extraction-before-persistence.md#4-expected-and-observed) (4.2, 4.4, 4.6); [DB §4.7](../design/research/20260924-database-semantics.md#47-s7-restored-state), [DB §9](../design/research/20260924-database-semantics.md#9-hand-off) |

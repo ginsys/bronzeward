@@ -520,8 +520,12 @@ func (k *KubernetesAuth) validate() error {
 			}
 			return fmt.Errorf("config: provider.kubernetesAuth.roles.%s is required", f.field)
 		}
+		if strings.ContainsFunc(f.name, func(r rune) bool { return r <= ' ' || r > '~' }) {
+			return fmt.Errorf("config: provider.kubernetesAuth.roles.%s must be printable ASCII without spaces", f.field)
+		}
+		// OpenBao reads a role's name without its case.
 		for _, o := range roles[:i] {
-			if o.name == f.name {
+			if strings.EqualFold(o.name, f.name) {
 				return fmt.Errorf("config: provider.kubernetesAuth.roles.%s and provider.kubernetesAuth.roles.%s name the same role; each identity has its own", o.field, f.field)
 			}
 		}
