@@ -805,6 +805,25 @@ Built in both clients; item 2's rule over every other enumeration was not traced
 5. Each client prints its own version and the server's, with its API revision, in
    `bronzewardctl version` and in the web footer; the server's as "unknown" while the read is
    refused. (Built: CLI `cmd/bronzewardctl/commands.go:196-220`; web client `web/src/shell.tsx:203-210`.)
+6. While an update without a stop runs, servers of two releases answer behind one endpoint, and a
+   browser can load the console from one and reach the other
+   ([persistence and API §11](persistence-api.md#11-migrations) rule 9). From the release that
+   rule 6 there names:
+   1. A release's server serves every route and request field the previous release's clients use.
+      Its own clients declare a minimum API revision (item 3) no higher than the revision the
+      previous release serves, and send or read anything newer only after the gate of item 1. This
+      replaces item 3's present practice, by which a client needs a server of its own version. A
+      newer server's answer to an older client is already covered by items 1 to 4.
+   2. A gated request can pass the gate on one server and reach the other. The older server refuses
+      an unknown field or route and changes nothing; the client shows the refusal and the person
+      repeats the act.
+   3. Each release's web files include the previous release's hashed assets, so a page that is
+      already open can load them from a newer server. A path under `assets/` that has no file
+      answers `404`, never `index.html`.
+   4. A page that fails to load one of its own files reloads. A load during the update can show
+      this as one extra reload. No gateway session affinity is required.
+
+   **Not built** ([ginsys/bronzeward#1598](https://github.com/ginsys/bronzeward/issues/1598)).
 
 ## 8. Request handling
 

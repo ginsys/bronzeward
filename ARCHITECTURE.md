@@ -91,7 +91,7 @@ A file named without a directory is in `internal/api`.
 | What crosses | Defined in |
 | --- | --- |
 | The HTTP API, for the command line and the console. It carries a revision, `apiRevision` in `internal/api/server.go`, and the command line refuses a server below `MinRevision` in `internal/client/client.go` | `api/openapi.yaml` |
-| The database. Bronzeward is unreleased: until a first release the schema is this one migration, edited in place, and a database made by an earlier version of it is refused at startup and recreated | `internal/migrate/migrations/0001_schema.sql` |
+| The database. Bronzeward is unreleased: until a first published release, pre-release or not, the schema is this one migration, edited in place, and a database made by an earlier version of it is refused at startup and recreated | `internal/migrate/migrations/0001_schema.sql` |
 | The secret provider (OpenBao) | `internal/provider` |
 | The identity provider (OIDC) | `internal/auth` |
 | The Talos API | `internal/talos` |
