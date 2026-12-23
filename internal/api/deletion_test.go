@@ -276,6 +276,7 @@ func fullCluster(t *testing.T, e *env, frg, frv string) *commitEnv {
 // second cluster's and the library's rows are unchanged by a full data dump, and the deletion record
 // and its act exist. The record coverage is the control: every table a deletion removes from holds
 // a row of the deleted cluster before it, so a new table fails here until it is deleted or listed.
+// On a newer release's schema that control is left out: this binary knows no row for its tables.
 func TestClusterDeletion(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, options{})
@@ -287,7 +288,7 @@ func TestClusterDeletion(t *testing.T) {
 	p := fullCluster(t, e, frg, frv)
 	full := dumped(t, db)
 	for _, table := range tablesOf(t, db) {
-		if !slices.Contains(neverDeleted, table) && !slices.Contains(added(before, full), table) {
+		if !dbtest.FromTemplate() && !slices.Contains(neverDeleted, table) && !slices.Contains(added(before, full), table) {
 			t.Errorf("the deleted cluster has no %s record: the test proves nothing about it", table)
 		}
 	}

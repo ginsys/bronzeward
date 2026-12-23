@@ -182,7 +182,7 @@ func TestTokenCommandUnprintedTokenFails(t *testing.T) {
 }
 
 func TestTokenCommandRefusesAnUnmigratedDatabase(t *testing.T) {
-	_, dsn := dbtest.New(t)
+	_, dsn := dbtest.Empty(t)
 	err := runToken([]string{"list", "-config", configFile(t, dsn)}, io.Discard, io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "run bronzeward migrate") {
 		t.Fatalf("token list on an unmigrated database: %v", err)

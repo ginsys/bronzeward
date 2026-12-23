@@ -35,6 +35,10 @@ func New(t testing.TB) (*sql.DB, string) {
 	return fresh(t, os.Getenv(templateEnv))
 }
 
+// FromTemplate reports whether New copies the database BW_TEST_PG_TEMPLATE names, whose schema may
+// hold more than this tree's migrations make.
+func FromTemplate() bool { return os.Getenv(templateEnv) != "" }
+
 // Empty is New for a test that needs a database with no schema, whatever BW_TEST_PG_TEMPLATE says.
 func Empty(t testing.TB) (*sql.DB, string) {
 	t.Helper()
