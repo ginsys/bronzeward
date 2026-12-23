@@ -71,7 +71,7 @@ description = "Build the two container images from dist/'s archives (mise run pa
 run = """
 : "${BW_VERSION:?set BW_VERSION, e.g. v0.0.0-dev}"
 out=${BW_IMAGES_DIR:-build/images}
-IMAGES_LOAD=1 bash scripts/release/images.sh dist "$out" || exit 1
+IMAGES_PUSH=0 IMAGES_LOAD=1 bash scripts/release/images.sh dist "$out" || exit 1
 python3 scripts/test/images-test.py "$out" dist
 """
 

@@ -68,5 +68,6 @@ jobs:
         with:
           name: release-images
           path: out/images.txt
-          retention-days: 14
+          # As long as GitHub allows a failed publish job to be run again.
+          retention-days: 30
           if-no-files-found: error

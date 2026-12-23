@@ -30,9 +30,7 @@ export SOURCE_DATE_EPOCH
 
 context=$(mktemp -d)
 builder=bw-images-$$
-container=
 cleanup() {
-	[ -z "$container" ] || docker rm "$container" >/dev/null || true
 	docker buildx rm "$builder" >/dev/null 2>&1 || true
 	rm -rf "$context"
 }
@@ -50,15 +48,6 @@ mkdir -p "$context/web"
 cp -R "$web/dist" "$web/LICENSE" "$context/web/"
 python3 scripts/release/render-caddy.py --pod "$web/headers.json" >"$context/web/Caddyfile"
 cp packaging/web-entrypoint.sh "$context/web/"
-# The web image also redistributes Caddy, so its notices add the modules of that binary.
-container=$(docker create --platform linux/amd64 "$caddy")
-docker cp "$container:/usr/bin/caddy" "$context/caddy"
-{
-	cat "$web/THIRD_PARTY_NOTICES.txt"
-	bash scripts/release/notices.sh --binary "$context/caddy"
-} >"$context/web/THIRD_PARTY_NOTICES.txt"
-rm "$context/caddy"
-
 docker buildx create --name "$builder" --driver docker-container --driver-opt "image=$buildkit" >/dev/null
 
 build() { # <target> <docker buildx build options>...
@@ -73,6 +62,14 @@ build() { # <target> <docker buildx build options>...
 		--label "org.opencontainers.image.licenses=Apache-2.0" \
 		"$@" "$context"
 }
+
+# The web image also redistributes Caddy, so its notices add the modules of both platforms' binaries.
+build caddy-binary --platform linux/amd64,linux/arm64 --output "type=local,dest=$context/caddy"
+{
+	cat "$web/THIRD_PARTY_NOTICES.txt"
+	bash scripts/release/notices.sh --binary "$context/caddy/linux_amd64/caddy" "$context/caddy/linux_arm64/caddy"
+} >"$context/web/THIRD_PARTY_NOTICES.txt"
+rm -rf "$context/caddy"
 
 : >"$out/images.txt"
 for target in server web; do

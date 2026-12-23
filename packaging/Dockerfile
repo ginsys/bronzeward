@@ -19,6 +19,10 @@ FROM --platform=$BUILDPLATFORM ${CADDY_IMAGE} AS caddy-plain
 COPY --from=caddy /usr/bin/caddy /tmp/caddy
 RUN cp /tmp/caddy /caddy
 
+# Each platform's Caddy binary, from which images.sh writes the web image's notices.
+FROM scratch AS caddy-binary
+COPY --from=caddy /usr/bin/caddy /caddy
+
 # bronzeward-web: Caddy, the console's files and the pod's configuration.
 FROM ${CADDY_IMAGE} AS web
 COPY --from=caddy-plain /caddy /usr/bin/caddy
