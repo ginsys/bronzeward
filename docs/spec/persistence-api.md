@@ -2817,10 +2817,11 @@ automatic takeover set `idle_in_transaction_session_timeout` to one heartbeat
 for their transaction, so that the database releases the locks of a process
 paused or cut off between two statements. A renewal that finds its row lapsed
 discards what the loop has seen and refuses a takeover that has not yet passed
-the test below. A renewal that finds no row, as a database restored under a
-running process leaves it, writes the row again and counts as one that found it
-lapsed. A registration is never deleted (choice §17.9), and grants no
-authority: every issuance of ownership still compares the epoch.
+the test below. A renewal that finds no row writes it again and counts as one
+that found it lapsed: only a database restored under a running process leaves
+it so, which execution and recovery §7.3 step 1 forbids. A registration is
+never deleted (choice §17.9), and grants no authority: every issuance of
+ownership still compares the epoch.
 
 An **automatic** takeover is the takeover above, with a test in the same
 transaction. For each other owner it finds lapsed, the loop keeps the expiry it
@@ -2841,7 +2842,8 @@ the write (rule 2): a renewal cannot commit between the test and the `UPDATE`,
 and one that committed first refuses the takeover. A takeover `admin` requests,
 and recovery-mode entry's, test no registration. An absent row cannot be
 locked, and need not be: an owner without one never registered (execution and
-recovery §3.4). The transition entry's reason is `owner-lapsed`.
+recovery §3.4), unless the database was restored under it, which §7.3 step 1 of
+that document forbids. The transition entry's reason is `owner-lapsed`.
 
 **Drift claim** (execution and recovery choice §10.36; accepted, not yet
 implemented). Before a drift observation the loop claims the machine:

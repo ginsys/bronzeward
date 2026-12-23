@@ -127,8 +127,9 @@ func (a *API) executorPass(ctx context.Context, st *executorState) bool {
 	if a.o.takeoversRead != nil {
 		a.o.takeoversRead()
 	}
-	// A takeover that failed short of a refusal is retried after the lease. It read the
-	// registrations, so what was seen is discarded and the rest waits for a fresh sight (§3.4).
+	// A takeover that failed short of a refusal is retried after the lease. Its read of the
+	// registrations may be what failed, so what was seen is discarded and the rest waits for a
+	// fresh sight (§3.4).
 	for _, op := range lapsed {
 		if time.Now().Before(st.retry[op.id]) {
 			continue
@@ -139,14 +140,12 @@ func (a *API) executorPass(ctx context.Context, st *executorState) bool {
 		if errors.As(err, &refused) { // its owner renewed, another process took it first, or it ended
 			continue
 		}
-		if err != nil && a.gone(ctx, err, "operation", op.id) { // deleted with its cluster (persistence-api.md §3.6)
-			continue
-		}
-		if !step(op.id, err) {
-			return false
-		}
 		if err != nil {
 			st.seen = nil
+			// One deleted with its cluster (persistence-api.md §3.6) is not reported or retried.
+			if !a.gone(ctx, err, "operation", op.id) && !step(op.id, err) {
+				return false
+			}
 			break
 		}
 	}
