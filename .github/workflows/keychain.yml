@@ -1,29 +1,12 @@
 name: Keychain
 
 # The CLI's macOS Keychain store against the real security tool, on a keychain of its own
-# (decision T3 of ginsys/bronzeward#254; ginsys/bronzeward#628). Not a required check, for the reason
-# safari.yml gives (ginsys/bronzeward#612): GitHub's macOS arm64 pool sometimes has no capacity, and
-# a cancelled job that is not required leaves a pull request UNSTABLE. So it runs on a pull request
-# only when the pull request changes the store or what it builds on, and on main for the same paths.
-# A pull request that changes none of them never starts it. The Linux `go` job cross-builds and
-# vets the client for darwin on every pull request.
+# (decision T3 of ginsys/bronzeward#254; ginsys/bronzeward#628). Not a required check, and it runs only
+# by hand (ginsys/bronzeward#1607): no pull request, push or schedule starts it, so a change to the
+# store is not tested against a real Keychain until someone runs it. The Linux `go` job cross-builds
+# and vets the client for darwin on every pull request.
 
 on:
-  pull_request:
-    paths:
-      - internal/client/store*
-      - internal/client/credentials.go
-      - go.mod
-      - go.sum
-      - .github/workflows/keychain.yml
-  push:
-    branches: [main]
-    paths:
-      - internal/client/store*
-      - internal/client/credentials.go
-      - go.mod
-      - go.sum
-      - .github/workflows/keychain.yml
   workflow_dispatch:
 
 concurrency:

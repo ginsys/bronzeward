@@ -87,7 +87,7 @@ Every web record above runs in the browsers its `browsers` list names, by `mise 
 | --- | --- | --- |
 | `ci.yml` | Chrome and Edge as the runner has them, Firefox stable and Firefox ESR | yes |
 | `previous-majors.yml` | the previous major of Chrome, Edge and Firefox, pinned below | no: daily on main, on request, and on a pull request that changes its files |
-| `safari.yml` | Safari 27.2 on a GitHub-hosted macOS runner, `browser` and `browser-auth` | no: on main, daily and on request |
+| `safari.yml` | Safari 27.2 on a GitHub-hosted macOS runner, `browser` and `browser-auth` | no: on request only |
 
 `previous-majors.yml` is outside the required checks (ginsys/bronzeward#893): three more
 `browser-auth` legs would add about 45 runner-minutes to each of the three runs a change gets and put
@@ -123,10 +123,10 @@ previous major.
 
 ### Safari
 
-`safari.yml` is outside the required checks (ginsys/bronzeward#612): the macOS arm64 pool sometimes has no
-runner, and a failed or cancelled check that is not required still leaves a pull request unstable. It runs
-on main, daily and on request, in two jobs, `safari` (`mise run browser`) and `safari-auth` (`mise run
-browser-auth`), and a failure of either opens one issue (ginsys/bronzeward#892).
+`safari.yml` is outside the required checks (ginsys/bronzeward#612) and runs only on request
+(ginsys/bronzeward#1607): no pull request, push or schedule starts it, so nothing tests Safari until someone
+runs it. It has two jobs, `safari` (`mise run browser`) and `safari-auth` (`mise run browser-auth`), and a
+failure of either in a run on main opens one issue (ginsys/bronzeward#892).
 
 The run on 19 November 2026 ([run 44556204194](https://github.com/ginsys/bronzeward/actions/runs/44556204194))
 ran Safari 27.2 on macOS: `browser` passed 3 of 3 spec files, and `browser-auth` passed 15 of 15 (the 14
