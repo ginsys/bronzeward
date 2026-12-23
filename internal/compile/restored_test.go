@@ -93,17 +93,24 @@ func TestCompileStillRefusesAMarkedLeafWhoseStandInIsInvalid(t *testing.T) {
 	}
 }
 
-// The restored passes hold real secrets, so no text of theirs may leave. A cluster secret that is
-// not base64 makes the real composition invalid, and the machinery's message quotes the value. The
-// message the compiler returns is redacted like any other, and no rendering of the error holds it.
+// The restored passes hold real secrets, so no text of theirs may leave. The pinned machinery quotes
+// no secret field's value in a validation message, so the value here stands in two places: a logging
+// format, which is not one and whose message quotes it, and by alias the machine token, which is, so
+// both passes restore the real value there. The message the compiler returns is redacted, and no
+// rendering of the error holds the value. The anchor is at the field that is not secret: the tracer
+// of an anchor at a secret field holds the real value, finds no quote of the stand-in an alias gives,
+// and the message is withheld.
 func TestCompileRestoredPassesNeverEchoASecret(t *testing.T) {
-	text := regexp.MustCompile(`(?m)^(\s*clusterSecret: )\S+`).ReplaceAllString(string(generatedBase(t)), "${1}"+compileSecret)
-	_, err := Compile(Input{Base: source(t, text, ingest.Declarations{}, nil), Mode: ModeMetal, Contract: testContract})
+	// The anchor stands before the machine's token, the first one, which becomes its alias.
+	text := regexp.MustCompile(`(?s)\A(.*?\nmachine:\n)(.*?\n\s*token: )\S+`).ReplaceAllString(string(generatedBase(t)),
+		"${1}    logging:\n        destinations:\n            - endpoint: tcp://127.0.0.1:514\n              format: &s !bwref app/s\n${2}*s")
+	base := source(t, text, strRef("app/s"), map[string]provider.Value{"app/s": value(t, provider.KindString, compileSecret)})
+	_, err := Compile(Input{Base: base, Mode: ModeMetal, Contract: testContract})
 	var e *Error
 	if !errors.As(err, &e) || e.Rule != RuleInvalid {
 		t.Fatalf("got %v, want an invalid verdict", err)
 	}
-	if !strings.Contains(e.Message, "invalid clusterSecret") || !strings.Contains(e.Message, "<redacted:") {
+	if !strings.Contains(e.Message, "unknown logging format") || !strings.Contains(e.Message, "<redacted:app/s@1>") {
 		t.Errorf("the message %q is neither the machinery's nor redacted", e.Message)
 	}
 	for _, rendered := range []string{
@@ -197,9 +204,10 @@ func TestCompileRestoredIntegerAtAnAliasWithholdsTheMessage(t *testing.T) {
 }
 
 // A restored secret whose lines are all too short for the id is headless, but its value is not short:
-// the value check finds the whole value in a message, so the message keeps its diagnostic with the
-// value redacted, as it does for any secret of six bytes or more.
-func TestCompileRestoredLongMultilineSecretKeepsTheRedactedMessage(t *testing.T) {
+// the value check can find the whole value, so the message keeps its diagnostic, as it does for any
+// secret of six bytes or more. The pinned machinery does not quote the value here; TestRedactMessage
+// holds the redaction of a copy of such a value.
+func TestCompileRestoredLongMultilineSecretKeepsTheDiagnostic(t *testing.T) {
 	const multi = "ab\ncd\nef"
 	text := regexp.MustCompile(`(?m)^(\s*clusterSecret: )\S+`).ReplaceAllString(string(generatedBase(t)), `${1}"ab\ncd\nef"`)
 	_, err := Compile(Input{Base: source(t, text, ingest.Declarations{}, nil), Mode: ModeMetal, Contract: testContract})
@@ -207,8 +215,8 @@ func TestCompileRestoredLongMultilineSecretKeepsTheRedactedMessage(t *testing.T)
 	if !errors.As(err, &e) || e.Rule != RuleInvalid {
 		t.Fatalf("got %v, want an invalid verdict", err)
 	}
-	if strings.HasPrefix(e.Message, "<withheld:") || !strings.Contains(e.Message, "<redacted:") {
-		t.Errorf("the message %q is withheld or not redacted", e.Message)
+	if strings.HasPrefix(e.Message, "<withheld:") || !strings.Contains(e.Message, "invalid clusterSecret") {
+		t.Errorf("the message %q is withheld or not the machinery's", e.Message)
 	}
 	for _, rendered := range []string{
 		err.Error(), fmt.Sprintf("%v", err), fmt.Sprintf("%+v", err), fmt.Sprintf("%#v", err),
