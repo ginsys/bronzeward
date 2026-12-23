@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: bronzeward-openbao-seal-config
+  labels:
+    app.kubernetes.io/name: bronzeward-openbao
+  annotations:
+    kustomize.toolkit.fluxcd.io/ssa: IfNotPresent
+data:
+  # OpenBao reads this beside config.hcl. The key ID goes into what it seals: do not change it.
+  seal.hcl: |
+    seal "static" {
+      current_key_id = "1"
+      current_key    = "file:///seal/unseal.key"
+    }
