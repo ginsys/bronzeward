@@ -57,7 +57,13 @@ refused "a kind with no schema" "options/exposure-httproute does not validate"
 
 fresh
 plant options/exposure-httproute/httproute.yaml 's/^kind: HTTPRoute$/kind: HttpRoute/'
-refused "a kind in the wrong case" "options/exposure-httproute does not validate"
+refused "a kind in the wrong case" "value must be 'HTTPRoute'"
+
+# A path written another way names the same file.
+fresh
+plant base/kustomization.yaml 's/^  - service\.yaml$/  - .\/service.yaml/'
+bash "$check" "$tmp/tree" >/dev/null
+echo "ok - a path with ./ names its file"
 
 fresh
 cp "$tmp/tree/base/service.yaml" "$tmp/tree/base/extra.yaml"

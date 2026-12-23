@@ -17,7 +17,8 @@ The commands use the namespace `bronzeward`. In another one, change it in
 commands.
 
 If your identity provider, or another service Bronzeward calls, has a private authority, create the Secret
-`bronzeward-ca-bundle` with its certificate under `ca.crt`.
+`bronzeward-ca-bundle` with its certificate under `ca.crt`. Bronzeward reads the authorities when its pod
+starts: after you add or change one, run `kubectl -n bronzeward rollout restart deployment/bronzeward`.
 
 ## The database
 
@@ -131,10 +132,11 @@ of two ways.
 
 ```sh
 read -r -s BAO_TOKEN && export BAO_TOKEN           # paste the root token; it is written nowhere
-sh /setup/setup.sh
-bao token revoke -self
-unset BAO_TOKEN
+sh /setup/setup.sh && bao token revoke -self && unset BAO_TOKEN
 ```
+
+If `setup.sh` fails, the token is kept: fix the cause and run the last line again. To give up instead, run
+`bao token revoke -self`.
 
 **With the setup Job.** The root token sits in a Secret until you delete it, and anyone who can read
 Secrets or create pods in the namespace can use it. This reads the token without showing it and stores no
@@ -142,20 +144,27 @@ newline:
 
 ```sh
 read -r -s T && printf %s "$T" |
-  kubectl -n bronzeward create secret generic bronzeward-openbao-root --from-file=token=/dev/stdin; unset T
-kubectl -n bronzeward apply -k deploy/kubernetes/options/openbao-setup
-# Removes the Secret and the Job only after the Job has succeeded.
-kubectl -n bronzeward wait --for=condition=complete job/bronzeward-openbao-setup --timeout=10m &&
+  kubectl -n bronzeward create secret generic bronzeward-openbao-root --from-file=token=/dev/stdin
+unset T
+```
+
+Then run the Job. These commands stop at the first that fails, so the Secret and the Job go only after this
+run has succeeded:
+
+```sh
+kubectl -n bronzeward delete job bronzeward-openbao-setup --ignore-not-found &&
+  kubectl -n bronzeward apply -k deploy/kubernetes/options/openbao-setup &&
+  kubectl -n bronzeward wait --for=condition=complete job/bronzeward-openbao-setup --timeout=10m &&
   kubectl -n bronzeward delete secret bronzeward-openbao-root &&
   kubectl -n bronzeward delete -k deploy/kubernetes/options/openbao-setup
 ```
 
 The Job waits, without a deadline, while OpenBao is uninitialised or sealed. Its last step revokes the root
-token and checks that it is refused. If the `wait` fails or times out, nothing is deleted: read
+token and checks that it is refused. If the `wait` fails or times out, read
 `kubectl -n bronzeward logs job/bronzeward-openbao-setup`.
 
-- **Stopped half way:** delete the Job and apply it again. The script creates what is missing and rewrites
-  the policies and roles.
+- **Stopped half way:** run the second block again. The script creates what is missing and rewrites the
+  policies and roles.
 - **It fails with "the token is refused":** the setup already finished and revoked the token, or the token
   is wrong.
 - **It did not succeed and you give up:** revoke the root token by hand before you delete the Secret.
@@ -191,7 +200,8 @@ asks for a token.
 
    ```sh
    bao write -f sys/generate-root/attempt            # note otp and nonce
-   read -r -s K && printf %s "$K" | bao write sys/generate-root/update nonce=<nonce> key=-; unset K
+   read -r -p 'nonce: ' N
+   read -r -s -p 'unseal key: ' K && printf %s "$K" | bao write sys/generate-root/update "nonce=$N" key=-; unset K
    ```
 
 3. On your computer, decode the `encoded_token` with the `otp`. Together they are the root token, so the
@@ -208,12 +218,15 @@ asks for a token.
 
 The volume holds every secret. Back it up with a Raft snapshot and keep the unseal key outside the
 cluster; a restore of these manifests has not been tested yet. The command needs a root token (above), or
-one of your own that may read `sys/storage/raft/snapshot`:
+one of your own that may read `sys/storage/raft/snapshot`. It replaces `openbao.snap` only when the new
+snapshot arrived whole:
 
 ```sh
 read -r -s T && printf '%s\n' "$T" | kubectl -n bronzeward exec -i bronzeward-openbao-0 -- sh -c \
   'read -r BAO_TOKEN && export BAO_TOKEN && bao operator raft snapshot save /openbao/data/backup.snap >&2 &&
-   cat /openbao/data/backup.snap && rm /openbao/data/backup.snap' >openbao.snap; unset T
+   cat /openbao/data/backup.snap && rm /openbao/data/backup.snap' >openbao.snap.new &&
+  gzip -t openbao.snap.new && mv openbao.snap.new openbao.snap
+unset T
 ```
 
 `kubectl -n bronzeward delete -k deploy/kubernetes/options/openbao` leaves the volume claim
