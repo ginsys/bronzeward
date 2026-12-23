@@ -6959,30 +6959,123 @@ lock, three of four failed on a catalog unique index
 ([DB §4.6](../design/research/20260924-database-semantics.md#46-s6-migrations),
 rows 022–026).
 
-Rules **(choice §17.24)**:
+Rules **(choice §17.24)**. Rules 1, 2 and 7 to 10 describe updating without a
+stop and are **not built**
+([ginsys/bronzeward#1598](https://github.com/ginsys/bronzeward/issues/1598)):
+today `migrate` is run with every server stopped, and `serve` and `migrate`
+require exactly the binary's migrations.
 
-1. Migrations run only through an explicit migrate command, with the service
-   stopped. Stopping it is an operator step; nothing prevents a server
-   started against a schema mid-migration except rule 2.
-2. The server refuses to start unless `schema_migrations` holds exactly the
-   binary's migrations with matching checksums: an older schema, a newer
-   schema and an edited migration are each refused with a message naming the
-   versions.
+1. Migrations run only through the explicit `migrate` command; `serve` never
+   migrates. A deployment runs `migrate` before `serve` at every start of a
+   server, while servers of the previous release keep serving. The advisory
+   lock serialises the runners: each step is applied once, and a runner that
+   waited for it finds it recorded and skips it. A `migrate` that finds a
+   newer schema which admits its program (rule 7) changes nothing and
+   succeeds.
+2. `serve`, and every other command run on the server host that uses the
+   database, refuses unless the schema admits its program (rule 7). An older
+   schema, a floor above the program and an edited migration are each refused
+   with a message naming the versions.
 3. A migration touches no provider and dispatches nothing.
-4. A migration never rewrites existing rows of an immutable table. It may add
-   tables, columns with constant defaults, indexes and constraints.
+4. A migration never rewrites existing rows of an immutable table and removes
+   no column or table of an immutable record. It waits for a table lock no
+   longer than a bound (`lock_timeout`, set after the advisory lock is held),
+   then fails and is run again. The bound does not limit how long a step holds
+   a lock: a step whose time grows with the stored rows blocks writers while
+   it runs, none is designed or tested, and a release that needs one says so
+   and is installed with every server stopped.
 5. There is no downgrade. Undoing a migration means restoring a database
-   backup, which is a restore (§12).
-6. Until the first release, the schema is one migration,
-   `0001_schema.sql`, edited in place: a schema change edits the statement
-   that creates what it changes, and no migration alters another. A database
-   migrated from an earlier version of that file fails rule 2's checksum
-   comparison and is recreated; nothing upgrades it. Rule 4 binds from the
-   first release. A pre-release (`v0.N.0-alpha.M`, `-beta.M`, `-rc.M`) is not
-   the first release: the first is the first tag without a pre-release
-   suffix, so a pre-release's database may be recreated by the next one
-   (owner decision BW-262-firstrel-1,
-   [ginsys/bronzeward#262](https://github.com/ginsys/bronzeward/issues/262)).
+   backup, which is a restore (§12). Running the previous release again is not
+   a downgrade: the schema stays as it is (rule 9).
+6. The schema freezes at the first published release, pre-release or not, and
+   rules 4 and 7 to 10 bind from it. Until that release the schema is one
+   migration, `0001_schema.sql`, edited in place: a schema change edits the
+   statement that creates what it changes, and no migration alters another. A
+   database migrated from an earlier version of that file fails the checksum
+   comparison and is recreated; nothing upgrades it. From that release on, its
+   migrations are never edited and every change is a new one. **The first
+   release**, as other sections use the term, is still the first tag without a
+   pre-release suffix (owner decision BW-262-firstrel-1,
+   [ginsys/bronzeward#262](https://github.com/ginsys/bronzeward/issues/262));
+   for the schema alone, this rule replaces that decision's freeze point.
+7. **Versions and the floor.** A program carries two schema versions: its own,
+   *n*, the highest migration it embeds, and the previous one, *p*, the *n* of
+   the release published before it (the first release has *p* = *n*). A release
+   check compares *p* with that release's tag. `InstallationState` records the
+   floor, the lowest *n* that may use the database. A schema admits a program
+   when migrations 1 to *n* are recorded with matching names and checksums and
+   the floor is at most *n*. Migrations above *n* are unknown to the program
+   and allowed. A program therefore runs on its own schema and on any later one
+   the floor still admits it to.
+8. **What a release may change.** The previous release reads and writes the
+   database while the new one does, and may be started again afterwards.
+   1. A release whose stored data differs from the previous release's in
+      format or in meaning adds a migration, an empty one if the schema does
+      not change.
+   2. A migration may add tables, columns that are nullable or have a constant
+      default, indexes, and constraints that every row the previous release
+      writes satisfies.
+   3. A value the previous release cannot read (a state, a kind, an event, a
+      stored format, a provider object) is read by release *r* and written no
+      earlier than release *r*+1.
+   4. A new restriction, such as a time window on an approval, is stored no
+      earlier than the release after the one that enforces it. Otherwise a
+      server of the previous release acts past it.
+   5. Release *r* removes or tightens only what release *r*−1 neither reads nor
+      writes.
+9. **The update.** Before its first step, and also when it has no step to
+   apply, `migrate` acts on its program's *p*.
+   1. It refuses, changing nothing, when the database is not empty and its
+      highest applied version is below *p*: a release was skipped. The operator
+      stops every server, confirms that they are stopped as §12.2 describes,
+      and runs `migrate --servers-stopped`.
+   2. It raises the floor to *p*, if the floor is lower, and commits.
+   3. It ends every database session of a Bronzeward program whose *n* is below
+      the floor, waits until those sessions are gone, and fails before its
+      first step if one is not. A program names its *n* in the session's
+      `application_name`, whatever the DSN says. The role `migrate` connects as
+      must be able to end the servers' sessions.
+   4. Every program checks the floor on each new database connection before
+      its first use, and drops the connection when the floor is above its *n*.
+      A server that was cut off and returns therefore writes nothing: its
+      session was ended, and its next one is refused. A connection pooler
+      between a server and the database must pool by session; with pooling by
+      transaction these two steps do not reach the server, and it is not
+      supported.
+
+   One release at a time is therefore supported in both directions. After
+   release *r* has migrated, servers of *r* and *r*−1 run side by side, and
+   *r*−1 can be started again, also after *r* removed something (rule 8 item
+   5), with no restore. Going back two releases needs a restore. A release with
+   no new migration has *n* = *p* = the previous release's *n*: the floor then
+   admits every release with that *n*, which may include *r*−2. That is safe
+   for the database, because by rule 8 item 1 releases with one *n* store the
+   same data with the same meaning. The clients' compatibility is still one
+   release ([client contracts §7](client-contracts.md#7-compatibility-and-versioning)
+   item 6), so an update goes one release at a time there too, although
+   `migrate` cannot refuse a skip the versions do not show.
+10. **Stopping a server.** On `SIGTERM` a server accepts no new request, claims
+    no new job and starts no new send. It waits for a send in flight and
+    records its response, no longer than that attempt's transport deadline,
+    and then exits. A send it did not record is treated as today: the operation
+    is unresolved after a takeover and is never sent again. The deployment's
+    stop grace period exceeds the longest attempt deadline it allows.
+
+Evidence required of the implementation. Until a second release exists, a
+test-only migration on top of the current schema stands for the next release.
+
+1. The previous release's binary passes the database tests against the new
+   schema, in CI.
+2. One server of each release serves one database, and the command line and the
+   console of each release work against each.
+3. The previous release is started again after a migration that adds and after
+   one that removes: its `migrate` changes nothing, and its server reads what
+   the new one wrote.
+4. A program below the floor refuses to start and is not ready.
+5. A server is cut off during a write, the database is updated, and the server
+   is reconnected: nothing it still writes arrives.
+6. Servers starting at once apply each step once.
+7. A server stopped with a send in flight records its response.
 
 DB tested the engine properties only. No v1 migration tool, online migration
 of a large table or downgrade was attempted
@@ -7007,7 +7100,7 @@ item 4).
 ### 12.1 The epoch
 
 `InstallationState` is a single row: the current epoch's identity, whether
-recovery mode is in effect, and the schema version. `RecoveryEpoch` rows are
+recovery mode is in effect, the schema version and the floor (§11 rule 7). `RecoveryEpoch` rows are
 immutable: identity, entry time, entering principal, the operator's reason and,
 for an entry after a restore, each restored backup family with the backup's
 identity and the time it was taken, so that the pairing duties of design §7.7
@@ -7325,18 +7418,24 @@ knows:
 
 ### 13.5 A migration
 
-A release after the first; before it, there is one migration (§11 rule 6).
+A release after the first published one; before that, there is one migration
+(§11 rule 6).
+Release *r* has *n* = 4 and *p* = 3, and its 4th migration adds a nullable
+column. The database is at version 3 with floor 2, and servers of *r*−1 serve.
 
-1. The operator stops the service and runs the migrate command for a binary
-   whose migrations 1–3 are applied and whose 4th adds an index.
-2. An orchestrator also starts a second migrate run. Both take
-   `pg_advisory_xact_lock`; the second waits, then finds version 4 recorded
-   and skips it (DB row 025).
+1. A new server's start runs `migrate`. It raises the floor to 3, ends the
+   sessions below 3, and applies version 4.
+2. A second new server starts at the same time. Its `migrate` waits for
+   `pg_advisory_xact_lock`, then finds version 4 recorded and skips it (DB
+   row 025).
 3. Had the first run been killed inside migration 4's transaction, nothing of
    4 would exist and the next run would apply it (DB row 024).
-4. The operator starts the service. It finds versions 1–4 with matching
-   checksums and starts. An older binary started by mistake finds version 4
-   it does not know and refuses to start.
+4. The new servers serve. The old ones keep serving: version 4 is unknown to
+   them and floor 3 admits them.
+5. The operator goes back to *r*−1. Its `migrate` changes nothing and its
+   server starts.
+6. A server of *r*−2, cut off during the update, returns. Its session was
+   ended, and the floor check refuses its next connection.
 
 ### 13.6 A restore to an older backup
 
@@ -7457,7 +7556,7 @@ or Desired change; it does not erase earlier evidence.
 | Recovery | Any request but liveness and entry under the recovery-start flag, before entry | `409 recovery-mode-active` | nothing |
 | Recovery | A second entry in one recovery start, under another key | `409 conflict` naming the epoch the first minted (§12.2) | nothing |
 | Any | Deadlock retries exhausted | `503 transient-conflict` in the request's own transaction. In a transaction its route runs before that one, `500 internal-error`: a draft entry's claim transaction, or a scope mark's observation (§7.2, §9.2); the key's lookup repeated under its lock before a `412 epoch-mismatch` answers `503 dependency-unavailable` (§7.2). In a transaction a job or the controller runs outside any request, other than a publication's T3 (for the staging claim's heartbeat and the sweep, which are not retried, the first deadlock), no problem, and that transaction's failure path follows: a run is left to its lease, the sweep or a takeover; a lease extension or the sweep tries again at its next heartbeat or run, a polling loop at a later pass; a response record leaves the operation `sending` until a takeover moves it (§5 rule 5; execution and recovery §3.4) | nothing of the request's own transaction; what the route committed in an earlier one stays: a draft entry's claim and its orphans, or a scope mark's restoration observation or only its `observation-started` entry (§7.2, §9.2). Nothing of the job's or controller's transaction; what it committed in earlier ones stays |
-| Migrate | Failure or kill inside a migration | migration absent; server refuses to start | earlier migrations |
+| Migrate | Failure or kill inside a migration | migration absent; a server of this release refuses to start; servers of the previous release keep serving | earlier migrations; a raised floor |
 | Startup | Schema or checksum mismatch | refuses to start | nothing |
 | Restore | No recovery-mode entry after a restore | undetected (design §14.6); pre-restore tokens can pass | the residual of §12.1 |
 
@@ -8416,13 +8515,19 @@ design and evidence do not settle the question. Each is marked in place as
     (ginsys/bronzeward#20): accepted for the PoC, stated as a limit; the
     operator revokes the approval or the identity when someone loses the role.
     The alternative needs a directory lookup or a session to observe the loss.
-24. **Migrations by explicit command with the service stopped; startup refuses
-    any schema or checksum mismatch; no rewrite of immutable rows; no
-    downgrade** (§11). Alternative: migrate at startup. Until the first
-    release, one migration edited in place, with earlier databases recreated
-    (§11 rule 6). Owner decision, 2026-10-05 (ginsys/bronzeward#112).
-    Alternative: a migration per change from the start, each altering earlier
-    ones, which is an upgrade path no unreleased database needs.
+24. **Migrations by explicit command while the previous release serves; a floor
+    decides which programs use the database; no rewrite of immutable rows; no
+    downgrade** (§11). Alternatives: stop every server for every migration,
+    the earlier choice, which interrupts the service at each update; `serve`
+    migrates itself, which gives the serving process the schema change; each
+    removing migration declares its own floor, which lets a server two releases
+    back survive a release that removes nothing; support more than one release
+    apart, which delays every removal and multiplies the pairs to test. Until
+    the first published release, one migration edited in place, with earlier
+    databases recreated (§11 rule 6). Owner decision, 2026-10-05
+    (ginsys/bronzeward#112). Alternative: a migration per change from the start,
+    each altering earlier ones, which is an upgrade path no unreleased database
+    needs.
 25. **The epoch is a random, never-reissued 128-bit identity compared by
     equality, with no counter** (§12.1), as execution and recovery's revision
     requires (§1.2 item 10).

@@ -1,7 +1,8 @@
 # Upgrade and rollback
 
 **Upgrade the server first, then the clients.** Roll the server back only by restoring a database
-backup.
+backup. Every upgrade stops every server today; an [update without a stop](#update-without-a-stop)
+is specified and not built.
 
 ## Why this order
 
@@ -28,24 +29,57 @@ that is not exactly its own binary's, so no instance runs across a migration.
    PostgreSQL, the OpenBao node and the credential store holding provider tokens, with the OpenBao
    backup taken no earlier than the database one. Check that you can restore them: they are the only
    way back (below).
-2. Stop every instance. `migrate` must run with the service stopped (§11 rule 1).
+2. Stop every instance. Today `migrate` must run with the service stopped (§11).
 3. Run the new binary's `bronzeward migrate -config bronzeward.yaml`. It prints
    `the schema is at version N, exactly this binary's migrations`.
 4. Start every instance on the new binary.
 5. Upgrade the CLI and the web files ([hosting](hosting.md)). Render the `Caddyfile` again from the
    new `headers.json`, or take the release's.
 
-**Between pre-releases** (`v0.N.0-alpha.M`, `-beta.M`, `-rc.M`), the schema is one migration that
-is edited in place, and nothing upgrades a database made by an earlier version of it
+**Before the first published release** the schema is one migration that is edited in place, and
+nothing upgrades a database made by an earlier version of it
 ([§11](../../spec/persistence-api.md#11-migrations) item 6). If `migrate` refuses because the
-database records the migration with another name or checksum, that pre-release changed the schema. The database has to be
-created again, and its contents are lost. Pre-releases are for evaluation, not for data you keep.
+database records the migration with another name or checksum, the build you run changed the schema.
+The database has to be created again, and its contents are lost. From the first published release
+on, pre-releases included, a release adds migrations and never edits one.
+
+## Update without a stop
+
+**Not built** ([ginsys/bronzeward#1598](https://github.com/ginsys/bronzeward/issues/1598)). Until
+it is, follow the procedure above. It also needs several servers to run side by side
+([ginsys/bronzeward#1597](https://github.com/ginsys/bronzeward/issues/1597)); the upgrade into the
+release that brings that stops every server. The rules are
+[§11](../../spec/persistence-api.md#11-migrations) rules 7 to 10.
+
+1. Take the backups of step 1 above.
+2. Replace the servers one at a time. Each new server runs `migrate`, then `serve`. A database lock
+   makes each migration run once, however many start together.
+3. Go one release at a time.
+4. Upgrade the CLI after the servers. A console page that was open keeps working; a page loaded
+   during the update can reload once.
+
+To go back one release, start the previous release's servers the same way. No restore is needed, and
+nothing written is lost, also when the new release removed something. Do not restore a backup to
+undo an update of one release.
+
+A stop is still needed:
+
+- to skip a release: `migrate` refuses. Stop every server, confirm it, and run
+  `migrate --servers-stopped`. Where the skipped release changed no schema, `migrate` cannot tell,
+  and the console may fail until the update ends;
+- to go back two releases or more, which is a restore (below);
+- after a restore, which starts one server in recovery mode;
+- for a release whose notes say so.
+
+The database role `migrate` connects as must be able to end the servers' database sessions. A
+connection pooler must pool by session, not by transaction. Set the servers' stop grace period
+longer than the longest apply attempt, so that a server finishes a send before it exits.
 
 ## Roll back
 
-There is no downgrade ([§11](../../spec/persistence-api.md#11-migrations) item 5). An older binary
-refuses a schema that a newer one migrated, so going back across a migration means restoring the
-backup of step 1:
+There is no downgrade ([§11](../../spec/persistence-api.md#11-migrations) item 5). Today an older
+binary refuses a schema that a newer one migrated, so going back across a migration means restoring
+the backup of step 1:
 
 1. Stop every instance.
 2. Restore the database from step 1, and OpenBao or the credential store only from the same matched
