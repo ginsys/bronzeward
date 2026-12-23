@@ -1,5 +1,6 @@
 # Lets the included OpenBao ask whether a pod's token is good. It binds a cluster-wide role, so a
-# cluster administrator applies it.
+# cluster administrator applies it. Only for an included OpenBao. A second installation changes the
+# namespace and gives the binding a name of its own.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:

@@ -4,6 +4,7 @@ package resourceset_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -72,6 +73,11 @@ func check(t *testing.T, namespace string, p map[string]any) result {
 			spec("targetNamespace") != namespace || spec("retryInterval") != "2m" {
 			t.Errorf("Kustomization %v: spec %v", at(o, "metadata", "name"), o["spec"])
 		}
+		// What holds data is never pruned.
+		name := at(o, "metadata", "name")
+		if want := name != "bronzeward-database" && name != "bronzeward-vault"; spec("prune") != want {
+			t.Errorf("Kustomization %v: prune %v, want %v", name, spec("prune"), want)
+		}
 	}
 
 	cm := find(objects, "ConfigMap", configName)
@@ -115,13 +121,61 @@ func check(t *testing.T, namespace string, p map[string]any) result {
 			t.Errorf("container %s has image %q", c[1], image)
 		}
 	}
-	sum, _ := at(r.app(t), "spec", "template", "metadata", "annotations", "bronzeward/config-checksum").(string)
-	if len(sum) != 64 {
-		t.Errorf("config checksum %q", sum)
+	// The checksum covers everything of the ConfigMap the pod reads, so a change of any replaces it.
+	var read strings.Builder
+	for _, key := range []string{"bronzeward.yaml", "bronzeward-client.json", "issuerOrigin", "providerOrigins"} {
+		value, _ := at(cm, "data", key).(string)
+		read.WriteString(value)
 	}
+	sum := at(r.app(t), "spec", "template", "metadata", "annotations", "bronzeward/config-checksum")
+	if want := fmt.Sprintf("%x", sha256.Sum256([]byte(read.String()))); sum != want {
+		t.Errorf("config checksum %v, want %s", sum, want)
+	}
+	wantMounts(t, r)
 	rbacCovers(t, r)
 	keepForValidation(t, r)
 	return r
+}
+
+// wantMounts: the pod's token reaches only the server, and the certificate's key only the web server.
+func wantMounts(t *testing.T, r result) {
+	t.Helper()
+	for _, c := range []struct {
+		list, name string
+		want       []string
+	}{
+		{"initContainers", "prepare", []string{"certs", "private-cas"}},
+		{"initContainers", "migrate", []string{"certs", "config"}},
+		{"containers", "server", []string{"bao-token", "certs", "config"}},
+		{"containers", "web", []string{"client", "tls", "web-config", "web-data"}},
+	} {
+		var got []string
+		list, _ := r.pod(t, c.list, c.name, "volumeMounts").([]any)
+		for _, m := range list {
+			got = append(got, at(m, "name").(string))
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s mounts %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// wantCAs: the pod trusts the ca.crt, and nothing else, of exactly these Secrets.
+func wantCAs(t *testing.T, r result, want ...string) {
+	t.Helper()
+	var got []string
+	sources, _ := r.pod(t, "volumes", "private-cas", "projected", "sources").([]any)
+	for _, s := range sources {
+		name, _ := at(s, "secret", "name").(string)
+		got = append(got, name)
+		if items, _ := at(s, "secret", "items").([]any); len(items) != 1 || at(items[0], "key") != "ca.crt" {
+			t.Errorf("Secret %s gives %v", name, items)
+		}
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("private CAs %v, want %v", got, want)
+	}
 }
 
 // loadClient reads the client file as bronzewardctl does.
@@ -201,6 +255,7 @@ func TestSupported(t *testing.T) {
 	t.Run("seal and setup", sealAndSetup)
 	t.Run("one at a time", oneAtATime)
 	t.Run("every parameter", everyParameter)
+	t.Run("steps", steps)
 	if !t.Failed() { // a -run that leaves cases out would report rules as unused
 		t.Run("the Role grants nothing more", roleIsMinimal)
 	}
@@ -222,6 +277,14 @@ func combinations(t *testing.T) {
 					wantDatabase(t, r, db != nil)
 					wantStore(t, r, store != nil)
 					wantExposure(t, r, exposureName)
+					var cas []string
+					if db != nil {
+						cas = append(cas, "bronzeward-db-ca")
+					}
+					if store != nil {
+						cas = append(cas, "bronzeward-openbao-tls")
+					}
+					wantCAs(t, r, cas...)
 				})
 			}
 		}
@@ -392,6 +455,13 @@ func oneAtATime(t *testing.T) {
 	})
 	run("replicas", "bronzeward", map[string]any{"replicas": 2}, func(t *testing.T, r result) { replicas(t, r, 2, true) })
 	run("stopped", "bronzeward", map[string]any{"replicas": 2, "stopped": true}, func(t *testing.T, r result) { replicas(t, r, 0, false) })
+	// An unready database must not keep a stop from being applied.
+	run("stopped with an included database", "bronzeward", merge(inClusterDB, map[string]any{"stopped": true}), func(t *testing.T, r result) {
+		replicas(t, r, 0, false)
+		if got := at(find(r.objects, "Kustomization", "bronzeward-app"), "spec", "dependsOn"); got != nil {
+			t.Errorf("bronzeward-app waits for %v while stopped", got)
+		}
+	})
 	run("recovery start", "bronzeward", map[string]any{"replicas": 3, "recoveryStart": true}, func(t *testing.T, r result) {
 		replicas(t, r, 1, false)
 		command, _ := r.pod(t, "containers", "server", "command").([]any)
@@ -436,10 +506,7 @@ func oneAtATime(t *testing.T) {
 		if got := at(job, "spec", "template", "spec", "containers", "setup", "image"); got != "mirror.example.com/openbao:2.6.6" {
 			t.Errorf("Job image %v", got)
 		}
-		sources, _ := r.pod(t, "volumes", "private-cas", "projected", "sources").([]any)
-		if len(sources) != 3 || at(sources[1], "secret", "name") != "my-bao-tls" {
-			t.Errorf("private CAs %v", sources)
-		}
+		wantCAs(t, r, "my-bao-tls")
 	})
 	run("optional identities", "bronzeward", map[string]any{"secretStore.signer": false, "secretStore.presence": false, "secretStore.report": true}, func(t *testing.T, r result) {
 		roles := r.config.Provider.KubernetesAuth.Roles
@@ -488,10 +555,7 @@ func oneAtATime(t *testing.T) {
 		}
 	})
 	run("private authority", "bronzeward", map[string]any{"caBundleSecret": "my-authorities"}, func(t *testing.T, r result) {
-		sources, _ := r.pod(t, "volumes", "private-cas", "projected", "sources").([]any)
-		if len(sources) != 3 || at(sources[2], "secret", "name") != "my-authorities" {
-			t.Errorf("private CAs %v", sources)
-		}
+		wantCAs(t, r, "my-authorities")
 	})
 	run("plain HTTP OpenBao", "bronzeward", map[string]any{"secretStore.address": "http://openbao.vault:8200", "secretStore.plainHTTPHosts": []any{"openbao.vault"}}, nil)
 	run("sslMode require, IPv6, port and names", "bronzeward", map[string]any{"database.sslMode": "require", "database.host": "fd00::1", "database.port": 6432, "database.name": "bw.data", "database.user": "bw-user_1"}, func(t *testing.T, r result) {
@@ -510,6 +574,16 @@ func oneAtATime(t *testing.T) {
 			t.Errorf("token %v", got)
 		}
 		setupDefaults(t, r, []string{"ops/bw", "team-a/kubernetes", "https://bao.example.com:8200/a_b", "bw-baseline", "bw-staging", "bw-digest", "bw-artifact", "false", "true", "true"})
+	})
+
+	t.Run("the origins alone replace the pods", func(t *testing.T) {
+		sum := func(set map[string]any) any {
+			return at(check(t, "bronzeward", params(set)).app(t), "spec", "template", "metadata", "annotations", "bronzeward/config-checksum")
+		}
+		before := sum(nil)
+		if after := sum(map[string]any{"oidc.providerOrigins": "https://idp.example.com https://token.example.com"}); after == before {
+			t.Errorf("checksum %v unchanged by oidc.providerOrigins", after)
+		}
 	})
 
 	// Values no pattern restricts reach the file and the client file byte for byte.
@@ -594,6 +668,21 @@ func everyParameter(t *testing.T) {
 	if got := r.rawClient["ingestWaitSeconds"]; got != float64(30) {
 		t.Errorf("ingestWaitSeconds %v", got)
 	}
+	for field, want := range map[string]any{
+		"listen": "127.0.0.1:8080", "auth.oidc.groupsClaim": "roles", "auth.oidc.displayClaim": "name",
+		"auth.oidc.maxTokenLifetime": "10m", "execution.maxTransportDeadline": "4m", "execution.settleFloor": "45s",
+		"execution.driftInterval": "10m", "execution.planDefaults.expiry": "12h",
+		"execution.planDefaults.maxObservationAge": "4m", "execution.planDefaults.checkValidity": "4m",
+		"execution.planDefaults.transportDeadline": "2m", "execution.planDefaults.verificationDeadline": "8m",
+		"execution.planDefaults.maxAttempts": 2, "talos.maxCertLifetime": "20m", "handouts.maxLifetime": "48h",
+		"ingestion.instance": "bronzeward", "ingestion.heartbeat": "6s", "ingestion.lease": "20s",
+		"ingestion.absoluteExpiry": "12m", "ingestion.sweep": "30s", "provider.plainHTTPHosts": []any{"openbao.vault"},
+		"auth.deniedSubjects": []any{map[string]any{"iss": "https://idp.example.com", "sub": "1"}},
+	} {
+		if got := at(r.rawConfig, strings.Split(field, ".")...); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s is %v, want %v", field, got, want)
+		}
+	}
 	cm := find(r.objects, "ConfigMap", configName)
 	if at(cm, "data", "issuerOrigin") != "https://idp.example.com" || at(cm, "data", "providerOrigins") != "https://idp.example.com https://token.example.com:8443" {
 		t.Errorf("origins %v", at(cm, "data"))
@@ -601,6 +690,50 @@ func everyParameter(t *testing.T) {
 	in := find(r.built["bronzeward-route"], "Ingress", "bronzeward")
 	if at(in, "spec", "ingressClassName") != "nginx" || !reflect.DeepEqual(at(in, "metadata", "annotations"), map[string]any{"nginx.ingress.kubernetes.io/backend-protocol": annotation["nginx.ingress.kubernetes.io/backend-protocol"]}) {
 		t.Errorf("Ingress %v %v", at(in, "metadata"), at(in, "spec"))
+	}
+}
+
+// steps: the operator health-checks its last step only after it has deleted what is no longer
+// rendered, so everything that needs a check is in an earlier one, and the last holds a marker alone.
+func steps(t *testing.T) {
+	file, err := filled()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rs object
+	if err := yaml.Unmarshal(b, &rs); err != nil {
+		t.Fatal(err)
+	}
+	all, _ := at(rs, "spec", "steps").([]any)
+	if len(all) < 2 {
+		t.Fatalf("%d step: old objects are deleted before it is health-checked", len(all))
+	}
+	p := nest(params(merge(inClusterDB, inClusterStore, ingress, map[string]any{
+		"replicas": 2, "secretStore.setup": "job", "secretStore.rootTokenSecret": "root",
+		"database.backup.objectStore": "my-store", "database.backup.schedule": "0 0 3 * * *",
+	})))
+	only := func(part []any) []object {
+		t.Helper()
+		at(rs, "spec").(map[string]any)["steps"] = part
+		cut := filepath.Join(t.TempDir(), "resourceset.yaml")
+		writeJSON(t, cut, rs)
+		objects, err := render(t, cut, "bronzeward", p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return objects
+	}
+	whole, before, last := only(all), only(all[:len(all)-1]), only(all[len(all)-1:])
+	if len(last) != 1 || last[0]["kind"] != "ConfigMap" || at(last[0], "metadata", "name") != "bronzeward-release" ||
+		!reflect.DeepEqual(last[0]["data"], map[string]any{"release": release}) {
+		t.Errorf("the last step holds %v", last)
+	}
+	if len(before)+1 != len(whole) || find(before, "ConfigMap", "bronzeward-release") != nil {
+		t.Errorf("%d objects in all, %d before the last step", len(whole), len(before))
 	}
 }
 

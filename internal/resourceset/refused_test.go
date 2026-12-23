@@ -70,7 +70,7 @@ func TestRefused(t *testing.T) {
 		{map[string]any{"replicas": 0}, "replicas: want at least 1"},
 		{map[string]any{"database.port": 70000}, "database.port: want 1 to 65535"},
 		{map[string]any{"roles.admin": "bw-recovery"}, "roles.admin: want a list"},
-		{map[string]any{"exposure.annotations": map[string]any{"a": 1}}, "exposure.annotations: want strings"},
+		{merge(ingress, map[string]any{"exposure.annotations": map[string]any{"a": 1}}), "exposure.annotations: want strings"},
 
 		// URLs, host names, names.
 		{map[string]any{"oidc.issuer": "http://idp.example.com"}, "oidc.issuer: want an https URL"},
@@ -103,6 +103,64 @@ func TestRefused(t *testing.T) {
 		{merge(inClusterDB, map[string]any{"database.backup.schedule": "0 0 2 * * *"}), "database.backup: give both objectStore and schedule, or neither"},
 		{map[string]any{"database.backup.objectStore": "s", "database.backup.schedule": "0 0 2 * * *"}, "database.backup: only with database.provisioning in-cluster"},
 	}
+	// A value of a choice not made would do nothing.
+	unused := func(with map[string]any, name string, value any, want string) {
+		cases = append(cases, refusal{merge(with, map[string]any{name: value}), name + ": " + want})
+	}
+	for _, name := range []string{"database.host", "database.port", "database.name", "database.user", "database.passwordSecret"} {
+		var value any = "x"
+		if name == "database.port" {
+			value = 5432
+		}
+		unused(inClusterDB, name, value, "not with database.provisioning in-cluster")
+	}
+	unused(nil, "database.instances", 2, "only with database.provisioning in-cluster")
+	unused(nil, "database.storage.size", "20Gi", "only with database.provisioning in-cluster")
+	unused(nil, "database.storage.class", "fast", "only with database.provisioning in-cluster")
+	unused(nil, "images.postgres", "x", "only with database.provisioning in-cluster")
+	unused(inClusterStore, "secretStore.address", "https://openbao:8200", "not with secretStore.provisioning in-cluster")
+	unused(inClusterStore, "secretStore.plainHTTPHosts", []any{"openbao"}, "only with secretStore.provisioning external")
+	unused(nil, "secretStore.tlsSecret", "x", "only with secretStore.provisioning in-cluster")
+	unused(nil, "secretStore.storage.size", "20Gi", "only with secretStore.provisioning in-cluster")
+	unused(nil, "secretStore.storage.class", "fast", "only with secretStore.provisioning in-cluster")
+	unused(nil, "secretStore.seal.type", "static", "only with secretStore.provisioning in-cluster")
+	unused(nil, "images.openbao", "x", "only with secretStore.provisioning in-cluster")
+	unused(inClusterStore, "secretStore.seal.keySecret", "x", "only with secretStore.seal.type static")
+	unused(nil, "secretStore.rootTokenSecret", "x", "only with secretStore.provisioning in-cluster")
+	for _, name := range []string{"exposure.gateway.name", "exposure.gateway.namespace", "exposure.gateway.sectionName"} {
+		unused(ingress, name, "x", "only with exposure.type httproute")
+	}
+	unused(httpRoute, "exposure.ingressClassName", "x", "only with exposure.type ingress")
+	unused(httpRoute, "exposure.annotations", map[string]any{"a": "b"}, "only with exposure.type ingress")
+	unused(nil, "exposure.tlsSecret", "x", "only with exposure.type ingress")
+
+	// Types inside lists and maps.
+	entry := func(e map[string]any) map[string]any { return map[string]any{"roles.viewer": []any{e}} }
+	cases = append(cases,
+		refusal{entry(map[string]any{"group": "g", "installation": "true"}), "roles.viewer: installation: want true or false"},
+		refusal{entry(map[string]any{"group": 7, "installation": true}), "roles.viewer: group: want a string"},
+		refusal{entry(map[string]any{"group": "g", "clusters": "a"}), "roles.viewer: clusters: want a list of names"},
+		refusal{entry(map[string]any{"group": "g", "clusters": []any{7}}), "roles.viewer: clusters: want a list of names"},
+		refusal{map[string]any{"deniedSubjects": []any{map[string]any{"iss": "x", "sub": 1}}}, "deniedSubjects: sub: want a string"},
+		refusal{map[string]any{"resources.server": map[string]any{"requests": "100m"}}, "resources.server.requests: want a map"},
+		refusal{map[string]any{"resources.web": map[string]any{"limits": map[string]any{"cpu": true}}}, "resources.web.limits.cpu: want a quantity"},
+		refusal{map[string]any{"secretStore.plainHTTPHosts": []any{123}}, "secretStore.plainHTTPHosts: want host names"},
+
+		// Addresses no program accepts.
+		refusal{map[string]any{"database.host": "a..b"}, "database.host: want a host name"},
+		refusal{map[string]any{"hostname": "a..example.com"}, "hostname: want a host name"},
+		refusal{map[string]any{"oidc.issuer": "https://idp..example.com"}, "oidc.issuer: want an https URL"},
+		refusal{map[string]any{"secretStore.address": "https://openbao:70000"}, "secretStore.address: want an http or https URL"},
+		refusal{map[string]any{"secretStore.address": "https://openbao:8200/v1"}, "secretStore.address: want an http or https URL"},
+
+		refusal{map[string]any{"secretStore.type": "age"}, "secretStore.type age: a local age store is not selected"},
+		refusal{map[string]any{"secretStore.type": "sops"}, "secretStore.type sops: import and export only, not a provider"},
+	)
+	for _, name := range []string{"kustomize.toolkit.fluxcd.io/prune", "fluxcd.controlplane.io/reconcile", "reconcile.fluxcd.io/requestedAt"} {
+		cases = append(cases, refusal{merge(ingress, map[string]any{"exposure.annotations": map[string]any{name: "disabled"}}),
+			"exposure.annotations: " + name + " is Flux's"})
+	}
+
 	// Each value that goes into another language, with each character that could end it there.
 	restricted := []string{
 		"secretStore.keys.artifact", "secretStore.auth.mount", "secretStore.auth.audience", "secretStore.namespace",
@@ -153,6 +211,11 @@ func TestRefused(t *testing.T) {
 	}
 	t.Run("without roles", func(t *testing.T) {
 		refused(t, nest(params(nil, "roles.viewer", "roles.admin")), "roles is required")
+	})
+	t.Run("a dot written into a name", func(t *testing.T) {
+		values := nest(params(nil))
+		values["database.sslMode"] = "disable"
+		refused(t, values, "database.sslMode: a dot is a level, write it nested")
 	})
 	// A null at the top level never reaches the template: operator 0.65.0 fails on it by itself.
 	t.Run("a parameter with no value", func(t *testing.T) {

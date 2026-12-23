@@ -79,6 +79,7 @@ def main():
     files.update({f"bw-{identity}.hcl": policy(identity) for identity in IDENTITIES})
     values = {
         "release": [f"<<- $release := {literal(args.tag)} >>"],
+        "settle-release": [f"<<- $release := {literal(args.tag)} >>"],
         "images": [
             f"<<- $images := dict \"server\" {literal(args.server_image)} \"web\" {literal(args.web_image)} >>"
         ],
