@@ -239,7 +239,7 @@ run_steps() {
   check "$ref" 's5: the committed approval approves an unseen overwrite' \
     answered s5 '.commitment[-1].approval as $a | any(.approved[]; .approval == $a and .unseenOverwrite == true)'
   check "$ref" "s6: two attempts; the first's sending known from h-recovery's accounting by decision, as admin, on a start and an end observation; the second answered; held by B's takeover of the lapsed owner; completed" \
-    answered s6'(.attempts | length) == 2 and .attempts[0].sending == "accounting:decision"
+    answered s6 '(.attempts | length) == 2 and .attempts[0].sending == "accounting:decision"
       and .attempts[0].accounting.role == "admin" and (.attempts[0].accounting.decidedBy | type == "string" and . != "")
       and .attempts[0].accounting.start != null and .attempts[0].accounting.end != null
       and .attempts[1].response != null and any(.held[]; .kind == "ownership-transition" and .why == "owner-lapsed")

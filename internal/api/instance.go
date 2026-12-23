@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"database/sql"
+	"strconv"
 	"time"
 )
 
@@ -14,12 +15,14 @@ import (
 // database's time of that read.
 type sighting struct{ expiry, at time.Time }
 
-// lapsedOperation is an operation the loop may take over, with its owner and what the loop saw of
-// that owner's lapse; an owner with no registration has no sighting.
+// lapsedOperation is an operation the loop may take over, with its owner, what the loop saw of
+// that owner's lapse (an owner with no registration has no sighting) and how often this process's
+// own registration had lapsed when it looked.
 type lapsedOperation struct {
 	id, owner string
 	gen       int64
 	seen      sighting
+	lapses    int64
 }
 
 // leaseMicros reads an interval as whole microseconds.
@@ -79,15 +82,26 @@ func (a *API) register(ctx context.Context) error {
 }
 
 // renewRegistration sets this process's expiry one lease after the database's time read with the
-// row locked, and answers whether it had lapsed.
+// row locked, and answers whether it had lapsed. It tries once: the next heartbeat is the retry.
 func (a *API) renewRegistration(ctx context.Context) (lapsed bool, err error) {
-	err = a.inTx(ctx, func(tx *sql.Tx) error {
+	err = a.attemptTx(ctx, func(tx *sql.Tx) error {
+		if err := a.boundIdle(ctx, tx); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, `SELECT FROM instance WHERE id = $1 FOR UPDATE`, a.d.owner.ID); err != nil {
 			return err
+		}
+		if a.o.renewalLocked != nil {
+			a.o.renewalLocked()
 		}
 		if err := tx.QueryRowContext(ctx, `SELECT expires_at <= clock_timestamp() FROM instance WHERE id = $1`,
 			a.d.owner.ID).Scan(&lapsed); err != nil {
 			return err
+		}
+		if lapsed {
+			// Counted with the row locked: a takeover of this process's that gets its share of the
+			// row after this renewal sees the count moved.
+			a.lapses.Add(1)
 		}
 		_, err := tx.ExecContext(ctx, `UPDATE instance SET expires_at = clock_timestamp() + lease WHERE id = $1`, a.d.owner.ID)
 		return err
@@ -95,13 +109,27 @@ func (a *API) renewRegistration(ctx context.Context) (lapsed bool, err error) {
 	return lapsed, err
 }
 
+// boundIdle has the database end tx once this process leaves it idle for a heartbeat. A process
+// paused or cut off between two statements would otherwise keep a registration locked, and whoever
+// waits for it waiting, until its connection drops.
+func (a *API) boundIdle(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, `SELECT set_config('idle_in_transaction_session_timeout', $1, true)`,
+		strconv.FormatInt(a.d.timers.Heartbeat.Milliseconds(), 10))
+	return err
+}
+
 // lapsedOperations are the non-terminal apply-config operations another process owns that this one
 // may take over now: an owner with no registration at once, a lapsed one once its expiry has stayed
 // the same for that owner's lease since this loop first read it. A read that fails, or this process's
-// own registration lapsed or missing, takes nothing and forgets what was seen.
+// own registration lapsed or missing, takes nothing and forgets what was seen, as does a lapse that
+// a renewal ended since the last pass.
 func (a *API) lapsedOperations(ctx context.Context, st *executorState) ([]lapsedOperation, error) {
+	lapses := a.lapses.Load()
 	seen := st.seen
-	st.seen = nil
+	if st.lapses != lapses {
+		seen = nil
+	}
+	st.seen, st.lapses = nil, lapses
 	if _, err := a.currentEpoch(ctx); err != nil {
 		return nil, err
 	}
@@ -117,7 +145,7 @@ func (a *API) lapsedOperations(ctx context.Context, st *executorState) ([]lapsed
 	next := map[string]sighting{}
 	var due []lapsedOperation
 	for rows.Next() {
-		var op lapsedOperation
+		op := lapsedOperation{lapses: lapses}
 		var expiry sql.NullTime
 		var lease sql.NullInt64
 		var now time.Time
@@ -155,11 +183,17 @@ func (a *API) lapsedOperations(ctx context.Context, st *executorState) ([]lapsed
 // that committed first refuses it.
 func (a *API) takeOverLapsed(ctx context.Context, op lapsedOperation) error {
 	return a.inTx(ctx, func(tx *sql.Tx) error {
+		if err := a.boundIdle(ctx, tx); err != nil {
+			return err
+		}
 		if _, err := a.lockOperationAs(ctx, tx, op.id, true); err != nil {
 			return err
 		}
 		if err := a.stillLapsed(ctx, tx, op); err != nil {
 			return err
+		}
+		if a.o.takeoverLocked != nil {
+			a.o.takeoverLocked()
 		}
 		_, err := a.takeOverTx(ctx, tx, op.id, op.gen, "owner-lapsed", nil)
 		return err
@@ -198,6 +232,9 @@ func (a *API) stillLapsed(ctx context.Context, tx *sql.Tx, op lapsedOperation) e
 	}
 	if mine, ok := found[a.d.owner.ID]; !ok || !mine.expiry.After(now) {
 		return refuseOutcome("takeover", "this process's registration is lapsed")
+	}
+	if a.lapses.Load() != op.lapses {
+		return refuseOutcome("takeover", "this process's registration has lapsed since it looked")
 	}
 	if r, ok := found[op.owner]; ok && (r.expiry.After(now) || !r.expiry.Equal(op.seen.expiry) ||
 		now.Sub(op.seen.at) < time.Duration(r.lease)*time.Microsecond) {

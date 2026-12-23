@@ -43,8 +43,10 @@ Write down when each backup was taken. The recovery entry asks for it.
 that it exits 1. It does not wait for a send to a machine to finish.
 
 Stopping writes nothing about the operations it was running. Each keeps the state and owner it had.
-The next instance to start takes them over and marks each `unresolved`, keeping its machine's scope
-held. A stop never clears an operation; the steps below do.
+A running server takes them over once it has seen the stopped one's registration lapsed for one of
+that server's `ingestion.lease` periods, and marks each `unresolved`, keeping its machine's scope
+held. A server started as the replacement waits the same, counted from its own start at the
+earliest. A stop never clears an operation; the steps below do.
 
 ## Interrupted operations
 
@@ -92,10 +94,12 @@ The timeline says who committed, which attempts were made, and every ownership t
 
 ### Take it over
 
-An instance that starts takes over what the previous owner left, with no call from you. To move an
+A running server takes over what a stopped owner left, with no call from you, after the wait that
+[Stopping a server](#stopping-a-server) gives. To move an
 operation to the instance you are talking to, take it over from its current generation: the one in
 the operation's last `ownership-transition` timeline entry, or in its `commitment` entry (1) if it
-was never taken over. An instance start or a recovery entry has usually moved it past 1 already.
+was never taken over. An automatic takeover or a recovery entry has usually moved it past 1
+already.
 
 ```sh
 gen=$(set -o pipefail; items "/machines/$machine_w/timeline" "$viewer" | jq -es --arg op "$op" '[.[] |
