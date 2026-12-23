@@ -481,6 +481,7 @@ func TestReplicaRegistersAgainOnceItsRowIsGone(t *testing.T) {
 	s := xe.replica(t, 200*time.Millisecond, time.Hour)
 	waitIdle(t, s.idle, 1)
 	before := s.a.lapses.Load()
+	mustExec(t, xe.db, `ALTER TABLE instance DISABLE TRIGGER no_delete`) // a restore replaces the rows
 	mustExec(t, xe.db, `DELETE FROM instance WHERE id = $1`, s.a.d.owner.ID)
 	for deadline := time.Now().Add(10 * time.Second); count(t, xe.db, `SELECT count(*) FROM instance
 		WHERE id = $1 AND lease = interval '1 hour' AND expires_at > clock_timestamp()`, s.a.d.owner.ID) != 1; time.Sleep(50 * time.Millisecond) {
