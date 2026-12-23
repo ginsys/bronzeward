@@ -27,8 +27,14 @@ let answers: Record<string, unknown>;
 let writes: Writes;
 let submit: ReturnType<typeof vi.spyOn>;
 const go = vi.fn();
+// What the answer of the fragment list waits for: a test holds it to say when that answer lands.
+let library: Promise<void>;
 let asked: string[];
-const read = async (path: string) => (asked.push(path), Object.hasOwn(answers, path) ? { kind: "ok", data: answers[path], ...(path === `/drafts/${DRF}` && { etag: '"5-t"' }) } : { kind: "refused", status: 404, problem: null });
+const read = async (path: string) => {
+  asked.push(path);
+  if (path === "/fragments") await library;
+  return Object.hasOwn(answers, path) ? { kind: "ok", data: answers[path], ...(path === `/drafts/${DRF}` && { etag: '"5-t"' }) } : { kind: "refused", status: 404, problem: null };
+};
 const settle = (res: unknown, set: (r: unknown) => void, live: () => boolean) => (live() && set(res), true);
 const reads = { client: { read }, settle, undropped: () => () => true, view: "", again: 0, regained: 0, go, failure: () => null } as unknown as Reads;
 
@@ -41,6 +47,7 @@ beforeEach(() => {
   go.mockClear();
   forgetETag(DRF);
   asked = [];
+  library = Promise.resolve();
   answers = {
     "/drafts": { items: [draft(DRF, "workers", "cl_a")] },
     "/clusters": { items: [{ id: "cl_a", name: "orchard" }] },
@@ -285,13 +292,17 @@ describe("the editor of a new shared fragment", () => {
   });
 
   test("a cluster's own new fragment sends no version and shows no note", async () => {
+    let answer!: () => void;
+    library = new Promise<void>((r) => (answer = r));
     await mount(page({ kind: "fragment", name: "ntp", shared: false }));
     await until(() => button("Edit as text") !== undefined);
     expect(note()).toBeUndefined();
     await press("Edit as text");
     await type("textarea", "machine: {}\n");
-    // A cluster's own fragment shows no line for the published read, so the read itself is what Save waits for.
+    // A cluster's own fragment shows no line for the published read, and a Save before its answer sends nothing: the answer
+    // is held until the text is typed, and given here.
     await until(() => asked.includes("/fragments"));
+    await act(async () => answer());
     await press("Save");
     expect(sent().body).not.toHaveProperty("contract");
     expect(sent().body).not.toHaveProperty("scope");
