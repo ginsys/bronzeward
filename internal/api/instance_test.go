@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"errors"
 	"math"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/ginsys/bronzeward/internal/auth"
 	"github.com/ginsys/bronzeward/internal/config"
+	"github.com/ginsys/bronzeward/internal/id"
 	"github.com/ginsys/bronzeward/internal/staging"
 )
 
@@ -315,7 +317,8 @@ func TestReplicaOutageWithShortTimersTakesNothing(t *testing.T) {
 	xe.wantUntaken(t, a.a.d.owner.ID)
 }
 
-// ER §9.2: with equal timers, an outage that lapses only A moves nothing once A renews.
+// ER §9.2: with equal timers, an outage that lapses only A moves nothing once A renews. B stays
+// able to take over past the grace it would have waited, and does once A alone stops renewing.
 func TestReplicaOutageMovesNothingOnceTheOwnerRenews(t *testing.T) {
 	t.Parallel()
 	xe := newExecEnv(t)
@@ -324,8 +327,15 @@ func TestReplicaOutageMovesNothingOnceTheOwnerRenews(t *testing.T) {
 	b := xe.replica(t, 200*time.Millisecond, 2*time.Second)
 	waitIdle(t, b.idle, 1)
 	xe.lapse(t, a.a.d.owner.ID)
+	lapsed := xe.dbNow(t)
 	b.passFor(t, 4*time.Second)
 	xe.wantUntaken(t, a.a.d.owner.ID)
+	if n := count(t, xe.db, `SELECT count(*) FROM instance WHERE id IN ($1, $2)
+		AND expires_at > $3::timestamptz + interval '4 seconds'`, a.a.d.owner.ID, b.a.d.owner.ID, lapsed); n != 2 {
+		t.Fatalf("%d of the two registrations renewed past the grace", n)
+	}
+	a.stop()
+	b.passUntil(t, "B takes over", func() bool { return xe.ownedBy(t, b) })
 }
 
 // ER §3.4: a renewed expiry discards what was seen, so a later lapse is waited out afresh.
@@ -443,34 +453,88 @@ func TestReplicaPassesOnlyOnceRegistered(t *testing.T) {
 	}
 }
 
-// ER §3.4: a takeover whose read fails discards what was seen, so the retry, here long before the
-// owner's lease has passed again, takes nothing.
+// unguarded runs one statement with the schema's triggers and foreign keys off.
+func unguarded(db *sql.DB, query string, args ...any) (err error) {
+	ctx := context.Background()
+	c, err := db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		_, reset := c.ExecContext(ctx, `RESET session_replication_role`)
+		err = errors.Join(err, reset, c.Close())
+	}()
+	if _, err = c.ExecContext(ctx, `SET session_replication_role = replica`); err != nil {
+		return err
+	}
+	_, err = c.ExecContext(ctx, query, args...)
+	return err
+}
+
+// ER §3.4: a takeover whose read fails discards what was seen and ends the pass's takeovers, also
+// where the operation is then found deleted. So of two that were due one is tried, and the retry,
+// here long before the owner's lease has passed again, tries none.
 func TestReplicaFailedTakeoverStartsTheWaitAfresh(t *testing.T) {
 	t.Parallel()
-	xe := newExecEnv(t)
-	var fail atomic.Bool
-	fail.Store(true)
-	failed := 0
-	b, owner := xe.lapsedOwner(t, 2*time.Second, 0, options{takeoverLocked: func() {
-		if fail.Load() {
-			failed++
-			time.Sleep(time.Second) // idle past the bound: the database ends the transaction
-		}
-	}})
-	b.d.timers.Heartbeat = 200 * time.Millisecond
-	b.d.timers.Lease = 10 * time.Millisecond
-	st := &executorState{retry: map[string]time.Time{}, ended: map[string]bool{}}
-	for deadline := time.Now().Add(30 * time.Second); failed == 0; time.Sleep(50 * time.Millisecond) {
-		if time.Now().After(deadline) {
-			t.Fatal("no takeover was tried")
-		}
-		b.executorPass(t.Context(), st)
+	for name, deleted := range map[string]bool{"the read fails": false, "the operation is then found deleted": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			xe := newExecEnv(t)
+			var fail atomic.Bool
+			fail.Store(true)
+			var first string
+			tries := 0
+			b, owner := xe.lapsedOwner(t, 2*time.Second, 0, options{takeoverLocked: func() {
+				tries++
+				if !fail.Load() {
+					return
+				}
+				gone := make(chan error, 1)
+				if deleted && tries == 1 {
+					// It waits on the taker's row lock, so it lands once the database ends that transaction.
+					go func() { gone <- unguarded(xe.db, `DELETE FROM operation WHERE id = $1`, first) }()
+				} else {
+					gone <- nil
+				}
+				time.Sleep(time.Second) // idle past the bound: the database ends the transaction
+				if err := <-gone; err != nil {
+					t.Error(err)
+				}
+			}})
+			// A second due operation of the same owner, on a machine and cluster of its own.
+			if err := unguarded(xe.db, `INSERT INTO operation (id, kind, state, epoch, owner, owner_gen, owner_epoch,
+				created_at, plan, machine, cluster) SELECT $1, kind, state, epoch, owner, owner_gen, owner_epoch,
+				created_at, $2, $3, $4 FROM operation WHERE plan = $5`,
+				id.New(id.Operation), id.New(id.Plan), id.New(id.Machine), id.New(id.Cluster), xe.pid); err != nil {
+				t.Fatal(err)
+			}
+			if err := xe.db.QueryRow(`SELECT id FROM operation WHERE kind = 'apply-config'
+				ORDER BY created_at, id LIMIT 1`).Scan(&first); err != nil {
+				t.Fatal(err)
+			}
+			b.d.timers.Heartbeat = 200 * time.Millisecond
+			b.d.timers.Lease = 10 * time.Millisecond
+			st := &executorState{retry: map[string]time.Time{}, ended: map[string]bool{}}
+			for deadline := time.Now().Add(30 * time.Second); tries == 0; time.Sleep(50 * time.Millisecond) {
+				if time.Now().After(deadline) {
+					t.Fatal("no takeover was tried")
+				}
+				b.executorPass(t.Context(), st)
+			}
+			if tries != 1 {
+				t.Fatalf("%d takeovers tried in the pass whose read failed", tries)
+			}
+			fail.Store(false)
+			time.Sleep(50 * time.Millisecond)
+			b.executorPass(t.Context(), st)
+			if tries != 1 {
+				t.Fatalf("%d takeovers tried before a fresh wait", tries)
+			}
+			if n := count(t, xe.db, `SELECT count(*) FROM operation WHERE owner <> $1 OR owner_gen <> 1`, owner); n != 0 {
+				t.Fatalf("%d operations taken from their owner", n)
+			}
+		})
 	}
-	xe.wantUntaken(t, owner)
-	fail.Store(false)
-	time.Sleep(50 * time.Millisecond)
-	b.executorPass(t.Context(), st)
-	xe.wantUntaken(t, owner)
 }
 
 // PA §5.1: a running instance whose row is gone, as a database restored under it leaves it, writes
