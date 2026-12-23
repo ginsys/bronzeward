@@ -330,16 +330,17 @@ the lifetime the token has left has passed, never sooner than one second and
 never later than one hour after the last. It does, in order:
 
 1. Reads the token file, under the rule for token files above.
-2. For a token it has not looked up: `GET auth/token/lookup-self`, in
-   `provider.namespace`.
+2. For a token it has not looked up, or whose last check did not succeed:
+   `GET auth/token/lookup-self`, in `provider.namespace`.
 3. If the token is renewable and has an expiry: `POST auth/token/renew-self`,
    without `increment`.
 
 After a check that OpenBao refused or did not answer, the next is after one
-minute, or after half of the remaining lifetime if that is sooner. Once the
-expiry time has passed, only the file is read, every minute. A token with no
-expiry is not renewed. A check delays no call and no start; a token file that
-cannot be read at start still ends the start.
+minute, or after half of the remaining lifetime if that is sooner. A passed
+expiry time does not end the checks, which are then a minute apart: OpenBao may
+have renewed a token and its answer been lost, so the expiry held can be too
+early. A token with no expiry is not renewed. A check delays no call and no
+start; a token file that cannot be read at start still ends the start.
 
 **A replaced file** is read without a restart **(choice §16.53)**: at each
 check, and when OpenBao answers a call with `403`. A token that differs from
@@ -401,6 +402,8 @@ seconds:
   positive control;
 - a token with a maximum lifetime is reported `ending`, with its expiry, before
   it ends, and `expired` after;
+- a renewal that OpenBao applied and did not answer, followed by no answer until
+  the old expiry has passed, is followed by a lookup and a renewal that succeed;
 - a replaced file is used without a restart, at the next check and on a `403`
   with one repeat; a replacement with a looser mode is `unreadable` and the held
   token stays in use;
