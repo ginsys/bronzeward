@@ -56,8 +56,16 @@ plant options/exposure-httproute/backendtlspolicy.yaml 's/^kind: BackendTLSPolic
 refused "a kind with no schema" "options/exposure-httproute does not validate"
 
 fresh
+plant options/exposure-httproute/httproute.yaml 's/^kind: HTTPRoute$/kind: HttpRoute/'
+refused "a kind in the wrong case" "options/exposure-httproute does not validate"
+
+fresh
 cp "$tmp/tree/base/service.yaml" "$tmp/tree/base/extra.yaml"
 refused "a file no kustomization names" "base/extra.yaml is not named"
+
+fresh
+plant base/kustomization.yaml 's/^  - service\.yaml$/  # - service.yaml/'
+refused "a file whose line is commented out" "base/service.yaml is not named"
 
 fresh
 rm "$tmp/tree/base/service.yaml"

@@ -3,7 +3,7 @@
 The manifests in [`deploy/kubernetes/`](../../../deploy/kubernetes/) run Bronzeward on a cluster, with an
 optional PostgreSQL and an optional OpenBao beside it. The design is in the
 [deployment specification](../../spec/kubernetes-deployment.md). Without Flux you apply each directory
-with `kubectl apply -k`.
+with `kubectl apply -k`, except `options/postgres-backup`, which you add to the database's (below).
 
 **Not everything runs yet.** The database and OpenBao parts work today. Bronzeward itself does not: no
 images are published ([ginsys/bronzeward#1609](https://github.com/ginsys/bronzeward/issues/1609)), it has
@@ -15,6 +15,9 @@ describe the finished shape, with image tags `unset` that cannot be pulled.
 The commands use the namespace `bronzeward`. In another one, change it in
 `prerequisites/openbao-token-review.yaml`, in `options/openbao/config.yaml` (`api_addr`) and in the
 commands.
+
+If your identity provider, or another service Bronzeward calls, has a private authority, create the Secret
+`bronzeward-ca-bundle` with its certificate under `ca.crt`.
 
 ## The database
 
@@ -95,9 +98,12 @@ hand, after the first start and after every restart.
 2. The setup script and the seven policies, from the same checkout as the manifests:
 
    ```sh
+   p=fixtures/openbao/policies
    kubectl -n bronzeward create configmap bronzeward-openbao-setup \
-     --from-file=fixtures/openbao/policies/ \
-     --from-file=deploy/kubernetes/options/openbao-setup/setup.sh
+     --from-file=deploy/kubernetes/options/openbao-setup/setup.sh \
+     --from-file=$p/bw-ingestion.hcl --from-file=$p/bw-compiler.hcl --from-file=$p/bw-metadata.hcl \
+     --from-file=$p/bw-executor.hcl --from-file=$p/bw-signer.hcl --from-file=$p/bw-presence.hcl \
+     --from-file=$p/bw-orphan-report.hcl
    ```
 
 3. As a cluster administrator, the right for OpenBao to check pod tokens (a cluster-wide binding):
@@ -110,6 +116,8 @@ hand, after the first start and after every restart.
 
 ```sh
 kubectl -n bronzeward apply -k deploy/kubernetes/options/openbao
+kubectl -n bronzeward wait --for=create pod/bronzeward-openbao-0 --timeout=5m
+kubectl -n bronzeward wait --for=jsonpath='{.status.phase}'=Running pod/bronzeward-openbao-0 --timeout=5m
 kubectl -n bronzeward exec -it bronzeward-openbao-0 -- sh
 # inside the pod:
 bao operator init -key-shares=1 -key-threshold=1   # store the unseal key and root token elsewhere
@@ -136,13 +144,15 @@ newline:
 read -r -s T && printf %s "$T" |
   kubectl -n bronzeward create secret generic bronzeward-openbao-root --from-file=token=/dev/stdin; unset T
 kubectl -n bronzeward apply -k deploy/kubernetes/options/openbao-setup
-kubectl -n bronzeward wait --for=condition=complete job/bronzeward-openbao-setup --timeout=10m
-kubectl -n bronzeward delete secret bronzeward-openbao-root
-kubectl -n bronzeward delete -k deploy/kubernetes/options/openbao-setup
+# Removes the Secret and the Job only after the Job has succeeded.
+kubectl -n bronzeward wait --for=condition=complete job/bronzeward-openbao-setup --timeout=10m &&
+  kubectl -n bronzeward delete secret bronzeward-openbao-root &&
+  kubectl -n bronzeward delete -k deploy/kubernetes/options/openbao-setup
 ```
 
 The Job waits, without a deadline, while OpenBao is uninitialised or sealed. Its last step revokes the root
-token and checks that it is refused.
+token and checks that it is refused. If the `wait` fails or times out, nothing is deleted: read
+`kubectl -n bronzeward logs job/bronzeward-openbao-setup`.
 
 - **Stopped half way:** delete the Job and apply it again. The script creates what is missing and rewrites
   the policies and roles.
@@ -152,8 +162,10 @@ token and checks that it is refused.
   Deleting the Secret revokes nothing, and a root token does not expire.
 
 The script reads `BW_BAO_NAMESPACE`, the key names, `BW_SIGNER`, `BW_PRESENCE` and `BW_REPORT`; the
-comment at its top lists them. Set them before `sh /setup/setup.sh`, or in the Job's `env`. The policies
-name the four keys, so other key names need policies of your own. A key name is chosen once.
+comment at its top lists them. Set them before `sh /setup/setup.sh`, or in the Job's `env`. It removes the
+role and policy of an identity that is switched off. The policies name the four keys, so other key names
+need policies of your own. A key name is chosen once, and an existing key that is derived or cannot encrypt
+is refused.
 
 ### A new root token
 
@@ -168,6 +180,8 @@ asks for a token.
    ```sh
    kubectl -n bronzeward edit configmap bronzeward-openbao-config
    kubectl -n bronzeward delete pod bronzeward-openbao-0
+   kubectl -n bronzeward wait --for=create pod/bronzeward-openbao-0 --timeout=5m
+   kubectl -n bronzeward wait --for=jsonpath='{.status.phase}'=Running pod/bronzeward-openbao-0 --timeout=5m
    kubectl -n bronzeward exec -it bronzeward-openbao-0 -- sh
    # inside the pod:
    bao operator unseal
@@ -180,10 +194,11 @@ asks for a token.
    read -r -s K && printf %s "$K" | bao write sys/generate-root/update nonce=<nonce> key=-; unset K
    ```
 
-3. On your computer, decode the `encoded_token` with the `otp`. This prints the root token:
+3. On your computer, decode the `encoded_token` with the `otp`. Together they are the root token, so the
+   command asks for both without showing them, then prints the token:
 
    ```sh
-   python3 -c 'import base64,sys; e,o=sys.argv[1:]; print(bytes(a^b for a,b in zip(base64.b64decode(e+"="*(-len(e)%4)),o.encode())).decode())' <encoded_token> <otp>
+   python3 -c 'import base64,getpass; e=getpass.getpass("encoded_token: "); o=getpass.getpass("otp: "); print(bytes(a^b for a,b in zip(base64.b64decode(e+"="*(-len(e)%4)),o.encode())).decode())'
    ```
 
 4. Remove the line from the configuration, delete the pod and unseal it again. Revoke the new token when you
@@ -191,8 +206,16 @@ asks for a token.
 
 ### Backup and removal
 
-The volume holds every secret. Back it up with `bao operator raft snapshot save` and keep the unseal key
-outside the cluster; a restore of these manifests has not been tested yet.
+The volume holds every secret. Back it up with a Raft snapshot and keep the unseal key outside the
+cluster; a restore of these manifests has not been tested yet. The command needs a root token (above), or
+one of your own that may read `sys/storage/raft/snapshot`:
 
-`kubectl delete -k deploy/kubernetes/options/openbao` leaves the volume claim `data-bronzeward-openbao-0`.
+```sh
+read -r -s T && printf '%s\n' "$T" | kubectl -n bronzeward exec -i bronzeward-openbao-0 -- sh -c \
+  'read -r BAO_TOKEN && export BAO_TOKEN && bao operator raft snapshot save /openbao/data/backup.snap >&2 &&
+   cat /openbao/data/backup.snap && rm /openbao/data/backup.snap' >openbao.snap; unset T
+```
+
+`kubectl -n bronzeward delete -k deploy/kubernetes/options/openbao` leaves the volume claim
+`data-bronzeward-openbao-0`.
 OpenBao starts without the `bronzeward-openbao-setup` ConfigMap, so you can delete that once it is set up.

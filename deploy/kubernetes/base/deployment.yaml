@@ -170,6 +170,12 @@ spec:
                   optional: true
                   items:
                     - {key: ca.crt, path: openbao.crt}
+              # Yours, for anything else behind a private authority, such as the identity provider.
+              - secret:
+                  name: bronzeward-ca-bundle
+                  optional: true
+                  items:
+                    - {key: ca.crt, path: ca-bundle.crt}
         - name: certs
           emptyDir:
             medium: Memory

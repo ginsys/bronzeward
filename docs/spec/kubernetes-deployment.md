@@ -639,7 +639,8 @@ any of them.
 
 The ResourceSet renders the policies, with your key names, and one script, `setup.sh`, into the ConfigMap
 `bronzeward-openbao-setup`, mounted in the OpenBao pod. The script creates the namespace, mounts, keys, auth
-method and roles that are missing and rewrites the policies and roles. Both routes run it. For the included
+method and roles that are missing, rewrites the policies and roles, and removes those of an identity that is
+switched off. It refuses an existing key that Bronzeward cannot use. Both routes run it. For the included
 OpenBao it also points the auth method at `https://kubernetes.default.svc`, with no stored reviewer token. The
 policies are the seven of the table above; the fixture's own `bw-metadata-only.hcl` is left out.
 
