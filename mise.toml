@@ -278,7 +278,7 @@ export BW_TEST_PG_DSN BW_TEST_BAO_ADDR BW_TEST_BAO_TOKEN BW_TEST_BAO_CALLBACK_HO
 # so a test that was skipped, filtered out or removed fails this task.
 export BW_DOC_RECORD="$PWD/.dev/doc-journeys"
 rm -rf "$BW_DOC_RECORD"
-BW_REQUIRE_PG=1 BW_REQUIRE_BAO=1 go test -count=1 -timeout 25m ./... || exit 1
+BW_TEST_BAO_EXCLUSIVE=0 BW_REQUIRE_PG=1 BW_REQUIRE_BAO=1 go test -count=1 -timeout 25m ./... || exit 1
 # The token mount maximum test changes the whole OpenBao while it runs (it tunes the root's token/
 # mount, and leaves the server's default), so it runs alone, after the others, and only against a
 # server this run has to itself: CI's service container, or the dev-bao of a named BW_DEV_INSTANCE.
