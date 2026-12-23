@@ -88,6 +88,9 @@ func TestNamedTemplate(t *testing.T) {
 	})
 	t.Cleanup(tp.Drop)
 	t.Setenv("BW_TEST_PG_TEMPLATE", tp.name)
+	if !FromTemplate() {
+		t.Error("FromTemplate is false with a template named")
+	}
 
 	has := func(db *sql.DB) bool {
 		t.Helper()

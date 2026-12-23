@@ -34,7 +34,7 @@ func configFileAt(t *testing.T, dsn, listen string) string {
 }
 
 func TestServeRefusesAnUnmigratedDatabase(t *testing.T) {
-	_, dsn := dbtest.New(t)
+	_, dsn := dbtest.Empty(t)
 	errc := make(chan error, 1)
 	go func() { errc <- serve([]string{"-config", configFile(t, dsn)}) }()
 	select {
@@ -101,7 +101,7 @@ func newerMigration(t *testing.T, x interface {
 // On a newer schema that admits it, migrate changes nothing and says which version it found
 // (§11 rule 9 item 1); above the floor it refuses.
 func TestMigrateCommandOnANewerSchema(t *testing.T) {
-	db, dsn := dbtest.New(t)
+	db, dsn := dbtest.Empty(t)
 	cfg := configFile(t, dsn)
 	if err := runMigrate([]string{"-config", cfg}, io.Discard); err != nil {
 		t.Fatal(err)
@@ -125,7 +125,7 @@ func TestMigrateCommandOnANewerSchema(t *testing.T) {
 }
 
 func TestMigrateCommandTwice(t *testing.T) {
-	_, dsn := dbtest.New(t)
+	_, dsn := dbtest.Empty(t)
 	cfg := configFile(t, dsn)
 	var first, second bytes.Buffer
 	if err := runMigrate([]string{"-config", cfg}, &first); err != nil {
