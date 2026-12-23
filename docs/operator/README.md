@@ -163,8 +163,9 @@ contract.
          orphanReport: bw-orphan-report   # `bronzeward orphans` needs it
    ```
 
-The server signs in at start and tries again every 5 seconds until each identity has signed in, so
-a sealed or refusing OpenBao does not end it. Its log has one line each time an identity's sign-in outcome changes, with
+The server signs its identities in at start and tries again every 5 seconds until each has signed
+in, so a sealed or refusing OpenBao does not end it. `orphanReport` is not one of them: it signs in
+when `bronzeward orphans` runs. Its log has one line each time an identity's sign-in outcome changes, with
 the class `signed-in`, `denied` (the role or the pod token was refused) or `unavailable`.
 
 **The namespace.** Every request goes to the namespace in `provider.namespace`, sent as the
