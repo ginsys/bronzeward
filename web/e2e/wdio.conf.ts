@@ -133,6 +133,8 @@ function startPackagedHost(bundle: string, clientConfig: string): ChildProcess {
   bundleDir = mkdtempSync(`${tmpdir()}/bw-bundle-`);
   cpSync(bundle, bundleDir, { recursive: true });
   chmodSync(bundleDir, 0o755);
+  // For boot.e2e.ts, which takes a file away from the running host; the workers inherit it.
+  process.env["BW_SERVED_DIST"] = `${bundleDir}/dist`;
   cpSync(clientConfig, `${bundleDir}/dist/bronzeward-client.json`);
   const pin = /^CADDY_IMAGE=(\S+)$/m.exec(readFileSync(`${root}packaging/versions.env`, "utf8"))?.[1];
   if (pin === undefined || !pin.includes("@sha256:")) throw new SevereServiceError("packaging/versions.env has no digest-pinned CADDY_IMAGE");
