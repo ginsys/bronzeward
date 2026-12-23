@@ -126,7 +126,7 @@ curl -s -H "Authorization: Bearer $(go run ./fixtures/oidc mint -key <file> -iss
 
 ### Several instances on one host
 
-`dev-db`, `dev-bao` and `dev-idp` start one fixed set of containers per host, and `dev-down` stops it for every worktree. Two full `go-db` runs on one `dev-db` can fail with "too many clients already". To give each person, agent or worktree its own disposable services, set `BW_DEV_INSTANCE=<name>` (1 to 16 characters of `a-z` and `0-9`, not `pg` or `groups`) on every `mise run` of the tasks `dev-db`, `dev-bao`, `dev-idp`, `go-db`, `go-idp`, `browser-auth`, `dev-down` and `dev-idp-down`. Unset or empty, the default instance's names, ports and commands apply.
+`dev-db`, `dev-bao` and `dev-idp` start one fixed set of containers per host, and `dev-down` stops it for every worktree. Two full `go-db` runs on one `dev-db` can fail with "too many clients already". To give each person, agent or worktree its own disposable services, set `BW_DEV_INSTANCE=<name>` (1 to 16 characters of `a-z` and `0-9`, not `pg` or `groups`) on every `mise run` of the tasks `dev-db`, `dev-bao`, `dev-idp`, `go-db`, `go-idp`, `browser-auth`, `dev-down` and `dev-idp-down`. Unset or empty, the default instance's names, ports and commands apply. One `go-db` case, the token mount maximum, retunes the whole OpenBao, so it runs only with a named instance or in CI, and `go-db` says so when it leaves it out.
 
 | | default | `BW_DEV_INSTANCE=<name>` |
 |---|---|---|

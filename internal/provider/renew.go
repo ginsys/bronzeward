@@ -158,13 +158,20 @@ func (f *FileToken) check(ctx context.Context) (wait time.Duration, err error) {
 	}
 
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	if f.tok.p != tok.p {
-		return 0, err // replaced meanwhile: this answer is of the old token
+		// Replaced meanwhile: this answer is of the old token. The replacement woke Run, so the wait
+		// only has to be long enough not to check the new one a second time.
+		f.mu.Unlock()
+		return minCheckWait, err
 	}
 	f.lease = l
 	now := f.now()
-	f.note(now, l.status(now, unreadable, err), status)
+	line := f.note(now, l.status(now, unreadable, err), status)
+	f.mu.Unlock()
+	// Written with no lock held: every call takes mu, and a log that blocks delays none.
+	if line != nil {
+		line()
+	}
 	return nextCheck(now, l.expiry, err != nil), err
 }
 
@@ -177,6 +184,10 @@ func (f *FileToken) renewOnce(ctx context.Context, tok Token, l *lease) (status 
 		}
 	}
 	l.answered = false
+	// A token replaced during the lookup is no longer the file's, and is not renewed.
+	if f.held().p != tok.p {
+		return status, nil
+	}
 	if l.renewable && !l.expiry.IsZero() {
 		if status, err = f.renew(ctx, tok, l); err != nil {
 			return status, err
@@ -283,25 +294,28 @@ func (l lease) status(now time.Time, unreadable, err error) string {
 	return "renewed"
 }
 
-// note writes the line compilation.md §1.1.1 asks for: on a change of status, and once a day while
-// it is not renewed. It is called with mu held. The line holds this package's own words, numbers and
-// a time: no token, no accessor and no text of OpenBao's.
-func (f *FileToken) note(now time.Time, class string, status int) {
+// note returns the write of the line compilation.md §1.1.1 asks for, on a change of status and once
+// a day while it is not renewed, or nil where none is due. It is called with mu held, the write
+// without it. The line holds this package's own words, numbers and a time: no token, no accessor and
+// no text of OpenBao's.
+func (f *FileToken) note(now time.Time, class string, status int) func() {
 	if f.lease.found && f.lease.expiry.IsZero() {
-		return // a token with no expiry
+		return nil // a token with no expiry
 	}
 	if class == f.class && (class == "renewed" || now.Sub(f.logged) < 24*time.Hour) {
-		return
+		return nil
 	}
 	f.class, f.logged = class, now
 	if f.cfg.Logf == nil {
-		return
+		return nil
 	}
 	expires := "-"
 	if !f.lease.expiry.IsZero() {
 		expires = f.lease.expiry.UTC().Format(time.RFC3339)
 	}
-	f.cfg.Logf("openbao token: identity=%s status=%s http=%d expires=%s", f.cfg.Identity, class, status, expires)
+	return func() {
+		f.cfg.Logf("openbao token: identity=%s status=%s http=%d expires=%s", f.cfg.Identity, class, status, expires)
+	}
 }
 
 // nextCheck is how long after a check the next one is made: half of the lifetime left, at least a

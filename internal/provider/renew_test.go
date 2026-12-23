@@ -111,6 +111,107 @@ func TestRefusedCallsShareOneRead(t *testing.T) {
 	}
 }
 
+// renewingServer answers every lookup and renewal as for a periodic token of an hour, and names
+// each request on the channel it returns. A lookup of the token held waits until release is closed.
+func renewingServer(t *testing.T, held string, release <-chan struct{}) (string, <-chan string) {
+	t.Helper()
+	seen := make(chan string, 16)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		token := r.Header.Get("X-Vault-Token")
+		seen <- r.URL.Path + " " + token
+		if r.URL.Path == "/v1/auth/token/renew-self" {
+			io.WriteString(w, `{"auth":{"lease_duration":3600}}`)
+			return
+		}
+		if token == held {
+			<-release
+		}
+		io.WriteString(w, `{"data":{"ttl":3600,"expire_time":"2099-01-01T00:00:00Z","renewable":true,"period":3600,"creation_ttl":3600}}`)
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL, seen
+}
+
+func nextRequest(t *testing.T, seen <-chan string) string {
+	t.Helper()
+	select {
+	case r := <-seen:
+		return r
+	case <-time.After(5 * time.Second):
+		t.Fatal("no request within 5s")
+		return ""
+	}
+}
+
+// A token replaced while it is being looked up is not renewed, and the check that finds this leaves
+// the new token to the wake-up the replacement sent, not to a second one of its own.
+func TestReplacedWhileLookingUp(t *testing.T) {
+	const next = testToken + "-next"
+	release := make(chan struct{})
+	addr, seen := renewingServer(t, testToken, release)
+	f, _ := newFileTokenAt(t, addr, testToken)
+	refused := f.held()
+	waited := make(chan time.Duration, 1)
+	go func() {
+		wait, _ := f.check(t.Context())
+		waited <- wait
+	}()
+	nextRequest(t, seen) // the old token's lookup, now held
+	replaceToken(t, f.cfg.Path, next, 0o600)
+	if _, err := f.replace(t.Context(), refused, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	close(release)
+	if wait := <-waited; wait < minCheckWait {
+		t.Errorf("the overtaken check asks for the next after %s, want at least %s", wait, minCheckWait)
+	}
+	if len(seen) != 0 {
+		t.Errorf("after the replacement the old token was used: %s", <-seen)
+	}
+}
+
+// Run checks a token that a refused call took up at once, not at the old token's next check.
+func TestRunChecksAReplacedToken(t *testing.T) {
+	const next = testToken + "-next"
+	addr, seen := renewingServer(t, "", nil)
+	f, _ := newFileTokenAt(t, addr, testToken)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		f.Run(t.Context())
+	}()
+	t.Cleanup(func() { <-done })
+	nextRequest(t, seen)
+	nextRequest(t, seen)
+	refused := f.held()
+	replaceToken(t, f.cfg.Path, next, 0o600)
+	if _, err := f.replace(t.Context(), refused, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"/v1/auth/token/lookup-self " + next, "/v1/auth/token/renew-self " + next} {
+		if got := nextRequest(t, seen); got != want {
+			t.Errorf("request %q, want %q", got, want)
+		}
+	}
+}
+
+// The status line is written with no lock a call needs: a log that blocks delays no call.
+func TestStatusLineHoldsNoLock(t *testing.T) {
+	addr, _ := renewingServer(t, "", nil)
+	f, _ := newFileTokenAt(t, addr, testToken)
+	logged := make(chan struct{})
+	f.cfg.Logf = func(string, ...any) {
+		f.held() // what every call does first
+		close(logged)
+	}
+	go func() { _ = f.Check(t.Context()) }()
+	select {
+	case <-logged:
+	case <-time.After(5 * time.Second):
+		t.Fatal("writing the line blocks a call")
+	}
+}
+
 // A 403 whose file cannot be read keeps the call's own answer, and one whose body is cut keeps that
 // read error, as with a fixed token (additions to the plan: no file error replaces the answer).
 func TestRefusedCallKeepsItsAnswer(t *testing.T) {
