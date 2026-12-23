@@ -238,8 +238,8 @@ describe("the console's parts (#364)", () => {
     test("an entry whose subject or service name cannot be confirmed is offered off, and so is a revoked one", () => {
       const row = (id: string, more: Partial<Record<"subject" | "service", string>> & { revoked?: boolean }) =>
         ({ id, kind: more.service === undefined ? "human" : "service", issuer: more.service === undefined ? "https://idp.example" : null, subject: more.subject ?? null, display: null, service: more.service ?? null, responsible: null, revoked: more.revoked ?? false }) as const;
-      expect(identityChoices([row("a", { subject: "ok" }), row("b", { subject: " edge" }), row("c", { service: "c\u200bi" }), row("d", { service: "ci", revoked: true })], null).map((c) => [c.id, c.off]).sort())
-        .toEqual([["a", undefined], ["b", "revoke on the command line"], ["c", "revoke on the command line"], ["d", "already revoked"]]);
+      expect(identityChoices([row("a", { subject: "ok" }), row("b", { subject: " edge" }), row("c", { service: "c\u200bi" }), row("d", { service: "ci", revoked: true }), row("e", { service: 'c"i' })], null).map((c) => [c.id, c.off]).sort())
+        .toEqual([["a", undefined], ["b", "revoke on the command line"], ["c", "revoke on the command line"], ["d", "already revoked"], ["e", "revoke on the command line"]]);
     });
     test("anything but printable ASCII with no space at either edge keeps the press off with a reason that names the field", () => {
       const refused = [

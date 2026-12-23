@@ -430,9 +430,11 @@ export function identityChoices(items: readonly Identity[], me: string | null): 
     .map((i): Choice => {
       const service = i.kind === "service";
       const responsible = service ? byId.get(i.responsible ?? "") : undefined;
-      const name = exact(i.service ?? "");
-      const option = service ? `${spaced(i.service ?? "")}, responsible ${responsible ? personOption(responsible) : "not read"}` : personOption(i);
-      const confirmable = (service ? [i.service] : [i.issuer, i.subject]).every((v) => CONFIRMABLE.test(v ?? ""));
+      // A service name is free text ahead of the responsible person, so it is quoted, and one holding a quotation mark
+      // is not confirmable here: two entries could otherwise read the same.
+      const name = `"${exact(i.service ?? "")}"`;
+      const option = service ? `"${spaced(i.service ?? "")}", responsible ${responsible ? personOption(responsible) : "not read"}` : personOption(i);
+      const confirmable = (service ? [i.service] : [i.issuer, i.subject]).every((v) => CONFIRMABLE.test(v ?? "")) && !i.service?.includes('"');
       const off = i.revoked ? "already revoked" : confirmable ? undefined : "revoke on the command line";
       return {
         id: i.id,
