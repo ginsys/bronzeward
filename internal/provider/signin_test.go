@@ -188,7 +188,7 @@ func TestSignInRequest(t *testing.T) {
 	}
 	want := "openbao sign-in: identity=orphanReport role=bw-test mount=kubernetes status=200 class=signed-in"
 	if got := log.all(); len(got) != 1 || got[0] != want {
-		t.Fatalf("log %q, want one line %q", got, want)
+		t.Fatalf("%d log lines, want one line %q", len(got), want)
 	}
 }
 
@@ -331,7 +331,7 @@ func TestNoAnswerIsUnavailable(t *testing.T) {
 		t.Fatalf("%v, want ErrUnavailable", err)
 	}
 	if got := log.all(); len(got) != 1 || !strings.HasSuffix(got[0], "status=0 class=unavailable") {
-		t.Fatalf("log %q", got)
+		t.Fatalf("%d log lines, want one ending status=0 class=unavailable", len(got))
 	}
 }
 
@@ -407,7 +407,7 @@ func TestAwaitRetriesUntilSignedIn(t *testing.T) {
 		t.Fatal("still waiting after the unseal")
 	}
 	if got := log.all(); len(got) != 2 {
-		t.Fatalf("log %q, want one line per change of outcome", got)
+		t.Fatalf("%d log lines, want one per change of outcome", len(got))
 	}
 }
 
@@ -517,7 +517,7 @@ func TestPodTokenFileLostLater(t *testing.T) {
 		t.Fatalf("%d sign-ins without a pod token", logins)
 	}
 	if got := log.all(); len(got) != 1 || !strings.HasSuffix(got[0], "status=0 class=unavailable") {
-		t.Fatalf("log %q", got)
+		t.Fatalf("%d log lines, want one ending status=0 class=unavailable", len(got))
 	}
 }
 
@@ -553,7 +553,7 @@ func TestSignInKeepsTokensOutOfLogsAndErrors(t *testing.T) {
 		return strings.Contains(all, testPodToken) || strings.Contains(all, "tok-")
 	}
 	if len(seen) < 5 {
-		t.Fatalf("only %d texts to scan: %q", len(seen), seen)
+		t.Fatalf("only %d texts to scan", len(seen))
 	}
 	if leaks(seen) {
 		t.Fatalf("a token is in one of %d log lines, errors and printed structs", len(seen))

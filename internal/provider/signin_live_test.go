@@ -209,7 +209,7 @@ func TestLivePodSignInRefused(t *testing.T) {
 			}
 			want := "openbao sign-in: identity=compiler role=" + c.role + " mount=" + a.Mount + " " + c.status + " class=denied"
 			if got := log.all(); len(got) != 1 || got[0] != want {
-				t.Fatalf("log %q, want %q", got, want)
+				t.Fatalf("%d log lines, want one line %q", len(got), want)
 			}
 		})
 	}

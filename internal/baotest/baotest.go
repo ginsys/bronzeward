@@ -155,7 +155,16 @@ func (b *Bao) Token(policies ...string) string {
 	return tok
 }
 
+// oneShot keeps no connection: on a kept one net/http writes what a server sends beyond its answer,
+// a token it echoes included, to the process log.
+var oneShot = func() *http.Transport {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.DisableKeepAlives = true
+	return t
+}()
+
 var client = &http.Client{
+	Transport:     oneShot,
 	Timeout:       30 * time.Second,
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }

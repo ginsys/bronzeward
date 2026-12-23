@@ -242,8 +242,9 @@ was refused or could not be made.
   cannot be reached.
 
 **What it separates.** One role per identity keeps each identity's policy and
-OpenBao audit entries apart, and one identity's OpenBao token cannot do
-another's work. It does not separate the identities from each other against the
+OpenBao audit entries apart, and an identity's OpenBao token does only what
+that identity's policy grants; a grant two policies share, such as the
+compiler's read of the cluster's CA key, serves both. It does not separate the identities from each other against the
 pod: whoever can run a pod as that ServiceAccount, or read the projected token
 while it is valid, can sign in as each of them.
 
