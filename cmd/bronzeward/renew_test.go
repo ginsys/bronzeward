@@ -28,6 +28,9 @@ func TestServeRenewsItsTokenFiles(t *testing.T) {
 		"compiler":  {"bw-compiler", "bw-token-self"},
 		"metadata":  {"bw-metadata", "bw-token-self"},
 		"executor":  {"bw-executor", "bw-token-self"},
+		"signer":    {"bw-signer", "bw-token-self"},
+		"presence":  {"bw-presence", "bw-token-self"},
+		"report":    {"bw-orphan-report", "bw-token-self"}, // left to `orphans`
 	} {
 		tok, accessor := b.TokenWith(map[string]any{"ttl": "5m"}, policies...)
 		secrets = append(secrets, tok, accessor)
@@ -56,7 +59,8 @@ func TestServeRenewsItsTokenFiles(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("serve reported no address")
 	}
-	want := map[string]string{"ingestion": "denied", "compiler": "denied", "metadata": "renewed", "executor": "renewed"}
+	want := map[string]string{"ingestion": "denied", "compiler": "denied", "metadata": "renewed", "executor": "renewed",
+		"signer": "renewed", "presence": "renewed"}
 	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(50 * time.Millisecond) {
 		missing := ""
 		for identity, class := range want {
@@ -81,6 +85,9 @@ func TestServeRenewsItsTokenFiles(t *testing.T) {
 	}
 	if n := strings.Count(logged.String(), "status=denied"); n != 2 {
 		t.Errorf("%d denied lines, want one for each of the two identities", n)
+	}
+	if strings.Contains(logged.String(), "identity=orphanReport") {
+		t.Error("serve renewed the report token")
 	}
 	holds := func(text string) bool {
 		for _, s := range secrets {

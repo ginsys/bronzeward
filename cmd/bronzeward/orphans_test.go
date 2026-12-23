@@ -319,9 +319,17 @@ var renewalRequests = []string{"GET /v1/auth/token/lookup-self", "POST /v1/auth/
 func TestOrphansRenewsTheReportToken(t *testing.T) {
 	e := newOrphanEnv(t)
 	gen := e.gen(t, e.a, id.New(id.Ingestion))
+	ungranted, accessor := e.b.TokenWith(nil, "bw-orphan-report")
+	// "permission denied" is OpenBao's own text in its 403, which no message of ours repeats.
+	holds := func(text string) bool {
+		return strings.Contains(text, ungranted) || strings.Contains(text, accessor) || strings.Contains(text, "permission denied")
+	}
+	if !holds("planted " + ungranted) {
+		t.Fatal("the scan misses a planted token")
+	}
 	for _, granted := range []bool{true, false} {
 		if !granted {
-			writeFile(t, e.tokenFile, e.b.Token("bw-orphan-report"), 0o600)
+			writeFile(t, e.tokenFile, ungranted, 0o600)
 		}
 		before := len(e.p.requests())
 		out, other, err := e.run("-cluster", e.a)
@@ -332,7 +340,7 @@ func TestOrphansRenewsTheReportToken(t *testing.T) {
 		switch {
 		case granted && (len(requests) < 3 || !slices.Equal(requests[:2], renewalRequests) || strings.Contains(other, "renewing")):
 			t.Fatalf("a granted token: requests %v, stderr %q", requests, other)
-		case !granted && (requests[0] != renewalRequests[0] || !strings.Contains(other, "renewing the report token: ") || !strings.Contains(other, "status 403") || leaks(other)):
+		case !granted && (requests[0] != renewalRequests[0] || !strings.Contains(other, "renewing the report token: ") || !strings.Contains(other, "status 403") || leaks(other) || holds(out+other)):
 			t.Fatalf("a refused renewal: requests %v, stderr %q", requests, other)
 		}
 	}
