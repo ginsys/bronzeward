@@ -64,7 +64,7 @@ cat >"$tmp/shim/bao" <<'EOF'
 #!/bin/sh
 case "$*" in
 *"${BW_STOP_AT:?}"*)
-  kill -9 "$(cat /tmp/setup.pid)"
+  kill -9 "$(cat /run/bw-test/setup.pid)"
   exit 1
   ;;
 esac
@@ -80,8 +80,20 @@ chmod 644 "$tmp/tls/"* "$tmp/setup/"* "$tmp/config/config.hcl" "$tmp/serviceacco
 docker volume create "$name" >/dev/null
 docker run --rm --user 0 -v "$name:/data" --entrypoint chown "$image" 100:1000 /data
 
+# What the Pod can write besides its data: its emptyDir mounts and nothing else. /run/bw-test is the
+# test's own, for the shim.
+scratch=$(python3 -c 'import sys, yaml
+spec = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))["spec"]["template"]["spec"]
+empty = {v["name"] for v in spec["volumes"] if "emptyDir" in v}
+for c in spec["containers"]:
+    for m in c["volumeMounts"]:
+        if m["name"] in empty:
+            print(m["mountPath"])' "$repo/deploy/kubernetes/options/openbao/statefulset.yaml")
+tmpfs=(--tmpfs /run/bw-test:mode=1777)
+for path in $scratch; do tmpfs+=(--tmpfs "$path"); done
+
 docker run -d --name "$name" --user 100:1000 --read-only --cap-drop ALL \
-  -v "$name:/openbao/data" --tmpfs /tmp \
+  -v "$name:/openbao/data" "${tmpfs[@]}" \
   -v "$tmp/config:/openbao/config:ro" -v "$tmp/tls:/tls:ro" -v "$tmp/setup:/setup:ro" \
   -v "$tmp/shim:/shim:ro" -v "$tmp/token:/root-token:ro" \
   -v "$tmp/serviceaccount:/var/run/secrets/kubernetes.io/serviceaccount:ro" \
@@ -170,7 +182,7 @@ stopped() { # <pattern the killed call holds>
   local rc=0
   docker exec -e "BW_ROOT_TOKEN_FILE=$mounted/token" -e BW_BAO_NAMESPACE=ops/bronzeward \
     -e "BW_STOP_AT=$1" -e PATH=/shim:/usr/bin:/bin "$name" \
-    sh -c 'echo $$ >/tmp/setup.pid; exec sh /setup/setup.sh' >"$tmp/stopped.log" 2>&1 || rc=$?
+    sh -c 'echo $$ >/run/bw-test/setup.pid; exec sh /setup/setup.sh' >"$tmp/stopped.log" 2>&1 || rc=$?
   is "a run is killed at '$1'" "$rc" 137
   [ "$rc" -eq 137 ] || cat "$tmp/stopped.log" >&2
 }
@@ -284,6 +296,15 @@ tar -tzf "$tmp/openbao.snap" >"$tmp/snapshot.list" 2>&1 || listed=$?
 is "and gives a whole archive" "$listed" 0
 expect "that holds the Raft state" grep -qx state.bin "$tmp/snapshot.list"
 expect "and leaves no file behind" in_bao test ! -e /openbao/data/backup.snap
+
+# The operator page's restore. OpenBao first writes the snapshot under /tmp, so the Pod has to mount
+# something writable there.
+docker exec -i "$name" sh -c 'cat >/openbao/data/restore.snap' <"$tmp/openbao.snap"
+rc=0
+as "$inspector" "" operator raft snapshot restore -force /openbao/data/restore.snap >"$tmp/restore.log" 2>&1 || rc=$?
+is "a snapshot restore is accepted" "$rc" 0
+[ "$rc" -eq 0 ] || cat "$tmp/restore.log" >&2
+in_bao rm /openbao/data/restore.snap
 
 docker logs "$name" >"$tmp/server.log" 2>&1
 expect "the audit device writes to the log" grep -q '"type":"response"' "$tmp/server.log"
