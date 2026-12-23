@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/ginsys/bronzeward/internal/auth"
-	"github.com/ginsys/bronzeward/internal/database"
 	"github.com/ginsys/bronzeward/internal/migrate"
 )
 
@@ -140,21 +139,17 @@ func runToken(args []string, stdout, stderr io.Writer) error {
 }
 
 // openStore opens the database the configuration at path names for an operator tool, and refuses a
-// schema that is not exactly the binary's. The caller closes the database.
+// schema that does not admit the binary. The caller closes the database.
 func openStore(ctx context.Context, path string) (*auth.Store, *sql.DB, error) {
 	cfg, err := readConfig(path)
 	if err != nil {
 		return nil, nil, err
 	}
-	db, err := database.Open(ctx, cfg.Database.DSN)
+	db, program, err := openProgram(ctx, cfg.Database.DSN)
 	if err != nil {
 		return nil, nil, err
 	}
-	ms, err := migrate.Embedded()
-	if err == nil {
-		err = migrate.Check(ctx, db, ms)
-	}
-	if err != nil {
+	if err := migrate.Check(ctx, db, program.Migrations); err != nil {
 		_ = db.Close()
 		return nil, nil, err
 	}

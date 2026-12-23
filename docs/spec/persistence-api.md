@@ -273,6 +273,7 @@ statement.
 | Act | immutable | every mutating act: principal, role, action, subject, epoch, time | §10.5 |
 | IdempotencyRecord | immutable | key, fingerprint, stored response | §7 |
 | InstallationState, RecoveryEpoch | mutable singleton / immutable | current epoch, recovery mode; each entry with its restored backups | §12 |
+| SchemaFloor | mutable singleton | the lowest program schema version the database admits | §11 |
 | schema_migrations | immutable | applied migrations | §11 |
 
 ### 3.1 Sources, drafts and heads
@@ -6958,11 +6959,12 @@ lock, three of four failed on a catalog unique index
 ([DB §4.6](../design/research/20260924-database-semantics.md#46-s6-migrations),
 rows 022–026).
 
-Rules **(choice §17.24)**. Rules 1, 2 and 7 to 10 describe updating without a
-stop and are **not built**
-([ginsys/bronzeward#1598](https://github.com/ginsys/bronzeward/issues/1598)):
-today `migrate` is run with every server stopped, and `serve` and `migrate`
-require exactly the binary's migrations.
+Rules **(choice §17.24)**. Of updating without a stop
+([ginsys/bronzeward#1598](https://github.com/ginsys/bronzeward/issues/1598)),
+the schema versions, the floor and the update (rules 1, 2, 7 and 9) are built.
+**Not built:** the release workflow's check of rule 7, the drain of rule 10,
+and evidence 1, 2 and 7 below. A server stopped today can leave a send
+unrecorded.
 
 1. Migrations run only through the explicit `migrate` command; `serve` never
    migrates. A deployment runs `migrate` before `serve` at every start of a
@@ -6980,7 +6982,7 @@ require exactly the binary's migrations.
 3. A migration touches no provider and dispatches nothing.
 4. A migration never rewrites existing rows of an immutable table and removes
    no column or table of an immutable record. It waits for a table lock no
-   longer than a bound (`lock_timeout`, set after the advisory lock is held),
+   longer than a bound (`lock_timeout`, 5 s, set after the advisory lock is held),
    then fails and is run again. The bound does not limit how long a step holds
    a lock: a step whose time grows with the stored rows blocks writers while
    it runs, none is designed or tested, and a release that needs one says so
@@ -7013,8 +7015,12 @@ require exactly the binary's migrations.
    later published release adds at least one migration, an empty one if the
    schema does not change, so *n* > *p*. The release workflow refuses to make a
    tag whose *n* is not above the previous release's, or whose *p* is not that
-   release's *n*. `InstallationState` records the
-   floor, the lowest *n* that may use the database. A schema admits a program
+   release's *n*. `SchemaFloor` records the
+   floor, the lowest *n* that may use the database. It is a single row of its
+   own that only `migrate` writes: every new connection reads it without a lock,
+   and raising it does not wait for the transactions that hold
+   `InstallationState`, one of which may belong to the cut-off server whose
+   session the update is about to end. A schema admits a program
    when migrations 1 to *n* are recorded with matching names and checksums and
    the floor is at most *n*. Migrations above *n* are unknown to the program
    and allowed. A program therefore runs on its own schema and on any later one
@@ -7110,7 +7116,9 @@ item 4).
 ### 12.1 The epoch
 
 `InstallationState` is a single row: the current epoch's identity, whether
-recovery mode is in effect, the schema version and the floor (§11 rule 7). `RecoveryEpoch` rows are
+recovery mode is in effect and the schema version; the floor is apart, in
+`SchemaFloor` (§11 rule 7). `migrate` takes no lock on the row and writes it
+only when the schema version changes. `RecoveryEpoch` rows are
 immutable: identity, entry time, entering principal, the operator's reason and,
 for an entry after a restore, each restored backup family with the backup's
 identity and the time it was taken, so that the pairing duties of design §7.7

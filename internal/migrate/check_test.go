@@ -57,13 +57,18 @@ func TestCheckOlderSchema(t *testing.T) {
 	wantCheck(t, db, newer, "["+strconv.Itoa(next)+"]", "older", "run bronzeward migrate")
 }
 
+// A newer schema whose floor admits this binary is served (§11 rule 2).
 func TestCheckNewerSchema(t *testing.T) {
 	db, ms := installed(t)
-	next := len(ms) + 1
-	if _, err := Apply(context.Background(), db, append(ms, mig(next, "CREATE TABLE extra (x integer)"))); err != nil {
+	if _, err := Apply(context.Background(), db, append(ms, mig(len(ms)+1, "CREATE TABLE extra (x integer)"))); err != nil {
 		t.Fatal(err)
 	}
-	wantCheck(t, db, ms, "["+strconv.Itoa(next)+"]", "newer")
+	if _, _, err := Install(context.Background(), db); err != nil {
+		t.Fatal(err)
+	}
+	if err := Check(context.Background(), db, ms); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // Migrate stopped after Apply, before Install: the migrations are all there, schema_version is not.

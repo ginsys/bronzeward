@@ -222,15 +222,15 @@ func TestKilledMigrationLeavesNothing(t *testing.T) {
 	}
 }
 
-func TestApplyRefusesNewerDatabase(t *testing.T) {
+func TestApplyLeavesNewerDatabase(t *testing.T) {
 	db, _ := dbtest.New(t)
 	ctx := context.Background()
 	if _, err := Apply(ctx, db, synthetic(3)); err != nil {
 		t.Fatal(err)
 	}
-	_, err := Apply(ctx, db, synthetic(2))
-	if err == nil || !strings.Contains(err.Error(), "[3]") || !strings.Contains(err.Error(), "newer") {
-		t.Fatalf("older binary on a newer database: %v", err)
+	applied, err := Apply(ctx, db, synthetic(2))
+	if err != nil || len(applied) != 0 || len(versions(t, db)) != 3 {
+		t.Fatalf("older binary on a newer database: applied %v, %v", applied, err)
 	}
 }
 
