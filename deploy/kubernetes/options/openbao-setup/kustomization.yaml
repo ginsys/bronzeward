@@ -1,0 +1,8 @@
+# The setup Job: it runs setup.sh with your root token and then revokes that token
+# (docs/spec/kubernetes-deployment.md §6). Before it, create Secret bronzeward-openbao-root (key
+# token) and ConfigMap bronzeward-openbao-setup (setup.sh and the policies). Delete the Secret after.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - serviceaccount.yaml
+  - job.yaml

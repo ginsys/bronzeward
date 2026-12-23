@@ -10,6 +10,9 @@ go = "1.27.1"
 node = "24.24.0"
 # mise run package: the release archives (.goreleaser.yaml).
 goreleaser = "2.20.7"
+# mise run manifests: what builds and validates deploy/kubernetes.
+kustomize = "5.8.3"
+kubeconform = "0.8.0"
 
 [tasks.lint]
 description = "actionlint on the workflows, shellcheck on the scripts"
@@ -17,7 +20,7 @@ description = "actionlint on the workflows, shellcheck on the scripts"
 # finding CI reports with a clean environment.
 run = """
 env -u SHELLCHECK_OPTS actionlint
-env -u SHELLCHECK_OPTS shellcheck scripts/ci/*.sh scripts/dev/*.sh scripts/release/*.sh scripts/test/*.sh packaging/*.sh
+env -u SHELLCHECK_OPTS shellcheck scripts/ci/*.sh scripts/dev/*.sh scripts/release/*.sh scripts/test/*.sh packaging/*.sh deploy/kubernetes/options/openbao-setup/setup.sh
 env -u SHELLCHECK_OPTS shellcheck -x fixtures/lib.sh fixtures/dev-idp fixtures/bin/* fixtures/scenarios/* experiments/e1-secret-ingress/run/* \
   experiments/e5-provider-capabilities/run/* experiments/e5-retention-classification/run/* \
   experiments/e4-dispatch-safety/run/* \
@@ -39,6 +42,14 @@ env -u SHELLCHECK_OPTS shellcheck -x fixtures/lib.sh fixtures/dev-idp fixtures/b
 [tasks.test]
 description = "Fixture tests for scripts/ci/commit-lint.sh, scripts/ci/needs-check.sh, scripts/ci/report-browser-run.sh, scripts/ci/report-pin-drift.sh, scripts/ci/previous-major-pins.py, scripts/ci/browser-tmp.sh, scripts/ci/browser-artifact.sh (with a planted value, and with a find that has no -printf), scripts/dev/instance.sh, scripts/dev/native-services.sh's host guard, fixtures/dev-idp's web-origin check and its native down's wait for the processes, the participant session and its t5 leak scan, the web watch comparison of fixtures/participants/compare.mjs, scenarios/s5 cli's unseen-overwrite and unfreeze-refusal checks, and scripts/release/compare-sums.sh, render-caddy.py, stop.sh and run-doc-blocks.sh (with planted blocks, and no Docker) and fixtures/lib.sh's isolated_run and leak_shape"
 run = ["bash scripts/test/commit-lint-test.sh", "bash scripts/test/needs-check-test.sh", "bash scripts/test/report-browser-run-test.sh", "bash scripts/test/report-pin-drift-test.sh", "python3 scripts/test/previous-major-pins-test.py","bash scripts/test/browser-tmp-test.sh", "bash scripts/test/browser-artifact-test.sh","bash scripts/test/dev-instance-test.sh", "bash scripts/test/dev-idp-origin-test.sh", "bash scripts/test/dev-idp-native-down-test.sh", "bash scripts/test/native-services-test.sh","bash scripts/test/participant-session-test.sh", "bash scripts/test/scenario-ctl-env-test.sh", "bash scripts/test/s5-cli-test.sh", "node --test scripts/test/collide-scan-test.mjs", "node --test scripts/test/watch-compare-test.mjs","bash scripts/test/compare-sums-test.sh", "python3 scripts/test/render-caddy-test.py", "bash scripts/test/stop-test.sh", "bash scripts/test/run-doc-blocks-test.sh", "bash scripts/test/isolated-run-test.sh", "bash scripts/test/leak-shape-test.sh"]
+
+[tasks.manifests]
+description = "Build every directory of deploy/kubernetes with kustomize and validate it with kubeconform (scripts/ci/manifests-check.sh), and check that planted defects fail it; downloads the pinned CRDs once (needs python3 with PyYAML 6)"
+run = ["bash scripts/ci/manifests-check.sh", "bash scripts/test/manifests-check-test.sh"]
+
+[tasks."manifests:setup"]
+description = "Run deploy/kubernetes' OpenBao setup script against a real OpenBao at the fixture's pin (needs Docker, openssl and python3 with PyYAML 6)"
+run = "bash scripts/test/openbao-setup-test.sh"
 
 [tasks."completion-shells"]
 description = "Load bronzewardctl's completion script in bash, zsh and fish, each in a container, and complete a command, a verb and a flag (needs docker, and the network once to build the image; not part of mise run test)"
@@ -608,5 +619,5 @@ FIRST_PARTY_WORKFLOW_RE='^(go-kure|ginsys)/[^/]+/\\.github/workflows/[^@]+@main$
 """
 
 [tasks.verify]
-description = "Everything ci.yml runs except go-db, idp, the browser jobs and the packaging jobs (they need running services, browsers, Docker or two builds; mise run go-db, mise run go-idp, mise run browser, mise run package, package:check, hosting, doc-blocks): lint, tests, docs, site, whitespace, commit subjects, go, web, action pins"
-depends = ["lint", "test", "docs", "site", "whitespace", "commit-lint", "go", "web", "action-pins"]
+description = "Everything ci.yml runs except go-db, idp, the browser jobs, the packaging jobs and the OpenBao setup test (they need running services, browsers, Docker or two builds; mise run go-db, mise run go-idp, mise run browser, mise run package, package:check, hosting, doc-blocks, manifests:setup): lint, tests, docs, site, whitespace, commit subjects, go, web, action pins, manifests"
+depends = ["lint", "test", "docs", "site", "whitespace", "commit-lint", "go", "web", "action-pins", "manifests"]

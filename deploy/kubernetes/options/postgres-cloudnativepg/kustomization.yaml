@@ -1,0 +1,6 @@
+# One PostgreSQL run by the CloudNativePG operator, which must be installed
+# (docs/spec/kubernetes-deployment.md §6). Created once, then yours: apply it without pruning.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - cluster.yaml

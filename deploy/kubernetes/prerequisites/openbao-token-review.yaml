@@ -1,0 +1,14 @@
+# Lets the included OpenBao ask whether a pod's token is good. It binds a cluster-wide role, so a
+# cluster administrator applies it.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: bronzeward-openbao-token-review
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: system:auth-delegator
+subjects:
+  - kind: ServiceAccount
+    name: bronzeward-openbao
+    namespace: bronzeward

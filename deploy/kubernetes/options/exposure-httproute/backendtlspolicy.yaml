@@ -1,0 +1,15 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: BackendTLSPolicy
+metadata:
+  name: bronzeward
+spec:
+  targetRefs:
+    - group: ""
+      kind: Service
+      name: bronzeward
+  validation:
+    caCertificateRefs:
+      - group: ""
+        kind: ConfigMap
+        name: bronzeward-internal-ca
+    hostname: bronzeward.bronzeward.svc

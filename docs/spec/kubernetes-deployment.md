@@ -517,7 +517,7 @@ is how it unseals: if by hand, Bronzeward cannot compile or apply after its rest
 
 | Part | Content |
 |---|---|
-| StatefulSet `bronzeward-openbao` | One pod, the image pinned in `fixtures/versions.env` (2.6.1), a persistent volume; `BAO_ADDR=https://127.0.0.1:8200` and `BAO_CACERT` set; readiness is `bao status`, so the pod is not ready while uninitialised or sealed |
+| StatefulSet `bronzeward-openbao` | One pod, the image pinned in `fixtures/versions.env` (2.6.6), a persistent volume; `BAO_ADDR=https://127.0.0.1:8200` and `BAO_CACERT` set; readiness is `bao status`, so the pod is not ready while uninitialised or sealed |
 | Storage | Integrated Raft, one node, with a fixed node ID and `cluster_addr` on loopback |
 | Listener | TLS only, with your certificate; it must name `bronzeward-openbao.<namespace>.svc` and `127.0.0.1`. The cluster port listens on loopback only. After a renewal, restart it or send it `SIGHUP` |
 | Unseal | By hand, unless `seal.type` says otherwise (below) |
@@ -588,7 +588,7 @@ attributes and variables, and tests what it claims.
 | `pkcs11` ([page](https://openbao.org/docs/configuration/seal/pkcs11/)) | A key already made in the module; the vendor library in the pod; the PIN in the credentials Secret; an OpenBao build with HSM support or the plugin (`images.openbao`) |
 
 **OpenBao 2.7.0 moves many of these seals out of the program into plugins,** `pkcs11` among them
-([seal page](https://openbao.org/docs/configuration/seal/)). The pinned 2.6.1 has them built in. An upgrade to
+([seal page](https://openbao.org/docs/configuration/seal/)). The pinned 2.6 release has them built in. An upgrade to
 2.7.0 then needs a `plugin` block and the plugin file.
 
 **The type is chosen once.** The OpenBao objects are created once, so changing the parameter later changes

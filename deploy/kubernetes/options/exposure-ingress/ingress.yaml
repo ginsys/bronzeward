@@ -1,0 +1,19 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: bronzeward
+spec:
+  tls:
+    - hosts: [bronzeward.example.com]
+      secretName: bronzeward-public-tls
+  rules:
+    - host: bronzeward.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: bronzeward
+                port:
+                  name: https

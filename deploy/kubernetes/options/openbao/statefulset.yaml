@@ -1,0 +1,78 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: bronzeward-openbao
+  labels:
+    app.kubernetes.io/name: bronzeward-openbao
+  annotations:
+    kustomize.toolkit.fluxcd.io/ssa: IfNotPresent
+spec:
+  serviceName: bronzeward-openbao
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: bronzeward-openbao
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: bronzeward-openbao
+    spec:
+      serviceAccountName: bronzeward-openbao
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 100
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: openbao
+          # OPENBAO_IMAGE of fixtures/versions.env.
+          image: ghcr.io/openbao/openbao:2.6.6@sha256:91f37e006ca5a1ea274b146c5406e2abfb67e5338267ce56c0874285879d9e2d
+          command: [bao, server, -config=/openbao/config/config.hcl]
+          env:
+            # For bao commands run in this pod.
+            - {name: BAO_ADDR, value: "https://127.0.0.1:8200"}
+            - {name: BAO_CACERT, value: /tls/ca.crt}
+            # For /setup/setup.sh run in this pod.
+            - name: BW_KUBERNETES_NAMESPACE
+              valueFrom:
+                fieldRef: {fieldPath: metadata.namespace}
+            - {name: BW_KUBERNETES_HOST, value: "https://kubernetes.default.svc"}
+          ports:
+            - {name: https, containerPort: 8200}
+          # Not ready while uninitialised or sealed (exit 2).
+          readinessProbe:
+            exec:
+              command: [bao, status]
+            timeoutSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - {name: config, mountPath: /openbao/config, readOnly: true}
+            - {name: tls, mountPath: /tls, readOnly: true}
+            - {name: setup, mountPath: /setup, readOnly: true}
+            - {name: data, mountPath: /openbao/data}
+      volumes:
+        - name: config
+          configMap:
+            name: bronzeward-openbao-config
+        - name: tls
+          secret:
+            secretName: bronzeward-openbao-tls
+        # Optional, so that OpenBao still starts once the installation that made it is removed.
+        - name: setup
+          configMap:
+            name: bronzeward-openbao-setup
+            optional: true
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 10Gi

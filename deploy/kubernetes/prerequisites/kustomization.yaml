@@ -1,0 +1,6 @@
+# What a cluster administrator applies before the installation. Change the namespace if yours is not
+# bronzeward.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - openbao-token-review.yaml
