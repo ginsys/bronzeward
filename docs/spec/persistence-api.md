@@ -251,7 +251,8 @@ statement.
 | DependencyAlert | immutable | every alert the dependency monitor raises | [dependency monitor §6.2](dependency-monitor.md#62-alert-kinds) |
 | DependencyMonitor | mutable singleton | the monitor's progress, last completed pass, last stall alert and last logged alert | [dependency monitor §5.1](dependency-monitor.md#51-records) |
 | Staging claim | mutable, fenced | state, owner, owner generation, lease, expiry, payload, and an encrypted claim's review: `pending` or `continued`, none when not requested (compilation §3.6), and, once continued, the principal that continued it (choice §17.41); an import's source, `document` or `machine`, none for a draft update (choice §17.41); for a draft entry route, the principal and idempotency key (§7.2) | compilation §3 |
-| MachineState | mutable, revisioned | Desired, Applied (with source), baseline revision | execution and recovery (Desired, Applied and Observed) |
+| MachineState | mutable, revisioned | Desired, Applied (with source), baseline revision; the next drift time, whose claim advances no revision (§5.1) | execution and recovery (Desired, Applied and Observed) |
+| Instance registration | mutable | a serving process's owner identity, when its registration expires and since when it has been live without a break; never deleted (§5.1; accepted, not yet implemented) | execution and recovery §3.4; this contract |
 | Observation | immutable | purpose, read-start basis, machine revision, identity, assignment evidence, running version, configuration digest, health, or what could not be read | execution and recovery §4.1 |
 | Plan | immutable | the binding, creator and role | execution and recovery (plan binding) |
 | PlanState | mutable, revisioned | the plan's state (§8.1) with its reason, and its operation once committed | execution and recovery §2; §8.1 |
@@ -2655,7 +2656,8 @@ Rules for every transaction:
    holds to the end of the transaction; one transaction stores one source
    revision, so it holds one, and only the act-order lock follows it),
    principals by id, approval rules by id, approvals by id, plan states
-   by id, then operations by id. A staging claim has no one place in this
+   by id, then operations by id, then instance registrations by id (§5.1; a
+   renewal holds no other lock, so it cannot cycle). A staging claim has no one place in this
    order: an `ingest` job's draft transaction takes its claim before machine
    rows and the draft; a draft update releases its claim after the draft; a
    transaction that holds a draft takes another claim only without waiting;
@@ -2727,6 +2729,8 @@ The transactions this contract defines or constrains:
 | T10 | Migration | `pg_advisory_xact_lock` | §11 |
 | T12 | Cluster deletion (§3.6) | key lock; installation state `FOR UPDATE`; the cluster row, its machine rows by id, the dependency statuses its releases refer to and its operations by id `FOR UPDATE`; the refusals read after those locks | the deletes, the deletion record, idempotency record, act |
 | T11 | Any other API request (§9.2): inventory, draft creation and discard, ingestion start, marks, continuation, takeover and abandonment, plan cancellation, freeze and unfreeze, recovery acts other than entry, accounting decisions, resolutions, takeover requests | key lock; installation state `FOR SHARE` (§12.2); the effect's own locks in rule 5's order, as execution and recovery or compilation define the effect. Leaving recovery mode takes installation state `FOR UPDATE` instead, before it checks that every machine scope is released: it waits for an inventory request, which holds that row `FOR SHARE`, and then sees the machine that request inserted | the effect, idempotency record, act. Ingestion start writes the staging claim and its `ingest` operation `running` together, only if the serving process's epoch is the current one (§5.1), after writing abandoned a due claim whose operation holds its draft revision's natural key (§7.3, compilation §3.5); a mark or a continuation takes a `paused` claim (compilation §3.6) and moves its operation's owner fields with it, with its event, only if the serving process's epoch is the current one; an abandonment also fails the claim's `ingest` operation `ingestion-abandoned`, with its terminal event (§8.2) |
+| T13 | Instance registration and renewal (§5.1; accepted, not yet implemented) | the process's own registration row `FOR UPDATE`; no other lock | the registration |
+| T14 | Drift claim (§5.1, execution and recovery choice §10.36; accepted, not yet implemented) | one conditional `UPDATE` of the machine's next drift time; no other lock | that time |
 
 T7 allocates every revision in a machine scope, for a plan, an operation or a
 machine-scope fact alike, from one per-machine counter under the machine row's
@@ -2791,6 +2795,58 @@ before the entry is restarted to act again, and an API request it serves that
 would issue ownership is refused `503 epoch-superseded`. Entry's own takeovers make that
 comparison before entry mints the new epoch, and take over into it (§12.2
 steps 1 and 5).
+
+**Instance registrations** (execution and recovery §3.4; accepted, not yet
+implemented). A serving process that runs an executor inserts one registration
+under its owner identity before its executor loop starts, live from that
+moment, and renews it every `ingestion.heartbeat`. Both times are
+`clock_timestamp()` read after the row's lock (rule 4), and the lease is the
+renewing process's own `ingestion.lease`:
+
+```sql
+-- renewal, the row locked first
+SELECT FROM instance WHERE id = $me FOR UPDATE;
+UPDATE instance
+   SET live_since = CASE WHEN expires_at > clock_timestamp()
+                         THEN live_since ELSE clock_timestamp() END,
+       expires_at = clock_timestamp() + $lease
+ WHERE id = $me;
+```
+
+A renewal is not retried within itself; the next heartbeat tries again, as the
+claim heartbeat does. A registration is never deleted (choice §17.9), and
+grants no authority: every issuance of ownership still compares the epoch.
+
+An **automatic** takeover is the takeover above, with a test in the same
+transaction. After the machine and operation locks it takes its own
+registration and the owner's `FOR SHARE`, in id order:
+
+```sql
+SELECT id, expires_at, live_since FROM instance
+ WHERE id IN ($me, $owner) ORDER BY id FOR SHARE;
+```
+
+It proceeds only where, at a time read after those locks, the taker's row is
+unexpired with `live_since` at least one of the taker's leases ago, and the
+owner has no row or an expired one. The row lock is what makes the test part of
+the write (rule 2): a renewal cannot commit between the test and the `UPDATE`,
+and one that committed first refuses the takeover. A takeover `admin` requests,
+and recovery-mode entry's, test no registration. An absent row cannot be
+locked, and need not be: an owner without one never registered (execution and
+recovery §3.4). The transition entry's reason is `owner-lapsed`.
+
+**Drift claim** (execution and recovery choice §10.36; accepted, not yet
+implemented). Before a drift observation the loop claims the machine:
+
+```sql
+UPDATE machine_state
+   SET drift_due = clock_timestamp() + $driftInterval
+ WHERE machine = $m AND (drift_due IS NULL OR drift_due <= clock_timestamp());
+```
+
+Only the process whose statement changed the row observes. A concurrent claimer
+waits for the row and evaluates the predicate again against the new time, which
+is not due. The claim advances no revision.
 
 A job claim re-checks eligibility in the `UPDATE`'s own predicate. For a
 `publish` job, a `running` job whose lease has lapsed is eligible again
@@ -3785,14 +3841,16 @@ transaction, under the machine row and operation locks, records the operation
 `unresolved` with its timeline entry (execution and recovery §4, `committed` →
 `unresolved`). With no attempt ever committed and none possible, the same
 transaction records it `cancelled` (`unresolved` → `cancelled`), which
-releases its scope. The owner holds no lease on the operation, and no timer
-takes it over. An owner that stops before that keeps the operation until a
-takeover (T8): a controller takes over when it starts, and `admin` may
-request a takeover (execution and recovery §3.4; recovery-mode entry takes over
-too, its §7.2). The takeover records the operation `unresolved`, and a new owner
-that runs an executor performs the same classification. So after an owner stops,
-releasing the scope needs an act: a controller restart or an `admin`
-request.
+releases its scope. The owner holds no lease on the operation. An owner that
+stops before that keeps the operation until a takeover (T8): any running
+controller takes over once that owner's registration has lapsed, and `admin`
+may request a takeover at any time (execution and recovery §3.4; recovery-mode
+entry takes over too, its §7.2). The takeover records the operation
+`unresolved`, and a new owner that runs an executor performs the same
+classification. So after an owner stops, releasing the scope needs no act while
+some instance runs an executor. The lapse rule is accepted and not yet
+implemented: today a controller takes over only when it starts, so releasing
+the scope needs a controller restart or an `admin` request.
 
 ### 8.2 Job states
 
@@ -5235,14 +5293,44 @@ counter, not the ETag token, so the token is not named.
 An asynchronous operation that fails carries the same problem document in its
 `error` field.
 
+### 9.5 The health listener
+
+Accepted and **not yet implemented**
+([ginsys/bronzeward#1597](https://github.com/ginsys/bronzeward/issues/1597)).
+The API listener may stay on a loopback address behind the server that
+terminates TLS, where a probe from outside the host or pod cannot reach it.
+The optional deployment setting `health.listen` (`host:port`) starts a second
+listener for probes; without it nothing changes. It serves `GET` and `HEAD` of
+two paths and answers `404` to every other. Neither path authenticates, reads a
+request body or answers one:
+
+| Path | `204` when | Otherwise |
+| --- | --- | --- |
+| `/livez` | the process is serving. It never reads the database: restarting the process does not repair a database outage | no answer |
+| `/readyz` | the database answers within a fixed bound and its schema is one this binary serves (today exactly its own migrations, the check `serve` makes, §11 rule 2) | `503` |
+
+A recovery start is ready before its entry commits, since it must be reachable
+to take the entry. The API listener is unchanged, its own `/livez` included,
+and serves no `/readyz`. The health listener is not part of `/api/v1`, so it
+moves no API revision. Readiness does not test OpenBao, the OIDC issuer or a
+Talos node, and it does not show that an executor loop is advancing.
+
+Required verification: with the database unreachable, `/livez` answers `204`
+and `/readyz` `503`; with a schema the binary does not serve, `/readyz` answers
+`503`; and the health listener answers `404` to every path of `/api/v1`.
+Alternatives: probes on the API listener, which a loopback address puts out of
+reach; and `/readyz` on the API listener as well, which would add an
+unauthenticated route that reads the database to the address clients use.
+
 ## 10. Authentication and authorization
 
 Design: [§13.7](../design/Talos_Configuration_and_Machine_Management_Design.md#137-poc-identity-and-approval-policy),
 [§13.3](../design/Talos_Configuration_and_Machine_Management_Design.md#133-enrolment-security).
 
 Every request authenticates; there is no anonymous route besides a liveness
-probe that returns no data. A principal is a human, identified by the OIDC
-issuer and subject, or a service identity.
+probe that returns no data. The separate health listener (§9.5) serves only
+probes. A principal is a human, identified by the OIDC issuer and subject, or a
+service identity.
 
 A human's Principal row is created on first use by a mutating request that has
 been admitted: authenticated, its role checked (§10.3), and past the checks

@@ -46,9 +46,10 @@ The PoC supports one deployment profile
 - Talos clusters reached directly through each node's Talos API (design baseline v1.14.7; the fixture runs v1.14.7; a node label applied in no-reboot mode is evidenced as active on the v1.14.5 fixture and no other class is, ginsys/bronzeward#714).
 
 No other database, provider or topology is supported. Replication, failover, auto-unseal and
-several Bronzeward instances behind one address are unmeasured. You run, secure and back up
-PostgreSQL, OpenBao and the store holding Bronzeward's provider tokens yourself (design §7.7,
-"Operator responsibilities").
+several Bronzeward instances behind one address are unmeasured. Run one instance: a second one,
+when it starts, takes over the applies the first is running and leaves them `unresolved`. You run,
+secure and back up PostgreSQL, OpenBao and the store holding Bronzeward's provider tokens yourself
+(design §7.7, "Operator responsibilities").
 
 ## Two ways to run it
 
