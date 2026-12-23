@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"math"
 	"strconv"
 	"time"
@@ -46,7 +47,7 @@ func (a *API) startRegistration() <-chan struct{} {
 			var err error
 			if exists {
 				lapsed, err = a.renewRegistration(try)
-			} else if err = a.register(try); err == nil {
+			} else if err = a.register(try, a.db.ExecContext); err == nil {
 				exists = true
 				close(registered)
 			}
@@ -69,21 +70,23 @@ func (a *API) startRegistration() <-chan struct{} {
 	return registered
 }
 
-// register inserts this process's registration with its own lease.
-func (a *API) register(ctx context.Context) error {
+// register inserts this process's registration with its own lease through exec.
+func (a *API) register(ctx context.Context, exec func(context.Context, string, ...any) (sql.Result, error)) error {
 	lease := a.d.timers.Lease
 	if a.o.instanceLease != 0 {
 		lease = a.o.instanceLease
 	}
 	// The identity is this process's own, so a row already there is its own insert, answered late.
-	_, err := a.db.ExecContext(ctx, `INSERT INTO instance (id, lease, expires_at)
+	_, err := exec(ctx, `INSERT INTO instance (id, lease, expires_at)
 		VALUES ($1, $2::bigint * interval '1 microsecond', clock_timestamp() + $2::bigint * interval '1 microsecond')
 		ON CONFLICT (id) DO NOTHING`, a.d.owner.ID, lease.Microseconds())
 	return err
 }
 
 // renewRegistration sets this process's expiry one lease after the database's time read with the
-// row locked, and answers whether it had lapsed. It tries once: the next heartbeat is the retry.
+// row locked, and answers whether it had lapsed. A row that is gone, as a database restored under
+// this process leaves it, is written again and counts as lapsed. It tries once: the next heartbeat
+// is the retry.
 func (a *API) renewRegistration(ctx context.Context) (lapsed bool, err error) {
 	err = a.attemptTx(ctx, func(tx *sql.Tx) error {
 		if err := a.boundIdle(ctx, tx); err != nil {
@@ -95,8 +98,14 @@ func (a *API) renewRegistration(ctx context.Context) (lapsed bool, err error) {
 		// One reading of the clock judges the lapse and dates the new expiry: a registration that
 		// expires under this renewal counts as renewed while it was live.
 		var now time.Time
-		if err := tx.QueryRowContext(ctx, `SELECT c.t, i.expires_at <= c.t
-			FROM instance i, (SELECT clock_timestamp() AS t) c WHERE i.id = $1`, a.d.owner.ID).Scan(&now, &lapsed); err != nil {
+		err := tx.QueryRowContext(ctx, `SELECT c.t, i.expires_at <= c.t
+			FROM instance i, (SELECT clock_timestamp() AS t) c WHERE i.id = $1`, a.d.owner.ID).Scan(&now, &lapsed)
+		if errors.Is(err, sql.ErrNoRows) {
+			lapsed = true
+			a.lapses.Add(1)
+			return a.register(ctx, tx.ExecContext)
+		}
+		if err != nil {
 			return err
 		}
 		if a.o.renewalLocked != nil {
@@ -107,7 +116,7 @@ func (a *API) renewRegistration(ctx context.Context) (lapsed bool, err error) {
 			// row after this renewal sees the count moved.
 			a.lapses.Add(1)
 		}
-		_, err := tx.ExecContext(ctx, `UPDATE instance SET expires_at = $2::timestamptz + lease WHERE id = $1`, a.d.owner.ID, now)
+		_, err = tx.ExecContext(ctx, `UPDATE instance SET expires_at = $2::timestamptz + lease WHERE id = $1`, a.d.owner.ID, now)
 		return err
 	})
 	return lapsed, err

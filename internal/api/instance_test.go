@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -339,7 +340,9 @@ func TestReplicaRenewalStartsTheWaitAfresh(t *testing.T) {
 	if _, err := xe.a.renewRegistration(context.Background()); err != nil {
 		t.Fatal(err)
 	}
+	time.Sleep(1500 * time.Millisecond) // A lapses again, B having read nothing in between
 	b.pass(t)
+	xe.wantUntaken(t, owner)
 	b.passUntil(t, "B takes over", func() bool { return xe.ownedBy(t, b) })
 	xe.wantTakenALeaseAfter(t, owner)
 }
@@ -398,6 +401,9 @@ func TestReplicasDispatchOneApprovalOnce(t *testing.T) {
 			b.a.wakeExecutor()
 		}
 	}
+	// Each ends a pass begun after the completion, so whatever the losing one wrote is in.
+	a.pass(t)
+	b.pass(t)
 	mu.Lock()
 	defer mu.Unlock()
 	if arrived < 2 {
@@ -434,6 +440,56 @@ func TestReplicaPassesOnlyOnceRegistered(t *testing.T) {
 	if n := count(t, xe.db, `SELECT count(*) FROM instance WHERE id = $1 AND lease = interval '1 hour'
 		AND expires_at > clock_timestamp()`, s.a.d.owner.ID); n != 1 {
 		t.Fatal("the instance is not registered with its own lease")
+	}
+}
+
+// ER §3.4: a takeover whose read fails discards what was seen, so the retry, here long before the
+// owner's lease has passed again, takes nothing.
+func TestReplicaFailedTakeoverStartsTheWaitAfresh(t *testing.T) {
+	t.Parallel()
+	xe := newExecEnv(t)
+	var fail atomic.Bool
+	fail.Store(true)
+	failed := 0
+	b, owner := xe.lapsedOwner(t, 2*time.Second, 0, options{takeoverLocked: func() {
+		if fail.Load() {
+			failed++
+			time.Sleep(time.Second) // idle past the bound: the database ends the transaction
+		}
+	}})
+	b.d.timers.Heartbeat = 200 * time.Millisecond
+	b.d.timers.Lease = 10 * time.Millisecond
+	st := &executorState{retry: map[string]time.Time{}, ended: map[string]bool{}}
+	for deadline := time.Now().Add(30 * time.Second); failed == 0; time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("no takeover was tried")
+		}
+		b.executorPass(t.Context(), st)
+	}
+	xe.wantUntaken(t, owner)
+	fail.Store(false)
+	time.Sleep(50 * time.Millisecond)
+	b.executorPass(t.Context(), st)
+	xe.wantUntaken(t, owner)
+}
+
+// PA §5.1: a running instance whose row is gone, as a database restored under it leaves it, writes
+// it again and counts that as a lapse of its own.
+func TestReplicaRegistersAgainOnceItsRowIsGone(t *testing.T) {
+	t.Parallel()
+	xe := newExecEnv(t)
+	s := xe.replica(t, 200*time.Millisecond, time.Hour)
+	waitIdle(t, s.idle, 1)
+	before := s.a.lapses.Load()
+	mustExec(t, xe.db, `DELETE FROM instance WHERE id = $1`, s.a.d.owner.ID)
+	for deadline := time.Now().Add(10 * time.Second); count(t, xe.db, `SELECT count(*) FROM instance
+		WHERE id = $1 AND lease = interval '1 hour' AND expires_at > clock_timestamp()`, s.a.d.owner.ID) != 1; time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the instance did not register again")
+		}
+	}
+	if s.a.lapses.Load() == before {
+		t.Fatal("registering again did not count as a lapse")
 	}
 }
 

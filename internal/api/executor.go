@@ -127,7 +127,8 @@ func (a *API) executorPass(ctx context.Context, st *executorState) bool {
 	if a.o.takeoversRead != nil {
 		a.o.takeoversRead()
 	}
-	// A takeover that failed short of a refusal is retried after the lease.
+	// A takeover that failed short of a refusal is retried after the lease. It read the
+	// registrations, so what was seen is discarded and the rest waits for a fresh sight (§3.4).
 	for _, op := range lapsed {
 		if time.Now().Before(st.retry[op.id]) {
 			continue
@@ -143,6 +144,10 @@ func (a *API) executorPass(ctx context.Context, st *executorState) bool {
 		}
 		if !step(op.id, err) {
 			return false
+		}
+		if err != nil {
+			st.seen = nil
+			break
 		}
 	}
 	held, err := a.heldOperations(ctx)
