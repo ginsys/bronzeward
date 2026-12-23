@@ -113,6 +113,11 @@ BAO_TOKEN=$token_a docker exec -e BAO_TOKEN "$a" sh -c \
    cat /openbao/data/backup.snap && rm /openbao/data/backup.snap' >"$tmp/openbao.snap"
 is "a snapshot is taken" "$(gzip -t "$tmp/openbao.snap" && echo yes)" yes
 as "$late" "$a" token revoke -self >/dev/null
+refused() { # <token> <container>: OpenBao's own status for the token's lookup
+  as "$1" "$2" token lookup >"$tmp/lookup" 2>&1 || true
+  sed -n 's/^Code: \([0-9]*\).*/\1/p' "$tmp/lookup"
+}
+is "the revoked token is refused" "$(refused "$late" "$a")" 403
 
 volume "$b"
 start "$b" "$tmp/seal"
@@ -129,8 +134,7 @@ is "snapshot restore -force is accepted" "$rc" 0
 docker exec "$b" rm /openbao/data/restore.snap
 is "after the restore it is unsealed" "$(settled "$b")" 0
 is "the restored data reads with the old token" "$(as "$token_a" "$b" kv get -field=value probe/marker 2>&1)" before-backup
-as "$token_b" "$b" token lookup >"$tmp/lookup" 2>&1 || true
-is "the empty OpenBao's own token is refused" "$(grep -o 'permission denied' "$tmp/lookup")" "permission denied"
+is "the empty OpenBao's own token is refused" "$(refused "$token_b" "$b")" 403
 rc=0
 as "$late" "$b" token lookup >/dev/null 2>&1 || rc=$?
 is "a token revoked after the snapshot works again" "$rc" 0

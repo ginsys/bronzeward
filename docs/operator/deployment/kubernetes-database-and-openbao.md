@@ -127,7 +127,7 @@ loses the data, backups included. OpenBao recommends this seal only where a trus
 the key ([static seal](https://openbao.org/docs/configuration/seal/static/)). Decide before the first start:
 changing later is OpenBao's [seal migration](https://openbao.org/docs/concepts/seal/#seal-migration).
 
-Make the key, 32 random bytes, and its Secret:
+Make the key, 32 random bytes, and its Secret, in a directory that only you can read:
 
 ```sh
 ( umask 077; set -C; openssl rand 32 >unseal.key ) &&
@@ -334,8 +334,10 @@ bao operator raft snapshot restore -force /openbao/data/restore.snap &&
 
 The restored OpenBao unlocks itself and is as it was when the snapshot was taken, with the old recovery key;
 the setup does not run again. The root token you just got is gone, and **a token revoked since the snapshot
-works again**, the one that took the snapshot included. Revoke it again: `bao token revoke -self` with it, or
-by its accessor (`bao list auth/token/accessors`) with a new root token.
+works again** while its lifetime lasts (a root token has no end), the one that took the snapshot included.
+Revoke it again: `bao token revoke -self` signed in with it, or, with a new root token,
+`bao token revoke -accessor <accessor>`. `bao list auth/token/accessors` lists the accessors, and
+`bao token lookup -accessor <accessor>` says which token each is.
 
 `kubectl -n bronzeward delete -k deploy/kubernetes/options/openbao` leaves the volume claim
 `data-bronzeward-openbao-0`.
