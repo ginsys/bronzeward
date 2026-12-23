@@ -165,6 +165,15 @@ printf 'assets/link.js\n' >"$work/bare/web-assets.txt"
 publish v0.11.0 "$work/bare"
 refused "a listed symbolic link" v0.11.0 "holds a symbolic link"
 
+# Nor beside the package's own directory.
+package "$work/bare" x.js
+printf 'assets/x.js\n' >"$work/bare/web-assets.txt"
+publish v0.16.0 "$work/bare"
+ln -s /etc/hostname "$work/stage/beside"
+tar -czf "$work/forge/download/v0.16.0/bronzeward-web_0.16.0.tar.gz" -C "$work/stage" bronzeward-web_0.16.0 beside
+(cd "$work/forge/download/v0.16.0" && sha256sum bronzeward-web_0.16.0.tar.gz >SHA256SUMS)
+refused "a link beside the package" v0.16.0 "holds a symbolic link"
+
 # A link above the listed file leads outside the archive just as well.
 package "$work/linked" y.js
 rm -r "$work/linked/dist/assets"

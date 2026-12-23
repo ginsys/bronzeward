@@ -54,7 +54,7 @@ grep -E "^[0-9a-f]{64} [ *]${name//./\\.}\.tar\.gz\$" "$work/SHA256SUMS" >"$work
 (cd "$work" && sha256sum --check --strict --status sum) || die "$prev's web archive does not match its SHA256SUMS"
 tar -xzf "$work/$name.tar.gz" -C "$work"
 # A link anywhere in the archive could lead a copy outside it, and a release holds none.
-links=$(find "$work/$name" -type l)
+links=$(find "$work" -type l)
 [ -z "$links" ] || die "$prev's web archive holds a symbolic link"
 
 list=$work/$name/web-assets.txt
