@@ -225,8 +225,9 @@ describe("the recovery entry (#364)", () => {
     const at = await openRevocation("revocation-targets");
     const sub = "h-publisher";
     // A second person with a record, for the choice by name (ginsys/bronzeward#1397): a grant gives a subject that never
-    // signed in its row. The list is read again after the first revocation, so it holds both.
-    const chosen = "h-grantee";
+    // signed in its row. The list is read again after the first revocation, so it holds both. The fixture issuer mints
+    // tokens only for its own people, and each start has a fresh database: h-viewer has no record until the grant.
+    const chosen = "h-viewer";
     const granted = await api(at, "h-recovery", "POST", "/grants", { subject: { issuer: FIXTURE_ISSUER, subject: chosen }, role: "viewer", installation: true, reason: "synthetic grantee" });
     expect(granted.status).toBe(201);
     await fillRevocation({ iss: FIXTURE_ISSUER, sub, reason: "synthetic revocation by subject" });
