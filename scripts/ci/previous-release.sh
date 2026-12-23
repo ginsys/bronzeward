@@ -29,19 +29,8 @@ grep -q BW_TEST_PG_TEMPLATE "$work/previous/internal/dbtest/dbtest.go" || {
 	exit 1
 }
 
-versions() { # <tree>: its schema version
-	local files=("$1"/internal/migrate/migrations/*.sql)
-	echo "${#files[@]}"
-}
-previous_n=$(versions "$work/previous")
-n=$(versions "$work/next")
-if [ "$n" -eq "$previous_n" ]; then
-	cp scripts/ci/next-release-test-only.sql \
-		"$work/next/internal/migrate/migrations/$(printf '%04d' $((n + 1)))_next_release_test_only.sql"
-	echo "$n" >"$work/next/internal/migrate/previous"
-	n=$((n + 1))
-fi
-echo "previous release ${tag:-HEAD}: schema version $previous_n; next release: schema version $n"
+echo "previous release: ${tag:-HEAD, as there is no release tag yet}"
+scripts/ci/next-release.sh "$work/previous" "$work/next"
 
 base=${BW_TEST_PG_DSN%%\?*}
 dsn=${base%/*}/$template${BW_TEST_PG_DSN#"$base"}
