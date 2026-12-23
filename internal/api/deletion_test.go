@@ -91,7 +91,7 @@ func (e *env) deletionPreview(token, cluster string) *httptest.ResponseRecorder 
 // neverDeleted are the tables no deletion removes a row of.
 var neverDeleted = []string{"act", "automation_token", "cluster_deletion", "dependency_monitor", "identity_revocation",
 	"installation_state", "principal", "recovery_epoch", "recovery_exit", "recovery_restore", "role_grant", "role_grant_end",
-	"schema_migrations"}
+	"schema_floor", "schema_migrations"}
 
 // fullCluster is a cluster in e's database with a record in every table a deletion removes from,
 // whose library adoption is of the shared fragment (frg, frv). Its apply-config operation is
