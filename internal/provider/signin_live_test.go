@@ -129,7 +129,8 @@ func TestLivePodSignInReplacesADeadToken(t *testing.T) {
 		{"expired", func(string) { time.Sleep(3 * time.Second) }},
 		{"revoked", func(tok string) {
 			if status, _, err := b.Do(b.Admin(), http.MethodPost, "/v1/auth/token/revoke", map[string]string{"token": tok}); err != nil || status/100 != 2 {
-				t.Fatalf("revoking: status %d, %v", status, err)
+				// The error may quote what the server answered, so it is not printed.
+				t.Fatalf("revoking: status %d, a transport error: %v", status, err != nil)
 			}
 		}},
 	} {
@@ -226,7 +227,7 @@ func TestLivePodSignInConcurrentRefusals(t *testing.T) {
 		t.Fatal(err)
 	}
 	if status, _, err := b.Do(b.Admin(), http.MethodPost, "/v1/auth/token/revoke", map[string]string{"token": held(s)}); err != nil || status/100 != 2 {
-		t.Fatalf("revoking: status %d, %v", status, err)
+		t.Fatalf("revoking: status %d, a transport error: %v", status, err != nil)
 	}
 	var wg sync.WaitGroup
 	for range 8 {
