@@ -303,6 +303,7 @@ describe("the editor of a new shared fragment", () => {
     // is held until the text is typed, and given here.
     await until(() => asked.includes("/fragments"));
     await act(async () => answer());
+    expect(note()).toBeUndefined();
     await press("Save");
     expect(sent().body).not.toHaveProperty("contract");
     expect(sent().body).not.toHaveProperty("scope");
