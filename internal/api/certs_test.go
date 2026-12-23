@@ -113,8 +113,9 @@ func TestCertForRefusals(t *testing.T) {
 // heldReader is a node connection that answers nothing and ignores every request context: it
 // returns only when it is closed, as a connection held open past its certificate would.
 type heldReader struct {
-	closed chan struct{}
-	once   sync.Once
+	closed   chan struct{}
+	closedAt time.Time // the first Close's, written before closed is closed
+	once     sync.Once
 }
 
 func newHeldReader() *heldReader { return &heldReader{closed: make(chan struct{})} }
@@ -132,7 +133,10 @@ func (h *heldReader) MachineConfig(context.Context) (talos.Config, error) {
 	return talos.Config{}, h.hold()
 }
 func (h *heldReader) Close() error {
-	h.once.Do(func() { close(h.closed) })
+	h.once.Do(func() {
+		h.closedAt = time.Now()
+		close(h.closed)
+	})
 	return nil
 }
 
@@ -163,13 +167,14 @@ func TestObserveHeldConnectionEndsAtNotAfter(t *testing.T) {
 		if err := oe.db.QueryRow(`SELECT access_not_after FROM observation WHERE machine = $1`, oe.machine).Scan(&notAfter); err != nil {
 			t.Fatal(err)
 		}
-		if ended := time.Now(); ended.After(notAfter.Add(time.Second)) {
-			t.Fatalf("the observation ended at %v, more than a second after the certificate's NotAfter %v (started %v)", ended, notAfter, started)
-		}
 		select {
 		case <-h.closed:
 		default:
 			t.Fatal("the connection was not closed")
+		}
+		// The time of the close, not of this line: the write and the read back are not the connection's.
+		if h.closedAt.After(notAfter.Add(time.Second)) {
+			t.Fatalf("the connection was closed at %v, more than a second after the certificate's NotAfter %v (started %v)", h.closedAt, notAfter, started)
 		}
 		if r := readObs(t, oe.db, oe.machine); r.unread["identity"]["cause"] == "" || r.digest != nil {
 			t.Fatalf("the observation read a value through a held connection: %+v", r)
