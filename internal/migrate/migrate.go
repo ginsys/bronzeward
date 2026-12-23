@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"math"
 	"path"
 	"slices"
 	"strconv"
@@ -148,8 +149,8 @@ func recordedMigrations(ctx context.Context, db querier) (map[int]recordedRow, e
 	return out, rows.Err()
 }
 
-// lockKey is the advisory lock every migrate run takes inside each of its transactions (§11,
-// T10), so concurrent runs apply each version once.
+// lockKey is the advisory lock a migrate run holds throughout, and that Apply and Install take
+// inside each of their transactions (§11, T10), so concurrent runs apply each version once.
 const lockKey int64 = 0x62776d69 // "bwmi"
 
 const createSchemaMigrations = `CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -168,6 +169,10 @@ type options struct {
 	afterFloor    func()
 	afterSessions func()
 	beforeStep    func(version int)
+	// Between a first installation's commit and the end of the older sessions, and between
+	// ending sessions and counting what is left.
+	afterInstall   func()
+	afterTerminate func()
 }
 
 var errSkip = errors.New("already applied")
@@ -187,7 +192,11 @@ func apply(ctx context.Context, db *sql.DB, ms []Migration, o options) ([]int, e
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
 	defer conn.Close()
-	err = inTx(ctx, conn, o, func(tx *sql.Tx) error {
+	return applyOn(ctx, conn, ms, o)
+}
+
+func applyOn(ctx context.Context, conn *sql.Conn, ms []Migration, o options) ([]int, error) {
+	err := inTx(ctx, conn, o, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, createSchemaMigrations)
 		return err
 	})
@@ -289,9 +298,15 @@ func install(ctx context.Context, db *sql.DB, o options) (string, bool, error) {
 		return "", false, fmt.Errorf("migrate: install: %w", err)
 	}
 	defer conn.Close()
+	return installOn(ctx, conn, math.MaxInt32, 0, o)
+}
+
+// installOn is Install for a program of schema version own: it leaves a higher schema version to
+// the program that owns it, and writes floor, if any, with a first installation.
+func installOn(ctx context.Context, conn *sql.Conn, own, floor int, o options) (string, bool, error) {
 	var epoch string
 	var created bool
-	err = inTx(ctx, conn, o, func(tx *sql.Tx) error {
+	err := inTx(ctx, conn, o, func(tx *sql.Tx) error {
 		err := tx.QueryRowContext(ctx, "SELECT epoch FROM installation_state").Scan(&epoch)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
@@ -308,12 +323,16 @@ func install(ctx context.Context, db *sql.DB, o options) (string, bool, error) {
 			}
 			// The dependency monitor's row, its progress the installation time (dependency monitor §5.1, §6.3).
 			_, err := tx.ExecContext(ctx, "INSERT INTO dependency_monitor (progress) SELECT entered_at FROM recovery_epoch WHERE epoch = $1", epoch)
+			if err != nil || floor == 0 {
+				return err
+			}
+			_, err = tx.ExecContext(ctx, setFloor, floor)
 			return err
 		case err != nil:
 			return err
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE installation_state SET schema_version = s.v
-			FROM (SELECT max(version) AS v FROM schema_migrations) s WHERE schema_version <> s.v`)
+			FROM (SELECT max(version) AS v FROM schema_migrations) s WHERE schema_version <> s.v AND s.v <= $1`, own)
 		return err
 	})
 	if err != nil {

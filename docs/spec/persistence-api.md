@@ -2727,7 +2727,7 @@ The transactions this contract defines or constrains:
 | T7 | Timeline append | machine row `FOR UPDATE` for every entry in a machine scope: plan, operation or machine-scope fact; operation row `FOR UPDATE` for an entry of a `publish` or `ingest` operation | entry at the machine's `revision_counter + 1`, or at the operation's next event number |
 | T8 | Job claim, lease extension and completion; takeover of an `apply-config` operation; a staging claim's takeover, its pause by its owner (compilation §3.6), and its abandonment by the sweep, by a takeover with nothing to decrypt (compilation §3.4, §3.5) or by its owner after a refusal, under the owner check (compilation §2.3) | §5.1; for a takeover, its machine row `FOR UPDATE` first (T7); for a staging claim, compilation's conditional `UPDATE` of the claim | operation owner fields; for a job's completion, also its state and terminal event (§8.2); for a takeover, also its state and the ownership-transition entry on the machine's timeline (T7); for a staging claim, the claim and its `ingest` operation together: a takeover moves the operation's owner fields with the claim's, an abandonment fails the operation with its terminal event (§8.2): `ingestion-abandoned` from the sweep or a takeover, the refusal's own problem from its owner; a pause writes the claim `paused`, ends the operation's lease with the claim's (§5.1) and writes the operation's `paused` event, and a mark refused before any provider write also its `mark-refused` event (§8.3) |
 | T9 | Recovery-mode entry | key lock; installation state `FOR UPDATE`, its epoch the one the process read at its recovery start (§12.2); every machine row `FOR UPDATE`; every live staging claim `FOR UPDATE`, in id order; the row of each `publish` or `ingest` operation it fails `FOR UPDATE` (T7), in rule 5's order | §12.2 |
-| T10 | Migration | `pg_advisory_xact_lock` | §11 |
+| T10 | Migration | `pg_advisory_lock`, held by `migrate` for its whole run; `pg_advisory_xact_lock` in each step | §11 |
 | T12 | Cluster deletion (§3.6) | key lock; installation state `FOR UPDATE`; the cluster row, its machine rows by id, the dependency statuses its releases refer to and its operations by id `FOR UPDATE`; the refusals read after those locks | the deletes, the deletion record, idempotency record, act |
 | T11 | Any other API request (§9.2): inventory, draft creation and discard, ingestion start, marks, continuation, takeover and abandonment, plan cancellation, freeze and unfreeze, recovery acts other than entry, accounting decisions, resolutions, takeover requests | key lock; installation state `FOR SHARE` (§12.2); the effect's own locks in rule 5's order, as execution and recovery or compilation define the effect. Leaving recovery mode takes installation state `FOR UPDATE` instead, before it checks that every machine scope is released: it waits for an inventory request, which holds that row `FOR SHARE`, and then sees the machine that request inserted | the effect, idempotency record, act. Ingestion start writes the staging claim and its `ingest` operation `running` together, only if the serving process's epoch is the current one (§5.1), after writing abandoned a due claim whose operation holds its draft revision's natural key (§7.3, compilation §3.5); a mark or a continuation takes a `paused` claim (compilation §3.6) and moves its operation's owner fields with it, with its event, only if the serving process's epoch is the current one; an abandonment also fails the claim's `ingest` operation `ingestion-abandoned`, with its terminal event (§8.2) |
 | T13 | Instance registration and renewal (§5.1; accepted, not yet implemented) | the process's own registration row `FOR UPDATE`; no other lock | the registration |
@@ -6968,9 +6968,10 @@ unrecorded.
 
 1. Migrations run only through the explicit `migrate` command; `serve` never
    migrates. A deployment runs `migrate` before `serve` at every start of a
-   server, while servers of the previous release keep serving. The advisory
-   lock serialises the runners: each step is applied once, and a runner that
-   waited for it finds it recorded and skips it. A `migrate` that finds a
+   server, while servers of the previous release keep serving. `migrate` holds
+   an advisory lock for its whole run, so runs follow one another: each step is
+   applied once, and a run that waited finds it recorded and skips it, and
+   makes its checks of rule 9 against what the earlier run left. A `migrate` that finds a
    newer schema which admits its program (rule 7) changes nothing and
    succeeds.
 2. `serve`, and every other command run on the server host that uses the
@@ -7044,7 +7045,9 @@ unrecorded.
       highest applied version is below *p*: a release was skipped. The operator
       stops every server, confirms that they are stopped as §12.2 describes,
       and runs `migrate --servers-stopped`.
-   2. It raises the floor to *p*, if the floor is lower, and commits.
+   2. It raises the floor to *p*, if the floor is lower, and commits. An empty
+      database has no server to keep out yet: its floor is written in the
+      transaction that records the installation, and item 3 runs again after it.
    3. It ends every database session of a Bronzeward program whose *n* is below
       the floor, waits until those sessions are gone, and fails before its
       first step if one is not. A program names its *n* in the session's

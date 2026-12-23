@@ -3,12 +3,14 @@ package migrate
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	_ "embed"
 	"errors"
 	"fmt"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -107,44 +109,64 @@ func Update(ctx context.Context, db *sql.DB, p Program, serversStopped bool) (Up
 
 func update(ctx context.Context, db *sql.DB, p Program, serversStopped bool, o options) (Updated, error) {
 	var u Updated
-	if err := raiseFloor(ctx, db, p, serversStopped, o); err != nil {
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return u, fmt.Errorf("migrate: %w", err)
+	}
+	// The whole run holds the advisory lock on one session, so that no other run acts between
+	// its check and its last write. The session is discarded at the end, which releases it.
+	defer func() { _ = conn.Raw(func(any) error { return driver.ErrBadConn }) }()
+	// §11 rule 4: the wait for another run is not bounded; every lock after it is.
+	for _, q := range []string{
+		"SELECT pg_advisory_lock(" + strconv.FormatInt(lockKey, 10) + ")",
+		"SET lock_timeout = '5s'",
+	} {
+		if _, err := conn.ExecContext(ctx, q); err != nil {
+			return u, fmt.Errorf("migrate: %w", err)
+		}
+	}
+	if err := raiseFloor(ctx, conn, p, serversStopped, o); err != nil {
 		return u, fmt.Errorf("migrate: %w", err)
 	}
 	if o.afterFloor != nil {
 		o.afterFloor()
 	}
-	if err := endSessionsBelowFloor(ctx, db); err != nil {
+	if err := endSessionsBelowFloor(ctx, conn, o); err != nil {
 		return u, fmt.Errorf("migrate: ending the sessions of older servers: %w", err)
 	}
 	if o.afterSessions != nil {
 		o.afterSessions()
 	}
-	var err error
-	if u.Applied, err = apply(ctx, db, p.Migrations, o); err != nil {
+	if u.Applied, err = applyOn(ctx, conn, p.Migrations, o); err != nil {
 		return u, err
 	}
-	if u.Epoch, u.Created, err = install(ctx, db, o); err != nil {
+	if u.Epoch, u.Created, err = installOn(ctx, conn, len(p.Migrations), p.Previous, o); err != nil {
 		return u, err
 	}
-	// A first installation had no floor to raise before its steps.
-	if err := raiseFloor(ctx, db, p, serversStopped, o); err != nil {
-		return u, fmt.Errorf("migrate: %w", err)
+	if u.Created {
+		if o.afterInstall != nil {
+			o.afterInstall()
+		}
+		// A first installation had no floor before it committed one: a server admitted until
+		// then is ended now.
+		if err := endSessionsBelowFloor(ctx, conn, o); err != nil {
+			return u, fmt.Errorf("migrate: ending the sessions of older servers: %w", err)
+		}
 	}
-	if err := db.QueryRowContext(ctx, "SELECT max(version) FROM schema_migrations").Scan(&u.Version); err != nil {
+	if err := conn.QueryRowContext(ctx, "SELECT max(version) FROM schema_migrations").Scan(&u.Version); err != nil {
 		return u, fmt.Errorf("migrate: %w", err)
 	}
 	return u, nil
 }
 
+// setFloor raises the floor to $1, and records it where there is none.
+const setFloor = `INSERT INTO schema_floor AS f (floor) VALUES ($1)
+	ON CONFLICT (singleton) DO UPDATE SET floor = excluded.floor WHERE f.floor < excluded.floor`
+
 // raiseFloor checks, on an installed database, that the update is allowed, and raises the floor
 // to p if it is lower, in one transaction that commits before anything else happens. A database
-// with no installation has no server to keep out.
-func raiseFloor(ctx context.Context, db *sql.DB, p Program, serversStopped bool, o options) error {
-	conn, err := db.Conn(ctx)
-	if err != nil {
-		return err
-	}
-	defer conn.Close()
+// with no installation has no server to keep out; its floor is written with the installation.
+func raiseFloor(ctx context.Context, conn *sql.Conn, p Program, serversStopped bool, o options) error {
 	return inTx(ctx, conn, o, func(tx *sql.Tx) error {
 		var installed bool
 		if err := tx.QueryRowContext(ctx, "SELECT to_regclass('installation_state') IS NOT NULL").Scan(&installed); err != nil || !installed {
@@ -175,8 +197,7 @@ func raiseFloor(ctx context.Context, db *sql.DB, p Program, serversStopped bool,
 		if highest < p.Previous && !serversStopped {
 			return fmt.Errorf("the database is at schema version %d and this release follows one at %d: a release was skipped; stop every server, confirm that they are stopped, and run migrate -servers-stopped", highest, p.Previous)
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO schema_floor AS f (floor) VALUES ($1)
-			ON CONFLICT (singleton) DO UPDATE SET floor = excluded.floor WHERE f.floor < excluded.floor`, p.Previous)
+		_, err = tx.ExecContext(ctx, setFloor, p.Previous)
 		return err
 	})
 }
@@ -189,21 +210,34 @@ const olderSessions = ` FROM pg_stat_activity
 		THEN substr(application_name, 12)::integer < $1 ELSE false END`
 
 // endSessionsBelowFloor ends them and fails if one is left. It runs outside a transaction, so that
-// each read of pg_stat_activity is current.
-func endSessionsBelowFloor(ctx context.Context, db *sql.DB) error {
-	floor, err := readFloor(ctx, db)
+// each read of pg_stat_activity is current. A program that is still starting shows as a session
+// until its admission refuses it, so it is tried again before the update fails.
+func endSessionsBelowFloor(ctx context.Context, conn *sql.Conn, o options) error {
+	floor, err := readFloor(ctx, conn)
 	if err != nil || floor == 0 {
 		return err
 	}
-	if _, err := db.ExecContext(ctx, "SELECT pg_terminate_backend(pid, 10000)"+olderSessions, floor); err != nil {
-		return err
+	for try := 1; ; try++ {
+		if _, err := conn.ExecContext(ctx, "SELECT pg_terminate_backend(pid, 10000)"+olderSessions, floor); err != nil {
+			return err
+		}
+		if o.afterTerminate != nil {
+			o.afterTerminate()
+		}
+		var left int
+		if err := conn.QueryRowContext(ctx, "SELECT count(*)"+olderSessions, floor).Scan(&left); err != nil {
+			return err
+		}
+		switch {
+		case left == 0:
+			return nil
+		case try == 10:
+			return fmt.Errorf("%d sessions below the floor %d did not end", left, floor)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(500 * time.Millisecond):
+		}
 	}
-	var left int
-	if err := db.QueryRowContext(ctx, "SELECT count(*)"+olderSessions, floor).Scan(&left); err != nil {
-		return err
-	}
-	if left > 0 {
-		return fmt.Errorf("%d sessions below the floor %d did not end", left, floor)
-	}
-	return nil
 }

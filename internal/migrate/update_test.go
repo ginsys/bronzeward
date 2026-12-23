@@ -510,6 +510,140 @@ func TestUpdateBesideServingTransactions(t *testing.T) {
 	}
 }
 
+// bounded is a context that ends a run that waits on a lock.
+func bounded(t *testing.T) context.Context {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	t.Cleanup(cancel)
+	return ctx
+}
+
+// §11 rule 9 item 4: a first installation leaves no older server admitted: one that connected
+// before it is ended, and one that connects once it has committed is refused.
+func TestFirstInstallLeavesNoOlderServer(t *testing.T) {
+	_, dsn := dbtest.New(t)
+	r0, _, r2 := releases(t)
+	held, err := pool(t, dsn, r0).Conn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
+	var late error
+	if _, err := update(bounded(t), pool(t, dsn, r2), r2, false, options{afterInstall: func() {
+		db, err := database.OpenAs(context.Background(), dsn, r0)
+		if late = err; err == nil {
+			db.Close()
+		}
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	wantFloorError(t, "a server starting once the installation committed", late)
+	if err := held.PingContext(context.Background()); err == nil {
+		t.Fatal("the older server's session outlived the installation")
+	}
+}
+
+// §11 rule 9 item 1: two runs on an empty database do not interleave: the older one does not
+// install under the newer one after the newer one found nothing installed.
+func TestConcurrentFirstInstalls(t *testing.T) {
+	_, dsn := dbtest.New(t)
+	r0, _, r2 := releases(t)
+	older := pool(t, dsn, r0)
+	done := make(chan error, 1)
+	if _, err := update(bounded(t), pool(t, dsn, r2), r2, false, options{afterFloor: func() {
+		ctx := bounded(t)
+		go func() {
+			_, err := Update(ctx, older, r0, false)
+			done <- err
+		}()
+		select {
+		case err := <-done:
+			t.Errorf("the older migrate ran inside the newer one: %v", err)
+			done <- err
+		case <-time.After(2 * time.Second):
+		}
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err == nil {
+		t.Fatal("the older migrate succeeded beside the newer installation")
+	}
+}
+
+// §11 rule 1: an update stopped between a step and the installation record leaves the previous
+// release's migrate nothing to change, and so nothing to wait for.
+func TestPreviousReleaseAfterAnUnrecordedStep(t *testing.T) {
+	db, dsn := dbtest.New(t)
+	r0, r1, _ := releases(t)
+	updated(t, dsn, r0)
+	if _, err := Apply(context.Background(), db, r1.Migrations); err != nil {
+		t.Fatal(err)
+	}
+	serving, err := pool(t, dsn, r0).Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer serving.Rollback()
+	if _, err := serving.Exec("SELECT epoch FROM installation_state FOR SHARE"); err != nil {
+		t.Fatal(err)
+	}
+	updated(t, dsn, r0)
+	var v int
+	if err := db.QueryRow("SELECT schema_version FROM installation_state").Scan(&v); err != nil {
+		t.Fatal(err)
+	}
+	if v != len(r0.Migrations) {
+		t.Fatalf("the older migrate recorded schema version %d", v)
+	}
+}
+
+// §11 rule 4: the bound holds for every lock the update waits for, not only inside a step.
+func TestLockedRecordFailsAfterTheBound(t *testing.T) {
+	db, dsn := dbtest.New(t)
+	r0, r1, _ := releases(t)
+	updated(t, dsn, r0)
+	held, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Rollback()
+	if _, err := held.Exec("LOCK TABLE schema_migrations IN ACCESS EXCLUSIVE MODE"); err != nil {
+		t.Fatal(err)
+	}
+	_, err = Update(bounded(t), pool(t, dsn, r1), r1, false)
+	if code := sqlState(err); code != "55P03" { // lock_not_available
+		t.Fatalf("Update on a locked record: %v (SQLSTATE %q); want 55P03", err, code)
+	}
+}
+
+// §11 rule 9 item 3: an older program whose connection is still starting when the sessions are
+// ended does not fail the update.
+func TestStartingSessionDoesNotFailTheUpdate(t *testing.T) {
+	_, dsn := dbtest.New(t)
+	r0, r1, r2 := releases(t)
+	updated(t, dsn, r0)
+	updated(t, dsn, r1)
+	u, err := url.Parse(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := u.Query()
+	q.Set("application_name", r0.AppName()) // as a session not yet admitted shows
+	u.RawQuery = q.Encode()
+	var once sync.Once
+	if _, err := update(bounded(t), pool(t, dsn, r2), r2, false, options{afterTerminate: func() {
+		once.Do(func() {
+			db, err := database.Open(context.Background(), u.String())
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { db.Close() })
+		})
+	}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // §11 rule 4: a step that cannot lock a table within the bound fails, leaving nothing of itself,
 // and succeeds when run again.
 func TestLockedTableFailsAfterTheBound(t *testing.T) {
