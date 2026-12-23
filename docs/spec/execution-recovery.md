@@ -672,14 +672,19 @@ executor and can still own operations: the recovery start, which owns what its
 entry took over (§7.2). It registers nothing, so the instances started after it
 take those operations over.
 
-**Grace.** The automatic takeover takes nothing until the instance's own
-registration has been live without a break for one `ingestion.lease`. A renewal
-that finds its registration lapsed starts that period again. Without this,
-after a database outage longer than the lease, when every registration reads
-lapsed, the first instance to renew would take the others' operations. The cost
-is that a restarted process takes over its predecessor's operations within one
-lease and one heartbeat of its start, where the two have the same timer values,
-not at once.
+**Grace.** The automatic takeover takes a lapsed owner's operations only once
+this instance has found that owner lapsed, with an unchanged expiry, for one of
+the **owner's** leases, measured on the database's clock. A failed read, or
+this instance's own registration found lapsed, discards what it has seen, and
+it takes nothing over while its own registration is lapsed. A renewal attempt
+is abandoned after one heartbeat, so that a hung one does not delay the next. A
+running owner that reaches the database again therefore renews, which changes
+the expiry, before that time has passed: its heartbeat is shorter than its
+lease. Without this wait, after a database outage an instance could take a
+running owner's operations before that owner's next renewal, whether their
+timer values differ or not. An owner with no registration is not running and
+needs no wait. The cost is that a dead or restarted owner's operations move
+about two of its leases after its last renewal, not at once.
 
 **A lapsed owner that is still running** is stopped by the fence, not by the
 lapse rule, which decides only when a takeover starts:
@@ -689,8 +694,8 @@ lapse rule, which decides only when a takeover starts:
 | An attempt of an operation taken over | refused by comparison 7 (§3.3); nothing is sent |
 | The response of a request it had already sent | recorded, and accounts for the attempt; the operation stays with its new owner and moves only as a late response may (§4) |
 | Its own classification or state change of an operation taken over | refused: every owner transition is conditional on the owner token |
-| A new commitment | admitted under §3.2; if the owner is still lapsed when another instance looks, that operation is taken over, and with no attempt recorded it is classified safe to retry |
-| Renewal | live again; it keeps what was not taken over, and takes nothing over for one lease |
+| A new commitment | admitted under §3.2; if the owner stays lapsed through another instance's wait, that operation is taken over, and with no attempt recorded it is classified safe to retry |
+| Renewal | live again; it keeps what was not taken over, and starts its own waits afresh |
 
 The fence bounds only work not yet recorded. It cannot stop a request already
 sent, or one sent by anything that bypasses the database, direct `talosctl`
@@ -2046,13 +2051,15 @@ fail:
 - takeover of a lapsed owner (§3.4), with two instances on one database: B
   starts and restarts while A holds an apply with its send blocked, takes
   nothing, and A completes it; A stops renewing mid-send, B takes over only
-  once A has lapsed and B's own grace has passed, and the operation ends
+  once it has found A lapsed for one of A's leases, and the operation ends
   `unresolved` with its attempt unaccounted; A stops after commitment and
   before the attempt, and B takes over, classifies it safe to retry and sends
   once; A lapses and keeps running, its attempt is refused with nothing sent
   and its late response is recorded and accounted; A renews before B's takeover
-  commits, and the takeover is refused; after a database outage longer than the
-  lease no live instance is taken over; one approval seen by both creates one
+  commits, and the takeover is refused; after a database outage that lapses
+  both, a B with short timers takes nothing from a running A with long ones;
+  with equal timers, an outage that lapses only A's registration moves nothing
+  once A renews; one approval seen by both creates one
   operation, one send and no refusal entry; and two drift loops observe one
   machine once per interval (choice §10.36);
 - the §5 precedence: a retry admitted only with attempts left, a passing
