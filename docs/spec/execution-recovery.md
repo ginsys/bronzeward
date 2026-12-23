@@ -682,11 +682,14 @@ it takes nothing over while its own registration is lapsed. A renewal attempt
 is abandoned after one heartbeat, so that a hung one does not delay the next. A
 running owner that reaches the database again therefore renews, which changes
 the expiry, before that time has passed: its heartbeat is shorter than its
-lease. Without this wait, after a database outage an instance could take a
-running owner's operations before that owner's next renewal, whether their
-timer values differ or not. An owner with no registration is not running and
-needs no wait. The cost is that a dead or restarted owner's operations move
-about two of its leases after its last renewal, not at once.
+lease. That assumes a renewal, the wait for its row included, finishes within
+the lease less the heartbeat; a slower one can lose the operation, and the fence
+below then applies to the old owner. Without this wait, after a database outage
+an instance could take a running owner's operations before that owner's next
+renewal, whether their timer values differ or not. An owner with no
+registration is not running and needs no wait. The cost is that a dead or
+restarted owner's operations move about two of its leases after its last
+renewal, not at once.
 
 **A lapsed owner that is still running** is stopped by the fence, not by the
 lapse rule, which decides only when a takeover starts:
