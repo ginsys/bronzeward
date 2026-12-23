@@ -5,10 +5,12 @@ import (
 	"crypto/rand"
 	"errors"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/ginsys/bronzeward/internal/auth"
 	"github.com/ginsys/bronzeward/internal/config"
 	"github.com/ginsys/bronzeward/internal/staging"
 )
@@ -21,7 +23,7 @@ type replica struct {
 	stop func()
 }
 
-func (xe *execEnv) replica(t *testing.T, heartbeat, lease time.Duration) *replica {
+func (xe *execEnv) replica(t *testing.T, heartbeat, lease time.Duration, hooks ...options) *replica {
 	t.Helper()
 	life, cancel := context.WithCancel(t.Context())
 	s := &replica{idle: make(chan struct{})}
@@ -29,12 +31,14 @@ func (xe *execEnv) replica(t *testing.T, heartbeat, lease time.Duration) *replic
 	d.exe, d.life, d.runs = xe.x, life, &sync.WaitGroup{}
 	d.timers = config.Ingestion{Heartbeat: heartbeat, Lease: lease}
 	d.owner = staging.Owner{ID: "x/1/" + rand.Text(), Epoch: epoch(t, xe.db)}
-	s.a = xe.buildWith(d, options{onExecIdle: func() {
+	o := append(hooks, options{})[0]
+	o.onExecIdle = func() {
 		select {
 		case s.idle <- struct{}{}:
 		case <-life.Done():
 		}
-	}})
+	}
+	s.a = xe.buildWith(d, o)
 	s.stop = sync.OnceFunc(func() { stopping(s.a, cancel) })
 	t.Cleanup(s.stop)
 	s.a.startExecutor()
@@ -201,14 +205,41 @@ func TestReplicaRetriesAnOperationStoppedBeforeItsAttempt(t *testing.T) {
 	cm := xe.committedBy(t)
 	owner := xe.a.d.owner.ID
 	xe.registerAs(t, owner, time.Second, 0)
-	b := xe.replica(t, time.Hour, time.Hour)
+	held, resume := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	b := xe.replica(t, time.Hour, time.Hour, options{candidatesRead: func() {
+		var now string
+		if xe.db.QueryRow(`SELECT owner FROM operation WHERE id = $1`, cm.Operation).Scan(&now) == nil && now != owner {
+			once.Do(func() { close(held); <-resume }) // B has taken over and not yet acted on it
+		}
+	}})
+	release := sync.OnceFunc(func() { close(resume) })
+	t.Cleanup(release) // before b stops
 	waitIdle(t, b.idle, 1)
 	xe.wantUntaken(t, owner)
-	b.passUntil(t, "B takes over", func() bool { return xe.ownedBy(t, b) })
-	xe.wantTakenALeaseAfter(t, owner)
-	if _, err := xe.a.recordAttempt(context.Background(), cm.Operation, 1); err == nil {
-		t.Fatal("the lapsed owner recorded an attempt on an operation taken over")
+	deadline := time.After(30 * time.Second)
+wait:
+	for {
+		b.a.wakeExecutor()
+		select {
+		case <-held:
+			break wait
+		case <-b.idle:
+			time.Sleep(50 * time.Millisecond)
+		case <-deadline:
+			t.Fatal("B never took over")
+		}
 	}
+	xe.wantTakenALeaseAfter(t, owner)
+	_, err := xe.a.recordAttempt(context.Background(), cm.Operation, 1)
+	var refused *attemptRefused
+	if !errors.As(err, &refused) || refused.Comparison != "7" || !strings.Contains(refused.Cause, "owner token") {
+		t.Fatalf("the lapsed owner's attempt on an operation taken over: %v", err)
+	}
+	if n := len(xe.node.AppliedRequests()); n != 0 {
+		t.Fatalf("%d requests before B retried", n)
+	}
+	release()
 	b.passUntil(t, "the operation completes", func() bool { return xe.opState(t) == "completed" })
 	if n := len(xe.node.AppliedRequests()); n != 1 {
 		t.Fatalf("%d requests", n)
@@ -408,7 +439,7 @@ func TestReplicaPassesOnlyOnceRegistered(t *testing.T) {
 func TestReplicaAbandonsAHungRenewal(t *testing.T) {
 	t.Parallel()
 	xe := newExecEnv(t)
-	s := xe.replica(t, 200*time.Millisecond, time.Hour)
+	s := xe.replica(t, time.Second, time.Hour)
 	waitIdle(t, s.idle, 1)
 	tx, err := xe.db.Begin()
 	if err != nil {
@@ -422,10 +453,10 @@ func TestReplicaAbandonsAHungRenewal(t *testing.T) {
 			AND clock_timestamp() - xact_start > $1::interval`, older)
 	}
 	seen := 0
-	for deadline := time.Now().Add(3 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
 		seen += waiting("0")
-		if n := waiting("1500 milliseconds"); n != 0 {
-			t.Fatalf("%d renewals still waiting after 1.5 s on a 200 ms heartbeat", n)
+		if n := waiting("1800 milliseconds"); n != 0 {
+			t.Fatalf("%d renewals still waiting after 1.8 s on a 1 s heartbeat", n)
 		}
 	}
 	if seen == 0 {
@@ -461,4 +492,234 @@ func TestReplicaAdminTakesALiveOwnersOperation(t *testing.T) {
 		next.d.owner.ID); n != 1 {
 		t.Fatal("the admin's takeover did not move the operation")
 	}
+}
+
+// lapsedOwner is xe's plan committed under xe.a, whose registration, of lease, expires in in, and b,
+// an instance registered for an hour with no loop.
+func (xe *execEnv) lapsedOwner(t *testing.T, lease, in time.Duration, o options) (b *API, owner string) {
+	t.Helper()
+	xe.committedBy(t)
+	owner = xe.a.d.owner.ID
+	xe.registerAs(t, owner, lease, in)
+	b = observer(t, xe.env, &fakeExecutor{}, o)
+	xe.registerAs(t, b.d.owner.ID, time.Hour, time.Hour)
+	return b, owner
+}
+
+// dueFrom reads as b's loop does until a takeover is due.
+func dueFrom(t *testing.T, b *API, st *executorState) lapsedOperation {
+	t.Helper()
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		due, err := b.lapsedOperations(context.Background(), st)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(due) != 0 {
+			return due[0]
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the lapsed owner's operation never became due")
+		}
+	}
+}
+
+func (xe *execEnv) dbNow(t *testing.T) (now time.Time) {
+	t.Helper()
+	if err := xe.db.QueryRow(`SELECT clock_timestamp()`).Scan(&now); err != nil {
+		t.Fatal(err)
+	}
+	return now
+}
+
+// ER §3.4: the wait runs from this instance's first sight of the lapse, not from the expiry: an
+// owner long expired is still waited out.
+func TestReplicaWaitRunsFromTheFirstSight(t *testing.T) {
+	t.Parallel()
+	xe := newExecEnv(t)
+	b, _ := xe.lapsedOwner(t, time.Second, -10*time.Second, options{})
+	first := xe.dbNow(t)
+	st := &executorState{}
+	if due, err := b.lapsedOperations(context.Background(), st); err != nil || len(due) != 0 {
+		t.Fatalf("%d due at first sight, %v", len(due), err)
+	}
+	dueFrom(t, b, st)
+	if waited := xe.dbNow(t).Sub(first); waited < time.Second {
+		t.Fatalf("due %s after the first sight of a 1 s lease", waited)
+	}
+}
+
+// ER §3.4: this instance's own registration found lapsed discards what it has seen. Its renewal may
+// come before its next pass: that neither keeps a sighting nor lets a takeover already due go.
+func TestReplicaOwnLapseStartsTheWaitAfresh(t *testing.T) {
+	t.Parallel()
+	xe := newExecEnv(t)
+	b, owner := xe.lapsedOwner(t, time.Second, 0, options{})
+	st := &executorState{}
+	op := dueFrom(t, b, st)
+	xe.lapse(t, b.d.owner.ID)
+	if lapsed, err := b.renewRegistration(context.Background()); err != nil || !lapsed {
+		t.Fatalf("renewal of a lapsed registration: lapsed %t, %v", lapsed, err)
+	}
+	if due, err := b.lapsedOperations(context.Background(), st); err != nil || len(due) != 0 {
+		t.Errorf("%d due at once after this instance's own lapse, %v", len(due), err)
+	}
+	var refused *outcomeRefused
+	if err := b.takeOverLapsed(context.Background(), op); !errors.As(err, &refused) {
+		t.Errorf("the takeover due before the lapse: %v", err)
+	}
+	xe.wantUntaken(t, owner)
+}
+
+// PA §5.1: the takeover's share of the owner's row holds that owner's renewal until it commits.
+func TestReplicaTakeoverHoldsOffARenewal(t *testing.T) {
+	t.Parallel()
+	xe := newExecEnv(t)
+	locked, resume := make(chan struct{}), make(chan struct{})
+	b, _ := xe.lapsedOwner(t, time.Second, 0, options{takeoverLocked: func() { close(locked); <-resume }})
+	release := sync.OnceFunc(func() { close(resume) })
+	defer release()
+	op := dueFrom(t, b, &executorState{})
+	took, renewed := make(chan error, 1), make(chan error, 1)
+	go func() { took <- b.takeOverLapsed(context.Background(), op) }()
+	select {
+	case <-locked:
+	case err := <-took:
+		t.Fatalf("the takeover ended before its write: %v", err)
+	}
+	go func() {
+		_, err := xe.a.renewRegistration(context.Background())
+		renewed <- err
+	}()
+	for deadline := time.Now().Add(10 * time.Second); count(t, xe.db, `SELECT count(*) FROM pg_stat_activity
+		WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%FROM instance WHERE id%FOR UPDATE%'`) == 0; time.Sleep(20 * time.Millisecond) {
+		select {
+		case err := <-renewed:
+			t.Fatalf("the owner renewed between the takeover's test and its write: %v", err)
+		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the renewal neither waited nor ended")
+		}
+	}
+	release()
+	if err := <-took; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-renewed; err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, xe.db, `SELECT count(*) FROM operation WHERE plan = $1 AND owner = $2`, xe.pid, b.d.owner.ID); n != 1 {
+		t.Fatal("B did not take the operation over")
+	}
+}
+
+// PA §5.1: the database ends a renewal or an automatic takeover left idle for a heartbeat, as a
+// paused process leaves it, so no registration stays locked past that.
+func TestReplicaIdleLockEndsAtTheDatabase(t *testing.T) {
+	t.Parallel()
+	for name, takes := range map[string]bool{"renewal": false, "takeover": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			xe := newExecEnv(t)
+			locked, resume := make(chan struct{}), make(chan struct{})
+			pause := func() { close(locked); <-resume }
+			o := options{renewalLocked: pause}
+			if takes {
+				o = options{takeoverLocked: pause}
+			}
+			b, owner := xe.lapsedOwner(t, time.Second, 0, o)
+			row := b.d.owner.ID
+			var op lapsedOperation
+			if takes {
+				op, row = dueFrom(t, b, &executorState{}), owner
+			}
+			b.d.timers.Heartbeat = 200 * time.Millisecond
+			release := sync.OnceFunc(func() { close(resume) })
+			defer release()
+			done := make(chan error, 1)
+			go func() {
+				if takes {
+					done <- b.takeOverLapsed(context.Background(), op)
+					return
+				}
+				_, err := b.renewRegistration(context.Background())
+				done <- err
+			}()
+			select {
+			case <-locked:
+			case err := <-done:
+				t.Fatalf("the %s ended before it could be paused: %v", name, err)
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			_, err := xe.db.ExecContext(ctx, `SELECT FROM instance WHERE id = $1 FOR UPDATE`, row)
+			release()
+			if err != nil {
+				t.Fatalf("the lock of a process paused in its %s: %v", name, err)
+			}
+			if err := <-done; err == nil {
+				t.Fatal("the paused transaction committed")
+			}
+		})
+	}
+}
+
+// handler is New's, for a controller with an executor.
+func (xe *execEnv) handler(life context.Context, sg Signer, epoch string, recovery bool) *API {
+	return New(life, xe.db, auth.NewVerifier(xe.cfg, xe.db, auth.Discover(xe.cfg.OIDC)), xe.cfg, testExecution(), nil, nil,
+		&fakeExecutor{}, sg, nil, 0, 0, &config.Ingestion{Instance: "a", Heartbeat: time.Second, Lease: time.Hour},
+		epoch, recovery, func() {}).(*API)
+}
+
+// New serves nothing before the registration exists: an operation a request gave this process before
+// then would read as an unregistered owner's.
+func TestReplicaServesOnlyOnceRegistered(t *testing.T) {
+	t.Parallel()
+	xe := newExecEnv(t)
+	sg, ep := xe.signer(), epoch(t, xe.db)
+	tx, err := xe.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	mustExec(t, tx, `LOCK TABLE instance IN EXCLUSIVE MODE`) // reads pass, the insert waits
+	life, stop := context.WithCancel(t.Context())
+	served := make(chan *API, 1)
+	go func() { served <- xe.handler(life, sg, ep, false) }()
+	select {
+	case a := <-served:
+		stopping(a, stop)
+		t.Fatal("New answered a handler before the instance could register")
+	case <-time.After(2 * time.Second):
+	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case a := <-served:
+		defer stopping(a, stop)
+		if n := count(t, xe.db, `SELECT count(*) FROM instance WHERE id = $1`, a.d.owner.ID); n != 1 {
+			t.Fatal("the handler's instance is not registered")
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("New never answered once the registration could be written")
+	}
+}
+
+// ER §3.4: a recovery start registers nothing, before its entry or after it.
+func TestReplicaRecoveryStartRegistersNothing(t *testing.T) {
+	t.Parallel()
+	xe := newExecEnv(t)
+	life, stop := context.WithCancel(t.Context())
+	a := xe.handler(life, xe.signer(), epoch(t, xe.db), true)
+	defer stopping(a, stop)
+	none := func(when string) {
+		time.Sleep(2 * time.Second) // two heartbeats
+		if n := count(t, xe.db, `SELECT count(*) FROM instance`); n != 0 {
+			t.Fatalf("%d registrations %s the entry", n, when)
+		}
+	}
+	none("before")
+	decode[entryBody](t, xe.enter(a, "1", entryBodyText), http.StatusCreated)
+	none("after")
 }

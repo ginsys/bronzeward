@@ -2799,7 +2799,8 @@ steps 1 and 5).
 
 **Instance registrations** (execution and recovery §3.4). A serving process that runs an executor inserts one registration
 under its owner identity, with its own `ingestion.lease`, before its executor
-loop starts, and renews it every `ingestion.heartbeat`. The expiry is the lease
+loop starts and before it serves a request, and renews it every
+`ingestion.heartbeat`. The expiry is the lease
 added to `clock_timestamp()` read after the row's lock (rule 4):
 
 ```sql
@@ -2810,7 +2811,12 @@ UPDATE instance SET expires_at = clock_timestamp() + lease WHERE id = $me;
 ```
 
 A renewal is abandoned after one heartbeat and is not retried within itself;
-the next heartbeat tries again, as the claim heartbeat does. A registration is
+the next heartbeat tries again, as the claim heartbeat does. A renewal and an
+automatic takeover set `idle_in_transaction_session_timeout` to one heartbeat
+for their transaction, so that the database releases the locks of a process
+paused or cut off between two statements. A renewal that finds its row lapsed
+discards what the loop has seen and refuses a takeover that has not yet passed
+the test below. A registration is
 never deleted (choice §17.9), and grants no authority: every issuance of
 ownership still compares the epoch.
 
@@ -3851,9 +3857,7 @@ may request a takeover at any time (execution and recovery §3.4; recovery-mode
 entry takes over too, its §7.2). The takeover records the operation
 `unresolved`, and a new owner that runs an executor performs the same
 classification. So after an owner stops, releasing the scope needs no act while
-some instance runs an executor. The lapse rule is accepted and not yet
-implemented: today a controller takes over only when it starts, so releasing
-the scope needs a controller restart or an `admin` request.
+some instance runs an executor.
 
 ### 8.2 Job states
 

@@ -98,6 +98,7 @@ type API struct {
 	mux      *http.ServeMux
 	d        deps
 	o        options
+	lapses   atomic.Int64 // how often a renewal found this process's registration lapsed
 }
 
 // deps are what ingestion, publication and observations need: the provider clients, the claim
@@ -177,6 +178,8 @@ type options struct {
 	onDriftIdle        func()                                                                               // runs after each pass of the drift loop, before it waits
 	onExecIdle         func()                                                                               // runs after each pass of the executor loop, before it waits
 	takeoversRead      func()                                                                               // runs after the executor loop reads the operations it may take over
+	renewalLocked      func()                                                                               // runs in a renewal once it holds its registration's lock
+	takeoverLocked     func()                                                                               // runs in an automatic takeover once its tests passed, its locks held
 	instanceLease      time.Duration                                                                        // a registration's lease, timers.Lease if zero: that is also the loops' retry wait, a millisecond in most tests
 	dialApply          applyDialer                                                                          // talos.DialApplier by default (sender.go)
 	afterStage         func()                                                                               // runs when a job is staged, before T1
@@ -224,7 +227,8 @@ func requestOf(r *http.Request) *request { return r.Context().Value(ctxKey{}).(*
 // New returns the /api/v1 handler. ing, pub, exe, sg and ic are nil without a provider, and pr
 // without a provider or a presenceTokenFile. epoch is the
 // one this process read at its start: it owns claims and jobs under it, and under no later one
-// (§5.1). With a provider, it starts the publish worker and the adoption and drift loops. The
+// (§5.1). With a provider, it starts the publish worker and the adoption and drift loops; with an
+// executor it returns only once this process's registration exists, or life has ended. The
 // ingest runners, the worker and the loops stop when life ends. A recovery start (recovery is
 // true) starts none of them and serves only the entry until its entry commits (§12.2); the loops
 // start at the normal restart that entry allows (execution-recovery.md §7.2). onEntry runs once a
@@ -248,8 +252,17 @@ func New(life context.Context, db *sql.DB, a Authenticator, cfg config.Auth, ex 
 	api.startPublisher()
 	api.startAdopter()
 	api.startDrifter()
-	api.startExecutor()
+	registered := api.startExecutor()
 	api.startRecoveryReads()
+	if registered != nil {
+		// Nothing is served before the registration exists: a takeover a request asked for could
+		// otherwise give this process an operation that another instance takes at once, for an owner
+		// with no registration.
+		select {
+		case <-registered:
+		case <-life.Done():
+		}
+	}
 	return api
 }
 
