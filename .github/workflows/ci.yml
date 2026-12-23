@@ -524,11 +524,11 @@ jobs:
           pattern: package-*
           path: packages
       # IMAGES_LOAD: the linux/amd64 images too, for the test.
-      - run: IMAGES_LOAD=1 mise exec -- scripts/release/images.sh packages/package-a out/a
-      - run: mise exec -- scripts/release/images.sh packages/package-b out/b
+      - run: IMAGES_PUSH=0 IMAGES_LOAD=1 mise exec -- scripts/release/images.sh packages/package-a out/a
+      - run: IMAGES_PUSH=0 mise exec -- scripts/release/images.sh packages/package-b out/b
       - name: The two builds give the same digests
         run: diff out/a/images.txt out/b/images.txt
-      - run: python3 scripts/test/images-test.py out/a packages/package-a
+      - run: mise exec -- python3 scripts/test/images-test.py out/a packages/package-a
 
   doc-blocks:
     # The operator pages' blocks marked {.bw-run} (ginsys/bronzeward#405): a fresh build at the

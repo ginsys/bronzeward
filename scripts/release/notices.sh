@@ -5,8 +5,8 @@
 # dependencies; run npm ci in web/ first). A component with no licence file fails the build
 # rather than ship without its notice. Generated at packaging time, never committed.
 #
-# notices.sh --binary <file> prints instead the notices of each Go module a binary built elsewhere
-# links: the Caddy of the web container image (ginsys/bronzeward#1609).
+# notices.sh --binary <file>... prints instead the notices of each Go module that binaries built
+# elsewhere link: the Caddy of the web container image (ginsys/bronzeward#1609).
 set -euo pipefail
 
 notice() { # <component> <directory>
@@ -24,10 +24,10 @@ notice() { # <component> <directory>
 }
 
 if [ "$1" = --binary ]; then
-	info=$(go version -m "$2")
+	info=$(go version -m "${@:2}")
 	# A dependency's effective module is its replacement, where the line after it is one.
 	modules=$(awk -F'\t' '$2 == "dep" { if (m) print m; m = $3 "@" $4 } $2 == "=>" { m = $3 "@" $4 } END { if (m) print m }' <<<"$info" | LC_ALL=C sort -u)
-	[ -n "$modules" ] || { echo "notices: $2 names no Go module" >&2; exit 1; }
+	[ -n "$modules" ] || { echo "notices: ${*:2} names no Go module" >&2; exit 1; }
 	while read -r mod; do
 		# Outside this module, so go.mod and go.sum stay as they are.
 		dir=$(cd / && go mod download -json "$mod" | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["Dir"])')

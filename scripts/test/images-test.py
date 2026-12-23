@@ -3,10 +3,11 @@
 
 Usage: images-test.py <images.sh output directory, built with IMAGES_LOAD=1> <archive directory>
 
-Both images hold LICENSE and the notices of their archive, run as a numeric non-root user and hold
-linux/amd64 and linux/arm64 programs. The server image reports BW_VERSION with every capability
-dropped and a read-only root filesystem. The web image passes the pod checks of hosting-test.py,
-certificate reload included, under the same restrictions. Needs Docker and openssl.
+On linux/amd64 and linux/arm64 both images hold a program of that platform, LICENSE and their
+archive's files and notices; the web notices name every Go module of that platform's Caddy. Both run
+as a numeric non-root user. The server image reports BW_VERSION with every capability dropped and a
+read-only root filesystem. The web image passes the pod checks of hosting-test.py, certificate reload
+included, under the same restrictions. Needs Docker, go and openssl.
 """
 
 import importlib.util
@@ -27,8 +28,8 @@ MACHINES = {"amd64": 62, "arm64": 183}  # ELF e_machine
 PROGRAMS = {"server": "bronzeward", "web": "usr/bin/caddy"}
 
 
-def programs(oci, path):
-    """Each platform's machine number of the program at path, from an OCI image archive."""
+def filesystems(oci):
+    """Each platform's files (path to bytes, the last layer's copy), from an OCI image archive."""
     found = {}
     with tarfile.open(oci) as image:
         def blob(digest):
@@ -38,26 +39,59 @@ def programs(oci, path):
         if len(manifests) == 1 and "index" in manifests[0]["mediaType"]:
             manifests = json.load(blob(manifests[0]["digest"]))["manifests"]
         for m in manifests:
-            for layer in reversed(json.load(blob(m["digest"]))["layers"]):
+            files = found[m["platform"]["architecture"]] = {}
+            for layer in json.load(blob(m["digest"]))["layers"]:
                 with tarfile.open(fileobj=blob(layer["digest"]), mode="r:*") as t:
-                    member = next((e for e in t if e.name.lstrip("./") == path and e.isfile()), None)
-                    if member is None:
-                        continue
-                    header = t.extractfile(member).read(20)
-                    found[m["platform"]["architecture"]] = int.from_bytes(header[18:20], "little")
-                    break
+                    for e in t:
+                        if e.isfile():
+                            files[e.name.lstrip("./")] = t.extractfile(e).read()
     return found
 
 
-def copied(image, path, work):
-    """The bytes of a file in an image."""
-    container = hosting.docker("create", image)
-    try:
-        target = os.path.join(work, "copied")
-        hosting.docker("cp", f"{container}:{path}", target)
-        return hosting.read(target)
-    finally:
-        hosting.docker("rm", container)
+def modules(binary, work):
+    """The path@version of each Go module a binary links, its replacement where it has one."""
+    path = os.path.join(work, "binary")
+    with open(path, "wb") as f:
+        f.write(binary)
+    info = subprocess.run(["go", "version", "-m", path], check=True, capture_output=True, text=True).stdout
+    found = []
+    for fields in (line.split("\t") for line in info.splitlines()):
+        if fields[1:2] == ["dep"]:
+            found.append(f"{fields[2]}@{fields[3]}")
+        elif fields[1:2] == ["=>"] and found:
+            found[-1] = f"{fields[2]}@{fields[3]}"
+    return found
+
+
+def check_files(target, arch, files, directory, work):
+    """One platform's files against the unpacked archive they come from."""
+    failures = []
+    machine = int.from_bytes(files.get(PROGRAMS[target], b"")[18:20], "little")
+    if machine != MACHINES[arch]:
+        failures.append(f"the program's ELF machine is {machine}, want {MACHINES[arch]}")
+    if files.get("LICENSE") != hosting.read(os.path.join(ROOT, "LICENSE")):
+        failures.append("/LICENSE is not the repository's")
+    notices = hosting.read(os.path.join(directory, "THIRD_PARTY_NOTICES.txt"))
+    got = files.get("THIRD_PARTY_NOTICES.txt", b"")
+    if target == "server":
+        if files.get("bronzeward") != hosting.read(os.path.join(directory, "bronzeward")):
+            failures.append("/bronzeward is not the archive's")
+        if got != notices:
+            failures.append("the notices are not the archive's")
+    else:
+        dist = os.path.join(directory, "dist")
+        for parent, _, names in os.walk(dist):
+            for name in names:
+                path = os.path.join(parent, name)
+                relative = os.path.relpath(path, dist)
+                if files.get(f"srv/bronzeward/{relative}") != hosting.read(path):
+                    failures.append(f"the console's {relative} is not the archive's")
+        linked = modules(files.get(PROGRAMS[target], b""), work)
+        added = got[len(notices) :]
+        missing = [m for m in linked if f"\n{m}: ".encode() not in added]
+        if not got.startswith(notices) or not linked or missing:
+            failures.append(f"the notices are not the archive's followed by Caddy's; missing {missing}")
+    return [f"{target} linux/{arch}: {f}" for f in failures]
 
 
 def main(argv):
@@ -71,9 +105,9 @@ def main(argv):
     failures = []
     work = tempfile.mkdtemp(prefix="bw-images-")
     try:
-        server = os.path.join(work, "server")
-        with tarfile.open(os.path.join(archives, f"bronzeward_{v}_linux_amd64.tar.gz")) as t:
-            t.extractall(server, filter="data")
+        for arch in MACHINES:
+            with tarfile.open(os.path.join(archives, f"bronzeward_{v}_linux_{arch}.tar.gz")) as t:
+                t.extractall(os.path.join(work, arch), filter="data")
         web = hosting.unpack(archives, os.path.join(work, "web"))
         if web is None:
             return 1
@@ -83,18 +117,13 @@ def main(argv):
             uid = user.split(":")[0]
             if not uid.isdigit() or int(uid) == 0:
                 failures.append(f"{target}: runs as {user!r}, not a numeric non-root user")
-            machines = programs(os.path.join(out, f"{target}.oci.tar"), PROGRAMS[target])
-            if machines != MACHINES:
-                failures.append(f"{target}: the programs' platforms and ELF machines are {machines}, want {MACHINES}")
-        for target, directory in (("server", server), ("web", web)):
-            if copied(images[target], "/LICENSE", work) != hosting.read(os.path.join(ROOT, "LICENSE")):
-                failures.append(f"{target}: /LICENSE is not the repository's")
-            notices = hosting.read(os.path.join(directory, "THIRD_PARTY_NOTICES.txt"))
-            got = copied(images[target], "/THIRD_PARTY_NOTICES.txt", work)
-            if target == "server" and got != notices:
-                failures.append("server: the notices are not the archive's")
-            if target == "web" and not (got.startswith(notices) and b"github.com/caddyserver/caddy/v2@" in got[len(notices) :]):
-                failures.append("web: the notices are not the archive's followed by Caddy's")
+            platforms = filesystems(os.path.join(out, f"{target}.oci.tar"))
+            if set(platforms) != set(MACHINES):
+                failures.append(f"{target}: built for {sorted(platforms)}, want {sorted(MACHINES)}")
+            for arch, files in platforms.items():
+                if arch in MACHINES:
+                    directory = web if target == "web" else os.path.join(work, arch)
+                    failures += check_files(target, arch, files, directory, work)
         got = hosting.docker("run", "--rm", "--read-only", "--cap-drop", "ALL", images["server"], "version")
         if got != version:
             failures.append(f"server: version reports {got!r}, not {version!r}")
