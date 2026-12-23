@@ -313,8 +313,14 @@ func TestReplicaOutageWithShortTimersTakesNothing(t *testing.T) {
 	b := xe.replica(t, 100*time.Millisecond, time.Second)
 	waitIdle(t, b.idle, 1)
 	xe.lapse(t, a.a.d.owner.ID, b.a.d.owner.ID)
+	lapsed := xe.dbNow(t)
 	b.passFor(t, 3*time.Second)
 	xe.wantUntaken(t, a.a.d.owner.ID)
+	// B renewed and stayed live past its own lease, so A's lease is what held it off.
+	if n := count(t, xe.db, `SELECT count(*) FROM instance WHERE id = $1
+		AND expires_at > $2::timestamptz + interval '2 seconds'`, b.a.d.owner.ID, lapsed); n != 1 {
+		t.Fatal("B did not stay registered past its own lease")
+	}
 }
 
 // ER §9.2: with equal timers, an outage that lapses only A moves nothing once A renews. B stays
