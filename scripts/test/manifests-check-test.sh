@@ -65,6 +65,25 @@ plant base/kustomization.yaml 's/^  - service\.yaml$/  - .\/service.yaml/'
 bash "$check" "$tmp/tree" >/dev/null
 echo "ok - a path with ./ names its file"
 
+# The operator page's database patch on base/: prepare still runs before migrate, which reads the file
+# prepare writes. Kustomize moves the containers a patch names to the front.
+fresh
+{
+  printf 'resources: [base]\n'
+  awk '/^```yaml$/ { f = 1; b = ""; next }
+    f && /^```$/ { f = 0; if (b ~ /bronzeward-db-app/) printf "%s", b; next }
+    f { b = b $0 "\n" }' "$repo/docs/operator/deployment/kubernetes-database-and-openbao.md"
+} >"$tmp/tree/kustomization.yaml"
+rendered=$(kustomize build "$tmp/tree")
+grep -q 'name: bronzeward-db-app' <<<"$rendered" || { echo "not ok - the page's database patch is not applied" >&2; exit 1; }
+order=$(sed -nE 's/^        name: (prepare|migrate)$/\1/p' <<<"$rendered" | paste -sd ' ')
+if [ "$order" = "prepare migrate" ]; then
+  echo "ok - the page's database patch keeps prepare first"
+else
+  echo "not ok - the page's database patch: init containers run as '$order'" >&2
+  failures=$((failures + 1))
+fi
+
 fresh
 cp "$tmp/tree/base/service.yaml" "$tmp/tree/base/extra.yaml"
 refused "a file no kustomization names" "base/extra.yaml is not named"
