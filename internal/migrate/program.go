@@ -114,8 +114,17 @@ func update(ctx context.Context, db *sql.DB, p Program, serversStopped bool, o o
 		return u, fmt.Errorf("migrate: %w", err)
 	}
 	// The whole run holds the advisory lock on one session, so that no other run acts between
-	// its check and its last write. The session is discarded at the end, which releases it.
-	defer func() { _ = conn.Raw(func(any) error { return driver.ErrBadConn }) }()
+	// its check and its last write. It is released explicitly, because a session pooler keeps
+	// the database session, and the session is discarded with its lock bound.
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		_, _ = conn.ExecContext(ctx, "SELECT pg_advisory_unlock_all()")
+		if o.atEnd != nil {
+			o.atEnd()
+		}
+		_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+	}()
 	// §11 rule 4: the wait for another run is not bounded; every lock after it is.
 	for _, q := range []string{
 		"SELECT pg_advisory_lock(" + strconv.FormatInt(lockKey, 10) + ")",

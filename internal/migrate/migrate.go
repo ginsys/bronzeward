@@ -173,6 +173,7 @@ type options struct {
 	// ending sessions and counting what is left.
 	afterInstall   func()
 	afterTerminate func()
+	atEnd          func() // before the run's session closes
 }
 
 var errSkip = errors.New("already applied")
@@ -312,6 +313,13 @@ func installOn(ctx context.Context, conn *sql.Conn, own, floor int, o options) (
 		case errors.Is(err, sql.ErrNoRows):
 			if o.afterRead != nil {
 				o.afterRead()
+			}
+			var highest int
+			if err := tx.QueryRowContext(ctx, "SELECT max(version) FROM schema_migrations").Scan(&highest); err != nil {
+				return err
+			}
+			if highest > own {
+				return fmt.Errorf("the database is at schema version %d, above this program's %d, with no installation recorded: run migrate of the release that applied it", highest, own)
 			}
 			epoch, created = id.New(id.Epoch), true
 			if _, err := tx.ExecContext(ctx, "INSERT INTO recovery_epoch (epoch, entered_at) VALUES ($1, now())", epoch); err != nil {

@@ -7048,6 +7048,8 @@ unrecorded.
    2. It raises the floor to *p*, if the floor is lower, and commits. An empty
       database has no server to keep out yet: its floor is written in the
       transaction that records the installation, and item 3 runs again after it.
+      A program refuses to record the installation of a schema newer than its
+      own, which a stopped first installation can leave.
    3. It ends every database session of a Bronzeward program whose *n* is below
       the floor, waits until those sessions are gone, and fails before its
       first step if one is not. A program names its *n* in the session's
