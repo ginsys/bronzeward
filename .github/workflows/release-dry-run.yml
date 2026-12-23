@@ -33,11 +33,17 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          fetch-depth: 0 # the previous release's tag, for schema.sh
           persist-credentials: false
       - name: Check VERSION and the licence (a missing LICENSE is a warning here)
         env:
           DRY_RUN: "1"
         run: scripts/release/stop.sh
+      - name: Check the schema and the clients against the previous release (a refusal is a warning here)
+        if: ${{ !cancelled() }}
+        env:
+          DRY_RUN: "1"
+        run: scripts/release/schema.sh
 
   release:
     needs: stop
