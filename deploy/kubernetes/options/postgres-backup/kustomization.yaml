@@ -1,0 +1,9 @@
+# The database's backup, added to ../postgres-cloudnativepg as a component. It needs the Barman Cloud
+# plugin and an ObjectStore named bronzeward-backup that you create. It backs up the database only: a
+# restore also needs an OpenBao backup taken no earlier (docs/operator/upgrade.md).
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - scheduledbackup.yaml
+patches:
+  - path: cluster-patch.yaml

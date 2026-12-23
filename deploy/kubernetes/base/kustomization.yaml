@@ -1,0 +1,10 @@
+# Bronzeward itself: one Deployment and its Service (docs/spec/kubernetes-deployment.md §3). Applied by
+# hand, it needs what you create first: ConfigMap bronzeward-config (bronzeward.yaml,
+# bronzeward-client.json, issuerOrigin, providerOrigins), Secrets bronzeward-internal-tls (tls.crt,
+# tls.key) and bronzeward-database (password), and images of your own in place of the :unset tags.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - serviceaccount.yaml
+  - deployment.yaml
+  - service.yaml

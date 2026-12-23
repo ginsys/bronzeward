@@ -17,7 +17,7 @@ The fixture pins, in [`fixtures/versions.env`](../../fixtures/versions.env):
 |---|---|
 | Talos | v1.14.7 |
 | Kubernetes | 1.36.2 |
-| OpenBao | 2.6.1, by digest |
+| OpenBao | 2.6.6, by digest |
 | PostgreSQL | `postgres:17-alpine`, by digest |
 
 Its cluster is one control plane and one worker, in containers: no reboot, no disks, no installer.

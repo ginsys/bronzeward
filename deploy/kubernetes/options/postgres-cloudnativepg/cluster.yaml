@@ -1,0 +1,18 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: bronzeward-db
+  annotations:
+    kustomize.toolkit.fluxcd.io/ssa: IfNotPresent
+spec:
+  # One instance, and no disruption budget: a node drain stops the database for that time, where the
+  # default would block the drain.
+  instances: 1
+  enablePDB: false
+  imageName: ghcr.io/cloudnative-pg/postgresql:17.11-standard-trixie@sha256:b310491521ece4ec0f5a44008ac607352e96bff20883833d0acd833d80d26c5b
+  storage:
+    size: 10Gi
+  bootstrap:
+    initdb:
+      database: bronzeward
+      owner: bronzeward

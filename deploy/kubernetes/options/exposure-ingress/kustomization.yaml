@@ -1,0 +1,6 @@
+# An Ingress. Change the host name and the public certificate's Secret, and add your controller's
+# annotations for HTTPS to the pod with a certificate check: some controllers do not check by default.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ingress.yaml

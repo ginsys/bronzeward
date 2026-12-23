@@ -1,0 +1,8 @@
+# A route through your Gateway, encrypted to the pod. Change the host name, the parent listener, and
+# the namespace in the policy's hostname. Before first use, check that your gateway accepts the
+# BackendTLSPolicy: one that ignores it sends requests in clear to the TLS port.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - httproute.yaml
+  - backendtlspolicy.yaml

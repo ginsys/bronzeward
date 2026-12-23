@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: bronzeward-openbao
+  labels:
+    app.kubernetes.io/name: bronzeward-openbao
+  annotations:
+    kustomize.toolkit.fluxcd.io/ssa: IfNotPresent
+spec:
+  selector:
+    app.kubernetes.io/name: bronzeward-openbao
+  # The pod is not ready while uninitialised or sealed. With this the setup Job still reaches it, and
+  # its log says which of the two it waits for.
+  publishNotReadyAddresses: true
+  ports:
+    - name: https
+      port: 8200
+      targetPort: https
+      appProtocol: https

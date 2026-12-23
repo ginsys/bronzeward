@@ -93,6 +93,24 @@ jobs:
           install_args: actionlint shellcheck
       - run: mise run lint
 
+  manifests:
+    # deploy/kubernetes: every directory builds and validates, and the OpenBao setup script runs
+    # against a real OpenBao. The latter needs Docker, so a GitHub-hosted runner.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet 'pyyaml>=6,<7'
+      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4
+        with:
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
+          install_args: kustomize kubeconform
+      - run: mise run manifests
+      - run: mise run manifests:setup
+
   test:
     # The commit-lint fixtures: every accepted and rejected subject shape, plus the range-walk
     # failure cases. `commit-lint` below checks only this PR's own subjects. Also the fixtures for
@@ -252,7 +270,7 @@ jobs:
           --health-cmd "pg_isready -h 127.0.0.1 -U bronzeward -d bronzeward"
           --health-interval 2s --health-timeout 2s --health-retries 30
       openbao:
-        image: ghcr.io/openbao/openbao:2.6.1@sha256:5b2486ab0fb90bbc788cc345b0a08616dfb375873ee8be5df3a2fd4d378a67e0
+        image: ghcr.io/openbao/openbao:2.6.6@sha256:91f37e006ca5a1ea274b146c5406e2abfb67e5338267ce56c0874285879d9e2d
         env:
           BAO_DEV_ROOT_TOKEN_ID: bw-dev-root-token
           BAO_DEV_LISTEN_ADDRESS: 0.0.0.0:8200
@@ -633,7 +651,7 @@ jobs:
     # outside pull requests, so `skipped` counts as success only for that job there. Any other
     # result fails, including `abandoned` (a job that never got a runner).
     if: always()
-    needs: [docs, site, actionlint, test, go, web, browser, go-db, idp, browser-auth, commit-lint, action-pins, package-check, hosting, images, doc-blocks, packaged-cli, packaged-web]
+    needs: [docs, site, actionlint, manifests, test, go, web, browser, go-db, idp, browser-auth, commit-lint, action-pins, package-check, hosting, images, doc-blocks, packaged-cli, packaged-web]
     runs-on: ${{ (github.event_name == 'merge_group' || github.event.pull_request.head.repo.fork) && 'ubuntu-latest' || 'autops-kube-ginsys' }}
     timeout-minutes: 2
     steps:
