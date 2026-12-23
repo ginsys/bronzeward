@@ -85,10 +85,10 @@ docker run --rm --user 0 -v "$name:/data" --entrypoint chown "$image" 100:1000 /
 scratch=$(python3 -c 'import sys, yaml
 spec = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))["spec"]["template"]["spec"]
 empty = {v["name"] for v in spec["volumes"] if "emptyDir" in v}
-for c in spec["containers"]:
-    for m in c["volumeMounts"]:
-        if m["name"] in empty:
-            print(m["mountPath"])' "$repo/deploy/kubernetes/options/openbao/statefulset.yaml")
+[openbao] = [c for c in spec["containers"] if c["name"] == "openbao"]
+for m in openbao["volumeMounts"]:
+    if m["name"] in empty and not m.get("readOnly"):
+        print(m["mountPath"])' "$repo/deploy/kubernetes/options/openbao/statefulset.yaml")
 tmpfs=(--tmpfs /run/bw-test:mode=1777)
 for path in $scratch; do tmpfs+=(--tmpfs "$path"); done
 

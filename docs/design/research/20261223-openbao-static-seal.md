@@ -10,7 +10,8 @@ limits.
 
 With `options/openbao-static-seal`, OpenBao 2.6.6 unlocks itself after `init`, after a pod restart and
 after a Raft snapshot restore into an empty volume that holds the same key. Another key leaves it sealed.
-The restored data keeps the backup's recovery key, which makes a new root token.
+The restored data keeps the backup's recovery key, which makes a new root token. It also brings back the
+tokens of the snapshot: one revoked after the snapshot works again, and has to be revoked again.
 
 The test also found that **a snapshot restore failed in the included OpenBao, whatever its seal**: the pod's
 root filesystem is read-only and nothing was mounted at `/tmp`, where OpenBao writes the snapshot first
@@ -58,14 +59,15 @@ repository's two configuration files. It needs Docker, `openssl` and `python3` w
 bash docs/design/research/evidence/20261223-openbao-static-seal/probe.sh
 ```
 
-On this change it reported 16 cases passed, none failed. It does not run the pod's manifests; the live run
+It also shows that a token revoked after the snapshot works again. On this change it reported 17 cases
+passed, none failed. It does not run the pod's manifests; the live run
 above did.
 
 ## Custody
 
 | What | Where it is | Who can read or use it |
 | :--- | :--- | :--- |
-| Unseal key, 32 random bytes | Secret `bronzeward-openbao-seal`; a copy the operator keeps outside the cluster | Whoever reads Secrets or creates pods in the namespace, cluster administrators, whoever holds etcd or a cluster backup with Secrets |
+| Unseal key, 32 random bytes | Secret `bronzeward-openbao-seal`; a copy the operator keeps outside the cluster | Whoever reads Secrets, creates pods in the namespace or may `exec` into the OpenBao pod, cluster administrators, whoever holds etcd or a cluster backup with Secrets |
 | Recovery key (one share) | With the operator only | Makes a new root token. It cannot unseal |
 | OpenBao's data | The volume, and each Raft snapshot | Opens only with the unseal key |
 
