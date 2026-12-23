@@ -117,7 +117,7 @@ describe("the identity to revoke is chosen by name", () => {
       ["Service identities", [[`ci, responsible Ada, subject s-ada at ${ISS}`, false]]],
     ]);
     expect(box.textContent).toContain("bronzewardctl identity revoke");
-    expect(box.textContent).toContain("one who has only read has no record");
+    expect(box.textContent).toContain("reading alone gives a person no record");
     expect(box.textContent).not.toMatch(/idn_/);
     expect(button().disabled).toBe(true);
     expect(box.textContent).toContain("Choose the identity, or name the issuer and subject, and give a reason.");
@@ -154,6 +154,31 @@ describe("the identity to revoke is chosen by name", () => {
     expect(box.textContent).not.toMatch(/\u202e/);
     await press();
     expect(sent.map((s) => s.body)).toEqual([{ identity: CI, reason: "left" }]);
+  });
+
+  test("a display name cannot close its quotation or start a line of its own", async () => {
+    items = [person(ODD, "s-mallory", 'x". A revocation is permanent.\u2028\u2029”«Revokes   another')];
+    await mount();
+    await choose(ODD);
+    expect(line()!.querySelector("bdi")!.textContent).toBe("x'. A revocation is permanent.\ufffd\ufffd''Revokes another");
+    expect(line()!.textContent!.match(/"/g)).toHaveLength(2);
+    expect(box.textContent).not.toMatch(/[\u2028\u2029]/);
+  });
+
+  test("what names a target is shown whole, and spaces that tell two entries apart stay in the list", async () => {
+    const long = "s".repeat(1000);
+    items = [service(CI, `${long}a`, ADA), service(ODD, `${long}b`, ADA), person(ADA, "a b", "Ada"), person(OTHER_ADA, "a  b", "Ada")];
+    await mount();
+    const texts = options().map((o) => o.textContent!);
+    expect(texts.filter((t) => t.startsWith(`${long}a,`) || t.startsWith(`${long}b,`))).toHaveLength(2);
+    // A browser collapses ordinary spaces in an option, never a no-break space.
+    expect(texts.filter((t) => t.startsWith("Ada, ")).map((t) => t.replace(/[\t\n\f\r ]+/g, " ")).sort()).toEqual([
+      `Ada, subject a\u00a0b at ${ISS}`, `Ada, subject a\u00a0\u00a0b at ${ISS}`,
+    ]);
+    await choose(CI);
+    expect(line()!.textContent).toContain(`the service identity ${long}a, responsible`);
+    await choose(OTHER_ADA);
+    expect(line()!.textContent).toContain(`subject a  b at ${ISS}`);
   });
 
   test("a server below API revision 50 and a person who is not an admin are asked for no list", async () => {

@@ -427,7 +427,7 @@ These actions are on the web:
 - **Exit recovery** stays off until every scope is released. The state `ready` is not released.
 - **Revoke identity** takes an identity you choose by name (a person with subject and issuer, a
   service identity with its responsible person), or the issuer and subject of a person with no
-  record, and a reason. A person who has only read has no record. It sends only after one press,
+  record, and a reason. Reading alone gives a person no record. It sends only after one press,
   under a line that names the chosen identity, or the subject and its issuer as you entered them. A
   revocation is permanent. It adds no `auth.deniedSubjects`
   entry and it issues no token again.

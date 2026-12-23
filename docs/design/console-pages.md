@@ -950,9 +950,13 @@ is headed "Dependency".
   so that a display name, which its owner chooses, cannot make the line name another: "Revokes the person with subject
   <subject> at <issuer>, shown as "<display name>". A revocation is permanent.", without a display name ending at the
   issuer. For a service identity: "Revokes the service identity <name>, responsible: <person>. A revocation is
-  permanent.", the responsible person worded under the same rule. In the list and in the line every control and format character of a display name (Unicode categories Cc and Cf)
-  is shown as a visible mark; accents and other letters stay. One press, nothing typed back.
-- Issuer and Subject stay beside the list for a person with no record, which one who has only read is
+  permanent.", the responsible person worded under the same rule. One press, nothing typed back.
+- **A display name**, in the list and in the line, cannot close its quotation, break the line or pad it: every control
+  and format character (Unicode categories Cc and Cf) and line or paragraph separator is shown as a visible mark, every
+  quotation mark as `'`, and a run of spaces as one; accents and other letters stay.
+- **What names a target** (subject, issuer, service name) is shown whole, however long, and keeps its spaces, in the
+  list too.
+- Issuer and Subject stay beside the list for a person with no record: reading alone gives none
   ([persistence and API §10](../spec/persistence-api.md#10-authentication-and-authorization)); the form says so. On a
   server below API revision 50 the list is not offered.
 
