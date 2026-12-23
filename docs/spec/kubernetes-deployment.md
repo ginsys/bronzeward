@@ -180,6 +180,7 @@ options/postgres-cloudnativepg/    cluster.yaml
 options/postgres-backup/           scheduledbackup.yaml  and a patch of the Cluster
 options/openbao/                   statefulset.yaml  service.yaml  serviceaccount.yaml  config.yaml
 options/openbao-setup/             job.yaml  serviceaccount.yaml
+options/openbao-static-seal/       config.yaml  and a patch of the StatefulSet
 options/exposure-httproute/        httproute.yaml  backendtlspolicy.yaml
 options/exposure-ingress/          ingress.yaml
 prerequisites/                     reconciler-rbac.yaml  openbao-token-review.yaml   (you apply these)
@@ -517,7 +518,7 @@ is how it unseals: if by hand, Bronzeward cannot compile or apply after its rest
 
 | Part | Content |
 |---|---|
-| StatefulSet `bronzeward-openbao` | One pod, the image pinned in `fixtures/versions.env` (2.6.6), a persistent volume; `BAO_ADDR=https://127.0.0.1:8200` and `BAO_CACERT` set; readiness is `bao status`, so the pod is not ready while uninitialised or sealed |
+| StatefulSet `bronzeward-openbao` | One pod, the image pinned in `fixtures/versions.env` (2.6.6), a persistent volume; `BAO_ADDR=https://127.0.0.1:8200` and `BAO_CACERT` set; readiness is `bao status`, so the pod is not ready while uninitialised or sealed. An `emptyDir` at `/tmp`, where a snapshot restore writes first: the rest of the root filesystem is read-only |
 | Storage | Integrated Raft, one node, with a fixed node ID and `cluster_addr` on loopback |
 | Listener | TLS only, with your certificate; it must name `bronzeward-openbao.<namespace>.svc` and `127.0.0.1`. The cluster port listens on loopback only. After a renewal, restart it or send it `SIGHUP` |
 | Unseal | By hand, unless `seal.type` says otherwise (below) |
@@ -540,14 +541,19 @@ listener "tcp" {
 }
 api_addr     = "https://bronzeward-openbao.bronzeward.svc:8200"
 cluster_addr = "https://127.0.0.1:8201"
-seal "static" {                                   # only with seal.type: static
-  current_key_id = "1"
-  current_key    = "file:///seal/unseal.key"
-}
 audit "file" "stdout" {
   options {
     file_path = "/dev/stdout"
   }
+}
+```
+
+With `seal.type: static`, OpenBao also reads a second file, `seal.hcl`, and the key mounted beside it:
+
+```hcl
+seal "static" {
+  current_key_id = "1"
+  current_key    = "file:///seal/unseal.key"
 }
 ```
 
@@ -597,7 +603,8 @@ nothing. Moving to another seal is OpenBao's seal migration, done by hand with O
 
 **Only `shamir` matches the PoC design.** It says manual unseal (§7.8 item 4) and that auto-unseal is
 unmeasured and unsupported for the PoC (§7.7). The change that builds another seal records its evidence in the
-design, with a test of restart and of restore.
+design, with a test of restart and of restore. For `static`:
+[static seal restart and restore](../design/research/20261223-openbao-static-seal.md).
 
 **If Bronzeward manages the cluster it runs on,** a reboot of the node with OpenBao stops applies while the node
 is down. With an automatic seal it continues by itself afterwards; by hand it waits for you.
@@ -721,7 +728,8 @@ Then initialise with `bao operator init -recovery-shares=1 -recovery-threshold=1
 With `setup: job`:
 
 1. Initialise and unseal as above; do not paste the root token into the pod.
-2. Create the Secret. This reads the token without showing it and stores no newline:
+2. Create the Secret. If you are still in the pod, leave it first (`exit`): the commands from here run on your
+   computer. This reads the token without showing it and stores no newline:
 
    ```sh
    read -r -s T && printf %s "$T" |

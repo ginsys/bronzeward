@@ -1,0 +1,10 @@
+# options/openbao unlocking itself with a key in a Secret (docs/spec/kubernetes-deployment.md §6). Add
+# it to your own kustomization of ../openbao, before the first apply. Create Secret
+# bronzeward-openbao-seal first, with 32 random bytes under unseal.key, and keep a copy outside the
+# cluster.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - config.yaml
+patches:
+  - path: statefulset-patch.yaml
