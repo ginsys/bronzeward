@@ -138,10 +138,10 @@ process.
 **Token files.** The way that is built, and the way outside Kubernetes.
 `provider.<identity>TokenFile` names a file holding one fixed token: a regular
 file and no symlink, mode 0600 or tighter. The server reads its files at start;
-`bronzeward orphans` reads the orphan report's when it runs. Bronzeward does not
-renew a token: it dies at the end of its lifetime, and the operator replaces the
-file and restarts the server. Renewal by Bronzeward is
-[ginsys/bronzeward#1603](https://github.com/ginsys/bronzeward/issues/1603).
+`bronzeward orphans` reads the orphan report's when it runs. As built,
+Bronzeward does not renew a token: it dies at the end of its lifetime, and the
+operator replaces the file and restarts the server. Renewal by Bronzeward is
+specified in [§1.1.1](#111-renewing-file-tokens), not built.
 
 **Pod sign-in**
 ([ginsys/bronzeward#1596](https://github.com/ginsys/bronzeward/issues/1596)).
@@ -272,6 +272,144 @@ tokens the test signs, so that no Kubernetes is needed:
 
 One sign-in on a real cluster belongs to the deployment's tests
 ([ginsys/bronzeward#1595](https://github.com/ginsys/bronzeward/issues/1595)).
+
+#### 1.1.1 Renewing file tokens
+
+**Specified, not built**
+([ginsys/bronzeward#1603](https://github.com/ginsys/bronzeward/issues/1603)).
+Bronzeward renews the tokens it reads from files. The owner chose this on
+23 December 2026 over long-lived tokens rotated by hand and over a job that
+renews them. Pod sign-in is unchanged: it neither looks a token up nor renews
+it.
+
+**Periodic tokens.** Renewal does not carry an ordinary token past its maximum
+lifetime, 32 days (768h) by default: the lease it grants shrinks toward that end, then
+OpenBao answers `403`. Only a periodic token without an explicit maximum
+outlives it
+([measured on OpenBao 2.6.1](../design/research/20261223-openbao-token-renewal.md)).
+So the operator creates periodic tokens **(choice §16.51)**, in Bronzeward's
+namespace:
+
+```sh
+BAO_NAMESPACE=bronzeward bao token create -orphan -period=768h \
+  -policy=bw-executor -policy=bw-token-self -no-default-policy
+```
+
+- The creator needs a root token or `sudo` on the creation path.
+- The period is the operator's to set. The default given here is 768h: OpenBao's
+  default maximum allows it without tuning, and a server that was down, or cut
+  off from OpenBao, for almost 32 days renews again on return. A period above
+  the server's maximum is cut to it.
+- A periodic token lives for as long as anyone renews it, so whoever holds a
+  leaked one can keep it alive. Waiting is no remedy: revoke it by its accessor
+  (`bao token revoke -accessor <accessor>`), and replace it.
+- `-explicit-max-ttl` bounds a token's life. Renewal reports it `ending` once
+  less than a period is left, and the operator replaces it before the end.
+
+**The grant** is one policy of its own, `bw-token-self`, on each token beside
+its identity's policy **(choice §16.52)**:
+
+```hcl
+path "auth/token/lookup-self" { capabilities = ["read"] }
+path "auth/token/renew-self" { capabilities = ["update"] }
+```
+
+Both paths act only on the token that calls them. They give no identity a secret
+or a key, and what §1 and persistence and API say an identity's policy grants
+is unchanged. A token made with `-no-default-policy` and its identity's policy
+alone, as before renewal, works until it expires; renewal reports it `denied`
+until it is replaced.
+
+**Who renews.** The server renews every token it reads from a file, so not the
+orphan report's, which it never reads. `bronzeward orphans` renews that one once
+when it runs, prints a renewal that fails, and runs the report whether or not it
+did.
+
+**A check.** The server makes one for each identity at start, then when half of
+the lifetime the token has left has passed, never sooner than one second and
+never later than one hour after the last. It does, in order:
+
+1. Reads the token file, under the rule for token files above.
+2. For a token it has not looked up: `GET auth/token/lookup-self`, in
+   `provider.namespace`.
+3. If the token is renewable and has an expiry: `POST auth/token/renew-self`,
+   without `increment`.
+
+After a check that OpenBao refused or did not answer, the next is after one
+minute, or after half of the remaining lifetime if that is sooner. Once the
+expiry time has passed, only the file is read, every minute. A token with no
+expiry is not renewed. A check delays no call and no start; a token file that
+cannot be read at start still ends the start.
+
+**A replaced file** is read without a restart **(choice §16.53)**: at each
+check, and when OpenBao answers a call with `403`. A token that differs from
+the one held takes its place, and is looked up and renewed as a new one. After
+a `403` the request is repeated once, and only if the file holds a different
+token; a `403` means OpenBao did nothing, as in choice §16.49. A file that
+cannot be read, or that the token-file rule refuses, leaves the held token in
+use. Calls refused at the same time share one read. Write a replacement by
+rename, so that no check reads half a token.
+
+**Status.** Each identity has one, the first of these that applies:
+
+| Status | When |
+| --- | --- |
+| `expired` | the expiry time learnt from OpenBao has passed |
+| `unreadable` | the token file cannot be read under the rule |
+| `denied` | OpenBao answered `403` to the lookup or the renewal |
+| `unavailable` | it answered anything else but success, or not at all; a sealed OpenBao answers `503` |
+| `ending` | the token has an end that renewal cannot move. Either it has an expiry and is not renewable; or it is not periodic, or has an explicit maximum, and a renewal granted less than its `creation_ttl` |
+| `renewed` | otherwise: the last renewal held the token's lifetime |
+
+A periodic token without an explicit maximum is `renewed` even where a lowered
+server maximum makes the lease shorter than its period. A `403` does not say
+why, so a token already dead when the server starts reads `denied`, not
+`expired`. A status describes the token, not the calls made with it: a call
+refused by policy is `denied` to its caller as before, and changes none.
+
+**Where it shows.** In the log, the one surface that exists for it. The server
+writes one line when an identity's status changes, and once a day while the
+status is not `renewed`, naming the identity, the status, the HTTP status and
+the expiry time where known. A token with no expiry gets no line. The line, and
+every error, holds no token, no accessor and no text from OpenBao; the answer
+to `lookup-self` holds the token itself, so nothing else of it is logged. There
+is no readiness condition (readiness does not follow OpenBao, choice §16.50),
+no API field and no metric.
+
+**Limits.**
+
+- Nothing alerts beyond the log. A line nobody reads still ends in refused
+  calls.
+- The orphan report's token is renewed only when `bronzeward orphans` runs, so
+  a periodic one left unused for longer than its period is dead at the next
+  run. Where the report runs rarely, create an ordinary short token for the run
+  (`-ttl=1h` in place of `-period`, the same two policies) and write it to the
+  file, or renew the periodic one by hand inside each period
+  (`bao token renew -accessor <accessor>`).
+- A short ordinary token is warned of late: `ending` appears once less than its
+  `creation_ttl` is left.
+- A token file published through symlinks, as a Kubernetes Secret volume does,
+  stays refused.
+
+**Required verification.** Against a development-mode OpenBao, with lifetimes of
+seconds:
+
+- a periodic token is renewed before it expires, and works past its first
+  lifetime and past the token mount's maximum;
+- a token without the grant, and a revoked one, give one `denied` line, the
+  server keeps running, and no log line holds a token, checked with a planted
+  positive control;
+- a token with a maximum lifetime is reported `ending`, with its expiry, before
+  it ends, and `expired` after;
+- a replaced file is used without a restart, at the next check and on a `403`
+  with one repeat; a replacement with a looser mode is `unreadable` and the held
+  token stays in use;
+- a non-renewable token is `ending`, and pod sign-in makes no lookup and no
+  renewal;
+- `bronzeward orphans` renews the report token; a refused renewal is printed and
+  the report still runs;
+- the fixture holds `bw-token-self` and attaches it to its tokens, and the
+  operator pages' text on token lifetime and replacement describes renewal.
 
 ## 2. Ingestion: extraction before persistence
 
@@ -3801,12 +3939,36 @@ in place as
     takes every replica out of service on a seal, requests that need no provider
     included; and exiting until a sign-in succeeds, which ends in a crash loop.
 
+51. **Renewed file tokens are periodic** (§1.1.1;
+    [ginsys/bronzeward#1603](https://github.com/ginsys/bronzeward/issues/1603)).
+    The owner's decision of 23 December 2026 is renewal by Bronzeward, over
+    long-lived tokens rotated by hand and a job that renews them. Periodic
+    tokens follow from it: no other kind outlives its maximum lifetime
+    ([measurement](../design/research/20261223-openbao-token-renewal.md)).
+    The cost is a token that lives until it is revoked or left unrenewed. Not
+    chosen: renewing ordinary tokens, which only moves the end to the maximum;
+    raising the server's maximum, which moves it further and raises the limit
+    for other tokens. **Not decided here, and the owner's to choose:** another
+    way to sign in outside Kubernetes, AppRole or an OpenBao Agent that writes
+    the token files.
+52. **The grant for renewal is a policy of its own** (§1.1.1). Not chosen:
+    OpenBao's default policy, which grants more than the two paths; and the two
+    paths added to each identity's policy, which changes policies that are
+    compared exactly and pod roles that renew nothing.
+53. **A token file is read again, and renewal shows only in the log** (§1.1.1).
+    Not chosen: a restart to read a replaced file, which leaves a repaired token
+    unused until someone restarts; readiness that follows the tokens, which
+    choice §16.50 rejects for OpenBao; and the server renewing the orphan
+    report's token, which would put into the server a token none of its work
+    needs.
+
 ## 17. Traceability
 
 | Clause | Design | Evidence |
 | --- | --- | --- |
 | §1 identities | §7.7, §13.1, §13.2 | [PC §2](../design/research/20260924-provider-capability-comparison.md#2-candidates-and-identities), [PC §4.1](../design/research/20260924-provider-capability-comparison.md#41-permissions) |
 | §1.1 signing in to OpenBao | §7.7, §13.2 | choices §16.48 to §16.50; the tests of `internal/provider` sign in against a development-mode OpenBao (live cases) and a stand-in server; readiness is not built |
+| §1.1.1 renewing file tokens | §7.7, §13.2 | choices §16.51 to §16.53; [OpenBao token renewal](../design/research/20261223-openbao-token-renewal.md); not built |
 | §2.1 typed boundary | §7.1 | [E1 §6](../design/research/20260922-secret-ingress-extraction-before-persistence.md#6-what-this-decides), [E1 §8](../design/research/20260922-secret-ingress-extraction-before-persistence.md#8-recommendation) item 2 |
 | §2.2 addressing | §7.1 | [E1 §7](../design/research/20260922-secret-ingress-extraction-before-persistence.md#7-limits); E1 §8 item 5 |
 | §2.3 pipeline, orphans | §7.1, §7.4, §7.8 | [E1 §4](../design/research/20260922-secret-ingress-extraction-before-persistence.md#4-expected-and-observed) (4.2, 4.4, 4.6); [DB §4.7](../design/research/20260924-database-semantics.md#47-s7-restored-state), [DB §9](../design/research/20260924-database-semantics.md#9-hand-off) |
