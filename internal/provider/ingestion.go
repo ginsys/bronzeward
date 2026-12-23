@@ -37,7 +37,7 @@ type Ingestion struct {
 
 // NewIngestion builds the client without contacting the provider. addr is scheme://host[:port];
 // which hosts may be reached over plain http is the configuration's rule (internal/config).
-func NewIngestion(addr, namespace string, tok Token, keys Keys) (*Ingestion, error) {
+func NewIngestion(addr, namespace string, tok Credential, keys Keys) (*Ingestion, error) {
 	c, err := newClient(addr, namespace, tok)
 	if err != nil {
 		return nil, err

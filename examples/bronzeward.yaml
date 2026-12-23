@@ -94,6 +94,13 @@ execution:
 #   reportTokenFile: /etc/bronzeward/openbao-report.token
 #   signerTokenFile: /etc/bronzeward/openbao-signer.token
 #   presenceTokenFile: /etc/bronzeward/openbao-presence.token
+#   # On Kubernetes, in place of every *TokenFile line above, each identity signs in with the pod's
+#   # ServiceAccount token (compilation.md §1.1):
+#   # kubernetesAuth:
+#   #   mount: kubernetes   # default
+#   #   tokenFile: /var/run/secrets/bronzeward-openbao/token
+#   #   roles: {ingestion: bw-ingestion, compiler: bw-compiler, metadata: bw-metadata, executor: bw-executor,
+#   #     signer: bw-signer, presence: bw-presence, orphanReport: bw-orphan-report}
 # Required with provider, refused without it: the staging claims' timers (compilation.md §3.2
 # requires only heartbeat < lease < absoluteExpiry; the values are open) and this instance's
 # name, which starts the owner identity of its claims. Publish jobs run under the same heartbeat

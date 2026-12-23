@@ -91,7 +91,7 @@ func (CAKey) MarshalYAML() (any, error)    { return nil, errCAKeyRender }
 type Signer struct{ c *client }
 
 // NewSigner builds the client without contacting the provider.
-func NewSigner(addr, namespace string, tok Token) (*Signer, error) {
+func NewSigner(addr, namespace string, tok Credential) (*Signer, error) {
 	c, err := newClient(addr, namespace, tok)
 	if err != nil {
 		return nil, err

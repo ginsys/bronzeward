@@ -258,13 +258,16 @@ jobs:
           BAO_DEV_LISTEN_ADDRESS: 0.0.0.0:8200
         ports:
           - 8200:8200
+        # --add-host: the pod sign-in tests answer OpenBao's TokenReview from the job's process.
         options: >-
+          --add-host=host.docker.internal:host-gateway
           --health-cmd "bao status -address=http://127.0.0.1:8200"
           --health-interval 2s --health-timeout 2s --health-retries 30
     env:
       BW_TEST_PG_DSN: postgres://bronzeward@localhost:5432/bronzeward?sslmode=disable
       BW_TEST_BAO_ADDR: http://localhost:8200
       BW_TEST_BAO_TOKEN: bw-dev-root-token
+      BW_TEST_BAO_CALLBACK_HOST: host.docker.internal
       # The keyring tests (a private session bus with gnome-keyring's Secret Service) fail
       # instead of skipping when a program they need is missing.
       BW_REQUIRE_KEYRING: "1"

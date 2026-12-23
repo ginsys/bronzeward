@@ -128,6 +128,9 @@ func runMigrate(args []string, out io.Writer) error {
 	return nil
 }
 
+// signInRetry is how long a failed pod sign-in waits before the next.
+const signInRetry = 5 * time.Second
+
 func serve(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -188,8 +191,14 @@ func serveContext(ctx context.Context, args []string, out io.Writer) error {
 	var sg api.Signer
 	var pr api.Presence
 	if cfg.Provider != nil {
-		if ing, pub, exe, sg, pr, err = providerClients(cfg.Provider); err != nil {
+		var signIns []*provider.SignIn
+		if ing, pub, exe, sg, pr, signIns, err = providerClients(cfg.Provider); err != nil {
 			return err
+		}
+		// Each identity signs in from the start, again until it succeeds: a sealed or unreachable
+		// OpenBao does not end the server (compilation §1.1).
+		for _, s := range signIns {
+			go func() { _ = s.Await(ctx, signInRetry) }()
 		}
 	}
 	// Every server sweeps, ingestion configured or not: another instance on the same database
@@ -236,71 +245,100 @@ func serveContext(ctx context.Context, args []string, out io.Writer) error {
 	}
 }
 
-// providerClients builds the server's provider identities, each with its own token (compilation.md
-// §1): ingestion's, publication's metadata and compiler identities, and the executor's, which
-// observations read the Talos access under (persistence-api.md §3.3), and the signer's, which stores
-// each cluster's CA key (§3.4) and is nil when no signerTokenFile is configured (no control plane
-// configuration can then be imported, compilation.md §2.3 step 3a), and the access
-// presence identity's, which reads the metadata of that key (§3.3) and is nil when no
-// presenceTokenFile is configured. An unreadable token file is named by its field.
-func providerClients(p *config.Provider) (api.Ingester, *api.Publishers, api.Executor, api.Signer, api.Presence, error) {
-	token := func(field, path string) (provider.Token, error) {
-		tok, err := provider.ReadTokenFile(path)
-		if err != nil {
-			return provider.Token{}, fmt.Errorf("provider.%s: %w", field, err)
+// providerClients builds the server's provider identities, each with its own credential
+// (compilation.md §1): ingestion's, publication's metadata and compiler identities, and the
+// executor's, which observations read the Talos access under (persistence-api.md §3.3), and the
+// signer's, which stores each cluster's CA key (§3.4) and is nil when unconfigured (no control plane
+// configuration can then be imported, compilation.md §2.3 step 3a), and the access presence
+// identity's, which reads the metadata of that key (§3.3) and is nil when unconfigured. With
+// provider.kubernetesAuth each identity signs in with the pod's token (§1.1) and the returned
+// sign-ins are the ones the server completes at start; otherwise each reads its token file, an
+// unreadable one named by its field, and there are none.
+func providerClients(p *config.Provider) (api.Ingester, *api.Publishers, api.Executor, api.Signer, api.Presence, []*provider.SignIn, error) {
+	var signIns []*provider.SignIn
+	var roles config.KubernetesRoles
+	if p.KubernetesAuth != nil {
+		roles = p.KubernetesAuth.Roles
+	}
+	credential := func(identity, role, field, path string) (provider.Credential, error) {
+		if p.KubernetesAuth == nil {
+			tok, err := provider.ReadTokenFile(path)
+			if err != nil {
+				return nil, fmt.Errorf("provider.%s: %w", field, err)
+			}
+			return tok, nil
 		}
-		return tok, nil
+		s, err := podSignIn(p, identity, role)
+		if err != nil {
+			return nil, err
+		}
+		signIns = append(signIns, s)
+		return s, nil
+	}
+	fail := func(err error) (api.Ingester, *api.Publishers, api.Executor, api.Signer, api.Presence, []*provider.SignIn, error) {
+		return nil, nil, nil, nil, nil, nil, err
 	}
 	k := p.Keys
-	tok, err := token("ingestionTokenFile", p.IngestionTokenFile)
+	cred, err := credential("ingestion", roles.Ingestion, "ingestionTokenFile", p.IngestionTokenFile)
 	if err != nil {
-		return nil, nil, nil, nil, nil, err
+		return fail(err)
 	}
-	ing, err := provider.NewIngestion(p.Address, p.Namespace, tok, provider.Keys{Baseline: k.Baseline, Staging: k.Staging, Digest: k.Digest})
+	ing, err := provider.NewIngestion(p.Address, p.Namespace, cred, provider.Keys{Baseline: k.Baseline, Staging: k.Staging, Digest: k.Digest})
 	if err != nil {
-		return nil, nil, nil, nil, nil, err
+		return fail(err)
 	}
-	if tok, err = token("compilerTokenFile", p.CompilerTokenFile); err != nil {
-		return nil, nil, nil, nil, nil, err
+	if cred, err = credential("compiler", roles.Compiler, "compilerTokenFile", p.CompilerTokenFile); err != nil {
+		return fail(err)
 	}
-	compiler, err := provider.NewCompiler(p.Address, p.Namespace, tok, k.Artifact)
+	compiler, err := provider.NewCompiler(p.Address, p.Namespace, cred, k.Artifact)
 	if err != nil {
-		return nil, nil, nil, nil, nil, err
+		return fail(err)
 	}
-	if tok, err = token("metadataTokenFile", p.MetadataTokenFile); err != nil {
-		return nil, nil, nil, nil, nil, err
+	if cred, err = credential("metadata", roles.Metadata, "metadataTokenFile", p.MetadataTokenFile); err != nil {
+		return fail(err)
 	}
-	meta, err := provider.NewMetadata(p.Address, p.Namespace, tok)
+	meta, err := provider.NewMetadata(p.Address, p.Namespace, cred)
 	if err != nil {
-		return nil, nil, nil, nil, nil, err
+		return fail(err)
 	}
-	if tok, err = token("executorTokenFile", p.ExecutorTokenFile); err != nil {
-		return nil, nil, nil, nil, nil, err
+	if cred, err = credential("executor", roles.Executor, "executorTokenFile", p.ExecutorTokenFile); err != nil {
+		return fail(err)
 	}
-	exe, err := provider.NewExecutor(p.Address, p.Namespace, tok, k.Artifact)
+	exe, err := provider.NewExecutor(p.Address, p.Namespace, cred, k.Artifact)
 	if err != nil {
-		return nil, nil, nil, nil, nil, err
+		return fail(err)
 	}
 	// The two optional identities stay a nil interface, never a typed nil, when unconfigured.
 	var sg api.Signer
-	if p.SignerTokenFile != "" {
-		if tok, err = token("signerTokenFile", p.SignerTokenFile); err != nil {
-			return nil, nil, nil, nil, nil, err
+	if p.SignerTokenFile != "" || roles.Signer != "" {
+		if cred, err = credential("signer", roles.Signer, "signerTokenFile", p.SignerTokenFile); err != nil {
+			return fail(err)
 		}
-		if sg, err = provider.NewSigner(p.Address, p.Namespace, tok); err != nil {
-			return nil, nil, nil, nil, nil, err
+		if sg, err = provider.NewSigner(p.Address, p.Namespace, cred); err != nil {
+			return fail(err)
 		}
 	}
 	var pr api.Presence
-	if p.PresenceTokenFile != "" {
-		if tok, err = token("presenceTokenFile", p.PresenceTokenFile); err != nil {
-			return nil, nil, nil, nil, nil, err
+	if p.PresenceTokenFile != "" || roles.Presence != "" {
+		if cred, err = credential("presence", roles.Presence, "presenceTokenFile", p.PresenceTokenFile); err != nil {
+			return fail(err)
 		}
-		if pr, err = provider.NewPresence(p.Address, p.Namespace, tok); err != nil {
-			return nil, nil, nil, nil, nil, err
+		if pr, err = provider.NewPresence(p.Address, p.Namespace, cred); err != nil {
+			return fail(err)
 		}
 	}
-	return ing, &api.Publishers{Meta: meta, Compiler: compiler}, exe, sg, pr, nil
+	return ing, &api.Publishers{Meta: meta, Compiler: compiler}, exe, sg, pr, signIns, nil
+}
+
+// podSignIn prepares one identity's sign-in under provider.kubernetesAuth.
+func podSignIn(p *config.Provider, identity, role string) (*provider.SignIn, error) {
+	a := p.KubernetesAuth
+	s, err := provider.NewSignIn(provider.SignInConfig{Address: p.Address, Namespace: p.Namespace, Mount: a.Mount,
+		Role: role, TokenFile: a.TokenFile, Identity: identity, Logf: log.Printf})
+	if err != nil {
+		return nil, fmt.Errorf("provider.kubernetesAuth: %w", err)
+	}
+	return s, nil
 }
 
 // startMonitor starts the dependency monitor with a normal start. A recovery start records no

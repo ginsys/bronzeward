@@ -26,7 +26,7 @@ const maxResponse = 4 << 20
 type client struct {
 	base  string // scheme://host[:port], no path
 	ns    string // the OpenBao namespace every request is sent in; "" is the root, with no header
-	token Token
+	cred  Credential
 	http  *http.Client
 	proxy func(*http.Request) (*url.URL, error) // the ambient proxy: http.ProxyFromEnvironment
 }
@@ -52,7 +52,20 @@ func ParseAddress(addr string) (*url.URL, error) {
 // newClient builds the client for one identity's token in one namespace. The namespace is part of
 // the connection like the address: every constructor takes it, so none can forget it and talk to the
 // root by default.
-func newClient(addr, namespace string, tok Token) (*client, error) {
+func newClient(addr, namespace string, cred Credential) (*client, error) {
+	if t, ok := cred.(Token); cred == nil || ok && t.value() == "" {
+		return nil, errors.New("provider: no token")
+	}
+	c, err := dial(addr, namespace)
+	if err != nil {
+		return nil, err
+	}
+	c.cred = cred
+	return c, nil
+}
+
+// dial builds the connection without a credential: what a sign-in request is sent over.
+func dial(addr, namespace string) (*client, error) {
 	u, err := ParseAddress(addr)
 	if err != nil {
 		return nil, err
@@ -60,10 +73,7 @@ func newClient(addr, namespace string, tok Token) (*client, error) {
 	if err := CheckNamespace(namespace); err != nil {
 		return nil, err
 	}
-	if tok.value() == "" {
-		return nil, errors.New("provider: no token")
-	}
-	c := &client{base: u.Scheme + "://" + u.Host, ns: namespace, token: tok, proxy: http.ProxyFromEnvironment}
+	c := &client{base: u.Scheme + "://" + u.Host, ns: namespace, proxy: http.ProxyFromEnvironment}
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.Proxy = c.proxyFor
 	c.http = &http.Client{
@@ -116,47 +126,83 @@ func (r *response) decode(out any) error {
 	return nil
 }
 
-// newRequest builds one request with the identity's token and, outside the root namespace, the
-// namespace header: the one place either is set.
-func (c *client) newRequest(ctx context.Context, method, path string, body io.Reader) (*http.Request, error) {
-	req, err := http.NewRequestWithContext(ctx, method, c.base+path, body)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("X-Vault-Token", c.token.value())
-	if c.ns != "" {
-		req.Header.Set("X-Vault-Namespace", c.ns)
-	}
-	return req, nil
+// answer is one response as read: its status, its Date header and at most maxResponse+1 bytes of
+// body. status is 0 when none was read.
+type answer struct {
+	status int
+	date   string
+	body   []byte
 }
 
-// do sends body (JSON, or nil) and returns a 2xx response. create marks a KV create, the one
-// request whose 400 is checked for the check-and-set refusal.
-func (c *client) do(ctx context.Context, method, path string, body []byte, create bool) (*response, error) {
+// exchange sends body (JSON, or nil) once and reads the answer. tok is "" for a sign-in, which
+// carries no token. This is the one place the token or the namespace header is set.
+func (c *client) exchange(ctx context.Context, method, path string, body []byte, tok Token) (answer, error) {
 	var r io.Reader
 	if body != nil {
 		r = bytes.NewReader(body)
 	}
-	req, err := c.newRequest(ctx, method, path, r)
+	req, err := http.NewRequestWithContext(ctx, method, c.base+path, r)
 	if err != nil {
-		return nil, &requestError{method: method, path: path, detail: "the request could not be built"}
+		return answer{}, &requestError{method: method, path: path, detail: "the request could not be built"}
+	}
+	if v := tok.value(); v != "" {
+		req.Header.Set("X-Vault-Token", v)
+	}
+	if c.ns != "" {
+		req.Header.Set("X-Vault-Namespace", c.ns)
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return nil, transportError(ctx, method, path, err)
+		return answer{}, transportError(ctx, method, path, err)
 	}
 	defer resp.Body.Close()
-	payload, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse+1))
-	if err != nil {
+	a := answer{status: resp.StatusCode, date: resp.Header.Get("Date")}
+	if a.body, err = io.ReadAll(io.LimitReader(resp.Body, maxResponse+1)); err != nil {
 		// The status was read, the body was not: for a write the outcome is unknown.
+		a.body = nil
 		e := transportError(ctx, method, path, err).(*requestError)
-		e.status = resp.StatusCode
-		return nil, e
+		e.status = a.status
+		return a, e
 	}
-	switch s := resp.StatusCode; {
+	return a, nil
+}
+
+// send is exchange with the client's credential. A 403 may be a token that expired or was revoked
+// (compilation.md §16.49), so the credential is renewed and the same request sent once more; OpenBao
+// did nothing for a 403, so that is safe for a write. A renewal that fails returns its error with
+// the refused answer.
+func (c *client) send(ctx context.Context, method, path string, body []byte) (answer, error) {
+	tok, err := c.cred.current(ctx)
+	if err != nil {
+		return answer{}, err
+	}
+	a, err := c.exchange(ctx, method, path, body, tok)
+	if a.status != http.StatusForbidden {
+		return a, err
+	}
+	s, ok := c.cred.(*SignIn)
+	if !ok {
+		return a, err
+	}
+	next, err := s.renew(ctx, tok)
+	if err != nil {
+		return a, err
+	}
+	return c.exchange(ctx, method, path, body, next)
+}
+
+// do sends body (JSON, or nil) and returns a 2xx response. create marks a KV create, the one
+// request whose 400 is checked for the check-and-set refusal.
+func (c *client) do(ctx context.Context, method, path string, body []byte, create bool) (*response, error) {
+	a, err := c.send(ctx, method, path, body)
+	if err != nil {
+		return nil, err
+	}
+	payload := a.body
+	switch s := a.status; {
 	case s >= 200 && s < 300:
 		if len(payload) > maxResponse {
 			return nil, &requestError{method: method, path: path, status: s, kind: ErrProtocol, detail: "the response exceeds 4 MiB"}

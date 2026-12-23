@@ -143,7 +143,7 @@ renew a token: it dies at the end of its lifetime, and the operator replaces the
 file and restarts the server. Renewal by Bronzeward is
 [ginsys/bronzeward#1603](https://github.com/ginsys/bronzeward/issues/1603).
 
-**Pod sign-in. Specified, not built**
+**Pod sign-in**
 ([ginsys/bronzeward#1596](https://github.com/ginsys/bronzeward/issues/1596)).
 On Kubernetes no OpenBao token is stored: Bronzeward signs in to OpenBao's
 Kubernetes auth method with the pod's ServiceAccount token
@@ -219,7 +219,8 @@ log gets one line when an identity's sign-in outcome changes, naming the
 identity, the role, the mount, the HTTP status and the class. It holds no token,
 no pod token and no text from OpenBao.
 
-**Readiness.** With pod sign-in the server is not ready until every identity it
+**Readiness. Specified, not built** (ginsys/bronzeward#1596, with the health
+listener). With pod sign-in the server is not ready until every identity it
 signs in at start has signed in once. After that, readiness does not depend on
 OpenBao, and liveness never does **(choice §16.50)**. The probes are
 persistence and API §9.5
