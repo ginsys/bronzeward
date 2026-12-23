@@ -70,8 +70,7 @@ references from review provenance with `jq` (`docs/operator/walkthrough.md:184-1
 
 Excluded, as the milestone states: upgrades, reset, bootstrap and enrolment, new transports,
 provider administration, general secret browsing, direct Talos control, a new credential policy
-and production-readiness claims. The licence decision
-([#16](https://github.com/ginsys/bronzeward/issues/16)) and the operator-access and
+and production-readiness claims. The operator-access and
 service-credential decisions ([#265](https://github.com/ginsys/bronzeward/issues/265),
 [#266](https://github.com/ginsys/bronzeward/issues/266)) are not touched. Client authentication,
 API behaviour and compatibility belong to

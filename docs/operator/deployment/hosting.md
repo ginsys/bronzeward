@@ -20,10 +20,9 @@ A release's `bronzeward-web_<version>.tar.gz` holds:
 | `headers.json` | The response headers every page must carry ([§10.2](../../spec/client-contracts.md#102-script-and-content-policy)). |
 | `Caddyfile` | The reference configuration, rendered from `headers.json`. Render it again rather than edit it. |
 | `bronzeward-client.example.json` | The client-configuration file to copy and fill in (below). |
-| `LICENSE-STATUS.md`, `THIRD_PARTY_NOTICES.txt` | The licence status and the notices of what the files include. |
+| `LICENSE`, `THIRD_PARTY_NOTICES.txt` | The licence (Apache-2.0) and the notices of what the files include. |
 
-No release is published yet ([ginsys/bronzeward#16](https://github.com/ginsys/bronzeward/issues/16)
-holds the licence). To build the same archive from a checkout, run
+No release is published yet. To build the same archive from a checkout, run
 `BW_VERSION=v0.0.0-dev mise run package`, which writes it to `dist/`.
 
 ## Caddy

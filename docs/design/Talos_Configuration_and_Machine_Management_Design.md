@@ -170,7 +170,7 @@ The September review then narrowed first delivery to existing-cluster configurat
 | Scale target (version 1)         | Roughly 100 machines across several sites and 5-15 clusters; design and test at this order of magnitude                | Decided            |
 | etcd backups                     | Scheduled snapshots to S3-compatible object storage with retention; RecoverEtcd starts from platform-owned snapshots   | Decided            |
 | Installer image sourcing         | Public Image Factory in version 1; per-site platform image proxy/cache reserved for a later phase                      | Decided            |
-| Project licence                  | OSI-approved licence required; exact licence (Apache-2.0, AGPLv3, MPL-2.0) not yet chosen; must be selected before first public release | Open point         |
+| Project licence                  | Apache-2.0                                                                                                                              | Decided            |
 
 > **Important:** “Open option” does not mean the architecture is undefined. It means the core is deliberately designed so that the option can be selected per environment without changing configuration, secrets or lifecycle semantics.
 
@@ -1156,7 +1156,7 @@ Items labelled *derived* are the recorder's inferences, not the owner's decision
 - With one operator holding every role, self-approval gives no second check. Recording makes it visible; it does not prevent a mistaken approval.
 - Roles bind Bronzeward only. OpenBao does not know them (§13.2); its administrator and break-glass access act outside them, and a least-privilege administrator policy is still unwritten (§7.7).
 - A database fence is not a Talos fence: nothing here stops a request already sent, or one sent around the database (dispatch safety §7).
-- The policy is independent of the project licence ([licence decision](https://github.com/ginsys/bronzeward/issues/16)).
+- The policy is independent of the project licence.
 - Later work, not part of the PoC: per-cluster grant scoping, and an in-application administrator role for setups without an identity provider. Tenant isolation stays deferred (§17.2). Per-operation approval policy, including multi-party approval for the later destructive and PKI operations, belongs to those operations' phases (Appendix B).
 - Not settled here, each with its owner:
   - Token lifetimes, expiry and rotation: persistence and API contracts (#18).
@@ -1425,7 +1425,7 @@ The platform should generate redacted support bundles containing machine invento
 | Build versus adopt Omni         | Implement this platform versus deploy self-hosted Omni.                                          | Gate evaluated 3 Aug 2026: three hard differentiators confirmed; currently favours build.     |
 | etcd backups                    | Platform-owned scheduled snapshots versus external tooling.                                      | Decided: in scope for version 1 (SnapshotEtcd operation).                                     |
 | Installer image sourcing        | Public Image Factory, self-hosted Image Factory or static image list.                            | Decided: public Image Factory in v1; per-site platform image proxy/cache in a later phase.    |
-| Project licence                 | Apache-2.0 versus AGPLv3 versus MPL-2.0.                                                         | Open; must be chosen before first public release; fork-and-SaaS stance undecided.             |
+| Project licence                 | Apache-2.0.                                                                                      | Decided.                                                                                      |
 
 Reference grammar/declaration, resolution timing and the closed encoding enum are specified for the PoC, pending owner review ([compilation contract §16](../spec/compilation.md#16-choices-for-owner-review)). Additional decisions still open: the physical provider layout beyond the PoC constraints in [that contract's §2.3](../spec/compilation.md#23-pipeline), and, beyond the PoC profile and policy (§7.7, §7.8), retention windows with cleanup, local encryption/key custody, SQLite suitability and any cost-free additional database support; API token lifetimes and, beyond the PoC identity and approval policy (§13.7), narrower role grants and multi-party approval; and the dispatch/ownership protocol. Section 18.1 assigns evidence rather than pretending these are settled implementations.
 
@@ -1648,8 +1648,6 @@ Additional critical risks are plaintext entering persistent history before extra
 
 - What level of import/export or migration interoperability with Omni is desirable?
 
-- Which open-source licence should the project itself use, and is preventing a proprietary fork-and-SaaS a goal?
-
 - Are air-gapped sites a target environment, making a self-hosted Image Factory a supported dependency? *Answered in 0.4: not in version 1; a per-site platform image proxy/cache is reserved for a later phase.*
 
 - Should scheduled etcd snapshots be a version 1 platform feature or remain external? *Answered in 0.4: version 1 platform feature (SnapshotEtcd).*
@@ -1683,7 +1681,7 @@ Omni already manages machine registration, maintenance-mode inventory, cluster a
 | Kubernetes API            | Omni supplies an authenticated managed endpoint/proxy.                                                                          | Use each cluster's normal VIP/LB/DNS endpoint; proxy only where transport requires it.                           |
 | Existing-cluster adoption | Supported through generated base + derived patches, locked handover and optional CA rotation.                                   | Exact baseline first, then optional reconstruction into shared profiles and explicit authority cut-over.         |
 | Maintenance pool          | Unassigned machines remain connected and can be assigned/reused.                                                                | Same lifecycle concept, with direct or optional call-home transport.                                             |
-| Licence                   | BUSL 1.1 (client library MPL-2.0); production use requires a commercial licence; self-hosting requires an Enterprise subscription; the lowest tier is a paid, non-commercial Hobby plan. [M1] [M11] | Target should be an OSI-approved open-source licence if this is a core justification.                            |
+| Licence                   | BUSL 1.1 (client library MPL-2.0); production use requires a commercial licence; self-hosting requires an Enterprise subscription; the lowest tier is a paid, non-commercial Hobby plan. [M1] [M11] | Apache-2.0, an OSI-approved open-source licence.                                                                 |
 | Maturity                  | Shipping product, SaaS/on-prem options, UI, support and proven workflows.                                                       | Architecture-stage project whose safety and lifecycle semantics still need implementation.                       |
 
 ### 20.3 Talos configuration pipeline

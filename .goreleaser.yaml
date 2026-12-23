@@ -36,7 +36,7 @@ archives:
     name_template: 'bronzewardctl_{{ trimprefix .Env.RELEASE_VERSION "v" }}_{{ .Os }}_{{ .Arch }}'
     builds_info: {owner: root, group: root, mtime: "{{ .CommitDate }}"}
     files:
-      - {src: LICENSE-STATUS.md, info: &file_info {owner: root, group: root, mode: 0644, mtime: "{{ .CommitDate }}"}}
+      - {src: LICENSE, info: &file_info {owner: root, group: root, mode: 0644, mtime: "{{ .CommitDate }}"}}
       - {src: build/THIRD_PARTY_NOTICES.txt, strip_parent: true, info: *file_info}
   - id: bronzeward
     ids: [bronzeward]
@@ -44,7 +44,7 @@ archives:
     name_template: 'bronzeward_{{ trimprefix .Env.RELEASE_VERSION "v" }}_{{ .Os }}_{{ .Arch }}'
     builds_info: {owner: root, group: root, mtime: "{{ .CommitDate }}"}
     files:
-      - {src: LICENSE-STATUS.md, info: *file_info}
+      - {src: LICENSE, info: *file_info}
       - {src: build/THIRD_PARTY_NOTICES.txt, strip_parent: true, info: *file_info}
 
 checksum:
@@ -61,6 +61,6 @@ changelog:
 
 # GoReleaser only builds. The release workflow (.github/workflows/release.yml) builds these snapshot
 # archives through the shared Go build workflow, adds their SBOMs, and has the shared publish
-# workflow sign and publish them; it stops at the licence (#16).
+# workflow sign and publish them.
 release:
   disable: true
