@@ -132,10 +132,15 @@ of two ways.
 
 ```sh
 read -r -s BAO_TOKEN && export BAO_TOKEN           # paste the root token; it is written nowhere
+```
+
+Then, on its own:
+
+```sh
 sh /setup/setup.sh && bao token revoke -self && unset BAO_TOKEN
 ```
 
-If `setup.sh` fails, the token is kept: fix the cause and run the last line again. To give up instead, run
+If `setup.sh` fails, the token is kept: fix the cause and run that line again. To give up instead, run
 `bao token revoke -self`.
 
 **With the setup Job.** The root token sits in a Secret until you delete it, and anyone who can read
@@ -144,8 +149,7 @@ newline:
 
 ```sh
 read -r -s T && printf %s "$T" |
-  kubectl -n bronzeward create secret generic bronzeward-openbao-root --from-file=token=/dev/stdin
-unset T
+  kubectl -n bronzeward create secret generic bronzeward-openbao-root --from-file=token=/dev/stdin; unset T
 ```
 
 Then run the Job. These commands stop at the first that fails, so the Secret and the Job go only after this
@@ -188,6 +192,11 @@ asks for a token.
 
    ```sh
    kubectl -n bronzeward edit configmap bronzeward-openbao-config
+   ```
+
+   Once the editor has saved:
+
+   ```sh
    kubectl -n bronzeward delete pod bronzeward-openbao-0
    kubectl -n bronzeward wait --for=create pod/bronzeward-openbao-0 --timeout=5m
    kubectl -n bronzeward wait --for=jsonpath='{.status.phase}'=Running pod/bronzeward-openbao-0 --timeout=5m
@@ -200,8 +209,14 @@ asks for a token.
 
    ```sh
    bao write -f sys/generate-root/attempt            # note otp and nonce
-   read -r -p 'nonce: ' N
-   read -r -s -p 'unseal key: ' K && printf %s "$K" | bao write sys/generate-root/update "nonce=$N" key=-; unset K
+   ```
+
+   Then, asking for both:
+
+   ```sh
+   read -r -p 'nonce: ' N &&
+     read -r -s -p 'unseal key: ' K &&
+     printf %s "$K" | bao write sys/generate-root/update "nonce=$N" key=-; unset K
    ```
 
 3. On your computer, decode the `encoded_token` with the `otp`. Together they are the root token, so the
@@ -225,8 +240,7 @@ snapshot arrived whole:
 read -r -s T && printf '%s\n' "$T" | kubectl -n bronzeward exec -i bronzeward-openbao-0 -- sh -c \
   'read -r BAO_TOKEN && export BAO_TOKEN && bao operator raft snapshot save /openbao/data/backup.snap >&2 &&
    cat /openbao/data/backup.snap && rm /openbao/data/backup.snap' >openbao.snap.new &&
-  gzip -t openbao.snap.new && mv openbao.snap.new openbao.snap
-unset T
+  gzip -t openbao.snap.new && mv openbao.snap.new openbao.snap; unset T
 ```
 
 `kubectl -n bronzeward delete -k deploy/kubernetes/options/openbao` leaves the volume claim

@@ -41,13 +41,15 @@ case $BW_KUBERNETES_NAMESPACE in
 *[!a-z0-9-]* | -* | *-) die "$one_namespace" ;;
 esac
 [ "${#BW_KUBERNETES_NAMESPACE}" -le 63 ] || die "$one_namespace"
-# Four different names, each one that holds no space and no pattern character.
+# Four different names, each one that OpenBao takes and Bronzeward loads.
 keys=
 for key in "${BW_KEY_BASELINE:-bw-baseline}" "${BW_KEY_STAGING:-bw-staging}" \
   "${BW_KEY_DIGEST:-bw-digest}" "${BW_KEY_ARTIFACT:-bw-artifact}"; do
+  no_name="'$key' is no Transit key name: letters, digits and '_', with '.' and '-' only inside, at most 227"
   case $key in
-  . | .. | *[!A-Za-z0-9_.-]*) die "'$key' is no Transit key name: letters, digits, '_', '.' and '-' only" ;;
+  [!A-Za-z0-9_]* | *[!A-Za-z0-9_] | *[!A-Za-z0-9_.-]*) die "$no_name" ;;
   esac
+  [ "${#key}" -le 227 ] || die "$no_name"
   case " $keys " in
   *" $key "*) die "the four Transit keys need four different names: $key is there twice" ;;
   esac

@@ -261,6 +261,10 @@ refused "a namespace no cluster can have is refused" "one Kubernetes namespace" 
 refused "one name for two keys is refused" "four different names" -e BW_KEY_STAGING=bw-baseline
 refused "a key name with a space is refused" "no Transit key name" -e "BW_KEY_STAGING=bw staging"
 refused "a key name with a pattern is refused" "no Transit key name" -e 'BW_KEY_STAGING=bw-[s]taging'
+refused "a key name that starts with a dot is refused" "no Transit key name" -e BW_KEY_STAGING=.staging
+refused "a key name that ends with a hyphen is refused" "no Transit key name" -e BW_KEY_STAGING=staging-
+refused "a key name Bronzeward cannot load is refused" "no Transit key name" \
+  -e "BW_KEY_STAGING=$(printf '%228s' '' | tr ' ' k)"
 as "$inspector" bronzeward write transit/keys/bw-derived derived=true >/dev/null
 refused "a derived key is refused" "cannot use it" -e BW_KEY_STAGING=bw-derived
 as "$inspector" bronzeward write transit/keys/bw-signs type=ed25519 >/dev/null
@@ -275,8 +279,10 @@ printf '%s\n' "$inspector" | docker exec -i "$name" sh -c \
   >"$tmp/openbao.snap" 2>"$tmp/snapshot.log" || rc=$?
 is "the backup command succeeds" "$rc" 0
 [ "$rc" -eq 0 ] || cat "$tmp/snapshot.log" >&2
-tar -tzf "$tmp/openbao.snap" >"$tmp/snapshot.list" 2>&1 || true
-expect "and gives a Raft snapshot" grep -qx state.bin "$tmp/snapshot.list"
+listed=0
+tar -tzf "$tmp/openbao.snap" >"$tmp/snapshot.list" 2>&1 || listed=$?
+is "and gives a whole archive" "$listed" 0
+expect "that holds the Raft state" grep -qx state.bin "$tmp/snapshot.list"
 expect "and leaves no file behind" in_bao test ! -e /openbao/data/backup.snap
 
 docker logs "$name" >"$tmp/server.log" 2>&1
