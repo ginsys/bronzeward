@@ -188,11 +188,12 @@ func TestProviderClientsPodSignInRoles(t *testing.T) {
 	var artifact provider.Ciphertext // the compiler's, from the run in which every role grants
 	var version int
 	for _, without := range []string{"", "ingestion", "compiler", "metadata", "executor", "signer", "presence"} {
+		// A role's name differs from its identity's, so the configured name is what signs in.
 		role := func(identity string) string {
 			if identity == without {
-				return a.Role(identity, "1h")
+				return a.Role("role-of-"+identity, "1h")
 			}
-			return a.Role(identity, "1h", identityPolicies[identity])
+			return a.Role("role-of-"+identity, "1h", identityPolicies[identity])
 		}
 		p := &config.Provider{Address: b.Addr, Keys: config.ProviderKeys{Baseline: "bw-baseline", Staging: "bw-staging", Digest: "bw-digest", Artifact: "bw-artifact"},
 			KubernetesAuth: &config.KubernetesAuth{Mount: a.Mount, TokenFile: file, Roles: config.KubernetesRoles{
@@ -202,16 +203,17 @@ func TestProviderClientsPodSignInRoles(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		check := func(identity string, refused bool, err error) {
+		// answered is the call's own success: a result, or the absence of a path that holds nothing.
+		check := func(identity string, refused, answered bool) {
 			t.Helper()
-			if want := identity == without; refused != want || (!want && err != nil) {
-				t.Errorf("without %q: %s refused %v (%v), want %v", without, identity, refused, err, want)
+			if want := identity == without; refused != want || answered == want {
+				t.Errorf("without %q: %s refused %v, answered %v", without, identity, refused, answered)
 			}
 		}
 		_, err = ing.EncryptBaseline(ctx, []byte("synthetic"))
-		check("ingestion", errors.Is(err, provider.ErrDenied), err)
+		check("ingestion", errors.Is(err, provider.ErrDenied), err == nil)
 		ct, err := pub.Compiler.EncryptArtifact(ctx, []byte("synthetic"))
-		check("compiler", errors.Is(err, provider.ErrDenied), err)
+		check("compiler", errors.Is(err, provider.ErrDenied), err == nil)
 		if without == "" {
 			artifact = ct
 			if version, err = ct.KeyVersion(); err != nil {
@@ -219,16 +221,13 @@ func TestProviderClientsPodSignInRoles(t *testing.T) {
 			}
 		}
 		_, err = exe.DecryptArtifact(ctx, artifact, version)
-		check("executor", errors.Is(err, provider.ErrDenied), err)
+		check("executor", errors.Is(err, provider.ErrDenied), err == nil)
 		got, err := pub.Meta.KV(ctx, gp)
-		check("metadata", got.Status == http.StatusForbidden, err)
+		check("metadata", got.Status == http.StatusForbidden, err == nil && got.Status == http.StatusNotFound)
 		_, err = sg.ReadCAKey(ctx, cluster)
-		if errors.Is(err, provider.ErrAbsent) {
-			err = nil
-		}
-		check("signer", errors.Is(err, provider.ErrDenied), err)
+		check("signer", errors.Is(err, provider.ErrDenied), errors.Is(err, provider.ErrAbsent))
 		got, err = pr.CAKeyMetadata(ctx, cluster)
-		check("presence", got.Status == http.StatusForbidden, err)
+		check("presence", got.Status == http.StatusForbidden, err == nil && got.Status == http.StatusNotFound)
 	}
 }
 
