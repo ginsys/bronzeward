@@ -53,8 +53,8 @@ else
 
 $facts
 
-$subject does not block pull requests (ginsys/bronzeward#612). A failed run on main or on the daily
-schedule is reported here. A later failed run adds a comment. Close this issue when $subject passes.
+$subject does not block pull requests (ginsys/bronzeward#612). A failed run on main is
+reported here. A later failed run adds a comment. Close this issue when $subject passes.
 
 $marker"
   echo "report-browser-run: opened a new issue"

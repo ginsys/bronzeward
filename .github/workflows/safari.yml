@@ -1,18 +1,12 @@
 name: Safari
 
 # The browser cases and the AUTH cases in Safari (decision B6, ginsys/bronzeward#892), outside the required checks (ginsys/bronzeward#612).
-# GitHub's macOS arm64 pool sometimes has no capacity, and a job that never gets a runner is
-# cancelled after 15 minutes. A failed or cancelled check that is not required still leaves a pull
-# request UNSTABLE, not CLEAN, so this workflow never runs on pull_request or merge_group. It runs
-# on main, once a day, and on request. A failed run opens one issue (or comments on the open one);
-# a run cancelled for want of a runner opens nothing. Safari 16 or later stays a tested target
-# (docs/spec/client-contracts.md).
+# It runs only by hand (ginsys/bronzeward#1607): no pull request, push or schedule starts it. A failed
+# run on main opens one issue (or comments on the open one); a run cancelled for want of a runner opens
+# nothing. Safari 16 or later stays a supported target (docs/spec/client-contracts.md), with no
+# automatic test.
 
 on:
-  push:
-    branches: [main]
-  schedule:
-    - cron: '17 5 * * *'  # daily, 05:17 UTC; GitHub stops a schedule after 60 days without repository activity
   workflow_dispatch:
     inputs:
       simulate-failure:

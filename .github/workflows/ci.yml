@@ -31,14 +31,11 @@ permissions:
 # rule always run GitHub-hosted: go-db and idp, whose containers need a Docker daemon, browser,
 # which needs browsers, and browser-auth, which needs both; the in-cluster runners have neither.
 # package, package-check, hosting, doc-blocks, packaged-cli and packaged-web run GitHub-hosted too: two separate machines build
-# the archives, hosting, doc-blocks and packaged-cli need Docker, and packaged-web needs Docker and browsers. The Safari run is not here: it needs a macOS runner that
-# GitHub sometimes cannot give, so safari.yml runs it on main and on a schedule, outside the
-# required checks (ginsys/bronzeward#612). The previous major of each browser is not here either:
-# previous-majors.yml runs it the same way. packaged-darwin is the one macOS job here, and the same
-# capacity limit applies to it: it is not in `checks`, and the `changes` job starts it only on a pull
-# request or a push to main that changes what it proves, as keychain.yml does for its paths: the client, its
-# build, the job's two scripts, and this file, since the job's own definition is part of what it proves.
-# A job that no runner picks up leaves a pull request UNSTABLE, so most pull requests never start it.
+# the archives, hosting, doc-blocks and packaged-cli need Docker, and packaged-web needs Docker and browsers. No job on a macOS
+# runner starts by itself (ginsys/bronzeward#1607): packaged-darwin, the one here, runs only on a manual
+# run of this workflow and is not in `checks`, and keychain.yml and safari.yml run only by hand too.
+# The previous major of each browser is not here either: previous-majors.yml runs it daily, outside the
+# required checks (ginsys/bronzeward#893).
 
 env:
   # The setting `mise run` honours (`mise help run`, --skip-tools); MISE_EXEC_AUTO_INSTALL does
@@ -581,52 +578,15 @@ jobs:
           path: package
       - run: scripts/release/run-packaged-web.sh package
 
-  changes:
-    # Whether this change touches what packaged-darwin proves. The job needs no checkout: it reads the
-    # changed file names from the forge. A merge-queue candidate skips it (and so packaged-darwin), as
-    # keychain.yml has no merge_group trigger; a manual run always starts packaged-darwin. If the forge
-    # cannot say, the answer is "run it".
-    if: github.event_name != 'merge_group'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      pull-requests: read
-    outputs:
-      darwin: ${{ steps.paths.outputs.darwin }}
-    steps:
-      - id: paths
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EVENT: ${{ github.event_name }}
-          REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
-          BEFORE: ${{ github.event.before }}
-          SHA: ${{ github.sha }}
-        run: |
-          files=
-          case "$EVENT" in
-            pull_request) files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename') || files= ;;
-            push) files=$(gh api "repos/$REPO/compare/$BEFORE...$SHA" --jq '.files[].filename') || files= ;;
-          esac
-          # The compare answer holds at most 300 files and its later pages carry none, so a full answer may be cut short.
-          [ "$(printf '%s\n' "$files" | grep -c .)" -lt 300 ] || files=
-          echo "changed files read: $(printf '%s' "$files" | grep -c .)"
-          if [ -z "$files" ] || grep -E -q '^((cmd/bronzewardctl|internal/client)/|(\.goreleaser\.yaml|\.github/workflows/ci\.yml|go\.mod|go\.sum|scripts/release/(run-packaged-darwin\.sh|stub-idp\.py))$)' <<<"$files"; then
-            echo "darwin=true" >>"$GITHUB_OUTPUT"
-          else
-            echo "darwin=false" >>"$GITHUB_OUTPUT"
-          fi
-
   packaged-darwin:
     # The darwin/arm64 archive of the `package` job on a macOS runner (ginsys/bronzeward#405): its checksum, install,
     # the version report with the server gone, and the macOS Keychain store, read and removal through a sign-in to a
     # loopback test double (scripts/release/run-packaged-darwin.sh). It proves install and Keychain only, not a workflow
-    # against a live server: the server is Linux only and the runner has no Docker. Not in `checks`: GitHub's macOS arm64
-    # pool sometimes has no capacity (ginsys/bronzeward#612), and a cancelled job that is not required leaves a pull
-    # request UNSTABLE, so a job that never starts reads as not run. Its first real run is the pull request that added it.
-    needs: [package, changes]
-    if: needs.changes.outputs.darwin == 'true'
+    # against a live server: the server is Linux only and the runner has no Docker. Only on a manual run
+    # (ginsys/bronzeward#1607), so a pull request, a merge-queue candidate and a push to main skip it; a skipped job
+    # takes no runner and reads as not run. Not in `checks`.
+    needs: [package]
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     timeout-minutes: 15
     env:
