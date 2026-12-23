@@ -3,6 +3,7 @@
 // the test ends. Without that variable a test skips, unless BW_REQUIRE_PG=1, when it
 // fails: CI's go-db job sets both, so a database that never came up cannot pass as skipped tests.
 // A package whose tests all need the same schema builds it once as a Template and copies that.
+// With BW_TEST_PG_TEMPLATE set, every database but Empty's starts as a copy of that one.
 package dbtest
 
 import (
@@ -23,8 +24,24 @@ import (
 	"github.com/ginsys/bronzeward/internal/database"
 )
 
-// New returns a connection pool on a fresh, empty database and that database's DSN.
+// templateEnv names a database that new test databases are copied from. The previous-release job
+// sets it to one a newer release's migrate built (persistence-api.md §11 evidence 1).
+const templateEnv = "BW_TEST_PG_TEMPLATE"
+
+// New returns a connection pool on a fresh database and that database's DSN. The database is empty,
+// or a copy of the one BW_TEST_PG_TEMPLATE names.
 func New(t testing.TB) (*sql.DB, string) {
+	t.Helper()
+	return fresh(t, os.Getenv(templateEnv))
+}
+
+// Empty is New for a test that needs a database with no schema, whatever BW_TEST_PG_TEMPLATE says.
+func Empty(t testing.TB) (*sql.DB, string) {
+	t.Helper()
+	return fresh(t, "")
+}
+
+func fresh(t testing.TB, template string) (*sql.DB, string) {
 	t.Helper()
 	admin := os.Getenv("BW_TEST_PG_DSN")
 	skip, fail := decide(admin, os.Getenv("BW_REQUIRE_PG"))
@@ -34,7 +51,7 @@ func New(t testing.TB) (*sql.DB, string) {
 	if skip {
 		t.Skip("BW_TEST_PG_DSN unset")
 	}
-	return create(t, admin, "")
+	return create(t, admin, template)
 }
 
 // Copy returns a connection pool on a new database copied from db's, as a backup taken now and
@@ -82,7 +99,7 @@ func NewTemplate(t testing.TB, prepare func(context.Context, *sql.DB) error) *Te
 		t.Fatal(err)
 	}
 	defer adb.Close()
-	if _, err := adb.ExecContext(ctx, "CREATE DATABASE "+name); err != nil {
+	if _, err := adb.ExecContext(ctx, createStatement(name, os.Getenv(templateEnv))); err != nil {
 		t.Fatal(err)
 	}
 	tp := &Template{admin: admin, name: name}
@@ -134,14 +151,7 @@ func create(t testing.TB, admin, template string) (*sql.DB, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stmt := "CREATE DATABASE " + name
-	if template != "" {
-		// PostgreSQL waits a few seconds for the closed sessions to end before it refuses.
-		// FILE_COPY (PostgreSQL 15 and later) copies the files and writes no copy of every block to
-		// the log, as the default WAL_LOG does: 6 MB of log for a migrated database against 1 kB.
-		stmt += " TEMPLATE " + pgx.Identifier{template}.Sanitize() + " STRATEGY FILE_COPY"
-	}
-	if _, err := adb.ExecContext(ctx, stmt); err != nil {
+	if _, err := adb.ExecContext(ctx, createStatement(name, template)); err != nil {
 		adb.Close()
 		t.Fatal(err)
 	}
@@ -163,6 +173,18 @@ func create(t testing.TB, admin, template string) (*sql.DB, string) {
 		t.Fatal(err)
 	}
 	return db, dsn
+}
+
+// createStatement creates database name, copied from template when one is named.
+func createStatement(name, template string) string {
+	stmt := "CREATE DATABASE " + name
+	if template != "" {
+		// PostgreSQL waits a few seconds for the closed sessions to end before it refuses.
+		// FILE_COPY (PostgreSQL 15 and later) copies the files and writes no copy of every block to
+		// the log, as the default WAL_LOG does: 6 MB of log for a migrated database against 1 kB.
+		stmt += " TEMPLATE " + pgx.Identifier{template}.Sanitize() + " STRATEGY FILE_COPY"
+	}
+	return stmt
 }
 
 // drop runs exec, a DROP DATABASE ... WITH (FORCE). PostgreSQL signals the database's sessions,
