@@ -74,6 +74,17 @@ func seedObservations(t *testing.T, ae *attemptEnv) *seededObservations {
 	return o
 }
 
+// seedEnv is newAttemptEnv whose controller is registered before it commits: its owner stands for
+// another instance that still runs. Without the registration the deployment's controller, already
+// running, would take the operation over (execution-recovery.md §3.4).
+func seedEnv(t *testing.T) *attemptEnv {
+	t.Helper()
+	ae := &attemptEnv{commitEnv: newCommitEnv(t, "")}
+	ae.registerAs(t, ae.a.d.owner.ID, 24*365*time.Hour, 24*365*time.Hour)
+	ae.commit(t)
+	return ae
+}
+
 // seedPlans makes ae's records into one plan per state. The committed plan goes first: its
 // operation holds the cluster's rollout scope, so a running controller dispatches none of the
 // others. With no attempt (attempt false) the operation is itself one a controller might dispatch:
@@ -205,7 +216,7 @@ func TestE2ESeed(t *testing.T) {
 	} else if os.Getenv("BW_E2E_SEED_PROPOSALS") == "1" {
 		s, _ = seedProposals(t)
 	} else {
-		ae := newAttemptEnv(t, "")
+		ae := seedEnv(t)
 		s = seedPlans(t, ae, os.Getenv("BW_E2E_SEED_ATTEMPT") != "none")
 		if os.Getenv("BW_E2E_SEED_OBSERVATIONS") == "1" {
 			s.Observations = seedObservations(t, ae)
@@ -233,9 +244,9 @@ func shown(t *testing.T, db *sql.DB) string {
 	return s
 }
 
-// The seed is written after the disposable deployment's controller has started, which takes over
-// every non-terminal operation another process owned at its first pass (execution-recovery.md §3.4)
-// and dispatches any approved plan whose scope is open. This runs that controller's executor and
+// The seed is written after the disposable deployment's controller has started, which takes over,
+// in any pass, a non-terminal operation whose owner is lapsed (execution-recovery.md §3.4) and
+// dispatches any approved plan whose scope is open. This runs that controller's executor and
 // drift loops over the database, lets the first pass end, seeds, and then runs many passes more:
 // every plan keeps its state, and the operation keeps its owner, its state and its one attempt. A
 // controller that moved a seeded record would fail here, on every CI run.
@@ -261,7 +272,9 @@ func seedSurvives(t *testing.T, attempt bool) {
 	d.exec = testExecution()
 	d.exec.DriftInterval = 10 * time.Millisecond
 	d.owner = staging.Owner{ID: "live/1/" + rand.Text(), Epoch: epoch(t, db)}
-	a := newAPI(db, auth.NewVerifier(cfg, db, auth.Discover(cfg.OIDC)), cfg, d, options{logf: t.Logf, onDriftIdle: func() { driftPasses.Add(1) }, onExecIdle: func() {
+	// A lease that does not lapse under this test's 10 ms heartbeat: a lapsed controller takes nothing over, and
+	// the proof would say nothing.
+	a := newAPI(db, auth.NewVerifier(cfg, db, auth.Discover(cfg.OIDC)), cfg, d, options{logf: t.Logf, instanceLease: time.Hour, onDriftIdle: func() { driftPasses.Add(1) }, onExecIdle: func() {
 		execPasses.Add(1)
 		select {
 		case idle <- struct{}{}:
@@ -271,9 +284,9 @@ func seedSurvives(t *testing.T, attempt bool) {
 	a.startExecutor()
 	a.startDrifter()
 	t.Cleanup(func() { stop(); d.runs.Wait() })
-	waitIdle(t, idle, 1) // the first pass, whose takeover reads the operations that exist then
+	waitIdle(t, idle, 1) // the first pass, so the seed is written under a running controller
 
-	ae := newAttemptEnv(t, "")
+	ae := seedEnv(t)
 	s := seedPlans(t, ae, attempt)
 	execFrom, driftFrom := execPasses.Load(), driftPasses.Load() // passes before this point may have read nothing of the seed
 	before := shown(t, db)

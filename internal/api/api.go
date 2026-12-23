@@ -176,6 +176,8 @@ type options struct {
 	candidatesRead     func()                                                                               // runs in the drift, adoption and executor passes, after the rows they work on are read and before the work
 	onDriftIdle        func()                                                                               // runs after each pass of the drift loop, before it waits
 	onExecIdle         func()                                                                               // runs after each pass of the executor loop, before it waits
+	takeoversRead      func()                                                                               // runs after the executor loop reads the operations it may take over
+	instanceLease      time.Duration                                                                        // a registration's lease, timers.Lease if zero: that is also the loops' retry wait, a millisecond in most tests
 	dialApply          applyDialer                                                                          // talos.DialApplier by default (sender.go)
 	afterStage         func()                                                                               // runs when a job is staged, before T1
 	beforeT1           func()                                                                               // runs before T1 begins

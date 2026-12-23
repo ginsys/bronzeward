@@ -337,7 +337,7 @@ func (a *API) attemptAndSend(ctx context.Context, operation string, gen int64, m
 // operation stays with its new owner. A retry that finds the response already recorded met a COMMIT
 // that succeeded after its reply was lost: the loop carries the operation on from its recorded
 // state. Any other failure leaves the operation sending until a takeover moves it to unresolved
-// (§3.4): no timer does.
+// (§3.4): an admin's, or another instance's once this one's registration is lapsed.
 func (a *API) respond(ctx context.Context, attempt, operation string, gen int64, machine, plan string, resp talos.Response) error {
 	r, err := a.recordResponse(ctx, attempt, resp)
 	for err != nil && connLost(err) {

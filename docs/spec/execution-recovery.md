@@ -707,12 +707,8 @@ ownership mechanism, an advisory lock held for the executor's lifetime, and a
 Talos-side compare-and-apply (DS §8). The registration above expires, but it
 fences nothing.
 
-Registration, lapse, grace and the automatic takeover are accepted and **not yet
-implemented**
-([ginsys/bronzeward#1597](https://github.com/ginsys/bronzeward/issues/1597)).
-The server today takes over, once at its start, every non-terminal operation
-another process owns, live or not, and registers nothing, so only one instance
-can run safely. The acceptance plan's
+Earlier binaries took over, once at their start, every non-terminal operation
+another process owned, live or not, and registered nothing. The acceptance plan's
 [S6](acceptance-plan.md#s6-interruption-executor-loss-uncertain-send-takeover),
 where instance B takes over at its start, ran under that rule.
 

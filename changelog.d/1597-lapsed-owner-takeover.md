@@ -1,0 +1,2 @@
+Changed
+- A server no longer takes over other servers' running applies when it starts. Each serving process registers and renews itself in the database, and another takes its applies over only once that registration has stayed lapsed for one of its leases: about two leases after a stopped or restarted server's last renewal. The initial schema gains the registrations, so a database from an earlier build must be installed again. Refs ginsys/bronzeward#1597.

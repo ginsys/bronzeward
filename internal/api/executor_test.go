@@ -92,6 +92,9 @@ func (xe *execEnv) executor(t *testing.T, life context.Context, idle chan<- stru
 	d.exe, d.life, d.runs = xe.x, life, &sync.WaitGroup{}
 	d.timers = config.Ingestion{Heartbeat: time.Hour, Lease: time.Millisecond}
 	d.owner = staging.Owner{ID: "x/1/" + rand.Text(), Epoch: epoch(t, xe.db)}
+	// The millisecond lease is the loop's retry wait; a registration of that length would be lapsed
+	// at once, and a lapsed instance takes nothing over.
+	o.instanceLease = cmp.Or(o.instanceLease, time.Hour)
 	o.onExecIdle = func() {
 		select {
 		case idle <- struct{}{}:
@@ -1537,9 +1540,9 @@ func TestExecutorPacesRecoveryReadsWhileAnAttemptIsUnaccounted(t *testing.T) {
 	}
 }
 
-// ER §3.4: a starting controller takes over an operation another controller committed and did
-// not send, which is unresolved; its recovery observation shows the pre-dispatch configuration, so
-// the operation is classified safe to retry, attempted once and completed.
+// ER §3.4: a controller takes over, at its first pass, an operation committed and not sent by one
+// with no registration, which is unresolved; its recovery observation shows the pre-dispatch
+// configuration, so the operation is classified safe to retry, attempted once and completed.
 func TestExecutorTakesOverAtStart(t *testing.T) {
 	t.Parallel()
 	xe := newExecEnv(t)
@@ -1559,7 +1562,7 @@ func TestExecutorTakesOverAtStart(t *testing.T) {
 		t.Fatal("the starting controller does not hold the operation at generation 2")
 	}
 	if n := count(t, xe.db, `SELECT count(*) FROM machine_event WHERE machine = $1 AND kind = 'ownership-transition'
-		AND entry->>'reason' = 'controller-start' AND entry->>'operation' = $2`, xe.machine, cm.Operation); n != 1 {
+		AND entry->>'reason' = 'owner-lapsed' AND entry->>'operation' = $2`, xe.machine, cm.Operation); n != 1 {
 		t.Fatalf("%d takeover entries", n)
 	}
 	if n := count(t, xe.db, `SELECT count(*) FROM operation_classification WHERE operation = $1 AND outcome = 'safe-to-retry'`,

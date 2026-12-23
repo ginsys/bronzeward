@@ -1,0 +1,207 @@
+package api
+
+import (
+	"context"
+	"database/sql"
+	"time"
+)
+
+// Instance registrations and the automatic takeover (execution-recovery.md §3.4,
+// persistence-api.md §5.1). A process that runs an executor registers under its owner identity and
+// renews that registration; another takes its operations over only once it is lapsed.
+
+// sighting is a lapsed owner as the executor loop first found it: the expiry it read, and the
+// database's time of that read.
+type sighting struct{ expiry, at time.Time }
+
+// lapsedOperation is an operation the loop may take over, with its owner and what the loop saw of
+// that owner's lapse; an owner with no registration has no sighting.
+type lapsedOperation struct {
+	id, owner string
+	gen       int64
+	seen      sighting
+}
+
+// leaseMicros reads an interval as whole microseconds.
+const leaseMicros = `(extract(epoch FROM lease) * 1000000)::bigint`
+
+// startRegistration registers this process and then renews the registration every heartbeat until
+// life ends, each try abandoned after one heartbeat. The channel it answers is closed once the
+// registration exists.
+func (a *API) startRegistration() <-chan struct{} {
+	registered := make(chan struct{})
+	a.d.runs.Add(1)
+	go func() {
+		defer a.d.runs.Done()
+		ctx := a.d.life
+		t := time.NewTicker(a.d.timers.Heartbeat)
+		defer t.Stop()
+		for exists := false; ; {
+			try, cancel := context.WithTimeout(ctx, a.d.timers.Heartbeat)
+			var lapsed bool
+			var err error
+			if exists {
+				lapsed, err = a.renewRegistration(try)
+			} else if err = a.register(try); err == nil {
+				exists = true
+				close(registered)
+			}
+			cancel()
+			switch {
+			case ctx.Err() != nil:
+				return
+			case err != nil:
+				a.o.logf("instance registration: %v", err)
+			case lapsed:
+				a.o.logf("instance registration: it had lapsed; renewed")
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+		}
+	}()
+	return registered
+}
+
+// register inserts this process's registration with its own lease.
+func (a *API) register(ctx context.Context) error {
+	lease := a.d.timers.Lease
+	if a.o.instanceLease != 0 {
+		lease = a.o.instanceLease
+	}
+	// The identity is this process's own, so a row already there is its own insert, answered late.
+	_, err := a.db.ExecContext(ctx, `INSERT INTO instance (id, lease, expires_at)
+		VALUES ($1, $2::bigint * interval '1 microsecond', clock_timestamp() + $2::bigint * interval '1 microsecond')
+		ON CONFLICT (id) DO NOTHING`, a.d.owner.ID, lease.Microseconds())
+	return err
+}
+
+// renewRegistration sets this process's expiry one lease after the database's time read with the
+// row locked, and answers whether it had lapsed.
+func (a *API) renewRegistration(ctx context.Context) (lapsed bool, err error) {
+	err = a.inTx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `SELECT FROM instance WHERE id = $1 FOR UPDATE`, a.d.owner.ID); err != nil {
+			return err
+		}
+		if err := tx.QueryRowContext(ctx, `SELECT expires_at <= clock_timestamp() FROM instance WHERE id = $1`,
+			a.d.owner.ID).Scan(&lapsed); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE instance SET expires_at = clock_timestamp() + lease WHERE id = $1`, a.d.owner.ID)
+		return err
+	})
+	return lapsed, err
+}
+
+// lapsedOperations are the non-terminal apply-config operations another process owns that this one
+// may take over now: an owner with no registration at once, a lapsed one once its expiry has stayed
+// the same for that owner's lease since this loop first read it. A read that fails, or this process's
+// own registration lapsed or missing, takes nothing and forgets what was seen.
+func (a *API) lapsedOperations(ctx context.Context, st *executorState) ([]lapsedOperation, error) {
+	seen := st.seen
+	st.seen = nil
+	if _, err := a.currentEpoch(ctx); err != nil {
+		return nil, err
+	}
+	rows, err := a.db.QueryContext(ctx, `SELECT o.id, o.owner_gen, coalesce(o.owner, ''), i.expires_at, `+leaseMicros+`, c.t,
+			EXISTS (SELECT FROM instance me WHERE me.id = $1 AND me.expires_at > c.t)
+		FROM operation o CROSS JOIN (SELECT clock_timestamp() AS t) c LEFT JOIN instance i ON i.id = o.owner
+		WHERE o.kind = 'apply-config' AND o.state IN ('committed', 'sending', 'verifying', 'unresolved')
+			AND o.owner IS DISTINCT FROM $1 ORDER BY o.created_at, o.id`, a.d.owner.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	next := map[string]sighting{}
+	var due []lapsedOperation
+	for rows.Next() {
+		var op lapsedOperation
+		var expiry sql.NullTime
+		var lease sql.NullInt64
+		var now time.Time
+		var live bool
+		if err := rows.Scan(&op.id, &op.gen, &op.owner, &expiry, &lease, &now, &live); err != nil {
+			return nil, err
+		}
+		if !live {
+			return nil, nil
+		}
+		switch {
+		case !expiry.Valid:
+			due = append(due, op)
+		case !expiry.Time.After(now):
+			s, ok := seen[op.owner]
+			if !ok || !s.expiry.Equal(expiry.Time) {
+				s = sighting{expiry: expiry.Time, at: now}
+			}
+			next[op.owner] = s
+			if now.Sub(s.at) >= time.Duration(lease.Int64)*time.Microsecond {
+				op.seen = s
+				due = append(due, op)
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	st.seen = next
+	return due, nil
+}
+
+// takeOverLapsed takes op over with the test of both registrations in the same transaction, after
+// the machine and operation locks: a renewal cannot commit between the test and the change, and one
+// that committed first refuses it.
+func (a *API) takeOverLapsed(ctx context.Context, op lapsedOperation) error {
+	return a.inTx(ctx, func(tx *sql.Tx) error {
+		if _, err := a.lockOperationAs(ctx, tx, op.id, true); err != nil {
+			return err
+		}
+		if err := a.stillLapsed(ctx, tx, op); err != nil {
+			return err
+		}
+		_, err := a.takeOverTx(ctx, tx, op.id, op.gen, "owner-lapsed", nil)
+		return err
+	})
+}
+
+// stillLapsed locks this process's registration and op's owner's, in id order, and refuses unless,
+// at a time read after those locks, this one is live and the owner has no registration or the one
+// seen lapsed, unrenewed, for its lease.
+func (a *API) stillLapsed(ctx context.Context, tx *sql.Tx, op lapsedOperation) error {
+	rows, err := tx.QueryContext(ctx, `SELECT id, expires_at, `+leaseMicros+` FROM instance
+		WHERE id IN ($1, $2) ORDER BY id FOR SHARE`, a.d.owner.ID, op.owner)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	type registration struct {
+		expiry time.Time
+		lease  int64
+	}
+	found := map[string]registration{}
+	for rows.Next() {
+		var id string
+		var r registration
+		if err := rows.Scan(&id, &r.expiry, &r.lease); err != nil {
+			return err
+		}
+		found[id] = r
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	var now time.Time
+	if err := tx.QueryRowContext(ctx, `SELECT clock_timestamp()`).Scan(&now); err != nil {
+		return err
+	}
+	if mine, ok := found[a.d.owner.ID]; !ok || !mine.expiry.After(now) {
+		return refuseOutcome("takeover", "this process's registration is lapsed")
+	}
+	if r, ok := found[op.owner]; ok && (r.expiry.After(now) || !r.expiry.Equal(op.seen.expiry) ||
+		now.Sub(op.seen.at) < time.Duration(r.lease)*time.Microsecond) {
+		return refuseOutcome("takeover", "the owner's registration has not stayed lapsed for its lease")
+	}
+	return nil
+}

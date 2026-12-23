@@ -658,9 +658,12 @@ after_t() {
   # B, its seam told to hold it after its send, takes held over, retries it and is held.
   n=$(b_stalls_at dispatch-sent)
   must "$ref" 'B told to stall after its request is sent' interrupt_of b dispatch-sent stall
+  # Paused, C renews no registration and lapses; B takes a live owner's operation from nobody.
+  must "$ref" 'inject pause C' "$bin/inject" pause C
   must "$ref" 'inject start B' "$bin/inject" start B
   call_port=$SERVER_B_PORT
-  check "$ref" "B took the operation over at its start, one ownership transition to generation 2" within 60 started_takeover
+  check "$ref" "B took the lapsed C's operation over, one ownership transition to generation 2" within 60 started_takeover
+  must "$ref" 'inject unpause C' "$bin/inject" unpause C
   check "$ref" 'B sent its request and is held after the send: sending, one attempt, no response recorded' within 120 b_held "$n"
   check "$ref" "the one attempt is B's at generation 2, after its classification safe to retry" retried_by_taker
   # The other acts after T, all of which the restore erases.
@@ -1010,14 +1013,16 @@ no_entry() {
   # After T: B takes held over and records its attempt, stalled before it sends.
   n=$(b_stalls_at dispatch-attempted)
   must "$ref" 'B told to stall after its attempt is recorded' interrupt_of b dispatch-attempted stall
+  # C paused where it stalled, from here until after the restore: its registration lapses, so that B
+  # takes its operation over.
+  must "$ref" 'inject pause C' "$bin/inject" pause C
+  must "$ref" 'C is paused' paused "$BW_C"
   must "$ref" 'inject start B' "$bin/inject" start B
-  check "$ref" 'B took the operation over at its start, one ownership transition to generation 2' within 60 started_takeover
+  check "$ref" "B took the lapsed C's operation over, one ownership transition to generation 2" within 60 started_takeover
   check "$ref" 'B recorded its attempt and stalls before sending: sending, one attempt, no response' within 120 b_attempted "$n"
   check "$ref" "the one attempt is B's at generation 2, after its classification safe to retry" retried_by_taker
 
-  # The restore, started normally: B stopped, C paused where it stalled, the database alone restored.
-  must "$ref" 'inject pause C' "$bin/inject" pause C
-  must "$ref" 'C is paused' paused "$BW_C"
+  # The restore, started normally: B stopped, C still paused, the database alone restored.
   must "$ref" 'inject kill B' "$bin/inject" kill B
   must "$ref" 'B is not running' stopped "$BW_B"
   must "$ref" 'B-recovery is not running' stopped "$BW_B_RECOVERY"

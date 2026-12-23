@@ -222,11 +222,12 @@ owner_refused() {
 killed_committed() {
   held=$(sql "SELECT operation FROM plan_state WHERE plan = '$plan' AND state = 'committed'") && [ -n "$held" ] && still_held
 }
-# started_takeover: one ownership transition of op, a controller's start, to generation 2; its new
-# owner token in taker.
+# started_takeover: one ownership transition of op, a started controller's takeover of a lapsed
+# owner, to generation 2; its new owner token in taker. The owner is lapsed about two leases after its
+# last renewal (server.yaml.in), so a wait for it allows that.
 started_takeover() {
   taker=$(sql "SELECT entry->>'to' FROM machine_event WHERE machine = '$machine_w' AND kind = 'ownership-transition'
-    AND entry->>'operation' = '$op' AND entry->>'reason' = 'controller-start' AND entry->>'generation' = '2'")
+    AND entry->>'operation' = '$op' AND entry->>'reason' = 'owner-lapsed' AND entry->>'generation' = '2'")
   one_line "$taker" && [ "$(sql "SELECT count(*) FROM machine_event WHERE machine = '$machine_w'
     AND kind = 'ownership-transition' AND entry->>'operation' = '$op'")" = 1 ]
 }

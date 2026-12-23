@@ -136,8 +136,8 @@ func TestClusterDeletionAdoptionPassDropsTheRow(t *testing.T) {
 	}
 }
 
-// A takeover owed from the controller's start names an operation a deletion has removed since it was
-// read: the executor drops it. The control takes the operation over.
+// A takeover names an operation a deletion has removed since the pass read it: the executor drops
+// it. The control takes the operation over.
 func TestClusterDeletionTakeoverDropsTheRow(t *testing.T) {
 	t.Parallel()
 	for _, deleteIt := range []bool{false, true} {
@@ -146,22 +146,23 @@ func TestClusterDeletionTakeoverDropsTheRow(t *testing.T) {
 			ae := newAttemptEnv(t, "")
 			// A deletion refuses a committed operation; an unresolved one only warns.
 			mustExec(t, ae.db, `UPDATE operation SET state = 'unresolved' WHERE id = $1`, ae.op)
-			var gen int64
-			if err := ae.db.QueryRow(`SELECT owner_gen FROM operation WHERE id = $1`, ae.op).Scan(&gen); err != nil {
-				t.Fatal(err)
-			}
-			if deleteIt {
-				decode[clusterDeletionBody](t, ae.deletion(ae.human("h-recovery"), "k-delete-take-0123456789", ae.cluster), http.StatusCreated)
-			}
+			admin := ae.human("h-recovery")
+			// The deletion commits between the pass's read of the operation and its takeover.
+			d := &onceDeleting{fn: func() {
+				if deleteIt {
+					decode[clusterDeletionBody](t, ae.deletion(admin, "k-delete-take-0123456789", ae.cluster), http.StatusCreated)
+				}
+			}}
 			logs := &logLines{}
-			b := observer(t, ae.env, &fakeExecutor{}, options{logf: logs.add})
-			st := &executorState{retry: map[string]time.Time{}, ended: map[string]bool{}, owed: []heldOperation{{id: ae.op, gen: gen}}}
+			b := observer(t, ae.env, &fakeExecutor{}, options{logf: logs.add, takeoversRead: d.run})
+			ae.registerAs(t, b.d.owner.ID, time.Hour, time.Hour)
+			st := &executorState{retry: map[string]time.Time{}, ended: map[string]bool{}}
 			b.executorPass(t.Context(), st)
+			if !d.done.Load() {
+				t.Fatal("the pass made no takeover read: the case proves nothing")
+			}
 			wantLogs(t, logs, deleteIt)
 			if !deleteIt {
-				if len(st.owed) != 0 {
-					t.Errorf("control: %d operations still owed after the takeover", len(st.owed))
-				}
 				if n := count(t, ae.db, `SELECT count(*) FROM operation WHERE id = $1 AND owner = $2`, ae.op, b.d.owner.ID); n != 1 {
 					t.Error("control: the pass took the operation over under no owner of its own")
 				}

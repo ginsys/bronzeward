@@ -168,14 +168,10 @@ function host(listen: string, clientConfig: object, issuer: string, api: string)
 // a cluster of four machines applied from one release, whose imported configurations repeat settings (ginsys/bronzeward#1385). Both
 // routes belong to this harness process, not to the bronzeward server, which has no route for tests;
 // a plain POST /disposable seeds nothing, and ?keep reuses the earlier seed with the database.
-// The seed is written after the deployment's controller has started, never before: its first pass
-// takes over every operation another process owned, and TestE2ESeedSurvivesARunningController proves
-// that a running controller then leaves the seeded records as they are after its first pass. Nothing
-// here tells the harness that pass has ended: /livez answers once the process listens, and the pass
-// reads at once, so it has read before the seed unless that read failed and is repeated on the
-// heartbeat. A seed written in that gap has its committed operation taken over, which moves the
-// operation only (to unresolved) and no plan. No case reads the operation yet; one that does must
-// read its state first.
+// The seed is written after the deployment's controller has started. That controller takes over an
+// operation whose owner has no live registration, so the seed registers its operation's owner for a
+// year, and TestE2ESeedSurvivesARunningController proves that a running controller then leaves the
+// seeded records as they are.
 export interface Chaos {
   fault: (mode: string) => void;
   decryptHold: (ms: number) => void;
