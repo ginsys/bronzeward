@@ -124,7 +124,10 @@ func renewingServer(t *testing.T, held string, release <-chan struct{}) (string,
 			return
 		}
 		if token == held {
-			<-release
+			select {
+			case <-release:
+			case <-r.Context().Done(): // a test that failed before release still closes the server
+			}
 		}
 		io.WriteString(w, `{"data":{"ttl":3600,"expire_time":"2099-01-01T00:00:00Z","renewable":true,"period":3600,"creation_ttl":3600}}`)
 	}))
@@ -192,6 +195,26 @@ func TestRunChecksAReplacedToken(t *testing.T) {
 		if got := nextRequest(t, seen); got != want {
 			t.Errorf("request %q, want %q", got, want)
 		}
+	}
+}
+
+// A check that sees a replacement consumes its wake-up, so Run does not check the token again.
+func TestCheckConsumesTheWakeUp(t *testing.T) {
+	addr, _ := renewingServer(t, "", nil)
+	f, _ := newFileTokenAt(t, addr, testToken)
+	refused := f.held()
+	replaceToken(t, f.cfg.Path, testToken+"-next", 0o600)
+	if _, err := f.replace(t.Context(), refused, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.taken) != 1 {
+		t.Fatal("the replacement sent no wake-up")
+	}
+	if err := f.Check(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.taken) != 0 {
+		t.Error("the wake-up outlives the check that saw its token")
 	}
 }
 

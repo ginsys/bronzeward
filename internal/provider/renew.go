@@ -146,11 +146,16 @@ func (f *FileToken) Check(ctx context.Context) error {
 func (f *FileToken) check(ctx context.Context) (wait time.Duration, err error) {
 	f.read.Lock()
 	_, unreadable := f.reload()
-	f.read.Unlock()
-
+	// This check sees every replacement made so far, so a wake-up still pending is answered by it.
+	// Under read, no refused call can take up another token between the two.
+	select {
+	case <-f.taken:
+	default:
+	}
 	f.mu.Lock()
 	tok, l := f.tok, f.lease
 	f.mu.Unlock()
+	f.read.Unlock()
 	// No lock is held across a request: a check delays no call.
 	status, err := f.renewOnce(ctx, tok, &l)
 	if ctx.Err() != nil {
