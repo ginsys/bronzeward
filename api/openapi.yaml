@@ -1823,8 +1823,8 @@ paths:
       description: >-
         Every identity a principal row holds, for choosing the one to revoke (persistence and API §9.2, choice §17.88, API
         revision 50), in identifier order. A revoked identity is listed. A subject with no row is not: a row is created by
-        the subject's first admitted mutating request, by the token tool or by an identity revocation. The read records no
-        act and takes no filter.
+        the subject's first admitted mutating request, by a grant naming the subject, by the token tool or the first-admin
+        command, or by an identity revocation. The read records no act and takes no filter.
       x-bronzeward-roles: [admin]
       x-bronzeward-human-only: true
       parameters:

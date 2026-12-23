@@ -393,7 +393,7 @@ export function ExitRecovery({ held, recoveryMode, onChanged }: { held: number; 
 // the subject, typed or read from the list, or a service identity's name: the chosen identity's identifier is sent as the
 // server gave it and never shown. An OpenID Connect subject is ASCII by definition (OIDC Core, ID Token; recalled, not
 // read) and the issuer must be the configured one. A person's display name, which its owner chooses, names nothing: it is
-// shown after those, quoted, with its control and format characters marked.
+// shown after those, quoted, unable to close that quotation or break the line (`named`).
 const CONFIRMABLE = /^[\x21-\x7e]([\x20-\x7e]*[\x21-\x7e])?$/;
 const NOT_CONFIRMABLE = (field: string) => `The ${field} holds a character that cannot be confirmed here. Only plain letters, digits and signs are accepted, with no space at the start or end.`;
 
@@ -408,11 +408,21 @@ export type Line = readonly (string | { name: string })[];
 // chosen where it cannot.
 export interface Choice { id: string; kind: Identity["kind"]; option: string; line: Line; off?: "already revoked" | "revoke on the command line" }
 
-const fixed = (p: Identity) => `subject ${safeSentence(p.subject ?? "")} at ${safeSentence(p.issuer ?? "")}`;
-const personOption = (p: Identity) => `${p.display ? safeSentence(p.display) : NO_NAME}, ${fixed(p)}`;
+// What names a target is shown whole: a confirmable value is printable ASCII, so nothing in it needs replacing or cutting.
+const exact = (v: string) => (CONFIRMABLE.test(v) ? v : safeSentence(v));
+// An option collapses runs of ordinary spaces, so those of a value are drawn as no-break spaces.
+const spaced = (v: string) => exact(v).replaceAll(" ", "\u00a0");
+// A display name cannot close its quotation, break the line or pad it.
+const named = (d: string) =>
+  safeSentence(d)
+    .replace(/[\p{Zl}\p{Zp}]/gu, "\ufffd")
+    .replace(/[\p{Quotation_Mark}\u02ba\u02dd\u02ee\u2033\u2036\u3003]/gu, "'")
+    .replace(/\p{Zs}+/gu, " ");
+const fixed = (p: Identity, value: (v: string) => string) => `subject ${value(p.subject ?? "")} at ${value(p.issuer ?? "")}`;
+const personOption = (p: Identity) => `${p.display ? named(p.display) : NO_NAME}, ${fixed(p, spaced)}`;
 // The fixed values first and the display name last, quoted: a display name cannot make the line name another person.
 const personLine = (p: Identity): Line =>
-  p.display ? [`the person with ${fixed(p)}, shown as "`, { name: safeSentence(p.display) }, '"'] : [`the person with ${fixed(p)}`];
+  p.display ? [`the person with ${fixed(p, exact)}, shown as "`, { name: named(p.display) }, '"'] : [`the person with ${fixed(p, exact)}`];
 
 export function identityChoices(items: readonly Identity[], me: string | null): Choice[] {
   const byId = new Map(items.map((i) => [i.id, i]));
@@ -420,8 +430,8 @@ export function identityChoices(items: readonly Identity[], me: string | null): 
     .map((i): Choice => {
       const service = i.kind === "service";
       const responsible = service ? byId.get(i.responsible ?? "") : undefined;
-      const name = safeSentence(i.service ?? "");
-      const option = service ? `${name}, responsible ${responsible ? personOption(responsible) : "not read"}` : personOption(i);
+      const name = exact(i.service ?? "");
+      const option = service ? `${spaced(i.service ?? "")}, responsible ${responsible ? personOption(responsible) : "not read"}` : personOption(i);
       const confirmable = (service ? [i.service] : [i.issuer, i.subject]).every((v) => CONFIRMABLE.test(v ?? ""));
       const off = i.revoked ? "already revoked" : confirmable ? undefined : "revoke on the command line";
       return {
@@ -523,7 +533,7 @@ export function Revocation() {
               </label>
             </p>
             {choices.some((c) => c.off === "revoke on the command line") && <p>An entry marked “revoke on the command line” cannot be confirmed here: use bronzewardctl identity revoke.</p>}
-            <p>Issuer and subject are for a person the list lacks: one who has only read has no record.</p>
+            <p>Issuer and subject are for a person the list lacks: reading alone gives a person no record.</p>
           </>
         )}
         <p>{choices !== undefined && "or "}<label>Issuer: <input value={iss} onChange={(e) => setIss(e.target.value)} autoComplete="off" /></label></p>

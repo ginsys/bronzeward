@@ -252,7 +252,7 @@ describe("the recovery entry (#364)", () => {
     const entry = (subject: string) => `an operator with no name on record, subject ${subject} at ${FIXTURE_ISSUER}`;
     const revokedEntry = form.$(`option=${entry(sub)} (already revoked)`);
     await revokedEntry.waitForExist({ timeout: 20_000 });
-    expect(await revokedEntry.isEnabled()).toBe(false);
+    expect(await revokedEntry.isEnabled()).toBe(false); // once: the entry was waited for, and it is drawn disabled or not at all.
     await clearRevocation(["Issuer", "Subject"]);
     await form.$("select").selectByVisibleText(entry(chosen));
     await form.$("label*=Reason").$("input").setValue("synthetic revocation by identity");
