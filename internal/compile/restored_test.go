@@ -93,13 +93,13 @@ func TestCompileStillRefusesAMarkedLeafWhoseStandInIsInvalid(t *testing.T) {
 	}
 }
 
-// The restored passes hold real secrets, so no text of theirs may leave. The pinned machinery quotes
-// no secret field's value in a validation message, so the value here stands in two places: a logging
-// format, which is not one and whose message quotes it, and by alias the machine token, which is, so
-// both passes restore the real value there. The message the compiler returns is redacted, and no
-// rendering of the error holds the value. The anchor is at the field that is not secret: the tracer
-// of an anchor at a secret field holds the real value, finds no quote of the stand-in an alias gives,
-// and the message is withheld.
+// The restored passes hold real secrets, so no text of theirs may leave. The pinned machinery does
+// not quote the cluster secret that is not base64, so the value here stands in two places: a logging
+// format, which is not a secret field and whose message quotes it, and by alias the machine token,
+// which is one, so both passes restore the real value there. The message the compiler returns is
+// redacted, and no rendering of the error holds the value. The anchor is at the field that is not
+// secret: the tracer of an anchor at a secret field holds the real value, finds no quote of the
+// stand-in an alias gives, and the message is withheld.
 func TestCompileRestoredPassesNeverEchoASecret(t *testing.T) {
 	// The anchor stands before the machine's token, the first one, which becomes its alias.
 	text := regexp.MustCompile(`(?s)\A(.*?\nmachine:\n)(.*?\n\s*token: )\S+`).ReplaceAllString(string(generatedBase(t)),
