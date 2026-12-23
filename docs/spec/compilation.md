@@ -129,6 +129,147 @@ Ingestion and compilation run in protected processing: a process that holds
 plaintext only in memory, writes no temporary file, and does not log input,
 resolved values or renderer output except through §8.
 
+### 1.1 Signing in to OpenBao
+
+Each identity above except the normal API calls OpenBao with a token of its
+own. The configuration selects one way of getting these tokens for the whole
+process.
+
+**Token files.** The way that is built, and the way outside Kubernetes.
+`provider.<identity>TokenFile` names a file holding one fixed token: a regular
+file and no symlink, mode 0600 or tighter. The server reads its files at start;
+`bronzeward orphans` reads the orphan report's when it runs. Bronzeward does not
+renew a token: it dies at the end of its lifetime, and the operator replaces the
+file and restarts the server. Renewal by Bronzeward is
+[ginsys/bronzeward#1603](https://github.com/ginsys/bronzeward/issues/1603).
+
+**Pod sign-in. Specified, not built**
+([ginsys/bronzeward#1596](https://github.com/ginsys/bronzeward/issues/1596)).
+On Kubernetes no OpenBao token is stored: Bronzeward signs in to OpenBao's
+Kubernetes auth method with the pod's ServiceAccount token
+**(choice §16.48)**.
+
+```yaml
+provider:
+  address: https://bao.example.org:8200
+  namespace: bronzeward
+  kubernetesAuth:
+    mount: kubernetes                  # default
+    tokenFile: /var/run/secrets/bronzeward-openbao/token
+    roles:
+      ingestion: bw-ingestion
+      compiler: bw-compiler
+      metadata: bw-metadata
+      executor: bw-executor
+      signer: bw-signer                # optional
+      presence: bw-presence            # optional
+      orphanReport: bw-orphan-report   # optional
+```
+
+`kubernetesAuth` selects pod sign-in, and naming it together with any
+`*TokenFile` is a configuration error. `tokenFile` is required, an absolute
+path. The `ingestion`, `compiler`, `metadata` and `executor` roles are required.
+An identity whose optional role is absent is absent, as one with no token file
+is. Role names are distinct.
+
+**The pod token.** A ServiceAccount token projected for OpenBao's audience,
+valid 600 s and renewed by the kubelet. Its audience and lifetime are settings
+of the volume and the roles, not of Bronzeward. Bronzeward reads the file again
+before every sign-in. The token-file rule above does not apply to it: the
+kubelet publishes the file through symlinks and chooses its mode, so symlinks
+are followed and the mode is not checked. It must resolve to a regular file of
+at most 64 KiB holding printable ASCII; one trailing newline is removed.
+
+**Roles.** The auth method is mounted in `provider.namespace` and holds one role
+per identity. Each role is bound to the deployment's one ServiceAccount, its
+namespace and the audience (`bronzeward-openbao`), grants that identity's policy
+and no default policy (`token_no_default_policy`), and sets `token_ttl` and
+`token_max_ttl` to one hour. A sign-in is `POST auth/<mount>/login` with `role`
+and `jwt`, in `provider.namespace`, without a token header, under the same
+transport rules as every other request. OpenBao checks the pod token with the
+Kubernetes TokenReview API; how it is allowed to is the deployment's to set up.
+
+**When.**
+
+- At start the server signs in each configured identity, the orphan report
+  excepted, and tries each again every 5 seconds until it has succeeded once.
+  The process does not exit for it.
+- `bronzeward orphans` signs in the orphan report when it runs; a failed sign-in
+  ends the command.
+- After that, an identity signs in again only on a refusal. Nothing renews a
+  token and no timer replaces one.
+- The OpenBao token is held in memory only.
+
+**A refused call.** OpenBao answers `403` to a request whose token has expired
+or been revoked and to one its policy refuses, so the two are not told apart
+**(choice §16.49)**. On a `403` the client reads the pod token again, signs in
+and repeats the same request once, and the answer to the repeat is the answer of
+the call. A second `403` is `denied`. No other failure is repeated. A `403`
+means OpenBao did nothing, so repeating a write is safe; a create repeated this
+way, at the same path, is repeated inside the client before any caller sees an
+error. Concurrent calls refused on one token share one sign-in.
+
+**A failed sign-in.** A sign-in OpenBao answers with `400` (no such role) or
+`403` (a wrong audience, ServiceAccount or namespace, an expired pod token, or a
+failed TokenReview) is `denied`. Any other answer, or none, is `unavailable`; a
+sealed OpenBao answers `503`. A call that needed the token gets the same class.
+A pod token file that cannot be read at start is a configuration error and ends
+the start, as a token file does; later it makes the sign-in `unavailable`. The
+log gets one line when an identity's sign-in outcome changes, naming the
+identity, the role, the mount, the HTTP status and the class. It holds no token,
+no pod token and no text from OpenBao.
+
+**Readiness.** With pod sign-in the server is not ready until every identity it
+signs in at start has signed in once. After that, readiness does not depend on
+OpenBao, and liveness never does **(choice §16.50)**. The probes are
+persistence and API §9.5
+([ginsys/bronzeward#1597](https://github.com/ginsys/bronzeward/issues/1597));
+without a health listener the state shows only in the log. Token files add no
+readiness condition.
+
+**Work in progress.** A failed sign-in adds no state: it is a provider call that
+was refused or could not be made.
+
+- A use-time check fails as `denied` or `provider-unavailable`, nothing is
+  committed or sent, and the same plan is dispatched once the check passes
+  ([execution and recovery §3.1](execution-recovery.md#31-execution-time-evidence-gathered-before-the-transaction)).
+- After commitment, the attempt uses the certificate and the artifact the check
+  obtained.
+- An observation that cannot get its certificate records what it could not read.
+- Ingestion and publication refuse as they do for a provider that refuses or
+  cannot be reached.
+
+**What it separates.** One role per identity keeps each identity's policy and
+OpenBao audit entries apart, and one identity's OpenBao token cannot do
+another's work. It does not separate the identities from each other against the
+pod: whoever can run a pod as that ServiceAccount, or read the projected token
+while it is valid, can sign in as each of them.
+
+**Secret boundary.** Bronzeward puts neither token in a log or an error and
+writes neither to disk. The pod token travels in the sign-in request, so to a
+host in `provider.plainHTTPHosts` it crosses the network in clear.
+
+**Required verification.** Against a development-mode OpenBao with the
+Kubernetes auth method, pointed at a stand-in TokenReview endpoint, with pod
+tokens the test signs, so that no Kubernetes is needed:
+
+- each configured identity signs in and makes a call its policy allows;
+- a token past its TTL, and a revoked one, are replaced, and the call succeeds
+  after one repeat;
+- a request the policy refuses is sent twice with one sign-in between, and is
+  `denied`;
+- a wrong audience, ServiceAccount or namespace and an unknown role are
+  `denied`;
+- concurrent calls refused on one token cause one sign-in;
+- with OpenBao sealed at start the server stays not ready without exiting,
+  becomes ready after the unseal, and stays ready when OpenBao is sealed again;
+- a pod token file behind symlinks, with mode 0644, is read;
+- no log line or error holds a token, checked with a planted positive control;
+- a configuration naming both ways, or lacking a required role, is refused.
+
+One sign-in on a real cluster belongs to the deployment's tests
+([ginsys/bronzeward#1595](https://github.com/ginsys/bronzeward/issues/1595)).
+
 ## 2. Ingestion: extraction before persistence
 
 Design: [§7.1](../design/Talos_Configuration_and_Machine_Management_Design.md#71-responsibility-split-and-secret-ingress),
@@ -3632,12 +3773,37 @@ in place as
     bump and refuses some references; and the redacted comparison without the
     guard, which would read two schema-redacted leaves as one value whatever
     each holds.
+48. **On Kubernetes each identity signs in with the pod's ServiceAccount token,
+    one role each, and signs in again only when refused** (§1.1;
+    [ginsys/bronzeward#1596](https://github.com/ginsys/bronzeward/issues/1596)).
+    The owner's decision, 23 December 2026, for the sign-in by pod identity.
+    Not chosen: fixed tokens in a Secret, which expire and are stored; the JWT
+    auth method, whose verification is offline, so it does not learn that a
+    ServiceAccount token was revoked before it expires; a ServiceAccount per
+    identity, which one pod cannot hold; signing in again before the hour ends,
+    which would spare one refused request per identity per hour in OpenBao's
+    audit log at the cost of tracking each token's expiry. For token files the
+    owner chose renewal by Bronzeward
+    ([ginsys/bronzeward#1603](https://github.com/ginsys/bronzeward/issues/1603));
+    until then they are long-lived and replaced by hand.
+49. **Any `403` leads to one sign-in and one repeat** (§1.1). OpenBao answers a
+    dead token and a policy refusal with the same status. Not chosen: looking
+    the token up after a refusal, which needs a policy grant and a further
+    request. The cost is one needless sign-in for each request the policy
+    refuses.
+50. **Readiness waits for the first sign-in and never follows OpenBao
+    afterwards** (§1.1). The deployment's included OpenBao is initialised by
+    hand, which can take longer than the installer's timeouts, so the server
+    waits instead of exiting. Not chosen: readiness that follows OpenBao, which
+    takes every replica out of service on a seal, requests that need no provider
+    included; and exiting until a sign-in succeeds, which ends in a crash loop.
 
 ## 17. Traceability
 
 | Clause | Design | Evidence |
 | --- | --- | --- |
 | §1 identities | §7.7, §13.1, §13.2 | [PC §2](../design/research/20260924-provider-capability-comparison.md#2-candidates-and-identities), [PC §4.1](../design/research/20260924-provider-capability-comparison.md#41-permissions) |
+| §1.1 signing in to OpenBao | §7.7, §13.2 | none: choices §16.48 to §16.50; status codes of a refused, expired or revoked token and of a sealed OpenBao, and the role fields, were read on a development-mode OpenBao 2.6.1, not from a test of this repository |
 | §2.1 typed boundary | §7.1 | [E1 §6](../design/research/20260922-secret-ingress-extraction-before-persistence.md#6-what-this-decides), [E1 §8](../design/research/20260922-secret-ingress-extraction-before-persistence.md#8-recommendation) item 2 |
 | §2.2 addressing | §7.1 | [E1 §7](../design/research/20260922-secret-ingress-extraction-before-persistence.md#7-limits); E1 §8 item 5 |
 | §2.3 pipeline, orphans | §7.1, §7.4, §7.8 | [E1 §4](../design/research/20260922-secret-ingress-extraction-before-persistence.md#4-expected-and-observed) (4.2, 4.4, 4.6); [DB §4.7](../design/research/20260924-database-semantics.md#47-s7-restored-state), [DB §9](../design/research/20260924-database-semantics.md#9-hand-off) |

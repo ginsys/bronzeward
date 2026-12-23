@@ -1725,11 +1725,12 @@ They are held apart **(choice §17.29)**.
   holder learns whether a version is held, the latest version and its creation
   time where one is, and one of the two fixed reasons where none is. It reads
   the metadata of the key's path, never the key, under the
-  **access-presence identity** and no other: a static token of its own, in the
-  file the configuration's `provider.presenceTokenFile` names (mode 0600 or
-  tighter, read at use; optional, like the signer's: without it the server
-  starts and the route answers `503 dependency-unavailable`), whose one policy
-  grants `read` on
+  **access-presence identity** and no other: a token of its own, from the file
+  the configuration's `provider.presenceTokenFile` names (mode 0600 or tighter,
+  read at start) or from the pod sign-in of
+  [compilation §1.1](compilation.md#11-signing-in-to-openbao) (specified, not
+  built). It is optional, like the signer: without it the server starts and the
+  route answers `503 dependency-unavailable`. Its one policy grants `read` on
   `secret/metadata/access/talos-ca/*` and nothing else: no `list`, no
   `secret/data/*`, no other metadata path, no Transit. The signer identity is
   not used for it, because it can read the key; the ingestion, executor,
@@ -3408,9 +3409,11 @@ Handling in the PoC:
 - **Reported.** The operator command `bronzeward orphans --config <file>
   [--cluster <id>]`, run on the server host as `migrate` and `token` are, reports
   orphans; no route serves them. It authenticates to the provider with the
-  **orphan-report identity** and no other: a static token of its own, in the
-  file the configuration's `provider.reportTokenFile` names (mode 0600 or
-  tighter, read at use), whose policy grants `read` and `list` on
+  **orphan-report identity** and no other: a token of its own, from the file
+  the configuration's `provider.reportTokenFile` names (mode 0600 or tighter,
+  read at use) or from the pod sign-in of
+  [compilation §1.1](compilation.md#11-signing-in-to-openbao) (specified, not
+  built), whose policy grants `read` and `list` on
   `secret/metadata/gen/*` and nothing else: no `secret/data/*`, no other
   metadata path, no Transit **(choice §17.30)**. The command lists
   `secret/metadata/gen/<cluster id>/` and then each `<claim id>/` under it,
