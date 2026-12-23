@@ -395,10 +395,17 @@ jobs:
       BW_TEST_BAO_TOKEN: bw-dev-root-token
       BW_TEST_BAO_CALLBACK_HOST: host.docker.internal
       BW_REQUIRE_BAO: "1"
+      BW_REQUIRE_KEYRING: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0 # the previous release's tag
+      - name: Install the Secret Service for the keyring tests
+        # As in go-db.
+        timeout-minutes: 8
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends dbus-daemon dbus-bin gnome-keyring
       - name: Make the test PostgreSQL non-durable
         # As in go-db.
         run: |

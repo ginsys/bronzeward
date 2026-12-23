@@ -39,8 +39,9 @@ tag=$("$here/previous-tag.sh")
 migrations=(internal/migrate/migrations/*.sql)
 [ -e "${migrations[0]}" ] || die "no migration in internal/migrate/migrations"
 n=${#migrations[@]}
-p=$(tr -d '[:space:]' <internal/migrate/previous) || die "no internal/migrate/previous"
-[[ $p =~ ^[0-9]+$ ]] || die "internal/migrate/previous does not hold a schema version"
+text=$(cat internal/migrate/previous) || die "no internal/migrate/previous"
+[[ $text =~ ^[[:space:]]*([0-9]+)[[:space:]]*$ ]] || die "internal/migrate/previous does not hold a schema version"
+p=${BASH_REMATCH[1]}
 
 if [ -z "$tag" ]; then
 	[ "$p" -eq "$n" ] || refuse "internal/migrate/previous holds $p and the schema version is $n: no release precedes this one, so the two are equal"
