@@ -120,9 +120,9 @@ first start.
 
 ### Unlocking by itself: the static seal
 
-Optional. OpenBao then unlocks itself after every restart, with a key in a Secret. Whoever reads Secrets or
-creates pods in the namespace can read that key, as can cluster administrators and whoever holds etcd or a
-cluster backup with Secrets in it. The key and a copy of OpenBao's data open everything, and losing the key
+Optional. OpenBao then unlocks itself after every restart, with a key in a Secret. Whoever reads Secrets,
+creates pods in the namespace or may `exec` into the OpenBao pod can read that key, as can cluster
+administrators and whoever holds etcd or a cluster backup with Secrets in it. The key and a copy of OpenBao's data open everything, and losing the key
 loses the data, backups included. OpenBao recommends this seal only where a trusted outside source supplies
 the key ([static seal](https://openbao.org/docs/configuration/seal/static/)). Decide before the first start:
 changing later is OpenBao's [seal migration](https://openbao.org/docs/concepts/seal/#seal-migration).
@@ -130,13 +130,14 @@ changing later is OpenBao's [seal migration](https://openbao.org/docs/concepts/s
 Make the key, 32 random bytes, and its Secret:
 
 ```sh
-( umask 077; openssl rand -out unseal.key 32 ) &&
+( umask 077; set -C; openssl rand 32 >unseal.key ) &&
   kubectl -n bronzeward create secret generic bronzeward-openbao-seal --from-file=unseal.key
 ```
 
-Keep a copy of `unseal.key` outside the cluster, apart from every backup, then delete the file. If the
-command failed because the Secret already exists, the new file is not the key in use. Leave this Secret out
-of any cluster backup that also copies the volume.
+The first line refuses to write over a file that is already there. Keep a copy of `unseal.key` outside the
+cluster, apart from every backup, then delete the file. If the command failed because the Secret already
+exists, the new file is not the key in use: delete it. Leave this Secret out of any cluster backup that also
+copies the volume.
 
 Then apply your own kustomization in place of `options/openbao` below:
 
@@ -303,8 +304,15 @@ read -r -s T && printf '%s\n' "$T" | kubectl -n bronzeward exec -i bronzeward-op
 
 **Restore.** Tested with the static seal only. It needs an OpenBao with an empty volume and the same
 `bronzeward-openbao-seal` Secret: a new namespace or cluster, or this one after you delete the StatefulSet and
-then its claim `data-bronzeward-openbao-0`, **which destroys what the volume holds**. Apply it as above, then
-initialise it; the root token it gives serves only for the restore. Copy the snapshot in and enter the pod:
+then its claim `data-bronzeward-openbao-0`, **which destroys what the volume holds**. Where the Secret is
+gone, create it from your saved copy, never from a new key:
+
+```sh
+kubectl -n bronzeward create secret generic bronzeward-openbao-seal --from-file=unseal.key
+```
+
+Apply OpenBao as above, then initialise it; the root token it gives serves only for the restore. Copy the
+snapshot in and enter the pod:
 
 ```sh
 kubectl -n bronzeward exec -i bronzeward-openbao-0 -- sh -c 'cat >/openbao/data/restore.snap' <openbao.snap &&
@@ -324,8 +332,10 @@ bao operator raft snapshot restore -force /openbao/data/restore.snap &&
   rm /openbao/data/restore.snap && unset BAO_TOKEN
 ```
 
-The restored OpenBao unlocks itself and holds what the backup held, with the old recovery key and no root
-token; the setup does not run again.
+The restored OpenBao unlocks itself and is as it was when the snapshot was taken, with the old recovery key;
+the setup does not run again. The root token you just got is gone, and **a token revoked since the snapshot
+works again**, the one that took the snapshot included. Revoke it again: `bao token revoke -self` with it, or
+by its accessor (`bao list auth/token/accessors`) with a new root token.
 
 `kubectl -n bronzeward delete -k deploy/kubernetes/options/openbao` leaves the volume claim
 `data-bronzeward-openbao-0`.

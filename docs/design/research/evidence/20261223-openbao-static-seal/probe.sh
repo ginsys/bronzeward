@@ -44,8 +44,8 @@ openssl req -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -subj /CN=br
 printf 'subjectAltName=DNS:bronzeward-openbao.bronzeward.svc,IP:127.0.0.1\n' >"$tmp/san"
 openssl x509 -req -in "$tmp/tls.csr" -CA "$tmp/tls/ca.crt" -CAkey "$tmp/ca.key" -CAcreateserial -days 1 \
   -extfile "$tmp/san" -out "$tmp/tls/tls.crt" 2>/dev/null
-# Readable by the container's user.
-chmod 755 "$tmp" "$tmp"/{tls,config,seal,other}
+# Readable by the container's user. The parent stays 0700, so no other user of the host reads them.
+chmod 755 "$tmp"/{tls,config,seal,other}
 chmod 644 "$tmp/tls/"* "$tmp/config/config.hcl" "$tmp/seal/"* "$tmp/other/"*
 
 volume() {
@@ -105,15 +105,20 @@ as "$token_a" "$a" secrets enable -path=probe kv >/dev/null
 as "$token_a" "$a" kv put probe/marker value=before-backup >/dev/null
 docker restart "$a" >/dev/null
 is "after a restart it unlocks itself" "$(settled "$a")" 0
+# A token that the snapshot holds and that is revoked after it.
+late=$(as "$token_a" "$a" token create -orphan -policy=default -field=token)
 # shellcheck disable=SC2016 # expanded in the container
 BAO_TOKEN=$token_a docker exec -e BAO_TOKEN "$a" sh -c \
   'bao operator raft snapshot save /openbao/data/backup.snap >&2 &&
    cat /openbao/data/backup.snap && rm /openbao/data/backup.snap' >"$tmp/openbao.snap"
 is "a snapshot is taken" "$(gzip -t "$tmp/openbao.snap" && echo yes)" yes
+as "$late" "$a" token revoke -self >/dev/null
 
 volume "$b"
 start "$b" "$tmp/seal"
-is "the empty volume is not initialised" "$(status "$b")" 2
+status "$b" >/dev/null
+docker exec "$b" bao status -format=json >"$tmp/status.json" || true
+is "the empty volume is not initialised" "$(field "$tmp/status.json" 'v["initialized"]')" False
 initialise "$b"
 token_b=$root
 is "the second one is unsealed" "$(settled "$b")" 0
@@ -124,9 +129,11 @@ is "snapshot restore -force is accepted" "$rc" 0
 docker exec "$b" rm /openbao/data/restore.snap
 is "after the restore it is unsealed" "$(settled "$b")" 0
 is "the restored data reads with the old token" "$(as "$token_a" "$b" kv get -field=value probe/marker 2>&1)" before-backup
+as "$token_b" "$b" token lookup >"$tmp/lookup" 2>&1 || true
+is "the empty OpenBao's own token is refused" "$(grep -o 'permission denied' "$tmp/lookup")" "permission denied"
 rc=0
-as "$token_b" "$b" token lookup >/dev/null 2>&1 || rc=$?
-is "the empty OpenBao's own token is gone" "$([ "$rc" != 0 ] && echo gone)" gone
+as "$late" "$b" token lookup >/dev/null 2>&1 || rc=$?
+is "a token revoked after the snapshot works again" "$rc" 0
 docker restart "$b" >/dev/null
 is "the restored one unlocks itself after a restart" "$(settled "$b")" 0
 
@@ -151,9 +158,9 @@ encoded=$(field "$tmp/update.json" 'v.get("data", v)["encoded_token"]')
 root=$(python3 -I -c 'import base64, sys
 e, o = sys.argv[1:]
 print(bytes(a ^ b for a, b in zip(base64.b64decode(e + "=" * (-len(e) % 4)), o.encode())).decode())' "$encoded" "$otp")
-rc=0
-as "$root" "$b" token lookup >/dev/null 2>&1 || rc=$?
-is "the old recovery key makes a new root token after the restore" "$rc" 0
+as "$root" "$b" token lookup -format=json >"$tmp/lookup.json"
+is "the old recovery key makes a new root token after the restore" \
+  "$(field "$tmp/lookup.json" 'v["data"]["policies"]')" "['root']"
 
 echo "failures: $failures"
 [ "$failures" = 0 ]
