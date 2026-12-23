@@ -88,6 +88,14 @@ says "the first release's refusal" "no release precedes this one"
 expect 0 "the same, dry run" first 1
 says "a dry run names the check and the refusal" "::warning::schema check: a real release would be refused here: internal/migrate/previous holds 1"
 
+# previous holds one number, as migrate reads it.
+repo spaced
+printf ' 1 \n\n' >"$work/spaced/internal/migrate/previous"
+expect 0 "p with space around it" spaced
+printf '1 1\n' >"$work/spaced/internal/migrate/previous"
+expect 1 "p that is two numbers, dry run" spaced 1
+says "the refusal names the file" "internal/migrate/previous does not hold a schema version"
+
 # A release on HEAD itself is not the previous one.
 repo onhead
 git -C "$work/onhead" tag v0.1.0-alpha.1

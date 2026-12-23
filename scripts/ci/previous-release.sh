@@ -37,6 +37,13 @@ dsn=${base%/*}/$template${BW_TEST_PG_DSN#"$base"}
 psql "$BW_TEST_PG_DSN" -qc "CREATE DATABASE $template"
 sed "s|^  dsn: .*|  dsn: $dsn|" "$work/next/examples/bronzeward.yaml" >"$work/migrate.yaml"
 (cd "$work/next" && go run ./cmd/bronzeward migrate -config "$work/migrate.yaml")
+# The tests' copies are as new as this database, so a migrate that reached another one must not pass.
+migrations=("$work"/next/internal/migrate/migrations/*.sql)
+version=$(psql "$dsn" -tAc "SELECT max(version) FROM schema_migrations")
+[ "$version" = "${#migrations[@]}" ] || {
+	echo "::error::$template is at schema version '$version', not the next release's ${#migrations[@]}" >&2
+	exit 1
+}
 
 cd "$work/previous"
 packages=$(grep -rlE 'dbtest\.|BW_TEST_PG_DSN' --include='*_test.go' . | xargs -n1 dirname | sort -u | grep -vx './internal/migrate')
