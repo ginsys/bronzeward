@@ -121,6 +121,8 @@ func routes() []*route {
 		return &route{method: method, pattern: p, roles: atLeast(floor)}
 	}
 	human := func(rt *route) *route { rt.humanOnly = true; return rt }
+	// floored raises a read's floor above viewer.
+	floored := func(floor auth.Role, rt *route) *route { rt.roles = atLeast(floor); return rt }
 	// inventory admits a service only with the inventory permission beside a role of rolesFor (§10.3.1).
 	inventory := func(rt *route) *route { rt.permissions = []auth.Permission{auth.Inventory}; return rt }
 	// keyRight admits a service with either key right beside a role of rolesFor (§10.3.1).
@@ -201,7 +203,10 @@ func routes() []*route {
 		list("/dependencies/{id}/releases", dependencyReleases), list("/dependencies/{id}/alerts", listAlerts(true)),
 		list("/dependency-alerts", listAlerts(false)), read(&route{method: http.MethodGet, pattern: identityPattern}, getIdentity),
 		// A role on any cluster reads the principals' names and the server (§10.6, owner decision).
-		scopedTo(onAnyCluster, batch("/principals", getPrincipals, "id")), scopedTo(onAnyCluster, read(g("/server"), getServer)),
+		scopedTo(onAnyCluster, batch("/principals", getPrincipals, "id")),
+		// Every identity, for choosing the one to revoke: only an admin revokes, a person (choice §17.88).
+		human(floored(admin, list("/identities", listIdentities))),
+		scopedTo(onAnyCluster, read(g("/server"), getServer)),
 		ingestionStart().on(scopedTo(fromBodyMachine, ifm(human(m(post, "/ingestions", warden))))),
 		read(scopedTo(fromIngestion, human(m(http.MethodGet, "/ingestions/{id}/review", warden))), getIngestionReview),
 		read(scopedTo(fromCluster, keyRight(m(http.MethodGet, "/clusters/{id}/talos-access", warden))), getTalosAccess),

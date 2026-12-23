@@ -940,6 +940,21 @@ is headed "Dependency".
 - **Actions** (admin): on `/recovery`, Enter recovery, account for a scope, Mark, Release, Exit recovery and Revoke
   identity; on an operation's recovery page, account for an attempt, Take over and Resolve as cancelled. The Operations
   list offers none of them (section 5.15).
+- **Revoke identity** chooses the identity from a list read from `GET /identities`, people and service identities apart,
+  each sorted by what is shown. A person's entry reads "<display name>, subject <subject> at <issuer>", without a display
+  name "an operator with no name on record, subject <subject> at <issuer>"; a service identity's its name, then
+  "responsible <person>"; the signed-in person's own says "(you)". A revoked identity is listed, marked "already
+  revoked", and cannot be chosen. Neither can one whose subject, issuer or service name is not printable ASCII or has a
+  space at either edge: the page names the command line for it.
+- **The line above the button** gives the fixed values first and the display name last, quoted, in an element of its own,
+  so that a display name, which its owner chooses, cannot make the line name another: "Revokes the person with subject
+  <subject> at <issuer>, shown as "<display name>". A revocation is permanent.", without a display name ending at the
+  issuer. For a service identity: "Revokes the service identity <name>, responsible: <person>. A revocation is
+  permanent.", the responsible person worded under the same rule. In the list and in the line every control and format character of a display name (Unicode categories Cc and Cf)
+  is shown as a visible mark; accents and other letters stay. One press, nothing typed back.
+- Issuer and Subject stay beside the list for a person with no record, which one who has only read is
+  ([persistence and API §10](../spec/persistence-api.md#10-authentication-and-authorization)); the form says so. On a
+  server below API revision 50 the list is not offered.
 
 ### 5.25 Sign-in, `/callback`, `/signed-out`, not found
 
@@ -989,7 +1004,8 @@ An identifier stays in the address bar, the API and `-o json` / `-o yaml` output
 lines, hover text, copy controls and messages of the web console. Two values an outside system gives stay, only where
 nothing else tells two things apart: the identity provider's subject of a person with no display name, which an audit
 needs, and a few characters of a node's own identity for two machines that would otherwise read alike in one list or
-choice. A server sentence can hold an identifier (a hostname refusal names an unnamed machine by it): the page puts
+choice. One choice shows the subject and issuer of every person, Recovery's revocation (section 5.24): the act is
+permanent and a person may choose their own display name. A server sentence can hold an identifier (a hostname refusal names an unnamed machine by it): the page puts
 the object's kind in its place, not its name, and changes nothing else of the sentence.
 
 **How today was counted.** Every page route was rendered on bodies generated from `api/openapi.yaml` and searched for
@@ -1154,7 +1170,3 @@ The text of ginsys/bronzeward#1352 and ginsys/bronzeward#1353 is widened to the 
 - **Limit, stale approvals:** the plan groups of section 5.13 do not tell apart an approved plan that can no longer
   commit, for example after another plan on its machine completed. It stays under "Waiting for Bronzeward" although
   waiting cannot help; how the page finds it and says to make a new plan is not designed.
-- **Limit, Revoke identity:** Recovery's form takes and confirms an identity's identifier, which section 6 does not
-  allow. Section 5.24 keeps that confirmation; how it names the exact target of a permanent revocation without an
-  identifier is not designed, so it stays as it is until it is
-  ([ginsys/bronzeward#1397](https://github.com/ginsys/bronzeward/issues/1397)).

@@ -177,12 +177,12 @@ const BY_FIELD: Record<string, string> = {
   plan: "pln", operation: "op", observation: "obs", ingestion: "ing", importBase: "ibr", importBaseRevision: "ibr", revision: "frv", head: "frg",
   principal: "idn", author: "idn", publishedBy: "idn", decidedBy: "idn", requestedBy: "idn", resolvedBy: "idn", createdBy: "idn", approvedBy: "idn", revokedBy: "idn",
   act: "act", epoch: "ep", dependency: "dep", assignment: "asg", approval: "apr", assignmentRevision: "asr", baselineRevision: "asr", driftRecord: "obs",
-  clusters: "cl", grant: "grt", grantedBy: "idn", subjects: "mch", enteredBy: "idn", exitedBy: "idn", lastObservation: "obs", rule: "rul", adoptionRecord: "adr", attempt: "att", start: "obs", end: "obs", record: "obs", request: "req", pinnedBy: "prv", profile: "prf", fragment: "frg",
+  clusters: "cl", responsible: "idn", grant: "grt", grantedBy: "idn",subjects: "mch", enteredBy: "idn", exitedBy: "idn", lastObservation: "obs", rule: "rul", adoptionRecord: "adr", attempt: "att", start: "obs", end: "obs", record: "obs", request: "req", pinnedBy: "prv", profile: "prf", fragment: "frg",
 };
 const OWN: Record<string, string> = {
   machines: "mch", clusters: "cl", drafts: "drf", releases: "rel", plans: "pln", operations: "op", dependencies: "dep", ingestions: "ing", observations: "obs",
   "import-base-revisions": "ibr", "approval-rules": "rul", fragments: "frg", profiles: "prf", assignments: "asg", "fragment-revisions": "frv",
-  "profile-revisions": "prv", "assignment-revisions": "asr", grants: "grt", approvals: "apr", "dependency-alerts": "alt", identity: "idn", principals: "idn",
+  "profile-revisions": "prv", "assignment-revisions": "asr", grants: "grt", approvals: "apr", "dependency-alerts": "alt", identity: "idn", principals: "idn", identities: "idn",
 };
 const id = (prefix: string) => `${prefix}_${SEED}`;
 
@@ -272,7 +272,8 @@ const reads = (): Reads => ({
   client: { read: async <T,>(path: string) => { const b = body(path); return (b === undefined ? missing : { kind: "ok", data: b }) as ReadResult<T>; } },
   settle, undropped: () => () => true, view: "v", again: 0, regained: 0, go: () => {}, failure: () => "FAILED",
 });
-const shell = { roles: ["admin", "warden", "publisher", "reader"], offline: false, principal: id("idn") } as never;
+// The revision is the one that offers the Recovery page's choice of an identity, so its entries are searched too.
+const shell = { roles: ["admin", "warden", "publisher", "reader"], offline: false, principal: id("idn"), revision: 50 } as never;
 // A form page needs the writes of the shell; nothing is sent here.
 const writes = new Writes(() => "p");
 const mount = (node: ReactNode) => act(async () => root.render(h(ShellContext, { value: shell }, h(WritesProvider, { value: writes }, h(ReadsProvider, { value: reads() }, node as ReactElement)))));

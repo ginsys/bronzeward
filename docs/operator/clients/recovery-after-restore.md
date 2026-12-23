@@ -216,8 +216,8 @@ approval](plan-and-approval.md)).
    records no remote outcome."). An **Account for an attempt** section lists each attempt with no
    accounting, with the form of web step 3.
 7. **Exit recovery** stays off until every scope is released. The state `ready` is not released.
-8. **Revoke identity** takes the identity, or the issuer and subject, and a reason; one press sends
-   it. A revocation is permanent. The same act on the command line is `identity revoke` (see the
+8. **Revoke identity** takes an identity chosen by name, or the issuer and subject of a person with
+   no record, and a reason; one press sends it. A revocation is permanent. The same act on the command line is `identity revoke` (see the
    [reference](cli-reference.md#identity-revoke)).
 
 A control you may not use is shown off with the reason beside it. The server's answer stays the

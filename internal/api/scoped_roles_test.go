@@ -58,7 +58,7 @@ var (
 		"POST /recovery/scopes/{machine}/releases", "POST /recovery/accountings",
 		"POST /operations/{id}/attempts/{attempt}/accountings", "POST /operations/{id}/takeovers",
 		"POST /operations/{id}/resolutions", "POST /identity-revocations", "POST /grants", "POST /grants/{id}/revocations",
-		"GET /clusters/{id}/deletion", "POST /clusters/{id}/deletions"}
+		"GET /clusters/{id}/deletion", "POST /clusters/{id}/deletions", "GET /identities"}
 )
 
 // scopedEnv is a plan environment (cluster A with a machine, drafts, releases, an import base, a plan

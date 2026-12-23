@@ -50,8 +50,8 @@ const reads = (): Reads => ({
 }) as unknown as Reads;
 const ADMIN: Role[] = ["viewer", "author", "publisher", "warden", "admin"];
 const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 60))));
-const shown = async (page: ReactNode, roles: Role[] = ADMIN) => {
-  await act(async () => void root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles, offline: false } }, h(ReadsProvider, { value: reads() }, page)))));
+const shown = async (page: ReactNode, roles: Role[] = ADMIN, revision?: number) => {
+  await act(async () => void root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles, offline: false, ...(revision !== undefined && { revision }) } }, h(ReadsProvider, { value: reads() }, page)))));
   await settle();
 };
 const text = (e: Element | null | undefined) => e?.textContent?.trim() ?? "";
@@ -163,7 +163,9 @@ describe("the recovery console", () => {
   });
   test("Revoke identity holds its fields one per line in today's order, the confirmation line above the one action, last", async () => {
     served["/recovery"] = recovery();
-    await shown(h(RecoveryConsole));
+    served["/identities"] = { items: [] };
+    // The revision that offers the choice of an identity by name (ginsys/bronzeward#1397).
+    await shown(h(RecoveryConsole), ADMIN, 50);
     const form = panels()[3]!.querySelector(":scope > form[aria-label='Revoke identity']")!;
     expect(column(form)).toEqual(["Identity", "Issuer", "Subject", "Reason"]);
     expect(text(controls(form).at(-1))).toBe("Revoke identity");

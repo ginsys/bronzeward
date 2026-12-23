@@ -578,6 +578,24 @@ func (e IdentityClusterRolesRoles) Valid() bool {
 	}
 }
 
+// Defines values for IdentityEntryKind.
+const (
+	IdentityEntryKindHuman   IdentityEntryKind = "human"
+	IdentityEntryKindService IdentityEntryKind = "service"
+)
+
+// Valid indicates whether the value is a known member of the IdentityEntryKind enum.
+func (e IdentityEntryKind) Valid() bool {
+	switch e {
+	case IdentityEntryKindHuman:
+		return true
+	case IdentityEntryKindService:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ImpactItemKind.
 const (
 	ImpactItemKindFragment ImpactItemKind = "fragment"
@@ -2990,6 +3008,32 @@ type IdentityClusterRoles struct {
 // IdentityClusterRolesRoles defines model for IdentityClusterRoles.Roles.
 type IdentityClusterRolesRoles string
 
+// IdentityEntry One identity a principal row holds (persistence and API §9.2). A member that does not apply to its kind is null.
+type IdentityEntry struct {
+	// Display A human's display name, as PrincipalBody's; the user can usually edit it at the provider, so it does not identify the human.
+	Display *string `json:"display"`
+	Id      string  `json:"id"`
+
+	// Issuer A human's token issuer; null otherwise.
+	Issuer *string           `json:"issuer"`
+	Kind   IdentityEntryKind `json:"kind"`
+
+	// Responsible The identifier of a service identity's responsible human; null otherwise.
+	Responsible *string `json:"responsible"`
+
+	// Revoked The row's revocation flag. False does not say the identity is admitted: auth.deniedSubjects can refuse it.
+	Revoked bool `json:"revoked"`
+
+	// Service The service identity's name; null otherwise.
+	Service *string `json:"service"`
+
+	// Subject A human's token subject; null otherwise.
+	Subject *string `json:"subject"`
+}
+
+// IdentityEntryKind defines model for IdentityEntry.Kind.
+type IdentityEntryKind string
+
 // ImpactBody defines model for ImpactBody.
 type ImpactBody struct {
 	Items []ImpactItem `json:"items"`
@@ -4756,6 +4800,15 @@ type PostGrantsIdRevocationsParams struct {
 
 	// BronzewardExpectedEpoch Optional; the epoch identity the client expects. When the key has no record and this names another epoch, the request is refused 412 epoch-mismatch and its own transaction commits nothing. An empty one or two of them are 400 invalid-request (API revision 2; persistence and API §7.2, §9.1).
 	BronzewardExpectedEpoch *ExpectedEpoch `json:"Bronzeward-Expected-Epoch,omitempty"`
+}
+
+// GetIdentitiesParams defines parameters for GetIdentities.
+type GetIdentitiesParams struct {
+	// Limit 1 to 500; 50 when absent.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The next member of the previous page, opaque, valid in the epoch that issued it.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
 // PostIdentityRevocationsParams defines parameters for PostIdentityRevocations.

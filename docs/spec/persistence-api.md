@@ -4146,6 +4146,7 @@ API revisions:
 | 47 | The Talos version of a shared fragment (§3.1.1, ginsys/bronzeward#1543): a library fragment revision carries `contract`; `PUT /drafts/{id}/fragments/{name}` with `scope: library` takes `contract`, required with the name's first revision and refused for a cluster's own fragment; a fragment head and a fragment revision answer `contract` (`null` for a cluster's own). A client that sends no `contract` is refused only when it writes a new shared name, and an earlier server refuses `contract` as an unknown member, so a contract is never silently dropped: no client minimum moves; every read member is additive |
 | 48 | The document kinds a cluster's machines set (§3.2.5): `GET /clusters/{id}/document-kinds`, for any role on the cluster, answers `kinds` and `legacy` from what each machine's newest import base recorded when it was written (a new `document_kinds` column, written by the import and by thinning), names only. A client of an earlier revision is unaffected, and a client that reads it first reads `apiRevision`: an earlier server answers `404` for the route. No client minimum moves |
 | 49 | A release equal in content to the `Applied` one (§9.3, choice §17.87): a machine's `pendingConvergence` is `false` where its `Desired` release's artifact differs in bytes from the `Applied` one and publication recorded that it equals it in content, and the machine gains `contentEqual`, `true` for exactly that case. A client of an earlier revision reads such a machine as not pending and does not read `contentEqual`; no client minimum moves |
+| 50 | Choosing the identity to revoke (§9.2, choice §17.88, [ginsys/bronzeward#1397](https://github.com/ginsys/bronzeward/issues/1397)): `GET /identities`, every identity Bronzeward has a row for, paged, for an `admin` who is a person. A client of an earlier revision is unaffected; the web client asks it only of a server that serves it, so no client minimum moves |
 
 ### 9.2 Resources and routes
 
@@ -4193,6 +4194,7 @@ the first-key supply and the talos-access read name the two key permissions,
 | `GET /dependencies[/{id}[/releases\|/alerts]]`, `/dependency-alerts` ([dependency monitor §7.2](dependency-monitor.md#72-read-routes)) | 200 | any role |
 | `GET /identity` (the caller's own identity; no query, no ETag): `kind` (`human` or `service`); `issuer` and `subject` for a human, `service`, the service identity's name, for automation, each `null` for the other kind; `principal`, its identifier, `null` for a human with no row yet, which the read does not create (§10); `roles`, its effective roles (§10.3.4) held installation-wide, in ladder order from `viewer`, `[]` for none; `clusterRoles`, one `{cluster, roles}` for each cluster, in identifier order, where the caller holds a role that `roles` lacks, with its effective roles there, `[]` for none and for a service (API revision 32, §10.6); `expiresAt`, the token's `exp` or the automation token's expiry; `epoch`, the epoch the read held, as its `Bronzeward-Epoch`. Nothing else of the credential, its token ID and claims included | 200 | any authenticated credential, roles or none (§10.3) |
 | `GET /principals?id=…` (what principal identifiers name, for display; no ETag): `items`, one entry per distinct identifier given, in the order first given: `id`; `kind`, `human`, `service` or `unknown`, the last for an identifier no row holds; `issuer`, `subject` and `display`, its display name, `null` when it has none (§10), for a human, `service`, the service identity's name, for a service, each `null` otherwise. Nothing else of the row, its revocation and responsible human included; the read records no act **(choice §17.40)** | 200 | any role |
+| `GET /identities` (every identity a principal row holds, for choosing the one to revoke; paged (§9.1), in identifier order; no query but `limit` and `cursor`, no ETag; API revision 50): `items`, each `id`; `kind`, `human` or `service`; `issuer`, `subject` and `display` for a human, `display` `null` when it has none (§10); `service`, the service identity's name, and `responsible`, the identifier of its responsible human, for a service; each `null` for the other kind; and `revoked`, the row's flag. A revoked identity is listed. `revoked: false` does not say that the identity is admitted: `deniedSubjects` can refuse it (§10.4). A subject with no row is not listed (§10: a row is created by the subject's first admitted mutating request, by the token tool or by an identity revocation). The read records no act **(choice §17.88)** | 200, `Cache-Control: no-store` | `admin`, human only |
 | `GET /server` (the version, API revision, features and start mode of the process that answered, and the read-only settings a client shows) | 200 | any role |
 | `POST /clusters/{id}/first-keys` (supply or replace a cluster's first key, §3.4); synchronous, no operation | 200 with `cluster`, `kind`, `caKeyVersion` (`version` and `createdTime`), `replaced`, `secretsMissing`; an act (§10.5); `409 conflict` when the stored key changed while the supply ran, `503 dependency-unavailable` where the latest stored version is deleted or destroyed (`403` there for a service holding `key-replacement` alone, §3.4) | `warden`; a service `author` and the *first-key* or the *key-replacement* permission (§10.3.1; API revision 22): `first-key` where no key is stored, `key-replacement` where one is (§3.4) |
 | `POST /clusters/{id}/talosconfigs` (hand out an admin talosconfig, §3.4; API revision 40; body `{}` or `lifetimeSeconds`); synchronous, no operation. `404 not-found` for no such cluster; `422 validation-failed` with `rule` and `maximumSeconds` for a lifetime that is not met; `503 talos-access-unavailable` with `cause` where no usable key is stored. The idempotency record keeps a `409 conflict` "handed out; shown once", which a repeat of the request answers, and never the file | 201 with `talosconfig`, `cluster`, `context`, `endpoints`, `notAfter`, `serial`, `act`, `epoch`; an act (§10.5) | `warden`, human only |
@@ -5413,7 +5415,7 @@ it is the subject's own and grants nothing (§14).
 **Retention.** A display name is personal data the identity provider supplies.
 It is kept only in its principal row's `display` column: no act, idempotency
 record, timeline entry, operation event, log line or other body copies it, and
-only `GET /principals` serves it, from that row. The subject's next changed
+only `GET /principals` and `GET /identities` (§9.2) serve it, from that row. The subject's next changed
 value replaces it, and it goes with the row. A restore to an older backup
 brings back the name the row held then, or none for a row it lacks, until the
 subject's next admitted mutating request (§12.3).
@@ -6231,7 +6233,8 @@ ladder, required; a route added since says that it did not exist.
 | `admin`, human only | the routes did not exist (API revision 35, §3.6) | `GET /clusters/{id}/deletion`, `POST /clusters/{id}/deletions` | 2 |
 | `viewer` | the routes did not exist (API revision 36, §3.6) | `GET /cluster-deletions`, `GET /cluster-deletions/{id}` | 2 |
 | `viewer` | the route did not exist (API revision 48, §3.2.5) | `GET /clusters/{id}/document-kinds` | 1 |
-| **All** | | | **110** |
+| `admin`, human only | the route did not exist (API revision 50, §9.2) | `GET /identities` | 1 |
+| **All** | | | **111** |
 
 **What a person loses.** On the thirteen operations of the three rows from
 `POST /ingestions` to `GET /clusters/{id}/talos-access`, an `author` or a
@@ -6310,7 +6313,7 @@ file corrected its comment that said library scope is refused, which it is not
 
 **Tests the contract requires.** Each with a control that can fail.
 
-1. For all 110 operations, from a table of floors written in the test and not
+1. For all 111 operations, from a table of floors written in the test and not
    derived from the server's route table: a human granted each single role, and
    a service granted each of `viewer`, `author` and `publisher`, with and
    without each permission. Admitted at the floor and above; refused `403` with
@@ -6360,7 +6363,9 @@ by its `idn` identifier and its name, both in one entry. A revocation recorded
 first could be lost to a failure and a restore before the list names the
 subject, leaving no trace of it. The revocation's response restates the rule,
 and its `deniedSubjectsListed` is true for a service identity only if one entry
-names both. A restored database that lost the revocation
+names both. The token tool's `list` (§10.2) shows each service identity's
+identifier beside its name, which is where the operator reads the two for that
+entry: the web client shows no identifier. A restored database that lost the revocation
 then still refuses the subject before and after entry, so a revoked
 `admin` can neither enter recovery mode nor act in it, and the tool
 issues no token to a listed service identity, even before the lost revocation
@@ -6817,7 +6822,7 @@ without running the request's transaction body, so a check made there would
 answer a person who lost the role. Not chosen: the check inside each
 transaction; `404` for another cluster's resource.
 
-**Where each of the 110 operations of §10.3.4 finds its cluster.** The route's
+**Where each of the 111 operations of §10.3.4 finds its cluster.** The route's
 floor does not change; it is checked on the cluster named here.
 
 | Cluster read from | Operations | Count |
@@ -6838,8 +6843,8 @@ floor does not change; it is checked on the cluster named here.
 | the fragment or profile; a library one has none | `GET /fragments`, `GET /fragments/{id}`, `GET /fragments/{id}/revisions`, `GET /fragment-revisions/{id}`, `GET /fragments/{id}/adoptions`, `GET /profiles`, `GET /profiles/{id}`, `GET /profiles/{id}/revisions`, `GET /profile-revisions/{id}`, `GET /profiles/{id}/adoptions` | 10 |
 | none: these span clusters | `GET /dependencies`, `GET /dependencies/{id}`, `GET /dependencies/{id}/releases`, `GET /dependencies/{id}/alerts`, `GET /dependency-alerts` | 5 |
 | none | `GET /identity`, `POST /identity/token-renewals`, `GET /server`, `GET /principals`, `GET /acts`, `GET /recovery`, `POST /clusters`, `POST /discoveries`, `GET /grants`, `GET /grants/{id}`, `GET /cluster-deletions`, `GET /cluster-deletions/{id}` | 12 |
-| none: `admin`, which is installation-wide only | `POST /recovery/entries`, `POST /recovery/exits`, `POST /recovery/scopes/{machine}/marks`, `POST /recovery/scopes/{machine}/releases`, `POST /recovery/accountings`, `POST /operations/{id}/attempts/{attempt}/accountings`, `POST /operations/{id}/takeovers`, `POST /operations/{id}/resolutions`, `POST /identity-revocations`, `POST /grants`, `POST /grants/{id}/revocations`, `GET /clusters/{id}/deletion`, `POST /clusters/{id}/deletions` | 13 |
-| **All** | | **110** |
+| none: `admin`, which is installation-wide only | `POST /recovery/entries`, `POST /recovery/exits`, `POST /recovery/scopes/{machine}/marks`, `POST /recovery/scopes/{machine}/releases`, `POST /recovery/accountings`, `POST /operations/{id}/attempts/{attempt}/accountings`, `POST /operations/{id}/takeovers`, `POST /operations/{id}/resolutions`, `POST /identity-revocations`, `POST /grants`, `POST /grants/{id}/revocations`, `GET /clusters/{id}/deletion`, `POST /clusters/{id}/deletions`, `GET /identities` | 14 |
+| **All** | | **111** |
 
 `GET /identity` needs no role, as today. A service's roles are
 installation-wide, so nothing here changes what a service may do.
@@ -9846,6 +9851,20 @@ design and evidence do not settle the question. Each is marked in place as
     the cluster, which reads every machine pending as soon as the first release
     after a bump changes any one fragment. A client may say that the new release differs
     in encoding only, in its own words (operator experience §2.4).
+88. **The identity to revoke is chosen from a list only an `admin` reads**
+    (§9.2, API revision 50;
+    [ginsys/bronzeward#1397](https://github.com/ginsys/bronzeward/issues/1397)).
+    The web client shows no identifier, so a revocation by identity needs a read
+    that lists identities. It is for an `admin` who is a person: only an `admin`
+    records a revocation, and the list names identities that no act or body
+    names yet. It carries `revoked` (choice §17.40 leaves it out of
+    `GET /principals`, where a display needs none); it does not say whether
+    `deniedSubjects` lists the identity, which the revocation's answer states.
+    Alternatives: `GET /principals` without `id` as a list, one route with two
+    rights and two shapes; a search by name, which needs the server to define
+    matching, for the operators and automations of one installation; a name
+    typed by the person and resolved at the revocation, which shows no exact
+    target before the press.
 
 ## 18. Traceability
 
