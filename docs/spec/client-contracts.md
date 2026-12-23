@@ -831,7 +831,9 @@ Built in both clients; item 2's rule over every other enumeration was not traced
       that was already open keeps working (item 3). With the servers replaced one at a time
       (Kubernetes `maxSurge: 1`, `maxUnavailable: 0`), this window lasts as long as the rollout.
 
-   **Not built** ([ginsys/bronzeward#1598](https://github.com/ginsys/bronzeward/issues/1598)).
+   **Not built** ([ginsys/bronzeward#1598](https://github.com/ginsys/bronzeward/issues/1598)),
+   except item 1's minimum revision: the release workflow refuses a release whose command line or
+   console declares one above the previous release's.
 
 ## 8. Request handling
 
