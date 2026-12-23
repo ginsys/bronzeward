@@ -56,7 +56,11 @@ spec:
             - {name: tls, mountPath: /tls, readOnly: true}
             - {name: setup, mountPath: /setup, readOnly: true}
             - {name: data, mountPath: /openbao/data}
+            - {name: tmp, mountPath: /tmp}
       volumes:
+        # A snapshot restore writes the snapshot here first.
+        - name: tmp
+          emptyDir: {}
         - name: config
           configMap:
             name: bronzeward-openbao-config
