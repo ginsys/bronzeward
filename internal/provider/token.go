@@ -31,8 +31,8 @@ func (t Token) value() string {
 // maxTokenFile bounds the read: an OpenBao token is about a hundred bytes.
 const maxTokenFile = 64 << 10
 
-// ReadTokenFile reads one static token from a file (the PoC's provider authentication: one token
-// per component identity, no renewal). The file must be a regular file reached without following
+// ReadTokenFile reads one token from a file (provider authentication by token file: one token per
+// component identity, renewed by FileToken). The file must be a regular file reached without following
 // a symlink, with no group or other permission bit, holding one token of printable ASCII and at
 // most one trailing newline. Errors name the path and never the content.
 func ReadTokenFile(path string) (Token, error) {

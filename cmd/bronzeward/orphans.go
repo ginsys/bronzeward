@@ -33,9 +33,9 @@ var orphanHooks orphanTestHooks
 
 // runOrphans is the orphan report of persistence-api.md §6.4: an operator command, served by no
 // route. It lists gen/ through the orphan-report identity, whose token it reads from
-// provider.reportTokenFile immediately before the first request, then reads the reference rows and
-// claims, and prints the report only once all of it succeeded. It deletes nothing and writes
-// nothing to the database.
+// provider.reportTokenFile immediately before the first request and renews, then reads the
+// reference rows and claims, and prints the report only once all of it succeeded. It deletes nothing
+// and writes nothing to the database.
 func runOrphans(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("orphans", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -92,11 +92,17 @@ func runOrphans(args []string, stdout, stderr io.Writer) error {
 		}
 		cred = s
 	case !orphanHooks.tokenAtLoad:
-		tok, err := provider.ReadTokenFile(cfg.Provider.ReportTokenFile)
+		f, err := provider.NewFileToken(provider.FileTokenConfig{Address: cfg.Provider.Address,
+			Namespace: cfg.Provider.Namespace, Identity: "orphanReport", Path: cfg.Provider.ReportTokenFile})
 		if err != nil {
 			return fmt.Errorf("reading the report token: %w", err)
 		}
-		cred = tok
+		// The server never reads this token, so the command renews it once (compilation.md §1.1.1).
+		// A failure is printed and the report runs: the token may still be good for it.
+		if err := f.Check(ctx); err != nil {
+			fmt.Fprintf(stderr, "bronzeward orphans: renewing the report token: %v\n", err)
+		}
+		cred = f
 	}
 	rep, err := provider.NewReport(cfg.Provider.Address, cfg.Provider.Namespace, cred)
 	if err != nil {

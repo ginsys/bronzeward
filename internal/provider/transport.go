@@ -175,10 +175,11 @@ func (c *client) exchange(ctx context.Context, method, path string, body []byte,
 }
 
 // send is exchange with the client's credential. A 403 may be a token that expired or was revoked
-// (compilation.md §16.49), so the credential is renewed and the same request sent once more; OpenBao
-// did nothing for a 403, so that is safe for a write. A renewal that fails returns its error with
-// the refused answer. With pod sign-in a 403 that ends the call is the answer even when its body
-// could not be read; with a token file the read error stands.
+// (compilation.md §16.49), so the credential is asked for another token and the same request sent
+// once more with it; OpenBao did nothing for a 403, so that is safe for a write. A sign-in that fails
+// returns its error with the refused answer. Where there is no other token, the answer and its read
+// error stand. After a repeat, a 403 that ends the call is the answer even when its body could not be
+// read.
 func (c *client) send(ctx context.Context, method, path string, body []byte) (answer, error) {
 	tok, err := c.cred.current(ctx)
 	if err != nil {
@@ -189,12 +190,15 @@ func (c *client) send(ctx context.Context, method, path string, body []byte) (an
 	if a.status != http.StatusForbidden {
 		return a, err
 	}
-	s, ok := c.cred.(*SignIn)
+	r, ok := c.cred.(replacer)
 	if !ok {
 		return a, err
 	}
-	next, err := s.renew(ctx, tok, sent)
-	if err != nil {
+	next, rerr := r.replace(ctx, tok, sent)
+	if rerr != nil {
+		return a, rerr
+	}
+	if next.p == tok.p {
 		return a, err
 	}
 	if a, err = c.exchange(ctx, method, path, body, next); a.status == http.StatusForbidden {

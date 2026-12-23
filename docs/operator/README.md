@@ -102,32 +102,58 @@ The blocks:
 | `ingestion` | Required with `provider`: this instance's name and the claim and job timers. |
 
 OpenBao needs KV v2 at `secret/`, Transit at `transit/`, the four Transit keys, and one policy per
-identity, all inside one namespace. The fixture's policies are the reference:
+identity (with token files, `bw-token-self` too), all inside one namespace. The fixture's policies are the reference:
 [`fixtures/openbao/policies`](../../fixtures/openbao/policies), described in
 [OpenBao keys and policies](../../fixtures/README.md#openbao-keys-and-policies). Each identity gets
 its OpenBao token in one of two ways, the same for all of them: from a token file, or on Kubernetes
 by [pod sign-in](#pod-sign-in). A token file is mode 0600 and named by an absolute path.
 
-**Token lifetime.** This and the next paragraph are about token files. Bronzeward reads each token file when the server starts (`bronzeward orphans`
-when it runs) and never renews the token. When a token's lifetime ends, OpenBao refuses the requests
-that use it, and nothing in Bronzeward warns you first. With OpenBao's defaults a token lasts 32 days
-(768h), and asking for more is capped at that. For a longer lifetime, first raise the limit: set
-`max_lease_ttl` in OpenBao's server configuration, or tune the token auth method of the **root**
-namespace (`bao auth tune -max-lease-ttl=8760h token/`, with no namespace set). Both raise the limit
-for other tokens too. Tuning `token/` inside Bronzeward's own namespace reports success and does not
-raise it (seen on 2.6.1). Then create each identity's token in the namespace, with its policy:
+**Token lifetime.** This part, up to Pod sign-in, is about token files. Bronzeward renews the tokens
+it reads from them ([compilation §1.1.1](../spec/compilation.md#111-renewing-file-tokens)). Give
+each token a **periodic** lifetime, which renewal can hold for as long as the server runs, and the
+`bw-token-self` policy
+([`bw-token-self.hcl`](../../fixtures/openbao/policies/bw-token-self.hcl)) beside its identity's one.
+It grants a token lookup and renewal of itself, nothing else. Create each identity's token in
+Bronzeward's namespace, with a root token or `sudo` on the creation path:
 
 ```sh
-BAO_NAMESPACE=bronzeward bao token create -orphan -policy=bw-executor -no-default-policy -ttl=8760h
+BAO_NAMESPACE=bronzeward bao token create -orphan -period=768h \
+  -policy=bw-executor -policy=bw-token-self -no-default-policy
 ```
 
-Without `-orphan`, OpenBao revokes the token when the token that created it expires or is revoked.
-The output holds the token, for the file, and its accessor. Keep the accessor:
-`BAO_NAMESPACE=bronzeward bao token lookup -accessor <accessor>` shows when the token expires.
+A server that was down, or cut off from OpenBao, for almost 32 days renews again on return. A period
+above the server's maximum lifetime is cut to it. Without `-orphan`, OpenBao revokes the token when
+the token that created it expires or is revoked. The output holds the token, for the file, and its
+accessor. Keep the accessor: `BAO_NAMESPACE=bronzeward bao token lookup -accessor <accessor>` shows
+when the token expires. A periodic token lives as long as anyone renews it, so revoke a leaked one
+by its accessor (`bao token revoke -accessor <accessor>`) and replace it.
 
-**Replacing tokens.** Before the old ones expire, create a new token for each identity, write it over
-that identity's file (mode 0600) and restart the server. Renewal by Bronzeward is not built
-([ginsys/bronzeward#1603](https://github.com/ginsys/bronzeward/issues/1603)).
+**What the log says.** One line each time a token's status changes, and one a day while it is not
+`renewed`: `openbao token: identity=… status=… http=… expires=…`. It is the only place renewal shows;
+readiness does not follow it.
+
+| `status` | Meaning |
+|---|---|
+| `renewed` | The last renewal held the token's lifetime. |
+| `ending` | The token has an end that renewal cannot move, the `expires` time. Replace it before then. |
+| `expired` | That time has passed. |
+| `denied` | OpenBao answered `403`: the token lacks `bw-token-self`, was revoked, or was dead at start. |
+| `unavailable` | OpenBao did not answer the check, or answered an error; a sealed one answers `503`. |
+| `unreadable` | The file cannot be read, or is not mode 0600 or tighter. The token already held stays in use. |
+
+A token from before renewal keeps working until it expires: without `bw-token-self` it reads
+`denied`, and an ordinary token with the default lifetime that has the policy reads `ending` from its
+first renewal, with its end in the line, which is a real end and not a fault.
+
+**Replacing tokens.** Write the new token to a file beside the old one (mode 0600) and rename it over
+that identity's file. No restart is needed: the server reads the file at each check, at most an hour
+apart, and when OpenBao refuses a call.
+
+**The orphan report's token** is renewed only when `bronzeward orphans` runs, so a periodic one left
+unused for longer than its period is dead at the next run. Where the report runs rarely, create a
+short token for the run (`-ttl=1h` in place of `-period`, the same two policies) and write it to the
+file, or renew the periodic one by hand inside each period
+(`bao token renew -accessor <accessor>`).
 
 #### Pod sign-in
 

@@ -198,7 +198,24 @@ type Proxy struct {
 
 	mu     sync.Mutex
 	sealed bool
+	down   bool
+	lose   string
 	paths  []string
+}
+
+// Down makes the proxy drop every request unanswered, without sending it, or stops it doing so.
+func (p *Proxy) Down(down bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.down = down
+}
+
+// Lose makes the proxy send a request for path on and then drop its answer, so the server has done
+// what the caller never hears of. "" stops it.
+func (p *Proxy) Lose(path string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.lose = path
 }
 
 // Proxy starts a proxy to the server, closed when the test ends.
@@ -217,17 +234,23 @@ func (b *Bao) Proxy(t testing.TB) *Proxy {
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p.mu.Lock()
-		sealed := p.sealed
-		if !sealed {
+		sealed, down, lose := p.sealed, p.down, p.lose
+		if !sealed && !down {
 			p.paths = append(p.paths, r.URL.Path)
 		}
 		p.mu.Unlock()
-		if sealed {
+		switch {
+		case down:
+			panic(http.ErrAbortHandler)
+		case sealed:
 			w.WriteHeader(http.StatusServiceUnavailable)
 			io.WriteString(w, `{"errors":["Vault is sealed"]}`)
-			return
+		case r.URL.Path == lose:
+			forward.ServeHTTP(httptest.NewRecorder(), r)
+			panic(http.ErrAbortHandler)
+		default:
+			forward.ServeHTTP(w, r)
 		}
-		forward.ServeHTTP(w, r)
 	}))
 	t.Cleanup(srv.Close)
 	p.Addr = srv.URL
