@@ -546,7 +546,7 @@ func TestFirstInstallLeavesNoOlderServer(t *testing.T) {
 // §11 rule 9 item 1: two runs on an empty database do not interleave: the older one does not
 // install under the newer one after the newer one found nothing installed.
 func TestConcurrentFirstInstalls(t *testing.T) {
-	_, dsn := dbtest.New(t)
+	db, dsn := dbtest.New(t)
 	r0, _, r2 := releases(t)
 	older := pool(t, dsn, r0)
 	done := make(chan error, 1)
@@ -556,11 +556,24 @@ func TestConcurrentFirstInstalls(t *testing.T) {
 			_, err := Update(ctx, older, r0, false)
 			done <- err
 		}()
-		select {
-		case err := <-done:
-			t.Errorf("the older migrate ran inside the newer one: %v", err)
-			done <- err
-		case <-time.After(2 * time.Second):
+		// Go on only once the older run is seen to wait for the lock; ctx ends it if it never does.
+		for {
+			select {
+			case err := <-done:
+				t.Errorf("the older migrate ran inside the newer one: %v", err)
+				done <- err
+				return
+			case <-time.After(20 * time.Millisecond):
+			}
+			var waiting bool
+			if err := db.QueryRow(`SELECT EXISTS (SELECT FROM pg_stat_activity
+				WHERE datname = current_database() AND wait_event = 'advisory')`).Scan(&waiting); err != nil {
+				t.Error(err)
+				return
+			}
+			if waiting {
+				return
+			}
 		}
 	}}); err != nil {
 		t.Fatal(err)
@@ -641,6 +654,46 @@ func TestStartingSessionDoesNotFailTheUpdate(t *testing.T) {
 		})
 	}}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// §11 rule 9: an older program does not record an installation over the newer schema that a
+// stopped first installation left.
+func TestOlderProgramDoesNotInstallOverNewerSchema(t *testing.T) {
+	db, dsn := dbtest.New(t)
+	r0, _, r2 := releases(t)
+	if _, err := Apply(context.Background(), db, r2.Migrations); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Update(bounded(t), pool(t, dsn, r0), r0, false); err == nil {
+		t.Fatal("the older migrate recorded the installation")
+	}
+	var n int
+	if err := db.QueryRow("SELECT count(*) FROM installation_state").Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Fatalf("%d installations after the refusal", n)
+	}
+	updated(t, dsn, r2)
+}
+
+// §11 rule 9 item 4: the run releases its lock itself, because a session pooler keeps the database
+// session after the run's connection closes.
+func TestUpdateReleasesItsLock(t *testing.T) {
+	db, dsn := dbtest.New(t)
+	r0, _, _ := releases(t)
+	held := -1
+	if _, err := update(bounded(t), pool(t, dsn, r0), r0, false, options{atEnd: func() {
+		if err := db.QueryRow(`SELECT count(*) FROM pg_locks WHERE locktype = 'advisory'
+			AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`).Scan(&held); err != nil {
+			t.Error(err)
+		}
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if held != 0 {
+		t.Fatalf("%d advisory locks held as the run ends", held)
 	}
 }
 
