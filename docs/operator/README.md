@@ -105,6 +105,30 @@ identity under its own policy, all inside one namespace. The fixture's policies 
 [OpenBao keys and policies](../../fixtures/README.md#openbao-keys-and-policies). Each token file is
 mode 0600 and named by an absolute path.
 
+**Token lifetime.** Bronzeward reads each token file when the server starts (`bronzeward orphans`
+when it runs) and never renews the token. When a token's lifetime ends, OpenBao refuses the requests
+that use it, and nothing in Bronzeward warns you first. With OpenBao's defaults a token lasts 32 days
+(768h), and asking for more is capped at that. For a longer lifetime, first raise the limit: set
+`max_lease_ttl` in OpenBao's server configuration, or tune the token auth method of the **root**
+namespace (`bao auth tune -max-lease-ttl=8760h token/`, with no namespace set). Both raise the limit
+for other tokens too. Tuning `token/` inside Bronzeward's own namespace reports success and does not
+raise it (seen on 2.6.1). Then create each identity's token in the namespace, with its policy:
+
+```sh
+BAO_NAMESPACE=bronzeward bao token create -orphan -policy=bw-executor -no-default-policy -ttl=8760h
+```
+
+Without `-orphan`, OpenBao revokes the token when the token that created it expires or is revoked.
+The output holds the token, for the file, and its accessor. Keep the accessor:
+`BAO_NAMESPACE=bronzeward bao token lookup -accessor <accessor>` shows when the token expires.
+
+**Replacing tokens.** Before the old ones expire, create a new token for each identity, write it over
+that identity's file (mode 0600) and restart the server. Renewal by Bronzeward is not built
+([ginsys/bronzeward#1603](https://github.com/ginsys/bronzeward/issues/1603)). On Kubernetes, signing
+in with the pod's identity, with no stored token, is specified and not built
+([compilation §1.1](../spec/compilation.md#11-signing-in-to-openbao);
+[ginsys/bronzeward#1596](https://github.com/ginsys/bronzeward/issues/1596)).
+
 **The namespace.** Every request goes to the namespace in `provider.namespace`, sent as the
 `X-Vault-Namespace` header (OpenBao 2.3 or later). When the setting is absent the namespace is
 `bronzeward`. You create the namespace, its two mounts, the four keys, the policies and the tokens
