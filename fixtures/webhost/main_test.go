@@ -122,13 +122,21 @@ func TestHeadersOnEveryPage(t *testing.T) {
 	}
 }
 
-// TestNeverServesOutsideTheBuild: a symlink inside the build that points outside it is not
-// followed; the path gets the application, as any other unknown path does.
-func TestNeverServesOutsideTheBuild(t *testing.T) {
+// TestMissingAsset: a path under assets/ with no file answers 404 with every §10.2 header, never
+// the application (client contracts §7 item 6.3); so does a symlink inside the build that points
+// outside it, which is not followed.
+func TestMissingAsset(t *testing.T) {
 	srv, _ := host(t, "")
-	res, body := get(t, srv.URL+"/assets/outside/secret.txt")
-	if res.StatusCode != http.StatusOK || body != "<!doctype html>app" {
-		t.Errorf("got %d %q, want 200 with the application", res.StatusCode, body)
+	for _, path := range []string{"/assets/missing.js", "/assets/outside/secret.txt"} {
+		res, body := get(t, srv.URL+path)
+		if res.StatusCode != http.StatusNotFound || body != "not found\n" {
+			t.Errorf("%s: got %d %q, want 404", path, res.StatusCode, body)
+		}
+		for k, v := range section102 {
+			if got := res.Header.Get(k); got != v {
+				t.Errorf("%s: %s = %q, want %q", path, k, got, v)
+			}
+		}
 	}
 }
 

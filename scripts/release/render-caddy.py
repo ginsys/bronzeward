@@ -61,7 +61,13 @@ TAIL = """\
 \t\t# Whole files only, as the test host: a refused range would answer without these headers.
 \t\trequest_header -Range
 \t\troot * @ROOT@
-\t\ttry_files {path} /index.html
+\t\t# The application answers a path with no file, except under assets/: a page of another release
+\t\t# asking for a file this server does not hold gets 404, not HTML (client contracts §7 item 6.3).
+\t\t@app {
+\t\t\tnot path /assets/*
+\t\t\tnot file
+\t\t}
+\t\trewrite @app /index.html
 \t\tfile_server
 \t}
 }

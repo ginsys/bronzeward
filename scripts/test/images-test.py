@@ -115,6 +115,13 @@ def check_image(target, arch, config, files, directory, work):
                 relative = os.path.relpath(path, dist)
                 if files.get(f"srv/bronzeward/{relative}") != hosting.read(path):
                     failures.append(f"the console's {relative} is not the archive's")
+        # The previous release's notices ship exactly where its files do: those web-assets.txt does not list.
+        own = set(hosting.read(os.path.join(directory, "web-assets.txt")).decode().split())
+        carried = any(f"assets/{name}" not in own for name in os.listdir(os.path.join(dist, "assets")))
+        previous = "THIRD_PARTY_NOTICES.previous.txt"
+        want = hosting.read(os.path.join(directory, previous)) if carried else None
+        if files.get(previous) != want:
+            failures.append(f"/{previous} is {'not the archive' if carried else 'there with nothing carried'}")
         linked = modules(files.get(PROGRAMS[target], b""), work)
         added = got[len(notices) :]
         # A section is a rule, "path@version: file name", a blank line and that file's text.

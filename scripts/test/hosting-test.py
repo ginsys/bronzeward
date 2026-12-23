@@ -75,7 +75,6 @@ def check(base, web, expected):
         "/machines/m1/history": index,  # a client route: the application
         "/api/v1": index,  # not under /api/v1/
         "/livez/x": index,
-        "/assets/missing.js": index,
     }
     for path, body in pages.items():
         for extra in ({}, {"Range": "bytes=0-0"}):
@@ -88,6 +87,13 @@ def check(base, web, expected):
                     failures.append(f"{where}: {name} is {got.get(name)!r}, want {value!r}")
             if got.get(UPSTREAM_MARK):
                 failures.append(f"{where}: answered by the server, not the web files")
+    # A file of another release is missing, never the application (client contracts §7 item 6.3).
+    status, got, data = fetch(base, "/assets/missing.js")
+    if status != 404 or data == index:
+        failures.append(f"GET /assets/missing.js: {status}, {len(data)} bytes, not a 404")
+    for name, value in expected.items():
+        if got.get(name) != value:
+            failures.append(f"GET /assets/missing.js: {name} is {got.get(name)!r}, want {value!r}")
     for path in ("/livez", "/api/v1/server", "/api/v1/machines?limit=1"):
         status, got, _ = fetch(base, path)
         if got.get(UPSTREAM_MARK) != "server":

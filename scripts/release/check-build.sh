@@ -67,9 +67,22 @@ web=$dir/bronzeward-web_$v.tar.gz
 if [ -f "$web" ]; then
 	tar -xzf "$web" -C "$work"
 	w=$work/bronzeward-web_$v
-	for f in Caddyfile bronzeward-client.example.json LICENSE THIRD_PARTY_NOTICES.txt dist/index.html; do
+	for f in Caddyfile bronzeward-client.example.json LICENSE THIRD_PARTY_NOTICES.txt web-assets.txt dist/index.html dist/boot.js; do
 		[ -s "$w/$f" ] || fail "${web##*/} holds no $f"
 	done
+	# web-assets.txt lists this build's own files. Any other file under dist/assets is carried from
+	# the previous release (scripts/release/previous-assets.sh), and its notices come with it.
+	if [ -s "$w/web-assets.txt" ] && [ -d "$w/dist/assets" ]; then
+		own=$(LC_ALL=C sort "$w/web-assets.txt")
+		all=$(cd "$w/dist" && find assets -type f | LC_ALL=C sort)
+		[ -z "$(LC_ALL=C comm -23 <(echo "$own") <(echo "$all"))" ] || fail "${web##*/}: web-assets.txt lists a file that dist/ lacks"
+		previous=$w/THIRD_PARTY_NOTICES.previous.txt
+		if [ -n "$(LC_ALL=C comm -13 <(echo "$own") <(echo "$all"))" ]; then
+			[ -s "$previous" ] || fail "${web##*/} carries a previous release's files without THIRD_PARTY_NOTICES.previous.txt"
+		else
+			[ ! -e "$previous" ] || fail "${web##*/} holds THIRD_PARTY_NOTICES.previous.txt and no previous release's file"
+		fi
+	fi
 	cmp -s "$w/headers.json" web/headers.json || fail "${web##*/}: headers.json is not web/headers.json"
 	# The version as a whole string literal; the minifier may quote it with any of the three.
 	re=${BW_VERSION//./\\.}
