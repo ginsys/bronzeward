@@ -114,7 +114,7 @@ describe("the identity to revoke is chosen by name", () => {
         [`Mia, subject s-me at ${ISS} (you)`, false],
         [`Odd, subject s-é at ${ISS} (revoke on the command line)`, true],
       ]],
-      ["Service identities", [[`ci, responsible Ada, subject s-ada at ${ISS}`, false]]],
+      ["Service identities", [[`"ci", responsible Ada, subject s-ada at ${ISS}`, false]]],
     ]);
     expect(box.textContent).toContain("bronzewardctl identity revoke");
     expect(box.textContent).toContain("reading alone gives a person no record");
@@ -141,7 +141,18 @@ describe("the identity to revoke is chosen by name", () => {
     await choose(UNNAMED);
     expect(line()!.textContent).toBe(`Revokes the person with subject s-none at ${ISS}. A revocation is permanent.`);
     await choose(CI);
-    expect(line()!.textContent).toBe(`Revokes the service identity ci, responsible: the person with subject s-ada at ${ISS}, shown as "Ada". A revocation is permanent.`);
+    expect(line()!.textContent).toBe(`Revokes the service identity "ci", responsible: the person with subject s-ada at ${ISS}, shown as "Ada". A revocation is permanent.`);
+  });
+
+  test("a service name cannot read as part of the responsible person", async () => {
+    const and = ", responsible: the person with subject ";
+    items = [person(ADA, `a${and}b`, null), person(OTHER_ADA, "b", null), service(CI, "s", ADA), service(ODD, `s${and}a`, OTHER_ADA)];
+    await mount();
+    await choose(CI);
+    const first = line()!.textContent;
+    await choose(ODD);
+    expect(line()!.textContent).not.toBe(first);
+    expect(new Set(options().map((o) => o.textContent)).size).toBe(4);
   });
 
   test("a display name that imitates another entry's text, or reorders it, cannot make the line name another", async () => {
@@ -170,13 +181,13 @@ describe("the identity to revoke is chosen by name", () => {
     items = [service(CI, `${long}a`, ADA), service(ODD, `${long}b`, ADA), person(ADA, "a b", "Ada"), person(OTHER_ADA, "a  b", "Ada")];
     await mount();
     const texts = options().map((o) => o.textContent!);
-    expect(texts.filter((t) => t.startsWith(`${long}a,`) || t.startsWith(`${long}b,`))).toHaveLength(2);
+    expect(texts.filter((t) => t.startsWith(`"${long}a",`) || t.startsWith(`"${long}b",`))).toHaveLength(2);
     // A browser collapses ordinary spaces in an option, never a no-break space.
     expect(texts.filter((t) => t.startsWith("Ada, ")).map((t) => t.replace(/[\t\n\f\r ]+/g, " ")).sort()).toEqual([
       `Ada, subject a\u00a0b at ${ISS}`, `Ada, subject a\u00a0\u00a0b at ${ISS}`,
     ]);
     await choose(CI);
-    expect(line()!.textContent).toContain(`the service identity ${long}a, responsible`);
+    expect(line()!.textContent).toContain(`the service identity "${long}a", responsible`);
     await choose(OTHER_ADA);
     expect(line()!.textContent).toContain(`subject a  b at ${ISS}`);
   });

@@ -942,20 +942,21 @@ is headed "Dependency".
   list offers none of them (section 5.15).
 - **Revoke identity** chooses the identity from a list read from `GET /identities`, people and service identities apart,
   each sorted by what is shown. A person's entry reads "<display name>, subject <subject> at <issuer>", without a display
-  name "an operator with no name on record, subject <subject> at <issuer>"; a service identity's its name, then
-  "responsible <person>"; the signed-in person's own says "(you)". A revoked identity is listed, marked "already
+  name "an operator with no name on record, subject <subject> at <issuer>"; a service identity's its name, quoted,
+  then "responsible <person>"; the signed-in person's own says "(you)". A revoked identity is listed, marked "already
   revoked", and cannot be chosen. Neither can one whose subject, issuer or service name is not printable ASCII or has a
-  space at either edge: the page names the command line for it.
+  space at either edge, or whose service name holds `"`: the page names the command line for it.
 - **The line above the button** gives the fixed values first and the display name last, quoted, in an element of its own,
   so that a display name, which its owner chooses, cannot make the line name another: "Revokes the person with subject
   <subject> at <issuer>, shown as "<display name>". A revocation is permanent.", without a display name ending at the
-  issuer. For a service identity: "Revokes the service identity <name>, responsible: <person>. A revocation is
+  issuer. For a service identity: "Revokes the service identity "<name>", responsible: <person>. A revocation is
   permanent.", the responsible person worded under the same rule. One press, nothing typed back.
 - **A display name**, in the list and in the line, cannot close its quotation, break the line or pad it: every control
   and format character (Unicode categories Cc and Cf) and line or paragraph separator is shown as a visible mark, every
   quotation mark as `'`, and a run of spaces as one; accents and other letters stay.
-- **What names a target** (subject, issuer, service name) is shown whole, however long, and keeps its spaces, in the
-  list too.
+- **What names a target** (subject, issuer, service name) in an entry that can be chosen is never cut by the page and
+  keeps its spaces, in the list too. The browser can cut off a list entry wider than the window; the line above the
+  button shows it whole.
 - Issuer and Subject stay beside the list for a person with no record: reading alone gives none
   ([persistence and API §10](../spec/persistence-api.md#10-authentication-and-authorization)); the form says so. On a
   server below API revision 50 the list is not offered.
