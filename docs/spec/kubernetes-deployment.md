@@ -980,8 +980,7 @@ then initialise, unseal and set it up. The deployment recovers on its own, with 
 command, and the test records what each object reports while it waits, as in §7.
 
 1. Build and publish the `bronzeward` and `bronzeward-web` images in the release, each with `LICENSE` and the
-   notices, the web image with the TLS configuration and certificate reload. Waits on the licence change
-   landing and on the owner's one-time release setup.
+   notices, the web image with the TLS configuration and certificate reload.
 2. Add the `deploy/kubernetes/` manifests, the included database and OpenBao, the setup script and Job, with a
    CI check that each directory builds and validates, and tests of a stopped-half-way setup and of the setup by
    hand. Unsealing by hand first, then `static`; with `static`, test restart and restore with the key and

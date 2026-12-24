@@ -39,7 +39,8 @@ tag=$("$here/previous-tag.sh")
 # A released migration is in operators' databases by its checksum (§11 rule 6), so a changed one
 # stops a dry run too. Before the count, so that the removal of every one still names the file.
 if [ -n "$tag" ]; then
-	files=$(git ls-tree -r --name-only "$tag" -- internal/migrate/migrations/)
+	# -z: the names as they are, where a listing by lines quotes some of them.
+	files=$(git ls-tree -r -z --name-only "$tag" -- internal/migrate/migrations/ | tr '\0' '\n')
 	while IFS= read -r file; do
 		[[ $file == *.sql ]] || continue
 		git show "$tag:$file" | cmp -s - "$file" ||
