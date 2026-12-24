@@ -36,7 +36,7 @@ adds after the PoC (§7.7, §7.8). Its PoC limits (one instance, manual unsealin
 
 ## 1. What you get
 
-**Not tested as an install.** The images and the signed artifact are published and can be read without a
+**Not run on a real cluster.** The images and the signed artifact are published and can be read without a
 login. An install from the published artifact on a throwaway cluster is being tested
 ([ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612)); nobody has run it on a real
 cluster. The licence is Apache-2.0

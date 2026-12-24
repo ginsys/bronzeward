@@ -8,18 +8,14 @@ is in the [parameters](kubernetes-parameters.md). Without Flux, use
 
 ## What works today
 
-**You cannot install Bronzeward this way yet.** The template is in the repository and its rendering is
-tested. One run on a throwaway cluster installed it with an included database and OpenBao, from locally built
-images and with no signature check
-([record](../../design/research/20261224-slow-openbao-initialisation.md)). Upgrade, rollback, removal, the route
-and the signed artifact are not tested
-([ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612)), and two parts are missing:
+**Nobody has run this on a real cluster.** The images and the signed artifact are published and can be
+read without a login. An install from the published artifact on a throwaway cluster is being tested
+([ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612)).
 
-- No release publishes container images
-  ([ginsys/bronzeward#1609](https://github.com/ginsys/bronzeward/issues/1609)).
-- No `oci://` artifact for the objects below to pull has been published. The release workflow builds,
-  publishes and signs it, and no release has been made yet
-  ([ginsys/bronzeward#1611](https://github.com/ginsys/bronzeward/issues/1611)).
+The template's rendering is tested. One run on a throwaway cluster installed it with an included database and
+OpenBao, from locally built images and with no signature check
+([record](../../design/research/20261224-slow-openbao-initialisation.md)). Upgrade, rollback, removal, the route
+and the signed artifact are not tested.
 
 The file `deploy/kubernetes/install/resourceset.yaml` is a template. A release fills in its version, image
 digests, OpenBao script and policies with `scripts/release/fill-resourceset.py`. Applied unfilled, it
@@ -63,8 +59,8 @@ authority goes into `caBundleSecret`: the deployment always gives the driver a r
 
 ## The three objects you write
 
-No release has been made yet, and no artifact has been published. The release workflow
-publishes and signs it, and its `verify` block accepts that workflow on `main` only.
+The release workflow publishes and signs the artifact of each release, and the `verify` block
+below accepts that workflow on `main` only.
 
 ```yaml
 apiVersion: source.toolkit.fluxcd.io/v1
