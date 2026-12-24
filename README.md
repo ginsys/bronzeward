@@ -37,4 +37,4 @@ You work in a web console or with the `bronzewardctl` command. People sign in th
 
 Licensed under [Apache 2.0](LICENSE).
 
-Working on Bronzeward: [Contributing](CONTRIBUTING.md), [Architecture](ARCHITECTURE.md), [specification index](docs/spec/README.md).
+Sending a change from outside? Read [Before you open a pull request](CONTRIBUTING.md#before-you-open-a-pull-request) first. Working on Bronzeward: [Contributing](CONTRIBUTING.md), [Architecture](ARCHITECTURE.md), [specification index](docs/spec/README.md).

@@ -1,3 +1,7 @@
+- Issue: #
+- Tests I ran, and the result:
+- AI tools used, and what I checked myself (write "none" if none):
+
 ## Problem
 
 <!-- What is wrong or missing, and which issue owns it (link it). -->
