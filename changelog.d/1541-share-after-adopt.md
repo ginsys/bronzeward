@@ -1,2 +1,0 @@
-Added
-- After adopting, the cluster page's next step is now "Split what you imported into shared parts", which opens the page of settings machines share; "Create draft" stays the second choice. The page shows what is common to all machines, to control planes and to workers, and a read-only "What stays on each machine"; the release page has "Check every machine", which checks each machine of the release against its applied configuration and shows a table. Refs ginsys/bronzeward#1541.

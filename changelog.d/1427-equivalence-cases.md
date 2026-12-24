@@ -1,2 +1,0 @@
-Fixed
-- The equivalence check says that a key is touched, not that a side does not compose, for a fragment that writes a key's field and also holds a whole-number float such as `1.0`; and it compares a fragment that writes beside a key where a key that is not a string, such as an unquoted `true` or a number, stands next to it, instead of answering that it touches the key. It also reads less: it no longer selects an import base's text or the live shared heads that its answer does not use. Fixes ginsys/bronzeward#1427.

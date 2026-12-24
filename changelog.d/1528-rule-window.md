@@ -1,2 +1,0 @@
-Added
-- A standing approval rule for an apply can carry a daily window, a start and an end time of day in a named time zone (API revision 46): the plans the rule approves are committed only inside the window (a plan committed inside it is sent at once, even after the window closes), a plan for which no window opens before it expires reads `closed` and is never committed, and a rule without a window still sends at once. The rule, the plan and the position carry the window. Refs ginsys/bronzeward#1528.

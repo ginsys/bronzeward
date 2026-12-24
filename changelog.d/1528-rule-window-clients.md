@@ -1,2 +1,0 @@
-Added
-- `bronzewardctl rule create` takes `--window-from`, `--window-until` and `--window-zone`, and the Write a rule page offers a daily window for an apply rule: the plans the rule approves are committed only inside it (a plan committed inside it is sent at once, even after the window closes). `rule list` and `rule show` and the rules pages show the window, and the plan page and `plan show` say when a plan a windowed rule approved will be committed and that nobody starts it. Refs ginsys/bronzeward#1528.
