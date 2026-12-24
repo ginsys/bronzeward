@@ -64,8 +64,13 @@ check_tests() {
 	done
 	# Anywhere on the line: output without a final newline puts a skip behind its own text.
 	skipped=$(sed -nE 's/.*--- SKIP: ([^ ]+) .*/\1/p' "$log")
-	if unlisted=$(grep -vE "$allowed" <<<"$skipped" | grep .); then
-		echo "::error::skipped and not in the list: ${unlisted//$'\n'/ }" >&2
+	unlisted=
+	# A pattern that does not compile matches nothing, so every skip stays unlisted.
+	while IFS= read -r name; do
+		[ -z "$name" ] || [[ $name =~ $allowed ]] || unlisted="$unlisted $name"
+	done <<<"$skipped"
+	if [ -n "$unlisted" ]; then
+		echo "::error::skipped and not in the list:$unlisted" >&2
 		return 1
 	fi
 	echo "passed: $(grep -cE -- '^ *--- PASS: ' "$log"); skipped, as listed: ${skipped//$'\n'/ }"
