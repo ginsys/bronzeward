@@ -147,6 +147,12 @@ mv "$work/renamed/internal/migrate/migrations/0001_schema.sql" "$work/renamed/in
 commit "$work/renamed"
 expect 1 "a renamed released migration" renamed
 says "the refusal names the old name" "internal/migrate/migrations/0001_schema.sql differs from v0.1.0-alpha.1"
+repo only
+released only v0.1.0-alpha.1
+rm "$work/only/internal/migrate/migrations/0001_schema.sql"
+commit "$work/only"
+expect 1 "the only released migration removed" only
+says "the refusal names the only file" "internal/migrate/migrations/0001_schema.sql differs from v0.1.0-alpha.1"
 
 # Both clients stay within the revision the previous release serves.
 repo cli

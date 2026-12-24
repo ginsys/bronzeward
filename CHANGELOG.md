@@ -311,14 +311,12 @@ reference Caddy configuration.
   policy; an existing token without it is logged `denied` and works until it expires.
   Fixes ginsys/bronzeward#1603.
 - A Flux Operator ResourceSet template that installs Bronzeward, with an optional database and OpenBao
-  and an optional route, from parameters. It is not published yet and was not run on a cluster.
-  Refs ginsys/bronzeward#1606.
+  and an optional route, from parameters. Refs ginsys/bronzeward#1606.
 - A release builds two container images, `bronzeward` (the server) and `bronzeward-web` (Caddy and
   the web interface, which serves a renewed certificate without a restart), for linux/amd64 and
   linux/arm64, and lists them by digest in `images.txt`. Fixes ginsys/bronzeward#1609.
 - Kubernetes manifests in `deploy/kubernetes/`, with an optional CloudNativePG database and an optional
-  OpenBao that is unsealed by hand, its setup script and Job, and an operator page. Bronzeward's own images
-  are not published yet. Refs ginsys/bronzeward#1610.
+  OpenBao that is unsealed by hand, its setup script and Job, and an operator page. Refs ginsys/bronzeward#1610.
 - The included OpenBao can unlock itself after a restart with a key in a Secret
   (`deploy/kubernetes/options/openbao-static-seal`), with restart and snapshot restore tested. The web
   container no longer asks for an added capability. Refs ginsys/bronzeward#1610.
