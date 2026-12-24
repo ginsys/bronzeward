@@ -43,9 +43,9 @@ build() {
 	ln -s ../bronzeward-interrupt "$3/interrupt/bronzeward"
 }
 
-# The command line tests a run of two releases may skip: TestPackaged* need release archives (the
-# packaged-cli job runs them), TestLoginIdentityProvider a real identity provider (the idp job).
-allowed_skips='^(TestPackaged[^/]*|TestLoginIdentityProvider)(/|$)'
+# The command line tests a run of two releases may skip: TestPackagedVersion needs release archives
+# (the packaged-cli job runs it), TestLoginIdentityProvider a real identity provider (the idp job).
+allowed_skips='^(TestPackagedVersion|TestLoginIdentityProvider)(/|$)'
 # On a host without gnome-keyring these skip too. The CI job requires the keyring
 # (BW_REQUIRE_KEYRING=1), and there they are not allowed to.
 keyring_skips='^TestLogin/(no_secret_service|activatable_secret_service|system_credential_store)(/|$)'
