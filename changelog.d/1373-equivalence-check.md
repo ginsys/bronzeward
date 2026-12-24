@@ -1,2 +1,0 @@
-Added
-- A check that says whether a published release composes the same configuration as the one applied to a machine, without opening any secret: `POST /releases/{id}/machines/{m}/equivalence-checks` (API revision 34), `bronzewardctl release compare` and a button on the console's review page. It answers same, not the same with where they differ, or cannot tell with the reason, and same is about the texts and never about what the machine receives. Fixes ginsys/bronzeward#1373.

@@ -1,2 +1,0 @@
-Changed
-- The web console's plan page no longer tells a warden to read a change that cannot be shown: it says nothing is left to read and that a warden decides whether to approve the plan without the change, or cancels it. The cluster page and the Clusters list keep each machine's state, count and endpoint when the drafts or the releases could not be read, and say which read failed instead of naming a step. Refs ginsys/bronzeward#1352.

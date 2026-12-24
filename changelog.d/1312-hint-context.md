@@ -1,2 +1,0 @@
-Fixed
-- Every command that `bronzewardctl` prints for you to run next names the context the run used (`bronzewardctl --context <name> ...`), so it reaches the same server when the current context has changed since. The command fields of `-o json` and `-o yaml` output carry `--context` too. A composite run (`drift adopt`, `cluster onboard`) now stays on the context it started with, also when the current context changes while it runs. Refs ginsys/bronzeward#1312.
