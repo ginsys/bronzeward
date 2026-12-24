@@ -22,7 +22,9 @@ import (
 )
 
 type Config struct {
-	Listen    string    `yaml:"listen"`
+	Listen string `yaml:"listen"`
+	// Health is the probes' own listener (persistence-api.md §9.5): optional, none when absent.
+	Health    *Health   `yaml:"health"`
 	Database  Database  `yaml:"database"`
 	Auth      Auth      `yaml:"auth"`
 	Execution Execution `yaml:"execution"`
@@ -38,6 +40,12 @@ type Config struct {
 	Handouts *Handouts `yaml:"handouts"`
 	// Ingestion is required with Provider and refused without it: ingestion is what uses it.
 	Ingestion *Ingestion `yaml:"ingestion"`
+}
+
+// Health is the probes' listener. A block that is present names its address, whose host may be
+// empty.
+type Health struct {
+	Listen string `yaml:"listen"`
 }
 
 // Ingestion is the staging claims' timers (compilation.md §3.2, §3.5), which publish jobs use too
@@ -353,6 +361,11 @@ func Load(r io.Reader) (Config, error) {
 	}
 	if c.Listen == "" {
 		return Config{}, errors.New("config: listen is required")
+	}
+	if c.Health != nil {
+		if _, port, err := net.SplitHostPort(c.Health.Listen); err != nil || port == "" {
+			return Config{}, errors.New("config: health.listen must be host:port")
+		}
 	}
 	if c.Database.DSN == "" {
 		return Config{}, errors.New("config: database.dsn is required")

@@ -10,16 +10,13 @@ is in the [parameters](kubernetes-parameters.md). Without Flux, use
 
 **You cannot install Bronzeward this way yet.** The template is in the repository and its rendering is
 tested, but nothing on this page was run on a cluster
-([ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612)), and three parts are missing:
+([ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612)), and two parts are missing:
 
 - No release publishes container images
   ([ginsys/bronzeward#1609](https://github.com/ginsys/bronzeward/issues/1609)).
 - No `oci://` artifact for the objects below to pull has been published. The release workflow builds,
   publishes and signs it, and no release has been made yet
   ([ginsys/bronzeward#1611](https://github.com/ginsys/bronzeward/issues/1611)).
-- Bronzeward has no health listener
-  ([ginsys/bronzeward#1597](https://github.com/ginsys/bronzeward/issues/1597)). The Deployment's probes
-  fail, so Kubernetes restarts the server container and the pod does not become ready.
 
 The file `deploy/kubernetes/install/resourceset.yaml` is a template. A release fills in its version, image
 digests, OpenBao script and policies with `scripts/release/fill-resourceset.py`. Applied unfilled, it

@@ -677,7 +677,7 @@ func everyParameter(t *testing.T) {
 		t.Errorf("ingestWaitSeconds %v", got)
 	}
 	for field, want := range map[string]any{
-		"listen": "127.0.0.1:8080", "auth.oidc.groupsClaim": "roles", "auth.oidc.displayClaim": "name",
+		"listen": "127.0.0.1:8080", "health.listen": ":8082", "auth.oidc.groupsClaim": "roles", "auth.oidc.displayClaim": "name",
 		"auth.oidc.maxTokenLifetime": "10m", "execution.maxTransportDeadline": "4m", "execution.settleFloor": "45s",
 		"execution.driftInterval": "9m", "execution.planDefaults.expiry": "12h",
 		"execution.planDefaults.maxObservationAge": "3m", "execution.planDefaults.checkValidity": "6m",
