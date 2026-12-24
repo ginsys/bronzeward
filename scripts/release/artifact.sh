@@ -31,11 +31,12 @@ die() {
 	exit 1
 }
 
-# error_code <file>: the registry's error code in a response body.
+# error_code <file>: the registry's error codes in a response body, all of them, so that a second
+# one is never dropped.
 error_code() {
 	python3 -I -c 'import json, sys
 try:
-    print(json.load(open(sys.argv[1]))["errors"][0]["code"])
+    print(",".join(e["code"] for e in json.load(open(sys.argv[1]))["errors"]))
 except Exception:
     print("no error code")' "$1"
 }
@@ -49,6 +50,8 @@ tag_state() {
 	if [ "$host" = "$local_registry" ]; then
 		scheme=http
 	else
+		# The workflow token goes to ghcr.io and nowhere else.
+		[ "$host" = ghcr.io ] || die "no credential for $host"
 		: "${GITHUB_ACTOR:?}" "${GH_TOKEN:?}"
 		status=$(printf 'user = "%s:%s"\n' "$GITHUB_ACTOR" "$GH_TOKEN" |
 			curl -sS --config - -o "$tmp/body" -w '%{http_code}' \
@@ -65,7 +68,7 @@ print("Authorization: Bearer " + json.load(open(sys.argv[1]))["token"])' "$tmp/b
 		"$scheme://$host/v2/$repo/manifests/$tag") || die "no answer from $host"
 	case $status in
 	200)
-		digest=$(tr -d '\r' <"$tmp/headers" | sed -n 's/^[Dd]ocker-[Cc]ontent-[Dd]igest: *//p')
+		digest=$(tr -d '\r' <"$tmp/headers" | sed -n 's/^docker-content-digest: *//Ip')
 		[[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || die "$1 answered without a digest"
 		echo "$digest"
 		;;
@@ -152,7 +155,7 @@ chmod -R u=rwX,go=rX "$stage"
 start_registry
 
 if [ "${ARTIFACT_PUBLISH:-}" = 1 ]; then
-	# The page is read first: a release that could not verify its signature publishes nothing.
+	# The page is read before anything is pushed: with no patterns to verify with, nothing is.
 	identity=$(python3 -I scripts/release/page-identity.py "$page")
 	publish "$stage" "$published"
 	cosign sign --yes "$published@$digest"
