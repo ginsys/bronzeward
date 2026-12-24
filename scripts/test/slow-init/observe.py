@@ -256,13 +256,15 @@ def audit(declared, before, after, paths):
         if not t0 <= t <= t1 or (e["verb"] == "create" and ref.get("name") in (before, after)):
             continue
         where = (ref.get("namespace", ""), ref.get("resource", ""), sub)
-        ok = any(
-            (d["ns"], d["resource"], d["subresource"]) == where
-            and ref.get("name", "") in ("", d["name"])
-            and d["start"] - 3 <= t <= d["end"] + 3
-            for d in allowed
+        match = next(
+            (d for d in allowed if (d["ns"], d["resource"], d["subresource"]) == where and ref.get("name", "") in ("", d["name"]) and d["start"] - 3 <= t <= d["end"] + 3),
+            None,
         )
-        status = status if ok else 1
+        ok = match is not None
+        if ok:
+            allowed.remove(match)  # one declaration is one write
+        else:
+            status = 1
         print(f"{'declared' if ok else 'UNDECLARED'}\t{t:.0f}\t{e['verb']}\t{'/'.join(where)}\t{ref.get('name', '')}\t{e.get('userAgent', '')[:60]}")
     return status
 
