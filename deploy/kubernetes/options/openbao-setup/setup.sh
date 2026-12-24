@@ -40,9 +40,11 @@ boolean() { # <name> <value>
 # same status, so only the text tells them apart: any other answer ends the script.
 present() { # <bao arguments>...: 0 it is there, 1 it is not
   answer=$(bao "$@" 2>&1) && return 0
+  # The whole answer, or the one error of a 400: a failure may quote these words.
   case $answer in
-  *'Namespace not found'* | *'No value found at'* | *'No secret engine mount at'* | \
-    *'No auth engine at'* | *'No policy named'*) return 1 ;;
+  'Namespace not found' | 'No value found at '* | 'No policy named: '*) return 1 ;;
+  *'Code: 400. Errors:'*'* No secret engine mount at '*) return 1 ;;
+  *'Code: 400. Errors:'*'* No auth engine at '*) return 1 ;;
   esac
   die "could not read (bao $*): $answer"
 }
