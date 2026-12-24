@@ -56,6 +56,10 @@ printf 'Added\n- b\n' >changelog.d/2-b.md
 head=$(commit "$base")
 expect "one new fragment" true "$base" "$head"
 
+printf 'Added\n- c\n' >changelog.d/5-café.md
+head=$(commit "$base")
+expect "a fragment whose name git would quote" true "$base" "$head"
+
 printf 'v0.1.0-alpha.2\n' >VERSION
 printf 'more\n' >>other.txt
 head=$(commit "$base")
