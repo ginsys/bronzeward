@@ -113,6 +113,10 @@ probe case k8s-1.37.0 ok materialized=c78fa6e446e7e328d092c764a77ccd79baba7a9ad0
 probe case k8s-1.37.0 kubernetes="v1.37.0"
 probe case k8s-1.38.0 ok materialized=40cdb90212f8c517b7b4946eaa5bb5f7d0a77f6dd18cbb3f5044ea77db4d53d8 redacted=cfff762be74083120f043298b3c1478e9f088248d04e323685d9e3c1d73162f3 formonly=true hostname=none:""
 probe case k8s-1.38.0 kubernetes="compile: refused (kubernetes): the Kubernetes version is outside the contract's supported window"
+probe case input-control-allowed-role-v1alpha1 ok materialized=a2ac36c6d6e76de0a0f796a3cb2fd565851021dcaa991fa0668ae5867251cab0 redacted=b2b40d3cb0714ce6547cf159658ddd70cb72f32ccd5535543bdbd2d91af66921 formonly=false hostname=none:""
+probe case input-control-allowed-role-v1alpha1 kubernetes="v1.36.2"
+probe case input-control-allowed-role ok materialized=477e2f0cafeb7d4e3e970764fe2e336626c06754052e5335db34bfcb37c42eac redacted=7df3cd47e26d6604b773f33c8dd00300fbfd11ca41369a3e51487e167c0e672f formonly=false hostname=none:""
+probe case input-control-allowed-role kubernetes="v1.36.2"
 probe case input-control-clean ok materialized=546985f90929cd9ad861e24506ae87a402da5d575f576eb151cca1fb40ad4d8a redacted=88249ebf0dbe2a5cacdf91ccdb577351a33d8da37b89538e6c9e3b52ce764d0d formonly=false hostname=none:""
 probe case input-control-clean kubernetes="v1.36.2"
 probe case input-control-volume-readonly-ro ok materialized=572965949db1ff7a32951e29032ac310d2a99a1d3fdc184191291246e8f7605e redacted=6a2fadcfa4bee19f63737a897fd6c97596c888b6b2a3cf75f7b70b7de2ed1eb1 formonly=false hostname=none:""
@@ -145,6 +149,8 @@ probe case input-tight-volume-name-twice ok materialized=063b36e83944e27e7cbe6d0
 probe case input-tight-volume-name-twice kubernetes="v1.36.2"
 probe case input-tight-volume-percentage-nan ok materialized=cdb1445690fd4bbd8828fb93fc394bcfd40f28dab72663ad2d8f423e1c8d239a redacted=de1dfedd68eb9976e13beb07827cc7feea4743af60f955d8b850f61b8c37918b formonly=false hostname=none:""
 probe case input-tight-volume-percentage-nan kubernetes="v1.36.2"
+probe case input-wide-allowed-role-v1alpha1 refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* v1alpha1.Config: 1 error occurred:\n\t* invalid role \"os:content-library:reader\" in allowed roles for Kubernetes Talos API Access\n\n\n\n"
+probe case input-wide-allowed-role refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* KubeTalosAPIAccessConfig: invalid role \"os:content-library:reader\" in .allowedRoles\n\n"
 probe case input-wide-container-uid refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
 probe case input-wide-external-nfs refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
 probe case input-wide-grow refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* UserVolumeConfig/data: min size, max size and grow are not supported\n\n"
@@ -156,8 +162,8 @@ probe case input-wide-selector-link-mac-vlan refused stage=compile rule=invalid 
 probe case input-wide-selector-link-vxlan refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* LinkAliasConfig/net0: link selector is invalid: ERROR: <input>:1:4: undefined field 'vxlan'\n | has(link.vxlan)\n | ...^\n\n"
 probe case input-wide-selector-system-disk refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* ExistingVolumeConfig/data: volume selector is invalid: ERROR: <input>:1:1: undeclared reference to 'system_disk' (in container '')\n | system_disk\n | ^\n\n"
 probe case input-wide-tmpfs refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* UserVolumeConfig/cache: unsupported volume type \"tmpfs\"\n\n"
-probe cases=94
-ok  	github.com/ginsys/bronzeward/internal/compile	29.393s
+probe cases=98
+ok  	github.com/ginsys/bronzeward/internal/compile	16.955s
 == run out-a2: build a, contract v1.14
 probe gen v114-controlplane commented=5fa3c42c7be6d40fd76816676f678869d5f33a0f57c7360a3b705d7f5a765724 bare=86803d78b1efbdc2b94e6277b940dc4517aba173d7a47995e909d3b753f8e539
 probe gen v114-controlplane kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,SecurityProfileConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig,KubeAggregatorCAConfig,KubeAdmissionControlConfig,KubeAuditPolicyConfig,KubeAuthenticationConfig,KubeAuthorizerConfig,KubeAuthorizerConfig,KubeEtcdEncryptionConfig,KubeServiceAccountConfig,KubeAPIServerConfig,KubeControllerManagerConfig,KubeSchedulerConfig,KubeProxyConfig,KubeFlannelCNIConfig,KubeCoreDNSConfig
@@ -262,6 +268,10 @@ probe case k8s-1.37.0 ok materialized=c78fa6e446e7e328d092c764a77ccd79baba7a9ad0
 probe case k8s-1.37.0 kubernetes="v1.37.0"
 probe case k8s-1.38.0 ok materialized=40cdb90212f8c517b7b4946eaa5bb5f7d0a77f6dd18cbb3f5044ea77db4d53d8 redacted=cfff762be74083120f043298b3c1478e9f088248d04e323685d9e3c1d73162f3 formonly=true hostname=none:""
 probe case k8s-1.38.0 kubernetes="compile: refused (kubernetes): the Kubernetes version is outside the contract's supported window"
+probe case input-control-allowed-role-v1alpha1 ok materialized=a2ac36c6d6e76de0a0f796a3cb2fd565851021dcaa991fa0668ae5867251cab0 redacted=b2b40d3cb0714ce6547cf159658ddd70cb72f32ccd5535543bdbd2d91af66921 formonly=false hostname=none:""
+probe case input-control-allowed-role-v1alpha1 kubernetes="v1.36.2"
+probe case input-control-allowed-role ok materialized=477e2f0cafeb7d4e3e970764fe2e336626c06754052e5335db34bfcb37c42eac redacted=7df3cd47e26d6604b773f33c8dd00300fbfd11ca41369a3e51487e167c0e672f formonly=false hostname=none:""
+probe case input-control-allowed-role kubernetes="v1.36.2"
 probe case input-control-clean ok materialized=546985f90929cd9ad861e24506ae87a402da5d575f576eb151cca1fb40ad4d8a redacted=88249ebf0dbe2a5cacdf91ccdb577351a33d8da37b89538e6c9e3b52ce764d0d formonly=false hostname=none:""
 probe case input-control-clean kubernetes="v1.36.2"
 probe case input-control-volume-readonly-ro ok materialized=572965949db1ff7a32951e29032ac310d2a99a1d3fdc184191291246e8f7605e redacted=6a2fadcfa4bee19f63737a897fd6c97596c888b6b2a3cf75f7b70b7de2ed1eb1 formonly=false hostname=none:""
@@ -294,6 +304,8 @@ probe case input-tight-volume-name-twice ok materialized=063b36e83944e27e7cbe6d0
 probe case input-tight-volume-name-twice kubernetes="v1.36.2"
 probe case input-tight-volume-percentage-nan ok materialized=cdb1445690fd4bbd8828fb93fc394bcfd40f28dab72663ad2d8f423e1c8d239a redacted=de1dfedd68eb9976e13beb07827cc7feea4743af60f955d8b850f61b8c37918b formonly=false hostname=none:""
 probe case input-tight-volume-percentage-nan kubernetes="v1.36.2"
+probe case input-wide-allowed-role-v1alpha1 refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* v1alpha1.Config: 1 error occurred:\n\t* invalid role \"os:content-library:reader\" in allowed roles for Kubernetes Talos API Access\n\n\n\n"
+probe case input-wide-allowed-role refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* KubeTalosAPIAccessConfig: invalid role \"os:content-library:reader\" in .allowedRoles\n\n"
 probe case input-wide-container-uid refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
 probe case input-wide-external-nfs refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
 probe case input-wide-grow refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* UserVolumeConfig/data: min size, max size and grow are not supported\n\n"
@@ -305,8 +317,8 @@ probe case input-wide-selector-link-mac-vlan refused stage=compile rule=invalid 
 probe case input-wide-selector-link-vxlan refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* LinkAliasConfig/net0: link selector is invalid: ERROR: <input>:1:4: undefined field 'vxlan'\n | has(link.vxlan)\n | ...^\n\n"
 probe case input-wide-selector-system-disk refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* ExistingVolumeConfig/data: volume selector is invalid: ERROR: <input>:1:1: undeclared reference to 'system_disk' (in container '')\n | system_disk\n | ^\n\n"
 probe case input-wide-tmpfs refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* UserVolumeConfig/cache: unsupported volume type \"tmpfs\"\n\n"
-probe cases=94
-ok  	github.com/ginsys/bronzeward/internal/compile	14.108s
+probe cases=98
+ok  	github.com/ginsys/bronzeward/internal/compile	16.798s
 == run out-b14: build b14, contract v1.14
 probe gen v114-controlplane commented=fcb5813e865e7e9d2f5f150279a56e38adf221cd22324533230110317008b9c2 bare=86803d78b1efbdc2b94e6277b940dc4517aba173d7a47995e909d3b753f8e539
 probe gen v114-controlplane kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,SecurityProfileConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig,KubeAggregatorCAConfig,KubeAdmissionControlConfig,KubeAuditPolicyConfig,KubeAuthenticationConfig,KubeAuthorizerConfig,KubeAuthorizerConfig,KubeEtcdEncryptionConfig,KubeServiceAccountConfig,KubeAPIServerConfig,KubeControllerManagerConfig,KubeSchedulerConfig,KubeProxyConfig,KubeFlannelCNIConfig,KubeCoreDNSConfig
@@ -412,6 +424,10 @@ probe case k8s-1.37.0 ok materialized=c78fa6e446e7e328d092c764a77ccd79baba7a9ad0
 probe case k8s-1.37.0 kubernetes="v1.37.0"
 probe case k8s-1.38.0 ok materialized=40cdb90212f8c517b7b4946eaa5bb5f7d0a77f6dd18cbb3f5044ea77db4d53d8 redacted=cfff762be74083120f043298b3c1478e9f088248d04e323685d9e3c1d73162f3 formonly=true hostname=none:""
 probe case k8s-1.38.0 kubernetes="compile: refused (kubernetes): the Kubernetes version is outside the contract's supported window"
+probe case input-control-allowed-role-v1alpha1 ok materialized=a2ac36c6d6e76de0a0f796a3cb2fd565851021dcaa991fa0668ae5867251cab0 redacted=b2b40d3cb0714ce6547cf159658ddd70cb72f32ccd5535543bdbd2d91af66921 formonly=false hostname=none:""
+probe case input-control-allowed-role-v1alpha1 kubernetes="v1.36.2"
+probe case input-control-allowed-role ok materialized=477e2f0cafeb7d4e3e970764fe2e336626c06754052e5335db34bfcb37c42eac redacted=7df3cd47e26d6604b773f33c8dd00300fbfd11ca41369a3e51487e167c0e672f formonly=false hostname=none:""
+probe case input-control-allowed-role kubernetes="v1.36.2"
 probe case input-control-clean ok materialized=546985f90929cd9ad861e24506ae87a402da5d575f576eb151cca1fb40ad4d8a redacted=88249ebf0dbe2a5cacdf91ccdb577351a33d8da37b89538e6c9e3b52ce764d0d formonly=false hostname=none:""
 probe case input-control-clean kubernetes="v1.36.2"
 probe case input-control-volume-readonly-ro ok materialized=572965949db1ff7a32951e29032ac310d2a99a1d3fdc184191291246e8f7605e redacted=6a2fadcfa4bee19f63737a897fd6c97596c888b6b2a3cf75f7b70b7de2ed1eb1 formonly=false hostname=none:""
@@ -430,6 +446,10 @@ probe case input-tight-service-mount-relative refused stage=compile rule=invalid
 probe case input-tight-service-name refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* ExtensionServiceConfig/bad name!: name \"bad name!\" is invalid\n\n"
 probe case input-tight-volume-name-twice refused stage=compile rule=rejected input="fragment[0]" paths=[] message="conflicting documents: UserVolumeConfig/data and ExternalVolumeConfig/data"
 probe case input-tight-volume-percentage-nan refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case input-wide-allowed-role-v1alpha1 ok materialized=f5f1e17a5998e260a218241c28640f2b97f5090c401ed32dc95fe25f097256e1 redacted=6437eded5a1789dbe56b7073b9aa2b8698f43259ef512a1196af2f7e169830a6 formonly=false hostname=none:""
+probe case input-wide-allowed-role-v1alpha1 kubernetes="v1.36.2"
+probe case input-wide-allowed-role ok materialized=49ee840489688328e3edaec24e122fdc10eead821ef02a6f80f5c99f57927236 redacted=33bf33945d785ec2143e7b9d1526685b25d553d5d49d78c104559aa395cd172f formonly=false hostname=none:""
+probe case input-wide-allowed-role kubernetes="v1.36.2"
 probe case input-wide-container-uid ok materialized=9f3c395fb9b52c144864e1fa0428f1439f1e4b023877529bd926bf2fbbf7304a redacted=34a295338c2acc99532d11cc0f7651aa9c9d0dc26f87580f3ee4b4d3fe3a76a3 formonly=false hostname=none:""
 probe case input-wide-container-uid kubernetes="v1.36.2"
 probe case input-wide-external-nfs refused stage=compile rule=contract-decode input="" paths=["doc[29]/mount/nfs"] message="a Talos v1.14 node cannot decode this configuration: unknown field in ExternalVolumeConfig at doc[29]/mount/nfs"
@@ -451,8 +471,8 @@ probe case input-wide-selector-system-disk ok materialized=061acec8d69bf4f79b2fc
 probe case input-wide-selector-system-disk kubernetes="v1.36.2"
 probe case input-wide-tmpfs ok materialized=3c5b4b266de22b13dadd362032df8e2817bd6d65ecdd3d0941a3eb17066a30f9 redacted=e0a9545d8f7c452a75f7bd862311d963032a069e5c9e861341ba4cbb2d76f2cd formonly=false hostname=none:""
 probe case input-wide-tmpfs kubernetes="v1.36.2"
-probe cases=94
-ok  	github.com/ginsys/bronzeward/internal/compile	9.232s
+probe cases=98
+ok  	github.com/ginsys/bronzeward/internal/compile	14.205s
 == run out-b15c14: build b15, contract v1.14
 probe gen v114-controlplane commented=fcb5813e865e7e9d2f5f150279a56e38adf221cd22324533230110317008b9c2 bare=86803d78b1efbdc2b94e6277b940dc4517aba173d7a47995e909d3b753f8e539
 probe gen v114-controlplane kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,SecurityProfileConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig,KubeAggregatorCAConfig,KubeAdmissionControlConfig,KubeAuditPolicyConfig,KubeAuthenticationConfig,KubeAuthorizerConfig,KubeAuthorizerConfig,KubeEtcdEncryptionConfig,KubeServiceAccountConfig,KubeAPIServerConfig,KubeControllerManagerConfig,KubeSchedulerConfig,KubeProxyConfig,KubeFlannelCNIConfig,KubeCoreDNSConfig
@@ -558,6 +578,10 @@ probe case k8s-1.37.0 ok materialized=c78fa6e446e7e328d092c764a77ccd79baba7a9ad0
 probe case k8s-1.37.0 kubernetes="v1.37.0"
 probe case k8s-1.38.0 ok materialized=40cdb90212f8c517b7b4946eaa5bb5f7d0a77f6dd18cbb3f5044ea77db4d53d8 redacted=cfff762be74083120f043298b3c1478e9f088248d04e323685d9e3c1d73162f3 formonly=true hostname=none:""
 probe case k8s-1.38.0 kubernetes="compile: refused (kubernetes): the Kubernetes version is outside the contract's supported window"
+probe case input-control-allowed-role-v1alpha1 ok materialized=a2ac36c6d6e76de0a0f796a3cb2fd565851021dcaa991fa0668ae5867251cab0 redacted=b2b40d3cb0714ce6547cf159658ddd70cb72f32ccd5535543bdbd2d91af66921 formonly=false hostname=none:""
+probe case input-control-allowed-role-v1alpha1 kubernetes="v1.36.2"
+probe case input-control-allowed-role ok materialized=477e2f0cafeb7d4e3e970764fe2e336626c06754052e5335db34bfcb37c42eac redacted=7df3cd47e26d6604b773f33c8dd00300fbfd11ca41369a3e51487e167c0e672f formonly=false hostname=none:""
+probe case input-control-allowed-role kubernetes="v1.36.2"
 probe case input-control-clean ok materialized=546985f90929cd9ad861e24506ae87a402da5d575f576eb151cca1fb40ad4d8a redacted=88249ebf0dbe2a5cacdf91ccdb577351a33d8da37b89538e6c9e3b52ce764d0d formonly=false hostname=none:""
 probe case input-control-clean kubernetes="v1.36.2"
 probe case input-control-volume-readonly-ro ok materialized=572965949db1ff7a32951e29032ac310d2a99a1d3fdc184191291246e8f7605e redacted=6a2fadcfa4bee19f63737a897fd6c97596c888b6b2a3cf75f7b70b7de2ed1eb1 formonly=false hostname=none:""
@@ -576,6 +600,10 @@ probe case input-tight-service-mount-relative refused stage=compile rule=invalid
 probe case input-tight-service-name refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* ExtensionServiceConfig/bad name!: name \"bad name!\" is invalid\n\n"
 probe case input-tight-volume-name-twice refused stage=compile rule=rejected input="fragment[0]" paths=[] message="conflicting documents: UserVolumeConfig/data and ExternalVolumeConfig/data"
 probe case input-tight-volume-percentage-nan refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case input-wide-allowed-role-v1alpha1 ok materialized=f5f1e17a5998e260a218241c28640f2b97f5090c401ed32dc95fe25f097256e1 redacted=6437eded5a1789dbe56b7073b9aa2b8698f43259ef512a1196af2f7e169830a6 formonly=false hostname=none:""
+probe case input-wide-allowed-role-v1alpha1 kubernetes="v1.36.2"
+probe case input-wide-allowed-role ok materialized=49ee840489688328e3edaec24e122fdc10eead821ef02a6f80f5c99f57927236 redacted=33bf33945d785ec2143e7b9d1526685b25d553d5d49d78c104559aa395cd172f formonly=false hostname=none:""
+probe case input-wide-allowed-role kubernetes="v1.36.2"
 probe case input-wide-container-uid ok materialized=9f3c395fb9b52c144864e1fa0428f1439f1e4b023877529bd926bf2fbbf7304a redacted=34a295338c2acc99532d11cc0f7651aa9c9d0dc26f87580f3ee4b4d3fe3a76a3 formonly=false hostname=none:""
 probe case input-wide-container-uid kubernetes="v1.36.2"
 probe case input-wide-external-nfs refused stage=compile rule=contract-decode input="" paths=["doc[29]/mount/nfs"] message="a Talos v1.14 node cannot decode this configuration: unknown field in ExternalVolumeConfig at doc[29]/mount/nfs"
@@ -597,8 +625,8 @@ probe case input-wide-selector-system-disk ok materialized=061acec8d69bf4f79b2fc
 probe case input-wide-selector-system-disk kubernetes="v1.36.2"
 probe case input-wide-tmpfs ok materialized=3c5b4b266de22b13dadd362032df8e2817bd6d65ecdd3d0941a3eb17066a30f9 redacted=e0a9545d8f7c452a75f7bd862311d963032a069e5c9e861341ba4cbb2d76f2cd formonly=false hostname=none:""
 probe case input-wide-tmpfs kubernetes="v1.36.2"
-probe cases=94
-ok  	github.com/ginsys/bronzeward/internal/compile	9.700s
+probe cases=98
+ok  	github.com/ginsys/bronzeward/internal/compile	12.993s
 == run out-b15c15: build b15, contract v1.15
 probe gen v114-controlplane commented=fcb5813e865e7e9d2f5f150279a56e38adf221cd22324533230110317008b9c2 bare=86803d78b1efbdc2b94e6277b940dc4517aba173d7a47995e909d3b753f8e539
 probe gen v114-controlplane kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,SecurityProfileConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig,KubeAggregatorCAConfig,KubeAdmissionControlConfig,KubeAuditPolicyConfig,KubeAuthenticationConfig,KubeAuthorizerConfig,KubeAuthorizerConfig,KubeEtcdEncryptionConfig,KubeServiceAccountConfig,KubeAPIServerConfig,KubeControllerManagerConfig,KubeSchedulerConfig,KubeProxyConfig,KubeFlannelCNIConfig,KubeCoreDNSConfig
@@ -738,6 +766,10 @@ probe case k8s-1.37.0 ok materialized=c78fa6e446e7e328d092c764a77ccd79baba7a9ad0
 probe case k8s-1.37.0 kubernetes="v1.37.0"
 probe case k8s-1.38.0 ok materialized=40cdb90212f8c517b7b4946eaa5bb5f7d0a77f6dd18cbb3f5044ea77db4d53d8 redacted=cfff762be74083120f043298b3c1478e9f088248d04e323685d9e3c1d73162f3 formonly=true hostname=none:""
 probe case k8s-1.38.0 kubernetes="v1.38.0"
+probe case input-control-allowed-role-v1alpha1 ok materialized=a2ac36c6d6e76de0a0f796a3cb2fd565851021dcaa991fa0668ae5867251cab0 redacted=b2b40d3cb0714ce6547cf159658ddd70cb72f32ccd5535543bdbd2d91af66921 formonly=false hostname=none:""
+probe case input-control-allowed-role-v1alpha1 kubernetes="v1.36.2"
+probe case input-control-allowed-role ok materialized=477e2f0cafeb7d4e3e970764fe2e336626c06754052e5335db34bfcb37c42eac redacted=7df3cd47e26d6604b773f33c8dd00300fbfd11ca41369a3e51487e167c0e672f formonly=false hostname=none:""
+probe case input-control-allowed-role kubernetes="v1.36.2"
 probe case input-control-clean ok materialized=546985f90929cd9ad861e24506ae87a402da5d575f576eb151cca1fb40ad4d8a redacted=88249ebf0dbe2a5cacdf91ccdb577351a33d8da37b89538e6c9e3b52ce764d0d formonly=false hostname=none:""
 probe case input-control-clean kubernetes="v1.36.2"
 probe case input-control-volume-readonly-ro ok materialized=572965949db1ff7a32951e29032ac310d2a99a1d3fdc184191291246e8f7605e redacted=6a2fadcfa4bee19f63737a897fd6c97596c888b6b2a3cf75f7b70b7de2ed1eb1 formonly=false hostname=none:""
@@ -756,6 +788,10 @@ probe case input-tight-service-mount-relative refused stage=compile rule=invalid
 probe case input-tight-service-name refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* ExtensionServiceConfig/bad name!: name \"bad name!\" is invalid\n\n"
 probe case input-tight-volume-name-twice refused stage=compile rule=rejected input="fragment[0]" paths=[] message="conflicting documents: UserVolumeConfig/data and ExternalVolumeConfig/data"
 probe case input-tight-volume-percentage-nan refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case input-wide-allowed-role-v1alpha1 ok materialized=f5f1e17a5998e260a218241c28640f2b97f5090c401ed32dc95fe25f097256e1 redacted=6437eded5a1789dbe56b7073b9aa2b8698f43259ef512a1196af2f7e169830a6 formonly=false hostname=none:""
+probe case input-wide-allowed-role-v1alpha1 kubernetes="v1.36.2"
+probe case input-wide-allowed-role ok materialized=49ee840489688328e3edaec24e122fdc10eead821ef02a6f80f5c99f57927236 redacted=33bf33945d785ec2143e7b9d1526685b25d553d5d49d78c104559aa395cd172f formonly=false hostname=none:""
+probe case input-wide-allowed-role kubernetes="v1.36.2"
 probe case input-wide-container-uid ok materialized=9f3c395fb9b52c144864e1fa0428f1439f1e4b023877529bd926bf2fbbf7304a redacted=34a295338c2acc99532d11cc0f7651aa9c9d0dc26f87580f3ee4b4d3fe3a76a3 formonly=false hostname=none:""
 probe case input-wide-container-uid kubernetes="v1.36.2"
 probe case input-wide-external-nfs ok materialized=3aa1a6e07d1d97f47ceaab5f989dd4aea54b7174d1a7eacf796d7567f596f6e0 redacted=21cfd72132313af67b1ab293b1eea2948fb3cd0993670619a90c4c4f9022479d formonly=false hostname=none:""
@@ -780,12 +816,12 @@ probe case input-wide-tmpfs ok materialized=3c5b4b266de22b13dadd362032df8e2817bd
 probe case input-wide-tmpfs kubernetes="v1.36.2"
 probe case etcd-v115-generated ok materialized=bcab48c32b5e83d8a053920bc36d68771c50789d20cfac4bb9c9793359fd785d redacted=266903e012f63f09fed3c4721e14f42fc150dc678254a5c604b0bc97e54b7c00 formonly=false hostname=none:""
 probe case etcd-v115-generated kubernetes="v1.36.2"
-probe cases=95
-ok  	github.com/ginsys/bronzeward/internal/compile	9.734s
+probe cases=99
+ok  	github.com/ginsys/bronzeward/internal/compile	15.217s
 == results out-a vs out-a2 (no lines below means equal)
 == key paths out-a vs out-a2
-keydiff compared=78 differing=0
-ok  	github.com/ginsys/bronzeward/internal/compile	0.011s
+keydiff compared=82 differing=0
+ok  	github.com/ginsys/bronzeward/internal/compile	0.030s
 == results out-a vs out-b14 (no lines below means equal)
 1c1
 < gen v114-controlplane commented=5fa3c42c7be6d40fd76816676f678869d5f33a0f57c7360a3b705d7f5a765724 bare=86803d78b1efbdc2b94e6277b940dc4517aba173d7a47995e909d3b753f8e539
@@ -907,7 +943,7 @@ ok  	github.com/ginsys/bronzeward/internal/compile	0.011s
 < case k8s-default kubernetes="v1.37.1"
 ---
 > case k8s-default kubernetes="compile: refused (kubernetes): the Kubernetes version is outside the contract's supported window"
-130,182c132,176
+136,190c138,188
 < case input-tight-apiserver-token-webhook-arg ok materialized=2fcc31ebdd104bf41a5fb86f23e2b8bc22a7ada13be94b1ed60a3a0ac8c67d15 redacted=3cbace988ebcac632da020f1a9004005bb2dadde84c1288d32bec60860cada22 formonly=false hostname=none:""
 < case input-tight-apiserver-token-webhook-arg records provenance=9f777df738da5db2d71814ec79ddd79fb67c7699d1d5c41da993f886cd5a597b effective=035681bf89a621977374377e0d010ed22f3efc7f7d6fadcff4b1a0fcd1fa89cc reproduction=b5546a99961110fe81d235749fb0c1859a43cdd6562bcc8f6f52077ced4af557
 < case input-tight-apiserver-token-webhook-arg kubernetes="v1.36.2"
@@ -950,6 +986,8 @@ ok  	github.com/ginsys/bronzeward/internal/compile	0.011s
 < case input-tight-volume-percentage-nan ok materialized=cdb1445690fd4bbd8828fb93fc394bcfd40f28dab72663ad2d8f423e1c8d239a redacted=de1dfedd68eb9976e13beb07827cc7feea4743af60f955d8b850f61b8c37918b formonly=false hostname=none:""
 < case input-tight-volume-percentage-nan records provenance=9f777df738da5db2d71814ec79ddd79fb67c7699d1d5c41da993f886cd5a597b effective=035681bf89a621977374377e0d010ed22f3efc7f7d6fadcff4b1a0fcd1fa89cc reproduction=b5546a99961110fe81d235749fb0c1859a43cdd6562bcc8f6f52077ced4af557
 < case input-tight-volume-percentage-nan kubernetes="v1.36.2"
+< case input-wide-allowed-role-v1alpha1 refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* v1alpha1.Config: 1 error occurred:\n\t* invalid role \"os:content-library:reader\" in allowed roles for Kubernetes Talos API Access\n\n\n\n"
+< case input-wide-allowed-role refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* KubeTalosAPIAccessConfig: invalid role \"os:content-library:reader\" in .allowedRoles\n\n"
 < case input-wide-container-uid refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
 < case input-wide-external-nfs refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
 < case input-wide-grow refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* UserVolumeConfig/data: min size, max size and grow are not supported\n\n"
@@ -976,6 +1014,12 @@ ok  	github.com/ginsys/bronzeward/internal/compile	0.011s
 > case input-tight-service-name refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* ExtensionServiceConfig/bad name!: name \"bad name!\" is invalid\n\n"
 > case input-tight-volume-name-twice refused stage=compile rule=rejected input="fragment[0]" paths=[] message="conflicting documents: UserVolumeConfig/data and ExternalVolumeConfig/data"
 > case input-tight-volume-percentage-nan refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+> case input-wide-allowed-role-v1alpha1 ok materialized=f5f1e17a5998e260a218241c28640f2b97f5090c401ed32dc95fe25f097256e1 redacted=6437eded5a1789dbe56b7073b9aa2b8698f43259ef512a1196af2f7e169830a6 formonly=false hostname=none:""
+> case input-wide-allowed-role-v1alpha1 records provenance=9f777df738da5db2d71814ec79ddd79fb67c7699d1d5c41da993f886cd5a597b effective=035681bf89a621977374377e0d010ed22f3efc7f7d6fadcff4b1a0fcd1fa89cc reproduction=b5546a99961110fe81d235749fb0c1859a43cdd6562bcc8f6f52077ced4af557
+> case input-wide-allowed-role-v1alpha1 kubernetes="v1.36.2"
+> case input-wide-allowed-role ok materialized=49ee840489688328e3edaec24e122fdc10eead821ef02a6f80f5c99f57927236 redacted=33bf33945d785ec2143e7b9d1526685b25d553d5d49d78c104559aa395cd172f formonly=false hostname=none:""
+> case input-wide-allowed-role records provenance=9f777df738da5db2d71814ec79ddd79fb67c7699d1d5c41da993f886cd5a597b effective=035681bf89a621977374377e0d010ed22f3efc7f7d6fadcff4b1a0fcd1fa89cc reproduction=b5546a99961110fe81d235749fb0c1859a43cdd6562bcc8f6f52077ced4af557
+> case input-wide-allowed-role kubernetes="v1.36.2"
 > case input-wide-container-uid ok materialized=9f3c395fb9b52c144864e1fa0428f1439f1e4b023877529bd926bf2fbbf7304a redacted=34a295338c2acc99532d11cc0f7651aa9c9d0dc26f87580f3ee4b4d3fe3a76a3 formonly=false hostname=none:""
 > case input-wide-container-uid records provenance=9f777df738da5db2d71814ec79ddd79fb67c7699d1d5c41da993f886cd5a597b effective=035681bf89a621977374377e0d010ed22f3efc7f7d6fadcff4b1a0fcd1fa89cc reproduction=b5546a99961110fe81d235749fb0c1859a43cdd6562bcc8f6f52077ced4af557
 > case input-wide-container-uid kubernetes="v1.36.2"
@@ -1127,6 +1171,8 @@ keydiff red-input-tight-volume-name-twice.yaml only-in-first
 keydiff red-input-tight-volume-percentage-nan.yaml only-in-first
 keydiff red-trim-each-kind-embedded.yaml (same paths and values; the bytes differ in order or form; compile.SameContent=true)
 keydiff red-trim-each-kind-embedded.yaml style doc[0]/cluster/inlineManifests/1/name: single-quoted -> double-quoted
+keydiff mat-input-wide-allowed-role-v1alpha1.yaml only-in-second
+keydiff mat-input-wide-allowed-role.yaml only-in-second
 keydiff mat-input-wide-container-uid.yaml only-in-second
 keydiff mat-input-wide-grow.yaml only-in-second
 keydiff mat-input-wide-selector-boot-disk.yaml only-in-second
@@ -1138,6 +1184,8 @@ keydiff mat-input-wide-selector-link-vxlan.yaml only-in-second
 keydiff mat-input-wide-selector-system-disk.yaml only-in-second
 keydiff mat-input-wide-tmpfs.yaml only-in-second
 keydiff mat-value-UserVolumeConfig.volumeType-tmpfs.yaml only-in-second
+keydiff red-input-wide-allowed-role-v1alpha1.yaml only-in-second
+keydiff red-input-wide-allowed-role.yaml only-in-second
 keydiff red-input-wide-container-uid.yaml only-in-second
 keydiff red-input-wide-grow.yaml only-in-second
 keydiff red-input-wide-selector-boot-disk.yaml only-in-second
@@ -1149,12 +1197,12 @@ keydiff red-input-wide-selector-link-vxlan.yaml only-in-second
 keydiff red-input-wide-selector-system-disk.yaml only-in-second
 keydiff red-input-wide-tmpfs.yaml only-in-second
 keydiff red-value-UserVolumeConfig.volumeType-tmpfs.yaml only-in-second
-keydiff compared=50 differing=8
-ok  	github.com/ginsys/bronzeward/internal/compile	0.033s
+keydiff compared=54 differing=8
+ok  	github.com/ginsys/bronzeward/internal/compile	0.038s
 == results out-b14 vs out-b15c14 (no lines below means equal)
 == key paths out-b14 vs out-b15c14
-keydiff compared=72 differing=0
-ok  	github.com/ginsys/bronzeward/internal/compile	0.014s
+keydiff compared=80 differing=0
+ok  	github.com/ginsys/bronzeward/internal/compile	0.031s
 == new kinds and keys
 documents v1.14=90 v1.15=107
 new-kind CPUPartitionConfig v1alpha1
@@ -1286,11 +1334,11 @@ new-key WireguardConfig addresses.[].scope
 new-key v1alpha1 machine.features.trustdCheckExtKeyUsage
 == decode walk, B15
 walk checked=127 failed=0
-ok  	github.com/ginsys/bronzeward/internal/compile	0.017s
+ok  	github.com/ginsys/bronzeward/internal/compile	0.046s
 == signer, B14 library, a secrets bundle of each contract
 signer contract=v1.14 authorityKey=Ed25519 authoritySignature=Ed25519 clientKey=Ed25519 chainVerifies=true
 signer contract=v1.15 authorityKey=ECDSA authoritySignature=ECDSA-SHA384 clientKey=ECDSA chainVerifies=true
-ok  	github.com/ginsys/bronzeward/internal/compile	0.849s
+ok  	github.com/ginsys/bronzeward/internal/compile	3.795s
 == new values in existing places
 schema places v1.14=205 v1.15=261
 schema added block.ExternalVolumeConfigV1Alpha1.filesystemType nfs

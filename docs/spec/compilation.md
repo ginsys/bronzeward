@@ -3974,9 +3974,10 @@ in place as
     are met, and one renderer is kept against them.** It composes two layers
     otherwise for `ContainerConfig` `args` and `entrypoint` and for
     `provisioning.maxSize` of the volume kinds; a node refuses its `tmpfs`
-    volume; it accepts `provisioning.grow` on a whole-disk user volume and
-    selector fields v1.14 does not have; and it refuses 14 inputs that v1.14.9
-    accepts, a node's dry run included. The reasons: a renderer per minor brings
+    volume; it accepts `provisioning.grow` on a whole-disk user volume, selector
+    fields v1.14 does not have and two content-library roles; and it refuses 14
+    inputs that v1.14.9 accepts, a node's dry run included, one of them only for
+    a machine outside container mode. The reasons: a renderer per minor brings
     the plaintext boundary back between two programs, and what is known to
     differ is refused, at publication or by the node before it changes its
     configuration, so that nothing known changes silently.
@@ -3994,8 +3995,10 @@ in place as
     cluster that holds one of the refused inputs publishes nothing until it is
     repaired; and the widened inputs that the table does not cover fail at the
     apply, not at publication. A merge difference nobody has listed would give
-    the next release another content, which the plan's diff shows before
-    approval where it is not withheld, without naming the cause. Not chosen: a
+    the next release another content. The plan's diff shows it before approval
+    only where the diff is not withheld and the redacted texts differ: two values
+    behind one redaction token compare equal (§6), so the diff can be empty, and
+    it does not name the cause. Not chosen: a
     renderer per minor, as above; the older validator copied into the same
     program, which adds 54 packages and 7.7 MB, still misses new selector fields
     and judges no composition; a hand-written list of refusals, which gives no

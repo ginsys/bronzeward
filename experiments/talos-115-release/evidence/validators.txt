@@ -1,4 +1,4 @@
-entries=280 refused=37 accepted=8 new=115 same=120
+entries=280 refused=37 accepted=9 new=118 same=116
 accepted added-method config/types/block/user_volume_config.go config/types/block.(UserVolumeConfigV1Alpha1).validateTmpfs | wide-tmpfs
 accepted added-method config/types/block/user_volume_config.go config/types/block.(UserVolumeConfigV1Alpha1).validateTmpfsSize | wide-tmpfs
 accepted changed cel/celenv/celenv.go cel/celenv.VolumeLocator | wide-selector-system-disk, wide-selector-boot-disk
@@ -7,6 +7,7 @@ accepted changed config/types/block/user_volume_config.go config/types/block.(Us
 accepted changed config/types/block/user_volume_config.go config/types/block.(UserVolumeConfigV1Alpha1).Validate | wide-tmpfs
 accepted changed config/types/block/volume_config.go config/types/block.(ProvisioningSpec).Validate | wide-grow
 accepted changed config/types/container/runas.go config/types/container.(ContainerRunAs).Validate | user and group IDs become unsigned: wide-container-uid
+accepted changed role/role.go role.All | two content-library roles more for allowedRoles: wide-allowed-role
 new      added-function config/config/cpu_partition.go config/config.CPUPartitionRoots | needs a CPU partition or scaling document
 new      added-function config/config/workload_resource.go config/config.DefaultMemoryReserved | needs a WorkloadResourceConfig document
 new      added-function config/config/workload_resource.go config/config.ResolveMemoryReserved | needs a WorkloadResourceConfig document
@@ -97,6 +98,7 @@ new      added-method config/container/validate.go config/container.(Container).
 new      added-method config/contract.go config.(VersionContract).WorkloadResourceConfigEnabledByDefault | needs a WorkloadResourceConfig document
 new      added-method config/generate/workload_resource.go config/generate.(Input).generateWorkloadResourceConfigs | needs a WorkloadResourceConfig document
 new      added-method config/types/block/user_volume_config.go config/types/block.(UserMountSpec).Mode | volume mount mode
+new      added-method config/types/block/user_volume_config.go config/types/block.(UserMountSpec).Validate | mount owner, group and mode
 new      added-method config/types/container/container_config.go config/types/container.(ContainerConfigV1Alpha1).Devices | new container keys
 new      added-method config/types/container/container_config.go config/types/container.(ContainerConfigV1Alpha1).Restart | new container keys
 new      added-method config/types/container/container_config.go config/types/container.(ContainerConfigV1Alpha1).ValidateDevices | new container keys
@@ -114,11 +116,13 @@ new      added-method config/types/v1alpha1/v1alpha1_features.go config/types/v1
 new      changed config/types/block/filesystem_trim_config.go config/types/block.(FilesystemTrimConfigV1Alpha1).Validate | trim chunk and minimum sizes
 new      changed config/types/block/trim.go config/types/block.(TrimConfig).Validate | trim chunk and minimum sizes
 new      changed config/types/container/mounts.go config/types/container.(ContainerMount).Validate | new container keys
+new      changed config/types/container/runtime.go config/types/container.(ContainerResources).Validate | resources.limits.swap
 new      changed config/types/container/security.go config/types/container.(ContainerSecurity).Validate | new container keys
 new      changed config/types/k8s/flannel.go config/types/k8s.(KubeFlannelCNIConfigV1Alpha1).Validate | flannel healthzPort
 new      changed config/types/network/bond.go config/types/network.(BondConfigV1Alpha1).Validate | bond primary
 new      changed config/types/network/ethernet.go config/types/network.(EthernetConfigV1Alpha1).Validate | Ethernet flowControl
 new      changed config/types/network/kubespan.go config/types/network.(KubeSpanConfigV1Alpha1).Validate | KubeSpan peer endpoint filters
+new      changed config/types/network/link.go config/types/network.(CommonLinkConfig).Validate | address scope, and warnings
 new      changed config/types/network/link.go config/types/network.conflictingLinkKinds | MacVLAN and VXLAN links
 new      changed config/types/network/resolver.go config/types/network.(ResolverConfigV1Alpha1).Validate | host DNS logLevel
 new      changed config/types/runtime/kmsg_log.go config/types/runtime.(KmsgLogV1Alpha1).Validate | kernel log extraTags
@@ -185,7 +189,6 @@ same     added-method config/generate/etcd.go config/generate.(Input).generateEt
 same     added-method config/generate/secrets/pqc.go config/generate/secrets.(options).pqc | generation, not validation
 same     added-method config/generate/secrets/pqc.go config/generate/secrets.(options).validate | generation, not validation
 same     added-method config/types/block/blockhelpers/blockhelpers.go config/types/block/blockhelpers.(MatchContext).Match | expression evaluation, decoding or unchanged logic
-same     added-method config/types/block/user_volume_config.go config/types/block.(UserMountSpec).Validate | same check, moved or renamed
 same     added-method config/types/meta/args.go config/types/meta.(ArgValue).DeepCopy | moved code, same result
 same     added-method config/types/meta/args.go config/types/meta.(ArgValue).DeepCopyInto | moved code, same result
 same     added-method config/types/v1alpha1/v1alpha1_cri_bridge.go config/types/v1alpha1.(Config).SeccompProfiles | v1alpha1 accessor
@@ -218,7 +221,6 @@ same     changed config/types/cluster/discovery_identity.go config/types/cluster
 same     changed config/types/cluster/discovery_service.go config/types/cluster.NewDiscoveryServiceConfigV1Alpha1 | constructor or interface assertion
 same     changed config/types/cluster/static_endpoints.go config/types/cluster._ | constructor or interface assertion
 same     changed config/types/container/runtime.go config/types/container.(ContainerResources).CPULimit | moved code, same result
-same     changed config/types/container/runtime.go config/types/container.(ContainerResources).Validate | moved code, same result
 same     changed config/types/cri/registry_mirror.go config/types/cri.NewRegistryMirrorConfigV1Alpha1 | constructor or interface assertion
 same     changed config/types/cri/registry_tls.go config/types/cri.NewRegistryTLSConfigV1Alpha1 | constructor or interface assertion
 same     changed config/types/cri/seccomp_profile.go config/types/cri._ | constructor or interface assertion
@@ -245,7 +247,6 @@ same     changed config/types/k8s/service_account.go config/types/k8s.NewKubeSer
 same     changed config/types/network/blackhole_route.go config/types/network.(BlackholeRouteConfigV1Alpha1).Validate | adds warnings only
 same     changed config/types/network/hostname.go config/types/network.NewHostnameConfigV1Alpha1 | constructor or interface assertion
 same     changed config/types/network/kubespan.go config/types/network.NewKubeSpanV1Alpha1 | constructor or interface assertion
-same     changed config/types/network/link.go config/types/network.(CommonLinkConfig).Validate | adds warnings only
 same     changed config/types/network/resolver.go config/types/network.NewResolverConfigV1Alpha1 | constructor or interface assertion
 same     changed config/types/runtime/security_profile_config.go config/types/runtime.NewSecurityProfileConfigV1Alpha1 | constructor or interface assertion
 same     changed config/types/runtime/sysctl.go config/types/runtime.NewSysctlConfigV1Alpha1 | constructor or interface assertion
@@ -258,7 +259,6 @@ same     changed resources/network/link.go resources/network.(BondMasterSpec).Is
 same     changed resources/network/link_name_resolver.go resources/network.(LinkResolver).Resolve | runtime, client or constant
 same     changed resources/network/network.go resources/network.RouteID | runtime, client or constant
 same     changed resources/network/redact.generated.go resources/network._ | constructor or interface assertion
-same     changed role/role.go role.All | runtime, client or constant
 same     removed config/types/block/byte_size.go config/types/block.(ByteSize).IsNegative | moved to types/meta, same parsing
 same     removed config/types/block/byte_size.go config/types/block.(ByteSize).IsZero | moved to types/meta, same parsing
 same     removed config/types/block/byte_size.go config/types/block.(ByteSize).MarshalText | moved to types/meta, same parsing

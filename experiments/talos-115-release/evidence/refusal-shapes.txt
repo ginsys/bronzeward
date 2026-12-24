@@ -1,8 +1,9 @@
-refusals=45 shapes=32
+refusals=47 shapes=33
   5 rpc error: code = InvalidArgument desc = 1 error occurred: * ExistingVolumeConfig/
+  1 rpc error: code = InvalidArgument desc = 1 error occurred: * KubeTalosAPIAccessConfig:
   2 rpc error: code = InvalidArgument desc = 1 error occurred: * LinkAliasConfig/
   4 rpc error: code = InvalidArgument desc = 1 error occurred: * UserVolumeConfig/
-  2 rpc error: code = InvalidArgument desc = 1 error occurred: * v1alpha1.Config:
+  3 rpc error: code = InvalidArgument desc = 1 error occurred: * v1alpha1.Config:
   1 rpc error: code = InvalidArgument desc = error decoding document /v1alpha1/
   1 rpc error: code = InvalidArgument desc = error decoding document <long>/
   1 rpc error: code = InvalidArgument desc = error decoding document v1alpha1/BondConfig/

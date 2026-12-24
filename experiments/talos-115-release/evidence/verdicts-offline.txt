@@ -1,4 +1,8 @@
 base.v1.14.9 accepted
+control-allowed-role-v1alpha1.v1.14.9 accepted
+control-allowed-role-v1alpha1.v1.15.0 accepted
+control-allowed-role.v1.14.9 accepted
+control-allowed-role.v1.15.0 accepted
 control-clean.v1.14.9 accepted
 control-clean.v1.15.0 accepted
 control-volume-readonly-ro.v1.14.9 accepted
@@ -31,6 +35,10 @@ tight-volume-name-twice.v1.14.9 accepted
 tight-volume-name-twice.v1.15.0 refused (exit 1): conflicting documents: UserVolumeConfig/data and ExternalVolumeConfig/data
 tight-volume-percentage-nan.v1.14.9 accepted
 tight-volume-percentage-nan.v1.15.0 refused (exit 1): error decoding document v1alpha1/UserVolumeConfig/data (line 282): error decoding UserVolumeConfig to *block.UserVolumeConfigV1Alpha1: yaml: construct errors: line 290: percentage must be between 0 and 100, got NaN
+wide-allowed-role-v1alpha1.v1.14.9 refused (exit 1): 1 error occurred: * v1alpha1.Config: 1 error occurred: * invalid role "os:content-library:reader" in allowed roles for Kubernetes Talos API Access
+wide-allowed-role-v1alpha1.v1.15.0 accepted
+wide-allowed-role.v1.14.9 refused (exit 1): 1 error occurred: * KubeTalosAPIAccessConfig: invalid role "os:content-library:reader" in .allowedRoles
+wide-allowed-role.v1.15.0 accepted
 wide-container-uid.v1.14.9 refused (exit 1): error decoding document v1alpha1/ContainerConfig/web (line 282): error decoding ContainerConfig to *container.ContainerConfigV1Alpha1: yaml: construct errors: line 287: cannot construct !!int `3000000000` into int32
 wide-container-uid.v1.15.0 accepted
 wide-external-nfs.v1.14.9 refused (exit 1): error decoding document v1alpha1/ExternalVolumeConfig/share (line 282): error decoding ExternalVolumeConfig to *block.ExternalVolumeConfigV1Alpha1: yaml: construct errors: line 285: nfs does not belong to FilesystemType values
