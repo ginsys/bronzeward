@@ -57,20 +57,23 @@ data. You may still choose to start over on a new database; what the old one hol
 The normal way from the first published release on. The rules are
 [§11](../../spec/persistence-api.md#11-migrations) rules 7 to 10.
 
-**How far this is tested.** In CI, where one source tree stands for both releases until a second
-release exists. Not yet on a cluster: the upgrade under load and the rollback there are part of
+**How far this is tested.** In CI, which takes the last release as the previous one; until there is
+a release, one source tree stands for both. Not yet on a cluster: the upgrade under load and the
+rollback there are part of
 [ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612).
 
 1. Take the backups of step 1 above.
 2. Replace the servers one at a time. Each new server runs `migrate`, then `serve`. A database lock
-   makes each migration run once, however many start together.
+   makes each migration run once, however many start together. Keep a configuration file per
+   release: a server refuses a setting it does not know.
 3. Go one release at a time.
 4. Upgrade the CLI after the servers. A console page that was open keeps working. While servers
    of both releases serve, loading the console can fail: the page tries again a few times, then
    shows an error. It loads once the previous release's servers have stopped. Replace servers one
    at a time (Kubernetes `maxSurge: 1`, `maxUnavailable: 0`), so this lasts only for the rollout.
 
-To go back one release, start the previous release's servers the same way. No restore is needed, and
+To go back one release, start the previous release's servers the same way, with that release's
+configuration file, without the settings only the newer one knows. No restore is needed, and
 nothing written is lost, also when the new release removed something. Do not restore a backup to
 undo an update of one release.
 
@@ -92,7 +95,8 @@ connection pooler must pool by session, not by transaction, and must reset a dat
 its client leaves (PgBouncer does, with `server_reset_query`, `DISCARD ALL` by default). The reset
 releases the session's advisory locks: without it a killed `migrate` leaves its lock held, and the
 next run waits with no limit. No pooler is [measured](../limits.md). Set the servers' stop grace
-period longer than the longest apply attempt, so that a server finishes a send before it exits.
+period at least 30 seconds longer than the longest apply attempt
+(`execution.maxTransportDeadline`), so that a server records a send before it exits.
 
 ## Roll back
 

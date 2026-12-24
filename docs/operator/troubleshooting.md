@@ -105,5 +105,7 @@ new recovery epoch: read the events again from the start.
 - **Acts on one machine answer `409 recovery-mode-active`.** The installation is in recovery mode
   and that machine's scope is not released. On any instance past the entry:
   `call GET /recovery "$viewer" | jq '{recoveryMode, scopes}'`.
-- **`serve` exits at start.** An unmigrated or differently migrated database: stop every server,
-  run `migrate` ([migrate, then serve](README.md#migrate-then-serve)).
+- **`serve` exits at start** over the schema, which the message names. An unmigrated database: run
+  `migrate` ([migrate, then serve](README.md#migrate-then-serve)). A program older than the database
+  admits: run the current release. A migration recorded under another name or checksum: see
+  [Upgrade and rollback](deployment/upgrade.md#upgrade-the-server).
