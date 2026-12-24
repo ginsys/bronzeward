@@ -80,7 +80,7 @@ the `Cluster` yourself.
 | `secretStore.signer` | `true` | Use the signer identity |
 | `secretStore.presence` | `true` | Use the presence identity |
 | `secretStore.report` | `false` | Use the orphan report's identity |
-| `secretStore.tlsSecret` | required when `in-cluster` | OpenBao's certificate. OpenBao keeps the Secret it was created with, so renew inside that Secret: another name changes only what Bronzeward trusts, and it cannot connect if the authority differs |
+| `secretStore.tlsSecret` | required when `in-cluster` | OpenBao's certificate. OpenBao keeps the Secret it was created with, so renew inside that Secret: another name changes only what Bronzeward trusts, and the connection then fails only when Bronzeward trusts no authority of the certificate OpenBao serves |
 | `secretStore.storage.size` | `10Gi` | `in-cluster` only, at creation |
 | `secretStore.storage.class` | cluster default | `in-cluster` only, at creation |
 | `secretStore.seal.type` | `shamir` | `in-cluster` only, at creation: `shamir` (you unlock) or `static` (a key in a Secret). The other seals are [ginsys/bronzeward#1613](https://github.com/ginsys/bronzeward/issues/1613) |

@@ -60,7 +60,7 @@ authority goes into `caBundleSecret`: the deployment always gives the driver a r
 
 ## The three objects you write
 
-No release has been made yet, so the artifact the first one pulls does not exist. The release workflow
+No release has been made yet, and no artifact has been published. The release workflow
 publishes and signs it, and its `verify` block accepts that workflow on `main` only.
 
 ```yaml

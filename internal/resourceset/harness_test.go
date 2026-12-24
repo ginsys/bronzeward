@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -42,7 +43,8 @@ var filled = sync.OnceValues(func() (string, error) {
 	cmd := exec.Command("python3", "-I", repo("scripts", "release", "fill-resourceset.py"),
 		"--tag", release, "--server-image", serverImage, "--web-image", webImage, "--output", out)
 	if b, err := cmd.CombinedOutput(); err != nil {
-		return "", errors.New(string(b))
+		// The error too: a script that cannot run writes nothing.
+		return "", fmt.Errorf("fill-resourceset.py: %w: %s", err, b)
 	}
 	return out, nil
 })

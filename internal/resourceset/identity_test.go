@@ -51,13 +51,22 @@ func pageIdentity(page string) (identity, string, error) {
 	return identity{lines[0], lines[1]}, "", nil
 }
 
+// yamlBlocks are the contents of a Markdown file's YAML code blocks.
+func yamlBlocks(markdown string) []string {
+	var out []string
+	for _, m := range regexp.MustCompile("(?ms)^```yaml\n(.*?)^```$").FindAllStringSubmatch(markdown, -1) {
+		out = append(out, m[1])
+	}
+	return out
+}
+
 // identities are the matchOIDCIdentity entries of a Markdown file's YAML, only where Flux reads
 // them: an OCIRepository's spec.verify, or a block that is a verify section alone.
 func identities(t *testing.T, markdown string) []identity {
 	t.Helper()
 	var out []identity
-	for _, block := range regexp.MustCompile("(?ms)^```yaml\n(.*?)^```$").FindAllStringSubmatch(markdown, -1) {
-		for _, d := range documents(t, []byte(block[1])) {
+	for _, block := range yamlBlocks(markdown) {
+		for _, d := range documents(t, []byte(block)) {
 			var verify any
 			switch d["kind"] {
 			case "OCIRepository":
@@ -136,6 +145,20 @@ func TestPageIdentity(t *testing.T) {
 	t.Run("the extractor reads what YAML reads", func(t *testing.T) {
 		if all := identities(t, read(t, "docs", "operator", "deployment", "kubernetes.md")); !reflect.DeepEqual(all, []identity{got}) {
 			t.Errorf("the page's YAML has %q, the extractor %q", all, got)
+		}
+	})
+	// An operator copies the page's object: a verify section on its own would leave it unverified.
+	t.Run("inside the page's OCIRepository", func(t *testing.T) {
+		var found int
+		for _, block := range yamlBlocks(read(t, "docs", "operator", "deployment", "kubernetes.md")) {
+			for _, d := range documents(t, []byte(block)) {
+				if d["kind"] == "OCIRepository" && at(d, "spec", "verify", "matchOIDCIdentity") != nil {
+					found++
+				}
+			}
+		}
+		if found != 1 {
+			t.Errorf("%d OCIRepository objects of the page verify an identity, want one", found)
 		}
 	})
 	t.Run("the specification's two blocks", func(t *testing.T) {
@@ -267,6 +290,9 @@ func TestArtifactDryRun(t *testing.T) {
 		// The script with no argument is the rehearsal; `lookup` alone would push and sign nothing.
 		if run, _ := s["run"].(string); strings.TrimSpace(run) == "scripts/release/artifact.sh" {
 			runs++
+			if s["if"] != nil {
+				t.Errorf("the rehearsal runs if %v, want always", s["if"])
+			}
 		}
 	}
 	if runs != 1 {

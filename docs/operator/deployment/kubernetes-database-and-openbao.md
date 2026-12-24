@@ -293,8 +293,8 @@ the unseal key.
 
 The volume holds every secret. Back it up with a Raft snapshot and keep the key that opens it outside the
 cluster: the unseal key, or with the static seal `unseal.key` and the recovery key. The command needs a root
-token (above), or one of your own that may read `sys/storage/raft/snapshot`. It replaces `openbao.snap` only
-when the new snapshot arrived whole. Note that token's accessor, which
+token (above), or one of your own that may read `sys/storage/raft/snapshot` and `auth/token/lookup-self`. It
+replaces `openbao.snap` only when the new snapshot arrived whole. Note that token's accessor, which
 `bao read -field=accessor auth/token/lookup-self` prints in a pod shell signed in with it: after a restore
 it names the token to revoke again.
 

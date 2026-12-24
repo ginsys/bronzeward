@@ -461,6 +461,17 @@ func oneAtATime(t *testing.T) {
 			t.Errorf("terminationGracePeriodSeconds %v, want 1230", got)
 		}
 	})
+	// Zero-padded numbers are decimal: an octal reading would refuse "08" or shorten "010".
+	for _, c := range []struct {
+		deadline string
+		grace    int
+	}{{"010m", 630}, {"1h08m", 4110}} {
+		run("zero-padded deadline "+c.deadline, "bronzeward", map[string]any{"execution.maxTransportDeadline": c.deadline, "talos.maxCertLifetime": "2h"}, func(t *testing.T, r result) {
+			if got := r.pod(t, "terminationGracePeriodSeconds"); got != c.grace {
+				t.Errorf("terminationGracePeriodSeconds %v, want %d", got, c.grace)
+			}
+		})
+	}
 	run("replicas", "bronzeward", map[string]any{"replicas": 2}, func(t *testing.T, r result) { replicas(t, r, 2, true) })
 	run("stopped", "bronzeward", map[string]any{"replicas": 2, "stopped": true}, func(t *testing.T, r result) { replicas(t, r, 0, false) })
 	// An unready database must not keep a stop from being applied.
