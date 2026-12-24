@@ -37,7 +37,7 @@ run_probe() { # run_probe <build> <contract> <output name>
 	mkdir "$work/$3"
 	echo "== run $3: build $1, contract $2"
 	local rc=0
-	(cd "$work/src-$1" && TALOS115_OUT=$work/$3 TALOS115_IN=$work/inputs TALOS115_CONTRACT=$2 \
+	(cd "$work/src-$1" && TALOS115_OUT=$work/$3 TALOS115_IN=$work/inputs TALOS115_INPUTS=$here/inputs TALOS115_CONTRACT=$2 \
 		go test -count=1 -v -run '^TestTalos115Probe$' ./internal/compile) >"$work/$3.log" 2>&1 || rc=$?
 	# The stored records' digests (three per case) stay in the run's log only.
 	grep -E '^(probe |--- FAIL|FAIL|ok |panic:|    .*zz_talos115)' "$work/$3.log" | grep -v '^probe case [^ ]* records ' || true

@@ -1,11 +1,13 @@
 base.node-v1.14.9 accepted
 control-clean.node-v1.14.9 accepted
+control-volume-readonly-ro.node-v1.14.9 accepted
 tight-apiserver-token-webhook-arg.node-v1.14.9 accepted
 tight-authorizer-kubeconfigfile.node-v1.14.9 accepted
 tight-authorizer-name.node-v1.14.9 accepted
 tight-authorizer-no-connection.node-v1.14.9 accepted
 tight-bgp-holdtime.node-v1.14.9 accepted
 tight-container-depends-twice.node-v1.14.9 accepted
+tight-container-volume-readonly.node-v1.14.9 accepted
 tight-container-volume-undeclared.node-v1.14.9 accepted
 tight-kubelet-reserved-root.node-v1.14.9 accepted
 tight-service-mount-nested.node-v1.14.9 accepted
@@ -13,8 +15,15 @@ tight-service-mount-relative.node-v1.14.9 accepted
 tight-service-name.node-v1.14.9 accepted
 tight-volume-name-twice.node-v1.14.9 accepted
 tight-volume-percentage-nan.node-v1.14.9 accepted
+wide-container-uid.node-v1.14.9 refused (exit 1): 10.57.0.2: error applying configuration: rpc error: code = InvalidArgument desc = error decoding document v1alpha1/ContainerConfig/web (line 276): error decoding ContainerConfig to *container.ContainerConfigV1Alpha1: yaml: construct errors: line 281: cannot construct !!int `3000000000` into int32
+wide-external-nfs.node-v1.14.9 refused (exit 1): 10.57.0.2: error applying configuration: rpc error: code = InvalidArgument desc = error decoding document v1alpha1/ExternalVolumeConfig/share (line 276): error decoding ExternalVolumeConfig to *block.ExternalVolumeConfigV1Alpha1: yaml: construct errors: line 279: nfs does not belong to FilesystemType values
 wide-grow.node-v1.14.9 refused (exit 1): 10.57.0.2: error applying configuration: rpc error: code = InvalidArgument desc = 1 error occurred: * UserVolumeConfig/data: min size, max size and grow are not supported
 wide-selector-boot-disk.node-v1.14.9 refused (exit 1): 10.57.0.2: error applying configuration: rpc error: code = InvalidArgument desc = 1 error occurred: * ExistingVolumeConfig/data: volume selector is invalid: ERROR: <input>:1:1: undeclared reference to 'boot_disk' (in container '') | boot_disk.orValue(false) | ^ ERROR: <input>:1:18: undeclared reference to 'orValue' (in container '') | boot_disk.orValue(false) | .................^
+wide-selector-device-mapper-kind.node-v1.14.9 refused (exit 1): 10.57.0.2: error applying configuration: rpc error: code = InvalidArgument desc = 1 error occurred: * ExistingVolumeConfig/data: volume selector is invalid: ERROR: <input>:1:5: undefined field 'device_mapper_kind' | disk.device_mapper_kind == 'x' | ....^
+wide-selector-device-mapper-uuid.node-v1.14.9 refused (exit 1): 10.57.0.2: error applying configuration: rpc error: code = InvalidArgument desc = 1 error occurred: * ExistingVolumeConfig/data: volume selector is invalid: ERROR: <input>:1:5: undefined field 'device_mapper_uuid' | disk.device_mapper_uuid == 'x' | ....^
+wide-selector-device-mapper.node-v1.14.9 refused (exit 1): 10.57.0.2: error applying configuration: rpc error: code = InvalidArgument desc = 1 error occurred: * ExistingVolumeConfig/data: volume selector is invalid: ERROR: <input>:1:5: undefined field 'device_mapper_name' | disk.device_mapper_name == 'x' | ....^
+wide-selector-link-mac-vlan.node-v1.14.9 refused (exit 1): 10.57.0.2: error applying configuration: rpc error: code = InvalidArgument desc = 1 error occurred: * LinkAliasConfig/net0: link selector is invalid: ERROR: <input>:1:4: undefined field 'mac_vlan' | has(link.mac_vlan) | ...^
+wide-selector-link-vxlan.node-v1.14.9 refused (exit 1): 10.57.0.2: error applying configuration: rpc error: code = InvalidArgument desc = 1 error occurred: * LinkAliasConfig/net0: link selector is invalid: ERROR: <input>:1:4: undefined field 'vxlan' | has(link.vxlan) | ...^
 wide-selector-system-disk.node-v1.14.9 refused (exit 1): 10.57.0.2: error applying configuration: rpc error: code = InvalidArgument desc = 1 error occurred: * ExistingVolumeConfig/data: volume selector is invalid: ERROR: <input>:1:1: undeclared reference to 'system_disk' (in container '') | system_disk | ^
 wide-tmpfs.node-v1.14.9 refused (exit 1): 10.57.0.2: error applying configuration: rpc error: code = InvalidArgument desc = 1 error occurred: * UserVolumeConfig/cache: unsupported volume type "tmpfs"
 the node's configuration is unchanged by the dry runs

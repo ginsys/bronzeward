@@ -1,4 +1,4 @@
-entries=280 refused=33 accepted=8 new=118 same=121
+entries=280 refused=37 accepted=8 new=115 same=120
 accepted added-method config/types/block/user_volume_config.go config/types/block.(UserVolumeConfigV1Alpha1).validateTmpfs | wide-tmpfs
 accepted added-method config/types/block/user_volume_config.go config/types/block.(UserVolumeConfigV1Alpha1).validateTmpfsSize | wide-tmpfs
 accepted changed cel/celenv/celenv.go cel/celenv.VolumeLocator | wide-selector-system-disk, wide-selector-boot-disk
@@ -8,7 +8,6 @@ accepted changed config/types/block/user_volume_config.go config/types/block.(Us
 accepted changed config/types/block/volume_config.go config/types/block.(ProvisioningSpec).Validate | wide-grow
 accepted changed config/types/container/runas.go config/types/container.(ContainerRunAs).Validate | user and group IDs become unsigned: wide-container-uid
 new      added-function config/config/cpu_partition.go config/config.CPUPartitionRoots | needs a CPU partition or scaling document
-new      added-function config/config/volume.go config/config.ResolveBackingVolume | virtual machine, content library and storage pool documents
 new      added-function config/config/workload_resource.go config/config.DefaultMemoryReserved | needs a WorkloadResourceConfig document
 new      added-function config/config/workload_resource.go config/config.ResolveMemoryReserved | needs a WorkloadResourceConfig document
 new      added-function config/container/container_device.go config/container.validateContainerRawVolumeDevices | container devices
@@ -101,8 +100,6 @@ new      added-method config/types/block/user_volume_config.go config/types/bloc
 new      added-method config/types/container/container_config.go config/types/container.(ContainerConfigV1Alpha1).Devices | new container keys
 new      added-method config/types/container/container_config.go config/types/container.(ContainerConfigV1Alpha1).Restart | new container keys
 new      added-method config/types/container/container_config.go config/types/container.(ContainerConfigV1Alpha1).ValidateDevices | new container keys
-new      added-method config/types/container/mounts.go config/types/container.(ContainerMount).Volume | new container keys
-new      added-method config/types/container/mounts.go config/types/container.(ContainerMount).volumeMount | new container keys
 new      added-method config/types/container/runtime.go config/types/container.(ContainerDependsOn).Network | new container keys
 new      added-method config/types/container/security.go config/types/container.(ContainerSecurity).SeccompLocalhostProfile | new container keys
 new      added-method config/types/container/security.go config/types/container.(ContainerSecurity).SeccompProfile | new container keys
@@ -125,8 +122,10 @@ new      changed config/types/network/kubespan.go config/types/network.(KubeSpan
 new      changed config/types/network/link.go config/types/network.conflictingLinkKinds | MacVLAN and VXLAN links
 new      changed config/types/network/resolver.go config/types/network.(ResolverConfigV1Alpha1).Validate | host DNS logLevel
 new      changed config/types/runtime/kmsg_log.go config/types/runtime.(KmsgLogV1Alpha1).Validate | kernel log extraTags
-refused  added-function config/container/container_volume.go config/container.validateContainerVolumeMounts | tight-container-volume-undeclared
+refused  added-function config/config/volume.go config/config.ResolveBackingVolume | brings the v1.14 userVolume key under the read-only rule: tight-container-volume-readonly
+refused  added-function config/container/container_volume.go config/container.validateContainerVolumeMounts | tight-container-volume-undeclared, tight-container-volume-readonly
 refused  added-function config/types/block/conflicting_volumes.go config/types/block.conflictingVolumeKinds | tight-volume-name-twice
+refused  added-function config/types/runtime/extensions/service_config.go config/types/runtime/extensions.ConfigFileName | rejects a relative mount path: tight-service-mount-relative
 refused  added-function config/types/runtime/extensions/service_config.go config/types/runtime/extensions.validateMountPath | tight-service-name, tight-service-mount-relative, tight-service-mount-nested
 refused  added-function extensions/services/services.go extensions/services.IsValidName | tight-service-name, tight-service-mount-relative, tight-service-mount-nested
 refused  added-function kubelet/memory_limit.go kubelet.ValidateWorkloadRootMemoryReservations | tight-kubelet-reserved-root (not checked in container mode)
@@ -142,9 +141,11 @@ refused  added-method config/container/validate.go config/container.(Container).
 refused  added-method config/container/validate.go config/container.(Container).validateWorkloadResourceKubelet | tight-kubelet-reserved-root (not checked in container mode)
 refused  added-method config/types/block/external_volume_config.go config/types/block.(ExternalVolumeConfigV1Alpha1).ConflictsWithKinds | tight-volume-name-twice
 refused  added-method config/types/container/container_config.go config/types/container.(ContainerConfigV1Alpha1).dependsOnConfig | tight-container-depends-twice
+refused  added-method config/types/container/mounts.go config/types/container.(ContainerMount).Volume | brings the v1.14 userVolume key under the read-only rule: tight-container-volume-readonly
+refused  added-method config/types/container/mounts.go config/types/container.(ContainerMount).volumeMount | brings the v1.14 userVolume key under the read-only rule: tight-container-volume-readonly
 refused  added-method config/types/k8s/authorization.go config/types/k8s.(KubeAuthorizerConfigV1Alpha1).validateWebhook | tight-authorizer-*
 refused  changed config/container/container_deps.go config/container.buildContainerDependencyGraph | tight-container-depends-twice
-refused  changed config/container/validate.go config/container.(Container).validateContainer | tight-container-volume-undeclared
+refused  changed config/container/validate.go config/container.(Container).validateContainer | tight-container-volume-undeclared, tight-container-volume-readonly
 refused  changed config/types/block/existing_volume_config.go config/types/block.(ExistingVolumeConfigV1Alpha1).ConflictsWithKinds | tight-volume-name-twice
 refused  changed config/types/block/user_volume_config.go config/types/block.(UserVolumeConfigV1Alpha1).ConflictsWithKinds | tight-volume-name-twice
 refused  changed config/types/container/container_config.go config/types/container.(ContainerConfigV1Alpha1).DependsOn | tight-container-depends-twice
@@ -167,7 +168,6 @@ same     added-function config/types/block/user_volume_config.go config/types/bl
 same     added-function config/types/block/user_volume_config.go config/types/block.validateVolumeName | same check, moved or renamed
 same     added-function config/types/meta/millicores.go config/types/meta.ParseMillicores | moved code, same result
 same     added-function config/types/meta/size.go config/types/meta.MustByteSize | moved code, same result
-same     added-function config/types/runtime/extensions/service_config.go config/types/runtime/extensions.ConfigFileName | names a service's file on the node
 same     added-function fileutils/fileutils.go fileutils.RestrictSecretMode | runtime, client or constant
 same     added-function fileutils/fileutils.go fileutils.WriteSecret | runtime, client or constant
 same     added-method cel/cel.go cel.(Expression).EvalBoolPartial | expression evaluation, decoding or unchanged logic

@@ -555,6 +555,29 @@ func TestTalos115Probe(t *testing.T) {
 		probeCase{id: "k8s-1.37.0", base: "controlplane", edit: kubeletImage("1.37.0")},
 		probeCase{id: "k8s-1.38.0", base: "controlplane", edit: kubeletImage("1.38.0")},
 	)
+	// Every document set of inputs/, so that what publication does with it under each build is
+	// measured by Bronzeward's compiler and not inferred from the library's validation.
+	files, err := filepath.Glob(filepath.Join(os.Getenv("TALOS115_INPUTS"), "*.yaml"))
+	if err != nil || len(files) == 0 {
+		t.Fatal("no inputs")
+	}
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cases = append(cases, probeCase{id: "input-" + strings.TrimSuffix(filepath.Base(f), ".yaml"), base: "controlplane", frags: []probeFrag{lit(string(b))}})
+	}
+	// The v1.15 library's own control plane, which holds the two etcd documents: the passing
+	// composition that the added-document cases above cannot be.
+	if contract == "v1.15" {
+		cfg, _ := probeGenerate(t, contract, machine.TypeControlPlane)
+		b := encoded(t, cfg, encoder.CommentsAll)
+		p.write(p.in, "base-v115-controlplane.yaml", b)
+		p.say("base v115-controlplane kinds=%s", kinds(b))
+		cases = append(cases, probeCase{id: "etcd-v115-generated", base: "v115-controlplane",
+			frags: []probeFrag{lit("apiVersion: v1alpha1\nkind: KubeNodeConfig\nlabels:\n  node.example.test/pool: workers\n")}})
+	}
 	for i := range cases {
 		if cases[i].mode == "" {
 			cases[i].mode = ModeMetal

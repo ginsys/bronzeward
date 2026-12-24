@@ -34,19 +34,22 @@ generated data, or the comparison rule:
 | B14 | v1.15.0 | A, `patches/b-machinery-1150.patch` and `patches/talostest-and-ca.patch` (tests only) |
 | B15 | v1.15.0 | B14 and `patches/contract-v115.patch` (a v1.15 contract entry, measurement only), with that minor's generated decode data |
 
-`run/build <a|b14|b15> <directory>` makes each one; `run/probe <directory>` runs every offline
-measurement and prints [`evidence/probe.txt`](../../../experiments/talos-115-release/evidence/probe.txt).
-The probe fixes the clock and the random source, so the digests of a case are the same in every
-build and run.
+`run/build <a|b14|b15> <directory>` makes each one; `run/probe <directory>` runs the composition
+measurements and prints [`evidence/probe.txt`](../../../experiments/talos-115-release/evidence/probe.txt).
+The probe fixes the clock and the random source, so a case's digests are the same in every run of
+one library; they differ between A and B14 where the output does (§3.2).
 
-A second set of measurements takes one document at a time. Each file of
-[`inputs/`](../../../experiments/talos-115-release/inputs/) is added to a v1.14 control plane's
-configuration with `talosctl`, and judged:
+A second set of measurements takes one input at a time. Each file of
+[`inputs/`](../../../experiments/talos-115-release/inputs/), one or two documents, is added to a
+v1.14 control plane's configuration with `talosctl` and judged by the commands below. `run/probe`
+also compiles each file through Bronzeward's compiler under every build (cases `input-*`).
 
 | Command | What it says | Evidence |
 |---|---|---|
 | `run/verdicts <talosctl dir> <dir> offline` | `talosctl validate --mode metal` of v1.14.9 and of v1.15.0 | [`evidence/verdicts-offline.txt`](../../../experiments/talos-115-release/evidence/verdicts-offline.txt) |
-| `run/verdicts <talosctl dir> <dir> live` | a no-reboot dry run by a v1.14.9 node, with the inputs that existed when it ran | [`evidence/verdicts-live.txt`](../../../experiments/talos-115-release/evidence/verdicts-live.txt) |
+| `run/verdicts <talosctl dir> <dir> live` | a no-reboot dry run by a v1.14.9 node | [`evidence/verdicts-live.txt`](../../../experiments/talos-115-release/evidence/verdicts-live.txt) |
+| `run/mergerules <dir>` | the keys both modules know whose two layers merge by another rule (§3.6) | [`evidence/merge-rules.txt`](../../../experiments/talos-115-release/evidence/merge-rules.txt) |
+| `run/merges <talosctl dir> <dir>` | what each minor's `talosctl` keeps of two layers (§3.6) | [`evidence/merges.txt`](../../../experiments/talos-115-release/evidence/merges.txt) |
 | `run/validators <dir>`, then `run/classify.py` | the functions behind the configuration checks that differ between the two modules, each with a class | [`evidence/validators.txt`](../../../experiments/talos-115-release/evidence/validators.txt) |
 | `run/copy-validator <dir> <verdicts dir>` | the v1.14.9 validator copied beside v1.15.0 in one program (§6.3) | [`evidence/copy-validator.txt`](../../../experiments/talos-115-release/evidence/copy-validator.txt) |
 
@@ -97,6 +100,8 @@ names (`run/enums.py`); both listings are in `evidence/probe.txt`.
   `filesystemType: nfs`. The decode check reads keys and not values
   ([compilation §10.2](../../spec/compilation.md#102-pinning-and-refusals)), so the check alone does
   not refuse them for v1.14.
+- New against beta.1: the release's v1.15 contract makes the Talos API authority ECDSA, where
+  beta.1 always made it Ed25519 (§3.4), and `KubeFlannelCNIConfig` has the key `healthzPort`.
 - Secret fields of the web console's generated list
   ([`evidence/web-secret-fields.txt`](../../../experiments/talos-115-release/evidence/web-secret-fields.txt)):
   inline data volume files, the etcd CA key, a virtual machine's cloud-init user data, the
@@ -113,13 +118,14 @@ the authority (`signer` lines in `evidence/probe.txt`). §4 has the try at a nod
 
 The two libraries differ in what they accept of documents and keys that v1.14 already has, in both
 directions. `run/validators` compares the functions behind the configuration checks of the two
-modules: 280 differ, are new or are gone. `run/classify.py` gives each one a class by hand
+modules, with the few declarations they use (constants, interface assertions, a role set): 280
+entries differ, are new or are gone. `run/classify.py` gives each one a class by hand
 ([`evidence/validators.txt`](../../../experiments/talos-115-release/evidence/validators.txt)):
-33 belong to a refusal that v1.14.9 does not make, 8 to an acceptance it does not give, 118 are
-reached only through a kind, key or value v1.14 does not have, and 121 change nothing in what is
-accepted. The counts are of functions, not of inputs.
+37 belong to a refusal that v1.14.9 does not make, 8 to an acceptance it does not give, 115 are
+reached only through a kind, key or value v1.14 does not have, and 120 change nothing in what is
+accepted. The counts are of entries, not of inputs.
 
-**Refused by the v1.15.0 library, accepted by v1.14.9** (`inputs/tight-*`): 13 inputs.
+**Refused by the v1.15.0 library, accepted by v1.14.9** (`inputs/tight-*`): 14 inputs.
 
 | Input | Refused because |
 |---|---|
@@ -134,25 +140,51 @@ accepted. The counts are of functions, not of inputs.
 | `tight-bgp-holdtime` | a BGP hold time of one second |
 | `tight-container-depends-twice` | a container names one dependency twice |
 | `tight-container-volume-undeclared` | a container mounts a volume no document declares |
+| `tight-container-volume-readonly` | a container mounts a read-only external volume without the `ro` option; with `ro` both accept (`control-volume-readonly-ro`) |
 | `tight-kubelet-reserved-root` | the kubelet enforces its memory reservation on the Talos containers' control group (checked only outside container mode) |
 | `tight-volume-percentage-nan` | a size of `NaN%` |
 
-**Accepted by the v1.15.0 library, refused by v1.14.9** (`inputs/wide-*`):
+Bronzeward's compiler shows the same split at contract v1.14: build A passes each of the 14, and
+B14 refuses each, `tight-volume-percentage-nan` already when the text is saved.
 
-| Input | v1.15.0 accepts | A v1.14.9 node dry run |
-|---|---|---|
-| `wide-tmpfs` | the user volume type `tmpfs` | refused |
-| `wide-external-nfs` | the filesystem type `nfs` | not run |
-| `wide-grow` | `provisioning.grow` on a whole-disk user volume | refused |
-| `wide-selector-system-disk`, `-boot-disk` | the volume selector names `system_disk` and `boot_disk` | refused |
-| `wide-selector-device-mapper` | the disk field `device_mapper_name` in a selector | not run |
-| `wide-selector-link-vxlan` | the link field `vxlan` in a selector | not run |
-| `wide-container-uid` | a container's `runAs.uid` above 2147483647 | not run |
+**Accepted by the v1.15.0 library, refused by v1.14.9** (`inputs/wide-*`). The last column is
+Bronzeward's compiler at contract v1.14 with the v1.15.0 library; A refuses every one.
+
+| Input | v1.15.0 accepts | A v1.14.9 node dry run | B14's compiler |
+|---|---|---|---|
+| `wide-tmpfs` | the user volume type `tmpfs` | refused | passes |
+| `wide-external-nfs` | the filesystem type `nfs` | refused | refused (`contract-decode`, the `mount.nfs` key) |
+| `wide-grow` | `provisioning.grow` on a whole-disk user volume | refused | passes |
+| `wide-selector-system-disk`, `-boot-disk` | the volume selector names `system_disk` and `boot_disk` | refused | passes |
+| `wide-selector-device-mapper`, `-kind`, `-uuid` | the disk fields `device_mapper_name`, `_kind` and `_uuid` in a selector | refused | passes |
+| `wide-selector-link-vxlan`, `-mac-vlan` | the link fields `vxlan` and `mac_vlan` in a selector | refused | passes |
+| `wide-container-uid` | a container's `runAs.uid` above 2147483647 | refused | passes |
 
 The two selector fields are not in the function list: they are new fields of the protobuf messages a
 selector reads (`DiskSpec` gains `device_mapper_kind`, `_name` and `_uuid`; `LinkStatusSpec` gains
 `mac_vlan` and `vxlan`). A comparison of those messages found them after the function list had
 missed them.
+
+### 3.6 The same two layers, merged by each library
+
+Bronzeward composes a base and its fragments with the library's patcher (`configpatcher.Apply`,
+`internal/compile/compile.go`), so how two layers combine is the library's. The merge function
+itself is the same in both modules. What a key does comes from its type, its `merge` tag and its
+type's `Merge` method. `run/mergerules` walks every registered kind of both modules in the order the
+merge function decides these: of the 934 keys both know, 9 have another rule
+([`evidence/merge-rules.txt`](../../../experiments/talos-115-release/evidence/merge-rules.txt)). A
+comparison of the `Merge` methods' bodies found no other change to a method both have. Two of the 9,
+a container's `runAs.uid` and `runAs.gid`, changed their integer type and still merge the same way.
+The other seven give another result, measured by patching two layers with each minor's `talosctl`
+(`run/merges`, [`evidence/merges.txt`](../../../experiments/talos-115-release/evidence/merges.txt)):
+
+| Key | Both layers set it | v1.14.9 keeps | v1.15.0 keeps |
+|---|---|---|---|
+| `ContainerConfig` `args`, `entrypoint` | any two lists | both, the second appended | the second |
+| `provisioning.maxSize` of `VolumeConfig`, `UserVolumeConfig`, `RawVolumeConfig`, `SwapVolumeConfig`, `LVMLogicalVolumeConfig` | a byte size, then a percentage | the byte size | the percentage |
+
+With a percentage first, or two byte sizes, both libraries keep the same value. Both results pass
+v1.14.9's validator, so neither publication nor a node refuses them.
 
 ## 4. Live nodes
 
@@ -192,10 +224,11 @@ The dry runs left the node's configuration unchanged.
 
 Two new kinds are for control plane machines only (`EtcdMemberConfig`,
 `KubeAuthenticationWebhookConfig`), and two new keys sit in such a kind (`KubeFlannelCNIConfig`);
-the compiler refused these four on the worker, so no node saw them. No composition holding
-`EtcdCAConfig` or `EtcdMemberConfig` compiled offline either: each case adds the document to a
-configuration that still sets `.cluster.etcd`, which the library refuses (`etcd config is already
-set`). Neither kind has a passing composition as a control.
+the compiler refused these four on the worker, so no node saw them. Offline, a case that adds
+`EtcdCAConfig` or `EtcdMemberConfig` to a v1.14 configuration is refused, because that still sets
+`.cluster.etcd` (`etcd config is already set`). The passing control is the v1.15.0 library's own
+control plane configuration, which holds both kinds: it compiles under contract v1.15 with a label
+fragment (case `etcd-v115-generated`). No node received that compile.
 
 One case compiles for v1.15 and is still refused by Bronzeward: with a
 `VirtualMachineProfileConfig` document the node accepts the output, and the compiler refuses the
@@ -235,50 +268,78 @@ Every other package passes.
 
 ## 6. Decision
 
-**One renderer serves every supported minor:** one build with the newest supported library, told
-the cluster's contract, with a generated table of allowed values per contract
+**All four criteria, (a) to (d), are met, and one renderer is kept against them.** One build holds
+the newest supported library and is told the cluster's contract. It carries two things generated
+per contract from the older minor's module: the table of values a schema allows (§6.4) and the list
+of keys whose two layers the newer library merges differently (§6.5)
 ([choice §16.54](../../spec/compilation.md#16-choices-for-owner-review)). No hand-written list of
-refusals and no copy of the older validator. A setting beyond the table is refused by the machine,
-before any change.
+refusals and no copy of the older validator.
 
-### 6.1 The criterion is met, and one renderer is kept against it
+### 6.1 The criteria
 
 | Criterion (§1) | Found |
 |---|---|
-| (a) v1.14 output differs in content | not met: two compositions differ in quoting only, and the content comparison of choice §16.47 reads them equal |
-| (b) a v1.14.9 node refuses output that passed the decode check | **met**: `tmpfs` (closed by the table), and the inputs under (c) |
-| (c) v1.15.0 accepts for v1.14 what the node refuses, and no generated table expresses it | **met**: `provisioning.grow` on a whole-disk user volume and the selector names `system_disk` and `boot_disk` (all three refused by the node in a dry run); the selector fields `disk.device_mapper_*`, `link.mac_vlan` and `link.vxlan` and a container ID above 2147483647 (refused by the v1.14.9 library; not sent to a node) |
-| (d) v1.15.0 refuses for v1.14 an input that v1.14.9 and the node accept | **met**: the 13 inputs of §3.5, each accepted by v1.14.9 in a dry run and refused by the v1.15.0 library |
+| (a) v1.14 output differs in content | **met**: `ContainerConfig` `args` and `entrypoint`, and `provisioning.maxSize` of five volume kinds, set in two layers (§3.6). Single documents differ in quoting only, which the content comparison of choice §16.47 reads as equal |
+| (b) a v1.14.9 node refuses output that passed the decode check | **met**: `tmpfs` (closed by the value table), and the inputs under (c) |
+| (c) v1.15.0 accepts for v1.14 what the node refuses, and no generated table expresses it | **met**: `provisioning.grow` on a whole-disk user volume, the selector names `system_disk` and `boot_disk`, and the selector fields `disk.device_mapper_*`, `link.mac_vlan` and `link.vxlan` |
+| (d) v1.15.0 refuses for v1.14 an input that v1.14.9 and the node accept | **met**: the 14 inputs of §3.5, each accepted by v1.14.9's validator and by a dry run of the node |
 
-One renderer is kept although (b), (c) and (d) are met, for two reasons. A renderer per minor needs
-two versions of one Go module, so two programs with secret values passing between them, which
-brings the plaintext boundary back
-([compilation §10.1](../../spec/compilation.md#101-selection-the-go-machinery-in-process)). And a
-miss costs a refused apply, not a changed machine: v1.14.9 returns from its decoding and validation
-checks before it looks at the apply mode (`ApplyConfiguration` in
+For (b) and (c), the two halves were measured apart: Bronzeward's compiler with the v1.15.0 library
+passes each of these inputs (§3.5), and a v1.14.9 node's dry run refuses the same input added to
+its own configuration (`evidence/verdicts-live.txt`). Only the `tmpfs` output of the compiler
+itself was sent to a node (§4.1). `nfs` is not among them: the decode check refuses its mount key.
+
+A container `runAs.uid` or `gid` above 2147483647 passes the same way, but is not counted under (c):
+v1.14.9 declares both as `int32`, so data generated from its types could express the range. The
+value table covers values a schema names, so this range stays uncovered on purpose, and the node
+refuses it.
+
+**Why one renderer anyway.** A renderer per minor needs two versions of one Go module, so two
+programs with secret values passing between them, which brings the plaintext boundary back
+([compilation §10.1](../../spec/compilation.md#101-selection-the-go-machinery-in-process)). And
+what is known to differ is refused, at publication or by the node, so that nothing known changes
+silently. v1.14.9 returns from its decoding and validation checks before it changes its
+configuration (`ApplyConfiguration` in
 `internal/app/machined/internal/server/v1alpha1/v1alpha1_server.go`, read in the Talos source at
 tag v1.14.9).
 
+**An unknown merge difference**, one the comparison of §3.6 missed or a later release adds, gives
+another content in the next release compiled from unchanged fragments, and nothing refuses it. The
+plan shows it before approval as a line of the redacted diff from the Applied release
+(`planDiffFrom` in `internal/api/plans.go`). The diff does not say that the library caused the
+line, and there is none where the diff is withheld: no redacted form, a machine pending
+convergence, two sides that cannot be paired, or a hidden base
+([persistence and API](../../spec/persistence-api.md), the plan's `evidence`). An adoption plan has
+no diff.
+
 ### 6.2 What it costs
 
-**(d), inputs that can no longer be published.** After the library move, a v1.14 cluster whose
-configuration holds one of the 13 inputs of §3.5 can publish nothing for that machine until the
-input is repaired, although its node runs it. They are accepted by v1.14.9 and refused by the
-v1.15.0 library; this report does not call them defective. The package that moves the library has
-these conditions:
+**One refused machine stops the whole release of its cluster**: a release covers every machine of
+the cluster that has an import base, and the first compile refusal ends it
+(`internal/api/pipeline_build.go`). Each cost below that refuses at publication is therefore the
+cluster's, not one machine's. That is why the check of all existing configurations comes before the
+library move.
+
+**(d), inputs that can no longer be published.** A v1.14 cluster whose configuration holds one of
+the 14 inputs of §3.5 can publish nothing until the input is repaired, although its node takes it.
+They are accepted by v1.14.9 and refused by the v1.15.0 library; this report does not call them
+defective. The package that moves the library has these conditions:
 
 - (a) before the move, every onboarded configuration of an installation can be checked against the
-  new library, and the refused ones are named with cluster, machine and rule;
+  new library and the merge list, and the refused ones are named with cluster, machine and rule;
 - (b) the refusal at publication names the document and the rule, not only the library's sentence,
   where that sentence lacks them;
 - (c) the release notes of that version list these inputs.
 
-A fourteenth case is Bronzeward's own: with no kubelet image set, the library's default Kubernetes
+**(a), compositions that are refused.** For a v1.14 cluster, two layers that set one of the seven
+keys of §3.6 with different results are refused (§6.5); such a cluster publishes today.
+
+One more case is Bronzeward's own: with no kubelet image set, the library's default Kubernetes
 version is 1.38.0, outside v1.14's window, and publication refuses. §7.1 closes it.
 
-**(c), inputs that fail late.** `grow`, the selector names `system_disk` and `boot_disk`, the two
-selector field groups (`disk.device_mapper_*`; `link.mac_vlan` and `link.vxlan`) and a container ID
-above 2147483647 pass publication for a v1.14 cluster and are refused at the apply.
+**(c), inputs that fail late.** `grow`, `system_disk`, `boot_disk`, the two selector field groups
+(`disk.device_mapper_*`; `link.mac_vlan` and `link.vxlan`) and the container ID range pass
+publication for a v1.14 cluster and are refused at the apply (§6.6).
 
 ### 6.3 What was not chosen, with its numbers
 
@@ -292,10 +353,13 @@ above 2147483647 pass publication for a v1.14 cluster and are refused at the app
 - What is copied: 54 packages, 307 Go files, 59,591 lines, 304 files under the MPL-2.0 header,
   and a second requirement only v1.14.9 has (`github.com/google/cel-go v0.31.0`).
 - The program grows from 48.7 MB to 56.4 MB.
-- It accepts all 13 inputs of (d), and refuses `tmpfs`, `nfs`, `grow`, `system_disk`,
+- It accepts all 14 inputs of (d), and refuses `tmpfs`, `nfs`, `grow`, `system_disk`,
   `boot_disk` and the container ID.
-- **It misses `disk.device_mapper_name` and `link.vxlan`,** which v1.14.9 refuses: a selector's
-  field names come from the protobuf messages, which stay v1.15.0's.
+- **It misses all five selector fields** (`disk.device_mapper_*`, `link.mac_vlan`, `link.vxlan`),
+  which v1.14.9 refuses: a selector's field names come from the protobuf messages, which stay
+  v1.15.0's.
+
+It judges documents, so it does not close (a).
 
 **A hand-written list of refusals:** the comparison of functions that was meant to find every
 difference itself missed those two selector field groups (§3.5), and a list gives no sign of the
@@ -311,7 +375,19 @@ not list (`machine.type: init`). It is generated per contract from the minors' p
 and frozen like the decode data. It does not cover a value that only hand-written validation accepts
 or refuses; the package that builds it has to show that no committed case is refused.
 
-### 6.5 What a refused apply looks like
+### 6.5 The merge list
+
+- It is measured, not read from tags: for each key both minors know, a value is set and then
+  another in a second layer, through each minor's own module, for every pair of the forms the key
+  takes (bytes and a percentage for a size). The keys whose results differ make the list, per
+  contract. §3.6 is today's list, from a walk of the types and pairs for its seven keys; the
+  generator is the move package's.
+- Publication refuses a composition only where two layers really set such a key and the two
+  libraries' results differ: bytes over bytes stays allowed. The refusal names the machine, the
+  document, the key and the layers, and no value, and says to set it in one layer.
+- It holds for a v1.14 target only. It goes when the cluster's contract moves to v1.15.
+
+### 6.6 What a refused apply looks like
 
 Read from the code and from the node's dry-run messages; no apply of such a configuration through
 Bronzeward was run. With the library at v1.15.0 and no check, a v1.14 cluster's publication and
@@ -329,39 +405,48 @@ the first words of every refusal the nodes gave are in
 
 1. The module, and the two test-only calls of `patches/talostest-and-ca.patch`. `secretgen`'s test
    expects a list and an addendum for every production schema, and the web console's form registry
-   must match them: give that test the module's schema as its input, or move those files together
-   with the module.
-2. The value table of §6.4, **in the same change as the module, never after it**: without it a
-   person approves a release that no v1.14 machine can take.
+   must match them: give that test the module's schema as its input. A v1.15 asset cannot be
+   committed yet, since `internal/compile/webschema_test.go` refuses an asset for a contract that
+   is not listed.
+2. The value table of §6.4 and the merge list of §6.5 with its refusal, **in the same change as the
+   module, never after it**: without the first a person approves a release that no v1.14 machine
+   can take, and without the second a release changes content with nobody refusing it.
 3. Conditions (a), (b) and (c) of §6.2.
-4. A default Kubernetes version per contract. Where no kubelet image is set, the compiler judges and
+4. **A secrets matter, in the same change as the module, with its own test.** The newer library
+   treats the file names of a secret `InlineDataVolumeConfig` as secret (its `Redact`), and
+   Bronzeward compares scalar values, not mapping keys (`scalarLeaves` in
+   `internal/ingest/identify.go`). Handle or refuse those names before a draft with such a volume
+   can be saved. The control is a volume with `secret: true`.
+5. A default Kubernetes version per contract. Where no kubelet image is set, the compiler judges and
    records the contract's default on both sides of its comparison (`renderer.go` compares the image
    it shows with the one composed). The artifact stays without an image, so the node's own patch
    release picks it, as today: a v1.14.0 or v1.14.1 node takes 1.37.0 where the release records
    v1.14.9's 1.37.1.
-5. The tests that build a configuration name the contract and the Kubernetes version
+6. The tests that build a configuration name the contract and the Kubernetes version
    (`patches/tests-name-v114.patch` lists them).
-6. The expected files of the rendered-configuration test (quoting only), the command-line
+7. The expected files of the rendered-configuration test (quoting only), the command-line
    transcripts that print the library's version, and the three follow-ups on
    `internal/compile/rendered_test.go` recorded on
    [ginsys/bronzeward#1212](https://github.com/ginsys/bronzeward/issues/1212). The encoder's v4.0.0
    fixtures already hold the new quoting.
-7. The signer's certificate start time (§5).
-8. The four new node API services in the list of methods, the two new redacting kinds in the
-   secret-field generator, the web schema asset the generator's test reads, and the decode-data
-   test's reading of a registration that names its version by a constant (§5).
-9. The composition gate (`experiments/c10-machinery-gate`), not run here.
-10. A saved draft is still not checked against the contract
+8. The signer's certificate start time (§5).
+9. The four new node API services in the list of methods, the two new redacting kinds in the
+   secret-field generator, and the decode-data test's reading of a registration that names its
+   version by a constant (§5).
+10. The composition gate (`experiments/c10-machinery-gate`), not run here.
+11. A saved draft is still not checked against the contract
     ([compilation §10.2](../../spec/compilation.md#102-pinning-and-refusals)): with the newer
     library a draft holding a v1.15 document or `tmpfs` saves, and is refused only at publication.
     Decide whether that is enough.
 
 ### 7.2 Add the v1.15 contract
 
-1. The entry in the list: Kubernetes 1.33 to 1.38, default 1.38.0.
+1. The entry in the list: Kubernetes 1.33 to 1.38, default 1.38.0. The tests that expect v1.15 to
+   be refused (`internal/contract/contract_test.go`, `internal/compile/renderer_test.go`,
+   `internal/api/inventory_test.go`) take another minor as their refused case, and v1.15 gets
+   passing cases.
 2. Its decode data, value table, rendered cases and live evidence (§4.2 is this measurement's, not
-   the gate's). A composition with `EtcdCAConfig` and `EtcdMemberConfig` that compiles, which this
-   measurement does not have (§4.2).
+   the gate's), with a composition that holds `EtcdCAConfig` and `EtcdMemberConfig`.
 3. `shownImage` reads `machine.kubelet.image` from the v1alpha1 document only, so that a
    `VirtualMachineProfileConfig` can be published (§4.2).
 4. The web console's schema and secret-field files. The new secret fields are inline data volume
@@ -374,14 +459,19 @@ the first words of every refusal the nodes gave are in
    complete (`secretsSetMissing=[]` in [`evidence/live.txt`](../../../experiments/talos-115-release/evidence/live.txt)).
    That shows the key is present, not that its bytes are right; the package needs a test of this
    path.
+6. A cluster whose contract moves from v1.14 to v1.15 gets another content from unchanged
+   fragments where two layers set a key of §3.6. Name those machines before the contract changes,
+   and drop the refusal of §6.5 for v1.15.
 
 ## 8. Limits
 
 - The node verdicts are dry runs and applies on Docker containers, with one control plane (and one
   worker in the first lab). No reboot-mode apply, no upgrade of a node and no JSON6902 patch. A
   dry run shows that the node takes a configuration, not that it acts on it.
-- The selector fields `disk.device_mapper_*`, `link.mac_vlan` and `link.vxlan`, `nfs` as an external
-  volume and the container ID were judged by the libraries only.
+- The merge list (§3.6) is of keys both modules know, by their rule. Its walk follows the merge
+  function's cases by hand, and only the seven keys it names were patched in two layers: a byte
+  size then a percentage on all five sizes, a percentage first and two byte sizes on one of them,
+  and one pair of lists for the two container keys.
 - The list of differences is of functions and protobuf messages. A difference in a data table or a
   regular expression that no listed function changed with could be missing, and so could a
   difference this reading classed wrongly.

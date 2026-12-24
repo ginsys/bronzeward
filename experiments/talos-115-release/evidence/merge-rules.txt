@@ -1,0 +1,11 @@
+ContainerConfig.args | v1.14.9: append | v1.15.0: replace
+ContainerConfig.entrypoint | v1.14.9: append | v1.15.0: replace
+ContainerConfig.runAs.gid | v1.14.9: pointer scalar int32 | v1.15.0: pointer scalar uint32
+ContainerConfig.runAs.uid | v1.14.9: pointer scalar int32 | v1.15.0: pointer scalar uint32
+LVMLogicalVolumeConfig.provisioning.maxSize | v1.14.9: text Size | v1.15.0: method Size
+RawVolumeConfig.provisioning.maxSize | v1.14.9: text Size | v1.15.0: method Size
+SwapVolumeConfig.provisioning.maxSize | v1.14.9: text Size | v1.15.0: method Size
+UserVolumeConfig.provisioning.maxSize | v1.14.9: text Size | v1.15.0: method Size
+VolumeConfig.provisioning.maxSize | v1.14.9: text Size | v1.15.0: method Size
+keys v1.14.9=934 v1.15.0=1144 in-both=934 merged-differently=9
+keys only v1.14.9 has:

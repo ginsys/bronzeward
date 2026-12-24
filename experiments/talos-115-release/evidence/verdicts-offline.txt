@@ -1,6 +1,8 @@
 base.v1.14.9 accepted
 control-clean.v1.14.9 accepted
 control-clean.v1.15.0 accepted
+control-volume-readonly-ro.v1.14.9 accepted
+control-volume-readonly-ro.v1.15.0 accepted
 tight-apiserver-token-webhook-arg.v1.14.9 accepted
 tight-apiserver-token-webhook-arg.v1.15.0 refused (exit 1): 1 error occurred: * KubeAPIServerConfig: kube-apiserver extra argument "authentication-token-webhook-config-file" is not allowed: use KubeAuthenticationWebhookConfig
 tight-authorizer-kubeconfigfile.v1.14.9 accepted
@@ -13,6 +15,8 @@ tight-bgp-holdtime.v1.14.9 accepted
 tight-bgp-holdtime.v1.15.0 refused (exit 1): 1 error occurred: * BGPInstanceConfig/fabric: neighbor[0]: holdTime must be whole seconds between 3 and 65535 seconds
 tight-container-depends-twice.v1.14.9 accepted
 tight-container-depends-twice.v1.15.0 refused (exit 1): WARNING: container "web": image "docker.io/library/nginx:1.27" is not digest-pinned, the running image may change on restart WARNING: container "side": image "docker.io/library/nginx:1.27" is not digest-pinned, the running image may change on restart WARNING: container "side": dependsOn is deprecated, use lifecycle.dependsOn instead 1 error occurred: * ContainerConfig/side: dependsOn.containers lists "web" more than once
+tight-container-volume-readonly.v1.14.9 accepted
+tight-container-volume-readonly.v1.15.0 refused (exit 1): WARNING: container "web": image "docker.io/library/nginx:1.27" is not digest-pinned, the running image may change on restart 1 error occurred: * container "web": mounts[0]: volume "shared" is configured read-only, so it must be mounted with the ro option
 tight-container-volume-undeclared.v1.14.9 accepted
 tight-container-volume-undeclared.v1.15.0 refused (exit 1): WARNING: container "web": image "docker.io/library/nginx:1.27" is not digest-pinned, the running image may change on restart 1 error occurred: * container "web": mounts[0]: no UserVolumeConfig, ExistingVolumeConfig, ExternalVolumeConfig or InlineDataVolumeConfig declares volume "nowhere"
 tight-kubelet-reserved-root.v1.14.9 accepted
@@ -35,8 +39,14 @@ wide-grow.v1.14.9 refused (exit 1): 1 error occurred: * UserVolumeConfig/data: m
 wide-grow.v1.15.0 accepted
 wide-selector-boot-disk.v1.14.9 refused (exit 1): 1 error occurred: * ExistingVolumeConfig/data: volume selector is invalid: ERROR: <input>:1:1: undeclared reference to 'boot_disk' (in container '') | boot_disk.orValue(false) | ^ ERROR: <input>:1:18: undeclared reference to 'orValue' (in container '') | boot_disk.orValue(false) | .................^
 wide-selector-boot-disk.v1.15.0 accepted
+wide-selector-device-mapper-kind.v1.14.9 refused (exit 1): 1 error occurred: * ExistingVolumeConfig/data: volume selector is invalid: ERROR: <input>:1:5: undefined field 'device_mapper_kind' | disk.device_mapper_kind == 'x' | ....^
+wide-selector-device-mapper-kind.v1.15.0 accepted
+wide-selector-device-mapper-uuid.v1.14.9 refused (exit 1): 1 error occurred: * ExistingVolumeConfig/data: volume selector is invalid: ERROR: <input>:1:5: undefined field 'device_mapper_uuid' | disk.device_mapper_uuid == 'x' | ....^
+wide-selector-device-mapper-uuid.v1.15.0 accepted
 wide-selector-device-mapper.v1.14.9 refused (exit 1): 1 error occurred: * ExistingVolumeConfig/data: volume selector is invalid: ERROR: <input>:1:5: undefined field 'device_mapper_name' | disk.device_mapper_name == 'x' | ....^
 wide-selector-device-mapper.v1.15.0 accepted
+wide-selector-link-mac-vlan.v1.14.9 refused (exit 1): 1 error occurred: * LinkAliasConfig/net0: link selector is invalid: ERROR: <input>:1:4: undefined field 'mac_vlan' | has(link.mac_vlan) | ...^
+wide-selector-link-mac-vlan.v1.15.0 accepted
 wide-selector-link-vxlan.v1.14.9 refused (exit 1): 1 error occurred: * LinkAliasConfig/net0: link selector is invalid: ERROR: <input>:1:4: undefined field 'vxlan' | has(link.vxlan) | ...^
 wide-selector-link-vxlan.v1.15.0 accepted
 wide-selector-system-disk.v1.14.9 refused (exit 1): 1 error occurred: * ExistingVolumeConfig/data: volume selector is invalid: ERROR: <input>:1:1: undeclared reference to 'system_disk' (in container '') | system_disk | ^

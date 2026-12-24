@@ -15,18 +15,20 @@ Every command works from a clone that holds commit `5ab1fd31551ad086b54d3161b07b
 | `patches/tests-name-v114.patch` | measurement only, test code: the configurations the tests build name contract v1.14 and Kubernetes 1.37.1 in place of the library's defaults. Apply on top of build B14 with `git apply --unidiff-zero`; no run script applies it |
 | `probe/compile_probe_test.go.in`, `signer_probe_test.go.in`, `live_probe_test.go.in` | the probes. The `.in` suffix keeps Go and lint away; they compile only after a run script copies one into an export |
 | `run/build <a\|b14\|b15> <dir>` | export the base commit into a new directory and apply that build's patches |
-| `run/probe <new work dir>` | every offline measurement |
+| `run/probe <new work dir>` | the composition measurements through Bronzeward's compiler, `inputs/` included |
+| `run/mergerules <new work dir>` | how each key of each kind merges from two layers, in both modules |
+| `run/merges <talosctl dir> <new work dir>` | each pair of `merges/` patched in two layers by both versions' `talosctl` |
 | `run/live <talosctl dir> <new work dir> l14\|l15...` | the live runs: disposable Talos clusters in the host's Docker (read the header first: what it sends, writes and removes) |
 | `run/new-in-115.py <v1.14 decode data> <v1.15 decode data>` | the document kinds and keys v1.15 adds |
 | `run/enums.py <v1.14 module dir> <v1.15 module dir>` | the values the configuration schema and the value name lists add |
-| `inputs/` | one synthetic document each, added to a v1.14 control plane's configuration: `tight-*` v1.15.0 refuses, `wide-*` v1.15.0 alone accepts, and a clean control |
+| `inputs/` | one synthetic input each, of one or two documents, added to a v1.14 control plane's configuration: `tight-*` v1.15.0 refuses, `wide-*` v1.15.0 alone accepts, `control-*` both accept |
 | `run/verdicts <talosctl dir> <new work dir> offline\|live` | each input judged by `talosctl validate` of both versions, or by a dry run on a disposable v1.14.9 cluster in the host's Docker (read the header first) |
 | `run/validators <empty work dir>` | the functions behind the configuration checks that differ between the two modules |
 | `run/classify.py <list>` | a class and a reason, read by hand, for each entry of that list; fails on an entry no rule matches |
 | `run/copy-validator <new work dir> <verdicts offline work dir>` | the v1.14.9 validator copied beside v1.15.0 in one program, from `copy/`, and its verdicts on the composed inputs |
 | `run/refusal-shapes.py <log>...` | the first words of each refusal a node gave, up to the document kind |
 | `versions.env` | the live runs' pins |
-| `evidence/` | the outputs of the runs above (`probe.txt`, `validators.txt`, `copy-validator.txt`, `verdicts-*.txt`, `refusal-shapes.txt`, the live runs' `live.txt`), `tests-b14.txt` (the failed tests of the cluster jobs), and two files no script here writes, below |
+| `evidence/` | the outputs of the runs above (`probe.txt`, `validators.txt`, `copy-validator.txt`, `verdicts-*.txt`, `merges.txt`, `merge-rules.txt`, `refusal-shapes.txt`, the live runs' `live.txt`), `tests-b14.txt` (the failed tests of the cluster jobs), and two files no script here writes, below |
 
 `evidence/modules-a.txt` and `modules-b14.txt` are `go list -m all` in the trees of builds A and
 B14. `evidence/web-secret-fields.txt` is made in a B15 tree: the v1.15.0 module's

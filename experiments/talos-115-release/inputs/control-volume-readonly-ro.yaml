@@ -1,0 +1,19 @@
+apiVersion: v1alpha1
+kind: ExternalVolumeConfig
+name: shared
+filesystemType: virtiofs
+mount:
+  readOnly: true
+  virtiofs:
+    tag: shared
+---
+apiVersion: v1alpha1
+kind: ContainerConfig
+name: web
+image: docker.io/library/nginx:1.27
+mounts:
+  - userVolume:
+      name: shared
+      destination: /data
+      options:
+        - ro
