@@ -1,0 +1,31 @@
+refusals=38 shapes=30
+  2 rpc error: code = InvalidArgument desc = 1 error occurred: * ExistingVolumeConfig/
+  4 rpc error: code = InvalidArgument desc = 1 error occurred: * UserVolumeConfig/
+  2 rpc error: code = InvalidArgument desc = 1 error occurred: * v1alpha1.Config:
+  1 rpc error: code = InvalidArgument desc = error decoding document /v1alpha1/
+  1 rpc error: code = InvalidArgument desc = error decoding document <long>/
+  1 rpc error: code = InvalidArgument desc = error decoding document v1alpha1/BondConfig/
+  1 rpc error: code = InvalidArgument desc = error decoding document v1alpha1/CPUPartitionConfig/
+  1 rpc error: code = InvalidArgument desc = error decoding document v1alpha1/CPUScalingConfig/
+  1 rpc error: code = InvalidArgument desc = error decoding document v1alpha1/ContentLibraryConfig/
+  1 rpc error: code = InvalidArgument desc = error decoding document v1alpha1/DiskSMARTConfig/
+  1 rpc error: code = InvalidArgument desc = error decoding document v1alpha1/EthernetConfig/
+  1 rpc error: code = InvalidArgument desc = error decoding document v1alpha1/ExternalVolumeConfig/
+  2 rpc error: code = InvalidArgument desc = error decoding document v1alpha1/FilesystemTrimConfig/
+  1 rpc error: code = InvalidArgument desc = error decoding document v1alpha1/InlineDataVolumeConfig/
+  1 rpc error: code = InvalidArgument desc = error decoding document v1alpha1/KmsgLogConfig/
+  1 rpc error: code = InvalidArgument desc = error decoding document v1alpha1/KubeCredentialProviderConfig/
+  1 rpc error: code = InvalidArgument desc = error decoding document v1alpha1/KubePrismConfig/
+  1 rpc error: code = InvalidArgument desc = error decoding document v1alpha1/KubeSpanConfig/
+  1 rpc error: code = InvalidArgument desc = error decoding document v1alpha1/LinkConfig/
+  1 rpc error: code = InvalidArgument desc = error decoding document v1alpha1/MacVLANConfig/
+  1 rpc error: code = InvalidArgument desc = error decoding document v1alpha1/NetworkLinkIngressConfig/
+  1 rpc error: code = InvalidArgument desc = error decoding document v1alpha1/ResolverConfig/
+  1 rpc error: code = InvalidArgument desc = error decoding document v1alpha1/SeccompProfileConfig/
+  2 rpc error: code = InvalidArgument desc = error decoding document v1alpha1/SecurityProfileConfig/
+  1 rpc error: code = InvalidArgument desc = error decoding document v1alpha1/StaticEndpointsConfig/
+  1 rpc error: code = InvalidArgument desc = error decoding document v1alpha1/StoragePoolConfig/
+  2 rpc error: code = InvalidArgument desc = error decoding document v1alpha1/UserVolumeConfig/
+  1 rpc error: code = InvalidArgument desc = error decoding document v1alpha1/VXLANConfig/
+  1 rpc error: code = InvalidArgument desc = error decoding document v1alpha1/VirtualMachineConfig/
+  1 rpc error: code = InvalidArgument desc = error decoding document v1alpha1/WorkloadResourceConfig/

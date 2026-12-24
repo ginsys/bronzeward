@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Usage: run/validators <empty work directory>
+#
+# List the functions behind the library's configuration checks that differ between the v1.14.9 and
+# v1.15.0 machinery modules (validators.go.in says what is followed). Both modules must be in the
+# Go module cache: run/build puts them there.
+set -euo pipefail
+
+work=$(realpath "$1")
+here=$(cd "$(dirname "$0")" && pwd)
+
+cache=$(go env GOMODCACHE)/github.com/siderolabs/talos/pkg
+cp "$here/validators.go.in" "$work/validators.go"
+(cd "$work" && GO111MODULE=off go run validators.go \
+	"$cache/machinery@v1.14.9" "$cache/machinery@v1.15.0" "$work")

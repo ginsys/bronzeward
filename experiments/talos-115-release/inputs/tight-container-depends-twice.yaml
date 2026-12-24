@@ -1,0 +1,13 @@
+apiVersion: v1alpha1
+kind: ContainerConfig
+name: web
+image: docker.io/library/nginx:1.27
+---
+apiVersion: v1alpha1
+kind: ContainerConfig
+name: side
+image: docker.io/library/nginx:1.27
+dependsOn:
+  containers:
+    - web
+    - web

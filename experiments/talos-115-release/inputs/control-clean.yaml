@@ -1,0 +1,9 @@
+apiVersion: v1alpha1
+kind: UserVolumeConfig
+name: data
+volumeType: partition
+provisioning:
+  diskSelector:
+    match: disk.transport == 'nvme'
+  minSize: 1GiB
+  maxSize: 2GiB

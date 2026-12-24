@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Usage: run/copy-validator <new work directory on disk> <work directory of run/verdicts offline>
+# The alternative the report rejects: machinery v1.14.9's loader and validation, copied under
+# another module path, beside v1.15.0 in one program. Prints what each choice of shared packages
+# does at start, the size of the copy and of the program, and both verdicts on every input.
+# Writes only the work directory and the Go caches.
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")/.." && pwd)
+[ $# -eq 2 ] || { echo "usage: $0 <new work directory> <verdicts work directory>" >&2; exit 2; }
+inputs=$(cd -- "$2" && pwd)
+mkdir -- "$1"
+work=$(cd -- "$1" && pwd)
+
+export GOENV=off GOSUMDB=sum.golang.org
+unset GOPRIVATE GONOSUMDB GOFLAGS
+m=github.com/siderolabs/talos/pkg/machinery
+# dir <version>: the module's directory, downloaded if the cache lacks it.
+dir() { (cd "$work" && GOWORK=off go mod download -json "$m@$1" | sed -n 's/^\t"Dir": "\(.*\)",$/\1/p'); }
+old=$(dir v1.14.9) new=$(dir v1.15.0)
+[ -n "$old" ] && [ -n "$new" ]
+
+# The packages of the older module that its loader and validation need, listed from a module
+# that requires only it.
+mkdir "$work/list"
+printf 'module example.test/list\n\ngo %s\n\nrequire %s v1.14.9\n' "$(sed -n 's/^go //p' "$old/go.mod")" "$m" >"$work/list/go.mod"
+(cd "$work/list" && GOFLAGS=-mod=mod go list -deps $m/config/configloader $m/config/container $m/config/validation) |
+	sed -n "s|^$m/||p" >"$work/packages.txt"
+
+# build <name> <copy.py arguments...>: one copy and the program that links both.
+build() {
+	local d=$work/$1
+	shift
+	mkdir -p "$d/m114/both"
+	python3 -I "$here/copy/copy.py" "$work/packages.txt" "$old" "$new" "$d" "$@"
+	cp "$here/copy/both.go.in" "$d/m114/both/main.go"
+	(cd "$d/m114" && GOFLAGS=-mod=mod GOWORK=off go build -o "$d/both.bin" ./both)
+}
+
+share=()
+for p in proto resources/block resources/k8s resources/network resources/runtime resources/storage resources/v1alpha1; do
+	share+=(--share "$p")
+done
+
+# What has to be shared: each of these leaves one more kind of package copied, and starts or not.
+start() {
+	echo "== $1: $2"
+	build "$1" "${@:3}" >/dev/null 2>"$work/$1.build" || {
+		echo "build failed: $(grep -v '^go: ' "$work/$1.build" | head -n 2 | tr '\n' ' ' | cut -c1-200)"
+		return 0
+	}
+	if "$work/$1/both.bin" >"$work/$1.start" 2>&1; then echo starts; else grep -m1 '^panic:' "$work/$1.start" | cut -c1-200; fi
+}
+start all-but-api "api/ shared, everything else copied"
+start copy-resources "api/ and proto shared" --share proto
+start copy-api "api/ copied, proto and resources/ shared" --copy-api "${share[@]}"
+
+echo "== the program that starts: api/, proto and resources/ shared"
+build kept "${share[@]}" 2>"$work/kept.build"
+mkdir "$work/kept/m114/newonly"
+cp "$here/copy/newonly.go.in" "$work/kept/m114/newonly/main.go"
+(cd "$work/kept/m114" && GOFLAGS=-mod=mod GOWORK=off go build -o "$work/kept/newonly.bin" ./newonly)
+echo "bytes v1.15.0-alone=$(stat -c %s "$work/kept/newonly.bin") with-the-copy=$(stat -c %s "$work/kept/both.bin")"
+
+echo "== verdicts on the composed inputs"
+"$work/kept/both.bin" "$inputs"/{control,tight,wide}-*.yaml 2>/dev/null

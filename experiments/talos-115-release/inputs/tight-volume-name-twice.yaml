@@ -1,0 +1,17 @@
+apiVersion: v1alpha1
+kind: UserVolumeConfig
+name: data
+volumeType: partition
+provisioning:
+  diskSelector:
+    match: disk.transport == 'nvme'
+  minSize: 1GiB
+  maxSize: 2GiB
+---
+apiVersion: v1alpha1
+kind: ExternalVolumeConfig
+name: data
+filesystemType: virtiofs
+mount:
+  virtiofs:
+    tag: data

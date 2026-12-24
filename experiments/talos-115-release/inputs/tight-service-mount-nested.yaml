@@ -1,0 +1,8 @@
+apiVersion: v1alpha1
+kind: ExtensionServiceConfig
+name: demo
+configFiles:
+  - content: x
+    mountPath: /etc/a
+  - content: x
+    mountPath: /etc/a/b

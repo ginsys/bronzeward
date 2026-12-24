@@ -1,0 +1,8 @@
+apiVersion: v1alpha1
+kind: BGPInstanceConfig
+name: fabric
+localASN: 65001
+neighbors:
+  - link: eth0
+    peerASN: 65000
+    holdTime: 1s

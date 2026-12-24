@@ -1,0 +1,11 @@
+apiVersion: v1alpha1
+kind: KubeAuthorizerConfig
+name: Bad_Name
+type: Webhook
+webhook:
+  timeout: 3s
+  subjectAccessReviewVersion: v1
+  matchConditionSubjectAccessReviewVersion: v1
+  failurePolicy: Deny
+  connectionInfo:
+    type: InClusterConfig

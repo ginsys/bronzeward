@@ -1,0 +1,22 @@
+base.node-v1.14.9 accepted
+control-clean.node-v1.14.9 accepted
+tight-apiserver-token-webhook-arg.node-v1.14.9 accepted
+tight-authorizer-kubeconfigfile.node-v1.14.9 accepted
+tight-authorizer-name.node-v1.14.9 accepted
+tight-authorizer-no-connection.node-v1.14.9 accepted
+tight-bgp-holdtime.node-v1.14.9 accepted
+tight-container-depends-twice.node-v1.14.9 accepted
+tight-container-volume-undeclared.node-v1.14.9 accepted
+tight-kubelet-reserved-root.node-v1.14.9 accepted
+tight-service-mount-nested.node-v1.14.9 accepted
+tight-service-mount-relative.node-v1.14.9 accepted
+tight-service-name.node-v1.14.9 accepted
+tight-volume-name-twice.node-v1.14.9 accepted
+tight-volume-percentage-nan.node-v1.14.9 accepted
+wide-grow.node-v1.14.9 refused (exit 1): 10.57.0.2: error applying configuration: rpc error: code = InvalidArgument desc = 1 error occurred: * UserVolumeConfig/data: min size, max size and grow are not supported
+wide-selector-boot-disk.node-v1.14.9 refused (exit 1): 10.57.0.2: error applying configuration: rpc error: code = InvalidArgument desc = 1 error occurred: * ExistingVolumeConfig/data: volume selector is invalid: ERROR: <input>:1:1: undeclared reference to 'boot_disk' (in container '') | boot_disk.orValue(false) | ^ ERROR: <input>:1:18: undeclared reference to 'orValue' (in container '') | boot_disk.orValue(false) | .................^
+wide-selector-system-disk.node-v1.14.9 refused (exit 1): 10.57.0.2: error applying configuration: rpc error: code = InvalidArgument desc = 1 error occurred: * ExistingVolumeConfig/data: volume selector is invalid: ERROR: <input>:1:1: undeclared reference to 'system_disk' (in container '') | system_disk | ^
+wide-tmpfs.node-v1.14.9 refused (exit 1): 10.57.0.2: error applying configuration: rpc error: code = InvalidArgument desc = 1 error occurred: * UserVolumeConfig/cache: unsupported volume type "tmpfs"
+the node's configuration is unchanged by the dry runs
+operator talosconfig and kubeconfig unchanged
+end rc=0

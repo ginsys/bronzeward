@@ -1,0 +1,32 @@
+// Command newonly validates each file with v1.15.0 alone: the size baseline.
+package main
+
+import (
+	"fmt"
+	"os"
+
+	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
+	"github.com/siderolabs/talos/pkg/machinery/config/validation"
+)
+
+type metal struct{}
+
+func (metal) String() string        { return "metal" }
+func (metal) RequiresInstall() bool { return true }
+func (metal) InContainer() bool     { return false }
+
+func main() {
+	for _, file := range os.Args[1:] {
+		b, err := os.ReadFile(file)
+		if err != nil {
+			panic(err)
+		}
+
+		cfg, err := configloader.NewFromBytes(b)
+		if err == nil {
+			_, err = cfg.Validate(metal{}, validation.WithLocal())
+		}
+
+		fmt.Println(file, err)
+	}
+}
