@@ -52,17 +52,21 @@ The [evidence files](evidence/20261224-kube-shape-rehearsal/) keep what came out
 
 ## The scripts and their order
 
+These are the scripts as they ran on 24 December 2026, kept as evidence. They are not a supported way to install:
+the [Kubernetes page](../../operator/deployment/kubernetes.md) is the place to install from.
+
 The [scripts](evidence/20261224-kube-shape-rehearsal/scripts/) are kept as run, except for the paths, the labels
 and two database passwords: machine paths became `LAB_DIR` and `REPO`, the lab's names read `rehearsal`, labels of
 the work plan left the comments, and the identity provider's database passwords read as the synthetic password of
 its people. Each is
 as it last ran; `p2.sh`, `p3a.sh`, `idp.sh`, `fetch.sh` and `collect.sh` changed between the two clusters. The
-copies were not run again after these changes, and they are not a maintained tool.
+copies were not run again after these changes.
 
-They need Linux with Docker, the subnet `10.73.0.0/24` and the loopback port 19222 free, more than 12 GiB of
-available memory (the cluster takes 2 GiB and 8 GiB), 15 GB of free disk and a 5-minute load under 20, which
-`up.sh` checks. `REPO` is a checkout of this repository with the tag `v0.1.0-alpha.1` and its `mise` tools,
-`LAB_DIR` an empty directory. They call `kubectl`, `helm`, `jq`, `curl`, `openssl`, `git`, `python3`, `node`, `gh`,
+They need Linux on amd64 (the downloads are amd64 builds) with Docker, the subnet `10.73.0.0/24` and the loopback
+port 19222 free, more than 12 GiB of available memory (the cluster takes 2 GiB and 8 GiB), 15 GB of free disk and a
+5-minute load under 20. `REPO` is a checkout of this repository with the tag `v0.1.0-alpha.1` and its `mise` tools,
+`LAB_DIR` an empty directory. `mise` must also provide `bao`, the OpenBao command line, which the repository's
+`mise.toml` does not list. They call `kubectl`, `helm`, `jq`, `curl`, `openssl`, `git`, `python3`, `node`, `gh`,
 `cosign`, `certutil` and Google Chrome.
 
 1. `fetch.sh`, `get-ctl.sh`: the pinned downloads, and the released command-line client, verified.
@@ -74,8 +78,11 @@ available memory (the cluster takes 2 GiB and 8 GiB), 15 GB of free disk and a 5
    `cdp.mjs`.
 5. Second cluster: `p2.sh setup`, `ca-check.sh`, `chrome.sh`, `p3a.sh`; `signin-a.sh` and `signin-a-log.sh` (token
    lifetime); `signin-b.sh`, `grant-console.sh`, `grant-fill.sh` and `grant-after.sh` (no groups action);
-   `barman.sh` (object store).
-6. `collect.sh`, then `down.sh`: the evidence is read out, then the lab is removed.
+   `barman.sh` (object store). `grant-console.sh` ends with an error: its last click looks for a button where the
+   page has a link. The link was then followed by hand, `cdp.mjs click "a[href='/grants/new']"`, and `grant-fill.sh`
+   ran on that form.
+6. `collect.sh`, then `down.sh`: the evidence is read out, then the lab is removed. The object store's data under
+   `LAB_DIR` stays.
 
 `env.sh` holds the names and addresses; `device.sh`, `idp-api.sh`, `aud.py`, `openbao.yaml` and `patch.yaml` are
 what the others call or apply.
@@ -124,7 +131,7 @@ cluster, the OpenBao release and all their volumes were deleted. Both were creat
 `pg_restore` for the database; for OpenBao an `init` under the same static seal key, then
 `bao operator raft snapshot restore -force`.
 
-The rebuilt CloudNativePG cluster had a new authority, so `caBundleSecret` was written again. Bronzeward was then
+`caBundleSecret` was written again with the rebuilt CloudNativePG cluster's authority. Bronzeward was then
 started with `recoveryStart: true`, refused `GET /api/v1/server` with `409 recovery-mode-active`, took the recovery entry,
 started normally and left recovery mode. The record made before the backups was there; the one made after was
 gone. No machine was onboarded, so there were no machine scopes to release.
@@ -138,7 +145,8 @@ Bronzeward at its default `maxTokenLifetime` of 15 minutes:
 - `bronzewardctl login --device` reported success, and the next call answered `401 No valid credential
   (unauthenticated)`, then "Not accepted … sign in again".
 - The console said "Not accepted by this installation. Sign in again."
-- With `oidc.maxTokenLifetime: 12h` the sign-in already there was accepted, with no new sign-in in the browser.
+- With `oidc.maxTokenLifetime: 12h` the command line's sign-in already there was accepted, with no new device
+  approval. The console, signed in afresh, was accepted too.
 - With the server back at 15 minutes the call was refused again, and the server's log named the cause:
   `unauthenticated: lifetime over 15m0s`.
 
@@ -164,7 +172,7 @@ cert-manager v1.22.0, and archived to an S3 store (versitygw v1.12.0) outside th
 `immediate: true` completed. A cluster record was added, a time noted, a second record added, and the archive
 waited for. Bronzeward was stopped, and the database cluster and its volume were deleted. A new cluster was
 restored from the store to the noted time
-([`pg-restored.yaml`](evidence/20261224-kube-shape-rehearsal/second/pg-restored.yaml)), its new authority written
+([`pg-restored.yaml`](evidence/20261224-kube-shape-rehearsal/second/pg-restored.yaml)), its authority written
 into `caBundleSecret`, and Bronzeward went through the recovery entry and exit as above. The first record was
 there and the second was not. OpenBao was not touched, and the restored cluster was not set to archive again.
 
