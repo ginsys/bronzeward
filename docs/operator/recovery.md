@@ -41,9 +41,10 @@ Write down when each backup was taken. The recovery entry asks for it.
 
 `serve` stops on `SIGINT` or `SIGTERM`. It accepts no new request and starts no new send, and gives
 in-flight requests 10 seconds; a request still open after that makes it exit 1. A request already
-open that would start an ingestion job is answered `503` and starts none. A running ingestion job
-stops, and its claim lapses as after any stop. The server does wait for a send to a machine in
-flight and records the answer, no longer than that attempt's transport deadline
+open that would start an ingestion job, and has not begun to commit, is answered `503` and starts
+none. Running ingestion jobs are cancelled; a claim they have not released lapses as after any
+stop. The server does wait for a send to a machine in flight and records the answer, no longer than
+that attempt's transport deadline
 (plus 5 seconds for the record). The whole stop is over at most `execution.maxTransportDeadline`
 plus 15 seconds after the signal, so give a supervisor's stop period at least 30 seconds more than
 that deadline. A plan made while the deadline was higher keeps its own, longer one: a send of it can
@@ -54,9 +55,10 @@ after the signal. Other operations keep the state the answer or its absence gave
 server takes over every unfinished one once it has seen the stopped server's registration lapsed for
 one of its own `ingestion.lease` periods; a server started as the replacement waits the same,
 counted from its own start at the earliest. The takeover moves each to `unresolved` and keeps its
-machine's scope held. The new owner then reads the node: an accepted send completes if the read
-shows the expected result, and otherwise stays pending or fails as the read shows. A send with no
-recorded answer waits for a decision, as below. A stop never clears an operation by itself.
+machine's scope held. The new owner then reads the node. Where the acceptance of a send was
+recorded, the operation completes only if its reads show the expected result, and otherwise stays
+pending or fails. A send with no recorded answer waits for a decision, as below. A stop never
+clears an operation by itself.
 
 ## Interrupted operations
 
