@@ -1,8 +1,8 @@
 Tests of build B14 (v1.15.0 library, contract v1.14) as cluster jobs with a PostgreSQL and OpenBao
 beside them. Each failed test is listed with the first line of its first message. Messages are cut
-at 200 characters. Run 1: `run/build b14`, then go build, go vet and go test of every package but
-internal/api, at commit e34cdba37. Run 2: the same build at commit e8a1453fd, internal/api as it is,
-then patches/tests-name-v114.patch applied and internal/clitest, internal/api and internal/ingest.
+at 200 characters. Both runs are `run/build b14` on the product code at 5ab1fd31. Run 1: go build,
+go vet and go test of every package but internal/api. Run 2: internal/api as it is, then
+patches/tests-name-v114.patch applied and internal/clitest, internal/api and internal/ingest.
 
 == run 1: every package but internal/api, test inputs as committed
 --- FAIL: TestApprovals
