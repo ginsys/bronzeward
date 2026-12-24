@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -21,6 +23,10 @@ type heldOperation struct {
 	gen                               int64
 	sent, unaccounted, retry          bool
 }
+
+// takeoverKey prefixes the retry time of an operation whose takeover failed: it is kept until the
+// operation is taken, refused or gone, also while expired, because it orders the takeovers.
+const takeoverKey = "takeover "
 
 // executorState is what the loop keeps between passes: the lapsed owners it has seen, by owner,
 // with how often this process's own registration had lapsed by then, the retry times of what failed
@@ -99,6 +105,10 @@ func (a *API) executorLoop(ctx context.Context) {
 func (a *API) executorPass(ctx context.Context, st *executorState) bool {
 	step := func(key string, err error) bool {
 		var refused *commitRefused
+		what := "dispatch of " + key
+		if op, ok := strings.CutPrefix(key, takeoverKey); ok {
+			what = "takeover of " + op
+		}
 		switch {
 		case err == nil:
 		case ctx.Err() != nil:
@@ -109,7 +119,7 @@ func (a *API) executorPass(ctx context.Context, st *executorState) bool {
 		case errors.Is(err, errAlreadyCommitted), errors.Is(err, errApplyNotStarted), errors.Is(err, errApplyOutsideWindow):
 			a.o.logf("executor: %v", err)
 		case errors.As(err, &refused):
-			a.o.logf("dispatch of %s: %v", key, err)
+			a.o.logf("%s: %v", what, err)
 			// A plan whose approval, bindings or evidence a refusal showed is dead for this process
 			// (§3.2: a refused record ends the attempts for that plan, and a new plan is the retry);
 			// a held scope or a gate is retried.
@@ -120,7 +130,7 @@ func (a *API) executorPass(ctx context.Context, st *executorState) bool {
 				st.retry[key] = time.Now().Add(a.d.timers.Lease)
 			}
 		default:
-			a.o.logf("dispatch of %s: %v; retried after %s", key, err, a.d.timers.Lease)
+			a.o.logf("%s: %v; retried after %s", what, err, a.d.timers.Lease)
 			st.retry[key] = time.Now().Add(a.d.timers.Lease)
 		}
 		return true
@@ -134,25 +144,29 @@ func (a *API) executorPass(ctx context.Context, st *executorState) bool {
 	}
 	// A takeover that failed short of a refusal is retried after the lease. Its read of the
 	// registrations may be what failed, so what was seen is discarded and the rest waits for a
-	// fresh sight (§3.4).
+	// fresh sight (§3.4). The one that failed goes behind the others, so that it cannot hold them
+	// back; among those that failed, the one that did so longest ago is first.
+	slices.SortStableFunc(lapsed, func(x, y lapsedOperation) int {
+		return st.retry[takeoverKey+x.id].Compare(st.retry[takeoverKey+y.id])
+	})
 	for _, op := range lapsed {
-		if time.Now().Before(st.retry[op.id]) {
+		key := takeoverKey + op.id
+		if time.Now().Before(st.retry[key]) {
 			continue
 		}
-		delete(st.retry, op.id)
 		err := a.takeOverLapsed(ctx, op)
 		var refused *outcomeRefused
-		if errors.As(err, &refused) { // its owner renewed, another process took it first, or it ended
+		switch {
+		case err == nil, errors.As(err, &refused): // refused: its owner renewed, another process took it first, or it ended
+			delete(st.retry, key)
 			continue
+		case a.gone(ctx, err, "operation", op.id): // deleted with its cluster (persistence-api.md §3.6): not reported or retried
+			delete(st.retry, key)
+		case !step(key, err):
+			return false
 		}
-		if err != nil {
-			st.seen = nil
-			// One deleted with its cluster (persistence-api.md §3.6) is not reported or retried.
-			if !a.gone(ctx, err, "operation", op.id) && !step(op.id, err) {
-				return false
-			}
-			break
-		}
+		st.seen = nil
+		break
 	}
 	held, err := a.heldOperations(ctx)
 	if err != nil {
@@ -193,7 +207,7 @@ func (a *API) executorPass(ctx context.Context, st *executorState) bool {
 		}
 	}
 	for k, at := range st.retry { // what is no longer a candidate keeps no time
-		if !time.Now().Before(at) {
+		if !time.Now().Before(at) && !strings.HasPrefix(k, takeoverKey) {
 			delete(st.retry, k)
 		}
 	}

@@ -54,8 +54,9 @@ instances behind one address are unmeasured, as is auto-unseal apart from restar
 Run one instance. A server that
 stops or restarts in the middle of an apply leaves it for a running server, or its replacement, to
 take over. That server waits until the stopped one's registration has expired, one
-`ingestion.lease` after its last renewal, and then one more lease counted from when it first sees
-it expired: a replacement started hours later still waits that lease after it starts. You run,
+`ingestion.lease` after its last renewal (after its registration, where it never renewed), and then
+one more lease counted from when it first sees it expired. Both are the stopped server's lease. A
+replacement started hours later still waits that second one after it starts. You run,
 secure and back up PostgreSQL, OpenBao and the store holding Bronzeward's provider tokens yourself
 (design §7.7, "Operator responsibilities").
 

@@ -2840,7 +2840,9 @@ equals the one the loop kept, and was first read at least the owner's `lease`
 ago. The row lock is what makes the test part of
 the write (rule 2): a renewal cannot commit between the test and the `UPDATE`,
 and one that committed first refuses the takeover. A takeover `admin` requests,
-and recovery-mode entry's, test no registration. An absent row cannot be
+and recovery-mode entry's, test no registration of the owner; the server `admin`
+asks still answers `503` until it has registered itself (above), which recovery-mode
+entry does not require. An absent row cannot be
 locked, and need not be: an owner without one never registered (execution and
 recovery §3.4), unless the database was restored under it, which §7.3 step 1 of
 that document forbids. The transition entry's reason is `owner-lapsed`.

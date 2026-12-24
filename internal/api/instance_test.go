@@ -8,6 +8,9 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"os"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -16,7 +19,9 @@ import (
 
 	"github.com/ginsys/bronzeward/internal/auth"
 	"github.com/ginsys/bronzeward/internal/config"
+	"github.com/ginsys/bronzeward/internal/database"
 	"github.com/ginsys/bronzeward/internal/id"
+	"github.com/ginsys/bronzeward/internal/migrate"
 	"github.com/ginsys/bronzeward/internal/staging"
 )
 
@@ -540,6 +545,89 @@ func TestReplicaFailedTakeoverStartsTheWaitAfresh(t *testing.T) {
 				t.Fatalf("%d operations taken from their owner", n)
 			}
 		})
+	}
+}
+
+// ER §3.4: a takeover that keeps failing does not stay first in line. Its retry time outlasts the
+// passes that wait for the fresh sight, so the owner's other operation is tried ahead of it.
+func TestReplicaFailingTakeoverDoesNotHoldBackTheNext(t *testing.T) {
+	t.Parallel()
+	xe := newExecEnv(t)
+	logs := &logLines{}
+	b, _ := xe.lapsedOwner(t, time.Second, 0, options{logf: logs.add})
+	// An older operation of the same owner, on a machine that is not there: its takeover always fails.
+	broken := id.New(id.Operation)
+	if err := unguarded(xe.db, `INSERT INTO operation (id, kind, state, epoch, owner, owner_gen, owner_epoch,
+		created_at, plan, machine, cluster) SELECT $1, kind, state, epoch, owner, owner_gen, owner_epoch,
+		created_at - interval '1 hour', $2, $3, $4 FROM operation WHERE plan = $5`,
+		broken, id.New(id.Plan), id.New(id.Machine), id.New(id.Cluster), xe.pid); err != nil {
+		t.Fatal(err)
+	}
+	b.d.timers.Lease = 10 * time.Millisecond // the retry delay, over long before the fresh sight is due
+	st := &executorState{retry: map[string]time.Time{}, ended: map[string]bool{}}
+	taken := func() bool {
+		return count(t, xe.db, `SELECT count(*) FROM operation WHERE plan = $1 AND owner = $2`, xe.pid, b.d.owner.ID) == 1
+	}
+	for deadline := time.Now().Add(20 * time.Second); !taken(); time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the operation behind the failing one was never taken: %q", logs.all())
+		}
+		b.executorPass(t.Context(), st)
+	}
+	if !slices.ContainsFunc(logs.all(), func(l string) bool { return strings.HasPrefix(l, "takeover of "+broken+": ") }) {
+		t.Fatalf("no line names the failed takeover: %q", logs.all())
+	}
+}
+
+// ER §3.4 and PA §11 rule 9: an update that raises the floor past a running server ends its sessions
+// and admits no new one, so it renews no longer and a server still admitted takes its apply over.
+func TestReplicaCutOffByMigrateIsTakenOver(t *testing.T) {
+	t.Parallel()
+	xe := newExecEnv(t)
+	current, err := migrate.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var name string
+	if err := xe.db.QueryRow(`SELECT current_database()`).Scan(&name); err != nil {
+		t.Fatal(err)
+	}
+	dsn, err := url.Parse(os.Getenv("BW_TEST_PG_DSN"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dsn.Path = "/" + name
+	admitted, err := database.OpenAs(t.Context(), dsn.String(), current)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = admitted.Close() }) // after the server that uses it has stopped
+	db := xe.env.db
+	xe.env.db = admitted
+	a := xe.replica(t, 200*time.Millisecond, 2*time.Second)
+	xe.env.db = db
+	xe.sending(t, a)
+	b := xe.replica(t, time.Hour, time.Hour)
+	waitIdle(t, b.idle, 1)
+	// Each release is a no-op migration on top of the one before, and keeps that one admitted.
+	release := func(p migrate.Program) migrate.Program {
+		n := len(p.Migrations)
+		ms := append(slices.Clone(p.Migrations), migrate.Migration{Version: n + 1, Name: "nothing", SQL: "SELECT 1", Checksum: "test"})
+		next := migrate.Program{Migrations: ms, Previous: n}
+		if _, err := migrate.Update(t.Context(), xe.db, next, false); err != nil {
+			t.Fatal(err)
+		}
+		return next
+	}
+	next := release(current)
+	b.passFor(t, 3*time.Second)
+	xe.wantUntaken(t, a.a.d.owner.ID) // one release on, the old server is still admitted
+	release(next)
+	b.passUntil(t, "B takes over", func() bool { return xe.ownedBy(t, b) })
+	xe.wantTakenALeaseAfter(t, a.a.d.owner.ID)
+	if n := count(t, xe.db, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()
+		AND application_name = $1`, current.AppName()); n != 0 {
+		t.Fatalf("%d sessions of the cut-off server", n)
 	}
 }
 
