@@ -10,7 +10,6 @@ import (
 	"io"
 	"log"
 	"net"
-	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -149,7 +148,10 @@ func serve(args []string) error {
 // answers once the server serves. With -recovery-start, the process is persistence-api §12.2's
 // recovery start: it runs no publish worker, adoption or drift loop or executor, and until its
 // entry commits it runs no sweep or dependency monitor and serves only the recovery entry.
-func serveContext(ctx context.Context, args []string, out io.Writer) (result error) {
+func serveContext(ctx context.Context, args []string, out io.Writer) error {
+	// A listener that fails ends what runs on ctx, as the signal does.
+	ctx, end := context.WithCancel(ctx)
+	defer end()
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	path := fs.String("config", "", "deployment configuration file")
 	recovery := fs.Bool("recovery-start", false, "start after a restore: serve only the recovery entry until it commits")
@@ -238,52 +240,15 @@ func serveContext(ctx context.Context, args []string, out io.Writer) (result err
 	// The ingest runners and the publish worker stop with the signal; a claim or job left held
 	// lapses with its lease.
 	handler := api.New(ctx, db, verifier, cfg.Auth, cfg.Execution, ing, pub, exe, sg, pr, cfg.Talos.MaxCertLifetime, cfg.Handouts.MaxLifetime, cfg.Ingestion, epoch, *recovery, onEntry)
-	srv := server.NewHTTP(ln.Addr().String(), server.New(handler))
-	errc := make(chan error, 1)
-	go func() { errc <- srv.Serve(ln) }()
-	var probesEnded chan struct{} // stays nil, and never ready, without a health listener
+	apiSrv := listening{server.NewHTTP(ln.Addr().String(), server.New(handler)), ln}
+	var probes listening
 	if healthLn != nil {
-		// It closes after the API server has shut down.
-		probes := server.NewHTTP(healthLn.Addr().String(), server.Health(readiness(ctx, keep, func(probe context.Context) error {
+		probes = listening{server.NewHTTP(healthLn.Addr().String(), server.Health(readiness(ctx, keep, func(probe context.Context) error {
 			return migrate.Check(probe, db, program.Migrations)
-		})))
-		probes.ReadTimeout = probeRead
-		probesEnded = make(chan struct{})
-		var failed error
-		go func() {
-			defer close(probesEnded)
-			if err := probes.Serve(healthLn); !errors.Is(err, http.ErrServerClosed) {
-				failed = fmt.Errorf("health listener: %w", err)
-			}
-		}()
-		// However serve ends, a listener that failed is part of its result.
-		defer func() {
-			probes.Close()
-			<-probesEnded
-			result = errors.Join(result, failed)
-		}()
+		}))), healthLn}
+		probes.srv.ReadTimeout = probeRead
 	}
-	select {
-	case err := <-errc:
-		return err
-	case <-probesEnded: // it ends only by failing until it is closed
-	case <-ctx.Done():
-		// The database closes only after the send in flight has its response (persistence-api §11 rule 10).
-		err := stopServing(srv.Shutdown, handler.Wait, cfg.Execution.MaxTransportDeadline+stopGrace, log.Printf)
-		if served := <-errc; err == nil && !errors.Is(served, http.ErrServerClosed) {
-			err = served
-		}
-		return err
-	}
-	shut, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	if err := srv.Shutdown(shut); err != nil {
-		return err
-	}
-	if err := <-errc; !errors.Is(err, http.ErrServerClosed) {
-		return err
-	}
-	return nil
+	return serveUntilStopped(ctx, end, apiSrv, probes, handler.Wait, cfg.Execution.MaxTransportDeadline+stopGrace, log.Printf)
 }
 
 // readiness is what /readyz asks (persistence-api.md §9.5): every pod sign-in of keep has succeeded

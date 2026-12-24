@@ -49,6 +49,8 @@ that attempt's transport deadline
 plus 15 seconds after the signal, so give a supervisor's stop period at least 30 seconds more than
 that deadline. A plan made while the deadline was higher keeps its own, longer one: a send of it can
 outlast that bound and then has no recorded answer. A second signal ends the process at once.
+A listener that fails stops the server the same way, with that bound counted from the failure, and
+`serve` then exits with an error.
 
 A send the machine accepted leaves its operation `verifying`; no completion observation is taken
 after the signal. Other operations keep the state the answer or its absence gave them. A running

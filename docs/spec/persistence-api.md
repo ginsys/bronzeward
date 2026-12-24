@@ -5338,9 +5338,9 @@ condition. Beyond it, readiness does not test OpenBao,
 the OIDC issuer or a Talos node, and it does not show that an executor loop is
 advancing.
 
-Once the server is told to stop, `/readyz` answers `503` while the API listener
-drains, and `/livez` still answers `204`. A health listener that fails ends the
-server with its error.
+Once the server is told to stop, or a listener fails, it stops as §11 rule 10
+says, and while the health listener still serves, `/readyz` answers `503` and
+`/livez` `204` until that stop is over.
 
 Required verification: with the database unreachable, `/livez` answers `204`
 and `/readyz` `503`; with a schema the binary does not serve, `/readyz` answers
@@ -7102,8 +7102,11 @@ below (evidence 1 is the CI job `previous-release`). **Not built:** evidence 2.
     being recorded when the signal comes is sent. After the signal it takes no
     completion observation, and it renews its registration until the send has
     ended, so no other server takes the operation over while it is in flight. A
-    second signal ends the process at once. The whole wait is bounded from the
-    first signal by `execution.maxTransportDeadline` plus 15 seconds. A send it
+    second signal ends the process at once. A listener that fails, the API's or
+    the health listener's, stops the server the same way and makes it exit with
+    an error that names each failure. The whole wait is bounded by
+    `execution.maxTransportDeadline` plus 15 seconds, counted once from the first
+    signal or failure, and the health listener is closed last. A send it
     did not record is treated as today: the operation is unresolved after a
     takeover and is never sent again. A plan made under a higher maximum keeps
     its own deadline, so its send can outlast that bound and is then one the
