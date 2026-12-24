@@ -1,0 +1,85 @@
+// Offline half of measurement M5 of the ginsys/bronzeward#1212 probe: a secrets bundle of each
+// contract, generated in memory by the v1.15.0 library, goes through Bronzeward's signer as a first
+// key. run/probe copies it into the B14 export's internal/compile. It prints algorithms and verdicts,
+// never key material. The try at a node is run/live's.
+package compile
+
+import (
+	"context"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/pem"
+	"fmt"
+	"os"
+	"testing"
+	"time"
+
+	clientconfig "github.com/siderolabs/talos/pkg/machinery/client/config"
+	"github.com/siderolabs/talos/pkg/machinery/config"
+	"github.com/siderolabs/talos/pkg/machinery/config/generate/secrets"
+	"github.com/siderolabs/talos/pkg/machinery/role"
+	"go.yaml.in/yaml/v4"
+
+	"github.com/ginsys/bronzeward/internal/talos/signer"
+)
+
+func TestTalos115Signer(t *testing.T) {
+	if os.Getenv("TALOS115_SIGNER") == "" {
+		t.Skip("set by experiments/talos-115-release/run/probe")
+	}
+	certificate := func(b64 string) *x509.Certificate {
+		raw, err := base64.StdEncoding.DecodeString(b64)
+		if err != nil {
+			t.Fatal("not base64")
+		}
+		block, _ := pem.Decode(raw)
+		if block == nil {
+			t.Fatal("not PEM")
+		}
+		c, err := x509.ParseCertificate(block.Bytes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	for _, c := range []struct {
+		name     string
+		contract *config.VersionContract
+	}{{"v1.14", config.TalosVersion1_14}, {"v1.15", config.TalosVersion1_15}} {
+		bundle, err := secrets.NewBundle(secrets.NewClock(), c.contract)
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc, err := yaml.Marshal(bundle)
+		if err != nil {
+			t.Fatal("the bundle does not marshal")
+		}
+		ca, err := signer.Extract(context.Background(), signer.SecretsBundle, doc, "")
+		if err != nil {
+			fmt.Printf("signer contract=%s extract refused: %v\n", c.name, err)
+			t.Fail()
+			continue
+		}
+		cert, err := signer.Sign(ca, role.Reader, time.Now(), time.Minute, time.Hour)
+		if err != nil {
+			fmt.Printf("signer contract=%s sign refused: %v\n", c.name, err)
+			t.Fail()
+			continue
+		}
+		handout, err := cert.Config("192.0.2.1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := clientconfig.FromBytes(handout)
+		if err != nil {
+			t.Fatal("the talosconfig does not parse")
+		}
+		use := cfg.Contexts[cfg.Context]
+		authority, client := certificate(use.CA), certificate(use.Crt)
+		roots := x509.NewCertPool()
+		roots.AddCert(authority)
+		_, err = client.Verify(x509.VerifyOptions{Roots: roots, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}})
+		fmt.Printf("signer contract=%s authorityKey=%v authoritySignature=%v clientKey=%v chainVerifies=%v\n",
+			c.name, authority.PublicKeyAlgorithm, authority.SignatureAlgorithm, client.PublicKeyAlgorithm, err == nil)
+	}
+}

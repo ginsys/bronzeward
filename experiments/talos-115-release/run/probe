@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Usage: run/probe <new work directory on disk, outside the checkout>
+# The offline measurements. Builds A, B14 and B15 (run/build) run the compile probe over the same
+# input bytes (A generates them; A runs twice); B15 runs once per contract. Then the decode walk over
+# every new kind and key, the repository's own rendered cases under B14, and the two listings of what
+# v1.15 adds. The output holds verdicts, digests, document kinds, key paths and Bronzeward's redacted
+# messages, never configuration bytes or keys. It removes nothing.
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")/.." && pwd)
+[ $# -eq 1 ] || { echo "usage: $0 <new work directory>" >&2; exit 2; }
+mkdir -- "$1"
+work=$(cd -- "$1" && pwd)
+mkdir "$work/inputs"
+
+for b in a b14 b15; do
+	"$here/run/build" "$b" "$work/src-$b"
+done
+
+# The rendered cases first: the probe's file would join the package's tests.
+echo "== rendered cases, B14"
+rc=0
+(cd "$work/src-b14" && go test -count=1 -run '^TestRendered$' ./internal/compile) >"$work/rendered-b14.log" 2>&1 || rc=$?
+echo "TestRendered exit $rc"
+(cd "$work/src-b14" && go test -count=1 -run '^TestRendered$' ./internal/compile -args -update) >"$work/rendered-update.log" 2>&1
+rc=0
+(cd "$work" && diff -r -u src-a/internal/compile/testdata/rendered src-b14/internal/compile/testdata/rendered) >"$work/rendered.diff" || rc=$?
+[ "$rc" -le 1 ] || exit "$rc"
+echo "rendered files: $(cd "$work/src-a/internal/compile/testdata/rendered" && find . -path '*/expected/*' -type f | wc -l), changed lines:"
+grep -E '^[-+][^-+]' "$work/rendered.diff" || echo "(none)"
+
+for b in a b14 b15; do
+	cp "$here/probe/compile_probe_test.go.in" "$work/src-$b/internal/compile/zz_talos115_probe_test.go"
+done
+
+run_probe() { # run_probe <build> <contract> <output name>
+	mkdir "$work/$3"
+	echo "== run $3: build $1, contract $2"
+	local rc=0
+	(cd "$work/src-$1" && TALOS115_OUT=$work/$3 TALOS115_IN=$work/inputs TALOS115_CONTRACT=$2 \
+		go test -count=1 -v -run '^TestTalos115Probe$' ./internal/compile) >"$work/$3.log" 2>&1 || rc=$?
+	# The stored records' digests (three per case) stay in the run's log only.
+	grep -E '^(probe |--- FAIL|FAIL|ok |panic:|    .*zz_talos115)' "$work/$3.log" | grep -v '^probe case [^ ]* records ' || true
+	[ "$rc" -eq 0 ]
+}
+
+run_probe a v1.14 out-a
+run_probe a v1.14 out-a2
+run_probe b14 v1.14 out-b14
+run_probe b15 v1.14 out-b15c14
+run_probe b15 v1.15 out-b15c15
+
+compare() { # compare <first> <second>
+	echo "== results $1 vs $2 (no lines below means equal)"
+	local rc=0
+	diff "$work/$1/results.txt" "$work/$2/results.txt" || rc=$?
+	[ "$rc" -le 1 ] || return "$rc"
+	echo "== key paths $1 vs $2"
+	(cd "$work/src-b14" && TALOS115_A=$work/$1 TALOS115_B=$work/$2 \
+		go test -count=1 -v -run '^TestTalos115KeyDiff$' ./internal/compile) |
+		grep -E '^(keydiff |--- FAIL|FAIL|ok |panic:|    .*zz_talos115)'
+}
+
+compare out-a out-a2
+compare out-a out-b14
+compare out-b14 out-b15c14
+
+echo "== new kinds and keys"
+python3 -I "$here/run/new-in-115.py" "$work/src-a/internal/compile/decodeschema/v1.14.json" \
+	"$work/src-b15/internal/compile/decodeschema/v1.15.json" | tee "$work/new-in-115.txt"
+echo "== decode walk, B15"
+(cd "$work/src-b15" && TALOS115_NEW=$work/new-in-115.txt go test -count=1 -v -run '^TestTalos115Walk$' ./internal/compile) |
+	grep -E '^(walk |--- FAIL|FAIL|ok |panic:|    .*zz_talos115)'
+
+echo "== signer, B14 library, a secrets bundle of each contract"
+cp "$here/probe/signer_probe_test.go.in" "$work/src-b14/internal/compile/zz_talos115_signer_test.go"
+(cd "$work/src-b14" && TALOS115_SIGNER=1 go test -count=1 -v -run '^TestTalos115Signer$' ./internal/compile) |
+	grep -E '^(signer |--- FAIL|FAIL|ok |panic:|    .*zz_talos115)'
+echo "== new values in existing places"
+module() { (cd "$work/src-$1" && go list -m -f '{{.Dir}}' github.com/siderolabs/talos/pkg/machinery); }
+python3 -I "$here/run/enums.py" "$(module a)" "$(module b14)" | tee "$work/new-values.txt"
+echo "== done"
