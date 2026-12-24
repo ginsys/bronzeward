@@ -4,8 +4,8 @@
 # internal/migrate/previous (persistence-api.md §11 rule 7), and neither client needs a newer API
 # revision than the previous release serves (client-contracts.md §7 item 6.1). Every failure is
 # named. With DRY_RUN=1 a refusal is a warning, since right after a release the tree has no new
-# migration yet; a check that cannot read what it checks fails in both. Run from the repository root,
-# in a checkout with its whole history and tags.
+# migration yet; an edited released migration, and a check that cannot read what it checks, fail in
+# both. Run from the repository root, in a checkout with its whole history and tags.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 
@@ -50,6 +50,13 @@ fi
 
 files=$(git ls-tree -r --name-only "$tag" -- internal/migrate/migrations/)
 previous_n=$(grep -c '\.sql$' <<<"$files") || die "$tag has no migration in internal/migrate/migrations"
+# A released migration is in operators' databases by its checksum (§11 rule 6), so a changed one
+# stops a dry run too.
+while IFS= read -r file; do
+	[[ $file == *.sql ]] || continue
+	git show "$tag:$file" | cmp -s - "$file" ||
+		die "$file differs from $tag: a released migration is never edited, renamed or removed (persistence-api.md §11 rule 6)"
+done <<<"$files"
 [ "$n" -gt "$previous_n" ] || refuse "no migration was added since $tag (schema version $previous_n): each release adds at least one, an empty one if the schema does not change"
 [ "$p" -eq "$previous_n" ] || refuse "internal/migrate/previous holds $p, and $tag's schema version is $previous_n"
 

@@ -7011,7 +7011,8 @@ machine list and one saved fragment, not the other pages.
    backup, which is a restore (§12). Running the previous release again is not
    a downgrade: the schema stays as it is (rule 9).
 6. The schema freezes at the first published release, pre-release or not, and
-   rules 4 and 7 to 10 bind from it. Until that release the schema is one
+   rules 4 and 7 to 10 bind from it. That release is `v0.1.0-alpha.1`
+   (24 December 2026). Until that release the schema is one
    migration, `0001_schema.sql`, edited in place: a schema change edits the
    statement that creates what it changes, and no migration alters another. A
    database migrated from an earlier version of that file fails the checksum

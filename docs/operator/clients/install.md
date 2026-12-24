@@ -4,14 +4,15 @@ This page says how to get the command-line client `bronzewardctl` and the web fi
 client is served from. Read it first: every other page of the client guide assumes the client is
 installed. (Words such as "context" are explained in [the word list](terms.md).)
 
-**No release is published yet.** There is no download page, no signed archive and no checksum file
-to fetch. This page says what a release will carry, and how to build the same archives from a
-checkout today. Nothing here says that a release is ready or supported.
+Releases are pre-releases, published on
+[GitHub Releases](https://github.com/ginsys/bronzeward/releases). This page says what a release
+carries, how to check what you downloaded, and how to build the same archives from a checkout.
+Nothing here says that a release is ready for production or supported.
 
 Your administrator needs the server too. This page covers the client and shows where the other
 two are described.
 
-## What a release will carry
+## What a release carries
 
 A release is one set of seven archives, a list of its container images and a checksum file. The
 archive names come from `scripts/release/check-build.sh` (lines 18-22), which checks every build
@@ -34,8 +35,7 @@ archive (`<archive>.spdx.json`) in `.github/workflows/release-sbom.yml`. The sha
 workflow of ginsys/.github (`publish-github.yml`) adds a signature bundle for `SHA256SUMS`
 (`SHA256SUMS.sigstore.json`) and a build attestation (a signed statement of how the file was built)
 for each file `SHA256SUMS` lists. It publishes them as a pre-release that is never marked as the
-latest release. These descriptions are read from the workflow files; no release has been made yet, so
-no run shows them.
+latest release.
 
 ## Build the same archives today
 
@@ -83,31 +83,70 @@ yourself needs no signature: you made it.
 
 ## Verify a release
 
-When a release exists, check it in this order. These steps need a published release, so this page
-shows no command for them that you could copy and run today.
+Run these in an empty directory, in this order. They check the Linux amd64 client of
+`v0.1.0-alpha.1`; change `V` and `F` for another release or file. You need `curl`, `cosign` (these
+commands were run with 3.1.7) and a signed-in `gh`.
 
-1. Download the archive you need, `SHA256SUMS` and `SHA256SUMS.sigstore.json` from the release
-   page into one directory.
-2. Check the signature of `SHA256SUMS` with `cosign verify-blob`, giving it the bundle. The
-   signature is a keyless Sigstore signature, made by the release workflow with its GitHub
-   identity and recorded in the public Rekor log. `cosign` needs two values from you: the
-   identity that signed and the issuer of that identity. The issuer is GitHub's workflow token
-   issuer. The identity is the shared publish workflow of ginsys/.github (`publish-github.yml`),
-   which `.github/workflows/release.yml` of this repository calls at one pinned commit. Read both
-   from the certificate inside the bundle instead of copying a value from a page you cannot check,
-   and compare them with that file and the pinned commit in the repository at the release's tag.
-3. Check the archive against `SHA256SUMS`. You downloaded one archive, so check only its line:
-   `grep -E "^[0-9a-f]{64} [ *]<archive>$" SHA256SUMS | sha256sum --check --strict -`. The
-   `[ *]` accepts both markers the file may use before the name. (Checking the whole
-   file, as in the build above, reports every archive you did not download as missing.)
-4. Check the build attestation of the archive with `gh attestation verify <archive> --repo
-   ginsys/bronzeward`.
+1. Download the archive, `SHA256SUMS` and its signature bundle:
 
-If step 2 fails, do not use the archives. If you cannot run `cosign`, you can still use the
+   ```bash
+   V=0.1.0-alpha.1
+   F=bronzewardctl_${V}_linux_amd64.tar.gz
+   for f in "$F" SHA256SUMS SHA256SUMS.sigstore.json; do
+     curl -fsSLO "https://github.com/ginsys/bronzeward/releases/download/v$V/$f"
+   done
+   ```
+
+2. Check the signature of `SHA256SUMS`. `cosign` answers `Verified OK`.
+
+   ```bash
+   cosign verify-blob --bundle SHA256SUMS.sigstore.json \
+     --certificate-identity-regexp '^https://github\.com/ginsys/\.github/\.github/workflows/publish-github\.yml@[0-9a-f]{40}$' \
+     --certificate-oidc-issuer-regexp '^https://token\.actions\.githubusercontent\.com$' \
+     --certificate-github-workflow-repository ginsys/bronzeward \
+     --certificate-github-workflow-ref refs/heads/main SHA256SUMS
+   ```
+
+   The signer is the shared publish workflow of ginsys/.github, which other repositories can call
+   too. The two `--certificate-github-workflow-...` options tie the signature to Bronzeward: they
+   require that a run of this repository on `main` called it. Keep both. The identity ends in the
+   commit of the shared workflow, `dc021bb4fc862447e0810d095dd28ece7507ad8e` for
+   `v0.1.0-alpha.1`. It changes when this repository moves its pin, so the command accepts any
+   commit.
+
+3. Check the archive against `SHA256SUMS`. You downloaded one archive, so check only its line.
+   The `[ *]` accepts both markers the file may use before the name.
+
+   ```bash
+   grep -E "^[0-9a-f]{64} [ *]$F$" SHA256SUMS | sha256sum --check --strict -
+   ```
+
+4. Check the build attestation of the archive. The command ends with exit status 0. Without
+   `--signer-workflow`, `gh` refuses it, because the signer is not a workflow of this repository.
+
+   ```bash
+   gh attestation verify "$F" --repo ginsys/bronzeward \
+     --signer-workflow ginsys/.github/.github/workflows/publish-github.yml
+   ```
+
+5. Unpack the client and run it:
+
+   ```bash
+   tar -xzf "$F" bronzewardctl
+   ./bronzewardctl version
+   ```
+
+   With no server configured yet, it prints its own version and ends with exit status 1. That is
+   the expected result:
+
+   ```text
+   Client  bronzewardctl v0.1.0-alpha.1, needs API revision 44 or later
+   Server  unknown
+   bronzewardctl: no context selected: add one with bronzewardctl context add
+   ```
+
+If step 2, 3 or 4 fails, do not use the archive. If you cannot run `cosign`, you can still use the
 checksum check. Then you trust whoever gave you `SHA256SUMS`.
-
-Steps 2 and 4 are written from the workflow files. No release has been made, so no real signature
-or attestation shows the signer's name or that `gh attestation verify` accepts it as written.
 
 ## Install the command-line client
 

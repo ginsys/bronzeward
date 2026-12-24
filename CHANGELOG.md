@@ -2,7 +2,8 @@
 
 Each release has a section here, headed by its version and date. A change records itself as a file
 in `changelog.d/` (see its README); a release turns those files into its section. Every release is
-a pre-release (`v0.N.0-alpha.M`) published on GitHub Releases only; none is published yet.
+a pre-release (`v0.N.0-alpha.M`): its files on GitHub Releases, its images and deployment artifact
+on `ghcr.io`.
 
 ## [Unreleased]
 

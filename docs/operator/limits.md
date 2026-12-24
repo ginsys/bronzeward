@@ -1,7 +1,7 @@
 # Limits of this version
 
 Bronzeward controls the configuration of an existing cluster, within the limits below. It makes no
-release or production-readiness claim. The authoritative lists are the acceptance plan's
+production-readiness claim. The authoritative lists are the acceptance plan's
 [§8 Not covered](../spec/acceptance-plan.md#8-not-covered-by-the-poc) and
 [§9 Limits](../spec/acceptance-plan.md#9-limits).
 

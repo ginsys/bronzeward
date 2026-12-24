@@ -171,6 +171,8 @@ PROJECT_URLS = (
     'oci://ghcr.io/ginsys/bronzeward/',
     r'https://github\.com/ginsys/bronzeward/',
     r'https://token\.actions\.githubusercontent\.com$',
+    # The shared publish workflow, which signs a release's checksum file (install.md).
+    r'https://github\.com/ginsys/\.github/\.github/workflows/publish-github\.yml@',
 )
 # Hosts that name nobody's infrastructure, each allowed by exact value: synthetic development values
 # (the walkthrough's registry patches, the fixture's Talos nodes, fixtures/versions.env:45-46, and its
