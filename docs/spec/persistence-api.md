@@ -5316,7 +5316,8 @@ terminates TLS, where a probe from outside the host or pod cannot reach it.
 The optional deployment setting `health.listen` (`host:port`) starts a second
 listener for probes; without it nothing changes. It serves `GET` and `HEAD` of
 two paths and answers `404` to every other. Neither path authenticates, reads a
-request body or answers one:
+request body or answers one. A request that declares a body and does not send it
+is waited on for no longer than the listener's read timeout of 5 s:
 
 | Path | `204` when | Otherwise |
 | --- | --- | --- |

@@ -3,6 +3,7 @@ package main
 // The probes' listener as serve starts it (persistence-api.md §9.5).
 
 import (
+	"bufio"
 	"context"
 	"io"
 	"net"
@@ -94,8 +95,9 @@ func TestServeHealth(t *testing.T) {
 			}
 		}
 	}
-	if got := answers(http.MethodGet, "http://"+api+"/readyz"); got == http.StatusNoContent || got == 0 {
-		t.Errorf("/readyz on the API listener: %d", got)
+	// The API listener treats /readyz as any path it does not know.
+	if got, none := answers(http.MethodGet, "http://"+api+"/readyz"), answers(http.MethodGet, "http://"+api+"/no-such-path"); got != none || got == 0 {
+		t.Errorf("/readyz on the API listener: %d; an unknown path: %d", got, none)
 	}
 
 	admin, err := database.Open(t.Context(), os.Getenv("BW_TEST_PG_DSN"))
@@ -175,6 +177,58 @@ func TestServeHealthWhileStopping(t *testing.T) {
 	stop()
 	want(t, health+"/readyz", http.StatusServiceUnavailable)
 	want(t, health+"/livez", http.StatusNoContent)
+}
+
+// No probe sends a body, so a request that declares one and never sends it is not waited on for the
+// API listener's read timeout.
+func TestServeHealthDoesNotWaitLongForABody(t *testing.T) {
+	_, dsn, _, _, _ := sweepFixtureDSN(t)
+	out, stop, ended := startServe(t, withHealth(t, configFile(t, dsn)))
+	defer func() {
+		stop()
+		<-ended
+	}()
+	select {
+	case <-out.addr:
+	case err := <-ended:
+		t.Fatalf("serve ended: %v", err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("serve reported no address")
+	}
+	conn, err := net.Dial("tcp", strings.TrimPrefix(healthBase(t, out), "http://"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if _, err := io.WriteString(conn, "GET /livez HTTP/1.1\r\nHost: x\r\nContent-Length: 5\r\n\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.SetReadDeadline(time.Now().Add(20 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	line, err := bufio.NewReader(conn).ReadString('\n')
+	if err != nil || !strings.Contains(line, " 204 ") {
+		t.Fatalf("the answer: %q, %v", line, err)
+	}
+}
+
+type signedIn bool
+
+func (s signedIn) SignedIn() bool { return bool(s) }
+
+// Any one identity that has not signed in makes the server unready (persistence-api.md §9.5); one
+// with a token file has no sign-in to wait for.
+func TestReadinessAsksEverySignIn(t *testing.T) {
+	ok := func(context.Context) error { return nil }
+	for held := -1; held < 6; held++ {
+		keep := []upkeep{{}} // a token file's
+		for i := range 6 {
+			keep = append(keep, upkeep{signIn: signedIn(i != held)})
+		}
+		if err := readiness(t.Context(), keep, ok)(t.Context()); (err == nil) != (held == -1) {
+			t.Errorf("with sign-in %d not yet done: %v", held, err)
+		}
+	}
 }
 
 // A probe whose database check is under way at the signal answers unready, whatever the database

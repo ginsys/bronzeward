@@ -670,8 +670,9 @@ is paused throughout; in step 4 A sends and B is started.
    before its attempt instead of killing it: the stale owner.
 2. Start B; once it has seen A's registration lapsed for one of A's leases (ER §3.4), it takes
    over every non-terminal operation A owned.
-3. Unpause A; let it try to record its attempt. A restarted instance would not do: it takes the
-   operation over like any other instance (ER §3.4) and its attempts are then legitimate.
+3. Unpause A; let it try to record its attempt. A restarted instance would not do: it is a new
+   owner, which takes nothing from B, a live one (ER §3.4), so it tries no attempt on the operation
+   and the stale owner's fence is not exercised.
 4. Partition the worker during a send over its own endpoint, the only dispatch route (ER §10.9):
    the response is lost. Pause A and start B: after the same wait B takes the operation over, so
    the executor that sent can record no further attempt (ER §5.2 item 1). Then heal the partition,
