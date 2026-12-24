@@ -220,10 +220,15 @@ Sign in as you normally do, look first, then run it:
 
 ```sh
 export BAO_ADDR=https://openbao.example.com BAO_CACERT="$PWD/openbao-ca.crt"
-bao login -method=oidc                                     # or however you sign in; not run for this page
+bao login -no-print -method=oidc                           # or however you sign in; not run for this page
 export BW_KUBERNETES_NAMESPACE=bronzeward
 export BW_KUBERNETES_HOST=https://kubernetes.default.svc   # read below first
 sh openbao-setup/setup.sh --dry-run                        # reads only; says what a run would change
+```
+
+Read what it says. When it ends in `setup: dry run: nothing was written` and you want those changes:
+
+```sh
 sh openbao-setup/setup.sh
 ```
 

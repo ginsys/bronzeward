@@ -70,7 +70,8 @@ case "$*" in
   exit 1
   ;;
 *"${BW_ODD_AT:-no such call}"*)
-  echo "an answer of a later release" >&2
+  # A failure that only quotes what OpenBao says of an absent thing.
+  echo "Code: 503. upstream unavailable: Namespace not found; No secret engine mount at its cache" >&2
   exit 2
   ;;
 esac
@@ -384,8 +385,8 @@ exits "a dry run of an empty OpenBao says what it would make" 0 \
   "would create namespace bronzeward" "would enable secret/" "would create key bw-artifact" \
   "would create policy bw-compiler" "would create role bw-signer" "would write auth/kubernetes/config"
 rc=0
-as "$root" "" namespace lookup bronzeward >/dev/null 2>&1 || rc=$?
-expect "and makes no namespace" test "$rc" -ne 0
+as "$root" "" namespace lookup bronzeward >"$tmp/lookup.log" 2>&1 || rc=$?
+expect "and makes no namespace" says "$rc" "$tmp/lookup.log" "Namespace not found"
 is "and sends no write" "$(writes token-reader)" 0
 run "$reader" --dryrun
 exits "an unknown argument is refused" fail "unknown argument"
@@ -393,9 +394,10 @@ run "$reader" --dry-run -e BW_ROOT_TOKEN_FILE=$mounted/token
 exits "a dry run is refused with the Job's token file" fail "by hand"
 is "neither sends a write" "$(writes token-reader)" 0
 
-# Full rights on sys/, auth/ and transit/ of the root namespace are not rights in bronzeward.
-run "$(token shallow)" ""
-exits "a policy that does not name the namespace's paths stops the run" fail "Code: 403" sys/mounts/secret
+# The rights without the one to make a role: on the empty OpenBao it gets as far as the first role.
+sed '/"bronzeward\/auth\/kubernetes\/role\//s/"create", //' "$rights" | policy half
+run "$(token half)" ""
+exits "a missing right stops the run at its call" fail "Code: 403" auth/kubernetes/role/bw-ingestion
 
 # The login as the guide has it, and no token in the environment.
 as "$root" "" auth enable userpass >/dev/null
@@ -409,6 +411,14 @@ exits "and run it again" 0 "OpenBao holds the mounts"
 expect "the login stays" docker exec "${login[@]}" "$name" bao token lookup
 made=$(writes userpass-op)
 expect "the audit device sees the writes of a real run" test "$made" -gt 0
+rc=0
+docker exec "${login[@]}" -e BAO_NAMESPACE=bronzeward "$name" bao write -f transit/keys/bw-baseline/rotate \
+  >"$tmp/rotate.log" 2>&1 || rc=$?
+expect "the rights do not rotate a key" says "$rc" "$tmp/rotate.log" "Code: 403"
+made=$(writes userpass-op)
+# Full rights on sys/, auth/ and transit/ of the root namespace are not rights in bronzeward.
+run "$(token shallow)" ""
+exits "a policy that does not name the namespace's paths stops the run" fail "Code: 403" sys/mounts/secret
 run not-a-token "" "${login[@]}"
 exits "a BAO_TOKEN in the shell wins over the login" fail "the token is refused"
 
@@ -428,12 +438,13 @@ run "$no_read" ""
 exits "and a real run" fail "could not read" "Code: 403"
 is "which writes nothing" "$(writes token-no-read)" 0
 run "" "" "${login[@]}" -e BW_ODD_AT=sys/mounts/transit -e PATH=/shim:/usr/bin:/bin
-exits "an answer the script does not know stops it" fail "could not read" "an answer of a later release"
+exits "a failure that only quotes an absent answer stops it" fail "could not read" "Code: 503"
 
 # Rights on every path reach into a namespace; a nested one that does not exist yet.
 admin=$(token admin)
 run "$admin" --dry-run -e BW_BAO_NAMESPACE=ops/bronzeward
-exits "a dry run of a nested namespace" 0 "would create namespace ops" "would create namespace ops/bronzeward"
+exits "a dry run of a nested namespace" 0 "would create namespace ops/bronzeward"
+expect "that names the missing parent too" grep -qx 'setup: would create namespace ops' "$tmp/own.log"
 run "$admin" "" -e BW_BAO_NAMESPACE=ops/bronzeward
 exits "a policy for every path sets it up" 0 "OpenBao holds the mounts"
 
