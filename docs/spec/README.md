@@ -1,4 +1,4 @@
-# PoC specification
+# Specification
 
 This directory holds the detailed PoC contracts produced during [02 - PoC specification](https://github.com/ginsys/bronzeward/milestone/2), and the accepted operator-experience specification and client contracts for [04 - Operator experience](https://github.com/ginsys/bronzeward/milestone/4), which are not PoC contracts. This index itself contains no implementation contracts and does not establish specification approval or implementation readiness.
 
@@ -13,7 +13,7 @@ This directory holds the detailed PoC contracts produced during [02 - PoC specif
 | [`docs/spec/operator-experience.md`](operator-experience.md) and its [wireframes](operator-experience-wireframes.md) | [Design the operator journeys for bronzewardctl and the web UI](https://github.com/ginsys/bronzeward/issues/252), the post-PoC journeys for [04 - Operator experience](https://github.com/ginsys/bronzeward/milestone/4); accepted for implementation on 25 October 2026, with the client contracts of [#253](https://github.com/ginsys/bronzeward/issues/253) |
 | [`docs/spec/client-contracts.md`](client-contracts.md) | [Specify client authentication, API behavior and compatibility](https://github.com/ginsys/bronzeward/issues/253), accepted on 25 October 2026 for [04 - Operator experience: CLI and web UI](https://github.com/ginsys/bronzeward/milestone/4); a client contract added after the milestone-02 specification, on the existing API |
 | [`docs/spec/configuration-editing.md`](configuration-editing.md) | [Specify structured forms and a parsed display for configuration in the web console](https://github.com/ginsys/bronzeward/issues/1234), accepted by the owner on 28 November 2026 on option A; the build items follow |
-| [`docs/spec/kubernetes-deployment.md`](kubernetes-deployment.md) | [Design a Kubernetes deployment](https://github.com/ginsys/bronzeward/issues/1595): plain manifests in a Flux OCI artifact, deployed through a ResourceSet; accepted by the owner on 23 December 2026, not built. A post-PoC design, not a PoC contract |
+| [`docs/spec/kubernetes-deployment.md`](kubernetes-deployment.md) | [Design a Kubernetes deployment](https://github.com/ginsys/bronzeward/issues/1595): plain manifests in a Flux OCI artifact, deployed through a ResourceSet; accepted by the owner on 23 December 2026, partly built (its status line says which parts). A post-PoC design, not a PoC contract |
 
 Add links here when those files land. Keep detailed contracts in these artifacts, with links to the [current design](../design/Talos_Configuration_and_Machine_Management_Design.md), experimental evidence and relevant profile/policy decisions. Accepted design changes also update the design; the specification does not silently override it. If a contract needs subdivision, update this index and its issue's deliverables together.
 

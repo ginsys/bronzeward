@@ -91,11 +91,12 @@ mise run site        # strict build into site/, as CI runs it
 mise run site:serve  # live preview at http://127.0.0.1:8000
 ```
 
-Write documentation for GitHub, as before; the site needs no edits of its own:
+Write documentation for GitHub, as before. On the site:
 
-- Navigation follows the directory tree, so a new page under `docs/` appears without configuration. Page titles come from each file's first heading.
-- `docs-map.yaml` also publishes Markdown from outside `docs/` (this file, the README as the home page, every experiment README and the fixtures README). A new experiment README is picked up by its glob.
-- `scripts/site/hooks.py` points links at the published copy: a link to a file under `docs/` or to a mounted file, relative or through `blob/main`, becomes a site link, and any other repository file (code, evidence, a directory) becomes its GitHub URL on `main`. Links in code blocks and inline code are left as written. Anchors keep GitHub's form, including the `-1`, `-2` suffixes of repeated headings, and `mermaid` fences render as diagrams. `scripts/test/site-hooks-test.py` covers the rewriting and runs before each build.
+- `nav` in `mkdocs.yml` lists every page: a new page needs a line there, or the strict build fails. Page titles come from each file's first heading; the menu shows the label where `nav` gives one.
+- An experiment page always goes under History. A dated report goes under "Research in use" while a specification, an operator page or an open issue rests on it, unless it was written to build or accept the proof of concept; every other dated report goes under History. The site puts a note on each page under History that it is a historical record; the file itself is not changed.
+- `docs-map.yaml` also publishes Markdown from outside `docs/` (this file, the README as the home page, [ARCHITECTURE.md](ARCHITECTURE.md), every experiment README and the fixtures README). A new experiment README is picked up by its glob, and still needs its line in `nav`.
+- `scripts/site/hooks.py` points links at the published copy: a link to a file under `docs/` or to a mounted file, relative or through `blob/main`, becomes a site link, and any other repository file (code, evidence, a directory) becomes its GitHub URL on `main`. Links in code blocks and inline code are left as written. Anchors keep GitHub's form, including the `-1`, `-2` suffixes of repeated headings, and `mermaid` fences render as diagrams. `scripts/test/site-hooks-test.py` covers the rewriting and the historical note, and runs before each build.
 - The build runs with `--strict`: a link to a missing page or anchor fails it, and the CI `site` job reports that on the PR.
 
 ## Go code

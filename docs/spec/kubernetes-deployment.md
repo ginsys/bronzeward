@@ -988,8 +988,8 @@ command, and the test records what each object reports while it waits, as in §7
    and a test of restart and restore for each seal it claims. Page: database and OpenBao.
 
 **Pages.** They live in `docs/operator/deployment/`, beside `hosting.md` and `upgrade.md`, and the Pages
-workflow publishes them at `https://ginsys.github.io/bronzeward/`. The site builds its navigation from the
-directory tree, and the strict build in CI checks the links. `docs/operator/README.md`, `hosting.md` and
+workflow publishes them at `https://ginsys.github.io/bronzeward/`. `nav` in `mkdocs.yml` lists each page,
+and the strict build in CI checks the links and that no page is left out. `docs/operator/README.md`, `hosting.md` and
 `upgrade.md` link to them.
 
 | Page | Holds |
