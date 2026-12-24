@@ -304,7 +304,7 @@ jobs:
           --health-cmd "pg_isready -h 127.0.0.1 -U bronzeward -d bronzeward"
           --health-interval 2s --health-timeout 2s --health-retries 30
       openbao:
-        image: ghcr.io/openbao/openbao:2.6.6@sha256:91f37e006ca5a1ea274b146c5406e2abfb67e5338267ce56c0874285879d9e2d
+        image: ghcr.io/openbao/openbao:2.7.4@sha256:6e7c059d654591ae0bc342e9d86d7f8e8c63ecc3353d1b7ea9087da302969908
         env:
           BAO_DEV_ROOT_TOKEN_ID: bw-dev-root-token
           BAO_DEV_LISTEN_ADDRESS: 0.0.0.0:8200
@@ -415,7 +415,7 @@ jobs:
           --health-cmd "pg_isready -h 127.0.0.1 -U bronzeward -d bronzeward"
           --health-interval 2s --health-timeout 2s --health-retries 30
       openbao:
-        image: ghcr.io/openbao/openbao:2.6.6@sha256:91f37e006ca5a1ea274b146c5406e2abfb67e5338267ce56c0874285879d9e2d
+        image: ghcr.io/openbao/openbao:2.7.4@sha256:6e7c059d654591ae0bc342e9d86d7f8e8c63ecc3353d1b7ea9087da302969908
         env:
           BAO_DEV_ROOT_TOKEN_ID: bw-dev-root-token
           BAO_DEV_LISTEN_ADDRESS: 0.0.0.0:8200

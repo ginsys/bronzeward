@@ -28,7 +28,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: setup
-          image: ghcr.io/openbao/openbao:2.6.6@sha256:91f37e006ca5a1ea274b146c5406e2abfb67e5338267ce56c0874285879d9e2d
+          image: ghcr.io/openbao/openbao:2.7.4@sha256:6e7c059d654591ae0bc342e9d86d7f8e8c63ecc3353d1b7ea9087da302969908
           command: [sh, /setup/setup.sh]
           env:
             - name: BW_KUBERNETES_NAMESPACE
