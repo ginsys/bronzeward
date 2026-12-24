@@ -2686,8 +2686,10 @@ Rules for every transaction:
    that hold a fragment head or the draft by then, most without a lock on the
    machine: their inserts wait for no machine holder but a cluster deletion,
    which deletes the rows and alone takes them `FOR UPDATE` (T12). Were a
-   machine's holder to take `FOR UPDATE`, such an insert would wait for it and
-   close a cycle with a publication that waits for the head or the draft.
+   machine's holder to take `FOR UPDATE`, such an insert would wait for it, and
+   close a cycle where a publication waits for the head or the draft and the
+   holder waits for something that publication holds: the machine's state, or
+   another machine it covers.
    A read of an immutable row needs no lock and may come first, for
    example the plan binding that names the machine to lock. A detected
    deadlock aborts the transaction, which is retried whole, at most three
