@@ -1,0 +1,4 @@
+# writes by admin from 1798113414 to 1798113431; covered by markers slow-init-mark-after and slow-init-mark-control
+# not counted: every other user's writes, the controllers' own among them
+UNDECLARED	1798113420	patch	bronzeward/kustomizations/	bronzeward-app	flux/v0.0.0 (linux/amd64) kubernetes/$Format
+UNDECLARED	1798113422	patch	bronzeward/deployments/	bronzeward	kubectl/v1.37.2 (linux/amd64) kubernetes/c50e539

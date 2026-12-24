@@ -1,0 +1,11 @@
+head e5ef15067a31ee5bb09ff07519a1e12420574842
+applied 2026-12-24T11:31:43Z
+set up by hand 2026-12-24T11:53:37Z, by the Job 2026-12-24T11:53:45Z
+talos ghcr.io/siderolabs/talos:v1.14.7@sha256:cf23135c4dc42f4031f6e68af92e312f2a1540c4071005d47ed82dbd58201cc3
+kubernetes 1.36.2
+# CloudNativePG 1.31.0: the operator the postgres options need.
+# Gateway API 1.4.0, standard channel: HTTPRoute and BackendTLSPolicy.
+# Flux Operator 0.65.0, the release mise.toml pins the command line of: ResourceSet.
+# Flux 2.10.2: the OCIRepository and Kustomization the ResourceSet makes.
+server bw.local/bronzeward@sha256:11a1744e5a8aceefe9b9473f30141f3a6ac4e30a52490df8eec0a47820866e02
+web bw.local/bronzeward-web@sha256:b7c8f9728b8a3471d63f4a89907c985a536e9f4c14b56138a6307eee9982c703

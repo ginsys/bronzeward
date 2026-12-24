@@ -1,0 +1,5 @@
+# writes by admin from 1798113217 to 1798113414; covered by markers slow-init-mark-before and slow-init-mark-after
+# not counted: every other user's writes, the controllers' own among them
+declared	1798113218	get	bronzeward-job/pods/exec	bronzeward-openbao-0	kubectl/v1.37.2 (linux/amd64) kubernetes/c50e539
+declared	1798113225	get	bronzeward-job/pods/exec	bronzeward-openbao-0	kubectl/v1.37.2 (linux/amd64) kubernetes/c50e539
+declared	1798113226	create	bronzeward-job/secrets/	bronzeward-openbao-root	kubectl/v1.37.2 (linux/amd64) kubernetes/c50e539
