@@ -37,9 +37,9 @@ The [evidence files](evidence/20261224-kube-shape-rehearsal/) keep what came out
 - Bronzeward from `oci://ghcr.io/ginsys/bronzeward/deploy`, `v0.1.0-alpha.1`, digest
   `sha256:48d962eee6317e470045621b54c2709eafd01ff8114389d44ff67821b4a3645c`, with the signature `verify` block of
   the [Kubernetes page](../../operator/deployment/kubernetes.md#the-three-objects-you-write). The three objects
-  are [`objects.yaml`](evidence/20261224-kube-shape-rehearsal/objects.yaml); the image digests that ran are in
-  [`images.txt`](evidence/20261224-kube-shape-rehearsal/images.txt).
-- The lab's endpoints had certificates from one authority made for the run; CloudNativePG made its own.
+  are [`objects.yaml`](evidence/20261224-kube-shape-rehearsal/objects.yaml); the images that ran, Bronzeward's two
+  by digest, are in [`images.txt`](evidence/20261224-kube-shape-rehearsal/images.txt).
+- The lab's HTTPS endpoints had certificates from one authority made for the run; CloudNativePG made its own.
   `caBundleSecret` held both.
 - The parts from [Sign-in against a provider as it ships](#sign-in-against-a-provider-as-it-ships) on ran later
   the same day on another cluster made the same way, installed again from the same release. Their output is in
@@ -56,11 +56,14 @@ The commands that were run are not kept here:
 needs to repeat the parts are added, after they have run in that form. Two of the lab's steps checked or recorded
 less than they should have:
 
-- The released command-line client's signature was checked without the repository and ref constraints of
-  [Verify a release](../../operator/clients/install.md#verify-a-release), and its archive attestation was not checked.
-- In [the object store part](#a-backup-to-an-object-store), the recovery entry's backup time was given the restore
-  target, so [`barman-status.txt`](evidence/20261224-kube-shape-rehearsal/second/barman-status.txt) does not show when
-  the backup was taken. The entry was made after the restore.
+- For the released command-line client, the signature of `SHA256SUMS` was verified without the repository and ref
+  constraints of [Verify a release](../../operator/clients/install.md#verify-a-release), and the archive's
+  attestation was not checked.
+- In [the object store part](#a-backup-to-an-object-store), the recovery entry was given the restore target as the
+  backup's name and time, so [`barman-status.txt`](evidence/20261224-kube-shape-rehearsal/second/barman-status.txt)
+  shows neither when the backup was taken nor which one it was;
+  [`barman-backup.txt`](evidence/20261224-kube-shape-rehearsal/second/barman-backup.txt) names it. The entry was made
+  after the restore.
 
 ## Controls
 
@@ -149,7 +152,10 @@ waited for. Bronzeward was stopped, and the database cluster and its volume were
 restored from the store to the noted time
 ([`pg-restored.yaml`](evidence/20261224-kube-shape-rehearsal/second/pg-restored.yaml)), its authority written
 into `caBundleSecret`, and Bronzeward went through the recovery entry and exit as above. The first record was
-there and the second was not. OpenBao was not touched, and the restored cluster was not set to archive again.
+there and the second was not. OpenBao was not touched, and the restored cluster was not set to archive again. The
+store was reached over plain HTTP; TLS to a store was not run. The groups action, removed for the part above, was
+put back first, so the person who went through recovery had `admin` from a group: a recovery entry ends every grant
+made before it.
 
 ## Failed first attempt, and the lab's own faults
 
@@ -171,7 +177,8 @@ a wrong API path in one script; and a browser step that failed on an element it 
 
 ## Limits
 
-- One run of each part, on throwaway clusters. The lab's scripts typed the commands, on the first cluster partly a
+- One run of each part, on throwaway clusters; only the install, OpenBao's set-up and the HTTPS route ran on both,
+  the second time without the route's controls. The lab's scripts typed the commands, on the first cluster partly a
   person's hand, and a headless browser did the sign-in.
 - `kube-proxy` ran beside Cilium: deleting its configuration document did not turn it off, and it ran at another
   version (v1.37.1) than the cluster.
@@ -182,5 +189,6 @@ a wrong API path in one script; and a browser step that failed on an element it 
 
 The files in [`evidence/20261224-kube-shape-rehearsal/`](evidence/20261224-kube-shape-rehearsal/) are the run's
 own, with `SHA256SUMS`. Paths on the machine read `WORK`, `LAB`, `REPO` or `OUT`, `/ctl` is the client's directory
-inside its container, the lab's names read `rehearsal`, and device sign-in codes read `XXXX-XXXX`. `run.log` is
-the printed output of the lab's steps.
+inside its container, the lab's names read `rehearsal`, and device sign-in codes read `XXXX-XXXX`. The IDs that the
+runs generated (Zitadel's project, clients and people, OpenBao's cluster) and their private addresses are left in.
+`run.log` is the printed output of the lab's steps.

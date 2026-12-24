@@ -263,8 +263,8 @@ rights with another namespace or mount.
 ## The first admin
 
 Sign in, for example with [`bronzewardctl`](../clients/contexts.md). Roles come from the groups in `roles`.
-If no group maps you to `admin`, grant it once in the server's pod. The refusal you get with no role at all
-names your subject:
+Where no group maps to `admin`, or no `admin` can act, grant it in the server's pod; everybody else gets their
+role from an admin. The refusal somebody gets with no role at all names their subject:
 
 ```sh
 kubectl -n bronzeward exec deploy/bronzeward -c server -- \
@@ -289,7 +289,8 @@ what else to know about it.
 - A changed Secret restarts nothing. After a new database password or authority:
   `kubectl -n bronzeward rollout restart deployment/bronzeward`.
 - An external database rebuilt after a loss can have a new authority, as a new CloudNativePG cluster does.
-  Put its certificate into `caBundleSecret` before you start Bronzeward for [recovery](../recovery.md).
+  Before you start Bronzeward for [recovery](../recovery.md), write the new database's CA certificate into
+  `ca.crt` of `caBundleSecret`, and keep the other private authorities that are in it.
 - A longer `execution.maxTransportDeadline` can need a higher `talos.maxCertLifetime`, or the server
   refuses its configuration.
 - Upgrade, stop, recovery and removal are described in the
