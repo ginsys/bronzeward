@@ -7086,8 +7086,12 @@ below (evidence 1 is the CI job `previous-release`). **Not built:** evidence 2.
 10. **Stopping a server.** On `SIGTERM` or `SIGINT` a server accepts no new
     request, claims no new job and starts no new send: a request already open
     that would claim an ingestion job is answered `503`
-    `dependency-unavailable` and commits nothing. It waits for a send in
-    flight and records its response, no longer than that attempt's transport
+    `dependency-unavailable` and its transaction commits nothing. A job running
+    at the signal stops and is left to its claim's lease and the sweep
+    ([compilation §3.5](compilation.md#35-expiry-abandonment-and-restoration)), as
+    is one whose claim was committing when the signal came: the server does not
+    wait for either. It does wait for a send in flight and
+    records its response, no longer than that attempt's transport
     deadline plus 5 seconds for the record, and then exits. An attempt already
     being recorded when the signal comes is sent. After the signal it takes no
     completion observation, and it renews its registration until the send has
