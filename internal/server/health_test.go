@@ -48,6 +48,31 @@ func TestHealth(t *testing.T) {
 	}
 	asked := func(context.Context) error { t.Error("/livez asked whether the server is ready"); return nil }
 	ask(http.MethodGet, "/livez", asked)
+
+	// /livez answers while a readiness check, held by the test, is under way.
+	entered, release := make(chan struct{}), make(chan struct{})
+	h := Health(func(context.Context) error { close(entered); <-release; return nil })
+	get := func(path string) <-chan int {
+		code := make(chan int, 1)
+		go func() {
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+			code <- w.Code
+		}()
+		return code
+	}
+	readyz := get("/readyz")
+	<-entered
+	select {
+	case got := <-get("/livez"):
+		if got != http.StatusNoContent {
+			t.Errorf("/livez during a readiness check: %d", got)
+		}
+	case <-time.After(10 * time.Second):
+		t.Error("/livez waits for the readiness check")
+	}
+	close(release)
+	<-readyz
 	for _, c := range [][2]string{
 		{http.MethodPost, "/livez"}, {http.MethodPost, "/readyz"}, {http.MethodOptions, "*"},
 		{http.MethodGet, "/"}, {http.MethodGet, "/readyz/"}, {http.MethodGet, "//livez"}, {http.MethodGet, "/api/v1/server"},

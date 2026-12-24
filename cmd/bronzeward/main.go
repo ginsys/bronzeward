@@ -145,7 +145,7 @@ func serve(args []string) error {
 // answers once the server serves. With -recovery-start, the process is persistence-api §12.2's
 // recovery start: it runs no publish worker, adoption or drift loop or executor, and until its
 // entry commits it runs no sweep or dependency monitor and serves only the recovery entry.
-func serveContext(ctx context.Context, args []string, out io.Writer) error {
+func serveContext(ctx context.Context, args []string, out io.Writer) (result error) {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	path := fs.String("config", "", "deployment configuration file")
 	recovery := fs.Bool("recovery-start", false, "start after a restore: serve only the recovery entry until it commits")
@@ -237,35 +237,31 @@ func serveContext(ctx context.Context, args []string, out io.Writer) error {
 	srv := server.NewHTTP(ln.Addr().String(), server.New(handler))
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
-	var probesErr chan error // stays nil, and never ready, without a health listener
+	var probesEnded chan struct{} // stays nil, and never ready, without a health listener
 	if healthLn != nil {
-		// Ready once every pod sign-in has succeeded once, while the database answers with a schema this
-		// binary serves, and until serve is told to stop. It closes after the API server has shut down.
-		probes := server.NewHTTP(healthLn.Addr().String(), server.Health(func(probe context.Context) error {
-			for _, k := range keep {
-				if k.signIn != nil && !k.signIn.SignedIn() {
-					return errors.New("an identity has not signed in")
-				}
-			}
-			err := migrate.Check(probe, db, program.Migrations)
-			if ctx.Err() != nil { // read last: the signal may arrive while the database is asked
-				return errors.New("the server is stopping")
-			}
-			return err
-		}))
-		defer probes.Close()
-		probesErr = make(chan error, 1)
+		// It closes after the API server has shut down.
+		probes := server.NewHTTP(healthLn.Addr().String(), server.Health(readiness(ctx, keep, func(probe context.Context) error {
+			return migrate.Check(probe, db, program.Migrations)
+		})))
+		probesEnded = make(chan struct{})
+		var failed error
 		go func() {
+			defer close(probesEnded)
 			if err := probes.Serve(healthLn); !errors.Is(err, http.ErrServerClosed) {
-				probesErr <- fmt.Errorf("health listener: %w", err)
+				failed = fmt.Errorf("health listener: %w", err)
 			}
 		}()
+		// However serve ends, a listener that failed is part of its result.
+		defer func() {
+			probes.Close()
+			<-probesEnded
+			result = errors.Join(result, failed)
+		}()
 	}
-	var failed error
 	select {
 	case err := <-errc:
 		return err
-	case failed = <-probesErr:
+	case <-probesEnded: // it ends only by failing until it is closed
 	case <-ctx.Done():
 		// The database closes only after the send in flight has its response (persistence-api §11 rule 10).
 		err := stopServing(srv.Shutdown, handler.Wait, cfg.Execution.MaxTransportDeadline+stopGrace, log.Printf)
@@ -277,18 +273,29 @@ func serveContext(ctx context.Context, args []string, out io.Writer) error {
 	shut, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(shut); err != nil {
-		return errors.Join(failed, err)
+		return err
 	}
 	if err := <-errc; !errors.Is(err, http.ErrServerClosed) {
-		return errors.Join(failed, err)
+		return err
 	}
-	if failed == nil {
-		select {
-		case failed = <-probesErr: // the health listener failed at the signal or during the drain
-		default:
+	return nil
+}
+
+// readiness is what /readyz asks (persistence-api.md §9.5): every pod sign-in of keep has succeeded
+// once, the database answers with a schema this binary serves, and serving has not ended.
+func readiness(serving context.Context, keep []upkeep, database func(context.Context) error) func(context.Context) error {
+	return func(probe context.Context) error {
+		for _, k := range keep {
+			if k.signIn != nil && !k.signIn.SignedIn() {
+				return errors.New("an identity has not signed in")
+			}
 		}
+		err := database(probe)
+		if serving.Err() != nil { // read last: the signal may arrive while the database is asked
+			return errors.New("the server is stopping")
+		}
+		return err
 	}
-	return failed
 }
 
 // upkeep is what keeps one identity's token: run looks after it from the server's start until it
