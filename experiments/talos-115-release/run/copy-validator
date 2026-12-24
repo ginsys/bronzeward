@@ -63,4 +63,4 @@ cp "$here/copy/newonly.go.in" "$work/kept/m114/newonly/main.go"
 echo "bytes v1.15.0-alone=$(stat -c %s "$work/kept/newonly.bin") with-the-copy=$(stat -c %s "$work/kept/both.bin")"
 
 echo "== verdicts on the composed inputs"
-"$work/kept/both.bin" "$inputs"/{control,tight,wide}-*.yaml 2>/dev/null
+"$work/kept/both.bin" "$inputs"/{control,tight,wide}-*.yaml 2>/dev/null | sed 's/ *$//'
