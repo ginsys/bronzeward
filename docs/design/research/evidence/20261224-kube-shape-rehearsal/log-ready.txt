@@ -1,0 +1,19 @@
+listening on 127.0.0.1:8080
+health on [::]:8082
+2026/12/24 18:47:51 openbao sign-in: identity=compiler role=bw-compiler mount=kubernetes status=404 class=unavailable
+2026/12/24 18:47:51 openbao sign-in: identity=metadata role=bw-metadata mount=kubernetes status=404 class=unavailable
+2026/12/24 18:47:51 openbao sign-in: identity=executor role=bw-executor mount=kubernetes status=404 class=unavailable
+2026/12/24 18:47:51 openbao sign-in: identity=ingestion role=bw-ingestion mount=kubernetes status=404 class=unavailable
+2026/12/24 18:47:51 openbao sign-in: identity=presence role=bw-presence mount=kubernetes status=404 class=unavailable
+2026/12/24 18:47:51 openbao sign-in: identity=signer role=bw-signer mount=kubernetes status=404 class=unavailable
+2026/12/24 18:49:16 openbao sign-in: identity=signer role=bw-signer mount=kubernetes status=400 class=denied
+2026/12/24 18:49:16 openbao sign-in: identity=metadata role=bw-metadata mount=kubernetes status=400 class=denied
+2026/12/24 18:49:16 openbao sign-in: identity=compiler role=bw-compiler mount=kubernetes status=400 class=denied
+2026/12/24 18:49:16 openbao sign-in: identity=executor role=bw-executor mount=kubernetes status=400 class=denied
+2026/12/24 18:49:16 openbao sign-in: identity=presence role=bw-presence mount=kubernetes status=400 class=denied
+2026/12/24 18:49:16 openbao sign-in: identity=ingestion role=bw-ingestion mount=kubernetes status=200 class=signed-in
+2026/12/24 18:49:21 openbao sign-in: identity=compiler role=bw-compiler mount=kubernetes status=200 class=signed-in
+2026/12/24 18:49:21 openbao sign-in: identity=executor role=bw-executor mount=kubernetes status=200 class=signed-in
+2026/12/24 18:49:21 openbao sign-in: identity=presence role=bw-presence mount=kubernetes status=200 class=signed-in
+2026/12/24 18:49:21 openbao sign-in: identity=signer role=bw-signer mount=kubernetes status=200 class=signed-in
+2026/12/24 18:49:21 openbao sign-in: identity=metadata role=bw-metadata mount=kubernetes status=200 class=signed-in

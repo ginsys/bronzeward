@@ -1,0 +1,69 @@
+{
+  "kind": "HTTPRoute",
+  "status": {
+    "parents": [
+      {
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-12-24T18:54:43Z",
+            "message": "Accepted HTTPRoute",
+            "observedGeneration": 1,
+            "reason": "Accepted",
+            "status": "True",
+            "type": "Accepted"
+          },
+          {
+            "lastTransitionTime": "2026-12-24T18:54:43Z",
+            "message": "Service reference is valid",
+            "observedGeneration": 1,
+            "reason": "ResolvedRefs",
+            "status": "True",
+            "type": "ResolvedRefs"
+          }
+        ],
+        "controllerName": "io.cilium/gateway-controller",
+        "parentRef": {
+          "group": "gateway.networking.k8s.io",
+          "kind": "Gateway",
+          "name": "public",
+          "namespace": "gateway",
+          "sectionName": "https"
+        }
+      }
+    ]
+  }
+}
+{
+  "kind": "BackendTLSPolicy",
+  "status": {
+    "ancestors": [
+      {
+        "ancestorRef": {
+          "group": "gateway.networking.k8s.io",
+          "kind": "Gateway",
+          "name": "public",
+          "namespace": "gateway"
+        },
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-12-24T18:54:43Z",
+            "message": "Accepted BackendTLSPolicy",
+            "observedGeneration": 1,
+            "reason": "Accepted",
+            "status": "True",
+            "type": "Accepted"
+          },
+          {
+            "lastTransitionTime": "2026-12-24T18:54:43Z",
+            "message": "All references are valid",
+            "observedGeneration": 1,
+            "reason": "ResolvedRefs",
+            "status": "True",
+            "type": "ResolvedRefs"
+          }
+        ],
+        "controllerName": "io.cilium/gateway-controller"
+      }
+    ]
+  }
+}

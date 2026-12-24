@@ -1,0 +1,2 @@
+NAME                         READY   STATUS    RESTARTS   AGE   IP            NODE                 NOMINATED NODE   READINESS GATES
+bronzeward-dcc4c54d5-vqk4x   1/2     Running   0          91s   10.244.1.95   rehearsal-worker-1   <none>           <none>

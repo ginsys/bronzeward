@@ -1,0 +1,2 @@
+setup: created namespace bronzeward
+setup: OpenBao holds the mounts, the keys and a policy and role for: ingestion compiler metadata executor signer presence

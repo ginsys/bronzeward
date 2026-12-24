@@ -1,0 +1,12 @@
+== 19:14:46 host
+load5=19.48 MemAvailable=36GiB free-disk=37230MiB
+== 19:14:46 cluster
+failed to derrive Talos version from the docker image, defaulting to v1.14.7
+generating PKI and tokens
+creating state directory in "WORK/talos-state/rehearsal"
+downloading ghcr.io/siderolabs/talos:v1.14.7@sha256:cf23135c4dc42f4031f6e68af92e312f2a1540c4071005d47ed82dbd58201cc3
+creating network rehearsal
+creating controlplane nodes
+creating worker nodes
+waiting for Talos API (to bootstrap the cluster)
+not ok - no kubeconfig with both nodes

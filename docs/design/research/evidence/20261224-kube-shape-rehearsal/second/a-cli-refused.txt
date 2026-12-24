@@ -1,0 +1,2 @@
+bronzewardctl: lab (https://bronzeward.rehearsal.test): GET /api/v1/server answered 401 No valid credential (unauthenticated) (instance req_coj6p4xei2c6p4jypxgupulxcu)
+bronzewardctl's own reading of the token, not the server's reason: Not accepted by lab (https://bronzeward.rehearsal.test): sign in again.

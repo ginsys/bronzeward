@@ -1,0 +1,4 @@
+Recovery mode entered (act act_xrrr35hvcy4focfj47naultrfi). Epoch ep_6ddbs6lp6iu4xdnnlgozbi4giu, was ep_wzfnrlxdc5iribadggh347uitm.
+Scopes marked pre-restore-unaccounted: 0 machines. Apply-config operations taken over: none.
+Restart the server normally when ready; recovery mode continues.
+Next: bronzewardctl --context 'lab' recovery status.

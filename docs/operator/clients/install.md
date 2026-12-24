@@ -116,11 +116,12 @@ commands were run with 3.1.7) and a signed-in `gh`.
    commit.
 
 3. Check the archive against `SHA256SUMS`. You downloaded one archive, so check only its line.
-   The `[ *]` accepts both markers the file may use before the name. If the file has no line for the
-   archive, the command fails at `grep`, because some `sha256sum` programs accept an empty list.
+   The `[ *]` accepts both markers the file may use before the name, and `${F//./\\.}` makes each dot
+   of the name match only a dot. If the file has no line for the archive, the command fails at `grep`,
+   because some `sha256sum` programs accept an empty list.
 
    ```bash
-   line=$(grep -E "^[0-9a-f]{64} [ *]$F$" SHA256SUMS) &&
+   line=$(grep -E "^[0-9a-f]{64} [ *]${F//./\\.}$" SHA256SUMS) &&
      printf '%s\n' "$line" | sha256sum --check --strict -
    ```
 

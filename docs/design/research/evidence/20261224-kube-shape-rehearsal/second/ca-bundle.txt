@@ -1,0 +1,6 @@
+certificates in the image's own file: 118
+certificates in the server's SSL_CERT_FILE: 120
+of the image's, missing from it: 0
+added:
+11b65f767596b515aabdd27d37e35c421965cb5f0df00148df84bf112f6f4637 subject=OU=db, CN=pg
+c16eb338c0508f745440b81f97a249b5112861b87eb289b53a82edaab15c963c subject=CN=rehearsal-ca
