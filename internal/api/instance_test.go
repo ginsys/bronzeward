@@ -631,6 +631,55 @@ func TestReplicaFailedTakeoverIgnoresALaterLapse(t *testing.T) {
 	}
 }
 
+// ER §3.4: an owner that lapses while a takeover is under way had lapsed when it failed, so the
+// failed one is not tried while that owner is waited out: trying it would start the wait afresh.
+func TestReplicaFailedTakeoverWaitsForALapseBeforeItsFailure(t *testing.T) {
+	t.Parallel()
+	xe := newExecEnv(t)
+	logs := &logLines{}
+	var lapse func() // set for the first pass: it runs between the read and the takeover
+	b, owner := xe.lapsedOwner(t, time.Second, 0, options{logf: logs.add, takeoversRead: func() {
+		if lapse != nil {
+			lapse()
+			lapse = nil
+		}
+	}})
+	if _, err := xe.db.Exec(`UPDATE instance SET lease = interval '1 hour', expires_at = clock_timestamp() + interval '1 hour'
+		WHERE id = $1`, owner); err != nil {
+		t.Fatal(err)
+	}
+	// The owner keeps one operation; the other, of an owner with no registration on a machine that is
+	// not there, is due at once and always fails.
+	if err := unguarded(xe.db, `INSERT INTO operation (id, kind, state, epoch, owner, owner_gen, owner_epoch,
+		created_at, plan, machine, cluster) SELECT $1, kind, state, epoch, 'gone', owner_gen, owner_epoch,
+		created_at, $2, $3, $4 FROM operation WHERE plan = $5`,
+		id.New(id.Operation), id.New(id.Plan), id.New(id.Machine), id.New(id.Cluster), xe.pid); err != nil {
+		t.Fatal(err)
+	}
+	lapse = func() {
+		if _, err := xe.db.Exec(`UPDATE instance SET expires_at = clock_timestamp() WHERE id = $1`, owner); err != nil {
+			t.Error(err)
+		}
+	}
+	b.d.timers.Lease = 10 * time.Millisecond
+	st := &executorState{retry: map[string]time.Time{}, ended: map[string]bool{}}
+	b.executorPass(t.Context(), st)
+	time.Sleep(50 * time.Millisecond) // the retry delay is over
+	b.executorPass(t.Context(), st)
+	if st.waitedFrom.IsZero() {
+		t.Fatal("no owner is waited out: the case proves nothing")
+	}
+	tries := 0
+	for _, l := range logs.all() {
+		if strings.HasPrefix(l, "takeover of ") {
+			tries++
+		}
+	}
+	if tries != 1 {
+		t.Fatalf("the failed takeover was tried %d times while the other owner was waited out: %q", tries, logs.all())
+	}
+}
+
 // ER §3.4 and PA §11 rule 9: an update that raises the floor past a running server ends its sessions
 // and admits no new one, so it renews no longer and a server still admitted takes its apply over.
 func TestReplicaCutOffByMigrateIsTakenOver(t *testing.T) {

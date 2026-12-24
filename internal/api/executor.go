@@ -32,13 +32,15 @@ const takeoverKey = "takeover "
 // with how often this process's own registration had lapsed by then, the retry times of what failed
 // short of a refusal, and the plans a refusal ended. The database's times date the last read of the
 // registrations, the earliest expiry among the owners that read left still to be waited out (zero:
-// none), and the read after which each takeover last failed.
+// none), that read's time by the database and by this process, and the database time at which each
+// takeover last failed.
 type executorState struct {
 	seen             map[string]sighting
 	lapses           int64
 	retry            map[string]time.Time
 	ended            map[string]bool
 	read, waitedFrom time.Time
+	readAt           time.Time
 	failed           map[string]time.Time
 }
 
@@ -174,7 +176,9 @@ func (a *API) executorPass(ctx context.Context, st *executorState) bool {
 			if st.failed == nil {
 				st.failed = map[string]time.Time{}
 			}
-			st.failed[op.id] = st.read
+			// By the database's clock, which the owners' expiries are on, and with no query: the
+			// database may be what failed.
+			st.failed[op.id] = st.read.Add(time.Since(st.readAt))
 		}
 		st.seen = nil
 		break
