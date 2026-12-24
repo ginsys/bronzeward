@@ -3,10 +3,11 @@
 # release's console against the next release's server, then the next release's console (HEAD's)
 # against the previous release's server, each on databases the next release migrated
 # (web/e2e/auth/two-releases.e2e.ts). Run under mise, after mise run dev-db, dev-bao and dev-idp, as
-# mise run browser-auth is; BW_BROWSERS as there.
+# mise run browser-auth is. Chrome only: the log check reads one browser's results.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 repo=$PWD
+export BW_BROWSERS=chrome
 # shellcheck source=scripts/ci/two-releases.sh
 . scripts/ci/two-releases.sh
 # shellcheck source=scripts/dev/instance.sh
@@ -27,9 +28,11 @@ build "$work/next" "$next_version" "$work/bin/next"
 migrations=("$work"/next/internal/migrate/migrations/*.sql)
 schema=${#migrations[@]}
 
-# The previous release's tree runs its own browser cases, with this run's identity provider.
-mkdir -p "$work/previous/$(dirname "$BW_DEV_IDP_DIR")"
-cp -a "$BW_DEV_IDP_DIR" "$work/previous/$BW_DEV_IDP_DIR"
+# Each release's extracted tree runs its own browser cases, with this run's identity provider.
+for tree in previous next; do
+	mkdir -p "$work/$tree/$(dirname "$BW_DEV_IDP_DIR")"
+	cp -a "$BW_DEV_IDP_DIR" "$work/$tree/$BW_DEV_IDP_DIR"
+done
 export MISE_TRUSTED_CONFIG_PATHS=${MISE_TRUSTED_CONFIG_PATHS:+$MISE_TRUSTED_CONFIG_PATHS:}$work
 
 # console <tree> <server's directory> <console's version> <server's version>: the two-release cases
@@ -46,4 +49,4 @@ console() {
 }
 
 console "$work/previous" "$work/bin/next" "$previous_version" "$next_version"
-console "$repo" "$work/bin/previous" "$next_version" "$previous_version"
+console "$work/next" "$work/bin/previous" "$next_version" "$previous_version"
