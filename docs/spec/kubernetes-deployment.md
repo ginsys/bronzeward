@@ -29,7 +29,7 @@ adds after the PoC (§7.7, §7.8). Its PoC limits (one instance, manual unsealin
 |---|---|---|
 | Sign in to OpenBao with the pod's Kubernetes identity | [ginsys/bronzeward#1596](https://github.com/ginsys/bronzeward/issues/1596) | Built |
 | Run several pods safely, with health endpoints | [ginsys/bronzeward#1597](https://github.com/ginsys/bronzeward/issues/1597) | Built, except drift checks once per installation |
-| Update without a stop | [ginsys/bronzeward#1598](https://github.com/ginsys/bronzeward/issues/1598) | Not complete |
+| Update without a stop | [ginsys/bronzeward#1598](https://github.com/ginsys/bronzeward/issues/1598) | Built; tested in CI, not on a cluster |
 
 ## 1. What you get
 
@@ -848,9 +848,11 @@ are onboarded again.
 
 ### Rollback and recovery after a restore
 
-Whether setting the previous tag is enough to go back one release is for ginsys/bronzeward#1598 to state. Until
-it does, and for anything further back, going back means restoring backups. Every restore ends in the full
-recovery procedure of `docs/operator/recovery.md`:
+To go back one release, set the previous tag and remove parameters only the newer release knows. The previous
+release's `migrate` changes nothing on the newer schema ([persistence and API §11](persistence-api.md#11-migrations)
+rule 9), so no restore is needed; this has not run on a cluster
+([ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612)). Going back further means restoring
+backups. Every restore ends in the full recovery procedure of `docs/operator/recovery.md`:
 
 1. Stop and confirm; record the time. Restore matched backups (the same unseal or seal key opens the OpenBao
    backup; by hand, unseal it). Add revoked subjects to `deniedSubjects`, but not the admin who will do the
