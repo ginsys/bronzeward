@@ -142,7 +142,33 @@ Kubernetes version (`the kubelet image cannot be shown`). That document has a to
 
 ## 5. Tests under the v1.15.0 library
 
-PENDING: cluster jobs.
+Build B14, run as cluster jobs with a database and a secrets server
+([`evidence/tests-b14.txt`](../../../experiments/talos-115-release/evidence/tests-b14.txt)). It
+builds and passes `go vet`. Run first with the tests' inputs as committed, then `internal/api`,
+`internal/clitest` and `internal/ingest` again with `patches/tests-name-v114.patch`, which makes the
+tests' own configurations name contract v1.14 and Kubernetes 1.37.1 instead of taking the library's
+defaults.
+
+**Most failures come from the tests' inputs, not from the product.** The library's default
+configuration now has the v1.15 layout, which the v1.14 decode check refuses.
+
+| Package | Inputs as committed | Inputs named |
+|---|---|---|
+| `internal/api` | 67 tests fail | 1 fails: the certificate span below |
+| `internal/clitest` | 17 tests fail, publications refused (`contract-decode`) | 3 fail: the transcripts print `machinery v1.14` |
+| `internal/ingest` | 1 fails: hard-coded document positions | passes |
+
+What stays with named inputs, or does not depend on them:
+
+| Failing tests in | Cause |
+|---|---|
+| `internal/talos/signer`, `internal/api` | **New against the beta.** `secrets.NewAdminCertificateAndKey` now starts a certificate one minute early itself. On top of Bronzeward's 300 s, a certificate starts 6 minutes before it is signed; [persistence and API §3.4](../../spec/persistence-api.md) says 300 s. The end is unchanged. |
+| `internal/compile` | The rendered files and the encoder's fixtures differ by quoting (§3.2). With no kubelet image set the Kubernetes version is refused (§3.2). |
+| `internal/talos` | Four new node API services are not in the list of methods: content library, hypervisor, storage pool, storage. |
+| `internal/compile/secretgen` | Two new kinds redact and are not read; the test expects a v1.15 web schema asset. |
+| `internal/compile/decodegen` | Two registrations name their version by a constant that the test cannot resolve. The generated decode data is complete. |
+
+Every other package passes.
 
 ## 6. Decision
 
@@ -203,7 +229,8 @@ behaviour (read from the code, not run), which the library move must not make mo
 4. The tests that build a configuration name the contract and the Kubernetes version
    (`patches/tests-name-v114.patch` lists them).
 5. The expected files of the rendered-configuration test and the encoder's v4.0.0 fixtures
-   (quoting only), with the three follow-ups on `internal/compile/rendered_test.go` recorded on
+   (quoting only), the command-line transcripts that print the library's version, and the three
+   follow-ups on `internal/compile/rendered_test.go` recorded on
    [ginsys/bronzeward#1212](https://github.com/ginsys/bronzeward/issues/1212).
 6. The signer's certificate start time (§5).
 7. The four new node API services in the list of methods, the two new redacting kinds in the

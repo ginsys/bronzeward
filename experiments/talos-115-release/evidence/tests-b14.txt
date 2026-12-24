@@ -1,0 +1,464 @@
+Tests of build B14 (v1.15.0 library, contract v1.14) as cluster jobs with a PostgreSQL and OpenBao
+beside them. Each failed test is listed with the first line of its first message. Messages are cut
+at 200 characters. Run 1: `run/build b14`, then go build, go vet and go test of every package but
+internal/api, at commit e34cdba37. Run 2: the same build at commit e8a1453fd, internal/api as it is,
+then patches/tests-name-v114.patch applied and internal/clitest, internal/api and internal/ingest.
+
+== run 1: every package but internal/api, test inputs as committed
+--- FAIL: TestApprovals
+      plans_test.go:344: exit 4, want 0
+          stdout: Publishing draft drf_r4gf2elkbp7enam6npkqza4j3u revision 5 (operation op_tqln2ed7ohas2uyotavpmx7e4e).
+
+--- FAIL: TestApproveTogether
+      plans_test.go:344: exit 4, want 0
+          stdout: Publishing draft drf_mbho5jyxt2qx6fedkz6gcvtaga revision 5 (operation op_swe3wziayvpahj6z7zfbvkyc4e).
+
+--- FAIL: TestApproveTogetherStartsInsideAWindow
+      plans_test.go:344: exit 4, want 0
+          stdout: Publishing draft drf_jusz7la4sd5z6eamku7prtikhy revision 5 (operation op_6td63hjsrutvdupavaetc4fdjy).
+
+--- FAIL: TestApproveTogetherRepeatsAfterALostAnswer
+      plans_test.go:344: exit 4, want 0
+          stdout: Publishing draft drf_6r6f5yd7ha34fwbnolup2xeche revision 5 (operation op_eqhqruqfh5pnp3izrok2ies2wy).
+
+--- FAIL: TestApproveTogetherRepeatLineCarriesTheWindowInUTC
+      plans_test.go:344: exit 4, want 0
+          stdout: Publishing draft drf_7ukuiuk6qd3zaatfctd452s32u revision 5 (operation op_45sby7ybbfubyxj4bgzqlsvema).
+
+--- FAIL: TestApproveTogetherRepeatsAnActOfOnePlan
+      plans_test.go:344: exit 4, want 0
+          stdout: Publishing draft drf_kcqcwo7sbxukjn2etm3hypom5e revision 5 (operation op_ge3gbp5ifnkypfe5cirtln2jpi).
+
+--- FAIL: TestDocBlocks
+      docjourneys_test.go:118: marked blocks that did not run: [drift-db-1 drift-db-2 drift-db-3 drift-db-4 drift-db-5 operation-tracking-db-1 operation-tracking-db-2 plan-and-approval-db-1 plan-and-a
+--- FAIL: TestDocBlocks/publication,_import,_adoption,_tracking_and_plans
+      docjourneys_test.go:173: publication-db-1: "bronzewardctl publish drf_knigc5abk5wa7ad5za5p7z5suu" exited 4:
+            queued
+            claimed
+--- FAIL: TestDocBlocks/shared_fragments
+      plans_test.go:344: exit 4, want 0
+          stdout: Publishing draft drf_wqtx5u4bylo4bz7qxdjzvpx64u revision 5 (operation op_ggg7a2pbdgkiwkdmjoc645pjqq).
+
+--- FAIL: TestDocBlocks/drift
+      plans_test.go:344: exit 4, want 0
+          stdout: Publishing draft drf_a336onm2i4svpj7lee6n7rog5a revision 5 (operation op_tqts33k2najombchhcl7fysjgq).
+
+--- FAIL: TestDriftFreeze
+      plans_test.go:344: exit 4, want 0
+          stdout: Publishing draft drf_l642rhcvopbg3qb6x455vzrjpa revision 5 (operation op_nvlpg5x22tvuwbgijy4st7pec4).
+
+--- FAIL: TestDrift
+      plans_test.go:344: exit 4, want 0
+          stdout: Publishing draft drf_haykbj3nekpw4quko2qfr76hna revision 5 (operation op_2cdjxps3kcbwonypye3kql22uq).
+
+--- FAIL: TestOperations
+      plans_test.go:344: exit 4, want 0
+          stdout: Publishing draft drf_65mzunvb7rbmuf5jmq35tyzixm revision 5 (operation op_ni6uroglvjbsnvapsftavfvvsy).
+
+--- FAIL: TestPlans
+      plans_test.go:344: exit 4, want 0
+          stdout: Publishing draft drf_xo3v7i2m4femt4dk54yntgtehy revision 5 (operation op_zvrignpimgkpwyubphe44etfsy).
+
+--- FAIL: TestProtected
+      cli_test.go:202: serve log:
+          listening on 127.0.0.1:46813
+          2026/12/24 19:57:30 openbao token: identity=signer status=denied http=403 expires=-
+--- FAIL: TestProtected/T3
+      protected_test.go:608: bronzewardctl [publish drf_vffm2tv4rkwxax7eekzxtcm4ri]: exit 4
+          Publishing draft drf_vffm2tv4rkwxax7eekzxtcm4ri revision 4 (operation op_fkwkts3x57uedbopoinvmhbpsi).
+            queued
+--- FAIL: TestPublication
+      publication_test.go:298: exit 4, want 0
+          stdout: Publishing draft drf_h3tern3bafw5raxjkovtn5dtuy revision 2 (operation op_6saxn45iq6lxx2axkwufv5imk4).
+
+--- FAIL: TestPublication/EVT-04
+      publication_test.go:314: standard error ["  queued" "  claimed" "  failed" "bronzewardctl: human (https://127.0.0.1:38721): publication operation op_6saxn45iq6lxx2axkwufv5imk4 failed: {\"rule\":
+--- FAIL: TestRules
+      plans_test.go:344: exit 4, want 0
+          stdout: Publishing draft drf_i5xqoaspputh4cobsw7jabuodi revision 5 (operation op_hot3gjajzv5y7ysowdehxyd4rq).
+
+--- FAIL: TestSharedJourney
+      plans_test.go:344: exit 4, want 0
+          stdout: Publishing draft drf_azpv65kzjg523gpxiix5q2gwaq revision 5 (operation op_faoc7bym47pssltskv74aky2ma).
+
+--- FAIL: TestSharedFragmentNeedsItsContract
+      plans_test.go:344: exit 4, want 0
+          stdout: Publishing draft drf_564qgmdsjehg2mlp7fikrr4w4e revision 5 (operation op_oyryuzypor3qycmxrolxiggpvy).
+
+--- FAIL: TestTimeline
+      plans_test.go:344: exit 4, want 0
+          stdout: Publishing draft drf_6leshzg4nfx4wfyl5oqwc7btsu revision 5 (operation op_nyi3pxa6y2hwa4irlryf7flp7y).
+
+FAIL	github.com/ginsys/bronzeward/internal/clitest	535.658s
+--- FAIL: TestEncoderFixtureIsThisPin
+      encoder_test.go:86: composed.yaml: the v4.0.0 fixture is not the rendered golden
+--- FAIL: TestRendered
+--- FAIL: TestRendered/v1.14
+--- FAIL: TestRendered/v1.14/controlplane
+      rendered_test.go:132: case controlplane: the rendered configuration differs from internal/compile/testdata/rendered/v1.14/expected/controlplane.yaml
+            expected   61: auto: 'off'
+            rendered   61: auto: "off"
+--- FAIL: TestRendered/v1.14/composed
+      rendered_test.go:132: case composed: the rendered configuration differs from internal/compile/testdata/rendered/v1.14/expected/composed.yaml
+            expected  221: auto: 'off'
+            rendered  221: auto: "off"
+--- FAIL: TestKubernetesVersion
+      renderer_test.go:154: contract v1.14 with the build's machinery v1.15.0: compile: refused (kubernetes): the Kubernetes version is outside the contract's supported window
+--- FAIL: TestKubernetesVersion/the_generated_image
+      renderer_test.go:134: compile: refused (kubernetes): the Kubernetes version is outside the contract's supported window
+--- FAIL: TestKubernetesVersion/an_explicitly_empty_one
+      renderer_test.go:134: compile: refused (kubernetes): the Kubernetes version is outside the contract's supported window
+--- FAIL: TestKubernetesVersionWithheldReview
+--- FAIL: TestKubernetesVersionWithheldReview/a_reference_whose_value_is_not_its_name_(control)
+      renderer_test.go:229: got "", compile: refused (kubernetes): the Kubernetes version is outside the contract's supported window; want the default version
+--- FAIL: TestCompileTheFullGeneratedStream
+      restored_test.go:53: its Kubernetes version: "", compile: refused (kubernetes): the Kubernetes version is outside the contract's supported window
+FAIL	github.com/ginsys/bronzeward/internal/compile	682.618s
+--- FAIL: TestRegistrationsNameOnlyTheTriedVersions
+      decodegen_test.go:92: <module cache>/github.com/siderolabs/talos/pkg/machinery@v1.15.0/config/types/hypervisor/content_library_config.go:26:8: a registration answers a version Generate does not
+FAIL	github.com/ginsys/bronzeward/internal/compile/decodegen	0.137s
+--- FAIL: TestRedactingKindsWithUnsetFieldsAreRead
+      freeform_test.go:139: k8s.KubeAuthorizerConfigV1Alpha1 redacts and has a field the fill did not set: read its Redact and add it to readRedacts
+--- FAIL: TestListProblems
+      secretgen_test.go:387: open ../../../web/src/talos-schema/v1.15.json: no such file or directory
+FAIL	github.com/ginsys/bronzeward/internal/compile/secretgen	0.652s
+--- FAIL: TestIdentifySchemaSetOfGeneratedConfig
+      identify_test.go:150: control: the machinery does not redact doc[20]/config/resources/0/providers/0/secretbox/keys/0/secret
+FAIL	github.com/ginsys/bronzeward/internal/ingest	7.902s
+--- FAIL: TestTalosAPIMethods
+      methods_test.go:209: apiServices:
+          service not listed: machine.ContentLibraryService
+          service not listed: machine.HypervisorService
+FAIL	github.com/ginsys/bronzeward/internal/talos	34.660s
+--- FAIL: TestSignBacksNotBeforeUp
+      cert_test.go:109: start +0s: NotBefore 2026-11-19 11:54:00 +0000 UTC, want the signing second less 300s, 2026-11-19 11:55:00 +0000 UTC
+--- FAIL: TestCertAcceptedByANodeBehindItsClock
+      cert_test.go:155: a node 310s behind accepted the certificate: the node does not check NotBefore, so the test proves nothing
+--- FAIL: TestSignBoundIsTheMaximumLessTheRoundingSlack
+      cert_test.go:209: whole maximum, start +0s: NotBefore is 6m0s before the signing instant, want 300s and the dropped fraction
+FAIL	github.com/ginsys/bronzeward/internal/talos/signer	22.999s
+
+== run 1: packages that passed
+github.com/ginsys/bronzeward/cmd/bronzeward
+github.com/ginsys/bronzeward/cmd/bronzewardctl
+github.com/ginsys/bronzeward/fixtures/oidc
+github.com/ginsys/bronzeward/fixtures/oidc/groups
+github.com/ginsys/bronzeward/fixtures/oidc/issuer
+github.com/ginsys/bronzeward/fixtures/webhost
+github.com/ginsys/bronzeward/internal/auth
+github.com/ginsys/bronzeward/internal/baotest
+github.com/ginsys/bronzeward/internal/classify
+github.com/ginsys/bronzeward/internal/client
+github.com/ginsys/bronzeward/internal/clusterid
+github.com/ginsys/bronzeward/internal/config
+github.com/ginsys/bronzeward/internal/contract
+github.com/ginsys/bronzeward/internal/database
+github.com/ginsys/bronzeward/internal/dbtest
+github.com/ginsys/bronzeward/internal/id
+github.com/ginsys/bronzeward/internal/machinename
+github.com/ginsys/bronzeward/internal/migrate
+github.com/ginsys/bronzeward/internal/monitor
+github.com/ginsys/bronzeward/internal/orphans
+github.com/ginsys/bronzeward/internal/propose
+github.com/ginsys/bronzeward/internal/provider
+github.com/ginsys/bronzeward/internal/server
+github.com/ginsys/bronzeward/internal/staging
+github.com/ginsys/bronzeward/internal/talos/discover
+github.com/ginsys/bronzeward/internal/talos/talostest
+github.com/ginsys/bronzeward/internal/textdiff
+
+== run 2: internal/api, test inputs as committed
+--- FAIL: TestPublishRendersTheCAKey
+      cakey_publish_test.go:117: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_ed2xwy555cc6f3lk7t6qtkpmsy message:a Tal
+--- FAIL: TestPublishRefusesAFirstKeyBetweenPinAndRead
+      cakey_publish_test.go:215: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_kzasyahzy5betsctwhrukoonv4 message:a Tal
+--- FAIL: TestContentEqualEncodingOnly
+      content_equal_test.go:201: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_b234werjzit3vw536tez743rai message:a Talos v1.14 node cannot d
+--- FAIL: TestContentEqualContentDiffers
+      content_equal_test.go:221: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_mswf2n4iuf3awkt3h6czsczfbi message:a Talos v1.14 node cannot d
+--- FAIL: TestContentEqualNeedsBothRedactedTexts
+--- FAIL: TestContentEqualNeedsBothRedactedTexts/Desired
+      content_equal_test.go:243: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_gykfhbwnw5cxxctwl2jdrqutcm message:a Talos v1.14 node cannot d
+--- FAIL: TestContentEqualNeedsBothRedactedTexts/Applied
+      content_equal_test.go:249: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_j3xys4nxaw5xo7r2n322a6bcca message:a Talos v1.14 node cannot d
+--- FAIL: TestContentEqualWithOpenDrift
+      content_equal_test.go:258: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_5mh5wmvwbdjmwf4ogfxtjjsiom message:a Talos v1.14 node cannot d
+--- FAIL: TestContentEqualNoRecordedVerdict
+      content_equal_test.go:287: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_txj2tvh3ndzdima67npsbro3xe message:a Talos v1.14 node cannot d
+--- FAIL: TestContentEqualSelectedSourceMoved
+      content_equal_test.go:306: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_rrcgrlrd2utw4xxz36grypjfhy message:a Talos v1.14 node cannot d
+--- FAIL: TestContentEqualOtherMachinesStayEqual
+      content_equal_test.go:316: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_btkzr3c2oixe42kfxejsk2ne7y message:a Talos v1.14 node cannot d
+--- FAIL: TestContentEqualAppliedMoves
+      content_equal_test.go:330: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_jb5vstkw5tu7bqqudldh7hdu4i message:a Talos v1.14 node cannot d
+--- FAIL: TestContentEqualScalarTypeChange
+      content_equal_test.go:340: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_2xr76mldx7vvdxww65btwsj7xy message:a Talos v1.14 node cannot d
+--- FAIL: TestContentEqualChangedGeneratedValue
+      content_equal_test.go:349: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_usfbb2mbbhtq3qfowgt4ztuyau message:a Talos v1.14 node cannot d
+--- FAIL: TestContentEqualNotForAThinnedBase
+      content_equal_test.go:359: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_5zzcwsy37wx7j4n5veqmpohf4q message:a Talos v1.14 node cannot d
+--- FAIL: TestContentEqualNotForAMaskedRename
+      content_equal_test.go:395: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_svb77dva4gt5tbnoydp3bym7bu message:a Talos v1.14 node cannot d
+--- FAIL: TestContentEqualSameFilledHostname
+      content_equal_test.go:406: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_cox7ccq5aivg6km4sylkwwsqra message:a Talos v1.14 node cannot d
+--- FAIL: TestContentEqualNotForAnAdoptionOfTheSameBytes
+      content_equal_test.go:418: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_2ibix63a5upzvtbob24xeyxa3i message:a Talos v1.14 node cannot d
+--- FAIL: TestContentEqualNotForAnAdoption
+      content_equal_test.go:435: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_xmdsbfvbwbf6stgm57f3q6cwxe message:a Tal
+--- FAIL: TestE2ESeedProposalsOffersProposals
+      e2eseed_test.go:165: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_c3x6froylo54ufv5am7knxplkm message:a Talos v1.
+--- FAIL: TestEncoderChangeOnAnAppliedMachine
+      encoder_change_test.go:109: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_bwnhhmxn7apx7doityfw2gjfm4 message:a Ta
+--- FAIL: TestEquivalenceDeadline
+      equivalence_test.go:203: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_ifpuy42n2uplz2zksinxght624 message:a Talos
+--- FAIL: TestEquivalenceEndedGrant
+      equivalence_test.go:275: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_mvo77s7ikcixsvxuc6awhunrse message:a Talos
+--- FAIL: TestEquivalenceCheck
+      equivalence_test.go:313: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_z2yemijae74po3wzenosfdvz7i message:a Talos
+--- FAIL: TestFormOnlyMachineRead
+      formonly_test.go:73: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_2p7f5tatoopphvrpltagy3ggoe message:a Talos v1.
+--- FAIL: TestFormOnlyDriftedAdoption
+      formonly_test.go:100: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_56e44lnmw5pclwrnnkrx4rlrzq message:a Talos v1
+--- FAIL: TestFormOnlyContentDiffers
+      formonly_test.go:112: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_7jwvfweauif2bytdrsk4y6b2zq message:a Talos v1
+--- FAIL: TestFormOnlyDiff
+      formonly_test.go:129: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_sulzue3v4utsmvdmju5oefwiwa message:a Talos v1
+--- FAIL: TestFormOnlyAdoption
+      formonly_test.go:198: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_fzes5dmjnxrrrtuvvuahtrn65q message:a Talos v1
+--- FAIL: TestBuildReleaseHostnameClashHidden
+--- FAIL: TestBuildReleaseHostnameClashHidden/the_filled_hostname_is_hidden
+      hostname_clash_build_test.go:86: refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_4advtwgl7ibpagdbcbgg5fjzqi message:a Talos v1.1
+--- FAIL: TestBuildReleaseHostnameClashHidden/the_explicit_hostname_is_hidden
+      hostname_clash_build_test.go:86: refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_euvtjfdwxepluiqox5ck464uom message:a Talos v1.1
+--- FAIL: TestBuildReleaseHostnameClashHidden/control,_both_hostnames_are_shown
+      hostname_clash_build_test.go:81: got validation-failed: Publication refused: the configuration was refused (contract-decode)., want 422 validation-failed with the rule hostname
+--- FAIL: TestBuildReleaseHostnameClash
+--- FAIL: TestBuildReleaseHostnameClash/names_sharing_a_first_label,_registerWithFQDN_unset
+      hostname_clash_build_test.go:162: got validation-failed: Publication refused: the configuration was refused (contract-decode)., want 422 validation-failed with the rule hostname
+--- FAIL: TestBuildReleaseHostnameClash/registerWithFQDN_true_on_both
+      hostname_clash_build_test.go:157: refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_5nlavdb7ntydcz2gfkrzqnuinu message:a Talos v1.
+--- FAIL: TestBuildReleaseHostnameClash/registerWithFQDN_true_on_one
+      hostname_clash_build_test.go:157: refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_n2z3tq2nr2fed67dwowafz3nqi message:a Talos v1.
+--- FAIL: TestBuildReleaseHostnameClash/filled_against_an_explicit_hostname_of_an_unnamed_machine
+      hostname_clash_build_test.go:162: got validation-failed: Publication refused: the configuration was refused (contract-decode)., want 422 validation-failed with the rule hostname
+--- FAIL: TestBuildReleaseHostnameClash/filled_against_an_explicit_hostname_of_a_named_machine
+      hostname_clash_build_test.go:162: got validation-failed: Publication refused: the configuration was refused (contract-decode)., want 422 validation-failed with the rule hostname
+--- FAIL: TestBuildReleaseHostnameClash/filled_against_an_explicit_hostname_in_capitals,_with_an_underscore_and_a_domain
+      hostname_clash_build_test.go:162: got validation-failed: Publication refused: the configuration was refused (contract-decode)., want 422 validation-failed with the rule hostname
+--- FAIL: TestBuildReleaseHostnameClash/filled_against_an_explicit_hostname_with_underscores_at_both_ends
+      hostname_clash_build_test.go:162: got validation-failed: Publication refused: the configuration was refused (contract-decode)., want 422 validation-failed with the rule hostname
+--- FAIL: TestBuildReleaseHostnameClash/filled_against_an_explicit_hostname_with_a_character_the_node_name_drops
+      hostname_clash_build_test.go:162: got validation-failed: Publication refused: the configuration was refused (contract-decode)., want 422 validation-failed with the rule hostname
+--- FAIL: TestBuildReleaseHostnameClash/two_explicit_hostnames_already_equal
+      hostname_clash_build_test.go:157: refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_jwd4b7pdao3yfa35xxqwa46e24 message:a Talos v1.
+--- FAIL: TestBuildReleaseHostnameClash/an_unnamed_machine_against_an_explicit_hostname
+      hostname_clash_build_test.go:157: refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_cgfmalljcj74d5u3pslz3ww4am message:a Talos v1.
+--- FAIL: TestBuildReleaseHostnameClash/filled_against_another_name
+      hostname_clash_build_test.go:157: refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_elzvoxbgjloh2vaifbkg5f5m4q message:a Talos v1.
+--- FAIL: TestFormOnlyOfAnOnboardedMachineRelease
+--- FAIL: TestFormOnlyOfAnOnboardedMachineRelease/name_unchanged
+      hostname_formonly_test.go:75: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_2jixyrjwk2ttppw7ov5dils2py message:a
+--- FAIL: TestFormOnlyOfAnOnboardedMachineRelease/renamed_after_the_import
+      hostname_formonly_test.go:75: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_fqhvujwutyd5u4ewgwudwcor2e message:a
+--- FAIL: TestFormOnlyOfAnOnboardedMachineRelease/the_removed_document_was_not_the_fill's_own
+      hostname_formonly_test.go:75: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_xu3r2ulkcsyteenpmstdcoml64 message:a
+--- FAIL: TestHostnameKeyRenameReachesTheRelease
+--- FAIL: TestHostnameKeyRenameReachesTheRelease/web-1
+      hostname_key_test.go:100: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_3vnr7md5b6nzqabzaoykuhbsdi message:a Talo
+--- FAIL: TestHostnameKeyRenameReachesTheRelease/web-2
+      hostname_key_test.go:100: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_zpt7g77xy2ogpv3kwxgqs5cbxa message:a Talo
+--- FAIL: TestBuildReleaseFillsHostname
+      hostname_record_test.go:224: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_26t5ewatf67spldanvxsboab64 message:a T
+--- FAIL: TestLibraryWritePublishAndUse
+      library_write_test.go:398: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_otcptzbxpcnq7n2ryjcjp65zye message:a Tal
+--- FAIL: TestBuildReleaseRecordsNodeName
+      node_name_test.go:105: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_s7zft22fgbemtebzapry2cwxae message:a Talos v
+--- FAIL: TestBuildReleaseCommits
+      pipeline_build_test.go:307: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_p7pu3sjcgpo5ogxxmpqkwpb2jm message:a Ta
+--- FAIL: TestBuildReleaseRefuses
+--- FAIL: TestBuildReleaseRefuses/Kubernetes_outside_the_window
+      pipeline_build_test.go:507: rule contract-decode, want kubernetes
+--- FAIL: TestBuildReleaseRefuses/machines_disagree_on_Kubernetes
+      pipeline_build_test.go:507: rule contract-decode, want kubernetes
+--- FAIL: TestBuildReleaseRefusesWithheldReview
+--- FAIL: TestBuildReleaseRefusesWithheldReview/a_reference_named_as_its_value
+      pipeline_build_test.go:550: refusal map[machine:mch_fbvn6gnfhe5omhoreo5i22m4p4 message:a Talos v1.14 node cannot decode this configuration: unknown document kind DiskSMARTConfig at doc[7]; unkno
+--- FAIL: TestBuildReleaseRefusesWithheldReview/a_longer_value_under_the_same_name_(control)
+      pipeline_build_test.go:558: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_ydaneinkzuqjwb63lkaoypmdki message:a Ta
+--- FAIL: TestBuildReleaseMachines
+      pipeline_build_test.go:570: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_ppe2fz74shj33fi6wuu2uchn4i message:a Ta
+--- FAIL: TestBuildReleaseEmptyAssignment
+      pipeline_build_test.go:613: buildRelease refused an empty assignment: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_vswbjx7qzthjviqeh5x
+--- FAIL: TestBuildReleaseEncryptionRefused
+      pipeline_build_test.go:654: refusal "Publication refused: the configuration was refused (contract-decode)." names <nil>
+--- FAIL: TestBuildReleaseDependencyUnknown
+--- FAIL: TestBuildReleaseDependencyUnknown/encryption_refused_by_status
+      pipeline_build_test.go:681: buildRelease: validation-failed: Publication refused: the configuration was refused (contract-decode).; want 503 dependency-unavailable
+--- FAIL: TestBuildReleaseDependencyUnknown/encryption_denied
+      pipeline_build_test.go:681: buildRelease: validation-failed: Publication refused: the configuration was refused (contract-decode).; want 503 dependency-unavailable
+--- FAIL: TestBuildReleaseDependencyUnknown/artifact_key_read_without_a_Date
+      pipeline_build_test.go:681: buildRelease: validation-failed: Publication refused: the configuration was refused (contract-decode).; want 503 dependency-unavailable
+--- FAIL: TestProposalsRead
+      proposals_test.go:308: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_7vmyd3y2kawwies5c4fg2x62nq message:a Talos v
+--- FAIL: TestProposalsLeftOutReasons
+      proposals_test.go:378: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_2vt7imq7jvmditqrkvrotvnkzq message:a Talos v
+--- FAIL: TestProposalsReleaseWaits
+      proposals_test.go:408: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_haiatxedm3y77v2wmzjstmpu7u message:a Talos v
+--- FAIL: TestProposalsDeadlines
+      proposals_test.go:426: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_ch6lczmm5pyhltjtbrlu7ohiki message:a Talos v
+--- FAIL: TestProposalsKeepARefusalPastTheDeadline
+      proposals_test.go:466: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_ckpneosl3fxmevbgw6z6yq67py message:a Talos v
+--- FAIL: TestProposalAcceptance
+      proposals_test.go:486: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_lgzk3pz3bqhiah4ysfdg5iei6e message:a Talos v
+--- FAIL: TestProposalAcceptanceRefusals
+      proposals_test.go:598: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_cuoqmutwq67bqmkje5jbdvhu4y message:a Talos v
+--- FAIL: TestProposalAcceptanceIgnoresAPinOfNoCurrentProfile
+      proposals_test.go:702: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_bx2nez5bjt4elhienl5mlzbjti message:a Talos v
+--- FAIL: TestProposalAcceptanceIgnoresAProfileNoMachineSelects
+      proposals_test.go:732: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_c2bz3clovpftcukm7z7dmljmpy message:a Talos v
+--- FAIL: TestProposalAcceptanceKeepsTheAbsenceItChecked
+      proposals_test.go:746: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_74ckezco6ycufvqylmwuj3zfb4 message:a Talos v
+--- FAIL: TestProposalAcceptanceIsEquivalent
+      proposals_test.go:794: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_5ctigey6pnjn4yrzlztnfns5fq message:a Talos v
+--- FAIL: TestPublicationRefusesWhatTheContractCannotDecode
+      publication_decode_test.go:19: the control build was refused: validation-failed: Publication refused: the configuration was refused (contract-decode).
+--- FAIL: TestPublicationRunningMinor
+--- FAIL: TestPublicationRunningMinor/same_minor
+      publication_observation_test.go:74: matching control refused: validation-failed: Publication refused: the configuration was refused (contract-decode).
+--- FAIL: TestPublicationEvidenceAtCommit
+--- FAIL: TestPublicationEvidenceAtCommit/matching_newer
+      publication_observation_test.go:183: validation-failed: Publication refused: the configuration was refused (contract-decode).
+--- FAIL: TestPublicationEvidenceAtCommit/different_newer
+      publication_observation_test.go:183: validation-failed: Publication refused: the configuration was refused (contract-decode).
+--- FAIL: TestPublicationEvidenceAtCommit/unreadable_newer
+      publication_observation_test.go:183: validation-failed: Publication refused: the configuration was refused (contract-decode).
+--- FAIL: TestPublicationEvidenceAtCommit/endpoint
+      publication_observation_test.go:183: validation-failed: Publication refused: the configuration was refused (contract-decode).
+--- FAIL: TestPublicationEvidenceAtCommit/endpoint_changed_back
+      publication_observation_test.go:183: validation-failed: Publication refused: the configuration was refused (contract-decode).
+--- FAIL: TestPublicationEvidenceAtCommit/missing_evidence
+      publication_observation_test.go:183: validation-failed: Publication refused: the configuration was refused (contract-decode).
+--- FAIL: TestPublicationEvidenceAtCommit/wrong_purpose
+      publication_observation_test.go:183: validation-failed: Publication refused: the configuration was refused (contract-decode).
+--- FAIL: TestPublicationEvidenceAtCommit/old_generation
+      publication_observation_test.go:183: validation-failed: Publication refused: the configuration was refused (contract-decode).
+--- FAIL: TestPublicationMixedCoverage
+--- FAIL: TestPublicationMixedCoverage/false
+      publication_observation_test.go:294: validation-failed: Publication refused: the configuration was refused (contract-decode).
+--- FAIL: TestPublicationOlderReadCompletingLate
+      publication_observation_test.go:325: validation-failed: Publication refused: the configuration was refused (contract-decode).
+--- FAIL: TestPublishBuildFaultSeamSites
+--- FAIL: TestPublishBuildFaultSeamSites/records
+      publish_fault_test.go:145: problem urn:bronzeward:problem:validation-failed 422 "Publication refused: the configuration was refused (contract-decode)."
+--- FAIL: TestPublishBuildFaultDatabaseControl
+      publish_fault_test.go:172: 0 commit errors were injected, operation failed at generation 1, events [queued claimed failed]; want at least 2 errors
+--- FAIL: TestPublicationRecordsMachineRole
+--- FAIL: TestPublicationRecordsMachineRole/a_control_plane
+      release_role_test.go:120: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_lo6ll4e43mmx4byprze3qy3kse message:a Talo
+--- FAIL: TestPublicationRecordsMachineRole/a_worker
+      release_role_test.go:120: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_axhzg3jpeh3sfrtewbmcoho7ni message:a Talo
+--- FAIL: TestPublicationRecordsMachineRole/a_fragment_turns_a_worker_into_a_control_plane
+      release_role_test.go:120: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_kdcmb3xigw3ajiy6ui6cmkjq7m message:a Talo
+--- FAIL: TestPublicationRecordsMachineRole/a_fragment_deletes_a_worker's_type
+      release_role_test.go:120: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_rezml76ouagjlo3kts4ruwsspy message:a Talo
+--- FAIL: TestPublicationRecordsMachineRole/a_fragment_sets_init_on_a_control_plane
+      release_role_test.go:120: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_6cg6tr5bijkyjzrqlpjj2623km message:a Talo
+--- FAIL: TestPublishWorker
+      worker_test.go:218: operation failed at generation 1, events [queued claimed failed]
+--- FAIL: TestPublishWorkerCommittedReplyLost
+      worker_test.go:267: the worker did not receive the lost reply after a real commit
+--- FAIL: TestPublishRunStopped
+--- FAIL: TestPublishRunStopped/publish-claim
+      worker_test.go:439: operation failed at generation 2, events [queued claimed claimed failed]
+--- FAIL: TestPublishRunStopped/publish-snapshot
+      worker_test.go:439: operation failed at generation 2, events [queued claimed claimed failed]
+--- FAIL: TestPublishRunStopped/publish-observations
+      worker_test.go:439: operation failed at generation 2, events [queued claimed claimed failed]
+--- FAIL: TestPublishRunStopped/publish-pins
+      worker_test.go:439: operation failed at generation 2, events [queued claimed claimed failed]
+--- FAIL: TestPublishRunStopped/publish-compile
+      worker_test.go:417: points reached [publish-claim publish-snapshot publish-observations publish-pins]; want [publish-claim publish-snapshot publish-observations publish-pins publish-compile]
+--- FAIL: TestPublishRunStopped/publish-encrypt
+      worker_test.go:417: points reached [publish-claim publish-snapshot publish-observations publish-pins]; want [publish-claim publish-snapshot publish-observations publish-pins publish-compile publ
+--- FAIL: TestPublishRunStopped/publish-commit
+      worker_test.go:417: points reached [publish-claim publish-snapshot publish-observations publish-pins]; want [publish-claim publish-snapshot publish-observations publish-pins publish-compile publ
+--- FAIL: TestPublishWorkerHeartbeat
+      worker_test.go:563: operation failed at generation 1, events [queued claimed failed]
+--- FAIL: TestNewStartsPublisher
+      worker_test.go:589: operation failed
+--- FAIL: TestReleaseOnAThinnedBaseIsNotFormOnly
+      thinning_test.go:675: buildRelease refused: validation-failed: Publication refused: the configuration was refused (contract-decode). map[machine:mch_4j5vpdeaah2z2vuwwejvhwideq message:a Talos v1
+--- FAIL: TestTalosconfigHandoutLifetimes
+      talosconfigs_test.go:263: one second: the certificate spans 6m2s
+FAIL	github.com/ginsys/bronzeward/internal/api	939.206s
+
+== run 2: clitest, api and ingest with the inputs named (tests-name-v114.patch)
+--- FAIL: TestApprovals
+      cli_test.go:202: serve log:
+          listening on 127.0.0.1:38497
+          2026/12/24 20:30:11 openbao token: identity=signer status=denied http=403 expires=-
+--- FAIL: TestApprovals/T8_journey
+      approvals_test.go:298: t8: the run's output differs from testdata/journeys/t8.txt (rerun with -update to keep it):
+          $ bronzewardctl --context publisher plan create --release rel_… --machine mch_… --operation apply-config
+          Plan pln_…  proposed                                         expires <local time> <local time>
+--- FAIL: TestDrift
+      drift_test.go:363: t10: the run's output differs from testdata/journeys/t10.txt (rerun with -update to keep it):
+          $ bronzewardctl --context human drift show mch_…
+          Drift opened by observation obs_… at <local time>, last seen in observation obs_… at <local time>. Late landing: no.
+--- FAIL: TestProtected
+      cli_test.go:202: serve log:
+          listening on 127.0.0.1:46051
+          2026/12/24 20:38:42 openbao token: identity=executor status=denied http=403 expires=-
+--- FAIL: TestProtected/T3
+      protected_test.go:630: t3: the run's output differs from testdata/journeys/t3.txt (rerun with -update to keep it):
+          $ bronzewardctl --context human draft create --cluster {cluster} --title import worker
+          Draft drf_… open, revision 1.
+FAIL	github.com/ginsys/bronzeward/internal/clitest	649.371s
+--- FAIL: TestTalosconfigHandoutLifetimes
+      talosconfigs_test.go:263: one second: the certificate spans 6m2s
+FAIL	github.com/ginsys/bronzeward/internal/api	770.145s
+ok github.com/ginsys/bronzeward/internal/ingest
+
+== run 2: the three journeys against their expected files
+== t8: 280 expected lines, 280 printed
+--- testdata/journeys/t8.txt
++++ printed
+@@ -11 +11 @@
+-  Validation  passed at publication (contract v1.14, machinery v1.14.<patch>, Kubernetes v1.37.1, container)
++  Validation  passed at publication (contract v1.14, machinery v1.15.<patch>, Kubernetes v1.37.1, container)
+@@ -102 +102 @@
+-  Validation  passed at publication (contract v1.14, machinery v1.14.<patch>, Kubernetes v1.37.1, container)
++  Validation  passed at publication (contract v1.14, machinery v1.15.<patch>, Kubernetes v1.37.1, container)
+@@ -197 +197 @@
+-  Validation  passed at publication (contract v1.14, machinery v1.14.<patch>, Kubernetes v1.37.1, container)
++  Validation  passed at publication (contract v1.14, machinery v1.15.<patch>, Kubernetes v1.37.1, container)
+== t10: 150 expected lines, 150 printed
+--- testdata/journeys/t10.txt
++++ printed
+@@ -32 +32 @@
+-  Validation  passed at publication (contract v1.14, machinery v1.14.<patch>, Kubernetes v1.37.1, container)
++  Validation  passed at publication (contract v1.14, machinery v1.15.<patch>, Kubernetes v1.37.1, container)
+@@ -57 +57 @@
+-  Validation  passed at publication (contract v1.14, machinery v1.14.<patch>, Kubernetes v1.37.1, container)
++  Validation  passed at publication (contract v1.14, machinery v1.15.<patch>, Kubernetes v1.37.1, container)
+@@ -80 +80 @@
+-  Validation  passed at publication (contract v1.14, machinery v1.14.<patch>, Kubernetes v1.37.1, container)
++  Validation  passed at publication (contract v1.14, machinery v1.15.<patch>, Kubernetes v1.37.1, container)
+@@ -121 +121 @@
+-  Validation               passed at publication (contract v1.14, machinery v1.14.<patch>, Kubernetes v1.37.1, container)
++  Validation               passed at publication (contract v1.14, machinery v1.15.<patch>, Kubernetes v1.37.1, container)
+@@ -141 +141 @@
+-  Validation               passed at publication (contract v1.14, machinery v1.14.<patch>, Kubernetes v1.37.1, container)
++  Validation               passed at publication (contract v1.14, machinery v1.15.<patch>, Kubernetes v1.37.1, container)
+== t3: 146 expected lines, 146 printed
+--- testdata/journeys/t3.txt
++++ printed
+@@ -81 +81 @@
+-  Validation               passed at publication (contract v1.14, machinery v1.14.<patch>, Kubernetes v1.37.1, container)
++  Validation               passed at publication (contract v1.14, machinery v1.15.<patch>, Kubernetes v1.37.1, container)
+@@ -100 +100 @@
+-  Validation               passed at publication (contract v1.14, machinery v1.14.<patch>, Kubernetes v1.37.1, container)
++  Validation               passed at publication (contract v1.14, machinery v1.15.<patch>, Kubernetes v1.37.1, container)
+@@ -120 +120 @@
+-  Validation               passed at publication (contract v1.14, machinery v1.14.<patch>, Kubernetes v1.37.1, container)
++  Validation               passed at publication (contract v1.14, machinery v1.15.<patch>, Kubernetes v1.37.1, container)

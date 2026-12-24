@@ -20,7 +20,7 @@ Every command works from a clone that holds commit `5ab1fd31551ad086b54d3161b07b
 | `run/new-in-115.py <v1.14 decode data> <v1.15 decode data>` | the document kinds and keys v1.15 adds |
 | `run/enums.py <v1.14 module dir> <v1.15 module dir>` | the values the configuration schema and the value name lists add |
 | `versions.env` | the live runs' pins |
-| `evidence/` | `probe.txt` (`run/probe`), the module lists of builds A and B14, the web console's secret fields under both contracts, and the live runs' logs |
+| `evidence/` | `probe.txt` (`run/probe`), the module lists of builds A and B14, the web console's secret fields under both contracts, the live runs' logs, and `tests-b14.txt`, the failed tests of the cluster jobs |
 
 The patches carry no context lines, so they apply to the base commit named above only, and only with
 `git apply --unidiff-zero`, which `run/build` does.
