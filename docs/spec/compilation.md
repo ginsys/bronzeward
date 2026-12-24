@@ -3974,7 +3974,9 @@ in place as
     volume; it accepts `provisioning.grow` on a whole-disk user volume, selector
     fields v1.14 does not have and two content-library roles (one tried); and it refuses 14
     inputs that v1.14.9 accepts, a node's dry run included, one of them only for
-    a machine outside container mode. The reasons: a renderer per minor brings
+    a machine outside container mode. Two of those 14 can no longer be read
+    from a node either, so ingestion, the drift read and a first key taken from
+    its configuration fail with an error for such a machine. The reasons: a renderer per minor brings
     the plaintext boundary back between two programs, and what is known to
     differ is refused, at publication or by the node before it changes its
     configuration, so that nothing known changes silently.

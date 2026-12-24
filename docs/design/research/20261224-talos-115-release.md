@@ -102,6 +102,8 @@ names (`run/enums.py`); both listings are in `evidence/probe.txt`.
   not refuse them for v1.14.
 - New against beta.1: the release's v1.15 contract makes the Talos API authority ECDSA, where
   beta.1 always made it Ed25519 (§3.4), and `KubeFlannelCNIConfig` has the key `healthzPort`.
+  Also new against beta.1, read from the two modules' `cel/celenv` and `api/machine`: a volume
+  locator selector takes `system_disk` and `boot_disk`, and there is a storage pool service.
 - Secret fields of the web console's generated list
   ([`evidence/web-secret-fields.txt`](../../../experiments/talos-115-release/evidence/web-secret-fields.txt)):
   inline data volume files, the etcd CA key, a virtual machine's cloud-init user data, the
@@ -122,15 +124,10 @@ modules, with the few declarations they use (constants, interface assertions, a 
 entries differ, are new or are gone. `run/classify.py` gives each one a class by hand
 ([`evidence/validators.txt`](../../../experiments/talos-115-release/evidence/validators.txt)):
 37 belong to a refusal that v1.14.9 does not make, 9 to an acceptance it does not give, 118 are
-classed as new, and 116 change nothing in what is accepted. Runtime validation is outside these
-classes: Bronzeward does not run it (`internal/compile/compile.go`). The counts are of entries, not
-of inputs.
+classed as new, and 116 change nothing in what is accepted. The counts are of entries, not of
+inputs.
 
-**The classing by hand was read a second time.** The 120 entries first classed as changing nothing
-were each read again, and so were the merge walk's two judgements by hand (§3.6). One of them did
-change what is accepted: the role set two checks read, whose functions are the same text while the
-set grew. Three more add a check reached only through a new key and moved to that class. Not read:
-behaviour that comes from a dependency whose version changed, among them `cel-go` (now
+Not read: behaviour that comes from a dependency whose version changed, among them `cel-go` (now
 `cel.dev/cel-go`), `go-humanize` (1.0.1 to 1.1.0, which reads byte sizes), `siderolabs/crypto` and
 the YAML library.
 
@@ -306,9 +303,7 @@ All but `grow` could be generated from the v1.14.9 module, with work this report
 the selector names and fields from its selector environments and protobuf messages, if each
 selector is also parsed; the roles from its role set; and the range from its `int32` types. The
 planned table holds only the values a published schema names, so they stay uncovered and the node
-refuses them. The range is a `runAs.uid` above 2147483647 and up to 4294967294, the highest
-v1.15.0 takes. A `uid` was measured; `gid` follows from the same code
-(`config/types/container/runas.go`).
+refuses them.
 
 **Why one renderer anyway.** A renderer per minor needs two versions of one Go module, so two
 programs with secret values passing between them, which brings the plaintext boundary back
@@ -321,14 +316,9 @@ tag v1.14.9).
 
 **An unknown merge difference**, one the comparison of §3.6 missed or a later release adds, gives
 another content in the next release compiled from unchanged fragments, and nothing refuses it. The
-plan shows it before approval only where the redacted texts differ, as a line of the diff from the
-Applied release (`planDiffFrom` in `internal/api/plans.go`). Two values behind the same redaction
-token compare equal, so the diff can be empty while the content changes
-([compilation §6](../../spec/compilation.md#6-resolution-order-and-composition)). The diff does not
-say that the library caused a line, and there is none where the diff is withheld: no redacted form,
-a machine pending convergence, two sides that cannot be paired, or a hidden base
-([persistence and API](../../spec/persistence-api.md), the plan's `evidence`). An adoption plan has
-no diff.
+plan's diff shows it before approval only where the diff is not withheld and the redacted texts
+differ ([compilation §6](../../spec/compilation.md#6-resolution-order-and-composition)), and it
+does not name the cause.
 
 ### 6.2 What it costs
 
@@ -340,8 +330,7 @@ library move.
 
 **(d), inputs that can no longer be published.** A v1.14 cluster whose configuration holds one of
 the 14 inputs of §3.5 can publish nothing until the input is repaired, although its node takes it.
-They are accepted by v1.14.9 and refused by the v1.15.0 library; this report does not call them
-defective. One of them, `tight-kubelet-reserved-root`, is refused only for a machine whose mode is
+One of them, `tight-kubelet-reserved-root`, is refused only for a machine whose mode is
 not `container`: publication judges each machine in its own mode
 (`internal/api/pipeline_build.go`), and so must the check of (a). The package that moves the
 library has these conditions:
@@ -352,11 +341,19 @@ library has these conditions:
   where that sentence lacks them;
 - (c) the release notes of that version list these inputs.
 
+**Two of the 14 also stop a node from being read.** `tight-volume-name-twice` and
+`tight-volume-percentage-nan` fail when the v1.15.0 library loads the configuration, not only when
+it validates it ([`evidence/verdicts-offline.txt`](../../../experiments/talos-115-release/evidence/verdicts-offline.txt)).
+Bronzeward loads a node's live configuration with that library (read from the code, not run), so
+after the move ingestion, the drift read and a first key taken from that configuration fail for a
+machine that holds one, although a v1.14.9 node accepts it. It is a refusal with an error and never a silent
+change, for inputs nobody writes on purpose.
+
 **(a), compositions that are refused.** For a v1.14 cluster, two layers that set one of the seven
-keys of §3.6 with different results are refused (§6.5); such a cluster publishes today.
+keys of §3.6 with different results are refused (§6.5).
 
 One more case is Bronzeward's own: with no kubelet image set, the library's default Kubernetes
-version is 1.38.0, outside v1.14's window, and publication refuses. §7.1 closes it.
+version is 1.38.0, outside v1.14's window, and publication refuses.
 
 **(c), inputs that fail late.** `grow`, `system_disk`, `boot_disk`, the two selector field groups
 (`disk.device_mapper_*`; `link.mac_vlan` and `link.vxlan`), the content-library role tried and the
@@ -369,8 +366,6 @@ container ID range pass publication for a v1.14 cluster and are refused at the a
 **The v1.14.9 validator copied into the same program**
 ([`evidence/copy-validator.txt`](../../../experiments/talos-115-release/evidence/copy-validator.txt)):
 
-- It starts only with `api/`, the protobuf files and `resources/*` shared with v1.15.0; copied,
-  each panics at start as registered twice.
 - What is copied: 54 packages, 307 Go files, 59,591 lines, 304 files under the MPL-2.0 header,
   and a second requirement only v1.14.9 has (`github.com/google/cel-go v0.31.0`).
 - The program grows from 48.7 MB to 56.4 MB.
@@ -394,7 +389,7 @@ in the configuration schema. The table refuses, for a contract, the values a new
 is not a list of everything allowed, which would refuse values the node takes and the schema does
 not list (`machine.type: init`). It is generated per contract from the minors' published schemas
 and frozen like the decode data. It does not cover a value that only hand-written validation accepts
-or refuses; the package that builds it has to show that no committed case is refused.
+or refuses.
 
 ### 6.5 The merge list
 
@@ -412,97 +407,15 @@ or refuses; the package that builds it has to show that no committed case is ref
 
 Read from the code and from the node's dry-run messages; no apply of such a configuration through
 Bronzeward was run. With the library at v1.15.0 and no check, a v1.14 cluster's publication and
-approval succeed. Bronzeward has no dry run, so the node first sees the configuration at the apply,
-and refuses it. Bronzeward classes that refusal `invalid-argument`, not `rejected`, so the
-operation becomes `unresolved` (`internal/api/outcome.go`). Where a later observation shows that a
-retry is safe, it is retried under its bound; it is `failed` only once a completion observation
-contradicts the postconditions, and without such an observation it stays `unresolved`
-(`internal/api/settle.go`,
-[execution and recovery §5.1](../../spec/execution-recovery.md#51-evidence-per-outcome)). Why the
-refusal is not `rejected` is
-[ginsys/bronzeward#1653](https://github.com/ginsys/bronzeward/issues/1653);
-the first words of every refusal the nodes gave are in
-[`evidence/refusal-shapes.txt`](../../../experiments/talos-115-release/evidence/refusal-shapes.txt).
+approval succeed, and the node refuses the configuration at the apply. A refused apply is usually
+not classed `rejected` ([ginsys/bronzeward#1653](https://github.com/ginsys/bronzeward/issues/1653)),
+so the operation is `unresolved`; the exception is a message that names `* v1alpha1.Config:` first
+(`internal/talos/apply.go`; 3 of the 47 refusals in
+[`evidence/refusal-shapes.txt`](../../../experiments/talos-115-release/evidence/refusal-shapes.txt)).
 
 ## 7. What the later packages have to do
 
-### 7.1 Move the library to v1.15.0, v1.14 the only contract
-
-The list holds what this measurement found. It is not complete; the package's own plan reads the
-code again.
-
-1. The module, and the two test-only calls of `patches/talostest-and-ca.patch`. `secretgen`'s test
-   expects a list and an addendum for every production schema, and the web console's form registry
-   must match them: give that test the module's schema as its input. A v1.15 asset cannot be
-   committed yet, since `internal/compile/webschema_test.go` refuses an asset for a contract that
-   is not listed.
-2. The value table of §6.4 and the merge list of §6.5 with its refusal, **in the same change as the
-   module, never after it**: without the first a person approves a release that no v1.14 machine
-   can take, and without the second a release changes content with nobody refusing it.
-3. Conditions (a), (b) and (c) of §6.2.
-4. **A secrets matter, in the same change as the module, with its own test.** The newer library
-   treats the file names of a secret `InlineDataVolumeConfig` as secret (its `Redact`), and
-   Bronzeward compares scalar values, not mapping keys (`scalarLeaves` in
-   `internal/ingest/identify.go`). Handle or refuse those names before a draft with such a volume
-   can be saved. The control is a volume with `secret: true`.
-5. A default Kubernetes version per contract. Where no kubelet image is set, the compiler judges and
-   records the contract's default on both sides of its comparison (`renderer.go` compares the image
-   it shows with the one composed). The artifact stays without an image, so the node's own patch
-   release picks it, as today: a v1.14.0 or v1.14.1 node takes 1.37.0 where the release records
-   v1.14.9's 1.37.1.
-6. The tests that build a configuration name the contract and the Kubernetes version
-   (`patches/tests-name-v114.patch` lists them).
-7. The expected files of the rendered-configuration test (quoting only), the command-line
-   transcripts that print the library's version, and the three follow-ups on
-   `internal/compile/rendered_test.go` recorded on
-   [ginsys/bronzeward#1212](https://github.com/ginsys/bronzeward/issues/1212). The encoder's v4.0.0
-   fixtures already hold the new quoting.
-8. The signer's certificate start time (§5).
-9. The four new node API services in the list of methods, the two new redacting kinds in the
-   secret-field generator, and the decode-data test's reading of a registration that names its
-   version by a constant (§5).
-10. The composition gate (`experiments/c10-machinery-gate`), not run here.
-11. A saved draft is still not checked against the contract
-    ([compilation §10.2](../../spec/compilation.md#102-pinning-and-refusals)): with the newer
-    library a draft holding a v1.15 document or `tmpfs` saves, and is refused only at publication.
-    Decide whether that is enough.
-
-### 7.2 Add the v1.15 contract
-
-The list holds what this measurement found. It is not complete; the package's own plan reads the
-code again.
-
-1. The entry in the list: Kubernetes 1.33 to 1.38, default 1.38.0. The tests that expect v1.15 to
-   be refused (`internal/contract/contract_test.go`, `internal/compile/renderer_test.go`,
-   `internal/api/inventory_test.go`) take another minor as their refused case, and v1.15 gets
-   passing cases.
-2. Its decode data, value table, rendered cases and live evidence (§4.2 is this measurement's, not
-   the gate's), with a composition that holds `EtcdCAConfig` and `EtcdMemberConfig`.
-3. `shownImage` reads `machine.kubelet.image` from the v1alpha1 document only, so that a
-   `VirtualMachineProfileConfig` can be published (§4.2).
-4. The web console's schema and secret-field files, their two registrations
-   (`web/src/talos-schema.ts`, `web/src/talos-secret-fields.ts`) and the default version of the
-   new-fragment form. The new secret fields are inline data volume
-   files, the etcd CA key, cloud-init user data, two webhook kubeconfigs, credential provider
-   files and a BGP password; the hand-kept addendum of free-text fields needs the same review for
-   the new kinds.
-5. The etcd CA moves out of v1alpha1 into `EtcdCAConfig`. No change to the reader of a first key was
-   found to be needed: the v1.15.0 control plane's configuration holds that document, v1.15.0's
-   secrets bundle reads the CA from it, and the first key extracted from that configuration was
-   complete (`secretsSetMissing=[]` in [`evidence/live.txt`](../../../experiments/talos-115-release/evidence/live.txt)).
-   That shows the key is present, not that its bytes are right; the package needs a test of this
-   path.
-6. A cluster whose contract moves from v1.14 to v1.15 gets another content from unchanged
-   fragments where two layers set a key of §3.6 and the two libraries' results differ (§6.5): a
-   percentage first, or two byte sizes, keeps its content. Name those machines before the contract
-   changes, and drop the refusal of §6.5 for v1.15.
-7. **The new default version can stop a publication.** A cluster where one machine sets the kubelet
-   image to 1.37.1 and another sets none publishes under v1.14. Under v1.15 the unset image records
-   1.38.0, and the release is refused: "Publication refused: the covered machines' configurations
-   name different Kubernetes versions." (`internal/api/pipeline_build.go`). The check before a
-   cluster's contract changes names such clusters and machines, and a regression test holds the
-   case. The same check names a machine on Kubernetes 1.32, which the v1.14 window takes and the
-   v1.15 window does not (the minimum rises from 1.32 to 1.33).
+The lists are [a comment on ginsys/bronzeward#1212](https://github.com/ginsys/bronzeward/issues/1212#issuecomment-8049102777), to settle in the build.
 
 ## 8. Limits
 
@@ -516,6 +429,5 @@ code again.
 - The list of differences is of functions and protobuf messages. A difference in a data table or a
   regular expression that no listed function changed with could be missing, and so could a
   difference this reading classed wrongly.
-- "Retried, then `failed`" is read from the code, not run.
 - The composition gate (`experiments/c10-machinery-gate`), which compares `talosctl`'s patching with
   the in-process patcher, was not run again. It belongs to the package that moves the library.
