@@ -99,7 +99,46 @@ the authority (`signer` lines in `evidence/probe.txt`). §4 has the try at a nod
 
 ## 4. Live nodes
 
-PENDING: L14 (v1.14.9 node) and L15 (v1.15.0 node).
+`run/live` makes a disposable cluster of one control plane and one worker in Docker for each node
+version, reads the worker's configuration, compiles it with a label fragment and the cases of §3,
+and sends the results to that node. Its log is
+[`evidence/live.txt`](../../../experiments/talos-115-release/evidence/live.txt). Both planted
+foreign addresses were refused before any send, and each node accepted its own unchanged
+configuration and refused one with a planted bad machine type.
+
+### 4.1 The v1.14.9 node
+
+| Sent | Result |
+|---|---|
+| A's label compile, applied, then read back | the same bytes |
+| B14's compile of the same input, against what A applied | different bytes, **the same content** (`compile.SameContent`): the comparison of [choice §16.47](../../spec/compilation.md#16-choices-for-owner-review) holds across the library move |
+| B14's label compile: dry run, apply, read back, drift read after 60 s | accepted; the same bytes each time; a planted change is reported |
+| 14 new document kinds, 15 new keys in existing kinds, and the `nfs` mount, from B15 under contract v1.15 | the node refuses all of them (`not registered`, `unknown keys found during decoding`, `does not belong to FilesystemType values`); B14 under contract v1.14 had refused each at compile |
+| `volumeType: tmpfs`, from B14 under contract v1.14 | **the node refuses it** (`unsupported volume type "tmpfs"`) after it passed B14's compile and decode check |
+| `filesystemType: virtiofs`, `volumeType: directory`, from B14 | accepted |
+| The signer's Talos API certificate, for a first key from the machine configuration and from a `talosconfig` | accepted; the same key with another cluster ID is refused |
+
+The dry runs left the node's configuration unchanged.
+
+### 4.2 The v1.15.0 node
+
+| Sent | Result |
+|---|---|
+| B15's label compile under contract v1.15: dry run, apply, read back, drift read after 60 s | accepted; the same bytes each time; a planted change is reported |
+| The same 14 new kinds, 15 new keys, both `filesystemType` values and both `volumeType` values from B15, and the default Kubernetes version 1.38.0 | all accepted |
+| The signer's certificate from the ECDSA authority of this cluster, for both kinds of first key | accepted; another cluster ID is refused |
+| B14 compiling this node's configuration under contract v1.14 | refused (`contract-decode`): a v1.15 node's own documents are not v1.14 ones, so the contract must follow the node's minor ([compilation §10.2](../../spec/compilation.md#102-pinning-and-refusals)) |
+
+Two new kinds are for control plane machines only (`EtcdMemberConfig`,
+`KubeAuthenticationWebhookConfig`), and two new keys sit in such a kind (`KubeFlannelCNIConfig`);
+the compiler refused these four on the worker, so no node saw them. `EtcdCAConfig` was compiled
+offline only.
+
+One case compiles for v1.15 and is still refused by Bronzeward: with a
+`VirtualMachineProfileConfig` document the node accepts the output, and the compiler refuses the
+Kubernetes version (`the kubelet image cannot be shown`). That document has a top-level key
+`machine` holding a string, and the image check reads `machine` of every document other than
+`KubeletConfig` as the v1alpha1 mapping (`internal/compile/renderer.go`, `shownImage`).
 
 ## 5. Tests under the v1.15.0 library
 
