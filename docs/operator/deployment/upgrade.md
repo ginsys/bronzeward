@@ -32,7 +32,8 @@ that is older than its binary's or no longer admits it.
    PostgreSQL, the OpenBao node and the credential store holding provider tokens, with the OpenBao
    backup taken no earlier than the database one. Check that you can restore them: they are the only
    way back (below).
-2. Stop every instance. A server stopped during a send can still leave it unrecorded (§11).
+2. Stop every instance. A stopping server waits for a send in flight
+   ([Stopping a server](../recovery.md#stopping-a-server)), so let each one exit by itself.
 3. Run the new binary's `bronzeward migrate -config bronzeward.yaml`. It prints
    `the schema is at version N and admits this binary, at N`.
 4. Start every instance on the new binary.

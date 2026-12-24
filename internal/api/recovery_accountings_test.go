@@ -252,7 +252,7 @@ func TestNewStartsRecoveryReads(t *testing.T) {
 	h := New(life, ae.db, auth.NewVerifier(ae.cfg, ae.db, auth.Discover(ae.cfg.OIDC)), ae.cfg, ex, nil, nil,
 		&fakeExecutor{}, ae.signer(), nil, 0, 0, &config.Ingestion{Instance: "a", Heartbeat: time.Hour, Lease: 2 * time.Hour},
 		epoch(t, ae.db), false, nil)
-	defer stopping(h.(*API), stop)
+	defer stopping(h, stop)
 	deadline := time.Now().Add(10 * time.Second)
 	for count(t, ae.db, `SELECT count(*) FROM observation_start WHERE machine = $1 AND purpose = 'recovery' AND operation IS NULL`,
 		ae.target.machine2) == 0 {

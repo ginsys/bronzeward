@@ -6974,10 +6974,9 @@ rows 022–026).
 
 Rules **(choice §17.24)**. Of updating without a stop
 ([ginsys/bronzeward#1598](https://github.com/ginsys/bronzeward/issues/1598)),
-the schema versions, the floor and the update (rules 1, 2, 7 and 9) are built,
-with the release workflow's check of rule 7 and evidence 1 below (the CI job
-`previous-release`). **Not built:** the drain of rule 10, and evidence 2 and 7.
-A server stopped today can leave a send unrecorded.
+the schema versions, the floor, the update and the stop (rules 1, 2, 7, 9 and
+10) are built, with the release workflow's check of rule 7 and evidence 1 and 7
+below (evidence 1 is the CI job `previous-release`). **Not built:** evidence 2.
 
 1. Migrations run only through the explicit `migrate` command; `serve` never
    migrates. A deployment runs `migrate` before `serve` at every start of a
@@ -7084,12 +7083,18 @@ A server stopped today can leave a send unrecorded.
    so `migrate` sees every skip. The clients' compatibility is one release too
    ([client contracts §7](client-contracts.md#7-compatibility-and-versioning)
    item 6).
-10. **Stopping a server.** On `SIGTERM` a server accepts no new request, claims
-    no new job and starts no new send. It waits for a send in flight and
-    records its response, no longer than that attempt's transport deadline,
-    and then exits. A send it did not record is treated as today: the operation
-    is unresolved after a takeover and is never sent again. The deployment's
-    stop grace period exceeds the longest attempt deadline it allows.
+10. **Stopping a server.** On `SIGTERM` or `SIGINT` a server accepts no new
+    request, claims no new job and starts no new send. It waits for a send in
+    flight and records its response, no longer than that attempt's transport
+    deadline plus 5 seconds for the record, and then exits. An attempt already
+    being recorded when the signal comes is sent. After the signal it takes no
+    completion observation, and it renews its registration until the send has
+    ended, so no other server takes the operation over while it is in flight. A
+    second signal ends the process at once. The whole wait is bounded from the
+    first signal by `execution.maxTransportDeadline` plus 15 seconds. A send it
+    did not record is treated as today: the operation is unresolved after a
+    takeover and is never sent again. The deployment's stop grace period exceeds
+    that longest deadline by at least 30 seconds.
 
 Evidence required of the implementation. Until a second release exists, a
 test-only migration on top of the current schema stands for the next release.

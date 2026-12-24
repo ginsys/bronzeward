@@ -817,7 +817,7 @@ func TestReplicaIdleLockEndsAtTheDatabase(t *testing.T) {
 func (xe *execEnv) handler(life context.Context, sg Signer, epoch string, recovery bool) *API {
 	return New(life, xe.db, auth.NewVerifier(xe.cfg, xe.db, auth.Discover(xe.cfg.OIDC)), xe.cfg, testExecution(), nil, nil,
 		&fakeExecutor{}, sg, nil, 0, 0, &config.Ingestion{Instance: "a", Heartbeat: time.Second, Lease: time.Hour},
-		epoch, recovery, func() {}).(*API)
+		epoch, recovery, func() {})
 }
 
 // ER §3.4: no apply-config operation is a process's before its registration exists, or another
