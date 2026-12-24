@@ -23,8 +23,9 @@ script, polling every 10 seconds, read it.
 ## The shape that ran
 
 Included PostgreSQL (CloudNativePG 1.31.0) and included OpenBao with manual unsealing, `exposure.type:
-httproute`, `source.verify: false`, a local plain-HTTP registry, and images and the deployment artifact built
-from the branch by the release's own tasks. Two installations in two namespaces of one throwaway Talos 1.14.7
+httproute`, `source.verify: false`, a local plain-HTTP registry, images built from the branch by the release's own
+tasks, and a deployment artifact the script staged and pushed itself, unsigned and without the release's licence
+annotation. Two installations in two namespaces of one throwaway Talos 1.14.7
 cluster in Docker (one control plane, one worker), Kubernetes 1.36.2, Flux 2.10.2, Flux Operator 0.65.0.
 Gateway API 1.4.0 definitions without a gateway controller. Every key, certificate and password was made by the
 run. Exact versions and image digests: [`versions.txt`](evidence/20261224-slow-openbao-init/versions.txt).
@@ -35,9 +36,9 @@ It is not the shape of an install with an external OpenBao or PostgreSQL.
 
 The set-up started only after all three had happened in both namespaces: the 9-minute health check of
 `bronzeward-app` failed, the ResourceSet's 10-minute step failed, and the Deployment passed its progress
-deadline. What each object reported is the table in the specification, §7, "While OpenBao is not set up"; every
-change of state is in [`states.tsv`](evidence/20261224-slow-openbao-init/states.tsv), and the values at 9, 10
-and 20 minutes after the apply are in [`at.tsv`](evidence/20261224-slow-openbao-init/at.tsv).
+deadline. What each object reported is the table in the specification, §7, "While OpenBao is not set up".
+[`states.tsv`](evidence/20261224-slow-openbao-init/states.tsv) holds each distinct status with when it was first
+seen, until when, and how often.
 
 - The ResourceSet tried three times. It reported `ReconciliationFailed` for about 2 seconds at 603 s and at
   1205 s after the apply, and started again at once. The third attempt was running at the set-up and succeeded.

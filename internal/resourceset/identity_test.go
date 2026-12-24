@@ -149,16 +149,17 @@ func TestPageIdentity(t *testing.T) {
 	})
 	// An operator copies the page's object: a verify section on its own would leave it unverified.
 	t.Run("inside the page's OCIRepository", func(t *testing.T) {
-		var found int
+		var found []any
 		for _, block := range yamlBlocks(read(t, "docs", "operator", "deployment", "kubernetes.md")) {
 			for _, d := range documents(t, []byte(block)) {
-				if d["kind"] == "OCIRepository" && at(d, "spec", "verify", "matchOIDCIdentity") != nil {
-					found++
+				if d["kind"] == "OCIRepository" {
+					list, _ := at(d, "spec", "verify", "matchOIDCIdentity").([]any)
+					found = append(found, list...)
 				}
 			}
 		}
-		if found != 1 {
-			t.Errorf("%d OCIRepository objects of the page verify an identity, want one", found)
+		if len(found) != 1 || at(found[0], "issuer") != got.issuer || at(found[0], "subject") != got.subject {
+			t.Errorf("the page's OCIRepository verifies %v, want %q", found, got)
 		}
 	})
 	t.Run("the specification's two blocks", func(t *testing.T) {
@@ -284,6 +285,10 @@ func TestArtifactDryRun(t *testing.T) {
 	want := map[string]any{"contents": "read", "packages": "read"}
 	if got := at(w, "jobs", "artifact", "permissions"); !reflect.DeepEqual(got, want) {
 		t.Errorf("the dry run's artifact job has permissions %v, want %v", got, want)
+	}
+	// A job that never runs rehearses nothing: skipped only when there is no tag to rehearse with.
+	if got := at(w, "jobs", "artifact", "if"); got != "${{ needs.release.outputs.tag != '' }}" {
+		t.Errorf("the dry run's artifact job runs if %v", got)
 	}
 	var runs int
 	for _, s := range jobSteps(w, "artifact") {
