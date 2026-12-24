@@ -1,5 +1,4 @@
-# As operator.yaml, in a second namespace, with OpenBao set up by the Job. Once the Job has run, the
-# test applies it again with setup: manual and no rootTokenSecret, as the specification's step 4 says.
+# As operator.yaml, in a second namespace, with OpenBao set up by the Job.
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata: {name: bronzeward, namespace: bronzeward-job}

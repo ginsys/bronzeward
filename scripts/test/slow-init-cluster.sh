@@ -244,11 +244,12 @@ cd "$repo"
 # The audit log: all of its files, and markers the administrator writes around what a read of it has
 # to cover.
 read_audit() {
-	local f
+	local f list
 	rm -f "$work"/audit/*
-	for f in $(talosctl -n "$node" ls /var/log/audit/kube | awk '$NF ~ /\.log$/ {print $NF}'); do
-		talosctl -n "$node" read "/var/log/audit/kube/$f" >"$work/audit/$f"
-	done
+	list=$(talosctl -n "$node" ls /var/log/audit/kube) || die "cannot list the audit logs"
+	while read -r f; do
+		talosctl -n "$node" read "/var/log/audit/kube/$f" </dev/null >"$work/audit/$f"
+	done < <(awk '$NF ~ /\.log$/ {print $NF}' <<<"$list")
 }
 mark() { k -n default create configmap "slow-init-mark-$1" >/dev/null; }
 # declared <namespace> <resource> <subresource> <name> <command>...: run a write of the script's own
