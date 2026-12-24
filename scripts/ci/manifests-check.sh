@@ -34,11 +34,13 @@ for name in CNPG GATEWAY FLUX_OPERATOR FLUX; do
   sum=$(pin "$repo/deploy/kubernetes-versions.env" "${name}_CRDS_SHA256")
   file=$cache/$sum.yaml
   if [ ! -f "$file" ]; then
-    # Two runs can share the cache: download under the process's own name, and give the file the
-    # shared name only when it is the pinned one.
-    curl -sSfL --retry 3 --max-time 120 -o "$file.$$.part" "$url"
-    echo "$sum  $file.$$.part" | sha256sum --check --quiet || fail "$url did not give the pinned $name file"
-    mv "$file.$$.part" "$file"
+    # Two runs can share the cache, from two containers too: each download gets a name of its own,
+    # and the shared name only when it is the pinned file.
+    part=$(mktemp "$file.XXXXXX")
+    chmod 644 "$part"
+    curl -sSfL --retry 3 --max-time 120 -o "$part" "$url"
+    echo "$sum  $part" | sha256sum --check --quiet || fail "$url did not give the pinned $name file"
+    mv "$part" "$file"
   fi
   echo "$sum  $file" | sha256sum --check --quiet || fail "$file is not the pinned $name file"
   crds+=("$file")
