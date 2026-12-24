@@ -60,7 +60,7 @@ func continueIngestion(ctx context.Context, a *API, tx *sql.Tx, q *request) (res
 	return result{status: http.StatusAccepted, location: prefix + "/operations/" + j.op,
 		body:     map[string]any{"operation": j.op, "ingestion": claim},
 		subjects: []string{j.op, claim, j.draft, tk.Claim.Machine}, operation: j.op,
-		afterCommit: func() { a.startRunner(j) },
+		job: &j,
 		// The absolute expiry passing in the act-order wait refuses the continuation, as it would
 		// before its write.
 		atActOrder: func(ctx context.Context, tx *sql.Tx) error {

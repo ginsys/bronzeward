@@ -6,6 +6,7 @@ import (
 	"database/sql/driver"
 	"errors"
 	"fmt"
+	"net/http"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -159,11 +160,31 @@ func TestStopEndsAtTheSendsDeadline(t *testing.T) {
 	s := xe.replica(t, time.Hour, time.Hour)
 	xe.sending(t, s)
 	endsWithin(t, s.signal(), 30*time.Second)
-	if n := count(t, xe.db, `SELECT count(*) FROM attempt WHERE plan = $1 AND transport_deadline <= clock_timestamp()`, xe.pid); n != 1 {
-		t.Fatal("the stop ended before the attempt's transport deadline")
+	if n := count(t, xe.db, `SELECT count(*) FROM attempt WHERE plan = $1
+		AND clock_timestamp() BETWEEN transport_deadline AND transport_deadline + interval '5 seconds'`, xe.pid); n != 1 {
+		t.Fatal("the stop did not end at the attempt's transport deadline")
 	}
 	if n := xe.responses(t, "transport"); n != 1 {
 		t.Fatalf("%d transport responses recorded, want 1", n)
+	}
+}
+
+// A request already open when the signal came claims no new job: nothing of it is committed.
+func TestStopRefusesANewJob(t *testing.T) {
+	t.Parallel()
+	ie := newIngestEnv(t, options{})
+	author := ie.human("h-importer")
+	life, stop := context.WithCancel(t.Context())
+	d := ie.d
+	d.life = life
+	a := ie.buildWith(d, ie.captured)
+	stop()
+	rec := ie.do(a, ingestCall(author, key, ie.etag, ie.body(nil)))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if claims, ops := ie.rowCounts(t); claims != 0 || ops != 0 || len(ie.runs()) != 0 {
+		t.Fatalf("%d claims, %d operations, %d jobs after the signal", claims, ops, len(ie.runs()))
 	}
 }
 

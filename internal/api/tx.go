@@ -312,6 +312,9 @@ func (a *API) attempt(ctx context.Context, q *request, n int) (*record, bool, er
 		location: sql.NullString{String: res.location, Valid: res.location != ""},
 		etag:     sql.NullString{String: res.etag, Valid: res.etag != ""}, body: body,
 		afterCommit: res.afterCommit}
+	if j := res.job; j != nil {
+		rec.afterCommit = func() { a.startRunner(*j) }
+	}
 	// A repeat of the request answers the record's status and body. They are the answer's own unless
 	// the route states a different pair: an answer that carries a secret shown once (§15 item 10).
 	kept := *rec
@@ -335,6 +338,10 @@ func (a *API) attempt(ctx context.Context, q *request, n int) (*record, bool, er
 		if err := a.o.beforeCommit(n); err != nil {
 			return nil, false, err
 		}
+	}
+	// Last before COMMIT: the request may have been open when the signal came.
+	if res.job != nil && a.d.life != nil && a.d.life.Err() != nil {
+		return nil, false, refuse(http.StatusServiceUnavailable, "dependency-unavailable", "the server is stopping; nothing was committed")
 	}
 	commit := (*sql.Tx).Commit
 	if a.o.commit != nil {

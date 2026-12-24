@@ -96,6 +96,9 @@ type result struct {
 	// afterCommit runs once, after this request's own COMMIT is confirmed, outside the
 	// transaction; never for a rolled-back attempt or a replay.
 	afterCommit func()
+	// job is the ingest job the request claims, handed to the runner as afterCommit is. A stopping
+	// server claims none: the request is refused and commits nothing (§11 rule 10).
+	job *job
 }
 
 var anyRole = []auth.Role{auth.Viewer, auth.Author, auth.Publisher, auth.Warden, auth.Admin}
