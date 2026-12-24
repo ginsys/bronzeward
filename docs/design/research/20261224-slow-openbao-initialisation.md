@@ -77,9 +77,16 @@ and removes both. It builds into `build/` and `dist/` and leaves them. This run 
 job: it needs a privileged cluster.
 
 The files in [`evidence/20261224-slow-openbao-init/`](evidence/20261224-slow-openbao-init/) are the run's own,
-with `SHA256SUMS`; paths on the machine read `WORK` and `REPO`. The script's last step scans them for every
-secret value of the run and for local names, and passed. `run.log` ends before that step's result. The times in
-`run.log` and the other files are UTC.
+with `SHA256SUMS`; paths on the machine read `WORK` and `REPO`. The script's last step scans them for the OpenBao
+keys and root tokens of both installations, the database passwords and keys CloudNativePG made, the run's
+certificate keys, the cluster administrator's keys, anything shaped like an OpenBao token, and local names, and
+passed. Other secrets of the cluster, service account tokens among them, are not collected for the scan.
+`run.log` ends before that step's result. The times in `run.log` and the other files are UTC.
+
+After this run two checks were made stricter: a listing of the audit logs that fails, or an empty log file, now
+fails the run, and each pod snapshot must hold both the server and OpenBao. In this run
+[`writes.tsv`](evidence/20261224-slow-openbao-init/writes.tsv) lists every declared write, and
+[`restarts.txt`](evidence/20261224-slow-openbao-init/restarts.txt) shows both pods in every snapshot.
 
 Two earlier runs the same day are not used: one failed on two faults in the test's own checks, and one passed with
 the test as it was before review changed it.

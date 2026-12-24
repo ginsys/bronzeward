@@ -215,13 +215,15 @@ def restarts():
         if meta["name"].startswith("bronzeward") and "-db-" not in meta["name"] and "setup" not in meta["name"]:
             for c in status.get("initContainerStatuses", []) + status.get("containerStatuses", []):
                 rows.append(f"{meta['namespace']} {meta['name']} {meta['uid']} {c['name']} {c['restartCount']}")
-    print("\n".join(seen(rows, "a Bronzeward or OpenBao container")))
+    for name in ("server", "openbao"):
+        seen([row for row in rows if row.split()[3] == name], f"the {name} container")
+    print("\n".join(rows))
 
 
 def audit_events(paths):
     by_id = {}
     for path in paths:
-        for e in load(path):  # any other broken line than a half-written last one fails the read
+        for e in seen(load(path), f"a request in {path}"):  # any other broken line than a half-written last one fails the read
             by_id[e["auditID"]] = e  # one request is logged once per stage
     return sorted(by_id.values(), key=stamp)
 

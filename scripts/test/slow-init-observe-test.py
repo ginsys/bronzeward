@@ -52,6 +52,28 @@ with tempfile.TemporaryDirectory() as tmp:
         assert got == 2, (states_file.name, got)
 
 
+# A pod read that lacks the server or OpenBao is no observation of the installation.
+def pods(*containers):
+    items = [{"metadata": {"namespace": "bronzeward", "name": f"bronzeward-{c}", "uid": c}, "status": {"containerStatuses": [{"name": c, "restartCount": 0}]}} for c in containers]
+    return subprocess.run([sys.executable, "-I", str(path), "restarts"], input=json.dumps({"items": items}), text=True, capture_output=True, check=False).returncode
+
+
+assert pods("server", "openbao") == 0
+for lone in ("server", "openbao"):
+    assert pods(lone) == 2, lone
+
+# An audit log file that reads empty is a failed read.
+with tempfile.TemporaryDirectory() as tmp:
+    log = pathlib.Path(tmp, "audit.log")
+    log.write_text("")
+    try:
+        observe.audit_events([log])
+    except SystemExit as e:
+        assert e.code == 2, e.code
+    else:
+        raise AssertionError("an empty audit log was read as no request")
+
+
 def request(second, resource, name, sub="", namespace="bronzeward"):
     return {
         "auditID": f"{second}",
