@@ -51,7 +51,14 @@ func TestContextsTokensAndOutput(t *testing.T) {
 		t.Errorf("GET /identity %v; -o json %v; -o yaml %v", direct, viaJSON, viaYAML)
 	}
 	f.want(f.ctl(nil, "", "whoami", "-o", "wide"), 2, "give table, json or yaml")
-	f.want(f.ctl(nil, "", "version"), 0, "needs API revision 44 or later", "API revision 51, start mode normal")
+	// The revision is whatever this server says: a later release's server runs these tests too.
+	v, _ := http.NewRequest(http.MethodGet, f.base+"/api/v1/server", nil)
+	v.Header.Set("Authorization", "Bearer "+f.token)
+	var served struct {
+		APIRevision int `json:"apiRevision"`
+	}
+	json.Unmarshal(f.do(v, http.StatusOK), &served)
+	f.want(f.ctl(nil, "", "version"), 0, "needs API revision 44 or later", fmt.Sprintf("API revision %d, start mode normal", served.APIRevision))
 
 	// Selection: --context, then BRONZEWARD_CONTEXT, then the current context.
 	other := []string{"BRONZEWARD_TOKEN_FILE=" + f.tokenFile}

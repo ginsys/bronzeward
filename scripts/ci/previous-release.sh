@@ -50,6 +50,19 @@ BW_TEST_PG_TEMPLATE=$template BW_REQUIRE_PG=1 go test -count=1 -timeout 25m "$@"
 
 build "$work/previous" "$previous_version" "$work/bin/previous"
 build "$work/next" "$next_version" "$work/bin/next"
+# v0.1.0-alpha.1's TestContextsTokensAndOutput expects its own server's API revision, and runs here
+# against the next release's. Remove this once the previous release is newer (ginsys/bronzeward#1652).
+if [ "$previous_ref" = v0.1.0-alpha.1 ]; then
+	literal='"API revision 50, start mode normal"'
+	file=$work/previous/internal/clitest/core_test.go
+	revision=$(sed -nE 's/^const apiRevision = ([0-9]+)$/\1/p' "$work/next/internal/api/server.go")
+	found=$({ grep -oF -- "$literal" "$file" || true; } | wc -l)
+	[ "$found" = 1 ] && [ -n "$revision" ] || {
+		echo "::error::$previous_ref's core_test.go holds $literal $found times, not once, or the next release's apiRevision ('$revision') was not read" >&2
+		exit 1
+	}
+	sed -i "s/$literal/\"API revision $revision, start mode normal\"/" "$file"
+fi
 # The previous release's command line against the next release's server, its fault cases' too.
 mkdir "$work/bin/cross"
 ln -s ../next/bronzeward "$work/bin/cross/bronzeward"
