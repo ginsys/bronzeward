@@ -123,9 +123,9 @@ spec:
 The names `bronzeward` are fixed; a second installation goes into another namespace.
 
 Set `oidc.maxTokenLifetime` to at least your provider's access token lifetime, or shorten that one:
-Zitadel's default is 12 hours and Bronzeward's is 15 minutes. A token that lives longer than the limit is
-answered `401`, and the server log says `lifetime over`; signing in again does not help. A longer limit accepts
-longer-lived tokens, and a copied token works until it expires, plus 60 s of leeway.
+Zitadel's default is 12 hours and Bronzeward's is 15 minutes. With a longer one the server refuses every
+sign-in, and both clients say so at the first one, with the two values; signing in again does not help. A longer
+limit accepts longer-lived tokens, and a copied token works until it expires, plus 60 s of leeway.
 
 To include the services, replace the two blocks with `database: {provisioning: in-cluster}` and
 `secretStore: {provisioning: in-cluster, tlsSecret: bronzeward-openbao-tls}`. Each is created once and then

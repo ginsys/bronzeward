@@ -128,9 +128,9 @@ Bronzeward at its default `maxTokenLifetime` of 15 minutes:
 - With the server back at 15 minutes the call was refused again, and the server's log named the cause:
   `unauthenticated: lifetime over 15m0s`.
 
-Signing in again cannot help, because the new token has the same lifetime. The command line has its own
-message for this where the limit it last read from the server is shorter than the token's lifetime. On a first
-sign-in it has read none, because the server refuses that read too.
+Signing in again cannot help, because the new token has the same lifetime. The command line of that release has its
+own message for this where the limit it last read from the server is shorter than the token's lifetime. On a first
+sign-in it had read none, because the server refused that read too.
 
 **No groups action.** The action was removed and its service stopped. Two people signed in; each got `403 No
 qualifying role`, and the console said to ask someone who has the right role. `grant-admin` in the server's pod
