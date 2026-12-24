@@ -62,7 +62,8 @@ check_tests() {
 			return 1
 		}
 	done
-	skipped=$(sed -nE 's/^ *--- SKIP: ([^ ]+) .*/\1/p' "$log")
+	# Anywhere on the line: output without a final newline puts a skip behind its own text.
+	skipped=$(sed -nE 's/.*--- SKIP: ([^ ]+) .*/\1/p' "$log")
 	if unlisted=$(grep -vE "$allowed" <<<"$skipped" | grep .); then
 		echo "::error::skipped and not in the list: ${unlisted//$'\n'/ }" >&2
 		return 1

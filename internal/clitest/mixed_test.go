@@ -124,6 +124,7 @@ func TestTwoReleases(t *testing.T) {
 		g.store(g.humanFile(), g.mint("h-all", ""), "")
 		for _, server := range releases {
 			in := newInjector(t, bases[server.name])
+			in.writing = true // the writes below
 			g.want(g.ctl(nil, "", "context", "add", server.name, "--server", in.URL, "--certificate-authority", in.ca,
 				"--issuer", f.iss.URL, "--client-id", "BWSYNTH-cli", "--audience", "bronzeward", "--oidc-token-file", g.humanFile()), 0, "credential oidc")
 			g.wantVersions(server.name, cli.version, server.version)
