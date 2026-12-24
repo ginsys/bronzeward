@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fixture tests for scripts/ci/release-scope.sh: ci.yml skips the jobs that read no release file only
 # when the whole diff is VERSION, CHANGELOG.md and changelog.d/<name>.md. Every other diff, and one
-# that cannot be read, runs everything.
+# that cannot be read, skips nothing.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 scope="$here/../ci/release-scope.sh"
