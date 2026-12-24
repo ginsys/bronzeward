@@ -8,8 +8,7 @@ the Flux Operator, one [ResourceSet](kubernetes.md) applies them from your param
 
 **Not everything runs yet.** The database and OpenBao parts work today. Bronzeward itself does not run
 from these files as they are: the `base/` manifests describe the finished shape, with image tags `unset`
-that cannot be pulled. A release publishes the images and names them in its `images.txt`; nobody has run
-these manifests with them.
+that cannot be pulled. A release publishes the images and names them in its `images.txt`.
 
 The commands use the namespace `bronzeward`. In another one, change it in
 `prerequisites/openbao-token-review.yaml`, in `options/openbao/config.yaml` (`api_addr`) and in the

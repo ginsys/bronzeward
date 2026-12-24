@@ -84,7 +84,8 @@ yourself needs no signature: you made it.
 ## Verify a release
 
 Run these in an empty directory, in this order. They check the Linux amd64 client of
-`v0.1.0-alpha.1`; change `V` and `F` for another release or file. You need `curl`, `cosign` (these
+`v0.1.0-alpha.1`; change `V` and `F` for another release or file. Step 5 is only for a client
+archive for your own platform. You need `curl`, `cosign` (these
 commands were run with 3.1.7) and a signed-in `gh`.
 
 1. Download the archive, `SHA256SUMS` and its signature bundle:

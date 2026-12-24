@@ -36,6 +36,16 @@ revision() {
 }
 
 tag=$("$here/previous-tag.sh")
+# A released migration is in operators' databases by its checksum (§11 rule 6), so a changed one
+# stops a dry run too. Before the count, so that the removal of every one still names the file.
+if [ -n "$tag" ]; then
+	files=$(git ls-tree -r --name-only "$tag" -- internal/migrate/migrations/)
+	while IFS= read -r file; do
+		[[ $file == *.sql ]] || continue
+		git show "$tag:$file" | cmp -s - "$file" ||
+			die "$file differs from $tag: a released migration is never edited, renamed or removed (persistence-api.md §11 rule 6)"
+	done <<<"$files"
+fi
 migrations=(internal/migrate/migrations/*.sql)
 [ -e "${migrations[0]}" ] || die "no migration in internal/migrate/migrations"
 n=${#migrations[@]}
@@ -48,15 +58,7 @@ if [ -z "$tag" ]; then
 	exit "$failed"
 fi
 
-files=$(git ls-tree -r --name-only "$tag" -- internal/migrate/migrations/)
 previous_n=$(grep -c '\.sql$' <<<"$files") || die "$tag has no migration in internal/migrate/migrations"
-# A released migration is in operators' databases by its checksum (§11 rule 6), so a changed one
-# stops a dry run too.
-while IFS= read -r file; do
-	[[ $file == *.sql ]] || continue
-	git show "$tag:$file" | cmp -s - "$file" ||
-		die "$file differs from $tag: a released migration is never edited, renamed or removed (persistence-api.md §11 rule 6)"
-done <<<"$files"
 [ "$n" -gt "$previous_n" ] || refuse "no migration was added since $tag (schema version $previous_n): each release adds at least one, an empty one if the schema does not change"
 [ "$p" -eq "$previous_n" ] || refuse "internal/migrate/previous holds $p, and $tag's schema version is $previous_n"
 
