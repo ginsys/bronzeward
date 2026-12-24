@@ -5,9 +5,9 @@
 // It signs in on both deployments, lists machines and saves a fragment; the other pages are not run.
 import { randomBytes } from "node:crypto";
 import { $, browser, expect } from "@wdio/globals";
-import { CONTROL, FIXTURE_API } from "../auth.conf.ts";
+import { FIXTURE_API } from "../auth.conf.ts";
 import { expectedVersions, versionsLine } from "../two-releases.ts";
-import { disposable, draftOfPage, faults, fixtureSignIn, hex, mint, putDocument } from "./helpers.ts";
+import { disposable, draftOfPage, faults, fixtureSignIn, hex, mint, putDocument, writes } from "./helpers.ts";
 
 let at = "";
 
@@ -78,6 +78,6 @@ describe("two releases", () => {
     await faults({ upstream: at, steps: { path: `/drafts/${draft}/fragments/${name}`, take: [] } });
     await pane().$("button=Save").click();
     await expect(pane().$('[data-testid="write-result"]')).toHaveText(expect.stringContaining(`Fragment ${name} saved in draft`), { wait: 30_000 });
-    expect((await (await fetch(`${CONTROL}/writes`)).json() as string[]).some((w) => w.startsWith(`PUT /api/v1/drafts/${draft}/fragments/${name} `))).toBe(true);
+    expect(await writes()).toContain(`PUT /drafts/${draft}/fragments/${name}`);
   });
 });
