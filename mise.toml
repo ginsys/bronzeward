@@ -53,7 +53,7 @@ run = ["bash scripts/test/commit-lint-test.sh", "bash scripts/test/needs-check-t
 
 [tasks.manifests]
 description = "Build every directory of deploy/kubernetes with kustomize and validate it with kubeconform (scripts/ci/manifests-check.sh), check that planted defects fail it, and render the ResourceSet of deploy/kubernetes/install (internal/resourceset); downloads the pinned CRDs (needs python3 with PyYAML 6)"
-run = ["bash scripts/ci/manifests-check.sh", "bash scripts/test/manifests-check-test.sh", "go vet -tags resourceset ./internal/resourceset/", "go test -tags resourceset ./internal/resourceset/"]
+run = ["bash scripts/ci/manifests-check.sh", "bash scripts/ci/manifests-check.sh scripts/test/slow-init", "bash scripts/test/manifests-check-test.sh","go vet -tags resourceset ./internal/resourceset/", "go test -tags resourceset ./internal/resourceset/"]
 
 [tasks."manifests:setup"]
 description = "Run deploy/kubernetes' OpenBao setup script against a real OpenBao at the fixture's pin (needs Docker, openssl and python3 with PyYAML 6)"

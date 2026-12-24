@@ -1,0 +1,40 @@
+# The operator page's three objects (docs/operator/deployment/kubernetes.md) as the slow
+# initialisation test applies them (scripts/test/slow-init-cluster.sh, ginsys/bronzeward#1610), set up
+# by hand. The test's differences from an installation: the artifact comes from the test's own plain
+# HTTP registry and is not signed.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata: {name: bronzeward, namespace: bronzeward}
+spec:
+  interval: 10m
+  url: oci://10.62.0.100:5000/bronzeward/deploy
+  insecure: true
+  ref: {tag: v0.0.0-alpha.1}
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata: {name: bronzeward-install, namespace: bronzeward}
+spec:
+  interval: 10m
+  sourceRef: {kind: OCIRepository, name: bronzeward}
+  path: ./install
+  prune: true
+  targetNamespace: bronzeward
+  serviceAccountName: bronzeward-reconciler
+---
+apiVersion: fluxcd.controlplane.io/v1
+kind: ResourceSetInputProvider
+metadata: {name: bronzeward, namespace: bronzeward}
+spec:
+  type: Static
+  defaultValues:
+    hostname: bronzeward.example.com
+    internalTLSSecret: bronzeward-internal-tls
+    internalTLSCAConfigMap: bronzeward-internal-ca
+    database: {provisioning: in-cluster}
+    secretStore: {provisioning: in-cluster, tlsSecret: bronzeward-openbao-tls}
+    oidc: {issuer: https://idp.example.com, audience: bw-slow-init, cliClientId: cli, webClientId: web}
+    roles:
+      admin: [{group: bw-recovery, installation: true}]
+    exposure: {type: httproute, gateway: {name: public, namespace: gateways, sectionName: https}}
+    source: {url: oci://10.62.0.100:5000/bronzeward/deploy, verify: false}
