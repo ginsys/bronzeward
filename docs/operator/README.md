@@ -282,7 +282,8 @@ With `health: {listen: ":8082"}`, `serve` also listens there and prints a second
 | `/readyz` | the database answers within 2 seconds with a schema this binary serves and, with pod sign-in, each identity has signed in once | `503` |
 
 Every other path is `404`, and the API listener has no `/readyz`. A recovery start is ready before its
-entry. Once `serve` is told to stop, `/readyz` answers `503` while the requests in flight end. Readiness
+entry. Once `serve` is told to stop, or its API listener fails, `/readyz` answers `503` and `/livez`
+`204` until the [stop](recovery.md#stopping-a-server) is over, a wait for a send included. Readiness
 says nothing about your identity provider, a Talos node or whether an apply is moving.
 
 ## Identities and roles
