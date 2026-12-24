@@ -219,8 +219,8 @@ verify:
       subject: '^https://github\.com/ginsys/bronzeward/\.github/workflows/release\.yml@refs/heads/main$'
 ```
 
-**Why pin an exact tag.** An upgrade migrates the database, and a pre-release may require a new database
-(`upgrade.md`). A version range would take that step without you.
+**Why pin an exact tag.** An upgrade migrates the database, and goes one release at a time (`upgrade.md`).
+A version range would take that step without you, and could skip a release.
 
 ## 5. The ResourceSet and its parameters
 

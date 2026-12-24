@@ -57,8 +57,8 @@ data. You may still choose to start over on a new database; what the old one hol
 The normal way from the first published release on. The rules are
 [§11](../../spec/persistence-api.md#11-migrations) rules 7 to 10.
 
-**How far this is tested.** In CI, which takes the highest release tag as the previous release;
-until there is such a tag, one source tree stands for both. Not yet on a cluster: the upgrade under
+**How far this is tested.** In CI, which takes as the previous release the highest release tag on an
+earlier commit; without one, one source tree stands for both. Not yet on a cluster: the upgrade under
 load and the rollback there are part of
 [ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612).
 
