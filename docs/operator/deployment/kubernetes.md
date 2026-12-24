@@ -8,13 +8,17 @@ is in the [parameters](kubernetes-parameters.md). Without Flux, use
 
 ## What works today
 
-**Nobody has run this on a real cluster.** The images and the signed artifact are published and can be
-read without a login. An install from the published artifact on a throwaway cluster is being tested
-([ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612)).
+**Nobody has run this on a cluster in use.** The images and the signed artifact are published and can be
+read without a login. On a throwaway cluster, `v0.1.0-alpha.1` was installed from the published artifact
+with its signature checked, a PostgreSQL and an OpenBao the deployment does not own, an HTTPS route and
+sign-in against Zitadel, and both services were restored from backups after their loss. The database was also
+backed up to an object store and restored to a chosen time
+([record](../../design/research/20261224-kube-shape-rehearsal.md)).
 
-The template's rendering is tested. One run on a throwaway cluster installed it with an included database and
-OpenBao, from locally built images and with no signature check
-([record](../../design/research/20261224-slow-openbao-initialisation.md)). Tests still to run are listed in
+The template's rendering is tested. Another run on a throwaway cluster installed it with an included database
+and OpenBao, from locally built images and with no signature check
+([record](../../design/research/20261224-slow-openbao-initialisation.md)). Upgrade, rollback, removal, two
+replicas and the included database's backup option were not run; tests still to run are listed in
 [ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612).
 
 The file `deploy/kubernetes/install/resourceset.yaml` is a template. A release fills in its version, image
@@ -116,6 +120,11 @@ spec:
 ```
 
 The names `bronzeward` are fixed; a second installation goes into another namespace.
+
+Set `oidc.maxTokenLifetime` to at least your provider's access token lifetime, or shorten that one:
+Zitadel's default is 12 hours and Bronzeward's is 15 minutes. A token that lives longer than the limit is
+answered `401`, and the server log says `lifetime over`; signing in again does not help. A longer limit accepts
+longer-lived tokens, and a copied token works until it expires.
 
 To include the services, replace the two blocks with `database: {provisioning: in-cluster}` and
 `secretStore: {provisioning: in-cluster, tlsSecret: bronzeward-openbao-tls}`. Each is created once and then
@@ -250,6 +259,21 @@ If you changed `secretStore.namespace`, `auth.mount`, `auth.audience`, `keys`, `
 or `BW_REPORT` to match. With other key names, change them in the `.hcl` files too, and the paths in the
 rights with another namespace or mount.
 
+## The first admin
+
+Sign in, for example with [`bronzewardctl`](../clients/contexts.md). Roles come from the groups in `roles`.
+If no group maps you to `admin`, grant it once in the server's pod. The refusal you get with no role at all
+names your subject:
+
+```sh
+kubectl -n bronzeward exec deploy/bronzeward -c server -- \
+  /bronzeward grant-admin -config /etc/bronzeward/bronzeward.yaml -subject '<their subject>' \
+  -reason "first admin" -operator '<your subject>'
+```
+
+It grants `admin` for the whole installation; [the operator guide](../README.md#identities-and-roles) says
+what else to know about it.
+
 ## Changes afterwards
 
 - A changed parameter of Bronzeward gives new pods. A change to an included database or OpenBao does not
@@ -263,6 +287,8 @@ rights with another namespace or mount.
   database is unhealthy.
 - A changed Secret restarts nothing. After a new database password or authority:
   `kubectl -n bronzeward rollout restart deployment/bronzeward`.
+- An external database rebuilt after a loss can have a new authority, as a new CloudNativePG cluster does.
+  Put its certificate into `caBundleSecret` before you start Bronzeward for [recovery](../recovery.md).
 - A longer `execution.maxTransportDeadline` can need a higher `talos.maxCertLifetime`, or the server
   refuses its configuration.
 - Upgrade, stop, recovery and removal are described in the

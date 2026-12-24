@@ -1,0 +1,3 @@
+CLUSTER                        NAME           ENDPOINT                              CONTRACT  TALOS CLUSTER ID
+cl_ctqqy7hdnjy6dcyxcolzlhvv6e  after-backup   https://after-backup.rehearsal.test:6443   v1.14     o5KHfSJrB3EZvx30fM8Yco17HKCwq0Ww+6VeaHUkM5o=
+cl_thwxltncu7xvsd2ffs7ueigoba  before-backup  https://before-backup.rehearsal.test:6443  v1.14     KvVH2uMgaJiNyRx/SmSoBIApxIzQ2Yg/3fQV/DOTmFc=

@@ -1,0 +1,2 @@
+CLUSTER                        NAME         ENDPOINT                            CONTRACT  TALOS CLUSTER ID
+cl_5vox2kpcvznepnd6y4zxp6vnjm  before-time  https://before-time.rehearsal.test:6443  v1.14     nEREaVS/UOm7SZEhC1+VduAQ1sgNG5LBirfcnMVKACA=

@@ -99,6 +99,7 @@ nav:
         - design/research/20261118-import-analysis-and-equivalence.md
         - design/research/20261201-change-workflow-models.md
         - design/research/20261125-packaging-acceptance-assessment.md
+        - design/research/20261224-kube-shape-rehearsal.md
     - History:
       - Proof of concept:
         - Acceptance plan: spec/acceptance-plan.md

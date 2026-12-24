@@ -1,0 +1,2 @@
+Granted: an operator with no name on record, subject 405411554738045028 at https://idp.rehearsal.test:8443 holds viewer on the whole installation. Read the grant.
+Granted: an operator with no name on record, subject 405411554738045028 at https://idp.rehearsal.test:8443 holds viewer on the whole installation. Read the grant.

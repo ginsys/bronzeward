@@ -1,0 +1,9 @@
+Bronzeward
+
+Not accepted by this installation. Sign in again.
+
+Not read. The server did not accept your sign-in. Sign in again.
+
+Reference for a bug report
+Sign in with the identity provider
+Client v0.1.0-alpha.1. Server unknown

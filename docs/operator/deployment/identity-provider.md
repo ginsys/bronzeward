@@ -39,8 +39,11 @@ with ([`fixtures/dev-idp`](../../../fixtures/dev-idp)):
  "refreshTokenIdleExpiration": "600s", "refreshTokenExpiration": "3600s"}
 ```
 
-- `accessTokenLifetime` must not exceed `auth.oidc.maxTokenLifetime`. It also bounds how long the
-  server accepts a token after sign-out (see the consequences below).
+- `accessTokenLifetime` must not exceed `auth.oidc.maxTokenLifetime` (15 minutes by default; Zitadel's
+  own default is 12 hours). A token that lives longer is answered `401`, and the server log says
+  `lifetime over`; signing in again does not help. Shorten this one or raise the maximum; a longer limit
+  accepts longer-lived tokens, and a copied token works until it expires. This lifetime also bounds how long
+  the server accepts a token after sign-out (see the consequences below).
 - `refreshTokenExpiration` is the absolute limit on renewal, however active the session is. Keep it
   short. It is the only bound on a copied refresh token (consequence 1). #281 saw it enforced: at
   600 s, renewal every 60 s worked to t+550 s and was refused from t+610 s.
@@ -85,7 +88,7 @@ redirect. Zitadel returns each application's client ID.
 ## 4. The groups claim
 
 Zitadel's own role claim is an object, and no scope adds a groups array, so a token from it alone
-is refused. An Actions v2 **target** adds the claim:
+gives no role. An Actions v2 **target** adds the claim:
 
 1. Run a small HTTP service that answers Zitadel's `preaccesstoken` call. It reads
    `user_grants[]` (each with `project_id` and `roles`; absent for a user with no grant), and
@@ -98,6 +101,9 @@ is refused. An Actions v2 **target** adds the claim:
    Keep the signing key that Zitadel returns.
 3. Bind it to the function (`PUT /v2/actions/executions`, condition
    `{"function":{"name":"preaccesstoken"}}`).
+
+Without a groups action people sign in with no role and get roles by grants; the first admin is made
+with [`grant-admin`](../README.md#identities-and-roles).
 
 ### The name a person shows under
 
@@ -130,16 +136,17 @@ auth:
  "scopes": "urn:zitadel:iam:org:project:id:<project ID>:aud"}
 ```
 
-Zitadel puts the project ID into `aud` only when the client asks for that scope. Without it, the
-server refuses every token.
+Ask for it: a token without the server's audience is refused. In our test with Zitadel v4.21.0, a
+client application in the same project got the project ID without it; do not rely on that
+([record](../../design/research/20261224-kube-shape-rehearsal.md#sign-in-and-tokens)).
 
-`bronzewardctl context add --from` does not import `scopes` yet, and the CLI's own sign-in is still
-being implemented ([ginsys/bronzeward#254](https://github.com/ginsys/bronzeward/issues/254)). Until
-both land, add a CLI context by hand:
+`bronzewardctl context add --from` reads these scopes from the file. To add a context by hand, give the
+whole list: `--scopes` replaces it, and without `offline_access` the sign-in is not renewed.
 
 ```sh
 bronzewardctl context add prod --server https://bronzeward.example.com --issuer https://idp.example.com \
-  --client-id "<CLI client ID>" --audience "<project ID>" --scopes "urn:zitadel:iam:org:project:id:<project ID>:aud"
+  --client-id "<CLI client ID>" --audience "<project ID>" \
+  --scopes "openid,offline_access,urn:zitadel:iam:org:project:id:<project ID>:aud"
 ```
 
 ## Consequences of Zitadel's behaviour

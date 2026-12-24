@@ -1,0 +1,7 @@
+Epoch            ep_6ddbs6lp6iu4xdnnlgozbi4giu
+Recovery mode    on
+Start mode       normal (GET /server)
+Entered          2026-12-24 19:42:51 UTC by 405411550275305572 at https://idp.rehearsal.test:8443: rehearsal: database restored to a chosen time
+Restore stopped  2026-12-24 19:41:49 UTC
+Restored         database backup barman pg to 2026-12-24T19:41:35Z taken at 2026-12-24 19:41:35 UTC
+Scopes           none in recovery

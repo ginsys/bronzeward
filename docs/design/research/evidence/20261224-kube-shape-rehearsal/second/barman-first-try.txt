@@ -1,0 +1,1 @@
+2026-12-24 19:39:38,422 [126] ERROR: Barman cloud WAL archiver exception: An error occurred (InvalidBucketName) when calling the PutObject operation: The specified bucket is not valid.

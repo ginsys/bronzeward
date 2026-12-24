@@ -66,10 +66,13 @@ bronzewardctl context add office --server https://bronzeward.example.com \
 `--audience` is required. Without `--scopes`, the context stores `openid offline_access` and the client
 asks the identity provider for those only.
 If your identity provider needs other scopes before it puts the server's audience into the token,
-add them as `--scopes a,b`. The reference provider, Zitadel, needs
-`urn:zitadel:iam:org:project:id:<project ID>:aud`; without it the server refuses every token (see
-[the identity provider](../deployment/identity-provider.md)). `--from` takes the scopes the server
-publishes, and `--scopes` can be added to it too.
+give the whole list, as `--scopes openid,offline_access,<scope>`: `--scopes` replaces the stored list, and
+without `offline_access` the sign-in is not renewed. With the reference provider, Zitadel, the scope to add is
+`urn:zitadel:iam:org:project:id:<project ID>:aud`: a token without the server's audience is refused.
+In our test with Zitadel v4.21.0, a client application in the same project got the project ID without
+it; do not rely on that (see [the identity provider](../deployment/identity-provider.md)). `--from`
+stores `openid offline_access` and the scopes the server publishes; `--scopes` with it replaces that list
+too.
 
 **A context saved without scopes or audience.** An earlier client let you save an identity-provider context
 with no `scopes` or no `audience`. Such a file still loads, and `context list`, `context use` and

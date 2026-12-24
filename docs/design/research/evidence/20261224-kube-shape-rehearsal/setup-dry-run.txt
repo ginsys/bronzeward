@@ -1,0 +1,22 @@
+setup: would create namespace bronzeward
+setup: would enable secret/ (KV version 2)
+setup: would enable transit/
+setup: would create key bw-baseline
+setup: would create key bw-staging
+setup: would create key bw-digest
+setup: would create key bw-artifact
+setup: would enable auth/kubernetes (kubernetes)
+setup: would write auth/kubernetes/config: kubernetes_host=https://kubernetes.default.svc
+setup: would create policy bw-ingestion
+setup: would create role bw-ingestion
+setup: would create policy bw-compiler
+setup: would create role bw-compiler
+setup: would create policy bw-metadata
+setup: would create role bw-metadata
+setup: would create policy bw-executor
+setup: would create role bw-executor
+setup: would create policy bw-signer
+setup: would create role bw-signer
+setup: would create policy bw-presence
+setup: would create role bw-presence
+setup: dry run: nothing was written

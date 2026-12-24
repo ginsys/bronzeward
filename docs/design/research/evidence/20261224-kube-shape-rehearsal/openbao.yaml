@@ -1,0 +1,113 @@
+# kube's OpenBao HelmRelease (chart 0.30.9, image 2.7.4), without its node rules, storage class,
+# snapshot agent and metrics listener.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata: {name: openbao, namespace: flux-system}
+spec:
+  interval: 60m
+  url: https://openbao.github.io/openbao-helm
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata: {name: openbao, namespace: flux-system}
+spec:
+  chart:
+    spec:
+      chart: openbao
+      sourceRef: {kind: HelmRepository, name: openbao, namespace: flux-system}
+      version: "0.30.9"
+  targetNamespace: openbao
+  releaseName: openbao
+  interval: 60m
+  install:
+    disableWait: true
+    remediation: {retries: 3}
+  values:
+    global:
+      tlsDisable: false
+    injector:
+      enabled: false
+    server:
+      image:
+        registry: quay.io
+        repository: openbao/openbao
+        tag: 2.7.4@sha256:6e7c059d654591ae0bc342e9d86d7f8e8c63ecc3353d1b7ea9087da302969908
+      resources:
+        requests: {cpu: 50m, memory: 128Mi}
+        limits: {memory: 512Mi}
+      affinity: ""
+      dataStorage:
+        enabled: true
+        size: 1Gi
+        accessMode: ReadWriteOnce
+      extraEnvironmentVars:
+        BAO_TLS_SERVER_NAME: openbao.rehearsal.test
+      extraSecretEnvironmentVars:
+        - {envName: BAO_SEAL_KEY, secretName: openbao-seal, secretKey: key}
+      volumes:
+        - name: openbao-tls
+          secret: {secretName: openbao-tls}
+      volumeMounts:
+        - {name: openbao-tls, mountPath: /openbao/tls, readOnly: true}
+      ha:
+        enabled: true
+        replicas: 3
+        disruptionBudget: {enabled: true, maxUnavailable: 1}
+        raft:
+          enabled: true
+          setNodeId: true
+          config: |
+            ui = true
+            listener "tcp" {
+              address         = "[::]:8200"
+              cluster_address = "[::]:8201"
+              tls_cert_file   = "/openbao/tls/tls.crt"
+              tls_key_file    = "/openbao/tls/tls.key"
+              tls_auto_reload = true
+            }
+            storage "raft" {
+              path = "/openbao/data"
+              retry_join {
+                leader_api_addr       = "https://openbao-0.openbao-internal:8200"
+                leader_tls_servername = "openbao.rehearsal.test"
+                leader_ca_cert_file   = "/openbao/tls/ca.crt"
+              }
+              retry_join {
+                leader_api_addr       = "https://openbao-1.openbao-internal:8200"
+                leader_tls_servername = "openbao.rehearsal.test"
+                leader_ca_cert_file   = "/openbao/tls/ca.crt"
+              }
+              retry_join {
+                leader_api_addr       = "https://openbao-2.openbao-internal:8200"
+                leader_tls_servername = "openbao.rehearsal.test"
+                leader_ca_cert_file   = "/openbao/tls/ca.crt"
+              }
+            }
+            service_registration "kubernetes" {}
+            seal "static" {
+              current_key_id = "rehearsal-1"
+              current_key    = "env://BAO_SEAL_KEY"
+            }
+            audit "file" "stdout" {
+              description = "Audit log to standard output."
+              options {
+                file_path = "stdout"
+              }
+            }
+---
+# The one address in front: the active pod, under the certificate's own name.
+apiVersion: v1
+kind: Service
+metadata:
+  name: openbao-front
+  namespace: openbao
+  annotations: {lbipam.cilium.io/ips: 10.73.0.201}
+spec:
+  type: LoadBalancer
+  selector:
+    app.kubernetes.io/name: openbao
+    app.kubernetes.io/instance: openbao
+    component: server
+    openbao-active: "true"
+  ports:
+    - {name: https, port: 8200, targetPort: 8200}

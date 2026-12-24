@@ -1,0 +1,7 @@
+Epoch            ep_fn6lezpdc647xlszcvkalebcha
+Recovery mode    on
+Start mode       normal (GET /server)
+Entered          2026-12-24 19:03:07 UTC by 405406877518659684 at https://idp.rehearsal.test:8443: rehearsal: database and OpenBao restored
+Restore stopped  2026-12-24 19:01:14 UTC
+Restored         database backup db.dump sha256:88951ab9db091d12 taken at 2026-12-24 19:01:09 UTC; provider backup bao.snap sha256:d8990b5d40367143 taken at 2026-12-24 19:01:10 UTC
+Scopes           none in recovery

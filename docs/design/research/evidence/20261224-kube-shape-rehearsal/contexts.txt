@@ -1,0 +1,50 @@
+== h-none
+current: lab
+contexts:
+    - name: lab
+      server: https://bronzeward.rehearsal.test
+      certificateAuthority: /ctl/ca.crt
+      credential: oidc
+      oidc:
+        issuer: https://idp.rehearsal.test:8443
+        clientID: "405406876394651748"
+        scopes:
+            - openid
+            - offline_access
+            - urn:zitadel:iam:org:project:id:405406875723497572:aud
+        audience: "405406875723497572"
+        certificateAuthority: /ctl/ca.crt
+        tokenFile: /ctl/h-none/token.json
+== h-recovery
+current: lab
+contexts:
+    - name: lab
+      server: https://bronzeward.rehearsal.test
+      certificateAuthority: /ctl/ca.crt
+      credential: oidc
+      oidc:
+        issuer: https://idp.rehearsal.test:8443
+        clientID: "405406876394651748"
+        scopes:
+            - openid
+            - offline_access
+            - urn:zitadel:iam:org:project:id:405406875723497572:aud
+        audience: "405406875723497572"
+        certificateAuthority: /ctl/ca.crt
+        tokenFile: /ctl/h-recovery/token.json
+== no-scope
+current: lab
+contexts:
+    - name: lab
+      server: https://bronzeward.rehearsal.test
+      certificateAuthority: /ctl/ca.crt
+      credential: oidc
+      oidc:
+        issuer: https://idp.rehearsal.test:8443
+        clientID: "405406876394651748"
+        scopes:
+            - openid
+            - offline_access
+        audience: "405406875723497572"
+        certificateAuthority: /ctl/ca.crt
+        tokenFile: /ctl/no-scope/token.json

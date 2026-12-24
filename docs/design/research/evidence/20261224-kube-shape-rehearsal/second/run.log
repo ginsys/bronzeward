@@ -1,0 +1,649 @@
+##### p1a
+== 20:22:17 PostgreSQL
+namespace/db created
+secret/pg-app created
+cluster.postgresql.cnpg.io/pg serverside-applied
+== 20:22:17 OpenBao
+namespace/openbao created
+secret/openbao-seal created
+secret/openbao-tls created
+helmrepository.source.toolkit.fluxcd.io/openbao serverside-applied
+helmrelease.helm.toolkit.fluxcd.io/openbao serverside-applied
+service/openbao-front serverside-applied
+cluster.postgresql.cnpg.io/pg condition met
+pod/openbao-0 condition met
+pod/openbao-0 condition met
+pod/openbao-0 condition met
+pod/openbao-0 condition met
+pod/openbao-1 condition met
+pod/openbao-1 condition met
+pod/openbao-2 condition met
+pod/openbao-2 condition met
+ok - three OpenBao pods ready, unsealed by the static seal
+NAME        READY   STATUS    RESTARTS   AGE   IP             NODE                 NOMINATED NODE   READINESS GATES   OPENBAO-ACTIVE
+openbao-0   1/1     Running   0          76s   10.244.1.36    rehearsal-worker-1   <none>           <none>            true
+openbao-1   1/1     Running   0          21s   10.244.1.51    rehearsal-worker-1   <none>           <none>            false
+openbao-2   1/1     Running   0          11s   10.244.1.157   rehearsal-worker-1   <none>           <none>            false
+== 20:23:36 the administrator: a userpass login with the script's rights and no more; the root token revoked
+OpenBao v2.7.4 (d4c90227aed1b223f313500d5aaccef7c39fdc3f), committed 2026-12-17T15:05:40Z
+Node         Address                            State       Voter
+----         -------                            -----       -----
+openbao-0    openbao-0.openbao-internal:8201    leader      true
+openbao-1    openbao-1.openbao-internal:8201    follower    true
+openbao-2    openbao-2.openbao-internal:8201    follower    false
+Success! Uploaded policy: bw-setup-rights
+Success! Enabled userpass auth method at: userpass/
+Success! Data written to: auth/userpass/users/admin
+Success! Uploaded policy: bw-snapshot
+Success! Data written to: auth/userpass/users/backup
+Success! Revoked token (if it existed)
+ok - the root token is revoked
+{"display_name":"userpass-admin","policies":["bw-setup-rights","default"]}
+
+##### p1b
+== 20:23:43 prerequisites
+namespace/bronzeward created
+serviceaccount/bronzeward-reconciler serverside-applied
+role.rbac.authorization.k8s.io/bronzeward-reconciler serverside-applied
+rolebinding.rbac.authorization.k8s.io/bronzeward-reconciler serverside-applied
+secret/bronzeward-internal-tls created
+configmap/bronzeward-internal-ca created
+secret/bronzeward-database created
+secret/bronzeward-ca-bundle created
+== 20:23:45 the three objects
+ocirepository.source.toolkit.fluxcd.io/bronzeward serverside-applied
+kustomization.kustomize.toolkit.fluxcd.io/bronzeward-install serverside-applied
+resourcesetinputprovider.fluxcd.controlplane.io/bronzeward serverside-applied
+deployment.apps/bronzeward condition met
+== 20:23:59 control: not Ready before OpenBao is set up
+error: timed out waiting for the condition on deployments/bronzeward
+NAME                          READY   STATUS    RESTARTS   AGE   IP            NODE                 NOMINATED NODE   READINESS GATES
+bronzeward-6d8677584b-wj8b5   1/2     Running   0          91s   10.244.1.32   rehearsal-worker-1   <none>           <none>
+listening on 127.0.0.1:8080
+health on [::]:8082
+2026/12/24 19:24:10 openbao sign-in: identity=ingestion role=bw-ingestion mount=kubernetes status=404 class=unavailable
+2026/12/24 19:24:10 openbao sign-in: identity=presence role=bw-presence mount=kubernetes status=404 class=unavailable
+2026/12/24 19:24:10 openbao sign-in: identity=signer role=bw-signer mount=kubernetes status=404 class=unavailable
+2026/12/24 19:24:10 openbao sign-in: identity=metadata role=bw-metadata mount=kubernetes status=404 class=unavailable
+2026/12/24 19:24:10 openbao sign-in: identity=executor role=bw-executor mount=kubernetes status=404 class=unavailable
+2026/12/24 19:24:10 openbao sign-in: identity=compiler role=bw-compiler mount=kubernetes status=404 class=unavailable
+== 20:25:31 setup.sh from the release, as admin: dry run, then the run
+setup: would create namespace bronzeward
+setup: would enable secret/ (KV version 2)
+setup: would enable transit/
+setup: would create key bw-baseline
+setup: would create key bw-staging
+setup: would create key bw-digest
+setup: would create key bw-artifact
+setup: would enable auth/kubernetes (kubernetes)
+setup: would write auth/kubernetes/config: kubernetes_host=https://kubernetes.default.svc
+setup: would create policy bw-ingestion
+setup: would create role bw-ingestion
+setup: would create policy bw-compiler
+setup: would create role bw-compiler
+setup: would create policy bw-metadata
+setup: would create role bw-metadata
+setup: would create policy bw-executor
+setup: would create role bw-executor
+setup: would create policy bw-signer
+setup: would create role bw-signer
+setup: would create policy bw-presence
+setup: would create role bw-presence
+setup: dry run: nothing was written
+setup: created namespace bronzeward
+setup: OpenBao holds the mounts, the keys and a policy and role for: ingestion compiler metadata executor signer presence
+== 20:25:37 Ready by itself
+deployment.apps/bronzeward condition met
+resourceset.fluxcd.controlplane.io/bronzeward condition met
+NAME                              READY   STATUS    RESTARTS   AGE    IP            NODE                 NOMINATED NODE   READINESS GATES
+pod/bronzeward-6d8677584b-wj8b5   2/2     Running   0          117s   10.244.1.32   rehearsal-worker-1   <none>           <none>
+
+NAME                                                               URL                                      READY   STATUS                                                                                                                AGE
+ocirepository.source.toolkit.fluxcd.io/bronzeward                  oci://ghcr.io/ginsys/bronzeward/deploy   True    stored artifact for digest 'v0.1.0-alpha.1@sha256:48d962eee6317e470045621b54c2709eafd01ff8114389d44ff67821b4a3645c'   2m11s
+ocirepository.source.toolkit.fluxcd.io/bronzeward-v0.1.0-alpha.1   oci://ghcr.io/ginsys/bronzeward/deploy   True    stored artifact for digest 'v0.1.0-alpha.1@sha256:48d962eee6317e470045621b54c2709eafd01ff8114389d44ff67821b4a3645c'   2m2s
+
+NAME                                                           AGE     READY   STATUS
+kustomization.kustomize.toolkit.fluxcd.io/bronzeward-app       2m2s    True    Applied revision: v0.1.0-alpha.1@sha256:48d962eee6317e470045621b54c2709eafd01ff8114389d44ff67821b4a3645c
+kustomization.kustomize.toolkit.fluxcd.io/bronzeward-install   2m11s   True    Applied revision: v0.1.0-alpha.1@sha256:48d962eee6317e470045621b54c2709eafd01ff8114389d44ff67821b4a3645c
+
+NAME                                            AGE    READY   STATUS
+resourceset.fluxcd.controlplane.io/bronzeward   2m3s   True    Reconciliation finished in 2m0s
+ghcr.io/ginsys/bronzeward@sha256:d90e6065561e6f6d290062d449e6e674df91646c5d8e63def024537302295e56
+ghcr.io/ginsys/bronzeward-web@sha256:d09487447e311d7b6467da0270517d06af308882b9f192179c5cc26c6ca15b83
+listening on 127.0.0.1:8080
+health on [::]:8082
+2026/12/24 19:24:10 openbao sign-in: identity=ingestion role=bw-ingestion mount=kubernetes status=404 class=unavailable
+2026/12/24 19:24:10 openbao sign-in: identity=presence role=bw-presence mount=kubernetes status=404 class=unavailable
+2026/12/24 19:24:10 openbao sign-in: identity=signer role=bw-signer mount=kubernetes status=404 class=unavailable
+2026/12/24 19:24:10 openbao sign-in: identity=metadata role=bw-metadata mount=kubernetes status=404 class=unavailable
+2026/12/24 19:24:10 openbao sign-in: identity=executor role=bw-executor mount=kubernetes status=404 class=unavailable
+2026/12/24 19:24:10 openbao sign-in: identity=compiler role=bw-compiler mount=kubernetes status=404 class=unavailable
+2026/12/24 19:25:36 openbao sign-in: identity=executor role=bw-executor mount=kubernetes status=400 class=denied
+2026/12/24 19:25:36 openbao sign-in: identity=signer role=bw-signer mount=kubernetes status=400 class=denied
+2026/12/24 19:25:36 openbao sign-in: identity=presence role=bw-presence mount=kubernetes status=400 class=denied
+2026/12/24 19:25:36 openbao sign-in: identity=metadata role=bw-metadata mount=kubernetes status=200 class=signed-in
+2026/12/24 19:25:36 openbao sign-in: identity=compiler role=bw-compiler mount=kubernetes status=200 class=signed-in
+2026/12/24 19:25:36 openbao sign-in: identity=ingestion role=bw-ingestion mount=kubernetes status=200 class=signed-in
+2026/12/24 19:25:41 openbao sign-in: identity=executor role=bw-executor mount=kubernetes status=200 class=signed-in
+2026/12/24 19:25:41 openbao sign-in: identity=signer role=bw-signer mount=kubernetes status=200 class=signed-in
+2026/12/24 19:25:41 openbao sign-in: identity=presence role=bw-presence mount=kubernetes status=200 class=signed-in
+ok - installed from the published release; Ready only after the setup, the same pod
+
+##### p2
+== 20:26:00 the Gateway, in its own namespace
+namespace/gateway created
+secret/public-tls created
+gateway.gateway.networking.k8s.io/public serverside-applied
+namespace/bronzeward labeled
+gateway.gateway.networking.k8s.io/public condition met
+== 20:26:02 exposure.type: httproute
+resourcesetinputprovider.fluxcd.controlplane.io/bronzeward patched
+httproute.gateway.networking.k8s.io/bronzeward condition met
+backendtlspolicy.gateway.networking.k8s.io/bronzeward condition met
+https://bronzeward.rehearsal.test/ -> 200
+ok - HTTPS answers
+
+##### ca-check
+certificates in the image's own file: 118
+certificates in the server's SSL_CERT_FILE: 120
+of the image's, missing from it: 0
+added:
+11b65f767596b515aabdd27d37e35c421965cb5f0df00148df84bf112f6f4637 subject=OU=db, CN=pg
+c16eb338c0508f745440b81f97a249b5112861b87eb289b53a82edaab15c963c subject=CN=rehearsal-ca
+
+##### p3a
+Context "lab" added: https://bronzeward.rehearsal.test, TLS trust from the bundle /ctl/ca.crt, credential oidc. Current context: lab.
+Context "lab" added: https://bronzeward.rehearsal.test, TLS trust from the bundle /ctl/ca.crt, credential oidc. Current context: lab.
+Context "lab" added: https://bronzeward.rehearsal.test, TLS trust from the bundle /ctl/ca.crt, credential oidc. Current context: lab.
+Context "lab" added: https://bronzeward.rehearsal.test, TLS trust from the bundle /ctl/ca.crt, credential oidc. Current context: lab.
+== h-none
+current: lab
+contexts:
+    - name: lab
+      server: https://bronzeward.rehearsal.test
+      certificateAuthority: /ctl/ca.crt
+      credential: oidc
+      oidc:
+        issuer: https://idp.rehearsal.test:8443
+        clientID: "405411549251960932"
+        scopes:
+            - openid
+            - offline_access
+            - urn:zitadel:iam:org:project:id:405411548429811812:aud
+        audience: "405411548429811812"
+        certificateAuthority: /ctl/ca.crt
+        tokenFile: /ctl/h-none/token.json
+== h-recovery
+current: lab
+contexts:
+    - name: lab
+      server: https://bronzeward.rehearsal.test
+      certificateAuthority: /ctl/ca.crt
+      credential: oidc
+      oidc:
+        issuer: https://idp.rehearsal.test:8443
+        clientID: "405411549251960932"
+        scopes:
+            - openid
+            - offline_access
+            - urn:zitadel:iam:org:project:id:405411548429811812:aud
+        audience: "405411548429811812"
+        certificateAuthority: /ctl/ca.crt
+        tokenFile: /ctl/h-recovery/token.json
+== no-scope
+current: lab
+contexts:
+    - name: lab
+      server: https://bronzeward.rehearsal.test
+      certificateAuthority: /ctl/ca.crt
+      credential: oidc
+      oidc:
+        issuer: https://idp.rehearsal.test:8443
+        clientID: "405411549251960932"
+        scopes:
+            - openid
+            - offline_access
+        audience: "405411548429811812"
+        certificateAuthority: /ctl/ca.crt
+        tokenFile: /ctl/no-scope/token.json
+
+##### signin-a
+== 20:26:26 (a) the provider's default lifetimes
+{"accessTokenLifetime":"43200s","idTokenLifetime":"43200s","refreshTokenIdleExpiration":"2592000s","refreshTokenExpiration":"7776000s"}
+== 20:26:26 (a) command line, default maxTokenLifetime
+To sign in to lab (https://bronzeward.rehearsal.test), open https://idp.rehearsal.test:8443/device on any device and enter the code XXXX-XXXX.
+
+    Check that the page's host is: IDP.REHEARSAL.TEST:8443
+
+Waiting for the sign-in...
+Signed in to lab (https://bronzeward.rehearsal.test) as 405411550275305572 at https://idp.rehearsal.test:8443 (bronzewardctl's reading of the token), until 2026-12-25 07:26:42 UTC, kept in the token file /ctl/h-recovery/token.json.
+login exit code 0
+bronzewardctl: lab (https://bronzeward.rehearsal.test): GET /api/v1/server answered 401 No valid credential (unauthenticated) (instance req_coj6p4xei2c6p4jypxgupulxcu)
+bronzewardctl's own reading of the token, not the server's reason: Not accepted by lab (https://bronzeward.rehearsal.test): sign in again.
+== 20:26:43 (a) console, default maxTokenLifetime
+Bronzeward
+
+Not accepted by this installation. Sign in again.
+
+Not read. The server did not accept your sign-in. Sign in again.
+
+Reference for a bug report
+Sign in with the identity provider
+Client v0.1.0-alpha.1. Server unknown
+== 20:26:58 (a) oidc.maxTokenLifetime: 12h
+resourcesetinputprovider.fluxcd.controlplane.io/bronzeward patched
+deployment "bronzeward" successfully rolled out
+Context                          lab (https://bronzeward.rehearsal.test)
+Identity                         none  human
+Principal                        none
+Roles                            viewer, author, publisher, warden, admin
+Epoch                            ep_wzfnrlxdc5iribadggh347uitm  recovery mode: off
+Expires                          2026-12-25 07:26:42 UTC
+Token (bronzewardctl's reading)  subject 405411550275305572, issuer https://idp.rehearsal.test:8443, expires 2026-12-25 07:26:42 UTC
+No cluster yet. Connect a cluster with its talosconfig.
+
+Skip to the page
+Bronzeward
+
+Signed in as h-recovery synthetic. Roles: viewer, author, publisher, warden, admin.
+
+Sign out
+
+WORK
+
+Clusters
+Machines
+Drafts and releases
+Plans
+Approve plans
+
+CONFIGURATION
+
+Fragments and profiles
+
+RECORDS
+
+Operations
+Dependencies
+Audit
+Deleted clusters
+Grants
+Recovery
+Clusters
+Enter a cluster by hand
+Connect a cluster
+
+A cluster is a Talos cluster Bronzeward records.
+
+What is this page?
+Clusters
+
+No cluster yet. Connect a cluster with its talosconfig.
+
+Client v0.1.0-alpha.1. Server v0.1.0-alpha.1, API revision 50
+ok - (a) read
+
+##### signin-a-log
+resourcesetinputprovider.fluxcd.controlplane.io/bronzeward patched
+Waiting for deployment "bronzeward" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "bronzeward" rollout to finish: 1 old replicas are pending termination...
+deployment "bronzeward" successfully rolled out
+bronzewardctl: lab (https://bronzeward.rehearsal.test): GET /api/v1/server answered 401 No valid credential (unauthenticated) (instance req_yl2vnuh4zqtkdcblaxyh4u2r3i)
+bronzewardctl's own reading of the token, not the server's reason: Not accepted by lab (https://bronzeward.rehearsal.test): sign in again.
+2026/12/24 19:27:57 req_fmejpxqyiog3uu77qt26mihj3e GET /api/v1/server: unauthenticated: lifetime over 15m0s
+2026/12/24 19:27:57 req_fmejpxqyiog3uu77qt26mihj3e GET /api/v1/server: 401 unauthenticated:
+2026/12/24 19:27:57 req_yl2vnuh4zqtkdcblaxyh4u2r3i GET /api/v1/server: unauthenticated: lifetime over 15m0s
+2026/12/24 19:27:57 req_yl2vnuh4zqtkdcblaxyh4u2r3i GET /api/v1/server: 401 unauthenticated:
+resourcesetinputprovider.fluxcd.controlplane.io/bronzeward patched
+Waiting for deployment "bronzeward" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "bronzeward" rollout to finish: 1 old replicas are pending termination...
+deployment "bronzeward" successfully rolled out
+ok - (a) server's line read; 12h again
+
+##### signin-b
+Exit code 1
+== 20:28:22 (b) the groups action removed
+not ok - POST /v2/actions/executions/_search: HTTP 404: {"code":5,"message":"Not Found"}
+
+##### signin-b
+== 20:28:26 (b) the groups action removed
+{}
+== 20:28:26 (b) two people sign in
+To sign in to lab (https://bronzeward.rehearsal.test), open https://idp.rehearsal.test:8443/device on any device and enter the code XXXX-XXXX.
+
+    Check that the page's host is: IDP.REHEARSAL.TEST:8443
+
+Waiting for the sign-in...
+Signed in to lab (https://bronzeward.rehearsal.test) as 405411552439566436 at https://idp.rehearsal.test:8443 (bronzewardctl's reading of the token), until 2026-12-25 07:28:42 UTC, kept in the token file /ctl/h-viewer/token.json.
+login exit code 0
+To sign in to lab (https://bronzeward.rehearsal.test), open https://idp.rehearsal.test:8443/device on any device and enter the code XXXX-XXXX.
+
+    Check that the page's host is: IDP.REHEARSAL.TEST:8443
+
+Waiting for the sign-in...
+Signed in to lab (https://bronzeward.rehearsal.test) as 405411554738045028 at https://idp.rehearsal.test:8443 (bronzewardctl's reading of the token), until 2026-12-25 07:28:57 UTC, kept in the token file /ctl/h-none/token.json.
+login exit code 0
+bronzewardctl: lab (https://bronzeward.rehearsal.test): GET /api/v1/server answered 403 No qualifying role (forbidden): no role of this credential qualifies (instance req_jmwmso7igxg7finkf2cwxheg6a)
+Needs one of the roles [viewer author publisher warden admin]. You are signed in as 405411552439566436.
+bronzewardctl: lab (https://bronzeward.rehearsal.test): GET /api/v1/server answered 403 No qualifying role (forbidden): no role of this credential qualifies (instance req_nciw5eyzbmppdd37yiydcdrtsm)
+Needs one of the roles [viewer author publisher warden admin]. You are signed in as 405411554738045028.
+== 20:28:59 (b) console, no role
+Skip to the page
+Bronzeward
+Sign out
+
+Needs viewer or author or publisher or warden or admin; you are signed in as 405411552439566436
+
+Not read. Your account is not allowed to do this. Ask someone who has the right role. The server says: no role of this credential qualifies.
+
+Reference for a bug report
+Client v0.1.0-alpha.1. Server unknown
+== 20:29:14 (b) grant-admin for h-viewer
+grt_x24n32mdfqhakykifqbi2v655e
+granted admin, installation-wide, to subject 405411552439566436 (idn_wmphphmw67edv3cxebdcll45fi)
+Context                          lab (https://bronzeward.rehearsal.test)
+Identity                         none  human
+Principal                        idn_wmphphmw67edv3cxebdcll45fi
+Roles                            viewer, author, publisher, warden, admin
+Epoch                            ep_wzfnrlxdc5iribadggh347uitm  recovery mode: off
+Expires                          2026-12-25 07:28:42 UTC
+Token (bronzewardctl's reading)  subject 405411552439566436, issuer https://idp.rehearsal.test:8443, expires 2026-12-25 07:28:42 UTC
+h-none subject: 405411554738045028
+ok - (b) first half
+
+##### grant-console
+Exit code 1
+file://LAB/lab/cdp.mjs:28
+  if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+                                ^
+
+Error: TypeError: Cannot read properties of undefined (reading 'click')
+    at <anonymous>:1:92
+    at run (file://LAB/lab/cdp.mjs:28:33)
+    at async file://LAB/lab/cdp.mjs:41:30
+
+Node.js v24.22.1
+
+##### grant-fill
+Skip to the page
+Bronzeward
+
+Signed in as h-viewer synthetic. Roles: viewer, author, publisher, warden, admin.
+
+Sign out
+
+WORK
+
+Clusters
+Machines
+Drafts and releases
+Plans
+Approve plans
+
+CONFIGURATION
+
+Fragments and profiles
+
+RECORDS
+
+Operations
+Dependencies
+Audit
+Deleted clusters
+Grants
+Recovery
+Grants
+Grant a role
+
+All grants
+
+The grant
+
+Issuer
+
+Subject
+
+As the identity provider names the person; they need not have signed in.
+
+Role
+choose a role
+viewer
+author
+publisher
+warden
+admin
+
+Scope
+
+The whole installation
+
+Named clusters
+
+Reason (at most 1024 bytes)
+
+Grant viewer to the subject 405411554738045028 of the issuer https://idp.rehearsal.test:8443 on the whole installation.
+Reason: rehearsal: granted in the console
+
+Grant role
+
+Client v0.1.0-alpha.1. Server v0.1.0-alpha.1, API revision 50
+Granted: an operator with no name on record, subject 405411554738045028 at https://idp.rehearsal.test:8443 holds viewer on the whole installation. Read the grant.
+
+Skip to the page
+Bronzeward
+
+Signed in as h-viewer synthetic. Roles: viewer, author, publisher, warden, admin.
+
+Sign out
+
+WORK
+
+Clusters
+Machines
+Drafts and releases
+Plans
+Approve plans
+
+CONFIGURATION
+
+Fragments and profiles
+
+RECORDS
+
+Operations
+Dependencies
+Audit
+Deleted clusters
+Grants
+Recovery
+Grants
+Grant a role
+
+All grants
+
+The grant
+
+Issuer
+
+Subject
+
+As the identity provider names the person; they need not have signed in.
+
+Role
+choose a role
+viewer
+author
+publisher
+warden
+admin
+
+Scope
+
+The whole installation
+
+Named clusters
+
+Reason (at most 1024 bytes)
+
+Grant viewer to the subject 405411554738045028 of the issuer https://idp.rehearsal.test:8443 on the whole installation.
+Reason: rehearsal: granted in the console
+
+Grant role
+
+Granted: an operator with no name on record, subject 405411554738045028 at https://idp.rehearsal.test:8443 holds viewer on the whole installation. Read the grant.
+
+Client v0.1.0-alpha.1. Server v0.1.0-alpha.1, API revision 50
+
+##### grant-after
+Granted: an operator with no name on record, subject 405411554738045028 at https://idp.rehearsal.test:8443 holds viewer on the whole installation. Read the grant.
+Granted: an operator with no name on record, subject 405411554738045028 at https://idp.rehearsal.test:8443 holds viewer on the whole installation. Read the grant.
+Context                          lab (https://bronzeward.rehearsal.test)
+Identity                         none  human
+Principal                        idn_6k7mg5bam4cceoife6yqakwzsi
+Roles                            viewer
+Epoch                            ep_wzfnrlxdc5iribadggh347uitm  recovery mode: off
+Expires                          2026-12-25 07:28:57 UTC
+Token (bronzewardctl's reading)  subject 405411554738045028, issuer https://idp.rehearsal.test:8443, expires 2026-12-25 07:28:57 UTC
+
+##### barman
+[… earlier output omitted; full output: not kept]
+Principal                        none
+Roles                            viewer, author, publisher, warden, admin
+Epoch                            ep_wzfnrlxdc5iribadggh347uitm  recovery mode: off
+Expires                          2026-12-25 07:30:24 UTC
+Token (bronzewardctl's reading)  subject 405411550275305572, issuer https://idp.rehearsal.test:8443, expires 2026-12-25 07:30:24 UTC
+== 20:30:26 cert-manager 1.22.0, the Barman Cloud plugin 0.16.0
+deployment.apps/cert-manager condition met
+deployment.apps/cert-manager-cainjector condition met
+deployment.apps/cert-manager-webhook condition met
+deployment.apps/barman-cloud condition met
+deployment.apps/cnpg-controller-manager condition met
+== 20:30:56 an S3 store beside the cluster
+Unable to find image 'ghcr.io/versity/versitygw:v1.12.0' locally
+v1.12.0: Pulling from versity/versitygw
+916b0eb93fde: Pulling fs layer
+c8b55c04e83b: Pulling fs layer
+4f4fb700ef54: Pulling fs layer
+f9b1e76a0b02: Pulling fs layer
+698c158384a1: Pulling fs layer
+140801dc0d28: Pulling fs layer
+f9b1e76a0b02: Waiting
+140801dc0d28: Waiting
+698c158384a1: Waiting
+4f4fb700ef54: Verifying Checksum
+4f4fb700ef54: Download complete
+c8b55c04e83b: Verifying Checksum
+c8b55c04e83b: Download complete
+916b0eb93fde: Verifying Checksum
+916b0eb93fde: Download complete
+916b0eb93fde: Pull complete
+698c158384a1: Verifying Checksum
+698c158384a1: Download complete
+c8b55c04e83b: Pull complete
+140801dc0d28: Verifying Checksum
+140801dc0d28: Download complete
+4f4fb700ef54: Pull complete
+f9b1e76a0b02: Verifying Checksum
+f9b1e76a0b02: Download complete
+f9b1e76a0b02: Pull complete
+698c158384a1: Pull complete
+140801dc0d28: Pull complete
+Digest: sha256:6c597c8e9f7aa4ea25ebc1c414349949d1b385a08eac84705e1ec2a876bb8158
+Status: Downloaded newer image for ghcr.io/versity/versitygw:v1.12.0
+secret/s3 created
+objectstore.barmancloud.cnpg.io/bronzeward-backup serverside-applied
+cluster.postgresql.cnpg.io/pg patched
+cluster.postgresql.cnpg.io/pg condition met
+(stopped by hand: the bucket name was too short)
+
+##### barman
+== 20:40:30 the groups action back, and h-recovery signed in with its groups again
+To sign in to lab (https://bronzeward.rehearsal.test), open https://idp.rehearsal.test:8443/device on any device and enter the code XXXX-XXXX.
+
+    Check that the page's host is: IDP.REHEARSAL.TEST:8443
+
+Waiting for the sign-in...
+Signed in to lab (https://bronzeward.rehearsal.test) as 405411550275305572 at https://idp.rehearsal.test:8443 (bronzewardctl's reading of the token), until 2026-12-25 07:40:45 UTC, kept in the token file /ctl/h-recovery/token.json.
+login exit code 0
+Context                          lab (https://bronzeward.rehearsal.test)
+Identity                         none  human
+Principal                        none
+Roles                            viewer, author, publisher, warden, admin
+Epoch                            ep_wzfnrlxdc5iribadggh347uitm  recovery mode: off
+Expires                          2026-12-25 07:40:45 UTC
+Token (bronzewardctl's reading)  subject 405411550275305572, issuer https://idp.rehearsal.test:8443, expires 2026-12-25 07:40:45 UTC
+== 20:40:46 cert-manager 1.22.0, the Barman Cloud plugin 0.16.0
+deployment.apps/cert-manager condition met
+deployment.apps/cert-manager-cainjector condition met
+deployment.apps/cert-manager-webhook condition met
+deployment.apps/barman-cloud condition met
+deployment.apps/cnpg-controller-manager condition met
+== 20:40:48 an S3 store beside the cluster
+secret "s3" deleted from db namespace
+secret/s3 created
+objectstore.barmancloud.cnpg.io/bronzeward-backup serverside-applied
+cluster.postgresql.cnpg.io/pg patched (no change)
+cluster.postgresql.cnpg.io/pg condition met
+cluster.postgresql.cnpg.io/pg condition met
+== 20:41:24 a ScheduledBackup that runs at once
+scheduledbackup.postgresql.cnpg.io/bronzeward serverside-applied
+backup.postgresql.cnpg.io/bronzeward-20261224194124 condition met
+backup.postgresql.cnpg.io/bronzeward-20261224194124 condition met
+NAME                        AGE   CLUSTER   METHOD   PHASE       ERROR
+bronzeward-20261224194124   5s    pg        plugin   completed
+== 20:41:29 a record, the chosen time, a second record
+Cluster cl_5vox2kpcvznepnd6y4zxp6vnjm recorded: before-time, endpoint https://before-time.rehearsal.test:6443, contract v1.14, Talos cluster ID nEREaVS/UOm7SZEhC1+VduAQ1sgNG5LBirfcnMVKACA=.
+Cluster cl_ynxnskzrhpjntjtkqfa7dh36uu recorded: after-time, endpoint https://after-time.rehearsal.test:6443, contract v1.14, Talos cluster ID thdNMjJIUv5KLGoa3NMmAa3WyHtBbEZ5/slOF5aRbOM=.
+CLUSTER                        NAME         ENDPOINT                            CONTRACT  TALOS CLUSTER ID
+cl_5vox2kpcvznepnd6y4zxp6vnjm  before-time  https://before-time.rehearsal.test:6443  v1.14     nEREaVS/UOm7SZEhC1+VduAQ1sgNG5LBirfcnMVKACA=
+cl_ynxnskzrhpjntjtkqfa7dh36uu  after-time   https://after-time.rehearsal.test:6443   v1.14     thdNMjJIUv5KLGoa3NMmAa3WyHtBbEZ5/slOF5aRbOM=
+chosen time 2026-12-24T19:41:35Z; archived up to 000000010000000000000008 (wanted 000000010000000000000008)
+== 20:41:48 stop Bronzeward, then delete the database cluster and its volume
+resourcesetinputprovider.fluxcd.controlplane.io/bronzeward patched
+pod/bronzeward-7d4cf46fd4-g8mv8 condition met
+scheduledbackup.postgresql.cnpg.io "bronzeward" deleted from db namespace
+cluster.postgresql.cnpg.io "pg" deleted from db namespace
+persistentvolumeclaim "pg-1" deleted from db namespace
+== 20:41:57 a new cluster, restored from the store to 2026-12-24T19:41:35Z
+cluster.postgresql.cnpg.io/pg serverside-applied
+cluster.postgresql.cnpg.io/pg condition met
+== 20:42:47 the new cluster's authority into caBundleSecret
+secret/bronzeward-ca-bundle serverside-applied
+== 20:42:47 start for recovery, the entry, a normal start, the exit
+resourcesetinputprovider.fluxcd.controlplane.io/bronzeward patched
+pod/bronzeward-7f78f4ccf7-zrqdb condition met
+Waiting for deployment "bronzeward" rollout to finish: 0 of 1 updated replicas are available...
+deployment "bronzeward" successfully rolled out
+Recovery entry in lab (https://bronzeward.rehearsal.test)
+  restored:   database backup barman pg to 2026-12-24T19:41:35Z taken at 2026-12-24 19:41:35 UTC
+  stopped at: 2026-12-24 19:41:49 UTC
+  reason:     rehearsal: database restored to a chosen time
+The entry mints a new epoch: every other client's pending write is refused.
+It marks every machine's scope pre-restore-unaccounted.
+It takes over every non-terminal apply-config operation as unresolved, and ends the running import and publish jobs.
+Recovery mode then lasts until recovery exit, once every scope is released.
+Enter recovery in lab (https://bronzeward.rehearsal.test)? [y/N]:
+lab (https://bronzeward.rehearsal.test): The installation entered recovery mode or was restored; what was read before may no longer hold.
+RECOVERY MODE is on in lab (https://bronzeward.rehearsal.test) (start mode: recovery).
+Recovery mode entered (act act_xrrr35hvcy4focfj47naultrfi). Epoch ep_6ddbs6lp6iu4xdnnlgozbi4giu, was ep_wzfnrlxdc5iribadggh347uitm.
+Scopes marked pre-restore-unaccounted: 0 machines. Apply-config operations taken over: none.
+Restart the server normally when ready; recovery mode continues.
+Next: bronzewardctl --context 'lab' recovery status.
+resourcesetinputprovider.fluxcd.controlplane.io/bronzeward patched
+deployment "bronzeward" successfully rolled out
+RECOVERY MODE is on in lab (https://bronzeward.rehearsal.test) (start mode: normal).
+Epoch            ep_6ddbs6lp6iu4xdnnlgozbi4giu
+Recovery mode    on
+Start mode       normal (GET /server)
+Entered          2026-12-24 19:42:51 UTC by 405411550275305572 at https://idp.rehearsal.test:8443: rehearsal: database restored to a chosen time
+Restore stopped  2026-12-24 19:41:49 UTC
+Restored         database backup barman pg to 2026-12-24T19:41:35Z taken at 2026-12-24 19:41:35 UTC
+Scopes           none in recovery
+RECOVERY MODE is on in lab (https://bronzeward.rehearsal.test) (start mode: normal).
+Recovery mode left (act act_nmeqtfmgcp66xadhof64bve3ty) in epoch ep_6ddbs6lp6iu4xdnnlgozbi4giu.
+Scopes returned to normal: none.
+CLUSTER                        NAME         ENDPOINT                            CONTRACT  TALOS CLUSTER ID
+cl_5vox2kpcvznepnd6y4zxp6vnjm  before-time  https://before-time.rehearsal.test:6443  v1.14     nEREaVS/UOm7SZEhC1+VduAQ1sgNG5LBirfcnMVKACA=
+ok - restored to the chosen time: the earlier record is there, the later one is not
+
+[exited with code 0]
