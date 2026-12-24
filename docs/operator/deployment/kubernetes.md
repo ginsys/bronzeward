@@ -227,9 +227,9 @@ The script does not configure how your OpenBao checks this cluster's tokens; see
 - A changed parameter of Bronzeward gives new pods. A change to an included database or OpenBao does not
   reach the existing object: those are yours after creation. A backup added later needs
   [one step of yours](kubernetes-parameters.md#adding-a-backup-later).
-- Flux deletes what you switched off, such as `exposure.type: none` or the setup Job, only after
-  everything else is healthy. While something is not, it stays. A change from one route type to another is
-  not held back: the old route goes as the new one is applied.
+- Flux deletes what you switched off, such as `exposure.type: none` or the setup Job, only after the
+  health checks pass, among them the application's and an included database's. While one fails, it stays.
+  A change from one route type to another is not held back: the old route goes as the new one is applied.
 - `stopped: true` stops the pods, the console with them, and waits for no database; Flux may first finish
   a health check that is running (not tested). The ResourceSet itself stays not ready while an included
   database is unhealthy.
