@@ -37,6 +37,10 @@ expect "a skip outside the list" 1 "skipped and not in the list: TestLogin/keyri
 log '--- PASS: TestBuiltVersions (1.00s)' '--- SKIP: TestLoginIdentityProviderToo (0.00s)'
 expect "a name that only starts like a listed one" 1 "TestLoginIdentityProviderToo" check_tests "$work/log" TestBuiltVersions
 
+log '--- PASS: TestBuiltVersions (1.00s)' '    --- SKIP: TestLogin/no_secret_service (0.00s)' '    --- SKIP: TestLogin/system_credential_store (0.00s)'
+expect "keyring cases on a host without the keyring" 0 "TestLogin/no_secret_service" env -u BW_REQUIRE_KEYRING bash -c '. "$1"; check_tests "$2" TestBuiltVersions' _ "$here/../ci/two-releases.sh" "$work/log"
+expect "keyring cases where the keyring is required" 1 "skipped and not in the list: TestLogin/no_secret_service" env BW_REQUIRE_KEYRING=1 bash -c '. "$1"; check_tests "$2" TestBuiltVersions' _ "$here/../ci/two-releases.sh" "$work/log"
+
 mkdir -p "$work/previous/internal"
 echo 'BW_TEST_PG_TEMPLATE' >"$work/previous/internal/x.go"
 export previous_ref=v0.1.0

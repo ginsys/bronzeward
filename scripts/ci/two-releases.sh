@@ -46,11 +46,15 @@ build() {
 # The command line tests a run of two releases may skip: TestPackaged* need release archives (the
 # packaged-cli job runs them), TestLoginIdentityProvider a real identity provider (the idp job).
 allowed_skips='^(TestPackaged[^/]*|TestLoginIdentityProvider)(/|$)'
+# On a host without gnome-keyring these skip too. The CI job requires the keyring
+# (BW_REQUIRE_KEYRING=1), and there they are not allowed to.
+keyring_skips='^TestLogin/(no_secret_service|activatable_secret_service|system_credential_store)(/|$)'
 
 # check_tests <go test -v log> <test>...: each named test passed, and nothing was skipped outside
-# the list above.
+# the lists above.
 check_tests() {
-	local log=$1 name skipped unlisted
+	local log=$1 name skipped unlisted allowed=$allowed_skips
+	[ "${BW_REQUIRE_KEYRING:-}" = 1 ] || allowed="$allowed|$keyring_skips"
 	shift
 	for name in "$@"; do
 		grep -qE -- "^--- PASS: $name " "$log" || {
@@ -59,7 +63,7 @@ check_tests() {
 		}
 	done
 	skipped=$(sed -nE 's/^ *--- SKIP: ([^ ]+) .*/\1/p' "$log")
-	if unlisted=$(grep -vE "$allowed_skips" <<<"$skipped" | grep .); then
+	if unlisted=$(grep -vE "$allowed" <<<"$skipped" | grep .); then
 		echo "::error::skipped and not in the list: ${unlisted//$'\n'/ }" >&2
 		return 1
 	fi
