@@ -41,8 +41,8 @@ Write down when each backup was taken. The recovery entry asks for it.
 
 `serve` stops on `SIGINT` or `SIGTERM`. It accepts no new request and starts no new send, and gives
 in-flight requests 10 seconds; a request still open after that makes it exit 1. A request already
-open that would start an ingestion job, and has not begun to commit, is answered `503` and starts
-none. Running ingestion jobs are cancelled; a claim they have not released lapses as after any
+open that would start an ingestion job, and has not passed the server's last check before it
+commits, is answered `503` and starts none. Running ingestion jobs are cancelled; a claim they have not released lapses as after any
 stop. The server does wait for a send to a machine in flight and records the answer, no longer than
 that attempt's transport deadline
 (plus 5 seconds for the record). The whole stop is over at most `execution.maxTransportDeadline`

@@ -6981,8 +6981,11 @@ rows 022–026).
 Rules **(choice §17.24)**. Of updating without a stop
 ([ginsys/bronzeward#1598](https://github.com/ginsys/bronzeward/issues/1598)),
 the schema versions, the floor, the update and the stop (rules 1, 2, 7, 9 and
-10) are built, with the release workflow's check of rule 7 and evidence 1 and 7
-below (evidence 1 is the CI job `previous-release`). **Not built:** evidence 2.
+10) are built, with the release workflow's check of rule 7 and evidence 1, 2 and 7
+below. The CI job `previous-release` runs evidence 1 and the command line of
+evidence 2; the job `previous-release-web` runs the console of evidence 2 as far as
+the sign-in, the machine list and one saved fragment, not its other pages. **Not
+built:** the "is not ready" of evidence 4.
 
 1. Migrations run only through the explicit `migrate` command; `serve` never
    migrates. A deployment runs `migrate` before `serve` at every start of a
@@ -7091,8 +7094,9 @@ below (evidence 1 is the CI job `previous-release`). **Not built:** evidence 2.
    item 6).
 10. **Stopping a server.** On `SIGTERM` or `SIGINT` a server accepts no new
     request, claims no new job and starts no new send. A request already open
-    whose ingestion claim has not begun to commit at the signal is answered
-    `503` `dependency-unavailable`, and its transaction commits nothing. Running
+    that would claim an ingestion job, and has not passed the server's last check
+    before its `COMMIT` when the signal comes, is answered `503`
+    `dependency-unavailable`, and its transaction commits nothing. Running
     jobs are cancelled; a claim not released by then, one committing at the
     signal included, is left to its lease and the sweep
     ([compilation §3.5](compilation.md#35-expiry-abandonment-and-restoration)).

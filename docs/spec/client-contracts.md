@@ -838,7 +838,10 @@ Built in both clients; item 2's rule over every other enumeration was not traced
    release's, and items 3 and 4 (`scripts/release/previous-assets.sh`, the web archive's `Caddyfile`,
    `web/public/boot.js`). Item 4's reload covers the files a page loads as it starts; a schema file
    loaded later that is missing leaves the page as it is, and the form says so
-   (`web/src/talos-schema.ts`).
+   (`web/src/talos-schema.ts`). That each release's command line and console work against the
+  other's server is checked in CI
+  ([persistence-api §11](persistence-api.md#11-migrations), evidence 2); it does not check items 1
+  to 4 one by one.
 
 ## 8. Request handling
 
