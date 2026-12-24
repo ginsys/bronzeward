@@ -548,34 +548,43 @@ func TestReplicaFailedTakeoverStartsTheWaitAfresh(t *testing.T) {
 	}
 }
 
-// ER §3.4: a takeover that keeps failing does not stay first in line. Its retry time outlasts the
-// passes that wait for the fresh sight, so the owner's other operation is tried ahead of it.
+// ER §3.4: a takeover that keeps failing holds back no other. It is tried after those that have
+// not failed, and not while a lapsed owner is still being waited out, whose wait each failure
+// would start afresh.
 func TestReplicaFailingTakeoverDoesNotHoldBackTheNext(t *testing.T) {
 	t.Parallel()
-	xe := newExecEnv(t)
-	logs := &logLines{}
-	b, _ := xe.lapsedOwner(t, time.Second, 0, options{logf: logs.add})
-	// An older operation of the same owner, on a machine that is not there: its takeover always fails.
-	broken := id.New(id.Operation)
-	if err := unguarded(xe.db, `INSERT INTO operation (id, kind, state, epoch, owner, owner_gen, owner_epoch,
-		created_at, plan, machine, cluster) SELECT $1, kind, state, epoch, owner, owner_gen, owner_epoch,
-		created_at - interval '1 hour', $2, $3, $4 FROM operation WHERE plan = $5`,
-		broken, id.New(id.Plan), id.New(id.Machine), id.New(id.Cluster), xe.pid); err != nil {
-		t.Fatal(err)
-	}
-	b.d.timers.Lease = 10 * time.Millisecond // the retry delay, over long before the fresh sight is due
-	st := &executorState{retry: map[string]time.Time{}, ended: map[string]bool{}}
-	taken := func() bool {
-		return count(t, xe.db, `SELECT count(*) FROM operation WHERE plan = $1 AND owner = $2`, xe.pid, b.d.owner.ID) == 1
-	}
-	for deadline := time.Now().Add(20 * time.Second); !taken(); time.Sleep(50 * time.Millisecond) {
-		if time.Now().After(deadline) {
-			t.Fatalf("the operation behind the failing one was never taken: %q", logs.all())
-		}
-		b.executorPass(t.Context(), st)
-	}
-	if !slices.ContainsFunc(logs.all(), func(l string) bool { return strings.HasPrefix(l, "takeover of "+broken+": ") }) {
-		t.Fatalf("no line names the failed takeover: %q", logs.all())
+	for name, unregistered := range map[string]bool{"of the same owner": false, "of an owner with no registration": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			xe := newExecEnv(t)
+			logs := &logLines{}
+			b, owner := xe.lapsedOwner(t, time.Second, 0, options{logf: logs.add})
+			if unregistered {
+				owner = "gone" // due at once, with nothing to wait for
+			}
+			// An older operation on a machine that is not there: its takeover always fails.
+			broken := id.New(id.Operation)
+			if err := unguarded(xe.db, `INSERT INTO operation (id, kind, state, epoch, owner, owner_gen, owner_epoch,
+				created_at, plan, machine, cluster) SELECT $1, kind, state, epoch, $6, owner_gen, owner_epoch,
+				created_at - interval '1 hour', $2, $3, $4 FROM operation WHERE plan = $5`,
+				broken, id.New(id.Plan), id.New(id.Machine), id.New(id.Cluster), xe.pid, owner); err != nil {
+				t.Fatal(err)
+			}
+			b.d.timers.Lease = 10 * time.Millisecond // the retry delay, over long before the fresh sight is due
+			st := &executorState{retry: map[string]time.Time{}, ended: map[string]bool{}}
+			taken := func() bool {
+				return count(t, xe.db, `SELECT count(*) FROM operation WHERE plan = $1 AND owner = $2`, xe.pid, b.d.owner.ID) == 1
+			}
+			for deadline := time.Now().Add(20 * time.Second); !taken(); time.Sleep(50 * time.Millisecond) {
+				if time.Now().After(deadline) {
+					t.Fatalf("the operation behind the failing one was never taken: %q", logs.all())
+				}
+				b.executorPass(t.Context(), st)
+			}
+			if !slices.ContainsFunc(logs.all(), func(l string) bool { return strings.HasPrefix(l, "takeover of "+broken+": ") }) {
+				t.Fatalf("no line names the failed takeover: %q", logs.all())
+			}
+		})
 	}
 }
 

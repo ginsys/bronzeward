@@ -5337,6 +5337,10 @@ condition. Beyond it, readiness does not test OpenBao,
 the OIDC issuer or a Talos node, and it does not show that an executor loop is
 advancing.
 
+Once the server is told to stop, `/readyz` answers `503` while the API listener
+drains, and `/livez` still answers `204`. A health listener that fails ends the
+server with its error.
+
 Required verification: with the database unreachable, `/livez` answers `204`
 and `/readyz` `503`; with a schema the binary does not serve, `/readyz` answers
 `503`; where the binary signs in, `/readyz` answers `503` while one identity

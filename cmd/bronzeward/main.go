@@ -237,27 +237,34 @@ func serveContext(ctx context.Context, args []string, out io.Writer) error {
 	srv := server.NewHTTP(ln.Addr().String(), server.New(handler))
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
+	var probesErr chan error // stays nil, and never ready, without a health listener
 	if healthLn != nil {
 		// Ready once every pod sign-in has succeeded once, while the database answers with a schema this
-		// binary serves. It closes after the API server has shut down.
-		probes := server.NewHTTP(healthLn.Addr().String(), server.Health(func(ctx context.Context) error {
+		// binary serves, and until serve is told to stop. It closes after the API server has shut down.
+		probes := server.NewHTTP(healthLn.Addr().String(), server.Health(func(probe context.Context) error {
+			if ctx.Err() != nil {
+				return errors.New("the server is stopping")
+			}
 			for _, k := range keep {
 				if k.signIn != nil && !k.signIn.SignedIn() {
 					return errors.New("an identity has not signed in")
 				}
 			}
-			return migrate.Check(ctx, db, program.Migrations)
+			return migrate.Check(probe, db, program.Migrations)
 		}))
 		defer probes.Close()
+		probesErr = make(chan error, 1)
 		go func() {
 			if err := probes.Serve(healthLn); !errors.Is(err, http.ErrServerClosed) {
-				log.Printf("health listener: %v", err)
+				probesErr <- fmt.Errorf("health listener: %w", err)
 			}
 		}()
 	}
+	var failed error
 	select {
 	case err := <-errc:
 		return err
+	case failed = <-probesErr:
 	case <-ctx.Done():
 		// The database closes only after the send in flight has its response (persistence-api §11 rule 10).
 		err := stopServing(srv.Shutdown, handler.Wait, cfg.Execution.MaxTransportDeadline+stopGrace, log.Printf)
@@ -266,6 +273,15 @@ func serveContext(ctx context.Context, args []string, out io.Writer) error {
 		}
 		return err
 	}
+	shut, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shut); err != nil {
+		return errors.Join(failed, err)
+	}
+	if err := <-errc; !errors.Is(err, http.ErrServerClosed) {
+		return errors.Join(failed, err)
+	}
+	return failed
 }
 
 // upkeep is what keeps one identity's token: run looks after it from the server's start until it

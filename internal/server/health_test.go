@@ -42,6 +42,12 @@ func TestHealth(t *testing.T) {
 	if left <= 0 || left > readyBound {
 		t.Errorf("%v left to answer, want at most %v", left, readyBound)
 	}
+	hangs := func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }
+	if got := ask(http.MethodGet, "/readyz", hangs); got != http.StatusServiceUnavailable {
+		t.Errorf("/readyz on a check that hangs: %d", got)
+	}
+	asked := func(context.Context) error { t.Error("/livez asked whether the server is ready"); return nil }
+	ask(http.MethodGet, "/livez", asked)
 	for _, c := range [][2]string{
 		{http.MethodPost, "/livez"}, {http.MethodPost, "/readyz"}, {http.MethodOptions, "*"},
 		{http.MethodGet, "/"}, {http.MethodGet, "/readyz/"}, {http.MethodGet, "//livez"}, {http.MethodGet, "/api/v1/server"},
