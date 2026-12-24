@@ -583,7 +583,7 @@ func TestNewStartsPublisher(t *testing.T) {
 	h := New(life, b.db, auth.NewVerifier(b.cfg, b.db, auth.Discover(b.cfg.OIDC)), b.cfg, testExecution(), nil,
 		&Publishers{Meta: b.held, Compiler: b.held}, &fakeExecutor{}, b.signer(), nil, 0, 0,
 		&config.Ingestion{Instance: "a", Heartbeat: 20 * time.Millisecond, Lease: time.Minute}, epoch, false, nil)
-	defer stopping(h.(*API), stop)
+	defer stopping(h, stop)
 	op := b.queuePublish(1)
 	if state, _, _ := b.ended(op); state != "succeeded" {
 		t.Fatalf("operation %s", state)

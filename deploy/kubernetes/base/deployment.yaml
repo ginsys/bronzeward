@@ -22,7 +22,7 @@ spec:
       serviceAccountName: bronzeward
       automountServiceAccountToken: false
       # Above execution.maxTransportDeadline (5m), the longest a send to a machine may take: keep it
-      # above yours.
+      # at least 30 s above yours.
       terminationGracePeriodSeconds: 330
       securityContext:
         runAsNonRoot: true

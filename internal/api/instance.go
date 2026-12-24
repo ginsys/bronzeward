@@ -31,14 +31,13 @@ type lapsedOperation struct {
 const leaseMicros = `(extract(epoch FROM lease) * 1000000)::bigint`
 
 // startRegistration registers this process and then renews the registration every heartbeat until
-// life ends, each try abandoned after one heartbeat. The channel it answers is closed once the
+// ctx ends, each try abandoned after one heartbeat. The channel it answers is closed once the
 // registration exists.
-func (a *API) startRegistration() <-chan struct{} {
+func (a *API) startRegistration(ctx context.Context) <-chan struct{} {
 	registered := make(chan struct{})
 	a.d.runs.Add(1)
 	go func() {
 		defer a.d.runs.Done()
-		ctx := a.d.life
 		t := time.NewTicker(a.d.timers.Heartbeat)
 		defer t.Stop()
 		for exists := false; ; {

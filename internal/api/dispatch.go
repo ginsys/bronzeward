@@ -318,16 +318,25 @@ func (a *API) recordUseTimeCheck(ctx context.Context, machine string, entry map[
 // node accepted, takes the completion observation. An attempt that is refused sent nothing, and
 // its refusal is recorded and settled by the attempt itself.
 func (a *API) attemptAndSend(ctx context.Context, operation string, gen int64, machine, plan string, u useTime) error {
-	at, err := a.recordAttempt(ctx, operation, gen)
+	// A stopping server starts no send. A recorded attempt is a send in flight, so neither its record
+	// nor the send ends with ctx (persistence-api.md §11 rule 10).
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	rctx, done := outliving(ctx, time.Time{}, recordGrace)
+	at, err := a.recordAttempt(rctx, operation, gen)
+	done()
 	if err != nil {
 		return err
 	}
 	seam.At("dispatch-attempted") // the attempt recorded, nothing sent
-	sctx, cancel := context.WithDeadline(ctx, at.Deadline)
+	record, done := outliving(ctx, at.Deadline.Add(recordGrace), 0)
+	defer done()
+	sctx, cancel := context.WithDeadline(record, at.Deadline)
 	resp := a.send(sctx, u.cert, at, u.artifact)
 	cancel()
 	seam.At("dispatch-sent") // the request made, no response recorded
-	return a.respond(ctx, at.Attempt, operation, gen, machine, plan, resp)
+	return a.respond(ctx, record, at.Attempt, operation, gen, machine, plan, resp)
 }
 
 // respond records the attempt's response. The response is held only in this process, so a lost
@@ -337,17 +346,24 @@ func (a *API) attemptAndSend(ctx context.Context, operation string, gen int64, m
 // operation stays with its new owner. A retry that finds the response already recorded met a COMMIT
 // that succeeded after its reply was lost: the loop carries the operation on from its recorded
 // state. Any other failure leaves the operation sending until a takeover moves it to unresolved
-// (§3.4): an admin's, or another instance's once this one's registration is lapsed.
-func (a *API) respond(ctx context.Context, attempt, operation string, gen int64, machine, plan string, resp talos.Response) error {
-	r, err := a.recordResponse(ctx, attempt, resp)
+// (§3.4): an admin's, or another instance's once this one's registration is lapsed. record is the
+// context the response is written under, which outlives ctx; once ctx has ended the retry waits no
+// longer than stoppingRetry and no completion observation is taken (persistence-api.md §11 rule 10).
+func (a *API) respond(ctx, record context.Context, attempt, operation string, gen int64, machine, plan string, resp talos.Response) error {
+	r, err := a.recordResponse(record, attempt, resp)
 	for err != nil && connLost(err) {
-		a.o.logf("operation %s: response of attempt %s not recorded: %v; retried after %s", operation, attempt, err, a.d.timers.Lease)
-		select {
-		case <-ctx.Done():
-			return err
-		case <-time.After(a.d.timers.Lease):
+		ended, wait := ctx.Done(), a.d.timers.Lease
+		if ctx.Err() != nil {
+			ended, wait = nil, min(wait, stoppingRetry)
 		}
-		r, err = a.recordResponse(ctx, attempt, resp)
+		a.o.logf("operation %s: response of attempt %s not recorded: %v; retried after %s", operation, attempt, err, wait)
+		select {
+		case <-record.Done():
+			return err
+		case <-ended: // retried at once
+		case <-time.After(wait):
+		}
+		r, err = a.recordResponse(record, attempt, resp)
 		var ref *outcomeRefused
 		if errors.As(err, &ref) && ref.Cause == alreadyResponded {
 			seam.At("dispatch-responded")
@@ -358,7 +374,7 @@ func (a *API) respond(ctx context.Context, attempt, operation string, gen int64,
 		return err
 	}
 	seam.At("dispatch-responded") // the response recorded, no completion observation
-	if r.State != "verifying" {
+	if r.State != "verifying" || ctx.Err() != nil {
 		return nil
 	}
 	return a.verify(ctx, operation, gen, machine, plan, "completion")

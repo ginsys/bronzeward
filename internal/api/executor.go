@@ -34,21 +34,26 @@ type executorState struct {
 
 // startExecutor registers this process and starts its executor loop, which makes its first pass
 // once the registration exists and runs until life ends; a process with no executor, or no
-// controller identity, has neither.
+// controller identity, has neither. The registration renews until life has ended and the loop has
+// returned, so that no other server takes over an operation whose send is still in flight
+// (persistence-api.md §11 rule 10).
 func (a *API) startExecutor() {
 	if a.d.exe == nil || a.d.owner.ID == "" {
 		return
 	}
-	registered := a.startRegistration()
+	renewing, stop := context.WithCancel(context.WithoutCancel(a.d.life))
+	registered := a.startRegistration(renewing)
 	a.registered = registered
 	a.d.runs.Add(1)
 	go func() {
 		defer a.d.runs.Done()
+		defer stop()
 		select {
 		case <-registered:
 			a.executorLoop(a.d.life)
 		case <-a.d.life.Done():
 		}
+		<-a.d.life.Done() // a loop ended by a superseded epoch leaves the process renewing
 	}()
 }
 

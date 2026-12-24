@@ -133,7 +133,7 @@ func openProgram(ctx context.Context, dsn string) (*sql.DB, migrate.Program, err
 const signInRetry = 5 * time.Second
 
 func serve(args []string) error {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signalContext()
 	defer stop()
 	return serveContext(ctx, args, os.Stdout)
 }
@@ -224,22 +224,20 @@ func serveContext(ctx context.Context, args []string, out io.Writer) error {
 	verifier := auth.NewVerifier(cfg.Auth, db, auth.Discover(cfg.Auth.OIDC))
 	// The ingest runners and the publish worker stop with the signal; a claim or job left held
 	// lapses with its lease.
-	srv := server.NewHTTP(ln.Addr().String(), server.New(api.New(ctx, db, verifier, cfg.Auth, cfg.Execution, ing, pub, exe, sg, pr, cfg.Talos.MaxCertLifetime, cfg.Handouts.MaxLifetime, cfg.Ingestion, epoch, *recovery, onEntry)))
+	handler := api.New(ctx, db, verifier, cfg.Auth, cfg.Execution, ing, pub, exe, sg, pr, cfg.Talos.MaxCertLifetime, cfg.Handouts.MaxLifetime, cfg.Ingestion, epoch, *recovery, onEntry)
+	srv := server.NewHTTP(ln.Addr().String(), server.New(handler))
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
 	select {
 	case err := <-errc:
 		return err
 	case <-ctx.Done():
-		shut, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if err := srv.Shutdown(shut); err != nil {
-			return err
+		// The database closes only after the send in flight has its response (persistence-api §11 rule 10).
+		err := stopServing(srv.Shutdown, handler.Wait, cfg.Execution.MaxTransportDeadline+stopGrace, log.Printf)
+		if served := <-errc; err == nil && !errors.Is(served, http.ErrServerClosed) {
+			err = served
 		}
-		if err := <-errc; !errors.Is(err, http.ErrServerClosed) {
-			return err
-		}
-		return nil
+		return err
 	}
 }
 

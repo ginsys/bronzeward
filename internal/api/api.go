@@ -235,7 +235,7 @@ func requestOf(r *http.Request) *request { return r.Context().Value(ctxKey{}).(*
 // start at the normal restart that entry allows (execution-recovery.md §7.2). onEntry runs once a
 // recovery start's entry has committed, after it owns under the new epoch.
 func New(life context.Context, db *sql.DB, a Authenticator, cfg config.Auth, ex config.Execution, ing Ingester, pub *Publishers,
-	exe Executor, sg Signer, pr Presence, maxCert, handoutMax time.Duration, ic *config.Ingestion, epoch string, recovery bool, onEntry func()) http.Handler {
+	exe Executor, sg Signer, pr Presence, maxCert, handoutMax time.Duration, ic *config.Ingestion, epoch string, recovery bool, onEntry func()) *API {
 	d := deps{ing: ing, exe: exe, sg: sg, presence: pr, maxCert: maxCert, handoutMax: handoutMax, life: life, exec: ex, preEntry: new(atomic.Bool), recoveryStart: recovery, start: epoch,
 		onEntry: onEntry, entry: new(entryState)}
 	d.preEntry.Store(recovery)
