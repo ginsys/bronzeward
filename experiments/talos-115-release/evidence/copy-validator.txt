@@ -25,7 +25,7 @@ tight-container-depends-twice v1.15.0 refused: 1 error occurred: * ContainerConf
 tight-container-depends-twice copied-v1.14.9 accepted
 tight-container-volume-undeclared v1.15.0 refused: 1 error occurred: * container "web": mounts[0]: no UserVolumeConfig, ExistingVolumeConfig, ExternalVolumeConfig or InlineDataVolumeConfig declares volume "nowhere"
 tight-container-volume-undeclared copied-v1.14.9 accepted
-tight-kubelet-reserved-root v1.15.0 refused: 1 error occurred: * kubelet enforces the "systemReserved.memory" reservation on the Talos-managed cgroup "/taloscontainers" through "enforceNodeAllocatable" "system-reserved": use "system-reserved-compressible" or a cgroup outside 
+tight-kubelet-reserved-root v1.15.0 refused: 1 error occurred: * kubelet enforces the "systemReserved.memory" reservation on the Talos-managed cgroup "/taloscontainers" through "enforceNodeAllocatable" "system-reserved": use "system-reserved-compressible" or a cgroup outside
 tight-kubelet-reserved-root copied-v1.14.9 accepted
 tight-service-mount-nested v1.15.0 refused: 1 error occurred: * ExtensionServiceConfig/demo: extension mount path "/etc/a/b" is under "/etc/a" for extension "demo"
 tight-service-mount-nested copied-v1.14.9 accepted
