@@ -25,8 +25,8 @@ database rebuild. All are added with this record.
 
 ## What ran
 
-The lab's scripts are not kept. What was set up, which commands were run and how long a step waited are this
-record's own account of them; the [evidence files](evidence/20261224-kube-shape-rehearsal/) keep what came out.
+The [evidence files](evidence/20261224-kube-shape-rehearsal/) keep what came out, and
+[`scripts/`](evidence/20261224-kube-shape-rehearsal/scripts/) what was run ([in this order](#the-scripts-and-their-order)).
 
 - One Talos 1.14.7 cluster in Docker: one control plane, one worker, Kubernetes 1.36.2, Cilium 1.20.5 with its
   gateway controller, Gateway API 1.6.3, Flux 2.10.2, Flux Operator 0.65.0.
@@ -49,6 +49,35 @@ record's own account of them; the [evidence files](evidence/20261224-kube-shape-
   was a `userpass` user with the policies `default` and `bw-setup-rights`, the second loaded from
   [`operator-rights.hcl`](../../../deploy/kubernetes/options/openbao-setup/operator-rights.hcl), and the root
   token had been revoked.
+
+## The scripts and their order
+
+The [scripts](evidence/20261224-kube-shape-rehearsal/scripts/) are kept as run, except for the paths and labels:
+machine paths became `LAB_DIR` and `REPO`, the lab's names read `rehearsal`, labels of the work plan left the
+comments, and the identity provider's two database passwords read as the synthetic password of its people. Each is
+as it last ran; `p2.sh`, `p3a.sh`, `idp.sh`, `fetch.sh` and `collect.sh` changed between the two clusters. The
+copies were not run again after these changes, and they are not a maintained tool.
+
+They need Linux with Docker, the subnet `10.73.0.0/24` and the loopback port 19222 free, more than 12 GiB of
+available memory (the cluster takes 2 GiB and 8 GiB), 15 GB of free disk and a 5-minute load under 20, which
+`up.sh` checks. `REPO` is a checkout of this repository with the tag `v0.1.0-alpha.1` and its `mise` tools,
+`LAB_DIR` an empty directory. They call `kubectl`, `helm`, `jq`, `curl`, `openssl`, `git`, `python3`, `node`, `gh`,
+`cosign`, `certutil` and Google Chrome.
+
+1. `fetch.sh`, `get-ctl.sh`: the pinned downloads, and the released command-line client, verified.
+2. `up.sh`, which calls `idp.sh`: the cluster, its operators, Cilium, the certificates and Zitadel.
+3. `p1a.sh`, `p1b.sh`: PostgreSQL and OpenBao, then the install and `setup.sh`.
+4. First cluster: `p1c.sh` (controls of the install), `p2.sh` and `p2b.sh` (route), `chrome.sh` (left running),
+   `p3a.sh` (client contexts), `p3c.sh` (first admin), `p3d.sh` (audience), `p3b-backup.sh` and `p3b-restore.sh`.
+   The device approvals, the console sign-in and its screenshot were driven by hand with `ctl.sh`, `signin.sh` and
+   `cdp.mjs`.
+5. Second cluster: `p2.sh setup`, `ca-check.sh`, `chrome.sh`, `p3a.sh`; `signin-a.sh` and `signin-a-log.sh` (token
+   lifetime); `signin-b.sh`, `grant-console.sh`, `grant-fill.sh` and `grant-after.sh` (no groups action);
+   `barman.sh` (object store).
+6. `collect.sh`, then `down.sh`: the evidence is read out, then the lab is removed.
+
+`env.sh` holds the names and addresses; `device.sh`, `idp-api.sh`, `aud.py`, `openbao.yaml` and `patch.yaml` are
+what the others call or apply.
 
 ## Controls
 
@@ -108,7 +137,7 @@ Bronzeward at its default `maxTokenLifetime` of 15 minutes:
 - `bronzewardctl login --device` reported success, and the next call answered `401 No valid credential
   (unauthenticated)`, then "Not accepted … sign in again".
 - The console said "Not accepted by this installation. Sign in again."
-- With `oidc.maxTokenLifetime: 12h` the same command-line token was accepted.
+- With `oidc.maxTokenLifetime: 12h` the sign-in already there was accepted, with no new sign-in in the browser.
 - With the server back at 15 minutes the call was refused again, and the server's log named the cause:
   `unauthenticated: lifetime over 15m0s`.
 
@@ -158,8 +187,8 @@ a wrong API path in one script; and a browser step that failed on an element it 
 
 ## Limits
 
-- One run of each part, on throwaway clusters. The lab's scripts typed the commands, and a headless browser did
-  the sign-in.
+- One run of each part, on throwaway clusters. The lab's scripts typed the commands, on the first cluster partly a
+  person's hand, and a headless browser did the sign-in.
 - `kube-proxy` ran beside Cilium: deleting its configuration document did not turn it off, and it ran at another
   version (v1.37.1) than the cluster.
 - All private authorities. OpenBao and the identity provider with public certificates and a private database

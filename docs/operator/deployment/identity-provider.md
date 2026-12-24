@@ -6,9 +6,9 @@ provider of the fixtures now runs `v4.20.6`, pinned by digest as `ZITADEL_IMAGE`
 [`fixtures/versions.env`](../../../fixtures/versions.env), because upstream fixed security flaws
 in its login page after `v4.19.5`. The
 [live checks](../../design/research/20261022-zitadel-test-idp.md#outcomes) of `v4.19.5` are the
-evidence for every behaviour below. [The record of the move to `v4.20.6`](../../design/research/20261128-zitadel-pin-v4-20-6.md)
-says which of them were repeated there. Another release, or another provider, needs those checks
-repeated. This page sets no credential policy: the lifetimes are yours to choose, within the limits
+evidence for every behaviour below, except where a sentence names another release.
+[The record of the move to `v4.20.6`](../../design/research/20261128-zitadel-pin-v4-20-6.md) says which of them
+were repeated there. Another release, or another provider, needs those checks repeated. This page sets no credential policy: the lifetimes are yours to choose, within the limits
 stated.
 
 Host names are synthetic: the site is `https://bronzeward.example.com` and the issuer
@@ -22,7 +22,8 @@ From [client contracts §9.1](../../spec/client-contracts.md#91-identity-provide
 - JWT access tokens whose `aud` holds the server's `auth.oidc.audience`. They also need a `jti`,
   and a lifetime no longer than `auth.oidc.maxTokenLifetime` (15 minutes by default).
 - Where roles come from groups, a `groups` claim that is an array of strings. A token without the
-  claim gets roles from grants only. The server refuses a token whose groups claim is anything else.
+  claim, or with `null` there, gets roles from grants only. The server refuses a token with any other
+  groups claim.
 - Two public clients, one for the CLI and one for the web interface, each with the
   authorization-code grant, PKCE `S256` and no client secret. The CLI client also has the
   device-authorization grant (decision D4 (a)).
