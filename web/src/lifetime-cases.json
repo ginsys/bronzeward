@@ -1,0 +1,25 @@
+{
+  "about": "The sentence both clients show for a token that lives longer than the server accepts (client contracts §9.6), read by internal/client and web/src tests.",
+  "cases": [
+    {
+      "lives": 86400,
+      "max": 900,
+      "says": "Not accepted: this sign-in token lives 24 hours, and this server accepts at most 15 minutes. Have the identity provider's access-token lifetime shortened to 15 minutes or less, or have the server's auth.oidc.maxTokenLifetime raised."
+    },
+    {
+      "lives": 5400,
+      "max": 3600,
+      "says": "Not accepted: this sign-in token lives 1 hour 30 minutes, and this server accepts at most 1 hour. Have the identity provider's access-token lifetime shortened to 1 hour or less, or have the server's auth.oidc.maxTokenLifetime raised."
+    },
+    {
+      "lives": 901,
+      "max": 900,
+      "says": "Not accepted: this sign-in token lives 15 minutes 1 second, and this server accepts at most 15 minutes. Have the identity provider's access-token lifetime shortened to 15 minutes or less, or have the server's auth.oidc.maxTokenLifetime raised."
+    },
+    {
+      "lives": 120,
+      "max": 61,
+      "says": "Not accepted: this sign-in token lives 2 minutes, and this server accepts at most 1 minute 1 second. Have the identity provider's access-token lifetime shortened to 1 minute 1 second or less, or have the server's auth.oidc.maxTokenLifetime raised."
+    }
+  ]
+}

@@ -289,6 +289,10 @@ func (e *env) loginCmd(args []string) error {
 	if err != nil {
 		return err
 	}
+	notice, err := client.CheckSignIn(x, t, e.err, e.verboseOut())
+	if err != nil {
+		return err
+	}
 	who := "an unreadable token"
 	if c := client.ReadClaims(t.AccessToken); c != nil {
 		who = fmt.Sprintf("%s at %s (bronzewardctl's reading of the token), until %s", client.Printable(c.Subject), client.Printable(c.Issuer), c.ExpiresAt().UTC().Format("2006-01-02 15:04:05 MST"))
@@ -299,7 +303,9 @@ func (e *env) loginCmd(args []string) error {
 	} else if t.RefreshToken == "" {
 		msg += " The identity provider issued no refresh token, so sign in again when the access token expires."
 	}
-	_, err = fmt.Fprintln(e.out, msg)
+	if _, err = fmt.Fprintln(e.out, msg); err == nil && notice != "" {
+		_, err = fmt.Fprintln(e.err, notice)
+	}
 	return err
 }
 

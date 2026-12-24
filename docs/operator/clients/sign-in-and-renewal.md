@@ -94,15 +94,17 @@ you sign in again on purpose.
 
 ## Refusals you can meet, and what to do
 
-The server answers every token it does not accept with the same 401 and no reason. The clients
-therefore say only what they can read themselves, and label it.
+The server answers every token it does not accept with the same 401. It names one reason only, a
+token that lives longer than it accepts. For the others the clients say only what they can read
+themselves, and label it.
 
 | You see | What it establishes | What to do |
 |---|---|---|
 | Command line: "Your sign-in expired: sign in again." | The client read the token's own expiry, which has passed. | `bronzewardctl login`. |
 | Command line: "The token is from X; this context expects Y." | The token's issuer is not the one the context names. | Check the context's settings, or the server's. |
 | Command line: "The token is not issued for A; the identity provider needs an audience mapping." | The token's audience is not the one the context names. | Your administrator maps the audience at the identity provider. |
-| Command line: "The token lives longer than this server accepts; the identity provider's access-token lifetime must be shortened." | The token's lifetime is above the server's limit. | Your administrator shortens the lifetime at the identity provider. |
+| "Not accepted: this sign-in token lives 12 hours, and this server accepts at most 15 minutes. Have the identity provider's access-token lifetime shortened to 15 minutes or less, or have the server's auth.oidc.maxTokenLifetime raised." (with your own two values; `bronzewardctl login` says it at once) | The token's lifetime is above the server's limit. | Your administrator does one of the two. Signing in again gets the same answer. |
+| Command line, at `login`: "Whether the server accepts this sign-in could not be checked: ..." | You are signed in, and the server's one check got no usable answer. | Read the rest of the line, then run `bronzewardctl whoami`. |
 | Command line: "Not accepted by `<context>`: sign in again." Web: "Not accepted by this installation. Sign in again." | The server refused the token and the client read nothing wrong with it. | Sign in again. If it repeats, give your administrator the time and the message. |
 | "Your access was revoked or is denied by this installation; contact an admin." | The installation denies this identity. | Do not sign in again: it does not restore access. The command line clears its stored sign-in. Ask an admin. |
 | A line ending in `dependency-unavailable` (answer 503) | By the server's account, something it depends on did not answer: the identity provider, its database or a secret store. It says nothing about which. | Try again after a minute. If it stays, tell your administrator. |

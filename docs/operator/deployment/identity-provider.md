@@ -39,8 +39,10 @@ with ([`fixtures/dev-idp`](../../../fixtures/dev-idp)):
  "refreshTokenIdleExpiration": "600s", "refreshTokenExpiration": "3600s"}
 ```
 
-- `accessTokenLifetime` must not exceed `auth.oidc.maxTokenLifetime`. It also bounds how long the
-  server accepts a token after sign-out (see the consequences below).
+- `accessTokenLifetime` must not exceed `auth.oidc.maxTokenLifetime` (in the install package,
+  `oidc.maxTokenLifetime`). With a longer one the server refuses every sign-in, and both clients say
+  so at the first one, with the two values. It also bounds how long the server accepts a token after
+  sign-out (see the consequences below).
 - `refreshTokenExpiration` is the absolute limit on renewal, however active the session is. Keep it
   short. It is the only bound on a copied refresh token (consequence 1). #281 saw it enforced: at
   600 s, renewal every 60 s worked to t+550 s and was refused from t+610 s.

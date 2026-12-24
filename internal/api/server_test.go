@@ -135,6 +135,60 @@ func TestServerRecoveryStart(t *testing.T) {
 	wantProblem(t, e.do(r, call{method: "GET", path: prefix + "/server", token: e.robot}), http.StatusUnauthorized, "unauthenticated")
 }
 
+// Client contracts §9.6: the 401 of a token that passed the signature, issuer, audience and time
+// checks and lives too long names the maximum, also to a caller with no role; every other 401,
+// the same long lifetime included, names nothing.
+func TestOverLifetime401NamesTheMaximum(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	key, err := issuer.NewKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := issuer.New(e.iss.URL, "bronzeward", key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const member = "maxTokenLifetimeSeconds"
+	now := time.Now()
+	at := func(d time.Duration) int64 { return now.Add(d).Unix() }
+	for _, c := range []struct {
+		name   string
+		signer *issuer.Issuer
+		edit   func(map[string]any)
+		told   bool
+	}{
+		{"only the lifetime", e.iss, func(map[string]any) {}, true},
+		{"and no role", e.iss, func(m map[string]any) { m["sub"] = "h-nobody"; delete(m, "groups") }, true},
+		{"and another key", other, func(map[string]any) {}, false},
+		{"and another issuer", e.iss, func(m map[string]any) { m["iss"] = e.iss.URL + "/other" }, false},
+		{"and another audience", e.iss, func(m map[string]any) { m["aud"] = "other" }, false},
+		{"and expired", e.iss, func(m map[string]any) {
+			m["iat"], m["nbf"], m["exp"] = at(-24*time.Hour), at(-24*time.Hour), at(-2*time.Minute)
+		}, false},
+	} {
+		m := map[string]any{"iss": e.iss.URL, "aud": "bronzeward", "sub": "h-viewer", "groups": []string{"bw-viewers"},
+			"iat": at(0), "nbf": at(0), "exp": at(24 * time.Hour), "jti": issuer.JTI()}
+		c.edit(m)
+		tok, err := c.signer.Sign(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc := wantProblem(t, e.do(e.api, call{method: "GET", path: prefix + "/identity", token: tok}), http.StatusUnauthorized, "unauthenticated")
+		want := any(nil)
+		if c.told {
+			want = 900.0
+		}
+		if got := doc[member]; got != want {
+			t.Errorf("%s: %s is %v, want %v", c.name, member, got, want)
+		}
+	}
+	doc := wantProblem(t, e.do(e.api, call{method: "GET", path: prefix + "/identity", token: "not-a-token"}), http.StatusUnauthorized, "unauthenticated")
+	if got, ok := doc[member]; ok {
+		t.Errorf("no token: %s is %v", member, got)
+	}
+}
+
 // GET /server's refusals are any read's: a query, an invalid token, no role, a denied subject, a
 // revoked identity, an unreadable database.
 func TestServerRefusals(t *testing.T) {

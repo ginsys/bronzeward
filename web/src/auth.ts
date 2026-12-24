@@ -489,6 +489,30 @@ export function localReading(access: string, config: ClientConfig, now: number):
   return undefined;
 }
 
+// Whole seconds in words: "1 hour 30 minutes".
+function duration(seconds: number): string {
+  let rest = Math.trunc(seconds);
+  const parts: string[] = [];
+  for (const [size, name] of [[3600, "hour"], [60, "minute"], [1, "second"]] as const) {
+    const n = Math.floor(rest / size);
+    if (n === 0) continue;
+    rest -= n * size;
+    parts.push(`${n} ${name}${n === 1 ? "" : "s"}`);
+  }
+  return parts.join(" ");
+}
+
+// §9.6: a 401 that carries the server's maximum is the one cause it names. The sentence says it with
+// the token's own lifetime, as bronzewardctl does (lifetime-cases.json); undefined without either.
+export function tooLong(access: string, problem: Record<string, unknown> | undefined): string | undefined {
+  const max = problem?.["maxTokenLifetimeSeconds"];
+  const c = claims(access);
+  const [exp, iat] = [c?.["exp"], c?.["iat"]];
+  if (typeof max !== "number" || typeof exp !== "number" || typeof iat !== "number" || exp <= iat) return undefined;
+  const accepted = duration(max);
+  return `Not accepted: this sign-in token lives ${duration(exp - iat)}, and this server accepts at most ${accepted}. Have the identity provider's access-token lifetime shortened to ${accepted} or less, or have the server's auth.oidc.maxTokenLifetime raised.`;
+}
+
 // A JWT's claims, read without verification; undefined when it does not decode.
 export function claims(jwt: string): Record<string, unknown> | undefined {
   const part = jwt.split(".")[1];

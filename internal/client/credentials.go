@@ -509,8 +509,36 @@ func issuerClient(x *Context, verbose io.Writer) (*http.Client, error) {
 	return hc, nil
 }
 
+// lifetimeRefusal is what both clients say of a token that lives longer than the server accepts
+// (§9.6), from seconds; web/src/lifetime-cases.json holds the cases of both.
+func lifetimeRefusal(lives, max float64) string {
+	accepted := duration(max)
+	return fmt.Sprintf("Not accepted: this sign-in token lives %s, and this server accepts at most %s. Have the identity provider's access-token lifetime shortened to %s or less, or have the server's auth.oidc.maxTokenLifetime raised.",
+		duration(lives), accepted, accepted)
+}
+
+// duration is whole seconds in words: "1 hour 30 minutes".
+func duration(seconds float64) string {
+	var parts []string
+	rest := int64(seconds)
+	for _, u := range []struct {
+		seconds int64
+		name    string
+	}{{3600, "hour"}, {60, "minute"}, {1, "second"}} {
+		if n := rest / u.seconds; n > 0 {
+			rest %= u.seconds
+			if n > 1 {
+				parts = append(parts, fmt.Sprintf("%d %ss", n, u.name))
+			} else {
+				parts = append(parts, "1 "+u.name)
+			}
+		}
+	}
+	return strings.Join(parts, " ")
+}
+
 // reading is the client's own reading of an access token the server answered 401 to (§9.6),
-// labelled as such; the server's 401 carries no reason.
+// labelled as such; the server's 401 carries no reason but the lifetime (signedIn).
 func (c *Client) reading() string {
 	x, t := c.Context, ReadClaims(c.token)
 	say := func(s string) string {
@@ -525,23 +553,28 @@ func (c *Client) reading() string {
 	case x.OIDC.Audience != "" && !slices.Contains(t.Audience, x.OIDC.Audience):
 		return say(fmt.Sprintf("The token is not issued for %s; the identity provider needs an audience mapping.", x.OIDC.Audience))
 	case x.MaxTokenLifetimeSeconds > 0 && t.Expiry-t.IssuedAt > float64(x.MaxTokenLifetimeSeconds):
-		return say("The token lives longer than this server accepts; the identity provider's access-token lifetime must be shortened.")
+		return say(lifetimeRefusal(t.Expiry-t.IssuedAt, float64(x.MaxTokenLifetimeSeconds)))
 	case t.Nonce != nil || t.AtHash != nil || t.ID == "":
 		return say("The identity provider sent an ID token, or an access token without jti; the client or the provider's configuration is at fault.")
 	}
 	return say(fmt.Sprintf("Not accepted by %s: sign in again.", x.Where()))
 }
 
-// signedIn completes a refusal of a sign-in (§8.2, §9.6): a 401 with the client's own reading,
-// and an identity-revoked answer by clearing the stored sign-in, which is not replaced: signing in
-// again cannot restore access the installation revoked.
+// signedIn completes a refusal of a sign-in (§8.2, §9.6): a 401 with the cause the server named,
+// else with the client's own reading, and an identity-revoked answer by clearing the stored
+// sign-in, which is not replaced: signing in again cannot restore access the installation revoked.
 func (c *Client) signedIn(p *Problem) {
 	if c.signIn == nil {
 		return
 	}
 	switch {
 	case p.Status == http.StatusUnauthorized:
-		p.Reading = c.reading()
+		max, named := p.Doc["maxTokenLifetimeSeconds"].(float64)
+		if t := ReadClaims(c.token); named && t != nil && t.Expiry > t.IssuedAt {
+			p.Reading = lifetimeRefusal(t.Expiry-t.IssuedAt, max)
+		} else {
+			p.Reading = c.reading()
+		}
 	case p.Code() == "identity-revoked" && c.signIn.store.none == "":
 		// Only the refused identity's sign-in is cleared: another process may have stored a new
 		// sign-in, for another subject or issuer, while this request was in flight.

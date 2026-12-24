@@ -435,7 +435,10 @@ func staleToken(q *request) *refusal {
 }
 
 func authRefusal(err error) *refusal {
+	var long *auth.LifetimeError
 	switch {
+	case errors.As(err, &long):
+		return refuse(http.StatusUnauthorized, "unauthenticated", "").with("maxTokenLifetimeSeconds", long.Max.Seconds())
 	case errors.Is(err, auth.ErrIdentityRevoked):
 		return refuse(http.StatusForbidden, "identity-revoked", "")
 	case errors.Is(err, auth.ErrUnavailable):

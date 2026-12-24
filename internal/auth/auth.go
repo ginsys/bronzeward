@@ -162,6 +162,17 @@ var (
 	ErrUnavailable = errors.New("authentication unavailable")
 )
 
+// LifetimeError is the one cause of ErrUnauthenticated the API names to its caller (client
+// contracts §9.6): a token that passed the signature, issuer, audience and time checks and lives
+// longer than Max.
+type LifetimeError struct{ Max time.Duration }
+
+func (e *LifetimeError) Error() string {
+	return fmt.Sprintf("%v: lifetime over %s", ErrUnauthenticated, e.Max)
+}
+
+func (e *LifetimeError) Unwrap() error { return ErrUnauthenticated }
+
 // KeySet verifies a JWS against the issuer's published keys; *oidc.RemoteKeySet is one.
 type KeySet interface {
 	VerifySignature(ctx context.Context, jwt string) ([]byte, error)
@@ -217,7 +228,8 @@ func NewVerifier(a config.Auth, db *sql.DB, keys KeySet) *Verifier {
 }
 
 // Authenticate verifies an Authorization header value. The wrapped reason is for logs, never
-// for the client. It never writes: a human's principal row is the API's to create (§10).
+// for the client, except a *LifetimeError's maximum. It never writes: a human's principal row is
+// the API's to create (§10).
 func (v *Verifier) Authenticate(ctx context.Context, authorization string) (Principal, error) {
 	scheme, raw, ok := strings.Cut(authorization, " ")
 	if !ok || !strings.EqualFold(scheme, "Bearer") || raw == "" || strings.ContainsAny(raw, " \t\r\n") {
@@ -263,7 +275,7 @@ func (v *Verifier) human(ctx context.Context, raw string) (Principal, error) {
 	case c.Subject == "":
 		return Principal{}, fmt.Errorf("%w: no sub", ErrUnauthenticated)
 	case c.Expiry.Time().Sub(c.IssuedAt.Time()) > v.oidc.MaxTokenLifetime:
-		return Principal{}, fmt.Errorf("%w: lifetime over %s", ErrUnauthenticated, v.oidc.MaxTokenLifetime)
+		return Principal{}, &LifetimeError{Max: v.oidc.MaxTokenLifetime}
 	case idToken(payload):
 		return Principal{}, fmt.Errorf("%w: an ID token: it carries nonce or at_hash", ErrUnauthenticated)
 	case c.ID == "":

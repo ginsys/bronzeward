@@ -4151,6 +4151,7 @@ API revisions:
 | 48 | The document kinds a cluster's machines set (§3.2.5): `GET /clusters/{id}/document-kinds`, for any role on the cluster, answers `kinds` and `legacy` from what each machine's newest import base recorded when it was written (a new `document_kinds` column, written by the import and by thinning), names only. A client of an earlier revision is unaffected, and a client that reads it first reads `apiRevision`: an earlier server answers `404` for the route. No client minimum moves |
 | 49 | A release equal in content to the `Applied` one (§9.3, choice §17.87): a machine's `pendingConvergence` is `false` where its `Desired` release's artifact differs in bytes from the `Applied` one and publication recorded that it equals it in content, and the machine gains `contentEqual`, `true` for exactly that case. A client of an earlier revision reads such a machine as not pending and does not read `contentEqual`; no client minimum moves |
 | 50 | Choosing the identity to revoke (§9.2, choice §17.88, [ginsys/bronzeward#1397](https://github.com/ginsys/bronzeward/issues/1397)): `GET /identities`, every identity Bronzeward has a row for, paged, for an `admin` who is a person. A client of an earlier revision is unaffected; the web client asks it only of a server that serves it, so no client minimum moves |
+| 51 | A token that lives too long says so (client contracts §9.6, [ginsys/bronzeward#1652](https://github.com/ginsys/bronzeward/issues/1652)): the `401 unauthenticated` of a token that passed the signature, issuer, audience and time checks and whose lifetime is over the maximum gains `maxTokenLifetimeSeconds`, that maximum, also for a caller with no role. A client of an earlier revision ignores the member; no client minimum moves |
 
 ### 9.2 Resources and routes
 
@@ -5275,7 +5276,7 @@ counter, not the ETag token, so the token is not named.
 | Status | Code | When |
 | --- | --- | --- |
 | 400 | `invalid-request`, `cursor-invalid` | malformed body (a Talos endpoint outside §3.3's grammar included), unknown field, a plan value out of range (§9.3), bad cursor |
-| 401 | `unauthenticated` | no credential, or one that fails §10's token checks (a revoked or denied subject is `403 identity-revoked`); with `WWW-Authenticate: Bearer error="invalid_token"` |
+| 401 | `unauthenticated` | no credential, or one that fails §10's token checks (a revoked or denied subject is `403 identity-revoked`); with `WWW-Authenticate: Bearer error="invalid_token"`. The one cause it names: a token that passed the signature, issuer, audience and time checks and lives longer than the server accepts carries `maxTokenLifetimeSeconds` (client contracts §9.6, API revision 51) |
 | 403 | `forbidden` | no qualifying role; the body names the roles that would qualify, and for a plan's cancellation by a `publisher` that did not create it, the plan; or a service with such a role lacks the permission the route or the supply needs, and the body names it in `permission`, or in `permissions` where any one of several would do (§10.3, §3.4) |
 | 403 | `identity-revoked` | the principal was revoked (§10.4) |
 | 404 | `not-found` | no such resource or route |

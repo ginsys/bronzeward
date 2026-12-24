@@ -127,10 +127,11 @@ func init() {
 		f.want(f.signedIn("--context", "human", "whoami"), 0, "Roles", "viewer",
 			"Token (bronzewardctl's reading)", "subject h-viewer, issuer "+f.iss.URL)
 		for defect, says := range map[string]string{
-			"expired":          "Your sign-in expired: sign in again.",
-			"wrong-issuer":     "The token is from " + f.iss.URL + "/other; this context expects " + f.iss.URL + ".",
-			"wrong-audience":   "The token is not issued for bronzeward; the identity provider needs an audience mapping.",
-			"over-lifetime":    "The token lives longer than this server accepts",
+			"expired":        "Your sign-in expired: sign in again.",
+			"wrong-issuer":   "The token is from " + f.iss.URL + "/other; this context expects " + f.iss.URL + ".",
+			"wrong-audience": "The token is not issued for bronzeward; the identity provider needs an audience mapping.",
+			// The server names this cause, so it is not the client's reading.
+			"over-lifetime":    "Not accepted: this sign-in token lives 24 hours, and this server accepts at most 15 minutes.",
 			"alg-none":         "Not accepted by human (" + in.URL + "): sign in again.",
 			"groups-not-array": "Not accepted by human (" + in.URL + "): sign in again.",
 			"id-token-nonce":   idToken,
@@ -139,7 +140,10 @@ func init() {
 		} {
 			f.store(f.humanFile(), f.mint("h-viewer", defect), "")
 			in.set(nil, nil)
-			f.want(f.signedIn("--context", "human", "whoami"), 1, "answered 401", "(unauthenticated)", reading+says)
+			if defect != "over-lifetime" {
+				says = reading + says
+			}
+			f.want(f.signedIn("--context", "human", "whoami"), 1, "answered 401", "(unauthenticated)", says)
 			if seen := in.requests(); len(seen) != 1 {
 				t.Errorf("%s: the injector saw %v, want GET /server once and no renewal", defect, seen)
 			}
