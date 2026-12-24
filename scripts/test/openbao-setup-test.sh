@@ -70,8 +70,7 @@ case "$*" in
   exit 1
   ;;
 *"${BW_ODD_AT:-no such call}"*)
-  # A failure that only quotes what OpenBao says of an absent thing.
-  echo "Code: 503. upstream unavailable: Namespace not found; No secret engine mount at its cache" >&2
+  printf '%s\n' "$BW_ODD" >&2
   exit 2
   ;;
 esac
@@ -386,7 +385,7 @@ exits "a dry run of an empty OpenBao says what it would make" 0 \
   "would create policy bw-compiler" "would create role bw-signer" "would write auth/kubernetes/config"
 rc=0
 as "$root" "" namespace lookup bronzeward >"$tmp/lookup.log" 2>&1 || rc=$?
-expect "and makes no namespace" says "$rc" "$tmp/lookup.log" "Namespace not found"
+expect "and makes no namespace" test "$rc $(cat "$tmp/lookup.log")" = "2 Namespace not found"
 is "and sends no write" "$(writes token-reader)" 0
 run "$reader" --dryrun
 exits "an unknown argument is refused" fail "unknown argument"
@@ -437,8 +436,17 @@ exits "a refused read stops a dry run" fail "could not read" "Code: 403"
 run "$no_read" ""
 exits "and a real run" fail "could not read" "Code: 403"
 is "which writes nothing" "$(writes token-no-read)" 0
-run "" "" "${login[@]}" -e BW_ODD_AT=sys/mounts/transit -e PATH=/shim:/usr/bin:/bin
-exits "a failure that only quotes an absent answer stops it" fail "could not read" "Code: 503"
+odd() { # <case> <the call> <its answer>: an answer that only looks absent
+  run "" "" "${login[@]}" -e "BW_ODD_AT=$2" -e "BW_ODD=$3" -e PATH=/shim:/usr/bin:/bin
+  exits "$1" fail "could not read"
+}
+odd "a failure that only quotes an absent answer stops it" sys/mounts/transit \
+  "Code: 503. upstream unavailable: Namespace not found; No secret engine mount at its cache"
+odd "an absent answer with more after it stops it" "read transit/keys/bw-baseline" \
+  $'No value found at transit/keys/bw-baseline\nCode: 503. upstream unavailable'
+odd "a second error beside the absent one stops it" sys/mounts/transit \
+  $'Code: 400. Errors:\n\n* No secret engine mount at transit/\n* storage unavailable'
+odd "another thing's absence stops it" "read transit/keys/bw-baseline" "No value found at transit/keys/other"
 
 # Rights on every path reach into a namespace; a nested one that does not exist yet.
 admin=$(token admin)
