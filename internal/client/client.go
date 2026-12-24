@@ -40,6 +40,7 @@ type Client struct {
 	hc      *http.Client
 	token   string
 	signIn  *signIn // an OIDC context's; nil for automation
+	status  int     // of the last answer onceAs read, whether or not it was a problem
 	service string  // the automation principal GET /identity served, once read
 	warned  map[string]bool
 	verbose io.Writer // -v output, nil for none: a renewal's requests to the identity provider report to it
@@ -393,6 +394,7 @@ func (c *Client) onceAs(ctx context.Context, method, path string, hc *http.Clien
 	}
 	defer r.Body.Close()
 	c.observe(route, r)
+	c.status = r.StatusCode
 	if r.StatusCode >= 300 && r.StatusCode < 400 {
 		return nil, false, c.Context.fail(fmt.Errorf("%s answered %s redirecting to \"%s\"; bronzewardctl follows no redirect, and nothing was resent",
 			route, printable(r.Status), quoted(r.Header.Get("Location"))))

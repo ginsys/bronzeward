@@ -10,10 +10,10 @@ fault: the token's defect
 expect:
   server: 401 unauthenticated
   client: one renewal attempt, refused; the read not repeated after it; no new authorization request
-  shown: 'the text "Not accepted by this installation. Sign in again."; for expired, wrong-issuer and wrong-audience, the browser''s own reading, labelled as such'
+  shown: 'the text "Not accepted by this installation. Sign in again."; for expired, wrong-issuer and wrong-audience, the browser''s own reading, labelled as such. For over-lifetime, instead, the token''s lifetime, the maximum the 401 names and the two settings (client contracts §9.6), with no reading and no instruction to sign in again'
   absent: [token in the harness log, retained artifacts or browser storage]
 runs:
   web:
-    check: web/e2e/auth/fixture.e2e.ts, mise run browser-auth; the readings in web/src/auth.test.ts, mise run web
+    check: web/e2e/auth/fixture.e2e.ts, mise run browser-auth; the readings in web/src/auth.test.ts and the lifetime sentence in web/src/lifetime.test.ts, mise run web
     browsers: [chrome, edge, firefox, firefox-esr, safari]
-    covers: every listed defect; over-lifetime has no reading until the client has read maxTokenLifetimeSeconds (client contracts §9.6)
+    covers: every listed defect; over-lifetime shows the cause the server names at the first sign-in, with no reading (client contracts §9.6)
