@@ -98,6 +98,7 @@ func TestRefused(t *testing.T) {
 		{map[string]any{"execution.maxTransportDeadline": "1.5h"}, "execution.maxTransportDeadline: want whole hours, minutes and seconds"},
 		{map[string]any{"execution.maxTransportDeadline": "0s"}, "execution.maxTransportDeadline: want whole hours, minutes and seconds"},
 		{map[string]any{"execution.maxTransportDeadline": "500ms"}, "execution.maxTransportDeadline: want whole hours, minutes and seconds"},
+		{map[string]any{"execution.maxTransportDeadline": "00h00m00s"}, "execution.maxTransportDeadline: want whole hours, minutes and seconds"},
 
 		// Half a pair, or a parameter the other choice owns.
 		{merge(inClusterDB, map[string]any{"database.backup.objectStore": "s"}), "database.backup: give both objectStore and schedule, or neither"},

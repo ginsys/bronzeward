@@ -206,9 +206,9 @@ Each directory also has its `kustomization.yaml`. In the repository this lives u
 `fixtures/openbao/policies`) into `install/resourceset.yaml`, runs `flux push artifact` with `--source`,
 `--revision` and `--reproducible` ([Flux OCI artifacts](https://fluxcd.io/flux/cheatsheets/oci-artifacts/)) and
 signs with cosign, keyless. The artifact and images are public on `ghcr.io/ginsys` (D4). Two builds of one commit
-with the same images give one digest, so a rerun of the run's failed jobs signs what the tag already holds (a
-rerun of every job stops at the release's existing Git tag), and a tag that holds anything else is refused, never
-moved. The release is published only after its artifact is signed.
+with the same images give one digest, so a rerun of the run's failed jobs pushes nothing where the tag already
+holds that digest, and then signs it (a rerun of every job stops at the release's existing Git tag). A tag that
+holds anything else is refused, never moved. The release is published only after its artifact is signed.
 
 **Signature.** The expected identity is the release workflow: `.github/workflows/release.yml` signs in its own job,
 and a real release runs from `main` only. A test (`internal/resourceset`) holds this block, the one of §5.1, the

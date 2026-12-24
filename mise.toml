@@ -16,9 +16,9 @@ kubeconform = "0.8.0"
 # mise run manifests: renders deploy/kubernetes/install/ as the operator's controller does. AGPL-3.0;
 # run as its own process by the tests, neither linked nor shipped.
 flux-operator = "0.65.0"
-# The deployment artifact of a release (scripts/release/artifact.sh). cosign is the version whose
-# library source-controller 1.10.3 verifies with; flux2 is the release the manifests are checked
-# against (deploy/kubernetes-versions.env).
+# The deployment artifact of a release (scripts/release/artifact.sh). source-controller 1.10.3
+# verifies with cosign's 3.1.4 library, and the cosign command line follows it within 3.1; flux2 is
+# the release the manifests are checked against (deploy/kubernetes-versions.env).
 cosign = "3.1.7"
 flux2 = "2.10.2"
 
