@@ -4,8 +4,9 @@ Specification of a general-purpose Kubernetes deployment of Bronzeward
 ([ginsys/bronzeward#1595](https://github.com/ginsys/bronzeward/issues/1595)): plain manifests in a Flux OCI
 artifact, deployed with parameters through a ResourceSet. It is a post-PoC design, not a PoC contract.
 
-**Status: accepted by the owner on 23 December 2026. Partly built:** the manifests of §3 and §6 and the
-ResourceSet of §5. On a throwaway cluster
+**Status: accepted by the owner on 23 December 2026. Partly built:** the manifests of §3 and §6, the
+ResourceSet of §5, and the release workflow's publish and sign step of §4, which no release has run yet. On a
+throwaway cluster
 ([ginsys/bronzeward#1617](https://github.com/ginsys/bronzeward/pull/1617),
 [ginsys/bronzeward#1624](https://github.com/ginsys/bronzeward/pull/1624)) the database, OpenBao with setup by
 hand and by the Job, the static seal, and Bronzeward with locally built images and without health probes were
@@ -198,11 +199,16 @@ Each directory also has its `kustomization.yaml`. In the repository this lives u
 (`v0.N.0-alpha.M`). One artifact per release, never a moving tag such as `latest`.
 
 **Build.** The release workflow sets the image digests, writes the release tag and the OpenBao policies (from
-`fixtures/openbao/policies`) into `install/resourceset.yaml`, runs `flux push artifact` with `--source` and
-`--revision` ([Flux OCI artifacts](https://fluxcd.io/flux/cheatsheets/oci-artifacts/)) and signs with cosign,
-keyless. The artifact and images are public on `ghcr.io/ginsys` (D4).
+`fixtures/openbao/policies`) into `install/resourceset.yaml`, runs `flux push artifact` with `--source`,
+`--revision` and `--reproducible` ([Flux OCI artifacts](https://fluxcd.io/flux/cheatsheets/oci-artifacts/)) and
+signs with cosign, keyless. The artifact and images are public on `ghcr.io/ginsys` (D4). Two builds of one commit
+with the same images give one digest, so a rerun signs what the tag already holds, and a tag that holds anything
+else is refused, never moved. The release is published only after its artifact is signed.
 
-**Signature.** The expected identity is the release workflow. The publishing follow-up records the exact value:
+**Signature.** The expected identity is the release workflow: `.github/workflows/release.yml` signs in its own job,
+and a real release runs from `main` only. A test (`internal/resourceset`) holds this block, the one of §5.1, the
+template's and the operator page's equal and matching that identity, and a release verifies its own signature with
+the page's patterns:
 
 ```yaml
 verify:
