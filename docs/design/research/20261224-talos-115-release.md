@@ -229,7 +229,7 @@ The dry runs left the node's configuration unchanged.
 | B15's label compile under contract v1.15: dry run, apply, read back, drift read after 60 s | accepted; equal each time; a planted change is reported |
 | The same 14 new kinds, 15 cases of new keys, both `filesystemType` values and both `volumeType` values from B15 | all accepted |
 | B15's compile with no kubelet image set | accepted. No Kubernetes version was sent, and which image the node runs for it was not observed |
-| The signer's certificate from the ECDSA authority of this cluster, for both kinds of first key | accepted; another cluster ID is refused |
+| The signer's certificate from the authority of this cluster, for both kinds of first key | accepted; another cluster ID is refused |
 | B14 compiling this node's configuration under contract v1.14 | refused (`contract-decode`): a v1.15 node's own documents are not v1.14 ones, so the contract must follow the node's minor ([compilation §10.2](../../spec/compilation.md#102-pinning-and-refusals)) |
 
 Two new kinds are for control plane machines only (`EtcdMemberConfig`,
@@ -270,9 +270,9 @@ What stays with named inputs, or does not depend on them:
 |---|---|
 | `internal/talos/signer`, `internal/api` | A certificate starts 360 s before it is signed, as the [beta measurement](20261126-talos-115-beta-first-tests.md) found without reading the cause. The cause: `secrets.NewAdminCertificateAndKey` now starts a certificate one minute early itself, on top of Bronzeward's 300 s; [persistence and API §3.4](../../spec/persistence-api.md) says 300 s. The end is unchanged. |
 | `internal/compile` | The rendered files and the encoder's output differ by quoting (§3.2). The library's default Kubernetes version is refused (§3.2). |
-| `internal/talos` | Four new node API services are not in the list of methods: content library, hypervisor, storage pool, storage. |
-| `internal/compile/secretgen` | Two new kinds redact and are not read; the test expects a v1.15 web schema asset. |
-| `internal/compile/decodegen` | Two registrations name their version by a constant that the test cannot resolve. The generated decode data is complete. |
+| `internal/talos` | New node API services are not in the list of methods, among them content library and hypervisor. |
+| `internal/compile/secretgen` | `KubeAuthorizerConfig` redacts and has a field the test does not fill; the test also expects a v1.15 web schema asset. |
+| `internal/compile/decodegen` | A content library registration names its version by a constant that the test cannot resolve. The generated decode data is complete. |
 
 Every other package passes.
 
@@ -290,8 +290,8 @@ refusals and no copy of the older validator.
 | Criterion (§1) | Found |
 |---|---|
 | (a) v1.14 output differs in content | **met**: `ContainerConfig` `args` and `entrypoint`, and `provisioning.maxSize` of five volume kinds, set in two layers (§3.6). Single documents differ in quoting only, which the content comparison of choice §16.47 reads as equal |
-| (b) a v1.14.9 node refuses output that passed the decode check | **met**: `tmpfs` (closed by the value table), and the inputs under (c) |
-| (c) v1.15.0 accepts for v1.14 what the node refuses, and no generated table expresses it | **met**: `provisioning.grow` on a whole-disk user volume, a condition in hand-written validation with no data to generate a table from; and, outside the planned table of §6.4, the selector names `system_disk` and `boot_disk`, the selector fields `disk.device_mapper_*`, `link.mac_vlan` and `link.vxlan`, the two content-library roles (`:writer` not tried) and the container ID range |
+| (b) a v1.14.9 node refuses output that passed the decode check | **met**: `tmpfs` (closed by the value table); `grow` (under (c)); and, outside the planned table of §6.4, the selector names `system_disk` and `boot_disk`, the selector fields `disk.device_mapper_*`, `link.mac_vlan` and `link.vxlan`, the content-library role (`:writer` not tried) and the container ID range |
+| (c) v1.15.0 accepts for v1.14 what the node refuses, and no generated table expresses it | **met** by `provisioning.grow` on a whole-disk user volume alone: a condition in hand-written validation with no data to generate a table from |
 | (d) v1.15.0 refuses for v1.14 an input that v1.14.9 and the node accept | **met**: the 14 inputs of §3.5, each accepted by v1.14.9's validator and by a dry run of the node |
 
 For (b) and (c), the two halves were measured apart: Bronzeward's compiler with the v1.15.0 library
@@ -347,15 +347,14 @@ it validates it ([`evidence/verdicts-offline.txt`](../../../experiments/talos-11
 Bronzeward loads a node's live configuration with that library (read from the code, not run), so
 after the move ingestion, the drift read and a first key taken from that configuration fail for a
 machine that holds one, although a v1.14.9 node accepts it. It is a refusal with an error and never a silent
-change, for inputs nobody writes on purpose.
+change, for inputs nobody writes on purpose. Such a machine cannot be repaired through Bronzeward
+either, because an apply needs a fresh read of its configuration; repair it before the move, or
+outside Bronzeward.
 
 **(a), compositions that are refused.** For a v1.14 cluster, two layers that set one of the seven
 keys of §3.6 with different results are refused (§6.5).
 
-One more case is Bronzeward's own: with no kubelet image set, the library's default Kubernetes
-version is 1.38.0, outside v1.14's window, and publication refuses.
-
-**(c), inputs that fail late.** `grow`, `system_disk`, `boot_disk`, the two selector field groups
+**(b) and (c), inputs that fail late.** `grow`, `system_disk`, `boot_disk`, the two selector field groups
 (`disk.device_mapper_*`; `link.mac_vlan` and `link.vxlan`), the content-library role tried and the
 container ID range pass publication for a v1.14 cluster and are refused at the apply (§6.6).
 
@@ -413,6 +412,13 @@ so the operation is `unresolved`; the exception is a message that names `* v1alp
 (`internal/talos/apply.go`; 3 of the 47 refusals in
 [`evidence/refusal-shapes.txt`](../../../experiments/talos-115-release/evidence/refusal-shapes.txt)).
 
+While such an apply is open, no other machine of that cluster can start one, and the same
+configuration can be sent again until its attempts are used up (`internal/api/commit.go`,
+`internal/api/settle.go`). So [ginsys/bronzeward#1653](https://github.com/ginsys/bronzeward/issues/1653) lands before the library
+move, so that a recognised refusal ends as `rejected` after the first answer and frees the cluster.
+This is an order of work, not a claim that it is solved today. How an operator clears such an
+operation was not examined.
+
 ## 7. What the later packages have to do
 
 The lists are [a comment on ginsys/bronzeward#1212](https://github.com/ginsys/bronzeward/issues/1212#issuecomment-8049102777), to settle in the build.
@@ -426,6 +432,9 @@ The lists are [a comment on ginsys/bronzeward#1212](https://github.com/ginsys/br
   function's cases by hand, and only the seven keys it names were patched in two layers: a byte
   size then a percentage on all five sizes, a percentage first and two byte sizes on one of them,
   and one pair of lists for the two container keys.
+- The walk takes a struct type that reads itself from text as one value, where the merge function
+  merges its fields. Its nine keys are the walk's classification; the seven results of §3.6 were
+  measured.
 - The list of differences is of functions and protobuf messages. A difference in a data table or a
   regular expression that no listed function changed with could be missing, and so could a
   difference this reading classed wrongly.

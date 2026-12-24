@@ -3976,7 +3976,10 @@ in place as
     inputs that v1.14.9 accepts, a node's dry run included, one of them only for
     a machine outside container mode. Two of those 14 can no longer be read
     from a node either, so ingestion, the drift read and a first key taken from
-    its configuration fail with an error for such a machine. The reasons: a renderer per minor brings
+    its configuration fail with an error for such a machine, which cannot be
+    repaired through Bronzeward either, since an apply needs a fresh read of
+    its configuration: it is repaired before the move or outside Bronzeward.
+    The reasons: a renderer per minor brings
     the plaintext boundary back between two programs, and what is known to
     differ is refused, at publication or by the node before it changes its
     configuration, so that nothing known changes silently.
@@ -3993,7 +3996,13 @@ in place as
     every onboarded configuration against the new library and the list; a
     cluster that holds one of the refused inputs publishes nothing until it is
     repaired; and the widened inputs that the table does not cover fail at the
-    apply, not at publication. A merge difference nobody has listed would give
+    apply, not at publication. While such an apply is open, no other machine
+    of that cluster can start one, and the same configuration can be sent
+    again until its attempts are used up, so [ginsys/bronzeward#1653](https://github.com/ginsys/bronzeward/issues/1653)
+    lands before the library move, for a recognised refusal to end as
+    `rejected` after the first answer and free the cluster; it is not solved
+    today, and how an operator clears such an operation was not examined.
+    A merge difference nobody has listed would give
     the next release another content. The plan's diff shows it before approval
     only where the diff is not withheld and the redacted texts differ: two values
     behind one redaction token compare equal (§6), so the diff can be empty, and
