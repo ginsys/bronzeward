@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Fixture tests for scripts/ci/two-releases.sh (ginsys/bronzeward#1598): a run of two releases must
+# fail on a previous release without a hook it needs, on a named test that did not pass and on a skip
+# outside the list.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=scripts/ci/two-releases.sh
+. "$here/../ci/two-releases.sh"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+pass=0
+fail=0
+
+expect() { # <name> <0 or 1> <text in its output> <command...>
+  local name=$1 want=$2 text=$3 rc=0 out
+  shift 3
+  out=$("$@" 2>&1) || rc=1
+  if [ "$rc" -eq "$want" ] && [[ $out == *"$text"* ]]; then
+    pass=$((pass + 1))
+  else
+    fail=$((fail + 1))
+    echo "FAIL $name: status $rc, want $want with '$text': $out" >&2
+  fi
+}
+
+log() { # <line>...: a go test -v log with these result lines
+  printf '%s\n' "$@" >"$work/log"
+}
+
+log '--- PASS: TestBuiltVersions (1.00s)' '--- SKIP: TestPackagedVersion (0.00s)' '    --- SKIP: TestLoginIdentityProvider/AUTH-01 (0.00s)' '--- PASS: TestOther (0.10s)'
+expect "the listed skips pass" 0 "passed: 2; skipped, as listed: TestPackagedVersion TestLoginIdentityProvider/AUTH-01" check_tests "$work/log" TestBuiltVersions
+expect "a named test that did not run" 1 "TestTwoReleases did not pass" check_tests "$work/log" TestTwoReleases
+log '--- SKIP: TestBuiltVersions (0.00s)'
+expect "a named test that skipped" 1 "TestBuiltVersions did not pass" check_tests "$work/log" TestBuiltVersions
+log '--- PASS: TestBuiltVersions (1.00s)' '    --- SKIP: TestLogin/keyring (0.00s)'
+expect "a skip outside the list" 1 "skipped and not in the list: TestLogin/keyring" check_tests "$work/log" TestBuiltVersions
+log '--- PASS: TestBuiltVersions (1.00s)' '--- SKIP: TestLoginIdentityProviderToo (0.00s)'
+expect "a name that only starts like a listed one" 1 "TestLoginIdentityProviderToo" check_tests "$work/log" TestBuiltVersions
+
+mkdir -p "$work/previous/internal"
+echo 'BW_TEST_PG_TEMPLATE' >"$work/previous/internal/x.go"
+export previous_ref=v0.1.0
+expect "a previous release with the hook" 0 "" needs "$work" BW_TEST_PG_TEMPLATE internal/x.go
+expect "a previous release without it" 1 "v0.1.0 has no BW_SERVE_DIR in internal/x.go" needs "$work" BW_SERVE_DIR internal/x.go
+expect "a previous release without the file" 1 "has no BW_SERVE_DIR in web/none.ts" needs "$work" BW_SERVE_DIR web/none.ts
+
+echo "two-releases-test: $pass passed, $fail failed"
+[ "$fail" -eq 0 ]

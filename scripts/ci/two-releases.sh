@@ -1,0 +1,67 @@
+# shellcheck shell=bash
+# Sourced by previous-release.sh and previous-release-web.sh, from the repository's root: the two
+# releases they run against each other (persistence-api.md §11 evidence 1 and 2,
+# ginsys/bronzeward#1598). The callers set -euo pipefail.
+
+# releases <work>: extracts the previous release into <work>/previous and HEAD, as the release after
+# it, into <work>/next, and sets previous_ref, previous_version and next_version. The previous
+# release is the highest release tag, and HEAD until there is one.
+# shellcheck disable=SC2034 # the callers read both versions
+releases() {
+	local tag
+	tag=$(scripts/release/previous-tag.sh)
+	previous_ref=${tag:-HEAD}
+	previous_version=${tag:-v0.0.0-previous.standin}
+	next_version=v0.0.0-next.standin
+	mkdir "$1/previous" "$1/next"
+	git archive "$previous_ref" | tar -x -C "$1/previous"
+	git archive HEAD | tar -x -C "$1/next"
+	echo "previous release: ${tag:-HEAD, as there is no release tag yet}"
+	scripts/ci/next-release.sh "$1/previous" "$1/next"
+}
+
+# needs <work> <text> <file>: the previous release has the hook a run needs. One without it would
+# test something else and pass.
+needs() {
+	grep -qF -- "$2" "$1/previous/$3" 2>/dev/null || {
+		echo "::error::$previous_ref has no $2 in $3" >&2
+		return 1
+	}
+}
+
+# build <tree> <version> <out>: the server, its interrupt build (also as <out>/interrupt/bronzeward)
+# and the command line of <tree>, all answering <version>.
+build() {
+	local api=github.com/ginsys/bronzeward/internal/api
+	mkdir -p "$3/interrupt"
+	(
+		cd "$1" || exit
+		go build -ldflags "-X $api.version=$2" -o "$3/bronzeward" ./cmd/bronzeward
+		go build -tags fixtureinterrupt -ldflags "-X $api.version=$2" -o "$3/bronzeward-interrupt" ./cmd/bronzeward
+		go build -ldflags "-X main.version=$2" -o "$3/bronzewardctl" ./cmd/bronzewardctl
+	)
+	ln -s ../bronzeward-interrupt "$3/interrupt/bronzeward"
+}
+
+# The command line tests a run of two releases may skip: TestPackaged* need release archives (the
+# packaged-cli job runs them), TestLoginIdentityProvider a real identity provider (the idp job).
+allowed_skips='^(TestPackaged[^/]*|TestLoginIdentityProvider)(/|$)'
+
+# check_tests <go test -v log> <test>...: each named test passed, and nothing was skipped outside
+# the list above.
+check_tests() {
+	local log=$1 name skipped unlisted
+	shift
+	for name in "$@"; do
+		grep -qE -- "^--- PASS: $name " "$log" || {
+			echo "::error::$name did not pass" >&2
+			return 1
+		}
+	done
+	skipped=$(sed -nE 's/^ *--- SKIP: ([^ ]+) .*/\1/p' "$log")
+	if unlisted=$(grep -vE "$allowed_skips" <<<"$skipped" | grep .); then
+		echo "::error::skipped and not in the list: ${unlisted//$'\n'/ }" >&2
+		return 1
+	fi
+	echo "passed: $(grep -cE -- '^ *--- PASS: ' "$log"); skipped, as listed: ${skipped//$'\n'/ }"
+}
