@@ -6,5 +6,6 @@ export default defineConfig({
   // server names a build without one.
   define: { __BW_VERSION__: JSON.stringify(process.env["BW_VERSION"] ?? "(devel)") },
   build: { outDir: "dist", emptyOutDir: true, modulePreload: { polyfill: false } },
-  test: { include: ["src/**/*.test.ts", "e2e/**/*.test.ts"], environment: "node" },
+  // The limits are there to catch a hang, not a busy machine: vitest's 5 s and 10 s fail loaded runners.
+  test: { include: ["src/**/*.test.ts", "e2e/**/*.test.ts"], environment: "node", testTimeout: 30_000, hookTimeout: 60_000 },
 });
