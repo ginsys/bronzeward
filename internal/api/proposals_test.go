@@ -771,6 +771,50 @@ func TestProposalAcceptanceKeepsTheAbsenceItChecked(t *testing.T) {
 	}
 }
 
+// PA §5 rule 5: an acceptance stores several source revisions and takes their number locks in name order, so
+// two that accept the same names in opposite orders cannot each hold the one the other waits for. A
+// transaction here holds the second name's lock; the waiting acceptance already holds the first name's.
+func TestProposalAcceptanceTakesNameLocksInNameOrder(t *testing.T) {
+	p := newProposalEnv(t)
+	p.readable()
+	fp := p.proposals().Fingerprint
+	items := p.everything()[:2]
+	items[0].Name, items[1].Name = "lock-b", "lock-a"
+	const key = `(1651995254, hashtext('fragment/' || $1 || '/' || $2))`
+	for _, order := range [][]acceptItem{{items[0], items[1]}, {items[1], items[0]}} {
+		draft, etag := p.newDraft(p.key())
+		holder, err := p.db.BeginTx(t.Context(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = holder.Rollback() }()
+		var pid int
+		if err := holder.QueryRow(`SELECT pg_backend_pid()`).Scan(&pid); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := holder.Exec(`SELECT pg_advisory_xact_lock`+key, p.cluster, "lock-b"); err != nil {
+			t.Fatal(err)
+		}
+		answered := make(chan *httptest.ResponseRecorder, 1)
+		idem := p.key()
+		go func() { answered <- p.accept(p.warden, draft, etag, idem, fp, order...) }()
+		waitBlockedBy(t, p.db, pid)
+		var free bool
+		if err := holder.QueryRow(`SELECT pg_try_advisory_xact_lock`+key, p.cluster, "lock-a").Scan(&free); err != nil {
+			t.Fatal(err)
+		}
+		if free {
+			t.Errorf("an acceptance naming %s first waits for lock-b without holding lock-a", order[0].Name)
+		}
+		if err := holder.Rollback(); err != nil {
+			t.Fatal(err)
+		}
+		if rec := <-answered; rec.Code != http.StatusOK {
+			t.Errorf("%d %s", rec.Code, rec.Body)
+		}
+	}
+}
+
 // rows is every row of every table but the idempotency records, which keep a refusal's answer for its replay,
 // and the principals, which a person's first request records.
 func (p *proposalEnv) rows() map[string]string {

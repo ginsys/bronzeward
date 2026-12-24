@@ -2654,8 +2654,10 @@ Rules for every transaction:
    heads by id, the
    draft, the revision-number lock of the series a source revision is stored
    in (§3.1: an advisory lock the database takes as it inserts the revision and
-   holds to the end of the transaction; one transaction stores one source
-   revision, so it holds one, and only the act-order lock follows it),
+   holds to the end of the transaction; a draft update stores one source
+   revision, and proposal acceptance several, its fragments in name order and
+   then its assignments by machine id, so two acceptances cannot each hold a
+   lock the other waits for; only the act-order lock follows the last),
    principals by id, approval rules by id, approvals by id, plan states
    by id, then operations by id, then instance registrations by id (§5.1; a
    renewal holds no other lock, so it cannot cycle). A staging claim has no one place in this
