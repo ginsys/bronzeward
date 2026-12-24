@@ -16,7 +16,7 @@ import sys
 # Which v1.14 input the two libraries judge differently.
 REFUSED = "refused"  # v1.15.0 refuses what v1.14.9 accepts
 ACCEPTED = "accepted"  # v1.15.0 accepts what v1.14.9 refuses
-NEW = "new"  # reached only through a kind, key or value that v1.14 does not have
+NEW = "new"  # goes with a kind, key or value that v1.15 adds
 SAME = "same"  # no difference in what is accepted at composition
 
 RULES = [
@@ -99,7 +99,7 @@ RULES = [
             r"|ValidateWorkloadRoot(Configuration|Reservations)$|ValidateMemoryLimitConfiguration|isTalosOwnedRoot"
             r"|kernel\.|validateMemoryLimit"
         ),
-        "needs a WorkloadResourceConfig document",
+        "workload resource limits",
     ),
     (
         NEW,
@@ -121,7 +121,7 @@ RULES = [
     (SAME, r"Container\)\.(runtimeValidate\w*|validateRouteKeys)$", "node runtime check or warning"),
     (SAME, r"BlackholeRouteConfigV1Alpha1\)\.Validate|v1alpha1\.\(Config\)\.Validate", "adds warnings only"),
     (SAME, r"ClusterConfig\)\.Etcd|v1alpha1\.\(Config\)\.(EtcdCAConfig|SeccompProfiles)", "v1alpha1 accessor"),
-    (SAME, r"block\.\((ByteSize|PercentageSize|Size)\)\.", "moved to types/meta, same parsing"),
+    (SAME, r"block\.\((ByteSize|PercentageSize|Size)\)\.", "moved to types/meta"),
     (SAME, r"meta\.|ContainerResources\)|parseMillicores|UserVolumeMount\)", "moved code, same result"),
     (SAME, r"UserMountSpec\)\.IsZero|validateVolumeName|isInvalidVolumeNameRune|maxUserVolumeNameLength",
      "same check, moved or renamed"),

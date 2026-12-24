@@ -9,8 +9,8 @@ accepted changed config/types/block/volume_config.go config/types/block.(Provisi
 accepted changed config/types/container/runas.go config/types/container.(ContainerRunAs).Validate | user and group IDs become unsigned: wide-container-uid
 accepted changed role/role.go role.All | two content-library roles more for allowedRoles: wide-allowed-role
 new      added-function config/config/cpu_partition.go config/config.CPUPartitionRoots | needs a CPU partition or scaling document
-new      added-function config/config/workload_resource.go config/config.DefaultMemoryReserved | needs a WorkloadResourceConfig document
-new      added-function config/config/workload_resource.go config/config.ResolveMemoryReserved | needs a WorkloadResourceConfig document
+new      added-function config/config/workload_resource.go config/config.DefaultMemoryReserved | workload resource limits
+new      added-function config/config/workload_resource.go config/config.ResolveMemoryReserved | workload resource limits
 new      added-function config/container/container_device.go config/container.validateContainerRawVolumeDevices | container devices
 new      added-function config/container/container_seccomp.go config/container.validateContainerSeccompProfiles | seccomp profile document
 new      added-function config/container/container_volume.go config/container.validateInlineDataVolumeMount | inline data volume
@@ -18,7 +18,7 @@ new      added-function config/container/content_library.go config/container.val
 new      added-function config/container/validate.go config/container.CheckCPUPartitionOnline | needs a CPU partition or scaling document
 new      added-function config/container/validate.go config/container.ProjectCPUPartition | needs a CPU partition or scaling document
 new      added-function config/container/validate.go config/container.validateCPUPartitionOnline | needs a CPU partition or scaling document
-new      added-function config/container/validate.go config/container.workloadMemoryLimitWarnings | needs a WorkloadResourceConfig document
+new      added-function config/container/validate.go config/container.workloadMemoryLimitWarnings | workload resource limits
 new      added-function config/container/virtual_machine.go config/container.checkVirtualMachinePins | virtual machine, content library and storage pool documents
 new      added-function config/container/virtual_machine.go config/container.validateVirtualMachineCPUSlices | virtual machine, content library and storage pool documents
 new      added-function config/container/virtual_machine.go config/container.validateVirtualMachinePoolReferences | virtual machine, content library and storage pool documents
@@ -55,8 +55,8 @@ new      added-function config/types/network/bgp.go config/types/network.bgpAuth
 new      added-function config/types/runtime/cpu_partition_config.go config/types/runtime.canonicalCPUList | needs a CPU partition or scaling document
 new      added-function config/types/runtime/cpu_partition_config.go config/types/runtime.parseRequiredCPUList | needs a CPU partition or scaling document
 new      added-function config/types/runtime/kmsg_log.go config/types/runtime.isReservedKmsgLogField | kernel log extraTags
-new      added-function config/types/runtime/workload_resource_config.go config/types/runtime.NewWorkloadResourceConfigV1Alpha1 | needs a WorkloadResourceConfig document
-new      added-function config/types/runtime/workload_resource_config.go config/types/runtime.validateMemoryLimit | needs a WorkloadResourceConfig document
+new      added-function config/types/runtime/workload_resource_config.go config/types/runtime.NewWorkloadResourceConfigV1Alpha1 | workload resource limits
+new      added-function config/types/runtime/workload_resource_config.go config/types/runtime.validateMemoryLimit | workload resource limits
 new      added-function hypervisorhelpers/enum.go hypervisorhelpers.NameableValues | virtual machine, content library and storage pool documents
 new      added-function hypervisorhelpers/host_id_list.go hypervisorhelpers.CanonicalHostIDList | virtual machine, content library and storage pool documents
 new      added-function hypervisorhelpers/host_id_list.go hypervisorhelpers.CheckHostIDListWithin | virtual machine, content library and storage pool documents
@@ -73,14 +73,14 @@ new      added-function hypervisorhelpers/virtual_machine_video.go hypervisorhel
 new      added-function hypervisorhelpers/virtual_machine_video.go hypervisorhelpers.validateVRAM | virtual machine, content library and storage pool documents
 new      added-function internal/cpuset/cpuset.go internal/cpuset.New | needs a CPU partition or scaling document
 new      added-function internal/cpuset/cpuset.go internal/cpuset.Parse | needs a CPU partition or scaling document
-new      added-function kernel/memory.go kernel.NormalizeMemoryLimit | needs a WorkloadResourceConfig document
-new      added-function kernel/memory.go kernel.pageCounterMax | needs a WorkloadResourceConfig document
+new      added-function kernel/memory.go kernel.NormalizeMemoryLimit | workload resource limits
+new      added-function kernel/memory.go kernel.pageCounterMax | workload resource limits
 new      added-function kubelet/cpu_reservation.go kubelet.ValidateCPUReservationConfiguration | needs a CPU partition or scaling document
 new      added-function kubelet/cpu_reservation.go kubelet.validateCPUReservationArgs | needs a CPU partition or scaling document
-new      added-function kubelet/memory_limit.go kubelet.ValidateMemoryLimitConfiguration | needs a WorkloadResourceConfig document
-new      added-function kubelet/memory_limit.go kubelet.ValidateWorkloadRootConfiguration | needs a WorkloadResourceConfig document
-new      added-function kubelet/memory_limit.go kubelet.ValidateWorkloadRootReservations | needs a WorkloadResourceConfig document
-new      added-function kubelet/memory_limit.go kubelet.isTalosOwnedRoot | needs a WorkloadResourceConfig document
+new      added-function kubelet/memory_limit.go kubelet.ValidateMemoryLimitConfiguration | workload resource limits
+new      added-function kubelet/memory_limit.go kubelet.ValidateWorkloadRootConfiguration | workload resource limits
+new      added-function kubelet/memory_limit.go kubelet.ValidateWorkloadRootReservations | workload resource limits
+new      added-function kubelet/memory_limit.go kubelet.isTalosOwnedRoot | workload resource limits
 new      added-function storagehelpers/name.go storagehelpers.ValidateStoragePoolName | virtual machine, content library and storage pool documents
 new      added-method config/container/container.go config/container.(Container).CPUPartitionConfig | needs a CPU partition or scaling document
 new      added-method config/container/container.go config/container.(Container).CPUScalingConfigs | needs a CPU partition or scaling document
@@ -90,13 +90,13 @@ new      added-method config/container/container.go config/container.(Container)
 new      added-method config/container/container.go config/container.(Container).SeccompProfiles | seccomp profile document
 new      added-method config/container/container.go config/container.(Container).StoragePoolConfigs | virtual machine, content library and storage pool documents
 new      added-method config/container/container.go config/container.(Container).VirtualMachineConfigs | virtual machine, content library and storage pool documents
-new      added-method config/container/container.go config/container.(Container).WorkloadResourceConfig | needs a WorkloadResourceConfig document
+new      added-method config/container/container.go config/container.(Container).WorkloadResourceConfig | workload resource limits
 new      added-method config/container/storage_pool.go config/container.(Container).validateStoragePools | virtual machine, content library and storage pool documents
 new      added-method config/container/validate.go config/container.(Container).runtimeValidateCPUPartition | needs a CPU partition or scaling document
-new      added-method config/container/validate.go config/container.(Container).runtimeValidateWorkloadResources | needs a WorkloadResourceConfig document
+new      added-method config/container/validate.go config/container.(Container).runtimeValidateWorkloadResources | workload resource limits
 new      added-method config/container/validate.go config/container.(Container).validateCPUPartitionKubelet | needs a CPU partition or scaling document
-new      added-method config/contract.go config.(VersionContract).WorkloadResourceConfigEnabledByDefault | needs a WorkloadResourceConfig document
-new      added-method config/generate/workload_resource.go config/generate.(Input).generateWorkloadResourceConfigs | needs a WorkloadResourceConfig document
+new      added-method config/contract.go config.(VersionContract).WorkloadResourceConfigEnabledByDefault | workload resource limits
+new      added-method config/generate/workload_resource.go config/generate.(Input).generateWorkloadResourceConfigs | workload resource limits
 new      added-method config/types/block/user_volume_config.go config/types/block.(UserMountSpec).Mode | volume mount mode
 new      added-method config/types/block/user_volume_config.go config/types/block.(UserMountSpec).Validate | mount owner, group and mode
 new      added-method config/types/container/container_config.go config/types/container.(ContainerConfigV1Alpha1).Devices | new container keys
@@ -259,21 +259,21 @@ same     changed resources/network/link.go resources/network.(BondMasterSpec).Is
 same     changed resources/network/link_name_resolver.go resources/network.(LinkResolver).Resolve | runtime, client or constant
 same     changed resources/network/network.go resources/network.RouteID | runtime, client or constant
 same     changed resources/network/redact.generated.go resources/network._ | constructor or interface assertion
-same     removed config/types/block/byte_size.go config/types/block.(ByteSize).IsNegative | moved to types/meta, same parsing
-same     removed config/types/block/byte_size.go config/types/block.(ByteSize).IsZero | moved to types/meta, same parsing
-same     removed config/types/block/byte_size.go config/types/block.(ByteSize).MarshalText | moved to types/meta, same parsing
-same     removed config/types/block/byte_size.go config/types/block.(ByteSize).UnmarshalText | moved to types/meta, same parsing
-same     removed config/types/block/byte_size.go config/types/block.(ByteSize).Value | moved to types/meta, same parsing
-same     removed config/types/block/percentage_size.go config/types/block.(PercentageSize).IsNegative | moved to types/meta, same parsing
-same     removed config/types/block/percentage_size.go config/types/block.(PercentageSize).IsZero | moved to types/meta, same parsing
-same     removed config/types/block/percentage_size.go config/types/block.(PercentageSize).MarshalText | moved to types/meta, same parsing
-same     removed config/types/block/percentage_size.go config/types/block.(PercentageSize).Value | moved to types/meta, same parsing
-same     removed config/types/block/size.go config/types/block.(Size).IsNegative | moved to types/meta, same parsing
-same     removed config/types/block/size.go config/types/block.(Size).IsRelative | moved to types/meta, same parsing
-same     removed config/types/block/size.go config/types/block.(Size).IsZero | moved to types/meta, same parsing
-same     removed config/types/block/size.go config/types/block.(Size).MarshalText | moved to types/meta, same parsing
-same     removed config/types/block/size.go config/types/block.(Size).UnmarshalText | moved to types/meta, same parsing
-same     removed config/types/block/size.go config/types/block.(Size).Value | moved to types/meta, same parsing
+same     removed config/types/block/byte_size.go config/types/block.(ByteSize).IsNegative | moved to types/meta
+same     removed config/types/block/byte_size.go config/types/block.(ByteSize).IsZero | moved to types/meta
+same     removed config/types/block/byte_size.go config/types/block.(ByteSize).MarshalText | moved to types/meta
+same     removed config/types/block/byte_size.go config/types/block.(ByteSize).UnmarshalText | moved to types/meta
+same     removed config/types/block/byte_size.go config/types/block.(ByteSize).Value | moved to types/meta
+same     removed config/types/block/percentage_size.go config/types/block.(PercentageSize).IsNegative | moved to types/meta
+same     removed config/types/block/percentage_size.go config/types/block.(PercentageSize).IsZero | moved to types/meta
+same     removed config/types/block/percentage_size.go config/types/block.(PercentageSize).MarshalText | moved to types/meta
+same     removed config/types/block/percentage_size.go config/types/block.(PercentageSize).Value | moved to types/meta
+same     removed config/types/block/size.go config/types/block.(Size).IsNegative | moved to types/meta
+same     removed config/types/block/size.go config/types/block.(Size).IsRelative | moved to types/meta
+same     removed config/types/block/size.go config/types/block.(Size).IsZero | moved to types/meta
+same     removed config/types/block/size.go config/types/block.(Size).MarshalText | moved to types/meta
+same     removed config/types/block/size.go config/types/block.(Size).UnmarshalText | moved to types/meta
+same     removed config/types/block/size.go config/types/block.(Size).Value | moved to types/meta
 same     removed config/types/block/user_volume_config.go config/types/block.maxUserVolumeNameLength | same check, moved or renamed
 same     removed config/types/container/mounts.go config/types/container.(UserVolumeMount).Name | moved code, same result
 same     removed config/types/container/mounts.go config/types/container.(UserVolumeMount).Validate | moved code, same result

@@ -28,7 +28,7 @@ Every command works from a clone that holds commit `5ab1fd31551ad086b54d3161b07b
 | `run/copy-validator <new work dir> <verdicts offline work dir>` | the v1.14.9 validator copied beside v1.15.0 in one program, from `copy/`, and its verdicts on the composed inputs |
 | `run/refusal-shapes.py <log>...` | the first words of each refusal a node gave, up to the document kind |
 | `versions.env` | the live runs' pins |
-| `evidence/` | the outputs of the runs above (`probe.txt`, `validators.txt`, `copy-validator.txt`, `verdicts-*.txt`, `merges.txt`, `merge-rules.txt`, `refusal-shapes.txt`, the live runs' `live.txt`), `tests-b14.txt` (the failed tests of the cluster jobs), and two files no script here writes, below |
+| `evidence/` | the outputs of the runs above (`probe.txt`, `validators.txt`, `copy-validator.txt`, `verdicts-*.txt`, `merges.txt`, `merge-rules.txt`, `refusal-shapes.txt`, the live runs' `live.txt`), `tests-b14.txt` (the failed tests of the cluster jobs), and three files no script here writes, below |
 
 `evidence/modules-a.txt` and `modules-b14.txt` are `go list -m all` in the trees of builds A and
 B14. `evidence/web-secret-fields.txt` is made in a B15 tree: the v1.15.0 module's
