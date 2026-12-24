@@ -8,7 +8,7 @@ is in the [parameters](kubernetes-parameters.md). Without Flux, use
 
 ## What works today
 
-**Nobody has run this on a cluster in use.** The images and the signed artifact are published and can be
+**It has not been tested on a cluster in use.** The images and the signed artifact are published and can be
 read without a login. On a throwaway cluster, `v0.1.0-alpha.1` was installed from the published artifact
 with its signature checked, a PostgreSQL and an OpenBao the deployment does not own, an HTTPS route and
 sign-in against Zitadel, and both services were restored from backups after their loss. The database was also
@@ -124,7 +124,7 @@ The names `bronzeward` are fixed; a second installation goes into another namesp
 Set `oidc.maxTokenLifetime` to at least your provider's access token lifetime, or shorten that one:
 Zitadel's default is 12 hours and Bronzeward's is 15 minutes. A token that lives longer than the limit is
 answered `401`, and the server log says `lifetime over`; signing in again does not help. A longer limit accepts
-longer-lived tokens, and a copied token works until it expires.
+longer-lived tokens, and a copied token works until it expires, plus 60 s of leeway.
 
 To include the services, replace the two blocks with `database: {provisioning: in-cluster}` and
 `secretStore: {provisioning: in-cluster, tlsSecret: bronzeward-openbao-tls}`. Each is created once and then

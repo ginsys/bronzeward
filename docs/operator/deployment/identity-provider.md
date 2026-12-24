@@ -21,8 +21,8 @@ From [client contracts §9.1](../../spec/client-contracts.md#91-identity-provide
 
 - JWT access tokens whose `aud` holds the server's `auth.oidc.audience`. They also need a `jti`,
   and a lifetime no longer than `auth.oidc.maxTokenLifetime` (15 minutes by default).
-- A `groups` claim that is an array of strings. The server refuses a token whose groups claim is
-  anything else.
+- Where roles come from groups, a `groups` claim that is an array of strings. A token without the
+  claim gets roles from grants only. The server refuses a token whose groups claim is anything else.
 - Two public clients, one for the CLI and one for the web interface, each with the
   authorization-code grant, PKCE `S256` and no client secret. The CLI client also has the
   device-authorization grant (decision D4 (a)).
@@ -42,7 +42,7 @@ with ([`fixtures/dev-idp`](../../../fixtures/dev-idp)):
 - `accessTokenLifetime` must not exceed `auth.oidc.maxTokenLifetime` (15 minutes by default; Zitadel's
   own default is 12 hours). A token that lives longer is answered `401`, and the server log says
   `lifetime over`; signing in again does not help. Shorten this one or raise the maximum; a longer limit
-  accepts longer-lived tokens, and a copied token works until it expires. This lifetime also bounds how long
+  accepts longer-lived tokens, and a copied token works until it expires, plus 60 s of leeway. This lifetime also bounds how long
   the server accepts a token after sign-out (see the consequences below).
 - `refreshTokenExpiration` is the absolute limit on renewal, however active the session is. Keep it
   short. It is the only bound on a copied refresh token (consequence 1). #281 saw it enforced: at
@@ -141,7 +141,7 @@ client application in the same project got the project ID without it; do not rel
 ([record](../../design/research/20261224-kube-shape-rehearsal.md#sign-in-and-tokens)).
 
 `bronzewardctl context add --from` reads these scopes from the file. To add a context by hand, give the
-whole list: `--scopes` replaces it, and without `offline_access` the sign-in is not renewed.
+whole list: `--scopes` replaces it, and Zitadel issues no refresh token without `offline_access`.
 
 ```sh
 bronzewardctl context add prod --server https://bronzeward.example.com --issuer https://idp.example.com \
@@ -164,7 +164,7 @@ Each line is a #281 observation, with what it means for a deployment.
    origins.
 3. **Sign-out does not reach the server at once** (check 11). Revocation and end-session end
    Zitadel's session. The server verifies tokens locally, though, so it accepts an access token
-   until its `exp` plus 60 s of leeway (`internal/auth/auth.go:95`): up to 6 minutes with 300 s
+   until its `exp` plus 60 s of leeway (`internal/auth/auth.go:170`): up to 6 minutes with 300 s
    tokens. To lock a person out at once, an `admin` revokes the identity in Bronzeward
    ([persistence and API §10.4](../../spec/persistence-api.md#104-revocation)). List the subject in
    `auth.deniedSubjects` before that, so a database restore cannot undo it.

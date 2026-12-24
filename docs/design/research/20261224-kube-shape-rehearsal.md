@@ -19,11 +19,14 @@ was imported.
 | Database backup to an object store, restore to a chosen time | passed |
 
 One gap in Bronzeward: where the provider's tokens live longer than `maxTokenLifetime`, neither client said so
-on a first sign-in ([below](#sign-in-against-a-provider-as-it-ships)). Three things were missing from the operator pages, the token
-lifetime, the first admin on Kubernetes and the CA bundle after a database rebuild; all are added with this
-record.
+on a first sign-in ([below](#sign-in-against-a-provider-as-it-ships)). Three things were missing from the operator pages: what a
+provider token that outlives the limit looks like, the first admin on Kubernetes, and the CA bundle after a
+database rebuild. All are added with this record.
 
 ## What ran
+
+The lab's scripts are not kept. What was set up, which commands were run and how long a step waited are this
+record's own account of them; the [evidence files](evidence/20261224-kube-shape-rehearsal/) keep what came out.
 
 - One Talos 1.14.7 cluster in Docker: one control plane, one worker, Kubernetes 1.36.2, Cilium 1.20.5 with its
   gateway controller, Gateway API 1.6.3, Flux 2.10.2, Flux Operator 0.65.0.
@@ -57,14 +60,14 @@ Each line is what was changed, and what was seen.
 - The active OpenBao pod deleted: another became active, and Bronzeward had the same pod and was ready.
 - The Bronzeward pod deleted: ready again, all six identities signed in to OpenBao.
 - An egress [policy](evidence/20261224-kube-shape-rehearsal/network-policy.yaml) with DNS, port 5432 to the
-  database's namespace, port 8200 to OpenBao's and the identity provider's address, and no rule for any Talos
-  address: a new pod was ready.
+  database's namespace, port 8200 to OpenBao's and port 8443 to the identity provider's address, and no rule
+  for any Talos address: a new pod was ready.
 - The OpenBao rule removed from that policy and the pod deleted: the new one was not ready within 90 s, sign-in
   `status=0`. The rule put back: ready by itself.
 - `https://` answered 200, `/api/v1/identity` 401, plain `http://` 404.
 - A wrong authority in `internalTLSCAConfigMap`: 503. The right one back: 200.
-- The label that admits the namespace to the gateway removed: 404, `NotAllowedByListeners`. Put back: 200. Cilium
-  1.20.5 did not look again on the label alone; it did once the Gateway was annotated.
+- The label that admits the namespace to the gateway removed: still 200. After the Gateway was annotated: 404,
+  `NotAllowedByListeners`. The label put back and the Gateway annotated again: 200.
 - A person with no role: 403. `grant-admin` in the server's pod: the same call succeeded and `admin` was listed.
   The command is in the [deployment specification](../../spec/kubernetes-deployment.md).
 - `oidc.audience` set to another ID: 401. The right one back: accepted. The command line said "Not accepted …
@@ -92,7 +95,7 @@ cluster, the OpenBao release and all their volumes were deleted. Both were creat
 `bao operator raft snapshot restore -force`.
 
 The rebuilt CloudNativePG cluster had a new authority, so `caBundleSecret` was written again. Bronzeward was then
-started with `recoveryStart: true`, refused a list with `409 recovery-mode-active`, took the recovery entry,
+started with `recoveryStart: true`, refused `GET /api/v1/server` with `409 recovery-mode-active`, took the recovery entry,
 started normally and left recovery mode. The record made before the backups was there; the one made after was
 gone. No machine was onboarded, so there were no machine scopes to release.
 
@@ -105,12 +108,13 @@ Bronzeward at its default `maxTokenLifetime` of 15 minutes:
 - `bronzewardctl login --device` reported success, and the next call answered `401 No valid credential
   (unauthenticated)`, then "Not accepted … sign in again".
 - The console said "Not accepted by this installation. Sign in again."
-- The server's log named the cause: `unauthenticated: lifetime over 15m0s`.
 - With `oidc.maxTokenLifetime: 12h` the same command-line token was accepted.
+- With the server back at 15 minutes the call was refused again, and the server's log named the cause:
+  `unauthenticated: lifetime over 15m0s`.
 
-Signing in again cannot help, because the new token has the same lifetime. A command-line context that has
-already read the limit from the server has its own message for this; a first sign-in has not, because the server
-refuses that read too.
+Signing in again cannot help, because the new token has the same lifetime. The command line has its own
+message for this where the limit it last read from the server is shorter than the token's lifetime. On a first
+sign-in it has read none, because the server refuses that read too.
 
 **No groups action.** The action was removed and its service stopped. Two people signed in; each got `403 No
 qualifying role`, and the console said to ask someone who has the right role. `grant-admin` in the server's pod
@@ -149,7 +153,7 @@ an apply conflict, and a made-up Talos cluster ID of the wrong form.
 
 In the later run the lab's faults were: a too short S3 bucket name, which stopped archiving with
 `InvalidBucketName` ([`barman-first-try.txt`](evidence/20261224-kube-shape-rehearsal/second/barman-first-try.txt));
-a wrong API path in one script; and a browser step that clicked an element the page did not have
+a wrong API path in one script; and a browser step that failed on an element it did not find
 ([`second/run.log`](evidence/20261224-kube-shape-rehearsal/second/run.log)).
 
 ## Limits
@@ -167,12 +171,3 @@ The files in [`evidence/20261224-kube-shape-rehearsal/`](evidence/20261224-kube-
 own, with `SHA256SUMS`. Paths on the machine read `WORK`, `LAB`, `REPO` or `OUT`, `/ctl` is the client's directory
 inside its container, the lab's names read `rehearsal`, and device sign-in codes read `XXXX-XXXX`. `run.log` is
 the printed output of the lab's steps.
-
-The lab's scripts are not among those files. These details are what the scripts set or ran, and the kept output
-does not show them:
-
-- the versions of Talos on the clusters that came up, Gateway API, the Flux distribution and Zitadel;
-- the clone of the release tag and the file the `bw-setup-rights` policy was loaded from;
-- the types of the two Zitadel applications, and the headless approval of the first run's device sign-in;
-- the `pg_dump`, `pg_restore` and `bao` commands, the snapshot login's rights and the reuse of the seal key;
-- that the groups service was stopped, and `immediate: true` on the `ScheduledBackup`.

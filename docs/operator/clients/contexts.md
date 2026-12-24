@@ -66,8 +66,8 @@ bronzewardctl context add office --server https://bronzeward.example.com \
 `--audience` is required. Without `--scopes`, the context stores `openid offline_access` and the client
 asks the identity provider for those only.
 If your identity provider needs other scopes before it puts the server's audience into the token,
-give the whole list, as `--scopes openid,offline_access,<scope>`: `--scopes` replaces the stored list, and
-without `offline_access` the sign-in is not renewed. With the reference provider, Zitadel, the scope to add is
+give the whole list, as `--scopes 'openid,offline_access,<scope>'`: `--scopes` replaces the stored list. With
+the reference provider, Zitadel, keep `offline_access`, without which it issues no refresh token, and add
 `urn:zitadel:iam:org:project:id:<project ID>:aud`: a token without the server's audience is refused.
 In our test with Zitadel v4.21.0, a client application in the same project got the project ID without
 it; do not rely on that (see [the identity provider](../deployment/identity-provider.md)). `--from`
