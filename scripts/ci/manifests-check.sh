@@ -34,8 +34,9 @@ for name in CNPG GATEWAY FLUX_OPERATOR FLUX; do
   sum=$(pin "$repo/deploy/kubernetes-versions.env" "${name}_CRDS_SHA256")
   file=$cache/$sum.yaml
   if [ ! -f "$file" ]; then
-    curl -sSfL --retry 3 --max-time 120 -o "$file.part" "$url"
-    mv "$file.part" "$file"
+    # The process's own name: two runs can share the cache.
+    curl -sSfL --retry 3 --max-time 120 -o "$file.$$.part" "$url"
+    mv "$file.$$.part" "$file"
   fi
   echo "$sum  $file" | sha256sum --check --quiet || fail "$file is not the pinned $name file"
   crds+=("$file")
@@ -89,7 +90,7 @@ print(*map(os.path.normpath, paths), sep="\n")' \
       -schema-location "$tmp/schemas/{{.Group}}_{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
       -schema-location default "$tmp/built.yaml" >"$tmp/report" 2>&1 || rc=$?
     cat "$tmp/report"
-    if [ "$rc" -eq 0 ] || [ "$try" -eq 3 ] || ! grep -qF 'failed downloading schema' "$tmp/report"; then
+    if [ "$rc" -eq 0 ] || [ "$try" -eq 3 ] || ! grep -qF 'failed validation: failed downloading schema' "$tmp/report"; then
       break
     fi
     echo "manifests: a schema download failed, trying again" >&2
