@@ -7015,8 +7015,11 @@ machine list and one saved fragment, not the other pages.
    (24 December 2026). Until that release the schema is one
    migration, `0001_schema.sql`, edited in place: a schema change edits the
    statement that creates what it changes, and no migration alters another. A
-   database migrated from an earlier version of that file fails the checksum
-   comparison and is recreated; nothing upgrades it. From that release on, its
+   database that a build from before that release migrated from another version
+   of that file fails the checksum comparison and is recreated; nothing upgrades
+   it. Any other database that is refused over a migration's name or checksum is
+   kept as it is: the build and the database do not belong together. From that
+   release on, its
    migrations are never edited and every change is a new one. Tests may still
    start from an empty database, and an operator may choose to start over on a
    new database, losing what the old one holds. Owner decision, 23 December

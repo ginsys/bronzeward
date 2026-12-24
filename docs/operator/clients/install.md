@@ -44,8 +44,8 @@ and the same checks as a release, with a version you choose. Use a version that 
 for a release, such as `v0.0.0-dev`.
 
 You need the tools the repository pins in `mise.toml` (run `mise trust` once in a fresh checkout,
-because mise refuses an untrusted `mise.toml`, then `mise install`), and `python3`
-and `tar` from your system. The build writes `dist/` and `build/`, which Git ignores. It builds
+because mise refuses an untrusted `mise.toml`, then `mise install`), and `python3`,
+`tar` and `curl` from your system. The build writes `dist/` and `build/`, which Git ignores. It builds
 every platform, so it takes a while.
 
 **What the output blocks on this page are.** A block that shows output shows its shape, read from
