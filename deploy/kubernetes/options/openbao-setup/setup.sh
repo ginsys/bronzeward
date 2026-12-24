@@ -38,13 +38,17 @@ boolean() { # <name> <value>
 }
 # What bao answers for a thing that is not there, read from OpenBao 2.6.6. A refusal exits with the
 # same status, so only the text tells them apart: any other answer ends the script.
-present() { # <bao arguments>...: 0 it is there, 1 it is not
+present() { # <bao arguments>..., the thing last: 0 it is there, 1 it is not
   answer=$(bao "$@" 2>&1) && return 0
-  # The whole answer, or the one error of a 400: a failure may quote these words.
+  for thing; do :; done
+  # The whole answer about that thing, or the one error of a 400: a failure may quote these words.
+  one_error="Code: 400. Errors:
+
+* "
   case $answer in
-  'Namespace not found' | 'No value found at '* | 'No policy named: '*) return 1 ;;
-  *'Code: 400. Errors:'*'* No secret engine mount at '*) return 1 ;;
-  *'Code: 400. Errors:'*'* No auth engine at '*) return 1 ;;
+  'Namespace not found' | "No value found at $thing" | "No policy named: $thing") return 1 ;;
+  *"${one_error}No secret engine mount at ${thing#sys/mounts/}/") return 1 ;;
+  *"${one_error}No auth engine at ${thing#sys/auth/}/") return 1 ;;
   esac
   die "could not read (bao $*): $answer"
 }
