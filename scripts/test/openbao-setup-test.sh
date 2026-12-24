@@ -438,7 +438,7 @@ exits "and a real run" fail "could not read" "Code: 403"
 is "which writes nothing" "$(writes token-no-read)" 0
 odd() { # <case> <the call> <its answer>: an answer that only looks absent
   run "" "" "${login[@]}" -e "BW_ODD_AT=$2" -e "BW_ODD=$3" -e PATH=/shim:/usr/bin:/bin
-  exits "$1" fail "could not read"
+  exits "$1" fail "$2): ${3%%$'\n'*}"
 }
 odd "a failure that only quotes an absent answer stops it" sys/mounts/transit \
   "Code: 503. upstream unavailable: Namespace not found; No secret engine mount at its cache"
@@ -447,6 +447,9 @@ odd "an absent answer with more after it stops it" "read transit/keys/bw-baselin
 odd "a second error beside the absent one stops it" sys/mounts/transit \
   $'Code: 400. Errors:\n\n* No secret engine mount at transit/\n* storage unavailable'
 odd "another thing's absence stops it" "read transit/keys/bw-baseline" "No value found at transit/keys/other"
+odd "no namespace, said of a key, stops it" "read transit/keys/bw-baseline" "Namespace not found"
+odd "a refusal quoted inside another failure stops it" sys/mounts/transit \
+  $'Code: 503. Errors:\n\n* upstream reported: Code: 400. Errors:\n\n* No secret engine mount at transit/'
 
 # Rights on every path reach into a namespace; a nested one that does not exist yet.
 admin=$(token admin)
