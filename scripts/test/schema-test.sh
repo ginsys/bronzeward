@@ -153,6 +153,14 @@ rm "$work/only/internal/migrate/migrations/0001_schema.sql"
 commit "$work/only"
 expect 1 "the only released migration removed" only
 says "the refusal names the only file" "internal/migrate/migrations/0001_schema.sql differs from v0.1.0-alpha.1"
+repo accent # git quotes such a name in a listing unless asked not to
+echo 'SELECT 1;' >"$work/accent/internal/migrate/migrations/0002_café.sql"
+commit "$work/accent"
+released accent v0.1.0-alpha.1
+echo '-- a comment' >>"$work/accent/internal/migrate/migrations/0002_café.sql"
+commit "$work/accent"
+expect 1 "an edited released migration with a non-ASCII name, dry run" accent 1
+says "the refusal names the non-ASCII file" "internal/migrate/migrations/0002_café.sql differs from v0.1.0-alpha.1"
 
 # Both clients stay within the revision the previous release serves.
 repo cli
