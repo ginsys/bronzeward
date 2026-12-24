@@ -4,9 +4,13 @@
 # role per identity. It creates what is missing and rewrites the policies and roles, so it can be run
 # again, after a run that stopped half way too. The policies are the .hcl files beside this script.
 #
-# By hand:  export BAO_TOKEN (a root token), sh setup.sh, then revoke the token yourself.
+# By hand:  sign in first (bao login, or BAO_TOKEN), then sh setup.sh --dry-run and sh setup.sh. It
+#           revokes nothing. deploy/kubernetes/options/openbao-setup/operator-rights.hcl lists the
+#           rights the token needs.
 # The Job:  BW_ROOT_TOKEN_FILE names a file holding the root token. The script waits until OpenBao is
 #           initialised and unsealed, and revokes that token when everything else is done.
+# --dry-run reads and says what a run would create, rewrite or remove. It writes nothing and does not
+#           check that the token may write.
 #
 # BAO_ADDR, BAO_CACERT     the OpenBao
 # BW_KUBERNETES_NAMESPACE  the namespace of ServiceAccount bronzeward (required)
@@ -32,7 +36,36 @@ boolean() { # <name> <value>
   *) die "$1 is '$2': want true or false" ;;
   esac
 }
+# What bao answers for a thing that is not there, read from OpenBao 2.6.6. A refusal exits with the
+# same status, so only the text tells them apart: any other answer ends the script.
+present() { # <bao arguments>...: 0 it is there, 1 it is not
+  answer=$(bao "$@" 2>&1) && return 0
+  case $answer in
+  *'Namespace not found'* | *'No value found at'* | *'No secret engine mount at'* | \
+    *'No auth engine at'* | *'No policy named'*) return 1 ;;
+  esac
+  die "could not read (bao $*): $answer"
+}
+# Every write goes through here; a dry run only says it.
+change() { # <what it does> <bao arguments>...
+  if [ -n "$dry" ]; then
+    say "would $1"
+    return 0
+  fi
+  shift
+  bao "$@" >/dev/null
+}
+kept() { [ -z "$dry" ] || say "$1 is present"; }
 
+dry=
+case $# in
+0) ;;
+*)
+  [ "$*" = --dry-run ] || die "unknown argument '$*': the only one is --dry-run"
+  [ -z "${BW_ROOT_TOKEN_FILE:-}" ] || die "--dry-run is for a run by hand: unset BW_ROOT_TOKEN_FILE"
+  dry=1
+  ;;
+esac
 dir=$(dirname "$0")
 [ -n "${BW_KUBERNETES_NAMESPACE:-}" ] || die "BW_KUBERNETES_NAMESPACE is not set: the namespace of ServiceAccount bronzeward"
 # One namespace: a role would read * or a list as more than one.
@@ -98,36 +131,61 @@ if ! answer=$(bao token lookup 2>&1); then
   esac
 fi
 
+# In a dry run, nothing is read under a namespace or mount that a run has still to make.
+no_namespace=
+no_transit=
+no_auth=
 # Nested names, as ops/bronzeward, one level at a time.
 parent=
 for part in $(printf '%s' "$namespace" | tr / ' '); do
-  if ! BAO_NAMESPACE=$parent bao namespace lookup "$part" >/dev/null 2>&1; then
-    BAO_NAMESPACE=$parent bao namespace create "$part" >/dev/null
-    say "created namespace ${parent:+$parent/}$part"
+  export BAO_NAMESPACE="$parent"
+  full=${parent:+$parent/}$part
+  if [ -z "$no_namespace" ] && present namespace lookup "$part"; then
+    kept "namespace $full"
+  else
+    change "create namespace $full" namespace create "$part"
+    no_namespace=$dry
+    [ -n "$dry" ] || say "created namespace $full"
   fi
-  parent=${parent:+$parent/}$part
+  parent=$full
 done
 export BAO_NAMESPACE="$namespace"
 
-case $(bao read -field=type sys/mounts/secret 2>/dev/null || true) in
-'') bao secrets enable -path=secret -version=2 kv >/dev/null ;;
+type=
+if [ -z "$no_namespace" ] && present read -field=type sys/mounts/secret; then
+  type=$(bao read -field=type sys/mounts/secret)
+fi
+case $type in
+'') change "enable secret/ (KV version 2)" secrets enable -path=secret -version=2 kv ;;
 kv)
   case $(bao read -field=options sys/mounts/secret) in
-  *version:2*) ;;
+  *version:2*) kept secret/ ;;
   *) die "secret/ is a KV version 1 mount; Bronzeward needs version 2" ;;
   esac
   ;;
 *) die "secret/ holds another kind of engine; Bronzeward needs KV version 2 there" ;;
 esac
 
-case $(bao read -field=type sys/mounts/transit 2>/dev/null || true) in
-'') bao secrets enable transit >/dev/null ;;
-transit) ;;
+type=
+if [ -z "$no_namespace" ] && present read -field=type sys/mounts/transit; then
+  type=$(bao read -field=type sys/mounts/transit)
+fi
+case $type in
+'')
+  change "enable transit/" secrets enable transit
+  no_transit=$dry
+  ;;
+transit) kept transit/ ;;
 *) die "transit/ holds another kind of engine" ;;
 esac
 
 for key in $keys; do
-  bao read "transit/keys/$key" >/dev/null 2>&1 || bao write -f "transit/keys/$key" >/dev/null
+  if [ -z "$no_transit" ] && present read "transit/keys/$key"; then
+    kept "key $key"
+  else
+    change "create key $key" write -f "transit/keys/$key"
+    [ -z "$dry" ] || continue
+  fi
   # A derived key wants a context Bronzeward never sends; never replace a key, it may hold data.
   derived=$(bao read -field=derived "transit/keys/$key") || die "could not read transit/keys/$key"
   encrypts=$(bao read -field=supports_encryption "transit/keys/$key") || die "could not read transit/keys/$key"
@@ -136,34 +194,57 @@ for key in $keys; do
   fi
 done
 
-case $(bao read -field=type "sys/auth/$mount" 2>/dev/null || true) in
-'') bao auth enable -path="$mount" kubernetes >/dev/null ;;
-kubernetes) ;;
+type=
+if [ -z "$no_namespace" ] && present read -field=type "sys/auth/$mount"; then
+  type=$(bao read -field=type "sys/auth/$mount")
+fi
+case $type in
+'')
+  change "enable auth/$mount (kubernetes)" auth enable -path="$mount" kubernetes
+  no_auth=$dry
+  ;;
+kubernetes) kept "auth/$mount" ;;
 *) die "auth/$mount is another auth method" ;;
 esac
 if [ -n "${BW_KUBERNETES_HOST:-}" ]; then
-  bao write "auth/$mount/config" kubernetes_host="$BW_KUBERNETES_HOST" >/dev/null
+  verb='write'
+  if [ -n "$dry" ] && [ -z "$no_auth" ] && present read "auth/$mount/config"; then verb=replace; fi
+  change "$verb auth/$mount/config: kubernetes_host=$BW_KUBERNETES_HOST" \
+    write "auth/$mount/config" kubernetes_host="$BW_KUBERNETES_HOST"
 fi
 
 for identity in $identities; do
   name=bw-$identity
-  bao policy write "$name" "$dir/$name.hcl" >/dev/null
-  bao write "auth/$mount/role/$name" \
+  verb=create
+  if [ -n "$dry" ] && [ -z "$no_namespace" ] && present policy read "$name"; then verb=rewrite; fi
+  change "$verb policy $name" policy write "$name" "$dir/$name.hcl"
+  verb=create
+  if [ -n "$dry" ] && [ -z "$no_auth" ] && present read "auth/$mount/role/$name"; then verb=rewrite; fi
+  change "$verb role $name" write "auth/$mount/role/$name" \
     bound_service_account_names=bronzeward \
     bound_service_account_namespaces="$BW_KUBERNETES_NAMESPACE" \
     audience="$audience" token_policies="$name" token_no_default_policy=true \
-    token_ttl=1h token_max_ttl=1h >/dev/null
+    token_ttl=1h token_max_ttl=1h
 done
-# Deleting what is not there succeeds.
+# Deleting what is not there succeeds; a dry run names only what is there.
 for identity in signer presence orphan-report; do
   case " $identities " in
   *" $identity "*) ;;
   *)
-    bao delete "auth/$mount/role/bw-$identity" >/dev/null
-    bao policy delete "bw-$identity" >/dev/null
+    name=bw-$identity
+    if [ -z "$dry" ] || { [ -z "$no_auth" ] && present read "auth/$mount/role/$name"; }; then
+      change "remove role $name" delete "auth/$mount/role/$name"
+    fi
+    if [ -z "$dry" ] || { [ -z "$no_namespace" ] && present policy read "$name"; }; then
+      change "remove policy $name" policy delete "$name"
+    fi
     ;;
   esac
 done
+if [ -n "$dry" ]; then
+  say "dry run: nothing was written"
+  exit 0
+fi
 say "OpenBao holds the mounts, the keys and a policy and role for: $identities"
 
 if [ -n "${BW_ROOT_TOKEN_FILE:-}" ]; then

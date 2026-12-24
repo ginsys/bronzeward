@@ -675,6 +675,12 @@ switched off. It refuses an existing key that Bronzeward cannot use. Both routes
 OpenBao it also points the auth method at `https://kubernetes.default.svc`, with no stored reviewer token. The
 policies are the seven of the table above; the fixture's own `bw-metadata-only.hcl` is left out.
 
+For an OpenBao of your own you run it by hand with your own login:
+`deploy/kubernetes/options/openbao-setup/operator-rights.hcl` holds the rights it needs, no root token is
+asked for and nothing is revoked. `--dry-run` reads and says what a run would create, rewrite or remove, and
+writes nothing; it does not check that you hold the rights to write. By either route, a read that is
+refused or gets no answer stops the script: it is never taken for something that is not there.
+
 **A key name is chosen once.** Changing it later is a key rotation, not a parameter edit: data written under the
 old key needs its grant kept (`fixtures/README.md:61` shows a rotation), and the script does not do that.
 

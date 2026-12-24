@@ -5,8 +5,9 @@
 #
 # It covers: the Job's way waits while OpenBao is uninitialised and sealed; a run killed part way is
 # completed by the next; the root token is revoked and refused afterwards; a refused token fails; by
-# hand the script keeps the token and repeats safely; what it leaves behind; and how an operator gets a
-# root token again once the last one is revoked.
+# hand the script keeps the token and repeats safely; what it leaves behind; how an operator gets a
+# root token again once the last one is revoked; and, on an empty OpenBao, the way of somebody who has
+# only their own login: the dry run, the rights of operator-rights.hcl, and reads that are refused.
 set -euo pipefail
 
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -59,13 +60,18 @@ printf 'subjectAltName=DNS:bronzeward-openbao.bronzeward.svc,IP:127.0.0.1\n' >"$
 openssl x509 -req -in "$tmp/tls.csr" -CA "$tmp/tls/ca.crt" -CAkey "$tmp/ca.key" -CAcreateserial -days 1 \
   -extfile "$tmp/san" -out "$tmp/tls/tls.crt" 2>/dev/null
 
-# A bao that kills the script at the first call whose arguments match, in the run that asks for it.
+# A bao that, in the run that asks for it, kills the script at the first call whose arguments match, or
+# answers that call with a text no OpenBao has used.
 cat >"$tmp/shim/bao" <<'EOF'
 #!/bin/sh
 case "$*" in
-*"${BW_STOP_AT:?}"*)
+*"${BW_STOP_AT:-no such call}"*)
   kill -9 "$(cat /run/bw-test/setup.pid)"
   exit 1
+  ;;
+*"${BW_ODD_AT:-no such call}"*)
+  echo "an answer of a later release" >&2
+  exit 2
   ;;
 esac
 exec /usr/bin/bao "$@"
@@ -75,10 +81,6 @@ cp "$tmp/tls/ca.crt" "$tmp/serviceaccount/ca.crt"
 printf synthetic >"$tmp/serviceaccount/token"
 chmod 755 "$tmp" "$tmp"/{tls,setup,shim,token,config,serviceaccount} "$tmp/shim/bao"
 chmod 644 "$tmp/tls/"* "$tmp/setup/"* "$tmp/config/config.hcl" "$tmp/serviceaccount/"*
-
-# A volume, so that the data outlives a restart.
-docker volume create "$name" >/dev/null
-docker run --rm --user 0 -v "$name:/data" --entrypoint chown "$image" 100:1000 /data
 
 # What the Pod can write besides its data: its emptyDir mounts and nothing else. /run/bw-test is the
 # test's own, for the shim.
@@ -92,14 +94,20 @@ for m in openbao["volumeMounts"]:
 tmpfs=(--tmpfs /run/bw-test:mode=1777)
 for path in $scratch; do tmpfs+=(--tmpfs "$path"); done
 
-docker run -d --name "$name" --user 100:1000 --read-only --cap-drop ALL \
-  -v "$name:/openbao/data" "${tmpfs[@]}" \
-  -v "$tmp/config:/openbao/config:ro" -v "$tmp/tls:/tls:ro" -v "$tmp/setup:/setup:ro" \
-  -v "$tmp/shim:/shim:ro" -v "$tmp/token:/root-token:ro" \
-  -v "$tmp/serviceaccount:/var/run/secrets/kubernetes.io/serviceaccount:ro" \
-  -e BAO_ADDR=https://127.0.0.1:8200 -e BAO_CACERT=/tls/ca.crt \
-  -e BW_KUBERNETES_NAMESPACE=bronzeward -e BW_KUBERNETES_HOST=https://kubernetes.default.svc \
-  --entrypoint bao "$image" server -config=/openbao/config/config.hcl >/dev/null
+start() { # an OpenBao that holds nothing
+  # A volume, so that the data outlives a restart.
+  docker volume create "$name" >/dev/null
+  docker run --rm --user 0 -v "$name:/data" --entrypoint chown "$image" 100:1000 /data
+  docker run -d --name "$name" --user 100:1000 --read-only --cap-drop ALL \
+    -v "$name:/openbao/data" "${tmpfs[@]}" \
+    -v "$tmp/config:/openbao/config:ro" -v "$tmp/tls:/tls:ro" -v "$tmp/setup:/setup:ro" \
+    -v "$tmp/shim:/shim:ro" -v "$tmp/token:/root-token:ro" \
+    -v "$tmp/serviceaccount:/var/run/secrets/kubernetes.io/serviceaccount:ro" \
+    -e BAO_ADDR=https://127.0.0.1:8200 -e BAO_CACERT=/tls/ca.crt \
+    -e BW_KUBERNETES_NAMESPACE=bronzeward -e BW_KUBERNETES_HOST=https://kubernetes.default.svc \
+    --entrypoint bao "$image" server -config=/openbao/config/config.hcl >/dev/null
+}
+start
 
 in_bao() { docker exec "$name" "$@"; }
 # bao with a token, in a namespace ("" is the root).
@@ -308,5 +316,125 @@ in_bao rm /openbao/data/restore.snap
 
 docker logs "$name" >"$tmp/server.log" 2>&1
 expect "the audit device writes to the log" grep -q '"type":"response"' "$tmp/server.log"
+
+# An OpenBao somebody already runs, set up with their own login and no root token.
+docker rm -f "$name" >/dev/null
+docker volume rm "$name" >/dev/null
+start
+up
+in_bao bao operator init -key-shares=1 -key-threshold=1 -format=json >"$tmp/init.json"
+root=$(json 'v["root_token"]' <"$tmp/init.json")
+in_bao bao operator unseal "$(json 'v["unseal_keys_b64"][0]' <"$tmp/init.json")" >/dev/null
+
+rights=$setup_dir/operator-rights.hcl
+policy() { # <name>: the policy on standard input, under that name
+  docker exec -i -e "BAO_TOKEN=$root" "$name" bao policy write "$1" - >/dev/null
+}
+token() { # <name>: a token with the policy of that name, which the audit device calls token-<name>
+  as "$root" "" token create -policy="$1" -display-name="$1" -field=token
+}
+everything='capabilities = ["create", "read", "update", "delete", "list", "sudo"]'
+policy operator <"$rights"
+sed -E 's/capabilities = \[[^]]*\]/capabilities = ["read"]/' "$rights" | policy reader
+sed '/"bronzeward\/sys\/mounts\/secret"/,/}/ s/"read", //' "$rights" | policy no-read
+printf 'path "%s" { %s }\n' 'sys/*' "$everything" 'auth/*' "$everything" 'transit/*' "$everything" | policy shallow
+printf 'path "*" { %s }\n' "$everything" | policy admin
+reader=$(token reader)
+no_read=$(token no-read)
+
+# The create, update and delete requests the audit device saw from a token, by its display name.
+writes() {
+  docker logs "$name" 2>/dev/null | python3 -c 'import json, sys
+n = 0
+for line in sys.stdin:
+    if line.startswith("{"):
+        e = json.loads(line)
+        if e.get("type") == "request" and e.get("auth", {}).get("display_name") == sys.argv[1]:
+            n += e["request"]["operation"] in ("create", "update", "delete")
+print(n)' "$1"
+}
+# setup.sh by hand with a token, or with the stored login when it is "": sets rc.
+run() { # <token> <argument or ""> [docker exec options]...
+  local token=$1 argument=$2
+  shift 2
+  [ -z "$token" ] || set -- -e "BAO_TOKEN=$token" "$@"
+  rc=0
+  docker exec "$@" "$name" sh /setup/setup.sh ${argument:+"$argument"} >"$tmp/own.log" 2>&1 || rc=$?
+}
+exits() { # <case> <0 or failure> <text the output holds>...
+  local case=$1 want=$2 text
+  shift 2
+  if { [ "$want" = 0 ] && [ "$rc" -ne 0 ]; } || { [ "$want" != 0 ] && [ "$rc" -eq 0 ]; }; then
+    not_ok "$case: exit $rc"
+    cat "$tmp/own.log" >&2
+    return 0
+  fi
+  for text in "$@"; do
+    grep -qF -- "$text" "$tmp/own.log" || {
+      not_ok "$case: no '$text' in the output"
+      cat "$tmp/own.log" >&2
+      return 0
+    }
+  done
+  ok "$case"
+}
+
+run "$reader" --dry-run
+exits "a dry run of an empty OpenBao says what it would make" 0 \
+  "would create namespace bronzeward" "would enable secret/" "would create key bw-artifact" \
+  "would create policy bw-compiler" "would create role bw-signer" "would write auth/kubernetes/config"
+rc=0
+as "$root" "" namespace lookup bronzeward >/dev/null 2>&1 || rc=$?
+expect "and makes no namespace" test "$rc" -ne 0
+is "and sends no write" "$(writes token-reader)" 0
+run "$reader" --dryrun
+exits "an unknown argument is refused" fail "unknown argument"
+run "$reader" --dry-run -e BW_ROOT_TOKEN_FILE=$mounted/token
+exits "a dry run is refused with the Job's token file" fail "by hand"
+is "neither sends a write" "$(writes token-reader)" 0
+
+# Full rights on sys/, auth/ and transit/ of the root namespace are not rights in bronzeward.
+run "$(token shallow)" ""
+exits "a policy that does not name the namespace's paths stops the run" fail "Code: 403" sys/mounts/secret
+
+# The login as the guide has it, and no token in the environment.
+as "$root" "" auth enable userpass >/dev/null
+as "$root" "" write auth/userpass/users/op password=synthetic token_policies=operator >/dev/null
+login=(-e HOME=/run/bw-test)
+docker exec "${login[@]}" "$name" bao login -method=userpass username=op password=synthetic >/dev/null
+run "" "" "${login[@]}"
+exits "the operator's rights finish what that run left" 0 "OpenBao holds the mounts"
+run "" "" "${login[@]}"
+exits "and run it again" 0 "OpenBao holds the mounts"
+expect "the login stays" docker exec "${login[@]}" "$name" bao token lookup
+made=$(writes userpass-op)
+expect "the audit device sees the writes of a real run" test "$made" -gt 0
+run not-a-token "" "${login[@]}"
+exits "a BAO_TOKEN in the shell wins over the login" fail "the token is refused"
+
+run "" --dry-run "${login[@]}"
+exits "a dry run of a set up OpenBao names what is there" 0 \
+  "namespace bronzeward is present" "secret/ is present" "key bw-baseline is present" \
+  "would rewrite policy bw-compiler" "would rewrite role bw-compiler" "would replace auth/kubernetes/config"
+expect "and would create nothing" test "$(grep -c 'would create' "$tmp/own.log")" = 0
+run "" --dry-run "${login[@]}" -e BW_SIGNER=false
+exits "a dry run names what it would remove" 0 "would remove role bw-signer" "would remove policy bw-signer"
+expect "and removes nothing" as "$root" bronzeward read auth/kubernetes/role/bw-signer
+is "neither dry run sends a write" "$(writes userpass-op)" "$made"
+
+run "$no_read" --dry-run
+exits "a refused read stops a dry run" fail "could not read" "Code: 403"
+run "$no_read" ""
+exits "and a real run" fail "could not read" "Code: 403"
+is "which writes nothing" "$(writes token-no-read)" 0
+run "" "" "${login[@]}" -e BW_ODD_AT=sys/mounts/transit -e PATH=/shim:/usr/bin:/bin
+exits "an answer the script does not know stops it" fail "could not read" "an answer of a later release"
+
+# Rights on every path reach into a namespace; a nested one that does not exist yet.
+admin=$(token admin)
+run "$admin" --dry-run -e BW_BAO_NAMESPACE=ops/bronzeward
+exits "a dry run of a nested namespace" 0 "would create namespace ops" "would create namespace ops/bronzeward"
+run "$admin" "" -e BW_BAO_NAMESPACE=ops/bronzeward
+exits "a policy for every path sets it up" 0 "OpenBao holds the mounts"
 
 [ "$failures" -eq 0 ] || exit 1
