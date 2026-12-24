@@ -529,7 +529,7 @@ func TestCommitmentSecond(t *testing.T) {
 					_, err := a.commitPlan(context.Background(), ce.pid)
 					second <- err
 				}()
-				waited <- queryWaits(ce.db, `SELECT FROM machine WHERE id = $1 FOR UPDATE`)
+				waited <- queryWaits(ce.db, `SELECT FROM machine WHERE id = $1 FOR NO KEY UPDATE`)
 			}
 			return tx.Commit()
 		}})

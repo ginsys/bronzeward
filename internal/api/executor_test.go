@@ -866,7 +866,7 @@ func revokeAtCommitment(t *testing.T, at int, control bool) {
 // the machine row, T5b's first lock.
 const (
 	keyLock     = `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`
-	machineLock = `SELECT 1 FROM machine WHERE id = $1 FOR UPDATE`
+	machineLock = `SELECT 1 FROM machine WHERE id = $1 FOR NO KEY UPDATE`
 )
 
 // revocationWaits is nil once the approval revocation waits on the lock that stmt takes, in this
