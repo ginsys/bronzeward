@@ -184,14 +184,14 @@ func acceptProposals(ctx context.Context, a *API, tx *sql.Tx, q *request) (resul
 		a.o.afterNameChecks()
 	}
 	var fragments, bases, assignments []any
-	for _, it := range in.Accept {
+	// In name order, so two acceptances take the revision-number locks in one order (§5 rule 5).
+	for _, it := range slices.SortedFunc(slices.Values(in.Accept), func(x, y acceptItem) int { return cmp.Compare(x.Name, y.Name) }) {
 		e, err := writeProposedFragment(ctx, tx, q, d, it.Name, set.plans[slices.IndexFunc(set.plans, func(p propose.Plan) bool { return p.Name == it.Proposal })])
 		if err != nil {
 			return result{}, err
 		}
 		fragments = append(fragments, e)
 	}
-	slices.SortFunc(fragments, func(x, y any) int { return cmp.Compare(x.(sourceEntry).Name, y.(sourceEntry).Name) })
 	for _, mid := range slices.Sorted(maps.Keys(per)) {
 		m := set.machine(mid)
 		var paths []string

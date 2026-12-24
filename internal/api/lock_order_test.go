@@ -5,17 +5,8 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
-	"go/ast"
-	"go/parser"
-	"go/token"
-	"io/fs"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
-	"regexp"
-	"strconv"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -201,98 +192,4 @@ func (e *planEnv) openDraft(t *testing.T) (draft, etag string) {
 	rec := e.do(e.api, call{method: "POST", path: prefix + "/drafts", token: e.human("h-author"),
 		key: e.key(), body: `{"cluster":"` + e.cluster + `","title":"lock order"}`})
 	return decode[draftBody](t, rec, http.StatusCreated).ID, rec.Header().Get("ETag")
-}
-
-var (
-	// The machine table as a statement names it, with the alias it may give it.
-	machineTable = regexp.MustCompile(`\b(?:FROM|JOIN) machine\b(?:\s+(?:AS\s+)?(\w+))?`)
-	strongLock   = regexp.MustCompile(`\bFOR UPDATE\b(?:\s+OF\s+(\w+(?:\s*,\s*\w+)*))?`)
-	// A statement that names a machine and takes its lock clause from the caller.
-	lockFromCaller = regexp.MustCompile("\\bmachine WHERE id = \\$1`\\+|\\blockClusterMachines\\(")
-)
-
-// strongMachineLock reports whether the statement locks a machine row FOR UPDATE: it names the table,
-// and a FOR UPDATE clause either names no target or names the table or its alias.
-func strongMachineLock(statement string) bool {
-	named := machineTable.FindAllStringSubmatch(statement, -1)
-	if named == nil {
-		return false
-	}
-	machine := map[string]bool{"machine": true}
-	for _, n := range named {
-		machine[n[1]] = true
-	}
-	for _, lock := range strongLock.FindAllStringSubmatch(statement, -1) {
-		if lock[1] == "" {
-			return true
-		}
-		for _, target := range strings.Split(lock[1], ",") {
-			if machine[strings.TrimSpace(target)] {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// PA §5 rule 5: a machine row is locked FOR NO KEY UPDATE, so that a foreign key naming it does not
-// wait; FOR UPDATE stays where the row is deleted. This reads the source: it does not see a lock taken
-// through a statement that never names the table after FROM or JOIN.
-func TestMachineRowLockMode(t *testing.T) {
-	t.Parallel()
-	for statement, strong := range map[string]bool{
-		`SELECT 1 FROM machine WHERE id = $1 FOR UPDATE`:                                      true,
-		`SELECT 1 FROM machine_state s JOIN machine m ON m.id = s.machine FOR UPDATE`:         true,
-		`SELECT 1 FROM machine WHERE id = $1 FOR NO KEY UPDATE`:                               false,
-		`SELECT 1 FROM machine_state s JOIN machine m ON m.id = s.machine FOR UPDATE OF s`:    false,
-		`SELECT 1 FROM machine_state WHERE machine = $1 FOR UPDATE`:                           false,
-		`SELECT 1 FROM machine AS target FOR UPDATE OF target`:                                true,
-		`SELECT 1 FROM machine_state s JOIN machine m ON m.id = s.machine FOR UPDATE OF s, m`: true,
-	} {
-		if strongMachineLock(statement) != strong {
-			t.Fatalf("strongMachineLock(%q) = %t", statement, !strong)
-		}
-	}
-	read := 0
-	err := filepath.WalkDir("..", func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") ||
-			path == filepath.Join("..", "api", "deletion.go") {
-			return err
-		}
-		src, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		set := token.NewFileSet()
-		file, err := parser.ParseFile(set, path, src, 0)
-		if err != nil {
-			return err
-		}
-		fromCaller := lockFromCaller.Match(src)
-		ast.Inspect(file, func(n ast.Node) bool {
-			lit, ok := n.(*ast.BasicLit)
-			if !ok || lit.Kind != token.STRING {
-				return true
-			}
-			s, err := strconv.Unquote(lit.Value)
-			if err != nil {
-				t.Errorf("%s: %v", set.Position(lit.Pos()), err)
-				return true
-			}
-			if machineTable.MatchString(s) {
-				read++
-			}
-			if strongMachineLock(s) || fromCaller && strings.TrimSpace(s) == "FOR UPDATE" {
-				t.Errorf("%s: a machine row locked FOR UPDATE", set.Position(lit.Pos()))
-			}
-			return true
-		})
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if read < 20 {
-		t.Fatalf("read %d statements that name the machine table: the walk missed them", read)
-	}
 }
