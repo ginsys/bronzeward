@@ -2243,12 +2243,12 @@ there.
   such a cluster, the owner answered on 30 November 2026, 11:20 CET
   ([the answer](https://github.com/ginsys/bronzeward/issues/1312#issuecomment-7275465274)):
   "bronzeward is not used yet in any production context, so this question is
-  irrelevant". As recorded there: until the first release a schema change
-  recreates every database (§11 rule 6), so no cluster keyed before the change
-  survives it. **Nothing is designed for such clusters**, no state on the
+  irrelevant". As recorded there: until the schema froze with `v0.1.0-alpha.1`
+  (§11 rule 6), a schema change recreated every database, so no cluster keyed
+  before the change survives it. **Nothing is designed for such clusters**, no state on the
   cluster and no refusal of their own, and the 09:14 sentence is narrowed to
-  that reading. *Derived:* this holds where the change is built before the
-  first release, and nothing here covers a later build. A cluster in use before
+  that reading. *Derived:* this holds where the change is built before that
+  freeze, and nothing here covers a later build. A cluster in use before
   the change is recorded and keyed again in the recreated database, and no
   secret is migrated into it.
   **Not designed:** any check of a supplied set's Kubernetes CA against the
