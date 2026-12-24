@@ -425,7 +425,7 @@ holds such a name loads as before.
 and requires `--audience`; `--from` stores the base scopes followed by the file's and requires the
 file's `audience` (`cmd/bronzewardctl/commands.go:144-148`, `cmd/bronzewardctl/commands.go:160-162`,
 `internal/client/discovery.go:31-36`, `internal/client/discovery.go:115-117`). The audience pre-check
-(`internal/client/credentials.go:504`) therefore always has an audience to compare.
+(`internal/client/credentials.go:554`) therefore always has an audience to compare.
 
 | Field | Meaning | Required |
 | --- | --- | --- |
@@ -934,11 +934,11 @@ sentence, `web/src/states.tsx:180`; the import page's sentences, `web/src/import
 `web/src/machine.tsx:128`; the epoch-change handling only on a changed header,
 `internal/client/client.go:229`, `internal/client/client.go:391-400`, `web/src/request.ts:453-471`.
 `401`: `internal/client/client.go:275-283`, `internal/client/write.go:436-441`,
-`internal/client/problem.go:38-43`, `internal/client/credentials.go:493-512`;
+`internal/client/problem.go:38-43`, `internal/client/credentials.go:540-561`;
 `web/src/request.ts:253-268`, `web/src/write.ts:440-456`, `web/src/app.tsx:165-170`. `403
 forbidden`: `internal/client/problem.go:51-62`, `internal/client/write.go:468-472`;
 `web/src/states.tsx:112-121`, `web/src/problems.tsx:70-73`, `web/src/write.ts:463-465`. `403
-identity-revoked`: `internal/client/credentials.go:524-538`, `internal/client/problem.go:44-50`;
+identity-revoked`: `internal/client/credentials.go:566-594`, `internal/client/problem.go:44-50`;
 `web/src/request.ts:244-247`, `web/src/app.tsx:157-173`, `web/src/write.ts:457-462`,
 `web/src/auth.ts:377-381`. `409`:
 `internal/client/write.go:430-432`, `internal/client/write.go:442-457`,
@@ -2033,6 +2033,12 @@ by item" before it holds the code sites for each item.
 5. `whoami` shows the issuer and subject from the token's claims, read without verification and
    labelled as the client's reading, and the expiry. Roles come from A1 (`GET /identity`,
    `internal/api/identity.go:39`).
+6. Once signed in, `login` asks `GET /identity` once, the read that needs no role, with one try
+   and no renewal (`CheckSignIn`, `internal/client/login.go`). A `401`, or a `403
+   identity-revoked`, is shown as any command shows it ([§9.6](#96-failure-cases)) and `login` exits
+   1; the sign-in stays stored, except a revoked identity's ([§8.2](#82-errors)). Any other failure
+   says nothing of the token: `login` exits 0 and adds "Whether the server accepts this sign-in could
+   not be checked:" with what happened.
 
 **Built, by item.** Item 1: the grant, PKCE, `state` and `nonce`, `internal/client/login.go:189-227`,
 `internal/client/login.go:275`; the printed URL, `internal/client/login.go:199-204`. Item 2: the
@@ -2370,7 +2376,7 @@ Built in the clients each item names, except the part marked **Proposed**.
    token in use until the server refuses it, then asks the operator to sign in again. The CLI in
    `--no-input` mode exits with the authentication-refused message instead of prompting. (Built:
    CLI `internal/client/client.go:125-129`, `internal/client/client.go:277-282`,
-   `internal/client/credentials.go:501`, `internal/client/credentials.go:511`; web
+   `internal/client/credentials.go:550`, `internal/client/credentials.go:560`; web
    `web/src/auth.ts:338-347`, `web/src/app.tsx:165-170`. **Proposed:** the CLI's `--no-input`
    sentence: the spec names no "authentication-refused message", and the CLI never prompts on a
    failed renewal; with no store `--no-input` refuses at `internal/client/credentials.go:243-244` and
@@ -2392,10 +2398,15 @@ Built in the clients each item names, except the part marked **Proposed**.
 ### 9.6 Failure cases
 
 The server answers every token it does not accept with the same `401` and no detail
-(`internal/api/api.go:314-322`, `internal/api/problem.go:76-79`). The client may add what it can
-read locally, labelled as its own reading, never as the server's reason. The web interface shows
-W1's text, "Not accepted by this installation. Sign in again.", for every `401 unauthenticated`
-that its one renewal ([§9.5](#95-renewal) item 1) does not clear, with its local reading below it;
+(`internal/api/api.go:314-322`, `internal/api/problem.go:76-79`), with one exception. A token that
+passed the signature, issuer, audience and time checks and lives longer than the maximum gets a
+`401` that carries `maxTokenLifetimeSeconds`, that maximum, whether or not its subject holds a
+role (API revision 51, [ginsys/bronzeward#1652](https://github.com/ginsys/bronzeward/issues/1652)):
+a caller who holds such a token learns the configured maximum and nothing else. For any other `401`
+the client may add what it can read locally, labelled as its own reading, never as the server's
+reason. The web interface shows W1's text, "Not accepted by this installation. Sign in again.", for
+every other `401 unauthenticated` that its one renewal ([§9.5](#95-renewal) item 1) does not clear,
+with its local reading below it;
 a `401` with another body follows [§8.2](#82-errors)'s rows. The texts below that name a context,
 and the expired-token text, are the CLI's
 (lead decision on consistency, 26 October 2026, under the owner's 2026-10-07 grant).
@@ -2405,7 +2416,7 @@ and the expired-token text, are the CLI's
 | Token expired | `401` (`internal/auth/auth.go:165-166`) | renew ([§9.5](#95-renewal)); if the provider refuses, the CLI says "Your sign-in expired: sign in again" |
 | Wrong issuer | `401` | if the token's `iss` differs from `oidc.issuer`: "The token is from `<iss>`; this context expects `<issuer>`. Check the context or the server's configuration." |
 | Wrong audience | `401` | if `aud` lacks `oidc.audience`: "The token is not issued for `<audience>`; the identity provider needs an audience mapping" ([§9.1](#91-identity-provider-requirements) item 1) |
-| Lifetime over the maximum | `401` (`internal/auth/auth.go:175-176`); the maximum is the deployment's `maxTokenLifetime`, 15 minutes unless configured (`internal/config/config.go:125`, `internal/config/config.go:359-360`) | `GET /server` serves the maximum as `maxTokenLifetimeSeconds` since [#278](https://github.com/ginsys/bronzeward/issues/278), but only to an accepted token, so the client pre-checks against the value the context last read; with none read yet it reports the `401` as any other. If `exp - iat` exceeds it: "The token lives longer than this server accepts; the identity provider's access-token lifetime must be shortened" |
+| Lifetime over the maximum | `401` with `maxTokenLifetimeSeconds` (`internal/auth/auth.go`, `internal/api/api.go`); the maximum is the deployment's `maxTokenLifetime`, 15 minutes unless configured (`internal/config/config.go:125`, `internal/config/config.go:359-360`) | both clients, with `<L>` the token's `exp - iat` and `<M>` the maximum, with no own-reading label and no instruction to sign in again: "Not accepted: this sign-in token lives `<L>`, and this server accepts at most `<M>`. Have the identity provider's access-token lifetime shortened to `<M>` or less, or have the server's `auth.oidc.maxTokenLifetime` raised." A server before API revision 51 names no maximum: the CLI then says the same as its own reading where `exp - iat` exceeds the value the context last read from `GET /server`, and otherwise both report the `401` as any other |
 | An ID token, or no `jti` | `401` (`internal/auth/auth.go:177-180`) | if the token carries `nonce` or `at_hash`, or lacks `jti`: "The identity provider sent an ID token, or an access token without `jti`; the client or the provider's configuration is at fault" ([§9.1](#91-identity-provider-requirements) item 1) |
 | Groups claim malformed | `401` (`internal/auth/auth.go:217-227`) | "Not accepted by `<context>`: sign in again"; nothing more can be read safely |
 | No role for the action | `403 forbidden` with the route's roles | "Needs `<roles>`; you are signed in as `<sub>`" |
@@ -2421,25 +2432,22 @@ and the expired-token text, are the CLI's
 | Provider unreachable from the client | no request reaches the server | keep using the current token until it is refused; then "Cannot reach the identity provider `<issuer>`", with the cause by its type ([§6](#6-tls-trust) item 4) |
 
 Built, row by row, except the parts marked **Proposed** after the list. The CLI's texts:
-`internal/client/credentials.go:493-512`, `internal/client/problem.go:42-61`; the web client's local
+`internal/client/credentials.go:540-561`, `internal/client/problem.go:42-61`; the web client's local
 reading and texts: `web/src/auth.ts:480-490`, `web/src/states.tsx:22-23`, `web/src/shell.tsx:104-106`.
 Expired token, wrong issuer, wrong audience and a malformed groups claim: CLI
-`internal/client/credentials.go:500-505`, `internal/client/credentials.go:511`, web `web/src/page.ts:88`,
+`internal/client/credentials.go:548-554`, `internal/client/credentials.go:560`, web `web/src/page.ts:88`,
 `web/src/auth.ts:483-488`, `web/src/states.tsx:23`. Identity revoked: CLI `internal/client/problem.go:44-50`,
-`internal/client/credentials.go:524-538`, web `web/src/app.tsx:19`, `web/src/app.tsx:157-160`,
+`internal/client/credentials.go:566-594`, web `web/src/app.tsx:19`, `web/src/app.tsx:157-160`,
 `web/src/app.tsx:171-173`, `web/src/app.tsx:252-254`. Automation token not accepted: CLI
 `internal/client/problem.go:42`. Account disabled: the failed renewal of [§9.5](#95-renewal) item 3.
 The `503` row: CLI `internal/client/client.go:290-294`, `internal/client/client.go:378-381`, web
 `web/src/request.ts:92-93`, `web/src/request.ts:250-253`. Group removed at the provider is a
 provider fact, and the client does nothing before the next refusal.
 
-**Proposed**, where today differs: (a) "Lifetime over the maximum": the CLI reads the last
-`maxTokenLifetimeSeconds` only to form its reading after a `401` (`internal/client/client.go:191`,
-`internal/client/client.go:425-426`, `internal/client/credentials.go:493-512`), not before it sends;
-the web client has no such check (`maxTokenLifetime` appears nowhere in `web/src` outside tests,
-whereas `localReading` is at `web/src/auth.ts:480`). (b) "An ID token, or no `jti`": the CLI reads it
-(`internal/client/credentials.go:508-509`); the web client does not (`at_hash` and `jti` appear
-nowhere in `web/src` outside tests). (c) "No role for the action": the web text is as the table
+**Proposed**, where today differs: (a) "Lifetime over the maximum": nothing differs. No client
+checks the lifetime before it sends; the server's `401` names the cause. (b) "An ID token, or no
+`jti`": the CLI reads it (`internal/client/credentials.go:557-558`); the web client does not
+(`at_hash` and `jti` appear nowhere in `web/src` outside tests). (c) "No role for the action": the web text is as the table
 says (`web/src/shell.tsx:106`); the CLI says "Needs one of the roles [...]. You are signed in as `<sub>`."
 (`internal/client/problem.go:56-60`). (d) The publisher cancelling a plan it did not create: the web
 text is as the table says (`web/src/shell.tsx:104`); the CLI shows the detail in its head line and
@@ -3106,7 +3114,7 @@ server for faults. Interactive sign-in cases need an issuer with authorization e
 | ID | Area | Case | Expected |
 | --- | --- | --- | --- |
 | AUTH-01 | success | sign in, read machines | `Bronzeward-Epoch` recorded; list shown |
-| AUTH-02 | refusal | each fixture defect `expired`, `wrong-issuer`, `wrong-audience`, `over-lifetime`, `alg-none`, `groups-not-array`, `id-token-nonce`, `id-token-at-hash`, `no-jti` (`fixtures/oidc/issuer/issuer.go:40-49`) | `401`; one renewal attempt at most; the client's local reading labelled as such |
+| AUTH-02 | refusal | each fixture defect `expired`, `wrong-issuer`, `wrong-audience`, `over-lifetime`, `alg-none`, `groups-not-array`, `id-token-nonce`, `id-token-at-hash`, `no-jti` (`fixtures/oidc/issuer/issuer.go:40-49`) | `401`; one renewal attempt at most; the client's local reading labelled as such; for `over-lifetime` the `401` names the maximum and both clients say the cause, unlabelled ([§9.6](#96-failure-cases)) |
 | AUTH-03 | refusal | token without the needed group (`-without-group`) | `403 forbidden`; roles named |
 | AUTH-04 | refusal | automation token on approve | warned before sending that the route is human-only ([§9.4](#94-automation-token-input) item 3); the request sent is answered `403 forbidden` with `humanOnly`, shown as in [§9.6](#96-failure-cases) |
 | AUTH-05 | refusal | identity revoked | `403 identity-revoked`; stored credential cleared; no new sign-in loop |

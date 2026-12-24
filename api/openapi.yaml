@@ -3574,6 +3574,11 @@ components:
         status: {type: integer}
         instance: {type: string}
         detail: {type: string}
+        maxTokenLifetimeSeconds:
+          type: number
+          description: >-
+            On an `unauthenticated` problem, only where the token passed the signature, issuer, audience and time checks
+            and lives longer than the server accepts: the longest lifetime accepted (client contracts §9.6, API revision 51).
         permission:
           type: string
           description: On a `forbidden` problem, the one permission the credential lacks (persistence and API §10.3).

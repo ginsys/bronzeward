@@ -20,7 +20,6 @@ describe("a token the server does not accept", () => {
     ["expired", "This browser's own reading: the token expired at "],
     ["wrong-issuer", "This browser's own reading: the token is from "],
     ["wrong-audience", "This browser's own reading: the token is not issued for bronzeward; the identity provider needs an audience mapping."],
-    ["over-lifetime", undefined],
     ["alg-none", undefined],
     ["groups-not-array", undefined],
   ];
@@ -35,6 +34,18 @@ describe("a token the server does not accept", () => {
       await expect($("button=Sign in with the identity provider")).toBeDisplayed();
     });
   }
+
+  // The one cause the server names (§9.6): the page says it, and asks for no new sign-in.
+  it("AUTH-02 over-lifetime: the token's lifetime, the maximum and the two settings [step quick-start-web.2] [step sign-in-and-renewal.2]", async () => {
+    expect(await fixtureSignIn("h-viewer", { defect: "over-lifetime" })).toBe(
+      "Not accepted: this sign-in token lives 24 hours, and this server accepts at most 15 minutes. Have the identity provider's access-token lifetime shortened to 15 minutes or less, or have the server's auth.oidc.maxTokenLifetime raised.",
+    );
+    expect(await $('[data-testid="problem"]').getText()).toBe("Not read. The server did not accept your sign-in.");
+    await absent(() => reading().isExisting(), "the browser's own reading after the refusal");
+    expect((await counts()).refresh).toBe(1);
+    await noLoop();
+    await expect($("button=Sign in with the identity provider")).toBeDisplayed();
+  });
 });
 
 describe("a token the server refuses with 403", () => {

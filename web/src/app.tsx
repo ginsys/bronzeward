@@ -3,7 +3,7 @@
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { beginSignIn, CALLBACK_PATH, completeSignIn, discover, type Failure, localReading, PENDING_KEY, type Provider, providerAfter, providerForCallback, Session, SIGNED_OUT_PATH, type Tokens } from "./auth.ts";
+import { beginSignIn, CALLBACK_PATH, completeSignIn, discover, type Failure, localReading, PENDING_KEY, type Provider, providerAfter, providerForCallback, Session, SIGNED_OUT_PATH, type Tokens, tooLong } from "./auth.ts";
 import { type ClientConfig, loadClientConfig } from "./config.ts";
 import { PageNotices, renewalRedirect, type SignInDue, unsaved, useUnloadGuard, WritesProvider } from "./forms.tsx";
 import { afterNextInput, navigate, PageState, renewals } from "./page.ts";
@@ -14,7 +14,8 @@ import { readName } from "./userinfo.ts";
 import { NOT_ACCEPTED, ProblemFields, problemFields, Status, StatusPage } from "./states.tsx";
 import { SIGN_IN_CHANGED, SIGN_IN_DUE_ASIDE, Writes } from "./write.ts";
 
-// §9.6 texts. The server says only `401`, so the page never names a cause it cannot read.
+// §9.6 texts. The server names one cause of a `401`, a token that lives too long; for any other the page
+// never names a cause it cannot read.
 export { NOT_ACCEPTED };
 export const REVOKED = "Your access was revoked or is denied by this installation; contact an admin.";
 export const SIGNED_OUT = "You are signed out of Bronzeward.";
@@ -205,8 +206,10 @@ export function App() {
           onUnauthenticated: (res) => {
             if (!refused()) return;
             // Signing in again is the operator's (W1).
-            const reading = localReading(s.token() ?? "", config, Date.now());
-            offer(NOT_ACCEPTED, config, provider, { reading, problem: problemFields(res) });
+            const problem = problemFields(res);
+            const cause = tooLong(s.token() ?? "", problem);
+            const reading = cause === undefined ? localReading(s.token() ?? "", config, Date.now()) : undefined;
+            offer(cause ?? NOT_ACCEPTED, config, provider, { reading, problem });
           },
           onRevoked: (res) => {
             if (refused()) setView({ kind: "failed", message: REVOKED, problem: problemFields(res) });

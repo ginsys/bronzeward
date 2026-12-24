@@ -254,6 +254,53 @@ func TestClockSkewAndLifetime(t *testing.T) {
 	}
 }
 
+// Client contracts §9.6: only a token that passed the signature, issuer, audience and time checks
+// is told that it lives too long.
+func TestLifetimeCauseNeedsACheckedToken(t *testing.T) {
+	f := newFixture(t)
+	v := f.verifier()
+	key, err := issuer.NewKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := issuer.New(f.iss.URL, "bronzeward", key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	at := func(d time.Duration) int64 { return now.Add(d).Unix() }
+	for _, c := range []struct {
+		name   string
+		signer *issuer.Issuer
+		edit   func(map[string]any)
+		told   bool
+	}{
+		{"only the lifetime", f.iss, func(map[string]any) {}, true},
+		{"and another key", other, func(map[string]any) {}, false},
+		{"and another issuer", f.iss, func(m map[string]any) { m["iss"] = f.iss.URL + "/other" }, false},
+		{"and another audience", f.iss, func(m map[string]any) { m["aud"] = "other" }, false},
+		{"and expired", f.iss, func(m map[string]any) {
+			m["iat"], m["nbf"], m["exp"] = at(-24*time.Hour), at(-24*time.Hour), at(-2*time.Minute)
+		}, false},
+	} {
+		m := map[string]any{"iss": f.iss.URL, "aud": "bronzeward", "sub": "h-viewer", "groups": []string{"bw-viewers"},
+			"iat": at(0), "nbf": at(0), "exp": at(24 * time.Hour), "jti": issuer.JTI()}
+		c.edit(m)
+		tok, err := c.signer.Sign(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = v.Authenticate(t.Context(), "Bearer "+tok)
+		var long *LifetimeError
+		if !errors.Is(err, ErrUnauthenticated) || errors.As(err, &long) != c.told {
+			t.Errorf("%s: %v; want ErrUnauthenticated, the lifetime named %v", c.name, err, c.told)
+		}
+		if long != nil && long.Max != 15*time.Minute {
+			t.Errorf("%s: the maximum is %s", c.name, long.Max)
+		}
+	}
+}
+
 func TestRevokedAndDeniedHumans(t *testing.T) {
 	f := newFixture(t)
 	f.cfg.DeniedSubjects = []config.DeniedSubject{{Iss: f.iss.URL, Sub: "h-viewer"}}

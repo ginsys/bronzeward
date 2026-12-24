@@ -254,11 +254,12 @@ export const earlierOf = (p: Problem): { request: string; epoch: string } | unde
   p.status === 409 && typeof p["request"] === "string" && typeof p["epoch"] === "string" ? { request: p["request"], epoch: p["epoch"] } : undefined;
 
 // The sentence for a problem, and its next step unless `next` is false or the step points at a detail that is not shown.
+// A 401 naming the maximum token lifetime has no next step here: signing in again gets the same answer (§9.6).
 export function sentence(p: Problem, next = true): string {
   const detail = shownDetail(p);
   const w = wordsFor(p);
   if (w === undefined) return `${shownText(p.title)}.`;
-  return next && (w.explains !== true || detail !== undefined) ? `${w.what} ${w.next}` : w.what;
+  return next && p["maxTokenLifetimeSeconds"] === undefined && (w.explains !== true || detail !== undefined) ? `${w.what} ${w.next}` : w.what;
 }
 
 

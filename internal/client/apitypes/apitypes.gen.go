@@ -3638,6 +3638,9 @@ type Problem struct {
 	// KeyMayBeStored True on a first-key supply problem that says the key may be stored without its act, whatever the status and code say: the provider did not confirm the write, or the request's transaction failed after it. Two kinds of problem can follow a write that stored the key and not carry it: the `500` of an unknown commit outcome, and a refusal given when another request committed the same idempotency key first, such as `422 idempotency-key-reused`. `bronzewardctl` reads both as unknown outcomes (persistence and API §3.4, API revision 22).
 	KeyMayBeStored *bool `json:"keyMayBeStored,omitempty"`
 
+	// MaxTokenLifetimeSeconds On an `unauthenticated` problem, only where the token passed the signature, issuer, audience and time checks and lives longer than the server accepts: the longest lifetime accepted (client contracts §9.6, API revision 51).
+	MaxTokenLifetimeSeconds *float32 `json:"maxTokenLifetimeSeconds,omitempty"`
+
 	// Permission On a `forbidden` problem, the one permission the credential lacks (persistence and API §10.3).
 	Permission *string `json:"permission,omitempty"`
 
@@ -5360,6 +5363,14 @@ func (a *Problem) UnmarshalJSON(b []byte) error {
 		delete(object, "keyMayBeStored")
 	}
 
+	if raw, found := object["maxTokenLifetimeSeconds"]; found {
+		err = json.Unmarshal(raw, &a.MaxTokenLifetimeSeconds)
+		if err != nil {
+			return fmt.Errorf("error reading 'maxTokenLifetimeSeconds': %w", err)
+		}
+		delete(object, "maxTokenLifetimeSeconds")
+	}
+
 	if raw, found := object["permission"]; found {
 		err = json.Unmarshal(raw, &a.Permission)
 		if err != nil {
@@ -5435,6 +5446,13 @@ func (a Problem) MarshalJSON() ([]byte, error) {
 		object["keyMayBeStored"], err = json.Marshal(a.KeyMayBeStored)
 		if err != nil {
 			return nil, fmt.Errorf("error marshaling 'keyMayBeStored': %w", err)
+		}
+	}
+
+	if a.MaxTokenLifetimeSeconds != nil {
+		object["maxTokenLifetimeSeconds"], err = json.Marshal(a.MaxTokenLifetimeSeconds)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'maxTokenLifetimeSeconds': %w", err)
 		}
 	}
 

@@ -375,6 +375,28 @@ func SignIn(x *Context, device bool, prompts, verbose io.Writer) (*Tokens, strin
 	return t, s.kept(), nil
 }
 
+// CheckSignIn asks the server once whether it accepts the access token of a sign-in just made
+// (§9.2): GET /identity, the one route that needs no role. A token the server refuses, 401 or
+// identity-revoked, is the error, with no renewal. Any other failure says nothing of the token and
+// is the notice.
+func CheckSignIn(x *Context, t *Tokens, notices, verbose io.Writer) (notice string, err error) {
+	hc, err := httpClient(x, verbose)
+	if err != nil {
+		return "", x.fail(err)
+	}
+	c := &Client{Context: x, Notices: notices, hc: hc, warned: map[string]bool{}, verbose: verbose,
+		token: t.AccessToken, signIn: &signIn{store: openStore(x, false), tokens: t, failed: true}}
+	_, _, err = c.once(context.Background(), "/identity")
+	var p *Problem
+	switch {
+	case err == nil:
+		return "", nil
+	case errors.As(err, &p) && (p.Status == http.StatusUnauthorized || p.Code() == "identity-revoked"):
+		return "", err
+	}
+	return "Whether the server accepts this sign-in could not be checked: " + Shown(err), nil
+}
+
 // ownTokenFile refuses a token file that login must not overwrite: anything but a missing file or
 // this client's own document, a refresh-only one included (ReadTokens). A symbolic link is refused
 // too: the write would replace the link, leaving the file it named, and its refresh token, as
