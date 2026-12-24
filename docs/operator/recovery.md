@@ -69,7 +69,7 @@ as `sending` when a retry is known to be safe, or as `cancelled` by your decisio
 other operation on that machine can start.
 
 On the fixture, `fixtures/scenarios/s6 run` cuts an operation off at each point. Instance C carries
-the interruption seam, and B takes over. What each point leaves:
+the interruption seam, and B takes over. What you see at each point once B has taken over:
 
 | Cut off | You see | Who settles it |
 |---|---|---|

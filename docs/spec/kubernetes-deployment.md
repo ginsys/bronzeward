@@ -157,8 +157,8 @@ one ServiceAccount, a plain Deployment and Service. The program is not ready tod
 
 | Question | On `main` today | The first release needs |
 |---|---|---|
-| A pod starts while another is applying | **The new pod takes over every unfinished apply of the others** (`internal/api/executor.go:134,216`) | ginsys/bronzeward#1597: each instance registers in the database and renews that; only a lapsed one is taken over |
-| A pod dies | Its applies wait until a pod starts or an admin takes over (`execution-recovery.md:642-644`) | The same registration |
+| A pod starts while another is applying | It takes over only the applies of an instance whose registration has stayed lapsed, or that has none (`internal/api/instance.go`) | Built (ginsys/bronzeward#1597): each instance registers in the database and renews that |
+| A pod dies | Its applies wait until another pod has seen its registration lapsed for its lease, or an admin takes over | The same registration |
 | Drift checks and recovery reads | Every pod runs them, so each node is read once per pod (`internal/api/drifter.go`, `recovery_reads.go:14-24`) | ginsys/bronzeward#1597: once per installation |
 | Several pods migrating at once | A database lock applies each step once (`internal/migrate/migrate.go:150-152`) | Kept |
 | Old and new versions together | `serve` refuses any other schema; the specification requires the service stopped | ginsys/bronzeward#1598: migrations that only add, then remove a release later; a range of schema versions per program. Before a change that breaks older programs: record the minimum version, end their database connections, check the version on every new one |

@@ -713,9 +713,9 @@ Talos-side compare-and-apply (DS §8). The registration above expires, but it
 fences nothing.
 
 Earlier binaries took over, once at their start, every non-terminal operation
-another process owned, live or not, and registered nothing. The acceptance plan's
-[S6](acceptance-plan.md#s6-interruption-executor-loss-uncertain-send-takeover),
-where instance B takes over at its start, ran under that rule.
+another process owned, live or not, and registered nothing. The evidence first recorded for the
+acceptance plan's [S6](acceptance-plan.md#s6-interruption-executor-loss-uncertain-send-takeover),
+where instance B took over at its start, ran under that rule.
 
 ### 3.5 Talos client and route
 

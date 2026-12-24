@@ -973,8 +973,8 @@ not_entered() {
 }
 
 # no_entry: AP S7's "the same restore started normally, with no entry". C commits a worker plan and
-# stalls before its attempt; at T the database snapshot; after T, B takes the operation over at its
-# start and records its attempt, stalled before it sends. B is then stopped, C paused, the database
+# stalls before its attempt; at T the database snapshot; after T, B takes the operation over once C
+# has stayed lapsed and records its attempt, stalled before it sends. B is then stopped, C paused, the database
 # alone restored to T, and nothing started with -recovery-start: no entry is recorded. C, unpaused,
 # makes its attempt with the owner token B's takeover had replaced, and it passes.
 no_entry() {

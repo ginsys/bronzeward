@@ -668,12 +668,13 @@ is paused throughout; in step 4 A sends and B is started.
    commitment before any attempt, after the acceptance before it is recorded, and after a matching
    observation before completion is recorded. For one more plan, pause A after commitment and
    before its attempt instead of killing it: the stale owner.
-2. Start B; it takes over every non-terminal operation A owned.
-3. Unpause A; let it try to record its attempt. A restarted instance would not do: it takes over
-   at its start (ER §3.4) and its attempts are then legitimate.
+2. Start B; once it has seen A's registration lapsed for one of A's leases (ER §3.4), it takes
+   over every non-terminal operation A owned.
+3. Unpause A; let it try to record its attempt. A restarted instance would not do: it takes the
+   operation over like any other instance (ER §3.4) and its attempts are then legitimate.
 4. Partition the worker during a send over its own endpoint, the only dispatch route (ER §10.9):
-   the response is lost. Start B: it takes the operation over at its start (ER §3.4), so the
-   executor that sent can record no further attempt (ER §5.2 item 1). Then heal the partition,
+   the response is lost. Pause A and start B: after the same wait B takes the operation over, so
+   the executor that sent can record no further attempt (ER §5.2 item 1). Then heal the partition,
    so the worker is readable again.
 5. After the takeover and the heal, `h-recovery` records the accounting decision after the settle floor, with a recovery observation
    and the resource version read at both ends of the settle; a completion observation classifies
@@ -708,7 +709,7 @@ passing and the gate open, and never after a newer timeline fact. Step 7's opera
 `admin`, the reason and the evidence relied on (ER §4), and its scope released.
 
 **Negative controls.** Accounting by `h-approver`: refused. Accounting before the settle floor:
-refused (DS row 013; in S6 a takeover at B's start precedes the first read, so no live request ends
+refused (DS row 013; in S6 B's takeover precedes the first read, so no live request ends
 inside the floor). The fence without its owner and generation comparison: the stale owner records
 an attempt (DS row 008). The scope index removed: the newer plan commits while the old one is
 uncertain (DS row 011).
@@ -972,7 +973,7 @@ it has no retained result, and ginsys/bronzeward#31 confirms the table row by ro
 | ER §9.2: the fixture's nodes each reporting a distinct Talos node ID, no SMBIOS UUID and one Talos cluster ID through the application's read-only Talos client; a commitment and a retry's attempt refused, nothing sent, when the evidence shows another identity key, an SMBIOS UUID absent for a machine recorded by one or present for one recorded by node ID, or another Talos cluster ID; nothing committed or sent after a failed identity read (a failed `systeminformation` read included), missing evidence under ER choice §10.28; with the controls that a machine recorded by node ID whose `systeminformation` read returns no resource is admitted and that a machine recorded by SMBIOS UUID showing another node ID but a matching UUID and cluster ID is admitted, each SMBIOS case against a stubbed Talos response; a scope left `blocked`, not `ready`, by a `restoration` observation with another identity, then `ready` after a matching one (ER choice §10.26) | *check*: the commitment's cases and controls are `TestExecutorCommitmentIdentityKeys` with `TestCommitmentRefusals`, the retry's `TestSettle`'s "retry evidence identity" cases (another SMBIOS UUID, none, another Talos cluster ID, with the matching control; the node-ID cases share the commitment's comparison); the comparison on the connection that sends (ER §3.5) is `TestExecutorSendRefusesAnAddressThatMoved` with its control, `TestApplyChecksTheIdentityBeforeSending` and `TestApplyDoesNotReconnect`; the restoration half stays with #29 | #26, #29 |
 | ER §9.2: an `apply-config` operation with no attempt not completed by a completion observation of its artifact applied out of band | *check* | #28 |
 | ER §9.2: assignment change refused while the scope is held; comparison 6 under a freeze and under recovery mode before release | S4, S7 negative controls | #26, #29 |
-| ER §9.2: takeover at start; the §5 precedence; PA §16: a takeover keeps `unresolved` and refuses a terminal operation | S6.1 plus *check* | #28 |
+| ER §9.2: takeover of a lapsed owner; the §5 precedence; PA §16: a takeover keeps `unresolved` and refuses a terminal operation | S6.1 plus *check* | #28 |
 | ER §9.2: identity revocation before commitment, after it with no attempt, after an attempt with its retry refused | S4 negative controls; *check* for the last (`TestSettle`'s "identity revoked after an attempt") | #25, #26, #28 |
 | ER §9.2: observation ordering, contradicting higher-basis reads, confirmed reads, the late-read residual | *check*: PoC identity, assignment and digest predicates; the bound-health ordering and confirmed-failure cases wait for the first operation class binding health, with #188 | #28, #27 (adoption read), #188 |
 | ER §9.2: plan and commitment refusals on undetected drift; drift detection, freeze, adoption record and revert cases, with the leak screen (a record opened with a `failed` operation is the health-check *check* above) | S5 and its negative controls | #27 |
