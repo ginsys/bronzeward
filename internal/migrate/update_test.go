@@ -15,6 +15,7 @@ import (
 
 	"github.com/ginsys/bronzeward/internal/database"
 	"github.com/ginsys/bronzeward/internal/dbtest"
+	"github.com/ginsys/bronzeward/internal/id"
 )
 
 // releases returns three releases in a row: r0 is this binary's schema, r1 adds a table (and so
@@ -122,21 +123,32 @@ func TestUpdateInstalls(t *testing.T) {
 }
 
 // §11 evidence 3: the previous release starts again after a migration that adds and after one that
-// removes: its migrate changes nothing and it serves.
+// removes: its migrate changes nothing, it serves, and it reads what the newer one wrote.
 func TestPreviousReleaseStartsAgain(t *testing.T) {
 	db, dsn := dbtest.New(t)
 	r0, r1, r2 := releases(t)
+	writtenAndRead := func(newer, older Program, sub string) {
+		t.Helper()
+		who := id.New(id.Principal)
+		mustExec(t, pool(t, dsn, newer), `INSERT INTO principal (id, kind, iss, sub, created_at) VALUES ($1, 'human', 'https://idp.test', $2, now())`, who, sub)
+		var got string
+		if err := pool(t, dsn, older).QueryRow("SELECT sub FROM principal WHERE id = $1", who).Scan(&got); err != nil || got != sub {
+			t.Fatalf("schema version %d reads %q, %v; version %d wrote %q", len(older.Migrations), got, err, len(newer.Migrations), sub)
+		}
+	}
 	updated(t, dsn, r0)
 	updated(t, dsn, r1)
 	if u := updated(t, dsn, r0); len(u.Applied) != 0 || u.Version != len(r1.Migrations) {
 		t.Fatalf("r0 after r1: %+v", u)
 	}
 	serves(t, dsn, r0)
+	writtenAndRead(r1, r0, "after-the-add")
 	updated(t, dsn, r2)
 	if u := updated(t, dsn, r1); len(u.Applied) != 0 || u.Version != len(r2.Migrations) {
 		t.Fatalf("r1 after r2: %+v", u)
 	}
 	serves(t, dsn, r1)
+	writtenAndRead(r2, r1, "after-the-removal")
 	if f := floorOf(t, db); f != r2.Previous {
 		t.Fatalf("floor %d after the older migrate, want %d", f, r2.Previous)
 	}
