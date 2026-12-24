@@ -81,10 +81,7 @@ destroy_created() {
 	created=''
 }
 
-finish() {
-	local rc=$?
-	trap - EXIT INT TERM
-	destroy_created || rc=1
+remove_pulled() { # remove the images this run pulled and no container uses
 	local img
 	for img in "${pulled[@]}"; do
 		if [ -z "$(docker ps --all --quiet --filter "ancestor=$img")" ]; then
@@ -97,6 +94,14 @@ finish() {
 			say "image left, a container uses it: $img"
 		fi
 	done
+	pulled=()
+}
+
+finish() {
+	local rc=$?
+	trap - EXIT INT TERM
+	destroy_created || rc=1
+	remove_pulled
 	home_hashes >"$work/home-after"
 	if cmp -s "$work/home-before" "$work/home-after"; then
 		say "operator talosconfig and kubeconfig unchanged (hashes or absence equal)"
@@ -318,10 +323,16 @@ scenario() { # scenario <label> <cluster> <talosctl version> <image>
 }
 
 for s in "$@"; do
+	# Each cluster's containers, volumes, network and node image are gone before the next starts.
+	free=$(df -m --output=avail "$work" | tail -n 1)
+	[ "$free" -ge 15360 ] || die "only $free MiB free on the work disk; scenario $s not started"
+	docker volume ls --quiet | sort >"$work/volumes-before-$s"
 	case $s in
 	l14) scenario l14 bw-w252-t114 v1.14.9 "$TALOS_IMAGE_v1_14_9" || say "scenario l14 did not complete" ;;
 	l15) scenario l15 bw-w252-t115 v1.15.0 "$TALOS_IMAGE_v1_15_0" || say "scenario l15 did not complete" ;;
 	*) die "unknown scenario $s" ;;
 	esac
 	destroy_created
+	remove_pulled
+	say "volumes present after $s and not before it: $(docker volume ls --quiet | sort | comm -13 "$work/volumes-before-$s" - | wc -l)"
 done
