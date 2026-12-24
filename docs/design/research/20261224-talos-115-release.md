@@ -337,7 +337,8 @@ the first words of every refusal the nodes gave are in
 4. A default Kubernetes version per contract. Where no kubelet image is set, the compiler judges and
    records the contract's default on both sides of its comparison (`renderer.go` compares the image
    it shows with the one composed). The artifact stays without an image, so the node's own patch
-   release picks it, as today.
+   release picks it, as today: a v1.14.0 or v1.14.1 node takes 1.37.0 where the release records
+   v1.14.9's 1.37.1.
 5. The tests that build a configuration name the contract and the Kubernetes version
    (`patches/tests-name-v114.patch` lists them).
 6. The expected files of the rendered-configuration test (quoting only), the command-line
@@ -371,6 +372,8 @@ the first words of every refusal the nodes gave are in
    found to be needed: the v1.15.0 control plane's configuration holds that document, v1.15.0's
    secrets bundle reads the CA from it, and the first key extracted from that configuration was
    complete (`secretsSetMissing=[]` in [`evidence/live.txt`](../../../experiments/talos-115-release/evidence/live.txt)).
+   That shows the key is present, not that its bytes are right; the package needs a test of this
+   path.
 
 ## 8. Limits
 
