@@ -1,6 +1,6 @@
-== 11:25:02 tools and manifests
-== 11:25:05 the release's archives and images, built from e5ef15067a31ee5bb09ff07519a1e12420574842
-== 11:28:29 cluster
+== 13:16:30 tools and manifests
+== 13:16:34 the release's archives and images, built from a57ceeefe5fd960cf3484ad61431284ec2cdc082
+== 13:19:39 cluster
 failed to derrive Talos version from the docker image, defaulting to v1.14.7
 generating PKI and tokens
 creating state directory in "WORK/talos-state/bw-w247"
@@ -33,7 +33,7 @@ waiting for kubelet to be healthy: OK
 waiting for all nodes to finish boot sequence: ...
 waiting for all nodes to finish boot sequence: OK
 waiting for all k8s nodes to report: ...
-waiting for all k8s nodes to report: Get "https://127.0.0.1:38443/api/v1/nodes": EOF
+waiting for all k8s nodes to report: Get "https://127.0.0.1:40771/api/v1/nodes": EOF
 waiting for all k8s nodes to report: can't find expected node with IPs ["10.62.0.2"]
 waiting for all k8s nodes to report: OK
 waiting for all control plane static pods to be running: ...
@@ -41,11 +41,11 @@ waiting for all control plane static pods to be running: OK
 waiting for all control plane components to be ready: ...
 waiting for all control plane components to be ready: OK
 waiting for all k8s nodes to report ready: ...
+waiting for all k8s nodes to report ready: some nodes are not ready: [bw-w247-worker-1]
 waiting for all k8s nodes to report ready: OK
 waiting for kube-proxy to report ready: ...
 waiting for kube-proxy to report ready: OK
 waiting for coredns to report ready: ...
-waiting for coredns to report ready: no ready pods found for namespace "kube-system" and label selector "k8s-app=kube-dns"
 waiting for coredns to report ready: OK
 waiting for all k8s nodes to report schedulable: ...
 waiting for all k8s nodes to report schedulable: OK
@@ -57,19 +57,19 @@ NETWORK NAME          bw-w247
 NETWORK CIDR          10.62.0.0/24
 NETWORK GATEWAY       10.62.0.1
 NETWORK MTU           1500
-KUBERNETES ENDPOINT   https://127.0.0.1:38443
+KUBERNETES ENDPOINT   https://127.0.0.1:40771
 
 NODES:
 
 NAME                      TYPE           IP          CPU    RAM      DISK
 /bw-w247-controlplane-1   controlplane   10.62.0.2   2.00   2.1 GB   -
 /bw-w247-worker-1         worker         10.62.0.3   2.00   6.4 GB   -
-== 11:30:20 registry, images and the deployment artifact
+== 13:21:14 registry, images and the deployment artifact
 Loaded image: bw-images-test/server:0.0.0-alpha.1
 Loaded image: bw-images-test/web:0.0.0-alpha.1
-► pushing artifact to 127.0.0.1:33014/bronzeward/deploy:v0.0.0-alpha.1
-✔ artifact successfully pushed to 127.0.0.1:33014/bronzeward/deploy@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199
-== 11:30:30 operators and storage
+► pushing artifact to 127.0.0.1:33030/bronzeward/deploy:v0.0.0-alpha.1
+✔ artifact successfully pushed to 127.0.0.1:33030/bronzeward/deploy@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161
+== 13:21:24 operators and storage
 Warning: would violate PodSecurity "restricted:latest": allowPrivilegeEscalation != false (container "local-path-provisioner" must set securityContext.allowPrivilegeEscalation=false), unrestricted capabilities (container "local-path-provisioner" must set securityContext.capabilities.drop=["ALL"]), runAsNonRoot != true (pod or container "local-path-provisioner" must set securityContext.runAsNonRoot=true), seccompProfile (pod or container "local-path-provisioner" must set securityContext.seccompProfile.type to "RuntimeDefault" or "Localhost")
 namespace/local-path-storage labeled
 storageclass.storage.k8s.io/local-path annotated
@@ -83,89 +83,69 @@ deployment.apps/notification-controller condition met
 deployment.apps/source-controller condition met
 deployment.apps/source-watcher condition met
 deployment.apps/cnpg-controller-manager condition met
-== 11:31:08 namespaces, prerequisites and synthetic certificates
+== 13:21:58 namespaces, prerequisites and synthetic certificates
 namespace/bronzeward created
 namespace/bronzeward-job created
-serviceaccount/bronzeward-reconciler created
-role.rbac.authorization.k8s.io/bronzeward-reconciler created
-rolebinding.rbac.authorization.k8s.io/bronzeward-reconciler created
-clusterrolebinding.rbac.authorization.k8s.io/bronzeward-openbao-token-review created
-serviceaccount/bronzeward-reconciler created
-role.rbac.authorization.k8s.io/bronzeward-reconciler created
-rolebinding.rbac.authorization.k8s.io/bronzeward-reconciler created
-clusterrolebinding.rbac.authorization.k8s.io/bronzeward-job-openbao-token-review created
+serviceaccount/bronzeward-reconciler serverside-applied
+role.rbac.authorization.k8s.io/bronzeward-reconciler serverside-applied
+rolebinding.rbac.authorization.k8s.io/bronzeward-reconciler serverside-applied
+clusterrolebinding.rbac.authorization.k8s.io/bronzeward-openbao-token-review serverside-applied
+serviceaccount/bronzeward-reconciler serverside-applied
+role.rbac.authorization.k8s.io/bronzeward-reconciler serverside-applied
+rolebinding.rbac.authorization.k8s.io/bronzeward-reconciler serverside-applied
+clusterrolebinding.rbac.authorization.k8s.io/bronzeward-job-openbao-token-review serverside-applied
 secret/bronzeward-openbao-tls created
 secret/bronzeward-internal-tls created
 configmap/bronzeward-internal-ca created
 secret/bronzeward-openbao-tls created
 secret/bronzeward-internal-tls created
 configmap/bronzeward-internal-ca created
-== 11:31:21 before the hold: the images pull through the mirror, and the audit log records a write
-Warning: would violate PodSecurity "restricted:latest": allowPrivilegeEscalation != false (container "slow-init-pull-server" must set securityContext.allowPrivilegeEscalation=false), unrestricted capabilities (container "slow-init-pull-server" must set securityContext.capabilities.drop=["ALL"]), runAsNonRoot != true (pod or container "slow-init-pull-server" must set securityContext.runAsNonRoot=true), seccompProfile (pod or container "slow-init-pull-server" must set securityContext.seccompProfile.type to "RuntimeDefault" or "Localhost")
-pod/slow-init-pull-server created
-Warning: would violate PodSecurity "restricted:latest": allowPrivilegeEscalation != false (container "slow-init-pull-web" must set securityContext.allowPrivilegeEscalation=false), unrestricted capabilities (container "slow-init-pull-web" must set securityContext.capabilities.drop=["ALL"]), runAsNonRoot != true (pod or container "slow-init-pull-web" must set securityContext.runAsNonRoot=true), seccompProfile (pod or container "slow-init-pull-web" must set securityContext.seccompProfile.type to "RuntimeDefault" or "Localhost")
-pod/slow-init-pull-web created
-pod/slow-init-pull-server condition met
-pod "slow-init-pull-server" deleted from default namespace
-pod/slow-init-pull-web condition met
-pod "slow-init-pull-web" deleted from default namespace
-ok - the audit log names the administrator admin
+== 13:22:00 the audit check reports an undeclared write
 ok - the audit check reports exactly the undeclared write
-== 11:31:43 apply the three objects of each installation
-ocirepository.source.toolkit.fluxcd.io/bronzeward created
-kustomization.kustomize.toolkit.fluxcd.io/bronzeward-install created
-resourcesetinputprovider.fluxcd.controlplane.io/bronzeward created
-ocirepository.source.toolkit.fluxcd.io/bronzeward created
-kustomization.kustomize.toolkit.fluxcd.io/bronzeward-install created
-resourcesetinputprovider.fluxcd.controlplane.io/bronzeward created
-ocirepository.source.toolkit.fluxcd.io/bronzeward-v0.0.0-alpha.1 condition met
-ocirepository.source.toolkit.fluxcd.io/bronzeward-v0.0.0-alpha.1 condition met
-ocirepository.source.toolkit.fluxcd.io/bronzeward-v0.0.0-alpha.1 condition met
-ocirepository.source.toolkit.fluxcd.io/bronzeward-v0.0.0-alpha.1 condition met
-ok - both generated OCIRepositories read the local registry
-== 11:31:48 the hold: OpenBao stays uninitialised
+== 13:22:07 apply the three objects of each installation
+ocirepository.source.toolkit.fluxcd.io/bronzeward serverside-applied
+kustomization.kustomize.toolkit.fluxcd.io/bronzeward-install serverside-applied
+resourcesetinputprovider.fluxcd.controlplane.io/bronzeward serverside-applied
+ocirepository.source.toolkit.fluxcd.io/bronzeward serverside-applied
+kustomization.kustomize.toolkit.fluxcd.io/bronzeward-install serverside-applied
+resourcesetinputprovider.fluxcd.controlplane.io/bronzeward serverside-applied
+== 13:22:07 the hold: OpenBao stays uninitialised
 pod/bronzeward-openbao-0 condition met
 pod/bronzeward-openbao-0 condition met
 deployment.apps/bronzeward condition met
-pod/bronzeward-664f6c77dc-rqc55 condition met
+pod/bronzeward-78cbd78c7f-dnl6w condition met
 pod/bronzeward-openbao-0 condition met
 pod/bronzeward-openbao-0 condition met
 deployment.apps/bronzeward condition met
-pod/bronzeward-84696bd955-tnppj condition met
-ok - both held: the health check of bronzeward-app, the ResourceSet's step and the Deployment's deadline have all passed
-== 11:53:26 bronzeward: set up by hand
+pod/bronzeward-69d97f564c-scvhq condition met
+ok - both held: the health check of bronzeward-app, the ResourceSet's step and the Deployment's deadline have all timed out
+== 13:44:03 bronzeward: set up by hand
 setup: created namespace bronzeward
 setup: OpenBao holds the mounts, the keys and a policy and role for: ingestion compiler metadata executor signer presence
 Success! Revoked token (if it existed)
-== 11:53:37 bronzeward-job: set up by the Job
+== 13:44:18 bronzeward-job: set up by the Job
 secret/bronzeward-openbao-root created
 job.batch/bronzeward-openbao-setup condition met
-== 11:54:31 recovery, with nothing applied or reconciled
-ok - bronzeward is ready, read 137 s after its set-up
-ok - bronzeward-job is ready, read 129 s after its set-up
-== 11:56:55 nothing was restarted or requested, and the administrator wrote nothing
+== 13:44:56 recovery, with nothing applied or reconciled
+resourceset.fluxcd.controlplane.io/bronzeward condition met
+kustomization.kustomize.toolkit.fluxcd.io/bronzeward-app condition met
+kustomization.kustomize.toolkit.fluxcd.io/bronzeward-database condition met
+kustomization.kustomize.toolkit.fluxcd.io/bronzeward-install condition met
+kustomization.kustomize.toolkit.fluxcd.io/bronzeward-route condition met
+kustomization.kustomize.toolkit.fluxcd.io/bronzeward-vault condition met
+deployment.apps/bronzeward condition met
+ok - bronzeward is ready, read 117 s after its set-up
+resourceset.fluxcd.controlplane.io/bronzeward condition met
+kustomization.kustomize.toolkit.fluxcd.io/bronzeward-app condition met
+kustomization.kustomize.toolkit.fluxcd.io/bronzeward-database condition met
+kustomization.kustomize.toolkit.fluxcd.io/bronzeward-install condition met
+kustomization.kustomize.toolkit.fluxcd.io/bronzeward-route condition met
+kustomization.kustomize.toolkit.fluxcd.io/bronzeward-setup condition met
+kustomization.kustomize.toolkit.fluxcd.io/bronzeward-vault condition met
+deployment.apps/bronzeward condition met
+ok - bronzeward-job is ready, read 104 s after its set-up
+== 13:47:17 no pod was replaced or restarted, and the administrator wrote nothing else
 ok - the same pods, with the same restart counts
-note: restarts before the hold, see restarts.txt
-ok - no reconcile request on any Flux object
-ok - bronzeward: the administrator wrote nothing undeclared, anywhere in the cluster, from its set-up to ready
-ok - bronzeward-job: the administrator wrote nothing undeclared, anywhere in the cluster, from its set-up to ready
-== 11:56:59 control: the same checks see a manual reconcile and restart
-► annotating Kustomization bronzeward-app in bronzeward namespace
-✔ Kustomization annotated
-◎ waiting for Kustomization reconciliation
-✔ applied revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199
-deployment.apps/bronzeward restarted
-Waiting for deployment "bronzeward" rollout to finish: 1 old replicas are pending termination...
-Waiting for deployment "bronzeward" rollout to finish: 1 old replicas are pending termination...
-deployment "bronzeward" successfully rolled out
-ok - control: the writes, the request and the new pod are all reported
-== 11:57:12 the specification's last step for the Job: delete the Secret, set setup: manual
-secret "bronzeward-openbao-root" deleted from bronzeward-job namespace
-ocirepository.source.toolkit.fluxcd.io/bronzeward unchanged
-kustomization.kustomize.toolkit.fluxcd.io/bronzeward-install unchanged
-resourcesetinputprovider.fluxcd.controlplane.io/bronzeward configured
-job.batch/bronzeward-openbao-setup condition met
-== 11:57:14 record
-== 11:57:14 no secret value and no local name in the evidence
-scan: 4 database Secrets of bronzeward
-scan: 4 database Secrets of bronzeward-job
+ok - the administrator wrote nothing undeclared, anywhere in the cluster, from after the applies to ready
+== 13:47:19 record
+== 13:47:20 no secret value and no local name in the evidence

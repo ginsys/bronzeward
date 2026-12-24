@@ -1,241 +1,260 @@
 object/aspect	from_apply_s	until_apply_s	times_seen	from_deployment_s	status|reason|message
-bronzeward-job/Deployment/bronzeward/Available	35	1375	1	0	False|MinimumReplicasUnavailable|Deployment does not have minimum availability.
-bronzeward-job/Deployment/bronzeward/Available	1375	end	1	1340	True|MinimumReplicasAvailable|Deployment has minimum availability.
-bronzeward-job/Deployment/bronzeward/Progressing	35	35	1	0	True|NewReplicaSetCreated|Created new replica set "bronzeward-84696bd955"
-bronzeward-job/Deployment/bronzeward/Progressing	35	636	1	0	True|ReplicaSetUpdated|ReplicaSet "bronzeward-84696bd955" is progressing.
-bronzeward-job/Deployment/bronzeward/Progressing	636	1375	1	601	False|ProgressDeadlineExceeded|ReplicaSet "bronzeward-84696bd955" has timed out progressing.
-bronzeward-job/Deployment/bronzeward/Progressing	1375	end	1	1340	True|NewReplicaSetAvailable|ReplicaSet "bronzeward-84696bd955" has successfully progressed.
-bronzeward-job/Job/bronzeward-openbao-setup/Complete	1368	end	1	1333	True|CompletionsReached|Reached expected number of succeeded pods
-bronzeward-job/Job/bronzeward-openbao-setup/SuccessCriteriaMet	1368	end	1	1333	True|CompletionsReached|Reached expected number of succeeded pods
-bronzeward-job/Job/bronzeward-openbao-setup/pods	5	1368	2	-30	active=0 ready=0 succeeded=0 failed=0
-bronzeward-job/Job/bronzeward-openbao-setup/pods	5	1368	2	-30	active=1 ready=0 succeeded=0 failed=0
-bronzeward-job/Job/bronzeward-openbao-setup/pods	1361	1367	1	1326	active=1 ready=1 succeeded=0 failed=0
-bronzeward-job/Job/bronzeward-openbao-setup/pods	1368	end	1	1333	active=0 ready=0 succeeded=1 failed=0
-bronzeward-job/Kustomization/bronzeward-app/Healthy	35	1417	8	-0	Unknown|Progressing|Running health checks for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m0s
-bronzeward-job/Kustomization/bronzeward-app/Healthy	575	696	1	540	False|HealthCheckFailed|timeout waiting for: [Deployment/bronzeward-job/bronzeward status: 'InProgress']
-bronzeward-job/Kustomization/bronzeward-app/Healthy	696	1417	6	660	False|HealthCheckFailed|failed early due to stalled resources: [Deployment/bronzeward-job/bronzeward status: 'Failed']
-bronzeward-job/Kustomization/bronzeward-app/Healthy	1417	end	1	1382	True|Succeeded|Health check passed in 41.764062ms
-bronzeward-job/Kustomization/bronzeward-app/Ready	4	5	1	-31	False|ArtifactFailed|Source artifact not found, retrying in 30s
-bronzeward-job/Kustomization/bronzeward-app/Ready	5	35	1	-31	False|DependencyNotReady|dependency 'bronzeward-job/bronzeward-database' is not ready
-bronzeward-job/Kustomization/bronzeward-app/Ready	35	1417	8	-0	Unknown|Progressing|Reconciliation in progress
-bronzeward-job/Kustomization/bronzeward-app/Ready	575	695	1	540	False|HealthCheckFailed|health check failed after 9m0.090745461s: timeout waiting for: [Deployment/bronzeward-job/bronzeward status: 'InProgress']
-bronzeward-job/Kustomization/bronzeward-app/Ready	696	816	1	660	False|HealthCheckFailed|health check failed after 45.664633ms: failed early due to stalled resources: [Deployment/bronzeward-job/bronzeward status: 'Failed']
-bronzeward-job/Kustomization/bronzeward-app/Ready	816	936	1	780	False|HealthCheckFailed|health check failed after 26.55288ms: failed early due to stalled resources: [Deployment/bronzeward-job/bronzeward status: 'Failed']
-bronzeward-job/Kustomization/bronzeward-app/Ready	936	1056	1	901	False|HealthCheckFailed|health check failed after 23.740457ms: failed early due to stalled resources: [Deployment/bronzeward-job/bronzeward status: 'Failed']
-bronzeward-job/Kustomization/bronzeward-app/Ready	1056	1176	1	1021	False|HealthCheckFailed|health check failed after 21.722647ms: failed early due to stalled resources: [Deployment/bronzeward-job/bronzeward status: 'Failed']
-bronzeward-job/Kustomization/bronzeward-app/Ready	1176	1296	1	1141	False|HealthCheckFailed|health check failed after 23.072139ms: failed early due to stalled resources: [Deployment/bronzeward-job/bronzeward status: 'Failed']
-bronzeward-job/Kustomization/bronzeward-app/Ready	1297	1417	1	1261	False|HealthCheckFailed|health check failed after 29.685046ms: failed early due to stalled resources: [Deployment/bronzeward-job/bronzeward status: 'Failed']
-bronzeward-job/Kustomization/bronzeward-app/Ready	1417	end	1	1382	True|ReconciliationSucceeded|Applied revision: v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199
-bronzeward-job/Kustomization/bronzeward-app/Reconciling	35	1417	8	-0	True|Progressing|Fetching manifests for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m0s
-bronzeward-job/Kustomization/bronzeward-app/Reconciling	35	1417	8	-0	True|Progressing|Building manifests for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m0s
-bronzeward-job/Kustomization/bronzeward-app/Reconciling	35	1417	8	-0	True|Progressing|Detecting drift for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m0s
-bronzeward-job/Kustomization/bronzeward-app/Reconciling	35	end	8	-0	True|Progressing|Running health checks for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m0s
-bronzeward-job/Kustomization/bronzeward-app/Reconciling	575	1417	7	540	True|ProgressingWithRetry|Running health checks for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m0s
-bronzeward-job/Kustomization/bronzeward-database/Healthy	5	5	1	-30	Unknown|Progressing|Running health checks for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m0s
-bronzeward-job/Kustomization/bronzeward-database/Healthy	5	end	1	-30	True|Succeeded|Health check passed in 66.958438ms
-bronzeward-job/Kustomization/bronzeward-database/Ready	5	5	1	-31	False|ArtifactFailed|Source artifact not found, retrying in 30s
-bronzeward-job/Kustomization/bronzeward-database/Ready	5	1245	3	-31	Unknown|Progressing|Reconciliation in progress
-bronzeward-job/Kustomization/bronzeward-database/Ready	5	end	3	-30	True|ReconciliationSucceeded|Applied revision: v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199
-bronzeward-job/Kustomization/bronzeward-database/Reconciling	5	1245	3	-31	True|Progressing|Fetching manifests for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m0s
-bronzeward-job/Kustomization/bronzeward-database/Reconciling	5	1245	3	-31	True|Progressing|Building manifests for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m0s
-bronzeward-job/Kustomization/bronzeward-database/Reconciling	5	end	3	-30	True|Progressing|Detecting drift for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m0s
-bronzeward-job/Kustomization/bronzeward-database/Reconciling	5	624	1	-30	True|Progressing|Running health checks for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m0s
-bronzeward-job/Kustomization/bronzeward-install/Ready	2	2	1	-33	False|ArtifactFailed|Source artifact not found, retrying in 30s
-bronzeward-job/Kustomization/bronzeward-install/Ready	2	1211	3	-33	Unknown|Progressing|Reconciliation in progress
-bronzeward-job/Kustomization/bronzeward-install/Ready	3	end	3	-33	True|ReconciliationSucceeded|Applied revision: v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199
-bronzeward-job/Kustomization/bronzeward-install/Reconciling	2	1211	3	-33	True|Progressing|Fetching manifests for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m30s
-bronzeward-job/Kustomization/bronzeward-install/Reconciling	3	1211	3	-33	True|Progressing|Building manifests for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m30s
-bronzeward-job/Kustomization/bronzeward-install/Reconciling	3	end	3	-33	True|Progressing|Detecting drift for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m30s
-bronzeward-job/Kustomization/bronzeward-route/Ready	5	5	1	-31	False|ArtifactFailed|Source artifact not found, retrying in 30s
-bronzeward-job/Kustomization/bronzeward-route/Ready	5	1445	1	-31	False|DependencyNotReady|dependency 'bronzeward-job/bronzeward-app' is not ready
-bronzeward-job/Kustomization/bronzeward-route/Ready	1445	1445	1	1410	Unknown|Progressing|Reconciliation in progress
-bronzeward-job/Kustomization/bronzeward-route/Ready	1445	end	1	1410	True|ReconciliationSucceeded|Applied revision: v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199
-bronzeward-job/Kustomization/bronzeward-route/Reconciling	1445	1445	1	1410	True|Progressing|Fetching manifests for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m0s
-bronzeward-job/Kustomization/bronzeward-route/Reconciling	1445	1445	1	1410	True|Progressing|Building manifests for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m0s
-bronzeward-job/Kustomization/bronzeward-route/Reconciling	1445	end	1	1410	True|Progressing|Detecting drift for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m0s
-bronzeward-job/Kustomization/bronzeward-setup/Ready	5	5	1	-31	False|ArtifactFailed|Source artifact not found, retrying in 30s
-bronzeward-job/Kustomization/bronzeward-setup/Ready	5	1231	3	-31	Unknown|Progressing|Reconciliation in progress
-bronzeward-job/Kustomization/bronzeward-setup/Ready	5	end	3	-30	True|ReconciliationSucceeded|Applied revision: v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199
-bronzeward-job/Kustomization/bronzeward-setup/Reconciling	5	1231	3	-31	True|Progressing|Fetching manifests for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m0s
-bronzeward-job/Kustomization/bronzeward-setup/Reconciling	5	1231	3	-30	True|Progressing|Building manifests for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m0s
-bronzeward-job/Kustomization/bronzeward-setup/Reconciling	5	end	3	-30	True|Progressing|Detecting drift for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m0s
-bronzeward-job/Kustomization/bronzeward-vault/Ready	5	5	1	-31	False|ArtifactFailed|Source artifact not found, retrying in 30s
-bronzeward-job/Kustomization/bronzeward-vault/Ready	5	1214	3	-30	Unknown|Progressing|Reconciliation in progress
-bronzeward-job/Kustomization/bronzeward-vault/Ready	6	end	3	-30	True|ReconciliationSucceeded|Applied revision: v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199
-bronzeward-job/Kustomization/bronzeward-vault/Reconciling	5	1214	3	-30	True|Progressing|Fetching manifests for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m0s
-bronzeward-job/Kustomization/bronzeward-vault/Reconciling	5	1214	3	-30	True|Progressing|Building manifests for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m0s
-bronzeward-job/Kustomization/bronzeward-vault/Reconciling	5	end	3	-30	True|Progressing|Detecting drift for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m0s
-bronzeward-job/OCIRepository/bronzeward-v0.0.0-alpha.1/ArtifactInStorage	5	end	1	-31	True|Succeeded|stored artifact for digest 'v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199'
-bronzeward-job/OCIRepository/bronzeward-v0.0.0-alpha.1/Ready	5	5	1	-31	Unknown|Progressing|processing object: new generation -1 -> 1
-bronzeward-job/OCIRepository/bronzeward-v0.0.0-alpha.1/Ready	5	5	1	-31	Unknown|Progressing|building artifact
-bronzeward-job/OCIRepository/bronzeward-v0.0.0-alpha.1/Ready	5	5	1	-31	Unknown|Progressing|building artifact: new revision 'v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199' for '10.62.0.100:5000/bronzeward/deploy:v0.0.0-alpha.1'
-bronzeward-job/OCIRepository/bronzeward-v0.0.0-alpha.1/Ready	5	end	1	-31	True|Succeeded|stored artifact for digest 'v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199'
-bronzeward-job/OCIRepository/bronzeward-v0.0.0-alpha.1/Reconciling	5	5	1	-31	True|Progressing|processing object: new generation -1 -> 1
-bronzeward-job/OCIRepository/bronzeward-v0.0.0-alpha.1/Reconciling	5	5	1	-31	True|Progressing|building artifact
-bronzeward-job/OCIRepository/bronzeward-v0.0.0-alpha.1/Reconciling	5	end	1	-31	True|Progressing|building artifact: new revision 'v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199' for '10.62.0.100:5000/bronzeward/deploy:v0.0.0-alpha.1'
-bronzeward-job/OCIRepository/bronzeward/ArtifactInStorage	2	end	1	-33	True|Succeeded|stored artifact for digest 'v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199'
-bronzeward-job/OCIRepository/bronzeward/Ready	2	2	1	-33	Unknown|Progressing|processing object: new generation -1 -> 1
-bronzeward-job/OCIRepository/bronzeward/Ready	2	2	1	-33	Unknown|Progressing|building artifact
-bronzeward-job/OCIRepository/bronzeward/Ready	2	2	1	-33	Unknown|Progressing|building artifact: new revision 'v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199' for '10.62.0.100:5000/bronzeward/deploy:v0.0.0-alpha.1'
-bronzeward-job/OCIRepository/bronzeward/Ready	2	end	1	-33	True|Succeeded|stored artifact for digest 'v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199'
-bronzeward-job/OCIRepository/bronzeward/Reconciling	2	2	1	-33	True|Progressing|processing object: new generation -1 -> 1
-bronzeward-job/OCIRepository/bronzeward/Reconciling	2	2	1	-33	True|Progressing|building artifact
-bronzeward-job/OCIRepository/bronzeward/Reconciling	2	end	1	-33	True|Progressing|building artifact: new revision 'v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199' for '10.62.0.100:5000/bronzeward/deploy:v0.0.0-alpha.1'
-bronzeward-job/Pod/bronzeward-84696bd955-tnppj/Ready	36	52	1	0	False|ContainersNotReady|containers with unready status: [server web]
-bronzeward-job/Pod/bronzeward-84696bd955-tnppj/Ready	52	1375	1	17	False|ContainersNotReady|containers with unready status: [server]
-bronzeward-job/Pod/bronzeward-84696bd955-tnppj/Ready	1375	end	1	1340	True||
-bronzeward-job/Pod/bronzeward-84696bd955-tnppj/containers	35	36	1	-0	Pending
-bronzeward-job/Pod/bronzeward-84696bd955-tnppj/containers	36	36	1	0	Pending prepare:ready=False,restarts=0,PodInitializing migrate:ready=False,restarts=0,PodInitializing server:ready=False,restarts=0,PodInitializing web:ready=False,restarts=0,PodInitializing
-bronzeward-job/Pod/bronzeward-84696bd955-tnppj/containers	36	37	1	1	Pending prepare:ready=False,restarts=0 migrate:ready=False,restarts=0,PodInitializing server:ready=False,restarts=0,PodInitializing web:ready=False,restarts=0,PodInitializing
-bronzeward-job/Pod/bronzeward-84696bd955-tnppj/containers	37	38	1	2	Pending prepare:ready=True,restarts=0 migrate:ready=False,restarts=0,PodInitializing server:ready=False,restarts=0,PodInitializing web:ready=False,restarts=0,PodInitializing
-bronzeward-job/Pod/bronzeward-84696bd955-tnppj/containers	38	38	1	2	Pending prepare:ready=True,restarts=0 migrate:ready=False,restarts=0 server:ready=False,restarts=0,PodInitializing web:ready=False,restarts=0,PodInitializing
-bronzeward-job/Pod/bronzeward-84696bd955-tnppj/containers	38	40	1	3	Pending prepare:ready=True,restarts=0 migrate:ready=False,restarts=1 server:ready=False,restarts=0,PodInitializing web:ready=False,restarts=0,PodInitializing
-bronzeward-job/Pod/bronzeward-84696bd955-tnppj/containers	40	50	1	5	Pending prepare:ready=True,restarts=0 migrate:ready=False,restarts=1,CrashLoopBackOff server:ready=False,restarts=0,PodInitializing web:ready=False,restarts=0,PodInitializing
-bronzeward-job/Pod/bronzeward-84696bd955-tnppj/containers	50	51	1	15	Pending prepare:ready=True,restarts=0 migrate:ready=False,restarts=2 server:ready=False,restarts=0,PodInitializing web:ready=False,restarts=0,PodInitializing
-bronzeward-job/Pod/bronzeward-84696bd955-tnppj/containers	51	52	1	16	Pending prepare:ready=True,restarts=0 migrate:ready=True,restarts=2 server:ready=False,restarts=0,PodInitializing web:ready=False,restarts=0,PodInitializing
-bronzeward-job/Pod/bronzeward-84696bd955-tnppj/containers	52	52	1	16	Running prepare:ready=True,restarts=0 migrate:ready=True,restarts=2 server:ready=False,restarts=0 web:ready=False,restarts=0
-bronzeward-job/Pod/bronzeward-84696bd955-tnppj/containers	52	1375	1	17	Running prepare:ready=True,restarts=0 migrate:ready=True,restarts=2 server:ready=False,restarts=0 web:ready=True,restarts=0
-bronzeward-job/Pod/bronzeward-84696bd955-tnppj/containers	1375	end	1	1340	Running prepare:ready=True,restarts=0 migrate:ready=True,restarts=2 server:ready=True,restarts=0 web:ready=True,restarts=0
-bronzeward-job/Pod/bronzeward-db-1/Ready	13	43	1	-23	False|ContainersNotReady|containers with unready status: [postgres]
-bronzeward-job/Pod/bronzeward-db-1/Ready	43	end	1	8	True||
-bronzeward-job/Pod/bronzeward-db-1/containers	6	13	1	-29	Pending
-bronzeward-job/Pod/bronzeward-db-1/containers	13	13	1	-23	Pending bootstrap-controller:ready=False,restarts=0,PodInitializing bootstrap-instance:ready=False,restarts=0,PodInitializing postgres:ready=False,restarts=0,PodInitializing
-bronzeward-job/Pod/bronzeward-db-1/containers	13	14	1	-22	Pending bootstrap-controller:ready=False,restarts=0 bootstrap-instance:ready=False,restarts=0,PodInitializing postgres:ready=False,restarts=0,PodInitializing
-bronzeward-job/Pod/bronzeward-db-1/containers	14	31	1	-21	Pending bootstrap-controller:ready=True,restarts=0 bootstrap-instance:ready=False,restarts=0,PodInitializing postgres:ready=False,restarts=0,PodInitializing
-bronzeward-job/Pod/bronzeward-db-1/containers	31	37	1	-5	Pending bootstrap-controller:ready=True,restarts=0 bootstrap-instance:ready=False,restarts=0 postgres:ready=False,restarts=0,PodInitializing
-bronzeward-job/Pod/bronzeward-db-1/containers	37	38	1	2	Pending bootstrap-controller:ready=True,restarts=0 bootstrap-instance:ready=True,restarts=0 postgres:ready=False,restarts=0,PodInitializing
-bronzeward-job/Pod/bronzeward-db-1/containers	38	43	1	2	Running bootstrap-controller:ready=True,restarts=0 bootstrap-instance:ready=True,restarts=0 postgres:ready=False,restarts=0
-bronzeward-job/Pod/bronzeward-db-1/containers	43	end	1	8	Running bootstrap-controller:ready=True,restarts=0 bootstrap-instance:ready=True,restarts=0 postgres:ready=True,restarts=0
-bronzeward-job/Pod/bronzeward-openbao-0/Ready	14	1331	1	-22	False|ContainersNotReady|containers with unready status: [openbao]
-bronzeward-job/Pod/bronzeward-openbao-0/Ready	1331	end	1	1296	True||
-bronzeward-job/Pod/bronzeward-openbao-0/containers	6	14	1	-30	Pending
-bronzeward-job/Pod/bronzeward-openbao-0/containers	14	24	1	-22	Pending openbao:ready=False,restarts=0,ContainerCreating
-bronzeward-job/Pod/bronzeward-openbao-0/containers	24	1331	1	-11	Running openbao:ready=False,restarts=0
-bronzeward-job/Pod/bronzeward-openbao-0/containers	1331	end	1	1296	Running openbao:ready=True,restarts=0
-bronzeward-job/Pod/bronzeward-openbao-setup-s9bqk/Ready	5	1360	1	-30	False|ContainersNotReady|containers with unready status: [setup]
-bronzeward-job/Pod/bronzeward-openbao-setup-s9bqk/Ready	1360	1366	1	1325	True||
-bronzeward-job/Pod/bronzeward-openbao-setup-s9bqk/Ready	1366	end	1	1330	False|PodCompleted|
-bronzeward-job/Pod/bronzeward-openbao-setup-s9bqk/containers	5	5	1	-30	Pending
-bronzeward-job/Pod/bronzeward-openbao-setup-s9bqk/containers	5	1360	1	-30	Pending setup:ready=False,restarts=0,ContainerCreating
-bronzeward-job/Pod/bronzeward-openbao-setup-s9bqk/containers	1360	1366	1	1325	Running setup:ready=True,restarts=0
-bronzeward-job/Pod/bronzeward-openbao-setup-s9bqk/containers	1366	1367	1	1330	Running setup:ready=False,restarts=0
-bronzeward-job/Pod/bronzeward-openbao-setup-s9bqk/containers	1367	end	1	1332	Succeeded setup:ready=False,restarts=0
-bronzeward-job/ResourceSet/bronzeward/Ready	3	1449	3	-33	Unknown|Progressing|Reconciliation in progress
-bronzeward-job/ResourceSet/bronzeward/Ready	604	606	1	569	False|ReconciliationFailed|reconciliation failed: step "apply" health check failed: timeout waiting for: [Kustomization/bronzeward-job/bronzeward-app status: 'InProgress', Kustomization/bronzeward-job/bronzeward-route status: 'InProgress'] Kustomization/bronzeward-job/bronzeward-app status: health check failed after 9m0.090745461s: timeout waiting for: [Deployment/bronzeward-job/bronzeward status: 'InProgress'] Kustomization/bronzeward-job/bronzeward-route status: dependency 'bronzeward-job/bronzeward-app' is not ready
-bronzeward-job/ResourceSet/bronzeward/Ready	1206	1209	1	1170	False|ReconciliationFailed|reconciliation failed: step "apply" health check failed: timeout waiting for: [Kustomization/bronzeward-job/bronzeward-app status: 'InProgress', Kustomization/bronzeward-job/bronzeward-route status: 'InProgress'] Kustomization/bronzeward-job/bronzeward-app status: health check failed after 23.072139ms: failed early due to stalled resources: [Deployment/bronzeward-job/bronzeward status: 'Failed'] Kustomization/bronzeward-job/bronzeward-route status: dependency 'bronzeward-job/bronzeward-app' is not ready
-bronzeward-job/ResourceSet/bronzeward/Ready	1449	end	1	1414	True|ReconciliationSucceeded|Reconciliation finished in 4m0s
-bronzeward-job/ResourceSet/bronzeward/Reconciling	3	1209	3	-33	True|Progressing|Reconciliation in progress
-bronzeward-job/ResourceSet/bronzeward/Reconciling	4	end	3	-32	True|Progressing|Applying step 1/2 "apply"
-bronzeward-job/ResourceSet/bronzeward/Reconciling	604	1209	2	569	True|ProgressingWithRetry|Applying step 1/2 "apply"
-bronzeward-job/StatefulSet/bronzeward-openbao/replicas	6	1331	1	-30	ready=0
-bronzeward-job/StatefulSet/bronzeward-openbao/replicas	1331	end	1	1296	ready=1
-bronzeward/Deployment/bronzeward/Available	35	1324	1	0	False|MinimumReplicasUnavailable|Deployment does not have minimum availability.
-bronzeward/Deployment/bronzeward/Available	1324	end	1	1290	True|MinimumReplicasAvailable|Deployment has minimum availability.
-bronzeward/Deployment/bronzeward/Progressing	35	35	1	0	True|NewReplicaSetCreated|Created new replica set "bronzeward-664f6c77dc"
-bronzeward/Deployment/bronzeward/Progressing	35	635	1	0	True|ReplicaSetUpdated|ReplicaSet "bronzeward-664f6c77dc" is progressing.
-bronzeward/Deployment/bronzeward/Progressing	635	1324	1	600	False|ProgressDeadlineExceeded|ReplicaSet "bronzeward-664f6c77dc" has timed out progressing.
-bronzeward/Deployment/bronzeward/Progressing	1324	end	1	1290	True|NewReplicaSetAvailable|ReplicaSet "bronzeward-664f6c77dc" has successfully progressed.
-bronzeward/Kustomization/bronzeward-app/Healthy	34	1416	8	-0	Unknown|Progressing|Running health checks for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m0s
-bronzeward/Kustomization/bronzeward-app/Healthy	575	695	1	540	False|HealthCheckFailed|timeout waiting for: [Deployment/bronzeward/bronzeward status: 'InProgress']
-bronzeward/Kustomization/bronzeward-app/Healthy	695	1416	6	660	False|HealthCheckFailed|failed early due to stalled resources: [Deployment/bronzeward/bronzeward status: 'Failed']
-bronzeward/Kustomization/bronzeward-app/Healthy	1416	end	1	1382	True|Succeeded|Health check passed in 30.151482ms
-bronzeward/Kustomization/bronzeward-app/Ready	4	4	1	-31	False|ArtifactFailed|Source artifact not found, retrying in 30s
-bronzeward/Kustomization/bronzeward-app/Ready	4	34	1	-31	False|DependencyNotReady|dependency 'bronzeward/bronzeward-database' is not ready
-bronzeward/Kustomization/bronzeward-app/Ready	34	1416	8	-0	Unknown|Progressing|Reconciliation in progress
-bronzeward/Kustomization/bronzeward-app/Ready	575	695	1	540	False|HealthCheckFailed|health check failed after 9m0.057330602s: timeout waiting for: [Deployment/bronzeward/bronzeward status: 'InProgress']
-bronzeward/Kustomization/bronzeward-app/Ready	695	815	1	660	False|HealthCheckFailed|health check failed after 45.682265ms: failed early due to stalled resources: [Deployment/bronzeward/bronzeward status: 'Failed']
-bronzeward/Kustomization/bronzeward-app/Ready	815	935	1	781	False|HealthCheckFailed|health check failed after 24.918117ms: failed early due to stalled resources: [Deployment/bronzeward/bronzeward status: 'Failed']
-bronzeward/Kustomization/bronzeward-app/Ready	935	1055	1	901	False|HealthCheckFailed|health check failed after 35.692028ms: failed early due to stalled resources: [Deployment/bronzeward/bronzeward status: 'Failed']
-bronzeward/Kustomization/bronzeward-app/Ready	1056	1176	1	1021	False|HealthCheckFailed|health check failed after 21.870857ms: failed early due to stalled resources: [Deployment/bronzeward/bronzeward status: 'Failed']
-bronzeward/Kustomization/bronzeward-app/Ready	1176	1296	1	1141	False|HealthCheckFailed|health check failed after 22.085674ms: failed early due to stalled resources: [Deployment/bronzeward/bronzeward status: 'Failed']
-bronzeward/Kustomization/bronzeward-app/Ready	1296	1416	1	1261	False|HealthCheckFailed|health check failed after 24.979784ms: failed early due to stalled resources: [Deployment/bronzeward/bronzeward status: 'Failed']
-bronzeward/Kustomization/bronzeward-app/Ready	1416	end	1	1382	True|ReconciliationSucceeded|Applied revision: v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199
-bronzeward/Kustomization/bronzeward-app/Reconciling	34	1416	8	-0	True|Progressing|Fetching manifests for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m0s
-bronzeward/Kustomization/bronzeward-app/Reconciling	34	1416	8	-0	True|Progressing|Building manifests for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m0s
-bronzeward/Kustomization/bronzeward-app/Reconciling	34	1416	8	-0	True|Progressing|Detecting drift for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m0s
-bronzeward/Kustomization/bronzeward-app/Reconciling	34	end	8	-0	True|Progressing|Running health checks for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m0s
-bronzeward/Kustomization/bronzeward-app/Reconciling	575	1416	7	540	True|ProgressingWithRetry|Running health checks for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m0s
-bronzeward/Kustomization/bronzeward-database/Healthy	4	4	1	-30	Unknown|Progressing|Running health checks for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m0s
-bronzeward/Kustomization/bronzeward-database/Healthy	4	end	1	-30	True|Succeeded|Health check passed in 55.263979ms
-bronzeward/Kustomization/bronzeward-database/Ready	4	4	1	-31	False|ArtifactFailed|Source artifact not found, retrying in 30s
-bronzeward/Kustomization/bronzeward-database/Ready	4	1164	3	-31	Unknown|Progressing|Reconciliation in progress
-bronzeward/Kustomization/bronzeward-database/Ready	4	end	3	-30	True|ReconciliationSucceeded|Applied revision: v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199
-bronzeward/Kustomization/bronzeward-database/Reconciling	4	1164	3	-31	True|Progressing|Fetching manifests for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m0s
-bronzeward/Kustomization/bronzeward-database/Reconciling	4	1164	3	-31	True|Progressing|Building manifests for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m0s
-bronzeward/Kustomization/bronzeward-database/Reconciling	4	end	3	-30	True|Progressing|Detecting drift for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m0s
-bronzeward/Kustomization/bronzeward-database/Reconciling	4	587	1	-30	True|Progressing|Running health checks for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m0s
-bronzeward/Kustomization/bronzeward-install/Ready	2	2	1	-33	False|ArtifactFailed|Source artifact not found, retrying in 30s
-bronzeward/Kustomization/bronzeward-install/Ready	2	1200	3	-33	Unknown|Progressing|Reconciliation in progress
-bronzeward/Kustomization/bronzeward-install/Ready	2	end	3	-33	True|ReconciliationSucceeded|Applied revision: v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199
-bronzeward/Kustomization/bronzeward-install/Reconciling	2	1200	3	-33	True|Progressing|Fetching manifests for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m30s
-bronzeward/Kustomization/bronzeward-install/Reconciling	2	1200	3	-33	True|Progressing|Building manifests for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m30s
-bronzeward/Kustomization/bronzeward-install/Reconciling	2	end	3	-33	True|Progressing|Detecting drift for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m30s
-bronzeward/Kustomization/bronzeward-route/Ready	4	4	1	-31	False|ArtifactFailed|Source artifact not found, retrying in 30s
-bronzeward/Kustomization/bronzeward-route/Ready	4	1444	1	-31	False|DependencyNotReady|dependency 'bronzeward/bronzeward-app' is not ready
-bronzeward/Kustomization/bronzeward-route/Ready	1444	1445	1	1410	Unknown|Progressing|Reconciliation in progress
-bronzeward/Kustomization/bronzeward-route/Ready	1445	end	1	1410	True|ReconciliationSucceeded|Applied revision: v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199
-bronzeward/Kustomization/bronzeward-route/Reconciling	1444	1444	1	1410	True|Progressing|Fetching manifests for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m0s
-bronzeward/Kustomization/bronzeward-route/Reconciling	1444	1445	1	1410	True|Progressing|Building manifests for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m0s
-bronzeward/Kustomization/bronzeward-route/Reconciling	1445	end	1	1410	True|Progressing|Detecting drift for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m0s
-bronzeward/Kustomization/bronzeward-vault/Ready	4	4	1	-31	False|ArtifactFailed|Source artifact not found, retrying in 30s
-bronzeward/Kustomization/bronzeward-vault/Ready	4	1185	3	-31	Unknown|Progressing|Reconciliation in progress
-bronzeward/Kustomization/bronzeward-vault/Ready	4	end	3	-30	True|ReconciliationSucceeded|Applied revision: v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199
-bronzeward/Kustomization/bronzeward-vault/Reconciling	4	1185	3	-31	True|Progressing|Fetching manifests for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m0s
-bronzeward/Kustomization/bronzeward-vault/Reconciling	4	1185	3	-30	True|Progressing|Building manifests for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m0s
-bronzeward/Kustomization/bronzeward-vault/Reconciling	4	end	3	-30	True|Progressing|Detecting drift for revision v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199 with a timeout of 9m0s
-bronzeward/OCIRepository/bronzeward-v0.0.0-alpha.1/ArtifactInStorage	4	end	1	-31	True|Succeeded|stored artifact for digest 'v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199'
-bronzeward/OCIRepository/bronzeward-v0.0.0-alpha.1/Ready	4	4	1	-31	Unknown|Progressing|processing object: new generation -1 -> 1
-bronzeward/OCIRepository/bronzeward-v0.0.0-alpha.1/Ready	4	4	1	-31	Unknown|Progressing|building artifact
-bronzeward/OCIRepository/bronzeward-v0.0.0-alpha.1/Ready	4	4	1	-31	Unknown|Progressing|building artifact: new revision 'v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199' for '10.62.0.100:5000/bronzeward/deploy:v0.0.0-alpha.1'
-bronzeward/OCIRepository/bronzeward-v0.0.0-alpha.1/Ready	4	end	1	-31	True|Succeeded|stored artifact for digest 'v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199'
-bronzeward/OCIRepository/bronzeward-v0.0.0-alpha.1/Reconciling	4	4	1	-31	True|Progressing|processing object: new generation -1 -> 1
-bronzeward/OCIRepository/bronzeward-v0.0.0-alpha.1/Reconciling	4	4	1	-31	True|Progressing|building artifact
-bronzeward/OCIRepository/bronzeward-v0.0.0-alpha.1/Reconciling	4	end	1	-31	True|Progressing|building artifact: new revision 'v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199' for '10.62.0.100:5000/bronzeward/deploy:v0.0.0-alpha.1'
-bronzeward/OCIRepository/bronzeward/ArtifactInStorage	2	end	1	-33	True|Succeeded|stored artifact for digest 'v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199'
-bronzeward/OCIRepository/bronzeward/Ready	2	2	1	-33	Unknown|Progressing|processing object: new generation -1 -> 1
-bronzeward/OCIRepository/bronzeward/Ready	2	2	1	-33	Unknown|Progressing|building artifact
-bronzeward/OCIRepository/bronzeward/Ready	2	2	1	-33	Unknown|Progressing|building artifact: new revision 'v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199' for '10.62.0.100:5000/bronzeward/deploy:v0.0.0-alpha.1'
-bronzeward/OCIRepository/bronzeward/Ready	2	end	1	-33	True|Succeeded|stored artifact for digest 'v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199'
-bronzeward/OCIRepository/bronzeward/Reconciling	2	2	1	-33	True|Progressing|processing object: new generation -1 -> 1
-bronzeward/OCIRepository/bronzeward/Reconciling	2	2	1	-33	True|Progressing|building artifact
-bronzeward/OCIRepository/bronzeward/Reconciling	2	end	1	-33	True|Progressing|building artifact: new revision 'v0.0.0-alpha.1@sha256:039be636bef6e668da0d2d7befbbdf133164a7c39fe5a56923a98de4d7729199' for '10.62.0.100:5000/bronzeward/deploy:v0.0.0-alpha.1'
-bronzeward/Pod/bronzeward-664f6c77dc-rqc55/Ready	35	54	1	0	False|ContainersNotReady|containers with unready status: [server web]
-bronzeward/Pod/bronzeward-664f6c77dc-rqc55/Ready	54	1324	1	20	False|ContainersNotReady|containers with unready status: [server]
-bronzeward/Pod/bronzeward-664f6c77dc-rqc55/Ready	1324	end	1	1290	True||
-bronzeward/Pod/bronzeward-664f6c77dc-rqc55/containers	35	35	1	0	Pending
-bronzeward/Pod/bronzeward-664f6c77dc-rqc55/containers	35	36	1	0	Pending prepare:ready=False,restarts=0,PodInitializing migrate:ready=False,restarts=0,PodInitializing server:ready=False,restarts=0,PodInitializing web:ready=False,restarts=0,PodInitializing
-bronzeward/Pod/bronzeward-664f6c77dc-rqc55/containers	36	36	1	1	Pending prepare:ready=False,restarts=0 migrate:ready=False,restarts=0,PodInitializing server:ready=False,restarts=0,PodInitializing web:ready=False,restarts=0,PodInitializing
-bronzeward/Pod/bronzeward-664f6c77dc-rqc55/containers	36	37	1	2	Pending prepare:ready=True,restarts=0 migrate:ready=False,restarts=0,PodInitializing server:ready=False,restarts=0,PodInitializing web:ready=False,restarts=0,PodInitializing
-bronzeward/Pod/bronzeward-664f6c77dc-rqc55/containers	37	38	1	2	Pending prepare:ready=True,restarts=0 migrate:ready=False,restarts=0 server:ready=False,restarts=0,PodInitializing web:ready=False,restarts=0,PodInitializing
-bronzeward/Pod/bronzeward-664f6c77dc-rqc55/containers	38	52	1	3	Pending prepare:ready=True,restarts=0 migrate:ready=False,restarts=1 server:ready=False,restarts=0,PodInitializing web:ready=False,restarts=0,PodInitializing
-bronzeward/Pod/bronzeward-664f6c77dc-rqc55/containers	52	52	1	18	Pending prepare:ready=True,restarts=0 migrate:ready=False,restarts=1,CrashLoopBackOff server:ready=False,restarts=0,PodInitializing web:ready=False,restarts=0,PodInitializing
-bronzeward/Pod/bronzeward-664f6c77dc-rqc55/containers	52	53	1	18	Pending prepare:ready=True,restarts=0 migrate:ready=False,restarts=2 server:ready=False,restarts=0,PodInitializing web:ready=False,restarts=0,PodInitializing
-bronzeward/Pod/bronzeward-664f6c77dc-rqc55/containers	53	54	1	19	Pending prepare:ready=True,restarts=0 migrate:ready=True,restarts=2 server:ready=False,restarts=0,PodInitializing web:ready=False,restarts=0,PodInitializing
-bronzeward/Pod/bronzeward-664f6c77dc-rqc55/containers	54	54	1	19	Running prepare:ready=True,restarts=0 migrate:ready=True,restarts=2 server:ready=False,restarts=0 web:ready=False,restarts=0
-bronzeward/Pod/bronzeward-664f6c77dc-rqc55/containers	54	1324	1	20	Running prepare:ready=True,restarts=0 migrate:ready=True,restarts=2 server:ready=False,restarts=0 web:ready=True,restarts=0
-bronzeward/Pod/bronzeward-664f6c77dc-rqc55/containers	1324	end	1	1290	Running prepare:ready=True,restarts=0 migrate:ready=True,restarts=2 server:ready=True,restarts=0 web:ready=True,restarts=0
-bronzeward/Pod/bronzeward-db-1/Ready	15	45	1	-20	False|ContainersNotReady|containers with unready status: [postgres]
-bronzeward/Pod/bronzeward-db-1/Ready	45	end	1	11	True||
-bronzeward/Pod/bronzeward-db-1/containers	6	15	1	-29	Pending
-bronzeward/Pod/bronzeward-db-1/containers	15	16	1	-20	Pending bootstrap-controller:ready=False,restarts=0,PodInitializing bootstrap-instance:ready=False,restarts=0,PodInitializing postgres:ready=False,restarts=0,PodInitializing
-bronzeward/Pod/bronzeward-db-1/containers	16	17	1	-19	Pending bootstrap-controller:ready=False,restarts=0 bootstrap-instance:ready=False,restarts=0,PodInitializing postgres:ready=False,restarts=0,PodInitializing
-bronzeward/Pod/bronzeward-db-1/containers	17	31	1	-18	Pending bootstrap-controller:ready=True,restarts=0 bootstrap-instance:ready=False,restarts=0,PodInitializing postgres:ready=False,restarts=0,PodInitializing
-bronzeward/Pod/bronzeward-db-1/containers	31	37	1	-4	Pending bootstrap-controller:ready=True,restarts=0 bootstrap-instance:ready=False,restarts=0 postgres:ready=False,restarts=0,PodInitializing
-bronzeward/Pod/bronzeward-db-1/containers	37	38	1	3	Pending bootstrap-controller:ready=True,restarts=0 bootstrap-instance:ready=True,restarts=0 postgres:ready=False,restarts=0,PodInitializing
-bronzeward/Pod/bronzeward-db-1/containers	38	45	1	3	Running bootstrap-controller:ready=True,restarts=0 bootstrap-instance:ready=True,restarts=0 postgres:ready=False,restarts=0
-bronzeward/Pod/bronzeward-db-1/containers	45	end	1	11	Running bootstrap-controller:ready=True,restarts=0 bootstrap-instance:ready=True,restarts=0 postgres:ready=True,restarts=0
-bronzeward/Pod/bronzeward-openbao-0/Ready	16	1312	1	-19	False|ContainersNotReady|containers with unready status: [openbao]
-bronzeward/Pod/bronzeward-openbao-0/Ready	1312	end	1	1278	True||
-bronzeward/Pod/bronzeward-openbao-0/containers	5	16	1	-30	Pending
-bronzeward/Pod/bronzeward-openbao-0/containers	16	24	1	-19	Pending openbao:ready=False,restarts=0,ContainerCreating
-bronzeward/Pod/bronzeward-openbao-0/containers	24	1312	1	-10	Running openbao:ready=False,restarts=0
-bronzeward/Pod/bronzeward-openbao-0/containers	1312	end	1	1278	Running openbao:ready=True,restarts=0
-bronzeward/ResourceSet/bronzeward/Ready	2	1448	3	-32	Unknown|Progressing|Reconciliation in progress
-bronzeward/ResourceSet/bronzeward/Ready	603	605	1	569	False|ReconciliationFailed|reconciliation failed: step "apply" health check failed: timeout waiting for: [Kustomization/bronzeward/bronzeward-app status: 'InProgress', Kustomization/bronzeward/bronzeward-route status: 'InProgress'] Kustomization/bronzeward/bronzeward-app status: health check failed after 9m0.057330602s: timeout waiting for: [Deployment/bronzeward/bronzeward status: 'InProgress'] Kustomization/bronzeward/bronzeward-route status: dependency 'bronzeward/bronzeward-app' is not ready
-bronzeward/ResourceSet/bronzeward/Ready	1205	1208	1	1170	False|ReconciliationFailed|reconciliation failed: step "apply" health check failed: timeout waiting for: [Kustomization/bronzeward/bronzeward-route status: 'InProgress', Kustomization/bronzeward/bronzeward-app status: 'InProgress'] Kustomization/bronzeward/bronzeward-app status: health check failed after 22.085674ms: failed early due to stalled resources: [Deployment/bronzeward/bronzeward status: 'Failed'] Kustomization/bronzeward/bronzeward-route status: dependency 'bronzeward/bronzeward-app' is not ready
-bronzeward/ResourceSet/bronzeward/Ready	1448	end	1	1414	True|ReconciliationSucceeded|Reconciliation finished in 4m0s
-bronzeward/ResourceSet/bronzeward/Reconciling	2	1208	3	-32	True|Progressing|Reconciliation in progress
-bronzeward/ResourceSet/bronzeward/Reconciling	3	end	3	-32	True|Progressing|Applying step 1/2 "apply"
-bronzeward/ResourceSet/bronzeward/Reconciling	603	1208	2	569	True|ProgressingWithRetry|Applying step 1/2 "apply"
-bronzeward/StatefulSet/bronzeward-openbao/replicas	4	1312	1	-30	ready=0
-bronzeward/StatefulSet/bronzeward-openbao/replicas	1312	end	1	1278	ready=1
+bronzeward-job/Deployment/bronzeward/Available	34	1375	1	0	False|MinimumReplicasUnavailable|Deployment does not have minimum availability.
+bronzeward-job/Deployment/bronzeward/Available	1375	end	1	1341	True|MinimumReplicasAvailable|Deployment has minimum availability.
+bronzeward-job/Deployment/bronzeward/Progressing	34	34	1	0	True|NewReplicaSetCreated|Created new replica set "bronzeward-69d97f564c"
+bronzeward-job/Deployment/bronzeward/Progressing	34	634	1	0	True|ReplicaSetUpdated|ReplicaSet "bronzeward-69d97f564c" is progressing.
+bronzeward-job/Deployment/bronzeward/Progressing	634	1375	1	600	False|ProgressDeadlineExceeded|ReplicaSet "bronzeward-69d97f564c" has timed out progressing.
+bronzeward-job/Deployment/bronzeward/Progressing	1375	end	1	1341	True|NewReplicaSetAvailable|ReplicaSet "bronzeward-69d97f564c" has successfully progressed.
+bronzeward-job/Job/bronzeward-openbao-setup/Complete	1369	end	1	1335	True|CompletionsReached|Reached expected number of succeeded pods
+bronzeward-job/Job/bronzeward-openbao-setup/SuccessCriteriaMet	1369	end	1	1335	True|CompletionsReached|Reached expected number of succeeded pods
+bronzeward-job/Job/bronzeward-openbao-setup/pods	4	1369	2	-30	active=0 ready=0 succeeded=0 failed=0
+bronzeward-job/Job/bronzeward-openbao-setup/pods	4	1369	2	-30	active=1 ready=0 succeeded=0 failed=0
+bronzeward-job/Job/bronzeward-openbao-setup/pods	1361	1368	1	1327	active=1 ready=1 succeeded=0 failed=0
+bronzeward-job/Job/bronzeward-openbao-setup/pods	1369	end	1	1335	active=0 ready=0 succeeded=1 failed=0
+bronzeward-job/Kustomization/bronzeward-app/Healthy	34	1416	8	-0	Unknown|Progressing|Running health checks for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m0s
+bronzeward-job/Kustomization/bronzeward-app/Healthy	574	694	1	540	False|HealthCheckFailed|timeout waiting for: [Deployment/bronzeward-job/bronzeward status: 'InProgress']
+bronzeward-job/Kustomization/bronzeward-app/Healthy	694	1416	6	660	False|HealthCheckFailed|failed early due to stalled resources: [Deployment/bronzeward-job/bronzeward status: 'Failed']
+bronzeward-job/Kustomization/bronzeward-app/Healthy	1416	end	1	1382	True|Succeeded|Health check passed in 27.273493ms
+bronzeward-job/Kustomization/bronzeward-app/Ready	3	4	1	-31	False|ArtifactFailed|Source artifact not found, retrying in 30s
+bronzeward-job/Kustomization/bronzeward-app/Ready	4	34	1	-30	False|DependencyNotReady|dependency 'bronzeward-job/bronzeward-database' is not ready
+bronzeward-job/Kustomization/bronzeward-app/Ready	34	1416	8	-0	Unknown|Progressing|Reconciliation in progress
+bronzeward-job/Kustomization/bronzeward-app/Ready	574	694	1	540	False|HealthCheckFailed|health check failed after 9m0.059658327s: timeout waiting for: [Deployment/bronzeward-job/bronzeward status: 'InProgress']
+bronzeward-job/Kustomization/bronzeward-app/Ready	694	814	1	660	False|HealthCheckFailed|health check failed after 32.203781ms: failed early due to stalled resources: [Deployment/bronzeward-job/bronzeward status: 'Failed']
+bronzeward-job/Kustomization/bronzeward-app/Ready	814	934	1	780	False|HealthCheckFailed|health check failed after 30.432864ms: failed early due to stalled resources: [Deployment/bronzeward-job/bronzeward status: 'Failed']
+bronzeward-job/Kustomization/bronzeward-app/Ready	935	1055	1	901	False|HealthCheckFailed|health check failed after 53.504195ms: failed early due to stalled resources: [Deployment/bronzeward-job/bronzeward status: 'Failed']
+bronzeward-job/Kustomization/bronzeward-app/Ready	1055	1175	1	1021	False|HealthCheckFailed|health check failed after 35.062944ms: failed early due to stalled resources: [Deployment/bronzeward-job/bronzeward status: 'Failed']
+bronzeward-job/Kustomization/bronzeward-app/Ready	1175	1295	1	1141	False|HealthCheckFailed|health check failed after 33.944811ms: failed early due to stalled resources: [Deployment/bronzeward-job/bronzeward status: 'Failed']
+bronzeward-job/Kustomization/bronzeward-app/Ready	1296	1416	1	1262	False|HealthCheckFailed|health check failed after 47.515519ms: failed early due to stalled resources: [Deployment/bronzeward-job/bronzeward status: 'Failed']
+bronzeward-job/Kustomization/bronzeward-app/Ready	1416	end	1	1382	True|ReconciliationSucceeded|Applied revision: v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161
+bronzeward-job/Kustomization/bronzeward-app/Reconciling	34	1416	8	-0	True|Progressing|Fetching manifests for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m0s
+bronzeward-job/Kustomization/bronzeward-app/Reconciling	34	1416	8	-0	True|Progressing|Building manifests for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m0s
+bronzeward-job/Kustomization/bronzeward-app/Reconciling	34	1416	8	-0	True|Progressing|Detecting drift for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m0s
+bronzeward-job/Kustomization/bronzeward-app/Reconciling	34	1416	8	-0	True|Progressing|Running health checks for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m0s
+bronzeward-job/Kustomization/bronzeward-app/Reconciling	574	1416	7	540	True|ProgressingWithRetry|Running health checks for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m0s
+bronzeward-job/Kustomization/bronzeward-app/Reconciling	1416	end	1	1382	removed
+bronzeward-job/Kustomization/bronzeward-database/Healthy	4	4	1	-30	Unknown|Progressing|Running health checks for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m0s
+bronzeward-job/Kustomization/bronzeward-database/Healthy	4	585	1	-30	True|Succeeded|Health check passed in 90.614678ms
+bronzeward-job/Kustomization/bronzeward-database/Healthy	585	end	1	551	removed
+bronzeward-job/Kustomization/bronzeward-database/Ready	3	4	1	-31	False|ArtifactFailed|Source artifact not found, retrying in 30s
+bronzeward-job/Kustomization/bronzeward-database/Ready	4	1178	3	-30	Unknown|Progressing|Reconciliation in progress
+bronzeward-job/Kustomization/bronzeward-database/Ready	4	end	3	-30	True|ReconciliationSucceeded|Applied revision: v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161
+bronzeward-job/Kustomization/bronzeward-database/Reconciling	4	1178	3	-30	True|Progressing|Fetching manifests for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m0s
+bronzeward-job/Kustomization/bronzeward-database/Reconciling	4	1178	3	-30	True|Progressing|Building manifests for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m0s
+bronzeward-job/Kustomization/bronzeward-database/Reconciling	4	1178	3	-30	True|Progressing|Detecting drift for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m0s
+bronzeward-job/Kustomization/bronzeward-database/Reconciling	4	4	1	-30	True|Progressing|Running health checks for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m0s
+bronzeward-job/Kustomization/bronzeward-database/Reconciling	4	end	3	-30	removed
+bronzeward-job/Kustomization/bronzeward-install/Ready	1	1	1	-33	False|ArtifactFailed|Source artifact not found, retrying in 30s
+bronzeward-job/Kustomization/bronzeward-install/Ready	1	1219	3	-32	Unknown|Progressing|Reconciliation in progress
+bronzeward-job/Kustomization/bronzeward-install/Ready	2	end	3	-32	True|ReconciliationSucceeded|Applied revision: v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161
+bronzeward-job/Kustomization/bronzeward-install/Reconciling	1	1219	3	-32	True|Progressing|Fetching manifests for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m30s
+bronzeward-job/Kustomization/bronzeward-install/Reconciling	1	1219	3	-32	True|Progressing|Building manifests for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m30s
+bronzeward-job/Kustomization/bronzeward-install/Reconciling	1	1219	3	-32	True|Progressing|Detecting drift for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m30s
+bronzeward-job/Kustomization/bronzeward-install/Reconciling	2	end	3	-32	removed
+bronzeward-job/Kustomization/bronzeward-route/Ready	3	4	1	-31	False|ArtifactFailed|Source artifact not found, retrying in 30s
+bronzeward-job/Kustomization/bronzeward-route/Ready	4	1444	1	-30	False|DependencyNotReady|dependency 'bronzeward-job/bronzeward-app' is not ready
+bronzeward-job/Kustomization/bronzeward-route/Ready	1444	1444	1	1410	Unknown|Progressing|Reconciliation in progress
+bronzeward-job/Kustomization/bronzeward-route/Ready	1444	end	1	1410	True|ReconciliationSucceeded|Applied revision: v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161
+bronzeward-job/Kustomization/bronzeward-route/Reconciling	1444	1444	1	1410	True|Progressing|Fetching manifests for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m0s
+bronzeward-job/Kustomization/bronzeward-route/Reconciling	1444	1444	1	1410	True|Progressing|Building manifests for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m0s
+bronzeward-job/Kustomization/bronzeward-route/Reconciling	1444	1444	1	1410	True|Progressing|Detecting drift for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m0s
+bronzeward-job/Kustomization/bronzeward-route/Reconciling	1444	end	1	1410	removed
+bronzeward-job/Kustomization/bronzeward-setup/Ready	3	4	1	-31	False|ArtifactFailed|Source artifact not found, retrying in 30s
+bronzeward-job/Kustomization/bronzeward-setup/Ready	4	1242	3	-30	Unknown|Progressing|Reconciliation in progress
+bronzeward-job/Kustomization/bronzeward-setup/Ready	4	end	3	-30	True|ReconciliationSucceeded|Applied revision: v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161
+bronzeward-job/Kustomization/bronzeward-setup/Reconciling	4	1242	3	-30	True|Progressing|Fetching manifests for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m0s
+bronzeward-job/Kustomization/bronzeward-setup/Reconciling	4	1242	3	-30	True|Progressing|Building manifests for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m0s
+bronzeward-job/Kustomization/bronzeward-setup/Reconciling	4	1242	3	-30	True|Progressing|Detecting drift for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m0s
+bronzeward-job/Kustomization/bronzeward-setup/Reconciling	4	end	3	-30	removed
+bronzeward-job/Kustomization/bronzeward-vault/Ready	3	4	1	-31	False|ArtifactFailed|Source artifact not found, retrying in 30s
+bronzeward-job/Kustomization/bronzeward-vault/Ready	4	1171	3	-30	Unknown|Progressing|Reconciliation in progress
+bronzeward-job/Kustomization/bronzeward-vault/Ready	4	end	3	-30	True|ReconciliationSucceeded|Applied revision: v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161
+bronzeward-job/Kustomization/bronzeward-vault/Reconciling	4	1171	3	-30	True|Progressing|Fetching manifests for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m0s
+bronzeward-job/Kustomization/bronzeward-vault/Reconciling	4	1171	3	-30	True|Progressing|Building manifests for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m0s
+bronzeward-job/Kustomization/bronzeward-vault/Reconciling	4	1171	3	-30	True|Progressing|Detecting drift for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m0s
+bronzeward-job/Kustomization/bronzeward-vault/Reconciling	4	end	3	-30	removed
+bronzeward-job/OCIRepository/bronzeward-v0.0.0-alpha.1/ArtifactInStorage	3	end	1	-30	True|Succeeded|stored artifact for digest 'v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161'
+bronzeward-job/OCIRepository/bronzeward-v0.0.0-alpha.1/Ready	3	3	1	-30	Unknown|Progressing|processing object: new generation -1 -> 1
+bronzeward-job/OCIRepository/bronzeward-v0.0.0-alpha.1/Ready	3	3	1	-30	Unknown|Progressing|building artifact
+bronzeward-job/OCIRepository/bronzeward-v0.0.0-alpha.1/Ready	3	3	1	-30	Unknown|Progressing|building artifact: new revision 'v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161' for '10.62.0.100:5000/bronzeward/deploy:v0.0.0-alpha.1'
+bronzeward-job/OCIRepository/bronzeward-v0.0.0-alpha.1/Ready	3	end	1	-30	True|Succeeded|stored artifact for digest 'v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161'
+bronzeward-job/OCIRepository/bronzeward-v0.0.0-alpha.1/Reconciling	3	3	1	-30	True|Progressing|processing object: new generation -1 -> 1
+bronzeward-job/OCIRepository/bronzeward-v0.0.0-alpha.1/Reconciling	3	3	1	-30	True|Progressing|building artifact
+bronzeward-job/OCIRepository/bronzeward-v0.0.0-alpha.1/Reconciling	3	3	1	-30	True|Progressing|building artifact: new revision 'v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161' for '10.62.0.100:5000/bronzeward/deploy:v0.0.0-alpha.1'
+bronzeward-job/OCIRepository/bronzeward-v0.0.0-alpha.1/Reconciling	3	end	1	-30	removed
+bronzeward-job/OCIRepository/bronzeward/ArtifactInStorage	1	end	1	-33	True|Succeeded|stored artifact for digest 'v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161'
+bronzeward-job/OCIRepository/bronzeward/Ready	1	1	1	-33	Unknown|Progressing|processing object: new generation -1 -> 1
+bronzeward-job/OCIRepository/bronzeward/Ready	1	1	1	-33	Unknown|Progressing|building artifact
+bronzeward-job/OCIRepository/bronzeward/Ready	1	1	1	-33	Unknown|Progressing|building artifact: new revision 'v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161' for '10.62.0.100:5000/bronzeward/deploy:v0.0.0-alpha.1'
+bronzeward-job/OCIRepository/bronzeward/Ready	1	end	1	-33	True|Succeeded|stored artifact for digest 'v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161'
+bronzeward-job/OCIRepository/bronzeward/Reconciling	1	1	1	-33	True|Progressing|processing object: new generation -1 -> 1
+bronzeward-job/OCIRepository/bronzeward/Reconciling	1	1	1	-33	True|Progressing|building artifact
+bronzeward-job/OCIRepository/bronzeward/Reconciling	1	1	1	-33	True|Progressing|building artifact: new revision 'v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161' for '10.62.0.100:5000/bronzeward/deploy:v0.0.0-alpha.1'
+bronzeward-job/OCIRepository/bronzeward/Reconciling	1	end	1	-33	removed
+bronzeward-job/Pod/bronzeward-69d97f564c-scvhq/Ready	34	57	1	0	False|ContainersNotReady|containers with unready status: [server web]
+bronzeward-job/Pod/bronzeward-69d97f564c-scvhq/Ready	57	1374	1	23	False|ContainersNotReady|containers with unready status: [server]
+bronzeward-job/Pod/bronzeward-69d97f564c-scvhq/Ready	1374	end	1	1341	True||
+bronzeward-job/Pod/bronzeward-69d97f564c-scvhq/containers	34	34	1	0	Pending
+bronzeward-job/Pod/bronzeward-69d97f564c-scvhq/containers	34	37	1	0	Pending prepare:ready=False,restarts=0,PodInitializing migrate:ready=False,restarts=0,PodInitializing server:ready=False,restarts=0,PodInitializing web:ready=False,restarts=0,PodInitializing
+bronzeward-job/Pod/bronzeward-69d97f564c-scvhq/containers	37	38	1	3	Pending prepare:ready=False,restarts=0 migrate:ready=False,restarts=0,PodInitializing server:ready=False,restarts=0,PodInitializing web:ready=False,restarts=0,PodInitializing
+bronzeward-job/Pod/bronzeward-69d97f564c-scvhq/containers	38	41	1	4	Pending prepare:ready=True,restarts=0 migrate:ready=False,restarts=0,PodInitializing server:ready=False,restarts=0,PodInitializing web:ready=False,restarts=0,PodInitializing
+bronzeward-job/Pod/bronzeward-69d97f564c-scvhq/containers	41	42	1	7	Pending prepare:ready=True,restarts=0 migrate:ready=False,restarts=0 server:ready=False,restarts=0,PodInitializing web:ready=False,restarts=0,PodInitializing
+bronzeward-job/Pod/bronzeward-69d97f564c-scvhq/containers	42	44	1	8	Pending prepare:ready=True,restarts=0 migrate:ready=False,restarts=1 server:ready=False,restarts=0,PodInitializing web:ready=False,restarts=0,PodInitializing
+bronzeward-job/Pod/bronzeward-69d97f564c-scvhq/containers	44	55	1	10	Pending prepare:ready=True,restarts=0 migrate:ready=False,restarts=1,CrashLoopBackOff server:ready=False,restarts=0,PodInitializing web:ready=False,restarts=0,PodInitializing
+bronzeward-job/Pod/bronzeward-69d97f564c-scvhq/containers	55	56	1	21	Pending prepare:ready=True,restarts=0 migrate:ready=False,restarts=2 server:ready=False,restarts=0,PodInitializing web:ready=False,restarts=0,PodInitializing
+bronzeward-job/Pod/bronzeward-69d97f564c-scvhq/containers	56	56	1	22	Pending prepare:ready=True,restarts=0 migrate:ready=True,restarts=2 server:ready=False,restarts=0,PodInitializing web:ready=False,restarts=0,PodInitializing
+bronzeward-job/Pod/bronzeward-69d97f564c-scvhq/containers	56	57	1	22	Running prepare:ready=True,restarts=0 migrate:ready=True,restarts=2 server:ready=False,restarts=0 web:ready=False,restarts=0
+bronzeward-job/Pod/bronzeward-69d97f564c-scvhq/containers	57	1374	1	23	Running prepare:ready=True,restarts=0 migrate:ready=True,restarts=2 server:ready=False,restarts=0 web:ready=True,restarts=0
+bronzeward-job/Pod/bronzeward-69d97f564c-scvhq/containers	1374	end	1	1341	Running prepare:ready=True,restarts=0 migrate:ready=True,restarts=2 server:ready=True,restarts=0 web:ready=True,restarts=0
+bronzeward-job/Pod/bronzeward-db-1/Ready	13	43	1	-21	False|ContainersNotReady|containers with unready status: [postgres]
+bronzeward-job/Pod/bronzeward-db-1/Ready	43	end	1	9	True||
+bronzeward-job/Pod/bronzeward-db-1/containers	5	13	1	-29	Pending
+bronzeward-job/Pod/bronzeward-db-1/containers	13	14	1	-21	Pending bootstrap-controller:ready=False,restarts=0,PodInitializing bootstrap-instance:ready=False,restarts=0,PodInitializing postgres:ready=False,restarts=0,PodInitializing
+bronzeward-job/Pod/bronzeward-db-1/containers	14	15	1	-20	Pending bootstrap-controller:ready=False,restarts=0 bootstrap-instance:ready=False,restarts=0,PodInitializing postgres:ready=False,restarts=0,PodInitializing
+bronzeward-job/Pod/bronzeward-db-1/containers	15	26	1	-19	Pending bootstrap-controller:ready=True,restarts=0 bootstrap-instance:ready=False,restarts=0,PodInitializing postgres:ready=False,restarts=0,PodInitializing
+bronzeward-job/Pod/bronzeward-db-1/containers	26	33	1	-8	Pending bootstrap-controller:ready=True,restarts=0 bootstrap-instance:ready=False,restarts=0 postgres:ready=False,restarts=0,PodInitializing
+bronzeward-job/Pod/bronzeward-db-1/containers	33	33	1	-1	Pending bootstrap-controller:ready=True,restarts=0 bootstrap-instance:ready=True,restarts=0 postgres:ready=False,restarts=0,PodInitializing
+bronzeward-job/Pod/bronzeward-db-1/containers	33	43	1	-1	Running bootstrap-controller:ready=True,restarts=0 bootstrap-instance:ready=True,restarts=0 postgres:ready=False,restarts=0
+bronzeward-job/Pod/bronzeward-db-1/containers	43	end	1	9	Running bootstrap-controller:ready=True,restarts=0 bootstrap-instance:ready=True,restarts=0 postgres:ready=True,restarts=0
+bronzeward-job/Pod/bronzeward-openbao-0/Ready	13	1356	1	-21	False|ContainersNotReady|containers with unready status: [openbao]
+bronzeward-job/Pod/bronzeward-openbao-0/Ready	1356	end	1	1322	True||
+bronzeward-job/Pod/bronzeward-openbao-0/containers	4	13	1	-30	Pending
+bronzeward-job/Pod/bronzeward-openbao-0/containers	13	19	1	-21	Pending openbao:ready=False,restarts=0,ContainerCreating
+bronzeward-job/Pod/bronzeward-openbao-0/containers	19	1356	1	-15	Running openbao:ready=False,restarts=0
+bronzeward-job/Pod/bronzeward-openbao-0/containers	1356	end	1	1322	Running openbao:ready=True,restarts=0
+bronzeward-job/Pod/bronzeward-openbao-setup-4ck8g/Ready	4	1360	1	-30	False|ContainersNotReady|containers with unready status: [setup]
+bronzeward-job/Pod/bronzeward-openbao-setup-4ck8g/Ready	1360	1367	1	1327	True||
+bronzeward-job/Pod/bronzeward-openbao-setup-4ck8g/Ready	1367	end	1	1333	False|PodCompleted|
+bronzeward-job/Pod/bronzeward-openbao-setup-4ck8g/containers	4	4	1	-30	Pending
+bronzeward-job/Pod/bronzeward-openbao-setup-4ck8g/containers	4	1360	1	-30	Pending setup:ready=False,restarts=0,ContainerCreating
+bronzeward-job/Pod/bronzeward-openbao-setup-4ck8g/containers	1360	1367	1	1327	Running setup:ready=True,restarts=0
+bronzeward-job/Pod/bronzeward-openbao-setup-4ck8g/containers	1367	1368	1	1333	Running setup:ready=False,restarts=0
+bronzeward-job/Pod/bronzeward-openbao-setup-4ck8g/containers	1368	end	1	1334	Succeeded setup:ready=False,restarts=0
+bronzeward-job/ResourceSet/bronzeward/Ready	2	1448	3	-32	Unknown|Progressing|Reconciliation in progress
+bronzeward-job/ResourceSet/bronzeward/Ready	603	604	1	569	False|ReconciliationFailed|reconciliation failed: step "apply" health check failed: timeout waiting for: [Kustomization/bronzeward-job/bronzeward-app status: 'InProgress', Kustomization/bronzeward-job/bronzeward-route status: 'InProgress'] Kustomization/bronzeward-job/bronzeward-app status: health check failed after 9m0.059658327s: timeout waiting for: [Deployment/bronzeward-job/bronzeward status: 'InProgress'] Kustomization/bronzeward-job/bronzeward-route status: dependency 'bronzeward-job/bronzeward-app' is not ready
+bronzeward-job/ResourceSet/bronzeward/Ready	1204	1208	1	1170	False|ReconciliationFailed|reconciliation failed: step "apply" health check failed: timeout waiting for: [Kustomization/bronzeward-job/bronzeward-app status: 'InProgress', Kustomization/bronzeward-job/bronzeward-route status: 'InProgress'] Kustomization/bronzeward-job/bronzeward-app status: health check failed after 33.944811ms: failed early due to stalled resources: [Deployment/bronzeward-job/bronzeward status: 'Failed'] Kustomization/bronzeward-job/bronzeward-route status: dependency 'bronzeward-job/bronzeward-app' is not ready
+bronzeward-job/ResourceSet/bronzeward/Ready	1448	end	1	1414	True|ReconciliationSucceeded|Reconciliation finished in 4m0s
+bronzeward-job/ResourceSet/bronzeward/Reconciling	2	1208	3	-32	True|Progressing|Reconciliation in progress
+bronzeward-job/ResourceSet/bronzeward/Reconciling	3	1448	3	-31	True|Progressing|Applying step 1/2 "apply"
+bronzeward-job/ResourceSet/bronzeward/Reconciling	603	1208	2	569	True|ProgressingWithRetry|Applying step 1/2 "apply"
+bronzeward-job/ResourceSet/bronzeward/Reconciling	1448	end	1	1414	removed
+bronzeward-job/StatefulSet/bronzeward-openbao/replicas	4	1356	1	-30	ready=0
+bronzeward-job/StatefulSet/bronzeward-openbao/replicas	1356	end	1	1322	ready=1
+bronzeward/Deployment/bronzeward/Available	34	1343	1	0	False|MinimumReplicasUnavailable|Deployment does not have minimum availability.
+bronzeward/Deployment/bronzeward/Available	1343	end	1	1309	True|MinimumReplicasAvailable|Deployment has minimum availability.
+bronzeward/Deployment/bronzeward/Progressing	34	34	1	0	True|NewReplicaSetCreated|Created new replica set "bronzeward-78cbd78c7f"
+bronzeward/Deployment/bronzeward/Progressing	34	634	1	0	True|ReplicaSetUpdated|ReplicaSet "bronzeward-78cbd78c7f" is progressing.
+bronzeward/Deployment/bronzeward/Progressing	634	1343	1	600	False|ProgressDeadlineExceeded|ReplicaSet "bronzeward-78cbd78c7f" has timed out progressing.
+bronzeward/Deployment/bronzeward/Progressing	1343	end	1	1309	True|NewReplicaSetAvailable|ReplicaSet "bronzeward-78cbd78c7f" has successfully progressed.
+bronzeward/Kustomization/bronzeward-app/Healthy	33	1415	8	-0	Unknown|Progressing|Running health checks for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m0s
+bronzeward/Kustomization/bronzeward-app/Healthy	574	694	1	540	False|HealthCheckFailed|timeout waiting for: [Deployment/bronzeward/bronzeward status: 'InProgress']
+bronzeward/Kustomization/bronzeward-app/Healthy	694	1415	6	660	False|HealthCheckFailed|failed early due to stalled resources: [Deployment/bronzeward/bronzeward status: 'Failed']
+bronzeward/Kustomization/bronzeward-app/Healthy	1415	end	1	1382	True|Succeeded|Health check passed in 26.821803ms
+bronzeward/Kustomization/bronzeward-app/Ready	3	3	1	-30	False|ArtifactFailed|Source artifact not found, retrying in 30s
+bronzeward/Kustomization/bronzeward-app/Ready	3	33	1	-30	False|DependencyNotReady|dependency 'bronzeward/bronzeward-database' is not ready
+bronzeward/Kustomization/bronzeward-app/Ready	33	1416	8	-0	Unknown|Progressing|Reconciliation in progress
+bronzeward/Kustomization/bronzeward-app/Ready	574	694	1	540	False|HealthCheckFailed|health check failed after 9m0.038490744s: timeout waiting for: [Deployment/bronzeward/bronzeward status: 'InProgress']
+bronzeward/Kustomization/bronzeward-app/Ready	694	814	1	660	False|HealthCheckFailed|health check failed after 23.303258ms: failed early due to stalled resources: [Deployment/bronzeward/bronzeward status: 'Failed']
+bronzeward/Kustomization/bronzeward-app/Ready	814	934	1	780	False|HealthCheckFailed|health check failed after 23.692164ms: failed early due to stalled resources: [Deployment/bronzeward/bronzeward status: 'Failed']
+bronzeward/Kustomization/bronzeward-app/Ready	934	1054	1	901	False|HealthCheckFailed|health check failed after 56.575003ms: failed early due to stalled resources: [Deployment/bronzeward/bronzeward status: 'Failed']
+bronzeward/Kustomization/bronzeward-app/Ready	1055	1175	1	1021	False|HealthCheckFailed|health check failed after 35.472875ms: failed early due to stalled resources: [Deployment/bronzeward/bronzeward status: 'Failed']
+bronzeward/Kustomization/bronzeward-app/Ready	1175	1295	1	1141	False|HealthCheckFailed|health check failed after 43.953864ms: failed early due to stalled resources: [Deployment/bronzeward/bronzeward status: 'Failed']
+bronzeward/Kustomization/bronzeward-app/Ready	1295	1415	1	1262	False|HealthCheckFailed|health check failed after 41.614438ms: failed early due to stalled resources: [Deployment/bronzeward/bronzeward status: 'Failed']
+bronzeward/Kustomization/bronzeward-app/Ready	1416	end	1	1382	True|ReconciliationSucceeded|Applied revision: v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161
+bronzeward/Kustomization/bronzeward-app/Reconciling	33	1415	8	-0	True|Progressing|Fetching manifests for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m0s
+bronzeward/Kustomization/bronzeward-app/Reconciling	33	1415	8	-0	True|Progressing|Building manifests for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m0s
+bronzeward/Kustomization/bronzeward-app/Reconciling	33	1415	8	-0	True|Progressing|Detecting drift for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m0s
+bronzeward/Kustomization/bronzeward-app/Reconciling	33	1416	8	-0	True|Progressing|Running health checks for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m0s
+bronzeward/Kustomization/bronzeward-app/Reconciling	574	1415	7	540	True|ProgressingWithRetry|Running health checks for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m0s
+bronzeward/Kustomization/bronzeward-app/Reconciling	1416	end	1	1382	removed
+bronzeward/Kustomization/bronzeward-database/Healthy	4	4	1	-30	Unknown|Progressing|Running health checks for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m0s
+bronzeward/Kustomization/bronzeward-database/Healthy	4	586	1	-30	True|Succeeded|Health check passed in 58.377162ms
+bronzeward/Kustomization/bronzeward-database/Healthy	586	end	1	552	removed
+bronzeward/Kustomization/bronzeward-database/Ready	3	3	1	-30	False|ArtifactFailed|Source artifact not found, retrying in 30s
+bronzeward/Kustomization/bronzeward-database/Ready	3	1211	3	-30	Unknown|Progressing|Reconciliation in progress
+bronzeward/Kustomization/bronzeward-database/Ready	4	end	3	-30	True|ReconciliationSucceeded|Applied revision: v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161
+bronzeward/Kustomization/bronzeward-database/Reconciling	3	1211	3	-30	True|Progressing|Fetching manifests for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m0s
+bronzeward/Kustomization/bronzeward-database/Reconciling	3	1211	3	-30	True|Progressing|Building manifests for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m0s
+bronzeward/Kustomization/bronzeward-database/Reconciling	3	1211	3	-30	True|Progressing|Detecting drift for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m0s
+bronzeward/Kustomization/bronzeward-database/Reconciling	4	4	1	-30	True|Progressing|Running health checks for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m0s
+bronzeward/Kustomization/bronzeward-database/Reconciling	4	end	3	-30	removed
+bronzeward/Kustomization/bronzeward-install/Ready	1	1	1	-32	False|ArtifactFailed|Source artifact not found, retrying in 30s
+bronzeward/Kustomization/bronzeward-install/Ready	1	1152	3	-32	Unknown|Progressing|Reconciliation in progress
+bronzeward/Kustomization/bronzeward-install/Ready	1	end	3	-32	True|ReconciliationSucceeded|Applied revision: v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161
+bronzeward/Kustomization/bronzeward-install/Reconciling	1	1151	3	-32	True|Progressing|Fetching manifests for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m30s
+bronzeward/Kustomization/bronzeward-install/Reconciling	1	1152	3	-32	True|Progressing|Building manifests for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m30s
+bronzeward/Kustomization/bronzeward-install/Reconciling	1	1152	3	-32	True|Progressing|Detecting drift for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m30s
+bronzeward/Kustomization/bronzeward-install/Reconciling	1	end	3	-32	removed
+bronzeward/Kustomization/bronzeward-route/Ready	3	3	1	-30	False|ArtifactFailed|Source artifact not found, retrying in 30s
+bronzeward/Kustomization/bronzeward-route/Ready	3	1444	1	-30	False|DependencyNotReady|dependency 'bronzeward/bronzeward-app' is not ready
+bronzeward/Kustomization/bronzeward-route/Ready	1444	1444	1	1410	Unknown|Progressing|Reconciliation in progress
+bronzeward/Kustomization/bronzeward-route/Ready	1444	end	1	1410	True|ReconciliationSucceeded|Applied revision: v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161
+bronzeward/Kustomization/bronzeward-route/Reconciling	1444	1444	1	1410	True|Progressing|Fetching manifests for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m0s
+bronzeward/Kustomization/bronzeward-route/Reconciling	1444	1444	1	1410	True|Progressing|Building manifests for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m0s
+bronzeward/Kustomization/bronzeward-route/Reconciling	1444	1444	1	1410	True|Progressing|Detecting drift for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m0s
+bronzeward/Kustomization/bronzeward-route/Reconciling	1444	end	1	1410	removed
+bronzeward/Kustomization/bronzeward-vault/Ready	3	3	1	-30	False|ArtifactFailed|Source artifact not found, retrying in 30s
+bronzeward/Kustomization/bronzeward-vault/Ready	3	1205	3	-30	Unknown|Progressing|Reconciliation in progress
+bronzeward/Kustomization/bronzeward-vault/Ready	4	end	3	-30	True|ReconciliationSucceeded|Applied revision: v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161
+bronzeward/Kustomization/bronzeward-vault/Reconciling	3	1205	3	-30	True|Progressing|Fetching manifests for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m0s
+bronzeward/Kustomization/bronzeward-vault/Reconciling	3	1205	3	-30	True|Progressing|Building manifests for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m0s
+bronzeward/Kustomization/bronzeward-vault/Reconciling	3	1205	3	-30	True|Progressing|Detecting drift for revision v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161 with a timeout of 9m0s
+bronzeward/Kustomization/bronzeward-vault/Reconciling	4	end	3	-30	removed
+bronzeward/OCIRepository/bronzeward-v0.0.0-alpha.1/ArtifactInStorage	3	end	1	-30	True|Succeeded|stored artifact for digest 'v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161'
+bronzeward/OCIRepository/bronzeward-v0.0.0-alpha.1/Ready	3	3	1	-30	Unknown|Progressing|processing object: new generation -1 -> 1
+bronzeward/OCIRepository/bronzeward-v0.0.0-alpha.1/Ready	3	3	1	-30	Unknown|Progressing|building artifact
+bronzeward/OCIRepository/bronzeward-v0.0.0-alpha.1/Ready	3	3	1	-30	Unknown|Progressing|building artifact: new revision 'v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161' for '10.62.0.100:5000/bronzeward/deploy:v0.0.0-alpha.1'
+bronzeward/OCIRepository/bronzeward-v0.0.0-alpha.1/Ready	3	end	1	-30	True|Succeeded|stored artifact for digest 'v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161'
+bronzeward/OCIRepository/bronzeward-v0.0.0-alpha.1/Reconciling	3	3	1	-30	True|Progressing|processing object: new generation -1 -> 1
+bronzeward/OCIRepository/bronzeward-v0.0.0-alpha.1/Reconciling	3	3	1	-30	True|Progressing|building artifact
+bronzeward/OCIRepository/bronzeward-v0.0.0-alpha.1/Reconciling	3	3	1	-30	True|Progressing|building artifact: new revision 'v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161' for '10.62.0.100:5000/bronzeward/deploy:v0.0.0-alpha.1'
+bronzeward/OCIRepository/bronzeward-v0.0.0-alpha.1/Reconciling	3	end	1	-30	removed
+bronzeward/OCIRepository/bronzeward/ArtifactInStorage	1	end	1	-32	True|Succeeded|stored artifact for digest 'v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161'
+bronzeward/OCIRepository/bronzeward/Ready	1	1	1	-32	Unknown|Progressing|processing object: new generation -1 -> 1
+bronzeward/OCIRepository/bronzeward/Ready	1	1	1	-32	Unknown|Progressing|building artifact
+bronzeward/OCIRepository/bronzeward/Ready	1	1	1	-32	Unknown|Progressing|building artifact: new revision 'v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161' for '10.62.0.100:5000/bronzeward/deploy:v0.0.0-alpha.1'
+bronzeward/OCIRepository/bronzeward/Ready	1	end	1	-32	True|Succeeded|stored artifact for digest 'v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161'
+bronzeward/OCIRepository/bronzeward/Reconciling	1	1	1	-32	True|Progressing|processing object: new generation -1 -> 1
+bronzeward/OCIRepository/bronzeward/Reconciling	1	1	1	-32	True|Progressing|building artifact
+bronzeward/OCIRepository/bronzeward/Reconciling	1	1	1	-32	True|Progressing|building artifact: new revision 'v0.0.0-alpha.1@sha256:a03fa112981cb8e5f04f4c56fc302adf137cb1459787ffeb43a1b26b70176161' for '10.62.0.100:5000/bronzeward/deploy:v0.0.0-alpha.1'
+bronzeward/OCIRepository/bronzeward/Reconciling	1	end	1	-32	removed
+bronzeward/Pod/bronzeward-78cbd78c7f-dnl6w/Ready	34	59	1	0	False|ContainersNotReady|containers with unready status: [server web]
+bronzeward/Pod/bronzeward-78cbd78c7f-dnl6w/Ready	59	1342	1	25	False|ContainersNotReady|containers with unready status: [server]
+bronzeward/Pod/bronzeward-78cbd78c7f-dnl6w/Ready	1342	end	1	1309	True||
+bronzeward/Pod/bronzeward-78cbd78c7f-dnl6w/containers	34	34	1	0	Pending
+bronzeward/Pod/bronzeward-78cbd78c7f-dnl6w/containers	34	37	1	0	Pending prepare:ready=False,restarts=0,PodInitializing migrate:ready=False,restarts=0,PodInitializing server:ready=False,restarts=0,PodInitializing web:ready=False,restarts=0,PodInitializing
+bronzeward/Pod/bronzeward-78cbd78c7f-dnl6w/containers	37	38	1	4	Pending prepare:ready=False,restarts=0 migrate:ready=False,restarts=0,PodInitializing server:ready=False,restarts=0,PodInitializing web:ready=False,restarts=0,PodInitializing
+bronzeward/Pod/bronzeward-78cbd78c7f-dnl6w/containers	38	41	1	4	Pending prepare:ready=True,restarts=0 migrate:ready=False,restarts=0,PodInitializing server:ready=False,restarts=0,PodInitializing web:ready=False,restarts=0,PodInitializing
+bronzeward/Pod/bronzeward-78cbd78c7f-dnl6w/containers	41	42	1	8	Pending prepare:ready=True,restarts=0 migrate:ready=False,restarts=0 server:ready=False,restarts=0,PodInitializing web:ready=False,restarts=0,PodInitializing
+bronzeward/Pod/bronzeward-78cbd78c7f-dnl6w/containers	42	44	1	8	Pending prepare:ready=True,restarts=0 migrate:ready=False,restarts=1 server:ready=False,restarts=0,PodInitializing web:ready=False,restarts=0,PodInitializing
+bronzeward/Pod/bronzeward-78cbd78c7f-dnl6w/containers	44	57	1	10	Pending prepare:ready=True,restarts=0 migrate:ready=False,restarts=1,CrashLoopBackOff server:ready=False,restarts=0,PodInitializing web:ready=False,restarts=0,PodInitializing
+bronzeward/Pod/bronzeward-78cbd78c7f-dnl6w/containers	57	58	1	23	Pending prepare:ready=True,restarts=0 migrate:ready=False,restarts=2 server:ready=False,restarts=0,PodInitializing web:ready=False,restarts=0,PodInitializing
+bronzeward/Pod/bronzeward-78cbd78c7f-dnl6w/containers	58	58	1	24	Pending prepare:ready=True,restarts=0 migrate:ready=True,restarts=2 server:ready=False,restarts=0,PodInitializing web:ready=False,restarts=0,PodInitializing
+bronzeward/Pod/bronzeward-78cbd78c7f-dnl6w/containers	58	59	1	25	Running prepare:ready=True,restarts=0 migrate:ready=True,restarts=2 server:ready=False,restarts=0 web:ready=False,restarts=0
+bronzeward/Pod/bronzeward-78cbd78c7f-dnl6w/containers	59	1342	1	25	Running prepare:ready=True,restarts=0 migrate:ready=True,restarts=2 server:ready=False,restarts=0 web:ready=True,restarts=0
+bronzeward/Pod/bronzeward-78cbd78c7f-dnl6w/containers	1342	end	1	1309	Running prepare:ready=True,restarts=0 migrate:ready=True,restarts=2 server:ready=True,restarts=0 web:ready=True,restarts=0
+bronzeward/Pod/bronzeward-db-1/Ready	14	44	1	-20	False|ContainersNotReady|containers with unready status: [postgres]
+bronzeward/Pod/bronzeward-db-1/Ready	44	end	1	11	True||
+bronzeward/Pod/bronzeward-db-1/containers	5	14	1	-29	Pending
+bronzeward/Pod/bronzeward-db-1/containers	14	15	1	-20	Pending bootstrap-controller:ready=False,restarts=0,PodInitializing bootstrap-instance:ready=False,restarts=0,PodInitializing postgres:ready=False,restarts=0,PodInitializing
+bronzeward/Pod/bronzeward-db-1/containers	15	16	1	-19	Pending bootstrap-controller:ready=False,restarts=0 bootstrap-instance:ready=False,restarts=0,PodInitializing postgres:ready=False,restarts=0,PodInitializing
+bronzeward/Pod/bronzeward-db-1/containers	16	26	1	-18	Pending bootstrap-controller:ready=True,restarts=0 bootstrap-instance:ready=False,restarts=0,PodInitializing postgres:ready=False,restarts=0,PodInitializing
+bronzeward/Pod/bronzeward-db-1/containers	26	33	1	-8	Pending bootstrap-controller:ready=True,restarts=0 bootstrap-instance:ready=False,restarts=0 postgres:ready=False,restarts=0,PodInitializing
+bronzeward/Pod/bronzeward-db-1/containers	33	33	1	-1	Pending bootstrap-controller:ready=True,restarts=0 bootstrap-instance:ready=True,restarts=0 postgres:ready=False,restarts=0,PodInitializing
+bronzeward/Pod/bronzeward-db-1/containers	33	44	1	-0	Running bootstrap-controller:ready=True,restarts=0 bootstrap-instance:ready=True,restarts=0 postgres:ready=False,restarts=0
+bronzeward/Pod/bronzeward-db-1/containers	44	end	1	11	Running bootstrap-controller:ready=True,restarts=0 bootstrap-instance:ready=True,restarts=0 postgres:ready=True,restarts=0
+bronzeward/Pod/bronzeward-openbao-0/Ready	11	1335	1	-23	False|ContainersNotReady|containers with unready status: [openbao]
+bronzeward/Pod/bronzeward-openbao-0/Ready	1335	end	1	1301	True||
+bronzeward/Pod/bronzeward-openbao-0/containers	4	11	1	-30	Pending
+bronzeward/Pod/bronzeward-openbao-0/containers	11	19	1	-23	Pending openbao:ready=False,restarts=0,ContainerCreating
+bronzeward/Pod/bronzeward-openbao-0/containers	19	1335	1	-15	Running openbao:ready=False,restarts=0
+bronzeward/Pod/bronzeward-openbao-0/containers	1335	end	1	1301	Running openbao:ready=True,restarts=0
+bronzeward/ResourceSet/bronzeward/Ready	1	1447	3	-32	Unknown|Progressing|Reconciliation in progress
+bronzeward/ResourceSet/bronzeward/Ready	602	604	1	569	False|ReconciliationFailed|reconciliation failed: step "apply" health check failed: timeout waiting for: [Kustomization/bronzeward/bronzeward-app status: 'InProgress', Kustomization/bronzeward/bronzeward-route status: 'InProgress'] Kustomization/bronzeward/bronzeward-app status: health check failed after 9m0.038490744s: timeout waiting for: [Deployment/bronzeward/bronzeward status: 'InProgress'] Kustomization/bronzeward/bronzeward-route status: dependency 'bronzeward/bronzeward-app' is not ready
+bronzeward/ResourceSet/bronzeward/Ready	1204	1207	1	1171	False|ReconciliationFailed|reconciliation failed: step "apply" health check failed: timeout waiting for: [Kustomization/bronzeward/bronzeward-app status: 'InProgress', Kustomization/bronzeward/bronzeward-route status: 'InProgress'] Kustomization/bronzeward/bronzeward-app status: health check failed after 43.953864ms: failed early due to stalled resources: [Deployment/bronzeward/bronzeward status: 'Failed'] Kustomization/bronzeward/bronzeward-route status: dependency 'bronzeward/bronzeward-app' is not ready
+bronzeward/ResourceSet/bronzeward/Ready	1447	end	1	1414	True|ReconciliationSucceeded|Reconciliation finished in 4m0s
+bronzeward/ResourceSet/bronzeward/Reconciling	1	1207	3	-32	True|Progressing|Reconciliation in progress
+bronzeward/ResourceSet/bronzeward/Reconciling	2	1447	3	-31	True|Progressing|Applying step 1/2 "apply"
+bronzeward/ResourceSet/bronzeward/Reconciling	602	1207	2	569	True|ProgressingWithRetry|Applying step 1/2 "apply"
+bronzeward/ResourceSet/bronzeward/Reconciling	1447	end	1	1414	removed
+bronzeward/StatefulSet/bronzeward-openbao/replicas	4	1335	1	-30	ready=0
+bronzeward/StatefulSet/bronzeward-openbao/replicas	1335	end	1	1301	ready=1

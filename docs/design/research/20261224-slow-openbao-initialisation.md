@@ -13,12 +13,12 @@ the apply. One set OpenBao up by hand, the other with the setup Job.
 
 | Installation | Set-up | ResourceSet ready after it |
 | :--- | :--- | :--- |
-| `bronzeward` | `setup: manual` | 134 s |
-| `bronzeward-job` | `setup: job` | 127 s |
+| `bronzeward` | `setup: manual` | 116 s |
+| `bronzeward-job` | `setup: job` | 102 s |
 
 The times are from [`ready.tsv`](evidence/20261224-slow-openbao-init/ready.tsv), the first sample that showed
-the object ready, counted from the set-up command of each installation. `run.log` says 137 s and 129 s: when the
-script, polling every 10 seconds, read it.
+the object ready, counted from the set-up command of each installation. `run.log` says 117 s and 104 s: when the
+script read it.
 
 ## The shape that ran
 
@@ -40,29 +40,29 @@ deadline. What each object reported is the table in the specification, §7, "Whi
 [`states.tsv`](evidence/20261224-slow-openbao-init/states.tsv) holds each distinct status with when it was first
 seen, until when, and how often.
 
-- The ResourceSet tried three times. It reported `ReconciliationFailed` for about 2 seconds at 603 s and at
-  1205 s after the apply, and started again at once. The third attempt was running at the set-up and succeeded.
+- The ResourceSet tried three times. It reported `ReconciliationFailed` for a few seconds at about 602 s and
+  1204 s after the apply, and started again at once. The third attempt was running at the set-up and succeeded.
 - With `setup: job` the Job's pod stayed `ContainerCreating` with `FailedMount` until the root token Secret
-  existed. The Job completed 46 s after the Secret was made.
+  existed. The Job completed 23 s after the Secret was made.
 
 ## Nothing else was done
 
-- The API server's audit log holds no write by the administrator, anywhere in the cluster, from each set-up to
-  ready, except the script's own set-up commands: `writes-bronzeward.tsv` and `writes-bronzeward-job.tsv`. The
-  controllers' writes are not counted, nor any other user's.
-- No Flux object carried a reconcile request.
+- The API server's audit log holds no write by the administrator, anywhere in the cluster, from after the two
+  applies to ready, except the script's own set-up commands: five commands run in the OpenBao pods and one Secret,
+  [`writes.tsv`](evidence/20261224-slow-openbao-init/writes.tsv). A `flux reconcile` or a
+  `kubectl rollout restart` would be listed there. The controllers' writes are not counted, nor any other user's.
+- A declared write that the log lacks fails the run.
+- Control, before the applies: of two writes made on purpose, one declared, the check reported exactly the other:
+  [`writes-probe.tsv`](evidence/20261224-slow-openbao-init/writes-probe.tsv).
 - The Bronzeward and OpenBao pods were the same, with the same restart counts, at the start of the hold, at the
   set-up and when ready: [`restarts.txt`](evidence/20261224-slow-openbao-init/restarts.txt).
-- Control: after recovery, one `flux reconcile` and one `kubectl rollout restart` were made on purpose. The same
-  checks reported both writes, the request and the new pod:
-  [`writes-control.tsv`](evidence/20261224-slow-openbao-init/writes-control.tsv).
 
 ## Found: the database reports ready too early
 
 In both installations `migrate` had restarted twice before the hold began. The Kustomization
-`bronzeward-database` reported `Ready` 4 to 5 seconds after the apply; the PostgreSQL pod was ready at 43 and
-45 seconds. `migrate` succeeded on its third start, at about 51 to 54 seconds. The cause is **not proven**: the
-logs of the failed starts were gone when the script asked, so it is read from the times alone. It healed by
+`bronzeward-database` reported `Ready` 4 seconds after the apply; the PostgreSQL pod was ready at 43 and
+44 seconds. `migrate` succeeded on its third start, at about 56 to 58 seconds. The cause is **not proven**: the
+run does not keep the logs of the failed starts, so it is read from the times alone. It healed by
 itself and nothing was changed here. It is noted on
 [ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612#issuecomment-8032112662).
 
@@ -73,15 +73,16 @@ bash scripts/test/slow-init-cluster.sh WORK    # WORK: a new, empty directory on
 ```
 
 [The script](../../../scripts/test/slow-init-cluster.sh) builds the images, creates the cluster, runs the test
-and removes both. This run took 32 minutes. It is not a CI job: it needs a privileged cluster.
+and removes both. It builds into `build/` and `dist/` and leaves them. This run took 31 minutes. It is not a CI
+job: it needs a privileged cluster.
 
 The files in [`evidence/20261224-slow-openbao-init/`](evidence/20261224-slow-openbao-init/) are the run's own,
 with `SHA256SUMS`; paths on the machine read `WORK` and `REPO`. The script's last step scans them for every
-secret value of the run and for local names, and passed. `run.log` ends before that step's result. The two
-`migrate-*.log` files hold only the message that the earlier container's log was not available. The times in
+secret value of the run and for local names, and passed. `run.log` ends before that step's result. The times in
 `run.log` and the other files are UTC.
 
-An earlier run the same day failed on two faults in the test's own checks; nothing from it is used here.
+Two earlier runs the same day are not used: one failed on two faults in the test's own checks, and one passed with
+the test as it was before review changed it.
 
 ## Limits
 
