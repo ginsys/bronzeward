@@ -1,0 +1,42 @@
+# As operator.yaml, in a second namespace, with OpenBao set up by the Job. Once the Job has run, the
+# test applies it again with setup: manual and no rootTokenSecret, as the specification's step 4 says.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata: {name: bronzeward, namespace: bronzeward-job}
+spec:
+  interval: 10m
+  url: oci://10.62.0.100:5000/bronzeward/deploy
+  insecure: true
+  ref: {tag: v0.0.0-alpha.1}
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata: {name: bronzeward-install, namespace: bronzeward-job}
+spec:
+  interval: 10m
+  sourceRef: {kind: OCIRepository, name: bronzeward}
+  path: ./install
+  prune: true
+  targetNamespace: bronzeward-job
+  serviceAccountName: bronzeward-reconciler
+---
+apiVersion: fluxcd.controlplane.io/v1
+kind: ResourceSetInputProvider
+metadata: {name: bronzeward, namespace: bronzeward-job}
+spec:
+  type: Static
+  defaultValues:
+    hostname: bronzeward-job.example.com
+    internalTLSSecret: bronzeward-internal-tls
+    internalTLSCAConfigMap: bronzeward-internal-ca
+    database: {provisioning: in-cluster}
+    secretStore:
+      provisioning: in-cluster
+      tlsSecret: bronzeward-openbao-tls
+      setup: job
+      rootTokenSecret: bronzeward-openbao-root
+    oidc: {issuer: https://idp.example.com, audience: bw-slow-init, cliClientId: cli, webClientId: web}
+    roles:
+      admin: [{group: bw-recovery, installation: true}]
+    exposure: {type: httproute, gateway: {name: public, namespace: gateways, sectionName: https}}
+    source: {url: oci://10.62.0.100:5000/bronzeward/deploy, verify: false}
