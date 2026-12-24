@@ -100,4 +100,45 @@ fresh
 rm "$tmp/tree/options/openbao/kustomization.yaml"
 refused "a directory without a kustomization" "options/openbao has no kustomization.yaml"
 
+# Only a failed download is tried again. A stand-in kubeconform fails its first STUB_FAILS calls with
+# STUB_SAYS and passes after them; a stand-in sleep keeps the pauses out of the test.
+mkdir "$tmp/stub"
+cat >"$tmp/stub/kubeconform" <<'EOF'
+#!/bin/sh
+echo call >>"$STUB_CALLS"
+[ "$(wc -l <"$STUB_CALLS")" -gt "$STUB_FAILS" ] && exit 0
+echo "$STUB_SAYS"
+exit 1
+EOF
+printf '#!/bin/sh\n' >"$tmp/stub/sleep"
+chmod +x "$tmp/stub/kubeconform" "$tmp/stub/sleep"
+
+stubbed() { # <case> <failing calls> <what they say> <the check's exit> <kubeconform calls>
+  local out rc=0
+  : >"$tmp/calls"
+  out=$(STUB_CALLS=$tmp/calls STUB_FAILS=$2 STUB_SAYS=$3 PATH=$tmp/stub:$PATH bash "$check" "$tmp/tree" 2>&1) || rc=$?
+  if [ "$rc" -eq "$4" ] && [ "$(wc -l <"$tmp/calls")" -eq "$5" ] && { [ "$rc" -eq 0 ] || grep -qF -- "$3" <<<"$out"; }; then
+    echo "ok - $1"
+  else
+    echo "not ok - $1: exit $rc after $(wc -l <"$tmp/calls") calls:" >&2
+    printf '%s\n' "$out" >&2
+    failures=$((failures + 1))
+  fi
+}
+
+fresh
+directories=$(find "$tmp/tree" -type f -printf '%h\n' | sort -u | wc -l)
+download="failed downloading schema at https://schemas.invalid/service-v1.json"
+stubbed "a download that keeps failing fails the check after three tries" 100 "$download" 1 3
+stubbed "a download that works on the second try passes" 1 "$download" 0 "$((directories + 1))"
+stubbed "a refused manifest is not tried again" 100 "Service bronzeward is invalid" 1 1
+
+# A damaged cached schema fails the check; it never passes it. The case also fails where the schemas
+# are not read from the cache.
+fresh
+for file in "$BW_CRD_CACHE"/schemas/*; do
+  printf '{"type": "object", "prop' >"$file"
+done
+refused "a damaged cached schema" "base does not validate"
+
 [ "$failures" -eq 0 ] || exit 1
