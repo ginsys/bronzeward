@@ -2,9 +2,9 @@
 # ci.yml's `scope` job: prints release_only=true when the whole diff is files a release pull request
 # changes (VERSION, CHANGELOG.md, changelog.d/<name>.md), so that the jobs that read none of them are
 # skipped (ginsys/bronzeward#1611: a release waits 50 minutes for its own pull request). Any other
-# diff, and one that cannot be read, prints false: then every job runs. A job that comes to read one
-# of these files leaves the skip in ci.yml: its `if:` (`package`'s, for a job behind `package`) and
-# its name in `checks`' SCOPED.
+# diff, and one that cannot be read, prints false: then the scope skips nothing. A job that comes to
+# read one of these files leaves the skip in ci.yml: its `if:` and its name in `checks`' SCOPED. A
+# job behind `package` leaves only with `package` and every other job behind it.
 # Usage: release-scope.sh <base commit> <head commit>
 set -euo pipefail
 
