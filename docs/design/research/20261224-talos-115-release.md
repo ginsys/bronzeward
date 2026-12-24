@@ -168,13 +168,14 @@ missed them.
 ### 3.6 The same two layers, merged by each library
 
 Bronzeward composes a base and its fragments with the library's patcher (`configpatcher.Apply`,
-`internal/compile/compile.go`), so how two layers combine is the library's. The merge function
-itself is the same in both modules. What a key does comes from its type, its `merge` tag and its
-type's `Merge` method. `run/mergerules` walks every registered kind of both modules in the order the
-merge function decides these: of the 934 keys both know, 9 have another rule
-([`evidence/merge-rules.txt`](../../../experiments/talos-115-release/evidence/merge-rules.txt)). A
-comparison of the `Merge` methods' bodies found no other change to a method both have. Two of the 9,
-a container's `runAs.uid` and `runAs.gid`, changed their integer type and still merge the same way.
+`internal/compile/compile.go`), so how two layers combine is the library's. The merge function and
+the patcher are the same in both modules. What a key does comes from its type, its `merge` tag and
+its type's `Merge` method. `run/mergerules` walks every registered kind of both modules in the order
+the merge function decides these: of the 934 keys both know, 9 have another rule
+([`evidence/merge-rules.txt`](../../../experiments/talos-115-release/evidence/merge-rules.txt)). It
+also compares the `Merge` methods' bodies: of the methods both modules have, the two of the size
+types were rewritten to copy their value, with the same effect. Two of the 9 keys, a container's
+`runAs.uid` and `runAs.gid`, changed their integer type and still merge the same way.
 The other seven give another result, measured by patching two layers with each minor's `talosctl`
 (`run/merges`, [`evidence/merges.txt`](../../../experiments/talos-115-release/evidence/merges.txt)):
 

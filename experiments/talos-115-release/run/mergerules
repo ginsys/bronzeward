@@ -18,6 +18,40 @@ for v in v1.14.9 v1.15.0; do
 	(cd "$work/$v" && go mod tidy >"$work/$v.tidy" 2>&1 && go run . >"$work/$v.txt")
 done
 
+# The merge function and the patcher, and the body of every Merge method under config/ and cel/,
+# one file per receiver type.
+for v in v1.14.9 v1.15.0; do
+	dir=$(cd "$work/$v" && go list -m -f '{{.Dir}}' "$m")
+	echo "$dir" >"$work/$v.dir"
+	mkdir "$work/bodies-$v"
+	grep -rlE --include='*.go' '^func \([a-z]+ \*?[A-Za-z0-9_]+\) Merge\(' "$dir/config" "$dir/cel" |
+		while read -r f; do
+			awk -v out="$work/bodies-$v" '/^func \([a-z]+ \*?[A-Za-z0-9_]+\) Merge\(/ { t = $3; sub(/\)$/, "", t); sub(/^\*/, "", t); on = 1 }
+				on { print > (out "/" t) }
+				on && /^}/ { on = 0 }' "$f"
+		done
+done
+old=$(cat "$work/v1.14.9.dir") new=$(cat "$work/v1.15.0.dir")
+for p in config/merge/merge.go config/configpatcher; do
+	if diff -r -q --exclude='*_test.go' --exclude=testdata "$old/$p" "$new/$p" >/dev/null; then
+		echo "$p: the same in both modules"
+	else
+		echo "$p: differs"
+	fi
+done
+for f in "$work"/bodies-v1.15.0/*; do
+	t=${f##*/}
+	if [ ! -e "$work/bodies-v1.14.9/$t" ]; then
+		echo "Merge method of $t: only in v1.15.0"
+	elif ! cmp -s "$work/bodies-v1.14.9/$t" "$f"; then
+		echo "Merge method of $t: body differs"
+		diff "$work/bodies-v1.14.9/$t" "$f" | grep '^[<>]' || true
+	fi
+done
+for f in "$work"/bodies-v1.14.9/*; do
+	[ -e "$work/bodies-v1.15.0/${f##*/}" ] || echo "Merge method of ${f##*/}: only in v1.14.9"
+done
+
 # Both lists are "<path> <rule>", sorted by path.
 LC_ALL=C join -j 1 <(sed 's/ /\t/' "$work/v1.14.9.txt" | LC_ALL=C sort -u) \
 	<(sed 's/ /\t/' "$work/v1.15.0.txt" | LC_ALL=C sort -u) -t "$(printf '\t')" >"$work/both.txt"
