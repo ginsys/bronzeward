@@ -105,7 +105,7 @@ several Bronzeward instances and change that text. Database and OpenBao replicas
 | One YAML file, `-config`; unknown fields refused | `internal/config/config.go:307,317` | The ResourceSet renders the whole file; each setting is a named parameter. **One file per release**: an old program would refuse a new release's setting |
 | The DSN is in that file, but the PostgreSQL driver also reads `PGPASSWORD`. `migrate` and `serve` both open it | `config.go:332`; `cmd/bronzeward/main.go:91-111`; `internal/database/database.go:20-24` | The file holds no password; both containers get the password and the certificates |
 | OpenBao identities use token files, which are renewed, or the pod sign-in of §6 (compilation §1.1) | `internal/provider/token.go`, `signin.go` | The deployment uses the pod sign-in |
-| `migrate` is the only way the schema changes; `serve` refuses another schema | `cmd/bronzeward/main.go:91,175`; `docs/operator/deployment/upgrade.md` | A migrate step before the server; ginsys/bronzeward#1598 lets old and new run together |
+| `migrate` is the only way the schema changes; `serve` refuses a schema that is older than its own or no longer admits it | `cmd/bronzeward/main.go:91,175`; `docs/operator/deployment/upgrade.md` | A migrate step before the server; old and new run together (ginsys/bronzeward#1598) |
 | Plain HTTP, no static files; `/livez` on the API listener and a health listener of its own, neither needing a token | `internal/server/server.go`; `hosting.md:6`; persistence-api §9.5 | A web server beside it that ends TLS; the pod's probes use the health listener |
 | The console needs a web server that sends the headers of `web/headers.json` | `hosting.md:93-106` | A web container: the pinned Caddy image with the console files |
 | The console and CLI accept only an `https` issuer (or `http` to loopback) | `hosting.md:137-139` | The deployment refuses an `http` issuer |
@@ -161,7 +161,7 @@ one ServiceAccount, a plain Deployment and Service. The program is not ready tod
 | A pod dies | Its applies wait until another pod has seen its registration lapsed for its lease, or an admin takes over | The same registration |
 | Drift checks and recovery reads | Every pod runs them, so each node is read once per pod (`internal/api/drifter.go`, `recovery_reads.go:14-24`) | ginsys/bronzeward#1597: once per installation |
 | Several pods migrating at once | A database lock applies each step once (`internal/migrate/migrate.go:150-152`) | Kept |
-| Old and new versions together | `serve` refuses any other schema; the specification requires the service stopped | ginsys/bronzeward#1598: migrations that only add, then remove a release later; a range of schema versions per program. Before a change that breaks older programs: record the minimum version, end their database connections, check the version on every new one |
+| Old and new versions together | `serve` admits a newer schema while the floor allows its program (`internal/migrate/migrate.go`), one release at a time | Built (ginsys/bronzeward#1598): migrations only add, and remove a release later; `migrate` records the oldest version admitted, ends older programs' database connections, and every new connection is checked |
 
 Already fine today: the owner name of an instance is instance, process ID and a random token
 (`internal/api/api.go:240`); publication, adoption, alerts, clean-up and event streams go through the database;
@@ -834,8 +834,9 @@ ready; the Kustomization's source is then the check.
 
 ### A release that needs a new database
 
-A pre-release can change the schema in place; its `migrate` then refuses the old database, and nothing converts
-it (`upgrade.md:38-43`). The release notes must say so. **The contents are lost to the new release:** clusters
+A build made before the first published release can change the schema in place; its `migrate` then refuses the old
+database, and nothing converts it (`upgrade.md`, "Upgrade the server"). No published release, pre-release or not,
+does this ([persistence and API §11](persistence-api.md#11-migrations) rule 6). The release notes must say so. **The contents are lost to the new release:** clusters
 are onboarded again.
 
 1. Stop, confirm and back up.
