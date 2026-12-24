@@ -33,7 +33,8 @@ The guide has three parts:
   [database and OpenBao](deployment/kubernetes-database-and-openbao.md) manifests work; Bronzeward
   itself does not run from them yet ([specification](../spec/kubernetes-deployment.md)). The
   [ResourceSet](deployment/kubernetes.md) that installs all of it, with its
-  [parameters](deployment/kubernetes-parameters.md), is built and was not run on a cluster.
+  [parameters](deployment/kubernetes-parameters.md), is built; only a first install has run, on a throwaway
+  cluster.
 - **Server administration**: this page (build, configuration, migration, tokens), the
   [walkthrough](walkthrough.md), [recovery](recovery.md) with its external prerequisites,
   [limits](limits.md) and [troubleshooting](troubleshooting.md).

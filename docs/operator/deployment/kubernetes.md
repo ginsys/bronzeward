@@ -9,7 +9,10 @@ is in the [parameters](kubernetes-parameters.md). Without Flux, use
 ## What works today
 
 **You cannot install Bronzeward this way yet.** The template is in the repository and its rendering is
-tested, but nothing on this page was run on a cluster
+tested. One run on a throwaway cluster installed it with an included database and OpenBao, from locally built
+images and with no signature check
+([record](../../design/research/20261224-slow-openbao-initialisation.md)). Upgrade, rollback, removal, the route
+and the signed artifact are not tested
 ([ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612)), and two parts are missing:
 
 - No release publishes container images
@@ -133,7 +136,11 @@ names and namespace as its defaults, and one policy per identity with your key n
 ### An included OpenBao
 
 It starts empty and locked, and Bronzeward is not ready until you set it up. The ResourceSet has already
-applied OpenBao and the ConfigMap: apply no manifest by hand. These commands were not run.
+applied OpenBao and the ConfigMap: apply no manifest by hand. A script did these steps on a throwaway cluster,
+without the static seal; the commands below were not typed as they stand.
+
+Setting up later than Flux's timeouts is fine: apply nothing again. What each object reports meanwhile is in the
+[specification](../../spec/kubernetes-deployment.md#while-openbao-is-not-set-up).
 
 **With `secretStore.seal.type: static`**, create the key before you write the three objects, and name the
 Secret in `secretStore.seal.keySecret`:

@@ -10,7 +10,10 @@ throwaway cluster
 ([ginsys/bronzeward#1617](https://github.com/ginsys/bronzeward/pull/1617),
 [ginsys/bronzeward#1624](https://github.com/ginsys/bronzeward/pull/1624)) the database, OpenBao with setup by
 hand and by the Job, the static seal, and Bronzeward with locally built images and without health probes were
-run. The ResourceSet was rendered in tests and has not run on a cluster. The owner:
+run. The ResourceSet has installed an included database and OpenBao on a throwaway cluster, from locally built
+images and an unsigned artifact, for the slow initialisation test
+([record](../design/research/20261224-slow-openbao-initialisation.md)); upgrade, rollback, removal and the route
+have not run. The owner:
 "Validate version 9 and start the build. Keep manual OpenBao unlocking as the default and static unlocking as the
 second option. Include a test where manual OpenBao initialization takes longer than the Flux timeout and confirm
 automatic recovery. Installation on kube remains a separate decision."
@@ -76,11 +79,11 @@ move only after the new template has accepted your parameters, together with the
 | Parameter value | Status in the Bronzeward design | What the deployment does |
 |---|---|---|
 | `database.type: postgresql`, `provisioning: external` (default) | Supported | Connects to your server |
-| `database.type: postgresql`, `provisioning: in-cluster` | Supported database; CloudNativePG is an example the design names (§14.2), not tested here | Creates a CloudNativePG cluster that you own |
+| `database.type: postgresql`, `provisioning: in-cluster` | Supported database; CloudNativePG is an example the design names (§14.2), run here on throwaway clusters only | Creates a CloudNativePG cluster that you own |
 | `database.type: sqlite` | Deferred until dispatch safety is evidenced | Refuses, with that reason |
 | `database.type: mysql` or `mariadb` | Unsupported, no evidence | Refuses, with that reason |
 | `secretStore.type: openbao`, `provisioning: external` (default) | Supported (KV v2 and Transit) | Connects to your server, which you set up |
-| `secretStore.type: openbao`, `provisioning: in-cluster` | Supported provider; one node with integrated Raft is the topology with evidence; this deployment of it is not tested | Runs one OpenBao that you initialise; you or a setup Job fill it |
+| `secretStore.type: openbao`, `provisioning: in-cluster` | Supported provider; one node with integrated Raft is the topology with evidence; this deployment of it has run on throwaway clusters only | Runs one OpenBao that you initialise; you or a setup Job fill it |
 | `secretStore.seal.type: shamir` (default, in-cluster) | Manual unseal, the design's decision (§7.8 item 4) | You unlock OpenBao after every restart |
 | `secretStore.seal.type: static` | Auto-unseal is unmeasured and unsupported (§7.7); the owner chose to support it (D8) | OpenBao unlocks itself with a key in a Secret |
 | `secretStore.seal.type: transit`, a cloud KMS name, or `pkcs11` | The same; **planned, built after the first release** | Refuses, saying it is planned |
@@ -701,7 +704,9 @@ a root token does not expire.
 
 ## 7. Operating it
 
-The commands below show the steps and were not run.
+The commands below show the steps and were not run as written. A script did the first install's set-up of an
+included OpenBao, both ways, on a throwaway cluster
+([record](../design/research/20261224-slow-openbao-initialisation.md)).
 
 ### First install
 
@@ -766,22 +771,26 @@ With `setup: job`:
 
 #### While OpenBao is not set up
 
-Initialising by hand can take longer than Flux's timeouts. Nothing has to be applied again. Expected, **not
-tested**, after more than 10 minutes:
+Initialising by hand can take longer than Flux's timeouts. Nothing has to be applied again. Measured on a
+throwaway cluster with an included database and OpenBao
+([record](../design/research/20261224-slow-openbao-initialisation.md)), after more than 10 minutes:
 
 | Object | Reports while waiting |
 |---|---|
-| Bronzeward pods | Running, not ready, no restarts |
-| Deployment `bronzeward` | Not available; progress deadline exceeded |
-| Kustomization `bronzeward-app` | Not ready: health check failed; retries every 2 minutes |
-| Kustomization `bronzeward-route` | Not ready: waits for `bronzeward-app` |
-| ResourceSet `bronzeward` | Not ready: health check failed; retries with increasing pauses ([ResourceSet status](https://fluxoperator.dev/docs/crd/resourceset/)) |
+| Bronzeward pods | Running, not ready (`server`); no restarts while waiting |
+| Deployment `bronzeward` | `Available` false; `ProgressDeadlineExceeded` |
+| Kustomization `bronzeward-app` | Not ready, `HealthCheckFailed`: after its 9-minute health check, then renewed every 2 minutes with `failed early due to stalled resources` |
+| Kustomization `bronzeward-route` | Not ready, `DependencyNotReady`: waits for `bronzeward-app` |
+| ResourceSet `bronzeward` | `Ready` unknown, `Reconciliation in progress`. `ReconciliationFailed` only for about 2 seconds when a 10-minute attempt ends; the next starts at once |
 | Kustomizations `bronzeward-install`, `bronzeward-vault`, `bronzeward-database`, `bronzeward-setup` | Ready: they do not wait for OpenBao |
 | Pod `bronzeward-openbao-0` | Running, not ready |
+| With `setup: job`: the Job and its pod | Job active; pod `ContainerCreating` with `FailedMount`, secret `bronzeward-openbao-root` not found, until you create it |
 
 After you initialise, unseal and set up OpenBao, Bronzeward signs in on its next try and becomes ready, then the
-Deployment, `bronzeward-app`, the route and the ResourceSet follow. How long the last one takes depends on the
-ResourceSet's pause, which the test records.
+Deployment, `bronzeward-app`, the route and the ResourceSet follow. The ResourceSet was ready 134 seconds after
+the set-up by hand and 127 seconds after the root token Secret for the Job (one run each). After a hold of
+hours it could take longer: by the source, the ResourceSet's pause after a failed attempt doubles up to 15
+minutes. Not measured.
 
 Then grant the first `admin` if no group maps to it:
 
