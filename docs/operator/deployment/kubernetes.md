@@ -14,8 +14,8 @@ read without a login. An install from the published artifact on a throwaway clus
 
 The template's rendering is tested. One run on a throwaway cluster installed it with an included database and
 OpenBao, from locally built images and with no signature check
-([record](../../design/research/20261224-slow-openbao-initialisation.md)). Upgrade, rollback, removal, the route
-and an install from the signed artifact are not tested.
+([record](../../design/research/20261224-slow-openbao-initialisation.md)). The rest is being tested in
+[ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612).
 
 The file `deploy/kubernetes/install/resourceset.yaml` is a template. A release fills in its version, image
 digests, OpenBao script and policies with `scripts/release/fill-resourceset.py`. Applied unfilled, it

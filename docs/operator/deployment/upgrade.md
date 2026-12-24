@@ -44,14 +44,16 @@ that is older than its binary's or no longer admits it.
 5. Upgrade the CLI and the web files ([hosting](hosting.md)). Render the `Caddyfile` again from the
    new `headers.json`, or take the release's.
 
-**A build made before `v0.1.0-alpha.1`**, the first published release, may hold another version of
-the schema, which was then one migration edited in place, and nothing upgrades a database made from
-another version of it ([§11](../../spec/persistence-api.md#11-migrations) item 6). If `migrate`
-refuses because the database records the migration with another name or checksum, the build that
-made the database had another schema. The database has to be created again, and its contents are
-lost. From
-`v0.1.0-alpha.1` on, pre-releases included, a release adds migrations and never edits one, so an
-upgrade keeps your data. You may still choose to start over on a new database; what the old one
+**If `migrate` refuses over a migration's name or checksum**, this build and the database do not
+belong together. Change nothing in the database. First check that you run a published release,
+[verified as on the install page](../clients/install.md#verify-a-release). Only a database that a
+build from before `v0.1.0-alpha.1`, the first published release, made has to be created again, and
+its contents are then lost: until that release the schema was one migration, edited in place
+([§11](../../spec/persistence-api.md#11-migrations) item 6). If you do not know which build made
+your database, keep it and [ask in an issue](https://github.com/ginsys/bronzeward/issues).
+
+From `v0.1.0-alpha.1` on, pre-releases included, a release adds migrations and never edits one, so
+an upgrade keeps your data. You may still choose to start over on a new database; what the old one
 holds is then lost.
 
 ## Update without a stop
