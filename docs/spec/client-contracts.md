@@ -833,15 +833,15 @@ Built in both clients; item 2's rule over every other enumeration was not traced
       that was already open keeps working (item 3). With the servers replaced one at a time
       (Kubernetes `maxSurge: 1`, `maxUnavailable: 0`), this window lasts as long as the rollout.
 
-   **Not built** ([ginsys/bronzeward#1598](https://github.com/ginsys/bronzeward/issues/1598)),
-   except item 1's minimum revision, which the release workflow refuses to raise above the previous
-   release's, and items 3 and 4 (`scripts/release/previous-assets.sh`, the web archive's `Caddyfile`,
-   `web/public/boot.js`). Item 4's reload covers the files a page loads as it starts; a schema file
+   **Built:** items 3 and 4 (`scripts/release/previous-assets.sh`, the web archive's `Caddyfile`,
+   `web/public/boot.js`), and of item 1 the release workflow's refusal of a minimum revision above
+   the previous release's. Item 4's reload covers the files a page loads as it starts; a schema file
    loaded later that is missing leaves the page as it is, and the form says so
-   (`web/src/talos-schema.ts`). That each release's command line and console work against the
-  other's server is checked in CI
-  ([persistence-api §11](persistence-api.md#11-migrations), evidence 2); it does not check items 1
-  to 4 one by one.
+   (`web/src/talos-schema.ts`). **Rules for each later change**, with no check of their own: the rest
+   of item 1, and item 2. No released client exists yet, so no client has needed a gate for a newer
+   request. That each release's command line and console work against the other's server is checked
+   in CI ([persistence-api §11](persistence-api.md#11-migrations), evidence 2); it does not check
+   items 1 to 4 one by one.
 
 ## 8. Request handling
 

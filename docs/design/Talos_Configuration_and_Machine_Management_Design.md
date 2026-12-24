@@ -450,7 +450,7 @@ This check establishes retention status only. Readability, authorization and suc
 
 **Topology and limits.** The evidence covers one PostgreSQL 17.11 server at default isolation and one OpenBao 2.6.1 node with integrated Raft and one unseal share ([database semantics §7](research/20260924-database-semantics.md#7-limits), [provider comparison §7](research/20260924-provider-capability-comparison.md#7-limits)). The PoC supports only this single-instance topology. Replication, failover, pooling, standby nodes, auto-unseal and seal wrapping are unmeasured and unsupported for the PoC; an operator may still run them (§14.2), without a PoC correctness claim. Those versions are the evidenced baseline, recorded rather than pinned; no result is claimed across versions. Restoration is evidenced for a logical `pg_dump` and OpenBao snapshots only; a physical backup or point-in-time recovery was not run (database semantics §7).
 
-**After the PoC.** On 23 December 2026 the owner accepted a [Kubernetes deployment](../spec/kubernetes-deployment.md) that adds several Bronzeward replicas, upgrades without a stop, and static unseal of OpenBao as an option beside manual unseal, which stays the default. None of it is built or tested; the limits above stand for the PoC.
+**After the PoC.** On 23 December 2026 the owner accepted a [Kubernetes deployment](../spec/kubernetes-deployment.md) that adds several Bronzeward replicas, upgrades without a stop, and static unseal of OpenBao as an option beside manual unseal, which stays the default. Parts of it are built since; the specification's status says which, and how far they were tested. The limits above stand for the PoC.
 
 **Consequences.**
 

@@ -1,8 +1,9 @@
 # Upgrade and rollback
 
-**Upgrade the server first, then the clients.** Roll the server back only by restoring a database
-backup. Every upgrade stops every server today; an [update without a stop](#update-without-a-stop)
-is specified and not yet complete.
+**Upgrade the server first, then the clients.** From the first published release on, an
+[update without a stop](#update-without-a-stop) is the normal way, one release at a time, and going
+back one release needs no restore. It is tested in CI only. Before that release, and in the cases
+listed there, [stop every server](#upgrade-the-server).
 
 ## Why this order
 
@@ -20,6 +21,9 @@ revision.
 With the [Kubernetes ResourceSet](kubernetes.md) you change the version in one place; the rules below
 about backups, one release at a time and stops still hold.
 
+The steps below stop every server; [Update without a stop](#update-without-a-stop) says when that is
+needed.
+
 Migrations change the schema, only through `migrate`
 ([persistence and API §11](../../spec/persistence-api.md#11-migrations)). `serve` refuses a schema
 that is older than its binary's or no longer admits it.
@@ -30,8 +34,8 @@ that is older than its binary's or no longer admits it.
    that lists group names alone.
 1. Take matched backups of the three things [recovery](../recovery.md#before-you-need-it) names:
    PostgreSQL, the OpenBao node and the credential store holding provider tokens, with the OpenBao
-   backup taken no earlier than the database one. Check that you can restore them: they are the only
-   way back (below).
+   backup taken no earlier than the database one. Check that you can restore them: beyond one
+   release, they are the only way back ([below](#roll-back)).
 2. Stop every instance. A stopping server waits for a send in flight
    ([Stopping a server](../recovery.md#stopping-a-server)), so let each one exit by itself.
 3. Run the new binary's `bronzeward migrate -config bronzeward.yaml`. It prints
@@ -50,12 +54,12 @@ data. You may still choose to start over on a new database; what the old one hol
 
 ## Update without a stop
 
-**Not yet complete** ([ginsys/bronzeward#1598](https://github.com/ginsys/bronzeward/issues/1598)):
-`migrate` and the schema floor work as described here, the rest does not yet. Until it does, follow
-the procedure above. It also needs several servers to run side by side
-([ginsys/bronzeward#1597](https://github.com/ginsys/bronzeward/issues/1597)); the upgrade into the
-release that brings that stops every server. The rules are
+The normal way from the first published release on. The rules are
 [§11](../../spec/persistence-api.md#11-migrations) rules 7 to 10.
+
+**How far this is tested.** In CI, where one source tree stands for both releases until a second
+release exists. Not yet on a cluster: the upgrade under load and the rollback there are part of
+[ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612).
 
 1. Take the backups of step 1 above.
 2. Replace the servers one at a time. Each new server runs `migrate`, then `serve`. A database lock
@@ -70,8 +74,13 @@ To go back one release, start the previous release's servers the same way. No re
 nothing written is lost, also when the new release removed something. Do not restore a backup to
 undo an update of one release.
 
+A server more than one release behind the database is refused: it does not start, and one that was
+cut off and returns answers `503` on [`/readyz`](../README.md#health-probes).
+
 A stop is still needed:
 
+- from any build made before the first published release: the schema is edited in place until then
+  (above), and an older build may not register for running beside another server;
 - to skip a release, a patch release included: `migrate` refuses. Stop every server, confirm it,
   and run `migrate --servers-stopped`;
 - to go back two releases or more, which is a restore (below);
@@ -79,13 +88,18 @@ A stop is still needed:
 - for a release whose notes say so.
 
 The database role `migrate` connects as must be able to end the servers' database sessions. A
-connection pooler must pool by session, not by transaction. Set the servers' stop grace period
-longer than the longest apply attempt, so that a server finishes a send before it exits.
+connection pooler must pool by session, not by transaction, and must reset a database session when
+its client leaves (PgBouncer does, with `server_reset_query`, `DISCARD ALL` by default). The reset
+releases the session's advisory locks: without it a killed `migrate` leaves its lock held, and the
+next run waits with no limit. No pooler is [measured](../limits.md). Set the servers' stop grace
+period longer than the longest apply attempt, so that a server finishes a send before it exits.
 
 ## Roll back
 
-There is no downgrade ([§11](../../spec/persistence-api.md#11-migrations) item 5). Until an update
-without a stop is complete, going back across a migration means restoring the backup of step 1:
+There is no downgrade ([§11](../../spec/persistence-api.md#11-migrations) item 5): the schema stays
+as it is. To go back one release, start the previous release's servers, as
+[Update without a stop](#update-without-a-stop) says. To go back further, or across a schema change
+between builds made before the first published release, restore the backup of step 1:
 
 1. Stop every instance.
 2. Restore the database from step 1, and OpenBao or the credential store only from the same matched

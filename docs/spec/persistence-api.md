@@ -5322,7 +5322,7 @@ is waited on for no longer than the listener's read timeout of 5 s:
 | Path | `204` when | Otherwise |
 | --- | --- | --- |
 | `/livez` | the process is serving. It never reads the database: restarting the process does not repair a database outage | no answer |
-| `/readyz` | the database answers within a fixed bound and its schema is one this binary serves (today exactly its own migrations, the check `serve` makes, §11 rule 2) | `503` |
+| `/readyz` | the database answers within a fixed bound and its schema admits this program (the check `serve` makes, §11 rule 2) | `503` |
 
 A recovery start is ready before its entry commits, since it must be reachable
 to take the entry. The API listener is unchanged, its own `/livez` included,
@@ -6981,13 +6981,13 @@ rows 022–026).
 Rules **(choice §17.24)**. Of updating without a stop
 ([ginsys/bronzeward#1598](https://github.com/ginsys/bronzeward/issues/1598)),
 the schema versions, the floor, the update and the stop (rules 1, 2, 7, 9 and
-10) are built, with the release workflow's check of rule 7 and evidence 1, 2 and 7
-below. The CI job `previous-release` runs evidence 1 and the command line of
-evidence 2, with both releases' servers on one database. The job `previous-release-web`
+10) are built, with the release workflow's check of rule 7. Each item of the
+evidence below has a test or a CI job. The CI job `previous-release` runs
+evidence 1 and the command line of evidence 2, with both releases' servers on one
+database. The job `previous-release-web`
 runs each release's console against the other release's server, each pairing on
 databases of its own that the next release migrated, as far as the sign-in, the
-machine list and one saved fragment, not the other pages. **Not built:** the "is not
-ready" of evidence 4.
+machine list and one saved fragment, not the other pages.
 
 1. Migrations run only through the explicit `migrate` command; `serve` never
    migrates. A deployment runs `migrate` before `serve` at every start of a
@@ -7084,7 +7084,10 @@ ready" of evidence 4.
       session was ended, and its next one is refused. A connection pooler
       between a server and the database must pool by session; with pooling by
       transaction these two steps do not reach the server, and it is not
-      supported.
+      supported. A session pooler must also reset a database session when its
+      client leaves, which releases the session's advisory locks; without that,
+      a killed `migrate` leaves its lock held and the next run waits with no
+      limit. No pooler is measured.
 
    One release at a time is therefore supported in both directions. After
    release *r* has migrated, servers of *r* and *r*−1 run side by side, and

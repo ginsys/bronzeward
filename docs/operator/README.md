@@ -262,11 +262,11 @@ with an error naming it, before any database work. The reported address is bound
 kernel accepts connections while `serve` opens the database, and `/livez` answers `204` only once
 `serve` is serving.
 
-`migrate` is the only way the schema changes. Run it with every server stopped. It applies the
-binary's migrations, records the installation epoch on first use, and prints
+`migrate` is the only way the schema changes. It applies the binary's migrations, records the
+installation epoch on first use, and prints
 `the schema is at version N and admits this binary, at M`. `serve` refuses a schema that is older
-than its own or no longer admits it. An
-[update without a stop](deployment/upgrade.md#update-without-a-stop) is not yet complete.
+than its own or no longer admits it. [Upgrade and rollback](deployment/upgrade.md) says when
+`migrate` runs beside serving servers and when every server stops first.
 
 `serve -recovery-start` is only for starting after a database or provider restore. It is
 covered with recovery, not here.
