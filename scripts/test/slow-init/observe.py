@@ -50,7 +50,8 @@ FAILURES = (
 
 def seen(value, what):
     if not value:
-        raise SystemExit(f"no observation: {what}")
+        print(f"no observation: {what}", file=sys.stderr)
+        raise SystemExit(2)  # never 1, which the hold reads as "not yet"
     return value
 
 
@@ -173,6 +174,8 @@ def report(path, out, applied, setups):
     applied = float(applied)
     setups = {ns: float(t) for ns, t in (s.split("=") for s in setups)}
     starts = {ns: seen(created(events, ns), f"the Deployment of {ns}") for ns in NAMESPACES}
+    for kind in ("OCIRepository", "Kustomization", "ResourceSet", "Deployment", "StatefulSet", "Job", "Pod"):
+        seen([e for e in events if f"/{kind}/" in e["key"]], f"a {kind}")
 
     # Every distinct status with its first and last time.
     rows = {}  # (key, value): [first, until, times seen]
@@ -226,12 +229,13 @@ def stamp(event):
     return datetime.datetime.fromisoformat(event["requestReceivedTimestamp"]).timestamp()
 
 
+def is_marker(event, name):
+    ref = event.get("objectRef", {})
+    return event["verb"] == "create" and (ref.get("namespace"), ref.get("resource"), ref.get("name")) == ("default", "configmaps", name)
+
+
 def marked(events, name):
-    for e in events:
-        ref = e.get("objectRef", {})
-        if e["verb"] == "create" and ref.get("resource") == "configmaps" and ref.get("name") == name:
-            return e
-    return None
+    return next((e for e in events if is_marker(e, name)), None)
 
 
 def audit(declared, before, after, paths):
@@ -253,7 +257,7 @@ def audit(declared, before, after, paths):
         if e["user"].get("username") != user or not (write or sub in ("exec", "attach", "portforward")):
             continue
         t = stamp(e)
-        if not t0 <= t <= t1 or (e["verb"] == "create" and ref.get("name") in (before, after)):
+        if not t0 <= t <= t1 or is_marker(e, before) or is_marker(e, after):
             continue
         where = (ref.get("namespace", ""), ref.get("resource", ""), sub)
         match = next(
@@ -266,15 +270,20 @@ def audit(declared, before, after, paths):
         else:
             status = 1
         print(f"{'declared' if ok else 'UNDECLARED'}\t{t:.0f}\t{e['verb']}\t{'/'.join(where)}\t{ref.get('name', '')}\t{e.get('userAgent', '')[:60]}")
+    for d in allowed:  # a write the script made and the log does not hold: the log is not complete
+        print(f"MISSING\t{d['start']:.0f}\t{d['ns']}/{d['resource']}/{d['subresource']}\t{d['name']}")
+        status = 1
     return status
 
 
 def cluster_events():
-    for e in seen(json.load(sys.stdin)["items"], "a Kubernetes event"):
+    rows = []
+    for e in json.load(sys.stdin)["items"]:
         obj = e["involvedObject"]
         if obj.get("namespace") in NAMESPACES and e.get("type") == "Warning":
             when = e.get("lastTimestamp") or e.get("eventTime")
-            print(when, e.get("count", 1), f"{obj['namespace']}/{obj['kind']}/{obj['name']}", e.get("reason"), short(e.get("message", "")), sep="\t")
+            rows.append(f"{when}\t{e.get('count', 1)}\t{obj['namespace']}/{obj['kind']}/{obj['name']}\t{e.get('reason')}\t{short(e.get('message', ''))}")
+    print("\n".join(seen(rows, "a warning event of the two installations")))
 
 
 TOKEN = re.compile(r"(?<![A-Za-z0-9])[sbr]\.[A-Za-z0-9]{24,}")

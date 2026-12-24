@@ -10,9 +10,9 @@
 #
 # WORK is a new or empty directory on disk; the evidence is left in WORK/evidence. BW_SLOW_INIT_NAME
 # names the cluster (default bw-slow-init). Needs Docker, mise, kubectl, openssl, curl and python3,
-# about 8 GiB of free memory and about an hour. It builds into build/ and dist/: it refuses to start
-# while either exists, and removes both. Every key and password of the run is synthetic. It is not a
-# CI job: it needs a privileged cluster.
+# about 8 GiB of free memory and about an hour. It builds into build/ and dist/ as mise run package
+# does, and leaves them there. Every key and password of the run is synthetic. It is not a CI job: it
+# needs a privileged cluster.
 set -euo pipefail
 
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -71,7 +71,6 @@ down() {
 	echo "left: no container, no network"
 	[ ! -f "$work/images.built" ] || xargs -r docker rmi <"$work/images.built" >/dev/null 2>&1
 	[ ! -f "$work/talos-image.pulled" ] || docker rmi "$talos_image" >/dev/null 2>&1
-	rm -rf "$repo/dist" "$repo/build"
 	rm -rf "${work:?}"/{talos-state,kubeconfig,talosconfig,secrets,pki,images,stage,talosctl,crds,audit,patch.yaml,cache,"$marker"}
 }
 
@@ -95,7 +94,6 @@ inner)
 	left=$(docker ps -aq --filter "name=^$name-")
 	[ -z "$left" ] || die "containers named $name-* exist"
 	! docker network inspect "$name" >/dev/null 2>&1 || die "the network $name exists"
-	[ ! -e "$repo/build" ] && [ ! -e "$repo/dist" ] || die "build/ or dist/ exists: the run would overwrite and remove it"
 	# The run's first write: down removes nothing from a directory without it.
 	printf '%s\n' "$name" >"$work/$marker"
 	child=
@@ -288,7 +286,7 @@ watcher=$!
 applied=$(date +%s)
 k apply -f "$files/operator.yaml"
 k apply -f "$files/operator-job.yaml"
-# From here on every write of the administrator is one the script declares.
+# From here, after the two applies, every write of the administrator is one the script declares.
 mark before
 
 restart_counts() {
@@ -350,11 +348,14 @@ k -n bronzeward-job wait --for=condition=complete job/bronzeward-openbao-setup -
 	finding "bronzeward-job: the setup Job did not complete"
 
 say "recovery, with nothing applied or reconciled"
+until_deadline() { # <time of the set-up>: what is left of its 20 minutes, as a kubectl timeout
+	local left=$(($1 + 20 * 60 - $(date +%s)))
+	echo "$((left > 1 ? left : 1))s"
+}
 recovered() { # <namespace> <time of its set-up>: ready within 20 minutes of it
-	local left=$(($2 + 20 * 60 - $(date +%s)))
-	if k -n "$1" wait --for=condition=Ready resourceset/bronzeward --timeout="$((left > 1 ? left : 1))s" &&
-		k -n "$1" wait --for=condition=Ready kustomizations.kustomize.toolkit.fluxcd.io --all --timeout=60s &&
-		k -n "$1" wait --for=condition=Available deployment/bronzeward --timeout=60s; then
+	if k -n "$1" wait --for=condition=Ready resourceset/bronzeward --timeout="$(until_deadline "$2")" &&
+		k -n "$1" wait --for=condition=Ready kustomizations.kustomize.toolkit.fluxcd.io --all --timeout="$(until_deadline "$2")" &&
+		k -n "$1" wait --for=condition=Available deployment/bronzeward --timeout="$(until_deadline "$2")"; then
 		ok "$1 is ready, read $(($(date +%s) - $2)) s after its set-up"
 	else
 		finding "$1 is not ready 20 minutes after its set-up"
@@ -382,7 +383,7 @@ else
 fi
 read_audit
 if observe audit "$work/declared.jsonl" slow-init-mark-before slow-init-mark-after "$work"/audit/* >"$ev/writes.tsv"; then
-	ok "the administrator wrote nothing undeclared, anywhere in the cluster, from the apply to ready"
+	ok "the administrator wrote nothing undeclared, anywhere in the cluster, from after the applies to ready"
 else
 	finding "see writes.tsv"
 fi
