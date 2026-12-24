@@ -123,9 +123,9 @@ spec:
 The names `bronzeward` are fixed; a second installation goes into another namespace.
 
 Set `oidc.maxTokenLifetime` to at least your provider's access token lifetime, or shorten that one:
-Zitadel's default is 12 hours and Bronzeward's is 15 minutes. With a longer one the server refuses every
-sign-in, and both clients say so at the first one, with the two values; signing in again does not help. A longer
-limit accepts longer-lived tokens, and a copied token works until it expires, plus 60 s of leeway.
+Zitadel's default is 12 hours and Bronzeward's is 15 minutes. The server refuses a token that lives longer than
+the limit, and both clients say so at the first sign-in, with the two values; signing in again does not help. A
+longer limit accepts longer-lived tokens, and a copied token works until it expires, plus 60 s of leeway.
 
 To include the services, replace the two blocks with `database: {provisioning: in-cluster}` and
 `secretStore: {provisioning: in-cluster, tlsSecret: bronzeward-openbao-tls}`. Each is created once and then
@@ -263,8 +263,8 @@ rights with another namespace or mount.
 ## The first admin
 
 Sign in, for example with [`bronzewardctl`](../clients/contexts.md). Roles come from the groups in `roles`.
-Where no group maps to `admin`, or no `admin` can act, grant it in the server's pod; everybody else gets their
-role from an admin. The refusal somebody gets with no role at all names their subject:
+Where no group maps to `admin`, or no `admin` can act, grant it in the server's pod. Otherwise somebody to whom
+no group gives a role gets one from an admin. The refusal somebody gets with no role at all names their subject:
 
 ```sh
 kubectl -n bronzeward exec deploy/bronzeward -c server -- \

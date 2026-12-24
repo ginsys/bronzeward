@@ -41,11 +41,12 @@ with ([`fixtures/dev-idp`](../../../fixtures/dev-idp)):
 ```
 
 - `accessTokenLifetime` must not exceed `auth.oidc.maxTokenLifetime` (in the install package,
-  `oidc.maxTokenLifetime`), which is 15 minutes by default; Zitadel's own default is 12 hours. With a
-  longer one the server refuses every sign-in, and both clients say so at the first one, with the two
-  values; signing in again does not help. Shorten this one or raise the maximum: a longer limit accepts
-  longer-lived tokens, and a copied token works until it expires, plus 60 s of leeway. This lifetime
-  also bounds how long the server accepts a token after sign-out (see the consequences below).
+  `oidc.maxTokenLifetime`), which is 15 minutes by default; Zitadel's own default is 12 hours. The
+  server refuses a token that lives longer than the maximum, and both clients say so at the first
+  sign-in, with the two values; signing in again does not help. Shorten this one or raise the maximum:
+  a longer limit accepts longer-lived tokens, and a copied token works until it expires, plus 60 s of
+  leeway. This lifetime also bounds how long the server accepts a token after sign-out (see the
+  consequences below).
 - `refreshTokenExpiration` is the absolute limit on renewal, however active the session is. Keep it
   short. It is the only bound on a copied refresh token (consequence 1). #281 saw it enforced: at
   600 s, renewal every 60 s worked to t+550 s and was refused from t+610 s.
