@@ -6983,9 +6983,11 @@ Rules **(choice §17.24)**. Of updating without a stop
 the schema versions, the floor, the update and the stop (rules 1, 2, 7, 9 and
 10) are built, with the release workflow's check of rule 7 and evidence 1, 2 and 7
 below. The CI job `previous-release` runs evidence 1 and the command line of
-evidence 2; the job `previous-release-web` runs the console of evidence 2 as far as
-the sign-in, the machine list and one saved fragment, not its other pages. **Not
-built:** the "is not ready" of evidence 4.
+evidence 2, with both releases' servers on one database. The job `previous-release-web`
+runs each release's console against the other release's server, each pairing on a
+database of its own that the next release migrated, as far as the sign-in, the
+machine list and one saved fragment, not the other pages. **Not built:** the "is not
+ready" of evidence 4.
 
 1. Migrations run only through the explicit `migrate` command; `serve` never
    migrates. A deployment runs `migrate` before `serve` at every start of a
