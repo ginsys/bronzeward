@@ -36,6 +36,8 @@ log '--- PASS: TestBuiltVersions (1.00s)' '    --- SKIP: TestLogin/keyring (0.00
 expect "a skip outside the list" 1 "skipped and not in the list: TestLogin/keyring" check_tests "$work/log" TestBuiltVersions
 log '--- PASS: TestBuiltVersions (1.00s)' '--- SKIP: TestLoginIdentityProviderToo (0.00s)'
 expect "a name that only starts like a listed one" 1 "TestLoginIdentityProviderToo" check_tests "$work/log" TestBuiltVersions
+log '--- PASS: TestBuiltVersions (1.00s)' '--- SKIP: TestPackagedOther (0.00s)'
+expect "a packaged test the packaging job does not run" 1 "skipped and not in the list: TestPackagedOther" check_tests "$work/log" TestBuiltVersions
 
 log '--- PASS: TestBuiltVersions (1.00s)' 'some output--- SKIP: TestOther (0.00s)'
 expect "a skip behind other output on its line" 1 "skipped and not in the list: TestOther" check_tests "$work/log" TestBuiltVersions
