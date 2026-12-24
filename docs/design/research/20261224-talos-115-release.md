@@ -75,7 +75,7 @@ files call.
 |---|---|---|
 | Two compositions (an inline manifest of each kind; a filled hostname) | accepted | accepted: same paths and values, one scalar quoted `"…"` where A writes `'…'`; `compile.SameContent` reads them equal |
 | No `KubeletConfig` document | Kubernetes read as 1.37.1 | **refused** (`kubernetes`): the library's default is 1.38.0, outside the v1.14 window |
-| 17 documents of new kinds and 17 of new keys | refused when saved (`schema-unloadable`) | accepted when saved, refused at publication (`contract-decode`, or the library's validation) |
+| 17 documents of new kinds, 17 of new keys, `nfs` with its mount | refused when saved (`schema-unloadable`) | accepted when saved, refused at publication (`contract-decode`, or the library's validation) |
 | `UserVolumeConfig` `volumeType: tmpfs`, a new value in an existing key | refused (`invalid`) | **accepted** |
 | `ExternalVolumeConfig` `filesystemType: nfs` without its `nfs` mount | refused when saved | refused (`invalid`) |
 | Every other case | | same verdict and same bytes |
@@ -122,8 +122,9 @@ modules, with the few declarations they use (constants, interface assertions, a 
 entries differ, are new or are gone. `run/classify.py` gives each one a class by hand
 ([`evidence/validators.txt`](../../../experiments/talos-115-release/evidence/validators.txt)):
 37 belong to a refusal that v1.14.9 does not make, 9 to an acceptance it does not give, 118 are
-reached only through a kind, key or value v1.14 does not have, and 116 change nothing in what is
-accepted. The counts are of entries, not of inputs.
+classed as new, and 116 change nothing in what is accepted. Runtime validation is outside these
+classes: Bronzeward does not run it (`internal/compile/compile.go`). The counts are of entries, not
+of inputs.
 
 **The classing by hand was read a second time.** The 120 entries first classed as changing nothing
 were each read again, and so were the merge walk's two judgements by hand (§3.6). One of them did
@@ -184,7 +185,7 @@ its type's `Merge` method. `run/mergerules` walks every registered kind of both 
 the merge function decides these: of the 928 keys both know, 9 have another rule
 ([`evidence/merge-rules.txt`](../../../experiments/talos-115-release/evidence/merge-rules.txt)). It
 also compares the `Merge` methods' bodies: of the methods both modules have, the two of the size
-types were rewritten to copy their value, with the same effect. Two of the 9 keys, a container's
+types were rewritten to copy their value, with the same written result. Two of the 9 keys, a container's
 `runAs.uid` and `runAs.gid`, changed their integer type and still merge the same way.
 The other seven give another result, measured by patching two layers with each minor's `talosctl`
 (`run/merges`, [`evidence/merges.txt`](../../../experiments/talos-115-release/evidence/merges.txt)):
@@ -271,7 +272,7 @@ What stays with named inputs, or does not depend on them:
 | Failing tests in | Cause |
 |---|---|
 | `internal/talos/signer`, `internal/api` | A certificate starts 360 s before it is signed, as the [beta measurement](20261126-talos-115-beta-first-tests.md) found without reading the cause. The cause: `secrets.NewAdminCertificateAndKey` now starts a certificate one minute early itself, on top of Bronzeward's 300 s; [persistence and API §3.4](../../spec/persistence-api.md) says 300 s. The end is unchanged. |
-| `internal/compile` | The rendered files and the encoder's output differ by quoting (§3.2). With no kubelet image set the Kubernetes version is refused (§3.2). |
+| `internal/compile` | The rendered files and the encoder's output differ by quoting (§3.2). The library's default Kubernetes version is refused (§3.2). |
 | `internal/talos` | Four new node API services are not in the list of methods: content library, hypervisor, storage pool, storage. |
 | `internal/compile/secretgen` | Two new kinds redact and are not read; the test expects a v1.15 web schema asset. |
 | `internal/compile/decodegen` | Two registrations name their version by a constant that the test cannot resolve. The generated decode data is complete. |
@@ -293,7 +294,7 @@ refusals and no copy of the older validator.
 |---|---|
 | (a) v1.14 output differs in content | **met**: `ContainerConfig` `args` and `entrypoint`, and `provisioning.maxSize` of five volume kinds, set in two layers (§3.6). Single documents differ in quoting only, which the content comparison of choice §16.47 reads as equal |
 | (b) a v1.14.9 node refuses output that passed the decode check | **met**: `tmpfs` (closed by the value table), and the inputs under (c) |
-| (c) v1.15.0 accepts for v1.14 what the node refuses, and no generated table expresses it | **met**: `provisioning.grow` on a whole-disk user volume, a condition in hand-written validation with no data to generate a table from; and, outside the planned table of §6.4, the selector names `system_disk` and `boot_disk`, the selector fields `disk.device_mapper_*`, `link.mac_vlan` and `link.vxlan`, the two content-library roles and the container ID range |
+| (c) v1.15.0 accepts for v1.14 what the node refuses, and no generated table expresses it | **met**: `provisioning.grow` on a whole-disk user volume, a condition in hand-written validation with no data to generate a table from; and, outside the planned table of §6.4, the selector names `system_disk` and `boot_disk`, the selector fields `disk.device_mapper_*`, `link.mac_vlan` and `link.vxlan`, the two content-library roles (`:writer` not tried) and the container ID range |
 | (d) v1.15.0 refuses for v1.14 an input that v1.14.9 and the node accept | **met**: the 14 inputs of §3.5, each accepted by v1.14.9's validator and by a dry run of the node |
 
 For (b) and (c), the two halves were measured apart: Bronzeward's compiler with the v1.15.0 library
@@ -358,7 +359,7 @@ One more case is Bronzeward's own: with no kubelet image set, the library's defa
 version is 1.38.0, outside v1.14's window, and publication refuses. §7.1 closes it.
 
 **(c), inputs that fail late.** `grow`, `system_disk`, `boot_disk`, the two selector field groups
-(`disk.device_mapper_*`; `link.mac_vlan` and `link.vxlan`), the two content-library roles and the
+(`disk.device_mapper_*`; `link.mac_vlan` and `link.vxlan`), the content-library role tried and the
 container ID range pass publication for a v1.14 cluster and are refused at the apply (§6.6).
 
 ### 6.3 What was not chosen, with its numbers
@@ -427,6 +428,9 @@ the first words of every refusal the nodes gave are in
 
 ### 7.1 Move the library to v1.15.0, v1.14 the only contract
 
+The list holds what this measurement found. It is not complete; the package's own plan reads the
+code again.
+
 1. The module, and the two test-only calls of `patches/talostest-and-ca.patch`. `secretgen`'s test
    expects a list and an addendum for every production schema, and the web console's form registry
    must match them: give that test the module's schema as its input. A v1.15 asset cannot be
@@ -465,6 +469,9 @@ the first words of every refusal the nodes gave are in
 
 ### 7.2 Add the v1.15 contract
 
+The list holds what this measurement found. It is not complete; the package's own plan reads the
+code again.
+
 1. The entry in the list: Kubernetes 1.33 to 1.38, default 1.38.0. The tests that expect v1.15 to
    be refused (`internal/contract/contract_test.go`, `internal/compile/renderer_test.go`,
    `internal/api/inventory_test.go`) take another minor as their refused case, and v1.15 gets
@@ -473,7 +480,9 @@ the first words of every refusal the nodes gave are in
    the gate's), with a composition that holds `EtcdCAConfig` and `EtcdMemberConfig`.
 3. `shownImage` reads `machine.kubelet.image` from the v1alpha1 document only, so that a
    `VirtualMachineProfileConfig` can be published (§4.2).
-4. The web console's schema and secret-field files. The new secret fields are inline data volume
+4. The web console's schema and secret-field files, their two registrations
+   (`web/src/talos-schema.ts`, `web/src/talos-secret-fields.ts`) and the default version of the
+   new-fragment form. The new secret fields are inline data volume
    files, the etcd CA key, cloud-init user data, two webhook kubeconfigs, credential provider
    files and a BGP password; the hand-kept addendum of free-text fields needs the same review for
    the new kinds.
@@ -492,7 +501,8 @@ the first words of every refusal the nodes gave are in
    1.38.0, and the release is refused: "Publication refused: the covered machines' configurations
    name different Kubernetes versions." (`internal/api/pipeline_build.go`). The check before a
    cluster's contract changes names such clusters and machines, and a regression test holds the
-   case.
+   case. The same check names a machine on Kubernetes 1.32, which the v1.14 window takes and the
+   v1.15 window does not (the minimum rises from 1.32 to 1.33).
 
 ## 8. Limits
 

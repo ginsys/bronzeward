@@ -3964,18 +3964,15 @@ in place as
     needs.
 54. **One renderer serves every supported contract** (§10.1, §10.2): the build
     holds the newest supported minor's library and is told the cluster's
-    contract. The criterion, fixed before the first result, asked for a
-    renderer per minor if the newer library changes what an input composes to
-    under the older contract, if a node of the older minor refuses what it
-    passes, if it accepts for v1.14 what a node refuses and no generated table
-    expresses it, or if it refuses for v1.14 what the older library and a node
-    accept. Measured for v1.14 under the v1.15.0 library
-    ([report](../design/research/20261224-talos-115-release.md)), **all four
-    are met, and one renderer is kept against them.** It composes two layers
+    contract. The criterion for a renderer per minor, fixed before the first
+    result, is in §1 of the
+    [report](../design/research/20261224-talos-115-release.md). Measured for
+    v1.14 under the v1.15.0 library, **all four of its conditions are met, and
+    one renderer is kept against them.** It composes two layers
     otherwise for `ContainerConfig` `args` and `entrypoint` and for
     `provisioning.maxSize` of the volume kinds; a node refuses its `tmpfs`
     volume; it accepts `provisioning.grow` on a whole-disk user volume, selector
-    fields v1.14 does not have and two content-library roles; and it refuses 14
+    fields v1.14 does not have and two content-library roles (one tried); and it refuses 14
     inputs that v1.14.9 accepts, a node's dry run included, one of them only for
     a machine outside container mode. The reasons: a renderer per minor brings
     the plaintext boundary back between two programs, and what is known to
