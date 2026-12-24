@@ -44,6 +44,9 @@ log '--- PASS: TestBuiltVersions (1.00s)' '    --- SKIP: TestLogin/no_secret_ser
 expect "keyring cases on a host without the keyring" 0 "TestLogin/no_secret_service" env -u BW_REQUIRE_KEYRING bash -c '. "$1"; check_tests "$2" TestBuiltVersions' _ "$here/../ci/two-releases.sh" "$work/log"
 expect "keyring cases where the keyring is required" 1 "skipped and not in the list: TestLogin/no_secret_service" env BW_REQUIRE_KEYRING=1 bash -c '. "$1"; check_tests "$2" TestBuiltVersions' _ "$here/../ci/two-releases.sh" "$work/log"
 
+log '--- PASS: TestBuiltVersions (1.00s)' '--- SKIP: TestOther (0.00s)'
+expect "a list pattern that does not compile allows nothing" 1 "skipped and not in the list: TestOther" env BW_REQUIRE_KEYRING=1 bash -c '. "$1"; allowed_skips="("; check_tests "$2" TestBuiltVersions' _ "$here/../ci/two-releases.sh" "$work/log"
+
 mkdir -p "$work/previous/internal"
 echo 'BW_TEST_PG_TEMPLATE' >"$work/previous/internal/x.go"
 export previous_ref=v0.1.0

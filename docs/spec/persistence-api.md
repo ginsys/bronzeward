@@ -6984,8 +6984,8 @@ the schema versions, the floor, the update and the stop (rules 1, 2, 7, 9 and
 10) are built, with the release workflow's check of rule 7 and evidence 1, 2 and 7
 below. The CI job `previous-release` runs evidence 1 and the command line of
 evidence 2, with both releases' servers on one database. The job `previous-release-web`
-runs each release's console against the other release's server, each pairing on a
-database of its own that the next release migrated, as far as the sign-in, the
+runs each release's console against the other release's server, each pairing on
+databases of its own that the next release migrated, as far as the sign-in, the
 machine list and one saved fragment, not the other pages. **Not built:** the "is not
 ready" of evidence 4.
 
