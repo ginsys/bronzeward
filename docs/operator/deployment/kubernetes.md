@@ -199,27 +199,48 @@ give up, revoke the root token by hand before you delete the Secret: deleting it
 
 ### Your own OpenBao
 
-Take the files from the ConfigMap and run the script against it, with `BAO_ADDR` and `BAO_CACERT` set.
-These commands were not run:
+The same script sets it up, with your own login and no root token. You need the `bao` command line 2.6 and
+the rights in [`operator-rights.hcl`](../../../deploy/kubernetes/options/openbao-setup/operator-rights.hcl).
+A policy in the root namespace has to name the `bronzeward/` paths: a rule for `sys/*` does not reach into
+a namespace.
+
+Take the script and the policies from the release you install:
 
 ```sh
-mkdir bronzeward-openbao-setup && cd bronzeward-openbao-setup
-for f in setup.sh bw-ingestion.hcl bw-compiler.hcl bw-metadata.hcl bw-executor.hcl bw-signer.hcl \
-  bw-presence.hcl bw-orphan-report.hcl; do
-  kubectl -n bronzeward get configmap bronzeward-openbao-setup -o "go-template={{index .data \"$f\"}}" >"$f"
+VERSION=vX.Y.Z-alpha.N    # the release you install
+git clone --depth 1 --branch "$VERSION" https://github.com/ginsys/bronzeward/
+mkdir openbao-setup
+cp bronzeward/deploy/kubernetes/options/openbao-setup/setup.sh openbao-setup/
+for i in ingestion compiler metadata executor signer presence orphan-report; do
+  cp "bronzeward/fixtures/openbao/policies/bw-$i.hcl" openbao-setup/
 done
-read -r -s BAO_TOKEN && export BAO_TOKEN    # a root token made for this; it is written nowhere
 ```
 
-Then, on its own:
+Sign in as you normally do, look first, then run it:
 
 ```sh
-BW_KUBERNETES_NAMESPACE=bronzeward sh setup.sh && bao token revoke -self && unset BAO_TOKEN
+export BAO_ADDR=https://openbao.example.com BAO_CACERT="$PWD/openbao-ca.crt"
+bao login -method=oidc                                     # or however you sign in; not run for this page
+export BW_KUBERNETES_NAMESPACE=bronzeward
+export BW_KUBERNETES_HOST=https://kubernetes.default.svc   # read below first
+sh openbao-setup/setup.sh --dry-run                        # reads only; says what a run would change
+sh openbao-setup/setup.sh
 ```
 
-If the script fails, the token is kept: fix the cause and run that line again, or revoke the token.
-The script does not configure how your OpenBao checks this cluster's tokens; see
-[pod sign-in](../README.md#pod-sign-in).
+The script uses the login `bao` stored; a `BAO_TOKEN` already set in your shell wins over it. Run by
+hand it revokes nothing, so your login stays. Where a right is missing it stops at that call: add the
+right and run it again.
+
+**How OpenBao checks a pod's token.** With `BW_KUBERNETES_HOST` set, the script writes the auth mount's
+configuration. For an OpenBao inside this cluster use `https://kubernetes.default.svc` and bind its
+ServiceAccount to `system:auth-delegator`; no reviewer token is stored. Leave the variable unset for an
+OpenBao outside the cluster, or for a mount you have configured already (writing replaces the whole
+configuration), and see [OpenBao Kubernetes auth](https://openbao.org/docs/auth/kubernetes/).
+
+If you changed `secretStore.namespace`, `auth.mount`, `auth.audience`, `keys`, `signer`, `presence` or
+`report`, set `BW_BAO_NAMESPACE`, `BW_AUTH_MOUNT`, `BW_AUDIENCE`, `BW_KEY_*`, `BW_SIGNER`, `BW_PRESENCE`
+or `BW_REPORT` to match. With other key names, change them in the `.hcl` files too, and the paths in the
+rights with another namespace or mount.
 
 ## Changes afterwards
 

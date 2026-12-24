@@ -172,10 +172,12 @@ PROJECT_URLS = (
     r'https://github\.com/ginsys/bronzeward/',
     r'https://token\.actions\.githubusercontent\.com$',
 )
-# Known synthetic development values, each allowed by exact value: the walkthrough's registry
-# patches, the fixture's Talos nodes (fixtures/versions.env:45-46) and its issuer on the Compose
-# network (fixtures/compose.yaml:133).
-SYNTHETIC_HOSTS = {'mirror.s5.invalid', 'registry.s5.invalid', '10.55.0.2', '10.55.0.3', 'issuer'}
+# Hosts that name nobody's infrastructure, each allowed by exact value: synthetic development values
+# (the walkthrough's registry patches, the fixture's Talos nodes, fixtures/versions.env:45-46, and its
+# issuer on the Compose network, fixtures/compose.yaml:133), and Kubernetes' own name for the API
+# server, the same in every cluster.
+SYNTHETIC_HOSTS = {'mirror.s5.invalid', 'registry.s5.invalid', '10.55.0.2', '10.55.0.3', 'issuer',
+                   'kubernetes.default.svc'}
 IMAGES = {'.png', '.jpg', '.jpeg', '.gif', '.webp'}
 
 

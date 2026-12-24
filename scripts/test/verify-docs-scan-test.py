@@ -155,6 +155,9 @@ with tempfile.TemporaryDirectory() as work:
     fails('a host the synthetic mirror only starts', OPERATOR, '\n`https://mirror.s5.invalid_extra.corp.test/`\n',
           HOST)
     fails('a fixture address it does not list', OPERATOR, '\n`10.55.0.11`\n', HOST)
+    passes("the cluster's own API server", OPERATOR, '\n`https://kubernetes.default.svc`\n')
+    fails("a host the API server's name only starts", OPERATOR,
+          '\n`https://kubernetes.default.svc.example-company.com`\n', HOST)
 
     # The rendered Caddyfile and packaging's example files.
     real = (root / 'web/headers.json').read_text(encoding='utf-8')
