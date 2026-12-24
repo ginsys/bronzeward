@@ -1,0 +1,4 @@
+# writes by admin from 1798118521 to 1798118522, between markers slow-init-mark-probe-from and slow-init-mark-probe-to
+# not counted: every other user's writes, the controllers' own among them
+declared	1798118521	create	default/configmaps/	slow-init-mark-probe-declared	kubectl/v1.38.0 (linux/amd64) kubernetes/bc998a1
+UNDECLARED	1798118521	create	default/configmaps/	slow-init-mark-probe-other	kubectl/v1.38.0 (linux/amd64) kubernetes/bc998a1

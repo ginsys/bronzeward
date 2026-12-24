@@ -781,14 +781,14 @@ throwaway cluster with an included database and OpenBao
 | Deployment `bronzeward` | `Available` false; `ProgressDeadlineExceeded` |
 | Kustomization `bronzeward-app` | Not ready, `HealthCheckFailed`: after its 9-minute health check, then renewed every 2 minutes with `failed early due to stalled resources` |
 | Kustomization `bronzeward-route` | Not ready, `DependencyNotReady`: waits for `bronzeward-app` |
-| ResourceSet `bronzeward` | `Ready` unknown, `Reconciliation in progress`. `ReconciliationFailed` only for about 2 seconds when a 10-minute attempt ends; the next starts at once |
+| ResourceSet `bronzeward` | `Ready` unknown, `Reconciliation in progress`. `ReconciliationFailed` only for a few seconds when a 10-minute attempt ends; the next starts at once |
 | Kustomizations `bronzeward-install`, `bronzeward-vault`, `bronzeward-database`, `bronzeward-setup` | Ready: they do not wait for OpenBao |
 | Pod `bronzeward-openbao-0` | Running, not ready |
 | With `setup: job`: the Job and its pod | Job active; pod `ContainerCreating` with `FailedMount`, secret `bronzeward-openbao-root` not found, until you create it |
 
 After you initialise, unseal and set up OpenBao, Bronzeward signs in on its next try and becomes ready, then the
-Deployment, `bronzeward-app`, the route and the ResourceSet follow. The ResourceSet was ready 134 seconds after
-the set-up by hand and 127 seconds after the root token Secret for the Job (one run each). After a hold of
+Deployment, `bronzeward-app`, the route and the ResourceSet follow. The ResourceSet was ready 116 seconds after
+the set-up by hand and 102 seconds after the root token Secret for the Job (one run each). After a hold of
 hours it could take longer: by the source, the ResourceSet's pause after a failed attempt doubles up to 15
 minutes. Not measured.
 
