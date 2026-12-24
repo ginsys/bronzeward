@@ -7,8 +7,12 @@ panic: proto: file "resource/definitions/enums/enums.proto" is already register
 == the program that starts: api/, proto and resources/ shared
 requirements only v1.14.9 has: github.com/google/cel-go v0.31.0
 packages=54 go-files=307 lines=59591 files-with-mpl-header=304
-bytes v1.15.0-alone=48730916 with-the-copy=56430772
+bytes v1.15.0-alone=48730916 with-the-copy=56430764
 == verdicts on the composed inputs
+control-allowed-role-v1alpha1 v1.15.0 accepted
+control-allowed-role-v1alpha1 copied-v1.14.9 accepted
+control-allowed-role v1.15.0 accepted
+control-allowed-role copied-v1.14.9 accepted
 control-clean v1.15.0 accepted
 control-clean copied-v1.14.9 accepted
 control-volume-readonly-ro v1.15.0 accepted
@@ -41,6 +45,10 @@ tight-volume-name-twice v1.15.0 refused: conflicting documents: UserVolumeConfig
 tight-volume-name-twice copied-v1.14.9 accepted
 tight-volume-percentage-nan v1.15.0 refused: error decoding document v1alpha1/UserVolumeConfig/data (line 282): error decoding UserVolumeConfig to *block.UserVolumeConfigV1Alpha1: yaml: construct errors: line 290: percentage must be between 0 and 100, got NaN
 tight-volume-percentage-nan copied-v1.14.9 accepted
+wide-allowed-role-v1alpha1 v1.15.0 accepted
+wide-allowed-role-v1alpha1 copied-v1.14.9 refused: 1 error occurred: * v1alpha1.Config: 1 error occurred: * invalid role "os:content-library:reader" in allowed roles for Kubernetes Talos API Access
+wide-allowed-role v1.15.0 accepted
+wide-allowed-role copied-v1.14.9 refused: 1 error occurred: * KubeTalosAPIAccessConfig: invalid role "os:content-library:reader" in .allowedRoles
 wide-container-uid v1.15.0 accepted
 wide-container-uid copied-v1.14.9 refused: error decoding document v1alpha1/ContainerConfig/web (line 282): error decoding ContainerConfig to *container.ContainerConfigV1Alpha1: yaml: construct errors: line 287: cannot construct !!int `3000000000` into int32
 wide-external-nfs v1.15.0 accepted

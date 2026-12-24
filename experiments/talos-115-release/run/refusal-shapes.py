@@ -28,7 +28,7 @@ def shape(rest):
         parts = match["path"].split("/")
         kept = parts[:-1] if len(parts) > 1 else ["<long>"]
         return f"{PREFIX}{match['head']}{match['decode']}{'/'.join(kept)}/"
-    end = ":" if match["document"] == "v1alpha1.Config" else "/"
+    end = rest[match.end() :][:1]  # "/" before a document's name, ":" for a document without one
     return f"{PREFIX}{match['head']}{match['summary']} * {match['document']}{end}"
 
 

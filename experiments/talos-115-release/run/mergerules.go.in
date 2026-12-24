@@ -44,12 +44,20 @@ func walk(path string, t reflect.Type, replace bool, open map[reflect.Type]bool,
 		}
 		*out = append(*out, fmt.Sprintf("%s %s%s", path, pointer, how))
 	case reflect.Map:
+		if replace {
+			*out = append(*out, fmt.Sprintf("%s %sreplace map", path, pointer))
+			return
+		}
 		*out = append(*out, fmt.Sprintf("%s %smap", path, pointer))
 		walk(path+".*", t.Elem(), false, open, out)
 	case reflect.Struct:
 		if reflect.PointerTo(t).Implements(reflect.TypeFor[encoding.TextUnmarshaler]()) {
 			// An address or an expression: a scalar in a document, whatever its fields.
 			*out = append(*out, fmt.Sprintf("%s %stext %s", path, pointer, t.Name()))
+			return
+		}
+		if replace {
+			*out = append(*out, fmt.Sprintf("%s %sreplace struct %s", path, pointer, t.Name()))
 			return
 		}
 		if open[t] {
