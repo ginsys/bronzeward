@@ -29,15 +29,17 @@ type heldOperation struct {
 const takeoverKey = "takeover "
 
 // executorState is what the loop keeps between passes: the lapsed owners it has seen, by owner,
-// whether the last read left one of them still to be waited out, with how often this process's own
-// registration had lapsed by then, the retry times of what failed short of a refusal, and the plans
-// a refusal ended.
+// with how often this process's own registration had lapsed by then, the retry times of what failed
+// short of a refusal, and the plans a refusal ended. The database's times date the last read of the
+// registrations, the earliest expiry among the owners that read left still to be waited out (zero:
+// none), and the read after which each takeover last failed.
 type executorState struct {
-	seen    map[string]sighting
-	waiting bool
-	lapses  int64
-	retry   map[string]time.Time
-	ended   map[string]bool
+	seen             map[string]sighting
+	lapses           int64
+	retry            map[string]time.Time
+	ended            map[string]bool
+	read, waitedFrom time.Time
+	failed           map[string]time.Time
 }
 
 // startExecutor registers this process and starts its executor loop, which makes its first pass
@@ -147,13 +149,15 @@ func (a *API) executorPass(ctx context.Context, st *executorState) bool {
 	// A takeover that failed short of a refusal is retried after the lease. Its read of the
 	// registrations may be what failed, so what was seen is discarded and the rest waits for a
 	// fresh sight (§3.4). So that it cannot hold the others back, one that failed goes behind them,
-	// the one that failed longest ago first, and is not tried while an owner is still waited out.
+	// the one that failed longest ago first, and is not tried while an owner is still waited out that
+	// had lapsed when it failed. An owner lapsing later does not hold it, so the wait ends.
 	slices.SortStableFunc(lapsed, func(x, y lapsedOperation) int {
 		return st.retry[takeoverKey+x.id].Compare(st.retry[takeoverKey+y.id])
 	})
 	for _, op := range lapsed {
 		key := takeoverKey + op.id
-		if at, failed := st.retry[key]; failed && (st.waiting || time.Now().Before(at)) {
+		if at, tried := st.retry[key]; tried &&
+			(time.Now().Before(at) || !st.waitedFrom.IsZero() && !st.waitedFrom.After(st.failed[op.id])) {
 			continue
 		}
 		err := a.takeOverLapsed(ctx, op)
@@ -166,6 +170,11 @@ func (a *API) executorPass(ctx context.Context, st *executorState) bool {
 			delete(st.retry, key)
 		case !step(key, err):
 			return false
+		default:
+			if st.failed == nil {
+				st.failed = map[string]time.Time{}
+			}
+			st.failed[op.id] = st.read
 		}
 		st.seen = nil
 		break

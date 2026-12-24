@@ -151,7 +151,7 @@ func (a *API) lapsedOperations(ctx context.Context, st *executorState) ([]lapsed
 	if st.lapses != lapses {
 		seen = nil
 	}
-	st.seen, st.waiting, st.lapses = nil, false, lapses
+	st.seen, st.waitedFrom, st.lapses = nil, time.Time{}, lapses
 	if _, err := a.currentEpoch(ctx); err != nil {
 		return nil, err
 	}
@@ -178,6 +178,7 @@ func (a *API) lapsedOperations(ctx context.Context, st *executorState) ([]lapsed
 		if !live {
 			return nil, nil
 		}
+		st.read = now
 		switch {
 		case !expiry.Valid:
 			due = append(due, op)
@@ -190,8 +191,8 @@ func (a *API) lapsedOperations(ctx context.Context, st *executorState) ([]lapsed
 			if now.Sub(s.at) >= time.Duration(lease.Int64)*time.Microsecond {
 				op.seen = s
 				due = append(due, op)
-			} else {
-				st.waiting = true
+			} else if st.waitedFrom.IsZero() || s.expiry.Before(st.waitedFrom) {
+				st.waitedFrom = s.expiry
 			}
 		}
 	}

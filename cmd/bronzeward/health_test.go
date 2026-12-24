@@ -3,6 +3,7 @@ package main
 // The probes' listener as serve starts it (persistence-api.md §9.5).
 
 import (
+	"database/sql"
 	"io"
 	"net"
 	"net/http"
@@ -64,6 +65,35 @@ func want(t *testing.T, url string, status int) {
 	}
 }
 
+// holdSchemaFloor locks the table the readiness check reads until release is called.
+func holdSchemaFloor(t *testing.T, db *sql.DB) (release func()) {
+	t.Helper()
+	tx, err := db.BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = tx.Rollback() })
+	if _, err := tx.Exec(`LOCK TABLE schema_floor IN ACCESS EXCLUSIVE MODE`); err != nil {
+		t.Fatal(err)
+	}
+	return func() {
+		if err := tx.Rollback(); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+// waitForLock waits until a session of db's database waits for a lock.
+func waitForLock(t *testing.T, db *sql.DB) {
+	t.Helper()
+	waitFor(t, "a waiting query", func() bool {
+		var n int
+		err := db.QueryRow(`SELECT count(*) FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&n)
+		return err == nil && n > 0
+	})
+}
+
 // The database refusing every connection, or holding a schema this binary does not serve, makes the
 // server unready and leaves it alive. The health listener has no route of the API, and the API
 // listener no /readyz.
@@ -119,22 +149,18 @@ func TestServeHealth(t *testing.T) {
 	allow("true")
 	want(t, health+"/readyz", http.StatusNoContent)
 
-	// A query the database holds is given up within the bound, and liveness does not wait for it.
-	tx, err := db.BeginTx(t.Context(), nil)
-	if err != nil {
-		t.Fatal(err)
+	// A query the database holds is given up, and liveness does not wait for it.
+	release := holdSchemaFloor(t, db)
+	held := make(chan int, 1)
+	go func() { held <- answers(http.MethodGet, health+"/readyz") }()
+	waitForLock(t, db)
+	if got := answers(http.MethodGet, health+"/livez"); got != http.StatusNoContent || len(held) != 0 {
+		t.Errorf("/livez while /readyz is held: %d, /readyz answered first: %t", got, len(held) != 0)
 	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.Exec(`LOCK TABLE schema_floor IN ACCESS EXCLUSIVE MODE`); err != nil {
-		t.Fatal(err)
-	}
-	if got := answers(http.MethodGet, health+"/readyz"); got != http.StatusServiceUnavailable {
+	if got := <-held; got != http.StatusServiceUnavailable {
 		t.Errorf("/readyz while the database holds its query: %d", got)
 	}
-	want(t, health+"/livez", http.StatusNoContent)
-	if err := tx.Rollback(); err != nil {
-		t.Fatal(err)
-	}
+	release()
 	want(t, health+"/readyz", http.StatusNoContent)
 
 	// A later release's update raises the floor above this binary (§11 rule 9).
@@ -145,7 +171,7 @@ func TestServeHealth(t *testing.T) {
 
 // From the signal on, while the API server still drains, the server is alive and not ready.
 func TestServeHealthWhileStopping(t *testing.T) {
-	_, dsn, _, _, _ := sweepFixtureDSN(t)
+	db, dsn, _, _, _ := sweepFixtureDSN(t)
 	out, stop, ended := startServe(t, withHealth(t, configFile(t, dsn)))
 	defer func() {
 		stop()
@@ -171,7 +197,16 @@ func TestServeHealthWhileStopping(t *testing.T) {
 		t.Fatal(err)
 	}
 	want(t, "http://"+api+"/livez", http.StatusNoContent) // accepted after it, so it is accepted too
+	// A probe whose database check is under way at the signal answers unready too.
+	release := holdSchemaFloor(t, db)
+	during := make(chan int, 1)
+	go func() { during <- answers(http.MethodGet, health+"/readyz") }()
+	waitForLock(t, db)
 	stop()
+	release()
+	if got := <-during; got != http.StatusServiceUnavailable {
+		t.Errorf("/readyz checking the database at the signal: %d", got)
+	}
 	want(t, health+"/readyz", http.StatusServiceUnavailable)
 	want(t, health+"/livez", http.StatusNoContent)
 }

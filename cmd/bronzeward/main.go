@@ -242,15 +242,16 @@ func serveContext(ctx context.Context, args []string, out io.Writer) error {
 		// Ready once every pod sign-in has succeeded once, while the database answers with a schema this
 		// binary serves, and until serve is told to stop. It closes after the API server has shut down.
 		probes := server.NewHTTP(healthLn.Addr().String(), server.Health(func(probe context.Context) error {
-			if ctx.Err() != nil {
-				return errors.New("the server is stopping")
-			}
 			for _, k := range keep {
 				if k.signIn != nil && !k.signIn.SignedIn() {
 					return errors.New("an identity has not signed in")
 				}
 			}
-			return migrate.Check(probe, db, program.Migrations)
+			err := migrate.Check(probe, db, program.Migrations)
+			if ctx.Err() != nil { // read last: the signal may arrive while the database is asked
+				return errors.New("the server is stopping")
+			}
+			return err
 		}))
 		defer probes.Close()
 		probesErr = make(chan error, 1)
@@ -280,6 +281,12 @@ func serveContext(ctx context.Context, args []string, out io.Writer) error {
 	}
 	if err := <-errc; !errors.Is(err, http.ErrServerClosed) {
 		return errors.Join(failed, err)
+	}
+	if failed == nil {
+		select {
+		case failed = <-probesErr: // the health listener failed at the signal or during the drain
+		default:
+		}
 	}
 	return failed
 }
