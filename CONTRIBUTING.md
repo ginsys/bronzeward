@@ -1,5 +1,32 @@
 # Contributing
 
+## Before you open a pull request
+
+- Pick an issue that is open and that nobody works on. For anything bigger than a small repair, ask in the issue first.
+- Keep one pull request open at a time.
+- With [mise](https://mise.jdx.dev/) installed, run `mise trust` and then `mise run go` (about 10 minutes the first time), or `mise run docs` for a change to documentation only (it needs Python 3.9 or newer with PyYAML 6). Give the result in the pull request. If you cannot run it, say why.
+- Neither needs PostgreSQL, OpenBao or Docker; our checks run the rest.
+- Add one file in `changelog.d/` ([format](changelog.d/README.md)). A check fails without it; we lift the check for a change that needs no entry.
+- By opening a pull request you state that you may give us this work under the project's licence, Apache-2.0 ([LICENSE](LICENSE)).
+
+## Changes written with AI
+
+You may use AI tools. We use them too. We ask three things:
+
+1. Name the tool, and say what you checked yourself.
+2. Make sure that you understand the change. We ask one question about it, and we expect an answer in your own words.
+3. Do not send changes to the build, CI, dependencies, logins or permissions. Open an issue instead. We write such a change ourselves and give you credit for the idea.
+
+We ask the same when a change looks automated and does not say so. If we get no answer in 14 days, we close the pull request. Reply on it when you have time, and we open it again.
+
+## How we review
+
+A maintainer reads every change from outside: first its security, then whether it fits the design, is correct and tested, keeps existing users working, and can be maintained by us. The checks start only after a maintainer allows them. A new push needs a new look. We may ask for changes, or make the repair ourselves with credit to you.
+
+---
+
+The rest of this page is how we work ourselves.
+
 Work from a GitHub issue with an explicit objective, scope, exclusions, deliverables, acceptance criteria and verification method. Accept responsibility before assigning yourself. Refine incomplete work before implementation; an issue's existence is not implementation readiness.
 
 ## Authority
