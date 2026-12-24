@@ -1,0 +1,13 @@
+NAME                             READY   STATUS    RESTARTS   AGE    IP            NODE                 NOMINATED NODE   READINESS GATES
+pod/bronzeward-dcc4c54d5-vqk4x   2/2     Running   0          116s   10.244.1.95   rehearsal-worker-1   <none>           <none>
+
+NAME                                                               URL                                      READY   STATUS                                                                                                                AGE
+ocirepository.source.toolkit.fluxcd.io/bronzeward                  oci://ghcr.io/ginsys/bronzeward/deploy   True    stored artifact for digest 'v0.1.0-alpha.1@sha256:48d962eee6317e470045621b54c2709eafd01ff8114389d44ff67821b4a3645c'   2m11s
+ocirepository.source.toolkit.fluxcd.io/bronzeward-v0.1.0-alpha.1   oci://ghcr.io/ginsys/bronzeward/deploy   True    stored artifact for digest 'v0.1.0-alpha.1@sha256:48d962eee6317e470045621b54c2709eafd01ff8114389d44ff67821b4a3645c'   2m1s
+
+NAME                                                           AGE     READY   STATUS
+kustomization.kustomize.toolkit.fluxcd.io/bronzeward-app       2m1s    True    Applied revision: v0.1.0-alpha.1@sha256:48d962eee6317e470045621b54c2709eafd01ff8114389d44ff67821b4a3645c
+kustomization.kustomize.toolkit.fluxcd.io/bronzeward-install   2m11s   True    Applied revision: v0.1.0-alpha.1@sha256:48d962eee6317e470045621b54c2709eafd01ff8114389d44ff67821b4a3645c
+
+NAME                                            AGE    READY   STATUS
+resourceset.fluxcd.controlplane.io/bronzeward   2m2s   True    Reconciliation finished in 2m0s

@@ -9393,9 +9393,10 @@ design and evidence do not settle the question. Each is marked in place as
 
 62. **The old role names are refused in the deployment configuration, with no
     alias** (§10.3.4; the lead's decision, 30 November 2026, 11:23 CET,
-    reversible by the owner). The refusal loosens nothing, and before the first
-    release every deployment is rebuilt anyway. Reading `recovery-admin` as
-    `admin` would give that group approval without anyone editing anything.
+    reversible by the owner). The refusal loosens nothing, and it was made when
+    there was no release: no released build accepted the old names. Reading
+    `recovery-admin` as `admin` would give that group
+    approval without anyone editing anything.
     Alternatives: read both names for a period; rename silently.
 
 63. **For a person, reading whether a cluster's key is held needs `warden`**,

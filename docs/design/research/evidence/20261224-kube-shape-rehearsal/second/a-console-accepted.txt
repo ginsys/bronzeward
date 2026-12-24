@@ -1,0 +1,41 @@
+No cluster yet. Connect a cluster with its talosconfig.
+
+Skip to the page
+Bronzeward
+
+Signed in as h-recovery synthetic. Roles: viewer, author, publisher, warden, admin.
+
+Sign out
+
+WORK
+
+Clusters
+Machines
+Drafts and releases
+Plans
+Approve plans
+
+CONFIGURATION
+
+Fragments and profiles
+
+RECORDS
+
+Operations
+Dependencies
+Audit
+Deleted clusters
+Grants
+Recovery
+Clusters
+Enter a cluster by hand
+Connect a cluster
+
+A cluster is a Talos cluster Bronzeward records.
+
+What is this page?
+Clusters
+
+No cluster yet. Connect a cluster with its talosconfig.
+
+Client v0.1.0-alpha.1. Server v0.1.0-alpha.1, API revision 50

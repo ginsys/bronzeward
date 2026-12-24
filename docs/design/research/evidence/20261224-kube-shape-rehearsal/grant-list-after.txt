@@ -1,0 +1,2 @@
+STATE   ROLE   PERSON                                            SCOPE                   REASON                  GRANT
+Active  admin  405406881998176356 at https://idp.rehearsal.test:8443  the whole installation  rehearsal: first admin  grt_lq6juhity6ucuiwayngmnakfc4

@@ -1,0 +1,10 @@
+Client:
+Talos v1.14.7
+generating PKI and tokens
+Created OUT/controlplane.yaml
+Created OUT/worker.yaml
+Created OUT/talosconfig
+3 errors occurred:
+	* cluster network config is already set in the v1alpha1 config (.machine.cluster.network). Please remove it and use only the new KubeNetworkConfig document to avoid conflicts
+	* cluster proxy config in v1alpha1 config (.machine.cluster.proxy) can't be used with KubeProxyConfig document, please remove it to avoid conflicts
+	* cluster network config in v1alpha1 config (.machine.cluster.network) can't be used with KubeFlannelCNIConfig document, please remove it to avoid conflicts

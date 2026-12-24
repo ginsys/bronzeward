@@ -1,0 +1,7 @@
+{
+  "audience": "405406875723497572",
+  "cliClientId": "405406876394651748",
+  "issuer": "https://idp.rehearsal.test:8443",
+  "scopes": "urn:zitadel:iam:org:project:id:405406875723497572:aud",
+  "webClientId": "405406877099294820"
+}

@@ -1,0 +1,50 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata: {name: bronzeward, namespace: bronzeward}
+spec:
+  interval: 10m
+  url: oci://ghcr.io/ginsys/bronzeward/deploy
+  ref: {tag: v0.1.0-alpha.1}
+  verify:
+    provider: cosign
+    matchOIDCIdentity:
+      - issuer: '^https://token\.actions\.githubusercontent\.com$'
+        subject: '^https://github\.com/ginsys/bronzeward/\.github/workflows/release\.yml@refs/heads/main$'
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata: {name: bronzeward-install, namespace: bronzeward}
+spec:
+  interval: 10m
+  sourceRef: {kind: OCIRepository, name: bronzeward}
+  path: ./install
+  prune: true
+  targetNamespace: bronzeward
+  serviceAccountName: bronzeward-reconciler
+---
+apiVersion: fluxcd.controlplane.io/v1
+kind: ResourceSetInputProvider
+metadata: {name: bronzeward, namespace: bronzeward}
+spec:
+  type: Static
+  defaultValues:
+    hostname: bronzeward.rehearsal.test
+    internalTLSSecret: bronzeward-internal-tls
+    caBundleSecret: bronzeward-ca-bundle
+    database:
+      host: pg-rw.db.svc
+      passwordSecret: bronzeward-database
+    secretStore:
+      address: https://openbao.rehearsal.test:8200
+    oidc:
+      issuer: https://idp.rehearsal.test:8443
+      audience: "405406875723497572"
+      cliClientId: "405406876394651748"
+      webClientId: "405406877099294820"
+      scopes: urn:zitadel:iam:org:project:id:405406875723497572:aud
+    roles:
+      viewer:    [{group: bw-viewers,    installation: true}]
+      author:    [{group: bw-authors,    installation: true}]
+      publisher: [{group: bw-publishers, installation: true}]
+      warden:    [{group: bw-approvers,  installation: true}]
+      admin:     [{group: bw-recovery,   installation: true}]

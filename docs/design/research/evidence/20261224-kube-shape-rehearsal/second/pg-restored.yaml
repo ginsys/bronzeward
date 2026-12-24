@@ -1,0 +1,19 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata: {name: pg, namespace: db}
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:17.12-system-bookworm@sha256:dec0122a759c4b9d3d11d96e8ad6cb11f17e8d81ae2f303d82d4badd23c4277e
+  storage: {size: 2Gi}
+  bootstrap:
+    recovery:
+      source: origin
+      database: bronzeward
+      owner: bronzeward
+      secret: {name: pg-app}
+      recoveryTarget: {targetTime: "2026-12-24T19:41:35Z"}
+  externalClusters:
+    - name: origin
+      plugin:
+        name: barman-cloud.cloudnative-pg.io
+        parameters: {barmanObjectName: bronzeward-backup, serverName: pg}

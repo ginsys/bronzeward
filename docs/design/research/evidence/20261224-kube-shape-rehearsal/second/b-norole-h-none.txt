@@ -1,0 +1,2 @@
+bronzewardctl: lab (https://bronzeward.rehearsal.test): GET /api/v1/server answered 403 No qualifying role (forbidden): no role of this credential qualifies (instance req_nciw5eyzbmppdd37yiydcdrtsm)
+Needs one of the roles [viewer author publisher warden admin]. You are signed in as 405411554738045028.

@@ -6,9 +6,9 @@ provider of the fixtures now runs `v4.20.6`, pinned by digest as `ZITADEL_IMAGE`
 [`fixtures/versions.env`](../../../fixtures/versions.env), because upstream fixed security flaws
 in its login page after `v4.19.5`. The
 [live checks](../../design/research/20261022-zitadel-test-idp.md#outcomes) of `v4.19.5` are the
-evidence for every behaviour below. [The record of the move to `v4.20.6`](../../design/research/20261128-zitadel-pin-v4-20-6.md)
-says which of them were repeated there. Another release, or another provider, needs those checks
-repeated. This page sets no credential policy: the lifetimes are yours to choose, within the limits
+evidence for every behaviour below, except where a sentence names another release.
+[The record of the move to `v4.20.6`](../../design/research/20261128-zitadel-pin-v4-20-6.md) says which of them
+were repeated there. Another release, or another provider, needs those checks repeated. This page sets no credential policy: the lifetimes are yours to choose, within the limits
 stated.
 
 Host names are synthetic: the site is `https://bronzeward.example.com` and the issuer
@@ -21,8 +21,9 @@ From [client contracts §9.1](../../spec/client-contracts.md#91-identity-provide
 
 - JWT access tokens whose `aud` holds the server's `auth.oidc.audience`. They also need a `jti`,
   and a lifetime no longer than `auth.oidc.maxTokenLifetime` (15 minutes by default).
-- A `groups` claim that is an array of strings. The server refuses a token whose groups claim is
-  anything else.
+- Where roles come from groups, a `groups` claim that is an array of strings. A token without the
+  claim, or with `null` there, gets roles from grants only. The server refuses a token with any other
+  groups claim.
 - Two public clients, one for the CLI and one for the web interface, each with the
   authorization-code grant, PKCE `S256` and no client secret. The CLI client also has the
   device-authorization grant (decision D4 (a)).
@@ -40,9 +41,11 @@ with ([`fixtures/dev-idp`](../../../fixtures/dev-idp)):
 ```
 
 - `accessTokenLifetime` must not exceed `auth.oidc.maxTokenLifetime` (in the install package,
-  `oidc.maxTokenLifetime`). With a longer one the server refuses every sign-in, and both clients say
-  so at the first one, with the two values. It also bounds how long the server accepts a token after
-  sign-out (see the consequences below).
+  `oidc.maxTokenLifetime`), which is 15 minutes by default; Zitadel's own default is 12 hours. With a
+  longer one the server refuses every sign-in, and both clients say so at the first one, with the two
+  values; signing in again does not help. Shorten this one or raise the maximum: a longer limit accepts
+  longer-lived tokens, and a copied token works until it expires, plus 60 s of leeway. This lifetime
+  also bounds how long the server accepts a token after sign-out (see the consequences below).
 - `refreshTokenExpiration` is the absolute limit on renewal, however active the session is. Keep it
   short. It is the only bound on a copied refresh token (consequence 1). #281 saw it enforced: at
   600 s, renewal every 60 s worked to t+550 s and was refused from t+610 s.
@@ -87,7 +90,7 @@ redirect. Zitadel returns each application's client ID.
 ## 4. The groups claim
 
 Zitadel's own role claim is an object, and no scope adds a groups array, so a token from it alone
-is refused. An Actions v2 **target** adds the claim:
+gives no role. An Actions v2 **target** adds the claim:
 
 1. Run a small HTTP service that answers Zitadel's `preaccesstoken` call. It reads
    `user_grants[]` (each with `project_id` and `roles`; absent for a user with no grant), and
@@ -100,6 +103,9 @@ is refused. An Actions v2 **target** adds the claim:
    Keep the signing key that Zitadel returns.
 3. Bind it to the function (`PUT /v2/actions/executions`, condition
    `{"function":{"name":"preaccesstoken"}}`).
+
+Without a groups action people sign in with no role and get roles by grants; the first admin is made
+with [`grant-admin`](../README.md#identities-and-roles).
 
 ### The name a person shows under
 
@@ -132,16 +138,17 @@ auth:
  "scopes": "urn:zitadel:iam:org:project:id:<project ID>:aud"}
 ```
 
-Zitadel puts the project ID into `aud` only when the client asks for that scope. Without it, the
-server refuses every token.
+Ask for it: a token without the server's audience is refused. In our test with Zitadel v4.21.0, a
+client application in the same project got the project ID without it; do not rely on that
+([record](../../design/research/20261224-kube-shape-rehearsal.md#sign-in-and-tokens)).
 
-`bronzewardctl context add --from` does not import `scopes` yet, and the CLI's own sign-in is still
-being implemented ([ginsys/bronzeward#254](https://github.com/ginsys/bronzeward/issues/254)). Until
-both land, add a CLI context by hand:
+`bronzewardctl context add --from` reads these scopes from the file. To add a context by hand, give the
+whole list: `--scopes` replaces it, and Zitadel issues no refresh token without `offline_access`.
 
 ```sh
 bronzewardctl context add prod --server https://bronzeward.example.com --issuer https://idp.example.com \
-  --client-id "<CLI client ID>" --audience "<project ID>" --scopes "urn:zitadel:iam:org:project:id:<project ID>:aud"
+  --client-id "<CLI client ID>" --audience "<project ID>" \
+  --scopes "openid,offline_access,urn:zitadel:iam:org:project:id:<project ID>:aud"
 ```
 
 ## Consequences of Zitadel's behaviour
@@ -159,7 +166,7 @@ Each line is a #281 observation, with what it means for a deployment.
    origins.
 3. **Sign-out does not reach the server at once** (check 11). Revocation and end-session end
    Zitadel's session. The server verifies tokens locally, though, so it accepts an access token
-   until its `exp` plus 60 s of leeway (`internal/auth/auth.go:95`): up to 6 minutes with 300 s
+   until its `exp` plus 60 s of leeway (`internal/auth/auth.go:170`): up to 6 minutes with 300 s
    tokens. To lock a person out at once, an `admin` revokes the identity in Bronzeward
    ([persistence and API §10.4](../../spec/persistence-api.md#104-revocation)). List the subject in
    `auth.deniedSubjects` before that, so a database restore cannot undo it.

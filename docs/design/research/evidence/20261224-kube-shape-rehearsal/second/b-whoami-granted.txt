@@ -1,0 +1,7 @@
+Context                          lab (https://bronzeward.rehearsal.test)
+Identity                         none  human
+Principal                        idn_6k7mg5bam4cceoife6yqakwzsi
+Roles                            viewer
+Epoch                            ep_wzfnrlxdc5iribadggh347uitm  recovery mode: off
+Expires                          2026-12-25 07:28:57 UTC
+Token (bronzewardctl's reading)  subject 405411554738045028, issuer https://idp.rehearsal.test:8443, expires 2026-12-25 07:28:57 UTC
