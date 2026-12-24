@@ -1,0 +1,45 @@
+base.v1.14.9 accepted
+control-clean.v1.14.9 accepted
+control-clean.v1.15.0 accepted
+tight-apiserver-token-webhook-arg.v1.14.9 accepted
+tight-apiserver-token-webhook-arg.v1.15.0 refused (exit 1): 1 error occurred: * KubeAPIServerConfig: kube-apiserver extra argument "authentication-token-webhook-config-file" is not allowed: use KubeAuthenticationWebhookConfig
+tight-authorizer-kubeconfigfile.v1.14.9 accepted
+tight-authorizer-kubeconfigfile.v1.15.0 refused (exit 1): 1 error occurred: * KubeAuthorizerConfig/hook: authorizer webhook connectionInfo type KubeConfigFile is not supported, as kube-apiserver can't access host files: use kubeconfig instead
+tight-authorizer-name.v1.14.9 accepted
+tight-authorizer-name.v1.15.0 refused (exit 1): 1 error occurred: * KubeAuthorizerConfig/Bad_Name: authorizer name is invalid: domain doesn't match required format: "Bad_Name"
+tight-authorizer-no-connection.v1.14.9 accepted
+tight-authorizer-no-connection.v1.15.0 refused (exit 1): 1 error occurred: * KubeAuthorizerConfig/hook: authorizer kubeconfig is required for Webhook authorizer type
+tight-bgp-holdtime.v1.14.9 accepted
+tight-bgp-holdtime.v1.15.0 refused (exit 1): 1 error occurred: * BGPInstanceConfig/fabric: neighbor[0]: holdTime must be whole seconds between 3 and 65535 seconds
+tight-container-depends-twice.v1.14.9 accepted
+tight-container-depends-twice.v1.15.0 refused (exit 1): WARNING: container "web": image "docker.io/library/nginx:1.27" is not digest-pinned, the running image may change on restart WARNING: container "side": image "docker.io/library/nginx:1.27" is not digest-pinned, the running image may change on restart WARNING: container "side": dependsOn is deprecated, use lifecycle.dependsOn instead 1 error occurred: * ContainerConfig/side: dependsOn.containers lists "web" more than once
+tight-container-volume-undeclared.v1.14.9 accepted
+tight-container-volume-undeclared.v1.15.0 refused (exit 1): WARNING: container "web": image "docker.io/library/nginx:1.27" is not digest-pinned, the running image may change on restart 1 error occurred: * container "web": mounts[0]: no UserVolumeConfig, ExistingVolumeConfig, ExternalVolumeConfig or InlineDataVolumeConfig declares volume "nowhere"
+tight-kubelet-reserved-root.v1.14.9 accepted
+tight-kubelet-reserved-root.v1.15.0 refused (exit 1): 1 error occurred: * kubelet enforces the "systemReserved.memory" reservation on the Talos-managed cgroup "/taloscontainers" through "enforceNodeAllocatable" "system-reserved": use "system-reserved-compressible" or a cgroup outside the Talos-managed workload roots
+tight-service-mount-nested.v1.14.9 accepted
+tight-service-mount-nested.v1.15.0 refused (exit 1): 1 error occurred: * ExtensionServiceConfig/demo: extension mount path "/etc/a/b" is under "/etc/a" for extension "demo"
+tight-service-mount-relative.v1.14.9 accepted
+tight-service-mount-relative.v1.15.0 refused (exit 1): 1 error occurred: * ExtensionServiceConfig/demo: extension mount path "etc/x" is invalid for extension "demo"
+tight-service-name.v1.14.9 accepted
+tight-service-name.v1.15.0 refused (exit 1): 1 error occurred: * ExtensionServiceConfig/bad name!: name "bad name!" is invalid
+tight-volume-name-twice.v1.14.9 accepted
+tight-volume-name-twice.v1.15.0 refused (exit 1): conflicting documents: UserVolumeConfig/data and ExternalVolumeConfig/data
+tight-volume-percentage-nan.v1.14.9 accepted
+tight-volume-percentage-nan.v1.15.0 refused (exit 1): error decoding document v1alpha1/UserVolumeConfig/data (line 282): error decoding UserVolumeConfig to *block.UserVolumeConfigV1Alpha1: yaml: construct errors: line 290: percentage must be between 0 and 100, got NaN
+wide-container-uid.v1.14.9 refused (exit 1): error decoding document v1alpha1/ContainerConfig/web (line 282): error decoding ContainerConfig to *container.ContainerConfigV1Alpha1: yaml: construct errors: line 287: cannot construct !!int `3000000000` into int32
+wide-container-uid.v1.15.0 accepted
+wide-external-nfs.v1.14.9 refused (exit 1): error decoding document v1alpha1/ExternalVolumeConfig/share (line 282): error decoding ExternalVolumeConfig to *block.ExternalVolumeConfigV1Alpha1: yaml: construct errors: line 285: nfs does not belong to FilesystemType values
+wide-external-nfs.v1.15.0 accepted
+wide-grow.v1.14.9 refused (exit 1): 1 error occurred: * UserVolumeConfig/data: min size, max size and grow are not supported
+wide-grow.v1.15.0 accepted
+wide-selector-boot-disk.v1.14.9 refused (exit 1): 1 error occurred: * ExistingVolumeConfig/data: volume selector is invalid: ERROR: <input>:1:1: undeclared reference to 'boot_disk' (in container '') | boot_disk.orValue(false) | ^ ERROR: <input>:1:18: undeclared reference to 'orValue' (in container '') | boot_disk.orValue(false) | .................^
+wide-selector-boot-disk.v1.15.0 accepted
+wide-selector-device-mapper.v1.14.9 refused (exit 1): 1 error occurred: * ExistingVolumeConfig/data: volume selector is invalid: ERROR: <input>:1:5: undefined field 'device_mapper_name' | disk.device_mapper_name == 'x' | ....^
+wide-selector-device-mapper.v1.15.0 accepted
+wide-selector-link-vxlan.v1.14.9 refused (exit 1): 1 error occurred: * LinkAliasConfig/net0: link selector is invalid: ERROR: <input>:1:4: undefined field 'vxlan' | has(link.vxlan) | ...^
+wide-selector-link-vxlan.v1.15.0 accepted
+wide-selector-system-disk.v1.14.9 refused (exit 1): 1 error occurred: * ExistingVolumeConfig/data: volume selector is invalid: ERROR: <input>:1:1: undeclared reference to 'system_disk' (in container '') | system_disk | ^
+wide-selector-system-disk.v1.15.0 accepted
+wide-tmpfs.v1.14.9 refused (exit 1): 1 error occurred: * UserVolumeConfig/cache: unsupported volume type "tmpfs"
+wide-tmpfs.v1.15.0 accepted

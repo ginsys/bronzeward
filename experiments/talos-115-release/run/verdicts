@@ -1,0 +1,132 @@
+#!/usr/bin/env bash
+# Usage: run/verdicts <talosctl directory> <new work directory on disk, outside the checkout> offline|live
+# The verdict on each document set of inputs/, added to a v1.14 control plane's configuration:
+#   offline  `talosctl validate --mode metal` of v1.14.9 and of v1.15.0, each the library of its
+#            own version
+#   live     a no-reboot dry run by a v1.14.9 node in the host's Docker (cluster bw-w252-t114,
+#            destroyed at the end). A dry run says what the node accepts, not that it works.
+# The talosctl directory holds talosctl-v1.14.9 and talosctl-v1.15.0, checked against versions.env.
+# The live mode writes only dry runs, and only to the node of the cluster it created; the
+# operator's ~/.talos/config and ~/.kube/config must hash the same before and after. Node
+# configurations hold that cluster's keys and stay in the work directory, mode 600.
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")/.." && pwd)
+# shellcheck source=/dev/null
+. "$here/versions.env"
+[ $# -eq 3 ] || { echo "usage: $0 <talosctl directory> <new work directory> offline|live" >&2; exit 2; }
+tools=$(cd "$1" && pwd)
+mkdir -- "$2"
+work=$(cd -- "$2" && pwd)
+mode=$3
+umask 077
+export KUBECONFIG=$work/kubeconfig TALOSCONFIG=$work/talosconfig
+old=$tools/talosctl-v1.14.9 new=$tools/talosctl-v1.15.0
+for v in v1.14.9 v1.15.0; do
+	var=TALOSCTL_SHA256_${v//[.-]/_}
+	[ "$(sha256sum "$tools/talosctl-$v" | cut -d' ' -f1)" = "${!var}" ] ||
+		{ echo "talosctl $v is not the pinned binary" >&2; exit 1; }
+done
+
+# why <log>: the lines that name a refusal, cut before any configuration diff, long tokens masked.
+why() {
+	sed '/[Cc]onfig diff:/,$d' "$1" | grep -v -E '^\s*$' |
+		sed -E 's/[A-Za-z0-9+\/=]{40,}/<long>/g' | tr '\n\t' '  ' | tr -s ' ' | sed 's/ $//' | cut -c1-500
+}
+
+# verdict <name> <command...>: one line, accepted or refused with the reason.
+verdict() {
+	local name=$1 rc=0
+	shift
+	timeout 90 "$@" >"$work/$name.log" 2>&1 || rc=$?
+	if [ "$rc" -eq 0 ]; then
+		echo "$name accepted"
+	else
+		echo "$name refused (exit $rc): $(why "$work/$name.log")"
+	fi
+}
+
+# every <base configuration> <function>: patch each input onto it and call the function.
+every() {
+	local input name
+	for input in "$here"/inputs/*.yaml; do
+		name=${input##*/}
+		name=${name%.yaml}
+		# v1.14.9 cannot write a document it cannot decode (a new enum value): v1.15.0 writes it
+		# then, and both still judge the file.
+		if ! "$old" machineconfig patch "$1" --patch "@$input" --output "$work/$name.yaml" >"$work/$name.patch" 2>&1 &&
+			! "$new" machineconfig patch "$1" --patch "@$input" --output "$work/$name.yaml" >"$work/$name.patch" 2>&1; then
+			echo "$name patch-failed: $(why "$work/$name.patch")"
+			continue
+		fi
+		"$2" "$name" "$work/$name.yaml"
+	done
+}
+
+offline() {
+	verdict "$1.v1.14.9" "$old" validate --mode metal --config "$2"
+	verdict "$1.v1.15.0" "$new" validate --mode metal --config "$2"
+}
+
+case $mode in
+offline)
+	"$old" gen config bw-w252-ref https://10.57.0.2:6443 --talos-version v1.14 \
+		--kubernetes-version "$KUBERNETES_VERSION" --output "$work/gen" >"$work/gen.log" 2>&1
+	verdict base.v1.14.9 "$old" validate --mode metal --config "$work/gen/controlplane.yaml"
+	every "$work/gen/controlplane.yaml" offline
+	;;
+live)
+	cluster=bw-w252-t114 subnet=10.57.0.0/24 img=$TALOS_IMAGE_v1_14_9
+	things() {
+		docker ps --all --quiet --filter "name=^$cluster-"
+		docker network ls --quiet --filter "name=^$cluster\$"
+	}
+	hashes() {
+		local f
+		for f in "$HOME/.talos/config" "$HOME/.kube/config"; do
+			if [ -e "$f" ]; then sha256sum -- "$f"; else printf 'absent  %s\n' "$f"; fi
+		done
+	}
+	[ -z "$(things)" ] || { echo "something named $cluster exists; nothing was created" >&2; exit 1; }
+	hashes >"$work/home-before"
+	pulled=
+	finish() {
+		local rc=$?
+		trap - EXIT INT TERM
+		"$old" cluster destroy --name "$cluster" --state "$work/state" >"$work/destroy.log" 2>&1 || rc=1
+		[ -z "$(things)" ] || { echo "DESTROY INCOMPLETE for $cluster"; rc=1; }
+		[ -z "$pulled" ] || docker image rm "$img" >/dev/null || echo "image not removed: $img"
+		if hashes | cmp -s - "$work/home-before"; then
+			echo "operator talosconfig and kubeconfig unchanged"
+		else
+			echo "OPERATOR CONFIG CHANGED"
+			rc=1
+		fi
+		echo "end rc=$rc"
+		exit "$rc"
+	}
+	if ! docker image inspect "$img" >/dev/null 2>&1; then
+		docker pull --quiet "$img" >/dev/null
+		pulled=1
+	fi
+	trap finish EXIT
+	trap 'exit 143' INT TERM
+	timeout 900 "$old" cluster create docker --name "$cluster" --state "$work/state" --image "$img" \
+		--kubernetes-version "$KUBERNETES_VERSION" --subnet "$subnet" --workers 0 --host-ip 127.0.0.1 \
+		--talosconfig-destination "$TALOSCONFIG" >"$work/create.log" 2>&1
+	node=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$cluster-controlplane-1")
+	case $node in 10.57.0.*) ;; *) echo "unexpected node address $node" >&2; exit 1 ;; esac
+	node_ctl=("$old" --talosconfig "$TALOSCONFIG" --endpoints "$node" --nodes "$node")
+	"${node_ctl[@]}" read /system/state/config.yaml >"$work/node.yaml"
+	[ -s "$work/node.yaml" ]
+	dry() { verdict "$1.node-v1.14.9" "${node_ctl[@]}" apply-config --mode no-reboot --dry-run --file "$2"; }
+	dry base "$work/node.yaml"
+	every "$work/node.yaml" dry
+	"${node_ctl[@]}" read /system/state/config.yaml | cmp -s - "$work/node.yaml" &&
+		echo "the node's configuration is unchanged by the dry runs" || echo "THE NODE CHANGED"
+	;;
+*)
+	echo "unknown mode $mode" >&2
+	exit 2
+	;;
+esac

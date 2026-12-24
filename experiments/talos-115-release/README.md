@@ -19,8 +19,20 @@ Every command works from a clone that holds commit `5ab1fd31551ad086b54d3161b07b
 | `run/live <talosctl dir> <new work dir> l14\|l15...` | the live runs: disposable Talos clusters in the host's Docker (read the header first: what it sends, writes and removes) |
 | `run/new-in-115.py <v1.14 decode data> <v1.15 decode data>` | the document kinds and keys v1.15 adds |
 | `run/enums.py <v1.14 module dir> <v1.15 module dir>` | the values the configuration schema and the value name lists add |
+| `inputs/` | one synthetic document each, added to a v1.14 control plane's configuration: `tight-*` v1.15.0 refuses, `wide-*` v1.15.0 alone accepts, and a clean control |
+| `run/verdicts <talosctl dir> <new work dir> offline\|live` | each input judged by `talosctl validate` of both versions, or by a dry run on a disposable v1.14.9 cluster in the host's Docker (read the header first) |
+| `run/validators <empty work dir>` | the functions behind the configuration checks that differ between the two modules |
+| `run/classify.py <list>` | a class and a reason, read by hand, for each entry of that list; fails on an entry no rule matches |
+| `run/copy-validator <new work dir> <verdicts offline work dir>` | the v1.14.9 validator copied beside v1.15.0 in one program, from `copy/`, and its verdicts on the composed inputs |
+| `run/refusal-shapes.py <log>...` | the first words of each refusal a node gave, up to the document kind |
 | `versions.env` | the live runs' pins |
-| `evidence/` | `probe.txt` (`run/probe`), the module lists of builds A and B14, the web console's secret fields under both contracts, the live runs' logs, and `tests-b14.txt`, the failed tests of the cluster jobs |
+| `evidence/` | the outputs of the runs above (`probe.txt`, `validators.txt`, `copy-validator.txt`, `verdicts-*.txt`, `refusal-shapes.txt`, the live runs' `live.txt`), `tests-b14.txt` (the failed tests of the cluster jobs), and two files no script here writes, below |
+
+`evidence/modules-a.txt` and `modules-b14.txt` are `go list -m all` in the trees of builds A and
+B14. `evidence/web-secret-fields.txt` is made in a B15 tree: the v1.15.0 module's
+`config/schemas/config.schema.json` is copied to `web/src/talos-schema/v1.15.json`,
+`go run ./internal/compile/secretgen/websecretfields web/src/talos-schema web/src/talos-secret-fields`
+is run, and the two contracts' files are compared.
 
 The patches carry no context lines, so they apply to the base commit named above only, and only with
 `git apply --unidiff-zero`, which `run/build` does.

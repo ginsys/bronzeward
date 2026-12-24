@@ -2856,8 +2856,9 @@ The choice is packaging, not compatibility (E3 §8). On packaging:
   (E3 §6.2). `secrets.Bundle.Validate` changed signature in v1.14, and E3 read
   a second contract minor as a shim and a second binary in either
   implementation (E3 §6.2, §8), with the plaintext boundary back between the
-  builds. The measurements on Talos v1.15.0 replace that: one build with the
-  newest supported library serves every supported contract **(choice §16.54)**.
+  builds. After the measurements on Talos v1.15.0, one build with the newest
+  supported library serves every supported contract, at the cost that choice
+  records **(choice §16.54)**.
 
 **Condition on the selection.** SR's and SP's parity and provenance results were
 measured through `talosctl machineconfig patch`. Composition through the
@@ -2924,8 +2925,8 @@ outcomes through both implementations (E3 §4.3); the choice belongs to
   minor. A kubelet image the configuration does not set takes the machinery's
   default Kubernetes version, which follows the library: under a newer library
   it can lie outside the window of a v1.14 contract, and publication then
-  refuses. That fails closed, and the library bump decides how defaults are
-  pinned.
+  refuses. That fails closed, and the library bump gives each contract its own
+  default **(choice §16.54)**.
 - **Record the contract, not only the renderer.** The release records the
   target contract, the machinery module version and its checksum, the Kubernetes
   version and the validation mode. A renderer version alone does not say whether
@@ -3642,8 +3643,8 @@ in place as
     schema, which is not what its decoder reads (the v1.14.7 schema lists
     four fields of the v1alpha1 cluster section, where the type has many
     more, and omits a registered kind); one renderer per contract minor,
-    which needs two versions of one Go module in the server (measured on the
-    v1.15.0 release by choice §16.54).
+    which needs two versions of one Go module in the server (taken up again on
+    the v1.15.0 release by choice §16.54).
 34. **The machinery version and checksum come from the build** (§10.2):
     the module's version and go.sum `h1:` checksum as the server binary's build
     information records them. A build that records neither, or holds a replaced
@@ -3964,19 +3965,33 @@ in place as
 54. **One renderer serves every supported contract** (§10.1, §10.2): the build
     holds the newest supported minor's library and is told the cluster's
     contract. Measured for v1.14 under the v1.15.0 library
-    ([report](../design/research/20261224-talos-115-release.md)): the same
-    content for the same input, and live v1.14.9 and v1.15.0 nodes take what
-    it renders, with two gaps to close inside that build before or with the
-    library move. A v1.14 node refuses `volumeType: tmpfs`, which the newer
-    library accepts: a table of allowed values per contract, generated from
-    that minor's module, goes into the same change as the move and never after
-    it. The newer library's default Kubernetes version is outside v1.14's
-    window: each contract holds its own default. Not chosen: a renderer per
-    minor, which needs two binaries with secret values passing between them,
-    and nothing measured asks for it; a hand-written check for the one value
-    found, which gives no sign of the next minor's. Each new minor is measured
-    again before the library moves, and a difference that no contract option,
-    generated data or content comparison closes reopens this choice.
+    ([report](../design/research/20261224-talos-115-release.md)).
+    The criterion, fixed before the first result, asked for a renderer per
+    minor if, among other things, the newer library accepts for v1.14 what a
+    node refuses and no generated table expresses it, or refuses for v1.14 what
+    the older library and a node accept, and neither can be closed inside one
+    build. **Both are met.** It accepts `provisioning.grow` on a whole-disk user
+    volume, selector fields v1.14 does not have and a container ID above
+    2147483647; it refuses 13 inputs that a v1.14.9 node accepts in a dry run.
+    One renderer is kept against them: a renderer per minor brings the
+    plaintext boundary back between two programs, and a miss leaves the machine
+    as it was, because v1.14.9 refuses before it applies anything.
+    The cost: a v1.14 cluster whose configuration holds one of the 13 inputs
+    can publish nothing for that machine until the input is repaired, and the
+    widened inputs fail at the apply, not at publication.
+    Inside the one build, and in the same change as the library move: a table of
+    values per contract, generated from the published schemas, refuses what a
+    newer minor adds (`volumeType: tmpfs`), and each contract holds its own
+    default Kubernetes version, which is used instead of the library's where no
+    kubelet image is set. The move also lets an installation check every
+    onboarded configuration against the new library beforehand, names the
+    document and rule in a refusal, and lists the refused inputs in its release
+    notes. Not chosen: a renderer per minor, as above; the older validator
+    copied into the same program, which adds 54 packages and 7.7 MB and still
+    misses new selector fields; a hand-written list of refusals, which gives no
+    sign of the next minor's. Each new minor is measured again before the
+    library moves, and a difference in the content a machine is given, or one a
+    node does not refuse before applying it, reopens this choice.
 
 ## 17. Traceability
 

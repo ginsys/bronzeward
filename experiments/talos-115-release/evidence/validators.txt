@@ -1,0 +1,281 @@
+entries=280 refused=33 accepted=8 new=118 same=121
+accepted added-method config/types/block/user_volume_config.go config/types/block.(UserVolumeConfigV1Alpha1).validateTmpfs | wide-tmpfs
+accepted added-method config/types/block/user_volume_config.go config/types/block.(UserVolumeConfigV1Alpha1).validateTmpfsSize | wide-tmpfs
+accepted changed cel/celenv/celenv.go cel/celenv.VolumeLocator | wide-selector-system-disk, wide-selector-boot-disk
+accepted changed config/types/block/external_volume_config.go config/types/block.(ExternalVolumeConfigV1Alpha1).Validate | wide-external-nfs
+accepted changed config/types/block/user_volume_config.go config/types/block.(UserVolumeConfigV1Alpha1).Mount | wide-tmpfs
+accepted changed config/types/block/user_volume_config.go config/types/block.(UserVolumeConfigV1Alpha1).Validate | wide-tmpfs
+accepted changed config/types/block/volume_config.go config/types/block.(ProvisioningSpec).Validate | wide-grow
+accepted changed config/types/container/runas.go config/types/container.(ContainerRunAs).Validate | user and group IDs become unsigned: wide-container-uid
+new      added-function config/config/cpu_partition.go config/config.CPUPartitionRoots | needs a CPU partition or scaling document
+new      added-function config/config/volume.go config/config.ResolveBackingVolume | virtual machine, content library and storage pool documents
+new      added-function config/config/workload_resource.go config/config.DefaultMemoryReserved | needs a WorkloadResourceConfig document
+new      added-function config/config/workload_resource.go config/config.ResolveMemoryReserved | needs a WorkloadResourceConfig document
+new      added-function config/container/container_device.go config/container.validateContainerRawVolumeDevices | container devices
+new      added-function config/container/container_seccomp.go config/container.validateContainerSeccompProfiles | seccomp profile document
+new      added-function config/container/container_volume.go config/container.validateInlineDataVolumeMount | inline data volume
+new      added-function config/container/content_library.go config/container.validateContentLibraryBackingVolumes | virtual machine, content library and storage pool documents
+new      added-function config/container/validate.go config/container.CheckCPUPartitionOnline | needs a CPU partition or scaling document
+new      added-function config/container/validate.go config/container.ProjectCPUPartition | needs a CPU partition or scaling document
+new      added-function config/container/validate.go config/container.validateCPUPartitionOnline | needs a CPU partition or scaling document
+new      added-function config/container/validate.go config/container.workloadMemoryLimitWarnings | needs a WorkloadResourceConfig document
+new      added-function config/container/virtual_machine.go config/container.checkVirtualMachinePins | virtual machine, content library and storage pool documents
+new      added-function config/container/virtual_machine.go config/container.validateVirtualMachineCPUSlices | virtual machine, content library and storage pool documents
+new      added-function config/container/virtual_machine.go config/container.validateVirtualMachinePoolReferences | virtual machine, content library and storage pool documents
+new      added-function config/container/virtual_machine.go config/container.virtualMachineCPUPools | virtual machine, content library and storage pool documents
+new      added-function config/types/block/disk_smart_config.go config/types/block.NewDiskSMARTConfigV1Alpha1 | a new document kind
+new      added-function config/types/block/filesystem_trim_config.go config/types/block.validateTrimSizes | trim chunk and minimum sizes
+new      added-function config/types/block/inline_data_volume_config.go config/types/block.inlineDataVolumeFileSize | inline data volume
+new      added-function config/types/block/inline_data_volume_config.go config/types/block.isCleanRelativePath | inline data volume
+new      added-function config/types/block/inline_data_volume_config.go config/types/block.validateInlineDataVolumePath | inline data volume
+new      added-function config/types/block/user_volume_config.go config/types/block.isOctalLiteral | volume mount mode
+new      added-function config/types/cluster/static_endpoints.go config/types/cluster.validateStaticEndpointHostname | a new document kind
+new      added-function config/types/container/devices.go config/types/container.ValidateDeviceDestination | new container keys
+new      added-function config/types/container/devices.go config/types/container.isUnder | new container keys
+new      added-function config/types/container/devices.go config/types/container.pathsOverlap | new container keys
+new      added-function config/types/container/healthcheck.go config/types/container.validateHTTPPath | new container keys
+new      added-function config/types/cri/seccomp_profile.go config/types/cri.ParseSeccompProfile | seccomp profile document
+new      added-function config/types/etcd/ca.go config/types/etcd.NewEtcdCAConfigV1Alpha1 | etcd documents
+new      added-function config/types/etcd/ca.go config/types/etcd.v1alpha1ConflictValidate | etcd documents
+new      added-function config/types/etcd/member.go config/types/etcd.NewEtcdMemberConfigV1Alpha1 | etcd documents
+new      added-function config/types/etcd/member.go config/types/etcd.defaultEtcdImage | etcd documents
+new      added-function config/types/hypervisor/enum.go config/types/hypervisor.expectedValues | virtual machine, content library and storage pool documents
+new      added-function config/types/hypervisor/virtual_machine_disk.go config/types/hypervisor.validateImageDigest | virtual machine, content library and storage pool documents
+new      added-function config/types/hypervisor/virtual_machine_disk.go config/types/hypervisor.validateImageFileName | virtual machine, content library and storage pool documents
+new      added-function config/types/hypervisor/virtual_machine_guest.go config/types/hypervisor.validateMetaData | virtual machine, content library and storage pool documents
+new      added-function config/types/hypervisor/virtual_machine_guest.go config/types/hypervisor.validateSeedYAML | virtual machine, content library and storage pool documents
+new      added-function config/types/hypervisor/virtual_machine_networking.go config/types/hypervisor.validateHardwareAddress | virtual machine, content library and storage pool documents
+new      added-function config/types/hypervisor/virtual_machine_networking.go config/types/hypervisor.validateLink | virtual machine, content library and storage pool documents
+new      added-function config/types/hypervisor/virtual_machine_placement.go config/types/hypervisor.canonicalHostIDList | virtual machine, content library and storage pool documents
+new      added-function config/types/hypervisor/virtual_machine_placement.go config/types/hypervisor.validateHostIDList | virtual machine, content library and storage pool documents
+new      added-function config/types/k8s/credential_provider.go config/types/k8s.validateCredentialProviderConfigFileName | credential provider configFiles
+new      added-function config/types/k8s/kubeconfig.go config/types/k8s.validateDeniedKubeconfigFields | authorizer kubeconfig
+new      added-function config/types/k8s/kubeconfig.go config/types/k8s.validateWebhookKubeconfig | authorizer kubeconfig
+new      added-function config/types/network/bgp.go config/types/network.bgpAuthPasswordWarnings | BGP password, a warning
+new      added-function config/types/runtime/cpu_partition_config.go config/types/runtime.canonicalCPUList | needs a CPU partition or scaling document
+new      added-function config/types/runtime/cpu_partition_config.go config/types/runtime.parseRequiredCPUList | needs a CPU partition or scaling document
+new      added-function config/types/runtime/kmsg_log.go config/types/runtime.isReservedKmsgLogField | kernel log extraTags
+new      added-function config/types/runtime/workload_resource_config.go config/types/runtime.NewWorkloadResourceConfigV1Alpha1 | needs a WorkloadResourceConfig document
+new      added-function config/types/runtime/workload_resource_config.go config/types/runtime.validateMemoryLimit | needs a WorkloadResourceConfig document
+new      added-function hypervisorhelpers/enum.go hypervisorhelpers.NameableValues | virtual machine, content library and storage pool documents
+new      added-function hypervisorhelpers/host_id_list.go hypervisorhelpers.CanonicalHostIDList | virtual machine, content library and storage pool documents
+new      added-function hypervisorhelpers/host_id_list.go hypervisorhelpers.CheckHostIDListWithin | virtual machine, content library and storage pool documents
+new      added-function hypervisorhelpers/host_id_list.go hypervisorhelpers.ParseHostIDList | virtual machine, content library and storage pool documents
+new      added-function hypervisorhelpers/host_id_list.go hypervisorhelpers.parseHostIDList | virtual machine, content library and storage pool documents
+new      added-function hypervisorhelpers/name.go hypervisorhelpers.ValidNameCharset | virtual machine, content library and storage pool documents
+new      added-function hypervisorhelpers/name.go hypervisorhelpers.ValidateName | virtual machine, content library and storage pool documents
+new      added-function hypervisorhelpers/virtual_machine_profile.go hypervisorhelpers.ValidVirtualMachineProfileMachine | virtual machine, content library and storage pool documents
+new      added-function hypervisorhelpers/virtual_machine_profile.go hypervisorhelpers.ValidateVirtualMachineProfileCPU | virtual machine, content library and storage pool documents
+new      added-function hypervisorhelpers/virtual_machine_profile.go hypervisorhelpers.ValidateVirtualMachineProfileTimers | virtual machine, content library and storage pool documents
+new      added-function hypervisorhelpers/virtual_machine_profile.go hypervisorhelpers.validateVirtualMachineProfileExposure | virtual machine, content library and storage pool documents
+new      added-function hypervisorhelpers/virtual_machine_profile.go hypervisorhelpers.validateVirtualMachineProfileFeatures | virtual machine, content library and storage pool documents
+new      added-function hypervisorhelpers/virtual_machine_video.go hypervisorhelpers.ValidateVirtualMachineVideo | virtual machine, content library and storage pool documents
+new      added-function hypervisorhelpers/virtual_machine_video.go hypervisorhelpers.validateVRAM | virtual machine, content library and storage pool documents
+new      added-function internal/cpuset/cpuset.go internal/cpuset.New | needs a CPU partition or scaling document
+new      added-function internal/cpuset/cpuset.go internal/cpuset.Parse | needs a CPU partition or scaling document
+new      added-function kernel/memory.go kernel.NormalizeMemoryLimit | needs a WorkloadResourceConfig document
+new      added-function kernel/memory.go kernel.pageCounterMax | needs a WorkloadResourceConfig document
+new      added-function kubelet/cpu_reservation.go kubelet.ValidateCPUReservationConfiguration | needs a CPU partition or scaling document
+new      added-function kubelet/cpu_reservation.go kubelet.validateCPUReservationArgs | needs a CPU partition or scaling document
+new      added-function kubelet/memory_limit.go kubelet.ValidateMemoryLimitConfiguration | needs a WorkloadResourceConfig document
+new      added-function kubelet/memory_limit.go kubelet.ValidateWorkloadRootConfiguration | needs a WorkloadResourceConfig document
+new      added-function kubelet/memory_limit.go kubelet.ValidateWorkloadRootReservations | needs a WorkloadResourceConfig document
+new      added-function kubelet/memory_limit.go kubelet.isTalosOwnedRoot | needs a WorkloadResourceConfig document
+new      added-function storagehelpers/name.go storagehelpers.ValidateStoragePoolName | virtual machine, content library and storage pool documents
+new      added-method config/container/container.go config/container.(Container).CPUPartitionConfig | needs a CPU partition or scaling document
+new      added-method config/container/container.go config/container.(Container).CPUScalingConfigs | needs a CPU partition or scaling document
+new      added-method config/container/container.go config/container.(Container).ContentLibraryConfigs | virtual machine, content library and storage pool documents
+new      added-method config/container/container.go config/container.(Container).EtcdCAConfig | accessor of a new document
+new      added-method config/container/container.go config/container.(Container).InlineDataVolumeConfigs | inline data volume
+new      added-method config/container/container.go config/container.(Container).SeccompProfiles | seccomp profile document
+new      added-method config/container/container.go config/container.(Container).StoragePoolConfigs | virtual machine, content library and storage pool documents
+new      added-method config/container/container.go config/container.(Container).VirtualMachineConfigs | virtual machine, content library and storage pool documents
+new      added-method config/container/container.go config/container.(Container).WorkloadResourceConfig | needs a WorkloadResourceConfig document
+new      added-method config/container/storage_pool.go config/container.(Container).validateStoragePools | virtual machine, content library and storage pool documents
+new      added-method config/container/validate.go config/container.(Container).runtimeValidateCPUPartition | needs a CPU partition or scaling document
+new      added-method config/container/validate.go config/container.(Container).runtimeValidateWorkloadResources | needs a WorkloadResourceConfig document
+new      added-method config/container/validate.go config/container.(Container).validateCPUPartitionKubelet | needs a CPU partition or scaling document
+new      added-method config/contract.go config.(VersionContract).WorkloadResourceConfigEnabledByDefault | needs a WorkloadResourceConfig document
+new      added-method config/generate/workload_resource.go config/generate.(Input).generateWorkloadResourceConfigs | needs a WorkloadResourceConfig document
+new      added-method config/types/block/user_volume_config.go config/types/block.(UserMountSpec).Mode | volume mount mode
+new      added-method config/types/container/container_config.go config/types/container.(ContainerConfigV1Alpha1).Devices | new container keys
+new      added-method config/types/container/container_config.go config/types/container.(ContainerConfigV1Alpha1).Restart | new container keys
+new      added-method config/types/container/container_config.go config/types/container.(ContainerConfigV1Alpha1).ValidateDevices | new container keys
+new      added-method config/types/container/mounts.go config/types/container.(ContainerMount).Volume | new container keys
+new      added-method config/types/container/mounts.go config/types/container.(ContainerMount).volumeMount | new container keys
+new      added-method config/types/container/runtime.go config/types/container.(ContainerDependsOn).Network | new container keys
+new      added-method config/types/container/security.go config/types/container.(ContainerSecurity).SeccompLocalhostProfile | new container keys
+new      added-method config/types/container/security.go config/types/container.(ContainerSecurity).SeccompProfile | new container keys
+new      added-method config/types/container/security.go config/types/container.(ContainerSecurity).validateSeccomp | new container keys
+new      added-method config/types/k8s/credential_provider.go config/types/k8s.(KubeCredentialProviderConfigV1Alpha1).Validate | credential provider configFiles
+new      added-method config/types/network/bond.go config/types/network.(BondConfigV1Alpha1).Primary | bond primary
+new      added-method config/types/network/bond.go config/types/network.(BondConfigV1Alpha1).usesPrimary | bond primary
+new      added-method config/types/network/bond.go config/types/network.(BondConfigV1Alpha1).validatePrimary | bond primary
+new      added-method config/types/network/link.go config/types/network.(AddressConfig).validateScope | address scope
+new      added-method config/types/network/resolver.go config/types/network.(ResolverConfigV1Alpha1).LogLevel | host DNS logLevel
+new      added-method config/types/v1alpha1/v1alpha1_features.go config/types/v1alpha1.(HostDNSConfig).LogLevel | host DNS logLevel
+new      changed config/types/block/filesystem_trim_config.go config/types/block.(FilesystemTrimConfigV1Alpha1).Validate | trim chunk and minimum sizes
+new      changed config/types/block/trim.go config/types/block.(TrimConfig).Validate | trim chunk and minimum sizes
+new      changed config/types/container/mounts.go config/types/container.(ContainerMount).Validate | new container keys
+new      changed config/types/container/security.go config/types/container.(ContainerSecurity).Validate | new container keys
+new      changed config/types/k8s/flannel.go config/types/k8s.(KubeFlannelCNIConfigV1Alpha1).Validate | flannel healthzPort
+new      changed config/types/network/bond.go config/types/network.(BondConfigV1Alpha1).Validate | bond primary
+new      changed config/types/network/ethernet.go config/types/network.(EthernetConfigV1Alpha1).Validate | Ethernet flowControl
+new      changed config/types/network/kubespan.go config/types/network.(KubeSpanConfigV1Alpha1).Validate | KubeSpan peer endpoint filters
+new      changed config/types/network/link.go config/types/network.conflictingLinkKinds | MacVLAN and VXLAN links
+new      changed config/types/network/resolver.go config/types/network.(ResolverConfigV1Alpha1).Validate | host DNS logLevel
+new      changed config/types/runtime/kmsg_log.go config/types/runtime.(KmsgLogV1Alpha1).Validate | kernel log extraTags
+refused  added-function config/container/container_volume.go config/container.validateContainerVolumeMounts | tight-container-volume-undeclared
+refused  added-function config/types/block/conflicting_volumes.go config/types/block.conflictingVolumeKinds | tight-volume-name-twice
+refused  added-function config/types/runtime/extensions/service_config.go config/types/runtime/extensions.validateMountPath | tight-service-name, tight-service-mount-relative, tight-service-mount-nested
+refused  added-function extensions/services/services.go extensions/services.IsValidName | tight-service-name, tight-service-mount-relative, tight-service-mount-nested
+refused  added-function kubelet/memory_limit.go kubelet.ValidateWorkloadRootMemoryReservations | tight-kubelet-reserved-root (not checked in container mode)
+refused  added-function kubelet/memory_limit.go kubelet.effectiveReservesMemory | tight-kubelet-reserved-root (not checked in container mode)
+refused  added-function kubelet/memory_limit.go kubelet.effectiveString | tight-kubelet-reserved-root (not checked in container mode)
+refused  added-function kubelet/memory_limit.go kubelet.effectiveStringSlice | tight-kubelet-reserved-root (not checked in container mode)
+refused  added-function kubelet/memory_limit.go kubelet.isMemoryOwnedRoot | tight-kubelet-reserved-root (not checked in container mode)
+refused  added-function kubelet/memory_limit.go kubelet.normalizeFlag | tight-kubelet-reserved-root (not checked in container mode)
+refused  added-function kubelet/memory_limit.go kubelet.stringMapContains | tight-kubelet-reserved-root (not checked in container mode)
+refused  added-function kubelet/memory_limit.go kubelet.stringMapLen | tight-kubelet-reserved-root (not checked in container mode)
+refused  added-function kubelet/memory_limit.go kubelet.stringSlice | tight-kubelet-reserved-root (not checked in container mode)
+refused  added-method config/container/validate.go config/container.(Container).kubeletEligible | tight-kubelet-reserved-root (not checked in container mode)
+refused  added-method config/container/validate.go config/container.(Container).validateWorkloadResourceKubelet | tight-kubelet-reserved-root (not checked in container mode)
+refused  added-method config/types/block/external_volume_config.go config/types/block.(ExternalVolumeConfigV1Alpha1).ConflictsWithKinds | tight-volume-name-twice
+refused  added-method config/types/container/container_config.go config/types/container.(ContainerConfigV1Alpha1).dependsOnConfig | tight-container-depends-twice
+refused  added-method config/types/k8s/authorization.go config/types/k8s.(KubeAuthorizerConfigV1Alpha1).validateWebhook | tight-authorizer-*
+refused  changed config/container/container_deps.go config/container.buildContainerDependencyGraph | tight-container-depends-twice
+refused  changed config/container/validate.go config/container.(Container).validateContainer | tight-container-volume-undeclared
+refused  changed config/types/block/existing_volume_config.go config/types/block.(ExistingVolumeConfigV1Alpha1).ConflictsWithKinds | tight-volume-name-twice
+refused  changed config/types/block/user_volume_config.go config/types/block.(UserVolumeConfigV1Alpha1).ConflictsWithKinds | tight-volume-name-twice
+refused  changed config/types/container/container_config.go config/types/container.(ContainerConfigV1Alpha1).DependsOn | tight-container-depends-twice
+refused  changed config/types/container/container_config.go config/types/container.(ContainerConfigV1Alpha1).Validate | tight-container-depends-twice
+refused  changed config/types/container/runtime.go config/types/container.(ContainerDependsOn).Containers | tight-container-depends-twice
+refused  changed config/types/container/runtime.go config/types/container.(ContainerDependsOn).Validate | tight-container-depends-twice
+refused  changed config/types/k8s/apiserver.go config/types/k8s.deniedArgPrefixes | tight-apiserver-token-webhook-arg
+refused  changed config/types/k8s/authorization.go config/types/k8s.(KubeAuthorizerConfigV1Alpha1).Validate | tight-authorizer-*
+refused  changed config/types/network/bgp.go config/types/network.(BGPInstanceConfigV1Alpha1).Validate | tight-bgp-holdtime
+refused  changed config/types/network/bgp.go config/types/network.validateBGPNeighborBehavior | tight-bgp-holdtime
+refused  changed config/types/runtime/extensions/service_config.go config/types/runtime/extensions.(ServiceConfigV1Alpha1).Validate | tight-service-name, tight-service-mount-relative, tight-service-mount-nested
+refused  changed constants/constants.go constants.DefaultKubernetesVersion | 1.38.0: with no kubelet image set, Bronzeward's window check refuses
+refused  removed config/types/block/percentage_size.go config/types/block.(PercentageSize).UnmarshalText | moved to types/meta with a range check: tight-volume-percentage-nan
+same     added-function config/generate/secrets/ca.go config/generate/secrets.TalosCAKeyTypeOptions | generation, not validation
+same     added-function config/generate/secrets/pqc.go config/generate/secrets.IsPQC | generation, not validation
+same     added-function config/generate/secrets/pqc.go config/generate/secrets.PQCSignatureAlgorithm | generation, not validation
+same     added-function config/generate/secrets/pqc.go config/generate/secrets.PQCSupportedPKIs | generation, not validation
+same     added-function config/types/block/blockhelpers/blockhelpers.go config/types/block/blockhelpers.evalPartial | expression evaluation, decoding or unchanged logic
+same     added-function config/types/block/user_volume_config.go config/types/block.isInvalidVolumeNameRune | same check, moved or renamed
+same     added-function config/types/block/user_volume_config.go config/types/block.validateVolumeName | same check, moved or renamed
+same     added-function config/types/meta/millicores.go config/types/meta.ParseMillicores | moved code, same result
+same     added-function config/types/meta/size.go config/types/meta.MustByteSize | moved code, same result
+same     added-function config/types/runtime/extensions/service_config.go config/types/runtime/extensions.ConfigFileName | names a service's file on the node
+same     added-function fileutils/fileutils.go fileutils.RestrictSecretMode | runtime, client or constant
+same     added-function fileutils/fileutils.go fileutils.WriteSecret | runtime, client or constant
+same     added-method cel/cel.go cel.(Expression).EvalBoolPartial | expression evaluation, decoding or unchanged logic
+same     added-method cel/program_cache.go cel.(Expression).program | expression evaluation, decoding or unchanged logic
+same     added-method config/container/validate.go config/container.(Container).validateRouteKeys | node runtime check or warning
+same     added-method config/contract.go config.(VersionContract).DiskSMARTEnabledByDefault | generation, not validation
+same     added-method config/contract.go config.(VersionContract).ECDSACurve | generation, not validation
+same     added-method config/contract.go config.(VersionContract).ECDSATalosCA | generation, not validation
+same     added-method config/contract.go config.(VersionContract).EtcdMultidocConfig | generation, not validation
+same     added-method config/contract.go config.(VersionContract).FlannelHealthzEnabledByDefault | generation, not validation
+same     added-method config/contract.go config.(VersionContract).KubePrismReadinessCheckEnabledByDefault | generation, not validation
+same     added-method config/contract.go config.(VersionContract).PQCSupported | generation, not validation
+same     added-method config/contract.go config.(VersionContract).TrustdExtKeyUsageCheckEnabled | generation, not validation
+same     added-method config/generate/etcd.go config/generate.(Input).generateEtcdConfigs | generation, not validation
+same     added-method config/generate/secrets/pqc.go config/generate/secrets.(options).pqc | generation, not validation
+same     added-method config/generate/secrets/pqc.go config/generate/secrets.(options).validate | generation, not validation
+same     added-method config/types/block/blockhelpers/blockhelpers.go config/types/block/blockhelpers.(MatchContext).Match | expression evaluation, decoding or unchanged logic
+same     added-method config/types/block/user_volume_config.go config/types/block.(UserMountSpec).Validate | same check, moved or renamed
+same     added-method config/types/meta/args.go config/types/meta.(ArgValue).DeepCopy | moved code, same result
+same     added-method config/types/meta/args.go config/types/meta.(ArgValue).DeepCopyInto | moved code, same result
+same     added-method config/types/v1alpha1/v1alpha1_cri_bridge.go config/types/v1alpha1.(Config).SeccompProfiles | v1alpha1 accessor
+same     added-method config/types/v1alpha1/v1alpha1_etcd_bridge.go config/types/v1alpha1.(Config).EtcdCAConfig | v1alpha1 accessor
+same     added-method resources/containers/container_spec.go resources/containers.(ContainerMountSpec).ReadOnly | runtime, client or constant
+same     added-method resources/network/link_name_resolver.go resources/network.(LinkResolver).ResolveChecked | runtime, client or constant
+same     changed cel/build.go cel.(Builder).ToBooleanExpression | expression evaluation, decoding or unchanged logic
+same     changed cel/cel.go cel.(Expression).EvalBool | expression evaluation, decoding or unchanged logic
+same     changed client/reply.go client.filterMessages | runtime, client or constant
+same     changed compatibility/kubernetes_image.go compatibility.KubernetesVersionFromImageRef | runtime, client or constant
+same     changed compatibility/kubernetes_version.go compatibility.(KubernetesVersion).SupportedWith | runtime, client or constant
+same     changed config/bundle/bundle.go config/bundle.(Bundle).Write | generation, not validation
+same     changed config/configloader/internal/decoder/selector.go config/configloader/internal/decoder.deleteStructFrom | expression evaluation, decoding or unchanged logic
+same     changed config/container/validate.go config/container.(Container).runtimeValidate | node runtime check or warning
+same     changed config/generate/block.go config/generate.(Input).generateBlockConfigs | generation, not validation
+same     changed config/generate/init.go config/generate.(Input).init | generation, not validation
+same     changed config/generate/kubernetes.go config/generate.(Input).generateKubernetesControlplaneConfigs | generation, not validation
+same     changed config/generate/kubernetes.go config/generate.(Input).generateKubernetesUniversalConfigs | generation, not validation
+same     changed config/generate/secrets/bundle.go config/generate/secrets.(Bundle).populate | generation, not validation
+same     changed config/generate/secrets/bundle.go config/generate/secrets.(Bundle).validateCerts | generation, not validation
+same     changed config/generate/secrets/ca.go config/generate/secrets.NewAggregatorCA | constructor or interface assertion
+same     changed config/generate/secrets/ca.go config/generate/secrets.NewEtcdCA | constructor or interface assertion
+same     changed config/generate/secrets/ca.go config/generate/secrets.NewKubernetesCA | constructor or interface assertion
+same     changed config/generate/secrets/ca.go config/generate/secrets.NewTalosCA | constructor or interface assertion
+same     changed config/generate/worker.go config/generate.(Input).worker | generation, not validation
+same     changed config/types/block/filesystem_trim_config.go config/types/block.NewFilesystemTrimConfigV1Alpha1 | constructor or interface assertion
+same     changed config/types/block/user_volume_config.go config/types/block.(UserMountSpec).IsZero | same check, moved or renamed
+same     changed config/types/block/volume_config.go config/types/block.NewVolumeConfigV1Alpha1 | constructor or interface assertion
+same     changed config/types/cluster/discovery_identity.go config/types/cluster.NewDiscoveryIdentityConfigV1Alpha1 | constructor or interface assertion
+same     changed config/types/cluster/discovery_service.go config/types/cluster.NewDiscoveryServiceConfigV1Alpha1 | constructor or interface assertion
+same     changed config/types/cluster/static_endpoints.go config/types/cluster._ | constructor or interface assertion
+same     changed config/types/container/runtime.go config/types/container.(ContainerResources).CPULimit | moved code, same result
+same     changed config/types/container/runtime.go config/types/container.(ContainerResources).Validate | moved code, same result
+same     changed config/types/cri/registry_mirror.go config/types/cri.NewRegistryMirrorConfigV1Alpha1 | constructor or interface assertion
+same     changed config/types/cri/registry_tls.go config/types/cri.NewRegistryTLSConfigV1Alpha1 | constructor or interface assertion
+same     changed config/types/cri/seccomp_profile.go config/types/cri._ | constructor or interface assertion
+same     changed config/types/k8s/admission_control.go config/types/k8s.NewKubeAdmissionControlConfigV1Alpha1 | constructor or interface assertion
+same     changed config/types/k8s/aggregator_ca.go config/types/k8s.NewKubeAggregatorCAConfigV1Alpha1 | constructor or interface assertion
+same     changed config/types/k8s/apiserver.go config/types/k8s.NewKubeAPIServerConfigV1Alpha1 | constructor or interface assertion
+same     changed config/types/k8s/apiserver_ca.go config/types/k8s.NewKubeAPIServerCAConfigV1Alpha1 | constructor or interface assertion
+same     changed config/types/k8s/audit_policy.go config/types/k8s.NewKubeAuditPolicyConfigV1Alpha1 | constructor or interface assertion
+same     changed config/types/k8s/authentication.go config/types/k8s.NewKubeAuthenticationConfigV1Alpha1 | constructor or interface assertion
+same     changed config/types/k8s/authorization.go config/types/k8s.NewKubeAuthorizerConfigV1Alpha1 | constructor or interface assertion
+same     changed config/types/k8s/cluster.go config/types/k8s.NewKubeClusterConfigV1Alpha1 | constructor or interface assertion
+same     changed config/types/k8s/controller_manager.go config/types/k8s.NewKubeControllerManagerConfigV1Alpha1 | constructor or interface assertion
+same     changed config/types/k8s/coredns.go config/types/k8s.NewKubeCoreDNSConfigV1Alpha1 | constructor or interface assertion
+same     changed config/types/k8s/etcd_encryption.go config/types/k8s.NewKubeEtcdEncryptionConfigV1Alpha1 | constructor or interface assertion
+same     changed config/types/k8s/external_manifest.go config/types/k8s.NewKubeExternalManifestConfigV1Alpha1 | constructor or interface assertion
+same     changed config/types/k8s/flannel.go config/types/k8s.NewKubeFlannelCNIConfigV1Alpha1 | constructor or interface assertion
+same     changed config/types/k8s/kubelet.go config/types/k8s.NewKubeletConfigV1Alpha1 | constructor or interface assertion
+same     changed config/types/k8s/kubeprism.go config/types/k8s.NewKubePrismConfigV1Alpha1 | constructor or interface assertion
+same     changed config/types/k8s/network.go config/types/k8s.NewKubeNetworkConfigV1Alpha1 | constructor or interface assertion
+same     changed config/types/k8s/node.go config/types/k8s.NewKubeNodeConfigV1Alpha1 | constructor or interface assertion
+same     changed config/types/k8s/proxy.go config/types/k8s.NewKubeProxyConfigV1Alpha1 | constructor or interface assertion
+same     changed config/types/k8s/scheduler.go config/types/k8s.NewKubeSchedulerConfigV1Alpha1 | constructor or interface assertion
+same     changed config/types/k8s/service_account.go config/types/k8s.NewKubeServiceAccountConfigV1Alpha1 | constructor or interface assertion
+same     changed config/types/network/blackhole_route.go config/types/network.(BlackholeRouteConfigV1Alpha1).Validate | adds warnings only
+same     changed config/types/network/hostname.go config/types/network.NewHostnameConfigV1Alpha1 | constructor or interface assertion
+same     changed config/types/network/kubespan.go config/types/network.NewKubeSpanV1Alpha1 | constructor or interface assertion
+same     changed config/types/network/link.go config/types/network.(CommonLinkConfig).Validate | adds warnings only
+same     changed config/types/network/resolver.go config/types/network.NewResolverConfigV1Alpha1 | constructor or interface assertion
+same     changed config/types/runtime/security_profile_config.go config/types/runtime.NewSecurityProfileConfigV1Alpha1 | constructor or interface assertion
+same     changed config/types/runtime/sysctl.go config/types/runtime.NewSysctlConfigV1Alpha1 | constructor or interface assertion
+same     changed config/types/runtime/unattended_install.go config/types/runtime.NewUnattendedInstallConfigV1Alpha1 | constructor or interface assertion
+same     changed config/types/runtime/workload_resource_config.go config/types/runtime._ | constructor or interface assertion
+same     changed config/types/v1alpha1/v1alpha1_validation.go config/types/v1alpha1.(Config).Validate | adds warnings only
+same     changed constants/constants.go constants.DefaultCoreDNSVersion | runtime, client or constant
+same     changed extensions/services/services.go extensions/services.(Spec).Validate | expression evaluation, decoding or unchanged logic
+same     changed resources/network/link.go resources/network.(BondMasterSpec).IsZero | runtime, client or constant
+same     changed resources/network/link_name_resolver.go resources/network.(LinkResolver).Resolve | runtime, client or constant
+same     changed resources/network/network.go resources/network.RouteID | runtime, client or constant
+same     changed resources/network/redact.generated.go resources/network._ | constructor or interface assertion
+same     changed role/role.go role.All | runtime, client or constant
+same     removed config/types/block/byte_size.go config/types/block.(ByteSize).IsNegative | moved to types/meta, same parsing
+same     removed config/types/block/byte_size.go config/types/block.(ByteSize).IsZero | moved to types/meta, same parsing
+same     removed config/types/block/byte_size.go config/types/block.(ByteSize).MarshalText | moved to types/meta, same parsing
+same     removed config/types/block/byte_size.go config/types/block.(ByteSize).UnmarshalText | moved to types/meta, same parsing
+same     removed config/types/block/byte_size.go config/types/block.(ByteSize).Value | moved to types/meta, same parsing
+same     removed config/types/block/percentage_size.go config/types/block.(PercentageSize).IsNegative | moved to types/meta, same parsing
+same     removed config/types/block/percentage_size.go config/types/block.(PercentageSize).IsZero | moved to types/meta, same parsing
+same     removed config/types/block/percentage_size.go config/types/block.(PercentageSize).MarshalText | moved to types/meta, same parsing
+same     removed config/types/block/percentage_size.go config/types/block.(PercentageSize).Value | moved to types/meta, same parsing
+same     removed config/types/block/size.go config/types/block.(Size).IsNegative | moved to types/meta, same parsing
+same     removed config/types/block/size.go config/types/block.(Size).IsRelative | moved to types/meta, same parsing
+same     removed config/types/block/size.go config/types/block.(Size).IsZero | moved to types/meta, same parsing
+same     removed config/types/block/size.go config/types/block.(Size).MarshalText | moved to types/meta, same parsing
+same     removed config/types/block/size.go config/types/block.(Size).UnmarshalText | moved to types/meta, same parsing
+same     removed config/types/block/size.go config/types/block.(Size).Value | moved to types/meta, same parsing
+same     removed config/types/block/user_volume_config.go config/types/block.maxUserVolumeNameLength | same check, moved or renamed
+same     removed config/types/container/mounts.go config/types/container.(UserVolumeMount).Name | moved code, same result
+same     removed config/types/container/mounts.go config/types/container.(UserVolumeMount).Validate | moved code, same result
+same     removed config/types/container/runtime.go config/types/container.parseMillicores | moved code, same result
+same     removed config/types/v1alpha1/v1alpha1_clusterconfig.go config/types/v1alpha1.(ClusterConfig).Etcd | v1alpha1 accessor

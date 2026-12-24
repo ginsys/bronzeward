@@ -1,0 +1,258 @@
+// Command validators lists the functions behind the configuration library's checks that differ
+// between two versions of the machinery module:
+//
+//	validators <v1.14 module directory> <v1.15 module directory> [<directory for the texts>]
+//
+// With the third argument it also writes each listed declaration of each version to old.txt and
+// new.txt there, so that the two can be compared with diff.
+//
+// The checks start at every function whose name begins with Validate or validate, every
+// ConflictsWithKinds, V1Alpha1ConflictValidate, RuntimeValidate, UnmarshalYAML, UnmarshalText and
+// UnmarshalJSON, New of config/container, and every function of config/configloader and
+// config/internal (the loader and the document registry). From there it follows every name a body uses: a name of the same package, a
+// selector on an imported package of the module, or a method of that name on any type. The last is
+// wider than the real call graph, so the list can hold a function no check calls, and cannot miss
+// one a check calls by name. Comments are not compared. Generated files (protocol messages,
+// documentation, deep copies and value name tables) are left out; run/enums.py compares the value
+// names.
+package main
+
+import (
+	"bytes"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/printer"
+	"go/token"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+)
+
+const modulePath = "github.com/siderolabs/talos/pkg/machinery"
+
+type decl struct {
+	file, recv, text string
+	uses             []string // keys, and "method:<name>"
+}
+
+type module struct {
+	decls map[string]decl // <dir>.<name> or <dir>.(<type>).<name>
+	types map[string]bool // <dir>.<type>
+}
+
+func load(root string) (module, error) {
+	m := module{decls: map[string]decl{}, types: map[string]bool{}}
+	err := filepath.WalkDir(root, func(file string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(file, ".go") || strings.HasSuffix(file, "_test.go") ||
+			strings.HasPrefix(d.Name(), "zz_generated") || strings.HasSuffix(file, "deep_copy.generated.go") ||
+			strings.HasSuffix(file, ".pb.go") || strings.HasSuffix(file, "enumer.go") ||
+			strings.HasSuffix(file, "_doc.go") {
+			return err
+		}
+		set := token.NewFileSet()
+		parsed, err := parser.ParseFile(set, file, nil, parser.SkipObjectResolution)
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(root, filepath.Dir(file))
+		if err != nil {
+			return err
+		}
+		dir := filepath.ToSlash(rel)
+		// Name to directory of the module; "" for a package outside it, which is not followed.
+		imports := map[string]string{}
+		for _, spec := range parsed.Imports {
+			p := strings.Trim(spec.Path.Value, `"`)
+			name := path.Base(p)
+			if spec.Name != nil {
+				name = spec.Name.Name
+			}
+			imports[name], _ = strings.CutPrefix(p, modulePath+"/")
+			if !strings.HasPrefix(p, modulePath+"/") {
+				imports[name] = ""
+			}
+		}
+		uses := func(n ast.Node) []string {
+			var out []string
+			ast.Inspect(n, func(n ast.Node) bool {
+				switch v := n.(type) {
+				case *ast.SelectorExpr:
+					if x, ok := v.X.(*ast.Ident); ok {
+						if dir, imported := imports[x.Name]; imported {
+							if dir != "" {
+								out = append(out, dir+"."+v.Sel.Name)
+							}
+							return false
+						}
+					}
+					out = append(out, "method:"+v.Sel.Name)
+				case *ast.Ident:
+					out = append(out, dir+"."+v.Name)
+				}
+				return true
+			})
+			return out
+		}
+		text := func(n ast.Node) (string, error) {
+			var b bytes.Buffer
+			err := printer.Fprint(&b, set, n)
+			return b.String(), err
+		}
+		for _, top := range parsed.Decls {
+			switch v := top.(type) {
+			case *ast.FuncDecl:
+				if v.Body == nil {
+					continue
+				}
+				v.Doc = nil
+				s, err := text(v)
+				if err != nil {
+					return err
+				}
+				key, recv := dir+"."+v.Name.Name, ""
+				if v.Recv != nil {
+					t := v.Recv.List[0].Type
+					if star, ok := t.(*ast.StarExpr); ok {
+						t = star.X
+					}
+					if id, ok := t.(*ast.Ident); ok {
+						recv = id.Name
+					}
+					key = dir + ".(" + recv + ")." + v.Name.Name
+				}
+				m.decls[key] = decl{file: dir + "/" + d.Name(), recv: recv, text: s, uses: uses(v.Body)}
+			case *ast.GenDecl:
+				for _, spec := range v.Specs {
+					switch s := spec.(type) {
+					case *ast.TypeSpec:
+						m.types[dir+"."+s.Name.Name] = true
+					case *ast.ValueSpec:
+						s.Doc, s.Comment = nil, nil
+						body, err := text(s)
+						if err != nil {
+							return err
+						}
+						for _, name := range s.Names {
+							m.decls[dir+"."+name.Name] = decl{file: dir + "/" + d.Name(), text: body, uses: uses(s)}
+						}
+					}
+				}
+			}
+		}
+		return nil
+	})
+	return m, err
+}
+
+func isRoot(key string) bool {
+	name := key[strings.LastIndex(key, ".")+1:]
+	switch name {
+	case "ConflictsWithKinds", "V1Alpha1ConflictValidate", "RuntimeValidate", "UnmarshalYAML", "UnmarshalText",
+		"UnmarshalJSON":
+		return true
+	}
+	// Everything of the loader and of the document registry decides what is read at all.
+	return strings.HasPrefix(name, "Validate") || strings.HasPrefix(name, "validate") || key == "config/container.New" ||
+		strings.HasPrefix(key, "config/configloader") || strings.HasPrefix(key, "config/internal/")
+}
+
+func (m module) reachable() map[string]bool {
+	methods := map[string][]string{}
+	for key, d := range m.decls {
+		if d.recv != "" {
+			name := key[strings.LastIndex(key, ".")+1:]
+			methods["method:"+name] = append(methods["method:"+name], key)
+		}
+	}
+	seen := map[string]bool{}
+	var queue []string
+	for key := range m.decls {
+		if isRoot(key) && strings.HasPrefix(key, "config/") {
+			seen[key] = true
+			queue = append(queue, key)
+		}
+	}
+	for len(queue) > 0 {
+		key := queue[0]
+		queue = queue[1:]
+		for _, use := range m.decls[key].uses {
+			targets := []string{use}
+			if strings.HasPrefix(use, "method:") {
+				targets = methods[use]
+			}
+			for _, t := range targets {
+				if _, ok := m.decls[t]; ok && !seen[t] {
+					seen[t] = true
+					queue = append(queue, t)
+				}
+			}
+		}
+	}
+	return seen
+}
+
+func main() {
+	if len(os.Args) != 3 && len(os.Args) != 4 {
+		fmt.Fprintln(os.Stderr, "usage: validators <old module directory> <new module directory> [<directory for the texts>]")
+		os.Exit(2)
+	}
+	old, err := load(os.Args[1])
+	if err != nil {
+		panic(err)
+	}
+	now, err := load(os.Args[2])
+	if err != nil {
+		panic(err)
+	}
+	all := old.reachable()
+	for key := range now.reachable() {
+		all[key] = true
+	}
+	keys := make([]string, 0, len(all))
+	for key := range all {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+	count := map[string]int{}
+	var oldText, newText strings.Builder
+	list := func(how, key string, a, b decl) {
+		count[how]++
+		file := b.file
+		if file == "" {
+			file = a.file
+		}
+		fmt.Println(how, file, key)
+		fmt.Fprintf(&oldText, "// ==== %s\n%s\n", key, a.text)
+		fmt.Fprintf(&newText, "// ==== %s\n%s\n", key, b.text)
+	}
+	for _, key := range keys {
+		a, inOld := old.decls[key]
+		b, inNew := now.decls[key]
+		switch {
+		case inOld && inNew && a.text != b.text:
+			list("changed", key, a, b)
+		case inOld && !inNew:
+			list("removed", key, a, b)
+		case !inOld && inNew && b.recv != "":
+			// A method of a type the old version had is a new check on an existing kind.
+			if old.types[key[:strings.Index(key, ".(")]+"."+b.recv] {
+				list("added-method", key, a, b)
+			}
+		case !inOld && inNew && strings.HasPrefix(b.text, "func "):
+			list("added-function", key, a, b)
+		}
+	}
+	if len(os.Args) == 4 {
+		for name, text := range map[string]string{"old.txt": oldText.String(), "new.txt": newText.String()} {
+			if err := os.WriteFile(filepath.Join(os.Args[3], name), []byte(text), 0o600); err != nil {
+				panic(err)
+			}
+		}
+	}
+	fmt.Printf("counts changed=%d removed=%d added-method=%d reachable=%d\n",
+		count["changed"], count["removed"], count["added-method"], len(keys))
+}

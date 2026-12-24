@@ -1,0 +1,8 @@
+apiVersion: v1alpha1
+kind: ExternalVolumeConfig
+name: share
+filesystemType: nfs
+mount:
+  nfs:
+    server: 192.0.2.1
+    path: /x

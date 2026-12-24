@@ -1,0 +1,6 @@
+apiVersion: v1alpha1
+kind: UserVolumeConfig
+name: cache
+volumeType: tmpfs
+provisioning:
+  maxSize: 1GiB

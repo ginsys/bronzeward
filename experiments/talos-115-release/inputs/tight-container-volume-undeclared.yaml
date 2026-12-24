@@ -1,0 +1,8 @@
+apiVersion: v1alpha1
+kind: ContainerConfig
+name: web
+image: docker.io/library/nginx:1.27
+mounts:
+  - userVolume:
+      name: nowhere
+      destination: /data

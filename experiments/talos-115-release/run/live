@@ -183,7 +183,7 @@ dry_run() {
 	else
 		say "dry-run $2 refused (exit $rc): $(sed '/[Cc]onfig diff:/,$d' "$log" |
 			grep -i -E 'error|unknown|not registered|invalid|unsupported|not allowed|required' | head -n 4 |
-			sed -E 's/[A-Za-z0-9+\/=]{40,}/<long>/g' | tr '\n' ' ' | cut -c1-400)"
+			sed -E 's/[A-Za-z0-9+\/=]{40,}/<long>/g' | tr '\n' ' ' | cut -c1-400 | sed 's/ *$//')"
 	fi
 	return "$rc"
 }

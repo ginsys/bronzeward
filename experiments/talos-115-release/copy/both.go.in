@@ -1,0 +1,60 @@
+// Command both validates each file with v1.15.0 and with the copied v1.14.9 library.
+package main
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	oldloader "example.test/m114/config/configloader"
+	oldvalidation "example.test/m114/config/validation"
+	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
+	"github.com/siderolabs/talos/pkg/machinery/config/validation"
+)
+
+type metal struct{}
+
+func (metal) String() string        { return "metal" }
+func (metal) RequiresInstall() bool { return true }
+func (metal) InContainer() bool     { return false }
+
+var (
+	_ validation.RuntimeMode    = metal{}
+	_ oldvalidation.RuntimeMode = metal{}
+)
+
+func say(err error) string {
+	if err == nil {
+		return "accepted"
+	}
+
+	line := "refused: " + strings.Join(strings.Fields(err.Error()), " ")
+
+	return line[:min(len(line), 240)]
+}
+
+func main() {
+	for _, file := range os.Args[1:] {
+		name := strings.TrimSuffix(filepath.Base(file), ".yaml")
+
+		b, err := os.ReadFile(file)
+		if err != nil {
+			panic(err)
+		}
+
+		cfg, err := configloader.NewFromBytes(b)
+		if err == nil {
+			_, err = cfg.Validate(metal{}, validation.WithLocal())
+		}
+
+		fmt.Println(name, "v1.15.0", say(err))
+
+		old, err := oldloader.NewFromBytes(b)
+		if err == nil {
+			_, err = old.Validate(metal{}, oldvalidation.WithLocal())
+		}
+
+		fmt.Println(name, "copied-v1.14.9", say(err))
+	}
+}

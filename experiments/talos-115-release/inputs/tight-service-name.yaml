@@ -1,0 +1,6 @@
+apiVersion: v1alpha1
+kind: ExtensionServiceConfig
+name: 'bad name!'
+configFiles:
+  - content: x
+    mountPath: /etc/x

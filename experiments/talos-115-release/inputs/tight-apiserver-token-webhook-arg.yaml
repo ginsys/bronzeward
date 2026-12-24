@@ -1,0 +1,4 @@
+apiVersion: v1alpha1
+kind: KubeAPIServerConfig
+extraArgs:
+  authentication-token-webhook-config-file: /etc/x
