@@ -3,7 +3,8 @@
 # it builds against the pinned Kubernetes version (fixtures/versions.env) and custom resources
 # (deploy/kubernetes-versions.env). A kind with no schema fails.
 # Usage: manifests-check.sh [directory, default deploy/kubernetes]
-# BW_CRD_CACHE: a directory that keeps the downloaded CRD files between runs.
+# BW_CRD_CACHE: a directory that keeps the downloaded CRD files and Kubernetes schemas between runs,
+# default build/manifests-cache. A damaged file there fails the check: delete the directory.
 set -euo pipefail
 
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -25,8 +26,8 @@ pin() { # <file> <name>
 
 kubernetes=$(pin "$repo/fixtures/versions.env" KUBERNETES_VERSION)
 
-cache=${BW_CRD_CACHE:-$tmp/crds}
-mkdir -p "$cache" "$tmp/schemas"
+cache=${BW_CRD_CACHE:-$repo/build/manifests-cache}
+mkdir -p "$cache/schemas" "$tmp/schemas"
 crds=()
 for name in CNPG GATEWAY FLUX_OPERATOR FLUX; do
   url=$(pin "$repo/deploy/kubernetes-versions.env" "${name}_CRDS_URL")
@@ -80,7 +81,19 @@ print(*map(os.path.normpath, paths), sep="\n")' \
   kustomize build "$build" >"$tmp/built.yaml" || fail "$rel does not build"
   grep -q '^kind:' "$tmp/built.yaml" || fail "$rel builds no object"
   echo "manifests: $rel"
-  kubeconform -strict -summary -kubernetes-version "$kubernetes" -schema-location default \
-    -schema-location "$tmp/schemas/{{.Group}}_{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
-    "$tmp/built.yaml" || fail "$rel does not validate"
+  # The custom resources' schemas first, so that "default" is asked only for Kubernetes' own kinds,
+  # and -cache fetches each of those once. A failed download is tried again; nothing else is.
+  for try in 1 2 3; do
+    rc=0
+    kubeconform -strict -summary -kubernetes-version "$kubernetes" -cache "$cache/schemas" \
+      -schema-location "$tmp/schemas/{{.Group}}_{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
+      -schema-location default "$tmp/built.yaml" >"$tmp/report" 2>&1 || rc=$?
+    cat "$tmp/report"
+    if [ "$rc" -eq 0 ] || [ "$try" -eq 3 ] || ! grep -qF 'failed downloading schema' "$tmp/report"; then
+      break
+    fi
+    echo "manifests: a schema download failed, trying again" >&2
+    sleep 5
+  done
+  [ "$rc" -eq 0 ] || fail "$rel does not validate"
 done
