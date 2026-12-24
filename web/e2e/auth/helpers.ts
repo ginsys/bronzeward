@@ -564,3 +564,31 @@ export async function narrow<T>(run: () => Promise<T>): Promise<T> {
     await browser.setViewport(before);
   }
 }
+
+// A new fragment of a cluster with a Talos schema starts with the kinds of document to choose from (ginsys/bronzeward#1359), and the
+// cases below that type a document press Edit as text first. It answers only when the editor holds the text by its own choice ("Edit as
+// fields" is offered) or has no form to offer (the sentence says why), so a text area seen while the schema is read is never taken for it.
+export async function asText(b: WebdriverIO.Browser = browser) {
+  await b.waitUntil(() => b.execute(() => {
+    const section = document.querySelector('main section[aria-label^="Fragment"]');
+    const buttons = [...(section?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
+    buttons.find((x) => x.textContent === "Edit as text")?.click();
+    const settled = buttons.some((x) => x.textContent === "Edit as fields") || section?.querySelector('[data-testid="no-form"]') != null;
+    return settled && section?.querySelector("textarea[rows='16']") != null;
+  }), { timeout: 20_000, timeoutMsg: "the new fragment's text area did not settle" });
+}
+// Puts the synthetic document for `name` in the editor: fetched by the page, set as typing would.
+// The page's CSP allows no eval, so each script finds the document's textarea by its label itself.
+export async function putDocument(name: string) {
+  await asText();
+  const ok = await browser.execute(async (issuer: string, n: string) => {
+    const area = [...document.querySelectorAll("main section label")].find((l) => l.firstChild?.textContent?.startsWith("Document"))?.querySelector("textarea");
+    if (area == null) return false;
+    const r = await fetch(`${issuer}/synthetic-document?name=${n}`).catch(() => undefined);
+    if (r?.ok !== true) return false;
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area, await r.text());
+    area.dispatchEvent(new Event("input", { bubbles: true }));
+    return true;
+  }, FIXTURE_ISSUER, name);
+  expect(ok).toBe(true);
+}

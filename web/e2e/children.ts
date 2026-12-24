@@ -12,8 +12,17 @@ import { accessSync, constants, statSync } from "node:fs";
 export const BINARIES = ["bronzeward", "bronzeward-interrupt", "oidc-fixture", "e2eseed.test", "webhost"] as const;
 export type Binary = (typeof BINARIES)[number];
 
+// The server builds a run of two releases serves with and migrates with (ginsys/bronzeward#1598):
+// BW_SERVE_DIR and BW_MIGRATE_DIR name a directory holding bronzeward and bronzeward-interrupt.
+// Without them, and for every other binary, bin/.
+const SERVER_DIRS = { serve: "BW_SERVE_DIR", migrate: "BW_MIGRATE_DIR" } as const;
+const SERVERS: readonly Binary[] = ["bronzeward", "bronzeward-interrupt"];
+
 // `root` ends in a slash, as the launchers' own root does.
-export const binPath = (root: string, name: Binary) => `${root}bin/${name}`;
+export const binPath = (root: string, name: Binary, use: keyof typeof SERVER_DIRS = "serve") => {
+  const dir = SERVERS.includes(name) ? process.env[SERVER_DIRS[use]] : undefined;
+  return dir ? `${dir}/${name}` : `${root}bin/${name}`;
+};
 
 const runnable = (path: string) => {
   try {

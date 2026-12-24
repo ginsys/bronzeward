@@ -2,15 +2,22 @@ import { execFile } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { promisify } from "node:util";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { BINARIES, binPath, died, missingBinaries, spawnChild } from "./children.ts";
 
 // ginsys/bronzeward#980: a fixture binary that cannot start must fail the run by name, and no child the
 // run already started may outlive the launcher.
 
+// A run of two releases has these set while it builds, and so while it runs these cases.
+beforeEach(() => {
+  vi.stubEnv("BW_SERVE_DIR", undefined);
+  vi.stubEnv("BW_MIGRATE_DIR", undefined);
+});
+
 const roots: string[] = [];
 const pids: number[] = [];
 afterEach(() => {
+  vi.unstubAllEnvs();
   for (const pid of pids.splice(0)) {
     try {
       process.kill(pid, "SIGKILL");
