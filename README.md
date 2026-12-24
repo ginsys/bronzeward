@@ -1,12 +1,12 @@
 # Bronzeward
 
-Bronzeward keeps the configuration of your Talos Linux machines under change control. You bring in what your cluster runs today, edit it in shared pieces, and see each machine's change before it is approved. When a machine no longer matches what was applied, Bronzeward tells you, and you choose to keep that change or undo it.
+Bronzeward keeps the configuration of your Talos Linux machines under change control. You bring in what your cluster runs today, edit it in shared pieces, and each machine's change is approved before it is sent. When a machine no longer matches what was applied, Bronzeward tells you, and you choose to keep that change or undo it.
 
 ## What it does
 
-- **Import** a running cluster from its talosconfig. Reading changes nothing on your machines. Secrets are replaced by references and their values are stored in OpenBao; you mark any secret it did not recognise.
+- **Import** a running cluster from its `os:admin` talosconfig. Reading changes nothing on your machines. Secrets are replaced by references and their values are stored in OpenBao; you mark any secret it did not recognise.
 - **Edit** shared pieces of configuration (fragments and profiles), and use them on several clusters.
-- **Publish** a release: the configuration Bronzeward builds and checks for every imported machine of a cluster. Nothing is sent.
+- **Publish** a release: the configuration Bronzeward builds and checks for each machine imported in your draft or already running a release. No configuration is sent.
 - **Approve and apply.** A person approves a machine's change and starts it, or a rule written in advance approves changes to worker machines. A change is applied without a reboot.
 - **Watch for drift**: a machine that no longer matches what was applied. Freeze it, keep the change in a new release, or go back to the release you wanted.
 
@@ -23,7 +23,7 @@ You work in a web console or with the `bronzewardctl` command. People sign in th
 - No release is published yet: you build it from source.
 - It manages clusters that already run. It does not install, upgrade or reset machines.
 - It applies only changes that need no reboot, one machine per plan.
-- Applying to control plane machines has not been tested.
+- Applying to a control plane machine is not covered by the acceptance tests.
 - Run one server, one PostgreSQL and one OpenBao. Other setups are not tested.
 - Installing on Kubernetes is not ready.
 - It is not claimed to be ready for production.
