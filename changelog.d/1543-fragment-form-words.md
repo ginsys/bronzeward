@@ -1,2 +1,0 @@
-Changed
-- The web console's fragment form now says in plain words who gets a fragment (only a machine whose assignment selects it; saving sends it to no machine), what its layer does (its place in the merge order, with a line for the chosen layer) and, for a new fragment, when to share it as Shared (library). A new fragment's document kinds stand under group headings (Network, Kubernetes, Disks and volumes and so on), and a search hides a group with no match. Marking the kinds the cluster's machines already set is not in this change. Refs ginsys/bronzeward#1543.

@@ -1,2 +1,0 @@
-Added
-- A warden can give the start of an apply a time window (`POST /plans/{id}/apply-starts` takes `window` with `from` and `until`, API revision 45). The controller then commits the plan only inside the window; a plan that is still approved, with a current approval, when its window closes is not committed or sent and reads `window-closed`. A window ends in the future and by the plan's expiry. A window cannot be changed: to change one that has not opened, revoke the old plan first, then make, approve and start a new one. Refs ginsys/bronzeward#1514.

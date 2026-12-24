@@ -1,2 +1,0 @@
-Fixed
-- On **Approve plans**, a start that is refused, or left unknown, after you left the page now shows as a notice at the top of every page, naming the plan by its machine and keeping the server's refusal, until you dismiss it. Show current state opens the plan, where you can start it again with a window that holds. Before, a refusal such as a window that had ended while the approval was unknown was dropped and nothing showed it. Fixes ginsys/bronzeward#1530.
