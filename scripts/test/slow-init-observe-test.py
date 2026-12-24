@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 import pathlib
+import subprocess
 import sys
 import tempfile
 
@@ -41,6 +42,15 @@ for nothing in ([], None, ""):
         assert e.code == 2, e.code  # never 1, which the hold reads as "not yet"
     else:
         raise AssertionError(f"{nothing!r} passed")
+
+# A read that fails or finds nothing ends the hold as failed (2), never as "not yet" (1).
+with tempfile.TemporaryDirectory() as tmp:
+    empty = pathlib.Path(tmp, "empty.jsonl")
+    empty.write_text("")
+    for states_file in (empty, pathlib.Path(tmp, "absent.jsonl")):
+        got = subprocess.run([sys.executable, "-I", str(path), "hold", str(states_file)], capture_output=True, check=False).returncode
+        assert got == 2, (states_file.name, got)
+
 
 def request(second, resource, name, sub="", namespace="bronzeward"):
     return {

@@ -71,7 +71,9 @@ down() {
 	echo "left: no container, no network"
 	[ ! -f "$work/images.built" ] || xargs -r docker rmi <"$work/images.built" >/dev/null 2>&1
 	[ ! -f "$work/talos-image.pulled" ] || docker rmi "$talos_image" >/dev/null 2>&1
-	rm -rf "${work:?}"/{talos-state,kubeconfig,talosconfig,secrets,pki,images,stage,talosctl,crds,audit,patch.yaml,cache,"$marker"}
+	# The audit logs stay with the run's log and states, so that a check can be read again without a
+	# cluster. They hold request metadata, no request body.
+	rm -rf "${work:?}"/{talos-state,kubeconfig,talosconfig,secrets,pki,images,stage,talosctl,crds,patch.yaml,cache,"$marker"}
 }
 
 case ${1:-} in
