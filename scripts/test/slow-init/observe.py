@@ -29,6 +29,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 
 NAMESPACES = ("bronzeward", "bronzeward-job")
 KINDS = (
@@ -355,4 +356,9 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    try:
+        status = main(sys.argv[1:])
+    except Exception:  # noqa: BLE001 - a read that failed: never Python's own 1, the hold's "not yet"
+        traceback.print_exc()
+        status = 2
+    sys.exit(status)
