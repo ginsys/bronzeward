@@ -3877,7 +3877,7 @@ in place as
     when the draft is saved. For a shared revision it would record the
     contract of whichever cluster's draft saved it, which no reader asks for,
     and a value nobody reads records and guards nothing; the schema is edited
-    in place until the first release, so a column stays possible later, but a
+    in place until the first published release, so a column stays possible later, but a
     value not written at save cannot be recovered for a shared revision then.
     Also not chosen: refusing adoption across minors, which needs that column.
     The cost of this choice is that a refusal comes at publication and not at
