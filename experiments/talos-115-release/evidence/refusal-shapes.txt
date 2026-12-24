@@ -1,5 +1,6 @@
-refusals=38 shapes=30
-  2 rpc error: code = InvalidArgument desc = 1 error occurred: * ExistingVolumeConfig/
+refusals=45 shapes=32
+  5 rpc error: code = InvalidArgument desc = 1 error occurred: * ExistingVolumeConfig/
+  2 rpc error: code = InvalidArgument desc = 1 error occurred: * LinkAliasConfig/
   4 rpc error: code = InvalidArgument desc = 1 error occurred: * UserVolumeConfig/
   2 rpc error: code = InvalidArgument desc = 1 error occurred: * v1alpha1.Config:
   1 rpc error: code = InvalidArgument desc = error decoding document /v1alpha1/
@@ -7,10 +8,11 @@ refusals=38 shapes=30
   1 rpc error: code = InvalidArgument desc = error decoding document v1alpha1/BondConfig/
   1 rpc error: code = InvalidArgument desc = error decoding document v1alpha1/CPUPartitionConfig/
   1 rpc error: code = InvalidArgument desc = error decoding document v1alpha1/CPUScalingConfig/
+  1 rpc error: code = InvalidArgument desc = error decoding document v1alpha1/ContainerConfig/
   1 rpc error: code = InvalidArgument desc = error decoding document v1alpha1/ContentLibraryConfig/
   1 rpc error: code = InvalidArgument desc = error decoding document v1alpha1/DiskSMARTConfig/
   1 rpc error: code = InvalidArgument desc = error decoding document v1alpha1/EthernetConfig/
-  1 rpc error: code = InvalidArgument desc = error decoding document v1alpha1/ExternalVolumeConfig/
+  2 rpc error: code = InvalidArgument desc = error decoding document v1alpha1/ExternalVolumeConfig/
   2 rpc error: code = InvalidArgument desc = error decoding document v1alpha1/FilesystemTrimConfig/
   1 rpc error: code = InvalidArgument desc = error decoding document v1alpha1/InlineDataVolumeConfig/
   1 rpc error: code = InvalidArgument desc = error decoding document v1alpha1/KmsgLogConfig/

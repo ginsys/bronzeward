@@ -1,3 +1,15 @@
+config/merge/merge.go: the same in both modules
+config/configpatcher: the same in both modules
+Merge method of ByteSize: body differs
+< 	bs.raw = otherBS.raw
+< 	bs.value = otherBS.value
+> 	*bs = otherBS.DeepCopy()
+Merge method of PercentageSize: body differs
+< 	ps.raw = otherPS.raw
+< 	ps.value = otherPS.value
+> 	*ps = otherPS.DeepCopy()
+Merge method of Size: only in v1.15.0
+Merge method of VirtualMachineDiskList: only in v1.15.0
 ContainerConfig.args | v1.14.9: append | v1.15.0: replace
 ContainerConfig.entrypoint | v1.14.9: append | v1.15.0: replace
 ContainerConfig.runAs.gid | v1.14.9: pointer scalar int32 | v1.15.0: pointer scalar uint32
