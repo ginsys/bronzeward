@@ -42,7 +42,15 @@ func TestHealth(t *testing.T) {
 	if left <= time.Second || left > 2*time.Second {
 		t.Errorf("%v left to answer, want just under 2s", left)
 	}
-	hangs := func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }
+	hangs := func(ctx context.Context) error {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(10 * time.Second):
+			t.Error("the readiness check's context never ends")
+			return nil
+		}
+	}
 	if got := ask(http.MethodGet, "/readyz", hangs); got != http.StatusServiceUnavailable {
 		t.Errorf("/readyz on a check that hangs: %d", got)
 	}
@@ -62,7 +70,13 @@ func TestHealth(t *testing.T) {
 		return code
 	}
 	readyz := get("/readyz")
-	<-entered
+	select {
+	case <-entered:
+	case got := <-readyz:
+		t.Fatalf("/readyz answered %d without asking", got)
+	case <-time.After(10 * time.Second):
+		t.Fatal("/readyz never asked whether the server is ready")
+	}
 	select {
 	case got := <-get("/livez"):
 		if got != http.StatusNoContent {

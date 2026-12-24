@@ -163,6 +163,10 @@ func (a *API) executorPass(ctx context.Context, st *executorState) bool {
 			continue
 		}
 		err := a.takeOverLapsed(ctx, op)
+		// By the database's clock, which the owners' expiries are on, and with no query: the database
+		// may be what failed. It is late by at most the last read's wait for the database. Read here, so
+		// that an owner lapsing while the failure is looked into and reported lapsed after it.
+		returned := st.read.Add(time.Since(st.readAt))
 		var refused *outcomeRefused
 		switch {
 		case err == nil, errors.As(err, &refused): // refused: its owner renewed, another process took it first, or it ended
@@ -176,9 +180,7 @@ func (a *API) executorPass(ctx context.Context, st *executorState) bool {
 			if st.failed == nil {
 				st.failed = map[string]time.Time{}
 			}
-			// By the database's clock, which the owners' expiries are on, and with no query: the
-			// database may be what failed.
-			st.failed[op.id] = st.read.Add(time.Since(st.readAt))
+			st.failed[op.id] = returned
 		}
 		st.seen = nil
 		break

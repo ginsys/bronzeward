@@ -5324,9 +5324,10 @@ is waited on for no longer than the listener's read timeout of 5 s:
 | `/livez` | the process is serving. It never reads the database: restarting the process does not repair a database outage | no answer |
 | `/readyz` | the database answers within a fixed bound and its schema admits this program (the check `serve` makes, §11 rule 2) | `503` |
 
-A recovery start is ready before its entry commits, since it must be reachable
-to take the entry. The API listener is unchanged, its own `/livez` included,
-and serves no `/readyz`. The health listener is not part of `/api/v1`, so it
+A recovery start's readiness does not wait for its entry, since it must be
+reachable to take the entry; the schema check and the start condition below
+apply to it as to any start. The API listener is unchanged, its own `/livez`
+included, and serves no `/readyz`. The health listener is not part of `/api/v1`, so it
 moves no API revision.
 
 **Start condition.** With pod sign-in
@@ -7113,7 +7114,8 @@ machine list and one saved fragment, not the other pages.
     ended, so no other server takes the operation over while it is in flight. A
     second signal ends the process at once. A listener that fails, the API's or
     the health listener's, stops the server the same way and makes it exit with
-    an error that names each failure. The whole wait is bounded by
+    an error that names the failure. Where the other listener fails in the same
+    instant, the error may name only one of the two. The whole wait is bounded by
     `execution.maxTransportDeadline` plus 15 seconds, counted once from the first
     signal or failure, and the health listener is closed last. A send it
     did not record is treated as today: the operation is unresolved after a

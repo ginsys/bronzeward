@@ -4,8 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"maps"
 	"math"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -144,7 +146,8 @@ func idleMillis(d time.Duration) int64 {
 // may take over now: an owner with no registration at once, a lapsed one once its expiry has stayed
 // the same for that owner's lease since this loop first read it. A read that fails, or this process's
 // own registration lapsed or missing, takes nothing and forgets what was seen, as does a lapse that
-// a renewal ended since the last pass.
+// a renewal ended since the last pass. A failed takeover is remembered only while this reads its
+// operation.
 func (a *API) lapsedOperations(ctx context.Context, st *executorState) ([]lapsedOperation, error) {
 	lapses := a.lapses.Load()
 	seen := st.seen
@@ -155,6 +158,8 @@ func (a *API) lapsedOperations(ctx context.Context, st *executorState) ([]lapsed
 	if _, err := a.currentEpoch(ctx); err != nil {
 		return nil, err
 	}
+	// Before the query, so that a time added to the database's errs late, never early.
+	asked := time.Now()
 	rows, err := a.db.QueryContext(ctx, `SELECT o.id, o.owner_gen, coalesce(o.owner, ''), i.expires_at, `+leaseMicros+`, c.t,
 			EXISTS (SELECT FROM instance me WHERE me.id = $1 AND me.expires_at > c.t)
 		FROM operation o CROSS JOIN (SELECT clock_timestamp() AS t) c LEFT JOIN instance i ON i.id = o.owner
@@ -166,6 +171,7 @@ func (a *API) lapsedOperations(ctx context.Context, st *executorState) ([]lapsed
 	defer func() { _ = rows.Close() }()
 	next := map[string]sighting{}
 	var due []lapsedOperation
+	listed := map[string]bool{}
 	for rows.Next() {
 		op := lapsedOperation{lapses: lapses}
 		var expiry sql.NullTime
@@ -178,7 +184,8 @@ func (a *API) lapsedOperations(ctx context.Context, st *executorState) ([]lapsed
 		if !live {
 			return nil, nil
 		}
-		st.read, st.readAt = now, time.Now()
+		st.read, st.readAt = now, asked
+		listed[op.id] = true
 		switch {
 		case !expiry.Valid:
 			due = append(due, op)
@@ -200,6 +207,12 @@ func (a *API) lapsedOperations(ctx context.Context, st *executorState) ([]lapsed
 		return nil, err
 	}
 	st.seen = next
+	for k := range st.retry {
+		if op, ok := strings.CutPrefix(k, takeoverKey); ok && !listed[op] {
+			delete(st.retry, k)
+		}
+	}
+	maps.DeleteFunc(st.failed, func(op string, _ time.Time) bool { return !listed[op] })
 	return due, nil
 }
 
