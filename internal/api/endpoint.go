@@ -11,8 +11,8 @@ import (
 )
 
 // POST /machines/{id}/talos-endpoints replaces a machine's Talos endpoint (persistence-api.md
-// §3.3). It is T11 (§5): the key lock, the installation state FOR SHARE, then the machine row FOR
-// UPDATE, under which the change, its endpoint-change timeline entry at the next machine revision
+// §3.3). It is T11 (§5): the key lock, the installation state FOR SHARE, then the machine row FOR NO
+// KEY UPDATE, under which the change, its endpoint-change timeline entry at the next machine revision
 // (T7) and the act commit together. Like inventory it is accepted installation-wide in recovery
 // mode (§12.2), and it changes no existing plan, whose route is the endpoint it bound.
 func endpointReplacement() effectRoute {
@@ -54,7 +54,7 @@ func replaceTalosEndpoint(ctx context.Context, _ *API, tx *sql.Tx, q *request) (
 	}
 	b := endpointChangeBody{Machine: m, TalosEndpoint: in.TalosEndpoint, ChangedBy: q.principal.ID, Role: string(q.role),
 		Act: q.actID, Epoch: q.epoch}
-	err := tx.QueryRowContext(ctx, `SELECT talos_endpoint FROM machine WHERE id = $1 FOR UPDATE`, m).Scan(&b.PreviousEndpoint)
+	err := tx.QueryRowContext(ctx, `SELECT talos_endpoint FROM machine WHERE id = $1 FOR NO KEY UPDATE`, m).Scan(&b.PreviousEndpoint)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return result{}, refuse(http.StatusNotFound, "not-found", "no such machine").with("machine", m)

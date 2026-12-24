@@ -31,7 +31,7 @@ func nameInUse(holder string) *refusal {
 }
 
 // POST /machines/{id}/names replaces a machine's name (§3.5). It is T11 (§5): the key lock, the
-// installation state FOR SHARE, then the machine row FOR UPDATE, under which the change, its
+// installation state FOR SHARE, then the machine row FOR NO KEY UPDATE, under which the change, its
 // name-change timeline entry at the next machine revision (T7) and the act commit together. Like the
 // endpoint route it is accepted installation-wide in recovery mode (§12.2) and changes no plan.
 func nameReplacement() effectRoute {
@@ -88,7 +88,7 @@ func replaceMachineName(ctx context.Context, _ *API, tx *sql.Tx, q *request) (re
 	}
 	b := nameChangeBody{Machine: m, Name: in.Name, ChangedBy: q.principal.ID, Role: string(q.role), Act: q.actID, Epoch: q.epoch}
 	var cluster string
-	err := tx.QueryRowContext(ctx, `SELECT cluster, name FROM machine WHERE id = $1 FOR UPDATE`, m).Scan(&cluster, &b.PreviousName)
+	err := tx.QueryRowContext(ctx, `SELECT cluster, name FROM machine WHERE id = $1 FOR NO KEY UPDATE`, m).Scan(&cluster, &b.PreviousName)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return result{}, refuse(http.StatusNotFound, "not-found", "no such machine").with("machine", m)

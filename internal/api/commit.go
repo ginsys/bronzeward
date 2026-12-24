@@ -47,7 +47,7 @@ type committed struct {
 // commitPlan commits an approved apply-config plan (T6, execution-recovery.md §3.2,
 // persistence-api.md §5) as this process, the controller of the current epoch. It holds, in
 // persistence-api.md §5 rule 5's order, the installation state FOR SHARE, the cluster's machine rows in
-// one id-ordered pass (its own FOR UPDATE, the others FOR SHARE, for comparison 6a), its assignment
+// one id-ordered pass (its own FOR NO KEY UPDATE, the others FOR SHARE, for comparison 6a), its assignment
 // head, the approving principal (the approver, or the rule's author), for an approval by rule the
 // rule, and the approval FOR SHARE, the plan's state FOR UPDATE and the cluster's rollout lock
 // (choice §10.29); reads the time after the last lock (rule 4); compares 0 to 6a in order, 1
@@ -129,7 +129,7 @@ func (a *API) commitTx(ctx context.Context, tx *sql.Tx, plan string) (committed,
 	// The machine's lock is the one a publication's selection takes (publish.go), so Desired, read
 	// under it, is the one a publication committed before it or will change only after it. It is taken
 	// in one pass over the cluster's machine rows, which comparison 6a reads.
-	lock := ` FOR UPDATE`
+	lock := ` FOR NO KEY UPDATE`
 	if a.o.noMachineLock {
 		lock = ``
 	}
@@ -251,7 +251,7 @@ func (a *API) commitTx(ctx context.Context, tx *sql.Tx, plan string) (committed,
 		}
 	} else {
 		// A person's approval is committed only once its apply is started (T5j), and inside the start's
-		// window when it has one, judged at the commitment's time. A start holds the machine FOR UPDATE,
+		// window when it has one, judged at the commitment's time. A start holds the machine FOR NO KEY UPDATE,
 		// so this reads one that preceded this commitment.
 		var window string
 		err := tx.QueryRowContext(ctx, `SELECT `+applyWindowSQL("$2::timestamptz")+` FROM apply_start st WHERE st.approval = $1`,

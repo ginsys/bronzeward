@@ -18,7 +18,7 @@ import (
 // act, served only by a process started with the recovery-start flag, at most once per start. Its
 // transaction takes the key lock, the installation state FOR UPDATE (the route is exclusive, so every
 // request holding it FOR SHARE has committed and none starts before this one does), every machine
-// FOR UPDATE in id order, the entering identity FOR SHARE, not revoked, and every non-terminal
+// FOR NO KEY UPDATE in id order, the entering identity FOR SHARE, not revoked, and every non-terminal
 // apply-config operation FOR UPDATE in id order. The writes run once the act-order lock is held.
 
 func recoveryEntry() *route {
@@ -139,7 +139,7 @@ func enterRecovery(ctx context.Context, a *API, tx *sql.Tx, q *request) (result,
 	}
 	var machines []string
 	var scopes []string
-	rows, err := tx.QueryContext(ctx, `SELECT id, scope_state FROM machine ORDER BY id FOR UPDATE`)
+	rows, err := tx.QueryContext(ctx, `SELECT id, scope_state FROM machine ORDER BY id FOR NO KEY UPDATE`)
 	if err != nil {
 		return result{}, err
 	}

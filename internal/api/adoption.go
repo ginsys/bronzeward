@@ -51,7 +51,7 @@ type adopted struct {
 
 // commitAdoption records an approved adopt plan's adoption (T6, execution-recovery.md §6.3 step 4,
 // persistence-api.md §5) as this process, the controller of the current epoch. It holds, in
-// persistence-api.md §5 rule 5's order, the installation state FOR SHARE, the machine FOR UPDATE,
+// persistence-api.md §5 rule 5's order, the installation state FOR SHARE, the machine FOR NO KEY UPDATE,
 // its assignment head, the approving principal (the approver, or the rule's author), for an
 // approval by rule the rule, and the approval FOR SHARE and the plan's state FOR UPDATE; reads the
 // time after the last lock (rule 4); checks requirements 4.1 to 4.5 in order, 4.2 repeating the
@@ -117,7 +117,7 @@ func (a *API) adoptionTx(ctx context.Context, tx *sql.Tx, plan string) (adopted,
 	maxAge = time.Duration(maxAgeMicros) * time.Microsecond
 	// A freeze does not block an adoption (requirement 4.5), so only the scope state is read.
 	var scope string
-	if err := tx.QueryRowContext(ctx, `SELECT scope_state FROM machine WHERE id = $1 FOR UPDATE`, machine).Scan(&scope); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT scope_state FROM machine WHERE id = $1 FOR NO KEY UPDATE`, machine).Scan(&scope); err != nil {
 		return r, machine, err
 	}
 	// The machine state is written below; a publication holds every machine state of its cluster
@@ -374,7 +374,7 @@ func (a *API) recordRefusalEntry(ctx context.Context, machine, plan, what, compa
 		if current != a.d.owner.Epoch {
 			return errNotController
 		}
-		if _, err := tx.ExecContext(ctx, `SELECT 1 FROM machine WHERE id = $1 FOR UPDATE`, machine); err != nil {
+		if _, err := tx.ExecContext(ctx, `SELECT 1 FROM machine WHERE id = $1 FOR NO KEY UPDATE`, machine); err != nil {
 			return err
 		}
 		// The attempt rolled back before this lock, so another may have committed or refused the plan

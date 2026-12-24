@@ -42,7 +42,7 @@ type approvalRevocationBody struct {
 	At        time.Time `json:"at"`
 }
 
-// revokeApproval is T5b (persistence-api.md §5): the approval's machine FOR UPDATE; the revoking
+// revokeApproval is T5b (persistence-api.md §5): the approval's machine FOR NO KEY UPDATE; the revoking
 // human's principal FOR SHARE, not revoked (rule 2); the approval FOR UPDATE, which waits for a
 // commitment or attempt holding it FOR SHARE; the plan's state FOR UPDATE. The revocation is one
 // approval-revocation entry on the machine's timeline, recorded for any approval, after the
@@ -67,7 +67,7 @@ func revokeApproval(ctx context.Context, a *API, tx *sql.Tx, q *request) (result
 	case err != nil:
 		return result{}, err
 	}
-	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM machine WHERE id = $1 FOR UPDATE`, b.Machine); err != nil {
+	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM machine WHERE id = $1 FOR NO KEY UPDATE`, b.Machine); err != nil {
 		return result{}, err
 	}
 	if err := holdActor(ctx, tx, q); err != nil {

@@ -28,7 +28,7 @@ func refuseOutcome(transaction, cause string) error {
 
 // operationLock is an apply-config operation as the transactions after its attempt read it, under
 // persistence-api.md §5 rule 5's locks: the installation state FOR SHARE, whose epoch is this
-// process's; the machine FOR UPDATE; the operation FOR UPDATE.
+// process's; the machine FOR NO KEY UPDATE; the operation FOR UPDATE.
 type operationLock struct {
 	id, machine, plan, state string
 	owner, ownerEpoch        sql.NullString
@@ -56,7 +56,7 @@ func (a *API) lockOperationAs(ctx context.Context, tx *sql.Tx, operation string,
 		operation).Scan(&l.machine, &l.plan); err != nil {
 		return l, fmt.Errorf("operation %s: %w", operation, err)
 	}
-	if _, err := tx.ExecContext(ctx, `SELECT FROM machine WHERE id = $1 FOR UPDATE`, l.machine); err != nil {
+	if _, err := tx.ExecContext(ctx, `SELECT FROM machine WHERE id = $1 FOR NO KEY UPDATE`, l.machine); err != nil {
 		return l, err
 	}
 	err := tx.QueryRowContext(ctx, `SELECT state, owner, owner_gen, owner_epoch FROM operation WHERE id = $1 FOR UPDATE`,

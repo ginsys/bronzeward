@@ -273,7 +273,7 @@ func createPlan(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, er
 		VerificationDeadlineSeconds: in.VerificationDeadlineSeconds, MaxAttempts: in.MaxAttempts, RolloutLimit: 1,
 		ApprovalPolicy: "one-approver", CreatedBy: planCreator{Principal: q.principal.ID, Role: string(q.role)}, Epoch: q.epoch}
 	var scope string
-	err := tx.QueryRowContext(ctx, `SELECT cluster, scope_state, talos_endpoint FROM machine WHERE id = $1 FOR UPDATE`,
+	err := tx.QueryRowContext(ctx, `SELECT cluster, scope_state, talos_endpoint FROM machine WHERE id = $1 FOR NO KEY UPDATE`,
 		in.Machine).Scan(&b.Cluster, &scope, &b.Route)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):

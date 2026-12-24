@@ -66,7 +66,7 @@ type refusedPlan struct {
 }
 
 // approvePlansTogether is T5k (persistence-api.md §5): T5a for a set of plans in one transaction and one act. The
-// machines of the plans FOR UPDATE in identifier order, each scope not pre-restore unaccounted; the principals of
+// machines of the plans FOR NO KEY UPDATE in identifier order, each scope not pre-restore unaccounted; the principals of
 // the approver and of each current approval's authority FOR SHARE in identifier order, the approver not revoked;
 // the plans' states FOR UPDATE in plan identifier order, each proposed or approved by an earlier epoch; the
 // act-order lock last, and then every expiry judged against one clock reading (rule 4). The person holds `warden`
@@ -105,7 +105,7 @@ func approvePlansTogether(ctx context.Context, a *API, tx *sql.Tx, q *request) (
 	// and a writer of one machine waits for no other while it holds it, so no act waits in a cycle.
 	scope := make(map[string]string, len(machines))
 	if len(machines) > 0 {
-		ms, err := tx.QueryContext(ctx, `SELECT id, scope_state FROM machine WHERE id = ANY($1) ORDER BY id FOR UPDATE`, machines)
+		ms, err := tx.QueryContext(ctx, `SELECT id, scope_state FROM machine WHERE id = ANY($1) ORDER BY id FOR NO KEY UPDATE`, machines)
 		if err != nil {
 			return result{}, err
 		}

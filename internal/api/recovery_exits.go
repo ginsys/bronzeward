@@ -13,7 +13,7 @@ import (
 // admin's act, refused until every machine scope is released in the current epoch. Its
 // transaction takes the installation state FOR UPDATE before it checks the scopes (T11), so it waits
 // for an inventory request, which holds that row FOR SHARE, and then sees the machine that request
-// inserted; then every machine FOR UPDATE in id order and the leaving identity's principal FOR SHARE,
+// inserted; then every machine FOR NO KEY UPDATE in id order and the leaving identity's principal FOR SHARE,
 // not revoked. The writes follow the act-order lock (§5 rule 4).
 
 // exitPattern is the exit's route, under prefix.
@@ -51,7 +51,7 @@ func leaveRecovery(ctx context.Context, a *API, tx *sql.Tx, q *request) (result,
 	if q.epoch != a.d.owner.Epoch { // an entry committed after this controller's: it leaves nothing in the new epoch
 		return result{}, errNotController
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT id, scope_state FROM machine ORDER BY id FOR UPDATE`)
+	rows, err := tx.QueryContext(ctx, `SELECT id, scope_state FROM machine ORDER BY id FOR NO KEY UPDATE`)
 	if err != nil {
 		return result{}, err
 	}

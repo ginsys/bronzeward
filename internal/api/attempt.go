@@ -38,7 +38,7 @@ type attempted struct {
 // recordAttempt is T6's attempt transaction (execution-recovery.md §3.3, persistence-api.md §5) for
 // a committed apply-config operation, as this process at generation, the owner generation it holds.
 // It holds, in persistence-api.md §5 rule 5's order, the installation state FOR SHARE, the machine
-// FOR UPDATE, its assignment head, the approving principal (the approver, or the rule's author,
+// FOR NO KEY UPDATE, its assignment head, the approving principal (the approver, or the rule's author,
 // whose rule's own end does not reach a committed operation), the approval and the plan's state FOR
 // SHARE, and the operation's row through comparison 7's write; reads the time after the last lock
 // (rule 4); compares 1, 2, 3, 6, 7 and 9 in order; and records the attempt, its identity, owner
@@ -100,7 +100,7 @@ func (a *API) recordAttemptTx(ctx context.Context, tx *sql.Tx, operation string,
 	var scope string
 	var frozen bool
 	var drift sql.NullInt64
-	lock := ` FOR UPDATE`
+	lock := ` FOR NO KEY UPDATE`
 	if a.o.noReadLock == "machine" {
 		lock = ``
 	}
@@ -419,7 +419,7 @@ func (a *API) settleAttemptRefusal(ctx context.Context, machine, plan, operation
 		if current != a.d.owner.Epoch {
 			return errNotController
 		}
-		if _, err := tx.ExecContext(ctx, `SELECT FROM machine WHERE id = $1 FOR UPDATE`, machine); err != nil {
+		if _, err := tx.ExecContext(ctx, `SELECT FROM machine WHERE id = $1 FOR NO KEY UPDATE`, machine); err != nil {
 			return err
 		}
 		// A refusal that may settle takes the operation's lock before the time is read (rule 4), so
