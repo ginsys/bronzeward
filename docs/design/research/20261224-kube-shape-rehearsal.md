@@ -191,4 +191,5 @@ The files in [`evidence/20261224-kube-shape-rehearsal/`](evidence/20261224-kube-
 own, with `SHA256SUMS`. Paths on the machine read `WORK`, `LAB`, `REPO` or `OUT`, `/ctl` is the client's directory
 inside its container, the lab's names read `rehearsal`, and device sign-in codes read `XXXX-XXXX`. The IDs that the
 runs generated (Zitadel's project, clients and people, OpenBao's cluster) and their private addresses are left in.
-`run.log` is the printed output of the lab's steps.
+`run.log` is the printed output of the lab's steps; some blocks are in it twice, with the same times, which is one
+run printed twice and not a second run.
