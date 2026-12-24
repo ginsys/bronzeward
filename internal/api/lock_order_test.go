@@ -105,9 +105,16 @@ func TestMachineLockOrder(t *testing.T) {
 	t.Run("assignment edit and bulk approval", func(t *testing.T) {
 		t.Parallel()
 		m := newManyEnv(t)
+		// The second fixture counts its keys from 1000, past what key() can spell.
+		m.b.keys = 400
 		low, high := m.a, m.b
 		lowPlan, highPlan := low.newPlan(t, low.key()), high.newPlan(t, high.key())
-		if low.machine > high.machine {
+		// The approval takes the machines in the database's order, so the database says which is first.
+		var first string
+		if err := m.a.db.QueryRow(`SELECT least($1::text, $2::text)`, low.machine, high.machine).Scan(&first); err != nil {
+			t.Fatal(err)
+		}
+		if first != low.machine {
 			low, high = high, low
 		}
 		approver := m.a.human("h-approver")
@@ -197,20 +204,32 @@ func (e *planEnv) openDraft(t *testing.T) (draft, etag string) {
 }
 
 var (
-	machineTable = regexp.MustCompile(`\b(FROM|JOIN) machine\b`)
-	strongLock   = regexp.MustCompile(`\bFOR UPDATE\b( OF (\w+))?`)
+	// The machine table as a statement names it, with the alias it may give it.
+	machineTable = regexp.MustCompile(`\b(?:FROM|JOIN) machine\b(?:\s+(?:AS\s+)?(\w+))?`)
+	strongLock   = regexp.MustCompile(`\bFOR UPDATE\b(?:\s+OF\s+(\w+(?:\s*,\s*\w+)*))?`)
 	// A statement that names a machine and takes its lock clause from the caller.
 	lockFromCaller = regexp.MustCompile("\\bmachine WHERE id = \\$1`\\+|\\blockClusterMachines\\(")
 )
 
-// strongMachineLock reports whether the statement locks a machine row FOR UPDATE.
+// strongMachineLock reports whether the statement locks a machine row FOR UPDATE: it names the table,
+// and a FOR UPDATE clause either names no target or names the table or its alias.
 func strongMachineLock(statement string) bool {
-	if !machineTable.MatchString(statement) {
+	named := machineTable.FindAllStringSubmatch(statement, -1)
+	if named == nil {
 		return false
 	}
+	machine := map[string]bool{"machine": true}
+	for _, n := range named {
+		machine[n[1]] = true
+	}
 	for _, lock := range strongLock.FindAllStringSubmatch(statement, -1) {
-		if of := lock[2]; of == "" || of == "m" || of == "machine" {
+		if lock[1] == "" {
 			return true
+		}
+		for _, target := range strings.Split(lock[1], ",") {
+			if machine[strings.TrimSpace(target)] {
+				return true
+			}
 		}
 	}
 	return false
@@ -222,11 +241,13 @@ func strongMachineLock(statement string) bool {
 func TestMachineRowLockMode(t *testing.T) {
 	t.Parallel()
 	for statement, strong := range map[string]bool{
-		`SELECT 1 FROM machine WHERE id = $1 FOR UPDATE`:                                   true,
-		`SELECT 1 FROM machine_state s JOIN machine m ON m.id = s.machine FOR UPDATE`:      true,
-		`SELECT 1 FROM machine WHERE id = $1 FOR NO KEY UPDATE`:                            false,
-		`SELECT 1 FROM machine_state s JOIN machine m ON m.id = s.machine FOR UPDATE OF s`: false,
-		`SELECT 1 FROM machine_state WHERE machine = $1 FOR UPDATE`:                        false,
+		`SELECT 1 FROM machine WHERE id = $1 FOR UPDATE`:                                      true,
+		`SELECT 1 FROM machine_state s JOIN machine m ON m.id = s.machine FOR UPDATE`:         true,
+		`SELECT 1 FROM machine WHERE id = $1 FOR NO KEY UPDATE`:                               false,
+		`SELECT 1 FROM machine_state s JOIN machine m ON m.id = s.machine FOR UPDATE OF s`:    false,
+		`SELECT 1 FROM machine_state WHERE machine = $1 FOR UPDATE`:                           false,
+		`SELECT 1 FROM machine AS target FOR UPDATE OF target`:                                true,
+		`SELECT 1 FROM machine_state s JOIN machine m ON m.id = s.machine FOR UPDATE OF s, m`: true,
 	} {
 		if strongMachineLock(statement) != strong {
 			t.Fatalf("strongMachineLock(%q) = %t", statement, !strong)
