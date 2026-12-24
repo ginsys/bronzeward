@@ -3,7 +3,8 @@
 # changes (VERSION, CHANGELOG.md, changelog.d/<name>.md), so that the jobs that read none of them are
 # skipped (ginsys/bronzeward#1611: a release waits 50 minutes for its own pull request). Any other
 # diff, and one that cannot be read, prints false: then every job runs. A job that comes to read one
-# of these files loses its `if:` in ci.yml.
+# of these files leaves the skip in ci.yml: its `if:` (`package`'s, for a job behind `package`) and
+# its name in `checks`' SCOPED.
 # Usage: release-scope.sh <base commit> <head commit>
 set -euo pipefail
 
@@ -15,8 +16,10 @@ answer() {
 
 base=${1:-} head=${2:-}
 [[ -n $base && -n $head ]] || answer false "no base and head commit: not a pull request or a merge group"
-# --no-renames: a file renamed into changelog.d/ must show the path it left.
-paths=$(git diff --no-renames --name-only "$base...$head" --) || answer false "cannot read the diff $base...$head"
+# --no-renames: a file renamed into changelog.d/ must show the path it left. core.quotePath=false:
+# a non-ASCII fragment name must not come back quoted.
+paths=$(git -c core.quotePath=false diff --no-renames --name-only "$base...$head" --) ||
+  answer false "cannot read the diff $base...$head"
 [ -n "$paths" ] || answer false "the diff is empty"
 release_file='^(VERSION|CHANGELOG\.md|changelog\.d/[^/]+\.md)$'
 while IFS= read -r path; do
