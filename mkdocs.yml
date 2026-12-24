@@ -5,8 +5,7 @@
 site_name: Bronzeward
 site_url: https://ginsys.github.io/bronzeward/
 site_description: >-
-  Design, specification and feasibility evidence for Bronzeward, a proposed self-hosted Talos
-  configuration and machine management platform.
+  Bronzeward keeps the configuration of your Talos Linux machines under change control.
 repo_url: https://github.com/ginsys/bronzeward
 repo_name: ginsys/bronzeward
 # The hook replaces this with the real source path for mounted pages.
@@ -14,8 +13,145 @@ edit_uri: edit/main/docs/
 
 docs_dir: docs
 
-# No nav: MkDocs derives it from the tree, so a new research report or experiment needs no edit
-# here (the dated file names sort chronologically).
+# Every page is listed: a new one needs a line here, or the strict build fails (see "Documentation
+# site" in CONTRIBUTING.md). scripts/site/hooks.py marks each page under History as historical.
+nav:
+  - Home: index.md
+  - Install:
+    - Server setup: operator/README.md
+    - Walkthrough (try it): operator/walkthrough.md
+    - Install the clients: operator/clients/install.md
+    - Hosting and TLS: operator/deployment/hosting.md
+    - Identity provider: operator/deployment/identity-provider.md
+    - Kubernetes:
+      - ResourceSet install: operator/deployment/kubernetes.md
+      - Parameters: operator/deployment/kubernetes-parameters.md
+      - Database and OpenBao: operator/deployment/kubernetes-database-and-openbao.md
+  - Connect:
+    - Contexts and sign-in: operator/clients/contexts.md
+    - Sign in and renewal: operator/clients/sign-in-and-renewal.md
+    - Quick start (command line): operator/clients/quick-start-cli.md
+    - Quick start (web): operator/clients/quick-start-web.md
+    - Connect a cluster: operator/clients/connect-a-cluster.md
+    - Import and adopt a machine: operator/clients/protected-import.md
+  - Daily work:
+    - Inventory: operator/clients/inventory.md
+    - Edit: operator/clients/editing.md
+    - Share fragments: operator/clients/shared-fragments.md
+    - Publish: operator/clients/publication.md
+    - Plan and approve: operator/clients/plan-and-approval.md
+    - Follow an operation: operator/clients/operation-tracking.md
+    - Drift: operator/clients/drift.md
+  - Upgrade and recover:
+    - Upgrade and rollback: operator/deployment/upgrade.md
+    - Recovery: operator/recovery.md
+    - Recover after a restore: operator/clients/recovery-after-restore.md
+    - Troubleshooting: operator/troubleshooting.md
+    - Client troubleshooting: operator/clients/client-troubleshooting.md
+  - Reference:
+    - Command reference: operator/clients/cli-reference.md
+    - Words: operator/clients/terms.md
+    - Limits: operator/limits.md
+  - Development:
+    - Contributing:
+      - Contributing: contributing.md
+      - Test fixture: experiments/fixtures.md
+    - Architecture and design:
+      - Architecture (code): architecture.md
+      - Main design: design/Talos_Configuration_and_Machine_Management_Design.md
+      - Console layout: design/console-layout.md
+      - Console pages: design/console-pages.md
+      - Name: design/bronzeward-name-rationale.md
+      - Logo: design/bronzeward-logo-rationale.md
+    - Specification:
+      - Index: spec/README.md
+      - Compilation: spec/compilation.md
+      - Persistence and API: spec/persistence-api.md
+      - Execution and recovery: spec/execution-recovery.md
+      - Dependency monitor: spec/dependency-monitor.md
+      - Client contracts: spec/client-contracts.md
+      - Operator experience: spec/operator-experience.md
+      - Wireframes: spec/operator-experience-wireframes.md
+      - Configuration editing: spec/configuration-editing.md
+      - Kubernetes deployment: spec/kubernetes-deployment.md
+    - Research in use:
+      - Talos versions and upgrades:
+        - design/research/20261126-talos-115-beta-first-tests.md
+        - design/research/20261128-talos-1-14-patch-qualification.md
+        - design/research/20261221-encoder-requote-pending-convergence.md
+        - design/research/20261019-upgrade-workflow-design.md
+        - design/research/20261020-topf-patterns.md
+        - design/research/20261020-tuppr-patterns.md
+      - Identity and access:
+        - design/research/20261021-talosctl-oidc.md
+        - design/research/20261022-zitadel-test-idp.md
+        - design/research/20261026-id-token-as-access-token.md
+        - design/research/20261128-zitadel-pin-v4-20-6.md
+        - design/research/20261118-local-talos-signing.md
+        - design/research/20261118-local-talos-signing-extract.md
+      - Secrets and OpenBao:
+        - design/research/20261213-redaction-guess.md
+        - design/research/20261223-openbao-static-seal.md
+        - design/research/20261223-openbao-token-renewal.md
+      - Editing, changes and packaging:
+        - design/research/20261104-tag-handle-resolution.md
+        - design/research/20261118-import-analysis-and-equivalence.md
+        - design/research/20261201-change-workflow-models.md
+        - design/research/20261125-packaging-acceptance-assessment.md
+    - History:
+      - Proof of concept:
+        - Acceptance plan: spec/acceptance-plan.md
+        - Design review 0.4 to 0.5: design/Design_Review_v0.4_to_v0.5.md
+        - design/research/20260825-generic-machine-config-generation-talhelper.md
+        - design/research/20260826-talhelper-internals-and-topf-successor.md
+        - design/research/20260906-design-discussion-and-peer-review.md
+        - design/research/20260919-investigation-fixtures.md
+        - design/research/20260922-secret-ingress-extraction-before-persistence.md
+        - design/research/20260924-database-semantics.md
+        - design/research/20260924-key-loss-restoration.md
+        - design/research/20260924-omni-build-gate-refresh.md
+        - design/research/20260924-provider-capability-comparison.md
+        - design/research/20260924-retention-metadata-classification.md
+        - design/research/20260924-structural-reference-composition.md
+        - design/research/20260925-dispatch-safety.md
+        - design/research/20260925-feasibility-evidence-review.md
+        - design/research/20260925-sensitivity-provenance.md
+        - design/research/20260925-talos-compatibility.md
+        - design/research/20260927-poc-specification-review.md
+        - design/research/20261016-late-landing.md
+        - design/research/20261018-operator-docs-reviewer-run.md
+        - design/research/20261018-poc-acceptance-evidence.md
+        - design/research/20261019-poc-coverage.md
+        - design/research/20261019-publication-cluster-scope.md
+        - design/research/20261019-publication-node-evidence.md
+        - design/research/20261020-poc-timeline-assessment.md
+        - experiments/c10-machinery-gate.md
+        - experiments/e1-secret-ingress.md
+        - experiments/e2-sensitivity-provenance.md
+        - experiments/e2-structural-references.md
+        - experiments/e3-talos-compatibility.md
+        - experiments/e4-database-semantics.md
+        - experiments/e4-dispatch-safety.md
+        - experiments/e5-key-loss-restoration.md
+        - experiments/e5-provider-capabilities.md
+        - experiments/e5-retention-classification.md
+        - experiments/f12-reproduction.md
+      - Since the proof of concept:
+        - Built console pictures: design/console-pages/built/README.md
+        - design/research/20261103-scanner-cross-line-state.md
+        - design/research/20261105-plain-tag-value-continuation.md
+        - design/research/20261107-flow-key-lookahead-model.md
+        - design/research/20261107-headerless-terminal-read.md
+        - design/research/20261118-multi-tenancy-user-coupled-identities.md
+        - design/research/20261118-talos-access-material-ingest.md
+        - design/research/20261130-shared-talos-patch-fragments.md
+        - experiments/scanner-cross-line.md
+        - experiments/talos-115-beta.md
+        - experiments/talos-114-patch.md
+        - experiments/lifecycle-upgrade-design.md
+        - experiments/topf-patterns.md
+        - experiments/tuppr-patterns.md
+        - experiments/talosctl-oidc.md
 
 hooks:
   - scripts/site/hooks.py
@@ -23,6 +159,7 @@ hooks:
 # `mkdocs serve` rebuilds on changes to the mounted sources too.
 watch:
   - README.md
+  - ARCHITECTURE.md
   - CONTRIBUTING.md
   - docs-map.yaml
   - experiments

@@ -4,6 +4,7 @@ The markdown is written for GitHub, and scripts/verify-docs.py checks it that wa
 changes nothing on disk:
 
 - on_files publishes the files docs-map.yaml names, from outside docs/, as extra pages.
+- on_page_markdown puts a "Historical" note on each page under the navigation section History.
 - A Markdown tree processor rewrites each page's link and image destinations for where the page
   is served. A link to a file the site publishes (anything under docs/, or a mounted source)
   becomes a relative site link, anchor kept, so `mkdocs build --strict` validates it. Any other
@@ -13,6 +14,7 @@ changes nothing on disk:
 
 import glob
 import posixpath
+import re
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
@@ -26,6 +28,10 @@ from mkdocs.structure.files import File
 ROOT = Path(__file__).resolve().parent.parent.parent
 REPOSITORY = 'https://github.com/ginsys/bronzeward'
 MAIN_DOCUMENT = f'{REPOSITORY}/blob/main/'
+# The navigation section whose pages get HISTORY_NOTE.
+HISTORY = 'History'
+HISTORY_NOTE = ('!!! warning "Historical"\n'
+                '    A record of what was done and found on its date. The product may differ today.\n')
 
 
 def _github_unique(id, ids, counters=None):
@@ -154,10 +160,30 @@ def on_files(files, config):
     return files
 
 
+def _section_titles(items):
+    for item in items:
+        if item.is_section:
+            yield item.title
+            yield from _section_titles(item.children)
+
+
+def on_nav(nav, config, files):
+    # The note hangs on this section's title: renamed or removed, every note would vanish silently.
+    if HISTORY not in _section_titles(nav.items):
+        raise PluginError(f'mkdocs.yml: nav has no section titled "{HISTORY}", whose pages carry the historical note')
+    return nav
+
+
 def on_page_markdown(text, page, config, files):
     # MkDocs renders the page right after this event, so the tree processor reads it from _page.
     served = page.file.src_uri
     source = _sources.get(served, f'docs/{served}')
     _page.update(source=source, served=served)
     page.edit_url = f'{REPOSITORY}/edit/main/{source}'
+    if any(section.title == HISTORY for section in page.ancestors):
+        # Below the first heading, or above everything on a page without one.
+        text, found = re.subn(r'^# .*$', lambda heading: f'{heading[0]}\n\n{HISTORY_NOTE}', text, count=1,
+                              flags=re.MULTILINE)
+        if not found:
+            text = f'{HISTORY_NOTE}\n{text}'
     return text

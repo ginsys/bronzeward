@@ -1,24 +1,39 @@
 # Bronzeward
 
-Bronzeward is a proposed self-hosted Talos configuration and machine management platform. It aims to give operators custody of native configuration and secrets, reusable fragments and profiles, immutable publication, explicit approval, provenance and controlled drift through direct Talos access.
+Bronzeward keeps the configuration of your Talos Linux machines under change control. You bring in what your cluster runs today, edit it in shared pieces, and see each machine's change before it is approved. When a machine no longer matches what was applied, Bronzeward tells you, and you choose to keep that change or undo it.
 
-The project's proof of concept is under implementation. The [operator guide](docs/operator/README.md) shows how to build and start it and walks one cluster from adoption to drift handling on the disposable fixture. The [current design](docs/design/Talos_Configuration_and_Machine_Management_Design.md) describes intended behavior; it is not evidence of implemented guarantees or passing experiments. The [historical discussion](docs/design/research/20260906-design-discussion-and-peer-review.md) preserves context, and the [design transition review](docs/design/Design_Review_v0.4_to_v0.5.md) records the reconciliation.
+## What it does
 
-The design, specification, research reports and experiment READMEs are also published as a browsable site at <https://ginsys.github.io/bronzeward/>, rebuilt from `main` (see [Documentation site](CONTRIBUTING.md#documentation-site)).
+- **Import** a running cluster from its talosconfig. Reading changes nothing on your machines. Secrets are replaced by references and their values are stored in OpenBao; you mark any secret it did not recognise.
+- **Edit** shared pieces of configuration (fragments and profiles), and use them on several clusters.
+- **Publish** a release: the configuration Bronzeward builds and checks for every imported machine of a cluster. Nothing is sent.
+- **Approve and apply.** A person approves a machine's change and starts it, or a rule written in advance approves changes to worker machines. A change is applied without a reboot.
+- **Watch for drift**: a machine that no longer matches what was applied. Freeze it, keep the change in a new release, or go back to the release you wanted.
 
-Tracking covers a working configuration-control proof of concept using one database/provider profile selected after investigation, plus operator clients for that same scope:
+You work in a web console or with the `bronzewardctl` command. People sign in through your identity provider; scripts use tokens.
 
-1. [01 - Feasibility evidence](https://github.com/ginsys/bronzeward/milestone/1): reproducible experiments and reviewed findings.
-2. [02 - PoC specification](https://github.com/ginsys/bronzeward/milestone/2): profile and policy decisions, detailed contracts and implementation refinement.
-3. [03 - Working configuration-control PoC](https://github.com/ginsys/bronzeward/milestone/3): adoption, publication, approval, safe worker apply, drift handling and interruption/restoration recovery.
-4. [04 - Operator experience](https://github.com/ginsys/bronzeward/milestone/4): a CLI and web UI over the existing API, specified in the [operator experience specification](docs/spec/operator-experience.md) and the [client contracts](docs/spec/client-contracts.md), and accepted for implementation by the owner on 25 October 2026.
+## What you need
 
-Use the milestones for priorities and completion criteria, and native GitHub dependencies for blocking relationships.
+- Talos 1.14 clusters that the server can reach on each node's Talos API (tested with 1.14.7).
+- PostgreSQL and OpenBao, which you run and back up.
+- An OpenID Connect identity provider. Zitadel is the one tested.
 
-The [design's configuration-control scope](docs/design/Talos_Configuration_and_Machine_Management_Design.md#182-phase-1---configuration-control-on-an-existing-cluster) defines PoC acceptance and exclusions. See the [specification index](docs/spec/README.md) for contract locations and [delivery terminology](CONTRIBUTING.md#delivery-terminology) for the mapping between design phases and GitHub milestones.
+## Limits today
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for how the code is laid out, [CONTRIBUTING.md](CONTRIBUTING.md) for ownership, evidence and review rules and [AGENTS.md](AGENTS.md) for agent instructions. Tracking creation does not complete any tracked work.
+- No release is published yet: you build it from source.
+- It manages clusters that already run. It does not install, upgrade or reset machines.
+- It applies only changes that need no reboot, one machine per plan.
+- Applying to control plane machines has not been tested.
+- Run one server, one PostgreSQL and one OpenBao. Other setups are not tested.
+- Installing on Kubernetes is not ready.
+- It is not claimed to be ready for production.
 
-## License
+## Start
 
-This project is licensed under the [Apache License 2.0](LICENSE).
+1. Try it on a throwaway test cluster in Docker: the [walkthrough](docs/operator/walkthrough.md).
+2. Run it with your own services: [server setup](docs/operator/README.md).
+3. Use it: the quick starts for the [command line](docs/operator/clients/quick-start-cli.md) and the [web](docs/operator/clients/quick-start-web.md).
+
+Licensed under [Apache 2.0](LICENSE).
+
+Working on Bronzeward: [Contributing](CONTRIBUTING.md), [Architecture](ARCHITECTURE.md), [specification index](docs/spec/README.md).

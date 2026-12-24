@@ -1,11 +1,11 @@
 # Operator guide
 
-How to build, configure and start the Bronzeward proof of concept, and where to go next. The
+How to build, configure and start Bronzeward, and where to go next. The
 [walkthrough](walkthrough.md) then takes one existing cluster through adoption, publication,
 approval, a safe apply and drift handling.
 
-Bronzeward is a proof of concept. Its releases are pre-releases (`v0.N.0-alpha.M`), never a
-production version, and none is published yet. The supported scope is
+Bronzeward is not claimed to be ready for production. Its releases are pre-releases
+(`v0.N.0-alpha.M`), and none is published yet. The supported scope is
 [design §18.2](../design/Talos_Configuration_and_Machine_Management_Design.md#182-phase-1---configuration-control-on-an-existing-cluster),
 and the [acceptance plan](../spec/acceptance-plan.md) defines what must be checked.
 
@@ -40,7 +40,7 @@ The guide has three parts:
 
 ## The profile
 
-The PoC supports one deployment profile
+Bronzeward supports one deployment profile
 ([design §7.7](../design/Talos_Configuration_and_Machine_Management_Design.md#77-poc-deployment-profile)):
 
 - PostgreSQL as the database (evidence on 17.11), one server;
@@ -84,8 +84,8 @@ go build -o bin/bronzeward ./cmd/bronzeward
 go build -o bin/oidc-fixture ./fixtures/oidc
 ```
 
-`bin/bronzeward` is the server and its operator commands: `serve`, `migrate`, `token` and
-`orphans`. Each takes `-config <file>`.
+`bin/bronzeward` is the server and its operator commands: `serve`, `migrate`, `token`,
+`grant-admin`, `orphans` and `version`. Each but `version` takes `-config <file>`.
 
 ## Configure
 
@@ -441,5 +441,5 @@ keep first.
   drift.
 - [Recovery](recovery.md): stop a server, settle an interrupted operation, restore the database or
   OpenBao.
-- [Limits](limits.md): what the PoC covers, what it does not, and its known gaps.
+- [Limits](limits.md): what this version covers, what it does not, and its known gaps.
 - [Troubleshooting](troubleshooting.md): read a refusal and a machine's timeline.

@@ -9,6 +9,8 @@ mounts:
     target: index.md
   - source: CONTRIBUTING.md
     target: contributing.md
+  - source: ARCHITECTURE.md
+    target: architecture.md
   - glob: experiments/*/README.md
     target: experiments/{dir}.md
   - source: fixtures/README.md

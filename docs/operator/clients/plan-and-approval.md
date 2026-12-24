@@ -39,7 +39,7 @@ configured default. The [reference](cli-reference.md#plan-create) lists the limi
 
 The command prints the plan: its state, its expiry, the machine, the release and the machine's
 Desired release at creation, the assignment and any drift record, the limits, who created it, and
-the **evidence**. The evidence is the validation result, a dry run (the proof of concept has none:
+the **evidence**. The evidence is the validation result, a dry run (this version has none:
 "Dry run: not available"), and the **diff**, the whole redacted configuration with the changed
 lines marked. Where a warden [hid a stored copy](protected-import.md#a-secret-found-after-the-import-hide-the-stored-copy)
 behind either side of the change, only a warden or an admin sees the diff; a publisher who is

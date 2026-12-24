@@ -10,8 +10,10 @@ import re
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 import markdown
+from mkdocs.exceptions import PluginError
 from pymdownx.slugs import slugify
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'site'))
@@ -99,6 +101,34 @@ class AnchorTest(unittest.TestCase):
         page.convert('## Confirmed decision\n\n## Confirmed decision\n\n## Confirmed decision\n\n## 18.2 Phase 1 - A')
         self.assertEqual([entry['id'] for entry in page.toc_tokens],
                          ['confirmed-decision', 'confirmed-decision-1', 'confirmed-decision-2', '182-phase-1---a'])
+
+
+def section(title, *children):
+    return SimpleNamespace(is_section=True, title=title, children=list(children))
+
+
+class HistoryNoteTest(unittest.TestCase):
+    """The "Historical" note hangs on the navigation section a page sits in."""
+
+    def markdown(self, *sections):
+        page = SimpleNamespace(file=SimpleNamespace(src_uri='design/research/x.md'),
+                               ancestors=[section(title) for title in sections])
+        return hooks.on_page_markdown('# Title\n\nBody.\n', page, None, None)
+
+    def test_history_note(self):
+        self.assertEqual(self.markdown('Proof of concept', 'History', 'Development'),
+                         '# Title\n\n!!! warning "Historical"\n    A record of what was done and found on its date. '
+                         'The product may differ today.\n\n\nBody.\n')
+
+    def test_no_note_outside_history(self):
+        self.assertEqual(self.markdown('Research in use', 'Development'), '# Title\n\nBody.\n')
+
+    def test_history_section_required(self):
+        nav = SimpleNamespace(items=[section('Development', section('History'))])
+        self.assertIs(hooks.on_nav(nav, None, None), nav)
+        for items in ([section('Development', section('Archive'))], []):
+            with self.assertRaises(PluginError):
+                hooks.on_nav(SimpleNamespace(items=items), None, None)
 
 
 if __name__ == '__main__':

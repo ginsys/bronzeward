@@ -1,6 +1,6 @@
-# Limits of the proof of concept
+# Limits of this version
 
-The PoC shows configuration control on an existing cluster, within the limits below. It makes no
+Bronzeward controls the configuration of an existing cluster, within the limits below. It makes no
 release or production-readiness claim. The authoritative lists are the acceptance plan's
 [§8 Not covered](../spec/acceptance-plan.md#8-not-covered-by-the-poc) and
 [§9 Limits](../spec/acceptance-plan.md#9-limits).
@@ -26,7 +26,7 @@ Results hold for that topology only. Results recorded before the move to v1.14.5
 ## Not covered
 
 - Enrolling new machines, resetting or reusing them, and bootstrapping a cluster.
-- Upgrades. The PoC never upgrades Talos, and the Upgrade/LifecycleClient path is deferred, so the
+- Upgrades. Bronzeward never upgrades Talos, and the Upgrade/LifecycleClient path is deferred, so the
   E3 compatibility evidence is not complete E3
   ([specification review §8](../design/research/20260927-poc-specification-review.md)).
 - Remote transports, and recovery of a managed cluster's etcd.
@@ -54,8 +54,8 @@ Results hold for that topology only. Results recorded before the move to v1.14.5
   identity provider.
 - **The configuration digest is unkeyed.** Bronzeward records a plain SHA-256 of each whole machine
   configuration. For a configuration without generated key material, that digest lets anyone who
-  can read it test guesses of the configuration offline. This was accepted for the PoC and not
-  assessed further.
+  can read it test guesses of the configuration offline. This was accepted when the proof of concept
+  was built and has not been assessed further.
 - **No late-landing bound.** A request that was sent but whose response was lost may still land
   later; a measured one landed 26 to 28 s after its send. No upper bound was adopted, so accounting
   for such an attempt stays an `admin` decision after the settle floor. A later landing is
@@ -71,5 +71,5 @@ Results hold for that topology only. Results recorded before the move to v1.14.5
 
 ## Open gaps
 
-The specification review's §10 lists the contracts the PoC leaves open
+The specification review's §10 lists the contracts left open
 ([specification review](../design/research/20260927-poc-specification-review.md)).

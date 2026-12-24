@@ -1,6 +1,6 @@
 # Walkthrough: adoption to drift
 
-One existing Talos cluster taken through the PoC's workflow on the fixture: record and import it,
+One existing Talos cluster taken through Bronzeward's workflow on the fixture: record and import it,
 adopt both machines, publish a change, approve and apply it to the worker, then detect, adopt and
 revert drift. Each section is one stage of the [acceptance plan](../spec/acceptance-plan.md)
 (S0-S5). The scenario scripts under [`fixtures/scenarios/`](../../fixtures/scenarios) are the

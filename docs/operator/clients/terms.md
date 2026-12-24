@@ -90,7 +90,7 @@ which page shows it at work. Nothing here is a command; the command pages are li
   records the reasons. A client's prediction before you approve can miss a reason, so only the
   recorded approval is final.
 - **Evidence**: what a plan shows an approver before the approval: the validation result, a dry run
-  (the proof of concept has none), and, for an apply plan, the change (the **diff**), which the
+  (this version has none), and, for an apply plan, the change (the **diff**), which the
   server can withhold; for an adopt plan, the adoption baseline instead of a diff.
 - **Controller**: the part of the installation that commits an approved plan after its own checks,
   sends it to the machine, verifies the result and records Applied.
