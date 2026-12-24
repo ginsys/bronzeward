@@ -465,8 +465,8 @@ it. The operator health-checks its last step only **after** it has deleted what 
 so the template has two steps: `apply` holds everything and is checked before anything is deleted, and `settle`
 holds only the marker ConfigMap. With `wait: true` on the ResourceSet and on `bronzeward-app`, healthy means the
 Deployment has rolled out; an old pod may still be terminating. If the update fails, the old file stays. The
-price: while anything rendered is unhealthy the ResourceSet deletes nothing, so an object you switched off
-stays until it recovers. A route changed from one type to another is not held back: `bronzeward-route` prunes
+price: while a health check of `apply` fails, such as the application's or an included database's, the
+ResourceSet deletes nothing, so an object you switched off stays until it recovers. A route changed from one type to another is not held back: `bronzeward-route` prunes
 the old one itself. This is read from the source, not tested here (follow-up 5).
 
 **What waits for a person.** The `vault` and `setup` Kustomizations have no `wait: true`. On a first install with an included OpenBao the ResourceSet stays not ready until you set OpenBao
@@ -822,8 +822,8 @@ established until the process is (`docs/operator/recovery.md`).
 **Never change the tag and `stopped` in one change:** the old template may read it first and start the old
 release. Change the tag while stopped, wait until `kubectl -n bronzeward get resourceset bronzeward` is ready
 and `kubectl -n bronzeward get kustomization bronzeward-app -o jsonpath='{.spec.sourceRef.name}'` shows the new
-version, then set `stopped: false`. With an unhealthy included database or OpenBao the ResourceSet does not
-become ready; the Kustomization's source is then the check.
+version, then set `stopped: false`. With an unhealthy included database the ResourceSet does not become
+ready; the Kustomization's source is then the check.
 
 ### A release that needs a new database
 
