@@ -549,8 +549,8 @@ func TestReplicaFailedTakeoverStartsTheWaitAfresh(t *testing.T) {
 }
 
 // ER §3.4: a takeover that keeps failing holds back no other. It is tried after those that have
-// not failed, and not while a lapsed owner is still being waited out, whose wait each failure
-// would start afresh.
+// not failed, and not while an owner that had lapsed when it failed is still being waited out,
+// whose wait each failure would start afresh.
 func TestReplicaFailingTakeoverDoesNotHoldBackTheNext(t *testing.T) {
 	t.Parallel()
 	for name, unregistered := range map[string]bool{"of the same owner": false, "of an owner with no registration": true} {
