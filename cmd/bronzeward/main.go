@@ -132,6 +132,10 @@ func openProgram(ctx context.Context, dsn string) (*sql.DB, migrate.Program, err
 // signInRetry is how long a failed pod sign-in waits before the next.
 const signInRetry = 5 * time.Second
 
+// probeRead bounds reading one probe request. No probe sends a body, and net/http reads a declared
+// one before it answers.
+const probeRead = 5 * time.Second
+
 func serve(args []string) error {
 	ctx, stop := signalContext()
 	defer stop()
@@ -243,6 +247,7 @@ func serveContext(ctx context.Context, args []string, out io.Writer) (result err
 		probes := server.NewHTTP(healthLn.Addr().String(), server.Health(readiness(ctx, keep, func(probe context.Context) error {
 			return migrate.Check(probe, db, program.Migrations)
 		})))
+		probes.ReadTimeout = probeRead
 		probesEnded = make(chan struct{})
 		var failed error
 		go func() {
@@ -303,7 +308,7 @@ func readiness(serving context.Context, keep []upkeep, database func(context.Con
 // sign-in, nil with a token file.
 type upkeep struct {
 	run    func(context.Context)
-	signIn *provider.SignIn
+	signIn interface{ SignedIn() bool } // a *provider.SignIn
 }
 
 // providerClients builds the server's provider identities, each with its own credential

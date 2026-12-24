@@ -39,8 +39,8 @@ func TestHealth(t *testing.T) {
 			t.Errorf("%s /readyz while unready: %d", method, got)
 		}
 	}
-	if left <= 0 || left > readyBound {
-		t.Errorf("%v left to answer, want at most %v", left, readyBound)
+	if left <= time.Second || left > 2*time.Second {
+		t.Errorf("%v left to answer, want just under 2s", left)
 	}
 	hangs := func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }
 	if got := ask(http.MethodGet, "/readyz", hangs); got != http.StatusServiceUnavailable {
