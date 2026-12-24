@@ -16,7 +16,7 @@ import (
 // request itself takes (ruling M1). Before its transaction it takes a restoration observation of the
 // machine and checks the dependencies dispatch would check at use time for its Desired release
 // (choice §10.20). Its transaction takes the key lock, the installation state FOR SHARE, the machine
-// FOR UPDATE, the marking identity's principal FOR SHARE, not revoked, and every non-terminal
+// FOR NO KEY UPDATE, the marking identity's principal FOR SHARE, not revoked, and every non-terminal
 // apply-config operation on it FOR UPDATE in id order (§5 rule 5); the scope state entry is written
 // once the act-order lock is held (rule 4).
 
@@ -151,7 +151,7 @@ func markScope(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, err
 	}
 	// The lock is its own statement: a statement that waits on it keeps the snapshot it started with,
 	// so Desired, which publication moves under the machine FOR SHARE, is read by the next one.
-	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM machine WHERE id = $1 FOR UPDATE`, ev.machine); err != nil {
+	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM machine WHERE id = $1 FOR NO KEY UPDATE`, ev.machine); err != nil {
 		return result{}, err
 	}
 	var state string

@@ -298,7 +298,7 @@ func (a *API) commitRelease(ctx context.Context, tx *sql.Tx, j publishJob, u rel
 	locked = append(locked, appeared...)
 	slices.SortStableFunc(locked, func(x, y sourceHead) int { return strings.Compare(x.head, y.head) })
 	// The operations holding a covered machine's scope, read after the machine and head locks: a
-	// commitment holds the machine FOR UPDATE and the assignment head FOR SHARE, so one that held
+	// commitment holds the machine FOR NO KEY UPDATE and the assignment head FOR SHARE, so one that held
 	// either has committed by now and its operation is visible to this statement (§1.2 item 2).
 	held := map[string]string{}
 	err = eachRow(ctx, tx, `SELECT machine, id FROM operation WHERE machine = ANY ($1) AND kind = 'apply-config'

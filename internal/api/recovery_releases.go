@@ -13,7 +13,7 @@ import (
 // The scope release (execution-recovery.md §7.3 step 7, §7.4; persistence-api.md §9.2): an
 // admin's act that releases one ready scope in the current epoch, opening comparison 6 for
 // that scope only. It is not approval. Its transaction takes the key lock, the installation state FOR
-// SHARE, the machine FOR UPDATE and the releasing identity's principal FOR SHARE, not revoked; the
+// SHARE, the machine FOR NO KEY UPDATE and the releasing identity's principal FOR SHARE, not revoked; the
 // scope state entry is written once the act-order lock is held (§5 rule 4).
 
 func scopeReleaseRoute() effectRoute {
@@ -59,7 +59,7 @@ func releaseScope(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, 
 	}
 	// The lock is its own statement, so the next one reads Desired as publication last left it.
 	var locked int
-	if err := tx.QueryRowContext(ctx, `WITH l AS (SELECT id FROM machine WHERE id = $1 FOR UPDATE) SELECT count(*) FROM l`,
+	if err := tx.QueryRowContext(ctx, `WITH l AS (SELECT id FROM machine WHERE id = $1 FOR NO KEY UPDATE) SELECT count(*) FROM l`,
 		m).Scan(&locked); err != nil {
 		return result{}, err
 	}

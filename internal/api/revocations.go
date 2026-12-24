@@ -85,13 +85,13 @@ type revocationBody struct {
 // revokeIdentity is T5c (§5, §10.4), after the key lock and the installation state, which the
 // route takes FOR UPDATE: every request holding it FOR SHARE, an inventory among them, has
 // committed, and none starts before this one does, so no machine appears that the next statement
-// does not lock. Every machine row is locked FOR UPDATE in id order before the principals
+// does not lock. Every machine row is locked FOR NO KEY UPDATE in id order before the principals
 // (rule 5), so the machines whose timelines take an entry are read under those locks. Principals are locked in id order: the
 // identity FOR UPDATE by auth.RevokeIdentity, and the revoking human FOR SHARE, refused if revoked
 // by then (rule 2).
 func revokeIdentity(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, error) {
 	in := q.input.(*revocationInput)
-	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM machine ORDER BY id FOR UPDATE`); err != nil {
+	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM machine ORDER BY id FOR NO KEY UPDATE`); err != nil {
 		return result{}, err
 	}
 	ids := []string{in.target, q.principal.ID}

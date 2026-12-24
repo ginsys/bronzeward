@@ -48,8 +48,8 @@ type cancellationBody struct {
 	At          time.Time `json:"at"`
 }
 
-// cancelPlan is T11's plan cancellation (persistence-api.md §5, §10.3): the plan's machine FOR
-// UPDATE; the cancelling identity's principal FOR SHARE, not revoked (rule 2); the plan's state FOR
+// cancelPlan is T11's plan cancellation (persistence-api.md §5, §10.3): the plan's machine FOR NO
+// KEY UPDATE; the cancelling identity's principal FOR SHARE, not revoked (rule 2); the plan's state FOR
 // UPDATE, reading proposed, approved or committed once the act-order lock is held (rule 4). The
 // cancellation is one plan-cancellation entry on the machine's timeline; a proposed or approved
 // plan becomes cancelled, and a committed one keeps its state, the cancellation reaching its
@@ -69,7 +69,7 @@ func cancelPlan(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, er
 	case err != nil:
 		return result{}, err
 	}
-	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM machine WHERE id = $1 FOR UPDATE`, machine); err != nil {
+	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM machine WHERE id = $1 FOR NO KEY UPDATE`, machine); err != nil {
 		return result{}, err
 	}
 	if err := holdActor(ctx, tx, q); err != nil {

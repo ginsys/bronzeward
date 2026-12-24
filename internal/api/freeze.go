@@ -12,7 +12,7 @@ import (
 
 // POST /machines/{id}/freezes and /unfreezes place and lift a freeze on a machine scope
 // (execution-recovery.md §6.2). Each is T11 (persistence-api.md §5): the key lock, the installation
-// state FOR SHARE, the machine row FOR UPDATE, which every commitment and attempt reads frozen
+// state FOR SHARE, the machine row FOR NO KEY UPDATE, which every commitment and attempt reads frozen
 // under (comparison 6), and the acting principal FOR SHARE, not revoked. The fact, its freeze or
 // unfreeze entry at the next machine revision (T7), the machine's frozen projection and the act
 // commit together. A freeze is accepted on any scope (§7.5); an unfreeze is refused on one still
@@ -53,7 +53,7 @@ func setFreeze(ctx context.Context, tx *sql.Tx, q *request, freeze bool) (result
 		Reason: q.input.(*reasonInput).Reason, Act: q.actID, Epoch: q.epoch}
 	var frozen bool
 	var scope string
-	err := tx.QueryRowContext(ctx, `SELECT frozen, scope_state FROM machine WHERE id = $1 FOR UPDATE`, m).Scan(&frozen, &scope)
+	err := tx.QueryRowContext(ctx, `SELECT frozen, scope_state FROM machine WHERE id = $1 FOR NO KEY UPDATE`, m).Scan(&frozen, &scope)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return result{}, refuse(http.StatusNotFound, "not-found", "no such machine").with("machine", m)

@@ -13,8 +13,8 @@ import (
 
 // An admin's acts on one apply-config operation (persistence-api.md §9.2; execution-recovery.md
 // §3.4, §4, §5.2): a takeover request, an accounting decision and a resolution. Each is T11 (§5): the
-// key lock, the installation state FOR SHARE, then as the effect's locks the operation's machine FOR
-// UPDATE, the deciding identity's principal FOR SHARE, not revoked (rule 2), and the operation FOR
+// key lock, the installation state FOR SHARE, then as the effect's locks the operation's machine FOR NO
+// KEY UPDATE, the deciding identity's principal FOR SHARE, not revoked (rule 2), and the operation FOR
 // UPDATE. Every one is taken before the act-order lock, the transaction's last (rule 5): a request
 // waiting on an operation read while holding it would stall every other act. The writes run once the
 // act-order lock is held, so the entry's time follows every lock wait (rule 4).
@@ -48,11 +48,11 @@ func operationMachine(ctx context.Context, tx *sql.Tx, operation string) (string
 	return machine, nil
 }
 
-// lockRecoveryAct takes the machine FOR UPDATE, the requesting identity's principal FOR SHARE
+// lockRecoveryAct takes the machine FOR NO KEY UPDATE, the requesting identity's principal FOR SHARE
 // (holdActor) and then the operation FOR UPDATE, answering the operation's lock; takeover is
 // lockOperationAs's.
 func (a *API) lockRecoveryAct(ctx context.Context, tx *sql.Tx, q *request, operation, machine string, takeover bool) (operationLock, error) {
-	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM machine WHERE id = $1 FOR UPDATE`, machine); err != nil {
+	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM machine WHERE id = $1 FOR NO KEY UPDATE`, machine); err != nil {
 		return operationLock{}, err
 	}
 	if err := holdActor(ctx, tx, q); err != nil {

@@ -72,7 +72,7 @@ type applyStartBody struct {
 	Window    *applyWindow `json:"window"`
 }
 
-// startApply is T5j (persistence-api.md §5): the plan's machine FOR UPDATE, its scope not
+// startApply is T5j (persistence-api.md §5): the plan's machine FOR NO KEY UPDATE, its scope not
 // pre-restore unaccounted; the starter's principal FOR SHARE, not revoked (rule 2); the plan's state
 // FOR UPDATE, reading approved by a person's approval of the current epoch, not yet started, and
 // unexpired once the act-order lock is held (rule 4). The start is one apply-start entry on the
@@ -93,7 +93,7 @@ func startApply(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, er
 	case err != nil:
 		return result{}, err
 	}
-	if err := tx.QueryRowContext(ctx, `SELECT scope_state FROM machine WHERE id = $1 FOR UPDATE`, machine).Scan(&scope); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT scope_state FROM machine WHERE id = $1 FOR NO KEY UPDATE`, machine).Scan(&scope); err != nil {
 		return result{}, err
 	}
 	if scope == "pre-restore-unaccounted" {

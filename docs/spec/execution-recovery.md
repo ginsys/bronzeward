@@ -350,7 +350,7 @@ change before commit
 ([DB §4.2](../design/research/20260924-database-semantics.md#42-s2-all-or-nothing-publication)
 rows 010 and 011); design §7.7's consequences require such locks, each with a
 test that can fail. The transaction locks the machine's row, the lock
-under which §4.1 allocates timeline revisions (on PostgreSQL, `FOR UPDATE`),
+under which §4.1 allocates timeline revisions (on PostgreSQL, `FOR NO KEY UPDATE`),
 and reads the other records named below `FOR SHARE`; the lock order is
 persistence's (see `persistence-api.md`), and for an `apply-config` plan the
 machine's row is taken at its place in one id-ordered pass over the cluster's
@@ -468,10 +468,10 @@ machine rows (see comparison 6a below), never before the others.
 
 The gate reads other machines' rows, so the transaction's machine locks are one
 pass. It takes the cluster's machine rows in id order at the machine-rows step
-of persistence and API §5 rule 5, before the rollout lock: its own row `FOR
-UPDATE` at its own place in that order, every other row `FOR SHARE`. Taking its
+of persistence and API §5 rule 5, before the rollout lock: its own row `FOR NO
+KEY UPDATE` at its own place in that order, every other row `FOR SHARE`. Taking its
 own row first and the others after would lock a lower-id machine out of order,
-and two commitments of one cluster, each holding its own row `FOR UPDATE` and
+and two commitments of one cluster, each holding its own row `FOR NO KEY UPDATE` and
 waiting for the other's `FOR SHARE`, would deadlock. An identity revocation or a
 recovery-mode entry, which take every machine row in id order (persistence and
 API T5c and T9), cannot interleave with a commitment, since each holds the
@@ -976,7 +976,7 @@ for the other purposes.
 
 **Ordering.** Every entry's revision, for a plan, an operation or a
 machine-scope fact alike, is allocated from one per-machine counter under the
-machine row's lock (on PostgreSQL, the row locked `FOR UPDATE`), so that
+machine row's lock (on PostgreSQL, the row locked `FOR NO KEY UPDATE`), so that
 revision order within a scope is commit order. "After" in this contract means a
 higher revision in that order. E4's prototype took an observation's basis as
 the highest committed revision read without the lock, which is unsound under
@@ -1800,7 +1800,7 @@ C, which would create operation O, race.
 
 - **R commits first.** C fails comparison 1. No operation is created, nothing
   is sent, and P is `revoked` (DS row 002).
-- **R starts while C holds the approval.** R locks M's row `FOR UPDATE` before
+- **R starts while C holds the approval.** R locks M's row `FOR NO KEY UPDATE` before
   the approval (`persistence-api.md` §5, T5b), so it waits for C, which holds
   M's row, and commits after it (§2). O is `committed`. C updated M's row, so
   once C commits, R locks the row's new version afresh. If R takes it before O's
@@ -2541,7 +2541,7 @@ conservative option; those that do not say so. Each is marked in place as
     refused transaction, which its rollback would undo.
 31. **The approval and principal locks of comparison 1 have no unlocked
     control** (§3.2, §9.2; DS row 003). A commitment or attempt also holds the
-    machine row `FOR UPDATE`, and a commitment the plan state `FOR UPDATE`.
+    machine row `FOR NO KEY UPDATE`, and a commitment the plan state `FOR UPDATE`.
     An approval revocation takes the machine row before the approval and the
     plan state after it, and an identity revocation takes every machine row
     before the principal. A revocation that finds the approval's or

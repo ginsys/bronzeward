@@ -17,7 +17,7 @@ import (
 // The post-restore accounting decision (execution-recovery.md §7.3 step 1, persistence-api.md §9.2):
 // an admin's act that accounts one or more pre-restore unaccounted scopes by §5.2, each with
 // its own recovery observations. Its transaction takes the key lock, the installation state FOR
-// SHARE, every named machine FOR UPDATE in id order, the deciding identity's principal FOR SHARE, not
+// SHARE, every named machine FOR NO KEY UPDATE in id order, the deciding identity's principal FOR SHARE, not
 // revoked, and every non-terminal apply-config operation on them FOR UPDATE in id order (rule 5); the
 // writes run once the act-order lock is held, so each entry's time follows every lock wait (rule 4).
 
@@ -117,7 +117,7 @@ func accountScopes(ctx context.Context, a *API, tx *sql.Tx, q *request) (result,
 		}
 	}
 	var locked int
-	if err := tx.QueryRowContext(ctx, `WITH l AS (SELECT id FROM machine WHERE id = ANY($1) ORDER BY id FOR UPDATE)
+	if err := tx.QueryRowContext(ctx, `WITH l AS (SELECT id FROM machine WHERE id = ANY($1) ORDER BY id FOR NO KEY UPDATE)
 		SELECT count(*) FROM l`, machines).Scan(&locked); err != nil {
 		return result{}, err
 	}

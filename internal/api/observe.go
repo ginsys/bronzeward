@@ -231,7 +231,7 @@ func accessCause(err error) string {
 }
 
 // startObservation is the start entry's transaction (T7): the installation's epoch, which must be
-// this process's, read FOR SHARE; the machine row FOR UPDATE; for the drift loop's start, the
+// this process's, read FOR SHARE; the machine row FOR NO KEY UPDATE; for the drift loop's start, the
 // machine's state FOR UPDATE; the assignment head FOR SHARE, the assignment evidence; the entry at
 // the machine's next revision, at a time read after the locks (persistence-api.md §5 rules 4-5). It
 // sets o's basis and endpoint, and answers the machine's cluster and assignment head.
@@ -245,7 +245,7 @@ func (a *API) startObservation(ctx context.Context, tx *sql.Tx, machine string, 
 	if current != a.d.owner.Epoch {
 		return "", head, errNotController
 	}
-	if err := tx.QueryRowContext(ctx, `SELECT cluster, talos_endpoint FROM machine WHERE id = $1 FOR UPDATE`, machine).Scan(&cluster,
+	if err := tx.QueryRowContext(ctx, `SELECT cluster, talos_endpoint FROM machine WHERE id = $1 FOR NO KEY UPDATE`, machine).Scan(&cluster,
 		&o.Endpoint); err != nil {
 		return "", head, fmt.Errorf("observation of machine %s: %w", machine, err)
 	}
@@ -345,7 +345,7 @@ func (a *API) recordObservation(ctx context.Context, machine string, f observeFo
 		if current != a.d.owner.Epoch {
 			return errNotController
 		}
-		if _, err := tx.ExecContext(ctx, `SELECT 1 FROM machine WHERE id = $1 FOR UPDATE`, machine); err != nil {
+		if _, err := tx.ExecContext(ctx, `SELECT 1 FROM machine WHERE id = $1 FOR NO KEY UPDATE`, machine); err != nil {
 			return err
 		}
 		if err := a.lockPublication(ctx, tx, machine, f); err != nil {
