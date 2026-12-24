@@ -1,17 +1,21 @@
 #!/usr/bin/env bash
 # Evidence 1 of persistence-api.md §11 (ginsys/bronzeward#1598): the previous release's database
-# tests pass on the next release's schema. The previous release is the highest release tag, and HEAD
-# until there is one. The next release is HEAD; while HEAD has no migration the previous release
-# lacks, next-release-test-only.sql on top of it stands for one. The next release's migrate builds a
+# tests pass on the next release's schema. And evidence 2 for the command line: the previous
+# release's command line tests pass against the next release's server, and TestTwoReleases runs the
+# command line of each release against a server of each (two-releases.sh; the web console is
+# previous-release-web.sh). The previous release is the highest release tag, and HEAD until there is
+# one. The next release is HEAD; while HEAD has no migration the previous release lacks,
+# next-release-test-only.sql on top of it stands for one. The next release's migrate builds a
 # database, and dbtest copies it for every test (BW_TEST_PG_TEMPLATE). internal/migrate's tests are
 # left out: they assert the schema they ship.
 # Needs psql and BW_TEST_PG_DSN (a URL, with CREATE DATABASE), and BW_TEST_BAO_* as `mise run go-db`
-# does. Arguments go to `go test`.
+# does. Arguments go to the database tests' `go test`.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 : "${BW_TEST_PG_DSN:?name a disposable PostgreSQL server}"
 
-tag=$(scripts/release/previous-tag.sh)
+# shellcheck source=scripts/ci/two-releases.sh
+. scripts/ci/two-releases.sh
 work=$(mktemp -d)
 template=bw_next_release_$$
 cleanup() {
@@ -20,17 +24,11 @@ cleanup() {
 }
 trap cleanup EXIT
 
-mkdir "$work/previous" "$work/next"
-git archive "${tag:-HEAD}" | tar -x -C "$work/previous"
-git archive HEAD | tar -x -C "$work/next"
+releases "$work"
 # A release without the variable would test its own schema and pass.
-grep -q BW_TEST_PG_TEMPLATE "$work/previous/internal/dbtest/dbtest.go" || {
-	echo "::error::${tag:-HEAD} has a dbtest that ignores BW_TEST_PG_TEMPLATE" >&2
-	exit 1
-}
-
-echo "previous release: ${tag:-HEAD, as there is no release tag yet}"
-scripts/ci/next-release.sh "$work/previous" "$work/next"
+needs "$work" BW_TEST_PG_TEMPLATE internal/dbtest/dbtest.go
+needs "$work" BW_INTERRUPT_BIN_DIR internal/clitest/cli_test.go
+needs "$work" TestBuiltVersions internal/clitest/mixed_test.go
 
 base=${BW_TEST_PG_DSN%%\?*}
 dsn=${base%/*}/$template${BW_TEST_PG_DSN#"$base"}
@@ -49,3 +47,21 @@ cd "$work/previous"
 packages=$(grep -rlE 'dbtest\.|BW_TEST_PG_DSN' --include='*_test.go' . | xargs -n1 dirname | sort -u | grep -vx './internal/migrate')
 # shellcheck disable=SC2086 # one word per package
 BW_TEST_PG_TEMPLATE=$template BW_REQUIRE_PG=1 go test -count=1 -timeout 25m "$@" $packages
+
+build "$work/previous" "$previous_version" "$work/bin/previous"
+build "$work/next" "$next_version" "$work/bin/next"
+# The previous release's command line against the next release's server, its fault cases' too.
+mkdir "$work/bin/cross"
+ln -s ../next/bronzeward "$work/bin/cross/bronzeward"
+ln -s ../previous/bronzewardctl "$work/bin/cross/bronzewardctl"
+BW_TEST_PG_TEMPLATE=$template BW_REQUIRE_PG=1 BW_BIN_DIR=$work/bin/cross BW_INTERRUPT_BIN_DIR=$work/bin/next/interrupt \
+	BW_EXPECT_CLI_VERSION=$previous_version BW_EXPECT_SERVER_VERSION=$next_version \
+	go test -v -count=1 -timeout 25m -skip '^TestTwoReleases$' ./internal/clitest 2>&1 | tee "$work/cross.log"
+check_tests "$work/cross.log" TestBuiltVersions
+
+# Both releases' servers on one database, and the command line of each against each.
+cd "$work/next"
+BW_REQUIRE_PG=1 BW_REQUIRE_MIXED=1 BW_PREVIOUS_BIN_DIR=$work/bin/previous BW_NEXT_BIN_DIR=$work/bin/next \
+	BW_EXPECT_PREVIOUS_VERSION=$previous_version BW_EXPECT_NEXT_VERSION=$next_version \
+	go test -v -count=1 -timeout 10m -run '^TestTwoReleases$' ./internal/clitest 2>&1 | tee "$work/two.log"
+check_tests "$work/two.log" TestTwoReleases

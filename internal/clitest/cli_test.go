@@ -77,9 +77,17 @@ var (
 
 // interruptServer builds bronzeward once more, with the fixtureinterrupt tag, and returns its
 // directory: the server a fault case starts, which reads BW_INTERRUPT_CONTROL. The CLI under test
-// stays the default build, as an operator's is.
+// stays the default build, as an operator's is. With BW_INTERRUPT_BIN_DIR set it takes that
+// directory's bronzeward instead, so that a run of two releases starts the release it names and not a
+// build of its own source (ginsys/bronzeward#1598).
 func interruptServer(t *testing.T) string {
 	t.Helper()
+	if dir := os.Getenv("BW_INTERRUPT_BIN_DIR"); dir != "" {
+		if st, err := os.Stat(filepath.Join(dir, "bronzeward")); err != nil || st.Mode()&0o111 == 0 {
+			t.Fatalf("BW_INTERRUPT_BIN_DIR %s holds no executable bronzeward: %v", dir, err)
+		}
+		return dir
+	}
 	interruptOnce.Do(func() {
 		if interruptDir, interruptErr = os.MkdirTemp("", "bw-clitest-interrupt-"); interruptErr != nil {
 			return
