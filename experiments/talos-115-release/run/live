@@ -1,0 +1,327 @@
+#!/usr/bin/env bash
+# Usage: run/live <talosctl directory> <new work directory on disk, outside the checkout> [l14|l15]...
+# The live measurements: disposable Talos clusters in the host's Docker, one at a time, each
+# destroyed before the next:
+#   l14  talosctl v1.14.9, node image v1.14.9  cluster bw-w252-t114, contract v1.14
+#   l15  talosctl v1.15.0, node image v1.15.0  cluster bw-w252-t115, contract v1.15
+# The talosctl directory holds talosctl-v1.14.9 and talosctl-v1.15.0, checked against versions.env
+# before use.
+#
+# What it writes and removes, and how that is bounded:
+# - It refuses to start if a container or network of either cluster name exists, or the subnet is
+#   taken. It destroys only a cluster it went on to create, by name and by its own --state
+#   directory, from a trap that also runs on failure and on the time bound.
+# - Every talosctl call to a node uses the talosconfig that cluster's create wrote in the work
+#   directory; talosconfig, kubeconfig and cluster state are all in the work directory. The
+#   operator's ~/.talos/config and ~/.kube/config must hash the same before and after.
+# - It sends only to nodes of the cluster it created: an endpoint outside 10.57.0.0/24, or not the
+#   address of one of that cluster's containers, is refused, and both refusals are shown with
+#   planted addresses before the first write.
+# - Every real apply (through Bronzeward's applier, to the worker) follows a successful no-reboot
+#   dry run of the same bytes. All other applies are dry runs.
+# - It removes an image only if this run pulled it and no container uses it, never forced.
+# - It removes no file. Node configurations hold the disposable cluster's own keys and stay in the
+#   work directory, mode 600, until whoever ran it deletes them.
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")/.." && pwd)
+# shellcheck source=/dev/null
+. "$here/versions.env"
+: "${KUBERNETES_VERSION:?}" "${TALOS_IMAGE_v1_14_9:?}" "${TALOS_IMAGE_v1_15_0:?}"
+if [ -z "${W252_BOUNDED:-}" ]; then
+	[ $# -ge 3 ] || { echo "usage: $0 <talosctl directory> <new work directory> l14|l15..." >&2; exit 2; }
+	# GNU timeout signals the whole process group, so the running command ends and the trap runs;
+	# the kill-after leaves the trap time to destroy the cluster.
+	W252_BOUNDED=1 exec timeout --signal=TERM --kill-after=300 3000 "$0" "$@"
+fi
+
+tools=$(cd "$1" && pwd)
+mkdir -- "$2"
+work=$(cd -- "$2" && pwd)
+shift 2
+umask 077
+export KUBECONFIG=$work/kubeconfig TALOSCONFIG=$work/talosconfig-unused
+
+names=(bw-w252-t114 bw-w252-t115)
+subnet=10.57.0.0/24
+created='' created_ctl='' run_label=''
+pulled=()
+
+say() { printf '== %s\n' "$*"; }
+die() { printf 'run/live: %s\n' "$*" >&2; exit 1; }
+
+home_hashes() {
+	local f
+	for f in "$HOME/.talos/config" "$HOME/.kube/config"; do
+		if [ -e "$f" ]; then sha256sum -- "$f"; else printf 'absent  %s\n' "$f"; fi
+	done
+}
+
+cluster_things() { # cluster_things <name>: every container, network and volume carrying the name
+	docker ps --all --quiet --filter "label=talos.cluster.name=$1"
+	docker ps --all --quiet --filter "name=^$1-"
+	docker network ls --quiet --filter "label=talos.cluster.name=$1"
+	docker network ls --quiet --filter "name=^$1\$"
+}
+
+ctl_for() { printf '%s/talosctl-%s' "$tools" "$1"; }
+
+destroy_created() {
+	local rc=0
+	[ -n "$created" ] || return 0
+	say "destroy $created"
+	"$(ctl_for "$created_ctl")" cluster destroy --name "$created" --state "$work/state-$run_label" >"$work/destroy-$run_label.log" 2>&1 || rc=$?
+	local left
+	left=$(cluster_things "$created") || rc=1
+	if [ "$rc" -ne 0 ] || [ -n "$left" ]; then
+		say "DESTROY INCOMPLETE for $created (rc=$rc): left=$(tr '\n' ' ' <<<"$left"); see destroy-$run_label.log"
+		return 1
+	fi
+	say "destroyed $created; nothing carries its name"
+	created=''
+}
+
+finish() {
+	local rc=$?
+	trap - EXIT INT TERM
+	destroy_created || rc=1
+	local img
+	for img in "${pulled[@]}"; do
+		if [ -z "$(docker ps --all --quiet --filter "ancestor=$img")" ]; then
+			if docker image rm "$img" >/dev/null; then
+				say "removed image this run pulled: $img"
+			else
+				say "image not removed: $img"
+			fi
+		else
+			say "image left, a container uses it: $img"
+		fi
+	done
+	home_hashes >"$work/home-after"
+	if cmp -s "$work/home-before" "$work/home-after"; then
+		say "operator talosconfig and kubeconfig unchanged (hashes or absence equal)"
+	else
+		say "OPERATOR CONFIG CHANGED: compare home-before and home-after in the work directory"
+		rc=1
+	fi
+	say "end rc=$rc"
+	exit "$rc"
+}
+
+# --- checks before anything is created ---
+for v in v1.14.9 v1.15.0; do
+	var=TALOSCTL_SHA256_${v//[.-]/_}
+	[ "$(sha256sum "$(ctl_for "$v")" | cut -d' ' -f1)" = "${!var}" ] || die "talosctl $v is not the pinned binary"
+done
+for n in "${names[@]}"; do
+	existing=$(cluster_things "$n")
+	[ -z "$existing" ] || die "something named $n already exists; nothing was created"
+done
+subnets=$(docker network ls --quiet | xargs docker network inspect --format '{{range .IPAM.Config}}{{.Subnet}} {{end}}')
+case " $(tr '\n' ' ' <<<"$subnets") " in *" $subnet "*) die "$subnet is taken by a Docker network" ;; esac
+home_hashes >"$work/home-before"
+trap finish EXIT
+trap 'exit 143' INT TERM
+
+image() { # image <reference>: pull if absent, remember what this run pulled
+	if ! docker image inspect "$1" >/dev/null 2>&1; then
+		docker pull --quiet "$1" >&2
+		pulled+=("$1")
+	fi
+	say "image $1"
+}
+
+say "build A, B14 and B15"
+# An operator's own GOPRIVATE would take modules out of checksum verification, which run/build
+# refuses: build with Go's defaults.
+for b in a b14 b15; do
+	env -u GOPRIVATE -u GONOSUMDB GOENV=off "$here/run/build" "$b" "$work/src-$b"
+	for p in compile live; do
+		cp "$here/probe/${p}_probe_test.go.in" "$work/src-$b/internal/compile/zz_talos115_${p}_test.go"
+	done
+	# Compile both probes now, so that a build failure stops the run before any cluster exists.
+	(cd "$work/src-$b" && go test -count=1 -run '^$' ./internal/compile)
+done
+
+probe() { # probe <a|b14|b15> <step> [VAR=value...]
+	local b=$1 step=$2
+	shift 2
+	(cd "$work/src-$b" && env "TALOS115_STEP=$step" "$@" \
+		go test -count=1 -v -run '^TestTalos115Live$' ./internal/compile) |
+		grep -E '^(live |--- FAIL|FAIL|panic:|    .*zz_talos115)'
+}
+
+own_endpoint() { # own_endpoint <cluster> <address>: refuse all but that cluster's containers
+	case $2 in 10.57.0.*) ;; *) return 1 ;; esac
+	local ids addresses
+	ids=$(docker ps --quiet --filter "label=talos.cluster.name=$1")
+	[ -n "$ids" ] || return 1
+	# shellcheck disable=SC2086  # one ID per word
+	addresses=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{"\n"}}{{end}}' $ids) || return 1
+	grep --quiet --line-regexp --fixed-strings -- "$2" <<<"$addresses"
+}
+
+address_of() { docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$1"; }
+
+# dry_run <file> <case>: a no-reboot dry run on the worker through this cluster's talosctl. The
+# output can hold the configuration and a diff of it, so it stays in a file; printed are the exit
+# status and, for a refusal, up to four lines that name the error, cut before any diff, with long
+# tokens masked.
+dry_run() {
+	own_endpoint "$cluster" "$controlplane" || die "refusing to send through $controlplane: not a container of $cluster"
+	own_endpoint "$cluster" "$worker" || die "refusing to send to $worker: not a container of $cluster"
+	local rc=0 log=$work/$run_label/dry-$2.log
+	timeout 60 "$(ctl_for "$cluster_ctl")" --talosconfig "$tc" --endpoints "$controlplane" --nodes "$worker" \
+		apply-config --mode no-reboot --dry-run --file "$1" >"$log" 2>&1 || rc=$?
+	if [ "$rc" -eq 0 ]; then
+		say "dry-run $2 accepted (exit 0)"
+	else
+		say "dry-run $2 refused (exit $rc): $(sed '/[Cc]onfig diff:/,$d' "$log" |
+			grep -i -E 'error|unknown|not registered|invalid|unsupported|not allowed|required' | head -n 4 |
+			sed -E 's/[A-Za-z0-9+\/=]{40,}/<long>/g' | tr '\n' ' ' | cut -c1-400)"
+	fi
+	return "$rc"
+}
+
+# apply_checked <build> <file> <case>: the dry run, then only if it passed the same bytes through
+# Bronzeward's applier.
+apply_checked() {
+	local sum
+	sum=$(sha256sum "$2" | cut -d' ' -f1)
+	dry_run "$2" "$3" || return 1
+	own_endpoint "$cluster" "$worker" || die "refusing to send to $worker: not a container of $cluster"
+	probe "$1" apply "TALOS115_ENDPOINT=$worker" "TALOS115_TALOSCONFIG=$tc" "TALOS115_FILE=$2" "TALOS115_SHA256=$sum"
+}
+
+observe() { # observe <expected file>: the node's configuration against it, by bytes and by content
+	probe b14 observe "TALOS115_ENDPOINT=$worker" "TALOS115_TALOSCONFIG=$tc" "TALOS115_FILE=$1"
+}
+
+# expect <string> <expected file>: observe, print what it said, and succeed only if it holds <string>.
+expect() {
+	local said
+	said=$(observe "$2") || return 1
+	printf '%s\n' "$said"
+	grep --quiet --fixed-strings -- "$1" <<<"$said"
+}
+
+compile() { # compile <build> <contract> <base file> <output name> <cases: 1|empty>
+	mkdir "$work/$run_label/$4"
+	say "compile the node's configuration: build $1, contract $2"
+	probe "$1" compile "TALOS115_FILE=$3" "TALOS115_OUT=$work/$run_label/$4" "TALOS115_CONTRACT=$2" "TALOS115_CASES=$5" ||
+		say "compile $4 failed"
+}
+
+# Called with "||", which turns errexit off inside it: every step a later write depends on is
+# checked where it stands.
+scenario() { # scenario <label> <cluster> <talosctl version> <image>
+	run_label=$1 cluster=$2 cluster_ctl=$3
+	local img=$4 dir=$work/$1
+	mkdir "$dir"
+	say "scenario $run_label: cluster $cluster, talosctl $cluster_ctl, image $img"
+	local existing
+	existing=$(cluster_things "$cluster")
+	[ -z "$existing" ] || die "something named $cluster exists before its create"
+	image "$img"
+	tc=$work/talosconfig-$run_label
+	# Recorded before the create, which can fail part way: nothing of the name existed above.
+	created=$cluster created_ctl=$cluster_ctl
+	timeout 900 "$(ctl_for "$cluster_ctl")" cluster create docker --name "$cluster" --state "$work/state-$run_label" \
+		--image "$img" --kubernetes-version "$KUBERNETES_VERSION" --subnet "$subnet" --workers 1 \
+		--host-ip 127.0.0.1 --talosconfig-destination "$tc" >"$dir/create.log" 2>&1 || {
+		say "scenario $run_label: cluster create failed; last lines:"
+		tail -n 8 "$dir/create.log" | cut -c1-300
+		destroy_created
+		return 1
+	}
+	controlplane=$(address_of "$cluster-controlplane-1")
+	worker=$(address_of "$cluster-worker-1")
+	own_endpoint "$cluster" "$controlplane" || die "the control plane's address $controlplane is not accepted"
+	own_endpoint "$cluster" "$worker" || die "the worker's address $worker is not accepted"
+	local planted
+	for planted in 192.0.2.1 10.57.0.250; do
+		if own_endpoint "$cluster" "$planted"; then die "control failed: planted endpoint $planted accepted"; fi
+		say "control: planted endpoint $planted refused"
+	done
+	local node=$dir/node.yaml cp=$dir/controlplane.yaml
+	probe b14 read "TALOS115_ENDPOINT=$worker" "TALOS115_TALOSCONFIG=$tc" "TALOS115_FILE=$node" && [ -s "$node" ] || {
+		say "scenario $run_label: the worker's configuration could not be read"
+		destroy_created
+		return 1
+	}
+	probe b14 read "TALOS115_ENDPOINT=$controlplane" "TALOS115_TALOSCONFIG=$tc" "TALOS115_FILE=$cp" && [ -s "$cp" ] ||
+		die "the control plane's configuration could not be read"
+
+	say "control: dry run of the node's own configuration"
+	# A failed control ends the run (die): the exit trap destroys the cluster before anything is applied.
+	dry_run "$node" control-unchanged || die "control failed: the node refused its own unchanged configuration"
+	say "control: dry run of an invalid configuration (must be refused)"
+	# A node's configuration keeps its comments, so the line can go on after the value.
+	sed '0,/^\( *\)type: worker\>/s//\1type: bogus/' "$node" >"$dir/invalid.yaml"
+	if cmp -s "$node" "$dir/invalid.yaml"; then die "control not planted: no machine type line"; fi
+	if dry_run "$dir/invalid.yaml" control-invalid; then die "control failed: the node accepted a bogus machine type"; fi
+	# Any nonzero exit is not the control: a timeout or a transport failure ends the run too.
+	grep --quiet --fixed-strings 'unknown machine type "bogus"' "$dir/dry-control-invalid.log" ||
+		die "control failed: the refusal was not the planted machine type"
+
+	local own dirs
+	if [ "$run_label" = l14 ]; then
+		compile a v1.14 "$node" a ""
+		compile b14 v1.14 "$node" b14 1
+		compile b15 v1.15 "$node" b15 1
+		own=b14 dirs="b15 b14"
+		say "A's and B14's compile of the same input"
+		local c
+		for c in none label k8s-default; do
+			[ -f "$dir/a/mat-$c.yaml" ] && [ -f "$dir/b14/mat-$c.yaml" ] || continue
+			printf '%s: ' "$c"
+			probe b14 content "TALOS115_FILE=$dir/a/mat-$c.yaml" "TALOS115_OTHER=$dir/b14/mat-$c.yaml"
+		done
+		say "apply A's label compile: the Applied configuration from before a library move"
+		apply_checked a "$dir/a/mat-label.yaml" a-label || die "A's label configuration was not applied"
+		expect "same=true sameContent=true" "$dir/a/mat-label.yaml" || die "the read back did not equal what A applied"
+		say "the node's Applied configuration against B14's compile of the same input"
+		observe "$dir/b14/mat-label.yaml" || die "observe failed"
+	else
+		compile b15 v1.15 "$node" b15 1
+		compile b14 v1.14 "$node" b14 ""
+		own=b15 dirs="b15"
+	fi
+
+	say "apply the label compile of $own"
+	apply_checked "$own" "$dir/$own/mat-label.yaml" "$own-label" || die "the label configuration was not applied"
+	expect "same=true sameContent=true" "$dir/$own/mat-label.yaml" || die "the read back did not equal the applied configuration"
+	sleep 60
+	say "drift read after 60 s"
+	expect "same=true sameContent=true" "$dir/$own/mat-label.yaml" || die "the drift read did not equal the applied configuration"
+	say "control: plant a change; the drift read must say same=false sameContent=false"
+	apply_checked "$own" "$dir/$own/mat-label-other.yaml" "$own-label-other" || die "control not planted"
+	expect "same=false sameContent=false" "$dir/$own/mat-label.yaml" || die "control failed: the planted change was not reported"
+
+	say "dry runs of every compile"
+	probe b14 read "TALOS115_ENDPOINT=$worker" "TALOS115_TALOSCONFIG=$tc" "TALOS115_FILE=$dir/before-cases.yaml"
+	local d f id
+	for d in $dirs; do
+		for f in "$dir/$d"/mat-kind-*.yaml "$dir/$d"/mat-field-*.yaml "$dir/$d"/mat-value-*.yaml "$dir/$d"/mat-k8s-default.yaml; do
+			[ -f "$f" ] || continue
+			id=${f##*/mat-}
+			dry_run "$f" "$d-${id%.yaml}" || true
+		done
+	done
+	say "the node is unchanged by the dry runs"
+	expect "same=true" "$dir/before-cases.yaml" || say "THE NODE CHANGED during the dry runs"
+
+	say "the signer, with this cluster's key"
+	probe b14 signer "TALOS115_ENDPOINT=$controlplane" "TALOS115_TALOSCONFIG=$tc" "TALOS115_FILE=$cp" ||
+		say "SIGNER STEP FAILED"
+	destroy_created
+}
+
+for s in "$@"; do
+	case $s in
+	l14) scenario l14 bw-w252-t114 v1.14.9 "$TALOS_IMAGE_v1_14_9" || say "scenario l14 did not complete" ;;
+	l15) scenario l15 bw-w252-t115 v1.15.0 "$TALOS_IMAGE_v1_15_0" || say "scenario l15 did not complete" ;;
+	*) die "unknown scenario $s" ;;
+	esac
+	destroy_created
+done

@@ -1,0 +1,948 @@
+built a from 5ab1fd31551ad086b54d3161b07b06a53946fb68 with 0 patch(es)
+built b14 from 5ab1fd31551ad086b54d3161b07b06a53946fb68 with 2 patch(es)
+internal/compile/decodeschema/v1.15.json 144149 bytes
+built b15 from 5ab1fd31551ad086b54d3161b07b06a53946fb68 with 3 patch(es)
+== rendered cases, B14
+TestRendered exit 1
+rendered files: 3, changed lines:
+-auto: 'off'
++auto: "off"
+-auto: 'off'
++auto: "off"
+== run out-a: build a, contract v1.14
+probe gen v114-controlplane commented=5fa3c42c7be6d40fd76816676f678869d5f33a0f57c7360a3b705d7f5a765724 bare=86803d78b1efbdc2b94e6277b940dc4517aba173d7a47995e909d3b753f8e539
+probe gen v114-controlplane kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,SecurityProfileConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig,KubeAggregatorCAConfig,KubeAdmissionControlConfig,KubeAuditPolicyConfig,KubeAuthenticationConfig,KubeAuthorizerConfig,KubeAuthorizerConfig,KubeEtcdEncryptionConfig,KubeServiceAccountConfig,KubeAPIServerConfig,KubeControllerManagerConfig,KubeSchedulerConfig,KubeProxyConfig,KubeFlannelCNIConfig,KubeCoreDNSConfig
+probe gen v114-worker commented=6d1ebd0e674c12b5422e8a29eb87aa4bf09f9fb0277b286e895f51e68aeaeb92 bare=12b826fa66263aa55516bba05ed3b5b1b0f0615238b87b6fb7859ec330b5f6ff
+probe gen v114-worker kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,SecurityProfileConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig
+probe gen v115-controlplane commented=5fa3c42c7be6d40fd76816676f678869d5f33a0f57c7360a3b705d7f5a765724 bare=86803d78b1efbdc2b94e6277b940dc4517aba173d7a47995e909d3b753f8e539
+probe gen v115-controlplane kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,SecurityProfileConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig,KubeAggregatorCAConfig,KubeAdmissionControlConfig,KubeAuditPolicyConfig,KubeAuthenticationConfig,KubeAuthorizerConfig,KubeAuthorizerConfig,KubeEtcdEncryptionConfig,KubeServiceAccountConfig,KubeAPIServerConfig,KubeControllerManagerConfig,KubeSchedulerConfig,KubeProxyConfig,KubeFlannelCNIConfig,KubeCoreDNSConfig
+probe gen v115-worker commented=6d1ebd0e674c12b5422e8a29eb87aa4bf09f9fb0277b286e895f51e68aeaeb92 bare=12b826fa66263aa55516bba05ed3b5b1b0f0615238b87b6fb7859ec330b5f6ff
+probe gen v115-worker kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,SecurityProfileConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig
+probe gen default-controlplane commented=5fa3c42c7be6d40fd76816676f678869d5f33a0f57c7360a3b705d7f5a765724 bare=86803d78b1efbdc2b94e6277b940dc4517aba173d7a47995e909d3b753f8e539
+probe gen default-controlplane kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,SecurityProfileConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig,KubeAggregatorCAConfig,KubeAdmissionControlConfig,KubeAuditPolicyConfig,KubeAuthenticationConfig,KubeAuthorizerConfig,KubeAuthorizerConfig,KubeEtcdEncryptionConfig,KubeServiceAccountConfig,KubeAPIServerConfig,KubeControllerManagerConfig,KubeSchedulerConfig,KubeProxyConfig,KubeFlannelCNIConfig,KubeCoreDNSConfig
+probe gen default-worker commented=6d1ebd0e674c12b5422e8a29eb87aa4bf09f9fb0277b286e895f51e68aeaeb92 bare=12b826fa66263aa55516bba05ed3b5b1b0f0615238b87b6fb7859ec330b5f6ff
+probe gen default-worker kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,SecurityProfileConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig
+probe input base-controlplane.yaml=5fa3c42c7be6d40fd76816676f678869d5f33a0f57c7360a3b705d7f5a765724
+probe input base-worker.yaml=6d1ebd0e674c12b5422e8a29eb87aa4bf09f9fb0277b286e895f51e68aeaeb92
+probe input base-trim.yaml=ff0fee4e6eb5b243294b0931e5d2e194476854114d77af315a5308e86ff337d9
+probe input frag-etcdca.yaml=f8c878cdbed447ed23224bbed9f728d89928b75006e442706b0020af45c1a44d
+probe case full-nofrag ok materialized=86803d78b1efbdc2b94e6277b940dc4517aba173d7a47995e909d3b753f8e539 redacted=3da3cca4192fefc2cb62cc7ca227f0fa354fd492682d0f6c26eb64bf42fcda30 formonly=true hostname=none:""
+probe case full-nofrag kubernetes="v1.36.2"
+probe case trim-nofrag ok materialized=d7058ae77659d79bfe314684103d3b59cef8d4117c93cf0f906da2974b344b92 redacted=0792301e161b0ead2fac20d6ccbad9025833fd7533038142f2ee1107600eee9f formonly=true hostname=none:""
+probe case trim-nofrag kubernetes="v1.36.2"
+probe case worker-nofrag ok materialized=12b826fa66263aa55516bba05ed3b5b1b0f0615238b87b6fb7859ec330b5f6ff redacted=7b185af8ba800903acad18b21b79e287294554fcb7a9dbfafac63ad65587e062 formonly=true hostname=none:""
+probe case worker-nofrag kubernetes="v1.36.2"
+probe case full-kubenode-labels ok materialized=3b7a1c23d962e17754ef59879c58c833e80a87b4e17534d71eb8fce108d89995 redacted=10b23a7ad58a31af76315a89b580e7fe3174aa2ddd2d633a6d5bef1db96df8d9 formonly=false hostname=none:""
+probe case full-kubenode-labels kubernetes="v1.36.2"
+probe case control-kubenode-other ok materialized=91e8b33faa3d6d4e30465887523ec53eae79967db601c4bc43f8b4e147bd6151 redacted=9e1048d7efdc19cc64fe26a2181e6b1c960b7235ddd2ee45bbb8bc316023c640 formonly=false hostname=none:""
+probe case control-kubenode-other kubernetes="v1.36.2"
+probe case full-v1alpha1-nodelabels refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* .machine.nodeLabels is already set in v1alpha1 config\n\n"
+probe case full-kubenode-ref ok materialized=5db341668fed40f7e419de8760db395ee30df143b3d48abe5c90e4c052535c11 redacted=2320d37160268aaa7bcbb280003cc5287e626c2afdbdafba3e5d2cf95b8ada97 formonly=false hostname=none:""
+probe case full-kubenode-ref kubernetes="v1.36.2"
+probe case trim-ref-string ok materialized=eb3d0d2c95a6494a72d882b05e68802d81bc32419d934bb14442b07531e6474c redacted=658dc01bdeea89f2482948efdd4ce9b32cf006bc98aceb1cfeef790548765f6c formonly=false hostname=none:""
+probe case trim-ref-string kubernetes="v1.36.2"
+probe case trim-each-kind-embedded ok materialized=e4f1e3880706654df22e2fd4838f5b7479b60ed0fb0f00ece31c5f91d85f78d9 redacted=a8baddc7d007c638b3bdaa824a5ecd0533f4c662345c12d91730ba7f43bca5a4 formonly=false hostname=none:""
+probe case trim-each-kind-embedded kubernetes="v1.36.2"
+probe case trim-equal-hosts refused stage=compile rule=fidelity input="" paths=[] message=""
+probe case trim-embedded-copy refused stage=compile rule=exact-copy input="" paths=["doc[0]/cluster/inlineManifests/0/contents|json/copy"] message=""
+probe case trim-mark ok materialized=def3e46ca453ae8f44504283cf28e8ee116eb6647d4c1e09a4d61b0462ce2084 redacted=43ea4de695768bbf9c1a368f7f5399942631e30738aa96570abc4822f727a0af formonly=false hostname=none:""
+probe case trim-mark kubernetes="v1.36.2"
+probe case full-mark ok materialized=3b7a1c23d962e17754ef59879c58c833e80a87b4e17534d71eb8fce108d89995 redacted=605f5b0a396f8a62a3c3ac21208cf79d0728b6334bba4daa7f70a3135954fa25 formonly=false hostname=none:""
+probe case full-mark kubernetes="v1.36.2"
+probe case trim-subnet-literal ok materialized=45835581dd4f12d0a1c577b39358545c8750f708aa64b429c41142f2a95cfc73 redacted=085f05972edcb7f0bd20908badaafe84e7ef77c899d8d7064cce36040830b399 formonly=false hostname=none:""
+probe case trim-subnet-literal kubernetes="v1.36.2"
+probe case trim-subnet-marked refused stage=compile rule=fidelity input="" paths=[] message=""
+probe case trim-reserved-text refused stage=compile rule=reserved-text input="" paths=["doc[0]"] message=""
+probe case trim-type-mismatch refused stage=compile rule=rejected input="fragment[1]" paths=[] message="error decoding document /v1alpha1/ (line 1): error decoding  to *v1alpha1.Config: yaml: construct errors: line 4: cannot construct !!str `<redacted:port@1>...` into int"
+probe case trim-invalid-domain refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* v1alpha1.Config: 1 error occurred:\n\t* \"<redacted:domain@1>\" is not a valid DNS name\n\n\n\n"
+probe case trim-deprecated-files ok materialized=f3cbda3ab049341c45e25a66feb1559896a10bda4e4675aeb9d5a7500e9f346f redacted=d4753be1d25d9c703539982824767b05174768550a6540ddb3c56978f76f0bd4 formonly=false hostname=none:""
+probe case trim-deprecated-files kubernetes="v1.36.2"
+probe case trim-hostdns-metal ok materialized=87a276291ecb02601ebc4e0d608d4f8f13c91478904155fea2e6dd54e15ade74 redacted=9a878c9a15f6343054af414b74e5e7d2cc8cda865fc9e00a1d9df4e83959a09b formonly=false hostname=none:""
+probe case trim-hostdns-metal kubernetes="v1.36.2"
+probe case trim-hostdns-container refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* forwardKubeDNSToHost must be enabled in container mode\n\n"
+probe case trim-hostdns-cloud ok materialized=87a276291ecb02601ebc4e0d608d4f8f13c91478904155fea2e6dd54e15ade74 redacted=9a878c9a15f6343054af414b74e5e7d2cc8cda865fc9e00a1d9df4e83959a09b formonly=false hostname=none:""
+probe case trim-hostdns-cloud kubernetes="v1.36.2"
+probe case full-hostname-fill ok materialized=dc3ed1a10707928fc8f96ea9831655b9ac3f01ca101bfd7c06098e01349183f3 redacted=829492cb6034cfbf1bcb289d4a1f5ed271b77df48fe7d11e50e4abe44faa3f86 formonly=false hostname=machine-name:"node-a"
+probe case full-hostname-fill kubernetes="v1.36.2"
+probe case trim-short-secret refused stage=compile rule=invalid input="" paths=[] message="<withheld: the validation message may quote a sensitive value>"
+probe case trim-bad-secret refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* DiscoveryIdentityConfig: invalid clusterSecret: failed to decode from base64: illegal base64 data at input byte 5\n\n"
+probe case kind-ContentLibraryConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case kind-CPUPartitionConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case kind-CPUScalingConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case kind-DiskSMARTConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case kind-EtcdMemberConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case kind-InlineDataVolumeConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case kind-KubeAuthenticationWebhookConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case kind-NetworkLinkIngressConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case kind-MacVLANConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case kind-SeccompProfileConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case kind-StaticEndpointsConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case kind-StoragePoolConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case kind-VirtualMachineConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case kind-VirtualMachineProfileConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case kind-VXLANConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case kind-WorkloadResourceConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case kind-EtcdCAConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case field-KubePrismConfig.readinessCheck refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case field-KubeFlannelCNIConfig.kubeNetworkPoliciesArgs refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case field-KubeCredentialProviderConfig.configFiles refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case field-FilesystemTrimConfig.minLength refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case field-UserVolumeConfig.mount.owner refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case field-ResolverConfig.hostDNS.logLevel refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case field-SecurityProfileConfig.ignoreCtrlAltDelete refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case field-SecurityProfileConfig.selinuxCategories refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case field-KmsgLogConfig.extraTags refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case field-KubeSpanConfig.filters.peerEndpoints refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case field-BondConfig.primary refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case field-EthernetConfig.flowControl refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case field-LinkConfig.addresses.scope refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case field-v1alpha1.features.trustdCheckExtKeyUsage refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case field-UserVolumeConfig.mount.mode refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case field-FilesystemTrimConfig.chunkSize refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case field-KubeFlannelCNIConfig.healthzPort refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case value-UserVolumeConfig.volumeType-directory ok materialized=07f74eed4c6056a9ed538cfa6493f57e9d6acf5d1201609a84c99fa3e53eb269 redacted=fc28c278d7402db9e43f184b1235b59a6a98978c78e919ebe20241f0ab58ef05 formonly=false hostname=none:""
+probe case value-UserVolumeConfig.volumeType-directory kubernetes="v1.36.2"
+probe case value-UserVolumeConfig.volumeType-tmpfs refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* UserVolumeConfig/probe-tmp: unsupported volume type \"tmpfs\"\n\n"
+probe case value-ExternalVolumeConfig.filesystemType-virtiofs ok materialized=4f596672e9d44710f4f53d6497cca91223f5bb65300aa083c6c6120af697a401 redacted=b4b5051d736b4b150aa38247af60609da6f997d5d823004b2abe81093f586764 formonly=false hostname=none:""
+probe case value-ExternalVolumeConfig.filesystemType-virtiofs kubernetes="v1.36.2"
+probe case value-ExternalVolumeConfig.filesystemType-nfs-value-only refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case value-ExternalVolumeConfig.filesystemType-nfs refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case k8s-default ok materialized=2a32282be6389b8df62973bbcfa19c2e1aded83ea1c562aaeab0d358d1a7d6e5 redacted=69a929625664ec910e8a10271fd3125f5aa53140c20483574708e706faaaa552 formonly=true hostname=none:""
+probe case k8s-default kubernetes="v1.37.1"
+probe case k8s-1.37.0 ok materialized=c78fa6e446e7e328d092c764a77ccd79baba7a9ad0fb5efbf3c59a35c70c8306 redacted=4a68df67eeae09925fc597b7aa0bc5ed892cb7004657f76e3b6eecab12ae32e5 formonly=true hostname=none:""
+probe case k8s-1.37.0 kubernetes="v1.37.0"
+probe case k8s-1.38.0 ok materialized=40cdb90212f8c517b7b4946eaa5bb5f7d0a77f6dd18cbb3f5044ea77db4d53d8 redacted=cfff762be74083120f043298b3c1478e9f088248d04e323685d9e3c1d73162f3 formonly=true hostname=none:""
+probe case k8s-1.38.0 kubernetes="compile: refused (kubernetes): the Kubernetes version is outside the contract's supported window"
+probe cases=67
+ok  	github.com/ginsys/bronzeward/internal/compile	10.993s
+== run out-a2: build a, contract v1.14
+probe gen v114-controlplane commented=5fa3c42c7be6d40fd76816676f678869d5f33a0f57c7360a3b705d7f5a765724 bare=86803d78b1efbdc2b94e6277b940dc4517aba173d7a47995e909d3b753f8e539
+probe gen v114-controlplane kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,SecurityProfileConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig,KubeAggregatorCAConfig,KubeAdmissionControlConfig,KubeAuditPolicyConfig,KubeAuthenticationConfig,KubeAuthorizerConfig,KubeAuthorizerConfig,KubeEtcdEncryptionConfig,KubeServiceAccountConfig,KubeAPIServerConfig,KubeControllerManagerConfig,KubeSchedulerConfig,KubeProxyConfig,KubeFlannelCNIConfig,KubeCoreDNSConfig
+probe gen v114-worker commented=6d1ebd0e674c12b5422e8a29eb87aa4bf09f9fb0277b286e895f51e68aeaeb92 bare=12b826fa66263aa55516bba05ed3b5b1b0f0615238b87b6fb7859ec330b5f6ff
+probe gen v114-worker kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,SecurityProfileConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig
+probe gen v115-controlplane commented=5fa3c42c7be6d40fd76816676f678869d5f33a0f57c7360a3b705d7f5a765724 bare=86803d78b1efbdc2b94e6277b940dc4517aba173d7a47995e909d3b753f8e539
+probe gen v115-controlplane kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,SecurityProfileConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig,KubeAggregatorCAConfig,KubeAdmissionControlConfig,KubeAuditPolicyConfig,KubeAuthenticationConfig,KubeAuthorizerConfig,KubeAuthorizerConfig,KubeEtcdEncryptionConfig,KubeServiceAccountConfig,KubeAPIServerConfig,KubeControllerManagerConfig,KubeSchedulerConfig,KubeProxyConfig,KubeFlannelCNIConfig,KubeCoreDNSConfig
+probe gen v115-worker commented=6d1ebd0e674c12b5422e8a29eb87aa4bf09f9fb0277b286e895f51e68aeaeb92 bare=12b826fa66263aa55516bba05ed3b5b1b0f0615238b87b6fb7859ec330b5f6ff
+probe gen v115-worker kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,SecurityProfileConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig
+probe gen default-controlplane commented=5fa3c42c7be6d40fd76816676f678869d5f33a0f57c7360a3b705d7f5a765724 bare=86803d78b1efbdc2b94e6277b940dc4517aba173d7a47995e909d3b753f8e539
+probe gen default-controlplane kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,SecurityProfileConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig,KubeAggregatorCAConfig,KubeAdmissionControlConfig,KubeAuditPolicyConfig,KubeAuthenticationConfig,KubeAuthorizerConfig,KubeAuthorizerConfig,KubeEtcdEncryptionConfig,KubeServiceAccountConfig,KubeAPIServerConfig,KubeControllerManagerConfig,KubeSchedulerConfig,KubeProxyConfig,KubeFlannelCNIConfig,KubeCoreDNSConfig
+probe gen default-worker commented=6d1ebd0e674c12b5422e8a29eb87aa4bf09f9fb0277b286e895f51e68aeaeb92 bare=12b826fa66263aa55516bba05ed3b5b1b0f0615238b87b6fb7859ec330b5f6ff
+probe gen default-worker kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,SecurityProfileConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig
+probe input base-controlplane.yaml=5fa3c42c7be6d40fd76816676f678869d5f33a0f57c7360a3b705d7f5a765724
+probe input base-worker.yaml=6d1ebd0e674c12b5422e8a29eb87aa4bf09f9fb0277b286e895f51e68aeaeb92
+probe input base-trim.yaml=ff0fee4e6eb5b243294b0931e5d2e194476854114d77af315a5308e86ff337d9
+probe input frag-etcdca.yaml=f8c878cdbed447ed23224bbed9f728d89928b75006e442706b0020af45c1a44d
+probe case full-nofrag ok materialized=86803d78b1efbdc2b94e6277b940dc4517aba173d7a47995e909d3b753f8e539 redacted=3da3cca4192fefc2cb62cc7ca227f0fa354fd492682d0f6c26eb64bf42fcda30 formonly=true hostname=none:""
+probe case full-nofrag kubernetes="v1.36.2"
+probe case trim-nofrag ok materialized=d7058ae77659d79bfe314684103d3b59cef8d4117c93cf0f906da2974b344b92 redacted=0792301e161b0ead2fac20d6ccbad9025833fd7533038142f2ee1107600eee9f formonly=true hostname=none:""
+probe case trim-nofrag kubernetes="v1.36.2"
+probe case worker-nofrag ok materialized=12b826fa66263aa55516bba05ed3b5b1b0f0615238b87b6fb7859ec330b5f6ff redacted=7b185af8ba800903acad18b21b79e287294554fcb7a9dbfafac63ad65587e062 formonly=true hostname=none:""
+probe case worker-nofrag kubernetes="v1.36.2"
+probe case full-kubenode-labels ok materialized=3b7a1c23d962e17754ef59879c58c833e80a87b4e17534d71eb8fce108d89995 redacted=10b23a7ad58a31af76315a89b580e7fe3174aa2ddd2d633a6d5bef1db96df8d9 formonly=false hostname=none:""
+probe case full-kubenode-labels kubernetes="v1.36.2"
+probe case control-kubenode-other ok materialized=91e8b33faa3d6d4e30465887523ec53eae79967db601c4bc43f8b4e147bd6151 redacted=9e1048d7efdc19cc64fe26a2181e6b1c960b7235ddd2ee45bbb8bc316023c640 formonly=false hostname=none:""
+probe case control-kubenode-other kubernetes="v1.36.2"
+probe case full-v1alpha1-nodelabels refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* .machine.nodeLabels is already set in v1alpha1 config\n\n"
+probe case full-kubenode-ref ok materialized=5db341668fed40f7e419de8760db395ee30df143b3d48abe5c90e4c052535c11 redacted=2320d37160268aaa7bcbb280003cc5287e626c2afdbdafba3e5d2cf95b8ada97 formonly=false hostname=none:""
+probe case full-kubenode-ref kubernetes="v1.36.2"
+probe case trim-ref-string ok materialized=eb3d0d2c95a6494a72d882b05e68802d81bc32419d934bb14442b07531e6474c redacted=658dc01bdeea89f2482948efdd4ce9b32cf006bc98aceb1cfeef790548765f6c formonly=false hostname=none:""
+probe case trim-ref-string kubernetes="v1.36.2"
+probe case trim-each-kind-embedded ok materialized=e4f1e3880706654df22e2fd4838f5b7479b60ed0fb0f00ece31c5f91d85f78d9 redacted=a8baddc7d007c638b3bdaa824a5ecd0533f4c662345c12d91730ba7f43bca5a4 formonly=false hostname=none:""
+probe case trim-each-kind-embedded kubernetes="v1.36.2"
+probe case trim-equal-hosts refused stage=compile rule=fidelity input="" paths=[] message=""
+probe case trim-embedded-copy refused stage=compile rule=exact-copy input="" paths=["doc[0]/cluster/inlineManifests/0/contents|json/copy"] message=""
+probe case trim-mark ok materialized=def3e46ca453ae8f44504283cf28e8ee116eb6647d4c1e09a4d61b0462ce2084 redacted=43ea4de695768bbf9c1a368f7f5399942631e30738aa96570abc4822f727a0af formonly=false hostname=none:""
+probe case trim-mark kubernetes="v1.36.2"
+probe case full-mark ok materialized=3b7a1c23d962e17754ef59879c58c833e80a87b4e17534d71eb8fce108d89995 redacted=605f5b0a396f8a62a3c3ac21208cf79d0728b6334bba4daa7f70a3135954fa25 formonly=false hostname=none:""
+probe case full-mark kubernetes="v1.36.2"
+probe case trim-subnet-literal ok materialized=45835581dd4f12d0a1c577b39358545c8750f708aa64b429c41142f2a95cfc73 redacted=085f05972edcb7f0bd20908badaafe84e7ef77c899d8d7064cce36040830b399 formonly=false hostname=none:""
+probe case trim-subnet-literal kubernetes="v1.36.2"
+probe case trim-subnet-marked refused stage=compile rule=fidelity input="" paths=[] message=""
+probe case trim-reserved-text refused stage=compile rule=reserved-text input="" paths=["doc[0]"] message=""
+probe case trim-type-mismatch refused stage=compile rule=rejected input="fragment[1]" paths=[] message="error decoding document /v1alpha1/ (line 1): error decoding  to *v1alpha1.Config: yaml: construct errors: line 4: cannot construct !!str `<redacted:port@1>...` into int"
+probe case trim-invalid-domain refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* v1alpha1.Config: 1 error occurred:\n\t* \"<redacted:domain@1>\" is not a valid DNS name\n\n\n\n"
+probe case trim-deprecated-files ok materialized=f3cbda3ab049341c45e25a66feb1559896a10bda4e4675aeb9d5a7500e9f346f redacted=d4753be1d25d9c703539982824767b05174768550a6540ddb3c56978f76f0bd4 formonly=false hostname=none:""
+probe case trim-deprecated-files kubernetes="v1.36.2"
+probe case trim-hostdns-metal ok materialized=87a276291ecb02601ebc4e0d608d4f8f13c91478904155fea2e6dd54e15ade74 redacted=9a878c9a15f6343054af414b74e5e7d2cc8cda865fc9e00a1d9df4e83959a09b formonly=false hostname=none:""
+probe case trim-hostdns-metal kubernetes="v1.36.2"
+probe case trim-hostdns-container refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* forwardKubeDNSToHost must be enabled in container mode\n\n"
+probe case trim-hostdns-cloud ok materialized=87a276291ecb02601ebc4e0d608d4f8f13c91478904155fea2e6dd54e15ade74 redacted=9a878c9a15f6343054af414b74e5e7d2cc8cda865fc9e00a1d9df4e83959a09b formonly=false hostname=none:""
+probe case trim-hostdns-cloud kubernetes="v1.36.2"
+probe case full-hostname-fill ok materialized=dc3ed1a10707928fc8f96ea9831655b9ac3f01ca101bfd7c06098e01349183f3 redacted=829492cb6034cfbf1bcb289d4a1f5ed271b77df48fe7d11e50e4abe44faa3f86 formonly=false hostname=machine-name:"node-a"
+probe case full-hostname-fill kubernetes="v1.36.2"
+probe case trim-short-secret refused stage=compile rule=invalid input="" paths=[] message="<withheld: the validation message may quote a sensitive value>"
+probe case trim-bad-secret refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* DiscoveryIdentityConfig: invalid clusterSecret: failed to decode from base64: illegal base64 data at input byte 5\n\n"
+probe case kind-ContentLibraryConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case kind-CPUPartitionConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case kind-CPUScalingConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case kind-DiskSMARTConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case kind-EtcdMemberConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case kind-InlineDataVolumeConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case kind-KubeAuthenticationWebhookConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case kind-NetworkLinkIngressConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case kind-MacVLANConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case kind-SeccompProfileConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case kind-StaticEndpointsConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case kind-StoragePoolConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case kind-VirtualMachineConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case kind-VirtualMachineProfileConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case kind-VXLANConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case kind-WorkloadResourceConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case kind-EtcdCAConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case field-KubePrismConfig.readinessCheck refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case field-KubeFlannelCNIConfig.kubeNetworkPoliciesArgs refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case field-KubeCredentialProviderConfig.configFiles refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case field-FilesystemTrimConfig.minLength refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case field-UserVolumeConfig.mount.owner refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case field-ResolverConfig.hostDNS.logLevel refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case field-SecurityProfileConfig.ignoreCtrlAltDelete refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case field-SecurityProfileConfig.selinuxCategories refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case field-KmsgLogConfig.extraTags refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case field-KubeSpanConfig.filters.peerEndpoints refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case field-BondConfig.primary refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case field-EthernetConfig.flowControl refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case field-LinkConfig.addresses.scope refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case field-v1alpha1.features.trustdCheckExtKeyUsage refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case field-UserVolumeConfig.mount.mode refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case field-FilesystemTrimConfig.chunkSize refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case field-KubeFlannelCNIConfig.healthzPort refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case value-UserVolumeConfig.volumeType-directory ok materialized=07f74eed4c6056a9ed538cfa6493f57e9d6acf5d1201609a84c99fa3e53eb269 redacted=fc28c278d7402db9e43f184b1235b59a6a98978c78e919ebe20241f0ab58ef05 formonly=false hostname=none:""
+probe case value-UserVolumeConfig.volumeType-directory kubernetes="v1.36.2"
+probe case value-UserVolumeConfig.volumeType-tmpfs refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* UserVolumeConfig/probe-tmp: unsupported volume type \"tmpfs\"\n\n"
+probe case value-ExternalVolumeConfig.filesystemType-virtiofs ok materialized=4f596672e9d44710f4f53d6497cca91223f5bb65300aa083c6c6120af697a401 redacted=b4b5051d736b4b150aa38247af60609da6f997d5d823004b2abe81093f586764 formonly=false hostname=none:""
+probe case value-ExternalVolumeConfig.filesystemType-virtiofs kubernetes="v1.36.2"
+probe case value-ExternalVolumeConfig.filesystemType-nfs-value-only refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case value-ExternalVolumeConfig.filesystemType-nfs refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+probe case k8s-default ok materialized=2a32282be6389b8df62973bbcfa19c2e1aded83ea1c562aaeab0d358d1a7d6e5 redacted=69a929625664ec910e8a10271fd3125f5aa53140c20483574708e706faaaa552 formonly=true hostname=none:""
+probe case k8s-default kubernetes="v1.37.1"
+probe case k8s-1.37.0 ok materialized=c78fa6e446e7e328d092c764a77ccd79baba7a9ad0fb5efbf3c59a35c70c8306 redacted=4a68df67eeae09925fc597b7aa0bc5ed892cb7004657f76e3b6eecab12ae32e5 formonly=true hostname=none:""
+probe case k8s-1.37.0 kubernetes="v1.37.0"
+probe case k8s-1.38.0 ok materialized=40cdb90212f8c517b7b4946eaa5bb5f7d0a77f6dd18cbb3f5044ea77db4d53d8 redacted=cfff762be74083120f043298b3c1478e9f088248d04e323685d9e3c1d73162f3 formonly=true hostname=none:""
+probe case k8s-1.38.0 kubernetes="compile: refused (kubernetes): the Kubernetes version is outside the contract's supported window"
+probe cases=67
+ok  	github.com/ginsys/bronzeward/internal/compile	10.778s
+== run out-b14: build b14, contract v1.14
+probe gen v114-controlplane commented=fcb5813e865e7e9d2f5f150279a56e38adf221cd22324533230110317008b9c2 bare=86803d78b1efbdc2b94e6277b940dc4517aba173d7a47995e909d3b753f8e539
+probe gen v114-controlplane kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,SecurityProfileConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig,KubeAggregatorCAConfig,KubeAdmissionControlConfig,KubeAuditPolicyConfig,KubeAuthenticationConfig,KubeAuthorizerConfig,KubeAuthorizerConfig,KubeEtcdEncryptionConfig,KubeServiceAccountConfig,KubeAPIServerConfig,KubeControllerManagerConfig,KubeSchedulerConfig,KubeProxyConfig,KubeFlannelCNIConfig,KubeCoreDNSConfig
+probe gen v114-worker commented=63b72172da309fc0301fb079a7630bc95fb124753240576abf84e125e688a48b bare=12b826fa66263aa55516bba05ed3b5b1b0f0615238b87b6fb7859ec330b5f6ff
+probe gen v114-worker kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,SecurityProfileConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig
+probe gen v115-controlplane commented=3545845a8b10a710988b46a0e8db3341b54adc251da0034b9d9832c42cab2e7e bare=b598bb232785bf38b63ac57c56790ac24f0570b9e47c25de8326f2b8d28f341d
+probe gen v115-controlplane kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,DiskSMARTConfig,SecurityProfileConfig,WorkloadResourceConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig,KubeAggregatorCAConfig,KubeAdmissionControlConfig,KubeAuditPolicyConfig,KubeAuthenticationConfig,KubeAuthorizerConfig,KubeAuthorizerConfig,KubeEtcdEncryptionConfig,KubeServiceAccountConfig,KubeAPIServerConfig,KubeControllerManagerConfig,KubeSchedulerConfig,KubeProxyConfig,KubeFlannelCNIConfig,KubeCoreDNSConfig,EtcdCAConfig,EtcdMemberConfig
+probe gen v115-worker commented=726aeffdc3e7eda7a3186eaddb0d520b1754799f4960e53eb834f1f264f94413 bare=33c84c89ca3cd2f47e1f30b6aa465e6b7d730137ab92809db6fc762ecb399ae6
+probe gen v115-worker kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,DiskSMARTConfig,SecurityProfileConfig,WorkloadResourceConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig
+probe gen default-controlplane commented=7b1585c1600b363d3ef14e2b1f0c43884a0ce4758c01dd306043e27cfde85b30 bare=01da114fc0acec4eb2b5639e68aafa58c924095c4a556baa612a674f0b8408bf
+probe gen default-controlplane kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,DiskSMARTConfig,SecurityProfileConfig,WorkloadResourceConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig,KubeAggregatorCAConfig,KubeAdmissionControlConfig,KubeAuditPolicyConfig,KubeAuthenticationConfig,KubeAuthorizerConfig,KubeAuthorizerConfig,KubeEtcdEncryptionConfig,KubeServiceAccountConfig,KubeAPIServerConfig,KubeControllerManagerConfig,KubeSchedulerConfig,KubeProxyConfig,KubeFlannelCNIConfig,KubeCoreDNSConfig,EtcdCAConfig,EtcdMemberConfig
+probe gen default-worker commented=726aeffdc3e7eda7a3186eaddb0d520b1754799f4960e53eb834f1f264f94413 bare=33c84c89ca3cd2f47e1f30b6aa465e6b7d730137ab92809db6fc762ecb399ae6
+probe gen default-worker kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,DiskSMARTConfig,SecurityProfileConfig,WorkloadResourceConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig
+probe input base-controlplane.yaml=5fa3c42c7be6d40fd76816676f678869d5f33a0f57c7360a3b705d7f5a765724
+probe input base-worker.yaml=6d1ebd0e674c12b5422e8a29eb87aa4bf09f9fb0277b286e895f51e68aeaeb92
+probe input base-trim.yaml=ff0fee4e6eb5b243294b0931e5d2e194476854114d77af315a5308e86ff337d9
+probe input frag-etcdca.yaml=f8c878cdbed447ed23224bbed9f728d89928b75006e442706b0020af45c1a44d
+probe case full-nofrag ok materialized=86803d78b1efbdc2b94e6277b940dc4517aba173d7a47995e909d3b753f8e539 redacted=3da3cca4192fefc2cb62cc7ca227f0fa354fd492682d0f6c26eb64bf42fcda30 formonly=true hostname=none:""
+probe case full-nofrag kubernetes="v1.36.2"
+probe case trim-nofrag ok materialized=d7058ae77659d79bfe314684103d3b59cef8d4117c93cf0f906da2974b344b92 redacted=0792301e161b0ead2fac20d6ccbad9025833fd7533038142f2ee1107600eee9f formonly=true hostname=none:""
+probe case trim-nofrag kubernetes="v1.36.2"
+probe case worker-nofrag ok materialized=12b826fa66263aa55516bba05ed3b5b1b0f0615238b87b6fb7859ec330b5f6ff redacted=7b185af8ba800903acad18b21b79e287294554fcb7a9dbfafac63ad65587e062 formonly=true hostname=none:""
+probe case worker-nofrag kubernetes="v1.36.2"
+probe case full-kubenode-labels ok materialized=3b7a1c23d962e17754ef59879c58c833e80a87b4e17534d71eb8fce108d89995 redacted=10b23a7ad58a31af76315a89b580e7fe3174aa2ddd2d633a6d5bef1db96df8d9 formonly=false hostname=none:""
+probe case full-kubenode-labels kubernetes="v1.36.2"
+probe case control-kubenode-other ok materialized=91e8b33faa3d6d4e30465887523ec53eae79967db601c4bc43f8b4e147bd6151 redacted=9e1048d7efdc19cc64fe26a2181e6b1c960b7235ddd2ee45bbb8bc316023c640 formonly=false hostname=none:""
+probe case control-kubenode-other kubernetes="v1.36.2"
+probe case full-v1alpha1-nodelabels refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* .machine.nodeLabels is already set in v1alpha1 config\n\n"
+probe case full-kubenode-ref ok materialized=5db341668fed40f7e419de8760db395ee30df143b3d48abe5c90e4c052535c11 redacted=2320d37160268aaa7bcbb280003cc5287e626c2afdbdafba3e5d2cf95b8ada97 formonly=false hostname=none:""
+probe case full-kubenode-ref kubernetes="v1.36.2"
+probe case trim-ref-string ok materialized=eb3d0d2c95a6494a72d882b05e68802d81bc32419d934bb14442b07531e6474c redacted=658dc01bdeea89f2482948efdd4ce9b32cf006bc98aceb1cfeef790548765f6c formonly=false hostname=none:""
+probe case trim-ref-string kubernetes="v1.36.2"
+probe case trim-each-kind-embedded ok materialized=a07430c60956e80e796a8715d314761b6ed25bf8a01858caac6a90524f71f041 redacted=03ec9820509bf91ab759d91dbeb1ad2b3c92fd6fbaf084d83f632394e1993545 formonly=false hostname=none:""
+probe case trim-each-kind-embedded kubernetes="v1.36.2"
+probe case trim-equal-hosts refused stage=compile rule=fidelity input="" paths=[] message=""
+probe case trim-embedded-copy refused stage=compile rule=exact-copy input="" paths=["doc[0]/cluster/inlineManifests/0/contents|json/copy"] message=""
+probe case trim-mark ok materialized=def3e46ca453ae8f44504283cf28e8ee116eb6647d4c1e09a4d61b0462ce2084 redacted=43ea4de695768bbf9c1a368f7f5399942631e30738aa96570abc4822f727a0af formonly=false hostname=none:""
+probe case trim-mark kubernetes="v1.36.2"
+probe case full-mark ok materialized=3b7a1c23d962e17754ef59879c58c833e80a87b4e17534d71eb8fce108d89995 redacted=605f5b0a396f8a62a3c3ac21208cf79d0728b6334bba4daa7f70a3135954fa25 formonly=false hostname=none:""
+probe case full-mark kubernetes="v1.36.2"
+probe case trim-subnet-literal ok materialized=45835581dd4f12d0a1c577b39358545c8750f708aa64b429c41142f2a95cfc73 redacted=085f05972edcb7f0bd20908badaafe84e7ef77c899d8d7064cce36040830b399 formonly=false hostname=none:""
+probe case trim-subnet-literal kubernetes="v1.36.2"
+probe case trim-subnet-marked refused stage=compile rule=fidelity input="" paths=[] message=""
+probe case trim-reserved-text refused stage=compile rule=reserved-text input="" paths=["doc[0]"] message=""
+probe case trim-type-mismatch refused stage=compile rule=rejected input="fragment[1]" paths=[] message="error decoding document /v1alpha1/ (line 1): error decoding  to *v1alpha1.Config: yaml: construct errors: line 4: cannot construct !!str `<redacted:port@1>...` into int"
+probe case trim-invalid-domain refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* v1alpha1.Config: 1 error occurred:\n\t* \"<redacted:domain@1>\" is not a valid DNS name\n\n\n\n"
+probe case trim-deprecated-files ok materialized=f3cbda3ab049341c45e25a66feb1559896a10bda4e4675aeb9d5a7500e9f346f redacted=d4753be1d25d9c703539982824767b05174768550a6540ddb3c56978f76f0bd4 formonly=false hostname=none:""
+probe case trim-deprecated-files kubernetes="v1.36.2"
+probe case trim-hostdns-metal ok materialized=87a276291ecb02601ebc4e0d608d4f8f13c91478904155fea2e6dd54e15ade74 redacted=9a878c9a15f6343054af414b74e5e7d2cc8cda865fc9e00a1d9df4e83959a09b formonly=false hostname=none:""
+probe case trim-hostdns-metal kubernetes="v1.36.2"
+probe case trim-hostdns-container refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* forwardKubeDNSToHost must be enabled in container mode\n\n"
+probe case trim-hostdns-cloud ok materialized=87a276291ecb02601ebc4e0d608d4f8f13c91478904155fea2e6dd54e15ade74 redacted=9a878c9a15f6343054af414b74e5e7d2cc8cda865fc9e00a1d9df4e83959a09b formonly=false hostname=none:""
+probe case trim-hostdns-cloud kubernetes="v1.36.2"
+probe case full-hostname-fill ok materialized=7796c52b5904d83016ba08654d12bd436029e62826666f03cde71a68ac387d29 redacted=6a81aabd0512de858ec977bbe35527b8f0ae3821b763958d5529a4c1b68925d6 formonly=false hostname=machine-name:"node-a"
+probe case full-hostname-fill kubernetes="v1.36.2"
+probe case trim-short-secret refused stage=compile rule=invalid input="" paths=[] message="<withheld: the validation message may quote a sensitive value>"
+probe case trim-bad-secret refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* DiscoveryIdentityConfig: invalid clusterSecret: failed to decode from base64: illegal base64 data at input byte 5\n\n"
+probe case kind-ContentLibraryConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind ContentLibraryConfig at doc[29]"
+probe case kind-CPUPartitionConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind CPUPartitionConfig at doc[29]"
+probe case kind-CPUScalingConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind CPUScalingConfig at doc[29]"
+probe case kind-DiskSMARTConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind DiskSMARTConfig at doc[29]"
+probe case kind-EtcdMemberConfig refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* etcd config is already set in v1alpha1 config (.cluster.etcd)\n\n"
+probe case kind-InlineDataVolumeConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind InlineDataVolumeConfig at doc[29]"
+probe case kind-KubeAuthenticationWebhookConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind KubeAuthenticationWebhookConfig at doc[29]"
+probe case kind-NetworkLinkIngressConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind NetworkLinkIngressConfig at doc[29]"
+probe case kind-MacVLANConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind MacVLANConfig at doc[29]"
+probe case kind-SeccompProfileConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind SeccompProfileConfig at doc[29]"
+probe case kind-StaticEndpointsConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind StaticEndpointsConfig at doc[29]"
+probe case kind-StoragePoolConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind StoragePoolConfig at doc[29]"
+probe case kind-VirtualMachineConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind VirtualMachineConfig at doc[29]"
+probe case kind-VirtualMachineProfileConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind VirtualMachineProfileConfig at doc[29]"
+probe case kind-VXLANConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind VXLANConfig at doc[29]"
+probe case kind-WorkloadResourceConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind WorkloadResourceConfig at doc[29]"
+probe case kind-EtcdCAConfig refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* etcd config is already set in v1alpha1 config (.cluster.etcd)\n\n"
+probe case field-KubePrismConfig.readinessCheck refused stage=compile rule=contract-decode input="" paths=["doc[14]/readinessCheck"] message="a Talos v1.14 node cannot decode this configuration: unknown field in KubePrismConfig at doc[14]/readinessCheck"
+probe case field-KubeFlannelCNIConfig.kubeNetworkPoliciesArgs refused stage=compile rule=contract-decode input="" paths=["doc[27]/kubeNetworkPoliciesArgs"] message="a Talos v1.14 node cannot decode this configuration: unknown field in KubeFlannelCNIConfig at doc[27]/kubeNetworkPoliciesArgs"
+probe case field-KubeCredentialProviderConfig.configFiles refused stage=compile rule=contract-decode input="" paths=["doc[29]/configFiles"] message="a Talos v1.14 node cannot decode this configuration: unknown field in KubeCredentialProviderConfig at doc[29]/configFiles"
+probe case field-FilesystemTrimConfig.minLength refused stage=compile rule=contract-decode input="" paths=["doc[6]/minLength"] message="a Talos v1.14 node cannot decode this configuration: unknown field in FilesystemTrimConfig at doc[6]/minLength"
+probe case field-UserVolumeConfig.mount.owner refused stage=compile rule=contract-decode input="" paths=["doc[29]/mount/owner" "doc[29]/mount/group"] message="a Talos v1.14 node cannot decode this configuration: unknown field in UserVolumeConfig at doc[29]/mount/owner; unknown field in UserVolumeConfig at doc[29]/mount/group"
+probe case field-ResolverConfig.hostDNS.logLevel refused stage=compile rule=contract-decode input="" paths=["doc[4]/hostDNS/logLevel"] message="a Talos v1.14 node cannot decode this configuration: unknown field in ResolverConfig at doc[4]/hostDNS/logLevel"
+probe case field-SecurityProfileConfig.ignoreCtrlAltDelete refused stage=compile rule=contract-decode input="" paths=["doc[7]/ignoreCtrlAltDelete"] message="a Talos v1.14 node cannot decode this configuration: unknown field in SecurityProfileConfig at doc[7]/ignoreCtrlAltDelete"
+probe case field-SecurityProfileConfig.selinuxCategories refused stage=compile rule=contract-decode input="" paths=["doc[7]/selinuxCategories"] message="a Talos v1.14 node cannot decode this configuration: unknown field in SecurityProfileConfig at doc[7]/selinuxCategories"
+probe case field-KmsgLogConfig.extraTags refused stage=compile rule=contract-decode input="" paths=["doc[29]/extraTags"] message="a Talos v1.14 node cannot decode this configuration: unknown field in KmsgLogConfig at doc[29]/extraTags"
+probe case field-KubeSpanConfig.filters.peerEndpoints refused stage=compile rule=contract-decode input="" paths=["doc[29]/filters/peerEndpoints"] message="a Talos v1.14 node cannot decode this configuration: unknown field in KubeSpanConfig at doc[29]/filters/peerEndpoints"
+probe case field-BondConfig.primary refused stage=compile rule=contract-decode input="" paths=["doc[29]/primary"] message="a Talos v1.14 node cannot decode this configuration: unknown field in BondConfig at doc[29]/primary"
+probe case field-EthernetConfig.flowControl refused stage=compile rule=contract-decode input="" paths=["doc[29]/flowControl"] message="a Talos v1.14 node cannot decode this configuration: unknown field in EthernetConfig at doc[29]/flowControl"
+probe case field-LinkConfig.addresses.scope refused stage=compile rule=contract-decode input="" paths=["doc[29]/addresses/0/scope"] message="a Talos v1.14 node cannot decode this configuration: unknown field in LinkConfig at doc[29]/addresses/0/scope"
+probe case field-v1alpha1.features.trustdCheckExtKeyUsage refused stage=compile rule=contract-decode input="" paths=["doc[0]/machine/features/trustdCheckExtKeyUsage"] message="a Talos v1.14 node cannot decode this configuration: unknown field in the machine configuration at doc[0]/machine/features/trustdCheckExtKeyUsage"
+probe case field-UserVolumeConfig.mount.mode refused stage=compile rule=contract-decode input="" paths=["doc[29]/mount/mode"] message="a Talos v1.14 node cannot decode this configuration: unknown field in UserVolumeConfig at doc[29]/mount/mode"
+probe case field-FilesystemTrimConfig.chunkSize refused stage=compile rule=contract-decode input="" paths=["doc[6]/chunkSize"] message="a Talos v1.14 node cannot decode this configuration: unknown field in FilesystemTrimConfig at doc[6]/chunkSize"
+probe case field-KubeFlannelCNIConfig.healthzPort refused stage=compile rule=contract-decode input="" paths=["doc[27]/healthzPort"] message="a Talos v1.14 node cannot decode this configuration: unknown field in KubeFlannelCNIConfig at doc[27]/healthzPort"
+probe case value-UserVolumeConfig.volumeType-directory ok materialized=07f74eed4c6056a9ed538cfa6493f57e9d6acf5d1201609a84c99fa3e53eb269 redacted=fc28c278d7402db9e43f184b1235b59a6a98978c78e919ebe20241f0ab58ef05 formonly=false hostname=none:""
+probe case value-UserVolumeConfig.volumeType-directory kubernetes="v1.36.2"
+probe case value-UserVolumeConfig.volumeType-tmpfs ok materialized=a6424cc0b952fabbd2c21b6479b676ec4d85567f89c2a40ed82640cbec436af6 redacted=ed7c2ab340e82e8a7752f4f0ff7eef9dacb70f05ec7e87a6b431ade862214a55 formonly=false hostname=none:""
+probe case value-UserVolumeConfig.volumeType-tmpfs kubernetes="v1.36.2"
+probe case value-ExternalVolumeConfig.filesystemType-virtiofs ok materialized=4f596672e9d44710f4f53d6497cca91223f5bb65300aa083c6c6120af697a401 redacted=b4b5051d736b4b150aa38247af60609da6f997d5d823004b2abe81093f586764 formonly=false hostname=none:""
+probe case value-ExternalVolumeConfig.filesystemType-virtiofs kubernetes="v1.36.2"
+probe case value-ExternalVolumeConfig.filesystemType-nfs-value-only refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* ExternalVolumeConfig/probe-ext: NFS mount spec is required\nvirtiofs mount spec is not allowed with NFS filesystem type\n\n"
+probe case value-ExternalVolumeConfig.filesystemType-nfs refused stage=compile rule=contract-decode input="" paths=["doc[29]/mount/nfs"] message="a Talos v1.14 node cannot decode this configuration: unknown field in ExternalVolumeConfig at doc[29]/mount/nfs"
+probe case k8s-default ok materialized=2a32282be6389b8df62973bbcfa19c2e1aded83ea1c562aaeab0d358d1a7d6e5 redacted=69a929625664ec910e8a10271fd3125f5aa53140c20483574708e706faaaa552 formonly=true hostname=none:""
+probe case k8s-default kubernetes="compile: refused (kubernetes): the Kubernetes version is outside the contract's supported window"
+probe case k8s-1.37.0 ok materialized=c78fa6e446e7e328d092c764a77ccd79baba7a9ad0fb5efbf3c59a35c70c8306 redacted=4a68df67eeae09925fc597b7aa0bc5ed892cb7004657f76e3b6eecab12ae32e5 formonly=true hostname=none:""
+probe case k8s-1.37.0 kubernetes="v1.37.0"
+probe case k8s-1.38.0 ok materialized=40cdb90212f8c517b7b4946eaa5bb5f7d0a77f6dd18cbb3f5044ea77db4d53d8 redacted=cfff762be74083120f043298b3c1478e9f088248d04e323685d9e3c1d73162f3 formonly=true hostname=none:""
+probe case k8s-1.38.0 kubernetes="compile: refused (kubernetes): the Kubernetes version is outside the contract's supported window"
+probe cases=67
+ok  	github.com/ginsys/bronzeward/internal/compile	7.527s
+== run out-b15c14: build b15, contract v1.14
+probe gen v114-controlplane commented=fcb5813e865e7e9d2f5f150279a56e38adf221cd22324533230110317008b9c2 bare=86803d78b1efbdc2b94e6277b940dc4517aba173d7a47995e909d3b753f8e539
+probe gen v114-controlplane kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,SecurityProfileConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig,KubeAggregatorCAConfig,KubeAdmissionControlConfig,KubeAuditPolicyConfig,KubeAuthenticationConfig,KubeAuthorizerConfig,KubeAuthorizerConfig,KubeEtcdEncryptionConfig,KubeServiceAccountConfig,KubeAPIServerConfig,KubeControllerManagerConfig,KubeSchedulerConfig,KubeProxyConfig,KubeFlannelCNIConfig,KubeCoreDNSConfig
+probe gen v114-worker commented=63b72172da309fc0301fb079a7630bc95fb124753240576abf84e125e688a48b bare=12b826fa66263aa55516bba05ed3b5b1b0f0615238b87b6fb7859ec330b5f6ff
+probe gen v114-worker kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,SecurityProfileConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig
+probe gen v115-controlplane commented=3545845a8b10a710988b46a0e8db3341b54adc251da0034b9d9832c42cab2e7e bare=b598bb232785bf38b63ac57c56790ac24f0570b9e47c25de8326f2b8d28f341d
+probe gen v115-controlplane kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,DiskSMARTConfig,SecurityProfileConfig,WorkloadResourceConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig,KubeAggregatorCAConfig,KubeAdmissionControlConfig,KubeAuditPolicyConfig,KubeAuthenticationConfig,KubeAuthorizerConfig,KubeAuthorizerConfig,KubeEtcdEncryptionConfig,KubeServiceAccountConfig,KubeAPIServerConfig,KubeControllerManagerConfig,KubeSchedulerConfig,KubeProxyConfig,KubeFlannelCNIConfig,KubeCoreDNSConfig,EtcdCAConfig,EtcdMemberConfig
+probe gen v115-worker commented=726aeffdc3e7eda7a3186eaddb0d520b1754799f4960e53eb834f1f264f94413 bare=33c84c89ca3cd2f47e1f30b6aa465e6b7d730137ab92809db6fc762ecb399ae6
+probe gen v115-worker kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,DiskSMARTConfig,SecurityProfileConfig,WorkloadResourceConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig
+probe gen default-controlplane commented=7b1585c1600b363d3ef14e2b1f0c43884a0ce4758c01dd306043e27cfde85b30 bare=01da114fc0acec4eb2b5639e68aafa58c924095c4a556baa612a674f0b8408bf
+probe gen default-controlplane kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,DiskSMARTConfig,SecurityProfileConfig,WorkloadResourceConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig,KubeAggregatorCAConfig,KubeAdmissionControlConfig,KubeAuditPolicyConfig,KubeAuthenticationConfig,KubeAuthorizerConfig,KubeAuthorizerConfig,KubeEtcdEncryptionConfig,KubeServiceAccountConfig,KubeAPIServerConfig,KubeControllerManagerConfig,KubeSchedulerConfig,KubeProxyConfig,KubeFlannelCNIConfig,KubeCoreDNSConfig,EtcdCAConfig,EtcdMemberConfig
+probe gen default-worker commented=726aeffdc3e7eda7a3186eaddb0d520b1754799f4960e53eb834f1f264f94413 bare=33c84c89ca3cd2f47e1f30b6aa465e6b7d730137ab92809db6fc762ecb399ae6
+probe gen default-worker kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,DiskSMARTConfig,SecurityProfileConfig,WorkloadResourceConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig
+probe input base-controlplane.yaml=5fa3c42c7be6d40fd76816676f678869d5f33a0f57c7360a3b705d7f5a765724
+probe input base-worker.yaml=6d1ebd0e674c12b5422e8a29eb87aa4bf09f9fb0277b286e895f51e68aeaeb92
+probe input base-trim.yaml=ff0fee4e6eb5b243294b0931e5d2e194476854114d77af315a5308e86ff337d9
+probe input frag-etcdca.yaml=f8c878cdbed447ed23224bbed9f728d89928b75006e442706b0020af45c1a44d
+probe case full-nofrag ok materialized=86803d78b1efbdc2b94e6277b940dc4517aba173d7a47995e909d3b753f8e539 redacted=3da3cca4192fefc2cb62cc7ca227f0fa354fd492682d0f6c26eb64bf42fcda30 formonly=true hostname=none:""
+probe case full-nofrag kubernetes="v1.36.2"
+probe case trim-nofrag ok materialized=d7058ae77659d79bfe314684103d3b59cef8d4117c93cf0f906da2974b344b92 redacted=0792301e161b0ead2fac20d6ccbad9025833fd7533038142f2ee1107600eee9f formonly=true hostname=none:""
+probe case trim-nofrag kubernetes="v1.36.2"
+probe case worker-nofrag ok materialized=12b826fa66263aa55516bba05ed3b5b1b0f0615238b87b6fb7859ec330b5f6ff redacted=7b185af8ba800903acad18b21b79e287294554fcb7a9dbfafac63ad65587e062 formonly=true hostname=none:""
+probe case worker-nofrag kubernetes="v1.36.2"
+probe case full-kubenode-labels ok materialized=3b7a1c23d962e17754ef59879c58c833e80a87b4e17534d71eb8fce108d89995 redacted=10b23a7ad58a31af76315a89b580e7fe3174aa2ddd2d633a6d5bef1db96df8d9 formonly=false hostname=none:""
+probe case full-kubenode-labels kubernetes="v1.36.2"
+probe case control-kubenode-other ok materialized=91e8b33faa3d6d4e30465887523ec53eae79967db601c4bc43f8b4e147bd6151 redacted=9e1048d7efdc19cc64fe26a2181e6b1c960b7235ddd2ee45bbb8bc316023c640 formonly=false hostname=none:""
+probe case control-kubenode-other kubernetes="v1.36.2"
+probe case full-v1alpha1-nodelabels refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* .machine.nodeLabels is already set in v1alpha1 config\n\n"
+probe case full-kubenode-ref ok materialized=5db341668fed40f7e419de8760db395ee30df143b3d48abe5c90e4c052535c11 redacted=2320d37160268aaa7bcbb280003cc5287e626c2afdbdafba3e5d2cf95b8ada97 formonly=false hostname=none:""
+probe case full-kubenode-ref kubernetes="v1.36.2"
+probe case trim-ref-string ok materialized=eb3d0d2c95a6494a72d882b05e68802d81bc32419d934bb14442b07531e6474c redacted=658dc01bdeea89f2482948efdd4ce9b32cf006bc98aceb1cfeef790548765f6c formonly=false hostname=none:""
+probe case trim-ref-string kubernetes="v1.36.2"
+probe case trim-each-kind-embedded ok materialized=a07430c60956e80e796a8715d314761b6ed25bf8a01858caac6a90524f71f041 redacted=03ec9820509bf91ab759d91dbeb1ad2b3c92fd6fbaf084d83f632394e1993545 formonly=false hostname=none:""
+probe case trim-each-kind-embedded kubernetes="v1.36.2"
+probe case trim-equal-hosts refused stage=compile rule=fidelity input="" paths=[] message=""
+probe case trim-embedded-copy refused stage=compile rule=exact-copy input="" paths=["doc[0]/cluster/inlineManifests/0/contents|json/copy"] message=""
+probe case trim-mark ok materialized=def3e46ca453ae8f44504283cf28e8ee116eb6647d4c1e09a4d61b0462ce2084 redacted=43ea4de695768bbf9c1a368f7f5399942631e30738aa96570abc4822f727a0af formonly=false hostname=none:""
+probe case trim-mark kubernetes="v1.36.2"
+probe case full-mark ok materialized=3b7a1c23d962e17754ef59879c58c833e80a87b4e17534d71eb8fce108d89995 redacted=605f5b0a396f8a62a3c3ac21208cf79d0728b6334bba4daa7f70a3135954fa25 formonly=false hostname=none:""
+probe case full-mark kubernetes="v1.36.2"
+probe case trim-subnet-literal ok materialized=45835581dd4f12d0a1c577b39358545c8750f708aa64b429c41142f2a95cfc73 redacted=085f05972edcb7f0bd20908badaafe84e7ef77c899d8d7064cce36040830b399 formonly=false hostname=none:""
+probe case trim-subnet-literal kubernetes="v1.36.2"
+probe case trim-subnet-marked refused stage=compile rule=fidelity input="" paths=[] message=""
+probe case trim-reserved-text refused stage=compile rule=reserved-text input="" paths=["doc[0]"] message=""
+probe case trim-type-mismatch refused stage=compile rule=rejected input="fragment[1]" paths=[] message="error decoding document /v1alpha1/ (line 1): error decoding  to *v1alpha1.Config: yaml: construct errors: line 4: cannot construct !!str `<redacted:port@1>...` into int"
+probe case trim-invalid-domain refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* v1alpha1.Config: 1 error occurred:\n\t* \"<redacted:domain@1>\" is not a valid DNS name\n\n\n\n"
+probe case trim-deprecated-files ok materialized=f3cbda3ab049341c45e25a66feb1559896a10bda4e4675aeb9d5a7500e9f346f redacted=d4753be1d25d9c703539982824767b05174768550a6540ddb3c56978f76f0bd4 formonly=false hostname=none:""
+probe case trim-deprecated-files kubernetes="v1.36.2"
+probe case trim-hostdns-metal ok materialized=87a276291ecb02601ebc4e0d608d4f8f13c91478904155fea2e6dd54e15ade74 redacted=9a878c9a15f6343054af414b74e5e7d2cc8cda865fc9e00a1d9df4e83959a09b formonly=false hostname=none:""
+probe case trim-hostdns-metal kubernetes="v1.36.2"
+probe case trim-hostdns-container refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* forwardKubeDNSToHost must be enabled in container mode\n\n"
+probe case trim-hostdns-cloud ok materialized=87a276291ecb02601ebc4e0d608d4f8f13c91478904155fea2e6dd54e15ade74 redacted=9a878c9a15f6343054af414b74e5e7d2cc8cda865fc9e00a1d9df4e83959a09b formonly=false hostname=none:""
+probe case trim-hostdns-cloud kubernetes="v1.36.2"
+probe case full-hostname-fill ok materialized=7796c52b5904d83016ba08654d12bd436029e62826666f03cde71a68ac387d29 redacted=6a81aabd0512de858ec977bbe35527b8f0ae3821b763958d5529a4c1b68925d6 formonly=false hostname=machine-name:"node-a"
+probe case full-hostname-fill kubernetes="v1.36.2"
+probe case trim-short-secret refused stage=compile rule=invalid input="" paths=[] message="<withheld: the validation message may quote a sensitive value>"
+probe case trim-bad-secret refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* DiscoveryIdentityConfig: invalid clusterSecret: failed to decode from base64: illegal base64 data at input byte 5\n\n"
+probe case kind-ContentLibraryConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind ContentLibraryConfig at doc[29]"
+probe case kind-CPUPartitionConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind CPUPartitionConfig at doc[29]"
+probe case kind-CPUScalingConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind CPUScalingConfig at doc[29]"
+probe case kind-DiskSMARTConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind DiskSMARTConfig at doc[29]"
+probe case kind-EtcdMemberConfig refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* etcd config is already set in v1alpha1 config (.cluster.etcd)\n\n"
+probe case kind-InlineDataVolumeConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind InlineDataVolumeConfig at doc[29]"
+probe case kind-KubeAuthenticationWebhookConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind KubeAuthenticationWebhookConfig at doc[29]"
+probe case kind-NetworkLinkIngressConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind NetworkLinkIngressConfig at doc[29]"
+probe case kind-MacVLANConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind MacVLANConfig at doc[29]"
+probe case kind-SeccompProfileConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind SeccompProfileConfig at doc[29]"
+probe case kind-StaticEndpointsConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind StaticEndpointsConfig at doc[29]"
+probe case kind-StoragePoolConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind StoragePoolConfig at doc[29]"
+probe case kind-VirtualMachineConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind VirtualMachineConfig at doc[29]"
+probe case kind-VirtualMachineProfileConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind VirtualMachineProfileConfig at doc[29]"
+probe case kind-VXLANConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind VXLANConfig at doc[29]"
+probe case kind-WorkloadResourceConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind WorkloadResourceConfig at doc[29]"
+probe case kind-EtcdCAConfig refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* etcd config is already set in v1alpha1 config (.cluster.etcd)\n\n"
+probe case field-KubePrismConfig.readinessCheck refused stage=compile rule=contract-decode input="" paths=["doc[14]/readinessCheck"] message="a Talos v1.14 node cannot decode this configuration: unknown field in KubePrismConfig at doc[14]/readinessCheck"
+probe case field-KubeFlannelCNIConfig.kubeNetworkPoliciesArgs refused stage=compile rule=contract-decode input="" paths=["doc[27]/kubeNetworkPoliciesArgs"] message="a Talos v1.14 node cannot decode this configuration: unknown field in KubeFlannelCNIConfig at doc[27]/kubeNetworkPoliciesArgs"
+probe case field-KubeCredentialProviderConfig.configFiles refused stage=compile rule=contract-decode input="" paths=["doc[29]/configFiles"] message="a Talos v1.14 node cannot decode this configuration: unknown field in KubeCredentialProviderConfig at doc[29]/configFiles"
+probe case field-FilesystemTrimConfig.minLength refused stage=compile rule=contract-decode input="" paths=["doc[6]/minLength"] message="a Talos v1.14 node cannot decode this configuration: unknown field in FilesystemTrimConfig at doc[6]/minLength"
+probe case field-UserVolumeConfig.mount.owner refused stage=compile rule=contract-decode input="" paths=["doc[29]/mount/owner" "doc[29]/mount/group"] message="a Talos v1.14 node cannot decode this configuration: unknown field in UserVolumeConfig at doc[29]/mount/owner; unknown field in UserVolumeConfig at doc[29]/mount/group"
+probe case field-ResolverConfig.hostDNS.logLevel refused stage=compile rule=contract-decode input="" paths=["doc[4]/hostDNS/logLevel"] message="a Talos v1.14 node cannot decode this configuration: unknown field in ResolverConfig at doc[4]/hostDNS/logLevel"
+probe case field-SecurityProfileConfig.ignoreCtrlAltDelete refused stage=compile rule=contract-decode input="" paths=["doc[7]/ignoreCtrlAltDelete"] message="a Talos v1.14 node cannot decode this configuration: unknown field in SecurityProfileConfig at doc[7]/ignoreCtrlAltDelete"
+probe case field-SecurityProfileConfig.selinuxCategories refused stage=compile rule=contract-decode input="" paths=["doc[7]/selinuxCategories"] message="a Talos v1.14 node cannot decode this configuration: unknown field in SecurityProfileConfig at doc[7]/selinuxCategories"
+probe case field-KmsgLogConfig.extraTags refused stage=compile rule=contract-decode input="" paths=["doc[29]/extraTags"] message="a Talos v1.14 node cannot decode this configuration: unknown field in KmsgLogConfig at doc[29]/extraTags"
+probe case field-KubeSpanConfig.filters.peerEndpoints refused stage=compile rule=contract-decode input="" paths=["doc[29]/filters/peerEndpoints"] message="a Talos v1.14 node cannot decode this configuration: unknown field in KubeSpanConfig at doc[29]/filters/peerEndpoints"
+probe case field-BondConfig.primary refused stage=compile rule=contract-decode input="" paths=["doc[29]/primary"] message="a Talos v1.14 node cannot decode this configuration: unknown field in BondConfig at doc[29]/primary"
+probe case field-EthernetConfig.flowControl refused stage=compile rule=contract-decode input="" paths=["doc[29]/flowControl"] message="a Talos v1.14 node cannot decode this configuration: unknown field in EthernetConfig at doc[29]/flowControl"
+probe case field-LinkConfig.addresses.scope refused stage=compile rule=contract-decode input="" paths=["doc[29]/addresses/0/scope"] message="a Talos v1.14 node cannot decode this configuration: unknown field in LinkConfig at doc[29]/addresses/0/scope"
+probe case field-v1alpha1.features.trustdCheckExtKeyUsage refused stage=compile rule=contract-decode input="" paths=["doc[0]/machine/features/trustdCheckExtKeyUsage"] message="a Talos v1.14 node cannot decode this configuration: unknown field in the machine configuration at doc[0]/machine/features/trustdCheckExtKeyUsage"
+probe case field-UserVolumeConfig.mount.mode refused stage=compile rule=contract-decode input="" paths=["doc[29]/mount/mode"] message="a Talos v1.14 node cannot decode this configuration: unknown field in UserVolumeConfig at doc[29]/mount/mode"
+probe case field-FilesystemTrimConfig.chunkSize refused stage=compile rule=contract-decode input="" paths=["doc[6]/chunkSize"] message="a Talos v1.14 node cannot decode this configuration: unknown field in FilesystemTrimConfig at doc[6]/chunkSize"
+probe case field-KubeFlannelCNIConfig.healthzPort refused stage=compile rule=contract-decode input="" paths=["doc[27]/healthzPort"] message="a Talos v1.14 node cannot decode this configuration: unknown field in KubeFlannelCNIConfig at doc[27]/healthzPort"
+probe case value-UserVolumeConfig.volumeType-directory ok materialized=07f74eed4c6056a9ed538cfa6493f57e9d6acf5d1201609a84c99fa3e53eb269 redacted=fc28c278d7402db9e43f184b1235b59a6a98978c78e919ebe20241f0ab58ef05 formonly=false hostname=none:""
+probe case value-UserVolumeConfig.volumeType-directory kubernetes="v1.36.2"
+probe case value-UserVolumeConfig.volumeType-tmpfs ok materialized=a6424cc0b952fabbd2c21b6479b676ec4d85567f89c2a40ed82640cbec436af6 redacted=ed7c2ab340e82e8a7752f4f0ff7eef9dacb70f05ec7e87a6b431ade862214a55 formonly=false hostname=none:""
+probe case value-UserVolumeConfig.volumeType-tmpfs kubernetes="v1.36.2"
+probe case value-ExternalVolumeConfig.filesystemType-virtiofs ok materialized=4f596672e9d44710f4f53d6497cca91223f5bb65300aa083c6c6120af697a401 redacted=b4b5051d736b4b150aa38247af60609da6f997d5d823004b2abe81093f586764 formonly=false hostname=none:""
+probe case value-ExternalVolumeConfig.filesystemType-virtiofs kubernetes="v1.36.2"
+probe case value-ExternalVolumeConfig.filesystemType-nfs-value-only refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* ExternalVolumeConfig/probe-ext: NFS mount spec is required\nvirtiofs mount spec is not allowed with NFS filesystem type\n\n"
+probe case value-ExternalVolumeConfig.filesystemType-nfs refused stage=compile rule=contract-decode input="" paths=["doc[29]/mount/nfs"] message="a Talos v1.14 node cannot decode this configuration: unknown field in ExternalVolumeConfig at doc[29]/mount/nfs"
+probe case k8s-default ok materialized=2a32282be6389b8df62973bbcfa19c2e1aded83ea1c562aaeab0d358d1a7d6e5 redacted=69a929625664ec910e8a10271fd3125f5aa53140c20483574708e706faaaa552 formonly=true hostname=none:""
+probe case k8s-default kubernetes="compile: refused (kubernetes): the Kubernetes version is outside the contract's supported window"
+probe case k8s-1.37.0 ok materialized=c78fa6e446e7e328d092c764a77ccd79baba7a9ad0fb5efbf3c59a35c70c8306 redacted=4a68df67eeae09925fc597b7aa0bc5ed892cb7004657f76e3b6eecab12ae32e5 formonly=true hostname=none:""
+probe case k8s-1.37.0 kubernetes="v1.37.0"
+probe case k8s-1.38.0 ok materialized=40cdb90212f8c517b7b4946eaa5bb5f7d0a77f6dd18cbb3f5044ea77db4d53d8 redacted=cfff762be74083120f043298b3c1478e9f088248d04e323685d9e3c1d73162f3 formonly=true hostname=none:""
+probe case k8s-1.38.0 kubernetes="compile: refused (kubernetes): the Kubernetes version is outside the contract's supported window"
+probe cases=67
+ok  	github.com/ginsys/bronzeward/internal/compile	7.159s
+== run out-b15c15: build b15, contract v1.15
+probe gen v114-controlplane commented=fcb5813e865e7e9d2f5f150279a56e38adf221cd22324533230110317008b9c2 bare=86803d78b1efbdc2b94e6277b940dc4517aba173d7a47995e909d3b753f8e539
+probe gen v114-controlplane kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,SecurityProfileConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig,KubeAggregatorCAConfig,KubeAdmissionControlConfig,KubeAuditPolicyConfig,KubeAuthenticationConfig,KubeAuthorizerConfig,KubeAuthorizerConfig,KubeEtcdEncryptionConfig,KubeServiceAccountConfig,KubeAPIServerConfig,KubeControllerManagerConfig,KubeSchedulerConfig,KubeProxyConfig,KubeFlannelCNIConfig,KubeCoreDNSConfig
+probe gen v114-worker commented=63b72172da309fc0301fb079a7630bc95fb124753240576abf84e125e688a48b bare=12b826fa66263aa55516bba05ed3b5b1b0f0615238b87b6fb7859ec330b5f6ff
+probe gen v114-worker kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,SecurityProfileConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig
+probe gen v115-controlplane commented=3545845a8b10a710988b46a0e8db3341b54adc251da0034b9d9832c42cab2e7e bare=b598bb232785bf38b63ac57c56790ac24f0570b9e47c25de8326f2b8d28f341d
+probe gen v115-controlplane kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,DiskSMARTConfig,SecurityProfileConfig,WorkloadResourceConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig,KubeAggregatorCAConfig,KubeAdmissionControlConfig,KubeAuditPolicyConfig,KubeAuthenticationConfig,KubeAuthorizerConfig,KubeAuthorizerConfig,KubeEtcdEncryptionConfig,KubeServiceAccountConfig,KubeAPIServerConfig,KubeControllerManagerConfig,KubeSchedulerConfig,KubeProxyConfig,KubeFlannelCNIConfig,KubeCoreDNSConfig,EtcdCAConfig,EtcdMemberConfig
+probe gen v115-worker commented=726aeffdc3e7eda7a3186eaddb0d520b1754799f4960e53eb834f1f264f94413 bare=33c84c89ca3cd2f47e1f30b6aa465e6b7d730137ab92809db6fc762ecb399ae6
+probe gen v115-worker kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,DiskSMARTConfig,SecurityProfileConfig,WorkloadResourceConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig
+probe gen default-controlplane commented=7b1585c1600b363d3ef14e2b1f0c43884a0ce4758c01dd306043e27cfde85b30 bare=01da114fc0acec4eb2b5639e68aafa58c924095c4a556baa612a674f0b8408bf
+probe gen default-controlplane kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,DiskSMARTConfig,SecurityProfileConfig,WorkloadResourceConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig,KubeAggregatorCAConfig,KubeAdmissionControlConfig,KubeAuditPolicyConfig,KubeAuthenticationConfig,KubeAuthorizerConfig,KubeAuthorizerConfig,KubeEtcdEncryptionConfig,KubeServiceAccountConfig,KubeAPIServerConfig,KubeControllerManagerConfig,KubeSchedulerConfig,KubeProxyConfig,KubeFlannelCNIConfig,KubeCoreDNSConfig,EtcdCAConfig,EtcdMemberConfig
+probe gen default-worker commented=726aeffdc3e7eda7a3186eaddb0d520b1754799f4960e53eb834f1f264f94413 bare=33c84c89ca3cd2f47e1f30b6aa465e6b7d730137ab92809db6fc762ecb399ae6
+probe gen default-worker kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,DiskSMARTConfig,SecurityProfileConfig,WorkloadResourceConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig
+probe input base-controlplane.yaml=5fa3c42c7be6d40fd76816676f678869d5f33a0f57c7360a3b705d7f5a765724
+probe input base-worker.yaml=6d1ebd0e674c12b5422e8a29eb87aa4bf09f9fb0277b286e895f51e68aeaeb92
+probe input base-trim.yaml=ff0fee4e6eb5b243294b0931e5d2e194476854114d77af315a5308e86ff337d9
+probe input frag-etcdca.yaml=f8c878cdbed447ed23224bbed9f728d89928b75006e442706b0020af45c1a44d
+probe case full-nofrag ok materialized=86803d78b1efbdc2b94e6277b940dc4517aba173d7a47995e909d3b753f8e539 redacted=3da3cca4192fefc2cb62cc7ca227f0fa354fd492682d0f6c26eb64bf42fcda30 formonly=true hostname=none:""
+probe case full-nofrag kubernetes="v1.36.2"
+probe case trim-nofrag ok materialized=d7058ae77659d79bfe314684103d3b59cef8d4117c93cf0f906da2974b344b92 redacted=0792301e161b0ead2fac20d6ccbad9025833fd7533038142f2ee1107600eee9f formonly=true hostname=none:""
+probe case trim-nofrag kubernetes="v1.36.2"
+probe case worker-nofrag ok materialized=12b826fa66263aa55516bba05ed3b5b1b0f0615238b87b6fb7859ec330b5f6ff redacted=7b185af8ba800903acad18b21b79e287294554fcb7a9dbfafac63ad65587e062 formonly=true hostname=none:""
+probe case worker-nofrag kubernetes="v1.36.2"
+probe case full-kubenode-labels ok materialized=3b7a1c23d962e17754ef59879c58c833e80a87b4e17534d71eb8fce108d89995 redacted=10b23a7ad58a31af76315a89b580e7fe3174aa2ddd2d633a6d5bef1db96df8d9 formonly=false hostname=none:""
+probe case full-kubenode-labels kubernetes="v1.36.2"
+probe case control-kubenode-other ok materialized=91e8b33faa3d6d4e30465887523ec53eae79967db601c4bc43f8b4e147bd6151 redacted=9e1048d7efdc19cc64fe26a2181e6b1c960b7235ddd2ee45bbb8bc316023c640 formonly=false hostname=none:""
+probe case control-kubenode-other kubernetes="v1.36.2"
+probe case full-v1alpha1-nodelabels refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* .machine.nodeLabels is already set in v1alpha1 config\n\n"
+probe case full-kubenode-ref ok materialized=5db341668fed40f7e419de8760db395ee30df143b3d48abe5c90e4c052535c11 redacted=2320d37160268aaa7bcbb280003cc5287e626c2afdbdafba3e5d2cf95b8ada97 formonly=false hostname=none:""
+probe case full-kubenode-ref kubernetes="v1.36.2"
+probe case trim-ref-string ok materialized=eb3d0d2c95a6494a72d882b05e68802d81bc32419d934bb14442b07531e6474c redacted=658dc01bdeea89f2482948efdd4ce9b32cf006bc98aceb1cfeef790548765f6c formonly=false hostname=none:""
+probe case trim-ref-string kubernetes="v1.36.2"
+probe case trim-each-kind-embedded ok materialized=a07430c60956e80e796a8715d314761b6ed25bf8a01858caac6a90524f71f041 redacted=03ec9820509bf91ab759d91dbeb1ad2b3c92fd6fbaf084d83f632394e1993545 formonly=false hostname=none:""
+probe case trim-each-kind-embedded kubernetes="v1.36.2"
+probe case trim-equal-hosts refused stage=compile rule=fidelity input="" paths=[] message=""
+probe case trim-embedded-copy refused stage=compile rule=exact-copy input="" paths=["doc[0]/cluster/inlineManifests/0/contents|json/copy"] message=""
+probe case trim-mark ok materialized=def3e46ca453ae8f44504283cf28e8ee116eb6647d4c1e09a4d61b0462ce2084 redacted=43ea4de695768bbf9c1a368f7f5399942631e30738aa96570abc4822f727a0af formonly=false hostname=none:""
+probe case trim-mark kubernetes="v1.36.2"
+probe case full-mark ok materialized=3b7a1c23d962e17754ef59879c58c833e80a87b4e17534d71eb8fce108d89995 redacted=605f5b0a396f8a62a3c3ac21208cf79d0728b6334bba4daa7f70a3135954fa25 formonly=false hostname=none:""
+probe case full-mark kubernetes="v1.36.2"
+probe case trim-subnet-literal ok materialized=45835581dd4f12d0a1c577b39358545c8750f708aa64b429c41142f2a95cfc73 redacted=085f05972edcb7f0bd20908badaafe84e7ef77c899d8d7064cce36040830b399 formonly=false hostname=none:""
+probe case trim-subnet-literal kubernetes="v1.36.2"
+probe case trim-subnet-marked refused stage=compile rule=fidelity input="" paths=[] message=""
+probe case trim-reserved-text refused stage=compile rule=reserved-text input="" paths=["doc[0]"] message=""
+probe case trim-type-mismatch refused stage=compile rule=rejected input="fragment[1]" paths=[] message="error decoding document /v1alpha1/ (line 1): error decoding  to *v1alpha1.Config: yaml: construct errors: line 4: cannot construct !!str `<redacted:port@1>...` into int"
+probe case trim-invalid-domain refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* v1alpha1.Config: 1 error occurred:\n\t* \"<redacted:domain@1>\" is not a valid DNS name\n\n\n\n"
+probe case trim-deprecated-files ok materialized=f3cbda3ab049341c45e25a66feb1559896a10bda4e4675aeb9d5a7500e9f346f redacted=d4753be1d25d9c703539982824767b05174768550a6540ddb3c56978f76f0bd4 formonly=false hostname=none:""
+probe case trim-deprecated-files kubernetes="v1.36.2"
+probe case trim-hostdns-metal ok materialized=87a276291ecb02601ebc4e0d608d4f8f13c91478904155fea2e6dd54e15ade74 redacted=9a878c9a15f6343054af414b74e5e7d2cc8cda865fc9e00a1d9df4e83959a09b formonly=false hostname=none:""
+probe case trim-hostdns-metal kubernetes="v1.36.2"
+probe case trim-hostdns-container refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* forwardKubeDNSToHost must be enabled in container mode\n\n"
+probe case trim-hostdns-cloud ok materialized=87a276291ecb02601ebc4e0d608d4f8f13c91478904155fea2e6dd54e15ade74 redacted=9a878c9a15f6343054af414b74e5e7d2cc8cda865fc9e00a1d9df4e83959a09b formonly=false hostname=none:""
+probe case trim-hostdns-cloud kubernetes="v1.36.2"
+probe case full-hostname-fill ok materialized=7796c52b5904d83016ba08654d12bd436029e62826666f03cde71a68ac387d29 redacted=6a81aabd0512de858ec977bbe35527b8f0ae3821b763958d5529a4c1b68925d6 formonly=false hostname=machine-name:"node-a"
+probe case full-hostname-fill kubernetes="v1.36.2"
+probe case trim-short-secret refused stage=compile rule=invalid input="" paths=[] message="<withheld: the validation message may quote a sensitive value>"
+probe case trim-bad-secret refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* DiscoveryIdentityConfig: invalid clusterSecret: failed to decode from base64: illegal base64 data at input byte 5\n\n"
+probe case kind-ContentLibraryConfig ok materialized=cfb55b15e4190e123258b49aef1bceac45f5be2403dc62371ed4bbf9840453c4 redacted=9bde0b7d54444b531077e6b7b5c9c855ed91b52899ef5b8ea12d91f7cbb157d2 formonly=false hostname=none:""
+probe case kind-ContentLibraryConfig kubernetes="v1.36.2"
+probe case kind-CPUPartitionConfig ok materialized=7d9f0ddcfb07fd5e900f71aee07e24be516560e12b79b4b2ee78367f130c90b4 redacted=3c802219b2a973562747b9698673eee2e168ce449be8a19b7c1432f32d9dc71d formonly=false hostname=none:""
+probe case kind-CPUPartitionConfig kubernetes="v1.36.2"
+probe case kind-CPUScalingConfig ok materialized=616eee02fc65e1a59d285ceac19edfdb136214495a2db0e285df8b8f853dc04f redacted=50b6e1d47750c8e47548bd434041b3716a9b1bbff66f6a46511507bfacaf8796 formonly=false hostname=none:""
+probe case kind-CPUScalingConfig kubernetes="v1.36.2"
+probe case kind-DiskSMARTConfig ok materialized=40e028a0b6549798fee09fb14622290e374b8bed75f26e9d6f283e8e48cbdc8d redacted=a4e3fc00a181f05a9370a447617330f8fce230e39b982a000df5d8bb97489dc8 formonly=false hostname=none:""
+probe case kind-DiskSMARTConfig kubernetes="v1.36.2"
+probe case kind-EtcdMemberConfig refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* etcd config is already set in v1alpha1 config (.cluster.etcd)\n\n"
+probe case kind-InlineDataVolumeConfig ok materialized=3fc85d04ab4db69551f3f1af3cc8bfe8432b9589ac5b2b91d7091679936c199f redacted=f6f4adcdaffb5521beea279d8797f8a191e9413b5bd12f0cac63f49e5e627d91 formonly=false hostname=none:""
+probe case kind-InlineDataVolumeConfig kubernetes="v1.36.2"
+probe case kind-KubeAuthenticationWebhookConfig ok materialized=b6ed1afc5ebb94cefcc8ff888bbfd1006095901e642c78df03f613262f187c00 redacted=26bdd90d79bbd93d58aa31922148200e5a2a84b4ac05c0ffc6f92941b850ace5 formonly=false hostname=none:""
+probe case kind-KubeAuthenticationWebhookConfig kubernetes="v1.36.2"
+probe case kind-NetworkLinkIngressConfig ok materialized=c4726dc08c81aeda18fcf8e6ffbe41040901f6491897da39246dc37781055c05 redacted=e745d082212b96ca2c56ab0043e0bd33fa7ee2bbca4e8b6fa6ddba856bede52d formonly=false hostname=none:""
+probe case kind-NetworkLinkIngressConfig kubernetes="v1.36.2"
+probe case kind-MacVLANConfig ok materialized=ed1deec9a640f02e9077bc8b1e5eb26e7b329f05efc19dae96600189a8b26d61 redacted=c22053959422d6d31f121ef306f04c9883a1edc48047e325d659a20915d18297 formonly=false hostname=none:""
+probe case kind-MacVLANConfig kubernetes="v1.36.2"
+probe case kind-SeccompProfileConfig ok materialized=affe4a3f073f36b693cc1daf1fa265d2c2a7c903094be25df84de63577607905 redacted=cb09d81a96b21acb5e6bb87b8b5310cbb9c91cfad48020ad9437856d14f0c8ee formonly=false hostname=none:""
+probe case kind-SeccompProfileConfig kubernetes="v1.36.2"
+probe case kind-StaticEndpointsConfig ok materialized=e036d2fd742c7ee09ae7d30250edc251b24e40a82c1a945d39bfce7c0725053e redacted=d17ae08fed39ad421846e5106aec9166a2bd7d6a98bb62f71fd316ae3b451860 formonly=false hostname=none:""
+probe case kind-StaticEndpointsConfig kubernetes="v1.36.2"
+probe case kind-StoragePoolConfig ok materialized=4b32e6e5b8798e862d0c6ff17bd990f5b7e7f42d5e87a1a278481c34f80146db redacted=555ee490fc4733c28066d99006f0aa6580d6efedb5a19c394acb493d3495a850 formonly=false hostname=none:""
+probe case kind-StoragePoolConfig kubernetes="v1.36.2"
+probe case kind-VirtualMachineConfig ok materialized=eb9f5a1504c525b1d42173b984587d30fcd7816a0ee425fec3b6abc1491d722f redacted=a1581f31446c0de211bbf314383ea424f1afac53688046467bcd2377f67afa8f formonly=false hostname=none:""
+probe case kind-VirtualMachineConfig kubernetes="v1.36.2"
+probe case kind-VirtualMachineProfileConfig ok materialized=f4be4f1ab73903367445f2c70ba96d46ad582ae028ae550ca520569eb1925926 redacted=8c4b281090390436d4daff7e2e5a1d1a5a93d8ffcbb5368a34c85bd4abab8a0c formonly=false hostname=none:""
+probe case kind-VirtualMachineProfileConfig kubernetes="compile: refused (kubernetes): the kubelet image cannot be shown"
+probe case kind-VXLANConfig ok materialized=fb936698e2844f9fc89edd43025601cd860a795a304875e8494af20ce7368118 redacted=544acb306744dcf77fad7e5bc63e4577426bec383804a2a2e6fd42ff13106154 formonly=false hostname=none:""
+probe case kind-VXLANConfig kubernetes="v1.36.2"
+probe case kind-WorkloadResourceConfig ok materialized=b7d9e023ef975226cb2690b303352c2a722aa93139948cf9f517c9a2d7713e0d redacted=3982ec130053748f77fb7d391b1320f6aa736e065fef6ba46b7c4a52b8f06268 formonly=false hostname=none:""
+probe case kind-WorkloadResourceConfig kubernetes="v1.36.2"
+probe case kind-EtcdCAConfig refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* etcd config is already set in v1alpha1 config (.cluster.etcd)\n\n"
+probe case field-KubePrismConfig.readinessCheck ok materialized=1ccb2dca57c62925603a95e6c910b82f7f32583615fe3bebbbde5ee592f8481d redacted=7a15ceb15850dde9db4c6fe0d818ff013fabc694766dc9b23ed32d3a20b14b32 formonly=false hostname=none:""
+probe case field-KubePrismConfig.readinessCheck kubernetes="v1.36.2"
+probe case field-KubeFlannelCNIConfig.kubeNetworkPoliciesArgs ok materialized=22296a72049f9136c5987925c91dbe692fb9fa762de48827c3dc0475455a4c5c redacted=0f70ae79697e68550c324edde43cc5731ba6bbc817c2d478a2e059c35c30cdbe formonly=false hostname=none:""
+probe case field-KubeFlannelCNIConfig.kubeNetworkPoliciesArgs kubernetes="v1.36.2"
+probe case field-KubeCredentialProviderConfig.configFiles ok materialized=6f2b5e61d954a62b1d30c7ace13a89af16bb8ccf8fbdc34f43e19ecc3271aae4 redacted=cc2e1e7dee4f3ccde2679f681bdfb8a863ecdb240ed30ca58cdc582cdee02f76 formonly=false hostname=none:""
+probe case field-KubeCredentialProviderConfig.configFiles kubernetes="v1.36.2"
+probe case field-FilesystemTrimConfig.minLength ok materialized=3b470d539cc5d63bbce678c14b5f2c5bbfabde43bf7ff3cd4c7e8a68df01b75e redacted=4f004fe081ea81d15921cbea2453a17ffb85ca575fdaf963826dad38108e5374 formonly=false hostname=none:""
+probe case field-FilesystemTrimConfig.minLength kubernetes="v1.36.2"
+probe case field-UserVolumeConfig.mount.owner ok materialized=da4994e4214d56718b1e82c5be6647df80b54752241f3fa46a6733650ae333b6 redacted=974524eabdfee341eb71e01600d0aeaba59df3b5ed47946e235e5b3985d3eba6 formonly=false hostname=none:""
+probe case field-UserVolumeConfig.mount.owner kubernetes="v1.36.2"
+probe case field-ResolverConfig.hostDNS.logLevel ok materialized=7918d226ada2567d7d9a4a4677c3b9c340895b28dd8eea2803fece69a70e8b68 redacted=03e977363017c15fc6aba983eefac62284d30fdfe4f1c2a1e2fe49007bb3b382 formonly=false hostname=none:""
+probe case field-ResolverConfig.hostDNS.logLevel kubernetes="v1.36.2"
+probe case field-SecurityProfileConfig.ignoreCtrlAltDelete ok materialized=68a52c5d0bb25955434e5a75bb8fbcb278f48b07647d0c80e9bb19a7de26e7b8 redacted=0abab8514f98ac8fe6dc9fe897412609ae252c0bdf2ff2d1f8873b7062993877 formonly=false hostname=none:""
+probe case field-SecurityProfileConfig.ignoreCtrlAltDelete kubernetes="v1.36.2"
+probe case field-SecurityProfileConfig.selinuxCategories ok materialized=a6227243b109f6cc00c44d32e21090347b76d8f3c8b15d329de301ddac53d040 redacted=faef9cf15a7d3e74c1b2f1bb38bc65c9554bc77d9c348df12b2f5d2ac6eece77 formonly=false hostname=none:""
+probe case field-SecurityProfileConfig.selinuxCategories kubernetes="v1.36.2"
+probe case field-KmsgLogConfig.extraTags ok materialized=ee5af019ff676de2e4af0137e54df8348abccbc9134ac06a8d7036c7871df554 redacted=5dcad4bc1dc4683821a8b505d6ad103b1e5b4a16c4e66e6e331c55075022e534 formonly=false hostname=none:""
+probe case field-KmsgLogConfig.extraTags kubernetes="v1.36.2"
+probe case field-KubeSpanConfig.filters.peerEndpoints ok materialized=2fd41399bc4ec19c37ccf59e388dfb8e0360b2095b4009dcedd5f518ef08135a redacted=e75ae66405f3d058adb53ce5ad11031449bb39f366c7f850c19f37b5c2025306 formonly=false hostname=none:""
+probe case field-KubeSpanConfig.filters.peerEndpoints kubernetes="v1.36.2"
+probe case field-BondConfig.primary ok materialized=b4ca5dcb5e22580a32d9e01c172250dfe0b34a227fccad9bb8de567aea31312d redacted=d475499a7445c997879749f8242ca5dd8f4e992d610dfaacbb993aeace916b9a formonly=false hostname=none:""
+probe case field-BondConfig.primary kubernetes="v1.36.2"
+probe case field-EthernetConfig.flowControl ok materialized=d8a588f38ec59cc8ba95516f7d5d04bfa451b649f1dcf2b567757bef9c873c55 redacted=c239b1cdcbe21b0bec6c183d1324bcd94cfb035734284771d11566df2997b6ec formonly=false hostname=none:""
+probe case field-EthernetConfig.flowControl kubernetes="v1.36.2"
+probe case field-LinkConfig.addresses.scope ok materialized=f8bde0b5ff6db66c47860c1d0630bb70351a283285d92a8d4244c54ddc1b0e3c redacted=685169086c1adf80b96a77c7d1fcbfae02283f7a163de5726f55e39dafdcd39b formonly=false hostname=none:""
+probe case field-LinkConfig.addresses.scope kubernetes="v1.36.2"
+probe case field-v1alpha1.features.trustdCheckExtKeyUsage ok materialized=f1b9415ab24168dcaffc656b06c2b11036345a64837debe665aa22cdc58502b2 redacted=d9818a4777408278ce4046a8ff96e60e6944338159b968a87d25d513f8d9aafc formonly=false hostname=none:""
+probe case field-v1alpha1.features.trustdCheckExtKeyUsage kubernetes="v1.36.2"
+probe case field-UserVolumeConfig.mount.mode ok materialized=353b2646600d1fcf23a992801d6dcfe3a90895ba613cde575914a26c1e4f7bb3 redacted=d9d1ef4d0f72caa36866281c8c39a8adf7de0d9e7890df477c58c1c7ef3fb9b4 formonly=false hostname=none:""
+probe case field-UserVolumeConfig.mount.mode kubernetes="v1.36.2"
+probe case field-FilesystemTrimConfig.chunkSize ok materialized=60a817abfda27bea0440ad08c1c873c1f303c404ffc88703498704800765eead redacted=254a7adc36a1638907053125675a5de60085f8b97b94a566c72c8418a7c9237a formonly=false hostname=none:""
+probe case field-FilesystemTrimConfig.chunkSize kubernetes="v1.36.2"
+probe case field-KubeFlannelCNIConfig.healthzPort ok materialized=4cf48f6697cc94fe38c1cf84913118bd6de1952434e668b90bb0bdca5be4e8dd redacted=95189a4d288ebd89416fd5dc4ccaa6d09dd4a7aacde4c5c51a69212a951f22c8 formonly=false hostname=none:""
+probe case field-KubeFlannelCNIConfig.healthzPort kubernetes="v1.36.2"
+probe case value-UserVolumeConfig.volumeType-directory ok materialized=07f74eed4c6056a9ed538cfa6493f57e9d6acf5d1201609a84c99fa3e53eb269 redacted=fc28c278d7402db9e43f184b1235b59a6a98978c78e919ebe20241f0ab58ef05 formonly=false hostname=none:""
+probe case value-UserVolumeConfig.volumeType-directory kubernetes="v1.36.2"
+probe case value-UserVolumeConfig.volumeType-tmpfs ok materialized=a6424cc0b952fabbd2c21b6479b676ec4d85567f89c2a40ed82640cbec436af6 redacted=ed7c2ab340e82e8a7752f4f0ff7eef9dacb70f05ec7e87a6b431ade862214a55 formonly=false hostname=none:""
+probe case value-UserVolumeConfig.volumeType-tmpfs kubernetes="v1.36.2"
+probe case value-ExternalVolumeConfig.filesystemType-virtiofs ok materialized=4f596672e9d44710f4f53d6497cca91223f5bb65300aa083c6c6120af697a401 redacted=b4b5051d736b4b150aa38247af60609da6f997d5d823004b2abe81093f586764 formonly=false hostname=none:""
+probe case value-ExternalVolumeConfig.filesystemType-virtiofs kubernetes="v1.36.2"
+probe case value-ExternalVolumeConfig.filesystemType-nfs-value-only refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* ExternalVolumeConfig/probe-ext: NFS mount spec is required\nvirtiofs mount spec is not allowed with NFS filesystem type\n\n"
+probe case value-ExternalVolumeConfig.filesystemType-nfs ok materialized=11c44e7997a20249297f3d6ba421d7c2066454b3c8619da0c845d49885777e5d redacted=d329f4a5d2fc415a29ceac43553895ec4484cb395f6c60769784026354d5c6ab formonly=false hostname=none:""
+probe case value-ExternalVolumeConfig.filesystemType-nfs kubernetes="v1.36.2"
+probe case k8s-default ok materialized=2a32282be6389b8df62973bbcfa19c2e1aded83ea1c562aaeab0d358d1a7d6e5 redacted=69a929625664ec910e8a10271fd3125f5aa53140c20483574708e706faaaa552 formonly=true hostname=none:""
+probe case k8s-default kubernetes="v1.38.0"
+probe case k8s-1.37.0 ok materialized=c78fa6e446e7e328d092c764a77ccd79baba7a9ad0fb5efbf3c59a35c70c8306 redacted=4a68df67eeae09925fc597b7aa0bc5ed892cb7004657f76e3b6eecab12ae32e5 formonly=true hostname=none:""
+probe case k8s-1.37.0 kubernetes="v1.37.0"
+probe case k8s-1.38.0 ok materialized=40cdb90212f8c517b7b4946eaa5bb5f7d0a77f6dd18cbb3f5044ea77db4d53d8 redacted=cfff762be74083120f043298b3c1478e9f088248d04e323685d9e3c1d73162f3 formonly=true hostname=none:""
+probe case k8s-1.38.0 kubernetes="v1.38.0"
+probe cases=67
+ok  	github.com/ginsys/bronzeward/internal/compile	7.692s
+== results out-a vs out-a2 (no lines below means equal)
+== key paths out-a vs out-a2
+keydiff compared=46 differing=0
+ok  	github.com/ginsys/bronzeward/internal/compile	0.016s
+== results out-a vs out-b14 (no lines below means equal)
+1c1
+< gen v114-controlplane commented=5fa3c42c7be6d40fd76816676f678869d5f33a0f57c7360a3b705d7f5a765724 bare=86803d78b1efbdc2b94e6277b940dc4517aba173d7a47995e909d3b753f8e539
+---
+> gen v114-controlplane commented=fcb5813e865e7e9d2f5f150279a56e38adf221cd22324533230110317008b9c2 bare=86803d78b1efbdc2b94e6277b940dc4517aba173d7a47995e909d3b753f8e539
+3c3
+< gen v114-worker commented=6d1ebd0e674c12b5422e8a29eb87aa4bf09f9fb0277b286e895f51e68aeaeb92 bare=12b826fa66263aa55516bba05ed3b5b1b0f0615238b87b6fb7859ec330b5f6ff
+---
+> gen v114-worker commented=63b72172da309fc0301fb079a7630bc95fb124753240576abf84e125e688a48b bare=12b826fa66263aa55516bba05ed3b5b1b0f0615238b87b6fb7859ec330b5f6ff
+5,12c5,12
+< gen v115-controlplane commented=5fa3c42c7be6d40fd76816676f678869d5f33a0f57c7360a3b705d7f5a765724 bare=86803d78b1efbdc2b94e6277b940dc4517aba173d7a47995e909d3b753f8e539
+< gen v115-controlplane kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,SecurityProfileConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig,KubeAggregatorCAConfig,KubeAdmissionControlConfig,KubeAuditPolicyConfig,KubeAuthenticationConfig,KubeAuthorizerConfig,KubeAuthorizerConfig,KubeEtcdEncryptionConfig,KubeServiceAccountConfig,KubeAPIServerConfig,KubeControllerManagerConfig,KubeSchedulerConfig,KubeProxyConfig,KubeFlannelCNIConfig,KubeCoreDNSConfig
+< gen v115-worker commented=6d1ebd0e674c12b5422e8a29eb87aa4bf09f9fb0277b286e895f51e68aeaeb92 bare=12b826fa66263aa55516bba05ed3b5b1b0f0615238b87b6fb7859ec330b5f6ff
+< gen v115-worker kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,SecurityProfileConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig
+< gen default-controlplane commented=5fa3c42c7be6d40fd76816676f678869d5f33a0f57c7360a3b705d7f5a765724 bare=86803d78b1efbdc2b94e6277b940dc4517aba173d7a47995e909d3b753f8e539
+< gen default-controlplane kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,SecurityProfileConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig,KubeAggregatorCAConfig,KubeAdmissionControlConfig,KubeAuditPolicyConfig,KubeAuthenticationConfig,KubeAuthorizerConfig,KubeAuthorizerConfig,KubeEtcdEncryptionConfig,KubeServiceAccountConfig,KubeAPIServerConfig,KubeControllerManagerConfig,KubeSchedulerConfig,KubeProxyConfig,KubeFlannelCNIConfig,KubeCoreDNSConfig
+< gen default-worker commented=6d1ebd0e674c12b5422e8a29eb87aa4bf09f9fb0277b286e895f51e68aeaeb92 bare=12b826fa66263aa55516bba05ed3b5b1b0f0615238b87b6fb7859ec330b5f6ff
+< gen default-worker kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,SecurityProfileConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig
+---
+> gen v115-controlplane commented=3545845a8b10a710988b46a0e8db3341b54adc251da0034b9d9832c42cab2e7e bare=b598bb232785bf38b63ac57c56790ac24f0570b9e47c25de8326f2b8d28f341d
+> gen v115-controlplane kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,DiskSMARTConfig,SecurityProfileConfig,WorkloadResourceConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig,KubeAggregatorCAConfig,KubeAdmissionControlConfig,KubeAuditPolicyConfig,KubeAuthenticationConfig,KubeAuthorizerConfig,KubeAuthorizerConfig,KubeEtcdEncryptionConfig,KubeServiceAccountConfig,KubeAPIServerConfig,KubeControllerManagerConfig,KubeSchedulerConfig,KubeProxyConfig,KubeFlannelCNIConfig,KubeCoreDNSConfig,EtcdCAConfig,EtcdMemberConfig
+> gen v115-worker commented=726aeffdc3e7eda7a3186eaddb0d520b1754799f4960e53eb834f1f264f94413 bare=33c84c89ca3cd2f47e1f30b6aa465e6b7d730137ab92809db6fc762ecb399ae6
+> gen v115-worker kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,DiskSMARTConfig,SecurityProfileConfig,WorkloadResourceConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig
+> gen default-controlplane commented=7b1585c1600b363d3ef14e2b1f0c43884a0ce4758c01dd306043e27cfde85b30 bare=01da114fc0acec4eb2b5639e68aafa58c924095c4a556baa612a674f0b8408bf
+> gen default-controlplane kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,DiskSMARTConfig,SecurityProfileConfig,WorkloadResourceConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig,KubeAggregatorCAConfig,KubeAdmissionControlConfig,KubeAuditPolicyConfig,KubeAuthenticationConfig,KubeAuthorizerConfig,KubeAuthorizerConfig,KubeEtcdEncryptionConfig,KubeServiceAccountConfig,KubeAPIServerConfig,KubeControllerManagerConfig,KubeSchedulerConfig,KubeProxyConfig,KubeFlannelCNIConfig,KubeCoreDNSConfig,EtcdCAConfig,EtcdMemberConfig
+> gen default-worker commented=726aeffdc3e7eda7a3186eaddb0d520b1754799f4960e53eb834f1f264f94413 bare=33c84c89ca3cd2f47e1f30b6aa465e6b7d730137ab92809db6fc762ecb399ae6
+> gen default-worker kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,UnattendedInstallConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,DiskSMARTConfig,SecurityProfileConfig,WorkloadResourceConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig
+39c39
+< case trim-each-kind-embedded ok materialized=e4f1e3880706654df22e2fd4838f5b7479b60ed0fb0f00ece31c5f91d85f78d9 redacted=a8baddc7d007c638b3bdaa824a5ecd0533f4c662345c12d91730ba7f43bca5a4 formonly=false hostname=none:""
+---
+> case trim-each-kind-embedded ok materialized=a07430c60956e80e796a8715d314761b6ed25bf8a01858caac6a90524f71f041 redacted=03ec9820509bf91ab759d91dbeb1ad2b3c92fd6fbaf084d83f632394e1993545 formonly=false hostname=none:""
+67c67
+< case full-hostname-fill ok materialized=dc3ed1a10707928fc8f96ea9831655b9ac3f01ca101bfd7c06098e01349183f3 redacted=829492cb6034cfbf1bcb289d4a1f5ed271b77df48fe7d11e50e4abe44faa3f86 formonly=false hostname=machine-name:"node-a"
+---
+> case full-hostname-fill ok materialized=7796c52b5904d83016ba08654d12bd436029e62826666f03cde71a68ac387d29 redacted=6a81aabd0512de858ec977bbe35527b8f0ae3821b763958d5529a4c1b68925d6 formonly=false hostname=machine-name:"node-a"
+72,105c72,105
+< case kind-ContentLibraryConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+< case kind-CPUPartitionConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+< case kind-CPUScalingConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+< case kind-DiskSMARTConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+< case kind-EtcdMemberConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+< case kind-InlineDataVolumeConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+< case kind-KubeAuthenticationWebhookConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+< case kind-NetworkLinkIngressConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+< case kind-MacVLANConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+< case kind-SeccompProfileConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+< case kind-StaticEndpointsConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+< case kind-StoragePoolConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+< case kind-VirtualMachineConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+< case kind-VirtualMachineProfileConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+< case kind-VXLANConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+< case kind-WorkloadResourceConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+< case kind-EtcdCAConfig refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+< case field-KubePrismConfig.readinessCheck refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+< case field-KubeFlannelCNIConfig.kubeNetworkPoliciesArgs refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+< case field-KubeCredentialProviderConfig.configFiles refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+< case field-FilesystemTrimConfig.minLength refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+< case field-UserVolumeConfig.mount.owner refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+< case field-ResolverConfig.hostDNS.logLevel refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+< case field-SecurityProfileConfig.ignoreCtrlAltDelete refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+< case field-SecurityProfileConfig.selinuxCategories refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+< case field-KmsgLogConfig.extraTags refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+< case field-KubeSpanConfig.filters.peerEndpoints refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+< case field-BondConfig.primary refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+< case field-EthernetConfig.flowControl refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+< case field-LinkConfig.addresses.scope refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+< case field-v1alpha1.features.trustdCheckExtKeyUsage refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+< case field-UserVolumeConfig.mount.mode refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+< case field-FilesystemTrimConfig.chunkSize refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+< case field-KubeFlannelCNIConfig.healthzPort refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+---
+> case kind-ContentLibraryConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind ContentLibraryConfig at doc[29]"
+> case kind-CPUPartitionConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind CPUPartitionConfig at doc[29]"
+> case kind-CPUScalingConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind CPUScalingConfig at doc[29]"
+> case kind-DiskSMARTConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind DiskSMARTConfig at doc[29]"
+> case kind-EtcdMemberConfig refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* etcd config is already set in v1alpha1 config (.cluster.etcd)\n\n"
+> case kind-InlineDataVolumeConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind InlineDataVolumeConfig at doc[29]"
+> case kind-KubeAuthenticationWebhookConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind KubeAuthenticationWebhookConfig at doc[29]"
+> case kind-NetworkLinkIngressConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind NetworkLinkIngressConfig at doc[29]"
+> case kind-MacVLANConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind MacVLANConfig at doc[29]"
+> case kind-SeccompProfileConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind SeccompProfileConfig at doc[29]"
+> case kind-StaticEndpointsConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind StaticEndpointsConfig at doc[29]"
+> case kind-StoragePoolConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind StoragePoolConfig at doc[29]"
+> case kind-VirtualMachineConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind VirtualMachineConfig at doc[29]"
+> case kind-VirtualMachineProfileConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind VirtualMachineProfileConfig at doc[29]"
+> case kind-VXLANConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind VXLANConfig at doc[29]"
+> case kind-WorkloadResourceConfig refused stage=compile rule=contract-decode input="" paths=["doc[29]"] message="a Talos v1.14 node cannot decode this configuration: unknown document kind WorkloadResourceConfig at doc[29]"
+> case kind-EtcdCAConfig refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* etcd config is already set in v1alpha1 config (.cluster.etcd)\n\n"
+> case field-KubePrismConfig.readinessCheck refused stage=compile rule=contract-decode input="" paths=["doc[14]/readinessCheck"] message="a Talos v1.14 node cannot decode this configuration: unknown field in KubePrismConfig at doc[14]/readinessCheck"
+> case field-KubeFlannelCNIConfig.kubeNetworkPoliciesArgs refused stage=compile rule=contract-decode input="" paths=["doc[27]/kubeNetworkPoliciesArgs"] message="a Talos v1.14 node cannot decode this configuration: unknown field in KubeFlannelCNIConfig at doc[27]/kubeNetworkPoliciesArgs"
+> case field-KubeCredentialProviderConfig.configFiles refused stage=compile rule=contract-decode input="" paths=["doc[29]/configFiles"] message="a Talos v1.14 node cannot decode this configuration: unknown field in KubeCredentialProviderConfig at doc[29]/configFiles"
+> case field-FilesystemTrimConfig.minLength refused stage=compile rule=contract-decode input="" paths=["doc[6]/minLength"] message="a Talos v1.14 node cannot decode this configuration: unknown field in FilesystemTrimConfig at doc[6]/minLength"
+> case field-UserVolumeConfig.mount.owner refused stage=compile rule=contract-decode input="" paths=["doc[29]/mount/owner" "doc[29]/mount/group"] message="a Talos v1.14 node cannot decode this configuration: unknown field in UserVolumeConfig at doc[29]/mount/owner; unknown field in UserVolumeConfig at doc[29]/mount/group"
+> case field-ResolverConfig.hostDNS.logLevel refused stage=compile rule=contract-decode input="" paths=["doc[4]/hostDNS/logLevel"] message="a Talos v1.14 node cannot decode this configuration: unknown field in ResolverConfig at doc[4]/hostDNS/logLevel"
+> case field-SecurityProfileConfig.ignoreCtrlAltDelete refused stage=compile rule=contract-decode input="" paths=["doc[7]/ignoreCtrlAltDelete"] message="a Talos v1.14 node cannot decode this configuration: unknown field in SecurityProfileConfig at doc[7]/ignoreCtrlAltDelete"
+> case field-SecurityProfileConfig.selinuxCategories refused stage=compile rule=contract-decode input="" paths=["doc[7]/selinuxCategories"] message="a Talos v1.14 node cannot decode this configuration: unknown field in SecurityProfileConfig at doc[7]/selinuxCategories"
+> case field-KmsgLogConfig.extraTags refused stage=compile rule=contract-decode input="" paths=["doc[29]/extraTags"] message="a Talos v1.14 node cannot decode this configuration: unknown field in KmsgLogConfig at doc[29]/extraTags"
+> case field-KubeSpanConfig.filters.peerEndpoints refused stage=compile rule=contract-decode input="" paths=["doc[29]/filters/peerEndpoints"] message="a Talos v1.14 node cannot decode this configuration: unknown field in KubeSpanConfig at doc[29]/filters/peerEndpoints"
+> case field-BondConfig.primary refused stage=compile rule=contract-decode input="" paths=["doc[29]/primary"] message="a Talos v1.14 node cannot decode this configuration: unknown field in BondConfig at doc[29]/primary"
+> case field-EthernetConfig.flowControl refused stage=compile rule=contract-decode input="" paths=["doc[29]/flowControl"] message="a Talos v1.14 node cannot decode this configuration: unknown field in EthernetConfig at doc[29]/flowControl"
+> case field-LinkConfig.addresses.scope refused stage=compile rule=contract-decode input="" paths=["doc[29]/addresses/0/scope"] message="a Talos v1.14 node cannot decode this configuration: unknown field in LinkConfig at doc[29]/addresses/0/scope"
+> case field-v1alpha1.features.trustdCheckExtKeyUsage refused stage=compile rule=contract-decode input="" paths=["doc[0]/machine/features/trustdCheckExtKeyUsage"] message="a Talos v1.14 node cannot decode this configuration: unknown field in the machine configuration at doc[0]/machine/features/trustdCheckExtKeyUsage"
+> case field-UserVolumeConfig.mount.mode refused stage=compile rule=contract-decode input="" paths=["doc[29]/mount/mode"] message="a Talos v1.14 node cannot decode this configuration: unknown field in UserVolumeConfig at doc[29]/mount/mode"
+> case field-FilesystemTrimConfig.chunkSize refused stage=compile rule=contract-decode input="" paths=["doc[6]/chunkSize"] message="a Talos v1.14 node cannot decode this configuration: unknown field in FilesystemTrimConfig at doc[6]/chunkSize"
+> case field-KubeFlannelCNIConfig.healthzPort refused stage=compile rule=contract-decode input="" paths=["doc[27]/healthzPort"] message="a Talos v1.14 node cannot decode this configuration: unknown field in KubeFlannelCNIConfig at doc[27]/healthzPort"
+109c109,111
+< case value-UserVolumeConfig.volumeType-tmpfs refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* UserVolumeConfig/probe-tmp: unsupported volume type \"tmpfs\"\n\n"
+---
+> case value-UserVolumeConfig.volumeType-tmpfs ok materialized=a6424cc0b952fabbd2c21b6479b676ec4d85567f89c2a40ed82640cbec436af6 redacted=ed7c2ab340e82e8a7752f4f0ff7eef9dacb70f05ec7e87a6b431ade862214a55 formonly=false hostname=none:""
+> case value-UserVolumeConfig.volumeType-tmpfs records provenance=9f777df738da5db2d71814ec79ddd79fb67c7699d1d5c41da993f886cd5a597b effective=035681bf89a621977374377e0d010ed22f3efc7f7d6fadcff4b1a0fcd1fa89cc reproduction=b5546a99961110fe81d235749fb0c1859a43cdd6562bcc8f6f52077ced4af557
+> case value-UserVolumeConfig.volumeType-tmpfs kubernetes="v1.36.2"
+113,114c115,116
+< case value-ExternalVolumeConfig.filesystemType-nfs-value-only refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+< case value-ExternalVolumeConfig.filesystemType-nfs refused stage=ingest-fragment[0] error="ingest: refused (schema-unloadable) at doc[0]"
+---
+> case value-ExternalVolumeConfig.filesystemType-nfs-value-only refused stage=compile rule=invalid input="" paths=[] message="1 error occurred:\n\t* ExternalVolumeConfig/probe-ext: NFS mount spec is required\nvirtiofs mount spec is not allowed with NFS filesystem type\n\n"
+> case value-ExternalVolumeConfig.filesystemType-nfs refused stage=compile rule=contract-decode input="" paths=["doc[29]/mount/nfs"] message="a Talos v1.14 node cannot decode this configuration: unknown field in ExternalVolumeConfig at doc[29]/mount/nfs"
+117c119
+< case k8s-default kubernetes="v1.37.1"
+---
+> case k8s-default kubernetes="compile: refused (kubernetes): the Kubernetes version is outside the contract's supported window"
+== key paths out-a vs out-b14
+keydiff gen-default-controlplane.yaml + DiskSMARTConfig#1/apiVersion
+keydiff gen-default-controlplane.yaml + DiskSMARTConfig#1/interval
+keydiff gen-default-controlplane.yaml + DiskSMARTConfig#1/kind
+keydiff gen-default-controlplane.yaml + EtcdCAConfig#1/apiVersion
+keydiff gen-default-controlplane.yaml + EtcdCAConfig#1/issuingCA/cert
+keydiff gen-default-controlplane.yaml + EtcdCAConfig#1/issuingCA/key
+keydiff gen-default-controlplane.yaml + EtcdCAConfig#1/kind
+keydiff gen-default-controlplane.yaml + EtcdMemberConfig#1/apiVersion
+keydiff gen-default-controlplane.yaml + EtcdMemberConfig#1/kind
+keydiff gen-default-controlplane.yaml + KubeFlannelCNIConfig#1/healthzPort
+keydiff gen-default-controlplane.yaml + KubePrismConfig#1/readinessCheck
+keydiff gen-default-controlplane.yaml + WorkloadResourceConfig#1/apiVersion
+keydiff gen-default-controlplane.yaml + WorkloadResourceConfig#1/kind
+keydiff gen-default-controlplane.yaml + WorkloadResourceConfig#1/reserved/memory
+keydiff gen-default-controlplane.yaml - v1alpha1#1/cluster/etcd/ca/crt
+keydiff gen-default-controlplane.yaml - v1alpha1#1/cluster/etcd/ca/key
+keydiff gen-default-controlplane.yaml ~ DiscoveryIdentityConfig#1/clusterID
+keydiff gen-default-controlplane.yaml ~ DiscoveryIdentityConfig#1/clusterSecret
+keydiff gen-default-controlplane.yaml ~ KubeAPIServerCAConfig#1/issuingCA/cert
+keydiff gen-default-controlplane.yaml ~ KubeAPIServerCAConfig#1/issuingCA/key
+keydiff gen-default-controlplane.yaml ~ KubeAggregatorCAConfig#1/issuingCA/cert
+keydiff gen-default-controlplane.yaml ~ KubeAggregatorCAConfig#1/issuingCA/key
+keydiff gen-default-controlplane.yaml ~ KubeEtcdEncryptionConfig#1/config/resources/0/providers/0/secretbox/keys/0/secret
+keydiff gen-default-controlplane.yaml ~ KubeServiceAccountConfig#1/issuer/privateKey
+keydiff gen-default-controlplane.yaml ~ v1alpha1#1/cluster/token
+keydiff gen-default-controlplane.yaml ~ v1alpha1#1/machine/ca/crt
+keydiff gen-default-controlplane.yaml ~ v1alpha1#1/machine/ca/key
+keydiff gen-default-controlplane.yaml ~ v1alpha1#1/machine/token
+keydiff gen-default-worker.yaml + DiskSMARTConfig#1/apiVersion
+keydiff gen-default-worker.yaml + DiskSMARTConfig#1/interval
+keydiff gen-default-worker.yaml + DiskSMARTConfig#1/kind
+keydiff gen-default-worker.yaml + KubePrismConfig#1/readinessCheck
+keydiff gen-default-worker.yaml + WorkloadResourceConfig#1/apiVersion
+keydiff gen-default-worker.yaml + WorkloadResourceConfig#1/kind
+keydiff gen-default-worker.yaml + WorkloadResourceConfig#1/reserved/memory
+keydiff gen-default-worker.yaml + v1alpha1#1/machine/features/trustdCheckExtKeyUsage
+keydiff gen-default-worker.yaml ~ DiscoveryIdentityConfig#1/clusterID
+keydiff gen-default-worker.yaml ~ DiscoveryIdentityConfig#1/clusterSecret
+keydiff gen-default-worker.yaml ~ KubeAPIServerCAConfig#1/acceptedCAs/0
+keydiff gen-default-worker.yaml ~ v1alpha1#1/cluster/token
+keydiff gen-default-worker.yaml ~ v1alpha1#1/machine/ca/crt
+keydiff gen-default-worker.yaml ~ v1alpha1#1/machine/token
+keydiff gen-v115-controlplane.yaml + DiskSMARTConfig#1/apiVersion
+keydiff gen-v115-controlplane.yaml + DiskSMARTConfig#1/interval
+keydiff gen-v115-controlplane.yaml + DiskSMARTConfig#1/kind
+keydiff gen-v115-controlplane.yaml + EtcdCAConfig#1/apiVersion
+keydiff gen-v115-controlplane.yaml + EtcdCAConfig#1/issuingCA/cert
+keydiff gen-v115-controlplane.yaml + EtcdCAConfig#1/issuingCA/key
+keydiff gen-v115-controlplane.yaml + EtcdCAConfig#1/kind
+keydiff gen-v115-controlplane.yaml + EtcdMemberConfig#1/apiVersion
+keydiff gen-v115-controlplane.yaml + EtcdMemberConfig#1/kind
+keydiff gen-v115-controlplane.yaml + KubePrismConfig#1/readinessCheck
+keydiff gen-v115-controlplane.yaml + WorkloadResourceConfig#1/apiVersion
+keydiff gen-v115-controlplane.yaml + WorkloadResourceConfig#1/kind
+keydiff gen-v115-controlplane.yaml + WorkloadResourceConfig#1/reserved/memory
+keydiff gen-v115-controlplane.yaml - v1alpha1#1/cluster/etcd/ca/crt
+keydiff gen-v115-controlplane.yaml - v1alpha1#1/cluster/etcd/ca/key
+keydiff gen-v115-controlplane.yaml ~ DiscoveryIdentityConfig#1/clusterID
+keydiff gen-v115-controlplane.yaml ~ DiscoveryIdentityConfig#1/clusterSecret
+keydiff gen-v115-controlplane.yaml ~ KubeAPIServerCAConfig#1/issuingCA/cert
+keydiff gen-v115-controlplane.yaml ~ KubeAPIServerCAConfig#1/issuingCA/key
+keydiff gen-v115-controlplane.yaml ~ KubeAggregatorCAConfig#1/issuingCA/cert
+keydiff gen-v115-controlplane.yaml ~ KubeAggregatorCAConfig#1/issuingCA/key
+keydiff gen-v115-controlplane.yaml ~ KubeEtcdEncryptionConfig#1/config/resources/0/providers/0/secretbox/keys/0/secret
+keydiff gen-v115-controlplane.yaml ~ KubeServiceAccountConfig#1/issuer/privateKey
+keydiff gen-v115-controlplane.yaml ~ v1alpha1#1/cluster/token
+keydiff gen-v115-controlplane.yaml ~ v1alpha1#1/machine/ca/crt
+keydiff gen-v115-controlplane.yaml ~ v1alpha1#1/machine/ca/key
+keydiff gen-v115-controlplane.yaml ~ v1alpha1#1/machine/token
+keydiff gen-v115-worker.yaml + DiskSMARTConfig#1/apiVersion
+keydiff gen-v115-worker.yaml + DiskSMARTConfig#1/interval
+keydiff gen-v115-worker.yaml + DiskSMARTConfig#1/kind
+keydiff gen-v115-worker.yaml + KubePrismConfig#1/readinessCheck
+keydiff gen-v115-worker.yaml + WorkloadResourceConfig#1/apiVersion
+keydiff gen-v115-worker.yaml + WorkloadResourceConfig#1/kind
+keydiff gen-v115-worker.yaml + WorkloadResourceConfig#1/reserved/memory
+keydiff gen-v115-worker.yaml + v1alpha1#1/machine/features/trustdCheckExtKeyUsage
+keydiff gen-v115-worker.yaml ~ DiscoveryIdentityConfig#1/clusterID
+keydiff gen-v115-worker.yaml ~ DiscoveryIdentityConfig#1/clusterSecret
+keydiff gen-v115-worker.yaml ~ KubeAPIServerCAConfig#1/acceptedCAs/0
+keydiff gen-v115-worker.yaml ~ v1alpha1#1/cluster/token
+keydiff gen-v115-worker.yaml ~ v1alpha1#1/machine/ca/crt
+keydiff gen-v115-worker.yaml ~ v1alpha1#1/machine/token
+keydiff mat-full-hostname-fill.yaml (same paths and values; the bytes differ in order or form; compile.SameContent=true)
+keydiff mat-full-hostname-fill.yaml style doc[8]/auto: single-quoted -> double-quoted
+keydiff mat-trim-each-kind-embedded.yaml (same paths and values; the bytes differ in order or form; compile.SameContent=true)
+keydiff mat-trim-each-kind-embedded.yaml style doc[0]/cluster/inlineManifests/1/name: single-quoted -> double-quoted
+keydiff red-full-hostname-fill.yaml (same paths and values; the bytes differ in order or form; compile.SameContent=true)
+keydiff red-full-hostname-fill.yaml style doc[8]/auto: single-quoted -> double-quoted
+keydiff red-trim-each-kind-embedded.yaml (same paths and values; the bytes differ in order or form; compile.SameContent=true)
+keydiff red-trim-each-kind-embedded.yaml style doc[0]/cluster/inlineManifests/1/name: single-quoted -> double-quoted
+keydiff mat-value-UserVolumeConfig.volumeType-tmpfs.yaml only-in-second
+keydiff red-value-UserVolumeConfig.volumeType-tmpfs.yaml only-in-second
+keydiff compared=46 differing=8
+ok  	github.com/ginsys/bronzeward/internal/compile	0.026s
+== results out-b14 vs out-b15c14 (no lines below means equal)
+== key paths out-b14 vs out-b15c14
+keydiff compared=48 differing=0
+ok  	github.com/ginsys/bronzeward/internal/compile	0.012s
+== new kinds and keys
+documents v1.14=90 v1.15=107
+new-kind CPUPartitionConfig v1alpha1
+new-kind CPUScalingConfig v1alpha1
+new-kind ContentLibraryConfig v1alpha1
+new-kind DiskSMARTConfig v1alpha1
+new-kind EtcdCAConfig v1alpha1
+new-kind EtcdMemberConfig v1alpha1
+new-kind InlineDataVolumeConfig v1alpha1
+new-kind KubeAuthenticationWebhookConfig v1alpha1
+new-kind MacVLANConfig v1alpha1
+new-kind NetworkLinkIngressConfig v1alpha1
+new-kind SeccompProfileConfig v1alpha1
+new-kind StaticEndpointsConfig v1alpha1
+new-kind StoragePoolConfig v1alpha1
+new-kind VXLANConfig v1alpha1
+new-kind VirtualMachineConfig v1alpha1
+new-kind VirtualMachineProfileConfig v1alpha1
+new-kind WorkloadResourceConfig v1alpha1
+new-key BGPInstanceConfig neighbors.[].authPassword
+new-key BGPInstanceConfig neighbors.[].ebgpMultiHop
+new-key BGPInstanceConfig neighbors.[].gracefulRestart
+new-key BGPInstanceConfig neighbors.[].gracefulRestart.enabled
+new-key BGPInstanceConfig neighbors.[].gracefulRestart.notification
+new-key BondConfig addresses.[].scope
+new-key BondConfig primary
+new-key BridgeConfig addresses.[].scope
+new-key ContainerConfig dependsOn.containers.[].condition
+new-key ContainerConfig dependsOn.containers.[].name
+new-key ContainerConfig dependsOn.network
+new-key ContainerConfig devices
+new-key ContainerConfig devices.[].rawVolume
+new-key ContainerConfig devices.[].rawVolume.destination
+new-key ContainerConfig devices.[].rawVolume.name
+new-key ContainerConfig lifecycle
+new-key ContainerConfig lifecycle.dependsOn
+new-key ContainerConfig lifecycle.dependsOn.containers
+new-key ContainerConfig lifecycle.dependsOn.containers.[].condition
+new-key ContainerConfig lifecycle.dependsOn.containers.[].name
+new-key ContainerConfig lifecycle.dependsOn.network
+new-key ContainerConfig lifecycle.dependsOn.networks
+new-key ContainerConfig lifecycle.dependsOn.paths
+new-key ContainerConfig lifecycle.dependsOn.time
+new-key ContainerConfig lifecycle.healthCheck
+new-key ContainerConfig lifecycle.healthCheck.failureThreshold
+new-key ContainerConfig lifecycle.healthCheck.grpc
+new-key ContainerConfig lifecycle.healthCheck.grpc.port
+new-key ContainerConfig lifecycle.healthCheck.grpc.service
+new-key ContainerConfig lifecycle.healthCheck.http
+new-key ContainerConfig lifecycle.healthCheck.http.path
+new-key ContainerConfig lifecycle.healthCheck.http.port
+new-key ContainerConfig lifecycle.healthCheck.initialDelay
+new-key ContainerConfig lifecycle.healthCheck.interval
+new-key ContainerConfig lifecycle.healthCheck.tcp
+new-key ContainerConfig lifecycle.healthCheck.tcp.port
+new-key ContainerConfig lifecycle.healthCheck.timeout
+new-key ContainerConfig lifecycle.restart
+new-key ContainerConfig lifecycle.restart.delay
+new-key ContainerConfig lifecycle.restart.maxDelay
+new-key ContainerConfig lifecycle.restart.maxRetries
+new-key ContainerConfig lifecycle.restart.policy
+new-key ContainerConfig lifecycle.stopTimeout
+new-key ContainerConfig mounts.[].volume
+new-key ContainerConfig mounts.[].volume.destination
+new-key ContainerConfig mounts.[].volume.name
+new-key ContainerConfig mounts.[].volume.options
+new-key ContainerConfig resources.limits.swap
+new-key ContainerConfig security.readOnlyRootFS
+new-key ContainerConfig security.seccompProfile
+new-key ContainerConfig security.seccompProfile.localhostProfile
+new-key ContainerConfig security.seccompProfile.type
+new-key DummyLinkConfig addresses.[].scope
+new-key EthernetConfig flowControl
+new-key EthernetConfig flowControl.autoneg
+new-key EthernetConfig flowControl.rx
+new-key EthernetConfig flowControl.tx
+new-key EthernetConfig selector
+new-key EthernetConfig selector.match
+new-key ExistingVolumeConfig trim.chunkDelay
+new-key ExistingVolumeConfig trim.chunkSize
+new-key ExistingVolumeConfig trim.minLength
+new-key ExternalVolumeConfig mount.nfs
+new-key ExternalVolumeConfig mount.nfs.connections
+new-key ExternalVolumeConfig mount.nfs.locking
+new-key ExternalVolumeConfig mount.nfs.mountPort
+new-key ExternalVolumeConfig mount.nfs.mountTransport
+new-key ExternalVolumeConfig mount.nfs.path
+new-key ExternalVolumeConfig mount.nfs.port
+new-key ExternalVolumeConfig mount.nfs.readSize
+new-key ExternalVolumeConfig mount.nfs.recovery
+new-key ExternalVolumeConfig mount.nfs.reservedPort
+new-key ExternalVolumeConfig mount.nfs.retransmissions
+new-key ExternalVolumeConfig mount.nfs.security
+new-key ExternalVolumeConfig mount.nfs.server
+new-key ExternalVolumeConfig mount.nfs.timeout
+new-key ExternalVolumeConfig mount.nfs.transport
+new-key ExternalVolumeConfig mount.nfs.version
+new-key ExternalVolumeConfig mount.nfs.writeSize
+new-key FilesystemTrimConfig chunkDelay
+new-key FilesystemTrimConfig chunkSize
+new-key FilesystemTrimConfig minLength
+new-key KmsgLogConfig extraTags
+new-key KubeAuthorizerConfig kubeconfig
+new-key KubeCredentialProviderConfig configFiles
+new-key KubeCredentialProviderConfig configFiles.[].content
+new-key KubeCredentialProviderConfig configFiles.[].name
+new-key KubeFlannelCNIConfig healthzPort
+new-key KubeFlannelCNIConfig kubeNetworkPoliciesArgs
+new-key KubePrismConfig readinessCheck
+new-key KubeSpanConfig filters.peerEndpoints
+new-key LinkConfig addresses.[].scope
+new-key ResolverConfig hostDNS.logLevel
+new-key SecurityProfileConfig ignoreCtrlAltDelete
+new-key SecurityProfileConfig selinuxCategories
+new-key UserVolumeConfig mount.group
+new-key UserVolumeConfig mount.mode
+new-key UserVolumeConfig mount.owner
+new-key UserVolumeConfig trim.chunkDelay
+new-key UserVolumeConfig trim.chunkSize
+new-key UserVolumeConfig trim.minLength
+new-key VLANConfig addresses.[].scope
+new-key VRFConfig addresses.[].scope
+new-key VethConfig addresses.[].scope
+new-key VethConfig peer.addresses.[].scope
+new-key VolumeConfig trim.chunkDelay
+new-key VolumeConfig trim.chunkSize
+new-key VolumeConfig trim.minLength
+new-key WireguardConfig addresses.[].scope
+new-key v1alpha1 machine.features.trustdCheckExtKeyUsage
+== decode walk, B15
+walk checked=127 failed=0
+ok  	github.com/ginsys/bronzeward/internal/compile	0.014s
+== signer, B14 library, a secrets bundle of each contract
+signer contract=v1.14 authorityKey=Ed25519 authoritySignature=Ed25519 clientKey=Ed25519 chainVerifies=true
+signer contract=v1.15 authorityKey=ECDSA authoritySignature=ECDSA-SHA384 clientKey=ECDSA chainVerifies=true
+ok  	github.com/ginsys/bronzeward/internal/compile	0.806s
+== new values in existing places
+schema places v1.14=205 v1.15=261
+schema added block.ExternalVolumeConfigV1Alpha1.filesystemType nfs
+schema added block.UserVolumeConfigV1Alpha1.volumeType tmpfs
+enum places v1.14=52 v1.15=83
+enum added resources/block.FilesystemType nfs
+enum added resources/block.FilesystemType tmpfs
+enum added resources/network.Operator lldp
+enum added resources/storage.MDArrayPhase degraded
+== done

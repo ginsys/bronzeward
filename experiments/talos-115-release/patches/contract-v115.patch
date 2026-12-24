@@ -1,0 +1,9 @@
+--- a/internal/contract/contract.go
++++ b/internal/contract/contract.go
+@@ -10,0 +11 @@
++	"github.com/siderolabs/talos/pkg/machinery/compatibility/talos115"
+@@ -29,0 +31,4 @@
++}, {
++	Contract: "v1.15", // measurement only (ginsys/bronzeward#1212): no decision to support it
++	Min:      [3]uint64{talos115.MinimumKubernetesVersion.Major, talos115.MinimumKubernetesVersion.Minor, talos115.MinimumKubernetesVersion.Patch},
++	Max:      [3]uint64{talos115.MaximumKubernetesVersion.Major, talos115.MaximumKubernetesVersion.Minor, talos115.MaximumKubernetesVersion.Patch},

@@ -1,0 +1,240 @@
+// Live half of the ginsys/bronzeward#1212 probe (measurements M3, M5 and the node's side of M2 and
+// M4). run/live copies it, with compile_probe_test.go.in, into an export's internal/compile. It reads
+// and applies through Bronzeward's own Talos reader and applier, to a disposable node run/live
+// created, compiles that node's own configuration through Bronzeward's compiler, and tries a key
+// from that node through Bronzeward's signer. It prints verdicts, digests, algorithms and document
+// kinds, never configuration bytes or key material.
+package compile
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"testing"
+	"testing/cryptotest"
+	"time"
+
+	"github.com/ginsys/bronzeward/internal/ingest"
+	"github.com/ginsys/bronzeward/internal/provider"
+	"github.com/ginsys/bronzeward/internal/talos"
+	"github.com/ginsys/bronzeward/internal/talos/signer"
+)
+
+// liveSubnet is the only network the live probe dials: run/live's disposable clusters.
+const liveSubnet = "10.57.0.0/24"
+
+func liveEnv(t *testing.T, name string) string {
+	t.Helper()
+	v := os.Getenv(name)
+	if v == "" {
+		t.Fatalf("%s is not set", name)
+	}
+	return v
+}
+
+func liveEndpoint(t *testing.T) (endpoint string, talosconfig []byte) {
+	t.Helper()
+	endpoint = liveEnv(t, "TALOS115_ENDPOINT")
+	addr, err := netip.ParseAddr(endpoint)
+	if err != nil || !netip.MustParsePrefix(liveSubnet).Contains(addr) {
+		t.Fatalf("the endpoint is not an address in %s", liveSubnet)
+	}
+	talosconfig, err = os.ReadFile(liveEnv(t, "TALOS115_TALOSCONFIG"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return endpoint, talosconfig
+}
+
+func liveFile(t *testing.T, name string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(liveEnv(t, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// TestTalos115Live runs the one step TALOS115_STEP names.
+func TestTalos115Live(t *testing.T) {
+	step := os.Getenv("TALOS115_STEP")
+	if step == "" {
+		t.Skip("set by experiments/talos-115-release/run/live")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	say := func(format string, a ...any) { fmt.Printf("live "+format+"\n", a...) }
+	switch step {
+	case "read", "observe":
+		endpoint, tc := liveEndpoint(t)
+		r, err := talos.Dial(ctx, tc, endpoint)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Close()
+		version, err := r.Version(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := r.MachineConfig(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		digest := cfg.Digest()
+		if step == "read" {
+			if err := os.WriteFile(liveEnv(t, "TALOS115_FILE"), cfg.Bytes(), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			say("read version=%s digest=%x kinds=%s", version, digest, kinds(cfg.Bytes()))
+			return
+		}
+		want := liveFile(t, "TALOS115_FILE")
+		say("observe version=%s resourceVersion=%s same=%v sameContent=%v", version, cfg.ResourceVersion(),
+			digest == talos.ConfigurationDigest(want), SameContent(want, cfg.Bytes()))
+	case "content":
+		a, b := liveFile(t, "TALOS115_FILE"), liveFile(t, "TALOS115_OTHER")
+		say("content bytesEqual=%v sameContent=%v", digestOf(a) == digestOf(b), SameContent(a, b))
+	case "apply":
+		endpoint, tc := liveEndpoint(t)
+		b := liveFile(t, "TALOS115_FILE")
+		// The bytes sent must be the bytes run/live's dry run passed.
+		if got := digestOf(b); got != liveEnv(t, "TALOS115_SHA256") {
+			t.Fatalf("the file is not the one the dry run saw")
+		}
+		a, err := talos.DialApplier(ctx, tc, endpoint)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer a.Close()
+		// The node is admitted as it is: run/live has already checked that the address is a container
+		// of the cluster it created.
+		resp, err := a.ApplyNoReboot(ctx, b, func(talos.Identity) bool { return true })
+		if err != nil {
+			t.Fatal(err)
+		}
+		say("apply class=%s code=%s text=%q", resp.Class, resp.Code, resp.Text)
+		if resp.Class != talos.ClassAccepted {
+			t.Fatal("the node did not accept the configuration")
+		}
+	case "compile":
+		liveCompile(t, say)
+	case "signer":
+		liveSigner(ctx, t, say)
+	default:
+		t.Fatalf("unknown step %q", step)
+	}
+}
+
+// liveSigner takes the cluster's key from a control plane as a first key of each node-read kind, and
+// tries it at that node. Controls: the same key against another cluster ID must be refused.
+func liveSigner(ctx context.Context, t *testing.T, say func(string, ...any)) {
+	endpoint, tc := liveEndpoint(t)
+	r, err := talos.Dial(ctx, tc, endpoint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	id, err := r.Identity(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []struct {
+		kind     signer.Kind
+		document []byte
+	}{{signer.MachineConfig, liveFile(t, "TALOS115_FILE")}, {signer.Talosconfig, tc}} {
+		ca, set, err := signer.ExtractFirstKey(ctx, k.kind, k.document, endpoint)
+		if err != nil {
+			say("signer kind=%s extract refused: %v", k.kind, err)
+			t.Fail()
+			continue
+		}
+		say("signer kind=%s extracted secretsSetMissing=%v", k.kind, set.Missing())
+		if err := signer.Try(ctx, ca, endpoint, id.ClusterID, time.Now()); err != nil {
+			say("signer kind=%s try refused: %v", k.kind, err)
+			t.Fail()
+			continue
+		}
+		say("signer kind=%s try accepted by the node", k.kind)
+		err = signer.Try(ctx, ca, endpoint, "bronzeward-probe-other-cluster", time.Now())
+		var refusal *signer.Refusal
+		say("signer kind=%s control: another cluster ID refused as cluster mismatch=%v", k.kind,
+			errors.As(err, &refusal) && refusal.Rule == signer.RuleClusterMismatch)
+	}
+}
+
+// liveCompile takes the node's own configuration as the import base and compiles it: plain; with a
+// label fragment holding a synthetic reference and a hostname fragment (whose auto: off the two
+// encoders quote differently); with a second label value; with no KubeletConfig document; and, when
+// TALOS115_CASES is set, with each new kind, field and value.
+func liveCompile(t *testing.T, say func(string, ...any)) {
+	base := liveFile(t, "TALOS115_FILE")
+	out, contract := liveEnv(t, "TALOS115_OUT"), liveEnv(t, "TALOS115_CONTRACT")
+	label := func(v string) []probeFrag {
+		return []probeFrag{{text: "apiVersion: v1alpha1\nkind: KubeNodeConfig\nlabels:\n  node.example.test/probe: !bwref probe\n",
+			decl: strRef("probe"), values: map[string]provider.Value{"probe": value(t, provider.KindString, v)}},
+			lit("apiVersion: v1alpha1\nkind: HostnameConfig\nauto: off\nhostname: bw-probe\n")}
+	}
+	cases := []probeCase{{id: "none"}, {id: "label", frags: label("synthetic-one")}, {id: "label-other", frags: label("synthetic-two")},
+		{id: "k8s-default", edit: kubeletImage("")}}
+	if os.Getenv("TALOS115_CASES") != "" {
+		for _, k := range newKinds {
+			cases = append(cases, probeCase{id: "kind-" + k.id, frags: []probeFrag{lit("apiVersion: v1alpha1\nkind: " + k.id + "\n" + k.doc)}})
+		}
+		for _, f := range newFields {
+			cases = append(cases, probeCase{id: "field-" + f.id, frags: []probeFrag{lit(f.frag)}})
+		}
+		for _, v := range valueCases {
+			cases = append(cases, probeCase{id: "value-" + v.id, frags: []probeFrag{lit(v.frag)}})
+		}
+	}
+	for _, c := range cases {
+		cryptotest.SetGlobalRandom(t, 2)
+		text := string(base)
+		if c.edit != nil {
+			text = c.edit(text)
+			if text == string(base) {
+				t.Fatalf("case %s: the edit changed nothing", c.id)
+			}
+		}
+		source, err := ingestProbe(probeFrag{text: text, decl: ingest.Declarations{}})
+		if err != nil {
+			say("case %s refused stage=ingest-base error=%q", c.id, err.Error())
+			continue
+		}
+		in := Input{Base: source, Mode: ModeContainer, Contract: contract}
+		refused := false
+		for _, f := range c.frags {
+			s, err := ingestProbe(f)
+			if err != nil {
+				say("case %s refused stage=ingest-fragment error=%q", c.id, err.Error())
+				refused = true
+				break
+			}
+			in.Fragments = append(in.Fragments, s)
+		}
+		if refused {
+			continue
+		}
+		got, err := Compile(in)
+		if err != nil {
+			var e *Error
+			if errors.As(err, &e) {
+				say("case %s refused stage=compile rule=%s message=%q", c.id, e.Rule, e.Message)
+			} else {
+				say("case %s refused stage=compile error=%q", c.id, err.Error())
+			}
+			continue
+		}
+		if err := os.WriteFile(filepath.Join(out, "mat-"+c.id+".yaml"), got.Materialized().bytes(), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		version, err := got.KubernetesVersion(contract)
+		if err != nil {
+			version = "refused: " + err.Error()
+		}
+		say("case %s ok kubernetes=%q", c.id, version)
+	}
+}

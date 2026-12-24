@@ -1,0 +1,34 @@
+--- a/internal/talos/talostest/talostest.go
++++ b/internal/talos/talostest/talostest.go
+@@ -241 +241 @@
+-	n := &Node{Endpoint: l.Addr().String(), st: namespaced.NewState(inmem.Build), failures: map[resource.Type]codes.Code{}, stalls: map[resource.Type]bool{}}
++	n := &Node{Endpoint: l.Addr().String(), st: namespaced.NewState(func(resource.Namespace) state.CoreState { return inmem.NewState() }), failures: map[resource.Type]codes.Code{}, stalls: map[resource.Type]bool{}}
+--- a/internal/talos/signer/signer_test.go
++++ b/internal/talos/signer/signer_test.go
+@@ -17,0 +18,2 @@
++
++	coreconfig "github.com/siderolabs/talos/pkg/machinery/config"
+@@ -22 +24 @@
+-	ca, err := secrets.NewTalosCA(time.Now().Add(-time.Hour))
++	ca, err := secrets.NewTalosCA(time.Now().Add(-time.Hour), coreconfig.TalosVersion1_14)
+--- a/internal/clitest/publication_test.go
++++ b/internal/clitest/publication_test.go
+@@ -67 +67 @@
+-	sec, err := secrets.NewTalosCA(time.Now().Add(-time.Hour))
++	sec, err := secrets.NewTalosCA(time.Now().Add(-time.Hour), coreconfig.TalosVersion1_14)
+--- a/internal/api/talosconfigs_test.go
++++ b/internal/api/talosconfigs_test.go
+@@ -27,0 +28,2 @@
++
++	coreconfig "github.com/siderolabs/talos/pkg/machinery/config"
+@@ -63 +65 @@
+-	ca, err := secrets.NewTalosCA(end.Add(-span))
++	ca, err := secrets.NewTalosCA(end.Add(-span), coreconfig.TalosVersion1_14)
+--- a/internal/api/firstkeys_test.go
++++ b/internal/api/firstkeys_test.go
+@@ -23,0 +24,2 @@
++
++	coreconfig "github.com/siderolabs/talos/pkg/machinery/config"
+@@ -212 +214 @@
+-	ca, err := secrets.NewTalosCA(time.Now().Add(-time.Hour))
++	ca, err := secrets.NewTalosCA(time.Now().Add(-time.Hour), coreconfig.TalosVersion1_14)
