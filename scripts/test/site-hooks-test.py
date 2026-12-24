@@ -110,10 +110,14 @@ def section(title, *children):
 class HistoryNoteTest(unittest.TestCase):
     """The "Historical" note hangs on the navigation section a page sits in."""
 
-    def markdown(self, *sections):
+    def markdown(self, *sections, text='# Title\n\nBody.\n'):
         page = SimpleNamespace(file=SimpleNamespace(src_uri='design/research/x.md'),
                                ancestors=[section(title) for title in sections])
-        return hooks.on_page_markdown('# Title\n\nBody.\n', page, None, None)
+        return hooks.on_page_markdown(text, page, None, None)
+
+    def test_note_above_a_page_without_a_leading_title(self):
+        text = 'Title\n=====\n\n```sh\n# Example\n```\n'
+        self.assertEqual(self.markdown('History', text=text), f'{hooks.HISTORY_NOTE}\n{text}')
 
     def test_history_note(self):
         self.assertEqual(self.markdown('Proof of concept', 'History', 'Development'),

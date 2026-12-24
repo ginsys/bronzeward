@@ -181,8 +181,8 @@ def on_page_markdown(text, page, config, files):
     _page.update(source=source, served=served)
     page.edit_url = f'{REPOSITORY}/edit/main/{source}'
     if any(section.title == HISTORY for section in page.ancestors):
-        # Below the first heading, or above everything on a page without one.
-        text, found = re.subn(r'^# .*$', lambda heading: f'{heading[0]}\n\n{HISTORY_NOTE}', text, count=1,
+        # Below the title that opens the page, or above everything else: a later `# ` line may be code.
+        text, found = re.subn(r'\A\s*# .*$', lambda heading: f'{heading[0]}\n\n{HISTORY_NOTE}', text, count=1,
                               flags=re.MULTILINE)
         if not found:
             text = f'{HISTORY_NOTE}\n{text}'

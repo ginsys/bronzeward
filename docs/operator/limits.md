@@ -69,7 +69,8 @@ Results hold for that topology only. Results recorded before the move to v1.14.5
   each value only.
 - **A scenario shows only the paths it drove.**
 
-## Open gaps
+## Gaps the specification review recorded
 
-The specification review's §10 lists the contracts left open
-([specification review](../design/research/20260927-poc-specification-review.md)).
+The specification review's §10 lists the contracts that were open when it was written, with their
+owners ([specification review](../design/research/20260927-poc-specification-review.md)). Some have
+been filled since.
