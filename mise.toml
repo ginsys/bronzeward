@@ -19,7 +19,7 @@ flux-operator = "0.65.0"
 # The deployment artifact of a release (scripts/release/artifact.sh). cosign is the version whose
 # library source-controller 1.10.3 verifies with; flux2 is the release the manifests are checked
 # against (deploy/kubernetes-versions.env).
-cosign = "3.1.4"
+cosign = "3.1.7"
 flux2 = "2.10.2"
 
 [tasks.lint]
