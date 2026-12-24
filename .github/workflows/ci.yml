@@ -52,6 +52,28 @@ env:
 # `cache: "false"`: mise installs nothing for them (ginsys/bronzeward#783), so they have no cache.
 
 jobs:
+  scope:
+    # Whether the whole diff is VERSION, CHANGELOG.md and changelog.d/ fragments
+    # (scripts/ci/release-scope.sh): then the jobs that read none of them are skipped, so that the
+    # release pull request and its queue entry pass within the release's 50-minute wait
+    # (ginsys/bronzeward#1611). Read from the diff, never from a title, a branch name or an author.
+    # A push or a dispatch has no base, and runs everything. When this job itself fails, `checks`
+    # fails: nothing passes on a scope nobody read.
+    runs-on: ${{ (github.event_name == 'merge_group' || github.event.pull_request.head.repo.fork) && 'ubuntu-latest' || 'autops-kube-ginsys' }}
+    timeout-minutes: 5
+    outputs:
+      release_only: ${{ steps.scope.outputs.release_only }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0 # both ends of the diff
+          persist-credentials: false
+      - id: scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+        run: scripts/ci/release-scope.sh "$BASE" "$HEAD" >> "$GITHUB_OUTPUT"
+
   docs:
     runs-on: ${{ (github.event_name == 'merge_group' || github.event.pull_request.head.repo.fork) && 'ubuntu-latest' || 'autops-kube-ginsys' }}
     timeout-minutes: 10
@@ -94,6 +116,8 @@ jobs:
       - run: mise run lint
 
   manifests:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.release_only != 'true' }}
     # deploy/kubernetes: every directory builds and validates, and the OpenBao setup script runs
     # against a real OpenBao. The latter needs Docker, so a GitHub-hosted runner.
     runs-on: ubuntu-latest
@@ -112,6 +136,8 @@ jobs:
       - run: mise run manifests:setup
 
   test:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.release_only != 'true' }}
     # The commit-lint fixtures: every accepted and rejected subject shape, plus the range-walk
     # failure cases. `commit-lint` below checks only this PR's own subjects. Also the fixtures for
     # `checks`' own script, and for the packaging check's comparison and Caddy rendering.
@@ -157,6 +183,8 @@ jobs:
       - run: mise run test
 
   go:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.release_only != 'true' }}
     # The root module (cmd/, internal/) and the Phase-0 experiment modules under experiments/.
     # The root go.mod ignores ./experiments; `mise run go` names each experiment module one by
     # one.
@@ -176,6 +204,8 @@ jobs:
       - run: mise run go
 
   web:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.release_only != 'true' }}
     # web/: the API types generated from api/openapi.yaml and their type test, the unit tests and
     # the build.
     runs-on: ${{ (github.event_name == 'merge_group' || github.event.pull_request.head.repo.fork) && 'ubuntu-latest' || 'autops-kube-ginsys' }}
@@ -221,6 +251,8 @@ jobs:
       - run: mise run web
 
   browser:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.release_only != 'true' }}
     # TLS-02 and TLS-03's read case (mise run browser) in the runner's Chrome and Edge and the current
     # Firefox and ESR; GitHub-hosted (no browser in-cluster). Uploaded only if the scan passes.
     runs-on: ubuntu-latest
@@ -243,6 +275,8 @@ jobs:
           retention-days: 14
 
   go-db:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.release_only != 'true' }}
     # The root module's tests against PostgreSQL and OpenBao, in service containers at the
     # fixture's image pins (the pin step fails when either side moves without the other).
     # BW_REQUIRE_PG and BW_REQUIRE_BAO (set by mise run go-db) turn a service that never came up
@@ -361,6 +395,8 @@ jobs:
           retention-days: 14
 
   previous-release:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.release_only != 'true' }}
     # persistence-api.md §11 evidence 1: the previous release's database tests on the next release's
     # schema (scripts/ci/previous-release.sh). The services are go-db's, and go-db's pin step checks
     # their images.
@@ -422,6 +458,8 @@ jobs:
       - run: mise exec -- scripts/ci/previous-release.sh
 
   previous-release-web:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.release_only != 'true' }}
     # persistence-api.md §11 evidence 2, the web console: each release's console against the other
     # release's server (scripts/ci/previous-release-web.sh), with the services of browser-auth, in
     # Chrome.
@@ -443,6 +481,8 @@ jobs:
         run: mise run dev-down
 
   idp:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.release_only != 'true' }}
     # The sign-in self-test against the test identity provider (fixtures/dev-idp). In `checks`'
     # needs, by the owner's decision of 2026-11-01. Steps, not `services:`, because a service
     # container cannot be given Zitadel's command; dev-idp and dev-db read their images from
@@ -498,6 +538,8 @@ jobs:
       - uses: go-kure/.github/.github/actions/check-action-pins@ae10bfb8f99fd5ddcee3185d1a420be14b201e3c # main 2026-09-07 (go-kure/.github#154 merge)
 
   browser-auth:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.release_only != 'true' }}
     # The AUTH cases (mise run browser-auth) in the browsers of the browser job, against the test
     # identity provider and the fixture issuer, with dev-bao's OpenBao as the provider of the cases'
     # disposable deployment (the draft cases ingest documents), one browser per runner so that requiring the job
@@ -543,6 +585,8 @@ jobs:
         run: mise run dev-down
 
   package:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.release_only != 'true' }}
     # The release archives (mise run package), built twice on separate GitHub-hosted runners, so
     # package-check can compare the two (ginsys/bronzeward#262 P6). Snapshot mode: nothing is
     # tagged or published. The version names the commit, so both builds share it.
@@ -634,6 +678,8 @@ jobs:
       - run: mise exec -- python3 scripts/test/images-test.py out/a packages/package-a
 
   doc-blocks:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.release_only != 'true' }}
     # The operator pages' blocks marked {.bw-run} (ginsys/bronzeward#405): a fresh build at the
     # version the pages name (v0.0.0-dev), its archives installed in a clean container, and the
     # pages' read commands run there against a disposable server (mise run doc-blocks). Not a
@@ -730,10 +776,12 @@ jobs:
 
   checks:
     # Aggregator: passes only when every needed job succeeded. `commit-lint` is skipped by design
-    # outside pull requests, so `skipped` counts as success only for that job there. Any other
-    # result fails, including `abandoned` (a job that never got a runner).
+    # outside pull requests, so `skipped` counts as success only for that job there. On a
+    # release-only diff (`scope`) the jobs named in SCOPED are skipped by design too: add a job that
+    # takes the scope `if:` there (needs-check-test.sh fails until it is). Any other result fails,
+    # including `abandoned` (a job that never got a runner).
     if: always()
-    needs: [docs, site, actionlint, manifests, test, go, web, browser, go-db, previous-release, previous-release-web, idp, browser-auth, commit-lint, action-pins, package-check, hosting, images, doc-blocks, packaged-cli, packaged-web]
+    needs: [scope, docs, site, actionlint, manifests, test, go, web, browser, go-db, previous-release, previous-release-web, idp, browser-auth, commit-lint, action-pins, package-check, hosting, images, doc-blocks, packaged-cli, packaged-web]
     runs-on: ${{ (github.event_name == 'merge_group' || github.event.pull_request.head.repo.fork) && 'ubuntu-latest' || 'autops-kube-ginsys' }}
     timeout-minutes: 2
     steps:
@@ -746,6 +794,14 @@ jobs:
           RESULTS: ${{ join(needs.*.result, ' ') }}
           COMMIT_LINT: ${{ needs.commit-lint.result }}
           EVENT: ${{ github.event_name }}
+          RELEASE_ONLY: ${{ needs.scope.outputs.release_only }}
+          SCOPED: >-
+            ${{ needs.manifests.result }} ${{ needs.test.result }} ${{ needs.go.result }}
+            ${{ needs.web.result }} ${{ needs.browser.result }} ${{ needs.go-db.result }}
+            ${{ needs.previous-release.result }} ${{ needs.previous-release-web.result }}
+            ${{ needs.idp.result }} ${{ needs.browser-auth.result }} ${{ needs.package-check.result }}
+            ${{ needs.hosting.result }} ${{ needs.images.result }} ${{ needs.doc-blocks.result }}
+            ${{ needs.packaged-cli.result }} ${{ needs.packaged-web.result }}
         run: |
           printf '%s\n' "$NEEDS"
           scripts/ci/needs-check.sh
