@@ -588,6 +588,49 @@ func TestReplicaFailingTakeoverDoesNotHoldBackTheNext(t *testing.T) {
 	}
 }
 
+// ER §3.4: a failed takeover waits only for the owners that had lapsed when it failed, so that
+// owners lapsing one after another cannot keep it from being tried again.
+func TestReplicaFailedTakeoverIgnoresALaterLapse(t *testing.T) {
+	t.Parallel()
+	xe := newExecEnv(t)
+	logs := &logLines{}
+	b, owner := xe.lapsedOwner(t, time.Second, 0, options{logf: logs.add})
+	// Its only operation is on a machine that is not there, so its takeover always fails.
+	if err := unguarded(xe.db, `UPDATE operation SET owner = 'gone', machine = $1, cluster = $2 WHERE plan = $3`,
+		id.New(id.Machine), id.New(id.Cluster), xe.pid); err != nil {
+		t.Fatal(err)
+	}
+	b.d.timers.Lease = 10 * time.Millisecond
+	st := &executorState{retry: map[string]time.Time{}, ended: map[string]bool{}}
+	tries := func() (n int) {
+		for _, l := range logs.all() {
+			if strings.HasPrefix(l, "takeover of ") {
+				n++
+			}
+		}
+		return n
+	}
+	b.executorPass(t.Context(), st)
+	if tries() != 1 {
+		t.Fatalf("the takeover was not tried once: %q", logs.all())
+	}
+	// The other owner lapses after that failure, and its wait, an hour, outlasts the test.
+	if _, err := xe.db.Exec(`UPDATE instance SET lease = interval '1 hour', expires_at = clock_timestamp() WHERE id = $1`, owner); err != nil {
+		t.Fatal(err)
+	}
+	if err := unguarded(xe.db, `INSERT INTO operation (id, kind, state, epoch, owner, owner_gen, owner_epoch,
+		created_at, plan, machine, cluster) SELECT $1, kind, state, epoch, $2, owner_gen, owner_epoch,
+		created_at, $3, $4, $5 FROM operation WHERE plan = $6`,
+		id.New(id.Operation), owner, id.New(id.Plan), id.New(id.Machine), id.New(id.Cluster), xe.pid); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(50 * time.Millisecond)
+	b.executorPass(t.Context(), st)
+	if tries() != 2 {
+		t.Fatalf("an owner that lapsed after the failure held the retry back: %q", logs.all())
+	}
+}
+
 // ER §3.4 and PA §11 rule 9: an update that raises the floor past a running server ends its sessions
 // and admits no new one, so it renews no longer and a server still admitted takes its apply over.
 func TestReplicaCutOffByMigrateIsTakenOver(t *testing.T) {
