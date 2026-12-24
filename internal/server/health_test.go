@@ -86,7 +86,14 @@ func TestHealth(t *testing.T) {
 		t.Error("/livez waits for the readiness check")
 	}
 	close(release)
-	<-readyz
+	select {
+	case got := <-readyz:
+		if got != http.StatusNoContent {
+			t.Errorf("/readyz once ready: %d", got)
+		}
+	case <-time.After(10 * time.Second):
+		t.Error("/readyz never answered")
+	}
 	for _, c := range [][2]string{
 		{http.MethodPost, "/livez"}, {http.MethodPost, "/readyz"}, {http.MethodOptions, "*"},
 		{http.MethodGet, "/"}, {http.MethodGet, "/readyz/"}, {http.MethodGet, "//livez"}, {http.MethodGet, "/api/v1/server"},

@@ -24,7 +24,8 @@ You work in a web console or with the `bronzewardctl` command. People sign in th
 - It manages clusters that already run. It does not install, upgrade or reset machines.
 - It applies only changes that need no reboot, one machine per plan.
 - Applying to a control plane machine is not covered by the acceptance tests.
-- Run one server, one PostgreSQL and one OpenBao. Other setups are not tested.
+- One PostgreSQL and one OpenBao. Other setups of them are not tested.
+- Several Bronzeward servers can share one database, and an update without a stop is the normal way from the first release on. Both are tested in CI only.
 - Installing on Kubernetes is not ready.
 - It is not claimed to be ready for production.
 

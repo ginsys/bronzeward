@@ -48,10 +48,12 @@ Bronzeward supports one deployment profile
   one node, one unseal share;
 - Talos clusters reached directly through each node's Talos API (design baseline v1.14.7; the fixture runs v1.14.7; a node label applied in no-reboot mode is evidenced as active on the v1.14.5 fixture and no other class is, ginsys/bronzeward#714).
 
-No other database, provider or topology is supported. Replication, failover and several Bronzeward
-instances behind one address are unmeasured, as is auto-unseal apart from restart and restore with the
+No other database or provider is supported. Several Bronzeward instances can share one database: that is
+tested in CI, while several instances behind one address are unmeasured
+([ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612)). Replication and failover of
+the database and OpenBao are unmeasured, as is auto-unseal apart from restart and restore with the
 [Kubernetes static seal](deployment/kubernetes-database-and-openbao.md#unlocking-by-itself-the-static-seal).
-Run one instance. A server that
+A server that
 stops or restarts in the middle of an apply leaves it for a running server, or its replacement, to
 take over. That server waits until the stopped one's registration has expired, one
 `ingestion.lease` after its last renewal (after its registration, where it never renewed), and then

@@ -3,7 +3,9 @@ package api
 import (
 	"context"
 	"crypto/rand"
+	"net"
 	"net/http"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -206,6 +208,277 @@ func TestDrifterEpoch(t *testing.T) {
 	}
 	if !le.logged("superseded") {
 		t.Fatal("no log line names the superseded epoch")
+	}
+}
+
+// pass runs one drift pass of a.
+func pass(t *testing.T, a *API) {
+	t.Helper()
+	if !a.driftPass(t.Context()) {
+		t.Fatal("the drift loop would end")
+	}
+}
+
+// Execution and recovery choice §10.36, PA §5.1: of two instances, one observes a machine in each
+// drift interval, also where both found it before either claimed it, and the claim moves no
+// revision.
+func TestDrifterObservesOncePerIntervalForTheInstallation(t *testing.T) {
+	t.Parallel()
+	le := newLoopEnv(t, "")
+	le.appliedIsNode(t)
+	const interval = 3 * time.Second
+	a, b := le.drifter(t, t.Context(), interval, nil), le.drifter(t, t.Context(), interval, nil)
+	revision := func() int {
+		return count(t, le.db, `SELECT revision FROM machine_state WHERE machine = $1`, le.machine)
+	}
+	before := revision()
+	// Each pass waits, once it has read its candidates, until the other has read its own.
+	meet := func(mine, theirs chan struct{}) func() {
+		return func() {
+			close(mine)
+			select {
+			case <-theirs:
+			case <-time.After(10 * time.Second):
+				t.Error("the other instance never read its candidates")
+			}
+		}
+	}
+	first, second := make(chan struct{}), make(chan struct{})
+	a.o.candidatesRead, b.o.candidatesRead = meet(first, second), meet(second, first)
+	done := make(chan bool)
+	go func() { done <- a.driftPass(t.Context()) }()
+	pass(t, b)
+	select {
+	case on := <-done:
+		if !on {
+			t.Fatal("the drift loop would end")
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("the other pass never ended")
+	}
+	a.o.candidatesRead, b.o.candidatesRead = nil, nil
+	starts := func(want int, when string) {
+		t.Helper()
+		if all, _ := le.driftStarts(t); all != want {
+			t.Fatalf("%s: %d drift observations, want %d", when, all, want)
+		}
+	}
+	starts(1, "both at once")
+	pass(t, a)
+	pass(t, b)
+	starts(1, "within the interval")
+	time.Sleep(interval)
+	pass(t, b)
+	pass(t, a)
+	starts(2, "an interval later")
+	if after := revision(); after != before {
+		t.Fatalf("the machine state's revision moved from %d to %d", before, after)
+	}
+}
+
+// ER choice §10.36: the claim is dated after every lock of the start, so an interval lies between two
+// starts also where one waited, on the machine's lock, on the state's row, which publication locks
+// without it, or on the assignment's. The start takes them in that order (PA §5 rule 5), so while it
+// waits for one it holds none of those after it.
+func TestDrifterStartDatesItsClaimAfterItsLocks(t *testing.T) {
+	t.Parallel()
+	le := newLoopEnv(t, "")
+	le.appliedIsNode(t)
+	const interval = 2 * time.Second
+	a := le.drifter(t, t.Context(), interval, nil)
+	reached := make(chan struct{}, 1)
+	a.o.candidatesRead = func() { reached <- struct{}{} }
+	rows := []string{"machine WHERE id", "machine_state WHERE machine", "assignment WHERE machine"}
+	for i, row := range rows {
+		mustExec(t, le.db, `UPDATE machine_state SET drift_due = NULL WHERE machine = $1`, le.machine)
+		tx, err := le.db.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		var blocker int
+		if err := tx.QueryRow(`SELECT pg_backend_pid() FROM `+row+` = $1 FOR UPDATE`, le.machine).Scan(&blocker); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan bool, 1)
+		go func() { done <- a.driftPass(t.Context()) }()
+		select {
+		case <-reached:
+		case <-time.After(10 * time.Second):
+			t.Fatal("the pass never read its candidates")
+		}
+		waitBlockedBy(t, le.db, blocker)
+		time.Sleep(interval) // the start waits longer than a claim lasts
+		for _, later := range rows[i+1:] {
+			if _, err := tx.Exec(`SELECT FROM `+later+` = $1 FOR UPDATE NOWAIT`, le.machine); err != nil {
+				t.Fatalf("%s: %s while the start waits: %v", row, later, err)
+			}
+		}
+		var released time.Time
+		if err := le.db.QueryRow(`SELECT clock_timestamp()`).Scan(&released); err != nil {
+			t.Fatal(err)
+		}
+		if err := tx.Rollback(); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-done:
+		case <-time.After(30 * time.Second):
+			t.Fatal("the pass never ended")
+		}
+		if all, _ := le.driftStarts(t); all != i+1 {
+			t.Fatalf("%s: %d drift observations, want %d", row, all, i+1)
+		}
+		if count(t, le.db, `SELECT count(*) FROM machine_state
+				WHERE machine = $1 AND drift_due >= $2::timestamptz + interval '2 seconds'`, le.machine, released) != 1 {
+			t.Fatalf("%s: the claim is dated from before the wait", row)
+		}
+	}
+}
+
+// ER choice §10.36: a failed read is logged, and the machine is due again at its next drift time.
+func TestDrifterWaitsAnIntervalAfterAFailedRead(t *testing.T) {
+	t.Parallel()
+	le := newLoopEnv(t, "")
+	le.appliedIsNode(t)
+	le.env.keys.kv.mu.Lock()
+	le.env.keys.kv.status["GET"] = http.StatusServiceUnavailable
+	le.env.keys.kv.mu.Unlock()
+	const interval = 3 * time.Second
+	a := le.drifter(t, t.Context(), interval, nil)
+	pass(t, a)
+	pass(t, a)
+	if all, _ := le.driftStarts(t); all != 1 || !le.logged("provider-unavailable") {
+		t.Fatalf("%d drift observations within an interval of the failed one", all)
+	}
+	time.Sleep(interval)
+	pass(t, a)
+	if all, _ := le.driftStarts(t); all != 2 {
+		t.Fatalf("%d drift observations an interval later", all)
+	}
+}
+
+// ER choice §10.36: each machine is claimed as it is reached, so a node that does not answer holds
+// back only itself: another instance observes the other machines meanwhile.
+func TestDrifterUnansweringMachineHoldsBackOnlyItself(t *testing.T) {
+	t.Parallel()
+	le := newLoopEnv(t, "")
+	le.appliedIsNode(t)
+	digest := talos.ConfigurationDigest([]byte(standInConfig))
+	mustExec(t, le.db, `UPDATE machine_state s SET applied_release = p.release, applied_digest = $3,
+			applied_source = 'adoption', baseline_revision = 1
+		FROM plan p WHERE s.machine = $1 AND p.id = $2`, le.target.machine2, le.pid, digest[:])
+	// The pass takes the machines in identifier order: the first one's node takes the connection and
+	// says nothing, and the other's refuses it.
+	machines := []string{le.machine, le.target.machine2}
+	slices.Sort(machines)
+	silent, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer silent.Close()
+	mustExec(t, le.db, `UPDATE machine SET talos_endpoint = $2 WHERE id = $1`, machines[0], silent.Addr().String())
+	mustExec(t, le.db, `UPDATE machine SET talos_endpoint = '127.0.0.1:1' WHERE id = $1`, machines[1])
+	starts := func(m string) int {
+		return count(t, le.db, `SELECT count(*) FROM observation_start WHERE machine = $1 AND purpose = 'drift'`, m)
+	}
+	a, b := le.drifter(t, t.Context(), time.Hour, nil), le.drifter(t, t.Context(), time.Hour, nil)
+	held, release := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		a.driftPass(held)
+	}()
+	defer func() {
+		release()
+		select {
+		case <-done:
+		case <-time.After(30 * time.Second):
+			t.Error("the first instance's pass never ended")
+		}
+	}()
+	for deadline := time.Now().Add(10 * time.Second); starts(machines[0]) == 0; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the first machine was never observed")
+		}
+	}
+	pass(t, b)
+	if first, second := starts(machines[0]), starts(machines[1]); first != 1 || second != 1 {
+		t.Fatalf("%d and %d drift observations, want one of each", first, second)
+	}
+	select {
+	case <-done:
+		t.Fatal("the first instance's pass ended: the case proves nothing")
+	default:
+	}
+}
+
+// ER choice §10.36: the loop first looks one interval after it starts, then every heartbeat where
+// that is shorter, so a claim another instance left is observed soon after its time.
+func TestDrifterLooksEveryHeartbeat(t *testing.T) {
+	t.Parallel()
+	le := newLoopEnv(t, "")
+	le.appliedIsNode(t)
+	const interval = 4 * time.Second
+	life, stop := context.WithCancel(t.Context())
+	idle := make(chan struct{}, 1000)
+	a := le.drifter(t, life, interval, idle)
+	a.d.timers.Heartbeat = 100 * time.Millisecond
+	begun := time.Now()
+	// Claimed by an instance that then stopped, due between the loop's first and second interval.
+	mustExec(t, le.db, `UPDATE machine_state SET drift_due = clock_timestamp() + interval '5 seconds' WHERE machine = $1`, le.machine)
+	a.startDrifter()
+	defer stopping(a, stop)
+	observed := func() bool { all, _ := le.driftStarts(t); return all != 0 }
+	for !observed() {
+		if time.Since(begun) > 7*time.Second {
+			t.Fatal("not observed within 2 s of its time: the loop looks once an interval")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if took := time.Since(begun); took < 5*time.Second {
+		t.Fatalf("observed after %s, before the claim's time", took)
+	}
+}
+
+// ER choice §10.36: where the interval is no longer than a heartbeat, a lone instance observes at
+// every pass, not at every other one.
+func TestDrifterObservesEveryPassAtAShortInterval(t *testing.T) {
+	t.Parallel()
+	le := newLoopEnv(t, "")
+	le.appliedIsNode(t)
+	life, stop := context.WithCancel(t.Context())
+	idle := make(chan struct{}, 1000)
+	a := le.drifter(t, life, time.Second, idle) // the heartbeat is an hour
+	a.startDrifter()
+	defer stopping(a, stop)
+	waitIdle(t, idle, 2)
+	if all, _ := le.driftStarts(t); all < 2 {
+		t.Fatalf("%d drift observations in two passes an interval apart", all)
+	}
+}
+
+// ER choice §10.36: no pass runs at startup.
+func TestDrifterReadsNothingBeforeOneInterval(t *testing.T) {
+	t.Parallel()
+	le := newLoopEnv(t, "")
+	le.appliedIsNode(t)
+	life, stop := context.WithCancel(t.Context())
+	idle := make(chan struct{}, 1000)
+	const interval = 3 * time.Second
+	a := le.drifter(t, life, interval, idle)
+	a.d.timers.Heartbeat = 50 * time.Millisecond
+	begun := time.Now()
+	a.startDrifter()
+	defer stopping(a, stop)
+	for all, _ := le.driftStarts(t); all == 0; all, _ = le.driftStarts(t) {
+		if time.Since(begun) > 30*time.Second {
+			t.Fatal("no drift observation")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if took := time.Since(begun); took < interval {
+		t.Fatalf("observed after %s, before one interval", took)
 	}
 }
 

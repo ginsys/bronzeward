@@ -14,7 +14,7 @@ settings when it starts.
 | Name | Default | What it sets |
 |---|---|---|
 | `hostname` | required | Route host name and console address |
-| `replicas` | `1` | Number of Bronzeward pods. Run one until [ginsys/bronzeward#1597](https://github.com/ginsys/bronzeward/issues/1597) |
+| `replicas` | `1` | Number of Bronzeward pods. Several instances on one database are tested in CI; several pods behind the Service are unmeasured ([ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612)) |
 | `stopped` | `false` | `true` runs no pod, for a restore or a release that needs a stop |
 | `recoveryStart` | `false` | `true` runs one pod with `serve -recovery-start` |
 | `internalTLSSecret` | required | The pod's certificate |
@@ -118,7 +118,7 @@ the `Cluster` yourself.
 |---|---|---|
 | `execution.maxTransportDeadline` | `5m` | Whole hours, minutes and seconds, as `90s` or `1h30m`. The pod's termination grace period is this plus 30 seconds |
 | `execution.settleFloor` | server default | `execution.settleFloor` |
-| `execution.driftInterval` | server default | `execution.driftInterval` |
+| `execution.driftInterval` | server default | `execution.driftInterval`. A shorter value takes effect for a machine once the time already claimed for it has passed |
 | `execution.planDefaults.expiry` | server default | `execution.planDefaults.expiry` |
 | `execution.planDefaults.maxObservationAge` | server default | `execution.planDefaults.maxObservationAge` |
 | `execution.planDefaults.checkValidity` | server default | `execution.planDefaults.checkValidity` |

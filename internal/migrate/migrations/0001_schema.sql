@@ -1436,7 +1436,9 @@ CREATE CONSTRAINT TRIGGER encryption AFTER INSERT ON release_machine DEFERRABLE 
 -- revision (§3; execution and recovery, Desired, Applied and Observed). The baseline revision is
 -- a per-machine counter that every change of Applied advances, by a completed operation or an
 -- adoption record, and a machine with no Applied has none (execution and recovery §2). Desired and
--- Applied each name a release that covers the machine.
+-- Applied each name a release that covers the machine. drift_due is the time from which the next
+-- drift observation of the loop may start (PA §5.1, drift claim): scheduling state, which no revision
+-- covers.
 CREATE TABLE machine_state (
   machine           text PRIMARY KEY REFERENCES machine (id),
   revision          integer NOT NULL DEFAULT 1 CHECK (revision >= 1),
@@ -1445,6 +1447,7 @@ CREATE TABLE machine_state (
   applied_digest    bytea CHECK (length(applied_digest) = 32),
   applied_source    text CHECK (applied_source IN ('operation', 'adoption')),
   baseline_revision integer CHECK (baseline_revision >= 1),
+  drift_due         timestamptz,
   CHECK ((applied_release IS NULL) = (applied_digest IS NULL)
      AND (applied_release IS NULL) = (applied_source IS NULL)
      AND (applied_release IS NULL) = (baseline_revision IS NULL)),
