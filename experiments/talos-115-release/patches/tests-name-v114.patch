@@ -1,0 +1,159 @@
+--- a/internal/api/cakey_publish_test.go
++++ b/internal/api/cakey_publish_test.go
+@@ -11 +10,0 @@
+-	"github.com/siderolabs/talos/pkg/machinery/constants"
+@@ -36 +35 @@
+-	src := b.ingested(generatedConfig(t, constants.DefaultKubernetesVersion))
++	src := b.ingested(generatedConfig(t, "1.37.1"))
+--- a/internal/api/content_equal_test.go
++++ b/internal/api/content_equal_test.go
+@@ -10,2 +9,0 @@
+-	"github.com/siderolabs/talos/pkg/machinery/constants"
+-
+@@ -43 +41 @@
+-	text := generatedConfig(t, constants.DefaultKubernetesVersion)
++	text := generatedConfig(t, "1.37.1")
+@@ -315 +313 @@
+-	other := e.secondMachine(constants.DefaultKubernetesVersion)
++	other := e.secondMachine("1.37.1")
+--- a/internal/api/encoder_change_test.go
++++ b/internal/api/encoder_change_test.go
+@@ -12,2 +11,0 @@
+-	"github.com/siderolabs/talos/pkg/machinery/constants"
+-
+@@ -101 +99 @@
+-	text := generatedConfig(t, constants.DefaultKubernetesVersion)
++	text := generatedConfig(t, "1.37.1")
+--- a/internal/api/equivalence_test.go
++++ b/internal/api/equivalence_test.go
+@@ -15,2 +14,0 @@
+-	"github.com/siderolabs/talos/pkg/machinery/constants"
+-
+@@ -399 +397 @@
+-		next = b.importBase(b.machine, generatedConfig(t, constants.DefaultKubernetesVersion))
++		next = b.importBase(b.machine, generatedConfig(t, "1.37.1"))
+--- a/internal/api/hostname_clash_build_test.go
++++ b/internal/api/hostname_clash_build_test.go
+@@ -7,2 +6,0 @@
+-	"github.com/siderolabs/talos/pkg/machinery/constants"
+-
+@@ -20 +18 @@
+-	for _, d := range strings.Split(generatedConfig(t, constants.DefaultKubernetesVersion), "\n---\n") {
++	for _, d := range strings.Split(generatedConfig(t, "1.37.1"), "\n---\n") {
+@@ -59 +57 @@
+-			second := b.secondMachine(constants.DefaultKubernetesVersion)
++			second := b.secondMachine("1.37.1")
+@@ -144 +142 @@
+-			second := b.secondMachine(constants.DefaultKubernetesVersion)
++			second := b.secondMachine("1.37.1")
+--- a/internal/api/hostname_formonly_test.go
++++ b/internal/api/hostname_formonly_test.go
+@@ -7,2 +6,0 @@
+-	"github.com/siderolabs/talos/pkg/machinery/constants"
+-
+@@ -59 +57 @@
+-		return withoutHostnameConfig(t, generatedConfig(t, constants.DefaultKubernetesVersion))
++		return withoutHostnameConfig(t, generatedConfig(t, "1.37.1"))
+--- a/internal/api/hostname_key_test.go
++++ b/internal/api/hostname_key_test.go
+@@ -6,2 +5,0 @@
+-
+-	"github.com/siderolabs/talos/pkg/machinery/constants"
+@@ -99 +97 @@
+-			b.ibr = b.importBaseFilled(b.machine, withoutHostnameConfig(t, generatedConfig(t, constants.DefaultKubernetesVersion)), "web-1", false)
++			b.ibr = b.importBaseFilled(b.machine, withoutHostnameConfig(t, generatedConfig(t, "1.37.1")), "web-1", false)
+--- a/internal/api/pipeline_build_test.go
++++ b/internal/api/pipeline_build_test.go
+@@ -9,0 +10 @@
++	talosconfig "github.com/siderolabs/talos/pkg/machinery/config"
+@@ -21 +21,0 @@
+-	"github.com/siderolabs/talos/pkg/machinery/constants"
+@@ -194 +194 @@
+-	in, err := generate.NewInput("build-test", "https://192.0.2.20:6443", kubernetes, generate.WithInstallDisk("/dev/sda"))
++	in, err := generate.NewInput("build-test", "https://192.0.2.20:6443", kubernetes, generate.WithInstallDisk("/dev/sda"), generate.WithVersionContract(talosconfig.TalosVersion1_14))
+@@ -251 +251 @@
+-	b.ibr = b.importBase(b.machine, generatedConfig(t, constants.DefaultKubernetesVersion))
++	b.ibr = b.importBase(b.machine, generatedConfig(t, "1.37.1"))
+@@ -314 +314 @@
+-		r.KubernetesVersion != "v"+constants.DefaultKubernetesVersion {
++		r.KubernetesVersion != "v"+"1.37.1" {
+@@ -567 +567 @@
+-	second := b.secondMachine(constants.DefaultKubernetesVersion)
++	second := b.secondMachine("1.37.1")
+--- a/internal/api/proposals_test.go
++++ b/internal/api/proposals_test.go
+@@ -17,2 +16,0 @@
+-	"github.com/siderolabs/talos/pkg/machinery/constants"
+-
+@@ -50 +48 @@
+-	text := generatedConfig(t, constants.DefaultKubernetesVersion)
++	text := generatedConfig(t, "1.37.1")
+--- a/internal/api/publication_observation_test.go
++++ b/internal/api/publication_observation_test.go
+@@ -13,2 +12,0 @@
+-	"github.com/siderolabs/talos/pkg/machinery/constants"
+-
+@@ -266 +264 @@
+-			second := b.secondMachine(constants.DefaultKubernetesVersion)
++			second := b.secondMachine("1.37.1")
+--- a/internal/api/release_role_test.go
++++ b/internal/api/release_role_test.go
+@@ -6,0 +7 @@
++	talosconfig "github.com/siderolabs/talos/pkg/machinery/config"
+@@ -14 +14,0 @@
+-	"github.com/siderolabs/talos/pkg/machinery/constants"
+@@ -23,2 +23,2 @@
+-	in, err := generate.NewInput("role-test", "https://192.0.2.20:6443", constants.DefaultKubernetesVersion,
+-		generate.WithInstallDisk("/dev/sda"))
++	in, err := generate.NewInput("role-test", "https://192.0.2.20:6443", "1.37.1",
++		generate.WithInstallDisk("/dev/sda"), generate.WithVersionContract(talosconfig.TalosVersion1_14))
+--- a/internal/api/secretsset_test.go
++++ b/internal/api/secretsset_test.go
+@@ -5,0 +6 @@
++	talosconfig "github.com/siderolabs/talos/pkg/machinery/config"
+@@ -16 +16,0 @@
+-	"github.com/siderolabs/talos/pkg/machinery/constants"
+@@ -41 +41 @@
+-	in, err := generate.NewInput("c", "https://10.0.0.1:6443", constants.DefaultKubernetesVersion, generate.WithSecretsBundle(b))
++	in, err := generate.NewInput("c", "https://10.0.0.1:6443", "1.37.1", generate.WithSecretsBundle(b), generate.WithVersionContract(talosconfig.TalosVersion1_14))
+--- a/internal/clitest/publication_test.go
++++ b/internal/clitest/publication_test.go
+@@ -8,0 +9 @@
++	talosconfig "github.com/siderolabs/talos/pkg/machinery/config"
+@@ -29 +29,0 @@
+-	"github.com/siderolabs/talos/pkg/machinery/constants"
+@@ -77 +77 @@
+-	in, err := generate.NewInput("bwsynth", "https://cp.example.test:6443", constants.DefaultKubernetesVersion, generate.WithInstallDisk("/dev/sda"))
++	in, err := generate.NewInput("bwsynth", "https://cp.example.test:6443", "1.37.1", generate.WithInstallDisk("/dev/sda"), generate.WithVersionContract(talosconfig.TalosVersion1_14))
+--- a/internal/compile/compile_test.go
++++ b/internal/compile/compile_test.go
+@@ -25 +24,0 @@
+-	"github.com/siderolabs/talos/pkg/machinery/constants"
+@@ -62 +61 @@
+-	in, err := generate.NewInput("compile-test", "https://192.0.2.20:6443", constants.DefaultKubernetesVersion,
++	in, err := generate.NewInput("compile-test", "https://192.0.2.20:6443", "1.37.1",
+--- a/internal/ingest/identify_test.go
++++ b/internal/ingest/identify_test.go
+@@ -6,0 +7 @@
++	talosconfig "github.com/siderolabs/talos/pkg/machinery/config"
+@@ -16 +16,0 @@
+-	"github.com/siderolabs/talos/pkg/machinery/constants"
+@@ -43 +43 @@
+-	in, err := generate.NewInput("ingest-test", "https://192.0.2.10:6443", constants.DefaultKubernetesVersion)
++	in, err := generate.NewInput("ingest-test", "https://192.0.2.10:6443", "1.37.1", generate.WithVersionContract(talosconfig.TalosVersion1_14))
+--- a/internal/ingest/restage_test.go
++++ b/internal/ingest/restage_test.go
+@@ -3,0 +4 @@
++	talosconfig "github.com/siderolabs/talos/pkg/machinery/config"
+@@ -9 +9,0 @@
+-	"github.com/siderolabs/talos/pkg/machinery/constants"
+@@ -18 +18 @@
+-	in, err := generate.NewInput("bwsynth", "https://cp.example.test:6443", constants.DefaultKubernetesVersion, generate.WithInstallDisk("/dev/sda"))
++	in, err := generate.NewInput("bwsynth", "https://cp.example.test:6443", "1.37.1", generate.WithInstallDisk("/dev/sda"), generate.WithVersionContract(talosconfig.TalosVersion1_14))
+--- a/internal/talos/signer/secrets_test.go
++++ b/internal/talos/signer/secrets_test.go
+@@ -16 +15,0 @@
+-	"github.com/siderolabs/talos/pkg/machinery/constants"
+@@ -38 +37 @@
+-	in, err := generate.NewInput("c", "https://10.0.0.1:6443", constants.DefaultKubernetesVersion,
++	in, err := generate.NewInput("c", "https://10.0.0.1:6443", "1.37.1",
