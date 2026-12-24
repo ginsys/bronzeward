@@ -779,9 +779,14 @@ func TestProposalAcceptanceTakesNameLocksInNameOrder(t *testing.T) {
 	p.readable()
 	fp := p.proposals().Fingerprint
 	items := p.everything()[:2]
-	items[0].Name, items[1].Name = "lock-b", "lock-a"
 	const key = `(1651995254, hashtext('fragment/' || $1 || '/' || $2))`
-	for _, order := range [][]acceptItem{{items[0], items[1]}, {items[1], items[0]}} {
+	// Each proposal takes each name, in each request order: no order of the proposals alone passes all four.
+	var orders [][]acceptItem
+	for _, names := range [][2]string{{"lock-b", "lock-a"}, {"lock-a", "lock-b"}} {
+		items[0].Name, items[1].Name = names[0], names[1]
+		orders = append(orders, []acceptItem{items[0], items[1]}, []acceptItem{items[1], items[0]})
+	}
+	for _, order := range orders {
 		draft, etag := p.newDraft(p.key())
 		holder, err := p.db.BeginTx(t.Context(), nil)
 		if err != nil {
