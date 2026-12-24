@@ -1,7 +1,8 @@
 # Bronzeward as one Flux Operator ResourceSet (docs/operator/deployment/kubernetes.md): your
 # parameters are in ResourceSetInputProvider bronzeward, and each value is listed in
-# docs/operator/deployment/kubernetes-parameters.md. This file is the template: a release fills the
-# lines marked bw: with scripts/release/fill-resourceset.py, and unfilled it renders nothing.
+# docs/operator/deployment/kubernetes-parameters.md. In the repository this file is a template: a
+# release fills the lines marked bw: with scripts/release/fill-resourceset.py, and its artifact holds
+# the filled file. The unfilled template renders nothing.
 #
 # A value of yours is never pasted into YAML: each object and file is built as a structure and then
 # written. Where a value goes into another language (a shell script, HCL, a command line, a URL), it

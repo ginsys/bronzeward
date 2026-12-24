@@ -69,7 +69,7 @@ jobs:
       action: ${{ inputs.action }}
       dry_run: ${{ inputs.dry_run }}
 
-  # The four jobs below run only for an action that makes a tag: the others leave `tag` empty.
+  # The jobs below run only for an action that makes a tag: the others leave `tag` empty.
   build:
     needs: release
     if: ${{ needs.release.outputs.tag != '' }}
@@ -111,9 +111,46 @@ jobs:
       sha: ${{ needs.release.outputs.sha }}
       push: ${{ !inputs.dry_run }}
 
+  # The deployment artifact with those images' digests (ginsys/bronzeward#1611), pushed to ghcr.io
+  # and signed only in a real run; a dry run rehearses it on the runner. The job is here and not in a
+  # called workflow: a keyless signature names the workflow file of its job, and the installation
+  # example verifies release.yml.
+  artifact:
+    needs: [release, sbom, images]
+    if: ${{ needs.release.outputs.tag != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.release.outputs.sha }}
+          persist-credentials: false
+      # No cache that an earlier run could have filled.
+      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4
+        with:
+          cache: "false"
+          install_args: cosign flux2
+      - name: Sign in to ghcr.io
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Publish and sign the deployment artifact (a dry run rehearses it)
+        env:
+          ARTIFACT_PUBLISH: ${{ !inputs.dry_run && '1' || '' }}
+          BW_VERSION: ${{ needs.release.outputs.tag }}
+          SERVER_IMAGE: ${{ needs.images.outputs.server }}
+          WEB_IMAGE: ${{ needs.images.outputs.web }}
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/release/artifact.sh
+
   publish:
-    needs: [release, build, sbom, images]
-    if: ${{ !cancelled() && needs.build.result == 'success' && needs.sbom.result == 'success' && needs.images.result == 'success' }}
+    needs: [release, build, sbom, images, artifact]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.sbom.result == 'success' && needs.images.result == 'success' && needs.artifact.result == 'success' }}
     permissions:
       contents: write
       id-token: write

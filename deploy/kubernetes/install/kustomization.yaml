@@ -1,5 +1,5 @@
-# The ResourceSet (docs/operator/deployment/kubernetes.md). The file here is the template: fill it with
-# scripts/release/fill-resourceset.py before you apply it.
+# The ResourceSet (docs/operator/deployment/kubernetes.md). In the repository, resourceset.yaml is a
+# template that scripts/release/fill-resourceset.py fills; a release's artifact holds the filled file.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:

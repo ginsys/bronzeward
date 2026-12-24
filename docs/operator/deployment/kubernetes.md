@@ -14,7 +14,8 @@ tested, but nothing on this page was run on a cluster
 
 - No release publishes container images
   ([ginsys/bronzeward#1609](https://github.com/ginsys/bronzeward/issues/1609)).
-- No release publishes or signs the `oci://` artifact the objects below pull
+- No `oci://` artifact for the objects below to pull has been published. The release workflow builds,
+  publishes and signs it, and no release has been made yet
   ([ginsys/bronzeward#1611](https://github.com/ginsys/bronzeward/issues/1611)).
 - Bronzeward has no health listener
   ([ginsys/bronzeward#1597](https://github.com/ginsys/bronzeward/issues/1597)). The Deployment's probes
@@ -28,7 +29,8 @@ renders nothing and says so.
 
 1. A namespace, here `bronzeward`. **The namespace is the trust boundary:** whoever can create pods or read
    Secrets in it can reach what Bronzeward can reach, and whoever writes the parameters administers it.
-2. Flux's source-controller and kustomize-controller, and the Flux Operator (designed against 0.65.0).
+2. Flux's source-controller and kustomize-controller, from Flux 2.8 or later (an older source-controller
+   cannot read the artifact's signature), and the Flux Operator (designed against 0.65.0).
 3. As a cluster administrator, apply `deploy/kubernetes/prerequisites/reconciler-rbac.yaml`: the
    ServiceAccount `bronzeward-reconciler`, which Flux applies everything as and which is limited to this
    namespace and cannot read Secrets. With an included OpenBao also apply `openbao-token-review.yaml` from
@@ -61,8 +63,8 @@ authority goes into `caBundleSecret`: the deployment always gives the driver a r
 
 ## The three objects you write
 
-The artifact the first one pulls is not published or signed yet
-([ginsys/bronzeward#1611](https://github.com/ginsys/bronzeward/issues/1611)).
+No release has been made yet, so the artifact the first one pulls does not exist. The release workflow
+publishes and signs it, and its `verify` block accepts that workflow on `main` only.
 
 ```yaml
 apiVersion: source.toolkit.fluxcd.io/v1

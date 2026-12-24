@@ -16,6 +16,7 @@ on:
       - ".github/workflows/release-images.yml"
       - ".github/workflows/release-dry-run.yml"
       - "packaging/**"
+      - "deploy/**"
       - ".goreleaser.yaml"
       - "mise.toml"
       - "VERSION"
@@ -94,6 +95,38 @@ jobs:
       tag: ${{ needs.release.outputs.tag }}
       sha: ${{ needs.release.outputs.sha }}
       push: false
+
+  # The script of release.yml's artifact job, rehearsing on the runner: this job can publish nothing.
+  # The lookup reads ghcr.io with the workflow token, so its answer for an absent tag is seen before
+  # a release needs it.
+  artifact:
+    needs: [release, images]
+    if: ${{ needs.release.outputs.tag != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.release.outputs.sha }}
+          persist-credentials: false
+      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4
+        with:
+          cache: "false"
+          install_args: cosign flux2
+      - name: Rehearse the deployment artifact
+        env:
+          BW_VERSION: ${{ needs.release.outputs.tag }}
+          SERVER_IMAGE: ${{ needs.images.outputs.server }}
+          WEB_IMAGE: ${{ needs.images.outputs.web }}
+        run: scripts/release/artifact.sh
+      - name: Read what ghcr.io answers for a tag that does not exist
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/release/artifact.sh lookup ghcr.io/ginsys/bronzeward/deploy:v0.0.0-absent
 
   publish:
     needs: [release, build, sbom, images]
