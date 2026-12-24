@@ -145,4 +145,23 @@ for file in "$BW_CRD_CACHE"/schemas/*; do
 done
 refused "a damaged cached schema" "failed validation: unexpected EOF"
 
+# A download that is not the pinned file never gets the pinned file's name: another run sharing the
+# cache may be reading that.
+mkdir "$tmp/other"
+cat >"$tmp/other/curl" <<'EOF'
+#!/bin/sh
+while [ "$1" != -o ]; do shift; done
+echo other >"$2"
+EOF
+chmod +x "$tmp/other/curl"
+fresh
+if out=$(BW_CRD_CACHE=$tmp/wrong PATH=$tmp/other:$PATH bash "$check" "$tmp/tree" 2>&1) ||
+  ! grep -qF "did not give the pinned CNPG file" <<<"$out" || compgen -G "$tmp/wrong/*.yaml" >/dev/null; then
+  echo "not ok - a download that is not the pinned file stays out of the cache:" >&2
+  printf '%s\n' "$out" >&2
+  failures=$((failures + 1))
+else
+  echo "ok - a download that is not the pinned file stays out of the cache"
+fi
+
 [ "$failures" -eq 0 ] || exit 1
