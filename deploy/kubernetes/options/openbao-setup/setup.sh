@@ -41,15 +41,27 @@ boolean() { # <name> <value>
 present() { # <bao arguments>..., the thing last: 0 it is there, 1 it is not
   answer=$(bao "$@" 2>&1) && return 0
   for thing; do :; done
-  # The whole answer about that thing, or the one error of a 400: a failure may quote these words.
-  one_error="Code: 400. Errors:
+  # The one answer that means "not there" for this call: a failure may quote any of them. An API answer
+  # is compared whole from its first "Code: " on.
+  said=$answer
+  case "$1 $thing" in
+  'namespace '*) absent='Namespace not found' ;;
+  'policy '*) absent="No policy named: $thing" ;;
+  'read sys/mounts/'*)
+    said=${answer#*'Code: '}
+    absent="400. Errors:
 
-* "
-  case $answer in
-  'Namespace not found' | "No value found at $thing" | "No policy named: $thing") return 1 ;;
-  *"${one_error}No secret engine mount at ${thing#sys/mounts/}/") return 1 ;;
-  *"${one_error}No auth engine at ${thing#sys/auth/}/") return 1 ;;
+* No secret engine mount at ${thing#sys/mounts/}/"
+    ;;
+  'read sys/auth/'*)
+    said=${answer#*'Code: '}
+    absent="400. Errors:
+
+* No auth engine at ${thing#sys/auth/}/"
+    ;;
+  *) absent="No value found at $thing" ;;
   esac
+  [ "$said" != "$absent" ] || return 1
   die "could not read (bao $*): $answer"
 }
 # Every write goes through here; a dry run only says it.
