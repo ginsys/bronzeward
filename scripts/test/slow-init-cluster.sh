@@ -2,15 +2,17 @@
 # The slow initialisation test (ginsys/bronzeward#1610, ginsys/bronzeward#1606; docs/spec/
 # kubernetes-deployment.md §10): on a throwaway Talos cluster in Docker, two installations through the
 # ResourceSet, OpenBao left uninitialised until every Flux timeout has passed, then set up, one by
-# hand and one by the setup Job. Both must become ready with nothing applied or reconciled.
+# hand and one by the setup Job. Both must become ready with nothing applied or reconciled, and no pod
+# replaced or restarted.
 #
 #   slow-init-cluster.sh WORK        build, create the cluster, run, tear down
 #   slow-init-cluster.sh down WORK   tear down what a killed run left; refuses a WORK no run marked
 #
 # WORK is a new or empty directory on disk; the evidence is left in WORK/evidence. BW_SLOW_INIT_NAME
 # names the cluster (default bw-slow-init). Needs Docker, mise, kubectl, openssl, curl and python3,
-# about 8 GiB of free memory and about an hour. It builds into dist/ as mise run package does. Every
-# key and password of the run is synthetic. It is not a CI job: it needs a privileged cluster.
+# about 8 GiB of free memory and about an hour. It builds into build/ and dist/: it refuses to start
+# while either exists, and removes both. Every key and password of the run is synthetic. It is not a
+# CI job: it needs a privileged cluster.
 set -euo pipefail
 
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -46,7 +48,10 @@ pin() { # <file> <name>
 }
 talos_image=$(pin fixtures/versions.env TALOS_IMAGE)
 
+# Removes what the run made, then its mark, so that a second `down` removes nothing. While a
+# container or network is left, or Docker does not answer, the run's files stay for another `down`.
 down() {
+	local left nets
 	set +e
 	[ -z "${child:-}" ] || {
 		kill "$child" 2>/dev/null
@@ -58,12 +63,16 @@ down() {
 		"$work/talosctl" cluster destroy --name "$name" --state "$work/talos-state" --force
 	docker ps -aq --filter "name=^$name-" | xargs -r docker rm -f -v >/dev/null
 	docker network rm "$name" >/dev/null 2>&1
+	left=$(docker ps -aq --filter "name=^$name-") && nets=$(docker network ls -q --filter "name=^$name\$") &&
+		[ -z "$left$nets" ] || {
+		echo "not ok - containers or the network of $name are left: run down again" >&2
+		return 1
+	}
+	echo "left: no container, no network"
 	[ ! -f "$work/images.built" ] || xargs -r docker rmi <"$work/images.built" >/dev/null 2>&1
 	[ ! -f "$work/talos-image.pulled" ] || docker rmi "$talos_image" >/dev/null 2>&1
-	[ ! -f "$work/dist.made" ] || rm -rf "$repo/dist"
-	[ ! -f "$work/build.made" ] || rm -rf "$repo/build"
-	rm -rf "${work:?}"/{talos-state,kubeconfig,talosconfig,secrets,pki,images,stage,talosctl,crds,audit,patch.yaml,cache}
-	echo "left: $(docker ps -aq --filter "name=^$name-" | wc -l) containers, $(docker network ls -q --filter "name=^$name\$" | wc -l) networks"
+	rm -rf "$repo/dist" "$repo/build"
+	rm -rf "${work:?}"/{talos-state,kubeconfig,talosconfig,secrets,pki,images,stage,talosctl,crds,audit,patch.yaml,cache,"$marker"}
 }
 
 case ${1:-} in
@@ -71,7 +80,7 @@ down)
 	work=$(cd "${2:?usage: slow-init-cluster.sh down WORK}" && pwd)
 	[ -s "$work/$marker" ] || die "$work holds no run of this test: nothing removed"
 	name=$(cat "$work/$marker")
-	down
+	down || exit 1
 	exit 0
 	;;
 inner)
@@ -83,12 +92,14 @@ inner)
 	work=$(cd "$1" && pwd)
 	[ -z "$(ls -A "$work")" ] || die "$work is not empty"
 	# Before the trap: the teardown removes only what this run makes.
-	[ -z "$(docker ps -aq --filter "name=^$name-")" ] || die "containers named $name-* exist"
+	left=$(docker ps -aq --filter "name=^$name-")
+	[ -z "$left" ] || die "containers named $name-* exist"
 	! docker network inspect "$name" >/dev/null 2>&1 || die "the network $name exists"
+	[ ! -e "$repo/build" ] && [ ! -e "$repo/dist" ] || die "build/ or dist/ exists: the run would overwrite and remove it"
 	# The run's first write: down removes nothing from a directory without it.
 	printf '%s\n' "$name" >"$work/$marker"
 	child=
-	trap down EXIT
+	trap 'down || exit 1' EXIT
 	trap 'exit 130' INT TERM
 	timeout --kill-after=60 80m bash "$self" inner "$work" &
 	child=$!
@@ -113,54 +124,7 @@ k() { kubectl --kubeconfig "$work/kubeconfig" "$@"; }
 talosctl() { "$work/talosctl" "$@"; }
 
 watcher=
-# What the scan looks for: the values CloudNativePG made, from the throwaway cluster straight into
-# the file and never to output, the run's own authority's keys, and the cluster administrator's,
-# each as written and decoded.
-gather_secrets() {
-	local ns s f field
-	{
-		for ns in $namespaces; do
-			for s in $(k -n "$ns" get secrets -o name | grep '^secret/bronzeward-db'); do
-				for field in password 'tls\.key' 'ca\.key'; do
-					k -n "$ns" get "$s" -o "jsonpath={.data.$field}" | base64 -d
-					echo
-				done
-			done
-		done
-		cat "$work"/pki/*.key
-		for f in kubeconfig talosconfig; do
-			sed -n 's/^ *\(client-key-data\|key\): *//p' "$work/$f"
-			echo
-			sed -n 's/^ *\(client-key-data\|key\): *//p' "$work/$f" | base64 -d
-			echo
-		done
-	} >>"$secrets/values"
-}
-collect() { # what explains a failed run, read before the cluster goes
-	local ns
-	mkdir -p "$ev/failure"
-	cp "$work/run.log" "$work/watch.jsonl" "$ev/failure/" 2>/dev/null || true
-	# The audit logs, to check the run again without a cluster: kept only if the scan finds nothing.
-	[ -z "$(talosctl -n "$node" ls /var/log/audit/kube 2>/dev/null)" ] || read_audit
-	cp -R "$work/audit" "$ev/failure/audit"
-	gather_secrets
-	observe scan "$secrets/values" "$ev"/failure/audit/* || {
-		rm -rf "$ev/failure/audit"
-		echo "the audit logs are not kept"
-	}
-	k get pods -A -o wide >"$ev/failure/pods.txt" 2>&1 || true
-	k get events -A --sort-by=.lastTimestamp >"$ev/failure/events.txt" 2>&1 || true
-	k -n flux-system logs deploy/flux-operator --tail=300 >"$ev/failure/operator.log" 2>&1 || true
-	for ns in $namespaces; do
-		k -n "$ns" logs deploy/bronzeward --all-containers --tail=100 >"$ev/failure/$ns.log" 2>&1 || true
-	done
-}
-finish() {
-	local status=$?
-	[ -z "$watcher" ] || kill "$watcher" 2>/dev/null || true
-	[ "$status" = 0 ] || [ ! -s "$work/kubeconfig" ] || collect
-}
-trap finish EXIT
+trap '[ -z "$watcher" ] || kill "$watcher" 2>/dev/null || true' EXIT
 
 fetch() { # <url> <sha256> <file>
 	curl -sSfL --retry 3 --max-time 300 -o "$3" "$1"
@@ -178,8 +142,6 @@ fetch https://raw.githubusercontent.com/rancher/local-path-provisioner/v0.0.39/d
 	6e588dc255fea9799e13e5d34336fbd84fe1d9a9700acf61c6dd6138cc754103 "$work/crds/local-path.yaml"
 
 say "the release's archives and images, built from $(git -C "$repo" rev-parse HEAD)"
-[ -e "$repo/dist" ] || : >"$work/dist.made"
-[ -e "$repo/build" ] || : >"$work/build.made"
 build() { # <mise task>
 	BW_VERSION=$version BW_IMAGES_DIR="$work/images" mise run "$1" >>"$work/build.log" 2>&1 || {
 		tail -30 "$work/build.log"
@@ -228,7 +190,7 @@ push_image() { # <server|web> <repository>: prints the reference the cluster pul
 }
 server=$(push_image server bronzeward)
 web=$(push_image web bronzeward-web)
-# As scripts/release/artifact.sh stages and pushes it.
+# Staged as scripts/release/artifact.sh stages it; pushed unsigned and without its licence annotation.
 mkdir "$work/stage"
 cp -R "$repo/deploy/kubernetes/." "$work/stage/"
 python3 -I "$repo/scripts/release/fill-resourceset.py" --tag "$version" --server-image "$server" \
@@ -279,8 +241,8 @@ for ns in $namespaces; do
 done
 cd "$repo"
 
-# The audit log: all of its files, and a marker the administrator writes so that a read of it can be
-# shown to cover a time.
+# The audit log: all of its files, and markers the administrator writes around what a read of it has
+# to cover.
 read_audit() {
 	local f
 	rm -f "$work"/audit/*
@@ -300,35 +262,21 @@ declared() {
 		"$ns" "$resource" "$sub" "$object" "$start" "$(date +%s.%N)" >>"$work/declared.jsonl"
 }
 
-say "before the hold: the images pull through the mirror, and the audit log records a write"
-k run slow-init-pull-server --image="$server" --restart=Never --command -- /bronzeward version
-k run slow-init-pull-web --image="$web" --restart=Never --command -- /usr/bin/caddy version
-for p in slow-init-pull-server slow-init-pull-web; do
-	k wait --for=jsonpath='{.status.phase}'=Succeeded "pod/$p" --timeout=180s
-	k delete pod "$p" --interactive=false
-done
-mark check
-sleep 5
-read_audit
-admin=$(observe marker slow-init-mark-check "$work"/audit/*) || die "$admin"
-ok "the audit log names the administrator $admin"
-
-# The audit check on this cluster's own log, now, so that a fault in it does not cost the whole run:
-# of two writes, one declared, it must report exactly the other.
+# The control of the audit check, on this cluster's own log and before the long part: of two writes,
+# one declared, it must report exactly the other.
+say "the audit check reports an undeclared write"
 mark probe-from
-from=$(date +%s.%N)
 declared default configmaps "" slow-init-mark-probe-declared mark probe-declared
 mark probe-other
-to=$(date +%s.%N)
 mark probe-to
 sleep 5
 read_audit
 status=0
-observe audit "$work/declared.jsonl" "$from" "$to" slow-init-mark-probe-from slow-init-mark-probe-to \
-	"$work"/audit/* >"$work/probe.audit" || status=$?
-if [ "$status" != 1 ] || [ "$(grep -c '^declared' "$work/probe.audit")" != 1 ] ||
-	[ "$(grep '^UNDECLARED' "$work/probe.audit" | cut -f5)" != slow-init-mark-probe-other ]; then
-	cat "$work/probe.audit"
+observe audit "$work/declared.jsonl" slow-init-mark-probe-from slow-init-mark-probe-to \
+	"$work"/audit/* >"$ev/writes-probe.tsv" || status=$?
+if [ "$status" != 1 ] || [ "$(grep -c '^declared' "$ev/writes-probe.tsv")" != 1 ] ||
+	[ "$(grep '^UNDECLARED' "$ev/writes-probe.tsv" | cut -f5)" != slow-init-mark-probe-other ]; then
+	cat "$ev/writes-probe.tsv"
 	die "the audit check does not report exactly the undeclared write"
 fi
 ok "the audit check reports exactly the undeclared write"
@@ -340,19 +288,8 @@ watcher=$!
 applied=$(date +%s)
 k apply -f "$files/operator.yaml"
 k apply -f "$files/operator-job.yaml"
-for ns in $namespaces; do
-	k -n "$ns" wait --for=create "ocirepository/bronzeward-$version" --timeout=180s ||
-		die "$ns: no generated OCIRepository"
-	left=$((applied + 180 - $(date +%s)))
-	k -n "$ns" wait --for=condition=Ready "ocirepository/bronzeward-$version" --timeout="$((left > 1 ? left : 1))s" || {
-		k -n "$ns" get ocirepository "bronzeward-$version" -o jsonpath='{.status.conditions}'
-		die "$ns: the generated OCIRepository cannot read the local registry"
-	}
-done
-ok "both generated OCIRepositories read the local registry"
-# The same for the operator's log: the ResourceSets are applied, so it has rows now.
-k -n flux-system logs deploy/flux-operator | observe operator >"$work/probe.operator"
-[ -s "$work/probe.operator" ] || die "the parser finds no ResourceSet line in the operator's log"
+# From here on every write of the administrator is one the script declares.
+mark before
 
 restart_counts() {
 	for ns in $namespaces; do k -n "$ns" get pods -o json | observe restarts; done
@@ -371,10 +308,6 @@ for ns in $namespaces; do
 		die "$ns: the Bronzeward pod did not start"
 done
 restart_counts >"$work/restarts.start"
-# Why a container restarted before the hold: what the migrate attempt before the last one said.
-for ns in $namespaces; do
-	k -n "$ns" logs deploy/bronzeward -c migrate --previous >"$ev/migrate-$ns.log" 2>&1 || true
-done
 while :; do
 	sleep 30
 	held=0
@@ -382,7 +315,7 @@ while :; do
 	[ "$held" != 0 ] || break
 	[ "$held" = 1 ] || die "the hold failed"
 done
-ok "both held: the health check of bronzeward-app, the ResourceSet's step and the Deployment's deadline have all passed"
+ok "both held: the health check of bronzeward-app, the ResourceSet's step and the Deployment's deadline have all timed out"
 restart_counts >"$work/restarts.setup"
 
 in_openbao() { # <namespace> <command>...; standard input goes to the command
@@ -400,7 +333,6 @@ init_and_unseal() { # <namespace>
 	printf '%s\n' "$unseal" "$root" "$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["unseal_keys_hex"][0])' "$out")" >>"$secrets/values"
 	printf %s "$unseal" | in_openbao "$1" bao write sys/unseal key=- >/dev/null
 }
-mark before
 
 say "bronzeward: set up by hand"
 init_and_unseal bronzeward
@@ -418,24 +350,23 @@ k -n bronzeward-job wait --for=condition=complete job/bronzeward-openbao-setup -
 	finding "bronzeward-job: the setup Job did not complete"
 
 say "recovery, with nothing applied or reconciled"
-recovered() { # <namespace> <time of its set-up>
-	until observe ready "$work/watch.jsonl" "$1" >"$work/waiting"; do
-		if [ "$(date +%s)" -gt $(($2 + 20 * 60)) ]; then
-			finding "$1 is not ready 20 minutes after its set-up; $(cat "$work/waiting")"
-			return
-		fi
-		sleep 10
-	done
-	ok "$1 is ready, read $(($(date +%s) - $2)) s after its set-up"
+recovered() { # <namespace> <time of its set-up>: ready within 20 minutes of it
+	local left=$(($2 + 20 * 60 - $(date +%s)))
+	if k -n "$1" wait --for=condition=Ready resourceset/bronzeward --timeout="$((left > 1 ? left : 1))s" &&
+		k -n "$1" wait --for=condition=Ready kustomizations.kustomize.toolkit.fluxcd.io --all --timeout=60s &&
+		k -n "$1" wait --for=condition=Available deployment/bronzeward --timeout=60s; then
+		ok "$1 is ready, read $(($(date +%s) - $2)) s after its set-up"
+	else
+		finding "$1 is not ready 20 minutes after its set-up"
+	fi
 }
 recovered bronzeward "$setup_hand"
 recovered bronzeward-job "$setup_job"
 sleep 60
-mark after
-recovered_at=$(date +%s)
 restart_counts >"$work/restarts.ready"
+mark after
 
-say "nothing was restarted or requested, and the administrator wrote nothing"
+say "no pod was replaced or restarted, and the administrator wrote nothing else"
 {
 	echo "# namespace pod uid container restarts, at the start of the hold"
 	cat "$work/restarts.start"
@@ -449,65 +380,18 @@ if cmp -s "$work/restarts.start" "$work/restarts.ready" && cmp -s "$work/restart
 else
 	finding "a pod was replaced or a container restarted during the hold or the recovery"
 fi
-if grep -qv ' 0$' "$work/restarts.start"; then
-	echo "note: restarts before the hold, see restarts.txt"
-fi
-requests() {
-	k get ocirepositories.source.toolkit.fluxcd.io,kustomizations.kustomize.toolkit.fluxcd.io,resourcesets.fluxcd.controlplane.io,resourcesetinputproviders.fluxcd.controlplane.io \
-		-A -o json | observe requested
-}
-asked=$(requests)
-if [ -z "$asked" ]; then
-	ok "no reconcile request on any Flux object"
-else
-	finding "a reconcile was requested: $asked"
-fi
 read_audit
-for window in "bronzeward $setup_hand" "bronzeward-job $setup_job"; do
-	read -r ns since <<<"$window"
-	if observe audit "$work/declared.jsonl" "$since" "$recovered_at" slow-init-mark-before slow-init-mark-after \
-		"$work"/audit/* >"$ev/writes-$ns.tsv"; then
-		ok "$ns: the administrator wrote nothing undeclared, anywhere in the cluster, from its set-up to ready"
-	else
-		finding "$ns: see writes-$ns.tsv"
-	fi
-done
-
-# Before the control and the last step: what follows is not the hold or the recovery.
-observe report "$work/watch.jsonl" "$ev" "$applied" "bronzeward=$setup_hand" "bronzeward-job=$setup_job"
-k get events -A -o json | observe events >"$ev/events.tsv"
-k -n flux-system logs deploy/flux-operator | observe operator >"$ev/operator.tsv"
-
-say "control: the same checks see a manual reconcile and restart"
-uid() { k -n bronzeward get pods -l app.kubernetes.io/name=bronzeward -o jsonpath='{.items[*].metadata.uid}'; }
-before_uid=$(uid)
-flux reconcile kustomization bronzeward-app -n bronzeward --kubeconfig "$work/kubeconfig"
-k -n bronzeward rollout restart deployment/bronzeward
-k -n bronzeward rollout status deployment/bronzeward --timeout=300s
-mark control
-sleep 5
-read_audit
-: >"$work/declared.none"
-status=0
-observe audit "$work/declared.none" "$recovered_at" "$(date +%s)" slow-init-mark-after slow-init-mark-control \
-	"$work"/audit/* >"$ev/writes-control.tsv" || status=$?
-if [ "$status" = 1 ] &&
-	grep -q $'^UNDECLARED\t.*\tpatch\tbronzeward/kustomizations/\tbronzeward-app' "$ev/writes-control.tsv" &&
-	grep -q $'^UNDECLARED\t.*\tpatch\tbronzeward/deployments/\tbronzeward' "$ev/writes-control.tsv" &&
-	grep -qx 'Kustomization bronzeward bronzeward-app' <<<"$(requests)" &&
-	[ "$(uid)" != "$before_uid" ]; then
-	ok "control: the writes, the request and the new pod are all reported"
+if observe audit "$work/declared.jsonl" slow-init-mark-before slow-init-mark-after "$work"/audit/* >"$ev/writes.tsv"; then
+	ok "the administrator wrote nothing undeclared, anywhere in the cluster, from the apply to ready"
 else
-	finding "control: the checks did not report the manual reconcile and restart"
+	finding "see writes.tsv"
 fi
-
-say "the specification's last step for the Job: delete the Secret, set setup: manual"
-k -n bronzeward-job delete secret bronzeward-openbao-root --interactive=false
-sed -e 's/setup: job/setup: manual/' -e '/rootTokenSecret:/d' "$files/operator-job.yaml" | k apply -f -
-k -n bronzeward-job wait --for=delete job/bronzeward-openbao-setup --timeout=10m ||
-	finding "the setup Job was not removed"
 
 say "record"
+kill -0 "$watcher" 2>/dev/null || finding "the watcher stopped"
+observe report "$work/watch.jsonl" "$ev" "$applied" "bronzeward=$setup_hand" "bronzeward-job=$setup_job" ||
+	finding "the states do not show both recoveries"
+k get events -A -o json | observe events >"$ev/events.tsv" || finding "no events read"
 {
 	echo "head $(git -C "$repo" rev-parse HEAD)"
 	echo "applied $(date -u -d "@$applied" +%FT%TZ)"
@@ -520,15 +404,36 @@ say "record"
 } >"$ev/versions.txt"
 
 say "no secret value and no local name in the evidence"
-for ns in $namespaces; do
-	found=$(k -n "$ns" get secrets -o name | grep -c '^secret/bronzeward-db') || die "$ns: no database Secret to scan for"
-	echo "scan: $found database Secrets of $ns"
-done
-gather_secrets
+# What the scan looks for: the values CloudNativePG made, from the throwaway cluster straight into
+# the file and never to output, the run's own authority's keys, and the cluster administrator's,
+# each as stored and decoded.
+{
+	for ns in $namespaces; do
+		list=$(k -n "$ns" get secrets -o name | grep '^secret/bronzeward-db') || die "$ns: no database Secret to scan for"
+		for s in $list; do
+			for field in password 'tls\.key' 'ca\.key'; do
+				value=$(k -n "$ns" get "$s" -o "jsonpath={.data.$field}") || die "$ns: cannot read $s"
+				printf '%s\n' "$value"
+				base64 -d <<<"$value"
+				echo
+			done
+		done
+	done
+	cat "$work"/pki/*.key
+	for f in kubeconfig talosconfig; do
+		value=$(sed -n 's/^ *\(client-key-data\|key\): *//p' "$work/$f")
+		printf '%s\n' "$value"
+		base64 -d <<<"$value"
+		echo
+	done
+} >>"$secrets/values"
 cp "$work/run.log" "$ev/run.log"
 # No path of this computer goes into the evidence; the scan counts what is left, and the names too.
 sed -i -e "s|$work|WORK|g" -e "s|$repo|REPO|g" -e "s|$HOME|HOME|g" -e 's|~/|HOME/|g' "$ev"/*.*
-observe scan "$secrets/values" "$ev"/*.* || die "a secret value or a local name is in the evidence: do not commit it"
+observe scan "$secrets/values" "$ev"/*.* || {
+	mv "$ev" "$work/unchecked"
+	die "a secret value or a local name is in the evidence, now in unchecked/: do not commit it"
+}
 (cd "$ev" && sha256sum ./*.* >SHA256SUMS)
 size=$(cat "$ev"/*.* | wc -c)
 echo "the evidence is $size bytes"

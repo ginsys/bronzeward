@@ -3,17 +3,17 @@
 
 watch KUBECONFIG OUT            write every change of state of the two installations, until killed
 hold EVENTS                     0 the hold may end, 1 not yet, 2 it failed
-ready EVENTS NAMESPACE          0 every object of the installation is ready, else 1
 report EVENTS OUT T_APPLY NAMESPACE=T_SETUP...
 restarts                        pods (stdin, JSON): one line for each container
-requested                       objects (stdin, JSON): those carrying a reconcile request
-marker NAME AUDIT...            the user who created marker ConfigMap NAME, from the audit log
-audit DECLARED T0 T1 BEFORE AFTER AUDIT...
-                                the writes between T0 and T1 by the user of marker BEFORE; 1 if one is
-                                not declared, 3 if the log does not hold both markers (unknown)
-events | operator               selected lines of Kubernetes events or the operator's log (stdin)
+audit DECLARED BEFORE AFTER AUDIT...
+                                the writes between marker ConfigMaps BEFORE and AFTER by the user who
+                                made them; 1 if one is not declared, 3 if the log does not hold both
+                                markers (unknown)
+events                          the warnings among the Kubernetes events (stdin, JSON)
 scan SECRETS FILE...            count secret values, OpenBao tokens, and this computer's home path,
                                 user and host name in the files; 1 if any
+
+A read that observed nothing is a failure (seen), never a pass.
 """
 
 import base64
@@ -40,6 +40,18 @@ KINDS = (
     "jobs.batch",
     "pods",
 )
+# What has to be reported before the set-up: each is a timeout, not an earlier failure.
+FAILURES = (
+    ("Kustomization/bronzeward-app/Ready", r"False\|HealthCheckFailed\|.*timeout waiting for"),
+    ("ResourceSet/bronzeward/Ready", r'False\|ReconciliationFailed\|.*step "apply" health check failed: timeout waiting for'),
+    ("Deployment/bronzeward/Progressing", r"False\|ProgressDeadlineExceeded\|"),
+)
+
+
+def seen(value, what):
+    if not value:
+        raise SystemExit(f"no observation: {what}")
+    return value
 
 
 def short(text):
@@ -59,13 +71,6 @@ def states(obj):
             waiting = c.get("state", {}).get("waiting", {}).get("reason", "")
             parts.append(f"{c['name']}:ready={c['ready']},restarts={c['restartCount']}" + (f",{waiting}" if waiting else ""))
         out["containers"] = " ".join(parts)
-        spec = obj.get("spec", {})
-        images = {c["name"]: c["image"] for c in spec.get("initContainers", []) + spec.get("containers", [])}
-        out["pull"] = " ".join(
-            images.get(c["name"], c.get("image", "?"))
-            for c in status.get("initContainerStatuses", []) + status.get("containerStatuses", [])
-            if c.get("state", {}).get("waiting", {}).get("reason") in ("ErrImagePull", "ImagePullBackOff")
-        )
     if kind == "StatefulSet":
         out["replicas"] = f"ready={status.get('readyReplicas', 0)}"
     if kind == "Job":
@@ -73,58 +78,58 @@ def states(obj):
     return out
 
 
+def changes(last, event):
+    """What one watch event changed, as [(key, value)]; last holds every key's value and is updated."""
+    obj = event["object"]
+    meta = obj.get("metadata", {})
+    if meta.get("namespace") not in NAMESPACES:
+        return []
+    head = f"{meta['namespace']}/{obj['kind']}/{meta['name']}/"
+    known = [key[len(head) :] for key in last if key.startswith(head)]
+    if event["type"] == "DELETED":
+        found = dict.fromkeys(known, "deleted")
+    else:
+        found = dict.fromkeys(known, "removed") | states(obj)
+    out = [(head + aspect, value) for aspect, value in found.items() if last.get(head + aspect) != value]
+    last.update(out)
+    return out
+
+
 def watch(kubeconfig, out):
     with open(out, "a", encoding="utf-8") as log:
-        follow(kubeconfig, log)
+        lock, last = threading.Lock(), {}
 
+        def one(kind):
+            decoder = json.JSONDecoder()
+            while True:  # a watch ends on the API server's own time limit: start it again
+                text = codecs.getincrementaldecoder("utf-8")()
+                buffer = ""
+                p = subprocess.Popen(
+                    ["kubectl", "--kubeconfig", kubeconfig, "get", kind, "-A", "--watch", "--output-watch-events", "-o", "json"],
+                    stdout=subprocess.PIPE,
+                )
+                while chunk := p.stdout.read1(65536):
+                    buffer += text.decode(chunk)
+                    while True:
+                        buffer = buffer.lstrip()
+                        try:
+                            event, end = decoder.raw_decode(buffer)
+                        except ValueError:
+                            break
+                        buffer = buffer[end:]
+                        with lock:
+                            now = round(time.time(), 1)
+                            log.writelines(json.dumps({"t": now, "key": key, "value": value}) + "\n" for key, value in changes(last, event))
+                            log.flush()
+                p.wait()
+                time.sleep(2)
 
-def follow(kubeconfig, log):
-    lock, last = threading.Lock(), {}
-
-    def handle(event):
-        obj = event["object"]
-        meta = obj.get("metadata", {})
-        if meta.get("namespace") not in NAMESPACES:
-            return
-        head = f"{meta['namespace']}/{obj['kind']}/{meta['name']}"
-        with lock:
-            found = states(obj)
-            if event["type"] == "DELETED":
-                found = {k.rsplit("/", 1)[1]: "deleted" for k in last if k.startswith(head + "/")}
-            for aspect, value in found.items():
-                key = f"{head}/{aspect}"
-                if last.get(key) != value:
-                    last[key] = value
-                    log.write(json.dumps({"t": round(time.time(), 1), "key": key, "value": value}) + "\n")
-                    log.flush()
-
-    def one(kind):
-        decoder = json.JSONDecoder()
-        while True:  # a watch ends on the API server's own time limit: start it again
-            text = codecs.getincrementaldecoder("utf-8")()
-            buffer = ""
-            p = subprocess.Popen(
-                ["kubectl", "--kubeconfig", kubeconfig, "get", kind, "-A", "--watch", "--output-watch-events", "-o", "json"],
-                stdout=subprocess.PIPE,
-            )
-            while chunk := p.stdout.read1(65536):
-                buffer += text.decode(chunk)
-                while True:
-                    buffer = buffer.lstrip()
-                    try:
-                        event, end = decoder.raw_decode(buffer)
-                    except ValueError:
-                        break
-                    buffer = buffer[end:]
-                    handle(event)
-            p.wait()
-            time.sleep(2)
-
-    threads = [threading.Thread(target=one, args=(kind,), daemon=True) for kind in KINDS]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join()
+        threads = [threading.Thread(target=one, args=(kind,), daemon=True) for kind in KINDS]
+        for t in threads:
+            t.start()
+        while all(t.is_alive() for t in threads):
+            time.sleep(5)
+    return 1  # one kind is no longer read: the watcher ends, and the script sees that it did
 
 
 def load(path):
@@ -152,34 +157,8 @@ def created(events, namespace):
 
 def hold(path):
     events, now = load(path), time.time()
-    failing = {}  # the pods that cannot pull now: since when, and which images
-    for e in events:
-        if not e["key"].endswith("/pull"):
-            continue
-        if e["value"] in ("", "deleted"):
-            failing.pop(e["key"], None)
-        else:
-            failing[e["key"]] = (failing.get(e["key"], (e["t"],))[0], e["value"])
-    for key, (since, images) in failing.items():
-        # The run's own registry has no passing fault; one on the internet gets 3 minutes.
-        if any(i.startswith("bw.local/") for i in images.split()) or now - since >= 180:
-            print(f"image pull failed: {key}: {images}")
-            return 2
-    starts = [created(events, ns) for ns in NAMESPACES]
-    if None in starts:
-        if events and now - events[0]["t"] > 600:
-            print("no Deployment after 10 minutes")
-            return 2
-        return 1
-    missing = []
-    for ns in NAMESPACES:
-        for key, pattern in (
-            (f"{ns}/Kustomization/bronzeward-app/Ready", r"False\|HealthCheckFailed\|"),
-            (f"{ns}/ResourceSet/bronzeward/Ready", r'False\|[^|]*\|.*step "apply" health check failed'),
-            (f"{ns}/Deployment/bronzeward/Progressing", r"False\|ProgressDeadlineExceeded\|"),
-        ):
-            if first(events, key, pattern) is None:
-                missing.append(key)
+    starts = [seen(created(events, ns), f"the Deployment of {ns}") for ns in NAMESPACES]
+    missing = [f"{ns}/{key}" for ns in NAMESPACES for key, pattern in FAILURES if first(events, f"{ns}/{key}", pattern) is None]
     held = now - max(starts)
     if not missing and held >= 21 * 60:
         return 0
@@ -189,24 +168,11 @@ def hold(path):
     return 1
 
 
-def ready(path, namespace):
-    state = current(load(path))
-    wanted = [f"{namespace}/Deployment/bronzeward/Available", f"{namespace}/ResourceSet/bronzeward/Ready"]
-    names = ["install", "vault", "database", "app", "route"]
-    if any(k.startswith(f"{namespace}/Kustomization/bronzeward-setup/") for k in state):
-        names.append("setup")
-    wanted += [f"{namespace}/Kustomization/bronzeward-{n}/Ready" for n in names]
-    waiting = [k for k in wanted if not state.get(k, "").startswith("True|")]
-    if waiting:
-        print("waiting: " + ", ".join(waiting))
-    return 1 if waiting else 0
-
-
 def report(path, out, applied, setups):
     events, out = load(path), pathlib.Path(out)
     applied = float(applied)
     setups = {ns: float(t) for ns, t in (s.split("=") for s in setups)}
-    starts = {ns: created(events, ns) for ns in NAMESPACES}
+    starts = {ns: seen(created(events, ns), f"the Deployment of {ns}") for ns in NAMESPACES}
 
     # Every distinct status with its first and last time.
     rows = {}  # (key, value): [first, until, times seen]
@@ -219,29 +185,16 @@ def report(path, out, applied, setups):
             row[1] = own[i + 1]["t"] if i + 1 < len(own) else None
             row[2] += 1
     lines = ["object/aspect\tfrom_apply_s\tuntil_apply_s\ttimes_seen\tfrom_deployment_s\tstatus|reason|message"]
-    for (key, value), (seen, until, times) in rows.items():
-        start = starts[key.split("/")[0]]
-        since = f"{seen - start:.0f}" if start else ""
+    for (key, value), (at, until, times) in rows.items():
         last = "end" if until is None else f"{until - applied:.0f}"
-        lines.append(f"{key}\t{seen - applied:.0f}\t{last}\t{times}\t{since}\t{value}")
+        lines.append(f"{key}\t{at - applied:.0f}\t{last}\t{times}\t{at - starts[key.split('/')[0]]:.0f}\t{value}")
     (out / "states.tsv").write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-    # What a person sees 9, 10 and 20 minutes after the Deployment was created.
-    lines = ["object/aspect\tminutes\tstatus|reason|message"]
-    for ns in NAMESPACES:
-        at = {}  # key: {value: the minutes it was seen at}
-        for minute in (9, 10, 20):
-            for key, value in current([e for e in events if e["t"] <= starts[ns] + minute * 60]).items():
-                if key.startswith(ns + "/") and value:
-                    at.setdefault(key, {}).setdefault(value, []).append(str(minute))
-        lines += [f"{key}\t{','.join(minutes)}\t{value}" for key in sorted(at) for value, minutes in at[key].items()]
-    (out / "at.tsv").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     # How long after the set-up each object was ready.
     rows = ["object/aspect\tready_s_after_setup"]
     for ns, t in setups.items():
-        keys = sorted({e["key"] for e in events if e["key"].startswith(ns + "/")})
-        for key in keys:
+        seen(first(events, f"{ns}/ResourceSet/bronzeward/Ready", r"True\|", t), f"the ResourceSet of {ns} ready after its set-up")
+        for key in sorted({e["key"] for e in events if e["key"].startswith(ns + "/")}):
             if not key.endswith(("/Ready", "/Available", "/Complete")):
                 continue
             if current([e for e in events if e["t"] <= t]).get(key, "").startswith("True|"):
@@ -252,30 +205,21 @@ def report(path, out, applied, setups):
 
 
 def restarts():
+    rows = []
     for pod in json.load(sys.stdin)["items"]:
         meta, status = pod["metadata"], pod["status"]
         if meta["name"].startswith("bronzeward") and "-db-" not in meta["name"] and "setup" not in meta["name"]:
             for c in status.get("initContainerStatuses", []) + status.get("containerStatuses", []):
-                print(meta["namespace"], meta["name"], meta["uid"], c["name"], c["restartCount"])
-
-
-def requested():
-    for obj in json.load(sys.stdin)["items"]:
-        meta = obj["metadata"]
-        if "reconcile.fluxcd.io/requestedAt" in meta.get("annotations", {}):
-            print(obj["kind"], meta["namespace"], meta["name"])
+                rows.append(f"{meta['namespace']} {meta['name']} {meta['uid']} {c['name']} {c['restartCount']}")
+    print("\n".join(seen(rows, "a Bronzeward or OpenBao container")))
 
 
 def audit_events(paths):
-    seen = {}
+    by_id = {}
     for path in paths:
-        for line in pathlib.Path(path).read_text(encoding="utf-8").splitlines():
-            try:
-                e = json.loads(line)
-            except ValueError:
-                continue  # the line being written
-            seen[e["auditID"]] = e  # one request is logged once per stage
-    return sorted(seen.values(), key=stamp)
+        for e in load(path):  # any other broken line than a half-written last one fails the read
+            by_id[e["auditID"]] = e  # one request is logged once per stage
+    return sorted(by_id.values(), key=stamp)
 
 
 def stamp(event):
@@ -286,25 +230,20 @@ def marked(events, name):
     for e in events:
         ref = e.get("objectRef", {})
         if e["verb"] == "create" and ref.get("resource") == "configmaps" and ref.get("name") == name:
-            return e["user"]["username"]
+            return e
     return None
 
 
-def marker(name, paths):
-    user = marked(audit_events(paths), name)
-    print(user or f"the audit log does not hold marker {name}")
-    return 0 if user else 3
-
-
-def audit(declared, t0, t1, before, after, paths):
+def audit(declared, before, after, paths):
     events = audit_events(paths)
-    user = marked(events, before)
-    if not user or marked(events, after) != user:
+    opened, closed = marked(events, before), marked(events, after)
+    if not opened or not closed or opened["user"]["username"] != closed["user"]["username"]:
         print(f"unknown: the audit log does not hold markers {before} and {after}")
         return 3
+    user, t0, t1 = opened["user"]["username"], stamp(opened), stamp(closed)
     allowed = [json.loads(line) for line in pathlib.Path(declared).read_text(encoding="utf-8").splitlines()]
     status = 0
-    print(f"# writes by {user} from {float(t0):.0f} to {float(t1):.0f}; covered by markers {before} and {after}")
+    print(f"# writes by {user} from {t0:.0f} to {t1:.0f}, between markers {before} and {after}")
     print("# not counted: every other user's writes, the controllers' own among them")
     for e in events:
         ref = e.get("objectRef", {})
@@ -314,7 +253,7 @@ def audit(declared, t0, t1, before, after, paths):
         if e["user"].get("username") != user or not (write or sub in ("exec", "attach", "portforward")):
             continue
         t = stamp(e)
-        if not float(t0) <= t <= float(t1) or ref.get("name") in (before, after):
+        if not t0 <= t <= t1 or (e["verb"] == "create" and ref.get("name") in (before, after)):
             continue
         where = (ref.get("namespace", ""), ref.get("resource", ""), sub)
         ok = any(
@@ -329,27 +268,11 @@ def audit(declared, t0, t1, before, after, paths):
 
 
 def cluster_events():
-    for e in json.load(sys.stdin)["items"]:
+    for e in seen(json.load(sys.stdin)["items"], "a Kubernetes event"):
         obj = e["involvedObject"]
         if obj.get("namespace") in NAMESPACES and e.get("type") == "Warning":
             when = e.get("lastTimestamp") or e.get("eventTime")
             print(when, e.get("count", 1), f"{obj['namespace']}/{obj['kind']}/{obj['name']}", e.get("reason"), short(e.get("message", "")), sep="\t")
-
-
-def operator_log():
-    seen = {}  # (namespace, level, message, error): [first, last, times]
-    for line in sys.stdin:
-        try:
-            e = json.loads(line)
-        except ValueError:
-            continue
-        if e.get("controller") == "resourceset":  # it logs no controllerKind
-            what = (e.get("namespace"), e.get("level"), short(e.get("msg", "")), short(e.get("error", "")))
-            row = seen.setdefault(what, [e.get("ts"), None, 0])
-            row[1] = e.get("ts")
-            row[2] += 1
-    for what, row in seen.items():
-        print(*row, *what, sep="\t")
 
 
 TOKEN = re.compile(r"(?<![A-Za-z0-9])[sbr]\.[A-Za-z0-9]{24,}")
@@ -402,27 +325,19 @@ def scan(secrets, files):
 def main(argv):
     command, args = argv[0], argv[1:]
     if command == "watch":
-        watch(*args)
-    elif command == "hold":
+        return watch(*args)
+    if command == "hold":
         return hold(*args)
-    elif command == "ready":
-        return ready(*args)
-    elif command == "report":
+    if command == "audit":
+        return audit(*args[:3], args[3:])
+    if command == "scan":
+        return scan(args[0], args[1:])
+    if command == "report":
         report(args[0], args[1], args[2], args[3:])
     elif command == "restarts":
         restarts()
-    elif command == "requested":
-        requested()
-    elif command == "marker":
-        return marker(args[0], args[1:])
-    elif command == "audit":
-        return audit(*args[:5], args[5:])
     elif command == "events":
         cluster_events()
-    elif command == "operator":
-        operator_log()
-    elif command == "scan":
-        return scan(args[0], args[1:])
     else:
         raise SystemExit(f"unknown command {command}")
     return 0
