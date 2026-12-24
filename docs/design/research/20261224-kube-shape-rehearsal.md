@@ -52,9 +52,10 @@ The [evidence files](evidence/20261224-kube-shape-rehearsal/) keep what came out
 
 ## The scripts and their order
 
-The [scripts](evidence/20261224-kube-shape-rehearsal/scripts/) are kept as run, except for the paths and labels:
-machine paths became `LAB_DIR` and `REPO`, the lab's names read `rehearsal`, labels of the work plan left the
-comments, and the identity provider's two database passwords read as the synthetic password of its people. Each is
+The [scripts](evidence/20261224-kube-shape-rehearsal/scripts/) are kept as run, except for the paths, the labels
+and two database passwords: machine paths became `LAB_DIR` and `REPO`, the lab's names read `rehearsal`, labels of
+the work plan left the comments, and the identity provider's database passwords read as the synthetic password of
+its people. Each is
 as it last ran; `p2.sh`, `p3a.sh`, `idp.sh`, `fetch.sh` and `collect.sh` changed between the two clusters. The
 copies were not run again after these changes, and they are not a maintained tool.
 
