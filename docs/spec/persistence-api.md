@@ -7084,7 +7084,9 @@ below (evidence 1 is the CI job `previous-release`). **Not built:** evidence 2.
    ([client contracts §7](client-contracts.md#7-compatibility-and-versioning)
    item 6).
 10. **Stopping a server.** On `SIGTERM` or `SIGINT` a server accepts no new
-    request, claims no new job and starts no new send. It waits for a send in
+    request, claims no new job and starts no new send: a request already open
+    that would claim an ingestion job is answered `503`
+    `dependency-unavailable` and commits nothing. It waits for a send in
     flight and records its response, no longer than that attempt's transport
     deadline plus 5 seconds for the record, and then exits. An attempt already
     being recorded when the signal comes is sent. After the signal it takes no
@@ -7093,8 +7095,10 @@ below (evidence 1 is the CI job `previous-release`). **Not built:** evidence 2.
     second signal ends the process at once. The whole wait is bounded from the
     first signal by `execution.maxTransportDeadline` plus 15 seconds. A send it
     did not record is treated as today: the operation is unresolved after a
-    takeover and is never sent again. The deployment's stop grace period exceeds
-    that longest deadline by at least 30 seconds.
+    takeover and is never sent again. A plan made under a higher maximum keeps
+    its own deadline, so its send can outlast that bound and is then one the
+    server did not record. The deployment's stop grace period exceeds that
+    longest deadline by at least 30 seconds.
 
 Evidence required of the implementation. Until a second release exists, a
 test-only migration on top of the current schema stands for the next release.

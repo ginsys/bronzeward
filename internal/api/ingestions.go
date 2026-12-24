@@ -219,7 +219,7 @@ func startIngestion(ctx context.Context, a *API, tx *sql.Tx, q *request) (result
 	}
 	return result{status: http.StatusAccepted, location: prefix + "/operations/" + op,
 		body: map[string]string{"operation": op, "ingestion": c.ID}, subjects: []string{op, c.ID, in.Draft, in.Machine},
-		operation: op, afterCommit: func() { a.startRunner(j) },
+		operation: op, job: &j,
 		atActOrder: func(ctx context.Context, tx *sql.Tx) error { return staging.Restart(ctx, tx, c.ID, timers, true) }}, nil
 }
 
@@ -371,7 +371,7 @@ func takeOverIngestion(ctx context.Context, a *API, tx *sql.Tx, q *request) (res
 		return result{}, err
 	}
 	j.resume = &staged{ct: provider.Ciphertext(tk.Payload), sum: tk.Digest}
-	res.afterCommit = func() { a.startRunner(j) }
+	res.job = &j
 	// The absolute expiry passing in the act-order wait refuses the takeover, as it would before its
 	// write.
 	res.atActOrder = func(ctx context.Context, tx *sql.Tx) error {
