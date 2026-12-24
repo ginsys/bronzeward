@@ -1,0 +1,301 @@
+== build A, B14 and B15
+built a from 5ab1fd31551ad086b54d3161b07b06a53946fb68 with 0 patch(es)
+ok  	github.com/ginsys/bronzeward/internal/compile	0.009s [no tests to run]
+built b14 from 5ab1fd31551ad086b54d3161b07b06a53946fb68 with 2 patch(es)
+ok  	github.com/ginsys/bronzeward/internal/compile	0.010s [no tests to run]
+internal/compile/decodeschema/v1.15.json 144149 bytes
+built b15 from 5ab1fd31551ad086b54d3161b07b06a53946fb68 with 3 patch(es)
+ok  	github.com/ginsys/bronzeward/internal/compile	0.010s [no tests to run]
+== scenario l14: cluster bw-w252-t114, talosctl v1.14.9, image ghcr.io/siderolabs/talos:v1.14.9@sha256:bc3380400bdb09415e2b652ec3ccd95bedad49bad7e36baca8df09c315e5f4ad
+== image ghcr.io/siderolabs/talos:v1.14.9@sha256:bc3380400bdb09415e2b652ec3ccd95bedad49bad7e36baca8df09c315e5f4ad
+== control: planted endpoint 192.0.2.1 refused
+== control: planted endpoint 10.57.0.250 refused
+live read version=v1.14.9 digest=ec7ce6d29201e680814031eb22ff89a47e7c44072cdd589334b4b6dbea1b4fb3 kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,SecurityProfileConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig
+live read version=v1.14.9 digest=495b8b2295a1182086257fd0bdb421ead49959b23a84abe26b19ed56b34da5a6 kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,SecurityProfileConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig,KubeAggregatorCAConfig,KubeAdmissionControlConfig,KubeAuditPolicyConfig,KubeAuthenticationConfig,KubeAuthorizerConfig,KubeAuthorizerConfig,KubeEtcdEncryptionConfig,KubeServiceAccountConfig,KubeAPIServerConfig,KubeControllerManagerConfig,KubeSchedulerConfig,KubeProxyConfig,KubeFlannelCNIConfig,KubeCoreDNSConfig
+== control: dry run of the node's own configuration
+== dry-run control-unchanged accepted (exit 0)
+== control: dry run of an invalid configuration (must be refused)
+== dry-run control-invalid refused (exit 1): 10.57.0.3: error applying configuration: rpc error: code = InvalidArgument desc = 1 error occurred: 	* v1alpha1.Config: 1 error occurred: 	* unknown machine type "bogus" 
+== compile the node's configuration: build a, contract v1.14
+live case none ok kubernetes="v1.36.2"
+live case label ok kubernetes="v1.36.2"
+live case label-other ok kubernetes="v1.36.2"
+live case k8s-default ok kubernetes="v1.37.1"
+== compile the node's configuration: build b14, contract v1.14
+live case none ok kubernetes="v1.36.2"
+live case label ok kubernetes="v1.36.2"
+live case label-other ok kubernetes="v1.36.2"
+live case k8s-default ok kubernetes="refused: compile: refused (kubernetes): the Kubernetes version is outside the contract's supported window"
+live case kind-ContentLibraryConfig refused stage=compile rule=contract-decode message="a Talos v1.14 node cannot decode this configuration: unknown document kind ContentLibraryConfig at doc[14]"
+live case kind-CPUPartitionConfig refused stage=compile rule=contract-decode message="a Talos v1.14 node cannot decode this configuration: unknown document kind CPUPartitionConfig at doc[14]"
+live case kind-CPUScalingConfig refused stage=compile rule=contract-decode message="a Talos v1.14 node cannot decode this configuration: unknown document kind CPUScalingConfig at doc[14]"
+live case kind-DiskSMARTConfig refused stage=compile rule=contract-decode message="a Talos v1.14 node cannot decode this configuration: unknown document kind DiskSMARTConfig at doc[14]"
+live case kind-EtcdMemberConfig refused stage=compile rule=invalid message="2 errors occurred:\n\t* EtcdMemberConfig requires the EtcdCAConfig document to be present\n\t* the following document kinds are only allowed on control plane machines: [EtcdMemberConfig]\n\n"
+live case kind-InlineDataVolumeConfig refused stage=compile rule=contract-decode message="a Talos v1.14 node cannot decode this configuration: unknown document kind InlineDataVolumeConfig at doc[14]"
+live case kind-KubeAuthenticationWebhookConfig refused stage=compile rule=invalid message="1 error occurred:\n\t* the following document kinds are only allowed on control plane machines: [KubeAuthenticationWebhookConfig]\n\n"
+live case kind-NetworkLinkIngressConfig refused stage=compile rule=contract-decode message="a Talos v1.14 node cannot decode this configuration: unknown document kind NetworkLinkIngressConfig at doc[14]"
+live case kind-MacVLANConfig refused stage=compile rule=contract-decode message="a Talos v1.14 node cannot decode this configuration: unknown document kind MacVLANConfig at doc[14]"
+live case kind-SeccompProfileConfig refused stage=compile rule=contract-decode message="a Talos v1.14 node cannot decode this configuration: unknown document kind SeccompProfileConfig at doc[14]"
+live case kind-StaticEndpointsConfig refused stage=compile rule=contract-decode message="a Talos v1.14 node cannot decode this configuration: unknown document kind StaticEndpointsConfig at doc[14]"
+live case kind-StoragePoolConfig refused stage=compile rule=contract-decode message="a Talos v1.14 node cannot decode this configuration: unknown document kind StoragePoolConfig at doc[14]"
+live case kind-VirtualMachineConfig refused stage=compile rule=contract-decode message="a Talos v1.14 node cannot decode this configuration: unknown document kind VirtualMachineConfig at doc[14]"
+live case kind-VirtualMachineProfileConfig refused stage=compile rule=contract-decode message="a Talos v1.14 node cannot decode this configuration: unknown document kind VirtualMachineProfileConfig at doc[14]"
+live case kind-VXLANConfig refused stage=compile rule=contract-decode message="a Talos v1.14 node cannot decode this configuration: unknown document kind VXLANConfig at doc[14]"
+live case kind-WorkloadResourceConfig refused stage=compile rule=contract-decode message="a Talos v1.14 node cannot decode this configuration: unknown document kind WorkloadResourceConfig at doc[14]"
+live case field-KubePrismConfig.readinessCheck refused stage=compile rule=contract-decode message="a Talos v1.14 node cannot decode this configuration: unknown field in KubePrismConfig at doc[13]/readinessCheck"
+live case field-KubeFlannelCNIConfig.kubeNetworkPoliciesArgs refused stage=compile rule=invalid message="2 errors occurred:\n\t* KubeFlannelCNIConfig: flannel backend type must be specified\n\t* the following document kinds are only allowed on control plane machines: [KubeFlannelCNIConfig]\n\n"
+live case field-KubeCredentialProviderConfig.configFiles refused stage=compile rule=contract-decode message="a Talos v1.14 node cannot decode this configuration: unknown field in KubeCredentialProviderConfig at doc[14]/configFiles"
+live case field-FilesystemTrimConfig.minLength refused stage=compile rule=contract-decode message="a Talos v1.14 node cannot decode this configuration: unknown field in FilesystemTrimConfig at doc[5]/minLength"
+live case field-UserVolumeConfig.mount.owner refused stage=compile rule=contract-decode message="a Talos v1.14 node cannot decode this configuration: unknown field in UserVolumeConfig at doc[14]/mount/owner; unknown field in UserVolumeConfig at doc[14]/mount/group"
+live case field-ResolverConfig.hostDNS.logLevel refused stage=compile rule=contract-decode message="a Talos v1.14 node cannot decode this configuration: unknown field in ResolverConfig at doc[3]/hostDNS/logLevel"
+live case field-SecurityProfileConfig.ignoreCtrlAltDelete refused stage=compile rule=contract-decode message="a Talos v1.14 node cannot decode this configuration: unknown field in SecurityProfileConfig at doc[6]/ignoreCtrlAltDelete"
+live case field-SecurityProfileConfig.selinuxCategories refused stage=compile rule=contract-decode message="a Talos v1.14 node cannot decode this configuration: unknown field in SecurityProfileConfig at doc[6]/selinuxCategories"
+live case field-KmsgLogConfig.extraTags refused stage=compile rule=contract-decode message="a Talos v1.14 node cannot decode this configuration: unknown field in KmsgLogConfig at doc[14]/extraTags"
+live case field-KubeSpanConfig.filters.peerEndpoints refused stage=compile rule=contract-decode message="a Talos v1.14 node cannot decode this configuration: unknown field in KubeSpanConfig at doc[14]/filters/peerEndpoints"
+live case field-BondConfig.primary refused stage=compile rule=contract-decode message="a Talos v1.14 node cannot decode this configuration: unknown field in BondConfig at doc[14]/primary"
+live case field-EthernetConfig.flowControl refused stage=compile rule=contract-decode message="a Talos v1.14 node cannot decode this configuration: unknown field in EthernetConfig at doc[14]/flowControl"
+live case field-LinkConfig.addresses.scope refused stage=compile rule=contract-decode message="a Talos v1.14 node cannot decode this configuration: unknown field in LinkConfig at doc[14]/addresses/0/scope"
+live case field-v1alpha1.features.trustdCheckExtKeyUsage refused stage=compile rule=contract-decode message="a Talos v1.14 node cannot decode this configuration: unknown field in the machine configuration at doc[0]/machine/features/trustdCheckExtKeyUsage"
+live case field-UserVolumeConfig.mount.mode refused stage=compile rule=contract-decode message="a Talos v1.14 node cannot decode this configuration: unknown field in UserVolumeConfig at doc[14]/mount/mode"
+live case field-FilesystemTrimConfig.chunkSize refused stage=compile rule=contract-decode message="a Talos v1.14 node cannot decode this configuration: unknown field in FilesystemTrimConfig at doc[5]/chunkSize"
+live case field-KubeFlannelCNIConfig.healthzPort refused stage=compile rule=invalid message="2 errors occurred:\n\t* KubeFlannelCNIConfig: flannel backend type must be specified\n\t* the following document kinds are only allowed on control plane machines: [KubeFlannelCNIConfig]\n\n"
+live case value-UserVolumeConfig.volumeType-directory ok kubernetes="v1.36.2"
+live case value-UserVolumeConfig.volumeType-tmpfs ok kubernetes="v1.36.2"
+live case value-ExternalVolumeConfig.filesystemType-virtiofs ok kubernetes="v1.36.2"
+live case value-ExternalVolumeConfig.filesystemType-nfs-value-only refused stage=compile rule=invalid message="1 error occurred:\n\t* ExternalVolumeConfig/probe-ext: NFS mount spec is required\nvirtiofs mount spec is not allowed with NFS filesystem type\n\n"
+live case value-ExternalVolumeConfig.filesystemType-nfs refused stage=compile rule=contract-decode message="a Talos v1.14 node cannot decode this configuration: unknown field in ExternalVolumeConfig at doc[14]/mount/nfs"
+== compile the node's configuration: build b15, contract v1.15
+live case none ok kubernetes="v1.36.2"
+live case label ok kubernetes="v1.36.2"
+live case label-other ok kubernetes="v1.36.2"
+live case k8s-default ok kubernetes="v1.38.0"
+live case kind-ContentLibraryConfig ok kubernetes="v1.36.2"
+live case kind-CPUPartitionConfig ok kubernetes="v1.36.2"
+live case kind-CPUScalingConfig ok kubernetes="v1.36.2"
+live case kind-DiskSMARTConfig ok kubernetes="v1.36.2"
+live case kind-EtcdMemberConfig refused stage=compile rule=invalid message="2 errors occurred:\n\t* EtcdMemberConfig requires the EtcdCAConfig document to be present\n\t* the following document kinds are only allowed on control plane machines: [EtcdMemberConfig]\n\n"
+live case kind-InlineDataVolumeConfig ok kubernetes="v1.36.2"
+live case kind-KubeAuthenticationWebhookConfig refused stage=compile rule=invalid message="1 error occurred:\n\t* the following document kinds are only allowed on control plane machines: [KubeAuthenticationWebhookConfig]\n\n"
+live case kind-NetworkLinkIngressConfig ok kubernetes="v1.36.2"
+live case kind-MacVLANConfig ok kubernetes="v1.36.2"
+live case kind-SeccompProfileConfig ok kubernetes="v1.36.2"
+live case kind-StaticEndpointsConfig ok kubernetes="v1.36.2"
+live case kind-StoragePoolConfig ok kubernetes="v1.36.2"
+live case kind-VirtualMachineConfig ok kubernetes="v1.36.2"
+live case kind-VirtualMachineProfileConfig ok kubernetes="refused: compile: refused (kubernetes): the kubelet image cannot be shown"
+live case kind-VXLANConfig ok kubernetes="v1.36.2"
+live case kind-WorkloadResourceConfig ok kubernetes="v1.36.2"
+live case field-KubePrismConfig.readinessCheck ok kubernetes="v1.36.2"
+live case field-KubeFlannelCNIConfig.kubeNetworkPoliciesArgs refused stage=compile rule=invalid message="2 errors occurred:\n\t* KubeFlannelCNIConfig: flannel backend type must be specified\n\t* the following document kinds are only allowed on control plane machines: [KubeFlannelCNIConfig]\n\n"
+live case field-KubeCredentialProviderConfig.configFiles ok kubernetes="v1.36.2"
+live case field-FilesystemTrimConfig.minLength ok kubernetes="v1.36.2"
+live case field-UserVolumeConfig.mount.owner ok kubernetes="v1.36.2"
+live case field-ResolverConfig.hostDNS.logLevel ok kubernetes="v1.36.2"
+live case field-SecurityProfileConfig.ignoreCtrlAltDelete ok kubernetes="v1.36.2"
+live case field-SecurityProfileConfig.selinuxCategories ok kubernetes="v1.36.2"
+live case field-KmsgLogConfig.extraTags ok kubernetes="v1.36.2"
+live case field-KubeSpanConfig.filters.peerEndpoints ok kubernetes="v1.36.2"
+live case field-BondConfig.primary ok kubernetes="v1.36.2"
+live case field-EthernetConfig.flowControl ok kubernetes="v1.36.2"
+live case field-LinkConfig.addresses.scope ok kubernetes="v1.36.2"
+live case field-v1alpha1.features.trustdCheckExtKeyUsage ok kubernetes="v1.36.2"
+live case field-UserVolumeConfig.mount.mode ok kubernetes="v1.36.2"
+live case field-FilesystemTrimConfig.chunkSize ok kubernetes="v1.36.2"
+live case field-KubeFlannelCNIConfig.healthzPort refused stage=compile rule=invalid message="2 errors occurred:\n\t* KubeFlannelCNIConfig: flannel backend type must be specified\n\t* the following document kinds are only allowed on control plane machines: [KubeFlannelCNIConfig]\n\n"
+live case value-UserVolumeConfig.volumeType-directory ok kubernetes="v1.36.2"
+live case value-UserVolumeConfig.volumeType-tmpfs ok kubernetes="v1.36.2"
+live case value-ExternalVolumeConfig.filesystemType-virtiofs ok kubernetes="v1.36.2"
+live case value-ExternalVolumeConfig.filesystemType-nfs-value-only refused stage=compile rule=invalid message="1 error occurred:\n\t* ExternalVolumeConfig/probe-ext: NFS mount spec is required\nvirtiofs mount spec is not allowed with NFS filesystem type\n\n"
+live case value-ExternalVolumeConfig.filesystemType-nfs ok kubernetes="v1.36.2"
+== A's and B14's compile of the same input
+none: live content bytesEqual=true sameContent=true
+label: live content bytesEqual=false sameContent=true
+k8s-default: live content bytesEqual=true sameContent=true
+== apply A's label compile: the Applied configuration from before a library move
+== dry-run a-label accepted (exit 0)
+live apply class=accepted code=OK text="the node accepted the configuration in no-reboot mode"
+live observe version=v1.14.9 resourceVersion=2 same=true sameContent=true
+== the node's Applied configuration against B14's compile of the same input
+live observe version=v1.14.9 resourceVersion=2 same=false sameContent=true
+== apply the label compile of b14
+== dry-run b14-label accepted (exit 0)
+live apply class=accepted code=OK text="the node accepted the configuration in no-reboot mode"
+live observe version=v1.14.9 resourceVersion=3 same=true sameContent=true
+== drift read after 60 s
+live observe version=v1.14.9 resourceVersion=3 same=true sameContent=true
+== control: plant a change; the drift read must say same=false sameContent=false
+== dry-run b14-label-other accepted (exit 0)
+live apply class=accepted code=OK text="the node accepted the configuration in no-reboot mode"
+live observe version=v1.14.9 resourceVersion=4 same=false sameContent=false
+== dry runs of every compile
+live read version=v1.14.9 digest=80dbeb1a2417642194d66d9fa57de24fbfa936757d47bc5a6a27efea6c922fac kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,SecurityProfileConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig
+== dry-run b15-kind-CPUPartitionConfig refused (exit 1): 10.57.0.3: error applying configuration: rpc error: code = InvalidArgument desc = error decoding document v1alpha1/CPUPartitionConfig/ (line 94): "CPUPartitionConfig" "v1alpha1": not registered 
+== dry-run b15-kind-CPUScalingConfig refused (exit 1): 10.57.0.3: error applying configuration: rpc error: code = InvalidArgument desc = error decoding document v1alpha1/CPUScalingConfig/performance-cores (line 94): "CPUScalingConfig" "v1alpha1": not registered 
+== dry-run b15-kind-ContentLibraryConfig refused (exit 1): 10.57.0.3: error applying configuration: rpc error: code = InvalidArgument desc = error decoding document v1alpha1/ContentLibraryConfig/my-vm-images-1 (line 94): "ContentLibraryConfig" "v1alpha1": not registered 
+== dry-run b15-kind-DiskSMARTConfig refused (exit 1): 10.57.0.3: error applying configuration: rpc error: code = InvalidArgument desc = error decoding document v1alpha1/DiskSMARTConfig/ (line 94): "DiskSMARTConfig" "v1alpha1": not registered 
+== dry-run b15-kind-InlineDataVolumeConfig refused (exit 1): 10.57.0.3: error applying configuration: rpc error: code = InvalidArgument desc = error decoding document v1alpha1/InlineDataVolumeConfig/app-config (line 94): "InlineDataVolumeConfig" "v1alpha1": not registered 
+== dry-run b15-kind-MacVLANConfig refused (exit 1): 10.57.0.3: error applying configuration: rpc error: code = InvalidArgument desc = error decoding document v1alpha1/MacVLANConfig/eth0.macvlan (line 94): "MacVLANConfig" "v1alpha1": not registered 
+== dry-run b15-kind-NetworkLinkIngressConfig refused (exit 1): 10.57.0.3: error applying configuration: rpc error: code = InvalidArgument desc = error decoding document v1alpha1/NetworkLinkIngressConfig/eth0 (line 94): "NetworkLinkIngressConfig" "v1alpha1": not registered 
+== dry-run b15-kind-SeccompProfileConfig refused (exit 1): 10.57.0.3: error applying configuration: rpc error: code = InvalidArgument desc = error decoding document v1alpha1/SeccompProfileConfig/no-ns.json (line 94): "SeccompProfileConfig" "v1alpha1": not registered 
+== dry-run b15-kind-StaticEndpointsConfig refused (exit 1): 10.57.0.3: error applying configuration: rpc error: code = InvalidArgument desc = error decoding document v1alpha1/StaticEndpointsConfig/ (line 94): "StaticEndpointsConfig" "v1alpha1": not registered 
+== dry-run b15-kind-StoragePoolConfig refused (exit 1): 10.57.0.3: error applying configuration: rpc error: code = InvalidArgument desc = error decoding document v1alpha1/StoragePoolConfig/vm-images (line 94): "StoragePoolConfig" "v1alpha1": not registered 
+== dry-run b15-kind-VXLANConfig refused (exit 1): 10.57.0.3: error applying configuration: rpc error: code = InvalidArgument desc = error decoding document v1alpha1/VXLANConfig/vxlan900 (line 94): "VXLANConfig" "v1alpha1": not registered 
+== dry-run b15-kind-VirtualMachineConfig refused (exit 1): 10.57.0.3: error applying configuration: rpc error: code = InvalidArgument desc = error decoding document v1alpha1/VirtualMachineConfig/vm2 (line 94): "VirtualMachineConfig" "v1alpha1": not registered 
+== dry-run b15-kind-VirtualMachineProfileConfig refused (exit 1): 10.57.0.3: error applying configuration: rpc error: code = InvalidArgument desc = error decoding document <long>-a-compat (line 94): "VirtualMachineProfileConfig" "v1alpha1": not registered 
+== dry-run b15-kind-WorkloadResourceConfig refused (exit 1): 10.57.0.3: error applying configuration: rpc error: code = InvalidArgument desc = error decoding document v1alpha1/WorkloadResourceConfig/ (line 94): "WorkloadResourceConfig" "v1alpha1": not registered 
+== dry-run b15-field-BondConfig.primary refused (exit 1): 10.57.0.3: error applying configuration: rpc error: code = InvalidArgument desc = error decoding document v1alpha1/BondConfig/bond0 (line 94): unknown keys found during decoding: 
+== dry-run b15-field-EthernetConfig.flowControl refused (exit 1): 10.57.0.3: error applying configuration: rpc error: code = InvalidArgument desc = error decoding document v1alpha1/EthernetConfig/eth0 (line 94): unknown keys found during decoding: 
+== dry-run b15-field-FilesystemTrimConfig.chunkSize refused (exit 1): 10.57.0.3: error applying configuration: rpc error: code = InvalidArgument desc = error decoding document v1alpha1/FilesystemTrimConfig/ (line 39): unknown keys found during decoding: 
+== dry-run b15-field-FilesystemTrimConfig.minLength refused (exit 1): 10.57.0.3: error applying configuration: rpc error: code = InvalidArgument desc = error decoding document v1alpha1/FilesystemTrimConfig/ (line 39): unknown keys found during decoding: 
+== dry-run b15-field-KmsgLogConfig.extraTags refused (exit 1): 10.57.0.3: error applying configuration: rpc error: code = InvalidArgument desc = error decoding document v1alpha1/KmsgLogConfig/probe (line 94): unknown keys found during decoding: 
+== dry-run b15-field-KubeCredentialProviderConfig.configFiles refused (exit 1): 10.57.0.3: error applying configuration: rpc error: code = InvalidArgument desc = error decoding document v1alpha1/KubeCredentialProviderConfig/ (line 94): unknown keys found during decoding: 
+== dry-run b15-field-KubePrismConfig.readinessCheck refused (exit 1): 10.57.0.3: error applying configuration: rpc error: code = InvalidArgument desc = error decoding document v1alpha1/KubePrismConfig/ (line 90): unknown keys found during decoding: 
+== dry-run b15-field-KubeSpanConfig.filters.peerEndpoints refused (exit 1): 10.57.0.3: error applying configuration: rpc error: code = InvalidArgument desc = error decoding document v1alpha1/KubeSpanConfig/ (line 94): unknown keys found during decoding: 
+== dry-run b15-field-LinkConfig.addresses.scope refused (exit 1): 10.57.0.3: error applying configuration: rpc error: code = InvalidArgument desc = error decoding document v1alpha1/LinkConfig/eth9 (line 94): unknown keys found during decoding: 
+== dry-run b15-field-ResolverConfig.hostDNS.logLevel refused (exit 1): 10.57.0.3: error applying configuration: rpc error: code = InvalidArgument desc = error decoding document v1alpha1/ResolverConfig/ (line 27): unknown keys found during decoding: 
+== dry-run b15-field-SecurityProfileConfig.ignoreCtrlAltDelete refused (exit 1): 10.57.0.3: error applying configuration: rpc error: code = InvalidArgument desc = error decoding document v1alpha1/SecurityProfileConfig/ (line 43): unknown keys found during decoding: 
+== dry-run b15-field-SecurityProfileConfig.selinuxCategories refused (exit 1): 10.57.0.3: error applying configuration: rpc error: code = InvalidArgument desc = error decoding document v1alpha1/SecurityProfileConfig/ (line 43): unknown keys found during decoding: 
+== dry-run b15-field-UserVolumeConfig.mount.mode refused (exit 1): 10.57.0.3: error applying configuration: rpc error: code = InvalidArgument desc = error decoding document v1alpha1/UserVolumeConfig/probe-mode (line 94): unknown keys found during decoding: 
+== dry-run b15-field-UserVolumeConfig.mount.owner refused (exit 1): 10.57.0.3: error applying configuration: rpc error: code = InvalidArgument desc = error decoding document v1alpha1/UserVolumeConfig/probe-data (line 94): unknown keys found during decoding: 
+== dry-run b15-field-v1alpha1.features.trustdCheckExtKeyUsage refused (exit 1): 10.57.0.3: error applying configuration: rpc error: code = InvalidArgument desc = error decoding document /v1alpha1/ (line 1): unknown keys found during decoding: 
+== dry-run b15-value-ExternalVolumeConfig.filesystemType-nfs refused (exit 1): 10.57.0.3: error applying configuration: rpc error: code = InvalidArgument desc = error decoding document v1alpha1/ExternalVolumeConfig/probe-nfs (line 94): error decoding ExternalVolumeConfig to *block.ExternalVolumeConfigV1Alpha1: yaml: construct errors: line 97: nfs does not belong to FilesystemType values 
+== dry-run b15-value-ExternalVolumeConfig.filesystemType-virtiofs accepted (exit 0)
+== dry-run b15-value-UserVolumeConfig.volumeType-directory accepted (exit 0)
+== dry-run b15-value-UserVolumeConfig.volumeType-tmpfs refused (exit 1): 10.57.0.3: error applying configuration: rpc error: code = InvalidArgument desc = 1 error occurred: 	* UserVolumeConfig/probe-tmp: unsupported volume type "tmpfs" 
+== dry-run b15-k8s-default accepted (exit 0)
+== dry-run b14-value-ExternalVolumeConfig.filesystemType-virtiofs accepted (exit 0)
+== dry-run b14-value-UserVolumeConfig.volumeType-directory accepted (exit 0)
+== dry-run b14-value-UserVolumeConfig.volumeType-tmpfs refused (exit 1): 10.57.0.3: error applying configuration: rpc error: code = InvalidArgument desc = 1 error occurred: 	* UserVolumeConfig/probe-tmp: unsupported volume type "tmpfs" 
+== dry-run b14-k8s-default accepted (exit 0)
+== the node is unchanged by the dry runs
+live observe version=v1.14.9 resourceVersion=4 same=true sameContent=true
+== the signer, with this cluster's key
+live signer kind=machine-config extracted secretsSetMissing=[]
+live signer kind=machine-config try accepted by the node
+live signer kind=machine-config control: another cluster ID refused as cluster mismatch=true
+live signer kind=talosconfig extracted secretsSetMissing=[]
+live signer kind=talosconfig try accepted by the node
+live signer kind=talosconfig control: another cluster ID refused as cluster mismatch=true
+== destroy bw-w252-t114
+== destroyed bw-w252-t114; nothing carries its name
+== volumes present after l14 and not before it: 0
+== scenario l15: cluster bw-w252-t115, talosctl v1.15.0, image ghcr.io/siderolabs/talos:v1.15.0@sha256:07e884678628418eb209d0345b7163bc71613cfc174ee3efd0fa36ba3608373d
+ghcr.io/siderolabs/talos:v1.15.0@sha256:07e884678628418eb209d0345b7163bc71613cfc174ee3efd0fa36ba3608373d
+== image ghcr.io/siderolabs/talos:v1.15.0@sha256:07e884678628418eb209d0345b7163bc71613cfc174ee3efd0fa36ba3608373d
+== control: planted endpoint 192.0.2.1 refused
+== control: planted endpoint 10.57.0.250 refused
+live read version=v1.15.0 digest=b46f4a9d262412976636ea608a590d0836ce16260869597eedfc859282100e5e kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,DiskSMARTConfig,SecurityProfileConfig,WorkloadResourceConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig
+live read version=v1.15.0 digest=3e619b7c658e4fa520616d84872006edee009b91072f4771e340ac4a86b77daf kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,DiskSMARTConfig,SecurityProfileConfig,WorkloadResourceConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig,KubeAggregatorCAConfig,KubeAdmissionControlConfig,KubeAuditPolicyConfig,KubeAuthenticationConfig,KubeAuthorizerConfig,KubeAuthorizerConfig,KubeEtcdEncryptionConfig,KubeServiceAccountConfig,KubeAPIServerConfig,KubeControllerManagerConfig,KubeSchedulerConfig,KubeProxyConfig,KubeFlannelCNIConfig,KubeCoreDNSConfig,EtcdCAConfig,EtcdMemberConfig
+== control: dry run of the node's own configuration
+== dry-run control-unchanged accepted (exit 0)
+== control: dry run of an invalid configuration (must be refused)
+== dry-run control-invalid refused (exit 1): 10.57.0.3: error applying configuration: rpc error: code = InvalidArgument desc = 1 error occurred: 	* v1alpha1.Config: 1 error occurred: 	* unknown machine type "bogus" 
+== compile the node's configuration: build b15, contract v1.15
+live case none ok kubernetes="v1.36.2"
+live case label ok kubernetes="v1.36.2"
+live case label-other ok kubernetes="v1.36.2"
+live case k8s-default ok kubernetes="v1.38.0"
+live case kind-ContentLibraryConfig ok kubernetes="v1.36.2"
+live case kind-CPUPartitionConfig ok kubernetes="v1.36.2"
+live case kind-CPUScalingConfig ok kubernetes="v1.36.2"
+live case kind-DiskSMARTConfig ok kubernetes="v1.36.2"
+live case kind-EtcdMemberConfig refused stage=compile rule=invalid message="2 errors occurred:\n\t* EtcdMemberConfig requires the EtcdCAConfig document to be present\n\t* the following document kinds are only allowed on control plane machines: [EtcdMemberConfig]\n\n"
+live case kind-InlineDataVolumeConfig ok kubernetes="v1.36.2"
+live case kind-KubeAuthenticationWebhookConfig refused stage=compile rule=invalid message="1 error occurred:\n\t* the following document kinds are only allowed on control plane machines: [KubeAuthenticationWebhookConfig]\n\n"
+live case kind-NetworkLinkIngressConfig ok kubernetes="v1.36.2"
+live case kind-MacVLANConfig ok kubernetes="v1.36.2"
+live case kind-SeccompProfileConfig ok kubernetes="v1.36.2"
+live case kind-StaticEndpointsConfig ok kubernetes="v1.36.2"
+live case kind-StoragePoolConfig ok kubernetes="v1.36.2"
+live case kind-VirtualMachineConfig ok kubernetes="v1.36.2"
+live case kind-VirtualMachineProfileConfig ok kubernetes="refused: compile: refused (kubernetes): the kubelet image cannot be shown"
+live case kind-VXLANConfig ok kubernetes="v1.36.2"
+live case kind-WorkloadResourceConfig ok kubernetes="v1.36.2"
+live case field-KubePrismConfig.readinessCheck ok kubernetes="v1.36.2"
+live case field-KubeFlannelCNIConfig.kubeNetworkPoliciesArgs refused stage=compile rule=invalid message="2 errors occurred:\n\t* KubeFlannelCNIConfig: flannel backend type must be specified\n\t* the following document kinds are only allowed on control plane machines: [KubeFlannelCNIConfig]\n\n"
+live case field-KubeCredentialProviderConfig.configFiles ok kubernetes="v1.36.2"
+live case field-FilesystemTrimConfig.minLength ok kubernetes="v1.36.2"
+live case field-UserVolumeConfig.mount.owner ok kubernetes="v1.36.2"
+live case field-ResolverConfig.hostDNS.logLevel ok kubernetes="v1.36.2"
+live case field-SecurityProfileConfig.ignoreCtrlAltDelete ok kubernetes="v1.36.2"
+live case field-SecurityProfileConfig.selinuxCategories ok kubernetes="v1.36.2"
+live case field-KmsgLogConfig.extraTags ok kubernetes="v1.36.2"
+live case field-KubeSpanConfig.filters.peerEndpoints ok kubernetes="v1.36.2"
+live case field-BondConfig.primary ok kubernetes="v1.36.2"
+live case field-EthernetConfig.flowControl ok kubernetes="v1.36.2"
+live case field-LinkConfig.addresses.scope ok kubernetes="v1.36.2"
+live case field-v1alpha1.features.trustdCheckExtKeyUsage ok kubernetes="v1.36.2"
+live case field-UserVolumeConfig.mount.mode ok kubernetes="v1.36.2"
+live case field-FilesystemTrimConfig.chunkSize ok kubernetes="v1.36.2"
+live case field-KubeFlannelCNIConfig.healthzPort refused stage=compile rule=invalid message="2 errors occurred:\n\t* KubeFlannelCNIConfig: flannel backend type must be specified\n\t* the following document kinds are only allowed on control plane machines: [KubeFlannelCNIConfig]\n\n"
+live case value-UserVolumeConfig.volumeType-directory ok kubernetes="v1.36.2"
+live case value-UserVolumeConfig.volumeType-tmpfs ok kubernetes="v1.36.2"
+live case value-ExternalVolumeConfig.filesystemType-virtiofs ok kubernetes="v1.36.2"
+live case value-ExternalVolumeConfig.filesystemType-nfs-value-only refused stage=compile rule=invalid message="1 error occurred:\n\t* ExternalVolumeConfig/probe-ext: NFS mount spec is required\nvirtiofs mount spec is not allowed with NFS filesystem type\n\n"
+live case value-ExternalVolumeConfig.filesystemType-nfs ok kubernetes="v1.36.2"
+== compile the node's configuration: build b14, contract v1.14
+live case none refused stage=compile rule=contract-decode message="a Talos v1.14 node cannot decode this configuration: unknown field in the machine configuration at doc[0]/machine/features/trustdCheckExtKeyUsage; unknown document kind DiskSMARTConfig at doc[6]; unknown document kind WorkloadResourceConfig at doc[8]; unknown field in KubePrismConfig at doc[15]/readinessCheck"
+live case label refused stage=compile rule=contract-decode message="a Talos v1.14 node cannot decode this configuration: unknown field in the machine configuration at doc[0]/machine/features/trustdCheckExtKeyUsage; unknown document kind DiskSMARTConfig at doc[6]; unknown document kind WorkloadResourceConfig at doc[8]; unknown field in KubePrismConfig at doc[15]/readinessCheck"
+live case label-other refused stage=compile rule=contract-decode message="a Talos v1.14 node cannot decode this configuration: unknown field in the machine configuration at doc[0]/machine/features/trustdCheckExtKeyUsage; unknown document kind DiskSMARTConfig at doc[6]; unknown document kind WorkloadResourceConfig at doc[8]; unknown field in KubePrismConfig at doc[15]/readinessCheck"
+live case k8s-default refused stage=compile rule=contract-decode message="a Talos v1.14 node cannot decode this configuration: unknown field in the machine configuration at doc[0]/machine/features/trustdCheckExtKeyUsage; unknown document kind DiskSMARTConfig at doc[6]; unknown document kind WorkloadResourceConfig at doc[8]; unknown field in KubePrismConfig at doc[14]/readinessCheck"
+== apply the label compile of b15
+== dry-run b15-label accepted (exit 0)
+live apply class=accepted code=OK text="the node accepted the configuration in no-reboot mode"
+live observe version=v1.15.0 resourceVersion=2 same=true sameContent=true
+== drift read after 60 s
+live observe version=v1.15.0 resourceVersion=2 same=true sameContent=true
+== control: plant a change; the drift read must say same=false sameContent=false
+== dry-run b15-label-other accepted (exit 0)
+live apply class=accepted code=OK text="the node accepted the configuration in no-reboot mode"
+live observe version=v1.15.0 resourceVersion=3 same=false sameContent=false
+== dry runs of every compile
+live read version=v1.15.0 digest=7b2b8f047fac08e5dec6f890fc8d039f4b9fb56dab6a58ddb3ee0cd7b22d2249 kinds=v1alpha1,DiscoveryServiceConfig,DiscoveryIdentityConfig,ResolverConfig,VolumeConfig,FilesystemTrimConfig,DiskSMARTConfig,SecurityProfileConfig,WorkloadResourceConfig,HostnameConfig,KubeClusterConfig,KubeNodeConfig,KubeletConfig,KubeNetworkConfig,KubeAPIServerCAConfig,KubePrismConfig
+== dry-run b15-kind-CPUPartitionConfig accepted (exit 0)
+== dry-run b15-kind-CPUScalingConfig accepted (exit 0)
+== dry-run b15-kind-ContentLibraryConfig accepted (exit 0)
+== dry-run b15-kind-DiskSMARTConfig accepted (exit 0)
+== dry-run b15-kind-InlineDataVolumeConfig accepted (exit 0)
+== dry-run b15-kind-MacVLANConfig accepted (exit 0)
+== dry-run b15-kind-NetworkLinkIngressConfig accepted (exit 0)
+== dry-run b15-kind-SeccompProfileConfig accepted (exit 0)
+== dry-run b15-kind-StaticEndpointsConfig accepted (exit 0)
+== dry-run b15-kind-StoragePoolConfig accepted (exit 0)
+== dry-run b15-kind-VXLANConfig accepted (exit 0)
+== dry-run b15-kind-VirtualMachineConfig accepted (exit 0)
+== dry-run b15-kind-VirtualMachineProfileConfig accepted (exit 0)
+== dry-run b15-kind-WorkloadResourceConfig accepted (exit 0)
+== dry-run b15-field-BondConfig.primary accepted (exit 0)
+== dry-run b15-field-EthernetConfig.flowControl accepted (exit 0)
+== dry-run b15-field-FilesystemTrimConfig.chunkSize accepted (exit 0)
+== dry-run b15-field-FilesystemTrimConfig.minLength accepted (exit 0)
+== dry-run b15-field-KmsgLogConfig.extraTags accepted (exit 0)
+== dry-run b15-field-KubeCredentialProviderConfig.configFiles accepted (exit 0)
+== dry-run b15-field-KubePrismConfig.readinessCheck accepted (exit 0)
+== dry-run b15-field-KubeSpanConfig.filters.peerEndpoints accepted (exit 0)
+== dry-run b15-field-LinkConfig.addresses.scope accepted (exit 0)
+== dry-run b15-field-ResolverConfig.hostDNS.logLevel accepted (exit 0)
+== dry-run b15-field-SecurityProfileConfig.ignoreCtrlAltDelete accepted (exit 0)
+== dry-run b15-field-SecurityProfileConfig.selinuxCategories accepted (exit 0)
+== dry-run b15-field-UserVolumeConfig.mount.mode accepted (exit 0)
+== dry-run b15-field-UserVolumeConfig.mount.owner accepted (exit 0)
+== dry-run b15-field-v1alpha1.features.trustdCheckExtKeyUsage accepted (exit 0)
+== dry-run b15-value-ExternalVolumeConfig.filesystemType-nfs accepted (exit 0)
+== dry-run b15-value-ExternalVolumeConfig.filesystemType-virtiofs accepted (exit 0)
+== dry-run b15-value-UserVolumeConfig.volumeType-directory accepted (exit 0)
+== dry-run b15-value-UserVolumeConfig.volumeType-tmpfs accepted (exit 0)
+== dry-run b15-k8s-default accepted (exit 0)
+== the node is unchanged by the dry runs
+live observe version=v1.15.0 resourceVersion=3 same=true sameContent=true
+== the signer, with this cluster's key
+live signer kind=machine-config extracted secretsSetMissing=[]
+live signer kind=machine-config try accepted by the node
+live signer kind=machine-config control: another cluster ID refused as cluster mismatch=true
+live signer kind=talosconfig extracted secretsSetMissing=[]
+live signer kind=talosconfig try accepted by the node
+live signer kind=talosconfig control: another cluster ID refused as cluster mismatch=true
+== destroy bw-w252-t115
+== destroyed bw-w252-t115; nothing carries its name
+== removed image this run pulled: ghcr.io/siderolabs/talos:v1.15.0@sha256:07e884678628418eb209d0345b7163bc71613cfc174ee3efd0fa36ba3608373d
+== volumes present after l15 and not before it: 0
+== operator talosconfig and kubeconfig unchanged (hashes or absence equal)
+== end rc=0
