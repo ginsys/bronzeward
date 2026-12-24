@@ -80,7 +80,7 @@ the `Cluster` yourself.
 | `secretStore.signer` | `true` | Use the signer identity |
 | `secretStore.presence` | `true` | Use the presence identity |
 | `secretStore.report` | `false` | Use the orphan report's identity |
-| `secretStore.tlsSecret` | required when `in-cluster` | OpenBao's certificate. OpenBao keeps the Secret it was created with, so renew inside that Secret: another name changes only the callers' side (what Bronzeward trusts and, with `setup: job`, the Secret the setup Job mounts), not what OpenBao serves, so their connection fails when they trust no authority of that certificate |
+| `secretStore.tlsSecret` | required when `in-cluster` | OpenBao's certificate. OpenBao keeps the Secret it was created with, so renew inside that Secret: another name changes only the callers' side (what Bronzeward trusts and, with `setup: job`, the Secret a newly created setup Job mounts), not what OpenBao serves, so their connection fails when they trust no authority of that certificate |
 | `secretStore.storage.size` | `10Gi` | `in-cluster` only, at creation |
 | `secretStore.storage.class` | cluster default | `in-cluster` only, at creation |
 | `secretStore.seal.type` | `shamir` | `in-cluster` only, at creation: `shamir` (you unlock) or `static` (a key in a Secret). The other seals are [ginsys/bronzeward#1613](https://github.com/ginsys/bronzeward/issues/1613) |

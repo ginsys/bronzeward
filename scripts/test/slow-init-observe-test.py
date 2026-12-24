@@ -38,30 +38,46 @@ for nothing in ([], None, ""):
     try:
         observe.seen(nothing, "a read with no result")
     except SystemExit as e:
-        assert "no observation: a read with no result" in str(e), e
+        assert e.code == 2, e.code  # never 1, which the hold reads as "not yet"
     else:
         raise AssertionError(f"{nothing!r} passed")
 
-# One declaration is one write: a second exec on the same pod is somebody else's.
-def request(second, resource, name, sub=""):
+def request(second, resource, name, sub="", namespace="bronzeward"):
     return {
         "auditID": f"{second}",
         "requestReceivedTimestamp": f"2026-12-24T12:00:{second:02d}Z",
         "verb": "create",
         "user": {"username": "admin"},
-        "objectRef": {"namespace": "bronzeward", "resource": resource, "subresource": sub, "name": name},
+        "objectRef": {"namespace": namespace, "resource": resource, "subresource": sub, "name": name},
     }
 
 
-with tempfile.TemporaryDirectory() as tmp:
-    log, declared = pathlib.Path(tmp, "audit.log"), pathlib.Path(tmp, "declared.jsonl")
-    requests = [request(0, "configmaps", "from"), request(10, "pods", "bao", "exec"), request(11, "pods", "bao", "exec"), request(20, "configmaps", "to")]
-    log.write_text("".join(json.dumps(r) + "\n" for r in requests))
-    start = observe.stamp(requests[1])
-    declared.write_text(json.dumps({"ns": "bronzeward", "resource": "pods", "subresource": "exec", "name": "bao", "start": start, "end": start + 1}) + "\n")
-    out = io.StringIO()
-    with contextlib.redirect_stdout(out):
-        status = observe.audit(declared, "from", "to", [log])
-    assert status == 1 and out.getvalue().count("\nUNDECLARED") == 1, out.getvalue()
+def audit(requests, declarations):
+    with tempfile.TemporaryDirectory() as tmp:
+        log, declared = pathlib.Path(tmp, "audit.log"), pathlib.Path(tmp, "declared.jsonl")
+        log.write_text("".join(json.dumps(r) + "\n" for r in requests))
+        start = observe.stamp(request(10, "pods", "bao"))
+        declared.write_text("".join(json.dumps({"ns": "bronzeward", "resource": r, "subresource": s, "name": n, "start": start, "end": start + 1}) + "\n" for r, s, n in declarations))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            status = observe.audit(declared, "from", "to", [log])
+    return status, out.getvalue()
+
+
+opening, closing = request(0, "configmaps", "from", namespace="default"), request(20, "configmaps", "to", namespace="default")
+exec_ = ("pods", "exec", "bao")
+assert audit([opening, request(10, "pods", "bao", "exec"), closing], [exec_])[0] == 0
+
+# One declaration is one write: a second exec on the same pod is somebody else's.
+status, out = audit([opening, request(10, "pods", "bao", "exec"), request(11, "pods", "bao", "exec"), closing], [exec_])
+assert status == 1 and out.count("\nUNDECLARED") == 1, out
+
+# A declared write that the log does not hold means the log is not complete.
+status, out = audit([opening, closing], [exec_])
+assert status == 1 and "\nMISSING" in out, out
+
+# Only a marker's own create is left out, not another object of its name.
+status, out = audit([opening, request(10, "secrets", "to"), closing], [])
+assert status == 1 and out.count("\nUNDECLARED") == 1, out
 
 print("ok - slow-init observe")
