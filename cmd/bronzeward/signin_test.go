@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -92,6 +93,8 @@ func TestServePodSignInWaitsForTheUnseal(t *testing.T) {
 	proxy := b.Proxy(t)
 	proxy.Seal(true)
 	block, podToken := podAuthBlock(t, a)
+	// The executor's role does not exist yet, so its sign-in comes after the others'.
+	block = strings.Replace(block, "executor: executor\n", "executor: late\n", 1)
 	logged := captureLog(t)
 	out, stop, ended := startServe(t, withHealth(t, podServeConfig(t, dsn, proxy.Addr, block)))
 	over := false // serve's one result has been received
@@ -102,12 +105,12 @@ func TestServePodSignInWaitsForTheUnseal(t *testing.T) {
 		}
 	}()
 
-	all := func(outcome string) {
+	all := func(outcome string, but ...string) {
 		t.Helper()
 		for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(50 * time.Millisecond) {
 			missing := ""
 			for _, identity := range serverIdentities {
-				if !signInLine(logged.String(), identity, outcome) {
+				if !slices.Contains(but, identity) && !signInLine(logged.String(), identity, outcome) {
 					missing = identity
 				}
 			}
@@ -152,12 +155,16 @@ func TestServePodSignInWaitsForTheUnseal(t *testing.T) {
 	want(t, health+"/readyz", http.StatusServiceUnavailable)
 
 	proxy.Seal(false)
+	all("status=200 class=signed-in", "executor")
+	want(t, health+"/readyz", http.StatusServiceUnavailable) // every identity but one
+	a.Role("late", "1h", identityPolicies["executor"])
 	all("status=200 class=signed-in")
 	want(t, health+"/readyz", http.StatusNoContent)
+	signIns := proxy.Count("/v1/auth/" + a.Mount + "/login")
 	proxy.Seal(true)
 	want(t, health+"/readyz", http.StatusNoContent)
-	if n := proxy.Count("/v1/auth/" + a.Mount + "/login"); n != len(serverIdentities) {
-		t.Errorf("%d sign-ins, want one for each of %d identities and none for the orphan report", n, len(serverIdentities))
+	if n := proxy.Count("/v1/auth/" + a.Mount + "/login"); n != signIns {
+		t.Errorf("%d sign-ins after every identity had signed in, then %d", signIns, n)
 	}
 	// Pod sign-in neither looks a token up nor renews it (compilation.md §1.1.1).
 	if n := proxy.Count("/v1/auth/token/"); n != 0 || strings.Contains(logged.String(), "openbao token:") {

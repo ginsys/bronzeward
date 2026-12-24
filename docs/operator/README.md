@@ -56,7 +56,8 @@ stops or restarts in the middle of an apply leaves it for a running server, or i
 take over. That server waits until the stopped one's registration has expired, one
 `ingestion.lease` after its last renewal (after its registration, where it never renewed), and then
 one more lease counted from when it first sees it expired. Both are the stopped server's lease. A
-replacement started hours later still waits that second one after it starts. You run,
+replacement started hours later still waits that second one after it starts. A recovery start
+registers nothing, so what it left is taken over with no wait. You run,
 secure and back up PostgreSQL, OpenBao and the store holding Bronzeward's provider tokens yourself
 (design §7.7, "Operator responsibilities").
 
@@ -281,7 +282,8 @@ With `health: {listen: ":8082"}`, `serve` also listens there and prints a second
 | `/readyz` | the database answers within 2 seconds with a schema this binary serves and, with pod sign-in, each identity has signed in once | `503` |
 
 Every other path is `404`, and the API listener has no `/readyz`. A recovery start is ready before its
-entry. Readiness says nothing about your identity provider, a Talos node or whether an apply is moving.
+entry. Once `serve` is told to stop, `/readyz` answers `503` while the requests in flight end. Readiness
+says nothing about your identity provider, a Talos node or whether an apply is moving.
 
 ## Identities and roles
 

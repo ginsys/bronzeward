@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -49,7 +50,7 @@ type SignIn struct {
 	mu       sync.Mutex
 	tok      Token
 	flight   *flight // the sign-in under way, shared by every caller that needs it
-	signedIn bool
+	signedIn atomic.Bool
 	last     outcome
 	// failure is the last sign-in that failed and failedAt when it did.
 	failure  error
@@ -89,12 +90,9 @@ func NewSignIn(cfg SignInConfig) (*SignIn, error) {
 	return &SignIn{cfg: cfg, c: c}, nil
 }
 
-// SignedIn reports whether any sign-in has succeeded.
-func (s *SignIn) SignedIn() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.signedIn
-}
+// SignedIn reports whether any sign-in has succeeded. It takes no lock: the lock is held across a
+// log write, and the readiness probe asking has a deadline.
+func (s *SignIn) SignedIn() bool { return s.signedIn.Load() }
 
 // Await signs in, again every interval, until one sign-in has succeeded or ctx ends.
 func (s *SignIn) Await(ctx context.Context, every time.Duration) error {
@@ -161,7 +159,8 @@ func (s *SignIn) run(ctx context.Context, f *flight) {
 	o := outcome{status, "signed-in"}
 	switch {
 	case err == nil:
-		s.tok, s.signedIn = tok, true
+		s.tok = tok
+		s.signedIn.Store(true)
 	case errors.Is(err, ErrDenied):
 		o.class = "denied"
 	default:

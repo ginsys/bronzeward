@@ -3,6 +3,8 @@ package main
 // The probes' listener as serve starts it (persistence-api.md §9.5).
 
 import (
+	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -117,8 +119,59 @@ func TestServeHealth(t *testing.T) {
 	allow("true")
 	want(t, health+"/readyz", http.StatusNoContent)
 
+	// A query the database holds is given up within the bound, and liveness does not wait for it.
+	tx, err := db.BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.Exec(`LOCK TABLE schema_floor IN ACCESS EXCLUSIVE MODE`); err != nil {
+		t.Fatal(err)
+	}
+	if got := answers(http.MethodGet, health+"/readyz"); got != http.StatusServiceUnavailable {
+		t.Errorf("/readyz while the database holds its query: %d", got)
+	}
+	want(t, health+"/livez", http.StatusNoContent)
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	want(t, health+"/readyz", http.StatusNoContent)
+
 	// A later release's update raises the floor above this binary (§11 rule 9).
 	mustDB(t, db, `INSERT INTO schema_floor (floor) VALUES (1000) ON CONFLICT (singleton) DO UPDATE SET floor = excluded.floor`)
+	want(t, health+"/readyz", http.StatusServiceUnavailable)
+	want(t, health+"/livez", http.StatusNoContent)
+}
+
+// From the signal on, while the API server still drains, the server is alive and not ready.
+func TestServeHealthWhileStopping(t *testing.T) {
+	_, dsn, _, _, _ := sweepFixtureDSN(t)
+	out, stop, ended := startServe(t, withHealth(t, configFile(t, dsn)))
+	defer func() {
+		stop()
+		<-ended
+	}()
+	var api string
+	select {
+	case api = <-out.addr:
+	case err := <-ended:
+		t.Fatalf("serve ended: %v", err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("serve reported no address")
+	}
+	health := healthBase(t, out)
+	want(t, health+"/readyz", http.StatusNoContent)
+	// A request whose head has not ended holds the API server's shutdown open.
+	conn, err := net.Dial("tcp", api)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if _, err := io.WriteString(conn, "GET /livez HTTP/1.1\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	want(t, "http://"+api+"/livez", http.StatusNoContent) // accepted after it, so it is accepted too
+	stop()
 	want(t, health+"/readyz", http.StatusServiceUnavailable)
 	want(t, health+"/livez", http.StatusNoContent)
 }

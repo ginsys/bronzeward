@@ -29,13 +29,15 @@ type heldOperation struct {
 const takeoverKey = "takeover "
 
 // executorState is what the loop keeps between passes: the lapsed owners it has seen, by owner,
-// with how often this process's own registration had lapsed by then, the retry times of what failed
-// short of a refusal, and the plans a refusal ended.
+// whether the last read left one of them still to be waited out, with how often this process's own
+// registration had lapsed by then, the retry times of what failed short of a refusal, and the plans
+// a refusal ended.
 type executorState struct {
-	seen   map[string]sighting
-	lapses int64
-	retry  map[string]time.Time
-	ended  map[string]bool
+	seen    map[string]sighting
+	waiting bool
+	lapses  int64
+	retry   map[string]time.Time
+	ended   map[string]bool
 }
 
 // startExecutor registers this process and starts its executor loop, which makes its first pass
@@ -144,14 +146,14 @@ func (a *API) executorPass(ctx context.Context, st *executorState) bool {
 	}
 	// A takeover that failed short of a refusal is retried after the lease. Its read of the
 	// registrations may be what failed, so what was seen is discarded and the rest waits for a
-	// fresh sight (§3.4). The one that failed goes behind the others, so that it cannot hold them
-	// back; among those that failed, the one that did so longest ago is first.
+	// fresh sight (§3.4). So that it cannot hold the others back, one that failed goes behind them,
+	// the one that failed longest ago first, and is not tried while an owner is still waited out.
 	slices.SortStableFunc(lapsed, func(x, y lapsedOperation) int {
 		return st.retry[takeoverKey+x.id].Compare(st.retry[takeoverKey+y.id])
 	})
 	for _, op := range lapsed {
 		key := takeoverKey + op.id
-		if time.Now().Before(st.retry[key]) {
+		if at, failed := st.retry[key]; failed && (st.waiting || time.Now().Before(at)) {
 			continue
 		}
 		err := a.takeOverLapsed(ctx, op)

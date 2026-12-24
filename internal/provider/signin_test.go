@@ -162,6 +162,37 @@ func reportWith(t *testing.T, addr string, cred Credential) *Report {
 	return r
 }
 
+// The readiness probe reads SignedIn under a deadline, so a log write that does not return must not
+// hold it.
+func TestSignedInDuringABlockedLogWrite(t *testing.T) {
+	b := newBao(t, accept("tok-1"))
+	entered, release := make(chan struct{}), make(chan struct{})
+	s, err := NewSignIn(SignInConfig{Address: b.srv.URL, Mount: "kubernetes", Role: testRole, TokenFile: podFile(t, testPodToken),
+		Identity: "orphanReport", Logf: func(string, ...any) { close(entered); <-release }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- s.Await(ctx, 10*time.Millisecond) }()
+	<-entered
+	got := make(chan bool, 1)
+	go func() { got <- s.SignedIn() }()
+	select {
+	case ok := <-got:
+		if !ok {
+			t.Error("not signed in once the token is held")
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("SignedIn waits for the log write")
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestSignInRequest(t *testing.T) {
 	b := newBao(t, accept("tok-1"))
 	s, log := newTestSignIn(t, b.srv.URL, "team/bw", podFile(t, testPodToken+"\n"))

@@ -687,9 +687,9 @@ the lease less the heartbeat; a slower one can lose the operation, and the fence
 below then applies to the old owner. Without this wait, after a database outage
 an instance could take a running owner's operations before that owner's next
 renewal, whether their timer values differ or not. An owner with no
-registration is not running and needs no wait. The cost is that a dead or
-restarted owner's operations move about two of its leases after its last
-renewal, not at once.
+registration is not running and needs no wait. The cost is that the operations
+of a dead or restarted owner that had registered move about two of its leases
+after its last renewal, not at once.
 
 **A lapsed owner that is still running** is stopped by the fence, not by the
 lapse rule, which decides only when a takeover starts:

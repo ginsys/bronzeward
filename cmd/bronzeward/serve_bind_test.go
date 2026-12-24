@@ -92,13 +92,17 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 }
 
 // startServe runs serveContext on cfg and extra flags until the test ends or stop is called, and
-// returns what it writes and a channel for its end.
+// returns what it writes and a channel for its end, closed once the end has been sent, so that a
+// deferred wait returns after a test has already received it.
 func startServe(t *testing.T, cfg string, extra ...string) (out *addrWriter, stop func(), ended <-chan error) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	out = newAddrWriter()
 	errc := make(chan error, 1)
-	go func() { errc <- serveContext(ctx, append([]string{"-config", cfg}, extra...), out) }()
+	go func() {
+		defer close(errc)
+		errc <- serveContext(ctx, append([]string{"-config", cfg}, extra...), out)
+	}()
 	return out, cancel, errc
 }
 
