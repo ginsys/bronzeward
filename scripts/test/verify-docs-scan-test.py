@@ -139,11 +139,13 @@ with tempfile.TemporaryDirectory() as work:
         passes(f'allowed {allowed}', OPERATOR, f'\n`{allowed}`\n')
     # The project's published artifact and signer identity, which the install page has the reader copy.
     for allowed in ('oci://ghcr.io/ginsys/bronzeward/deploy', r'^https://github\.com/ginsys/bronzeward/x$',
-                    r'^https://token\.actions\.githubusercontent\.com$'):
+                    r'^https://token\.actions\.githubusercontent\.com$',
+                    r'^https://github\.com/ginsys/\.github/\.github/workflows/publish-github\.yml@[0-9a-f]{40}$'):
         passes(f'allowed {allowed}', OPERATOR, f'\n`{allowed}`\n')
     for refused in ('oci://ghcr.io/someone/bronzeward/deploy', 'oci://ghcr.io/ginsys/bronzeward-fork/deploy',
                     r'^https://github\.com/ginsys/bronzeward-fork/x$',
-                    r'^https://token\.actions\.githubusercontent\.com\.corp\.test$'):
+                    r'^https://token\.actions\.githubusercontent\.com\.corp\.test$',
+                    r'^https://github\.com/ginsys/\.github/\.github/workflows/build-go\.yml@x$'):
         fails(f'refused {refused}', OPERATOR, f'\n`{refused}`\n', HOST)
     fails('another project on GitHub', OPERATOR, '\n`https://github.com/ginsys/bronzeward-fork/`\n', HOST)
     fails('look-alike domain', OPERATOR, '\n`https://example.com.corp.test/`\n', HOST)

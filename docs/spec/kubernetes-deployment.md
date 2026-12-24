@@ -5,7 +5,7 @@ Specification of a general-purpose Kubernetes deployment of Bronzeward
 artifact, deployed with parameters through a ResourceSet. It is a post-PoC design, not a PoC contract.
 
 **Status: accepted by the owner on 23 December 2026. Partly built:** the manifests of §3 and §6, the
-ResourceSet of §5, and the release workflow's publish and sign step of §4, which no release has run yet. On a
+ResourceSet of §5, and the release workflow's publish and sign step of §4, which `v0.1.0-alpha.1` ran. On a
 throwaway cluster
 ([ginsys/bronzeward#1617](https://github.com/ginsys/bronzeward/pull/1617),
 [ginsys/bronzeward#1624](https://github.com/ginsys/bronzeward/pull/1624)) the database, OpenBao with setup by
@@ -36,11 +36,12 @@ adds after the PoC (§7.7, §7.8). Its PoC limits (one instance, manual unsealin
 
 ## 1. What you get
 
-**Not installable today.** No release is published, so no container image is either
-(`docs/operator/deployment/hosting.md:34`). The licence is Apache-2.0
-([ginsys/bronzeward#16](https://github.com/ginsys/bronzeward/issues/16)); releases wait on a one-time release
-setup by the owner. Not every change above is complete. This design is ready to build from, not ready to
-install.
+**Not tested as an install.** The images and the signed artifact are published and can be read without a
+login. An install from the published artifact on a throwaway cluster is being tested
+([ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612)); nobody has run it on a real
+cluster. The licence is Apache-2.0
+([ginsys/bronzeward#16](https://github.com/ginsys/bronzeward/issues/16)). Not every change above is complete.
+This design is ready to build from.
 
 The release workflow builds both container images of §3 from the release's archives
 ([ginsys/bronzeward#1609](https://github.com/ginsys/bronzeward/issues/1609)). This changes the release channel

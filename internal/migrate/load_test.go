@@ -10,7 +10,8 @@ import (
 
 func file(s string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(s)} }
 
-// §11 rule 6: until the first release the schema is one migration, edited in place.
+// §11 rule 6: the schema froze at v0.1.0-alpha.1 as this one migration. A change adds another and
+// extends this test; it never edits this one.
 func TestEmbeddedLoads(t *testing.T) {
 	ms, err := Embedded()
 	if err != nil {

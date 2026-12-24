@@ -123,6 +123,31 @@ migration next 0003 2
 expect 1 "p that is not the previous release's n" next
 says "the refusal names p" "internal/migrate/previous holds 2"
 
+# A migration the previous release holds is never edited, renamed or removed, in a dry run too.
+frozen() { # <dir>: released with one migration, one migration added after it
+  repo "$1"
+  released "$1" v0.1.0-alpha.1
+  migration "$1" 0002 1
+}
+frozen added
+expect 0 "an added migration beside the released one" added
+frozen edited
+echo '-- a comment' >>"$work/edited/internal/migrate/migrations/0001_schema.sql"
+commit "$work/edited"
+expect 1 "an edited released migration" edited
+says "the refusal names the edited file" "internal/migrate/migrations/0001_schema.sql differs from v0.1.0-alpha.1"
+expect 1 "an edited released migration, dry run" edited 1
+frozen removed
+rm "$work/removed/internal/migrate/migrations/0001_schema.sql"
+commit "$work/removed"
+expect 1 "a removed released migration" removed
+says "the refusal names the removed file" "internal/migrate/migrations/0001_schema.sql differs from v0.1.0-alpha.1"
+frozen renamed
+mv "$work/renamed/internal/migrate/migrations/0001_schema.sql" "$work/renamed/internal/migrate/migrations/0001_base.sql"
+commit "$work/renamed"
+expect 1 "a renamed released migration" renamed
+says "the refusal names the old name" "internal/migrate/migrations/0001_schema.sql differs from v0.1.0-alpha.1"
+
 # Both clients stay within the revision the previous release serves.
 repo cli
 released cli v0.1.0-alpha.1

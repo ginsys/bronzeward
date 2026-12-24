@@ -31,7 +31,7 @@ already open can load them from this one
 They are taken from that release's published archive. Serve the whole `dist/`, not a mix of two
 archives.
 
-No release is published yet. To build the same archive from a checkout, run
+To build the same archive from a checkout, run
 `BW_VERSION=v0.0.0-dev mise run package`, which writes it to `dist/`.
 
 ## Caddy
@@ -72,8 +72,8 @@ release, or edits the file, runs a configuration this repository has not tested.
 
 A release also puts two images on `ghcr.io/ginsys`, for `linux/amd64` and `linux/arm64`
 ([ginsys/bronzeward#1609](https://github.com/ginsys/bronzeward/issues/1609)). They are built from
-the release's archives, and the release's `images.txt` names each one by digest. No release is
-published yet, so no image is either.
+the release's archives, and the release's `images.txt` names each one by digest. Both can be read
+without a login.
 
 | Image | What it holds |
 |---|---|

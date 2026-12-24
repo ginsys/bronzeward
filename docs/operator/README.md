@@ -5,7 +5,7 @@ How to build, configure and start Bronzeward, and where to go next. The
 approval, a safe apply and drift handling.
 
 Bronzeward is not claimed to be ready for production. Its releases are pre-releases
-(`v0.N.0-alpha.M`), and none is published yet. The supported scope is
+(`v0.N.0-alpha.M`). The supported scope is
 [design §18.2](../design/Talos_Configuration_and_Machine_Management_Design.md#182-phase-1---configuration-control-on-an-existing-cluster),
 and the [acceptance plan](../spec/acceptance-plan.md) defines what must be checked.
 

@@ -44,13 +44,14 @@ that is older than its binary's or no longer admits it.
 5. Upgrade the CLI and the web files ([hosting](hosting.md)). Render the `Caddyfile` again from the
    new `headers.json`, or take the release's.
 
-**Before the first published release** the schema is one migration that is edited in place, and
-nothing upgrades a database made by an earlier version of it
+**A build made before `v0.1.0-alpha.1`**, the first published release, may hold a schema that was
+edited in place, and nothing upgrades a database it made
 ([§11](../../spec/persistence-api.md#11-migrations) item 6). If `migrate` refuses because the
-database records the migration with another name or checksum, the build you run changed the schema.
-The database has to be created again, and its contents are lost. From the first published release
-on, pre-releases included, a release adds migrations and never edits one, so an upgrade keeps your
-data. You may still choose to start over on a new database; what the old one holds is then lost.
+database records the migration with another name or checksum, the build that made the database had
+another schema. The database has to be created again, and its contents are lost. From
+`v0.1.0-alpha.1` on, pre-releases included, a release adds migrations and never edits one, so an
+upgrade keeps your data. You may still choose to start over on a new database; what the old one
+holds is then lost.
 
 ## Update without a stop
 
@@ -84,7 +85,7 @@ cut off and returns answers `503` on [`/readyz`](../README.md#health-probes).
 
 A stop is still needed:
 
-- from any build made before the first published release: the schema is edited in place until then
+- from any build made before the first published release: the schema was edited in place until then
   (above), and an older build may not register for running beside another server;
 - to skip a release, a patch release included: `migrate` refuses. Stop every server, confirm it,
   and run `migrate --servers-stopped`;

@@ -20,7 +20,7 @@ You work in a web console or with the `bronzewardctl` command. People sign in th
 
 ## Limits today
 
-- No release is published yet: you build it from source.
+- Releases are pre-releases. [Download](https://github.com/ginsys/bronzeward/releases) one and [verify it](docs/operator/clients/install.md#verify-a-release), or build it from source.
 - It manages clusters that already run. It does not install, upgrade or reset machines.
 - It applies only changes that need no reboot, one machine per plan.
 - Applying to a control plane machine is not covered by the acceptance tests.
