@@ -93,6 +93,7 @@ nav:
         - design/research/20261213-redaction-guess.md
         - design/research/20261223-openbao-static-seal.md
         - design/research/20261223-openbao-token-renewal.md
+        - design/research/20261224-slow-openbao-initialisation.md
       - Editing, changes and packaging:
         - design/research/20261104-tag-handle-resolution.md
         - design/research/20261118-import-analysis-and-equivalence.md
