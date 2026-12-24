@@ -178,7 +178,7 @@ func (a *API) lapsedOperations(ctx context.Context, st *executorState) ([]lapsed
 		if !live {
 			return nil, nil
 		}
-		st.read = now
+		st.read, st.readAt = now, time.Now()
 		switch {
 		case !expiry.Valid:
 			due = append(due, op)
