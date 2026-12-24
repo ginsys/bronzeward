@@ -35,7 +35,8 @@ type listening struct {
 // serveUntilStopped serves the API, and the probes where probes holds a server, until ctx ends or a
 // listener fails, and stops the same way after either: end ends what runs on ctx, and the API
 // server and that work are stopped within bound. The probes are answered until then, so their
-// listener is closed last. The result names each listener that failed.
+// listener is closed last. The result names a listener that failed; where the other fails in the
+// same instant it may go unnamed, since Serve answers ErrServerClosed once the stop has begun.
 func serveUntilStopped(ctx context.Context, end context.CancelFunc, api, probes listening, wait func(context.Context) error, bound time.Duration, logf func(string, ...any)) error {
 	// Serve always returns an error, so a nil one below is one not yet received.
 	errc := make(chan error, 1)

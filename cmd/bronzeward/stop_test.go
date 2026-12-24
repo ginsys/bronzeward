@@ -134,7 +134,7 @@ func TestStopWaitsForTheBackgroundWork(t *testing.T) {
 			default:
 			}
 			close(release)
-			err := <-s.ended
+			err := ended(t, s.ended)
 			switch {
 			case cause == "signal":
 				if err != nil {
@@ -144,6 +144,18 @@ func TestStopWaitsForTheBackgroundWork(t *testing.T) {
 				t.Errorf("a failed %s: %v", cause, err)
 			}
 		})
+	}
+}
+
+// ended is the result of a stop, which a test waits for no longer than this.
+func ended(t *testing.T, c <-chan error) error {
+	t.Helper()
+	select {
+	case err := <-c:
+		return err
+	case <-time.After(30 * time.Second):
+		t.Fatal("the stop never ended")
+		return nil
 	}
 }
 
@@ -157,9 +169,18 @@ func TestStopReportsEveryCauseWithinOneBound(t *testing.T) {
 	const bound = 2 * time.Second
 	s := serveBoth(t, func(http.ResponseWriter, *http.Request) { close(entered); <-release }, wait, bound)
 	go answers(http.MethodGet, "http://"+s.api.Addr().String()+"/")
-	<-entered
+	select {
+	case <-entered:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the request never reached the handler")
+	}
 	started := time.Now()
 	_ = s.api.Close()
+	select {
+	case <-s.ctx.Done(): // that failure was received, so the next one is the second
+	case <-time.After(30 * time.Second):
+		t.Fatal("the first failure ended nothing")
+	}
 	_ = s.health.Close()
 	var err error
 	select {
@@ -167,7 +188,7 @@ func TestStopReportsEveryCauseWithinOneBound(t *testing.T) {
 		if deadline.After(started.Add(bound + time.Second)) {
 			t.Errorf("the wait may last until %s after the failure, want %s", deadline.Sub(started), bound)
 		}
-		err = <-s.ended
+		err = ended(t, s.ended)
 	case err = <-s.ended:
 		t.Error("ended without waiting for the background work")
 	case <-time.After(30 * time.Second):
@@ -175,6 +196,10 @@ func TestStopReportsEveryCauseWithinOneBound(t *testing.T) {
 	}
 	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "API listener: ") || !strings.Contains(err.Error(), "health listener: ") {
 		t.Errorf("the result: %v", err)
+	}
+	// The held request ends the stop at the bound; a shutdown with 10 s of its own would not.
+	if took := time.Since(started); took > bound+5*time.Second {
+		t.Errorf("the stop took %s, want about %s", took, bound)
 	}
 }
 

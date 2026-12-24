@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
+	"fmt"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -615,6 +616,20 @@ func TestReplicaFailedTakeoverIgnoresALaterLapse(t *testing.T) {
 	if tries() != 1 {
 		t.Fatalf("the takeover was not tried once: %q", logs.all())
 	}
+	// The failure's time can be late by the read's wait: the lapse is induced once the database's
+	// clock is past it.
+	var failed time.Time
+	for _, at := range st.failed {
+		failed = at
+	}
+	if failed.IsZero() {
+		t.Fatal("no failure was recorded")
+	}
+	for deadline := time.Now().Add(10 * time.Second); count(t, xe.db, `SELECT count(*) WHERE clock_timestamp() > $1`, failed) == 0; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the database's clock never passed the failure's time")
+		}
+	}
 	// The other owner lapses after that failure, and its wait, an hour, outlasts the test.
 	if _, err := xe.db.Exec(`UPDATE instance SET lease = interval '1 hour', expires_at = clock_timestamp() WHERE id = $1`, owner); err != nil {
 		t.Fatal(err)
@@ -632,14 +647,102 @@ func TestReplicaFailedTakeoverIgnoresALaterLapse(t *testing.T) {
 	}
 }
 
+// ER §3.4: a takeover's failure is timed where it returns, so an owner that lapses while the
+// failure is being reported lapsed after it and does not hold the retry.
+func TestReplicaFailedTakeoverIsTimedWhereItReturns(t *testing.T) {
+	t.Parallel()
+	xe := newExecEnv(t)
+	logs := &logLines{}
+	var lapse func() // run once, while the failure is reported
+	b, owner := xe.lapsedOwner(t, time.Second, 0, options{logf: func(format string, args ...any) {
+		logs.add(format, args...)
+		if lapse != nil && strings.HasPrefix(fmt.Sprintf(format, args...), "takeover of ") {
+			lapse()
+			lapse = nil
+		}
+	}})
+	if _, err := xe.db.Exec(`UPDATE instance SET lease = interval '1 hour', expires_at = clock_timestamp() + interval '1 hour'
+		WHERE id = $1`, owner); err != nil {
+		t.Fatal(err)
+	}
+	// The owner keeps one operation; the other, of an owner with no registration on a machine that is
+	// not there, is due at once and always fails.
+	if err := unguarded(xe.db, `INSERT INTO operation (id, kind, state, epoch, owner, owner_gen, owner_epoch,
+		created_at, plan, machine, cluster) SELECT $1, kind, state, epoch, 'gone', owner_gen, owner_epoch,
+		created_at, $2, $3, $4 FROM operation WHERE plan = $5`,
+		id.New(id.Operation), id.New(id.Plan), id.New(id.Machine), id.New(id.Cluster), xe.pid); err != nil {
+		t.Fatal(err)
+	}
+	lapse = func() {
+		time.Sleep(time.Second) // far longer than the estimate of the failure's time can be late by
+		if _, err := xe.db.Exec(`UPDATE instance SET expires_at = clock_timestamp() WHERE id = $1`, owner); err != nil {
+			t.Error(err)
+		}
+		time.Sleep(time.Second) // and a time read after the report is as far past the lapse
+	}
+	b.d.timers.Lease = 10 * time.Millisecond
+	st := &executorState{retry: map[string]time.Time{}, ended: map[string]bool{}}
+	b.executorPass(t.Context(), st)
+	time.Sleep(50 * time.Millisecond) // the retry delay, which runs from after the report, is over
+	b.executorPass(t.Context(), st)
+	if st.waitedFrom.IsZero() {
+		t.Fatal("no owner is waited out: the case proves nothing")
+	}
+	if n := len(slices.DeleteFunc(logs.all(), func(l string) bool { return !strings.HasPrefix(l, "takeover of ") })); n != 2 {
+		t.Fatalf("%d takeovers tried, want the failed one again: %q", n, logs.all())
+	}
+}
+
+// A failed takeover is remembered while the read of the other servers' operations still returns its
+// operation, due or not, and forgotten once it does not.
+func TestReplicaForgetsAFailedTakeoverOfAnOperationNoLongerRead(t *testing.T) {
+	t.Parallel()
+	xe := newExecEnv(t)
+	b, _ := xe.lapsedOwner(t, time.Second, 0, options{})
+	// Its only operation is on a machine that is not there, so its takeover always fails.
+	if err := unguarded(xe.db, `UPDATE operation SET owner = 'gone', machine = $1, cluster = $2 WHERE plan = $3`,
+		id.New(id.Machine), id.New(id.Cluster), xe.pid); err != nil {
+		t.Fatal(err)
+	}
+	var op string
+	if err := xe.db.QueryRow(`SELECT id FROM operation WHERE plan = $1`, xe.pid).Scan(&op); err != nil {
+		t.Fatal(err)
+	}
+	st := &executorState{retry: map[string]time.Time{}, ended: map[string]bool{}}
+	remembered := func() bool {
+		_, retry := st.retry[takeoverKey+op]
+		_, failed := st.failed[op]
+		if retry != failed {
+			t.Fatalf("one entry without the other: retry %v, failed %v", retry, failed)
+		}
+		return retry
+	}
+	b.executorPass(t.Context(), st)
+	if !remembered() {
+		t.Fatal("the takeover did not fail: the case proves nothing")
+	}
+	xe.registerAs(t, "gone", time.Hour, time.Hour) // listed, not due
+	b.executorPass(t.Context(), st)
+	if !remembered() {
+		t.Fatal("forgotten while its operation is still another server's")
+	}
+	if err := unguarded(xe.db, `DELETE FROM operation WHERE id = $1`, op); err != nil {
+		t.Fatal(err)
+	}
+	b.executorPass(t.Context(), st)
+	if remembered() {
+		t.Fatal("remembered after its operation is gone")
+	}
+}
+
 // ER §3.4: an owner that lapses while a takeover is under way had lapsed when it failed, so the
 // failed one is not tried while that owner is waited out: trying it would start the wait afresh.
 func TestReplicaFailedTakeoverWaitsForALapseBeforeItsFailure(t *testing.T) {
 	t.Parallel()
 	xe := newExecEnv(t)
 	logs := &logLines{}
-	var lapse func() // set for the first pass: it runs between the read and the takeover
-	b, owner := xe.lapsedOwner(t, time.Second, 0, options{logf: logs.add, takeoversRead: func() {
+	var lapse func() // set for the first pass: it runs inside the takeover, before it fails
+	b, owner := xe.lapsedOwner(t, time.Second, 0, options{logf: logs.add, takeoverLocked: func() {
 		if lapse != nil {
 			lapse()
 			lapse = nil
@@ -658,6 +761,7 @@ func TestReplicaFailedTakeoverWaitsForALapseBeforeItsFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	lapse = func() {
+		time.Sleep(time.Second) // a time read before the takeover is well before the lapse
 		if _, err := xe.db.Exec(`UPDATE instance SET expires_at = clock_timestamp() WHERE id = $1`, owner); err != nil {
 			t.Error(err)
 		}
