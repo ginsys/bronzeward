@@ -1,0 +1,6 @@
+apiVersion: v1alpha1
+kind: ExistingVolumeConfig
+name: data
+discovery:
+  volumeSelector:
+    match: disk.device_mapper_kind == 'x'

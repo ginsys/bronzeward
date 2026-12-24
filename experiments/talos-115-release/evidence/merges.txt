@@ -1,0 +1,16 @@
+container-args patcher=v1.14.9 validate-v1.14.9=accepted: entrypoint: - /docker-entrypoint.sh - /bin/nginx args: - --first - --second
+container-args patcher=v1.15.0 validate-v1.14.9=accepted: entrypoint: - /bin/nginx args: - --second
+size patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 2GiB
+size patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 80%
+size-logical-volume patcher=v1.14.9 validate-v1.14.9=accepted: maxSize: 10GiB
+size-logical-volume patcher=v1.15.0 validate-v1.14.9=accepted: maxSize: 80%
+size-percent-first patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 2GiB
+size-percent-first patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 2GiB
+size-raw-volume patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 10GiB
+size-raw-volume patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 80%
+size-same-unit patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 3GiB
+size-same-unit patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 3GiB
+size-swap-volume patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 2GiB
+size-swap-volume patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 80%
+size-system-volume patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 10GiB
+size-system-volume patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 80%

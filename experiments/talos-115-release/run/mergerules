@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Usage: run/mergerules <new work directory on disk, outside the checkout>
+# How each key of each document kind is merged from two layers, under machinery v1.14.9 and under
+# v1.15.0; prints the keys both have and merge differently, then the counts.
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+[ $# -eq 1 ] || { echo "usage: $0 <new work directory>" >&2; exit 2; }
+mkdir -- "$1"
+work=$(cd -- "$1" && pwd)
+m=github.com/siderolabs/talos/pkg/machinery
+export GOWORK=off GOFLAGS=-mod=mod GOSUMDB=sum.golang.org
+
+for v in v1.14.9 v1.15.0; do
+	mkdir "$work/$v"
+	cp "$here/mergerules.go.in" "$work/$v/main.go"
+	printf 'module example.test/mergerules\n\ngo 1.26\n\nrequire %s %s\n' "$m" "$v" >"$work/$v/go.mod"
+	(cd "$work/$v" && go mod tidy >"$work/$v.tidy" 2>&1 && go run . >"$work/$v.txt")
+done
+
+# Both lists are "<path> <rule>", sorted by path.
+LC_ALL=C join -j 1 <(sed 's/ /\t/' "$work/v1.14.9.txt" | LC_ALL=C sort -u) \
+	<(sed 's/ /\t/' "$work/v1.15.0.txt" | LC_ALL=C sort -u) -t "$(printf '\t')" >"$work/both.txt"
+awk -F '\t' '$2 != $3 { printf "%s | v1.14.9: %s | v1.15.0: %s\n", $1, $2, $3 }' "$work/both.txt"
+echo "keys v1.14.9=$(wc -l <"$work/v1.14.9.txt") v1.15.0=$(wc -l <"$work/v1.15.0.txt") in-both=$(wc -l <"$work/both.txt") merged-differently=$(awk -F '\t' '$2 != $3' "$work/both.txt" | wc -l)"
+cut -d' ' -f1 "$work/v1.14.9.txt" | LC_ALL=C sort -u >"$work/paths-old.txt"
+cut -d' ' -f1 "$work/v1.15.0.txt" | LC_ALL=C sort -u >"$work/paths-new.txt"
+echo "keys only v1.14.9 has:"
+LC_ALL=C comm -23 "$work/paths-old.txt" "$work/paths-new.txt"

@@ -1,0 +1,97 @@
+// Command mergerules prints, for every registered document kind of the machinery module it is built
+// with, how config/merge combines each key of two layers. Two such lists show which keys of an
+// older minor's documents a newer library merges differently.
+package main
+
+import (
+	"encoding"
+	"fmt"
+	"reflect"
+	"slices"
+	"strings"
+	_ "unsafe" // go:linkname
+
+	"github.com/siderolabs/talos/pkg/machinery/config/config"
+	_ "github.com/siderolabs/talos/pkg/machinery/config/configloader" // registers every document
+)
+
+//go:linkname registryKinds github.com/siderolabs/talos/pkg/machinery/config/internal/registry.Kinds
+func registryKinds() []string
+
+//go:linkname registryNew github.com/siderolabs/talos/pkg/machinery/config/internal/registry.New
+func registryNew(kind, version string) (config.Document, error)
+
+type merger interface{ Merge(other any) error }
+
+// walk follows the cases of config/merge's merge function, in its order.
+func walk(path string, t reflect.Type, replace bool, open map[reflect.Type]bool, out *[]string) {
+	pointer := ""
+	for {
+		if reflect.PointerTo(t).Implements(reflect.TypeFor[merger]()) {
+			*out = append(*out, fmt.Sprintf("%s %smethod %s", path, pointer, t.Name()))
+			return
+		}
+		if t.Kind() != reflect.Pointer {
+			break
+		}
+		pointer, t = "pointer ", t.Elem()
+	}
+	switch t.Kind() {
+	case reflect.Slice:
+		how := "append"
+		if replace || t.Elem().Kind() == reflect.Uint8 {
+			how = "replace"
+		}
+		*out = append(*out, fmt.Sprintf("%s %s%s", path, pointer, how))
+	case reflect.Map:
+		*out = append(*out, fmt.Sprintf("%s %smap", path, pointer))
+		walk(path+".*", t.Elem(), false, open, out)
+	case reflect.Struct:
+		if reflect.PointerTo(t).Implements(reflect.TypeFor[encoding.TextUnmarshaler]()) {
+			// An address or an expression: a scalar in a document, whatever its fields.
+			*out = append(*out, fmt.Sprintf("%s %stext %s", path, pointer, t.Name()))
+			return
+		}
+		if open[t] {
+			return
+		}
+		open[t] = true
+		defer delete(open, t)
+		for i := range t.NumField() {
+			f := t.Field(i)
+			name, options, _ := strings.Cut(f.Tag.Get("yaml"), ",")
+			if !f.IsExported() || name == "-" {
+				continue
+			}
+			child := path + "." + name
+			switch {
+			case strings.Contains(options, "inline") || (f.Anonymous && name == ""):
+				child = path
+			case name == "":
+				child = path + "." + strings.ToLower(f.Name)
+			}
+			walk(child, f.Type, f.Tag.Get("merge") == "replace", open, out)
+		}
+	default:
+		*out = append(*out, fmt.Sprintf("%s %sscalar %s", path, pointer, t.Kind()))
+	}
+}
+
+func main() {
+	var out []string
+	for _, kind := range registryKinds() {
+		version := "v1alpha1"
+		if kind == "v1alpha1" {
+			version = ""
+		}
+		doc, err := registryNew(kind, version)
+		if err != nil {
+			panic(err)
+		}
+		walk(kind, reflect.TypeOf(doc), false, map[reflect.Type]bool{}, &out)
+	}
+	slices.Sort(out)
+	for _, line := range out {
+		fmt.Println(line)
+	}
+}

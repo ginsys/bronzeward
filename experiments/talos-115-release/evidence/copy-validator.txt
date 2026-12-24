@@ -7,10 +7,12 @@ panic: proto: file "resource/definitions/enums/enums.proto" is already register
 == the program that starts: api/, proto and resources/ shared
 requirements only v1.14.9 has: github.com/google/cel-go v0.31.0
 packages=54 go-files=307 lines=59591 files-with-mpl-header=304
-bytes v1.15.0-alone=48730916 with-the-copy=56430780
+bytes v1.15.0-alone=48730916 with-the-copy=56430772
 == verdicts on the composed inputs
 control-clean v1.15.0 accepted
 control-clean copied-v1.14.9 accepted
+control-volume-readonly-ro v1.15.0 accepted
+control-volume-readonly-ro copied-v1.14.9 accepted
 tight-apiserver-token-webhook-arg v1.15.0 refused: 1 error occurred: * KubeAPIServerConfig: kube-apiserver extra argument "authentication-token-webhook-config-file" is not allowed: use KubeAuthenticationWebhookConfig
 tight-apiserver-token-webhook-arg copied-v1.14.9 accepted
 tight-authorizer-kubeconfigfile v1.15.0 refused: 1 error occurred: * KubeAuthorizerConfig/hook: authorizer webhook connectionInfo type KubeConfigFile is not supported, as kube-apiserver can't access host files: use kubeconfig instead
@@ -23,6 +25,8 @@ tight-bgp-holdtime v1.15.0 refused: 1 error occurred: * BGPInstanceConfig/fabric
 tight-bgp-holdtime copied-v1.14.9 accepted
 tight-container-depends-twice v1.15.0 refused: 1 error occurred: * ContainerConfig/side: dependsOn.containers lists "web" more than once
 tight-container-depends-twice copied-v1.14.9 accepted
+tight-container-volume-readonly v1.15.0 refused: 1 error occurred: * container "web": mounts[0]: volume "shared" is configured read-only, so it must be mounted with the ro option
+tight-container-volume-readonly copied-v1.14.9 accepted
 tight-container-volume-undeclared v1.15.0 refused: 1 error occurred: * container "web": mounts[0]: no UserVolumeConfig, ExistingVolumeConfig, ExternalVolumeConfig or InlineDataVolumeConfig declares volume "nowhere"
 tight-container-volume-undeclared copied-v1.14.9 accepted
 tight-kubelet-reserved-root v1.15.0 refused: 1 error occurred: * kubelet enforces the "systemReserved.memory" reservation on the Talos-managed cgroup "/taloscontainers" through "enforceNodeAllocatable" "system-reserved": use "system-reserved-compressible" or a cgroup outside
@@ -45,8 +49,14 @@ wide-grow v1.15.0 accepted
 wide-grow copied-v1.14.9 refused: 1 error occurred: * UserVolumeConfig/data: min size, max size and grow are not supported
 wide-selector-boot-disk v1.15.0 accepted
 wide-selector-boot-disk copied-v1.14.9 refused: 1 error occurred: * ExistingVolumeConfig/data: volume selector is invalid: ERROR: <input>:1:1: undeclared reference to 'boot_disk' (in container '') | boot_disk.orValue(false) | ^ ERROR: <input>:1:18: undeclared reference to 'orVal
+wide-selector-device-mapper-kind v1.15.0 accepted
+wide-selector-device-mapper-kind copied-v1.14.9 accepted
+wide-selector-device-mapper-uuid v1.15.0 accepted
+wide-selector-device-mapper-uuid copied-v1.14.9 accepted
 wide-selector-device-mapper v1.15.0 accepted
 wide-selector-device-mapper copied-v1.14.9 accepted
+wide-selector-link-mac-vlan v1.15.0 accepted
+wide-selector-link-mac-vlan copied-v1.14.9 accepted
 wide-selector-link-vxlan v1.15.0 accepted
 wide-selector-link-vxlan copied-v1.14.9 accepted
 wide-selector-system-disk v1.15.0 accepted

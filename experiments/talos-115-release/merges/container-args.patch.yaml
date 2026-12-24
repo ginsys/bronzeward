@@ -1,0 +1,7 @@
+apiVersion: v1alpha1
+kind: ContainerConfig
+name: web
+entrypoint:
+  - /bin/nginx
+args:
+  - --second

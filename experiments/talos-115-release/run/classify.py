@@ -40,8 +40,14 @@ RULES = [
     (
         REFUSED,
         r"container\.validateContainerVolumeMounts|Container\)\.validateContainer$",
-        "tight-container-volume-undeclared",
+        "tight-container-volume-undeclared, tight-container-volume-readonly",
     ),
+    (
+        REFUSED,
+        r"config\.ResolveBackingVolume|ContainerMount\)\.(Volume|volumeMount)$",
+        "brings the v1.14 userVolume key under the read-only rule: tight-container-volume-readonly",
+    ),
+    (REFUSED, r"extensions\.ConfigFileName", "rejects a relative mount path: tight-service-mount-relative"),
     (
         REFUSED,
         (
@@ -101,14 +107,13 @@ RULES = [
     ),
     (
         NEW,
-        r"hypervisor|VirtualMachine|virtualMachine|ContentLibrar|StoragePool|storagehelpers|ResolveBackingVolume",
+        r"hypervisor|VirtualMachine|virtualMachine|ContentLibrar|StoragePool|storagehelpers",
         "virtual machine, content library and storage pool documents",
     ),
     (NEW, r"types/etcd|config/types/etcd\.", "etcd documents"),
     (NEW, r"validateStaticEndpointHostname|DiskSMARTConfigV1Alpha1", "a new document kind"),
     (NEW, r"Container\)\.(EtcdCAConfig|InlineDataVolumeConfigs)$", "accessor of a new document"),
     (NEW, r"validateContainerRawVolumeDevices", "container devices"),
-    (SAME, r"extensions\.ConfigFileName", "names a service's file on the node"),
     (SAME, r"Container\)\.(runtimeValidate\w*|validateRouteKeys)$", "node runtime check or warning"),
     (
         SAME,
