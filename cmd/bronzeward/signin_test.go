@@ -73,7 +73,8 @@ func signInLine(text, identity, outcome string) bool {
 	return false
 }
 
-// With OpenBao sealed at start the server keeps running and signs in once it is unsealed.
+// With OpenBao sealed at start the server keeps running and signs in once it is unsealed. It is not
+// ready until every identity has, and stays ready when OpenBao seals again (persistence-api.md §9.5).
 func TestServePodSignInWaitsForTheUnseal(t *testing.T) {
 	db, dsn := dbtest.New(t)
 	ms, err := migrate.Embedded()
@@ -92,7 +93,7 @@ func TestServePodSignInWaitsForTheUnseal(t *testing.T) {
 	proxy.Seal(true)
 	block, podToken := podAuthBlock(t, a)
 	logged := captureLog(t)
-	out, stop, ended := startServe(t, podServeConfig(t, dsn, proxy.Addr, block))
+	out, stop, ended := startServe(t, withHealth(t, podServeConfig(t, dsn, proxy.Addr, block)))
 	over := false // serve's one result has been received
 	defer func() {
 		stop()
@@ -146,8 +147,15 @@ func TestServePodSignInWaitsForTheUnseal(t *testing.T) {
 		t.Fatal("signed in while sealed")
 	}
 
+	health := healthBase(t, out)
+	want(t, health+"/livez", http.StatusNoContent)
+	want(t, health+"/readyz", http.StatusServiceUnavailable)
+
 	proxy.Seal(false)
 	all("status=200 class=signed-in")
+	want(t, health+"/readyz", http.StatusNoContent)
+	proxy.Seal(true)
+	want(t, health+"/readyz", http.StatusNoContent)
 	if n := proxy.Count("/v1/auth/" + a.Mount + "/login"); n != len(serverIdentities) {
 		t.Errorf("%d sign-ins, want one for each of %d identities and none for the orphan report", n, len(serverIdentities))
 	}

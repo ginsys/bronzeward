@@ -101,6 +101,7 @@ The blocks:
 | Block | What you set |
 |---|---|
 | `listen` | The address to serve on. Plain HTTP: terminate TLS in front of it. Port `0` takes a free port, which `serve` reports when it starts (see [Migrate, then serve](#migrate-then-serve)). |
+| `health` | Optional. `listen` (`host:port`, such as `:8082`) starts a second listener for [health probes](#health-probes). |
 | `database.dsn` | Your PostgreSQL DSN, with credentials. |
 | `auth.oidc` | Your identity provider's issuer, the audience, the groups claim, the claim a person's display name is read from (default `name`, else `preferred_username`), the longest token lifetime accepted (default 15 minutes). |
 | `auth.roles` | Which groups grant `viewer`, `author`, `publisher`, `warden` and `admin`, each on the whole installation or on named clusters ([Identities and roles](#identities-and-roles)). |
@@ -199,7 +200,9 @@ contract.
    ```
 
 The server signs its identities in at start and tries again every 5 seconds until each has signed
-in, so a sealed or refusing OpenBao does not end it. `orphanReport` is not one of them: it signs in
+in, so a sealed or refusing OpenBao does not end it. Until each has, the
+[health listener](#health-probes) answers `503` to `/readyz`; after that, a sealed or refusing OpenBao
+does not change readiness. `orphanReport` is not one of them: it signs in
 when `bronzeward orphans` runs. Its log has one line each time an identity's sign-in outcome changes, with
 the class `signed-in`, `denied` (the role or the pod token was refused) or `unavailable`.
 
@@ -266,6 +269,19 @@ than its own or no longer admits it. An
 
 `serve -recovery-start` is only for starting after a database or provider restore. It is
 covered with recovery, not here.
+
+### Health probes
+
+With `health: {listen: ":8082"}`, `serve` also listens there and prints a second line,
+`health on <host:port>`. The listener answers `GET` and `HEAD`, without a token:
+
+| Path | `204` when | Otherwise |
+|---|---|---|
+| `/livez` | the process is serving; the database is not read | no answer |
+| `/readyz` | the database answers within 2 seconds with a schema this binary serves and, with pod sign-in, each identity has signed in once | `503` |
+
+Every other path is `404`, and the API listener has no `/readyz`. A recovery start is ready before its
+entry. Readiness says nothing about your identity provider, a Talos node or whether an apply is moving.
 
 ## Identities and roles
 

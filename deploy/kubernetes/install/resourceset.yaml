@@ -396,7 +396,7 @@ spec:
         <<- if ne (toString $plainHosts) "" >><<- $_ := set $provider "plainHTTPHosts" $plainHosts >><<- end >>
         <<- $ingestion := dict "instance" "bronzeward" >>
         <<- template "set" (dict "v" $v "to" $ingestion "prefix" "ingestion." "names" (list "heartbeat" "lease" "absoluteExpiry" "sweep")) >>
-        <<- $server := dict "listen" "127.0.0.1:8080" "database" (dict "dsn" $dsn) "auth" $auth "execution" $execution "provider" $provider "ingestion" $ingestion >>
+        <<- $server := dict "listen" "127.0.0.1:8080" "health" (dict "listen" ":8082") "database" (dict "dsn" $dsn) "auth" $auth "execution" $execution "provider" $provider "ingestion" $ingestion >>
         <<- range $block, $name := dict "talos" "maxCertLifetime" "handouts" "maxLifetime" >>
         <<- $x := index $v (printf "%s.%s" $block $name) >>
         <<- if $x >><<- $_ := set $server $block (dict $name $x) >><<- end >>

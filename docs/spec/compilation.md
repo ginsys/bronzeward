@@ -219,14 +219,12 @@ log gets one line when an identity's sign-in outcome changes, naming the
 identity, the role, the mount, the HTTP status and the class. It holds no token,
 no pod token and no text from OpenBao.
 
-**Readiness. Specified, not built** (ginsys/bronzeward#1596, with the health
-listener). With pod sign-in the server is not ready until every identity it
+**Readiness.** With pod sign-in the server is not ready until every identity it
 signs in at start has signed in once. After that, readiness does not depend on
 OpenBao, and liveness never does **(choice §16.50)**. The probes are
-persistence and API §9.5
-([ginsys/bronzeward#1597](https://github.com/ginsys/bronzeward/issues/1597));
-without a health listener the state shows only in the log. Token files add no
-readiness condition.
+[persistence and API §9.5](persistence-api.md#95-the-health-listener); without a
+health listener the state shows only in the log. Token files add no readiness
+condition.
 
 **Work in progress.** A failed sign-in adds no state: it is a provider call that
 was refused or could not be made.
@@ -3968,7 +3966,7 @@ in place as
 | Clause | Design | Evidence |
 | --- | --- | --- |
 | §1 identities | §7.7, §13.1, §13.2 | [PC §2](../design/research/20260924-provider-capability-comparison.md#2-candidates-and-identities), [PC §4.1](../design/research/20260924-provider-capability-comparison.md#41-permissions) |
-| §1.1 signing in to OpenBao | §7.7, §13.2 | choices §16.48 to §16.50; the tests of `internal/provider` sign in against a development-mode OpenBao (live cases) and a stand-in server; readiness is not built |
+| §1.1 signing in to OpenBao | §7.7, §13.2 | choices §16.48 to §16.50; the tests of `internal/provider` sign in against a development-mode OpenBao (live cases) and a stand-in server; `cmd/bronzeward` tests readiness |
 | §1.1.1 renewing file tokens | §7.7, §13.2 | choices §16.51 to §16.53; [OpenBao token renewal](../design/research/20261223-openbao-token-renewal.md); the tests of `internal/provider` renew against a development-mode OpenBao (live cases) and those of `cmd/bronzeward` run `serve` and `orphans` |
 | §2.1 typed boundary | §7.1 | [E1 §6](../design/research/20260922-secret-ingress-extraction-before-persistence.md#6-what-this-decides), [E1 §8](../design/research/20260922-secret-ingress-extraction-before-persistence.md#8-recommendation) item 2 |
 | §2.2 addressing | §7.1 | [E1 §7](../design/research/20260922-secret-ingress-extraction-before-persistence.md#7-limits); E1 §8 item 5 |

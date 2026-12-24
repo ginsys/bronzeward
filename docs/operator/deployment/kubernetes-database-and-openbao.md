@@ -8,8 +8,7 @@ the Flux Operator, one [ResourceSet](kubernetes.md) applies them from your param
 
 **Not everything runs yet.** The database and OpenBao parts work today. Bronzeward itself does not: no
 release is published, so there are no images to pull
-([ginsys/bronzeward#1609](https://github.com/ginsys/bronzeward/issues/1609)), and it has no health listener
-([ginsys/bronzeward#1597](https://github.com/ginsys/bronzeward/issues/1597)). The `base/` manifests
+([ginsys/bronzeward#1609](https://github.com/ginsys/bronzeward/issues/1609)). The `base/` manifests
 describe the finished shape, with image tags `unset` that cannot be pulled.
 
 The commands use the namespace `bronzeward`. In another one, change it in

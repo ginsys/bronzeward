@@ -1,8 +1,10 @@
-// Package server assembles the HTTP handler. Every route but liveness authenticates
-// (persistence-api.md §10); liveness returns no data.
+// Package server assembles the HTTP handlers. Every route of the API listener but liveness
+// authenticates (persistence-api.md §10); the probes' listener (§9.5) authenticates none. Neither
+// probe returns data.
 package server
 
 import (
+	"context"
 	"net/http"
 	"time"
 )
@@ -21,6 +23,32 @@ func New(api http.Handler) http.Handler {
 			return
 		}
 		api.ServeHTTP(w, r)
+	})
+}
+
+// readyBound bounds one /readyz answer.
+const readyBound = 2 * time.Second
+
+// Health serves the probes' listener (persistence-api.md §9.5): GET and HEAD of /livez, which checks
+// nothing, and of /readyz, which answers 503 unless ready returns nil. Every other request is 404.
+// Nothing authenticates, reads a body or answers one.
+func Health(ready func(context.Context) error) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		probe := r.Method == http.MethodGet || r.Method == http.MethodHead
+		switch {
+		case probe && r.URL.Path == "/livez":
+		case probe && r.URL.Path == "/readyz":
+			ctx, cancel := context.WithTimeout(r.Context(), readyBound)
+			defer cancel()
+			if ready(ctx) != nil {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 	})
 }
 

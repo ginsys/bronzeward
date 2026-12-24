@@ -23,20 +23,20 @@ choice for one cluster is a parameter value, never a limit of the design. The
 [current design](../design/Talos_Configuration_and_Machine_Management_Design.md) records what this specification
 adds after the PoC (§7.7, §7.8). Its PoC limits (one instance, manual unsealing) stand until there is evidence.
 
-**The first release of this deployment needs three changes to the program,** none built yet:
+**The first release of this deployment needs three changes to the program:**
 
-| Change | Issue |
-|---|---|
-| Sign in to OpenBao with the pod's Kubernetes identity | [ginsys/bronzeward#1596](https://github.com/ginsys/bronzeward/issues/1596) |
-| Run several pods safely, with health endpoints | [ginsys/bronzeward#1597](https://github.com/ginsys/bronzeward/issues/1597) |
-| Update without a stop | [ginsys/bronzeward#1598](https://github.com/ginsys/bronzeward/issues/1598) |
+| Change | Issue | State |
+|---|---|---|
+| Sign in to OpenBao with the pod's Kubernetes identity | [ginsys/bronzeward#1596](https://github.com/ginsys/bronzeward/issues/1596) | Built |
+| Run several pods safely, with health endpoints | [ginsys/bronzeward#1597](https://github.com/ginsys/bronzeward/issues/1597) | Built, except drift checks once per installation |
+| Update without a stop | [ginsys/bronzeward#1598](https://github.com/ginsys/bronzeward/issues/1598) | Not complete |
 
 ## 1. What you get
 
 **Not installable today.** No release is published, so no container image is either
 (`docs/operator/deployment/hosting.md:34`). The licence is Apache-2.0
 ([ginsys/bronzeward#16](https://github.com/ginsys/bronzeward/issues/16)); releases wait on a one-time release
-setup by the owner. The three changes above are also missing. This design is ready to build from, not ready to
+setup by the owner. Not every change above is complete. This design is ready to build from, not ready to
 install.
 
 The release workflow builds both container images of §3 from the release's archives
@@ -79,7 +79,7 @@ move only after the new template has accepted your parameters, together with the
 | `database.type: postgresql`, `provisioning: in-cluster` | Supported database; CloudNativePG is an example the design names (§14.2), not tested here | Creates a CloudNativePG cluster that you own |
 | `database.type: sqlite` | Deferred until dispatch safety is evidenced | Refuses, with that reason |
 | `database.type: mysql` or `mariadb` | Unsupported, no evidence | Refuses, with that reason |
-| `secretStore.type: openbao`, `provisioning: external` (default) | Supported (KV v2 and Transit); sign-in by pod identity not built | Connects to your server, which you set up |
+| `secretStore.type: openbao`, `provisioning: external` (default) | Supported (KV v2 and Transit) | Connects to your server, which you set up |
 | `secretStore.type: openbao`, `provisioning: in-cluster` | Supported provider; one node with integrated Raft is the topology with evidence; this deployment of it is not tested | Runs one OpenBao that you initialise; you or a setup Job fill it |
 | `secretStore.seal.type: shamir` (default, in-cluster) | Manual unseal, the design's decision (§7.8 item 4) | You unlock OpenBao after every restart |
 | `secretStore.seal.type: static` | Auto-unseal is unmeasured and unsupported (§7.7); the owner chose to support it (D8) | OpenBao unlocks itself with a key in a Secret |
@@ -104,9 +104,9 @@ several Bronzeward instances and change that text. Database and OpenBao replicas
 |---|---|---|
 | One YAML file, `-config`; unknown fields refused | `internal/config/config.go:307,317` | The ResourceSet renders the whole file; each setting is a named parameter. **One file per release**: an old program would refuse a new release's setting |
 | The DSN is in that file, but the PostgreSQL driver also reads `PGPASSWORD`. `migrate` and `serve` both open it | `config.go:332`; `cmd/bronzeward/main.go:91-111`; `internal/database/database.go:20-24` | The file holds no password; both containers get the password and the certificates |
-| OpenBao tokens are read from files at start and never renewed; there is no other sign-in | `internal/provider/token.go:35-38`; `config.go:155` | The sign-in of §6 is product work: ginsys/bronzeward#1596 |
+| OpenBao identities use token files, which are renewed, or the pod sign-in of §6 (compilation §1.1) | `internal/provider/token.go`, `signin.go` | The deployment uses the pod sign-in |
 | `migrate` is the only way the schema changes; `serve` refuses another schema | `cmd/bronzeward/main.go:91,175`; `docs/operator/deployment/upgrade.md` | A migrate step before the server; ginsys/bronzeward#1598 lets old and new run together |
-| Plain HTTP, no static files, one health path `/livez` (no token needed) | `internal/server/server.go:19`; `hosting.md:6` | A web server beside it that ends TLS; health endpoints from ginsys/bronzeward#1597 |
+| Plain HTTP, no static files; `/livez` on the API listener and a health listener of its own, neither needing a token | `internal/server/server.go`; `hosting.md:6`; persistence-api §9.5 | A web server beside it that ends TLS; the pod's probes use the health listener |
 | The console needs a web server that sends the headers of `web/headers.json` | `hosting.md:93-106` | A web container: the pinned Caddy image with the console files |
 | The console and CLI accept only an `https` issuer (or `http` to loopback) | `hosting.md:137-139` | The deployment refuses an `http` issuer |
 
@@ -148,7 +148,7 @@ says otherwise.
 | Readiness | Health listener, 8082: the database answers, its schema is one this program serves, and each identity has signed in to OpenBao once (§6) | `/livez` over HTTPS on 8443, so a broken web server or pass-through takes the pod out of the Service |
 
 The separate health listener is needed because the API listens on loopback, where the kubelet cannot reach it.
-It belongs to ginsys/bronzeward#1597, as do the path names.
+Its contract is [persistence and API §9.5](persistence-api.md#95-the-health-listener).
 
 ### Several pods
 

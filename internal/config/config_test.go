@@ -614,6 +614,27 @@ func TestHandoutsMaxLifetime(t *testing.T) {
 	}
 }
 
+// TestHealthListen: an absent health block means no listener; a present one names an address, whose
+// host may be empty (persistence-api.md §9.5).
+func TestHealthListen(t *testing.T) {
+	c, err := Load(strings.NewReader(base + authBlock))
+	if err != nil || c.Health != nil {
+		t.Fatalf("default: %+v, %v", c.Health, err)
+	}
+	for _, in := range []string{":8082", "127.0.0.1:0", "[::1]:8082"} {
+		c, err = Load(strings.NewReader(base + authBlock + "health: {listen: \"" + in + "\"}\n"))
+		if err != nil || c.Health == nil || c.Health.Listen != in {
+			t.Errorf("%s: %+v, %v", in, c.Health, err)
+		}
+	}
+	const want = "health.listen must be host:port"
+	for _, in := range []string{"{}", `{listen: ""}`, "{listen: 127.0.0.1}", "{listen: \"8082\"}", "{listen: \"127.0.0.1:\"}"} {
+		if _, err := Load(strings.NewReader(base + authBlock + "health: " + in + "\n")); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v; want an error naming %q", in, err, want)
+		}
+	}
+}
+
 func TestNoTalosconfigFile(t *testing.T) {
 	if _, err := Load(strings.NewReader(base + authBlock + "talos: {talosconfig: /etc/bronzeward/talosconfig}\n")); err == nil || !strings.Contains(err.Error(), "field talosconfig not found") {
 		t.Fatalf("a talosconfig file: %v", err)

@@ -165,6 +165,15 @@ func serveContext(ctx context.Context, args []string, out io.Writer) error {
 	// the process by SIGPIPE, as it does for any write to standard output.
 	defer ln.Close()
 	_, _ = fmt.Fprintf(out, "listening on %s\n", ln.Addr())
+	// The probes' listener (persistence-api §9.5) is bound with the API's and served with it.
+	var healthLn net.Listener
+	if cfg.Health != nil {
+		if healthLn, err = net.Listen("tcp", cfg.Health.Listen); err != nil {
+			return fmt.Errorf("health: %w", err)
+		}
+		defer healthLn.Close()
+		_, _ = fmt.Fprintf(out, "health on %s\n", healthLn.Addr())
+	}
 	startCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	db, program, err := openProgram(startCtx, cfg.Database.DSN)
@@ -187,8 +196,8 @@ func serveContext(ctx context.Context, args []string, out io.Writer) error {
 	var exe api.Executor
 	var sg api.Signer
 	var pr api.Presence
+	var keep []upkeep
 	if cfg.Provider != nil {
-		var keep []func(context.Context)
 		if ing, pub, exe, sg, pr, keep, err = providerClients(cfg.Provider); err != nil {
 			return err
 		}
@@ -196,7 +205,7 @@ func serveContext(ctx context.Context, args []string, out io.Writer) error {
 		// renewed (compilation §1.1.1), a pod sign-in tried until it succeeds (§1.1). A sealed or
 		// unreachable OpenBao does not end the server.
 		for _, k := range keep {
-			go k(ctx)
+			go k.run(ctx)
 		}
 	}
 	// Every server sweeps, ingestion configured or not: another instance on the same database
@@ -228,6 +237,24 @@ func serveContext(ctx context.Context, args []string, out io.Writer) error {
 	srv := server.NewHTTP(ln.Addr().String(), server.New(handler))
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
+	if healthLn != nil {
+		// Ready once every pod sign-in has succeeded once, while the database answers with a schema this
+		// binary serves. It closes after the API server has shut down.
+		probes := server.NewHTTP(healthLn.Addr().String(), server.Health(func(ctx context.Context) error {
+			for _, k := range keep {
+				if k.signIn != nil && !k.signIn.SignedIn() {
+					return errors.New("an identity has not signed in")
+				}
+			}
+			return migrate.Check(ctx, db, program.Migrations)
+		}))
+		defer probes.Close()
+		go func() {
+			if err := probes.Serve(healthLn); !errors.Is(err, http.ErrServerClosed) {
+				log.Printf("health listener: %v", err)
+			}
+		}()
+	}
 	select {
 	case err := <-errc:
 		return err
@@ -241,6 +268,14 @@ func serveContext(ctx context.Context, args []string, out io.Writer) error {
 	}
 }
 
+// upkeep is what keeps one identity's token: run looks after it from the server's start until it
+// ends, the sign-in or the token file's renewal (compilation.md §1.1.1). signIn is the identity's pod
+// sign-in, nil with a token file.
+type upkeep struct {
+	run    func(context.Context)
+	signIn *provider.SignIn
+}
+
 // providerClients builds the server's provider identities, each with its own credential
 // (compilation.md §1): ingestion's, publication's metadata and compiler identities, and the
 // executor's, which observations read the Talos access under (persistence-api.md §3.3), and the
@@ -248,10 +283,9 @@ func serveContext(ctx context.Context, args []string, out io.Writer) error {
 // configuration can then be imported, compilation.md §2.3 step 3a), and the access presence
 // identity's, which reads the metadata of that key (§3.3) and is nil when unconfigured. With
 // provider.kubernetesAuth each identity signs in with the pod's token (§1.1); otherwise each reads
-// its token file, an unreadable one named by its field. keep holds one function for each identity,
-// which the server runs from start until it ends: the sign-in, or the token file's renewal (§1.1.1).
-func providerClients(p *config.Provider) (api.Ingester, *api.Publishers, api.Executor, api.Signer, api.Presence, []func(context.Context), error) {
-	var keep []func(context.Context)
+// its token file, an unreadable one named by its field. keep holds each identity's upkeep.
+func providerClients(p *config.Provider) (api.Ingester, *api.Publishers, api.Executor, api.Signer, api.Presence, []upkeep, error) {
+	var keep []upkeep
 	var roles config.KubernetesRoles
 	if p.KubernetesAuth != nil {
 		roles = p.KubernetesAuth.Roles
@@ -263,17 +297,17 @@ func providerClients(p *config.Provider) (api.Ingester, *api.Publishers, api.Exe
 			if err != nil {
 				return nil, fmt.Errorf("provider.%s: %w", field, err)
 			}
-			keep = append(keep, f.Run)
+			keep = append(keep, upkeep{run: f.Run})
 			return f, nil
 		}
 		s, err := podSignIn(p, identity, role)
 		if err != nil {
 			return nil, err
 		}
-		keep = append(keep, func(ctx context.Context) { _ = s.Await(ctx, signInRetry) })
+		keep = append(keep, upkeep{run: func(ctx context.Context) { _ = s.Await(ctx, signInRetry) }, signIn: s})
 		return s, nil
 	}
-	fail := func(err error) (api.Ingester, *api.Publishers, api.Executor, api.Signer, api.Presence, []func(context.Context), error) {
+	fail := func(err error) (api.Ingester, *api.Publishers, api.Executor, api.Signer, api.Presence, []upkeep, error) {
 		return nil, nil, nil, nil, nil, nil, err
 	}
 	k := p.Keys

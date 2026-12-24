@@ -5310,8 +5310,7 @@ An asynchronous operation that fails carries the same problem document in its
 
 ### 9.5 The health listener
 
-Accepted and **not yet implemented**
-([ginsys/bronzeward#1597](https://github.com/ginsys/bronzeward/issues/1597)).
+Added by [ginsys/bronzeward#1597](https://github.com/ginsys/bronzeward/issues/1597).
 The API listener may stay on a loopback address behind the server that
 terminates TLS, where a probe from outside the host or pod cannot reach it.
 The optional deployment setting `health.listen` (`host:port`) starts a second
@@ -5329,12 +5328,12 @@ to take the entry. The API listener is unchanged, its own `/livez` included,
 and serves no `/readyz`. The health listener is not part of `/api/v1`, so it
 moves no API revision.
 
-**Start condition.** Where the binary signs in to OpenBao
+**Start condition.** With pod sign-in
 ([ginsys/bronzeward#1596](https://github.com/ginsys/bronzeward/issues/1596)),
 `/readyz` also answers `503` until each identity has signed in once, and the
 server retries the sign-in without exiting. After that, a sealed OpenBao or a
-failed sign-in does not change readiness. With token files read at start, as
-today, there is no such condition. Beyond it, readiness does not test OpenBao,
+failed sign-in does not change readiness. With token files there is no such
+condition. Beyond it, readiness does not test OpenBao,
 the OIDC issuer or a Talos node, and it does not show that an executor loop is
 advancing.
 
