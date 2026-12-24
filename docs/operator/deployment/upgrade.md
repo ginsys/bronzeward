@@ -54,7 +54,9 @@ data. You may still choose to start over on a new database; what the old one hol
 
 ## Update without a stop
 
-The normal way from the first published release on. The rules are
+The normal way from the first published release on. During it, servers of both releases run side by
+side on one database, as several servers of one release can
+([ginsys/bronzeward#1597](https://github.com/ginsys/bronzeward/issues/1597)). The rules are
 [§11](../../spec/persistence-api.md#11-migrations) rules 7 to 10.
 
 **How far this is tested.** In CI, which takes as the previous release the highest release tag on an

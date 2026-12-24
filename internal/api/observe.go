@@ -24,13 +24,14 @@ import (
 type observeFor struct {
 	purpose, plan, operation string
 	cert                     *signer.Cert
-	paced                    bool
+	paced                    bool  // a loop's read, tested under the machine's lock for being due
 	generation               int64 // publication owner generation; zero for other purposes
 }
 
-// errReadNotDue is a paced recovery read refused under the machine's lock: a recovery read of the
-// machine was recorded within the settle floor, so nothing is recorded and nothing is read.
-var errReadNotDue = errors.New("a recovery read of the machine is within the settle floor")
+// errReadNotDue is a loop's read refused under the machine's lock, so that nothing is recorded and
+// nothing is read: a recovery read of the machine was recorded within the settle floor, or a drift
+// observation's machine is claimed.
+var errReadNotDue = errors.New("the read of the machine is not due")
 
 // nodeUseLife is how many node timeouts a certificate signed for one use of a node covers: the dial
 // and its three requests, each bounded by one (persistence-api.md §3.3). An observation and an
@@ -230,10 +231,10 @@ func accessCause(err error) string {
 }
 
 // startObservation is the start entry's transaction (T7): the installation's epoch, which must be
-// this process's, read FOR SHARE; the machine row FOR UPDATE; the assignment head FOR SHARE, the
-// assignment evidence; the entry at the machine's next revision, at a time read after the locks
-// (persistence-api.md §5 rules 4-5). It sets o's basis and endpoint, and answers the machine's
-// cluster and assignment head.
+// this process's, read FOR SHARE; the machine row FOR UPDATE; for the drift loop's start, the
+// machine's state FOR UPDATE; the assignment head FOR SHARE, the assignment evidence; the entry at
+// the machine's next revision, at a time read after the locks (persistence-api.md §5 rules 4-5). It
+// sets o's basis and endpoint, and answers the machine's cluster and assignment head.
 func (a *API) startObservation(ctx context.Context, tx *sql.Tx, machine string, f observeFor, o *observed) (string, sql.NullString,
 	error) {
 	var head sql.NullString
@@ -248,7 +249,18 @@ func (a *API) startObservation(ctx context.Context, tx *sql.Tx, machine string, 
 		&o.Endpoint); err != nil {
 		return "", head, fmt.Errorf("observation of machine %s: %w", machine, err)
 	}
-	if f.paced { // the loops found it due outside this lock: another controller may have read it since
+	// The drift loop's claim (execution-recovery.md §10.36). The state's row is locked here, before
+	// the assignment head (persistence-api.md §5 rule 5): publication locks it without this machine's
+	// lock, then the heads. It is tested and written below.
+	claims := f.paced && f.purpose == "drift"
+	var due sql.NullTime
+	if claims {
+		if err := tx.QueryRowContext(ctx, `SELECT drift_due FROM machine_state WHERE machine = $1 FOR UPDATE`,
+			machine).Scan(&due); err != nil {
+			return "", head, err
+		}
+	}
+	if f.paced && f.purpose == "recovery" { // the loops found it due outside this lock: another controller may have read it since
 		var recent bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT FROM observation_start s
 				JOIN machine_event e ON e.machine = s.machine AND e.revision = s.revision
@@ -277,6 +289,15 @@ func (a *API) startObservation(ctx context.Context, tx *sql.Tx, machine string, 
 	at, err := nextEntry(ctx, tx, machine, &o.Basis)
 	if err != nil {
 		return "", head, err
+	}
+	if claims { // at the entry's time, every lock of the start held: an interval lies between two starts
+		if due.Valid && due.Time.After(at) {
+			return "", head, errReadNotDue
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE machine_state SET drift_due = $2::timestamptz + $3::bigint * interval '1 microsecond'
+			WHERE machine = $1`, machine, at, a.d.exec.DriftInterval.Microseconds()); err != nil {
+			return "", head, err
+		}
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO machine_event (machine, revision, epoch, kind, entry, at)
 		VALUES ($1, $2, $3, 'observation-started', jsonb_build_object('purpose', $4::text, 'plan', $5::text, 'operation', $6::text,

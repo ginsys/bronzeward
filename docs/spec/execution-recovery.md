@@ -2008,7 +2008,7 @@ E4 proved and the selected policies:
 | Assignment change refused while the scope is held (invariant 9) | **unsupported**: not exercised | none |
 | Scope gate (comparison 6) under a freeze or recovery mode | **unsupported**: in the prototype's code, exercised by no row | DS §7 |
 | Takeover at controller start | **unsupported**: E4's takeovers were harness commands | DS §2.1 |
-| Takeover of a lapsed owner by a running instance (§3.4) | **unsupported**: not built or measured | — |
+| Takeover of a lapsed owner by a running instance (§3.4) | built and tested with two instances on one database (`internal/api/instance_test.go`); not measured on a cluster | — |
 | Safe retry against `failed` on a pre-dispatch observation (§5) | **unsupported**: a harness flag in E4 | DS §2.1 |
 | Identity revocation, including its refusal of retries | **unsupported**: not measured | design §13.7 item 4 |
 | Observation ordering under concurrent writers | **unsupported**: prototype basis unsound; this contract's read-start basis (§4.1) is not yet evidenced | DS §7 |
@@ -2642,32 +2642,37 @@ conservative option; those that do not say so. Each is marked in place as
     a separate alert table or notifier, a delivery surface no PoC acceptance
     row asks for; one entry kind per change, which triples the kinds a
     timeline reader must know.
-36. **The drift interval is one configured period, and a machine is observed at
-    most once in it for the installation** (§6.1). Every controller with an
+36. **The drift interval is one configured period, and at most one drift
+    observation of a machine starts in it for the installation** (§6.1). Every controller with an
     executor runs a drift loop. It takes a plan-less `drift` observation of
     each machine that has an `Applied`, whose scope no operation holds and that
-    recovery mode leaves open, as the adoption loop reads that scope. Before
-    observing a machine it claims it with one conditional write of the
-    machine's next drift time, `execution.driftInterval` (default 5 minutes, at
-    least 1 second) ahead on the database's clock, and only the instance whose
-    write changed the row observes
+    recovery mode leaves open, as the adoption loop reads that scope. The
+    observation's start claims the machine: in its transaction, with every lock
+    held, it records nothing where the machine's next drift time is still to
+    come, and otherwise sets that time `execution.driftInterval` (default
+    5 minutes, at least 1 second) after the start's, so the interval lies
+    between two starts also where one waited for a lock
     ([persistence and API §5.1](persistence-api.md#51-fences-and-claims)). The
     loop first looks one interval after it starts, then every
-    `ingestion.heartbeat` or `execution.driftInterval`, whichever is shorter, so
-    that instances whose timers are offset do not stretch the period. The
+    `ingestion.heartbeat` or `execution.driftInterval`, whichever is shorter,
+    after the end of the previous pass. Once a loop has had its first pass, it
+    so takes up a machine another instance claimed at the latest after the pass
+    under way at its time, one such wait and the next pass's reads of the
+    machines before it. The
     transaction recording the observation applies §6.1 and §6.5 to it. The
     loop skips the machines whose observation the basis rules would exclude
     anyway, and no pass runs at startup, so a restart reads no machine sooner
-    than an interval later. A failed read is logged, and the machine is due
-    again at its next drift time. Agent decision, 2026-10-15
+    than an interval later. A failed observation is logged; one whose start
+    committed leaves the machine due at its next drift time, and a start that
+    failed claimed nothing, so the next pass tries again. Agent decision,
+    2026-10-15
     (ginsys/bronzeward#27), the claim added 2026-12-23
-    (ginsys/bronzeward#1597). Alternatives: a per-machine schedule spreading
+    (ginsys/bronzeward#1597). Alternatives: a claim written before the start,
+    which a wait for a lock can outlast; a per-machine schedule spreading
     the reads, which the PoC's machine count did not need; a pass at startup,
     which would read every machine on each restart of a fixture run; one
     elected instance observing every machine, which leaves the others idle and
-    lets one unanswering machine delay all of them. The claim is accepted and
-    not yet implemented: today every instance observes every machine each
-    interval.
+    lets one unanswering machine delay all of them.
 37. **A drift adoption is an ingestion of kind `drift-adoption` that needs an
     open drift record** (§6.3 step 1). `POST /ingestions` takes `"kind":
     "drift-adoption"` with `"source": "machine"` only, since the configuration

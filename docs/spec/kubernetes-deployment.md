@@ -28,7 +28,7 @@ adds after the PoC (§7.7, §7.8). Its PoC limits (one instance, manual unsealin
 | Change | Issue | State |
 |---|---|---|
 | Sign in to OpenBao with the pod's Kubernetes identity | [ginsys/bronzeward#1596](https://github.com/ginsys/bronzeward/issues/1596) | Built |
-| Run several pods safely, with health endpoints | [ginsys/bronzeward#1597](https://github.com/ginsys/bronzeward/issues/1597) | Built, except drift checks once per installation |
+| Run several pods safely, with health endpoints | [ginsys/bronzeward#1597](https://github.com/ginsys/bronzeward/issues/1597) | Built; tested in CI, not on a cluster |
 | Update without a stop | [ginsys/bronzeward#1598](https://github.com/ginsys/bronzeward/issues/1598) | Built; tested in CI, not on a cluster |
 
 ## 1. What you get
@@ -88,15 +88,17 @@ move only after the new template has accepted your parameters, together with the
 | `secretStore.type: sops` | Import and export only, not a provider | Refuses, with that reason |
 | any other value, HashiCorp Vault included | Not evaluated | Refuses as unknown |
 | `replicas: 1` (default) | Supported | One Bronzeward pod |
-| `replicas` above 1 | Required of the first release (ginsys/bronzeward#1597); not built or tested today | Runs that many pods |
+| `replicas` above 1 | Required of the first release (ginsys/bronzeward#1597). Several instances on one database are tested in CI; several pods behind one Service are unmeasured ([ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612)) | Runs that many pods |
 
 A small installation that needs less than PostgreSQL and OpenBao is a recorded future option
 ([ginsys/bronzeward#1332](https://github.com/ginsys/bronzeward/issues/1332)); the `type` parameters are where it
 would appear.
 
-**The evidence today covers one of each:** one Bronzeward instance, one PostgreSQL server, one OpenBao node
-(design §7.7; `docs/operator/README.md:48-49`). ginsys/bronzeward#1597 has to add the evidence for
-several Bronzeward instances and change that text. Database and OpenBao replicas are not part of this design.
+**The evidence today covers** one PostgreSQL server and one OpenBao node (design §7.7;
+`docs/operator/README.md:48-49`). For Bronzeward it covers several instances on one database, tested in CI
+(ginsys/bronzeward#1597); pods behind one Service are unmeasured
+([ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612)). Database and OpenBao replicas are
+not part of this design.
 
 ## 2. What the code asks of a deployment
 
@@ -153,13 +155,15 @@ Its contract is [persistence and API §9.5](persistence-api.md#95-the-health-lis
 ### Several pods
 
 The owner requires that Bronzeward can run one pod or several. The manifests are shaped for that: one configuration,
-one ServiceAccount, a plain Deployment and Service. The program is not ready today. Read from the code, not run:
+one ServiceAccount, a plain Deployment and Service. What the program does, tested with several instances on one
+database and not with pods:
 
 | Question | On `main` today | The first release needs |
 |---|---|---|
 | A pod starts while another is applying | It takes over only the applies of an instance whose registration has stayed lapsed, or that has none (`internal/api/instance.go`) | Built (ginsys/bronzeward#1597): each instance registers in the database and renews that |
 | A pod dies | Its applies wait until another pod has seen its registration lapsed for its lease, or an admin takes over | The same registration |
-| Drift checks and recovery reads | Every pod runs them, so each node is read once per pod (`internal/api/drifter.go`, `recovery_reads.go:14-24`) | ginsys/bronzeward#1597: once per installation |
+| Drift checks | Every pod runs the loop, and each of its observation starts claims the machine in the database, so for the installation at most one such start of a machine is recorded per `execution.driftInterval` (`internal/api/drifter.go`, `internal/api/observe.go`) | Built (ginsys/bronzeward#1597) |
+| Recovery reads | Every pod runs the loops; a recovery read is dropped, under the machine's lock, where another was recorded, or begun and left unfinished, within `execution.settleFloor` (`internal/api/observe.go`) | Built |
 | Several pods migrating at once | A database lock applies each step once (`internal/migrate/migrate.go:150-152`) | Kept |
 | Old and new versions together | `serve` admits a newer schema while the floor allows its program (`internal/migrate/migrate.go`), one release at a time | Built (ginsys/bronzeward#1598): migrations only add, and remove a release later; `migrate` records the oldest version admitted, ends older programs' database connections, and every new connection is checked |
 
@@ -918,8 +922,8 @@ the OpenBao backup no earlier than the database backup (design §7.7, "Operator 
 You back it up and upgrade it.
 
 **No production readiness is claimed.** Bronzeward is a proof of concept with pre-releases only. Several
-instances are unmeasured today: ginsys/bronzeward#1597 and ginsys/bronzeward#1598 bring tests, not a production
-claim. Failover and pooling of the database and OpenBao are unmeasured and unsupported.
+instances are tested on one database in CI, not as pods on a cluster: ginsys/bronzeward#1597 and
+ginsys/bronzeward#1598 bring tests, not a production claim. Failover and pooling of the database and OpenBao are unmeasured and unsupported.
 
 ## 9. Alternatives considered
 
