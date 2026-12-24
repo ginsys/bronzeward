@@ -164,12 +164,21 @@ func TestLiveRenewDenied(t *testing.T) {
 	noSecrets(t, glog, gsecrets)
 }
 
+// The checks are made by hand, so no schedule can fall behind a busy host: the token's end leaves 10s
+// for the first check to get the whole lifetime, and about 19s past the sleep for the second.
 func TestLiveRenewEnding(t *testing.T) {
 	t.Parallel()
 	b := live(t)
-	f, log, secrets := renewed(t, b, b.Addr, map[string]any{"ttl": "6s", "explicit_max_ttl": "10s"}, renewing...)
-	running(t, f)
-	time.Sleep(9 * time.Second)
+	ctx := t.Context()
+	f, log, secrets := renewed(t, b, b.Addr, map[string]any{"ttl": "30s", "explicit_max_ttl": "40s"}, renewing...)
+	if _, err := f.check(ctx); err != nil {
+		t.Fatal(err)
+	}
+	wantClasses(t, log, "renewed")
+	time.Sleep(11 * time.Second) // under 30s are left before the token's end
+	if _, err := f.check(ctx); err != nil {
+		t.Fatal(err)
+	}
 	wantClasses(t, log, "renewed", "ending")
 	if err := use(t, b, b.Addr, f); err != nil {
 		t.Errorf("control: the token still works when it is reported ending: %v", err)
@@ -177,7 +186,12 @@ func TestLiveRenewEnding(t *testing.T) {
 	if lines := log.all(); len(lines) == 2 && strings.Contains(lines[1], "expires=-") {
 		t.Errorf("the ending line names no expiry: %s", lines[1])
 	}
-	time.Sleep(4 * time.Second)
+	// Past the expiry by this process's clock, with OpenBao refusing the token.
+	b.Revoke(secrets[0])
+	f.now = func() time.Time { return time.Now().Add(time.Minute) }
+	if _, err := f.check(ctx); !errors.Is(err, ErrDenied) {
+		t.Fatalf("a check of the token past its end: %v, want ErrDenied", err)
+	}
 	wantClasses(t, log, "renewed", "ending", "expired")
 	noSecrets(t, log, secrets)
 }
