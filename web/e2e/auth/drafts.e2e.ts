@@ -21,7 +21,7 @@ import { CONTROL, FIXTURE_ISSUER, FIXTURE_PAGE, syntheticDocument } from "../aut
 import type { Step } from "../injector.ts";
 import { failedWithPane, type Sample } from "../pane-trace.ts";
 import { secondSession } from "../wdio.conf.ts";
-import { absent, backToDraft, dialogsDuring, draftOfPage, ENTRIES, entryOpen, entryRow, eventually, faults, fixtureSignIn, inSafari, itNarrow, mint, storageEmpty } from "./helpers.ts";
+import { absent, asText, backToDraft, dialogsDuring, draftOfPage, ENTRIES, entryOpen, entryRow, eventually, faults, fixtureSignIn, inSafari, itNarrow, mint, putDocument, storageEmpty } from "./helpers.ts";
 
 const SERVER = /^Server .+, API revision \d+$/;
 let at = "";
@@ -33,18 +33,6 @@ const writes = async (): Promise<string[][]> => ((await (await fetch(`${CONTROL}
 // Each helper acts in `b`, the spec's browser unless a case passes its second session (ETAG-01).
 type B = WebdriverIO.Browser;
 const pane = (b: B = browser) => b.$('main section[aria-label^="Fragment"]');
-// A new fragment of a cluster with a Talos schema starts with the kinds of document to choose from (ginsys/bronzeward#1359), and the
-// cases below that type a document press Edit as text first. It answers only when the editor holds the text by its own choice ("Edit as
-// fields" is offered) or has no form to offer (the sentence says why), so a text area seen while the schema is read is never taken for it.
-async function asText(b: B = browser) {
-  await b.waitUntil(() => b.execute(() => {
-    const section = document.querySelector('main section[aria-label^="Fragment"]');
-    const buttons = [...(section?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
-    buttons.find((x) => x.textContent === "Edit as text")?.click();
-    const settled = buttons.some((x) => x.textContent === "Edit as fields") || section?.querySelector('[data-testid="no-form"]') != null;
-    return settled && section?.querySelector("textarea[rows='16']") != null;
-  }), { timeout: 20_000, timeoutMsg: "the new fragment's text area did not settle" });
-}
 // The page's own record of what the pane showed, from before the first fragment's Save to the absence read after it
 // (pane-trace.ts): the case's failure carries it, and nothing is printed when the read passes. The record only reads, in a
 // MutationObserver callback, and the case's reads and waits are the same with or without it.
@@ -131,22 +119,6 @@ async function openDraft(id: string, flags: Record<string, string> = {}) {
   await $('nav[aria-label="Main"]').$("a=Drafts and releases").click();
   await $(`main a[href$="/${id}"]`).click();
   await expect($("main h2")).toHaveText(expect.stringContaining("synthetic"));
-}
-
-// Puts the synthetic document for `name` in the editor: fetched by the page, set as typing would.
-// The page's CSP allows no eval, so each script finds the document's textarea by its label itself.
-async function putDocument(name: string) {
-  await asText();
-  const ok = await browser.execute(async (issuer: string, n: string) => {
-    const area = [...document.querySelectorAll("main section label")].find((l) => l.firstChild?.textContent?.startsWith("Document"))?.querySelector("textarea");
-    if (area == null) return false;
-    const r = await fetch(`${issuer}/synthetic-document?name=${n}`).catch(() => undefined);
-    if (r?.ok !== true) return false;
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area, await r.text());
-    area.dispatchEvent(new Event("input", { bubbles: true }));
-    return true;
-  }, FIXTURE_ISSUER, name);
-  expect(ok).toBe(true);
 }
 
 // Whether the editor holds a document, read in the page; its text stays there. No case reads the

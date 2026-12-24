@@ -121,7 +121,15 @@ function server(name: string, listen: string, oidc: string, extra: string, flags
     "  maxTransportDeadline: 1m",
     "",
   ].join("\n"));
-  if (on === undefined) execFileSync(binPath(root, "bronzeward"), ["migrate", "-config", file], { stdio: "inherit" });
+  if (on === undefined) {
+    execFileSync(binPath(root, "bronzeward", "migrate"), ["migrate", "-config", file], { stdio: "inherit" });
+    // A run of two releases says which schema its database is on (ginsys/bronzeward#1598).
+    const want = process.env["BW_EXPECT_SCHEMA_VERSION"];
+    if (want !== undefined) {
+      const got = execFileSync("psql", [...PG, "-d", db, "-tAc", "SELECT max(version) FROM schema_migrations"]).toString().trim();
+      if (got !== want) throw new SevereServiceError(`${db} is on schema version ${got}, not ${want}: BW_MIGRATE_DIR did not migrate it`);
+    }
+  }
   return { db, p: interrupt ? start("bronzeward-interrupt", ["serve", "-config", file, ...flags], { BW_INTERRUPT_CONTROL: interruptFile }) : start("bronzeward", ["serve", "-config", file, ...flags]) };
 }
 
@@ -586,6 +594,9 @@ export const config: WebdriverIO.Config = {
   // rerun; CI sets none. The harness's own commands come first, so that a change to them that did not
   // take (Safari, ginsys/bronzeward#892) fails the run on its own name before the cases that use it.
   specs: process.env["BW_SPECS"] ? process.env["BW_SPECS"].split(",").map((s) => `./auth/${s}.e2e.ts`) : ["./driver-controls.e2e.ts", "./auth/*.e2e.ts"],
+  // two-releases runs only when BW_SPECS names it: it needs the versions of two builds
+  // (scripts/ci/previous-release-web.sh).
+  exclude: process.env["BW_SPECS"] ? [] : ["./auth/two-releases.e2e.ts"],
   baseUrl: IDP_PAGE,
   async onPrepare(config, capabilities) {
     announceDrivers();

@@ -421,6 +421,29 @@ jobs:
           install_args: go
       - run: mise exec -- scripts/ci/previous-release.sh
 
+  previous-release-web:
+    # persistence-api.md §11 evidence 2, the web console: each release's console against the other
+    # release's server (scripts/ci/previous-release-web.sh), with the services of browser-auth, in
+    # Chrome.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BW_BROWSERS: chrome
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0 # the previous release's tag
+      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4
+        with:
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
+          install_args: node go
+      - run: mise run dev-db
+      - run: mise run dev-bao
+      - run: mise run dev-idp
+      - run: mise exec -- scripts/ci/previous-release-web.sh
+      - if: always()
+        run: mise run dev-down
+
   idp:
     # The sign-in self-test against the test identity provider (fixtures/dev-idp). In `checks`'
     # needs, by the owner's decision of 2026-11-01. Steps, not `services:`, because a service
@@ -712,7 +735,7 @@ jobs:
     # outside pull requests, so `skipped` counts as success only for that job there. Any other
     # result fails, including `abandoned` (a job that never got a runner).
     if: always()
-    needs: [docs, site, actionlint, manifests, test, go, web, browser, go-db, previous-release, idp, browser-auth, commit-lint, action-pins, package-check, hosting, images, doc-blocks, packaged-cli, packaged-web]
+    needs: [docs, site, actionlint, manifests, test, go, web, browser, go-db, previous-release, previous-release-web, idp, browser-auth, commit-lint, action-pins, package-check, hosting, images, doc-blocks, packaged-cli, packaged-web]
     runs-on: ${{ (github.event_name == 'merge_group' || github.event.pull_request.head.repo.fork) && 'ubuntu-latest' || 'autops-kube-ginsys' }}
     timeout-minutes: 2
     steps:
