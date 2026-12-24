@@ -51,32 +51,24 @@ func pageIdentity(page string) (identity, string, error) {
 	return identity{lines[0], lines[1]}, "", nil
 }
 
-// identities are the matchOIDCIdentity entries of every YAML block of a Markdown file.
+// identities are the matchOIDCIdentity entries of a Markdown file's YAML, only where Flux reads
+// them: an OCIRepository's spec.verify, or a block that is a verify section alone.
 func identities(t *testing.T, markdown string) []identity {
 	t.Helper()
 	var out []identity
-	var walk func(v any)
-	walk = func(v any) {
-		switch v := v.(type) {
-		case map[string]any:
-			for k, e := range v {
-				if k != "matchOIDCIdentity" {
-					walk(e)
-					continue
-				}
-				for _, m := range e.([]any) {
-					out = append(out, identity{at(m, "issuer").(string), at(m, "subject").(string)})
-				}
-			}
-		case []any:
-			for _, e := range v {
-				walk(e)
-			}
-		}
-	}
 	for _, block := range regexp.MustCompile("(?ms)^```yaml\n(.*?)^```$").FindAllStringSubmatch(markdown, -1) {
 		for _, d := range documents(t, []byte(block[1])) {
-			walk(d)
+			var verify any
+			switch d["kind"] {
+			case "OCIRepository":
+				verify = at(d, "spec", "verify")
+			case nil:
+				verify = at(d, "verify")
+			}
+			list, _ := at(verify, "matchOIDCIdentity").([]any)
+			for _, m := range list {
+				out = append(out, identity{at(m, "issuer").(string), at(m, "subject").(string)})
+			}
 		}
 	}
 	return out
@@ -122,16 +114,6 @@ func publishing(t *testing.T) []string {
 	return out
 }
 
-func matches(t *testing.T, pattern, s string) bool {
-	t.Helper()
-	// As source-controller matches: Go's regular expressions, unanchored unless the pattern anchors.
-	ok, err := regexp.MatchString(pattern, s)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return ok
-}
-
 func TestPageIdentity(t *testing.T) {
 	page := repo("docs", "operator", "deployment", "kubernetes.md")
 	got, out, err := pageIdentity(page)
@@ -144,36 +126,11 @@ func TestPageIdentity(t *testing.T) {
 	}
 	subject := repository + "/.github/workflows/" + signer[0] + "@refs/heads/main"
 
-	t.Run("the release matches", func(t *testing.T) {
-		if !matches(t, got.issuer, oidcIssuer) || !matches(t, got.subject, subject) {
-			t.Errorf("%q does not match %s %s", got, oidcIssuer, subject)
-		}
-	})
-	t.Run("a look-alike does not", func(t *testing.T) {
-		for _, s := range []string{
-			strings.Replace(subject, "release.yml", "release-dry-run.yml", 1),
-			strings.Replace(subject, "release.yml", "releaseXyml", 1),
-			strings.Replace(subject, "refs/heads/main", "refs/heads/other", 1),
-			strings.Replace(subject, "refs/heads/main", "refs/tags/v0.1.0-alpha.1", 1),
-			strings.Replace(subject, "/ginsys/", "/not-ginsys/", 1),
-			strings.Replace(subject, "/bronzeward/", "/bronzeward-fork/", 1),
-			strings.Replace(subject, "github.com", "githubXcom", 1),
-			subject + "-next",
-			"https://example.com/?u=" + subject,
-		} {
-			if matches(t, got.subject, s) {
-				t.Errorf("subject pattern %q matches %s", got.subject, s)
-			}
-		}
-		for _, s := range []string{
-			oidcIssuer + ".example.com",
-			"https://example.com/?u=" + oidcIssuer,
-			"https://tokenXactions.githubusercontent.com",
-			"http://token.actions.githubusercontent.com",
-		} {
-			if matches(t, got.issuer, s) {
-				t.Errorf("issuer pattern %q matches %s", got.issuer, s)
-			}
+	// Anchored and quoted whole: the release's identity matches, and nothing that only looks like it.
+	t.Run("exactly the release", func(t *testing.T) {
+		want := identity{"^" + regexp.QuoteMeta(oidcIssuer) + "$", "^" + regexp.QuoteMeta(subject) + "$"}
+		if got != want {
+			t.Errorf("the page has %q, want %q", got, want)
 		}
 	})
 	t.Run("the extractor reads what YAML reads", func(t *testing.T) {
@@ -307,12 +264,13 @@ func TestArtifactDryRun(t *testing.T) {
 	}
 	var runs int
 	for _, s := range jobSteps(w, "artifact") {
-		if run, _ := s["run"].(string); strings.Contains(run, "scripts/release/artifact.sh") {
+		// The script with no argument is the rehearsal; `lookup` alone would push and sign nothing.
+		if run, _ := s["run"].(string); strings.TrimSpace(run) == "scripts/release/artifact.sh" {
 			runs++
 		}
 	}
-	if runs == 0 {
-		t.Error("the dry run does not run scripts/release/artifact.sh")
+	if runs != 1 {
+		t.Errorf("the dry run rehearses scripts/release/artifact.sh %d times, want once", runs)
 	}
 	paths, _ := at(w, "on", "pull_request", "paths").([]any)
 	for _, p := range []string{"deploy/**", "packaging/**", "scripts/release/**", "mise.toml", ".github/workflows/release.yml"} {

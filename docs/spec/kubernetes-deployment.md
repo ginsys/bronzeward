@@ -34,7 +34,7 @@ adds after the PoC (§7.7, §7.8). Its PoC limits (one instance, manual unsealin
 ## 1. What you get
 
 **Not installable today.** No release is published, so no container image is either
-(`docs/operator/deployment/hosting.md:25`). The licence is Apache-2.0
+(`docs/operator/deployment/hosting.md:34`). The licence is Apache-2.0
 ([ginsys/bronzeward#16](https://github.com/ginsys/bronzeward/issues/16)); releases wait on a one-time release
 setup by the owner. The three changes above are also missing. This design is ready to build from, not ready to
 install.
@@ -202,8 +202,9 @@ Each directory also has its `kustomization.yaml`. In the repository this lives u
 `fixtures/openbao/policies`) into `install/resourceset.yaml`, runs `flux push artifact` with `--source`,
 `--revision` and `--reproducible` ([Flux OCI artifacts](https://fluxcd.io/flux/cheatsheets/oci-artifacts/)) and
 signs with cosign, keyless. The artifact and images are public on `ghcr.io/ginsys` (D4). Two builds of one commit
-with the same images give one digest, so a rerun signs what the tag already holds, and a tag that holds anything
-else is refused, never moved. The release is published only after its artifact is signed.
+with the same images give one digest, so a rerun of the run's failed jobs signs what the tag already holds (a
+rerun of every job stops at the release's existing Git tag), and a tag that holds anything else is refused, never
+moved. The release is published only after its artifact is signed.
 
 **Signature.** The expected identity is the release workflow: `.github/workflows/release.yml` signs in its own job,
 and a real release runs from `main` only. A test (`internal/resourceset`) holds this block, the one of §5.1, the
