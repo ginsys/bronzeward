@@ -146,11 +146,88 @@ PENDING: cluster jobs.
 
 ## 6. Decision
 
-PENDING.
+**One renderer serves every supported minor:** one build with the newest supported library, told
+the cluster's contract ([choice §16.54](../../spec/compilation.md#16-choices-for-owner-review)).
+
+| Criterion | Found | Closed inside the one build by |
+|---|---|---|
+| (a) v1.14 output differs in content | not found: two compositions differ in quoting only | the content comparison of choice §16.47, which exists |
+| (b), (c) output the node refuses passes the checks | one value: `volumeType: tmpfs` | a table of allowed values per contract, generated from that minor's module |
+| (d) an input refused that A and the node accept | one: no kubelet image set, and the library's default Kubernetes version is outside v1.14's window | a default Kubernetes version held with the contract's window |
+
+None needs a second renderer. The alternative, a renderer per minor, needs two versions of one Go
+module, so two binaries with secret values passing between them
+([compilation §10.1](../../spec/compilation.md#101-selection-the-go-machinery-in-process)); nothing
+measured asks for it.
+
+### 6.1 The value check
+
+The two schemas and the two sets of value names, compared in every place both minors have, add four
+values and remove none: `nfs`, `tmpfs`, `lldp` and `degraded`. Two of them, `nfs` and `tmpfs`, are
+in the configuration schema. `nfs` cannot be used under v1.14 anyway: its mount key is refused by
+the decode check, and the value without the key by validation. `tmpfs` alone passes.
+
+A check for that one value would close today's gap. **A generated table is recommended instead**:
+the next minor brings its own values, and a hand-written check gives no sign of them. The table is
+generated per contract from the minor's published schema, frozen like the decode data; v1.14's
+schema already lists `directory`, `disk` and `partition` for `volumeType`. It does not cover a
+value that only hand-written validation accepts or refuses. A schema list that leaves out a value
+the node takes would refuse it, which fails closed; the package that builds the table has to show
+that no committed case is refused.
+
+### 6.2 What a `tmpfs` value would do without the check
+
+It cannot happen today: the v1.14.9 library refuses the value when composing, so nothing is
+published. With the library at v1.15.0 and no check, a v1.14 cluster's publication and approval
+succeed. Bronzeward has no dry run, so the node first sees the configuration at the apply, and
+refuses it. Bronzeward counts a refusal as `rejected` only where the node's message starts as an
+error of the `v1alpha1.Config` document (`internal/talos/apply.go`, `validationShape`); this one
+names a `UserVolumeConfig`, so it is classed `invalid-argument`, the node's message is withheld,
+and the operation is `unresolved` until a completion observation shows that the node did not change
+([execution and recovery §5.1](../../spec/execution-recovery.md#51-evidence-per-outcome)).
+This is read from the code and from the node's dry-run message; no apply of it through Bronzeward
+was run.
+
+The narrow match is deliberate, on the safe side, and no change to it is proposed. A refusal that
+names a document other than `v1alpha1.Config` ending `unresolved` until an observation is known
+behaviour (read from the code, not run), which the library move must not make more common.
 
 ## 7. What the later packages have to do
 
-PENDING.
+### 7.1 Move the library to v1.15.0, v1.14 the only contract
+
+1. The module, and the two test-only calls of `patches/talostest-and-ca.patch`.
+2. The value check of §6.1, **in the same change as the module, never after it**: without it a
+   person approves a release that no v1.14 machine can take.
+3. A default Kubernetes version per contract, used where no kubelet image is set.
+4. The tests that build a configuration name the contract and the Kubernetes version
+   (`patches/tests-name-v114.patch` lists them).
+5. The expected files of the rendered-configuration test and the encoder's v4.0.0 fixtures
+   (quoting only), with the three follow-ups on `internal/compile/rendered_test.go` recorded on
+   [ginsys/bronzeward#1212](https://github.com/ginsys/bronzeward/issues/1212).
+6. The signer's certificate start time (§5).
+7. The four new node API services in the list of methods, the two new redacting kinds in the
+   secret-field generator, the web schema asset the generator's test reads, and the decode-data
+   test's reading of a registration that names its version by a constant (§5).
+8. The composition gate (`experiments/c10-machinery-gate`), not run here.
+9. A saved draft is still not checked against the contract
+   ([compilation §10.2](../../spec/compilation.md#102-pinning-and-refusals)): with the newer
+   library a draft holding a v1.15 document or `tmpfs` saves, and is refused only at publication.
+   Decide whether that is enough.
+
+### 7.2 Add the v1.15 contract
+
+1. The entry in the list: Kubernetes 1.33 to 1.38, default 1.38.0.
+2. Its decode data, value table, rendered cases and live evidence (§4.2 is this measurement's, not
+   the gate's).
+3. `shownImage` reads `machine.kubelet.image` from the v1alpha1 document only, so that a
+   `VirtualMachineProfileConfig` can be published (§4.2).
+4. The web console's schema and secret-field files. The new secret fields are inline data volume
+   files, the etcd CA key, cloud-init user data, two webhook kubeconfigs, credential provider
+   files and a BGP password; the hand-kept addendum of free-text fields needs the same review for
+   the new kinds.
+5. The etcd CA moves out of v1alpha1 into `EtcdCAConfig`. Whether anything reads it from the old
+   place was not examined.
 
 ## 8. Limits
 

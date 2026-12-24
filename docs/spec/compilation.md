@@ -2853,11 +2853,11 @@ The choice is packaging, not compatibility (E3 §8). On packaging:
 - **Costs accepted.** `talosctl validate`'s mode type is under the talos
   module's `internal/` tree, so the compiler implements the machinery's
   `RuntimeMode` interface itself, as E3's prototype did, whatever the minor
-  (E3 §6.2). `secrets.Bundle.Validate` changed signature in v1.14, so a second
-  contract minor needs a shim and a second build (E3 §6.2); while a deployment
-  targets one minor, neither the shim nor the second build is needed. A second
-  minor means a second binary in either implementation (E3 §8), and then the
-  plaintext boundary returns between the builds; that is outside the PoC.
+  (E3 §6.2). `secrets.Bundle.Validate` changed signature in v1.14, and E3 read
+  a second contract minor as a shim and a second binary in either
+  implementation (E3 §6.2, §8), with the plaintext boundary back between the
+  builds. The measurements on Talos v1.15.0 replace that: one build with the
+  newest supported library serves every supported contract **(choice §16.54)**.
 
 **Condition on the selection.** SR's and SP's parity and provenance results were
 measured through `talosctl machineconfig patch`. Composition through the
@@ -3642,7 +3642,8 @@ in place as
     schema, which is not what its decoder reads (the v1.14.7 schema lists
     four fields of the v1alpha1 cluster section, where the type has many
     more, and omits a registered kind); one renderer per contract minor,
-    which needs two versions of one Go module in the server.
+    which needs two versions of one Go module in the server (measured on the
+    v1.15.0 release by choice §16.54).
 34. **The machinery version and checksum come from the build** (§10.2):
     the module's version and go.sum `h1:` checksum as the server binary's build
     information records them. A build that records neither, or holds a replaced
@@ -3960,6 +3961,22 @@ in place as
     choice §16.50 rejects for OpenBao; and the server renewing the orphan
     report's token, which would put into the server a token none of its work
     needs.
+54. **One renderer serves every supported contract** (§10.1, §10.2): the build
+    holds the newest supported minor's library and is told the cluster's
+    contract. Measured for v1.14 under the v1.15.0 library
+    ([report](../design/research/20261224-talos-115-release.md)): the same
+    content for the same input, and live v1.14.9 and v1.15.0 nodes take what
+    it renders, with two gaps to close inside that build before or with the
+    library move. A v1.14 node refuses `volumeType: tmpfs`, which the newer
+    library accepts: a table of allowed values per contract, generated from
+    that minor's module, goes into the same change as the move and never after
+    it. The newer library's default Kubernetes version is outside v1.14's
+    window: each contract holds its own default. Not chosen: a renderer per
+    minor, which needs two binaries with secret values passing between them,
+    and nothing measured asks for it; a hand-written check for the one value
+    found, which gives no sign of the next minor's. Each new minor is measured
+    again before the library moves, and a difference that no contract option,
+    generated data or content comparison closes reopens this choice.
 
 ## 17. Traceability
 

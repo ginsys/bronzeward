@@ -77,6 +77,7 @@ nav:
     - Research in use:
       - Talos versions and upgrades:
         - design/research/20261126-talos-115-beta-first-tests.md
+        - design/research/20261224-talos-115-release.md
         - design/research/20261128-talos-1-14-patch-qualification.md
         - design/research/20261221-encoder-requote-pending-convergence.md
         - design/research/20261019-upgrade-workflow-design.md
@@ -148,6 +149,7 @@ nav:
         - design/research/20261130-shared-talos-patch-fragments.md
         - experiments/scanner-cross-line.md
         - experiments/talos-115-beta.md
+        - experiments/talos-115-release.md
         - experiments/talos-114-patch.md
         - experiments/lifecycle-upgrade-design.md
         - experiments/topf-patterns.md
