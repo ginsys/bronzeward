@@ -20,6 +20,7 @@ import (
 	"github.com/ginsys/bronzeward/internal/auth"
 	"github.com/ginsys/bronzeward/internal/config"
 	"github.com/ginsys/bronzeward/internal/database"
+	"github.com/ginsys/bronzeward/internal/dbtest"
 	"github.com/ginsys/bronzeward/internal/id"
 	"github.com/ginsys/bronzeward/internal/migrate"
 	"github.com/ginsys/bronzeward/internal/staging"
@@ -684,6 +685,9 @@ func TestReplicaFailedTakeoverWaitsForALapseBeforeItsFailure(t *testing.T) {
 // and admits no new one, so it renews no longer and a server still admitted takes its apply over.
 func TestReplicaCutOffByMigrateIsTakenOver(t *testing.T) {
 	t.Parallel()
+	if dbtest.FromTemplate() {
+		t.Skip("it adds the next release itself, so it needs this tree's own schema, not the template's")
+	}
 	xe := newExecEnv(t)
 	current, err := migrate.Current()
 	if err != nil {
