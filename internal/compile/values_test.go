@@ -71,6 +71,15 @@ func TestCompileRefusesAValueNewerThanTheContract(t *testing.T) {
 	}
 }
 
+// The library reads an enum in any case and writes its own spelling, which is what the table holds.
+func TestCompileRefusesAValueInAnyCase(t *testing.T) {
+	narrowValues(t, testContract, func(m map[string]ValueTable) {
+		m[testContract] = ValueTable{"UserVolumeConfig": {"volumeType": {"directory": "v1.15"}}}
+	})
+	newerLibrary(t, "v1.15.0")
+	refusal(t, composedWith(t, "apiVersion: v1alpha1\nkind: UserVolumeConfig\nname: cache\nvolumeType: DiReCtOrY\n"), RuleValue)
+}
+
 // The table finds its two values where the contract's decode data has them.
 func TestValueTableFindsItsValues(t *testing.T) {
 	const stream = tmpfsVolume + "---\napiVersion: v1alpha1\nkind: ExternalVolumeConfig\nname: share\nfilesystemType: nfs\n"
