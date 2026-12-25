@@ -30,7 +30,12 @@ if [ "$1" = --binary ]; then
 	[ -n "$modules" ] || { echo "notices: ${*:2} names no Go module" >&2; exit 1; }
 	while read -r mod; do
 		# Outside this module, so go.mod and go.sum stay as they are.
-		dir=$(cd / && go mod download -json "$mod" | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["Dir"])')
+		# A failed download answers with Error and no Dir.
+		dir=$(cd / && go mod download -json "$mod" | python3 -I -c 'import json, sys
+got = json.load(sys.stdin)
+if "Dir" not in got:
+    sys.exit("notices: " + sys.argv[1] + ": " + got.get("Error", "no directory"))
+print(got["Dir"])' "$mod")
 		notice "$mod" "$dir"
 	done <<<"$modules"
 	exit 0
