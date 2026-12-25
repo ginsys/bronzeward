@@ -31,8 +31,8 @@ renders nothing and says so.
 The pod needs **Kubernetes 1.30 or later**: both its containers wait 10 seconds before they stop, with a
 [sleep hook](https://kubernetes.io/docs/concepts/containers/container-lifecycle-hooks/) that is on by default
 [from 1.30](https://kubernetes.io/docs/reference/command-line-tools-reference/feature-gates/). The install below
-also needs a version that your Flux supports: [Flux 2.8](https://fluxcd.io/blog/2026/02/flux-v2.8.0/) supports
-1.33 and later.
+also needs a version that your Flux supports: [Flux 2.8](https://fluxcd.io/blog/2026/02/flux-v2.8.0/) lists
+1.33 to 1.35.
 
 1. A namespace, here `bronzeward`. **The namespace is the trust boundary:** whoever can create pods or read
    Secrets in it can reach what Bronzeward can reach, and whoever writes the parameters administers it.
