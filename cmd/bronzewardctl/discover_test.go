@@ -56,6 +56,17 @@ var twoMembers = discover.Result{
 // TestClusterDiscoverRequiresTalosconfig: the flag has no default lookup. Without it the command
 // is a usage error that names the flag, before anything is read or dialled, whatever the
 // environment holds.
+func TestClusterDiscoverNamesAFileOfNoBytes(t *testing.T) {
+	c := discoverFixture(t, twoMembers, nil)
+	if err := os.WriteFile(c.file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, out, errOut := runCtl(t, "cluster", "discover", "--talosconfig", c.file)
+	if code != 1 || out != "" || !strings.Contains(errOut, "reading the talosconfig: the file given with --talosconfig has 0 bytes") || len(c.given) != 0 {
+		t.Errorf("exit %d, stdout %q, stderr %q, %d discoveries", code, out, errOut, len(c.given))
+	}
+}
+
 func TestClusterDiscoverRequiresTalosconfig(t *testing.T) {
 	c := discoverFixture(t, twoMembers, nil)
 	t.Setenv("TALOSCONFIG", c.file)

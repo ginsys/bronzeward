@@ -253,6 +253,11 @@ func TestDiscoveryInputRefusals(t *testing.T) {
 	if seen := n.Seen(); len(seen) != 0 {
 		t.Fatalf("%d requests reached the node after refusals", len(seen))
 	}
+	// The web client words the endpoint's refusal by how its detail starts (web/src/onboard.ts, endpointRefused).
+	rec := d.do(d.api, discoveryCall(d.author, "machine-config", doc, "https://node.example.test"))
+	if !strings.Contains(rec.Body.String(), `"detail":"endpoint must be `) {
+		t.Errorf("the endpoint's refusal does not start as the web client expects: %s", rec.Body)
+	}
 	d.noWrites(t, "refusals")
 }
 

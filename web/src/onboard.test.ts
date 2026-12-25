@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { parse } from "yaml";
 import { describe, expect, test, vi } from "vitest";
-import { cutContext, discoverCluster, type Env, endpointNote, isAddress, type Line, nameOf, NO_EPOCH_YET, onboardCluster, type Plan, pressOnboarding, sender, stoppedSentence } from "./onboard.ts";
+import { cutContext, discoverCluster, type Env, endpointNote, fileRefusal, isAddress,type Line, nameOf, NO_EPOCH_YET, onboardCluster, type Plan, pressOnboarding, sender, stoppedSentence } from "./onboard.ts";
 import type { Client } from "./request.ts";
 import { EPOCH_CHANGED_ASIDE, type Outcome, Writes, type WriteSpec } from "./write.ts";
 
@@ -578,6 +578,16 @@ describe("onboarding a cluster from a talosconfig (ONBOARD-01's steps, over an i
 // address or a DNS name and resolves a name once (persistence-api.md §3.3), so a name from the file is sent.
 const named = (endpoint: string) => talosconfig().replace("[10.0.0.1:50000]", `[${endpoint}]`);
 
+test("a chosen file of 0 bytes is named, one over the bound is refused, and a readable one or none says nothing", () => {
+  const empty = (name: string) => `The browser read nothing from ${name}: it has 0 bytes. If it is a link to another file, choose that file itself.`;
+  expect(fileRefusal({ name: "talosconfig", size: 0 })).toBe(empty("talosconfig"));
+  expect(fileRefusal({ name: "talos\u0007config", size: 0 })).toBe(empty("the chosen file"));
+  expect(fileRefusal({ name: "talosconfig", size: 512 * 1024 + 1 })).toBe("The file is larger than 512 KiB, the most a first key may be.");
+  expect(fileRefusal({ name: "talosconfig", size: 512 * 1024 })).toBeUndefined();
+  // No file chosen is a file of no name and no bytes.
+  expect(fileRefusal({ name: "", size: 0 })).toBeUndefined();
+});
+
 describe("what counts as an address follows the server's first split", () => {
   // The shape is all the page judges, to say whether the server resolved a name: everything is sent, and
   // the server's own sentence says what is wrong with it (an octet, a port, the brackets).
@@ -701,9 +711,9 @@ describe("a name is sent as it stands, and discovery's failures are whole senten
 
   test("a refused read says what happened and what to do, with the problem's code, title and request number only in the reference", async () => {
     const s = new Server();
-    s.fail.set("POST /discoveries", refused(400, "invalid-request", { title: "The request is malformed", detail: "endpoint must be an IP literal", instance: "req_x" }));
+    s.fail.set("POST /discoveries", refused(400, "invalid-request", { title: "The request is malformed", detail: "document is required", instance: "req_x" }));
     const r = await discoverCluster(s.env(), talosconfig(), {});
-    expect(r).toMatchObject({ ok: false, why: "The request was malformed, so the server did not act on it. Check what you entered and change it before sending again. If nothing looks wrong, report it with the reference below. The server says: endpoint must be an IP literal.", reference: { status: 400 } });
+    expect(r).toMatchObject({ ok: false, why: "The request was malformed, so the server did not act on it. Check what you entered and change it before sending again. If nothing looks wrong, report it with the reference below. The server says: document is required.", reference: { status: 400 } });
     expect(JSON.stringify(r)).toContain("req_x");
     if (!r.ok) expect(r.why).not.toMatch(/req_x|invalid-request|The request is malformed|The server answered/);
   });
@@ -1185,6 +1195,63 @@ describe("a context that lists several endpoints is tried in order, and a typed 
     expect(asked).toEqual([]);
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.why).toMatch(/bad\/entry.*not tried/);
+  });
+
+  // What the page says where a file or a try gives nothing to act on (ginsys/bronzeward#1674).
+  const FORM = "Give one IP address or DNS name, for example 10.55.0.2 (an IPv6 address in square brackets), with no https:// and no list.";
+  const FIX_LIST = `${FORM} Type one in Talos endpoint, or correct the talosconfig.`;
+  const CAUSE = "One possible cause is a closed network: the Bronzeward server must reach the machines on TCP port 50000, or on the port the endpoint names.";
+  // The server's own refusal of an endpoint (internal/api/discover.go).
+  const NOT_AN_ENDPOINT = refused(400, "invalid-request", { detail: "endpoint must be an IP literal (an IPv6 literal in brackets) or a DNS name, with an optional port from 1 to 65535" });
+  const tried = async (text: string, endpoint: string, dead: string[] = [], answer?: (endpoint: string) => Outcome | undefined) => {
+    const { env, asked } = tryList(dead, answer);
+    const r = await discoverCluster(env, text, { endpoint });
+    return { why: r.ok ? "" : r.why, asked, reference: r.ok ? undefined : r.reference };
+  };
+
+  test("a typed value the page holds back is named, with the form an endpoint takes", async () => {
+    const r = await tried(several, "https://10.55.0.2");
+    expect(r.why).toBe(`The endpoint you typed, https://10.55.0.2, cannot be an endpoint, so it was not tried. ${FORM}`);
+    expect(r.asked).toEqual([]);
+  });
+
+  test("a value the server refuses is named, with the form, and keeps its reference", async () => {
+    const r = await tried(several, "10.55.0.2,10.55.0.3", [], () => NOT_AN_ENDPOINT);
+    expect(r.why).toBe(`The server refused the endpoint you typed, 10.55.0.2,10.55.0.3. ${FORM}`);
+    expect(r.reference?.status).toBe(400);
+  });
+
+  test("a listed value is named as the talosconfig's, refused by the server or held back", async () => {
+    const refusedOne = await tried(named("10.0.0.1:0, 10.0.0.2"), "", [], (e) => (e === "10.0.0.1:0" ? NOT_AN_ENDPOINT : undefined));
+    expect(refusedOne.why).toBe(`No endpoint gave the cluster. 10.0.0.1:0: the talosconfig lists it, and the server refused it as an endpoint. ${FIX_LIST}`);
+    const held = await tried(named("bad/entry"), "");
+    expect(held.why).toBe(`No endpoint gave the cluster. bad/entry: the talosconfig lists it, but it cannot be an endpoint, so it was not tried. ${FIX_LIST}`);
+  });
+
+  // A person can paste a URL that holds a password: nothing before an at sign is printed.
+  test("a refused value is printed without what stands before an at sign", async () => {
+    for (const [text, typed] of [[several, "https://admin:s3cret@10.55.0.2"], [several, "admin@s3cret@10.55.0.2"], [named("admin:s3cret@10.55.0.2"), ""]] as const) {
+      const r = await tried(text, typed);
+      expect(r.why).toContain("…@10.55.0.2");
+      expect(r.why).not.toMatch(/s3cret|admin/);
+    }
+    expect(endpointNote(talosconfig(), "", "https://admin:s3cret@10.55.0.2")).toBe("The page will try the cluster at …@10.55.0.2.");
+  });
+
+  test("one endpoint that does not answer names a closed network as one possible cause, and the other cause", async () => {
+    const r = await tried(several, "10.55.0.2", ["10.55.0.2"]);
+    expect(r.why.endsWith(` ${CAUSE} The server cannot tell that apart from a machine that refuses the key.`)).toBe(true);
+  });
+
+  test("a list that does not answer names the possible cause once, after the sentence about a refused key", async () => {
+    const r = await tried(several, "", LIST);
+    expect(r.why.endsWith(`so read each answer above. ${CAUSE}`)).toBe(true);
+    expect(r.why.split(CAUSE)).toHaveLength(2);
+  });
+
+  test("an endpoint that is no control plane names no network cause", async () => {
+    const r = await tried(several, "", [], () => refused(422, "validation-failed", { rule: "first-key-endpoint-no-control-plane" }));
+    expect(r.why).not.toContain("closed network");
   });
 
   test("the page names each endpoint as it tries it, with its place in the list", async () => {

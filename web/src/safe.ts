@@ -20,6 +20,9 @@ export function safeSentence(s: string): string {
 
 // A name an author typed, shown only when it is safe text (A8 rule 3), else undefined.
 export const safeText = (s: string): string | undefined => (SAFE.test(s) ? s : undefined);
+// What a page says of a chosen file the browser read as 0 bytes (ginsys/bronzeward#1674): its name, never its text.
+export const emptyFile = (name: string) =>
+  `The browser read nothing from ${safeText(name) ?? "the chosen file"}: it has 0 bytes. If it is a link to another file, choose that file itself.`;
 // A word the server sets (a state, kind, class or reason), shown only when it is safe text, else "(not shown)"; none stays none.
 export function safeWord(s: string): string;
 export function safeWord(s: string | null): string | undefined;

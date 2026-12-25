@@ -4,7 +4,8 @@
 talosconfig file.
 
 **You need** the `warden` role and a person signed in, not an automation token, and the cluster's
-talosconfig file.
+talosconfig file. The Bronzeward server must reach TCP port 50000 of the cluster's machines, or the
+port your endpoint names: allow it where a firewall or a network policy stands between them.
 
 The installation reads the cluster's members through one endpoint of that file. This first read only reads: it records nothing. Words such as installation, context and role are in [the word list](terms.md).
 
@@ -41,7 +42,13 @@ no endpoint of the talosconfig gave the cluster: 10.55.0.2:50000: <error>; 10.55
 ```
 
 A context with no endpoint gives a usage error, "the talosconfig names no endpoint: give --endpoint
-<host|ip[:port]>".
+<host|ip[:port]>". A talosconfig file with nothing in it is refused with "reading the talosconfig: the
+file given with --talosconfig has 0 bytes".
+
+These commands read the cluster from your own machine, but the first key is tried by the server. When
+that try fails, `cluster first-key` and `cluster onboard` say "the key could not be tried at that
+endpoint. Nothing was stored", and name one possible cause: the server cannot reach that machine on its
+Talos port. A refused key gives the same answer.
 
 **A cluster whose control-plane nodes share a virtual IP.** A node can list the shared address beside
 its own. Bronzeward records a node at its own address, in whatever order the cluster lists the nodes.
@@ -76,8 +83,8 @@ on it: `bronzewardctl machine set-endpoint` changes the address.
    tried after this one."
 5. When every endpoint fails, the page says "Nothing was recorded. No endpoint gave the cluster." and
    then each endpoint with its own answer. After a Stop it says "Stopped before trying the other
-   endpoints." first. A list entry that cannot be an endpoint is not sent: its line says "it is not an
-   endpoint, so it was not tried."
+   endpoints." first. A list entry that cannot be an endpoint is not sent: its line says "the
+   talosconfig lists it, but it cannot be an endpoint, so it was not tried."
 6. When one gives the cluster, the second screen ("Step 2 of 2") shows the Talos version, the contract
    and the members, repeats the name you gave, and asks for the cluster's Kubernetes endpoint. The
    button **Connect this cluster** records the cluster and each member that answered and reported a
@@ -92,6 +99,18 @@ on it: `bronzewardctl machine set-endpoint` changes the address.
    that a failure stopped. The page learns this from the cluster list. Until that list is read, or when
    it cannot be read, the screen reads as for a new cluster, and the result lines say `existing` for
    the cluster.
+
+**When the page cannot go on.**
+
+- **The file has 0 bytes.** The page says so when you choose it: "The browser read nothing from
+  `<name>`: it has 0 bytes. If it is a link to another file, choose that file itself."
+- **A value is no endpoint.** The page names the value, and says whether you typed it or the
+  talosconfig lists it. It asks for one IP address or DNS name, for example `10.55.0.2` (an IPv6
+  address in square brackets), with no `https://` and no list. It prints nothing that stands before an
+  `@` in the value.
+- **No machine answers.** The page shows the server's answer, and then one possible cause: a closed
+  network, because the server must reach the machines on TCP port 50000 or the port the endpoint
+  names. A machine that refuses the key gives the same answer, so the page does not say which it is.
 
 **When the list moves on, and when it stops.** An endpoint that does not answer, or whose node is no
 control plane, moves on to the next. An answer that every endpoint would give the same way stops the

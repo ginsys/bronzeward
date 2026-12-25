@@ -203,7 +203,8 @@ func TestFirstKeyRefusals(t *testing.T) {
 	}{
 		{"no CA key", refuse(422, "validation-failed", `,"rule":"first-key-no-ca-key"`), 1, []string{"the rule first-key-no-ca-key", "Nothing was stored"}},
 		{"a rule of a newer server", refuse(422, "validation-failed", `,"rule":"first-key-cluster-mismatch"`), 1, []string{"the rule first-key-cluster-mismatch"}},
-		{"the node could not be tried", refuse(503, "talos-access-unavailable", ""), 1, []string{"could not be tried at that endpoint", "Nothing was stored"}},
+		{"the node could not be tried", refuse(503, "talos-access-unavailable", ""), 1, []string{"could not be tried at that endpoint", "Nothing was stored",
+			"One possible cause: the Bronzeward server cannot reach that machine on its Talos port (TCP 50000 unless the endpoint names another). A refused key gives the same answer"}},
 		{"the key may be stored", refuse(503, "dependency-unavailable", ""), 3, []string{"outcome unknown", "--idempotency-key"}},
 		{"the store may follow a deadlock", refuse(503, "transient-conflict", ""), 3, []string{"outcome unknown", "--idempotency-key"}},
 		{"an internal error", refuse(500, "internal-error", ""), 3, []string{"outcome unknown", "--idempotency-key"}},
@@ -283,6 +284,13 @@ func TestFirstKeyUsage(t *testing.T) {
 				t.Errorf("exit %d, stdout %q, stderr %q; want 2, no output, the flag %s and no marker", code, out, errOut, c.flag)
 			}
 		})
+	}
+	// A file of no bytes is said to be one, whatever its kind (ginsys/bronzeward#1674).
+	for _, kind := range []string{"talosconfig", "machine-config"} {
+		code, _, errOut := runCtl(t, append(cl, "--cluster", fkCluster, "--kind", kind, "--file", empty, "--endpoint", "10.0.0.1")...)
+		if code != 2 || !strings.Contains(errOut, "--file names a file of 0 bytes") {
+			t.Errorf("%s of 0 bytes: exit %d, stderr %q", kind, code, errOut)
+		}
 	}
 	if n := f.requests(); n != 0 {
 		t.Errorf("%d requests left before the input was whole", n)

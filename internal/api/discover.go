@@ -54,6 +54,8 @@ func (in *discoveryInput) check(*API) error {
 		return err
 	}
 	if discover.CheckEndpoint(in.Endpoint) != nil {
+		// The web client knows this refusal by how it starts, "endpoint must be ", and words it itself
+		// (web/src/onboard.ts, endpointRefused): a new start needs the same change there.
 		return errors.New("endpoint must be an IP literal (an IPv6 literal in brackets) or a DNS name, with an optional port from 1 to 65535")
 	}
 	return nil
