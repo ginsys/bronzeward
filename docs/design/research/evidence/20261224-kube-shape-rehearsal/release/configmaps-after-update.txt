@@ -1,0 +1,5 @@
+configmap/bronzeward-config-v0.1.0-alpha.2
+configmap/bronzeward-internal-ca
+configmap/bronzeward-openbao-setup
+configmap/bronzeward-release
+configmap/kube-root-ca.crt

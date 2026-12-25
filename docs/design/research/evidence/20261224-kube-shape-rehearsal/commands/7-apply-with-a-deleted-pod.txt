@@ -1,0 +1,42 @@
+Part 7 as it ran, with that run's IDs: use your own. 10.73.0.120 is the managed cluster's control plane,
+10.73.0.121 its worker, 10.73.0.130 the relay in front of the worker. label.yaml is a KubeNodeConfig document
+with one label. --transport-deadline 2m leaves time to delete the pod while the request is open.
+
+kubectl -n bronzeward patch resourcesetinputprovider bronzeward --type=merge -p '{"spec":{"defaultValues":{"execution":{"driftInterval":"1m"}}}}'
+
+bronzewardctl cluster onboard --talosconfig /ctl/b-talosconfig --name managed --endpoint 10.73.0.120 --kubernetes-endpoint proposed --machine-address rehearsal-b-worker-1=10.73.0.121
+bronzewardctl machine set-endpoint mch_sliuvwltopkiehqohpoqh3sryy --talos-endpoint 10.73.0.130
+bronzewardctl publish drf_mvjvzagkzmbsk3xy4mgztpnmum
+bronzewardctl plan create --release rel_bx353m356bqfid2q525o2fi7dm --machine mch_sliuvwltopkiehqohpoqh3sryy --operation adopt
+bronzewardctl plan create --release rel_bx353m356bqfid2q525o2fi7dm --machine mch_k3ks2weimuq74bz2x4ecppukuy --operation adopt
+bronzewardctl approve pln_bdnjztg3ftfy7zih6oaci7lrjm pln_4fpnh5spvzcetlvew66yus3dse
+
+First change, applied with nothing held:
+bronzewardctl draft create --cluster cl_5hwn6ov6axqcfthzcdtfl4rpzm --title "label the worker"
+bronzewardctl fragment set rehearsal-label --draft drf_l2xebsv4sko5sg73p5zco7hvhu --layer role --file /ctl/label.yaml
+bronzewardctl assignment set mch_sliuvwltopkiehqohpoqh3sryy --draft drf_l2xebsv4sko5sg73p5zco7hvhu --fragment role=rehearsal-label --base asr_c4p2z2ocstrcory3qkklbcfunm
+bronzewardctl publish drf_l2xebsv4sko5sg73p5zco7hvhu
+bronzewardctl plan create --release rel_yh6vqtrtoex6umg5jm2pr422uq --machine mch_sliuvwltopkiehqohpoqh3sryy --operation apply-config --transport-deadline 2m
+bronzewardctl approve pln_ytnalxpjimgljrscvwftvjied4
+bronzewardctl plan apply pln_ytnalxpjimgljrscvwftvjied4
+
+Second change, with the relay armed to hold the node's answer:
+bronzewardctl draft create --cluster cl_5hwn6ov6axqcfthzcdtfl4rpzm --title "change the worker's label"
+bronzewardctl fragment set rehearsal-label --draft drf_6wftsshstv7qz6vdg2w67iyc7a --layer role --file /ctl/label.yaml --base frv_ot6fe43376eag75isz6yjmrmsq
+bronzewardctl publish drf_6wftsshstv7qz6vdg2w67iyc7a
+bronzewardctl plan create --release rel_45p74ecng5gs3woqhdvvsfhacu --machine mch_sliuvwltopkiehqohpoqh3sryy --operation apply-config --transport-deadline 2m
+bronzewardctl approve pln_kekmjeyacgnhjfx43vpbt2o22y
+bronzewardctl plan apply pln_kekmjeyacgnhjfx43vpbt2o22y
+bronzewardctl operation show op_kevhgnuettexruplaf6mg4rwoy
+
+While it is sending, two pods, then delete the one that sends (kubectl get pods, and the logs, name it):
+kubectl -n bronzeward patch resourcesetinputprovider bronzeward --type=merge -p '{"spec":{"defaultValues":{"replicas":2}}}'
+kubectl -n bronzeward wait --for=jsonpath='{.status.readyReplicas}'=2 deployment/bronzeward --timeout=45s
+kubectl -n bronzeward delete pod bronzeward-8678fc6789-wn9rq --grace-period=0 --force --interactive=false
+bronzewardctl operation show op_kevhgnuettexruplaf6mg4rwoy
+
+Once it is unresolved and the transport deadline has passed:
+bronzewardctl machine observations mch_sliuvwltopkiehqohpoqh3sryy
+bronzewardctl recovery account op_kevhgnuettexruplaf6mg4rwoy att_2uighwfjqb4rnze2wqi2wrmqam --start obs_lr5uettmdrljmynhkpxgpvbkae --end obs_xrkmozwdgneyzbu4xha2t2u5sa --explanation "the sending pod was deleted while a lab relay held the node's answer"
+bronzewardctl operation show op_kevhgnuettexruplaf6mg4rwoy
+bronzewardctl machine timeline mch_sliuvwltopkiehqohpoqh3sryy --all

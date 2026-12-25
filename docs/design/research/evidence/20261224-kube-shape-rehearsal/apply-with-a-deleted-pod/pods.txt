@@ -1,0 +1,3 @@
+NAME                          READY   STATUS    RESTARTS   AGE     IP             NODE                 NOMINATED NODE   READINESS GATES
+bronzeward-8678fc6789-5lgpl   2/2     Running   0          7m16s   10.244.1.160   rehearsal-worker-1   <none>           <none>
+bronzeward-8678fc6789-vxfgz   2/2     Running   0          7m4s    10.244.1.63    rehearsal-worker-1   <none>           <none>

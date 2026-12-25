@@ -1,0 +1,10 @@
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata: {name: bronzeward-backup, namespace: db}
+spec:
+  configuration:
+    destinationPath: s3://bronzeward/
+    endpointURL: http://10.73.0.103:7070
+    s3Credentials:
+      accessKeyId: {name: s3, key: key}
+      secretAccessKey: {name: s3, key: secret}

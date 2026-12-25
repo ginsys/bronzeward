@@ -1,0 +1,21 @@
+== 06:45:02 bronzewardctl machine observations mch_sliuvwltopkiehqohpoqh3sryy
+OBSERVATION                     AT                       PURPOSE      BASIS  ENDPOINT           UNREAD
+obs_c6qfbork7434fzrskrreuq3q44  2026-12-25 05:40:55 UTC  completion   51     10.73.0.130:50000  health: none-bound
+obs_g33r4zvypzjlyvrwklisbma4na  2026-12-25 05:44:58 UTC  drift        64     10.73.0.130:50000  health: none-bound
+obs_gfny7ywrzgzzvzpqdvmtfggsbm  2026-12-25 05:36:02 UTC  publication  2      10.73.0.130:50000  assignmentEvidence: unassigned; health: none-bound
+obs_hmseu6d57wq77rsdq4imojw46q  2026-12-25 05:37:40 UTC  evidence     38     10.73.0.130:50000  health: none-bound
+obs_hwmtltpd4pjnu3g4vktsfqn26i  2026-12-25 05:41:58 UTC  drift        58     10.73.0.130:50000  health: none-bound
+obs_hyggzqgtwrrhdp7azgupg36m5e  2026-12-25 05:37:05 UTC  evidence     18     10.73.0.130:50000  health: none-bound
+obs_jje5st3iezqfbjafhmbhb5t3w4  2026-12-25 05:36:42 UTC  publication  12     10.73.0.130:50000  health: none-bound
+obs_k2udzmod6mw3sdcc2ubuafdjgy  2026-12-25 05:36:19 UTC  drift        10     10.73.0.130:50000  health: none-bound
+obs_kkrh5hw5dznncftaawxe6lu3fe  2026-12-25 05:40:50 UTC  recovery     48     10.73.0.130:50000  health: none-bound
+obs_lr5uettmdrljmynhkpxgpvbkae  2026-12-25 05:39:40 UTC  recovery     44     10.73.0.130:50000  health: none-bound
+obs_ofqjpb3aleli3ijttk6jduznui  2026-12-25 05:36:15 UTC  evidence     6      10.73.0.130:50000  health: none-bound
+obs_otxn5dvwxho43bjilzjn2rvni4  2026-12-25 05:42:58 UTC  drift        60     10.73.0.130:50000  health: none-bound
+obs_t5o6vtgfkzwcxezhue3zyvticq  2026-12-25 05:43:58 UTC  drift        62     10.73.0.130:50000  health: none-bound
+obs_ugaf3xj7lbrraqfbvkasdjmlhy  2026-12-25 05:37:27 UTC  publication  32     10.73.0.130:50000  health: none-bound
+obs_wiwaclirv5yh3ugei54y42mtpq  2026-12-25 05:37:05 UTC  completion   25     10.73.0.130:50000  health: none-bound
+obs_wy4dcmg3vwaik5kpik475avkxe  2026-12-25 05:40:58 UTC  drift        56     10.73.0.130:50000  health: none-bound
+obs_xrkmozwdgneyzbu4xha2t2u5sa  2026-12-25 05:40:15 UTC  recovery     46     10.73.0.130:50000  health: none-bound
+obs_y4s25y5b2p4fmj4vuel6pspr3e  2026-12-25 05:37:19 UTC  drift        30     10.73.0.130:50000  health: none-bound
+Health is not checked in this installation.

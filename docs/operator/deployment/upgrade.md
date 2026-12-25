@@ -64,9 +64,11 @@ side on one database, as several servers of one release can
 [§11](../../spec/persistence-api.md#11-migrations) rules 7 to 10.
 
 **How far this is tested.** In CI, which takes as the previous release the highest release tag on an
-earlier commit; without one, one source tree stands for both. Not yet on a cluster: the upgrade under
-load and the rollback there are part of
-[ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612).
+earlier commit; without one, one source tree stands for both. On a throwaway cluster, once: from
+`v0.1.0-alpha.1` to a locally built release with a test-only migration and back, under a request loop. One of 241
+API reads failed during the update and is not explained; none of 156 did during the rollback
+([record](../../design/research/20261224-kube-shape-rehearsal.md#several-pods-an-update-and-a-rollback)). An update
+between two published releases has not run.
 
 **With the Kubernetes manifests of `v0.1.0-alpha.1`, replacing the pods can fail a few requests** with `503`:
 a gateway still sends to a pod that is stopping. Later manifests let both containers wait 10 seconds before they

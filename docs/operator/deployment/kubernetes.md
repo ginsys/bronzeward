@@ -17,10 +17,12 @@ backed up to an object store and restored to a chosen time
 
 The template's rendering is tested. Another run on a throwaway cluster installed it with an included database
 and OpenBao, from locally built images and with no signature check
-([record](../../design/research/20261224-slow-openbao-initialisation.md)). Upgrade, rollback, removal and the
-included database's backup option were not run; two replicas were measured only through a restart of their pods
-([Upgrade](upgrade.md#update-without-a-stop)). Tests still to run are listed in
-[ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612).
+([record](../../design/research/20261224-slow-openbao-initialisation.md)). Later runs covered two replicas, an
+update to a locally built release and its rollback, removal, the included database's first start, and an apply
+whose pod was deleted
+([record](../../design/research/20261224-kube-shape-rehearsal.md#several-pods-an-update-and-a-rollback)). An update
+between two published releases and the backup options of the included database and OpenBao were not run. Tests
+still to run are listed in [ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612).
 
 The file `deploy/kubernetes/install/resourceset.yaml` is a template. A release fills in its version, image
 digests, OpenBao script and policies with `scripts/release/fill-resourceset.py`. Applied unfilled, it
@@ -128,6 +130,11 @@ spec:
 ```
 
 The names `bronzeward` are fixed; a second installation goes into another namespace.
+
+A `digest` in this `ref` pins only what this source gives: the installer under `install/`, and the
+`prerequisites/` files if you take them from the same artifact. What runs comes from a second OCIRepository that the
+ResourceSet makes, which follows the release's **tag**. There the signature check is what protects you, and
+`source.verify: false` removes it.
 
 Set `oidc.maxTokenLifetime` to at least your provider's access token lifetime, or shorten that one:
 Zitadel's default is 12 hours and Bronzeward's is 15 minutes. The server refuses a token that lives longer than
@@ -301,4 +308,6 @@ what else to know about it.
 - A longer `execution.maxTransportDeadline` can need a higher `talos.maxCertLifetime`, or the server
   refuses its configuration.
 - Upgrade, stop, recovery and removal are described in the
-  [specification](../../spec/kubernetes-deployment.md#7-operating-it). Their commands were not run.
+  [specification](../../spec/kubernetes-deployment.md#7-operating-it). Its commands were not run as written; the
+  [rehearsal record](../../design/research/20261224-kube-shape-rehearsal.md#the-commands) has commands that ran for
+  stop and recovery.

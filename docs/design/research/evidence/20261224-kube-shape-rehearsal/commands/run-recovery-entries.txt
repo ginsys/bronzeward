@@ -1,0 +1,11 @@
+== public.recovery_epoch
+{"epoch":"ep_gvrzwpv4ex6gdemn6s4qellitm","entered_at":"2026-12-25T04:57:03.176407+00:00","entered_by":null,"reason":null,"stopped_at":null}
+{"epoch":"ep_rsyqpthd3ttrnlwfpdh2yatpne","entered_at":"2026-12-25T05:06:34.329045+00:00","entered_by":"idn_f6o46ixbp5oxyjtp6fvowx3qwa","reason":"database and OpenBao restored","stopped_at":"2026-12-25T05:04:51+00:00"}
+{"epoch":"ep_eaugagn6nqp5maskccu6nluegm","entered_at":"2026-12-25T05:09:25.858503+00:00","entered_by":"idn_f6o46ixbp5oxyjtp6fvowx3qwa","reason":"database restored to 2026-12-25T05:08:06Z","stopped_at":"2026-12-25T05:08:18+00:00"}
+== public.recovery_exit
+{"epoch":"ep_rsyqpthd3ttrnlwfpdh2yatpne","exited_by":"idn_f6o46ixbp5oxyjtp6fvowx3qwa","exited_by_kind":"human","role":"admin","act":"act_nvcuencywwt3r32qosauimurpy","facts":{},"at":"2026-12-25T05:06:40.218492+00:00"}
+{"epoch":"ep_eaugagn6nqp5maskccu6nluegm","exited_by":"idn_f6o46ixbp5oxyjtp6fvowx3qwa","exited_by_kind":"human","role":"admin","act":"act_2az2htcq7ceol4bsqf7bmtwune","facts":{},"at":"2026-12-25T05:09:30.78925+00:00"}
+== public.recovery_restore
+{"epoch":"ep_rsyqpthd3ttrnlwfpdh2yatpne","family":"database","backup":"db.dump","taken_at":"2026-12-25T05:04:49+00:00"}
+{"epoch":"ep_rsyqpthd3ttrnlwfpdh2yatpne","family":"provider","backup":"bao.snap","taken_at":"2026-12-25T05:04:49+00:00"}
+{"epoch":"ep_eaugagn6nqp5maskccu6nluegm","family":"database","backup":"bronzeward-20261225050754","taken_at":"2026-12-25T05:07:56+00:00"}

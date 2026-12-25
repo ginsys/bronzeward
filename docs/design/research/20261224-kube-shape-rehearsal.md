@@ -1,10 +1,10 @@
 # Rehearsing an install from the published release
 
-24 December 2026. Record for [ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612). Before
+24 and 25 December 2026. Record for [ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612). Before
 Bronzeward is installed on a cluster in use, the release `v0.1.0-alpha.1` was installed from its published
 artifact on a throwaway cluster, in the same shape: a PostgreSQL and an OpenBao the deployment does not own, an
-HTTPS route through a gateway, and sign-in against Zitadel. No cluster in use was touched, and no Talos cluster
-was imported.
+HTTPS route through a gateway, and sign-in against Zitadel. No cluster in use was touched. The only Talos cluster
+Bronzeward managed was a second throwaway one, in the [last part](#an-apply-whose-pod-is-deleted).
 
 ## Outcome
 
@@ -17,6 +17,12 @@ was imported.
 | Sign-in with Zitadel's default token lifetime | refused; at first sign-in neither client named the cause |
 | Sign-in with no groups action | passed |
 | Database backup to an object store, restore to a chosen time | passed |
+| Two replicas, an update to another release and a rollback | passed but for one failed request, not explained |
+| Replacing pods under load | `v0.1.0-alpha.1`'s manifests failed some requests; `main`'s none |
+| Removal, and a new database after a confirmed stop | passed |
+| First start of an included database | `v0.1.0-alpha.1`'s manifests restarted `migrate` when the database was slow; `main`'s did not |
+| The command files of the first four rows and the object store, run as written | passed |
+| Deleting the pod that runs an apply | taken over, completed after an admin's decision, sent once |
 
 One gap in Bronzeward: where the provider's tokens live longer than `maxTokenLifetime`, neither client said so
 on a first sign-in ([below](#sign-in-against-a-provider-as-it-ships)). Three things were missing from the operator pages: what a
@@ -49,21 +55,41 @@ The [evidence files](evidence/20261224-kube-shape-rehearsal/) keep what came out
   [`operator-rights.hcl`](../../../deploy/kubernetes/options/openbao-setup/operator-rights.hcl), and the root
   token had been revoked.
 
-### The commands, and two faults in them
+### The commands
 
-The commands that were run are not kept here:
-[ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612) stays open until the commands a person
-needs to repeat the parts are added, after they have run in that form. Two of the lab's steps checked or recorded
-less than they should have:
+The first runs' commands are not kept. On 25 December the parts above were run once more, on a new cluster, from
+the files in [`commands/`](evidence/20261224-kube-shape-rehearsal/commands/) and from the published `v0.1.0-alpha.1`, in this order. The controls, the
+token readings and [Sign-in against a provider as it ships](#sign-in-against-a-provider-as-it-ships) have no such
+files.
 
-- For the released command-line client, the signature of `SHA256SUMS` was verified without the repository and ref
-  constraints of [Verify a release](../../operator/clients/install.md#verify-a-release), and the archive's
-  attestation was not checked.
-- In [the object store part](#a-backup-to-an-object-store), the recovery entry was given the restore target as the
-  backup's name and time, so [`barman-status.txt`](evidence/20261224-kube-shape-rehearsal/second/barman-status.txt)
-  shows neither when the backup was taken nor which one it was;
-  [`barman-backup.txt`](evidence/20261224-kube-shape-rehearsal/second/barman-backup.txt) names it. The entry was made
-  after the restore.
+| Part | Files, in order | What the pages already say |
+| :--- | :--- | :--- |
+| PostgreSQL and an OpenBao of its own | `1a-services.sh` | |
+| Release files, OpenBao's login and policies | `1b-clone.sh`, `1b-login.sh` | [Your own OpenBao](../../operator/deployment/kubernetes.md#your-own-openbao) |
+| Install and set-up | `1c-install.sh`, `1d-setup.sh` | [The three objects you write](../../operator/deployment/kubernetes.md#the-three-objects-you-write) |
+| HTTPS route | `2-route.sh` | |
+| Sign-in and first admin | `3a-signin.sh`, `3a-admin.sh` | [Contexts](../../operator/clients/contexts.md) |
+| Backups, loss, restore | `3b-backup.sh`, `3b-loss.sh`, `3b-restore.sh` | [Restoring from a backup](../../operator/recovery.md#restoring-from-a-backup) |
+| Recovery | `recovery-start.sh`, `3b-entry.sh`, `recovery-exit.sh` | the same |
+| Object store, restore to a time | `3c-archive.sh`, `3c-time.sh`, `3c-wal.sh`, `3c-restore.sh`, `recovery-start.sh`, `3c-entry.sh`, `recovery-exit.sh` | |
+
+They expect, in one directory: the `.yaml` files of `commands/`, [`objects.yaml`](evidence/20261224-kube-shape-rehearsal/objects.yaml) and
+[`openbao.yaml`](evidence/20261224-kube-shape-rehearsal/openbao.yaml) with your names and addresses; `ca.crt` with the certificate and key pairs
+`openbao`, `web` and `gateway`; and the files `db-password`, `seal-key`, `admin-password` and `s3-secret`, each a
+generated value. In the environment: `VERSION`, `APP_HOST`, `CA` (the authority's file), `TOKEN_FILE`, `SUBJECT`
+(your `sub` at the provider), `S3_KEY`, and `BAO_ADDR` and `BAO_CACERT` for `bao`. Install the client first, as
+[Verify a release](../../operator/clients/install.md#verify-a-release) says. `3a-signin.sh` names
+`--oidc-token-file`: on a machine with no credential store, a context without it started a new device sign-in at
+every command. They are what a lab ran, not a hardened procedure: both OpenBao logins have one password, and the
+recovery keys of `init` are thrown away.
+
+The released client was checked as that page says, repository and ref included, and by its attestation; a check
+naming another repository was refused. In the object store part the recovery entry now names the backup and its
+time ([`run-barman-backup.txt`](evidence/20261224-kube-shape-rehearsal/commands/run-barman-backup.txt),
+[`run-recovery-entries.txt`](evidence/20261224-kube-shape-rehearsal/commands/run-recovery-entries.txt)). Two weaker steps of the first runs stay as
+they were: the client's signature was checked without the repository and ref, and
+[`barman-status.txt`](evidence/20261224-kube-shape-rehearsal/second/barman-status.txt) shows the restore target where the backup's name and time
+belong. One part of this run was cut short by the lab's `kubectl` asking before a delete, and was run again whole.
 
 ## Controls
 
@@ -175,6 +201,90 @@ In the later run the lab's faults were: a too short S3 bucket name, which stoppe
 a wrong API path in one script; and a browser step that failed on an element it did not find
 ([`second/run.log`](evidence/20261224-kube-shape-rehearsal/second/run.log)).
 
+## Several pods, an update and a rollback
+
+The second release was `main` with a test-only migration on top, built locally, unsigned and served from two local
+registries as `v0.1.0-alpha.2`. An update between two published releases has not run.
+
+- With `replicas: 2` both pods were ready and each answered alone.
+- **Update under a request loop.** 241 reads of `/api/v1/clusters` and as many of `/`: one API read answered `503`,
+  the rest 200 ([summary](evidence/20261224-kube-shape-rehearsal/release/loop-update-summary.txt)). It came after a pod had been deleted by hand. Who
+  answered it was not kept, so it is not explained.
+- While the new images could not be pulled, a deleted pod of the old release was replaced on the old
+  configuration, and no new pod became ready ([pods](evidence/20261224-kube-shape-rehearsal/release/mid-update-pods.txt)).
+- **Rollback.** 156 reads of each, all 200. The old release served with the schema left at the new version.
+- **A new database after a confirmed stop.** The old database's token was refused with `401`; after
+  `grant-admin` a new token was accepted, and the old database's row counts had not changed. One read right after
+  both pods reported ready answered `503` from the gateway; neither server logged it.
+- **Removal**, `kubectl delete -f objects.yaml`: the PostgreSQL and the OpenBao outside the deployment kept
+  running, the route answered 404 and the database's row counts did not change. What stays in the namespace is in
+  [`after-removal.txt`](evidence/20261224-kube-shape-rehearsal/release/after-removal.txt).
+
+## Failed requests while pods are replaced
+
+Two replicas behind a Cilium 1.20.5 gateway, one API read about every 0.1 s, 20 replacements by `rollout restart`
+in each run:
+
+| Manifests | Requests | Not 200 |
+| :--- | ---: | ---: |
+| `v0.1.0-alpha.1`'s | 1656 | 36 |
+| the same | 1757 | 33 |
+| the same, with `preStop.sleep: 10` on both containers | 3832 | 0 |
+| `main` at `bd564b796`, which has that wait | 3868 | 0 |
+
+The failures were `503` from the gateway, which still sent to a pod being deleted: connection refused, no route
+or a connect timeout. Two of the first run's 36 failed where the run was cut off. Kept are the
+[second and third runs](evidence/20261224-kube-shape-rehearsal/update-load/summary.txt) and
+[`main`'s](evidence/20261224-kube-shape-rehearsal/update-load/repaired-summary.txt), not the first.
+
+## The included database's first start
+
+The install waits for the included database before the application. `v0.1.0-alpha.1`'s manifests called the
+database ready before CloudNativePG's cluster was, so where the cluster was slow, `migrate` failed with
+`connection refused` and was restarted ([why](evidence/20261224-kube-shape-rehearsal/included-db/why-migrate.txt)):
+
+| Database start | Manifests | Database `Kustomization` ready | `migrate` restarts |
+| :--- | :--- | :--- | ---: |
+| normal | before the repair | 27 s before the cluster | 0 |
+| normal | repaired | 4 s after | 0 |
+| storage held 75 s | before the repair | 91 s before | 4 |
+| storage held 75 s | repaired | 2 s after | 0 |
+| never (a storage class that does not exist) | repaired | `False`, `HealthCheckFailed` after 9 min | application not applied |
+
+The repair is on `main` ([ginsys/bronzeward#1663](https://github.com/ginsys/bronzeward/pull/1663)); a run of
+`main` at `bd564b796` showed 4 s and no restart. After removal of the three objects the database cluster, its
+claim and its pod stayed, with 69 tables before and after. These runs used locally built images and manifests.
+
+## An apply whose pod is deleted
+
+On 25 December, on another installation of `v0.1.0-alpha.1` made by the files `1a` to `3a`, Bronzeward managed a
+second throwaway Talos cluster (one control plane, one worker, Talos 1.14.7). The worker's Talos endpoint was set to
+a small TCP relay in front of it. Armed, the relay passed the apply request on and held everything the node sent
+back, until it was disarmed, which was after the takeover. The commands are in
+[`7-apply-with-a-deleted-pod.txt`](evidence/20261224-kube-shape-rehearsal/commands/7-apply-with-a-deleted-pod.txt), with that run's IDs; the pages are
+[Connect a cluster](../../operator/clients/connect-a-cluster.md),
+[Plan and approval](../../operator/clients/plan-and-approval.md) and
+[Interrupted operations](../../operator/recovery.md#interrupted-operations). The output is in
+[`apply-with-a-deleted-pod/`](evidence/20261224-kube-shape-rehearsal/apply-with-a-deleted-pod/).
+
+- A first change of a node label, with nothing held, was applied and completed.
+- A second change was held: the operation was `sending` with one attempt. Bronzeward was scaled to two pods, and
+  the pod that was sending was force deleted 22 s after the request. No container of it was left.
+- The other pod took over 33 s later: `sending` to `unresolved`, generation 2, reason `owner-lapsed`
+  ([timeline](evidence/20261224-kube-shape-rehearsal/apply-with-a-deleted-pod/worker-timeline.txt)).
+- It did not complete by itself, because no answer had been recorded. After the transport deadline, 2 minutes here,
+  an admin accounted for the attempt with two observations, and the new owner completed the operation from a read of
+  the node 2 s later ([operation](evidence/20261224-kube-shape-rehearsal/apply-with-a-deleted-pod/held-apply.txt)).
+- **Nothing was sent twice.** The worker's `apid` log has two `ApplyConfiguration` requests, one for each change
+  ([log](evidence/20261224-kube-shape-rehearsal/apply-with-a-deleted-pod/worker-apid-apply.txt)).
+- **Drift reads with two pods**, `execution.driftInterval: 1m`: each machine was read once a minute, all reads after
+  the deletion by one of the two. The worker was not read while its operation was open, and the control plane's reads
+  had one gap of 94 s across the deletion.
+
+What the relay does not show: a held answer is not a slow or cut network, and not a paused or crashed node; the node
+had the whole request at once. A pod stopped gracefully during a send, which waits for the answer up to the deadline
+([Stopping a server](../../operator/recovery.md#stopping-a-server)), was not run.
+
 ## Limits
 
 - One run of each part, on throwaway clusters; only the install, OpenBao's set-up and the HTTPS route ran on both,
@@ -184,10 +294,11 @@ a wrong API path in one script; and a browser step that failed on an element it 
   version (v1.37.1) than the cluster.
 - All private authorities. OpenBao and the identity provider with public certificates and a private database
   authority were not run.
-- **Not run:** two replicas, an update and a rollback; removal; the included database and OpenBao, and their
-  backup options; an apply whose pod is deleted; any Talos cluster under Bronzeward.
+- **Not run:** an update between two published releases; the backup options of the included database and
+  OpenBao; a restart of OpenBao after removal; a graceful stop during a send; an apply over a slow or cut network;
+  Bronzeward over a Talos cluster in use.
 
-The files in [`evidence/20261224-kube-shape-rehearsal/`](evidence/20261224-kube-shape-rehearsal/) are the run's
+The files in [`evidence/20261224-kube-shape-rehearsal/`](evidence/20261224-kube-shape-rehearsal/) are the runs'
 own, with `SHA256SUMS`. Paths on the machine read `WORK`, `LAB`, `REPO` or `OUT`, `/ctl` is the client's directory
 inside its container, the lab's names read `rehearsal`, and device sign-in codes read `XXXX-XXXX`. The IDs that the
 runs generated (Zitadel's project, clients and people, OpenBao's cluster) and their private addresses are left in.

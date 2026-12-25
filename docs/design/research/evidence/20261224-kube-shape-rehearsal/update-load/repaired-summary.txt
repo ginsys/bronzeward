@@ -1,0 +1,1 @@
+repaired: replacements 20, requests 3868, in the gateway log 3839, not 200: 0

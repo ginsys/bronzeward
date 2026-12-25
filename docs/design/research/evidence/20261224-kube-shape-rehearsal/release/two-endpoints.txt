@@ -1,0 +1,2 @@
+{"pod":"bronzeward-84ff489fd8-27gbc","ready":true}
+{"pod":"bronzeward-84ff489fd8-6m8rq","ready":true}
