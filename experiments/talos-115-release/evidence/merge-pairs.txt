@@ -34,6 +34,26 @@ size-bytes-percent UserVolumeConfig/data patcher=v1.15.0 validate-v1.14.9=accept
 size-bytes-percent RawVolumeConfig/raw patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 80%
 size-bytes-percent SwapVolumeConfig/swap patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 80%
 size-bytes-percent LVMLogicalVolumeConfig/lv patcher=v1.15.0 validate-v1.14.9=accepted: maxSize: 80%
+size-bytes-zero VolumeConfig/EPHEMERAL patcher=v1.14.9 validate-v1.14.9=refused: minSize: 1GiB maxSize: "0"
+size-bytes-zero UserVolumeConfig/data patcher=v1.14.9 validate-v1.14.9=refused: minSize: 1GiB maxSize: "0"
+size-bytes-zero RawVolumeConfig/raw patcher=v1.14.9 validate-v1.14.9=refused: minSize: 1GiB maxSize: "0"
+size-bytes-zero SwapVolumeConfig/swap patcher=v1.14.9 validate-v1.14.9=refused: minSize: 1GiB maxSize: "0"
+size-bytes-zero LVMLogicalVolumeConfig/lv patcher=v1.14.9 validate-v1.14.9=refused: maxSize: "0"
+size-bytes-zero VolumeConfig/EPHEMERAL patcher=v1.15.0 validate-v1.14.9=refused: minSize: 1GiB maxSize: "0"
+size-bytes-zero UserVolumeConfig/data patcher=v1.15.0 validate-v1.14.9=refused: minSize: 1GiB maxSize: "0"
+size-bytes-zero RawVolumeConfig/raw patcher=v1.15.0 validate-v1.14.9=refused: minSize: 1GiB maxSize: "0"
+size-bytes-zero SwapVolumeConfig/swap patcher=v1.15.0 validate-v1.14.9=refused: minSize: 1GiB maxSize: "0"
+size-bytes-zero LVMLogicalVolumeConfig/lv patcher=v1.15.0 validate-v1.14.9=refused: maxSize: "0"
+size-bytes-zeropercent VolumeConfig/EPHEMERAL patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 2GiB
+size-bytes-zeropercent UserVolumeConfig/data patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 2GiB
+size-bytes-zeropercent RawVolumeConfig/raw patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 2GiB
+size-bytes-zeropercent SwapVolumeConfig/swap patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 2GiB
+size-bytes-zeropercent LVMLogicalVolumeConfig/lv patcher=v1.14.9 validate-v1.14.9=accepted: maxSize: 2GiB
+size-bytes-zeropercent VolumeConfig/EPHEMERAL patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 0%
+size-bytes-zeropercent UserVolumeConfig/data patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 0%
+size-bytes-zeropercent RawVolumeConfig/raw patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 0%
+size-bytes-zeropercent SwapVolumeConfig/swap patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 0%
+size-bytes-zeropercent LVMLogicalVolumeConfig/lv patcher=v1.15.0 validate-v1.14.9=accepted: maxSize: 0%
 size-percent-bytes VolumeConfig/EPHEMERAL patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 2GiB
 size-percent-bytes UserVolumeConfig/data patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 2GiB
 size-percent-bytes RawVolumeConfig/raw patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 2GiB
@@ -54,3 +74,63 @@ size-percent-percent UserVolumeConfig/data patcher=v1.15.0 validate-v1.14.9=acce
 size-percent-percent RawVolumeConfig/raw patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 80%
 size-percent-percent SwapVolumeConfig/swap patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 80%
 size-percent-percent LVMLogicalVolumeConfig/lv patcher=v1.15.0 validate-v1.14.9=accepted: maxSize: 80%
+size-percent-zero VolumeConfig/EPHEMERAL patcher=v1.14.9 validate-v1.14.9=refused: minSize: 1GiB maxSize: "0"
+size-percent-zero UserVolumeConfig/data patcher=v1.14.9 validate-v1.14.9=refused: minSize: 1GiB maxSize: "0"
+size-percent-zero RawVolumeConfig/raw patcher=v1.14.9 validate-v1.14.9=refused: minSize: 1GiB maxSize: "0"
+size-percent-zero SwapVolumeConfig/swap patcher=v1.14.9 validate-v1.14.9=refused: minSize: 1GiB maxSize: "0"
+size-percent-zero LVMLogicalVolumeConfig/lv patcher=v1.14.9 validate-v1.14.9=refused: maxSize: "0"
+size-percent-zero VolumeConfig/EPHEMERAL patcher=v1.15.0 validate-v1.14.9=refused: minSize: 1GiB maxSize: "0"
+size-percent-zero UserVolumeConfig/data patcher=v1.15.0 validate-v1.14.9=refused: minSize: 1GiB maxSize: "0"
+size-percent-zero RawVolumeConfig/raw patcher=v1.15.0 validate-v1.14.9=refused: minSize: 1GiB maxSize: "0"
+size-percent-zero SwapVolumeConfig/swap patcher=v1.15.0 validate-v1.14.9=refused: minSize: 1GiB maxSize: "0"
+size-percent-zero LVMLogicalVolumeConfig/lv patcher=v1.15.0 validate-v1.14.9=refused: maxSize: "0"
+size-percent-zeropercent VolumeConfig/EPHEMERAL patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 0%
+size-percent-zeropercent UserVolumeConfig/data patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 0%
+size-percent-zeropercent RawVolumeConfig/raw patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 0%
+size-percent-zeropercent SwapVolumeConfig/swap patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 0%
+size-percent-zeropercent LVMLogicalVolumeConfig/lv patcher=v1.14.9 validate-v1.14.9=accepted: maxSize: 0%
+size-percent-zeropercent VolumeConfig/EPHEMERAL patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 0%
+size-percent-zeropercent UserVolumeConfig/data patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 0%
+size-percent-zeropercent RawVolumeConfig/raw patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 0%
+size-percent-zeropercent SwapVolumeConfig/swap patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 0%
+size-percent-zeropercent LVMLogicalVolumeConfig/lv patcher=v1.15.0 validate-v1.14.9=accepted: maxSize: 0%
+size-zero-bytes VolumeConfig/EPHEMERAL patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 2GiB
+size-zero-bytes UserVolumeConfig/data patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 2GiB
+size-zero-bytes RawVolumeConfig/raw patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 2GiB
+size-zero-bytes SwapVolumeConfig/swap patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 2GiB
+size-zero-bytes LVMLogicalVolumeConfig/lv patcher=v1.14.9 validate-v1.14.9=accepted: maxSize: 2GiB
+size-zero-bytes VolumeConfig/EPHEMERAL patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 2GiB
+size-zero-bytes UserVolumeConfig/data patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 2GiB
+size-zero-bytes RawVolumeConfig/raw patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 2GiB
+size-zero-bytes SwapVolumeConfig/swap patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 2GiB
+size-zero-bytes LVMLogicalVolumeConfig/lv patcher=v1.15.0 validate-v1.14.9=accepted: maxSize: 2GiB
+size-zero-percent VolumeConfig/EPHEMERAL patcher=v1.14.9 validate-v1.14.9=refused: minSize: 1GiB maxSize: "0"
+size-zero-percent UserVolumeConfig/data patcher=v1.14.9 validate-v1.14.9=refused: minSize: 1GiB maxSize: "0"
+size-zero-percent RawVolumeConfig/raw patcher=v1.14.9 validate-v1.14.9=refused: minSize: 1GiB maxSize: "0"
+size-zero-percent SwapVolumeConfig/swap patcher=v1.14.9 validate-v1.14.9=refused: minSize: 1GiB maxSize: "0"
+size-zero-percent LVMLogicalVolumeConfig/lv patcher=v1.14.9 validate-v1.14.9=refused: maxSize: "0"
+size-zero-percent VolumeConfig/EPHEMERAL patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 80%
+size-zero-percent UserVolumeConfig/data patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 80%
+size-zero-percent RawVolumeConfig/raw patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 80%
+size-zero-percent SwapVolumeConfig/swap patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 80%
+size-zero-percent LVMLogicalVolumeConfig/lv patcher=v1.15.0 validate-v1.14.9=accepted: maxSize: 80%
+size-zeropercent-bytes VolumeConfig/EPHEMERAL patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 2GiB
+size-zeropercent-bytes UserVolumeConfig/data patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 2GiB
+size-zeropercent-bytes RawVolumeConfig/raw patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 2GiB
+size-zeropercent-bytes SwapVolumeConfig/swap patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 2GiB
+size-zeropercent-bytes LVMLogicalVolumeConfig/lv patcher=v1.14.9 validate-v1.14.9=accepted: maxSize: 2GiB
+size-zeropercent-bytes VolumeConfig/EPHEMERAL patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 2GiB
+size-zeropercent-bytes UserVolumeConfig/data patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 2GiB
+size-zeropercent-bytes RawVolumeConfig/raw patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 2GiB
+size-zeropercent-bytes SwapVolumeConfig/swap patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 2GiB
+size-zeropercent-bytes LVMLogicalVolumeConfig/lv patcher=v1.15.0 validate-v1.14.9=accepted: maxSize: 2GiB
+size-zeropercent-percent VolumeConfig/EPHEMERAL patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 80%
+size-zeropercent-percent UserVolumeConfig/data patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 80%
+size-zeropercent-percent RawVolumeConfig/raw patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 80%
+size-zeropercent-percent SwapVolumeConfig/swap patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 80%
+size-zeropercent-percent LVMLogicalVolumeConfig/lv patcher=v1.14.9 validate-v1.14.9=accepted: maxSize: 80%
+size-zeropercent-percent VolumeConfig/EPHEMERAL patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 80%
+size-zeropercent-percent UserVolumeConfig/data patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 80%
+size-zeropercent-percent RawVolumeConfig/raw patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 80%
+size-zeropercent-percent SwapVolumeConfig/swap patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 80%
+size-zeropercent-percent LVMLogicalVolumeConfig/lv patcher=v1.15.0 validate-v1.14.9=accepted: maxSize: 80%

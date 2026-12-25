@@ -1,0 +1,44 @@
+apiVersion: v1alpha1
+kind: VolumeConfig
+name: EPHEMERAL
+provisioning:
+  diskSelector:
+    match: disk.transport == 'nvme'
+  minSize: 1GiB
+  maxSize: 0
+---
+apiVersion: v1alpha1
+kind: UserVolumeConfig
+name: data
+volumeType: partition
+provisioning:
+  diskSelector:
+    match: disk.transport == 'nvme'
+  minSize: 1GiB
+  maxSize: 0
+---
+apiVersion: v1alpha1
+kind: RawVolumeConfig
+name: raw
+provisioning:
+  diskSelector:
+    match: disk.transport == 'nvme'
+  minSize: 1GiB
+  maxSize: 0
+---
+apiVersion: v1alpha1
+kind: SwapVolumeConfig
+name: swap
+provisioning:
+  diskSelector:
+    match: disk.transport == 'nvme'
+  minSize: 1GiB
+  maxSize: 0
+---
+apiVersion: v1alpha1
+kind: LVMLogicalVolumeConfig
+name: lv
+type: linear
+provisioning:
+  volumeGroup: vg
+  maxSize: 0

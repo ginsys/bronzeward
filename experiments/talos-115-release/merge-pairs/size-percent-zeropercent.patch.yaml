@@ -1,0 +1,29 @@
+apiVersion: v1alpha1
+kind: VolumeConfig
+name: EPHEMERAL
+provisioning:
+  maxSize: 0%
+---
+apiVersion: v1alpha1
+kind: UserVolumeConfig
+name: data
+provisioning:
+  maxSize: 0%
+---
+apiVersion: v1alpha1
+kind: RawVolumeConfig
+name: raw
+provisioning:
+  maxSize: 0%
+---
+apiVersion: v1alpha1
+kind: SwapVolumeConfig
+name: swap
+provisioning:
+  maxSize: 0%
+---
+apiVersion: v1alpha1
+kind: LVMLogicalVolumeConfig
+name: lv
+provisioning:
+  maxSize: 0%
