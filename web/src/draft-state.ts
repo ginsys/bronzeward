@@ -197,7 +197,7 @@ export function releaseBar(r: S["ReleaseBody"], standings: readonly Standing[] |
   const adopted = of("adopted").length;
   if (adopted > 0) {
     const text = adopted === standings.length ? ADOPTED_STEP : `${adopted} of ${standings.length} machines ${adopted === 1 ? "is" : "are"} adopted. ${ON_THE_CLUSTER}`;
-    return say(after(text), open(`/clusters/${encodeURIComponent(r.cluster)}`, "Open the cluster"));
+    return say(after(`${other}${text}`), open(`/clusters/${encodeURIComponent(r.cluster)}`, "Open the cluster"));
   }
   return { stage: undefined, label: all ? "Nothing to do" : "Up to date", text: after(`${other}${NOTHING_LEFT}`), action: undefined };
 }
