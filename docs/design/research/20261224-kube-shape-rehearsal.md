@@ -310,8 +310,9 @@ program is not the one that made an output, it says so below. The script that se
 made the cluster with the `talosctl cluster create docker` command of
 [`slow-init-cluster.sh`](../../../scripts/test/slow-init-cluster.sh) (a control plane and a worker) and
 [`cluster-patch.yaml`](evidence/20261224-kube-shape-rehearsal/cluster-patch.yaml), with no registry, because the
-release was pulled as published; installed Cilium 1.20.5 with its Gateway API and L2 announcements for a gateway
-like [`gateway.yaml`](evidence/20261224-kube-shape-rehearsal/commands/gateway.yaml) with the HTTPS listener only;
+release was pulled as published; installed Cilium 1.20.5 with its Gateway API and L2 announcements; made one
+Gateway as [`gateway.yaml`](evidence/20261224-kube-shape-rehearsal/commands/gateway.yaml) does, but at
+10.74.0.200 and with one HTTPS listener that names no host, so that the second route's own host name attached to it;
 and ran the test provider behind Caddy. `versions.sh` read the versions.
 
 ### Two pods behind one Service
