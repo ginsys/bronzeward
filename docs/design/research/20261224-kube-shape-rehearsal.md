@@ -25,7 +25,7 @@ Bronzeward managed was a second throwaway one, in the [last part](#an-apply-whos
 | Deleting the pod that runs an apply | taken over, completed after an admin's decision, sent once |
 | [Two pods behind one Service](#two-pods-behind-one-service): sign-in, writes, an operation's events | both pods answered; a stream on one showed the other's write |
 | [What the route adds](#what-the-route-adds), and a long event stream | no cookie, CORS header or authentication; open after 20 minutes |
-| [Included OpenBao after removal](#the-included-openbao-after-removal), restarted and unsealed by hand | served the same data |
+| [Included OpenBao after removal](#the-included-openbao-after-removal), restarted and unsealed by hand | same marker, secret versions and key versions |
 
 One gap in Bronzeward: where the provider's tokens live longer than `maxTokenLifetime`, neither client said so
 on a first sign-in ([below](#sign-in-against-a-provider-as-it-ships)); `main` has since gained that. Three things were missing from the operator pages: what a
@@ -299,16 +299,17 @@ had the whole request at once. A pod stopped gracefully during a send, which wai
 On 25 December, another installation of `v0.1.0-alpha.1` on a new throwaway cluster of two nodes, with a Cilium
 1.20.5 Gateway, the included PostgreSQL 17.11 and the included OpenBao 2.6.6
 ([versions](evidence/20261224-kube-shape-rehearsal/third/versions.txt)). The identity provider was the
-repository's test provider. Set away from the defaults: `secretStore.setup: manual`, with OpenBao's root token
-kept for the readings below (a real installation revokes it), and `oidc.maxTokenLifetime: 24h` and
-`ingestion.absoluteExpiry: 2h` for the long stream.
+repository's test provider. `secretStore.setup` was left at its default, `manual`, and OpenBao's root token was
+kept for the readings below (a real installation revokes it). For the long stream, `oidc.maxTokenLifetime` was
+set to `24h` and `ingestion.absoluteExpiry` to `2h`.
 
 ### Two pods behind one Service
 
 The pod that answered a request was read from the gateway: Envoy counts requests per endpoint, and the counters of
-both nodes' Envoys were added up before and after each request. As a check on the counters, some requests were
-made to be refused: the server logs a refusal with its request ID, and each was in the log of the pod whose
-counter had risen.
+both nodes' Envoys were added up before and after each step (a `whoami` step is two requests); the output keeps
+the pods whose counters rose, not the readings. As a check on the counters, some requests were made to be
+refused: the server logs a refusal with its request ID, and each was in the log of the pod whose counter had
+risen.
 
 - **One replica:** every counted request went to the one pod, so the check failed as it should
   ([output](evidence/20261224-kube-shape-rehearsal/third/two-pods-control.txt)).
@@ -330,13 +331,15 @@ Six requests were sent through the gateway and from a pod straight to the Servic
 /api/v1/identity` with and without a token, a list, a CORS preflight and a cross-origin read
 ([output](evidence/20261224-kube-shape-rehearsal/third/route.txt)). Status and body were the same, request IDs
 apart. The gateway added `x-envoy-upstream-service-time` and set `server: envoy`. It added no cookie, no CORS
-header and no authentication. A second route made to add all three, and to end a request after 30 s, was reported
-for each ([output](evidence/20261224-kube-shape-rehearsal/third/route-control.txt)).
+header and no authentication. A [second route](evidence/20261224-kube-shape-rehearsal/third/route-control-object.yaml)
+made to add all three, and to end a request after 30 s, was reported for each of the three
+([output](evidence/20261224-kube-shape-rehearsal/third/route-control.txt)).
 
-The gateway's generated configuration set no total request time (`timeout: 0s`, `maxStreamDuration: 0s`), a
-stream idle limit of 300 s and 60 s for an idle connection to a pod
-([lines](evidence/20261224-kube-shape-rehearsal/third/gateway-timeouts.txt)). An event stream of a paused import
-was held for 20 minutes, past each of those, and was still open when the reader closed it
+The time limits in the gateway's generated configuration were `timeout: 0s` and `maxStreamDuration: 0s` (no
+total time), `streamIdleTimeout: 300s` and `idleTimeout: 60s`
+([lines](evidence/20261224-kube-shape-rehearsal/third/gateway-timeouts.txt), counted without the objects they sit
+in). An event stream of a paused import was held for 20 minutes, longer than each limit set, and was still open
+when the reader closed it
 ([output](evidence/20261224-kube-shape-rehearsal/third/stream.txt)). The server sends a keep-alive every 15 s, so
 the idle limits say nothing about a stream that is silent. Through the second route a stream ended at 31 s with its
 token still valid and the import still paused
@@ -351,25 +354,27 @@ deleted, and both came back as new pods. OpenBao was sealed; one unseal by hand,
 initialisation, opened it ([status](evidence/20261224-kube-shape-rehearsal/third/openbao-unseal.txt)).
 
 Read before the removal and after the restart, these were the same: the cluster ID, the namespace, the mounts and
-sign-in methods by their UUIDs, the policy texts, the Transit key versions, the versions of the stored secrets,
-the value of one marker secret and the plaintext of one ciphertext
+sign-in methods by their UUIDs, the policy texts' digests, the Transit key versions, the version numbers and
+creation times of the stored secrets (their values were not compared), the value of one marker secret and the
+text that one ciphertext, made before the removal, decrypted to
 ([before](evidence/20261224-kube-shape-rehearsal/third/openbao-before.json),
 [after](evidence/20261224-kube-shape-rehearsal/third/openbao-after.json)). A secret added between two earlier
 reads showed in their comparison ([difference](evidence/20261224-kube-shape-rehearsal/third/openbao-control.diff)).
-The database's row counts were the same as well
+The row counts of five of the database's tables were the same as well
 ([rows](evidence/20261224-kube-shape-rehearsal/third/database-rows.txt)). Bronzeward was not installed again on
 what stayed.
 
 ## Limits
 
 - Throwaway clusters only, and mostly one run of each result. The install, OpenBao's set-up and the HTTPS route ran
-  on several installations, only the first with the route's controls. The lab's scripts typed the commands, on the first cluster partly a
+  on several installations; the route controls under [Controls](#controls) ran on the first, and
+  [a later run](#what-the-route-adds) had its own. The lab's scripts typed the commands, on the first cluster partly a
   person's hand, and a headless browser did the sign-in.
 - `kube-proxy` ran beside Cilium: deleting its configuration document did not turn it off, and it ran at another
   version (v1.37.1) than the cluster.
 - All private authorities. OpenBao and the identity provider with public certificates and a private database
   authority were not run.
-- The two pods of [the later run](#two-pods-behind-one-service) were on one node.
+- [The later run](#two-pods-behind-one-service) does not show pods on two nodes answering.
 - **Not run:** an update between two published releases; the backup options of the included database and
   OpenBao; a graceful stop during a send; an apply over a slow or cut network;
   Bronzeward over a Talos cluster in use.
