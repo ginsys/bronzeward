@@ -225,3 +225,5 @@ export const HumanOnly = () => <Status role="alert">{HUMAN_ONLY}</Status>;
 export const NotAccepted = ({ onSignIn }: { onSignIn: () => void }) => (
   <Status actions={button("Sign in again", onSignIn)}>{NOT_ACCEPTED}</Status>
 );
+// §9.6: for a token that is no JWT, which signing in again does not change.
+export const NOT_ACCEPTED_OPAQUE = "Not accepted by this installation.";

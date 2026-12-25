@@ -148,6 +148,16 @@ func init() {
 				t.Errorf("%s: the injector saw %v, want GET /server once and no renewal", defect, seen)
 			}
 		}
+		// A later call with a token that is no JWT names it too (ginsys/bronzeward#1673).
+		f.store(f.humanFile(), "BWSYNTH-opaque", "")
+		in.set(nil, nil)
+		r0 := f.signedIn("--context", "human", "whoami")
+		f.want(r0, 1, "answered 401", reading+"The access token is not a signed JWT;")
+		for _, never := range []string{"sign in again", "BWSYNTH-opaque"} {
+			if strings.Contains(r0.out+r0.err, never) {
+				t.Errorf("opaque: the output holds %q\nstdout: %s\nstderr: %s", never, r0.out, r0.err)
+			}
+		}
 		// The token's subject and issuer are the provider's text, shown escaped (#383): whoami's
 		// reading of an accepted token, and the 401 reading of a token from another issuer.
 		f.store(f.humanFile(), f.viewerToken("h-viewer\x1b]0;t\a", 0, 5*time.Minute), "")

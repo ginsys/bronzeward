@@ -49,6 +49,10 @@ func TestLoginAsksTheServer(t *testing.T) {
 		{name: "no role", token: roleless, says: []string{"Signed in to check"}, never: []string{unchecked}},
 		{name: "over-lifetime", token: f.mint("h-viewer", "over-lifetime"), code: 1,
 			says: []string{"answered 401", long}, never: []string{"Signed in to", "sign in again", "own reading"}},
+		// A token that is no JWT: the client names it, and asks for no new sign-in (ginsys/bronzeward#1673).
+		{name: "opaque", token: "BWSYNTH-opaque", code: 1,
+			says:  []string{"answered 401", "The access token is not a signed JWT;", "signing in again does not help."},
+			never: []string{"Signed in to", "sign in again", "BWSYNTH-opaque"}},
 		// A server without the member: what an earlier client printed, at the first request.
 		{name: "no member", token: f.mint("h-viewer", "over-lifetime"), code: 1,
 			edit:  func(r *http.Response) { rewrite(r, "maxTokenLifetimeSeconds", "x") },

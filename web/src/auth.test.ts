@@ -767,7 +767,12 @@ test("§9.6 the browser's own reading of a refused token", () => {
   expect(localReading(jwt({ iss: ISSUER, aud: "other", exp }), config, now)).toBe("the token is not issued for bronzeward; the identity provider needs an audience mapping");
   expect(localReading(jwt({ iss: ISSUER, aud: "bronzeward", exp: now / 1000 }), config, now)).toBe("the token expired at 2026-10-26T00:00:00.000Z");
   expect(localReading(jwt({ iss: ISSUER, aud: "bronzeward", exp: -1e100 }), config, now)).toBeUndefined();
-  expect(localReading("opaque", config, now)).toBeUndefined();
+  // No signed JWT's three parts (ginsys/bronzeward#1673): named, whatever the token holds.
+  const opaque = "the access token is not a signed JWT; the identity provider must issue JWT access tokens to this client, and signing in again does not help";
+  for (const token of ["SYNTH-opaque", "SYNTH.opaque", "a.b.c.d.e"]) expect(localReading(token, config, now)).toBe(opaque);
+  // Three parts that do not decode have a JWT's shape; no token at all is not a token of another shape.
+  expect(localReading("SYNTH.not-claims.x", config, now)).toBeUndefined();
+  expect(localReading("", config, now)).toBeUndefined();
 });
 
 test("§9.5 item 1 renews 60 s before expiry, never sooner than half the remaining lifetime", () => {

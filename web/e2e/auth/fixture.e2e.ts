@@ -35,6 +35,18 @@ describe("a token the server does not accept", () => {
     });
   }
 
+  // A token that is no JWT (§9.6, ginsys/bronzeward#1673): the page's own reading, and no line asks for a new sign-in.
+  it("AUTH-02 opaque: a token that is no JWT is named, and no new sign-in is asked for", async () => {
+    expect(await fixtureSignIn("h-viewer", { opaque: "1" })).toBe("Not accepted by this installation.");
+    expect(await reading().getText()).toBe(
+      "This browser's own reading: the access token is not a signed JWT; the identity provider must issue JWT access tokens to this client, and signing in again does not help.",
+    );
+    expect(await $('[data-testid="problem"]').getText()).toBe("Not read. The server did not accept your sign-in.");
+    expect((await counts()).refresh).toBe(1);
+    await noLoop();
+    await expect($("button=Sign in with the identity provider")).toBeDisplayed();
+  });
+
   // The one cause the server names (§9.6): the page says it, and asks for no new sign-in.
   it("AUTH-02 over-lifetime: the token's lifetime, the maximum and the two settings [step quick-start-web.2] [step sign-in-and-renewal.2]", async () => {
     expect(await fixtureSignIn("h-viewer", { defect: "over-lifetime" })).toBe(

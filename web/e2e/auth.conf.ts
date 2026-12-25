@@ -286,6 +286,8 @@ function control(provider: Provider, next: { grant: Grant }, injector: Injector,
     // `age` (seconds) issues the sign-in's token that long ago, so it expires that much sooner; a renewal
     // (grant.fresh) is minted when the provider answers it, not aged (AUTH-06's stream half).
     const mint = (human: string, aged = true) => {
+      // `opaque`: an access token that is no JWT, as a provider issues by default (ginsys/bronzeward#1673).
+      if (q.has("opaque")) return { access: "SYNTH-opaque", sub: human };
       const args = ["mint", "-key", `${state}/fixture.key`, "-issuer", FIXTURE_ISSUER, "-human", human];
       for (const f of ["defect", "without-group"]) if (q.has(f)) args.push(`-${f}`, q.get(f)!);
       if (aged && q.has("age")) args.push("-age", `${Number(q.get("age"))}s`);

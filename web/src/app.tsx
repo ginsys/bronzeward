@@ -3,7 +3,7 @@
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { beginSignIn, CALLBACK_PATH, completeSignIn, discover, type Failure, localReading, PENDING_KEY, type Provider, providerAfter, providerForCallback, Session, SIGNED_OUT_PATH, type Tokens, tooLong } from "./auth.ts";
+import { beginSignIn, CALLBACK_PATH, completeSignIn, discover, type Failure, localReading, opaque, PENDING_KEY, type Provider, providerAfter, providerForCallback, Session, SIGNED_OUT_PATH, type Tokens, tooLong } from "./auth.ts";
 import { type ClientConfig, loadClientConfig } from "./config.ts";
 import { PageNotices, renewalRedirect, type SignInDue, unsaved, useUnloadGuard, WritesProvider } from "./forms.tsx";
 import { afterNextInput, navigate, PageState, renewals } from "./page.ts";
@@ -11,7 +11,7 @@ import { type Channel, Renewer } from "./renewer.ts";
 import { type Problem, TRANSPORT_FAILURE } from "./request.ts";
 import { Deprecations, SignedIn, type SignedInProps, VersionFooter } from "./shell.tsx";
 import { readName } from "./userinfo.ts";
-import { NOT_ACCEPTED, ProblemFields, problemFields, Status, StatusPage } from "./states.tsx";
+import { NOT_ACCEPTED, NOT_ACCEPTED_OPAQUE, ProblemFields, problemFields, Status, StatusPage } from "./states.tsx";
 import { SIGN_IN_CHANGED, SIGN_IN_DUE_ASIDE, Writes } from "./write.ts";
 
 // §9.6 texts. The server names one cause of a `401`, a token that lives too long; for any other the page
@@ -209,7 +209,7 @@ export function App() {
             const problem = problemFields(res);
             const cause = tooLong(s.token() ?? "", problem);
             const reading = cause === undefined ? localReading(s.token() ?? "", config, Date.now()) : undefined;
-            offer(cause ?? NOT_ACCEPTED, config, provider, { reading, problem });
+            offer(cause ?? (opaque(s.token() ?? "") ? NOT_ACCEPTED_OPAQUE : NOT_ACCEPTED), config, provider, { reading, problem });
           },
           onRevoked: (res) => {
             if (refused()) setView({ kind: "failed", message: REVOKED, problem: problemFields(res) });
@@ -299,7 +299,7 @@ export function Screen({ view, notices = [] }: { view: View; notices?: readonly 
       return (
         <Page>
           <p role="alert" data-testid="status">{view.message}</p>
-          <ProblemFields problem={view.problem} />
+          <ProblemFields problem={view.problem} next={view.message !== NOT_ACCEPTED_OPAQUE} />
           <Deprecations routes={notices} />
           <PageNotices />
           {view.reading !== undefined && <p data-testid="reading">This browser's own reading: {view.reading}.</p>}

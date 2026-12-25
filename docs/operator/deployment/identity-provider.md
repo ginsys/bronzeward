@@ -85,8 +85,10 @@ Register the web interface as a **User Agent** application:
 ```
 
 `accessTokenType` JWT is required: the server verifies tokens locally and cannot use opaque ones.
-Leave `devMode` off. The fixture turns it on only so that the web client can use a plain-`http`
-redirect. Zitadel returns each application's client ID.
+Zitadel's console calls the setting **Auth Token Type**, under the application's **Token Settings**;
+its default is "Bearer Token", so set **JWT** on both applications. Leave `devMode` off. The fixture
+turns it on only so that the web client can use a plain-`http` redirect. Zitadel returns each
+application's client ID.
 
 ## 4. The groups claim
 
