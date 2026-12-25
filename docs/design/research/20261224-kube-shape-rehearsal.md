@@ -303,6 +303,17 @@ repository's test provider. `secretStore.setup` was left at its default, `manual
 kept for the readings below (a real installation revokes it). For the long stream, `oidc.maxTokenLifetime` was
 set to `24h` and `ingestion.absoluteExpiry` to `2h`.
 
+The programs that made the output below are in
+[`third/programs/`](evidence/20261224-kube-shape-rehearsal/third/programs/), as they ran with only the lab's name,
+the machine's paths and the files' names changed, so they do not run unedited; where a later edit means a kept
+program is not the one that made an output, it says so below. The script that set the cluster up is not kept. It
+made the cluster with the `talosctl cluster create docker` command of
+[`slow-init-cluster.sh`](../../../scripts/test/slow-init-cluster.sh) (a control plane and a worker) and
+[`cluster-patch.yaml`](evidence/20261224-kube-shape-rehearsal/cluster-patch.yaml), with no registry, because the
+release was pulled as published; installed Cilium 1.20.5 with its Gateway API and L2 announcements for a gateway
+like [`gateway.yaml`](evidence/20261224-kube-shape-rehearsal/commands/gateway.yaml) with the HTTPS listener only;
+and ran the test provider behind Caddy. `versions.sh` read the versions.
+
 ### Two pods behind one Service
 
 The pod that answered a request was read from the gateway: Envoy counts requests per endpoint, and the counters of
@@ -324,6 +335,11 @@ A control plane's configuration holds the cluster's CA key, and its import was r
 ([output](evidence/20261224-kube-shape-rehearsal/third/import-refused.txt)); that is why a worker's was used.
 The parameters are in [`objects.yaml`](evidence/20261224-kube-shape-rehearsal/third/objects.yaml);
 `replicas` was set to 2 after the one-replica check.
+
+`two-pods.py control` and `two-pods.py run` made the two outputs. The one-replica output predates an edit to one word
+that `two-pods.py` looks for in the client's answer to `context add`. The refused import's lines were cut by
+`import-refused.sh` from an earlier run of `stream-hold.py`, which read `controlplane.yaml` and kept the file's
+cluster ID, so the kept `stream-hold.py` is not the version that made them.
 
 ### What the route adds
 
@@ -348,6 +364,13 @@ route's own, made as [the route](evidence/20261224-kube-shape-rehearsal/third/ro
 applied, seconds before the stream opened, by the test provider, which gives such a token
 [five minutes](../../../fixtures/oidc/issuer/issuer.go). Both streams were HTTP/1.1.
 
+`direct-client-pod.sh` made the pod that asks the Service. `route-compare.py installed bronzeward.rehearsal.test
+443` gave the first comparison; `route-control.py` applied the second route (its object is written out from that
+program), and `route-compare.py control control.rehearsal.test 443` gave the second. `gateway-timeouts.sh` read the
+limits. `stream-hold.py installed bronzeward.rehearsal.test 1200` and `stream-hold.py control control.rehearsal.test
+120` held the streams; `lab.py` gained the client's container settings while the first was held, which
+`stream-hold.py` does not use.
+
 ### The included OpenBao after removal
 
 The three objects were deleted. OpenBao's StatefulSet, Service, ServiceAccount, two ConfigMaps, claim and TLS
@@ -366,6 +389,12 @@ reads showed in their comparison ([difference](evidence/20261224-kube-shape-rehe
 The row counts of five of the database's tables were the same as well
 ([rows](evidence/20261224-kube-shape-rehearsal/third/database-rows.txt)). Bronzeward was not installed again on
 what stayed.
+
+The readings came from `openbao-read.py prepare`, `openbao-read.py read before` and, after the restart, `read after`;
+the check of the comparison was `read control-before`, `marker rehearsal-control-marker`, `read control-after` and
+`diff -u` of the two files. `object-lists.sh before`, `removed` and `restarted` listed the objects,
+`database-rows.sh` counted the rows before and after, both joined under one heading per reading, and
+`openbao-unseal.sh` did the unseal.
 
 ## Limits
 
