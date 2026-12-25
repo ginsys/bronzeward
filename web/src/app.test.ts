@@ -26,14 +26,19 @@ test("§8.2: the problem shown under a 403 row's, a 401's or a revocation's own 
   expect(problemFields({ kind: "transport" })).toBeUndefined();
 });
 
+// The markup without the reference block's text, the one place a report is printed (problems.tsx RequestRef).
+const outside = (markup: string) => markup.replace(/<pre [^>]*aria-label="Report text">[\s\S]*?<\/pre>/g, "");
+
 // The shell's 403 rows: shell.test.ts.
 test("§8.2: each refusal view renders the problem in words under its own message, with its reference", () => {
   const forbidden = { ...problem("forbidden", 403, "needs viewer"), title: "Forbidden", roles: ["viewer"] };
   const paragraph = '<p data-testid="problem">Not read. Your account is not allowed to do this. Ask someone who has the right role. The server says: needs viewer.</p>';
   expect(shown({ kind: "sign-in", message: "W1", problem: forbidden, signIn: () => {} })).toContain(paragraph);
   expect(shown({ kind: "failed", message: "revoked", problem: forbidden })).toContain(paragraph);
-  // The reference is copied, never printed (docs/design/console-pages.md §6): the page holds a Copy control and no request number.
-  expect(shown({ kind: "failed", message: "revoked", problem: forbidden })).not.toContain("req-1");
+  // The request number is printed in the reference block's text and nowhere else (docs/design/console-pages.md §6).
+  const failed = shown({ kind: "failed", message: "revoked", problem: forbidden });
+  expect(failed).toContain("Request: req-1");
+  expect(outside(failed)).not.toContain("req-1");
   expect(shown({ kind: "failed", message: "revoked" })).not.toContain('data-testid="problem"');
 });
 

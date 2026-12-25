@@ -663,7 +663,7 @@ describe("ginsys/bronzeward#996: an object named by its identifier", () => {
     const failed = (error: unknown) => (answers[`/operations/${OP}`] = ok({ ...operation("publish", { draft: DRF, draftRevision: 3 }), state: "failed", error }));
     const labels = () => [...box.querySelectorAll("dt")].map((dt) => dt.textContent);
 
-    test("a problem document is behind the one closed reference section, which prints neither the document nor its report, and no identifier is in the page", async () => {
+    test("a problem document is behind the one closed reference section, which prints its report in its text alone, and no identifier is elsewhere in the page", async () => {
       failed(refused);
       await mount(h(OperationItem, { id: OP }));
       await settled();
@@ -673,11 +673,13 @@ describe("ginsys/bronzeward#996: an object named by its identifier", () => {
       expect(ref.tagName).toBe("DETAILS");
       expect(ref.hasAttribute("open")).toBe(false);
       expect(labels()).not.toContain("Error");
-      // The page prints no identifier (design §6): the report is only copied, never drawn.
-      expect(ref.querySelector("pre")).toBeNull();
+      // The page prints an identifier only in the text of this block, which is what its Copy control copies (design §6).
+      expect(ref.querySelector("pre")!.textContent).toContain(`"machine": "${MCH}"`);
       expect(ref.querySelector("ul")).toBeNull();
       expect(ref.querySelector("button")).not.toBeNull();
-      expect(box.textContent).not.toMatch(/mch_|req_/);
+      const rest = box.cloneNode(true) as HTMLElement;
+      rest.querySelector("[data-testid=request-ref] pre")!.remove();
+      expect(rest.textContent).not.toMatch(/mch_|req_/);
     });
 
     test("what the Copy control copies for a document that stores no status reads its code, never undefined", () => {

@@ -21,6 +21,9 @@ const problem = (code: string, more: Record<string, unknown> = {}, status = 400)
 // The server's codes, read from the Go file that answers them, so a new code fails the table test.
 const serverCodes = [...readFileSync(resolve(process.cwd(), "../internal/api/problem.go"), "utf8").matchAll(/^\t"([a-z-]+)":\s+\S.*,$/gm)].map((m) => m[1]!);
 
+// The markup without the reference block's text, the one place a report is printed (problems.tsx RequestRef).
+const outside = (markup: string) => markup.replace(/<pre [^>]*aria-label="Report text">[\s\S]*?<\/pre>/g, "");
+
 describe("ginsys/bronzeward#1055: the reference of a stored problem document", () => {
   test.each([
     ["a title and a detail", { type: "urn:bronzeward:problem:conflict", title: "T", detail: "D" }, "What the server said: T: D"],
@@ -120,8 +123,9 @@ describe("the reference block", () => {
     const markup = renderToStaticMarkup(h(Refused, { problem: p, status: 404, verb: "read", testid: "r" }));
     const paragraph = /<p role="alert" data-testid="r">(.*?)<\/p>/.exec(markup)![1]!;
     expect(paragraph).not.toContain("req_x");
-    expect(markup).toContain("<details");
-    expect(markup).not.toContain("req_x");
+    expect(markup).toContain("<details data-testid=\"request-ref\">");
+    expect(markup).toContain("Request: req_x");
+    expect(outside(markup)).not.toContain("req_x");
   });
 });
 
@@ -132,7 +136,7 @@ describe("a write whose outcome is unknown", () => {
     for (const markup of [renderToStaticMarkup(h(Unknown, { ...props, why: "the server failed" })), renderToStaticMarkup(h(SetAside, { ...props, why: "it was set aside" }))]) {
       expect(markup).not.toMatch(/try again|report it with/i);
       expect(markup).toContain("Check the current state before you do it again.");
-      expect(markup).not.toContain("req_u");
+      expect(outside(markup)).not.toContain("req_u");
     }
   });
 });
@@ -271,7 +275,7 @@ describe("the copy control", () => {
     vi.stubGlobal("navigator", {});
     await act(async () => root.render(h(RequestRef, { problem: problem("not-found", { instance: "req_x" }, 404), status: 404 })));
     await press();
-    expect(box.textContent).toContain("this page does not print the report");
+    expect(box.textContent).toContain("Copy did not work here. Select the text below and copy it.");
     expect(box.textContent).not.toContain("Select the identifier");
   });
 });

@@ -801,8 +801,9 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   "a person or service not named". The record is the server's, so the walk is general and bounded: three levels, forty
   fields, the first ten items of a list and a count of the rest, and a key that is not safe text, is long, or is or holds an
   identifier reads "A field not named". An error that is a problem document (a refusal) shows only a closed "Reference for a
-  bug report" with its Copy control, which copies the whole report and document: the page prints neither, since they hold identifiers. A heading
-  read before the operation is "Operation", and the page shows no identifier in text, title or label.
+  bug report" with its Copy control, which copies the whole report and document; opened, it shows that text (section 6). A
+  heading read before the operation is "Operation", and outside that block's report the page shows no identifier in text,
+  title or label.
 
 ### 5.16 Imports: `/ingestions`, `/ingestions/new`, `/ingestions/{id}`
 
@@ -1013,6 +1014,11 @@ choice. One choice shows the subject and issuer of every person, Recovery's revo
 permanent and a person may choose their own display name. A server sentence can hold an identifier (a hostname refusal names an unnamed machine by it): the page puts
 the object's kind in its place, not its name, and changes nothing else of the sentence.
 
+One block is the exception ([ginsys/bronzeward#1675](https://github.com/ginsys/bronzeward/issues/1675)): the "Reference
+for a bug report" of a refusal. It is closed at first; opened, it shows the text its Copy control copies, identifiers
+included, so that a person sees what they send. A control or format character other than a line break or a tab is shown
+as U+FFFD and copied as received. Its summary, titles and labels hold no identifier, and no other place gains one.
+
 **How today was counted.** Every page route was rendered on bodies generated from `api/openapi.yaml` and searched for
 identifiers in text, `title` and `aria-label`: 38 of 38 routes, with an injected control that was counted. **60
 route-and-place rows show an identifier as visible text, 146 as hover text and 1 in an `aria-label`.**
@@ -1031,7 +1037,7 @@ route-and-place rows show an identifier as visible text, 146 as hover text and 1
 | `code` lines with an identifier (machine, drift, cluster, revisions, import, recovery operation) and the nine detail lines with Copy | removed |
 | Every `title` attribute holding an identifier | removed |
 | Editors and pin choosers, the import's draft choice, rule form fallbacks, sentences built with a shortened identifier, fallbacks while a name is unread | the name and revision number, or the kind of thing with its date |
-| A refusal's copyable fault report | the Copy control stays; the page prints none of it, so where the browser will not copy, the report cannot be taken from the page |
+| A refusal's copyable fault report | the Copy control stays; the closed block shows the report's text when opened (above) |
 
 The count covers Bronzeward's prefixed identifiers. Epochs and request IDs are not in it; they leave the ordinary view
 too.
@@ -1042,7 +1048,8 @@ detail line with Copy, the `Identifier` rows and columns, the `code` lines, the 
 and attempt identifiers are gone from every page, the recovery console included; an observation and an act are no
 longer named in a sentence, and an attempt only by its sequence number within its operation, which is no machine-made
 identifier. `web/src/identifier-display.test.ts` holds the section's count as a test: a scan of the sources and a
-mounted check of every page route, with a control that must see an injected identifier.
+mounted check of every page route, with a control that must see an injected identifier. Its one exemption is the text of
+the reference block, with controls that show an identifier beside it is still seen.
 
 **The command line still prints identifiers where a command needs one.** Some arguments already take a name (a machine,
 a cluster, a fragment's or profile's path); drafts, releases, plans and operations are given by

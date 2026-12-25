@@ -8,7 +8,7 @@ import { deprecated, incompatible } from "../../src/shell.tsx";
 import { EPOCH_CHANGED, TRANSPORT_FAILURE } from "../../src/request.ts";
 import { CONTROL, FIXTURE_API, FIXTURE_PAGE } from "../auth.conf.ts";
 import type { Faults } from "../injector.ts";
-import { absent, answered, eventually, faults, fixtureSignIn as signInAt, mint, mirrored, newEpoch, references, release, seen, settled, storageEmpty, where } from "./helpers.ts";
+import { absent, answered, eventually, faults, fixtureSignIn as signInAt, mint, mirrored, newEpoch, overflows, references, release, seen, settled, storageEmpty, where } from "./helpers.ts";
 
 // These cases are about the shell's reads and its states, counted on the machine list's two reads; the root shows the cluster
 // list, which reads more, so they open at the machine list (console pages §2.1, ginsys/bronzeward#1408).
@@ -204,12 +204,21 @@ describe("the state catalogue", () => {
     expect(await testid("server").getText()).toMatch(SERVER);
   });
 
-  it("error: the problem in words with its detail, and a reference block that holds Copy and prints no code or instance", async () => {
+  it("error: the problem in words with its detail, and a closed reference block that holds Copy and, opened, the report", async () => {
     expect(await fixtureSignIn("h-viewer", {}, { missing: "/identity" })).toBe(NOT_FOUND);
     const reference = (await references()).join("\n");
     expect(reference).toContain("Copy");
-    expect(reference).not.toContain("not-found"); // once: the reference block is only a Copy control, drawn with the refusal above it.
-    expect(reference).not.toContain("req-injected"); // once: the reference block is only a Copy control, drawn with the refusal above it.
+    expect(reference).toContain("Code: not-found");
+    expect(reference).toContain("Request: req-injected");
+    // ginsys/bronzeward#1675: opened, the report's text takes the keyboard's focus and the page gets no wider.
+    expect(await browser.execute(() => {
+      const block = document.querySelector<HTMLDetailsElement>('[data-testid="request-ref"]')!;
+      block.open = true;
+      const text = block.querySelector("pre")!;
+      text.focus();
+      return document.activeElement === text && text.innerText.includes("Request: req-injected");
+    })).toBe(true);
+    expect(await overflows()).toBe(0);
     expect(await testid("status").getAttribute("role")).toBe("alert");
     expect(await testid("server").getText()).toMatch(SERVER);
   });
@@ -367,10 +376,10 @@ describe("recovery", () => {
     expect(await fixtureSignIn("h-viewer", {}, { upstream: at })).toBe("Server unknown");
     await announced("status", PRE_ENTRY);
     expect(await testid("status").getAttribute("role")).toBeNull();
-    // §8.2: the refusal in words, its detail and its reference block (Copy, no request number) stay shown under the restriction.
+    // §8.2: the refusal in words, its detail and its reference block (Copy and the report) stay shown under the restriction.
     expect(await testid("problem").getText()).toMatch(/^Not read\. .+\. The server says: .+\.$/);
     expect((await references()).join("\n")).toContain("Copy");
-    expect((await references()).join("\n")).not.toContain("Request:"); // once: the reference block is only a Copy control, drawn with the refusal above it.
+    expect((await references()).join("\n")).toContain("Request:");
     await absent(() => testid("principal").isExisting(), "the principal under the process's restriction");
     expect(await testid("server").getText()).toBe("Server unknown");
     expect(await seen()).toEqual(["/server"]);

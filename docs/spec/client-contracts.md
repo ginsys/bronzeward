@@ -897,15 +897,17 @@ shown after the sentences as "The server says: …", except where the table abov
 in it (a refused mark: the position only), where it is shown nowhere, copy included. A code with no
 entry shows the server's `title`. The status, `code`, `rule`, `scope` (when text), `instance` and
 the `request` and `epoch` of an earlier record sit in a closed reference block ("Reference for a bug
-report") with one Copy control that copies them as plain text and says whether it copied. Under
-[A7 to A10](#14-proposed-api-gap-issues-and-downstream-refinement) the web client prints none of them in that block:
-it is the Copy control and its outcome only, so where the browser will not copy, it says so and the report cannot be
-taken from the page. Where
+report") with one Copy control that copies them as plain text and says whether it copied. Opened, the block shows
+that same text below the control, with a stored problem document after it, and where the browser will not copy, it
+says so and the person selects the text ([ginsys/bronzeward#1675](https://github.com/ginsys/bronzeward/issues/1675)).
+Shown and copied are one value with one difference: a control or format character other than a line break or a tab is
+shown as U+FFFD, as in every server text, and copied as received. The shown text is not cut; a long one scrolls inside
+the block, which takes the keyboard's focus. No live region announces it. Where
 the outcome of a write is unknown, the notice says so and says how to check ("Check the current
 state before you do it again.") and never says to try again, whatever the code: the next step of a
 code's sentence is left out there. (Sources: the table and its rule narrowing, `web/src/problems.tsx:19-76`;
 the sentence with no code, rule or request number and the title fallback,
-`web/src/problems.tsx:136-143`; the reference block, `web/src/problems.tsx:149-160`,
+`web/src/problems.tsx:136-143`; the reference block, `web/src/problems.tsx:292-306`,
 `web/src/states.tsx:132-139` (the problem in words); the Copy control, `web/src/copy.tsx:11`; the unknown-outcome
 sentence, `web/src/states.tsx:180`; the import page's sentences, `web/src/imports.tsx:86-110`.)
 
@@ -3291,13 +3293,14 @@ later start's entry) stays open. Closes G21.
 **The web client shows no machine-made identifier** (applies to A7 to A10;
 [ginsys/bronzeward#1357](https://github.com/ginsys/bronzeward/issues/1357)). An identifier stays in the address bar,
 the API and `-o json` / `-o yaml`. The web client puts none in a heading, a list, a detail line, a title attribute, a
-copy control (except the Copy control of a refusal's fault report, below) or a message. Where a name or title is missing, not safe to show, or not read, it says what kind of thing
+copy control (except the reference block of a refusal's fault report, below) or a message. Where a name or title is missing, not safe to show, or not read, it says what kind of thing
 it is and what tells it apart from the facts it holds (its cluster, machine, date, state or revision number), never the
-identifier and never a protected name. The copy control of a refusal's fault report stays and prints nothing of the
-report (§8.2). A server sentence the page prints (a refusal's title and detail, an outcome's message) can hold an
+identifier and never a protected name. The one exception is the reference block of a refusal's fault report: closed
+at first, and once opened it shows the text its Copy control copies, identifiers included (§8.2,
+[ginsys/bronzeward#1675](https://github.com/ginsys/bronzeward/issues/1675)). A server sentence the page prints (a refusal's title and detail, an outcome's message) can hold an
 identifier: the web client replaces each Bronzeward identifier in it, by its shape, with the kind its prefix names
 ("a machine"), not with the object's name. It changes nothing else of the sentence; the
-match that decides a next step, and the copied fault report, read the text as received. Two values an outside system
+match that decides a next step, and the fault report of the reference block, read the text as received. Two values an outside system
 gives stay, only where nothing else tells two things apart: the identity provider's subject of a person with no display
 name (A7), which an audit needs, and a few characters of a node's own identity for two machines that would otherwise
 read alike in one list or choice (A9). Neither is a Bronzeward identifier. The CLI still prints
@@ -3305,8 +3308,8 @@ identifiers: its commands take them as arguments, and only some arguments also t
 a fragment's or profile's path). One view shows no machine identifier in either client: where the machine list
 cannot be read, the proposals for shared settings count their machines instead of naming them
 ([operator experience §5.11](operator-experience.md#511-sharing-settings-between-machines)). The web client is built to this rule: no page of it shows a
-Bronzeward identifier in its text, a `title` or an `aria-label`, and a message names no act, attempt or observation
-identifier and no epoch or request number, which the copied fault report still carries
+Bronzeward identifier in its text, a `title` or an `aria-label` outside that block's report, and a message names no
+act, attempt or observation identifier and no epoch or request number, which the fault report carries
 ([console pages §6](../design/console-pages.md#6-no-machine-made-identifier-is-shown)). An attempt's sequence number
 within its operation (1, 2, 3) is no machine-made identifier and is shown: an unresolved outcome and the recovery
 page name by it the attempt to account for. A link whose name is not read

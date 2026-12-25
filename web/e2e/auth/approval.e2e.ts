@@ -349,7 +349,7 @@ describe("approval and revocation (#358)", () => {
       const { route } = await approving(["commit-drop", "epoch"]);
       await expect(notice()).toHaveText(expect.stringContaining(SET_ASIDE), { wait: 30_000 });
       await browser.waitUntil(async () => (await references()).length > 0, { timeout: 20_000, timeoutMsg: "the reference block was not kept" });
-      expect((await references()).join("\n")).not.toContain("Earlier record"); // once: the reference block is only a Copy control, drawn with the refusal above it.
+      expect((await references()).join("\n")).toContain("Earlier record");
       expect((await answers()).filter((a) => a.startsWith(`${route} `))).toEqual([`${route} 201`, `${route} 409`]);
       const sent = await sends(route);
       expect(sent).toHaveLength(2);
@@ -375,7 +375,7 @@ describe("approval and revocation (#358)", () => {
       this.timeout(60_000);
       const { route } = await approving(["scope-refused"]);
       await expect($('[data-testid="write-result"]')).toHaveText(expect.stringContaining(`This applies to one part of the installation only. ${SCOPE_NO_MODE}`), { wait: 20_000 });
-      expect((await references()).join("\n")).not.toContain(`Scope: ${INJECTED_SCOPE}`); // once: the reference block is only a Copy control, drawn with the refusal above it.
+      expect((await references()).join("\n")).toContain(`Scope: ${INJECTED_SCOPE}`);
       expect(await posts()).toEqual([`POST ${route}`]);
       await absent(() => $('[data-testid="recovery"]').isExisting(), "the recovery banner after a scope's refusal");
       await absent(async () => (await $("body").getText()).includes(RECOVERY_START), "the recovery start text after a scope's refusal");

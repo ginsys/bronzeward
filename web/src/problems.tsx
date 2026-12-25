@@ -4,8 +4,8 @@
 
 import { CopyButton } from "./copy.tsx";
 import type { Problem } from "./request.ts";
-import { safeSentence, safeWord } from "./safe.ts";
-import { COPY_BY_HAND_QUIET } from "./words.ts";
+import { safeLines, safeSentence, safeWord } from "./safe.ts";
+import { COPY_BY_HAND_REPORT, REPORT_TEXT } from "./words.ts";
 
 export interface Words {
   what: string;
@@ -181,7 +181,7 @@ export const refusedAt = (p: Problem) => (p.status === 422 && p.type === VALIDAT
 export const visibleDetail = (p: Problem): string | undefined => (p.detail !== undefined && refusedAt(p) === "" ? safeSentence(p.detail) : undefined);
 
 // The kind each identifier prefix names. A server sentence that holds an identifier (a hostname refusal names an unnamed machine by it)
-// is shown with the kind in its place, and nothing else of it changed (docs/design/console-pages.md §6); the copied report keeps the text as received.
+// is shown with the kind in its place, and nothing else of it changed (docs/design/console-pages.md §6); the report of the reference block keeps the text as received.
 const KIND_OF: Record<string, string> = {
   cl: "a cluster", mch: "a machine", drf: "a draft", rel: "a release", pln: "a plan", op: "an operation", ing: "an import", ibr: "an imported configuration",
   rul: "a rule", frg: "a fragment", frv: "a fragment revision", prf: "a profile", prv: "a profile revision", asg: "an assignment", asr: "an assignment revision",
@@ -291,15 +291,15 @@ export function storedProblem(e: Record<string, unknown>): { problem: Problem; s
 
 // The reference block: closed until opened, outside the status paragraph so the live region never reads it. A caller that
 // holds the whole problem document passes it as `document`, shown as JSON inside the same section.
+// Opened, it draws the text its Copy control copies (ginsys/bronzeward#1675): the one place a page prints identifiers
+// (design console-pages §6), so that a person sees what they send. A stored document is drawn as the server served it.
 export function RequestRef({ problem, status, document }: { problem: Problem; status: number | undefined; document?: unknown }) {
-  // No page prints an identifier (design console-pages §6): the Copy control stays and the page prints none of the report, which
-  // holds the request's and the problem's identifiers, and a stored document holds whatever the server put in it. What is copied is
-  // the whole report and, where the caller holds one, the whole document, so no diagnostic is lost; it is only not drawn.
   const copied = document === undefined ? referenceText(problem, status) : `${referenceText(problem, status)}\n${JSON.stringify(document, null, 2)}`;
   return (
     <details data-testid="request-ref">
       <summary>Reference for a bug report</summary>
-      <CopyButton text={copied} byHand={COPY_BY_HAND_QUIET} />
+      <CopyButton text={copied} byHand={COPY_BY_HAND_REPORT} />
+      <pre tabIndex={0} role="region" aria-label={REPORT_TEXT}>{safeLines(copied)}</pre>
     </details>
   );
 }

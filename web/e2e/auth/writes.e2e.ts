@@ -148,10 +148,10 @@ describe("the write views (#338)", () => {
     await add(["503", "503", "503", "503"]);
     const said = "Not saved: every attempt was answered 503, which commits nothing.";
     await expect(result()).toHaveText(expect.stringContaining(said), { wait: 30_000 });
-    // The fixed sentence, then the last answer's problem in words with the injector's detail; its code and instance are copied, not printed.
+    // The fixed sentence, then the last answer's problem in words with the injector's detail; its code and instance are in the reference block.
     const text = await result().getText();
     expect([text.slice(0, said.length), text.slice(said.length)]).toEqual([said, " Something the server depends on is not available or not set up. Try again in a moment; if it keeps happening, ask an administrator. The server says: injected."]);
-    expect((await references()).join("\n")).not.toContain("req-injected"); // once: the reference block is only a Copy control, drawn with the refusal above it.
+    expect((await references()).join("\n")).toContain("req-injected");
     await oneWrite(4);
     await absent(() => notice().isExisting(), "a notice after every attempt was answered 503");
   });
@@ -221,7 +221,7 @@ describe("the write views (#338)", () => {
     await expect(notice()).toHaveText(expect.stringContaining(SET_ASIDE), { wait: 20_000 });
     // The record the first attempt left, by its request and epoch (§8.4 item 7), in the reference.
     await browser.waitUntil(async () => (await references()).length > 0, { timeout: 20_000, timeoutMsg: "the reference block was not kept" });
-    expect((await references()).join("\n")).not.toContain("Earlier record"); // once: the reference block is only a Copy control, drawn with the refusal above it.
+    expect((await references()).join("\n")).toContain("Earlier record");
     await oneWrite(2);
     expect(await seen()).toEqual(["failed", "409"]);
     expect(await writeAnswers()).toEqual(["/clusters 201", "/clusters 409"]);
@@ -242,7 +242,7 @@ describe("the write views (#338)", () => {
     expect(text).toMatch(/^Not saved\. The server refuses this until a recovery is finished\./);
     // once: the text of the awaited result itself, drawn from a refused outcome that is final, as the line below reads it.
     expect(text).not.toContain(INJECTED_SCOPE);
-    expect((await references()).join("\n")).not.toContain(`Scope: ${INJECTED_SCOPE}`); // once: the reference block is only a Copy control, drawn with the refusal above it.
+    expect((await references()).join("\n")).toContain(`Scope: ${INJECTED_SCOPE}`);
     // once: the text of the awaited result itself, drawn from a refused outcome that is final (web/src/forms.tsx:196-204).
     expect(text).not.toMatch(/started for recovery|recovery start/i);
     // One send, never repeated: a definite refusal, so no notice either. It reached no server.

@@ -279,10 +279,16 @@ const writes = new Writes(() => "p");
 const mount = (node: ReactNode) => act(async () => root.render(h(ShellContext, { value: shell }, h(WritesProvider, { value: writes }, h(ReadsProvider, { value: reads() }, node as ReactElement)))));
 const settled = () => act(async () => void (await new Promise((r) => setTimeout(r, 120))));
 
+// The one place a page draws an identifier (ginsys/bronzeward#1675): the text of an opened reference block, which is what its Copy
+// control copies. Its text alone is left out of the text searched; its summary, titles and labels are searched like any other.
+const REPORT = '[data-testid="request-ref"] pre';
+
 // Where an identifier is on screen: its text, every title and every aria-label. What is returned names the place and the value.
 const seen = (el: Element): string[] => {
   const out: string[] = [];
-  const t = el.textContent ?? "";
+  const rest = el.cloneNode(true) as Element;
+  rest.querySelectorAll(REPORT).forEach((e) => e.remove());
+  const t = rest.textContent ?? "";
   if (IDENTIFIER.test(t)) out.push(`text: ${t.match(IDENTIFIER)![0]}`);
   for (const e of el.querySelectorAll("[title], [aria-label]")) {
     for (const a of ["title", "aria-label"]) {
@@ -333,6 +339,16 @@ describe("(b) no page route shows an identifier in its text, titles or labels", 
   test("the check's control: an identifier injected in text, in a title and in a label is seen in each", async () => {
     await mount(h("div", null, h("p", null, `Machine _${MCH}_ `), h("a", { href: "/", title: CL }, "x"), h("button", { "aria-label": `Open ${ING}` }, "y")));
     expect(seen(box)).toEqual([`text: ${MCH}`, `title: ${CL}`, `aria-label: ${ING}`]);
+  });
+
+  test.each([
+    ["a reference block's text", h("details", { "data-testid": "request-ref" }, h("pre", null, MCH)), []],
+    ["its summary", h("details", { "data-testid": "request-ref" }, h("summary", null, MCH)), [`text: ${MCH}`]],
+    ["a label on its text", h("details", { "data-testid": "request-ref" }, h("pre", { "aria-label": MCH })), [`aria-label: ${MCH}`]],
+    ["a preformatted text outside a block", h("div", null, h("pre", null, MCH)), [`text: ${MCH}`]],
+  ])("the exemption's control: an identifier in %s", async (_, node, found) => {
+    await mount(node);
+    expect(seen(box)).toEqual(found);
   });
 
   test("the routes are the design's 38 plus the root and the three of Grants, each once", () => {
