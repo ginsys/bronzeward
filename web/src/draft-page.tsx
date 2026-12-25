@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { components } from "./api/v1";
 import { StateBadge, usePositionRound } from "./cluster-page.tsx";
-import { DISCARDED_LINE, draftBadge, groups, NO_RELEASE, READING_WORDS, readingWords, type ReleaseRead, RELEASE_NOT_READ, stateOf, type Standing, standingOf, type Step, type ToAdopt } from "./draft-state.ts";
+import { DISCARDED_LINE, draftBadge, groups, holdsImports, NO_RELEASE, READING_WORDS, readingWords, type ReleaseRead, RELEASE_NOT_READ, stateOf, type Standing, standingOf, type Step, type ToAdopt } from "./draft-state.ts";
 import { type Listed, Ref, useList, useReads, useSettled } from "./list.tsx";
 import { Status, when } from "./states.tsx";
 import { ClusterRef, useMachineText } from "./titles.tsx";
@@ -106,8 +106,9 @@ export function useStandings(releases: readonly S["ReleaseBody"][] | undefined, 
   };
 }
 
-// Every machine, for the drafts that hold an import: which of them nothing is applied on.
-export const useMachinesRead = () => useList<S["MachineBody"]>("/machines", "", true)[0];
+// Every machine, for the open drafts that hold an import: which of them nothing is applied on. Read only where one does.
+export const asksAdoption = (d: Pick<Draft, "state" | "entries">) => stateOf(d) === "open" && holdsImports(d);
+export const useMachinesRead = (wanted: boolean) => useList<S["MachineBody"]>(wanted ? "/machines" : "", "", true)[0];
 
 // The machines of `d`'s imports that are still to adopt. A machine the list does not hold is not taken as adopted.
 export function adoptionOf(d: Pick<Draft, "entries">, list: ReturnType<typeof useMachinesRead>): ToAdopt {

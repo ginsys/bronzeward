@@ -149,6 +149,8 @@ export function useList<T>(path: string, query: string, all: boolean, keep?: Kee
   }, [client, settle, undropped, put, held, lost, path, query]);
   useEffect(() => {
     start.current++;
+    // An empty path reads nothing: the caller has no use for the list as the page stands.
+    if (path === "") return;
     const k = JSON.stringify([path, query, all]);
     if (key.current !== k) {
       key.current = k;
