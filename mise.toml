@@ -543,12 +543,6 @@ description = "Generate internal/compile/decodeschema/<contract>.json, what a no
 # module moves past it: the module holds the types of its own minor only.
 run = "go run ./internal/compile/decodegen/decodedata internal/compile/decodeschema"
 
-[tasks.newer-data]
-description = "Generate internal/compile/valuetable/<contract>.json, the values a newer Talos machinery module adds to a contract's schema (TestValueTableIsGenerated in internal/compile/newergen fails when it differs)"
-# Run it after a bump of the pinned module, which needs a directory for the new version under
-# internal/compile/newergen/testdata/probe (see the package comment), and commit the result.
-run = "go run ./internal/compile/newergen/newerdata internal/compile/newergen/testdata/probe internal/compile/valuetable"
-
 [tasks.rendered-data]
 description = "Rewrite internal/compile/testdata/rendered/<contract>/expected, what the pinned Talos machinery module renders from the committed inputs (TestRendered in internal/compile fails when it differs)"
 # Run it after a bump of the module or a deliberate change of rendering, and read the difference before committing it.

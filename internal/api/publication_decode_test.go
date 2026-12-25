@@ -58,9 +58,9 @@ func TestPublicationRefusesAValueNewerThanTheContract(t *testing.T) {
 		t.Fatalf("the control build was refused: %+v", ref)
 	}
 
-	compile.ValueTables = map[string]compile.ValueTable{"v1.14": {Refused: map[string]map[string]map[string]string{
+	compile.ValueTables = map[string]compile.ValueTable{"v1.14": {
 		"v1alpha1": {"machine/type": {"controlplane": "v1.15"}},
-	}}}
+	}}
 	_, ref := b.build()
 	if ref == nil || ref.status != http.StatusUnprocessableEntity || ref.extra["rule"] != string(compile.RuleValue) {
 		t.Fatalf("got %+v, want a %s refusal", ref, compile.RuleValue)

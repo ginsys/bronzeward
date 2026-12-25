@@ -1,0 +1,83 @@
+# Every enum and const that differs between the published configuration schemas of the two Talos
+# modules below, one line for each address (schemadiff_test.go). "pinned" is the module of the build
+# when this was read.
+#
+# When the test fails: read each new line and decide whether an existing field got a new value. Then
+# update compile.ValueTables and this file. A field that is new needs no entry: the older contract's
+# decode data already refuses it. A value whose meaning changed with no change of a list is not here.
+#
+# Read at v1.15.0: two fields gained a value and are in the table. No other list new below stands on
+# a field that v1.14.9 has.
+pinned v1.14.9
+compared v1.14.9 v1.15.0
+new /$defs/block.DiskSMARTConfigV1Alpha1/properties/apiVersion/enum ["v1alpha1"]
+new /$defs/block.DiskSMARTConfigV1Alpha1/properties/kind/enum ["DiskSMARTConfig"]
+
+# The field gained "nfs": in the table.
+changed /$defs/block.ExternalVolumeConfigV1Alpha1/properties/filesystemType/enum ["virtiofs"] ["virtiofs","nfs"]
+new /$defs/block.InlineDataVolumeConfigV1Alpha1/properties/apiVersion/enum ["v1alpha1"]
+new /$defs/block.InlineDataVolumeConfigV1Alpha1/properties/kind/enum ["InlineDataVolumeConfig"]
+new /$defs/block.NFSMountSpec/properties/locking/enum ["local","remote"]
+new /$defs/block.NFSMountSpec/properties/mountTransport/enum ["tcp","tcp6","udp","udp6"]
+new /$defs/block.NFSMountSpec/properties/recovery/enum ["hard","soft","soft-error"]
+new /$defs/block.NFSMountSpec/properties/security/enum ["none","sys"]
+new /$defs/block.NFSMountSpec/properties/transport/enum ["tcp","tcp6","udp","udp6"]
+new /$defs/block.NFSMountSpec/properties/version/enum ["3","4","4.1","4.2"]
+
+# The field gained "tmpfs": in the table.
+changed /$defs/block.UserVolumeConfigV1Alpha1/properties/volumeType/enum ["directory","disk","partition"] ["directory","disk","partition","tmpfs"]
+new /$defs/cluster.StaticEndpointsConfigV1Alpha1/properties/apiVersion/enum ["v1alpha1"]
+new /$defs/cluster.StaticEndpointsConfigV1Alpha1/properties/kind/enum ["StaticEndpointsConfig"]
+new /$defs/container.ContainerDependsOn/properties/network/enum ["addresses","connectivity","hostname","etcfiles"]
+
+# The key is renamed to "network", with the same values: the old key has none to add.
+removed /$defs/container.ContainerDependsOn/properties/networks/enum ["addresses","connectivity","hostname","etcfiles"]
+new /$defs/container.ContainerSecurity/properties/seccompProfile/oneOf/0/enum ["default","unconfined"]
+
+# The type is renamed to VolumeMount, with the same values.
+removed /$defs/container.UserVolumeMount/properties/options/enum ["ro","rw","noexec","nosuid","nodev","noatime","rbind","rshared"]
+new /$defs/container.VolumeMount/properties/options/enum ["ro","rw","noexec","nosuid","nodev","noatime","rbind","rshared"]
+new /$defs/cri.SeccompProfileConfigV1Alpha1/properties/apiVersion/enum ["v1alpha1"]
+new /$defs/cri.SeccompProfileConfigV1Alpha1/properties/kind/enum ["SeccompProfileConfig"]
+new /$defs/etcd.EtcdCAConfigV1Alpha1/properties/apiVersion/enum ["v1alpha1"]
+new /$defs/etcd.EtcdCAConfigV1Alpha1/properties/kind/enum ["EtcdCAConfig"]
+new /$defs/etcd.EtcdMemberConfigV1Alpha1/properties/apiVersion/enum ["v1alpha1"]
+new /$defs/etcd.EtcdMemberConfigV1Alpha1/properties/kind/enum ["EtcdMemberConfig"]
+new /$defs/hardware.CPUScalingConfigV1Alpha1/properties/apiVersion/enum ["v1alpha1"]
+new /$defs/hardware.CPUScalingConfigV1Alpha1/properties/kind/enum ["CPUScalingConfig"]
+new /$defs/hypervisor.ContentLibraryConfigV1Alpha1/properties/apiVersion/enum ["v1alpha1"]
+new /$defs/hypervisor.ContentLibraryConfigV1Alpha1/properties/kind/enum ["ContentLibraryConfig"]
+new /$defs/hypervisor.VirtualMachineConfigV1Alpha1/properties/apiVersion/enum ["v1alpha1"]
+new /$defs/hypervisor.VirtualMachineConfigV1Alpha1/properties/kind/enum ["VirtualMachineConfig"]
+new /$defs/hypervisor.VirtualMachineConfigV1Alpha1/properties/powerState/enum ["running","stopped","suspended"]
+new /$defs/hypervisor.VirtualMachineDisk/properties/bus/enum ["virtio","scsi","sata"]
+new /$defs/hypervisor.VirtualMachineDisk/properties/format/enum ["raw","qcow2"]
+new /$defs/hypervisor.VirtualMachineDisk/properties/type/enum ["disk","cdrom"]
+new /$defs/hypervisor.VirtualMachineFirmware/properties/type/enum ["uefi","bios"]
+new /$defs/hypervisor.VirtualMachineInterface/properties/attachment/enum ["macvtap","bridge"]
+new /$defs/hypervisor.VirtualMachineNUMA/properties/mode/enum ["strict","preferred","interleave"]
+new /$defs/hypervisor.VirtualMachineProfileCPU/properties/mode/enum ["host-model","host-passthrough","custom"]
+new /$defs/hypervisor.VirtualMachineProfileCPUFeature/properties/policy/enum ["require","disable","optional","force","forbid"]
+new /$defs/hypervisor.VirtualMachineProfileConfigV1Alpha1/properties/apiVersion/enum ["v1alpha1"]
+new /$defs/hypervisor.VirtualMachineProfileConfigV1Alpha1/properties/kind/enum ["VirtualMachineProfileConfig"]
+new /$defs/hypervisor.VirtualMachineProfilePIT/properties/tickPolicy/enum ["delay","discard"]
+new /$defs/hypervisor.VirtualMachineProfileRTC/properties/tickPolicy/enum ["catchup","delay"]
+new /$defs/hypervisor.VirtualMachineVideo/properties/model/enum ["","vga","virtio","bochs","cirrus"]
+new /$defs/k8s.KubeAuthenticationWebhookConfigV1Alpha1/properties/apiVersion/enum ["v1alpha1"]
+new /$defs/k8s.KubeAuthenticationWebhookConfigV1Alpha1/properties/kind/enum ["KubeAuthenticationWebhookConfig"]
+new /$defs/k8s.KubeAuthenticationWebhookConfigV1Alpha1/properties/version/enum ["v1","v1beta1"]
+new /$defs/network.AddressConfig/properties/scope/enum ["global","link","host"]
+new /$defs/network.HostDNSConfig/properties/logLevel/enum ["debug","info","warn","error"]
+new /$defs/network.LinkIngressConfigV1Alpha1/properties/apiVersion/enum ["v1alpha1"]
+new /$defs/network.LinkIngressConfigV1Alpha1/properties/kind/enum ["NetworkLinkIngressConfig"]
+new /$defs/network.MacVLANConfigV1Alpha1/properties/apiVersion/enum ["v1alpha1"]
+new /$defs/network.MacVLANConfigV1Alpha1/properties/kind/enum ["MacVLANConfig"]
+new /$defs/network.MacVLANConfigV1Alpha1/properties/mode/enum ["private","vepa","bridge","passthru","source"]
+new /$defs/network.VXLANConfigV1Alpha1/properties/apiVersion/enum ["v1alpha1"]
+new /$defs/network.VXLANConfigV1Alpha1/properties/kind/enum ["VXLANConfig"]
+new /$defs/runtime.CPUPartitionConfigV1Alpha1/properties/apiVersion/enum ["v1alpha1"]
+new /$defs/runtime.CPUPartitionConfigV1Alpha1/properties/kind/enum ["CPUPartitionConfig"]
+new /$defs/runtime.WorkloadResourceConfigV1Alpha1/properties/apiVersion/enum ["v1alpha1"]
+new /$defs/runtime.WorkloadResourceConfigV1Alpha1/properties/kind/enum ["WorkloadResourceConfig"]
+new /$defs/storage.StoragePoolConfigV1Alpha1/properties/apiVersion/enum ["v1alpha1"]
+new /$defs/storage.StoragePoolConfigV1Alpha1/properties/kind/enum ["StoragePoolConfig"]

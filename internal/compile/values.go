@@ -1,11 +1,7 @@
 package compile
 
 import (
-	"embed"
-	"encoding/json"
 	"fmt"
-	"io/fs"
-	"strings"
 
 	"github.com/ginsys/bronzeward/internal/contract"
 )
@@ -20,38 +16,16 @@ const RuleValue Rule = "contract-value"
 // ValueTable is what one newer library minor adds to the values of one contract's schema: by
 // document kind, then by path ("*" for a list row or a free map key), each added value and the first
 // minor whose schema holds it.
-type ValueTable struct {
-	Older   string                                  `json:"older"` // the module versions compared
-	Newer   string                                  `json:"newer"`
-	Pinned  string                                  `json:"pinned"` // the build's module when it was generated
-	Refused map[string]map[string]map[string]string `json:"refused"`
-}
+type ValueTable map[string]map[string]map[string]string
 
-// The files are written by `mise run newer-data` from the published schemas of the two module
-// versions (package newergen).
-//
-//go:embed valuetable/*.json
-var valueFiles embed.FS
-
-// ValueTables are the tables by contract. A test narrows them.
-var ValueTables = loadValueTables(valueFiles)
-
-// loadValueTables reads the embedded files. A file that does not read is left out, so its contract
-// is refused once the library is newer.
-func loadValueTables(files fs.FS) map[string]ValueTable {
-	out := map[string]ValueTable{}
-	names, err := fs.Glob(files, "valuetable/*.json")
-	if err != nil {
-		return out
-	}
-	for _, name := range names {
-		b, err := fs.ReadFile(files, name)
-		var t ValueTable
-		if err == nil && json.Unmarshal(b, &t) == nil && t.Refused != nil {
-			out[strings.TrimSuffix(strings.TrimPrefix(name, "valuetable/"), ".json")] = t
-		}
-	}
-	return out
+// ValueTables are the tables by contract, written by hand. At each library move a person reads the
+// difference between the two published schemas, which the test of package schemadiff holds, and adds
+// here what a field newly accepts. A test narrows them.
+var ValueTables = map[string]ValueTable{
+	"v1.14": {
+		"ExternalVolumeConfig": {"filesystemType": {"nfs": "v1.15"}},
+		"UserVolumeConfig":     {"volumeType": {"tmpfs": "v1.15"}},
+	},
 }
 
 // LibraryVersion is the machinery module version of the build. A test replaces it to stand for a
@@ -72,7 +46,7 @@ func refusedValues(c string) (map[string]map[string]map[string]string, error) {
 	if !ok {
 		return nil, &Error{Rule: RuleContract, Message: "this build holds no table of the values its Talos library adds to the cluster's contract"}
 	}
-	return t.Refused, nil
+	return t, nil
 }
 
 // valueError is the refusal of places, values contract c does not know: each named by its
