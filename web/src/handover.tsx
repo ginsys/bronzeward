@@ -12,8 +12,8 @@ import { Ref, useReads, useSettled } from "./list.tsx";
 import { watch } from "./progress.ts";
 import { established, notEstablished, PinNote, publishEnd } from "./publish.tsx";
 import { type Scope, useGate, useRolesFor } from "./shell.tsx";
-import { Status } from "./states.tsx";
-import { MachineById } from "./titles.tsx";
+import { Status, useAnnounced } from "./states.tsx";
+import { MachineById, useMachineText } from "./titles.tsx";
 import { Write } from "./write.ts";
 
 const STATES: Record<Line["state"], string> = { working: "Working", waiting: "Waiting", done: "Done", left: "Left as it is", stopped: "Stopped" };
@@ -23,11 +23,18 @@ const sentBy = new WeakMap<object, Write[]>();
 
 const changed = (line: Line) => line.write?.outcome?.kind === "refused" && line.write.outcome.status === 412;
 
+// The list is no live region, since a write's reference block sits in it (ginsys/bronzeward#1675). Each line's progress
+// is announced by the page's one status region; a write's own message announces itself, so only the name and the state
+// stand for it.
 function LineView({ k, line, show }: { k: string; line: Line; show: () => void }) {
+  const machine = useMachineText(k === DRAFT ? undefined : k);
+  const [pinned, setPinned] = useState<string>();
+  const said = line.write === undefined ? [line.text, pinned] : k === DRAFT && changed(line) ? [NOT_PUBLISHED] : [];
+  useAnnounced([`${k === DRAFT ? "Draft" : (machine ?? "a machine")}: ${STATES[line.state]}.`, ...said].filter(Boolean).join(" "));
   return (
     <li data-testid="handover-line" data-state={line.state}>
       {k === DRAFT ? "Draft" : <MachineById id={k} />}: {STATES[line.state]}.{" "}
-      {line.write === undefined ? <>{line.text}{line.pin !== undefined && <PinNote pin={line.pin} />}</> : k === DRAFT && changed(line) ? <>{NOT_PUBLISHED} <button type="button" onClick={show}>Show their change</button></> : <Result w={line.write} done={() => null} />}
+      {line.write === undefined ? <>{line.text}{line.pin !== undefined && <PinNote pin={line.pin} onSaid={setPinned} />}</> : k === DRAFT && changed(line) ? <>{NOT_PUBLISHED} <button type="button" onClick={show}>Show their change</button></> : <Result w={line.write} done={() => null} />}
       {k !== DRAFT && line.state !== "working" && <>{" "}<Ref to={`/machines/${k}`}>Open the machine</Ref></>}
     </li>
   );
@@ -150,7 +157,7 @@ export function Handover({ draft, cluster, publishScope = { cluster }, machines,
         {reason !== undefined ? <span data-testid="handover-reason"> {reason}</span> : waiting !== undefined && <span data-testid="handover-waiting"> {waiting}</span>}
       </p>
       {held && <p role="alert" data-testid="handover-unsaved">{UNSAVED}</p>}
-      {shown.length > 0 && <ul aria-label="Adoption progress" aria-live="polite">{shown.map(([k, l]) => <LineView key={k} k={k} line={l} show={() => setNote(seeChange())} />)}</ul>}
+      {shown.length > 0 && <ul aria-label="Adoption progress">{shown.map(([k, l]) => <LineView key={k} k={k} line={l} show={() => setNote(seeChange())} />)}</ul>}
       {note !== undefined && <Status testid="handover-note">{note}</Status>}
     </Panel>
   );

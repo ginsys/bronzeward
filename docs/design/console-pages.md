@@ -1017,7 +1017,8 @@ the object's kind in its place, not its name, and changes nothing else of the se
 One block is the exception ([ginsys/bronzeward#1675](https://github.com/ginsys/bronzeward/issues/1675)): the "Reference
 for a bug report" of a refusal. It is closed at first; opened, it shows the text its Copy control copies, identifiers
 included, so that a person sees what they send. A control or format character other than a line break or a tab is shown
-as U+FFFD and copied as received. Its summary, titles and labels hold no identifier, and no other place gains one.
+as U+FFFD, and what Copy writes is unchanged by that. Its summary, titles and labels hold no identifier, and no other
+place gains one.
 
 **How today was counted.** Every page route was rendered on bodies generated from `api/openapi.yaml` and searched for
 identifiers in text, `title` and `aria-label`: 38 of 38 routes, with an injected control that was counted. **60
@@ -1045,7 +1046,8 @@ too.
 **Built.** The shared link, `Id` and rule word write no `title` and no shortened identifier; a link with no text says
 "name unavailable", and a release, plan or operation whose title cannot be built says what it is and its date. The
 detail line with Copy, the `Identifier` rows and columns, the `code` lines, the epoch and request numbers and the act
-and attempt identifiers are gone from every page, the recovery console included; an observation and an act are no
+and attempt identifiers are gone from every page, the recovery console included, outside the report text of an opened
+reference block (above); an observation and an act are no
 longer named in a sentence, and an attempt only by its sequence number within its operation, which is no machine-made
 identifier. `web/src/identifier-display.test.ts` holds the section's count as a test: a scan of the sources and a
 mounted check of every page route, with a control that must see an injected identifier. Its one exemption is the text of
