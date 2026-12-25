@@ -132,6 +132,11 @@ not part of this design.
 | container `web` | web image (Caddy and console files); **HTTPS on 8443** with your certificate; serves the client file from the ConfigMap; passes `/api/v1/*` and `/livez` to the server |
 | Service `bronzeward` | port 443 to the web container only |
 
+**Replacing a pod.** `server` and `web` sleep 10 seconds before they stop (`preStop`), because a gateway can
+still send to a pod for a moment after its deletion. The sleep counts inside `terminationGracePeriodSeconds`,
+which is the longest send to a machine plus 30 seconds: 20 of those 30 seconds remain. It needs Kubernetes 1.30.
+Measured on one gateway (Cilium 1.20.5) with two replicas, by `rollout restart` and not by a release change.
+
 **Images.** `bronzeward` (the static server binary) and `bronzeward-web` (the Caddy image pinned in
 `packaging/versions.env`, the console's `dist/` files and the Caddy configuration). Each carries `LICENSE` and
 `THIRD_PARTY_NOTICES.txt` (the program ships MPL-2.0 Talos modules). The artifact references both by digest.
@@ -531,6 +536,8 @@ backup is yours.
 image, and `bootstrap.initdb` naming database and owner `bronzeward`. The server connects to
 `bronzeward-db-rw.<namespace>.svc` with the password of `bronzeward-db-app`. With one instance,
 `enablePDB: false`: a node drain stops the database for that time, where the default would block the drain.
+Its Kustomization is ready only when the Cluster's `Ready` condition is `True` (`healthCheckExprs`): Flux counts a
+Cluster with no status yet as ready, and the app would start before the database.
 
 **Its backup.** None unless you name one. With `database.backup.objectStore` and `schedule` the Cluster archives
 to that store through the Barman Cloud plugin and a `ScheduledBackup` takes base backups. That covers the

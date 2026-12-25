@@ -130,6 +130,9 @@ func check(t *testing.T, namespace string, p map[string]any) result {
 			t.Errorf("container %s has image %q", c[1], image)
 		}
 	}
+	for _, name := range []string{"server", "web"} {
+		wantStopDelay(t, name, r.pod(t, "containers", name))
+	}
 	// The checksum covers everything of the ConfigMap the pod reads, so a change of any replaces it.
 	var read strings.Builder
 	for _, key := range []string{"bronzeward.yaml", "bronzeward-client.json", "issuerOrigin", "providerOrigins"} {
@@ -148,6 +151,30 @@ func check(t *testing.T, namespace string, p map[string]any) result {
 	rbacCovers(t, r)
 	keepForValidation(t, r)
 	return r
+}
+
+// wantStopDelay: a gateway may still send to a pod for a moment after its deletion, so the container
+// sleeps before it is told to stop.
+func wantStopDelay(t *testing.T, name string, container any) {
+	t.Helper()
+	if got := at(container, "lifecycle", "preStop", "sleep", "seconds"); got != 10 {
+		t.Errorf("%s sleeps %v s before it stops, want 10", name, got)
+	}
+}
+
+// plainManifests: deploy/kubernetes/base is also applied without the ResourceSet.
+func plainManifests(t *testing.T) {
+	b, err := os.ReadFile(repo("deploy", "kubernetes", "base", "deployment.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var d object
+	if err := yaml.Unmarshal(b, &d); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"server", "web"} {
+		wantStopDelay(t, name, at(d, "spec", "template", "spec", "containers", name))
+	}
 }
 
 // wantMounts: the pod's token reaches only the server, and the certificate's key only the web server.
@@ -273,6 +300,7 @@ func TestSupported(t *testing.T) {
 	t.Run("one at a time", oneAtATime)
 	t.Run("every parameter", everyParameter)
 	t.Run("steps", steps)
+	t.Run("plain manifests", plainManifests)
 	if !t.Failed() { // a -run that leaves cases out would report rules as unused
 		t.Run("the Role grants nothing more", roleIsMinimal)
 	}
