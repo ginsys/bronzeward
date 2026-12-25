@@ -2918,15 +2918,14 @@ outcomes through both implementations (E3 §4.3); the choice belongs to
   documented range is 1.33 to 1.37 (E3 §4.4); the machinery's windows are wider than
   the documented tested path, and a stricter support policy is a
   separate decision (E3 §8). The version is the kubelet image tag of the
-  validated configuration, the machinery's default image when none is set, and
+  validated configuration, the contract's default where none is set, and
   every machine a release covers must name the same one **(choice §16.32)**.
-  The window is the contract's, held with its entry on the list from the
-  machinery's own constants for that minor, and not that of the machinery's
-  minor. A kubelet image the configuration does not set takes the machinery's
-  default Kubernetes version, which follows the library: under a newer library
-  it can lie outside the window of a v1.14 contract, and publication then
-  refuses. That fails closed, and the library bump gives each contract its own
-  default **(choice §16.54)**.
+  The window and the default are the contract's, held with its entry on the
+  list, and not those of the machinery's minor: the window from the
+  machinery's own constants for that minor, the default the one the machinery
+  of that minor carries **(choice §16.54)**. An image is unset where there is
+  no `KubeletConfig` document, since validation refuses one without an image;
+  a newer machinery does not move the version judged and recorded then.
 - **Record the contract, not only the renderer.** The release records the
   target contract, the machinery module version and its checksum, the Kubernetes
   version and the validation mode. A renderer version alone does not say whether

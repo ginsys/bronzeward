@@ -77,7 +77,7 @@ func SupportedContracts() ([]string, error) {
 }
 
 // KubernetesVersion is the Kubernetes version the compiled configuration runs (compilation.md
-// §10.2): the tag of its kubelet image, the machinery's default when none is set. It is refused
+// §10.2): the tag of its kubelet image, the contract's default when none is set. It is refused
 // unless it is a release in the SupportedWith window of the cluster's contract, which validation
 // does not check, and unless the image is the one the redacted configuration shows: an image a
 // reference placed, or a copy of a value, is not recorded. The refusal names the check in fixed
@@ -102,13 +102,21 @@ func (c Compiled) KubernetesVersion(clusterContract string) (string, error) {
 	if err != nil {
 		return "", refuse("the kubelet image cannot be shown")
 	}
-	if image == "" {
+	unset := image == ""
+	if unset {
+		// The image the machinery composes where none is set.
 		image = fmt.Sprintf("%s:v%s", constants.KubeletImage, constants.DefaultKubernetesVersion)
 	}
 	// Compile already refuses a copy of a value in an unattributed leaf, so the shown image differs
 	// from the composed one only if redaction changed it some other way: fail closed.
 	if image != composed {
 		return "", refuse("the kubelet image holds a value")
+	}
+	if unset {
+		// The version is the contract's default, which a newer library does not move.
+		if d, ok := contract.Supported.Default(clusterContract); ok {
+			image = fmt.Sprintf("%s:v%d.%d.%d", constants.KubeletImage, d[0], d[1], d[2])
+		}
 	}
 	// The tag as the machinery reads it (v1alpha1.KubernetesVersionFromImageRef): after the last
 	// ":v", up to a digest.

@@ -2,11 +2,15 @@ package compile
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"regexp"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/siderolabs/talos/pkg/machinery/constants"
 
 	"github.com/ginsys/bronzeward/internal/contract"
 	"github.com/ginsys/bronzeward/internal/ingest"
@@ -138,20 +142,61 @@ func TestKubernetesVersion(t *testing.T) {
 			}
 		})
 	}
-	// The machinery's default Kubernetes version, which the generated base and an unset kubelet image
-	// take, lies in the window of every contract this build can render: a library bump whose default
-	// leaves it fails here, not at the first publication.
+}
+
+// Where no kubelet image is set, the version is the contract's default, not the library's. That is
+// a configuration with no KubeletConfig document: validation refuses one without an image. An image
+// that is set stands. The default here differs from the library's, as it does once the library is
+// newer.
+func TestKubernetesVersionDefault(t *testing.T) {
+	was := contract.Supported[0].Default
+	contract.Supported[0].Default = [3]uint64{1, 36, 0}
+	t.Cleanup(func() { contract.Supported[0].Default = was })
+
+	whole := string(generatedBase(t))
+	docs := strings.Split(whole, "---\n")
+	without := slices.DeleteFunc(slices.Clone(docs), func(d string) bool { return strings.Contains(d, "kind: KubeletConfig") })
+	if len(without) != len(docs)-1 {
+		t.Fatal("the generated base does not hold one KubeletConfig document")
+	}
+	for name, c := range map[string]struct {
+		base  string
+		frags []Source
+		want  string
+	}{
+		"no KubeletConfig":     {strings.Join(without, "---\n"), nil, "v1.36.0"},
+		"an image that is set": {whole, nil, "v1.37.1"},
+		"an image a fragment sets": {strings.Join(without, "---\n"),
+			[]Source{kubelet(t, "ghcr.io/siderolabs/kubelet:v1.35.4")}, "v1.35.4"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			in := Input{Base: source(t, c.base, ingest.Declarations{}, nil), Fragments: c.frags, Mode: ModeMetal, Contract: testContract}
+			got, err := compiled(t, in).KubernetesVersion("v1.14")
+			if err != nil || got != c.want {
+				t.Errorf("got %q, %v, want %q", got, err, c.want)
+			}
+		})
+	}
+}
+
+// Each listed contract's default lies in its window, and is the library's own default while the
+// pinned library is of that minor: a patch update that moves it fails here.
+func TestContractDefaultKubernetes(t *testing.T) {
 	version, _, err := Machinery()
 	if err != nil {
 		t.Fatal(err)
 	}
-	listed := contract.Supported.Contracts(version)
-	if len(listed) == 0 {
-		t.Fatalf("the build's machinery %s renders no listed contract", version)
+	pinned, ok := contract.Minor(version)
+	if !ok {
+		t.Fatalf("the pinned module version %q has no readable minor", version)
 	}
-	for _, c := range listed {
-		if _, err := compiled(t, Input{Base: base, Mode: ModeMetal, Contract: testContract}).KubernetesVersion(c); err != nil {
-			t.Errorf("contract %s with the build's machinery %s: %v", c, version, err)
+	for _, e := range contract.Supported {
+		if less(e.Default, e.Min) || !less(e.Default, e.Max) {
+			t.Errorf("contract %s: the default %v is outside the window", e.Contract, e.Default)
+		}
+		got := fmt.Sprintf("%d.%d.%d", e.Default[0], e.Default[1], e.Default[2])
+		if e.Contract == pinned && got != constants.DefaultKubernetesVersion {
+			t.Errorf("contract %s: the default is %s, the library's is %s", e.Contract, got, constants.DefaultKubernetesVersion)
 		}
 	}
 }
