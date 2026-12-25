@@ -155,9 +155,10 @@ export function OnboardCluster() {
   const say = async (form: HTMLFormElement) => {
     const mine = ++latest.current;
     const d = new FormData(form);
-    const file = d.get("file");
-    const refusal = file instanceof File ? fileRefusal(file) : undefined;
-    const text = file instanceof File && readable(file) ? await file.text().catch(() => undefined) : undefined;
+    // Read from the input itself: while the cluster is read the input is disabled, and the form's data leaves it out.
+    const file = (form.elements.namedItem("file") as HTMLInputElement).files?.[0];
+    const refusal = file === undefined ? undefined : fileRefusal(file);
+    const text = file !== undefined && readable(file) ? await file.text().catch(() => undefined) : undefined;
     const s = refusal ?? endpointNote(text, String(d.get("context") ?? ""), String(d.get("endpoint") ?? ""));
     if (alive.current && mine === latest.current) setSaid(s);
   };
