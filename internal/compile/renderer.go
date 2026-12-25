@@ -102,8 +102,13 @@ func (c Compiled) KubernetesVersion(clusterContract string) (string, error) {
 	if err != nil {
 		return "", refuse("the kubelet image cannot be shown")
 	}
-	unset := image == ""
-	if unset {
+	// Whether one is set is read from the configuration itself: redaction can hide the document
+	// that sets it, and the review then shows none.
+	own, err := shownImage(string(c.m.bytes()))
+	if err != nil {
+		return "", refuse("the kubelet image cannot be shown")
+	}
+	if image == "" {
 		// The image the machinery composes where none is set.
 		image = fmt.Sprintf("%s:v%s", constants.KubeletImage, constants.DefaultKubernetesVersion)
 	}
@@ -112,7 +117,7 @@ func (c Compiled) KubernetesVersion(clusterContract string) (string, error) {
 	if image != composed {
 		return "", refuse("the kubelet image holds a value")
 	}
-	if unset {
+	if own == "" {
 		// The version is the contract's default, which a newer library does not move.
 		if d, ok := contract.Supported.Default(clusterContract); ok {
 			image = fmt.Sprintf("%s:v%d.%d.%d", constants.KubeletImage, d[0], d[1], d[2])

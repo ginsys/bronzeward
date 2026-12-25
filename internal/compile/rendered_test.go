@@ -262,7 +262,8 @@ func heldScalar(n *yaml.Node, values map[string]string) (int, string) {
 		}
 		name := heldValue(text, values)
 		if name == "" && strings.Contains(text, "\n") {
-			// A block that is no YAML has no escapes to read through: its bytes were checked above.
+			// Most blocks are certificates or scripts, so one that does not read as YAML is left
+			// to the byte check above: an escape inside a broken embedded document goes unseen.
 			_, name, _ = heldYAML(text, values)
 		}
 		return n.Line, name
