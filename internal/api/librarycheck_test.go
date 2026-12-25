@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -184,18 +185,24 @@ func TestCheckLibraryJudgesEachMachine(t *testing.T) {
 	}
 }
 
-// What a publication refuses of machines that each compile: another Kubernetes version, and one
-// Kubernetes node name for two of them.
-func TestCheckLibraryComparesMachines(t *testing.T) {
-	b := newBuildEnv(t)
-	second := b.secondMachine("1.36.1")
-	mustExec(t, b.db, `UPDATE machine SET name = CASE id WHEN $1 THEN 'a.x.org' ELSE 'a.y.org' END`, second)
+// Each machine is judged in its own platform mode: only container mode requires that the node forwards
+// the cluster's DNS to the host.
+func TestCheckLibraryPlatformMode(t *testing.T) {
+	b := newBuildEnv(t) // its machine is a container
+	c := machineCall(b.human("h-importer"), "k-machine-metal-012345", b.cluster, "1c6b7d2f-3e4a-4f60-9b0c-1d2e3f4a5b6c")
+	c.body = strings.Replace(c.body, `"container"`, `"metal"`, 1)
+	metal := decode[machineBody](t, b.do(b.api, c), http.StatusCreated)
+	if metal.Platform != "metal" {
+		t.Fatalf("platform %q", metal.Platform)
+	}
+	text := strings.Replace(generatedConfig(t, "1.37.1"), "forwardKubeDNSToHost: true", "forwardKubeDNSToHost: false", 1)
+	b.importBase(b.machine, text)
+	b.importBase(metal.ID, text)
 	n, out := b.checkLibrary()
-	if n != (LibraryCheck{Checked: 2, Refused: 2}) {
+	if n != (LibraryCheck{Checked: 2, Refused: 1}) {
 		t.Fatalf("%+v:\n%s", n, out)
 	}
-	lineWith(t, out, "refused: ", "different Kubernetes versions")
-	lineWith(t, out, "refused: ", "would both register the Kubernetes node name a.", b.machine, second)
+	lineWith(t, out, "refused: ", "machine "+b.machine, `"rule":"invalid"`)
 }
 
 // A cluster with no imported machine holds nothing to check, with an open draft or without.
