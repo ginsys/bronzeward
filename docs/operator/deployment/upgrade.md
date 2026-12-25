@@ -68,11 +68,11 @@ earlier commit; without one, one source tree stands for both. Not yet on a clust
 load and the rollback there are part of
 [ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612).
 
-**With the Kubernetes manifests of `v0.1.0-alpha.1`, each replacement of a pod fails a few requests** with `503`:
+**With the Kubernetes manifests of `v0.1.0-alpha.1`, replacing the pods can fail a few requests** with `503`:
 a gateway still sends to a pod that is stopping. Later manifests let both containers wait 10 seconds before they
 stop. Behind a Cilium 1.20.5 gateway with two replicas, 20 restarts failed 33 of 1757 requests without the wait and
-none of 3832 with it. One replica is replaced the same way (`maxSurge: 1`) and has the same defect; it was not
-measured.
+none of 3832 with it. One replica is replaced the same way (`maxSurge: 1`), so it has the same defect; only two
+replicas were measured.
 
 1. Take the backups of step 1 above.
 2. Replace the servers one at a time. Each new server runs `migrate`, then `serve`. A database lock
