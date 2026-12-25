@@ -60,8 +60,19 @@ func TestRefusedDocument(t *testing.T) {
 		"a decoding shape further on": {"x " + undecodable("v1alpha1/UserVolumeConfig/x"), ""},
 		"two documents, the first is named": {"2 errors occurred:\n\t* UserVolumeConfig/a: bad\n\t* LinkConfig/b: bad\n\n",
 			named("UserVolumeConfig")},
-		"a name shaped like a list line": {"1 error occurred:\n\t* UserVolumeConfig/x\n\t* LinkConfig/y: z: bad\n\n",
-			named("UserVolumeConfig")},
+		"a name with a colon":            {invalid("RegistryMirrorConfig/localhost:5000"), named("RegistryMirrorConfig")},
+		"a name broken by a list line":   {"1 error occurred:\n\t* UserVolumeConfig/x\n\t* LinkConfig/y: z: bad\n\n", ""},
+		"an entry cut after the kind":    {"1 error occurred:\n\t* UserVolumeConfig/", ""},
+		"an entry cut inside the name":   {"1 error occurred:\n\t* UserVolumeConfig/x", ""},
+		"a cut entry before a list line": {"1 error occurred:\n\t* UserVolumeConfig/\n\t* LinkConfig/y: z: bad\n\n", ""},
+		// The decoder writes the refused document's own apiVersion, kind and name into the path
+		// unescaped, so a slash in any of them moves the kind: only the exact path names one.
+		"a kind holding a slash":          {undecodable("v1alpha1/UserVolumeConfig/x/"), ""},
+		"an API version holding a slash":  {undecodable("v1alpha1/UserVolumeConfig/x/Foo/y"), ""},
+		"a path cut after the kind":       {"error decoding document v1alpha1/UserVolumeConfig/", ""},
+		"a path without its line":         {"error decoding document v1alpha1/UserVolumeConfig/x: " + nodeSecret, ""},
+		"a main path without its line":    {"error decoding document /v1alpha1/", ""},
+		"a main path continued by a name": {undecodable("/v1alpha1/x/"), ""},
 		"a value shaped like a list line, after an unknown first": {
 			"2 errors occurred:\n\t* NoSuchConfig/a: bad value\n\t* UserVolumeConfig/x: \n\n", ""},
 		"a value shaped like a list line, after an unnamed first": {

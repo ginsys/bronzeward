@@ -148,7 +148,7 @@ func TestLiveApply(t *testing.T) {
 		return liveSend(sctx, t, tc, ep, b)
 	}
 	if got := send(before.Bytes()); got.Class != ClassAccepted || !got.Accounts() {
-		t.Fatalf("an unchanged configuration: %+v", got)
+		t.Fatalf("an unchanged configuration: class %s", got.Class)
 	}
 	// The resource version the rejection must leave alone is the one after the accepted apply.
 	accepted, err := r.MachineConfig(ctx)
@@ -160,14 +160,14 @@ func TestLiveApply(t *testing.T) {
 		t.Fatal("control: the configuration holds no `type: worker` to corrupt")
 	}
 	got := send(bogus)
-	t.Logf("validation refusal answered %+v", got)
+	t.Logf("validation refusal answered class %s", got.Class)
 	if got.Class != ClassRejected {
 		// Not refused: the node may hold the corrupted document, and later live tests share it. Put
 		// the original back before failing.
-		t.Logf("restoring the original configuration: %+v", send(before.Bytes()))
+		t.Logf("restoring the original configuration: class %s", send(before.Bytes()).Class)
 	}
 	if got.Class != ClassRejected || !got.Accounts() {
-		t.Fatalf("an unknown machine type: %+v; want a rejection", got)
+		t.Fatalf("an unknown machine type: class %s; want a rejection", got.Class)
 	}
 	after, err := r.MachineConfig(ctx)
 	if err != nil {
@@ -374,7 +374,9 @@ func TestLiveApplyLabelDocument(t *testing.T) {
 // decoder. Each refusal is a rejection that names the kind, and leaves the configuration and its
 // resource version as they were. The control, an accepted apply of the configuration with
 // activationLabel, moves both through the same reads, so an unmoved read is not a read that cannot
-// move. A dry run shows which of the two ways the node answered; its words are never printed.
+// move. Which of the two ways the node words the refusal does not show in the response, so the same
+// no-reboot request is also sent raw and its error searched. The node's words are never printed, and
+// nothing of a response but its class.
 func TestLiveApplyRefusedDocument(t *testing.T) {
 	tc, ep := liveTarget(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
@@ -392,11 +394,11 @@ func TestLiveApplyRefusedDocument(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dry, err := client.New(ctx, client.WithConfig(cfg), client.WithEndpoints(ep))
+	raw, err := client.New(ctx, client.WithConfig(cfg), client.WithEndpoints(ep))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer dry.Close()
+	defer raw.Close()
 	read := func() (b []byte, resourceVersion string) {
 		c, err := r.MachineConfig(ctx)
 		if err != nil {
@@ -419,17 +421,21 @@ func TestLiveApplyRefusedDocument(t *testing.T) {
 		{"ContainerConfig", "error decoding document", "name: web\nimage: docker.io/library/nginx:1.27\nrunAs:\n  uid: 3000000000\n"},
 	} {
 		refused := []byte(strings.TrimRight(string(original), "\n") + "\n---\napiVersion: v1alpha1\nkind: " + c.kind + "\n" + c.document)
-		_, derr := dry.ApplyConfiguration(ctx, &machine.ApplyConfigurationRequest{Data: refused, Mode: machine.ApplyConfigurationRequest_NO_REBOOT, DryRun: true})
-		if derr == nil || !strings.Contains(derr.Error(), c.says) {
-			t.Fatalf("%s: the dry run did not refuse with %q", c.kind, c.says)
+		_, rerr := raw.ApplyConfiguration(ctx, &machine.ApplyConfigurationRequest{Data: refused, Mode: machine.ApplyConfigurationRequest_NO_REBOOT})
+		if rerr == nil || !strings.Contains(rerr.Error(), c.says) {
+			t.Logf("restoring the original configuration: class %s", send(original).Class)
+			t.Fatalf("%s: the node did not refuse with %q", c.kind, c.says)
 		}
 		got := send(refused)
-		t.Logf("Talos %s: a refused %s (%s) answered %+v", version, c.kind, c.says, got)
+		t.Logf("Talos %s: a refused %s (%s) answered class %s", version, c.kind, c.says, got.Class)
 		if got.Class != ClassRejected {
-			t.Logf("restoring the original configuration: %+v", send(original))
+			t.Logf("restoring the original configuration: class %s", send(original).Class)
 		}
-		if got.Class != ClassRejected || got.Document != "the "+c.kind+" document" {
-			t.Fatalf("%s: %+v; want a rejection naming the kind", c.kind, got)
+		document := "the " + c.kind + " document"
+		want := Response{Class: ClassRejected, Code: codes.InvalidArgument, Document: document,
+			Text: "the node refused " + document + " of the configuration as invalid; its message is withheld"}
+		if got != want {
+			t.Fatalf("%s: class %s; want %s naming the kind and nothing else", c.kind, got.Class, ClassRejected)
 		}
 		after, rv := read()
 		t.Logf("resource version %s then %s, digest %s then %s", before, rv, digest(original), digest(after))
@@ -446,11 +452,11 @@ func TestLiveApplyRefusedDocument(t *testing.T) {
 	labelled := []byte(string(original[:at]) + "labels:\n  " + activationLabel + ": \"yes\"\n" + string(original[at:]))
 	defer func() {
 		if got := send(original); got.Class != ClassAccepted {
-			t.Errorf("the original configuration was not restored: %+v", got)
+			t.Errorf("the original configuration was not restored: class %s", got.Class)
 		}
 	}()
 	if got := send(labelled); got.Class != ClassAccepted {
-		t.Fatalf("control: %+v; want accepted", got)
+		t.Fatalf("control: class %s; want accepted", got.Class)
 	}
 	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(time.Second) {
 		after, rv := read()

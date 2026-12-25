@@ -5,7 +5,11 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/siderolabs/talos/pkg/machinery/role"
+
+	"github.com/ginsys/bronzeward/internal/provider"
 	"github.com/ginsys/bronzeward/internal/talos"
 )
 
@@ -76,6 +80,29 @@ func TestExecutorNodeRefusal(t *testing.T) {
 	}
 }
 
+// refusalFromNode is the response the sender classifies from a stand-in node's refusal of message.
+func refusalFromNode(t *testing.T, message string) talos.Response {
+	t.Helper()
+	xe := newExecEnv(t)
+	xe.node.RefuseApply(message)
+	cert, cause, err := xe.a.certFor(t.Context(), xe.cluster, role.Admin, time.Minute)
+	if err != nil {
+		t.Fatal(cause, err)
+	}
+	to := node{}
+	if err := xe.db.QueryRow(`SELECT m.smbios_uuid::text, c.talos_cluster_id FROM machine m
+		JOIN cluster c ON c.id = m.cluster WHERE m.id = $1`, xe.machine).Scan(&to.smbiosUUID, &to.clusterID); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	resp := xe.a.send(ctx, cert, attempted{Route: xe.node.Endpoint, Node: to}, provider.NewArtifact([]byte(standInConfig)))
+	if n := len(xe.node.AppliedRequests()); n != 1 {
+		t.Fatalf("%d requests at the node, class %s; want one", n, resp.Class)
+	}
+	return resp
+}
+
 // An operation that was already unclassified is not reclassified: a later attempt's recognised
 // refusal is recorded, so nothing more is retried however many attempts are left, and the
 // operation ends failed at a completion observation, not rejected.
@@ -90,8 +117,11 @@ func TestRefusedRetryEndsFailed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp := answer(talos.ClassRejected)
-	resp.Document = "the UserVolumeConfig document"
+	// The classifier's own answer, so that a refusal it stopped recognising fails here too.
+	resp := refusalFromNode(t, "1 error occurred:\n\t* UserVolumeConfig/cache: unsupported volume type\n\n")
+	if resp.Class != talos.ClassRejected {
+		t.Fatalf("the node's refusal classified %s; want rejected", resp.Class)
+	}
 	if r, err := next.recordResponse(context.Background(), att.Attempt, resp); err != nil || r.State != "unresolved" {
 		t.Fatalf("the refusal of the retry: %+v %v", r, err)
 	}

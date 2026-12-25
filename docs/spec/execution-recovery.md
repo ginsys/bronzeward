@@ -1086,16 +1086,21 @@ collapsed, begins in one of two shapes:
 
 - the validation's multi-error, whose first entry is prefixed
   `v1alpha1.Config: `, `<Kind>/<name>: ` or `<Kind>: `;
-- the decoder's `error decoding document <apiVersion>/<Kind>/<name>`, the main
-  document's reading `/v1alpha1/`.
+- the decoder's `error decoding document v1alpha1/<Kind>/<name> (line N): `, the
+  main document's reading `/v1alpha1/` in place of the three.
+
+Each is read only up to its delimiter and whole: a message cut short, a name with
+a space in it or a decoder path with one slash more than shown names no document.
 
 The kind counts only if the build's Talos machinery module registers it, and a
 message naming the immediate mode never counts. Only the first entry's kind is
 read, and it is the only part of the message kept. The shapes come from dry runs
 on Talos v1.14.9 nodes
 ([recorded refusals](../../experiments/talos-115-release/evidence/refusal-shapes.txt)).
-A check that depends on the node's own state is refused in the same shapes and
-ends the operation the same way.
+A check that depends on the node's own state ends the operation the same way only
+where its refusal names a registered document in one of these shapes. A check on
+the configuration as a whole, such as the removal of a system volume's document,
+names none and is not a rejection.
 
 That both come before any mutation rests on:
 

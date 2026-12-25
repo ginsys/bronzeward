@@ -10,13 +10,16 @@ import (
 // (experiments/talos-115-release/evidence/refusal-shapes.txt), whitespace collapsed. Both are
 // anchored at the start: before the kind stand only the library's own words, while anything later
 // can quote a value of the configuration, shaped like another list line or not, and is never read.
+// Both are read only as a whole prefix, up to its delimiter. A name is the configuration's own and
+// can hold anything; one with a space in it is left unread.
 var (
 	// invalidShape is the validation's multi-error; its first entry is prefixed `<Kind>: ` or
 	// `<Kind>/<name>: `, the main document's `v1alpha1.Config: `.
-	invalidShape = regexp.MustCompile(`^\d+ errors? occurred: \* (?:(v1alpha1\.Config): |([A-Za-z0-9]{1,64})(?:/|: ))`)
-	// undecodableShape is the decoder's error, `<apiVersion>/<kind>/<name>`; the main document has
-	// no apiVersion and reads as `/v1alpha1/`.
-	undecodableShape = regexp.MustCompile(`^error decoding document (?:(/v1alpha1/)|v1alpha1/([A-Za-z0-9]{1,64})/)`)
+	invalidShape = regexp.MustCompile(`^\d+ errors? occurred: \* (?:(v1alpha1\.Config): |([A-Za-z0-9]{1,64})(?:/[^ ]*)?: )`)
+	// undecodableShape is the decoder's error, `<apiVersion>/<kind>/<name> (line N): `; the main
+	// document has neither apiVersion nor name and reads as `/v1alpha1/`. The decoder writes all three
+	// unescaped, so a path with one slash more than these says nothing about its kind.
+	undecodableShape = regexp.MustCompile(`^error decoding document (?:(/v1alpha1/)|v1alpha1/([A-Za-z0-9]{1,64})/[^ /]*) \(line \d+\): `)
 )
 
 // mainDocument is what a rejection of the v1alpha1 configuration says: its kind alone tells a person
