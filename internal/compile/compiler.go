@@ -25,6 +25,7 @@ type Source struct {
 	Digest   string                    // the hex SHA-256 of the revision's stored text
 	Text     ingest.Sanitized          // the sanitized text
 	Values   map[string]provider.Value // the pinned values, by reference name
+	Name     string                    // a fragment's name, for a refusal that names layers
 }
 
 // Input is one machine's composition: its import base, its fragments in composition order
@@ -301,6 +302,10 @@ func compile(in Input, sources []Source, decide bool) (Compiled, error) {
 	}
 	if len(places) > 0 {
 		return Compiled{}, valueError(in.Contract, places, newRedactor(sources))
+	}
+	// And a key such a node would have merged otherwise from the same layers.
+	if err := mergeRefusal(in.Contract, sources, real, m.bytes()); err != nil {
+		return Compiled{}, err
 	}
 	for _, p := range checked {
 		if err := p.Validate(in.Mode); err != nil {
