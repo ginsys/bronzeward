@@ -107,4 +107,25 @@ describe("connect a cluster", () => {
     expect(box.textContent).toContain("Reading the cluster's nodes");
     expect(fileInput().disabled).toBe(true);
   });
+
+  test("an endpoint typed while the cluster is read still gets its preview", async () => {
+    await mount(h(OnboardCluster, {}));
+    const file = new File(["x"], "talosconfig");
+    const config = "context: a\ncontexts:\n  a:\n    endpoints: [10.0.0.1]\n    ca: Y2E=\n    crt: Y3J0\n    key: a2V5\n";
+    // The second reading of the file is the press's, which stays in flight.
+    let readings = 0;
+    Object.defineProperty(file, "text", { value: () => (++readings === 2 ? new Promise<string>(() => {}) : Promise.resolve(config)) });
+    const held = new DataTransfer();
+    held.items.add(file);
+    fileInput().files = held.files;
+    await act(async () => void fileInput().dispatchEvent(new Event("change", { bubbles: true })));
+    await tick();
+    expect(said("onboard-endpoint")).toBe("The page will try the cluster at 10.0.0.1.");
+    await submit();
+    const endpoint = one<HTMLInputElement>('input[name="endpoint"]')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(endpoint, "10.9.9.9");
+    await act(async () => void endpoint.dispatchEvent(new Event("input", { bubbles: true })));
+    await tick();
+    expect(said("onboard-endpoint")).toBe("The page will try the cluster at 10.9.9.9.");
+  });
 });

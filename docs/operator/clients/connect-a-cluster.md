@@ -79,7 +79,7 @@ on it: `bronzewardctl machine set-endpoint` changes the address.
    will try the 3 endpoints in order, starting with 10.55.0.2:50000." For one endpoint: "The page will
    try the cluster at 10.55.0.2:50000." For a context with none: "The talosconfig's context names no
    endpoint: type the IP address of a control-plane node." For a value that the page itself holds back,
-   such as a URL or a list typed as one value, it says that it will not try it, and the form to give. The
+   such as a URL or a list with spaces typed as one value, it says that it will not try it, and the form to give. The
    server judges the rest, a port out of range for one, after the press.
 4. Press **Read cluster**. While the page tries a list, it says where it is, for example "Trying
    10.55.0.3:50000 (2 of 3).", and shows **Stop**. Stop ends the list after the try that is running. A

@@ -674,7 +674,7 @@ export function StartImport({ query }: { query: string }) {
         (ifMatch) => {
           sentDraft.current = draft;
           // Only the text that was submitted is emptied: more typed while the draft's ETag was read stays.
-          sendStart(send, () => setTyped((now) => keepTyped(now, { doc, marks })), { kind: params.kind, machine, draft, source, staging, review, doc, marks }, ifMatch);
+          sendStart(send, () => { setFileNote(undefined); setTyped((now) => keepTyped(now, { doc, marks })); },{ kind: params.kind, machine, draft, source, staging, review, doc, marks }, ifMatch);
         });
       if (why !== undefined) setNote(why);
     } finally {
