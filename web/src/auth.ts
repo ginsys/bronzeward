@@ -542,7 +542,8 @@ function base64url(bytes: Uint8Array): string {
 const random = (n: number) => base64url(crypto.getRandomValues(new Uint8Array(n)));
 
 // §9.6: a token without a signed JWT's three parts, which the server refuses however often the
-// operator signs in. No token at all is not one.
+// operator signs in. No token at all is not one, nor is one with the automation prefix, which the
+// server checks another way (internal/auth).
 export function opaque(access: string): boolean {
-  return access !== "" && access.split(".").length !== 3;
+  return access !== "" && !access.startsWith("bwt_") && access.split(".").length !== 3;
 }

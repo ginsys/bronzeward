@@ -314,7 +314,7 @@ func (c *Client) replace() (dropped string, err error) {
 	if t.RefreshToken == old.RefreshToken {
 		// Without rotation no refresh token is kept (§9.1 item 3).
 		dropped, t.RefreshToken = t.RefreshToken, ""
-		fmt.Fprintf(c.Notices, "%s: the identity provider did not rotate the refresh token, so none is kept; sign in again when this access token expires.\n", c.Context.Where())
+		fmt.Fprintf(c.Notices, "%s: the identity provider did not rotate the refresh token, so none is kept%s.\n", c.Context.Where(), atExpiry(t.AccessToken))
 	}
 	if err := s.store.save(t); err != nil {
 		return "", err
@@ -547,7 +547,7 @@ func (c *Client) reading() string {
 	switch {
 	case t == nil:
 		// Without a signed JWT's three parts the server refuses every token the provider issues so.
-		if strings.Count(c.token, ".") != 2 {
+		if opaque(c.token) {
 			return say("The access token is not a signed JWT; the identity provider must issue JWT access tokens to this client, and signing in again does not help.")
 		}
 	case time.Now().After(t.ExpiresAt()):
@@ -623,4 +623,18 @@ func (c *Client) TokenClaims() *Claims {
 		return nil
 	}
 	return ReadClaims(c.token)
+}
+
+// opaque is a provider's token without a signed JWT's three parts, which the server refuses however
+// often the operator signs in (§9.6). The automation prefix takes another check (internal/auth).
+func opaque(token string) bool {
+	return strings.Count(token, ".") != 2 && !strings.HasPrefix(token, "bwt_")
+}
+
+// atExpiry is the renewal notice's hint, left out where a new sign-in would be refused the same way.
+func atExpiry(token string) string {
+	if opaque(token) {
+		return ""
+	}
+	return "; sign in again when this access token expires"
 }
