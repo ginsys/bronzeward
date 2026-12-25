@@ -27,8 +27,8 @@ type thinInput struct {
 }
 
 func (in *thinInput) check(*API) error {
-	if len(in.Remove) < 1 || len(in.Remove) > ingest.MaxThinPaths {
-		return fmt.Errorf("remove must list 1 to %d paths", ingest.MaxThinPaths)
+	if in.Remove == nil || len(in.Remove) > ingest.MaxThinPaths {
+		return fmt.Errorf("remove must list 0 to %d paths", ingest.MaxThinPaths)
 	}
 	return nil
 }
@@ -75,7 +75,12 @@ func thinImportBase(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result
 	if err != nil {
 		return result{}, err
 	}
-	thinned, err := ingest.Thin([]byte(body.Document), decl, in.Remove)
+	var thinned ingest.Sanitized
+	if len(in.Remove) == 0 { // the root's own document: publication compiles on the root itself (§3.2.2 "Undoing")
+		thinned, err = ingest.Stored(body.Document, decl)
+	} else {
+		thinned, err = ingest.Thin([]byte(body.Document), decl, in.Remove)
+	}
 	if ref := (*ingest.Refusal)(nil); errors.As(err, &ref) {
 		r := refuse(http.StatusUnprocessableEntity, "validation-failed", "a path cannot be removed from this import base").with("rule", "import-base")
 		if len(ref.Paths) > 0 {

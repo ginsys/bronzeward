@@ -39,8 +39,8 @@ type snapshotMachine struct {
 	// parent is the revision the draft's thinned import base was derived from, "" for any other entry or none;
 	// root is the import base of the machine's Applied release, "" for none (§3.2.2).
 	parent, root string
-	// thinned is whether the import base the release compiles on, the draft's or the Applied release's, is a
-	// thinned revision: its release is never form only.
+	// thinned is whether the import base the release compiles on is a thinned revision: its release is never
+	// form only.
 	thinned   bool
 	fragments []string
 }
@@ -211,19 +211,32 @@ func (r *snapshotReader) read() (snapshot, *refusal, error) {
 	return s, nil, nil
 }
 
-// clusterMachines reads the cluster's machines in machine order, each with its import base after
-// the draft, its entry's or its Applied release's (§3.2), "" for none: a release covers each
-// machine that has one (ruling R21').
-func (r *snapshotReader) clusterMachines() ([]snapshotMachine, error) {
-	var machines []snapshotMachine
-	err := r.query(`SELECT m.id, m.platform, coalesce(e.import_base_revision, rm.import_base_revision, ''), coalesce(m.name, ''),
-			coalesce(eb.parent, ''), coalesce(rm.import_base_revision, ''), ub.parent IS NOT NULL
-		FROM machine m
+// importBaseInUse is the import base a release compiles a machine on (§3.2), null for none: the draft's
+// entry's; else the Desired release's, where that is a thinned revision of the Applied release's, so that a
+// published split counts before anything applied it (choice §17.89); else the Applied release's. An entry
+// whose document is its parent's, which undoes a split, is read as that parent. The snapshot and the commit
+// both read it, over importBaseJoins.
+const importBaseInUse = `coalesce(CASE WHEN eb.parent = rb.id AND eb.document = rb.document THEN rb.id ELSE eb.id END, sb.id, rb.id)`
+
+// importBaseJoins joins what importBaseInUse reads to a machine m and its state st: eb, the revision of the
+// entry of the draft $1; rb, the Applied release's import base; sb, the split the Desired release holds.
+const importBaseJoins = `
 		LEFT JOIN draft_entry e ON e.draft = $1 AND e.machine = m.id
 		LEFT JOIN import_base_revision eb ON eb.id = e.import_base_revision
-		LEFT JOIN machine_state st ON st.machine = m.id
 		LEFT JOIN release_machine rm ON rm.release = st.applied_release AND rm.machine = m.id
-		LEFT JOIN import_base_revision ub ON ub.id = coalesce(e.import_base_revision, rm.import_base_revision)
+		LEFT JOIN import_base_revision rb ON rb.id = rm.import_base_revision
+		LEFT JOIN release_machine dm ON dm.release = st.desired AND dm.machine = m.id
+		LEFT JOIN import_base_revision sb ON sb.id = dm.import_base_revision AND sb.parent = rb.id`
+
+// clusterMachines reads the cluster's machines in machine order, each with its import base in use after
+// the draft, "" for none: a release covers each machine that has one (ruling R21').
+func (r *snapshotReader) clusterMachines() ([]snapshotMachine, error) {
+	var machines []snapshotMachine
+	err := r.query(`SELECT m.id, m.platform, coalesce(`+importBaseInUse+`, ''), coalesce(m.name, ''),
+			coalesce(eb.parent, ''), coalesce(rb.id, ''), ub.parent IS NOT NULL
+		FROM machine m
+		LEFT JOIN machine_state st ON st.machine = m.id`+importBaseJoins+`
+		LEFT JOIN import_base_revision ub ON ub.id = `+importBaseInUse+`
 		WHERE m.cluster = $2 ORDER BY m.id`, func(row *sql.Rows) error {
 		var m snapshotMachine
 		if err := row.Scan(&m.machine, &m.mode, &m.importBase, &m.name, &m.parent, &m.root, &m.thinned); err != nil {

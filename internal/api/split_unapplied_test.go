@@ -1,0 +1,292 @@
+package api
+
+import (
+	"fmt"
+	"net/http"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/ginsys/bronzeward/internal/ingest"
+)
+
+// splitRule is the one entry of the list these tests move from the import base into a fragment. Talos
+// appends lists on a merge, so a base that still holds it beside the fragment composes it twice.
+const splitRule = "BWSYNTH-rule"
+
+const splitPath = "doc[0]/machine/udev"
+
+// splitEnv is a machine adopted from an import base that holds a list.
+type splitEnv struct {
+	*buildEnv
+	first    string // the adopted release
+	root     string // its import base
+	text     string // the configuration it was imported from
+	compiled []byte // the configuration of the last release built
+}
+
+func newSplitEnv(t *testing.T) *splitEnv {
+	t.Helper()
+	s := &splitEnv{buildEnv: newBuildEnv(t)}
+	text := generatedConfig(t, "1.37.1")
+	with := strings.Replace(text, "\nmachine:\n", "\nmachine:\n    udev:\n        rules:\n            - "+splitRule+"\n", 1)
+	if with == text || strings.Contains(text, "udev") {
+		t.Fatal("the generated configuration has no machine mapping, or holds the list already")
+	}
+	s.ibr = s.importBase(s.machine, with)
+	s.root, s.text = s.ibr, with
+	s.held.onEncrypt = func(b []byte) { s.compiled = slices.Clone(b) }
+	s.emptyAssignment()
+	rel, digest := s.published()
+	s.first = rel
+	s.adopted(rel, digest)
+	if n := s.rules(); n != 1 {
+		t.Fatalf("control: the adopted release holds the rule %d times", n)
+	}
+	return s
+}
+
+// rules is how often the last release built holds the rule.
+func (s *splitEnv) rules() int { return strings.Count(string(s.compiled), splitRule) }
+
+// thin makes the draft's import base of the machine one derived from root without the paths; with none, the
+// copy that undoes a split.
+func (s *splitEnv) thin(root string, paths ...string) string {
+	s.t.Helper()
+	tx, err := s.db.Begin()
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	var document string
+	if err := tx.QueryRow(`SELECT document FROM import_base_revision WHERE id = $1`, root).Scan(&document); err != nil {
+		s.t.Fatal(err)
+	}
+	decl, role, err := importBaseDeclarations(s.t.Context(), tx, root)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	thinned, err := ingest.Stored(document, decl)
+	if len(paths) > 0 {
+		thinned, err = ingest.Thin([]byte(document), decl, paths)
+	}
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	q := &request{}
+	q.principal.ID = s.seed
+	rev, err := writeThinned(s.t.Context(), tx, q, lockedDraft{id: s.draft, cluster: s.cluster}, s.machine, root, role, thinned)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		s.t.Fatal(err)
+	}
+	return rev
+}
+
+// assign makes the draft's assignment of the machine one that selects the named cluster fragments.
+func (s *splitEnv) assign(names ...string) {
+	s.t.Helper()
+	s.entry("assignment", "", s.assignmentRevision(s.machine, "cluster", names...))
+	mustExec(s.t, s.db, `UPDATE draft_source_entry SET base = (SELECT head_revision FROM assignment WHERE machine = $2)
+		WHERE draft = $1 AND kind = 'assignment'`, s.draft, s.machine)
+}
+
+// base is the import base a release records for the machine.
+func (s *splitEnv) base(release string) string {
+	s.t.Helper()
+	var v string
+	if err := s.db.QueryRow(`SELECT import_base_revision FROM release_machine WHERE release = $1 AND machine = $2`, release, s.machine).Scan(&v); err != nil {
+		s.t.Fatal(err)
+	}
+	return v
+}
+
+// state moves the machine's state as an apply or an adoption record does: column is desired or applied_release.
+func (s *splitEnv) state(column, release string) {
+	s.t.Helper()
+	mustExec(s.t, s.db, `UPDATE machine_state SET `+column+` = $2 WHERE machine = $1`, s.machine, release)
+}
+
+// imported publishes another configuration of the machine, as an import does, and returns its release and import base.
+func (s *splitEnv) imported(k string) (release, base string) {
+	s.t.Helper()
+	release = s.republish(k, func() { base = s.importBase(s.machine, s.text+"# BWSYNTH another\n") })
+	return release, base
+}
+
+// split publishes the split: the list leaves the import base and a fragment carries it.
+func (s *splitEnv) split() (release, thinned string) {
+	s.t.Helper()
+	release = s.republish("k-split-0123456789abcdef", func() {
+		thinned = s.thin(s.root, splitPath)
+		s.fragment("udev", "cluster", "machine:\n  udev:\n    rules:\n      - "+splitRule+"\n")
+		s.assign("udev")
+	})
+	if n := s.rules(); n != 1 {
+		s.t.Fatalf("control: the split's own release holds the rule %d times", n)
+	}
+	return release, thinned
+}
+
+// another publishes a change that has nothing to do with the split.
+func (s *splitEnv) another() string {
+	s.t.Helper()
+	return s.republish("k-another-0123456789abcd", func() {
+		s.fragment("note", "cluster", "machine:\n  sysctls:\n    vm.max_map_count: \"262144\"\n")
+		s.assign("udev", "note")
+	})
+}
+
+// A published split counts for the next publication though nothing applied it (ginsys/bronzeward#1687): the
+// list it moved into a fragment is composed once, the comparison with the Applied release names the second
+// change alone, and the machine still waits.
+func TestUnappliedSplitSurvivesTheNextPublication(t *testing.T) {
+	t.Parallel()
+	t.Run("applied", func(t *testing.T) { // the control: an applied split is the Applied release's base
+		t.Parallel()
+		s := newSplitEnv(t)
+		rel, thinned := s.split()
+		s.state("applied_release", rel)
+		if next := s.another(); s.rules() != 1 || s.base(next) != thinned {
+			t.Fatalf("the next release holds the rule %d times, want 1", s.rules())
+		}
+	})
+	t.Run("not applied", func(t *testing.T) {
+		t.Parallel()
+		s := newSplitEnv(t)
+		s.readableBase(s.root)
+		_, thinned := s.split()
+		next := s.another()
+		if n, base := s.rules(), s.base(next); n != 1 || base != thinned {
+			t.Fatalf("the next release holds the rule %d times, want 1; its import base is the split's %v, the adopted one %v",
+				n, base == thinned, base == s.root)
+		}
+		code, got, raw := s.equivalence(s.human("h-author"), next)
+		if code != http.StatusOK || got.Verdict != "not-same" || !reflect.DeepEqual(got.Differences, []differenceBody{{Path: "/machine/sysctls"}}) {
+			t.Fatalf("the comparison with the Applied release: %d %s", code, raw)
+		}
+		if m := s.machineRead(); !m.PendingConvergence {
+			t.Fatal("the machine does not read pending")
+		}
+	})
+}
+
+// PA §3.2: the import base of a publication whose draft carries none, as Applied and Desired move.
+func TestImportBaseInUse(t *testing.T) {
+	t.Parallel()
+	s := newSplitEnv(t)
+	n := 0
+	want := func(base, state string) {
+		t.Helper()
+		n++
+		if got := s.base(s.republish(fmt.Sprintf("k-base-%d-0123456789abcd", n), func() {})); got != base {
+			t.Fatalf("%s: the release's import base is %s, want %s", state, got, base)
+		}
+	}
+	want(s.root, "no split")
+	other, otherBase := s.imported("k-imported-0123456789ab")
+	if s.base(other) != otherBase {
+		t.Fatal("control: the import's release is not on its own import base")
+	}
+	want(s.root, "Desired on an import base nothing adopted")
+	_, thinned := s.split()
+	want(thinned, "a split nothing applied")
+	want(thinned, "the release after it")
+	var second string
+	s.republish("k-second-split-012345678", func() { second = s.thin(s.root, splitPath) })
+	if second == thinned {
+		t.Fatal("control: the second split is the first")
+	}
+	want(second, "a second split")
+	s.state("applied_release", other) // the import's apply completes: the splits are of a base no longer applied
+	want(otherBase, "a split, then an apply of another configuration")
+	s.state("applied_release", s.first)
+	s.republish("k-split-again-0123456789", func() { second = s.thin(s.root, splitPath) })
+	want(second, "control: a split again")
+	s.state("applied_release", other) // the adoption record sets both
+	s.state("desired", other)
+	want(otherBase, "a split, then an adoption of another configuration")
+}
+
+// PA §4.2: a change of Applied or Desired between the snapshot and the commit that changes the import base in
+// use is refused, never lost.
+func TestImportBaseInUseMovesBeforeTheCommit(t *testing.T) {
+	t.Parallel()
+	for _, column := range []string{"", "desired", "applied_release"} {
+		t.Run("moved "+column, func(t *testing.T) {
+			t.Parallel()
+			s := newSplitEnv(t)
+			rel, thinned := s.split()
+			s.state("desired", s.first)
+			if ref := s.drafted("k-race-0123456789abcdef", func() {}); ref != nil {
+				t.Fatal(ref, ref.extra)
+			}
+			if column == "" { // the control
+				if rel, ref := s.commit(); ref != nil || s.base(rel) != s.root {
+					t.Fatalf("nothing moved: %v", ref)
+				}
+				return
+			}
+			s.state(column, rel)
+			wantConflicts(t, s.refused(http.StatusConflict, "stale-input"), map[string]any{"machine": s.machine, "expected": s.root, "actual": thinned})
+		})
+	}
+}
+
+// PA §3.2.2 "Undoing": a thinning of no place publishes on the Applied import base again, so the machine reads
+// as an ordinary later release with the same sources would, which is the control; and the release after it
+// holds no split either.
+func TestUndoneSplitReadsAsAnOrdinaryRelease(t *testing.T) {
+	t.Parallel()
+	s := newSplitEnv(t)
+	s.readableBase(s.root)
+	reads := func() [3]bool {
+		m := s.machineRead()
+		return [3]bool{m.PendingConvergence, m.FormOnly, m.ContentEqual}
+	}
+	s.republish("k-ordinary-0123456789abc", func() { s.assign() })
+	ordinary := reads()
+	if ordinary != [3]bool{true, true, false} {
+		t.Fatalf("control: the ordinary release reads %v, want pending in form only", ordinary)
+	}
+	s.split()
+	if split := reads(); split != [3]bool{true, false, false} {
+		t.Fatalf("control: the split reads %v", split)
+	}
+	undone := s.republish("k-undo-0123456789abcdefg", func() { s.thin(s.root); s.assign() })
+	if n := s.rules(); n != 1 || s.base(undone) != s.root {
+		t.Fatalf("the undone release holds the rule %d times, on the applied import base: %v", n, s.base(undone) == s.root)
+	}
+	if got := reads(); got != ordinary {
+		t.Fatalf("the undone machine reads %v, the ordinary release %v", got, ordinary)
+	}
+	if code, got, raw := s.equivalence(s.human("h-author"), undone); code != http.StatusOK || got.Verdict != "same" {
+		t.Fatalf("the undone release against the Applied one: %d %s", code, raw)
+	}
+	if next := s.republish("k-after-0123456789abcdef", func() {}); s.base(next) != s.root {
+		t.Fatal("the release after the undo is not on the applied import base")
+	}
+}
+
+// PA §3.2.2 "Publication": an undo holds only while the configuration it was made from is the one applied, as a
+// thinning does, though its document is its parent's.
+func TestUndoneSplitIsStaleWhenAppliedMoved(t *testing.T) {
+	t.Parallel()
+	s := newSplitEnv(t)
+	other, otherBase := s.imported("k-imported-0123456789ab")
+	conflict := map[string]any{"machine": s.machine, "parent": s.root, "root": otherBase}
+	if ref := s.drafted("k-undo-commit-0123456789", func() { s.thin(s.root) }); ref != nil {
+		t.Fatal(ref, ref.extra)
+	}
+	s.state("applied_release", other)
+	wantConflicts(t, s.refused(http.StatusConflict, "stale-input"), conflict)
+	s.state("applied_release", s.first)
+	ref := s.drafted("k-undo-snapshot-01234567", func() { s.thin(s.root); s.state("applied_release", other) })
+	if ref == nil || ref.status != http.StatusConflict || ref.code != "stale-input" {
+		t.Fatalf("the snapshot: %v", ref)
+	}
+	wantConflicts(t, ref, conflict)
+}

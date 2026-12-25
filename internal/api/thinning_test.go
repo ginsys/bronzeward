@@ -1,6 +1,8 @@
 package api
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -224,6 +226,27 @@ func TestThinningDerivesTheRevision(t *testing.T) {
 	}
 	if v, ok := root["parent"]; !ok || v != nil {
 		t.Fatalf("an ingested revision's parent: %v, present %v", v, ok)
+	}
+}
+
+// PA §3.2.2 "Undoing": an empty list writes a copy of the root as the entry, with its parent, its author and all
+// its declarations; a list that is missing or null is not one.
+func TestThinningOfNoPlace(t *testing.T) {
+	t.Parallel()
+	e := newThinEnv(t)
+	e.readable()
+	b := e.thinned("k-thin-nothing-0123456789", []string{}...)
+	if n := count(t, e.db, `SELECT count(*) FROM import_base_revision c JOIN import_base_revision p ON p.id = c.parent
+		WHERE c.id = $1 AND p.id = $2 AND c.author = $3 AND c.document = p.document AND c.embedded = p.embedded
+		AND c.baseline_digest IS NULL`, b.Entry.Revision, e.applied.ibr, e.wardenID); n != 1 {
+		t.Fatal("the entry is not a copy of the root")
+	}
+	if n := count(t, e.db, `SELECT count(*) FROM import_base_reference WHERE revision = $1`, b.Entry.Revision); n != 2 {
+		t.Fatalf("%d of the root's 2 reference rows", n)
+	}
+	for i, body := range []string{`{}`, `{"remove":null}`} {
+		wantProblem(t, e.do(e.api, call{method: "PUT", path: prefix + "/drafts/" + e.open + "/import-bases/" + e.machine, token: e.warden,
+			key: fmt.Sprintf("k-thin-missing-%d-01234567", i), ifMatch: e.etag, body: body}), http.StatusBadRequest, "invalid-request")
 	}
 }
 
@@ -554,7 +577,7 @@ func TestPublishCommitThinnedEntry(t *testing.T) {
 			t.Fatal(err)
 		}
 		mustExec(t, tx, `INSERT INTO import_base_revision (id, machine, parent, document, embedded, machine_role, created_at, author)
-			SELECT $1, machine, id, document, embedded, machine_role, now(), author FROM import_base_revision WHERE id = $2`, rev, parent)
+			SELECT $1, machine, id, document || E'\n', embedded, machine_role, now(), author FROM import_base_revision WHERE id = $2`, rev, parent)
 		mustExec(t, tx, `INSERT INTO import_base_reference (revision, name, kind, version, encoding, generation)
 			SELECT $1, name, kind, version, encoding, generation FROM import_base_reference WHERE revision = $2`, rev, parent)
 		if err := tx.Commit(); err != nil {
@@ -563,14 +586,19 @@ func TestPublishCommitThinnedEntry(t *testing.T) {
 		mustExec(t, applied.db, `DELETE FROM draft_entry WHERE draft = $1 AND machine = $2`, applied.job.draft, applied.machine)
 		mustExec(t, applied.db, `INSERT INTO draft_entry (draft, cluster, kind, machine, import_base_revision)
 			VALUES ($1, $2, 'import-base', $3, $4)`, applied.job.draft, applied.cluster, applied.machine, rev)
+		var document string
+		if err := applied.db.QueryRow(`SELECT document FROM import_base_revision WHERE id = $1`, rev).Scan(&document); err != nil {
+			t.Fatal(err)
+		}
+		digest := sha256.Sum256([]byte(document))
 		applied.unit.machines[0].importBase = rev
 		m := &applied.unit.machines[0]
 		for i := range m.reproduction {
-			m.reproduction[i].source = rev
+			m.reproduction[i].source, m.reproduction[i].digest = rev, digest
 		}
 		for i := range m.provenance {
 			if m.provenance[i].Source.Revision == parent {
-				m.provenance[i].Source.Revision = rev
+				m.provenance[i].Source.Revision, m.provenance[i].Source.Digest = rev, hex.EncodeToString(digest[:])
 			}
 		}
 		return rev
@@ -681,7 +709,7 @@ func TestReleaseOnAThinnedBaseIsNotFormOnly(t *testing.T) {
 			t.Fatal(err)
 		}
 		mustExec(t, tx, `INSERT INTO import_base_revision (id, machine, parent, document, embedded, machine_role, created_at, author)
-			SELECT $1, machine, id, document, embedded, machine_role, now(), author FROM import_base_revision WHERE id = $2`, rev, b.ibr)
+			SELECT $1, machine, id, document || E'\n', embedded, machine_role, now(), author FROM import_base_revision WHERE id = $2`, rev, b.ibr)
 		mustExec(t, tx, `INSERT INTO import_base_reference (revision, name, kind, version, encoding, generation)
 			SELECT $1, name, kind, version, encoding, generation FROM import_base_reference WHERE revision = $2`, rev, b.ibr)
 		if err := tx.Commit(); err != nil {

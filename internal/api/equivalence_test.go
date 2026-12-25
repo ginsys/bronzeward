@@ -40,8 +40,9 @@ func (b *buildEnv) readableBase(ibr string) {
 		FROM installation_state`, op, b.draft, claim, ibr, b.seed)
 }
 
-// republish publishes a further release of the machine, from a new draft holding what change adds.
-func (b *buildEnv) republish(k string, change func(), alter ...func(*releaseUnit)) string {
+// drafted builds a further release of the machine, from a new draft holding what change adds, and leaves it
+// uncommitted.
+func (b *buildEnv) drafted(k string, change func()) *refusal {
 	b.t.Helper()
 	b.draft = b.secondDraft(k)
 	op := id.New(id.Operation)
@@ -52,13 +53,19 @@ func (b *buildEnv) republish(k string, change func(), alter ...func(*releaseUnit
 	b.job = publishJob{op: op, draft: b.draft, cluster: b.cluster, draftRev: 1, gen: 1}
 	change()
 	u, ref := b.build()
-	if ref != nil {
+	b.unit = u
+	return ref
+}
+
+// republish publishes a further release of the machine, from a new draft holding what change adds.
+func (b *buildEnv) republish(k string, change func(), alter ...func(*releaseUnit)) string {
+	b.t.Helper()
+	if ref := b.drafted(k, change); ref != nil {
 		b.t.Fatal(ref, ref.extra)
 	}
 	for _, f := range alter {
-		f(&u)
+		f(&b.unit)
 	}
-	b.unit = u
 	rel, ref := b.commit()
 	if ref != nil {
 		b.t.Fatal(ref, ref.extra)
@@ -414,7 +421,7 @@ func TestEquivalenceCheck(t *testing.T) {
 			t.Fatal(err)
 		}
 		mustExec(t, tx, `INSERT INTO import_base_revision (id, machine, parent, document, embedded, machine_role, created_at, author)
-			SELECT $1, machine, id, document, embedded, machine_role, now(), author FROM import_base_revision WHERE id = $2`, thin, parent)
+			SELECT $1, machine, id, document || E'\n', embedded, machine_role, now(), author FROM import_base_revision WHERE id = $2`, thin, parent)
 		mustExec(t, tx, `INSERT INTO import_base_reference (revision, name, kind, version, encoding, generation)
 			SELECT $1, name, kind, version, encoding, generation FROM import_base_reference WHERE revision = $2`, thin, parent)
 		if err := tx.Commit(); err != nil {
