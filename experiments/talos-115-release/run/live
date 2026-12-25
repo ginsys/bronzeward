@@ -46,6 +46,8 @@ names=(bw-w252-t114 bw-w252-t115)
 subnet=10.57.0.0/24
 created='' created_ctl='' run_label=''
 pulled=()
+# Set by any step that did not do what it says; the run then ends non-zero.
+failed=0
 
 say() { printf '== %s\n' "$*"; }
 die() { printf 'run/live: %s\n' "$*" >&2; exit 1; }
@@ -53,15 +55,17 @@ die() { printf 'run/live: %s\n' "$*" >&2; exit 1; }
 home_hashes() {
 	local f
 	for f in "$HOME/.talos/config" "$HOME/.kube/config"; do
-		if [ -e "$f" ]; then sha256sum -- "$f"; else printf 'absent  %s\n' "$f"; fi
+		if [ -e "$f" ]; then sha256sum -- "$f" || return 1; else printf 'absent  %s\n' "$f"; fi
 	done
 }
 
-cluster_things() { # cluster_things <name>: every container, network and volume carrying the name
-	docker ps --all --quiet --filter "label=talos.cluster.name=$1"
-	docker ps --all --quiet --filter "name=^$1-"
-	docker network ls --quiet --filter "label=talos.cluster.name=$1"
-	docker network ls --quiet --filter "name=^$1\$"
+# cluster_things <name>: every container, network and volume carrying the name. Chained, so that a
+# docker call that fails is not read as "nothing there".
+cluster_things() {
+	docker ps --all --quiet --filter "label=talos.cluster.name=$1" &&
+		docker ps --all --quiet --filter "name=^$1-" &&
+		docker network ls --quiet --filter "label=talos.cluster.name=$1" &&
+		docker network ls --quiet --filter "name=^$1\$"
 }
 
 ctl_for() { printf '%s/talosctl-%s' "$tools" "$1"; }
@@ -102,7 +106,7 @@ finish() {
 	trap - EXIT INT TERM
 	destroy_created || rc=1
 	remove_pulled
-	home_hashes >"$work/home-after"
+	home_hashes >"$work/home-after" || rc=1
 	if cmp -s "$work/home-before" "$work/home-after"; then
 		say "operator talosconfig and kubeconfig unchanged (hashes or absence equal)"
 	else
@@ -176,7 +180,8 @@ dry_run() {
 	own_endpoint "$cluster" "$controlplane" || die "refusing to send through $controlplane: not a container of $cluster"
 	own_endpoint "$cluster" "$worker" || die "refusing to send to $worker: not a container of $cluster"
 	local rc=0 log=$work/$run_label/dry-$2.log
-	timeout 60 "$(ctl_for "$cluster_ctl")" --talosconfig "$tc" --endpoints "$controlplane" --nodes "$worker" \
+	# --foreground keeps it in this script's process group, so the outer bound's signal reaches it.
+	timeout --foreground 60 "$(ctl_for "$cluster_ctl")" --talosconfig "$tc" --endpoints "$controlplane" --nodes "$worker" \
 		apply-config --mode no-reboot --dry-run --file "$1" >"$log" 2>&1 || rc=$?
 	if [ "$rc" -eq 0 ]; then
 		say "dry-run $2 accepted (exit 0)"
@@ -184,6 +189,11 @@ dry_run() {
 		say "dry-run $2 refused (exit $rc): $(sed '/[Cc]onfig diff:/,$d' "$log" |
 			grep -i -E 'error|unknown|not registered|invalid|unsupported|not allowed|required' | head -n 4 |
 			sed -E 's/[A-Za-z0-9+\/=]{40,}/<long>/g' | tr '\n' ' ' | cut -c1-400 | sed 's/ *$//')"
+		# A timeout or a transport failure is not the node's verdict on the file.
+		grep --quiet --fixed-strings 'code = InvalidArgument' "$log" || {
+			say "dry-run $2 FAILED: no validation answer from the node"
+			failed=1
+		}
 	fi
 	return "$rc"
 }
@@ -214,7 +224,7 @@ compile() { # compile <build> <contract> <base file> <output name> <cases: 1|emp
 	mkdir "$work/$run_label/$4"
 	say "compile the node's configuration: build $1, contract $2"
 	probe "$1" compile "TALOS115_FILE=$3" "TALOS115_OUT=$work/$run_label/$4" "TALOS115_CONTRACT=$2" "TALOS115_CASES=$5" ||
-		say "compile $4 failed"
+		{ say "compile $4 failed"; failed=1; }
 }
 
 # Called with "||", which turns errexit off inside it: every step a later write depends on is
@@ -225,13 +235,13 @@ scenario() { # scenario <label> <cluster> <talosctl version> <image>
 	mkdir "$dir"
 	say "scenario $run_label: cluster $cluster, talosctl $cluster_ctl, image $img"
 	local existing
-	existing=$(cluster_things "$cluster")
+	existing=$(cluster_things "$cluster") || die "docker could not be read before the create of $cluster"
 	[ -z "$existing" ] || die "something named $cluster exists before its create"
 	image "$img"
 	tc=$work/talosconfig-$run_label
 	# Recorded before the create, which can fail part way: nothing of the name existed above.
 	created=$cluster created_ctl=$cluster_ctl
-	timeout 900 "$(ctl_for "$cluster_ctl")" cluster create docker --name "$cluster" --state "$work/state-$run_label" \
+	timeout --foreground 900 "$(ctl_for "$cluster_ctl")" cluster create docker --name "$cluster" --state "$work/state-$run_label" \
 		--image "$img" --kubernetes-version "$KUBERNETES_VERSION" --subnet "$subnet" --workers 1 \
 		--host-ip 127.0.0.1 --talosconfig-destination "$tc" >"$dir/create.log" 2>&1 || {
 		say "scenario $run_label: cluster create failed; last lines:"
@@ -280,7 +290,8 @@ scenario() { # scenario <label> <cluster> <talosctl version> <image>
 		for c in none label k8s-default; do
 			[ -f "$dir/a/mat-$c.yaml" ] && [ -f "$dir/b14/mat-$c.yaml" ] || continue
 			printf '%s: ' "$c"
-			probe b14 content "TALOS115_FILE=$dir/a/mat-$c.yaml" "TALOS115_OTHER=$dir/b14/mat-$c.yaml"
+			probe b14 content "TALOS115_FILE=$dir/a/mat-$c.yaml" "TALOS115_OTHER=$dir/b14/mat-$c.yaml" ||
+				{ say "CONTENT COMPARISON FAILED for $c"; failed=1; }
 		done
 		say "apply A's label compile: the Applied configuration from before a library move"
 		apply_checked a "$dir/a/mat-label.yaml" a-label || die "A's label configuration was not applied"
@@ -314,13 +325,17 @@ scenario() { # scenario <label> <cluster> <talosctl version> <image>
 		done
 	done
 	say "the node is unchanged by the dry runs"
-	expect "same=true" "$dir/before-cases.yaml" || say "THE NODE CHANGED during the dry runs"
+	expect "same=true" "$dir/before-cases.yaml" ||
+		{ say "THE NODE CHANGED during the dry runs, or could not be read"; failed=1; }
 
 	say "the signer, with this cluster's key"
 	probe b14 signer "TALOS115_ENDPOINT=$controlplane" "TALOS115_TALOSCONFIG=$tc" "TALOS115_FILE=$cp" ||
-		say "SIGNER STEP FAILED"
+		{ say "SIGNER STEP FAILED"; failed=1; }
 	destroy_created
 }
+
+# A scenario that fails ends the run non-zero, after the other scenarios ran.
+incomplete() { say "scenario $1 did not complete"; failed=1; }
 
 for s in "$@"; do
 	# Each cluster's containers, volumes, network and node image are gone before the next starts.
@@ -328,11 +343,13 @@ for s in "$@"; do
 	[ "$free" -ge 15360 ] || die "only $free MiB free on the work disk; scenario $s not started"
 	docker volume ls --quiet | sort >"$work/volumes-before-$s"
 	case $s in
-	l14) scenario l14 bw-w252-t114 v1.14.9 "$TALOS_IMAGE_v1_14_9" || say "scenario l14 did not complete" ;;
-	l15) scenario l15 bw-w252-t115 v1.15.0 "$TALOS_IMAGE_v1_15_0" || say "scenario l15 did not complete" ;;
+	l14) scenario l14 bw-w252-t114 v1.14.9 "$TALOS_IMAGE_v1_14_9" || incomplete l14 ;;
+	l15) scenario l15 bw-w252-t115 v1.15.0 "$TALOS_IMAGE_v1_15_0" || incomplete l15 ;;
 	*) die "unknown scenario $s" ;;
 	esac
 	destroy_created
 	remove_pulled
-	say "volumes present after $s and not before it: $(docker volume ls --quiet | sort | comm -13 "$work/volumes-before-$s" - | wc -l)"
+	docker volume ls --quiet | sort >"$work/volumes-after-$s"
+	say "volumes present after $s and not before it: $(comm -13 "$work/volumes-before-$s" "$work/volumes-after-$s" | wc -l)"
 done
+[ "$failed" -eq 0 ] || exit 1

@@ -24,12 +24,16 @@ b15) patches=(b-machinery-1150 talostest-and-ca contract-v115) ;;
 esac
 
 mkdir -- "$2"
-dir=$(cd -- "$2" && pwd)
+dir=$(cd -- "$2" && pwd -P)
+case $dir in *:*) echo "$0: a colon in $dir would break GIT_CEILING_DIRECTORIES" >&2; exit 2 ;; esac
 case $dir/ in "$root"/*) echo "$0: $dir is inside the checkout" >&2; exit 2 ;; esac
 
 git -C "$root" archive "$BASE" | tar -x -C "$dir"
 for p in "${patches[@]}"; do
-	(cd "$dir" && git apply --unidiff-zero "$here/patches/$p.patch")
+	# Git must not find an enclosing repository: inside one it skips a patch with "diff --git" headers
+	# and exits 0. The committed patches have none; one remade with git diff would.
+	(cd "$dir" && env -u GIT_DIR -u GIT_WORK_TREE GIT_CEILING_DIRECTORIES="${dir%/*}" \
+		git apply --unidiff-zero "$here/patches/$p.patch")
 done
 
 if [ ${#patches[@]} -gt 0 ]; then

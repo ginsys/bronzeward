@@ -24,10 +24,15 @@ rc=0
 echo "TestRendered exit $rc"
 (cd "$work/src-b14" && go test -count=1 -run '^TestRendered$' ./internal/compile -args -update) >"$work/rendered-update.log" 2>&1
 rc=0
-(cd "$work" && diff -r -u src-a/internal/compile/testdata/rendered src-b14/internal/compile/testdata/rendered) >"$work/rendered.diff" || rc=$?
+(cd "$work" && diff -r -u -N src-a/internal/compile/testdata/rendered src-b14/internal/compile/testdata/rendered) >"$work/rendered.diff" || rc=$?
 [ "$rc" -le 1 ] || exit "$rc"
 echo "rendered files: $(cd "$work/src-a/internal/compile/testdata/rendered" && find . -path '*/expected/*' -type f | wc -l), changed lines:"
-grep -E '^[-+][^-+]' "$work/rendered.diff" || echo "(none)"
+if [ "$rc" -eq 0 ]; then
+	echo "(none)"
+else
+	# Everything but context, hunk marks, command lines and the two file headers.
+	grep -v -E '^( |@@|diff |--- src-a/|\+\+\+ src-b14/)' "$work/rendered.diff"
+fi
 
 for b in a b14 b15; do
 	cp "$here/probe/compile_probe_test.go.in" "$work/src-$b/internal/compile/zz_talos115_probe_test.go"

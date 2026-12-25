@@ -20,6 +20,8 @@ mkdir -- "$2"
 work=$(cd -- "$2" && pwd)
 mode=$3
 umask 077
+# Set by any step that did not do what it says; the run then ends non-zero.
+failed=0
 export KUBECONFIG=$work/kubeconfig TALOSCONFIG=$work/talosconfig
 old=$tools/talosctl-v1.14.9 new=$tools/talosctl-v1.15.0
 for v in v1.14.9 v1.15.0; do
@@ -41,9 +43,28 @@ verdict() {
 	timeout 90 "$@" >"$work/$name.log" 2>&1 || rc=$?
 	if [ "$rc" -eq 0 ]; then
 		echo "$name accepted"
-	else
-		echo "$name refused (exit $rc): $(why "$work/$name.log")"
+		return
 	fi
+	echo "$name refused (exit $rc): $(why "$work/$name.log")"
+	# A timeout or a transport failure is not a verdict, and a refused base or control voids the run.
+	case $name in
+	base.* | control-*)
+		echo "$name FAILED: this one must be accepted"
+		failed=1
+		;;
+	*.node-*)
+		grep -q -F 'code = InvalidArgument' "$work/$name.log" || {
+			echo "$name FAILED: no validation answer from the node"
+			failed=1
+		}
+		;;
+	*)
+		[ "$rc" -eq 1 ] || {
+			echo "$name FAILED: talosctl did not answer"
+			failed=1
+		}
+		;;
+	esac
 }
 
 # every <base configuration> <function>: patch each input onto it and call the function.
@@ -57,6 +78,7 @@ every() {
 		if ! "$old" machineconfig patch "$1" --patch "@$input" --output "$work/$name.yaml" >"$work/$name.patch" 2>&1 &&
 			! "$new" machineconfig patch "$1" --patch "@$input" --output "$work/$name.yaml" >"$work/$name.patch" 2>&1; then
 			echo "$name patch-failed: $(why "$work/$name.patch")"
+			failed=1
 			continue
 		fi
 		"$2" "$name" "$work/$name.yaml"
@@ -77,24 +99,29 @@ offline)
 	;;
 live)
 	cluster=bw-w252-t114 subnet=10.57.0.0/24 img=$TALOS_IMAGE_v1_14_9
+	# Chained, so that a docker call that fails is not read as "nothing there".
 	things() {
-		docker ps --all --quiet --filter "name=^$cluster-"
-		docker network ls --quiet --filter "name=^$cluster\$"
+		docker ps --all --quiet --filter "name=^$cluster-" &&
+			docker network ls --quiet --filter "name=^$cluster\$"
 	}
 	hashes() {
 		local f
 		for f in "$HOME/.talos/config" "$HOME/.kube/config"; do
-			if [ -e "$f" ]; then sha256sum -- "$f"; else printf 'absent  %s\n' "$f"; fi
+			if [ -e "$f" ]; then sha256sum -- "$f" || return 1; else printf 'absent  %s\n' "$f"; fi
 		done
 	}
-	[ -z "$(things)" ] || { echo "something named $cluster exists; nothing was created" >&2; exit 1; }
+	left=$(things) || { echo "docker could not be read; nothing was created" >&2; exit 1; }
+	[ -z "$left" ] || { echo "something named $cluster exists; nothing was created" >&2; exit 1; }
 	hashes >"$work/home-before"
 	pulled=
 	finish() {
 		local rc=$?
 		trap - EXIT INT TERM
 		"$old" cluster destroy --name "$cluster" --state "$work/state" >"$work/destroy.log" 2>&1 || rc=1
-		[ -z "$(things)" ] || { echo "DESTROY INCOMPLETE for $cluster"; rc=1; }
+		if ! left=$(things) || [ -n "$left" ]; then
+			echo "DESTROY INCOMPLETE for $cluster"
+			rc=1
+		fi
 		[ -z "$pulled" ] || docker image rm "$img" >/dev/null || echo "image not removed: $img"
 		if hashes | cmp -s - "$work/home-before"; then
 			echo "operator talosconfig and kubeconfig unchanged"
@@ -122,11 +149,16 @@ live)
 	dry() { verdict "$1.node-v1.14.9" "${node_ctl[@]}" apply-config --mode no-reboot --dry-run --file "$2"; }
 	dry base "$work/node.yaml"
 	every "$work/node.yaml" dry
-	"${node_ctl[@]}" read /system/state/config.yaml | cmp -s - "$work/node.yaml" &&
-		echo "the node's configuration is unchanged by the dry runs" || echo "THE NODE CHANGED"
+	if "${node_ctl[@]}" read /system/state/config.yaml | cmp -s - "$work/node.yaml"; then
+		echo "the node's configuration is unchanged by the dry runs"
+	else
+		echo "THE NODE CHANGED, or could not be read"
+		exit 1
+	fi
 	;;
 *)
 	echo "unknown mode $mode" >&2
 	exit 2
 	;;
 esac
+[ "$failed" -eq 0 ] || exit 1

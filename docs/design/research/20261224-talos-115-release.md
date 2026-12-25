@@ -35,7 +35,10 @@ generated data, or the comparison rule:
 | B15 | v1.15.0 | B14 and `patches/contract-v115.patch` (a v1.15 contract entry, measurement only), with that minor's generated decode data |
 
 `run/build <a|b14|b15> <directory>` makes each one; `run/probe <directory>` runs the composition
-measurements and prints [`evidence/probe.txt`](../../../experiments/talos-115-release/evidence/probe.txt).
+measurements. Their output is in two files: the runs in
+[`evidence/probe.txt`](../../../experiments/talos-115-release/evidence/probe.txt), and the
+comparisons, the listings and the signer lines in
+[`evidence/probe-results.txt`](../../../experiments/talos-115-release/evidence/probe-results.txt).
 The probe fixes the clock and the random source, so a case's digests are the same in every run of
 one library; they differ between A and B14 where the output does (§3.2).
 
@@ -90,7 +93,7 @@ v1.14.
 ### 3.3 What v1.15 adds
 
 Read from the two libraries' decode data (`run/new-in-115.py`) and from their schemas and value
-names (`run/enums.py`); both listings are in `evidence/probe.txt`.
+names (`run/enums.py`); both listings are in `evidence/probe-results.txt`.
 
 - 17 new document kinds. No kind or key is removed.
 - New keys in existing kinds. The decode walk built one document for each of the 127 new kinds and
@@ -114,7 +117,7 @@ names (`run/enums.py`); both listings are in `evidence/probe.txt`.
 
 The v1.15 contract makes this authority ECDSA where v1.14 made it Ed25519. Build B14's signer takes
 a secrets bundle of either contract as a first key and signs a certificate that verifies against
-the authority (`signer` lines in `evidence/probe.txt`). §4 has the try at a node.
+the authority (`signer` lines in `evidence/probe-results.txt`). §4 has the try at a node.
 
 ### 3.5 The same document, judged by each library
 
@@ -347,9 +350,8 @@ it validates it ([`evidence/verdicts-offline.txt`](../../../experiments/talos-11
 Bronzeward loads a node's live configuration with that library (read from the code, not run), so
 after the move ingestion, the drift read and a first key taken from that configuration fail for a
 machine that holds one, although a v1.14.9 node accepts it. It is a refusal with an error and never a silent
-change, for inputs nobody writes on purpose. Such a machine cannot be repaired through Bronzeward
-either, because an apply needs a fresh read of its configuration; repair it before the move, or
-outside Bronzeward.
+change. Such a machine cannot be repaired through Bronzeward either, because an apply needs a fresh
+read of its configuration; repair it before the move, or outside Bronzeward.
 
 **(a), compositions that are refused.** For a v1.14 cluster, two layers that set one of the seven
 keys of §3.6 with different results are refused (§6.5).
