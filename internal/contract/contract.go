@@ -12,9 +12,11 @@ import (
 
 // Entry is one supported contract and the Kubernetes versions it runs: from Min, inclusive, to Max,
 // exclusive, compared on major, minor and patch (compatibility.KubernetesVersion.SupportedWith).
+// Default is the version judged and recorded where a configuration sets no kubelet image.
 type Entry struct {
 	Contract string
 	Min, Max [3]uint64
+	Default  [3]uint64
 }
 
 // List is a list of supported contracts.
@@ -27,6 +29,7 @@ var Supported = List{{
 	Contract: "v1.14",
 	Min:      [3]uint64{talos114.MinimumKubernetesVersion.Major, talos114.MinimumKubernetesVersion.Minor, talos114.MinimumKubernetesVersion.Patch},
 	Max:      [3]uint64{talos114.MaximumKubernetesVersion.Major, talos114.MaximumKubernetesVersion.Minor, talos114.MaximumKubernetesVersion.Patch},
+	Default:  [3]uint64{1, 37, 1},
 }}
 
 var (
@@ -78,6 +81,17 @@ func (l List) Window(contract string) (min, max [3]uint64, ok bool) {
 		}
 	}
 	return min, max, false
+}
+
+// Default is the Kubernetes version of a listed contract where a configuration sets no kubelet
+// image, whatever the library.
+func (l List) Default(contract string) ([3]uint64, bool) {
+	for _, e := range l {
+		if e.Contract == contract {
+			return e.Default, true
+		}
+	}
+	return [3]uint64{}, false
 }
 
 // within reports whether the entry is well formed and no newer than the library's minor.
