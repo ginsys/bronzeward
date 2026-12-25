@@ -87,6 +87,36 @@ func TestS1CompareAndSetKeepsEveryWrite(t *testing.T) {
 	want(t, r, "lost_updates", "0")
 }
 
+// The same race behind a write lock held longer than the report's fixed busy timeout, as one slow
+// writer holds it on a busy disk (#1650). Every writer must wait it out: none may come back busy.
+func TestS1CompareAndSetWaitsOutASlowWriter(t *testing.T) {
+	db := migrated(t)
+	if db.D != SQLite {
+		t.Skip("the busy timeout and SQLITE_BUSY are SQLite's")
+	}
+	ctx := context.Background()
+	if err := SeedFragment(ctx, db, "f1"); err != nil {
+		t.Fatal(err)
+	}
+	// The pool opens with an immediate BEGIN, so this transaction holds the write lock at once.
+	slow, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	released := make(chan error, 1)
+	time.AfterFunc((sqliteBusyTimeoutMS+1000)*time.Millisecond, func() { released <- slow.Rollback() })
+	st, err := RaceRevisions(ctx, db, RaceOptions{Fragment: "f1", Writers: 6, Rounds: 10, Actor: "t"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-released; err != nil {
+		t.Fatal(err)
+	}
+	if st.Wins != 10 || st.Conflicts != 50 {
+		t.Fatalf("wins %d conflicts %d busy %d, want 10 and 50", st.Wins, st.Conflicts, st.Busy)
+	}
+}
+
 // The control: without the revision predicate every writer "wins" and all but one write is lost.
 // The reader must see it. A writer that waits past the busy timeout for the write lock is retried
 // (RetryBusy): it would otherwise count as neither a win nor a conflict, the likely reason one
