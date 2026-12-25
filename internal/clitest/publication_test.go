@@ -21,7 +21,6 @@ import (
 
 	"github.com/siderolabs/crypto/x509"
 	coreconfig "github.com/siderolabs/talos/pkg/machinery/config"
-	talosconfig "github.com/siderolabs/talos/pkg/machinery/config"
 	"github.com/siderolabs/talos/pkg/machinery/config/encoder"
 	"github.com/siderolabs/talos/pkg/machinery/config/generate"
 	"github.com/siderolabs/talos/pkg/machinery/config/generate/secrets"
@@ -74,7 +73,7 @@ func (f *fixture) newStandInAs(t *testing.T, b *baotest.Bao, s seeded, id cluste
 	node.SetSMBIOSUUID(t, strings.ToUpper(id.uuid), true)
 	node.SetNodeID(t, id.nodeID)
 	node.SetClusterID(t, id.clusterID)
-	in, err := generate.NewInput("bwsynth", "https://cp.example.test:6443", "1.37.1", generate.WithInstallDisk("/dev/sda"), generate.WithVersionContract(talosconfig.TalosVersion1_14))
+	in, err := generate.NewInput("bwsynth", "https://cp.example.test:6443", "1.37.1", generate.WithInstallDisk("/dev/sda"), generate.WithVersionContract(coreconfig.TalosVersion1_14))
 	if err != nil {
 		t.Fatal(err)
 	}
