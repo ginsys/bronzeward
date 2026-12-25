@@ -344,9 +344,9 @@ when the reader closed it
 the idle limits say nothing about a stream that is silent. Through the second route a stream ended at 31 s, at
 that route's 30 s limit, with the import still paused
 ([output](evidence/20261224-kube-shape-rehearsal/third/stream-control.txt)). The token on that stream was the
-route's own, made as the route was applied, seconds before the stream opened, by the test provider, which gives
-such a token [five minutes](../../../fixtures/oidc/issuer/issuer.go); its expiry was not kept. Both streams were
-HTTP/1.1.
+route's own, made as [the route](evidence/20261224-kube-shape-rehearsal/third/route-control-object.yaml) was
+applied, seconds before the stream opened, by the test provider, which gives such a token
+[five minutes](../../../fixtures/oidc/issuer/issuer.go). Both streams were HTTP/1.1.
 
 ### The included OpenBao after removal
 

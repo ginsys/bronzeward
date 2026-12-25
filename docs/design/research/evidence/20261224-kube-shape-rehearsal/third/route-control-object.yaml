@@ -1,5 +1,6 @@
 # The second route, made to add what the installed one must not add. The token it put on every request
-# was synthetic, lived five minutes and is not kept.
+# was synthetic, lived five minutes and is not kept. It was made, and the route applied, by one command started
+# on 25 December at 08:19:44 UTC.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata: {name: rehearsal-control, namespace: bronzeward}
