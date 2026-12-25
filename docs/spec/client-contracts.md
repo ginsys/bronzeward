@@ -3302,7 +3302,8 @@ at first, and once opened it shows the text its Copy control copies, identifiers
 [ginsys/bronzeward#1675](https://github.com/ginsys/bronzeward/issues/1675)). A server sentence the page prints (a refusal's title and detail, an outcome's message) can hold an
 identifier: the web client replaces each Bronzeward identifier in it, by its shape, with the kind its prefix names
 ("a machine"), not with the object's name. It changes nothing else of the sentence; the
-match that decides a next step, and the fault report of the reference block, read the text as received. Two values an outside system
+match that decides a next step reads the text as received. The fault report of the reference block keeps those
+identifiers; its title and detail are made safe and cut as every server sentence is (§8.2). Two values an outside system
 gives stay, only where nothing else tells two things apart: the identity provider's subject of a person with no display
 name (A7), which an audit needs, and a few characters of a node's own identity for two machines that would otherwise
 read alike in one list or choice (A9). Neither is a Bronzeward identifier. The CLI still prints

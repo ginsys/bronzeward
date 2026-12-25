@@ -41,9 +41,9 @@ afterEach(async () => {
   box.remove();
 });
 
-const mount = () =>
+const mount = (reads: Reads = noReads) =>
   act(async () =>
-    root.render(h(StatusPage, null, h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: noReads }, h(Handover, { draft: "drf_1", cluster: "", machines: ["mch_a"], etag: () => '"1"', seeChange: () => undefined, written: () => {} })))))),
+    root.render(h(StatusPage, null, h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: reads }, h(Handover, { draft: "drf_1", cluster: "", machines: ["mch_a"], etag: () => '"1"', seeChange: () => undefined, written: () => {} })))))),
   );
 const press = async (says: (io: Io) => void) => {
   press_.says = says;
@@ -78,11 +78,31 @@ describe("the handover list and the page's status region", () => {
     expect(announced()).toEqual([`Draft: Stopped. ${NOT_PUBLISHED}`]);
   });
 
-  test("a pin note is announced with its line", async () => {
+  test("a pin note reaches the region as its own message, so the line is not said twice", async () => {
     await mount();
+    const added: string[] = [];
+    const watcher = new MutationObserver((records) => records.forEach((r) => r.addedNodes.forEach((n) => added.push(n.textContent ?? ""))));
+    watcher.observe(box.querySelector('[data-testid="page-status"]')!, { childList: true, subtree: true });
     await press((io) => io.say("draft", { state: "stopped", text: "The publication failed.", pin: { profile: "edge", revision: "frv_old", kind: "detached", fragment: "ntp" } }));
-    expect(announced()).toEqual(["Draft: Stopped. The publication failed. Profile edge, which this draft detaches, pins a revision of the fragment ntp that the cluster's view does not hold."]);
+    const said = ["Draft: Stopped. The publication failed.", "Profile edge, which this draft detaches, pins a revision of the fragment ntp that the cluster's view does not hold."];
+    expect(added).toEqual(said);
+    expect(announced()).toEqual(said);
+    watcher.disconnect();
     await press((io) => io.say("draft", { state: "done", text: "Already published." }));
     expect(announced()).toEqual(["Draft: Done. Already published."]);
+  });
+
+  // The announced name is the one the line shows, for a machine that was deleted and for one whose read gave nothing.
+  test.each([
+    ["a deleted machine", 404, "orchard (deleted)"],
+    ["a machine whose read failed", 500, "name unavailable"],
+  ])("the name of %s is announced as the line shows it", async (_, status, name) => {
+    const deletions = { items: [{ id: "cdl_a", cluster: "cl_a", name: "office", machines: [{ id: "mch_a", name: "orchard" }] }] };
+    const read = async (path: string) => (path.startsWith("/cluster-deletions") ? { kind: "ok", data: deletions } : { kind: "refused", status, problem: null });
+    await mount({ ...noReads, client: { read } } as unknown as Reads);
+    await press((io) => io.say("mch_a", { state: "done", text: "Already managed." }));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 30))));
+    expect(box.querySelector('[data-testid="handover-line"]')!.textContent).toContain(`${name}: Done.`);
+    expect(announced()).toEqual([`${name}: Done. Already managed.`]);
   });
 });

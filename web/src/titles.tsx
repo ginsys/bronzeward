@@ -132,14 +132,20 @@ export type Held = { body: S["MachineBody"] | null | undefined };
 // It is the one link throughout, so the answer changes its text and replaces no element: a person's focus on it stays
 // (ginsys/bronzeward#1121).
 export function MachineById({ id, none = "none", held }: { id: string | null | undefined; none?: string; held?: Held }): ReactNode {
+  const { asked, gone, text } = useMachineShown(id, held);
+  if (id == null) return none;
+  if (!asked) return <>{text}</>;
+  if (gone !== undefined) return <Gone g={gone} />;
+  return <Ref to={`/machines/${encodeURIComponent(id)}`}>{text}</Ref>;
+}
+// What `MachineById` reads, for a caller that announces a machine in the words the page shows.
+export function useMachineShown(id: string | null | undefined, held?: Held) {
   const asked = id != null && viewOf(id) === "machines";
   const m = useBody<S["MachineBody"]>(asked && held === undefined ? at("machines", id) : undefined);
   const body = held === undefined ? m : held.body;
   const gone = useGone(id, asked && body === null ? at("machines", id) : undefined);
-  if (id == null) return none;
-  if (!asked) return <>{NAME_UNAVAILABLE}</>;
-  if (gone !== undefined) return <Gone g={gone} />;
-  return <Ref to={`/machines/${encodeURIComponent(id)}`}>{body === undefined ? "a machine" : body === null ? NAME_UNAVAILABLE : machineText(body)}</Ref>;
+  const text = !asked ? NAME_UNAVAILABLE : gone !== undefined ? gone.text : body === undefined ? "a machine" : body === null ? NAME_UNAVAILABLE : machineText(body);
+  return { asked, gone, text };
 }
 
 // A title wants the body it is built on: held, as a list row holds it, or read by its identifier.
