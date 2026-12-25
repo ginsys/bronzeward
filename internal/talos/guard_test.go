@@ -32,6 +32,7 @@ const (
 	machineryClient = "github.com/siderolabs/talos/pkg/machinery/client"
 	machineryConfig = "github.com/siderolabs/talos/pkg/machinery/resources/config"
 	clientConfig    = "github.com/siderolabs/talos/pkg/machinery/client/config"
+	configLoader    = "github.com/siderolabs/talos/pkg/machinery/config/configloader"
 	cosiSafe        = "github.com/cosi-project/runtime/pkg/safe"
 	cosiState       = "github.com/cosi-project/runtime/pkg/state"
 	machineryHW     = "github.com/siderolabs/talos/pkg/machinery/resources/hardware"
@@ -151,7 +152,7 @@ var surface = []string{
 	"Identity.ClusterID", "Identity.NodeID", "Identity.SMBIOSUUID",
 	"ParseEndpoint",
 	"Reader", "Reader.Close", "Reader.Identity", "Reader.MachineConfig", "Reader.Version",
-	"Response", "Response.Accounts", "Response.Class", "Response.Code", "Response.Text", "ServerName", "TransportFailure",
+	"Response", "Response.Accounts", "Response.Class", "Response.Code", "Response.Document", "Response.Text", "ServerName", "TransportFailure",
 	"applier.ApplyNoReboot", "applier.Close",
 	"bound.Close", "bound.ctx", "bound.shut", "boundApplier.<embedded>", "boundApplier.ApplyNoReboot",
 	"boundReader.<embedded>", "boundReader.Identity", "boundReader.MachineConfig", "boundReader.Version",
@@ -196,10 +197,13 @@ var allowedSelectors = map[string][]string{
 	grpcRoot:        {"WithAuthority"},
 	machineryConfig: {"ActiveID", "MachineConfig"},
 	clientConfig:    {"Context", "FromBytes"},
-	cosiSafe:        {"StateGetByID"},
-	cosiState:       {"IsNotFoundError"},
-	machineryHW:     {"SystemInformation", "SystemInformationID"},
-	machineryCl:     {"Identity", "Info", "InfoID", "LocalIdentity"},
+	// The decoder alone, on bytes this package writes itself: refusal.go asks it which document
+	// kinds the build registers. It parses; nothing of it reaches a node.
+	configLoader: {"NewFromBytes", "WithNoValidation"},
+	cosiSafe:     {"StateGetByID"},
+	cosiState:    {"IsNotFoundError"},
+	machineryHW:  {"SystemInformation", "SystemInformationID"},
+	machineryCl:  {"Identity", "Info", "InfoID", "LocalIdentity"},
 }
 
 // clientMembers are the only members of the stored client (the `api` field) this package uses.

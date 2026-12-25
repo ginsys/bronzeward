@@ -110,7 +110,8 @@ export function Outcome({ o, cause: why }: { o: Operation; cause?: string | unde
         );
     }
     case "failed": return <Status testid="outcome">Failed{cause === undefined ? "" : `: ${cause}`}{n === 0 ? "" : ` (${count})`}.{refusal}</Status>;
-    case "rejected": return <Status testid="outcome">Rejected: the node refused every attempt as invalid{cause === undefined ? "" : ` (${cause})`}{n === 0 ? "" : `, ${count}`}.{refusal}</Status>;
+    // The server's cause says which document was refused; the fixed words stand in where none was read.
+    case "rejected": return <Status testid="outcome">Rejected: {cause ?? "the node refused every attempt as invalid"}{n === 0 ? "" : `, ${count}`}.{refusal}</Status>;
     case "cancelled": return <Status testid="outcome">Cancelled{why === undefined ? "" : `: ${why}`}.</Status>;
     case "succeeded": return <Status testid="outcome">Succeeded.</Status>;
     case "unresolved":

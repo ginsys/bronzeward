@@ -369,6 +369,101 @@ func TestLiveApplyLabelDocument(t *testing.T) {
 	}
 }
 
+// TestLiveApplyRefusedDocument sends the worker's configuration with one document more that the
+// node refuses, once for each of the two ways a node names a document: its validation and its
+// decoder. Each refusal is a rejection that names the kind, and leaves the configuration and its
+// resource version as they were. The control, an accepted apply of the configuration with
+// activationLabel, moves both through the same reads, so an unmoved read is not a read that cannot
+// move. A dry run shows which of the two ways the node answered; its words are never printed.
+func TestLiveApplyRefusedDocument(t *testing.T) {
+	tc, ep := liveTarget(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
+	defer cancel()
+	r, err := Dial(ctx, tc, ep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	version, err := r.Version(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := clientconfig.FromBytes(tc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dry, err := client.New(ctx, client.WithConfig(cfg), client.WithEndpoints(ep))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dry.Close()
+	read := func() (b []byte, resourceVersion string) {
+		c, err := r.MachineConfig(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c.Bytes(), c.ResourceVersion()
+	}
+	send := func(b []byte) Response {
+		sctx, scancel := context.WithTimeout(ctx, 30*time.Second)
+		defer scancel()
+		return liveSend(sctx, t, tc, ep, b)
+	}
+	original, before := read()
+	if !machineTypeWorker.Match(original) || before == "" {
+		t.Fatal("control: the endpoint must be a worker's, with a resource version")
+	}
+
+	for _, c := range []struct{ kind, says, document string }{
+		{"UserVolumeConfig", "error occurred:", "name: cache\nvolumeType: tmpfs\nprovisioning:\n  maxSize: 1GiB\n"},
+		{"ContainerConfig", "error decoding document", "name: web\nimage: docker.io/library/nginx:1.27\nrunAs:\n  uid: 3000000000\n"},
+	} {
+		refused := []byte(strings.TrimRight(string(original), "\n") + "\n---\napiVersion: v1alpha1\nkind: " + c.kind + "\n" + c.document)
+		_, derr := dry.ApplyConfiguration(ctx, &machine.ApplyConfigurationRequest{Data: refused, Mode: machine.ApplyConfigurationRequest_NO_REBOOT, DryRun: true})
+		if derr == nil || !strings.Contains(derr.Error(), c.says) {
+			t.Fatalf("%s: the dry run did not refuse with %q", c.kind, c.says)
+		}
+		got := send(refused)
+		t.Logf("Talos %s: a refused %s (%s) answered %+v", version, c.kind, c.says, got)
+		if got.Class != ClassRejected {
+			t.Logf("restoring the original configuration: %+v", send(original))
+		}
+		if got.Class != ClassRejected || got.Document != "the "+c.kind+" document" {
+			t.Fatalf("%s: %+v; want a rejection naming the kind", c.kind, got)
+		}
+		after, rv := read()
+		t.Logf("resource version %s then %s, digest %s then %s", before, rv, digest(original), digest(after))
+		if !bytes.Equal(original, after) || rv != before {
+			t.Fatalf("%s: the refusal changed the node", c.kind)
+		}
+	}
+
+	// The control.
+	_, at, n := kubeNodeConfigDocument(original)
+	if n != 1 {
+		t.Fatalf("control: the worker's configuration holds %d KubeNodeConfig documents; want exactly one", n)
+	}
+	labelled := []byte(string(original[:at]) + "labels:\n  " + activationLabel + ": \"yes\"\n" + string(original[at:]))
+	defer func() {
+		if got := send(original); got.Class != ClassAccepted {
+			t.Errorf("the original configuration was not restored: %+v", got)
+		}
+	}()
+	if got := send(labelled); got.Class != ClassAccepted {
+		t.Fatalf("control: %+v; want accepted", got)
+	}
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(time.Second) {
+		after, rv := read()
+		if !bytes.Equal(original, after) && rv != before {
+			t.Logf("control: an accepted apply moved the resource version %s to %s, digest %s to %s", before, rv, digest(original), digest(after))
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("control: an accepted apply showed no change in 30 seconds")
+		}
+	}
+}
+
 func TestLiveUnreachable(t *testing.T) {
 	tc, _ := liveTarget(t)
 	// 192.0.2.1 is TEST-NET-1 (RFC 5737): nothing answers there.

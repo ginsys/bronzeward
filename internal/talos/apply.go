@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net"
-	"regexp"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -29,8 +28,9 @@ type Class string
 const (
 	// ClassAccepted is a response from the node accepting the configuration in the requested mode.
 	ClassAccepted Class = "accepted"
-	// ClassRejected is InvalidArgument of the validation-error class, the one class E4 showed
-	// precedes any mutation (§5.1). Recognised positively; anything else is ClassInvalidArgument.
+	// ClassRejected is InvalidArgument refusing a named document, by the validation or by the
+	// decoder, both of which precede any mutation (§5.1). Recognised positively (refusedDocument);
+	// anything else is ClassInvalidArgument.
 	ClassRejected Class = "rejected"
 	// ClassInvalidArgument is any other InvalidArgument, such as the immediate-mode refusal. It
 	// accounts for its attempt and leaves the outcome to a completion observation (§5.1).
@@ -46,10 +46,10 @@ const (
 	ClassUnrecognised Class = "unrecognised"
 )
 
-// Response is what one apply learned. Text is one of this package's fixed notices, never a word the
-// node said: a Talos response or error can embed the configuration or its diff (E3 §5.4), and no
-// message template is positively recognised yet, so every node message is withheld (§3.5, and the
-// compilation contract's §8.3 rule for output that embeds the configuration).
+// Response is what one apply learned. Text is this package's own words, never the node's message: a
+// Talos response or error can embed the configuration or its diff (E3 §5.4), so every node message
+// is withheld (§3.5, and the compilation contract's §8.3 rule for output that embeds the
+// configuration). The one thing read from a message is the kind of a refused document.
 type Response struct {
 	Class Class
 	// Code is the gRPC code of the answer: OK for an acceptance and for an unrecognised answer
@@ -57,6 +57,9 @@ type Response struct {
 	// client saw (clientCodes).
 	Code codes.Code
 	Text string
+	// Document is set on a rejection alone: the words naming the refused document by its kind, one
+	// this build registers (refusedDocument).
+	Document string
 }
 
 // Accounts reports whether this response accounts for its attempt: only an acceptance or a code the
@@ -71,8 +74,7 @@ func (r Response) Accounts() bool {
 
 const (
 	noticeAccepted        = "the node accepted the configuration in no-reboot mode"
-	noticeRejected        = "the node refused the configuration as invalid; its message is withheld"
-	noticeInvalidArgument = "the node answered InvalidArgument outside the validation class; its message is withheld"
+	noticeInvalidArgument = "the node answered InvalidArgument that refuses no named document; its message is withheld"
 	noticeCode            = "the node answered with an error code; its message is withheld"
 	noticeTransport       = "no answer from the node; the request may or may not have been received"
 	noticeUnrecognised    = "the node's answer is not a recognisable acceptance; its content is withheld"
@@ -177,11 +179,6 @@ func (a *applier) ApplyNoReboot(ctx context.Context, configuration []byte, admit
 
 func (a *applier) Close() error { return a.api.Close() }
 
-// validationShape is the node's validation refusal as E4 recorded it (row 022), whitespace
-// collapsed: the multi-error naming the document type. Anything that does not begin so is not
-// recognised as validation, so it cannot make an operation `rejected`.
-var validationShape = regexp.MustCompile(`^\d+ errors? occurred: \* v1alpha1\.Config: `)
-
 // clientCodes are the codes the gRPC client itself produces, from something other than a status the
 // node sent: a connection or transport failure, a deadline, a cancellation, a response over its
 // receive limit (ResourceExhausted), one it could not decode (Internal), a malformed status from the
@@ -282,8 +279,9 @@ func statusResponse(err error, fromNode bool) Response {
 		return Response{Class: ClassTransport, Code: code, Text: noticeTransport}
 	case code == codes.InvalidArgument:
 		msg := strings.Join(strings.Fields(st.Message()), " ")
-		if validationShape.MatchString(msg) && !strings.Contains(msg, "immediate mode") {
-			return Response{Class: ClassRejected, Code: code, Text: noticeRejected}
+		if doc := refusedDocument(msg); doc != "" && !strings.Contains(msg, "immediate mode") {
+			return Response{Class: ClassRejected, Code: code, Document: doc,
+				Text: "the node refused " + doc + " of the configuration as invalid; its message is withheld"}
 		}
 		return Response{Class: ClassInvalidArgument, Code: code, Text: noticeInvalidArgument}
 	default:
