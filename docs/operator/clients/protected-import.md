@@ -208,9 +208,9 @@ one that becomes the applied configuration), the machine still selects the fragm
 appends to can appear twice in the next release. Bronzeward does not refuse that yet.
 
 To undo a split that you published and did not apply, use the command line, in one draft: run
-`bronzewardctl import-base thin <machine> --draft <draft> --keep-all`, stop selecting the fragments whose
-settings the applied configuration holds, then publish. Once a split is applied, this brings nothing back:
-the applied configuration is then the thinner one, and that split's fragments must stay selected.
+`bronzewardctl import-base thin <machine> --draft <draft> --keep-all`, take back what the split changed in
+the machine's fragments, then publish. Once a split is applied, this brings nothing back, so leave its
+fragments as they are.
 
 ## What this page does not establish
 
