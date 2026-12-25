@@ -269,7 +269,7 @@ func publishedSchema(dir string) ([]byte, error) {
 	}
 	cmd := exec.Command("go", "mod", "download", "-json", module)
 	cmd.Dir = work
-	cmd.Env = append(os.Environ(), "GOENV=off", "GOWORK=off", "GOFLAGS=", "GOTOOLCHAIN=local")
+	cmd.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=", "GOTOOLCHAIN=local")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
