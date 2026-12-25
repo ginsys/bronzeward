@@ -7,14 +7,13 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"slices"
 	"strings"
 
 	"github.com/ginsys/bronzeward/internal/compile"
 )
 
-// LibraryCheck counts what CheckLibrary found: the configurations judged, the refusals (one machine's,
-// or two machines' that clash), and the states or machines it could not judge.
+// LibraryCheck counts what CheckLibrary found: the configurations judged, those of them refused, and the
+// states or machines it could not judge.
 type LibraryCheck struct{ Checked, Refused, NotChecked int }
 
 // checkedState is one state of a cluster a publication could compile: the cluster as it stands
@@ -27,7 +26,7 @@ type checkedState struct {
 // CheckLibrary compiles, with this binary's Talos library, what the next publication of every cluster
 // would: the cluster as it stands, and after each open draft (persistence-api.md §11). It takes a
 // publication's own steps, its snapshot, its pinned reads and its compiler, and goes on where a
-// publication stops: a line of out names each configuration refused and each one it could not judge. It
+// publication stops, each machine on its own: a line of out names each configuration refused and each one it could not judge. It
 // writes nothing to the database or to a secret's path, reads no node, and no line holds a secret value. An
 // error is one that ends the check, the database's or ctx's.
 func CheckLibrary(ctx context.Context, db *sql.DB, pub *Publishers, out io.Writer, logf func(string, ...any)) (LibraryCheck, error) {
@@ -57,7 +56,7 @@ func CheckLibrary(ctx context.Context, db *sql.DB, pub *Publishers, out io.Write
 	if without > 0 {
 		fmt.Fprintf(out, "%d machine(s) have no applied configuration: only an open draft's import of one is checked\n", without)
 	}
-	fmt.Fprintln(out, "not covered: a machine changed outside Bronzeward since its import")
+	fmt.Fprintln(out, "not covered: a machine changed outside Bronzeward since its import, and what a machine runs until the newest release is applied")
 	_, err = fmt.Fprintf(out, "%d checked, %d refused, %d not checked\n", n.Checked, n.Refused, n.NotChecked)
 	return n, err
 }
@@ -114,8 +113,6 @@ func (a *API) checkState(ctx context.Context, st checkedState, version string, p
 	}
 	// A publication stops where one machine's secret or source cannot be read. Here each machine reads
 	// its own, so the others are still judged.
-	var kubernetes string
-	var claims []nodeClaim
 	for _, m := range s.machines {
 		at := at + ", machine " + m.machine
 		if m.name != "" {
@@ -141,32 +138,15 @@ func (a *API) checkState(ctx context.Context, st checkedState, version string, p
 			notChecked(at, nil, err)
 			continue
 		}
-		compiled, k, ref, err := a.compileMachine(m, one, sources)
-		var um unitMachine
-		if ref == nil && err == nil {
-			um, err = machineRecords(m, compiled, one, pins)
-		}
+		_, _, ref, err = a.compileMachine(m, one, sources)
 		if err != nil {
 			notChecked(at, nil, err)
 			continue
 		}
 		n.Checked++
-		switch {
-		case ref != nil:
+		if ref != nil {
 			refused(at, ref)
-			continue
-		case kubernetes == "":
-			kubernetes = k
-		case k != kubernetes:
-			refused(at, otherKubernetes(m))
 		}
-		if claim, ok := claimOf(um); ok {
-			claims = append(claims, claim)
-		}
-	}
-	for ref := hostnameClash(claims); ref != nil; ref = hostnameClash(claims) {
-		refused(at, ref)
-		claims = slices.DeleteFunc(claims, func(c nodeClaim) bool { return c.machine == ref.extra["machine"] })
 	}
 }
 

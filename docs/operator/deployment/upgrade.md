@@ -136,11 +136,13 @@ the command fails unless both later numbers are 0:
   previous release's servers, started again if you stopped them: publish and apply a corrected
   configuration, or correct or discard the draft. Then check again. After an update that skipped a
   release those servers no longer start: [restore the backup](#roll-back), repair there, and update again.
-- `not checked:` names what it could not judge and why: a secret that cannot be read, or a draft that
-  cannot be composed. Clear the cause, or discard the draft, and check again.
+- `not checked:` names what it could not judge and why: a secret that cannot be read, or a cluster or draft
+  that cannot be composed. Clear the cause, or discard the draft, and check again.
 
-Not covered: a machine changed outside Bronzeward since its import, a fragment no machine uses, and a draft
-whose inputs another publication has moved since.
+Apply the newest release to every machine first: the check judges what the next publication gives a
+machine, not what it still runs from an older one. Not covered either: a machine changed outside Bronzeward
+since its import, a fragment no machine uses, and what a publication refuses by comparing machines or
+because a draft's inputs moved.
 
 ## Roll back
 
