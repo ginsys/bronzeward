@@ -1,0 +1,2 @@
+github.com/siderolabs/talos/pkg/machinery v1.15.0 h1:G0wWIbjCZpC/LSpD2vuX+swNo9IVqcNFf0+SiifP0Fc=
+github.com/siderolabs/talos/pkg/machinery v1.15.0/go.mod h1:+apprdqeNugO3lqmi0mJvcxZ3ARCMe2un77VdVWrvmg=
