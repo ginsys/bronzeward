@@ -194,10 +194,23 @@ from your tick. Neither stores or logs a path; your shell may keep the command i
 A key that holds a secret reference stays in the base, and so does everything above it: the page shows
 no tick for it. The server also refuses a place inside a list, one a kept alias still uses, and a removal
 that leaves no document, and says so in words. Nothing is sent to the machine. The thinner copy takes
-effect when a release that carries it is applied. If another configuration becomes the applied one first,
-publishing the draft is refused; the draft page and `draft show` say so before you publish. Thin the
-applied configuration again, then publish
+effect when a release that carries it is applied. If another configuration becomes the applied one
+before you publish, publishing the draft is refused; the draft page and `draft show` say so before you
+publish. Thin the applied configuration again, then publish
 ([persistence and API](../../spec/persistence-api.md#322-thinning-an-import-base)).
+
+Once you publish it, later releases of the machine keep the thinner copy, applied or not. Until you
+apply one of them, a person approves the machine's plans: no standing rule does. If you thin again,
+name the earlier places too, because the new thinning replaces the earlier one.
+
+If you adopt or apply another configuration after the split, the split no longer counts, but the machine
+still selects the fragments. A list that both hold then appears twice in the next release. Stop selecting
+those fragments in the draft you publish, then split again.
+
+To undo a split that you published and did not apply, use the command line, in one draft: run
+`bronzewardctl import-base thin <machine> --draft <draft> --keep-all`, stop selecting the fragments for
+the machine, then publish. Once a split is applied, this brings nothing back: the applied configuration
+is then the thinner one.
 
 ## What this page does not establish
 

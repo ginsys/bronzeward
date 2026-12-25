@@ -1142,7 +1142,7 @@ paths:
       tags: [drafts]
       description: A warden replaces the draft's import base for a machine with a thinner one derived from the import base of the
         machine's Applied release, by removing whole documents or keys of mappings that hold no reference (persistence and API §3.2.2,
-        API revision 37). The paths are neither stored nor logged. The caller must be able to read that import base's document.
+        API revision 37). An empty list undoes a published split (API revision 52). The paths are neither stored nor logged. The caller must be able to read that import base's document.
       x-bronzeward-roles: [warden, admin]
       x-bronzeward-human-only: true
       x-bronzeward-if-match: true
@@ -4054,13 +4054,13 @@ components:
       additionalProperties: false
     ThinInput:
       description: The paths a warden removes from the import base of the machine's Applied release (persistence and API §3.2.2).
-        Each is a whole document, doc[n], or a key of a mapping, doc[n]/pointer, that holds no reference.
+        Each is a whole document, doc[n], or a key of a mapping, doc[n]/pointer, that holds no reference. An empty list removes
+        nothing, so the machine compiles on its whole applied import base again (API revision 52).
       type: object
       required: [remove]
       properties:
         remove:
           type: array
-          minItems: 1
           maxItems: 256
           items: {type: string}
       additionalProperties: false

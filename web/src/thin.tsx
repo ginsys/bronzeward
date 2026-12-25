@@ -21,7 +21,7 @@ type S = components["schemas"];
 type Draft = S["DraftBody"];
 const enc = encodeURIComponent;
 
-export const THIN_EFFECT = "Thinning writes a thinner copy of this configuration into the draft you choose, less the places you pick. Nothing is sent to the machine. The copy takes effect when a release that carries it is applied; if another configuration is applied to the machine first, publishing the draft is refused and you thin again.";
+export const THIN_EFFECT = "Thinning writes a thinner copy of this configuration into the draft you choose, less the places you pick. Nothing is sent to the machine. The copy takes effect when a release that carries it is applied; once you publish it, later releases of the machine keep it, applied or not. If another configuration is applied to the machine before you publish, publishing the draft is refused and you thin again.";
 export const THIN_REFERENCES = "A place that holds a secret reference stays: the secret stays in the base, so it shows no choice.";
 export const THIN_ONLY_APPLIED = "Only the imported configuration applied to a machine can be thinned.";
 export const THIN_NOTHING_APPLIED = "Nothing has been applied to this machine, so it has no applied configuration to thin.";

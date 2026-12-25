@@ -44,16 +44,19 @@ func (r *removals) Set(s string) error {
 
 // importBaseThin writes a thinner import base of a machine into a draft (PUT /drafts/{id}/import-bases/{machine}, warden, human
 // only; persistence-api.md §3.2.2): the imported configuration of the machine's Applied release, less the places --remove names,
-// each a whole document or a key of a mapping in compilation §2.2's syntax (doc[0]/machine/network). The paths are sent as given,
+// each a whole document or a key of a mapping in compilation §2.2's syntax (doc[0]/machine/network), or whole with --keep-all, which
+// undoes a published split. The paths are sent as given,
 // never read for a value, never stored or logged by this command, and printed only to the person who typed them.
 func (e *env) importBaseThin(args []string) error {
 	var draft, cluster string
 	var rm removals
+	var keepAll bool
 	var rf repeatFlags
 	pos, err := e.parse("import-base thin", args, 1, func(fs *flag.FlagSet) {
 		fs.StringVar(&cluster, "cluster", "", "")
 		fs.StringVar(&draft, "draft", "", "")
 		fs.Var(&rm, "remove", "")
+		fs.BoolVar(&keepAll, "keep-all", false, "")
 		rf.flags(fs)
 	})
 	if err != nil {
@@ -64,8 +67,10 @@ func (e *env) importBaseThin(args []string) error {
 		return usageError{errors.New("import-base thin needs --draft; nothing was sent")}
 	case pos[0] == "":
 		return usageError{errors.New("import-base thin needs a machine; nothing was sent")}
-	case len(rm) == 0 || slices.Contains(rm, ""):
-		return usageError{errors.New("import-base thin needs --remove <path> at least once, each path not empty; nothing was sent")}
+	case keepAll && len(rm) > 0:
+		return usageError{errors.New("import-base thin takes --keep-all or --remove, not both; nothing was sent")}
+	case !keepAll && (len(rm) == 0 || slices.Contains(rm, "")):
+		return usageError{errors.New("import-base thin needs --remove <path> at least once, each path not empty, or --keep-all; nothing was sent")}
 	case len(rm) > maxThinPaths:
 		return usageError{fmt.Errorf("import-base thin takes at most %d paths and %d were given; nothing was sent", maxThinPaths, len(rm))}
 	}
@@ -73,7 +78,7 @@ func (e *env) importBaseThin(args []string) error {
 	if err != nil {
 		return err
 	}
-	body, _ := json.Marshal(apitypes.ThinInput{Remove: rm})
+	body, _ := json.Marshal(apitypes.ThinInput{Remove: append([]string{}, rm...)}) // an empty list, never null
 	// The machine is named as it was typed: no identifier is added to what a person reads.
 	label := pos[0]
 	return e.writeNamed(pos[0], cluster, rp, nil, func(id string) *client.Write {
@@ -81,12 +86,16 @@ func (e *env) importBaseThin(args []string) error {
 			Body: body, Draft: draft, IfMatch: rf.ifMatch.v, Repeat: rp, HumanOnly: true,
 			Check: "draft show " + client.ShellWord(draft), Read: entryRead(draft, "", id)}
 	}, func(_ *client.Client, r *client.Response) ([]string, error) {
+		if keepAll {
+			return []string{sf("Draft %s holds the whole applied imported configuration of %s again (draft revision %s).", draft, label, client.DraftRevision(r.Header.Get("ETag"))),
+				"Before you publish, stop selecting the fragments that carry the settings you took out, in the same draft."}, nil
+		}
 		lines := []string{sf("Thinned the imported configuration of %s in draft %s (draft revision %s). Removed:", label, draft, client.DraftRevision(r.Header.Get("ETag")))}
 		for _, p := range rm {
 			lines = append(lines, "  "+client.ThinPlace(p))
 		}
-		return append(lines, "The thinned configuration takes effect when a release that carries it is applied to the machine. If another configuration is applied first, "+
-			"publishing this draft is refused and the thinning is written again."), nil
+		return append(lines, "The thinned configuration takes effect when a release that carries it is applied to the machine. Once you publish it, later releases of the "+
+			"machine keep it, applied or not. If another configuration is applied before you publish, publishing this draft is refused and the thinning is written again."), nil
 	})
 }
 

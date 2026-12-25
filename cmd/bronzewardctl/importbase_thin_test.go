@@ -136,6 +136,20 @@ func TestImportBaseThin(t *testing.T) {
 	}
 }
 
+// --keep-all sends an empty list, never null, and says what is left to do.
+func TestImportBaseThinKeepAll(t *testing.T) {
+	f := startThin(t, 52, thinned)
+	code, out, errOut := ruleRun(t, "", "import-base", "thin", "cp1", "--draft", "drf_BWSYNTH", "--if-match", `"3-BWSYNTH"`, "--keep-all")
+	if code != 0 {
+		t.Fatalf("%d\n%s\n%s", code, out, errOut)
+	}
+	holds(t, "the output", out, "Draft drf_BWSYNTH holds the whole applied imported configuration of cp1 again (draft revision 4).", "stop selecting the fragments")
+	want := `PUT /drafts/drf_BWSYNTH/import-bases/mch_1 if-match="3-BWSYNTH" body={"remove":[]}`
+	if got := f.sent(); len(got) != 1 || got[0] != want {
+		t.Errorf("sent %q, want %q", got, want)
+	}
+}
+
 // The count and the presence of the paths are checked before anything is sent: one to 256.
 func TestImportBaseThinUsage(t *testing.T) {
 	f := startThin(t, 44, thinned)
@@ -145,6 +159,7 @@ func TestImportBaseThinUsage(t *testing.T) {
 	}
 	for name, args := range map[string][]string{
 		"no path":       {"import-base", "thin", "cp1", "--draft", "drf_BWSYNTH"},
+		"both":          {"import-base", "thin", "cp1", "--draft", "drf_BWSYNTH", "--remove", "doc[1]", "--keep-all"},
 		"no draft":      {"import-base", "thin", "cp1", "--remove", "doc[1]"},
 		"an empty path": {"import-base", "thin", "cp1", "--draft", "drf_BWSYNTH", "--remove", ""},
 		"257 paths":     many,

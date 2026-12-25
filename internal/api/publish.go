@@ -244,23 +244,20 @@ func (a *API) commitRelease(ctx context.Context, tx *sql.Tx, j publishJob, u rel
 		return "", nil, err
 	}
 	// Every machine state of the cluster is locked, not only the covered ones, so the coverage
-	// (ruling R21') cannot change before COMMIT. Each machine's import base, the draft's entry or
-	// its Applied release's (§3.2), is read by the next statement: a locking read that waited
-	// re-checks the locked row alone, not rows joined to it.
+	// (ruling R21') cannot change before COMMIT. Each machine's import base in use (§3.2) is read
+	// by the next statement: a locking read that waited re-checks the locked row alone, not rows
+	// joined to it.
 	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM machine_state s JOIN machine m ON m.id = s.machine
 		WHERE m.cluster = $1 ORDER BY s.machine FOR UPDATE OF s`, j.cluster); err != nil {
 		return "", nil, err
 	}
 	bases := map[string]string{}
 	moved := map[string][2]string{} // a thinned entry's parent and the root now, where they differ (§3.2.2)
-	rows, err := tx.QueryContext(ctx, `SELECT s.machine, coalesce(e.import_base_revision, m.import_base_revision, ''),
-			coalesce(eb.parent, ''), coalesce(m.import_base_revision, '')
-		FROM machine_state s
-		JOIN machine c ON c.id = s.machine
-		LEFT JOIN draft_entry e ON e.draft = $2 AND e.machine = s.machine
-		LEFT JOIN import_base_revision eb ON eb.id = e.import_base_revision
-		LEFT JOIN release_machine m ON m.release = s.applied_release AND m.machine = s.machine
-		WHERE c.cluster = $1 ORDER BY s.machine`, j.cluster, j.draft)
+	rows, err := tx.QueryContext(ctx, `SELECT m.id, coalesce(`+importBaseInUse+`, ''),
+			coalesce(eb.parent, ''), coalesce(rb.id, '')
+		FROM machine_state st
+		JOIN machine m ON m.id = st.machine`+importBaseJoins+`
+		WHERE m.cluster = $2 ORDER BY m.id`, j.draft, j.cluster)
 	if err != nil {
 		return "", nil, err
 	}
@@ -540,7 +537,8 @@ func checkInputs(j publishJob, u releaseUnit, draftState string, draftRev int, h
 		conflicts = append(conflicts, map[string]any{"machine": m, "parent": moved[m][0], "root": rootOrAbsent(moved[m][1])})
 	}
 	for _, m := range machines {
-		if b := bases[m.machine]; b != m.importBase {
+		// A machine whose entry moved is named above: an undone split's entry reads as its own copy by then.
+		if b := bases[m.machine]; b != m.importBase && moved[m.machine] == [2]string{} {
 			actual := any(b)
 			if b == "" {
 				actual = "absent"

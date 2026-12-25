@@ -362,7 +362,7 @@ func TestContentEqualNotForAThinnedBase(t *testing.T) {
 			t.Fatal(err)
 		}
 		mustExec(t, tx, `INSERT INTO import_base_revision (id, machine, parent, document, embedded, machine_role, created_at, author)
-			SELECT $1, machine, id, document, embedded, machine_role, now(), author FROM import_base_revision WHERE id = $2`, rev, e.ibr)
+			SELECT $1, machine, id, document || E'\n', embedded, machine_role, now(), author FROM import_base_revision WHERE id = $2`, rev, e.ibr)
 		mustExec(t, tx, `INSERT INTO import_base_reference (revision, name, kind, version, encoding, generation)
 			SELECT $1, name, kind, version, encoding, generation FROM import_base_reference WHERE revision = $2`, rev, e.ibr)
 		if err := tx.Commit(); err != nil {
