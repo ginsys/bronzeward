@@ -3,6 +3,7 @@ package compile
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"os"
@@ -71,11 +72,22 @@ func measuredPairs(t *testing.T) []*measured {
 				kept[key] = append(kept[key], strings.Trim(word, `"`))
 			}
 		}
+		if _, again := m.kept[version]; again {
+			t.Fatalf("the evidence holds %s twice for %s", label, version)
+		}
 		m.kept[version] = kept
 	}
 	// Seven keys: the two of a container in four list forms, five sizes in twelve pairs.
 	if len(pairs) != 68 {
 		t.Fatalf("the evidence holds %d cases, want 68", len(pairs))
+	}
+	// A line that is missing would read as a version that keeps nothing.
+	for _, m := range pairs {
+		for _, version := range []string{"v1.14.9", "v1.15.0"} {
+			if _, ok := m.kept[version]; !ok {
+				t.Fatalf("the evidence holds no %s line for %s", version, m.name)
+			}
+		}
 	}
 	return pairs
 }
@@ -268,6 +280,42 @@ func TestCompileNamesTheLayersOfAMergeRefusal(t *testing.T) {
 	e = refusal(t, layers(t, swap("50%"), swap("2GiB"), swap("80%")), RuleMerge)
 	if !strings.Contains(e.Message, "SwapVolumeConfig swap at ") || !strings.Contains(e.Message, "is set by layer-a, layer-b, layer-c:") {
 		t.Errorf("message %q", e.Message)
+	}
+}
+
+// A layer that sets a key in two of its documents is named once.
+func TestCompileNamesALayerOfAMergeRefusalOnce(t *testing.T) {
+	newerLibrary(t, "v1.15.0")
+	twice := webArgs + "---\n" + webArgs
+	for _, c := range []struct {
+		fragments []string
+		want      string
+	}{
+		{[]string{webOther, twice}, " is set more than once by layer-b: set it once"},
+		{[]string{webArgs, twice}, " is set by layer-a, layer-b: set it in one layer"},
+	} {
+		e := refusal(t, layers(t, c.fragments...), RuleMerge)
+		if !strings.HasSuffix(e.Message, c.want) {
+			t.Errorf("message %q, want it to end %q", e.Message, c.want)
+		}
+	}
+}
+
+// A layer's documents hold together only as a whole: here its first configures a link that is
+// still the peer of a veth pair, and its second renames that peer.
+func TestCompileMergesALayerThatHoldsTogetherOnlyWhole(t *testing.T) {
+	const (
+		veth = "apiVersion: v1alpha1\nkind: VethConfig\nname: veth0\npeer:\n  name: %s\n"
+		link = "apiVersion: v1alpha1\nkind: LinkConfig\nname: veth-a\nmtu: 1400\n"
+	)
+	in := layers(t, fmt.Sprintf(veth, "veth-a"), link+"---\n"+fmt.Sprintf(veth, "veth-b"))
+	newerLibrary(t, "v1.14.9")
+	if _, err := Compile(in); err != nil {
+		t.Fatalf("control, the library of the contract's own minor: %v", err)
+	}
+	newerLibrary(t, "v1.15.0")
+	if _, err := Compile(in); err != nil {
+		t.Errorf("no merged key is set: %v", err)
 	}
 }
 

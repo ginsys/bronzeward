@@ -12,6 +12,7 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/config/config"
 	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
 	"github.com/siderolabs/talos/pkg/machinery/config/configpatcher"
+	configcontainer "github.com/siderolabs/talos/pkg/machinery/config/container"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/block"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/container"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/storage"
@@ -114,9 +115,20 @@ func (p oneDocument) Bytes() ([]byte, error) {
 	return nil, errors.New("compile: one document of a patch is not encoded")
 }
 
+// documentID tells two documents apart as the library's strategic merge does.
+func documentID(d config.Document) string {
+	id := d.APIVersion() + "/" + d.Kind()
+	if n, ok := d.(config.NamedDocument); ok {
+		id += "/" + n.Name()
+	}
+	return id
+}
+
 // conflicts lists, in the composed stream's order, the keys real's layers set with another result
 // for the node than for the library. It merges document by document, with the library's own
-// function, so that what a layer deletes no later layer merges with.
+// function, so that what a layer deletes no later layer merges with. Each document is merged only
+// with the earlier ones of its identity: halfway through a layer the documents together need not
+// hold as one configuration.
 func conflicts(real []ingest.Resolved, composed []byte) ([]conflict, error) {
 	cfg, err := real[0].Input().Config()
 	if err != nil {
@@ -129,7 +141,9 @@ func conflicts(real []ingest.Resolved, composed []byte) ([]conflict, error) {
 			history[k] = append(history[k], s)
 		}
 	}
+	merging := map[string]config.Document{}
 	for _, d := range cfg.Documents() {
+		merging[documentID(d)] = d
 		record(0, d)
 	}
 	for i, r := range real[1:] {
@@ -142,18 +156,39 @@ func conflicts(real []ingest.Resolved, composed []byte) ([]conflict, error) {
 			return nil, fidelity()
 		}
 		for _, d := range merged.Documents() {
-			if cfg, err = configpatcher.StrategicMerge(cfg, oneDocument{d}); err != nil {
+			id := documentID(d)
+			var earlier []config.Document
+			if e, ok := merging[id]; ok {
+				earlier = []config.Document{e}
+			}
+			one, err := configcontainer.New(earlier...)
+			if err != nil {
 				return nil, fidelity()
+			}
+			merged, err := configpatcher.StrategicMerge(one, oneDocument{d})
+			if err != nil {
+				return nil, fidelity()
+			}
+			left := map[mergeKey]setting{}
+			delete(merging, id)
+			for _, kept := range merged.Documents() {
+				merging[id] = kept
+				maps.Copy(left, mergeSettings(kept))
 			}
 			if _, deletes := d.(configloader.Selector); !deletes {
 				record(i+1, d)
 				continue
 			}
-			left := map[mergeKey]setting{}
-			for _, kept := range cfg.Documents() {
-				maps.Copy(left, mergeSettings(kept))
+			var name string
+			if n, ok := d.(config.NamedDocument); ok {
+				name = n.Name()
 			}
-			maps.DeleteFunc(history, func(k mergeKey, _ []setting) bool { _, ok := left[k]; return !ok })
+			for _, key := range mergedKeys {
+				k := mergeKey{d.Kind(), name, key}
+				if _, still := left[k]; !still {
+					delete(history, k)
+				}
+			}
 		}
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(composed))
@@ -196,7 +231,9 @@ func mergeError(c string, found []conflict, sources []Source, red redactor) *Err
 		path := red.path(f.at.String())
 		e.Paths = append(e.Paths, path)
 		var layers []string
-		for _, i := range f.layers {
+		// A layer with two documents of one identity is in the history twice, and is named once.
+		each := slices.Compact(slices.Clone(f.layers))
+		for _, i := range each {
 			switch {
 			case i == 0:
 				layers = append(layers, "the import base")
@@ -206,8 +243,11 @@ func mergeError(c string, found []conflict, sources []Source, red redactor) *Err
 				layers = append(layers, name(sources[i].Name))
 			}
 		}
-		said = append(said, fmt.Sprintf("%s %s at %s is set by %s: set it in one layer",
-			f.kind, name(f.name), path, strings.Join(layers, ", ")))
+		how := "is set by %s: set it in one layer"
+		if len(each) == 1 {
+			how = "is set more than once by %s: set it once"
+		}
+		said = append(said, fmt.Sprintf("%s %s at %s "+how, f.kind, name(f.name), path, strings.Join(layers, ", ")))
 	}
 	e.say(fmt.Sprintf("a Talos %s node merges a key of this configuration differently", c), said, red)
 	return e
