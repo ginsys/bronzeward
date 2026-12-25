@@ -113,6 +113,10 @@ func TestProposalDraftCreationOutcomeUnknownOnTerminal(t *testing.T) {
 	}
 	holds(t, "the block", errOut, "outcome unknown", "draft list --cluster 'cl_labaaaaaaaaaaaaaaaaaaaaaaa'", "run bronzewardctl proposal accept again with the same choices",
 		"picks up the empty draft", "or offers the cluster's empty draft where there is one by then", "\n  bronzewardctl --context lab proposal accept")
+	// The line to run again holds the identifier: the name may be another cluster's by then.
+	if line := errOut[strings.LastIndex(errOut, "bronzewardctl --context lab proposal accept"):]; !strings.Contains(line, "cl_labaaaaaaaaaaaaaaaaaaaaaaa") || strings.Contains(line, "lab-a ") || strings.Contains(line, "'lab-a'") {
+		t.Errorf("the line to run again: %q", line)
+	}
 	if strings.Contains(errOut, "To repeat exactly") {
 		t.Errorf("the generic repeat line is still there:\n%s", errOut)
 	}
@@ -249,6 +253,16 @@ func TestProposalNewDraftRefusedAfterAnEpochChange(t *testing.T) {
 	f := startProposals(t)
 	f.drafts = usedDraft
 	f.listEpoch = "ep_BWSYNTH-2" // the list of drafts is read after the proposals, and answers in another epoch
+	code, _, errOut := onProposalPty(t, acceptArgs, "y\r")
+	if code == 0 || len(f.sent()) != 0 || !strings.Contains(errOut, "the epoch changed") {
+		t.Errorf("exit %d, sent %q, stderr %q; want a refusal and nothing sent", code, f.sent(), errOut)
+	}
+}
+
+// The cluster is looked up by name in one epoch and its proposals are read in another: nothing is written.
+func TestProposalAcceptByNameRefusedAfterAnEpochChange(t *testing.T) {
+	f := startProposals(t)
+	f.clustersEpoch = "ep_BWSYNTH-2"
 	code, _, errOut := onProposalPty(t, acceptArgs, "y\r")
 	if code == 0 || len(f.sent()) != 0 || !strings.Contains(errOut, "the epoch changed") {
 		t.Errorf("exit %d, sent %q, stderr %q; want a refusal and nothing sent", code, f.sent(), errOut)

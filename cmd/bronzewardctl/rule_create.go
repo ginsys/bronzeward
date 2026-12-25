@@ -277,7 +277,7 @@ func ruleRepeat(cmd *command, ch *ruleChoices, d *ruleDraft) {
 func ruleResolve(n *ruleNames, ch *ruleChoices, repeat bool) (*ruleDraft, error) {
 	d := &ruleDraft{cluster: ch.cluster}
 	if !repeat {
-		cl, err := clusterByRef(n.c, ch.cluster)
+		cl, _, err := clusterByRef(n.c, ch.cluster)
 		if err != nil {
 			return nil, err
 		}

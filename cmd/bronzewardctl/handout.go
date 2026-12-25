@@ -167,13 +167,13 @@ func (e *env) handout(k handoutKind, args []string) (err error) {
 	}
 	cluster := pos[0]
 	if rp == nil {
-		cl, err := clusterByRef(c, pos[0])
+		cl, at, err := clusterByRef(c, pos[0])
 		if err != nil {
 			return err
 		}
 		cluster = cl.Id
 		e.typed.place(cluster)
-		w.ReadsFrom(c)
+		w.ReadsAt(at.epoch, at.moves)
 	}
 	w.Path = "/clusters/" + url.PathEscape(cluster) + "/" + k.name + "s"
 	e.repeatLine(c, w)

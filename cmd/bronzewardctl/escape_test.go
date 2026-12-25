@@ -108,7 +108,7 @@ const notShown = "AccessVersionBody.Created AccessVersionBody.NotAfter AccessVer
 // status (the recovery members, the release observed) and plan show (the withheld-diff sentence).
 var markersShown = map[string][3]int{
 	"status": {5, 7, 4}, "version": {1, 1, 1}, "whoami": {5, 5, 5}, "context list": {3, 3, 3},
-	"cluster list": {6, 6, 6}, "cluster show cl_c1aaaaaaaaaaaaaaaaaaaaaaaa": {5, 5, 5},
+	"cluster list": {6, 6, 6}, "cluster show cl_caaaaaaaaaaaaaaaaaaaaaaaaa": {5, 5, 5},
 	"machine list": {8, 8, 8}, "machine show mch_1": {13, 13, 13}, "machine timeline mch_1": {3, 3, 3}, "machine observations mch_1": {6, 6, 6},
 	"fragment show f1": {6, 6, 6}, "fragment show frv_1": {8, 8, 8}, "fragment history f1": {5, 5, 5},
 	"profile show p1": {5, 5, 5}, "profile show prv_1": {5, 5, 5}, "profile history p1": {5, 5, 5},
@@ -116,10 +116,10 @@ var markersShown = map[string][3]int{
 	"draft list": {5, 5, 5}, "draft show d1": {9, 9, 9}, "release list": {7, 7, 7}, "release show r1": {16, 16, 16},
 	"plan list": {7, 7, 7}, "plan show pl1": {31, 29, 31}, "operation list": {10, 10, 10}, "operation show o1": {15, 15, 15}, "act list": {8, 8, 8},
 	"cluster add --name n --endpoint https://e --contract c --talos-cluster-id t":                               {5, 5, 5},
-	"machine add --cluster cl_c1aaaaaaaaaaaaaaaaaaaaaaaa --talos-node-id n --platform metal --talos-endpoint e": {5, 5, 5},
+	"machine add --cluster cl_caaaaaaaaaaaaaaaaaaaaaaaaa --talos-node-id n --platform metal --talos-endpoint e": {5, 5, 5},
 	"machine set-endpoint mch_1 --talos-endpoint e":                                                             {3, 3, 3},
 	"machine rename mch_1 --name n":                                                                             {3, 3, 3},
-	"draft create --cluster cl_c1aaaaaaaaaaaaaaaaaaaaaaaa --title t":                                            {2, 2, 2},
+	"draft create --cluster cl_caaaaaaaaaaaaaaaaaaaaaaaaa --title t":                                            {2, 2, 2},
 }
 
 var timeType = reflect.TypeFor[time.Time]()
@@ -262,7 +262,7 @@ func (f *filler) routes() []route {
 // commands are the commands that show a response, one per source of remote text.
 var commands = [][]string{
 	{"status"}, {"version"}, {"whoami"}, {"context", "list"},
-	{"cluster", "list"}, {"cluster", "show", "cl_c1aaaaaaaaaaaaaaaaaaaaaaaa"},
+	{"cluster", "list"}, {"cluster", "show", "cl_caaaaaaaaaaaaaaaaaaaaaaaaa"},
 	{"machine", "list"}, {"machine", "show", "mch_1"}, {"machine", "timeline", "mch_1"}, {"machine", "observations", "mch_1"},
 	{"fragment", "show", "f1"}, {"fragment", "show", "frv_1"}, {"fragment", "history", "f1"},
 	{"profile", "show", "p1"}, {"profile", "show", "prv_1"}, {"profile", "history", "p1"},
@@ -270,10 +270,10 @@ var commands = [][]string{
 	{"draft", "list"}, {"draft", "show", "d1"}, {"release", "list"}, {"release", "show", "r1"},
 	{"plan", "list"}, {"plan", "show", "pl1"}, {"operation", "list"}, {"operation", "show", "o1"}, {"act", "list"},
 	{"cluster", "add", "--name", "n", "--endpoint", "https://e", "--contract", "c", "--talos-cluster-id", "t"},
-	{"machine", "add", "--cluster", "cl_c1aaaaaaaaaaaaaaaaaaaaaaaa", "--talos-node-id", "n", "--platform", "metal", "--talos-endpoint", "e"},
+	{"machine", "add", "--cluster", "cl_caaaaaaaaaaaaaaaaaaaaaaaaa", "--talos-node-id", "n", "--platform", "metal", "--talos-endpoint", "e"},
 	{"machine", "set-endpoint", "mch_1", "--talos-endpoint", "e"},
 	{"machine", "rename", "mch_1", "--name", "n"},
-	{"draft", "create", "--cluster", "cl_c1aaaaaaaaaaaaaaaaaaaaaaaa", "--title", "t"},
+	{"draft", "create", "--cluster", "cl_caaaaaaaaaaaaaaaaaaaaaaaaa", "--title", "t"},
 }
 
 // sweep runs commands against a server that answers with f's routes, in the given -o format.

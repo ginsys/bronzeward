@@ -409,7 +409,7 @@ func (e *env) ruleList(args []string) error {
 	return e.session(func(c *client.Client, _ *client.Response, _ *apitypes.ServerBody) error {
 		q := url.Values{}
 		if cluster != "" {
-			cl, err := clusterByRef(c, cluster)
+			cl, _, err := clusterByRef(c, cluster)
 			if err != nil {
 				return ruleRefused(err, "list", nil)
 			}
