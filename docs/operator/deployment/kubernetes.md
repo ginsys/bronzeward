@@ -30,11 +30,12 @@ renders nothing and says so.
 
 ## Before you start
 
-The pod needs **Kubernetes 1.30 or later**: both its containers wait 10 seconds before they stop, with a
+In releases after `v0.1.0-alpha.1`, the pod needs **Kubernetes 1.30 or later**: both its containers wait
+10 seconds before they stop, with a
 [sleep hook](https://kubernetes.io/docs/concepts/containers/container-lifecycle-hooks/) that is on by default
-[from 1.30](https://kubernetes.io/docs/reference/command-line-tools-reference/feature-gates/). The install below
-also needs a version that your Flux supports: [Flux 2.8](https://fluxcd.io/blog/2026/02/flux-v2.8.0/) lists
-1.33 to 1.35.
+[from 1.30](https://kubernetes.io/docs/reference/command-line-tools-reference/feature-gates/).
+`v0.1.0-alpha.1`, which the example below installs, has no wait. The install below also needs a version that
+your Flux supports: [Flux 2.8](https://fluxcd.io/blog/2026/02/flux-v2.8.0/) lists 1.33 to 1.35.
 
 1. A namespace, here `bronzeward`. **The namespace is the trust boundary:** whoever can create pods or read
    Secrets in it can reach what Bronzeward can reach, and whoever writes the parameters administers it.
@@ -317,8 +318,9 @@ what else to know about it.
   `bronzewardctl recovery account <operation> <attempt> --start <observation> --end <observation>`, with
   `--explanation <text>` where the machine's resource version moved between the two;
   `bronzewardctl operation show <operation>` names the attempt. Once it is accounted for, Bronzeward may send the
-  apply again where the node still has the old configuration. A pod stopped in order waits for the answer first
-  ([Stopping a server](../recovery.md#stopping-a-server)).
+  apply again where the node still has the old configuration. A pod stopped in order waits for the answer
+  first. It can exit before the node answers where the server's `execution.maxTransportDeadline` is now lower
+  than the one the plan was made with ([Stopping a server](../recovery.md#stopping-a-server)).
 - Upgrade, stop, recovery and removal are described in the
   [specification](../../spec/kubernetes-deployment.md#7-operating-it). Its commands were not run as written; the
   [rehearsal record](../../design/research/20261224-kube-shape-rehearsal.md#the-commands) shows what ran for stop and
