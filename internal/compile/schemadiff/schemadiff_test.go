@@ -149,6 +149,10 @@ func TestTheRecordedDifference(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, e := range contract.Supported {
+		// A contract of the pinned module's own minor with no table has nothing newer to compare.
+		if _, tabled := compile.ValueTables[e.Contract]; !tabled && !contract.Newer(pinned, e.Contract) {
+			continue
+		}
 		b, err := os.ReadFile(filepath.Join("testdata", e.Contract+".txt"))
 		if err != nil {
 			t.Fatal(err)
