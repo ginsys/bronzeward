@@ -61,8 +61,8 @@ The [evidence files](evidence/20261224-kube-shape-rehearsal/) keep what came out
 The first runs' commands are not kept. On 25 December the parts above were run once more, on a new cluster, from
 the files in [`commands/`](evidence/20261224-kube-shape-rehearsal/commands/) and from the published `v0.1.0-alpha.1`, in this order. The controls, the
 token readings and [Sign-in against a provider as it ships](#sign-in-against-a-provider-as-it-ships) have no such
-files; neither do the console sign-in, the two records made before each loss, one older and one newer than the
-backup or the restore time, and the check of which survived, which the lab's scripts did.
+files; neither do the console sign-in, the records made before each loss and the check of which survived, which the
+lab's scripts did. Of these records, only the lists taken after the restores are kept for this run.
 
 | Part | Files, in order | What the pages already say |
 | :--- | :--- | :--- |
@@ -80,8 +80,9 @@ They expect, in one directory: the `.yaml` files of `commands/`, [`objects.yaml`
 `openbao`, `web` and `gateway`; the files `db-password`, `admin-password` and `s3-secret`, each from
 `openssl rand -hex 24`, and `seal-key`, from `openssl rand -hex 32`, all without the newline. In the environment:
 `VERSION`, `APP_HOST`, `CA` (the authority's file), `TOKEN_FILE`, `SUBJECT` (your `sub` at the provider), `S3_KEY`,
-and `BAO_ADDR` and `BAO_CACERT` for `bao`, with `BAO_TOKEN`, `VAULT_TOKEN`, `VAULT_ADDR` and `BRONZEWARD_CONTEXT`
-unset: `bao` then uses the token its logins store under your home. Install the client first, as
+and `BAO_ADDR` and `BAO_CACERT` for `bao`. Set no other `BRONZEWARD_*`, `BAO_*`, `VAULT_*` or `BW_*` variable but
+`BAO_TLS_SERVER_NAME`, where OpenBao's address is not the name in its certificate: the client, `bao` and `setup.sh`
+each read some, and `bao` then uses the token its logins store under your home. Install the client first, as
 [Verify a release](../../operator/clients/install.md#verify-a-release) says. `3a-signin.sh` names
 `--oidc-token-file`: on a machine with no credential store, a context without it started a new device sign-in at
 every command. They are what a lab ran, not a hardened procedure: both OpenBao logins have one password, and the
