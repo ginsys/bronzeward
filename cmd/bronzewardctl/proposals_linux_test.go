@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -256,6 +257,25 @@ func TestProposalNewDraftRefusedAfterAnEpochChange(t *testing.T) {
 	code, _, errOut := onProposalPty(t, acceptArgs, "y\r")
 	if code == 0 || len(f.sent()) != 0 || !strings.Contains(errOut, "the epoch changed") {
 		t.Errorf("exit %d, sent %q, stderr %q; want a refusal and nothing sent", code, f.sent(), errOut)
+	}
+}
+
+// show and accept read and write the cluster's identifier, whichever way it was given.
+func TestProposalClusterByNameAndIdentifier(t *testing.T) {
+	const cluster = "cl_labaaaaaaaaaaaaaaaaaaaaaaa"
+	for _, given := range []string{"lab-a", cluster} {
+		f := startProposals(t)
+		f.drafts = usedDraft
+		code, _, errOut := onProposalPty(t, []string{"proposal", "show", "shared-settings", "--cluster", given}, "")
+		if code != 0 || !slices.Contains(f.reads, "/clusters/"+cluster+"/proposals") {
+			t.Errorf("show %s: exit %d, read %q, stderr %q", given, code, f.reads, errOut)
+		}
+		args := slices.Clone(acceptArgs)
+		args[len(args)-1] = given
+		code, _, errOut = onProposalPty(t, args, "y\r")
+		if sent := f.sent(); code != 0 || len(sent) != 2 || !strings.Contains(sent[0], `body={"cluster":"`+cluster+`"`) {
+			t.Errorf("accept %s: exit %d, sent %q, stderr %q", given, code, sent, errOut)
+		}
 	}
 }
 
