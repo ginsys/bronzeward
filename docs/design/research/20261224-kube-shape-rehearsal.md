@@ -61,8 +61,8 @@ The [evidence files](evidence/20261224-kube-shape-rehearsal/) keep what came out
 The first runs' commands are not kept. On 25 December the parts above were run once more, on a new cluster, from
 the files in [`commands/`](evidence/20261224-kube-shape-rehearsal/commands/) and from the published `v0.1.0-alpha.1`, in this order. The controls, the
 token readings and [Sign-in against a provider as it ships](#sign-in-against-a-provider-as-it-ships) have no such
-files; neither do the console sign-in, the records added before and after a restore, and the check of which
-survived it, which the lab's scripts did.
+files; neither do the console sign-in, the two records made before each loss, one older and one newer than the
+backup or the restore time, and the check of which survived, which the lab's scripts did.
 
 | Part | Files, in order | What the pages already say |
 | :--- | :--- | :--- |
@@ -80,7 +80,8 @@ They expect, in one directory: the `.yaml` files of `commands/`, [`objects.yaml`
 `openbao`, `web` and `gateway`; the files `db-password`, `admin-password` and `s3-secret`, each from
 `openssl rand -hex 24`, and `seal-key`, from `openssl rand -hex 32`, all without the newline. In the environment:
 `VERSION`, `APP_HOST`, `CA` (the authority's file), `TOKEN_FILE`, `SUBJECT` (your `sub` at the provider), `S3_KEY`,
-and `BAO_ADDR` and `BAO_CACERT` for `bao`. Install the client first, as
+and `BAO_ADDR` and `BAO_CACERT` for `bao`, with `BAO_TOKEN`, `VAULT_TOKEN`, `VAULT_ADDR` and `BRONZEWARD_CONTEXT`
+unset: `bao` then uses the token its logins store under your home. Install the client first, as
 [Verify a release](../../operator/clients/install.md#verify-a-release) says. `3a-signin.sh` names
 `--oidc-token-file`: on a machine with no credential store, a context without it started a new device sign-in at
 every command. They are what a lab ran, not a hardened procedure: both OpenBao logins have one password, and the
@@ -89,11 +90,11 @@ recovery keys of `init` are thrown away.
 Run them in one `bash` shell with `set -euo pipefail`, as the lab did: later files use variables that earlier ones
 set, and without it a failed step does not stop the deletions after it. Before you reuse them:
 
-- `3b-loss.sh` and `3c-restore.sh` delete every claim in `db` and `openbao`. They wait for the pods to go and do
-  not check that the Deployment shows 0 replicas, which
+- `3b-loss.sh` deletes every claim in `db` and `openbao`, `3c-restore.sh` every claim in `db`. Both wait for the
+  pods to go and do not check that the Deployment shows 0 replicas, which
   [A confirmed stop](../../spec/kubernetes-deployment.md#a-confirmed-stop) asks for.
-- `3c-restore.sh` records the first `Backup` it finds. With more than one, name the one completed before the
-  restore time.
+- `3c-restore.sh` records the first `Backup` it finds, and ran with one. With more, the recovery entry may not
+  name the one CloudNativePG restored from.
 - `3a-signin.sh` makes its context current only where none is. Otherwise run `bronzewardctl context use lab`
   before its `login`.
 - The recovery parts need an `admin` by group, because a recovery entry ends the grant `3a-admin.sh` makes. The
@@ -293,7 +294,7 @@ back, until it was disarmed, which was after the takeover. The commands are in
 - A second change was held: the operation was `sending` with one attempt. Bronzeward was scaled to two pods, and
   the pod that was sending was force deleted some 20 s after the request. The lab saw no container of it left
   (the kept files show neither the deletion's time nor that check).
-- The other pod took over 33 s later: `sending` to `unresolved`, generation 2, reason `owner-lapsed`
+- The other pod took over, 55 s after the request: `sending` to `unresolved`, generation 2, reason `owner-lapsed`
   ([timeline](evidence/20261224-kube-shape-rehearsal/apply-with-a-deleted-pod/worker-timeline.txt)).
 - It did not complete by itself, because no answer had been recorded. After the transport deadline, 2 minutes here,
   an admin ran `recovery account` for the attempt with two observations, and the new owner completed the operation from a read of
@@ -304,7 +305,8 @@ back, until it was disarmed, which was after the takeover. The commands are in
   ([log](evidence/20261224-kube-shape-rehearsal/apply-with-a-deleted-pod/worker-apid-apply.txt)).
 - **Drift reads with two pods**, `execution.driftInterval: 1m`: each machine was read once a minute, all reads after
   the deletion by one of the two. The worker had no drift read while its operation was open (its reads then were
-  the recovery's), and the control plane's reads had one gap of 94 s across the deletion.
+  the recovery's and, at the end, the completion's), and the control plane's reads had one gap of 94 s across the
+  deletion.
 
 What the relay does not show: a held answer is not a slow or cut network, and not a paused or crashed node; the node
 had the whole request at once. A pod stopped gracefully during a send, which waits for the answer up to the deadline
