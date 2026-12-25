@@ -314,11 +314,12 @@ what else to know about it.
   deadline and then the settle floor after it (1 minute and 30 s by default, both configurable). Read
   [which two observations to use](../recovery.md#account-for-an-attempt-with-no-response), then run
   `bronzewardctl machine observations <machine>` and
-  `bronzewardctl recovery account <operation> <attempt> --start <observation> --end <observation>`;
+  `bronzewardctl recovery account <operation> <attempt> --start <observation> --end <observation>`, with
+  `--explanation <text>` where the machine's resource version moved between the two;
   `bronzewardctl operation show <operation>` names the attempt. Once it is accounted for, Bronzeward may send the
   apply again where the node still has the old configuration. A pod stopped in order waits for the answer first
   ([Stopping a server](../recovery.md#stopping-a-server)).
 - Upgrade, stop, recovery and removal are described in the
   [specification](../../spec/kubernetes-deployment.md#7-operating-it). Its commands were not run as written; the
-  [rehearsal record](../../design/research/20261224-kube-shape-rehearsal.md#the-commands) has commands that ran for
-  stop and recovery.
+  [rehearsal record](../../design/research/20261224-kube-shape-rehearsal.md#the-commands) shows what ran for stop and
+  recovery, as evidence.
