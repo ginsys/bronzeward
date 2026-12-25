@@ -59,15 +59,9 @@ func (a *API) buildRelease(ctx context.Context, j publishJob, c publishClients) 
 	if err := a.step("publish-pins"); err != nil { // the resolved values held
 		return releaseUnit{}, nil, err
 	}
-	sources := map[string]compile.Source{}
-	for rev, st := range s.sources {
-		text, err := ingest.Stored(st.document, st.declarations)
-		err = a.fault("stored-source", err)
-		if err != nil {
-			return releaseUnit{}, nil, fmt.Errorf("source %s: %w", rev, err)
-		}
-		sum := sha256.Sum256([]byte(st.document))
-		sources[rev] = compile.Source{Revision: rev, Digest: hex.EncodeToString(sum[:]), Text: text, Values: pins.values[rev], Name: st.name}
+	sources, err := a.compileSources(s, pins)
+	if err != nil {
+		return releaseUnit{}, nil, err
 	}
 
 	u := releaseUnit{unchanged: s.unchanged, statuses: pins.statuses}
@@ -75,22 +69,9 @@ func (a *API) buildRelease(ctx context.Context, j publishJob, c publishClients) 
 	var claims []nodeClaim
 	artifacts := make([]compile.Materialized, 0, len(s.machines))
 	for _, m := range s.machines {
-		mode, err := compile.ParseMode(m.mode)
-		err = a.fault("mode", err)
-		if err != nil {
-			return releaseUnit{}, nil, fmt.Errorf("machine %s: %w", m.machine, err)
-		}
-		in := compile.Input{Base: sources[m.importBase], Mode: mode, Name: m.name, Imported: s.sources[m.importBase].filled, Contract: s.contract}
-		for _, frv := range m.fragments {
-			in.Fragments = append(in.Fragments, sources[frv])
-		}
-		compiled, err := compile.Compile(in)
-		if ref, err := compileRefusal(m.machine, err); ref != nil || err != nil {
-			return releaseUnit{}, namingFragment(ref, m, s), err
-		}
-		k, err := compiled.KubernetesVersion(s.contract)
-		if ref, err := compileRefusal(m.machine, err); ref != nil || err != nil {
-			return releaseUnit{}, namingFragment(ref, m, s), err
+		compiled, k, ref, err := a.compileMachine(m, s, sources)
+		if ref != nil || err != nil {
+			return releaseUnit{}, ref, err
 		}
 		if kubernetes != "" && k != kubernetes {
 			return releaseUnit{}, refuse(http.StatusUnprocessableEntity, "validation-failed",
@@ -143,6 +124,42 @@ func (a *API) buildRelease(ctx context.Context, j publishJob, c publishClients) 
 		return releaseUnit{}, nil, err
 	}
 	return u, nil, nil
+}
+
+// compileSources is each composed source revision of s as the compiler takes it, with its pinned values.
+func (a *API) compileSources(s snapshot, pins pinned) (map[string]compile.Source, error) {
+	sources := map[string]compile.Source{}
+	for rev, st := range s.sources {
+		text, err := ingest.Stored(st.document, st.declarations)
+		err = a.fault("stored-source", err)
+		if err != nil {
+			return nil, fmt.Errorf("source %s: %w", rev, err)
+		}
+		sum := sha256.Sum256([]byte(st.document))
+		sources[rev] = compile.Source{Revision: rev, Digest: hex.EncodeToString(sum[:]), Text: text, Values: pins.values[rev], Name: st.name}
+	}
+	return sources, nil
+}
+
+// compileMachine compiles m in its platform mode and reads the Kubernetes version its output names. A
+// refusal names the machine, and the fragment where its input is one.
+func (a *API) compileMachine(m snapshotMachine, s snapshot, sources map[string]compile.Source) (compile.Compiled, string, *refusal, error) {
+	mode, err := compile.ParseMode(m.mode)
+	err = a.fault("mode", err)
+	if err != nil {
+		return compile.Compiled{}, "", nil, fmt.Errorf("machine %s: %w", m.machine, err)
+	}
+	in := compile.Input{Base: sources[m.importBase], Mode: mode, Name: m.name, Imported: s.sources[m.importBase].filled, Contract: s.contract}
+	for _, frv := range m.fragments {
+		in.Fragments = append(in.Fragments, sources[frv])
+	}
+	var kubernetes string
+	compiled, err := compile.Compile(in)
+	if err == nil {
+		kubernetes, err = compiled.KubernetesVersion(s.contract)
+	}
+	ref, err := compileRefusal(m.machine, err)
+	return compiled, kubernetes, namingFragment(ref, m, s), err
 }
 
 // machineRecords is m's artifact without its ciphertext: the configuration digest, the redacted

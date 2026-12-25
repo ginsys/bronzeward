@@ -90,8 +90,9 @@ go build -o bin/bronzeward ./cmd/bronzeward
 go build -o bin/oidc-fixture ./fixtures/oidc
 ```
 
-`bin/bronzeward` is the server and its operator commands: `serve`, `migrate`, `token`,
-`grant-admin`, `orphans` and `version`. Each but `version` takes `-config <file>`.
+`bin/bronzeward` is the server and its operator commands: `serve`, `migrate`,
+[`check-library`](deployment/upgrade.md#check-the-stored-configurations), `token`, `grant-admin`, `orphans`
+and `version`. Each but `version` takes `-config <file>`.
 
 ## Configure
 

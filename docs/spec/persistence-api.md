@@ -7139,6 +7139,29 @@ machine list and one saved fragment, not the other pages.
     its own deadline, so its send can outlast that bound and is then one the
     server did not record. The deployment's stop grace period exceeds that
     longest deadline by at least 30 seconds.
+11. **The library check.** A release can carry another Talos library, which may
+    refuse a configuration that the previous one accepted
+    ([compilation §10.1](compilation.md#101-selection-the-go-machinery-in-process)).
+    One refused machine then stops every publication of its cluster. The operator
+    command `bronzeward check-library -config <file>`, run from the new release after
+    its `migrate` and before its servers, names such configurations; no route
+    serves it, and no start of a server runs it.
+    1. For every cluster it compiles what the next publication would: the
+       cluster as it stands, each machine on the import base of its Applied
+       release, and the same after each open draft. It takes the publication's own snapshot, pinned
+       reads (§6, [compilation §6](compilation.md#6-resolution-order-and-composition))
+       and compiler, under the metadata and compiler identities, and holds the
+       plaintext in memory only.
+    2. It goes on where a publication stops, so one run names every refused
+       configuration, with cluster, draft, machine and the refusal a publication
+       would give. A state it cannot judge, because a secret cannot be read or no
+       publication could take the draft as it is, is `not checked`, with the cause.
+    3. It writes nothing to the database or to a secret's path, reads no node, and
+       prints no secret value. It succeeds only when nothing is refused and
+       nothing is left unchecked.
+    4. It does not cover a machine changed outside Bronzeward since its import, a
+       fragment that no covered machine composes, or a configuration only the
+       node refuses.
 
 Evidence required of the implementation. Until a second release exists, a
 test-only migration on top of the current schema stands for the next release.
