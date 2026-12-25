@@ -168,7 +168,8 @@ jobs:
     # simulated failure, reports. It is the only job here with a write permission.
     needs: [safari, safari-auth]
     if: always()
-    runs-on: ubuntu-latest
+    # Keep ad hoc dispatches from non-main refs off the shared ARC pool.
+    runs-on: ${{ github.ref == 'refs/heads/main' && 'autops-kube-ginsys' || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       contents: read

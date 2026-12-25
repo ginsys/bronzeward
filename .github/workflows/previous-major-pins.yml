@@ -18,7 +18,8 @@ permissions:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    # Keep ad hoc dispatches from non-main refs off the shared ARC pool.
+    runs-on: ${{ github.ref == 'refs/heads/main' && 'autops-kube-ginsys' || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
       contents: read
