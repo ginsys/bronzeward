@@ -274,7 +274,7 @@ describe("the cluster page's administrator talosconfig", () => {
     expect(byTestid("handout-answer")[0]).toContain("Bronzeward-Epoch");
     answer = () => refusal(409, "conflict", { instance: "urn:bronzeward:request:req_planted" }, { "Idempotent-Replayed": "true" });
     await press("Download talosconfig");
-    // The identifier itself is copied, never drawn (problems.tsx RequestRef).
+    // The identifier itself is in the reference block's text alone (problems.tsx RequestRef).
     expect(byTestid("request-ref").length).toBe(1);
   });
 

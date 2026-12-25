@@ -92,8 +92,10 @@ export const NO_ACTS = "Nothing recorded yet.";
 export const NO_OPERATIONS = "Nothing has run yet.";
 export const THING_NOT_NAMED = "a thing not named";
 export const FIELD_NOT_NAMED = "A field not named";
-// Said beside the Copy control of a fault report on a page that prints no identifier, where the browser will not copy.
-export const COPY_BY_HAND_QUIET = "Copy did not work here, and this page does not print the report.";
+// Said beside the Copy control of a fault report where the browser will not copy: the report is drawn under it (ginsys/bronzeward#1675).
+export const COPY_BY_HAND_REPORT = "Copy did not work here. Select the text below and copy it.";
+/** The name of the region that holds a fault report's text. */
+export const REPORT_TEXT = "Report text";
 export const PERSON_NOT_NAMED = "a person or service not named";
 // What each act the server records says, in the past tense, read against what the server records (internal/api). An act is written when the
 // route's transaction commits: a route that answers 202 only queues its work, which may fail later (publish, import start, continue, takeover,

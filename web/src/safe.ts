@@ -8,6 +8,9 @@ const UNSAFE = "\\p{Cc}\\p{Cf}";
 // The rule of an operation's cause: those characters and a long text stay out of the page.
 export const SAFE = new RegExp(`^[^${UNSAFE}]{1,300}$`, "u");
 
+// A text of several lines, drawn as it is: each unsafe character but a line break and a tab reads U+FFFD in its place.
+export const safeLines = (s: string): string => s.replace(new RegExp(`(?![\\n\\t])[${UNSAFE}]`, "gu"), "\ufffd");
+
 // A sentence the server wrote (a refusal's title or detail), shown whole where it is safe: each unsafe character
 // reads U+FFFD in its place, and a text over 1000 code points is cut and says so (A8 rule 6). A sentence is the
 // thing a person must read, so it is never replaced by "(not shown)". For display only: a match on the text reads the raw one.

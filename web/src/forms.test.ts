@@ -28,6 +28,9 @@ async function unknownWrite(): Promise<[Writes, Write]> {
 
 afterEach(() => vi.unstubAllGlobals());
 
+// The markup without the reference block's text, the one place a report is printed (problems.tsx RequestRef).
+const outside = (markup: string) => markup.replace(/<pre [^>]*aria-label="Report text">[\s\S]*?<\/pre>/g, "");
+
 describe("a repeat that waits for the first request of its key", () => {
   test("says it is still ingesting and names no ingestion", () => {
     expect(stillIngesting()).toBe("Saving: the first request with this key is still ingesting; waiting for it.");
@@ -129,7 +132,8 @@ describe("the notice (B11)", () => {
     expect(await writes.submit(w)).toMatchObject({ kind: "refused", status: 403 });
     const shown = html(writes, h(WriteNotices, { go: () => {} }));
     expect(shown).toContain("Not saved. Your account is not allowed to do this. Ask someone who has the right role. Needs author. The server says: not allowed. Key");
-    expect(shown).not.toContain("req-1");
+    expect(shown).toContain("Request: req-1");
+    expect(outside(shown)).not.toContain("req-1");
     // A retained refusal is announced as an alert, as the form's own refusal was (ginsys/bronzeward#815).
     expect(shown).toContain('<p role="alert" data-testid="write-notice">');
   });
@@ -163,9 +167,10 @@ describe("the notice (B11)", () => {
     const fields = " This is in a state that does not allow the change. The server says: from an earlier recovery epoch.";
     const out = html(writes, h(WriteNotices, { go: () => {} }));
     expect(out).toContain(`${setAside(EARLIER_EPOCH)} ${CHECK_STATE}${fields} Key ${w.key}`);
-    // The earlier record's request and epoch are in the copied reference, not on the page.
-    expect(out).not.toContain("Earlier record");
-    expect(out).not.toContain("req_SYNTH0");
+    // The earlier record's request and epoch are in the reference block's text, not in the notice.
+    expect(out).toContain("Earlier record: request req_SYNTH0, epoch e0");
+    expect(outside(out)).not.toContain("Earlier record");
+    expect(outside(out)).not.toContain("req_SYNTH0");
     expect(out).not.toContain("Not saved");
     expect(html(writes, h(Result, { w, done: () => "" }))).toContain("See the notice at the top of the page");
   });
@@ -431,7 +436,8 @@ describe("the forms", () => {
     const failed = field({ kind: "unavailable", status: 503, problem });
     expect(failed).toContain("clusters not read");
     expect(failed).toContain("Not read. Something the server depends on is not available or not set up. Try again in a moment; if it keeps happening, ask an administrator. The server says: the store is not reachable.");
-    expect(failed).not.toContain("SYNTH-1");
+    expect(failed).toContain("Request: /requests/SYNTH-1");
+    expect(outside(failed)).not.toContain("SYNTH-1");
     const loading = field({ kind: "loading" });
     expect(loading).toContain("clusters not read");
     expect(loading).not.toContain("Not read");

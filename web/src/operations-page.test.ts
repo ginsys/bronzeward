@@ -46,6 +46,12 @@ const mount = async (view: ReactElement) => {
   await act(async () => void (await new Promise((r) => setTimeout(r, 80))));
 };
 const text = () => box.textContent ?? "";
+// The page's text without the reference block's, the one place a report is printed (problems.tsx RequestRef).
+const outsideReport = () => {
+  const rest = box.cloneNode(true) as HTMLElement;
+  rest.querySelectorAll('[data-testid="request-ref"] pre').forEach((e) => e.remove());
+  return rest.textContent ?? "";
+};
 const attributes = () => [...box.querySelectorAll("[title], [aria-label]")].flatMap((e) => [e.getAttribute("title") ?? "", e.getAttribute("aria-label") ?? ""]);
 const fields = () => Object.fromEntries([...box.querySelectorAll("dt")].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]));
 
@@ -129,17 +135,17 @@ describe("one operation's page", () => {
     expect(fields()["Note"]).toBe("(not shown)");
   });
 
-  test("a problem document stored as the error prints neither its report nor its document, and the report stays copyable", async () => {
+  test("a problem document stored as the error is printed in the closed reference block's text and nowhere else, and stays copyable", async () => {
     const problem = { type: "urn:bronzeward:problem:conflict", title: "Conflict", status: 409, detail: `the draft ${DRF} closed`, instance: "req_k2pq3rstuvwxyz234567abcdef" };
     answers[`/operations/${OP}`] = ok(operation({ state: "failed", result: null, error: problem }));
     await mount(h(OperationItem, { id: OP }));
     const ref = box.querySelector('[data-testid="request-ref"]')!;
     expect(ref).not.toBeNull();
-    expect(ref.querySelector("pre")).toBeNull();
+    expect(ref.hasAttribute("open")).toBe(false);
     expect(ref.querySelector("ul")).toBeNull();
     expect(ref.querySelector("button")?.textContent).toMatch(/copy/i);
-    expect(ref.textContent).not.toMatch(IDENTIFIER);
-    expect(text()).not.toMatch(IDENTIFIER);
+    expect(ref.querySelector("pre")!.textContent).toContain(`"detail": "the draft ${DRF} closed"`);
+    expect(outsideReport()).not.toMatch(IDENTIFIER);
   });
 
   test("a key that is an identifier, hostile or long is a field not named, and a list of fields is bounded", async () => {
@@ -194,7 +200,7 @@ describe("one operation's page", () => {
     expect(fields()["Note"]).toContain("is unavailable, and (a thing not named).");
   });
 
-  test("the quiet fault report copies the whole report and the stored document, and draws neither", async () => {
+  test("the fault report copies the whole report and the stored document, and draws what it copies in the block's text", async () => {
     const written: string[] = [];
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t: string) => void written.push(t) } });
     const problem = { type: "urn:bronzeward:problem:stale-input", title: "Stale input", status: 409, conflicts: [{ head: "frg_k2pq3rstuvwxyz234567abcdef", expected: 3, actual: 5 }] };
@@ -206,8 +212,8 @@ describe("one operation's page", () => {
     expect(written[0]).toContain("Code: stale-input");
     expect(written[0]).toContain('"conflicts"');
     expect(written[0]).toContain("frg_k2pq3rstuvwxyz234567abcdef");
-    expect(box.querySelector('[data-testid="request-ref"]')!.textContent).not.toContain("conflicts");
-    expect(text()).not.toMatch(IDENTIFIER);
+    expect(box.querySelector('[data-testid="request-ref"] pre')!.textContent).toBe(written[0]);
+    expect(outsideReport()).not.toMatch(IDENTIFIER);
   });
 
   test("one that is not read is headed by the kind alone, never an identifier", async () => {

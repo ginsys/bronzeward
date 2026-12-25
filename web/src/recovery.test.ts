@@ -22,6 +22,9 @@ const problem = (code: string, extra: Record<string, unknown> = {}): Problem => 
 const refused = (p: Problem): ReadResult<{ startMode?: string }> => ({ kind: "refused", status: p.status, problem: p });
 const scopes = (...states: string[]) => states.map((state, i) => ({ machine: `mch_${i}`, state }));
 
+// The markup without the reference block's text, the one place a report is printed (problems.tsx RequestRef).
+const outside = (markup: string) => markup.replace(/<pre [^>]*aria-label="Report text">[\s\S]*?<\/pre>/g, "");
+
 describe("client contracts §8.5 start mode", () => {
   test("GET /server's startMode, or the process's refusal, shows it; a scope's refusal does not", () => {
     expect(startModeOf({ kind: "ok", data: { startMode: "normal" } })).toBe("normal");
@@ -96,7 +99,8 @@ describe("the recovery banner", () => {
     // is where the entry is made, so the words carry no "wait for an administrator".
     const shown = html(h(PreEntry, { res: refused, onRead: () => {} }));
     expect(shown).toContain('<p data-testid="problem">Not read. The server refuses this until a recovery is finished. The server says: only the recovery entry.</p>');
-    expect(shown).not.toContain("req-pre");
+    expect(shown).toContain("Request: req-pre");
+    expect(outside(shown)).not.toContain("req-pre");
   });
 });
 
@@ -171,12 +175,13 @@ describe("the console's parts (#364)", () => {
       const normal = html(h(Entered));
       expect(normal).toContain(NORMAL_START.replaceAll("'", "&#x27;"));
       expect(normal).toContain("The server says: SYNTH detail.");
-      expect(normal).not.toContain("req_synth");
+      expect(normal).toContain("Request: req_synth");
+      expect(outside(normal)).not.toContain("req_synth");
       noteEntry({ refused: refused({ epoch: "ep_other" }) });
       const other = html(h(Entered));
       expect(other).toContain("An entry is already recorded on this server, under another request.");
-      expect(other).not.toContain("ep_other");
-      expect(other).not.toContain("req_synth");
+      expect(outside(other)).not.toContain("ep_other");
+      expect(outside(other)).not.toContain("req_synth");
       expect(other).not.toContain("started normally");
     } finally {
       noteEntry(undefined);

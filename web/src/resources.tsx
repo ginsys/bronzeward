@@ -689,7 +689,7 @@ const ATTEMPTS: readonly Col<S["AttemptBody"]>[] = [
 ];
 // An error that is a problem document (a publish or an import refusal, which carries a `type`), unlike an apply's error record
 // with its cause and attempts. Its words are in the outcome line; the document itself is a reference for a bug report,
-// closed, so the page's text holds no identifier it carries.
+// closed until opened, so its identifiers are on the page only for a person who asks for the report.
 const isProblem = (e: unknown): e is Record<string, unknown> => typeof e === "object" && e !== null && typeof (e as { type?: unknown }).type === "string";
 function ProblemRef({ e }: { e: Record<string, unknown> }) {
   const { problem, status } = storedProblem(e);

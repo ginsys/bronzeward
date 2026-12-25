@@ -29,6 +29,9 @@ const page = (n: ReactNode) =>
 const unused = { readWithEpoch: async () => { throw new Error("unused"); } } as never;
 const problem = (o: Record<string, unknown>) => ({ type: "urn:bronzeward:problem:validation-failed", title: "Validation failed", status: 422, ...o });
 
+// The markup without the reference block's text, the one place a report is printed (problems.tsx RequestRef).
+const outside = (markup: string) => markup.replace(/<pre [^>]*aria-label="Report text">[\s\S]*?<\/pre>/g, "");
+
 describe("the marks a request carries (§11.2, compilation §2.2)", () => {
   test("each nonempty line is one path, sent as typed with its whitespace", () => {
     expect(markLines("doc[0]/a\n\n doc[0]/b \n")).toEqual(["doc[0]/a", " doc[0]/b "]);
@@ -189,7 +192,8 @@ describe("a refused mark is named by rule and position, never a path (§11.3, PR
   test("the 422 answer to a send shows the position and no path", () => {
     const out = renderToStaticMarkup(h(Refused, { problem: problem({ position: 2, path: SENTINEL, detail: `doc[0]/${SENTINEL}`, instance: "req_1" }), status: 422, verb: "saved" }));
     expect(out).toContain("The mark at position 2 (the first is 0) is refused.");
-    expect(out).not.toContain("req_1");
+    expect(out).toContain("Request: req_1");
+    expect(outside(out)).not.toContain("req_1");
     expect(out).not.toContain("BWSYNTH");
     // The server's detail names the path, so it is in no sentence, no reference and no copy.
     expect(out).not.toContain("doc[0]");
