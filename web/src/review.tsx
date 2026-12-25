@@ -6,6 +6,7 @@
 
 import { type ReactNode, useState } from "react";
 import type { components } from "./api/v1";
+import { adoptedPending } from "./cluster-state.ts";
 import { Head, Id, type Load, Ref, Scroll, useItem, usePending, useReads, viewOf } from "./list.tsx";
 import { NO_KEEP, positionShown } from "./machine.tsx";
 import { NextStep, type Position } from "./nextstep.tsx";
@@ -157,7 +158,8 @@ function PlanButton({ release, machine, m }: { release: string; machine: string;
   const { go } = useReads();
   const op = planFor(release, m);
   if (op === undefined) return null;
-  return <p><Action label={op === "adopt" ? "Plan adopt" : "Plan apply"} needs={["publisher"]} scope={{ cluster: m.cluster }} onClick={() => go(planPath(release, machine, op))} /></p>;
+  // An apply for an adopted machine stays reachable and is not put forward (ginsys/bronzeward#1683).
+  return <p><Action label={op === "adopt" ? "Plan adopt" : "Plan apply"} variant={op === "apply-config" && adoptedPending(m) ? "secondary" : "primary"} needs={["publisher"]} scope={{ cluster: m.cluster }} onClick={() => go(planPath(release, machine, op))} /></p>;
 }
 
 // The page's next step. A position that was not read draws the failure and a way to read again, and no sentence, line or

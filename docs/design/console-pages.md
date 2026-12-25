@@ -249,11 +249,17 @@ machine page gets the same line for its machine.
 | 5. Released, not applied | "Read what each machine would receive, then apply. Nothing reaches a machine until a plan is approved." | **Apply to machines** |
 | 6. Up to date | "On all 10 machines the applied configuration matches the selected release's, and no change made on a machine is open. Nothing is left to do." | nothing |
 
-An adopted machine for which the server answers `pendingConvergence` true does not read as up to date. Its badge
-reads "Adopted", and the sentence under it follows the server's answer. Where `formOnly` is true: "Same settings; the
-first apply replaces the node's own text." Where it is false: "The selected release is not applied yet." and nothing
-about the settings. What the two answers mean is in
-[persistence and API §9.3](../spec/persistence-api.md).
+An adopted machine for which the server answers `pendingConvergence` true does not read as up to date, and, while
+Applied is still the adoption of its selected release, no page calls it not applied or draws Apply as the filled step
+([ginsys/bronzeward#1683](https://github.com/ginsys/bronzeward/issues/1683)). Its badge reads "Adopted", and the
+sentence under it follows the server's answer. Where `formOnly` is true: "Same settings; the first apply replaces the
+node's own text." Where it is false: "Nothing was sent. The release's configuration may differ from what was read from
+the machine." (false also where the comparison could not decide). What the two answers mean is in
+[persistence and API §9.3](../spec/persistence-api.md). On the draft and the release such a machine reads "adopted"
+with that sentence, the steps read **Approve** and **Applied** "not needed", and the next step is the cluster's page;
+beside applied machines both are counted ("1 applied, 9 adopted"). A machine whose release is not applied wins over
+both, as before. The apply page stays reachable by an outlined control and says that nothing was sent to the machines.
+Row 5 above is for a release published after the adoption, or over an applied machine.
 
 **When the strip is shown.** The strip is for a cluster's first time. It shows on the cluster page while the cluster has
 at most one release whose `sources` include a fragment, read from the releases the page reads anyway
@@ -281,7 +287,9 @@ the first line that holds gives its reading, so a running operation comes before
    another release, the machine reads "Nothing to apply": what is applied already matches what this release gives it.
    The same release identifier alone is not enough: after an adoption it can match while the release's configuration is
    not on the machine.
-6. Else the release is not applied yet, and no plan for it waits.
+6. **Adopted:** nothing is applied but the adoption of this release, and `machine.pendingConvergence` is true. It
+   reads "adopted" with the sentence above: nothing was sent, and no step waits for a person.
+7. Else the release is not applied yet, and no plan for it waits.
 
 A machine with no selected release (`machine.desired` null, something else applied) reads "without a selected release",
 after lines 1 to 4 (a running operation, a plan for this release, another release selected and an open change on the
@@ -291,7 +299,8 @@ machine's operation was not read;
 **Approve** is current while any machine waits for approval, has a release not applied yet or is not adopted yet; else
 **Applied** is current while any machine is applying, has an unknown outcome, is approved or has an open change; else,
 where at least one machine is without a selected release (the others applied, replaced or needing nothing), **Approve**
-shows as waiting for a selected release and **Applied** as later, with no step current.
+shows as waiting for a selected release and **Applied** as later, with no step current; else, where a machine reads
+adopted, **Approve** and **Applied** read "not needed", with no step current.
 
 The stage 3 sentence rests on the [compilation specification](../spec/compilation.md) ("The first composition input
 is the machine's import base"), which also says what a fragment may not override.
@@ -494,7 +503,8 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 - **Empty / one / ten:** "No open draft." / one row / ten rows.
 - **Wrong today:** published and open drafts in one list with an identifier column; releases carry no state. **[model]**
 - **Built (part B of row 2), and where it differs from the text above.** The next step of an open draft reads "Add an
-  entry", "Review and adopt" or "Publish it"; a published one reads "Became" and its release, once that is found. The
+  entry", "Review and adopt" or "Publish it" ("Review and adopt" only where an imported machine of the draft has nothing
+  applied, "Reading" while the machines are read); a published one reads "Became" and its release, once that is found. The
   draft list reads every release only while the Published drafts are shown. The release list is read a page at a time, and the positions read are those of
   the machines of the releases shown. Its state is the machines' readings in the order a person acts, "Replaced" once
   every machine's reading is "another release selected", or "Not read". **Apply** is offered where a machine reads not applied yet,
@@ -540,10 +550,17 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   ([configuration editing §5](../spec/configuration-editing.md),
   [client contracts §11.4](../spec/client-contracts.md)); the whole document is its difference. To anyone else the
   entry shows that it exists and who may read it.
-- **Holding imports not adopted:** the next step is **Adopt these machines** (warden on the draft's cluster), which also
-  publishes. While the draft is open and holds a library entry, publishing needs a publisher of the whole installation too,
+- **Holding imports not adopted:** where an imported machine of the draft has nothing applied
+  (`GET /machines`, `applied` null), the next step is **Adopt these machines** (warden on the draft's cluster), which also
+  publishes, and Adopt takes those machines only. While the draft is open and holds a library entry, publishing needs a publisher of the whole installation too,
   and the button is disabled with "Needs publisher" without it.
-- **Published:** "Published <date>". The bar says which release it became and "Nothing is left to do here". "What it
+- **Holding imports of adopted machines** (an accepted split): "Open, not published", **Publish this draft** filled, and
+  no Adopt ([ginsys/bronzeward#1683](https://github.com/ginsys/bronzeward/issues/1683)). While the machines are read the
+  bar says so and offers no step, and the Publish step draws neither panel; where they could not be read, Adopt stays
+  offered beside Publish with the reason.
+- **Published:** "Published <date>". The bar says which release it became and what is left: "Nothing is left to do here",
+  the cluster's page where its machines were adopted, or the release where a machine is not applied yet (Apply is
+  there). A sentence under the title says the draft is closed. "What it
   did": machines grouped by what happened and their state now, with the list one press away. No add, publish, adopt or
   discard. A machine of the draft that is still not adopted keeps Adopt, with the reason.
 - **Discarded:** "Discarded <date>. Nothing from it was published."
@@ -571,7 +588,7 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
     from a node. An imported file is read only by the author who made it and continued its review. Once a warden hides a
     copy, only a warden or an admin reads it, and a file only if its author is one too." The import's summary does not say
     whether it came from a node or a file, so the sentence is general and no entry claims more.
-  - **Adopt** is the one filled button of an open draft that holds an import (Publish is then outlined); a published
+  - **Adopt** is the one filled button of an open draft that holds an import of a machine with nothing applied (Publish is then outlined); a published
     draft keeps it only for a machine of its imports that records nothing applied, or whose position was not read, with the
     reason; the next step for a machine with nothing applied is to adopt it, never to apply (the server refuses an
     apply-config plan there), and a discarded draft offers no Adopt. Adopt and Publish write
@@ -631,7 +648,7 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   - `/drafts/{id}/publish` holds Adopt these machines, the pins, Publish this draft and, last, Discard this draft.
     They stay together because they write under one ETag of the draft and share one guard in one mount (above): a
     page for each would let the two flows start side by side. `/publications/new` opens it. A published draft whose
-    machines are all adopted has nothing left to do there and says so.
+    machines are all adopted has nothing to do there and draws the draft's own next step.
   - **Machines** comes from one read of `GET /drafts/{id}/impact` for an open draft: a fragment or profile entry names
     the machines of the cluster it reaches (ten names, then "and n more") or "no machine of this cluster"; an
     assignment or an import names its machine; an adoption says "not shown for an adoption": the read lists an
@@ -689,7 +706,10 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   selected", without saying which release is later; one that selects none, has another release applied and no open
   change reads "without a selected release". Where the next step is adoption, **Review and adopt**, off with its reason
   for a person who is no warden, links the release's draft only where that draft imported every unadopted machine, else
-  **Open the machine** links the first one's page; until the draft is read that step has no link.
+  **Open the machine** links the first one's page; until the draft is read that step has no link. Under the title the
+  page says that a release is the full configuration of each machine and that publishing sent nothing, and the line of
+  pages above the title names the draft. Where the machines are adopted the next step is **Open the cluster** and Apply
+  stays as an outlined header control.
 
 ![A release](console-pages/new-release-1280.webp)
 
@@ -698,7 +718,8 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 - **Apply:** unchanged flow (choose machines, Show apply, Apply). It names machines, shows each plan's difference or
   why there is none, and says the two things of section 4. After: "n applied, n waiting", with links.
 - **Machine's configuration:** sections of key and value with Text one press away (section 2.4); provenance names
-  fragments and revision numbers; next step Plan adopt or Plan apply as today.
+  fragments and revision numbers; next step Plan adopt or Plan apply as today, with Plan apply outlined for an adopted
+  machine.
 - **Built (row 8):** the sections and Text, each secret a badge, in the panel Rendered configuration
   ([1280 px](console-pages/built/config-review-1280.png), [1600 px](console-pages/built/config-review-1600.png)).
   Provenance names each source revision by what it belongs to and its number, read from the revision: "Fragment

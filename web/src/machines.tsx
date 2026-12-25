@@ -4,6 +4,7 @@
 // its identifier is the link's title (G8, client contracts A9).
 
 import type { components } from "./api/v1";
+import { adoptedPending } from "./cluster-state.ts";
 import { AddClusterAction, RecordMachineAction } from "./forms.tsx";
 import { MACHINE_NAME } from "./machine-name.ts";
 import { OnboardClusterAction } from "./onboard.tsx";
@@ -33,7 +34,8 @@ export function badges(m: Machine): string[] {
   const out: string[] = [];
   if (m.openDrift !== null) out.push(CHANGED_ON_THE_MACHINE);
   if (m.frozen) out.push("Frozen");
-  if (m.pendingConvergence) out.push(RELEASE_NOT_APPLIED_YET);
+  // An adopted machine's release is not one that waits to be applied, so it is outside that filter.
+  if (m.pendingConvergence) out.push(adoptedPending(m) ? "Adopted" : RELEASE_NOT_APPLIED_YET);
   if (m.formOnly) out.push(DIFFERS_IN_FORM_ONLY);
   if (m.desired === null && m.applied === null) out.push(NOT_MANAGED_YET);
   else if (m.openDrift === null && !m.pendingConvergence && m.applied !== null && m.observed?.release === m.applied.release) out.push(LAST_READ_MATCHED);

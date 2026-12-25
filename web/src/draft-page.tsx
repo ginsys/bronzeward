@@ -5,11 +5,12 @@
 import { useEffect, useRef, useState } from "react";
 import type { components } from "./api/v1";
 import { StateBadge, usePositionRound } from "./cluster-page.tsx";
-import { DISCARDED_LINE, draftBadge, groups, NO_RELEASE, READING_WORDS, readingWords, type ReleaseRead, RELEASE_NOT_READ, stateOf, type Standing, standingOf, type Step } from "./draft-state.ts";
-import { Ref, useReads, useSettled } from "./list.tsx";
+import { DISCARDED_LINE, draftBadge, groups, NO_RELEASE, READING_WORDS, readingWords, type ReleaseRead, RELEASE_NOT_READ, stateOf, type Standing, standingOf, type Step, type ToAdopt } from "./draft-state.ts";
+import { type Listed, Ref, useList, useReads, useSettled } from "./list.tsx";
 import { Status, when } from "./states.tsx";
 import { ClusterRef, useMachineText } from "./titles.tsx";
 import { releaseTitle } from "./titles.ts";
+import { CLOSED_DRAFT_LINE } from "./words.ts";
 
 type S = components["schemas"];
 type Draft = S["DraftBody"];
@@ -105,13 +106,25 @@ export function useStandings(releases: readonly S["ReleaseBody"][] | undefined, 
   };
 }
 
+// Every machine, for the drafts that hold an import: which of them nothing is applied on.
+export const useMachinesRead = () => useList<S["MachineBody"]>("/machines", "", true)[0];
+
+// The machines of `d`'s imports that are still to adopt. A machine the list does not hold is not taken as adopted.
+export function adoptionOf(d: Pick<Draft, "entries">, list: ReturnType<typeof useMachinesRead>): ToAdopt {
+  if (list.kind === "loading" || list.kind === "discarded") return { kind: "reading" };
+  if (list.kind !== "ok") return { kind: "unread" };
+  const applied = new Set((list.data as Listed<S["MachineBody"]>).items.filter((m) => m.applied !== null).map((m) => m.id));
+  return { kind: "read", machines: d.entries.flatMap((e) => (e.kind === "import-base" && "machine" in e && !applied.has(e.machine) ? [e.machine] : [])) };
+}
+
 // The state, the cluster and, as the state needs it, the discard sentence or the release.
-export function DraftLines({ d, release }: { d: Draft; release: ReleaseRead }) {
+export function DraftLines({ d, release, adoption }: { d: Draft; release: ReleaseRead; adoption: ToAdopt }) {
   const state = stateOf(d);
   return (
     <>
-      <p data-testid="draft-state"><StateBadge of={draftBadge(d)} /> <ClusterRef id={d.cluster} />.</p>
+      <p data-testid="draft-state"><StateBadge of={draftBadge(d, adoption)} /> <ClusterRef id={d.cluster} />.</p>
       {state === "discarded" && <p data-testid="discarded-line">{DISCARDED_LINE}</p>}
+      {state === "published" && release.kind === "found" && <p>{CLOSED_DRAFT_LINE}</p>}
       {state === "published" && release.kind === "found" && (
         <p data-testid="release-line">Release: <Ref to={`/releases/${enc(release.release.id)}`}>{releaseTitle(release.release, d) ?? `a release published ${when(release.release.publishedAt)}`}</Ref></p>
       )}
@@ -125,7 +138,7 @@ export function StepsStrip({ steps, links = {} }: { steps: readonly Step[]; link
   return (
     <ol className="path" aria-label="Steps of this draft" data-testid="draft-steps">
       {steps.map((s, i) => (
-        <li key={s.name} {...(s.mark === "current" && { "aria-current": "step" as const })} data-done={s.mark === "done"}>{s.mark === "done" ? "✓" : `${i + 1}.`} {links[s.name] === undefined ? s.name : <Ref to={links[s.name]!}>{s.name}</Ref>}{s.mark === "unread" && " (not read)"}{s.mark === "blocked" && " (waits for a selected release)"}</li>
+        <li key={s.name} {...(s.mark === "current" && { "aria-current": "step" as const })} data-done={s.mark === "done"}>{s.mark === "done" ? "✓" : `${i + 1}.`} {links[s.name] === undefined ? s.name : <Ref to={links[s.name]!}>{s.name}</Ref>}{s.mark === "unread" && " (not read)"}{s.mark === "blocked" && " (waits for a selected release)"}{s.mark === "unneeded" && " (not needed)"}</li>
       ))}
     </ol>
   );
@@ -137,6 +150,9 @@ function MachineName({ id }: { id: string }) {
   const text = useMachineText(id);
   return <Ref to={`/machines/${enc(id)}`}>{text ?? "a machine"}</Ref>;
 }
+
+// A machine's reading, and for an adopted one what its release is against what was read from it.
+export const standingWords = (s: Standing): string => (s.words === undefined ? READING_WORDS[s.reading] : `${READING_WORDS[s.reading]}. ${s.words}`);
 
 // What publishing did: the machines of the release grouped by where they stand, the list one press away.
 export function WhatItDid({ release, standings }: { release: ReleaseRead; standings: readonly Standing[] | undefined }) {
@@ -151,7 +167,7 @@ export function WhatItDid({ release, standings }: { release: ReleaseRead; standi
       <p data-testid="what-it-did">{standings.length === 1 ? "1 machine" : `${standings.length} machines`}: {groups(standings).map((g) => `${g.machines.length} ${readingWords(g.reading, g.machines.length)}`).join(", ")}.</p>
       <details>
         <summary>The machines</summary>
-        <ul>{standings.map((s) => <li key={s.machine}><MachineName id={s.machine} />: {READING_WORDS[s.reading]}</li>)}</ul>
+        <ul>{standings.map((s) => <li key={s.machine}><MachineName id={s.machine} />: {standingWords(s)}</li>)}</ul>
       </details>
     </>
   );

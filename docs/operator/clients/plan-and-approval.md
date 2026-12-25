@@ -385,7 +385,9 @@ ran is when it was committed, not when it finished: no read serves that.
 <!-- bw-web-steps: plan-and-approval-2 -->
 
 1. Tick the machines to change. None is chosen for you. Each line shows the machine's name, its
-   role and its profiles, and where it stands for this release: "Not applied yet.", "A plan is
+   role and its profiles, and where it stands for this release: "Not applied yet.", "Adopted." with
+   what the release is against what was read from the machine (nothing was sent; if every machine
+   reads so, the page says to apply only when you want this release on the machines), "A plan is
    ready. It is not approved.", "Approved. It waits for a warden to start the apply.", "Approved. It waits behind another
    machine's apply", "This plan waits for another machine's
    hostname.", "Applying:
@@ -415,7 +417,8 @@ machines of this cluster it reaches. It also names the other clusters still on a
 for information only: this page chooses, plans and approves nothing for them, because one apply is
 for one cluster. Each of those clusters reads the change in its own plan.
 
-**Adopting a draft's machines.** The Publish step of an open draft that holds a machine's import has a panel
+**Adopting a draft's machines.** The Publish step of an open draft that holds the import of a machine with no
+Applied configuration has a panel
 "Adopt these machines" with one button of the same name, on the draft's **Publish** step. The button is filled while the draft is open, because
 adopting comes before publishing a draft that holds an import, and outlined once the draft is published. The sentence above it reads: "Adopting
 records what each machine runs as its starting point. This adds an assignment that selects nothing
@@ -429,6 +432,10 @@ line says "Left as it is: this machine already has an applied configuration, so 
 their own steps." If the draft editor holds text you have not saved, the press sends nothing and
 says so. A second press after a closed page continues from the recorded state and repeats no step.
 The import journey that leads to it is in [import and adopt](protected-import.md).
+
+**After adopting.** The pages read "Adopted" and offer the cluster's page as the next step. Apply stays on the
+release page as an outlined button. A draft that only splits imports of adopted machines into shared parts is
+published with **Publish this draft**; it offers no Adopt. Its release reads "not applied yet" and offers Apply.
 
 **The plan list.** The page **Plans** lists plans with their state, machine, operation and release.
 

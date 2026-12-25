@@ -258,7 +258,11 @@ export const CONNECT_THIS_CLUSTER = "Connect this cluster";
 /** Under an imported configuration's text: why a worker's machine.ca.key is empty. */
 export const CA_KEY_WORKER_NOTE = "The configuration of a worker shows machine.ca.key as an empty value. Talos writes it empty for a worker: only a control-plane machine holds the CA key of the cluster, and that one is shown as a reference.";
 /** The empty lists of fragments and profiles say why they are empty and what adds one: the page's own New button (ginsys/bronzeward#1542). */
-export const noSources = (kind: "fragment" | "profile") => `No ${kind}s recorded yet. An import records one imported configuration for each machine, not ${kind}s. To add a ${kind}, press New ${kind} at the top of this page; it is listed here once the draft that collects it is published.`;
+export const noSources = (kind: "fragment" | "profile") => `No ${kind}s recorded yet. An import records one imported configuration for each machine, not ${kind}s. To add a ${kind}, press New ${kind} at the top of this page. A ${kind} in an open draft is listed here only once that draft is published.`;
+
+// What a published draft and a release each are, under their titles (ginsys/bronzeward#1683).
+export const CLOSED_DRAFT_LINE = "This draft is closed: it is the list of changes that became the release below.";
+export const RELEASE_LINE = "The full configuration of each machine, fixed when it was published. Publishing sent nothing.";
 /** The drift page (wireframe W9): its note, the sentences it says of the change, and the three choices. */
 export const DRIFT_NOTE = "This page shows the change made on this machine, where one is open, and is where you freeze or unfreeze the machine. Nothing on this page is sent to the machine.";
 export const DRIFT_NOTE_OPEN = "To decide the change, adopt it or revert the machine; the machine can be frozen while you decide. Each step says who may take it. A plan sends nothing until it is approved.";

@@ -41,8 +41,8 @@ import { FollowedNow, followedSentence, isStaleBase, PublishedView, READ_PUBLISH
 import { changePath, type DraftPage, draftPath, editLink, publishPath, type Target } from "./draft-paths.ts";
 import { type EntryFact, EntryChanges, useEntryChanges } from "./entry-changes.tsx";
 import { holds, NextBar, StateBadge } from "./cluster-page.tsx";
-import { DraftLines, IMPORT_READERS, StepsStrip, UNADOPTED_REASON, UNREAD_ADOPTION_REASON, usePublishedFacts, WhatItDid } from "./draft-page.tsx";
-import { draftBadge, draftBar, draftSteps, type DraftState, holdsImports, NO_RELEASE, NOTHING_LEFT, RELEASE_NOT_READ, stateOf, type Step } from "./draft-state.ts";
+import { adoptionOf, DraftLines, IMPORT_READERS, StepsStrip, UNADOPTED_REASON, UNREAD_ADOPTION_REASON, useMachinesRead, usePublishedFacts, WhatItDid } from "./draft-page.tsx";
+import { draftBadge, draftBar, draftSteps, type DraftState, holdsImports, NO_RELEASE, NOTHING_LEFT, RELEASE_NOT_READ, stateOf, type Step, type ToAdopt } from "./draft-state.ts";
 import { PublishPanel } from "./publish.tsx";
 import { PIN_WAITS_FOR_RUN, StalePins } from "./stale-pins.tsx";
 import { BACK_TO_DRAFT, madeForOther, madeForWords, NEW_FRAGMENT_TAKEN, CHANGED_BY_ANOTHER, CREATE_DRAFT_NOTE, EDITOR_CLOSED, DISCARD_SENTENCE, DISCARD_TITLE, DRAFT_HOLDS_TEXT, DRAFT_NOTE,DRAFT_NOTE_OPEN, DRAFT_NOTE_START, DRAFTS_AND_RELEASES, ENTRIES_HELD, ENTRIES_TITLE, ENTRY_ACTION, ENTRY_COLUMNS, MACHINES_COLUMN, MACHINES_NOT_FOR_ADOPTION, MACHINES_NOT_READ, NAME_NOT_SHOWN, NO_EDITOR, revisionWords, SHARED_CHOICE, SHARED_FRAGMENT_SENTENCE, SHARED_REMOVE_SENTENCE, SHARED_SAVE_SENTENCE, WHAT_IT_DID, WHO_GETS_A_FRAGMENT, LAYER_SENTENCE, LAYER_USE } from "./words.ts";
@@ -188,9 +188,13 @@ export const inUseShared = (draft: Pick<Draft, "entries">, name: string, kind: "
 
 // A draft's next step in the list, or for a published one the release it became (design §5.7). The step is words: the
 // draft's name in the row is the one link to it.
-function DraftNext({ d, releases }: { d: Draft; releases?: Load<Listed<Release>> | Dropped }) {
+function DraftNext({ d, adoption, releases }: { d: Draft; adoption: ToAdopt; releases?: Load<Listed<Release>> | Dropped }) {
   switch (stateOf(d)) {
-    case "open": return <>{d.entries.length === 0 ? "Add an entry" : holdsImports(d) ? "Review and adopt" : "Publish it"}</>;
+    case "open": {
+      if (d.entries.length === 0) return <>Add an entry</>;
+      if (holdsImports(d) && adoption.kind === "reading") return <>Reading</>;
+      return <>{holdsImports(d) && (adoption.kind !== "read" || adoption.machines.length > 0) ? "Review and adopt" : "Publish it"}</>;
+    }
     case "discarded": return <>Nothing</>;
     case "other": return <>None named</>;
   }
@@ -214,6 +218,7 @@ export function Drafts() {
   const [list] = useList<Draft>("/drafts", "", true);
   const [cluster, setCluster] = useState("");
   const [state, setState] = useState<DraftState>("open");
+  const machines = useMachinesRead();
   const pending = usePending(list, "drafts");
   const items = list.kind === "ok" ? list.data.items : [];
   const clusters = [...new Set(items.map((d) => d.cluster))];
@@ -225,8 +230,8 @@ export function Drafts() {
       <tbody>
         {shown.map((d) => (
           <tr key={d.id}>
-            <th scope="row"><DraftLink d={d} /></th><td><ClusterLink id={d.cluster} /></td><td><StateBadge of={draftBadge(d)} /></td><td>{holds(d)}</td>
-            <td><DraftNext d={d} {...(releases !== undefined && { releases })} /></td>
+            <th scope="row"><DraftLink d={d} /></th><td><ClusterLink id={d.cluster} /></td><td><StateBadge of={draftBadge(d, adoptionOf(d, machines))} /></td><td>{holds(d)}</td>
+            <td><DraftNext d={d} adoption={adoptionOf(d, machines)} {...(releases !== undefined && { releases })} /></td>
           </tr>
         ))}
       </tbody>
@@ -406,9 +411,15 @@ function Notices({ f }: { f: Frame }) {
   );
 }
 
+// The machines of `d`'s imports that are still to adopt, from one read of the machines.
+function useAdoption(d: Draft | undefined): ToAdopt {
+  const list = useMachinesRead();
+  return d === undefined ? { kind: "reading" } : adoptionOf(d, list);
+}
+
 // The title of every page of the draft, the way back to the draft page where this is not it, and the steps of its strip: the ones
 // that have a page of their own are links to it.
-function Head({ f, facts, back = true }: { f: Frame; facts: Facts; back?: boolean }) {
+function Head({ f, facts, adoption, back = true }: { f: Frame; facts: Facts; adoption: ToAdopt; back?: boolean }) {
   const { d } = f;
   const state = d === undefined ? undefined : stateOf(d);
   const links: Partial<Record<Step["name"], string>> = state === "open" ? { Change: changePath(f.id), Publish: publishPath(f.id) } : stillHeldOf(d, facts.unadopted).length > 0 ? { Publish: publishPath(f.id) } : {};
@@ -416,7 +427,7 @@ function Head({ f, facts, back = true }: { f: Frame; facts: Facts; back?: boolea
     <>
       <PageHead heading={d === undefined ? "Draft" : `Draft: ${draftName(d)}`} where={d === undefined ? inSection("/changes") : inCluster(d.cluster, "/changes")}>
         {back && <p><Ref to={draftPath(f.id)}>{BACK_TO_DRAFT}</Ref></p>}
-        {d !== undefined && <DraftLines d={d} release={facts.release} />}
+        {d !== undefined && <DraftLines d={d} release={facts.release} adoption={adoption} />}
       </PageHead>
       {d !== undefined && state !== undefined && <StepsStrip steps={draftSteps(state, facts.release, facts.standings)} links={links} />}
     </>
@@ -479,7 +490,10 @@ function DraftView({ f }: { f: Frame }) {
   const changed = useEntryChanges(f.fresh);
   const state = d === undefined ? undefined : stateOf(d);
   const open = state === "open";
+  const adoption = useAdoption(d);
   const imports = d !== undefined && holdsImports(d);
+  // An open draft's imports that are, or for all that is known are, still to adopt.
+  const adopts = imports && (adoption.kind === "unread" || (adoption.kind === "read" && adoption.machines.length > 0));
   const add = (kind: Target["kind"]) => () => go(editLink(id, { kind, name: "", shared: false }));
   // Entries the page lists: an open draft's are opened on their own page, a closed draft's are only read.
   const table = d !== undefined && (
@@ -491,8 +505,8 @@ function DraftView({ f }: { f: Frame }) {
   const stillHeld = stillHeldOf(d, facts.unadopted);
   return (
     <>
-      <Head f={f} facts={facts} back={false} />
-      {d !== undefined && <NextBar bar={draftBar(d, release, standings)} cluster={d.cluster} />}
+      <Head f={f} facts={facts} adoption={adoption} back={false} />
+      {d !== undefined && <NextBar bar={draftBar(d, release, standings, adoption)} cluster={d.cluster} />}
       <Notices f={f} />
       {d !== undefined && (
         <>
@@ -511,7 +525,7 @@ function DraftView({ f }: { f: Frame }) {
           </Panel>
           <Note
             line={open ? `${firstSentence(DRAFT_NOTE)} ${lastSentence(DRAFT_NOTE_OPEN)}` : firstSentence(DRAFT_NOTE)}
-            parts={[DRAFT_NOTE, open && DRAFT_NOTE_OPEN, ((open && imports) || stillHeld.length > 0) && DRAFT_NOTE_START]}
+            parts={[DRAFT_NOTE, open && DRAFT_NOTE_OPEN, ((open && adopts) || stillHeld.length > 0) && DRAFT_NOTE_START]}
           />
         </>
       )}
@@ -557,10 +571,11 @@ function EntryView({ f, target }: { f: Frame; target: Target }) {
 function ChangeView({ f }: { f: Frame }) {
   const { d } = f;
   const facts = usePublishedFacts(d, f.n);
+  const adoption = useAdoption(d);
   const changed = useEntryChanges(f.fresh);
   return (
     <>
-      <Head f={f} facts={facts} />
+      <Head f={f} facts={facts} adoption={adoption} />
       <Notices f={f} />
       {d !== undefined && (
         <>
@@ -594,8 +609,10 @@ function PublishView({ f }: { f: Frame }) {
   // A published draft's machines that record nothing applied keep Adopt, with the reason. A press that started keeps the
   // panel and its lines to the end, also once publishing turned the draft published and the machines read adopted. The
   // button is off only where every machine was read and none is unadopted: a machine not read is not adopted, and a press
-  // reads it and acts again.
-  const [adopting, setAdopting] = useState(false);
+  // reads it and acts again. The press adopts the machines it was made for, and so does a press again.
+  const [pressedFor, setPressedFor] = useState<readonly string[]>();
+  const adopting = pressedFor !== undefined;
+  const adoption = useAdoption(d);
   // Adopt and Publish write under one ETag of this draft: the one that is running holds the other, and each tells the page when it runs.
   // Both panels take one guard at press time, before any await, so a press of Adopt and one of Publish in one frame start one flow; the panel
   // lets go once every write its flow started is settled or dismissed, and the state beside it says why the other is off.
@@ -621,19 +638,26 @@ function PublishView({ f }: { f: Frame }) {
   // "Nothing is left" is said only of what was read: a published draft's release still being read, or not read, claims nothing (the
   // page's own line says which), and so do positions still being read.
   const nothingLeft = state !== "published" || (facts.release.kind === "found" && unadopted !== undefined);
-  const adopt = adopting ? handedOver : open ? (imports ? handedOver : []) : stillHeld;
+  // An open draft adopts what nothing is applied on; where the machines were not read, every import, and the press reads them.
+  const unadoptedImports = !imports ? [] : adoption.kind === "read" ? [...adoption.machines] : adoption.kind === "unread" ? handedOver : [];
+  const adopt = pressedFor ?? (open ? unadoptedImports : stillHeld);
+  // An open draft with imports draws neither panel until the machines are read.
+  const known = !open || !imports || adopting || adoption.kind !== "reading";
   return (
     <>
-      <Head f={f} facts={facts} />
+      <Head f={f} facts={facts} adoption={adoption} />
       <Notices f={f} />
       {d !== undefined && (
         <>
           {!open && !adopting && stillHeld.length > 0 && <p data-testid="unadopted-reason">{adoptionKnown ? UNADOPTED_REASON : UNREAD_ADOPTION_REASON}</p>}
-          {adopt.length > 0 && listed.answered && <Handover key={d.id} draft={d.id} cluster={d.cluster} publishScope={open ? publishScope(d) : { cluster: d.cluster }} machines={adopt} primary={open} eligible={(open || state === "published") && (open || !adoptionKnown || stillHeld.length > 0)} waiting={publishRunning ? ADOPT_WAITS_FOR_PUBLISH : held ? PUBLICATION_UNFINISHED : undefined} take={guard.takeAdopt} running={guard.runAdopt} started={() => setAdopting(true)} etag={() => keptETag(d.id, epoch)} seeChange={() => showTheirChange(seeChange)} written={written} />}
+          {open && !adopting && imports && adoption.kind === "unread" && <p data-testid="unadopted-reason">{UNREAD_ADOPTION_REASON}</p>}
+          {adopt.length > 0 && listed.answered && <Handover key={d.id} draft={d.id} cluster={d.cluster} publishScope={open ? publishScope(d) : { cluster: d.cluster }} machines={adopt} primary={open} eligible={(open || state === "published") && (open || !adoptionKnown || stillHeld.length > 0)} waiting={publishRunning ? ADOPT_WAITS_FOR_PUBLISH : held ? PUBLICATION_UNFINISHED : undefined} take={guard.takeAdopt} running={guard.runAdopt} started={() => setPressedFor(adopt)} etag={() => keptETag(d.id, epoch)} seeChange={() => showTheirChange(seeChange)} written={written} />}
           {open && <StalePins draft={d} n={n} seeChange={seeChange} waiting={unshown ? NOT_SENT_UNSHOWN : adoptRunning || publishRunning || !listed.answered || held ? PIN_WAITS_FOR_RUN : undefined} />}
-          {(open || here) && listed.answered && <PublishPanel draft={d} primary={!imports} shown={!unshown} waiting={adoptRunning ? PUBLISH_WAITS_FOR_ADOPT : held ? PUBLICATION_UNFINISHED : undefined} take={guard.takePublish} running={guard.runPublish} seeChange={seeChange} started={pressed} published={written} />}
+          {(open || here) && listed.answered && (known || here) && <PublishPanel draft={d} primary={adopt.length === 0} shown={!unshown} waiting={adoptRunning ? PUBLISH_WAITS_FOR_ADOPT : held ? PUBLICATION_UNFINISHED : undefined} take={guard.takePublish} running={guard.runPublish} seeChange={seeChange} started={pressed} published={written} />}
           {open && <DiscardDraft draft={d} written={written} seeChange={seeChange} />}
-          {!open && !adopting && !here && stillHeld.length === 0 && (nothingLeft ? <Status>{NOTHING_LEFT}</Status> : <WhatItDid release={facts.release} standings={facts.standings} />)}
+          {/* A published draft draws its own next step here, so the sentence and the marked step agree. */}
+          {!open && !adopting && !here && stillHeld.length === 0 && (!nothingLeft ? <WhatItDid release={facts.release} standings={facts.standings} />
+            : state === "published" ? <NextBar bar={draftBar(d, facts.release, facts.standings)} cluster={d.cluster} /> : <Status>{NOTHING_LEFT}</Status>)}
         </>
       )}
     </>

@@ -18,7 +18,7 @@ import { inCluster, inSection } from "./where.tsx";
 import { CHANGED_ON_THE_MACHINE, contentEqualSentence, NAME_NOT_READ, CONFIG_IT_WOULD_RECEIVE, CREATE_A_DRAFT, DECIDE_ON_THE_CHANGE, NO_CONFIG_TO_RECEIVE, OPEN_THE_FULL_REVIEW, DIFFERS_IN_FORM_ONLY, FORM_ONLY_NOTE, FREEZE_THIS_MACHINE, MACHINE_NOTE, NAME_THIS_MACHINE, RELEASE_NOT_APPLIED_YET, RENAME_MACHINE, roleWords, UNFREEZE_OR_DECIDE, UNFREEZE_THE_MACHINE } from "./words.ts";
 import { HostWaits, hostRefusalNode } from "./host-waits.tsx";
 import { NextBar, StateBadge } from "./cluster-page.tsx";
-import { badgeOf, machineBar } from "./cluster-state.ts";
+import { adoptedPending, adoptedWords, badgeOf, machineBar } from "./cluster-state.ts";
 import { PlanPreparedBy, type Position } from "./nextstep.tsx";
 import { driftPath } from "./plan.tsx";
 import { principalId } from "./principals.ts";
@@ -30,7 +30,7 @@ export type Observation = components["schemas"]["ObservationBody"];
 export type Entry = components["schemas"]["TimelineEntry"];
 
 export const ADOPTED =
-  "Adopted from the node's own bytes; the release's compiled configuration may differ. The adopt plan's evidence says whether it does (release not applied yet); a later apply-config plan withholds its diff when it does, unless it differs in form only.";
+  "Adopted from the node's own bytes; the release's compiled configuration may differ. The adopt plan's evidence says whether it may; a later apply-config plan withholds its diff when it does, unless it differs in form only.";
 export const EITHER = "The read may match the adopted bytes or this release's compiled configuration; the API does not say which.";
 export const FROZEN =
   "Frozen: no new commitment or attempt until a warden unfreezes; an attempt already recorded is not stopped, and an adoption can still be recorded.";
@@ -92,6 +92,7 @@ export function sentences(m: Machine, obs: Observation[], name: (release: string
   if (a === null) out.push("Not applied or adopted by Bronzeward.");
   if (d === null) out.push("No release selected.");
   else if (m.pendingConvergence && a === null) out.push(`${RELEASE_NOT_APPLIED_YET}: the selected release ${name(d)} has not been applied to this machine.`);
+  else if (adoptedPending(m) && drift === null) out.push(`Adopted. ${adoptedWords(m)}`);
   else if (m.formOnly) out.push(`${DIFFERS_IN_FORM_ONLY}: the selected release ${name(d)} for this machine. ${FORM_ONLY_NOTE}`);
   else if (m.pendingConvergence && drift === null) out.push(`${RELEASE_NOT_APPLIED_YET}: the configuration of the selected release ${name(d)} for this machine differs from what Bronzeward applied.`);
   else if (!m.pendingConvergence && drift === null && m.contentEqual) out.push(contentEqualSentence(name(d)));

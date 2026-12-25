@@ -795,6 +795,7 @@ describe("ginsys/bronzeward#1055: the draft and publish pages", () => {
   });
 
   test("the draft page is headed by its stored title, with its state and cluster on a line, and shows no revision and no identifier", async () => {
+    answers["/machines"] = ok({ items: [{ id: MCH, cluster: "cl_a", name: "cp1", applied: null }] });
     await mount(providers(h(DraftItem, { id: DRF })));
     await settled();
     expect(headings()[0]).toBe("Draft: Add the office labels");
@@ -1321,7 +1322,7 @@ describe("ginsys/bronzeward#1233: the empty Fragments and Profiles lists", () =>
     await settled();
     const said = [...box.querySelectorAll('[data-testid="status"]')].map((e) => e.textContent);
     for (const kind of ["fragment", "profile"]) {
-      expect(said).toContain(`No ${kind}s recorded yet. An import records one imported configuration for each machine, not ${kind}s. To add a ${kind}, press New ${kind} at the top of this page; it is listed here once the draft that collects it is published.`);
+      expect(said).toContain(`No ${kind}s recorded yet. An import records one imported configuration for each machine, not ${kind}s. To add a ${kind}, press New ${kind} at the top of this page. A ${kind} in an open draft is listed here only once that draft is published.`);
       // The button the sentence names is on the page.
       expect([...box.querySelectorAll("button")].map((b) => b.textContent)).toContain(`New ${kind}`);
     }

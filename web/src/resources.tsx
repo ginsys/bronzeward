@@ -615,7 +615,7 @@ export function PlanItem({ id }: { id: string }) {
               <Fields rows={[
                 ["Validation", `${safeWord(v.result)} at ${v.at} (contract ${v.contract}, machinery ${v.machineryVersion}, Kubernetes ${v.kubernetesVersion}, ${safeWord(v.platformMode)})`],
                 ["Dry run", dryRun.available ? "available" : `not available (${safeWord(dryRun.reason)})`],
-                ...(baseline != null && (baseline.pendingConvergence || baseline.formOnly) ? [["Baseline", [baseline.pendingConvergence && "release not applied yet", baseline.formOnly && DIFFERS_IN_FORM_ONLY.toLowerCase()].filter(Boolean).join("; ")] as const] : []),
+                ...(baseline != null && (baseline.pendingConvergence || baseline.formOnly) ? [["Baseline", [baseline.pendingConvergence && !baseline.formOnly && "the release may differ from it", baseline.formOnly && DIFFERS_IN_FORM_ONLY.toLowerCase()].filter(Boolean).join("; ")] as const] : []),
               ]}>
                 {baseline != null && <Baseline id={baseline.importBaseRevision} />}
               </Fields>
