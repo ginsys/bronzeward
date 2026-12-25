@@ -126,6 +126,7 @@ func TestImportBaseThin(t *testing.T) {
 		"machine > network in document 1 (doc[0]/machine/network)",
 		"document 2 (doc[1])",
 		"machine > env > A/B in document 1 (doc[0]/machine/env/A~1B)",
+		"a server at API revision 52 or later keeps it in later releases of the machine, applied or not",
 		"is refused and the thinning is written again")
 	if strings.Contains(out+errOut, "ibr_") {
 		t.Errorf("an identifier is shown:\n%s\n%s", out, errOut)
@@ -143,7 +144,8 @@ func TestImportBaseThinKeepAll(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("%d\n%s\n%s", code, out, errOut)
 	}
-	holds(t, "the output", out, "Draft drf_BWSYNTH holds the whole applied imported configuration of cp1 again (draft revision 4).", "stop selecting the fragments")
+	holds(t, "the output", out, "Draft drf_BWSYNTH holds the whole applied imported configuration of cp1 again (draft revision 4).",
+		"stop selecting, in the same draft, the fragments whose settings this configuration holds", "the fragment is their only source")
 	want := `PUT /drafts/drf_BWSYNTH/import-bases/mch_1 if-match="3-BWSYNTH" body={"remove":[]}`
 	if got := f.sent(); len(got) != 1 || got[0] != want {
 		t.Errorf("sent %q, want %q", got, want)

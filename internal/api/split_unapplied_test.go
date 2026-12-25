@@ -201,6 +201,10 @@ func TestImportBaseInUse(t *testing.T) {
 		t.Fatal("control: the second split is the first")
 	}
 	want(second, "a second split")
+	s.imported("k-import-over-0123456789") // published over the split and not adopted: Desired names no split any more
+	want(s.root, "a split, then a published import")
+	s.republish("k-third-split-0123456789", func() { second = s.thin(s.root, splitPath) })
+	want(second, "control: a third split")
 	s.state("applied_release", other) // the import's apply completes: the splits are of a base no longer applied
 	want(otherBase, "a split, then an apply of another configuration")
 	s.state("applied_release", s.first)
@@ -268,6 +272,27 @@ func TestUndoneSplitReadsAsAnOrdinaryRelease(t *testing.T) {
 	}
 	if next := s.republish("k-after-0123456789abcdef", func() {}); s.base(next) != s.root {
 		t.Fatal("the release after the undo is not on the applied import base")
+	}
+}
+
+// PA §3.2.2 "Taking effect": a release that inherits a split reads pending for its import base alone, with the
+// Applied digest its own. The control is the undone split, whose release is on the Applied import base.
+func TestInheritedSplitIsPending(t *testing.T) {
+	t.Parallel()
+	s := newSplitEnv(t)
+	_, thinned := s.split()
+	pending := func(rel string) bool {
+		t.Helper()
+		mustExec(t, s.db, `UPDATE machine_state SET applied_digest = (SELECT configuration_digest FROM release_machine
+			WHERE release = $2 AND machine = $1) WHERE machine = $1`, s.machine, rel)
+		return s.machineRead().PendingConvergence
+	}
+	inherits := s.republish("k-inherits-0123456789abc", func() {})
+	if s.base(inherits) != thinned || !pending(inherits) {
+		t.Fatal("a release that inherits the split, of the Applied digest, does not read pending")
+	}
+	if pending(s.republish("k-undo-0123456789abcdefg", func() { s.thin(s.root); s.assign() })) {
+		t.Fatal("control: the undone release of the Applied digest reads pending")
 	}
 }
 

@@ -88,14 +88,15 @@ func (e *env) importBaseThin(args []string) error {
 	}, func(_ *client.Client, r *client.Response) ([]string, error) {
 		if keepAll {
 			return []string{sf("Draft %s holds the whole applied imported configuration of %s again (draft revision %s).", draft, label, client.DraftRevision(r.Header.Get("ETag"))),
-				"Before you publish, stop selecting the fragments that carry the settings you took out, in the same draft."}, nil
+				"Before you publish, stop selecting, in the same draft, the fragments whose settings this configuration holds.",
+				"Keep selecting a fragment whose settings it does not hold: an applied split took them out, and the fragment is their only source."}, nil
 		}
 		lines := []string{sf("Thinned the imported configuration of %s in draft %s (draft revision %s). Removed:", label, draft, client.DraftRevision(r.Header.Get("ETag")))}
 		for _, p := range rm {
 			lines = append(lines, "  "+client.ThinPlace(p))
 		}
-		return append(lines, "The thinned configuration takes effect when a release that carries it is applied to the machine. Once you publish it, later releases of the "+
-			"machine keep it, applied or not. If another configuration is applied before you publish, publishing this draft is refused and the thinning is written again."), nil
+		return append(lines, "The thinned configuration takes effect when a release that carries it is applied to the machine. Once you publish it, a server at API "+
+			"revision 52 or later keeps it in later releases of the machine, applied or not. If another configuration is applied before you publish, publishing this draft is refused and the thinning is written again."), nil
 	})
 }
 

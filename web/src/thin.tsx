@@ -11,7 +11,7 @@ import { Form, field, useSend, useWrites } from "./forms.tsx";
 import { Ref, useList, useReads, useSettled } from "./list.tsx";
 import { refuseStale, reviewFirst, startETag } from "./imports.tsx";
 import { Panel } from "./layout.tsx";
-import { Action, useRolesFor } from "./shell.tsx";
+import { Action, useRolesFor, useServerRevision } from "./shell.tsx";
 import { Status } from "./states.tsx";
 import { chosen, MAX_PATHS, pickProblem, pickWords, placesOf, type Place, under } from "./thin-tree.ts";
 import { ImportBaseRef, useBody } from "./titles.tsx";
@@ -21,7 +21,10 @@ type S = components["schemas"];
 type Draft = S["DraftBody"];
 const enc = encodeURIComponent;
 
-export const THIN_EFFECT = "Thinning writes a thinner copy of this configuration into the draft you choose, less the places you pick. Nothing is sent to the machine. The copy takes effect when a release that carries it is applied; once you publish it, later releases of the machine keep it, applied or not. If another configuration is applied to the machine before you publish, publishing the draft is refused and you thin again.";
+export const THIN_EFFECT = "Thinning writes a thinner copy of this configuration into the draft you choose, less the places you pick. Nothing is sent to the machine. The copy takes effect when a release that carries it is applied. If another configuration is applied to the machine before you publish, publishing the draft is refused and you thin again.";
+/** Said only of a server that does it (persistence and API §9.1, API revision 52). */
+export const THIN_KEPT = "Once you publish it, later releases of the machine keep the copy, applied or not.";
+const KEPT_REVISION = 52;
 export const THIN_REFERENCES = "A place that holds a secret reference stays: the secret stays in the base, so it shows no choice.";
 export const THIN_ONLY_APPLIED = "Only the imported configuration applied to a machine can be thinned.";
 export const THIN_NOTHING_APPLIED = "Nothing has been applied to this machine, so it has no applied configuration to thin.";
@@ -67,6 +70,7 @@ export function ThinImport({ id, machine, text }: { id: string; machine: string;
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [note, setNote] = useState<string>();
   const sentDraft = useRef<string>(undefined);
+  const revision = useServerRevision();
   const sending = useRef(false);
   const cluster = m?.cluster ?? "";
   // undefined: the machine was not read; null: it was read and has nothing applied.
@@ -125,7 +129,7 @@ export function ThinImport({ id, machine, text }: { id: string; machine: string;
   };
   return (
     <Panel title="Thin this configuration">
-      <p>{THIN_EFFECT}</p>
+      <p>{THIN_EFFECT}{revision !== undefined && revision >= KEPT_REVISION && ` ${THIN_KEPT}`}</p>
       <p className="muted">{THIN_REFERENCES}</p>
       {places.length === 0 ? <Status testid="thin-no-places">The keys of this configuration could not be listed.</Status> : (
         <ul data-testid="thin-places">{places.map((p) => <Row key={p.path} p={p} picked={picked} covered={false} toggle={toggle} full={full} />)}</ul>

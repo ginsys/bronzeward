@@ -12,7 +12,7 @@ import { REVIEW_FIRST } from "./imports.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import { sentence, staleWords, wordsOfCode } from "./problems.tsx";
 import { type Role, ShellContext } from "./shell.tsx";
-import { ThinImport, THIN_NOTHING_APPLIED, THIN_ONLY_APPLIED } from "./thin.tsx";
+import { ThinImport, THIN_KEPT, THIN_NOTHING_APPLIED, THIN_ONLY_APPLIED } from "./thin.tsx";
 import { THINNED_ENTRY, THINNED_MOVED, THINNED_NOT_READ } from "./thinned.ts";
 import { Writes } from "./write.ts";
 
@@ -46,8 +46,8 @@ const reads = (): Reads => ({
   undropped: () => () => true,
   view: "v", again: 0, regained: 0, go: () => {}, failure: () => "FAILED",
 }) as unknown as Reads;
-const mount = (page: ReactNode, writes = new Writes(() => "p"), roles: Role[] = ["viewer", "author", "publisher", "warden"]) =>
-  act(async () => void root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles, offline: false } }, h(ReadsProvider, { value: reads() }, page)))));
+const mount = (page: ReactNode, writes = new Writes(() => "p"), roles: Role[] = ["viewer", "author", "publisher", "warden"], revision?: number) =>
+  act(async () => void root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles, offline: false, ...(revision !== undefined && { revision }) } }, h(ReadsProvider, { value: reads() }, page)))));
 const settled = () => act(async () => void (await new Promise((r) => setTimeout(r, 30))));
 const text = (e: Element | null | undefined) => e?.textContent ?? "";
 
@@ -133,19 +133,26 @@ describe("the draft page, before the press", () => {
 describe("the thinning panel on the imported configuration page", () => {
   const TEXT = "machine:\n  token: !bwref talos/token\n  network:\n    hostname: cp1\n  time: {}\ncluster:\n  name: orchard\n---\nkind: Extra\nname: example\n";
   let submit: ReturnType<typeof vi.spyOn>;
-  const show = async (applied: string | null, roles?: Role[], id = ROOT) => {
+  const show = async (applied: string | null, roles?: Role[], id = ROOT, revision?: number) => {
     served[`/machines/${MCH}`] = machine(applied);
     served["/drafts"] = { items: [{ id: DRF, title: "t", state: "open", revision: 3, cluster: "cl_a", entries: [] }, { id: "drf_other", title: "o", state: "open", revision: 1, cluster: "cl_other", entries: [] }] };
     served[`/drafts/${DRF}`] = { id: DRF, title: "t", state: "open", revision: 3, cluster: "cl_a", entries: [] };
     const writes = new Writes(() => "p");
     submit = vi.spyOn(writes, "submit").mockImplementation(async () => ({ kind: "unknown" }) as never);
     forgetETag(DRF);
-    await mount(h(ThinImport, { id, machine: MCH, text: TEXT }), writes, roles);
+    await mount(h(ThinImport, { id, machine: MCH, text: TEXT }), writes, roles, revision);
     await settled();
   };
   const panel = () => box.querySelector('section[aria-label="Thin this configuration"]');
   const boxFor = (label: string) => [...box.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find((i) => text(i.closest("label")).includes(label));
   const click = (el: Element | null | undefined) => act(async () => void (el as HTMLElement).click());
+
+  test("it says that later releases keep the copy only of a server that does so", async () => {
+    await show(ROOT, undefined, ROOT, 52);
+    expect(text(panel())).toContain(THIN_KEPT);
+    await show(ROOT, undefined, ROOT, 51);
+    expect(text(panel())).not.toContain(THIN_KEPT);
+  });
 
   test("it lists documents and keys by name, never a value, and a key holding a secret reference has no choice", async () => {
     await show(ROOT);
