@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -14,18 +15,50 @@ import (
 // library refuses needs that library.
 const badDomain = "cluster:\n  network:\n    dnsDomain: not a domain\n"
 
+// checkLibrary runs the check where the database refuses every write and the provider fake fails the
+// test on one, and holds its output and its log to showing no secret.
 func (b *buildEnv) checkLibrary() (LibraryCheck, string) {
 	b.t.Helper()
-	var out strings.Builder
-	n, err := CheckLibrary(b.t.Context(), b.db, &Publishers{Meta: b.held, Compiler: b.held}, &out, b.t.Logf)
+	held := b.held
+	held.onEncrypt = func([]byte) { b.t.Error("the check wrote to the provider") }
+	var out, logged strings.Builder
+	var n LibraryCheck
+	var err error
+	b.readOnly(func() {
+		n, err = CheckLibrary(b.t.Context(), b.db, &Publishers{Meta: held, Compiler: held}, &out,
+			func(format string, args ...any) { fmt.Fprintf(&logged, format+"\n", args...) })
+	})
+	b.noSecretIn(fmt.Sprint(out.String(), logged.String(), err))
 	if err != nil {
 		b.t.Fatalf("CheckLibrary: %v", err)
 	}
-	b.noSecretIn(out.String())
 	if want := fmt.Sprintf("\n%d checked, %d refused, %d not checked\n", n.Checked, n.Refused, n.NotChecked); !strings.HasSuffix(out.String(), want) {
 		b.t.Fatalf("the output does not end with %q:\n%s", want, out.String())
 	}
 	return n, out.String()
+}
+
+// readOnly runs f while every new session of b's database refuses a write.
+func (b *buildEnv) readOnly(f func()) {
+	b.t.Helper()
+	conn, err := b.db.Conn(b.t.Context()) // it stays able to write, to end this again
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	defer conn.Close()
+	set := func(q string) {
+		if _, err := conn.ExecContext(b.t.Context(), `DO $$ BEGIN EXECUTE format('ALTER DATABASE %I `+q+`', current_database()); END $$`); err != nil {
+			b.t.Fatal(err)
+		}
+		b.db.SetMaxIdleConns(0) // ends the sessions opened before
+		b.db.SetMaxIdleConns(2)
+	}
+	set("SET default_transaction_read_only = on")
+	defer set("RESET default_transaction_read_only")
+	if _, err := b.db.ExecContext(b.t.Context(), `UPDATE cluster SET name = name`); err == nil || !strings.Contains(err.Error(), "read-only") {
+		b.t.Fatalf("a write while the database is read-only: %v", err)
+	}
+	f()
 }
 
 // lineWith is the one line of text that holds every one of parts.
@@ -48,7 +81,7 @@ lines:
 }
 
 // A machine is checked as it stands, on its Applied release's import base, and after each open draft;
-// with nothing applied only the draft holds a configuration. The check leaves both as they were.
+// with nothing applied only the draft holds a configuration.
 func TestCheckLibraryStates(t *testing.T) {
 	b := newBuildEnv(t)
 	n, out := b.checkLibrary()
@@ -63,15 +96,11 @@ func TestCheckLibraryStates(t *testing.T) {
 	}
 	b.unit = u
 	b.nextDraft()
-	releases := count(t, b.db, `SELECT count(*) FROM release`)
 	if n, out = b.checkLibrary(); n != (LibraryCheck{Checked: 2}) {
 		t.Fatalf("%+v, want the cluster's and the open draft's:\n%s", n, out)
 	}
 	if strings.Contains(out, "no applied configuration") || !strings.Contains(out, "\nnot covered: a machine changed outside Bronzeward") {
 		t.Fatalf("output:\n%s", out)
-	}
-	if count(t, b.db, `SELECT count(*) FROM release`) != releases {
-		t.Fatal("the check made a release")
 	}
 }
 
@@ -114,6 +143,59 @@ func TestCheckLibraryNotChecked(t *testing.T) {
 		t.Fatalf("%+v:\n%s", n, out)
 	}
 	lineWith(t, out, "not checked: ", "draft "+b.draft, "an assignment selects a name with no revision")
+
+	mustExec(t, b.db, `DELETE FROM draft_entry WHERE draft = $1`, b.draft)
+	if n, out = b.checkLibrary(); n != (LibraryCheck{NotChecked: 1}) {
+		t.Fatalf("%+v:\n%s", n, out)
+	}
+	lineWith(t, out, "not checked: ", "draft "+b.draft, "the assignment of a machine with no import base", b.machine)
+}
+
+// One machine's unreadable secret leaves the others judged, and a contract the library lacks refuses
+// each machine of the cluster.
+func TestCheckLibraryJudgesEachMachine(t *testing.T) {
+	b := newBuildEnv(t)
+	// The check takes the machines in id order: the unreadable one is first.
+	machines := []string{b.machine, b.secondMachine("1.37.1")}
+	slices.Sort(machines)
+	unreadable, bad := machines[0], machines[1]
+	ibr := b.importBase(unreadable, generatedConfig(t, "1.37.1"))
+	b.importBase(bad, generatedConfig(t, "1.37.1")+"---\n"+"apiVersion: v1alpha1\nkind: HostnameConfig\nhostname: not a hostname\n")
+	var gen string
+	if err := b.db.QueryRow(`SELECT min(generation) FROM import_base_reference WHERE revision = $1`, ibr).Scan(&gen); err != nil {
+		t.Fatal(err)
+	}
+	value := b.held.values[gen]
+	delete(b.held.values, gen)
+	n, out := b.checkLibrary()
+	if n != (LibraryCheck{Checked: 1, Refused: 1, NotChecked: 1}) {
+		t.Fatalf("%+v:\n%s", n, out)
+	}
+	lineWith(t, out, "not checked: ", "machine "+unreadable)
+	lineWith(t, out, "refused: ", "machine "+bad, "duplicate document")
+
+	b.held.values[gen] = value
+	mustExec(t, b.db, `UPDATE cluster SET contract = 'v1.12' WHERE id = $1`, b.cluster)
+	if n, out = b.checkLibrary(); n != (LibraryCheck{Checked: 2, Refused: 2}) {
+		t.Fatalf("%+v:\n%s", n, out)
+	}
+	for _, m := range machines {
+		lineWith(t, out, "refused: ", "machine "+m, `"rule":"contract"`)
+	}
+}
+
+// What a publication refuses of machines that each compile: another Kubernetes version, and one
+// Kubernetes node name for two of them.
+func TestCheckLibraryComparesMachines(t *testing.T) {
+	b := newBuildEnv(t)
+	second := b.secondMachine("1.36.1")
+	mustExec(t, b.db, `UPDATE machine SET name = CASE id WHEN $1 THEN 'a.x.org' ELSE 'a.y.org' END`, second)
+	n, out := b.checkLibrary()
+	if n != (LibraryCheck{Checked: 2, Refused: 2}) {
+		t.Fatalf("%+v:\n%s", n, out)
+	}
+	lineWith(t, out, "refused: ", "different Kubernetes versions")
+	lineWith(t, out, "refused: ", "would both register the Kubernetes node name a.", b.machine, second)
 }
 
 // A cluster with no imported machine holds nothing to check, with an open draft or without.

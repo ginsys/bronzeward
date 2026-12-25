@@ -7,14 +7,14 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"slices"
 	"strings"
 
 	"github.com/ginsys/bronzeward/internal/compile"
 )
 
-// LibraryCheck counts what CheckLibrary judged: the configurations compiled, the refusals (one machine
-// each, or one cluster state whose contract the library lacks), and the states or machines it could not
-// judge.
+// LibraryCheck counts what CheckLibrary found: the configurations judged, the refusals (one machine's,
+// or two machines' that clash), and the states or machines it could not judge.
 type LibraryCheck struct{ Checked, Refused, NotChecked int }
 
 // checkedState is one state of a cluster a publication could compile: the cluster as it stands
@@ -28,7 +28,7 @@ type checkedState struct {
 // would: the cluster as it stands, and after each open draft (persistence-api.md §11). It takes a
 // publication's own steps, its snapshot, its pinned reads and its compiler, and goes on where a
 // publication stops: a line of out names each configuration refused and each one it could not judge. It
-// writes nothing to the database or the provider, reads no node, and no line holds a secret value. An
+// writes nothing to the database or to a secret's path, reads no node, and no line holds a secret value. An
 // error is one that ends the check, the database's or ctx's.
 func CheckLibrary(ctx context.Context, db *sql.DB, pub *Publishers, out io.Writer, logf func(string, ...any)) (LibraryCheck, error) {
 	var n LibraryCheck
@@ -92,13 +92,13 @@ func (a *API) checkState(ctx context.Context, st checkedState, version string, p
 	// refused and notChecked write one line each. An error's text is one the server would log.
 	refused := func(at string, ref *refusal) {
 		n.Refused++
-		fmt.Fprintf(out, "refused: %s: %s\n", at, refusalLine(ref))
+		fmt.Fprintf(out, "refused: %s: %s\n", at, refusalLine(at, ref))
 	}
 	notChecked := func(at string, ref *refusal, err error) {
 		n.NotChecked++
 		cause := fmt.Sprint(err)
 		if err == nil {
-			cause = refusalLine(ref)
+			cause = refusalLine(at, ref)
 		}
 		fmt.Fprintf(out, "not checked: %s: %s\n", at, cause)
 	}
@@ -112,45 +112,71 @@ func (a *API) checkState(ctx context.Context, st checkedState, version string, p
 		notChecked(at, ref, err)
 		return
 	}
-	if ref, err := compileRefusal("", compile.CheckContract(version, s.contract)); ref != nil {
-		refused(at, ref)
-		return
-	} else if err != nil {
-		notChecked(at, nil, err)
-		return
-	}
-	pins, ref, err := a.readPinned(ctx, j, s, pub.Meta, pub.Compiler)
-	if ref != nil || err != nil {
-		notChecked(at, ref, err)
-		return
-	}
-	sources, err := a.compileSources(s, pins)
-	if err != nil {
-		notChecked(at, nil, err)
-		return
-	}
+	// A publication stops where one machine's secret or source cannot be read. Here each machine reads
+	// its own, so the others are still judged.
+	var kubernetes string
+	var claims []nodeClaim
 	for _, m := range s.machines {
 		at := at + ", machine " + m.machine
 		if m.name != "" {
 			at += fmt.Sprintf(" (%q)", m.name)
 		}
-		_, _, ref, err := a.compileMachine(m, s, sources)
+		if ref, _ := compileRefusal(m.machine, compile.CheckContract(version, s.contract)); ref != nil {
+			n.Checked++
+			refused(at, ref)
+			continue
+		}
+		one := s
+		one.machines, one.sources = []snapshotMachine{m}, map[string]storedSource{m.importBase: s.sources[m.importBase]}
+		for _, frv := range m.fragments {
+			one.sources[frv] = s.sources[frv]
+		}
+		pins, ref, err := a.readPinned(ctx, j, one, pub.Meta, pub.Compiler)
+		if ref != nil || err != nil {
+			notChecked(at, ref, err)
+			continue
+		}
+		sources, err := a.compileSources(one, pins)
+		if err != nil {
+			notChecked(at, nil, err)
+			continue
+		}
+		compiled, k, ref, err := a.compileMachine(m, one, sources)
+		var um unitMachine
+		if ref == nil && err == nil {
+			um, err = machineRecords(m, compiled, one, pins)
+		}
 		if err != nil {
 			notChecked(at, nil, err)
 			continue
 		}
 		n.Checked++
-		if ref != nil {
+		switch {
+		case ref != nil:
 			refused(at, ref)
+			continue
+		case kubernetes == "":
+			kubernetes = k
+		case k != kubernetes:
+			refused(at, otherKubernetes(m))
 		}
+		if claim, ok := claimOf(um); ok {
+			claims = append(claims, claim)
+		}
+	}
+	for ref := hostnameClash(claims); ref != nil; ref = hostnameClash(claims) {
+		refused(at, ref)
+		claims = slices.DeleteFunc(claims, func(c nodeClaim) bool { return c.machine == ref.extra["machine"] })
 	}
 }
 
-// refusalLine is a publication's refusal on one line: its detail, then its members by name, the
-// message last and with its line breaks as spaces.
-func refusalLine(ref *refusal) string {
+// refusalLine is a publication's refusal on the line that at begins: its detail, then its members by
+// name, the message last and with its line breaks as spaces.
+func refusalLine(at string, ref *refusal) string {
 	members := maps.Clone(ref.extra)
-	delete(members, "machine") // the line names it
+	if m, ok := members["machine"].(string); ok && strings.Contains(at, m) {
+		delete(members, "machine")
+	}
 	message, _ := members["message"].(string)
 	delete(members, "message")
 	line := strings.TrimPrefix(ref.detail, "Publication refused: ")

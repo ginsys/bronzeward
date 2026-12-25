@@ -54,4 +54,17 @@ func TestRunCheckLibrary(t *testing.T) {
 	if !strings.Contains(out.String(), "\nrefused: ") || !strings.Contains(out.String(), machine) {
 		t.Fatalf("the machine is not named:\n%s", out.String())
 	}
+
+	// A secret at a provider that does not answer: nothing is refused, and the command fails too.
+	base = id.New(id.ImportBase)
+	mustDB(t, db, `DO $$ BEGIN
+		INSERT INTO import_base_revision (id, machine, document, embedded, baseline_ciphertext, baseline_digest, baseline_digest_key, configuration_digest, created_at, author)
+			SELECT '`+base+`', machine, document, embedded, baseline_ciphertext, baseline_digest, baseline_digest_key, configuration_digest, now(), author FROM import_base_revision;
+		INSERT INTO import_base_reference (revision, name, kind, version, generation)
+			VALUES ('`+base+`', 'registry/x', 'string', 1, 'gen/`+cluster+`/`+id.New(id.Ingestion)+`/value');
+		UPDATE draft_entry SET import_base_revision = '`+base+`'; END $$`)
+	out.Reset()
+	if err := runCheckLibrary([]string{"-config", cfg}, &out, io.Discard); err == nil || !strings.Contains(err.Error(), "0 refused, 1 not checked") {
+		t.Fatalf("an unreadable secret: %v\n%s", err, out.String())
+	}
 }

@@ -74,9 +74,7 @@ func (a *API) buildRelease(ctx context.Context, j publishJob, c publishClients) 
 			return releaseUnit{}, ref, err
 		}
 		if kubernetes != "" && k != kubernetes {
-			return releaseUnit{}, refuse(http.StatusUnprocessableEntity, "validation-failed",
-				"Publication refused: the covered machines' configurations name different Kubernetes versions.").
-				with("machine", m.machine).with("rule", string(compile.RuleKubernetes)), nil
+			return releaseUnit{}, otherKubernetes(m), nil
 		}
 		kubernetes = k
 		um, err := machineRecords(m, compiled, s, pins)
@@ -160,6 +158,13 @@ func (a *API) compileMachine(m snapshotMachine, s snapshot, sources map[string]c
 	}
 	ref, err := compileRefusal(m.machine, err)
 	return compiled, kubernetes, namingFragment(ref, m, s), err
+}
+
+// otherKubernetes refuses m, whose configuration names another Kubernetes version than the machines before it.
+func otherKubernetes(m snapshotMachine) *refusal {
+	return refuse(http.StatusUnprocessableEntity, "validation-failed",
+		"Publication refused: the covered machines' configurations name different Kubernetes versions.").
+		with("machine", m.machine).with("rule", string(compile.RuleKubernetes))
 }
 
 // machineRecords is m's artifact without its ciphertext: the configuration digest, the redacted
