@@ -78,7 +78,8 @@ type sourceState struct {
 // else 409 as T3 refuses it. A machine is covered when it has an import base after the draft
 // (ruling R21'); a draft that changes the assignment of a machine without one, or that covers no
 // machine, is refused 422. Every profile and assignment the release names is held to §3.1's pin
-// and selection rules again (ruling R30), refused 422 naming it and the body path.
+// and selection rules again (ruling R30), refused 422 naming it and the body path. A j that names no
+// draft reads the cluster as it stands (CheckLibrary); no publication is one.
 func (a *API) readSnapshot(ctx context.Context, j publishJob) (snapshot, *refusal, error) {
 	tx, err := a.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 	if err != nil {
@@ -120,21 +121,38 @@ func (r *snapshotReader) query(query string, fn func(*sql.Rows) error, args ...a
 	return rows.Err()
 }
 
-func (r *snapshotReader) read() (snapshot, *refusal, error) {
-	var s snapshot
+// noImportBase is the refusal's detail where a snapshot covers no machine.
+const noImportBase = "Publication refused: no machine of the cluster has an import base."
+
+// bound reads the contract of j's cluster and holds j's draft, if it names one, to the revision bound.
+func (r *snapshotReader) bound() (contract string, ref *refusal, err error) {
+	if r.j.draft == "" {
+		err = r.tx.QueryRowContext(r.ctx, `SELECT contract FROM cluster WHERE id = $1`, r.j.cluster).Scan(&contract)
+		return contract, nil, err
+	}
 	var state, cluster string
 	var rev int
 	if err := r.tx.QueryRowContext(r.ctx, `SELECT d.state, d.revision, d.cluster, c.contract FROM draft d
-		JOIN cluster c ON c.id = d.cluster WHERE d.id = $1`, r.j.draft).Scan(&state, &rev, &cluster, &s.contract); err != nil {
-		return s, nil, err
+		JOIN cluster c ON c.id = d.cluster WHERE d.id = $1`, r.j.draft).Scan(&state, &rev, &cluster, &contract); err != nil {
+		return "", nil, err
 	}
 	switch {
 	case cluster != r.j.cluster:
-		return s, nil, fmt.Errorf("draft %s is of cluster %s, not the operation's %s", r.j.draft, cluster, r.j.cluster)
+		return "", nil, fmt.Errorf("draft %s is of cluster %s, not the operation's %s", r.j.draft, cluster, r.j.cluster)
 	case state != "open":
-		return s, refuse(http.StatusConflict, "conflict", "the draft is no longer open").with("draft", r.j.draft), nil
+		return "", refuse(http.StatusConflict, "conflict", "the draft is no longer open").with("draft", r.j.draft), nil
 	case rev != r.j.draftRev:
-		return s, refuse(http.StatusConflict, "conflict", "the draft moved after the publication bound it").with("draft", r.j.draft), nil
+		return "", refuse(http.StatusConflict, "conflict", "the draft moved after the publication bound it").with("draft", r.j.draft), nil
+	}
+	return contract, nil, nil
+}
+
+func (r *snapshotReader) read() (snapshot, *refusal, error) {
+	var s snapshot
+	var ref *refusal
+	var err error
+	if s.contract, ref, err = r.bound(); err != nil || ref != nil {
+		return s, ref, err
 	}
 	if err := r.readStates(); err != nil {
 		return s, nil, err
@@ -167,8 +185,7 @@ func (r *snapshotReader) read() (snapshot, *refusal, error) {
 		}
 	}
 	if len(s.machines) == 0 {
-		return s, refuse(http.StatusUnprocessableEntity, "validation-failed",
-			"Publication refused: no machine of the cluster has an import base.").with("cluster", r.j.cluster), nil
+		return s, refuse(http.StatusUnprocessableEntity, "validation-failed", noImportBase).with("cluster", r.j.cluster), nil
 	}
 
 	sel, ref, err := r.readSelections(s.machines)

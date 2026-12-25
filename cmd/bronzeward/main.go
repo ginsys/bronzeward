@@ -28,7 +28,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: bronzeward serve|migrate|token|grant-admin|orphans|version ...")
+		fmt.Fprintln(os.Stderr, "usage: bronzeward serve|migrate|check-library|token|grant-admin|orphans|version ...")
 		os.Exit(2)
 	}
 	switch os.Args[1] {
@@ -43,6 +43,11 @@ func main() {
 	case "migrate":
 		if err := runMigrate(os.Args[2:], os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, "bronzeward migrate:", err)
+			os.Exit(1)
+		}
+	case "check-library":
+		if err := runCheckLibrary(os.Args[2:], os.Stdout, os.Stderr); err != nil {
+			fmt.Fprintln(os.Stderr, "bronzeward check-library:", err)
 			os.Exit(1)
 		}
 	case "token":

@@ -48,6 +48,7 @@ type heldValues struct {
 	values     map[string]provider.Value
 	caCreated  []time.Time  // the CA key path's versions, oldest first
 	onCARead   func()       // run while the compiler reads the CA key
+	onKV       func()       // run while a generation is classified
 	onEncrypt  func([]byte) // given each artifact's plaintext, as the compiler hands it to the encrypter
 	keyVersion int
 	readErr    error
@@ -57,6 +58,9 @@ type heldValues struct {
 }
 
 func (h heldValues) KV(_ context.Context, p provider.KVPath) (classify.Answer, error) {
+	if h.onKV != nil {
+		h.onKV()
+	}
 	if _, ok := h.values[p.String()]; !ok {
 		return classify.Answer{}, errors.New("stand-in: no such generation")
 	}

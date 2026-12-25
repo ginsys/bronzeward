@@ -41,8 +41,10 @@ that is older than its binary's or no longer admits it.
    ([Stopping a server](../recovery.md#stopping-a-server)), so let each one exit by itself.
 3. Run the new binary's `bronzeward migrate -config bronzeward.yaml`. It prints
    `the schema is at version N and admits this binary, at N`.
-4. Start every instance on the new binary.
-5. Upgrade the CLI and the web files ([hosting](hosting.md)). Render the `Caddyfile` again from the
+4. If the release notes say that the Talos library changed, [check the stored
+   configurations](#check-the-stored-configurations).
+5. Start every instance on the new binary.
+6. Upgrade the CLI and the web files ([hosting](hosting.md)). Render the `Caddyfile` again from the
    new `headers.json`, or take the release's.
 
 **If `migrate` refuses over a migration's name or checksum**, this build and the database do not
@@ -77,7 +79,8 @@ stop. Behind a Cilium 1.20.5 gateway with two replicas, 20 restarts failed 33 of
 none of 3832 with it. One replica is replaced the same way (`maxSurge: 1`), so it has the same defect; only two
 replicas were measured.
 
-1. Take the backups of step 1 above.
+1. Take the backups of step 1 above. If the release notes say that the Talos library changed, [check the
+   stored configurations](#check-the-stored-configurations) while the old servers run.
 2. Replace the servers one at a time. Each new server runs `migrate`, then `serve`. A database lock
    makes each migration run once, however many start together. Keep a configuration file per
    release: a server refuses a setting it does not know.
@@ -112,6 +115,30 @@ releases the session's advisory locks: without it a killed `migrate` leaves its 
 next run waits with no limit. No pooler is [measured](../limits.md). Set the servers' stop grace
 period at least 30 seconds longer than the longest apply attempt
 (`execution.maxTransportDeadline`), so that a server records a send before it exits.
+
+## Check the stored configurations
+
+A newer Talos library can refuse a configuration that the older one accepted. Nothing changes on a
+machine then, but its whole cluster can publish nothing until that configuration is repaired. The new
+server says so only at the next publication, so ask before you replace the servers. Run the **new**
+release's binary, with the server's configuration file, after its `migrate`:
+
+```sh
+bronzeward migrate -config bronzeward.yaml
+bronzeward check-library -config bronzeward.yaml
+```
+
+It compiles what each cluster's next publication would, as the cluster stands and after each open draft, and
+changes no configuration. The servers of the previous release may keep running. The last line counts, and
+the command fails unless both later numbers are 0:
+
+- `refused:` names the cluster, the draft if it is one, the machine and the reason. Repair it with the
+  previous release's servers, started again if you stopped them: publish and apply a corrected
+  configuration, or correct or discard the draft. Then check again.
+- `not checked:` names what it could not judge and why: a secret that cannot be read, or a draft that could
+  not be published as it is. Clear the cause, or discard the draft, and check again.
+
+A machine changed outside Bronzeward since its import is not covered, nor is a fragment no machine uses.
 
 ## Roll back
 
