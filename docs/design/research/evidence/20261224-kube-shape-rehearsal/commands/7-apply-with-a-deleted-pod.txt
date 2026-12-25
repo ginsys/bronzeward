@@ -1,6 +1,9 @@
 Part 7 as it ran, with that run's IDs: use your own. 10.73.0.120 is the managed cluster's control plane,
 10.73.0.121 its worker, 10.73.0.130 the relay in front of the worker. label.yaml is a KubeNodeConfig document
-with one label. --transport-deadline 2m leaves time to delete the pod while the request is open.
+with one label; its value was changed before the second change. --transport-deadline 2m leaves time to delete the
+pod while the request is open. `cluster onboard` prints the cluster's identifier (cl_...), and
+`draft create --cluster` takes only that (ginsys/bronzeward#1665). The relay stayed armed until the other pod had
+taken over.
 
 kubectl -n bronzeward patch resourcesetinputprovider bronzeward --type=merge -p '{"spec":{"defaultValues":{"execution":{"driftInterval":"1m"}}}}'
 

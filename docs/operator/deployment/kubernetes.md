@@ -132,14 +132,16 @@ spec:
 The names `bronzeward` are fixed; a second installation goes into another namespace.
 
 A `digest` in this `ref` pins only what this source gives: the installer under `install/`, and the
-`prerequisites/` files if you take them from the same artifact. What runs comes from a second OCIRepository that the
-ResourceSet makes, which follows the release's **tag**. There the signature check is what protects you, and
-`source.verify: false` removes it.
+`prerequisites/` files if you take them from the same artifact. The installer names the server's and web's images
+by digest. The manifests it applies come from a second OCIRepository that the ResourceSet makes, which follows the
+release's **tag**: there the signature check is what protects you, and `source.verify: false` removes it. A
+`digest` wins over the tag, so with one set, change it too when you upgrade or go back.
 
 Set `oidc.maxTokenLifetime` to at least your provider's access token lifetime, or shorten that one:
 Zitadel's default is 12 hours and Bronzeward's is 15 minutes. The server refuses a token that lives longer than
-the limit, and both clients say so at the first sign-in, with the two values; signing in again does not help. A
-longer limit accepts longer-lived tokens, and a copied token works until it expires, plus 60 s of leeway.
+the limit; signing in again does not help. Releases after `v0.1.0-alpha.1` say so in both clients at the first
+sign-in, with the two values; at a first sign-in that release shows only a refusal. A longer limit accepts
+longer-lived tokens, and a copied token works until it expires, plus 60 s of leeway.
 
 To include the services, replace the two blocks with `database: {provisioning: in-cluster}` and
 `secretStore: {provisioning: in-cluster, tlsSecret: bronzeward-openbao-tls}`. Each is created once and then
@@ -307,6 +309,15 @@ what else to know about it.
   `ca.crt` of `caBundleSecret`, and keep the other private authorities that are in it.
 - A longer `execution.maxTransportDeadline` can need a higher `talos.maxCertLifetime`, or the server
   refuses its configuration.
+- A pod lost while it sends an apply, before it recorded the node's answer: another pod takes the operation over,
+  sends nothing again and leaves it `unresolved`. An `admin` settles it with two observations of the machine: the
+  first begun after the attempt's transport deadline (1 minute unless the plan set another), the second at least
+  the settle floor (30 s) after the deadline, the takeover and the first
+  ([which two exactly](../recovery.md#account-for-an-attempt-with-no-response)). Run
+  `bronzewardctl machine observations <machine>`, then
+  `bronzewardctl recovery account <operation> <attempt> --start <observation> --end <observation>`;
+  `bronzewardctl operation show <operation>` names the attempt. A pod stopped in order waits for the answer first
+  ([Stopping a server](../recovery.md#stopping-a-server)).
 - Upgrade, stop, recovery and removal are described in the
   [specification](../../spec/kubernetes-deployment.md#7-operating-it). Its commands were not run as written; the
   [rehearsal record](../../design/research/20261224-kube-shape-rehearsal.md#the-commands) has commands that ran for

@@ -1,0 +1,43 @@
+2026-12-25 03:10 CET
+GitVersion:    v3.1.7
+gh version 2.108.0 (2026-12-16)
+== step 1
+V=0.1.0-alpha.1
+F=bronzewardctl_${V}_linux_amd64.tar.gz
+for f in "$F" SHA256SUMS SHA256SUMS.sigstore.json; do
+  curl -fsSLO "https://github.com/ginsys/bronzeward/releases/download/v$V/$f"
+done
+-- output
+-- exit 0
+== step 2
+cosign verify-blob --bundle SHA256SUMS.sigstore.json \
+  --certificate-identity-regexp '^https://github\.com/ginsys/\.github/\.github/workflows/publish-github\.yml@[0-9a-f]{40}$' \
+  --certificate-oidc-issuer-regexp '^https://token\.actions\.githubusercontent\.com$' \
+  --certificate-github-workflow-repository ginsys/bronzeward \
+  --certificate-github-workflow-ref refs/heads/main SHA256SUMS
+-- output
+Verified OK
+-- exit 0
+== step 3
+line=$(grep -E "^[0-9a-f]{64} [ *]${F//./\\.}$" SHA256SUMS) &&
+  printf '%s\n' "$line" | sha256sum --check --strict -
+-- output
+bronzewardctl_0.1.0-alpha.1_linux_amd64.tar.gz: OK
+-- exit 0
+== step 4
+gh attestation verify "$F" --repo ginsys/bronzeward \
+  --signer-workflow ginsys/.github/.github/workflows/publish-github.yml
+-- output
+-- exit 0
+== step 5
+tar -xzf "$F" bronzewardctl
+./bronzewardctl version
+-- output
+Client  bronzewardctl v0.1.0-alpha.1, needs API revision 44 or later
+Server  unknown
+bronzewardctl: no context selected: add one with bronzewardctl context add
+-- exit 1
+== control: step 2 with another repository
+Error: failed to verify certificate identity: no matching CertificateIdentity found, last error: expected GithubWorkflowRepository to be "ginsys/another", got "ginsys/bronzeward"
+error during command execution: failed to verify certificate identity: no matching CertificateIdentity found, last error: expected GithubWorkflowRepository to be "ginsys/another", got "ginsys/bronzeward"
+-- exit 1

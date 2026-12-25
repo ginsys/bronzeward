@@ -20,12 +20,12 @@ Bronzeward managed was a second throwaway one, in the [last part](#an-apply-whos
 | Two replicas, an update to another release and a rollback | passed but for one failed request, not explained |
 | Replacing pods under load | `v0.1.0-alpha.1`'s manifests failed some requests; `main`'s none |
 | Removal, and a new database after a confirmed stop | passed |
-| First start of an included database | `v0.1.0-alpha.1`'s manifests restarted `migrate` when the database was slow; `main`'s did not |
-| The command files of the first four rows and the object store, run as written | passed |
+| First start of an included database | `v0.1.0-alpha.1`'s manifests restarted `migrate` when the database was slow; the repaired ones, now on `main`, did not |
+| The command files for install, route, command-line sign-in, first admin and both restores, run as written | passed |
 | Deleting the pod that runs an apply | taken over, completed after an admin's decision, sent once |
 
 One gap in Bronzeward: where the provider's tokens live longer than `maxTokenLifetime`, neither client said so
-on a first sign-in ([below](#sign-in-against-a-provider-as-it-ships)). Three things were missing from the operator pages: what a
+on a first sign-in ([below](#sign-in-against-a-provider-as-it-ships)); `main` has since gained that. Three things were missing from the operator pages: what a
 provider token that outlives the limit looks like, the first admin on Kubernetes, and the CA bundle after a
 database rebuild. All are added with this record.
 
@@ -47,8 +47,9 @@ The [evidence files](evidence/20261224-kube-shape-rehearsal/) keep what came out
   by digest, are in [`images.txt`](evidence/20261224-kube-shape-rehearsal/images.txt).
 - The lab's HTTPS endpoints had certificates from one authority made for the run; CloudNativePG made its own.
   `caBundleSecret` held both.
-- The parts from [Sign-in against a provider as it ships](#sign-in-against-a-provider-as-it-ships) on ran later
-  the same day on another cluster made the same way, installed again from the same release. Their output is in
+- [Sign-in against a provider as it ships](#sign-in-against-a-provider-as-it-ships) and
+  [A backup to an object store](#a-backup-to-an-object-store) ran later on 24 December on another cluster made
+  the same way, installed again from the same release. Their output is in
   [`second/`](evidence/20261224-kube-shape-rehearsal/second/).
 - OpenBao was set up with `setup.sh` from a clone of the release tag, first `--dry-run`, then for real. The login
   was a `userpass` user with the policies `default` and `bw-setup-rights`, the second loaded from
@@ -60,7 +61,8 @@ The [evidence files](evidence/20261224-kube-shape-rehearsal/) keep what came out
 The first runs' commands are not kept. On 25 December the parts above were run once more, on a new cluster, from
 the files in [`commands/`](evidence/20261224-kube-shape-rehearsal/commands/) and from the published `v0.1.0-alpha.1`, in this order. The controls, the
 token readings and [Sign-in against a provider as it ships](#sign-in-against-a-provider-as-it-ships) have no such
-files.
+files; neither do the console sign-in, the records added before and after a restore, and the check of which
+survived it, which the lab's scripts did.
 
 | Part | Files, in order | What the pages already say |
 | :--- | :--- | :--- |
@@ -75,16 +77,30 @@ files.
 
 They expect, in one directory: the `.yaml` files of `commands/`, [`objects.yaml`](evidence/20261224-kube-shape-rehearsal/objects.yaml) and
 [`openbao.yaml`](evidence/20261224-kube-shape-rehearsal/openbao.yaml) with your names and addresses; `ca.crt` with the certificate and key pairs
-`openbao`, `web` and `gateway`; and the files `db-password`, `seal-key`, `admin-password` and `s3-secret`, each a
-generated value. In the environment: `VERSION`, `APP_HOST`, `CA` (the authority's file), `TOKEN_FILE`, `SUBJECT`
-(your `sub` at the provider), `S3_KEY`, and `BAO_ADDR` and `BAO_CACERT` for `bao`. Install the client first, as
+`openbao`, `web` and `gateway`; the files `db-password`, `admin-password` and `s3-secret`, each from
+`openssl rand -hex 24`, and `seal-key`, from `openssl rand -hex 32`, all without the newline. In the environment:
+`VERSION`, `APP_HOST`, `CA` (the authority's file), `TOKEN_FILE`, `SUBJECT` (your `sub` at the provider), `S3_KEY`,
+and `BAO_ADDR` and `BAO_CACERT` for `bao`. Install the client first, as
 [Verify a release](../../operator/clients/install.md#verify-a-release) says. `3a-signin.sh` names
 `--oidc-token-file`: on a machine with no credential store, a context without it started a new device sign-in at
 every command. They are what a lab ran, not a hardened procedure: both OpenBao logins have one password, and the
 recovery keys of `init` are thrown away.
 
+Run them in one `bash` shell with `set -euo pipefail`, as the lab did: later files use variables that earlier ones
+set, and without it a failed step does not stop the deletions after it. Before you reuse them:
+
+- `3b-loss.sh` and `3c-restore.sh` delete every claim in `db` and `openbao`. They wait for the pods to go and do
+  not check that the Deployment shows 0 replicas, which
+  [A confirmed stop](../../spec/kubernetes-deployment.md#a-confirmed-stop) asks for.
+- `3c-restore.sh` records the first `Backup` it finds. With more than one, name the one completed before the
+  restore time.
+- `3a-signin.sh` makes its context current only where none is. Otherwise run `bronzewardctl context use lab`
+  before its `login`.
+- The recovery parts need an `admin` by group, because a recovery entry ends the grant `3a-admin.sh` makes. The
+  lab's person was in `bw-recovery`, which `objects.yaml` gives `admin`.
+
 The released client was checked as that page says, repository and ref included, and by its attestation; a check
-naming another repository was refused. In the object store part the recovery entry now names the backup and its
+naming another repository was refused ([output](evidence/20261224-kube-shape-rehearsal/release/client-release-check.txt)). In the object store part the recovery entry now names the backup and its
 time ([`run-barman-backup.txt`](evidence/20261224-kube-shape-rehearsal/commands/run-barman-backup.txt),
 [`run-recovery-entries.txt`](evidence/20261224-kube-shape-rehearsal/commands/run-recovery-entries.txt)). Two weaker steps of the first runs stay as
 they were: the client's signature was checked without the repository and ref, and
@@ -206,18 +222,22 @@ a wrong API path in one script; and a browser step that failed on an element it 
 The second release was `main` with a test-only migration on top, built locally, unsigned and served from two local
 registries as `v0.1.0-alpha.2`. An update between two published releases has not run.
 
-- With `replicas: 2` both pods were ready and each answered alone.
+- With `replicas: 2` both pods were [ready endpoints](evidence/20261224-kube-shape-rehearsal/release/two-endpoints.txt) of the Service.
 - **Update under a request loop.** 241 reads of `/api/v1/clusters` and as many of `/`: one API read answered `503`,
-  the rest 200 ([summary](evidence/20261224-kube-shape-rehearsal/release/loop-update-summary.txt)). It came after a pod had been deleted by hand. Who
-  answered it was not kept, so it is not explained.
+  the rest 200 ([summary](evidence/20261224-kube-shape-rehearsal/release/loop-update-summary.txt)). A pod had been deleted by hand during that
+  update; the kept files do not order the two, or say who answered, so it is not explained.
 - While the new images could not be pulled, a deleted pod of the old release was replaced on the old
   configuration, and no new pod became ready ([pods](evidence/20261224-kube-shape-rehearsal/release/mid-update-pods.txt)).
-- **Rollback.** 156 reads of each, all 200. The old release served with the schema left at the new version.
+- **Rollback.** 156 reads of each, all 200. The old release served with the schema left at the new version
+  ([after the update](evidence/20261224-kube-shape-rehearsal/release/migrate-after-update.txt),
+  [after the rollback](evidence/20261224-kube-shape-rehearsal/release/migrate-after-rollback.txt)).
 - **A new database after a confirmed stop.** The old database's token was refused with `401`; after
-  `grant-admin` a new token was accepted, and the old database's row counts had not changed. One read right after
+  `grant-admin` a new token was accepted, and the old database's row counts had not changed
+  ([before](evidence/20261224-kube-shape-rehearsal/release/old-database-before.txt), [after](evidence/20261224-kube-shape-rehearsal/release/old-database-after.txt)). One read right after
   both pods reported ready answered `503` from the gateway; neither server logged it.
 - **Removal**, `kubectl delete -f objects.yaml`: the PostgreSQL and the OpenBao outside the deployment kept
-  running, the route answered 404 and the database's row counts did not change. What stays in the namespace is in
+  running, the route answered 404 and the database's row counts did not change
+  ([before](evidence/20261224-kube-shape-rehearsal/release/new-database-rows.txt), [after](evidence/20261224-kube-shape-rehearsal/release/new-database-after-removal.txt)). What stays in the namespace is in
   [`after-removal.txt`](evidence/20261224-kube-shape-rehearsal/release/after-removal.txt).
 
 ## Failed requests while pods are replaced
@@ -233,9 +253,11 @@ in each run:
 | `main` at `bd564b796`, which has that wait | 3868 | 0 |
 
 The failures were `503` from the gateway, which still sent to a pod being deleted: connection refused, no route
-or a connect timeout. Two of the first run's 36 failed where the run was cut off. Kept are the
+or a connect timeout. The first run's output is not kept: its two figures are from the lab's notes, 34 of its 36
+had a gateway line and 2 did not, at the run's cut, and what is said of the gateway rests on the later runs. Kept
+are the
 [second and third runs](evidence/20261224-kube-shape-rehearsal/update-load/summary.txt) and
-[`main`'s](evidence/20261224-kube-shape-rehearsal/update-load/repaired-summary.txt), not the first.
+[`main`'s](evidence/20261224-kube-shape-rehearsal/update-load/repaired-summary.txt).
 
 ## The included database's first start
 
@@ -269,17 +291,20 @@ back, until it was disarmed, which was after the takeover. The commands are in
 
 - A first change of a node label, with nothing held, was applied and completed.
 - A second change was held: the operation was `sending` with one attempt. Bronzeward was scaled to two pods, and
-  the pod that was sending was force deleted 22 s after the request. No container of it was left.
+  the pod that was sending was force deleted some 20 s after the request. The lab saw no container of it left
+  (the kept files show neither the deletion's time nor that check).
 - The other pod took over 33 s later: `sending` to `unresolved`, generation 2, reason `owner-lapsed`
   ([timeline](evidence/20261224-kube-shape-rehearsal/apply-with-a-deleted-pod/worker-timeline.txt)).
 - It did not complete by itself, because no answer had been recorded. After the transport deadline, 2 minutes here,
-  an admin accounted for the attempt with two observations, and the new owner completed the operation from a read of
+  an admin ran `recovery account` for the attempt with two observations, and the new owner completed the operation from a read of
   the node 2 s later ([operation](evidence/20261224-kube-shape-rehearsal/apply-with-a-deleted-pod/held-apply.txt)).
+  No health check was bound (`none-bound`), so completed says the node has the configuration, not that it is
+  healthy.
 - **Nothing was sent twice.** The worker's `apid` log has two `ApplyConfiguration` requests, one for each change
   ([log](evidence/20261224-kube-shape-rehearsal/apply-with-a-deleted-pod/worker-apid-apply.txt)).
 - **Drift reads with two pods**, `execution.driftInterval: 1m`: each machine was read once a minute, all reads after
-  the deletion by one of the two. The worker was not read while its operation was open, and the control plane's reads
-  had one gap of 94 s across the deletion.
+  the deletion by one of the two. The worker had no drift read while its operation was open (its reads then were
+  the recovery's), and the control plane's reads had one gap of 94 s across the deletion.
 
 What the relay does not show: a held answer is not a slow or cut network, and not a paused or crashed node; the node
 had the whole request at once. A pod stopped gracefully during a send, which waits for the answer up to the deadline
@@ -287,8 +312,8 @@ had the whole request at once. A pod stopped gracefully during a send, which wai
 
 ## Limits
 
-- One run of each part, on throwaway clusters; only the install, OpenBao's set-up and the HTTPS route ran on both,
-  the second time without the route's controls. The lab's scripts typed the commands, on the first cluster partly a
+- Throwaway clusters only, and mostly one run of each result. The install, OpenBao's set-up and the HTTPS route ran
+  on several installations, only the first with the route's controls. The lab's scripts typed the commands, on the first cluster partly a
   person's hand, and a headless browser did the sign-in.
 - `kube-proxy` ran beside Cilium: deleting its configuration document did not turn it off, and it ran at another
   version (v1.37.1) than the cluster.
