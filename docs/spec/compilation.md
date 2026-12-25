@@ -2933,8 +2933,9 @@ outcomes through both implementations (E3 §4.3); the choice belongs to
   against the contract's table of them, generated from the published
   configuration schemas of the two minors. The refusal (`contract-value`) names
   the document kind, the path, and the value and the first minor that has it,
-  never a value that holds or spells a resolved one; what the contract cannot
-  decode is reported first. A newer library with no table for the contract
+  never a value that holds or spells a resolved one, and where the whole text
+  would spell one it holds the fixed sentence alone, beside the paths; what the
+  contract cannot decode is reported first. A newer library with no table for the contract
   publishes nothing for it (`contract`). While the machinery is of the
   contract's own minor the check is off.
 - **Record the contract, not only the renderer.** The release records the

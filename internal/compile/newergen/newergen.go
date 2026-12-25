@@ -29,7 +29,11 @@ const module = "github.com/siderolabs/talos/pkg/machinery"
 // Generate is the value table of contract c from the versions probes holds, as the bytes of its
 // file. It refuses where the pinned module is not one of them.
 func Generate(probes, c string) ([]byte, error) {
-	older, newer, err := versions(probes, c)
+	pinned, err := compile.LibraryVersion()
+	if err != nil {
+		return nil, err
+	}
+	older, newer, err := versions(probes, c, pinned)
 	if err != nil {
 		return nil, err
 	}
@@ -37,7 +41,7 @@ func Generate(probes, c string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	table := compile.ValueTable{Older: older, Refused: map[string]map[string]map[string]string{}}
+	table := compile.ValueTable{Older: older, Pinned: pinned, Refused: map[string]map[string]map[string]string{}}
 	// Lowest first, so a value keeps the first minor that has it.
 	for _, version := range newer {
 		schema, err := publishedSchema(filepath.Join(probes, version))
@@ -75,12 +79,8 @@ func Generate(probes, c string) ([]byte, error) {
 }
 
 // versions are the probed version of contract c's minor and those of a newer one, lowest first.
-func versions(probes, c string) (older string, newer []string, err error) {
+func versions(probes, c, pinned string) (older string, newer []string, err error) {
 	entries, err := os.ReadDir(probes)
-	if err != nil {
-		return "", nil, err
-	}
-	pinned, _, err := compile.Machinery()
 	if err != nil {
 		return "", nil, err
 	}
@@ -162,6 +162,7 @@ type schemaRead struct {
 	defs    map[string]any
 	values  map[place][]string
 	reached map[string]bool
+	places  map[place]bool // every place a document has, with a list or without
 }
 
 // added are the values newer allows at a place where older lists others. A value added to a list no
@@ -179,6 +180,9 @@ func added(older, newer []byte) (map[place][]string, error) {
 	for p, values := range is.values {
 		had, ok := was.values[p]
 		if !ok {
+			if was.places[p] {
+				return nil, fmt.Errorf("%s %s has a list of values where the older schema has none: its added values cannot be told", p.kind, p.path)
+			}
 			continue // the field itself is new: the decode data refuses it
 		}
 		for _, v := range values {
@@ -211,7 +215,7 @@ func read(schema []byte) (schemaRead, error) {
 	if err := json.Unmarshal(schema, &file); err != nil {
 		return schemaRead{}, err
 	}
-	s := schemaRead{defs: file.Defs, values: map[place][]string{}, reached: map[string]bool{}}
+	s := schemaRead{defs: file.Defs, values: map[place][]string{}, reached: map[string]bool{}, places: map[place]bool{}}
 	for _, d := range file.OneOf {
 		name := strings.TrimPrefix(d.Ref, "#/$defs/")
 		def, _ := s.defs[name].(map[string]any)
@@ -253,8 +257,14 @@ func (s schemaRead) walk(kind string, node map[string]any, path []string, at str
 		defer delete(open, name)
 		return s.walk(kind, def, path, name, open)
 	}
+	p := place{kind, strings.Join(path, "/")}
+	s.places[p] = true
+	for _, k := range []string{"allOf", "anyOf"} {
+		if node[k] != nil {
+			return fmt.Errorf("%s uses %s, which this does not read", at, k)
+		}
+	}
 	if values := strs(node["enum"]); values != nil {
-		p := place{kind, strings.Join(path, "/")}
 		s.values[p] = append(s.values[p], values...)
 		s.reached[at] = true
 	}
@@ -289,12 +299,10 @@ func (s schemaRead) walk(kind string, node map[string]any, path []string, at str
 			return err
 		}
 	}
-	for _, k := range []string{"oneOf", "anyOf", "allOf"} {
-		alternatives, _ := node[k].([]any)
-		for i, sub := range alternatives {
-			if err := step(sub, "", fmt.Sprintf("%s/%d", k, i)); err != nil {
-				return err
-			}
+	alternatives, _ := node["oneOf"].([]any)
+	for i, sub := range alternatives {
+		if err := step(sub, "", fmt.Sprintf("oneOf/%d", i)); err != nil {
+			return err
 		}
 	}
 	return nil

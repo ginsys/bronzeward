@@ -1,6 +1,7 @@
 {
  "older": "v1.14.9",
  "newer": "v1.15.0",
+ "pinned": "v1.14.9",
  "refused": {
   "ExternalVolumeConfig": {
    "filesystemType": {
