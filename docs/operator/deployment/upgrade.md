@@ -150,10 +150,11 @@ because a draft's inputs moved.
 
 **On Kubernetes**, run it as a Job made from the running Deployment, so that it has the server's own
 configuration, Secrets and service account. It needs [jq](https://jqlang.org/). `NEW` is the new release's
-server image. The first command only writes the Job to a file and prints it:
+server image. The commands use the namespace `bronzeward`; in another one, change it in each of them. The first
+block only writes the Job to a file and prints it:
 
 ```sh
-NEW=ghcr.io/ginsys/bronzeward:<version>
+NEW='ghcr.io/ginsys/bronzeward:<version>'
 kubectl -n bronzeward get deployment bronzeward -o json | jq --arg new "$NEW" '
   {"app.kubernetes.io/name": "bronzeward-check-library"} as $labels
   | {apiVersion: "batch/v1", kind: "Job", metadata: {name: "bronzeward-check-library", labels: $labels},
@@ -184,16 +185,19 @@ kubectl -n bronzeward logs -f job/bronzeward-check-library --pod-running-timeout
 - If the check refuses something, the previous release's servers keep running on the migrated database. That is
   supported for one release ([Update without a stop](#update-without-a-stop)), so there is time for the repair.
 - It is for an update of one release. When a release is skipped, `migrate` refuses in the Job and changes nothing.
+  **Finish the update to one release before you check the next:** once this Job has migrated the database, the
+  next release's Job is not refused, and it can cut off servers that still run the release before this one.
 - It reads the configuration file that the running servers use. If the new release does not accept that file,
   `migrate` says so and changes nothing.
-- It is tried once, for at most 30 minutes, and Kubernetes removes it a day after it ends, its log with it.
-  To check again sooner, first delete it: `kubectl -n bronzeward delete job bronzeward-check-library`.
+- It is not tried again after a failure and is stopped after 30 minutes. A day after its end Kubernetes may remove
+  it, with its pod's log. To check again sooner, first delete it:
+  `kubectl -n bronzeward delete job bronzeward-check-library`.
 - Its label is its own, so the Service sends it no request. Bronzeward's manifests hold no network policy. If
-  you have one that selects the server's pods by label, it does not select this pod: let pods labelled
-  `app.kubernetes.io/name: bronzeward-check-library` reach DNS, PostgreSQL and OpenBao. Do not give the Job
-  the server's label instead.
-- The log names clusters, machines, fragments and the paths of secrets, and quotes values that are not secret.
-  It holds no secret value.
+  you have one, see whether its selector also matches `app.kubernetes.io/name: bronzeward-check-library`; this pod
+  must reach DNS, PostgreSQL and OpenBao. Do not give the Job the server's label instead.
+- The check's answer names clusters, machines, fragments and the paths of secrets, and quotes values that are not
+  secret. It holds no secret value. An error about the configuration file itself, from either program, can quote
+  part of that file: read it before you share it.
 
 The Job was validated against the Kubernetes schemas, made from both the plain manifests and the
 ResourceSet's; it was not run on a cluster.
