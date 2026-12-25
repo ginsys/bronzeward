@@ -84,7 +84,7 @@ func readProposals(c *client.Client, command, ref string, needNames bool) (*prop
 	if _, _, err := c.Server(); err != nil {
 		return nil, err
 	}
-	cl, err := clusterByRef(c, ref)
+	cl, at, err := clusterByRef(c, ref)
 	if err != nil {
 		return nil, err
 	}
@@ -93,7 +93,8 @@ func readProposals(c *client.Client, command, ref string, needNames bool) (*prop
 	if err != nil {
 		return nil, err
 	}
-	s := &proposalSet{cluster: cl, epoch: r.Header.Get("Bronzeward-Epoch"), moves: r.Moves, names: map[string]string{}, sel: c.Context}
+	// An acceptance is bound to the lookup of the cluster, so that an epoch change from there on writes nothing.
+	s := &proposalSet{cluster: cl, epoch: at.epoch, moves: at.moves, names: map[string]string{}, sel: c.Context}
 	err = json.Unmarshal(r.Body, &s.body)
 	clear(r.Body)
 	if err != nil {
@@ -785,6 +786,8 @@ func (e *env) acceptFirst(f acceptFlags, chosen []choice) (err error) {
 		return err
 	}
 	made := draft == ""
+	// What this command says to run again names the cluster by identifier: the name may be another's by then.
+	e.typed.set("cluster", s.cluster.Id)
 	if made {
 		if draft, etag, err = e.newDraft(c, s, who); err != nil {
 			return draftUnknown(err, e.contextArgs(c))

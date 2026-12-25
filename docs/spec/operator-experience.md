@@ -307,7 +307,7 @@ that the `drift-open` row names is the web client's drift page (`/machines/{id}/
 
 `GET /machines/{id}` returns `desired` (a release ID or null), `applied {release, source}` (or
 null) with source `operation` or `adoption`, `observed {observation, at, release}` (or null),
-`frozen`, `scopeState`, `openDrift` and `pendingConvergence` (`internal/api/reads.go:155-203`). `observed` is the
+`frozen`, `scopeState`, `openDrift` and `pendingConvergence` (`internal/api/reads.go:155-196`). `observed` is the
 observation with the highest basis that read a configuration digest, not necessarily the newest
 observation: a later read that failed or left the digest unread is not it. `observed.release`
 names the applied release when that observation's digest equals the `Applied` digest, the
@@ -490,10 +490,12 @@ Global: --context, -o table|json|yaml, --no-input, --no-wait, --idempotency-key,
   (`--cluster`, a cluster's name or ID, narrows it), refuses a name no machine holds and a name that machines of
   two clusters hold, sends the identifier and shows the machine with its name beside it; an identifier is sent as
   it is and reads no list; `--cluster` with an identifier, or in `plan list`, `operation list` and `import status` given no `--machine`, is a usage error
-  (client contracts A9; the web client is unchanged: it links by identifier). Every command that takes a
-  cluster accepts its ID or its name: the command refuses a name that no cluster holds and a name that two
-  clusters hold, with their identifiers, before any write; the line that repeats a write carries the ID, and a
-  repeat that gives a name is refused. A cluster is displayed with its recorded
+  (client contracts A9; the web client is unchanged: it links by identifier). Every command that acts on a
+  cluster or filters by one accepts its ID or its name: it refuses a name that no cluster holds, and a name that two
+  clusters hold with their identifiers, before any write; the line that repeats a write carries the ID, and a
+  repeat that gives a name is refused. Two uses of `--cluster` differ: `approve` takes a list of IDs or names and
+  refuses a name that two clusters hold as one it cannot read, and beside a machine's name `--cluster` selects
+  among the machines of that name. A cluster is displayed with its recorded
   `name` beside it (`cl_9fd… (lab-a)`), and a machine the same way when it has a name
   (`mch_… (node-a)`, client contracts A9). The client resolves no other names than
   a machine's and a cluster's, above, fragment names for a profile's pins, read from the draft's entries, the cluster's
@@ -567,7 +569,7 @@ Health is not checked in this installation.
 means it equals neither `Applied` nor `Desired`, and "changed on the machine" comes from the open drift record
 ([§2.4](#24-desired-applied-and-observed)).
 
-`GET /machines` filters by `cluster` (`internal/api/reads.go:206-225`), so `machine list --cluster`
+`GET /machines` filters by `cluster` (`internal/api/reads.go:199-218`), so `machine list --cluster`
 passes it to the server ([§11](#11-api-gap-audit), G9).
 
 A machine's name is also its Talos hostname when its configuration sets none (compilation §6.1,
@@ -984,7 +986,7 @@ says that the profile pins it. A name can resolve to another revision later. So 
 of `profile set` is unknown, the block of
 [client contracts §8.4](client-contracts.md#84-idempotency-and-ambiguous-responses) item 4 names the revision IDs it
 sent, and a repeat takes only those IDs and resolves nothing. The draft's ETag changes on every write
-(`internal/api/drafts.go:180-186`). The
+(`internal/api/drafts.go:174-180`). The
 CLI remembers the last ETag it saw for each draft in the context, sends it as `If-Match`, and
 stores the new one from each response (`internal/client/state.go:80-104`,
 `internal/client/write.go:600`, `internal/client/write.go:705-706`). If another author changed the draft:
@@ -1251,7 +1253,7 @@ release's publisher, and `authored-change` and `authored-reused` for fragment, p
 assignment revisions from the release's `sources[]` (`internal/api/releases.go:29-34`), each
 revision's `author` (`internal/api/sources.go:60`, `internal/api/sources.go:77`,
 `internal/api/sources.go:87`) and the draft's entries, which name the revisions it introduced
-(`internal/api/reads.go:276-298`; `internal/api/approvals.go:200-215`). Import-base authorship
+(`internal/api/reads.go:265-287`; `internal/api/approvals.go:200-215`). Import-base authorship
 and `owned-automation` cannot be predicted: no read serves an import-base revision's author for
 a release, or a service principal's responsible human. The prediction therefore never presents
 an approver as clear of self-approval; the returned approval owns the reasons.
@@ -2829,13 +2831,13 @@ accepted limitation.
 | --- | --- | --- | --- |
 | G1 | No identity, role or capability read; a 403 body lists only the roles the route accepts, never the caller's (`internal/api/api.go:380-392`) | showing who is signed in and which actions are allowed | served since [#277](https://github.com/ginsys/bronzeward/issues/277): `GET /identity` ([persistence and API §9.2](persistence-api.md#92-resources-and-routes)) |
 | G2 | No version or compatibility read; only unauthenticated `GET /livez` (before [#278](https://github.com/ginsys/bronzeward/issues/278): `internal/server/server.go:19-21`) | client/server compatibility, context setup | served since [#278](https://github.com/ginsys/bronzeward/issues/278): `GET /server` serves the version and the API revision ([client contracts §7](client-contracts.md#7-compatibility-and-versioning)) |
-| G3 | An operation does not name its ingestion, and no ingestion listing exists (G10); the ingestion names its operation (`internal/api/ingestions.go:235`), not the reverse before [#280](https://github.com/ginsys/bronzeward/issues/280) ([`internal/api/reads.go:334-339`](https://github.com/ginsys/bronzeward/blob/23c1bc2a233cbdf0916076e62016a82892107053/internal/api/reads.go#L323-L328)) | resuming an import after the client lost the 202 | served since [#280](https://github.com/ginsys/bronzeward/issues/280): an `ingest` operation's `subject` names its `ingestion` (`internal/api/reads.go:407-409`), and `GET /ingestions` lists them (G10) |
+| G3 | An operation does not name its ingestion, and no ingestion listing exists (G10); the ingestion names its operation (`internal/api/ingestions.go:235`), not the reverse before [#280](https://github.com/ginsys/bronzeward/issues/280) ([`internal/api/reads.go:323-328`](https://github.com/ginsys/bronzeward/blob/23c1bc2a233cbdf0916076e62016a82892107053/internal/api/reads.go#L323-L328)) | resuming an import after the client lost the 202 | served since [#280](https://github.com/ginsys/bronzeward/issues/280): an `ingest` operation's `subject` names its `ingestion` (`internal/api/reads.go:396-398`), and `GET /ingestions` lists them (G10) |
 | G4 | A draft does not name its release; releases have no draft filter (`internal/api/inventory.go:349-356`, `internal/api/releases.go:215`) | "what did this draft publish?" | the publish operation's `result.release` while the client holds it; otherwise paging releases and matching `draft` (`internal/api/releases.go:50-51`), the client-side scan G9 accepts |
 | G5 | No render of a draft before publication; a preview that resolves no secret is specified, not built ([persistence and API §3.1.2](persistence-api.md#312-previewing-a-draft-specified-not-built)) | authors cannot see a machine's configuration before publishing | publish, then review |
 | G6 | Provenance covers reference occurrences only (`internal/api/releases.go:78-100`), not "which fragment set this field" ([design §6.2](../design/Talos_Configuration_and_Machine_Management_Design.md#62-fragments-profiles-and-assignments)); for a draft, the preview's "last changed by" is specified, not built ([compilation §8.5](compilation.md#85-draft-preview)) | field-origin inspector | none |
 | G7 | Drift content is not served: no observed configuration or digest (`internal/api/reads.go:155-171`) | deciding adopt or revert from what changed | a drift-adoption import with review, or `talosctl` outside Bronzeward |
 | G8 | Machines have no human-readable name (`internal/api/inventory.go:177-224`) | finding a machine | decided: an optional stored name, unique within its cluster, from the API revision that adds it ([persistence and API §3.5](persistence-api.md#35-a-machines-name), C9; Serge, typed 2026-11-20 11:33 CET: "A. Stored name in the API"); until it is served, and for a machine without one, the endpoint and node ID |
-| G9 | No list filters on machines, plans, releases, drafts or acts (before [#280](https://github.com/ginsys/bronzeward/issues/280): [`internal/api/reads.go:78-80`](https://github.com/ginsys/bronzeward/blob/23c1bc2a233cbdf0916076e62016a82892107053/internal/api/reads.go#L78-L80); `internal/api/acts.go:72`); operations filter by `plan`, `machine`, `state`, `kind` (`internal/api/operations.go:97`); no machine timeline stream | "plans awaiting my approval", per-cluster views, following a timeline | served since [#280](https://github.com/ginsys/bronzeward/issues/280): plans by `state` and `machine` (`internal/api/plans.go:429-451`), machines by `cluster` (`internal/api/reads.go:206-225`); client-side paging for releases, drafts and acts; polling |
+| G9 | No list filters on machines, plans, releases, drafts or acts (before [#280](https://github.com/ginsys/bronzeward/issues/280): [`internal/api/reads.go:78-80`](https://github.com/ginsys/bronzeward/blob/23c1bc2a233cbdf0916076e62016a82892107053/internal/api/reads.go#L78-L80); `internal/api/acts.go:72`); operations filter by `plan`, `machine`, `state`, `kind` (`internal/api/operations.go:97`); no machine timeline stream | "plans awaiting my approval", per-cluster views, following a timeline | served since [#280](https://github.com/ginsys/bronzeward/issues/280): plans by `state` and `machine` (`internal/api/plans.go:429-451`), machines by `cluster` (`internal/api/reads.go:199-218`); client-side paging for releases, drafts and acts; polling |
 | G10 | No listing of ingestions: only `GET /ingestions/{id}` (before [#280](https://github.com/ginsys/bronzeward/issues/280): [`internal/api/routes.go:90`](https://github.com/ginsys/bronzeward/blob/23c1bc2a233cbdf0916076e62016a82892107053/internal/api/routes.go#L90)) | finding a paused or lapsed import | served since [#280](https://github.com/ginsys/bronzeward/issues/280): `GET /ingestions`, filtered by `state` and `machine` (`internal/api/ingestions.go:280-299`) |
 | G11 | Recovery marks, releases and accountings have no list route; `GET /recovery` shows only their resulting scope states (`internal/api/recovery_exits.go:123-148`), the records themselves appear in machine timelines and acts | recovery console history | timeline |
 | G12 | Browser use: no statement of CORS, origin checks or hosting of a web client | the web interface at all | #253 |

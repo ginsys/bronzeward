@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -18,25 +17,25 @@ import (
 func isClusterID(ref string) bool { return id.MustHave(ref, id.Cluster) == nil }
 
 // clusterByRef is the cluster ref names: an identifier, or a name that exactly one cluster holds. It reads the cluster
-// either way, for a command that shows or judges what it holds.
-func clusterByRef(c *client.Client, ref string) (apitypes.ClusterBody, error) {
-	var x apitypes.ClusterBody
-	if strings.HasPrefix(ref, "cl_") {
-		err := getJSON(c, "/clusters/"+url.PathEscape(ref), &x)
-		// A name may begin with cl_ too: one that is no identifier and that no cluster has as one is a name.
-		var p *client.Problem
-		if isClusterID(ref) || !errors.As(err, &p) || p.Code() != "not-found" {
-			return x, err
-		}
-		x = apitypes.ClusterBody{}
+// either way, for a command that shows or judges what it holds. at is that read: a write built from the cluster binds
+// to it, so that an epoch change after it sends nothing (client-contracts.md §8.5).
+func clusterByRef(c *client.Client, ref string) (x apitypes.ClusterBody, at epochBind, err error) {
+	// What is no identifier is a name, one that begins with cl_ too, and is never put into the path of one cluster.
+	if isClusterID(ref) {
+		err = getJSON(c, "/clusters/"+url.PathEscape(ref), &x)
+		return x, epochBind{epoch: c.Context.LastEpoch, moves: c.EpochMoves()}, err
 	}
-	items, err := c.List("/clusters?limit=500")
+	items, epoch, moves, err := c.ListBound("/clusters?limit=500")
 	if err != nil {
-		return x, err
+		return x, at, err
 	}
+	if epoch == "" {
+		epoch = c.Context.LastEpoch
+	}
+	at = epochBind{epoch: epoch, moves: moves}
 	all, err := decode[apitypes.ClusterBody](c, items...)
 	if err != nil {
-		return x, err
+		return x, at, err
 	}
 	var ids []string
 	for _, cl := range all {
@@ -46,11 +45,11 @@ func clusterByRef(c *client.Client, ref string) (apitypes.ClusterBody, error) {
 	}
 	switch len(ids) {
 	case 0:
-		return x, usageError{ef("no cluster is named %s; nothing was sent", ref)}
+		return x, at, usageError{ef("no cluster is named %s; nothing was sent", ref)}
 	case 1:
-		return x, nil
+		return x, at, nil
 	}
-	return x, usageError{ef("%s names %d clusters: %s; give the identifier; nothing was sent", ref, len(ids), strings.Join(ids, ", "))}
+	return x, at, usageError{ef("%s names %d clusters: %s; give the identifier; nothing was sent", ref, len(ids), strings.Join(ids, ", "))}
 }
 
 // clusterID is the identifier of the cluster ref names, for a command that needs no more of it: an identifier is
@@ -59,7 +58,7 @@ func clusterID(c *client.Client, ref string) (string, error) {
 	if isClusterID(ref) {
 		return ref, nil
 	}
-	cl, err := clusterByRef(c, ref)
+	cl, _, err := clusterByRef(c, ref)
 	return cl.Id, err
 }
 
@@ -94,13 +93,13 @@ func (e *env) writeForCluster(ref string, rp *client.Repeat, build func(cluster 
 	if err := serverRead(c); err != nil {
 		return err
 	}
-	cluster, err := clusterID(c, ref)
+	cl, at, err := clusterByRef(c, ref)
 	if err != nil {
 		return err
 	}
-	w := build(cluster)
-	w.ReadsFrom(c)
-	e.typed.set("cluster", cluster)
+	w := build(cl.Id)
+	w.ReadsAt(at.epoch, at.moves)
+	e.typed.set("cluster", cl.Id)
 	return e.writeWith(c, nil, w, say)
 }
 

@@ -255,7 +255,7 @@ func (e *env) grantCreate(args []string) error {
 		moves := c.EpochMoves()
 		var ids, names, again []string
 		for _, ref := range clusters {
-			cl, err := clusterByRef(c, ref)
+			cl, _, err := clusterByRef(c, ref)
 			if err != nil {
 				return err
 			}

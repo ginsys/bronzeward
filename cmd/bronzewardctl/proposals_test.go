@@ -20,16 +20,17 @@ import (
 // lab-a (cl_labaaaaaaaaaaaaaaaaaaaaaaa) of five machines, the proposals answer, the cluster's drafts, and the acceptance route. Every text is
 // synthetic; "BWSYNTH-" marks what a pipe must never carry.
 type proposalFake struct {
-	mu         sync.Mutex
-	revision   int
-	body       string // the proposals answer
-	drafts     string // the items of GET /drafts
-	listEpoch  string // the epoch the answer to GET /drafts carries, when not empty
-	post       string // the answer of the acceptance; a leading three-digit status is the status, "redirect" an unknown outcome
-	noMachines bool   // GET /machines is refused, as in a short outage of that route
-	lostCreate bool   // the answer to POST /drafts leaves its outcome unknown
-	reads      []string
-	writes     []string
+	mu            sync.Mutex
+	revision      int
+	body          string // the proposals answer
+	drafts        string // the items of GET /drafts
+	listEpoch     string // the epoch the answer to GET /drafts carries, when not empty
+	clustersEpoch string // the same for GET /clusters
+	post          string // the answer of the acceptance; a leading three-digit status is the status, "redirect" an unknown outcome
+	noMachines    bool   // GET /machines is refused, as in a short outage of that route
+	lostCreate    bool   // the answer to POST /drafts leaves its outcome unknown
+	reads         []string
+	writes        []string
 }
 
 const (
@@ -70,6 +71,9 @@ func (f *proposalFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case path == "/clusters/cl_labaaaaaaaaaaaaaaaaaaaaaaa":
 		fmt.Fprint(w, `{"id":"cl_labaaaaaaaaaaaaaaaaaaaaaaa","name":"lab-a"}`)
 	case path == "/clusters":
+		if f.clustersEpoch != "" {
+			w.Header().Set("Bronzeward-Epoch", f.clustersEpoch)
+		}
 		fmt.Fprint(w, `{"items":[{"id":"cl_labaaaaaaaaaaaaaaaaaaaaaaa","name":"lab-a"}]}`)
 	case path == "/machines" && f.noMachines:
 		w.Header().Set("Content-Type", "application/problem+json")

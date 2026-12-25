@@ -151,12 +151,13 @@ func (e *env) clusterDelete(args []string) (err error) {
 	}
 	defer func() { err = joinStoredSave(err, c.Save()) }()
 	cluster := pos[0]
+	var looked epochBind // the lookup of the cluster, which a first send is bound to
 	if rp == nil {
-		cl, err := clusterByRef(c, pos[0])
+		cl, at, err := clusterByRef(c, pos[0])
 		if err != nil {
 			return err
 		}
-		cluster = cl.Id
+		cluster, looked = cl.Id, at
 		e.typed.place(cluster)
 	}
 	path := "/clusters/" + url.PathEscape(cluster)
@@ -188,7 +189,12 @@ func (e *env) clusterDelete(args []string) (err error) {
 		if err := e.showAsked(deletionPreviewLines(&pv)); err != nil {
 			return err
 		}
-		w.ReadsFrom(c)
+		if rp == nil {
+			// Not the preview's read: a cluster found before an epoch change is not deleted after it.
+			w.ReadsAt(looked.epoch, looked.moves)
+		} else {
+			w.ReadsFrom(c)
+		}
 		return e.confirmWrite(c, w, sf("Delete cluster %s and its records?", pv.Name))
 	}
 	return e.writeWith(c, ask, w, func(c *client.Client, r *client.Response) ([]string, error) {
