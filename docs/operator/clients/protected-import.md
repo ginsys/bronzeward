@@ -203,14 +203,9 @@ Once you publish it, later releases of the machine keep the thinner copy, applie
 revision 52). Until you apply one of them, a person approves the machine's plans: no standing rule does.
 If you thin again, name the earlier places too, because the new thinning replaces the earlier one.
 
-A split ends when another imported configuration takes its place: an import that you publish over it, or
-one that becomes the applied configuration. The machine still selects the fragments then. Before you
-publish, compare each fragment with the imported configuration that the release is made from. That is the
-one in the draft; if the draft has none, the published split; if there is none, the applied one.
-
-- If that configuration holds the fragment's settings, stop selecting the fragment. Otherwise a list that
-  both hold appears twice in the release.
-- If it does not, the fragment must be selected, because it is the only source of its settings.
+Limit: when another imported configuration takes the split's place (an import that you publish over it, or
+one that becomes the applied configuration), the machine still selects the fragments, so a list that Talos
+appends to can appear twice in the next release. Bronzeward does not refuse that yet.
 
 To undo a split that you published and did not apply, use the command line, in one draft: run
 `bronzewardctl import-base thin <machine> --draft <draft> --keep-all`, stop selecting the fragments whose
