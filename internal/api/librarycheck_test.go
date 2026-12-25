@@ -82,8 +82,8 @@ lines:
 	return found[0]
 }
 
-// A machine is checked as it stands, on its Applied release's import base, and after each open draft;
-// with nothing applied only the draft holds a configuration.
+// A machine is checked as it stands, on the import base a publication takes with no entry for it, and after
+// each open draft; with nothing applied only the draft holds a configuration.
 func TestCheckLibraryStates(t *testing.T) {
 	b := newBuildEnv(t)
 	n, out := b.checkLibrary()
@@ -103,6 +103,32 @@ func TestCheckLibraryStates(t *testing.T) {
 	}
 	if strings.Contains(out, "no applied configuration") || !strings.Contains(out, "\nnot covered: a machine changed outside Bronzeward") {
 		t.Fatalf("output:\n%s", out)
+	}
+}
+
+// A published split that nothing applied is what the next publication compiles on, so the cluster as it
+// stands is judged on the split's thinner configuration (persistence-api.md §3.2). The control is the same
+// machine once its newest release is no longer on the split.
+func TestCheckLibraryUnappliedSplit(t *testing.T) {
+	s := newSplitEnv(t)
+	_, thinned := s.split()
+	asItStands := func() string {
+		t.Helper()
+		sn, ref, err := s.a.readSnapshot(t.Context(), publishJob{cluster: s.cluster}) // checkState's, with no draft
+		if ref != nil || err != nil || len(sn.machines) != 1 {
+			t.Fatalf("%d machines, %v %v", len(sn.machines), ref, err)
+		}
+		return sn.machines[0].importBase
+	}
+	if got := asItStands(); got != thinned {
+		t.Fatalf("the import base is %s, want the split's %s", got, thinned)
+	}
+	if n, out := s.checkLibrary(); n.Checked == 0 || n.Refused+n.NotChecked != 0 {
+		t.Fatalf("%+v:\n%s", n, out)
+	}
+	s.state("desired", s.first)
+	if got := asItStands(); got != s.root {
+		t.Fatalf("control: the import base is %s, want the adopted %s", got, s.root)
 	}
 }
 

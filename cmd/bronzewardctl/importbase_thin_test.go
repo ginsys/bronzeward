@@ -145,7 +145,7 @@ func TestImportBaseThinKeepAll(t *testing.T) {
 		t.Fatalf("%d\n%s\n%s", code, out, errOut)
 	}
 	holds(t, "the output", out, "Draft drf_BWSYNTH holds the whole applied imported configuration of cp1 again (draft revision 4).",
-		"stop selecting, in the same draft, the fragments whose settings this configuration holds", "the fragment is their only source")
+		"In the same draft, take back what the split changed in the machine's fragments, then publish.", "Once a split is applied, this brings nothing back")
 	want := `PUT /drafts/drf_BWSYNTH/import-bases/mch_1 if-match="3-BWSYNTH" body={"remove":[]}`
 	if got := f.sent(); len(got) != 1 || got[0] != want {
 		t.Errorf("sent %q, want %q", got, want)

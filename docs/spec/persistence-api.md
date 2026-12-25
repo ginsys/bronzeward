@@ -1099,11 +1099,11 @@ parent's, so the release is the ordinary later release and every read of it is
 that release's: its form-only and content-equal verdicts, `pendingConvergence`,
 and what a standing rule may approve. The check of "Publication" above holds for
 it, and its author who approves the plan is marked `authored-change` (§10.5).
-The same draft stops selecting the fragments whose settings the root holds; a
-draft that only stops selecting them leaves their settings out of the next
+The same draft takes back what the split changed in the machine's fragments; a
+draft that takes back only that leaves the moved settings out of the next
 release. **Limit:** it undoes a split that was published and not applied. Once a
-split is `Applied`, the root is the thinner revision and the fragments are the
-only source of what it took out, so they stay selected.
+split is `Applied`, the root is the thinner revision, so this brings nothing
+back, and its fragments stay as they are.
 
 **Taking effect.** The base takes effect on the machine when a release that
 carries it becomes `Applied` (§3.2). A thinned base with the moved settings in
@@ -7185,8 +7185,9 @@ machine list and one saved fragment, not the other pages.
     its `migrate` and before its servers, names such configurations; no route
     serves it, and no start of a server runs it.
     1. For every cluster it compiles what the next publication would: the
-       cluster as it stands, each machine on the import base of its Applied
-       release, and the same after each open draft. It takes the publication's own snapshot, pinned
+       cluster as it stands, each machine on the import base that a publication
+       takes with no entry for it (§3.2: a published split, else its Applied
+       release's), and the same after each open draft. It takes the publication's own snapshot, pinned
        reads (§6, [compilation §6](compilation.md#6-resolution-order-and-composition))
        and compiler, under the metadata and compiler identities, and holds the
        plaintext in memory only.

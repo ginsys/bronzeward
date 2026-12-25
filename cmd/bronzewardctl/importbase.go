@@ -88,8 +88,8 @@ func (e *env) importBaseThin(args []string) error {
 	}, func(_ *client.Client, r *client.Response) ([]string, error) {
 		if keepAll {
 			return []string{sf("Draft %s holds the whole applied imported configuration of %s again (draft revision %s).", draft, label, client.DraftRevision(r.Header.Get("ETag"))),
-				"Before you publish, stop selecting, in the same draft, the fragments whose settings this configuration holds.",
-				"Keep selecting a fragment whose settings it does not hold: an applied split took them out, and the fragment is their only source."}, nil
+				"In the same draft, take back what the split changed in the machine's fragments, then publish.",
+				"Once a split is applied, this brings nothing back, so leave its fragments as they are."}, nil
 		}
 		lines := []string{sf("Thinned the imported configuration of %s in draft %s (draft revision %s). Removed:", label, draft, client.DraftRevision(r.Header.Get("ETag")))}
 		for _, p := range rm {
