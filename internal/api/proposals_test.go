@@ -14,8 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/siderolabs/talos/pkg/machinery/constants"
-
 	"github.com/ginsys/bronzeward/internal/id"
 	"github.com/ginsys/bronzeward/internal/talos"
 )
@@ -47,7 +45,7 @@ var proposalMachines = []struct{ name, role string }{{"w1", "worker"}, {"w2", "w
 // machine repeats, and one that is the role's. The own value is a sentinel that no answer may show.
 func proposalText(t *testing.T, name, role string) string {
 	t.Helper()
-	text := generatedConfig(t, constants.DefaultKubernetesVersion)
+	text := generatedConfig(t, "1.37.1")
 	if strings.Contains(text, "sysctls") || strings.Contains(text, "sysfs") || strings.Contains(text, "BW_OWN") {
 		t.Fatal("the generated configuration already holds a setting the fixture adds")
 	}

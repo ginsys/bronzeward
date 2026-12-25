@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"go.yaml.in/yaml/v3"
 
 	"github.com/ginsys/bronzeward/internal/id"
@@ -33,7 +32,7 @@ func newCAKeyEnv(t *testing.T) *caKeyEnv {
 	t.Helper()
 	b := newBuildEnv(t)
 	c := &caKeyEnv{buildEnv: b, path: "access/talos-ca/" + b.cluster, act: latestActVersion(t, b.db, b.cluster)}
-	src := b.ingested(generatedConfig(t, constants.DefaultKubernetesVersion))
+	src := b.ingested(generatedConfig(t, "1.37.1"))
 	var doc struct {
 		Machine struct {
 			CA struct{ Key yaml.Node } `yaml:"ca"`

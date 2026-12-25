@@ -21,12 +21,12 @@ import (
 
 	"github.com/siderolabs/crypto/x509"
 	coreconfig "github.com/siderolabs/talos/pkg/machinery/config"
+	talosconfig "github.com/siderolabs/talos/pkg/machinery/config"
 	"github.com/siderolabs/talos/pkg/machinery/config/encoder"
 	"github.com/siderolabs/talos/pkg/machinery/config/generate"
 	"github.com/siderolabs/talos/pkg/machinery/config/generate/secrets"
 	"github.com/siderolabs/talos/pkg/machinery/config/machine"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/v1alpha1"
-	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"go.yaml.in/yaml/v3"
 
 	"github.com/ginsys/bronzeward/internal/baotest"
@@ -74,7 +74,7 @@ func (f *fixture) newStandInAs(t *testing.T, b *baotest.Bao, s seeded, id cluste
 	node.SetSMBIOSUUID(t, strings.ToUpper(id.uuid), true)
 	node.SetNodeID(t, id.nodeID)
 	node.SetClusterID(t, id.clusterID)
-	in, err := generate.NewInput("bwsynth", "https://cp.example.test:6443", constants.DefaultKubernetesVersion, generate.WithInstallDisk("/dev/sda"))
+	in, err := generate.NewInput("bwsynth", "https://cp.example.test:6443", "1.37.1", generate.WithInstallDisk("/dev/sda"), generate.WithVersionContract(talosconfig.TalosVersion1_14))
 	if err != nil {
 		t.Fatal(err)
 	}

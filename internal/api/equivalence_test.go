@@ -12,8 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/siderolabs/talos/pkg/machinery/constants"
-
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/stdlib"
@@ -396,7 +394,7 @@ func TestEquivalenceCheck(t *testing.T) {
 
 	var next string
 	other := b.republish("k-equivalence-base-0001", func() {
-		next = b.importBase(b.machine, generatedConfig(t, constants.DefaultKubernetesVersion))
+		next = b.importBase(b.machine, generatedConfig(t, "1.37.1"))
 	})
 	// The Applied release's base is read, the checked one's is not: the read's refusal, before any reason.
 	if code, _, raw = b.equivalence(author, other); code != http.StatusForbidden && code != http.StatusConflict {

@@ -22,7 +22,6 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/config/generate"
 	"github.com/siderolabs/talos/pkg/machinery/config/generate/secrets"
 	"github.com/siderolabs/talos/pkg/machinery/config/machine"
-	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"go.yaml.in/yaml/v3"
 
 	"github.com/ginsys/bronzeward/internal/ingest"
@@ -59,7 +58,7 @@ func generatedConfig(t *testing.T) coreconfig.Provider {
 	if err != nil {
 		t.Fatal(err)
 	}
-	in, err := generate.NewInput("compile-test", "https://192.0.2.20:6443", constants.DefaultKubernetesVersion,
+	in, err := generate.NewInput("compile-test", "https://192.0.2.20:6443", "1.37.1",
 		generate.WithInstallDisk("/dev/sda"), generate.WithSecretsBundle(bundle), generate.WithVersionContract(vc))
 	if err != nil {
 		t.Fatal(err)

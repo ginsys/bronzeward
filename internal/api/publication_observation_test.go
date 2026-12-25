@@ -10,8 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/siderolabs/talos/pkg/machinery/constants"
-
 	"github.com/ginsys/bronzeward/internal/id"
 	"github.com/ginsys/bronzeward/internal/staging"
 	"github.com/ginsys/bronzeward/internal/talos"
@@ -263,7 +261,7 @@ func TestPublicationMixedCoverage(t *testing.T) {
 	for _, bad := range []bool{false, true} {
 		t.Run(fmt.Sprint(bad), func(t *testing.T) {
 			b := newBuildEnv(t)
-			second := b.secondMachine(constants.DefaultKubernetesVersion)
+			second := b.secondMachine("1.37.1")
 			last := second
 			if b.machine > last {
 				last = b.machine

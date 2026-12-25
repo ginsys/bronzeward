@@ -4,8 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/siderolabs/talos/pkg/machinery/constants"
-
 	"github.com/ginsys/bronzeward/internal/id"
 )
 
@@ -56,7 +54,7 @@ func (b *buildEnv) releaseFormOnly() bool {
 // fill's own, or no record, keeps the verdict false.
 func TestFormOnlyOfAnOnboardedMachineRelease(t *testing.T) {
 	stored := func(t *testing.T) string {
-		return withoutHostnameConfig(t, generatedConfig(t, constants.DefaultKubernetesVersion))
+		return withoutHostnameConfig(t, generatedConfig(t, "1.37.1"))
 	}
 	for _, tc := range []struct {
 		label, name, filled string

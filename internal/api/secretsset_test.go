@@ -10,10 +10,10 @@ import (
 	"time"
 
 	"github.com/siderolabs/talos/pkg/machinery/config"
+	talosconfig "github.com/siderolabs/talos/pkg/machinery/config"
 	"github.com/siderolabs/talos/pkg/machinery/config/generate"
 	"github.com/siderolabs/talos/pkg/machinery/config/generate/secrets"
 	"github.com/siderolabs/talos/pkg/machinery/config/machine"
-	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"go.yaml.in/yaml/v4"
 
 	"github.com/ginsys/bronzeward/internal/talos/talostest"
@@ -38,7 +38,7 @@ func madeCluster(t *testing.T) (*secrets.Bundle, string, *talostest.Node, talost
 		t.Fatal(err)
 	}
 	b.Cluster.ID = talosClusterID(firstKeyClusterKey)
-	in, err := generate.NewInput("c", "https://10.0.0.1:6443", constants.DefaultKubernetesVersion, generate.WithSecretsBundle(b))
+	in, err := generate.NewInput("c", "https://10.0.0.1:6443", "1.37.1", generate.WithSecretsBundle(b), generate.WithVersionContract(talosconfig.TalosVersion1_14))
 	if err != nil {
 		t.Fatal(err)
 	}
