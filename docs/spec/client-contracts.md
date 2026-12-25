@@ -185,7 +185,7 @@ no role included (`internal/api/api.go:339`).
 | release compare; the review page's comparison | `POST /releases/{id}/machines/{m}/equivalence-checks` | no | none: a `POST` that only reads, sent once with no body, no `Idempotency-Key` and no epoch header; the console sends it again only after a `401` whose sign-in renewal succeeded, as a read is, and the CLI sends it once | API revision 34, below the clients' minimum ([§7](#7-compatibility-and-versioning) item 3), so neither client checks it for this route; the verdict in words, the differences by document and place, and the sentence that `same` is about the texts and never what the machine receives or runs (persistence and API §3.2.3); the table and the console show no identifier of the applied release; `-o json` and `yaml` print the answer unchanged, which names it |
 | plan list / show | `GET /plans`, `/plans/{id}` | list | no | filters `state`, `machine` (`internal/api/plans.go:429-451`); a hidden base withholds the diff from all but a `warden` (§3.2.1 there) |
 | approval show | `GET /approvals/{id}` | no | none, by design | approvals are immutable |
-| `rule list` / `show`; the cluster's rule list (`web/src/rules.tsx:121`) and the rule page (`web/src/rules.tsx:256`; [journeys §5.10](operator-experience.md#510-standing-approval-rules)) | `GET /approval-rules`, `/approval-rules/{id}` | list | no | standing approval rules (API revision 23, [persistence and API §10.3.3](persistence-api.md#1033-standing-approval-rules)); filters `cluster`, `state` (`cmd/bronzewardctl/rules.go:395`, `cmd/bronzewardctl/rules.go:461`) |
+| `rule list` / `show`; the cluster's rule list (`web/src/rules.tsx:121`) and the rule page (`web/src/rules.tsx:256`; [journeys §5.10](operator-experience.md#510-standing-approval-rules)) | `GET /approval-rules`, `/approval-rules/{id}` | list | no | standing approval rules (API revision 23, [persistence and API §10.3.3](persistence-api.md#1033-standing-approval-rules)); filters `cluster`, `state` (`cmd/bronzewardctl/rules.go:403`, `cmd/bronzewardctl/rules.go:469`) |
 | operation list / show | `GET /operations`, `/operations/{id}` | list | no | filters `plan`, `machine`, `state`, `kind` (`internal/api/operations.go:95-108`) |
 | operation watch | `GET /operations/{id}/events` | JSON pages, or SSE | no | [§8.6](#86-event-resumption) |
 | act list | `GET /acts` | yes | no | |
@@ -271,10 +271,10 @@ approval's `approver` is `null`, and a client takes that and an absent `rule` al
 
 **Writing, reading and revoking rules** (the commands and pages are
 [journeys §5.10](operator-experience.md#510-standing-approval-rules)). Built in the CLI:
-names, `cmd/bronzewardctl/clusterref.go:52`; the content read from a
+names, `cmd/bronzewardctl/clusterref.go:22-63`; the content read from a
 release, `cmd/bronzewardctl/rule_create.go:438`; the write and its repeat,
 `cmd/bronzewardctl/rule_create.go:179` and `cmd/bronzewardctl/rule_create.go:244`; the revocation,
-`cmd/bronzewardctl/rules.go:505`. Built in the web client
+`cmd/bronzewardctl/rules.go:513`. Built in the web client
 ([#1318](https://github.com/ginsys/bronzeward/issues/1318)): reading, `web/src/rules.tsx:121` and
 `web/src/rules.tsx:256`; the names, `web/src/rules.tsx:38` to `web/src/rules.tsx:63`; the content read
 from a release, `web/src/rule-compose.ts:30`; the write, whose repeat is the write layer's own held
@@ -1357,7 +1357,8 @@ Items 1 to 8 are built in the clients they name, except where marked **Proposed*
    a cluster by identifier, which the printed block names where the command took a name: the CLI
    refuses a repeat that gives a machine name or a cluster name, sending and reading nothing, since
    the name may now find another one (`cmd/bronzewardctl/machineref.go`,
-   `cmd/bronzewardctl/clusterref.go`). This is option (a) of
+   `cmd/bronzewardctl/clusterref.go`). `approve` is the exception for a cluster: its repeat takes the plan IDs the
+  block printed, and `--cluster` given instead of them is looked up again. This is option (a) of
    decision D9, for the journeys' open question on key metadata across a restart, as decided in
    [§13](#13-alternatives-and-open-choices); option (b), a local journal, would replay without
    that reconstruction. Built in the CLI: no body, hash or journal is stored (`internal/client/state.go:15-26`
@@ -1499,9 +1500,9 @@ answer it shows, in every output form, because the earlier answers, with the fac
 longer hold. `machine show -o json` and `-o yaml` print the machine answer alone, so they have no
 second read to compare. After reads that all succeed, it says so and names the command that reads
 again. A failed read that the command needs ends it with that read's own error. **Current** for
-the CLI: `status` (`cmd/bronzewardctl/reads.go:447`, `cmd/bronzewardctl/reads.go:488-498`),
+the CLI: `status` (`cmd/bronzewardctl/reads.go:459`, `cmd/bronzewardctl/reads.go:499-510`),
 `recovery status` (`cmd/bronzewardctl/recovery.go:72-78`, before it prints in any form) and
-`machine show` (`cmd/bronzewardctl/reads.go:323-348`). The web client has no command of this shape.
+`machine show` (`cmd/bronzewardctl/reads.go:325-373`). The web client has no command of this shape.
 
 **Without `viewer` on the whole installation.** `GET /recovery` is refused `403 forbidden` to a person
 who holds roles on some clusters only ([persistence and API §10.6](persistence-api.md#106-stored-grants)).
@@ -1509,7 +1510,7 @@ Then `status` ends with no error and shows the rest: the epoch of its answers, a
 those answers carry in `Bronzeward-Recovery-Mode` (`Client.RecoveryMode`, `internal/client/client.go:403`, `internal/client/client.go:442-456`),
 with one line saying that the entry and the scopes need `viewer` on the whole installation; in `json` and
 `yaml` its `recovery` member is `null`, with the same two facts beside it as the members `epoch` and `recoveryMode`
-(`cmd/bronzewardctl/reads.go:448-466`, `cmd/bronzewardctl/reads.go:499-504`), so automation loses nothing the table
+(`cmd/bronzewardctl/reads.go:460-476`, `cmd/bronzewardctl/reads.go:513-516`), so automation loses nothing the table
 shows. A refusal of that read of any other
 kind ends `status` with its own error, and `recovery status` stays an `admin` command. The web client's recovery
 banner shows the mode and, in one sentence, that what recovery holds is shown only to someone with that role, with no
@@ -1527,9 +1528,9 @@ done, and names `release show` (it also prints its `release review` line;
 (`cmd/bronzewardctl/publish.go:43-47`).
 `profile set` sends nothing when the draft answer and the fragment list have different epochs, or
 when the epoch changes before the send. It says that nothing was sent and names `draft show`
-(`cmd/bronzewardctl/drafts.go:182-185`, `internal/client/write.go:285-292`).
+(`cmd/bronzewardctl/shared.go:105-108`, `internal/client/write.go:358-365`).
 `machine add` names the cluster only when the cluster answer has the epoch of the write's answer
-(`cmd/bronzewardctl/writes.go:298-306`). These three are **current** for the CLI.
+(`cmd/bronzewardctl/writes.go:303-307`). These three are **current** for the CLI.
 The wait of `import` does not end on a lapsed lease when the claim or operation answer has another
 epoch than the events shown. It reads both again (CLI: `cmd/bronzewardctl/imports.go:499-508`; web:
 `web/src/imports.tsx:254-261`). The watch clears the events shown when the
@@ -2733,7 +2734,7 @@ detail grid, `web/src/states.tsx:85`, `web/src/app.css:70` and `:102`; the words
 `web/src/words.ts:92-104`, `web/src/machines.tsx:25-40`, `web/src/drift.tsx:64`; the row titles,
 `web/src/titles.ts:29`, `:35`, `:58`; the page notes, `web/src/page-note.tsx`,
 `web/src/page-notes.test.ts`; the CLI's state words and §2.4 sentences,
-`cmd/bronzewardctl/reads.go:289-307` and the function `sentences`, `:366-436` (the sentences were not compared word for word
+`cmd/bronzewardctl/reads.go:287-321` and the function `sentences`, `:377-449` (the sentences were not compared word for word
 against operator experience §2.4). Item 7: `web/src/icons.tsx:1-49`, `web/src/layout.test.ts:21-29`,
 and no `style=` in `web/src` outside tests.
 
@@ -2873,7 +2874,7 @@ the paragraph after item 7. Sources follow each item.
 here-document is saved in history (a search for `here-document`, `heredoc` and `shell history` in
 `docs/operator`, `README.md`, the command table `cmd/bronzewardctl/commandtable.go` and
 `internal/client` finds none). (b) Item 2: `-v` is documented as naming a proxy a request goes
-through (`cmd/bronzewardctl/commandtable.go:296`) and its only writer prints that proxy line
+through (`cmd/bronzewardctl/commandtable.go:488`) and its only writer prints that proxy line
 (`internal/client/transport.go:48-49`), so no method, path, status, `instance` or timing is printed;
 the clause that it never prints `Authorization`, a body or marks therefore holds without effect.
 (c) Item 4: no documentation says that editors keep swap and backup files (a search for `swap` and

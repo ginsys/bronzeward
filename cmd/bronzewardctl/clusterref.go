@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"strings"
@@ -22,8 +23,17 @@ func isClusterID(ref string) bool { return id.MustHave(ref, id.Cluster) == nil }
 func clusterByRef(c *client.Client, ref string) (x apitypes.ClusterBody, at epochBind, err error) {
 	// What is no identifier is a name, one that begins with cl_ too, and is never put into the path of one cluster.
 	if isClusterID(ref) {
-		err = getJSON(c, "/clusters/"+url.PathEscape(ref), &x)
-		return x, epochBind{epoch: c.Context.LastEpoch, moves: c.EpochMoves()}, err
+		path := "/clusters/" + url.PathEscape(ref)
+		r, err := c.Get(path)
+		if err != nil {
+			return x, at, err
+		}
+		// The answer's own epoch and move count: the client's may be past both, by the refresh that follows a new epoch.
+		at = *boundTo(c, r)
+		if err := json.Unmarshal(r.Body, &x); err != nil {
+			return x, at, fmt.Errorf("GET /api/v1%s cannot be read: %w", path, err)
+		}
+		return x, at, nil
 	}
 	items, epoch, moves, err := c.ListBound("/clusters?limit=500")
 	if err != nil {

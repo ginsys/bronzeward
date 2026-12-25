@@ -58,13 +58,13 @@ var clusterLeaves = map[string]clusterLeaf{
 	"draft create":        {args: "draft create --cluster {c} --title t", sends: `"cluster":"{a}"`},
 	"release list":        {args: "release list --cluster {c}", says: "rel_a", not: "rel_b"},
 	"proposal list":       {args: "proposal list --cluster {c}", sends: "/api/v1/clusters/{a}/proposals"},
-	// proposal show and accept refuse here without a terminal, before any lookup; the terminal tests of
-	// proposals_linux_test.go run both with a cluster name.
+	// proposal show and accept refuse here without a terminal, before any lookup: what they send is asserted by
+	// TestProposalClusterByNameAndIdentifier on a terminal.
 	"proposal show":   {args: "proposal show p --cluster {c}", says: "are a terminal"},
 	"proposal accept": {args: "proposal accept p --cluster {c}", says: "are a terminal"},
 	"rule list":       {args: "rule list --cluster {c}", sends: "cluster={a}"},
-	"rule create":     {args: "rule create --cluster {c} --operation adopt --all-workers --fragment frv_a --reason r", says: "alpha"},
-	"grant create":    {args: "grant create --iss https://i --sub s --role warden --cluster {c} --reason r", says: "on cluster alpha"},
+	"rule create":     {args: "rule create --cluster {c} --operation adopt --all-workers --fragment frv_a --reason r", sends: `"cluster":"{a}"`},
+	"grant create":    {args: "grant create --iss https://i --sub s --role warden --cluster {c} --reason r", sends: `"clusters":["{a}"]`},
 	// The fake identity holds no role: approve's own lookup found the cluster when it asks for warden on it.
 	"approve": {args: "approve --cluster {c}", says: "you do not hold warden on it"},
 
@@ -98,12 +98,12 @@ var clusterLeaves = map[string]clusterLeaf{
 var clusterArgument = regexp.MustCompile(`<cluster>|--cluster <a,b>`)
 
 // runCluster runs args against the fake server and returns what it sent (each request's method, path and
-// query, then each posted body), and the run's outcome.
+// query, then each posted body), and the run's outcome. A question is answered y.
 func runCluster(t *testing.T, args []string) (sent, seen []string, code int, out, errOut string) {
 	t.Helper()
 	resetPosted()
 	requests := recoveryServer(t, clusterAnswers(), "{}")
-	code, out, errOut = runDrift(t, args...)
+	withStdin(t, "y\n", func() { code, out, errOut = runDrift(t, args...) })
 	return append(uris(), posted()...), requests(), code, out, errOut
 }
 
@@ -196,24 +196,31 @@ func TestClusterByName(t *testing.T) {
 			}
 			return n
 		}
-		for _, path := range []string{"draft create", "machine add", "cluster first-key", "cluster talosconfig", "cluster kubeconfig", "cluster delete"} {
-			for _, moved := range []bool{false, true} {
-				epochs := map[string]string{}
-				if moved {
-					epochs = map[string]string{"/api/v1/clusters": "ep_BWSYNTH-2"}
-				}
-				setServerFacts(t, 44, epochs)
-				if moved {
-					recoveryRefreshEpoch = "ep_BWSYNTH-1"
-				}
-				requests := recoveryServer(t, answers, "{}")
-				args := clusterArgs(t, clusterLeaves[path].args, "alpha")
-				var code int
-				var errOut string
-				withStdin(t, "y\n", func() { code, _, errOut = runDrift(t, args...) })
-				// The control: the same command sends its write where the epoch holds.
-				if n := posts(requests()); moved && (code == 0 || n != 0) || !moved && n != 1 {
-					t.Errorf("%s, epoch moved %v: exit %d, %d writes, stderr %q", path, moved, code, n, errOut)
+		// An identifier is looked up too where the command shows or judges the cluster.
+		for given, read := range map[string]string{"alpha": "/api/v1/clusters", clusterA: "/api/v1/clusters/" + clusterA} {
+			paths := []string{"cluster talosconfig", "cluster kubeconfig", "cluster delete"}
+			if given == "alpha" {
+				paths = append(paths, "draft create", "machine add", "cluster first-key")
+			}
+			for _, path := range paths {
+				for _, moved := range []bool{false, true} {
+					epochs := map[string]string{}
+					if moved {
+						epochs = map[string]string{read: "ep_BWSYNTH-2"}
+					}
+					setServerFacts(t, 44, epochs)
+					if moved {
+						recoveryRefreshEpoch = "ep_BWSYNTH-1"
+					}
+					requests := recoveryServer(t, answers, "{}")
+					args := clusterArgs(t, clusterLeaves[path].args, given)
+					var code int
+					var errOut string
+					withStdin(t, "y\n", func() { code, _, errOut = runDrift(t, args...) })
+					// The control: the same command sends its write where the epoch holds.
+					if n := posts(requests()); moved && (code == 0 || n != 0) || !moved && n != 1 {
+						t.Errorf("%s %s, epoch moved %v: exit %d, %d writes, stderr %q", path, given[:2], moved, code, n, errOut)
+					}
 				}
 			}
 		}
@@ -255,9 +262,17 @@ func TestClusterByName(t *testing.T) {
 		}
 	})
 	t.Run("a repeat that gives a name is refused with nothing sent", func(t *testing.T) {
-		repeat := []string{"--idempotency-key", "k", "--expect-epoch", "ep_a", "--expect-principal", "svc_BWSYNTH"}
-		for _, path := range []string{"draft create", "machine add", "cluster first-key", "cluster delete", "cluster talosconfig", "cluster kubeconfig", "rule create", "proposal accept"} {
-			for _, name := range []string{"alpha", "cl_lab"} {
+		repeat := []string{"--idempotency-key", "BWSYNTH-aaaaaaaaaaaaaaa", "--expect-epoch", "ep_a", "--expect-principal", "svc_BWSYNTH"}
+		const byID = "a repeat takes the cluster's ID, not the name"
+		for path, says := range map[string]string{
+			"draft create": byID, "machine add": byID, "cluster first-key": byID, "cluster delete": byID,
+			"cluster talosconfig": byID, "cluster kubeconfig": byID,
+			"rule create":     "a repeat of rule create gives the cluster, the machines and the content by identifier",
+			"grant create":    "a repeat of grant create gives each cluster by identifier",
+			"proposal accept": "a repeat of proposal accept gives the cluster by its ID",
+		} {
+			// The control is the identifier: it is not refused so, and the refusal is therefore the name's.
+			for _, name := range []string{"alpha", "cl_lab", clusterA} {
 				args := clusterArgs(t, clusterLeaves[path].args, name)
 				switch path {
 				case "rule create":
@@ -266,7 +281,12 @@ func TestClusterByName(t *testing.T) {
 					args = []string{"proposal", "accept", "p@mch_a,mch_c", "--cluster", name, "--draft", "drf_a", "--fingerprint", "f", "--if-match", `"e"`}
 				}
 				_, seen, code, _, errOut := runCluster(t, append(args, repeat...))
-				if code != 2 || len(seen) != 0 || !strings.Contains(errOut, "cluster") || !strings.Contains(errOut, "nothing was sent") {
+				switch {
+				case name == clusterA:
+					if strings.Contains(errOut, says) {
+						t.Errorf("repeat of %s by identifier is refused: %q", path, errOut)
+					}
+				case code != 2 || len(seen) != 0 || !strings.Contains(errOut, says):
 					t.Errorf("repeat of %s --cluster %s: exit %d, stderr %q, sent %v", path, name, code, errOut, seen)
 				}
 			}

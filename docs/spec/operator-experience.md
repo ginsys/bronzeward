@@ -493,9 +493,9 @@ Global: --context, -o table|json|yaml, --no-input, --no-wait, --idempotency-key,
   (client contracts A9; the web client is unchanged: it links by identifier). Every command that acts on a
   cluster or filters by one accepts its ID or its name: it refuses a name that no cluster holds, and a name that two
   clusters hold with their identifiers, before any write; the line that repeats a write carries the ID, and a
-  repeat that gives a name is refused. Two uses of `--cluster` differ: `approve` takes a list of IDs or names and
-  refuses a name that two clusters hold as one it cannot read, and beside a machine's name `--cluster` selects
-  among the machines of that name. A cluster is displayed with its recorded
+  repeat that gives a name is refused. Two uses of `--cluster` differ: `approve` takes a list of IDs or names,
+  refuses a name that two clusters hold as one it cannot read, and looks a name up again on a repeat that gives
+  no plan IDs; and beside a machine's name `--cluster` selects among the machines of that name. A cluster is displayed with its recorded
   `name` beside it (`cl_9fd… (lab-a)`), and a machine the same way when it has a name
   (`mch_… (node-a)`, client contracts A9). The client resolves no other names than
   a machine's and a cluster's, above, fragment names for a profile's pins, read from the draft's entries, the cluster's
@@ -890,7 +890,7 @@ terminal on stdin), and it has no `-o json`, `-o yaml`, export or save form
 warning would not stop ordinary redirection or log retention. This limits what the client
 itself persists; it does not prevent capture by the terminal, a recording, a host crash dump or
 the operator copying it. Marks come from the prompt or stdin, never from argv or a client-read file
-(`cmd/bronzewardctl/fragments.go:266-278`, `cmd/bronzewardctl/commandtable.go:139`),
+(`cmd/bronzewardctl/fragments.go:266-278`, `cmd/bronzewardctl/commandtable.go:184`),
 because a mark's path can name a secret mapping key
 ([persistence and API §7.1](persistence-api.md#71-the-key); [§9](#9-secret-handling-in-the-clients),
 [§12](#12-alternatives-and-recommendations) C4).
@@ -1955,8 +1955,8 @@ how a warden writes, lists, reads and revokes one. The console pages are drawn i
 [W12](operator-experience-wireframes.md#w12-standing-approval-rules).
 
 Built, the command: `rule list`, `show` and
-`revoke`, `cmd/bronzewardctl/rules.go:395`, `cmd/bronzewardctl/rules.go:461` and
-`cmd/bronzewardctl/rules.go:505`; `rule create`, `cmd/bronzewardctl/rule_create.go:179`; what a release
+`revoke`, `cmd/bronzewardctl/rules.go:403`, `cmd/bronzewardctl/rules.go:469` and
+`cmd/bronzewardctl/rules.go:513`; `rule create`, `cmd/bronzewardctl/rule_create.go:179`; what a release
 composes, `cmd/bronzewardctl/rule_create.go:438`; the confirmation,
 `cmd/bronzewardctl/rule_create.go:632`; the refusals, `cmd/bronzewardctl/rules.go:51`.
 
@@ -2796,9 +2796,9 @@ floor: every role above it qualifies too ([§3](#3-roles-humans-and-automation))
 | `approve` with several plans, `--cluster` or `--all`, with `--start` and an optional `--from <time> --until <time>` (web: the **Approve plans** page, with an optional start and end beside **Also start each apply**; served from API revision 44, the window from 45) | `POST /approvals`, one act, one approval for each plan, all or none; with `--start` then `POST /plans/{id}/apply-starts` for each plan, each with the same window | warden, on each plan's cluster | yes | no |
 | `plan apply [--from <time> --until <time>]` (web: **Start apply** on the plan page, with an optional start and end; served from API revision 43, the window from 45) | `POST /plans/{id}/apply-starts` | warden | yes | no |
 | `approval revoke` | `POST /approvals/{id}/revocations` | warden | no | no |
-| `rule list` / `show` ([§5.10](#510-standing-approval-rules); web: a cluster's rule list and a rule's page, `web/src/rules.tsx:121`, `web/src/rules.tsx:256`) | `GET /approval-rules`, `/approval-rules/{id}` (API revision 23; `cmd/bronzewardctl/rules.go:395`, `cmd/bronzewardctl/rules.go:461`) | any | no | no |
+| `rule list` / `show` ([§5.10](#510-standing-approval-rules); web: a cluster's rule list and a rule's page, `web/src/rules.tsx:121`, `web/src/rules.tsx:256`) | `GET /approval-rules`, `/approval-rules/{id}` (API revision 23; `cmd/bronzewardctl/rules.go:403`, `cmd/bronzewardctl/rules.go:469`) | any | no | no |
 | `rule create` (web: the **Write a rule** page, `web/src/rule-new.tsx:92`) | `POST /approval-rules`, after the release, revision and machine reads of [§5.10](#510-standing-approval-rules) (`cmd/bronzewardctl/rule_create.go:179`) | warden | yes | no |
-| `rule revoke` (web: **Revoke rule** on a rule's page, `web/src/rules.tsx:209`) | `POST /approval-rules/{id}/revocations` (`cmd/bronzewardctl/rules.go:505`) | warden | yes | no |
+| `rule revoke` (web: **Revoke rule** on a rule's page, `web/src/rules.tsx:209`) | `POST /approval-rules/{id}/revocations` (`cmd/bronzewardctl/rules.go:513`) | warden | yes | no |
 | `machine freeze` | `POST /machines/{id}/freezes` | author | no | no |
 | `machine unfreeze` | `POST /machines/{id}/unfreezes` | warden | no | no |
 | `drift adopt` | composite: `POST /ingestions` (drift-adoption), then `publish`, `POST /plans` (adopt) | warden, then publisher, then warden | ingestion and approval | as parts |
