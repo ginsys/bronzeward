@@ -23,6 +23,7 @@ const RuleValue Rule = "contract-value"
 type ValueTable struct {
 	Older   string                                  `json:"older"` // the module versions compared
 	Newer   string                                  `json:"newer"`
+	Pinned  string                                  `json:"pinned"` // the build's module when it was generated
 	Refused map[string]map[string]map[string]string `json:"refused"`
 }
 

@@ -30,6 +30,38 @@ func TestValueTableIsGenerated(t *testing.T) {
 	}
 }
 
+// Every bump of the pinned module needs a regeneration, one to a version already probed included.
+func TestTheTableNamesThePinnedModule(t *testing.T) {
+	pinned := func(version string) []byte {
+		was := compile.LibraryVersion
+		compile.LibraryVersion = func() (string, error) { return version, nil }
+		defer func() { compile.LibraryVersion = was }()
+		b, err := Generate(filepath.Join("testdata", "probe"), "v1.14")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	if bytes.Equal(pinned("v1.14.9"), pinned("v1.15.0")) {
+		t.Error("the two pins give one table")
+	}
+}
+
+// A field the older schema has without a list may hold less than the newer list says, and a list
+// inside allOf or anyOf is not the values it allows.
+func TestAListTheGeneratorCannotCompareStopsIt(t *testing.T) {
+	free := schema(`"mode":{"type":"string"}`, ``)
+	if _, err := added(free, schema(`"mode":{"enum":["a"]}`, ``)); err == nil || !strings.Contains(err.Error(), "mode") {
+		t.Errorf("a list on a field that had none: got %v", err)
+	}
+	for _, keyword := range []string{"allOf", "anyOf"} {
+		s := schema(`"mode":{"`+keyword+`":[{"enum":["a","b"]},{"enum":["a"]}]}`, ``)
+		if _, err := added(s, s); err == nil || !strings.Contains(err.Error(), keyword) {
+			t.Errorf("%s: got %v", keyword, err)
+		}
+	}
+}
+
 // A committed go.sum that lacks a line stops the generation: the download would add it unchecked.
 func TestGenerateRefusesAnUnverifiedModule(t *testing.T) {
 	probes := t.TempDir()
