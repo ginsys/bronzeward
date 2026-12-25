@@ -464,6 +464,9 @@ spec:
         <<- $cluster := dict "instances" (index $v "database.instances") "storage" $storage >>
         <<- if index $v "images.postgres" >><<- $_ := set $cluster "imageName" (index $v "images.postgres") >><<- end >>
         <<- $database := dict "path" "./options/postgres-cloudnativepg" "prune" false "wait" true >>
+        <<- /* A Cluster with no status yet counts as ready for Flux, so dependsOn would not wait. */>>
+        <<- $ready := "status.conditions.exists(e, e.type == 'Ready' && e.status == 'True')" >>
+        <<- $_ := set $database "healthCheckExprs" (list (dict "apiVersion" "postgresql.cnpg.io/v1" "kind" "Cluster" "current" $ready)) >>
         <<- $patches := list >>
         <<- if $backupStore >>
         <<- $_ := set $database "components" (list "../postgres-backup") >>
