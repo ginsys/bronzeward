@@ -80,6 +80,8 @@ type RaceOptions struct {
 	RetryBusy bool
 	// OnBusy, when set, is called for every busy outcome, from the writer's goroutine.
 	OnBusy func()
+	// OnAllRead, when set, is called in each round once every writer has read, before any writes.
+	OnAllRead func()
 }
 
 // raceRetryDelay is the pause before RaceRevisions retries a busy write under RetryBusy.
@@ -145,6 +147,9 @@ func RaceRevisions(ctx context.Context, db *DB, opt RaceOptions) (RaceStats, err
 			}(w)
 		}
 		read.Wait()
+		if opt.OnAllRead != nil {
+			opt.OnAllRead()
+		}
 		close(start)
 		wrote.Wait()
 		if firstErr != nil {
