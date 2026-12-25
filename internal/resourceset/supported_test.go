@@ -78,6 +78,15 @@ func check(t *testing.T, namespace string, p map[string]any) result {
 		if want := name != "bronzeward-database" && name != "bronzeward-vault"; spec("prune") != want {
 			t.Errorf("Kustomization %v: prune %v, want %v", name, spec("prune"), want)
 		}
+		// A Cluster with no status yet counts as ready for Flux, so the database says when it is.
+		exprs, _ := spec("healthCheckExprs").([]any)
+		if name != "bronzeward-database" && exprs != nil {
+			t.Errorf("Kustomization %v: healthCheckExprs %v", name, exprs)
+		}
+		if name == "bronzeward-database" && (len(exprs) != 1 || at(exprs[0], "kind") != "Cluster" ||
+			at(exprs[0], "current") != "status.conditions.exists(e, e.type == 'Ready' && e.status == 'True')") {
+			t.Errorf("Kustomization %v: healthCheckExprs %v", name, exprs)
+		}
 	}
 
 	cm := find(objects, "ConfigMap", configName)
