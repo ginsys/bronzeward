@@ -544,7 +544,7 @@ describe("a file chosen while an earlier one is still being read (Copilot thread
     expect(shown).toBeUndefined();
     choose(empty);
     await settle();
-    choose(undefined); // the source turned to the machine
+    choose(undefined);
     expect(shown).toBeUndefined();
   });
   test("a failed read of a superseded file says nothing, and a failed read of the newest does", async () => {

@@ -251,13 +251,14 @@ export function OnboardCluster() {
       {note?.reference !== undefined && <RequestRef problem={note.reference.problem} status={note.reference.status} />}
       {phase === "file" && (
         <Panel title={CONNECT_STEP_ONE}>
-          {/* What a press said of one file does not stay beside another; what it said of an endpoint stays while that is typed. */}
+          {/* What a press said of one file does not stay beside another; what it said of an endpoint stays while that is
+              typed. The file cannot be changed while it is read, so no answer about it arrives beside another. */}
           <form onSubmit={(e) => void read(e)} onChange={(e) => { if ((e.target as Element).getAttribute("name") === "file") setNote(undefined); void say(e.currentTarget); }} aria-label="Read the cluster">
             <p>
               Choose the talosconfig of the cluster. It is read in this page and sent only as the one context it names, to the server, which uses it
               to read the cluster's nodes and to supply the cluster's first key. It is not stored here.
             </p>
-            <p><label>Talosconfig file: <input type="file" name="file" required /></label></p>
+            <p><label>Talosconfig file: <input type="file" name="file" required disabled={busy} /></label></p>
             <p><label>Name: <input name="name" required autoComplete="off" defaultValue={name} /></label> for the cluster in Bronzeward</p>
             <p><label>Talos context: <input name="context" autoComplete="off" /></label> the current one when empty</p>
             <p><label>Talos endpoint: <input name="endpoint" autoComplete="off" /></label> the context's endpoints, tried in order, when empty</p>

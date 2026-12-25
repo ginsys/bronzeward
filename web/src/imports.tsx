@@ -643,6 +643,8 @@ export function StartImport({ query }: { query: string }) {
   const [review, setReview] = useState(true);
   const [typed, setTyped] = useState({ doc: "", marks: "" });
   const [note, setNote] = useState<string>();
+  // What was said of the chosen file, apart from what a press said: another file or typed text clears this one only.
+  const [fileNote, setFileNote] = useState<string>();
   const reading = useRef(false);
   // The draft of the start last sent, for the link a 412 shows.
   const sentDraft = useRef<string>(undefined);
@@ -679,7 +681,7 @@ export function StartImport({ query }: { query: string }) {
       reading.current = false;
     }
   };
-  const choose = useRef(fileReader((t) => setTyped((x) => ({ ...x, doc: t })), setNote, () => setNote(undefined))).current;
+  const choose = useRef(fileReader((t) => setTyped((x) => ({ ...x, doc: t })), setFileNote, () => setFileNote(undefined))).current;
   const typeDocument = typedDocument(choose, (t) => setTyped((x) => ({ ...x, doc: t })));
   const label = params.kind === "drift-adoption" ? "Start drift adoption" : "Start import";
   const startNote = params.kind === "drift-adoption" ? DRIFT_ADOPTION_NOTE : START_IMPORT_NOTE;
@@ -709,13 +711,14 @@ export function StartImport({ query }: { query: string }) {
           </p>
           <fieldset>
             <legend>Source</legend>
-            <label><input type="radio" name="source" value="machine" checked={source === "machine"} onChange={() => { choose(undefined); setSource("machine"); }} /> Read from the machine</label>{" "}
+            <label><input type="radio" name="source" value="machine" checked={source === "machine"} onChange={() => setSource("machine")} /> Read from the machine</label>{" "}
             <label><input type="radio" name="source" value="document" checked={source === "document"} disabled={params.kind === "drift-adoption"} onChange={() => setSource("document")} /> A document, pasted or from a file</label>
           </fieldset>
           {source === "document" && (
             <>
               <p><label>Document (YAML):<br /><textarea rows={16} cols={80} value={doc} onChange={(e) => typeDocument(e.target.value)} {...NO_ASSIST} /></label></p>
               <p><label>Or read it from a file:{" "}<input type="file" accept=".yaml,.yml" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; choose(f); }} /></label></p>
+              {fileNote !== undefined && <Status testid="file-note">{fileNote}</Status>}
             </>
           )}
           <fieldset>

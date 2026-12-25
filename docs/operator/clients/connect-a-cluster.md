@@ -35,7 +35,9 @@ about 45 seconds. A failure of one endpoint moves on to the next, except Ctrl-C,
 
 When one endpoint fails alone, the command prints that endpoint's own error. When several fail, it
 prints one error that names each of them. The `text` block on this page shows the shape of the
-output, read from the source. This page does not claim that a run printed it.
+output, read from the source. This page does not claim that a run printed it. A URL can hold a
+password, so of a listed entry the command prints nothing that stands before an `@`, and no query or
+fragment.
 
 ```text
 no endpoint of the talosconfig gave the cluster: 10.55.0.2:50000: <error>; 10.55.0.3:50000: <error>
@@ -76,8 +78,9 @@ on it: `bronzewardctl machine set-endpoint` changes the address.
 3. Before you press anything else, the page says which endpoint it will use. For a list: "The page
    will try the 3 endpoints in order, starting with 10.55.0.2:50000." For one endpoint: "The page will
    try the cluster at 10.55.0.2:50000." For a context with none: "The talosconfig's context names no
-   endpoint: type the IP address of a control-plane node." For a single value that cannot be an endpoint,
-   it says that it will not try it, and the form to give.
+   endpoint: type the IP address of a control-plane node." For a value that the page itself holds back,
+   such as a URL or a list typed as one value, it says that it will not try it, and the form to give. The
+   server judges the rest, a port out of range for one, after the press.
 4. Press **Read cluster**. While the page tries a list, it says where it is, for example "Trying
    10.55.0.3:50000 (2 of 3).", and shows **Stop**. Stop ends the list after the try that is running. A
    request already sent cannot be taken back. The page then says "Stopping: no other endpoint will be
