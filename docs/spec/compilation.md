@@ -2923,9 +2923,10 @@ outcomes through both implementations (E3 §4.3); the choice belongs to
   The window and the default are the contract's, held with its entry on the
   list, and not those of the machinery's minor: the window from the
   machinery's own constants for that minor, the default the one the machinery
-  of that minor carries **(choice §16.54)**. An image is unset where there is
-  no `KubeletConfig` document, since validation refuses one without an image;
-  a newer machinery does not move the version judged and recorded then.
+  of that minor carries **(choice §16.54)**. An image is unset where neither a
+  `KubeletConfig` document nor the older `machine.kubelet.image` field names
+  one (validation refuses a `KubeletConfig` document without an image); a newer
+  machinery does not move the version judged and recorded then.
 - **Record the contract, not only the renderer.** The release records the
   target contract, the machinery module version and its checksum, the Kubernetes
   version and the validation mode. A renderer version alone does not say whether
