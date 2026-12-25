@@ -26,8 +26,8 @@ import (
 // than a node of the contract does (compilation.md §10.2). Where the composition would differ, it is
 // refused: the node's way is not copied here.
 
-// RuleMerge refuses two layers that set a key which a node of the cluster's contract merges
-// otherwise than the library.
+// RuleMerge refuses a key set more than once, by layers or by documents of one, which a node of the
+// cluster's contract merges otherwise than the library.
 const RuleMerge Rule = "contract-merge"
 
 // mergeContract is the one contract whose nodes merge a key otherwise than a newer library: v1.14,
@@ -157,9 +157,12 @@ func conflicts(real []ingest.Resolved, composed []byte) ([]conflict, error) {
 		}
 		for _, d := range merged.Documents() {
 			id := documentID(d)
+			_, deletes := d.(configloader.Selector)
 			var earlier []config.Document
 			if e, ok := merging[id]; ok {
 				earlier = []config.Document{e}
+			} else if deletes {
+				continue // the library passes over a delete of a document that is not there
 			}
 			one, err := configcontainer.New(earlier...)
 			if err != nil {
@@ -175,7 +178,7 @@ func conflicts(real []ingest.Resolved, composed []byte) ([]conflict, error) {
 				merging[id] = kept
 				maps.Copy(left, mergeSettings(kept))
 			}
-			if _, deletes := d.(configloader.Selector); !deletes {
+			if !deletes {
 				record(i+1, d)
 				continue
 			}
