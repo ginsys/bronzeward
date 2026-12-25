@@ -145,9 +145,9 @@ func TestKubernetesVersion(t *testing.T) {
 }
 
 // Where no kubelet image is set, the version is the contract's default, not the library's. That is
-// a configuration with no KubeletConfig document: validation refuses one without an image. An image
-// that is set stands. The default here differs from the library's, as it does once the library is
-// newer.
+// a configuration with neither a KubeletConfig document (validation refuses one without an image)
+// nor machine.kubelet.image. An image either of them sets stands. The default here differs from
+// the library's, as it does once the library is newer.
 func TestKubernetesVersionDefault(t *testing.T) {
 	was := contract.Supported[0].Default
 	contract.Supported[0].Default = [3]uint64{1, 36, 0}
@@ -168,6 +168,8 @@ func TestKubernetesVersionDefault(t *testing.T) {
 		"an image that is set": {whole, nil, "v1.37.1"},
 		"an image a fragment sets": {strings.Join(without, "---\n"),
 			[]Source{kubelet(t, "ghcr.io/siderolabs/kubelet:v1.35.4")}, "v1.35.4"},
+		"an image the main document sets": {strings.Join(without, "---\n"),
+			[]Source{source(t, "machine:\n  kubelet:\n    image: ghcr.io/siderolabs/kubelet:v1.34.2\n", ingest.Declarations{}, nil)}, "v1.34.2"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			in := Input{Base: source(t, c.base, ingest.Declarations{}, nil), Fragments: c.frags, Mode: ModeMetal, Contract: testContract}
