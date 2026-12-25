@@ -140,7 +140,10 @@ func stale(r record, pinned string, lines []string) error {
 		return nil
 	}
 	return errors.New("the record does not hold: read each new line, decide whether an existing field got a new value, " +
-		"then update compile.ValueTables and this file\n" + strings.Join(why, "\n"))
+		"then update compile.ValueTables and this file. For the keys two layers merge differently, set both versions " +
+		"written into experiments/talos-115-release/run/mergerules to the two compared, run " +
+		"experiments/talos-115-release/run/mergerules <new directory> and compare with evidence/merge-rules.txt\n" +
+		strings.Join(why, "\n"))
 }
 
 func TestTheRecordedDifference(t *testing.T) {
@@ -233,7 +236,8 @@ func TestTheRecordFails(t *testing.T) {
 		"a bump to the other one compared": {"v1.15.0", []string{line}, "v1.15.0"},
 	} {
 		err := stale(r, tc.pinned, tc.lines)
-		if err == nil || !strings.Contains(err.Error(), tc.says) || !strings.Contains(err.Error(), "read each new line") {
+		if err == nil || !strings.Contains(err.Error(), tc.says) || !strings.Contains(err.Error(), "read each new line") ||
+			!strings.Contains(err.Error(), "experiments/talos-115-release/run/mergerules <new directory>") {
 			t.Errorf("%s: got %v, want a refusal that holds %q and says what to do", name, err, tc.says)
 		}
 	}
@@ -265,7 +269,7 @@ func publishedSchema(dir string) ([]byte, error) {
 	}
 	cmd := exec.Command("go", "mod", "download", "-json", module)
 	cmd.Dir = work
-	cmd.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=", "GOTOOLCHAIN=local")
+	cmd.Env = append(os.Environ(), "GOENV=off", "GOWORK=off", "GOFLAGS=", "GOTOOLCHAIN=local")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
