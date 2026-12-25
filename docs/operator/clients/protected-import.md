@@ -203,9 +203,12 @@ Once you publish it, later releases of the machine keep the thinner copy, applie
 revision 52). Until you apply one of them, a person approves the machine's plans: no standing rule does.
 If you thin again, name the earlier places too, because the new thinning replaces the earlier one.
 
-If you adopt or apply another configuration after the split, or publish another import over it, the split
-no longer counts, but the machine still selects the fragments. A list that both hold then appears twice in the next release. Stop selecting
-those fragments in the draft you publish, then split again.
+A split that is published and not applied ends when you publish another import over it, or adopt or apply
+another configuration. The machine still selects the fragments, so a list that a fragment and the applied
+configuration both hold then appears twice in the next release. In the draft you publish, stop selecting
+the fragments whose settings the applied configuration holds, then split again. The fragments of an
+applied split are different: keep them selected, because the applied configuration does not hold their
+settings.
 
 To undo a split that you published and did not apply, use the command line, in one draft: run
 `bronzewardctl import-base thin <machine> --draft <draft> --keep-all`, stop selecting the fragments whose

@@ -126,7 +126,7 @@ func TestImportBaseThin(t *testing.T) {
 		"machine > network in document 1 (doc[0]/machine/network)",
 		"document 2 (doc[1])",
 		"machine > env > A/B in document 1 (doc[0]/machine/env/A~1B)",
-		"a server at API revision 52 or later keeps it in later releases of the machine, applied or not",
+		"a server at API revision 52 or later keeps it in later releases of the machine, applied or not, until another imported configuration replaces it",
 		"is refused and the thinning is written again")
 	if strings.Contains(out+errOut, "ibr_") {
 		t.Errorf("an identifier is shown:\n%s\n%s", out, errOut)

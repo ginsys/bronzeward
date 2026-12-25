@@ -1393,7 +1393,8 @@ starts from the imported configuration of the machine's applied release and remo
 A key that holds a secret reference, or a place inside a list, is refused. The paths are not stored or logged by the server or this
 command; a shell may keep them in its history. The thinned configuration takes effect when a release that carries it is applied;
 if another configuration is applied before you publish, publishing is refused and the thinning is written again. It needs API
-revision 37. From API revision 52, later releases of the machine keep a published thinning, applied or not.
+revision 37. From API revision 52, later releases of the machine keep a published thinning, applied or not, until another
+imported configuration replaces it.
 --keep-all removes nothing: it undoes a published split that was not applied. In the same draft, stop selecting the fragments whose
 settings the applied configuration holds, then publish. Keep the fragments of an applied split: they are the only source of their
 settings. It needs API revision 52.
