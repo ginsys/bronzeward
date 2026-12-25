@@ -201,16 +201,16 @@ publish. Thin the applied configuration again, then publish
 
 Once you publish it, later releases of the machine keep the thinner copy, applied or not (from API
 revision 52). Until you apply one of them, a person approves the machine's plans: no standing rule does.
-If you thin again, name the earlier places too, because the new thinning replaces the earlier one.
+If you thin again before a split is applied, name its places too, because the new thinning replaces it.
 
 Limit: when another imported configuration takes the split's place (an import that you publish over it, or
 one that becomes the applied configuration), the machine still selects the fragments, so a list that Talos
 appends to can appear twice in the next release. Bronzeward does not refuse that yet.
 
 To undo a split that you published and did not apply, use the command line, in one draft: run
-`bronzewardctl import-base thin <machine> --draft <draft> --keep-all`, take back what the split changed in
-the machine's fragments, then publish. Once a split is applied, this brings nothing back, so leave its
-fragments as they are.
+`bronzewardctl import-base thin <machine> --draft <draft> --keep-all`, take back what every split since the
+applied configuration changed in the machine's fragments, then publish. Once a split is applied, this
+brings nothing back, so leave its fragments as they are.
 
 ## What this page does not establish
 

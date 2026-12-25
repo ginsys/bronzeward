@@ -1089,8 +1089,8 @@ When an adoption or an apply of another configuration moves the root, or an
 import is published over the split and not adopted, the split no longer counts:
 a publication compiles on the root, with whatever fragments the assignment still
 selects. **Limit:** nothing refuses a list that is then composed twice. A later
-thinning replaces the earlier one whole, so it names the earlier one's places
-too.
+thinning replaces the earlier one whole, so until the earlier one is applied it
+names that one's places too.
 
 **Undoing.** A write with an empty `remove` (API revision 52) removes nothing:
 the entry is a copy of the root, with its parent and its author as any thinning.
@@ -1099,11 +1099,11 @@ parent's, so the release is the ordinary later release and every read of it is
 that release's: its form-only and content-equal verdicts, `pendingConvergence`,
 and what a standing rule may approve. The check of "Publication" above holds for
 it, and its author who approves the plan is marked `authored-change` (§10.5).
-The same draft takes back what the split changed in the machine's fragments; a
-draft that takes back only that leaves the moved settings out of the next
-release. **Limit:** it undoes a split that was published and not applied. Once a
-split is `Applied`, the root is the thinner revision, so this brings nothing
-back, and its fragments stay as they are.
+The same draft takes back what every split since the applied configuration
+changed in the machine's fragments; a draft that takes back only that leaves the
+moved settings out of the next release. **Limit:** it undoes a split that was
+published and not applied. Once a split is `Applied`, the root is the thinner
+revision, so this brings nothing back, and its fragments stay as they are.
 
 **Taking effect.** The base takes effect on the machine when a release that
 carries it becomes `Applied` (§3.2). A thinned base with the moved settings in
