@@ -277,13 +277,14 @@ func TestUsageErrorPrintsTheCommandsHelp(t *testing.T) {
 }
 
 // TestMachineAddHelpHasTheRule: the help of machine add says which of --smbios-uuid and --talos-node-id to use, and
-// which cluster ID --cluster takes (the owner's second comment on ginsys/bronzeward#402).
+// which cluster --cluster takes: a name or Bronzeward's ID, never the Talos one (the owner's second comment on
+// ginsys/bronzeward#402; ginsys/bronzeward#1665).
 func TestMachineAddHelpHasTheRule(t *testing.T) {
 	_, out, _ := runDrift(t, "machine", "add", "--help")
 	for _, want := range []string{
 		"if the node reports an SMBIOS UUID (read it with `talosctl get systeminformation`),\nuse --smbios-uuid",
 		"If it reports none, as a container node does, use --talos-node-id",
-		"--cluster is Bronzeward's cluster ID (cl_...), not the Talos cluster ID.",
+		"--cluster is a cluster's name or its Bronzeward ID (cl_...), not the Talos cluster ID.",
 		"--smbios-uuid", "--talos-node-id", "--idempotency-key",
 	} {
 		if !strings.Contains(out, want) {

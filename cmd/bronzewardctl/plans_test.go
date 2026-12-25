@@ -43,7 +43,7 @@ type planFake struct {
 	gets                      map[string]int // GETs answered, by path
 }
 
-const planJSON = `{"id":"pln_BWSYNTH","revision":2,"state":%q,"committedOperation":%s,"approval":%s,"cluster":"cl_BWSYNTH",` +
+const planJSON = `{"id":"pln_BWSYNTH","revision":2,"state":%q,"committedOperation":%s,"approval":%s,"cluster":"cl_bwsynthaaaaaaaaaaaaaaaaaaa",` +
 	`"machine":"mch_a","release":"rel_BWSYNTH","operation":%q,"mode":%s,"assignmentRevision":"asr_BWSYNTH-1","desiredRelease":"rel_BWSYNTH",` +
 	`"baselineRevision":%s,"driftRecord":%s,"route":"10.5.0.5:50000","maxObservationAgeSeconds":300,"checkValiditySeconds":60,` +
 	`"transportDeadlineSeconds":%s,"verificationDeadlineSeconds":%s,"maxAttempts":%s,"rolloutLimit":1,"approvalPolicy":"one-approver",` +
@@ -154,7 +154,7 @@ func (f *planFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if f.noApplied {
 			applied = "null"
 		}
-		fmt.Fprintf(w, `{"id":"mch_a","cluster":"cl_BWSYNTH","talosEndpoint":"10.5.0.5:50000","desired":%q,"applied":%s,"openDrift":%s}`, f.desired, applied, drift)
+		fmt.Fprintf(w, `{"id":"mch_a","cluster":"cl_bwsynthaaaaaaaaaaaaaaaaaaa","talosEndpoint":"10.5.0.5:50000","desired":%q,"applied":%s,"openDrift":%s}`, f.desired, applied, drift)
 	case "/machines/mch_a/position":
 		holder := "null"
 		if f.held != "" {
@@ -167,8 +167,8 @@ func (f *planFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			node = ""
 		}
 		fmt.Fprint(w, `{"release":"rel_BWSYNTH","machine":"mch_a","mode":"metal","configuration":null,"provenance":[],"hostname":{"source":"machine-name","name":"alpha"`+node+`}}`)
-	case "/clusters/cl_BWSYNTH":
-		fmt.Fprint(w, `{"id":"cl_BWSYNTH","name":"lab-a"}`)
+	case "/clusters/cl_bwsynthaaaaaaaaaaaaaaaaaaa":
+		fmt.Fprint(w, `{"id":"cl_bwsynthaaaaaaaaaaaaaaaaaaa","name":"lab-a"}`)
 	case "/approvals/apr_BWSYNTH":
 		by := `"approver":{"principal":"h-approver","role":"warden"},"rule":null`
 		if f.ruled {
@@ -274,7 +274,7 @@ func TestPlanView(t *testing.T) {
 	}{
 		{"a diff", func(*planFake) {}, []string{
 			"Plan pln_BWSYNTH  proposed", "(in 24h0m0s by this client's clock)",
-			"Machine         mch_a  10.5.0.5:50000  cluster cl_BWSYNTH (lab-a), route 10.5.0.5:50000",
+			"Machine         mch_a  10.5.0.5:50000  cluster cl_bwsynthaaaaaaaaaaaaaaaaaaa (lab-a), route 10.5.0.5:50000",
 			"Operation       apply-config, mode no-reboot",
 			"machine Desired: rel_BWSYNTH at plan creation, rel_BWSYNTH now",
 			"asr_BWSYNTH-1", "baseline revision 4, drift record none",
@@ -332,8 +332,10 @@ func TestPlanView(t *testing.T) {
 		}, []string{
 			"Predicted stale, by this client's reads: the machine's Desired is now rel_BWSYNTH-new. The controller will refuse its commitment, so it cannot run. " + again + "\n" +
 				"Whether it is stale is not fully predicted: the assignment cannot be read: ", "BWSYNTH no list"}},
-		{"cluster unread", func(f *planFake) { f.fail = map[string]string{"/clusters/cl_BWSYNTH": "BWSYNTH no cluster"} }, []string{
-			"cluster cl_BWSYNTH (unread: ", "BWSYNTH no cluster"}},
+		{"cluster unread", func(f *planFake) {
+			f.fail = map[string]string{"/clusters/cl_bwsynthaaaaaaaaaaaaaaaaaaa": "BWSYNTH no cluster"}
+		}, []string{
+			"cluster cl_bwsynthaaaaaaaaaaaaaaaaaaa (unread: ", "BWSYNTH no cluster"}},
 		{"approved, approval unread, Desired moved", func(f *planFake) { f.fail = map[string]string{"/approvals/apr_BWSYNTH": "BWSYNTH no approval"} }, []string{
 			"Approved by apr_BWSYNTH, which cannot be read: ", "BWSYNTH no approval",
 			"Predicted stale, by this client's reads: the machine's Desired is now rel_BWSYNTH-new. The controller will refuse its commitment, so it cannot run. " + again}},
@@ -562,7 +564,7 @@ func TestPlanViewEscapes(t *testing.T) {
 		}
 		return js(m)
 	}
-	machine := js(map[string]any{"id": "mch_a", "cluster": "cl_BWSYNTH", "talosEndpoint": bad, "desired": bad, "openDrift": nil})
+	machine := js(map[string]any{"id": "mch_a", "cluster": "cl_bwsynthaaaaaaaaaaaaaaaaaaa", "talosEndpoint": bad, "desired": bad, "openDrift": nil})
 	assignments := js(map[string]any{"items": []any{map[string]any{"id": "asg_BWSYNTH", "machine": "mch_a", "revision": bad}}})
 	approvalIn := func(epoch string) string {
 		return js(map[string]any{"id": bad, "plan": "pln_BWSYNTH", "epoch": epoch, "approver": map[string]any{"principal": bad, "role": bad},
@@ -594,7 +596,7 @@ func TestPlanViewEscapes(t *testing.T) {
 		{"approved, every read hostile", map[string]string{
 			"/plans/pln_BWSYNTH": plan("approved", map[string]any{"approval": bad, "assignmentRevision": bad, "desiredRelease": "rel_BWSYNTH"}),
 			"/machines/mch_a":    machine, "/assignments": assignments, "/approvals/" + bad: approval,
-		}, map[string]string{"/clusters/cl_BWSYNTH": bad}, []string{"Predicted stale", "unread: "}},
+		}, map[string]string{"/clusters/cl_bwsynthaaaaaaaaaaaaaaaaaaa": bad}, []string{"Predicted stale", "unread: "}},
 		{"approval unread", map[string]string{"/plans/pln_BWSYNTH": plan("approved", map[string]any{"approval": "apr_BWSYNTH"})},
 			map[string]string{"/approvals/apr_BWSYNTH": bad}, []string{"Approved by apr_BWSYNTH, which cannot be read: "}},
 		{"assignment unread", map[string]string{"/plans/pln_BWSYNTH": plan("approved", map[string]any{"approval": bad}),

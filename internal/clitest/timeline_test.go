@@ -26,7 +26,8 @@ func (e *planEnv) publishLabels(t *testing.T, title, labels string) string {
 		t.Fatal(err)
 	}
 	h := []string{"--context", "human"}
-	draft := regexp.MustCompile(`drf_[a-z2-7]{26}`).FindString(e.ctl(append(h, "draft", "create", "--cluster", e.s.cluster, "--title", title)...).out)
+	// The cluster by its name.
+	draft := regexp.MustCompile(`drf_[a-z2-7]{26}`).FindString(e.ctl(append(h, "draft", "create", "--cluster", "lab-a", "--title", title)...).out)
 	e.f.importMachine(t, e.s.machine, draft)
 	for _, step := range [][]string{{"draft", "show", draft}, {"fragment", "set", "labels", "--draft", draft, "--layer", "role", "--file", file},
 		{"profile", "set", "workers", "--draft", draft, "--fragments", "labels"}, {"assignment", "set", e.s.machine, "--draft", draft, "--profiles", "workers"}} {

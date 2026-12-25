@@ -14,7 +14,7 @@ import (
 	"testing"
 )
 
-// sharedFake is a draft of cluster cl_BWSYNTH (lab-a) that holds its own entry, an adoption and a shared
+// sharedFake is a draft of cluster cl_bwsynthaaaaaaaaaaaaaaaaaaa (lab-a) that holds its own entry, an adoption and a shared
 // edit, beside the shared fragments of the library: the shared verbs' routes, answered as the API's
 // are (api/openapi.yaml), over draftFake for the rest. It records every write and refuses a route
 // named in refuse with the problem given.
@@ -61,7 +61,7 @@ func (f *sharedFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch strings.SplitN(route, "?", 2)[0] {
 	case "GET /clusters":
-		fmt.Fprint(w, `{"items":[{"id":"cl_BWSYNTH","name":"lab-a","endpoint":"https://BWSYNTH.example.invalid","contract":"v1.0","talosClusterId":"BWSYNTH"},`+
+		fmt.Fprint(w, `{"items":[{"id":"cl_bwsynthaaaaaaaaaaaaaaaaaaa","name":"lab-a","endpoint":"https://BWSYNTH.example.invalid","contract":"v1.0","talosClusterId":"BWSYNTH"},`+
 			`{"id":"cl_other","name":"prod","endpoint":"https://BWSYNTH.example.invalid","contract":"v1.0","talosClusterId":"BWSYNTH2"}]}`)
 	case "GET /drafts/drf_BWSYNTH":
 		entries := sharedEntries
@@ -69,14 +69,14 @@ func (f *sharedFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			entries = f.entries
 		}
 		w.Header().Set("ETag", `"3-BWSYNTH"`)
-		fmt.Fprintf(w, `{"id":"drf_BWSYNTH","cluster":"cl_BWSYNTH","title":"BWSYNTH","state":"open","revision":3,"entries":[%s]}`, entries)
+		fmt.Fprintf(w, `{"id":"drf_BWSYNTH","cluster":"cl_bwsynthaaaaaaaaaaaaaaaaaaa","title":"BWSYNTH","state":"open","revision":3,"entries":[%s]}`, entries)
 	case "GET /fragments":
 		ntp := "frv_ntp3"
 		if f.ntpHead != "" {
 			ntp = f.ntpHead
 		}
-		fmt.Fprintf(w, `{"items":[{"id":"frg_own","name":"own","cluster":"cl_BWSYNTH","revision":"frv_own1"},`+
-			`{"id":"frg_head","name":"head","cluster":"cl_BWSYNTH","revision":"frv_head1"},`+
+		fmt.Fprintf(w, `{"items":[{"id":"frg_own","name":"own","cluster":"cl_bwsynthaaaaaaaaaaaaaaaaaaa","revision":"frv_own1"},`+
+			`{"id":"frg_head","name":"head","cluster":"cl_bwsynthaaaaaaaaaaaaaaaaaaa","revision":"frv_head1"},`+
 			`{"id":"frg_ntp","name":"ntp","cluster":null,"revision":%q},`+
 			`{"id":"frg_dns","name":"dns","cluster":null,"revision":"frv_dns1"},`+
 			`{"id":"frg_lib","name":"lib","cluster":null,"revision":"frv_lib1"}]}`, ntp)
@@ -85,15 +85,15 @@ func (f *sharedFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "GET /profiles/prf_base/adoptions":
 		fmt.Fprint(w, `{"items":[{"cluster":"cl_other","revision":"prv_base1","adoptionRevision":1,"behind":false,"release":"rel_2","via":null,"machines":["mch_z"]}]}`)
 	case "GET /fragments/frg_ntp/adoptions":
-		rows := `{"cluster":"cl_BWSYNTH","revision":"frv_via","adoptionRevision":null,"behind":true,"release":null,"via":"prf_x","machines":["mch_c"]},` +
-			`{"cluster":"cl_BWSYNTH","revision":"frv_ntp1","adoptionRevision":2,"behind":true,"release":"rel_1","via":null,"machines":["mch_a","mch_b"]},` +
+		rows := `{"cluster":"cl_bwsynthaaaaaaaaaaaaaaaaaaa","revision":"frv_via","adoptionRevision":null,"behind":true,"release":null,"via":"prf_x","machines":["mch_c"]},` +
+			`{"cluster":"cl_bwsynthaaaaaaaaaaaaaaaaaaa","revision":"frv_ntp1","adoptionRevision":2,"behind":true,"release":"rel_1","via":null,"machines":["mch_a","mch_b"]},` +
 			`{"cluster":"cl_other","revision":"frv_ntp3","adoptionRevision":1,"behind":false,"release":"rel_2","via":null,"machines":["mch_z"]}`
 		if r.URL.Query().Get("behind") == "true" {
-			rows = `{"cluster":"cl_BWSYNTH","revision":"frv_ntp1","adoptionRevision":2,"behind":true,"release":"rel_1","via":null,"machines":["mch_a","mch_b"]}`
+			rows = `{"cluster":"cl_bwsynthaaaaaaaaaaaaaaaaaaa","revision":"frv_ntp1","adoptionRevision":2,"behind":true,"release":"rel_1","via":null,"machines":["mch_a","mch_b"]}`
 		}
 		fmt.Fprintf(w, `{"items":[%s]}`, rows)
 	case "GET /fragments/frg_dns/adoptions":
-		fmt.Fprint(w, `{"items":[{"cluster":"cl_BWSYNTH","revision":"frv_dns1","adoptionRevision":1,"behind":false,"release":"rel_1","via":null,"machines":[]}]}`)
+		fmt.Fprint(w, `{"items":[{"cluster":"cl_bwsynthaaaaaaaaaaaaaaaaaaa","revision":"frv_dns1","adoptionRevision":1,"behind":false,"release":"rel_1","via":null,"machines":[]}]}`)
 	case "GET /drafts/drf_BWSYNTH/impact":
 		if f.impact != "" {
 			fmt.Fprint(w, f.impact)
@@ -242,7 +242,7 @@ func TestPinsThroughTheView(t *testing.T) {
 	}
 	// No view at all names what was read.
 	code, _, errText := sharedRun(t, f, "profile", "set", "p", "--draft", "drf_BWSYNTH", "--fragments", "nothing", ifMatch)
-	if code != 1 || !strings.Contains(errText, "cluster cl_BWSYNTH has no fragment 'nothing' with a revision, adopts none and draft drf_BWSYNTH proposes none; nothing was sent") {
+	if code != 1 || !strings.Contains(errText, "cluster cl_bwsynthaaaaaaaaaaaaaaaaaaa has no fragment 'nothing' with a revision, adopts none and draft drf_BWSYNTH proposes none; nothing was sent") {
 		t.Errorf("no view: exit %d, stderr %s", code, errText)
 	}
 	// A shared profile pins shared revisions: the draft's shared edit, else the shared head, never the

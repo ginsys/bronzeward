@@ -110,6 +110,9 @@ func (e *env) handout(k handoutKind, args []string) (err error) {
 	if err != nil {
 		return err
 	}
+	if err := repeatByClusterID(pos[0], rp); err != nil {
+		return err
+	}
 	if out.v == "" || out.v == "-" {
 		return usageError{fmt.Errorf("--out: give the file to write; the command prints no %s; nothing was sent", k.name)}
 	}
@@ -164,7 +167,7 @@ func (e *env) handout(k handoutKind, args []string) (err error) {
 	}
 	cluster := pos[0]
 	if rp == nil {
-		cl, err := ruleCluster(c, pos[0])
+		cl, err := clusterByRef(c, pos[0])
 		if err != nil {
 			return err
 		}

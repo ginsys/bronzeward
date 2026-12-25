@@ -16,7 +16,7 @@ import (
 	"testing"
 )
 
-const tcCluster = "cl_TCSYNTH"
+const tcCluster = "cl_tcsynthaaaaaaaaaaaaaaaaaaa"
 
 // tcFile is the file the fake hands out; its key is a planted marker no output may hold.
 var tcFile = twoContextTalosconfig()

@@ -78,7 +78,8 @@ var cmdTable = []cmdEntry{
 
 	{path: "cluster", line: "clusters Bronzeward manages"},
 	{path: "cluster list", line: "list the clusters", synopsis: "cluster list", roles: "any"},
-	{path: "cluster show", line: "show one cluster", synopsis: "cluster show <cluster>", roles: "any"},
+	{path: "cluster show", line: "show one cluster", synopsis: "cluster show <cluster>", roles: "any",
+		notes: "<cluster> is an identifier or the name of one cluster."},
 	{path: "cluster add", line: "record a cluster", synopsis: "cluster add --name <name> --endpoint <https url> --contract <v1.x> --talos-cluster-id <id>",
 		roles: inventoryRoles,
 		notes: "--endpoint is the cluster's endpoint, an https URL. --talos-cluster-id is the Talos cluster ID the nodes report, not\n" +
@@ -90,7 +91,8 @@ var cmdTable = []cmdEntry{
 	{path: "cluster first-key", line: "supply or replace a cluster's first key", roles: firstKeyRoles,
 		synopsis: "cluster first-key --cluster <cluster> --kind talosconfig|machine-config|secrets-bundle --file <file>\n" +
 			"                  --endpoint <ip[:port]> [--talos-context <name>]",
-		notes: "one request, tried at the endpoint before anything is stored; a Ctrl-C while it runs leaves the outcome unknown (exit 3)."},
+		notes: "--cluster is a cluster's name or ID.\n" +
+			"one request, tried at the endpoint before anything is stored; a Ctrl-C while it runs leaves the outcome unknown (exit 3)."},
 	{path: "cluster onboard", line: "discover a cluster, record it and its machines, supply its first key, import each machine",
 		roles: "warden", person: true, not: "no-wait idempotency-key expect-epoch expect-principal",
 		synopsis: "cluster onboard --talosconfig <file> --name <name> --kubernetes-endpoint <https url>|proposed\n" +
@@ -130,7 +132,8 @@ var cmdTable = []cmdEntry{
 		notes: "<deletion> is the identifier `cluster deletions` prints, or the one `cluster delete` answered. Needs API revision 36 or later."},
 
 	{path: "machine", line: "the machines of a cluster"},
-	{path: "machine list", line: "list the machines", synopsis: "machine list [--cluster <cluster>]", roles: "any"},
+	{path: "machine list", line: "list the machines", synopsis: "machine list [--cluster <cluster>]", roles: "any",
+		notes: "--cluster is a cluster's name or ID."},
 	{path: "machine show", line: "show one machine", synopsis: "machine show <machine> [--cluster <cluster>]", roles: "any", notes: machineByNameNote},
 	{path: "machine timeline", line: "a machine's history", roles: "any",
 		synopsis: "machine timeline <machine> [--cluster <cluster>] [--follow] [--limit <n>]",
@@ -140,7 +143,7 @@ var cmdTable = []cmdEntry{
 	{path: "machine add", line: "record a machine in a cluster", roles: inventoryRoles,
 		synopsis: "machine add --cluster <cluster> (--talos-node-id <id> | --smbios-uuid <uuid>) [--serial <s>]\n" +
 			"            --platform metal|container|cloud --talos-endpoint <ip>[:<port>] [--name <name>]",
-		notes: "--cluster is Bronzeward's cluster ID (cl_...), not the Talos cluster ID.\n" +
+		notes: "--cluster is a cluster's name or its Bronzeward ID (cl_...), not the Talos cluster ID.\n" +
 			"Choose how the machine is recorded: if the node reports an SMBIOS UUID (read it with `talosctl get systeminformation`),\n" +
 			"use --smbios-uuid. If it reports none, as a container node does, use --talos-node-id (read it with `talosctl get\n" +
 			"nodeidentity`). A machine recorded by node ID must report no SMBIOS UUID, so a node that reports one and is recorded by\n" +
@@ -228,9 +231,11 @@ var cmdTable = []cmdEntry{
 	{path: "assignment rm", line: "remove a machine's assignment from a draft", synopsis: "assignment rm <machine> --draft <draft> [--cluster <cluster>] [--base <asr_ ID>]", roles: "author", ifMatch: true, notes: machineByNameNote + "\n" + baseNote + draftWrite},
 
 	{path: "draft", line: "drafts: changes gathered before a publish"},
-	{path: "draft list", line: "list the drafts", synopsis: "draft list [--cluster <cluster>]", roles: "any"},
+	{path: "draft list", line: "list the drafts", synopsis: "draft list [--cluster <cluster>]", roles: "any",
+		notes: "--cluster is a cluster's name or ID."},
 	{path: "draft show", line: "show a draft", synopsis: "draft show <draft>", roles: "any"},
-	{path: "draft create", line: "start a draft", synopsis: "draft create --cluster <cluster> --title <title>", roles: "author"},
+	{path: "draft create", line: "start a draft", synopsis: "draft create --cluster <cluster> --title <title>", roles: "author",
+		notes: "--cluster is a cluster's name or ID."},
 	{path: "draft discard", line: "discard a draft", synopsis: "draft discard <draft>", roles: "author", ifMatch: true, notes: draftWrite},
 	{path: "draft impact", line: "what a draft changes and reaches before it is published", synopsis: "draft impact <draft>", roles: "any",
 		notes: "lists, for each fragment or profile entry of the draft, the machines of the draft's cluster that gain, lose or keep a revision,\n" +
@@ -298,7 +303,8 @@ var cmdTable = []cmdEntry{
 		notes: "sends the draft's kept ETag or --if-match, waits for the publication and names the release and each machine's plan create\n" +
 			"command. Nothing is sent to any machine."},
 	{path: "release", line: "releases: published configuration"},
-	{path: "release list", line: "list the releases", synopsis: "release list [--cluster <cluster>] [--draft <draft>]", roles: "any"},
+	{path: "release list", line: "list the releases", synopsis: "release list [--cluster <cluster>] [--draft <draft>]", roles: "any",
+		notes: "--cluster is a cluster's name or ID."},
 	{path: "release show", line: "show a release", synopsis: "release show <release>", roles: "any"},
 	{path: "release review", line: "a machine's rendered, redacted configuration in a release", synopsis: "release review <release> <machine> [--cluster <cluster>]", roles: "any",
 		notes: machineByNameNote + "\n" + hiddenReviewNote},

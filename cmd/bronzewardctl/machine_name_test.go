@@ -70,27 +70,27 @@ func TestMachineListAndShowName(t *testing.T) {
 }
 
 func TestMachineAddName(t *testing.T) {
-	base := []string{"machine", "add", "--cluster", "cl_c", "--talos-node-id", "n", "--platform", "metal", "--talos-endpoint", "10.0.0.5:50000"}
+	base := []string{"machine", "add", "--cluster", "cl_caaaaaaaaaaaaaaaaaaaaaaaaa", "--talos-node-id", "n", "--platform", "metal", "--talos-endpoint", "10.0.0.5:50000"}
 	for _, c := range []struct {
 		name, answer, want string
 		args               []string
 		body               string // a member the body must hold or lack
 		sent               bool
 	}{
-		{"with a name", `{"id":"mch_new","name":"web-1","cluster":"cl_c","talosEndpoint":"10.0.0.5:50000"}`,
-			"Machine mch_new (web-1) recorded in cluster cl_c (lab-a). Endpoint 10.0.0.5:50000.", append(slices.Clone(base), "--name", "web-1"), `"name":"web-1"`, true},
+		{"with a name", `{"id":"mch_new","name":"web-1","cluster":"cl_caaaaaaaaaaaaaaaaaaaaaaaaa","talosEndpoint":"10.0.0.5:50000"}`,
+			"Machine mch_new (web-1) recorded in cluster cl_caaaaaaaaaaaaaaaaaaaaaaaaa (lab-a). Endpoint 10.0.0.5:50000.", append(slices.Clone(base), "--name", "web-1"), `"name":"web-1"`, true},
 		// A supplied empty value is a malformed named request for the server to refuse (400), never a
 		// nameless machine: the flag's presence decides, not its value.
-		{"with an explicitly empty name", `{"id":"mch_new","name":null,"cluster":"cl_c","talosEndpoint":"10.0.0.5:50000"}`,
-			"Machine mch_new recorded in cluster cl_c (lab-a). Endpoint 10.0.0.5:50000.", append(slices.Clone(base), "--name", ""), `"name":""`, true},
-		{"without one", `{"id":"mch_new","name":null,"cluster":"cl_c","talosEndpoint":"10.0.0.5:50000"}`,
-			"Machine mch_new recorded in cluster cl_c (lab-a). Endpoint 10.0.0.5:50000.", base, `"name"`, false},
+		{"with an explicitly empty name", `{"id":"mch_new","name":null,"cluster":"cl_caaaaaaaaaaaaaaaaaaaaaaaaa","talosEndpoint":"10.0.0.5:50000"}`,
+			"Machine mch_new recorded in cluster cl_caaaaaaaaaaaaaaaaaaaaaaaaa (lab-a). Endpoint 10.0.0.5:50000.", append(slices.Clone(base), "--name", ""), `"name":""`, true},
+		{"without one", `{"id":"mch_new","name":null,"cluster":"cl_caaaaaaaaaaaaaaaaaaaaaaaaa","talosEndpoint":"10.0.0.5:50000"}`,
+			"Machine mch_new recorded in cluster cl_caaaaaaaaaaaaaaaaaaaaaaaaa (lab-a). Endpoint 10.0.0.5:50000.", base, `"name"`, false},
 	} {
 		setServerFacts(t, 44, nil)
 		resetPosted()
 		recoveryServer(t, map[string]string{
-			"GET /api/v1/recovery":      `{"epoch":"ep_BWSYNTH-1","recoveryMode":false}`,
-			"GET /api/v1/clusters/cl_c": `{"id":"cl_c","name":"lab-a"}`,
+			"GET /api/v1/recovery":                               `{"epoch":"ep_BWSYNTH-1","recoveryMode":false}`,
+			"GET /api/v1/clusters/cl_caaaaaaaaaaaaaaaaaaaaaaaaa": `{"id":"cl_caaaaaaaaaaaaaaaaaaaaaaaaa","name":"lab-a"}`,
 		}, c.answer)
 		var out, errb bytes.Buffer
 		code := run(c.args, &out, &errb)

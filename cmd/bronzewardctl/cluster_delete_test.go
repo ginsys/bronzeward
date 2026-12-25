@@ -11,27 +11,27 @@ import (
 // only on a y, with nothing typed back; a refusal of the server is shown with its named resource.
 
 const (
-	deleteCluster = "cl_BWSYNTH"
-	deleteRoute   = "POST /api/v1/clusters/cl_BWSYNTH/deletions"
-	deleteGenPath = "secret/data/gen/cl_BWSYNTH/"
-	deleteCAPath  = "secret/data/access/talos-ca/cl_BWSYNTH"
+	deleteCluster = "cl_bwsynthaaaaaaaaaaaaaaaaaaa"
+	deleteRoute   = "POST /api/v1/clusters/cl_bwsynthaaaaaaaaaaaaaaaaaaa/deletions"
+	deleteGenPath = "secret/data/gen/cl_bwsynthaaaaaaaaaaaaaaaaaaa/"
+	deleteCAPath  = "secret/data/access/talos-ca/cl_bwsynthaaaaaaaaaaaaaaaaaaa"
 )
 
 // deletePreview is the preview the fake server answers: a machine, three kinds of record, one refusal
 // and one warning.
-const deletePreview = `{"cluster":"cl_BWSYNTH","name":"orchard","endpoint":"https://k.example:6443","talosClusterId":"BWSYNTH-tcid",` +
+const deletePreview = `{"cluster":"cl_bwsynthaaaaaaaaaaaaaaaaaaa","name":"orchard","endpoint":"https://k.example:6443","talosClusterId":"BWSYNTH-tcid",` +
 	`"machines":[{"id":"mch_BWSYNTH","name":"ash"}],"records":[{"kind":"fragment-revision","count":4},{"kind":"machine","count":1},{"kind":"cluster","count":1}],` +
 	`"left":["` + deleteGenPath + `","` + deleteCAPath + `"],"stays":["shared-library","acts"],` +
 	`"refusals":[{"kind":"operation","id":"op_BWSYNTH","machine":"mch_BWSYNTH"}],"warnings":[{"kind":"frozen-machine","machine":"mch_BWSYNTH"}]}`
 
-const deleteRecord = `{"id":"cdl_BWSYNTH","cluster":"cl_BWSYNTH","name":"orchard","endpoint":"https://k.example:6443","talosClusterId":"BWSYNTH-tcid",` +
+const deleteRecord = `{"id":"cdl_BWSYNTH","cluster":"cl_bwsynthaaaaaaaaaaaaaaaaaaa","name":"orchard","endpoint":"https://k.example:6443","talosClusterId":"BWSYNTH-tcid",` +
 	`"machines":[{"id":"mch_BWSYNTH","name":"ash"}],"records":[{"kind":"fragment-revision","count":4},{"kind":"machine","count":1},{"kind":"cluster","count":1}],` +
 	`"left":["` + deleteGenPath + `","` + deleteCAPath + `"],"by":"idn_BWSYNTH","role":"admin","epoch":"ep_BWSYNTH","at":"2026-12-16T15:00:00Z"}`
 
 func deleteAnswers() map[string]string {
 	return map[string]string{
-		"GET /api/v1/clusters/cl_BWSYNTH":          `{"id":"cl_BWSYNTH","name":"orchard","endpoint":"https://k.example:6443","contract":"v1.14","talosClusterId":"BWSYNTH-tcid"}`,
-		"GET /api/v1/clusters/cl_BWSYNTH/deletion": deletePreview,
+		"GET /api/v1/clusters/cl_bwsynthaaaaaaaaaaaaaaaaaaa":          `{"id":"cl_bwsynthaaaaaaaaaaaaaaaaaaa","name":"orchard","endpoint":"https://k.example:6443","contract":"v1.14","talosClusterId":"BWSYNTH-tcid"}`,
+		"GET /api/v1/clusters/cl_bwsynthaaaaaaaaaaaaaaaaaaa/deletion": deletePreview,
 	}
 }
 
@@ -79,7 +79,7 @@ func TestClusterDeleteAsksFirst(t *testing.T) {
 				t.Errorf("answered %q: exit %d, sent %v\n%s", answer, code, seen(), errb.String())
 			}
 		})
-		for _, want := range []string{"Cluster orchard (cl_BWSYNTH) deleted, with 6 records.", "cdl_BWSYNTH", deleteGenPath, deleteCAPath, "connected again"} {
+		for _, want := range []string{"Cluster orchard (cl_bwsynthaaaaaaaaaaaaaaaaaaa) deleted, with 6 records.", "cdl_BWSYNTH", deleteGenPath, deleteCAPath, "connected again"} {
 			if !strings.Contains(out.String(), want) {
 				t.Errorf("answered %q: the result does not show %q:\n%s", answer, want, out.String())
 			}
@@ -116,7 +116,7 @@ func TestClusterDeleteShowsTheNamedResource(t *testing.T) {
 func TestClusterDeleteRepeat(t *testing.T) {
 	repeat := []string{"cluster", "delete", deleteCluster, "--idempotency-key", "BWSYNTH-aaaaaaaaaaaaaaa", "--expect-epoch", "ep_BWSYNTH-1", "--expect-principal", "svc_BWSYNTH"}
 	gone := deleteAnswers()
-	gone["GET /api/v1/clusters/cl_BWSYNTH/deletion"] = "404 " + problemHead + `not-found","title":"Not found","status":404` + problemTail
+	gone["GET /api/v1/clusters/cl_bwsynthaaaaaaaaaaaaaaaaaaa/deletion"] = "404 " + problemHead + `not-found","title":"Not found","status":404` + problemTail
 	for _, answer := range []string{"", "\n", "n\n", "no\n"} {
 		seen := recoveryServer(t, gone, deleteRecord)
 		var out, errb bytes.Buffer
@@ -125,7 +125,7 @@ func TestClusterDeleteRepeat(t *testing.T) {
 				t.Errorf("stdin %q: exit %d, sent %v\n%s%s", answer, code, seen(), out.String(), errb.String())
 			}
 		})
-		if !strings.Contains(errb.String(), "Repeat the deletion of cluster cl_BWSYNTH? [y/N]") || !strings.Contains(errb.String(), "may be deleted already") {
+		if !strings.Contains(errb.String(), "Repeat the deletion of cluster cl_bwsynthaaaaaaaaaaaaaaaaaaa? [y/N]") || !strings.Contains(errb.String(), "may be deleted already") {
 			t.Errorf("stdin %q: the repeat did not say why it asks, or did not ask:\n%s", answer, errb.String())
 		}
 	}
@@ -150,7 +150,7 @@ func TestClusterDeleteRepeat(t *testing.T) {
 // The server's refusal of a role is printed as it comes: the client decides nothing.
 func TestClusterDeleteShowsTheServersRoleRefusal(t *testing.T) {
 	answers := deleteAnswers()
-	answers["GET /api/v1/clusters/cl_BWSYNTH/deletion"] = "403 " + problemHead + `forbidden","title":"Forbidden","status":403,"roles":["admin"]` + problemTail
+	answers["GET /api/v1/clusters/cl_bwsynthaaaaaaaaaaaaaaaaaaa/deletion"] = "403 " + problemHead + `forbidden","title":"Forbidden","status":403,"roles":["admin"]` + problemTail
 	seen := recoveryServer(t, answers, "")
 	var out, errb bytes.Buffer
 	withStdin(t, "y\n", func() {
@@ -167,7 +167,7 @@ func TestClusterDeleteShowsTheServersRoleRefusal(t *testing.T) {
 // sends nothing.
 func TestClusterDeleteTakesANameOrAnIdentifier(t *testing.T) {
 	answers := deleteAnswers()
-	answers["GET /api/v1/clusters"] = `{"items":[{"id":"cl_BWSYNTH","name":"orchard","endpoint":"https://k.example:6443","contract":"v1.14","talosClusterId":"BWSYNTH-tcid"}]}`
+	answers["GET /api/v1/clusters"] = `{"items":[{"id":"cl_bwsynthaaaaaaaaaaaaaaaaaaa","name":"orchard","endpoint":"https://k.example:6443","contract":"v1.14","talosClusterId":"BWSYNTH-tcid"}]}`
 	seen := recoveryServer(t, answers, deleteRecord)
 	var out, errb bytes.Buffer
 	withStdin(t, "y\n", func() {

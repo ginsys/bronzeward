@@ -127,7 +127,7 @@ func (f *publishFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if titled {
 			from = `"draft":"drf_BWSYNTH","publishedAt":"2026-11-19T10:00:00Z",`
 		}
-		fmt.Fprint(w, `{"id":"rel_BWSYNTH",`+from+`"cluster":"cl_BWSYNTH","machines":[{"machine":"mch_a"},{"machine":"mch_b"}]}`)
+		fmt.Fprint(w, `{"id":"rel_BWSYNTH",`+from+`"cluster":"cl_bwsynthaaaaaaaaaaaaaaaaaaa","machines":[{"machine":"mch_a"},{"machine":"mch_b"}]}`)
 	case path == "/machines/mch_a":
 		fmt.Fprintf(w, `{"id":"mch_a","desired":%s,"applied":{"release":"rel_BWSYNTH-old","source":"operation"}}`, desiredA)
 	case path == "/server" && goneMoved:

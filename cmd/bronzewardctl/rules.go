@@ -81,41 +81,6 @@ func ruleRefused(err error, verb string, names *ruleNames) error {
 
 const ruleEnded = "This rule already has an end. Nothing changed."
 
-// ruleCluster is the cluster ref names: an identifier, or a name that exactly one cluster holds.
-func ruleCluster(c *client.Client, ref string) (apitypes.ClusterBody, error) {
-	var x apitypes.ClusterBody
-	if strings.HasPrefix(ref, "cl_") {
-		err := getJSON(c, "/clusters/"+url.PathEscape(ref), &x)
-		// A name may begin with cl_ too: one that is no identifier and that no cluster has as one is a name.
-		var p *client.Problem
-		if id.MustHave(ref, id.Cluster) == nil || !errors.As(err, &p) || p.Code() != "not-found" {
-			return x, err
-		}
-		x = apitypes.ClusterBody{}
-	}
-	items, err := c.List("/clusters?limit=500")
-	if err != nil {
-		return x, err
-	}
-	all, err := decode[apitypes.ClusterBody](c, items...)
-	if err != nil {
-		return x, err
-	}
-	var ids []string
-	for _, cl := range all {
-		if cl.Name == ref {
-			x, ids = cl, append(ids, cl.Id)
-		}
-	}
-	switch len(ids) {
-	case 0:
-		return x, usageError{ef("no cluster is named %s; nothing was sent", ref)}
-	case 1:
-		return x, nil
-	}
-	return x, usageError{ef("%s names %d clusters: %s; give the identifier; nothing was sent", ref, len(ids), strings.Join(ids, ", "))}
-}
-
 // ruleNames reads what the identifiers of a rule stand for (client-contracts.md §3.2 item 2), each
 // once. Where a read gives no name, the identifier is shown with the failure; no name is inferred.
 type ruleNames struct {
@@ -444,7 +409,7 @@ func (e *env) ruleList(args []string) error {
 	return e.session(func(c *client.Client, _ *client.Response, _ *apitypes.ServerBody) error {
 		q := url.Values{}
 		if cluster != "" {
-			cl, err := ruleCluster(c, cluster)
+			cl, err := clusterByRef(c, cluster)
 			if err != nil {
 				return ruleRefused(err, "list", nil)
 			}

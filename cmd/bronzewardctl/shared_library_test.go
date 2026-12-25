@@ -17,7 +17,7 @@ func TestSharedLibraryIsShown(t *testing.T) {
 			`"sources":[{"kind":"fragment","head":"frg_BWSYNTH","revision":"frv_BWSYNTH","headRevision":null},`+
 				`{"kind":"profile","head":"prf_BWSYNTH","revision":"prv_BWSYNTH","headRevision":2},`+
 				`{"kind":"fragment","head":"frg_BWDROPPED","revision":null,"headRevision":null}]`, 1)
-		a["GET /api/v1/drafts/drf_a"] = `{"id":"drf_a","cluster":"cl_BWSYNTH","title":"` + titleDraft + `","state":"open","revision":3,"entries":[` +
+		a["GET /api/v1/drafts/drf_a"] = `{"id":"drf_a","cluster":"cl_bwsynthaaaaaaaaaaaaaaaaaaa","title":"` + titleDraft + `","state":"open","revision":3,"entries":[` +
 			`{"kind":"fragment","name":"ntp","head":"frg_own","base":1,"revision":null},` +
 			`{"kind":"fragment","name":"ntp","scope":"library","head":"frg_BWSYNTH","base":2,"adoptionBase":null,"revision":"frv_BWSYNTH"},` +
 			`{"kind":"adoption","of":"fragment","name":"dns","head":"frg_BWDNS","base":null,"revision":"frv_BWDNS"},` +

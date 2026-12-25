@@ -86,7 +86,7 @@ func (f *principalFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/machines/mch_a/timeline":
 		fmt.Fprint(w, f.timeline)
 	case "/releases/rel_BWSYNTH":
-		fmt.Fprintf(w, `{"id":"rel_BWSYNTH","cluster":"cl_BWSYNTH","draft":"drf_BWSYNTH","draftRevision":1,"operation":"apply-config","publishedAt":"2026-11-20T04:00:00Z",`+
+		fmt.Fprintf(w, `{"id":"rel_BWSYNTH","cluster":"cl_bwsynthaaaaaaaaaaaaaaaaaaa","draft":"drf_BWSYNTH","draftRevision":1,"operation":"apply-config","publishedAt":"2026-11-20T04:00:00Z",`+
 			`"publishedBy":{"principal":%q,"role":"publisher"},"machines":[],"sources":[],"renderer":{}}`, pid(1))
 	case "/principals":
 		ids := r.URL.Query()["id"]

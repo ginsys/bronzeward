@@ -92,20 +92,20 @@ func ruleReleaseBody(id, cluster, at string) string {
 }
 
 func newRuleFake() *ruleFake {
-	cluster := `{"id":"cl_lab","name":"lab-a"}`
+	cluster := `{"id":"cl_labaaaaaaaaaaaaaaaaaaaaaaa","name":"lab-a"}`
 	machines := []string{
-		ruleMachineBody("mch_1", "worker-1", "worker", "cl_lab"),
-		ruleMachineBody("mch_2", "worker-2", "worker", "cl_lab"),
-		ruleMachineBody("mch_3", "worker-3", "worker", "cl_lab"),
-		ruleMachineBody("mch_cp", "cp-1", "controlplane", "cl_lab"),
-		ruleMachineBody("mch_none", "unread-1", "", "cl_lab"),
+		ruleMachineBody("mch_1", "worker-1", "worker", "cl_labaaaaaaaaaaaaaaaaaaaaaaa"),
+		ruleMachineBody("mch_2", "worker-2", "worker", "cl_labaaaaaaaaaaaaaaaaaaaaaaa"),
+		ruleMachineBody("mch_3", "worker-3", "worker", "cl_labaaaaaaaaaaaaaaaaaaaaaaa"),
+		ruleMachineBody("mch_cp", "cp-1", "controlplane", "cl_labaaaaaaaaaaaaaaaaaaaaaaa"),
+		ruleMachineBody("mch_none", "unread-1", "", "cl_labaaaaaaaaaaaaaaaaaaaaaaa"),
 		ruleMachineBody("mch_else", "elsewhere", "worker", "cl_other"),
 	}
-	rel := ruleReleaseBody("rel_new", "cl_lab", "2026-11-29T14:02:00Z")
-	old := ruleReleaseBody("rel_old", "cl_lab", "2026-11-20T10:00:00Z")
+	rel := ruleReleaseBody("rel_new", "cl_labaaaaaaaaaaaaaaaaaaaaaaa", "2026-11-29T14:02:00Z")
+	old := ruleReleaseBody("rel_old", "cl_labaaaaaaaaaaaaaaaaaaaaaaa", "2026-11-20T10:00:00Z")
 	other := ruleReleaseBody("rel_other", "cl_other", "2026-11-29T20:00:00Z")
 	a := map[string]string{
-		"/clusters/cl_lab":                   cluster,
+		"/clusters/cl_labaaaaaaaaaaaaaaaaaaaaaaa": cluster,
 		"/releases":                          `{"items":[` + old + `,` + rel + `,` + other + `]}`,
 		"/releases/rel_new":                  rel,
 		"/releases/rel_old":                  old,
@@ -116,10 +116,10 @@ func newRuleFake() *ruleFake {
 		"/assignment-revisions/asr_cp":       `{"id":"asr_cp","machine":"mch_cp","profiles":[],"fragments":{}}`,
 		"/profile-revisions/prv_base":        ruleRevisionBody("prv_base", "profile", "worker-base", "", "2026-11-20T09:12:00Z", `,"fragments":["frv_ntp"]`),
 		"/fragment-revisions/frv_ntp":        ruleRevisionBody("frv_ntp", "fragment", "ntp", "", "2026-11-29T13:50:00Z", `,"layer":"global"`),
-		"/fragment-revisions/frv_labels":     ruleRevisionBody("frv_labels", "fragment", "labels", "cl_lab", "2026-11-28T08:01:00Z", `,"layer":"role"`),
+		"/fragment-revisions/frv_labels":     ruleRevisionBody("frv_labels", "fragment", "labels", "cl_labaaaaaaaaaaaaaaaaaaaaaaa", "2026-11-28T08:01:00Z", `,"layer":"role"`),
 		"/fragment-revisions/frv_pinonly":    ruleRevisionBody("frv_pinonly", "fragment", "labels", "", "2026-11-01T00:00:00Z", `,"layer":"role"`),
-		"/fragment-revisions/frv_otherlayer": ruleRevisionBody("frv_otherlayer", "fragment", "labels", "cl_lab", "2026-11-02T00:00:00Z", `,"layer":"site"`),
-		"/fragment-revisions/frv_ntp2":       ruleRevisionBody("frv_ntp2", "fragment", "ntp", "cl_lab", "2026-11-27T07:00:00Z", `,"layer":"role"`),
+		"/fragment-revisions/frv_otherlayer": ruleRevisionBody("frv_otherlayer", "fragment", "labels", "cl_labaaaaaaaaaaaaaaaaaaaaaaa", "2026-11-02T00:00:00Z", `,"layer":"site"`),
+		"/fragment-revisions/frv_ntp2":       ruleRevisionBody("frv_ntp2", "fragment", "ntp", "cl_labaaaaaaaaaaaaaaaaaaaaaaa", "2026-11-27T07:00:00Z", `,"layer":"role"`),
 		"/principals": `{"items":[{"id":"` + rulePrn + `","kind":"human","display":"Ben Okafor"},` +
 			`{"id":"` + rulePrn2 + `","kind":"human","display":"Anna Example"}]}`,
 		"/identity": `{"kind":"service","principal":"svc_BWSYNTH"}`,
@@ -139,7 +139,7 @@ func ruleBody(id, state, end, machines string) string {
 	if machines == "null" {
 		all = "true"
 	}
-	return fmt.Sprintf(`{"id":%q,"cluster":"cl_lab","operation":"apply-config","content":["prv_base","frv_ntp","frv_labels"],`+
+	return fmt.Sprintf(`{"id":%q,"cluster":"cl_labaaaaaaaaaaaaaaaaaaaaaaa","operation":"apply-config","content":["prv_base","frv_ntp","frv_labels"],`+
 		`"allWorkers":%s,"machines":%s,"expiresAt":"2026-12-07T00:12:00Z","reason":"NTP and labels, this week","author":%q,`+
 		`"role":"warden","epoch":"ep_BWSYNTH-2","at":"2026-11-30T00:12:00Z","act":"act_w","state":%q,"end":%s}`,
 		id, all, machines, rulePrn, state, end)
@@ -171,7 +171,7 @@ func (f *ruleFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		body, ok = f.answers[path]
 	}
 	if path == "/clusters" {
-		items := `{"id":"cl_lab","name":"lab-a"}`
+		items := `{"id":"cl_labaaaaaaaaaaaaaaaaaaaaaaa","name":"lab-a"}`
 		if f.twins {
 			items += `,{"id":"cl_twin","name":"lab-a"}`
 		}
@@ -358,7 +358,7 @@ func TestRuleCreate(t *testing.T) {
 	if want := "Written: rul_new, ends 2026-12-07 00:12 UTC. Read it with: bronzewardctl --context 'lab' rule show 'rul_new'\n"; out != want {
 		t.Errorf("standard output %q, want %q", out, want)
 	}
-	want := `/approval-rules {"cluster":"cl_lab","content":["prv_base","frv_ntp","frv_labels","frv_ntp2"],"expiresInSeconds":604800,` +
+	want := `/approval-rules {"cluster":"cl_labaaaaaaaaaaaaaaaaaaaaaaa","content":["prv_base","frv_ntp","frv_labels","frv_ntp2"],"expiresInSeconds":604800,` +
 		`"machines":["mch_1","mch_2"],"operation":"apply-config","reason":"NTP and labels, this week"}`
 	if got := f.took(); len(got) != 1 || got[0] != want {
 		t.Errorf("posts %v, want %s", got, want)
@@ -372,7 +372,7 @@ func TestRuleCreateAdoptAllWorkers(t *testing.T) {
 	f := newRuleFake()
 	f.post = ruleBody("rul_all", "active", "null", "null")
 	f.start(t)
-	code, out, errOut := ruleRun(t, "y\n", "rule", "create", "--cluster", "cl_lab", "--operation", "adopt", "--all-workers",
+	code, out, errOut := ruleRun(t, "y\n", "rule", "create", "--cluster", "cl_labaaaaaaaaaaaaaaaaaaaaaaa", "--operation", "adopt", "--all-workers",
 		"--composed-by", "worker-1", "--expires-in", "36h", "--reason", "r", "-o", "json")
 	if code != 0 || strings.TrimSpace(out) != f.post {
 		t.Fatalf("exit %d, stdout %q: %s", code, out, errOut)
@@ -386,7 +386,7 @@ func TestRuleCreateAdoptAllWorkers(t *testing.T) {
 	if strings.Contains(errOut, "applied import") || strings.Contains(errOut, "The controller then sends it") || strings.Contains(errOut, "cp-1:") {
 		t.Errorf("an adoption's text, or a control plane machine's coverage:\n%s", errOut)
 	}
-	want := `/approval-rules {"allWorkers":true,"cluster":"cl_lab","content":["prv_base","frv_ntp","frv_labels"],"expiresInSeconds":129600,"operation":"adopt","reason":"r"}`
+	want := `/approval-rules {"allWorkers":true,"cluster":"cl_labaaaaaaaaaaaaaaaaaaaaaaa","content":["prv_base","frv_ntp","frv_labels"],"expiresInSeconds":129600,"operation":"adopt","reason":"r"}`
 	if got := f.took(); len(got) != 1 || got[0] != want {
 		t.Errorf("posts %v, want %s", got, want)
 	}
@@ -514,7 +514,7 @@ func TestRuleCreateMachines(t *testing.T) {
 		{"unknown", "lab-a", "nobody", "nobody is not a machine of cluster lab-a", false},
 		{"another cluster's", "lab-a", "elsewhere", "elsewhere is not a machine of cluster lab-a", false},
 		{"no such cluster", "lab-z", "worker-1", "no cluster is named lab-z", false},
-		{"two clusters of the name", "lab-a", "worker-1", "lab-a names 2 clusters: cl_lab, cl_twin", true},
+		{"two clusters of the name", "lab-a", "worker-1", "lab-a names 2 clusters: cl_labaaaaaaaaaaaaaaaaaaaaaaa, cl_twin", true},
 	} {
 		f := newRuleFake()
 		f.twins = c.twins
@@ -610,7 +610,7 @@ func TestRuleGate(t *testing.T) {
 // sent, reads no release, judges no role, and sends the same body.
 func TestRuleCreateRepeat(t *testing.T) {
 	repeat := []string{"--idempotency-key", "BWSYNTHkey0000000000AA", "--expect-epoch", "ep_BWSYNTH-2", "--expect-principal", "svc_BWSYNTH"}
-	exact := []string{"rule", "create", "--cluster", "cl_lab", "--operation", "apply-config", "--machine", "mch_cp,mch_2",
+	exact := []string{"rule", "create", "--cluster", "cl_labaaaaaaaaaaaaaaaaaaaaaaa", "--operation", "apply-config", "--machine", "mch_cp,mch_2",
 		"--profile", "prv_base", "--fragment", "frv_ntp", "--fragment", "frv_labels", "--expires-in", "168h0m0s", "--reason", "r"}
 	swap := func(flag, value string) []string {
 		a := slices.Clone(exact)
@@ -624,7 +624,7 @@ func TestRuleCreateRepeat(t *testing.T) {
 		{"a cluster name", swap("--cluster", "lab-a")},
 		{"a machine name", swap("--machine", "worker-1")},
 		{"a content name", swap("--profile", "worker-base")},
-		{"composed-by", []string{"rule", "create", "--cluster", "cl_lab", "--operation", "apply-config", "--machine", "mch_1",
+		{"composed-by", []string{"rule", "create", "--cluster", "cl_labaaaaaaaaaaaaaaaaaaaaaaa", "--operation", "apply-config", "--machine", "mch_1",
 			"--composed-by", "all", "--expires-in", "168h", "--reason", "r"}},
 		{"a release", append(slices.Clone(exact), "--release", "rel_new")},
 		{"no expiry", slices.Delete(slices.Clone(exact), slices.Index(exact, "--expires-in"), slices.Index(exact, "--expires-in")+2)},
@@ -643,7 +643,7 @@ func TestRuleCreateRepeat(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, errOut)
 	}
-	want := `/approval-rules {"cluster":"cl_lab","content":["prv_base","frv_ntp","frv_labels"],"expiresInSeconds":604800,"machines":["mch_cp","mch_2"],"operation":"apply-config","reason":"r"}`
+	want := `/approval-rules {"cluster":"cl_labaaaaaaaaaaaaaaaaaaaaaaa","content":["prv_base","frv_ntp","frv_labels"],"expiresInSeconds":604800,"machines":["mch_cp","mch_2"],"operation":"apply-config","reason":"r"}`
 	if got := f.took(); len(got) != 1 || got[0] != want {
 		t.Errorf("posts %v, want %s", got, want)
 	}
@@ -665,8 +665,8 @@ func TestRuleCreateUnknown(t *testing.T) {
 	if code != 3 || out != "" {
 		t.Fatalf("exit %d, stdout %q: %s", code, out, errOut)
 	}
-	holds(t, "block", errOut, "outcome unknown", "rule list --cluster 'cl_lab'",
-		"bronzewardctl --context lab rule create --cluster 'cl_lab' --operation apply-config --machine 'mch_1,mch_2' --reason 'NTP and labels, this week'"+
+	holds(t, "block", errOut, "outcome unknown", "rule list --cluster 'cl_labaaaaaaaaaaaaaaaaaaaaaaa'",
+		"bronzewardctl --context lab rule create --cluster 'cl_labaaaaaaaaaaaaaaaaaaaaaaa' --operation apply-config --machine 'mch_1,mch_2' --reason 'NTP and labels, this week'"+
 			" --fragment 'frv_ntp' --fragment 'frv_labels' --fragment 'frv_ntp2' --profile 'prv_base' --expires-in '168h0m0s' --idempotency-key ")
 }
 
@@ -723,7 +723,7 @@ func TestRuleList(t *testing.T) {
 	if !slices.Contains(f.requests(), "GET /approval-rules") {
 		t.Errorf("requests %v", f.requests())
 	}
-	f.answers["/approval-rules?cluster=cl_lab&state=revoked"] = `{"items":[]}`
+	f.answers["/approval-rules?cluster=cl_labaaaaaaaaaaaaaaaaaaaaaaa&state=revoked"] = `{"items":[]}`
 	if _, out, _ = ruleRun(t, "", "rule", "list", "--cluster", "lab-a", "--state", "revoked"); out != "None found.\n" {
 		t.Errorf("the filters are not sent: %q", out)
 	}
@@ -748,11 +748,11 @@ func TestRuleShow(t *testing.T) {
 	holds(t, "show", out, "Rule rul_a", "State", "Active", "Cluster", "lab-a", "Plan kind", "Apply without a reboot", "Machines", "worker-1, worker-2",
 		"Expires", "2026-12-07 00:12 UTC", "Reason", "NTP and labels, this week", "Author", "Ben Okafor (warden)", "Written", "2026-11-30 00:12 UTC",
 		"Epoch", "ep_BWSYNTH-2", "End", "none", "Approved content", "worker-base", "shared", "2026-11-20 09:12 UTC by Anna Example",
-		"frv_labels (name not read: ", "Identifiers", "cl_lab", "mch_1 (worker-1)", "prv_base", rulePrn, "act_w")
+		"frv_labels (name not read: ", "Identifiers", "cl_labaaaaaaaaaaaaaaaaaaaaaaa", "mch_1 (worker-1)", "prv_base", rulePrn, "act_w")
 	if strings.Contains(out, "{") {
 		t.Errorf("a record shown as raw text:\n%s", out)
 	}
-	f.answers["/fragment-revisions/frv_labels"] = ruleRevisionBody("frv_labels", "fragment", "labels", "cl_lab", "2026-11-28T08:01:00Z", `,"layer":"role"`)
+	f.answers["/fragment-revisions/frv_labels"] = ruleRevisionBody("frv_labels", "fragment", "labels", "cl_labaaaaaaaaaaaaaaaaaaaaaaa", "2026-11-28T08:01:00Z", `,"layer":"role"`)
 	_, out, _ = ruleRun(t, "", "rule", "show", "rul_a")
 	holds(t, "own", out, "the cluster's own")
 	_, out, _ = ruleRun(t, "", "rule", "show", "rul_a", "-o", "json")

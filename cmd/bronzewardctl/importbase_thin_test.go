@@ -13,7 +13,7 @@ import (
 )
 
 // thinFake serves what import-base thin and draft show read and write: a server of the given API revision, a warden who is a
-// person, machine cp1 (mch_1) in cluster cl_lab, a draft with one import base entry, and the thinning route.
+// person, machine cp1 (mch_1) in cluster cl_labaaaaaaaaaaaaaaaaaaaaaaa, a draft with one import base entry, and the thinning route.
 type thinFake struct {
 	mu          sync.Mutex
 	revision    int
@@ -44,7 +44,7 @@ func (f *thinFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case path == "/identity":
 		fmt.Fprint(w, `{"kind":"human","principal":"idn_w","roles":["warden"]}`)
 	case path == "/machines":
-		fmt.Fprint(w, `{"items":[{"id":"mch_1","name":"cp1","role":"controlplane","cluster":"cl_lab","talosEndpoint":"10.0.0.9"}]}`)
+		fmt.Fprint(w, `{"items":[{"id":"mch_1","name":"cp1","role":"controlplane","cluster":"cl_labaaaaaaaaaaaaaaaaaaaaaaa","talosEndpoint":"10.0.0.9"}]}`)
 	case path == "/machines/mch_1" && f.machineDown:
 		w.Header().Set("Content-Type", "application/problem+json")
 		w.WriteHeader(http.StatusForbidden)
@@ -54,10 +54,10 @@ func (f *thinFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if f.applied != "" {
 			applied = `{"release":"rel_x","source":"adoption","importBase":"` + f.applied + `"}`
 		}
-		fmt.Fprintf(w, `{"id":"mch_1","name":"cp1","role":"controlplane","cluster":"cl_lab","talosEndpoint":"10.0.0.9","applied":%s}`, applied)
+		fmt.Fprintf(w, `{"id":"mch_1","name":"cp1","role":"controlplane","cluster":"cl_labaaaaaaaaaaaaaaaaaaaaaaa","talosEndpoint":"10.0.0.9","applied":%s}`, applied)
 	case path == "/drafts/drf_BWSYNTH":
 		w.Header().Set("ETag", `"3-BWSYNTH"`)
-		fmt.Fprintf(w, `{"id":"drf_BWSYNTH","cluster":"cl_lab","title":"BWSYNTH","state":"open","revision":3,"entries":[{"kind":"import-base","machine":"mch_1","revision":%q}]}`, f.entry)
+		fmt.Fprintf(w, `{"id":"drf_BWSYNTH","cluster":"cl_labaaaaaaaaaaaaaaaaaaaaaaa","title":"BWSYNTH","state":"open","revision":3,"entries":[{"kind":"import-base","machine":"mch_1","revision":%q}]}`, f.entry)
 	case strings.HasPrefix(path, "/import-base-revisions/") && f.parent == "!":
 		w.Header().Set("Content-Type", "application/problem+json")
 		w.WriteHeader(http.StatusForbidden)

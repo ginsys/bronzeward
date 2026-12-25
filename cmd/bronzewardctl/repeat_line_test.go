@@ -151,15 +151,15 @@ type repeatCase struct {
 }
 
 const (
-	twoClusters = `{"items":[{"id":"cl_1","name":"alpha"},{"id":"cl_2","name":"beta"}]}`
-	oneMachine  = `{"items":[{"id":"mch_b","name":"db-1","cluster":"cl_1"}]}`
-	openDraft   = `{"id":"drf_a","cluster":"cl_1","state":"open","revision":1,"title":"t","entries":[]}`
-	oneFragment = `{"items":[{"id":"frg_1","cluster":"cl_1","name":"base","revision":"frv_a"}]}`
+	twoClusters = `{"items":[{"id":"cl_oneaaaaaaaaaaaaaaaaaaaaaaa","name":"alpha"},{"id":"cl_twoaaaaaaaaaaaaaaaaaaaaaaa","name":"beta"}]}`
+	oneMachine  = `{"items":[{"id":"mch_b","name":"db-1","cluster":"cl_oneaaaaaaaaaaaaaaaaaaaaaaa"}]}`
+	openDraft   = `{"id":"drf_a","cluster":"cl_oneaaaaaaaaaaaaaaaaaaaaaaa","state":"open","revision":1,"title":"t","entries":[]}`
+	oneFragment = `{"items":[{"id":"frg_1","cluster":"cl_oneaaaaaaaaaaaaaaaaaaaaaaa","name":"base","revision":"frv_a"}]}`
 )
 
 func inventory() map[string]string {
 	return map[string]string{"/clusters": twoClusters, "/machines": oneMachine,
-		"/machines/mch_b": `{"id":"mch_b","name":"db-1","cluster":"cl_1"}`}
+		"/machines/mch_b": `{"id":"mch_b","name":"db-1","cluster":"cl_oneaaaaaaaaaaaaaaaaaaaaaaa"}`}
 }
 
 func drafted() map[string]string {
@@ -183,11 +183,11 @@ func repeatCases(tokenFile, keyFile string) []repeatCase {
 			says: "give the token on standard input again", never: "piped-secret"},
 		{name: "cluster add, token file", args: with(add, "--token-file="+tokenFile), never: "filed-secret"},
 		{name: "cluster delete by name", args: []string{"cluster", "delete", "orchard"}, stdin: "y\n",
-			answers: map[string]string{"/clusters": `{"items":[{"id":"cl_BWSYNTH","name":"orchard"}]}`,
-				"/clusters/cl_BWSYNTH/deletion": deletePreview}},
-		{name: "cluster first-key", args: []string{"cluster", "first-key", "--cluster", "cl_1", "--kind", "secrets-bundle", "--endpoint", "10.0.0.9", "--file", keyFile},
+			answers: map[string]string{"/clusters": `{"items":[{"id":"cl_bwsynthaaaaaaaaaaaaaaaaaaa","name":"orchard"}]}`,
+				"/clusters/cl_bwsynthaaaaaaaaaaaaaaaaaaa/deletion": deletePreview}},
+		{name: "cluster first-key", args: []string{"cluster", "first-key", "--cluster", "cl_oneaaaaaaaaaaaaaaaaaaaaaaa", "--kind", "secrets-bundle", "--endpoint", "10.0.0.9", "--file", keyFile},
 			never: "BWSYNTH: document"},
-		{name: "machine add", args: []string{"machine", "add", "--cluster", "cl_1", "--talos-node-id", "n1", "--talos-endpoint", "10.0.0.9"}},
+		{name: "machine add", args: []string{"machine", "add", "--cluster", "cl_oneaaaaaaaaaaaaaaaaaaaaaaa", "--talos-node-id", "n1", "--talos-endpoint", "10.0.0.9"}},
 		{name: "machine rename by name", args: []string{"machine", "rename", "db-1", "--cluster", "alpha", "--name", "db-2"}, answers: inventory()},
 		{name: "machine set-endpoint by name", args: []string{"machine", "set-endpoint", "db-1", "--talos-endpoint", "10.0.0.9"}, answers: inventory()},
 		{name: "machine freeze by name", args: []string{"machine", "freeze", "--cluster=alpha", "db-1", "--reason", quoted}, answers: inventory()},
@@ -197,7 +197,7 @@ func repeatCases(tokenFile, keyFile string) []repeatCase {
 			return &planFake{state: "proposed", op: "apply-config", evidence: diffEvidence, desired: "rel_BWSYNTH", assignment: "asr_BWSYNTH-1"}
 		}},
 		{name: "approval revoke", args: []string{"approval", "revoke", "apr_a", "--reason", "r"}},
-		{name: "draft create", args: []string{"draft", "create", "--cluster", "cl_1", "--title", "two words"}},
+		{name: "draft create", args: []string{"draft", "create", "--cluster", "cl_oneaaaaaaaaaaaaaaaaaaaaaaa", "--title", "two words"}},
 		{name: "draft discard", args: with([]string{"draft", "discard", "drf_a"}, ifm...)},
 		{name: "publish", args: with([]string{"publish", "drf_a", "--no-wait"}, ifm...)},
 		{name: "fragment set", args: with([]string{"fragment", "set", "f", "--draft", "drf_a", "--layer", "role", "--file", "-"}, ifm...),
@@ -406,7 +406,7 @@ func TestEndpointUserinfoIsRefused(t *testing.T) {
 	for _, args := range [][]string{
 		{"cluster", "add", "--name", "a", "--endpoint", bad},
 		{"cluster", "add", "--name", "a", "--endpoint=" + bad, "--endpoint", "https://k.example.invalid"},
-		{"machine", "add", "--cluster", "cl_1", "--talos-node-id", "n1", "--talos-endpoint", "u:BWSYNTH-password@10.0.0.9"},
+		{"machine", "add", "--cluster", "cl_oneaaaaaaaaaaaaaaaaaaaaaaa", "--talos-node-id", "n1", "--talos-endpoint", "u:BWSYNTH-password@10.0.0.9"},
 		{"cluster", "onboard", "--talosconfig", "t", "--name", "a", "--kubernetes-endpoint", bad},
 		{"grant", "create", "--iss", bad, "--iss", "https://idp.example.invalid"},
 	} {

@@ -9,7 +9,7 @@ import (
 // cluster, and the act table names a deleted cluster or machine by the name that record kept: no table prints an identifier for a deleted record.
 
 const (
-	pastRecord = `{"id":"cdl_BWSYNTH","cluster":"cl_BWSYNTH","name":"orchard","endpoint":"https://k.example:6443","talosClusterId":"BWSYNTH-tcid",` +
+	pastRecord = `{"id":"cdl_BWSYNTH","cluster":"cl_bwsynthaaaaaaaaaaaaaaaaaaa","name":"orchard","endpoint":"https://k.example:6443","talosClusterId":"BWSYNTH-tcid",` +
 		`"machines":[{"id":"mch_BWSYNTH","name":"ash"},{"id":"mch_BWSYNTH2","name":null}],"records":[{"kind":"fragment-revision","count":4},{"kind":"machine","count":2},{"kind":"cluster","count":1}],` +
 		`"left":["` + deleteGenPath + `","` + deleteCAPath + `"],"by":"idn_k2pq3rstuvwxyz234567abcdea","role":"admin","epoch":"ep_BWSYNTH","at":"2026-12-16T15:00:00Z"}`
 	pastRecord2 = `{"id":"cdl_BWSYNTH2","cluster":"cl_BWSYNTH2","name":"vineyard","endpoint":"https://v.example:6443","talosClusterId":"BWSYNTH-tcid2",` +
@@ -38,7 +38,7 @@ func TestClusterDeletionsList(t *testing.T) {
 			t.Errorf("the table does not show %q:\n%s", want, out)
 		}
 	}
-	for _, not := range []string{"cl_BWSYNTH", "mch_BWSYNTH", "idn_k2pq3rstuvwxyz234567abcdea", "BWSYNTH-tcid"} {
+	for _, not := range []string{"cl_bwsynthaaaaaaaaaaaaaaaaaaa", "mch_BWSYNTH", "idn_k2pq3rstuvwxyz234567abcdea", "BWSYNTH-tcid"} {
 		if strings.Contains(out, not) {
 			t.Errorf("the table shows %q:\n%s", not, out)
 		}
@@ -52,7 +52,7 @@ func TestClusterDeletionsJSONIsTheServersBody(t *testing.T) {
 	setServerFacts(t, 44, nil)
 	seen := recoveryServer(t, pastAnswers(), "")
 	code, out, errOut := runCtl(t, "cluster", "deletions", "-o", "json")
-	if code != 0 || !strings.Contains(out, `"cl_BWSYNTH"`) || !strings.Contains(out, `"idn_k2pq3rstuvwxyz234567abcdea"`) {
+	if code != 0 || !strings.Contains(out, `"cl_bwsynthaaaaaaaaaaaaaaaaaaa"`) || !strings.Contains(out, `"idn_k2pq3rstuvwxyz234567abcdea"`) {
 		t.Errorf("exit %d: -o json keeps the identifiers\n%s%s", code, out, errOut)
 	}
 	if n := sentTimes(seen(), "GET /api/v1/principals"); n != 0 {
@@ -75,7 +75,7 @@ func TestClusterDeletionReadsOne(t *testing.T) {
 	}
 	// The two places left name the cluster by the identifier the secret store keeps; nothing else does.
 	rest := strings.ReplaceAll(strings.ReplaceAll(out, deleteGenPath, ""), deleteCAPath, "")
-	for _, not := range []string{"cl_BWSYNTH", "mch_BWSYNTH", "idn_k2pq3rstuvwxyz234567abcdea"} {
+	for _, not := range []string{"cl_bwsynthaaaaaaaaaaaaaaaaaaa", "mch_BWSYNTH", "idn_k2pq3rstuvwxyz234567abcdea"} {
 		if strings.Contains(rest, not) {
 			t.Errorf("the record shows %q:\n%s", not, out)
 		}
@@ -96,7 +96,7 @@ func TestActListNamesDeletedSubjects(t *testing.T) {
 	setServerFacts(t, 44, nil)
 	answers := pastAnswers()
 	answers["GET /api/v1/acts"] = `{"items":[{"id":"act_BWSYNTH","principal":"idn_k2pq3rstuvwxyz234567abcdea","principalKind":"human","via":"api","role":"admin","action":"cluster.delete",` +
-		`"subjects":["cl_BWSYNTH","mch_BWSYNTH","mch_BWSYNTH2","drf_BWSYNTH","apr_BWSYNTH","rel_BWSYNTH"],"requestId":"req_BWSYNTH","epoch":"ep_BWSYNTH","at":"2026-12-16T15:00:00Z"}]}`
+		`"subjects":["cl_bwsynthaaaaaaaaaaaaaaaaaaa","mch_BWSYNTH","mch_BWSYNTH2","drf_BWSYNTH","apr_BWSYNTH","rel_BWSYNTH"],"requestId":"req_BWSYNTH","epoch":"ep_BWSYNTH","at":"2026-12-16T15:00:00Z"}]}`
 	// The server answers 404 for the records that left with the cluster, and a failure for the release it could not read.
 	notFound := "404 " + problemHead + `not-found","title":"Not found","status":404` + problemTail
 	for _, route := range []string{"drafts/drf_BWSYNTH", "machines/mch_BWSYNTH2", "approvals/apr_BWSYNTH"} {
@@ -113,7 +113,7 @@ func TestActListNamesDeletedSubjects(t *testing.T) {
 			t.Errorf("the table does not show %q:\n%s", want, out)
 		}
 	}
-	for _, not := range []string{"cl_BWSYNTH", "mch_BWSYNTH", "drf_BWSYNTH", "apr_BWSYNTH"} {
+	for _, not := range []string{"cl_bwsynthaaaaaaaaaaaaaaaaaaa", "mch_BWSYNTH", "drf_BWSYNTH", "apr_BWSYNTH"} {
 		if strings.Contains(out, not) {
 			t.Errorf("the table shows %q:\n%s", not, out)
 		}
@@ -123,7 +123,7 @@ func TestActListNamesDeletedSubjects(t *testing.T) {
 		t.Errorf("a release whose read failed is not a deleted record:\n%s", out)
 	}
 	// -o json prints what the server answered, the identifiers included.
-	if _, js, _ := runCtl(t, "act", "list", "-o", "json"); !strings.Contains(js, "cl_BWSYNTH") || strings.Contains(js, "(deleted)") {
+	if _, js, _ := runCtl(t, "act", "list", "-o", "json"); !strings.Contains(js, "cl_bwsynthaaaaaaaaaaaaaaaaaaa") || strings.Contains(js, "(deleted)") {
 		t.Errorf("-o json changed:\n%s", js)
 	}
 }
@@ -157,10 +157,10 @@ func TestActListFollowsTheDeletionPages(t *testing.T) {
 	answers["GET /api/v1/cluster-deletions"] = `{"items":[` + pastRecord2 + `],"next":"page2"}`
 	answers["GET /api/v1/cluster-deletions?cursor=page2"] = `{"items":[` + pastRecord + `]}`
 	answers["GET /api/v1/acts"] = `{"items":[{"id":"act_BWSYNTH","principal":"idn_k2pq3rstuvwxyz234567abcdea","principalKind":"human","via":"api","role":"admin","action":"cluster.delete",` +
-		`"subjects":["cl_BWSYNTH"],"requestId":"req_BWSYNTH","epoch":"ep_BWSYNTH","at":"2026-12-16T15:00:00Z"}]}`
+		`"subjects":["cl_bwsynthaaaaaaaaaaaaaaaaaaa"],"requestId":"req_BWSYNTH","epoch":"ep_BWSYNTH","at":"2026-12-16T15:00:00Z"}]}`
 	recoveryServer(t, answers, "")
 	code, out, errOut := runCtl(t, "act", "list")
-	if code != 0 || !strings.Contains(out, "orchard (deleted)") || strings.Contains(out, "cl_BWSYNTH") {
+	if code != 0 || !strings.Contains(out, "orchard (deleted)") || strings.Contains(out, "cl_bwsynthaaaaaaaaaaaaaaaaaaa") {
 		t.Errorf("exit %d\n%s%s", code, out, errOut)
 	}
 }

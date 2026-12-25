@@ -55,7 +55,8 @@ func (e *env) clusterFirstKey(args []string) error {
 	if err != nil {
 		return err
 	}
-	return firstKeyRefusal(e.write(firstKeyWrite(cluster, apitypes.FirstKeyInput{Document: doc, Endpoint: endpoint, Kind: apitypes.FirstKeyInputKind(kind)}, rp),
+	in := apitypes.FirstKeyInput{Document: doc, Endpoint: endpoint, Kind: apitypes.FirstKeyInputKind(kind)}
+	return firstKeyRefusal(e.writeForCluster(cluster, rp, func(cluster string) *client.Write { return firstKeyWrite(cluster, in, rp) },
 		func(_ *client.Client, r *client.Response) ([]string, error) {
 			var x apitypes.FirstKeyBody
 			err := json.Unmarshal(r.Body, &x)

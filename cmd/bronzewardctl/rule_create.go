@@ -143,7 +143,7 @@ func (e *env) ruleParse(args []string) (*ruleChoices, *client.Repeat, error) {
 	}
 	// A name resolved now can stand for another revision or machine than the first attempt took, and
 	// a changed body executes where that attempt left no record (§8.4 item 4).
-	if rp != nil && (!strings.HasPrefix(ch.cluster, "cl_") || slices.ContainsFunc(ch.machines, func(m string) bool { return !isMachineID(m) }) ||
+	if rp != nil && (!isClusterID(ch.cluster) || slices.ContainsFunc(ch.machines, func(m string) bool { return !isMachineID(m) }) ||
 		!ch.byIdentifier() || ch.release != "" || expires.n == nil) {
 		return nil, nil, refuse("a repeat of rule create gives the cluster, the machines and the content by identifier and --expires-in, as the outcome-unknown block printed them, without --release and --composed-by")
 	}
@@ -277,7 +277,7 @@ func ruleRepeat(cmd *command, ch *ruleChoices, d *ruleDraft) {
 func ruleResolve(n *ruleNames, ch *ruleChoices, repeat bool) (*ruleDraft, error) {
 	d := &ruleDraft{cluster: ch.cluster}
 	if !repeat {
-		cl, err := ruleCluster(n.c, ch.cluster)
+		cl, err := clusterByRef(n.c, ch.cluster)
 		if err != nil {
 			return nil, err
 		}

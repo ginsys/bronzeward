@@ -33,7 +33,7 @@ func TestRuleCreateWindow(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, errOut)
 	}
 	holds(t, "standard error", errOut, applyConfirmation, windowSentence)
-	want := `/approval-rules {"cluster":"cl_lab","content":["prv_base","frv_ntp","frv_labels","frv_ntp2"],"expiresInSeconds":604800,` +
+	want := `/approval-rules {"cluster":"cl_labaaaaaaaaaaaaaaaaaaaaaaa","content":["prv_base","frv_ntp","frv_labels","frv_ntp2"],"expiresInSeconds":604800,` +
 		`"machines":["mch_1","mch_2"],"operation":"apply-config","reason":"NTP and labels, this week",` +
 		`"window":{"from":"02:00","timeZone":"Europe/Brussels","until":"04:00"}}`
 	if got := f.took(); len(got) != 1 || got[0] != want {

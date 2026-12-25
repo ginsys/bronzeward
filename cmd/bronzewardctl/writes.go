@@ -286,7 +286,13 @@ func (e *env) machineAdd(args []string) error {
 	if nameGiven {
 		in.Name = &name
 	}
-	return e.writeAfter(nil, machineWrite(in, nodeID, uuid, rp), func(c *client.Client, r *client.Response) ([]string, error) {
+	if in.Cluster == "" {
+		return usageError{errors.New("machine add needs --cluster")}
+	}
+	return e.writeForCluster(in.Cluster, rp, func(cluster string) *client.Write {
+		in.Cluster = cluster
+		return machineWrite(in, nodeID, uuid, rp)
+	}, func(c *client.Client, r *client.Response) ([]string, error) {
 		var m apitypes.MachineBody
 		if err := json.Unmarshal(r.Body, &m); err != nil {
 			return nil, err

@@ -13,7 +13,6 @@ import (
 
 	"github.com/ginsys/bronzeward/internal/client"
 	"github.com/ginsys/bronzeward/internal/client/apitypes"
-	"github.com/ginsys/bronzeward/internal/id"
 )
 
 // These are the stored grant commands (ginsys/bronzeward#1346; persistence-api.md §10.6): grant create, list,
@@ -245,7 +244,7 @@ func (e *env) grantCreate(args []string) error {
 		return err
 	}
 	// A name resolved now can stand for another cluster than the first send took (§8.4 item 4).
-	if rp != nil && slices.ContainsFunc(clusters, func(ref string) bool { return id.MustHave(ref, id.Cluster) != nil }) {
+	if rp != nil && slices.ContainsFunc(clusters, func(ref string) bool { return !isClusterID(ref) }) {
 		return usageError{errors.New("a repeat of grant create gives each cluster by identifier, as the outcome-unknown block printed them; nothing was sent")}
 	}
 	w := &client.Write{Method: http.MethodPost, Path: "/grants", Repeat: rp, HumanOnly: true, Check: "grant list --all"}
@@ -256,7 +255,7 @@ func (e *env) grantCreate(args []string) error {
 		moves := c.EpochMoves()
 		var ids, names, again []string
 		for _, ref := range clusters {
-			cl, err := ruleCluster(c, ref)
+			cl, err := clusterByRef(c, ref)
 			if err != nil {
 				return err
 			}
