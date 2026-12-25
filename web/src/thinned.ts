@@ -10,8 +10,8 @@ const enc = encodeURIComponent;
 
 /** The sentence beside a thinned entry, or a publication, whose parent is no longer the one applied. */
 export const THINNED_MOVED = "The configuration it was thinned from is no longer the one applied. Thin the applied configuration again before publishing.";
-/** What a thinned entry changes, where its parent is still the one applied. One that undoes a split removes nothing. */
-export const THINNED_ENTRY = "the applied imported configuration, less what was removed";
+/** What a thinned entry changes, whether or not its parent is still the one applied. One that undoes a split removes nothing. */
+export const THINNED_ENTRY = "the imported configuration that was applied when it was thinned, less what was removed";
 /** What a thinned entry says while the two reads are pending, or could not be made: never that it is current. */
 export const THINNED_NOT_READ = "Whether it was thinned from the applied configuration was not read.";
 

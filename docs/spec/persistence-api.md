@@ -781,12 +781,12 @@ exception: a published split. Where the machine's `Desired` release is on a
 thinned revision whose parent is that import base (§3.2.2), a publication
 compiles on the thinned revision, applied or not **(choice §17.89)**. In order,
 a publication compiles a machine on its draft's entry; else on that split; else
-on the `Applied` release's import base. `Applied`
-changes only through a completed operation or an adoption record (execution and
-recovery, Desired, Applied and Observed), so apart from a split the import base
-changes only when a release carrying a new import base
-becomes `Applied`. Compilation §6 names that base the "latest accepted drift
-adoption"; reading it from `Applied` is this contract's choice.
+on the `Applied` release's import base. `Applied` changes only through a
+completed operation or an adoption record (execution and recovery, Desired,
+Applied and Observed), so apart from a split the import base changes only when a
+release carrying a new import base becomes `Applied`. Compilation §6 names that
+base the "latest accepted drift adoption"; reading it from `Applied` is this
+contract's choice.
 
 An author reads what a revision holds with `GET /import-base-revisions/{id}`
 (§9.2): its machine, author and creation time, the size of its document and the
@@ -936,12 +936,12 @@ readable by every role. Hiding both takes nothing from approval, because only a
   committed and names it: nothing of the diff is sent, and the same key asks
   again. It is not a `503`, which says nothing was committed (§9.4).
 
-Both checks follow the revision that a release machine records, not a list made at
-the time of the hide. A release published or a plan made later on a hidden base
-is covered with no new act: until a release with a new import base is `Applied`,
-publications still compile on the old one (§3.2). Publication, planning,
-approval, standing rules, execution and adoption read the stored records as
-before.
+Both checks follow the revision that a release machine records, not a list made
+at the time of the hide. A release published or a plan made later on a hidden
+base is covered with no new act: until a release with a new import base is
+`Applied`, publications still compile on the old one, or on a published split of
+it (§3.2). Publication, planning, approval, standing rules, execution and
+adoption read the stored records as before.
 
 **Every view that can show text or a value of an old import**, as the routes
 stood at commit `8a539a11`:
@@ -1079,15 +1079,17 @@ derives from the new root, and publishes.
 
 **Until it is applied.** Once published, the thinned base is what every later
 publication of the machine compiles on (§3.2), as long as its parent is still
-the machine's root. Otherwise the next publication would compile the moved
-settings from the root and from the fragments at once, and a list Talos appends
-to would hold them twice
+the machine's root and `Desired` still names it: each later release does, unless
+its draft carries an import base of its own. Without this, the next publication
+would compile the moved settings from the root and from the fragments at once,
+and a list Talos appends to would hold them twice
 ([ginsys/bronzeward#1687](https://github.com/ginsys/bronzeward/issues/1687)).
-When an adoption or an apply of another configuration moves the root, the split
-no longer counts: a publication compiles on the new root, with whatever
-fragments the assignment still selects. **Limit:** nothing refuses a list that
-is then composed twice. A later thinning replaces the earlier one whole, so it
-names the earlier one's places too.
+When an adoption or an apply of another configuration moves the root, or an
+import is published over the split and not adopted, the split no longer counts:
+a publication compiles on the root, with whatever fragments the assignment still
+selects. **Limit:** nothing refuses a list that is then composed twice. A later
+thinning replaces the earlier one whole, so it names the earlier one's places
+too.
 
 **Undoing.** A write with an empty `remove` (API revision 52) removes nothing:
 the entry is a copy of the root, with its parent and its author as any thinning.
@@ -1096,10 +1098,11 @@ parent's, so the release is the ordinary later release and every read of it is
 that release's: its form-only and content-equal verdicts, `pendingConvergence`,
 and what a standing rule may approve. The check of "Publication" above holds for
 it, and its author who approves the plan is marked `authored-change` (§10.5).
-The same draft stops selecting the fragments; a draft that only stops selecting
-them leaves their settings out of the next release. **Limit:** it undoes a split
-that was published and not applied. Once a split is `Applied`, the root is the
-thinner revision.
+The same draft stops selecting the fragments whose settings the root holds; a
+draft that only stops selecting them leaves their settings out of the next
+release. **Limit:** it undoes a split that was published and not applied. Once a
+split is `Applied`, the root is the thinner revision and the fragments are the
+only source of what it took out, so they stay selected.
 
 **Taking effect.** The base takes effect on the machine when a release that
 carries it becomes `Applied` (§3.2). A thinned base with the moved settings in
@@ -8261,7 +8264,8 @@ Of thinning (§3.2.2), built at API revision 37 (the tests are in
   `fromFormOnly` `false`; no standing rule approves the first apply.
 - **A split nothing applied** (`internal/api/split_unapplied_test.go`): the next
   release composes the moved list once, with an applied split as the control;
-  the import base in use as `Applied` and `Desired` move; `stale-input` when
+  the import base in use as `Applied` and `Desired` move; a release that inherits
+  the split reads pending though its digest is the `Applied` one; `stale-input` when
   either moves between the snapshot and T3; an undone split reads as the
   ordinary release, which is the control, and is refused when `Applied` moved.
 - **The clients** (`cmd/bronzewardctl/importbase_thin_test.go`,

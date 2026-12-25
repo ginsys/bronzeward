@@ -273,10 +273,11 @@ var cmdTable = []cmdEntry{
 			"(doc[1]) or a key of a mapping (doc[0]/machine/network), one to 256 times, written as in compilation §2.2 with ~1 for a / in a key.\n" +
 			"A key that holds a secret reference, or a place inside a list, is refused. The paths are not stored or logged by the server or this\n" +
 			"command; a shell may keep them in its history. The thinned configuration takes effect when a release that carries it is applied;\n" +
-			"once published, later releases of the machine keep it, applied or not. If another configuration is applied before you publish,\n" +
-			"publishing is refused and the thinning is written again. It needs API revision 37.\n" +
-			"--keep-all removes nothing: it undoes a published split that was not applied. In the same draft, stop selecting the fragments that\n" +
-			"carry the settings, then publish. Once a split was applied, the applied configuration is the thinner one. It needs API revision 52.\n" +
+			"if another configuration is applied before you publish, publishing is refused and the thinning is written again. It needs API\n" +
+			"revision 37. From API revision 52, later releases of the machine keep a published thinning, applied or not.\n" +
+			"--keep-all removes nothing: it undoes a published split that was not applied. In the same draft, stop selecting the fragments whose\n" +
+			"settings the applied configuration holds, then publish. Keep the fragments of an applied split: they are the only source of their\n" +
+			"settings. It needs API revision 52.\n" +
 			"The write sends the ETag of the last draft show or write of that draft, or --if-match <etag>; if the draft changed since, it saves\n" +
 			"nothing and says so. This write takes warden, not author; repeat one with the outcome-unknown block's flags, --if-match included."},
 	{path: "import-base hide", line: "hide the stored copy of an import base", synopsis: "import-base hide <import base revision> --reason <text>",

@@ -1358,10 +1358,12 @@ new-machine enrolment and cluster bootstrap
 ([design §18.2](../design/Talos_Configuration_and_Machine_Management_Design.md#182-phase-1---configuration-control-on-an-existing-cluster)),
 so the compiler never generates a base configuration and never assembles a
 secrets bundle. The import base is the sanitized document ingested for the
-machine at import, or at its latest accepted drift adoption: a source revision
-of its own, not a fragment in any layer, holding a reference for every value
-ingestion extracted, the Talos bundle's included. Every selected fragment is a
-patch onto it, as SR's and SP's fragments were patches onto their bases.
+machine at import, or at its latest accepted drift adoption, or a thinned copy
+of it ([persistence and API §3.2](persistence-api.md#32-the-import-base) says
+which one a publication takes): a source revision of its own, not a fragment in
+any layer, holding a reference for every value ingestion extracted, the Talos
+bundle's included. Every selected fragment is a patch onto it, as SR's and SP's
+fragments were patches onto their bases.
 
 This departs from design §6.7, which gives cluster identity and secrets
 "dedicated cluster and secret-generation resources; injected by the compiler
