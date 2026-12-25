@@ -7154,14 +7154,16 @@ machine list and one saved fragment, not the other pages.
        plaintext in memory only.
     2. It goes on where a publication stops, so one run names every refused
        configuration, with cluster, draft, machine and the refusal a publication
-       would give. A state it cannot judge, because a secret cannot be read or no
-       publication could take the draft as it is, is `not checked`, with the cause.
+       would give. A machine it cannot judge, because a secret cannot be read, and
+       a draft that cannot be composed, are `not checked`, with the cause.
     3. It writes nothing to the database or to a secret's path, reads no node, and
-       prints no secret value. It succeeds only when nothing is refused and
+       prints no secret value. Where the server signs in to the provider with its
+       pod's token, so does the command. It succeeds only when nothing is refused and
        nothing is left unchecked.
     4. It does not cover a machine changed outside Bronzeward since its import, a
-       fragment that no covered machine composes, or a configuration only the
-       node refuses.
+       fragment that no covered machine composes, a configuration only the
+       node refuses, or a draft whose inputs another publication has moved, which
+       a publication refuses as `stale-input` under any library.
 
 Evidence required of the implementation. Until a second release exists, a
 test-only migration on top of the current schema stands for the next release.

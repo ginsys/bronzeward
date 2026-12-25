@@ -134,11 +134,13 @@ the command fails unless both later numbers are 0:
 
 - `refused:` names the cluster, the draft if it is one, the machine and the reason. Repair it with the
   previous release's servers, started again if you stopped them: publish and apply a corrected
-  configuration, or correct or discard the draft. Then check again.
-- `not checked:` names what it could not judge and why: a secret that cannot be read, or a draft that could
-  not be published as it is. Clear the cause, or discard the draft, and check again.
+  configuration, or correct or discard the draft. Then check again. After an update that skipped a
+  release those servers no longer start: [restore the backup](#roll-back), repair there, and update again.
+- `not checked:` names what it could not judge and why: a secret that cannot be read, or a draft that
+  cannot be composed. Clear the cause, or discard the draft, and check again.
 
-A machine changed outside Bronzeward since its import is not covered, nor is a fragment no machine uses.
+Not covered: a machine changed outside Bronzeward since its import, a fragment no machine uses, and a draft
+whose inputs another publication has moved since.
 
 ## Roll back
 
