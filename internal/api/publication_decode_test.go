@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/ginsys/bronzeward/internal/compile"
@@ -71,5 +72,36 @@ func TestPublicationRefusesAValueNewerThanTheContract(t *testing.T) {
 	want := "a Talos v1.14 node does not know a value of this configuration: the machine configuration at doc[0]/machine/type: controlplane needs Talos v1.15"
 	if ref.extra["message"] != want {
 		t.Errorf("message %q, want %q", ref.extra["message"], want)
+	}
+}
+
+// With such a library, two layers that set a key the contract's node merges differently refuse the
+// publication, which names them and no value (ginsys/bronzeward#1212).
+func TestPublicationRefusesTwoLayersMergedDifferently(t *testing.T) {
+	b := newBuildEnv(t)
+	version := compile.LibraryVersion
+	t.Cleanup(func() { compile.LibraryVersion = version })
+	const web = "apiVersion: v1alpha1\nkind: ContainerConfig\nname: web\nimage: docker.io/library/nginx:1.27\nargs:\n  - --a\n"
+	b.fragment("web-a", "site", web)
+	b.fragment("web-b", "site", web)
+	b.assignFragments(b.machine, "site", "network", "web-a", "web-b")
+	// Control: the pinned library is of the contract's own minor, and the same draft builds.
+	if _, ref := b.build(); ref != nil {
+		t.Fatalf("the control build was refused: %+v", ref)
+	}
+
+	compile.LibraryVersion = func() (string, error) { return "v1.15.0", nil }
+	_, ref := b.build()
+	if ref == nil || ref.status != http.StatusUnprocessableEntity || ref.extra["rule"] != string(compile.RuleMerge) {
+		t.Fatalf("got %+v, want a %s refusal", ref, compile.RuleMerge)
+	}
+	for key, want := range map[string]string{"input": "fragment[2]", "fragment": "web-b", "layer": "site"} {
+		if ref.extra[key] != want {
+			t.Errorf("%s %q, want %q", key, ref.extra[key], want)
+		}
+	}
+	message, _ := ref.extra["message"].(string)
+	if !strings.Contains(message, "ContainerConfig web at ") || !strings.Contains(message, "/args is set by web-a, web-b: set it in one layer") || strings.Contains(message, "--a") {
+		t.Errorf("message %q", message)
 	}
 }
