@@ -193,8 +193,7 @@ func added(older, newer []byte) (map[place][]string, error) {
 	}
 	before := was.lists()
 	for at, values := range is.lists() {
-		had, ok := before[at]
-		if ok && !is.reached[at] && slices.ContainsFunc(values, func(v string) bool { return !slices.Contains(had, v) }) {
+		if !is.reached[at] && slices.ContainsFunc(values, func(v string) bool { return !slices.Contains(before[at], v) }) {
 			return nil, fmt.Errorf("a value is added at %s, which no document reaches", at)
 		}
 	}
@@ -278,6 +277,9 @@ func (s schemaRead) walk(kind string, node map[string]any, path []string, at str
 	}
 	patterns, _ := node["patternProperties"].(map[string]any)
 	for _, k := range slices.Sorted(maps.Keys(patterns)) {
+		if k != ".*" {
+			return fmt.Errorf("%s allows other values for keys matching %q, which a table cannot name", at, k)
+		}
 		if err := step(patterns[k], "*", "patternProperties/"+k); err != nil {
 			return err
 		}
@@ -336,7 +338,8 @@ func strs(v any) []string {
 	return out
 }
 
-// decodes reports whether the decode data of a document kind has a value at path.
+// decodes reports whether the walk of a composed document of a kind reaches a value at path: it
+// stops where the decode data takes anything.
 func decodes(versions map[string]*compile.Shape, path string) bool {
 	s := versions[""]
 	if s == nil {
@@ -354,5 +357,5 @@ func decodes(versions map[string]*compile.Shape, path string) bool {
 			return false
 		}
 	}
-	return s != nil && (s.Kind == compile.ShapeScalar || s.Kind == compile.ShapeAny)
+	return s != nil && s.Kind == compile.ShapeScalar
 }

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ginsys/bronzeward/internal/compile"
 	"github.com/ginsys/bronzeward/internal/contract"
 )
 
@@ -32,13 +33,17 @@ func TestValueTableIsGenerated(t *testing.T) {
 // A committed go.sum that lacks a line stops the generation: the download would add it unchecked.
 func TestGenerateRefusesAnUnverifiedModule(t *testing.T) {
 	probes := t.TempDir()
-	for _, version := range []string{"v1.14.9", "v1.15.0"} {
-		if err := os.CopyFS(filepath.Join(probes, version), os.DirFS(filepath.Join("testdata", "probe", version))); err != nil {
+	if err := os.CopyFS(probes, os.DirFS(filepath.Join("testdata", "probe"))); err != nil {
+		t.Fatal(err)
+	}
+	sums, err := filepath.Glob(filepath.Join(probes, "*", "go.sum.txt"))
+	if err != nil || len(sums) == 0 {
+		t.Fatalf("no go.sum.txt: %v", err)
+	}
+	for _, sum := range sums {
+		if err := os.WriteFile(sum, nil, 0o644); err != nil {
 			t.Fatal(err)
 		}
-	}
-	if err := os.WriteFile(filepath.Join(probes, "v1.15.0", "go.sum.txt"), nil, 0o644); err != nil {
-		t.Fatal(err)
 	}
 	if _, err := Generate(probes, "v1.14"); err == nil || !strings.Contains(err.Error(), "go.sum") {
 		t.Fatalf("got %v, want a refusal naming go.sum", err)
@@ -72,6 +77,36 @@ func TestAddedValuesAreNamedByPath(t *testing.T) {
 	}
 	if !maps.EqualFunc(have, want, func(a, b []string) bool { return strings.Join(a, ",") == strings.Join(b, ",") }) {
 		t.Errorf("got %v, want %v", have, want)
+	}
+}
+
+// A list written where the walk does not follow, at a place the older schema has no list, is not
+// left out silently.
+func TestANewListNoDocumentReachesStopsTheGeneration(t *testing.T) {
+	older := schema(`"mode":{"enum":["a"]}`, ``)
+	newer := schema(`"mode":{"enum":["a"]},"other":{"then":{"enum":["n"]}}`, ``)
+	if _, err := added(older, newer); err == nil || !strings.Contains(err.Error(), "then") {
+		t.Fatalf("got %v, want a refusal naming the list", err)
+	}
+}
+
+// The table names a map key as "*", so a schema that allows other values for some keys than for
+// others is not one it can hold.
+func TestAKeyPatternStopsTheGeneration(t *testing.T) {
+	s := schema(`"mode":{"enum":["a"]},"byName":{"patternProperties":{"^a":{"enum":["x"]}}}`, ``)
+	if _, err := added(s, s); err == nil || !strings.Contains(err.Error(), "^a") {
+		t.Fatalf("got %v, want a refusal naming the pattern", err)
+	}
+}
+
+// The walk of a composed document stops at a place that takes anything, so no value can be refused
+// there.
+func TestNoValueIsPlacedWhereTheDataTakesAnything(t *testing.T) {
+	document := map[string]*compile.Shape{"v1alpha1": {Kind: compile.ShapeStruct, Fields: map[string]*compile.Shape{
+		"any": {Kind: compile.ShapeAny}, "one": {Kind: compile.ShapeScalar},
+	}}}
+	if decodes(document, "any") || !decodes(document, "one") {
+		t.Errorf("any: %v, scalar: %v", decodes(document, "any"), decodes(document, "one"))
 	}
 }
 
