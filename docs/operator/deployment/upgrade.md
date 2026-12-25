@@ -140,13 +140,13 @@ the command fails unless both later numbers are 0:
   that cannot be composed. Clear the cause, or discard the draft, and check again.
 
 The check judges what the next publication gives a machine. For a machine that still runs an older release
-than the newest published one, do one of these before the update:
+than the newest published one, do one of these before you run the check, or run it again afterwards:
 
 - apply the newest release to it; or
 - on the old server, open the newest release and press **Check every machine**, or run
   `bronzewardctl release compare <release> <machine>`. Where the answer is **Same**, the check's result also
-  holds for the release last applied to it, unless a fragment of that applied release deletes a setting
-  (`$patch: delete`): then apply first. For **Not the same** or **Cannot tell**, only applying covers it.
+  holds for the configuration that machine last got, unless a fragment of its applied release deletes a
+  setting (`$patch: delete`): then apply first. For **Not the same** or **Cannot tell**, only applying covers it.
 
 If you skip both, the new server may be unable to read that machine's configuration until it is repaired on
 the machine or the servers go back one release. Nothing on the machine changes.
