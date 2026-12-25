@@ -1089,8 +1089,10 @@ collapsed, begins in one of two shapes:
 - the decoder's `error decoding document v1alpha1/<Kind>/<name> (line N): `, the
   main document's reading `/v1alpha1/` in place of the three.
 
-Each is read only up to its delimiter and whole: a message cut short, a name with
-a space in it or a decoder path with one slash more than shown names no document.
+Each prefix is read only whole, up to its delimiter: the first `: ` of the first
+shape, ` (line N): ` of the second. A message cut short before it names no
+document, and neither does one whose name holds a space before it, a decoder path
+with one slash more than shown, or a decoder message holding ` (line N): ` twice.
 
 The kind counts only if the build's Talos machinery module registers it, and a
 message naming the immediate mode never counts. Only the first entry's kind is
