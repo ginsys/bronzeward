@@ -67,7 +67,7 @@ func (a *API) buildRelease(ctx context.Context, j publishJob, c publishClients) 
 			return releaseUnit{}, nil, fmt.Errorf("source %s: %w", rev, err)
 		}
 		sum := sha256.Sum256([]byte(st.document))
-		sources[rev] = compile.Source{Revision: rev, Digest: hex.EncodeToString(sum[:]), Text: text, Values: pins.values[rev]}
+		sources[rev] = compile.Source{Revision: rev, Digest: hex.EncodeToString(sum[:]), Text: text, Values: pins.values[rev], Name: st.name}
 	}
 
 	u := releaseUnit{unchanged: s.unchanged, statuses: pins.statuses}
