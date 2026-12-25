@@ -6,7 +6,8 @@
 set -uo pipefail
 repo_src=$(CDPATH='' cd -- "$(dirname "$0")/../.." && pwd)
 t=$(mktemp -d)
-trap '[ -z "${foreign:-}" ] || kill "$foreign" 2>/dev/null; chmod -R u+rwx "$t" 2>/dev/null; rm -rf -- "$t"' EXIT
+foreign='' # set here so the trap never kills a pid inherited from the caller's environment
+trap '[ -z "$foreign" ] || kill "$foreign" 2>/dev/null; chmod -R u+rwx "$t" 2>/dev/null; rm -rf -- "$t"' EXIT
 repo=$t/repo
 mkdir -p "$repo/fixtures/participants" "$repo/fixtures/bin" "$repo/scripts/dev" "$t/bin"
 cp "$repo_src/fixtures/lib.sh" "$repo_src/fixtures/versions.env" "$repo/fixtures/"
