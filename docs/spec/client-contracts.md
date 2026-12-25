@@ -933,13 +933,13 @@ sentence, `web/src/states.tsx:180`; the import page's sentences, `web/src/import
 `internal/client/list.go:29-33`, `internal/client/list.go:75-92`; `web/src/request.ts:270-271`,
 `web/src/machine.tsx:128`; the epoch-change handling only on a changed header,
 `internal/client/client.go:229`, `internal/client/client.go:391-400`, `web/src/request.ts:453-471`.
-`401`: `internal/client/client.go:275-283`, `internal/client/write.go:436-441`,
-`internal/client/problem.go:38-43`, `internal/client/credentials.go:540-577`;
-`web/src/request.ts:272-285`, `web/src/write.ts:440-456`, `web/src/app.tsx:206-213`. `403
-forbidden`: `internal/client/problem.go:51-62`, `internal/client/write.go:468-472`;
-`web/src/states.tsx:112-121`, `web/src/problems.tsx:70-73`, `web/src/write.ts:463-465`. `403
-identity-revoked`: `internal/client/credentials.go:566-594`, `internal/client/problem.go:44-50`;
-`web/src/request.ts:263-270`, `web/src/app.tsx:214-216`, `web/src/write.ts:457-462`,
+`401`: `internal/client/client.go:295-303`, `internal/client/write.go:520-525`,
+`internal/client/problem.go:42-47`, `internal/client/credentials.go:540-577`;
+`web/src/request.ts:272-285`, `web/src/write.ts:451-467`, `web/src/app.tsx:206-213`. `403
+forbidden`: `internal/client/problem.go:55-62`, `internal/client/write.go:548-556`;
+`web/src/states.tsx:128-133`, `web/src/shell.tsx:156-162`, `web/src/write.ts:474-476`. `403
+identity-revoked`: `internal/client/credentials.go:566-594`, `internal/client/problem.go:48-54`;
+`web/src/request.ts:263-266`, `web/src/app.tsx:214-216`, `web/src/write.ts:468-473`,
 `web/src/auth.ts:377-381`. `409`:
 `internal/client/write.go:430-432`, `internal/client/write.go:442-457`,
 `internal/client/client.go:368-373`, `cmd/bronzewardctl/fragments.go:78`;
@@ -2432,15 +2432,15 @@ and the expired-token text, are the CLI's
 | Provider unreachable from the client | no request reaches the server | keep using the current token until it is refused; then "Cannot reach the identity provider `<issuer>`", with the cause by its type ([§6](#6-tls-trust) item 4) |
 
 Built, row by row, except the parts marked **Proposed** after the list. The CLI's texts:
-`internal/client/credentials.go:540-577`, `internal/client/problem.go:42-61`; the web client's local
-reading and texts: `web/src/auth.ts:480-490`, `web/src/auth.ts:507-514`, `web/src/states.tsx:22-23`,
-`web/src/shell.tsx:104-106`. Expired token, wrong issuer, wrong audience and a malformed groups
+`internal/client/credentials.go:540-577`, `internal/client/problem.go:42-62`; the web client's local
+reading and texts: `web/src/auth.ts:480-490`, `web/src/auth.ts:507-514`, `web/src/states.tsx:25`,
+`web/src/shell.tsx:156-162`. Expired token, wrong issuer, wrong audience and a malformed groups
 claim: CLI `internal/client/credentials.go:548-554`, `internal/client/credentials.go:560`, web
-`web/src/app.tsx:206-213`, `web/src/auth.ts:483-488`, `web/src/states.tsx:23`. Identity revoked: CLI
-`internal/client/problem.go:44-50`, `internal/client/credentials.go:566-594`, web
+`web/src/app.tsx:206-213`, `web/src/auth.ts:483-488`, `web/src/states.tsx:25`. Identity revoked: CLI
+`internal/client/problem.go:48-54`, `internal/client/credentials.go:566-594`, web
 `web/src/app.tsx:20`, `web/src/app.tsx:198-201`, `web/src/app.tsx:214-216`. Automation token not
 accepted: CLI
-`internal/client/problem.go:42`. Account disabled: the failed renewal of [§9.5](#95-renewal) item 3.
+`internal/client/problem.go:46`. Account disabled: the failed renewal of [§9.5](#95-renewal) item 3.
 The `503` row: CLI `internal/client/client.go:290-294`, `internal/client/client.go:378-381`, web
 `web/src/request.ts:92-93`, `web/src/request.ts:250-253`. Group removed at the provider is a
 provider fact, and the client does nothing before the next refusal.

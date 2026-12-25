@@ -57,8 +57,12 @@ if [ "$previous_ref" = v0.1.0-alpha.1 ]; then
 	file=$work/previous/internal/clitest/core_test.go
 	revision=$(sed -nE 's/^const apiRevision = ([0-9]+)$/\1/p' "$work/next/internal/api/server.go")
 	found=$({ grep -oF -- "$literal" "$file" || true; } | wc -l)
-	[ "$found" = 1 ] && [ -n "$revision" ] || {
-		echo "::error::$previous_ref's core_test.go holds $literal $found times, not once, or the next release's apiRevision ('$revision') was not read" >&2
+	[ "$found" = 1 ] || {
+		echo "::error::$previous_ref's core_test.go holds $literal $found times, not once" >&2
+		exit 1
+	}
+	[ -n "$revision" ] || {
+		echo "::error::the next release's apiRevision was not read from internal/api/server.go" >&2
 		exit 1
 	}
 	sed -i "s/$literal/\"API revision $revision, start mode normal\"/" "$file"
