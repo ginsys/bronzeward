@@ -1,0 +1,15 @@
+token: issued 1798186788, expires 1798273188 (86400 s)
+import ing_aeu56ag5nompayadkn2bxve6m4: {"state": "paused", "expiresAt": "2026-12-25T10:19:48.596058Z", "absoluteExpiry": null}
+08:19:49 opened through control.rehearsal.test: 200 {'bronzeward-epoch': 'ep_db6ejwgfkxoxpqhwegpngc2kyu', 'bronzeward-request-id': 'req_ckc7kbse4e7fdpxio4sinkgj2m', 'cache-control': 'no-store', 'content-type': 'text/event-stream', 'date': 'Fri, 25 Dec 2026 08:19:49 GMT', 'via': '1.1 Caddy', 'x-envoy-upstream-service-time': '2', 'set-cookie': 'rehearsal=control', 'access-control-allow-origin': 'https://elsewhere.example', 'server': 'envoy', 'transfer-encoding': 'chunked'}
+08:19:49 +0 s id: ep_db6ejwgfkxoxpqhwegpngc2kyu:1
+08:19:49 +0 s event: started
+08:19:49 +0 s data: {"type": "started"}
+08:19:49 +0 s id: ep_db6ejwgfkxoxpqhwegpngc2kyu:2
+08:19:49 +0 s event: staged
+08:19:49 +0 s data: {"type": "staged"}
+08:19:49 +0 s id: ep_db6ejwgfkxoxpqhwegpngc2kyu:3
+08:19:49 +0 s event: paused
+08:19:49 +0 s data: {"type": "paused", "generation": 1}
+08:20:04 +15 s keep-alive 1
+08:20:20 +31 s ENDED BY THE OTHER SIDE: the connection ended; 1 keep-alives
+afterwards: operation running, import paused, token expires in 86367 s

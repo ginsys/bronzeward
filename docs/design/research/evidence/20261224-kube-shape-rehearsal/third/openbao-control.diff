@@ -1,0 +1,13 @@
+--- before-the-extra-secret
++++ after-it
+@@ -73,6 +73,10 @@
+    "created": "2026-12-25T08:18:07.692518461Z",
+    "current_version": 1
+   },
++  "kv secret/rehearsal-control-marker": {
++   "created": "2026-12-25T08:20:53.168336757Z",
++   "current_version": 1
++  },
+   "kv secret/rehearsal-marker": {
+    "created": "2026-12-25T08:20:27.490521446Z",
+    "current_version": 1

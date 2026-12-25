@@ -1,0 +1,111 @@
+== before removal
+read 08:38:32 UTC
+deployment.apps/bronzeward
+statefulset.apps/bronzeward-openbao
+service/bronzeward
+service/bronzeward-db-r
+service/bronzeward-db-ro
+service/bronzeward-db-rw
+service/bronzeward-openbao
+serviceaccount/bronzeward
+serviceaccount/bronzeward-db
+serviceaccount/bronzeward-openbao
+serviceaccount/bronzeward-reconciler
+serviceaccount/default
+configmap/bronzeward-config-v0.1.0-alpha.1
+configmap/bronzeward-internal-ca
+configmap/bronzeward-openbao-config
+configmap/bronzeward-openbao-setup
+configmap/bronzeward-release
+configmap/cnpg-default-monitoring
+configmap/kube-root-ca.crt
+secret/bronzeward-ca-bundle
+secret/bronzeward-db-app
+secret/bronzeward-db-ca
+secret/bronzeward-db-replication
+secret/bronzeward-db-server
+secret/bronzeward-internal-tls
+secret/bronzeward-openbao-tls
+persistentvolumeclaim/bronzeward-db-1
+persistentvolumeclaim/data-bronzeward-openbao-0
+pod/bronzeward-d5c7cfdb9-kd2pz
+pod/bronzeward-d5c7cfdb9-pq6c6
+pod/bronzeward-db-1
+pod/bronzeward-openbao-0
+httproute.gateway.networking.k8s.io/bronzeward
+backendtlspolicy.gateway.networking.k8s.io/bronzeward
+cluster.postgresql.cnpg.io/bronzeward-db
+ocirepository.source.toolkit.fluxcd.io/bronzeward
+ocirepository.source.toolkit.fluxcd.io/bronzeward-v0.1.0-alpha.1
+kustomization.kustomize.toolkit.fluxcd.io/bronzeward-app
+kustomization.kustomize.toolkit.fluxcd.io/bronzeward-database
+kustomization.kustomize.toolkit.fluxcd.io/bronzeward-install
+kustomization.kustomize.toolkit.fluxcd.io/bronzeward-route
+kustomization.kustomize.toolkit.fluxcd.io/bronzeward-vault
+resourceset.fluxcd.controlplane.io/bronzeward
+resourcesetinputprovider.fluxcd.controlplane.io/bronzeward
+POD                    UID                                    STARTED
+bronzeward-openbao-0   e6f37fb7-fa15-4b11-8f46-ad6e7e7e4f4d   2026-12-25T08:15:41Z
+bronzeward-db-1        6c2a4f9d-b461-4edd-9c1f-28cfb7a0651b   2026-12-25T08:15:40Z
+== after removal of the three objects
+read 08:38:50 UTC
+statefulset.apps/bronzeward-openbao
+service/bronzeward-db-r
+service/bronzeward-db-ro
+service/bronzeward-db-rw
+service/bronzeward-openbao
+serviceaccount/bronzeward-db
+serviceaccount/bronzeward-openbao
+serviceaccount/bronzeward-reconciler
+serviceaccount/default
+configmap/bronzeward-internal-ca
+configmap/bronzeward-openbao-config
+configmap/bronzeward-openbao-setup
+configmap/cnpg-default-monitoring
+configmap/kube-root-ca.crt
+secret/bronzeward-ca-bundle
+secret/bronzeward-db-app
+secret/bronzeward-db-ca
+secret/bronzeward-db-replication
+secret/bronzeward-db-server
+secret/bronzeward-internal-tls
+secret/bronzeward-openbao-tls
+persistentvolumeclaim/bronzeward-db-1
+persistentvolumeclaim/data-bronzeward-openbao-0
+pod/bronzeward-db-1
+pod/bronzeward-openbao-0
+cluster.postgresql.cnpg.io/bronzeward-db
+POD                    UID                                    STARTED
+bronzeward-openbao-0   e6f37fb7-fa15-4b11-8f46-ad6e7e7e4f4d   2026-12-25T08:15:41Z
+bronzeward-db-1        6c2a4f9d-b461-4edd-9c1f-28cfb7a0651b   2026-12-25T08:15:40Z
+== after both remaining pods were deleted and came back
+read 08:39:26 UTC
+statefulset.apps/bronzeward-openbao
+service/bronzeward-db-r
+service/bronzeward-db-ro
+service/bronzeward-db-rw
+service/bronzeward-openbao
+serviceaccount/bronzeward-db
+serviceaccount/bronzeward-openbao
+serviceaccount/bronzeward-reconciler
+serviceaccount/default
+configmap/bronzeward-internal-ca
+configmap/bronzeward-openbao-config
+configmap/bronzeward-openbao-setup
+configmap/cnpg-default-monitoring
+configmap/kube-root-ca.crt
+secret/bronzeward-ca-bundle
+secret/bronzeward-db-app
+secret/bronzeward-db-ca
+secret/bronzeward-db-replication
+secret/bronzeward-db-server
+secret/bronzeward-internal-tls
+secret/bronzeward-openbao-tls
+persistentvolumeclaim/bronzeward-db-1
+persistentvolumeclaim/data-bronzeward-openbao-0
+pod/bronzeward-db-1
+pod/bronzeward-openbao-0
+cluster.postgresql.cnpg.io/bronzeward-db
+POD                    UID                                    STARTED
+bronzeward-openbao-0   14c987f4-c757-4c8b-8d13-085f89b944f8   2026-12-25T08:38:57Z
+bronzeward-db-1        6dd1be60-9fde-4863-9126-eeed928b6226   2026-12-25T08:38:57Z

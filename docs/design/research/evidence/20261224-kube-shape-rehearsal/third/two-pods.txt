@@ -1,0 +1,40 @@
+pods: bronzeward-d5c7cfdb9-kd2pz, bronzeward-d5c7cfdb9-pq6c6
+time | step | request | status | request ID | pod whose counter rose (one entry per request)
+08:19:08 | sign in: bronzewardctl login --device | exit 0 | | | none
+08:19:09 | bronzewardctl whoami | exit 0 | | | bronzeward-d5c7cfdb9-pq6c6,bronzeward-d5c7cfdb9-kd2pz
+08:19:10 | bronzewardctl whoami | exit 0 | | | bronzeward-d5c7cfdb9-pq6c6,bronzeward-d5c7cfdb9-kd2pz
+08:19:11 | bronzewardctl whoami | exit 0 | | | bronzeward-d5c7cfdb9-pq6c6,bronzeward-d5c7cfdb9-kd2pz
+08:19:12 | bronzewardctl whoami | exit 0 | | | bronzeward-d5c7cfdb9-pq6c6,bronzeward-d5c7cfdb9-kd2pz
+08:19:13 | bronzewardctl whoami | exit 0 | | | bronzeward-d5c7cfdb9-pq6c6,bronzeward-d5c7cfdb9-kd2pz
+08:19:14 | bronzewardctl whoami | exit 0 | | | bronzeward-d5c7cfdb9-pq6c6,bronzeward-d5c7cfdb9-kd2pz
+08:19:15 | probe: a read that is refused | GET /api/v1/operations/rehearsal-probe-run-0 | 404 | req_tik7oojbhnw4g47gfzuokhr3qe | bronzeward-d5c7cfdb9-kd2pz
+08:19:16 | probe: the request ID is in the log of | bronzeward-d5c7cfdb9-kd2pz | counter named bronzeward-d5c7cfdb9-kd2pz
+08:19:16 | probe: a read that is refused | GET /api/v1/operations/rehearsal-probe-run-1 | 404 | req_6sxbcaq34ffusya5l43sksdt4e | bronzeward-d5c7cfdb9-kd2pz
+08:19:17 | probe: the request ID is in the log of | bronzeward-d5c7cfdb9-kd2pz | counter named bronzeward-d5c7cfdb9-kd2pz
+08:19:18 | probe: a read that is refused | GET /api/v1/operations/rehearsal-probe-run-2 | 404 | req_jzgxznuk25bk4epazjwp2rw6ka | bronzeward-d5c7cfdb9-pq6c6
+08:19:19 | probe: the request ID is in the log of | bronzeward-d5c7cfdb9-pq6c6 | counter named bronzeward-d5c7cfdb9-pq6c6
+08:19:20 | probe: a read that is refused | GET /api/v1/operations/rehearsal-probe-run-3 | 404 | req_riu4xwjaoou75yminrw32eycxe | bronzeward-d5c7cfdb9-pq6c6
+08:19:21 | probe: the request ID is in the log of | bronzeward-d5c7cfdb9-pq6c6 | counter named bronzeward-d5c7cfdb9-pq6c6
+08:19:22 | write: cluster add | POST /api/v1/clusters | 201 | req_3qgqhpinodny4e6twmnk6jbgzq | bronzeward-d5c7cfdb9-kd2pz
+08:19:23 | write: machine add | POST /api/v1/machines | 201 | req_uvjhyhdle5dd2wwbsnpjt2grsq | bronzeward-d5c7cfdb9-kd2pz
+08:19:23 | write: draft create (attempt 1) | POST /api/v1/drafts | 201 | req_asfkbkxadq7jehokuqy2of5hpu | bronzeward-d5c7cfdb9-pq6c6
+08:19:24 | read the draft | GET /api/v1/drafts/drf_w7wr37pn7pgtg32lhvmom5byoq | 200 | req_g6xeipkqeups3cprug3lrsa3m4 | bronzeward-d5c7cfdb9-pq6c6
+08:19:25 | write: import a document, with operator review | POST /api/v1/ingestions | 202 | req_ztt4r7s7jmwgalxwn46bzz5zuu | bronzeward-d5c7cfdb9-pq6c6
+08:19:26 | follow: the event stream opens | GET /api/v1/operations/op_ny32fufrtlmsq2cppgxubqqy4y/events | 200 | req_rht4fs2ifnf22rqil66awtq6ty | bronzeward-d5c7cfdb9-pq6c6
+08:19:26 |   stream, before the write | id: ep_db6ejwgfkxoxpqhwegpngc2kyu:1
+08:19:26 |   stream, before the write | event: started
+08:19:26 |   stream, before the write | id: ep_db6ejwgfkxoxpqhwegpngc2kyu:2
+08:19:26 |   stream, before the write | event: staged
+08:19:26 |   stream, before the write | id: ep_db6ejwgfkxoxpqhwegpngc2kyu:3
+08:19:26 |   stream, before the write | event: paused
+08:19:28 | write: import continue, with the stream open | POST /api/v1/ingestions/ing_bq5rd4n4zbiuxlcravdhb3cdi4/continuations | 202 | req_lb7mduzvsdg6u67skfuugi4nwa | bronzeward-d5c7cfdb9-kd2pz
+08:19:28 |   stream, after the write | id: ep_db6ejwgfkxoxpqhwegpngc2kyu:4
+08:19:28 |   stream, after the write | event: continued
+08:19:28 |   stream, after the write | id: ep_db6ejwgfkxoxpqhwegpngc2kyu:5
+08:19:28 |   stream, after the write | event: succeeded
+08:19:28 |   stream, after the write | stream ended by the server
+attempt 1: the stream was served by bronzeward-d5c7cfdb9-pq6c6 and the write by bronzeward-d5c7cfdb9-kd2pz
+08:19:29 | probe: a read that is refused | GET /api/v1/operations/rehearsal-probe-run-99 | 404 | req_duyujhjrzov6ewjdu3syvr7xey | bronzeward-d5c7cfdb9-kd2pz
+08:19:30 | probe: the request ID is in the log of | bronzeward-d5c7cfdb9-kd2pz | counter named bronzeward-d5c7cfdb9-kd2pz
+requests per pod: bronzeward-d5c7cfdb9-kd2pz 12, bronzeward-d5c7cfdb9-pq6c6 12
+PASS: two pods answered, and a stream on one carried the other's write

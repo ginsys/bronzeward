@@ -20,7 +20,10 @@ and OpenBao, from locally built images and with no signature check
 ([record](../../design/research/20261224-slow-openbao-initialisation.md)). Later runs covered two replicas, an
 update to a locally built release and its rollback, removal, the included database's first start, and an apply
 whose pod was deleted
-([record](../../design/research/20261224-kube-shape-rehearsal.md#several-pods-an-update-and-a-rollback)). An update
+([record](../../design/research/20261224-kube-shape-rehearsal.md#several-pods-an-update-and-a-rollback)). A further
+run of `v0.1.0-alpha.1` covered two pods answering behind one Service, what the route adds, a long event stream
+and a restart of the included OpenBao after removal
+([record](../../design/research/20261224-kube-shape-rehearsal.md#two-pods-behind-one-service)). An update
 between two published releases and the backup options of the included database and OpenBao were not run. Tests
 still to run are listed in [ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612).
 

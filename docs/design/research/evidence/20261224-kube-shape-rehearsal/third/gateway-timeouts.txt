@@ -1,0 +1,5 @@
+CiliumEnvoyConfig gateway/cilium-gateway-public, every line that sets a time limit, read 08:17:01 UTC
+      1 idleTimeout: 60s
+      2 maxStreamDuration: 0s
+      2 streamIdleTimeout: 300s
+      1 timeout: 0s

@@ -1,0 +1,73 @@
+## static page: GET /
+status: Service 200, route 200; body: the same
+same      accept-ranges
+same      cache-control
+same      content-length
+same      content-security-policy
+same      content-type
+same      cross-origin-opener-policy
+same      date
+same      etag
+same      last-modified
+same      referrer-policy
+changed   server: Service ['Caddy'], route ['envoy']
+same      vary
+same      x-content-type-options
+added     x-envoy-upstream-service-time: Service None, route ['0']
+## read with a token: GET /api/v1/identity
+status: Service 200, route 200; body: the same
+same      bronzeward-epoch
+per-reply bronzeward-request-id
+same      cache-control
+same      content-length
+same      content-type
+same      date
+added     server: Service None, route ['envoy']
+same      via
+added     x-envoy-upstream-service-time: Service None, route ['1']
+## read with no token: GET /api/v1/identity
+status: Service 401, route 401; body: the same
+per-reply bronzeward-request-id
+same      cache-control
+same      content-length
+same      content-type
+same      date
+added     server: Service None, route ['envoy']
+same      via
+same      www-authenticate
+added     x-envoy-upstream-service-time: Service None, route ['0']
+## list with a token: GET /api/v1/clusters
+status: Service 200, route 200; body: the same
+same      bronzeward-epoch
+per-reply bronzeward-request-id
+same      cache-control
+same      content-length
+same      content-type
+same      date
+added     server: Service None, route ['envoy']
+same      via
+added     x-envoy-upstream-service-time: Service None, route ['2']
+## CORS preflight: OPTIONS /api/v1/identity
+status: Service 401, route 401; body: the same
+per-reply bronzeward-request-id
+same      cache-control
+same      content-length
+same      content-type
+same      date
+added     server: Service None, route ['envoy']
+same      via
+same      www-authenticate
+added     x-envoy-upstream-service-time: Service None, route ['0']
+## cross-origin read with a token: GET /api/v1/identity
+status: Service 200, route 200; body: the same
+same      bronzeward-epoch
+per-reply bronzeward-request-id
+same      cache-control
+same      content-length
+same      content-type
+same      date
+added     server: Service None, route ['envoy']
+same      via
+added     x-envoy-upstream-service-time: Service None, route ['1']
+
+PASS: no cookie, CORS header or authentication added, and the same answers
