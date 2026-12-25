@@ -173,7 +173,7 @@ describe("the next step of a cluster", () => {
   test("stage 3: every machine adopted, nothing but the import published, the next step opens the share page", () => {
     expect(bar(first(all((n) => adopted(n))))).toMatchObject({
       stage: 3,
-      text: "Bronzeward records what each machine runs. Nothing was sent. Split what you imported into shared parts: what several machines repeat becomes a fragment, and the rest stays on each machine. Or create a draft and add a fragment yourself.",
+      text: "Bronzeward records what each machine runs. Adopting sent nothing. Split what you imported into shared parts: what several machines repeat becomes a fragment, and the rest stays on each machine. Or create a draft and add a fragment yourself.",
       action: { to: "/clusters/cl_a/proposals", label: "Split what you imported into shared parts", needs: ["author"], filled: true },
     });
     expect(bar(first(all((n) => adopted(n, { pendingConvergence: true })))).stage).toBe(3);
@@ -186,7 +186,7 @@ describe("the next step of a cluster", () => {
       text: "No release of this cluster uses a fragment yet. What you add is a patch on top of each machine's imported configuration. One machine has nothing to share with another.",
       action: { to: "/drafts/new?cluster=cl_a", label: "Create draft", needs: ["author"], filled: true },
     });
-    expect(bar(first([adopted(0)])).text).toMatch(/^Bronzeward records what each machine runs\. Nothing was sent\. No release of this cluster uses a fragment yet/);
+    expect(bar(first([adopted(0)])).text).toMatch(/^Bronzeward records what each machine runs\. Adopting sent nothing\. No release of this cluster uses a fragment yet/);
   });
 
   test("the strip names step 3 for what it now offers, sharing settings", () => {
