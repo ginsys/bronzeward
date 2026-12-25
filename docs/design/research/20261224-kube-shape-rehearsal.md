@@ -341,9 +341,12 @@ total time), `streamIdleTimeout: 300s` and `idleTimeout: 60s`
 in). An event stream of a paused import was held for 20 minutes, longer than each limit set, and was still open
 when the reader closed it
 ([output](evidence/20261224-kube-shape-rehearsal/third/stream.txt)). The server sends a keep-alive every 15 s, so
-the idle limits say nothing about a stream that is silent. Through the second route a stream ended at 31 s with its
-token still valid and the import still paused
-([output](evidence/20261224-kube-shape-rehearsal/third/stream-control.txt)). Both were HTTP/1.1.
+the idle limits say nothing about a stream that is silent. Through the second route a stream ended at 31 s, at
+that route's 30 s limit, with the import still paused
+([output](evidence/20261224-kube-shape-rehearsal/third/stream-control.txt)). The token on that stream was the
+route's own, made as the route was applied, seconds before the stream opened, by the test provider, which gives
+such a token [five minutes](../../../fixtures/oidc/issuer/issuer.go); its expiry was not kept. Both streams were
+HTTP/1.1.
 
 ### The included OpenBao after removal
 
@@ -356,7 +359,7 @@ initialisation, opened it ([status](evidence/20261224-kube-shape-rehearsal/third
 Read before the removal and after the restart, these were the same: the cluster ID, the namespace, the mounts and
 sign-in methods by their UUIDs, the policy texts' digests, the Transit key versions, the version numbers and
 creation times of the stored secrets (their values were not compared), the value of one marker secret and the
-text that one ciphertext, made before the removal, decrypted to
+text a Transit decryption returned (the ciphertext is not kept)
 ([before](evidence/20261224-kube-shape-rehearsal/third/openbao-before.json),
 [after](evidence/20261224-kube-shape-rehearsal/third/openbao-after.json)). A secret added between two earlier
 reads showed in their comparison ([difference](evidence/20261224-kube-shape-rehearsal/third/openbao-control.diff)).
