@@ -73,6 +73,12 @@ func TestRefusedDocument(t *testing.T) {
 		"a path without its line":         {"error decoding document v1alpha1/UserVolumeConfig/x: " + nodeSecret, ""},
 		"a main path without its line":    {"error decoding document /v1alpha1/", ""},
 		"a main path continued by a name": {undecodable("/v1alpha1/x/"), ""},
+		// A delimiter of the path's own shape inside the supplied apiVersion, kind or name leaves two.
+		"a kind holding a delimiter":         {undecodable("v1alpha1/UserVolumeConfig/x (line 3): suffix/"), ""},
+		"an API version holding a delimiter": {undecodable("v1alpha1/UserVolumeConfig/x (line 1): y/Foo/z"), ""},
+		"a main path holding a delimiter":    {undecodable("/v1alpha1/ (line 9): z/"), ""},
+		// The validation's kind is the decoded document's, whatever its name holds.
+		"a name holding the delimiter": {invalid("UserVolumeConfig/a: b"), named("UserVolumeConfig")},
 		"a value shaped like a list line, after an unknown first": {
 			"2 errors occurred:\n\t* NoSuchConfig/a: bad value\n\t* UserVolumeConfig/x: \n\n", ""},
 		"a value shaped like a list line, after an unnamed first": {
@@ -94,15 +100,15 @@ func TestRefusedDocument(t *testing.T) {
 			if c.want == "" {
 				want = ClassInvalidArgument
 			}
-			// Document and Text are printed only after they are known to hold no word of the value.
+			// Of the response, a failure prints the class alone: its other words could be the node's.
 			if strings.Contains(r.Text+r.Document, nodeSecret) {
 				t.Fatal("the node's text is in the response")
 			}
 			if r.Class != want || r.Document != c.want {
-				t.Fatalf("class %s, document %q; want %s, %q", r.Class, r.Document, want, c.want)
+				t.Fatalf("class %s, the document as wanted: %v; want %s, %q", r.Class, r.Document == c.want, want, c.want)
 			}
 			if c.want != "" && !strings.Contains(r.Text, c.want) {
-				t.Fatalf("the notice does not name the document: %q", r.Text)
+				t.Fatalf("the notice does not name %q", c.want)
 			}
 			if len(r.Text) > 512 {
 				t.Fatalf("the notice is %d bytes, over the column's 512", len(r.Text))

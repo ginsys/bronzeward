@@ -11,7 +11,7 @@ import (
 // anchored at the start: before the kind stand only the library's own words, while anything later
 // can quote a value of the configuration, shaped like another list line or not, and is never read.
 // Both are read only as a whole prefix, up to its delimiter. A name is the configuration's own and
-// can hold anything; one with a space in it is left unread.
+// can hold anything: where a space stands before the first delimiter, the document is left unnamed.
 var (
 	// invalidShape is the validation's multi-error; its first entry is prefixed `<Kind>: ` or
 	// `<Kind>/<name>: `, the main document's `v1alpha1.Config: `.
@@ -20,6 +20,9 @@ var (
 	// document has neither apiVersion nor name and reads as `/v1alpha1/`. The decoder writes all three
 	// unescaped, so a path with one slash more than these says nothing about its kind.
 	undecodableShape = regexp.MustCompile(`^error decoding document (?:(/v1alpha1/)|v1alpha1/([A-Za-z0-9]{1,64})/[^ /]*) \(line \d+\): `)
+	// pathEnd is the decoder's delimiter after a path. A supplied apiVersion, kind or name can hold one
+	// too, but the decoder's own still follows: a message with two says nothing about its kind.
+	pathEnd = regexp.MustCompile(` \(line \d+\): `)
 )
 
 // mainDocument is what a rejection of the v1alpha1 configuration says: its kind alone tells a person
@@ -36,7 +39,7 @@ func refusedDocument(msg string) string {
 			return mainDocument
 		}
 		kind = m[2]
-	} else if m := undecodableShape.FindStringSubmatch(msg); m != nil {
+	} else if m := undecodableShape.FindStringSubmatch(msg); m != nil && len(pathEnd.FindAllString(msg, 2)) == 1 {
 		if m[1] != "" {
 			return mainDocument
 		}

@@ -301,9 +301,9 @@ func TestLiveApplyLabelDocument(t *testing.T) {
 		rctx, rcancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer rcancel()
 		restored := send(rctx, original)
-		t.Logf("restore of the original configuration: %+v", restored)
+		t.Logf("restore of the original configuration: class %s", restored.Class)
 		if restored.Class != ClassAccepted {
-			t.Errorf("the original configuration was not restored: %+v", restored)
+			t.Errorf("the original configuration was not restored: class %s", restored.Class)
 			return
 		}
 		deadline := time.Now().Add(time.Minute)
@@ -327,9 +327,9 @@ func TestLiveApplyLabelDocument(t *testing.T) {
 	planned = append(planned, labels...)
 	planned = append(planned, original[at:]...)
 	got := send(ctx, planned)
-	t.Logf("apply of the label document answered %+v (accepted means the node named NO_REBOOT, one message, no error)", got)
+	t.Logf("apply of the label document answered class %s (accepted means the node named NO_REBOOT, one message, no error)", got.Class)
 	if got.Class != ClassAccepted || !got.Accounts() {
-		t.Fatalf("the label document: %+v; want accepted", got)
+		t.Fatalf("the label document: class %s; want accepted", got.Class)
 	}
 
 	// Read A: the stored configuration holds the label and its resource version moved. The node may
@@ -375,8 +375,8 @@ func TestLiveApplyLabelDocument(t *testing.T) {
 // resource version as they were. The control, an accepted apply of the configuration with
 // activationLabel, moves both through the same reads, so an unmoved read is not a read that cannot
 // move. Which of the two ways the node words the refusal does not show in the response, so the same
-// no-reboot request is also sent raw and its error searched. The node's words are never printed, and
-// nothing of a response but its class.
+// no-reboot request is also sent raw and its status matched against that way's shape and kind. The
+// node's words are never printed, and nothing of a response but its class.
 func TestLiveApplyRefusedDocument(t *testing.T) {
 	tc, ep := liveTarget(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
@@ -416,18 +416,23 @@ func TestLiveApplyRefusedDocument(t *testing.T) {
 		t.Fatal("control: the endpoint must be a worker's, with a resource version")
 	}
 
-	for _, c := range []struct{ kind, says, document string }{
-		{"UserVolumeConfig", "error occurred:", "name: cache\nvolumeType: tmpfs\nprovisioning:\n  maxSize: 1GiB\n"},
-		{"ContainerConfig", "error decoding document", "name: web\nimage: docker.io/library/nginx:1.27\nrunAs:\n  uid: 3000000000\n"},
+	for _, c := range []struct {
+		kind, way string
+		shape     *regexp.Regexp
+		document  string
+	}{
+		{"UserVolumeConfig", "validation", invalidShape, "name: cache\nvolumeType: tmpfs\nprovisioning:\n  maxSize: 1GiB\n"},
+		{"ContainerConfig", "decoder", undecodableShape, "name: web\nimage: docker.io/library/nginx:1.27\nrunAs:\n  uid: 3000000000\n"},
 	} {
 		refused := []byte(strings.TrimRight(string(original), "\n") + "\n---\napiVersion: v1alpha1\nkind: " + c.kind + "\n" + c.document)
 		_, rerr := raw.ApplyConfiguration(ctx, &machine.ApplyConfigurationRequest{Data: refused, Mode: machine.ApplyConfigurationRequest_NO_REBOOT})
-		if rerr == nil || !strings.Contains(rerr.Error(), c.says) {
+		m := c.shape.FindStringSubmatch(strings.Join(strings.Fields(status.Convert(rerr).Message()), " "))
+		if m == nil || m[2] != c.kind {
 			t.Logf("restoring the original configuration: class %s", send(original).Class)
-			t.Fatalf("%s: the node did not refuse with %q", c.kind, c.says)
+			t.Fatalf("%s: the node did not refuse it in the %s's shape", c.kind, c.way)
 		}
 		got := send(refused)
-		t.Logf("Talos %s: a refused %s (%s) answered class %s", version, c.kind, c.says, got.Class)
+		t.Logf("Talos %s: a refused %s (%s) answered class %s", version, c.kind, c.way, got.Class)
 		if got.Class != ClassRejected {
 			t.Logf("restoring the original configuration: class %s", send(original).Class)
 		}
