@@ -66,7 +66,7 @@ the State column when no state applies. The web page uses its own badges, listed
 | Desired | the release the installation wants this machine to run | that anything was sent to the machine |
 | Applied (source) | the release the installation recorded as applied, and how it got there (an operation, or an adoption) | that the machine still runs it |
 | Observed | how the last configuration read compares: "= applied", "= desired" or "no match", and how long ago | that the machine is healthy. It compares configuration only. |
-| State | the badges: "Changed on the machine" (an open drift record), "Frozen", "Release not applied yet", "Differs in form only (comments and encoding)", "Adopted" (the selected release is the adopted one: nothing was sent, and the machine is outside the "Release not applied yet" filter), "Last read matched what was applied", "Not adopted yet" | one state for the machine: a machine can carry several badges |
+| State | the badges: "Changed on the machine" (an open drift record), "Frozen", "Release not applied yet", "Differs in form only (comments and encoding)", "Adopted" (the selected release is the adopted one: adopting sent nothing, and the machine is outside the "Release not applied yet" filter), "Last read matched what was applied", "Not adopted yet" | one state for the machine: a machine can carry several badges |
 
 "no match" means the read equals neither the applied nor the desired release. The reason is the
 open drift record, which the machine's page and `bronzewardctl status` show. A match is never a

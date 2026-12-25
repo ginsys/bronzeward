@@ -14,4 +14,4 @@ export const adoptedPending = (m: Pick<S["MachineBody"], "pendingConvergence" | 
   m.pendingConvergence && m.applied?.source === ADOPTED && m.applied.release === m.desired;
 // `formOnly` false means a difference in settings or one the server could not decide (persistence and API §9.3).
 export const adoptedWords = (m: Pick<S["MachineBody"], "formOnly">): string =>
-  m.formOnly ? "Same settings; the first apply replaces the node's own text." : "Nothing was sent. The release's configuration may differ from what was read from the machine.";
+  m.formOnly ? "Same settings; the first apply replaces the node's own text." : "Adopting sent nothing. The release's configuration may differ from what was read from the machine.";

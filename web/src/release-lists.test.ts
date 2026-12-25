@@ -113,6 +113,7 @@ describe("the draft list", () => {
   });
   test("a draft that holds imports is adopted, an empty one takes an entry first", async () => {
     served["/drafts"] = { items: [draft("drf_one", "Onboard orchard", "open", [imported]), draft("drf_new", "Office labels", "open", [])] };
+    served["/machines"] = { items: [{ id: imported.machine, applied: null }] };
     await mount("/changes");
     expect(rows("Drafts").map((r) => r[4])).toEqual(["Review and adopt", "Add an entry"]);
   });

@@ -110,12 +110,14 @@ export function useStandings(releases: readonly S["ReleaseBody"][] | undefined, 
 export const asksAdoption = (d: Pick<Draft, "state" | "entries">) => stateOf(d) === "open" && holdsImports(d);
 export const useMachinesRead = (wanted: boolean) => useList<S["MachineBody"]>(wanted ? "/machines" : "", "", true)[0];
 
-// The machines of `d`'s imports that are still to adopt. A machine the list does not hold is not taken as adopted.
+// The machines of `d`'s imports that are still to adopt. A list that lacks one of them says nothing about it.
 export function adoptionOf(d: Pick<Draft, "entries">, list: ReturnType<typeof useMachinesRead>): ToAdopt {
   if (list.kind === "loading" || list.kind === "discarded") return { kind: "reading" };
   if (list.kind !== "ok") return { kind: "unread" };
-  const applied = new Set((list.data as Listed<S["MachineBody"]>).items.filter((m) => m.applied !== null).map((m) => m.id));
-  return { kind: "read", machines: d.entries.flatMap((e) => (e.kind === "import-base" && "machine" in e && !applied.has(e.machine) ? [e.machine] : [])) };
+  const held = new Map((list.data as Listed<S["MachineBody"]>).items.map((m) => [m.id, m]));
+  const imported = d.entries.flatMap((e) => (e.kind === "import-base" && "machine" in e ? [e.machine] : []));
+  if (imported.some((id) => !held.has(id))) return { kind: "unread" };
+  return { kind: "read", machines: imported.filter((id) => held.get(id)!.applied === null) };
 }
 
 // The state, the cluster and, as the state needs it, the discard sentence or the release.

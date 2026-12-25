@@ -193,7 +193,8 @@ function DraftNext({ d, adoption, releases }: { d: Draft; adoption: ToAdopt; rel
     case "open": {
       if (d.entries.length === 0) return <>Add an entry</>;
       if (holdsImports(d) && adoption.kind === "reading") return <>Reading</>;
-      return <>{holdsImports(d) && (adoption.kind !== "read" || adoption.machines.length > 0) ? "Review and adopt" : "Publish it"}</>;
+      if (holdsImports(d) && adoption.kind === "unread") return <>Review and adopt (adoption not read)</>;
+      return <>{holdsImports(d) && adoption.kind === "read" && adoption.machines.length > 0 ? "Review and adopt" : "Publish it"}</>;
     }
     case "discarded": return <>Nothing</>;
     case "other": return <>None named</>;

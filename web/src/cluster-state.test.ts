@@ -323,7 +323,7 @@ describe("a machine's state follows the position's order", () => {
   });
   test("an adopted machine pending its release keeps the link that makes the plan", () => {
     const pending = pos(0, { step: "needs-plan", machine: { desired: "rel_1", applied: applied("rel_1", "adoption"), pendingConvergence: true } });
-    expect(machineBar({ position: pending, recovery: false }, "ash")).toMatchObject({ text: "Nothing was sent. The release's configuration may differ from what was read from the machine.", action: { label: "Create the apply-config plan", filled: false } });
+    expect(machineBar({ position: pending, recovery: false }, "ash")).toMatchObject({ text: "Adopting sent nothing. The release's configuration may differ from what was read from the machine.", action: { label: "Create the apply-config plan", filled: false } });
   });
 });
 
@@ -354,7 +354,7 @@ describe("a row's next step", () => {
     expect(step(pos(8, { step: "awaiting-approval", plan: plan(8) }))).toEqual({ text: "Approve the plan", to: "/plans/pln_8" });
     expect(step(pos(0, { machine: { frozen: true } }))).toEqual({ text: "Frozen; a warden can unfreeze" });
     expect(step(adopted(0, { pendingConvergence: true, formOnly: true })).text).toBe("Same settings; the first apply replaces the node's own text.");
-    expect(step(adopted(0, { pendingConvergence: true })).text).toBe("Nothing was sent. The release's configuration may differ from what was read from the machine.");
+    expect(step(adopted(0, { pendingConvergence: true })).text).toBe("Adopting sent nothing. The release's configuration may differ from what was read from the machine.");
     expect(step(adopted(0, { desired: "rel_2", pendingConvergence: true }))).toEqual({ text: "Apply the release", to: "/releases/rel_2/apply" });
     expect(step(pos(0, { step: "not-handed-over" }))).toEqual({ text: "Import it", to: "/ingestions/new?machine=mch_0" });
     expect(step(pos(0, { machine: { openDrift: drift } }))).toEqual({ text: "Decide on the change", to: "/machines/mch_0/drift" });

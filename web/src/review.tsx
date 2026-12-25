@@ -6,7 +6,7 @@
 
 import { type ReactNode, useState } from "react";
 import type { components } from "./api/v1";
-import { adoptedPending } from "./adoption.ts";
+import { adoptedPending, adoptedWords } from "./adoption.ts";
 import { Head, Id, type Load, Ref, Scroll, useItem, usePending, useReads, viewOf } from "./list.tsx";
 import { NO_KEEP, positionShown } from "./machine.tsx";
 import { NextStep, type Position } from "./nextstep.tsx";
@@ -76,6 +76,7 @@ export function releaseNote(release: string, m: Pick<Machine, "desired" | "appli
   // After an adoption Applied can equal Desired while it does; after a publication Applied can name another release while it does not.
   const same = m.applied.release === release;
   if (m.formOnly === true) return `${DIFFERS_IN_FORM_ONLY}: ${same ? "this release is Desired and Applied on this machine" : `this release is Desired on this machine, whose Applied configuration is release ${name(m.applied.release)}`}. ${FORM_ONLY_NOTE} An apply-config plan sends this release to it.`;
+  if (adoptedPending(m)) return `Adopted. ${adoptedWords({ formOnly: false })} An apply-config plan sends this release to it.`;
   if (m.pendingConvergence) {
     return `${same ? `This release is Desired and Applied on this machine, but its configuration differs from what Bronzeward applied.` : `This machine has an Applied configuration (release ${name(m.applied.release)}) that differs from this release.`} An apply-config plan sends this release to it.`;
   }

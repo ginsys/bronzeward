@@ -253,12 +253,12 @@ An adopted machine for which the server answers `pendingConvergence` true does n
 Applied is still the adoption of its selected release, no page calls it not applied or draws Apply as the filled step
 ([ginsys/bronzeward#1683](https://github.com/ginsys/bronzeward/issues/1683)). Its badge reads "Adopted", and the
 sentence under it follows the server's answer. Where `formOnly` is true: "Same settings; the first apply replaces the
-node's own text." Where it is false: "Nothing was sent. The release's configuration may differ from what was read from
+node's own text." Where it is false: "Adopting sent nothing. The release's configuration may differ from what was read from
 the machine." (false also where the comparison could not decide). What the two answers mean is in
 [persistence and API §9.3](../spec/persistence-api.md). On the draft and the release such a machine reads "adopted"
 with that sentence, the steps read **Approve** and **Applied** "not needed", and the next step is the cluster's page;
 beside applied machines both are counted ("1 applied, 9 adopted"). A machine whose release is not applied wins over
-both, as before. The apply page stays reachable by an outlined control and says that nothing was sent to the machines.
+both, as before. The apply page stays reachable by an outlined control and says that adopting sent nothing to the machines.
 Row 5 above is for a release published after the adoption, or over an applied machine.
 
 **When the strip is shown.** The strip is for a cluster's first time. It shows on the cluster page while the cluster has
@@ -288,7 +288,7 @@ the first line that holds gives its reading, so a running operation comes before
    The same release identifier alone is not enough: after an adoption it can match while the release's configuration is
    not on the machine.
 6. **Adopted:** nothing is applied but the adoption of this release, and `machine.pendingConvergence` is true. It
-   reads "adopted" with the sentence above: nothing was sent, and no step waits for a person.
+   reads "adopted" with the sentence above: adopting sent nothing, and no step waits for a person.
 7. Else the release is not applied yet, and no plan for it waits.
 
 A machine with no selected release (`machine.desired` null, something else applied) reads "without a selected release",
@@ -556,8 +556,9 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   and the button is disabled with "Needs publisher" without it.
 - **Holding imports of adopted machines** (an accepted split): "Open, not published", **Publish this draft** filled, and
   no Adopt ([ginsys/bronzeward#1683](https://github.com/ginsys/bronzeward/issues/1683)). While the machines are read the
-  bar says so and offers no step, and the Publish step draws neither panel; where they could not be read, Adopt stays
-  offered beside Publish with the reason.
+  bar says so and offers no step, and the Publish step draws neither panel; where they could not be read, or the list lacks one of
+  the imported machines, Adopt stays offered beside Publish, and the bar, the list and the Publish step say that adoption
+  was not read.
 - **Published:** "Published <date>". The bar says which release it became and what is left: "Nothing is left to do here",
   the cluster's page where its machines were adopted, or the release where a machine is not applied yet (Apply is
   there). A sentence under the title says the draft is closed. "What it
