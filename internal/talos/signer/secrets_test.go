@@ -92,10 +92,10 @@ func compact(s string) string { return strings.Join(strings.Fields(s), "") }
 // from a v1alpha1 configuration and from v1.14 documents, with either encryption provider.
 func TestExtractFirstKeySet(t *testing.T) {
 	for name, c := range map[string]struct{ bundle, config *config.VersionContract }{
-		"secretbox, v1alpha1":  {config.TalosVersionCurrent, config.TalosVersion1_12},
-		"secretbox, documents": {config.TalosVersionCurrent, config.TalosVersionCurrent},
+		"secretbox, v1alpha1":  {config.TalosVersion1_14, config.TalosVersion1_12},
+		"secretbox, documents": {config.TalosVersion1_14, config.TalosVersion1_14},
 		"aescbc, v1alpha1":     {config.TalosVersion1_2, config.TalosVersion1_2},
-		"aescbc, documents":    {config.TalosVersion1_2, config.TalosVersionCurrent},
+		"aescbc, documents":    {config.TalosVersion1_2, config.TalosVersion1_14},
 	} {
 		t.Run(name, func(t *testing.T) {
 			b := newBundle(t, c.bundle)
@@ -229,8 +229,8 @@ func TestExtractFirstKeyServiceAccountWithoutEndpoint(t *testing.T) {
 
 // A set renders nothing under any verb or marshaller, in a struct that holds it too.
 func TestSecretsSetDoesNotRender(t *testing.T) {
-	b := newBundle(t, config.TalosVersionCurrent)
-	_, set, err := signer.ExtractFirstKey(ctx(t), signer.MachineConfig, generated(t, b, config.TalosVersionCurrent), "192.0.2.1:50000")
+	b := newBundle(t, config.TalosVersion1_14)
+	_, set, err := signer.ExtractFirstKey(ctx(t), signer.MachineConfig, generated(t, b, config.TalosVersion1_14), "192.0.2.1:50000")
 	if err != nil {
 		t.Fatal(err)
 	}
