@@ -100,50 +100,61 @@ fresh
 rm "$tmp/tree/options/openbao/kustomization.yaml"
 refused "a directory without a kustomization" "options/openbao has no kustomization.yaml"
 
-# Only a failed download is tried again. A stand-in kubeconform fails its first STUB_FAILS calls with
-# STUB_SAYS and the call's number, and passes after them; a stand-in sleep keeps the pauses out of
-# the test.
-mkdir "$tmp/stub"
-cat >"$tmp/stub/kubeconform" <<'EOF'
-#!/bin/sh
-echo call >>"$STUB_CALLS"
-[ "$(wc -l <"$STUB_CALLS")" -gt "$STUB_FAILS" ] && exit 0
-echo "$STUB_SAYS (call $(wc -l <"$STUB_CALLS"))"
-exit 1
-EOF
-printf '#!/bin/sh\n' >"$tmp/stub/sleep"
-chmod +x "$tmp/stub/kubeconform" "$tmp/stub/sleep"
+# Kubernetes' own schemas are the repository's: with only the CRD files kept and every connection
+# refused, the check still passes. kubeconform's default location is the control: the proxy stops it.
+offline=(env HTTPS_PROXY=http://127.0.0.1:1 https_proxy=http://127.0.0.1:1 NO_PROXY= no_proxy=)
+mkdir "$tmp/offline"
+cp "$BW_CRD_CACHE"/*.yaml "$tmp/offline/"
+fresh
+if out=$("${offline[@]}" kubeconform -strict "$tmp/tree/base/service.yaml" 2>&1) || ! grep -qF proxyconnect <<<"$out"; then
+  echo "not ok - the dead proxy does not stop kubeconform, so the next case proves nothing:" >&2
+  printf '%s\n' "$out" >&2
+  failures=$((failures + 1))
+fi
+if out=$(BW_CRD_CACHE=$tmp/offline "${offline[@]}" bash "$check" "$tmp/tree" 2>&1); then
+  echo "ok - the check passes with no network"
+else
+  echo "not ok - the check passes with no network:" >&2
+  printf '%s\n' "$out" >&2
+  failures=$((failures + 1))
+fi
 
-stubbed() { # <case> <failing calls> <what they say> <the check's exit> <kubeconform calls>
-  local out rc=0
-  : >"$tmp/calls"
-  out=$(STUB_CALLS=$tmp/calls STUB_FAILS=$2 STUB_SAYS=$3 PATH=$tmp/stub:$PATH bash "$check" "$tmp/tree" 2>&1) || rc=$?
-  # A failing case shows what its last call said.
-  if [ "$rc" -eq "$4" ] && [ "$(wc -l <"$tmp/calls")" -eq "$5" ] && { [ "$rc" -eq 0 ] || grep -qF -- "$3 (call $5)" <<<"$out"; }; then
-    echo "ok - $1"
-  else
-    echo "not ok - $1: exit $rc after $(wc -l <"$tmp/calls") calls:" >&2
-    printf '%s\n' "$out" >&2
-    failures=$((failures + 1))
-  fi
+# A kind of Kubernetes' own that has no schema here.
+fresh
+printf 'apiVersion: v1\nkind: LimitRange\nmetadata: {name: planted}\nspec: {limits: []}\n' >"$tmp/tree/base/limitrange.yaml"
+plant base/kustomization.yaml 's/^  - service\.yaml$/&\n  - limitrange.yaml/'
+refused "a Kubernetes kind with no schema" "could not find schema for LimitRange"
+
+# A copy of the check and what it reads, so that the schemas and the version can be damaged.
+copy() {
+  rm -rf "$tmp/repo"
+  mkdir -p "$tmp/repo/fixtures"
+  cp -R "$repo/scripts" "$repo/deploy" "$tmp/repo/"
+  cp "$repo/fixtures/versions.env" "$tmp/repo/fixtures/"
 }
+copied=$tmp/repo/scripts/ci/manifests-check.sh
+version=$(sed -n 's/^KUBERNETES_VERSION=//p' "$repo/fixtures/versions.env")
 
 fresh
-directories=$(find "$tmp/tree" -type f -printf '%h\n' | sort -u | wc -l)
-download="Service bronzeward failed validation: failed downloading schema at https://schemas.invalid/x"
-stubbed "a download that keeps failing fails the check after three tries" 100 "$download" 1 3
-stubbed "a download that works on the second try passes" 1 "$download" 0 "$((directories + 1))"
-# kubeconform quotes a manifest's own field names, so those can hold the same words.
-stubbed "a refused manifest is not tried again" 100 \
-  "Service bronzeward is invalid: additional properties 'failed downloading schema' not allowed" 1 1
+copy
+printf '{"type": "object", "prop' >"$tmp/repo/scripts/ci/kubernetes-schemas/$version/service-v1.json"
+check=$copied refused "a damaged schema" "scripts/ci/kubernetes-schemas/$version does not match its SHA256SUMS"
 
-# A damaged cached schema fails the check; it never passes it. The case also fails where the schemas
-# are not read from the cache.
-fresh
-for file in "$BW_CRD_CACHE"/schemas/*; do
-  printf '{"type": "object", "prop' >"$file"
-done
-refused "a damaged cached schema" "failed validation: unexpected EOF"
+copy
+sed -i 's/^KUBERNETES_VERSION=.*/KUBERNETES_VERSION=0.0.1/' "$tmp/repo/fixtures/versions.env"
+check=$copied refused "a Kubernetes version with no schemas" "run python3 scripts/ci/kubernetes-schemas.py"
+
+# The script removes a schema's description and keeps a property of that name.
+if python3 -c 'import runpy, sys
+bare = runpy.run_path(sys.argv[1])["bare"]
+prop = {"type": "string", "description": "a property"}
+got = bare({"description": "a schema", "properties": {"description": prop}})
+assert got == {"properties": {"description": {"type": "string"}}}, got' "$repo/scripts/ci/kubernetes-schemas.py"; then
+  echo "ok - only a schema's description is removed"
+else
+  echo "not ok - only a schema's description is removed" >&2
+  failures=$((failures + 1))
+fi
 
 # A download that is not the pinned file never gets the pinned file's name: another run sharing the
 # cache may be reading that.
