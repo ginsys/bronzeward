@@ -1,5 +1,5 @@
 Changed
-- When a machine's first answer refuses a document of its configuration as invalid, the apply now ends `rejected`,
+- When a machine refuses a document of its configuration as invalid at the first attempt, the apply now ends `rejected`,
   and the web console and `bronzewardctl` name the kind of the document: "the main document
   (v1alpha1.Config)" or, for example, "the UserVolumeConfig document". Before, only a refusal of the main document
   did; any other left the operation unresolved and was retried. Nothing else the machine said is stored or shown.
