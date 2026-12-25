@@ -18,7 +18,7 @@ Every command below that runs works from a clone that holds commit
 | `run/build <a\|b14\|b15> <dir>` | export the base commit into a new directory and apply that build's patches |
 | `run/probe <new work dir>` | the composition measurements through Bronzeward's compiler, `inputs/` included |
 | `run/mergerules <new work dir>` | how each key of each kind merges from two layers, in both modules |
-| `run/merges <talosctl dir> <new work dir>` | each pair of `merges/` patched in two layers by both versions' `talosctl` |
+| `run/merges <talosctl dir> <new work dir> [merge-pairs]` | each pair of `merges/` (or `merge-pairs/`) patched in two layers by both versions' `talosctl`. `merge-pairs/` holds every form of the seven keys that merge differently: list over list, equal lists, `[]` over a list, a list over `[]`, and the four orders of byte size and percentage. Its output is `evidence/merge-pairs.txt`, which `internal/compile`'s merge table test reads |
 | `run/live <talosctl dir> <new work dir> l14\|l15...` | the record of how the live runs were made, in disposable Talos clusters in the host's Docker. **It refuses to run**: see the known faults below |
 | `run/new-in-115.py <v1.14 decode data> <v1.15 decode data>` | the document kinds and keys v1.15 adds |
 | `run/enums.py <v1.14 module dir> <v1.15 module dir>` | the values the configuration schema and the value name lists add |
@@ -29,7 +29,7 @@ Every command below that runs works from a clone that holds commit
 | `run/copy-validator <new work dir> <verdicts offline work dir>` | the v1.14.9 validator copied beside v1.15.0 in one program, from `copy/`, and its verdicts on the composed inputs |
 | `run/refusal-shapes.py <log>...` | the first words of each refusal a node gave, up to the document kind |
 | `versions.env` | the live runs' pins |
-| `evidence/` | the outputs of the runs above (`probe.txt` and `probe-results.txt`, one `run/probe` output split in two, `validators.txt`, `copy-validator.txt`, `verdicts-*.txt`, `merges.txt`, `merge-rules.txt`, `refusal-shapes.txt`, the live runs' `live.txt`), `tests-b14.txt` (the failed tests of the cluster jobs), and three files no script here writes, below |
+| `evidence/` | the outputs of the runs above (`probe.txt` and `probe-results.txt`, one `run/probe` output split in two, `validators.txt`, `copy-validator.txt`, `verdicts-*.txt`, `merges.txt`, `merge-pairs.txt`, `merge-rules.txt`, `refusal-shapes.txt`, the live runs' `live.txt`), `tests-b14.txt` (the failed tests of the cluster jobs), and three files no script here writes, below |
 
 `evidence/modules-a.txt` and `modules-b14.txt` are `go list -m all` in the trees of builds A and
 B14. `evidence/web-secret-fields.txt` is made in a B15 tree: the v1.15.0 module's

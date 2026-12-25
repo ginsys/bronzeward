@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Usage: run/merges <talosctl directory> <new work directory on disk, outside the checkout>
-# Each pair merges/<name>.base.yaml and <name>.patch.yaml is added to a v1.14 control plane's
+# Usage: run/merges <talosctl directory> <new work directory on disk, outside the checkout> [pairs directory]
+# Each pair <pairs directory>/<name>.base.yaml and <name>.patch.yaml (merges/ unless another one of
+# this experiment is named: merge-pairs/) is added to a v1.14 control plane's
 # configuration, one after the other, with the in-process patcher of talosctl v1.14.9 and of
-# v1.15.0. Prints the named keys of the last document as each wrote it, and whether
+# v1.15.0. Prints the named keys of each document of the patch as each wrote it, and whether
 # `talosctl validate` of v1.14.9 accepts the result.
 # The talosctl directory holds talosctl-v1.14.9 and talosctl-v1.15.0, checked against versions.env.
 set -euo pipefail
@@ -10,7 +11,9 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 # shellcheck source=/dev/null
 . "$here/versions.env"
-[ $# -eq 2 ] || { echo "usage: $0 <talosctl directory> <new work directory>" >&2; exit 2; }
+[ $# -eq 2 ] || [ $# -eq 3 ] ||
+	{ echo "usage: $0 <talosctl directory> <new work directory> [pairs directory]" >&2; exit 2; }
+pairs=$here/${3:-merges}
 tools=$(cd "$1" && pwd)
 mkdir -- "$2"
 work=$(cd -- "$2" && pwd)
@@ -26,9 +29,9 @@ done
 "$old" gen config bw-w252-ref https://10.57.0.2:6443 --talos-version v1.14 \
 	--kubernetes-version "$KUBERNETES_VERSION" --output "$work/gen" >"$work/gen.log" 2>&1
 
-# keys <file> <patch>: the lines, in the patch's document, that the pair is about.
+# keys <file> <kind line> <name line>: the lines, in that document, that the pair is about.
 keys() {
-	awk -v kind="$(grep '^kind:' "$2")" -v name="$(grep '^name:' "$2")" '
+	awk -v kind="$2" -v name="$3" '
 		function end() { if (k && n) printf "%s", doc; doc = ""; k = n = 0 }
 		/^---$/ { end(); next }
 		{ doc = doc $0 "\n"; if ($0 == kind) k = 1; if ($0 == name) n = 1 }
@@ -39,17 +42,25 @@ keys() {
 			END { print "" }'
 }
 
-for base in "$here"/merges/*.base.yaml; do
+for base in "$pairs"/*.base.yaml; do
 	name=${base##*/}
 	name=${name%.base.yaml}
+	patch=${base%.base.yaml}.patch.yaml
+	mapfile -t kinds < <(grep '^kind:' "$patch")
+	mapfile -t names < <(grep '^name:' "$patch")
 	for v in v1.14.9 v1.15.0; do
 		ctl=$tools/talosctl-$v
 		"$ctl" machineconfig patch "$work/gen/controlplane.yaml" --patch "@$base" \
 			--output "$work/$name.$v.first.yaml" >"$work/$name.$v.log" 2>&1
-		"$ctl" machineconfig patch "$work/$name.$v.first.yaml" --patch "@${base%.base.yaml}.patch.yaml" \
+		"$ctl" machineconfig patch "$work/$name.$v.first.yaml" --patch "@$patch" \
 			--output "$work/$name.$v.yaml" >>"$work/$name.$v.log" 2>&1
 		rc=0
 		"$old" validate --mode metal --config "$work/$name.$v.yaml" >>"$work/$name.$v.log" 2>&1 || rc=$?
-		echo "$name patcher=$v validate-v1.14.9=$([ "$rc" -eq 0 ] && echo accepted || echo refused):$(keys "$work/$name.$v.yaml" "${base%.base.yaml}.patch.yaml")"
+		verdict=$([ "$rc" -eq 0 ] && echo accepted || echo refused)
+		for i in "${!kinds[@]}"; do
+			label=$name
+			[ "${#kinds[@]}" -eq 1 ] || label="$name ${kinds[i]#kind: }/${names[i]#name: }"
+			echo "$label patcher=$v validate-v1.14.9=$verdict:$(keys "$work/$name.$v.yaml" "${kinds[i]}" "${names[i]}")"
+		done
 	done
 done

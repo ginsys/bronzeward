@@ -1,0 +1,56 @@
+list-empty-over ContainerConfig/args-only patcher=v1.14.9 validate-v1.14.9=accepted: args: - /bin/first
+list-empty-over ContainerConfig/entrypoint-only patcher=v1.14.9 validate-v1.14.9=accepted: entrypoint: - /bin/first
+list-empty-over ContainerConfig/args-only patcher=v1.15.0 validate-v1.14.9=accepted:
+list-empty-over ContainerConfig/entrypoint-only patcher=v1.15.0 validate-v1.14.9=accepted:
+list-equal ContainerConfig/args-only patcher=v1.14.9 validate-v1.14.9=accepted: args: - /bin/first - /bin/first
+list-equal ContainerConfig/entrypoint-only patcher=v1.14.9 validate-v1.14.9=accepted: entrypoint: - /bin/first - /bin/first
+list-equal ContainerConfig/args-only patcher=v1.15.0 validate-v1.14.9=accepted: args: - /bin/first
+list-equal ContainerConfig/entrypoint-only patcher=v1.15.0 validate-v1.14.9=accepted: entrypoint: - /bin/first
+list-over-empty ContainerConfig/args-only patcher=v1.14.9 validate-v1.14.9=accepted: args: - /bin/second
+list-over-empty ContainerConfig/entrypoint-only patcher=v1.14.9 validate-v1.14.9=accepted: entrypoint: - /bin/second
+list-over-empty ContainerConfig/args-only patcher=v1.15.0 validate-v1.14.9=accepted: args: - /bin/second
+list-over-empty ContainerConfig/entrypoint-only patcher=v1.15.0 validate-v1.14.9=accepted: entrypoint: - /bin/second
+list-over-list ContainerConfig/args-only patcher=v1.14.9 validate-v1.14.9=accepted: args: - /bin/first - /bin/second
+list-over-list ContainerConfig/entrypoint-only patcher=v1.14.9 validate-v1.14.9=accepted: entrypoint: - /bin/first - /bin/second
+list-over-list ContainerConfig/args-only patcher=v1.15.0 validate-v1.14.9=accepted: args: - /bin/second
+list-over-list ContainerConfig/entrypoint-only patcher=v1.15.0 validate-v1.14.9=accepted: entrypoint: - /bin/second
+size-bytes-bytes VolumeConfig/EPHEMERAL patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 3GiB
+size-bytes-bytes UserVolumeConfig/data patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 3GiB
+size-bytes-bytes RawVolumeConfig/raw patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 3GiB
+size-bytes-bytes SwapVolumeConfig/swap patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 3GiB
+size-bytes-bytes LVMLogicalVolumeConfig/lv patcher=v1.14.9 validate-v1.14.9=accepted: maxSize: 3GiB
+size-bytes-bytes VolumeConfig/EPHEMERAL patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 3GiB
+size-bytes-bytes UserVolumeConfig/data patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 3GiB
+size-bytes-bytes RawVolumeConfig/raw patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 3GiB
+size-bytes-bytes SwapVolumeConfig/swap patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 3GiB
+size-bytes-bytes LVMLogicalVolumeConfig/lv patcher=v1.15.0 validate-v1.14.9=accepted: maxSize: 3GiB
+size-bytes-percent VolumeConfig/EPHEMERAL patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 2GiB
+size-bytes-percent UserVolumeConfig/data patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 2GiB
+size-bytes-percent RawVolumeConfig/raw patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 2GiB
+size-bytes-percent SwapVolumeConfig/swap patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 2GiB
+size-bytes-percent LVMLogicalVolumeConfig/lv patcher=v1.14.9 validate-v1.14.9=accepted: maxSize: 2GiB
+size-bytes-percent VolumeConfig/EPHEMERAL patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 80%
+size-bytes-percent UserVolumeConfig/data patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 80%
+size-bytes-percent RawVolumeConfig/raw patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 80%
+size-bytes-percent SwapVolumeConfig/swap patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 80%
+size-bytes-percent LVMLogicalVolumeConfig/lv patcher=v1.15.0 validate-v1.14.9=accepted: maxSize: 80%
+size-percent-bytes VolumeConfig/EPHEMERAL patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 2GiB
+size-percent-bytes UserVolumeConfig/data patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 2GiB
+size-percent-bytes RawVolumeConfig/raw patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 2GiB
+size-percent-bytes SwapVolumeConfig/swap patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 2GiB
+size-percent-bytes LVMLogicalVolumeConfig/lv patcher=v1.14.9 validate-v1.14.9=accepted: maxSize: 2GiB
+size-percent-bytes VolumeConfig/EPHEMERAL patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 2GiB
+size-percent-bytes UserVolumeConfig/data patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 2GiB
+size-percent-bytes RawVolumeConfig/raw patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 2GiB
+size-percent-bytes SwapVolumeConfig/swap patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 2GiB
+size-percent-bytes LVMLogicalVolumeConfig/lv patcher=v1.15.0 validate-v1.14.9=accepted: maxSize: 2GiB
+size-percent-percent VolumeConfig/EPHEMERAL patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 80%
+size-percent-percent UserVolumeConfig/data patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 80%
+size-percent-percent RawVolumeConfig/raw patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 80%
+size-percent-percent SwapVolumeConfig/swap patcher=v1.14.9 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 80%
+size-percent-percent LVMLogicalVolumeConfig/lv patcher=v1.14.9 validate-v1.14.9=accepted: maxSize: 80%
+size-percent-percent VolumeConfig/EPHEMERAL patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 80%
+size-percent-percent UserVolumeConfig/data patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 80%
+size-percent-percent RawVolumeConfig/raw patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 80%
+size-percent-percent SwapVolumeConfig/swap patcher=v1.15.0 validate-v1.14.9=accepted: minSize: 1GiB maxSize: 80%
+size-percent-percent LVMLogicalVolumeConfig/lv patcher=v1.15.0 validate-v1.14.9=accepted: maxSize: 80%

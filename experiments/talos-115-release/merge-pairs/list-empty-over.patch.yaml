@@ -1,0 +1,9 @@
+apiVersion: v1alpha1
+kind: ContainerConfig
+name: args-only
+args: []
+---
+apiVersion: v1alpha1
+kind: ContainerConfig
+name: entrypoint-only
+entrypoint: []
