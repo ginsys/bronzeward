@@ -66,9 +66,26 @@ func discoverEach(ctx context.Context, talosconfig []byte, contextName, endpoint
 		if ctx.Err() != nil || len(listed) == 1 {
 			return discover.Result{}, "", err
 		}
-		failed = append(failed, client.Printable(ep)+": "+err.Error())
+		failed = append(failed, printedEndpoint(ep)+": "+err.Error())
 	}
 	return discover.Result{}, "", fmt.Errorf("no endpoint of the talosconfig gave the cluster: %s", strings.Join(failed, "; "))
+}
+
+// printedEndpoint is a listed entry as a failure names it, by the page's rule (web/src/onboard.ts, printed): a
+// person can paste a URL that holds a password, so nothing before an at sign, no query and no fragment is printed;
+// with both, nothing is, as either mark can stand inside the password.
+func printedEndpoint(ep string) string {
+	mark := strings.IndexAny(ep, "?#")
+	if at := strings.LastIndexByte(ep, '@'); at >= 0 {
+		if mark >= 0 {
+			return "…"
+		}
+		return client.Printable("…" + ep[at:])
+	}
+	if mark >= 0 {
+		ep = ep[:mark+1] + "…"
+	}
+	return client.Printable(ep)
 }
 
 // maxTalosconfig bounds the file read: a talosconfig is a few KiB.

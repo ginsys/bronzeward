@@ -190,11 +190,10 @@ const nameHint = (endpoint: string) =>
 // The endpoint a read will use: the one typed, else the chosen context's first, with how many the context
 // lists when it is the context's. Undefined when the text is not a talosconfig the page can cut (the read's
 // own sentence says why).
-function readEndpoint(text: string, context: string | undefined, typed: string | undefined): { endpoint: string; count: number } | undefined {
-  if (typed !== undefined && typed !== "") return { endpoint: typed, count: 1 };
+function readEndpoint(text: string, context: string | undefined, typed: string | undefined): string[] | undefined {
+  if (typed !== undefined && typed !== "") return [typed];
   try {
-    const { endpoint, count } = cutContext(text, context);
-    return { endpoint, count };
+    return cutContext(text, context).endpoints;
   } catch {
     return undefined;
   }
@@ -224,14 +223,17 @@ const printed = (endpoint: string) => {
 // page can cut.
 export function endpointNote(text: string | undefined, context: string, typed: string): string | undefined {
   if (text === undefined) return undefined;
-  const read = readEndpoint(text, context, typed.trim());
-  if (read === undefined) return undefined;
-  if (read.endpoint === "") return NO_ENDPOINT;
-  // A list is tried in order, from the first; a typed endpoint is alone. No wait is stated here: the figures
-  // belong to the server and the command, and the specification states them.
-  if (read.count > 1) return `The page will try the ${read.count} endpoints in order, starting with ${printed(read.endpoint)}.`;
-  if (!sendable(read.endpoint)) return `${printed(read.endpoint)} cannot be an endpoint, so the page will not try it. ${ENDPOINT_FORM}`;
-  return `The page will try the cluster at ${printed(read.endpoint)}.`;
+  const tries = readEndpoint(text, context, typed.trim());
+  if (tries === undefined) return undefined;
+  const first = tries[0];
+  if (first === undefined) return NO_ENDPOINT;
+  const can = tries.filter(sendable);
+  // A list is tried in order, from the first that can be an endpoint; a typed endpoint is alone. No wait is stated
+  // here: the figures belong to the server and the command, and the specification states them.
+  if (tries.length === 1) return can.length === 0 ? `${printed(first)} cannot be an endpoint, so the page will not try it. ${ENDPOINT_FORM}` : `The page will try the cluster at ${printed(first)}.`;
+  if (can.length === 0) return `None of the ${tries.length} endpoints can be an endpoint, so the page will try none. ${ENDPOINT_FORM}`;
+  if (can.length === tries.length) return `The page will try the ${tries.length} endpoints in order, starting with ${printed(first)}.`;
+  return `The page will try ${can.length} of the ${tries.length} endpoints in order, starting with ${printed(can[0]!)}. An entry that cannot be an endpoint is not tried.`;
 }
 
 // A discovery's failure as whole sentences, with no lead of its own: the page writes "Nothing was

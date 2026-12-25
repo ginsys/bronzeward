@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -71,6 +73,72 @@ func TestDiscoverEachTriesTheListInOrder(t *testing.T) {
 			t.Errorf("pattern %d: %+v, answered %q, %v, asked %q, want the first live endpoint %s (named as answering) after %d earlier tries", mask, res, answered, err, *listed, all[first], first)
 		}
 	}
+}
+
+// pasted are talosconfig entries that hold a password, as a person can paste a URL into the file: none is an
+// endpoint, so discover refuses each before any connection, and no test here replaces the reads.
+const pasted = `"alice:s3cretA@10.0.0.1:50000", "https://bob:p@ssB@10.0.0.2", "carol:s3?cretC@10.0.0.3", "10.0.0.4/?token=s3cretD"`
+
+var pastedSecrets = []string{"alice", "s3cretA", "bob", "ssB", "carol", "cretC", "s3cretD"}
+
+// TestNoPasswordOfAListedEndpointIsPrinted: the command line prints of a failed entry what the page prints of it
+// (web/src/onboard.ts, printed): nothing before an at sign, no query and no fragment.
+func TestNoPasswordOfAListedEndpointIsPrinted(t *testing.T) {
+	leaks := func(t *testing.T, out, errOut string) {
+		t.Helper()
+		for _, s := range pastedSecrets {
+			if strings.Contains(out+errOut, s) {
+				t.Errorf("%q is printed: stdout %q, stderr %q", s, out, errOut)
+			}
+		}
+	}
+	shown := []string{"…@10.0.0.1:50000: ", "…@10.0.0.2: ", "; …: ", "10.0.0.4/?…: "}
+	t.Run("cluster discover", func(t *testing.T) {
+		file := filepath.Join(t.TempDir(), "talosconfig")
+		if err := os.WriteFile(file, listedConfig(pasted), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		code, out, errOut := runCtl(t, "cluster", "discover", "--talosconfig", file)
+		leaks(t, out, errOut)
+		for _, want := range shown {
+			if code != 1 || !strings.Contains(errOut, want) {
+				t.Errorf("exit %d, stderr %q, want %q", code, errOut, want)
+			}
+		}
+		// One listed entry alone: the error is the read's own, which names no entry. A typed one with userinfo is
+		// refused before any read, without it.
+		if err := os.WriteFile(file, listedConfig(`"alice:s3cretA@10.0.0.1"`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range []struct {
+			args []string
+			code int
+			says string
+		}{
+			{nil, 1, "an endpoint is"},
+			{[]string{"--endpoint", "bob:ssB@10.0.0.2"}, 2, "--endpoint takes no userinfo"},
+		} {
+			code, out, errOut := runCtl(t, append([]string{"cluster", "discover", "--talosconfig", file}, c.args...)...)
+			leaks(t, out, errOut)
+			if code != c.code || !strings.Contains(errOut, c.says) {
+				t.Errorf("%v: exit %d, stderr %q", c.args, code, errOut)
+			}
+		}
+	})
+	t.Run("cluster onboard", func(t *testing.T) {
+		e := newOnboard(t)
+		discoverCluster = discoverEach // newOnboard's stub is replaced; its cleanup restores the command's own
+		if err := os.WriteFile(e.file, []byte(strings.Replace(twoContextTalosconfig(), "endpoints: [10.9.9.9:50000]", "endpoints: ["+pasted+"]", 1)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		code, out, errOut := e.run()
+		leaks(t, out, errOut)
+		for _, want := range shown {
+			if code != 1 || !strings.Contains(errOut, want) {
+				t.Errorf("exit %d, stderr %q, want %q", code, errOut, want)
+			}
+		}
+	})
 }
 
 // TestDiscoverEachTypedEndpointAlone: an endpoint given by flag is the only one tried, whatever the file lists.

@@ -656,6 +656,13 @@ describe("the endpoint the page will use, said before the button", () => {
     expect(endpointNote(talosconfig().replace("endpoints: [10.0.0.1:50000]", "endpoints: [10.0.0.1:50000, 7]"), "", "")).toBe("The page will try the cluster at 10.0.0.1:50000.");
   });
 
+  test("a list is described by the entries the page will try", () => {
+    const list = (entries: string) => endpointNote(talosconfig().replace("endpoints: [10.0.0.1:50000]", `endpoints: [${entries}]`), "", "");
+    expect(list("bad/entry, a.test")).toBe("The page will try 1 of the 2 endpoints in order, starting with a.test. An entry that cannot be an endpoint is not tried.");
+    expect(list("a.test, bad/entry, b.test")).toBe("The page will try 2 of the 3 endpoints in order, starting with a.test. An entry that cannot be an endpoint is not tried.");
+    expect(list("bad/entry, \"admin:s3cret@10.0.0.2\"")).toBe(`None of the 2 endpoints can be an endpoint, so the page will try none. Give one IP address or DNS name, for example 10.55.0.2 (an IPv6 address in square brackets), with no https:// and no list.`);
+  });
+
   test("a context with no endpoint and none typed asks for an IP address", () => {
     const none = talosconfig().replace("    endpoints: [10.0.0.1:50000]\n", "");
     expect(endpointNote(none, "", "")).toBe("The talosconfig's context names no endpoint: type the IP address of a control-plane node.");
