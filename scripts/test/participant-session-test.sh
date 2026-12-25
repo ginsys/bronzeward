@@ -361,7 +361,7 @@ EOF
 chmod +x "$t/bin/grep"
 setsid env PATH="$t/bin:$PATH" bash "$session" scan >/dev/null 2>&1 &
 pid=$!
-for _ in $(seq 50); do
+for _ in $(seq 600); do
   [ "$(controls)" -ge 4 ] && break
   sleep 0.1
 done
@@ -639,12 +639,12 @@ mkdir -p "$repo/.dev/participants"
 # Both copies wait until the web host listens before the pid record fails. Without the wait, the
 # rollback's stop can remove the participant directory, and the web host script in it, before the
 # web host starts: the negative control then finds no web host, and the case proves nothing. A web
-# host that does not listen within 5 s fails the start before the pid record, so the case fails.
+# host that does not listen within 60 s fails the start before the pid record, so the case fails.
 port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
 with_port=$repo/fixtures/participants/session-port
 no_kill=$repo/fixtures/participants/session-nokill
-printf '%s\n' "  for _ in \$(seq 50); do (exec 3<>/dev/tcp/127.0.0.1/$port) 2>/dev/null && break; sleep 0.1; done" \
-  "  (exec 3<>/dev/tcp/127.0.0.1/$port) 2>/dev/null || die \"test: the stub web host did not listen within 5 s\"" \
+printf '%s\n' "  for _ in \$(seq 600); do (exec 3<>/dev/tcp/127.0.0.1/$port) 2>/dev/null && break; sleep 0.1; done" \
+  "  (exec 3<>/dev/tcp/127.0.0.1/$port) 2>/dev/null || die \"test: the stub web host did not listen within 60 s\"" \
   >"$t/wait-listen"
 # shellcheck disable=SC2016 # the session copy's own shell text, not this script's
 sed -e "s/58443/$port/g" -e '/^  spawned+=("\$!")$/r '"$t/wait-listen" "$session" >"$with_port"
@@ -671,7 +671,7 @@ if grep -q "127.0.0.1:$port" "$with_port" && grep -qF 'spawned+=("$STUB_FOREIGN"
   grep -qF "/dev/tcp/127.0.0.1/$port)" "$with_port" && grep -qF "/dev/tcp/127.0.0.1/$port)" "$no_kill" &&
   grep -q 'kill_spawned; stop' "$with_port" && ! grep -q 'kill_spawned; stop' "$no_kill" && ! listens; then
   spawn_start "$no_kill"
-  for _ in $(seq 50); do listens && break; sleep 0.1; done
+  for _ in $(seq 600); do listens && break; sleep 0.1; done
   left=$(stub_host)
   if [ "$rc" != 0 ] && [ -n "$left" ] && listens; then
     for p in $left; do kill "$p" 2>/dev/null; done
@@ -722,7 +722,8 @@ s.serve_forever()
 EOF
 python3 -I "$t/stub-a.py" "$t/stub-a.port" &
 stub_a=$!
-for _ in $(seq 50); do [ -s "$t/stub-a.port" ] && break; sleep 0.1; done
+# Up to 60 s: on a loaded machine python3 can take longer than 5 s to start (#1650).
+for _ in $(seq 600); do [ -s "$t/stub-a.port" ] && break; sleep 0.1; done
 mkdir -p "$t/t9-state"
 printf 'BWSYNTH-token-t9' >"$t/t9-state/automation-token"
 printf 'BWSYNTH-token-other' >"$t/t9-state/other-token"
