@@ -28,7 +28,7 @@ Every command works from a clone that holds commit `5ab1fd31551ad086b54d3161b07b
 | `run/copy-validator <new work dir> <verdicts offline work dir>` | the v1.14.9 validator copied beside v1.15.0 in one program, from `copy/`, and its verdicts on the composed inputs |
 | `run/refusal-shapes.py <log>...` | the first words of each refusal a node gave, up to the document kind |
 | `versions.env` | the live runs' pins |
-| `evidence/` | the outputs of the runs above (`probe.txt`, `validators.txt`, `copy-validator.txt`, `verdicts-*.txt`, `merges.txt`, `merge-rules.txt`, `refusal-shapes.txt`, the live runs' `live.txt`), `tests-b14.txt` (the failed tests of the cluster jobs), and three files no script here writes, below |
+| `evidence/` | the outputs of the runs above (`probe.txt` and `probe-results.txt`, one `run/probe` output split in two, `validators.txt`, `copy-validator.txt`, `verdicts-*.txt`, `merges.txt`, `merge-rules.txt`, `refusal-shapes.txt`, the live runs' `live.txt`), `tests-b14.txt` (the failed tests of the cluster jobs), and three files no script here writes, below |
 
 `evidence/modules-a.txt` and `modules-b14.txt` are `go list -m all` in the trees of builds A and
 B14. `evidence/web-secret-fields.txt` is made in a B15 tree: the v1.15.0 module's
@@ -43,6 +43,14 @@ The patches carry no context lines, so they apply to the base commit named above
 database verification (`GOSUMDB=sum.golang.org`, nothing excluded, no `GOFLAGS` but `-v`), and
 fails if that changes `go.mod`. A host that sets `GOPRIVATE` has to unset it for this, as
 `run/live` does.
+
+The guards in `run/build`, `run/probe`, `run/live` and `run/verdicts` against a skipped patch, a
+dropped diff line and a run that ends 0 after a failed step were added after the recorded runs, and
+the runs were not repeated. The records show that they were not hit: the committed patches have no
+`diff --git` headers, so git applies them inside a git tree too; an unfiltered `diff -r -u -N` of the
+rendered files gives the recorded lines; both scenarios completed with no failed step; every node
+refusal is a validation error; every base and control verdict is accepted; and each node read
+unchanged after its dry runs.
 
 The probes print verdicts, digests, document kinds, key paths, YAML styles and the compiler's
 redacted messages. They never print configuration bytes or keys. All inputs are synthetic.
