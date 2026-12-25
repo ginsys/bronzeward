@@ -203,18 +203,19 @@ Once you publish it, later releases of the machine keep the thinner copy, applie
 revision 52). Until you apply one of them, a person approves the machine's plans: no standing rule does.
 If you thin again, name the earlier places too, because the new thinning replaces the earlier one.
 
-A split that is published and not applied ends when you publish another import over it, or adopt or apply
-another configuration. The machine still selects the fragments, so a list that a fragment and the applied
-configuration both hold then appears twice in the next release. In the draft you publish, stop selecting
-the fragments whose settings the applied configuration holds, then split again. The fragments of an
-applied split are different: keep them selected, because the applied configuration does not hold their
-settings.
+A split ends when another imported configuration takes its place: an import that you publish over it, or
+one that becomes the applied configuration. The machine still selects the fragments then. Before you
+publish, compare each fragment with the imported configuration that the release is made from. That is the
+one in the draft; if the draft has none, the published split; if there is none, the applied one.
+
+- If that configuration holds the fragment's settings, stop selecting the fragment. Otherwise a list that
+  both hold appears twice in the release.
+- If it does not, the fragment must be selected, because it is the only source of its settings.
 
 To undo a split that you published and did not apply, use the command line, in one draft: run
 `bronzewardctl import-base thin <machine> --draft <draft> --keep-all`, stop selecting the fragments whose
 settings the applied configuration holds, then publish. Once a split is applied, this brings nothing back:
-the applied configuration is then the thinner one. Keep those fragments selected, because they are the
-only source of their settings.
+the applied configuration is then the thinner one, and that split's fragments must stay selected.
 
 ## What this page does not establish
 
