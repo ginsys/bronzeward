@@ -84,7 +84,7 @@ func readProposals(c *client.Client, command, ref string, needNames bool) (*prop
 	if _, _, err := c.Server(); err != nil {
 		return nil, err
 	}
-	cl, err := ruleCluster(c, ref)
+	cl, err := clusterByRef(c, ref)
 	if err != nil {
 		return nil, err
 	}
@@ -663,7 +663,7 @@ func acceptBody(fingerprint string, chosen []choice) ([]byte, error) {
 func (e *env) acceptRepeat(f acceptFlags, chosen []choice, rp *client.Repeat) error {
 	refuse := func(format string, a ...any) error { return usageError{ef(format+"; nothing was sent", a...)} }
 	switch {
-	case !strings.HasPrefix(f.cluster, "cl_") || f.draft == "" || f.fingerprint == "":
+	case !isClusterID(f.cluster) || f.draft == "" || f.fingerprint == "":
 		return refuse("a repeat of proposal accept gives the cluster by its ID, --draft and --fingerprint, as the outcome-unknown block printed them")
 	case rp == nil:
 		return refuse("a repeat needs --idempotency-key, --expect-epoch, --expect-principal and --if-match, each as the outcome-unknown block printed it")

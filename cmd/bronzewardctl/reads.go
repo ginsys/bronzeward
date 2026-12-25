@@ -173,6 +173,13 @@ func (e *env) clusterCmd(args []string) error {
 		return err
 	}
 	return e.session(func(c *client.Client, _ *client.Response, _ *apitypes.ServerBody) error {
+		if len(pos) == 1 {
+			cluster, err := clusterID(c, pos[0])
+			if err != nil {
+				return err
+			}
+			pos = []string{cluster}
+		}
 		raw, items, next, err := l.read(c, "/clusters", url.Values{}, pos)
 		if err != nil {
 			return err
@@ -224,7 +231,11 @@ func (e *env) machineCmd(args []string) error {
 		}
 		q := url.Values{}
 		if cluster != "" {
-			q.Set("cluster", cluster)
+			id, err := clusterID(c, cluster)
+			if err != nil {
+				return err
+			}
+			q.Set("cluster", id)
 		}
 		raw, items, next, err := l.read(c, "/machines", q, nil)
 		if err != nil {

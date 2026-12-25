@@ -160,7 +160,7 @@ func (f *applyFake) position(machine string) string {
 	if machine == "mch_beta" && f.applied {
 		step, applied, pending = "no-step", `{"release":"rel_BWSYNTH","source":"operation"}`, "false"
 	}
-	return fmt.Sprintf(`{"machine":{"id":%q,"name":%q,"role":%q,"cluster":"cl_BWSYNTH","desired":"rel_BWSYNTH","applied":%s,"pendingConvergence":%s,"formOnly":false,"frozen":false,"openDrift":null},`+
+	return fmt.Sprintf(`{"machine":{"id":%q,"name":%q,"role":%q,"cluster":"cl_bwsynthaaaaaaaaaaaaaaaaaaa","desired":"rel_BWSYNTH","applied":%s,"pendingConvergence":%s,"formOnly":false,"frozen":false,"openDrift":null},`+
 		`"ingestion":null,"draft":null,"operation":null,"rolloutHeldBy":null,"hostnameHeldBy":%s,"step":%q,"plan":%s}`, machine, name, role, applied, pending, holder, step, plan)
 }
 
@@ -239,14 +239,14 @@ func (f *applyFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/identity":
 		fmt.Fprint(w, `{"kind":"service","principal":"svc_BWSYNTH"}`)
 	case "/releases/rel_BWSYNTH":
-		fmt.Fprint(w, `{"id":"rel_BWSYNTH","cluster":"cl_BWSYNTH","draft":"drf_BWSYNTH","draftRevision":1,"operation":"op_BWSYNTH","publishedAt":"2026-11-22T08:00:00Z",`+
+		fmt.Fprint(w, `{"id":"rel_BWSYNTH","cluster":"cl_bwsynthaaaaaaaaaaaaaaaaaaa","draft":"drf_BWSYNTH","draftRevision":1,"operation":"op_BWSYNTH","publishedAt":"2026-11-22T08:00:00Z",`+
 			`"publishedBy":{"principal":"svc_BWSYNTH","role":"publisher"},"renderer":{"contract":"v1.14","machineryVersion":"v1.14.5","machineryChecksum":"x","kubernetesVersion":"v1.34.1"},`+
 			`"sources":[{"kind":"assignment","head":"asg_a","revision":"asr_a","headRevision":1},{"kind":"assignment","head":"asg_b","revision":"asr_b","headRevision":1}],`+
 			`"machines":[{"machine":"mch_alpha","mode":"no-reboot","review":"rev_a","publicationObservation":"obs_a"},{"machine":"mch_beta","mode":"no-reboot","review":"rev_b","publicationObservation":"obs_b"}]}`)
 	case "/assignment-revisions/asr_a":
-		fmt.Fprint(w, `{"id":"asr_a","cluster":"cl_BWSYNTH","machine":"mch_alpha","profiles":["cp-base"],"fragments":{},"author":"svc_BWSYNTH","createdAt":"2026-11-22T08:00:00Z"}`)
+		fmt.Fprint(w, `{"id":"asr_a","cluster":"cl_bwsynthaaaaaaaaaaaaaaaaaaa","machine":"mch_alpha","profiles":["cp-base"],"fragments":{},"author":"svc_BWSYNTH","createdAt":"2026-11-22T08:00:00Z"}`)
 	case "/assignment-revisions/asr_b":
-		fmt.Fprint(w, `{"id":"asr_b","cluster":"cl_BWSYNTH","machine":"mch_beta","profiles":["worker-base","storage"],"fragments":{},"author":"svc_BWSYNTH","createdAt":"2026-11-22T08:00:00Z"}`)
+		fmt.Fprint(w, `{"id":"asr_b","cluster":"cl_bwsynthaaaaaaaaaaaaaaaaaaa","machine":"mch_beta","profiles":["worker-base","storage"],"fragments":{},"author":"svc_BWSYNTH","createdAt":"2026-11-22T08:00:00Z"}`)
 	case "/releases/rel_BWSYNTH/machines/mch_alpha/review":
 		node := `,"nodeName":"` + f.held + `"`
 		if f.held == "-" {

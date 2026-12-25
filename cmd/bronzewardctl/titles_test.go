@@ -23,7 +23,7 @@ const (
 var titleAt = time.Date(2026, 11, 19, 10, 0, 0, 0, time.UTC)
 
 func titleRel(draft string) string {
-	return `{"id":"rel_BWSYNTH","cluster":"cl_BWSYNTH","draft":"` + draft + `","draftRevision":3,"operation":"op_pub",` +
+	return `{"id":"rel_BWSYNTH","cluster":"cl_bwsynthaaaaaaaaaaaaaaaaaaa","draft":"` + draft + `","draftRevision":3,"operation":"op_pub",` +
 		`"publishedBy":{"principal":"svc_BWSYNTH","role":"publisher"},"publishedAt":"2026-11-19T10:00:00Z",` +
 		`"renderer":{"contract":"v1.14","machineryVersion":"v1.14.5","kubernetesVersion":"v1.34.1"},"sources":[],"machines":[]}`
 }

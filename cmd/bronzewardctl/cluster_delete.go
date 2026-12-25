@@ -139,6 +139,9 @@ func (e *env) clusterDelete(args []string) (err error) {
 	if err != nil {
 		return err
 	}
+	if err := repeatByClusterID(pos[0], rp); err != nil {
+		return err
+	}
 	if e.noInput {
 		return notConfirmed{errors.New("cluster delete asks for your y, which --no-input forbids; nothing was sent")}
 	}
@@ -149,7 +152,7 @@ func (e *env) clusterDelete(args []string) (err error) {
 	defer func() { err = joinStoredSave(err, c.Save()) }()
 	cluster := pos[0]
 	if rp == nil {
-		cl, err := ruleCluster(c, pos[0])
+		cl, err := clusterByRef(c, pos[0])
 		if err != nil {
 			return err
 		}

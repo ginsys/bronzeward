@@ -118,7 +118,7 @@ The facts every later section relies on, read from the code and the contracts.
 | Anonymous surface | `GET` and `HEAD /livez` answer `204` with no body and no authentication; every other request authenticates first, an unknown path and `OPTIONS` included | `internal/server/server.go:10-24`, `internal/api/api.go:260-272` |
 | Transport | The server listens on plain http; TLS terminates in front of it | `internal/server/server.go:34-42`; [persistence and API §9.1](persistence-api.md#91-conventions) |
 | Timeouts | Reading a request, body included, 30 s; headers 10 s; idle 2 min; no write timeout (the event stream outlives any fixed bound) | `internal/server/server.go:27-42` |
-| Request body | Every `POST` and `PUT` sends one JSON object (`{}` when the route takes no member) with `Content-Type: application/json`, at most 1 MiB, unknown members refused, each violation `400 invalid-request`; a `DELETE` with a body is `400`, while its `Content-Type` is not checked (clients send none). The `POST`s that take no body at all are the detachment, `POST /drafts/{id}/adoptions/{kind}/{name}/detachments`, the token renewal, `POST /identity/token-renewals`, the cluster deletion, `POST /clusters/{id}/deletions`, and the equivalence check, `POST /releases/{id}/machines/{m}/equivalence-checks`: any byte is `400 invalid-request` ("this route takes no body"), so a client sends neither a body nor a `Content-Type` | `internal/api/body.go:36-72`, `internal/api/drafts.go:44`; [persistence and API §9.1](persistence-api.md#91-conventions) |
+| Request body | Every `POST` and `PUT` sends one JSON object (`{}` when the route takes no member) with `Content-Type: application/json`, at most 1 MiB, unknown members refused, each violation `400 invalid-request`; a `DELETE` with a body is `400`, while its `Content-Type` is not checked (clients send none). The `POST`s that take no body at all are the detachment, `POST /drafts/{id}/adoptions/{kind}/{name}/detachments`, the token renewal, `POST /identity/token-renewals`, the cluster deletion, `POST /clusters/{id}/deletions`, and the equivalence check, `POST /releases/{id}/machines/{m}/equivalence-checks`: any byte is `400 invalid-request` ("this route takes no body"), so a client sends neither a body nor a `Content-Type` | `internal/api/body.go:36-72`, `internal/api/drafts.go:50`; [persistence and API §9.1](persistence-api.md#91-conventions) |
 | Success body | `application/json` | `internal/api/reads.go:35`, `internal/api/idempotency.go:85` |
 | Errors | `application/problem+json` with `type` `urn:bronzeward:problem:<code>`, `title`, `status`, `instance` (the request ID, also logged), optional `detail` and extension members; `detail` never names a value | `internal/api/problem.go:76-98`; [persistence and API §9.4](persistence-api.md#94-errors) |
 | Request ID | Every API answer, authenticated or not, carries `Bronzeward-Request-ID`, equal to the `instance` of a problem the request answers; a replayed stored problem keeps the `instance` of the request that stored it, while the header names the replaying request; liveness carries none | [persistence and API §9.1](persistence-api.md#91-conventions) |
@@ -170,7 +170,7 @@ no role included (`internal/api/api.go:339`).
 | --- | --- | --- | --- | --- |
 | cluster list / show | `GET /clusters`, `/clusters/{id}` | list | no | |
 | new-document kind marks (web only) | `GET /clusters/{id}/document-kinds` | no | no | API revision 48, asked only of a server that serves it ([§7](#7-compatibility-and-versioning) item 1); `Cache-Control: no-store` ([persistence and API §3.2.5](persistence-api.md#325-the-document-kinds-a-clusters-machines-set)) |
-| machine list / show | `GET /machines`, `/machines/{id}` | list | no | filter `cluster`; `pendingConvergence` (G24), `formOnly` (API revision 13, persistence and API choice §17.48) and `contentEqual` (API revision 49, choice §17.87) (`internal/api/reads.go:199-218`) |
+| machine list / show | `GET /machines`, `/machines/{id}` | list | no | filter `cluster`; `pendingConvergence` (G24), `formOnly` (API revision 13, persistence and API choice §17.48) and `contentEqual` (API revision 49, choice §17.87) (`internal/api/reads.go:206-225`) |
 | machine position | `GET /machines/{id}/position` | no | no | one snapshot (G25, [persistence and API §9.3](persistence-api.md#93-examples)) |
 | machine observations | `GET /machines/{id}/observations` | yes | no | |
 | machine timeline | `GET /machines/{id}/timeline` | yes, by revision, oldest or newest first | no | JSON only, no stream (G9); `order`, and `tail`, the forward cursor from the newest entry, API revision 3 ([persistence and API §9.2](persistence-api.md#92-resources-and-routes)) |
@@ -185,7 +185,7 @@ no role included (`internal/api/api.go:339`).
 | release compare; the review page's comparison | `POST /releases/{id}/machines/{m}/equivalence-checks` | no | none: a `POST` that only reads, sent once with no body, no `Idempotency-Key` and no epoch header; the console sends it again only after a `401` whose sign-in renewal succeeded, as a read is, and the CLI sends it once | API revision 34, below the clients' minimum ([§7](#7-compatibility-and-versioning) item 3), so neither client checks it for this route; the verdict in words, the differences by document and place, and the sentence that `same` is about the texts and never what the machine receives or runs (persistence and API §3.2.3); the table and the console show no identifier of the applied release; `-o json` and `yaml` print the answer unchanged, which names it |
 | plan list / show | `GET /plans`, `/plans/{id}` | list | no | filters `state`, `machine` (`internal/api/plans.go:429-451`); a hidden base withholds the diff from all but a `warden` (§3.2.1 there) |
 | approval show | `GET /approvals/{id}` | no | none, by design | approvals are immutable |
-| `rule list` / `show`; the cluster's rule list (`web/src/rules.tsx:121`) and the rule page (`web/src/rules.tsx:256`; [journeys §5.10](operator-experience.md#510-standing-approval-rules)) | `GET /approval-rules`, `/approval-rules/{id}` | list | no | standing approval rules (API revision 23, [persistence and API §10.3.3](persistence-api.md#1033-standing-approval-rules)); filters `cluster`, `state` (`cmd/bronzewardctl/rules.go:430`, `cmd/bronzewardctl/rules.go:496`) |
+| `rule list` / `show`; the cluster's rule list (`web/src/rules.tsx:121`) and the rule page (`web/src/rules.tsx:256`; [journeys §5.10](operator-experience.md#510-standing-approval-rules)) | `GET /approval-rules`, `/approval-rules/{id}` | list | no | standing approval rules (API revision 23, [persistence and API §10.3.3](persistence-api.md#1033-standing-approval-rules)); filters `cluster`, `state` (`cmd/bronzewardctl/rules.go:395`, `cmd/bronzewardctl/rules.go:461`) |
 | operation list / show | `GET /operations`, `/operations/{id}` | list | no | filters `plan`, `machine`, `state`, `kind` (`internal/api/operations.go:95-108`) |
 | operation watch | `GET /operations/{id}/events` | JSON pages, or SSE | no | [§8.6](#86-event-resumption) |
 | act list | `GET /acts` | yes | no | |
@@ -249,7 +249,7 @@ no role included (`internal/api/api.go:339`).
 | none: an automation's script calls the route; `bronzewardctl` has no renewal command | `POST /identity/token-renewals` | viewer, author, publisher | service only | | 201 | | |
 
 Sources: `internal/api/routes.go:100-173`; the success status each handler returns (for example
-`internal/api/inventory.go:172`, `internal/api/drafts.go:303`, `internal/api/ingestions.go:436`,
+`internal/api/inventory.go:172`, `internal/api/drafts.go:309`, `internal/api/ingestions.go:436`,
 `internal/api/cancellations.go:144`, `internal/api/publications.go:76`); and
 [persistence and API §9.2](persistence-api.md#92-resources-and-routes). The publisher's
 cancellation of only its own plan is checked in the handler
@@ -271,10 +271,10 @@ approval's `approver` is `null`, and a client takes that and an absent `rule` al
 
 **Writing, reading and revoking rules** (the commands and pages are
 [journeys §5.10](operator-experience.md#510-standing-approval-rules)). Built in the CLI:
-names, `cmd/bronzewardctl/rules.go:116`; the content read from a
+names, `cmd/bronzewardctl/clusterref.go:53`; the content read from a
 release, `cmd/bronzewardctl/rule_create.go:438`; the write and its repeat,
 `cmd/bronzewardctl/rule_create.go:179` and `cmd/bronzewardctl/rule_create.go:244`; the revocation,
-`cmd/bronzewardctl/rules.go:540`. Built in the web client
+`cmd/bronzewardctl/rules.go:505`. Built in the web client
 ([#1318](https://github.com/ginsys/bronzeward/issues/1318)): reading, `web/src/rules.tsx:121` and
 `web/src/rules.tsx:256`; the names, `web/src/rules.tsx:38` to `web/src/rules.tsx:63`; the content read
 from a release, `web/src/rule-compose.ts:30`; the write, whose repeat is the write layer's own held
@@ -377,13 +377,13 @@ supported.
 | --- | --- | --- | --- |
 | G1 | No identity, role or capability read; roles appear only in a `403` body | `internal/api/api.go:380-392`; before [#277](https://github.com/ginsys/bronzeward/issues/277), no route in [`internal/api/routes.go:78-136`](https://github.com/ginsys/bronzeward/blob/3cbe953e87c6836799db569855670d48b70bb527/internal/api/routes.go#L78-L136) | closed by API issue A1 ([#277](https://github.com/ginsys/bronzeward/issues/277)): `GET /identity` serves the caller's identity, roles and epoch (`internal/api/identity.go:22-31`), a credential with no role included (`internal/api/api.go:339`) |
 | G2 | No server version or compatibility read; only anonymous `/livez` | before [#278](https://github.com/ginsys/bronzeward/issues/278): `internal/server/server.go:19-22` | closed by API issue A2 ([#278](https://github.com/ginsys/bronzeward/issues/278)): `GET /server` serves the version and the API revision ([persistence and API §9.1](persistence-api.md#91-conventions), [§9.2](persistence-api.md#92-resources-and-routes)) |
-| G3 | An operation does not name its ingestion; only the ingestion side links them: its read serves `operation`, and the start, mark and takeover `202` bodies name both | before [#280](https://github.com/ginsys/bronzeward/issues/280), the operation's subject was a draft or a plan and machine, never an ingestion ([`internal/api/reads.go:358-373`](https://github.com/ginsys/bronzeward/blob/23c1bc2a233cbdf0916076e62016a82892107053/internal/api/reads.go#L358-L373), `internal/api/reads.go:423-425`); the ingestion side: `internal/api/ingestions.go:235`, `internal/api/ingestions.go:256-260`, `internal/api/ingestions.go:217-218`, `internal/api/marks.go:106`, `internal/api/ingestions.go:355` | closed by API issue A4 ([#280](https://github.com/ginsys/bronzeward/issues/280)): an `ingest` operation's `subject` names its `ingestion` (`internal/api/reads.go:346`, `internal/api/reads.go:396-398`) |
-| G4 | A draft does not name the release it produced | the draft read selects no release (`internal/api/reads.go:231`) | accepted limitation: the publish operation's `result.release` answers it |
+| G3 | An operation does not name its ingestion; only the ingestion side links them: its read serves `operation`, and the start, mark and takeover `202` bodies name both | before [#280](https://github.com/ginsys/bronzeward/issues/280), the operation's subject was a draft or a plan and machine, never an ingestion ([`internal/api/reads.go:369-384`](https://github.com/ginsys/bronzeward/blob/23c1bc2a233cbdf0916076e62016a82892107053/internal/api/reads.go#L358-L373), `internal/api/reads.go:434-436`); the ingestion side: `internal/api/ingestions.go:235`, `internal/api/ingestions.go:256-260`, `internal/api/ingestions.go:217-218`, `internal/api/marks.go:106`, `internal/api/ingestions.go:355` | closed by API issue A4 ([#280](https://github.com/ginsys/bronzeward/issues/280)): an `ingest` operation's `subject` names its `ingestion` (`internal/api/reads.go:357`, `internal/api/reads.go:407-409`) |
+| G4 | A draft does not name the release it produced | the draft read selects no release (`internal/api/reads.go:242`) | accepted limitation: the publish operation's `result.release` answers it |
 | G5 | No render of a draft before publication | no such route in `internal/api/routes.go:78-136` | designed by L1: a preview that resolves no secret, specified, not built ([persistence and API §3.1.2](persistence-api.md#312-previewing-a-draft-specified-not-built)) |
 | G6 | Provenance covers secret-reference occurrences only, not "which fragment set this field" | [compilation §8.1](compilation.md#81-provenance-by-tracer-composition) attributes stand-ins to reference occurrences | designed by L1 for a draft only: "last changed by", specified, not built ([compilation §8.5](compilation.md#85-draft-preview)); a release's review is unchanged |
 | G7 | Drift content is not served | the machine's drift and observation reads name the observation, its time and a matched release, and no configuration (`internal/api/drift.go:150-155`, `internal/api/inventory.go:251-257`, `internal/api/observations.go:16-17`) | later design issue L2: serving observed configuration is a redaction design question; until then clients use a drift-adoption import with review |
 | G8 | Machines have no human-readable name | the machine resource has no name member (`internal/api/inventory.go:260-275`) | decided: an optional stored name, unique within its cluster, from the API revision that adds it ([persistence and API §3.5](persistence-api.md#35-a-machines-name), choice §17.43; Serge, typed 2026-11-20 11:33 CET: "A. Stored name in the API"); until a server serves it, and for a machine without one, the web client shows its address where rule A9 allows one and otherwise "an unnamed machine", and the CLI shows the identifier, the endpoint and the node ID (rule A9) |
-| G9 | No list filters on machines, plans, releases, drafts or acts; no machine timeline stream | `internal/api/acts.go:135-145` refuses any key but `limit`, `cursor` and the route's filters; before [#280](https://github.com/ginsys/bronzeward/issues/280), filters existed only on operations and dependencies | API issue A4 for the filters the journeys need first: plans by `state` and `machine`, machines by `cluster`; accepted limitation for the release, draft and act filters, which clients apply over the pages they read; timeline polling accepted. A4's filters are served ([#280](https://github.com/ginsys/bronzeward/issues/280)): plans by `state` and `machine` (`internal/api/plans.go:429-451`), machines by `cluster` (`internal/api/reads.go:199-218`) |
+| G9 | No list filters on machines, plans, releases, drafts or acts; no machine timeline stream | `internal/api/acts.go:135-145` refuses any key but `limit`, `cursor` and the route's filters; before [#280](https://github.com/ginsys/bronzeward/issues/280), filters existed only on operations and dependencies | API issue A4 for the filters the journeys need first: plans by `state` and `machine`, machines by `cluster`; accepted limitation for the release, draft and act filters, which clients apply over the pages they read; timeline polling accepted. A4's filters are served ([#280](https://github.com/ginsys/bronzeward/issues/280)): plans by `state` and `machine` (`internal/api/plans.go:429-451`), machines by `cluster` (`internal/api/reads.go:206-225`) |
 | G10 | No ingestion list | before [#280](https://github.com/ginsys/bronzeward/issues/280): [`internal/api/routes.go:90`](https://github.com/ginsys/bronzeward/blob/23c1bc2a233cbdf0916076e62016a82892107053/internal/api/routes.go#L90) | closed by API issue A4 ([#280](https://github.com/ginsys/bronzeward/issues/280)): `GET /ingestions`, filtered by `state` and `machine` (`internal/api/ingestions.go:280-299`) |
 | G11 | Recovery marks, releases and accountings have no list route | `internal/api/routes.go:128-135` | accepted limitation: `GET /recovery` and the machine timeline |
 | G12 | No browser access path: no CORS, and every request including a preflight `OPTIONS` must authenticate | `internal/server/server.go:10-13`, `internal/api/api.go:260-272`; [§10.1](#101-hosting-and-origin) | decision D1, decided (a): same-origin hosting, no API change |
@@ -911,13 +911,13 @@ sentence, `web/src/states.tsx:180`; the import page's sentences, `web/src/import
 
 | Status, code | Client behaviour |
 | --- | --- |
-| 400 `invalid-request` | a malformed request: operator input, a client defect or an incompatible server. Operator input includes a mark that is not a valid path on the start and fragment routes (`internal/api/ingestions.go:69-73`, `internal/api/fragments.go:52-56`; the index is in `detail`, there is no `position` member), an empty document (`internal/api/tx.go:119-120`), an invalid name (`internal/api/drafts.go:190-191`) and the recovery entry's body checks (`internal/api/recovery_entries.go:49-71`). Show `detail` and stop; never repeat |
+| 400 `invalid-request` | a malformed request: operator input, a client defect or an incompatible server. Operator input includes a mark that is not a valid path on the start and fragment routes (`internal/api/ingestions.go:69-73`, `internal/api/fragments.go:52-56`; the index is in `detail`, there is no `position` member), an empty document (`internal/api/tx.go:119-120`), an invalid name (`internal/api/drafts.go:196-197`) and the recovery entry's body checks (`internal/api/recovery_entries.go:49-71`). Show `detail` and stop; never repeat |
 | 400 `cursor-invalid` | discard the cursor and restart the list. Run the epoch-change handling of [§8.5](#85-epoch-changes) only when `Bronzeward-Epoch` changed: the same code also answers a cursor that does not parse (`internal/api/acts.go:154-156`) |
 | 401 `unauthenticated` | renew once ([§9.5](#95-renewal)); repeat a read; for a write follow [§8.4](#84-idempotency-and-ambiguous-responses); a second `401` stops with the failure text of [§9.6](#96-failure-cases) |
 | 403 `forbidden` | show the route's `roles`, and "humans only" when `humanOnly` is true; no retry. For the plan cancellation's creator check, the form that carries a `plan` member, show its `detail` instead: its `roles` are the route's, `publisher` included, which the caller already holds (`internal/api/cancellations.go:64-72`, `internal/api/routes.go:123`). After an ambiguous attempt, the route-level role check's refusal, like the process `409`s, is decided before the idempotency lookup (`internal/api/api.go:339-359`, `internal/api/api.go:380-391`; for example a renewal dropped a role, [§9.6](#96-failure-cases)), so it says nothing about the earlier attempt: the outcome stays unknown ([§8.4](#84-idempotency-and-ambiguous-responses) item 4). The plan cancellation's creator check, a `403 forbidden` that carries a `plan` member, refuses after the lookup instead (`internal/api/cancellations.go:61-73`, `internal/api/tx.go:198-202`): it means the key has no record, in this epoch or an earlier one, so the earlier attempt did not commit or a restore removed it. The first-key supply's check of a service's permission against the stored key (`permission` member, API revision 22) also comes after the lookup, and says that this send stored nothing, not what an attempt still in flight does: `cluster first-key` is sent once and a repeat of it stays unknown ([§3.2](#32-writes)) |
 | 403 `identity-revoked` | stop; clear the context's stored credential, meaning the tokens the client itself keeps in its credential store, its memory or its D2 (b) token file, never an operator-supplied automation token file, which it leaves untouched and reports as no longer accepted; do not start a new sign-in by itself ([§9.6](#96-failure-cases)) |
 | 404 `not-found` | the resource does not exist in this epoch; after a restore a handle issued later answers `404` ([persistence and API §12.3](persistence-api.md#123-what-a-restored-state-means-record-by-record)) |
-| 409 `conflict`, `stale-input`, `scope-busy`, `machine-identity-mismatch`, `ingestion-abandoned`, `recovery-mode-entered`, `recovery-mode-active` | show the named resource and state; read it; never repeat automatically, with one exception. A `409 recovery-mode-active` without a `scope` member, and a `409 conflict` to the recovery entry without `epoch` and `request` members, are process refusals that show the start mode ([§8.5](#85-epoch-changes)). A `409 conflict` that carries `request` and `epoch` is an earlier-epoch idempotency record: it is read and reported, not repeated, under either key ([§8.4](#84-idempotency-and-ambiguous-responses) item 7). The one exception: a `409 conflict` on a draft fragment write (`PUT /drafts/{id}/fragments/{name}`) that answers a repeat, carries an `ingestion` member but no `draft` member, and has no `Idempotent-Replayed: true` is the first request still running, or ended without committing while its claim's lease has not lapsed (`internal/api/fragments.go:105-114`, `internal/api/tx.go:80-98`; looked up by principal and key, so it never answers a first send). A `409` with both `ingestion` and `draft`, replayed or not, is a recorded refusal (`internal/api/fragments.go:291-296`, `internal/api/drafts.go:94-104`): the write was refused, not pending. For the in-progress case, repeat the identical request with the same key, with backoff, until it answers otherwise or the client's wait bound of [§8.4](#84-idempotency-and-ambiguous-responses) item 2 expires; the contract says the repeat then gets the first request's replay ([persistence and API §7.2](persistence-api.md#72-behavior); [§8.4](#84-idempotency-and-ambiguous-responses) item 2), or, when the first request ended without committing, executes as a new request, unless its `Bronzeward-Expected-Epoch` names another epoch (`412 epoch-mismatch`, A6), reported as this send's own result (`internal/api/fragments.go:105-114`) |
+| 409 `conflict`, `stale-input`, `scope-busy`, `machine-identity-mismatch`, `ingestion-abandoned`, `recovery-mode-entered`, `recovery-mode-active` | show the named resource and state; read it; never repeat automatically, with one exception. A `409 recovery-mode-active` without a `scope` member, and a `409 conflict` to the recovery entry without `epoch` and `request` members, are process refusals that show the start mode ([§8.5](#85-epoch-changes)). A `409 conflict` that carries `request` and `epoch` is an earlier-epoch idempotency record: it is read and reported, not repeated, under either key ([§8.4](#84-idempotency-and-ambiguous-responses) item 7). The one exception: a `409 conflict` on a draft fragment write (`PUT /drafts/{id}/fragments/{name}`) that answers a repeat, carries an `ingestion` member but no `draft` member, and has no `Idempotent-Replayed: true` is the first request still running, or ended without committing while its claim's lease has not lapsed (`internal/api/fragments.go:105-114`, `internal/api/tx.go:80-98`; looked up by principal and key, so it never answers a first send). A `409` with both `ingestion` and `draft`, replayed or not, is a recorded refusal (`internal/api/fragments.go:291-296`, `internal/api/drafts.go:100-110`): the write was refused, not pending. For the in-progress case, repeat the identical request with the same key, with backoff, until it answers otherwise or the client's wait bound of [§8.4](#84-idempotency-and-ambiguous-responses) item 2 expires; the contract says the repeat then gets the first request's replay ([persistence and API §7.2](persistence-api.md#72-behavior); [§8.4](#84-idempotency-and-ambiguous-responses) item 2), or, when the first request ended without committing, executes as a new request, unless its `Bronzeward-Expected-Epoch` names another epoch (`412 epoch-mismatch`, A6), reported as this send's own result (`internal/api/fragments.go:105-114`) |
 | 412 `precondition-failed` | someone else wrote first: stop, show the newer state, never refetch and resend ([§8.3](#83-etags)) |
 | 412 `epoch-mismatch` | the epoch is no longer the one the write named in `Bronzeward-Expected-Epoch` and the key has no record: this send's own transaction committed nothing, though a fragment write's claim, a scope mark's observation or a principal row taken before the refusal stays ([persistence and API §7.2](persistence-api.md#72-behavior)). Handle the epoch change of [§8.5](#85-epoch-changes) with the `epoch` member, and set the write aside as in [§8.4](#84-idempotency-and-ambiguous-responses) item 3; never repeat it. After an ambiguous attempt it means that attempt's record is gone or never committed ([persistence and API §7.2](persistence-api.md#72-behavior)) |
 | 422 `validation-failed` | show `rule` and position extensions; for marks only the position, never a path. Most mark refusals arrive later, as an event ([§11.3](#113-cli-review)) |
@@ -1182,7 +1182,7 @@ Items 1 to 8 are built in the clients they name, except where marked **Proposed*
    detail text; `internal/api/fragments.go:105-114`) is repeated with backoff until the first
    request has answered. A `409` with both `ingestion` and `draft` members, replayed or not, is a
    recorded refusal (for example the draft closed or a publication active;
-   `internal/api/drafts.go:94-104`, `internal/api/fragments.go:291-296`) and is reported as
+   `internal/api/drafts.go:100-110`, `internal/api/fragments.go:291-296`) and is reported as
    refused, not repeated. The server keeps that claim alive for as long as the first request
    runs (`internal/api/fragments.go:87`). A first request that ended without committing (a `5xx`
    from its transaction or from prepare) only stops the heartbeat; the claim is abandoned at once
@@ -1353,10 +1353,11 @@ Items 1 to 8 are built in the clients they name, except where marked **Proposed*
    not, because the first attempt never committed or a restore removed it, the changed input
    executes (AMB-10), and a changed `If-Match` executes when it matches the current resource and
    is refused `412` otherwise (AMB-13). An operator who cannot reconstruct the exact
-   input stops and reconciles from the resource instead of repeating. A repeat gives a machine by
-   its identifier, which the printed block names where the command took a name: the CLI refuses a
-   repeat that gives a machine name, sending and reading nothing, since the name may now find
-   another machine (`cmd/bronzewardctl/machineref.go`). This is option (a) of
+   input stops and reconciles from the resource instead of repeating. A repeat gives a machine and
+   a cluster by identifier, which the printed block names where the command took a name: the CLI
+   refuses a repeat that gives a machine name or a cluster name, sending and reading nothing, since
+   the name may now find another one (`cmd/bronzewardctl/machineref.go`,
+   `cmd/bronzewardctl/clusterref.go`). This is option (a) of
    decision D9, for the journeys' open question on key metadata across a restart, as decided in
    [§13](#13-alternatives-and-open-choices); option (b), a local journal, would replay without
    that reconstruction. Built in the CLI: no body, hash or journal is stored (`internal/client/state.go:15-26`
@@ -1498,9 +1499,9 @@ answer it shows, in every output form, because the earlier answers, with the fac
 longer hold. `machine show -o json` and `-o yaml` print the machine answer alone, so they have no
 second read to compare. After reads that all succeed, it says so and names the command that reads
 again. A failed read that the command needs ends it with that read's own error. **Current** for
-the CLI: `status` (`cmd/bronzewardctl/reads.go:436`, `cmd/bronzewardctl/reads.go:477-487`),
+the CLI: `status` (`cmd/bronzewardctl/reads.go:447`, `cmd/bronzewardctl/reads.go:488-498`),
 `recovery status` (`cmd/bronzewardctl/recovery.go:72-78`, before it prints in any form) and
-`machine show` (`cmd/bronzewardctl/reads.go:312-337`). The web client has no command of this shape.
+`machine show` (`cmd/bronzewardctl/reads.go:323-348`). The web client has no command of this shape.
 
 **Without `viewer` on the whole installation.** `GET /recovery` is refused `403 forbidden` to a person
 who holds roles on some clusters only ([persistence and API §10.6](persistence-api.md#106-stored-grants)).
@@ -1508,7 +1509,7 @@ Then `status` ends with no error and shows the rest: the epoch of its answers, a
 those answers carry in `Bronzeward-Recovery-Mode` (`Client.RecoveryMode`, `internal/client/client.go:403`, `internal/client/client.go:442-456`),
 with one line saying that the entry and the scopes need `viewer` on the whole installation; in `json` and
 `yaml` its `recovery` member is `null`, with the same two facts beside it as the members `epoch` and `recoveryMode`
-(`cmd/bronzewardctl/reads.go:437-455`, `cmd/bronzewardctl/reads.go:488-493`), so automation loses nothing the table
+(`cmd/bronzewardctl/reads.go:448-466`, `cmd/bronzewardctl/reads.go:499-504`), so automation loses nothing the table
 shows. A refusal of that read of any other
 kind ends `status` with its own error, and `recovery status` stays an `admin` command. The web client's recovery
 banner shows the mode and, in one sentence, that what recovery holds is shown only to someone with that role, with no
@@ -1526,9 +1527,9 @@ done, and names `release show` (it also prints its `release review` line;
 (`cmd/bronzewardctl/publish.go:43-47`).
 `profile set` sends nothing when the draft answer and the fragment list have different epochs, or
 when the epoch changes before the send. It says that nothing was sent and names `draft show`
-(`cmd/bronzewardctl/drafts.go:176-179`, `internal/client/write.go:285-292`).
+(`cmd/bronzewardctl/drafts.go:182-185`, `internal/client/write.go:285-292`).
 `machine add` names the cluster only when the cluster answer has the epoch of the write's answer
-(`cmd/bronzewardctl/writes.go:292-300`). These three are **current** for the CLI.
+(`cmd/bronzewardctl/writes.go:298-306`). These three are **current** for the CLI.
 The wait of `import` does not end on a lapsed lease when the claim or operation answer has another
 epoch than the events shown. It reads both again (CLI: `cmd/bronzewardctl/imports.go:499-508`; web:
 `web/src/imports.tsx:254-261`). The watch clears the events shown when the
@@ -2732,7 +2733,7 @@ detail grid, `web/src/states.tsx:85`, `web/src/app.css:70` and `:102`; the words
 `web/src/words.ts:92-104`, `web/src/machines.tsx:25-40`, `web/src/drift.tsx:64`; the row titles,
 `web/src/titles.ts:29`, `:35`, `:58`; the page notes, `web/src/page-note.tsx`,
 `web/src/page-notes.test.ts`; the CLI's state words and §2.4 sentences,
-`cmd/bronzewardctl/reads.go:278-296` and the function `sentences`, `:355-425` (the sentences were not compared word for word
+`cmd/bronzewardctl/reads.go:289-307` and the function `sentences`, `:355-425` (the sentences were not compared word for word
 against operator experience §2.4). Item 7: `web/src/icons.tsx:1-49`, `web/src/layout.test.ts:21-29`,
 and no `style=` in `web/src` outside tests.
 
@@ -2872,7 +2873,7 @@ the paragraph after item 7. Sources follow each item.
 here-document is saved in history (a search for `here-document`, `heredoc` and `shell history` in
 `docs/operator`, `README.md`, the command table `cmd/bronzewardctl/commandtable.go` and
 `internal/client` finds none). (b) Item 2: `-v` is documented as naming a proxy a request goes
-through (`cmd/bronzewardctl/commandtable.go:291`) and its only writer prints that proxy line
+through (`cmd/bronzewardctl/commandtable.go:296`) and its only writer prints that proxy line
 (`internal/client/transport.go:48-49`), so no method, path, status, `instance` or timing is printed;
 the clause that it never prints `Authorization`, a body or marks therefore holds without effect.
 (c) Item 4: no documentation says that editors keep swap and backup files (a search for `swap` and
@@ -3299,8 +3300,8 @@ match that decides a next step, and the copied fault report, read the text as re
 gives stay, only where nothing else tells two things apart: the identity provider's subject of a person with no display
 name (A7), which an audit needs, and a few characters of a node's own identity for two machines that would otherwise
 read alike in one list or choice (A9). Neither is a Bronzeward identifier. The CLI still prints
-identifiers: its commands take them as arguments, and only some commands also take a name (a machine's, a fragment's
-or profile's path, a cluster in the rule commands). One view shows no machine identifier in either client: where the machine list
+identifiers: its commands take them as arguments, and only some arguments also take a name (a machine's, a cluster's,
+a fragment's or profile's path). One view shows no machine identifier in either client: where the machine list
 cannot be read, the proposals for shared settings count their machines instead of naming them
 ([operator experience §5.11](operator-experience.md#511-sharing-settings-between-machines)). The web client is built to this rule: no page of it shows a
 Bronzeward identifier in its text, a `title` or an `aria-label`, and a message names no act, attempt or observation
@@ -3353,7 +3354,7 @@ one. The rule is one for both clients:
 | --- | --- | --- | --- |
 | Release | "`<draft title>`, published `<date>`" | `draft` and `publishedAt` of the release, `title` of `GET /drafts/{id}` | 1: the draft |
 | Plan | "`<apply or adopt>` of `<machine>` to `<release title>`" | `operation` (`apply-config` or `adopt`), `machine` and `release` of the plan | 3: its release, that release's draft and its machine |
-| Operation | `publish`: "Publish of `<draft title>`"; `ingest`: "Import of `<machine>`", the machine being the one on the ingestion that `subject.ingestion` names, or "Import" when the subject names no ingestion, the ingestion names no machine or its read fails (an operation's `subject` never names a machine for an import: `internal/api/reads.go:436-486` fills `machine` only for a plan's operation); `apply-config` and `adopt`: the title of its plan, which already reads "`<apply or adopt>` of `<machine>` to `<release title>`" (an operation is its plan's execution) | `kind` and `subject` | `publish`: 1; `ingest`: 2 (its ingestion, then that ingestion's machine) or none; `apply-config` and `adopt`: up to 4 (its plan, that plan's release, that release's draft and the plan's machine) |
+| Operation | `publish`: "Publish of `<draft title>`"; `ingest`: "Import of `<machine>`", the machine being the one on the ingestion that `subject.ingestion` names, or "Import" when the subject names no ingestion, the ingestion names no machine or its read fails (an operation's `subject` never names a machine for an import: `internal/api/reads.go:447-497` fills `machine` only for a plan's operation); `apply-config` and `adopt`: the title of its plan, which already reads "`<apply or adopt>` of `<machine>` to `<release title>`" (an operation is its plan's execution) | `kind` and `subject` | `publish`: 1; `ingest`: 2 (its ingestion, then that ingestion's machine) or none; `apply-config` and `adopt`: up to 4 (its plan, that plan's release, that release's draft and the plan's machine) |
 
 1. `<machine>` is the machine's name where it has one (A9), else, in the web client once the machine
    is read, its address, or "an unnamed machine" where it has no usable address, never its

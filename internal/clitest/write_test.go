@@ -536,7 +536,8 @@ func TestWrites(t *testing.T) {
 	if err := json.Unmarshal([]byte(r.out), &m); r.code != 0 || err != nil || !strings.HasPrefix(m.ID, "mch_") || m.TalosEndpoint != "10.55.0.9:50000" {
 		t.Errorf("machine add -o json: exit %d, %v, %+v; want the machine with the default port\n%s", r.code, err, m, r.err)
 	}
-	r = ctl("--context", "human", "machine", "add", "--cluster", s.cluster, "--talos-node-id", "BWSYNTH-node-3", "--platform", "container", "--talos-endpoint", "10.55.0.10")
+	// The cluster by its name: the server takes identifiers only, and the answer names the one it recorded in.
+	r = ctl("--context", "human", "machine", "add", "--cluster", "lab-a", "--talos-node-id", "BWSYNTH-node-3", "--platform", "container", "--talos-endpoint", "10.55.0.10")
 	f.want(r, 0, "recorded in cluster "+s.cluster+" (lab-a). Endpoint 10.55.0.10:50000.",
 		"Next: supply the cluster's first key (cluster first-key), then import its configuration.")
 	f.want(ctl(append([]string{"--context", "human"}, routes["POST /api/v1/machines/"+s.machine+"/talos-endpoints"]...)...), 0,

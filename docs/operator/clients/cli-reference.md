@@ -285,6 +285,8 @@ usage: bronzewardctl cluster show <cluster>
 
 show one cluster.
 
+<cluster> is an identifier or the name of one cluster.
+
 Roles: any.
 
 Global flags and exit codes: bronzewardctl help global.
@@ -333,6 +335,7 @@ usage: bronzewardctl cluster first-key --cluster <cluster> --kind talosconfig|ma
 
 supply or replace a cluster's first key.
 
+--cluster is a cluster's name or ID.
 one request, tried at the endpoint before anything is stored; a Ctrl-C while it runs leaves the outcome unknown (exit 3).
 
 Roles: warden (an automation token needs author or publisher and the first-key permission for a cluster with no key, or the key-replacement permission to replace one).
@@ -484,6 +487,8 @@ usage: bronzewardctl machine list [--cluster <cluster>]
 
 list the machines.
 
+--cluster is a cluster's name or ID.
+
 Roles: any.
 
 Flags: --all, --cluster, --cursor, --limit
@@ -549,7 +554,7 @@ usage: bronzewardctl machine add --cluster <cluster> (--talos-node-id <id> | --s
 
 record a machine in a cluster.
 
---cluster is Bronzeward's cluster ID (cl_...), not the Talos cluster ID.
+--cluster is a cluster's name or its Bronzeward ID (cl_...), not the Talos cluster ID.
 Choose how the machine is recorded: if the node reports an SMBIOS UUID (read it with `talosctl get systeminformation`),
 use --smbios-uuid. If it reports none, as a container node does, use --talos-node-id (read it with `talosctl get
 nodeidentity`). A machine recorded by node ID must report no SMBIOS UUID, so a node that reports one and is recorded by
@@ -1143,6 +1148,8 @@ usage: bronzewardctl draft list [--cluster <cluster>]
 
 list the drafts.
 
+--cluster is a cluster's name or ID.
+
 Roles: any.
 
 Flags: --all, --cluster, --cursor, --limit
@@ -1168,6 +1175,8 @@ Global flags and exit codes: bronzewardctl help global.
 usage: bronzewardctl draft create --cluster <cluster> --title <title>
 
 start a draft.
+
+--cluster is a cluster's name or ID.
 
 Roles: author.
 
@@ -1521,6 +1530,8 @@ Run bronzewardctl help release <command> for a command's flags, notes and roles.
 usage: bronzewardctl release list [--cluster <cluster>] [--draft <draft>]
 
 list the releases.
+
+--cluster is a cluster's name or ID.
 
 Roles: any.
 

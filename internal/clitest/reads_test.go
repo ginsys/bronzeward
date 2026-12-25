@@ -294,7 +294,10 @@ func TestReads(t *testing.T) {
 
 	f.want(f.ctl(nil, "", "cluster", "list"), 0, s.cluster, "lab-a", "https://cp.example.test:6443", "v1.14")
 	f.want(f.ctl(nil, "", "cluster", "show", s.cluster), 0, s.cluster, "lab-a")
-	f.want(f.ctl(nil, "", "cluster", "show", "cl_BWSYNTH-absent"), 1, "404")
+	f.want(f.ctl(nil, "", "cluster", "show", "cl_absentaaaaaaaaaaaaaaaaaaaa"), 1, "404")
+	f.want(f.ctl(nil, "", "cluster", "show", "lab-a"), 0, s.cluster, "lab-a")
+	f.want(f.ctl(nil, "", "cluster", "show", "no-such-cluster"), 2, "no cluster is named no-such-cluster; nothing was sent")
+	f.want(f.ctl(nil, "", "machine", "list", "--cluster", "lab-a"), 0, machines[0], machines[2])
 	f.want(f.ctl(nil, "", "cluster"), 2, "cluster needs list or show")
 	f.want(f.ctl(nil, "", "machine", "list", "--cluster", s.cluster), 0, machines[0], machines[2], "10.55.0.4:50000", "none", "Health is not checked")
 	f.want(f.ctl(nil, "", "machine", "show", s.machine), 0,

@@ -33,14 +33,20 @@ func (e *env) draftCreate(args []string) error {
 	if err != nil {
 		return err
 	}
-	body, _ := json.Marshal(in)
-	return e.write(&client.Write{Method: http.MethodPost, Path: "/drafts", Body: body, Repeat: rp,
-		Check: "draft list --cluster " + client.ShellWord(in.Cluster),
-		Read: func(c *client.Client) (string, error) {
-			return find(c, "/drafts", "open draft with this title in this cluster", func(d apitypes.DraftBody) string {
-				return map[bool]string{true: "the open draft " + d.Id + " with this title in this cluster"}[d.Cluster == in.Cluster && d.Title == in.Title && d.State == "open"]
-			})
-		}}, func(c *client.Client, r *client.Response) ([]string, error) {
+	if in.Cluster == "" {
+		return usageError{errors.New("draft create needs --cluster")}
+	}
+	return e.writeForCluster(in.Cluster, rp, func(cluster string) *client.Write {
+		in.Cluster = cluster
+		body, _ := json.Marshal(in)
+		return &client.Write{Method: http.MethodPost, Path: "/drafts", Body: body, Repeat: rp,
+			Check: "draft list --cluster " + client.ShellWord(cluster),
+			Read: func(c *client.Client) (string, error) {
+				return find(c, "/drafts", "open draft with this title in this cluster", func(d apitypes.DraftBody) string {
+					return map[bool]string{true: "the open draft " + d.Id + " with this title in this cluster"}[d.Cluster == cluster && d.Title == in.Title && d.State == "open"]
+				})
+			}}
+	}, func(c *client.Client, r *client.Response) ([]string, error) {
 		var d apitypes.DraftBody
 		if err := json.Unmarshal(r.Body, &d); err != nil {
 			return nil, err

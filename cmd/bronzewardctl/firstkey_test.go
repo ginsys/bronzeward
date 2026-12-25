@@ -26,7 +26,7 @@ import (
 // so a test can search every byte the command prints or writes for it.
 
 const (
-	fkCluster = "cl_FKSYNTH"
+	fkCluster = "cl_fksynthaaaaaaaaaaaaaaaaaaa"
 	fkPlanted = "PLANTED-TALOS-TEXT" // what a hostile or careless server puts in a refusal's words
 )
 

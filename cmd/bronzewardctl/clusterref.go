@@ -1,0 +1,114 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"net/url"
+	"strings"
+
+	"github.com/ginsys/bronzeward/internal/client"
+	"github.com/ginsys/bronzeward/internal/client/apitypes"
+	"github.com/ginsys/bronzeward/internal/id"
+)
+
+// A cluster given by name or by identifier (ginsys/bronzeward#1665): every command that takes a cluster takes either.
+// The server takes identifiers only, so a name is looked up here before anything is built from it.
+
+// isClusterID reports whether ref has the shape of a cluster identifier. A name may begin with cl_ without being one.
+func isClusterID(ref string) bool { return id.MustHave(ref, id.Cluster) == nil }
+
+// clusterByRef is the cluster ref names: an identifier, or a name that exactly one cluster holds. It reads the cluster
+// either way, for a command that shows or judges what it holds.
+func clusterByRef(c *client.Client, ref string) (apitypes.ClusterBody, error) {
+	var x apitypes.ClusterBody
+	if strings.HasPrefix(ref, "cl_") {
+		err := getJSON(c, "/clusters/"+url.PathEscape(ref), &x)
+		// A name may begin with cl_ too: one that is no identifier and that no cluster has as one is a name.
+		var p *client.Problem
+		if isClusterID(ref) || !errors.As(err, &p) || p.Code() != "not-found" {
+			return x, err
+		}
+		x = apitypes.ClusterBody{}
+	}
+	items, err := c.List("/clusters?limit=500")
+	if err != nil {
+		return x, err
+	}
+	all, err := decode[apitypes.ClusterBody](c, items...)
+	if err != nil {
+		return x, err
+	}
+	var ids []string
+	for _, cl := range all {
+		if cl.Name == ref {
+			x, ids = cl, append(ids, cl.Id)
+		}
+	}
+	switch len(ids) {
+	case 0:
+		return x, usageError{ef("no cluster is named %s; nothing was sent", ref)}
+	case 1:
+		return x, nil
+	}
+	return x, usageError{ef("%s names %d clusters: %s; give the identifier; nothing was sent", ref, len(ids), strings.Join(ids, ", "))}
+}
+
+// clusterID is the identifier of the cluster ref names, for a command that needs no more of it: an identifier is
+// answered as it is, with no request.
+func clusterID(c *client.Client, ref string) (string, error) {
+	if isClusterID(ref) {
+		return ref, nil
+	}
+	cl, err := clusterByRef(c, ref)
+	return cl.Id, err
+}
+
+// clusterFilter is a list's path for listResolved where the client itself applies the --cluster filter: it puts the
+// identifier in place of a name before the filter runs.
+func clusterFilter(cluster *string, path string) func(*client.Client) (string, url.Values, error) {
+	return func(c *client.Client) (_ string, _ url.Values, err error) {
+		if *cluster != "" {
+			*cluster, err = clusterID(c, *cluster)
+		}
+		return path, url.Values{}, err
+	}
+}
+
+// writeForCluster is writeNamed for a cluster: it sends the write build makes of the identifier of the cluster ref
+// names. A write built from a name is bound to the epoch of the lookup, and its repeat instruction names the
+// identifier. rp is the write's repeat, which a name refuses (repeatByClusterID).
+func (e *env) writeForCluster(ref string, rp *client.Repeat, build func(cluster string) *client.Write,
+	say func(*client.Client, *client.Response) ([]string, error)) (err error) {
+	if err := repeatByClusterID(ref, rp); err != nil {
+		return err
+	}
+	c, err := e.open()
+	if err != nil {
+		return err
+	}
+	defer func() { err = joinStoredSave(err, c.Save()) }()
+	if isClusterID(ref) {
+		return e.writeWith(c, nil, build(ref), say)
+	}
+	// Reading the server refuses one below client.MinRevision before any other request.
+	if err := serverRead(c); err != nil {
+		return err
+	}
+	cluster, err := clusterID(c, ref)
+	if err != nil {
+		return err
+	}
+	w := build(cluster)
+	w.ReadsFrom(c)
+	e.typed.set("cluster", cluster)
+	return e.writeWith(c, nil, w, say)
+}
+
+// repeatByClusterID refuses a repeat that gives its cluster by name, before anything is sent or read: the name may now
+// find another cluster, and a repeat is the request that was sent (client-contracts.md §8.4 item 4).
+func repeatByClusterID(ref string, rp *client.Repeat) error {
+	if rp == nil || isClusterID(ref) {
+		return nil
+	}
+	return usageError{fmt.Errorf("a repeat takes the cluster's ID, not the name %s, which may now find another cluster: give the ID the outcome-unknown block printed; nothing was sent", client.Printable(ref))}
+}

@@ -39,7 +39,9 @@ func TestRecordReads(t *testing.T) {
 	// From the server.
 	in.set(nil, nil)
 	f.want(f.ctl(nil, "", "draft", "list"), 0, "DRAFT", s.draft, "worker labels")
-	f.want(f.ctl(nil, "", "draft", "list", "--cluster", "cl_other"), 0, "None found.")
+	f.want(f.ctl(nil, "", "draft", "list", "--cluster", "cl_otheraaaaaaaaaaaaaaaaaaaaa"), 0, "None found.")
+	f.want(f.ctl(nil, "", "draft", "list", "--cluster", "lab-a"), 0, "DRAFT", s.draft, "worker labels")
+	f.want(f.ctl(nil, "", "draft", "list", "--cluster", "no-such-cluster"), 2, "no cluster is named no-such-cluster; nothing was sent")
 	same(f.ctl(nil, "", "draft", "list", "-o", "json"), get("/drafts"))
 	f.want(f.ctl(nil, "", "draft", "show", s.draft), 0, "Draft "+s.draft+` "worker labels" open, revision`, "cluster "+s.cluster, "Not rendered")
 	same(f.ctl(nil, "", "-o", "json", "draft", "show", s.draft), get("/drafts/"+s.draft))

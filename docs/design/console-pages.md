@@ -1044,8 +1044,8 @@ longer named in a sentence, and an attempt only by its sequence number within it
 identifier. `web/src/identifier-display.test.ts` holds the section's count as a test: a scan of the sources and a
 mounted check of every page route, with a control that must see an injected identifier.
 
-**The command line still prints identifiers where a command needs one.** Some commands already take a name (a machine,
-a fragment's or profile's path, a cluster in the rule commands); drafts, releases, plans and operations are given by
+**The command line still prints identifiers where a command needs one.** Some arguments already take a name (a machine,
+a cluster, a fragment's or profile's path); drafts, releases, plans and operations are given by
 identifier. Follow-up, one line: "Every object a command takes can be given by name or number", which needs names or
 numbers the API does not have yet.
 

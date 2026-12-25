@@ -17,7 +17,7 @@ import (
 )
 
 // proposalFake serves what proposal list, show and accept read and write: a server of the given API revision, cluster
-// lab-a (cl_lab) of five machines, the proposals answer, the cluster's drafts, and the acceptance route. Every text is
+// lab-a (cl_labaaaaaaaaaaaaaaaaaaaaaaa) of five machines, the proposals answer, the cluster's drafts, and the acceptance route. Every text is
 // synthetic; "BWSYNTH-" marks what a pipe must never carry.
 type proposalFake struct {
 	mu         sync.Mutex
@@ -36,7 +36,7 @@ const (
 	proposalFingerprint = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	// proposalsAnswer: shared-settings (all) with worker-3 not the same, worker-settings, and the control planes' group
 	// not offered, with worker-3 in no group at all.
-	proposalsAnswer = `{"cluster":"cl_lab","fingerprint":"` + proposalFingerprint + `","proposals":[
+	proposalsAnswer = `{"cluster":"cl_labaaaaaaaaaaaaaaaaaaaaaaa","fingerprint":"` + proposalFingerprint + `","proposals":[
  {"name":"shared-settings","layer":"cluster","role":null,"document":"machine:\n  sysctls:\n    vm.max_map_count: \"65530\"\n    BWSYNTH-value: \"x\"\n",
   "covers":[{"machine":"mch_1","verdict":"same"},{"machine":"mch_2","verdict":"same"},{"machine":"mch_3","verdict":"same"},{"machine":"mch_4","verdict":"same"}],
   "leftOut":[{"machine":"mch_5","verdict":"not-same","differences":[{"kind":"","name":"","path":"/machine/sysctls/BWSYNTH-path"}]}]},
@@ -44,8 +44,8 @@ const (
   "covers":[{"machine":"mch_3","verdict":"same"},{"machine":"mch_4","verdict":"same"}],"leftOut":[]}],
  "leftOut":[{"machine":"mch_5","reason":"release-waits"}],
  "notOffered":[{"name":"controlplane-settings","layer":"role","role":"controlplane","why":"nothing-common","leftOut":[]}]}`
-	emptyDraft     = `{"id":"drf_empty","cluster":"cl_lab","title":"Empty one","state":"open","revision":3,"entries":[]}`
-	usedDraft      = `{"id":"drf_used","cluster":"cl_lab","title":"Used","state":"open","revision":5,"entries":[{"kind":"fragment","name":"x"}]}`
+	emptyDraft     = `{"id":"drf_empty","cluster":"cl_labaaaaaaaaaaaaaaaaaaaaaaa","title":"Empty one","state":"open","revision":3,"entries":[]}`
+	usedDraft      = `{"id":"drf_used","cluster":"cl_labaaaaaaaaaaaaaaaaaaaaaaa","title":"Used","state":"open","revision":5,"entries":[{"kind":"fragment","name":"x"}]}`
 	acceptedAnswer = `{"draft":"drf_empty","entries":[]}`
 )
 
@@ -67,20 +67,20 @@ func (f *proposalFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, `{"version":"BWSYNTH","apiRevision":%d,"startMode":"normal"}`, f.revision)
 	case path == "/identity":
 		fmt.Fprint(w, `{"kind":"human","principal":"idn_w","roles":["warden"]}`)
-	case path == "/clusters/cl_lab":
-		fmt.Fprint(w, `{"id":"cl_lab","name":"lab-a"}`)
+	case path == "/clusters/cl_labaaaaaaaaaaaaaaaaaaaaaaa":
+		fmt.Fprint(w, `{"id":"cl_labaaaaaaaaaaaaaaaaaaaaaaa","name":"lab-a"}`)
 	case path == "/clusters":
-		fmt.Fprint(w, `{"items":[{"id":"cl_lab","name":"lab-a"}]}`)
+		fmt.Fprint(w, `{"items":[{"id":"cl_labaaaaaaaaaaaaaaaaaaaaaaa","name":"lab-a"}]}`)
 	case path == "/machines" && f.noMachines:
 		w.Header().Set("Content-Type", "application/problem+json")
 		w.WriteHeader(http.StatusForbidden)
 		fmt.Fprint(w, `{"type":"urn:bronzeward:problem:forbidden","title":"Forbidden","status":403}`)
 	case path == "/machines":
 		fmt.Fprint(w, `{"items":[`+strings.Join([]string{
-			`{"id":"mch_1","name":"cp-1","cluster":"cl_lab"}`, `{"id":"mch_2","name":"cp-2","cluster":"cl_lab"}`,
-			`{"id":"mch_3","name":"worker-1","cluster":"cl_lab"}`, `{"id":"mch_4","name":"worker-2","cluster":"cl_lab"}`,
-			`{"id":"mch_5","name":"worker-3","cluster":"cl_lab"}`, `{"id":"mch_9","name":"other","cluster":"cl_other"}`}, ",")+`]}`)
-	case path == "/clusters/cl_lab/proposals":
+			`{"id":"mch_1","name":"cp-1","cluster":"cl_labaaaaaaaaaaaaaaaaaaaaaaa"}`, `{"id":"mch_2","name":"cp-2","cluster":"cl_labaaaaaaaaaaaaaaaaaaaaaaa"}`,
+			`{"id":"mch_3","name":"worker-1","cluster":"cl_labaaaaaaaaaaaaaaaaaaaaaaa"}`, `{"id":"mch_4","name":"worker-2","cluster":"cl_labaaaaaaaaaaaaaaaaaaaaaaa"}`,
+			`{"id":"mch_5","name":"worker-3","cluster":"cl_labaaaaaaaaaaaaaaaaaaaaaaa"}`, `{"id":"mch_9","name":"other","cluster":"cl_other"}`}, ",")+`]}`)
+	case path == "/clusters/cl_labaaaaaaaaaaaaaaaaaaaaaaa/proposals":
 		fmt.Fprint(w, f.body)
 	case path == "/drafts" && r.Method == http.MethodGet:
 		if f.listEpoch != "" {
@@ -92,13 +92,13 @@ func (f *proposalFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case path == "/drafts" && r.Method == http.MethodPost:
 		w.Header().Set("ETag", `"1-BWSYNTH"`)
 		w.WriteHeader(http.StatusCreated)
-		fmt.Fprint(w, `{"id":"drf_new","cluster":"cl_lab","title":"Share settings of lab-a","state":"open","revision":1,"entries":[]}`)
+		fmt.Fprint(w, `{"id":"drf_new","cluster":"cl_labaaaaaaaaaaaaaaaaaaaaaaa","title":"Share settings of lab-a","state":"open","revision":1,"entries":[]}`)
 	case path == "/drafts/drf_used":
 		w.Header().Set("ETag", `"5-BWSYNTH"`)
 		fmt.Fprint(w, usedDraft)
 	case path == "/drafts/drf_other_cluster":
 		w.Header().Set("ETag", `"3-BWSYNTH"`)
-		fmt.Fprint(w, strings.Replace(strings.Replace(emptyDraft, "drf_empty", "drf_other_cluster", 1), "cl_lab", "cl_other", 1))
+		fmt.Fprint(w, strings.Replace(strings.Replace(emptyDraft, "drf_empty", "drf_other_cluster", 1), "cl_labaaaaaaaaaaaaaaaaaaaaaaa", "cl_other", 1))
 	case path == "/drafts/drf_empty" || path == "/drafts/drf_new" || path == "/drafts/drf_other":
 		w.Header().Set("ETag", `"3-BWSYNTH"`)
 		fmt.Fprint(w, strings.Replace(emptyDraft, "drf_empty", strings.TrimPrefix(path, "/drafts/"), 1))
@@ -192,7 +192,7 @@ func TestProposalList(t *testing.T) {
 		"Settings that repeat on the machines of lab-a (projected, texts only: not what a machine receives or runs):",
 		"shared-settings  all machines  2 settings  covers cp-1, cp-2, worker-1, worker-2  projected: same on all 4",
 		"worker-settings  workers  2 settings  covers worker-1, worker-2  projected: same on both",
-		"left out of shared-settings: worker-3  This machine would get different settings; see bronzewardctl --context 'lab' proposal show 'shared-settings' --cluster 'cl_lab'\n",
+		"left out of shared-settings: worker-3  This machine would get different settings; see bronzewardctl --context 'lab' proposal show 'shared-settings' --cluster 'cl_labaaaaaaaaaaaaaaaaaaaaaaa'\n",
 		"Not offered: controlplane-settings (control plane machines)  No setting is shared",
 		"Left out: worker-3  A release is waiting to be applied to this machine. Apply it first.")
 	for _, never := range []string{"BWSYNTH-value", "BWSYNTH-path", "vm.max_map_count", "mch_"} {
@@ -241,11 +241,11 @@ func TestProposalList(t *testing.T) {
 func TestProposalListNothing(t *testing.T) {
 	f := startProposals(t)
 	for _, c := range []struct{ name, body, want, not string }{
-		{"nothing common", `{"cluster":"cl_lab","fingerprint":"` + proposalFingerprint + `","proposals":[],"leftOut":[],"notOffered":[` +
+		{"nothing common", `{"cluster":"cl_labaaaaaaaaaaaaaaaaaaaaaaa","fingerprint":"` + proposalFingerprint + `","proposals":[],"leftOut":[],"notOffered":[` +
 			`{"name":"shared-settings","layer":"cluster","role":null,"why":"nothing-common","leftOut":[]},` +
 			`{"name":"worker-settings","layer":"role","role":"worker","why":"one-machine","leftOut":[]}]}`,
 			"No setting repeats on enough machines.", "Nothing can be proposed now."},
-		{"one group too large", `{"cluster":"cl_lab","fingerprint":"` + proposalFingerprint + `","proposals":[],"leftOut":[],"notOffered":[` +
+		{"one group too large", `{"cluster":"cl_labaaaaaaaaaaaaaaaaaaaaaaa","fingerprint":"` + proposalFingerprint + `","proposals":[],"leftOut":[],"notOffered":[` +
 			`{"name":"shared-settings","layer":"cluster","role":null,"why":"too-large","leftOut":[]},` +
 			`{"name":"worker-settings","layer":"role","role":"worker","why":"none-covered","leftOut":[{"machine":"mch_3","verdict":"cannot-decide","reason":"key-differs"}]}]}`,
 			"Nothing can be proposed now.", "No setting repeats on enough machines."},
@@ -276,7 +276,7 @@ func TestProposalLeftOutWords(t *testing.T) {
 		"renderer":              "Bronzeward was updated after this machine's configuration was released, so the two cannot be compared yet.",
 		"BWSYNTH-new":           "Left out, reason BWSYNTH-new (this client does not know it).",
 	} {
-		f.body = `{"cluster":"cl_lab","fingerprint":"` + proposalFingerprint + `","proposals":[],"notOffered":[],"leftOut":[{"machine":"mch_3","reason":"` + reason + `"}]}`
+		f.body = `{"cluster":"cl_labaaaaaaaaaaaaaaaaaaaaaaa","fingerprint":"` + proposalFingerprint + `","proposals":[],"notOffered":[],"leftOut":[{"machine":"mch_3","reason":"` + reason + `"}]}`
 		code, out, errOut := ruleRun(t, "", "proposal", "list", "--cluster", "lab-a")
 		if code != 0 || !strings.Contains(out, "Left out: worker-1  ") || !strings.Contains(out, want) {
 			t.Errorf("%s: %d\n%s\n%s; want %q", reason, code, out, errOut, want)
@@ -305,14 +305,14 @@ func TestProposalUsage(t *testing.T) {
 		"accept with --no-input":    {"--no-input", "proposal", "accept", "shared-settings", "--cluster", "lab-a"},
 		"a fingerprint of a first":  {"proposal", "accept", "shared-settings", "--cluster", "lab-a", "--fingerprint", proposalFingerprint},
 		"the flags of a repeat":     append([]string{"proposal", "accept", "shared-settings", "--cluster", "lab-a"}, repeat...),
-		"machines of some":          {"proposal", "accept", "a@mch_1,mch_2", "b", "--cluster", "cl_lab", "--draft", "drf_empty"},
-		"a repeat with no flags":    {"proposal", "accept", "a@mch_1,mch_2", "--cluster", "cl_lab", "--draft", "drf_empty", "--fingerprint", proposalFingerprint},
+		"machines of some":          {"proposal", "accept", "a@mch_1,mch_2", "b", "--cluster", "cl_labaaaaaaaaaaaaaaaaaaaaaaa", "--draft", "drf_empty"},
+		"a repeat with no flags":    {"proposal", "accept", "a@mch_1,mch_2", "--cluster", "cl_labaaaaaaaaaaaaaaaaaaaaaaa", "--draft", "drf_empty", "--fingerprint", proposalFingerprint},
 		"a repeat by cluster name":  append([]string{"proposal", "accept", "a@mch_1,mch_2", "--cluster", "lab-a", "--draft", "drf_empty", "--fingerprint", proposalFingerprint}, repeat...),
-		"a repeat with no draft":    append([]string{"proposal", "accept", "a@mch_1,mch_2", "--cluster", "cl_lab", "--fingerprint", proposalFingerprint}, repeat...),
-		"a repeat with no print":    append([]string{"proposal", "accept", "a@mch_1,mch_2", "--cluster", "cl_lab", "--draft", "drf_empty"}, repeat...),
-		"a repeat with one machine": append([]string{"proposal", "accept", "a@mch_1", "--cluster", "cl_lab", "--draft", "drf_empty", "--fingerprint", proposalFingerprint}, repeat...),
-		"a repeat by machine name":  append([]string{"proposal", "accept", "a@cp-1,cp-2", "--cluster", "cl_lab", "--draft", "drf_empty", "--fingerprint", proposalFingerprint}, repeat...),
-		"a repeat with an empty if": {"proposal", "accept", "a@mch_1,mch_2", "--cluster", "cl_lab", "--draft", "drf_empty", "--fingerprint", proposalFingerprint, "--idempotency-key", "BWSYNTH-aaaaaaaaaaaaaaa", "--expect-epoch", "ep_BWSYNTH-1", "--expect-principal", "idn_w", "--if-match", ""},
+		"a repeat with no draft":    append([]string{"proposal", "accept", "a@mch_1,mch_2", "--cluster", "cl_labaaaaaaaaaaaaaaaaaaaaaaa", "--fingerprint", proposalFingerprint}, repeat...),
+		"a repeat with no print":    append([]string{"proposal", "accept", "a@mch_1,mch_2", "--cluster", "cl_labaaaaaaaaaaaaaaaaaaaaaaa", "--draft", "drf_empty"}, repeat...),
+		"a repeat with one machine": append([]string{"proposal", "accept", "a@mch_1", "--cluster", "cl_labaaaaaaaaaaaaaaaaaaaaaaa", "--draft", "drf_empty", "--fingerprint", proposalFingerprint}, repeat...),
+		"a repeat by machine name":  append([]string{"proposal", "accept", "a@cp-1,cp-2", "--cluster", "cl_labaaaaaaaaaaaaaaaaaaaaaaa", "--draft", "drf_empty", "--fingerprint", proposalFingerprint}, repeat...),
+		"a repeat with an empty if": {"proposal", "accept", "a@mch_1,mch_2", "--cluster", "cl_labaaaaaaaaaaaaaaaaaaaaaaa", "--draft", "drf_empty", "--fingerprint", proposalFingerprint, "--idempotency-key", "BWSYNTH-aaaaaaaaaaaaaaa", "--expect-epoch", "ep_BWSYNTH-1", "--expect-principal", "idn_w", "--if-match", ""},
 	} {
 		code, out, errOut := ruleRun(t, "", args...)
 		if code != 2 || out != "" || errOut == "" {
@@ -331,7 +331,7 @@ const acceptRepeated = `{"accept":[{"machines":["mch_1","mch_2"],"name":"shared-
 // else: no proposal, no draft, no machine.
 func TestProposalAcceptRepeat(t *testing.T) {
 	f := startProposals(t)
-	args := []string{"proposal", "accept", "shared-settings@mch_1,mch_2", "worker-settings=workers@mch_3,mch_4", "--cluster", "cl_lab", "--draft", "drf_empty",
+	args := []string{"proposal", "accept", "shared-settings@mch_1,mch_2", "worker-settings=workers@mch_3,mch_4", "--cluster", "cl_labaaaaaaaaaaaaaaaaaaaaaaa", "--draft", "drf_empty",
 		"--fingerprint", proposalFingerprint, "--idempotency-key", "BWSYNTH-aaaaaaaaaaaaaaa", "--expect-epoch", "ep_BWSYNTH-1", "--expect-principal", "idn_w", "--if-match", `"3-BWSYNTH"`}
 	code, out, errOut := ruleRun(t, "", args...)
 	if code != 0 {
@@ -358,13 +358,13 @@ func TestProposalAcceptUnknownOutcome(t *testing.T) {
 	f := startProposals(t)
 	f.post = "redirect"
 	rec := tap(t, f)
-	code, out, errOut := ruleRun(t, "", "proposal", "accept", "shared-settings@mch_1,mch_2", "--cluster", "cl_lab", "--draft", "drf_empty",
+	code, out, errOut := ruleRun(t, "", "proposal", "accept", "shared-settings@mch_1,mch_2", "--cluster", "cl_labaaaaaaaaaaaaaaaaaaaaaaa", "--draft", "drf_empty",
 		"--fingerprint", proposalFingerprint, "--idempotency-key", "BWSYNTH-aaaaaaaaaaaaaaa", "--expect-epoch", "ep_BWSYNTH-1", "--expect-principal", "idn_w", "--if-match", `"3-BWSYNTH"`)
 	if code != 3 || out != "" {
 		t.Fatalf("%d\n%s\n%s", code, out, errOut)
 	}
 	holds(t, "the block", errOut, "outcome unknown", "draft show 'drf_empty'", "--idempotency-key BWSYNTH-aaaaaaaaaaaaaaa", "--if-match '\"3-BWSYNTH\"'",
-		"'shared-settings@mch_1,mch_2' --cluster 'cl_lab' --draft 'drf_empty' --fingerprint '"+proposalFingerprint+"' --idempotency-key ")
+		"'shared-settings@mch_1,mch_2' --cluster 'cl_labaaaaaaaaaaaaaaaaaaaaaaa' --draft 'drf_empty' --fingerprint '"+proposalFingerprint+"' --idempotency-key ")
 	rec.again(t, errOut, "")
 }
 
@@ -457,7 +457,7 @@ func TestLeftOutPointerToShowIsPasteable(t *testing.T) {
 		proposal, cluster string
 		want              []string
 	}{
-		{"shared-settings", "cl_lab", []string{"bronzewardctl", "proposal", "show", "shared-settings", "--cluster", "cl_lab"}},
+		{"shared-settings", "cl_labaaaaaaaaaaaaaaaaaaaaaaa", []string{"bronzewardctl", "proposal", "show", "shared-settings", "--cluster", "cl_labaaaaaaaaaaaaaaaaaaaaaaa"}},
 		{"shared-settings", "lab a", []string{"bronzewardctl", "proposal", "show", "shared-settings", "--cluster", "lab a"}},
 	} {
 		got := pointerAfter(t, leftOutWords(nil, l, c.proposal, c.cluster, false), "see ")
@@ -465,7 +465,7 @@ func TestLeftOutPointerToShowIsPasteable(t *testing.T) {
 			t.Errorf("proposal %q cluster %q: pasted, the arguments are %q, want %q", c.proposal, c.cluster, got, c.want)
 		}
 	}
-	if got, want := leftOutWords(nil, l, "", "cl_lab", false), "This machine would get different settings."; got != want {
+	if got, want := leftOutWords(nil, l, "", "cl_labaaaaaaaaaaaaaaaaaaaaaaa", false), "This machine would get different settings."; got != want {
 		t.Errorf("no proposal: %q, want %q", got, want)
 	}
 }
@@ -474,7 +474,7 @@ func TestLeftOutPointerToShowIsPasteable(t *testing.T) {
 // where a name can repeat: asked by name or by identifier, the pasted command is the same.
 func TestProposalPointersNameTheClusterByIdentifier(t *testing.T) {
 	f := startProposals(t)
-	for _, ref := range []string{"lab-a", "cl_lab"} {
+	for _, ref := range []string{"lab-a", "cl_labaaaaaaaaaaaaaaaaaaaaaaa"} {
 		_, out, errOut := ruleRun(t, "", "proposal", "list", "--cluster", ref)
 		var line string
 		for _, l := range strings.Split(out, "\n") {
@@ -482,12 +482,12 @@ func TestProposalPointersNameTheClusterByIdentifier(t *testing.T) {
 				line = l
 			}
 		}
-		if got, want := pointerAfter(t, line, "see "), []string{"bronzewardctl", "--context", "lab", "proposal", "show", "shared-settings", "--cluster", "cl_lab"}; !slices.Equal(got, want) {
+		if got, want := pointerAfter(t, line, "see "), []string{"bronzewardctl", "--context", "lab", "proposal", "show", "shared-settings", "--cluster", "cl_labaaaaaaaaaaaaaaaaaaaaaaa"}; !slices.Equal(got, want) {
 			t.Errorf("--cluster %s: the list points to %q, want %q\n%s\n%s", ref, got, want, out, errOut)
 		}
 	}
 	// A group that offers no proposal points to show too.
-	f.body = `{"cluster":"cl_lab","fingerprint":"` + proposalFingerprint + `","proposals":[],"leftOut":[],"notOffered":[` +
+	f.body = `{"cluster":"cl_labaaaaaaaaaaaaaaaaaaaaaaa","fingerprint":"` + proposalFingerprint + `","proposals":[],"leftOut":[],"notOffered":[` +
 		`{"name":"workers-group","layer":"role","role":"worker","why":"none-covered","leftOut":[` +
 		`{"machine":"mch_3","verdict":"not-same","differences":[{"kind":"","name":"","path":"/machine/sysctls"}]}]}]}`
 	_, out, errOut := ruleRun(t, "", "proposal", "list", "--cluster", "lab-a")
@@ -497,13 +497,13 @@ func TestProposalPointersNameTheClusterByIdentifier(t *testing.T) {
 			line = l
 		}
 	}
-	if got, want := pointerAfter(t, line, "see "), []string{"bronzewardctl", "--context", "lab", "proposal", "show", "workers-group", "--cluster", "cl_lab"}; !slices.Equal(got, want) {
+	if got, want := pointerAfter(t, line, "see "), []string{"bronzewardctl", "--context", "lab", "proposal", "show", "workers-group", "--cluster", "cl_labaaaaaaaaaaaaaaaaaaaaaaa"}; !slices.Equal(got, want) {
 		t.Errorf("a group with no proposal: the list points to %q, want %q\n%s\n%s", got, want, out, errOut)
 	}
 	p := &client.Problem{Status: 409, Doc: map[string]any{"type": "urn:bronzeward:problem:stale-input"}}
-	s := &proposalSet{cluster: apitypes.ClusterBody{Id: "cl_lab", Name: "lab-a"}}
+	s := &proposalSet{cluster: apitypes.ClusterBody{Id: "cl_labaaaaaaaaaaaaaaaaaaaaaaa", Name: "lab-a"}}
 	err := proposalRefused(p, s, nil)
-	if got, want := pointerAfter(t, err.Error(), "with: "), []string{"bronzewardctl", "proposal", "list", "--cluster", "cl_lab"}; !slices.Equal(got, want) {
+	if got, want := pointerAfter(t, err.Error(), "with: "), []string{"bronzewardctl", "proposal", "list", "--cluster", "cl_labaaaaaaaaaaaaaaaaaaaaaaa"}; !slices.Equal(got, want) {
 		t.Errorf("the retry after a stale read points to %q, want %q\n%v", got, want, err)
 	}
 }

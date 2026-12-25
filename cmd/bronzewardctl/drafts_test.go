@@ -62,7 +62,7 @@ func (f *draftFake) draft() string {
 	if f.proposed != "" {
 		proposed = f.proposed
 	}
-	return fmt.Sprintf(`{"id":"drf_BWSYNTH","cluster":"cl_BWSYNTH","title":"BWSYNTH","state":%q,"revision":%d,"entries":[`+
+	return fmt.Sprintf(`{"id":"drf_BWSYNTH","cluster":"cl_bwsynthaaaaaaaaaaaaaaaaaaa","title":"BWSYNTH","state":%q,"revision":%d,"entries":[`+
 		`{"kind":"fragment","name":"worker-labels","base":1,"head":"frv_BWSYNTH-base","revision":%q},`+
 		`{"kind":"fragment","name":"gone","base":1,"head":"frv_BWSYNTH-gone","revision":null}%s]}`, f.state, f.rev, proposed, extra)
 }
@@ -117,8 +117,8 @@ func (f *draftFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if f.fragmentsEpoch != "" {
 			w.Header().Set("Bronzeward-Epoch", f.fragmentsEpoch)
 		}
-		fmt.Fprint(w, `{"items":[{"id":"frg_1","name":"worker-sysctls","cluster":"cl_BWSYNTH","revision":"frv_BWSYNTH-head"},`+
-			`{"id":"frg_2","name":"worker-sysctls","cluster":"cl_BWSYNTH-other","revision":"frv_BWSYNTH-elsewhere"}]}`)
+		fmt.Fprint(w, `{"items":[{"id":"frg_1","name":"worker-sysctls","cluster":"cl_bwsynthaaaaaaaaaaaaaaaaaaa","revision":"frv_BWSYNTH-head"},`+
+			`{"id":"frg_2","name":"worker-sysctls","cluster":"cl_bwsynthaaaaaaaaaaaaaaaaaaa-other","revision":"frv_BWSYNTH-elsewhere"}]}`)
 	case "GET /drafts/drf_BWSYNTH":
 		w.Header().Set("ETag", f.etag())
 		fmt.Fprint(w, f.draft())
@@ -410,8 +410,8 @@ func TestDraftEditing(t *testing.T) {
 	const ctype = "application/json"
 	step("a write before any read", []string{"profile", "rm", "workers", "--draft", "drf_BWSYNTH"}, 1, "",
 		"no ETag of draft drf_BWSYNTH is kept for this context at its current epoch. Read the draft first: bronzewardctl --context 'lab' draft show 'drf_BWSYNTH'")
-	step("create", []string{"draft", "create", "--cluster", "cl_BWSYNTH", "--title", "BWSYNTH"}, 0, "Draft drf_BWSYNTH open, revision 1.", "",
-		`POST /drafts if-match= type=`+ctype+` body={"cluster":"cl_BWSYNTH","title":"BWSYNTH"}`)
+	step("create", []string{"draft", "create", "--cluster", "cl_bwsynthaaaaaaaaaaaaaaaaaaa", "--title", "BWSYNTH"}, 0, "Draft drf_BWSYNTH open, revision 1.", "",
+		`POST /drafts if-match= type=`+ctype+` body={"cluster":"cl_bwsynthaaaaaaaaaaaaaaaaaaa","title":"BWSYNTH"}`)
 	step("profile set: proposed, head and given pins", []string{"profile", "set", "workers", "--draft", "drf_BWSYNTH",
 		"--fragments", "worker-labels,worker-sysctls,frv_BWSYNTH-given"}, 0,
 		"Profile workers saved: pins worker-labels frv_BWSYNTH-proposed, worker-sysctls frv_BWSYNTH-head, frv_BWSYNTH-given (draft revision 2).", "",
@@ -419,7 +419,7 @@ func TestDraftEditing(t *testing.T) {
 	step("profile set: a fragment the draft removes", []string{"profile", "set", "workers", "--draft", "drf_BWSYNTH", "--fragments", "gone"}, 1, "",
 		"draft drf_BWSYNTH removes the fragment 'gone', so a profile cannot pin it; nothing was sent")
 	step("profile set: no such fragment", []string{"profile", "set", "workers", "--draft", "drf_BWSYNTH", "--fragments", "absent"}, 1, "",
-		"cluster cl_BWSYNTH has no fragment 'absent' with a revision")
+		"cluster cl_bwsynthaaaaaaaaaaaaaaaaaaa has no fragment 'absent' with a revision")
 	// An entry that cannot be read may be the draft's proposal for the fragment named, so no pin is chosen.
 	f.mu.Lock()
 	f.unreadable = true

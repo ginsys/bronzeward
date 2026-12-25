@@ -437,7 +437,7 @@ func (e *env) draftCmd(args []string) error {
 		return err
 	}
 	if v == "list" {
-		return list(e, l, "/drafts", url.Values{}, func(d *apitypes.DraftBody) bool { return cluster == "" || d.Cluster == cluster },
+		return listResolved(e, l, clusterFilter(&cluster, "/drafts"), func(d *apitypes.DraftBody) bool { return cluster == "" || d.Cluster == cluster }, nil, nil,
 			"DRAFT\tCLUSTER\tSTATE\tREVISION\tENTRIES\tTITLE", "", func(w *tabwriter.Writer, d *apitypes.DraftBody) {
 				tf(w, "%s\t%s\t%s\t%d\t%d\t%s\n", d.Id, d.Cluster, d.State, d.Revision, len(d.Entries), d.Title)
 			})
@@ -513,7 +513,7 @@ func (e *env) releaseCmd(args []string) error {
 		return err
 	}
 	if v == "list" {
-		return listWith(e, l, "/releases", url.Values{}, func(r *apitypes.ReleaseBody) bool {
+		return listResolved(e, l, clusterFilter(&cluster, "/releases"), func(r *apitypes.ReleaseBody) bool {
 			return (cluster == "" || r.Cluster == cluster) && (draft == "" || r.Draft == draft)
 		}, func(r *apitypes.ReleaseBody) []string { return []string{r.PublishedBy.Principal} },
 			func(c *client.Client, rs []apitypes.ReleaseBody) {
