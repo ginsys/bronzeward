@@ -239,7 +239,7 @@ export function clusterBar(f: Facts): Bar | undefined {
   if (missing.length > 0) return say(1, `${notImported(missing.length)} An import reads the node and writes nothing to it.`, importIt(missing[0]!.machine.id));
   const settled = of("adopted", "up-to-date").length === total;
   if (settled && !fragments) {
-    const sent = seen.every((x) => x.p.machine.applied?.source === ADOPTED) ? "Bronzeward records what each machine runs. Nothing was sent. " : "";
+    const sent = seen.every((x) => x.p.machine.applied?.source === ADOPTED) ? "Bronzeward records what each machine runs. Adopting sent nothing. " : "";
     if (total === 1) return say(3, `${sent}${NO_FRAGMENT_YET} ${ONE_MACHINE}`, createDraft(f.cluster, true));
     return say(3, `${sent}${SPLIT_STEP}`, go(proposalsPath(f.cluster), SPLIT_LABEL, ["author"]));
   }
