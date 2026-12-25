@@ -7,12 +7,19 @@ import (
 	"testing"
 )
 
+// testBusyTimeoutMS is how long a test's SQLite writers wait for one another's write lock. A writer
+// waiting at BEGIN IMMEDIATE can be passed over while others commit back to back, and on a slow disk
+// that outlasts sqliteBusyTimeoutMS: CI and local runs then failed with SQLITE_BUSY (#426, #1650).
+// The tests' claims are about which writes win, not how long a writer waits, which S8 measures with
+// the fixed timeout; 60 s covers a full sequence of migrations at 2 s per fsync.
+const testBusyTimeoutMS = 60_000
+
 // testDB opens a fresh SQLite database in a temporary directory, or the PostgreSQL database named
 // by E4_TEST_PG_DSN when the test is run with one (the fixture's, during a capture). Every test
 // below runs against whichever it gets; CI has no PostgreSQL, so there it is SQLite only.
 func testDB(t *testing.T) *DB {
 	t.Helper()
-	return testDBWaiting(t, sqliteBusyTimeoutMS)
+	return testDBWaiting(t, testBusyTimeoutMS)
 }
 
 // testDBWaiting is testDB with SQLite's busy timeout set to busyMS.
