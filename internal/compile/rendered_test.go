@@ -2,8 +2,10 @@ package compile
 
 import (
 	"encoding/base64"
+	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -69,7 +71,8 @@ func TestRendered(t *testing.T) {
 
 func renderedContract(t *testing.T, contract string) {
 	dir := filepath.Join(renderedDir, contract)
-	read := func(name string) string {
+	read := func(t *testing.T, name string) string {
+		t.Helper()
 		b, err := os.ReadFile(filepath.Join(dir, name))
 		if err != nil {
 			t.Fatal(err)
@@ -79,7 +82,7 @@ func renderedContract(t *testing.T, contract string) {
 	var file struct {
 		Cases []renderedCase `yaml:"cases"`
 	}
-	dec := yaml.NewDecoder(strings.NewReader(read("cases.yaml")))
+	dec := yaml.NewDecoder(strings.NewReader(read(t, "cases.yaml")))
 	dec.KnownFields(true)
 	if err := dec.Decode(&file); err != nil {
 		t.Fatal(err)
@@ -94,7 +97,7 @@ func renderedContract(t *testing.T, contract string) {
 		expected[c.Name+".yaml"] = true
 		t.Run(c.Name, func(t *testing.T) {
 			in := Input{Mode: ModeMetal, Name: c.MachineName, Contract: contract,
-				Base: source(t, fillPlaceholders(t, read(c.Base), material), ingest.Declarations{}, nil)}
+				Base: source(t, fillPlaceholders(t, read(t, c.Base), material), ingest.Declarations{}, nil)}
 			filled := maps.Clone(material)
 			for _, f := range c.Fragments {
 				values := map[string]provider.Value{}
@@ -111,7 +114,7 @@ func renderedContract(t *testing.T, contract string) {
 					values[name] = value(t, ref.Kind, c.Values[name])
 					filled[name] = c.Values[name]
 				}
-				in.Fragments = append(in.Fragments, source(t, read(f.File), f.Declarations, values))
+				in.Fragments = append(in.Fragments, source(t, read(t, f.File), f.Declarations, values))
 			}
 			got := string(compiled(t, in).m.bytes())
 
@@ -204,26 +207,105 @@ func maskValues(t *testing.T, out string, values map[string]string) string {
 	for _, name := range names {
 		out = maskValue(out, name, values[name])
 	}
-	const piece = 16
+	if found := survivor(out, values); found != "" {
+		t.Fatal(found)
+	}
+	return out
+}
+
+// survivor says where the masked output still holds a value, by line and name only, so that
+// nothing prints the value; "" where it holds none.
+func survivor(out string, values map[string]string) string {
 	for n, line := range strings.Split(out, "\n") {
 		if strings.Contains(line, "-----BEGIN") {
-			t.Fatalf("line %d of the output holds a PEM block no placeholder covers; not printed", n+1)
+			return fmt.Sprintf("line %d of the output holds a PEM block no placeholder covers; not printed", n+1)
 		}
-		for name, v := range values {
-			for _, part := range strings.Split(v, "\n") {
-				if part == "" {
-					continue
-				}
-				size := min(piece, len(part))
-				for i := 0; i+size <= len(part); i++ {
-					if strings.Contains(line, part[i:i+size]) {
-						t.Fatalf("line %d of the output holds part of <%s> in a changed form; not printed", n+1, name)
-					}
+		if name := heldValue(line, values); name != "" {
+			return fmt.Sprintf("line %d of the output holds part of <%s> in a changed form; not printed", n+1, name)
+		}
+	}
+	// An escape keeps a value out of every line's bytes, so the keys and values are read as well.
+	dec := yaml.NewDecoder(strings.NewReader(out))
+	for {
+		var doc yaml.Node
+		err := dec.Decode(&doc)
+		if errors.Is(err, io.EOF) {
+			return ""
+		}
+		if err != nil {
+			return "the output does not read as YAML, so it cannot be checked; not printed"
+		}
+		if line, name := heldScalar(&doc, values); name != "" {
+			return fmt.Sprintf("line %d of the output holds part of <%s> in a changed form; not printed", line, name)
+		}
+	}
+}
+
+// heldScalar is the line of the first key or value under n that holds part of a value, and the
+// value's name; "" where none does.
+func heldScalar(n *yaml.Node, values map[string]string) (int, string) {
+	if n.Kind == yaml.ScalarNode {
+		return n.Line, heldValue(n.Value, values)
+	}
+	for _, c := range n.Content {
+		if line, name := heldScalar(c, values); name != "" {
+			return line, name
+		}
+	}
+	return 0, ""
+}
+
+// heldValue names a value of which text holds a 16-character piece, or the whole of a shorter
+// line of it; "" where there is none.
+func heldValue(text string, values map[string]string) string {
+	const piece = 16
+	for name, v := range values {
+		for _, part := range strings.Split(v, "\n") {
+			if part == "" {
+				continue
+			}
+			size := min(piece, len(part))
+			for i := 0; i+size <= len(part); i++ {
+				if strings.Contains(text, part[i:i+size]) {
+					return name
 				}
 			}
 		}
 	}
-	return out
+	return ""
+}
+
+// A value an escape breaks up is in no line's bytes, and a reader of the file still gets it: it is
+// found in the keys and values as YAML reads them.
+func TestSurvivor(t *testing.T) {
+	const value = "synthetic-value-0123456789-abcdefghijklmnop"
+	var escaped strings.Builder
+	for i := range len(value) {
+		if i%12 == 0 {
+			fmt.Fprintf(&escaped, `\x%02x`, value[i])
+			continue
+		}
+		escaped.WriteByte(value[i])
+	}
+	values := map[string]string{"v": value}
+	for name, c := range map[string]struct {
+		out  string
+		line int // 0 where nothing survives
+	}{
+		"masked":                              {"k: <v>\nj: |\n  <v>\n", 0},
+		"a value written with escapes":        {"a: 1\nk: \"" + escaped.String() + "\"\n", 2},
+		"a key written with escapes":          {"\"" + escaped.String() + "\": 1\n", 1},
+		"a sequence item in a later document": {"a: 1\n---\n- \"" + escaped.String() + "\"\n", 3},
+	} {
+		got := survivor(c.out, values)
+		want := ""
+		if c.line > 0 {
+			want = fmt.Sprintf("line %d of the output holds part of <v> in a changed form; not printed", c.line)
+		}
+		if got != want {
+			t.Errorf("%s: %q, want %q", name, got, want)
+		}
+	}
 }
 
 // maskValue puts one filled value back as <name>. A multi-line value is the content of a block
@@ -277,19 +359,20 @@ func sameRendered(t *testing.T, want, got string, values map[string]string) bool
 	return got == fillPlaceholders(t, want, values)
 }
 
-// difference says how two outputs that sameRendered denied differ: the changed lines of the masked
-// texts, or, where those agree, only the line at which the bytes part.
+// difference says how two outputs that sameRendered denied differ: the line at which the bytes
+// first part, and the changed lines of the masked texts, which may not show that one.
 func difference(t *testing.T, want, got string, values map[string]string) string {
 	t.Helper()
-	if d := lineDiff(want, maskValues(t, got, values)); d != "" {
-		return d
+	d := lineDiff(want, maskValues(t, got, values))
+	if d == "" {
+		d = "  only in how a filled value is written\n"
 	}
 	a, b := strings.Split(fillPlaceholders(t, want, values), "\n"), strings.Split(got, "\n")
 	n := 0
 	for n < min(len(a), len(b)) && a[n] == b[n] {
 		n++
 	}
-	return fmt.Sprintf("  differs only in how a filled value is written, at rendered line %d\n", n+1)
+	return fmt.Sprintf("  the bytes first differ at rendered line %d\n%s", n+1, d)
 }
 
 // The compared bytes are the output's own: what a mask would take for the same is not the same.
@@ -311,8 +394,13 @@ func TestSameRendered(t *testing.T) {
 	}
 	// Masked texts that agree give no changed line, and the failure still prints no value.
 	got := difference(t, want, "k: |\n  one\n  two\nt: <app/token> synthetic\n", values)
-	if got != "  differs only in how a filled value is written, at rendered line 4\n" {
+	if got != "  the bytes first differ at rendered line 4\n  only in how a filled value is written\n" {
 		t.Errorf("a difference the mask removes is described as %q", got)
+	}
+	// Beside a line the masked texts do show, the earlier one they do not is still named.
+	got = difference(t, want+"u: 1\n", "k: |\n  one\n  two\nt: <app/token> synthetic\nu: 2\n", values)
+	if got != "  the bytes first differ at rendered line 4\n  expected    4: u: 1\n  rendered    4: u: 2\n" {
+		t.Errorf("a difference the mask removes beside one it shows is described as %q", got)
 	}
 }
 
