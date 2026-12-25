@@ -1,0 +1,11 @@
+apiVersion: v1alpha1
+kind: ContainerConfig
+name: args-only
+args:
+  - /bin/first
+---
+apiVersion: v1alpha1
+kind: ContainerConfig
+name: entrypoint-only
+entrypoint:
+  - /bin/first

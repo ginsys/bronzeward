@@ -1,0 +1,11 @@
+apiVersion: v1alpha1
+kind: ContainerConfig
+name: args-only
+image: docker.io/library/nginx:1.27
+args: []
+---
+apiVersion: v1alpha1
+kind: ContainerConfig
+name: entrypoint-only
+image: docker.io/library/nginx:1.27
+entrypoint: []
