@@ -27,6 +27,10 @@ renders nothing and says so.
 
 ## Before you start
 
+The cluster runs **Kubernetes 1.30 or later**. Both containers of the pod wait 10 seconds before they stop,
+with a [sleep hook](https://kubernetes.io/docs/concepts/containers/container-lifecycle-hooks/) that is on by
+default [from 1.30](https://kubernetes.io/docs/reference/command-line-tools-reference/feature-gates/).
+
 1. A namespace, here `bronzeward`. **The namespace is the trust boundary:** whoever can create pods or read
    Secrets in it can reach what Bronzeward can reach, and whoever writes the parameters administers it.
 2. Flux's source-controller and kustomize-controller, from Flux 2.8 or later (an older source-controller

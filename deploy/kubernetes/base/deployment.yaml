@@ -97,6 +97,11 @@ spec:
             httpGet: {path: /livez, port: health}
           readinessProbe:
             httpGet: {path: /readyz, port: health}
+          # A gateway may still send to a deleted pod for a moment: stop only after that. The same on
+          # the web server. It counts inside terminationGracePeriodSeconds.
+          lifecycle:
+            preStop:
+              sleep: {seconds: 10}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -123,6 +128,9 @@ spec:
           # Through to the server, so a broken pass-through takes the pod out of the Service.
           readinessProbe:
             httpGet: {path: /livez, port: https, scheme: HTTPS}
+          lifecycle:
+            preStop:
+              sleep: {seconds: 10}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
