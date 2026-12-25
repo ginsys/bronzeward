@@ -1,10 +1,13 @@
 package compile
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
 	"testing"
+
+	"go.yaml.in/yaml/v3"
 
 	"github.com/ginsys/bronzeward/internal/ingest"
 	"github.com/ginsys/bronzeward/internal/provider"
@@ -46,7 +49,7 @@ func composedWith(t *testing.T, fragment string) Input {
 // table itself, so a value it accepts stands for one.
 func TestCompileRefusesAValueNewerThanTheContract(t *testing.T) {
 	narrowValues(t, testContract, func(m map[string]ValueTable) {
-		m[testContract] = ValueTable{Refused: map[string]map[string]map[string]string{"UserVolumeConfig": {"volumeType": {"directory": "v1.15"}}}}
+		m[testContract] = ValueTable{"UserVolumeConfig": {"volumeType": {"directory": "v1.15"}}}
 	})
 	const directory = "apiVersion: v1alpha1\nkind: UserVolumeConfig\nname: cache\nvolumeType: directory\n"
 	in := composedWith(t, directory)
@@ -68,10 +71,10 @@ func TestCompileRefusesAValueNewerThanTheContract(t *testing.T) {
 	}
 }
 
-// The committed table finds its two values where the contract's decode data has them.
+// The table finds its two values where the contract's decode data has them.
 func TestValueTableFindsItsValues(t *testing.T) {
 	const stream = tmpfsVolume + "---\napiVersion: v1alpha1\nkind: ExternalVolumeConfig\nname: share\nfilesystemType: nfs\n"
-	places, err := undecodable(DecodeData[testContract], ValueTables[testContract].Refused, []byte(stream))
+	places, err := undecodable(DecodeData[testContract], ValueTables[testContract], []byte(stream))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +104,7 @@ func TestCompileRefusesANewerLibraryWithNoValueTable(t *testing.T) {
 func TestCompileMatchesAValueUnderAMapKey(t *testing.T) {
 	newerLibrary(t, "v1.15.0")
 	narrowValues(t, testContract, func(m map[string]ValueTable) {
-		m[testContract] = ValueTable{Refused: map[string]map[string]map[string]string{"SysctlConfig": {"params/*": {"1": "v1.15"}}}}
+		m[testContract] = ValueTable{"SysctlConfig": {"params/*": {"1": "v1.15"}}}
 	})
 	e := refusal(t, composedWith(t, sysctlDoc), RuleValue)
 	if len(e.Paths) != 1 || !strings.HasSuffix(e.Paths[0], "/params/net.ipv4.ip_forward") {
@@ -113,7 +116,7 @@ func TestCompileMatchesAValueUnderAMapKey(t *testing.T) {
 func TestCompileRefusesAnEmptyValueOfTheTable(t *testing.T) {
 	newerLibrary(t, "v1.15.0")
 	narrowValues(t, testContract, func(m map[string]ValueTable) {
-		m[testContract] = ValueTable{Refused: map[string]map[string]map[string]string{"SysctlConfig": {"params/*": {"": "v1.15"}}}}
+		m[testContract] = ValueTable{"SysctlConfig": {"params/*": {"": "v1.15"}}}
 	})
 	refusal(t, composedWith(t, strings.Replace(sysctlDoc, `"1"`, `""`, 1)), RuleValue)
 }
@@ -138,16 +141,68 @@ func TestValueRefusalRedactsValues(t *testing.T) {
 	}
 }
 
-// The committed tables hold the two values measured for v1.14 under the v1.15 library (report 6.2).
-func TestValueTableOfV114(t *testing.T) {
-	got := ValueTables["v1.14"]
-	want := map[string]map[string]map[string]string{
-		"ExternalVolumeConfig": {"filesystemType": {"nfs": "v1.15"}},
-		"UserVolumeConfig":     {"volumeType": {"tmpfs": "v1.15"}},
+// entryFaults says what is wrong with a table over the decode data of its contract.
+func entryFaults(documents Documents, table ValueTable) []string {
+	var faults []string
+	for kind, paths := range table {
+		for path, values := range paths {
+			s := documents[kind][""]
+			if s == nil {
+				s = documents[kind]["v1alpha1"]
+			}
+			for _, part := range strings.Split(path, "/") {
+				switch {
+				case s == nil:
+				case s.Kind == ShapeStruct:
+					s = s.Fields[part]
+				case (s.Kind == ShapeMap || s.Kind == ShapeList) && part == "*":
+					s = s.Elem
+				default:
+					s = nil
+				}
+			}
+			if s == nil || s.Kind != ShapeScalar {
+				faults = append(faults, kind+" "+path+": the walk reaches no scalar there")
+				continue
+			}
+			for value := range values {
+				var read any
+				if err := yaml.Unmarshal([]byte(value), &read); err != nil || read != any(value) {
+					faults = append(faults, fmt.Sprintf("%s %s: YAML does not read %q as that string", kind, path, value))
+				}
+			}
+		}
 	}
-	if !maps.EqualFunc(got.Refused, want, func(a, b map[string]map[string]string) bool {
-		return maps.EqualFunc(a, b, maps.Equal[map[string]string, map[string]string])
-	}) {
-		t.Errorf("refused %v, want %v", got.Refused, want)
+	return faults
+}
+
+// Every entry of the table is one the walk can refuse, and one no resolved number, boolean or null
+// can spell, so the refusal that names it quotes nothing resolved.
+func TestValueTableEntries(t *testing.T) {
+	for c, table := range ValueTables {
+		for _, fault := range entryFaults(DecodeData[c], table) {
+			t.Errorf("%s: %s", c, fault)
+		}
+	}
+	document := Documents{"Thing": {"v1alpha1": {Kind: ShapeStruct, Fields: map[string]*Shape{
+		"one": {Kind: ShapeScalar}, "any": {Kind: ShapeAny},
+		"rows": {Kind: ShapeList, Elem: &Shape{Kind: ShapeScalar}},
+	}}}}
+	good := ValueTable{"Thing": {"one": {"nfs": "v1.15"}, "rows/*": {"tmpfs": "v1.15"}}}
+	if faults := entryFaults(document, good); len(faults) != 0 {
+		t.Errorf("control: %q", faults)
+	}
+	for _, path := range []string{"any", "rows", "gone", "one/deeper"} {
+		if len(entryFaults(document, ValueTable{"Thing": {path: {"nfs": "v1.15"}}})) != 1 {
+			t.Errorf("%s is not a scalar the walk reaches, and was accepted", path)
+		}
+	}
+	if len(entryFaults(document, ValueTable{"Other": {"one": {"nfs": "v1.15"}}})) != 1 {
+		t.Error("a kind with no decode data was accepted")
+	}
+	for _, value := range []string{"1", "1.5", "0x10", "true", "False", "null", "~", "", "[a]"} {
+		if len(entryFaults(document, ValueTable{"Thing": {"one": {value: "v1.15"}}})) != 1 {
+			t.Errorf("the value %q is not a plain string to YAML, and was accepted", value)
+		}
 	}
 }
