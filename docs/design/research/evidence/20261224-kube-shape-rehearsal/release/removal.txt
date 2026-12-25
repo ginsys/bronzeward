@@ -1,0 +1,3 @@
+ocirepository.source.toolkit.fluxcd.io "bronzeward" deleted from bronzeward namespace
+kustomization.kustomize.toolkit.fluxcd.io "bronzeward-install" deleted from bronzeward namespace
+resourcesetinputprovider.fluxcd.controlplane.io "bronzeward" deleted from bronzeward namespace

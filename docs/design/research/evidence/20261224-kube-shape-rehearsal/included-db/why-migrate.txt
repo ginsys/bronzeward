@@ -1,0 +1,40 @@
+04:11:22
+== logs -c migrate --previous
+unable to retrieve container logs for containerd://7991308f27f540abf21a243bf8392995955317b22511eab133133ddf4acf5107== logs -c migrate --timestamps
+2026-12-25T03:10:57.680189413Z bronzeward migrate: database: failed to connect to `user=bronzeward database=bronzeward`: 10.105.165.66:5432 (bronzeward-db-rw.bronzeward.svc): dial error: dial tcp 10.105.165.66:5432: connect: connection refused
+{
+  "name": "prepare",
+  "restartCount": 0,
+  "state": {
+    "terminated": {
+      "containerID": "containerd://a978cf069a97999d670e85822d7f94b1f45c210082565bae625f5ececb8297f3",
+      "exitCode": 0,
+      "finishedAt": "2026-12-25T03:10:46Z",
+      "reason": "Completed",
+      "startedAt": "2026-12-25T03:10:46Z"
+    }
+  },
+  "lastState": {}
+}
+{
+  "name": "migrate",
+  "restartCount": 2,
+  "state": {
+    "terminated": {
+      "containerID": "containerd://ed6f6e7718115eb35e8f3dff472315056b4dbf9bc3867f83251c3c6a2a249a09",
+      "exitCode": 1,
+      "finishedAt": "2026-12-25T03:10:57Z",
+      "reason": "Error",
+      "startedAt": "2026-12-25T03:10:57Z"
+    }
+  },
+  "lastState": {
+    "terminated": {
+      "containerID": "containerd://7991308f27f540abf21a243bf8392995955317b22511eab133133ddf4acf5107",
+      "exitCode": 1,
+      "finishedAt": "2026-12-25T03:10:47Z",
+      "reason": "Error",
+      "startedAt": "2026-12-25T03:10:47Z"
+    }
+  }
+}

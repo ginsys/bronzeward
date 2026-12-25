@@ -1,0 +1,5 @@
+the old database's token, right after both pods were ready -> 503 (the gateway; neither server logged it)
+the old database's token, later -> 401
+granted admin, installation-wide, to subject lab-person (idn_ooxjvhnpz7f3ewr7fzrfb4pjl4)
+grt_rswazm7quk6s265zcs2vwsgdk4
+a token of the new database -> 200 {"items":[]}

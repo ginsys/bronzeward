@@ -1,0 +1,4 @@
+04:00:22 cluster=absent database-kustomization=absent app-kustomization=absent deployment:absent migrate-restarts=none
+04:00:24 cluster=absent database-kustomization=no-condition app-kustomization=False/DependencyNotReady deployment:absent migrate-restarts=none
+04:00:27 cluster=False database-kustomization=Unknown/Progressing app-kustomization=False/DependencyNotReady deployment:absent migrate-restarts=none
+04:09:25 cluster=False database-kustomization=False/HealthCheckFailed app-kustomization=False/DependencyNotReady deployment:absent migrate-restarts=none

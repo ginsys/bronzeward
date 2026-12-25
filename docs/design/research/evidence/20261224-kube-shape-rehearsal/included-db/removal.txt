@@ -1,0 +1,13 @@
+tables before: 69
+ocirepository.source.toolkit.fluxcd.io "bronzeward" deleted from bronzeward namespace
+kustomization.kustomize.toolkit.fluxcd.io "bronzeward-install" deleted from bronzeward namespace
+resourcesetinputprovider.fluxcd.controlplane.io "bronzeward" deleted from bronzeward namespace
+NAME                                       AGE     INSTANCES   READY   STATUS                     PRIMARY
+cluster.postgresql.cnpg.io/bronzeward-db   2m47s   1           1       Cluster in healthy state   bronzeward-db-1
+
+NAME                                    STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE
+persistentvolumeclaim/bronzeward-db-1   Bound    pvc-0f195cf1-75d0-47cb-aaf4-67d86b693c19   10Gi       RWO            local-path     <unset>                 2m46s
+
+NAME                  READY   STATUS    RESTARTS   AGE
+pod/bronzeward-db-1   1/1     Running   0          2m46s
+tables after: 69

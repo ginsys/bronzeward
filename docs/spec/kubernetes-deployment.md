@@ -12,8 +12,9 @@ throwaway cluster
 hand and by the Job, the static seal, and Bronzeward with locally built images and without health probes were
 run. The ResourceSet has installed an included database and OpenBao on a throwaway cluster, from locally built
 images and an unsigned artifact, for the slow initialisation test
-([record](../design/research/20261224-slow-openbao-initialisation.md)); upgrade, rollback, removal and the route
-have not run. The owner:
+([record](../design/research/20261224-slow-openbao-initialisation.md)). Upgrade, rollback, removal and the route
+ran later, with an external database and OpenBao
+([record](../design/research/20261224-kube-shape-rehearsal.md)). The owner:
 "Validate version 9 and start the build. Keep manual OpenBao unlocking as the default and static unlocking as the
 second option. Include a test where manual OpenBao initialization takes longer than the Flux timeout and confirm
 automatic recovery. Installation on kube remains a separate decision."
@@ -32,13 +33,13 @@ adds after the PoC (§7.7, §7.8). Its PoC limits (one instance, manual unsealin
 |---|---|---|
 | Sign in to OpenBao with the pod's Kubernetes identity | [ginsys/bronzeward#1596](https://github.com/ginsys/bronzeward/issues/1596) | Built |
 | Run several pods safely, with health endpoints | [ginsys/bronzeward#1597](https://github.com/ginsys/bronzeward/issues/1597) | Built; tested in CI, and two pods measured on a throwaway cluster |
-| Update without a stop | [ginsys/bronzeward#1598](https://github.com/ginsys/bronzeward/issues/1598) | Built; tested in CI; a restart of the pods, not a release change, measured on a throwaway cluster |
+| Update without a stop | [ginsys/bronzeward#1598](https://github.com/ginsys/bronzeward/issues/1598) | Built; tested in CI; a restart of the pods, and an update to a locally built release, measured on a throwaway cluster |
 
 ## 1. What you get
 
 **Not run on a real cluster.** The images and the signed artifact are published and can be read without a
-login. An install from the published artifact on a throwaway cluster is being tested
-([ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612)); nobody has run it on a real
+login. An install from the published artifact was rehearsed on throwaway clusters
+([record](../design/research/20261224-kube-shape-rehearsal.md)); nobody has run it on a real
 cluster. The licence is Apache-2.0
 ([ginsys/bronzeward#16](https://github.com/ginsys/bronzeward/issues/16)). Not every change above is complete.
 This design is ready to build from.
@@ -231,6 +232,9 @@ verify:
     - issuer: '^https://token\.actions\.githubusercontent\.com$'
       subject: '^https://github\.com/ginsys/bronzeward/\.github/workflows/release\.yml@refs/heads/main$'
 ```
+
+A `digest` in your OCIRepository's `ref` covers only what you take from it, the installer and the prerequisites: the
+ResourceSet's own OCIRepository follows the release's tag (§5.4), protected by the signature check.
 
 **Why pin an exact tag.** An upgrade migrates the database, and goes one release at a time (`upgrade.md`).
 A version range would take that step without you, and could skip a release.
@@ -878,9 +882,9 @@ are onboarded again.
 
 To go back one release, set the previous tag and remove parameters only the newer release knows. The previous
 release's `migrate` changes nothing on the newer schema ([persistence and API §11](persistence-api.md#11-migrations)
-rule 9), so no restore is needed; this has not run on a cluster
-([ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612)). Going back further means restoring
-backups. Every restore ends in the full recovery procedure of `docs/operator/recovery.md`:
+rule 9), so no restore is needed; this ran once on a throwaway cluster, from a locally built release
+([record](../design/research/20261224-kube-shape-rehearsal.md#several-pods-an-update-and-a-rollback)). Going back
+further means restoring backups. Every restore ends in the full recovery procedure of `docs/operator/recovery.md`:
 
 1. Stop and confirm; record the time. Restore matched backups (the same unseal or seal key opens the OpenBao
    backup; by hand, unseal it). Add revoked subjects to `deniedSubjects`, but not the admin who will do the

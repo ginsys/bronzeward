@@ -1,0 +1,10 @@
+configmap/bronzeward-internal-ca
+configmap/bronzeward-openbao-setup
+configmap/kube-root-ca.crt
+rolebinding.rbac.authorization.k8s.io/bronzeward-reconciler
+role.rbac.authorization.k8s.io/bronzeward-reconciler
+secret/bronzeward-ca-bundle
+secret/bronzeward-database
+secret/bronzeward-internal-tls
+serviceaccount/bronzeward-reconciler
+serviceaccount/default

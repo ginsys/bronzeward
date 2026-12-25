@@ -1,0 +1,11 @@
+== 06:44:59 bronzewardctl operation show op_kevhgnuettexruplaf6mg4rwoy
+Operation op_kevhgnuettexruplaf6mg4rwoy  apply-config  completed
+Title                                    Apply of mch_sliuvwltopkiehqohpoqh3sryy (rehearsal-b-worker-1) to change the worker's label, published 2026-12-25 05:37:27 UTC
+Now                                      The machine's Applied configuration is updated.
+Subject                                  plan pln_kekmjeyacgnhjfx43vpbt2o22y, machine mch_sliuvwltopkiehqohpoqh3sryy
+Created                                  2026-12-25 05:37:40 UTC by the controller, committing plan pln_kekmjeyacgnhjfx43vpbt2o22y (created by 405472907121131620 at https://idp.rehearsal.test:8443 (publisher))  epoch ep_yyxyfyoqwqn5uqlvkkhxxc7jdu, last event 0
+Result                                   {"observation":"obs_c6qfbork7434fzrskrreuq3q44","appliedRelease":"rel_45p74ecng5gs3woqhdvvsfhacu"}
+Error                                    none
+Attempt 1                                att_2uighwfjqb4rnze2wqi2wrmqam at 2026-12-25 05:37:40 UTC  controller bronzeward/1/2IA3LIEVSPDQLEU5FWVL66GW2O, generation 1, route 10.73.0.130:50000, classification none
+Completed: applied rel_45p74ecng5gs3woqhdvvsfhacu, confirmed by observation obs_c6qfbork7434fzrskrreuq3q44.
+Next  None needed.

@@ -1,0 +1,2 @@
+first cluster Ready 06:10:23; first database Kustomization Ready 06:10:27
+06:11:12 cluster=True database-kustomization=True/ReconciliationSucceeded app-kustomization=True/ReconciliationSucceeded deployment:available=True migrate-restarts=0

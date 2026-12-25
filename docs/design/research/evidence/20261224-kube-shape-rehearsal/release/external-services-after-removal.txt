@@ -1,0 +1,10 @@
+https://bronzeward.rehearsal.test/ -> 404
+NAME        READY   STATUS    RESTARTS   AGE   IP             NODE                 NOMINATED NODE   READINESS GATES
+openbao-0   1/1     Running   0          18m   10.244.0.50    rehearsal-worker-1   <none>           <none>
+openbao-1   1/1     Running   0          17m   10.244.0.208   rehearsal-worker-1   <none>           <none>
+openbao-2   1/1     Running   0          17m   10.244.0.216   rehearsal-worker-1   <none>           <none>
+NAME                            AGE   INSTANCES   READY   STATUS                     PRIMARY
+cluster.postgresql.cnpg.io/pg   18m   1           1       Cluster in healthy state   pg-1
+
+NAME       READY   STATUS    RESTARTS   AGE
+pod/pg-1   1/1     Running   0          18m

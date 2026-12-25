@@ -1,0 +1,67 @@
+== 06:45:01 bronzewardctl machine timeline mch_sliuvwltopkiehqohpoqh3sryy --all
+REVISION  AT                       KIND                  ENTRY
+1         2026-12-25 05:35:56 UTC  endpoint-change       {"new":"10.73.0.130:50000","previous":"10.73.0.121:50000","principal":"405472907121131620 at https://idp.rehearsal.test:8443","role":"warden"}
+2         2026-12-25 05:36:02 UTC  observation-started   {"controller":"bronzeward/1/2IA3LIEVSPDQLEU5FWVL66GW2O","endpoint":"10.73.0.130:50000","operation":"op_6y35s7dvlt6l5lqgestr37yemq","plan":null,"publicationGeneration":1,"purpose":"publication"}
+3         2026-12-25 05:36:02 UTC  observation           {"basis":2,"observation":"obs_gfny7ywrzgzzvzpqdvmtfggsbm","purpose":"publication"}
+4         2026-12-25 05:36:06 UTC  plan                  plan pln_bdnjztg3ftfy7zih6oaci7lrjm, operation adopt, release rel_bx353m356bqfid2q525o2fi7dm, by 405472907121131620 at https://idp.rehearsal.test:8443 (publisher)
+5         2026-12-25 05:36:15 UTC  approval              approval apr_3mfxirbgojdxdn6wezjpujh4de, plan pln_bdnjztg3ftfy7zih6oaci7lrjm, by 405472907121131620 at https://idp.rehearsal.test:8443 (warden), self-approval: created-plan, published, authored-change
+6         2026-12-25 05:36:15 UTC  observation-started   {"controller":"bronzeward/1/2IA3LIEVSPDQLEU5FWVL66GW2O","endpoint":"10.73.0.130:50000","operation":null,"plan":"pln_bdnjztg3ftfy7zih6oaci7lrjm","purpose":"evidence"}
+7         2026-12-25 05:36:15 UTC  observation           {"basis":6,"observation":"obs_ofqjpb3aleli3ijttk6jduznui","purpose":"evidence"}
+8         2026-12-25 05:36:15 UTC  adoption              operation op_mklbujrtvvhtjqbe23xdys7a5y, plan pln_bdnjztg3ftfy7zih6oaci7lrjm, approval apr_3mfxirbgojdxdn6wezjpujh4de, observation obs_ofqjpb3aleli3ijttk6jduznui, controller bronzeward/1/2IA3LIEVSPDQLEU5FWVL66GW2O
+9         2026-12-25 05:36:15 UTC  applied-change        operation op_mklbujrtvvhtjqbe23xdys7a5y, to rel_bx353m356bqfid2q525o2fi7dm, source adoption
+10        2026-12-25 05:36:19 UTC  observation-started   {"controller":"bronzeward/1/2IA3LIEVSPDQLEU5FWVL66GW2O","endpoint":"10.73.0.130:50000","operation":null,"plan":null,"purpose":"drift"}
+11        2026-12-25 05:36:19 UTC  observation           {"basis":10,"observation":"obs_k2udzmod6mw3sdcc2ubuafdjgy","purpose":"drift"}
+12        2026-12-25 05:36:42 UTC  observation-started   {"controller":"bronzeward/1/2IA3LIEVSPDQLEU5FWVL66GW2O","endpoint":"10.73.0.130:50000","operation":"op_itywsjsxp5yrsri3qehg742vfq","plan":null,"publicationGeneration":1,"purpose":"publication"}
+13        2026-12-25 05:36:42 UTC  observation           {"basis":12,"observation":"obs_jje5st3iezqfbjafhmbhb5t3w4","purpose":"publication"}
+14        2026-12-25 05:36:47 UTC  plan                  plan pln_ytnalxpjimgljrscvwftvjied4, operation apply-config, release rel_yh6vqtrtoex6umg5jm2pr422uq, by 405472907121131620 at https://idp.rehearsal.test:8443 (publisher)
+15        2026-12-25 05:37:03 UTC  approval              approval apr_r2soeflyrlmivpgdpho7itxhum, plan pln_ytnalxpjimgljrscvwftvjied4, by 405472907121131620 at https://idp.rehearsal.test:8443 (warden), self-approval: created-plan, published, authored-change, authored-reused
+16        2026-12-25 05:37:05 UTC  apply-start           approval apr_r2soeflyrlmivpgdpho7itxhum, plan pln_ytnalxpjimgljrscvwftvjied4, by 405472907121131620 at https://idp.rehearsal.test:8443 (warden)
+17        2026-12-25 05:37:05 UTC  use-time-check        result passed, plan pln_ytnalxpjimgljrscvwftvjied4, controller bronzeward/1/2IA3LIEVSPDQLEU5FWVL66GW2O
+18        2026-12-25 05:37:05 UTC  observation-started   {"controller":"bronzeward/1/2IA3LIEVSPDQLEU5FWVL66GW2O","endpoint":"10.73.0.130:50000","operation":null,"plan":"pln_ytnalxpjimgljrscvwftvjied4","purpose":"evidence"}
+19        2026-12-25 05:37:05 UTC  observation           {"basis":18,"observation":"obs_hyggzqgtwrrhdp7azgupg36m5e","purpose":"evidence"}
+20        2026-12-25 05:37:05 UTC  commitment            operation op_r2jhdnwgjvxwlvuwaehorrkl3a, plan pln_ytnalxpjimgljrscvwftvjied4, approval apr_r2soeflyrlmivpgdpho7itxhum, observation obs_hyggzqgtwrrhdp7azgupg36m5e, controller bronzeward/1/2IA3LIEVSPDQLEU5FWVL66GW2O, generation 1
+21        2026-12-25 05:37:05 UTC  attempt               operation op_r2jhdnwgjvxwlvuwaehorrkl3a, attempt 1, route 10.73.0.130:50000, transport deadline 2026-12-25T05:39:05.487121+00:00, controller bronzeward/1/2IA3LIEVSPDQLEU5FWVL66GW2O, generation 1
+22        2026-12-25 05:37:05 UTC  response              operation op_r2jhdnwgjvxwlvuwaehorrkl3a, attempt 1, class accepted, code 0
+23        2026-12-25 05:37:05 UTC  accounting            operation op_r2jhdnwgjvxwlvuwaehorrkl3a, attempt att_rmpfraoj3fygwpjm3facnnjhsu, basis response, class accepted
+24        2026-12-25 05:37:05 UTC  operation-state       operation op_r2jhdnwgjvxwlvuwaehorrkl3a, from sending, to verifying, cause the node accepted the configuration, decided by bronzeward/1/2IA3LIEVSPDQLEU5FWVL66GW2O
+25        2026-12-25 05:37:05 UTC  observation-started   {"controller":"bronzeward/1/2IA3LIEVSPDQLEU5FWVL66GW2O","endpoint":"10.73.0.130:50000","operation":"op_r2jhdnwgjvxwlvuwaehorrkl3a","plan":"pln_ytnalxpjimgljrscvwftvjied4","purpose":"completion"}
+26        2026-12-25 05:37:05 UTC  observation           {"basis":25,"observation":"obs_wiwaclirv5yh3ugei54y42mtpq","purpose":"completion"}
+27        2026-12-25 05:37:05 UTC  classification        operation op_r2jhdnwgjvxwlvuwaehorrkl3a, outcome completed, observation obs_wiwaclirv5yh3ugei54y42mtpq, controller bronzeward/1/2IA3LIEVSPDQLEU5FWVL66GW2O, generation 1
+28        2026-12-25 05:37:05 UTC  operation-state       operation op_r2jhdnwgjvxwlvuwaehorrkl3a, from verifying, to completed, cause the observation establishes the bound postconditions, decided by bronzeward/1/2IA3LIEVSPDQLEU5FWVL66GW2O
+29        2026-12-25 05:37:05 UTC  applied-change        operation op_r2jhdnwgjvxwlvuwaehorrkl3a, from rel_bx353m356bqfid2q525o2fi7dm, to rel_yh6vqtrtoex6umg5jm2pr422uq, source operation
+30        2026-12-25 05:37:19 UTC  observation-started   {"controller":"bronzeward/1/2IA3LIEVSPDQLEU5FWVL66GW2O","endpoint":"10.73.0.130:50000","operation":null,"plan":null,"purpose":"drift"}
+31        2026-12-25 05:37:19 UTC  observation           {"basis":30,"observation":"obs_y4s25y5b2p4fmj4vuel6pspr3e","purpose":"drift"}
+32        2026-12-25 05:37:27 UTC  observation-started   {"controller":"bronzeward/1/2IA3LIEVSPDQLEU5FWVL66GW2O","endpoint":"10.73.0.130:50000","operation":"op_pfxcr7pnrjupm6zskywu2unwuu","plan":null,"publicationGeneration":1,"purpose":"publication"}
+33        2026-12-25 05:37:27 UTC  observation           {"basis":32,"observation":"obs_ugaf3xj7lbrraqfbvkasdjmlhy","purpose":"publication"}
+34        2026-12-25 05:37:31 UTC  plan                  plan pln_kekmjeyacgnhjfx43vpbt2o22y, operation apply-config, release rel_45p74ecng5gs3woqhdvvsfhacu, by 405472907121131620 at https://idp.rehearsal.test:8443 (publisher)
+35        2026-12-25 05:37:37 UTC  approval              approval apr_757cv3jlgfgbrlgi4df2jxlboe, plan pln_kekmjeyacgnhjfx43vpbt2o22y, by 405472907121131620 at https://idp.rehearsal.test:8443 (warden), self-approval: created-plan, published, authored-change, authored-reused
+36        2026-12-25 05:37:40 UTC  apply-start           approval apr_757cv3jlgfgbrlgi4df2jxlboe, plan pln_kekmjeyacgnhjfx43vpbt2o22y, by 405472907121131620 at https://idp.rehearsal.test:8443 (warden)
+37        2026-12-25 05:37:40 UTC  use-time-check        result passed, plan pln_kekmjeyacgnhjfx43vpbt2o22y, controller bronzeward/1/2IA3LIEVSPDQLEU5FWVL66GW2O
+38        2026-12-25 05:37:40 UTC  observation-started   {"controller":"bronzeward/1/2IA3LIEVSPDQLEU5FWVL66GW2O","endpoint":"10.73.0.130:50000","operation":null,"plan":"pln_kekmjeyacgnhjfx43vpbt2o22y","purpose":"evidence"}
+39        2026-12-25 05:37:40 UTC  observation           {"basis":38,"observation":"obs_hmseu6d57wq77rsdq4imojw46q","purpose":"evidence"}
+40        2026-12-25 05:37:40 UTC  commitment            operation op_kevhgnuettexruplaf6mg4rwoy, plan pln_kekmjeyacgnhjfx43vpbt2o22y, approval apr_757cv3jlgfgbrlgi4df2jxlboe, observation obs_hmseu6d57wq77rsdq4imojw46q, controller bronzeward/1/2IA3LIEVSPDQLEU5FWVL66GW2O, generation 1
+41        2026-12-25 05:37:40 UTC  attempt               operation op_kevhgnuettexruplaf6mg4rwoy, attempt 1, route 10.73.0.130:50000, transport deadline 2026-12-25T05:39:40.296615+00:00, controller bronzeward/1/2IA3LIEVSPDQLEU5FWVL66GW2O, generation 1
+42        2026-12-25 05:38:35 UTC  ownership-transition  operation op_kevhgnuettexruplaf6mg4rwoy, from bronzeward/1/2IA3LIEVSPDQLEU5FWVL66GW2O, to bronzeward/1/L6ZLUVV2UJR2MLYN6XI4CTZK3Q, generation 2, reason owner-lapsed
+43        2026-12-25 05:38:35 UTC  operation-state       operation op_kevhgnuettexruplaf6mg4rwoy, from sending, to unresolved, cause takeover
+44        2026-12-25 05:39:40 UTC  observation-started   {"controller":"bronzeward/1/L6ZLUVV2UJR2MLYN6XI4CTZK3Q","endpoint":"10.73.0.130:50000","operation":"op_kevhgnuettexruplaf6mg4rwoy","plan":"pln_kekmjeyacgnhjfx43vpbt2o22y","purpose":"recovery"}
+45        2026-12-25 05:39:40 UTC  observation           {"basis":44,"observation":"obs_lr5uettmdrljmynhkpxgpvbkae","purpose":"recovery"}
+46        2026-12-25 05:40:15 UTC  observation-started   {"controller":"bronzeward/1/L6ZLUVV2UJR2MLYN6XI4CTZK3Q","endpoint":"10.73.0.130:50000","operation":"op_kevhgnuettexruplaf6mg4rwoy","plan":"pln_kekmjeyacgnhjfx43vpbt2o22y","purpose":"recovery"}
+47        2026-12-25 05:40:15 UTC  observation           {"basis":46,"observation":"obs_xrkmozwdgneyzbu4xha2t2u5sa","purpose":"recovery"}
+48        2026-12-25 05:40:50 UTC  observation-started   {"controller":"bronzeward/1/L6ZLUVV2UJR2MLYN6XI4CTZK3Q","endpoint":"10.73.0.130:50000","operation":"op_kevhgnuettexruplaf6mg4rwoy","plan":"pln_kekmjeyacgnhjfx43vpbt2o22y","purpose":"recovery"}
+49        2026-12-25 05:40:50 UTC  observation           {"basis":48,"observation":"obs_kkrh5hw5dznncftaawxe6lu3fe","purpose":"recovery"}
+50        2026-12-25 05:40:53 UTC  accounting            operation op_kevhgnuettexruplaf6mg4rwoy, attempt att_2uighwfjqb4rnze2wqi2wrmqam, basis decision, decided by 405472907121131620 at https://idp.rehearsal.test:8443, role admin
+51        2026-12-25 05:40:55 UTC  observation-started   {"controller":"bronzeward/1/L6ZLUVV2UJR2MLYN6XI4CTZK3Q","endpoint":"10.73.0.130:50000","operation":"op_kevhgnuettexruplaf6mg4rwoy","plan":"pln_kekmjeyacgnhjfx43vpbt2o22y","purpose":"completion"}
+52        2026-12-25 05:40:55 UTC  observation           {"basis":51,"observation":"obs_c6qfbork7434fzrskrreuq3q44","purpose":"completion"}
+53        2026-12-25 05:40:55 UTC  classification        operation op_kevhgnuettexruplaf6mg4rwoy, outcome completed, observation obs_c6qfbork7434fzrskrreuq3q44, controller bronzeward/1/L6ZLUVV2UJR2MLYN6XI4CTZK3Q, generation 2
+54        2026-12-25 05:40:55 UTC  operation-state       operation op_kevhgnuettexruplaf6mg4rwoy, from unresolved, to completed, cause the observation establishes the bound postconditions, decided by bronzeward/1/L6ZLUVV2UJR2MLYN6XI4CTZK3Q
+55        2026-12-25 05:40:55 UTC  applied-change        operation op_kevhgnuettexruplaf6mg4rwoy, from rel_yh6vqtrtoex6umg5jm2pr422uq, to rel_45p74ecng5gs3woqhdvvsfhacu, source operation
+56        2026-12-25 05:40:58 UTC  observation-started   {"controller":"bronzeward/1/R4TC7ZZVPBJ4Q3TKEEN5B6F3KE","endpoint":"10.73.0.130:50000","operation":null,"plan":null,"purpose":"drift"}
+57        2026-12-25 05:40:58 UTC  observation           {"basis":56,"observation":"obs_wy4dcmg3vwaik5kpik475avkxe","purpose":"drift"}
+58        2026-12-25 05:41:58 UTC  observation-started   {"controller":"bronzeward/1/R4TC7ZZVPBJ4Q3TKEEN5B6F3KE","endpoint":"10.73.0.130:50000","operation":null,"plan":null,"purpose":"drift"}
+59        2026-12-25 05:41:58 UTC  observation           {"basis":58,"observation":"obs_hwmtltpd4pjnu3g4vktsfqn26i","purpose":"drift"}
+60        2026-12-25 05:42:58 UTC  observation-started   {"controller":"bronzeward/1/R4TC7ZZVPBJ4Q3TKEEN5B6F3KE","endpoint":"10.73.0.130:50000","operation":null,"plan":null,"purpose":"drift"}
+61        2026-12-25 05:42:58 UTC  observation           {"basis":60,"observation":"obs_otxn5dvwxho43bjilzjn2rvni4","purpose":"drift"}
+62        2026-12-25 05:43:58 UTC  observation-started   {"controller":"bronzeward/1/R4TC7ZZVPBJ4Q3TKEEN5B6F3KE","endpoint":"10.73.0.130:50000","operation":null,"plan":null,"purpose":"drift"}
+63        2026-12-25 05:43:58 UTC  observation           {"basis":62,"observation":"obs_t5o6vtgfkzwcxezhue3zyvticq","purpose":"drift"}
+64        2026-12-25 05:44:58 UTC  observation-started   {"controller":"bronzeward/1/R4TC7ZZVPBJ4Q3TKEEN5B6F3KE","endpoint":"10.73.0.130:50000","operation":null,"plan":null,"purpose":"drift"}
+65        2026-12-25 05:44:58 UTC  observation           {"basis":64,"observation":"obs_g33r4zvypzjlyvrwklisbma4na","purpose":"drift"}

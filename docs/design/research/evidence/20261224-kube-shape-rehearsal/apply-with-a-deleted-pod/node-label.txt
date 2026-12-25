@@ -1,0 +1,2 @@
+NAME              STATUS   ROLES    AGE   VERSION   REHEARSAL
+rehearsal-b-worker-1   Ready    <none>   12m   v1.36.2   1612-second

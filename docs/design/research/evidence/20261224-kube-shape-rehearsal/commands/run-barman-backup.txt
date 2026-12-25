@@ -1,0 +1,2 @@
+NAME                        AGE   CLUSTER   METHOD   PHASE       ERROR
+bronzeward-20261225050754   5s    pg        plugin   completed

@@ -1,0 +1,9 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata: {name: bronzeward, namespace: db}
+spec:
+  schedule: "0 0 3 * * *"
+  immediate: true
+  cluster: {name: pg}
+  method: plugin
+  pluginConfiguration: {name: barman-cloud.cloudnative-pg.io}
