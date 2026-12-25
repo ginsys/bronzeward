@@ -685,7 +685,7 @@ describe("the read-only lists and items", () => {
     expect(await fixtureSignIn("h-viewer", {}, { upstream: at })).toMatch(SERVER);
     await nav("Fragments and profiles");
     await loaded();
-    expect(await texts('main [data-testid="status"]')).toEqual(expect.arrayContaining([expect.stringMatching(/^No fragments recorded yet\. .* press New fragment at the top of this page;/), expect.stringMatching(/^No profiles recorded yet\. .* press New profile at the top of this page;/), "No assignments recorded yet."]));
+    expect(await texts('main [data-testid="status"]')).toEqual(expect.arrayContaining([expect.stringMatching(/^No fragments recorded yet\. .* press New fragment at the top of this page\./), expect.stringMatching(/^No profiles recorded yet\. .* press New profile at the top of this page\./), "No assignments recorded yet."]));
     // The dependencies moved to their own page (ginsys/bronzeward#1353).
     await nav("Dependencies");
     await loaded();

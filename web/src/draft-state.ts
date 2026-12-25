@@ -4,8 +4,9 @@
 // A fact not read gives no claim.
 
 import type { components } from "./api/v1";
+import { adoptedPending, adoptedWords } from "./adoption.ts";
 import { applyPath } from "./apply.ts";
-import { type Bar, type BarAction, type Tone, ADOPT_MEANS, adoptedPending, adoptedWords, APPLY_STEP } from "./cluster-state.ts";
+import { type Bar, type BarAction, type Tone, ADOPT_MEANS, APPLY_STEP } from "./cluster-state.ts";
 import type { Seen } from "./cluster-state.ts";
 import { publishPath } from "./draft-paths.ts";
 import { driftPath } from "./plan.tsx";
