@@ -146,6 +146,42 @@ describe("Connect a cluster (#1001)", () => {
     await storageEmptyAfterPause();
   });
 
+  // The server here is the real one, so the page's words for its 400 and 503 are held to what it answers.
+  it("ONBOARD-04: an empty file, a value that is no endpoint and a port nothing listens on are each said in words, and nothing is recorded (ginsys/bronzeward#1674)", async function () {
+    this.timeout(240_000);
+    await nodes();
+    await open();
+    const note = () => $('[data-testid="onboard-note"]');
+    const press = () => $("main form").$("button=Read cluster").click();
+    await browser.execute(() => {
+      const input = document.querySelector<HTMLInputElement>('main input[name="file"]')!;
+      const files = new DataTransfer();
+      files.items.add(new File([], "talosconfig"));
+      input.files = files.files;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    const empty = "The browser read nothing from talosconfig: it has 0 bytes. If it is a link to another file, choose that file itself.";
+    await expect($('[data-testid="onboard-endpoint"]')).toHaveText(empty);
+    await $('input[name="name"]').setValue("refused");
+    await press();
+    await expect(note()).toHaveText(`Nothing was recorded. ${empty}`);
+    // A readable file takes the place of the empty one and says nothing of it.
+    await chooseFile();
+    await expect($('[data-testid="onboard-endpoint"]')).toHaveText(expect.stringMatching(/^The page will try the cluster at /));
+    const endpoint = $('input[name="endpoint"]');
+    for (const [typed, said] of [
+      ["https://10.55.0.2", "Nothing was recorded. The endpoint you typed, https://10.55.0.2, cannot be an endpoint, so it was not tried. Give one IP address or DNS name"],
+      ["10.55.0.2,10.55.0.3", "Nothing was recorded. The server refused the endpoint you typed, 10.55.0.2,10.55.0.3. Give one IP address or DNS name"],
+      // Port 1 of loopback: nothing listens there, so the connection is refused.
+      ["127.0.0.1:1", "One possible cause is a closed network: the Bronzeward server must reach the machines on TCP port 50000"],
+    ] as const) {
+      await endpoint.setValue(typed);
+      await press();
+      await expect(note()).toHaveText(expect.stringContaining(said), { wait: 60_000 });
+    }
+    expect((await recorded("refused")).clusters).toBe(0);
+  });
+
   it("ONBOARD-03 (ginsys/bronzeward#1066): the draft page's [Adopt these machines], pressed as the one-person identity, publishes the draft and creates and approves one adopt plan per machine, the approval marked as the person's own", async function () {
     this.timeout(300_000);
     await nodes();

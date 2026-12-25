@@ -503,7 +503,7 @@ describe("a file chosen while an earlier one is still being read (Copilot thread
     let done: (t: string) => void = () => {};
     let fail: () => void = () => {};
     const text = new Promise<string>((res, rej) => { done = res; fail = () => rej(new Error("x")); });
-    return { file: { text: () => text }, done, fail };
+    return { file: { name: "config.yaml", size: 1, text: () => text }, done, fail };
   };
   const settle = async () => { for (let i = 0; i < 4; i++) await Promise.resolve(); };
   test("when the first read finishes last, the second file's text is kept", async () => {
@@ -520,6 +520,18 @@ describe("a file chosen while an earlier one is still being read (Copilot thread
     await settle();
     expect(got).toEqual(["second"]);
     expect(notes).toEqual([]);
+  });
+  test("a chosen file of 0 bytes is named, and a file with text says nothing", async () => {
+    const got: string[] = [];
+    const notes: string[] = [];
+    const choose = fileReader((t) => got.push(t), (n) => notes.push(n));
+    choose({ name: "config.yaml", size: 0, text: async () => "" });
+    await settle();
+    expect(notes).toEqual(["The browser read nothing from config.yaml: it has 0 bytes. If it is a link to another file, choose that file itself."]);
+    choose({ name: "config.yaml", size: 4, text: async () => "a: 1" });
+    await settle();
+    expect(notes).toHaveLength(1);
+    expect(got).toEqual(["", "a: 1"]);
   });
   test("a failed read of a superseded file says nothing, and a failed read of the newest does", async () => {
     const notes: string[] = [];

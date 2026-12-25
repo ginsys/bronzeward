@@ -99,6 +99,8 @@ func firstKeyDocument(flagName, file, kind, talosContext string) (string, error)
 		return "", usageError{fmt.Errorf("%s cannot be read", flagName)}
 	case len(b) > maxFirstKey:
 		return "", usageError{fmt.Errorf("%s holds more than %d KiB, which is more than a first key", flagName, maxFirstKey>>10)}
+	case len(b) == 0:
+		return "", usageError{fmt.Errorf("%s names a file of 0 bytes", flagName)}
 	}
 	if kind == "talosconfig" {
 		if b, err = discover.OneContext(b, talosContext); errors.Is(err, discover.ErrUnknownContext) {
@@ -126,7 +128,8 @@ func firstKeyRefusal(err error) error {
 	case p.Code() == "validation-failed" && rule != "":
 		return fmt.Errorf("%s: %s answered %d: the first key is refused by the rule %s. Nothing was stored", p.Where, p.Route, p.Status, client.Printable(rule))
 	case p.Code() == "talos-access-unavailable":
-		return fmt.Errorf("%s: %s answered %d: the key could not be tried at that endpoint. Nothing was stored", p.Where, p.Route, p.Status)
+		// The server does not tell a closed network from a refused key, so the network is one possible cause.
+		return fmt.Errorf("%s: %s answered %d: the key could not be tried at that endpoint. Nothing was stored. One possible cause: the Bronzeward server cannot reach that machine on its Talos port (TCP 50000 unless the endpoint names another). A refused key gives the same answer", p.Where, p.Route, p.Status)
 	}
 	return err
 }

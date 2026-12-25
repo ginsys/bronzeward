@@ -8,7 +8,7 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import type { components } from "./api/v1";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
 import { useList, useReads, Ref, Scroll, useSettled } from "./list.tsx";
-import { type Discovery, type Env, endpointNote, isAddress, type Line, pressOnboarding, type Plan, discoverCluster, type Reference, sender, stoppedSentence, undecided } from "./onboard.ts";
+import { type Discovery, type Env, endpointNote, fileRefusal, isAddress,type Line, pressOnboarding, type Plan, discoverCluster, type Reference, sender, stoppedSentence, undecided } from "./onboard.ts";
 import { RequestRef } from "./problems.tsx";
 import { Action, KEPT_PAGE, useGate, type Variant } from "./shell.tsx";
 import { inSection } from "./where.tsx";
@@ -19,8 +19,6 @@ import { CONNECT_A_CLUSTER, CONNECT_NOTE, CONNECT_STEP_ONE, CONNECT_STEP_TWO, CO
 
 type Cluster = components["schemas"]["ClusterBody"];
 
-// The most a first key may be (the API's bound), so a larger file is refused before it is read.
-const MAX_FILE = 512 * 1024;
 const HELD = "the talosconfig chosen for onboarding";
 
 // What a finished run says: the cluster's page shows where each machine stands (docs/design/console-pages.md §5.2, §5.3), so the
@@ -158,8 +156,9 @@ export function OnboardCluster() {
     const mine = ++latest.current;
     const d = new FormData(form);
     const file = d.get("file");
-    const text = file instanceof File && file.size > 0 && file.size <= MAX_FILE ? await file.text().catch(() => undefined) : undefined;
-    const s = endpointNote(text, String(d.get("context") ?? ""), String(d.get("endpoint") ?? ""));
+    const refusal = file instanceof File ? fileRefusal(file) : undefined;
+    const text = file instanceof File && refusal === undefined ? await file.text().catch(() => undefined) : undefined;
+    const s = refusal ?? endpointNote(text, String(d.get("context") ?? ""), String(d.get("endpoint") ?? ""));
     if (alive.current && mine === latest.current) setSaid(s);
   };
 
@@ -167,8 +166,12 @@ export function OnboardCluster() {
     e.preventDefault();
     const d = new FormData(e.currentTarget);
     const file = d.get("file");
-    if (busy || !(file instanceof File) || file.size === 0) return;
-    if (file.size > MAX_FILE) return setNote({ text: "The file is larger than 512 KiB, the most a first key may be." });
+    if (busy || !(file instanceof File) || file.name === "") return;
+    const refusal = fileRefusal(file);
+    if (refusal !== undefined) {
+      unsay();
+      return setNote({ text: `Nothing was recorded. ${refusal}` });
+    }
     setBusy(true);
     setNote(undefined);
     stop.current = false;

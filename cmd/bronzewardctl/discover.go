@@ -141,6 +141,9 @@ func readTalosconfig(file string) ([]byte, error) {
 	if err != nil || len(b) > maxTalosconfig {
 		return nil, errors.New("reading the talosconfig: the file cannot be read or is not a talosconfig")
 	}
+	if len(b) == 0 {
+		return nil, errors.New("reading the talosconfig: the file given with --talosconfig has 0 bytes")
+	}
 	return b, nil
 }
 

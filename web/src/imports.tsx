@@ -23,7 +23,7 @@ import { importBar } from "./import-state.ts";
 import { inSection } from "./where.tsx";
 import { Status, when } from "./states.tsx";
 import { ImportBaseRef, ImportedConfigurationRef, MachineById, Named, useMachineText } from "./titles.tsx";
-import { safeWord } from "./safe.ts";
+import { emptyFile, safeWord } from "./safe.ts";
 import { distinct, draftName, operationTitle } from "./titles.ts";
 import { DRIFT_ADOPTION_NOTE, IMPORT_NOTE, START_IMPORT_NOTE } from "./words.ts";
 import type { Outcome, WriteSpec } from "./write.ts";
@@ -611,9 +611,13 @@ export const unsent = (input: { doc: string; marks: string }) => input.doc !== "
 // that finishes later neither replaces the newer text nor reports a failure.
 export function fileReader(set: (text: string) => void, note: (why: string) => void) {
   let latest = 0;
-  return (f: { text: () => Promise<string> } | undefined) => {
+  return (f: { name: string; size: number; text: () => Promise<string> } | undefined) => {
     const mine = ++latest;
-    void f?.text().then((t) => { if (mine === latest) set(t); }, () => { if (mine === latest) note("The file could not be read."); });
+    void f?.text().then((t) => {
+      if (mine !== latest) return;
+      set(t);
+      if (f.size === 0) note(emptyFile(f.name));
+    }, () => { if (mine === latest) note("The file could not be read."); });
   };
 }
 
@@ -709,7 +713,7 @@ export function StartImport({ query }: { query: string }) {
           {source === "document" && (
             <>
               <p><label>Document (YAML):<br /><textarea rows={16} cols={80} value={doc} onChange={(e) => typeDocument(e.target.value)} {...NO_ASSIST} /></label></p>
-              <p><label>Or read it from a file:{" "}<input type="file" accept=".yaml,.yml" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; choose(f); }} /></label></p>
+              <p><label>Or read it from a file:{" "}<input type="file" accept=".yaml,.yml" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; setNote(undefined); choose(f); }} /></label></p>
             </>
           )}
           <fieldset>

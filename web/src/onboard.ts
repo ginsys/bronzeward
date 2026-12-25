@@ -10,7 +10,7 @@ import { parse, stringify } from "yaml";
 import type { components } from "./api/v1";
 import { existing } from "./forms.tsx";
 import { startBody } from "./imports.tsx";
-import { safeWord } from "./safe.ts";
+import { emptyFile, safeWord } from "./safe.ts";
 import { type Listed, readPages } from "./list.tsx";
 import { MACHINE_NAME } from "./machine-name.ts";
 import type { Problem, ReadResult } from "./request.ts";
@@ -200,6 +200,20 @@ function readEndpoint(text: string, context: string | undefined, typed: string |
   }
 }
 
+// Why a chosen file is not read, before its text is. No file chosen is a file of no name, and says nothing.
+export function fileRefusal({ name, size }: { name: string; size: number }): string | undefined {
+  if (name === "") return undefined;
+  if (size === 0) return emptyFile(name);
+  return size > MAX_FILE ? "The file is larger than 512 KiB, the most a first key may be." : undefined;
+}
+
+// An endpoint as the page prints it: nothing before an at sign, since a person can paste a URL that holds a
+// password, and safe text only.
+const printed = (endpoint: string) => {
+  const at = endpoint.lastIndexOf("@");
+  return safeWord(at < 0 ? endpoint : `…${endpoint.slice(at)}`);
+};
+
 // What the page says, before the button, about the endpoint the read will use. Nothing without a file the
 // page can cut.
 export function endpointNote(text: string | undefined, context: string, typed: string): string | undefined {
@@ -209,8 +223,8 @@ export function endpointNote(text: string | undefined, context: string, typed: s
   if (read.endpoint === "") return NO_ENDPOINT;
   // A list is tried in order, from the first; a typed endpoint is alone. No wait is stated here: the figures
   // belong to the server and the command, and the specification states them.
-  if (read.count > 1) return `The page will try the ${read.count} endpoints in order, starting with ${read.endpoint}.`;
-  return `The page will try the cluster at ${read.endpoint}.`;
+  if (read.count > 1) return `The page will try the ${read.count} endpoints in order, starting with ${printed(read.endpoint)}.`;
+  return `The page will try the cluster at ${printed(read.endpoint)}.`;
 }
 
 // A discovery's failure as whole sentences, with no lead of its own: the page writes "Nothing was
@@ -297,6 +311,13 @@ function unavailable(o: Outcome): boolean {
 // grammar (internal/talos ParseEndpoint) is not copied, so an entry that looks right and is not still stops it.
 const sendable = (endpoint: string) => /^[^\s/@%\\#?]+$/.test(endpoint);
 
+// The server's 400 for an endpoint it refuses, known by how its sentence starts (internal/api/discover.go,
+// discoveryInput.check, whose test holds that start). The server stays the judge: the page only words it.
+const endpointRefused = (o: Outcome) => o.kind === "refused" && o.status === 400 && o.problem?.detail?.startsWith("endpoint must be ") === true;
+const ENDPOINT_FORM = "Give one IP address or DNS name, for example 10.55.0.2 (an IPv6 address in square brackets), with no https:// and no list.";
+// The server's 503 does not tell a closed network from a refused key, so the page names it as one possible cause.
+const CLOSED_NETWORK = "One possible cause is a closed network: the Bronzeward server must reach the machines on TCP port 50000, or on the port the endpoint names.";
+
 // Reads the cluster's members with the cut talosconfig, and refuses what the CLI refuses before it records
 // anything: a contract this server does not render, and a cluster with no control-plane member to carry the
 // first key. The file's text is held only as its cut. A name is sent as it is: the server resolves it once
@@ -317,12 +338,14 @@ export async function discoverCluster(env: Env, text: string, o: { context?: str
   let last: Outcome | undefined;
   let sent = 0;
   let unreachable = 0; // tries answered 503, the answer a key every node refuses also gets
+  let misformed = false; // a value held back, or refused by the server, as no endpoint
   let stopped = false;
   let out: Outcome | undefined;
   let endpoint = "";
   for (const [i, listed] of tries.entries()) {
     if (!sendable(listed)) {
-      failures.push({ endpoint: listed, why: "it is not an endpoint, so it was not tried." });
+      misformed = true;
+      failures.push({ endpoint: listed, why: typed === "" ? "the talosconfig lists it, but it cannot be an endpoint, so it was not tried." : `The endpoint you typed, ${printed(listed)}, cannot be an endpoint, so it was not tried.` });
       continue;
     }
     if (sent > 0 && o.stopped?.() === true) {
@@ -337,17 +360,23 @@ export async function discoverCluster(env: Env, text: string, o: { context?: str
     if (out.kind === "done") break;
     last = out;
     if (unavailable(out)) unreachable++;
-    failures.push({ endpoint, why: `${discoveryWhy(out)}${unavailable(out) && !isAddress(endpoint) ? nameHint(endpoint) : ""}` });
+    if (endpointRefused(out)) {
+      misformed = true;
+      failures.push({ endpoint, why: typed === "" ? "the talosconfig lists it, and the server refused it as an endpoint." : `The server refused the endpoint you typed, ${printed(endpoint)}.` });
+    } else failures.push({ endpoint, why: `${discoveryWhy(out)}${unavailable(out) && !isAddress(endpoint) ? nameHint(endpoint) : ""}` });
     if (!movesOn(out)) break;
   }
   if (out === undefined || out.kind !== "done") {
-    // One answer from one try is the answer as it was; several, or a stop, say each endpoint with its own.
     const ref = last === undefined ? {} : referenceOf(last);
-    if (failures.length === 1 && !stopped && sent === 1) return { ok: false, why: failures[0]!.why, ...ref };
+    const form = !misformed ? "" : typed === "" ? ` ${ENDPOINT_FORM} Type one in Talos endpoint, or correct the talosconfig.` : ` ${ENDPOINT_FORM}`;
+    const cause = unreachable === 0 ? "" : unreachable === 1 ? ` ${CLOSED_NETWORK} The server cannot tell that apart from a machine that refuses the key.`
+      : ` Every node that refuses the first key gives the same answer as for an endpoint that does not answer, so read each answer above. ${CLOSED_NETWORK}`;
+    // One answer from one try is the answer as it was, and a typed value's sentence names itself; several, a
+    // stop, or a listed value that is no endpoint say each endpoint with its own.
+    if (failures.length === 1 && !stopped && (typed !== "" || (sent === 1 && !misformed))) return { ok: false, why: `${failures[0]!.why}${form}${cause}`, ...ref };
     const lead = stopped ? "Stopped before trying the other endpoints." : "No endpoint gave the cluster.";
-    const said = failures.map((f) => `${f.endpoint}: ${f.why}`).join(" ");
-    const tail = unreachable > 1 ? " Every node that refuses the first key gives the same answer as for an endpoint that does not answer, so read each answer above." : "";
-    return { ok: false, why: `${lead} ${said}${tail}`.trim(), ...ref };
+    const said = failures.map((f) => `${printed(f.endpoint)}: ${f.why}`).join(" ");
+    return { ok: false, why: `${lead} ${said}${form}${cause}`.trim(), ...ref };
   }
   const found = out.data as Discovery;
   if (!found.supported) return { ok: false, why: `Contract ${found.contract} is not the contract of the machinery in this server, so it would refuse the cluster.` };

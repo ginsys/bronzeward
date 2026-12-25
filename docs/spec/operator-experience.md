@@ -727,8 +727,9 @@ revision 41, the parts of the cluster's Talos secrets set that the document did 
 command names on a line of their own (as `cluster onboard` does under its first-key step); the refusals
 of §3.4 (`first-key-unusable`, `first-key-no-ca-key`, `first-key-role-insufficient`,
 `first-key-endpoint-no-control-plane`, `first-key-cluster-mismatch`) print their rule and nothing from the document, and a failed try
-(`talos-access-unavailable`) says only that the key could not be tried at that address, because a node that
-refuses the key and one that does not answer are not told apart. A talosconfig
+(`talos-access-unavailable`) says that the key could not be tried at that address and names one possible
+cause, a server that cannot reach the machine's Talos port, without claiming it: a node that refuses the key
+and one that does not answer are not told apart. A file of 0 bytes is named as that. A talosconfig
 whose certificate is `os:reader` is refused: Bronzeward needs the `os:admin` read of a control
 plane's configuration to take the CA key from it.
 
@@ -2485,7 +2486,12 @@ control plane, moves on to the next. An answer that every endpoint would give th
 list: a first key the server refuses, a malformed request, a cluster with too many members, a lost
 sign-in. When every endpoint fails the page names each one with its own answer. The server answers a first
 key that every node refuses as it answers an unreachable endpoint (`talos-access-unavailable`), so
-such a key is tried at each endpoint, and the answers say which. The page states no wait, because it
+such a key is tried at each endpoint, and the answers say which. After such an answer the page names one
+possible cause, a server that cannot reach the machines on TCP port 50000 or the port the endpoint names,
+and says that a refused key looks the same. A value the page holds back, or that the server refuses as an
+endpoint (`400`), is named as typed or as listed in the talosconfig, with the form an endpoint takes and
+nothing that stands before an `@` in it. A chosen file of 0 bytes is named, with the advice to choose the
+file itself where the chosen one is a link; the import page says the same of its file. The page states no wait, because it
 depends on how an endpoint fails, and these are the bounds. An endpoint that does not answer costs
 about 10 seconds: the server reads the first key under `nodeTimeout` (`internal/api/node.go`), so three
 such endpoints cost about 30 seconds. An endpoint that answers and then stalls, or a name whose lookup
