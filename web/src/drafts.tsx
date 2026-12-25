@@ -41,7 +41,7 @@ import { FollowedNow, followedSentence, isStaleBase, PublishedView, READ_PUBLISH
 import { changePath, type DraftPage, draftPath, editLink, publishPath, type Target } from "./draft-paths.ts";
 import { type EntryFact, EntryChanges, useEntryChanges } from "./entry-changes.tsx";
 import { holds, NextBar, StateBadge } from "./cluster-page.tsx";
-import { adoptionOf, DraftLines, IMPORT_READERS, StepsStrip, UNADOPTED_REASON, UNREAD_ADOPTION_REASON, useMachinesRead, usePublishedFacts, WhatItDid } from "./draft-page.tsx";
+import { adoptionOf, asksAdoption, DraftLines, IMPORT_READERS, StepsStrip, UNADOPTED_REASON, UNREAD_ADOPTION_REASON, useMachinesRead, usePublishedFacts, WhatItDid } from "./draft-page.tsx";
 import { draftBadge, draftBar, draftSteps, type DraftState, holdsImports, NO_RELEASE, NOTHING_LEFT, RELEASE_NOT_READ, stateOf, type Step, type ToAdopt } from "./draft-state.ts";
 import { PublishPanel } from "./publish.tsx";
 import { PIN_WAITS_FOR_RUN, StalePins } from "./stale-pins.tsx";
@@ -218,9 +218,9 @@ export function Drafts() {
   const [list] = useList<Draft>("/drafts", "", true);
   const [cluster, setCluster] = useState("");
   const [state, setState] = useState<DraftState>("open");
-  const machines = useMachinesRead();
   const pending = usePending(list, "drafts");
   const items = list.kind === "ok" ? list.data.items : [];
+  const machines = useMachinesRead(items.some(asksAdoption));
   const clusters = [...new Set(items.map((d) => d.cluster))];
   const mine = items.filter((d) => cluster === "" || d.cluster === cluster);
   const shown = mine.filter((d) => stateOf(d) === state);
@@ -413,7 +413,7 @@ function Notices({ f }: { f: Frame }) {
 
 // The machines of `d`'s imports that are still to adopt, from one read of the machines.
 function useAdoption(d: Draft | undefined): ToAdopt {
-  const list = useMachinesRead();
+  const list = useMachinesRead(d !== undefined && asksAdoption(d));
   return d === undefined ? { kind: "reading" } : adoptionOf(d, list);
 }
 

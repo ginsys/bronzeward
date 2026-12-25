@@ -48,6 +48,7 @@ const release = (id: string, draftId: string) => ({
 });
 
 let served: Record<string, unknown>;
+let asked: string[];
 let held: Set<string>;
 let waiting: (() => void)[];
 let box: HTMLElement;
@@ -56,6 +57,7 @@ const reads = (): Reads => ({
   client: {
     read: (async (path: string) => {
       const key = path.split("?")[0]!;
+      asked.push(key);
       if (held.has(key)) await new Promise<void>((r) => waiting.push(r));
       return key in served ? { kind: "ok", data: served[key], etag: '"7"' } : { kind: "refused", status: 404, problem: null };
     }) as never,
@@ -79,6 +81,7 @@ beforeEach(() => {
   document.body.append(box);
   root = createRoot(box);
   held = new Set();
+  asked = [];
   waiting = [];
   served = {
     [`/clusters/${CL}`]: { id: CL, name: "orchard" },
@@ -316,6 +319,25 @@ describe("an open draft", () => {
     await settle();
     // The press begins with an assignment for each machine it adopts: the first is the new one's, not an adopted one's.
     expect(sent).toEqual(["/drafts/drf_s/assignments/mch_9x"]);
+  });
+});
+
+// Which machines are adopted is read for an open draft that holds imports, and for nothing else.
+describe("the machine list is not read", () => {
+  test("by the drafts list where no open draft holds imports", async () => {
+    served["/drafts"] = { items: [draft("drf_f", "Change NTP", "open", [fragment]), draft("drf_two", "Onboard orchard", "published", imports(all))] };
+    await mount("/changes");
+    expect(box.querySelector('[aria-label="Drafts"] table tbody tr')).not.toBeNull();
+    expect(asked).toContain("/drafts");
+    expect(asked).not.toContain("/machines");
+  });
+
+  test.each(["", "/publish"])("by an open draft without imports%s", async (step) => {
+    served["/drafts/drf_f"] = draft("drf_f", "Change NTP", "open", [fragment]);
+    served["/drafts"] = { items: [served["/drafts/drf_f"]] };
+    await mount(`/drafts/drf_f${step}`);
+    expect(asked).toContain("/drafts/drf_f");
+    expect(asked).not.toContain("/machines");
   });
 });
 
