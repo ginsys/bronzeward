@@ -917,8 +917,8 @@ OpenBao and their data stay. Your Secrets, ConfigMap and the prerequisite bindin
 | TLS Secret, seal key or seal credentials Secret, token-review binding | You | Stay |
 
 The test removes the installation and then restarts OpenBao and the database. By hand, OpenBao then waits for
-`bao operator unseal`, as after any restart. It ran once on a throwaway cluster, and the unsealed OpenBao served
-the same data
+`bao operator unseal`, as after any restart. It ran once on a throwaway cluster, and the unsealed OpenBao held
+the same marker secret, secret versions and key versions
 ([record](../design/research/20261224-kube-shape-rehearsal.md#the-included-openbao-after-removal)).
 
 | Kustomization | `prune` |
