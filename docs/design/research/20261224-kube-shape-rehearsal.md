@@ -82,7 +82,7 @@ They expect, in one directory: the `.yaml` files of `commands/`, [`objects.yaml`
 `VERSION`, `APP_HOST`, `CA` (the authority's file), `TOKEN_FILE`, `SUBJECT` (your `sub` at the provider), `S3_KEY`,
 and `BAO_ADDR` and `BAO_CACERT` for `bao`. Set no other `BRONZEWARD_*`, `BAO_*`, `VAULT_*` or `BW_*` variable but
 `BAO_TLS_SERVER_NAME`, where OpenBao's address is not the name in its certificate: the client, `bao` and `setup.sh`
-each read some, and `bao` then uses the token its logins store under your home. Install the client first, as
+each read some. The logins overwrite `~/.vault-token`: save one you want to keep. Install the client first, as
 [Verify a release](../../operator/clients/install.md#verify-a-release) says. `3a-signin.sh` names
 `--oidc-token-file`: on a machine with no credential store, a context without it started a new device sign-in at
 every command. They are what a lab ran, not a hardened procedure: both OpenBao logins have one password, and the
