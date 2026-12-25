@@ -479,7 +479,7 @@ function readPending(raw: string | null): Pending | undefined {
 // only 401). Undefined when nothing can be read safely.
 export function localReading(access: string, config: ClientConfig, now: number): string | undefined {
   if (opaque(access)) return "the access token is not a signed JWT; the identity provider must issue JWT access tokens to this client, and signing in again does not help";
-  const c = claims(access);
+  const c = access.startsWith("bwt_") ? undefined : claims(access); // the server checks that prefix another way
   if (c === undefined) return undefined;
   if (typeof c["iss"] === "string" && c["iss"] !== config.issuer) return `the token is from ${c["iss"]}; this page expects ${config.issuer}`;
   const aud = Array.isArray(c["aud"]) ? c["aud"] : [c["aud"]];
