@@ -168,57 +168,65 @@ func TestCompileRefusesWhatTheTwoLibrariesMergeDifferently(t *testing.T) {
 		byPair[pair] = append(byPair[pair], m)
 	}
 	refused := 0
-	for _, pair := range order {
+	compose := func(name string, documents []*measured) {
 		var base, patch, differ []string
-		zero := false
-		for _, m := range byPair[pair] {
+		for _, m := range documents {
 			base, patch = append(base, m.base), append(patch, m.patch)
 			if m.differs() {
 				_, id, _ := strings.Cut(m.name, " ")
 				differ = append(differ, strings.Replace(id, "/", " ", 1)+" at ")
 			}
-			// The pinned library refuses a composition whose size it keeps as 0, before the merge
-			// is looked at: the two layers' settings are compared instead.
-			if slices.Equal(m.kept["v1.14.9"]["maxSize"], []string{"0"}) {
-				zero = true
-				if got := settingsDiffer(t, m); got != m.differs() {
-					t.Errorf("%s: the settings differ: %v, the two libraries: %v", m.name, got, m.differs())
-				}
-			}
-		}
-		if zero {
-			continue
 		}
 		in := layers(t, strings.Join(base, "---\n"), strings.Join(patch, "---\n"))
 		newerLibrary(t, "v1.14.9")
 		if _, err := Compile(in); err != nil {
-			t.Fatalf("%s, control, the library of the contract's own minor: %v", pair, err)
+			t.Fatalf("%s, control, the library of the contract's own minor: %v", name, err)
 		}
 		newerLibrary(t, "v1.15.0")
 		_, err := Compile(in)
 		if len(differ) == 0 {
 			if err != nil {
-				t.Errorf("%s: both libraries keep the same, and it was refused: %v", pair, err)
+				t.Errorf("%s: both libraries keep the same, and it was refused: %v", name, err)
 			}
-			continue
+			return
 		}
 		refused += len(differ)
 		var e *Error
 		if !errors.As(err, &e) || e.Rule != RuleMerge || len(e.Paths) != len(differ) {
-			t.Errorf("%s: got %v, want a %s refusal of %d keys", pair, err, RuleMerge, len(differ))
-			continue
+			t.Errorf("%s: got %v, want a %s refusal of %d keys", name, err, RuleMerge, len(differ))
+			return
 		}
 		for _, want := range differ {
 			if !strings.Contains(e.Message, want) {
-				t.Errorf("%s: message %q does not name %q", pair, e.Message, want)
+				t.Errorf("%s: message %q does not name %q", name, e.Message, want)
 			}
 		}
 	}
-	// Both list keys in all forms but a list over [], and every size key with bytes before a
-	// percentage, 0% included.
-	if refused != 16 {
-		t.Errorf("%d cases refused, want 16", refused)
+	for _, pair := range order {
+		if !slices.ContainsFunc(byPair[pair], keepsZero) {
+			compose(pair, byPair[pair])
+			continue
+		}
+		// The pinned library refuses a volume whose size it keeps as 0, before the merge is looked
+		// at; only a logical volume composes. The others' settings are compared instead.
+		for _, m := range byPair[pair] {
+			if strings.Contains(m.name, " LVMLogicalVolumeConfig/") {
+				compose(m.name, []*measured{m})
+			} else if got := settingsDiffer(t, m); got != m.differs() {
+				t.Errorf("%s: the settings differ: %v, the two libraries: %v", m.name, got, m.differs())
+			}
+		}
 	}
+	// Both list keys in all forms but a list over [], every size key with bytes before a percentage,
+	// 0% included, and a logical volume's 0 before a percentage.
+	if refused != 17 {
+		t.Errorf("%d cases refused, want 17", refused)
+	}
+}
+
+// keepsZero says that the pinned library keeps a size of 0 of m's two layers.
+func keepsZero(m *measured) bool {
+	return slices.Equal(m.kept["v1.14.9"]["maxSize"], []string{"0"})
 }
 
 // settingsDiffer is what mergeSettings says of m's two layers: the first keeps a value that the
@@ -317,6 +325,14 @@ func TestCompileMergesALayerThatHoldsTogetherOnlyWhole(t *testing.T) {
 	if _, err := Compile(in); err != nil {
 		t.Errorf("no merged key is set: %v", err)
 	}
+}
+
+// A delete of a document that is not there deletes nothing, and so ends no key's history. Here the
+// library reads the delete's apiVersion as the alias's name, which makes it another document.
+func TestCompileKeepsTheHistoryUnderAnUnmatchedDelete(t *testing.T) {
+	newerLibrary(t, "v1.15.0")
+	other := "image: &other v1alpha1\napiVersion: *other\nkind: ContainerConfig\nname: web\nargs:\n  $patch: delete\n"
+	refusal(t, layers(t, webArgs, other, webArgs), RuleMerge)
 }
 
 // What a layer deletes no later layer merges with, and another name is another document.

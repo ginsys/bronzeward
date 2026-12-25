@@ -2941,14 +2941,15 @@ outcomes through both implementations (E3 §4.3); the choice belongs to
   contract cannot decode is reported first. A newer library with no table for the contract
   publishes nothing for it (`contract`). While the machinery is of the
   contract's own minor the check is off.
-- **Refuse two layers that the machinery merges differently from the node, once
+- **Refuse settings that the machinery merges differently from the node, once
   its minor is above the contract** **(choice §16.54)**. A v1.15 library
   replaces a container's `entrypoint` and `args` where a v1.14 node appends them,
   and takes a later percentage for a volume's `provisioning.maxSize` where the
   node keeps an earlier byte size (`VolumeConfig`, `UserVolumeConfig`,
   `RawVolumeConfig`, `SwapVolumeConfig`, `LVMLogicalVolumeConfig`). Where the
   layers of a composition, the import base first, set one of these keys so that
-  the two results differ, publication refuses (`contract-merge`), naming the
+  the two results differ, in two layers or in two documents of one, publication
+  refuses (`contract-merge`), naming the
   document, the path and every layer that sets it, and no value; a name that
   holds or spells a resolved value is left out. What a layer deletes no later
   layer is merged with. The seven keys are written by hand, for contract v1.14
@@ -4025,8 +4026,9 @@ in place as
     generated from the published schemas was rejected, because it must
     understand JSON Schema and passes over what it does not understand); a list
     of the keys the two libraries merge differently, written by hand, refuses a
-    v1.14 composition only where two layers set such a key with different
-    results, naming machine, document, key and layers and no value (a list
+    v1.14 composition only where two settings of such a key, in two layers or
+    two documents of one, give different results, naming machine, document, key
+    and layers and no value (a list
     generated from the two modules was rejected: the difference changes only
     with a library move, where the failing test already has a person read it);
     and each contract holds its own default Kubernetes version. In the same
