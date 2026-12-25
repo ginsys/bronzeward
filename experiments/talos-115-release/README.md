@@ -18,7 +18,7 @@ Every command below that runs works from a clone that holds commit
 | `run/build <a\|b14\|b15> <dir>` | export the base commit into a new directory and apply that build's patches |
 | `run/probe <new work dir>` | the composition measurements through Bronzeward's compiler, `inputs/` included |
 | `run/mergerules <new work dir>` | how each key of each kind merges from two layers, in both modules |
-| `run/merges <talosctl dir> <new work dir> [merge-pairs]` | each pair of `merges/` (or `merge-pairs/`) patched in two layers by both versions' `talosctl`. `merge-pairs/` holds every form of the seven keys that merge differently: list over list, equal lists, `[]` over a list, a list over `[]`, and the four orders of byte size and percentage. Its output is `evidence/merge-pairs.txt`, which `internal/compile`'s merge table test reads |
+| `run/merges <talosctl dir> <new work dir> [merge-pairs]` | each pair of `merges/` (or `merge-pairs/`) patched in two layers by both versions' `talosctl`. `merge-pairs/` holds every form of the seven keys that merge differently: list over list, equal lists, `[]` over a list, a list over `[]`, the four orders of byte size and percentage, and `0` and `0%` before and after each. Its output is `evidence/merge-pairs.txt`, which `internal/compile`'s merge table test reads |
 | `run/live <talosctl dir> <new work dir> l14\|l15...` | the record of how the live runs were made, in disposable Talos clusters in the host's Docker. **It refuses to run**: see the known faults below |
 | `run/new-in-115.py <v1.14 decode data> <v1.15 decode data>` | the document kinds and keys v1.15 adds |
 | `run/enums.py <v1.14 module dir> <v1.15 module dir>` | the values the configuration schema and the value name lists add |

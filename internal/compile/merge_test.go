@@ -68,14 +68,14 @@ func measuredPairs(t *testing.T) []*measured {
 			case strings.HasSuffix(word, ":"):
 				key = strings.TrimSuffix(word, ":")
 			case word != "-" && word != "[]":
-				kept[key] = append(kept[key], word)
+				kept[key] = append(kept[key], strings.Trim(word, `"`))
 			}
 		}
 		m.kept[version] = kept
 	}
-	// Seven keys: the two of a container in four list forms, five sizes in four orders.
-	if len(pairs) != 28 {
-		t.Fatalf("the evidence holds %d cases, want 28", len(pairs))
+	// Seven keys: the two of a container in four list forms, five sizes in twelve pairs.
+	if len(pairs) != 68 {
+		t.Fatalf("the evidence holds %d cases, want 68", len(pairs))
 	}
 	return pairs
 }
@@ -144,31 +144,90 @@ func TestMeasuredPairsOfThePinnedLibrary(t *testing.T) {
 // A composition is refused exactly where the two libraries keep different values of its two layers
 // (ginsys/bronzeward#1212).
 func TestCompileRefusesWhatTheTwoLibrariesMergeDifferently(t *testing.T) {
-	refused := 0
+	// The documents of one pair are composed together, so that a refusal names every key of them
+	// that differs.
+	var order []string
+	byPair := map[string][]*measured{}
 	for _, m := range measuredPairs(t) {
-		in := layers(t, m.base, m.patch)
+		pair, _, _ := strings.Cut(m.name, " ")
+		if byPair[pair] == nil {
+			order = append(order, pair)
+		}
+		byPair[pair] = append(byPair[pair], m)
+	}
+	refused := 0
+	for _, pair := range order {
+		var base, patch, differ []string
+		zero := false
+		for _, m := range byPair[pair] {
+			base, patch = append(base, m.base), append(patch, m.patch)
+			if m.differs() {
+				_, id, _ := strings.Cut(m.name, " ")
+				differ = append(differ, strings.Replace(id, "/", " ", 1)+" at ")
+			}
+			// The pinned library refuses a composition whose size it keeps as 0, before the merge
+			// is looked at: the two layers' settings are compared instead.
+			if slices.Equal(m.kept["v1.14.9"]["maxSize"], []string{"0"}) {
+				zero = true
+				if got := settingsDiffer(t, m); got != m.differs() {
+					t.Errorf("%s: the settings differ: %v, the two libraries: %v", m.name, got, m.differs())
+				}
+			}
+		}
+		if zero {
+			continue
+		}
+		in := layers(t, strings.Join(base, "---\n"), strings.Join(patch, "---\n"))
 		newerLibrary(t, "v1.14.9")
 		if _, err := Compile(in); err != nil {
-			t.Fatalf("%s, control, the library of the contract's own minor: %v", m.name, err)
+			t.Fatalf("%s, control, the library of the contract's own minor: %v", pair, err)
 		}
 		newerLibrary(t, "v1.15.0")
-		if !m.differs() {
-			if _, err := Compile(in); err != nil {
-				t.Errorf("%s: both libraries keep the same, and it was refused: %v", m.name, err)
+		_, err := Compile(in)
+		if len(differ) == 0 {
+			if err != nil {
+				t.Errorf("%s: both libraries keep the same, and it was refused: %v", pair, err)
 			}
 			continue
 		}
-		refused++
+		refused += len(differ)
 		var e *Error
-		if _, err := Compile(in); !errors.As(err, &e) || e.Rule != RuleMerge {
-			t.Errorf("%s: got %v, want a %s refusal", m.name, err, RuleMerge)
+		if !errors.As(err, &e) || e.Rule != RuleMerge || len(e.Paths) != len(differ) {
+			t.Errorf("%s: got %v, want a %s refusal of %d keys", pair, err, RuleMerge, len(differ))
+			continue
+		}
+		for _, want := range differ {
+			if !strings.Contains(e.Message, want) {
+				t.Errorf("%s: message %q does not name %q", pair, e.Message, want)
+			}
 		}
 	}
 	// Both list keys in all forms but a list over [], and every size key with bytes before a
-	// percentage.
-	if refused != 11 {
-		t.Errorf("%d cases refused, want 11", refused)
+	// percentage, 0% included.
+	if refused != 16 {
+		t.Errorf("%d cases refused, want 16", refused)
 	}
+}
+
+// settingsDiffer is what mergeSettings says of m's two layers: the first keeps a value that the
+// second replaces.
+func settingsDiffer(t *testing.T, m *measured) bool {
+	t.Helper()
+	base, err := configloader.NewFromBytes([]byte(m.base))
+	if err != nil {
+		t.Fatalf("%s: %v", m.name, err)
+	}
+	patch, err := configpatcher.LoadPatch([]byte(m.patch))
+	if err != nil {
+		t.Fatalf("%s: %v", m.name, err)
+	}
+	later := mergeSettings(patch.(configpatcher.StrategicMergePatch).Documents()[0])
+	for k, earlier := range mergeSettings(base.Documents()[0]) {
+		if earlier.keeps && later[k].replaces {
+			return true
+		}
+	}
+	return false
 }
 
 const (
@@ -218,8 +277,8 @@ func TestCompileMergesNoDeletedOrOtherDocument(t *testing.T) {
 	for name, fragments := range map[string][]string{
 		"args deleted in between": {webArgs, webGone, webArgs},
 		"size deleted in between": {swap("1GiB"), swapGone, swap("50%")},
-		"another name":       {webArgs, strings.Replace(webArgs, "name: web", "name: api", 1)},
-		"one layer":          {webArgs, webOther},
+		"another name":            {webArgs, strings.Replace(webArgs, "name: web", "name: api", 1)},
+		"one layer":               {webArgs, webOther},
 	} {
 		if _, err := Compile(layers(t, fragments...)); err != nil {
 			t.Errorf("%s: %v", name, err)
