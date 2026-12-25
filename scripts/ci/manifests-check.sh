@@ -3,8 +3,9 @@
 # it builds against the pinned Kubernetes version (fixtures/versions.env) and custom resources
 # (deploy/kubernetes-versions.env). A kind with no schema fails.
 # Usage: manifests-check.sh [directory, default deploy/kubernetes]
-# BW_CRD_CACHE: a directory that keeps the downloaded CRD files and Kubernetes schemas between runs,
-# default build/manifests-cache. A damaged file there fails the check: delete the directory.
+# Kubernetes' own schemas are in kubernetes-schemas/<version>/, written by kubernetes-schemas.py.
+# BW_CRD_CACHE: a directory that keeps the downloaded CRD files between runs, default
+# build/manifests-cache. A damaged file there fails the check: delete the directory.
 set -euo pipefail
 
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -26,8 +27,14 @@ pin() { # <file> <name>
 
 kubernetes=$(pin "$repo/fixtures/versions.env" KUBERNETES_VERSION)
 
+schemas=$repo/scripts/ci/kubernetes-schemas/$kubernetes
+[ -d "$schemas" ] ||
+  fail "no schemas for Kubernetes $kubernetes: run python3 scripts/ci/kubernetes-schemas.py"
+(cd "$schemas" && sha256sum --check --quiet --strict SHA256SUMS) ||
+  fail "scripts/ci/kubernetes-schemas/$kubernetes does not match its SHA256SUMS"
+
 cache=${BW_CRD_CACHE:-$repo/build/manifests-cache}
-mkdir -p "$cache/schemas" "$tmp/schemas"
+mkdir -p "$cache" "$tmp/schemas"
 crds=()
 for name in CNPG GATEWAY FLUX_OPERATOR FLUX; do
   url=$(pin "$repo/deploy/kubernetes-versions.env" "${name}_CRDS_URL")
@@ -86,19 +93,16 @@ print(*map(os.path.normpath, paths), sep="\n")' \
   kustomize build "$build" >"$tmp/built.yaml" || fail "$rel does not build"
   grep -q '^kind:' "$tmp/built.yaml" || fail "$rel builds no object"
   echo "manifests: $rel"
-  # The custom resources' schemas first, so that "default" is asked only for Kubernetes' own kinds,
-  # and -cache fetches each of those once. A failed download is tried again; nothing else is.
-  for try in 1 2 3; do
-    rc=0
-    kubeconform -strict -summary -kubernetes-version "$kubernetes" -cache "$cache/schemas" \
-      -schema-location "$tmp/schemas/{{.Group}}_{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
-      -schema-location default "$tmp/built.yaml" >"$tmp/report" 2>&1 || rc=$?
-    cat "$tmp/report"
-    if [ "$rc" -eq 0 ] || [ "$try" -eq 3 ] || ! grep -qF 'failed validation: failed downloading schema' "$tmp/report"; then
-      break
-    fi
-    echo "manifests: a schema download failed, trying again" >&2
-    sleep 5
-  done
-  [ "$rc" -eq 0 ] || fail "$rel does not validate"
+  # Both locations are files: validation asks no network.
+  rc=0
+  kubeconform -strict -summary \
+    -schema-location "$tmp/schemas/{{.Group}}_{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
+    -schema-location "$schemas/{{.ResourceKind}}{{.KindSuffix}}.json" \
+    "$tmp/built.yaml" >"$tmp/report" 2>&1 || rc=$?
+  cat "$tmp/report"
+  if [ "$rc" -ne 0 ]; then
+    ! grep -qF 'could not find schema for' "$tmp/report" ||
+      echo "manifests: for a kind of Kubernetes' own, add it to scripts/ci/kubernetes-schemas.py and run it" >&2
+    fail "$rel does not validate"
+  fi
 done
