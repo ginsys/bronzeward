@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ginsys/bronzeward/internal/id"
 	"github.com/ginsys/bronzeward/internal/provider"
 )
 
@@ -183,6 +184,37 @@ func TestCheckLibraryJudgesEachMachine(t *testing.T) {
 	for _, m := range machines {
 		lineWith(t, out, "refused: ", "machine "+m, `"rule":"contract"`)
 	}
+}
+
+// Every open draft of every cluster is checked, and machines are not compared with each other: the two
+// of the first draft name different Kubernetes versions and take one node name.
+func TestCheckLibraryEveryDraftOfEveryCluster(t *testing.T) {
+	b := newBuildEnv(t)
+	second := b.secondMachine("1.36.1")
+	mustExec(t, b.db, `UPDATE machine SET name = CASE id WHEN $1 THEN 'a.x.org' ELSE 'a.y.org' END`, second)
+
+	bad := generatedConfig(t, "1.37.1") + "---\n" + "apiVersion: v1alpha1\nkind: HostnameConfig\nhostname: not a hostname\n"
+	draft := func() {
+		b.draft = id.New(id.Draft)
+		mustExec(t, b.db, `INSERT INTO draft (id, cluster, title, state, revision, etag_token, created_at)
+			VALUES ($1, $2, 'another', 'open', 1, 'm3oxmlfh6phr7aigshdydcb4ji', now())`, b.draft, b.cluster)
+	}
+	draft()
+	b.importBase(second, bad)
+	first, refused := b.cluster, b.draft
+
+	b.cluster = b.createCluster(b.api, b.human("h-importer"), "k-another-cluster-0123")
+	other := decode[machineBody](t, b.do(b.api, machineCall(b.human("h-importer"), "k-machine-other-012345", b.cluster,
+		"2d7c8e3a-4f5b-4a61-8c1d-2e3f4a5b6c7d")), http.StatusCreated).ID
+	draft()
+	b.importBase(other, bad)
+
+	n, out := b.checkLibrary()
+	if n != (LibraryCheck{Checked: 4, Refused: 2}) {
+		t.Fatalf("%+v:\n%s", n, out)
+	}
+	lineWith(t, out, "refused: ", first, "draft "+refused, "machine "+second)
+	lineWith(t, out, "refused: ", b.cluster, "draft "+b.draft, "machine "+other)
 }
 
 // Each machine is judged in its own platform mode: only container mode requires that the node forwards
