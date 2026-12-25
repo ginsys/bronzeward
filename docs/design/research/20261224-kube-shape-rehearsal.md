@@ -21,7 +21,7 @@ Bronzeward managed was a second throwaway one, in the [last part](#an-apply-whos
 | Replacing pods under load | `v0.1.0-alpha.1`'s manifests failed some requests; `main`'s none |
 | Removal, and a new database | passed |
 | First start of an included database | `v0.1.0-alpha.1`'s manifests restarted `migrate` when the database was slow; the repaired ones, now on `main`, did not |
-| The command files for install, route, command-line sign-in and both restores, run as written | passed |
+| Install, route, command-line sign-in and both restores, run once more from the kept command files | passed |
 | Deleting the pod that runs an apply | taken over, completed after an admin's decision, sent once |
 
 One gap in Bronzeward: where the provider's tokens live longer than `maxTokenLifetime`, neither client said so
@@ -76,34 +76,10 @@ not kept.
 | Recovery | `recovery-start.sh`, `3b-entry.sh`, `recovery-exit.sh` | the same |
 | Object store, restore to a time | `3c-archive.sh`, `3c-time.sh`, `3c-wal.sh`, `3c-restore.sh`, `recovery-start.sh`, `3c-entry.sh`, `recovery-exit.sh` | |
 
-They expect, in one directory: the `.yaml` files of `commands/`, [`objects.yaml`](evidence/20261224-kube-shape-rehearsal/objects.yaml) and
-[`openbao.yaml`](evidence/20261224-kube-shape-rehearsal/openbao.yaml) with your names and addresses; `ca.crt` with the certificate and key pairs
-`openbao`, `web` and `gateway`; the files `db-password`, `admin-password` and `s3-secret`, each from
-`openssl rand -hex 24`, and `seal-key`, from `openssl rand -hex 32`, all without the newline, made under
-`umask 077`. In the environment:
-`VERSION`, `APP_HOST`, `CA` (the authority's file), `TOKEN_FILE`, `SUBJECT` (your `sub` at the provider), `S3_KEY`,
-and `BAO_ADDR` and `BAO_CACERT` for `bao`. Set no other `BRONZEWARD_*`, `BAO_*`, `VAULT_*` or `BW_*` variable but
-`BAO_TLS_SERVER_NAME`, where OpenBao's address is not the name in its certificate: the client, `bao` and `setup.sh`
-each read some. The logins overwrite `~/.vault-token`: save one you want to keep. Install the client first, as
-[Verify a release](../../operator/clients/install.md#verify-a-release) says. `3a-signin.sh` names
-`--oidc-token-file`, for a machine with no credential store. They are what a lab ran, not a hardened procedure: both OpenBao logins have one password, and the
-recovery keys of `init` are thrown away.
+These files are evidence of what the lab ran, on a cluster made for it and deleted after. They are not a
+procedure: they lack waits and checks. On your cluster follow the operator pages.
 
-Run them in one `bash` shell with `set -euo pipefail`: later files use variables that earlier ones
-set, and without it a failed step does not stop the deletions after it. Before you reuse them:
-
-- `3b-loss.sh` deletes every claim in `db` and `openbao`, `3c-restore.sh` every claim in `db`. Both wait for the
-  pods to go and do not check that the Deployment shows 0 replicas, which
-  [A confirmed stop](../../spec/kubernetes-deployment.md#a-confirmed-stop) asks for.
-- `3c-restore.sh` records the first `Backup` it finds, and ran with one. With more, the recovery entry may not
-  name the one CloudNativePG restored from.
-- `3c-time.sh` takes the restore target as a whole second: run it at least a second after the last write you need.
-- `3a-signin.sh` makes its context current only where none is. Otherwise run `bronzewardctl context use lab`
-  before its `login`.
-- The recovery parts need an `admin` by group, because a recovery entry ends the grant `3a-admin.sh` makes. The
-  lab's person was in `bw-recovery`, which `objects.yaml` gives `admin`.
-
-The released client was checked as that page says, repository and ref included, and by its attestation; a check
+The released client was checked as [Verify a release](../../operator/clients/install.md#verify-a-release) says, repository and ref included, and by its attestation; a check
 naming another repository was refused ([output](evidence/20261224-kube-shape-rehearsal/release/client-release-check.txt)). In the object store part the recovery entry now names the backup and its
 time ([`run-barman-backup.txt`](evidence/20261224-kube-shape-rehearsal/commands/run-barman-backup.txt),
 [`run-recovery-entries.txt`](evidence/20261224-kube-shape-rehearsal/commands/run-recovery-entries.txt)). Two weaker steps of the first runs stay as
@@ -201,7 +177,8 @@ into `caBundleSecret`, and Bronzeward went through the recovery entry and exit a
 there and the second was not. OpenBao was not touched, and the restored cluster was not set to archive again. The
 store was reached over plain HTTP; TLS to a store was not run. The groups action, removed for the part above, was
 put back first, so the person who went through recovery had `admin` from a group: a recovery entry ends every grant
-made before it.
+made before it. PostgreSQL does not start where nothing was committed after the target time; the lab's script
+wrote a record after it, the kept command files do not.
 
 ## Failed first attempt, and the lab's own faults
 
