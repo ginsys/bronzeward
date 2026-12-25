@@ -939,9 +939,10 @@ readable by every role. Hiding both takes nothing from approval, because only a
 Both checks follow the revision that a release machine records, not a list made
 at the time of the hide. A release published or a plan made later on a hidden
 base is covered with no new act: until a release with a new import base is
-`Applied`, publications still compile on the old one, or on a published split of
-it (§3.2). Publication, planning, approval, standing rules, execution and
-adoption read the stored records as before.
+`Applied`, a publication whose draft carries no import base still compiles on
+the old one, or on a published split of it (§3.2). Publication, planning,
+approval, standing rules, execution and adoption read the stored records as
+before.
 
 **Every view that can show text or a value of an old import**, as the routes
 stood at commit `8a539a11`:
@@ -9994,7 +9995,7 @@ design and evidence do not settle the question. Each is marked in place as
     matching, for the operators and automations of one installation; a name
     typed by the person and resolved at the revocation, which shows no exact
     target before the press.
-89. **A published split counts for every later publication, applied or not**
+89. **A published split counts for later publications, applied or not**
     (§3.2, §3.2.2, API revision 52;
     [ginsys/bronzeward#1687](https://github.com/ginsys/bronzeward/issues/1687)).
     The split and its fragments are published together and the fragments count
@@ -10007,9 +10008,10 @@ design and evidence do not settle the question. Each is marked in place as
     is applied, which makes an apply the price of any other change; carrying the
     entry into each new draft, which a draft made before the split would lack.
     Undoing is a thinning of no path whose copy publication reads as its parent.
-    Alternatives: an entry that names the root, which has no parent, so nothing
-    would refuse it after an adoption; a release on the copy, which reads as
-    differing where the ordinary release differs in form only.
+    Alternatives: an entry that names the root itself, which does not record that
+    it was made from the root, so T3 could not tell that `Applied` moved; a
+    release on the copy, which reads as differing where the ordinary release
+    differs in form only.
 
 ## 18. Traceability
 
