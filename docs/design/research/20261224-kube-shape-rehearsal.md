@@ -126,9 +126,9 @@ client application in the same project got the project ID without asking. Do not
 ## Backup and restore
 
 A cluster record was added, the database was dumped with `pg_dump -Fc`, then an OpenBao raft snapshot was taken
-with a second login whose policy may only read snapshots (the lab gave both logins one password), and a second record
-was added. Bronzeward was stopped, and the database cluster, the OpenBao release and all their volumes were deleted.
-Both were created again, empty, and restored: `pg_restore` for the database; for OpenBao an `init` under the same
+with a second login whose policies are OpenBao's `default` and one that may only read snapshots (the lab gave both
+logins one password), and a second record was added. Bronzeward was stopped, and the database cluster, the
+OpenBao release and all their volumes were deleted. Both were created again, empty, and restored: `pg_restore` for the database; for OpenBao an `init` under the same
 static seal key, then `bao operator raft snapshot restore -force`.
 
 `caBundleSecret` was written again with the rebuilt CloudNativePG cluster's authority. Bronzeward was then
@@ -177,8 +177,8 @@ into `caBundleSecret`, and Bronzeward went through the recovery entry and exit a
 there and the second was not. OpenBao was not touched, and the restored cluster was not set to archive again. The
 store was reached over plain HTTP; TLS to a store was not run. The groups action, removed for the part above, was
 put back first, so the person who went through recovery had `admin` from a group: a recovery entry ends every grant
-made before it. PostgreSQL does not start where nothing was committed after the target time; the lab's script
-wrote a record after it, the kept command files do not.
+made before it. PostgreSQL does not start where nothing was committed or rolled back after the target time;
+the lab's script wrote a record after it, the kept command files do not.
 
 ## Failed first attempt, and the lab's own faults
 
@@ -229,7 +229,7 @@ in each run:
 | :--- | ---: | ---: |
 | `v0.1.0-alpha.1`'s | 1656 | 36 |
 | the same | 1757 | 33 |
-| the same, with `preStop.sleep: 10` on both containers | 3832 | 0 |
+| the same, with `preStop.sleep.seconds: 10` on both containers | 3832 | 0 |
 | `main` at `bd564b796`, which has that wait | 3868 | 0 |
 
 The failures were `503` from the gateway, which still sent to a pod being deleted: connection refused, no route

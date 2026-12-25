@@ -72,8 +72,10 @@ No object waits for a person before it is applied: Bronzeward's Kustomization is
 which you initialise by hand. Bronzeward becomes ready once you have done that (§7).
 
 **The version is written in one place,** the tag of your OCIRepository. The release writes its own tag into its
-ResourceSet, which creates a second source pinned to that tag and applies everything else from it. So manifests
-move only after the new template has accepted your parameters, together with the new configuration.
+ResourceSet, which creates a second source pinned to that tag and applies everything else from it. So when you
+change the tag, manifests move only after the new template has accepted your parameters, together with the new
+configuration. A release tag that is itself moved is different: the second source follows it without waiting for
+a new template to accept your parameters.
 
 **Options and their support status** (design §7.7):
 
@@ -98,13 +100,13 @@ A small installation that needs less than PostgreSQL and OpenBao is a recorded f
 ([ginsys/bronzeward#1332](https://github.com/ginsys/bronzeward/issues/1332)); the `type` parameters are where it
 would appear.
 
-**The evidence today covers** one PostgreSQL server and, but for the one failover below, one OpenBao node (design §7.7;
-`docs/operator/README.md:48-49`). For Bronzeward it covers several instances on one database, tested in CI
-(ginsys/bronzeward#1597), and two pods behind one Service, measured on a throwaway cluster
-([ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612)). A
-[rehearsal](../design/research/20261224-kube-shape-rehearsal.md#controls) deleted the active pod of an external
-three-node OpenBao once: another became active, and Bronzeward stayed ready on the same pod. Database and OpenBao
-replicas are not part of this design.
+**The evidence today covers** one PostgreSQL server and, but for the rehearsal below, one OpenBao node (design §7.7;
+`docs/operator/README.md:48-49`); that rehearsal also ran PostgreSQL 17.12. For Bronzeward it covers several
+instances on one database, tested in CI (ginsys/bronzeward#1597), and two pods behind one Service, measured on a
+throwaway cluster ([ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612)). A
+[rehearsal](../design/research/20261224-kube-shape-rehearsal.md#controls) on an external three-node OpenBao deleted
+its active pod once: another became active, and Bronzeward read as ready on the same pod after the failover (it was
+not read during it). It also restored a snapshot. Database and OpenBao replicas are not part of this design.
 
 ## 2. What the code asks of a deployment
 
@@ -167,7 +169,7 @@ Its contract is [persistence and API §9.5](persistence-api.md#95-the-health-lis
 
 The owner requires that Bronzeward can run one pod or several. The manifests are shaped for that: one configuration,
 one ServiceAccount, a plain Deployment and Service. What the program does, tested with several instances on one
-database and not with pods:
+database in CI, and in part with two pods on a throwaway cluster (§1):
 
 | Question | On `main` today | The first release needs |
 |---|---|---|
