@@ -42,7 +42,16 @@ func TestTheTableNamesThePinnedModule(t *testing.T) {
 		}
 		return b
 	}
-	if bytes.Equal(pinned("v1.14.9"), pinned("v1.15.0")) {
+	// The pins are two probed versions, whichever they are.
+	today, err := compile.LibraryVersion()
+	if err != nil {
+		t.Fatal(err)
+	}
+	older, newer, err := versions(filepath.Join("testdata", "probe"), "v1.14", today)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Equal(pinned(older), pinned(newer[0])) {
 		t.Error("the two pins give one table")
 	}
 }
@@ -59,6 +68,78 @@ func TestAListTheGeneratorCannotCompareStopsIt(t *testing.T) {
 		if _, err := added(s, s); err == nil || !strings.Contains(err.Error(), keyword) {
 			t.Errorf("%s: got %v", keyword, err)
 		}
+	}
+}
+
+// A value is told as added only where the two schemas name the place the same way. A key that gets
+// its own list, or loses it to the map's, was accepted under its other name.
+func TestAKeyNamedOneWayAndTheOtherStopsTheGeneration(t *testing.T) {
+	const (
+		open       = `"byName":{"patternProperties":{".*":{"enum":["a"]}}}`
+		additional = `"byName":{"additionalProperties":{"enum":["a"]}}`
+		anything   = `"byName":{"additionalProperties":true}`
+		named      = `"byName":{"properties":{"fast":{"enum":["a"]}}}`
+		both       = `"byName":{"properties":{"fast":{"enum":["a"]}},"additionalProperties":{"enum":["c"]}}`
+	)
+	for _, tc := range []struct {
+		name, older, newer, refused string
+		want                        map[string]string
+	}{
+		{name: "a key of a pattern map named", older: open,
+			newer: `"byName":{"patternProperties":{".*":{"enum":["a"]}},"properties":{"fast":{"enum":["a","b"]}}}`, refused: "byName/fast"},
+		{name: "a key of an additional map named", older: additional,
+			newer: `"byName":{"additionalProperties":{"enum":["a"]},"properties":{"fast":{"enum":["a","b"]}}}`, refused: "byName/fast"},
+		{name: "a key of a map that takes anything named", older: anything, newer: named, refused: "byName/fast"},
+		{name: "a named key left to a pattern map", older: named,
+			newer: `"byName":{"patternProperties":{".*":{"enum":["a","b"]}}}`, refused: "byName/*"},
+		{name: "a named key left to an additional map", older: named,
+			newer: `"byName":{"additionalProperties":{"enum":["a","b"]}}`, refused: "byName/*"},
+		{name: "a value added to a named key beside a map", older: both,
+			newer: strings.Replace(both, `["a"]`, `["a","c"]`, 1), want: map[string]string{"byName/fast": "c"}},
+		{name: "a second key named beside a map", older: both,
+			newer: strings.Replace(both, `"properties":{`, `"properties":{"slow":{"enum":["c","d"]},`, 1), refused: "byName/slow"},
+		{name: "a new field of a struct", older: named,
+			newer: strings.Replace(named, `"properties":{`, `"properties":{"slow":{"enum":["d"]},`, 1), want: map[string]string{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := added(schema(tc.older, ``), schema(tc.newer, ``))
+			if tc.refused != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.refused) {
+					t.Fatalf("got %v %v, want a refusal naming %s", got, err, tc.refused)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			have := map[string]string{}
+			for p, values := range got {
+				have[p.path] = strings.Join(values, ",")
+			}
+			if !maps.Equal(have, tc.want) {
+				t.Errorf("got %v, want %v", have, tc.want)
+			}
+		})
+	}
+}
+
+// A schema word the walk does not know may say what a place accepts, so none is passed over.
+func TestAnUnknownSchemaWordStopsTheGeneration(t *testing.T) {
+	for word, mode := range map[string]string{
+		"const":    `{"oneOf":[{"enum":["a"]},{"const":"b"}]}`,
+		"whatever": `{"enum":["a"],"whatever":1}`,
+		"then":     `{"enum":["a"],"then":{"enum":["n"]}}`,
+		"enum":     `{"$ref":"#/$defs/Part","enum":["a"]}`,
+	} {
+		s := schema(`"mode":`+mode, ``)
+		if _, err := added(s, s); err == nil || !strings.Contains(err.Error(), `"`+word+`"`) || !strings.Contains(err.Error(), "mode") {
+			t.Errorf("%s: got %v, want a refusal naming the word and the place", word, err)
+		}
+	}
+	// A property's name is not a schema word.
+	s := schema(`"const":{"enum":["a"]}`, ``)
+	if _, err := added(s, s); err != nil {
+		t.Errorf("a property called const: %v", err)
 	}
 }
 

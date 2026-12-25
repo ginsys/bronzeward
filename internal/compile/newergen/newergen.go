@@ -165,6 +165,18 @@ type schemaRead struct {
 	places  map[place]bool // every place a document has, with a list or without
 }
 
+// has reports whether the schema already has place p, under its own name or under the other name a
+// map key can go by: "*" for any key, or the key itself.
+func (s schemaRead) has(p place) bool {
+	segments := strings.Split(p.path, "/")
+	for q := range s.places {
+		if q.kind == p.kind && slices.EqualFunc(strings.Split(q.path, "/"), segments, func(a, b string) bool { return a == b || a == "*" || b == "*" }) {
+			return true
+		}
+	}
+	return false
+}
+
 // added are the values newer allows at a place where older lists others. A value added to a list no
 // document reaches is an error: it has no place to be refused at.
 func added(older, newer []byte) (map[place][]string, error) {
@@ -180,7 +192,7 @@ func added(older, newer []byte) (map[place][]string, error) {
 	for p, values := range is.values {
 		had, ok := was.values[p]
 		if !ok {
-			if was.places[p] {
+			if was.has(p) {
 				return nil, fmt.Errorf("%s %s has a list of values where the older schema has none: its added values cannot be told", p.kind, p.path)
 			}
 			continue // the field itself is new: the decode data refuses it
@@ -241,10 +253,24 @@ func read(schema []byte) (schemaRead, error) {
 	return s, nil
 }
 
+// The words of a schema node walk knows: those it reads, and those that add no value to a list.
+// Any other stops the generation, so a shape nobody has read is not passed over.
+var (
+	readWords    = []string{"$ref", "additionalProperties", "enum", "items", "oneOf", "patternProperties", "properties"}
+	ignoredWords = []string{"description", "markdownDescription", "maximum", "minItems", "minimum", "pattern", "required", "title", "type", "x-intellij-html-description"}
+)
+
 // walk records the values node allows at path of a document of kind. at names node within its
 // definition, and open holds the definitions on the way, so one that holds itself ends.
 func (s schemaRead) walk(kind string, node map[string]any, path []string, at string, open map[string]bool) error {
-	if ref, ok := node["$ref"].(string); ok {
+	ref, referred := node["$ref"].(string)
+	for _, word := range slices.Sorted(maps.Keys(node)) {
+		// The walk follows a reference alone, so only words that add no value may stand beside one.
+		if !slices.Contains(ignoredWords, word) && !(referred && word == "$ref") && !(!referred && slices.Contains(readWords, word)) {
+			return fmt.Errorf("%s uses %q, which this does not read", at, word)
+		}
+	}
+	if referred {
 		name := strings.TrimPrefix(ref, "#/$defs/")
 		def, ok := s.defs[name].(map[string]any)
 		if !ok {
@@ -259,23 +285,21 @@ func (s schemaRead) walk(kind string, node map[string]any, path []string, at str
 	}
 	p := place{kind, strings.Join(path, "/")}
 	s.places[p] = true
-	for _, k := range []string{"allOf", "anyOf"} {
-		if node[k] != nil {
-			return fmt.Errorf("%s uses %s, which this does not read", at, k)
-		}
-	}
 	if values := strs(node["enum"]); values != nil {
 		s.values[p] = append(s.values[p], values...)
 		s.reached[at] = true
 	}
 	step := func(sub any, part, name string) error {
-		m, ok := sub.(map[string]any)
-		if !ok {
-			return nil // "additionalProperties": false
-		}
 		next := path
 		if part != "" {
 			next = append(slices.Clone(path), part)
+		}
+		m, ok := sub.(map[string]any)
+		if !ok {
+			if sub == true { // anything is accepted there
+				s.places[place{kind, strings.Join(next, "/")}] = true
+			}
+			return nil // absent, or "additionalProperties": false
 		}
 		return s.walk(kind, m, next, at+"/"+name, open)
 	}
