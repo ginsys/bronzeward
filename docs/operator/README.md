@@ -55,7 +55,7 @@ tested in CI, and two pods behind one Service were measured on a throwaway clust
 of the database and OpenBao and failover of the database are unmeasured. One OpenBao failover was measured on a
 throwaway cluster, with Bronzeward's readiness read only after it
 ([record](../design/research/20261224-kube-shape-rehearsal.md#controls)). Auto-unseal is unmeasured apart from
-restart and restore with the
+unlocking after initialisation, restart and restore with the
 [Kubernetes static seal](deployment/kubernetes-database-and-openbao.md#unlocking-by-itself-the-static-seal).
 A server that
 stops or restarts in the middle of an apply leaves it for a running server, or its replacement, to
