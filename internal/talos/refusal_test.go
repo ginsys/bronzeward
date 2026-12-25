@@ -1,0 +1,101 @@
+package talos
+
+import (
+	"strings"
+	"testing"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+)
+
+// The two ways a Talos node names the document it refuses, as recorded on v1.14.9
+// (experiments/talos-115-release/evidence/refusal-shapes.txt): the multi-error of the validation,
+// and the decoder's error. The values are synthetic.
+
+func invalid(document string) string {
+	return "1 error occurred:\n\t* " + document + ": " + nodeSecret + " is not valid\n\n"
+}
+
+func undecodable(path string) string {
+	return "error decoding document " + path + " (line 3): " + nodeSecret
+}
+
+// A refusal that names a document of a kind this build registers is a rejection, and says the kind
+// and nothing else the node said. Every other InvalidArgument keeps the class it had.
+func TestRefusedDocument(t *testing.T) {
+	const mainDoc = "the main document (v1alpha1.Config)"
+	named := func(kind string) string { return "the " + kind + " document" }
+	cases := map[string]struct {
+		msg  string
+		want string // the Document of a rejection, empty for invalid-argument
+	}{
+		"invalid main document":        {"1 error occurred:\n\t* v1alpha1.Config: 1 error occurred:\n\t* " + nodeSecret + "\n\n", mainDoc},
+		"undecodable main document":    {"error decoding document /v1alpha1/ (line 1): unknown keys found during decoding:\n" + nodeSecret, mainDoc},
+		"invalid without a name":       {invalid("KubeTalosAPIAccessConfig"), named("KubeTalosAPIAccessConfig")},
+		"invalid ExistingVolumeConfig": {invalid("ExistingVolumeConfig/data"), named("ExistingVolumeConfig")},
+		"invalid LinkAliasConfig":      {invalid("LinkAliasConfig/net0"), named("LinkAliasConfig")},
+		"invalid UserVolumeConfig":     {invalid("UserVolumeConfig/cache"), named("UserVolumeConfig")},
+
+		// Recorded kinds that are new in Talos v1.15.0: this build does not register them. Moving the
+		// library to v1.15.0 turns these into rejections, and these lines are to change with it.
+		"not registered: CPUPartitionConfig":          {undecodable("v1alpha1/CPUPartitionConfig/"), ""},
+		"not registered: CPUScalingConfig":            {undecodable("v1alpha1/CPUScalingConfig/x"), ""},
+		"not registered: ContentLibraryConfig":        {undecodable("v1alpha1/ContentLibraryConfig/x"), ""},
+		"not registered: DiskSMARTConfig":             {undecodable("v1alpha1/DiskSMARTConfig/"), ""},
+		"not registered: InlineDataVolumeConfig":      {undecodable("v1alpha1/InlineDataVolumeConfig/x"), ""},
+		"not registered: MacVLANConfig":               {undecodable("v1alpha1/MacVLANConfig/x"), ""},
+		"not registered: NetworkLinkIngressConfig":    {undecodable("v1alpha1/NetworkLinkIngressConfig/x"), ""},
+		"not registered: SeccompProfileConfig":        {undecodable("v1alpha1/SeccompProfileConfig/x"), ""},
+		"not registered: StaticEndpointsConfig":       {undecodable("v1alpha1/StaticEndpointsConfig/"), ""},
+		"not registered: StoragePoolConfig":           {undecodable("v1alpha1/StoragePoolConfig/x"), ""},
+		"not registered: VXLANConfig":                 {undecodable("v1alpha1/VXLANConfig/x"), ""},
+		"not registered: VirtualMachineConfig":        {undecodable("v1alpha1/VirtualMachineConfig/x"), ""},
+		"not registered: VirtualMachineProfileConfig": {undecodable("v1alpha1/VirtualMachineProfileConfig/x"), ""},
+		"not registered: WorkloadResourceConfig":      {undecodable("v1alpha1/WorkloadResourceConfig/"), ""},
+
+		"a made-up kind, invalid":     {invalid("NoSuchConfig/x"), ""},
+		"a made-up kind, undecodable": {undecodable("v1alpha1/NoSuchConfig/x"), ""},
+		"another API version":         {undecodable("v9/UserVolumeConfig/x"), ""},
+		"a shape further on":          {"x " + invalid("UserVolumeConfig/x"), ""},
+		"a decoding shape further on": {"x " + undecodable("v1alpha1/UserVolumeConfig/x"), ""},
+		"two documents, the first is named": {"2 errors occurred:\n\t* UserVolumeConfig/a: bad\n\t* LinkConfig/b: bad\n\n",
+			named("UserVolumeConfig")},
+		"a name shaped like a list line": {"1 error occurred:\n\t* UserVolumeConfig/x\n\t* LinkConfig/y: z: bad\n\n",
+			named("UserVolumeConfig")},
+		"a value shaped like a list line, after an unknown first": {
+			"2 errors occurred:\n\t* NoSuchConfig/a: bad value\n\t* UserVolumeConfig/x: \n\n", ""},
+		"a value shaped like a list line, after an unnamed first": {
+			"2 errors occurred:\n\t* something is wrong with\n\t* UserVolumeConfig/x: \n\n", ""},
+		"immediate mode": {"1 error occurred:\n\t* UserVolumeConfig/x: this config change can't be applied in immediate mode\n\n", ""},
+		"immediate mode beside another document": {
+			"2 errors occurred:\n\t* UserVolumeConfig/x: bad\n\t* v1alpha1.Config: not in immediate mode\n\n", ""},
+	}
+	// The recorded validation kinds are in the table above; these are the recorded decoding ones.
+	for _, kind := range []string{"BondConfig", "ContainerConfig", "EthernetConfig", "ExternalVolumeConfig",
+		"FilesystemTrimConfig", "KmsgLogConfig", "KubeCredentialProviderConfig", "KubePrismConfig", "KubeSpanConfig",
+		"LinkConfig", "ResolverConfig", "SecurityProfileConfig", "UserVolumeConfig"} {
+		cases["undecodable "+kind] = struct{ msg, want string }{undecodable("v1alpha1/" + kind + "/x"), named(kind)}
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			r := classifyApply(t.Context(), nil, status.Error(codes.InvalidArgument, c.msg))
+			want := ClassRejected
+			if c.want == "" {
+				want = ClassInvalidArgument
+			}
+			// Document and Text are printed only after they are known to hold no word of the value.
+			if strings.Contains(r.Text+r.Document, nodeSecret) {
+				t.Fatal("the node's text is in the response")
+			}
+			if r.Class != want || r.Document != c.want {
+				t.Fatalf("class %s, document %q; want %s, %q", r.Class, r.Document, want, c.want)
+			}
+			if c.want != "" && !strings.Contains(r.Text, c.want) {
+				t.Fatalf("the notice does not name the document: %q", r.Text)
+			}
+			if len(r.Text) > 512 {
+				t.Fatalf("the notice is %d bytes, over the column's 512", len(r.Text))
+			}
+		})
+	}
+}

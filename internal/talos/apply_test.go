@@ -203,7 +203,7 @@ func TestApplyDoesNotReconnect(t *testing.T) {
 	}
 }
 
-// Classes: only a validation-class InvalidArgument is a rejection; every other code the node
+// Classes: only an InvalidArgument refusing a named document is a rejection; every other code the node
 // returned accounts for its attempt without deciding it; a transport outcome accounts for nothing.
 // Each runs through the real client, in both shapes the node answers an error in: a gRPC status, and
 // an OK response whose message carries the error and status (apid's, which the machinery turns into

@@ -111,7 +111,7 @@ which revision the server has and sends nothing.
 2. The "Timeline" lists each event live. The page says "Live: connected (resumes after a drop)"
    while it follows, and "Live: ended." after the end. The outcome line reads, for example,
    "Applied: this operation applied release <release>, confirmed by observation <observation>.",
-   "Failed: <cause>", "Rejected: the node refused every attempt as invalid" or "Cancelled".
+   "Failed: <cause>", "Rejected: <cause>" or "Cancelled".
 3. Closing the page does not stop the operation: "Closing this page does not stop the operation.
    Open it again and the server's state is read."
 4. A machine's page shows the machine's timeline, newest first.

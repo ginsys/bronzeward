@@ -314,6 +314,14 @@ func (n *Node) AcceptApply(t testing.TB) {
 	})
 }
 
+// RefuseApply makes the node refuse every apply InvalidArgument with message, as a node refuses a
+// configuration it finds invalid.
+func (n *Node) RefuseApply(message string) {
+	n.OnApply(func(context.Context, *machine.ApplyConfigurationRequest) (*machine.ApplyConfigurationResponse, error) {
+		return nil, status.Error(codes.InvalidArgument, message)
+	})
+}
+
 // HoldApply makes the node hold each apply until release runs, then accept it as AcceptApply
 // does. arrived is closed when the first apply reaches the node. A held apply whose request ends
 // first answers the request's error.

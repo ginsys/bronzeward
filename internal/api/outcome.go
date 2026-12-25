@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -330,7 +331,8 @@ func (a *API) recordResponse(ctx context.Context, attempt string, resp talos.Res
 		case l.state == "sending" && latest && resp.Class == talos.ClassAccepted:
 			to, cause = "verifying", "the node accepted the configuration"
 		case (l.state == "sending" && latest || l.state == "unresolved") && resp.Class == talos.ClassRejected && allRejected:
-			to, cause = "rejected", "the node refused every attempt as invalid, which precedes any mutation"
+			// Every attempt sends the same artifact, so the document of this response stands for all.
+			to, cause = "rejected", "the node refused "+cmp.Or(resp.Document, "the configuration")+" as invalid, which precedes any mutation"
 		case l.state == "sending" && latest:
 			to, cause = "unresolved", "the response does not settle the outcome"
 		}

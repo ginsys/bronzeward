@@ -1075,11 +1075,41 @@ this contract adopts it and adds nothing it did not show:
 | Outcome | Evidence required |
 | --- | --- |
 | Completed | at least one attempt recorded and every attempt accounted for; then a completion observation of the artifact's digest and the other postconditions |
-| Rejected | a recorded `InvalidArgument` response of the validation-error class to every attempt; any other `InvalidArgument`, such as the immediate-mode refusal below, accounts for its attempt and leaves the outcome to a completion observation. E4 showed it before any mutation for a validation error only, with the resource version unchanged ([DS §4.6](../design/research/20260925-dispatch-safety.md#46-a-definitive-rejection-row-022)); no other code or error class is proven pre-mutation |
+| Rejected | a recorded `InvalidArgument` response refusing a named document (below) to every attempt; any other `InvalidArgument`, such as the immediate-mode refusal below, accounts for its attempt and leaves the outcome to a completion observation. No other code or error class is proven pre-mutation |
 | Failed | at least one attempt recorded and every attempt accounted for, and a completion observation contradicting a postcondition, a bound health check only at or after the verification deadline (§4). The accounting must be true, not merely recorded (DS row 013) |
 | Safe to retry | every attempt accounted for, or none recorded; no accepted response and no definitive rejection of the Rejected row's class (§5); a completion or recovery observation at the pre-dispatch digest; attempts left, an approval passing comparison 1 and an open scope gate (§5); a new attempt transaction bound to the classification's revision |
 | Unresolved | any attempt with neither a recorded response from the target nor an accounting decision; or no completion observation by the verification deadline that establishes or contradicts the postconditions |
 | Cancelled | after the commitment, with no attempt recorded: a revocation of the approval or of its identity, a cancellation, the plan's expiry, an approval whose epoch is not the current one, or an `admin` resolution. Before the commitment there is no operation; the plan ends `revoked`, `cancelled` or `expired` (§2) |
+
+A response **refuses a named document** when the node's message, its whitespace
+collapsed, begins in one of two shapes:
+
+- the validation's multi-error, whose first entry is prefixed
+  `v1alpha1.Config: `, `<Kind>/<name>: ` or `<Kind>: `;
+- the decoder's `error decoding document <apiVersion>/<Kind>/<name>`, the main
+  document's reading `/v1alpha1/`.
+
+The kind counts only if the build's Talos machinery module registers it, and a
+message naming the immediate mode never counts. Only the first entry's kind is
+read, and it is the only part of the message kept. The shapes come from dry runs
+on Talos v1.14.9 nodes
+([recorded refusals](../../experiments/talos-115-release/evidence/refusal-shapes.txt)).
+A check that depends on the node's own state is refused in the same shapes and
+ends the operation the same way.
+
+That both come before any mutation rests on:
+
+- for the main document, E4's apply with the resource version unchanged
+  ([DS §4.6](../design/research/20260925-dispatch-safety.md#46-a-definitive-rejection-row-022));
+- for another document, `TestLiveApplyRefusedDocument`
+  (`internal/talos/live_test.go`) on Talos v1.14.9, 25 December 2026: one
+  refusal by the validation and one by the decoder each left the configuration
+  and its resource version unchanged, where an accepted apply moved both;
+- for both, the Talos 1.15 report's read of the node's source at tag v1.14.9,
+  which finds it returns from its decoding and validation checks before it
+  changes its configuration
+  ([report §6.1](../design/research/20261224-talos-115-release.md#61-the-criteria)).
+  That read is the report's; it was not repeated for this contract.
 
 Two response classes are deliberately not rejections. A dial failure
 (`Unavailable`) is an unknown outcome: whether it proves no send was not tested
@@ -1999,7 +2029,7 @@ E4 proved and the selected policies:
 | Uncertain send held `unresolved`; refusal while unaccounted | evidenced | DS rows 012–015, 020 |
 | Accounting of a lost response | **unsupported**: no bound on late landing; operator decision (§5.2) | DS §6.3; FR §9 item 3 |
 | Retry after accounting | evidenced for the accounting E4 made | DS rows 012, 014, 015, 019 |
-| `rejected` on `InvalidArgument` | evidenced for a validation error only | DS row 022 |
+| `rejected` on `InvalidArgument` | evidenced for a refusal naming a document, by the validation or the decoder | DS row 022; §5.1 |
 | `failed` | only on untrue accounting | DS row 013 |
 | Reconnects during recording and verification | evidenced | DS rows 016, 017 |
 | Interruption at each gate | evidenced | DS rows 018–021 |
