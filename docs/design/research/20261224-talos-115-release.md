@@ -344,8 +344,8 @@ library has these conditions:
 - (a) before the move, every onboarded configuration of an installation, as Bronzeward stores it, can
   be checked against the new library and the merge list, and the refused ones are named with cluster,
   machine and rule. The machines themselves are not read: an import base came from the live
-  configuration, so only a machine changed outside Bronzeward since its import, or one that does not yet
-  run the newest release, can differ;
+  configuration, but a machine can run something else, for example after a change outside Bronzeward or
+  before the newest release is applied to it;
 - (b) the refusal at publication names the document and the rule, not only the library's sentence,
   where that sentence lacks them;
 - (c) the release notes of that version list these inputs.

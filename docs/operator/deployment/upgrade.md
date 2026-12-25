@@ -139,17 +139,14 @@ the command fails unless both later numbers are 0:
 - `not checked:` names what it could not judge and why: a secret that cannot be read, or a cluster or draft
   that cannot be composed. Clear the cause, or discard the draft, and check again.
 
-The check judges what the next publication gives a machine, not what the machine runs. The two can differ
-where the newest release was not applied to it, and on an adopted machine that had no apply yet. Apply the
-newest release to every such machine with the previous release's servers, and run the check after that, or
-once more. For an update that skips a release, apply before you run `migrate`: those servers do not start
-after it.
+The check judges what the next publication gives a machine, not what the machine runs. The two can differ,
+for example where the newest release was not applied to a machine, on an adopted machine that had no apply
+yet, or after a change on the machine itself. If the new library cannot load what such a machine runs, the
+new server cannot read its configuration until it is repaired on the machine or you [go back](#roll-back).
+Nothing on the machine changes.
 
-If you leave this out, the new server may be unable to read such a machine's configuration until it is
-repaired on the machine or you [go back](#roll-back). Nothing on the machine changes.
-
-A configuration changed on the machine itself is never read by the check. Not covered either: a fragment no
-machine uses, and what a publication refuses by comparing machines or because a draft's inputs moved.
+Not covered either: a fragment no machine uses, and what a publication refuses by comparing machines or
+because a draft's inputs moved.
 
 ## Roll back
 
