@@ -6,7 +6,7 @@
 set -uo pipefail
 repo_src=$(CDPATH='' cd -- "$(dirname "$0")/../.." && pwd)
 t=$(mktemp -d)
-trap 'chmod -R u+rwx "$t" 2>/dev/null; rm -rf -- "$t"' EXIT
+trap '[ -z "${foreign:-}" ] || kill "$foreign" 2>/dev/null; chmod -R u+rwx "$t" 2>/dev/null; rm -rf -- "$t"' EXIT
 repo=$t/repo
 mkdir -p "$repo/fixtures/participants" "$repo/fixtures/bin" "$repo/scripts/dev" "$t/bin"
 cp "$repo_src/fixtures/lib.sh" "$repo_src/fixtures/versions.env" "$repo/fixtures/"
@@ -651,7 +651,8 @@ sed -e "s/58443/$port/g" -e '/^  spawned+=("\$!")$/r '"$t/wait-listen" "$session
 sed 's/kill_spawned; stop/stop/' "$with_port" >"$no_kill"
 # shellcheck disable=SC2016 # the session copy's own shell text, not this script's
 sed -i 's/spawned+=("\$!")/spawned+=("$STUB_FOREIGN" "$!")/' "$with_port"
-sleep 60 &
+# Outlives both spawn_start runs and their 60 s start waits; the case kills it when it ends.
+sleep 600 &
 foreign=$!
 export STUB_FOREIGN=$foreign
 listens() { (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; }
@@ -688,6 +689,7 @@ if grep -q "127.0.0.1:$port" "$with_port" && grep -qF 'spawned+=("$STUB_FOREIGN"
 else bad "start, pid record fails: the copies with port $port are wrong, or the port is taken"; fi
 kill "$foreign" 2>/dev/null
 wait "$foreign" 2>/dev/null
+foreign=''
 
 # T9's two HTTP call sites, t9_open (the reader before the stop) and t9_read (the resumption and
 # the full replay), taken from the session with their helpers and run against a stub A. Each must

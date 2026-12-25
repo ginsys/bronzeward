@@ -104,8 +104,14 @@ func TestS1CompareAndSetWaitsOutASlowWriter(t *testing.T) {
 		t.Fatal(err)
 	}
 	released := make(chan error, 1)
-	time.AfterFunc((sqliteBusyTimeoutMS+1000)*time.Millisecond, func() { released <- slow.Rollback() })
-	st, err := RaceRevisions(ctx, db, RaceOptions{Fragment: "f1", Writers: 6, Rounds: 10, Actor: "t"})
+	// The hold is timed from where the writers start to write, so slow reads cannot use it up.
+	var once sync.Once
+	release := func() {
+		once.Do(func() {
+			time.AfterFunc((sqliteBusyTimeoutMS+1000)*time.Millisecond, func() { released <- slow.Rollback() })
+		})
+	}
+	st, err := RaceRevisions(ctx, db, RaceOptions{Fragment: "f1", Writers: 6, Rounds: 10, Actor: "t", OnAllRead: release})
 	if err != nil {
 		t.Fatal(err)
 	}
