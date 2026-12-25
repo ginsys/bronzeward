@@ -13,7 +13,7 @@ import { watch } from "./progress.ts";
 import { established, notEstablished, PinNote, publishEnd } from "./publish.tsx";
 import { type Scope, useGate, useRolesFor } from "./shell.tsx";
 import { Status, useAnnounced } from "./states.tsx";
-import { MachineById, useMachineText } from "./titles.tsx";
+import { MachineById, useMachineShown } from "./titles.tsx";
 import { Write } from "./write.ts";
 
 const STATES: Record<Line["state"], string> = { working: "Working", waiting: "Waiting", done: "Done", left: "Left as it is", stopped: "Stopped" };
@@ -27,10 +27,12 @@ const changed = (line: Line) => line.write?.outcome?.kind === "refused" && line.
 // is announced by the page's one status region; a write's own message announces itself, so only the name and the state
 // stand for it.
 function LineView({ k, line, show }: { k: string; line: Line; show: () => void }) {
-  const machine = useMachineText(k === DRAFT ? undefined : k);
+  const { text: machine } = useMachineShown(k === DRAFT ? undefined : k);
   const [pinned, setPinned] = useState<string>();
-  const said = line.write === undefined ? [line.text, pinned] : k === DRAFT && changed(line) ? [NOT_PUBLISHED] : [];
-  useAnnounced([`${k === DRAFT ? "Draft" : (machine ?? "a machine")}: ${STATES[line.state]}.`, ...said].filter(Boolean).join(" "));
+  const said = line.write === undefined ? line.text : k === DRAFT && changed(line) ? NOT_PUBLISHED : "";
+  useAnnounced([`${k === DRAFT ? "Draft" : machine}: ${STATES[line.state]}.`, said].filter(Boolean).join(" "));
+  // The pin note's sentence arrives after a read: its own message, so the line is not said a second time.
+  useAnnounced(pinned);
   return (
     <li data-testid="handover-line" data-state={line.state}>
       {k === DRAFT ? "Draft" : <MachineById id={k} />}: {STATES[line.state]}.{" "}

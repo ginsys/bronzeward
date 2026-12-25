@@ -181,7 +181,7 @@ export const refusedAt = (p: Problem) => (p.status === 422 && p.type === VALIDAT
 export const visibleDetail = (p: Problem): string | undefined => (p.detail !== undefined && refusedAt(p) === "" ? safeSentence(p.detail) : undefined);
 
 // The kind each identifier prefix names. A server sentence that holds an identifier (a hostname refusal names an unnamed machine by it)
-// is shown with the kind in its place, and nothing else of it changed (docs/design/console-pages.md §6); the report of the reference block keeps the text as received.
+// is shown with the kind in its place, and nothing else of it changed (docs/design/console-pages.md §6); the report of the reference block keeps the identifiers.
 const KIND_OF: Record<string, string> = {
   cl: "a cluster", mch: "a machine", drf: "a draft", rel: "a release", pln: "a plan", op: "an operation", ing: "an import", ibr: "an imported configuration",
   rul: "a rule", frg: "a fragment", frv: "a fragment revision", prf: "a profile", prv: "a profile revision", asg: "an assignment", asr: "an assignment revision",

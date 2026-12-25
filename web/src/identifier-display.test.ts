@@ -281,15 +281,20 @@ const settled = () => act(async () => void (await new Promise((r) => setTimeout(
 
 // The one place a page draws an identifier (ginsys/bronzeward#1675): the text of an opened reference block, which is what its Copy
 // control copies. Its text alone is left out of the text searched; its summary, titles and labels are searched like any other.
-const REPORT = '[data-testid="request-ref"] > pre';
+const REPORT = ':scope > pre[aria-label="Report text"]';
+
+const texts = (n: Node): string[] => (n.nodeType === 3 ? [n.textContent ?? ""] : [...n.childNodes].flatMap(texts));
 
 // Where an identifier is on screen: its text, every title and every aria-label. What is returned names the place and the value.
 const seen = (el: Element): string[] => {
   const out: string[] = [];
   const rest = el.cloneNode(true) as Element;
-  rest.querySelectorAll(REPORT).forEach((e) => e.remove());
-  const t = rest.textContent ?? "";
-  if (IDENTIFIER.test(t)) out.push(`text: ${t.match(IDENTIFIER)![0]}`);
+  const blocks = [...rest.querySelectorAll('[data-testid="request-ref"]')];
+  blocks.forEach((block) => block.querySelector(REPORT)?.remove());
+  // A block's text nodes are read one by one as well: in the joined text "Copy" runs on to the summary's last word, and
+  // an identifier there would not stand as a word of its own.
+  const found = [rest.textContent ?? "", ...blocks.flatMap(texts)].map((t) => t.match(IDENTIFIER)).find((m) => m !== null);
+  if (found) out.push(`text: ${found[0]}`);
   for (const e of el.querySelectorAll("[title], [aria-label]")) {
     for (const a of ["title", "aria-label"]) {
       const v = e.getAttribute(a);
@@ -342,7 +347,9 @@ describe("(b) no page route shows an identifier in its text, titles or labels", 
   });
 
   test.each([
-    ["a reference block's text", h("details", { "data-testid": "request-ref" }, h("pre", null, MCH)), []],
+    ["a reference block's text", h("details", { "data-testid": "request-ref" }, h("pre", { "aria-label": "Report text" }, MCH)), []],
+    ["a second preformatted text in a block", h("details", { "data-testid": "request-ref" }, h("pre", { "aria-label": "Report text" }, "x"), h("pre", null, MCH)), [`text: ${MCH}`]],
+    ["a summary that the Copy control follows", h("details", { "data-testid": "request-ref" }, h("summary", null, MCH), h("button", null, "Copy")), [`text: ${MCH}`]],
     ["its summary", h("details", { "data-testid": "request-ref" }, h("summary", null, MCH)), [`text: ${MCH}`]],
     ["a preformatted text in its summary", h("details", { "data-testid": "request-ref" }, h("summary", null, h("pre", null, MCH))), [`text: ${MCH}`]],
     ["a label on its text", h("details", { "data-testid": "request-ref" }, h("pre", { "aria-label": MCH })), [`aria-label: ${MCH}`]],
