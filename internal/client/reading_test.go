@@ -18,6 +18,7 @@ func TestOpaqueTokenReading(t *testing.T) {
 		{"two parts", "BWSYNTH.opaque", opaque},
 		{"five parts, an encrypted token", "a.b.c.d.e", opaque},
 		{"three parts that do not decode", "BWSYNTH.not-claims.x", general},
+		{"the automation prefix, which the server checks another way", "bwt_BWSYNTH", general},
 	} {
 		client := &Client{Context: x, token: c.token, signIn: &signIn{}}
 		p := &Problem{Status: http.StatusUnauthorized, Doc: map[string]any{}}
