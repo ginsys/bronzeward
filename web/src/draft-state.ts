@@ -5,7 +5,7 @@
 
 import type { components } from "./api/v1";
 import { applyPath } from "./apply.ts";
-import { type Bar, type BarAction, type Tone, ADOPT_MEANS, APPLY_STEP } from "./cluster-state.ts";
+import { type Bar, type BarAction, type Tone, ADOPT_MEANS, adoptedPending, adoptedWords, APPLY_STEP } from "./cluster-state.ts";
 import type { Seen } from "./cluster-state.ts";
 import { publishPath } from "./draft-paths.ts";
 import { driftPath } from "./plan.tsx";
@@ -17,12 +17,17 @@ type Draft = S["DraftBody"];
 export type DraftState = "open" | "published" | "discarded" | "other";
 export const stateOf = (d: Pick<Draft, "state">): DraftState => (d.state === "open" || d.state === "published" || d.state === "discarded" ? d.state : "other");
 
-// An imported configuration the draft holds: it still waits to be adopted while the draft is open.
+// An imported configuration the draft holds. Not every one waits to be adopted: an accepted split holds thinner copies of
+// the imports of machines adopted before (`ToAdopt`).
 export const holdsImports = (d: Pick<Draft, "entries">) => d.entries.some((e) => (e as { kind?: unknown }).kind === "import-base");
 
-export function draftBadge(d: Pick<Draft, "state" | "entries">): { word: string; tone: Tone } {
+// The machines of a draft's imports that nothing is applied on, as far as the machines were read.
+export type ToAdopt = { kind: "reading" } | { kind: "unread" } | { kind: "read"; machines: readonly string[] };
+const someToAdopt = (a: ToAdopt) => a.kind === "read" && a.machines.length > 0;
+
+export function draftBadge(d: Pick<Draft, "state" | "entries">, adoption: ToAdopt = { kind: "reading" }): { word: string; tone: Tone } {
   switch (stateOf(d)) {
-    case "open": return { word: holdsImports(d) ? "Open, imports not adopted" : "Open, not published", tone: "amber" };
+    case "open": return { word: holdsImports(d) && someToAdopt(adoption) ? "Open, imports not adopted" : "Open, not published", tone: "amber" };
     case "published": return { word: "Published", tone: "grey" };
     case "discarded": return { word: "Discarded", tone: "grey" };
     case "other": return { word: "State not shown", tone: "grey" };
@@ -35,14 +40,18 @@ export const ADOPT_STEP = `Read the entries, then adopt the machines on the Publ
 export const EMPTY_STEP = "Nothing to publish: add an entry.";
 export const NOTHING_LEFT = "Nothing is left to do here.";
 export const RELEASE_NOT_READ = "The release was not read.";
+export const ADOPTION_READING = "Reading whether the imported machines are adopted.";
+const ON_THE_CLUSTER = "The next step is on the cluster's page.";
+export const ADOPTED_STEP = `Adopted. Nothing was sent. ${ON_THE_CLUSTER}`;
 export const NO_RELEASE = "No release of this draft was found.";
 
 // The release built from a published draft, as the search over the releases found it.
 export type ReleaseRead = { kind: "reading" } | { kind: "unread" } | { kind: "none" } | { kind: "found"; release: S["ReleaseBody"] };
 
 // One machine of the release against that release (design §4, lines 1 to 6): the first that holds gives the reading.
-export type Reading = "unknown" | "running" | "waits" | "to-start" | "approved" | "replaced" | "unselected" | "drift" | "applied" | "nothing" | "not-applied" | "unadopted" | "unread";
-export interface Standing { machine: string; reading: Reading; operation?: string; plan?: string }
+export type Reading = "unknown" | "running" | "waits" | "to-start" | "approved" | "replaced" | "unselected" | "drift" | "applied" | "nothing" | "adopted" | "not-applied" | "unadopted" | "unread";
+// `words` says what an adopted machine's release is against what was read from it.
+export interface Standing { machine: string; reading: Reading; operation?: string; plan?: string; words?: string }
 
 // `plans` maps a plan id to its body, or null where that read failed.
 export function standingOf(machine: string, seen: Seen, release: string, plans: Readonly<Record<string, S["PlanBody"] | null | undefined>>): Standing {
@@ -66,12 +75,13 @@ export function standingOf(machine: string, seen: Seen, release: string, plans: 
   // No Applied configuration at all: the server refuses an apply-config plan there ("adopt it first", internal/api/plans.go:296-298),
   // so the machine is told apart from one that only has a release to apply, and its step is adoption.
   if (m.applied === null) return { machine, reading: "unadopted" };
+  if (m.applied.release === release && adoptedPending(m)) return { machine, reading: "adopted", words: adoptedWords(m) };
   return { machine, reading: "not-applied" };
 }
 
 export const READING_WORDS: Record<Reading, string> = {
   unknown: "outcome unknown", running: "applying", waits: "waits for approval", "to-start": "waits to start", approved: "approved", replaced: "another release selected", unselected: "without a selected release",
-  drift: "changed on the machine", applied: "applied", nothing: "nothing to apply", "not-applied": "not applied yet", unadopted: "not adopted yet", unread: "not read",
+  drift: "changed on the machine", applied: "applied", nothing: "nothing to apply", adopted: "adopted", "not-applied": "not applied yet", unadopted: "not adopted yet", unread: "not read",
 };
 const ORDER = Object.keys(READING_WORDS) as Reading[];
 // "9 applied, 1 waits for approval", in the order a person acts.
@@ -80,7 +90,8 @@ export function groups(s: readonly Standing[]): { reading: Reading; machines: re
 }
 
 // `blocked`: nothing to do on the step until something else happens (a machine with no selected release has no plan to approve).
-export type Mark = "done" | "current" | "later" | "unread" | "blocked";
+// `unneeded`: an adoption left nothing to approve or apply.
+export type Mark = "done" | "current" | "later" | "unread" | "blocked" | "unneeded";
 export interface Step { name: "Change" | "Publish" | "Approve" | "Applied"; mark: Mark }
 const NAMES = ["Change", "Publish", "Approve", "Applied"] as const;
 const steps = (...marks: Mark[]): Step[] => NAMES.map((name, i) => ({ name, mark: marks[i]! }));
@@ -96,6 +107,7 @@ export function draftSteps(state: DraftState, release: ReleaseRead, standings: r
   if (is("running", "unknown", "approved", "to-start", "drift")) return steps("done", "done", "done", "current");
   // Only machines with no selected release are left: no plan can be made for them, so there is nothing to approve yet.
   if (is("unselected")) return steps("done", "done", "blocked", "later");
+  if (is("adopted")) return steps("done", "done", "unneeded", "unneeded");
   return steps("done", "done", "done", "done");
 }
 
@@ -122,13 +134,15 @@ const say = (text: string, action?: BarAction): Bar => ({ stage: undefined, labe
 
 // A draft's one next step. The press of Publish and of Adopt is on the Publish step's page (ginsys/bronzeward#1542), so an
 // open draft's bar links to that page.
-export function draftBar(d: Pick<Draft, "id" | "state" | "entries">, release: ReleaseRead, standings: readonly Standing[] | undefined): Bar {
+export function draftBar(d: Pick<Draft, "id" | "state" | "entries">, release: ReleaseRead, standings: readonly Standing[] | undefined, adoption: ToAdopt = { kind: "reading" }): Bar {
   switch (stateOf(d)) {
     case "other": return say("This draft's state is not one this page knows, so no step is named.");
     case "discarded": return say(NOTHING_LEFT);
     case "open":
       if (d.entries.length === 0) return say(EMPTY_STEP);
-      return holdsImports(d) ? say(ADOPT_STEP, open(publishPath(d.id), "Adopt these machines", ["warden"])) : say(OPEN_STEP, open(publishPath(d.id), "Publish this draft", ["publisher"]));
+      if (holdsImports(d) && adoption.kind === "reading") return say(ADOPTION_READING);
+      // Machines that were not read keep Adopt, whose press reads them again.
+      return holdsImports(d) && (adoption.kind === "unread" || someToAdopt(adoption)) ? say(ADOPT_STEP, open(publishPath(d.id), "Adopt these machines", ["warden"])) : say(OPEN_STEP, open(publishPath(d.id), "Publish this draft", ["publisher"]));
   }
   if (release.kind === "reading") return say("Published. Reading its release.");
   if (release.kind === "unread") return say(`Published. ${RELEASE_NOT_READ}`);
@@ -137,7 +151,12 @@ export function draftBar(d: Pick<Draft, "id" | "state" | "entries">, release: Re
   // one; a machine imported by an earlier draft is adopted on its own page.
   const imported = new Set(d.entries.flatMap((e) => (e.kind === "import-base" && "machine" in e ? [e.machine] : [])));
   const here = standings?.every((s) => s.reading !== "unadopted" || imported.has(s.machine)) !== false;
-  return releaseBar(release.release, standings, `Published ${when(release.release.publishedAt)}.`, here ? "below" : "machine");
+  const published = `Published ${when(release.release.publishedAt)}.`;
+  const bar = releaseBar(release.release, standings, published, here ? "below" : "machine");
+  // Only the release offers Apply; its draft links it (ginsys/bronzeward#1683).
+  if (bar.action?.to !== applyPath(release.release.id)) return bar;
+  const behind = standings!.filter((s) => s.reading === "not-applied").length;
+  return say(`${published} ${counted(behind, "machine is", "machines are")} not applied yet. Apply is on the release.`, open(`/releases/${encodeURIComponent(release.release.id)}`, "Open the release"));
 }
 
 // The next step of a release, from where each of its machines stands. `lead` opens the sentence where the page's title does
@@ -175,5 +194,10 @@ export function releaseBar(r: S["ReleaseBody"], standings: readonly Standing[] |
   const all = replaced > 0 && replaced === standings.length;
   // Desired can go back to an older release (an adoption), so the sentence does not say which release is later.
   const other = replaced === 0 ? "" : `Another release is selected on ${all ? "every machine" : counted(replaced, "machine", "machines")}. `;
+  const adopted = of("adopted").length;
+  if (adopted > 0) {
+    const text = adopted === standings.length ? ADOPTED_STEP : `${adopted} of ${standings.length} machines ${adopted === 1 ? "is" : "are"} adopted. ${ON_THE_CLUSTER}`;
+    return say(after(text), open(`/clusters/${encodeURIComponent(r.cluster)}`, "Open the cluster"));
+  }
   return { stage: undefined, label: all ? "Nothing to do" : "Up to date", text: after(`${other}${NOTHING_LEFT}`), action: undefined };
 }

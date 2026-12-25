@@ -278,7 +278,10 @@ title. Four states differ from the table, and the bar names no identifier. A wai
 proposed plan, says that this plan has sent nothing to it (an earlier plan may have). A `draft-to-publish` machine with no `Applied` says what adopting
 records and offers "Review and adopt", a link to the draft. Two states come from the machine's own fields and not from
 `step`: "Adopted", for a machine pending convergence whose `Applied` is the adoption of its `Desired` release, with the
-sentence `formOnly` selects; and "Up to date", only where the `step` is `no-step` and the machine has a `Desired` and an
+sentence `formOnly` selects ("Same settings; the first apply replaces the node's own text.", else "Nothing was sent. The
+release's configuration may differ from what was read from the machine."); no page of the web client calls such a
+machine not applied or draws Apply for it as the filled step
+([ginsys/bronzeward#1683](https://github.com/ginsys/bronzeward/issues/1683)); and "Up to date", only where the `step` is `no-step` and the machine has a `Desired` and an
 `Applied`, is not pending, has no open drift and is not frozen or in recovery: "The applied configuration matches the
 selected release's, and no change made on the machine is open. Nothing is left to do." It compares configurations, not
 release identifiers ([persistence and API §9.3](persistence-api.md#93-examples)), and a machine whose `contentEqual` is
@@ -343,6 +346,7 @@ timeline:
 | no open drift, observed.release = desired ≠ applied.release (an operation holds the machine: no drift opens while one does, [execution and recovery §6.1](execution-recovery.md#61-detection)) | "The configuration read at `<observed.at>` is attributed to the selected release `<observed.release>`." |
 | an observation with a higher `basis` than the one `observed` names (the machine read selects `observed` by highest basis, `internal/api/reads.go:171`; the observations list serves `basis`, `internal/api/observations.go:21`), with unread causes | adds "The latest read at `<time>` could not read: `<causes>`." |
 | applied null | "Not applied or adopted by Bronzeward." |
+| web client only: pendingConvergence, applied.source = adoption, desired = applied.release, no open drift | "Adopted." and the sentence `formOnly` selects (§2.3), in place of the `pendingConvergence` and `formOnly` rows; the command line keeps those rows' words |
 | desired null | "No release selected." |
 | observed null | "No configuration read recorded." No time is shown. |
 | frozen | adds "Frozen: no new commitment or attempt until a warden unfreezes; an attempt already recorded is not stopped, and an adoption can still be recorded." |

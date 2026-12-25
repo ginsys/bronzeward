@@ -5,8 +5,9 @@ import type { components } from "./api/v1";
 import { applyPath } from "./apply.ts";
 import { NextBar, StateBadge } from "./cluster-page.tsx";
 import { ReleaseCheck } from "./compare.tsx";
-import { useStandings } from "./draft-page.tsx";
-import { READING_WORDS, releaseBar, releaseState, type Standing } from "./draft-state.ts";
+import { standingWords, useStandings } from "./draft-page.tsx";
+import { draftPath } from "./draft-paths.ts";
+import { releaseBar, releaseState, type Standing } from "./draft-state.ts";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
 import { inCluster, inSection } from "./where.tsx";
 import { EmptyList, More, Ref, Scroll, useItem, useList, usePending, useReads } from "./list.tsx";
@@ -15,7 +16,8 @@ import { reviewPath } from "./review.tsx";
 import { safeText } from "./safe.ts";
 import { Status, when } from "./states.tsx";
 import { ClusterLink, MachineById, Named, ReleaseHeading, ReleaseRef, useBody, useMachineText } from "./titles.tsx";
-import { RELEASE_NOTE } from "./words.ts";
+import { draftName } from "./titles.ts";
+import { RELEASE_LINE, RELEASE_NOTE } from "./words.ts";
 
 type S = components["schemas"];
 type Release = S["ReleaseBody"];
@@ -46,7 +48,7 @@ function MachineRows({ release, label, rows, hostname = false }: { release: stri
         {rows.map(({ m, standing }) => (
           <tr key={m.machine}>
             <th scope="row"><MachineById id={m.machine} /></th>
-            <td>{standing === undefined ? "reading" : READING_WORDS[standing.reading]}</td>
+            <td>{standing === undefined ? "reading" : standingWords(standing)}</td>
             {hostname && <td>{hostnameWords(m.hostname)}</td>}
             <td><ReadIt release={release} machine={m.machine} /></td>
           </tr>
@@ -57,7 +59,7 @@ function MachineRows({ release, label, rows, hostname = false }: { release: stri
 }
 
 // The machines that still have something to do by name, the others grouped and closed (design §5.11).
-const SETTLED = ["applied", "nothing", "replaced"];
+const SETTLED = ["applied", "nothing", "adopted", "replaced"];
 function ReleaseMachines({ r, standings }: { r: Release; standings: readonly Standing[] | undefined }) {
   if (r.machines.length === 0) return <Status>The release covers no machine.</Status>;
   const rows: Row[] = r.machines.map((m, i) => ({ m, standing: standings?.[i] }));
@@ -93,7 +95,8 @@ export function ReleaseItem({ id }: { id: string }) {
   const apply = r !== undefined && bar?.action?.to !== applyPath(r.id) ? <Ref to={applyPath(r.id)} button="outline">Apply to machines</Ref> : undefined;
   return (
     <>
-      <PageHead heading={r === undefined ? "Release" : <ReleaseHeading r={r} />} where={r === undefined ? inSection("/changes") : inCluster(r.cluster, "/changes")} actions={apply}>
+      <PageHead heading={r === undefined ? "Release" : <ReleaseHeading r={r} />} where={r === undefined ? inSection("/changes") : inCluster(r.cluster, "/changes", ...(draft == null ? [] : [<Ref key="draft" to={draftPath(r.draft)}>{`Draft: ${draftName(draft)}`}</Ref>]))} actions={apply}>
+        {r !== undefined && <p>{RELEASE_LINE}</p>}
         {standings !== undefined && <p data-testid="release-state"><StateBadge of={releaseState(standings)} /></p>}
       </PageHead>
       {bar !== undefined && <NextBar bar={bar} cluster={r?.cluster ?? ""} />}

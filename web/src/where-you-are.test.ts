@@ -113,9 +113,9 @@ describe("every page a cluster holds names the cluster, then its section", () =>
     await open("/publications/new", `draft=${DRF}`);
     expect(line()).toEqual([CLUSTERS, ORCHARD, DRAFTS_OF]);
   });
-  test("a release: Drafts and releases of the cluster", async () => {
+  test("a release: Drafts and releases of the cluster, then the draft it was published from", async () => {
     await open(`/releases/${REL}`);
-    expect(line()).toEqual([CLUSTERS, ORCHARD, DRAFTS_OF]);
+    expect(line()).toEqual([CLUSTERS, ORCHARD, DRAFTS_OF, ["Draft: Add the time servers", `/drafts/${DRF}`]]);
   });
   test("applying a release, and one machine's rendered configuration: the release too, as the last link", async () => {
     await open(`/releases/${REL}/apply`);

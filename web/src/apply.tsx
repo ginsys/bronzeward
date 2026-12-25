@@ -8,6 +8,7 @@ import { type ApplyIo, applyPlans, cancelPlans, type Line, LINES, rowOf, showApp
 import type { Assignment } from "./apply-shared.ts";
 import { usePositions } from "./cluster-page.tsx";
 import { SharedBlock } from "./apply-shared.tsx";
+import { adoptedPending } from "./cluster-state.ts";
 import { Change } from "./change.tsx";
 import { Result, startsNew, useWrites } from "./forms.tsx";
 import { firstSentence, Note, Panel } from "./layout.tsx";
@@ -22,6 +23,8 @@ import { Action } from "./shell.tsx";
 import { MachineById } from "./titles.tsx";
 import { Write } from "./write.ts";
 import { APPLY_NEEDS_PUBLISHER, APPLY_NOTE, APPLY_SENTENCE, CONTROL_PLANE_NOTE, NO_ROLE_NOTE, roleWords } from "./words.ts";
+
+const ALL_ADOPTED_NOTE = "Every machine of this release is adopted and nothing was sent to it. Apply only when you want this release on the machines.";
 
 type S = components["schemas"];
 const enc = encodeURIComponent;
@@ -236,6 +239,10 @@ export function ApplyForm({ release, r }: { release: string; r: S["ReleaseBody"]
   }, []);
   const machines = r.machines.map((x) => x.machine);
   const picked = machines.filter((m) => chosen.has(m));
+  const allAdopted = machines.length > 0 && machines.every((m) => {
+    const held = seen[m]?.position?.machine;
+    return held !== undefined && held.applied?.release === release && adoptedPending(held);
+  });
   // The plans of the chosen machines as the server holds them now: the ones just made and those a publisher prepared.
   const plans = new Map<string, string>();
   // Of those, the plans that have their approval and only wait to be started.
@@ -290,6 +297,7 @@ export function ApplyForm({ release, r }: { release: string; r: S["ReleaseBody"]
     <>
       <Note line={firstSentence(APPLY_NOTE)} parts={[APPLY_NOTE]} />
       <SharedBlock r={r} assignments={assignments} />
+      {allAdopted && <p data-testid="apply-adopted">{ALL_ADOPTED_NOTE}</p>}
       <Panel title="Machines of this release" label="The machine list">
         <ul aria-label="Machines of this release">
           {machines.map((m) => <Row key={m} release={release} machine={m} chosen={chosen.has(m)} choose={(on) => choose(m, on)} locked={busy} line={lines[m]} n={n} profiles={assignments?.[m]?.profiles} seen={see} settled={rowSettled} />)}

@@ -61,6 +61,14 @@ const badge = (key: Key): Badge => ({ key, word: kind(key).word, tone: kind(key)
 // `applied.source` of an adoption, as the database stores it (`applied_source`: operation or adoption).
 export const ADOPTED = "adoption";
 
+// The selected release is the one the machine was adopted on, and its bytes are not what was read from the machine. Nothing
+// was sent and nothing waits, so no page calls that "not applied yet" or puts Apply forward (ginsys/bronzeward#1683).
+export const adoptedPending = (m: Pick<S["MachineBody"], "pendingConvergence" | "applied" | "desired">): boolean =>
+  m.pendingConvergence && m.applied?.source === ADOPTED && m.applied.release === m.desired;
+// `formOnly` false means a difference in settings or one the server could not decide (persistence and API §9.3).
+export const adoptedWords = (m: Pick<S["MachineBody"], "formOnly">): string =>
+  m.formOnly ? "Same settings; the first apply replaces the node's own text." : "Nothing was sent. The release's configuration may differ from what was read from the machine.";
+
 const inRecovery =(m: S["MachineBody"], recovery: boolean) => m.scopeState !== "normal" && m.scopeState !== "released" ? true : recovery && m.scopeState !== "released";
 
 function key({ position: p, recovery }: NonNullable<Seen>): Key {
@@ -77,7 +85,7 @@ function key({ position: p, recovery }: NonNullable<Seen>): Key {
   if (m.openDrift !== null) return "drift";
   if (m.frozen) return "frozen";
   if (m.applied === null) return m.desired !== null ? "imported" : "not-imported";
-  if (m.pendingConvergence) return m.applied.source === ADOPTED && m.applied.release === m.desired ? "adopted" : "not-applied";
+  if (m.pendingConvergence) return adoptedPending(m) ? "adopted" : "not-applied";
   // Done only where the position says no-step: a step this client does not know claims nothing (§2.3).
   return m.desired !== null && p.step === "no-step" ? "up-to-date" : "other";
 }
@@ -296,7 +304,8 @@ export function machineBar(seen: Seen, name: string): Bar | undefined {
     case "adopted": {
       if (p.step !== "no-step" && p.step !== "needs-plan") break;
       const plan = nextStep(p, seen.recovery)?.links[0];
-      return say(undefined, rowStep(seen).text, plan === undefined ? undefined : go(plan.to, plan.label));
+      // An apply stays reachable and is not put forward.
+      return say(undefined, rowStep(seen).text, plan === undefined ? undefined : { ...go(plan.to, plan.label), filled: false });
     }
     case "up-to-date": if (p.step === "no-step") return { stage: undefined, label: "Up to date", text: MACHINE_UP_TO_DATE, action: undefined }; break;
     case "imported": if (p.step === "draft-to-publish" && p.draft !== null) return say(undefined, `Bronzeward holds the configuration of ${name} in an open draft. ${ADOPT_MEANS}`, go(`/drafts/${p.draft.id}`, "Review and adopt", ["warden"])); break;
@@ -326,7 +335,7 @@ export function rowStep(seen: Seen): { text: string; to?: string } {
     case "importing": return { text: "Wait for the import" };
     case "approved":
     case "applying": return waitsForName(p!) ? { text: "Waits for another machine's hostname", to: `/machines/${m!.id}` } : { text: "Wait for Bronzeward" };
-    case "adopted": return { text: m!.formOnly ? "Same settings; the first apply replaces the node's own text." : "The selected release is not applied yet." };
+    case "adopted": return { text: adoptedWords(m!) };
     case "up-to-date": return { text: "Nothing to do" };
     case "frozen": return { text: "Frozen; a warden can unfreeze" };
     case "other": return { text: "None named" };

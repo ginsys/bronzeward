@@ -6,6 +6,7 @@
 // cancelled by the page. No React here: the page gives the reads and the writes.
 
 import type { components } from "./api/v1";
+import { adoptedPending, adoptedWords } from "./cluster-state.ts";
 import type { Load } from "./list.tsx";
 import type { Position } from "./nextstep.tsx";
 import { planBody } from "./plan.tsx";
@@ -110,7 +111,7 @@ export function rowOf(p: Position, release: string): Row {
   // Applied for this release: what the machine runs is this release's, or this release is the Desired one and leaves
   // the Applied configuration unchanged (planFor in plan.tsx offers no plan there either).
   if (m.applied != null && !m.pendingConvergence && (m.applied.release === release || m.desired === release)) return { state: "applied", text: LINES.applied };
-  return { state: "not-applied", text: LINES.notApplied };
+  return { state: "not-applied", text: m.applied?.release === release && adoptedPending(m) ? `Adopted. ${adoptedWords(m)}` : LINES.notApplied };
 }
 
 export interface ApplyIo {

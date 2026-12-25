@@ -2653,7 +2653,8 @@ the client's rule wins wherever the two meet.
    is the page the word "sources" named, and a release's count of what it is built from is headed "Built from"; the
    buttons read "Enter a cluster by hand" (it records a cluster Bronzeward did not create) and "Add machine"; a
    machine's state badges read "Changed on the machine", "Release not applied yet" (with "Differs in form only
-   (comments and encoding)" beside it when the server says the release has the same documents, keys and values), "Last
+   (comments and encoding)" beside it when the server says the release has the same documents, keys and values), "Adopted"
+   in place of "Release not applied yet" where `Applied` is the adoption of the machine's selected release, "Last
    read matched what was applied" (the specification says a match never by itself means healthy, fresh or converged)
    and "Not adopted yet", with "Frozen" as before. An assignments row and an imports row are headed by what they are, "Assignment of
    cp1" and "Import of cp1", and a dependency by "Dependency <object>, version <n>", with the identifier as the link's title.

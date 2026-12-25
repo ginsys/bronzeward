@@ -24,7 +24,10 @@ const planOf = (release: string) => ({ id: "pln_a", release }) as never;
 describe("the badge", () => {
   test("each state has its word and tone, and a state this page does not know claims nothing", () => {
     expect(draftBadge(d("open"))).toEqual({ word: "Open, not published", tone: "amber" });
-    expect(draftBadge(d("open", [imp]))).toEqual({ word: "Open, imports not adopted", tone: "amber" });
+    expect(draftBadge(d("open", [imp]), { kind: "read", machines: ["mch_a"] })).toEqual({ word: "Open, imports not adopted", tone: "amber" });
+    // Nothing is claimed of an import before the machines are read, or of one already adopted.
+    expect(draftBadge(d("open", [imp])).word).toBe("Open, not published");
+    expect(draftBadge(d("open", [imp]), { kind: "read", machines: [] }).word).toBe("Open, not published");
     expect(draftBadge(d("published"))).toEqual({ word: "Published", tone: "grey" });
     expect(draftBadge(d("discarded"))).toEqual({ word: "Discarded", tone: "grey" });
     expect(draftBadge(d("bad\u202Estate"))).toEqual({ word: "State not shown", tone: "grey" });
@@ -107,7 +110,7 @@ describe("the four steps", () => {
 describe("the next step", () => {
   test("an open draft links to its Publish step; one holding an import links to Adopt there; an empty one says nothing is to publish and links nowhere", () => {
     expect(draftBar(d("open"), { kind: "reading" }, undefined)).toMatchObject({ text: OPEN_STEP, action: { to: "/drafts/drf_a/publish", label: "Publish this draft", needs: ["publisher"] } });
-    expect(draftBar(d("open", [frag, imp]), { kind: "reading" }, undefined)).toMatchObject({ text: ADOPT_STEP, action: { to: "/drafts/drf_a/publish", label: "Adopt these machines", needs: ["warden"] } });
+    expect(draftBar(d("open", [frag, imp]), { kind: "reading" }, undefined, { kind: "read", machines: ["mch_a"] })).toMatchObject({ text: ADOPT_STEP, action: { to: "/drafts/drf_a/publish", label: "Adopt these machines", needs: ["warden"] } });
     expect(draftBar(d("open", []), { kind: "reading" }, undefined)).toMatchObject({ text: EMPTY_STEP, action: undefined });
     expect(OPEN_STEP).toBe("Read what this draft changes on the Change step, then publish it on the Publish step.");
     expect(EMPTY_STEP).toBe("Nothing to publish: add an entry.");
@@ -135,8 +138,8 @@ describe("the next step", () => {
     expect(draftBar(d("published"), found, [st("waits", "mch_a", { plan: "pln_a" }), st("waits", "mch_b", { plan: "pln_b" })]).text).toMatch(/2 plans wait for approval by a warden\.$/);
     expect(draftBar(d("published"), found, [st("running"), st("approved", "mch_b")]).text).toMatch(/2 plans are approved or running\. Wait for Bronzeward\.$/);
     const apply = draftBar(d("published"), found, [st("not-applied")]);
-    expect(apply.text).toMatch(/Read what each machine would receive, then apply\./);
-    expect(apply.action).toMatchObject({ to: `/releases/${REL}/apply`, label: "Apply to machines", needs: ["publisher"], filled: true });
+    expect(apply.text).toMatch(/1 machine is not applied yet\. Apply is on the release\./);
+    expect(apply.action).toMatchObject({ to: `/releases/${REL}`, label: "Open the release" });
   });
   // The server refuses an apply-config plan for a machine with no Applied configuration ("adopt it first", internal/api/plans.go:296-298),
   // so a machine nothing is applied on is led to adoption, never to the apply flow.
