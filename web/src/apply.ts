@@ -30,7 +30,7 @@ export function applyId(path: string): string | undefined {
   }
 }
 
-export type RowState = "not-applied" | "ready" | "to-start" | "waiting" | "running" | "stopped" | "applied";
+export type RowState = "not-applied" | "adopted" | "ready" | "to-start" | "waiting" | "running" | "stopped" | "applied";
 export type Line = { state: RowState | "working" | "done"; text: string; write?: Write };
 export type Row = { state: RowState; text: string };
 
@@ -111,7 +111,8 @@ export function rowOf(p: Position, release: string): Row {
   // Applied for this release: what the machine runs is this release's, or this release is the Desired one and leaves
   // the Applied configuration unchanged (planFor in plan.tsx offers no plan there either).
   if (m.applied != null && !m.pendingConvergence && (m.applied.release === release || m.desired === release)) return { state: "applied", text: LINES.applied };
-  return { state: "not-applied", text: m.applied?.release === release && adoptedPending(m) ? `Adopted. ${adoptedWords(m)}` : LINES.notApplied };
+  if (m.applied?.release === release && adoptedPending(m)) return { state: "adopted", text: adoptedWords(m) };
+  return { state: "not-applied", text: LINES.notApplied };
 }
 
 export interface ApplyIo {
@@ -154,7 +155,7 @@ export async function showApply(release: string, machines: readonly string[], io
       plans.set(m, p.data.plan!.id);
       continue;
     }
-    if (row.state !== "not-applied") continue;
+    if (row.state !== "not-applied" && row.state !== "adopted") continue;
     const body = planBody(release, m, "apply-config", {});
     if ("error" in body) {
       io.say(m, { state: "stopped", text: body.error });

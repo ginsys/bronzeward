@@ -41,9 +41,10 @@ export const ADOPT_STEP = `Read the entries, then adopt the machines on the Publ
 export const EMPTY_STEP = "Nothing to publish: add an entry.";
 export const NOTHING_LEFT = "Nothing is left to do here.";
 export const RELEASE_NOT_READ = "The release was not read.";
+export const ADOPTION_UNREAD = "Whether the imported machines are adopted was not read.";
 export const ADOPTION_READING = "Reading whether the imported machines are adopted.";
 const ON_THE_CLUSTER = "The next step is on the cluster's page.";
-export const ADOPTED_STEP = `Adopted. Nothing was sent. ${ON_THE_CLUSTER}`;
+export const ADOPTED_STEP = `Adopted. Adopting sent nothing. ${ON_THE_CLUSTER}`;
 export const NO_RELEASE = "No release of this draft was found.";
 
 // The release built from a published draft, as the search over the releases found it.
@@ -143,7 +144,7 @@ export function draftBar(d: Pick<Draft, "id" | "state" | "entries">, release: Re
       if (d.entries.length === 0) return say(EMPTY_STEP);
       if (holdsImports(d) && adoption.kind === "reading") return say(ADOPTION_READING);
       // Machines that were not read keep Adopt, whose press reads them again.
-      return holdsImports(d) && (adoption.kind === "unread" || someToAdopt(adoption)) ? say(ADOPT_STEP, open(publishPath(d.id), "Adopt these machines", ["warden"])) : say(OPEN_STEP, open(publishPath(d.id), "Publish this draft", ["publisher"]));
+      return holdsImports(d) && (adoption.kind === "unread" || someToAdopt(adoption)) ? say(adoption.kind === "unread" ? `${ADOPTION_UNREAD} ${ADOPT_STEP}` : ADOPT_STEP, open(publishPath(d.id), "Adopt these machines", ["warden"])) : say(OPEN_STEP, open(publishPath(d.id), "Publish this draft", ["publisher"]));
   }
   if (release.kind === "reading") return say("Published. Reading its release.");
   if (release.kind === "unread") return say(`Published. ${RELEASE_NOT_READ}`);

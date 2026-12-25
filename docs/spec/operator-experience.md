@@ -278,7 +278,7 @@ title. Four states differ from the table, and the bar names no identifier. A wai
 proposed plan, says that this plan has sent nothing to it (an earlier plan may have). A `draft-to-publish` machine with no `Applied` says what adopting
 records and offers "Review and adopt", a link to the draft. Two states come from the machine's own fields and not from
 `step`: "Adopted", for a machine pending convergence whose `Applied` is the adoption of its `Desired` release, with the
-sentence `formOnly` selects ("Same settings; the first apply replaces the node's own text.", else "Nothing was sent. The
+sentence `formOnly` selects ("Same settings; the first apply replaces the node's own text.", else "Adopting sent nothing. The
 release's configuration may differ from what was read from the machine."); no page of the web client calls such a
 machine not applied or draws Apply for it as the filled step
 ([ginsys/bronzeward#1683](https://github.com/ginsys/bronzeward/issues/1683)); and "Up to date", only where the `step` is `no-step` and the machine has a `Desired` and an

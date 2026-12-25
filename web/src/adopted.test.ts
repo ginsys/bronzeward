@@ -5,7 +5,7 @@
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { LINES, rowOf } from "./apply.ts";
+import { LINES, rowOf, showApply } from "./apply.ts";
 import { machineBar, rowStep } from "./cluster-state.ts";
 import { UNREAD_ADOPTION_REASON } from "./draft-page.tsx";
 import { WritesProvider } from "./forms.tsx";
@@ -13,6 +13,7 @@ import { ReadsProvider, type Reads } from "./list.tsx";
 import { ADOPTED, sentences } from "./machine.tsx";
 import { badges } from "./machines.tsx";
 import { view } from "./resources.tsx";
+import { releaseNote } from "./review.tsx";
 import { type Role, ShellContext } from "./shell.tsx";
 import { noSources } from "./words.ts";
 import { Writes } from "./write.ts";
@@ -20,9 +21,9 @@ import { Writes } from "./write.ts";
 const CL = "cl_aaaa";
 const at = "2026-11-28T11:00:00Z";
 const NAMES = ["ash", "birch", "cedar", "dogwood", "elder", "fir", "gorse", "hazel", "ivy", "juniper"];
-const ADOPTED_BAR = "Adopted. Nothing was sent. The next step is on the cluster's page.";
+const ADOPTED_BAR = "Adopted. Adopting sent nothing. The next step is on the cluster's page.";
 const SAME = "Same settings; the first apply replaces the node's own text.";
-const MAY_DIFFER = "Nothing was sent. The release's configuration may differ from what was read from the machine.";
+const MAY_DIFFER = "Adopting sent nothing. The release's configuration may differ from what was read from the machine.";
 const words = (formOnly: boolean) => (formOnly ? SAME : MAY_DIFFER);
 
 const ids = NAMES.map((_, i) => `mch_${i}x`);
@@ -196,10 +197,27 @@ describe.each([true, false])("ten adopted machines, formOnly %s", (formOnly) => 
 
   test("the apply page says the machines are adopted", async () => {
     const m = machine(0, { formOnly });
-    expect(rowOf(position(m) as never, "rel_two")).toEqual({ state: "not-applied", text: `Adopted. ${words(formOnly)}` });
+    expect(rowOf(position(m) as never, "rel_two")).toEqual({ state: "adopted", text: words(formOnly) });
     await mount("/releases/rel_two/apply");
-    expect(text()).toContain("Every machine of this release is adopted and nothing was sent to it. Apply only when you want this release on the machines.");
+    expect(text()).toContain("Every machine of this release is adopted, and adopting sent nothing to it. Apply only when you want this release on the machines.");
     expect(text()).not.toContain(LINES.notApplied);
+    expect(text()).toContain(`: Adopted. ${words(formOnly)}`);
+    expect(text()).not.toContain("Not applied");
+  });
+
+  test("Show apply still plans an adopted machine", async () => {
+    const m = machine(0, { formOnly });
+    const paths: string[] = [];
+    await showApply("rel_two", [m.id], {
+      read: async () => ({ kind: "ok", data: position(m), etag: "" }),
+      send: async (s: { path: string }) => (paths.push(s.path), { outcome: undefined }),
+      say: () => {}, live: () => true, canSend: () => true, handedOver: () => false,
+    } as never);
+    expect(paths).toEqual(["/plans"]);
+  });
+
+  test("the rendered configuration says adopted, not applied by Bronzeward", () => {
+    expect(releaseNote("rel_two", machine(0, { formOnly }) as never)).toContain(formOnly ? "Differs in form only" : `Adopted. ${MAY_DIFFER} An apply-config plan sends this release to it.`);
   });
 });
 
@@ -305,6 +323,23 @@ describe("an open draft", () => {
     expect(panel()).not.toBeNull();
     expect(button("Publish")).toBeDefined();
     expect(text()).toContain(UNREAD_ADOPTION_REASON);
+  });
+
+  test("a failed machines read is said on the draft and in the list", async () => {
+    open(split);
+    delete served["/machines"];
+    await mount("/drafts/drf_s");
+    expect(bar()).toContain("Whether the imported machines are adopted was not read.");
+    await mount("/changes");
+    expect(listRow()[4]).toBe("Review and adopt (adoption not read)");
+  });
+
+  test("an imported machine the list does not hold is not read, not unadopted", async () => {
+    open(split);
+    served["/machines"] = { items: ids.slice(0, 9).map((_, i) => machine(i)) };
+    await mount("/drafts/drf_s");
+    expect(badge()).toContain("Open, not published");
+    expect(bar()).toContain("Whether the imported machines are adopted was not read.");
   });
 
   test("with a new import beside thinner copies adopts only the new machine", async () => {

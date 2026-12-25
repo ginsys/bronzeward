@@ -24,11 +24,11 @@ import { MachineById } from "./titles.tsx";
 import { Write } from "./write.ts";
 import { APPLY_NEEDS_PUBLISHER, APPLY_NOTE, APPLY_SENTENCE, CONTROL_PLANE_NOTE, NO_ROLE_NOTE, roleWords } from "./words.ts";
 
-const ALL_ADOPTED_NOTE = "Every machine of this release is adopted and nothing was sent to it. Apply only when you want this release on the machines.";
+const ALL_ADOPTED_NOTE = "Every machine of this release is adopted, and adopting sent nothing to it. Apply only when you want this release on the machines.";
 
 type S = components["schemas"];
 const enc = encodeURIComponent;
-const STATES: Record<Line["state"], string> = { "not-applied": "Not applied", ready: "Plan ready", "to-start": "Waits to start", waiting: "Waiting", running: "Applying", stopped: "Stopped", applied: "Applied", working: "Working", done: "Started" };
+const STATES: Record<Line["state"], string> = { "not-applied": "Not applied", adopted: "Adopted", ready: "Plan ready", "to-start": "Waits to start", waiting: "Waiting", running: "Applying", stopped: "Stopped", applied: "Applied", working: "Working", done: "Started" };
 const POLL_MS = 5000;
 const POLL_FOR_MS = 10 * 60 * 1000;
 
@@ -88,7 +88,7 @@ function PlanChange({ id, machine, firstApply, mine, onRead, onWithheld }: { id:
 // How the chosen machines stand after Apply (design §5.12). The summary reads their positions itself, begun after the
 // approvals, so no count rests on a reading from before them; a read that gave no answer counts as not read. They are read
 // again with the rows, and the last complete round stays while a new one is out.
-const AFTER = [["applied", "applied"], ["waiting", "waiting"], ["running", "applying"], ["to-start", "waiting to start"], ["ready", "not approved"], ["not-applied", "not applied"], ["stopped", "stopped"], [undefined, "not read"]] as const;
+const AFTER = [["applied", "applied"], ["waiting", "waiting"], ["running", "applying"], ["to-start", "waiting to start"], ["ready", "not approved"], ["not-applied", "not applied"], ["adopted", "adopted"], ["stopped", "stopped"], [undefined, "not read"]] as const;
 function AfterApply({ release, machines, generation, settled }: { release: string; machines: readonly string[]; generation: number; settled: () => void }) {
   const positions = usePositions(machines, String(generation), settled);
   const last = useRef(positions);

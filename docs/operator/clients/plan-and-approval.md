@@ -386,7 +386,7 @@ ran is when it was committed, not when it finished: no read serves that.
 
 1. Tick the machines to change. None is chosen for you. Each line shows the machine's name, its
    role and its profiles, and where it stands for this release: "Not applied yet.", "Adopted." with
-   what the release is against what was read from the machine (nothing was sent; if every machine
+   what the release is against what was read from the machine (adopting sent nothing; if every machine
    reads so, the page says to apply only when you want this release on the machines), "A plan is
    ready. It is not approved.", "Approved. It waits for a warden to start the apply.", "Approved. It waits behind another
    machine's apply", "This plan waits for another machine's
