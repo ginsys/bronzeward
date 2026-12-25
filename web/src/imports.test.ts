@@ -533,6 +533,20 @@ describe("a file chosen while an earlier one is still being read (Copilot thread
     expect(notes).toHaveLength(1);
     expect(got).toEqual(["", "a: 1"]);
   });
+  test("the note goes with its file: typed text, or no file any more, clears it", async () => {
+    let shown: string | undefined;
+    const choose = fileReader(() => {}, (n) => (shown = n), () => (shown = undefined));
+    const empty = { name: "config.yaml", size: 0, text: async () => "" };
+    choose(empty);
+    await settle();
+    expect(shown).toContain("0 bytes");
+    typedDocument(choose, () => {})("a: 1");
+    expect(shown).toBeUndefined();
+    choose(empty);
+    await settle();
+    choose(undefined); // the source turned to the machine
+    expect(shown).toBeUndefined();
+  });
   test("a failed read of a superseded file says nothing, and a failed read of the newest does", async () => {
     const notes: string[] = [];
     const choose = fileReader(() => {}, (n) => notes.push(n));

@@ -70,9 +70,9 @@ your Flux supports: [Flux 2.8](https://fluxcd.io/blog/2026/02/flux-v2.8.0/) list
 
 No parameter holds a secret value: parameters are copied into object status and ConfigMaps.
 
-**The pod must reach the Talos machines.** The server connects to TCP port 50000 of each machine it
-reads or changes, or to the port its recorded endpoint names. The deployment ships no network policy.
-Where a network policy or a firewall limits what leaves the pod, allow that port; while it is closed,
+**The pod must reach the Talos machines.** The server connects to them on TCP port 50000, and on
+another port where an endpoint you give or record names one. The deployment ships no network policy.
+Where a network policy or a firewall limits what leaves the pod, allow those ports; while they are closed,
 [connecting a cluster](../clients/connect-a-cluster.md) fails as if no machine answered.
 
 With an external database and the default `database.sslMode: verify-full`, or with `require`, a private

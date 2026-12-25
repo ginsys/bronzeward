@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { parse } from "yaml";
 import { describe, expect, test, vi } from "vitest";
-import { cutContext, discoverCluster, type Env, endpointNote, fileRefusal, isAddress,type Line, nameOf, NO_EPOCH_YET, onboardCluster, type Plan, pressOnboarding, sender, stoppedSentence } from "./onboard.ts";
+import { cutContext, discoverCluster, type Env, endpointNote, fileRefusal, isAddress, type Line, nameOf, NO_EPOCH_YET, onboardCluster, type Plan, pressOnboarding, readable, sender,stoppedSentence } from "./onboard.ts";
 import type { Client } from "./request.ts";
 import { EPOCH_CHANGED_ASIDE, type Outcome, Writes, type WriteSpec } from "./write.ts";
 
@@ -586,6 +586,10 @@ test("a chosen file of 0 bytes is named, one over the bound is refused, and a re
   expect(fileRefusal({ name: "talosconfig", size: 512 * 1024 })).toBeUndefined();
   // No file chosen is a file of no name and no bytes.
   expect(fileRefusal({ name: "", size: 0 })).toBeUndefined();
+  // Only a chosen file that nothing refuses has its text read: with none chosen, a typed endpoint is not announced.
+  expect(readable({ name: "talosconfig", size: 4 })).toBe(true);
+  expect(readable({ name: "talosconfig", size: 0 })).toBe(false);
+  expect(readable({ name: "", size: 0 })).toBe(false);
 });
 
 describe("what counts as an address follows the server's first split", () => {
@@ -1200,7 +1204,7 @@ describe("a context that lists several endpoints is tried in order, and a typed 
   // What the page says where a file or a try gives nothing to act on (ginsys/bronzeward#1674).
   const FORM = "Give one IP address or DNS name, for example 10.55.0.2 (an IPv6 address in square brackets), with no https:// and no list.";
   const FIX_LIST = `${FORM} Type one in Talos endpoint, or correct the talosconfig.`;
-  const CAUSE = "One possible cause is a closed network: the Bronzeward server must reach the machines on TCP port 50000, or on the port the endpoint names.";
+  const CAUSE = "One possible cause is a closed network: the Bronzeward server must reach the machines on TCP port 50000, and also on the endpoint's port where it names another.";
   // The server's own refusal of an endpoint (internal/api/discover.go).
   const NOT_AN_ENDPOINT = refused(400, "invalid-request", { detail: "endpoint must be an IP literal (an IPv6 literal in brackets) or a DNS name, with an optional port from 1 to 65535" });
   const tried = async (text: string, endpoint: string, dead: string[] = [], answer?: (endpoint: string) => Outcome | undefined) => {
@@ -1235,7 +1239,21 @@ describe("a context that lists several endpoints is tried in order, and a typed 
       expect(r.why).toContain("…@10.55.0.2");
       expect(r.why).not.toMatch(/s3cret|admin/);
     }
-    expect(endpointNote(talosconfig(), "", "https://admin:s3cret@10.55.0.2")).toBe("The page will try the cluster at …@10.55.0.2.");
+    expect(endpointNote(talosconfig(), "", "https://admin:s3cret@10.55.0.2")).toBe(`…@10.55.0.2 cannot be an endpoint, so the page will not try it. ${FORM}`);
+  });
+
+  // A query or a fragment can hold a password too, and a password can hold either mark.
+  test("a refused value is printed without its query or fragment", async () => {
+    for (const [typed, shown] of [
+      ["https://10.55.0.2/?password=s3cret", "https://10.55.0.2/?…"],
+      ["https://10.55.0.2#s3cret", "https://10.55.0.2#…"],
+      ["https://admin:s3?cret@10.55.0.2", "…"],
+      ["https://10.55.0.2/?password=a@s3cret", "…"],
+    ] as const) {
+      const r = await tried(several, typed);
+      expect(r.why).toBe(`The endpoint you typed, ${shown}, cannot be an endpoint, so it was not tried. ${FORM}`);
+      expect(endpointNote(talosconfig(), "", typed)).toBe(`${shown} cannot be an endpoint, so the page will not try it. ${FORM}`);
+    }
   });
 
   test("one endpoint that does not answer names a closed network as one possible cause, and the other cause", async () => {

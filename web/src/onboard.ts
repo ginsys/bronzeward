@@ -207,11 +207,17 @@ export function fileRefusal({ name, size }: { name: string; size: number }): str
   return size > MAX_FILE ? "The file is larger than 512 KiB, the most a first key may be." : undefined;
 }
 
-// An endpoint as the page prints it: nothing before an at sign, since a person can paste a URL that holds a
-// password, and safe text only.
+// Whether the page reads a chosen file's text: a file is chosen and nothing refuses it.
+export const readable = (f: { name: string; size: number }) => f.name !== "" && fileRefusal(f) === undefined;
+
+// An endpoint as the page prints it, safe text only. A person can paste a URL that holds a password, so
+// nothing before an at sign, no query and no fragment is printed; with both, nothing is, as either mark can
+// stand inside the password.
 const printed = (endpoint: string) => {
+  const mark = endpoint.search(/[?#]/);
   const at = endpoint.lastIndexOf("@");
-  return safeWord(at < 0 ? endpoint : `…${endpoint.slice(at)}`);
+  if (at >= 0) return mark >= 0 ? "…" : safeWord(`…${endpoint.slice(at)}`);
+  return safeWord(mark < 0 ? endpoint : `${endpoint.slice(0, mark + 1)}…`);
 };
 
 // What the page says, before the button, about the endpoint the read will use. Nothing without a file the
@@ -224,6 +230,7 @@ export function endpointNote(text: string | undefined, context: string, typed: s
   // A list is tried in order, from the first; a typed endpoint is alone. No wait is stated here: the figures
   // belong to the server and the command, and the specification states them.
   if (read.count > 1) return `The page will try the ${read.count} endpoints in order, starting with ${printed(read.endpoint)}.`;
+  if (!sendable(read.endpoint)) return `${printed(read.endpoint)} cannot be an endpoint, so the page will not try it. ${ENDPOINT_FORM}`;
   return `The page will try the cluster at ${printed(read.endpoint)}.`;
 }
 
@@ -316,7 +323,7 @@ const sendable = (endpoint: string) => /^[^\s/@%\\#?]+$/.test(endpoint);
 const endpointRefused = (o: Outcome) => o.kind === "refused" && o.status === 400 && o.problem?.detail?.startsWith("endpoint must be ") === true;
 const ENDPOINT_FORM = "Give one IP address or DNS name, for example 10.55.0.2 (an IPv6 address in square brackets), with no https:// and no list.";
 // The server's 503 does not tell a closed network from a refused key, so the page names it as one possible cause.
-const CLOSED_NETWORK = "One possible cause is a closed network: the Bronzeward server must reach the machines on TCP port 50000, or on the port the endpoint names.";
+const CLOSED_NETWORK = "One possible cause is a closed network: the Bronzeward server must reach the machines on TCP port 50000, and also on the endpoint's port where it names another.";
 
 // Reads the cluster's members with the cut talosconfig, and refuses what the CLI refuses before it records
 // anything: a contract this server does not render, and a cluster with no control-plane member to carry the
