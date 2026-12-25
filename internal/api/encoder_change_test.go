@@ -9,8 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/siderolabs/talos/pkg/machinery/constants"
-
 	"github.com/ginsys/bronzeward/internal/talos"
 )
 
@@ -98,7 +96,7 @@ func TestEncoderChangeOnAnAppliedMachine(t *testing.T) {
 	// The scalar the pins write differently is `auto: off` of a HostnameConfig that sets a name; the
 	// generated base holds `auto: stable`, so the machine's import base is the same document with a name.
 	const generated = "kind: HostnameConfig\nauto: stable\n"
-	text := generatedConfig(t, constants.DefaultKubernetesVersion)
+	text := generatedConfig(t, "1.37.1")
 	if !strings.Contains(text, generated) {
 		t.Fatal("the generated configuration holds no HostnameConfig with auto: stable")
 	}

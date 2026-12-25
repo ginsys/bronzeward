@@ -15,10 +15,10 @@ import (
 	"time"
 
 	"github.com/siderolabs/talos/pkg/machinery/compatibility/talos114"
+	talosconfig "github.com/siderolabs/talos/pkg/machinery/config"
 	"github.com/siderolabs/talos/pkg/machinery/config/encoder"
 	"github.com/siderolabs/talos/pkg/machinery/config/generate"
 	"github.com/siderolabs/talos/pkg/machinery/config/machine"
-	"github.com/siderolabs/talos/pkg/machinery/constants"
 
 	"github.com/ginsys/bronzeward/internal/classify"
 	"github.com/ginsys/bronzeward/internal/compile"
@@ -191,7 +191,7 @@ func (b *buildEnv) store(revision, references string, src sanitizedSource, args 
 
 func generatedConfig(t *testing.T, kubernetes string) string {
 	t.Helper()
-	in, err := generate.NewInput("build-test", "https://192.0.2.20:6443", kubernetes, generate.WithInstallDisk("/dev/sda"))
+	in, err := generate.NewInput("build-test", "https://192.0.2.20:6443", kubernetes, generate.WithInstallDisk("/dev/sda"), generate.WithVersionContract(talosconfig.TalosVersion1_14))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -248,7 +248,7 @@ func newBuildEnv(t *testing.T) *buildEnv {
 func buildOn(t *testing.T, d *draftEnv) *buildEnv {
 	t.Helper()
 	b := &buildEnv{publishEnv: publishFixture(t, d), held: heldValues{values: map[string]provider.Value{}}}
-	b.ibr = b.importBase(b.machine, generatedConfig(t, constants.DefaultKubernetesVersion))
+	b.ibr = b.importBase(b.machine, generatedConfig(t, "1.37.1"))
 	b.defaultPublicationReader(b.a)
 	// The alias places the one reference at two outputs: one effective dependency, not two.
 	b.network = b.fragment("network", "site", buildFragment("  env:\n    BW_COPY: *secret\n"))
@@ -311,7 +311,7 @@ func TestBuildReleaseCommits(t *testing.T) {
 		t.Fatal(err)
 	}
 	if r := u.renderer; r.Contract != "v1.14" || r.MachineryVersion != version || r.MachineryChecksum != checksum ||
-		r.KubernetesVersion != "v"+constants.DefaultKubernetesVersion {
+		r.KubernetesVersion != "v1.37.1" {
 		t.Fatalf("renderer %+v", r)
 	}
 	if len(u.machines) != 1 {
@@ -564,7 +564,7 @@ func TestBuildReleaseRefusesWithheldReview(t *testing.T) {
 // version, which seeds one status (dependency monitor §5.2: one row per identity).
 func TestBuildReleaseMachines(t *testing.T) {
 	b := newBuildEnv(t)
-	second := b.secondMachine(constants.DefaultKubernetesVersion)
+	second := b.secondMachine("1.37.1")
 	u, ref := b.build()
 	if ref != nil {
 		t.Fatalf("buildRelease refused: %v %v", ref, ref.extra)

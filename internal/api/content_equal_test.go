@@ -7,8 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/siderolabs/talos/pkg/machinery/constants"
-
 	"github.com/ginsys/bronzeward/internal/compile"
 	"github.com/ginsys/bronzeward/internal/id"
 )
@@ -40,7 +38,7 @@ func newContentEqualEnv(t *testing.T) *contentEqualEnv {
 	t.Helper()
 	b := newBuildEnv(t)
 	const generated = "kind: HostnameConfig\nauto: stable\n"
-	text := generatedConfig(t, constants.DefaultKubernetesVersion)
+	text := generatedConfig(t, "1.37.1")
 	if !strings.Contains(text, generated) {
 		t.Fatal("the generated configuration holds no HostnameConfig with auto: stable")
 	}
@@ -312,7 +310,7 @@ func TestContentEqualSelectedSourceMoved(t *testing.T) {
 // pending: both machines are covered, and only the one that selects the fragment reads pending.
 func TestContentEqualOtherMachinesStayEqual(t *testing.T) {
 	e := newContentEqualEnv(t)
-	other := e.secondMachine(constants.DefaultKubernetesVersion)
+	other := e.secondMachine("1.37.1")
 	rel1 := e.first()
 	e.applied(e.machine, rel1)
 	e.applied(other, rel1)

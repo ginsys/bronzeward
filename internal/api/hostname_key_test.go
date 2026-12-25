@@ -3,8 +3,6 @@ package api
 import (
 	"strings"
 	"testing"
-
-	"github.com/siderolabs/talos/pkg/machinery/constants"
 )
 
 // The legacy machine.network.hostname key at import and at drift adoption (compilation.md §2.3 step 2a,
@@ -96,7 +94,7 @@ func TestHostnameKeyRenameReachesTheRelease(t *testing.T) {
 			b := newBuildEnv(t)
 			b.emptyAssignment()
 			mustExec(t, b.db, `UPDATE machine SET name = $1 WHERE id = $2`, name, b.machine)
-			b.ibr = b.importBaseFilled(b.machine, withoutHostnameConfig(t, generatedConfig(t, constants.DefaultKubernetesVersion)), "web-1", false)
+			b.ibr = b.importBaseFilled(b.machine, withoutHostnameConfig(t, generatedConfig(t, "1.37.1")), "web-1", false)
 			rel, _ := b.published()
 			var source, got string
 			if err := b.db.QueryRow(`SELECT hostname_source, hostname_name FROM release_machine WHERE release = $1 AND machine = $2`,

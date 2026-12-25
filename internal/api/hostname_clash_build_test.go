@@ -4,8 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/siderolabs/talos/pkg/machinery/constants"
-
 	"github.com/ginsys/bronzeward/internal/id"
 	"github.com/ginsys/bronzeward/internal/ingest"
 	"github.com/ginsys/bronzeward/internal/provider"
@@ -17,7 +15,7 @@ import (
 func baseWith(t *testing.T, hostname string, fqdn *bool) string {
 	t.Helper()
 	var docs []string
-	for _, d := range strings.Split(generatedConfig(t, constants.DefaultKubernetesVersion), "\n---\n") {
+	for _, d := range strings.Split(generatedConfig(t, "1.37.1"), "\n---\n") {
 		if !strings.Contains(d, "kind: HostnameConfig") && !strings.Contains(d, "kind: KubeNodeConfig") {
 			docs = append(docs, d)
 		}
@@ -56,7 +54,7 @@ func TestBuildReleaseHostnameClashHidden(t *testing.T) {
 	} {
 		t.Run(c.label, func(t *testing.T) {
 			b := newBuildEnv(t)
-			second := b.secondMachine(constants.DefaultKubernetesVersion)
+			second := b.secondMachine("1.37.1")
 			filled, explicit := b.machine, second
 			if c.explicitFirst {
 				filled, explicit = second, b.machine
@@ -141,7 +139,7 @@ func TestBuildReleaseHostnameClash(t *testing.T) {
 	} {
 		t.Run(c.label, func(t *testing.T) {
 			b := newBuildEnv(t)
-			second := b.secondMachine(constants.DefaultKubernetesVersion)
+			second := b.secondMachine("1.37.1")
 			for _, m := range []struct {
 				id string
 				m  machine

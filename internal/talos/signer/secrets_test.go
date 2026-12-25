@@ -13,7 +13,6 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/config/generate"
 	"github.com/siderolabs/talos/pkg/machinery/config/generate/secrets"
 	"github.com/siderolabs/talos/pkg/machinery/config/machine"
-	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"go.yaml.in/yaml/v4"
 
 	"github.com/ginsys/bronzeward/internal/provider"
@@ -35,7 +34,7 @@ func newBundle(t *testing.T, vc *config.VersionContract) *secrets.Bundle {
 // generated is the control plane configuration talosctl would generate from b under vc.
 func generated(t *testing.T, b *secrets.Bundle, vc *config.VersionContract) []byte {
 	t.Helper()
-	in, err := generate.NewInput("c", "https://10.0.0.1:6443", constants.DefaultKubernetesVersion,
+	in, err := generate.NewInput("c", "https://10.0.0.1:6443", "1.37.1",
 		generate.WithSecretsBundle(b), generate.WithVersionContract(vc))
 	if err != nil {
 		t.Fatal(err)

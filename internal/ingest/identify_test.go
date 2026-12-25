@@ -9,11 +9,11 @@ import (
 	"strings"
 	"testing"
 
+	talosconfig "github.com/siderolabs/talos/pkg/machinery/config"
 	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
 	"github.com/siderolabs/talos/pkg/machinery/config/encoder"
 	"github.com/siderolabs/talos/pkg/machinery/config/generate"
 	"github.com/siderolabs/talos/pkg/machinery/config/machine"
-	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"go.yaml.in/yaml/v3"
 
 	"github.com/ginsys/bronzeward/internal/provider"
@@ -40,7 +40,7 @@ peers:
 // HostnameConfig) followed by a WireguardConfig document at doc[2].
 func generatedStream(t *testing.T) []byte {
 	t.Helper()
-	in, err := generate.NewInput("ingest-test", "https://192.0.2.10:6443", constants.DefaultKubernetesVersion)
+	in, err := generate.NewInput("ingest-test", "https://192.0.2.10:6443", "1.37.1", generate.WithVersionContract(talosconfig.TalosVersion1_14))
 	if err != nil {
 		t.Fatal(err)
 	}

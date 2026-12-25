@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
+	talosconfig "github.com/siderolabs/talos/pkg/machinery/config"
 	"github.com/siderolabs/talos/pkg/machinery/config/encoder"
 	"github.com/siderolabs/talos/pkg/machinery/config/generate"
 	"github.com/siderolabs/talos/pkg/machinery/config/machine"
-	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -20,8 +20,8 @@ import (
 // fields and the documents only the control plane's configuration holds.
 func roleConfigs(t *testing.T) (controlplane, worker, promotion string) {
 	t.Helper()
-	in, err := generate.NewInput("role-test", "https://192.0.2.20:6443", constants.DefaultKubernetesVersion,
-		generate.WithInstallDisk("/dev/sda"))
+	in, err := generate.NewInput("role-test", "https://192.0.2.20:6443", "1.37.1",
+		generate.WithInstallDisk("/dev/sda"), generate.WithVersionContract(talosconfig.TalosVersion1_14))
 	if err != nil {
 		t.Fatal(err)
 	}
