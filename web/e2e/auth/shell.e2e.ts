@@ -219,6 +219,14 @@ describe("the state catalogue", () => {
       return document.activeElement === text && text.innerText.includes("Request: req-injected");
     })).toBe(true);
     expect(await overflows()).toBe(0);
+    // A long report, such as a stored document, scrolls inside the block both ways and leaves the page its width. The
+    // injector's problem is short, so the case fills the drawn text itself.
+    expect(await browser.execute(() => {
+      const text = document.querySelector('[data-testid="request-ref"] > pre')!;
+      text.textContent = `${"x".repeat(4000)}\n${"line\n".repeat(400)}`;
+      return [text.scrollHeight > text.clientHeight, text.scrollWidth > text.clientWidth];
+    })).toEqual([true, true]);
+    expect(await overflows()).toBe(0);
     expect(await testid("status").getAttribute("role")).toBe("alert");
     expect(await testid("server").getText()).toMatch(SERVER);
   });

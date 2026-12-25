@@ -94,6 +94,14 @@ describe("the opened reference block shows what Copy copies", () => {
     expect(drawn().textContent).toBe(text.replaceAll("\u202e", "\ufffd").replaceAll("\u009b", "\ufffd"));
   });
 
+  test("a carriage return before a line break is part of the line break, not a replaced character", async () => {
+    await show(stored({ ...document_, rule: "first\r\nsecond" }));
+    await open();
+    const text = await copied();
+    expect(text).toContain("Rule: first\r\nsecond");
+    expect(drawn().textContent).toBe(text);
+  });
+
   test("a long document is drawn whole", async () => {
     await show(stored({ ...document_, note: "x".repeat(5000) }));
     await open();

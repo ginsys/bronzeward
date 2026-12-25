@@ -281,7 +281,7 @@ const settled = () => act(async () => void (await new Promise((r) => setTimeout(
 
 // The one place a page draws an identifier (ginsys/bronzeward#1675): the text of an opened reference block, which is what its Copy
 // control copies. Its text alone is left out of the text searched; its summary, titles and labels are searched like any other.
-const REPORT = '[data-testid="request-ref"] pre';
+const REPORT = '[data-testid="request-ref"] > pre';
 
 // Where an identifier is on screen: its text, every title and every aria-label. What is returned names the place and the value.
 const seen = (el: Element): string[] => {
@@ -344,6 +344,7 @@ describe("(b) no page route shows an identifier in its text, titles or labels", 
   test.each([
     ["a reference block's text", h("details", { "data-testid": "request-ref" }, h("pre", null, MCH)), []],
     ["its summary", h("details", { "data-testid": "request-ref" }, h("summary", null, MCH)), [`text: ${MCH}`]],
+    ["a preformatted text in its summary", h("details", { "data-testid": "request-ref" }, h("summary", null, h("pre", null, MCH))), [`text: ${MCH}`]],
     ["a label on its text", h("details", { "data-testid": "request-ref" }, h("pre", { "aria-label": MCH })), [`aria-label: ${MCH}`]],
     ["a preformatted text outside a block", h("div", null, h("pre", null, MCH)), [`text: ${MCH}`]],
   ])("the exemption's control: an identifier in %s", async (_, node, found) => {

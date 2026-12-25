@@ -901,7 +901,7 @@ report") with one Copy control that copies them as plain text and says whether i
 that same text below the control, with a stored problem document after it, and where the browser will not copy, it
 says so and the person selects the text ([ginsys/bronzeward#1675](https://github.com/ginsys/bronzeward/issues/1675)).
 Shown and copied are one value with one difference: a control or format character other than a line break or a tab is
-shown as U+FFFD, as in every server text, and copied as received. The shown text is not cut; a long one scrolls inside
+shown as U+FFFD, and what Copy writes is unchanged by that. The shown text is not cut; a long one scrolls inside
 the block, which takes the keyboard's focus. No live region announces it. Where
 the outcome of a write is unknown, the notice says so and says how to check ("Check the current
 state before you do it again.") and never says to try again, whatever the code: the next step of a

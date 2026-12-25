@@ -132,7 +132,7 @@ export const pinSentence = (pin: Pick<Pin, "kind">, profile: string, fragment: s
 
 // A profile's pin the publication was refused for, in words: the fragment by its name, which only a detached profile's refusal
 // carries, else read from the pinned revision.
-export function PinNote({ pin }: { pin: Pin }) {
+export function PinNote({ pin, onSaid }: { pin: Pin; onSaid?: (sentence: string | undefined) => void }) {
   const read = useSettled();
   // Read again with the shell's refresh and after an offline spell; `held` false makes a read with no answer a failed one,
   // which the sentence says in words (the fragment's name could not be read) instead of showing nothing.
@@ -152,8 +152,13 @@ export function PinNote({ pin }: { pin: Pin }) {
   const profile = safeText(pin.profile) ?? "a profile";
   const given = pin.fragment === undefined ? undefined : safeText(pin.fragment) ?? null;
   const shown = pin.fragment === undefined ? name : given;
-  if (shown === undefined) return null;
-  return <> {pinSentence(pin, profile, shown === null ? "a fragment whose name could not be read" : `the fragment ${shown}`, revisionWords(number))}</>;
+  const said = shown === undefined ? undefined : pinSentence(pin, profile, shown === null ? "a fragment whose name could not be read" : `the fragment ${shown}`, revisionWords(number));
+  // For a caller that announces its line: the sentence arrives after the read.
+  useEffect(() => {
+    onSaid?.(said);
+    return () => onSaid?.(undefined);
+  }, [onSaid, said]);
+  return said === undefined ? null : <> {said}</>;
 }
 
 function Progress({ op, draft, held, onFailed, onPublished, onEnd }: { op: string; draft: string; held: Draft | undefined; onFailed: (op: string) => void; onPublished: () => void; onEnd: (op: string) => void }) {
