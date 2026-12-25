@@ -17,8 +17,9 @@ backed up to an object store and restored to a chosen time
 
 The template's rendering is tested. Another run on a throwaway cluster installed it with an included database
 and OpenBao, from locally built images and with no signature check
-([record](../../design/research/20261224-slow-openbao-initialisation.md)). Upgrade, rollback, removal, two
-replicas and the included database's backup option were not run; tests still to run are listed in
+([record](../../design/research/20261224-slow-openbao-initialisation.md)). Upgrade, rollback, removal and the
+included database's backup option were not run; two replicas were measured only through a restart of their pods
+([Upgrade](upgrade.md#update-without-a-stop)). Tests still to run are listed in
 [ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612).
 
 The file `deploy/kubernetes/install/resourceset.yaml` is a template. A release fills in its version, image
@@ -27,9 +28,11 @@ renders nothing and says so.
 
 ## Before you start
 
-The cluster runs **Kubernetes 1.30 or later**. Both containers of the pod wait 10 seconds before they stop,
-with a [sleep hook](https://kubernetes.io/docs/concepts/containers/container-lifecycle-hooks/) that is on by
-default [from 1.30](https://kubernetes.io/docs/reference/command-line-tools-reference/feature-gates/).
+The pod needs **Kubernetes 1.30 or later**: both its containers wait 10 seconds before they stop, with a
+[sleep hook](https://kubernetes.io/docs/concepts/containers/container-lifecycle-hooks/) that is on by default
+[from 1.30](https://kubernetes.io/docs/reference/command-line-tools-reference/feature-gates/). The install below
+also needs a version that your Flux supports: [Flux 2.8](https://fluxcd.io/blog/2026/02/flux-v2.8.0/) supports
+1.33 and later.
 
 1. A namespace, here `bronzeward`. **The namespace is the trust boundary:** whoever can create pods or read
    Secrets in it can reach what Bronzeward can reach, and whoever writes the parameters administers it.

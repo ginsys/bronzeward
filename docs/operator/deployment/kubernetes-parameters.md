@@ -14,7 +14,7 @@ settings when it starts.
 | Name | Default | What it sets |
 |---|---|---|
 | `hostname` | required | Route host name and console address |
-| `replicas` | `1` | Number of Bronzeward pods. Several instances on one database are tested in CI; several pods behind the Service are unmeasured ([ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612)) |
+| `replicas` | `1` | Number of Bronzeward pods. Several instances on one database are tested in CI; two pods behind the Service were measured on a throwaway cluster ([ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612)) |
 | `stopped` | `false` | `true` runs no pod, for a restore or a release that needs a stop |
 | `recoveryStart` | `false` | `true` runs one pod with `serve -recovery-start` |
 | `internalTLSSecret` | required | The pod's certificate |

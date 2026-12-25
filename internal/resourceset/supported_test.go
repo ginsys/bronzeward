@@ -83,7 +83,9 @@ func check(t *testing.T, namespace string, p map[string]any) result {
 		if name != "bronzeward-database" && exprs != nil {
 			t.Errorf("Kustomization %v: healthCheckExprs %v", name, exprs)
 		}
-		if name == "bronzeward-database" && (len(exprs) != 1 || at(exprs[0], "kind") != "Cluster" ||
+		// Flux evaluates an expression only with wait, and only for objects of its apiVersion and kind.
+		if name == "bronzeward-database" && (spec("wait") != true || len(exprs) != 1 ||
+			at(exprs[0], "apiVersion") != "postgresql.cnpg.io/v1" || at(exprs[0], "kind") != "Cluster" ||
 			at(exprs[0], "current") != "status.conditions.exists(e, e.type == 'Ready' && e.status == 'True')") {
 			t.Errorf("Kustomization %v: healthCheckExprs %v", name, exprs)
 		}

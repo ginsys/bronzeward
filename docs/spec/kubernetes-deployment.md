@@ -31,8 +31,8 @@ adds after the PoC (§7.7, §7.8). Its PoC limits (one instance, manual unsealin
 | Change | Issue | State |
 |---|---|---|
 | Sign in to OpenBao with the pod's Kubernetes identity | [ginsys/bronzeward#1596](https://github.com/ginsys/bronzeward/issues/1596) | Built |
-| Run several pods safely, with health endpoints | [ginsys/bronzeward#1597](https://github.com/ginsys/bronzeward/issues/1597) | Built; tested in CI, not on a cluster |
-| Update without a stop | [ginsys/bronzeward#1598](https://github.com/ginsys/bronzeward/issues/1598) | Built; tested in CI, not on a cluster |
+| Run several pods safely, with health endpoints | [ginsys/bronzeward#1597](https://github.com/ginsys/bronzeward/issues/1597) | Built; tested in CI, and two pods measured on a throwaway cluster |
+| Update without a stop | [ginsys/bronzeward#1598](https://github.com/ginsys/bronzeward/issues/1598) | Built; tested in CI; a restart of the pods, not a release change, measured on a throwaway cluster |
 
 ## 1. What you get
 
@@ -92,7 +92,7 @@ move only after the new template has accepted your parameters, together with the
 | `secretStore.type: sops` | Import and export only, not a provider | Refuses, with that reason |
 | any other value, HashiCorp Vault included | Not evaluated | Refuses as unknown |
 | `replicas: 1` (default) | Supported | One Bronzeward pod |
-| `replicas` above 1 | Required of the first release (ginsys/bronzeward#1597). Several instances on one database are tested in CI; several pods behind one Service are unmeasured ([ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612)) | Runs that many pods |
+| `replicas` above 1 | Required of the first release (ginsys/bronzeward#1597). Several instances on one database are tested in CI; two pods behind one Service were measured on a throwaway cluster ([ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612)) | Runs that many pods |
 
 A small installation that needs less than PostgreSQL and OpenBao is a recorded future option
 ([ginsys/bronzeward#1332](https://github.com/ginsys/bronzeward/issues/1332)); the `type` parameters are where it
@@ -100,7 +100,7 @@ would appear.
 
 **The evidence today covers** one PostgreSQL server and one OpenBao node (design §7.7;
 `docs/operator/README.md:48-49`). For Bronzeward it covers several instances on one database, tested in CI
-(ginsys/bronzeward#1597); pods behind one Service are unmeasured
+(ginsys/bronzeward#1597), and two pods behind one Service, measured on a throwaway cluster
 ([ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612)). Database and OpenBao replicas are
 not part of this design.
 
@@ -945,8 +945,8 @@ the OpenBao backup no earlier than the database backup (design §7.7, "Operator 
 You back it up and upgrade it.
 
 **No production readiness is claimed.** Bronzeward is a proof of concept with pre-releases only. Several
-instances are tested on one database in CI, not as pods on a cluster: ginsys/bronzeward#1597 and
-ginsys/bronzeward#1598 bring tests, not a production claim. Failover and pooling of the database and OpenBao are unmeasured and unsupported.
+instances are tested on one database in CI, and two pods on a throwaway cluster, not on a real one:
+ginsys/bronzeward#1597 and ginsys/bronzeward#1598 bring tests, not a production claim. Failover and pooling of the database and OpenBao are unmeasured and unsupported.
 
 ## 9. Alternatives considered
 
