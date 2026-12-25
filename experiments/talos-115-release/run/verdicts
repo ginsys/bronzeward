@@ -11,6 +11,9 @@
 # configurations hold that cluster's keys and stay in the work directory, mode 600.
 set -euo pipefail
 
+echo "run/verdicts: this file records how the evidence was made. It is not maintained, has known faults listed in the README, and does not run as committed." >&2
+exit 2
+
 here=$(cd "$(dirname "$0")/.." && pwd)
 # shellcheck source=/dev/null
 . "$here/versions.env"

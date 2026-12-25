@@ -56,6 +56,9 @@ also compiles each file through Bronzeward's compiler under every build (cases `
 | `run/validators <dir>`, then `run/classify.py` | the functions behind the configuration checks that differ between the two modules, each with a class | [`evidence/validators.txt`](../../../experiments/talos-115-release/evidence/validators.txt) |
 | `run/copy-validator <dir> <verdicts dir>` | the v1.14.9 validator copied beside v1.15.0 in one program (§6.3) | [`evidence/copy-validator.txt`](../../../experiments/talos-115-release/evidence/copy-validator.txt) |
 
+`run/verdicts` and `run/live` (§4) record how their evidence was made: they are not maintained and
+refuse to run as committed ([known faults](../../../experiments/talos-115-release/README.md)).
+
 ## 3. What the library move changes offline
 
 ### 3.1 Modules

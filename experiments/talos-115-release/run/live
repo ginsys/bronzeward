@@ -24,6 +24,9 @@
 #   work directory, mode 600, until whoever ran it deletes them.
 set -euo pipefail
 
+echo "run/live: this file records how the evidence was made. It is not maintained, has known faults listed in the README, and does not run as committed." >&2
+exit 2
+
 here=$(cd "$(dirname "$0")/.." && pwd)
 # shellcheck source=/dev/null
 . "$here/versions.env"
@@ -59,8 +62,8 @@ home_hashes() {
 	done
 }
 
-# cluster_things <name>: every container, network and volume carrying the name. Chained, so that a
-# docker call that fails is not read as "nothing there".
+# cluster_things <name>: every container and network carrying the name. Chained, so that a docker
+# call that fails is not read as "nothing there".
 cluster_things() {
 	docker ps --all --quiet --filter "label=talos.cluster.name=$1" &&
 		docker ps --all --quiet --filter "name=^$1-" &&
