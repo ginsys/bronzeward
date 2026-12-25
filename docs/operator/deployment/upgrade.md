@@ -139,17 +139,14 @@ the command fails unless both later numbers are 0:
 - `not checked:` names what it could not judge and why: a secret that cannot be read, or a cluster or draft
   that cannot be composed. Clear the cause, or discard the draft, and check again.
 
-The check judges what the next publication gives a machine. For a machine that still runs an older release
-than the newest published one, do one of these before you run the check, or run it again afterwards:
+The check judges what the next publication gives a machine, not what the machine runs. The two can differ
+where the newest release was not applied to it, and on an adopted machine that had no apply yet. Apply the
+newest release to every such machine with the previous release's servers, and run the check after that, or
+once more. For an update that skips a release, apply before you run `migrate`: those servers do not start
+after it.
 
-- apply the newest release to it; or
-- on the old server, open the newest release and press **Check every machine**, or run
-  `bronzewardctl release compare <release> <machine>`. Where the answer is **Same**, the check's result also
-  holds for the configuration that machine last got, unless a fragment of its applied release deletes a
-  setting (`$patch: delete`): then apply first. For **Not the same** or **Cannot tell**, only applying covers it.
-
-If you skip both, the new server may be unable to read that machine's configuration until it is repaired on
-the machine or the servers go back one release. Nothing on the machine changes.
+If you leave this out, the new server may be unable to read such a machine's configuration until it is
+repaired on the machine or you [go back](#roll-back). Nothing on the machine changes.
 
 A configuration changed on the machine itself is never read by the check. Not covered either: a fragment no
 machine uses, and what a publication refuses by comparing machines or because a draft's inputs moved.
