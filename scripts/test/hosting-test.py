@@ -33,6 +33,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 ISSUER = "https://idp.example.invalid"
 PROVIDERS = "https://idp.example.invalid https://token.example.invalid"
 UPSTREAM_MARK = "X-Bw-Test-Upstream"
+# The connection was closed without an answer.
+CLOSED = (http.client.RemoteDisconnected, ConnectionResetError, ssl.SSLEOFError)
 
 
 def pin(name):
@@ -51,11 +53,18 @@ def fetch(base, path, headers=None):
     ctx = ssl.create_default_context()
     ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE  # Caddy's internal CA, for localhost
     req = urllib.request.Request(base + path, headers=headers or {})
-    try:
-        with urllib.request.urlopen(req, context=ctx, timeout=5) as r:
-            return r.status, r.headers, r.read()
-    except urllib.error.HTTPError as e:
-        return e.code, e.headers, e.read()
+    for last in (False, True):
+        try:
+            with urllib.request.urlopen(req, context=ctx, timeout=5) as r:
+                return r.status, r.headers, r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.headers, e.read()
+        except OSError as e:
+            # A reload closes connections it has not answered yet: ask once more, for nothing else.
+            cause = e.reason if isinstance(e, urllib.error.URLError) else e
+            if last or not isinstance(cause, CLOSED):
+                raise
+            print(f"hosting-test: GET {path} again: {type(cause).__name__}", file=sys.stderr)
 
 
 def read(path):
