@@ -1,0 +1,14 @@
+An import of a control plane's configuration, with no first key for its cluster: what its stream showed.
+import ing_64axesayg7oju5uby34jvezjfq: {"state": "abandoned", "expiresAt": "2026-12-25T10:17:26.535975Z", "absoluteExpiry": null}
+08:17:56 opened through bronzeward.rehearsal.test: 200 {'bronzeward-epoch': 'ep_db6ejwgfkxoxpqhwegpngc2kyu', 'bronzeward-request-id': 'req_27lcpttw2iahei5f7qehi6bhtm', 'cache-control': 'no-store', 'content-type': 'text/event-stream', 'date': 'Fri, 25 Dec 2026 08:17:56 GMT', 'via': '1.1 Caddy', 'x-envoy-upstream-service-time': '2', 'server': 'envoy', 'transfer-encoding': 'chunked'}
+08:17:56 +0 s id: ep_db6ejwgfkxoxpqhwegpngc2kyu:1
+08:17:56 +0 s event: started
+08:17:56 +0 s data: {"type": "started"}
+08:17:56 +0 s id: ep_db6ejwgfkxoxpqhwegpngc2kyu:2
+08:17:56 +0 s event: ca-key-match
+08:17:56 +0 s data: {"type": "ca-key-match", "verdict": "no key"}
+08:17:56 +0 s id: ep_db6ejwgfkxoxpqhwegpngc2kyu:3
+08:17:56 +0 s event: failed
+08:17:56 +0 s data: {"code": "talos-access-unavailable", "type": "failed", "cause": "absent"}
+08:17:56 +0 s ENDED BY THE OTHER SIDE: the connection ended; 0 keep-alives
+afterwards: operation failed, import abandoned, token expires in 86369 s

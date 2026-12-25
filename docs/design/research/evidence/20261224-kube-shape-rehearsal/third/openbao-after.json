@@ -1,0 +1,154 @@
+{
+ "decrypted": "rehearsal synthetic text",
+ "marker": "rehearsal synthetic marker",
+ "namespace ''": {
+  "auth": {
+   "token/": [
+    "token",
+    "dfdadb32-3a47-1473-261f-fa4d845f981e"
+   ]
+  },
+  "mounts": {
+   "cubbyhole/": [
+    "cubbyhole",
+    "53b629a2-5601-c607-acd0-24eb51bb24bd"
+   ],
+   "identity/": [
+    "identity",
+    "b5c88297-a824-ac49-c60b-f82d53c93074"
+   ],
+   "sys/": [
+    "system",
+    "546dc76e-634d-7b69-8436-0e194eb3b4f3"
+   ]
+  },
+  "policies": {
+   "default": "sha256 1b6ea8e97975b572c64fcc41c30e1aa0560fb2c680687b5dbdc874bdbef823a9"
+  }
+ },
+ "namespace 'bronzeward/'": {
+  "auth": {
+   "kubernetes/": [
+    "kubernetes",
+    "e86e4fd8-eb86-79af-6080-4863e226dd34"
+   ],
+   "token/": [
+    "ns_token",
+    "6a400069-e813-8c63-9ccb-ab5db423bcf2"
+   ]
+  },
+  "kv secret/gen/cl_tvqftqccj7cuzeefughoqyi4km/ing_bq5rd4n4zbiuxlcravdhb3cdi4/geh4gaccjz2kc6cu52lu6sslti": {
+   "created": "2026-12-25T08:19:25.490275068Z",
+   "current_version": 1
+  },
+  "kv secret/gen/cl_tvqftqccj7cuzeefughoqyi4km/ing_bq5rd4n4zbiuxlcravdhb3cdi4/mhaccgpkrtxaeojgqxa6jro24a": {
+   "created": "2026-12-25T08:19:25.521509213Z",
+   "current_version": 1
+  },
+  "kv secret/gen/cl_tvqftqccj7cuzeefughoqyi4km/ing_bq5rd4n4zbiuxlcravdhb3cdi4/tuymciyid2iigzrbsa3ow6pwei": {
+   "created": "2026-12-25T08:19:25.552372612Z",
+   "current_version": 1
+  },
+  "kv secret/gen/cl_z6vchd3vm6qy4yaaemkhmkltnq/ing_aeu56ag5nompayadkn2bxve6m4/ibezj3dhz743t6kp4gnrdpuiie": {
+   "created": "2026-12-25T08:19:48.649386832Z",
+   "current_version": 1
+  },
+  "kv secret/gen/cl_z6vchd3vm6qy4yaaemkhmkltnq/ing_aeu56ag5nompayadkn2bxve6m4/m4uutzouwclgkx67fxfjlqap6i": {
+   "created": "2026-12-25T08:19:48.612590894Z",
+   "current_version": 1
+  },
+  "kv secret/gen/cl_z6vchd3vm6qy4yaaemkhmkltnq/ing_aeu56ag5nompayadkn2bxve6m4/zo6nhi2qrbx3i22e2mtbhmt2mm": {
+   "created": "2026-12-25T08:19:48.670567683Z",
+   "current_version": 1
+  },
+  "kv secret/gen/cl_z6vchd3vm6qy4yaaemkhmkltnq/ing_ef2zp75tc5hobblqy636sbqqku/bg5kvdfef4y65zidjnld4s7vz4": {
+   "created": "2026-12-25T08:18:07.623804937Z",
+   "current_version": 1
+  },
+  "kv secret/gen/cl_z6vchd3vm6qy4yaaemkhmkltnq/ing_ef2zp75tc5hobblqy636sbqqku/e6ykn5p7lb5jw5lnrt5dcfdacy": {
+   "created": "2026-12-25T08:18:07.655136678Z",
+   "current_version": 1
+  },
+  "kv secret/gen/cl_z6vchd3vm6qy4yaaemkhmkltnq/ing_ef2zp75tc5hobblqy636sbqqku/vfdwmraaapfnwlox5brxpgeo7y": {
+   "created": "2026-12-25T08:18:07.692518461Z",
+   "current_version": 1
+  },
+  "kv secret/rehearsal-control-marker": {
+   "created": "2026-12-25T08:20:53.168336757Z",
+   "current_version": 1
+  },
+  "kv secret/rehearsal-marker": {
+   "created": "2026-12-25T08:20:27.490521446Z",
+   "current_version": 1
+  },
+  "mounts": {
+   "cubbyhole/": [
+    "ns_cubbyhole",
+    "ff5d6692-1d26-b3af-36b1-08d459d6d601"
+   ],
+   "identity/": [
+    "ns_identity",
+    "192ba4cd-f3a0-d953-0bd9-b490b0bad797"
+   ],
+   "secret/": [
+    "kv",
+    "2b878847-7a33-a9b3-6988-c72d30e61778"
+   ],
+   "sys/": [
+    "ns_system",
+    "9f20532e-36b2-38ab-9271-31e9a2346969"
+   ],
+   "transit/": [
+    "transit",
+    "ab3dc8ad-4bee-f579-7ff0-f5db163b5fb9"
+   ]
+  },
+  "policies": {
+   "bw-compiler": "sha256 0daa492d94b2ef6da6bc35b0113f6a459f037072415e2db1cdb0949f561988d2",
+   "bw-executor": "sha256 11fc1d7fbddc8dd8437a7d152ca9f57a65941f413c0c55e27067c9929329f7c1",
+   "bw-ingestion": "sha256 2d9554a58a66e3069c6ffca9a9bff15f76716430126c99599d0f1117409a4090",
+   "bw-metadata": "sha256 4edf79a50db44ea7fd4502d8ba173eebc3905066f0e8f969445dfbb45a825f36",
+   "bw-presence": "sha256 50e255d02c6573a6bca9c22bffe3e1498f58f915a91ae54934c3f8c455484f00",
+   "bw-signer": "sha256 bb6b8c94c689b1e91a33e7f97b13c1abf81a826027a8ec6b0f03850d222c08db",
+   "default": "sha256 1b6ea8e97975b572c64fcc41c30e1aa0560fb2c680687b5dbdc874bdbef823a9"
+  },
+  "transit transit/bw-artifact": {
+   "latest_version": 1,
+   "type": "aes256-gcm96",
+   "versions": {
+    "1": 1798186570
+   }
+  },
+  "transit transit/bw-baseline": {
+   "latest_version": 1,
+   "type": "aes256-gcm96",
+   "versions": {
+    "1": 1798186569
+   }
+  },
+  "transit transit/bw-digest": {
+   "latest_version": 1,
+   "type": "aes256-gcm96",
+   "versions": {
+    "1": 1798186570
+   }
+  },
+  "transit transit/bw-staging": {
+   "latest_version": 1,
+   "type": "aes256-gcm96",
+   "versions": {
+    "1": 1798186569
+   }
+  }
+ },
+ "namespaces": [
+  "bronzeward/"
+ ],
+ "status": {
+  "cluster_id": "f98eb194-c5dc-0ac4-7c45-821a01fba090",
+  "cluster_name": "vault-cluster-e781a7e2",
+  "initialized": true,
+  "sealed": false,
+  "version": "2.6.6"
+ }
+}

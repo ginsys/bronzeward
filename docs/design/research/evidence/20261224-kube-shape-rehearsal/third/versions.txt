@@ -1,0 +1,34 @@
+read 2026-12-25T08:21:09Z
+Client:
+Talos v1.14.7
+NODE                  KUBELET   OS
+rehearsal-controlplane-1   v1.36.2   Talos (v1.14.7)
+rehearsal-worker-1         v1.36.2   Talos (v1.14.7)
+images of every running container:
+curlimages/curl:8.17.0
+docker.io/rancher/local-path-provisioner:v0.0.39
+ghcr.io/cloudnative-pg/cloudnative-pg:1.31.0
+ghcr.io/cloudnative-pg/postgresql:17.11-standard-trixie@sha256:b310491521ece4ec0f5a44008ac607352e96bff20883833d0acd833d80d26c5b
+ghcr.io/controlplaneio-fluxcd/flux-operator:v0.65.0
+ghcr.io/fluxcd/helm-controller:v1.7.3
+ghcr.io/fluxcd/image-automation-controller:v1.3.1
+ghcr.io/fluxcd/image-reflector-controller:v1.3.1
+ghcr.io/fluxcd/kustomize-controller:v1.10.3
+ghcr.io/fluxcd/notification-controller:v1.10.2
+ghcr.io/fluxcd/source-controller:v1.10.3
+ghcr.io/fluxcd/source-watcher:v2.3.2
+ghcr.io/ginsys/bronzeward@sha256:d90e6065561e6f6d290062d449e6e674df91646c5d8e63def024537302295e56
+ghcr.io/ginsys/bronzeward-web@sha256:d09487447e311d7b6467da0270517d06af308882b9f192179c5cc26c6ca15b83
+ghcr.io/openbao/openbao:2.6.6@sha256:91f37e006ca5a1ea274b146c5406e2abfb67e5338267ce56c0874285879d9e2d
+quay.io/cilium/cilium-envoy:v1.39.6-1794557904-dee711ff0e84b106edd0abcdd71961af1b870359@sha256:bdef13043ebaa7b9dcd8e3a86be41080bb5369e017cd759a12daf89e2b8fafe7
+quay.io/cilium/cilium:v1.20.5@sha256:aa72499f075ad729947ea91b026218aceba24f1a8e4534bf36b8368c7c561526
+quay.io/cilium/operator-generic:v1.20.5@sha256:c6e7de6665aa9701db86c4fe46828a75a0d167afe084a9ffb5bce34b2c4fa8c4
+registry.k8s.io/coredns/coredns:v1.14.7
+registry.k8s.io/kube-apiserver:v1.36.2
+registry.k8s.io/kube-controller-manager:v1.36.2
+registry.k8s.io/kube-proxy:v1.37.1
+registry.k8s.io/kube-scheduler:v1.36.2
+release pulled by the installation:
+NAME                        TAG              REVISION                                                                                 VERIFIED
+bronzeward                  v0.1.0-alpha.1   v0.1.0-alpha.1@sha256:48d962eee6317e470045621b54c2709eafd01ff8114389d44ff67821b4a3645c   True
+bronzeward-v0.1.0-alpha.1   v0.1.0-alpha.1   v0.1.0-alpha.1@sha256:48d962eee6317e470045621b54c2709eafd01ff8114389d44ff67821b4a3645c   True

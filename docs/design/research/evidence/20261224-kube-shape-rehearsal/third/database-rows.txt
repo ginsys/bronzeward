@@ -1,0 +1,12 @@
+rows before removal
+bronzeward.cluster 2
+bronzeward.machine 2
+bronzeward.draft 4
+bronzeward.operation 4
+bronzeward.operation_event 14
+rows after removal and restart
+bronzeward.cluster 2
+bronzeward.machine 2
+bronzeward.draft 4
+bronzeward.operation 4
+bronzeward.operation_event 14

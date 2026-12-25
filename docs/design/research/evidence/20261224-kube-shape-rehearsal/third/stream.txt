@@ -1,0 +1,24 @@
+token: issued 1798186687, expires 1798273087 (86400 s)
+import ing_ef2zp75tc5hobblqy636sbqqku: {"state": "paused", "expiresAt": "2026-12-25T10:18:07.609341Z", "absoluteExpiry": null}
+08:18:08 opened through bronzeward.rehearsal.test: 200 {'bronzeward-epoch': 'ep_db6ejwgfkxoxpqhwegpngc2kyu', 'bronzeward-request-id': 'req_4sg4owmtwtssgmyqbnxr3msira', 'cache-control': 'no-store', 'content-type': 'text/event-stream', 'date': 'Fri, 25 Dec 2026 08:18:08 GMT', 'via': '1.1 Caddy', 'x-envoy-upstream-service-time': '2', 'server': 'envoy', 'transfer-encoding': 'chunked'}
+08:18:08 +0 s id: ep_db6ejwgfkxoxpqhwegpngc2kyu:1
+08:18:08 +0 s event: started
+08:18:08 +0 s data: {"type": "started"}
+08:18:08 +0 s id: ep_db6ejwgfkxoxpqhwegpngc2kyu:2
+08:18:08 +0 s event: staged
+08:18:08 +0 s data: {"type": "staged"}
+08:18:08 +0 s id: ep_db6ejwgfkxoxpqhwegpngc2kyu:3
+08:18:08 +0 s event: paused
+08:18:08 +0 s data: {"type": "paused", "generation": 1}
+08:18:23 +15 s keep-alive 1
+08:20:23 +135 s keep-alive 9
+08:22:23 +255 s keep-alive 17
+08:24:23 +375 s keep-alive 25
+08:26:23 +495 s keep-alive 33
+08:28:23 +615 s keep-alive 41
+08:30:23 +735 s keep-alive 49
+08:32:23 +855 s keep-alive 57
+08:34:23 +975 s keep-alive 65
+08:36:23 +1095 s keep-alive 73
+08:38:08 +1200 s still open; closed by this reader; 80 keep-alives
+afterwards: operation running, import paused, token expires in 85198 s

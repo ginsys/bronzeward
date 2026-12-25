@@ -1,0 +1,19 @@
+pods: bronzeward-d5c7cfdb9-pq6c6
+time | step | request | status | request ID | pod whose counter rose (one entry per request)
+08:18:37 | sign in: bronzewardctl login --device | exit 0 | | | none
+08:18:38 | bronzewardctl whoami | exit 0 | | | bronzeward-d5c7cfdb9-pq6c6,bronzeward-d5c7cfdb9-pq6c6
+08:18:39 | bronzewardctl whoami | exit 0 | | | bronzeward-d5c7cfdb9-pq6c6,bronzeward-d5c7cfdb9-pq6c6
+08:18:40 | bronzewardctl whoami | exit 0 | | | bronzeward-d5c7cfdb9-pq6c6,bronzeward-d5c7cfdb9-pq6c6
+08:18:42 | bronzewardctl whoami | exit 0 | | | bronzeward-d5c7cfdb9-pq6c6,bronzeward-d5c7cfdb9-pq6c6
+08:18:43 | bronzewardctl whoami | exit 0 | | | bronzeward-d5c7cfdb9-pq6c6,bronzeward-d5c7cfdb9-pq6c6
+08:18:44 | bronzewardctl whoami | exit 0 | | | bronzeward-d5c7cfdb9-pq6c6,bronzeward-d5c7cfdb9-pq6c6
+08:18:44 | probe: a read that is refused | GET /api/v1/operations/rehearsal-probe-control-0 | 404 | req_svmodanxpcqnt4aaoxyzoxwgmu | bronzeward-d5c7cfdb9-pq6c6
+08:18:45 | probe: the request ID is in the log of | bronzeward-d5c7cfdb9-pq6c6 | counter named bronzeward-d5c7cfdb9-pq6c6
+08:18:46 | probe: a read that is refused | GET /api/v1/operations/rehearsal-probe-control-1 | 404 | req_hdmheolkplzdm2hpdww6jeeakm | bronzeward-d5c7cfdb9-pq6c6
+08:18:47 | probe: the request ID is in the log of | bronzeward-d5c7cfdb9-pq6c6 | counter named bronzeward-d5c7cfdb9-pq6c6
+08:18:47 | probe: a read that is refused | GET /api/v1/operations/rehearsal-probe-control-2 | 404 | req_wrcjvjbly3odahz6ew6yzl2nwq | bronzeward-d5c7cfdb9-pq6c6
+08:18:48 | probe: the request ID is in the log of | bronzeward-d5c7cfdb9-pq6c6 | counter named bronzeward-d5c7cfdb9-pq6c6
+08:18:49 | probe: a read that is refused | GET /api/v1/operations/rehearsal-probe-control-3 | 404 | req_jplgcbjy7pbzeewsmsejop6jli | bronzeward-d5c7cfdb9-pq6c6
+08:18:50 | probe: the request ID is in the log of | bronzeward-d5c7cfdb9-pq6c6 | counter named bronzeward-d5c7cfdb9-pq6c6
+requests per pod: bronzeward-d5c7cfdb9-pq6c6 16
+FAIL: only one pod answered

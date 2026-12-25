@@ -1,0 +1,113 @@
+## static page: GET /
+status: Service 200, route 200; body: the same
+same      accept-ranges
+added     access-control-allow-origin: Service None, route ['https://elsewhere.example']
+same      cache-control
+same      content-length
+same      content-security-policy
+same      content-type
+same      cross-origin-opener-policy
+same      date
+same      etag
+same      last-modified
+same      referrer-policy
+changed   server: Service ['Caddy'], route ['envoy']
+added     set-cookie: Service None, route ['rehearsal=control']
+same      vary
+same      x-content-type-options
+added     x-envoy-upstream-service-time: Service None, route ['0']
+## read with a token: GET /api/v1/identity
+status: Service 200, route 200; body: DIFFERENT
+Service body: '{"kind":"human","issuer":"https://10.74.0.100:8443","subject":"h-all","service":null,"principal":"idn_z264nmubqvuy764wuwi64udkqa","roles":["viewer","author","publisher","warden"],"clusterRoles":[],"ex'
+route body: '{"kind":"human","issuer":"https://10.74.0.100:8443","subject":"h-all","service":null,"principal":"idn_z264nmubqvuy764wuwi64udkqa","roles":["viewer","author","publisher","warden"],"clusterRoles":[],"ex'
+added     access-control-allow-origin: Service None, route ['https://elsewhere.example']
+same      bronzeward-epoch
+per-reply bronzeward-request-id
+same      cache-control
+same      content-length
+same      content-type
+same      date
+added     server: Service None, route ['envoy']
+added     set-cookie: Service None, route ['rehearsal=control']
+same      via
+added     x-envoy-upstream-service-time: Service None, route ['2']
+## read with no token: GET /api/v1/identity
+status: Service 401, route 200; body: DIFFERENT
+Service body: '{"instance":"req_…","status":401,"title":"No valid credential","type":"urn:bronzeward:problem:unauthenticated"}\n'
+route body: '{"kind":"human","issuer":"https://10.74.0.100:8443","subject":"h-all","service":null,"principal":"idn_z264nmubqvuy764wuwi64udkqa","roles":["viewer","author","publisher","warden"],"clusterRoles":[],"ex'
+added     access-control-allow-origin: Service None, route ['https://elsewhere.example']
+added     bronzeward-epoch: Service None, route ['ep_db6ejwgfkxoxpqhwegpngc2kyu']
+per-reply bronzeward-request-id
+same      cache-control
+changed   content-length: Service ['137'], route ['273']
+changed   content-type: Service ['application/problem+json'], route ['application/json']
+same      date
+added     server: Service None, route ['envoy']
+added     set-cookie: Service None, route ['rehearsal=control']
+same      via
+removed   www-authenticate: Service ['Bearer error="invalid_token"'], route None
+added     x-envoy-upstream-service-time: Service None, route ['1']
+## list with a token: GET /api/v1/clusters
+status: Service 200, route 200; body: the same
+added     access-control-allow-origin: Service None, route ['https://elsewhere.example']
+same      bronzeward-epoch
+per-reply bronzeward-request-id
+same      cache-control
+same      content-length
+same      content-type
+same      date
+added     server: Service None, route ['envoy']
+added     set-cookie: Service None, route ['rehearsal=control']
+same      via
+added     x-envoy-upstream-service-time: Service None, route ['2']
+## CORS preflight: OPTIONS /api/v1/identity
+status: Service 401, route 404; body: DIFFERENT
+Service body: '{"instance":"req_…","status":401,"title":"No valid credential","type":"urn:bronzeward:problem:unauthenticated"}\n'
+route body: '{"detail":"no route","instance":"req_…","status":404,"title":"No such resource or route","type":"urn:bronzeward:problem:not-found"}\n'
+added     access-control-allow-origin: Service None, route ['https://elsewhere.example']
+added     bronzeward-epoch: Service None, route ['ep_db6ejwgfkxoxpqhwegpngc2kyu']
+per-reply bronzeward-request-id
+same      cache-control
+changed   content-length: Service ['137'], route ['157']
+same      content-type
+same      date
+added     server: Service None, route ['envoy']
+added     set-cookie: Service None, route ['rehearsal=control']
+same      via
+removed   www-authenticate: Service ['Bearer error="invalid_token"'], route None
+added     x-envoy-upstream-service-time: Service None, route ['1']
+## cross-origin read with a token: GET /api/v1/identity
+status: Service 200, route 200; body: DIFFERENT
+Service body: '{"kind":"human","issuer":"https://10.74.0.100:8443","subject":"h-all","service":null,"principal":"idn_z264nmubqvuy764wuwi64udkqa","roles":["viewer","author","publisher","warden"],"clusterRoles":[],"ex'
+route body: '{"kind":"human","issuer":"https://10.74.0.100:8443","subject":"h-all","service":null,"principal":"idn_z264nmubqvuy764wuwi64udkqa","roles":["viewer","author","publisher","warden"],"clusterRoles":[],"ex'
+added     access-control-allow-origin: Service None, route ['https://elsewhere.example']
+same      bronzeward-epoch
+per-reply bronzeward-request-id
+same      cache-control
+same      content-length
+same      content-type
+same      date
+added     server: Service None, route ['envoy']
+added     set-cookie: Service None, route ['rehearsal=control']
+same      via
+added     x-envoy-upstream-service-time: Service None, route ['2']
+
+FAIL:
+static page: the route added access-control-allow-origin
+static page: the route added set-cookie
+read with a token: a different answer
+read with a token: the route added access-control-allow-origin
+read with a token: the route added set-cookie
+read with no token: a different answer
+read with no token: the route added access-control-allow-origin
+read with no token: the route added set-cookie
+read with no token: the route removed www-authenticate
+list with a token: the route added access-control-allow-origin
+list with a token: the route added set-cookie
+CORS preflight: a different answer
+CORS preflight: the route added access-control-allow-origin
+CORS preflight: the route added set-cookie
+CORS preflight: the route removed www-authenticate
+cross-origin read with a token: a different answer
+cross-origin read with a token: the route added access-control-allow-origin
+cross-origin read with a token: the route added set-cookie

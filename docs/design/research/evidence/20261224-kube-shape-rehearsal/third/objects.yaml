@@ -1,0 +1,51 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata: {name: bronzeward, namespace: bronzeward}
+spec:
+  interval: 10m
+  url: oci://ghcr.io/ginsys/bronzeward/deploy
+  ref: {tag: v0.1.0-alpha.1}
+  verify:
+    provider: cosign
+    matchOIDCIdentity:
+      - issuer: '^https://token\.actions\.githubusercontent\.com$'
+        subject: '^https://github\.com/ginsys/bronzeward/\.github/workflows/release\.yml@refs/heads/main$'
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata: {name: bronzeward-install, namespace: bronzeward}
+spec:
+  interval: 10m
+  sourceRef: {kind: OCIRepository, name: bronzeward}
+  path: ./install
+  prune: true
+  targetNamespace: bronzeward
+  serviceAccountName: bronzeward-reconciler
+---
+apiVersion: fluxcd.controlplane.io/v1
+kind: ResourceSetInputProvider
+metadata: {name: bronzeward, namespace: bronzeward}
+spec:
+  type: Static
+  defaultValues:
+    replicas: 1
+    hostname: bronzeward.rehearsal.test
+    internalTLSSecret: bronzeward-internal-tls
+    internalTLSCAConfigMap: bronzeward-internal-ca
+    caBundleSecret: bronzeward-ca-bundle
+    database: {provisioning: in-cluster}
+    secretStore: {provisioning: in-cluster, tlsSecret: bronzeward-openbao-tls, setup: manual}
+    oidc:
+      issuer: https://10.74.0.100:8443
+      audience: bronzeward
+      cliClientId: bw-cli
+      webClientId: bw-web
+      maxTokenLifetime: 24h
+    ingestion: {absoluteExpiry: 2h}
+    roles:
+      viewer:    [{group: bw-viewers,    installation: true}]
+      author:    [{group: bw-authors,    installation: true}]
+      publisher: [{group: bw-publishers, installation: true}]
+      warden:    [{group: bw-approvers,  installation: true}]
+      admin:     [{group: bw-recovery,   installation: true}]
+    exposure: {type: httproute, gateway: {name: public, namespace: gateway, sectionName: https}}
