@@ -75,6 +75,9 @@ should: the drift page does that, in the journey pages.
 - Step 2 returns to a page that says "Not accepted by this installation. Sign in again.": the
   server did not accept the sign-in. Press **Sign in with the identity provider**. If it repeats,
   give your administrator the time and the text of the message.
+- Step 2 returns to a page that says "Not accepted by this installation." and, lower, "the access token
+  is not a signed JWT": the identity provider issues tokens the server cannot read. Give your
+  administrator the message; signing in again gets the same answer until the provider is changed.
 - Step 2 returns to a page that says "Not accepted: this sign-in token lives ...": the identity
   provider issues tokens that live longer than the server accepts. Give your administrator the
   message; signing in again gets the same answer.

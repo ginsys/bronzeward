@@ -546,6 +546,10 @@ func (c *Client) reading() string {
 	}
 	switch {
 	case t == nil:
+		// Without a signed JWT's three parts the server refuses every token the provider issues so.
+		if strings.Count(c.token, ".") != 2 {
+			return say("The access token is not a signed JWT; the identity provider must issue JWT access tokens to this client, and signing in again does not help.")
+		}
 	case time.Now().After(t.ExpiresAt()):
 		return say("Your sign-in expired: sign in again.")
 	case t.Issuer != x.OIDC.Issuer:

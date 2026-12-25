@@ -425,7 +425,7 @@ holds such a name loads as before.
 and requires `--audience`; `--from` stores the base scopes followed by the file's and requires the
 file's `audience` (`cmd/bronzewardctl/commands.go:144-148`, `cmd/bronzewardctl/commands.go:160-162`,
 `internal/client/discovery.go:31-36`, `internal/client/discovery.go:115-117`). The audience pre-check
-(`internal/client/credentials.go:554`) therefore always has an audience to compare.
+(`internal/client/credentials.go:558`) therefore always has an audience to compare.
 
 | Field | Meaning | Required |
 | --- | --- | --- |
@@ -934,11 +934,11 @@ sentence, `web/src/states.tsx:180`; the import page's sentences, `web/src/import
 `web/src/machine.tsx:128`; the epoch-change handling only on a changed header,
 `internal/client/client.go:229`, `internal/client/client.go:391-400`, `web/src/request.ts:453-471`.
 `401`: `internal/client/client.go:295-303`, `internal/client/write.go:520-525`,
-`internal/client/problem.go:42-47`, `internal/client/credentials.go:540-577`;
+`internal/client/problem.go:42-47`, `internal/client/credentials.go:540-581`;
 `web/src/request.ts:272-285`, `web/src/write.ts:451-467`, `web/src/app.tsx:206-213`. `403
 forbidden`: `internal/client/problem.go:55-62`, `internal/client/write.go:548-556`;
 `web/src/states.tsx:128-133`, `web/src/shell.tsx:156-162`, `web/src/write.ts:474-476`. `403
-identity-revoked`: `internal/client/credentials.go:566-594`, `internal/client/problem.go:48-54`;
+identity-revoked`: `internal/client/credentials.go:570-598`, `internal/client/problem.go:48-54`;
 `web/src/request.ts:263-266`, `web/src/app.tsx:214-216`, `web/src/write.ts:468-473`,
 `web/src/auth.ts:377-381`. `409`:
 `internal/client/write.go:430-432`, `internal/client/write.go:442-457`,
@@ -2378,7 +2378,7 @@ Built in the clients each item names, except the part marked **Proposed**.
    token in use until the server refuses it, then asks the operator to sign in again. The CLI in
    `--no-input` mode exits with the authentication-refused message instead of prompting. (Built:
    CLI `internal/client/client.go:125-129`, `internal/client/client.go:277-282`,
-   `internal/client/credentials.go:550`, `internal/client/credentials.go:560`; web
+   `internal/client/credentials.go:554`, `internal/client/credentials.go:564`; web
    `web/src/auth.ts:338-347`, `web/src/app.tsx:165-170`. **Proposed:** the CLI's `--no-input`
    sentence: the spec names no "authentication-refused message", and the CLI never prompts on a
    failed renewal; with no store `--no-input` refuses at `internal/client/credentials.go:243-244` and
@@ -2408,7 +2408,8 @@ a caller who holds such a token learns the configured maximum and nothing else. 
 the client may add what it can read locally, labelled as its own reading, never as the server's
 reason. The web interface shows W1's text, "Not accepted by this installation. Sign in again.", for
 every other `401 unauthenticated` that its one renewal ([§9.5](#95-renewal) item 1) does not clear,
-with its local reading below it;
+with its local reading below it; for a token that is not a signed JWT it shows "Not accepted by this
+installation." and no line that asks for a new sign-in;
 a `401` with another body follows [§8.2](#82-errors)'s rows. The texts below that name a context,
 and the expired-token text, are the CLI's
 (lead decision on consistency, 26 October 2026, under the owner's 2026-10-07 grant).
@@ -2419,6 +2420,7 @@ and the expired-token text, are the CLI's
 | Wrong issuer | `401` | if the token's `iss` differs from `oidc.issuer`: "The token is from `<iss>`; this context expects `<issuer>`. Check the context or the server's configuration." |
 | Wrong audience | `401` | if `aud` lacks `oidc.audience`: "The token is not issued for `<audience>`; the identity provider needs an audience mapping" ([§9.1](#91-identity-provider-requirements) item 1) |
 | Lifetime over the maximum | `401` with `maxTokenLifetimeSeconds` (`internal/auth/auth.go`, `internal/api/api.go`); the maximum is the deployment's `maxTokenLifetime`, 15 minutes unless configured (`internal/config/config.go:245`, `internal/config/config.go:578-579`) | both clients, with `<L>` the token's `exp - iat` and `<M>` the maximum, with no own-reading label and no instruction to sign in again: "Not accepted: this sign-in token lives `<L>`, and this server accepts at most `<M>`. Have the identity provider's access-token lifetime shortened to `<M>` or less, or have the server's `auth.oidc.maxTokenLifetime` raised." A server before API revision 51 names no maximum: the CLI then says the same as its own reading where `exp - iat` exceeds the value the context last read from `GET /server`, and otherwise both report the `401` as any other |
+| Not a signed JWT (a provider's opaque token, or an encrypted one) | `401` (`internal/auth/auth.go:247-248`) | if the token does not split into three parts at ".": "The access token is not a signed JWT; the identity provider must issue JWT access tokens to this client, and signing in again does not help." A token with three parts that do not decode is reported as any other ([ginsys/bronzeward#1673](https://github.com/ginsys/bronzeward/issues/1673)) |
 | An ID token, or no `jti` | `401` (`internal/auth/auth.go:177-180`) | if the token carries `nonce` or `at_hash`, or lacks `jti`: "The identity provider sent an ID token, or an access token without `jti`; the client or the provider's configuration is at fault" ([§9.1](#91-identity-provider-requirements) item 1) |
 | Groups claim malformed | `401` (`internal/auth/auth.go:217-227`) | "Not accepted by `<context>`: sign in again"; nothing more can be read safely |
 | No role for the action | `403 forbidden` with the route's roles | "Needs `<roles>`; you are signed in as `<sub>`" |
@@ -2434,12 +2436,12 @@ and the expired-token text, are the CLI's
 | Provider unreachable from the client | no request reaches the server | keep using the current token until it is refused; then "Cannot reach the identity provider `<issuer>`", with the cause by its type ([§6](#6-tls-trust) item 4) |
 
 Built, row by row, except the parts marked **Proposed** after the list. The CLI's texts:
-`internal/client/credentials.go:540-577`, `internal/client/problem.go:42-62`; the web client's local
-reading and texts: `web/src/auth.ts:480-490`, `web/src/auth.ts:507-514`, `web/src/states.tsx:25`,
+`internal/client/credentials.go:540-581`, `internal/client/problem.go:42-62`; the web client's local
+reading and texts: `web/src/auth.ts:480-491`, `web/src/auth.ts:508-515`, `web/src/states.tsx:25`,
 `web/src/shell.tsx:156-162`. Expired token, wrong issuer, wrong audience and a malformed groups
-claim: CLI `internal/client/credentials.go:548-554`, `internal/client/credentials.go:560`, web
-`web/src/app.tsx:206-213`, `web/src/auth.ts:483-488`, `web/src/states.tsx:25`. Identity revoked: CLI
-`internal/client/problem.go:48-54`, `internal/client/credentials.go:566-594`, web
+claim: CLI `internal/client/credentials.go:552-558`, `internal/client/credentials.go:564`, web
+`web/src/app.tsx:206-213`, `web/src/auth.ts:484-489`, `web/src/states.tsx:25`. Identity revoked: CLI
+`internal/client/problem.go:48-54`, `internal/client/credentials.go:570-598`, web
 `web/src/app.tsx:20`, `web/src/app.tsx:198-201`, `web/src/app.tsx:214-216`. Automation token not
 accepted: CLI
 `internal/client/problem.go:46`. Account disabled: the failed renewal of [§9.5](#95-renewal) item 3.
@@ -2449,7 +2451,7 @@ provider fact, and the client does nothing before the next refusal.
 
 **Proposed**, where today differs: (a) "Lifetime over the maximum": nothing differs. No client
 checks the lifetime before it sends; the server's `401` names the cause. (b) "An ID token, or no
-`jti`": the CLI reads it (`internal/client/credentials.go:557-558`); the web client does not
+`jti`": the CLI reads it (`internal/client/credentials.go:561-562`); the web client does not
 (`at_hash` and `jti` appear nowhere in `web/src` outside tests). (c) "No role for the action": the web text is as the table
 says (`web/src/shell.tsx:106`); the CLI says "Needs one of the roles [...]. You are signed in as `<sub>`."
 (`internal/client/problem.go:56-60`). (d) The publisher cancelling a plan it did not create: the web

@@ -478,6 +478,7 @@ function readPending(raw: string | null): Pending | undefined {
 // §9.6: what this page can read in a token the server refused, never the server's reason (it says
 // only 401). Undefined when nothing can be read safely.
 export function localReading(access: string, config: ClientConfig, now: number): string | undefined {
+  if (opaque(access)) return "the access token is not a signed JWT; the identity provider must issue JWT access tokens to this client, and signing in again does not help";
   const c = claims(access);
   if (c === undefined) return undefined;
   if (typeof c["iss"] === "string" && c["iss"] !== config.issuer) return `the token is from ${c["iss"]}; this page expects ${config.issuer}`;
@@ -539,3 +540,9 @@ function base64url(bytes: Uint8Array): string {
 }
 
 const random = (n: number) => base64url(crypto.getRandomValues(new Uint8Array(n)));
+
+// §9.6: a token without a signed JWT's three parts, which the server refuses however often the
+// operator signs in. No token at all is not one.
+export function opaque(access: string): boolean {
+  return access !== "" && access.split(".").length !== 3;
+}
