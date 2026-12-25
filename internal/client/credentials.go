@@ -314,7 +314,7 @@ func (c *Client) replace() (dropped string, err error) {
 	if t.RefreshToken == old.RefreshToken {
 		// Without rotation no refresh token is kept (§9.1 item 3).
 		dropped, t.RefreshToken = t.RefreshToken, ""
-		fmt.Fprintf(c.Notices, "%s: the identity provider did not rotate the refresh token, so none is kept%s.\n", c.Context.Where(), atExpiry(t.AccessToken))
+		fmt.Fprintf(c.Notices, "%s: the identity provider did not rotate the refresh token, so none is kept; this sign-in cannot be renewed once this access token expires.\n", c.Context.Where())
 	}
 	if err := s.store.save(t); err != nil {
 		return "", err
@@ -629,12 +629,4 @@ func (c *Client) TokenClaims() *Claims {
 // often the operator signs in (§9.6). The automation prefix takes another check (internal/auth).
 func opaque(token string) bool {
 	return strings.Count(token, ".") != 2 && !strings.HasPrefix(token, "bwt_")
-}
-
-// atExpiry is the renewal notice's hint, left out where a new sign-in would be refused the same way.
-func atExpiry(token string) string {
-	if opaque(token) {
-		return ""
-	}
-	return "; sign in again when this access token expires"
 }

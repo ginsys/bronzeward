@@ -775,6 +775,7 @@ test("§9.6 the browser's own reading of a refused token", () => {
   expect(localReading("", config, now)).toBeUndefined();
   // The automation prefix is checked another way by the server (internal/auth), not as a JWT.
   expect(localReading("bwt_SYNTH", config, now)).toBeUndefined();
+  expect(localReading(`bwt_${jwt({ iss: "https://other", aud: "bronzeward", exp })}`, config, now)).toBeUndefined();
 });
 
 test("§9.5 item 1 renews 60 s before expiry, never sooner than half the remaining lifetime", () => {
