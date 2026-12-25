@@ -98,11 +98,13 @@ A small installation that needs less than PostgreSQL and OpenBao is a recorded f
 ([ginsys/bronzeward#1332](https://github.com/ginsys/bronzeward/issues/1332)); the `type` parameters are where it
 would appear.
 
-**The evidence today covers** one PostgreSQL server and one OpenBao node (design §7.7;
+**The evidence today covers** one PostgreSQL server and, but for the one failover below, one OpenBao node (design §7.7;
 `docs/operator/README.md:48-49`). For Bronzeward it covers several instances on one database, tested in CI
 (ginsys/bronzeward#1597), and two pods behind one Service, measured on a throwaway cluster
-([ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612)). Database and OpenBao replicas are
-not part of this design.
+([ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612)). A
+[rehearsal](../design/research/20261224-kube-shape-rehearsal.md#controls) deleted the active pod of an external
+three-node OpenBao once: another became active, and Bronzeward stayed ready on the same pod. Database and OpenBao
+replicas are not part of this design.
 
 ## 2. What the code asks of a deployment
 
@@ -601,7 +603,8 @@ seal "static" {
 ```
 
 The ResourceSet writes your namespace into `api_addr`. The tests run OpenBao over plain HTTP in its root
-namespace (`fixtures/README.md:323,665`), so TLS and the `bronzeward` namespace are untested ground.
+namespace (`fixtures/README.md:323,665`). A [rehearsal](../design/research/20261224-kube-shape-rehearsal.md) ran
+an external OpenBao with TLS and a `bronzeward` namespace.
 
 **It starts empty** (§7). Initialising it is always by hand, once.
 
@@ -950,7 +953,7 @@ You back it up and upgrade it.
 
 **No production readiness is claimed.** Bronzeward is a proof of concept with pre-releases only. Several
 instances are tested on one database in CI, and two pods on a throwaway cluster, not on a real one:
-ginsys/bronzeward#1597 and ginsys/bronzeward#1598 bring tests, not a production claim. Failover and pooling of the database and OpenBao are unmeasured and unsupported.
+ginsys/bronzeward#1597 and ginsys/bronzeward#1598 bring tests, not a production claim. Failover and pooling of the database and OpenBao are unsupported, and unmeasured but for the one OpenBao failover of §1.
 
 ## 9. Alternatives considered
 

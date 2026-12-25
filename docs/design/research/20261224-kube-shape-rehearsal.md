@@ -19,9 +19,9 @@ Bronzeward managed was a second throwaway one, in the [last part](#an-apply-whos
 | Database backup to an object store, restore to a chosen time | passed |
 | Two replicas, an update to another release and a rollback | passed but for one failed request, not explained |
 | Replacing pods under load | `v0.1.0-alpha.1`'s manifests failed some requests; `main`'s none |
-| Removal, and a new database after a confirmed stop | passed |
+| Removal, and a new database | passed |
 | First start of an included database | `v0.1.0-alpha.1`'s manifests restarted `migrate` when the database was slow; the repaired ones, now on `main`, did not |
-| The command files for install, route, command-line sign-in, first admin and both restores, run as written | passed |
+| The command files for install, route, command-line sign-in and both restores, run as written | passed |
 | Deleting the pod that runs an apply | taken over, completed after an admin's decision, sent once |
 
 One gap in Bronzeward: where the provider's tokens live longer than `maxTokenLifetime`, neither client said so
@@ -62,7 +62,8 @@ The first runs' commands are not kept. On 25 December the parts above were run o
 the files in [`commands/`](evidence/20261224-kube-shape-rehearsal/commands/) and from the published `v0.1.0-alpha.1`, in this order. The controls, the
 token readings and [Sign-in against a provider as it ships](#sign-in-against-a-provider-as-it-ships) have no such
 files; neither do the console sign-in, the records made before each loss and the check of which survived, which the
-lab's scripts did. Of these records, only the lists taken after the restores are kept for this run.
+lab's scripts did. Of these records, only the lists taken after the restores are kept for this run. What `3a-admin.sh` printed is
+not kept.
 
 | Part | Files, in order | What the pages already say |
 | :--- | :--- | :--- |
@@ -78,17 +79,17 @@ lab's scripts did. Of these records, only the lists taken after the restores are
 They expect, in one directory: the `.yaml` files of `commands/`, [`objects.yaml`](evidence/20261224-kube-shape-rehearsal/objects.yaml) and
 [`openbao.yaml`](evidence/20261224-kube-shape-rehearsal/openbao.yaml) with your names and addresses; `ca.crt` with the certificate and key pairs
 `openbao`, `web` and `gateway`; the files `db-password`, `admin-password` and `s3-secret`, each from
-`openssl rand -hex 24`, and `seal-key`, from `openssl rand -hex 32`, all without the newline. In the environment:
+`openssl rand -hex 24`, and `seal-key`, from `openssl rand -hex 32`, all without the newline, made under
+`umask 077`. In the environment:
 `VERSION`, `APP_HOST`, `CA` (the authority's file), `TOKEN_FILE`, `SUBJECT` (your `sub` at the provider), `S3_KEY`,
 and `BAO_ADDR` and `BAO_CACERT` for `bao`. Set no other `BRONZEWARD_*`, `BAO_*`, `VAULT_*` or `BW_*` variable but
 `BAO_TLS_SERVER_NAME`, where OpenBao's address is not the name in its certificate: the client, `bao` and `setup.sh`
 each read some. The logins overwrite `~/.vault-token`: save one you want to keep. Install the client first, as
 [Verify a release](../../operator/clients/install.md#verify-a-release) says. `3a-signin.sh` names
-`--oidc-token-file`: on a machine with no credential store, a context without it started a new device sign-in at
-every command. They are what a lab ran, not a hardened procedure: both OpenBao logins have one password, and the
+`--oidc-token-file`, for a machine with no credential store. They are what a lab ran, not a hardened procedure: both OpenBao logins have one password, and the
 recovery keys of `init` are thrown away.
 
-Run them in one `bash` shell with `set -euo pipefail`, as the lab did: later files use variables that earlier ones
+Run them in one `bash` shell with `set -euo pipefail`: later files use variables that earlier ones
 set, and without it a failed step does not stop the deletions after it. Before you reuse them:
 
 - `3b-loss.sh` deletes every claim in `db` and `openbao`, `3c-restore.sh` every claim in `db`. Both wait for the
@@ -96,6 +97,7 @@ set, and without it a failed step does not stop the deletions after it. Before y
   [A confirmed stop](../../spec/kubernetes-deployment.md#a-confirmed-stop) asks for.
 - `3c-restore.sh` records the first `Backup` it finds, and ran with one. With more, the recovery entry may not
   name the one CloudNativePG restored from.
+- `3c-time.sh` takes the restore target as a whole second: run it at least a second after the last write you need.
 - `3a-signin.sh` makes its context current only where none is. Otherwise run `bronzewardctl context use lab`
   before its `login`.
 - The recovery parts need an `admin` by group, because a recovery entry ends the grant `3a-admin.sh` makes. The
@@ -107,7 +109,7 @@ time ([`run-barman-backup.txt`](evidence/20261224-kube-shape-rehearsal/commands/
 [`run-recovery-entries.txt`](evidence/20261224-kube-shape-rehearsal/commands/run-recovery-entries.txt)). Two weaker steps of the first runs stay as
 they were: the client's signature was checked without the repository and ref, and
 [`barman-status.txt`](evidence/20261224-kube-shape-rehearsal/second/barman-status.txt) shows the restore target where the backup's name and time
-belong. One part of this run was cut short by the lab's `kubectl` asking before a delete, and was run again whole.
+belong. One part of this run was cut short by the lab's `kubectl` asking before a delete, and was run again whole (that output is not kept).
 
 ## Controls
 
@@ -221,19 +223,18 @@ a wrong API path in one script; and a browser step that failed on an element it 
 
 ## Several pods, an update and a rollback
 
-The second release was `main` with a test-only migration on top, built locally, unsigned and served from two local
-registries as `v0.1.0-alpha.2`. An update between two published releases has not run.
+The second release was `main` with a test-only migration on top, built locally and unsigned, as `v0.1.0-alpha.2`. An update between two published releases has not run.
 
 - With `replicas: 2` both pods were [ready endpoints](evidence/20261224-kube-shape-rehearsal/release/two-endpoints.txt) of the Service.
 - **Update under a request loop.** 241 reads of `/api/v1/clusters` and as many of `/`: one API read answered `503`,
   the rest 200 ([summary](evidence/20261224-kube-shape-rehearsal/release/loop-update-summary.txt)). A pod had been deleted by hand during that
   update; the kept files do not order the two, or say who answered, so it is not explained.
-- While the new images could not be pulled, a deleted pod of the old release was replaced on the old
-  configuration, and no new pod became ready ([pods](evidence/20261224-kube-shape-rehearsal/release/mid-update-pods.txt)).
+- While the new release's pod was not ready, a deleted pod of the old release was replaced on the old
+  configuration ([pods](evidence/20261224-kube-shape-rehearsal/release/mid-update-pods.txt)).
 - **Rollback.** 156 reads of each, all 200. The old release served with the schema left at the new version
   ([after the update](evidence/20261224-kube-shape-rehearsal/release/migrate-after-update.txt),
   [after the rollback](evidence/20261224-kube-shape-rehearsal/release/migrate-after-rollback.txt)).
-- **A new database after a confirmed stop.** The old database's token was refused with `401`; after
+- **A new database.** The old database's token was refused with `401`; after
   `grant-admin` a new token was accepted, and the old database's row counts had not changed
   ([before](evidence/20261224-kube-shape-rehearsal/release/old-database-before.txt), [after](evidence/20261224-kube-shape-rehearsal/release/old-database-after.txt)). One read right after
   both pods reported ready answered `503` from the gateway; neither server logged it.
