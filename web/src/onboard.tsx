@@ -8,7 +8,7 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import type { components } from "./api/v1";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
 import { useList, useReads, Ref, Scroll, useSettled } from "./list.tsx";
-import { type Discovery, type Env, endpointNote, fileRefusal, isAddress,type Line, pressOnboarding, type Plan, discoverCluster, type Reference, sender, stoppedSentence, undecided } from "./onboard.ts";
+import { type Discovery, type Env, endpointNote, fileRefusal, isAddress, type Line, pressOnboarding, type Plan, discoverCluster, readable, type Reference,sender, stoppedSentence, undecided } from "./onboard.ts";
 import { RequestRef } from "./problems.tsx";
 import { Action, KEPT_PAGE, useGate, type Variant } from "./shell.tsx";
 import { inSection } from "./where.tsx";
@@ -157,7 +157,7 @@ export function OnboardCluster() {
     const d = new FormData(form);
     const file = d.get("file");
     const refusal = file instanceof File ? fileRefusal(file) : undefined;
-    const text = file instanceof File && refusal === undefined ? await file.text().catch(() => undefined) : undefined;
+    const text = file instanceof File && readable(file) ? await file.text().catch(() => undefined) : undefined;
     const s = refusal ?? endpointNote(text, String(d.get("context") ?? ""), String(d.get("endpoint") ?? ""));
     if (alive.current && mine === latest.current) setSaid(s);
   };
@@ -251,7 +251,8 @@ export function OnboardCluster() {
       {note?.reference !== undefined && <RequestRef problem={note.reference.problem} status={note.reference.status} />}
       {phase === "file" && (
         <Panel title={CONNECT_STEP_ONE}>
-          <form onSubmit={(e) => void read(e)} onChange={(e) => void say(e.currentTarget)} aria-label="Read the cluster">
+          {/* What a press said of one file does not stay beside another; what it said of an endpoint stays while that is typed. */}
+          <form onSubmit={(e) => void read(e)} onChange={(e) => { if ((e.target as Element).getAttribute("name") === "file") setNote(undefined); void say(e.currentTarget); }} aria-label="Read the cluster">
             <p>
               Choose the talosconfig of the cluster. It is read in this page and sent only as the one context it names, to the server, which uses it
               to read the cluster's nodes and to supply the cluster's first key. It is not stored here.

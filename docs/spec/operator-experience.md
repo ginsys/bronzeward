@@ -2487,10 +2487,10 @@ list: a first key the server refuses, a malformed request, a cluster with too ma
 sign-in. When every endpoint fails the page names each one with its own answer. The server answers a first
 key that every node refuses as it answers an unreachable endpoint (`talos-access-unavailable`), so
 such a key is tried at each endpoint, and the answers say which. After such an answer the page names one
-possible cause, a server that cannot reach the machines on TCP port 50000 or the port the endpoint names,
-and says that a refused key looks the same. A value the page holds back, or that the server refuses as an
-endpoint (`400`), is named as typed or as listed in the talosconfig, with the form an endpoint takes and
-nothing that stands before an `@` in it. A chosen file of 0 bytes is named, with the advice to choose the
+possible cause, a server that cannot reach the machines on TCP port 50000, or the endpoint on another port
+it names, and says that a refused key looks the same. A value the page holds back, or that the server
+refuses as an endpoint (`400`), is named as typed or as listed in the talosconfig, with the form an endpoint
+takes; nothing that stands before an `@` in it, and no query or fragment, is printed. A chosen file of 0 bytes is named, with the advice to choose the
 file itself where the chosen one is a link; the import page says the same of its file. The page states no wait, because it
 depends on how an endpoint fails, and these are the bounds. An endpoint that does not answer costs
 about 10 seconds: the server reads the first key under `nodeTimeout` (`internal/api/node.go`), so three

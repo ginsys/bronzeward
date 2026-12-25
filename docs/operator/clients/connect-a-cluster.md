@@ -4,8 +4,8 @@
 talosconfig file.
 
 **You need** the `warden` role and a person signed in, not an automation token, and the cluster's
-talosconfig file. The Bronzeward server must reach TCP port 50000 of the cluster's machines, or the
-port your endpoint names: allow it where a firewall or a network policy stands between them.
+talosconfig file. The Bronzeward server must reach TCP port 50000 of the cluster's machines, and your
+endpoint's port where it names another: allow them where a firewall or a network policy stands between.
 
 The installation reads the cluster's members through one endpoint of that file. This first read only reads: it records nothing. Words such as installation, context and role are in [the word list](terms.md).
 
@@ -46,9 +46,9 @@ A context with no endpoint gives a usage error, "the talosconfig names no endpoi
 file given with --talosconfig has 0 bytes".
 
 These commands read the cluster from your own machine, but the first key is tried by the server. When
-that try fails, `cluster first-key` and `cluster onboard` say "the key could not be tried at that
-endpoint. Nothing was stored", and name one possible cause: the server cannot reach that machine on its
-Talos port. A refused key gives the same answer.
+the key cannot be tried (`503 talos-access-unavailable`), `cluster first-key` and `cluster onboard` say
+"the key could not be tried at that endpoint. Nothing was stored", and name one possible cause: the
+server cannot reach that machine on its Talos port. A refused key gives the same answer.
 
 **A cluster whose control-plane nodes share a virtual IP.** A node can list the shared address beside
 its own. Bronzeward records a node at its own address, in whatever order the cluster lists the nodes.
@@ -76,7 +76,8 @@ on it: `bronzewardctl machine set-endpoint` changes the address.
 3. Before you press anything else, the page says which endpoint it will use. For a list: "The page
    will try the 3 endpoints in order, starting with 10.55.0.2:50000." For one endpoint: "The page will
    try the cluster at 10.55.0.2:50000." For a context with none: "The talosconfig's context names no
-   endpoint: type the IP address of a control-plane node."
+   endpoint: type the IP address of a control-plane node." For a single value that cannot be an endpoint,
+   it says that it will not try it, and the form to give.
 4. Press **Read cluster**. While the page tries a list, it says where it is, for example "Trying
    10.55.0.3:50000 (2 of 3).", and shows **Stop**. Stop ends the list after the try that is running. A
    request already sent cannot be taken back. The page then says "Stopping: no other endpoint will be
@@ -104,13 +105,14 @@ on it: `bronzewardctl machine set-endpoint` changes the address.
 
 - **The file has 0 bytes.** The page says so when you choose it: "The browser read nothing from
   `<name>`: it has 0 bytes. If it is a link to another file, choose that file itself."
-- **A value is no endpoint.** The page names the value, and says whether you typed it or the
-  talosconfig lists it. It asks for one IP address or DNS name, for example `10.55.0.2` (an IPv6
-  address in square brackets), with no `https://` and no list. It prints nothing that stands before an
-  `@` in the value.
+- **A value is no endpoint.** After the press, the page names the value, and says whether you typed it
+  or the talosconfig lists it. It asks for one IP address or DNS name, for example `10.55.0.2` (an IPv6
+  address in square brackets), with no `https://` and no list. A URL can hold a password, so the page
+  prints nothing that stands before an `@`, and no query or fragment.
 - **No machine answers.** The page shows the server's answer, and then one possible cause: a closed
-  network, because the server must reach the machines on TCP port 50000 or the port the endpoint
-  names. A machine that refuses the key gives the same answer, so the page does not say which it is.
+  network, because the server must reach the machines on TCP port 50000, and also the endpoint's port
+  where it names another. A machine that refuses the key gives the same answer, so the page does not say
+  which it is.
 
 **When the list moves on, and when it stops.** An endpoint that does not answer, or whose node is no
 control plane, moves on to the next. An answer that every endpoint would give the same way stops the

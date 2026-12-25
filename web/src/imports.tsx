@@ -608,11 +608,13 @@ export async function startETag(read: (path: string) => Promise<Load<Draft> | un
 export const unsent = (input: { doc: string; marks: string }) => input.doc !== "" || input.marks !== "";
 
 // Reads a chosen file into the document field. Only the newest choice counts: a read of an earlier file
-// that finishes later neither replaces the newer text nor reports a failure.
-export function fileReader(set: (text: string) => void, note: (why: string) => void) {
+// that finishes later neither replaces the newer text nor reports a failure. Every choice, and every end of a
+// choice (choose(undefined)), first clears what was said before.
+export function fileReader(set: (text: string) => void, note: (why: string) => void, clear: () => void = () => {}) {
   let latest = 0;
   return (f: { name: string; size: number; text: () => Promise<string> } | undefined) => {
     const mine = ++latest;
+    clear();
     void f?.text().then((t) => {
       if (mine !== latest) return;
       set(t);
@@ -677,7 +679,7 @@ export function StartImport({ query }: { query: string }) {
       reading.current = false;
     }
   };
-  const choose = useRef(fileReader((t) => setTyped((x) => ({ ...x, doc: t })), setNote)).current;
+  const choose = useRef(fileReader((t) => setTyped((x) => ({ ...x, doc: t })), setNote, () => setNote(undefined))).current;
   const typeDocument = typedDocument(choose, (t) => setTyped((x) => ({ ...x, doc: t })));
   const label = params.kind === "drift-adoption" ? "Start drift adoption" : "Start import";
   const startNote = params.kind === "drift-adoption" ? DRIFT_ADOPTION_NOTE : START_IMPORT_NOTE;
@@ -707,13 +709,13 @@ export function StartImport({ query }: { query: string }) {
           </p>
           <fieldset>
             <legend>Source</legend>
-            <label><input type="radio" name="source" value="machine" checked={source === "machine"} onChange={() => setSource("machine")} /> Read from the machine</label>{" "}
+            <label><input type="radio" name="source" value="machine" checked={source === "machine"} onChange={() => { choose(undefined); setSource("machine"); }} /> Read from the machine</label>{" "}
             <label><input type="radio" name="source" value="document" checked={source === "document"} disabled={params.kind === "drift-adoption"} onChange={() => setSource("document")} /> A document, pasted or from a file</label>
           </fieldset>
           {source === "document" && (
             <>
               <p><label>Document (YAML):<br /><textarea rows={16} cols={80} value={doc} onChange={(e) => typeDocument(e.target.value)} {...NO_ASSIST} /></label></p>
-              <p><label>Or read it from a file:{" "}<input type="file" accept=".yaml,.yml" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; setNote(undefined); choose(f); }} /></label></p>
+              <p><label>Or read it from a file:{" "}<input type="file" accept=".yaml,.yml" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; choose(f); }} /></label></p>
             </>
           )}
           <fieldset>

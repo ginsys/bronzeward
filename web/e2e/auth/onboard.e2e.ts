@@ -168,6 +168,7 @@ describe("Connect a cluster (#1001)", () => {
     // A readable file takes the place of the empty one and says nothing of it.
     await chooseFile();
     await expect($('[data-testid="onboard-endpoint"]')).toHaveText(expect.stringMatching(/^The page will try the cluster at /));
+    await expect(note()).not.toBeExisting(); // once: the alert goes in the change that drew the preview waited for above
     const endpoint = $('input[name="endpoint"]');
     for (const [typed, said] of [
       ["https://10.55.0.2", "Nothing was recorded. The endpoint you typed, https://10.55.0.2, cannot be an endpoint, so it was not tried. Give one IP address or DNS name"],
