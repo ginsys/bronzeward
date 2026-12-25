@@ -233,6 +233,12 @@ test("one applied and nine adopted: both are counted, and the bar links the clus
   noApplyOffered();
 });
 
+test("nine adopted and one on another release: the bar still says so", async () => {
+  machines((i) => (i === 0 ? { desired: "rel_three" } : {}));
+  await mount("/releases/rel_two");
+  expect(bar()).toBe("Another release is selected on 1 machine. 9 of 10 machines are adopted. The next step is on the cluster's page.");
+});
+
 describe("an open draft", () => {
   const open = (entries: unknown[]) => {
     served["/drafts/drf_s"] = draft("drf_s", "Split orchard", "open", entries);
