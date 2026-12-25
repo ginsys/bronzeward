@@ -1,0 +1,4 @@
+applied [2]
+the schema is at version 2 and admits this binary, at 2
+applied []
+the schema is at version 2 and admits this binary, at 2

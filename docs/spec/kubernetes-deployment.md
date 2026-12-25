@@ -41,8 +41,7 @@ adds after the PoC (§7.7, §7.8). Its PoC limits (one instance, manual unsealin
 login. An install from the published artifact was rehearsed on throwaway clusters
 ([record](../design/research/20261224-kube-shape-rehearsal.md)); nobody has run it on a real
 cluster. The licence is Apache-2.0
-([ginsys/bronzeward#16](https://github.com/ginsys/bronzeward/issues/16)). Not every change above is complete.
-This design is ready to build from.
+([ginsys/bronzeward#16](https://github.com/ginsys/bronzeward/issues/16)). This design is ready to build from.
 
 The release workflow builds both container images of §3 from the release's archives
 ([ginsys/bronzeward#1609](https://github.com/ginsys/bronzeward/issues/1609)). This changes the release channel
@@ -234,7 +233,8 @@ verify:
 ```
 
 A `digest` in your OCIRepository's `ref` covers only what you take from it, the installer and the prerequisites: the
-ResourceSet's own OCIRepository follows the release's tag (§5.4), protected by the signature check.
+ResourceSet's own OCIRepository follows the release's tag (§5.4), protected by the signature check. A `digest`
+wins over the tag: where you set one, every change of the tag in §7 is a change of both.
 
 **Why pin an exact tag.** An upgrade migrates the database, and goes one release at a time (`upgrade.md`).
 A version range would take that step without you, and could skip a release.
