@@ -84,7 +84,7 @@ func TestUndecodableByShape(t *testing.T) {
 		{"non-scalar key", thing + "? [a]\n: 1\n", []string{"Thing doc[0]"}},
 		{"document that is no mapping", "- 1\n", []string{"? doc[0]"}},
 	} {
-		places, err := undecodable(handDocuments(), []byte(c.stream))
+		places, err := undecodable(handDocuments(), nil, []byte(c.stream))
 		if err != nil {
 			t.Errorf("%s: %v", c.name, err)
 		} else if got := shown(places); !slices.Equal(got, c.want) {
@@ -109,7 +109,7 @@ func TestDecodeDataCoversTheSupportedContracts(t *testing.T) {
 // The data itself, not a hand-written one, refuses what a v1.14 node does not know.
 func TestUndecodableByTheV114Data(t *testing.T) {
 	const stream = "apiVersion: v1alpha1\nkind: CPUPartitionConfig\n---\napiVersion: v1alpha1\nkind: KubePrismConfig\nreadinessCheck: true\n"
-	places, err := undecodable(DecodeData["v1.14"], []byte(stream))
+	places, err := undecodable(DecodeData["v1.14"], nil, []byte(stream))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -243,7 +243,7 @@ func TestUndecodableReadsKindAndVersionAsTheMachinery(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, loaded := configloader.NewFromBytes([]byte(doc))
-			places, err := undecodable(DecodeData[testContract], []byte(doc))
+			places, err := undecodable(DecodeData[testContract], nil, []byte(doc))
 			if err != nil {
 				t.Fatal(err)
 			}

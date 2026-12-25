@@ -169,6 +169,10 @@ func compile(in Input, sources []Source, decide bool) (Compiled, error) {
 	if !ok {
 		return Compiled{}, &Error{Rule: RuleContract, Message: "the cluster's contract is not one this build renders"}
 	}
+	newValues, err := refusedValues(in.Contract)
+	if err != nil {
+		return Compiled{}, err
+	}
 	// Each source revision is composed once (compilation.md §6 step 1): composed twice, it would be
 	// recorded as overridden by itself, its occurrences numbered twice.
 	composed := map[string]bool{}
@@ -287,12 +291,16 @@ func compile(in Input, sources []Source, decide bool) (Compiled, error) {
 	}
 	// The composed output is what a node gets: patches, the hostname and the library's own encoding
 	// included. A library newer than the cluster's contract loads what such a node does not.
-	places, err := undecodable(decodes, m.bytes())
+	places, err := undecodable(decodes, newValues, m.bytes())
 	if err != nil {
 		return Compiled{}, err
 	}
+	// What a node cannot decode is reported before a value it does not know.
+	if unknown := slices.DeleteFunc(slices.Clone(places), func(p place) bool { return p.value != "" }); len(unknown) > 0 {
+		return Compiled{}, decodeError(in.Contract, unknown, newRedactor(sources))
+	}
 	if len(places) > 0 {
-		return Compiled{}, decodeError(in.Contract, places, newRedactor(sources))
+		return Compiled{}, valueError(in.Contract, places, newRedactor(sources))
 	}
 	for _, p := range checked {
 		if err := p.Validate(in.Mode); err != nil {

@@ -44,3 +44,32 @@ func TestPublicationRefusesWhatTheContractCannotDecode(t *testing.T) {
 		t.Errorf("paths %q", paths)
 	}
 }
+
+// With a library a minor above the cluster's contract, the publication also refuses a value the
+// contract's node does not know. The pinned library refuses the real values itself, so the version
+// and the table's entry stand for a newer one.
+func TestPublicationRefusesAValueNewerThanTheContract(t *testing.T) {
+	b := newBuildEnv(t)
+	version, tables := compile.LibraryVersion, compile.ValueTables
+	t.Cleanup(func() { compile.LibraryVersion, compile.ValueTables = version, tables })
+	compile.LibraryVersion = func() (string, error) { return "v1.15.0", nil }
+	// Control: the same draft builds where no value of the table is set.
+	if _, ref := b.build(); ref != nil {
+		t.Fatalf("the control build was refused: %+v", ref)
+	}
+
+	compile.ValueTables = map[string]compile.ValueTable{"v1.14": {Refused: map[string]map[string]map[string]string{
+		"v1alpha1": {"machine/type": {"controlplane": "v1.15"}},
+	}}}
+	_, ref := b.build()
+	if ref == nil || ref.status != http.StatusUnprocessableEntity || ref.extra["rule"] != string(compile.RuleValue) {
+		t.Fatalf("got %+v, want a %s refusal", ref, compile.RuleValue)
+	}
+	if paths, _ := ref.extra["paths"].([]string); !slices.Equal(paths, []string{"doc[0]/machine/type"}) {
+		t.Errorf("paths %q", paths)
+	}
+	want := "a Talos v1.14 node does not know a value of this configuration: the machine configuration at doc[0]/machine/type: controlplane needs Talos v1.15"
+	if ref.extra["message"] != want {
+		t.Errorf("message %q, want %q", ref.extra["message"], want)
+	}
+}

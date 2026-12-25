@@ -80,12 +80,15 @@ type place struct {
 	kind        string // the document's kind, "" where it names none
 	path        ingest.Path
 	unknownKind bool
+	value       string // a value the contract does not know, with the first minor that does
+	since       string
 }
 
 // undecodable lists, in stream order, what of stream a node with d cannot decode. It follows the
 // machinery's decoder: how a document's kind and version are read, then its unknown-key walk. A
-// value in a known field is not judged.
-func undecodable(d Documents, stream []byte) ([]place, error) {
+// value in a known field is judged only against refused, the values of a ValueTable: such a place
+// holds the value.
+func undecodable(d Documents, refused map[string]map[string]map[string]string, stream []byte) ([]place, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(stream))
 	var out []place
 	for i := 0; ; i++ {
@@ -108,10 +111,11 @@ func undecodable(d Documents, stream []byte) ([]place, error) {
 			out = append(out, place{kind: kind, path: ingest.Path{Doc: i}, unknownKind: true})
 			continue
 		}
-		w := walker{open: map[*yaml.Node]bool{}}
-		w.walk(shape, doc, nil)
-		for _, tokens := range w.refused {
-			out = append(out, place{kind: kind, path: ingest.Path{Doc: i, Pointer: tokens}})
+		w := walker{open: map[*yaml.Node]bool{}, values: refused[kind]}
+		w.walk(shape, doc, nil, nil)
+		for _, p := range w.refused {
+			p.kind, p.path.Doc = kind, i
+			out = append(out, p)
 		}
 	}
 }
@@ -149,15 +153,22 @@ func documentType(n *yaml.Node) (kind, version string) {
 }
 
 type walker struct {
-	open    map[*yaml.Node]bool // the anchored nodes on the current walk, so an alias cycle ends
-	refused [][]string
+	open    map[*yaml.Node]bool          // the anchored nodes on the current walk, so an alias cycle ends
+	values  map[string]map[string]string // the document's refused values by path pattern
+	refused []place
 }
 
-func (w *walker) refuse(at []string) { w.refused = append(w.refused, append([]string(nil), at...)) }
+func (w *walker) refuse(at []string) { w.add(at, place{}) }
+
+func (w *walker) add(at []string, p place) {
+	p.path.Pointer = append([]string(nil), at...)
+	w.refused = append(w.refused, p)
+}
 
 // walk is xyaml's internalCheckUnknownKeys over data: it records the path of every key s has no
-// field for, and of every mapping or sequence s has no place for.
-func (w *walker) walk(s *Shape, n *yaml.Node, at []string) {
+// field for, and of every mapping or sequence s has no place for. pattern is at with "*" for a list
+// row and a map key, as a ValueTable names a place; a scalar holding a refused value is recorded too.
+func (w *walker) walk(s *Shape, n *yaml.Node, at, pattern []string) {
 	if n.Kind == yaml.AliasNode && n.Alias != nil {
 		n = n.Alias
 	}
@@ -186,15 +197,15 @@ func (w *walker) walk(s *Shape, n *yaml.Node, at []string) {
 				w.refuse(at)
 				continue
 			}
-			next := s.Elem
+			next, part := s.Elem, "*"
 			if s.Kind == ShapeStruct {
-				next = s.Fields[key.Value]
+				next, part = s.Fields[key.Value], key.Value
 			}
 			if next == nil {
 				w.refuse(append(at, key.Value))
 				continue
 			}
-			w.walk(next, n.Content[i+1], append(at, key.Value))
+			w.walk(next, n.Content[i+1], append(at, key.Value), append(pattern, part))
 		}
 	case yaml.SequenceNode:
 		if s.Kind != ShapeList {
@@ -204,7 +215,11 @@ func (w *walker) walk(s *Shape, n *yaml.Node, at []string) {
 			return
 		}
 		for i, row := range n.Content {
-			w.walk(s.Elem, row, append(at, strconv.Itoa(i)))
+			w.walk(s.Elem, row, append(at, strconv.Itoa(i)), append(pattern, "*"))
+		}
+	case yaml.ScalarNode:
+		if since := w.values[strings.Join(pattern, "/")][n.Value]; since != "" {
+			w.add(at, place{value: n.Value, since: since})
 		}
 	}
 }
@@ -218,13 +233,7 @@ func decodeError(c string, places []place, red redactor) *Error {
 	for _, p := range places {
 		path := red.path(p.path.String())
 		e.Paths = append(e.Paths, path)
-		kind := p.kind
-		switch {
-		case kind == legacyKind:
-			kind = "the machine configuration"
-		case kind != "" && (red.opaque || red.renders(kind)):
-			kind = redactedToken
-		}
+		kind := saidKind(p.kind, red)
 		switch {
 		case p.unknownKind && kind == "":
 			said = append(said, "a document with no kind at "+path)
@@ -234,10 +243,26 @@ func decodeError(c string, places []place, red redactor) *Error {
 			said = append(said, fmt.Sprintf("unknown field in %s at %s", kind, path))
 		}
 	}
-	fixed := fmt.Sprintf("a Talos %s node cannot decode this configuration", c)
+	e.say(fmt.Sprintf("a Talos %s node cannot decode this configuration", c), said, red)
+	return e
+}
+
+// saidKind is a document's kind as a refusal names it.
+func saidKind(kind string, red redactor) string {
+	switch {
+	case kind == legacyKind:
+		return "the machine configuration"
+	case kind != "" && (red.opaque || red.renders(kind)):
+		return redactedToken
+	}
+	return kind
+}
+
+// say sets e's message: fixed and what is said of each place, or fixed alone where the whole would
+// spell a resolved value.
+func (e *Error) say(fixed string, said []string, red redactor) {
 	e.Message = fixed + ": " + strings.Join(said, "; ")
 	if red.renders(e.Message) {
 		e.Message = fixed
 	}
-	return e
 }

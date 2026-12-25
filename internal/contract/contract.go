@@ -94,6 +94,22 @@ func (l List) Default(contract string) ([3]uint64, bool) {
 	return [3]uint64{}, false
 }
 
+// Newer reports whether library, a machinery module version, is a minor above contract; false where
+// either does not read.
+func Newer(library, contract string) bool {
+	want := contractRe.FindStringSubmatch(contract)
+	have := moduleVersion.FindStringSubmatch(library)
+	if want == nil || have == nil {
+		return false
+	}
+	for i := 1; i <= 2; i++ {
+		if w, h := number(want[i]), number(have[i]); w != h {
+			return w < h
+		}
+	}
+	return false
+}
+
 // within reports whether the entry is well formed and no newer than the library's minor.
 func (e Entry) within(library string) bool {
 	want := contractRe.FindStringSubmatch(e.Contract)

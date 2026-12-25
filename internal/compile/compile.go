@@ -59,7 +59,8 @@ const (
 // machinery wrote it quotes values and is never kept. A native rejection is a correct result,
 // not a compiler fault (compilation.md §7). The renderer record's refusals (RuleContract,
 // RuleKubernetes) carry a fixed text naming the check instead, never the input; a decode refusal
-// (RuleDecode) names document kinds and paths, redacted.
+// (RuleDecode) names document kinds and paths, redacted, and a value refusal (RuleValue) the values
+// too, where they hold no resolved one.
 type Error struct {
 	Rule    Rule
 	Input   string

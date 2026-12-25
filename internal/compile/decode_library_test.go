@@ -104,7 +104,7 @@ func TestDecodeDataMatchesThePinnedMachinery(t *testing.T) {
 				if unknown, err := load(t, b); !unknown && (!own || err == nil) {
 					t.Errorf("%s: the machinery takes an unknown key: %v\n%s", kind, err, b)
 				}
-				places, err := undecodable(d, b)
+				places, err := undecodable(d, nil, b)
 				if err != nil || len(places) != 1 || places[0].path.Pointer[len(places[0].path.Pointer)-1] != unknownKey {
 					t.Errorf("%s: the check reports %q (%v), want the unknown key alone\n%s", kind, shown(places), err, b)
 				}
@@ -118,7 +118,7 @@ func TestDecodeDataMatchesThePinnedMachinery(t *testing.T) {
 					if unknown, err := load(t, b); unknown {
 						t.Errorf("%s: the machinery does not know %s: %v\n%s", kind, key, err, b)
 					}
-					if places, err := undecodable(d, b); err != nil || len(places) != 0 {
+					if places, err := undecodable(d, nil, b); err != nil || len(places) != 0 {
 						t.Errorf("%s: the check refuses the known %s: %q (%v)", kind, key, shown(places), err)
 					}
 					visit(s.Fields[key], next, own)
@@ -136,13 +136,13 @@ func TestDecodeDataMatchesThePinnedMachinery(t *testing.T) {
 
 // The check refuses nothing of what the pinned generator itself writes.
 func TestUndecodableTakesTheGeneratedStream(t *testing.T) {
-	places, err := undecodable(DecodeData["v1.14"], generatedStream(t))
+	places, err := undecodable(DecodeData["v1.14"], nil, generatedStream(t))
 	if err != nil || len(places) != 0 {
 		t.Fatalf("got %q (%v)", shown(places), err)
 	}
 	// Control: the same stream with one unknown field is refused.
 	b := append(generatedStream(t), []byte("---\napiVersion: v1alpha1\nkind: SysctlConfig\nzz: 1\n")...)
-	if places, err := undecodable(DecodeData["v1.14"], b); err != nil || len(places) != 1 {
+	if places, err := undecodable(DecodeData["v1.14"], nil, b); err != nil || len(places) != 1 {
 		t.Fatalf("the control: got %q (%v)", shown(places), err)
 	}
 }
