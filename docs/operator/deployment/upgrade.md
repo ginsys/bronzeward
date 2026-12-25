@@ -2,8 +2,9 @@
 
 **Upgrade the server first, then the clients.** From the first published release on, an
 [update without a stop](#update-without-a-stop) is the normal way, one release at a time, and going
-back one release needs no restore. It is tested in CI only. Before that release, and in the cases
-listed there, [stop every server](#upgrade-the-server).
+back one release needs no restore. It is tested in CI, and ran once on a throwaway cluster, to a locally built
+release and back ([How far this is tested](#update-without-a-stop)). Before that release, and in the cases listed
+there, [stop every server](#upgrade-the-server).
 
 ## Why this order
 
