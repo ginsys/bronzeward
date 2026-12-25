@@ -8,7 +8,7 @@ import { type ApplyIo, applyPlans, cancelPlans, type Line, LINES, rowOf, showApp
 import type { Assignment } from "./apply-shared.ts";
 import { usePositions } from "./cluster-page.tsx";
 import { SharedBlock } from "./apply-shared.tsx";
-import { adoptedPending } from "./cluster-state.ts";
+import { adoptedPending } from "./adoption.ts";
 import { Change } from "./change.tsx";
 import { Result, startsNew, useWrites } from "./forms.tsx";
 import { firstSentence, Note, Panel } from "./layout.tsx";

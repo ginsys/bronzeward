@@ -4,7 +4,7 @@
 // its identifier is the link's title (G8, client contracts A9).
 
 import type { components } from "./api/v1";
-import { adoptedPending } from "./cluster-state.ts";
+import { adoptedPending } from "./adoption.ts";
 import { AddClusterAction, RecordMachineAction } from "./forms.tsx";
 import { MACHINE_NAME } from "./machine-name.ts";
 import { OnboardClusterAction } from "./onboard.tsx";

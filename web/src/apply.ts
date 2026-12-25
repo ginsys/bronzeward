@@ -6,7 +6,7 @@
 // cancelled by the page. No React here: the page gives the reads and the writes.
 
 import type { components } from "./api/v1";
-import { adoptedPending, adoptedWords } from "./cluster-state.ts";
+import { adoptedPending, adoptedWords } from "./adoption.ts";
 import type { Load } from "./list.tsx";
 import type { Position } from "./nextstep.tsx";
 import { planBody } from "./plan.tsx";
