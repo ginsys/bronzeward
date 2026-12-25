@@ -6,13 +6,16 @@
 //     `IdentifierText`, `<Id` with no text of its own and a path in a sentence; by syntax tree, an identifier as a `title` or
 //     `aria-label`, an identifier field as text and a link with no text. The allowlist below states what is let through and why.
 // (b) A mounted check of every page route: each is rendered on bodies generated from api/openapi.yaml in which every
-//     identifier-valued field holds an identifier, and the text, every `title` and every `aria-label` are searched for an
-//     identifier. The check has positive controls: an injected identifier must be seen in text, in a title and in a label.
+//     identifier-valued field holds an identifier, and the text (whole, and each text node by itself), every `title` and
+//     every `aria-label` are searched for an identifier. The check has positive controls: an injected identifier must be
+//     seen in text, in a title and in a label.
 //
-// What this does NOT prove: a route with no entry in ROUTES; a value the server builds into a sentence (the page puts the object's
-// name in its place, and a body that holds an identifier in free text is not generated); an identifier drawn some other way than as
-// text, `title` or `aria-label` (a `value`, a `data-*` attribute, a canvas); a read the generator has no schema for (it answers 404,
-// so the page's "not read" words are what is checked there); states the generated bodies do not reach (an error, a restore).
+// What this does NOT prove: an identifier split over two elements with words around it (neither search has it); a union
+// outside an array, which draws its first variant only; a route with no entry in ROUTES; a value the server builds into a
+// sentence (the page puts the object's name in its place, and a body that holds an identifier in free text is not
+// generated); an identifier drawn some other way than as text, `title` or `aria-label` (a `value`, a `data-*` attribute, a
+// canvas); a read the generator has no schema for (it answers 404, so the page's "not read" words are what is checked
+// there); states the generated bodies do not reach (an error, a restore).
 
 import { readdirSync, readFileSync } from "node:fs";
 import { act, createElement as h, type ReactElement, type ReactNode } from "react";
@@ -163,7 +166,7 @@ describe("(a) no console source writes an identifier for display", () => {
 // ---------------------------------------------------------------------------------------------------------------- (b)
 
 type Schema = { $ref?: string; type?: string | string[]; enum?: unknown[]; format?: string; oneOf?: Schema[]; anyOf?: Schema[]; allOf?: Schema[];
-  properties?: Record<string, Schema>; pattern?: string; items?: Schema; additionalProperties?: boolean | Schema };
+  properties?: Record<string, Schema>; const?: unknown; pattern?: string; items?: Schema; additionalProperties?: boolean | Schema };
 type Spec = { paths: Record<string, { get?: { responses?: Record<string, { content?: Record<string, { schema?: Schema }> }> } }>; components: { schemas: Record<string, Schema> } };
 
 const spec = parse(readFileSync(`${dir}../../api/openapi.yaml`, "utf8")) as Spec;
@@ -198,17 +201,23 @@ function gen(schema: Schema | undefined, key: string, own: string, depth = 0): u
   const pick = [...(s.oneOf ?? []), ...(s.anyOf ?? [])].find((x) => deref(x)?.type !== "null");
   if (pick !== undefined) return gen(pick, key, own, depth + 1);
   if (s.allOf !== undefined) return Object.assign({}, ...s.allOf.map((x) => gen(x, key, own, depth + 1)));
+  // A fixed value: without it a union's `kind` is null and a page takes the item for another variant.
+  if (s.const !== undefined) return s.const;
   if (s.enum !== undefined) return s.enum.find((e) => e !== null) ?? null;
   const t = Array.isArray(s.type) ? s.type.find((x) => x !== "null") : s.type;
   if (t === "object" || s.properties !== undefined) {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(s.properties ?? {})) {
-      const value = gen(v, k, own, depth + 1);
+      // A plan's `operation` is the request's word, not an operation's identifier, unlike the field of that name elsewhere.
+      const value = s === spec.components.schemas.PlanBody && k === "operation" ? "apply-config" : gen(v, k, own, depth + 1);
       if (value !== undefined) out[k] = value;
     }
     if (typeof s.additionalProperties === "object") out["a"] = gen(s.additionalProperties, "a", own, depth + 1);
     return out;
   }
+  // A list of a union holds one item of each variant, so that a page draws its row for each.
+  const variants = t === "array" ? (deref(s.items)?.oneOf?.filter((x) => deref(x)?.type !== "null") ?? []) : [];
+  if (variants.length > 1) return variants.map((x) => gen(x, key, own, depth + 1));
   if (t === "array") return depth <= 1 ? [gen(s.items, key, own, depth + 1), gen(s.items, key, own, depth + 1)] : [gen(s.items, key, own, depth + 1)];
   if (t === "integer" || t === "number") return 3;
   if (t === "boolean") return false;
@@ -291,9 +300,10 @@ const seen = (el: Element): string[] => {
   const rest = el.cloneNode(true) as Element;
   const blocks = [...rest.querySelectorAll('[data-testid="request-ref"]')];
   blocks.forEach((block) => block.querySelector(REPORT)?.remove());
-  // A block's text nodes are read one by one as well: in the joined text "Copy" runs on to the summary's last word, and
-  // an identifier there would not stand as a word of its own.
-  const found = [rest.textContent ?? "", ...blocks.flatMap(texts)].map((t) => t.match(IDENTIFIER)).find((m) => m !== null);
+  // Both searches are needed. In the joined text the next element's words run on to an identifier that ends an element, so
+  // it does not stand as a word of its own: each text node is read by itself. An identifier split over two elements is in
+  // no one node: the joined text has it.
+  const found = [rest.textContent ?? "", ...texts(rest)].map((t) => t.match(IDENTIFIER)).find((m) => m !== null);
   if (found) out.push(`text: ${found[0]}`);
   for (const e of el.querySelectorAll("[title], [aria-label]")) {
     for (const a of ["title", "aria-label"]) {
@@ -341,6 +351,14 @@ describe("(b) no page route shows an identifier in its text, titles or labels", 
     }
   });
 
+  test("a plan's operation is a word, and a draft holds each kind of entry with its machine's identifier", () => {
+    expect((body(`/plans/${PLN}`) as { operation: string }).operation).toBe("apply-config");
+    expect((body(`/ingestions/${ING}`) as { operation: string }).operation).toBe(OP);
+    const { entries } = body(`/drafts/${DRF}`) as { entries: { kind: string; machine?: string }[] };
+    expect(entries.map((e) => e.kind)).toEqual(["import-base", "fragment", "adoption"]);
+    expect(entries.slice(0, 2).map((e) => e.machine)).toEqual([MCH, MCH]);
+  });
+
   test("the check's control: an identifier injected in text, in a title and in a label is seen in each", async () => {
     await mount(h("div", null, h("p", null, `Machine _${MCH}_ `), h("a", { href: "/", title: CL }, "x"), h("button", { "aria-label": `Open ${ING}` }, "y")));
     expect(seen(box)).toEqual([`text: ${MCH}`, `title: ${CL}`, `aria-label: ${ING}`]);
@@ -354,6 +372,7 @@ describe("(b) no page route shows an identifier in its text, titles or labels", 
     ["a preformatted text in its summary", h("details", { "data-testid": "request-ref" }, h("summary", null, h("pre", null, MCH))), [`text: ${MCH}`]],
     ["a label on its text", h("details", { "data-testid": "request-ref" }, h("pre", { "aria-label": MCH })), [`aria-label: ${MCH}`]],
     ["a preformatted text outside a block", h("div", null, h("pre", null, MCH)), [`text: ${MCH}`]],
+    ["a paragraph another paragraph's words follow", h("div", null, h("p", null, `Machine ${MCH}`), h("p", null, "changed")), [`text: ${MCH}`]],
   ])("the exemption's control: an identifier in %s", async (_, node, found) => {
     await mount(node);
     expect(seen(box)).toEqual(found);
