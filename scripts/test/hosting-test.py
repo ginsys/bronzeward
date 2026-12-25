@@ -55,8 +55,8 @@ def fetch(base, path, headers=None):
     req = urllib.request.Request(base + path, headers=headers or {})
     for last in (False, True):
         try:
-            with urllib.request.urlopen(req, context=ctx, timeout=5) as r:
-                return r.status, r.headers, r.read()
+            r = urllib.request.urlopen(req, context=ctx, timeout=5)
+            break
         except urllib.error.HTTPError as e:
             return e.code, e.headers, e.read()
         except OSError as e:
@@ -65,6 +65,8 @@ def fetch(base, path, headers=None):
             if last or not isinstance(cause, CLOSED):
                 raise
             print(f"hosting-test: GET {path} again: {type(cause).__name__}", file=sys.stderr)
+    with r:
+        return r.status, r.headers, r.read()
 
 
 def read(path):
