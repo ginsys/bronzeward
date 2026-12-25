@@ -225,27 +225,47 @@ func survivor(out string, values map[string]string) string {
 		}
 	}
 	// An escape keeps a value out of every line's bytes, so the keys and values are read as well.
-	dec := yaml.NewDecoder(strings.NewReader(out))
+	line, name, err := heldYAML(out, values)
+	switch {
+	case name != "":
+		return fmt.Sprintf("line %d of the output holds part of <%s> in a changed form; not printed", line, name)
+	case err != nil:
+		return "the output does not read as YAML, so it cannot be checked; not printed"
+	}
+	return ""
+}
+
+// heldYAML is the line of the first key or value of the YAML stream that holds part of a value,
+// and the value's name; "" where none does. The error is the stream's, where it does not read.
+func heldYAML(stream string, values map[string]string) (int, string, error) {
+	dec := yaml.NewDecoder(strings.NewReader(stream))
 	for {
 		var doc yaml.Node
-		err := dec.Decode(&doc)
-		if errors.Is(err, io.EOF) {
-			return ""
-		}
-		if err != nil {
-			return "the output does not read as YAML, so it cannot be checked; not printed"
+		if err := dec.Decode(&doc); errors.Is(err, io.EOF) {
+			return 0, "", nil
+		} else if err != nil {
+			return 0, "", err
 		}
 		if line, name := heldScalar(&doc, values); name != "" {
-			return fmt.Sprintf("line %d of the output holds part of <%s> in a changed form; not printed", line, name)
+			return line, name, nil
 		}
 	}
 }
 
-// heldScalar is the line of the first key or value under n that holds part of a value, and the
-// value's name; "" where none does.
+// heldScalar is heldYAML for one node. A scalar is read as written, decoded where it is binary,
+// and as a stream of its own where it is a block of lines, as an inline manifest is.
 func heldScalar(n *yaml.Node, values map[string]string) (int, string) {
 	if n.Kind == yaml.ScalarNode {
-		return n.Line, heldValue(n.Value, values)
+		text := n.Value
+		if n.Tag == "!!binary" && n.Decode(&text) != nil {
+			text = n.Value
+		}
+		name := heldValue(text, values)
+		if name == "" && strings.Contains(text, "\n") {
+			// A block that is no YAML has no escapes to read through: its bytes were checked above.
+			_, name, _ = heldYAML(text, values)
+		}
+		return n.Line, name
 	}
 	for _, c := range n.Content {
 		if line, name := heldScalar(c, values); name != "" {
@@ -296,6 +316,9 @@ func TestSurvivor(t *testing.T) {
 		"a value written with escapes":        {"a: 1\nk: \"" + escaped.String() + "\"\n", 2},
 		"a key written with escapes":          {"\"" + escaped.String() + "\": 1\n", 1},
 		"a sequence item in a later document": {"a: 1\n---\n- \"" + escaped.String() + "\"\n", 3},
+		"escaped inside an embedded document": {"a: 1\nk: |\n  j: \"" + escaped.String() + "\"\n", 2},
+		"a binary scalar":                     {"k: !!binary " + base64.StdEncoding.EncodeToString([]byte(value)) + "\n", 1},
+		"text that is no YAML":                {"k: |\n  a: b: c\n  [\n", 0},
 	} {
 		got := survivor(c.out, values)
 		want := ""
@@ -363,7 +386,8 @@ func sameRendered(t *testing.T, want, got string, values map[string]string) bool
 // first part, and the changed lines of the masked texts, which may not show that one.
 func difference(t *testing.T, want, got string, values map[string]string) string {
 	t.Helper()
-	d := lineDiff(want, maskValues(t, got, values))
+	// Both sides are masked: an expected file may hold a value that was written into it by hand.
+	d := lineDiff(maskValues(t, want, values), maskValues(t, got, values))
 	if d == "" {
 		d = "  only in how a filled value is written\n"
 	}
@@ -396,6 +420,11 @@ func TestSameRendered(t *testing.T) {
 	got := difference(t, want, "k: |\n  one\n  two\nt: <app/token> synthetic\n", values)
 	if got != "  the bytes first differ at rendered line 4\n  only in how a filled value is written\n" {
 		t.Errorf("a difference the mask removes is described as %q", got)
+	}
+	// An expected file that holds a value as written is masked before its lines are printed.
+	got = difference(t, "t: synthetic\nu: 1\n", "t: <app/token>\nu: 2\n", values)
+	if strings.Contains(got, "synthetic") {
+		t.Errorf("a value an expected file holds is printed: %q", got)
 	}
 	// Beside a line the masked texts do show, the earlier one they do not is still named.
 	got = difference(t, want+"u: 1\n", "k: |\n  one\n  two\nt: <app/token> synthetic\nu: 2\n", values)
