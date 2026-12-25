@@ -50,6 +50,7 @@ func TestCompileRefusesAValueNewerThanTheContract(t *testing.T) {
 	})
 	const directory = "apiVersion: v1alpha1\nkind: UserVolumeConfig\nname: cache\nvolumeType: directory\n"
 	in := composedWith(t, directory)
+	newerLibrary(t, "v1.14.9")
 	if _, err := Compile(in); err != nil {
 		t.Fatalf("control, the library of the contract's own minor: %v", err)
 	}
@@ -88,6 +89,7 @@ func TestValueTableFindsItsValues(t *testing.T) {
 func TestCompileRefusesANewerLibraryWithNoValueTable(t *testing.T) {
 	in := composedWith(t, sysctlDoc)
 	narrowValues(t, testContract, func(m map[string]ValueTable) { delete(m, testContract) })
+	newerLibrary(t, "v1.14.9")
 	if _, err := Compile(in); err != nil {
 		t.Fatalf("control, the library of the contract's own minor: %v", err)
 	}
@@ -105,6 +107,15 @@ func TestCompileMatchesAValueUnderAMapKey(t *testing.T) {
 	if len(e.Paths) != 1 || !strings.HasSuffix(e.Paths[0], "/params/net.ipv4.ip_forward") {
 		t.Errorf("paths %q", e.Paths)
 	}
+}
+
+// An empty string is a value like any other.
+func TestCompileRefusesAnEmptyValueOfTheTable(t *testing.T) {
+	newerLibrary(t, "v1.15.0")
+	narrowValues(t, testContract, func(m map[string]ValueTable) {
+		m[testContract] = ValueTable{Refused: map[string]map[string]map[string]string{"SysctlConfig": {"params/*": {"": "v1.15"}}}}
+	})
+	refusal(t, composedWith(t, strings.Replace(sysctlDoc, `"1"`, `""`, 1)), RuleValue)
 }
 
 // The value and a key of the path are left out where they hold a resolved value (compilation.md §8.3).

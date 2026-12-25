@@ -296,7 +296,7 @@ func compile(in Input, sources []Source, decide bool) (Compiled, error) {
 		return Compiled{}, err
 	}
 	// What a node cannot decode is reported before a value it does not know.
-	if unknown := slices.DeleteFunc(slices.Clone(places), func(p place) bool { return p.value != "" }); len(unknown) > 0 {
+	if unknown := slices.DeleteFunc(slices.Clone(places), func(p place) bool { return p.since != "" }); len(unknown) > 0 {
 		return Compiled{}, decodeError(in.Contract, unknown, newRedactor(sources))
 	}
 	if len(places) > 0 {
