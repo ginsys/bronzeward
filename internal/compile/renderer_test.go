@@ -159,13 +159,19 @@ func TestKubernetesVersionDefault(t *testing.T) {
 	if len(without) != len(docs)-1 {
 		t.Fatal("the generated base does not hold one KubeletConfig document")
 	}
+	// A mapping's key is redacted wherever it occurs, here in the document's kind, so the review
+	// does not show the image; it is still set.
+	hidden := source(t, "machine:\n  nodeAnnotations: !bwref app/m\n",
+		refs(map[string]ingest.Reference{"app/m": ref(provider.KindMapping)}),
+		map[string]provider.Value{"app/m": value(t, provider.KindMapping, map[string]any{"Kubelet": "synthetic"})})
 	for name, c := range map[string]struct {
 		base  string
 		frags []Source
 		want  string
 	}{
-		"no KubeletConfig":     {strings.Join(without, "---\n"), nil, "v1.36.0"},
-		"an image that is set": {whole, nil, "v1.37.1"},
+		"an image the review does not show": {whole, []Source{hidden, kubelet(t, "ghcr.io/siderolabs/kubelet:v1.37.1")}, "v1.37.1"},
+		"no KubeletConfig":                  {strings.Join(without, "---\n"), nil, "v1.36.0"},
+		"an image that is set":              {whole, nil, "v1.37.1"},
 		"an image a fragment sets": {strings.Join(without, "---\n"),
 			[]Source{kubelet(t, "ghcr.io/siderolabs/kubelet:v1.35.4")}, "v1.35.4"},
 		"an image the main document sets": {strings.Join(without, "---\n"),
