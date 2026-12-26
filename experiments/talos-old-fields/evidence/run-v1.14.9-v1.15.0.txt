@@ -73,281 +73,296 @@
     oldfields_test.go:214: fragment load | one fragment holding both time forms | version line true | error: <nil>
     oldfields_test.go:214: fragment load | one fragment holding both sysctl forms | version line false | error: <nil>
     oldfields_test.go:214: fragment load | one fragment holding both sysctl forms | version line true | error: <nil>
---- PASS: TestOldFieldPairs (3.41s)
+--- PASS: TestOldFieldPairs (5.29s)
 PASS
-ok      github.com/ginsys/bronzeward/internal/compile   3.424s
+ok      github.com/ginsys/bronzeward/internal/compile   5.306s
 === RUN   TestOldFields
     fields_test.go:321: CONTROL accessor lines on a bare configuration: 69
     fields_test.go:354: FIELD hostname
-    fields_test.go:385:   SAME: no, old -> new: .NetworkHostnameConfig.AutoHostname: "talos-addr" -> "off"
-    fields_test.go:425:   BOTH: REFUSED: static hostname is already set in v1alpha1 config
-    fields_test.go:425:   BOTH-OTHER: REFUSED: static hostname is already set in v1alpha1 config
+    fields_test.go:393:   SAME: no, old -> new: .NetworkHostnameConfig.AutoHostname: "talos-addr" -> "off"
+    fields_test.go:433:   BOTH: REFUSED: static hostname is already set in v1alpha1 config
+    fields_test.go:433:   BOTH-OTHER: REFUSED: static hostname is already set in v1alpha1 config
     fields_test.go:354: FIELD stableHostname
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: stable hostname is already set in v1alpha1 config
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: stable hostname is already set in v1alpha1 config
     fields_test.go:354: FIELD nameservers
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: .machine.network.nameservers is already set in v1alpha1 config
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: .machine.network.nameservers is already set in v1alpha1 config
     fields_test.go:354: FIELD searchDomains
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: .machine.network.searchDomains is already set in v1alpha1 config
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: .machine.network.searchDomains is already set in v1alpha1 config
     fields_test.go:354: FIELD disableSearchDomain
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: .machine.network.disableSearchDomain is already set in v1alpha1 config
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: .machine.network.disableSearchDomain is already set in v1alpha1 config
     fields_test.go:354: FIELD hostDNS
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: .machine.features.hostDNS is already set in v1alpha1 config
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: .machine.features.hostDNS is already set in v1alpha1 config
     fields_test.go:354: FIELD extraHostEntries
-    fields_test.go:383:   SAME: yes
-    fields_test.go:445:   BOTH: ACCEPTED; warnings: []; differs from old alone: .NetworkStaticHostConfig[1].Aliases: "[a.test]" -> <absent>; .NetworkStaticHostConfig[1].IP: "192.0.2.9" -> <absent>; differs from new alone: .NetworkStaticHostConfig[1].Aliases: "[a.test]" -> <absent>; .NetworkStaticHostConfig[1].IP: "192.0.2.9" -> <absent>
-    fields_test.go:445:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .NetworkStaticHostConfig[1].Aliases: "[b.test]" -> <absent>; .NetworkStaticHostConfig[1].IP: "192.0.2.10" -> <absent>; differs from new alone: .NetworkStaticHostConfig[0].Aliases: "[a.test]" -> "[b.test]"; .NetworkStaticHostConfig[0].IP: "192.0.2.9" -> "192.0.2.10"; .NetworkStaticHostConfig[1].Aliases: "[b.test]" -> <absent>; .NetworkStaticHostConfig[1].IP: "192.0.2.10" -> <absent>
+    fields_test.go:391:   SAME: yes
+    fields_test.go:453:   BOTH: ACCEPTED; warnings: []; differs from old alone: .NetworkStaticHostConfig[1].Aliases: "[a.test]" -> <absent>; .NetworkStaticHostConfig[1].IP: "192.0.2.9" -> <absent>; differs from new alone: .NetworkStaticHostConfig[1].Aliases: "[a.test]" -> <absent>; .NetworkStaticHostConfig[1].IP: "192.0.2.9" -> <absent>
+    fields_test.go:453:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .NetworkStaticHostConfig[1].Aliases: "[b.test]" -> <absent>; .NetworkStaticHostConfig[1].IP: "192.0.2.10" -> <absent>; differs from new alone: .NetworkStaticHostConfig[0].Aliases: "[a.test]" -> "[b.test]"; .NetworkStaticHostConfig[0].IP: "192.0.2.9" -> "192.0.2.10"; .NetworkStaticHostConfig[1].Aliases: "[b.test]" -> <absent>; .NetworkStaticHostConfig[1].IP: "192.0.2.10" -> <absent>
     fields_test.go:354: FIELD kubespan
-    fields_test.go:383:   SAME: yes
-    fields_test.go:410:   BOTH: THE DOCUMENT ALONE IS INVALID: KubeSpan requires cluster discovery to be enabled
-    fields_test.go:425:   BOTH: REFUSED: kubespan is already configured in v1alpha1 machine.network.kubespan
+    fields_test.go:370:   THE OLD FORM ALONE IS INVALID: KubeSpan requires cluster discovery to be enabled
+    fields_test.go:391:   SAME: yes
+    fields_test.go:418:   BOTH: THE DOCUMENT ALONE IS INVALID: KubeSpan requires cluster discovery to be enabled
+    fields_test.go:433:   BOTH: REFUSED: kubespan is already configured in v1alpha1 machine.network.kubespan
     fields_test.go:354: FIELD interfaces
-    fields_test.go:381:   SAME: unknown, no shared accessor shows the old setting
-    fields_test.go:445:   BOTH: ACCEPTED; warnings: []; differs from old alone: .NetworkCommonLinkConfigs[0].Addresses[0].Address: "192.0.2.2/24" -> <absent>; .NetworkCommonLinkConfigs[0].Addresses[0].RoutePriority: "{value:0 present:false}" -> <absent>; .NetworkCommonLinkConfigs[0].MTU: "{value:1400 present:true}" -> <absent>; .NetworkCommonLinkConfigs[0].Multicast: "{value:false present:false}" -> <absent>; .NetworkCommonLinkConfigs[0].Name: "eth0" -> <absent>; .NetworkCommonLinkConfigs[0].Up: "{value:false present:false}" -> <absent>; .RunDefaultDHCPOperators: "false" -> "true"; differs from new alone:
-    fields_test.go:445:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .NetworkCommonLinkConfigs[0].MTU: "{value:1300 present:true}" -> <absent>; .NetworkCommonLinkConfigs[0].Multicast: "{value:false present:false}" -> <absent>; .NetworkCommonLinkConfigs[0].Name: "eth0" -> <absent>; .NetworkCommonLinkConfigs[0].Up: "{value:false present:false}" -> <absent>; .RunDefaultDHCPOperators: "false" -> "true"; differs from new alone:
+    fields_test.go:389:   SAME: unknown, no shared accessor shows the old setting
+    fields_test.go:453:   BOTH: ACCEPTED; warnings: []; differs from old alone: .NetworkCommonLinkConfigs[0].Addresses[0].Address: "192.0.2.2/24" -> <absent>; .NetworkCommonLinkConfigs[0].Addresses[0].RoutePriority: "{value:0 present:false}" -> <absent>; .NetworkCommonLinkConfigs[0].MTU: "{value:1400 present:true}" -> <absent>; .NetworkCommonLinkConfigs[0].Multicast: "{value:false present:false}" -> <absent>; .NetworkCommonLinkConfigs[0].Name: "eth0" -> <absent>; .NetworkCommonLinkConfigs[0].Up: "{value:false present:false}" -> <absent>; .RunDefaultDHCPOperators: "false" -> "true"; differs from new alone:
+    fields_test.go:453:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .NetworkCommonLinkConfigs[0].MTU: "{value:1300 present:true}" -> <absent>; .NetworkCommonLinkConfigs[0].Multicast: "{value:false present:false}" -> <absent>; .NetworkCommonLinkConfigs[0].Name: "eth0" -> <absent>; .NetworkCommonLinkConfigs[0].Up: "{value:false present:false}" -> <absent>; .RunDefaultDHCPOperators: "false" -> "true"; differs from new alone:
     fields_test.go:354: FIELD time.servers
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: time servers cannot be specified in both v1alpha1 and new-style configuration
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: time servers cannot be specified in both v1alpha1 and new-style configuration
     fields_test.go:354: FIELD time.disabled
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: time sync cannot be disabled in both v1alpha1 and new-style configuration
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: time sync cannot be disabled in both v1alpha1 and new-style configuration
     fields_test.go:354: FIELD time.bootTimeout
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: boot timeout cannot be specified in both v1alpha1 and new-style configuration
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: boot timeout cannot be specified in both v1alpha1 and new-style configuration
     fields_test.go:354: FIELD sysctls
-    fields_test.go:383:   SAME: yes
-    fields_test.go:445:   BOTH: ACCEPTED; warnings: []; differs from old alone: ; differs from new alone:
-    fields_test.go:445:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .SysctlConfig[net.ipv4.ip_forward]: "0" -> "1"; .SysctlConfig[vm.nr_hugepages]: "8" -> <absent>; differs from new alone:
+    fields_test.go:391:   SAME: yes
+    fields_test.go:453:   BOTH: ACCEPTED; warnings: []; differs from old alone: ; differs from new alone:
+    fields_test.go:453:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .SysctlConfig[net.ipv4.ip_forward]: "0" -> "1"; .SysctlConfig[vm.nr_hugepages]: "8" -> <absent>; differs from new alone:
     fields_test.go:354: FIELD sysfs
-    fields_test.go:383:   SAME: yes
-    fields_test.go:445:   BOTH: ACCEPTED; warnings: []; differs from old alone: ; differs from new alone:
-    fields_test.go:445:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .SysfsConfig[block.sda.queue.rotational]: "0" -> <absent>; .SysfsConfig[kernel.mm.transparent_hugepage.enabled]: "always" -> "never"; differs from new alone:
+    fields_test.go:391:   SAME: yes
+    fields_test.go:453:   BOTH: ACCEPTED; warnings: []; differs from old alone: ; differs from new alone:
+    fields_test.go:453:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .SysfsConfig[block.sda.queue.rotational]: "0" -> <absent>; .SysfsConfig[kernel.mm.transparent_hugepage.enabled]: "always" -> "never"; differs from new alone:
     fields_test.go:354: FIELD kernel.modules
-    fields_test.go:383:   SAME: yes
-    fields_test.go:445:   BOTH: ACCEPTED; warnings: []; differs from old alone: .KernelModuleConfigs[1].Name: "br_netfilter" -> <absent>; .KernelModuleConfigs[1].Parameters: "[a=1]" -> <absent>; differs from new alone: .KernelModuleConfigs[1].Name: "br_netfilter" -> <absent>; .KernelModuleConfigs[1].Parameters: "[a=1]" -> <absent>
-    fields_test.go:445:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .KernelModuleConfigs[1].Name: "br_netfilter" -> <absent>; .KernelModuleConfigs[1].Parameters: "[a=2]" -> <absent>; differs from new alone: .KernelModuleConfigs[0].Parameters: "[a=1]" -> "[a=2]"; .KernelModuleConfigs[1].Name: "br_netfilter" -> <absent>; .KernelModuleConfigs[1].Parameters: "[a=2]" -> <absent>
+    fields_test.go:391:   SAME: yes
+    fields_test.go:453:   BOTH: ACCEPTED; warnings: []; differs from old alone: .KernelModuleConfigs[1].Name: "br_netfilter" -> <absent>; .KernelModuleConfigs[1].Parameters: "[a=1]" -> <absent>; differs from new alone: .KernelModuleConfigs[1].Name: "br_netfilter" -> <absent>; .KernelModuleConfigs[1].Parameters: "[a=1]" -> <absent>
+    fields_test.go:453:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .KernelModuleConfigs[1].Name: "br_netfilter" -> <absent>; .KernelModuleConfigs[1].Parameters: "[a=2]" -> <absent>; differs from new alone: .KernelModuleConfigs[0].Parameters: "[a=1]" -> "[a=2]"; .KernelModuleConfigs[1].Name: "br_netfilter" -> <absent>; .KernelModuleConfigs[1].Parameters: "[a=2]" -> <absent>
     fields_test.go:354: FIELD udev.rules
-    fields_test.go:383:   SAME: yes
-    fields_test.go:445:   BOTH: ACCEPTED; warnings: []; differs from old alone: ; differs from new alone:
-    fields_test.go:445:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .UdevRulesConfig.Rules: "[SUBSYSTEM==\"usb\", MODE=\"0600\"]" -> "[SUBSYSTEM==\"drm\", MODE=\"0660\"]"; differs from new alone:
+    fields_test.go:391:   SAME: yes
+    fields_test.go:453:   BOTH: ACCEPTED; warnings: []; differs from old alone: ; differs from new alone:
+    fields_test.go:453:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .UdevRulesConfig.Rules: "[SUBSYSTEM==\"usb\", MODE=\"0600\"]" -> "[SUBSYSTEM==\"drm\", MODE=\"0660\"]"; differs from new alone:
     fields_test.go:354: FIELD env
-    fields_test.go:381:   SAME: unknown, no shared accessor shows the old setting
-    fields_test.go:445:   BOTH: ACCEPTED; warnings: []; differs from old alone: .Environment.Variables[A]: "1" -> <absent>; differs from new alone:
-    fields_test.go:445:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .Environment.Variables[A]: "2" -> <absent>; .Environment.Variables[B]: "3" -> <absent>; differs from new alone:
+    fields_test.go:389:   SAME: unknown, no shared accessor shows the old setting
+    fields_test.go:453:   BOTH: ACCEPTED; warnings: []; differs from old alone: .Environment.Variables[A]: "1" -> <absent>; differs from new alone:
+    fields_test.go:453:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .Environment.Variables[A]: "2" -> <absent>; .Environment.Variables[B]: "3" -> <absent>; differs from new alone:
     fields_test.go:354: FIELD files
-    fields_test.go:381:   SAME: unknown, no shared accessor shows the old setting
-    fields_test.go:445:   BOTH: ACCEPTED; warnings: [".machine.files is deprecated; use dedicated configuration documents instead"]; differs from old alone: .EtcFileConfigs[0].Content: "x" -> <absent>; .EtcFileConfigs[0].Mode: "-rw-r--r--" -> <absent>; .EtcFileConfigs[0].Name: "example" -> <absent>; differs from new alone:
-    fields_test.go:445:   BOTH-OTHER: ACCEPTED; warnings: [".machine.files is deprecated; use dedicated configuration documents instead"]; differs from old alone: .EtcFileConfigs[0].Content: "y" -> <absent>; .EtcFileConfigs[0].Mode: "-rw-------" -> <absent>; .EtcFileConfigs[0].Name: "example" -> <absent>; differs from new alone:
+    fields_test.go:389:   SAME: unknown, no shared accessor shows the old setting
+    fields_test.go:453:   BOTH: ACCEPTED; warnings: [".machine.files is deprecated; use dedicated configuration documents instead"]; differs from old alone: .EtcFileConfigs[0].Content: "x" -> <absent>; .EtcFileConfigs[0].Mode: "-rw-r--r--" -> <absent>; .EtcFileConfigs[0].Name: "example" -> <absent>; differs from new alone:
+    fields_test.go:453:   BOTH-OTHER: ACCEPTED; warnings: [".machine.files is deprecated; use dedicated configuration documents instead"]; differs from old alone: .EtcFileConfigs[0].Content: "y" -> <absent>; .EtcFileConfigs[0].Mode: "-rw-------" -> <absent>; .EtcFileConfigs[0].Name: "example" -> <absent>; differs from new alone:
     fields_test.go:354: FIELD files.cri
-    fields_test.go:385:   SAME: no, old -> new: .CRICustomizationConfigs[0].Name: "customization" -> "moved"
-    fields_test.go:445:   BOTH: ACCEPTED; warnings: [".machine.files is deprecated; use dedicated configuration documents instead"]; differs from old alone: .CRICustomizationConfigs[1].Content: "x" -> <absent>; .CRICustomizationConfigs[1].Name: "moved" -> <absent>; differs from new alone: .CRICustomizationConfigs[0].Name: "customization" -> "moved"; .CRICustomizationConfigs[1].Content: "x" -> <absent>; .CRICustomizationConfigs[1].Name: "moved" -> <absent>
-    fields_test.go:445:   BOTH-OTHER: ACCEPTED; warnings: [".machine.files is deprecated; use dedicated configuration documents instead"]; differs from old alone: .CRICustomizationConfigs[1].Content: "y" -> <absent>; .CRICustomizationConfigs[1].Name: "second" -> <absent>; differs from new alone: .CRICustomizationConfigs[0].Content: "x" -> "y"; .CRICustomizationConfigs[0].Name: "customization" -> "second"; .CRICustomizationConfigs[1].Content: "y" -> <absent>; .CRICustomizationConfigs[1].Name: "second" -> <absent>
+    fields_test.go:393:   SAME: no, old -> new: .CRICustomizationConfigs[0].Name: "customization" -> "moved"
+    fields_test.go:453:   BOTH: ACCEPTED; warnings: [".machine.files is deprecated; use dedicated configuration documents instead"]; differs from old alone: .CRICustomizationConfigs[1].Content: "x" -> <absent>; .CRICustomizationConfigs[1].Name: "moved" -> <absent>; differs from new alone: .CRICustomizationConfigs[0].Name: "customization" -> "moved"; .CRICustomizationConfigs[1].Content: "x" -> <absent>; .CRICustomizationConfigs[1].Name: "moved" -> <absent>
+    fields_test.go:453:   BOTH-OTHER: ACCEPTED; warnings: [".machine.files is deprecated; use dedicated configuration documents instead"]; differs from old alone: .CRICustomizationConfigs[1].Content: "y" -> <absent>; .CRICustomizationConfigs[1].Name: "second" -> <absent>; differs from new alone: .CRICustomizationConfigs[0].Content: "x" -> "y"; .CRICustomizationConfigs[0].Name: "customization" -> "second"; .CRICustomizationConfigs[1].Content: "y" -> <absent>; .CRICustomizationConfigs[1].Name: "second" -> <absent>
     fields_test.go:354: FIELD disks
-    fields_test.go:381:   SAME: unknown, no shared accessor shows the old setting
-    fields_test.go:445:   BOTH: ACCEPTED; warnings: []; differs from old alone: .UserVolumeConfigs[0].Filesystem.ProjectQuotaSupport: "false" -> <absent>; .UserVolumeConfigs[0].Filesystem.Type: "xfs" -> <absent>; .UserVolumeConfigs[0].Mount.DisableAccessTime: "false" -> <absent>; .UserVolumeConfigs[0].Mount.Secure: "true" -> <absent>; .UserVolumeConfigs[0].Name: "data" -> <absent>; .UserVolumeConfigs[0].Provisioning.DiskSelector: "{value:{ast:nil expression:disk.dev_path == '/dev/sdb'} pres..." -> <absent>; .UserVolumeConfigs[0].Provisioning.Grow: "{value:false present:false}" -> <absent>; .UserVolumeConfigs[0].Provisioning.MaxSize: "{value:0 present:false}" -> <absent>; .UserVolumeConfigs[0].Provisioning.MaxSizeNegative: "false" -> <absent>; .UserVolumeConfigs[0].Provisioning.MinSize: "{value:0 present:false}" -> <absent>; .UserVolumeConfigs[0].Provisioning.RelativeMaxSize: "{value:0 present:false}" -> <absent>; .UserVolumeConfigs[0].Type: "{value:1 present:true}" -> <absent>; differs from new alone:
+    fields_test.go:389:   SAME: unknown, no shared accessor shows the old setting
+    fields_test.go:453:   BOTH: ACCEPTED; warnings: []; differs from old alone: .UserVolumeConfigs[0].Filesystem.ProjectQuotaSupport: "false" -> <absent>; .UserVolumeConfigs[0].Filesystem.Type: "xfs" -> <absent>; .UserVolumeConfigs[0].Mount.DisableAccessTime: "false" -> <absent>; .UserVolumeConfigs[0].Mount.Secure: "true" -> <absent>; .UserVolumeConfigs[0].Name: "data" -> <absent>; .UserVolumeConfigs[0].Provisioning.DiskSelector: "{value:{ast:nil expression:disk.dev_path == '/dev/sdb'} pres..." -> <absent>; .UserVolumeConfigs[0].Provisioning.Grow: "{value:false present:false}" -> <absent>; .UserVolumeConfigs[0].Provisioning.MaxSize: "{value:0 present:false}" -> <absent>; .UserVolumeConfigs[0].Provisioning.MaxSizeNegative: "false" -> <absent>; .UserVolumeConfigs[0].Provisioning.MinSize: "{value:0 present:false}" -> <absent>; .UserVolumeConfigs[0].Provisioning.RelativeMaxSize: "{value:0 present:false}" -> <absent>; .UserVolumeConfigs[0].Type: "{value:1 present:true}" -> <absent>; differs from new alone:
     fields_test.go:354: FIELD install
-    fields_test.go:381:   SAME: unknown, no shared accessor shows the old setting
-    fields_test.go:425:   BOTH: REFUSED: UnattendedInstallConfig config is incompatible with v1alpha1 config (.machine.install)
+    fields_test.go:389:   SAME: unknown, no shared accessor shows the old setting
+    fields_test.go:433:   BOTH: REFUSED: UnattendedInstallConfig config is incompatible with v1alpha1 config (.machine.install)
     fields_test.go:354: FIELD install.extraKernelArgs
-    fields_test.go:367:   no new document; accessor shows the old setting: false
+    fields_test.go:375:   no new document; accessor shows the old setting: false
     fields_test.go:354: FIELD install.extensions
-    fields_test.go:367:   no new document; accessor shows the old setting: false
+    fields_test.go:375:   no new document; accessor shows the old setting: false
     fields_test.go:354: FIELD install.bootloader
-    fields_test.go:367:   no new document; accessor shows the old setting: false
+    fields_test.go:375:   no new document; accessor shows the old setting: false
     fields_test.go:354: FIELD registries.mirrors
-    fields_test.go:383:   SAME: yes
-    fields_test.go:445:   BOTH: ACCEPTED; warnings: []; differs from old alone: ; differs from new alone:
-    fields_test.go:445:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .RegistryMirrorConfigs[docker.io].Endpoints[0].Endpoint: "https://n.test" -> "https://m.test"; differs from new alone:
+    fields_test.go:391:   SAME: yes
+    fields_test.go:453:   BOTH: ACCEPTED; warnings: []; differs from old alone: ; differs from new alone:
+    fields_test.go:453:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .RegistryMirrorConfigs[docker.io].Endpoints[0].Endpoint: "https://n.test" -> "https://m.test"; differs from new alone:
     fields_test.go:354: FIELD registries.auth
-    fields_test.go:383:   SAME: yes
-    fields_test.go:445:   BOTH: ACCEPTED; warnings: []; differs from old alone: ; differs from new alone:
-    fields_test.go:445:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .RegistryAuthConfigs[r.test].Password: "synthetic-other" -> "synthetic-password"; .RegistryAuthConfigs[r.test].Username: "w" -> "u"; differs from new alone:
+    fields_test.go:391:   SAME: yes
+    fields_test.go:453:   BOTH: ACCEPTED; warnings: []; differs from old alone: ; differs from new alone:
+    fields_test.go:453:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .RegistryAuthConfigs[r.test].Password: "synthetic-other" -> "synthetic-password"; .RegistryAuthConfigs[r.test].Username: "w" -> "u"; differs from new alone:
     fields_test.go:354: FIELD registries.tls
-    fields_test.go:383:   SAME: yes
-    fields_test.go:445:   BOTH: ACCEPTED; warnings: []; differs from old alone: ; differs from new alone:
-    fields_test.go:445:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .RegistryTLSConfigs[r.test].InsecureSkipVerify: "false" -> "true"; differs from new alone:
+    fields_test.go:391:   SAME: yes
+    fields_test.go:453:   BOTH: ACCEPTED; warnings: []; differs from old alone: ; differs from new alone:
+    fields_test.go:453:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .RegistryTLSConfigs[r.test].InsecureSkipVerify: "false" -> "true"; differs from new alone:
     fields_test.go:354: FIELD systemDiskEncryption
-    fields_test.go:381:   SAME: unknown, no shared accessor shows the old setting
-    fields_test.go:425:   BOTH: REFUSED: system disk encryption for "STATE" is configured in both v1alpha1.Config and VolumeConfig
+    fields_test.go:389:   SAME: unknown, no shared accessor shows the old setting
+    fields_test.go:433:   BOTH: REFUSED: system disk encryption for "STATE" is configured in both v1alpha1.Config and VolumeConfig
     fields_test.go:354: FIELD imageCache
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: image cache config is already set in v1alpha1 config
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: image cache config is already set in v1alpha1 config
     fields_test.go:354: FIELD seccompProfiles
-    fields_test.go:374:   NEW FORM NOT LOADED: error decoding document v1alpha1/SeccompProfileConfig/one.json (line 6): "SeccompProfileConfig" "v1alpha1": not registered
+    fields_test.go:382:   NEW FORM NOT LOADED: error decoding document v1alpha1/SeccompProfileConfig/one.json (line 6): "SeccompProfileConfig" "v1alpha1": not registered
     fields_test.go:354: FIELD baseRuntimeSpecOverrides
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: base runtime spec overrides are already set in v1alpha1 config
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: base runtime spec overrides are already set in v1alpha1 config
     fields_test.go:354: FIELD features.kubePrism
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: KubePrism config in v1alpha1 config (.machine.features.kubePrism) can't be used with KubePrismConfig document, please remove it to avoid conflicts
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: KubePrism config in v1alpha1 config (.machine.features.kubePrism) can't be used with KubePrismConfig document, please remove it to avoid conflicts
     fields_test.go:354: FIELD features.kubernetesTalosAPIAccess
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: .machine.features.kubernetesTalosAPIAccess is already set in v1alpha1 config
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: .machine.features.kubernetesTalosAPIAccess is already set in v1alpha1 config
     fields_test.go:354: FIELD nodeLabels
-    fields_test.go:385:   SAME: no, old -> new: .K8sNodeConfig.Labels[node-role.kubernetes.io/control-plane]: "" -> <absent>; .K8sNodeConfig.Taints[node-role.kubernetes.io/control-plane]: "NoSchedule" -> <absent>
-    fields_test.go:425:   BOTH: REFUSED: .machine.nodeLabels is already set in v1alpha1 config
+    fields_test.go:393:   SAME: no, old -> new: .K8sNodeConfig.Labels[node-role.kubernetes.io/control-plane]: "" -> <absent>; .K8sNodeConfig.Taints[node-role.kubernetes.io/control-plane]: "NoSchedule" -> <absent>
+    fields_test.go:433:   BOTH: REFUSED: .machine.nodeLabels is already set in v1alpha1 config
     fields_test.go:354: FIELD nodeAnnotations
-    fields_test.go:385:   SAME: no, old -> new: .K8sNodeConfig.Labels[node-role.kubernetes.io/control-plane]: "" -> <absent>; .K8sNodeConfig.Taints[node-role.kubernetes.io/control-plane]: "NoSchedule" -> <absent>
-    fields_test.go:425:   BOTH: REFUSED: .machine.nodeAnnotations is already set in v1alpha1 config
+    fields_test.go:393:   SAME: no, old -> new: .K8sNodeConfig.Labels[node-role.kubernetes.io/control-plane]: "" -> <absent>; .K8sNodeConfig.Taints[node-role.kubernetes.io/control-plane]: "NoSchedule" -> <absent>
+    fields_test.go:433:   BOTH: REFUSED: .machine.nodeAnnotations is already set in v1alpha1 config
     fields_test.go:354: FIELD nodeTaints
-    fields_test.go:385:   SAME: no, old -> new: .K8sNodeConfig.Labels[node-role.kubernetes.io/control-plane]: "" -> <absent>; .K8sNodeConfig.Taints[node-role.kubernetes.io/control-plane]: "NoSchedule" -> <absent>
-    fields_test.go:425:   BOTH: REFUSED: .machine.nodeTaints is already set in v1alpha1 config
+    fields_test.go:393:   SAME: no, old -> new: .K8sNodeConfig.Labels[node-role.kubernetes.io/control-plane]: "" -> <absent>; .K8sNodeConfig.Taints[node-role.kubernetes.io/control-plane]: "NoSchedule" -> <absent>
+    fields_test.go:433:   BOTH: REFUSED: .machine.nodeTaints is already set in v1alpha1 config
     fields_test.go:354: FIELD kubelet.nodeIP
-    fields_test.go:385:   SAME: no, old -> new: .K8sNodeConfig.Labels[node-role.kubernetes.io/control-plane]: "" -> <absent>; .K8sNodeConfig.Taints[node-role.kubernetes.io/control-plane]: "NoSchedule" -> <absent>
-    fields_test.go:425:   BOTH: REFUSED: .machine.kubelet.nodeIP is already set in v1alpha1 config
+    fields_test.go:393:   SAME: no, old -> new: .K8sNodeConfig.Labels[node-role.kubernetes.io/control-plane]: "" -> <absent>; .K8sNodeConfig.Taints[node-role.kubernetes.io/control-plane]: "NoSchedule" -> <absent>
+    fields_test.go:433:   BOTH: REFUSED: .machine.kubelet.nodeIP is already set in v1alpha1 config
     fields_test.go:354: FIELD kubelet.registerWithFQDN
-    fields_test.go:385:   SAME: no, old -> new: .K8sNodeConfig.Labels[node-role.kubernetes.io/control-plane]: "" -> <absent>; .K8sNodeConfig.Taints[node-role.kubernetes.io/control-plane]: "NoSchedule" -> <absent>
-    fields_test.go:425:   BOTH: REFUSED: .machine.kubelet.registerWithFQDN is already set in v1alpha1 config
+    fields_test.go:393:   SAME: no, old -> new: .K8sNodeConfig.Labels[node-role.kubernetes.io/control-plane]: "" -> <absent>; .K8sNodeConfig.Taints[node-role.kubernetes.io/control-plane]: "NoSchedule" -> <absent>
+    fields_test.go:433:   BOTH: REFUSED: .machine.kubelet.registerWithFQDN is already set in v1alpha1 config
     fields_test.go:354: FIELD kubelet.skipNodeRegistration
-    fields_test.go:385:   SAME: no, old -> new: .K8sNodeConfig.Labels[node-role.kubernetes.io/control-plane]: "" -> <absent>; .K8sNodeConfig.Taints[node-role.kubernetes.io/control-plane]: "NoSchedule" -> <absent>
-    fields_test.go:425:   BOTH: REFUSED: .machine.kubelet.skipNodeRegistration is already set in v1alpha1 config
+    fields_test.go:393:   SAME: no, old -> new: .K8sNodeConfig.Labels[node-role.kubernetes.io/control-plane]: "" -> <absent>; .K8sNodeConfig.Taints[node-role.kubernetes.io/control-plane]: "NoSchedule" -> <absent>
+    fields_test.go:433:   BOTH: REFUSED: .machine.kubelet.skipNodeRegistration is already set in v1alpha1 config
     fields_test.go:354: FIELD allowSchedulingOnControlPlanes
-    fields_test.go:385:   SAME: no, old -> new: .K8sNodeConfig.Labels[node-role.kubernetes.io/control-plane]: "" -> <absent>
-    fields_test.go:425:   BOTH: REFUSED: .cluster.allowSchedulingOnControlPlanes is already set in v1alpha1 config
+    fields_test.go:393:   SAME: no, old -> new: .K8sNodeConfig.Labels[node-role.kubernetes.io/control-plane]: "" -> <absent>
+    fields_test.go:433:   BOTH: REFUSED: .cluster.allowSchedulingOnControlPlanes is already set in v1alpha1 config
     fields_test.go:354: FIELD allowSchedulingOnMasters
-    fields_test.go:385:   SAME: no, old -> new: .K8sNodeConfig.Labels[node-role.kubernetes.io/control-plane]: "" -> <absent>
-    fields_test.go:425:   BOTH: REFUSED: .cluster.allowSchedulingOnMasters is already set in v1alpha1 config
+    fields_test.go:393:   SAME: no, old -> new: .K8sNodeConfig.Labels[node-role.kubernetes.io/control-plane]: "" -> <absent>
+    fields_test.go:433:   BOTH: REFUSED: .cluster.allowSchedulingOnMasters is already set in v1alpha1 config
     fields_test.go:354: FIELD kubelet.image
-    fields_test.go:385:   SAME: no, old -> new: .K8sKubeletConfig.DisableManifestsDirectory: "false" -> "true"
-    fields_test.go:425:   BOTH: REFUSED: kubelet config is already set in v1alpha1 config (.machine.kubelet)
+    fields_test.go:393:   SAME: no, old -> new: .K8sKubeletConfig.DisableManifestsDirectory: "false" -> "true"
+    fields_test.go:433:   BOTH: REFUSED: kubelet config is already set in v1alpha1 config (.machine.kubelet)
     fields_test.go:354: FIELD kubelet.clusterDNS
-    fields_test.go:385:   SAME: no, old -> new: .K8sKubeletConfig.DisableManifestsDirectory: "false" -> "true"
-    fields_test.go:425:   BOTH: REFUSED: kubelet config is already set in v1alpha1 config (.machine.kubelet)
+    fields_test.go:393:   SAME: no, old -> new: .K8sKubeletConfig.DisableManifestsDirectory: "false" -> "true"
+    fields_test.go:433:   BOTH: REFUSED: kubelet config is already set in v1alpha1 config (.machine.kubelet)
     fields_test.go:354: FIELD kubelet.extraArgs
-    fields_test.go:385:   SAME: no, old -> new: .K8sKubeletConfig.DisableManifestsDirectory: "false" -> "true"
-    fields_test.go:425:   BOTH: REFUSED: kubelet config is already set in v1alpha1 config (.machine.kubelet)
+    fields_test.go:393:   SAME: no, old -> new: .K8sKubeletConfig.DisableManifestsDirectory: "false" -> "true"
+    fields_test.go:433:   BOTH: REFUSED: kubelet config is already set in v1alpha1 config (.machine.kubelet)
     fields_test.go:354: FIELD kubelet.extraConfig
-    fields_test.go:385:   SAME: no, old -> new: .K8sKubeletConfig.DisableManifestsDirectory: "false" -> "true"
-    fields_test.go:425:   BOTH: REFUSED: kubelet config is already set in v1alpha1 config (.machine.kubelet)
+    fields_test.go:393:   SAME: no, old -> new: .K8sKubeletConfig.DisableManifestsDirectory: "false" -> "true"
+    fields_test.go:433:   BOTH: REFUSED: kubelet config is already set in v1alpha1 config (.machine.kubelet)
     fields_test.go:354: FIELD kubelet.defaultRuntimeSeccompProfileEnabled
-    fields_test.go:385:   SAME: no, old -> new: .K8sKubeletConfig.DisableManifestsDirectory: "false" -> "true"
-    fields_test.go:425:   BOTH: REFUSED: kubelet config is already set in v1alpha1 config (.machine.kubelet)
+    fields_test.go:393:   SAME: no, old -> new: .K8sKubeletConfig.DisableManifestsDirectory: "false" -> "true"
+    fields_test.go:433:   BOTH: REFUSED: kubelet config is already set in v1alpha1 config (.machine.kubelet)
     fields_test.go:354: FIELD kubelet.credentialProviderConfig
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: cannot use KubeCredentialProviderConfig with legacy kubelet configuration (.machine.kubelet)
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: cannot use KubeCredentialProviderConfig with legacy kubelet configuration (.machine.kubelet)
     fields_test.go:354: FIELD kubelet.extraMounts
-    fields_test.go:385:   SAME: no, old -> new: .K8sKubeletConfig.DisableManifestsDirectory: "false" -> "true"; .K8sKubeletConfig.ExtraMounts: "[{Destination:/var/mnt/x Type:bind Source:/var/mnt/x Options..." -> <absent>; .K8sKubeletConfig.Image: "ghcr.io/siderolabs/kubelet:v1.37.1" -> "example.test/kubelet:v1.36.0"
-    fields_test.go:425:   BOTH: REFUSED: kubelet config is already set in v1alpha1 config (.machine.kubelet)
+    fields_test.go:393:   SAME: no, old -> new: .K8sKubeletConfig.DisableManifestsDirectory: "false" -> "true"; .K8sKubeletConfig.ExtraMounts: "[{Destination:/var/mnt/x Type:bind Source:/var/mnt/x Options..." -> <absent>; .K8sKubeletConfig.Image: "ghcr.io/siderolabs/kubelet:v1.37.1" -> "example.test/kubelet:v1.36.0"
+    fields_test.go:433:   BOTH: REFUSED: kubelet config is already set in v1alpha1 config (.machine.kubelet)
     fields_test.go:354: FIELD kubelet.disableManifestsDirectory
-    fields_test.go:385:   SAME: no, old -> new: .K8sKubeletConfig.Image: "ghcr.io/siderolabs/kubelet:v1.37.1" -> "example.test/kubelet:v1.36.0"
-    fields_test.go:425:   BOTH: REFUSED: kubelet config is already set in v1alpha1 config (.machine.kubelet)
+    fields_test.go:393:   SAME: no, old -> new: .K8sKubeletConfig.Image: "ghcr.io/siderolabs/kubelet:v1.37.1" -> "example.test/kubelet:v1.36.0"
+    fields_test.go:433:   BOTH: REFUSED: kubelet config is already set in v1alpha1 config (.machine.kubelet)
     fields_test.go:354: FIELD pods
-    fields_test.go:385:   SAME: no, old -> new: .K8sStaticPodConfigs[0].Name: "default-p" -> "p"
-    fields_test.go:445:   BOTH: ACCEPTED; warnings: []; differs from old alone: .K8sStaticPodConfigs[0].Name: "p" -> "default-p"; .K8sStaticPodConfigs[1].Name: "default-p" -> <absent>; .K8sStaticPodConfigs[1].Pod[apiVersion]: "v1" -> <absent>; .K8sStaticPodConfigs[1].Pod[kind]: "Pod" -> <absent>; .K8sStaticPodConfigs[1].Pod[metadata]: "map[name:p]" -> <absent>; differs from new alone: .K8sStaticPodConfigs[1].Name: "default-p" -> <absent>; .K8sStaticPodConfigs[1].Pod[apiVersion]: "v1" -> <absent>; .K8sStaticPodConfigs[1].Pod[kind]: "Pod" -> <absent>; .K8sStaticPodConfigs[1].Pod[metadata]: "map[name:p]" -> <absent>
-    fields_test.go:445:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .K8sStaticPodConfigs[0].Name: "q" -> "default-p"; .K8sStaticPodConfigs[0].Pod[metadata]: "map[name:q]" -> "map[name:p]"; .K8sStaticPodConfigs[1].Name: "default-p" -> <absent>; .K8sStaticPodConfigs[1].Pod[apiVersion]: "v1" -> <absent>; .K8sStaticPodConfigs[1].Pod[kind]: "Pod" -> <absent>; .K8sStaticPodConfigs[1].Pod[metadata]: "map[name:p]" -> <absent>; differs from new alone: .K8sStaticPodConfigs[1].Name: "default-p" -> <absent>; .K8sStaticPodConfigs[1].Pod[apiVersion]: "v1" -> <absent>; .K8sStaticPodConfigs[1].Pod[kind]: "Pod" -> <absent>; .K8sStaticPodConfigs[1].Pod[metadata]: "map[name:p]" -> <absent>
+    fields_test.go:393:   SAME: no, old -> new: .K8sStaticPodConfigs[0].Name: "default-p" -> "p"
+    fields_test.go:453:   BOTH: ACCEPTED; warnings: []; differs from old alone: .K8sStaticPodConfigs[0].Name: "p" -> "default-p"; .K8sStaticPodConfigs[1].Name: "default-p" -> <absent>; .K8sStaticPodConfigs[1].Pod[apiVersion]: "v1" -> <absent>; .K8sStaticPodConfigs[1].Pod[kind]: "Pod" -> <absent>; .K8sStaticPodConfigs[1].Pod[metadata]: "map[name:p]" -> <absent>; differs from new alone: .K8sStaticPodConfigs[1].Name: "default-p" -> <absent>; .K8sStaticPodConfigs[1].Pod[apiVersion]: "v1" -> <absent>; .K8sStaticPodConfigs[1].Pod[kind]: "Pod" -> <absent>; .K8sStaticPodConfigs[1].Pod[metadata]: "map[name:p]" -> <absent>
+    fields_test.go:453:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .K8sStaticPodConfigs[0].Name: "q" -> "default-p"; .K8sStaticPodConfigs[0].Pod[metadata]: "map[name:q]" -> "map[name:p]"; .K8sStaticPodConfigs[1].Name: "default-p" -> <absent>; .K8sStaticPodConfigs[1].Pod[apiVersion]: "v1" -> <absent>; .K8sStaticPodConfigs[1].Pod[kind]: "Pod" -> <absent>; .K8sStaticPodConfigs[1].Pod[metadata]: "map[name:p]" -> <absent>; differs from new alone: .K8sStaticPodConfigs[1].Name: "default-p" -> <absent>; .K8sStaticPodConfigs[1].Pod[apiVersion]: "v1" -> <absent>; .K8sStaticPodConfigs[1].Pod[kind]: "Pod" -> <absent>; .K8sStaticPodConfigs[1].Pod[metadata]: "map[name:p]" -> <absent>
     fields_test.go:354: FIELD controlPlane.controllerManager
-    fields_test.go:385:   SAME: no, old -> new: .K8sControllerManagerConfig.Image: "registry.k8s.io/kube-controller-manager:v1.37.1" -> ""
-    fields_test.go:425:   BOTH: REFUSED: kube-controller-manager config is already set in v1alpha1 config (.machine.controlplane.controllerManager)
+    fields_test.go:393:   SAME: no, old -> new: .K8sControllerManagerConfig.Image: "registry.k8s.io/kube-controller-manager:v1.37.1" -> ""
+    fields_test.go:433:   BOTH: REFUSED: kube-controller-manager config is already set in v1alpha1 config (.machine.controlplane.controllerManager)
     fields_test.go:354: FIELD controlPlane.scheduler
-    fields_test.go:385:   SAME: no, old -> new: .K8sSchedulerConfig.Image: "registry.k8s.io/kube-scheduler:v1.37.1" -> ""
-    fields_test.go:425:   BOTH: REFUSED: kube-scheduler config is already set in v1alpha1 config (.machine.controlplane.scheduler)
+    fields_test.go:393:   SAME: no, old -> new: .K8sSchedulerConfig.Image: "registry.k8s.io/kube-scheduler:v1.37.1" -> ""
+    fields_test.go:433:   BOTH: REFUSED: kube-scheduler config is already set in v1alpha1 config (.machine.controlplane.scheduler)
     fields_test.go:354: FIELD cluster.id+secret
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: cluster identity is already configured in .cluster.id/.cluster.secret of the v1alpha1 config
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: cluster identity is already configured in .cluster.id/.cluster.secret of the v1alpha1 config
     fields_test.go:354: FIELD discovery.service
-    fields_test.go:385:   SAME: no, old -> new: .DiscoveryServiceConfigs[0].Name: "legacy" -> "default"
-    fields_test.go:410:   BOTH: THE DOCUMENT ALONE IS INVALID: cluster ID (.cluster.id or DiscoveryIdentityConfig) should be set when cluster discovery (DiscoveryServiceConfig) is enabled
-    fields_test.go:410:   BOTH: THE DOCUMENT ALONE IS INVALID: cluster secret (.cluster.secret or DiscoveryIdentityConfig) should be set when cluster discovery (DiscoveryServiceConfig) is enabled
-    fields_test.go:425:   BOTH: REFUSED: discovery service is already configured in .cluster.discovery of the v1alpha1 config
-    fields_test.go:410:   BOTH-OTHER: THE DOCUMENT ALONE IS INVALID: cluster ID (.cluster.id or DiscoveryIdentityConfig) should be set when cluster discovery (DiscoveryServiceConfig) is enabled
-    fields_test.go:410:   BOTH-OTHER: THE DOCUMENT ALONE IS INVALID: cluster secret (.cluster.secret or DiscoveryIdentityConfig) should be set when cluster discovery (DiscoveryServiceConfig) is enabled
-    fields_test.go:425:   BOTH-OTHER: REFUSED: discovery service is already configured in .cluster.discovery of the v1alpha1 config
+    fields_test.go:370:   THE OLD FORM ALONE IS INVALID: cluster ID (.cluster.id or DiscoveryIdentityConfig) should be set when cluster discovery (DiscoveryServiceConfig) is enabled
+    fields_test.go:370:   THE OLD FORM ALONE IS INVALID: cluster discovery service requires .cluster.id
+    fields_test.go:370:   THE OLD FORM ALONE IS INVALID: cluster discovery service requires .cluster.secret
+    fields_test.go:370:   THE OLD FORM ALONE IS INVALID: cluster secret (.cluster.secret or DiscoveryIdentityConfig) should be set when cluster discovery (DiscoveryServiceConfig) is enabled
+    fields_test.go:370:   THE OLD FORM ALONE IS INVALID: v1alpha1.Config: 4 errors occurred:
+    fields_test.go:393:   SAME: no, old -> new: .DiscoveryServiceConfigs[0].Name: "legacy" -> "default"
+    fields_test.go:418:   BOTH: THE DOCUMENT ALONE IS INVALID: cluster secret (.cluster.secret or DiscoveryIdentityConfig) should be set when cluster discovery (DiscoveryServiceConfig) is enabled
+    fields_test.go:418:   BOTH: THE DOCUMENT ALONE IS INVALID: cluster ID (.cluster.id or DiscoveryIdentityConfig) should be set when cluster discovery (DiscoveryServiceConfig) is enabled
+    fields_test.go:433:   BOTH: REFUSED: discovery service is already configured in .cluster.discovery of the v1alpha1 config
+    fields_test.go:418:   BOTH-OTHER: THE DOCUMENT ALONE IS INVALID: cluster ID (.cluster.id or DiscoveryIdentityConfig) should be set when cluster discovery (DiscoveryServiceConfig) is enabled
+    fields_test.go:418:   BOTH-OTHER: THE DOCUMENT ALONE IS INVALID: cluster secret (.cluster.secret or DiscoveryIdentityConfig) should be set when cluster discovery (DiscoveryServiceConfig) is enabled
+    fields_test.go:433:   BOTH-OTHER: REFUSED: discovery service is already configured in .cluster.discovery of the v1alpha1 config
     fields_test.go:354: FIELD discovery.kubernetes
-    fields_test.go:367:   no new document; accessor shows the old setting: true
+    fields_test.go:370:   THE OLD FORM ALONE IS INVALID: cluster ID (.cluster.id or DiscoveryIdentityConfig) should be set when cluster discovery (DiscoveryServiceConfig) is enabled
+    fields_test.go:370:   THE OLD FORM ALONE IS INVALID: cluster discovery service requires .cluster.id
+    fields_test.go:370:   THE OLD FORM ALONE IS INVALID: cluster discovery service requires .cluster.secret
+    fields_test.go:370:   THE OLD FORM ALONE IS INVALID: cluster secret (.cluster.secret or DiscoveryIdentityConfig) should be set when cluster discovery (DiscoveryServiceConfig) is enabled
+    fields_test.go:370:   THE OLD FORM ALONE IS INVALID: v1alpha1.Config: 4 errors occurred:
+    fields_test.go:375:   no new document; accessor shows the old setting: true
     fields_test.go:354: FIELD etcd.ca
-    fields_test.go:374:   NEW FORM NOT LOADED: error decoding document v1alpha1/EtcdCAConfig/ (line 6): "EtcdCAConfig" "v1alpha1": not registered
+    fields_test.go:382:   NEW FORM NOT LOADED: error decoding document v1alpha1/EtcdCAConfig/ (line 6): "EtcdCAConfig" "v1alpha1": not registered
     fields_test.go:354: FIELD etcd.member
-    fields_test.go:374:   NEW FORM NOT LOADED: error decoding document v1alpha1/EtcdCAConfig/ (line 6): "EtcdCAConfig" "v1alpha1": not registered
+    fields_test.go:382:   NEW FORM NOT LOADED: error decoding document v1alpha1/EtcdCAConfig/ (line 6): "EtcdCAConfig" "v1alpha1": not registered
     fields_test.go:354: FIELD etcd.subnet
-    fields_test.go:374:   NEW FORM NOT LOADED: error decoding document v1alpha1/EtcdCAConfig/ (line 6): "EtcdCAConfig" "v1alpha1": not registered
+    fields_test.go:382:   NEW FORM NOT LOADED: error decoding document v1alpha1/EtcdCAConfig/ (line 6): "EtcdCAConfig" "v1alpha1": not registered
     fields_test.go:354: FIELD clusterName+endpoint
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: cluster name is already set in the v1alpha1 config (.cluster.clusterName). Please remove it and use only the new KubeClusterConfig document to avoid conflicts
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: cluster name is already set in the v1alpha1 config (.cluster.clusterName). Please remove it and use only the new KubeClusterConfig document to avoid conflicts
     fields_test.go:354: FIELD localAPIServerPort
-    fields_test.go:385:   SAME: no, old -> new: .K8sAPIServerConfig.ExtraVolumes[0].HostPath: <absent> -> "/etc/ssl/certs"; .K8sAPIServerConfig.ExtraVolumes[0].MountPath: <absent> -> "/etc/ssl/certs"; .K8sAPIServerConfig.ExtraVolumes[0].Name: <absent> -> "ca-roots"; .K8sAPIServerConfig.ExtraVolumes[0].ReadOnly: <absent> -> "true"; .K8sAPIServerConfig.Image: "registry.k8s.io/kube-apiserver:v1.37.1" -> "example.test/apiserver:v1.36.0"; .K8sAPIServerConfig.InjectDefaultAuthorizers: "true" -> "false"; .K8sAPIServerConfig.StartupProbesEnabled: "false" -> "true"; .K8sAPIServerConfig.UseAuthenticationConfig: "false" -> "true"
-    fields_test.go:425:   BOTH: REFUSED: kube-apiserver API port is already set in v1alpha1 config (.cluster.controlPlane.localAPIServerPort)
+    fields_test.go:393:   SAME: no, old -> new: .K8sAPIServerConfig.ExtraVolumes[0].HostPath: <absent> -> "/etc/ssl/certs"; .K8sAPIServerConfig.ExtraVolumes[0].MountPath: <absent> -> "/etc/ssl/certs"; .K8sAPIServerConfig.ExtraVolumes[0].Name: <absent> -> "ca-roots"; .K8sAPIServerConfig.ExtraVolumes[0].ReadOnly: <absent> -> "true"; .K8sAPIServerConfig.Image: "registry.k8s.io/kube-apiserver:v1.37.1" -> "example.test/apiserver:v1.36.0"; .K8sAPIServerConfig.InjectDefaultAuthorizers: "true" -> "false"; .K8sAPIServerConfig.StartupProbesEnabled: "false" -> "true"; .K8sAPIServerConfig.UseAuthenticationConfig: "false" -> "true"
+    fields_test.go:433:   BOTH: REFUSED: cluster name is already set in the v1alpha1 config (.cluster.clusterName). Please remove it and use only the new KubeClusterConfig document to avoid conflicts | kube-apiserver API port is already set in v1alpha1 config (.cluster.controlPlane.localAPIServerPort)
     fields_test.go:354: FIELD network
-    fields_test.go:385:   SAME: no, old -> new: .K8sFlannelCNIConfig.BackendMTU: "{value:0 present:false}" -> <absent>; .K8sFlannelCNIConfig.BackendPort: "{value:4789 present:true}" -> <absent>; .K8sFlannelCNIConfig.BackendType: "vxlan" -> <absent>; .K8sFlannelCNIConfig.KubeNetworkPoliciesEnabled: "false" -> <absent>; .K8sFlannelCNIConfig.Resources.CPULimits: "" -> <absent>; .K8sFlannelCNIConfig.Resources.CPURequests: "" -> <absent>; .K8sFlannelCNIConfig.Resources.MemoryLimits: "" -> <absent>; .K8sFlannelCNIConfig.Resources.MemoryRequests: "" -> <absent>
-    fields_test.go:425:   BOTH: REFUSED: cluster network config is already set in the v1alpha1 config (.machine.cluster.network). Please remove it and use only the new KubeNetworkConfig document to avoid conflicts
+    fields_test.go:393:   SAME: no, old -> new: .K8sFlannelCNIConfig.BackendMTU: "{value:0 present:false}" -> <absent>; .K8sFlannelCNIConfig.BackendPort: "{value:4789 present:true}" -> <absent>; .K8sFlannelCNIConfig.BackendType: "vxlan" -> <absent>; .K8sFlannelCNIConfig.KubeNetworkPoliciesEnabled: "false" -> <absent>; .K8sFlannelCNIConfig.Resources.CPULimits: "" -> <absent>; .K8sFlannelCNIConfig.Resources.CPURequests: "" -> <absent>; .K8sFlannelCNIConfig.Resources.MemoryLimits: "" -> <absent>; .K8sFlannelCNIConfig.Resources.MemoryRequests: "" -> <absent>
+    fields_test.go:433:   BOTH: REFUSED: cluster network config is already set in the v1alpha1 config (.machine.cluster.network). Please remove it and use only the new KubeNetworkConfig document to avoid conflicts
     fields_test.go:354: FIELD network.cni.flannel
-    fields_test.go:385:   SAME: no, old -> new: .K8sFlannelCNIConfig.BackendPort: "{value:4789 present:true}" -> "{value:0 present:false}"; .K8sNetworkConfig.DNSDomain: "cluster.local" -> <absent>; .K8sNetworkConfig.NodeCIDRMaskSizeIPv4: "24" -> <absent>; .K8sNetworkConfig.NodeCIDRMaskSizeIPv6: "64" -> <absent>; .K8sNetworkConfig.PodCIDRs: "[10.244.0.0/16]" -> <absent>; .K8sNetworkConfig.ServiceCIDRs: "[10.96.0.0/12]" -> <absent>
-    fields_test.go:425:   BOTH: REFUSED: cluster network config in v1alpha1 config (.machine.cluster.network) can't be used with KubeFlannelCNIConfig document, please remove it to avoid conflicts
+    fields_test.go:393:   SAME: no, old -> new: .K8sFlannelCNIConfig.BackendPort: "{value:4789 present:true}" -> "{value:0 present:false}"; .K8sNetworkConfig.DNSDomain: "cluster.local" -> <absent>; .K8sNetworkConfig.NodeCIDRMaskSizeIPv4: "24" -> <absent>; .K8sNetworkConfig.NodeCIDRMaskSizeIPv6: "64" -> <absent>; .K8sNetworkConfig.PodCIDRs: "[10.244.0.0/16]" -> <absent>; .K8sNetworkConfig.ServiceCIDRs: "[10.96.0.0/12]" -> <absent>
+    fields_test.go:433:   BOTH: REFUSED: cluster network config in v1alpha1 config (.machine.cluster.network) can't be used with KubeFlannelCNIConfig document, please remove it to avoid conflicts
     fields_test.go:354: FIELD aescbcEncryptionSecret
-    fields_test.go:381:   SAME: unknown, no shared accessor shows the old setting
-    fields_test.go:425:   BOTH: REFUSED: etcd encryption config is already set in v1alpha1 config
+    fields_test.go:389:   SAME: unknown, no shared accessor shows the old setting
+    fields_test.go:433:   BOTH: REFUSED: etcd encryption config is already set in v1alpha1 config
     fields_test.go:354: FIELD secretboxEncryptionSecret
-    fields_test.go:381:   SAME: unknown, no shared accessor shows the old setting
-    fields_test.go:425:   BOTH: REFUSED: etcd encryption config is already set in v1alpha1 config
+    fields_test.go:389:   SAME: unknown, no shared accessor shows the old setting
+    fields_test.go:433:   BOTH: REFUSED: etcd encryption config is already set in v1alpha1 config
     fields_test.go:354: FIELD cluster.ca
-    fields_test.go:383:   SAME: yes
-    fields_test.go:410:   BOTH: THE DOCUMENT ALONE IS INVALID: etcd encryption config is required for control plane machines running kube-apiserver
-    fields_test.go:410:   BOTH: THE DOCUMENT ALONE IS INVALID: cluster name and endpoint are required when Kubernetes is configured: either .cluster.clusterName/.cluster.controlPlane.endpoint or the KubeClusterConfig document
-    fields_test.go:425:   BOTH: REFUSED: kube-apiserver CA is already set in v1alpha1 config (.cluster.ca)
+    fields_test.go:370:   THE OLD FORM ALONE IS INVALID: cluster name and endpoint are required when Kubernetes is configured: either .cluster.clusterName/.cluster.controlPlane.endpoint or the KubeClusterConfig document
+    fields_test.go:370:   THE OLD FORM ALONE IS INVALID: etcd encryption config is required for control plane machines running kube-apiserver
+    fields_test.go:391:   SAME: yes
+    fields_test.go:418:   BOTH: THE DOCUMENT ALONE IS INVALID: cluster name and endpoint are required when Kubernetes is configured: either .cluster.clusterName/.cluster.controlPlane.endpoint or the KubeClusterConfig document
+    fields_test.go:418:   BOTH: THE DOCUMENT ALONE IS INVALID: etcd encryption config is required for control plane machines running kube-apiserver
+    fields_test.go:433:   BOTH: REFUSED: kube-apiserver CA is already set in v1alpha1 config (.cluster.ca)
     fields_test.go:354: FIELD cluster.acceptedCAs
-    fields_test.go:383:   SAME: yes
-    fields_test.go:410:   BOTH: THE DOCUMENT ALONE IS INVALID: etcd encryption config is required for control plane machines running kube-apiserver
-    fields_test.go:410:   BOTH: THE DOCUMENT ALONE IS INVALID: cluster name and endpoint are required when Kubernetes is configured: either .cluster.clusterName/.cluster.controlPlane.endpoint or the KubeClusterConfig document
-    fields_test.go:445:   BOTH: NO NEW ERROR BUT STILL INVALID (cluster name and endpoint are required when Kubernetes is configured: either .cluster.clusterName/.cluster.controlPlane.endpoint or the KubeClusterConfig document | etcd encryption config is required for control plane machines running kube-apiserver); warnings: []; differs from old alone: ; differs from new alone:
-    fields_test.go:410:   BOTH-OTHER: THE DOCUMENT ALONE IS INVALID: cluster name and endpoint are required when Kubernetes is configured: either .cluster.clusterName/.cluster.controlPlane.endpoint or the KubeClusterConfig document
-    fields_test.go:410:   BOTH-OTHER: THE DOCUMENT ALONE IS INVALID: etcd encryption config is required for control plane machines running kube-apiserver
-    fields_test.go:445:   BOTH-OTHER: NO NEW ERROR BUT STILL INVALID (cluster name and endpoint are required when Kubernetes is configured: either .cluster.clusterName/.cluster.controlPlane.endpoint or the KubeClusterConfig document | etcd encryption config is required for control plane machines running kube-apiserver); warnings: []; differs from old alone: .K8sAPIServerCAConfig.AcceptedCAs: present true -> present true, different; differs from new alone:
+    fields_test.go:370:   THE OLD FORM ALONE IS INVALID: cluster name and endpoint are required when Kubernetes is configured: either .cluster.clusterName/.cluster.controlPlane.endpoint or the KubeClusterConfig document
+    fields_test.go:370:   THE OLD FORM ALONE IS INVALID: etcd encryption config is required for control plane machines running kube-apiserver
+    fields_test.go:391:   SAME: yes
+    fields_test.go:418:   BOTH: THE DOCUMENT ALONE IS INVALID: cluster name and endpoint are required when Kubernetes is configured: either .cluster.clusterName/.cluster.controlPlane.endpoint or the KubeClusterConfig document
+    fields_test.go:418:   BOTH: THE DOCUMENT ALONE IS INVALID: etcd encryption config is required for control plane machines running kube-apiserver
+    fields_test.go:453:   BOTH: NO NEW ERROR BUT STILL INVALID (cluster name and endpoint are required when Kubernetes is configured: either .cluster.clusterName/.cluster.controlPlane.endpoint or the KubeClusterConfig document | etcd encryption config is required for control plane machines running kube-apiserver); warnings: []; differs from old alone: ; differs from new alone:
+    fields_test.go:418:   BOTH-OTHER: THE DOCUMENT ALONE IS INVALID: etcd encryption config is required for control plane machines running kube-apiserver
+    fields_test.go:418:   BOTH-OTHER: THE DOCUMENT ALONE IS INVALID: cluster name and endpoint are required when Kubernetes is configured: either .cluster.clusterName/.cluster.controlPlane.endpoint or the KubeClusterConfig document
+    fields_test.go:453:   BOTH-OTHER: NO NEW ERROR BUT STILL INVALID (cluster name and endpoint are required when Kubernetes is configured: either .cluster.clusterName/.cluster.controlPlane.endpoint or the KubeClusterConfig document | etcd encryption config is required for control plane machines running kube-apiserver); warnings: []; differs from old alone: .K8sAPIServerCAConfig.AcceptedCAs: present true -> present true, different; differs from new alone:
     fields_test.go:354: FIELD aggregatorCA
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: kube-apiserver aggregator CA is already set in v1alpha1 config (.cluster.aggregatorCA), please remove it and use the new KubeAggregatorCAConfig document instead
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: kube-apiserver aggregator CA is already set in v1alpha1 config (.cluster.aggregatorCA), please remove it and use the new KubeAggregatorCAConfig document instead
     fields_test.go:354: FIELD serviceAccount
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: cluster name is already set in the v1alpha1 config (.cluster.clusterName). Please remove it and use only the new KubeClusterConfig document to avoid conflicts | service account is already set in v1alpha1 config (.cluster.serviceAccount)
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: cluster name is already set in the v1alpha1 config (.cluster.clusterName). Please remove it and use only the new KubeClusterConfig document to avoid conflicts | service account is already set in v1alpha1 config (.cluster.serviceAccount)
     fields_test.go:354: FIELD apiServer
-    fields_test.go:385:   SAME: no, old -> new: .K8sAPIServerConfig.ExtraVolumes[0].HostPath: <absent> -> "/etc/ssl/certs"; .K8sAPIServerConfig.ExtraVolumes[0].MountPath: <absent> -> "/etc/ssl/certs"; .K8sAPIServerConfig.ExtraVolumes[0].Name: <absent> -> "ca-roots"; .K8sAPIServerConfig.ExtraVolumes[0].ReadOnly: <absent> -> "true"; .K8sAPIServerConfig.InjectDefaultAuthorizers: "true" -> "false"; .K8sAPIServerConfig.StartupProbesEnabled: "false" -> "true"; .K8sAPIServerConfig.UseAuthenticationConfig: "false" -> "true"
-    fields_test.go:425:   BOTH: REFUSED: kube-apiserver config is already set in v1alpha1 config (.cluster.apiServer)
+    fields_test.go:393:   SAME: no, old -> new: .K8sAPIServerConfig.ExtraVolumes[0].HostPath: <absent> -> "/etc/ssl/certs"; .K8sAPIServerConfig.ExtraVolumes[0].MountPath: <absent> -> "/etc/ssl/certs"; .K8sAPIServerConfig.ExtraVolumes[0].Name: <absent> -> "ca-roots"; .K8sAPIServerConfig.ExtraVolumes[0].ReadOnly: <absent> -> "true"; .K8sAPIServerConfig.InjectDefaultAuthorizers: "true" -> "false"; .K8sAPIServerConfig.StartupProbesEnabled: "false" -> "true"; .K8sAPIServerConfig.UseAuthenticationConfig: "false" -> "true"
+    fields_test.go:433:   BOTH: REFUSED: kube-apiserver config is already set in v1alpha1 config (.cluster.apiServer)
     fields_test.go:354: FIELD apiServer.admissionControl
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: admission control plugin config is already set in v1alpha1 config
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: admission control plugin config is already set in v1alpha1 config
     fields_test.go:354: FIELD apiServer.auditPolicy
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: audit policy config is already set in v1alpha1 config
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: audit policy config is already set in v1alpha1 config
     fields_test.go:354: FIELD apiServer.authorizationConfig
-    fields_test.go:383:   SAME: yes
-    fields_test.go:445:   BOTH: ACCEPTED; warnings: []; differs from old alone: ; differs from new alone:
-    fields_test.go:445:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .K8sAuthorizerConfigs[0].Name: "rbac" -> "node"; .K8sAuthorizerConfigs[0].Type: "RBAC" -> "Node"; differs from new alone:
+    fields_test.go:391:   SAME: yes
+    fields_test.go:453:   BOTH: ACCEPTED; warnings: []; differs from old alone: ; differs from new alone:
+    fields_test.go:453:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .K8sAuthorizerConfigs[0].Name: "rbac" -> "node"; .K8sAuthorizerConfigs[0].Type: "RBAC" -> "Node"; differs from new alone:
     fields_test.go:354: FIELD controllerManager
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: kube-controller-manager config is already set in v1alpha1 config (.cluster.controllerManager)
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: kube-controller-manager config is already set in v1alpha1 config (.cluster.controllerManager)
     fields_test.go:354: FIELD proxy
-    fields_test.go:385:   SAME: no, old -> new: .K8sProxyConfig.UseConfigFile: "false" -> "true"
-    fields_test.go:425:   BOTH: REFUSED: cluster proxy config in v1alpha1 config (.machine.cluster.proxy) can't be used with KubeProxyConfig document, please remove it to avoid conflicts
+    fields_test.go:393:   SAME: no, old -> new: .K8sProxyConfig.UseConfigFile: "false" -> "true"
+    fields_test.go:433:   BOTH: REFUSED: cluster proxy config in v1alpha1 config (.machine.cluster.proxy) can't be used with KubeProxyConfig document, please remove it to avoid conflicts
     fields_test.go:354: FIELD scheduler
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: kube-scheduler config is already set in v1alpha1 config (.cluster.scheduler)
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: kube-scheduler config is already set in v1alpha1 config (.cluster.scheduler)
     fields_test.go:354: FIELD coreDNS
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: CoreDNS config is already set in v1alpha1 config (.cluster.coreDNS)
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: CoreDNS config is already set in v1alpha1 config (.cluster.coreDNS)
     fields_test.go:354: FIELD extraManifests+headers
-    fields_test.go:385:   SAME: no, old -> new: .K8sExternalManifestConfigs[0].Name: "https://m.test/a.yaml" -> "a"
-    fields_test.go:445:   BOTH: ACCEPTED; warnings: []; differs from old alone: .K8sExternalManifestConfigs[0].Name: "a" -> "https://m.test/a.yaml"; .K8sExternalManifestConfigs[1].Headers[H]: "v" -> <absent>; .K8sExternalManifestConfigs[1].Name: "https://m.test/a.yaml" -> <absent>; .K8sExternalManifestConfigs[1].URL: "https://m.test/a.yaml" -> <absent>; differs from new alone: .K8sExternalManifestConfigs[1].Headers[H]: "v" -> <absent>; .K8sExternalManifestConfigs[1].Name: "https://m.test/a.yaml" -> <absent>; .K8sExternalManifestConfigs[1].URL: "https://m.test/a.yaml" -> <absent>
-    fields_test.go:445:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .K8sExternalManifestConfigs[0].Headers[H]: <absent> -> "v"; .K8sExternalManifestConfigs[0].Name: "b" -> "https://m.test/a.yaml"; .K8sExternalManifestConfigs[0].URL: "https://m.test/b.yaml" -> "https://m.test/a.yaml"; .K8sExternalManifestConfigs[1].Headers[H]: "v" -> <absent>; .K8sExternalManifestConfigs[1].Name: "https://m.test/a.yaml" -> <absent>; .K8sExternalManifestConfigs[1].URL: "https://m.test/a.yaml" -> <absent>; differs from new alone: .K8sExternalManifestConfigs[1].Headers[H]: "v" -> <absent>; .K8sExternalManifestConfigs[1].Name: "https://m.test/a.yaml" -> <absent>; .K8sExternalManifestConfigs[1].URL: "https://m.test/a.yaml" -> <absent>
+    fields_test.go:393:   SAME: no, old -> new: .K8sExternalManifestConfigs[0].Name: "https://m.test/a.yaml" -> "a"
+    fields_test.go:453:   BOTH: ACCEPTED; warnings: []; differs from old alone: .K8sExternalManifestConfigs[0].Name: "a" -> "https://m.test/a.yaml"; .K8sExternalManifestConfigs[1].Headers[H]: "v" -> <absent>; .K8sExternalManifestConfigs[1].Name: "https://m.test/a.yaml" -> <absent>; .K8sExternalManifestConfigs[1].URL: "https://m.test/a.yaml" -> <absent>; differs from new alone: .K8sExternalManifestConfigs[1].Headers[H]: "v" -> <absent>; .K8sExternalManifestConfigs[1].Name: "https://m.test/a.yaml" -> <absent>; .K8sExternalManifestConfigs[1].URL: "https://m.test/a.yaml" -> <absent>
+    fields_test.go:453:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .K8sExternalManifestConfigs[0].Headers[H]: <absent> -> "v"; .K8sExternalManifestConfigs[0].Name: "b" -> "https://m.test/a.yaml"; .K8sExternalManifestConfigs[0].URL: "https://m.test/b.yaml" -> "https://m.test/a.yaml"; .K8sExternalManifestConfigs[1].Headers[H]: "v" -> <absent>; .K8sExternalManifestConfigs[1].Name: "https://m.test/a.yaml" -> <absent>; .K8sExternalManifestConfigs[1].URL: "https://m.test/a.yaml" -> <absent>; differs from new alone: .K8sExternalManifestConfigs[1].Headers[H]: "v" -> <absent>; .K8sExternalManifestConfigs[1].Name: "https://m.test/a.yaml" -> <absent>; .K8sExternalManifestConfigs[1].URL: "https://m.test/a.yaml" -> <absent>
     fields_test.go:354: FIELD inlineManifests
-    fields_test.go:383:   SAME: yes
-    fields_test.go:445:   BOTH: ACCEPTED; warnings: []; differs from old alone: .K8sInlineManifestConfigs[1].Contents: "x" -> <absent>; .K8sInlineManifestConfigs[1].Name: "a" -> <absent>; differs from new alone: .K8sInlineManifestConfigs[1].Contents: "x" -> <absent>; .K8sInlineManifestConfigs[1].Name: "a" -> <absent>
-    fields_test.go:445:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .K8sInlineManifestConfigs[0].Contents: "y" -> "x"; .K8sInlineManifestConfigs[0].Name: "b" -> "a"; .K8sInlineManifestConfigs[1].Contents: "x" -> <absent>; .K8sInlineManifestConfigs[1].Name: "a" -> <absent>; differs from new alone: .K8sInlineManifestConfigs[1].Contents: "x" -> <absent>; .K8sInlineManifestConfigs[1].Name: "a" -> <absent>
+    fields_test.go:391:   SAME: yes
+    fields_test.go:453:   BOTH: ACCEPTED; warnings: []; differs from old alone: .K8sInlineManifestConfigs[1].Contents: "x" -> <absent>; .K8sInlineManifestConfigs[1].Name: "a" -> <absent>; differs from new alone: .K8sInlineManifestConfigs[1].Contents: "x" -> <absent>; .K8sInlineManifestConfigs[1].Name: "a" -> <absent>
+    fields_test.go:453:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .K8sInlineManifestConfigs[0].Contents: "y" -> "x"; .K8sInlineManifestConfigs[0].Name: "b" -> "a"; .K8sInlineManifestConfigs[1].Contents: "x" -> <absent>; .K8sInlineManifestConfigs[1].Name: "a" -> <absent>; differs from new alone: .K8sInlineManifestConfigs[1].Contents: "x" -> <absent>; .K8sInlineManifestConfigs[1].Name: "a" -> <absent>
     fields_test.go:354: FIELD complete.nodeLabels+default label and taint
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: .machine.nodeLabels is already set in v1alpha1 config
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: .machine.nodeLabels is already set in v1alpha1 config
     fields_test.go:354: FIELD complete.kubelet
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: kubelet config is already set in v1alpha1 config (.machine.kubelet)
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: kubelet config is already set in v1alpha1 config (.machine.kubelet)
     fields_test.go:354: FIELD complete.network+flannel
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: cluster network config in v1alpha1 config (.machine.cluster.network) can't be used with KubeFlannelCNIConfig document, please remove it to avoid conflicts | cluster network config is already set in the v1alpha1 config (.machine.cluster.network). Please remove it and use only the new KubeNetworkConfig document to avoid conflicts
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: cluster network config in v1alpha1 config (.machine.cluster.network) can't be used with KubeFlannelCNIConfig document, please remove it to avoid conflicts | cluster network config is already set in the v1alpha1 config (.machine.cluster.network). Please remove it and use only the new KubeNetworkConfig document to avoid conflicts
     fields_test.go:354: FIELD persist
-    fields_test.go:367:   no new document; accessor shows the old setting: false
---- PASS: TestOldFields (0.20s)
+    fields_test.go:375:   no new document; accessor shows the old setting: false
+--- PASS: TestOldFields (0.21s)
 PASS
-ok      github.com/ginsys/bronzeward/internal/oldfields 0.205s
+ok      github.com/ginsys/bronzeward/internal/oldfields 0.222s
 === RUN   TestOldFieldPairs
     oldfields_test.go:115: machinery v1.15.0, cluster contract v1.14
     oldfields_test.go:149: old-form base (gen for v1.13) | control: old time alone | accepted, node reads: time servers=[old.example.com]
@@ -435,283 +450,298 @@ ok      github.com/ginsys/bronzeward/internal/oldfields 0.205s
     oldfields_test.go:214: fragment load | one fragment holding both time forms | version line true | error: <nil>
     oldfields_test.go:214: fragment load | one fragment holding both sysctl forms | version line false | error: <nil>
     oldfields_test.go:214: fragment load | one fragment holding both sysctl forms | version line true | error: <nil>
---- PASS: TestOldFieldPairs (8.85s)
+--- PASS: TestOldFieldPairs (6.13s)
 PASS
-ok      github.com/ginsys/bronzeward/internal/compile   8.865s
+ok      github.com/ginsys/bronzeward/internal/compile   6.145s
 === RUN   TestOldFields
     fields_test.go:321: CONTROL accessor lines on a bare configuration: 69
     fields_test.go:354: FIELD hostname
-    fields_test.go:385:   SAME: no, old -> new: .NetworkHostnameConfig.AutoHostname: "talos-addr" -> "off"
-    fields_test.go:425:   BOTH: REFUSED: static hostname is already set in v1alpha1 config
-    fields_test.go:425:   BOTH-OTHER: REFUSED: static hostname is already set in v1alpha1 config
+    fields_test.go:393:   SAME: no, old -> new: .NetworkHostnameConfig.AutoHostname: "talos-addr" -> "off"
+    fields_test.go:433:   BOTH: REFUSED: static hostname is already set in v1alpha1 config
+    fields_test.go:433:   BOTH-OTHER: REFUSED: static hostname is already set in v1alpha1 config
     fields_test.go:354: FIELD stableHostname
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: stable hostname is already set in v1alpha1 config
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: stable hostname is already set in v1alpha1 config
     fields_test.go:354: FIELD nameservers
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: .machine.network.nameservers is already set in v1alpha1 config
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: .machine.network.nameservers is already set in v1alpha1 config
     fields_test.go:354: FIELD searchDomains
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: .machine.network.searchDomains is already set in v1alpha1 config
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: .machine.network.searchDomains is already set in v1alpha1 config
     fields_test.go:354: FIELD disableSearchDomain
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: .machine.network.disableSearchDomain is already set in v1alpha1 config
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: .machine.network.disableSearchDomain is already set in v1alpha1 config
     fields_test.go:354: FIELD hostDNS
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: .machine.features.hostDNS is already set in v1alpha1 config
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: .machine.features.hostDNS is already set in v1alpha1 config
     fields_test.go:354: FIELD extraHostEntries
-    fields_test.go:383:   SAME: yes
-    fields_test.go:445:   BOTH: ACCEPTED; warnings: []; differs from old alone: .NetworkStaticHostConfig[1].Aliases: "[a.test]" -> <absent>; .NetworkStaticHostConfig[1].IP: "192.0.2.9" -> <absent>; differs from new alone: .NetworkStaticHostConfig[1].Aliases: "[a.test]" -> <absent>; .NetworkStaticHostConfig[1].IP: "192.0.2.9" -> <absent>
-    fields_test.go:445:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .NetworkStaticHostConfig[1].Aliases: "[b.test]" -> <absent>; .NetworkStaticHostConfig[1].IP: "192.0.2.10" -> <absent>; differs from new alone: .NetworkStaticHostConfig[0].Aliases: "[a.test]" -> "[b.test]"; .NetworkStaticHostConfig[0].IP: "192.0.2.9" -> "192.0.2.10"; .NetworkStaticHostConfig[1].Aliases: "[b.test]" -> <absent>; .NetworkStaticHostConfig[1].IP: "192.0.2.10" -> <absent>
+    fields_test.go:391:   SAME: yes
+    fields_test.go:453:   BOTH: ACCEPTED; warnings: []; differs from old alone: .NetworkStaticHostConfig[1].Aliases: "[a.test]" -> <absent>; .NetworkStaticHostConfig[1].IP: "192.0.2.9" -> <absent>; differs from new alone: .NetworkStaticHostConfig[1].Aliases: "[a.test]" -> <absent>; .NetworkStaticHostConfig[1].IP: "192.0.2.9" -> <absent>
+    fields_test.go:453:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .NetworkStaticHostConfig[1].Aliases: "[b.test]" -> <absent>; .NetworkStaticHostConfig[1].IP: "192.0.2.10" -> <absent>; differs from new alone: .NetworkStaticHostConfig[0].Aliases: "[a.test]" -> "[b.test]"; .NetworkStaticHostConfig[0].IP: "192.0.2.9" -> "192.0.2.10"; .NetworkStaticHostConfig[1].Aliases: "[b.test]" -> <absent>; .NetworkStaticHostConfig[1].IP: "192.0.2.10" -> <absent>
     fields_test.go:354: FIELD kubespan
-    fields_test.go:383:   SAME: yes
-    fields_test.go:410:   BOTH: THE DOCUMENT ALONE IS INVALID: KubeSpan requires cluster discovery to be enabled
-    fields_test.go:425:   BOTH: REFUSED: kubespan is already configured in v1alpha1 machine.network.kubespan
+    fields_test.go:370:   THE OLD FORM ALONE IS INVALID: KubeSpan requires cluster discovery to be enabled
+    fields_test.go:391:   SAME: yes
+    fields_test.go:418:   BOTH: THE DOCUMENT ALONE IS INVALID: KubeSpan requires cluster discovery to be enabled
+    fields_test.go:433:   BOTH: REFUSED: kubespan is already configured in v1alpha1 machine.network.kubespan
     fields_test.go:354: FIELD interfaces
-    fields_test.go:381:   SAME: unknown, no shared accessor shows the old setting
-    fields_test.go:445:   BOTH: ACCEPTED; warnings: []; differs from old alone: .NetworkCommonLinkConfigs[0].Addresses[0].Address: "192.0.2.2/24" -> <absent>; .NetworkCommonLinkConfigs[0].Addresses[0].RoutePriority: "{value:0 present:false}" -> <absent>; .NetworkCommonLinkConfigs[0].Addresses[0].Scope: "global" -> <absent>; .NetworkCommonLinkConfigs[0].MTU: "{value:1400 present:true}" -> <absent>; .NetworkCommonLinkConfigs[0].Multicast: "{value:false present:false}" -> <absent>; .NetworkCommonLinkConfigs[0].Name: "eth0" -> <absent>; .NetworkCommonLinkConfigs[0].Up: "{value:false present:false}" -> <absent>; .RunDefaultDHCPOperators: "false" -> "true"; differs from new alone:
-    fields_test.go:445:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .NetworkCommonLinkConfigs[0].MTU: "{value:1300 present:true}" -> <absent>; .NetworkCommonLinkConfigs[0].Multicast: "{value:false present:false}" -> <absent>; .NetworkCommonLinkConfigs[0].Name: "eth0" -> <absent>; .NetworkCommonLinkConfigs[0].Up: "{value:false present:false}" -> <absent>; .RunDefaultDHCPOperators: "false" -> "true"; differs from new alone:
+    fields_test.go:389:   SAME: unknown, no shared accessor shows the old setting
+    fields_test.go:453:   BOTH: ACCEPTED; warnings: []; differs from old alone: .NetworkCommonLinkConfigs[0].Addresses[0].Address: "192.0.2.2/24" -> <absent>; .NetworkCommonLinkConfigs[0].Addresses[0].RoutePriority: "{value:0 present:false}" -> <absent>; .NetworkCommonLinkConfigs[0].Addresses[0].Scope: "global" -> <absent>; .NetworkCommonLinkConfigs[0].MTU: "{value:1400 present:true}" -> <absent>; .NetworkCommonLinkConfigs[0].Multicast: "{value:false present:false}" -> <absent>; .NetworkCommonLinkConfigs[0].Name: "eth0" -> <absent>; .NetworkCommonLinkConfigs[0].Up: "{value:false present:false}" -> <absent>; .RunDefaultDHCPOperators: "false" -> "true"; differs from new alone:
+    fields_test.go:453:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .NetworkCommonLinkConfigs[0].MTU: "{value:1300 present:true}" -> <absent>; .NetworkCommonLinkConfigs[0].Multicast: "{value:false present:false}" -> <absent>; .NetworkCommonLinkConfigs[0].Name: "eth0" -> <absent>; .NetworkCommonLinkConfigs[0].Up: "{value:false present:false}" -> <absent>; .RunDefaultDHCPOperators: "false" -> "true"; differs from new alone:
     fields_test.go:354: FIELD time.servers
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: time servers cannot be specified in both v1alpha1 and new-style configuration
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: time servers cannot be specified in both v1alpha1 and new-style configuration
     fields_test.go:354: FIELD time.disabled
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: time sync cannot be disabled in both v1alpha1 and new-style configuration
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: time sync cannot be disabled in both v1alpha1 and new-style configuration
     fields_test.go:354: FIELD time.bootTimeout
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: boot timeout cannot be specified in both v1alpha1 and new-style configuration
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: boot timeout cannot be specified in both v1alpha1 and new-style configuration
     fields_test.go:354: FIELD sysctls
-    fields_test.go:383:   SAME: yes
-    fields_test.go:445:   BOTH: ACCEPTED; warnings: []; differs from old alone: ; differs from new alone:
-    fields_test.go:445:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .SysctlConfig[net.ipv4.ip_forward]: "0" -> "1"; .SysctlConfig[vm.nr_hugepages]: "8" -> <absent>; differs from new alone:
+    fields_test.go:391:   SAME: yes
+    fields_test.go:453:   BOTH: ACCEPTED; warnings: []; differs from old alone: ; differs from new alone:
+    fields_test.go:453:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .SysctlConfig[net.ipv4.ip_forward]: "0" -> "1"; .SysctlConfig[vm.nr_hugepages]: "8" -> <absent>; differs from new alone:
     fields_test.go:354: FIELD sysfs
-    fields_test.go:383:   SAME: yes
-    fields_test.go:445:   BOTH: ACCEPTED; warnings: []; differs from old alone: ; differs from new alone:
-    fields_test.go:445:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .SysfsConfig[block.sda.queue.rotational]: "0" -> <absent>; .SysfsConfig[kernel.mm.transparent_hugepage.enabled]: "always" -> "never"; differs from new alone:
+    fields_test.go:391:   SAME: yes
+    fields_test.go:453:   BOTH: ACCEPTED; warnings: []; differs from old alone: ; differs from new alone:
+    fields_test.go:453:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .SysfsConfig[block.sda.queue.rotational]: "0" -> <absent>; .SysfsConfig[kernel.mm.transparent_hugepage.enabled]: "always" -> "never"; differs from new alone:
     fields_test.go:354: FIELD kernel.modules
-    fields_test.go:383:   SAME: yes
-    fields_test.go:445:   BOTH: ACCEPTED; warnings: []; differs from old alone: .KernelModuleConfigs[1].Name: "br_netfilter" -> <absent>; .KernelModuleConfigs[1].Parameters: "[a=1]" -> <absent>; differs from new alone: .KernelModuleConfigs[1].Name: "br_netfilter" -> <absent>; .KernelModuleConfigs[1].Parameters: "[a=1]" -> <absent>
-    fields_test.go:445:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .KernelModuleConfigs[1].Name: "br_netfilter" -> <absent>; .KernelModuleConfigs[1].Parameters: "[a=2]" -> <absent>; differs from new alone: .KernelModuleConfigs[0].Parameters: "[a=1]" -> "[a=2]"; .KernelModuleConfigs[1].Name: "br_netfilter" -> <absent>; .KernelModuleConfigs[1].Parameters: "[a=2]" -> <absent>
+    fields_test.go:391:   SAME: yes
+    fields_test.go:453:   BOTH: ACCEPTED; warnings: []; differs from old alone: .KernelModuleConfigs[1].Name: "br_netfilter" -> <absent>; .KernelModuleConfigs[1].Parameters: "[a=1]" -> <absent>; differs from new alone: .KernelModuleConfigs[1].Name: "br_netfilter" -> <absent>; .KernelModuleConfigs[1].Parameters: "[a=1]" -> <absent>
+    fields_test.go:453:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .KernelModuleConfigs[1].Name: "br_netfilter" -> <absent>; .KernelModuleConfigs[1].Parameters: "[a=2]" -> <absent>; differs from new alone: .KernelModuleConfigs[0].Parameters: "[a=1]" -> "[a=2]"; .KernelModuleConfigs[1].Name: "br_netfilter" -> <absent>; .KernelModuleConfigs[1].Parameters: "[a=2]" -> <absent>
     fields_test.go:354: FIELD udev.rules
-    fields_test.go:383:   SAME: yes
-    fields_test.go:445:   BOTH: ACCEPTED; warnings: []; differs from old alone: ; differs from new alone:
-    fields_test.go:445:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .UdevRulesConfig.Rules: "[SUBSYSTEM==\"usb\", MODE=\"0600\"]" -> "[SUBSYSTEM==\"drm\", MODE=\"0660\"]"; differs from new alone:
+    fields_test.go:391:   SAME: yes
+    fields_test.go:453:   BOTH: ACCEPTED; warnings: []; differs from old alone: ; differs from new alone:
+    fields_test.go:453:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .UdevRulesConfig.Rules: "[SUBSYSTEM==\"usb\", MODE=\"0600\"]" -> "[SUBSYSTEM==\"drm\", MODE=\"0660\"]"; differs from new alone:
     fields_test.go:354: FIELD env
-    fields_test.go:381:   SAME: unknown, no shared accessor shows the old setting
-    fields_test.go:445:   BOTH: ACCEPTED; warnings: []; differs from old alone: .Environment.Variables[A]: "1" -> <absent>; differs from new alone:
-    fields_test.go:445:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .Environment.Variables[A]: "2" -> <absent>; .Environment.Variables[B]: "3" -> <absent>; differs from new alone:
+    fields_test.go:389:   SAME: unknown, no shared accessor shows the old setting
+    fields_test.go:453:   BOTH: ACCEPTED; warnings: []; differs from old alone: .Environment.Variables[A]: "1" -> <absent>; differs from new alone:
+    fields_test.go:453:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .Environment.Variables[A]: "2" -> <absent>; .Environment.Variables[B]: "3" -> <absent>; differs from new alone:
     fields_test.go:354: FIELD files
-    fields_test.go:381:   SAME: unknown, no shared accessor shows the old setting
-    fields_test.go:445:   BOTH: ACCEPTED; warnings: [".machine.files is deprecated; use dedicated configuration documents instead"]; differs from old alone: .EtcFileConfigs[0].Content: "x" -> <absent>; .EtcFileConfigs[0].Mode: "-rw-r--r--" -> <absent>; .EtcFileConfigs[0].Name: "example" -> <absent>; differs from new alone:
-    fields_test.go:445:   BOTH-OTHER: ACCEPTED; warnings: [".machine.files is deprecated; use dedicated configuration documents instead"]; differs from old alone: .EtcFileConfigs[0].Content: "y" -> <absent>; .EtcFileConfigs[0].Mode: "-rw-------" -> <absent>; .EtcFileConfigs[0].Name: "example" -> <absent>; differs from new alone:
+    fields_test.go:389:   SAME: unknown, no shared accessor shows the old setting
+    fields_test.go:453:   BOTH: ACCEPTED; warnings: [".machine.files is deprecated; use dedicated configuration documents instead"]; differs from old alone: .EtcFileConfigs[0].Content: "x" -> <absent>; .EtcFileConfigs[0].Mode: "-rw-r--r--" -> <absent>; .EtcFileConfigs[0].Name: "example" -> <absent>; differs from new alone:
+    fields_test.go:453:   BOTH-OTHER: ACCEPTED; warnings: [".machine.files is deprecated; use dedicated configuration documents instead"]; differs from old alone: .EtcFileConfigs[0].Content: "y" -> <absent>; .EtcFileConfigs[0].Mode: "-rw-------" -> <absent>; .EtcFileConfigs[0].Name: "example" -> <absent>; differs from new alone:
     fields_test.go:354: FIELD files.cri
-    fields_test.go:385:   SAME: no, old -> new: .CRICustomizationConfigs[0].Name: "customization" -> "moved"
-    fields_test.go:445:   BOTH: ACCEPTED; warnings: [".machine.files is deprecated; use dedicated configuration documents instead"]; differs from old alone: .CRICustomizationConfigs[1].Content: "x" -> <absent>; .CRICustomizationConfigs[1].Name: "moved" -> <absent>; differs from new alone: .CRICustomizationConfigs[0].Name: "customization" -> "moved"; .CRICustomizationConfigs[1].Content: "x" -> <absent>; .CRICustomizationConfigs[1].Name: "moved" -> <absent>
-    fields_test.go:445:   BOTH-OTHER: ACCEPTED; warnings: [".machine.files is deprecated; use dedicated configuration documents instead"]; differs from old alone: .CRICustomizationConfigs[1].Content: "y" -> <absent>; .CRICustomizationConfigs[1].Name: "second" -> <absent>; differs from new alone: .CRICustomizationConfigs[0].Content: "x" -> "y"; .CRICustomizationConfigs[0].Name: "customization" -> "second"; .CRICustomizationConfigs[1].Content: "y" -> <absent>; .CRICustomizationConfigs[1].Name: "second" -> <absent>
+    fields_test.go:393:   SAME: no, old -> new: .CRICustomizationConfigs[0].Name: "customization" -> "moved"
+    fields_test.go:453:   BOTH: ACCEPTED; warnings: [".machine.files is deprecated; use dedicated configuration documents instead"]; differs from old alone: .CRICustomizationConfigs[1].Content: "x" -> <absent>; .CRICustomizationConfigs[1].Name: "moved" -> <absent>; differs from new alone: .CRICustomizationConfigs[0].Name: "customization" -> "moved"; .CRICustomizationConfigs[1].Content: "x" -> <absent>; .CRICustomizationConfigs[1].Name: "moved" -> <absent>
+    fields_test.go:453:   BOTH-OTHER: ACCEPTED; warnings: [".machine.files is deprecated; use dedicated configuration documents instead"]; differs from old alone: .CRICustomizationConfigs[1].Content: "y" -> <absent>; .CRICustomizationConfigs[1].Name: "second" -> <absent>; differs from new alone: .CRICustomizationConfigs[0].Content: "x" -> "y"; .CRICustomizationConfigs[0].Name: "customization" -> "second"; .CRICustomizationConfigs[1].Content: "y" -> <absent>; .CRICustomizationConfigs[1].Name: "second" -> <absent>
     fields_test.go:354: FIELD disks
-    fields_test.go:381:   SAME: unknown, no shared accessor shows the old setting
-    fields_test.go:445:   BOTH: ACCEPTED; warnings: []; differs from old alone: .UserVolumeConfigs[0].Filesystem.ProjectQuotaSupport: "false" -> <absent>; .UserVolumeConfigs[0].Filesystem.Type: "xfs" -> <absent>; .UserVolumeConfigs[0].Mount.DisableAccessTime: "false" -> <absent>; .UserVolumeConfigs[0].Mount.Group: "0" -> <absent>; .UserVolumeConfigs[0].Mount.Mode: "-rwxr-xr-x" -> <absent>; .UserVolumeConfigs[0].Mount.Owner: "0" -> <absent>; .UserVolumeConfigs[0].Mount.Secure: "true" -> <absent>; .UserVolumeConfigs[0].Name: "data" -> <absent>; .UserVolumeConfigs[0].Provisioning.DiskSelector: "{value:{ast:nil expression:disk.dev_path == '/dev/sdb'} pres..." -> <absent>; .UserVolumeConfigs[0].Provisioning.Grow: "{value:false present:false}" -> <absent>; .UserVolumeConfigs[0].Provisioning.MaxSize: "{value:0 present:false}" -> <absent>; .UserVolumeConfigs[0].Provisioning.MaxSizeNegative: "false" -> <absent>; .UserVolumeConfigs[0].Provisioning.MinSize: "{value:0 present:false}" -> <absent>; .UserVolumeConfigs[0].Provisioning.RelativeMaxSize: "{value:0 present:false}" -> <absent>; .UserVolumeConfigs[0].Type: "{value:1 present:true}" -> <absent>; differs from new alone:
+    fields_test.go:389:   SAME: unknown, no shared accessor shows the old setting
+    fields_test.go:453:   BOTH: ACCEPTED; warnings: []; differs from old alone: .UserVolumeConfigs[0].Filesystem.ProjectQuotaSupport: "false" -> <absent>; .UserVolumeConfigs[0].Filesystem.Type: "xfs" -> <absent>; .UserVolumeConfigs[0].Mount.DisableAccessTime: "false" -> <absent>; .UserVolumeConfigs[0].Mount.Group: "0" -> <absent>; .UserVolumeConfigs[0].Mount.Mode: "-rwxr-xr-x" -> <absent>; .UserVolumeConfigs[0].Mount.Owner: "0" -> <absent>; .UserVolumeConfigs[0].Mount.Secure: "true" -> <absent>; .UserVolumeConfigs[0].Name: "data" -> <absent>; .UserVolumeConfigs[0].Provisioning.DiskSelector: "{value:{ast:nil expression:disk.dev_path == '/dev/sdb'} pres..." -> <absent>; .UserVolumeConfigs[0].Provisioning.Grow: "{value:false present:false}" -> <absent>; .UserVolumeConfigs[0].Provisioning.MaxSize: "{value:0 present:false}" -> <absent>; .UserVolumeConfigs[0].Provisioning.MaxSizeNegative: "false" -> <absent>; .UserVolumeConfigs[0].Provisioning.MinSize: "{value:0 present:false}" -> <absent>; .UserVolumeConfigs[0].Provisioning.RelativeMaxSize: "{value:0 present:false}" -> <absent>; .UserVolumeConfigs[0].Type: "{value:1 present:true}" -> <absent>; differs from new alone:
     fields_test.go:354: FIELD install
-    fields_test.go:381:   SAME: unknown, no shared accessor shows the old setting
-    fields_test.go:425:   BOTH: REFUSED: UnattendedInstallConfig config is incompatible with v1alpha1 config (.machine.install)
+    fields_test.go:389:   SAME: unknown, no shared accessor shows the old setting
+    fields_test.go:433:   BOTH: REFUSED: UnattendedInstallConfig config is incompatible with v1alpha1 config (.machine.install)
     fields_test.go:354: FIELD install.extraKernelArgs
-    fields_test.go:367:   no new document; accessor shows the old setting: false
+    fields_test.go:375:   no new document; accessor shows the old setting: false
     fields_test.go:354: FIELD install.extensions
-    fields_test.go:367:   no new document; accessor shows the old setting: false
+    fields_test.go:375:   no new document; accessor shows the old setting: false
     fields_test.go:354: FIELD install.bootloader
-    fields_test.go:367:   no new document; accessor shows the old setting: false
+    fields_test.go:375:   no new document; accessor shows the old setting: false
     fields_test.go:354: FIELD registries.mirrors
-    fields_test.go:383:   SAME: yes
-    fields_test.go:445:   BOTH: ACCEPTED; warnings: []; differs from old alone: ; differs from new alone:
-    fields_test.go:445:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .RegistryMirrorConfigs[docker.io].Endpoints[0].Endpoint: "https://n.test" -> "https://m.test"; differs from new alone:
+    fields_test.go:391:   SAME: yes
+    fields_test.go:453:   BOTH: ACCEPTED; warnings: []; differs from old alone: ; differs from new alone:
+    fields_test.go:453:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .RegistryMirrorConfigs[docker.io].Endpoints[0].Endpoint: "https://n.test" -> "https://m.test"; differs from new alone:
     fields_test.go:354: FIELD registries.auth
-    fields_test.go:383:   SAME: yes
-    fields_test.go:445:   BOTH: ACCEPTED; warnings: []; differs from old alone: ; differs from new alone:
-    fields_test.go:445:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .RegistryAuthConfigs[r.test].Password: "synthetic-other" -> "synthetic-password"; .RegistryAuthConfigs[r.test].Username: "w" -> "u"; differs from new alone:
+    fields_test.go:391:   SAME: yes
+    fields_test.go:453:   BOTH: ACCEPTED; warnings: []; differs from old alone: ; differs from new alone:
+    fields_test.go:453:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .RegistryAuthConfigs[r.test].Password: "synthetic-other" -> "synthetic-password"; .RegistryAuthConfigs[r.test].Username: "w" -> "u"; differs from new alone:
     fields_test.go:354: FIELD registries.tls
-    fields_test.go:383:   SAME: yes
-    fields_test.go:445:   BOTH: ACCEPTED; warnings: []; differs from old alone: ; differs from new alone:
-    fields_test.go:445:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .RegistryTLSConfigs[r.test].InsecureSkipVerify: "false" -> "true"; differs from new alone:
+    fields_test.go:391:   SAME: yes
+    fields_test.go:453:   BOTH: ACCEPTED; warnings: []; differs from old alone: ; differs from new alone:
+    fields_test.go:453:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .RegistryTLSConfigs[r.test].InsecureSkipVerify: "false" -> "true"; differs from new alone:
     fields_test.go:354: FIELD systemDiskEncryption
-    fields_test.go:381:   SAME: unknown, no shared accessor shows the old setting
-    fields_test.go:425:   BOTH: REFUSED: system disk encryption for "STATE" is configured in both v1alpha1.Config and VolumeConfig
+    fields_test.go:389:   SAME: unknown, no shared accessor shows the old setting
+    fields_test.go:433:   BOTH: REFUSED: system disk encryption for "STATE" is configured in both v1alpha1.Config and VolumeConfig
     fields_test.go:354: FIELD imageCache
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: image cache config is already set in v1alpha1 config
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: image cache config is already set in v1alpha1 config
     fields_test.go:354: FIELD seccompProfiles
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: seccomp profile "one.json" is already declared in .machine.seccompProfiles
-    fields_test.go:445:   BOTH-OTHER: ACCEPTED; warnings: [".machine.seccompProfiles is deprecated; use SeccompProfileConfig documents instead"]; differs from old alone: .SeccompProfiles[1].Name: "two.json" -> <absent>; .SeccompProfiles[1].Value[defaultAction]: "SCMP_ACT_LOG" -> <absent>; differs from new alone: .SeccompProfiles[0].Name: "one.json" -> "two.json"; .SeccompProfiles[1].Name: "two.json" -> <absent>; .SeccompProfiles[1].Value[defaultAction]: "SCMP_ACT_LOG" -> <absent>
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: seccomp profile "one.json" is already declared in .machine.seccompProfiles
+    fields_test.go:453:   BOTH-OTHER: ACCEPTED; warnings: [".machine.seccompProfiles is deprecated; use SeccompProfileConfig documents instead"]; differs from old alone: .SeccompProfiles[1].Name: "two.json" -> <absent>; .SeccompProfiles[1].Value[defaultAction]: "SCMP_ACT_LOG" -> <absent>; differs from new alone: .SeccompProfiles[0].Name: "one.json" -> "two.json"; .SeccompProfiles[1].Name: "two.json" -> <absent>; .SeccompProfiles[1].Value[defaultAction]: "SCMP_ACT_LOG" -> <absent>
     fields_test.go:354: FIELD baseRuntimeSpecOverrides
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: base runtime spec overrides are already set in v1alpha1 config
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: base runtime spec overrides are already set in v1alpha1 config
     fields_test.go:354: FIELD features.kubePrism
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: KubePrism config in v1alpha1 config (.machine.features.kubePrism) can't be used with KubePrismConfig document, please remove it to avoid conflicts
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: KubePrism config in v1alpha1 config (.machine.features.kubePrism) can't be used with KubePrismConfig document, please remove it to avoid conflicts
     fields_test.go:354: FIELD features.kubernetesTalosAPIAccess
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: .machine.features.kubernetesTalosAPIAccess is already set in v1alpha1 config
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: .machine.features.kubernetesTalosAPIAccess is already set in v1alpha1 config
     fields_test.go:354: FIELD nodeLabels
-    fields_test.go:385:   SAME: no, old -> new: .K8sNodeConfig.Labels[node-role.kubernetes.io/control-plane]: "" -> <absent>; .K8sNodeConfig.Taints[node-role.kubernetes.io/control-plane]: "NoSchedule" -> <absent>
-    fields_test.go:425:   BOTH: REFUSED: .machine.nodeLabels is already set in v1alpha1 config
+    fields_test.go:393:   SAME: no, old -> new: .K8sNodeConfig.Labels[node-role.kubernetes.io/control-plane]: "" -> <absent>; .K8sNodeConfig.Taints[node-role.kubernetes.io/control-plane]: "NoSchedule" -> <absent>
+    fields_test.go:433:   BOTH: REFUSED: .machine.nodeLabels is already set in v1alpha1 config
     fields_test.go:354: FIELD nodeAnnotations
-    fields_test.go:385:   SAME: no, old -> new: .K8sNodeConfig.Labels[node-role.kubernetes.io/control-plane]: "" -> <absent>; .K8sNodeConfig.Taints[node-role.kubernetes.io/control-plane]: "NoSchedule" -> <absent>
-    fields_test.go:425:   BOTH: REFUSED: .machine.nodeAnnotations is already set in v1alpha1 config
+    fields_test.go:393:   SAME: no, old -> new: .K8sNodeConfig.Labels[node-role.kubernetes.io/control-plane]: "" -> <absent>; .K8sNodeConfig.Taints[node-role.kubernetes.io/control-plane]: "NoSchedule" -> <absent>
+    fields_test.go:433:   BOTH: REFUSED: .machine.nodeAnnotations is already set in v1alpha1 config
     fields_test.go:354: FIELD nodeTaints
-    fields_test.go:385:   SAME: no, old -> new: .K8sNodeConfig.Labels[node-role.kubernetes.io/control-plane]: "" -> <absent>; .K8sNodeConfig.Taints[node-role.kubernetes.io/control-plane]: "NoSchedule" -> <absent>
-    fields_test.go:425:   BOTH: REFUSED: .machine.nodeTaints is already set in v1alpha1 config
+    fields_test.go:393:   SAME: no, old -> new: .K8sNodeConfig.Labels[node-role.kubernetes.io/control-plane]: "" -> <absent>; .K8sNodeConfig.Taints[node-role.kubernetes.io/control-plane]: "NoSchedule" -> <absent>
+    fields_test.go:433:   BOTH: REFUSED: .machine.nodeTaints is already set in v1alpha1 config
     fields_test.go:354: FIELD kubelet.nodeIP
-    fields_test.go:385:   SAME: no, old -> new: .K8sNodeConfig.Labels[node-role.kubernetes.io/control-plane]: "" -> <absent>; .K8sNodeConfig.Taints[node-role.kubernetes.io/control-plane]: "NoSchedule" -> <absent>
-    fields_test.go:425:   BOTH: REFUSED: .machine.kubelet.nodeIP is already set in v1alpha1 config
+    fields_test.go:393:   SAME: no, old -> new: .K8sNodeConfig.Labels[node-role.kubernetes.io/control-plane]: "" -> <absent>; .K8sNodeConfig.Taints[node-role.kubernetes.io/control-plane]: "NoSchedule" -> <absent>
+    fields_test.go:433:   BOTH: REFUSED: .machine.kubelet.nodeIP is already set in v1alpha1 config
     fields_test.go:354: FIELD kubelet.registerWithFQDN
-    fields_test.go:385:   SAME: no, old -> new: .K8sNodeConfig.Labels[node-role.kubernetes.io/control-plane]: "" -> <absent>; .K8sNodeConfig.Taints[node-role.kubernetes.io/control-plane]: "NoSchedule" -> <absent>
-    fields_test.go:425:   BOTH: REFUSED: .machine.kubelet.registerWithFQDN is already set in v1alpha1 config
+    fields_test.go:393:   SAME: no, old -> new: .K8sNodeConfig.Labels[node-role.kubernetes.io/control-plane]: "" -> <absent>; .K8sNodeConfig.Taints[node-role.kubernetes.io/control-plane]: "NoSchedule" -> <absent>
+    fields_test.go:433:   BOTH: REFUSED: .machine.kubelet.registerWithFQDN is already set in v1alpha1 config
     fields_test.go:354: FIELD kubelet.skipNodeRegistration
-    fields_test.go:385:   SAME: no, old -> new: .K8sNodeConfig.Labels[node-role.kubernetes.io/control-plane]: "" -> <absent>; .K8sNodeConfig.Taints[node-role.kubernetes.io/control-plane]: "NoSchedule" -> <absent>
-    fields_test.go:425:   BOTH: REFUSED: .machine.kubelet.skipNodeRegistration is already set in v1alpha1 config
+    fields_test.go:393:   SAME: no, old -> new: .K8sNodeConfig.Labels[node-role.kubernetes.io/control-plane]: "" -> <absent>; .K8sNodeConfig.Taints[node-role.kubernetes.io/control-plane]: "NoSchedule" -> <absent>
+    fields_test.go:433:   BOTH: REFUSED: .machine.kubelet.skipNodeRegistration is already set in v1alpha1 config
     fields_test.go:354: FIELD allowSchedulingOnControlPlanes
-    fields_test.go:385:   SAME: no, old -> new: .K8sNodeConfig.Labels[node-role.kubernetes.io/control-plane]: "" -> <absent>
-    fields_test.go:425:   BOTH: REFUSED: .cluster.allowSchedulingOnControlPlanes is already set in v1alpha1 config
+    fields_test.go:393:   SAME: no, old -> new: .K8sNodeConfig.Labels[node-role.kubernetes.io/control-plane]: "" -> <absent>
+    fields_test.go:433:   BOTH: REFUSED: .cluster.allowSchedulingOnControlPlanes is already set in v1alpha1 config
     fields_test.go:354: FIELD allowSchedulingOnMasters
-    fields_test.go:385:   SAME: no, old -> new: .K8sNodeConfig.Labels[node-role.kubernetes.io/control-plane]: "" -> <absent>
-    fields_test.go:425:   BOTH: REFUSED: .cluster.allowSchedulingOnMasters is already set in v1alpha1 config
+    fields_test.go:393:   SAME: no, old -> new: .K8sNodeConfig.Labels[node-role.kubernetes.io/control-plane]: "" -> <absent>
+    fields_test.go:433:   BOTH: REFUSED: .cluster.allowSchedulingOnMasters is already set in v1alpha1 config
     fields_test.go:354: FIELD kubelet.image
-    fields_test.go:385:   SAME: no, old -> new: .K8sKubeletConfig.DisableManifestsDirectory: "false" -> "true"
-    fields_test.go:425:   BOTH: REFUSED: kubelet config is already set in v1alpha1 config (.machine.kubelet)
+    fields_test.go:393:   SAME: no, old -> new: .K8sKubeletConfig.DisableManifestsDirectory: "false" -> "true"
+    fields_test.go:433:   BOTH: REFUSED: kubelet config is already set in v1alpha1 config (.machine.kubelet)
     fields_test.go:354: FIELD kubelet.clusterDNS
-    fields_test.go:385:   SAME: no, old -> new: .K8sKubeletConfig.DisableManifestsDirectory: "false" -> "true"
-    fields_test.go:425:   BOTH: REFUSED: kubelet config is already set in v1alpha1 config (.machine.kubelet)
+    fields_test.go:393:   SAME: no, old -> new: .K8sKubeletConfig.DisableManifestsDirectory: "false" -> "true"
+    fields_test.go:433:   BOTH: REFUSED: kubelet config is already set in v1alpha1 config (.machine.kubelet)
     fields_test.go:354: FIELD kubelet.extraArgs
-    fields_test.go:385:   SAME: no, old -> new: .K8sKubeletConfig.DisableManifestsDirectory: "false" -> "true"
-    fields_test.go:425:   BOTH: REFUSED: kubelet config is already set in v1alpha1 config (.machine.kubelet)
+    fields_test.go:393:   SAME: no, old -> new: .K8sKubeletConfig.DisableManifestsDirectory: "false" -> "true"
+    fields_test.go:433:   BOTH: REFUSED: kubelet config is already set in v1alpha1 config (.machine.kubelet)
     fields_test.go:354: FIELD kubelet.extraConfig
-    fields_test.go:385:   SAME: no, old -> new: .K8sKubeletConfig.DisableManifestsDirectory: "false" -> "true"
-    fields_test.go:425:   BOTH: REFUSED: kubelet config is already set in v1alpha1 config (.machine.kubelet)
+    fields_test.go:393:   SAME: no, old -> new: .K8sKubeletConfig.DisableManifestsDirectory: "false" -> "true"
+    fields_test.go:433:   BOTH: REFUSED: kubelet config is already set in v1alpha1 config (.machine.kubelet)
     fields_test.go:354: FIELD kubelet.defaultRuntimeSeccompProfileEnabled
-    fields_test.go:385:   SAME: no, old -> new: .K8sKubeletConfig.DisableManifestsDirectory: "false" -> "true"
-    fields_test.go:425:   BOTH: REFUSED: kubelet config is already set in v1alpha1 config (.machine.kubelet)
+    fields_test.go:393:   SAME: no, old -> new: .K8sKubeletConfig.DisableManifestsDirectory: "false" -> "true"
+    fields_test.go:433:   BOTH: REFUSED: kubelet config is already set in v1alpha1 config (.machine.kubelet)
     fields_test.go:354: FIELD kubelet.credentialProviderConfig
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: cannot use KubeCredentialProviderConfig with legacy kubelet configuration (.machine.kubelet)
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: cannot use KubeCredentialProviderConfig with legacy kubelet configuration (.machine.kubelet)
     fields_test.go:354: FIELD kubelet.extraMounts
-    fields_test.go:385:   SAME: no, old -> new: .K8sKubeletConfig.DisableManifestsDirectory: "false" -> "true"; .K8sKubeletConfig.ExtraMounts: "[{Destination:/var/mnt/x Type:bind Source:/var/mnt/x Options..." -> <absent>; .K8sKubeletConfig.Image: "ghcr.io/siderolabs/kubelet:v1.38.0" -> "example.test/kubelet:v1.36.0"
-    fields_test.go:425:   BOTH: REFUSED: kubelet config is already set in v1alpha1 config (.machine.kubelet)
+    fields_test.go:393:   SAME: no, old -> new: .K8sKubeletConfig.DisableManifestsDirectory: "false" -> "true"; .K8sKubeletConfig.ExtraMounts: "[{Destination:/var/mnt/x Type:bind Source:/var/mnt/x Options..." -> <absent>; .K8sKubeletConfig.Image: "ghcr.io/siderolabs/kubelet:v1.38.0" -> "example.test/kubelet:v1.36.0"
+    fields_test.go:433:   BOTH: REFUSED: kubelet config is already set in v1alpha1 config (.machine.kubelet)
     fields_test.go:354: FIELD kubelet.disableManifestsDirectory
-    fields_test.go:385:   SAME: no, old -> new: .K8sKubeletConfig.Image: "ghcr.io/siderolabs/kubelet:v1.38.0" -> "example.test/kubelet:v1.36.0"
-    fields_test.go:425:   BOTH: REFUSED: kubelet config is already set in v1alpha1 config (.machine.kubelet)
+    fields_test.go:393:   SAME: no, old -> new: .K8sKubeletConfig.Image: "ghcr.io/siderolabs/kubelet:v1.38.0" -> "example.test/kubelet:v1.36.0"
+    fields_test.go:433:   BOTH: REFUSED: kubelet config is already set in v1alpha1 config (.machine.kubelet)
     fields_test.go:354: FIELD pods
-    fields_test.go:385:   SAME: no, old -> new: .K8sStaticPodConfigs[0].Name: "default-p" -> "p"
-    fields_test.go:445:   BOTH: ACCEPTED; warnings: []; differs from old alone: .K8sStaticPodConfigs[0].Name: "p" -> "default-p"; .K8sStaticPodConfigs[1].Name: "default-p" -> <absent>; .K8sStaticPodConfigs[1].Pod[apiVersion]: "v1" -> <absent>; .K8sStaticPodConfigs[1].Pod[kind]: "Pod" -> <absent>; .K8sStaticPodConfigs[1].Pod[metadata]: "map[name:p]" -> <absent>; differs from new alone: .K8sStaticPodConfigs[1].Name: "default-p" -> <absent>; .K8sStaticPodConfigs[1].Pod[apiVersion]: "v1" -> <absent>; .K8sStaticPodConfigs[1].Pod[kind]: "Pod" -> <absent>; .K8sStaticPodConfigs[1].Pod[metadata]: "map[name:p]" -> <absent>
-    fields_test.go:445:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .K8sStaticPodConfigs[0].Name: "q" -> "default-p"; .K8sStaticPodConfigs[0].Pod[metadata]: "map[name:q]" -> "map[name:p]"; .K8sStaticPodConfigs[1].Name: "default-p" -> <absent>; .K8sStaticPodConfigs[1].Pod[apiVersion]: "v1" -> <absent>; .K8sStaticPodConfigs[1].Pod[kind]: "Pod" -> <absent>; .K8sStaticPodConfigs[1].Pod[metadata]: "map[name:p]" -> <absent>; differs from new alone: .K8sStaticPodConfigs[1].Name: "default-p" -> <absent>; .K8sStaticPodConfigs[1].Pod[apiVersion]: "v1" -> <absent>; .K8sStaticPodConfigs[1].Pod[kind]: "Pod" -> <absent>; .K8sStaticPodConfigs[1].Pod[metadata]: "map[name:p]" -> <absent>
+    fields_test.go:393:   SAME: no, old -> new: .K8sStaticPodConfigs[0].Name: "default-p" -> "p"
+    fields_test.go:453:   BOTH: ACCEPTED; warnings: []; differs from old alone: .K8sStaticPodConfigs[0].Name: "p" -> "default-p"; .K8sStaticPodConfigs[1].Name: "default-p" -> <absent>; .K8sStaticPodConfigs[1].Pod[apiVersion]: "v1" -> <absent>; .K8sStaticPodConfigs[1].Pod[kind]: "Pod" -> <absent>; .K8sStaticPodConfigs[1].Pod[metadata]: "map[name:p]" -> <absent>; differs from new alone: .K8sStaticPodConfigs[1].Name: "default-p" -> <absent>; .K8sStaticPodConfigs[1].Pod[apiVersion]: "v1" -> <absent>; .K8sStaticPodConfigs[1].Pod[kind]: "Pod" -> <absent>; .K8sStaticPodConfigs[1].Pod[metadata]: "map[name:p]" -> <absent>
+    fields_test.go:453:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .K8sStaticPodConfigs[0].Name: "q" -> "default-p"; .K8sStaticPodConfigs[0].Pod[metadata]: "map[name:q]" -> "map[name:p]"; .K8sStaticPodConfigs[1].Name: "default-p" -> <absent>; .K8sStaticPodConfigs[1].Pod[apiVersion]: "v1" -> <absent>; .K8sStaticPodConfigs[1].Pod[kind]: "Pod" -> <absent>; .K8sStaticPodConfigs[1].Pod[metadata]: "map[name:p]" -> <absent>; differs from new alone: .K8sStaticPodConfigs[1].Name: "default-p" -> <absent>; .K8sStaticPodConfigs[1].Pod[apiVersion]: "v1" -> <absent>; .K8sStaticPodConfigs[1].Pod[kind]: "Pod" -> <absent>; .K8sStaticPodConfigs[1].Pod[metadata]: "map[name:p]" -> <absent>
     fields_test.go:354: FIELD controlPlane.controllerManager
-    fields_test.go:385:   SAME: no, old -> new: .K8sControllerManagerConfig.Image: "registry.k8s.io/kube-controller-manager:v1.38.0" -> ""
-    fields_test.go:425:   BOTH: REFUSED: kube-controller-manager config is already set in v1alpha1 config (.machine.controlplane.controllerManager)
+    fields_test.go:393:   SAME: no, old -> new: .K8sControllerManagerConfig.Image: "registry.k8s.io/kube-controller-manager:v1.38.0" -> ""
+    fields_test.go:433:   BOTH: REFUSED: kube-controller-manager config is already set in v1alpha1 config (.machine.controlplane.controllerManager)
     fields_test.go:354: FIELD controlPlane.scheduler
-    fields_test.go:385:   SAME: no, old -> new: .K8sSchedulerConfig.Image: "registry.k8s.io/kube-scheduler:v1.38.0" -> ""
-    fields_test.go:425:   BOTH: REFUSED: kube-scheduler config is already set in v1alpha1 config (.machine.controlplane.scheduler)
+    fields_test.go:393:   SAME: no, old -> new: .K8sSchedulerConfig.Image: "registry.k8s.io/kube-scheduler:v1.38.0" -> ""
+    fields_test.go:433:   BOTH: REFUSED: kube-scheduler config is already set in v1alpha1 config (.machine.controlplane.scheduler)
     fields_test.go:354: FIELD cluster.id+secret
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: cluster identity is already configured in .cluster.id/.cluster.secret of the v1alpha1 config
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: cluster identity is already configured in .cluster.id/.cluster.secret of the v1alpha1 config
     fields_test.go:354: FIELD discovery.service
-    fields_test.go:385:   SAME: no, old -> new: .DiscoveryServiceConfigs[0].Name: "legacy" -> "default"
-    fields_test.go:410:   BOTH: THE DOCUMENT ALONE IS INVALID: cluster ID (.cluster.id or DiscoveryIdentityConfig) should be set when cluster discovery (DiscoveryServiceConfig) is enabled
-    fields_test.go:410:   BOTH: THE DOCUMENT ALONE IS INVALID: cluster secret (.cluster.secret or DiscoveryIdentityConfig) should be set when cluster discovery (DiscoveryServiceConfig) is enabled
-    fields_test.go:425:   BOTH: REFUSED: discovery service is already configured in .cluster.discovery of the v1alpha1 config
-    fields_test.go:410:   BOTH-OTHER: THE DOCUMENT ALONE IS INVALID: cluster secret (.cluster.secret or DiscoveryIdentityConfig) should be set when cluster discovery (DiscoveryServiceConfig) is enabled
-    fields_test.go:410:   BOTH-OTHER: THE DOCUMENT ALONE IS INVALID: cluster ID (.cluster.id or DiscoveryIdentityConfig) should be set when cluster discovery (DiscoveryServiceConfig) is enabled
-    fields_test.go:425:   BOTH-OTHER: REFUSED: discovery service is already configured in .cluster.discovery of the v1alpha1 config
+    fields_test.go:370:   THE OLD FORM ALONE IS INVALID: cluster ID (.cluster.id or DiscoveryIdentityConfig) should be set when cluster discovery (DiscoveryServiceConfig) is enabled
+    fields_test.go:370:   THE OLD FORM ALONE IS INVALID: cluster discovery service requires .cluster.id
+    fields_test.go:370:   THE OLD FORM ALONE IS INVALID: cluster discovery service requires .cluster.secret
+    fields_test.go:370:   THE OLD FORM ALONE IS INVALID: cluster secret (.cluster.secret or DiscoveryIdentityConfig) should be set when cluster discovery (DiscoveryServiceConfig) is enabled
+    fields_test.go:370:   THE OLD FORM ALONE IS INVALID: v1alpha1.Config: 4 errors occurred:
+    fields_test.go:393:   SAME: no, old -> new: .DiscoveryServiceConfigs[0].Name: "legacy" -> "default"
+    fields_test.go:418:   BOTH: THE DOCUMENT ALONE IS INVALID: cluster secret (.cluster.secret or DiscoveryIdentityConfig) should be set when cluster discovery (DiscoveryServiceConfig) is enabled
+    fields_test.go:418:   BOTH: THE DOCUMENT ALONE IS INVALID: cluster ID (.cluster.id or DiscoveryIdentityConfig) should be set when cluster discovery (DiscoveryServiceConfig) is enabled
+    fields_test.go:433:   BOTH: REFUSED: discovery service is already configured in .cluster.discovery of the v1alpha1 config
+    fields_test.go:418:   BOTH-OTHER: THE DOCUMENT ALONE IS INVALID: cluster ID (.cluster.id or DiscoveryIdentityConfig) should be set when cluster discovery (DiscoveryServiceConfig) is enabled
+    fields_test.go:418:   BOTH-OTHER: THE DOCUMENT ALONE IS INVALID: cluster secret (.cluster.secret or DiscoveryIdentityConfig) should be set when cluster discovery (DiscoveryServiceConfig) is enabled
+    fields_test.go:433:   BOTH-OTHER: REFUSED: discovery service is already configured in .cluster.discovery of the v1alpha1 config
     fields_test.go:354: FIELD discovery.kubernetes
-    fields_test.go:367:   no new document; accessor shows the old setting: true
+    fields_test.go:370:   THE OLD FORM ALONE IS INVALID: cluster ID (.cluster.id or DiscoveryIdentityConfig) should be set when cluster discovery (DiscoveryServiceConfig) is enabled
+    fields_test.go:370:   THE OLD FORM ALONE IS INVALID: cluster discovery service requires .cluster.id
+    fields_test.go:370:   THE OLD FORM ALONE IS INVALID: cluster discovery service requires .cluster.secret
+    fields_test.go:370:   THE OLD FORM ALONE IS INVALID: cluster secret (.cluster.secret or DiscoveryIdentityConfig) should be set when cluster discovery (DiscoveryServiceConfig) is enabled
+    fields_test.go:370:   THE OLD FORM ALONE IS INVALID: v1alpha1.Config: 4 errors occurred:
+    fields_test.go:375:   no new document; accessor shows the old setting: true
     fields_test.go:354: FIELD etcd.ca
-    fields_test.go:385:   SAME: no, old -> new: .EtcdMemberConfig.Image: "registry.k8s.io/etcd:v3.7.5" -> <absent>
-    fields_test.go:425:   BOTH: REFUSED: etcd config is already set in v1alpha1 config (.cluster.etcd)
+    fields_test.go:393:   SAME: no, old -> new: .EtcdMemberConfig.Image: "registry.k8s.io/etcd:v3.7.5" -> <absent>
+    fields_test.go:433:   BOTH: REFUSED: etcd config is already set in v1alpha1 config (.cluster.etcd)
     fields_test.go:354: FIELD etcd.member
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: etcd config is already set in v1alpha1 config (.cluster.etcd)
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: etcd config is already set in v1alpha1 config (.cluster.etcd)
     fields_test.go:354: FIELD etcd.subnet
-    fields_test.go:385:   SAME: no, old -> new: .EtcdMemberConfig.ListenSubnets: <absent> -> "[192.0.2.0/24]"
-    fields_test.go:425:   BOTH: REFUSED: etcd config is already set in v1alpha1 config (.cluster.etcd)
+    fields_test.go:393:   SAME: no, old -> new: .EtcdMemberConfig.ListenSubnets: <absent> -> "[192.0.2.0/24]"
+    fields_test.go:433:   BOTH: REFUSED: etcd config is already set in v1alpha1 config (.cluster.etcd)
     fields_test.go:354: FIELD clusterName+endpoint
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: cluster name is already set in the v1alpha1 config (.cluster.clusterName). Please remove it and use only the new KubeClusterConfig document to avoid conflicts
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: cluster name is already set in the v1alpha1 config (.cluster.clusterName). Please remove it and use only the new KubeClusterConfig document to avoid conflicts
     fields_test.go:354: FIELD localAPIServerPort
-    fields_test.go:385:   SAME: no, old -> new: .K8sAPIServerConfig.ExtraVolumes[0].HostPath: <absent> -> "/etc/ssl/certs"; .K8sAPIServerConfig.ExtraVolumes[0].MountPath: <absent> -> "/etc/ssl/certs"; .K8sAPIServerConfig.ExtraVolumes[0].Name: <absent> -> "ca-roots"; .K8sAPIServerConfig.ExtraVolumes[0].ReadOnly: <absent> -> "true"; .K8sAPIServerConfig.Image: "registry.k8s.io/kube-apiserver:v1.38.0" -> "example.test/apiserver:v1.36.0"; .K8sAPIServerConfig.InjectDefaultAuthorizers: "true" -> "false"; .K8sAPIServerConfig.StartupProbesEnabled: "false" -> "true"; .K8sAPIServerConfig.UseAuthenticationConfig: "false" -> "true"
-    fields_test.go:425:   BOTH: REFUSED: kube-apiserver API port is already set in v1alpha1 config (.cluster.controlPlane.localAPIServerPort)
+    fields_test.go:393:   SAME: no, old -> new: .K8sAPIServerConfig.ExtraVolumes[0].HostPath: <absent> -> "/etc/ssl/certs"; .K8sAPIServerConfig.ExtraVolumes[0].MountPath: <absent> -> "/etc/ssl/certs"; .K8sAPIServerConfig.ExtraVolumes[0].Name: <absent> -> "ca-roots"; .K8sAPIServerConfig.ExtraVolumes[0].ReadOnly: <absent> -> "true"; .K8sAPIServerConfig.Image: "registry.k8s.io/kube-apiserver:v1.38.0" -> "example.test/apiserver:v1.36.0"; .K8sAPIServerConfig.InjectDefaultAuthorizers: "true" -> "false"; .K8sAPIServerConfig.StartupProbesEnabled: "false" -> "true"; .K8sAPIServerConfig.UseAuthenticationConfig: "false" -> "true"
+    fields_test.go:433:   BOTH: REFUSED: cluster name is already set in the v1alpha1 config (.cluster.clusterName). Please remove it and use only the new KubeClusterConfig document to avoid conflicts | kube-apiserver API port is already set in v1alpha1 config (.cluster.controlPlane.localAPIServerPort)
     fields_test.go:354: FIELD network
-    fields_test.go:385:   SAME: no, old -> new: .K8sFlannelCNIConfig.BackendMTU: "{value:0 present:false}" -> <absent>; .K8sFlannelCNIConfig.BackendPort: "{value:4789 present:true}" -> <absent>; .K8sFlannelCNIConfig.BackendType: "vxlan" -> <absent>; .K8sFlannelCNIConfig.HealthzPort: "{value:0 present:false}" -> <absent>; .K8sFlannelCNIConfig.KubeNetworkPoliciesEnabled: "false" -> <absent>; .K8sFlannelCNIConfig.Resources.CPULimits: "" -> <absent>; .K8sFlannelCNIConfig.Resources.CPURequests: "" -> <absent>; .K8sFlannelCNIConfig.Resources.MemoryLimits: "" -> <absent>; .K8sFlannelCNIConfig.Resources.MemoryRequests: "" -> <absent>
-    fields_test.go:425:   BOTH: REFUSED: cluster network config is already set in the v1alpha1 config (.machine.cluster.network). Please remove it and use only the new KubeNetworkConfig document to avoid conflicts
+    fields_test.go:393:   SAME: no, old -> new: .K8sFlannelCNIConfig.BackendMTU: "{value:0 present:false}" -> <absent>; .K8sFlannelCNIConfig.BackendPort: "{value:4789 present:true}" -> <absent>; .K8sFlannelCNIConfig.BackendType: "vxlan" -> <absent>; .K8sFlannelCNIConfig.HealthzPort: "{value:0 present:false}" -> <absent>; .K8sFlannelCNIConfig.KubeNetworkPoliciesEnabled: "false" -> <absent>; .K8sFlannelCNIConfig.Resources.CPULimits: "" -> <absent>; .K8sFlannelCNIConfig.Resources.CPURequests: "" -> <absent>; .K8sFlannelCNIConfig.Resources.MemoryLimits: "" -> <absent>; .K8sFlannelCNIConfig.Resources.MemoryRequests: "" -> <absent>
+    fields_test.go:433:   BOTH: REFUSED: cluster network config is already set in the v1alpha1 config (.machine.cluster.network). Please remove it and use only the new KubeNetworkConfig document to avoid conflicts
     fields_test.go:354: FIELD network.cni.flannel
-    fields_test.go:385:   SAME: no, old -> new: .K8sFlannelCNIConfig.BackendPort: "{value:4789 present:true}" -> "{value:0 present:false}"; .K8sNetworkConfig.DNSDomain: "cluster.local" -> <absent>; .K8sNetworkConfig.NodeCIDRMaskSizeIPv4: "24" -> <absent>; .K8sNetworkConfig.NodeCIDRMaskSizeIPv6: "64" -> <absent>; .K8sNetworkConfig.PodCIDRs: "[10.244.0.0/16]" -> <absent>; .K8sNetworkConfig.ServiceCIDRs: "[10.96.0.0/12]" -> <absent>
-    fields_test.go:425:   BOTH: REFUSED: cluster network config in v1alpha1 config (.machine.cluster.network) can't be used with KubeFlannelCNIConfig document, please remove it to avoid conflicts
+    fields_test.go:393:   SAME: no, old -> new: .K8sFlannelCNIConfig.BackendPort: "{value:4789 present:true}" -> "{value:0 present:false}"; .K8sNetworkConfig.DNSDomain: "cluster.local" -> <absent>; .K8sNetworkConfig.NodeCIDRMaskSizeIPv4: "24" -> <absent>; .K8sNetworkConfig.NodeCIDRMaskSizeIPv6: "64" -> <absent>; .K8sNetworkConfig.PodCIDRs: "[10.244.0.0/16]" -> <absent>; .K8sNetworkConfig.ServiceCIDRs: "[10.96.0.0/12]" -> <absent>
+    fields_test.go:433:   BOTH: REFUSED: cluster network config in v1alpha1 config (.machine.cluster.network) can't be used with KubeFlannelCNIConfig document, please remove it to avoid conflicts
     fields_test.go:354: FIELD aescbcEncryptionSecret
-    fields_test.go:381:   SAME: unknown, no shared accessor shows the old setting
-    fields_test.go:425:   BOTH: REFUSED: etcd encryption config is already set in v1alpha1 config
+    fields_test.go:389:   SAME: unknown, no shared accessor shows the old setting
+    fields_test.go:433:   BOTH: REFUSED: etcd encryption config is already set in v1alpha1 config
     fields_test.go:354: FIELD secretboxEncryptionSecret
-    fields_test.go:381:   SAME: unknown, no shared accessor shows the old setting
-    fields_test.go:425:   BOTH: REFUSED: etcd encryption config is already set in v1alpha1 config
+    fields_test.go:389:   SAME: unknown, no shared accessor shows the old setting
+    fields_test.go:433:   BOTH: REFUSED: etcd encryption config is already set in v1alpha1 config
     fields_test.go:354: FIELD cluster.ca
-    fields_test.go:383:   SAME: yes
-    fields_test.go:410:   BOTH: THE DOCUMENT ALONE IS INVALID: etcd encryption config is required for control plane machines running kube-apiserver
-    fields_test.go:410:   BOTH: THE DOCUMENT ALONE IS INVALID: cluster name and endpoint are required when Kubernetes is configured: either .cluster.clusterName/.cluster.controlPlane.endpoint or the KubeClusterConfig document
-    fields_test.go:425:   BOTH: REFUSED: kube-apiserver CA is already set in v1alpha1 config (.cluster.ca)
+    fields_test.go:370:   THE OLD FORM ALONE IS INVALID: cluster name and endpoint are required when Kubernetes is configured: either .cluster.clusterName/.cluster.controlPlane.endpoint or the KubeClusterConfig document
+    fields_test.go:370:   THE OLD FORM ALONE IS INVALID: etcd encryption config is required for control plane machines running kube-apiserver
+    fields_test.go:391:   SAME: yes
+    fields_test.go:418:   BOTH: THE DOCUMENT ALONE IS INVALID: etcd encryption config is required for control plane machines running kube-apiserver
+    fields_test.go:418:   BOTH: THE DOCUMENT ALONE IS INVALID: cluster name and endpoint are required when Kubernetes is configured: either .cluster.clusterName/.cluster.controlPlane.endpoint or the KubeClusterConfig document
+    fields_test.go:433:   BOTH: REFUSED: kube-apiserver CA is already set in v1alpha1 config (.cluster.ca)
     fields_test.go:354: FIELD cluster.acceptedCAs
-    fields_test.go:383:   SAME: yes
-    fields_test.go:410:   BOTH: THE DOCUMENT ALONE IS INVALID: etcd encryption config is required for control plane machines running kube-apiserver
-    fields_test.go:410:   BOTH: THE DOCUMENT ALONE IS INVALID: cluster name and endpoint are required when Kubernetes is configured: either .cluster.clusterName/.cluster.controlPlane.endpoint or the KubeClusterConfig document
-    fields_test.go:445:   BOTH: NO NEW ERROR BUT STILL INVALID (cluster name and endpoint are required when Kubernetes is configured: either .cluster.clusterName/.cluster.controlPlane.endpoint or the KubeClusterConfig document | etcd encryption config is required for control plane machines running kube-apiserver); warnings: []; differs from old alone: ; differs from new alone:
-    fields_test.go:410:   BOTH-OTHER: THE DOCUMENT ALONE IS INVALID: etcd encryption config is required for control plane machines running kube-apiserver
-    fields_test.go:410:   BOTH-OTHER: THE DOCUMENT ALONE IS INVALID: cluster name and endpoint are required when Kubernetes is configured: either .cluster.clusterName/.cluster.controlPlane.endpoint or the KubeClusterConfig document
-    fields_test.go:445:   BOTH-OTHER: NO NEW ERROR BUT STILL INVALID (cluster name and endpoint are required when Kubernetes is configured: either .cluster.clusterName/.cluster.controlPlane.endpoint or the KubeClusterConfig document | etcd encryption config is required for control plane machines running kube-apiserver); warnings: []; differs from old alone: .K8sAPIServerCAConfig.AcceptedCAs: present true -> present true, different; differs from new alone:
+    fields_test.go:370:   THE OLD FORM ALONE IS INVALID: cluster name and endpoint are required when Kubernetes is configured: either .cluster.clusterName/.cluster.controlPlane.endpoint or the KubeClusterConfig document
+    fields_test.go:370:   THE OLD FORM ALONE IS INVALID: etcd encryption config is required for control plane machines running kube-apiserver
+    fields_test.go:391:   SAME: yes
+    fields_test.go:418:   BOTH: THE DOCUMENT ALONE IS INVALID: etcd encryption config is required for control plane machines running kube-apiserver
+    fields_test.go:418:   BOTH: THE DOCUMENT ALONE IS INVALID: cluster name and endpoint are required when Kubernetes is configured: either .cluster.clusterName/.cluster.controlPlane.endpoint or the KubeClusterConfig document
+    fields_test.go:453:   BOTH: NO NEW ERROR BUT STILL INVALID (cluster name and endpoint are required when Kubernetes is configured: either .cluster.clusterName/.cluster.controlPlane.endpoint or the KubeClusterConfig document | etcd encryption config is required for control plane machines running kube-apiserver); warnings: []; differs from old alone: ; differs from new alone:
+    fields_test.go:418:   BOTH-OTHER: THE DOCUMENT ALONE IS INVALID: etcd encryption config is required for control plane machines running kube-apiserver
+    fields_test.go:418:   BOTH-OTHER: THE DOCUMENT ALONE IS INVALID: cluster name and endpoint are required when Kubernetes is configured: either .cluster.clusterName/.cluster.controlPlane.endpoint or the KubeClusterConfig document
+    fields_test.go:453:   BOTH-OTHER: NO NEW ERROR BUT STILL INVALID (cluster name and endpoint are required when Kubernetes is configured: either .cluster.clusterName/.cluster.controlPlane.endpoint or the KubeClusterConfig document | etcd encryption config is required for control plane machines running kube-apiserver); warnings: []; differs from old alone: .K8sAPIServerCAConfig.AcceptedCAs: present true -> present true, different; differs from new alone:
     fields_test.go:354: FIELD aggregatorCA
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: kube-apiserver aggregator CA is already set in v1alpha1 config (.cluster.aggregatorCA), please remove it and use the new KubeAggregatorCAConfig document instead
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: kube-apiserver aggregator CA is already set in v1alpha1 config (.cluster.aggregatorCA), please remove it and use the new KubeAggregatorCAConfig document instead
     fields_test.go:354: FIELD serviceAccount
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: cluster name is already set in the v1alpha1 config (.cluster.clusterName). Please remove it and use only the new KubeClusterConfig document to avoid conflicts | service account is already set in v1alpha1 config (.cluster.serviceAccount)
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: cluster name is already set in the v1alpha1 config (.cluster.clusterName). Please remove it and use only the new KubeClusterConfig document to avoid conflicts | service account is already set in v1alpha1 config (.cluster.serviceAccount)
     fields_test.go:354: FIELD apiServer
-    fields_test.go:385:   SAME: no, old -> new: .K8sAPIServerConfig.ExtraVolumes[0].HostPath: <absent> -> "/etc/ssl/certs"; .K8sAPIServerConfig.ExtraVolumes[0].MountPath: <absent> -> "/etc/ssl/certs"; .K8sAPIServerConfig.ExtraVolumes[0].Name: <absent> -> "ca-roots"; .K8sAPIServerConfig.ExtraVolumes[0].ReadOnly: <absent> -> "true"; .K8sAPIServerConfig.InjectDefaultAuthorizers: "true" -> "false"; .K8sAPIServerConfig.StartupProbesEnabled: "false" -> "true"; .K8sAPIServerConfig.UseAuthenticationConfig: "false" -> "true"
-    fields_test.go:425:   BOTH: REFUSED: kube-apiserver config is already set in v1alpha1 config (.cluster.apiServer)
+    fields_test.go:393:   SAME: no, old -> new: .K8sAPIServerConfig.ExtraVolumes[0].HostPath: <absent> -> "/etc/ssl/certs"; .K8sAPIServerConfig.ExtraVolumes[0].MountPath: <absent> -> "/etc/ssl/certs"; .K8sAPIServerConfig.ExtraVolumes[0].Name: <absent> -> "ca-roots"; .K8sAPIServerConfig.ExtraVolumes[0].ReadOnly: <absent> -> "true"; .K8sAPIServerConfig.InjectDefaultAuthorizers: "true" -> "false"; .K8sAPIServerConfig.StartupProbesEnabled: "false" -> "true"; .K8sAPIServerConfig.UseAuthenticationConfig: "false" -> "true"
+    fields_test.go:433:   BOTH: REFUSED: kube-apiserver config is already set in v1alpha1 config (.cluster.apiServer)
     fields_test.go:354: FIELD apiServer.admissionControl
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: admission control plugin config is already set in v1alpha1 config
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: admission control plugin config is already set in v1alpha1 config
     fields_test.go:354: FIELD apiServer.auditPolicy
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: audit policy config is already set in v1alpha1 config
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: audit policy config is already set in v1alpha1 config
     fields_test.go:354: FIELD apiServer.authorizationConfig
-    fields_test.go:383:   SAME: yes
-    fields_test.go:445:   BOTH: ACCEPTED; warnings: []; differs from old alone: ; differs from new alone:
-    fields_test.go:445:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .K8sAuthorizerConfigs[0].Name: "rbac" -> "node"; .K8sAuthorizerConfigs[0].Type: "RBAC" -> "Node"; differs from new alone:
+    fields_test.go:391:   SAME: yes
+    fields_test.go:453:   BOTH: ACCEPTED; warnings: []; differs from old alone: ; differs from new alone:
+    fields_test.go:453:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .K8sAuthorizerConfigs[0].Name: "rbac" -> "node"; .K8sAuthorizerConfigs[0].Type: "RBAC" -> "Node"; differs from new alone:
     fields_test.go:354: FIELD controllerManager
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: kube-controller-manager config is already set in v1alpha1 config (.cluster.controllerManager)
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: kube-controller-manager config is already set in v1alpha1 config (.cluster.controllerManager)
     fields_test.go:354: FIELD proxy
-    fields_test.go:385:   SAME: no, old -> new: .K8sProxyConfig.UseConfigFile: "false" -> "true"
-    fields_test.go:425:   BOTH: REFUSED: cluster proxy config in v1alpha1 config (.machine.cluster.proxy) can't be used with KubeProxyConfig document, please remove it to avoid conflicts
+    fields_test.go:393:   SAME: no, old -> new: .K8sProxyConfig.UseConfigFile: "false" -> "true"
+    fields_test.go:433:   BOTH: REFUSED: cluster proxy config in v1alpha1 config (.machine.cluster.proxy) can't be used with KubeProxyConfig document, please remove it to avoid conflicts
     fields_test.go:354: FIELD scheduler
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: kube-scheduler config is already set in v1alpha1 config (.cluster.scheduler)
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: kube-scheduler config is already set in v1alpha1 config (.cluster.scheduler)
     fields_test.go:354: FIELD coreDNS
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: CoreDNS config is already set in v1alpha1 config (.cluster.coreDNS)
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: CoreDNS config is already set in v1alpha1 config (.cluster.coreDNS)
     fields_test.go:354: FIELD extraManifests+headers
-    fields_test.go:385:   SAME: no, old -> new: .K8sExternalManifestConfigs[0].Name: "https://m.test/a.yaml" -> "a"
-    fields_test.go:445:   BOTH: ACCEPTED; warnings: []; differs from old alone: .K8sExternalManifestConfigs[0].Name: "a" -> "https://m.test/a.yaml"; .K8sExternalManifestConfigs[1].Headers[H]: "v" -> <absent>; .K8sExternalManifestConfigs[1].Name: "https://m.test/a.yaml" -> <absent>; .K8sExternalManifestConfigs[1].URL: "https://m.test/a.yaml" -> <absent>; differs from new alone: .K8sExternalManifestConfigs[1].Headers[H]: "v" -> <absent>; .K8sExternalManifestConfigs[1].Name: "https://m.test/a.yaml" -> <absent>; .K8sExternalManifestConfigs[1].URL: "https://m.test/a.yaml" -> <absent>
-    fields_test.go:445:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .K8sExternalManifestConfigs[0].Headers[H]: <absent> -> "v"; .K8sExternalManifestConfigs[0].Name: "b" -> "https://m.test/a.yaml"; .K8sExternalManifestConfigs[0].URL: "https://m.test/b.yaml" -> "https://m.test/a.yaml"; .K8sExternalManifestConfigs[1].Headers[H]: "v" -> <absent>; .K8sExternalManifestConfigs[1].Name: "https://m.test/a.yaml" -> <absent>; .K8sExternalManifestConfigs[1].URL: "https://m.test/a.yaml" -> <absent>; differs from new alone: .K8sExternalManifestConfigs[1].Headers[H]: "v" -> <absent>; .K8sExternalManifestConfigs[1].Name: "https://m.test/a.yaml" -> <absent>; .K8sExternalManifestConfigs[1].URL: "https://m.test/a.yaml" -> <absent>
+    fields_test.go:393:   SAME: no, old -> new: .K8sExternalManifestConfigs[0].Name: "https://m.test/a.yaml" -> "a"
+    fields_test.go:453:   BOTH: ACCEPTED; warnings: []; differs from old alone: .K8sExternalManifestConfigs[0].Name: "a" -> "https://m.test/a.yaml"; .K8sExternalManifestConfigs[1].Headers[H]: "v" -> <absent>; .K8sExternalManifestConfigs[1].Name: "https://m.test/a.yaml" -> <absent>; .K8sExternalManifestConfigs[1].URL: "https://m.test/a.yaml" -> <absent>; differs from new alone: .K8sExternalManifestConfigs[1].Headers[H]: "v" -> <absent>; .K8sExternalManifestConfigs[1].Name: "https://m.test/a.yaml" -> <absent>; .K8sExternalManifestConfigs[1].URL: "https://m.test/a.yaml" -> <absent>
+    fields_test.go:453:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .K8sExternalManifestConfigs[0].Headers[H]: <absent> -> "v"; .K8sExternalManifestConfigs[0].Name: "b" -> "https://m.test/a.yaml"; .K8sExternalManifestConfigs[0].URL: "https://m.test/b.yaml" -> "https://m.test/a.yaml"; .K8sExternalManifestConfigs[1].Headers[H]: "v" -> <absent>; .K8sExternalManifestConfigs[1].Name: "https://m.test/a.yaml" -> <absent>; .K8sExternalManifestConfigs[1].URL: "https://m.test/a.yaml" -> <absent>; differs from new alone: .K8sExternalManifestConfigs[1].Headers[H]: "v" -> <absent>; .K8sExternalManifestConfigs[1].Name: "https://m.test/a.yaml" -> <absent>; .K8sExternalManifestConfigs[1].URL: "https://m.test/a.yaml" -> <absent>
     fields_test.go:354: FIELD inlineManifests
-    fields_test.go:383:   SAME: yes
-    fields_test.go:445:   BOTH: ACCEPTED; warnings: []; differs from old alone: .K8sInlineManifestConfigs[1].Contents: "x" -> <absent>; .K8sInlineManifestConfigs[1].Name: "a" -> <absent>; differs from new alone: .K8sInlineManifestConfigs[1].Contents: "x" -> <absent>; .K8sInlineManifestConfigs[1].Name: "a" -> <absent>
-    fields_test.go:445:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .K8sInlineManifestConfigs[0].Contents: "y" -> "x"; .K8sInlineManifestConfigs[0].Name: "b" -> "a"; .K8sInlineManifestConfigs[1].Contents: "x" -> <absent>; .K8sInlineManifestConfigs[1].Name: "a" -> <absent>; differs from new alone: .K8sInlineManifestConfigs[1].Contents: "x" -> <absent>; .K8sInlineManifestConfigs[1].Name: "a" -> <absent>
+    fields_test.go:391:   SAME: yes
+    fields_test.go:453:   BOTH: ACCEPTED; warnings: []; differs from old alone: .K8sInlineManifestConfigs[1].Contents: "x" -> <absent>; .K8sInlineManifestConfigs[1].Name: "a" -> <absent>; differs from new alone: .K8sInlineManifestConfigs[1].Contents: "x" -> <absent>; .K8sInlineManifestConfigs[1].Name: "a" -> <absent>
+    fields_test.go:453:   BOTH-OTHER: ACCEPTED; warnings: []; differs from old alone: .K8sInlineManifestConfigs[0].Contents: "y" -> "x"; .K8sInlineManifestConfigs[0].Name: "b" -> "a"; .K8sInlineManifestConfigs[1].Contents: "x" -> <absent>; .K8sInlineManifestConfigs[1].Name: "a" -> <absent>; differs from new alone: .K8sInlineManifestConfigs[1].Contents: "x" -> <absent>; .K8sInlineManifestConfigs[1].Name: "a" -> <absent>
     fields_test.go:354: FIELD complete.nodeLabels+default label and taint
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: .machine.nodeLabels is already set in v1alpha1 config
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: .machine.nodeLabels is already set in v1alpha1 config
     fields_test.go:354: FIELD complete.kubelet
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: kubelet config is already set in v1alpha1 config (.machine.kubelet)
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: kubelet config is already set in v1alpha1 config (.machine.kubelet)
     fields_test.go:354: FIELD complete.network+flannel
-    fields_test.go:383:   SAME: yes
-    fields_test.go:425:   BOTH: REFUSED: cluster network config in v1alpha1 config (.machine.cluster.network) can't be used with KubeFlannelCNIConfig document, please remove it to avoid conflicts | cluster network config is already set in the v1alpha1 config (.machine.cluster.network). Please remove it and use only the new KubeNetworkConfig document to avoid conflicts
+    fields_test.go:391:   SAME: yes
+    fields_test.go:433:   BOTH: REFUSED: cluster network config in v1alpha1 config (.machine.cluster.network) can't be used with KubeFlannelCNIConfig document, please remove it to avoid conflicts | cluster network config is already set in the v1alpha1 config (.machine.cluster.network). Please remove it and use only the new KubeNetworkConfig document to avoid conflicts
     fields_test.go:354: FIELD persist
-    fields_test.go:367:   no new document; accessor shows the old setting: false
---- PASS: TestOldFields (0.10s)
+    fields_test.go:375:   no new document; accessor shows the old setting: false
+--- PASS: TestOldFields (0.11s)
 PASS
-ok      github.com/ginsys/bronzeward/internal/oldfields 0.108s
+ok      github.com/ginsys/bronzeward/internal/oldfields 0.121s
