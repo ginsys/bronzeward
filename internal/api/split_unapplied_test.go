@@ -327,7 +327,8 @@ func (s *splitEnv) approved(release string) *commitEnv {
 
 // PA §3.2.2 "Undoing", §4.2: while an apply runs on the machine, a draft that thins its import base or undoes a
 // split is not published, though it changes no assignment: the apply's end would put the split under a release
-// that no longer has its fragments. The draft stays open and publishes once the apply has ended.
+// that no longer has its fragments. The draft stays open. Once the apply has ended it publishes, or, where the
+// apply made the split the applied configuration, is refused as stale.
 func TestSplitWaitsForARunningApply(t *testing.T) {
 	t.Parallel()
 	for name, remove := range map[string][]string{"an undo": nil, "a second split": {splitPath}} {
@@ -348,24 +349,32 @@ func TestSplitWaitsForARunningApply(t *testing.T) {
 				t.Fatal(ref, ref.extra)
 			}
 			ref := s.refused(http.StatusConflict, "scope-busy")
-			if ref.extra["scope"] != s.machine || ref.extra["operation"] != op.Operation || !strings.Contains(ref.detail, "Wait until it has ended, then publish again.") {
+			if ref.extra["scope"] != s.machine || ref.extra["operation"] != op.Operation || !strings.Contains(ref.detail, "Wait until it has ended, then publish again. If that apply changed the applied imported configuration, publishing is refused,") {
 				t.Fatalf("refusal %q %v", ref.detail, ref.extra)
 			}
 			if n := s.count(`SELECT count(*) FROM draft WHERE id = $1 AND state = 'open' AND revision = 1`, s.draft); n != 1 {
 				t.Fatal("the refused draft is not open as it was")
 			}
-			again := func() { // the same draft, published again
+			again := func() (ref *refusal) { // the same draft, published again
 				s.publishing()
-				var ref *refusal
-				if s.unit, ref = s.build(); ref != nil {
-					t.Fatal(ref, ref.extra)
-				}
+				s.unit, ref = s.build()
+				return ref
 			}
 			mustExec(t, s.db, `UPDATE operation SET state = 'unresolved' WHERE id = $1`, op.Operation)
-			again()
+			if ref := again(); ref != nil {
+				t.Fatal(ref, ref.extra)
+			}
 			s.refused(http.StatusConflict, "scope-busy")
 			mustExec(t, s.db, `UPDATE operation SET state = 'cancelled' WHERE id = $1`, op.Operation)
-			again()
+			s.state("applied_release", split)                            // as the split's own apply does when it succeeds
+			if ref := again(); ref == nil || ref.code != "stale-input" { // its publication stays running, so the next build is of it
+				t.Fatalf("the split is applied: %v; want stale-input", ref)
+			}
+			s.state("applied_release", s.first) // the apply ended without a change
+			var none *refusal
+			if s.unit, none = s.build(); none != nil {
+				t.Fatal(none, none.extra)
+			}
 			if _, ref := s.commit(); ref != nil {
 				t.Fatalf("the apply has ended: %v %v", ref, ref.extra)
 			}
