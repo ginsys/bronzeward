@@ -88,7 +88,8 @@ Three accepted rules bound this specification and stay as they are:
   asset of the web console, generated from the pinned module in the same build as the compiler. Form,
   compiler and renderer then read one version. The page never reads the Talos documentation site. Build
   item 1 made it a committed copy of the module's file (`mise run web-schema`), kept equal to the pinned
-  module's file, and to the supported contracts, by a test in the compiler's package.
+  module's file, and to the supported contracts, by a test in the compiler's package. Where the pinned
+  module is newer than a supported contract, that contract's committed file stays as generated.
 - **Secrets: the schema does not say which fields hold a secret, and the module holds no list that does.**
   *Correction of 28 November 2026, not a new decision.* The first text of this specification said the
   compiler takes the secret fields from a `RedactSecrets` field list of the module, and that the build

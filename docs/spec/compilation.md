@@ -547,6 +547,9 @@ give a node a path that reads as an embedded document's.
    the name would stay in the stored text and in every path. Such a document
    refuses the input, `schema-secret-key`, naming the document's number and
    nothing else. A volume that is not secret, or has no files, is accepted.
+   An `InlineDataVolumeConfig` whose `secret` flag is itself a reference
+   refuses the input the same way, files or not: whether its file names are
+   secret cannot be read at save.
    A node that already carries a `!bwref` tag is excluded from identification
    and substitution: it is already a reference, so a draft update of a
    sanitized document, or a further mark on a staged one (§3), mints no second
@@ -1492,7 +1495,11 @@ For each machine:
    overrode. The
    check runs before validation, so a fragment that both overrides an import
    base reference and invalidates the configuration is refused as an override.
-8. **Validate** the complete materialized configuration with the pinned renderer
+8. **Validate** the complete materialized configuration. First the checks of
+   the cluster's contract (§10.2): a kind, field or value that contract does not
+   have refuses publication here, before the library's validation, whose
+   sentence can quote a part of a secret field that only the newer library
+   knows. Then validation with the pinned renderer
    in the node's platform mode, the one its machine records (persistence-api
    §3, choice §17.32 there) (§7 stage 3). Validation runs in the target's mode with
    the local checks and is not strict. A warning of the machinery, such as a
@@ -4031,7 +4038,8 @@ in place as
     otherwise for `ContainerConfig` `args` and `entrypoint` and for
     `provisioning.maxSize` of the volume kinds; a node refuses its `tmpfs`
     volume; it accepts `provisioning.grow` on a whole-disk user volume, selector
-    fields v1.14 does not have and two content-library roles (one tried); and it refuses 14
+    fields v1.14 does not have, two content-library roles (one tried) and a
+    container's user or group ID above 2147483647; and it refuses 14
     inputs that v1.14.9 accepts, a node's dry run included, one of them only for
     a machine outside container mode. Two of those 14 can no longer be read
     from a node either, so ingestion, the drift read and a first key taken from
