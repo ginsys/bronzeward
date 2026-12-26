@@ -23,7 +23,7 @@ import (
 // becomes such a kind at a bump of the pinned module fails the test below until somebody reads its Redact.
 // The table does not notice a changed Redact in a kind that is already on it.
 type readRedact struct {
-	read    string   // what that kind's Redact was read to do, in machinery v1.14.7
+	read    string   // what that kind's Redact was read to do, in machinery v1.15.0
 	covered []string // the paths the addendum must name for it; none: it reaches no field the fill skips
 }
 
