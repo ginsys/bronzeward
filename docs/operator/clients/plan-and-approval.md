@@ -56,13 +56,13 @@ on it when its gates allow, and sends an apply plan's release to the machine. Ca
 if it is not wanted. A rule fits a worker only. After you publish another imported configuration for a
 machine that already has an applied one, no rule approves its apply plans until that release or a later
 one is applied, or recorded by an adoption: a person approves that one. Before you update Bronzeward, apply
-or adopt such an import, because a rule can miss one that was published before the update. If you
-published again after such an import, the newest release is built on the applied configuration, not on the
-import: read it with `bronzewardctl apply <release> --machine <machine> --diff` or on the web apply page,
-and approve it there. Where a setting is missing in it, answer no instead, import and publish again, and
-apply that release before you publish anything else for the cluster. `apply`, the web apply page and
-"Adopt these machines" never use a rule; `plan create` and the web "Create plan" form can be approved by
-one.
+or adopt such an import, because a rule can miss one that was published before the update. Where you
+can do neither, because you published again after the import, the newest release is built on the applied
+configuration, not on the import: read it with `bronzewardctl apply <release> --machine <machine> --diff` or
+on the web apply page, and approve it there. Where a setting is missing in it, answer no instead, import and
+publish again, and apply that release before you publish anything else for the cluster. `apply`, the web
+apply page and "Adopt these machines" never use a rule; `plan create` and the web "Create plan" form can be
+approved by one.
 
 An approved plan can wait for another machine's hostname: the last release applied to that
 machine records the Kubernetes node name this plan's release gives its own machine. `plan show`
