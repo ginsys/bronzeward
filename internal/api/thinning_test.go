@@ -235,6 +235,7 @@ func TestThinningOfNoPlace(t *testing.T) {
 	t.Parallel()
 	e := newThinEnv(t)
 	e.readable()
+	e.thinnedDesired("k-thin-split-012345678901") // the split to undo
 	b := e.thinned("k-thin-nothing-0123456789", []string{}...)
 	if n := count(t, e.db, `SELECT count(*) FROM import_base_revision c JOIN import_base_revision p ON p.id = c.parent
 		WHERE c.id = $1 AND p.id = $2 AND c.author = $3 AND c.document = p.document AND c.embedded = p.embedded

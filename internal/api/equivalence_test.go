@@ -53,15 +53,19 @@ func (b *buildEnv) drafted(k string, change func()) *refusal {
 	return ref
 }
 
-// publishing starts a publication of the draft.
+// publishing starts a publication of the draft as it is now.
 func (b *buildEnv) publishing() {
 	b.t.Helper()
+	var rev int
+	if err := b.db.QueryRow(`SELECT revision FROM draft WHERE id = $1`, b.draft).Scan(&rev); err != nil {
+		b.t.Fatal(err)
+	}
 	op := id.New(id.Operation)
 	mustExec(b.t, b.db, `INSERT INTO operation (id, kind, state, owner, owner_gen, owner_epoch, lease_until, draft, draft_revision,
 		created_by, created_by_kind, created_role, epoch, created_at)
-		VALUES ($1, 'publish', 'running', $2, 1, $3, now() + interval '1 minute', $4, 1, $5, 'human', 'publisher', $3, now())`,
-		op, b.owner.ID, b.owner.Epoch, b.draft, b.seed)
-	b.job = publishJob{op: op, draft: b.draft, cluster: b.cluster, draftRev: 1, gen: 1}
+		VALUES ($1, 'publish', 'running', $2, 1, $3, now() + interval '1 minute', $4, $6, $5, 'human', 'publisher', $3, now())`,
+		op, b.owner.ID, b.owner.Epoch, b.draft, b.seed, rev)
+	b.job = publishJob{op: op, draft: b.draft, cluster: b.cluster, draftRev: rev, gen: 1}
 }
 
 // republish publishes a further release of the machine, from a new draft holding what change adds.
