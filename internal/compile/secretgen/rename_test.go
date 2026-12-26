@@ -23,15 +23,17 @@ func registryNew(kind, version string) (config.Document, error)
 // The compiler redacts a value and never a mapping key. The library renames a key in one kind, the volume whose
 // file names can be secret, which the save refuses (compilation.md §2.3 step 2). Another such kind fails here.
 func TestOnlyTheRefusedVolumeRenamesAKey(t *testing.T) {
-	// walk lists each mapping key by its whole path, so a key that only moves to another level counts too.
+	// walk lists each mapping key by its whole path and its type, so a key that only moves to another level,
+	// or only turns from a number into text, counts too.
+	part := func(k *yaml.Node) string { return "." + k.ShortTag() + strconv.Quote(k.Value) }
 	var walk func(n *yaml.Node, at string) []string
 	walk = func(n *yaml.Node, at string) (out []string) {
 		for i, c := range n.Content {
 			switch {
 			case n.Kind == yaml.MappingNode && i%2 == 0:
-				out = append(out, at+"."+strconv.Quote(c.Value))
+				out = append(out, at+part(c))
 			case n.Kind == yaml.MappingNode:
-				out = append(out, walk(c, at+"."+strconv.Quote(n.Content[i-1].Value))...)
+				out = append(out, walk(c, at+part(n.Content[i-1]))...)
 			case n.Kind == yaml.SequenceNode:
 				out = append(out, walk(c, at+"["+strconv.Itoa(i)+"]")...)
 			default: // the document node
