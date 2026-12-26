@@ -119,8 +119,8 @@ period at least 30 seconds longer than the longest apply attempt
 ## Check the stored configurations
 
 A newer Talos library can refuse a configuration that the older one accepted. Nothing changes on a
-machine then, but every publication that includes that configuration fails until it is repaired. The new
-server says so only at the next publication, so ask before you replace the servers. Run the **new**
+machine then, but every publication that composes that configuration fails until it is repaired. The new
+server says so only when it meets it, so ask before you replace the servers. Run the **new**
 release's binary, with the server's configuration file, after its `migrate`:
 
 ```sh
@@ -137,9 +137,10 @@ both later numbers are 0:
   previous release's servers, started again if you stopped them: publish and apply a corrected
   configuration, or correct the draft. Then check again. After an update that skipped a
   release those servers no longer start: [restore the backup](#roll-back), repair there, and update again.
-- `refused:` with `as imported` is about what an adopted machine still runs. A fragment may already replace the
-  refused value: with the previous release's servers, apply the newest release to the machine. If the
-  machine has a second `refused:` line, correct that one first.
+- `refused:` with `as imported` is about what an adopted machine still runs. If the machine has no other
+  refusal, a fragment already replaces the refused value: with the previous release's servers, publish again
+  and apply that release to the machine. If it has a second line, or the line says `also as imported`, its
+  next publication is refused too: correct that first.
 - `not checked:` names what it could not judge and why: a secret that cannot be read, or a cluster or draft
   that cannot be composed. Clear the cause, and check again.
 

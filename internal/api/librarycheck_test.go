@@ -226,8 +226,7 @@ func TestCheckLibraryAdoptedImportNotChecked(t *testing.T) {
 	lineWith(t, out, "refused: ", "machine "+b.machine, ", as imported: ", badLabel)
 }
 
-// What a machine was imported with is the import base of its Applied release, whatever release is newest,
-// and an import that the publication composes with no fragment is judged once.
+// What a machine was imported with is the import base of its Applied release, whatever release is newest.
 func TestCheckLibraryAdoptedImportOfTheAppliedRelease(t *testing.T) {
 	b := adoptedOn(t, labelled(t, badLabel), labelFragment("edge"))
 	good := b.republish("k-draft-imported-012345", func() { b.importBase(b.machine, labelled(t, "worker")) })
@@ -239,11 +238,41 @@ func TestCheckLibraryAdoptedImportOfTheAppliedRelease(t *testing.T) {
 	if n, out = b.checkLibrary(); n != (LibraryCheck{Checked: 2}) {
 		t.Fatalf("control: %+v with the newest release adopted:\n%s", n, out)
 	}
+}
 
-	s := newSplitEnv(t) // adopted on an assignment that selects nothing
-	if n, out = s.checkLibrary(); n != (LibraryCheck{Checked: 1}) {
-		t.Fatalf("%+v without a fragment:\n%s", n, out)
+// With a published split that nothing applied, the import judged is the adopted one, not the split's: here the
+// split took the refused label out of the import base.
+func TestCheckLibraryAdoptedImportOfASplit(t *testing.T) {
+	b := adoptedOn(t, labelled(t, badLabel), labelFragment("edge"))
+	s := &splitEnv{buildEnv: b}
+	s.republish("k-draft-split-012345678", func() { s.thin(b.ibr, "doc[0]/machine/nodeLabels") })
+	n, out := b.checkLibrary()
+	if n != (LibraryCheck{Checked: 2, Refused: 1}) {
+		t.Fatalf("%+v:\n%s", n, out)
 	}
+	lineWith(t, out, "refused: ", "machine "+b.machine, ", as imported: ", badLabel)
+}
+
+// An import that the publication composes with no fragment is judged once, on a line that names both.
+func TestCheckLibraryAdoptedImportComposedAlone(t *testing.T) {
+	b := adoptedOn(t, labelled(t, badLabel), labelFragment("edge"))
+	mustExec(t, b.db, `UPDATE assignment SET head_revision_id = $2, head_revision = head_revision + 1 WHERE machine = $1`,
+		b.machine, b.assignmentRevision(b.machine, "cluster"))
+	n, out := b.checkLibrary()
+	if n != (LibraryCheck{Checked: 1, Refused: 1}) {
+		t.Fatalf("%+v:\n%s", n, out)
+	}
+	lineWith(t, out, "refused: ", "machine "+b.machine, ", also as imported: ", badLabel)
+
+	var gen string
+	if err := b.db.QueryRow(`SELECT min(generation) FROM import_base_reference WHERE revision = $1`, b.ibr).Scan(&gen); err != nil {
+		t.Fatal(err)
+	}
+	delete(b.held.values, gen)
+	if n, out = b.checkLibrary(); n != (LibraryCheck{NotChecked: 1}) {
+		t.Fatalf("%+v:\n%s", n, out)
+	}
+	lineWith(t, out, "not checked: ", "machine "+b.machine, ", also as imported: ")
 }
 
 // Every refused configuration is named with its cluster, state, machine and rule: the check goes on
