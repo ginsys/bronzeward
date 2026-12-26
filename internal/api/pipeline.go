@@ -213,10 +213,9 @@ func (r *snapshotReader) read() (snapshot, *refusal, error) {
 
 // importBaseInUse is the import base a release compiles a machine on (§3.2), null for none: the draft's
 // entry's; else the Desired release's, where that is a thinned revision of the Applied release's, so that a
-// published split counts before anything applied it (choice §17.89); else the Applied release's. An entry
-// whose document is its parent's, which undoes a split, is read as that parent. The snapshot and the commit
-// both read it, over importBaseJoins.
-const importBaseInUse = `coalesce(CASE WHEN eb.parent = rb.id AND eb.document = rb.document THEN rb.id ELSE eb.id END, sb.id, rb.id)`
+// published split counts before anything applied it (choice §17.89); else the Applied release's. The snapshot
+// and the commit both read it, over importBaseJoins.
+const importBaseInUse = `coalesce(eb.id, sb.id, rb.id)`
 
 // importBaseJoins joins what importBaseInUse reads to a machine m and its state st: eb, the revision of the
 // entry of the draft $1; rb, the Applied release's import base; sb, the split the Desired release holds.

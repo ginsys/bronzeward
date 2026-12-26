@@ -202,20 +202,18 @@ you publish. Thin the applied configuration again, then publish
 Once you publish it, later releases of the machine keep the thinner copy, applied or not (from API
 revision 52). Until you apply one of them, a person approves the machine's plans: no standing rule does.
 If you thin again before a split is applied, name its places too, because the new thinning replaces it.
-While an apply runs on the machine, publishing a thinning or an undo is refused. Wait until the apply has
-ended, then publish the draft again. If the apply was the split's own and succeeded, publishing is refused
-again: the split is applied, so an undo brings nothing back, and a new thinning starts from the new
-applied configuration.
+While an apply runs on the machine, publishing a thinning is refused. Wait until the apply has ended, then
+publish the draft again. If that apply changed the applied imported configuration, publishing is refused
+again: start again from the new one.
 
 Limit: when another imported configuration takes the split's place (an import that you publish over it, or
 one that becomes the applied configuration), the machine still selects the fragments, so a list that Talos
 appends to can appear twice in the next release. Bronzeward does not refuse that yet.
 
-To undo a split that you published and did not apply, use the command line, in one draft: run
-`bronzewardctl import-base thin <machine> --draft <draft> --keep-all`, take back what every split since the
-applied configuration changed in the machine's fragments, then publish. Once a split is applied, this
-brings nothing back, so leave its fragments as they are. The command is refused where no published split
-waits for an apply: then discard the draft.
+A published split is taken back only by a new import, and only before it is applied. When no apply runs on
+the machine, import its configuration again, as above. In the same draft, take back what every split since the
+applied configuration changed in the machine's fragments, then publish. Once a split is applied, leave its
+fragments as they are: if that happens before you publish, discard the draft.
 
 ## What this page does not establish
 

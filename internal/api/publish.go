@@ -253,7 +253,7 @@ func (a *API) commitRelease(ctx context.Context, tx *sql.Tx, j publishJob, u rel
 	}
 	bases := map[string]string{}
 	moved := map[string][2]string{} // a thinned entry's parent and the root now, where they differ (§3.2.2)
-	var thinned []string            // the machines whose entry is a thinned one, an undo included
+	var thinned []string            // the machines whose entry is a thinned one
 	rows, err := tx.QueryContext(ctx, `SELECT m.id, coalesce(`+importBaseInUse+`, ''),
 			coalesce(eb.parent, ''), coalesce(rb.id, '')
 		FROM machine_state st
@@ -541,8 +541,7 @@ func checkInputs(j publishJob, u releaseUnit, draftState string, draftRev int, h
 		conflicts = append(conflicts, map[string]any{"machine": m, "parent": moved[m][0], "root": rootOrAbsent(moved[m][1])})
 	}
 	for _, m := range machines {
-		// A machine whose entry moved is named above: an undone split's entry reads as its own copy by then.
-		if b := bases[m.machine]; b != m.importBase && moved[m.machine] == [2]string{} {
+		if b := bases[m.machine]; b != m.importBase {
 			actual := any(b)
 			if b == "" {
 				actual = "absent"
@@ -566,11 +565,12 @@ func checkInputs(j publishJob, u releaseUnit, draftState string, draftRev int, h
 		return refuse(http.StatusConflict, "stale-input", fmt.Sprintf("Publication refused: %d input(s) moved.", len(conflicts))).
 			with("conflicts", conflicts), nil
 	}
-	// An apply that ends after an undo would put the split back under fragments that no longer carry it (§3.2.2).
+	// The end of an apply can move the configuration the entry was thinned from, and the release would then hold
+	// a split that no longer counts (§3.2.2).
 	for _, m := range thinned {
 		if op := held[m]; op != "" {
 			return refuse(http.StatusConflict, "scope-busy", "The apply "+op+" on the machine has not ended, so a draft that thins "+
-				"its import base or undoes a split is not published. Wait until it has ended, then publish again. If that apply changed "+
+				"its import base is not published. Wait until it has ended, then publish again. If that apply changed "+
 				"the applied imported configuration, publishing is refused, and you start again from the new one.").
 				with("scope", m).with("operation", op), nil
 		}

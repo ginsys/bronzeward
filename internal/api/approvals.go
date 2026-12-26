@@ -263,11 +263,7 @@ func selfApprovalReasons(ctx context.Context, tx *sql.Tx, plan, approver string)
 			UNION ALL SELECT a.id, a.author FROM pr JOIN release_source s ON s.release = pr.release
 				JOIN assignment_revision a ON a.id = s.assignment_revision
 			UNION ALL SELECT i.id, i.author FROM pr JOIN release_machine m ON m.release = pr.release
-				JOIN import_base_revision i ON i.id = m.import_base_revision
-			-- the entry that undid a split: the release holds its parent (persistence-api.md §3.2.2)
-			UNION ALL SELECT i.id, i.author FROM pr JOIN draft_entry e ON e.draft = pr.draft
-				JOIN import_base_revision i ON i.id = e.import_base_revision
-				JOIN release_machine m ON m.release = pr.release AND m.machine = e.machine AND m.import_base_revision = i.parent),
+				JOIN import_base_revision i ON i.id = m.import_base_revision),
 		introduced (revision) AS (
 			SELECT coalesce(e.fragment_revision, e.profile_revision, e.assignment_revision) FROM pr
 				JOIN draft_source_entry e ON e.draft = pr.draft

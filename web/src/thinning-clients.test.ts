@@ -263,7 +263,6 @@ describe("what a refused publication or path says", () => {
     expect(w.what).toContain("cannot be removed");
     expect(w.next).toContain("Choose again");
     expect(wordsOfCode("conflict", "no-applied")!.what).toContain("Nothing has been applied");
-    expect(wordsOfCode("conflict", "no-split")!.next).toContain("leave its fragments as they are and discard this draft");
     expect(sentence({ type: "urn:bronzeward:problem:validation-failed", title: "Validation failed", status: 422, instance: "r", rule: "import-base", path: "doc[0]/machine/token" } as never)).not.toContain("doc[0]");
   });
 });

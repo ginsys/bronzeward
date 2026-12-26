@@ -27,8 +27,8 @@ type thinInput struct {
 }
 
 func (in *thinInput) check(*API) error {
-	if in.Remove == nil || len(in.Remove) > ingest.MaxThinPaths {
-		return fmt.Errorf("remove must list 0 to %d paths", ingest.MaxThinPaths)
+	if len(in.Remove) < 1 || len(in.Remove) > ingest.MaxThinPaths {
+		return fmt.Errorf("remove must list 1 to %d paths", ingest.MaxThinPaths)
 	}
 	return nil
 }
@@ -71,27 +71,11 @@ func thinImportBase(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result
 	if err != nil {
 		return result{}, err
 	}
-	if len(in.Remove) == 0 { // an undo needs the split it undoes (§3.2.2 "Undoing")
-		var split bool
-		if err := tx.QueryRowContext(ctx, `SELECT sb.id IS NOT NULL FROM machine_state st JOIN machine m ON m.id = st.machine`+importBaseJoins+`
-			WHERE st.machine = $2`, d.id, k.machine).Scan(&split); err != nil {
-			return result{}, err
-		}
-		if !split {
-			return result{}, refuse(http.StatusConflict, "conflict", "No published split of this machine waits for an apply, so there is nothing to undo. "+
-				"If the split is applied, leave its fragments as they are and discard this draft.").with("rule", "no-split").with("machine", k.machine)
-		}
-	}
 	decl, role, err := importBaseDeclarations(ctx, tx, root.String)
 	if err != nil {
 		return result{}, err
 	}
-	var thinned ingest.Sanitized
-	if len(in.Remove) == 0 { // the root's own document: publication compiles on the root itself (§3.2.2 "Undoing")
-		thinned, err = ingest.Stored(body.Document, decl)
-	} else {
-		thinned, err = ingest.Thin([]byte(body.Document), decl, in.Remove)
-	}
+	thinned, err := ingest.Thin([]byte(body.Document), decl, in.Remove)
 	if ref := (*ingest.Refusal)(nil); errors.As(err, &ref) {
 		r := refuse(http.StatusUnprocessableEntity, "validation-failed", "a path cannot be removed from this import base").with("rule", "import-base")
 		if len(ref.Paths) > 0 {

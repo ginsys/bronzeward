@@ -1006,7 +1006,7 @@ The request holds no configuration and no value: the server derives the new
 document from the root, so nothing can be added or changed and no value can be
 offered for comparison.
 
-**The paths.** 1 to 256 paths, or none to undo a split (below), in the syntax of
+**The paths.** 1 to 256 paths in the syntax of
 [compilation §2.2](compilation.md#22-addressing), always read against the root.
 Each names a whole document, `doc[<n>]`, or a key of a mapping. Refused,
 `422 validation-failed` with `rule: import-base` and the `path`: a path that
@@ -1092,28 +1092,18 @@ selects. **Limit:** nothing refuses a list that is then composed twice. A later
 thinning replaces the earlier one whole, so until the earlier one is applied it
 names that one's places too.
 
-**Undoing.** A write with an empty `remove` (API revision 52) removes nothing:
-the entry is a copy of the root, with its parent and its author as any thinning.
-Publication compiles on the root itself where an entry's document is its
-parent's, so the release is the ordinary later release and every read of it is
-that release's: its form-only and content-equal verdicts, `pendingConvergence`,
-and what a standing rule may approve. The check of "Publication" above holds for
-it, and its author who approves the plan is marked `authored-change` (§10.5).
-The same draft takes back what every split since the applied configuration
-changed in the machine's fragments; a draft that takes back only that leaves the
-moved settings out of the next release. **Limit:** it undoes a split that was
-published and not applied. Once a split is `Applied`, the root is the thinner
-revision, so this brings nothing back, and its fragments stay as they are.
-Where `Desired` holds no thinned revision of the root, the write is therefore
-refused `409 conflict` with `rule: no-split`, after the document read's refusal
-and before anything is written: a person who repeats an undo once the split is
-applied would else publish without the settings it moved.
-While an operation holds the machine, T3 refuses a draft with a thinned entry,
-an undo included, `409 scope-busy` (§6.2), and the draft stays open: an apply
-of the split that ended after the undo would make the thinner revision the root
-while the fragments no longer carry its settings. An apply that has not started
-cannot do this, because its plan binds the split's release as `Desired` and is
-refused once the undo is published (execution and recovery §3.2 comparison 2).
+**While an apply runs.** While an operation holds the machine, T3 refuses a
+draft with a thinned entry `409 scope-busy` (§6.2), and the draft stays open:
+the operation's end can move the root, and the release would then hold a split
+that no longer counts, with its fragments selected. An apply that has not
+started cannot do this: its plan binds the release that was `Desired`, and is
+refused once the draft is published (execution and recovery §3.2 comparison 2).
+
+**Taking a split back.** No write restores the root's own document as an entry.
+Until a split is applied, a new import of the machine's configuration takes it
+back, in a draft that also takes back what every split since the root changed in
+the machine's fragments. Once a split is `Applied`, the root is the thinner revision and its
+fragments stay as they are.
 
 **Taking effect.** The base takes effect on the machine when a release that
 carries it becomes `Applied` (§3.2). A thinned base with the moved settings in
@@ -3386,7 +3376,7 @@ machines after its machine and head locks, so a commitment holding either has
 committed first, and refuses an assignment change on a machine whose scope one
 of them holds (`committed`, `sending`, `verifying` or `unresolved`) `409
 scope-busy`, naming the scope and the operation. It refuses a thinned import
-base entry on such a machine the same way (§3.2.2 "Undoing"). A name the draft
+base entry on such a machine the same way (§3.2.2 "While an apply runs"). A name the draft
 introduces has no row to lock: two
 publications introducing the same name meet at the unique index, where the
 second insert waits for the first transaction and fails once it commits, so
@@ -4231,7 +4221,7 @@ API revisions:
 | 49 | A release equal in content to the `Applied` one (§9.3, choice §17.87): a machine's `pendingConvergence` is `false` where its `Desired` release's artifact differs in bytes from the `Applied` one and publication recorded that it equals it in content, and the machine gains `contentEqual`, `true` for exactly that case. A client of an earlier revision reads such a machine as not pending and does not read `contentEqual`; no client minimum moves |
 | 50 | Choosing the identity to revoke (§9.2, choice §17.88, [ginsys/bronzeward#1397](https://github.com/ginsys/bronzeward/issues/1397)): `GET /identities`, every identity Bronzeward has a row for, paged, for an `admin` who is a person. A client of an earlier revision is unaffected; the web client asks it only of a server that serves it, so no client minimum moves |
 | 51 | A token that lives too long says so (client contracts §9.6, [ginsys/bronzeward#1652](https://github.com/ginsys/bronzeward/issues/1652)): the `401 unauthenticated` of a token that passed the signature, issuer, audience and time checks and whose lifetime is over the maximum gains `maxTokenLifetimeSeconds`, that maximum, also for a caller with no role. A client of an earlier revision ignores the member; no client minimum moves |
-| 52 | Undoing a published split (§3.2.2, choice §17.89, [ginsys/bronzeward#1687](https://github.com/ginsys/bronzeward/issues/1687)): `remove` of `PUT /drafts/{id}/import-bases/{machine}` may be an empty list, which an earlier server refuses `400 invalid-request`. From the same change a published split counts for later publications before it is applied. A client of an earlier revision is unaffected, and no client minimum moves |
+| 52 | A published split is kept (§3.2, §3.2.2, choice §17.89, [ginsys/bronzeward#1687](https://github.com/ginsys/bronzeward/issues/1687)): it counts for later publications before it is applied. No route changes; the clients say so only of a server at this revision. A client of an earlier revision is unaffected, and no client minimum moves |
 
 ### 9.2 Resources and routes
 
@@ -4303,7 +4293,7 @@ the first-key supply and the talos-access read name the two key permissions,
 | `POST /drafts/{id}/adoptions/{kind}/{name}/detachments` (stop following a library name, §3.1.1; API revision 19; no body, and the query `adoptedRevision`, the library revision the cluster's adoption held when its author read it, as for an adoption removal, API revision 30): in one draft transaction writes a cluster-scope entry of that name from the adopted revision's text and the removal of the adoption; `404 not-found` where the cluster has no adoption of the name (a removed one is none; an adoption this draft introduced is dropped, §3.1.1 table); it replaces any other entry of the name in the draft (§3.1.1); `422 validation-failed` with rule `detach-pin-not-in-view` at publication, for a profile whose pins the cluster's view does not hold | 200, ETag | `author`; `If-Match` |
 | `GET /clusters/{id}/proposals` (which settings the cluster's machines repeat, the fragments that would carry them and each machine's projected verdict, §3.2.4; API revision 39; no query, no ETag, a deadline of 20 s): `cluster`, `fingerprint`, `proposals`, `leftOut`, `notOffered`. `404 not-found` for no such cluster; `503 dependency-unavailable` with `rule: deadline` where the stored inputs were not read in time | 200, `Cache-Control: no-store` | `author`, human only; each machine's root only where its document read passes |
 | `POST /drafts/{id}/proposal-acceptances` (accept one to three proposals into an empty draft, §3.2.4; API revision 39; body `fingerprint` and `accept`): `draft` and `entries`, a fragment entry without its `document`. `422 validation-failed` with `rule` `proposal`, `name` or `machines` and the `path`; `409 stale-input`; `409 conflict` with `rule` `draft-not-clean` or `name-taken`; `503 dependency-unavailable` with `rule: deadline`; a draft that is not open, a publication running and a stale `If-Match` as for the other entry routes. Records an act that holds the fragment names and the machines and no path or text | 200, ETag | `warden`, human only; `If-Match` |
-| `PUT /drafts/{id}/import-bases/{machine}` (thin the machine's `Applied` import base, §3.2.2; API revision 37; body `remove`, 1 to 256 paths, or an empty list since API revision 52): `draft` and `entry` (`kind` `import-base`, `machine`, `revision`). `422 validation-failed` with `rule: import-base` and the `path`; `409 conflict` with `rule: no-applied`, or `no-split` for an empty list with no unapplied split; the document read's refusal first (§3.2.2); a draft that is not open, a publication running and a stale `If-Match` as for the other entry routes. Records an act that holds no path | 200, ETag | `warden`, human only; `If-Match` |
+| `PUT /drafts/{id}/import-bases/{machine}` (thin the machine's `Applied` import base, §3.2.2; API revision 37; body `remove`, 1 to 256 paths): `draft` and `entry` (`kind` `import-base`, `machine`, `revision`). `422 validation-failed` with `rule: import-base` and the `path`; `409 conflict` with `rule: no-applied`; the document read's refusal first (§3.2.2); a draft that is not open, a publication running and a stale `If-Match` as for the other entry routes. Records an act that holds no path | 200, ETag | `warden`, human only; `If-Match` |
 | `POST /drafts/{id}/discard` | 200 | `author`; `If-Match` |
 | `POST /drafts/{id}/publications` | 202, `publish`, created `queued` (§5.1), or the one already queued or running for the draft revision (§7.3); the body is the operation resource, with its `Location`. `503 dependency-unavailable` from a process without a provider | `publisher`; `If-Match` |
 | `POST /plans` with `operation: apply-config` (a plan that fits a standing approval rule is answered `approved`, unless the body's `skipStandingRules` is `true`; API revision 24, §10.3.3) | 201 | `publisher` (EaR) |
@@ -6543,8 +6533,7 @@ marked when any reason holds, and every reason that holds is recorded
 The reasons are derived from the plan's records **(choice §17.39)**. A
 release contains the revisions its sources name, changed or unchanged, and the
 import base revision of each machine it covers; its draft introduced the
-revisions its own entries name. An entry that undid a split (§3.2.2) counts as
-contained where the release holds its parent. A contained revision the approving identity
+revisions its own entries name. A contained revision the approving identity
 authored is `authored-change` when the draft introduced it and
 `authored-reused` otherwise, however long ago it was written (execution and
 recovery choice §10.4). `owned-automation` counts an automation identity that
@@ -8280,8 +8269,9 @@ Of thinning (§3.2.2), built at API revision 37 (the tests are in
   release composes the moved list once, with an applied split as the control;
   the import base in use as `Applied` and `Desired` move; a release that inherits
   the split reads pending though its digest is the `Applied` one; `stale-input` when
-  either moves between the snapshot and T3; an undone split reads as the
-  ordinary release, which is the control, and is refused when `Applied` moved.
+  either moves between the snapshot and T3; a second split is refused while an
+  apply runs, in each state that holds the machine; and a new import with the
+  fragment taken back holds the list once, in its release and in the next.
 - **The clients** (`cmd/bronzewardctl/importbase_thin_test.go`,
   `web/src/thin-tree.test.ts`, `web/src/thinning-clients.test.ts`): each submits
   the chosen paths in one write under the draft's revision, and nothing before
@@ -10037,11 +10027,9 @@ design and evidence do not settle the question. Each is marked in place as
     import-base head, choice 5's reason; refusing a publication until the split
     is applied, which makes an apply the price of any other change; carrying the
     entry into each new draft, which a draft made before the split would lack.
-    Undoing is a thinning of no path whose copy publication reads as its parent.
-    Alternatives: an entry that names the root itself, which does not record that
-    it was made from the root, so T3 could not tell that `Applied` moved; a
-    release on the copy, which reads as differing where the ordinary release
-    differs in form only.
+    An undo, a thinning of no path, was built and left out: a draft holds it
+    apart from the fragments it takes back, so an apply or another split in
+    between published a release without a moved setting, or with a list twice.
 
 ## 18. Traceability
 

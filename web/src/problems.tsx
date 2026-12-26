@@ -68,7 +68,6 @@ export const RULE_WORDS: Readonly<Record<string, Words>> = {
   // Thinning an import base (persistence and API §3.2.2): the refused place is never named in a notice, since a path can spell a key.
   "validation-failed/import-base": { what: "A place you chose cannot be removed: it is not in the applied configuration now (it may have changed since you read it), holds a secret reference, lies inside a list, is used by something that stays, or removing it leaves no document.", next: "Nothing was changed. Choose again, leaving that place out." },
   "conflict/no-applied": { what: "Nothing has been applied to this machine, so it has no applied configuration to thin.", next: "Adopt the machine, then thin its imported configuration." },
-  "conflict/no-split": { what: "No published split of this machine waits for an apply, so there is nothing to undo.", next: "If the split is applied, leave its fragments as they are and discard this draft." },
   "conflict/stale-base": { what: "Someone changed this since the text you wrote from.", next: "Compare the current text with yours, change yours if needed, then save again." },
   // A grant to a person whose identity is revoked or listed (persistence and API §10.6).
   "conflict/subject-revoked": { what: "This person's access is revoked or denied, so no grant was written.", next: "A revoked or denied identity gets no role from a grant." },

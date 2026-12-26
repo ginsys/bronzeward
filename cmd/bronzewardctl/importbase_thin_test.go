@@ -137,32 +137,6 @@ func TestImportBaseThin(t *testing.T) {
 	}
 }
 
-// --keep-all sends an empty list, never null, and says what is left to do.
-func TestImportBaseThinKeepAll(t *testing.T) {
-	f := startThin(t, 52, thinned)
-	code, out, errOut := ruleRun(t, "", "import-base", "thin", "cp1", "--draft", "drf_BWSYNTH", "--if-match", `"3-BWSYNTH"`, "--keep-all")
-	if code != 0 {
-		t.Fatalf("%d\n%s\n%s", code, out, errOut)
-	}
-	holds(t, "the output", out, "Draft drf_BWSYNTH holds the whole applied imported configuration of cp1 again (draft revision 4).",
-		"In the same draft, take back what every split since the applied configuration changed in the machine's fragments, then publish.", "Once a split is applied, this brings nothing back")
-	want := `PUT /drafts/drf_BWSYNTH/import-bases/mch_1 if-match="3-BWSYNTH" body={"remove":[]}`
-	if got := f.sent(); len(got) != 1 || got[0] != want {
-		t.Errorf("sent %q, want %q", got, want)
-	}
-}
-
-// An undo with nothing to undo is refused in the server's words, which say what to do.
-func TestImportBaseThinKeepAllRefused(t *testing.T) {
-	startThin(t, 52, `409 {"type":"urn:bronzeward:problem:conflict","title":"Conflict","status":409,"instance":"req_BWSYNTH","rule":"no-split","machine":"mch_1",`+
-		`"detail":"No published split of this machine waits for an apply, so there is nothing to undo. If the split is applied, leave its fragments as they are and discard this draft."}`)
-	code, out, errOut := ruleRun(t, "", "import-base", "thin", "cp1", "--draft", "drf_BWSYNTH", "--if-match", `"3-BWSYNTH"`, "--keep-all")
-	if code == 0 || out != "" {
-		t.Fatalf("%d\n%s\n%s", code, out, errOut)
-	}
-	holds(t, "the refusal", errOut, "there is nothing to undo", "leave its fragments as they are and discard this draft")
-}
-
 // The count and the presence of the paths are checked before anything is sent: one to 256.
 func TestImportBaseThinUsage(t *testing.T) {
 	f := startThin(t, 44, thinned)
@@ -172,7 +146,6 @@ func TestImportBaseThinUsage(t *testing.T) {
 	}
 	for name, args := range map[string][]string{
 		"no path":       {"import-base", "thin", "cp1", "--draft", "drf_BWSYNTH"},
-		"both":          {"import-base", "thin", "cp1", "--draft", "drf_BWSYNTH", "--remove", "doc[1]", "--keep-all"},
 		"no draft":      {"import-base", "thin", "cp1", "--remove", "doc[1]"},
 		"an empty path": {"import-base", "thin", "cp1", "--draft", "drf_BWSYNTH", "--remove", ""},
 		"257 paths":     many,

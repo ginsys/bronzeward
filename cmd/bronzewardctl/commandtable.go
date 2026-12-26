@@ -268,7 +268,7 @@ var cmdTable = []cmdEntry{
 			"import review; no marks prompt."},
 
 	{path: "import-base thin", line: "write a thinner import base of a machine into a draft", roles: "warden", person: true, ifMatch: true,
-		synopsis: "import-base thin <machine> --draft <draft> [--cluster <cluster>] (--remove <path>... | --keep-all)",
+		synopsis: "import-base thin <machine> --draft <draft> [--cluster <cluster>] --remove <path>...",
 		notes: machineByNameNote + "\nstarts from the imported configuration of the machine's applied release and removes each --remove place, a whole document\n" +
 			"(doc[1]) or a key of a mapping (doc[0]/machine/network), one to 256 times, written as in compilation §2.2 with ~1 for a / in a key.\n" +
 			"A key that holds a secret reference, or a place inside a list, is refused. The paths are not stored or logged by the server or this\n" +
@@ -276,9 +276,6 @@ var cmdTable = []cmdEntry{
 			"if another imported configuration is applied before you publish, publishing is refused and the thinning is written again. It needs API\n" +
 			"revision 37. From API revision 52, later releases of the machine keep a published thinning, applied or not, until another\n" +
 			"imported configuration replaces it.\n" +
-			"--keep-all removes nothing: it undoes a published split that was not applied. In the same draft, take back what every\n" +
-			"split since the applied configuration changed in the machine's fragments, then publish. Once a split is applied, this brings\n" +
-			"nothing back, so leave its fragments as they are. It needs API revision 52.\n" +
 			"The write sends the ETag of the last draft show or write of that draft, or --if-match <etag>; if the draft changed since, it saves\n" +
 			"nothing and says so. This write takes warden, not author; repeat one with the outcome-unknown block's flags, --if-match included."},
 	{path: "import-base hide", line: "hide the stored copy of an import base", synopsis: "import-base hide <import base revision> --reason <text>",

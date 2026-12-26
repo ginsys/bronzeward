@@ -53,19 +53,15 @@ func (b *buildEnv) drafted(k string, change func()) *refusal {
 	return ref
 }
 
-// publishing starts a publication of the draft as it is now.
+// publishing starts a publication of the draft.
 func (b *buildEnv) publishing() {
 	b.t.Helper()
-	var rev int
-	if err := b.db.QueryRow(`SELECT revision FROM draft WHERE id = $1`, b.draft).Scan(&rev); err != nil {
-		b.t.Fatal(err)
-	}
 	op := id.New(id.Operation)
 	mustExec(b.t, b.db, `INSERT INTO operation (id, kind, state, owner, owner_gen, owner_epoch, lease_until, draft, draft_revision,
 		created_by, created_by_kind, created_role, epoch, created_at)
-		VALUES ($1, 'publish', 'running', $2, 1, $3, now() + interval '1 minute', $4, $6, $5, 'human', 'publisher', $3, now())`,
-		op, b.owner.ID, b.owner.Epoch, b.draft, b.seed, rev)
-	b.job = publishJob{op: op, draft: b.draft, cluster: b.cluster, draftRev: rev, gen: 1}
+		VALUES ($1, 'publish', 'running', $2, 1, $3, now() + interval '1 minute', $4, 1, $5, 'human', 'publisher', $3, now())`,
+		op, b.owner.ID, b.owner.Epoch, b.draft, b.seed)
+	b.job = publishJob{op: op, draft: b.draft, cluster: b.cluster, draftRev: 1, gen: 1}
 }
 
 // republish publishes a further release of the machine, from a new draft holding what change adds.
@@ -434,7 +430,7 @@ func TestEquivalenceCheck(t *testing.T) {
 			t.Fatal(err)
 		}
 		mustExec(t, tx, `INSERT INTO import_base_revision (id, machine, parent, document, embedded, machine_role, created_at, author)
-			SELECT $1, machine, id, document || E'\n', embedded, machine_role, now(), author FROM import_base_revision WHERE id = $2`, thin, parent)
+			SELECT $1, machine, id, document, embedded, machine_role, now(), author FROM import_base_revision WHERE id = $2`, thin, parent)
 		mustExec(t, tx, `INSERT INTO import_base_reference (revision, name, kind, version, encoding, generation)
 			SELECT $1, name, kind, version, encoding, generation FROM import_base_reference WHERE revision = $2`, thin, parent)
 		if err := tx.Commit(); err != nil {
