@@ -5190,7 +5190,7 @@ recorded `name` by publication (compilation §6.1 item 6). Any role reads it wit
 the redacted review (route table, §9.2; a hide withholds the review's configuration and provenance, not
 this record, §3.2.1): the review shows a literal hostname,
 since the machinery marks no hostname secret (`pkg/machinery` v1.14.5, as read
-then, and unchanged in v1.14.7, the version this specification pins), except where the path or value means redacts it,
+then, and so in v1.15.0, the version the build pins), except where the path or value means redacts it,
 and in that case `nodeName` is `null`, so it follows the review's
 read rule and adds the same literal in derived form, never more. A later
 machinery pin is a re-read of that list. The stored value
@@ -7231,8 +7231,9 @@ machine list and one saved fragment, not the other pages.
        the command therefore also compiles the import base of that release alone,
        with no fragment, and names it `as imported`; where the publication
        composes just that import base, or neither can be compiled (the contract, or a
-       secret or source that cannot be read), it gives one result and says
-       `also as imported`.
+       secret or source of the machine that cannot be read), it gives one result
+       and says `also as imported`. Where the snapshot cannot read a source, the
+       whole cluster is not checked, on one line, as item 2 says.
        A Talos CA key in an import is the one the cluster's latest first-key act
        names, as in a publication.
     2. It goes on where a publication stops, so one run names every refused
