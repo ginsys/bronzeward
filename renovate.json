@@ -64,7 +64,7 @@
       "enabled": true
     },
     {
-      "description": "The Talos machinery module sets the rendered configuration and the supported contract (docs/spec/compilation.md §10.2). A CI test compares rendered output, so the shared preset's automerge of patch and digest updates applies with CI green. A patch still needs a person's commit: the CLI transcripts in internal/clitest/testdata/journeys name the library version. Its own group, so its failure does not hold the rest of go-patch.",
+      "description": "The Talos machinery module sets the rendered configuration (docs/spec/compilation.md §10.2). A CI test compares rendered output, so the shared preset's automerge of patch and digest updates applies with CI green. A patch still needs a person's commit: the CLI transcripts in internal/clitest/testdata/journeys name the library version. Its own group, so its failure does not hold the rest of go-patch.",
       "matchManagers": ["gomod"],
       "matchPackageNames": ["github.com/siderolabs/talos/pkg/machinery"],
       "groupName": "talos-machinery"

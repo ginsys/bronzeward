@@ -31,4 +31,19 @@ func TestInvalidMessageNamesTheDocument(t *testing.T) {
 			}
 		})
 	}
+	// The library joins its two kubelet sentences with a line break alone.
+	in := layers(t, `apiVersion: v1alpha1
+kind: KubeletConfig
+config:
+  enforceNodeAllocatable: [pods, system-reserved, kube-reserved]
+  systemReservedCgroup: /taloscontainers
+  kubeReservedCgroup: /taloscontainers
+  kubeReserved: {memory: 1Gi}
+`)
+	in.Base = source(t, string(generatedStream(t)), ingest.Declarations{}, nil)
+	var r *Error
+	if _, err := Compile(in); !errors.As(err, &r) || strings.Count(r.Message, "kubelet enforces ") != 2 ||
+		strings.Count(r.Message, "KubeletConfig or machine.kubelet: kubelet enforces ") != 2 {
+		t.Errorf("%v, want both sentences to name the document", err)
+	}
 }
