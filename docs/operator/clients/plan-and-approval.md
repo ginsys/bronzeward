@@ -55,8 +55,10 @@ plan prints as approved, "by rule ..., written by ...", and no person is asked: 
 on it when its gates allow, and sends an apply plan's release to the machine. Cancel it before that
 if it is not wanted. A rule fits a worker only. After you publish another imported configuration for a
 machine that already has an applied one, no rule approves its apply plans until that release or a later
-one is applied, or recorded by an adoption: a person approves that one. `apply`, the web apply page and "Adopt these machines" never use a
-rule; `plan create` and the web "Create plan" form can be approved by one.
+one is applied, or recorded by an adoption: a person approves that one. Before you update Bronzeward, apply
+or adopt such an import, because a rule can miss one that was published before the update. `apply`, the
+web apply page and "Adopt these machines" never use a rule; `plan create` and the web "Create plan" form
+can be approved by one.
 
 An approved plan can wait for another machine's hostname: the last release applied to that
 machine records the Kubernetes node name this plan's release gives its own machine. `plan show`
