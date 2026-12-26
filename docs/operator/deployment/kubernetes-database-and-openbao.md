@@ -177,7 +177,8 @@ trade:
 Changing later is OpenBao's [seal migration](https://openbao.org/docs/concepts/seal/#seal-migration).
 
 **1. On the other OpenBao,** signed in as an administrator, make the key and a policy that may use it and
-renew its own token, nothing else:
+renew its own token, nothing else. One key and policy for each installation: a second one takes other names,
+here, in step 2 and in `key_name`.
 
 ```sh
 bao secrets enable transit          # if it is not enabled yet
@@ -231,7 +232,8 @@ secretStore:
     caSecret: bronzeward-openbao-transit-ca
 ```
 
-`settings` also takes `namespace` and `tls_server_name`, and nothing else; `address` must be HTTPS.
+`settings` also takes `namespace` and `tls_server_name`, and nothing else; `address` must be HTTPS. With the
+ResourceSet, this needs a release after `v0.1.0-alpha.1`.
 
 With the manifests here, your own kustomization in place of `options/openbao` below. Without a private
 authority, leave the second patch out and keep `tls_ca_cert` as
@@ -297,18 +299,18 @@ ttl                  767h59m47s
 - `last_renewal_time` is there from this OpenBao's first start on.
 
 One look cannot show that renewal goes on: a token whose renewal has just stopped looks healthy until its
-`ttl` runs down. So look regularly, at least every tenth of `creation_ttl` (every three days with the period
-above). In the test, with a 40-second period, a renewed token always had more than a fifth of `creation_ttl`
-left. No `last_renewal_time`, or a `ttl` under that fifth, means the token is not being renewed: check the
-policy and whether this OpenBao can reach the other one. Found by a regular look, at least a tenth is then
-left to act in. `invalid accessor` means the token is gone. A token that is gone while this OpenBao runs does not stop it; its log then says
+`ttl` runs down. Look now and then: when `ttl` is low, make a new token, below; it costs one restart, so first
+see that this OpenBao can reach the other one. `invalid accessor` means the token is gone.
+
+A token that is gone while this OpenBao runs does not stop it; its log then says
 `failed to encrypt seal health test value` within about ten minutes, and the next restart fails.
 
 **A new token,** before or after that restart: run step 2 again, which replaces the Secret's token in place,
 then `kubectl -n bronzeward delete pod bronzeward-openbao-0`, and write down the new accessor. Nothing else
 is lost. Where the old token may have leaked, revoke it on the other OpenBao with
 `bao token revoke -accessor <old accessor>`, **after** the new Secret is in place and the pod is ready again:
-revoked first, this OpenBao cannot restart until the new one is there.
+revoked first, this OpenBao cannot restart until the new one is there. It goes into the Secret this OpenBao
+was installed with: a later change of `credentialsSecret` does not reach it.
 
 While the token is refused, or the other OpenBao is sealed or unreachable at a start, the pod restarts again
 and again, and `kubectl -n bronzeward logs bronzeward-openbao-0` says why: `permission denied` is the token,

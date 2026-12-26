@@ -157,7 +157,7 @@ start() { # <a|b> [restart policy]
     "$image" server -config=/openbao/config/config.hcl -config=/seal/seal.hcl >/dev/null
 }
 says() { # <a|b> <pattern>: whether the log holds it
-  docker logs "$run-$1" >"$tmp/log" 2>&1
+  docker logs "$run-$1" >"$tmp/log" 2>&1 || { echo unreadable; return 0; }
   if grep -q -E "$2" "$tmp/log"; then echo yes; else echo no; fi
 }
 ends() { # <a|b>: start it and report its exit code
