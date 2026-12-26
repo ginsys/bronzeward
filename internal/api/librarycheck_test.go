@@ -123,12 +123,126 @@ func TestCheckLibraryUnappliedSplit(t *testing.T) {
 	if got := asItStands(); got != thinned {
 		t.Fatalf("the import base is %s, want the split's %s", got, thinned)
 	}
-	if n, out := s.checkLibrary(); n.Checked == 0 || n.Refused+n.NotChecked != 0 {
-		t.Fatalf("%+v:\n%s", n, out)
+	if n, out := s.checkLibrary(); n != (LibraryCheck{Checked: 2}) {
+		t.Fatalf("%+v, want the split's configuration and the adopted import:\n%s", n, out)
 	}
 	s.state("desired", s.first)
 	if got := asItStands(); got != s.root {
 		t.Fatalf("control: the import base is %s, want the adopted %s", got, s.root)
+	}
+}
+
+// adoptedOn is a machine adopted on the import text, its first release composed with the fragment network.
+func adoptedOn(t *testing.T, text, network string) *buildEnv {
+	t.Helper()
+	b := newBuildEnv(t)
+	b.ibr = b.importBase(b.machine, text)
+	b.fragment("network", "site", network)
+	b.adopted(b.published())
+	return b
+}
+
+// labelled is a configuration whose machine section, which holds the join token, sets one node label. The
+// library refuses a label in it beside the document of its own that the generated configuration has.
+func labelled(t *testing.T, value string) string {
+	t.Helper()
+	docs := slices.DeleteFunc(strings.Split(generatedConfig(t, "1.37.1"), "---\n"), func(d string) bool {
+		return strings.Contains(d, "kind: KubeNodeConfig\n")
+	})
+	text := strings.Join(docs, "---\n")
+	with := strings.Replace(text, "\nmachine:\n", "\nmachine:\n    nodeLabels:\n        role: "+value+"\n", 1)
+	if with == text || !strings.Contains(with, "\n    token: ") {
+		t.Fatal("the generated configuration has no machine section with a token")
+	}
+	return with
+}
+
+// labelFragment sets the same label and holds a secret of its own.
+func labelFragment(value string) string {
+	return buildFragment("  nodeLabels:\n    role: " + value + "\n")
+}
+
+const badLabel, otherBadLabel = "not a label!", "neither is this!" // every Talos library refuses them
+
+// An adopted machine runs what it was imported with until an apply, so that is judged on its own: a
+// fragment that replaces the refused value hides it from the publication's own configuration. An open draft
+// adds no second line of it, and after an apply it is no longer judged.
+func TestCheckLibraryAdoptedImport(t *testing.T) {
+	b := adoptedOn(t, labelled(t, badLabel), labelFragment("edge"))
+	n, out := b.checkLibrary() // it holds the output, the log and the error to no secret of the import
+	if n != (LibraryCheck{Checked: 2, Refused: 1}) {
+		t.Fatalf("%+v:\n%s", n, out)
+	}
+	lineWith(t, out, "refused: ", b.cluster, "as it stands, machine "+b.machine, ", as imported: ", `"rule":"invalid"`, badLabel)
+
+	b.draft = b.secondDraft("k-draft-adopted-0123456")
+	if n, out = b.checkLibrary(); n != (LibraryCheck{Checked: 3, Refused: 1}) {
+		t.Fatalf("%+v with an open draft:\n%s", n, out)
+	}
+
+	mustExec(t, b.db, `UPDATE machine_state SET applied_source = 'operation' WHERE machine = $1`, b.machine)
+	if n, out = b.checkLibrary(); n != (LibraryCheck{Checked: 2}) {
+		t.Fatalf("control: %+v after an apply:\n%s", n, out)
+	}
+}
+
+// The import is judged also where the publication's configuration is refused.
+func TestCheckLibraryAdoptedImportBesideARefusal(t *testing.T) {
+	b := adoptedOn(t, labelled(t, badLabel), labelFragment("edge"))
+	b.draft = b.secondDraft("k-draft-adopted-0123456")
+	frv := b.fragment("network", "site", labelFragment(otherBadLabel))
+	mustExec(t, b.db, `DELETE FROM draft_source_entry WHERE draft = $1`, b.draft)
+	mustExec(t, b.db, `UPDATE draft SET state = 'discarded' WHERE id = $1`, b.draft)
+	mustExec(t, b.db, `UPDATE fragment SET head_revision_id = $2, head_revision = head_revision + 1 WHERE cluster = $1 AND name = 'network'`, b.cluster, frv)
+	n, out := b.checkLibrary()
+	if n != (LibraryCheck{Checked: 2, Refused: 2}) {
+		t.Fatalf("%+v:\n%s", n, out)
+	}
+	lineWith(t, out, "refused: ", "machine "+b.machine, otherBadLabel)
+	lineWith(t, out, "refused: ", "machine "+b.machine, ", as imported: ", badLabel)
+}
+
+// Where a secret of one of a machine's inputs cannot be read, its line says that the import was not judged
+// either; once the secret can be read, the import's refusal shows.
+func TestCheckLibraryAdoptedImportNotChecked(t *testing.T) {
+	b := adoptedOn(t, labelled(t, badLabel), labelFragment("edge"))
+	var gen string
+	if err := b.db.QueryRow(`SELECT f.generation FROM fragment_reference f JOIN fragment h ON h.head_revision_id = f.revision
+		WHERE h.cluster = $1 AND h.name = 'network'`, b.cluster).Scan(&gen); err != nil {
+		t.Fatal(err)
+	}
+	value := b.held.values[gen]
+	delete(b.held.values, gen)
+	n, out := b.checkLibrary()
+	if n != (LibraryCheck{NotChecked: 1}) {
+		t.Fatalf("%+v:\n%s", n, out)
+	}
+	lineWith(t, out, "not checked: ", "machine "+b.machine, ", also as imported: ")
+
+	b.held.values[gen] = value
+	if n, out = b.checkLibrary(); n != (LibraryCheck{Checked: 2, Refused: 1}) {
+		t.Fatalf("%+v once the secret can be read:\n%s", n, out)
+	}
+	lineWith(t, out, "refused: ", "machine "+b.machine, ", as imported: ", badLabel)
+}
+
+// What a machine was imported with is the import base of its Applied release, whatever release is newest,
+// and an import that the publication composes with no fragment is judged once.
+func TestCheckLibraryAdoptedImportOfTheAppliedRelease(t *testing.T) {
+	b := adoptedOn(t, labelled(t, badLabel), labelFragment("edge"))
+	good := b.republish("k-draft-imported-012345", func() { b.importBase(b.machine, labelled(t, "worker")) })
+	n, out := b.checkLibrary()
+	if n != (LibraryCheck{Checked: 2, Refused: 1}) {
+		t.Fatalf("%+v:\n%s", n, out)
+	}
+	mustExec(t, b.db, `UPDATE machine_state SET applied_release = $2 WHERE machine = $1`, b.machine, good)
+	if n, out = b.checkLibrary(); n != (LibraryCheck{Checked: 2}) {
+		t.Fatalf("control: %+v with the newest release adopted:\n%s", n, out)
+	}
+
+	s := newSplitEnv(t) // adopted on an assignment that selects nothing
+	if n, out = s.checkLibrary(); n != (LibraryCheck{Checked: 1}) {
+		t.Fatalf("%+v without a fragment:\n%s", n, out)
 	}
 }
 

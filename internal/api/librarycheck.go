@@ -24,11 +24,12 @@ type checkedState struct {
 }
 
 // CheckLibrary compiles, with this binary's Talos library, what the next publication of every cluster
-// would: the cluster as it stands, and after each open draft (persistence-api.md §11). It takes a
-// publication's own steps, its snapshot, its pinned reads and its compiler, and goes on where a
-// publication stops, each machine on its own: a line of out names each configuration refused and each one it could not judge. It
-// writes nothing to the database or to a secret's path, reads no node, and no line holds a secret value. An
-// error is one that ends the check, the database's or ctx's.
+// would: the cluster as it stands, and after each open draft; and what each adopted machine with no apply
+// since was imported with (persistence-api.md §11). It takes a publication's own steps, its snapshot, its
+// pinned reads and its compiler, and goes on where a publication stops, each machine on its own: a line of
+// out names each configuration refused and each one it could not judge. It writes nothing to the database
+// or to a secret's path, reads no node, and no line holds a secret value. An error is one that ends the
+// check, the database's or ctx's.
 func CheckLibrary(ctx context.Context, db *sql.DB, pub *Publishers, out io.Writer, logf func(string, ...any)) (LibraryCheck, error) {
 	var n LibraryCheck
 	a := &API{db: db, o: options{logf: logf}}
@@ -56,7 +57,7 @@ func CheckLibrary(ctx context.Context, db *sql.DB, pub *Publishers, out io.Write
 	if without > 0 {
 		fmt.Fprintf(out, "%d machine(s) have no applied configuration: only an open draft's import of one is checked\n", without)
 	}
-	fmt.Fprintln(out, "not covered: a machine changed outside Bronzeward since its import, and what a machine runs until the newest release is applied")
+	fmt.Fprintln(out, "not covered: a machine changed outside Bronzeward since its import, and what a machine runs from an applied release that is not the newest")
 	_, err = fmt.Fprintf(out, "%d checked, %d refused, %d not checked\n", n.Checked, n.Refused, n.NotChecked)
 	return n, err
 }
@@ -128,24 +129,40 @@ func (a *API) checkState(ctx context.Context, st checkedState, version string, p
 		for _, frv := range m.fragments {
 			one.sources[frv] = s.sources[frv]
 		}
+		// An adopted machine runs what it was imported with until an apply. A fragment can replace a value of
+		// it that this library refuses, so it is judged on its own too, unless m composes just that.
+		imported := m
+		imported.importBase, imported.fragments = m.root, nil
+		both := st.draft == "" && m.adopted && (m.root != m.importBase || len(m.fragments) > 0)
+		read := at
+		if both {
+			one.sources[m.root] = s.sources[m.root]
+			read += ", also as imported"
+		}
 		pins, ref, err := a.readPinned(ctx, j, one, pub.Meta, pub.Compiler)
 		if ref != nil || err != nil {
-			notChecked(at, ref, err)
+			notChecked(read, ref, err)
 			continue
 		}
 		sources, err := a.compileSources(one, pins)
 		if err != nil {
-			notChecked(at, nil, err)
+			notChecked(read, nil, err)
 			continue
 		}
-		_, _, ref, err = a.compileMachine(m, one, sources)
-		if err != nil {
-			notChecked(at, nil, err)
-			continue
+		judge := func(at string, m snapshotMachine) {
+			_, _, ref, err := a.compileMachine(m, one, sources)
+			if err != nil {
+				notChecked(at, nil, err)
+				return
+			}
+			n.Checked++
+			if ref != nil {
+				refused(at, ref)
+			}
 		}
-		n.Checked++
-		if ref != nil {
-			refused(at, ref)
+		judge(at, m)
+		if both {
+			judge(at+", as imported", imported)
 		}
 	}
 }

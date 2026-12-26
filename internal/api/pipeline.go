@@ -39,6 +39,8 @@ type snapshotMachine struct {
 	// parent is the revision the draft's thinned import base was derived from, "" for any other entry or none;
 	// root is the import base of the machine's Applied release, "" for none (§3.2.2).
 	parent, root string
+	// adopted is whether Applied is an adoption: the machine then runs what root was imported from.
+	adopted bool
 	// thinned is whether the import base the release compiles on is a thinned revision: its release is never
 	// form only.
 	thinned   bool
@@ -199,7 +201,16 @@ func (r *snapshotReader) read() (snapshot, *refusal, error) {
 		s.machines[i].fragments = sel.compose(r, s.machines[i].assignment)
 	}
 	s.unchanged = r.unchanged(s.machines, sel)
-	if s.sources, err = r.readSources(s.machines); err != nil {
+	composed := s.machines
+	if r.j.draft == "" { // CheckLibrary also judges what an adopted machine was imported with
+		composed = slices.Clone(composed)
+		for _, m := range s.machines {
+			if m.adopted {
+				composed = append(composed, snapshotMachine{importBase: m.root})
+			}
+		}
+	}
+	if s.sources, err = r.readSources(composed); err != nil {
 		return s, nil, err
 	}
 	if s.caKey, ref, err = r.pinCAKey(s.sources); err != nil || ref != nil {
@@ -232,13 +243,14 @@ const importBaseJoins = `
 func (r *snapshotReader) clusterMachines() ([]snapshotMachine, error) {
 	var machines []snapshotMachine
 	err := r.query(`SELECT m.id, m.platform, coalesce(`+importBaseInUse+`, ''), coalesce(m.name, ''),
-			coalesce(eb.parent, ''), coalesce(rb.id, ''), ub.parent IS NOT NULL
+			coalesce(eb.parent, ''), coalesce(rb.id, ''), ub.parent IS NOT NULL,
+			coalesce(st.applied_source = 'adoption', false)
 		FROM machine m
 		LEFT JOIN machine_state st ON st.machine = m.id`+importBaseJoins+`
 		LEFT JOIN import_base_revision ub ON ub.id = `+importBaseInUse+`
 		WHERE m.cluster = $2 ORDER BY m.id`, func(row *sql.Rows) error {
 		var m snapshotMachine
-		if err := row.Scan(&m.machine, &m.mode, &m.importBase, &m.name, &m.parent, &m.root, &m.thinned); err != nil {
+		if err := row.Scan(&m.machine, &m.mode, &m.importBase, &m.name, &m.parent, &m.root, &m.thinned, &m.adopted); err != nil {
 			return err
 		}
 		machines = append(machines, m)

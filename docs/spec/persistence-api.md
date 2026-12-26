@@ -7201,21 +7201,26 @@ machine list and one saved fragment, not the other pages.
        release's), and the same after each open draft. It takes the publication's own snapshot, pinned
        reads (§6, [compilation §6](compilation.md#6-resolution-order-and-composition))
        and compiler, under the metadata and compiler identities, and holds the
-       plaintext in memory only.
+       plaintext in memory only. A machine whose Applied release was adopted, not
+       applied, still runs what it was imported with. For the cluster as it stands
+       the command therefore also compiles the import base of that release alone,
+       with no fragment, and names it `as imported`; a publication that composes
+       just that import base is judged once.
     2. It goes on where a publication stops, so one run names every refused
        configuration, with cluster, draft, machine and the refusal a publication
-       would give. A machine whose secret cannot be read, and a whole cluster or
-       draft that no publication could compose, are `not checked`, with the cause.
+       would give. A machine whose secret cannot be read, its import included, and a
+       whole cluster or draft that no publication could compose, are `not checked`,
+       with the cause.
     3. It writes nothing to the database or to a secret's path, reads no node, and
        prints no secret value. Where the server signs in to the provider with its
        pod's token, so does the command. It succeeds only when nothing is refused and
        nothing is left unchecked.
     4. It does not cover a machine changed outside Bronzeward since its import, a
        fragment that no covered machine composes, or a configuration only the
-       node refuses. It judges what the next publication gives a machine, not what
-       the machine runs until the newest release is applied. It judges each machine
-       on its own, so it does not cover what a publication refuses by comparing
-       machines, or because a draft's inputs moved.
+       node refuses. Apart from such an import it judges what the next publication
+       gives a machine, not what the machine runs until the newest release is
+       applied. It judges each machine on its own, so it does not cover what a
+       publication refuses by comparing machines, or because a draft's inputs moved.
 
 Evidence required of the implementation. Until a second release exists, a
 test-only migration on top of the current schema stands for the next release.
