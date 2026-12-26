@@ -119,7 +119,8 @@ period at least 30 seconds longer than the longest apply attempt
 ## Check the stored configurations
 
 A newer Talos library can refuse a configuration that the older one accepted. Nothing changes on a
-machine then, but its whole cluster can publish nothing until that configuration is repaired. The new
+machine then, but every publication that includes that configuration fails until it is repaired. If the cluster
+uses it now, that is every publication of the cluster; if only an open draft holds it, only that draft's. The new
 server says so only at the next publication, so ask before you replace the servers. Run the **new**
 release's binary, with the server's configuration file, after its `migrate`:
 
@@ -137,7 +138,8 @@ the command fails unless both later numbers are 0:
   configuration, or correct or discard the draft. Then check again. After an update that skipped a
   release those servers no longer start: [restore the backup](#roll-back), repair there, and update again.
 - `not checked:` names what it could not judge and why: a secret that cannot be read, or a cluster or draft
-  that cannot be composed. Clear the cause, or discard the draft, and check again.
+  that cannot be composed. Clear the cause, or discard the draft, and check again. After an update that skipped
+  a release, restore the backup first to discard a draft, as above.
 
 The check judges what the next publication gives a machine, not what the machine runs. The two can differ,
 for example where the newest release was not applied to a machine, on an adopted machine that had no apply
@@ -189,15 +191,15 @@ kubectl -n bronzeward logs -f job/bronzeward-check-library --pod-running-timeout
   next release's Job is not refused, and it can cut off servers that still run the release before this one.
 - It reads the configuration file that the running servers use. If the new release does not accept that file,
   `migrate` says so and changes nothing.
-- It is not tried again after a failure and is stopped after 30 minutes. A day after its end Kubernetes may remove
-  it, with its pod's log. To check again sooner, first delete it:
+- It is not tried again after a failure, and Kubernetes begins to stop it after 30 minutes. A day
+  after its end Kubernetes may remove it, with its pod's log. To check again sooner, first delete it:
   `kubectl -n bronzeward delete job bronzeward-check-library`.
 - Its label is its own, so the Service sends it no request. Bronzeward's manifests hold no network policy. If
   you have one, see whether its selector also matches `app.kubernetes.io/name: bronzeward-check-library`; this pod
   must reach DNS, PostgreSQL and OpenBao. Do not give the Job the server's label instead.
 - The check's answer names clusters, machines, fragments and the paths of secrets, and quotes values that are not
-  secret. It holds no secret value. An error about the configuration file itself, from either program, can quote
-  part of that file: read it before you share it.
+  secret. It holds no secret value. An error about the configuration file itself, from either program, names lines
+  and fields, and can name a group, a cluster or an address from that file: read it before you share it.
 
 The Job was validated against the Kubernetes schemas, made from both the plain manifests and the
 ResourceSet's; it was not run on a cluster.
