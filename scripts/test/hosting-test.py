@@ -37,6 +37,19 @@ UPSTREAM_MARK = "X-Bw-Test-Upstream"
 CLOSED = (http.client.RemoteDisconnected, ConnectionResetError, ssl.SSLEOFError)
 
 
+class Answer(http.client.HTTPResponse):
+    def begin(self):
+        try:
+            super().begin()
+        except CLOSED as e:
+            if isinstance(self.status, int):  # the status line was read, so this is an answer that broke off
+                raise http.client.HTTPException(f"the answer broke off inside its headers: {type(e).__name__}") from e
+            raise
+
+
+http.client.HTTPConnection.response_class = Answer
+
+
 def pin(name):
     with open(os.path.join(ROOT, "packaging", "versions.env"), encoding="utf-8") as f:
         for line in f:
