@@ -3,6 +3,7 @@ package ingest
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"slices"
 
@@ -39,6 +40,28 @@ func DocumentKinds(docs []byte) (kinds []string, legacy bool) {
 			kinds = append(kinds, k.Value)
 		}
 	}
+}
+
+// volumeKind is the kind the save refuses (compilation.md §2.3 step 2): no supported contract knows it, and
+// its file names can be secret, which no library marks. The pinned library has no constant for it.
+const volumeKind = "InlineDataVolumeConfig"
+
+const volumeKindDetail = "no supported Talos version knows the document kind " + volumeKind
+
+// volumeKindDocs is every document ("doc[n]") of that kind, read as the machinery decodes the member: through
+// an alias, a merge key or a binary tag. A document that does not decode is the machinery's to refuse.
+func volumeKindDocs(docs []*yaml.Node) []string {
+	var out []string
+	for i, d := range docs {
+		var h struct {
+			Kind string `yaml:"kind"`
+		}
+		_ = d.Decode(&h)
+		if h.Kind == volumeKind {
+			out = append(out, fmt.Sprintf("doc[%d]", i))
+		}
+	}
+	return out
 }
 
 // holdsLegacyKey reports whether a kindless mapping is the legacy configuration: it has one of the

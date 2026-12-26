@@ -16,6 +16,8 @@ type Refusal struct {
 	Rule     Rule
 	Paths    []string
 	Position int
+	// Detail says what is wrong where the rule alone does not: a fixed text, never one of the input.
+	Detail string
 	// sources are the paths of the marks or the extraction the refusal arises from, as written:
 	// they can hold a value, so they are turned into Position and dropped when the refusal is
 	// redacted, and never rendered.
@@ -29,6 +31,7 @@ const (
 	RuleParse            Rule = "parse"             // the stream does not parse
 	RuleSchemaUnloadable Rule = "schema-unloadable" // the machinery cannot load a document
 	RuleSchemaIndirect   Rule = "schema-indirect"   // a secret field the machinery finds is not one plain input node
+	RuleMergeKey         Rule = "merge-key"         // a mapping has a merge key and a key that is not a plain string
 	RuleMarkUnaddressed  Rule = "mark-unaddressed"  // a mark addresses no node
 	RuleMarkKind         Rule = "mark-kind"         // an identified node is not a string, integer, boolean or mapping of those
 	RuleBadPath          Rule = "bad-path"          // a path does not parse or names an undeclared embedded document
