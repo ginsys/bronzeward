@@ -1504,7 +1504,8 @@ For each machine:
    base reference and invalidates the configuration is refused as an override.
    **No list of the import base repeats** (choice §16.56): where the output holds
    an item of one of its lists more often, at the same place, than the import
-   base composed alone, publication refuses (`list-repeated`). The refusal names
+   base composed alone, publication refuses (`list-repeated`); this runs after
+   the validation of step 8 and the merge refusal of §10.2. The refusal names
    every such list of the machine by document kind and path, with each fragment
    whose own text holds the item there, and never the item. An element of
    `machine.network.interfaces`, of its `vlans` and of
@@ -1521,11 +1522,19 @@ For each machine:
    other where the import base lacks the item; a repeat whose items differ in form
    (`1` and `"1"` in a free-form document). The equivalence check composes on
    another path, so it compares such a machine and does not refuse it.
-8. **Validate** the complete materialized configuration with the pinned renderer
+8. **Validate** the complete materialized configuration. First the checks of
+   the cluster's contract (§10.2): a kind, field or value that contract does not
+   have refuses publication here, before the library's validation, whose
+   sentence can quote a part of a secret field that only the newer library
+   knows. Then validation with the pinned renderer
    in the node's platform mode, the one its machine records (persistence-api
    §3, choice §17.32 there) (§7 stage 3). Validation runs in the target's mode with
    the local checks and is not strict. A warning of the machinery, such as a
-   deprecation the node still accepts, does not refuse a publication.
+   deprecation the node still accepts, does not refuse a publication. Where the
+   machinery's sentence is about a container or the kubelet and names no
+   document, the message adds `ContainerConfig`, or `KubeletConfig or
+   machine.kubelet`. After this validation come the merge refusal of §10.2
+   (`contract-merge`) and then the repeated-list check of step 7.
 
 **The form-only verdict (choice §16.39).** For each machine, publication
 records whether the composed configuration and the resolved import base hold
@@ -1641,7 +1650,7 @@ a domain ([persistence and API §3.5](persistence-api.md)). Until
 this section the compiler wrote no hostname, and the name and the hostname were
 independent.
 
-**What Talos does** (read from the machinery at v1.14.5 (the file is unchanged in the pinned v1.14.7),
+**What Talos does** (read from the machinery at v1.14.5 (the rules are the same in the pinned v1.15.0),
 `pkg/machinery/config/types/network/hostname.go`, and the Talos 1.14 page
 "Hostname"). A `HostnameConfig` document has two fields, `auto` (`stable` or
 `off`) and `hostname` (lines 69 and 80). `hostname` "has the highest priority
@@ -2975,7 +2984,10 @@ outcomes through both implementations (E3 §4.3); the choice belongs to
   of that minor carries **(choice §16.54)**. An image is unset where neither a
   `KubeletConfig` document nor the older `machine.kubelet.image` field names
   one (validation refuses a `KubeletConfig` document without an image); a newer
-  machinery does not move the version judged and recorded then.
+  machinery does not move the version judged and recorded then. Where the
+  composed configuration sets an image and the redacted configuration shows none
+  (redaction hides the document), publication refuses it (`kubernetes`), "the
+  kubelet image cannot be shown", whatever default the machinery would fill.
 - **Refuse a value the contract does not know, once the machinery's minor is
   above it** **(choice §16.54)**. A newer library accepts values, in fields the
   node has, that a node of the contract refuses. The composed output is checked
@@ -4049,8 +4061,8 @@ in place as
     report's token, which would put into the server a token none of its work
     needs.
 54. **One renderer serves every supported contract** (§10.1, §10.2): the build
-    holds the newest supported minor's library and is told the cluster's
-    contract. The criterion for a renderer per minor, fixed before the first
+    holds one library, of the newest supported minor or a later one, and is
+    told the cluster's contract. The criterion for a renderer per minor, fixed before the first
     result, is in §1 of the
     [report](../design/research/20261224-talos-115-release.md). Measured for
     v1.14 under the v1.15.0 library, **all four of its conditions are met, and
@@ -4058,7 +4070,8 @@ in place as
     otherwise for `ContainerConfig` `args` and `entrypoint` and for
     `provisioning.maxSize` of the volume kinds; a node refuses its `tmpfs`
     volume; it accepts `provisioning.grow` on a whole-disk user volume, selector
-    fields v1.14 does not have and two content-library roles (one tried); and it refuses 14
+    fields v1.14 does not have, two content-library roles (one tried) and a
+    container's user or group ID above 2147483647; and it refuses 14
     inputs that v1.14.9 accepts, a node's dry run included, one of them only for
     a machine outside container mode. Two of those 14 can no longer be read
     from a node either, so ingestion, the drift read and a first key taken from
@@ -4082,9 +4095,11 @@ in place as
     and layers and no value (a list
     generated from the two modules was rejected: the difference changes only
     with a library move, where the failing test already has a person read it);
-    and each contract holds its own default Kubernetes version. In the same
-    change as the move, the file names of a secret inline data volume are
-    handled as secret. The list and its refusal go when the cluster's contract
+    and each contract holds its own default Kubernetes version. The file names of
+    a secret inline data volume, which the newer library redacts by renaming a
+    key, reach no composition: the save refuses the kind (choice §16.57). A test
+    runs the redaction of every kind the pinned library registers and fails when
+    another one changes a key. The list and its refusal go when the cluster's contract
     moves to v1.15. The cost: one refused machine stops the
     whole release of its cluster, so before the move an installation checks
     every onboarded configuration against the new library and the list; a
@@ -4121,8 +4136,8 @@ in place as
     contract can merge a side otherwise than the release holds it, so each side
     also passes `contract-merge` (§10.2), whichever version published it.
     Publication's own run of it is not enough, measured for a container's `args`
-    under the v1.15.0 library (the test that shows it comes with the library's
-    move): an `Applied` release that sets the key twice against a new one that
+    under the v1.15.0 library (`TestEquivalentKeysTheNodeMergesOtherwise`,
+    `internal/compile`): an `Applied` release that sets the key twice against a new one that
     sets it once, and the reverse, where the release that sets it twice was
     published before the update. Without the check both compare the same while the
     lists the node holds and would get differ. Not chosen: keep the rule, and
