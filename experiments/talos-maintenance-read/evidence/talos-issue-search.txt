@@ -1,0 +1,12 @@
+Search of siderolabs/talos for the stale help line, 26 December 2026. Not rewritten by run.sh.
+
+$ gh search issues --repo siderolabs/talos --include-prs "cert-fingerprint"
+Open: none. Closed or merged: #15247 #14431 #14347 #13500 #13555 #15222 #13522 #12748 #9958 #10364 #9263
+#5613 #5794 #8446 #9269 #7236 #8548 #6316 #2765. None is about a stale fingerprint in the help line.
+#5613 "Keep printing maintenance mode message" (closed) is about the maintenance lines scrolling away.
+
+$ gh search issues --repo siderolabs/talos --include-prs "maintenance certificate fingerprint"
+No result.
+
+$ gh search issues --repo siderolabs/talos --state open "fingerprint"
+#14491 "DigitalOcean: Talos API certificate lacks the VPC address, talosctl over the VPC fails" (not about it)

@@ -17,7 +17,7 @@ Server:
 	Go version:  go1.27.5
 	OS/Arch:     linux/amd64
 	Enabled:
-exit: 0, seconds: .046042143
+exit: 0, seconds: 0.041
 
 ### state-without-configuration
 $ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 version --insecure
@@ -35,7 +35,7 @@ Server:
 	Go version:  go1.27.5
 	OS/Arch:     linux/amd64
 	Enabled:
-exit: 0, seconds: .037229689
+exit: 0, seconds: 0.037
 
 ### state-nothing-listens
 $ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1:50001 version --insecure
@@ -47,7 +47,7 @@ Client:
 	OS/Arch:     linux/amd64
 Server:
 error getting version from node 127.0.0.1:50001: rpc error: code = Unavailable desc = connection error: desc = "transport: Error while dialing: dial tcp 127.0.0.1:50001: connect: connection refused"
-exit: 1, seconds: .032512841
+exit: 1, seconds: 0.032
 
 ### state-silent-address
 $ talosctl --talosconfig $R/talosconfig --nodes 10.99.0.7 version --insecure
@@ -59,7 +59,7 @@ Client:
 	OS/Arch:     linux/amd64
 Server:
 error getting version from node 10.99.0.7: rpc error: code = Unavailable desc = connection error: desc = "transport: Error while dialing: dial tcp 10.99.0.7:50000: i/o timeout"
-exit: 1, seconds: 20.050835940
+exit: 1, seconds: 20.059
 
 ### get-machinestatus
 $ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 get machinestatus -o yaml --insecure
@@ -71,14 +71,14 @@ metadata:
     version: 8
     owner: runtime.MachineStatusController
     phase: running
-    created: 2026-12-26T21:21:27Z
-    updated: 2026-12-26T21:21:29Z
+    created: 2026-12-26T21:36:23Z
+    updated: 2026-12-26T21:36:25Z
 spec:
     stage: maintenance
     status:
         ready: true
         unmetConditions: []
-exit: 0, seconds: .054975732
+exit: 0, seconds: 0.043
 
 ### get-systeminformation
 $ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 get systeminformation -o yaml --insecure
@@ -90,8 +90,8 @@ metadata:
     version: 1
     owner: hardware.SystemInfoController
     phase: running
-    created: 2026-12-26T21:21:29Z
-    updated: 2026-12-26T21:21:29Z
+    created: 2026-12-26T21:36:25Z
+    updated: 2026-12-26T21:36:25Z
 spec:
     manufacturer: Madeup-Maker
     productName: Madeup-Model-279
@@ -100,7 +100,7 @@ spec:
     serialnumber: MADEUP-SN-279
     uuid: 27900000-0000-4000-8000-000000000279
     wakeUpType: Power Switch
-exit: 0, seconds: .048869342
+exit: 0, seconds: 0.053
 
 ### get-platformmetadata
 $ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 get platformmetadata -o yaml --insecure
@@ -112,16 +112,16 @@ metadata:
     version: 2
     owner: network.PlatformConfigApplyController
     phase: running
-    created: 2026-12-26T21:21:27Z
-    updated: 2026-12-26T21:21:29Z
+    created: 2026-12-26T21:36:23Z
+    updated: 2026-12-26T21:36:25Z
 spec:
     platform: metal
     instanceId: 27900000-0000-4000-8000-000000000279
-exit: 0, seconds: .049124602
+exit: 0, seconds: 0.060
 
 ### get-hostnamestatus
 $ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 get hostnamestatus -o yaml --insecure
-exit: 0, seconds: .046943788
+exit: 0, seconds: 0.057
 
 ### get-version
 $ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 get version -o yaml --insecure
@@ -133,12 +133,12 @@ metadata:
     version: 1
     owner: runtime.VersionController
     phase: running
-    created: 2026-12-26T21:21:26Z
-    updated: 2026-12-26T21:21:26Z
+    created: 2026-12-26T21:36:23Z
+    updated: 2026-12-26T21:36:23Z
 spec:
     name: Talos
     version: v1.15.0
-exit: 0, seconds: .059884010
+exit: 0, seconds: 0.048
 
 ### get-links
 $ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 get links -o yaml --insecure
@@ -150,14 +150,14 @@ metadata:
     version: 1
     owner: network.LinkStatusController
     phase: running
-    created: 2026-12-26T21:21:28Z
-    updated: 2026-12-26T21:21:28Z
+    created: 2026-12-26T21:36:24Z
+    updated: 2026-12-26T21:36:24Z
 spec:
     index: 2
     type: ether
     linkIndex: 0
     flags: BROADCAST,NOARP
-    hardwareAddr: 42:21:ae:ed:84:c7
+    hardwareAddr: ea:8f:e5:da:c7:a6
     permanentAddr: ""
     broadcastAddr: ff:ff:ff:ff:ff:ff
     mtu: 1500
@@ -176,11 +176,11 @@ metadata:
     namespace: network
     type: LinkStatuses.net.talos.dev
     id: enp0s2
-    version: 2
+    version: 3
     owner: network.LinkStatusController
     phase: running
-    created: 2026-12-26T21:21:28Z
-    updated: 2026-12-26T21:21:28Z
+    created: 2026-12-26T21:36:24Z
+    updated: 2026-12-26T21:36:24Z
 spec:
     altNames:
         - enx525400279001
@@ -213,11 +213,11 @@ metadata:
     namespace: network
     type: LinkStatuses.net.talos.dev
     id: enp0s3
-    version: 2
+    version: 3
     owner: network.LinkStatusController
     phase: running
-    created: 2026-12-26T21:21:28Z
-    updated: 2026-12-26T21:21:28Z
+    created: 2026-12-26T21:36:24Z
+    updated: 2026-12-26T21:36:24Z
 spec:
     altNames:
         - enx525400279002
@@ -253,15 +253,15 @@ metadata:
     version: 1
     owner: network.LinkStatusController
     phase: running
-    created: 2026-12-26T21:21:28Z
-    updated: 2026-12-26T21:21:28Z
+    created: 2026-12-26T21:36:24Z
+    updated: 2026-12-26T21:36:24Z
 spec:
     index: 6
     type: tunnel6
     linkIndex: 0
     flags: NOARP
     hardwareAddr: "00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00"
-    permanentAddr: 92:1e:18:20:1c:23
+    permanentAddr: b2:4b:99:99:2e:47
     broadcastAddr: "00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00"
     mtu: 1452
     queueDisc: noop
@@ -279,11 +279,11 @@ metadata:
     namespace: network
     type: LinkStatuses.net.talos.dev
     id: lo
-    version: 2
+    version: 1
     owner: network.LinkStatusController
     phase: running
-    created: 2026-12-26T21:21:28Z
-    updated: 2026-12-26T21:21:28Z
+    created: 2026-12-26T21:36:24Z
+    updated: 2026-12-26T21:36:24Z
 spec:
     index: 1
     type: loopback
@@ -309,8 +309,8 @@ metadata:
     version: 1
     owner: network.LinkStatusController
     phase: running
-    created: 2026-12-26T21:21:28Z
-    updated: 2026-12-26T21:21:28Z
+    created: 2026-12-26T21:36:24Z
+    updated: 2026-12-26T21:36:24Z
 spec:
     index: 5
     type: sit
@@ -338,8 +338,8 @@ metadata:
     version: 1
     owner: network.LinkStatusController
     phase: running
-    created: 2026-12-26T21:21:28Z
-    updated: 2026-12-26T21:21:28Z
+    created: 2026-12-26T21:36:24Z
+    updated: 2026-12-26T21:36:24Z
 spec:
     index: 3
     type: void
@@ -365,8 +365,8 @@ metadata:
     version: 1
     owner: network.LinkStatusController
     phase: running
-    created: 2026-12-26T21:21:28Z
-    updated: 2026-12-26T21:21:28Z
+    created: 2026-12-26T21:36:24Z
+    updated: 2026-12-26T21:36:24Z
 spec:
     index: 4
     type: ipip
@@ -385,7 +385,7 @@ spec:
     linkState: false
     port: Other
     duplex: Unknown
-exit: 0, seconds: .059206863
+exit: 0, seconds: 0.070
 
 ### get-addresses
 $ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 get addresses -o yaml --insecure
@@ -397,8 +397,8 @@ metadata:
     version: 1
     owner: network.AddressStatusController
     phase: running
-    created: 2026-12-26T21:21:28Z
-    updated: 2026-12-26T21:21:28Z
+    created: 2026-12-26T21:36:24Z
+    updated: 2026-12-26T21:36:24Z
 spec:
     address: 10.0.2.15/24
     linkIndex: 7
@@ -416,8 +416,8 @@ metadata:
     version: 2
     owner: network.AddressStatusController
     phase: running
-    created: 2026-12-26T21:21:28Z
-    updated: 2026-12-26T21:21:29Z
+    created: 2026-12-26T21:36:24Z
+    updated: 2026-12-26T21:36:26Z
 spec:
     address: fe80::5054:ff:fe27:9001/64
     linkIndex: 7
@@ -435,8 +435,8 @@ metadata:
     version: 2
     owner: network.AddressStatusController
     phase: running
-    created: 2026-12-26T21:21:29Z
-    updated: 2026-12-26T21:21:31Z
+    created: 2026-12-26T21:36:26Z
+    updated: 2026-12-26T21:36:28Z
 spec:
     address: fec0::5054:ff:fe27:9001/64
     linkIndex: 7
@@ -454,8 +454,8 @@ metadata:
     version: 1
     owner: network.AddressStatusController
     phase: running
-    created: 2026-12-26T21:21:28Z
-    updated: 2026-12-26T21:21:28Z
+    created: 2026-12-26T21:36:24Z
+    updated: 2026-12-26T21:36:24Z
 spec:
     address: 10.0.3.15/24
     linkIndex: 8
@@ -473,8 +473,8 @@ metadata:
     version: 2
     owner: network.AddressStatusController
     phase: running
-    created: 2026-12-26T21:21:28Z
-    updated: 2026-12-26T21:21:29Z
+    created: 2026-12-26T21:36:24Z
+    updated: 2026-12-26T21:36:26Z
 spec:
     address: fe80::5054:ff:fe27:9002/64
     linkIndex: 8
@@ -492,8 +492,8 @@ metadata:
     version: 2
     owner: network.AddressStatusController
     phase: running
-    created: 2026-12-26T21:21:29Z
-    updated: 2026-12-26T21:21:30Z
+    created: 2026-12-26T21:36:26Z
+    updated: 2026-12-26T21:36:28Z
 spec:
     address: fec0::5054:ff:fe27:9002/64
     linkIndex: 8
@@ -511,8 +511,8 @@ metadata:
     version: 1
     owner: network.AddressStatusController
     phase: running
-    created: 2026-12-26T21:21:27Z
-    updated: 2026-12-26T21:21:27Z
+    created: 2026-12-26T21:36:24Z
+    updated: 2026-12-26T21:36:24Z
 spec:
     address: 127.0.0.1/8
     linkIndex: 1
@@ -530,8 +530,8 @@ metadata:
     version: 1
     owner: network.AddressStatusController
     phase: running
-    created: 2026-12-26T21:21:28Z
-    updated: 2026-12-26T21:21:28Z
+    created: 2026-12-26T21:36:24Z
+    updated: 2026-12-26T21:36:24Z
 spec:
     address: ::1/128
     linkIndex: 1
@@ -540,7 +540,7 @@ spec:
     scope: host
     flags: permanent
     priority: 0
-exit: 0, seconds: .047051044
+exit: 0, seconds: 0.047
 
 ### get-disks
 $ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 get disks -o yaml --insecure
@@ -552,8 +552,8 @@ metadata:
     version: 2
     owner: block.DisksController
     phase: running
-    created: 2026-12-26T21:21:27Z
-    updated: 2026-12-26T21:21:28Z
+    created: 2026-12-26T21:36:23Z
+    updated: 2026-12-26T21:36:24Z
 spec:
     dev_path: /dev/loop0
     size: 91758592
@@ -577,8 +577,8 @@ metadata:
     version: 2
     owner: block.DisksController
     phase: running
-    created: 2026-12-26T21:21:27Z
-    updated: 2026-12-26T21:21:28Z
+    created: 2026-12-26T21:36:24Z
+    updated: 2026-12-26T21:36:24Z
 spec:
     dev_path: /dev/sda
     size: 8589934592
@@ -609,8 +609,8 @@ metadata:
     version: 2
     owner: block.DisksController
     phase: running
-    created: 2026-12-26T21:21:27Z
-    updated: 2026-12-26T21:21:28Z
+    created: 2026-12-26T21:36:24Z
+    updated: 2026-12-26T21:36:24Z
 spec:
     dev_path: /dev/sdb
     size: 8589934592
@@ -641,8 +641,8 @@ metadata:
     version: 2
     owner: block.DisksController
     phase: running
-    created: 2026-12-26T21:21:27Z
-    updated: 2026-12-26T21:21:28Z
+    created: 2026-12-26T21:36:24Z
+    updated: 2026-12-26T21:36:24Z
 spec:
     dev_path: /dev/sr0
     size: 361050112
@@ -662,7 +662,7 @@ spec:
         - /dev/disk/by-id/ata-QEMU_DVD-ROM_QM00005
         - /dev/disk/by-path/pci-0000:00:1f.2-ata-3
         - /dev/disk/by-path/pci-0000:00:1f.2-ata-3.0
-exit: 0, seconds: .047695422
+exit: 0, seconds: 0.058
 
 ### get-discoveredvolumes
 $ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 get discoveredvolumes -o yaml --insecure
@@ -674,8 +674,8 @@ metadata:
     version: 1
     owner: block.DiscoveryController
     phase: running
-    created: 2026-12-26T21:21:27Z
-    updated: 2026-12-26T21:21:27Z
+    created: 2026-12-26T21:36:24Z
+    updated: 2026-12-26T21:36:24Z
 spec:
     dev_path: /dev/loop0
     type: disk
@@ -698,8 +698,8 @@ metadata:
     version: 1
     owner: block.DiscoveryController
     phase: running
-    created: 2026-12-26T21:21:27Z
-    updated: 2026-12-26T21:21:27Z
+    created: 2026-12-26T21:36:24Z
+    updated: 2026-12-26T21:36:24Z
 spec:
     dev_path: /dev/sda
     type: disk
@@ -719,8 +719,8 @@ metadata:
     version: 1
     owner: block.DiscoveryController
     phase: running
-    created: 2026-12-26T21:21:27Z
-    updated: 2026-12-26T21:21:27Z
+    created: 2026-12-26T21:36:24Z
+    updated: 2026-12-26T21:36:24Z
 spec:
     dev_path: /dev/sdb
     type: disk
@@ -740,8 +740,8 @@ metadata:
     version: 1
     owner: block.DiscoveryController
     phase: running
-    created: 2026-12-26T21:21:27Z
-    updated: 2026-12-26T21:21:27Z
+    created: 2026-12-26T21:36:24Z
+    updated: 2026-12-26T21:36:24Z
 spec:
     dev_path: /dev/sr0
     type: disk
@@ -765,8 +765,8 @@ metadata:
     version: 1
     owner: block.DiscoveryController
     phase: running
-    created: 2026-12-26T21:21:27Z
-    updated: 2026-12-26T21:21:27Z
+    created: 2026-12-26T21:36:24Z
+    updated: 2026-12-26T21:36:24Z
 spec:
     dev_path: ""
     type: partition
@@ -796,8 +796,8 @@ metadata:
     version: 1
     owner: block.DiscoveryController
     phase: running
-    created: 2026-12-26T21:21:27Z
-    updated: 2026-12-26T21:21:27Z
+    created: 2026-12-26T21:36:24Z
+    updated: 2026-12-26T21:36:24Z
 spec:
     dev_path: ""
     type: partition
@@ -827,8 +827,8 @@ metadata:
     version: 1
     owner: block.DiscoveryController
     phase: running
-    created: 2026-12-26T21:21:27Z
-    updated: 2026-12-26T21:21:27Z
+    created: 2026-12-26T21:36:24Z
+    updated: 2026-12-26T21:36:24Z
 spec:
     dev_path: ""
     type: partition
@@ -845,11 +845,11 @@ spec:
     partition_type: ebd0a0a2-b9e5-4433-87c0-68b6b72699c7
     partition_label: Gap1
     partition_index: 3
-exit: 0, seconds: .048364473
+exit: 0, seconds: 0.046
 
 ### get-systemdisk
 $ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 get systemdisk -o yaml --insecure
-exit: 0, seconds: .043501653
+exit: 0, seconds: 0.057
 
 ### get-processors
 $ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 get processors -o yaml --insecure
@@ -861,8 +861,8 @@ metadata:
     version: 1
     owner: hardware.SystemInfoController
     phase: running
-    created: 2026-12-26T21:21:29Z
-    updated: 2026-12-26T21:21:29Z
+    created: 2026-12-26T21:36:25Z
+    updated: 2026-12-26T21:36:25Z
 spec:
     socket: CPU 0
     manufacturer: QEMU
@@ -873,7 +873,7 @@ spec:
     coreCount: 2
     coreEnabled: 2
     threadCount: 2
-exit: 0, seconds: .050049090
+exit: 0, seconds: 0.050
 
 ### get-memorymodules
 $ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 get memorymodules -o yaml --insecure
@@ -885,13 +885,13 @@ metadata:
     version: 1
     owner: hardware.SystemInfoController
     phase: running
-    created: 2026-12-26T21:21:29Z
-    updated: 2026-12-26T21:21:29Z
+    created: 2026-12-26T21:36:25Z
+    updated: 2026-12-26T21:36:25Z
 spec:
     sizeMiB: 2048
     deviceLocator: DIMM 0
     manufacturer: QEMU
-exit: 0, seconds: .047468908
+exit: 0, seconds: 0.046
 
 ### get-securitystate
 $ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 get securitystate -o yaml --insecure
@@ -903,24 +903,23 @@ metadata:
     version: 1
     owner: runtime.SecurityStateController
     phase: running
-    created: 2026-12-26T21:21:27Z
-    updated: 2026-12-26T21:21:27Z
+    created: 2026-12-26T21:36:24Z
+    updated: 2026-12-26T21:36:24Z
 spec:
     secureBoot: false
     selinuxState: enabled, permissive
     bootedWithUKI: true
     moduleSignatureEnforced: true
-exit: 0, seconds: .047266285
+exit: 0, seconds: 0.055
+
+### get-identities
+$ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 get identities -o yaml --insecure
+exit: 0, seconds: 0.048
 
 ### get-machineconfig
 $ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 get machineconfig -o yaml --insecure
 error listing resources on node 127.0.0.1: rpc error: code = PermissionDenied desc = not authorized
-exit: 1, seconds: .052602372
-
-### get-nodeidentity
-$ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 get nodeidentity -o yaml --insecure
-rpc error: code = NotFound desc = resource "nodeidentity" is not registered
-exit: 1, seconds: .059071730
+exit: 1, seconds: 0.052
 
 ### rd
 $ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 get rd --insecure
@@ -1171,72 +1170,72 @@ NODE        NAMESPACE   TYPE                 ID                                 
 127.0.0.1   meta        ResourceDefinition   watchdogtimerstatuses.runtime.talos.dev             1         watchdogtimerstatus wts
 127.0.0.1   meta        ResourceDefinition   workloadmemoryspecs.runtime.talos.dev               1         workloadmemoryspec wms
 127.0.0.1   meta        ResourceDefinition   zswapstatuses.block.talos.dev                       1         zswapstatus zs
-exit: 0, seconds: .111856732
+exit: 0, seconds: 0.125
 
 ### cert-1
 subject=CN=maintenance-service.talos.dev
 issuer=
-notBefore=Dec 26 21:21:29 2026 GMT
-notAfter=Dec 27 21:21:29 2026 GMT
-serial=1FD01292955DB08984658EA6C55C4877
-sha256 Fingerprint=96:4A:9A:AF:49:5C:3B:DA:12:06:8D:29:B8:8D:E8:05:DF:82:31:CC:38:26:6B:95:E8:A9:35:3A:63:46:96:5D
+notBefore=Dec 26 21:36:26 2026 GMT
+notAfter=Dec 27 21:36:26 2026 GMT
+serial=307F026E630CE1A4400C946FBF57E395
+sha256 Fingerprint=DD:90:0D:11:C2:D7:F1:A8:5F:1B:46:54:9F:0A:76:07:AD:9B:FD:8A:AB:2B:82:1A:F6:FE:45:F7:E2:AD:57:8A
 X509v3 Extended Key Usage:
     TLS Web Server Authentication
 X509v3 Subject Alternative Name:
     IP Address:10.0.2.15, IP Address:10.0.3.15, IP Address:127.0.0.1, IP Address:0:0:0:0:0:0:0:1, IP Address:FEC0:0:0:0:5054:FF:FE27:9001, IP Address:FEC0:0:0:0:5054:FF:FE27:9002
 certificates sent by the server: 1
-public key fingerprint (sha256 of SubjectPublicKeyInfo, base64): I40nxzCxXuLyJfW9QVQOKqhrpPQeL/o+puUH3TSFIRU=
+public key fingerprint (sha256 of SubjectPublicKeyInfo, base64): 7SiwAiznDyOCUl1JhDuQylLvzibOWFpNADliDRj+uAU=
 
 ### log-fingerprint
 $ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 dmesg --insecure
-127.0.0.1: user: warning: [2026-12-26T21:21:28.923094682Z]: [talos] this machine is reachable at: {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController"}
-127.0.0.1: user: warning: [2026-12-26T21:21:28.924400059Z]: [talos] server certificate issued {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController", "fingerprint": "pIdwA3Jno26JdzmXAhA0QVw5CkwBrLYVEb2Ck0VK6HI="}
-127.0.0.1: user: warning: [2026-12-26T21:21:28.924453857Z]: [talos]  talosctl apply-config --insecure --nodes 10.0.2.15 --file <config.yaml> {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController"}
-127.0.0.1: user: warning: [2026-12-26T21:21:28.924473147Z]: [talos] optionally with node fingerprint check: {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController"}
-127.0.0.1: user: warning: [2026-12-26T21:21:28.924487371Z]: [talos]  talosctl apply-config --insecure --nodes 10.0.2.15 --cert-fingerprint 'pIdwA3Jno26JdzmXAhA0QVw5CkwBrLYVEb2Ck0VK6HI=' --file <config.yaml> {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController"}
-127.0.0.1: user: warning: [2026-12-26T21:21:29.296736245Z]: [talos] this machine is reachable at: {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController"}
-127.0.0.1: user: warning: [2026-12-26T21:21:29.297366001Z]: [talos] server certificate issued {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController", "fingerprint": "JANjl2Mh0YBz7pclJz6s0Cz0cQH5UWv86UTqOZsQydc="}
-127.0.0.1: user: warning: [2026-12-26T21:21:29.811336859Z]: [talos] this machine is reachable at: {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController"}
-127.0.0.1: user: warning: [2026-12-26T21:21:29.811618337Z]: [talos] server certificate issued {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController", "fingerprint": "I40nxzCxXuLyJfW9QVQOKqhrpPQeL/o+puUH3TSFIRU="}
-exit: 0, seconds: .046073487
+127.0.0.1: user: warning: [2026-12-26T21:36:25.377649352Z]: [talos] this machine is reachable at: {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController"}
+127.0.0.1: user: warning: [2026-12-26T21:36:25.377715499Z]: [talos] server certificate issued {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController", "fingerprint": "UaiQzLPDx83XQsP1950sCs4nSNeqpv4gTfPX5O4LoWE="}
+127.0.0.1: user: warning: [2026-12-26T21:36:25.377750226Z]: [talos]  talosctl apply-config --insecure --nodes 10.0.2.15 --file <config.yaml> {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController"}
+127.0.0.1: user: warning: [2026-12-26T21:36:25.377769908Z]: [talos] optionally with node fingerprint check: {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController"}
+127.0.0.1: user: warning: [2026-12-26T21:36:25.377781773Z]: [talos]  talosctl apply-config --insecure --nodes 10.0.2.15 --cert-fingerprint 'UaiQzLPDx83XQsP1950sCs4nSNeqpv4gTfPX5O4LoWE=' --file <config.yaml> {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController"}
+127.0.0.1: user: warning: [2026-12-26T21:36:25.672685313Z]: [talos] server certificate issued {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController", "fingerprint": "fVxehAQN4X/3pm6FgXZ7gpIR0D5+Yk9/T3upb18vjmI="}
+127.0.0.1: user: warning: [2026-12-26T21:36:25.672742665Z]: [talos] this machine is reachable at: {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController"}
+127.0.0.1: user: warning: [2026-12-26T21:36:25.863890805Z]: [talos] server certificate issued {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController", "fingerprint": "7SiwAiznDyOCUl1JhDuQylLvzibOWFpNADliDRj+uAU="}
+127.0.0.1: user: warning: [2026-12-26T21:36:25.864308074Z]: [talos] this machine is reachable at: {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController"}
+exit: 0, seconds: 0.195
 
 ### cert-2
 subject=CN=maintenance-service.talos.dev
 issuer=
-notBefore=Dec 26 21:21:29 2026 GMT
-notAfter=Dec 27 21:21:29 2026 GMT
-serial=1FD01292955DB08984658EA6C55C4877
-sha256 Fingerprint=96:4A:9A:AF:49:5C:3B:DA:12:06:8D:29:B8:8D:E8:05:DF:82:31:CC:38:26:6B:95:E8:A9:35:3A:63:46:96:5D
+notBefore=Dec 26 21:36:26 2026 GMT
+notAfter=Dec 27 21:36:26 2026 GMT
+serial=307F026E630CE1A4400C946FBF57E395
+sha256 Fingerprint=DD:90:0D:11:C2:D7:F1:A8:5F:1B:46:54:9F:0A:76:07:AD:9B:FD:8A:AB:2B:82:1A:F6:FE:45:F7:E2:AD:57:8A
 X509v3 Extended Key Usage:
     TLS Web Server Authentication
 X509v3 Subject Alternative Name:
     IP Address:10.0.2.15, IP Address:10.0.3.15, IP Address:127.0.0.1, IP Address:0:0:0:0:0:0:0:1, IP Address:FEC0:0:0:0:5054:FF:FE27:9001, IP Address:FEC0:0:0:0:5054:FF:FE27:9002
 certificates sent by the server: 1
-public key fingerprint (sha256 of SubjectPublicKeyInfo, base64): I40nxzCxXuLyJfW9QVQOKqhrpPQeL/o+puUH3TSFIRU=
+public key fingerprint (sha256 of SubjectPublicKeyInfo, base64): 7SiwAiznDyOCUl1JhDuQylLvzibOWFpNADliDRj+uAU=
 
 ### cert-3-after-power-off
 subject=CN=maintenance-service.talos.dev
 issuer=
-notBefore=Dec 26 21:22:17 2026 GMT
-notAfter=Dec 27 21:22:17 2026 GMT
-serial=8D8AF5D1B89CA10894D81A45C0002E28
-sha256 Fingerprint=F6:93:1D:4E:0E:F9:B0:FC:8E:0B:DD:E4:9D:4C:9A:96:18:24:94:72:CA:28:9B:B2:42:DB:FB:0E:BF:59:94:C3
+notBefore=Dec 26 21:37:19 2026 GMT
+notAfter=Dec 27 21:37:19 2026 GMT
+serial=37BF0DEBAF4A6A56311D8145817FFC94
+sha256 Fingerprint=80:19:F6:78:80:5D:45:BA:D9:D7:54:A0:1B:DE:5F:8D:D8:2D:A8:D0:FC:50:26:E0:32:32:48:C6:4E:31:70:2D
 X509v3 Extended Key Usage:
     TLS Web Server Authentication
 X509v3 Subject Alternative Name:
     IP Address:10.0.2.15, IP Address:10.0.3.15, IP Address:127.0.0.1, IP Address:0:0:0:0:0:0:0:1, IP Address:FEC0:0:0:0:5054:FF:FE27:9001, IP Address:FEC0:0:0:0:5054:FF:FE27:9002
 certificates sent by the server: 1
-public key fingerprint (sha256 of SubjectPublicKeyInfo, base64): OwWeNRIcf4Pivn8LSJpD8Mseu30N2Anawj2GuvwSkkM=
+public key fingerprint (sha256 of SubjectPublicKeyInfo, base64): uNxewiw6EZ3xwpxQ/xWuGa5/ZFZ01DSIJTtXfgEOgN0=
 
 ### log-fingerprint-after-power-off
 $ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 dmesg --insecure
-127.0.0.1: user: warning: [2026-12-26T21:22:16.414756699Z]: [talos] this machine is reachable at: {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController"}
-127.0.0.1: user: warning: [2026-12-26T21:22:16.414843889Z]: [talos] server certificate issued {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController", "fingerprint": "NvLp9Fai5J57A8vF/Y+cz7LsPFFpFbz+AA/Z55j8D64="}
-127.0.0.1: user: warning: [2026-12-26T21:22:16.414885652Z]: [talos]  talosctl apply-config --insecure --nodes 10.0.2.15 --file <config.yaml> {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController"}
-127.0.0.1: user: warning: [2026-12-26T21:22:16.414908549Z]: [talos] optionally with node fingerprint check: {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController"}
-127.0.0.1: user: warning: [2026-12-26T21:22:16.414925465Z]: [talos]  talosctl apply-config --insecure --nodes 10.0.2.15 --cert-fingerprint 'NvLp9Fai5J57A8vF/Y+cz7LsPFFpFbz+AA/Z55j8D64=' --file <config.yaml> {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController"}
-127.0.0.1: user: warning: [2026-12-26T21:22:16.487319904Z]: [talos] this machine is reachable at: {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController"}
-127.0.0.1: user: warning: [2026-12-26T21:22:16.491575318Z]: [talos] server certificate issued {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController", "fingerprint": "2i+Xr6ZVkTgdABYZjKCwm6SOGH1RRo4niSu7hgAw5CE="}
-127.0.0.1: user: warning: [2026-12-26T21:22:16.716748901Z]: [talos] this machine is reachable at: {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController"}
-127.0.0.1: user: warning: [2026-12-26T21:22:16.723948424Z]: [talos] server certificate issued {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController", "fingerprint": "OwWeNRIcf4Pivn8LSJpD8Mseu30N2Anawj2GuvwSkkM="}
-exit: 0, seconds: .062635499
+127.0.0.1: user: warning: [2026-12-26T21:37:17.692157626Z]: [talos] this machine is reachable at: {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController"}
+127.0.0.1: user: warning: [2026-12-26T21:37:17.692252687Z]: [talos] server certificate issued {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController", "fingerprint": "wqjYdjFtrjsVpmJkH9mZb59W4BubVUu0oG0+Bw0mYUw="}
+127.0.0.1: user: warning: [2026-12-26T21:37:17.692285156Z]: [talos]  talosctl apply-config --insecure --nodes 10.0.2.15 --file <config.yaml> {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController"}
+127.0.0.1: user: warning: [2026-12-26T21:37:17.692302549Z]: [talos] optionally with node fingerprint check: {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController"}
+127.0.0.1: user: warning: [2026-12-26T21:37:17.692316572Z]: [talos]  talosctl apply-config --insecure --nodes 10.0.2.15 --cert-fingerprint 'wqjYdjFtrjsVpmJkH9mZb59W4BubVUu0oG0+Bw0mYUw=' --file <config.yaml> {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController"}
+127.0.0.1: user: warning: [2026-12-26T21:37:17.963244638Z]: [talos] this machine is reachable at: {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController"}
+127.0.0.1: user: warning: [2026-12-26T21:37:17.965572416Z]: [talos] server certificate issued {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController", "fingerprint": "QsP+bJLXaMUalENdBXzrPwi9gPPSNkW9rzazZQGgfVk="}
+127.0.0.1: user: warning: [2026-12-26T21:37:18.12109284Z]: [talos] this machine is reachable at: {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController"}
+127.0.0.1: user: warning: [2026-12-26T21:37:18.122514191Z]: [talos] server certificate issued {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController", "fingerprint": "uNxewiw6EZ3xwpxQ/xWuGa5/ZFZ01DSIJTtXfgEOgN0="}
+exit: 0, seconds: 0.064

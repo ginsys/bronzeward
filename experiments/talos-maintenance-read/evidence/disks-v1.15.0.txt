@@ -17,7 +17,7 @@ Server:
 	Go version:  go1.27.5
 	OS/Arch:     linux/amd64
 	Enabled:
-exit: 0, seconds: .073963810
+exit: 0, seconds: 0.093
 
 ### get-disks-table
 $ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 get disks --insecure
@@ -28,7 +28,7 @@ NODE        NAMESPACE   TYPE   ID        VERSION   SIZE     READ ONLY   TRANSPOR
 127.0.0.1   runtime     Disk   sda       2         8.6 GB   false       virtio      true                                                                                      MADEUP-DISK      MADEUP-SCSI-A
 127.0.0.1   runtime     Disk   sdb       2         8.6 GB   false       virtio      true                                                                                      MADEUP-DISK      MADEUP-SCSI-B
 127.0.0.1   runtime     Disk   sr0       2         361 MB   true        sata        true                                                                                      QEMU DVD-ROM
-exit: 0, seconds: .088926587
+exit: 0, seconds: 0.132
 
 ### get-disks
 $ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 get disks -o yaml --insecure
@@ -40,8 +40,8 @@ metadata:
     version: 2
     owner: block.DisksController
     phase: running
-    created: 2026-12-26T21:22:36Z
-    updated: 2026-12-26T21:22:38Z
+    created: 2026-12-26T21:37:41Z
+    updated: 2026-12-26T21:37:42Z
 spec:
     dev_path: /dev/loop0
     size: 91758592
@@ -65,8 +65,8 @@ metadata:
     version: 2
     owner: block.DisksController
     phase: running
-    created: 2026-12-26T21:22:37Z
-    updated: 2026-12-26T21:22:38Z
+    created: 2026-12-26T21:37:42Z
+    updated: 2026-12-26T21:37:42Z
 spec:
     dev_path: /dev/nvme0n1
     size: 8589934592
@@ -84,7 +84,7 @@ spec:
     sub_system: /sys/class/block
     transport: nvme
     symlinks:
-        - /dev/disk/by-diskseq/11
+        - /dev/disk/by-diskseq/10
         - /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_MADEUP-NVME-A
         - /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_MADEUP-NVME-A_1
         - /dev/disk/by-id/nvme-nvme.1b36-4d41444555502d4e564d452d41-51454d55204e564d65204374726c-00000001
@@ -98,8 +98,8 @@ metadata:
     version: 2
     owner: block.DisksController
     phase: running
-    created: 2026-12-26T21:22:37Z
-    updated: 2026-12-26T21:22:38Z
+    created: 2026-12-26T21:37:42Z
+    updated: 2026-12-26T21:37:42Z
 spec:
     dev_path: /dev/nvme1n1
     size: 8589934592
@@ -117,7 +117,7 @@ spec:
     sub_system: /sys/class/block
     transport: nvme
     symlinks:
-        - /dev/disk/by-diskseq/10
+        - /dev/disk/by-diskseq/11
         - /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_MADEUP-NVME-B
         - /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_MADEUP-NVME-B_1
         - /dev/disk/by-id/nvme-nvme.1b36-4d41444555502d4e564d452d42-51454d55204e564d65204374726c-00000001
@@ -131,8 +131,8 @@ metadata:
     version: 2
     owner: block.DisksController
     phase: running
-    created: 2026-12-26T21:22:37Z
-    updated: 2026-12-26T21:22:38Z
+    created: 2026-12-26T21:37:42Z
+    updated: 2026-12-26T21:37:42Z
 spec:
     dev_path: /dev/sda
     size: 8589934592
@@ -161,8 +161,8 @@ metadata:
     version: 2
     owner: block.DisksController
     phase: running
-    created: 2026-12-26T21:22:37Z
-    updated: 2026-12-26T21:22:38Z
+    created: 2026-12-26T21:37:42Z
+    updated: 2026-12-26T21:37:42Z
 spec:
     dev_path: /dev/sdb
     size: 8589934592
@@ -191,8 +191,8 @@ metadata:
     version: 2
     owner: block.DisksController
     phase: running
-    created: 2026-12-26T21:22:38Z
-    updated: 2026-12-26T21:22:38Z
+    created: 2026-12-26T21:37:42Z
+    updated: 2026-12-26T21:37:42Z
 spec:
     dev_path: /dev/sr0
     size: 361050112
@@ -212,4 +212,4 @@ spec:
         - /dev/disk/by-id/ata-QEMU_DVD-ROM_QM00005
         - /dev/disk/by-path/pci-0000:00:1f.2-ata-3
         - /dev/disk/by-path/pci-0000:00:1f.2-ata-3.0
-exit: 0, seconds: .098899691
+exit: 0, seconds: 0.397

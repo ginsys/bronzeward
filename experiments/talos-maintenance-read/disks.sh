@@ -14,5 +14,8 @@ vm_start
 read_call version 127.0.0.1 version
 read_call get-disks-table 127.0.0.1 get disks
 read_call get-disks 127.0.0.1 get disks -o yaml
+for serial in NVME-A NVME-B SCSI-A SCSI-B; do
+  expect get-disks "MADEUP-$serial"
+done
 vm_stop
 echo "done"

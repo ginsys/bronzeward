@@ -13,6 +13,10 @@ import subprocess
 import sys
 import time
 
+# Only in the network lib.sh made, before any socket is opened.
+if {name for _, name in socket.if_nameindex()} != {"lo", "d0"}:
+    sys.exit("not in the isolated network of lib.sh, stopping")
+
 timeout, width = float(sys.argv[1]), int(sys.argv[2])
 talosctl, talosconfig = sys.argv[3], sys.argv[4]
 
@@ -55,3 +59,5 @@ elapsed = time.monotonic() - start
 counts = collections.Counter(outcome for outcome, _ in results)
 summary = " ".join(f"{name}={counts[name]}" for name in sorted(counts))
 print(f"timeout={timeout} at-once={width} seconds={elapsed:.2f} {summary} version-reads={reads}")
+if counts != {"answered": 1, "silent": 253}:
+    sys.exit("expected one answer and 253 silent addresses, stopping")
