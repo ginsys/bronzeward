@@ -1045,7 +1045,8 @@ the form of what the node holds. §16 lists the readers of those fields. A
 release machine compiled on a thinned revision records its form-only verdict
 (choice §17.48) as `false` and no content-equal record (choice §17.87). The write reads no provider, starts no ingestion and
 creates no secret generation. The `warden` who writes it is its author, so a
-plan on it that they approve is marked `authored-change` (§10.5).
+plan that they approve is marked `authored-change` for the release that
+introduced it, and `authored-reused` for a later one on it (§10.5).
 
 **Who reads it.** Its document is read by whoever may read its parent's by §9.2
 and §3.2.1, followed up to the revision an ingestion wrote. A hide on any
@@ -1099,11 +1100,8 @@ that no longer counts, with its fragments selected. An apply that has not
 started cannot do this: its plan binds the release that was `Desired`, and is
 refused once the draft is published (execution and recovery §3.2 comparison 2).
 
-**Taking a split back.** No write restores the root's own document as an entry.
-Until a split is applied, a new import of the machine's configuration takes it
-back, in a draft that also takes back what every split since the root changed in
-the machine's fragments. Once a split is `Applied`, the root is the thinner revision and its
-fragments stay as they are.
+**No undo.** No write restores the root's own document in place of a published
+split. A person changes a setting that it moved in the machine's fragments.
 
 **Taking effect.** The base takes effect on the machine when a release that
 carries it becomes `Applied` (§3.2). A thinned base with the moved settings in
@@ -8269,9 +8267,8 @@ Of thinning (§3.2.2), built at API revision 37 (the tests are in
   release composes the moved list once, with an applied split as the control;
   the import base in use as `Applied` and `Desired` move; a release that inherits
   the split reads pending though its digest is the `Applied` one; `stale-input` when
-  either moves between the snapshot and T3; a second split is refused while an
-  apply runs, in each state that holds the machine; and a new import with the
-  fragment taken back holds the list once, in its release and in the next.
+  either moves between the snapshot and T3; and a second split is refused while
+  an apply runs, in each state that holds the machine.
 - **The clients** (`cmd/bronzewardctl/importbase_thin_test.go`,
   `web/src/thin-tree.test.ts`, `web/src/thinning-clients.test.ts`): each submits
   the chosen paths in one write under the draft's revision, and nothing before

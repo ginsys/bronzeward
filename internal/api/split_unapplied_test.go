@@ -363,29 +363,3 @@ func TestSplitStopsAnApplyThatHasNotStarted(t *testing.T) {
 		})
 	}
 }
-
-// PA §3.2.2 "Taking a split back": a new import, in a draft that also takes back the fragment, holds the list
-// once, and so does the release after it. The control is the same import with the fragment left alone: the limit.
-func TestNewImportTakesASplitBack(t *testing.T) {
-	t.Parallel()
-	for back, want := range map[bool]int{true: 1, false: 2} {
-		t.Run(fmt.Sprintf("the fragment taken back %v", back), func(t *testing.T) {
-			t.Parallel()
-			s := newSplitEnv(t)
-			s.split()
-			s.republish("k-import-0123456789abcde", func() {
-				s.importBase(s.machine, s.text+"# BWSYNTH again\n")
-				if back {
-					s.fragment("udev", "cluster", "machine:\n  sysctls:\n    vm.max_map_count: \"262144\"\n")
-				}
-			})
-			if n := s.rules(); n != want {
-				t.Fatalf("the import's release holds the rule %d times, want %d", n, want)
-			}
-			next := s.republish("k-after-0123456789abcdef", func() {})
-			if n := s.rules(); n != want || s.base(next) != s.root {
-				t.Fatalf("the release after it holds the rule %d times, want %d, on the applied import base: %v", n, want, s.base(next) == s.root)
-			}
-		})
-	}
-}
