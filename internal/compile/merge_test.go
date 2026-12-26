@@ -109,7 +109,7 @@ func layers(t *testing.T, documents ...string) Input {
 	return in
 }
 
-// The pinned library keeps what the v1.14.9 column says, so half of the evidence is checked on each
+// The pinned library keeps what the v1.15.0 column says, so half of the evidence is checked on each
 // run.
 func TestMeasuredPairsOfThePinnedLibrary(t *testing.T) {
 	for _, m := range measuredPairs(t) {
@@ -147,8 +147,8 @@ func TestMeasuredPairsOfThePinnedLibrary(t *testing.T) {
 			}
 		}
 		maps.DeleteFunc(got, func(_ string, v []string) bool { return len(v) == 0 })
-		if !maps.EqualFunc(got, m.kept["v1.14.9"], slices.Equal[[]string]) {
-			t.Errorf("%s: the pinned library keeps %q, the evidence says %q", m.name, got, m.kept["v1.14.9"])
+		if !maps.EqualFunc(got, m.kept["v1.15.0"], slices.Equal[[]string]) {
+			t.Errorf("%s: the pinned library keeps %q, the evidence says %q", m.name, got, m.kept["v1.15.0"])
 		}
 	}
 }
