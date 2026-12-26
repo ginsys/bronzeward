@@ -294,13 +294,14 @@ ttl                  767h59m47s
 
 - `ttl` is how long this OpenBao can now be stopped, or cut off from the other one, and still start.
 - `creation_ttl` is what the other server granted: less than `768h` where its mount allows less.
-- `last_renewal_time` is there from this OpenBao's first start on, and moves as renewal goes on. One look
-  cannot show that: a token whose renewal has just stopped looks healthy until its `ttl` runs down. Look
-  again `creation_ttl` later (32 days with the period above); it has moved.
+- `last_renewal_time` is there from this OpenBao's first start on.
 
-No `last_renewal_time`, one that has not moved, or a `ttl` under a fifth of `creation_ttl` means the token is
-not being renewed: check the policy and whether this OpenBao can reach the other one. `invalid accessor`
-means the token is gone. A token that is gone while this OpenBao runs does not stop it; its log then says
+One look cannot show that renewal goes on: a token whose renewal has just stopped looks healthy until its
+`ttl` runs down. So look regularly, at least every tenth of `creation_ttl` (every three days with the period
+above). In the test, with a 40-second period, a renewed token always had more than a fifth of `creation_ttl`
+left. No `last_renewal_time`, or a `ttl` under that fifth, means the token is not being renewed: check the
+policy and whether this OpenBao can reach the other one. Found by a regular look, at least a tenth is then
+left to act in. `invalid accessor` means the token is gone. A token that is gone while this OpenBao runs does not stop it; its log then says
 `failed to encrypt seal health test value` within about ten minutes, and the next restart fails.
 
 **A new token,** before or after that restart: run step 2 again, which replaces the Secret's token in place,
@@ -318,11 +319,17 @@ may use, is different: the pod stays running, sealed and not ready, and the log 
 
 **Changing `address` or `key_name`,** to repair either or because the other OpenBao moved: its configuration,
 ConfigMap `bronzeward-openbao-seal-config`, is created once. With the ResourceSet, or where Flux applies your
-own kustomization, a changed parameter or file does not reach it: edit the ConfigMap, delete the pod, and
-correct the parameters or the file too, for the next installation.
+own kustomization, a changed parameter or file does not reach it: edit the ConfigMap, and correct the
+parameters or the file too, for the next installation.
 
 ```sh
 kubectl -n bronzeward edit configmap bronzeward-openbao-seal-config
+kubectl -n bronzeward get configmap bronzeward-openbao-seal-config -o jsonpath='{.data.seal\.hcl}'
+```
+
+When that shows the new value, and not before:
+
+```sh
 kubectl -n bronzeward delete pod bronzeward-openbao-0
 ```
 
