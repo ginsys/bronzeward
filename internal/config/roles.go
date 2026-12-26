@@ -67,7 +67,7 @@ func parseRoles(src []byte, n *yaml.Node) (Roles, error) {
 		case role == "approver" || role == "recovery-admin":
 			return r, fmt.Errorf("auth.roles.%s is no longer a role: use auth.roles.%s", role, map[string]string{"approver": "warden", "recovery-admin": "admin, which also approves"}[role])
 		case dst == nil:
-			return r, fmt.Errorf("line %d: field %s not found in type config.Roles", key.Line, role)
+			return r, fmt.Errorf("line %d: %s not found in type config.Roles", key.Line, field(role))
 		case seen[role]:
 			return r, fmt.Errorf("auth.roles.%s is given twice (line %d)", role, key.Line)
 		default:
@@ -210,7 +210,7 @@ func (p rolesReader) entry(role, path string, el *yaml.Node) (RoleEntry, error) 
 		if err := p.plain(path, val); err != nil {
 			return RoleEntry{}, err
 		}
-		if seen[key.Value] {
+		if seen[key.Value] { // only the three fields below get here twice
 			return RoleEntry{}, fmt.Errorf("%s: %q is given twice (line %d)", path, key.Value, key.Line)
 		}
 		seen[key.Value] = true
@@ -243,7 +243,7 @@ func (p rolesReader) entry(role, path string, el *yaml.Node) (RoleEntry, error) 
 				e.Clusters = append(e.Clusters, c.Value)
 			}
 		default:
-			return RoleEntry{}, fmt.Errorf("%s: unknown field %q (an entry takes group, installation and clusters; line %d)", path, key.Value, key.Line)
+			return RoleEntry{}, fmt.Errorf("%s: %s is unknown (an entry takes group, installation and clusters; line %d)", path, field(key.Value), key.Line)
 		}
 	}
 	if installation == clusters && e.Group != "" {

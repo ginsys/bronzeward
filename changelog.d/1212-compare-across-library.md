@@ -4,4 +4,4 @@ Changed
   applied once more. "Same" means the same under the server's own library. Under a library newer than the cluster's
   Talos version, a release whose sources set a container's `entrypoint` or `args`, or a volume's `maxSize`, more than
   once can stay undecided. If that is the applied release, publish and apply one that sets it once.
-  Part of ginsys/bronzeward#1212.
+  Refs ginsys/bronzeward#1212.

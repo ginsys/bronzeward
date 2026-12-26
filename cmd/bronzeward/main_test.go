@@ -124,6 +124,19 @@ func TestMigrateCommandOnANewerSchema(t *testing.T) {
 	}
 }
 
+// The command prints the configuration's error as it is, so that error must hold no value of the file.
+func TestMigrateCommandHidesAMisplacedConnectionString(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte("listen: 127.0.0.1:0\ndatabase: postgres://bw:synthetic@db.example/bw\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	err := runMigrate([]string{"-config", path}, &out)
+	if err == nil || !strings.Contains(err.Error(), "line 2: cannot unmarshal !!str into config.Database") || strings.Contains(err.Error(), "postg") || out.Len() != 0 {
+		t.Fatalf("migrate: %v, printed %q", err, out.String())
+	}
+}
+
 func TestMigrateCommandTwice(t *testing.T) {
 	_, dsn := dbtest.Empty(t)
 	cfg := configFile(t, dsn)
