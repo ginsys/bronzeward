@@ -218,5 +218,5 @@ url: tcp://192.0.2.30:5140
 ---
 apiVersion: v1alpha1
 kind: HostnameConfig
-auto: 'off'
+auto: "off"
 hostname: render-composed
