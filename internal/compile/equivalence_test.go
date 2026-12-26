@@ -567,3 +567,51 @@ func (s EquivalenceSide) docNode(t *testing.T) *yaml.Node {
 	}
 	return at
 }
+
+// A side whose layers set a key that a node of its contract merges otherwise than this library is not
+// decided: composed here, it is not what the release holds (ginsys/bronzeward#1212). The library here is
+// of the contract's own minor and only its version is stood in for, so what is shown is where the check
+// answers; the wrong "same" it prevents needs the newer library's own merge.
+func TestEquivalentKeysTheNodeMergesOtherwise(t *testing.T) {
+	const head = "version: v1alpha1\nmachine:\n  type: worker\n---\n"
+	refused := map[string]bool{}
+	for _, m := range measuredPairs(t) {
+		both := plain(t, head+m.base, m.patch)
+		both.Contract = mergeContract
+		newerLibrary(t, "v1.14.9")
+		if e := Equivalent(both, both); e.Verdict != VerdictSame {
+			t.Fatalf("%s, control, the library of the contract's own minor: %+v", m.name, e)
+		}
+		newerLibrary(t, "v1.15.0")
+		if m.differs() {
+			_, id, _ := strings.Cut(m.name, " ")
+			kind, _, _ := strings.Cut(id, "/")
+			refused[kind] = true
+			want(t, Equivalent(both, both), VerdictCannotDecide, ReasonNotComposed)
+			// The control: without the check the side is compared as any other.
+			want(t, equivalent(both, both, equivalenceRules{anyMerge: true}), VerdictSame, "")
+		} else if e := Equivalent(both, both); e.Verdict != VerdictSame {
+			t.Errorf("%s: both libraries keep the same, and it is not decided: %+v", m.name, e)
+		}
+		other := both
+		other.Contract = "v1.15"
+		if e := Equivalent(other, other); e.Verdict != VerdictSame {
+			t.Errorf("%s: a node of the library's own minor: %+v", m.name, e)
+		}
+	}
+	if len(refused) != 6 {
+		t.Errorf("not decided for the kinds %v, want the container and the five volume kinds", refused)
+	}
+
+	// Either side alone, in either place. The two are the cases a check of the new release at publication
+	// misses: the Applied one sets the key twice and the new one once, and the reverse, already published.
+	doc := func(arg string) string { return strings.Replace(webArgs, "--a", arg, 1) }
+	once, twice := plain(t, head+webOther, doc("--b")), plain(t, head+doc("--a"), doc("--b"))
+	once.Contract, twice.Contract = mergeContract, mergeContract
+	newerLibrary(t, "v1.15.0")
+	want(t, Equivalent(twice, once), VerdictCannotDecide, ReasonNotComposed)
+	want(t, Equivalent(once, twice), VerdictCannotDecide, ReasonNotComposed)
+	want(t, Equivalent(once, once), VerdictSame, "")
+	// Without the check, this build's library still tells the two apart; v1.15.0's own answers same.
+	want(t, equivalent(twice, once, equivalenceRules{anyMerge: true}), VerdictNotSame, "")
+}

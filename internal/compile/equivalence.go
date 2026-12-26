@@ -46,6 +46,7 @@ type EquivalenceSide struct {
 	Fragments []ingest.Sanitized   // the fragment revisions, in composition order
 	Hostname  string               // the machine name the release filled (§6 step 5a), "" where it filled none
 	Keys      map[string]KeyRecord // by the base's reference name
+	Contract  string               // the target contract the release records
 }
 
 // Difference names a document, or one node of it, that differs. It has no member for a value.
@@ -64,7 +65,7 @@ type Equivalence struct {
 // equivalenceRules switches off single tests, for the owed tests' controls (persistence-api.md
 // §16). Production passes the zero value.
 type equivalenceRules struct {
-	noCreated, nameVersionOnly                                                    bool
+	noCreated, nameVersionOnly, anyMerge                                          bool
 	anyFragmentReference, anyKind, structural, hiddenStandIn, anyWrite, keysEqual bool
 }
 
@@ -240,10 +241,19 @@ func equivalent(a, b EquivalenceSide, rules equivalenceRules) (out Equivalence) 
 		return cannotDecide(ReasonNotComposed)
 	}
 	var sides [2][]document
+	contracts := [2]string{a.Contract, b.Contract}
 	for i, p := range []prepared{pa, pb} {
 		m, err := Compose(p.base, p.fragments)
 		if err != nil {
 			return cannotDecide(ReasonNotComposed)
+		}
+		// This library may merge the side otherwise than the node, or than the library that published it:
+		// its composition here is then not what the release holds.
+		if !rules.anyMerge {
+			found, err := nodeConflicts(contracts[i], append([]ingest.Resolved{p.base}, p.fragments...), m.bytes())
+			if err != nil || len(found) > 0 {
+				return cannotDecide(ReasonNotComposed)
+			}
 		}
 		if sides[i], err = composedDocuments(m); err != nil {
 			return cannotDecide(ReasonNotComposed)

@@ -84,7 +84,7 @@ type proposalMachine struct {
 	names                 int
 	reason                string // why it is in no group: "" for none
 	base                  ingest.Sanitized
-	composed              *propose.Applied // nil: the base alone was read, or the release's machinery is not this one's
+	composed              *propose.Applied // nil: the base alone was read, or this build does not compose the release's contract
 }
 
 func (m *proposalMachine) waits() bool { return m.desired != "" && m.desired != m.applied }
@@ -133,7 +133,7 @@ func loadProposals(ctx context.Context, tx *sql.Tx, q *request, cluster string, 
 	if err != nil {
 		return nil, err
 	}
-	version, checksum, err := compile.Machinery()
+	version, _, err := compile.Machinery()
 	if err != nil {
 		return nil, err
 	}
@@ -159,8 +159,8 @@ func loadProposals(ctx context.Context, tx *sql.Tx, q *request, cluster string, 
 		if m.reason != "" {
 			continue
 		}
-		// A release of another machinery is not composed again: its machine has a base and no verdict.
-		if full(m.id) && m.rec.version == version && m.rec.checksum == checksum && compile.CheckContract(version, m.rec.contract) == nil {
+		// A release of a contract this build does not compose: its machine has a base and no verdict.
+		if full(m.id) && compile.CheckContract(version, m.rec.contract) == nil {
 			side, starts, err := equivalenceSideOf(ctx, tx, m.rec, m.id)
 			if err != nil {
 				return nil, err

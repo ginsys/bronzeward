@@ -47,7 +47,7 @@ type differenceBody struct {
 
 // releaseRecord is what one release records for one machine.
 type releaseRecord struct {
-	release, contract, version, checksum, importBase, importBaseParent, assignment, hostname string
+	release, contract, importBase, importBaseParent, assignment, hostname string
 }
 
 func postEquivalenceCheck(a *API, w http.ResponseWriter, q *request) {
@@ -136,12 +136,13 @@ func postEquivalenceCheck(a *API, w http.ResponseWriter, q *request) {
 			body.Reason = reasonImportBase
 			return nil
 		}
-		version, checksum, err := compile.Machinery()
+		// The library's version is not compared: both sides are composed here, under this server's own.
+		version, _, err := compile.Machinery()
 		if err != nil {
 			return err
 		}
 		for _, r := range []releaseRecord{was, checked} {
-			if r.version != version || r.checksum != checksum || compile.CheckContract(version, r.contract) != nil {
+			if compile.CheckContract(version, r.contract) != nil {
 				body.Reason = reasonRenderer
 				return nil
 			}
@@ -201,12 +202,12 @@ func compare(ctx context.Context, a, b compile.EquivalenceSide) compile.Equivale
 
 func recordOf(ctx context.Context, tx *sql.Tx, release, machine string) (releaseRecord, error) {
 	r := releaseRecord{release: release}
-	err := tx.QueryRowContext(ctx, `SELECT r.contract, r.machinery_version, r.machinery_checksum, m.import_base_revision,
+	err := tx.QueryRowContext(ctx, `SELECT r.contract, m.import_base_revision,
 			coalesce(i.parent, ''), coalesce(m.assignment_revision, ''), coalesce(m.hostname_name, '')
 		FROM release r JOIN release_machine m ON m.release = r.id
 			JOIN import_base_revision i ON i.id = m.import_base_revision
 		WHERE r.id = $1 AND m.machine = $2`, release, machine).
-		Scan(&r.contract, &r.version, &r.checksum, &r.importBase, &r.importBaseParent, &r.assignment, &r.hostname)
+		Scan(&r.contract, &r.importBase, &r.importBaseParent, &r.assignment, &r.hostname)
 	return r, err
 }
 
@@ -257,7 +258,7 @@ func equivalenceSide(ctx context.Context, tx *sql.Tx, r releaseRecord, machine s
 // equivalenceSideOf is equivalenceSide, and where the assignment's own fragments of each layer begin among
 // the side's fragments.
 func equivalenceSideOf(ctx context.Context, tx *sql.Tx, r releaseRecord, machine string) (compile.EquivalenceSide, map[string]int, error) {
-	side := compile.EquivalenceSide{Hostname: r.hostname, Keys: map[string]compile.KeyRecord{}}
+	side := compile.EquivalenceSide{Hostname: r.hostname, Contract: r.contract, Keys: map[string]compile.KeyRecord{}}
 	fragments, starts, err := releaseComposition(ctx, tx, r, machine)
 	if err != nil {
 		return side, nil, err

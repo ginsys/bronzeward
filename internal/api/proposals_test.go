@@ -872,3 +872,53 @@ func TestProposalAcceptanceIsEquivalent(t *testing.T) {
 		}
 	}
 }
+
+// A cluster whose releases another library version made gets proposals and can accept them (compilation choice §16.55,
+// ginsys/bronzeward#1212); a machine this library does not compose is left out, never an error.
+func TestProposalsAcrossLibraryVersions(t *testing.T) {
+	p := newProposalEnv(t)
+	p.readable()
+	own := p.proposals()
+	mustExec(t, p.db, `ALTER TABLE release DISABLE TRIGGER immutable_rows`)
+	mustExec(t, p.db, `UPDATE release SET machinery_version = 'v1.14.1', machinery_checksum = 'h1:' || repeat('A', 43) || '=' WHERE id = $1`, p.rel)
+	got := p.proposals()
+	if len(got.Proposals) != 3 || !reflect.DeepEqual(got, own) {
+		t.Fatalf("another library version changes the answer: %d proposals, was %d; not offered %+v", len(got.Proposals), len(own.Proposals), got.NotOffered)
+	}
+	draft, etag := p.newDraft("k-proposal-library-000001")
+	if rec := p.accept(p.warden, draft, etag, "k-proposal-library-accept1", got.Fingerprint, p.everything()...); rec.Code != http.StatusOK {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+
+	leftOut := func(what string, machines ...string) {
+		t.Helper()
+		seen := map[string]bool{}
+		now := p.proposals()
+		if now.Fingerprint != own.Fingerprint {
+			t.Errorf("%s: the fingerprint moved", what)
+		}
+		for _, pr := range now.Proposals {
+			for _, l := range pr.LeftOut {
+				seen[l.Machine] = l.Verdict == "cannot-decide" && l.Reason == "not-composed"
+			}
+		}
+		for _, n := range now.NotOffered {
+			for _, l := range n.LeftOut {
+				seen[l.Machine] = l.Verdict == "cannot-decide" && l.Reason == "not-composed"
+			}
+		}
+		want := map[string]bool{}
+		for _, m := range machines {
+			want[p.ids[m]] = true
+		}
+		if !reflect.DeepEqual(seen, want) {
+			t.Errorf("%s: left out %v, want %v", what, seen, want)
+		}
+	}
+	mustExec(t, p.db, `ALTER TABLE fragment_revision DISABLE TRIGGER immutable_rows`)
+	mustExec(t, p.db, `UPDATE fragment_revision SET document = E'machine:\n  bwNoSuchField: true\n' WHERE id =
+		(SELECT fragment_revision FROM release_source WHERE release = $1 AND kind = 'fragment' AND name = 'own-note')`, p.rel)
+	leftOut("w1's own fragment does not load", "w1")
+	mustExec(t, p.db, `UPDATE release SET contract = 'v1.13' WHERE id = $1`, p.rel)
+	leftOut("a contract this build does not compose", "w1", "w2", "c1", "c2")
+}

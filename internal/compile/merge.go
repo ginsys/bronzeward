@@ -58,18 +58,24 @@ type conflict struct {
 // mergeRefusal refuses a composition of real, whose output is composed, that a node of contract c
 // would have merged otherwise: nothing while the library is of the contract's own minor.
 func mergeRefusal(c string, sources []Source, real []ingest.Resolved, composed []byte) error {
-	if c != mergeContract {
-		return nil
-	}
-	version, err := LibraryVersion()
-	if err != nil || !contract.Newer(version, c) {
-		return err
-	}
-	found, err := conflicts(real, composed)
+	found, err := nodeConflicts(c, real, composed)
 	if err != nil || len(found) == 0 {
 		return err
 	}
 	return mergeError(c, found, sources, newRedactor(sources))
+}
+
+// nodeConflicts is conflicts for a node of contract c, and none where the library merges as that node
+// does. Publication and the equivalence check (§6.2) both ask it.
+func nodeConflicts(c string, real []ingest.Resolved, composed []byte) ([]conflict, error) {
+	if c != mergeContract {
+		return nil, nil
+	}
+	version, err := LibraryVersion()
+	if err != nil || !contract.Newer(version, c) {
+		return nil, err
+	}
+	return conflicts(real, composed)
 }
 
 // mergeSettings is what d sets of the merged keys.

@@ -1905,6 +1905,13 @@ machine by §6 steps 5 and 5a from what it records, with a stand-in where step 4
 would place a value. No other step of §6 runs: nothing pins, classifies, reads or
 traces a secret, and there is no output check and no validation.
 
+**Both are composed by this server's library**, whichever version published
+them, so *same* means the same under this server's library **(choice §16.55)**.
+This library may merge a side's layers otherwise than the release's own
+composition did. So each side is held to publication's check of the keys that a
+node of the release's contract merges otherwise (§10.2, `contract-merge`), under
+the same condition; a side it names is not compared (reason `not-composed`).
+
 **The stand-in.** Three things decide it: the reference's logical name, its
 declared encoding, and the dependency its release records for it (provider
 object, version and `created_time`, §9). Where all three are equal, on either
@@ -2004,8 +2011,8 @@ stand-in on either side; a document or a list holds one when any string inside i
 contains it. Otherwise it is `cannot-decide`, reason `key-differs`, even beside
 differences between plain texts: the key was not read, so whether the two are
 equal is not known. It is `cannot-decide`, reason `not-composed`, when a side
-does not compose, a stream does not load, or two documents of a side share a kind
-and name.
+does not compose, a stream does not load, two documents of a side share a kind
+and name, or a side's layers set a key the node merges otherwise.
 
 **No digest decides.** A digest of the rendered output alone (the research
 note's E0) never answers *same* and never approves a refactoring: *same* comes
@@ -2248,9 +2255,9 @@ unchanged. The proposed result is not a release, so its verdict is labelled
 nothing. After publication the check's own answer, which compares the published
 release, is the verdict of record.
 
-**What the projection cannot compose.** A machine whose `Applied` release was
-made by another machinery than this server's, or by a contract this one does not
-read, is in its groups with a base and no composition, so its verdict is
+**What the projection cannot compose.** A machine whose `Applied` release
+records a contract this server does not compose is in its groups with a base and
+no composition, so its verdict is
 `cannot-decide` with the reason `not-composed` and it is left out. A root that
 cannot be read as leaves puts its machine in no group, with the reason
 `not-composed`. A comparison that outlasts the answer's deadline is
@@ -3946,8 +3953,9 @@ in place as
     release published before it has, so it misses the machines the change is
     for; a digest of the parsed content in place of the bytes, which changes
     the contract that publication, execution and recovery rest on; the
-    equivalence check (§6.2), which answers `cannot-decide` across a machinery
-    bump and refuses some references; and the redacted comparison without the
+    equivalence check (§6.2), which answered `cannot-decide` across a machinery
+    bump until choice §16.55 and refuses some references; and the redacted
+    comparison without the
     guard, which would read two schema-redacted leaves as one value whatever
     each holds.
 48. **On Kubernetes each identity signs in with the pod's ServiceAccount token,
@@ -4058,6 +4066,26 @@ in place as
     differences holds more than about ten keys, or one that ordinary clusters
     set in two layers (machine network, kubelet, API server, install), or where
     a node does not refuse a widened input before applying it.
+55. **The equivalence check compares releases across library versions** (§6.2,
+    §6.3; persistence and API §3.2.3, §3.2.4;
+    [ginsys/bronzeward#1212](https://github.com/ginsys/bronzeward/issues/1212)).
+    The lead's decision, 25 and 26 December 2026, reversible by the owner. Until
+    then a release another machinery version or checksum had made was not
+    compared, so after every library update no machine had a verdict and no
+    proposal was offered until each machine had been applied once more. Now only
+    the contract is a condition. Both sides are composed here, so the versions
+    that published them do not enter the comparison, except through a key they
+    merge otherwise. That is why each side also passes `contract-merge` (§10.2).
+    Publication's own run of it is not enough, measured for a container's `args`
+    under the v1.15.0 library (the test that shows it comes with the library's
+    move): an `Applied` release that sets the key twice against a new one that
+    sets it once, and the reverse, where the release that sets it twice was
+    published before the update. Both compare the same while the lists the node
+    holds and would get differ. Not chosen: keep the rule, and publish and apply each machine once
+    after an update; let this wait for the library move; compare across versions
+    without the merge check, and write the two cases down as limits. **What stays
+    open:** a merge difference nobody has listed can give a wrong *same*, as it
+    can give a release other content (choice §16.54).
 
 ## 17. Traceability
 
