@@ -99,7 +99,8 @@ func TestCompileRefusesARepeatedList(t *testing.T) {
 		{"a list replaced twice", pods("10.1.0.0/16"), []string{pods("10.2.0.0/16"), pods("10.1.0.0/16")}, "", ""},
 		{"a list of another document", service("x"), []string{service("x")}, "/environment", "layer-a"},
 		{"the same list of another name", service("x"), []string{service("y")}, "", ""},
-		{"a container's words", words("--a, x"), []string{words("--b, x")}, "", ""},
+		// Deleted first: two layers that both set the words are a merge refusal (contract-merge).
+		{"a container's words", words("--a, x"), []string{"apiVersion: v1alpha1\nkind: ContainerConfig\nname: x\nargs: {$patch: delete}\n", words("--b, x, x")}, "", ""},
 		{"a static pod's args", staticPod("args: [--a, x]"), []string{staticPod("args: [--a, x, --b, x]")}, "", ""},
 		{"a static pod's command", staticPod("command: [--a, x]"), []string{staticPod("command: [--a, x, --b, x]")}, "", ""},
 	} {

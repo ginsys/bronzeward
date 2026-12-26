@@ -612,6 +612,8 @@ func TestEquivalentKeysTheNodeMergesOtherwise(t *testing.T) {
 	want(t, Equivalent(twice, once), VerdictCannotDecide, ReasonNotComposed)
 	want(t, Equivalent(once, twice), VerdictCannotDecide, ReasonNotComposed)
 	want(t, Equivalent(once, once), VerdictSame, "")
-	// Without the check, this build's library still tells the two apart; v1.15.0's own answers same.
-	want(t, equivalent(twice, once, equivalenceRules{anyMerge: true}), VerdictNotSame, "")
+	// Without the check this build's library answers same both times, which is wrong: a node of the
+	// contract keeps both values of the side that sets the key twice.
+	want(t, equivalent(twice, once, equivalenceRules{anyMerge: true}), VerdictSame, "")
+	want(t, equivalent(once, twice, equivalenceRules{anyMerge: true}), VerdictSame, "")
 }

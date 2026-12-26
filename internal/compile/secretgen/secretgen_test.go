@@ -14,7 +14,6 @@ import (
 	"testing"
 
 	"github.com/ginsys/bronzeward/internal/compile"
-	"github.com/ginsys/bronzeward/internal/contract"
 )
 
 // The web console reads which Talos fields are secret from two files of its own build per contract
@@ -104,12 +103,9 @@ func defsOf(schema []byte) map[string]any {
 //   - a file that is neither <contract>.json nor <contract>.addendum.json;
 //   - a contract with a schema asset and no list, which is never skipped, and a list with no schema;
 //   - a list or an addendum that does not parse or names another contract;
-//   - for the pinned minor only, a list that differs from a fresh generation;
+//   - a list that differs from a fresh generation from its schema asset and the pinned module;
 //   - an addendum row whose kind is not a definition of the schema or whose path the schema lacks.
-//
-// A list for a contract older than the pinned minor can be checked for existence and contract only:
-// the pinned module holds no schema of that minor to generate from.
-func listProblems(dir, schemas, pinned string) []string {
+func listProblems(dir, schemas string) []string {
 	var out []string
 	assets, err := os.ReadDir(schemas)
 	if err != nil {
@@ -129,10 +125,6 @@ func listProblems(dir, schemas, pinned string) []string {
 		default:
 			out = append(out, fmt.Sprintf("%s is neither a <contract>.json list nor a <contract>.addendum.json", name))
 		}
-	}
-	minor, ok := contract.Minor(pinned)
-	if !ok {
-		out = append(out, fmt.Sprintf("the pinned module version %q has no readable minor, so no list is compared with a fresh generation", pinned))
 	}
 	have := map[string]bool{}
 	for _, a := range assets {
@@ -178,7 +170,7 @@ func listProblems(dir, schemas, pinned string) []string {
 					out = append(out, fmt.Sprintf("list %s.json does not parse: %v", c, err))
 				} else if doc.Contract != c {
 					out = append(out, fmt.Sprintf("list %s.json names contract %q", c, doc.Contract))
-				} else if c == minor {
+				} else {
 					want, err := Generate(schema, c)
 					switch {
 					case err != nil:
@@ -232,13 +224,9 @@ func addendumProblems(file, c string, schema []byte) []string {
 	return out
 }
 
-// The committed files are the generated list of the pinned minor and a table whose rows the schema
+// The committed files are each contract's generated list and a table whose rows the schema
 // describes, and exist for every contract that has a schema asset.
 func TestSecretFieldAssets(t *testing.T) {
-	version, _, err := compile.Machinery()
-	if err != nil {
-		t.Fatal(err)
-	}
 	supported, err := compile.SupportedContracts()
 	if err != nil {
 		t.Fatal(err)
@@ -246,7 +234,7 @@ func TestSecretFieldAssets(t *testing.T) {
 	if len(supported) == 0 {
 		t.Fatal("no supported contract: the check would pass on nothing")
 	}
-	for _, p := range listProblems(listDir, schemaDir, version) {
+	for _, p := range listProblems(listDir, schemaDir) {
 		t.Error(p)
 	}
 }
@@ -379,11 +367,7 @@ func TestGenerateIsDeterministic(t *testing.T) {
 
 // The check itself: each defect it names is planted in a copy and found, and the clean copy passes.
 func TestListProblems(t *testing.T) {
-	version, _, err := compile.Machinery()
-	if err != nil {
-		t.Fatal(err)
-	}
-	minor, _ := contract.Minor(version)
+	const minor = "v1.14"
 	schema := readSchema(t, schemaDir, minor)
 	list, err := Generate(schema, minor)
 	if err != nil {
@@ -437,7 +421,7 @@ func TestListProblems(t *testing.T) {
 		{"unknown field in the addendum", with(minor+".addendum.json", fmt.Sprintf(addendum, minor, `{"kind":"runtime.EtcFileConfigV1Alpha1","path":"/contents","reason":"r","why":"x"}`)), "does not parse"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			got := listProblems(tree(t, c.files), schemas, version)
+			got := listProblems(tree(t, c.files), schemas)
 			if c.want == "" {
 				if len(got) != 0 {
 					t.Fatalf("problems %q, want none", got)
@@ -448,14 +432,5 @@ func TestListProblems(t *testing.T) {
 				t.Fatalf("problems %q, want one containing %q", got, c.want)
 			}
 		})
-	}
-	// A pin that moved on: the older contract's list is checked for existence and contract only.
-	old := tree(t, map[string]string{"v1.13.json": strings.Replace(string(list), `"contract": "`+minor+`"`, `"contract": "v1.13"`, 1), "v1.13.addendum.json": fmt.Sprintf(addendum, "v1.13", row)})
-	oldSchemas := t.TempDir()
-	if err := os.WriteFile(filepath.Join(oldSchemas, "v1.13.json"), schema, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if got := listProblems(old, oldSchemas, "v1.15.0"); len(got) != 0 {
-		t.Fatalf("an older contract gave %q, want none", got)
 	}
 }

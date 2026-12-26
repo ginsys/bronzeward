@@ -75,6 +75,8 @@ type filler struct {
 	seen      map[reflect.Type]int
 	nodes     map[string]string
 	ambiguous bool // two nodes with one concrete path and two shown paths
+	off       bool // booleans are set to false
+	free      any  // what a free-form field is set to; nil: recorded as not set
 }
 
 func newFiller() *filler { return &filler{seen: map[reflect.Type]int{}, nodes: map[string]string{}} }
@@ -161,7 +163,7 @@ func (f *filler) fill(v reflect.Value, path, concrete string, depth int) {
 	case reflect.String:
 		v.SetString(sentinel + strings.TrimPrefix(path, "/"))
 	case reflect.Bool:
-		v.SetBool(true)
+		v.SetBool(!f.off)
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		v.SetInt(7)
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
@@ -169,6 +171,10 @@ func (f *filler) fill(v reflect.Value, path, concrete string, depth int) {
 	case reflect.Float32, reflect.Float64:
 		v.SetFloat(1.5)
 	case reflect.Interface:
+		if f.free != nil && t.NumMethod() == 0 {
+			v.Set(reflect.ValueOf(f.free))
+			return
+		}
 		f.skip(path, "a field of interface type "+t.String())
 	default:
 		f.skip(path, "a field of kind "+t.Kind().String())

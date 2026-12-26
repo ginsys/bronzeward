@@ -178,6 +178,7 @@ func TestExportedSurface(t *testing.T) {
 var denied = []string{
 	"MachineClient", "ClusterClient", "StorageClient", "TimeClient", "InspectClient", "ImageClient",
 	"DebugClient", "LifecycleClient", "Inspect",
+	"ContentLibraryClient", "HypervisorClient", "MachineStorageClient", "StoragePoolClient",
 	"ApplyConfiguration", "Bootstrap", "BlockDeviceWipe", "GenerateClientConfiguration",
 	"ImagePull", "MetaDelete", "MetaWrite", "PacketCapture",
 	"Reboot", "Reset", "ResetGeneric", "Restart", "Rollback", "ServiceRestart", "ServiceStart",

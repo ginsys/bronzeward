@@ -105,7 +105,7 @@ func (c Compiled) KubernetesVersion(clusterContract string) (string, error) {
 	// Whether one is set is read from the configuration itself: redaction can hide the document
 	// that sets it, and the review then shows none.
 	own, err := shownImage(string(c.m.bytes()))
-	if err != nil {
+	if err != nil || own != "" && image == "" {
 		return "", refuse("the kubelet image cannot be shown")
 	}
 	if image == "" {
