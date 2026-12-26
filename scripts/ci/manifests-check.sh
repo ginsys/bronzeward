@@ -79,7 +79,7 @@ print(*map(os.path.normpath, paths), sep="\n")' \
   if grep -qx 'kind: Component' "$dir/kustomization.yaml"; then
     # A component has no objects of its own to patch: build it on the directory it extends.
     case $rel in
-    options/openbao-static-seal) target=options/openbao ;;
+    options/openbao-static-seal | options/openbao-transit-seal) target=options/openbao ;;
     options/postgres-backup) target=options/postgres-cloudnativepg ;;
     *) fail "$rel is a component and manifests-check.sh names no directory it extends" ;;
     esac

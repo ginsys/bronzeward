@@ -450,7 +450,7 @@ This check establishes retention status only. Readability, authorization and suc
 
 **Topology and limits.** The evidence covers one PostgreSQL 17.11 server at default isolation and one OpenBao 2.6.1 node with integrated Raft and one unseal share ([database semantics §7](research/20260924-database-semantics.md#7-limits), [provider comparison §7](research/20260924-provider-capability-comparison.md#7-limits)). The PoC supports only this single-instance topology. Replication, failover, pooling, standby nodes, auto-unseal and seal wrapping are unmeasured and unsupported for the PoC; an operator may still run them (§14.2), without a PoC correctness claim. Those versions are the evidenced baseline, recorded rather than pinned; no result is claimed across versions. Restoration is evidenced for a logical `pg_dump` and OpenBao snapshots only; a physical backup or point-in-time recovery was not run (database semantics §7).
 
-**After the PoC.** On 23 December 2026 the owner accepted a [Kubernetes deployment](../spec/kubernetes-deployment.md) that adds several Bronzeward replicas, upgrades without a stop, and static unseal of OpenBao as an option beside manual unseal, which stays the default. Parts of it are built since; the specification's status says which, and how far they were tested. The limits above stand for the PoC.
+**After the PoC.** On 23 December 2026 the owner accepted a [Kubernetes deployment](../spec/kubernetes-deployment.md) that adds several Bronzeward replicas, upgrades without a stop, and static unseal of OpenBao as an option beside manual unseal, which stays the default. Unsealing through another OpenBao (the transit seal) is built as a further option, with [its evidence](research/20261226-openbao-transit-seal.md). Parts of it are built since; the specification's status says which, and how far they were tested. The limits above stand for the PoC.
 
 **Consequences.**
 
@@ -502,7 +502,7 @@ This check establishes retention status only. Readability, authorization and suc
 
 - **Bounded windows with application cleanup** (for example, keeping the last N releases per assignment) were deferred. Cleanup needs the reference graph and in-flight checks of §7.4, which removing nothing avoids.
 - **A shorter persistent-unknown interval** re-alerts sooner on a dependency whose state is already unclear, at the cost of more repeats. **A longer one** delays that reminder. Neither changes the immediate regression alert.
-- **Auto-unseal** would allow unattended restarts but is unmeasured.
+- **Auto-unseal** would allow unattended restarts but is unmeasured for the PoC. After it, the static and transit seals were each tried for restart and restore (§7.7).
 
 **Consequences and limits.**
 

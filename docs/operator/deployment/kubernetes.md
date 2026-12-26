@@ -64,6 +64,8 @@ your Flux supports: [Flux 2.8](https://fluxcd.io/blog/2026/02/flux-v2.8.0/) list
 | Secret `database.passwordSecret` | `password` | External database |
 | Secret `secretStore.tlsSecret` | `tls.crt`, `tls.key`, `ca.crt`; names `bronzeward-openbao.<namespace>.svc` and `127.0.0.1` | Included OpenBao |
 | Secret `secretStore.seal.keySecret` | `unseal.key`, 32 random bytes | `secretStore.seal.type: static` |
+| Secret `secretStore.seal.credentialsSecret` | `VAULT_TRANSIT_SEAL_TOKEN`, another OpenBao's token | `secretStore.seal.type: transit` |
+| Secret `secretStore.seal.caSecret` | `ca.crt` | `transit`, and the other OpenBao's authority is private |
 | Secret `secretStore.rootTokenSecret` | `token`, temporary | `secretStore.setup: job` |
 | Secret `caBundleSecret` | `ca.crt` | A private authority, such as your identity provider's or database's |
 | Secret `exposure.tlsSecret` | your public certificate | `exposure.type: ingress` |
@@ -185,6 +187,10 @@ Secret in `secretStore.seal.keySecret`:
 Keep a copy of `seal-key/unseal.key` outside the cluster, apart from every backup, then delete the
 directory. Read [what this seal risks](kubernetes-database-and-openbao.md#unlocking-by-itself-the-static-seal).
 
+**With `secretStore.seal.type: transit`**, read
+[what you trade and do steps 1 to 3](kubernetes-database-and-openbao.md#unlocking-by-itself-another-openbao-the-transit-seal)
+before you write the three objects.
+
 **Initialise**, once the pod runs:
 
 ```sh
@@ -200,8 +206,8 @@ bao operator init -key-shares=1 -key-threshold=1   # store the unseal key and ro
 bao operator unseal                                # asks for the unseal key; again after every restart
 ```
 
-With the static seal, initialise with `bao operator init -recovery-shares=1 -recovery-threshold=1` instead
-and leave out `bao operator unseal`.
+With the static or the transit seal, initialise with
+`bao operator init -recovery-shares=1 -recovery-threshold=1` instead and leave out `bao operator unseal`.
 
 **Set it up** with `secretStore.setup: manual`, still inside the pod:
 

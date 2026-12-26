@@ -284,6 +284,12 @@ var (
 		"exposure.gateway.name": "public", "exposure.gateway.namespace": "gateways", "exposure.gateway.sectionName": "https",
 	}
 	ingress = map[string]any{"exposure.type": "ingress", "exposure.tlsSecret": "bronzeward-public-tls"}
+
+	transitSettings = map[string]any{"address": "https://openbao.example.com:8200", "key_name": "bronzeward-unseal", "mount_path": "transit"}
+	transit         = merge(inClusterStore, map[string]any{
+		"secretStore.seal.type": "transit", "secretStore.seal.settings": transitSettings,
+		"secretStore.seal.credentialsSecret": "my-transit-token",
+	})
 )
 
 func merge(maps ...map[string]any) map[string]any {
@@ -300,6 +306,7 @@ func TestSupported(t *testing.T) {
 	validation = t.TempDir()
 	t.Run("combinations", combinations)
 	t.Run("seal and setup", sealAndSetup)
+	t.Run("transit seal", transitSeal)
 	t.Run("one at a time", oneAtATime)
 	t.Run("every parameter", everyParameter)
 	t.Run("steps", steps)
@@ -419,12 +426,15 @@ func wantExposure(t *testing.T, r result, exposure string) {
 }
 
 func sealAndSetup(t *testing.T) {
-	for _, seal := range []string{"shamir", "static"} {
+	for _, seal := range []string{"shamir", "static", "transit"} {
 		for _, setup := range []string{"manual", "job"} {
 			t.Run(seal+", "+setup, func(t *testing.T) {
 				set := merge(inClusterStore, map[string]any{"secretStore.seal.type": seal, "secretStore.setup": setup})
-				if seal == "static" {
+				switch seal {
+				case "static":
 					set["secretStore.seal.keySecret"] = "my-seal-key"
+				case "transit":
+					set = merge(transit, map[string]any{"secretStore.setup": setup})
 				}
 				if setup == "job" {
 					set["secretStore.rootTokenSecret"] = "my-root-token"
@@ -451,6 +461,64 @@ func sealAndSetup(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// transitSeal checks what the transit seal hands OpenBao: seal.hcl as written from the settings, the
+// token's one variable, and the CA file.
+func transitSeal(t *testing.T) {
+	all := merge(transitSettings, map[string]any{"mount_path": "ops/transit/", "namespace": "ops/bronzeward", "tls_server_name": "bao.example.com"})
+	for _, c := range []struct {
+		name string
+		set  map[string]any
+		ca   any
+		hcl  string
+	}{
+		{"required settings", transit, nil, `seal "transit" {
+  address = "https://openbao.example.com:8200"
+  key_name = "bronzeward-unseal"
+  mount_path = "transit"
+  tls_ca_cert = "/etc/ssl/certs/ca-certificates.crt"
+}
+`},
+		{"every setting and a CA", merge(transit, map[string]any{"secretStore.seal.settings": all, "secretStore.seal.caSecret": "my-transit-ca", "images.openbao": "registry.example.com/openbao:1"}), "my-transit-ca", `seal "transit" {
+  address = "https://openbao.example.com:8200"
+  key_name = "bronzeward-unseal"
+  mount_path = "ops/transit/"
+  namespace = "ops/bronzeward"
+  tls_server_name = "bao.example.com"
+  tls_ca_cert = "/seal/ca.crt"
+}
+`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := check(t, "bronzeward", params(c.set))
+			vault := r.built["bronzeward-vault"]
+			if got := at(find(vault, "ConfigMap", "bronzeward-openbao-seal-config"), "data", "seal.hcl"); got != c.hcl {
+				t.Errorf("seal.hcl:\n%v\nwant:\n%s", got, c.hcl)
+			}
+			pod := at(find(vault, "StatefulSet", "bronzeward-openbao"), "spec", "template", "spec")
+			ref := at(pod, "containers", "openbao", "env", "VAULT_TRANSIT_SEAL_TOKEN", "valueFrom", "secretKeyRef")
+			if want := map[string]any{"name": "my-transit-token", "key": "VAULT_TRANSIT_SEAL_TOKEN"}; !reflect.DeepEqual(ref, want) {
+				t.Errorf("the token comes from %v", ref)
+			}
+			if from := at(pod, "containers", "openbao", "envFrom"); from != nil {
+				t.Errorf("envFrom %v", from)
+			}
+			if command, _ := at(pod, "containers", "openbao", "command").([]any); !slices.Contains(command, any("-config=/seal/seal.hcl")) {
+				t.Errorf("command %v", command)
+			}
+			var ca any
+			sources, _ := at(pod, "volumes", "seal", "projected", "sources").([]any)
+			for _, s := range sources {
+				if n := at(s, "secret", "name"); n != nil {
+					ca = n
+				}
+			}
+			if ca != c.ca {
+				t.Errorf("CA from Secret %v, want %v", ca, c.ca)
+			}
+		})
 	}
 }
 
