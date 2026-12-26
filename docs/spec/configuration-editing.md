@@ -76,7 +76,7 @@ Three accepted rules bound this specification and stay as they are:
   definitions, 89 document kinds in its top-level choice, 896 descriptions and 205 lists of allowed values.
   The module generates it from its own types (a `go:generate` line in `config/config.go`) and ships it in
   the module archive. Only one of the module's tests embeds it, so the compiler does not carry it as a
-  run-time asset: the web build copies the file out of the pinned module. The same file is in the upstream
+  run-time asset: the web build carries a committed copy of the file (below). The same file is in the upstream
   repository at the tag v1.14.7, and the two have the same SHA-256 digest. That digest is also the one at
   v1.14.5, where the counts above were read, so they hold at v1.14.7.
 - **Which version.** The version in use is the cluster's contract, for example `v1.14`. The cluster record
@@ -524,10 +524,10 @@ objects. Everything else is *Other settings*.
 Small pull requests, in order. Each leaves the API contract and the format of stored text, marks and
 declarations unchanged. The project lead files the issues after this document merges, one per behaviour.
 
-1. **Schema asset and contract choice, no screen.** Carry the schema of the pinned module in the web build
+1. **Schema asset and contract choice, no screen.** Carry each supported contract's schema in the web build
    (no secret list: see the correction of 28 November 2026 in [section 3](#3-where-the-structure-comes-from));
-   pick the asset by the cluster's contract; say "no form" when there is none. Test: the asset's digest
-   equals the module's file.
+   pick the asset by the cluster's contract; say "no form" when there is none. Test: an asset's digest
+   equals the pinned module's file where the two have the same minor.
 2. **Parsed read-only display of an imported configuration**, with *Show raw text* and the hidden comments.
    Leaves the protected-document rules and the notice unchanged. *Built* in
    [ginsys/bronzeward#1270](https://github.com/ginsys/bronzeward/issues/1270). The page reads the cluster's contract through
