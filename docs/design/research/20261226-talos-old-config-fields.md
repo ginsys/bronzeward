@@ -106,7 +106,7 @@ difference.
 | `.machine.network` | the network documents below | per child | as its children | unknown | rows below |
 | `.machine.network.hostname` | `HostnameConfig.hostname`, `auto: off` | refused, see `HostnameConfig` | yes for one name with `auto: off`: a static name wins over the automatic one | none expected | run `hostname`; `controllers/network/hostname_merge.go:24-34` |
 | `.machine.network.interfaces` | `LinkConfig` and the other link documents | new wins; addresses both kept | **no**: any link or DHCP document stops automatic DHCP on every unmentioned interface | unknown | run `interfaces`; `container.go:754-762`, `controllers/network/operator_config.go:290-325`, `address_config.go:108-128`, `:227-249`, `link_config.go:443-447` |
-| `.machine.network.nameservers` | `ResolverConfig.nameservers` | refused, see `ResolverConfig` | yes for one address | none expected | run `nameservers` |
+| `.machine.network.nameservers` | `ResolverConfig.nameservers` | not settled: read the function | yes for one address | none expected | run `nameservers` |
 | `.machine.network.searchDomains` | `ResolverConfig.searchDomains.domains` | refused, see `ResolverConfig` | yes for one domain | none expected | run `searchDomains` |
 | `.machine.network.extraHostEntries` | `StaticHostConfig` (`name`, `hostnames`) | both kept | yes for one entry | none expected | run `extraHostEntries` |
 | `.machine.network.kubespan` | `KubeSpanConfig` | refused, see `KubeSpanConfig` | yes for `enabled: true` with `mtu: 1400` | none expected | run `kubespan` |
@@ -122,11 +122,11 @@ difference.
 | `.machine.sysctls` | `SysctlConfig.params` | new wins, per key | yes for one key | none expected | run `sysctls` |
 | `.machine.sysfs` | `SysfsConfig.params` | new wins, per key | yes for one key | none expected | run `sysfs` |
 | `.machine.registries` | `RegistryMirrorConfig`, `RegistryAuthConfig`, `RegistryTLSConfig` | new wins, per host | yes for one mirror, one login and one TLS switch | none expected | runs `registries.mirrors`, `.auth`, `.tls` |
-| `.machine.systemDiskEncryption` | `VolumeConfig` (`STATE`, `EPHEMERAL`) `.encryption` | refused, see `VolumeConfig` | unknown | unknown | run `systemDiskEncryption` |
+| `.machine.systemDiskEncryption` | `VolumeConfig` (`STATE`, `EPHEMERAL`) `.encryption` | not settled: read the function | unknown | unknown | run `systemDiskEncryption` |
 | `.machine.features.stableHostname` | `true`: `HostnameConfig.auto: stable`; `false`: write nothing | refused, see `HostnameConfig` | `true`: yes for Talos; **no** in Bronzeward for a named machine, which then gets the machine's name instead of the stable one | unknown | run `stableHostname`; `types/network/hostname.go:127-166`, `internal/compile/hostname.go:233-239` |
 | `.machine.features.kubernetesTalosAPIAccess` | `KubeTalosAPIAccessConfig` | refused, see `KubeTalosAPIAccessConfig` | enabled: yes for one role and namespace; disabled: write nothing, the document has no off switch | none expected | run `features.kubernetesTalosAPIAccess`; `types/k8s/talos_api_access.go:114-121`, `types/v1alpha1/v1alpha1_k8s_bridge.go:672-682` |
 | `.machine.features.kubePrism` | `KubePrismConfig.port` | refused, see `KubePrismConfig` | enabled: yes for port 7445 (the old default), written out; disabled: write nothing | none expected | run `features.kubePrism`; `types/k8s/kubeprism.go:132-139`, `types/v1alpha1/v1alpha1_features.go:37-52` |
-| `.machine.features.hostDNS` | `ResolverConfig.hostDNS` | refused, see `ResolverConfig` | yes for all three switches on | none expected | run `hostDNS` |
+| `.machine.features.hostDNS` | `ResolverConfig.hostDNS` | not settled: read the function | yes for all three switches on | none expected | run `hostDNS` |
 | `.machine.features.imageCache` | `ImageCacheConfig.local.enabled` | refused, see `ImageCacheConfig` | yes for `localEnabled: true` | none expected | run `imageCache` |
 | `.machine.udev` | `UdevRulesConfig` | replaces list | as `udev.rules` | none expected | run `udev.rules` |
 | `.machine.udev.rules` | `UdevRulesConfig.rules` | replaces list | yes for one rule | none expected | run `udev.rules` |
@@ -221,7 +221,7 @@ conditions at both. Lines are under `pkg/machinery/config/types/` at v1.15.0.
 
 | Document | Refused when the old configuration has | Line |
 |---|---|---|
-| `VolumeConfig` | the document is `STATE` or `EPHEMERAL` with `encryption`, and `.machine.systemDiskEncryption` has that same volume | `block/volume_config.go:462-479` |
+| `VolumeConfig` | not settled: read the function | `block/volume_config.go:462-479` |
 | `DiscoveryIdentityConfig` | `.cluster.id` or `.cluster.secret` is not empty | `cluster/discovery_identity.go:151-158` |
 | `DiscoveryServiceConfig` | `.cluster.discovery` is there, whatever it holds | `cluster/discovery_service.go:152-158` |
 | `CRIBaseRuntimeSpecConfig` | `.machine.baseRuntimeSpecOverrides` is set | `cri/base_runtime_spec.go:110-116` |
@@ -252,7 +252,7 @@ conditions at both. Lines are under `pkg/machinery/config/types/` at v1.15.0.
 | `KubeTalosAPIAccessConfig` | `.machine.features.kubernetesTalosAPIAccess` is there, also switched off | `k8s/talos_api_access.go:114-122` |
 | `HostnameConfig` | `.machine.network.hostname` is not empty, or `.machine.features.stableHostname` is `true` | `network/hostname.go:157-167` |
 | `KubeSpanConfig` | `.machine.network.kubespan` is there | `network/kubespan.go:218-226` |
-| `ResolverConfig` | `searchDomains` is set (also empty), `nameservers` has an entry, `disableSearchDomain` is `true`, or both the old config and the document set `hostDNS` | `network/resolver.go:295-315` |
+| `ResolverConfig` | `searchDomains` is set (also empty), or `disableSearchDomain` is `true`; for `nameservers` and `hostDNS`: not settled: read the function | `network/resolver.go:295-315` |
 | `TimeSyncConfig` | `.machine.time` has `disabled: true`, a server in `servers` or a non-zero `bootTimeout` | `network/time_sync.go:193-213` |
 | `UnattendedInstallConfig` | `.machine.install` is there | `runtime/unattended_install.go:188-194` |
 
