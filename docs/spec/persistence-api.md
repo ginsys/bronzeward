@@ -6045,8 +6045,9 @@ that fits approves. A rule written after a plan approves nothing for it.
    recovery §6.4) or the adoption of a drifted machine;
 6. every composed revision is listed (below);
 7. for `apply-config`, the import base revision of the plan's release for the
-   machine is that of the machine's `Applied` release, and the release composes
-   at least one fragment or profile revision for the machine.
+   machine is that of the machine's `Applied` release, the release composes
+   at least one fragment or profile revision for the machine, and no release on
+   another import base was published for the machine since the `Applied` one.
 
 Reboots, reverts, drift adoptions and every control plane change stay a
 person's, and so does the first configuration of a machine from maintenance
@@ -6070,9 +6071,17 @@ alone waits for a person. So does one whose import base is not the `Applied`
 release's: a publication compiles on whatever import base its draft carries, one
 written from a file an author provided included (§3.2), and plan creation
 compares none for an apply, so without condition 7 a rule would send content
-nobody approved. **Limit:** the check judges what the release composes, not what
-changed. A release that composes only listed revisions fits although it dropped
-some, or the assignment reordered its own fragments.
+nobody approved. Its last part is for an import published over an applied split
+(§3.2.2) and not applied: the import holds the split's settings itself, so its
+draft can stop selecting their fragments, and the next release, on the `Applied`
+import base again, then lacks them
+([ginsys/bronzeward#1696](https://github.com/ginsys/bronzeward/issues/1696)).
+A person decides on each apply until one succeeds. The condition is read at plan
+creation only: a release published later moves `Desired`, which ends the plan at
+its commitment (execution and recovery §3.2 comparison 2). **Limit:** the check
+judges what the release composes, not what changed. A release that composes only
+listed revisions fits although it dropped some, or the assignment reordered its
+own fragments.
 
 **The worker restriction.** A machine is a worker for a plan only where each of
 these reads `worker`: the import base and the compiled artifact of the plan's

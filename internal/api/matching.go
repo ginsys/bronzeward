@@ -52,8 +52,9 @@ const composedSQL = `WITH a AS (SELECT assignment_revision AS revision FROM rele
 // ruleCandidates are the rules that fit plan b at an unlocked read, and their authors: of its
 // cluster and operation, active, selecting its machine and listing every revision its release
 // composes, on a plan binding no drift record whose machine is a worker; for apply-config also on
-// the Applied release's import base, with at least one composed revision. None for a plan that no
-// rule can fit. Which one approves is chosen under locks (chooseRule).
+// the Applied release's import base, with at least one composed revision, and with no release on another
+// import base published for the machine since. None for a plan that no rule can fit. Which one approves is
+// chosen under locks (chooseRule).
 func (a *API) ruleCandidates(ctx context.Context, tx *sql.Tx, b *planBody) (rules, authors []string, err error) {
 	if b.DriftRecord != nil {
 		return nil, nil, nil
@@ -67,10 +68,17 @@ func (a *API) ruleCandidates(ctx context.Context, tx *sql.Tx, b *planBody) (rule
 		return nil, nil, err
 	}
 	if b.Operation == "apply-config" {
+		// A release on another import base may have taken over what the machine's fragments held, and the
+		// assignment with it: one back on the Applied import base can then lack those settings
+		// (ginsys/bronzeward#1696). A release published later still ends the plan at the commitment, as Desired moves.
 		var sameBase bool
-		err := tx.QueryRowContext(ctx, `SELECT m.import_base_revision = held.import_base_revision
+		err := tx.QueryRowContext(ctx, `SELECT m.import_base_revision = held.import_base_revision AND NOT EXISTS (
+				SELECT FROM release since JOIN release_machine o ON o.release = since.id AND o.machine = m.machine
+				WHERE since.cluster = applied.cluster AND since.published_at >= applied.published_at
+					AND o.import_base_revision <> held.import_base_revision)
 			FROM release_machine m JOIN machine_state s ON s.machine = m.machine
 				JOIN release_machine held ON held.release = s.applied_release AND held.machine = m.machine
+				JOIN release applied ON applied.id = held.release
 			WHERE m.release = $1 AND m.machine = $2`, b.Release, b.Machine).Scan(&sameBase)
 		if err != nil || !sameBase || composed == "" {
 			return nil, nil, err
