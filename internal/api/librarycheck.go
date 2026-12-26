@@ -119,9 +119,16 @@ func (a *API) checkState(ctx context.Context, st checkedState, version string, p
 		if m.name != "" {
 			at += fmt.Sprintf(" (%q)", m.name)
 		}
+		// An adopted machine runs what it was imported with until an apply. A fragment can replace a value of
+		// it that this library refuses, so it is judged on its own too, unless m composes just that. A line
+		// about both says so.
+		adopted, all := st.draft == "" && m.adopted, at
+		if adopted {
+			all += ", also as imported"
+		}
 		if ref, _ := compileRefusal(m.machine, compile.CheckContract(version, s.contract)); ref != nil {
 			n.Checked++
-			refused(at, ref)
+			refused(all, ref)
 			continue
 		}
 		one := s
@@ -129,16 +136,8 @@ func (a *API) checkState(ctx context.Context, st checkedState, version string, p
 		for _, frv := range m.fragments {
 			one.sources[frv] = s.sources[frv]
 		}
-		// An adopted machine runs what it was imported with until an apply. A fragment can replace a value of
-		// it that this library refuses, so it is judged on its own too, unless m composes just that. A line
-		// about both says so.
-		imported, all := m, at
-		imported.importBase, imported.fragments = m.root, nil
-		alone := false
-		if st.draft == "" && m.adopted {
-			alone = m.root != m.importBase || len(m.fragments) > 0
+		if adopted {
 			one.sources[m.root] = s.sources[m.root]
-			all += ", also as imported"
 		}
 		pins, ref, err := a.readPinned(ctx, j, one, pub.Meta, pub.Compiler)
 		if ref != nil || err != nil {
@@ -161,12 +160,13 @@ func (a *API) checkState(ctx context.Context, st checkedState, version string, p
 				refused(at, ref)
 			}
 		}
-		if !alone {
+		if !adopted || m.root == m.importBase && len(m.fragments) == 0 {
 			judge(all, m)
 			continue
 		}
 		judge(at, m)
-		judge(at+", as imported", imported)
+		m.importBase, m.fragments = m.root, nil
+		judge(at+", as imported", m)
 	}
 }
 
