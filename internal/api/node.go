@@ -91,8 +91,8 @@ func (a *API) readNode(ctx context.Context, j job) (ingest.Unresolved, *refusal,
 // configReadCause is the cause of a failed machine configuration read. A node that stopped
 // answering gives the identity read's own cause, node-unreachable, as the observation loop does
 // (observe.go). A node that answered with a configuration the client's machinery cannot decode
-// (a document kind newer than the machinery) gives machine-config-undecodable; retrying does not
-// help, and the machinery has to move. Any other failure is machine-config: a credential Talos
+// (a document kind newer than the machinery, or a configuration that a newer machinery no longer
+// accepts) gives machine-config-undecodable; retrying does not help. Any other failure is machine-config: a credential Talos
 // accepts for the identity but refuses for the configuration (a role without os:admin), for one.
 func configReadCause(err error) string {
 	switch {
@@ -139,8 +139,11 @@ func (n *node) mismatch(got talos.Identity) string {
 func (a *API) accessFailure(j job, cause, subject, id string, err error) *refusal {
 	a.quote(j, cause, err)
 	detail := "the machine could not be read through its cluster's Talos access; the claim is abandoned"
-	if cause == "absent" {
+	switch cause {
+	case "absent":
 		detail = noFirstKeyDetail + "; the claim is abandoned"
+	case "machine-config-undecodable":
+		detail = "the machine answered, but this server's Talos library cannot load its configuration; repair it with talosctl, or go back one release; the claim is abandoned"
 	}
 	r := refuse(http.StatusServiceUnavailable, "talos-access-unavailable", detail).with(subject, id)
 	r.cause = cause

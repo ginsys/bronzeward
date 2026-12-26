@@ -444,6 +444,10 @@ func TestMachineAccessUnavailable(t *testing.T) {
 			if me.leaked(t, op, canaries...) {
 				t.Fatal("the talosconfig or a read value appears in the record or the log")
 			}
+			if d, _ := readOp(t, me.db, op).error["detail"].(string); strings.Contains(d, "Talos library cannot load its configuration; repair it with talosctl") !=
+				(c.cause == "machine-config-undecodable") {
+				t.Fatalf("the refusal's words for a configuration that cannot be loaded: %q", d)
+			}
 			if c.cause == "absent" {
 				// No act: the refusal names the remedy, and nothing creates the act.
 				if d, _ := readOp(t, me.db, op).error["detail"].(string); !strings.Contains(d, "first-keys") {
