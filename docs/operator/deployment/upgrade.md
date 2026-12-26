@@ -244,7 +244,7 @@ both libraries. It was validated, not applied to a machine.
 | A container that names one container twice in `dependsOn.containers` | Name it once. |
 | A container that mounts a volume which no document declares | Add the document that declares it, such as a `UserVolumeConfig` with that name. |
 | A container that mounts a read-only external volume without the `ro` option | Add `ro` to that mount's `options`. If `rw` is there, `ro` takes its place. |
-| `system-reserved` in the kubelet's `enforceNodeAllocatable`, with `systemReservedCgroup: /taloscontainers` | Remove `system-reserved` from that list. The kubelet then no longer enforces that reservation. |
+| `system-reserved` in the kubelet's `enforceNodeAllocatable`, with `systemReservedCgroup: /taloscontainers` (not for a `container` mode machine) | Remove `system-reserved` from that list. The kubelet then no longer enforces that reservation. |
 | A volume size of `NaN%`. Repair it before the update, see below. | A real size, such as `100%`. |
 
 **Repair two of them before the update.** With one name for two volumes, or with a size of `NaN%`, the new
@@ -276,13 +276,13 @@ holds a value in it, also when the later list is empty. Keep the whole list in o
 configuration of a machine counts as a layer. Set a volume's `provisioning.maxSize` in one layer too: a later
 percentage over an earlier size in bytes is refused.
 
-**Three more are refused from this release on:**
+**Two more are refused from this release on:**
 
 - A merge key (`<<`) beside, or bringing in, a key that is not plain text, such as `1` or `true`: put that key
   in quotes, or write the merged keys out.
-- A document of kind `InlineDataVolumeConfig` in a text that you save: remove it.
 - A kubelet image that the configuration review cannot show, for example one taken from a secret: write the
-  image name as plain text. If it is still refused, a secret holds the same text as a part of those settings.
+  image name as plain text. If it is still refused, a secret holds a word of those settings, such as `Kubelet`
+  as a key: rename it in the secret.
 
 **What changes without a refusal:**
 
