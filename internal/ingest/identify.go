@@ -13,6 +13,7 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/config/container"
 	"github.com/siderolabs/talos/pkg/machinery/config/encoder"
 	"go.yaml.in/yaml/v3"
+	yamlv4 "go.yaml.in/yaml/v4"
 
 	"github.com/ginsys/bronzeward/internal/provider"
 )
@@ -232,28 +233,18 @@ func directive(n *yaml.Node) bool {
 	return false
 }
 
-// referencedSecretFlag reports an inline data volume whose "secret" flag is loaded as null below:
-// the flag decides whether the volume's file names are secret, and nulled it reads as false.
-func referencedSecretFlag(n *yaml.Node, nulled map[*yaml.Node]bool) bool {
-	if n.Kind != yaml.MappingNode {
-		return false
+// nullSecretFlag reports an inline data volume whose "secret" flag text holds as null, as every
+// reference and nulled value does there: the flag decides whether the volume's file names are
+// secret, and the machinery reads a null as false. The decoder says what the document holds, so
+// merge keys, aliases and binary scalars are resolved before the flag is read. It is v4, the
+// machinery's decoder, not this package's v3: v3 keeps a `!!merge <key>:` entry as a plain key.
+func nullSecretFlag(text []byte) (bool, error) {
+	var doc map[string]any
+	if err := yamlv4.Unmarshal(text, &doc); err != nil {
+		return false, err
 	}
-	kind, referenced := "", false
-	for i := 0; i+1 < len(n.Content); i += 2 {
-		k, v := n.Content[i], n.Content[i+1]
-		if v.Alias != nil {
-			v = v.Alias
-		}
-		switch k.Value {
-		case "kind":
-			// Decoded as the machinery reads it: a kind written in binary names the same document. A
-			// value that is no string leaves kind empty, and the load below refuses the document.
-			_ = v.Decode(&kind)
-		case "secret":
-			referenced = v.Tag == refTag || nulled[v]
-		}
-	}
-	return kind == "InlineDataVolumeConfig" && referenced
+	flag, present := doc["secret"]
+	return present && flag == nil && doc["kind"] == "InlineDataVolumeConfig", nil
 }
 
 // schemaPointer is a leaf the machinery redacts and its unredacted encoded value.
@@ -279,15 +270,17 @@ func schemaPointers(doc *yaml.Node, i int, nulled map[*yaml.Node]bool) ([]schema
 	if !plainDeletes(top) && !documentSelector(top) {
 		return nil, unloadable
 	}
-	if referencedSecretFlag(top, nulled) {
+	text, err := yaml.Marshal(copyWithoutReferences(top, map[*yaml.Node]*yaml.Node{}, nulled))
+	if err != nil {
+		return nil, unloadable
+	}
+	if null, err := nullSecretFlag(text); err != nil {
+		return nil, unloadable
+	} else if null {
 		return nil, refuse(RuleSchemaSecretKey, fmt.Sprintf("doc[%d]", i))
 	}
 	if machineryLoaded != nil {
 		machineryLoaded()
-	}
-	text, err := yaml.Marshal(copyWithoutReferences(top, map[*yaml.Node]*yaml.Node{}, nulled))
-	if err != nil {
-		return nil, unloadable
 	}
 	// A fragment may carry delete directives (compilation.md §6 step 5): it loads as composition
 	// loads a patch, each directive becoming a selector document of its own, which holds no value.

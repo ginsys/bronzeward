@@ -549,7 +549,8 @@ give a node a path that reads as an embedded document's.
    nothing else. A volume that is not secret, or has no files, is accepted.
    An `InlineDataVolumeConfig` whose `secret` flag is itself a reference
    refuses the input the same way, files or not: whether its file names are
-   secret cannot be read at save.
+   secret cannot be read at save. A reference is read there as null, so a
+   flag written as `null` is refused too.
    A node that already carries a `!bwref` tag is excluded from identification
    and substitution: it is already a reference, so a draft update of a
    sanitized document, or a further mark on a staged one (§3), mints no second
