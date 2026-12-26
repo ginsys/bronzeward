@@ -209,9 +209,8 @@ again: start again from the new one.
 When another imported configuration takes the split's place (an import that you publish over it, or an
 adoption), the machine still selects the fragments. A list that Talos appends to would then appear twice,
 so publishing is refused (`list-repeated`), and the answer names each list and the fragments that hold it.
-Select in the fragment's place one without the entries that the imported configuration already holds in the
-list, or stop selecting the fragment for this machine if nothing else in it is wanted. Do it in the same
-draft and publish again. Then apply the release, or record the adoption. Until the adoption is
+Select in a fragment's place one without the entries that would then come twice, or stop selecting that
+fragment for this machine if nothing else in it is wanted. Do it in the same draft and publish again. Then apply the release, or record the adoption. Until the adoption is
 recorded, or the import's release is applied, publish nothing else for this cluster: the next release would
 leave out the settings that the fragments held. Then you can split again.
 

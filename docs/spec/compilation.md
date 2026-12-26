@@ -1488,10 +1488,12 @@ For each machine:
    base composed alone, publication refuses (`list-repeated`). The refusal names
    every such list of the machine by document kind and path, with each fragment
    whose own text holds the item there, and never the item. An element of
-   `interfaces`, `vlans` and `admissionControl`, which the machinery merges by a
-   key, is found by that key, and its lists are compared too; where two elements
-   have one key, their lists are compared together, because the machinery merges
-   into the first. An element of any other list is compared whole. The
+   `machine.network.interfaces`, of its `vlans` and of
+   `cluster.apiServer.admissionControl`, which the machinery merges by a key, is
+   found by that key, and its lists are compared too; where two elements have one
+   key, their lists are compared together, because the machinery merges into the
+   first. An element of any other list is compared whole, one of the same name in
+   free-form settings included. The
    `entrypoint` and `args` of a `ContainerConfig` are exempt: a repeated word of a
    command line can be meant. A list that a fragment replaces is judged by the
    same count, so a repeat that the fragment means there is refused too.
