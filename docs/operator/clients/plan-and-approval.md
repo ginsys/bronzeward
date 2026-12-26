@@ -53,8 +53,10 @@ Read it with `plan show <plan>`, list plans with `plan list`, and stop an unwant
 ([persistence and API §10.3.3](../../spec/persistence-api.md#1033-standing-approval-rules)), the
 plan prints as approved, "by rule ..., written by ...", and no person is asked: the controller acts
 on it when its gates allow, and sends an apply plan's release to the machine. Cancel it before that
-if it is not wanted. A rule fits a worker only. `apply`, the web apply page and "Adopt these
-machines" never use a rule; `plan create` and the web "Create plan" form can be approved by one.
+if it is not wanted. A rule fits a worker only. After you publish another imported configuration for a
+machine, no rule approves its apply plans until one that a person approved has succeeded. `apply`, the
+web apply page and "Adopt these machines" never use a rule; `plan create` and the web "Create plan" form
+can be approved by one.
 
 An approved plan can wait for another machine's hostname: the last release applied to that
 machine records the Kubernetes node name this plan's release gives its own machine. `plan show`

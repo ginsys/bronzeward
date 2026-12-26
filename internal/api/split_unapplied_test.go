@@ -363,3 +363,60 @@ func TestSplitStopsAnApplyThatHasNotStarted(t *testing.T) {
 		})
 	}
 }
+
+// PA §10.3.3 condition 7: once a release on another import base was published over the applied one, no standing rule
+// approves an apply, though the release is on the Applied import base again: the settings a split moved can be in
+// neither. A person's apply ends that. The control is an ordinary next release.
+func TestNoRuleApprovesAnApplyPastAnotherImportBase(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		applied, imported bool // the split is applied; an import that selects none of its fragments is published over it
+		rules             int  // how often the next release holds the split's list
+		state             string
+	}{
+		"the control":                        {applied: true, rules: 1, state: "approved"},
+		"an import over an applied split":    {applied: true, imported: true, rules: 0, state: "proposed"},
+		"an import over a split not applied": {imported: true, rules: 1, state: "proposed"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newSplitEnv(t)
+			var note, udev string
+			split := s.republish("k-split-0123456789abcdef", func() {
+				s.thin(s.root, splitPath)
+				udev = s.fragment("udev", "cluster", "machine:\n  udev:\n    rules:\n      - "+splitRule+"\n")
+				note = s.fragment("note", "cluster", "machine:\n  sysctls:\n    vm.max_map_count: \"262144\"\n")
+				s.assign("udev", "note")
+			})
+			if c.applied {
+				s.state("applied_release", split)
+			}
+			if c.imported {
+				s.republish("k-import-0123456789abcde", func() { s.importBase(s.machine, s.text+"# BWSYNTH another\n"); s.assign("note") })
+			}
+			rules := &ruleEnv{draftEnv: s.draftEnv}
+			rules.rule("h-approver", map[string]string{"operation": `"apply-config"`, "content": `["` + note + `","` + udev + `"]`})
+			planned := func(k string) (release, state string) {
+				t.Helper()
+				release = s.republish(k, func() {})
+				if n := s.rules(); n != c.rules {
+					t.Fatalf("the release holds the rule %d times, want %d", n, c.rules)
+				}
+				for _, table := range []string{"import_base_revision", "release_machine"} { // the generated configuration is a control plane's
+					mustExec(t, s.db, `ALTER TABLE `+table+` DISABLE TRIGGER immutable_rows`)
+					mustExec(t, s.db, `UPDATE `+table+` SET machine_role = 'worker' WHERE machine = $1`, s.machine)
+					mustExec(t, s.db, `ALTER TABLE `+table+` ENABLE TRIGGER immutable_rows`)
+				}
+				return release, decode[planBody](t, s.plan(s.robot, k+"-plan", applyBody(release, s.machine, "")), http.StatusCreated).State
+			}
+			next, state := planned("k-next-0123456789abcdefg")
+			if state != c.state {
+				t.Fatalf("the next release's plan is %s, want %s", state, c.state)
+			}
+			s.state("applied_release", next) // a person approved it, and its apply succeeded
+			if _, state := planned("k-later-0123456789abcdef"); state != "approved" {
+				t.Fatalf("after that apply the plan is %s, want approved by the rule", state)
+			}
+		})
+	}
+}
