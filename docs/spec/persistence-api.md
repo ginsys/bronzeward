@@ -1198,8 +1198,9 @@ the verdict out of URLs, browser storage and logs.
   see drift, an apply in flight, a machine that has not converged, or a secret
   replaced at the provider under the same version after the later release was
   published.
-- It runs none of a publication's own checks (compilation §6 steps 3, 7 and 8).
-  Both releases passed them when they were published.
+- It runs none of a publication's own checks (compilation §6 steps 3, 7 and 8)
+  but one: the keys a node merges otherwise (compilation §10.2,
+  `contract-merge`). Both releases passed the others when they were published.
 - A secret cannot move into a shared fragment, because the thinner base keeps
   every reference (§3.2.2). Two different keys are `cannot-decide` even where
   they hold equal values, and so is a literal written where a key stood.
@@ -1213,11 +1214,13 @@ the verdict out of URLs, browser storage and logs.
 - **It does not compare what two library versions make of one text.** A release
   another module version published is composed again under the running build's,
   so a `same` says nothing of a difference that comes from the versions alone.
-  The known ones, keys a v1.14 node merges otherwise, are not decided: the
-  machine answers `cannot-decide` (`not-composed`) until a release that sets such
-  a key once is applied. The plan's diff shows that change before the approval,
-  except where the diff is withheld or both values are masked: then nothing here
-  shows it. A merge difference nobody has listed can still give a wrong `same`.
+  The known ones, keys a v1.14 node merges otherwise, are not decided: the answer
+  is `cannot-decide` (`not-composed`) while either of the two releases sets such a
+  key twice. Where it is the checked one, a release that sets the key once can be
+  checked; where it is the `Applied` one, only applying such a release ends it.
+  The plan's diff shows what that apply changes before the approval, except where
+  the diff is withheld or both values are masked: then nothing here shows it. A
+  merge difference nobody has listed can still give a wrong `same`.
 - **A machine applied on a file import is checked only by a person who may read
   its document**: the one who imported it and continued its review
   (choice §17.41). Nobody else can ask about it, and nobody can where the claim
@@ -8330,7 +8333,7 @@ is built, with tests in `internal/propose`, `internal/ingest` and
   machine that is `not-same` (an existing fragment in an earlier layer than the
   proposal's, `global` or `site`, that writes a moved leaf or appends to a moved
   list, so that the moved text now composes after it) or `cannot-decide` (a
-  reference in a fragment, a renderer that differs) is left out with its reason,
+  reference in a fragment, a contract this build does not compose) is left out with its reason,
   with a control that offers without projecting and must then cover it; leaving a
   machine out changes no other machine's verdict; a group left with one covered
   machine is not offered, and its machines are told why (`notOffered`, with

@@ -897,14 +897,17 @@ func TestProposalsAcrossLibraryVersions(t *testing.T) {
 		if now.Fingerprint != own.Fingerprint {
 			t.Errorf("%s: the fingerprint moved", what)
 		}
+		var all []leftOutBody // a machine is in two groups, and each says why
 		for _, pr := range now.Proposals {
-			for _, l := range pr.LeftOut {
-				seen[l.Machine] = l.Verdict == "cannot-decide" && l.Reason == "not-composed"
-			}
+			all = append(all, pr.LeftOut...)
 		}
 		for _, n := range now.NotOffered {
-			for _, l := range n.LeftOut {
-				seen[l.Machine] = l.Verdict == "cannot-decide" && l.Reason == "not-composed"
+			all = append(all, n.LeftOut...)
+		}
+		for _, l := range all {
+			seen[l.Machine] = true
+			if l.Verdict != "cannot-decide" || l.Reason != "not-composed" {
+				t.Errorf("%s: %+v", what, l)
 			}
 		}
 		want := map[string]bool{}

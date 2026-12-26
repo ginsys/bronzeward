@@ -3,4 +3,4 @@ Changed
   proposals for shared settings, work at once. Before, no machine could be compared until it had been published and
   applied once more. "Same" means the same under the server's own library. A machine whose sources set a container's
   `entrypoint` or `args`, or a volume's `maxSize`, twice can stay undecided after such an update, until a release that
-  sets it once is applied. Part of ginsys/bronzeward#1212.
+  sets it once is published and applied. Part of ginsys/bronzeward#1212.
