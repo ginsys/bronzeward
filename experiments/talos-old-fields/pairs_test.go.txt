@@ -150,6 +150,35 @@ func TestOldFieldPairs(t *testing.T) {
 			}
 		}
 	}
+	// One side in the machine's base, the other in a fragment, both directions: an old-form
+	// machine with a new-form fragment, and the reverse. The base is the composed result of the
+	// generated one and the first side.
+	for _, base := range bases {
+		text := oldFieldsBase(t, base.version)
+		for _, c := range cases {
+			if c.b == "" {
+				continue
+			}
+			for _, d := range []struct{ name, inBase, inFragment string }{
+				{"old in base, new in fragment", c.a, c.b},
+				{"new in base, old in fragment", c.b, c.a},
+			} {
+				in := Input{Base: layer(t, "base", text), Fragments: []Source{layer(t, "layer1", d.inBase)}, Mode: ModeMetal, Contract: "v1.14"}
+				first, err := Compile(in)
+				if err != nil {
+					t.Logf("%s | %s | %s | base side alone REFUSED: %v", base.name, c.kind, d.name, err)
+					continue
+				}
+				in = Input{Base: layer(t, "base", string(first.m.bytes())), Fragments: []Source{layer(t, "layer1", d.inFragment)}, Mode: ModeMetal, Contract: "v1.14"}
+				got, err := Compile(in)
+				if err != nil {
+					t.Logf("%s | %s | %s | REFUSED: %v", base.name, c.kind, d.name, err)
+					continue
+				}
+				t.Logf("%s | %s | %s | accepted, node reads:%s", base.name, c.kind, d.name, runs(t, got.m.bytes()))
+			}
+		}
+	}
 	// An old-form fragment over a base that already holds the newer document: what the release
 	// review (the redacted configuration and provenance) and the equivalence check show of it.
 	{
