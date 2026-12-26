@@ -2,13 +2,13 @@ package secretgen
 
 import (
 	"reflect"
-	"regexp"
 	"slices"
 	"testing"
 	_ "unsafe" // go:linkname
 
 	"github.com/siderolabs/talos/pkg/machinery/config/config"
 	"github.com/siderolabs/talos/pkg/machinery/config/encoder"
+	"go.yaml.in/yaml/v3"
 )
 
 // As in decodegen: no public call lists the registry's kinds.
@@ -22,10 +22,23 @@ func registryNew(kind, version string) (config.Document, error)
 // The compiler redacts a value and never a mapping key. The library renames a key in one kind, the volume whose
 // file names can be secret, which the save refuses (compilation.md §2.3 step 2). Another such kind fails here.
 func TestOnlyTheRefusedVolumeRenamesAKey(t *testing.T) {
-	key := regexp.MustCompile(`(?m)^[ -]*[^ ]+:(?: |$)`)
+	var walk func(n *yaml.Node) []string
+	walk = func(n *yaml.Node) (out []string) {
+		for i, c := range n.Content {
+			if n.Kind == yaml.MappingNode && i%2 == 0 {
+				out = append(out, c.Value)
+			}
+			out = append(out, walk(c)...)
+		}
+		return out
+	}
 	keys := func(d config.Document) []string {
 		b, err := encoder.NewEncoder(d, encoder.WithComments(encoder.CommentsDisabled)).Encode()
-		out := key.FindAllString(string(b), -1)
+		var n yaml.Node
+		if err == nil {
+			err = yaml.Unmarshal(b, &n)
+		}
+		out := walk(&n)
 		if err != nil || len(out) == 0 {
 			t.Fatalf("%s: %d keys, %v", d.Kind(), len(out), err)
 		}
