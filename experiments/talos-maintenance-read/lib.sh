@@ -1,20 +1,28 @@
 # shellcheck shell=bash
 # Shared parts. Source it from a script that runs inside `unshare -rn`, with:
 #   $1 = directory holding metal-amd64.iso and talosctl-linux-amd64 of one Talos version
-#   $2 = empty or earlier run directory (disks, firmware variables, saved output)
-DL=$(realpath "$1")
-mkdir -p "$2"
-R=$(realpath "$2")
-EV=$R/out
-mkdir -p "$EV"
-CTL=$DL/talosctl-linux-amd64
-: > "$R/talosconfig"
+#   $2 = a run directory that does not exist yet (disks, firmware variables, saved output)
 
-# Refuse to run in the host's network: inside `unshare -rn` there is only a down loopback.
-if [ "$(ip -o link show | wc -l)" -gt 2 ] || ip route show default | rg -q .; then
+# Refuse to run anywhere but a new network: `unshare -rn` gives one loopback, down, with no address.
+if [ "$(ip -o link show | wc -l)" -ne 1 ] || [ -n "$(ip -o addr show)" ]; then
   echo "not in an empty network namespace, stopping" >&2
   exit 1
 fi
+
+DL=$(realpath "$1")
+CTL=$DL/talosctl-linux-amd64
+if [ ! -f "$DL/metal-amd64.iso" ] || [ ! -x "$CTL" ]; then
+  echo "no image or client in $DL, stopping" >&2
+  exit 1
+fi
+# A new directory, so that no file of an earlier run (a process id above all) is read here.
+mkdir -p "$(dirname "$2")"
+mkdir "$2"
+R=$(realpath "$2")
+EV=$R/out
+mkdir "$EV"
+: > "$R/talosconfig"
+
 ip link set lo up
 ip link add d0 type dummy
 ip addr add 10.99.0.42/24 dev d0
@@ -55,22 +63,35 @@ esac
 # clean: take the run directory's host path out of saved text
 clean() { sed "s|$R|\$R|g; s|$DL|\$DL|g"; }
 
-# save NAME CMD...: run one command, keep the command, its whole answer and its exit code
+# save NAME CMD...: run one command, keep the command, its whole answer and its exit code.
+# The exit code must be $WANT (0 unless set), so a lost observation stops the run.
 save() {
-  local name=$1 rc start end
+  local name=$1 rc start ns
   shift
-  start=$(date +%s.%N)
+  start=$(date +%s%N)
   rc=0
   timeout 60 "$@" > "$R/answer" 2>&1 || rc=$?
-  end=$(date +%s.%N)
+  ns=$(($(date +%s%N) - start))
   {
     printf '$'
     printf ' %s' "${@/#$CTL/talosctl}"
     printf '\n'
     cat "$R/answer"
-    printf 'exit: %s, seconds: %s\n' "$rc" "$(echo "$end - $start" | bc)"
+    printf 'exit: %s, seconds: %d.%03d\n' "$rc" $((ns / 1000000000)) $((ns / 1000000 % 1000))
   } | clean > "$EV/$name.txt"
   echo "$name: exit $rc"
+  if [ "$rc" -ne "${WANT:-0}" ]; then
+    echo "$name: expected exit ${WANT:-0}, stopping" >&2
+    exit 1
+  fi
+}
+
+# expect NAME TEXT: the saved answer holds this text, or the run stops
+expect() {
+  rg -qF -- "$2" "$EV/$1.txt" || {
+    echo "$1: no '$2' in the answer, stopping" >&2
+    exit 1
+  }
 }
 
 # read_call NAME NODE ARGS...: one read over the maintenance connection
@@ -103,7 +124,8 @@ vm_stop() {
   [ -f "$R/qemu.pid" ] || return 0
   local pid
   pid=$(cat "$R/qemu.pid")
-  kill "$pid" 2> /dev/null || return 0
+  kill "$pid" 2> /dev/null || true
   while kill -0 "$pid" 2> /dev/null; do sleep 1; done
+  rm -f "$R/qemu.pid"
 }
 trap vm_stop EXIT

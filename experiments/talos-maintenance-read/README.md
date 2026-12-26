@@ -16,7 +16,9 @@ bash run.sh <that directory>    # every run, about ten minutes; rewrites evidenc
 ```
 
 Every run starts `qemu` inside `unshare -rn`: a network with nothing in it but what the script adds, so no
-packet can leave the computer. `lib.sh` refuses to start outside one. It stops the machine it started.
+packet can leave the computer. `lib.sh` and `probe.py` refuse to start outside one. Each run takes a new
+directory and stops only the machine it started. A run stops at the first answer that is not the expected one,
+and then `evidence/` is not rewritten.
 
 | File | What it does |
 |---|---|

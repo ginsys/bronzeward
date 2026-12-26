@@ -15,15 +15,39 @@ vm_start
 
 read_call version 127.0.0.1 version
 read_call rd 127.0.0.1 get rd
-for r in systeminformation machinestatus hostnamestatus links addresses disks discoveredvolumes \
-  systemdisk processors memorymodules securitystate version platformmetadata machineconfig nodeidentity; do
+resources=(systeminformation machinestatus hostnamestatus links addresses disks discoveredvolumes
+  systemdisk processors memorymodules securitystate version platformmetadata identities)
+# An empty or refused answer counts only for a name the machine has: a plural or an alias in its own list.
+for r in "${resources[@]}" machineconfig; do
+  rg -q "ResourceDefinition +($r\.|\S+ +\S+ .*\b$r\b)" "$EV/rd.txt" || {
+    echo "$r: not a registered resource, stopping" >&2
+    exit 1
+  }
+done
+for r in "${resources[@]}"; do
   read_call "get-$r" 127.0.0.1 get "$r" -o yaml
 done
+# These three answer with nothing.
+for r in hostnamestatus systemdisk identities; do
+  if rg -q '^node:' "$EV/get-$r.txt"; then
+    echo "get-$r: expected no resource, stopping" >&2
+    exit 1
+  fi
+done
+# This one is refused.
+WANT=1 read_call get-machineconfig 127.0.0.1 get machineconfig -o yaml
+expect get-machineconfig 'code = PermissionDenied'
+expect get-machinestatus 'stage: maintenance'
+expect get-systeminformation MADEUP-SN-279
+expect get-links 52:54:00:27:90:01
+expect get-disks ata-MADEUP-DISK_MADEUP-DISK-A
 
 # Three states, the same call.
 read_call state-without-configuration 127.0.0.1 version
-read_call state-nothing-listens 127.0.0.1:50001 version
-read_call state-silent-address 10.99.0.7 version
+WANT=1 read_call state-nothing-listens 127.0.0.1:50001 version
+expect state-nothing-listens 'connection refused'
+WANT=1 read_call state-silent-address 10.99.0.7 version
+expect state-silent-address 'i/o timeout'
 
 cert() {
   timeout 20 openssl s_client -connect 127.0.0.1:50000 -showcerts < /dev/null > "$R/s_client" 2> "$R/s_client.err" || true
@@ -41,13 +65,30 @@ log_lines() {
   rg 'certificate issued|machine is reachable at|apply-config|node fingerprint check|exit: |^\$' "$EV/dmesg.txt" > "$EV/$1.txt"
   rm "$EV/dmesg.txt"
 }
+served() { sed -n 's/^public key fingerprint.*: //p' "$EV/$1.txt"; }
+# The last certificate the log names is the one served.
+logged() { sed -n 's/.*certificate issued.*"fingerprint": "\([^"]*\)".*/\1/p' "$EV/$1.txt" | tail -n 1; }
+same() {
+  if [ -z "$1" ] || [ "$1" != "$2" ]; then
+    echo "$3: '$1' and '$2' differ, stopping" >&2
+    exit 1
+  fi
+}
+
 cert cert-1
 log_lines log-fingerprint
+same "$(served cert-1)" "$(logged log-fingerprint)" "served and logged"
 sleep 5
 cert cert-2
+same "$(served cert-1)" "$(served cert-2)" "two reads"
 vm_stop
 vm_start
 cert cert-3-after-power-off
 log_lines log-fingerprint-after-power-off
+same "$(served cert-3-after-power-off)" "$(logged log-fingerprint-after-power-off)" "served and logged"
+if [ "$(served cert-1)" = "$(served cert-3-after-power-off)" ]; then
+  echo "the same certificate after a power off, stopping" >&2
+  exit 1
+fi
 vm_stop
 echo "done"

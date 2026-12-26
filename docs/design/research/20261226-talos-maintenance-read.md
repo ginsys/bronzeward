@@ -13,8 +13,8 @@ Bronzeward was built or changed. Commands and whole answers are in
 4. A machine, a closed port and a silent address each answer differently.
 5. Reading 254 addresses took under half a minute, except with a 2 s wait and 16 at once (32 s).
 6. The machine makes its own certificate, and another one after a power off.
-7. Its fingerprint ties two connections to one machine. Only the machine's screen says it is the right one.
-8. The screen shows the fingerprint only shortly after start, and its summary shows no serial number.
+7. A false machine can copy every value above. Compare the certificate's fingerprint with the machine's screen.
+8. In our runs the screen had scrolled it away within 30 seconds. The screen's summary shows no serial number.
 
 ## What the "New cluster" page wants to show
 
@@ -35,7 +35,7 @@ column are ones we gave the virtual machine, or ones it answered.
 | That it has no configuration | yes | yes | `get machinestatus` | `stage: maintenance` |
 | Host name | empty | empty | `get hostnamestatus` | nothing |
 | Installed system disk | empty | empty | `get systemdisk` | nothing (none is installed) |
-| Node identity | no | no | `get nodeidentity` | refused |
+| Talos node identity | empty | empty | `get identities` | nothing (the ID above is the one to use) |
 | Its configuration | no | no | `get machineconfig` | refused |
 
 The empty and refused answers, whole, the same on both versions:
@@ -43,7 +43,7 @@ The empty and refused answers, whole, the same on both versions:
 ```text
 get hostnamestatus   (no output, exit 0)
 get systemdisk       (no output, exit 0)
-get nodeidentity     rpc error: code = NotFound desc = resource "nodeidentity" is not registered
+get identities       (no output, exit 0)
 get machineconfig    error listing resources on node 127.0.0.1: rpc error: code = PermissionDenied desc = not authorized
 ```
 
@@ -66,7 +66,7 @@ Two disks of one size and model, in three kinds (the SCSI kind on an emulated `v
 The pair differs in device name, bus path and links, and in `wwid` and `serial` where present. **One thing was
 there in every case and holds the serial: a `/dev/disk/by-id/` link under `symlinks`**, for example
 `ata-MADEUP-DISK_MADEUP-DISK-A` or `scsi-0MADEUP_MADEUP-DISK_MADEUP-SCSI-B`. An NVMe disk has three by-id
-links; the one with model and serial is the readable one. The bus path also differs, but names the slot, not
+links; two hold model and serial (one of them ends in `_1`). The bus path also differs, but names the slot, not
 the disk. The emulated disks have no world-wide number, which real disks often have.
 
 ## Three states next to each other
@@ -85,8 +85,11 @@ and then asks for mutual TLS
 ([provider.go](https://github.com/siderolabs/talos/blob/v1.14.7/internal/app/apid/pkg/provider/provider.go#L118-L123)),
 so a client without one is expected to fail at the TLS handshake.
 
-Also from the source, not run: while a machine has no configuration, anybody who reaches the port may also send
-it one or wipe a disk ([machined.go](https://github.com/siderolabs/talos/blob/v1.14.7/internal/app/machined/pkg/system/services/machined.go#L55-L149)).
+Also from the source, not run: a connection without a certificate gets the Reader role, unless it comes over
+SideroLink ([injector.go](https://github.com/siderolabs/talos/blob/v1.14.7/pkg/grpc/middleware/authz/injector.go#L92-L104)),
+and the role table admits that role to sending a configuration and to wiping a disk, with checks left to each handler,
+which we did not read
+([machined.go](https://github.com/siderolabs/talos/blob/v1.14.7/internal/app/machined/pkg/system/services/machined.go#L55-L129)).
 
 ## Reading 254 addresses
 
@@ -96,9 +99,9 @@ answered. The client was tried with the v1.15.0 machine. Each setting three time
 
 | Wait per address | 16 at once | 64 at once | 254 at once |
 |---|---|---|---|
-| 0.5 s | 8.06 to 8.11 | 2.06 to 2.08 | 0.58 to 0.62 |
-| 1 s | 16.06 to 16.07 | 4.10 to 4.13 | 1.10 to 1.38 |
-| 2 s | 32.08 to 32.26 | 8.06 to 8.27 | 2.07 |
+| 0.5 s | 8.06 to 8.16 | 2.05 to 2.08 | 0.57 |
+| 1 s | 16.05 to 16.06 | 4.05 | 1.06 to 1.08 |
+| 2 s | 32.07 to 32.13 | 8.06 to 8.15 | 2.07 |
 
 Every setting but one stays under half a minute. A 1 s wait with 64 at once takes about 4 s. Not tried: the
 delay of a real network, or a switch that limits bursts. On a real network an absent address may answer "no
@@ -113,39 +116,45 @@ route to host" before the wait ends.
   fingerprint each time; **the last one matches the certificate it serves**.
 - The fingerprint is SHA-256 of the public key in base64, the form `talosctl apply-config --cert-fingerprint`
   takes ([source](https://github.com/siderolabs/talos/blob/v1.14.7/internal/app/machined/pkg/controllers/runtime/maintenance_service_inform.go#L126-L146)).
-- From the source, not run: it is also renewed every 12 hours
-  ([api.go](https://github.com/siderolabs/talos/blob/v1.14.7/internal/app/machined/pkg/controllers/secrets/api.go#L482)).
+- From the v1.14.7 source, not run: a new certificate is also made every 12 hours, half of its 24 hours
+  ([api.go](https://github.com/siderolabs/talos/blob/v1.14.7/internal/app/machined/pkg/controllers/secrets/api.go#L466-L541),
+  [constant](https://github.com/siderolabs/crypto/blob/v0.6.5/x509/constants.go#L10)).
 
-**What the fingerprint proves.** Read over the same connection, the log line proves nothing about who answers: a
-false machine can print its own. A kept fingerprint ties two later connections to one machine, until it restarts
-or makes a new certificate. It proves the right machine only where a person compares it with that machine's own
-screen.
+**What the fingerprint proves.** A matching fingerprint says that the other end holds that certificate's private
+key. Read over the network it says nothing about which machine that is: keeping it keeps you talking to the same
+end, which can be a false one from the start, and the log line read over the same connection is that end's own
+claim. It names the right machine only where a person gets it by another way they trust, the machine's own screen
+or its management console.
 
 **Can a person read it there?** On both versions, a picture of the screen taken when the machine first answered
-shows the last line, equal to the served certificate
+shows the last line. The certificate served half a minute later had that fingerprint
 ([v1.14.9](https://github.com/ginsys/bronzeward/blob/main/experiments/talos-maintenance-read/evidence/screen-first-answer-v1.14.9.png),
 [v1.15.0](https://github.com/ginsys/bronzeward/blob/main/experiments/talos-maintenance-read/evidence/screen-first-answer-v1.15.0.png)).
 30 seconds later it had scrolled away
 ([v1.14.9](https://github.com/ginsys/bronzeward/blob/main/experiments/talos-maintenance-read/evidence/screen-30s-later-v1.14.9.png),
 [v1.15.0](https://github.com/ginsys/bronzeward/blob/main/experiments/talos-maintenance-read/evidence/screen-30s-later-v1.15.0.png)),
 pushed out by DNS and time errors of our closed network. A network with both was not tried, nor was scrolling
-back. The serial console showed firmware lines only.
+back. The serial console showed firmware and boot menu lines only
+([v1.14.9](https://github.com/ginsys/bronzeward/blob/main/experiments/talos-maintenance-read/evidence/console-v1.14.9.txt),
+[v1.15.0](https://github.com/ginsys/bronzeward/blob/main/experiments/talos-maintenance-read/evidence/console-v1.15.0.txt)).
 
 **A stale line to avoid.** The help line `talosctl apply-config ... --cert-fingerprint '...'` is printed once,
 for the first certificate
 ([source](https://github.com/siderolabs/talos/blob/v1.14.7/internal/app/machined/pkg/controllers/runtime/maintenance_service_inform.go#L140-L148)),
-so on v1.14.9 and v1.15.0 it showed an old fingerprint. No open Talos issue was found, searched on 26 December;
+so on v1.14.9 and v1.15.0 it showed an old fingerprint. No open Talos issue was found
+([search of 26 December](https://github.com/ginsys/bronzeward/blob/main/experiments/talos-maintenance-read/evidence/talos-issue-search.txt));
 [siderolabs/talos#5613](https://github.com/siderolabs/talos/issues/5613) (closed) is about such lines scrolling away.
 
 ## What this means for the "New cluster" page
 
 - Serial number, model, ID, cards, addresses, disks and version can all be shown before any configuration.
 - Name a disk by its by-id link. The serial field alone is not enough on v1.14.9.
-- To check the machine in front of you, compare the serial number with its label or management controller, and
-  the ID or addresses with its screen.
-- Every value is the machine's own claim over a connection that authenticates nobody. A false machine can send
-  any of them. The isolated network of design §8.2 stays needed.
-- Do not treat a fingerprint as lasting: a restart makes a new one.
+- The serial number, ID and addresses help a person pick the machine out. They authenticate nothing: every value
+  is the answering end's own claim, and a false machine can copy each one.
+- To be sure of the other end, take the current fingerprint from the machine's screen or management console and
+  require it on the connection that sends the configuration (`--cert-fingerprint`). The isolated network of
+  design §8.2 stays needed.
+- Do not treat a fingerprint as lasting: a restart makes a new one. A changed one needs a new comparison.
 
 ## How it was run
 
@@ -155,10 +164,12 @@ SCSI disks. Machine, reads and range test all ran inside `unshare -rn`, which ha
 
 Reads: `version`; `get` of `rd`, `systeminformation`, `machinestatus`, `hostnamestatus`, `links`, `addresses`,
 `disks`, `discoveredvolumes`, `systemdisk`, `processors`, `memorymodules`, `securitystate`, `version`,
-`platformmetadata`, `machineconfig`, `nodeidentity`; `dmesg`, added during the run for the fingerprint lines.
+`platformmetadata`, `machineconfig`, `identities`; `dmesg`, added during the run for the fingerprint lines. Each
+resource name is checked against the machine's own list (`rd`) before an empty or refused answer counts.
 The certificate was read with `openssl s_client`; the screen pictures come from `qemu`, not from Talos.
 
 ## Not tried
 
 Real hardware (placeholder serial numbers, USB, RAID or SAS controllers), an installed machine with no
-configuration, arm64, secure boot, SideroLink, and the other tabs of the machine's screen.
+configuration, arm64, secure boot, SideroLink, the other tabs of the machine's screen, and whether a disk's links
+are the same after a restart.

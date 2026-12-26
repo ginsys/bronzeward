@@ -17,31 +17,31 @@ Server:
 	Go version:  go1.27.5
 	OS/Arch:     linux/amd64
 	Enabled:
-exit: 0, seconds: .077221284
+exit: 0, seconds: 0.056
 
 ### range
-timeout=0.5 at-once=16 seconds=8.11 answered=1 silent=253 version-reads=1
-timeout=0.5 at-once=16 seconds=8.07 answered=1 silent=253 version-reads=1
 timeout=0.5 at-once=16 seconds=8.06 answered=1 silent=253 version-reads=1
+timeout=0.5 at-once=16 seconds=8.10 answered=1 silent=253 version-reads=1
+timeout=0.5 at-once=16 seconds=8.16 answered=1 silent=253 version-reads=1
 timeout=0.5 at-once=64 seconds=2.06 answered=1 silent=253 version-reads=1
 timeout=0.5 at-once=64 seconds=2.08 answered=1 silent=253 version-reads=1
-timeout=0.5 at-once=64 seconds=2.07 answered=1 silent=253 version-reads=1
-timeout=0.5 at-once=254 seconds=0.60 answered=1 silent=253 version-reads=1
-timeout=0.5 at-once=254 seconds=0.62 answered=1 silent=253 version-reads=1
-timeout=0.5 at-once=254 seconds=0.58 answered=1 silent=253 version-reads=1
+timeout=0.5 at-once=64 seconds=2.05 answered=1 silent=253 version-reads=1
+timeout=0.5 at-once=254 seconds=0.57 answered=1 silent=253 version-reads=1
+timeout=0.5 at-once=254 seconds=0.57 answered=1 silent=253 version-reads=1
+timeout=0.5 at-once=254 seconds=0.57 answered=1 silent=253 version-reads=1
+timeout=1.0 at-once=16 seconds=16.05 answered=1 silent=253 version-reads=1
 timeout=1.0 at-once=16 seconds=16.06 answered=1 silent=253 version-reads=1
-timeout=1.0 at-once=16 seconds=16.07 answered=1 silent=253 version-reads=1
-timeout=1.0 at-once=16 seconds=16.07 answered=1 silent=253 version-reads=1
-timeout=1.0 at-once=64 seconds=4.13 answered=1 silent=253 version-reads=1
-timeout=1.0 at-once=64 seconds=4.10 answered=1 silent=253 version-reads=1
-timeout=1.0 at-once=64 seconds=4.11 answered=1 silent=253 version-reads=1
-timeout=1.0 at-once=254 seconds=1.10 answered=1 silent=253 version-reads=1
-timeout=1.0 at-once=254 seconds=1.15 answered=1 silent=253 version-reads=1
-timeout=1.0 at-once=254 seconds=1.38 answered=1 silent=253 version-reads=1
-timeout=2.0 at-once=16 seconds=32.08 answered=1 silent=253 version-reads=1
-timeout=2.0 at-once=16 seconds=32.16 answered=1 silent=253 version-reads=1
-timeout=2.0 at-once=16 seconds=32.26 answered=1 silent=253 version-reads=1
-timeout=2.0 at-once=64 seconds=8.27 answered=1 silent=253 version-reads=1
+timeout=1.0 at-once=16 seconds=16.05 answered=1 silent=253 version-reads=1
+timeout=1.0 at-once=64 seconds=4.05 answered=1 silent=253 version-reads=1
+timeout=1.0 at-once=64 seconds=4.05 answered=1 silent=253 version-reads=1
+timeout=1.0 at-once=64 seconds=4.05 answered=1 silent=253 version-reads=1
+timeout=1.0 at-once=254 seconds=1.07 answered=1 silent=253 version-reads=1
+timeout=1.0 at-once=254 seconds=1.06 answered=1 silent=253 version-reads=1
+timeout=1.0 at-once=254 seconds=1.08 answered=1 silent=253 version-reads=1
+timeout=2.0 at-once=16 seconds=32.07 answered=1 silent=253 version-reads=1
+timeout=2.0 at-once=16 seconds=32.11 answered=1 silent=253 version-reads=1
+timeout=2.0 at-once=16 seconds=32.13 answered=1 silent=253 version-reads=1
+timeout=2.0 at-once=64 seconds=8.15 answered=1 silent=253 version-reads=1
 timeout=2.0 at-once=64 seconds=8.12 answered=1 silent=253 version-reads=1
 timeout=2.0 at-once=64 seconds=8.06 answered=1 silent=253 version-reads=1
 timeout=2.0 at-once=254 seconds=2.07 answered=1 silent=253 version-reads=1
