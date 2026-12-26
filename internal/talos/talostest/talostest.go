@@ -238,7 +238,7 @@ func ServeOn(t testing.TB, p PKI, addr string) *Node {
 	if err != nil {
 		t.Fatalf("talostest: %s cannot be listened on: %v", addr, err)
 	}
-	n := &Node{Endpoint: l.Addr().String(), st: namespaced.NewState(inmem.Build), failures: map[resource.Type]codes.Code{}, stalls: map[resource.Type]bool{}}
+	n := &Node{Endpoint: l.Addr().String(), st: namespaced.NewState(func(resource.Namespace) state.CoreState { return inmem.NewState() }), failures: map[resource.Type]codes.Code{}, stalls: map[resource.Type]bool{}}
 	srv := grpc.NewServer(grpc.Creds(credentials.NewTLS(&tls.Config{
 		Certificates: []tls.Certificate{p.Server}, ClientCAs: p.Pool, ClientAuth: tls.RequireAndVerifyClientCert, MinVersion: tls.VersionTLS12,
 	})),

@@ -76,7 +76,7 @@ Three accepted rules bound this specification and stay as they are:
   definitions, 89 document kinds in its top-level choice, 896 descriptions and 205 lists of allowed values.
   The module generates it from its own types (a `go:generate` line in `config/config.go`) and ships it in
   the module archive. Only one of the module's tests embeds it, so the compiler does not carry it as a
-  run-time asset: the web build copies the file out of the pinned module. The same file is in the upstream
+  run-time asset: the web build carries a committed copy of the file (below). The same file is in the upstream
   repository at the tag v1.14.7, and the two have the same SHA-256 digest. That digest is also the one at
   v1.14.5, where the counts above were read, so they hold at v1.14.7.
 - **Which version.** The version in use is the cluster's contract, for example `v1.14`. The cluster record
@@ -85,10 +85,12 @@ Three accepted rules bound this specification and stay as they are:
   v1.14 only. Only a contract on that list has a schema in the web build.
 - **How it reaches the page.** The content policy allows no third-party fetch
   ([client contracts §10.2](client-contracts.md#102-script-and-content-policy)). So the schema is a build
-  asset of the web console, generated from the pinned module in the same build as the compiler. Form,
-  compiler and renderer then read one version. The page never reads the Talos documentation site. Build
-  item 1 made it a committed copy of the module's file (`mise run web-schema`), kept equal to the pinned
-  module's file, and to the supported contracts, by a test in the compiler's package.
+  asset of the web console, one per supported contract, copied from a Talos module of that contract's
+  minor. The page never reads the Talos documentation site. Build item 1 made it a committed copy of
+  the module's file (`mise run web-schema`). A test in the compiler's package keeps the files equal to
+  the supported contracts, and a file equal to the pinned module's where the two have the same minor.
+  Where the pinned module is newer than a supported contract, that contract's committed file stays as
+  generated: the form reads it, while the compiler and renderer use the newer module.
 - **Secrets: the schema does not say which fields hold a secret, and the module holds no list that does.**
   *Correction of 28 November 2026, not a new decision.* The first text of this specification said the
   compiler takes the secret fields from a `RedactSecrets` field list of the module, and that the build
@@ -136,26 +138,28 @@ Three accepted rules bound this specification and stay as they are:
   **What the files promise.** Each kind of the generated file has a status. `complete` means every field of
   the typed document that has a YAML name was set, and nothing more: it never means that every secret was
   found. `partial` lists the fields the fill could not set. `unfilled` is a kind that could not be loaded, with
-  the reason. For the pinned minor (v1.14, machinery v1.14.7) of the 89 kinds in the schema: 73 are complete, 15
-  are partial and 1 is unfilled; 14 kinds hold secret fields (37 paths). Every partial kind misses only fields of
+  the reason. For contract v1.14, generated with machinery v1.15.0, of the 89 kinds in the schema: 73 are complete, 15
+  are partial and 1 is unfilled; 17 kinds hold secret fields (40 paths). Every partial kind misses only fields of
   free-form interface type, such as a Kubernetes resource list or an audit policy body. **A document's own
   redaction can reach inside such a field**, and the generated list does not show it. So a test finds every kind
   that redacts and has a field the generator did not set, and fails unless a table in the test records what a
-  person read in that kind's redaction and the addendum names each path it reaches. In machinery v1.14.7 two
-  kinds are on that table: the legacy document, whose redaction touches typed fields only, and the etcd
-  encryption document above. The table does not notice a changed redaction in a kind already on it, and a
+  person read in that kind's redaction and the addendum names each path it reaches. In machinery v1.15.0 four
+  kinds are on that table: the legacy document, the authorizer and the credential provider documents, whose
+  redaction touches typed fields only, and the etcd encryption document above. The table does not notice a changed redaction in a kind already on it, and a
   redaction that acts only on some values is seen only if the generator's sentinel meets its condition.
   The unfilled kind is `network.KubespanEndpointsConfigV1Alpha1`: the schema
   lists it and the module does not register it, so it cannot load. The generator was tried on the
   machinery's own documents, not on real configurations, and nothing measures how many fields it marks that
   hold no secret. The generated paths of the legacy document include some the module's schema does not
   describe (for example `/cluster/secret`); the form never meets those, because the schema cannot place them.
+  The same holds for three paths that machinery v1.15.0 adds, fields that contract v1.14 does not have: an
+  authorizer's kubeconfig, a credential provider's file content and a BGP neighbor's password.
   **No option promises that every secret is found:** a secret that Talos does not mark, the addendum does not
   name and nobody marks is stored as a plain value, exactly as in today's text box. A test in
   `internal/compile/secretgen` fails when the committed file differs from a fresh generation, when a contract
   with a schema asset has no list (it is named, never skipped), and when an addendum row does not resolve in
-  the schema. A contract older than the pinned minor cannot be regenerated, because the module holds the schema
-  of its own minor only: its file stays as generated and is checked for existence and contract only.
+  the schema. A contract older than the pinned minor is regenerated from its committed schema asset, so its list
+  follows what the pinned module redacts, which is what the server extracts.
   **A contract with no list**, or a list file that cannot be read when the page loads it: the editing form shows
   the text editor and its sentence for that contract, never a value box.
   The parsed display of [section 5](#5-showing-an-imported-configuration-as-fields) needs no list: a secret in
@@ -520,10 +524,10 @@ objects. Everything else is *Other settings*.
 Small pull requests, in order. Each leaves the API contract and the format of stored text, marks and
 declarations unchanged. The project lead files the issues after this document merges, one per behaviour.
 
-1. **Schema asset and contract choice, no screen.** Carry the schema of the pinned module in the web build
+1. **Schema asset and contract choice, no screen.** Carry each supported contract's schema in the web build
    (no secret list: see the correction of 28 November 2026 in [section 3](#3-where-the-structure-comes-from));
-   pick the asset by the cluster's contract; say "no form" when there is none. Test: the asset's digest
-   equals the module's file.
+   pick the asset by the cluster's contract; say "no form" when there is none. Test: an asset's digest
+   equals the pinned module's file where the two have the same minor.
 2. **Parsed read-only display of an imported configuration**, with *Show raw text* and the hidden comments.
    Leaves the protected-document rules and the notice unchanged. *Built* in
    [ginsys/bronzeward#1270](https://github.com/ginsys/bronzeward/issues/1270). The page reads the cluster's contract through

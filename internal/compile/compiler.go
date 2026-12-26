@@ -18,6 +18,10 @@ import (
 // (compilation.md §8.1: fidelity fails closed).
 const RuleFidelity Rule = "fidelity"
 
+// RuleSecretKey refuses a composition in which a mapping key is itself secret, as ingestion refuses
+// such a document (ingest.RuleSchemaSecretKey).
+const RuleSecretKey = Rule(ingest.RuleSchemaSecretKey)
+
 // Source is one composition input: the import base or one fragment revision, sanitized, with the
 // pinned value of every reference it declares.
 type Source struct {
@@ -199,6 +203,16 @@ func compile(in Input, sources []Source, decide bool) (Compiled, error) {
 			return c, err
 		})
 	}
+	// Before any refusal that names a path, and before validation, whose message quotes file names: one
+	// layer can hold a volume's files and another make the volume secret.
+	named, err := ingest.SecretKeyDocs(m.bytes())
+	if err != nil {
+		return Compiled{}, fidelity()
+	}
+	if len(named) > 0 {
+		return Compiled{}, &Error{Rule: RuleSecretKey, Paths: named,
+			Message: `the file names of a volume with "secret: true" are secret`}
+	}
 	if traceErr != nil {
 		return Compiled{}, traceErr
 	}
@@ -285,13 +299,10 @@ func compile(in Input, sources []Source, decide bool) (Compiled, error) {
 	if err != nil {
 		return Compiled{}, err
 	}
-	if cause, err := m.validate(in.Mode); err != nil {
-		// The message of the restored trace pass is the template: only its text redacts the
-		// real message, and its own text never leaves (compilation.md §8.3).
-		return Compiled{}, explain("validation", err, cause, sources, rts, nil, func() (string, error) { return checked[0].validate(in.Mode) })
-	}
 	// The composed output is what a node gets: patches, the hostname and the library's own encoding
-	// included. A library newer than the cluster's contract loads what such a node does not.
+	// included. A library newer than the cluster's contract loads what such a node does not. This is
+	// asked before validation, whose sentence can quote a part of a secret field that only the newer
+	// library knows.
 	places, err := undecodable(decodes, newValues, m.bytes())
 	if err != nil {
 		return Compiled{}, err
@@ -302,6 +313,11 @@ func compile(in Input, sources []Source, decide bool) (Compiled, error) {
 	}
 	if len(places) > 0 {
 		return Compiled{}, valueError(in.Contract, places, newRedactor(sources))
+	}
+	if cause, err := m.validate(in.Mode); err != nil {
+		// The message of the restored trace pass is the template: only its text redacts the
+		// real message, and its own text never leaves (compilation.md §8.3).
+		return Compiled{}, explain("validation", err, cause, sources, rts, nil, func() (string, error) { return checked[0].validate(in.Mode) })
 	}
 	// And a key such a node would have merged otherwise from the same layers.
 	if err := mergeRefusal(in.Contract, sources, real, m.bytes()); err != nil {

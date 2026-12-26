@@ -23,7 +23,7 @@ import (
 // becomes such a kind at a bump of the pinned module fails the test below until somebody reads its Redact.
 // The table does not notice a changed Redact in a kind that is already on it.
 type readRedact struct {
-	read    string   // what that kind's Redact was read to do, in machinery v1.14.7
+	read    string   // what that kind's Redact was read to do, in machinery v1.15.0
 	covered []string // the paths the addendum must name for it; none: it reaches no field the fill skips
 }
 
@@ -36,6 +36,12 @@ var readRedacts = map[string]readRedact{
 	"k8s.KubeEtcdEncryptionConfigV1Alpha1": {
 		read:    "config/types/k8s/etcd_encryption.go, Redact: replaces every key named secret, at any depth, inside the free-form config",
 		covered: []string{"/config"},
+	},
+	"k8s.KubeAuthorizerConfigV1Alpha1": {
+		read: "config/types/k8s/authorization.go, Redact: the typed kubeconfig only; the free-form webhook configuration is not touched",
+	},
+	"k8s.KubeCredentialProviderConfigV1Alpha1": {
+		read: "config/types/k8s/credential_provider.go, Redact: the content of each typed config file only; the free-form configuration is not touched",
 	},
 }
 

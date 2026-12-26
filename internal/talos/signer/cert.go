@@ -54,6 +54,11 @@ const RoundingSlack = 2 * time.Second
 // is not read, and the value is chosen, not measured.
 const notBeforeBackdate = 300 * time.Second
 
+// libraryBackdate is what secrets.NewAdminCertificateAndKey itself subtracts from the start it is
+// given to make NotBefore (the library does not export the figure). Sign hands it a start that much
+// later and a lifetime that much shorter, so the certificate states the times above.
+const libraryBackdate = time.Minute
+
 // signedUntil is the NotAfter a certificate signed at now for life states: the next whole second at
 // or after now+life. life must be above zero and at most max less RoundingSlack.
 func signedUntil(now time.Time, life, max time.Duration) (time.Time, error) {
@@ -86,8 +91,9 @@ func Sign(k provider.CAKey, r role.Role, now time.Time, life, max time.Duration)
 	if err != nil {
 		return Cert{}, err
 	}
-	pair, err := secrets.NewAdminCertificateAndKey(now.Add(-notBeforeBackdate), &cryptox509.PEMEncodedCertificateAndKey{Crt: k.Crt(), Key: k.Key()},
-		role.MakeSet(r), end.Sub(now)+notBeforeBackdate)
+	from := now.Add(-(notBeforeBackdate - libraryBackdate))
+	pair, err := secrets.NewAdminCertificateAndKey(from, &cryptox509.PEMEncodedCertificateAndKey{Crt: k.Crt(), Key: k.Key()},
+		role.MakeSet(r), end.Sub(from))
 	if err != nil {
 		return Cert{}, ErrSign
 	}

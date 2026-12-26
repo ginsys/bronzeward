@@ -495,23 +495,25 @@ func TestEquivalenceAcrossLibraryVersions(t *testing.T) {
 	}
 
 	// The comparison asks publication's own check of the keys a v1.14 node merges otherwise than a newer
-	// library. The build's library is v1.14's, so this shows that the check is asked with the contract the
-	// release records, and cannot show the wrong "same" that the newer library's own merge gives.
+	// library. The build's library is newer than the v1.14 contract, so the release that holds such a key is
+	// published under a stated v1.14 library: the check does not run at publication. The artifact is still
+	// this library's composition, not the one an older build made. This shows only that the comparison asks
+	// the check with the contract the release records.
+	version := compile.LibraryVersion
+	t.Cleanup(func() { compile.LibraryVersion = version })
+	compile.LibraryVersion = func() (string, error) { return "v1.14.9", nil }
 	twice := "apiVersion: v1alpha1\nkind: ContainerConfig\nname: web\nimage: docker.io/library/nginx:1.27\nargs: [--%s]\n"
 	merged := b.republish("k-equivalence-library-merge", func() {
 		b.fragment("network", "site", fmt.Sprintf(twice, "a")+"---\n"+fmt.Sprintf(twice, "b"))
 	})
 	b.adopted(merged, base)
 	check("a key set twice, the library of the contract's minor", merged, "same", "")
-	version := compile.LibraryVersion
-	t.Cleanup(func() { compile.LibraryVersion = version })
-	compile.LibraryVersion = func() (string, error) { return "v1.15.0", nil }
+	compile.LibraryVersion = version
 	check("a key set twice, a newer library", merged, "cannot-decide", "not-composed")
 	check("the key set twice in the applied one alone", next, "cannot-decide", "not-composed")
 	b.adopted(was, base)
 	check("the key set twice in the checked one alone", merged, "cannot-decide", "not-composed")
 	check("no such key, a newer library", was, "same", "")
-	compile.LibraryVersion = version
 
 	// An Applied side this library does not compose: a stored text it cannot load stands for one that
 	// another version accepted.

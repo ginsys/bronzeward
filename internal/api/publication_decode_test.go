@@ -85,12 +85,13 @@ func TestPublicationRefusesTwoLayersMergedDifferently(t *testing.T) {
 	b.fragment("web-a", "site", web)
 	b.fragment("web-b", "site", web)
 	b.assignFragments(b.machine, "site", "network", "web-a", "web-b")
-	// Control: the pinned library is of the contract's own minor, and the same draft builds.
+	// Control: with a stated library of the contract's own minor, as an older build had, the same draft builds.
+	compile.LibraryVersion = func() (string, error) { return "v1.14.9", nil }
 	if _, ref := b.build(); ref != nil {
 		t.Fatalf("the control build was refused: %+v", ref)
 	}
 
-	compile.LibraryVersion = func() (string, error) { return "v1.15.0", nil }
+	compile.LibraryVersion = version
 	_, ref := b.build()
 	if ref == nil || ref.status != http.StatusUnprocessableEntity || ref.extra["rule"] != string(compile.RuleMerge) {
 		t.Fatalf("got %+v, want a %s refusal", ref, compile.RuleMerge)

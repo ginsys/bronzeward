@@ -13,6 +13,7 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/config/container"
 	"github.com/siderolabs/talos/pkg/machinery/config/encoder"
 	"go.yaml.in/yaml/v3"
+	yamlv4 "go.yaml.in/yaml/v4"
 
 	"github.com/ginsys/bronzeward/internal/provider"
 )
@@ -232,6 +233,20 @@ func directive(n *yaml.Node) bool {
 	return false
 }
 
+// nullSecretFlag reports an inline data volume whose "secret" flag text holds as null, as every
+// reference and nulled value does there: the flag decides whether the volume's file names are
+// secret, and the machinery reads a null as false. The decoder says what the document holds, so
+// merge keys, aliases and binary scalars are resolved before the flag is read. It is v4, the
+// machinery's decoder, not this package's v3: v3 keeps a `!!merge <key>:` entry as a plain key.
+func nullSecretFlag(text []byte) (bool, error) {
+	var doc map[string]any
+	if err := yamlv4.Unmarshal(text, &doc); err != nil {
+		return false, err
+	}
+	flag, present := doc["secret"]
+	return present && flag == nil && doc["kind"] == "InlineDataVolumeConfig", nil
+}
+
 // schemaPointer is a leaf the machinery redacts and its unredacted encoded value.
 type schemaPointer struct {
 	pointer []string
@@ -255,12 +270,17 @@ func schemaPointers(doc *yaml.Node, i int, nulled map[*yaml.Node]bool) ([]schema
 	if !plainDeletes(top) && !documentSelector(top) {
 		return nil, unloadable
 	}
-	if machineryLoaded != nil {
-		machineryLoaded()
-	}
 	text, err := yaml.Marshal(copyWithoutReferences(top, map[*yaml.Node]*yaml.Node{}, nulled))
 	if err != nil {
 		return nil, unloadable
+	}
+	if null, err := nullSecretFlag(text); err != nil {
+		return nil, unloadable
+	} else if null {
+		return nil, refuse(RuleSchemaSecretKey, fmt.Sprintf("doc[%d]", i))
+	}
+	if machineryLoaded != nil {
+		machineryLoaded()
 	}
 	// A fragment may carry delete directives (compilation.md §6 step 5): it loads as composition
 	// loads a patch, each directive becoming a selector document of its own, which holds no value.
@@ -299,6 +319,12 @@ func schemaPointers(doc *yaml.Node, i int, nulled map[*yaml.Node]bool) ([]schema
 	if errA != nil || errB != nil || len(a) != 1 || len(b) != 1 {
 		return nil, unloadable
 	}
+	// A redaction that renames a mapping key (the file names of a secret inline data volume) says the
+	// key itself is secret. A key stays in the stored text and in every path, so the document is
+	// refused here, before any pointer is built from one.
+	if renamesKey(a[0], b[0]) {
+		return nil, refuse(RuleSchemaSecretKey, fmt.Sprintf("doc[%d]", i))
+	}
 	ra, rb := scalarLeaves(a[0]), scalarLeaves(b[0])
 	var out []schemaPointer
 	for k, v := range ra {
@@ -308,6 +334,64 @@ func schemaPointers(doc *yaml.Node, i int, nulled map[*yaml.Node]bool) ([]schema
 	}
 	slices.SortFunc(out, func(x, y schemaPointer) int { return slices.Compare(x.pointer, y.pointer) })
 	return out, nil
+}
+
+// SecretKeyDocs is every document ("doc[n]") of the composed stream b in which the pinned
+// machinery's redaction renames a mapping key: the key itself is secret, and it is part of the path
+// of everything under it. No error quotes the stream.
+func SecretKeyDocs(b []byte) ([]string, error) {
+	cfg, err := configloader.NewFromBytes(b)
+	if err != nil {
+		return nil, errLeavesParse
+	}
+	opt := encoder.WithComments(encoder.CommentsDisabled)
+	raw, errRaw := cfg.EncodeBytes(opt)
+	red, errRed := cfg.RedactSecrets("bronzeward-redacted-" + provider.NewValueID()).EncodeBytes(opt)
+	if errRaw != nil || errRed != nil {
+		return nil, errLeavesParse
+	}
+	x, errX := parseStream(raw)
+	y, errY := parseStream(red)
+	if errX != nil || errY != nil || len(x) != len(y) {
+		return nil, errLeavesParse
+	}
+	var out []string
+	for i := range x {
+		if renamesKey(x[i], y[i]) {
+			out = append(out, fmt.Sprintf("doc[%d]", i))
+		}
+	}
+	return out, nil
+}
+
+// renamesKey reports whether some mapping of red holds a key its mapping in raw lacks and lacks one
+// that mapping holds. A key only added is no rename: the machinery writes a field it redacts even
+// where the input left it empty.
+func renamesKey(raw, red *yaml.Node) bool {
+	type key struct{ mapping, name string }
+	keys := func(doc *yaml.Node) map[key]bool {
+		out := map[key]bool{}
+		_ = walkStream([]*yaml.Node{doc}, func(n *yaml.Node, p Path, isKey bool, _ *yaml.Node) error {
+			if isKey {
+				out[key{strings.Join(p.Pointer, "\x00"), keyToken(n)}] = true
+			}
+			return nil
+		})
+		return out
+	}
+	a, b := keys(raw), keys(red)
+	added := map[string]bool{}
+	for k := range b {
+		if !a[k] {
+			added[k.mapping] = true
+		}
+	}
+	for k := range a {
+		if !b[k] && added[k.mapping] {
+			return true
+		}
+	}
+	return false
 }
 
 // copyWithoutReferences is a deep copy of n with every !bwref node, and every node in nulled,

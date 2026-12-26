@@ -44,9 +44,24 @@ func composedWith(t *testing.T, fragment string) Input {
 	}
 }
 
+// The pinned library, v1.15.0, accepts tmpfs and nfs volumes; a v1.14 cluster refuses both
+// (ginsys/bronzeward#1212). A valid nfs volume needs a mount field v1.14 does not have, so that
+// refusal comes first.
+func TestCompileRefusesTmpfsAndNFSVolumes(t *testing.T) {
+	e := refusal(t, composedWith(t, tmpfsVolume), RuleValue)
+	if !strings.Contains(e.Message, "tmpfs needs Talos v1.15") {
+		t.Errorf("tmpfs: message %q", e.Message)
+	}
+	const share = "apiVersion: v1alpha1\nkind: ExternalVolumeConfig\nname: share\nfilesystemType: nfs\nmount:\n  nfs:\n    server: nfs.example\n    path: /srv\n"
+	e = refusal(t, composedWith(t, share), RuleDecode)
+	if !strings.Contains(e.Message, "ExternalVolumeConfig at ") || !strings.Contains(e.Message, "/mount/nfs") {
+		t.Errorf("nfs: message %q", e.Message)
+	}
+}
+
 // A value the library knows and the contract's Talos does not is refused once the library is a minor
-// above the contract (ginsys/bronzeward#1212). The pinned library refuses the values of the real
-// table itself, so a value it accepts stands for one.
+// above the contract (ginsys/bronzeward#1212). The table's values are replaced by one, to control
+// the check with a library of each minor.
 func TestCompileRefusesAValueNewerThanTheContract(t *testing.T) {
 	narrowValues(t, testContract, func(m map[string]ValueTable) {
 		m[testContract] = ValueTable{"UserVolumeConfig": {"volumeType": {"directory": "v1.15"}}}

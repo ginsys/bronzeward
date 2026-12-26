@@ -372,6 +372,10 @@ func TestIdentifySchemaRefusals(t *testing.T) {
 		{"secret selector of a list-entry delete", "kind: WireguardConfig\napiVersion: v1alpha1\nname: wg0\npeers:\n  - presharedKey: " +
 			b64Secret + "\n    $patch: delete\n", RuleSchemaUnloadable},
 		{"merge key", "machine:\n  <<: {token: " + secretText + "}\n", ""},
+		// The machinery's decoder merges a `!!merge` key of any name, this package's parser does not.
+		{"merge tag under another key", "machine:\n  !!merge x: {token: " + secretText + "}\n", ""},
+		{"merge tag bringing a secret volume's files", "apiVersion: v1alpha1\nkind: InlineDataVolumeConfig\nname: app\nsecret: true\n" +
+			"!!merge files:\n  files:\n    a: {contents: " + secretText + "}\n", ""},
 		{"key folded over lines", "machine:\n  ca:\n    crt: " + b64Crt + "\n    key: |\n      " + b64Secret[:8] + "\n      " + b64Secret[8:] + "\n", RuleSchemaIndirect},
 		{"binary tag", "cluster:\n  secretboxEncryptionSecret: !!binary " + b64Secret + "\n", RuleSchemaIndirect},
 	} {

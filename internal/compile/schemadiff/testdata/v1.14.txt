@@ -8,7 +8,7 @@
 #
 # Read at v1.15.0: two fields gained a value and are in the table. No other list new below stands on
 # a field that v1.14.9 has.
-pinned v1.14.9
+pinned v1.15.0
 compared v1.14.9 v1.15.0
 new /$defs/block.DiskSMARTConfigV1Alpha1/properties/apiVersion/enum ["v1alpha1"]
 new /$defs/block.DiskSMARTConfigV1Alpha1/properties/kind/enum ["DiskSMARTConfig"]

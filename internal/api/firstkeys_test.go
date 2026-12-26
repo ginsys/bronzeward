@@ -21,6 +21,8 @@ import (
 	"github.com/ginsys/bronzeward/internal/id"
 	"github.com/ginsys/bronzeward/internal/provider"
 	"github.com/ginsys/bronzeward/internal/talos/talostest"
+
+	coreconfig "github.com/siderolabs/talos/pkg/machinery/config"
 )
 
 // kvStandIn is an in-memory KV v2 holding versions by path, spoken to by the real provider.Signer
@@ -209,7 +211,7 @@ func newFirstKeyEnv(t *testing.T, withSigner bool) *firstKeyEnv {
 
 func newTalosCA(t *testing.T) *x509.PEMEncodedCertificateAndKey {
 	t.Helper()
-	ca, err := secrets.NewTalosCA(time.Now().Add(-time.Hour))
+	ca, err := secrets.NewTalosCA(time.Now().Add(-time.Hour), coreconfig.TalosVersion1_14)
 	if err != nil {
 		t.Fatal(err)
 	}
