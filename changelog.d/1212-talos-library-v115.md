@@ -4,5 +4,7 @@ Changed
   configuration that is now refused, such as a setting that two layers give and a v1.14 node merges
   differently. A document whose file names are secret is refused, and so is a kubelet image that the
   configuration review cannot show. A few settings that a v1.14 node refuses, such as `grow` on a
-  whole-disk user volume, now pass publication and are refused at the apply. Refs
-  ginsys/bronzeward#1212.
+  whole-disk user volume, now pass publication and are refused at the apply. After the update, a
+  machine whose configuration was split into fragments can show "pending" after the next publication
+  although nothing was changed, because the new library writes some values with quotes; an apply
+  clears it and changes no setting. Refs ginsys/bronzeward#1212.
