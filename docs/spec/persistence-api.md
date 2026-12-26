@@ -7157,7 +7157,7 @@ machine list and one saved fragment, not the other pages.
 11. **The library check.** A release can carry another Talos library, which may
     refuse a configuration that the previous one accepted
     ([compilation §10.1](compilation.md#101-selection-the-go-machinery-in-process)).
-    One refused machine then stops every publication of its cluster. The operator
+    A refused configuration then stops every publication that composes it. The operator
     command `bronzeward check-library -config <file>`, run from the new release after
     its `migrate` and before its servers, names such configurations; no route
     serves it, and no start of a server runs it.
