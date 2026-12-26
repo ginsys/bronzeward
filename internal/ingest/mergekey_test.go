@@ -104,6 +104,8 @@ func TestSaveRefusesTheInlineDataVolumeKind(t *testing.T) {
 		"with files":               "apiVersion: v1alpha1\nkind: InlineDataVolumeConfig\nname: app\nfiles:\n  qzxfile.pem:\n    contents: qzxvalue\n",
 		"an alias as the kind":     "name: &k InlineDataVolumeConfig\nkind: *k\n",
 		"a kind key tagged !!int":  "!!int kind: InlineDataVolumeConfig\nname: app\n",
+		"a kind tagged !!int":      "kind: !!int InlineDataVolumeConfig\nname: app\n",
+		"a kind tagged !!null":     "kind: !!null InlineDataVolumeConfig\nname: app\n",
 		"a kind through a merge":   "<<: {kind: InlineDataVolumeConfig}\nname: app\n",
 		"a delete of the document": "apiVersion: v1alpha1\nkind: InlineDataVolumeConfig\n$patch: delete\n",
 	} {
