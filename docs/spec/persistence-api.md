@@ -6081,12 +6081,13 @@ by an apply or an adoption. The releases are compared by `publishedAt`, which a
 publication reads after it locked the cluster's machine states and always sets
 later than the cluster's latest release, so it follows the order in which they
 became `Desired`. After a clock that ran ahead is corrected, `publishedAt` runs
-ahead until the clock catches up. The condition is read at plan creation only: a
-release published after the plan moves `Desired`, and the commitment refuses the
-plan (execution and recovery §3.2 comparison 2). **Limit:** the check judges what
-the release composes, not what changed. A release that composes only listed
-revisions fits although it dropped some, or the assignment reordered its own
-fragments.
+ahead until the clock catches up. A release published before this rule keeps the
+time its transaction started, so among those the order can be wrong and the
+check can miss an import. The condition is read at plan creation only: a release
+published after the plan moves `Desired`, and the commitment refuses the plan
+(execution and recovery §3.2 comparison 2). **Limit:** the check judges what the
+release composes, not what changed. A release that composes only listed revisions
+fits although it dropped some, or the assignment reordered its own fragments.
 
 **The worker restriction.** A machine is a worker for a plan only where each of
 these reads `worker`: the import base and the compiled artifact of the plan's
