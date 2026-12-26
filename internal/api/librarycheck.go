@@ -130,23 +130,24 @@ func (a *API) checkState(ctx context.Context, st checkedState, version string, p
 			one.sources[frv] = s.sources[frv]
 		}
 		// An adopted machine runs what it was imported with until an apply. A fragment can replace a value of
-		// it that this library refuses, so it is judged on its own too, unless m composes just that.
-		imported := m
+		// it that this library refuses, so it is judged on its own too, unless m composes just that. A line
+		// about both says so.
+		imported, all := m, at
 		imported.importBase, imported.fragments = m.root, nil
-		both := st.draft == "" && m.adopted && (m.root != m.importBase || len(m.fragments) > 0)
-		read := at
-		if both {
+		alone := false
+		if st.draft == "" && m.adopted {
+			alone = m.root != m.importBase || len(m.fragments) > 0
 			one.sources[m.root] = s.sources[m.root]
-			read += ", also as imported"
+			all += ", also as imported"
 		}
 		pins, ref, err := a.readPinned(ctx, j, one, pub.Meta, pub.Compiler)
 		if ref != nil || err != nil {
-			notChecked(read, ref, err)
+			notChecked(all, ref, err)
 			continue
 		}
 		sources, err := a.compileSources(one, pins)
 		if err != nil {
-			notChecked(read, nil, err)
+			notChecked(all, nil, err)
 			continue
 		}
 		judge := func(at string, m snapshotMachine) {
@@ -160,10 +161,12 @@ func (a *API) checkState(ctx context.Context, st checkedState, version string, p
 				refused(at, ref)
 			}
 		}
-		judge(at, m)
-		if both {
-			judge(at+", as imported", imported)
+		if !alone {
+			judge(all, m)
+			continue
 		}
+		judge(at, m)
+		judge(at+", as imported", imported)
 	}
 }
 

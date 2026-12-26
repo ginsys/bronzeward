@@ -7204,8 +7204,10 @@ machine list and one saved fragment, not the other pages.
        plaintext in memory only. A machine whose Applied release was adopted, not
        applied, still runs what it was imported with. For the cluster as it stands
        the command therefore also compiles the import base of that release alone,
-       with no fragment, and names it `as imported`; a publication that composes
-       just that import base is judged once.
+       with no fragment, and names it `as imported`; where the publication
+       composes just that import base, it judges once and says `also as imported`.
+       A Talos CA key in an import is the one the cluster's latest first-key act
+       names, as in a publication.
     2. It goes on where a publication stops, so one run names every refused
        configuration, with cluster, draft, machine and the refusal a publication
        would give. A machine whose secret cannot be read, its import included, and a
