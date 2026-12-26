@@ -143,7 +143,10 @@ drop() { # <a|b|other>
     "$run-$1" | sed '/^$/d' >>"$tmp/volumes"
   docker stop "$run-$1" >/dev/null || echo "$1: not stopped" >>"$tmp/leaks"
   docker logs "$run-$1" >"$tmp/droplog" 2>&1 || echo "$1: log not read" >>"$tmp/leaks"
-  if grep -q -F -f "$tmp/tokens" "$tmp/droplog"; then echo "$1" >>"$tmp/leaks"; fi
+  local found=0
+  grep -q -F -f "$tmp/tokens" "$tmp/droplog" || found=$?
+  # 1 is no match; a match and a failed search both count.
+  [ "$found" = 1 ] || echo "$1: a token in the log, or the search failed ($found)" >>"$tmp/leaks"
   docker rm -fv "$run-$1" >/dev/null
 }
 caenv=()
