@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -14,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ginsys/bronzeward/internal/compile"
 	"github.com/ginsys/bronzeward/internal/id"
 	"github.com/ginsys/bronzeward/internal/talos"
 )
@@ -879,11 +881,18 @@ func TestProposalsAcrossLibraryVersions(t *testing.T) {
 	p := newProposalEnv(t)
 	p.readable()
 	own := p.proposals()
+	_, checksum, err := compile.Machinery()
+	if err != nil {
+		t.Fatal(err)
+	}
 	mustExec(t, p.db, `ALTER TABLE release DISABLE TRIGGER immutable_rows`)
-	mustExec(t, p.db, `UPDATE release SET machinery_version = 'v1.14.1', machinery_checksum = 'h1:' || repeat('A', 43) || '=' WHERE id = $1`, p.rel)
-	got := p.proposals()
-	if len(got.Proposals) != 3 || !reflect.DeepEqual(got, own) {
-		t.Fatalf("another library version changes the answer: %d proposals, was %d; not offered %+v", len(got.Proposals), len(own.Proposals), got.NotOffered)
+	var got proposalsBody
+	for _, set := range []string{`machinery_checksum = 'h1:' || repeat('A', 43) || '='`, `machinery_version = 'v1.14.1'`,
+		`machinery_checksum = '` + checksum + `'`} { // the checksum alone, both, the version alone
+		mustExec(t, p.db, `UPDATE release SET `+set+` WHERE id = $1`, p.rel)
+		if got = p.proposals(); len(got.Proposals) != 3 || !reflect.DeepEqual(got, own) {
+			t.Fatalf("%s changes the answer: %d proposals, was %d; not offered %+v", set, len(got.Proposals), len(own.Proposals), got.NotOffered)
+		}
 	}
 	draft, etag := p.newDraft("k-proposal-library-000001")
 	if rec := p.accept(p.warden, draft, etag, "k-proposal-library-accept1", got.Fingerprint, p.everything()...); rec.Code != http.StatusOK {
@@ -919,14 +928,32 @@ func TestProposalsAcrossLibraryVersions(t *testing.T) {
 				t.Errorf("%s, %s: left out %v, want %v", what, group, got, names)
 			}
 		}
-		if len(groups) != 3 {
-			t.Errorf("%s: %d groups, want 3", what, len(groups))
+		if names := slices.Sorted(maps.Keys(groups)); !slices.Equal(names, []string{"controlplane-settings", "shared-settings", "worker-settings"}) {
+			t.Errorf("%s: the groups are %v", what, names)
+		}
+		if len(now.LeftOut) != 0 {
+			t.Errorf("%s: left out of every group: %+v", what, now.LeftOut)
 		}
 	}
 	mustExec(t, p.db, `ALTER TABLE fragment_revision DISABLE TRIGGER immutable_rows`)
-	mustExec(t, p.db, `UPDATE fragment_revision SET document = E'machine:\n  bwNoSuchField: true\n' WHERE id =
-		(SELECT fragment_revision FROM release_source WHERE release = $1 AND kind = 'fragment' AND name = 'own-note')`, p.rel)
-	leftOut("w1's own fragment does not load", map[string][]string{"shared-settings": {"w1"}, "worker-settings": {"w1"}})
+	ownNote := func(document string) {
+		t.Helper()
+		mustExec(t, p.db, `UPDATE fragment_revision SET document = $2 WHERE id =
+			(SELECT fragment_revision FROM release_source WHERE release = $1 AND kind = 'fragment' AND name = 'own-note')`, p.rel, document)
+	}
+	w1 := map[string][]string{"shared-settings": {"w1"}, "worker-settings": {"w1"}}
+	// A key that a v1.14 node merges otherwise than a newer library, here only the library's stated version.
+	twice := "apiVersion: v1alpha1\nkind: ContainerConfig\nname: web\nimage: docker.io/library/nginx:1.27\nargs: [--%s]\n"
+	ownNote(fmt.Sprintf(twice, "a") + "---\n" + fmt.Sprintf(twice, "b"))
+	leftOut("a key set twice, the library of the contract's minor", nil)
+	version := compile.LibraryVersion
+	t.Cleanup(func() { compile.LibraryVersion = version })
+	compile.LibraryVersion = func() (string, error) { return "v1.15.0", nil }
+	leftOut("a key set twice, a newer library", w1)
+	compile.LibraryVersion = version
+
+	ownNote("machine:\n  bwNoSuchField: true\n")
+	leftOut("w1's own fragment does not load", w1)
 	mustExec(t, p.db, `UPDATE release SET contract = 'v1.13' WHERE id = $1`, p.rel)
 	leftOut("a contract this build does not compose", map[string][]string{"shared-settings": {"w1", "w2", "c1", "c2"},
 		"worker-settings": {"w1", "w2"}, "controlplane-settings": {"c1", "c2"}})
