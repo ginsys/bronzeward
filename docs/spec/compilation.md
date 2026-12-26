@@ -1483,6 +1483,20 @@ For each machine:
    overrode. The
    check runs before validation, so a fragment that both overrides an import
    base reference and invalidates the configuration is refused as an override.
+   **No list of the import base repeats** (choice §16.56): where the output holds
+   an item of one of its lists more often, at the same place, than the import
+   base composed alone, publication refuses (`list-repeated`). The refusal names
+   every such list of the machine by document kind and path, with each fragment
+   whose own text holds the item there, and never the item. An element of
+   `interfaces`, `vlans` and `admissionControl`, which the machinery merges by a
+   key, is found by that key where one element on each side has it, and its lists
+   are compared too; an element of any other list is compared whole. The
+   `entrypoint` and `args` of a `ContainerConfig` are exempt: a repeated word of a
+   command line can be meant. **Limits.** Not refused: a repeat inside a list
+   element that Talos does not merge by a key; two fragments that repeat each
+   other where the import base lacks the item; a repeat whose items differ in form
+   (`1` and `"1"` in a free-form document). The equivalence check composes on
+   another path, so it compares such a machine and does not refuse it.
 8. **Validate** the complete materialized configuration with the pinned renderer
    in the node's platform mode, the one its machine records (persistence-api
    §3, choice §17.32 there) (§7 stage 3). Validation runs in the target's mode with
@@ -4089,6 +4103,15 @@ in place as
     two cases down as limits. **What stays open:** a merge difference nobody has
     listed can give a wrong *same*, as it can give a release other content
     (choice §16.54).
+56. **A list of the import base that would appear twice is refused** (§6 step 7,
+    [ginsys/bronzeward#1687](https://github.com/ginsys/bronzeward/issues/1687)).
+    Only the import base alone and the output are compared. Not chosen: a
+    comparison after each fragment, which misjudges a list that one fragment
+    deletes and later ones set again; any earlier layer in the import base's
+    place, which would stop clusters for a repeat a person selected; a warning,
+    which lets the repeated list go out. The cost: a cluster whose applied
+    release already holds such a list publishes nothing until the machine's
+    selection leaves it out.
 
 ## 17. Traceability
 

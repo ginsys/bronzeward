@@ -101,6 +101,15 @@ exit codes are those of the step that stopped it (see the [reference](cli-refere
 An adopted base holds each marked value as a reference, so a fragment that overrides such a value
 refuses publication: stop selecting that fragment.
 
+**A machine that runs a [split](protected-import.md#move-shared-settings-out-thin-the-applied-import-base)**
+leaves it for the adoption. Step 2 is refused (`list-repeated`) where a list would appear twice:
+
+1. In the same draft, stop selecting the fragment, or select one in its place that leaves out this list.
+2. Run `publish <draft>`, then the command of step 3. Do not run `drift adopt` again: it imports again.
+3. Record the adoption: a `warden` approves the plan. Until the adoption is recorded, publish nothing else
+   for this cluster: the next release would leave out the settings that the fragments held.
+4. Split the machine again.
+
 ### Revert the machine to Desired
 
 ```bash {.bw-run .bw-db}

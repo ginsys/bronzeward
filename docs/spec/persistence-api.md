@@ -1089,9 +1089,16 @@ and a list Talos appends to would hold them twice
 When an adoption or an apply of another configuration moves the root, or an
 import is published over the split and not adopted, the split no longer counts:
 a publication compiles on the root, with whatever fragments the assignment still
-selects. **Limit:** nothing refuses a list that is then composed twice. A later
-thinning replaces the earlier one whole, so until the earlier one is applied it
-names that one's places too.
+selects. A list that they would then compose twice is refused (`list-repeated`,
+compilation §6 step 7), and the draft stays open. The way on, in the same draft:
+stop selecting the fragment, or select one in its place that leaves out the list.
+So a machine that runs a split leaves it for an adoption and is split again
+after it. Until the adoption is recorded, or the import's release is applied,
+publish nothing else for this cluster: the next release would leave out the
+settings that the fragments held
+([ginsys/bronzeward#1696](https://github.com/ginsys/bronzeward/issues/1696)).
+A later thinning replaces the earlier one whole, so until the earlier one is
+applied it names that one's places too.
 
 **While an apply runs.** While an operation holds the machine, T3 refuses a
 draft with a thinned entry `409 scope-busy` (§6.2), and the draft stays open:
@@ -10045,6 +10052,8 @@ design and evidence do not settle the question. Each is marked in place as
     import-base head, choice 5's reason; refusing a publication until the split
     is applied, which makes an apply the price of any other change; carrying the
     entry into each new draft, which a draft made before the split would lack.
+    Where the split no longer counts and its fragments are still selected, the
+    compiler refuses the list that would appear twice (compilation §16.56).
     An undo, a thinning of no path, was built and left out: a draft holds it
     apart from the fragments it takes back, so an apply or another split in
     between published a release without a moved setting, or with a list twice.

@@ -240,8 +240,8 @@ describe("the page as it opens", () => {
   test("keeps the text of a proposal off the page until asked, and drops it when the page ends", async () => {
     await mount();
     expect(box.querySelector('[data-testid="proposal-text"]')).toBeNull();
-    const raw = button("Show raw text");
-    await click(raw);
+    // Drawn once the text is parsed, which can take longer than settle waits.
+    await click(await vi.waitFor(() => button("Show raw text") ?? expect.fail("the text is not parsed yet"), 5000));
     expect(box.querySelector<HTMLTextAreaElement>('[data-testid="proposal-text"]')!.readOnly).toBe(true);
     await act(async () => void window.dispatchEvent(new Event("pagehide")));
     expect(box.textContent).not.toContain("vm.max_map_count");

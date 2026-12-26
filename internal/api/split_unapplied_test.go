@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ginsys/bronzeward/internal/compile"
 	"github.com/ginsys/bronzeward/internal/ingest"
 	"github.com/ginsys/bronzeward/internal/talos"
 )
@@ -111,7 +112,10 @@ func (s *splitEnv) state(column, release string) {
 // imported publishes another configuration of the machine, as an import does, and returns its release and import base.
 func (s *splitEnv) imported(k string) (release, base string) {
 	s.t.Helper()
-	release = s.republish(k, func() { base = s.importBase(s.machine, s.text+"# BWSYNTH another\n") })
+	release = s.republish(k, func() {
+		base = s.importBase(s.machine, s.text+"# BWSYNTH another\n")
+		s.assign() // it holds what a split moved, so no fragment of a split stays selected
+	})
 	return release, base
 }
 
@@ -223,7 +227,7 @@ func TestImportBaseInUseMovesBeforeTheCommit(t *testing.T) {
 			s := newSplitEnv(t)
 			rel, thinned := s.split()
 			s.state("desired", s.first)
-			if ref := s.drafted("k-race-0123456789abcdef", func() {}); ref != nil {
+			if ref := s.drafted("k-race-0123456789abcdef", func() { s.assign() }); ref != nil {
 				t.Fatal(ref, ref.extra)
 			}
 			if column == "" { // the control
@@ -255,7 +259,7 @@ func TestInheritedSplitIsPending(t *testing.T) {
 		t.Fatal("a release that inherits the split, of the Applied digest, does not read pending")
 	}
 	s.state("desired", s.first)
-	if pending(s.republish("k-ordinary-0123456789abc", func() {})) {
+	if pending(s.republish("k-ordinary-0123456789abc", func() { s.assign() })) {
 		t.Fatal("control: an ordinary release of the Applied digest reads pending")
 	}
 }
@@ -488,5 +492,137 @@ func TestReleaseTimeIsReadAfterTheMachineLocks(t *testing.T) {
 	next := s.republish("k-stepped-0123456789abcd", func() {})
 	if count(t, s.db, `SELECT count(*) FROM release a, release b WHERE a.id = $1 AND b.id = $2 AND b.published_at > a.published_at`, rel, next) != 1 {
 		t.Fatal("after the clock stepped back, the next release has the earlier time")
+	}
+}
+
+// repeats is the refusal of a draft whose release would hold the split's list twice.
+func (s *splitEnv) repeats(ref *refusal) {
+	s.t.Helper()
+	if ref == nil || ref.status != http.StatusUnprocessableEntity || ref.extra["rule"] != string(compile.RuleRepeat) {
+		s.t.Fatalf("got %v, want a %s refusal", ref, compile.RuleRepeat)
+	}
+	if ref.extra["machine"] != s.machine || ref.extra["fragment"] != "udev" || !reflect.DeepEqual(ref.extra["paths"], []string{"doc[0]/machine/udev/rules"}) {
+		s.t.Fatalf("the refusal names %v", ref.extra)
+	}
+	if said := fmt.Sprint(ref.detail, ref.extra); strings.Contains(said, splitRule) || !strings.Contains(said, "which udev also sets") {
+		s.t.Fatalf("the refusal says %s", said)
+	}
+}
+
+// Compilation §6 step 7: where another import base takes the place of the one a published split was made for, a
+// release that still selects the split's fragment holds the list twice, and is refused. The same draft publishes
+// once the machine selects the fragment no longer, or one in its place that leaves the list out.
+func TestAnotherImportBaseBesideASplitsFragment(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		applied bool   // the split is applied first
+		instead string // the fragment selected in the split's place, "" for none
+	}{
+		"an import over a split not applied":     {},
+		"an import over an applied split":        {applied: true},
+		"another fragment in the split's place":  {instead: "machine:\n  sysctls:\n    vm.max_map_count: \"262144\"\n"},
+		"the same, an override of the same list": {instead: "machine:\n  udev:\n    $patch: delete\n---\nmachine:\n  udev:\n    rules:\n      - " + splitRule + "\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newSplitEnv(t)
+			split, _ := s.split()
+			if c.applied {
+				s.state("applied_release", split)
+			}
+			var base string
+			s.repeats(s.drafted("k-over-0123456789abcdefg", func() { base = s.importBase(s.machine, s.text+"# BWSYNTH another\n") }))
+			if c.instead == "" {
+				s.assign()
+			} else {
+				s.fragment("instead", "cluster", c.instead)
+				s.assign("instead")
+			}
+			if rel, _ := s.published(); s.rules() != 1 || s.base(rel) != base {
+				t.Fatalf("published in the same draft, the release holds the rule %d times", s.rules())
+			}
+		})
+	}
+}
+
+// A split that leaves another published split's place in the import base holds that list twice, whether it was
+// made after the other split was published or prepared before.
+func TestSplitThatLeavesAnotherSplitsPlace(t *testing.T) {
+	t.Parallel()
+	const elsewhere = "doc[0]/machine/features"
+	t.Run("made after", func(t *testing.T) {
+		t.Parallel()
+		s := newSplitEnv(t)
+		s.split()
+		s.repeats(s.drafted("k-second-0123456789abcde", func() { s.thin(s.root, elsewhere) }))
+		s.thin(s.root, elsewhere, splitPath)
+		if _, ref := s.build(); ref != nil || s.rules() != 1 {
+			t.Fatalf("both places named: %v; the rule %d times", ref, s.rules())
+		}
+	})
+	t.Run("prepared before", func(t *testing.T) {
+		t.Parallel()
+		s := newSplitEnv(t)
+		if ref := s.drafted("k-earlier-0123456789abcd", func() { s.thin(s.root, elsewhere) }); ref != nil || s.rules() != 1 {
+			t.Fatalf("control, before the other split: %v; the rule %d times", ref, s.rules())
+		}
+		earlier, job := s.draft, s.job
+		s.split()
+		s.draft, s.job = earlier, job
+		_, ref := s.build()
+		s.repeats(ref)
+	})
+}
+
+// A machine that runs an applied split and drifted leaves the split for the adoption, and is split again: to the
+// end the list is composed once. The split, the adopt plan, its approval and its record go through the server; the
+// read of the machine, its observation and the split's apply, which need a machine that answers, are written as the
+// server writes them.
+func TestDriftAdoptionThenSplitAgain(t *testing.T) {
+	t.Parallel()
+	s := newSplitEnv(t)
+	s.readableBase(s.root)
+	splits := func(k, at string) string {
+		t.Helper()
+		s.draft = s.secondDraft(k)
+		get := s.do(s.api, call{method: "GET", path: prefix + "/drafts/" + s.draft, token: s.human("h-approver")})
+		decode[thinBody](t, s.do(s.api, call{method: "PUT", path: prefix + "/drafts/" + s.draft + "/import-bases/" + s.machine,
+			token: s.human("h-approver"), key: k + "-thin", ifMatch: get.Header().Get("ETag"), body: `{"remove":["` + splitPath + `"]}`}), http.StatusOK)
+		s.fragment("udev", "cluster", "machine:\n  udev:\n    rules:\n      - "+splitRule+"\n")
+		s.assign("udev")
+		s.publishing()
+		rel, _ := s.published()
+		if n := s.rules(); n != 1 {
+			t.Fatalf("%s: the release holds the rule %d times", at, n)
+		}
+		return rel
+	}
+	s.state("applied_release", splits("k-path-split-012345678901", "the split"))
+
+	ae := &adoptEnv{planEnv: &planEnv{draftEnv: s.draftEnv}, drift: openDriftOn(t, s.db, s.machine)}
+	var node string
+	s.repeats(s.drafted("k-path-adopt-012345678901", func() {
+		node = s.importBase(s.machine, strings.Replace(s.text, "\nmachine:\n", "\nmachine:\n    sysctls:\n        vm.max_map_count: \"262144\"\n", 1))
+	}))
+	s.readableBase(node)
+	s.assign() // the way on, in the same draft
+	ae.target.rel, _ = s.published()
+	ae.planned(t, "")
+	ae.approveIt(t)
+	ae.observed(t, nil)
+	if _, err := ae.a.commitAdoption(t.Context(), ae.pid); err != nil {
+		t.Fatal(err)
+	}
+	if rel := s.republish("k-path-after-012345678901", func() {}); s.rules() != 1 || s.base(rel) != node {
+		t.Fatalf("after the adoption: the rule %d times, on the adopted import base: %v", s.rules(), s.base(rel) == node)
+	}
+
+	again := splits("k-path-again-012345678901", "split again")
+	for i, at := range []string{"before its apply", "after its apply"} {
+		rel := s.republish(fmt.Sprintf("k-path-next%d-012345678901", i), func() {})
+		if s.rules() != 1 || s.base(rel) != s.base(again) || s.base(rel) == node || strings.Count(string(s.compiled), "vm.max_map_count") != 1 {
+			t.Fatalf("the next release, %s: the rule %d times, on the second split: %v", at, s.rules(), s.base(rel) == s.base(again))
+		}
+		s.state("applied_release", again)
 	}
 }
