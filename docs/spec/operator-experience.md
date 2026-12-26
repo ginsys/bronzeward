@@ -438,7 +438,7 @@ bronzewardctl
 
   import start                        --machine --draft [--review]
   import status | review | mark | continue | takeover | abandon
-  import-base thin <machine>          --draft, repeatable --remove <path>: a thinner copy of the applied imported configuration, in a draft (API revision 37); or --keep-all, which undoes a published split (API revision 52)
+  import-base thin <machine>          --draft, repeatable --remove <path>: a thinner copy of the applied imported configuration, in a draft (API revision 37)
 
   publish <draft>                     waits for the publish operation unless --no-wait
   release list | show | review | provenance

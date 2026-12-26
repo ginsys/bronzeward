@@ -1383,7 +1383,7 @@ Global flags and exit codes: bronzewardctl help global.
 ### import-base thin
 
 ```text
-usage: bronzewardctl import-base thin <machine> --draft <draft> [--cluster <cluster>] (--remove <path>... | --keep-all)
+usage: bronzewardctl import-base thin <machine> --draft <draft> [--cluster <cluster>] --remove <path>...
 
 write a thinner import base of a machine into a draft.
 
@@ -1395,15 +1395,12 @@ command; a shell may keep them in its history. The thinned configuration takes e
 if another imported configuration is applied before you publish, publishing is refused and the thinning is written again. It needs API
 revision 37. From API revision 52, later releases of the machine keep a published thinning, applied or not, until another
 imported configuration replaces it.
---keep-all removes nothing: it undoes a published split that was not applied. In the same draft, take back what every
-split since the applied configuration changed in the machine's fragments, then publish. Once a split is applied, this brings
-nothing back, so leave its fragments as they are. It needs API revision 52.
 The write sends the ETag of the last draft show or write of that draft, or --if-match <etag>; if the draft changed since, it saves
 nothing and says so. This write takes warden, not author; repeat one with the outcome-unknown block's flags, --if-match included.
 
 Roles: warden. Needs a person signed in, not an automation token.
 
-Flags: --cluster, --draft, --expect-epoch, --expect-principal, --idempotency-key, --if-match, --keep-all, --remove
+Flags: --cluster, --draft, --expect-epoch, --expect-principal, --idempotency-key, --if-match, --remove
 
 Global flags and exit codes: bronzewardctl help global.
 ```

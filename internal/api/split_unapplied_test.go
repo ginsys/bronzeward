@@ -1,16 +1,15 @@
 package api
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/ginsys/bronzeward/internal/ingest"
+	"github.com/ginsys/bronzeward/internal/talos"
 )
 
 // splitRule is the one entry of the list these tests move from the import base into a fragment. Talos
@@ -52,8 +51,7 @@ func newSplitEnv(t *testing.T) *splitEnv {
 // rules is how often the last release built holds the rule.
 func (s *splitEnv) rules() int { return strings.Count(string(s.compiled), splitRule) }
 
-// thin makes the draft's import base of the machine one derived from root without the paths; with none, the
-// copy that undoes a split.
+// thin makes the draft's import base of the machine one derived from root without the paths.
 func (s *splitEnv) thin(root string, paths ...string) string {
 	s.t.Helper()
 	tx, err := s.db.Begin()
@@ -69,10 +67,7 @@ func (s *splitEnv) thin(root string, paths ...string) string {
 	if err != nil {
 		s.t.Fatal(err)
 	}
-	thinned, err := ingest.Stored(document, decl)
-	if len(paths) > 0 {
-		thinned, err = ingest.Thin([]byte(document), decl, paths)
-	}
+	thinned, err := ingest.Thin([]byte(document), decl, paths)
 	if err != nil {
 		s.t.Fatal(err)
 	}
@@ -242,43 +237,8 @@ func TestImportBaseInUseMovesBeforeTheCommit(t *testing.T) {
 	}
 }
 
-// PA §3.2.2 "Undoing": a thinning of no place publishes on the Applied import base again, so the machine reads
-// as an ordinary later release with the same sources would, which is the control; and the release after it
-// holds no split either.
-func TestUndoneSplitReadsAsAnOrdinaryRelease(t *testing.T) {
-	t.Parallel()
-	s := newSplitEnv(t)
-	s.readableBase(s.root)
-	reads := func() [3]bool {
-		m := s.machineRead()
-		return [3]bool{m.PendingConvergence, m.FormOnly, m.ContentEqual}
-	}
-	s.republish("k-ordinary-0123456789abc", func() { s.assign() })
-	ordinary := reads()
-	if ordinary != [3]bool{true, true, false} {
-		t.Fatalf("control: the ordinary release reads %v, want pending in form only", ordinary)
-	}
-	s.split()
-	if split := reads(); split != [3]bool{true, false, false} {
-		t.Fatalf("control: the split reads %v", split)
-	}
-	undone := s.republish("k-undo-0123456789abcdefg", func() { s.thin(s.root); s.assign() })
-	if n := s.rules(); n != 1 || s.base(undone) != s.root {
-		t.Fatalf("the undone release holds the rule %d times, on the applied import base: %v", n, s.base(undone) == s.root)
-	}
-	if got := reads(); got != ordinary {
-		t.Fatalf("the undone machine reads %v, the ordinary release %v", got, ordinary)
-	}
-	if code, got, raw := s.equivalence(s.human("h-author"), undone); code != http.StatusOK || got.Verdict != "same" {
-		t.Fatalf("the undone release against the Applied one: %d %s", code, raw)
-	}
-	if next := s.republish("k-after-0123456789abcdef", func() {}); s.base(next) != s.root {
-		t.Fatal("the release after the undo is not on the applied import base")
-	}
-}
-
 // PA §3.2.2 "Taking effect": a release that inherits a split reads pending for its import base alone, with the
-// Applied digest its own. The control is the undone split, whose release is on the Applied import base.
+// Applied digest its own. The control is an ordinary release, on the Applied import base.
 func TestInheritedSplitIsPending(t *testing.T) {
 	t.Parallel()
 	s := newSplitEnv(t)
@@ -293,29 +253,10 @@ func TestInheritedSplitIsPending(t *testing.T) {
 	if s.base(inherits) != thinned || !pending(inherits) {
 		t.Fatal("a release that inherits the split, of the Applied digest, does not read pending")
 	}
-	if pending(s.republish("k-undo-0123456789abcdefg", func() { s.thin(s.root); s.assign() })) {
-		t.Fatal("control: the undone release of the Applied digest reads pending")
+	s.state("desired", s.first)
+	if pending(s.republish("k-ordinary-0123456789abc", func() {})) {
+		t.Fatal("control: an ordinary release of the Applied digest reads pending")
 	}
-}
-
-// PA §3.2.2 "Publication": an undo holds only while the configuration it was made from is the one applied, as a
-// thinning does, though its document is its parent's.
-func TestUndoneSplitIsStaleWhenAppliedMoved(t *testing.T) {
-	t.Parallel()
-	s := newSplitEnv(t)
-	other, otherBase := s.imported("k-imported-0123456789ab")
-	conflict := map[string]any{"machine": s.machine, "parent": s.root, "root": otherBase}
-	if ref := s.drafted("k-undo-commit-0123456789", func() { s.thin(s.root) }); ref != nil {
-		t.Fatal(ref, ref.extra)
-	}
-	s.state("applied_release", other)
-	wantConflicts(t, s.refused(http.StatusConflict, "stale-input"), conflict)
-	s.state("applied_release", s.first)
-	ref := s.drafted("k-undo-snapshot-01234567", func() { s.thin(s.root); s.state("applied_release", other) })
-	if ref == nil || ref.status != http.StatusConflict || ref.code != "stale-input" {
-		t.Fatalf("the snapshot: %v", ref)
-	}
-	wantConflicts(t, ref, conflict)
 }
 
 // approved is an approved apply of the release to the machine, with its evidence, not yet committed.
@@ -327,27 +268,37 @@ func (s *splitEnv) approved(release string) *commitEnv {
 	return ce
 }
 
-// PA §3.2.2 "Undoing", §4.2: while an apply runs on the machine, a draft that thins its import base or undoes a
-// split is not published, though it changes no assignment: the apply's end would put the split under a release
-// that no longer has its fragments. The draft stays open. Once the apply has ended it publishes, or, where the
-// apply made the split the applied configuration, is refused as stale.
+// PA §3.2.2 "While an apply runs", §4.2: in each state that holds the machine, a draft that thins its import base
+// is not published, though it changes no assignment, and stays open. Once the apply has ended it publishes, or is
+// refused as stale where the apply made the split the applied configuration.
 func TestSplitWaitsForARunningApply(t *testing.T) {
 	t.Parallel()
-	for name, remove := range map[string][]string{"an undo": nil, "a second split": {splitPath}} {
-		t.Run(name, func(t *testing.T) {
+	for _, state := range []string{"committed", "sending", "verifying", "unresolved"} {
+		t.Run(state, func(t *testing.T) {
 			t.Parallel()
 			s := newSplitEnv(t)
 			split, _ := s.split()
-			ce := s.approved(split)
-			op, err := ce.a.commitPlan(t.Context(), ce.pid)
+			ae := &attemptEnv{commitEnv: s.approved(split)}
+			op, err := ae.a.commitPlan(t.Context(), ae.pid)
 			if err != nil {
 				t.Fatal(err)
 			}
+			ae.op = op.Operation
+			set := func(to, problem string) {
+				mustExec(t, s.db, `UPDATE operation SET state = $2, error = nullif($3, '')::jsonb WHERE id = $1`, op.Operation, to, problem)
+			}
+			var sent attempted
+			if state == "unresolved" { // after an answered attempt
+				ae.reach(t, "verifying")
+				set(state, "")
+			} else {
+				sent = ae.reach(t, state)
+			}
+			if got, _, _ := ae.state(t); got != state {
+				t.Fatalf("control: the apply is %s", got)
+			}
 			s.republish("k-ordinary-0123456789abc", func() {}) // the control: a draft with no import base of the machine
-			if ref := s.drafted("k-held-0123456789abcdefg", func() {
-				s.thin(s.root, remove...)
-				s.fragment("udev", "cluster", "machine:\n  sysctls:\n    vm.max_map_count: \"262144\"\n")
-			}); ref != nil {
+			if ref := s.drafted("k-held-0123456789abcdefg", func() { s.thin(s.root, splitPath) }); ref != nil {
 				t.Fatal(ref, ref.extra)
 			}
 			ref := s.refused(http.StatusConflict, "scope-busy")
@@ -357,242 +308,83 @@ func TestSplitWaitsForARunningApply(t *testing.T) {
 			if n := s.count(`SELECT count(*) FROM draft WHERE id = $1 AND state = 'open' AND revision = 1`, s.draft); n != 1 {
 				t.Fatal("the refused draft is not open as it was")
 			}
-			again := func() (ref *refusal) { // the same draft, published again
-				s.publishing()
-				s.unit, ref = s.build()
-				return ref
+			switch state {
+			case "committed": // nothing was sent
+				set("unresolved", "")
+				set("cancelled", "")
+			case "sending":
+				if _, err := ae.a.recordResponse(t.Context(), sent.Attempt, answer(talos.ClassAccepted)); err != nil {
+					t.Fatal(err)
+				}
+				fallthrough
+			default:
+				set("failed", "{}")
 			}
-			mustExec(t, s.db, `UPDATE operation SET state = 'unresolved' WHERE id = $1`, op.Operation)
-			if ref := again(); ref != nil {
-				t.Fatal(ref, ref.extra)
-			}
-			s.refused(http.StatusConflict, "scope-busy")
-			mustExec(t, s.db, `UPDATE operation SET state = 'cancelled' WHERE id = $1`, op.Operation)
-			s.state("applied_release", split)                            // as the split's own apply does when it succeeds
-			if ref := again(); ref == nil || ref.code != "stale-input" { // its publication stays running, so the next build is of it
+			s.publishing()
+			s.state("applied_release", split) // as the split's own apply does when it succeeds
+			if _, ref := s.build(); ref == nil || ref.code != "stale-input" {
 				t.Fatalf("the split is applied: %v; want stale-input", ref)
 			}
 			s.state("applied_release", s.first) // the apply ended without a change
-			var none *refusal
-			if s.unit, none = s.build(); none != nil {
-				t.Fatal(none, none.extra)
+			if s.unit, ref = s.build(); ref != nil {
+				t.Fatal(ref, ref.extra)
 			}
-			if _, ref := s.commit(); ref != nil {
-				t.Fatalf("the apply has ended: %v %v", ref, ref.extra)
+			if _, ref := s.commit(); ref != nil || s.rules() != 1 {
+				t.Fatalf("the apply has ended: %v; the release holds the rule %d times", ref, s.rules())
 			}
 		})
 	}
 }
 
-// PA §3.2.2 "Undoing": an apply that has not started when an undo is published never starts, because its plan
-// binds the split's release as the Desired one. The control is the same plan with nothing published.
-func TestUndoneSplitStopsAnApplyThatHasNotStarted(t *testing.T) {
+// PA §3.2.2 "While an apply runs": an apply that has not started when another split is published never starts,
+// because its plan binds the first split's release as the Desired one. The control is the same plan with nothing
+// published.
+func TestSplitStopsAnApplyThatHasNotStarted(t *testing.T) {
 	t.Parallel()
-	for name, undo := range map[string]bool{"the control": false, "an undo": true} {
+	for name, another := range map[string]bool{"the control": false, "another split": true} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			s := newSplitEnv(t)
 			split, _ := s.split()
 			ce := s.approved(split)
-			if undo {
-				s.republish("k-undo-0123456789abcdefg", func() { s.thin(s.root) })
+			if another {
+				s.republish("k-second-0123456789abcde", func() { s.thin(s.root, splitPath) })
 			}
 			_, err := ce.a.commitPlan(t.Context(), ce.pid)
-			if !undo {
+			if !another {
 				if err != nil {
 					t.Fatal(err)
 				}
 				return
 			}
 			if err == nil || !strings.Contains(err.Error(), "the machine's Desired release changed") {
-				t.Fatalf("the plan of the undone split: %v", err)
+				t.Fatalf("the plan of the first split: %v", err)
 			}
 		})
 	}
 }
 
-// thinPlaces writes the draft's thinning through the route, as the warden does; with no place, the undo.
-func (s *splitEnv) thinPlaces(k string, places ...string) *httptest.ResponseRecorder {
-	s.t.Helper()
-	body, err := json.Marshal(map[string][]string{"remove": append([]string{}, places...)})
-	if err != nil {
-		s.t.Fatal(err)
-	}
-	return s.do(s.api, call{method: "PUT", path: prefix + "/drafts/" + s.draft + "/import-bases/" + s.machine, token: s.human("h-approver"),
-		key: k, ifMatch: s.draftTag(), body: string(body)})
-}
-
-func (s *splitEnv) draftTag() string {
-	s.t.Helper()
-	return s.do(s.api, call{method: "GET", path: prefix + "/drafts/" + s.draft, token: s.human("h-author")}).Header().Get("ETag")
-}
-
-// publish publishes the draft as it is; a refused publication is over, so that the draft can change again.
-func (s *splitEnv) publish() *refusal {
-	s.t.Helper()
-	s.publishing()
-	u, ref := s.build()
-	if ref == nil {
-		s.unit = u
-		_, ref = s.commit()
-	}
-	if ref != nil {
-		mustExec(s.t, s.db, `UPDATE operation SET state = 'failed', error = '{}', owner = NULL, owner_epoch = NULL, lease_until = NULL
-			WHERE id = $1 AND state = 'running'`, s.job.op)
-	}
-	return ref
-}
-
-// PA §3.2.2 "Undoing": the undo in every state of the machine, by a person who follows the texts. Where the undo
-// is written, they take back the fragments of the splits that are not applied and publish, waiting for an apply
-// that runs; where it is refused, they leave the fragments and discard the draft. Each setting that a split moved
-// is then in the machine's next release once.
-func TestUndoInEachMachineState(t *testing.T) {
+// PA §3.2.2 "Taking a split back": a new import, in a draft that also takes back the fragment, holds the list
+// once, and so does the release after it. The control is the same import with the fragment left alone: the limit.
+func TestNewImportTakesASplitBack(t *testing.T) {
 	t.Parallel()
-	const (
-		quota      = "diskQuotaSupport: true"
-		quotaPath  = "doc[0]/machine/features"
-		quotaShare = "machine:\n  features:\n    diskQuotaSupport: true\n"
-		ruleShare  = "machine:\n  udev:\n    rules:\n      - " + splitRule + "\n"
-		plain      = "machine:\n  sysctls:\n    vm.max_map_count: \"262144\"\n"
-	)
-	// The first split moves the rule into the fragment udev, the second the quota into the fragment quota.
-	first := func(s *splitEnv) string {
-		rel, _ := s.split()
-		return rel
-	}
-	second := func(s *splitEnv, root string, paths ...string) {
-		s.republish("k-second-0123456789abcde", func() {
-			s.thin(root, paths...)
-			s.fragment("quota", "cluster", quotaShare)
-			s.assign("udev", "quota")
-		})
-	}
-	set := func(s *splitEnv, op, state string) {
-		mustExec(s.t, s.db, `UPDATE operation SET state = $2, result = CASE WHEN $2 = 'completed' THEN '{}'::jsonb END,
-			error = CASE WHEN $2 = 'failed' THEN '{}'::jsonb END WHERE id = $1`, op, state)
-	}
-	apply := func(s *splitEnv, release string, states ...string) string {
-		mustExec(s.t, s.db, `ALTER TABLE operation DISABLE TRIGGER attempted`) // no node was sent anything
-		ce := s.approved(release)
-		op, err := ce.a.commitPlan(s.t.Context(), ce.pid)
-		if err != nil {
-			s.t.Fatal(err)
-		}
-		for _, state := range states {
-			set(s, op.Operation, state)
-		}
-		return op.Operation
-	}
-	type row struct {
-		name    string
-		reach   func(*splitEnv) (op string) // op is the apply that still runs
-		written bool
-		back    []string // the fragments the person takes back
-		ends    string   // how the running apply ends
-	}
-	rows := []row{
-		{name: "no split", reach: func(*splitEnv) string { return "" }},
-		{name: "a split published", written: true, back: []string{"udev"}, reach: func(s *splitEnv) string { first(s); return "" }},
-		{name: "two splits published", written: true, back: []string{"udev", "quota"}, reach: func(s *splitEnv) string {
-			first(s)
-			second(s, s.root, splitPath, quotaPath)
-			return ""
-		}},
-		{name: "the split applied", reach: func(s *splitEnv) string {
-			s.state("applied_release", first(s))
-			return ""
-		}},
-		{name: "a split applied and a second one published", written: true, back: []string{"quota"}, reach: func(s *splitEnv) string {
-			rel, thinned := s.split()
-			s.state("applied_release", rel)
-			second(s, thinned, quotaPath)
-			return ""
-		}},
-		{name: "the split undone", reach: func(s *splitEnv) string {
-			first(s)
-			s.republish("k-undone-0123456789abcde", func() { s.thin(s.root); s.fragment("udev", "cluster", plain) })
-			return ""
-		}},
-		{name: "an import published and not applied", reach: func(s *splitEnv) string { s.imported("k-import-0123456789abcde"); return "" }},
-		{name: "another import adopted", reach: func(s *splitEnv) string {
-			rel, base := s.imported("k-import-0123456789abcde")
-			s.readableBase(base)
-			s.state("applied_release", rel)
-			return ""
-		}},
-		{name: "the apply cancelled", written: true, back: []string{"udev"}, reach: func(s *splitEnv) string {
-			apply(s, first(s), "unresolved", "cancelled")
-			return ""
-		}},
-		{name: "the apply failed", written: true, back: []string{"udev"}, reach: func(s *splitEnv) string {
-			apply(s, first(s), "sending", "verifying", "failed")
-			return ""
-		}},
-	}
-	for _, states := range [][]string{{"committed"}, {"committed", "sending"}, {"committed", "sending", "verifying"}, {"committed", "unresolved"}} {
-		for _, ends := range []string{"failed", "completed"} {
-			rows = append(rows, row{name: "the apply " + states[len(states)-1] + ", then " + ends, written: true, back: []string{"udev"}, ends: ends,
-				reach: func(s *splitEnv) string { return apply(s, first(s), states[1:]...) }})
-		}
-	}
-	for _, r := range rows {
-		t.Run(r.name, func(t *testing.T) {
+	for back, want := range map[bool]int{true: 1, false: 2} {
+		t.Run(fmt.Sprintf("the fragment taken back %v", back), func(t *testing.T) {
 			t.Parallel()
 			s := newSplitEnv(t)
-			s.readableBase(s.root)
-			op := r.reach(s)
-			s.draft = s.secondDraft("k-undo-draft-0123456789a")
-			refused := func(k string) { // the undo is refused: leave the fragments, discard the draft
-				t.Helper()
-				p := wantProblem(t, s.thinPlaces(k), http.StatusConflict, "conflict")
-				if p["rule"] != "no-split" || p["machine"] != s.machine || !strings.Contains(p["detail"].(string), "leave its fragments as they are and discard this draft") {
-					t.Fatalf("the refusal: %v", p)
+			s.split()
+			s.republish("k-import-0123456789abcde", func() {
+				s.importBase(s.machine, s.text+"# BWSYNTH again\n")
+				if back {
+					s.fragment("udev", "cluster", "machine:\n  sysctls:\n    vm.max_map_count: \"262144\"\n")
 				}
-				if rec := s.do(s.api, call{method: "POST", path: prefix + "/drafts/" + s.draft + "/discard", token: s.human("h-author"),
-					key: k + "-discard", ifMatch: s.draftTag(), body: "{}"}); rec.Code != http.StatusOK {
-					t.Fatalf("the discard: %d %s", rec.Code, rec.Body)
-				}
-				s.republish("k-next-0123456789abcdefg", func() {})
+			})
+			if n := s.rules(); n != want {
+				t.Fatalf("the import's release holds the rule %d times, want %d", n, want)
 			}
-			if !r.written {
-				before := s.count(`SELECT count(*) FROM import_base_revision`)
-				refused("k-undo-0123456789abcdefg")
-				if n := s.count(`SELECT count(*) FROM import_base_revision`); n != before {
-					t.Fatal("the refused undo wrote a revision")
-				}
-			} else {
-				if rec := s.thinPlaces("k-undo-0123456789abcdefg"); rec.Code != http.StatusOK {
-					t.Fatalf("the undo: %d %s", rec.Code, rec.Body)
-				}
-				for _, name := range r.back {
-					s.fragment(name, "cluster", plain)
-				}
-				ref := s.publish()
-				if op != "" {
-					if ref == nil || ref.code != "scope-busy" {
-						t.Fatalf("an apply runs: %v; want scope-busy", ref)
-					}
-					if s.count(`SELECT count(*) FROM operation WHERE id = $1 AND state <> 'unresolved'`, op) == 1 {
-						set(s, op, "unresolved")
-					}
-					set(s, op, r.ends)
-					if r.ends == "completed" {
-						mustExec(t, s.db, `UPDATE machine_state SET applied_release = desired WHERE machine = $1`, s.machine)
-					}
-					ref = s.publish()
-				}
-				if r.ends == "completed" {
-					if ref == nil || ref.code != "stale-input" {
-						t.Fatalf("the split is applied: %v; want stale-input", ref)
-					}
-					refused("k-undo-again-0123456789a") // the clients say to write the thinning again
-				} else if ref != nil {
-					t.Fatal(ref, ref.extra)
-				}
-			}
-			if rule, q := s.rules(), strings.Count(string(s.compiled), quota); rule != 1 || q != 1 {
-				t.Fatalf("the next release holds the rule %d times and the quota %d times, want 1 and 1", rule, q)
+			next := s.republish("k-after-0123456789abcdef", func() {})
+			if n := s.rules(); n != want || s.base(next) != s.root {
+				t.Fatalf("the release after it holds the rule %d times, want %d, on the applied import base: %v", n, want, s.base(next) == s.root)
 			}
 		})
 	}

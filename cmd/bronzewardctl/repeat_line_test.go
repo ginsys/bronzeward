@@ -214,7 +214,6 @@ func repeatCases(tokenFile, keyFile string) []repeatCase {
 		{name: "import abandon", args: []string{"import", "abandon", "ing_1"}},
 		{name: "import mark", args: []string{"import", "mark", "ing_1", "--no-wait"}, stdin: "/machine/token\n", says: "give the marks again", never: "/machine/token"},
 		{name: "import-base thin by name", args: with([]string{"import-base", "thin", "db-1", "--draft", "drf_a", "--remove", "/machine/network"}, ifm...), answers: inventory()},
-		{name: "import-base thin --keep-all by name", args: with([]string{"import-base", "thin", "db-1", "--draft", "drf_a", "--keep-all"}, ifm...), answers: inventory()},
 		{name: "import-base hide", args: []string{"import-base", "hide", "ibr_a", "--reason", "r"}},
 		{name: "rule create", args: createArgs("--composed-by", "all"), stdin: "y\n", reads: func() http.Handler { return newRuleFake() }},
 		{name: "rule revoke", args: []string{"rule", "revoke", "rul_a", "--reason", "r"}, stdin: "y\n", reads: func() http.Handler {

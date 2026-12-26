@@ -4279,7 +4279,7 @@ type TalosconfigInput struct {
 	LifetimeSeconds *int `json:"lifetimeSeconds,omitempty"`
 }
 
-// ThinInput The paths a warden removes from the import base of the machine's Applied release (persistence and API §3.2.2). Each is a whole document, doc[n], or a key of a mapping, doc[n]/pointer, that holds no reference. An empty list removes nothing, so the machine compiles on its whole applied import base again (API revision 52).
+// ThinInput The paths a warden removes from the import base of the machine's Applied release (persistence and API §3.2.2). Each is a whole document, doc[n], or a key of a mapping, doc[n]/pointer, that holds no reference.
 type ThinInput struct {
 	Remove []string `json:"remove"`
 }

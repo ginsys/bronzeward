@@ -46,16 +46,6 @@ func TestApprovalSelfApproval(t *testing.T) {
 			SELECT r.draft, r.cluster, 'fragment', f.name, f.id FROM release r JOIN fragment_revision f ON f.id = $2
 			WHERE r.id = $1`, p.target.rel, p.target.frv)
 	}
-	// undo makes the target release's draft hold an entry of sub's that undid a split: the release holds its parent.
-	undo := func(sub string) func(*planEnv) {
-		return func(p *planEnv) {
-			rev := id.New(id.ImportBase)
-			mustExec(t, p.db, `INSERT INTO import_base_revision (id, machine, parent, document, embedded, created_at, author)
-				SELECT $1, machine, id, document, embedded, now(), $3 FROM import_base_revision WHERE id = $2`, rev, p.target.ibr, p.principalOf(sub))
-			mustExec(t, p.db, `INSERT INTO draft_entry (draft, cluster, kind, machine, import_base_revision)
-				SELECT draft, cluster, 'import-base', $2, $3 FROM release WHERE id = $1`, p.target.rel, p.machine, rev)
-		}
-	}
 	for _, tc := range []struct {
 		name              string
 		setup             func(*draftEnv)
@@ -71,8 +61,6 @@ func TestApprovalSelfApproval(t *testing.T) {
 			want: []string{"authored-reused"}},
 		{name: "authored an introduced revision", setup: authoredBy("h-approver"), after: introduce, creator: "robot",
 			approver: "h-approver", want: []string{"authored-change", "authored-reused"}},
-		{name: "undid a split", after: undo("h-approver"), creator: "robot", approver: "h-approver", want: []string{"authored-change"}},
-		{name: "another undid a split", after: undo("h-other"), creator: "robot", approver: "h-approver", want: []string{}},
 		{name: "automation created the plan", creator: "robot", approver: "h-all", want: []string{"owned-automation"}},
 		{name: "automation published", setup: func(d *draftEnv) { d.publishedBy = d.robotID }, creator: "h-publisher",
 			approver: "h-all", want: []string{"owned-automation"}},
