@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ginsys/bronzeward/internal/ingest"
 	"github.com/ginsys/bronzeward/internal/talos"
@@ -388,8 +389,14 @@ func TestNoRuleApprovesAnApplyPastAnotherImportBase(t *testing.T) {
 				note = s.fragment("note", "cluster", "machine:\n  sysctls:\n    vm.max_map_count: \"262144\"\n")
 				s.assign("udev", "note")
 			})
+			applied := func(release string) { // as a succeeded apply records it (settle.go)
+				t.Helper()
+				mustExec(t, s.db, `UPDATE machine_state SET applied_release = $2, applied_source = 'operation', revision = revision + 1,
+					baseline_revision = COALESCE(baseline_revision, 0) + 1, applied_digest = (SELECT configuration_digest FROM release_machine
+						WHERE release = $2 AND machine = $1) WHERE machine = $1`, s.machine, release)
+			}
 			if c.applied {
-				s.state("applied_release", split)
+				applied(split)
 			}
 			if c.imported {
 				s.republish("k-import-0123456789abcde", func() { s.importBase(s.machine, s.text+"# BWSYNTH another\n"); s.assign("note") })
@@ -413,10 +420,51 @@ func TestNoRuleApprovesAnApplyPastAnotherImportBase(t *testing.T) {
 			if state != c.state {
 				t.Fatalf("the next release's plan is %s, want %s", state, c.state)
 			}
-			s.state("applied_release", next) // a person approved it, and its apply succeeded
+			applied(next) // a person approved it
 			if _, state := planned("k-later-0123456789abcdef"); state != "approved" {
 				t.Fatalf("after that apply the plan is %s, want approved by the rule", state)
 			}
 		})
+	}
+}
+
+// The rule match compares releases by the time they were published: a publication that started first and waited for
+// the machines' locks has the later time (PA §5 rule 4).
+func TestReleaseTimeIsReadAfterTheMachineLocks(t *testing.T) {
+	t.Parallel()
+	s := newSplitEnv(t)
+	if ref := s.drafted("k-waits-0123456789abcdef", func() { s.importBase(s.machine, s.text+"# BWSYNTH another\n") }); ref != nil {
+		t.Fatal(ref, ref.extra)
+	}
+	lock, err := s.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = lock.Rollback() })
+	var holder int
+	if err := lock.QueryRow(`SELECT pg_backend_pid() FROM machine_state WHERE machine = $1 FOR UPDATE`, s.machine).Scan(&holder); err != nil {
+		t.Fatal(err)
+	}
+	var rel string
+	var ref *refusal
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		rel, ref, err = s.a.publishCommit(t.Context(), s.job, s.unit)
+	}()
+	waitBlockedBy(t, s.db, holder)
+	var waited time.Time // another release's time, published before the lock is free
+	if err := lock.QueryRow(`SELECT clock_timestamp()`).Scan(&waited); err != nil {
+		t.Fatal(err)
+	}
+	if err := lock.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	<-done
+	if err != nil || ref != nil {
+		t.Fatal(err, ref)
+	}
+	if count(t, s.db, `SELECT count(*) FROM release WHERE id = $1 AND published_at > $2`, rel, waited) != 1 {
+		t.Fatal("the release that became Desired last has the earlier time")
 	}
 }

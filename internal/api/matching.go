@@ -70,7 +70,7 @@ func (a *API) ruleCandidates(ctx context.Context, tx *sql.Tx, b *planBody) (rule
 	if b.Operation == "apply-config" {
 		// A release on another import base may have taken over what the machine's fragments held, and the
 		// assignment with it: one back on the Applied import base can then lack those settings
-		// (ginsys/bronzeward#1696). A release published later still ends the plan at the commitment, as Desired moves.
+		// (ginsys/bronzeward#1696). A release published after the plan moves Desired, so the commitment refuses the plan.
 		var sameBase bool
 		err := tx.QueryRowContext(ctx, `SELECT m.import_base_revision = held.import_base_revision AND NOT EXISTS (
 				SELECT FROM release since JOIN release_machine o ON o.release = since.id AND o.machine = m.machine
