@@ -372,12 +372,14 @@ func TestNoRuleApprovesAnApplyPastAnotherImportBase(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
 		applied, imported bool // the split is applied; an import that selects none of its fragments is published over it
+		stepped           bool // the clock steps back after the split is published
 		rules             int  // how often the next release holds the split's list
 		state             string
 	}{
 		"the control":                        {applied: true, rules: 1, state: "approved"},
 		"an import over an applied split":    {applied: true, imported: true, rules: 0, state: "proposed"},
 		"an import over a split not applied": {imported: true, rules: 1, state: "proposed"},
+		"the clock stepped back in between":  {applied: true, imported: true, stepped: true, rules: 0, state: "proposed"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -397,6 +399,9 @@ func TestNoRuleApprovesAnApplyPastAnotherImportBase(t *testing.T) {
 			}
 			if c.applied {
 				applied(split)
+			}
+			if c.stepped {
+				s.ahead(split)
 			}
 			if c.imported {
 				s.republish("k-import-0123456789abcde", func() { s.importBase(s.machine, s.text+"# BWSYNTH another\n"); s.assign("note") })
@@ -426,6 +431,14 @@ func TestNoRuleApprovesAnApplyPastAnotherImportBase(t *testing.T) {
 			}
 		})
 	}
+}
+
+// ahead gives a release a time in the future, as if the clock stepped back since.
+func (s *splitEnv) ahead(release string) {
+	s.t.Helper()
+	mustExec(s.t, s.db, `ALTER TABLE release DISABLE TRIGGER immutable_rows`)
+	mustExec(s.t, s.db, `UPDATE release SET published_at = published_at + interval '5 minutes' WHERE id = $1`, release)
+	mustExec(s.t, s.db, `ALTER TABLE release ENABLE TRIGGER immutable_rows`)
 }
 
 // The rule match compares releases by the time they were published: a publication that started first and waited for
@@ -466,5 +479,14 @@ func TestReleaseTimeIsReadAfterTheMachineLocks(t *testing.T) {
 	}
 	if count(t, s.db, `SELECT count(*) FROM release WHERE id = $1 AND published_at > $2`, rel, waited) != 1 {
 		t.Fatal("the release that became Desired last has the earlier time")
+	}
+	if count(t, s.db, `SELECT count(*) FROM operation_event e JOIN release r ON r.operation = e.operation
+		WHERE r.id = $1 AND e.entry->>'type' = 'succeeded' AND e.at > r.published_at`, rel) != 1 {
+		t.Fatal("the publication succeeded before its release was published")
+	}
+	s.ahead(rel)
+	next := s.republish("k-stepped-0123456789abcd", func() {})
+	if count(t, s.db, `SELECT count(*) FROM release a, release b WHERE a.id = $1 AND b.id = $2 AND b.published_at > a.published_at`, rel, next) != 1 {
+		t.Fatal("after the clock stepped back, the next release has the earlier time")
 	}
 }

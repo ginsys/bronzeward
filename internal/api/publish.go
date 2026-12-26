@@ -388,11 +388,13 @@ func (a *API) commitRelease(ctx context.Context, tx *sql.Tx, j publishJob, u rel
 
 	rel := id.New(id.Release)
 	r := u.renderer
-	// Published at a time read after the machine locks above (§5 rule 4), so the times of a cluster's releases
-	// follow the order in which they became Desired: the match of a standing rule compares them (matching.go).
+	// The time is an order: read under the machine locks above, and always later than the cluster's latest release,
+	// so it follows the order in which releases become Desired. A standing rule's match compares it (matching.go).
+	// After a clock that ran ahead is corrected, it runs ahead until the clock catches up.
 	if _, err := tx.ExecContext(ctx, `INSERT INTO release (id, cluster, draft, draft_revision, digest, contract,
 		machinery_version, machinery_checksum, kubernetes_version, operation, published_by, published_role, epoch,
-		published_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, clock_timestamp())`,
+		published_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, greatest(clock_timestamp(),
+			(SELECT max(published_at) + interval '1 microsecond' FROM release WHERE cluster = $2)))`,
 		rel, j.cluster, j.draft, j.draftRev, digest[:], r.Contract, r.MachineryVersion, r.MachineryChecksum,
 		r.KubernetesVersion, j.op, by, role, epoch); err != nil {
 		return "", nil, err
@@ -1171,7 +1173,7 @@ func (a *API) finishPublish(ctx context.Context, tx *sql.Tx, j publishJob, state
 		return err
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO operation_event (operation, number, epoch, kind, entry, at)
-		VALUES ($1, $2, $3, 'publish', $4, now())`, j.op, n, a.d.owner.Epoch, string(b))
+		VALUES ($1, $2, $3, 'publish', $4, clock_timestamp())`, j.op, n, a.d.owner.Epoch, string(b))
 	return err
 }
 
