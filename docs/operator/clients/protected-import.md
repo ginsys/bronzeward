@@ -202,8 +202,10 @@ you publish. Thin the applied configuration again, then publish
 Once you publish it, later releases of the machine keep the thinner copy, applied or not (from API
 revision 52). Until you apply one of them, a person approves the machine's plans: no standing rule does.
 If you thin again before a split is applied, name its places too, because the new thinning replaces it.
-While an apply runs on the machine, publishing a thinning or an undo is refused: wait until the apply has
-ended, then publish the same draft again.
+While an apply runs on the machine, publishing a thinning or an undo is refused. Wait until the apply has
+ended, then publish the draft again. If the apply was the split's own and succeeded, publishing is refused
+again: the split is applied, so an undo brings nothing back, and a new thinning starts from the new
+applied configuration.
 
 Limit: when another imported configuration takes the split's place (an import that you publish over it, or
 one that becomes the applied configuration), the machine still selects the fragments, so a list that Talos

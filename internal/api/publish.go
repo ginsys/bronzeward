@@ -570,7 +570,8 @@ func checkInputs(j publishJob, u releaseUnit, draftState string, draftRev int, h
 	for _, m := range thinned {
 		if op := held[m]; op != "" {
 			return refuse(http.StatusConflict, "scope-busy", "The apply "+op+" on the machine has not ended, so a draft that thins "+
-				"its import base or undoes a split is not published. Wait until it has ended, then publish again.").
+				"its import base or undoes a split is not published. Wait until it has ended, then publish again. If that apply changed "+
+				"the applied imported configuration, publishing is refused, and you start again from the new one.").
 				with("scope", m).with("operation", op), nil
 		}
 	}
