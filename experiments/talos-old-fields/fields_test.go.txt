@@ -363,6 +363,14 @@ func TestOldFields(t *testing.T) {
 		oldRead := read(old)
 		visible := len(differs(baseRead, oldRead)) > 0
 
+		// an old form that does not validate on its own is said so: its errors are
+		// subtracted from a combination below
+		for _, k := range slices.Sorted(maps.Keys(errorsOf(old))) {
+			if !errorsOf(base)[k] {
+				t.Logf("  THE OLD FORM ALONE IS INVALID: %s", k)
+			}
+		}
+
 		if f.doc == "" {
 			t.Logf("  no new document; accessor shows the old setting: %v", visible)
 
