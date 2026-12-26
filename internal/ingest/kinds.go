@@ -43,7 +43,7 @@ func DocumentKinds(docs []byte) (kinds []string, legacy bool) {
 }
 
 // volumeKind is the kind the save refuses (compilation.md §2.3 step 2): no supported contract knows it, and
-// its file names can be secret, which no library marks. The pinned library has no constant for it.
+// its file names can be secret, which the library redacts by renaming the key, never as a value.
 const volumeKind = "InlineDataVolumeConfig"
 
 const volumeKindDetail = "no supported Talos version knows the document kind " + volumeKind
