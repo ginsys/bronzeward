@@ -56,7 +56,7 @@ against the goldens by `TestEncoderRuleIsTheMeasuredDifference`). Observed, at b
 base's digest equals the Applied digest and no drift is open (`selectMachine` in `internal/api/reads.go`),
 which holds only while Applied still carries the import base's own bytes; here Applied is a release. The diff shows the quoting line because a release's
 redacted text keeps each scalar's quoting; the test gives the seeded release a redacted text in the other
-quoting, as a server of that encoder would write it. The equivalence check answers `renderer` only when a
+quoting, as a server of that encoder would write it. In the build tested here the equivalence check answers `renderer` only when a
 release's machinery version, checksum or contract differs from the server's (`internal/api/equivalence.go`);
 the yaml module is not in that identity, and the check composes both sides with the server's own encoder,
 so its `same` is true.

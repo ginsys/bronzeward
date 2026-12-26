@@ -4074,17 +4074,18 @@ in place as
     compared, so after every library update no machine had a verdict and no
     proposal was offered until each machine had been applied once more. Now only
     the contract is a condition. Both sides are composed here, so the versions
-    that published them do not enter the comparison, except through a key they
-    merge otherwise. That is why each side also passes `contract-merge` (§10.2).
+    that published them do not enter the comparison. A library newer than the
+    contract can merge a side otherwise than the release holds it, so each side
+    also passes `contract-merge` (§10.2), whichever version published it.
     Publication's own run of it is not enough, measured for a container's `args`
     under the v1.15.0 library (the test that shows it comes with the library's
     move): an `Applied` release that sets the key twice against a new one that
     sets it once, and the reverse, where the release that sets it twice was
     published before the update. Both compare the same while the lists the node
-    holds and would get differ. Not chosen: keep the rule, and publish and apply each machine once
-    after an update; let this wait for the library move; compare across versions
-    without the merge check, and write the two cases down as limits. **What stays
-    open:** a merge difference nobody has listed can give a wrong *same*, as it
+    holds and would get differ. Not chosen: keep the rule, and publish and apply
+    each machine once after an update; let this wait for the library move; compare
+    across versions without the merge check, and write the two cases down as
+    limits. **What stays open:** a merge difference nobody has listed can give a wrong *same*, as it
     can give a release other content (choice §16.54).
 
 ## 17. Traceability

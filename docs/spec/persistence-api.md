@@ -1198,9 +1198,10 @@ the verdict out of URLs, browser storage and logs.
   see drift, an apply in flight, a machine that has not converged, or a secret
   replaced at the provider under the same version after the later release was
   published.
-- It runs none of a publication's own checks (compilation §6 steps 3, 7 and 8)
-  but one: the keys a node merges otherwise (compilation §10.2,
-  `contract-merge`). Both releases passed the others when they were published.
+- It runs two of a publication's own checks: this build composes the contract,
+  and no key is set that a node of it merges otherwise (compilation §10.2,
+  `contract-merge`). It runs none of the others (compilation §6 steps 3, 7 and
+  8); both releases passed them when they were published.
 - A secret cannot move into a shared fragment, because the thinner base keeps
   every reference (§3.2.2). Two different keys are `cannot-decide` even where
   they hold equal values, and so is a literal written where a key stood.
@@ -1214,10 +1215,12 @@ the verdict out of URLs, browser storage and logs.
 - **It does not compare what two library versions make of one text.** A release
   another module version published is composed again under the running build's,
   so a `same` says nothing of a difference that comes from the versions alone.
-  The known ones, keys a v1.14 node merges otherwise, are not decided: the answer
-  is `cannot-decide` (`not-composed`) while either of the two releases sets such a
-  key twice. Where it is the checked one, a release that sets the key once can be
-  checked; where it is the `Applied` one, only applying such a release ends it.
+  The known ones, keys a v1.14 node merges otherwise, are not decided: under a
+  newer library the answer is `cannot-decide` (`not-composed`) while either of the
+  two releases sets such a key twice in a way that the node and the library merge
+  to different values. Where it is the checked one, another release that does not
+  can be checked; where it is the `Applied` one, only applying such a release ends
+  it.
   The plan's diff shows what that apply changes before the approval, except where
   the diff is withheld or both values are masked: then nothing here shows it. A
   merge difference nobody has listed can still give a wrong `same`.
