@@ -118,6 +118,8 @@ period at least 30 seconds longer than the longest apply attempt
 
 ## Check the stored configurations
 
+For this release, read also [the update to the Talos v1.15 library](#the-update-to-the-talos-v115-library).
+
 A newer Talos library can refuse a configuration that the older one accepted. Nothing changes on a
 machine then, but every publication that composes that configuration fails until it is repaired. The new
 server says so only when it meets it, so ask before you replace the servers. Run the **new**
@@ -215,6 +217,73 @@ kubectl -n bronzeward logs -f job/bronzeward-check-library --pod-running-timeout
 
 The Job was validated against the Kubernetes schemas, made from both the plain manifests and the
 ResourceSet's; it was not run on a cluster.
+
+### The update to the Talos v1.15 library
+
+This update brings the Talos library v1.15.0, which Bronzeward reads and checks configurations with. Your
+machines stay on Talos v1.14, and v1.14 stays the only Talos version a cluster can have. The update itself
+changes nothing on a machine.
+
+Run the [library check](#check-the-stored-configurations) first. It names each configuration that the new
+release refuses. Repair them with your present servers.
+
+The new release refuses these 14 things, which the old one accepts. Each repair was checked with both the old
+and the new library. It was validated, not applied to a machine.
+
+| In your configuration | Write this instead |
+|---|---|
+| A `UserVolumeConfig` and an `ExternalVolumeConfig` with one name. Repair it before the update, see below. | Give the `ExternalVolumeConfig` another name. Change what uses it by that name or by its path under `/var/mnt`. |
+| An `ExtensionServiceConfig` with a `name` that holds more than `a-z`, `0-9`, `-` and `_` | The name of the extension service, which holds only those characters. |
+| An extension service's configuration file with a `mountPath` such as `etc/x`: not from `/`, or with `..` or `//` | A path from `/` without these, such as `/etc/x`. |
+| Two `mountPath`s of one service, one under the other, such as `/etc/a` and `/etc/a/b` | Two paths beside each other, such as `/etc/a` and `/etc/b`. |
+| A `KubeAuthorizerConfig` with a `name` such as `Bad_Name` | A name of `a-z`, `0-9`, `-` and `.`. |
+| A `Webhook` authorizer without `webhook.connectionInfo` | Add `connectionInfo` with `type: InClusterConfig` under `webhook`. |
+| A `Webhook` authorizer with `connectionInfo.type: KubeConfigFile` | `type: InClusterConfig`, if your webhook can be reached that way. If not, see below. |
+| The API server argument `authentication-token-webhook-config-file` in a `KubeAPIServerConfig` | Remove the argument. The API server there sees no file of the machine except the CA certificates, so it probably never worked. |
+| A `BGPInstanceConfig` neighbor with a `holdTime` of one or two seconds | `3s` or more, in whole seconds. |
+| A container that names one container twice in `dependsOn.containers` | Name it once. |
+| A container that mounts a volume which no document declares | Add the document that declares it, such as a `UserVolumeConfig` with that name. |
+| A container that mounts a read-only external volume without the `ro` option | Add `options: [ro]` to that mount. |
+| `system-reserved` in the kubelet's `enforceNodeAllocatable`, with `systemReservedCgroup: /taloscontainers` | Remove `system-reserved` from that list. |
+| A volume size of `NaN%`. Repair it before the update, see below. | A real size, such as `100%`. |
+
+**Repair two of them before the update.** With one name for two volumes, or with a size of `NaN%`, the new
+library cannot load the configuration at all. The new server then cannot read a machine that runs it, so
+Bronzeward cannot apply a repair to it. If you find this after the update, [go back](#roll-back), or repair
+the configuration on the machine with `talosctl`.
+
+**An authorizer that needs a kubeconfig file** has no replacement before Talos v1.15. **Do not just remove it:**
+an authorizer decides who may do what. Look first at what the webhook allows and refuses today. The API server
+asks the authorizers in the order of their documents. A webhook before `RBAC` can refuse what `RBAC` allows,
+and without it those requests pass. A webhook after `Node` and `RBAC` can only allow more, and that stops. If
+you need it, stay on your present Bronzeward release.
+
+Talos still accepts the token webhook argument and a kubeconfig file in the old `cluster.apiServer` section. We
+do not advise that move. Beside that section Talos does not use a `KubeAuthenticationConfig`, so a sign-in set
+there stops, and the API server gets no health probes. Beside a `KubeAuthorizerConfig` it does not use the old
+list of authorizers. Neither gives an error. This was read in the Talos v1.14.9 source, not run on a machine
+([ginsys/bronzeward#1705](https://github.com/ginsys/bronzeward/issues/1705)).
+
+**Lists in two layers.** For a container's `args` and `entrypoint`, a v1.14 machine adds a later list to the
+earlier one, and the new library replaces it. Publication refuses where both layers hold a value. Keep the whole
+list in one layer; the imported configuration of a machine counts as a layer. Set a volume's
+`provisioning.maxSize` in one layer too: a later percentage over an earlier size in bytes is refused.
+
+**Three more are refused from this release on:**
+
+- A merge key (`<<`) beside a key that is not plain text, such as `1` or `true`: put that key in quotes, or write
+  the merged keys out.
+- A document of kind `InlineDataVolumeConfig`: remove it.
+- A kubelet image that the configuration review cannot show, for example one taken from a secret: write the
+  image name as plain text.
+
+**What changes without a refusal:**
+
+- A few settings that a v1.14 machine refuses now pass publication and fail at the apply, such as `grow` on a
+  whole-disk user volume, or a volume selector that names `system_disk`.
+- A machine whose configuration was split into fragments can show "pending" after the next publication,
+  although you changed nothing. The new library writes some values with quotes. An apply clears it and changes
+  no setting.
 
 ## Roll back
 
