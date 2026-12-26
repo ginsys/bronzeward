@@ -1100,9 +1100,6 @@ that no longer counts, with its fragments selected. An apply that has not
 started cannot do this: its plan binds the release that was `Desired`, and is
 refused once the draft is published (execution and recovery §3.2 comparison 2).
 
-**No undo.** No write restores the root's own document in place of a published
-split. A person changes a setting that it moved in the machine's fragments.
-
 **Taking effect.** The base takes effect on the machine when a release that
 carries it becomes `Applied` (§3.2). A thinned base with the moved settings in
 fragments can compose the very bytes of the `Applied` artifact, so a
