@@ -48,22 +48,23 @@ const volumeKind = "InlineDataVolumeConfig"
 
 const volumeKindDetail = "no supported Talos version knows the document kind " + volumeKind
 
-// volumeKindDocs is every document ("doc[n]") of that kind, its value read as the machinery decodes it: through
-// an alias or a binary tag, and through a merge key where the document has no kind of its own. The key is found by
-// its text, whatever its tag, as the machinery finds it when it drops a document of a kind and a name.
+// volumeKindDocs is every document ("doc[n]") of that kind, read as the machinery decodes it (through an alias, a
+// binary tag or a merge key) and also as written: the machinery drops a document of a kind and a name by the text
+// of its keys, before it decodes the kind, so a tag that does not fit hides neither the key nor the kind.
 func volumeKindDocs(docs []*yaml.Node) []string {
 	var out []string
 	for i, d := range docs {
 		var h struct {
 			Kind string `yaml:"kind"`
 		}
-		// What does not decode is the machinery's to refuse.
+		written := &yaml.Node{}
 		if r := deref(root(d)); r != nil && r.Kind == yaml.MappingNode && mappingValue(r, "kind") != nil {
-			_ = mappingValue(r, "kind").Decode(&h.Kind)
+			written = deref(mappingValue(r, "kind"))
+			_ = written.Decode(&h.Kind)
 		} else {
 			_ = d.Decode(&h)
 		}
-		if h.Kind == volumeKind {
+		if h.Kind == volumeKind || written.Value == volumeKind {
 			out = append(out, fmt.Sprintf("doc[%d]", i))
 		}
 	}
