@@ -224,39 +224,45 @@ This update brings the Talos library v1.15.0, which Bronzeward reads and checks 
 machines stay on Talos v1.14, and v1.14 stays the only Talos version a cluster can have. The update itself
 changes nothing on a machine.
 
-Run the [library check](#check-the-stored-configurations) first. It names each configuration that the new
-release refuses. Repair them with your present servers.
+Run the [library check](#check-the-stored-configurations) first. It names each stored configuration that the
+new release refuses. Repair them with your present servers.
 
-The new release refuses these 14 things, which the old one accepts. Each repair was checked with both the old
-and the new library. It was validated, not applied to a machine.
+The new release refuses these 14 things, which the old library accepts. Each repair given here was checked with
+both libraries. It was validated, not applied to a machine.
 
 | In your configuration | Write this instead |
 |---|---|
 | A `UserVolumeConfig` and an `ExternalVolumeConfig` with one name. Repair it before the update, see below. | Give the `ExternalVolumeConfig` another name. Change what uses it by that name or by its path under `/var/mnt`. |
 | An `ExtensionServiceConfig` with a `name` that holds more than `a-z`, `0-9`, `-` and `_` | The name of the extension service, which holds only those characters. |
-| An extension service's configuration file with a `mountPath` such as `etc/x`: not from `/`, or with `..` or `//` | A path from `/` without these, such as `/etc/x`. |
+| An extension service's configuration file with a `mountPath` such as `etc/x`, `/etc/./x` or `/etc/x/` | The shortest path from `/`, such as `/etc/x`: no `.` or `..` part, no `//`, no `/` at the end. |
 | Two `mountPath`s of one service, one under the other, such as `/etc/a` and `/etc/a/b` | Two paths beside each other, such as `/etc/a` and `/etc/b`. |
-| A `KubeAuthorizerConfig` with a `name` such as `Bad_Name` | A name of `a-z`, `0-9`, `-` and `.`. |
-| A `Webhook` authorizer without `webhook.connectionInfo` | Add `connectionInfo` with `type: InClusterConfig` under `webhook`. |
-| A `Webhook` authorizer with `connectionInfo.type: KubeConfigFile` | `type: InClusterConfig`, if your webhook can be reached that way. If not, see below. |
-| The API server argument `authentication-token-webhook-config-file` in a `KubeAPIServerConfig` | Remove the argument. The API server there sees no file of the machine except the CA certificates, so it probably never worked. |
-| A `BGPInstanceConfig` neighbor with a `holdTime` of one or two seconds | `3s` or more, in whole seconds. |
+| A `KubeAuthorizerConfig` with a `name` such as `Bad_Name` | A name such as `bad-name`: `a-z`, `0-9` and `-`, with a letter or digit at both ends. |
+| A `Webhook` authorizer without `webhook.connectionInfo` | Remove that `KubeAuthorizerConfig`. The API server does not start with it, so it is not in use. |
+| A `Webhook` authorizer with `connectionInfo.type: KubeConfigFile` | No replacement before Talos v1.15. See below. |
+| The API server argument `authentication-token-webhook-config-file` in a `KubeAPIServerConfig` | Remove the argument, once you know that nobody signs in through that webhook. See below. |
+| A `BGPInstanceConfig` neighbor with a `holdTime` of one or two seconds | `3s`, or more in whole seconds up to `65535s`. |
 | A container that names one container twice in `dependsOn.containers` | Name it once. |
 | A container that mounts a volume which no document declares | Add the document that declares it, such as a `UserVolumeConfig` with that name. |
-| A container that mounts a read-only external volume without the `ro` option | Add `options: [ro]` to that mount. |
-| `system-reserved` in the kubelet's `enforceNodeAllocatable`, with `systemReservedCgroup: /taloscontainers` | Remove `system-reserved` from that list. |
+| A container that mounts a read-only external volume without the `ro` option | Add `ro` to that mount's `options`. If `rw` is there, `ro` takes its place. |
+| `system-reserved` in the kubelet's `enforceNodeAllocatable`, with `systemReservedCgroup: /taloscontainers` | Remove `system-reserved` from that list. The kubelet then no longer enforces that reservation. |
 | A volume size of `NaN%`. Repair it before the update, see below. | A real size, such as `100%`. |
 
 **Repair two of them before the update.** With one name for two volumes, or with a size of `NaN%`, the new
 library cannot load the configuration at all. The new server then cannot read a machine that runs it, so
-Bronzeward cannot apply a repair to it. If you find this after the update, [go back](#roll-back), or repair
-the configuration on the machine with `talosctl`.
+Bronzeward cannot apply a repair to it. The library check reads no machine: look at each machine's own
+configuration for these two with `talosctl`, before you replace the servers. If you find one after the update,
+[go back](#roll-back), or repair the configuration on the machine with `talosctl`.
 
-**An authorizer that needs a kubeconfig file** has no replacement before Talos v1.15. **Do not just remove it:**
-an authorizer decides who may do what. Look first at what the webhook allows and refuses today. The API server
-asks the authorizers in the order of their documents. A webhook before `RBAC` can refuse what `RBAC` allows,
-and without it those requests pass. A webhook after `Node` and `RBAC` can only allow more, and that stops. If
-you need it, stay on your present Bronzeward release.
+**An authorizer that needs a kubeconfig file** has no replacement before Talos v1.15. `InClusterConfig` is none:
+both libraries accept it, but the API server does not start with it. **Do not just remove the authorizer:** it
+decides who may do what. Look first at what the webhook allows and refuses today. The API server asks the
+authorizers in the order of their documents. A webhook that is not the last can refuse what a later authorizer
+allows, and without it those requests pass. What the webhook allows stops. If you need it, stay on your present
+Bronzeward release.
+
+**The token webhook argument** probably never worked in a `KubeAPIServerConfig`: there the API server sees only
+a few directories of the machine. Somebody can still have put its file in one of them. If anyone signs in that
+way, stay on your present Bronzeward release.
 
 Talos still accepts the token webhook argument and a kubeconfig file in the old `cluster.apiServer` section. We
 do not advise that move. Beside that section Talos does not use a `KubeAuthenticationConfig`, so a sign-in set
@@ -265,17 +271,18 @@ list of authorizers. Neither gives an error. This was read in the Talos v1.14.9 
 ([ginsys/bronzeward#1705](https://github.com/ginsys/bronzeward/issues/1705)).
 
 **Lists in two layers.** For a container's `args` and `entrypoint`, a v1.14 machine adds a later list to the
-earlier one, and the new library replaces it. Publication refuses where both layers hold a value. Keep the whole
-list in one layer; the imported configuration of a machine counts as a layer. Set a volume's
-`provisioning.maxSize` in one layer too: a later percentage over an earlier size in bytes is refused.
+earlier one, and the new library replaces it. Publication refuses where a layer sets the list and an earlier one
+holds a value in it, also when the later list is empty. Keep the whole list in one layer; the imported
+configuration of a machine counts as a layer. Set a volume's `provisioning.maxSize` in one layer too: a later
+percentage over an earlier size in bytes is refused.
 
 **Three more are refused from this release on:**
 
-- A merge key (`<<`) beside a key that is not plain text, such as `1` or `true`: put that key in quotes, or write
-  the merged keys out.
-- A document of kind `InlineDataVolumeConfig`: remove it.
+- A merge key (`<<`) beside, or bringing in, a key that is not plain text, such as `1` or `true`: put that key
+  in quotes, or write the merged keys out.
+- A document of kind `InlineDataVolumeConfig` in a text that you save: remove it.
 - A kubelet image that the configuration review cannot show, for example one taken from a secret: write the
-  image name as plain text.
+  image name as plain text. If it is still refused, a secret holds the same text as a part of those settings.
 
 **What changes without a refusal:**
 
