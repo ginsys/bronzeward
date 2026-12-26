@@ -18,7 +18,13 @@ func TestCompileRefusesANewerSecretField(t *testing.T) {
 			"webhook:\n  timeout: 3s\nkubeconfig: |\n  apiVersion: v1\n  kind: Config\n  current-context: c\n" +
 			"  clusters: [{name: h, cluster: {server: 'https://192.0.2.1'}}]\n  users: [{name: u, user: {token: " + value + "}}]\n" +
 			"  contexts: [{name: c, context: {cluster: h, user: u}}]\n",
-		"a credential provider's file": "apiVersion: v1alpha1\nkind: KubeCredentialProviderConfig\n" +
+		// The library's validation quotes this name, a part of the secret: the contract check answers
+		// first, so its sentence is never shown.
+		"a kubeconfig the library's validation quotes": "apiVersion: v1alpha1\nkind: KubeAuthorizerConfig\nname: hook\ntype: Webhook\n" +
+			"webhook:\n  timeout: 3s\nkubeconfig: |\n  apiVersion: v1\n  kind: Config\n  current-context: " + value + "\n" +
+			"  clusters: [{name: h, cluster: {server: 'https://192.0.2.1'}}]\n  users: [{name: u, user: {token: t}}]\n" +
+			"  contexts: [{name: c, context: {cluster: h, user: u}}]\n",
+		"a credential provider's file":"apiVersion: v1alpha1\nkind: KubeCredentialProviderConfig\n" +
 			"configuration: {apiVersion: kubelet.config.k8s.io/v1, kind: CredentialProviderConfig, providers: []}\n" +
 			"configFiles:\n  - name: token\n    content: " + value + "\n",
 	} {

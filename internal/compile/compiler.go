@@ -299,13 +299,10 @@ func compile(in Input, sources []Source, decide bool) (Compiled, error) {
 	if err != nil {
 		return Compiled{}, err
 	}
-	if cause, err := m.validate(in.Mode); err != nil {
-		// The message of the restored trace pass is the template: only its text redacts the
-		// real message, and its own text never leaves (compilation.md §8.3).
-		return Compiled{}, explain("validation", err, cause, sources, rts, nil, func() (string, error) { return checked[0].validate(in.Mode) })
-	}
 	// The composed output is what a node gets: patches, the hostname and the library's own encoding
-	// included. A library newer than the cluster's contract loads what such a node does not.
+	// included. A library newer than the cluster's contract loads what such a node does not. This is
+	// asked before validation, whose sentence can quote a part of a secret field that only the newer
+	// library knows.
 	places, err := undecodable(decodes, newValues, m.bytes())
 	if err != nil {
 		return Compiled{}, err
@@ -316,6 +313,11 @@ func compile(in Input, sources []Source, decide bool) (Compiled, error) {
 	}
 	if len(places) > 0 {
 		return Compiled{}, valueError(in.Contract, places, newRedactor(sources))
+	}
+	if cause, err := m.validate(in.Mode); err != nil {
+		// The message of the restored trace pass is the template: only its text redacts the
+		// real message, and its own text never leaves (compilation.md §8.3).
+		return Compiled{}, explain("validation", err, cause, sources, rts, nil, func() (string, error) { return checked[0].validate(in.Mode) })
 	}
 	// And a key such a node would have merged otherwise from the same layers.
 	if err := mergeRefusal(in.Contract, sources, real, m.bytes()); err != nil {
