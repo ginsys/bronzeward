@@ -27,4 +27,6 @@ that a key is present and whether it differs, never the key.
   or new one alone. Tabs are expanded and trailing blanks removed.
 
 `THE DOCUMENT ALONE IS INVALID` marks a new document that needs a second setting (a cluster endpoint,
-discovery). Those errors are subtracted before a combination is called refused.
+discovery). Those errors are subtracted before a combination is called refused. A combination that adds no
+error but keeps one, other than the bare fixture's own (no cluster CA), is printed as
+`NO NEW ERROR BUT STILL INVALID`. `<absent>` is a value or key that one side does not have at all.
