@@ -246,7 +246,9 @@ func referencedSecretFlag(n *yaml.Node, nulled map[*yaml.Node]bool) bool {
 		}
 		switch k.Value {
 		case "kind":
-			kind = v.Value
+			// Decoded as the machinery reads it: a kind written in binary names the same document. A
+			// value that is no string leaves kind empty, and the load below refuses the document.
+			_ = v.Decode(&kind)
 		case "secret":
 			referenced = v.Tag == refTag || nulled[v]
 		}

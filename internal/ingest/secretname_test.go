@@ -32,6 +32,9 @@ func TestSaveRefusesASecretFileName(t *testing.T) {
 		{"a later document", "machine:\n  type: worker\n---\n" + file + "    contents: " + secretText + "\n", "doc[1]"},
 		// Whether the names are secret cannot be read from a reference, and it may well stand for true.
 		{"a referenced flag", head + "secret: !bwref app/flag\nfiles:\n  " + secretName + ":\n    contents: " + secretText + "\n", "doc[0]"},
+		// The library reads this as the same volume.
+		{"a referenced flag, the kind in binary", "apiVersion: v1alpha1\nkind: !!binary SW5saW5lRGF0YVZvbHVtZUNvbmZpZw==\nname: app\n" +
+			"secret: !bwref app/flag\nfiles:\n  " + secretName + ":\n    contents: " + secretText + "\n", "doc[0]"},
 	} {
 		req := request(t, tc.text)
 		switch {
