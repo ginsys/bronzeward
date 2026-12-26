@@ -4155,7 +4155,8 @@ in place as
     library is newer than the contract, as `contract-merge` does, which lets a
     text in today that the next library reads otherwise. The cost: a text whose
     keys do not clash is refused too. What stays open: a volume document stored
-    before this is still dropped without a word when a release is made.
+    before this, in an import paused for review too, is still dropped without a
+    word when a release is made.
 
 ## 17. Traceability
 

@@ -53,6 +53,7 @@ func TestSaveRefusesANonStringKeyBesideAMerge(t *testing.T) {
 		{"merged twice over", free + "      a: b\n      <<: {<<: {7316: e}}\n", "merge-key", "doc[0]"},
 		{"a merge written out", free + "      7316: a\n      !!merge <<: {c: d}\n", "merge-key", "doc[0]"},
 		{"a merge tag on another key", free + "      7316: a\n      !!merge x: {c: d}\n", "merge-key", "doc[0]"},
+		{"an alias to a merge sign, which merges nothing", free + "      a: {&m <<: {c: d}}\n      *m : {x: y}\n      7316: e\n", RuleSchemaUnloadable, "doc[0]"},
 		{"a quoted merge sign", free + "      7316: a\n      \"<<\": b\n", "", ""},
 
 		// The place. The library panics on such a map below the top of a free one, so the refusal comes
@@ -102,11 +103,16 @@ func TestSaveRefusesTheInlineDataVolumeKind(t *testing.T) {
 		"with an apiVersion":       "apiVersion: v1alpha1\nkind: InlineDataVolumeConfig\nname: app\n",
 		"with files":               "apiVersion: v1alpha1\nkind: InlineDataVolumeConfig\nname: app\nfiles:\n  qzxfile.pem:\n    contents: qzxvalue\n",
 		"an alias as the kind":     "name: &k InlineDataVolumeConfig\nkind: *k\n",
+		"a kind key tagged !!int":  "!!int kind: InlineDataVolumeConfig\nname: app\n",
 		"a kind through a merge":   "<<: {kind: InlineDataVolumeConfig}\nname: app\n",
 		"a delete of the document": "apiVersion: v1alpha1\nkind: InlineDataVolumeConfig\n$patch: delete\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			wantSave(t, first+doc, RuleSchemaUnloadable, "doc[1]")
+			var r *Refusal // the library refuses some of these too, and says nothing
+			if _, err := Extract(request(t, first+doc)); !errors.As(err, &r) || r.Detail != volumeKindDetail {
+				t.Errorf("%v does not say that no Talos version knows the kind", err)
+			}
 			wantSave(t, doc, RuleSchemaUnloadable, "doc[0]")
 		})
 	}

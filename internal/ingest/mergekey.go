@@ -29,53 +29,61 @@ func mergeKeyDocs(stream []byte) ([]string, error) {
 		} else if err != nil {
 			return nil, err
 		}
-		if mergesNonString(&doc) {
+		if mergesNonString(&doc, map[*yamlv4.Node]bool{}) {
 			out = append(out, fmt.Sprintf("doc[%d]", i))
 		}
 	}
 }
 
 // mergesNonString reports such a mapping at or under n. An alias's target is read where it is written.
-func mergesNonString(n *yamlv4.Node) bool {
+func mergesNonString(n *yamlv4.Node, known map[*yamlv4.Node]bool) bool {
 	if n.Kind == yamlv4.MappingNode {
-		if merges, nonString := mergedKeys(n, map[*yamlv4.Node]bool{}); merges && nonString {
-			return true
+		for i := 0; i < len(n.Content); i += 2 {
+			if isMerge(n.Content[i]) && holdsNonString(n, known) {
+				return true
+			}
 		}
 	}
 	for _, c := range n.Content {
-		if mergesNonString(c) {
+		if mergesNonString(c, known) {
 			return true
 		}
 	}
 	return false
 }
 
-// mergedKeys reports whether the mapping n has a merge key, and whether it or a mapping it merges holds a
-// key that is not a plain string.
-func mergedKeys(n *yamlv4.Node, seen map[*yamlv4.Node]bool) (merges, nonString bool) {
-	if seen[n] {
-		return false, false
+// isMerge is the decoder's own test: an alias to a merge key merges nothing.
+func isMerge(key *yamlv4.Node) bool {
+	return key.Kind == yamlv4.ScalarNode && key.ShortTag() == "!!merge"
+}
+
+// holdsNonString reports whether the mapping n, or a mapping it merges, holds a key that is not a plain
+// string. known keeps each mapping's answer, so that a chain of merges is walked once.
+func holdsNonString(n *yamlv4.Node, known map[*yamlv4.Node]bool) bool {
+	if found, ok := known[n]; ok {
+		return found
 	}
-	seen[n] = true
+	known[n] = false // for a mapping that merges itself
+	found := false
 	for i := 0; i+1 < len(n.Content); i += 2 {
-		key, value := unalias(n.Content[i]), unalias(n.Content[i+1])
-		if key.Kind != yamlv4.ScalarNode || key.ShortTag() != "!!merge" {
-			nonString = nonString || key.Kind != yamlv4.ScalarNode || key.ShortTag() != "!!str"
+		if !isMerge(n.Content[i]) {
+			key := unalias(n.Content[i])
+			found = found || key.Kind != yamlv4.ScalarNode || key.ShortTag() != "!!str"
 			continue
 		}
-		merges = true
+		value := unalias(n.Content[i+1])
 		from := []*yamlv4.Node{value}
 		if value.Kind == yamlv4.SequenceNode {
 			from = value.Content
 		}
 		for _, m := range from {
 			if m = unalias(m); m.Kind == yamlv4.MappingNode {
-				_, other := mergedKeys(m, seen)
-				nonString = nonString || other
+				found = holdsNonString(m, known) || found
 			}
 		}
 	}
-	return merges, nonString
+	known[n] = found
+	return found
 }
 
 func unalias(n *yamlv4.Node) *yamlv4.Node {
