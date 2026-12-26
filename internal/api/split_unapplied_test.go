@@ -1,8 +1,10 @@
 package api
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"slices"
 	"strings"
@@ -404,6 +406,193 @@ func TestUndoneSplitStopsAnApplyThatHasNotStarted(t *testing.T) {
 			}
 			if err == nil || !strings.Contains(err.Error(), "the machine's Desired release changed") {
 				t.Fatalf("the plan of the undone split: %v", err)
+			}
+		})
+	}
+}
+
+// thinPlaces writes the draft's thinning through the route, as the warden does; with no place, the undo.
+func (s *splitEnv) thinPlaces(k string, places ...string) *httptest.ResponseRecorder {
+	s.t.Helper()
+	body, err := json.Marshal(map[string][]string{"remove": append([]string{}, places...)})
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	return s.do(s.api, call{method: "PUT", path: prefix + "/drafts/" + s.draft + "/import-bases/" + s.machine, token: s.human("h-approver"),
+		key: k, ifMatch: s.draftTag(), body: string(body)})
+}
+
+func (s *splitEnv) draftTag() string {
+	s.t.Helper()
+	return s.do(s.api, call{method: "GET", path: prefix + "/drafts/" + s.draft, token: s.human("h-author")}).Header().Get("ETag")
+}
+
+// publish publishes the draft as it is; a refused publication is over, so that the draft can change again.
+func (s *splitEnv) publish() *refusal {
+	s.t.Helper()
+	s.publishing()
+	u, ref := s.build()
+	if ref == nil {
+		s.unit = u
+		_, ref = s.commit()
+	}
+	if ref != nil {
+		mustExec(s.t, s.db, `UPDATE operation SET state = 'failed', error = '{}', owner = NULL, owner_epoch = NULL, lease_until = NULL
+			WHERE id = $1 AND state = 'running'`, s.job.op)
+	}
+	return ref
+}
+
+// PA §3.2.2 "Undoing": the undo in every state of the machine, by a person who follows the texts. Where the undo
+// is written, they take back the fragments of the splits that are not applied and publish, waiting for an apply
+// that runs; where it is refused, they leave the fragments and discard the draft. Each setting that a split moved
+// is then in the machine's next release once.
+func TestUndoInEachMachineState(t *testing.T) {
+	t.Parallel()
+	const (
+		quota      = "diskQuotaSupport: true"
+		quotaPath  = "doc[0]/machine/features"
+		quotaShare = "machine:\n  features:\n    diskQuotaSupport: true\n"
+		ruleShare  = "machine:\n  udev:\n    rules:\n      - " + splitRule + "\n"
+		plain      = "machine:\n  sysctls:\n    vm.max_map_count: \"262144\"\n"
+	)
+	// The first split moves the rule into the fragment udev, the second the quota into the fragment quota.
+	first := func(s *splitEnv) string {
+		rel, _ := s.split()
+		return rel
+	}
+	second := func(s *splitEnv, root string, paths ...string) {
+		s.republish("k-second-0123456789abcde", func() {
+			s.thin(root, paths...)
+			s.fragment("quota", "cluster", quotaShare)
+			s.assign("udev", "quota")
+		})
+	}
+	set := func(s *splitEnv, op, state string) {
+		mustExec(s.t, s.db, `UPDATE operation SET state = $2, result = CASE WHEN $2 = 'completed' THEN '{}'::jsonb END,
+			error = CASE WHEN $2 = 'failed' THEN '{}'::jsonb END WHERE id = $1`, op, state)
+	}
+	apply := func(s *splitEnv, release string, states ...string) string {
+		mustExec(s.t, s.db, `ALTER TABLE operation DISABLE TRIGGER attempted`) // no node was sent anything
+		ce := s.approved(release)
+		op, err := ce.a.commitPlan(s.t.Context(), ce.pid)
+		if err != nil {
+			s.t.Fatal(err)
+		}
+		for _, state := range states {
+			set(s, op.Operation, state)
+		}
+		return op.Operation
+	}
+	type row struct {
+		name    string
+		reach   func(*splitEnv) (op string) // op is the apply that still runs
+		written bool
+		back    []string // the fragments the person takes back
+		ends    string   // how the running apply ends
+	}
+	rows := []row{
+		{name: "no split", reach: func(*splitEnv) string { return "" }},
+		{name: "a split published", written: true, back: []string{"udev"}, reach: func(s *splitEnv) string { first(s); return "" }},
+		{name: "two splits published", written: true, back: []string{"udev", "quota"}, reach: func(s *splitEnv) string {
+			first(s)
+			second(s, s.root, splitPath, quotaPath)
+			return ""
+		}},
+		{name: "the split applied", reach: func(s *splitEnv) string {
+			s.state("applied_release", first(s))
+			return ""
+		}},
+		{name: "a split applied and a second one published", written: true, back: []string{"quota"}, reach: func(s *splitEnv) string {
+			rel, thinned := s.split()
+			s.state("applied_release", rel)
+			second(s, thinned, quotaPath)
+			return ""
+		}},
+		{name: "the split undone", reach: func(s *splitEnv) string {
+			first(s)
+			s.republish("k-undone-0123456789abcde", func() { s.thin(s.root); s.fragment("udev", "cluster", plain) })
+			return ""
+		}},
+		{name: "an import published and not applied", reach: func(s *splitEnv) string { s.imported("k-import-0123456789abcde"); return "" }},
+		{name: "another import adopted", reach: func(s *splitEnv) string {
+			rel, base := s.imported("k-import-0123456789abcde")
+			s.readableBase(base)
+			s.state("applied_release", rel)
+			return ""
+		}},
+		{name: "the apply cancelled", written: true, back: []string{"udev"}, reach: func(s *splitEnv) string {
+			apply(s, first(s), "unresolved", "cancelled")
+			return ""
+		}},
+		{name: "the apply failed", written: true, back: []string{"udev"}, reach: func(s *splitEnv) string {
+			apply(s, first(s), "sending", "verifying", "failed")
+			return ""
+		}},
+	}
+	for _, states := range [][]string{{"committed"}, {"committed", "sending"}, {"committed", "sending", "verifying"}, {"committed", "unresolved"}} {
+		for _, ends := range []string{"failed", "completed"} {
+			rows = append(rows, row{name: "the apply " + states[len(states)-1] + ", then " + ends, written: true, back: []string{"udev"}, ends: ends,
+				reach: func(s *splitEnv) string { return apply(s, first(s), states[1:]...) }})
+		}
+	}
+	for _, r := range rows {
+		t.Run(r.name, func(t *testing.T) {
+			t.Parallel()
+			s := newSplitEnv(t)
+			s.readableBase(s.root)
+			op := r.reach(s)
+			s.draft = s.secondDraft("k-undo-draft-0123456789a")
+			refused := func(k string) { // the undo is refused: leave the fragments, discard the draft
+				t.Helper()
+				p := wantProblem(t, s.thinPlaces(k), http.StatusConflict, "conflict")
+				if p["rule"] != "no-split" || p["machine"] != s.machine || !strings.Contains(p["detail"].(string), "leave its fragments as they are and discard this draft") {
+					t.Fatalf("the refusal: %v", p)
+				}
+				if rec := s.do(s.api, call{method: "POST", path: prefix + "/drafts/" + s.draft + "/discard", token: s.human("h-author"),
+					key: k + "-discard", ifMatch: s.draftTag(), body: "{}"}); rec.Code != http.StatusOK {
+					t.Fatalf("the discard: %d %s", rec.Code, rec.Body)
+				}
+				s.republish("k-next-0123456789abcdefg", func() {})
+			}
+			if !r.written {
+				before := s.count(`SELECT count(*) FROM import_base_revision`)
+				refused("k-undo-0123456789abcdefg")
+				if n := s.count(`SELECT count(*) FROM import_base_revision`); n != before {
+					t.Fatal("the refused undo wrote a revision")
+				}
+			} else {
+				if rec := s.thinPlaces("k-undo-0123456789abcdefg"); rec.Code != http.StatusOK {
+					t.Fatalf("the undo: %d %s", rec.Code, rec.Body)
+				}
+				for _, name := range r.back {
+					s.fragment(name, "cluster", plain)
+				}
+				ref := s.publish()
+				if op != "" {
+					if ref == nil || ref.code != "scope-busy" {
+						t.Fatalf("an apply runs: %v; want scope-busy", ref)
+					}
+					if s.count(`SELECT count(*) FROM operation WHERE id = $1 AND state <> 'unresolved'`, op) == 1 {
+						set(s, op, "unresolved")
+					}
+					set(s, op, r.ends)
+					if r.ends == "completed" {
+						mustExec(t, s.db, `UPDATE machine_state SET applied_release = desired WHERE machine = $1`, s.machine)
+					}
+					ref = s.publish()
+				}
+				if r.ends == "completed" {
+					if ref == nil || ref.code != "stale-input" {
+						t.Fatalf("the split is applied: %v; want stale-input", ref)
+					}
+					refused("k-undo-again-0123456789a") // the clients say to write the thinning again
+				} else if ref != nil {
+					t.Fatal(ref, ref.extra)
+				}
+			}
+			if rule, q := s.rules(), strings.Count(string(s.compiled), quota); rule != 1 || q != 1 {
+				t.Fatalf("the next release holds the rule %d times and the quota %d times, want 1 and 1", rule, q)
 			}
 		})
 	}

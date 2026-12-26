@@ -71,6 +71,17 @@ func thinImportBase(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result
 	if err != nil {
 		return result{}, err
 	}
+	if len(in.Remove) == 0 { // an undo needs the split it undoes (§3.2.2 "Undoing")
+		var split bool
+		if err := tx.QueryRowContext(ctx, `SELECT sb.id IS NOT NULL FROM machine_state st JOIN machine m ON m.id = st.machine`+importBaseJoins+`
+			WHERE st.machine = $2`, d.id, k.machine).Scan(&split); err != nil {
+			return result{}, err
+		}
+		if !split {
+			return result{}, refuse(http.StatusConflict, "conflict", "No published split of this machine waits for an apply, so there is nothing to undo. "+
+				"If the split is applied, leave its fragments as they are and discard this draft.").with("rule", "no-split").with("machine", k.machine)
+		}
+	}
 	decl, role, err := importBaseDeclarations(ctx, tx, root.String)
 	if err != nil {
 		return result{}, err

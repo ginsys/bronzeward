@@ -214,7 +214,8 @@ appends to can appear twice in the next release. Bronzeward does not refuse that
 To undo a split that you published and did not apply, use the command line, in one draft: run
 `bronzewardctl import-base thin <machine> --draft <draft> --keep-all`, take back what every split since the
 applied configuration changed in the machine's fragments, then publish. Once a split is applied, this
-brings nothing back, so leave its fragments as they are.
+brings nothing back, so leave its fragments as they are. The command is refused where no published split
+waits for an apply: then discard the draft.
 
 ## What this page does not establish
 
