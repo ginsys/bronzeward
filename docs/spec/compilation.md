@@ -3045,11 +3045,12 @@ outcomes through both implementations (E3 §4.3); the choice belongs to
   **(choice §16.41)**. The dependency
   bot's configuration therefore allows a patch or digest update of the module
   to merge automatically with CI green, and no ordinary minor or major. A patch
-  still needs a person's commit, because the CLI's recorded transcripts name
-  the library version and CI compares them exactly. The configuration also
-  lets a security fix merge automatically with CI green, this test and the
-  transcripts included, because only a repository-wide setting of the bot
-  stops that.
+  still needs a person's commit because of another test,
+  `TestTheRecordedDifference` (`internal/compile/schemadiff`, CI job `go`): it
+  fails on another pinned module version until a person records it. The
+  configuration also lets a security fix merge automatically with CI green,
+  both tests included, because only a repository-wide setting of the bot stops
+  that.
 - **Refuse a document the contract's nodes cannot decode** **(choice
   §16.33)**. The compiler checks what it composed, after patches, the
   hostname and the machinery's own encoding, because that stream is what a
@@ -3865,10 +3866,11 @@ in place as
     own, leaves patch and digest updates to the shared preset, which
     automerges them with CI green, and opens an ordinary minor or major only
     when ticked on the dependency bot's dashboard, without automerge. A patch still needs a
-    person's commit, because the CLI's recorded transcripts name the library
-    version and CI compares them exactly. A patch leaves the other pins
+    person's commit because of another test, `TestTheRecordedDifference`
+    (`internal/compile/schemadiff`, CI job `go`), which fails on another pinned
+    module version until a person records it. A patch leaves the other pins
     behind: the fixture's versions, the list of Talos API methods and the
-    documents that name the baseline. The test does not catch a difference
+    documents that name the baseline. The rendering test does not catch a difference
     that only an input shape no case has would show (among others a
     single-document configuration, VM mode, the CA key's typed reference),
     what only other secret values would show, a change in what the library
@@ -3877,9 +3879,9 @@ in place as
     and major included, may merge automatically with CI green and opens without
     the tick: Renovate applies its `vulnerabilityAlerts` settings after every
     package rule, so only a change of those settings, which holds for every
-    package of the repository, stops it; a patch-level one also fails on the
-    transcripts until a person rewrites them. This choice does not change
-    those settings. A bump of another module that raises the machinery as its
+    package of the repository, stops it; it also fails
+    `TestTheRecordedDifference` until a person records its version. This choice
+    does not change those settings. A bump of another module that raises the machinery as its
     own requirement is outside the bot's rules and inside the test, which runs
     on every pull request. Alternative: keep patch automerge off, so that a
     person reads each ordinary patch before it merges, at the cost of that
