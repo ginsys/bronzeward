@@ -1489,10 +1489,13 @@ For each machine:
    every such list of the machine by document kind and path, with each fragment
    whose own text holds the item there, and never the item. An element of
    `interfaces`, `vlans` and `admissionControl`, which the machinery merges by a
-   key, is found by that key where one element on each side has it, and its lists
-   are compared too; an element of any other list is compared whole. The
+   key, is found by that key, and its lists are compared too; where two elements
+   have one key, their lists are compared together, because the machinery merges
+   into the first. An element of any other list is compared whole. The
    `entrypoint` and `args` of a `ContainerConfig` are exempt: a repeated word of a
-   command line can be meant. **Limits.** Not refused: a repeat inside a list
+   command line can be meant. A list that a fragment replaces is judged by the
+   same count, so a repeat that the fragment means there is refused too.
+   **Limits.** Not refused: a repeat inside a list
    element that Talos does not merge by a key; two fragments that repeat each
    other where the import base lacks the item; a repeat whose items differ in form
    (`1` and `"1"` in a free-form document). The equivalence check composes on

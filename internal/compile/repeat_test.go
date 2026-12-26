@@ -77,11 +77,16 @@ func TestCompileRefusesARepeatedList(t *testing.T) {
 		{"deleted, then set twice", udev(a), []string{noRules, udev(a), udev(a)}, rules, "layer-b, layer-c"},
 		{"deleted with another list, then set twice", udev(a), []string{noRules + "  sysctls: {a: b}\n", udev(a), udev(a)}, rules, "layer-b, layer-c"},
 		{"an address", nics(eth0), []string{nics(eth0)}, addresses, "layer-a"},
+		{"an address the fragment gives by an alias", nics(eth0 + ", " + eth1),
+			[]string{nics("{interface: eth0, addresses: &a [10.0.0.2/24]}, {interface: eth1, addresses: *a}")},
+			"/machine/network/interfaces/1/addresses", "layer-a"},
 		{"another address", nics(eth0), []string{nics("{interface: eth0, addresses: [10.0.0.2/24]}")}, "", ""},
 		{"an address of an interface by its selector", nics(bus0), []string{nics(bus0)}, addresses, "layer-a"},
 		{"an address of another selector", nics(bus0), []string{nics(bus1)}, "", ""},
 		{"an address of the second interface", nics(eth0 + ", " + eth1), []string{nics(eth1)}, "/machine/network/interfaces/1/addresses", "layer-a"},
-		{"two interfaces of one name", nics(eth0 + ", " + eth0), []string{nics(eth0)}, "", ""},
+		{"two interfaces of one name", nics(eth0 + ", " + eth0), []string{nics(eth0)}, addresses, "layer-a"},
+		{"two interfaces of one name, another address", nics(eth0 + ", " + eth0),
+			[]string{nics("{interface: eth0, addresses: [10.0.0.3/24]}")}, "", ""},
 		{"interfaces deleted, the second set again", nics(eth0 + ", " + eth1), []string{noNICs, nics(eth1)}, "", ""},
 		{"interfaces deleted, one address twice before", nics("{interface: eth0, addresses: [10.0.0.1/24, 10.0.0.1/24]}, " + eth1), []string{noNICs, nics(eth0)}, "", ""},
 		{"interfaces deleted and set in the other order", nics(eth0 + ", " + eth1), []string{noNICs, nics(eth1), nics(eth0)}, "", ""},
@@ -136,8 +141,9 @@ func TestRepeatedListOfAnAdmissionPlugin(t *testing.T) {
 // One refusal names every repeated list of the machine, and what to do.
 func TestCompileNamesEveryRepeatedList(t *testing.T) {
 	e := refusal(t, overImport(t, generatedBase(t), udev("BWSYNTH-a")+"---\n"+service("x"), udev("BWSYNTH-a"), service("x")), RuleRepeat, "BWSYNTH-a", "A=1")
-	if len(e.Paths) != 2 || e.Input != "fragment[0]" || !strings.HasSuffix(e.Message, ". Stop selecting the fragment for this machine, "+
-		"or select one in its place that leaves out this list: the machine configuration at "+e.Paths[0]+
+	if len(e.Paths) != 2 || e.Input != "fragment[0]" || !strings.HasSuffix(e.Message, ". For this machine, select in the fragment's place "+
+		"one without the entries that the imported configuration already holds in the list, or stop selecting it if nothing else "+
+		"in it is wanted: the machine configuration at "+e.Paths[0]+
 		", which layer-a also sets; ExtensionServiceConfig at "+e.Paths[1]+", which layer-b also sets") {
 		t.Fatalf("paths %q, input %q, message %q", e.Paths, e.Input, e.Message)
 	}
