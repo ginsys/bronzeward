@@ -943,15 +943,16 @@ func TestProposalsAcrossLibraryVersions(t *testing.T) {
 			(SELECT fragment_revision FROM release_source WHERE release = $1 AND kind = 'fragment' AND name = 'own-note')`, p.rel, document)
 	}
 	w1 := map[string][]string{"shared-settings": {"w1"}, "worker-settings": {"w1"}}
-	// A key that a v1.14 node merges otherwise than a newer library, here only the library's stated version.
+	// A key that a v1.14 node merges otherwise than a newer library, which the build's own library is. A
+	// stated v1.14 library stands for an older build.
+	version := compile.LibraryVersion
+	t.Cleanup(func() { compile.LibraryVersion = version })
+	compile.LibraryVersion = func() (string, error) { return "v1.14.9", nil }
 	twice := "apiVersion: v1alpha1\nkind: ContainerConfig\nname: web\nimage: docker.io/library/nginx:1.27\nargs: [--%s]\n"
 	ownNote(fmt.Sprintf(twice, "a") + "---\n" + fmt.Sprintf(twice, "b"))
 	leftOut("a key set twice, the library of the contract's minor", nil)
-	version := compile.LibraryVersion
-	t.Cleanup(func() { compile.LibraryVersion = version })
-	compile.LibraryVersion = func() (string, error) { return "v1.15.0", nil }
-	leftOut("a key set twice, a newer library", w1)
 	compile.LibraryVersion = version
+	leftOut("a key set twice, a newer library", w1)
 
 	ownNote("machine:\n  bwNoSuchField: true\n")
 	leftOut("w1's own fragment does not load", w1)
