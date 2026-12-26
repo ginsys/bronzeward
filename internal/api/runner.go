@@ -346,8 +346,9 @@ func (a *API) markProblem(j job, step string, err error, outcome string) *refusa
 }
 
 // failure is the problem a failed step leaves on the operation. A compilation refusal carries its
-// rule and paths, which name no value (compilation §13); every other cause is logged by its step
-// alone, since an ingest or provider error names no value either.
+// rule and paths, and says what is wrong where the rule alone does not, naming no value
+// (compilation §13); every other cause is logged by its step alone, since an ingest or provider
+// error names no value either.
 func (a *API) failure(j job, step string, err error) *refusal {
 	var r *ingest.Refusal
 	switch {
@@ -356,7 +357,11 @@ func (a *API) failure(j job, step string, err error) *refusal {
 		if paths == nil {
 			paths = []string{}
 		}
-		return refuse(http.StatusUnprocessableEntity, "validation-failed", "compilation refused the input; the claim is abandoned").
+		said := "compilation refused the input"
+		if r.Detail != "" {
+			said += ": " + r.Detail
+		}
+		return refuse(http.StatusUnprocessableEntity, "validation-failed", said+"; the claim is abandoned").
 			with("rule", string(r.Rule)).with("paths", paths)
 	case errors.Is(err, provider.ErrUnavailable):
 		return refuse(http.StatusServiceUnavailable, "dependency-unavailable", "the provider is unavailable; the claim is abandoned")

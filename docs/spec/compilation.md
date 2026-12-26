@@ -480,6 +480,21 @@ give a node a path that reads as an embedded document's.
    mapping key that is not a scalar, which no path token can name, an outer
    mapping key holding `|` (§2.2), and an outer `!!binary` key, which decodes
    to text its token does not show.
+   Two texts are refused here too, before the machinery loads any document
+   **(choice §16.57)**. The refusal names the documents and what is wrong, never a
+   key or a value.
+   - **A mapping with a merge key (`<<`) and a key that is not a plain string**,
+     its own or one of a mapping it merges, at any depth (rule `merge-key`). Talos
+     libraries do not agree on it: `{1: a, <<: {"1": b}}` at the top of a
+     free-form setting gives `b` with v1.14.9 and `a` with v1.15.0. The keys are
+     not compared with each other. The person writes the key in quotes, or writes
+     the merged keys out. What is a merge key and what is a string is read with
+     the machinery's own decoder: `yes` is a string, `1`, `true`, `~` and a date
+     are not.
+   - **A document of kind `InlineDataVolumeConfig`** (rule `schema-unloadable`).
+     No supported contract knows the kind, and its file names can be secret. The
+     machinery drops a document that holds only `version`, `kind` and `name`, so
+     such a one would be stored and then be missing from every release.
 2a. **Release a filled hostname** (§6.1, **choice §16.37**). For an import
    (onboarding included) or a drift adoption of a machine that has a stored
    name, a `HostnameConfig` document of the parsed stream whose `hostname`
@@ -1428,6 +1443,10 @@ For each machine:
    The compiler performs no merge of its own (design §6.9). JSON6902 patches
    are refused: they were not tested and are refused for the v1.13
    multi-document configuration (SR §8; not rerun on v1.14).
+   An input that has a mapping of the rule `merge-key` (§2.3 step 2) is refused
+   before the machinery loads one, naming the input and its documents. A text
+   stored before the save refused it is so refused by every composition: a
+   publication's, the library check's and the equivalence check's (§6.2).
 5a. **Fill the hostname** (§6.1, **choice §16.36**). For a machine that has a
    name, read the composed configuration's hostname with the machinery's
    accessor. Where none is set and none of the exceptions of §6.1 item 2
@@ -2033,7 +2052,9 @@ contains it. Otherwise it is `cannot-decide`, reason `key-differs`, even beside
 differences between plain texts: the key was not read, so whether the two are
 equal is not known. It is `cannot-decide`, reason `not-composed`, when a side
 does not compose, a stream does not load, two documents of a side share a kind
-and name, or a side's layers set a key the node merges otherwise.
+and name, or a side's layers set a key the node merges otherwise. A side does not
+compose where it holds a mapping of the rule `merge-key` (§6 step 5), even against
+itself.
 
 **No digest decides.** A digest of the rendered output alone (the research
 note's E0) never answers *same* and never approves a refactoring: *same* comes
@@ -3266,6 +3287,7 @@ previous release with `wipe: false` shows `-wipe: <redacted:paired>` beside
 | Stage | Condition | Outcome | Persisted |
 | --- | --- | --- | --- |
 | Ingestion | Parse failure, or a mark addressing no node | Refused before any provider write; claim abandoned | Claim row, no payload |
+| Ingestion | A merge key beside a key that is not a plain string, or a document of kind `InlineDataVolumeConfig` (§2.3 step 2) | Refused before the machinery loads it, naming the documents and what is wrong; claim abandoned | Claim row, no payload |
 | Ingestion | Guard hit (§4.2) | Refused, naming paths and rule; claim abandoned | Claim row, no payload |
 | Ingestion | The CA key offered at §2.3 step 3a does not match the signer's | Refused before any provider write, `422 validation-failed`, rule `ca-key-mismatch`; claim abandoned | Claim row, no payload; the verdict and key version identity as an event of the `ingest` operation |
 | Ingestion | The signer holds no key for the cluster, or cannot read it, at §2.3 step 3a | Refused, `503 talos-access-unavailable`; claim abandoned | Claim row, no payload; the verdict as an event of the `ingest` operation |
@@ -3287,6 +3309,7 @@ previous release with `wipe: false` shows `-wipe: <redacted:paired>` beside
 | Compilation | A reference to a secret of another cluster (§5.1) | Publication refused | Nothing |
 | Compilation | An ordinary fragment overrides or deletes an import-base reference (§6) | Publication refused, naming the fragment and path | Nothing |
 | Compilation | Contract newer than renderer or not the node's minor; Kubernetes outside the window | Publication refused | Nothing |
+| Compilation | A stored text has a merge key beside a key that is not a plain string (§6 step 5) | Publication refused, rule `merge-key`, naming the input and its documents | Nothing |
 | Compilation | Native composition or validation rejects | Publication refused; message redacted or withheld (§8.3) | Nothing |
 | Compilation | A hostname filled from a machine's name that another machine of the cluster holds explicitly, or a node name that another machine's applied release holds (§6.1 item 6) | Publication refused, rule `hostname`, naming both machines | Nothing |
 | Ingestion | The machine's name changed between the removal of a filled hostname (§2.3 step 2a) and the draft transaction | The draft transaction is refused `409 stale-input`; re-ingest | Claim row, no payload |
@@ -4117,6 +4140,22 @@ in place as
     which lets the repeated list go out. The cost: a cluster whose applied
     release already holds such a list publishes nothing until the machine's
     selection leaves it out.
+57. **A merge key beside a key that is not a plain string, and the inline data
+    volume, are refused before the machinery reads them** (§2.3 step 2, §6 step 5,
+    [ginsys/bronzeward#1212](https://github.com/ginsys/bronzeward/issues/1212)).
+    The lead's decision, 26 December 2026, reversible by the owner. The first is
+    checked at the save and in the one step every composition runs, so no caller
+    can leave it out. Without a merge key v1.14.9 and v1.15.0 gave the same
+    result for an integer, boolean, null, float, octal, hexadecimal and exponent
+    key against its quoted text, in two layers and, where step 2 does not refuse
+    it already, in one mapping (a probe of the composition, not kept), so those
+    stay allowed.
+    Not chosen: compare the keys and refuse only a clash, which has to repeat how
+    each library spells a key; refuse every such key; check only while the
+    library is newer than the contract, as `contract-merge` does, which lets a
+    text in today that the next library reads otherwise. The cost: a text whose
+    keys do not clash is refused too. What stays open: a volume document stored
+    before this is still dropped without a word when a release is made.
 
 ## 17. Traceability
 

@@ -50,6 +50,7 @@ const (
 	RuleRejected     Rule = "rejected"      // the machinery cannot load an input or merge a fragment
 	RuleReservedText Rule = "reserved-text" // a string of the composed output holds the text !bwref
 	RuleInvalid      Rule = "invalid"       // the composed configuration fails validation
+	RuleMergeKey     Rule = "merge-key"     // an input has a mapping with a merge key and a key that is not a plain string
 )
 
 // Error is a refused composition or a failed validation. It names the rule, the input the
@@ -105,7 +106,9 @@ type Materialized struct{ s *string }
 // machineconfig patch applies them. The result is always loaded and re-encoded without comments,
 // so that a composition without fragments is normalized as one with them. A fragment that loads
 // as a JSON6902 patch is refused by ingest's rule, returned as is; ingestion already refuses such
-// a fragment as schema-unloadable, so this holds only for a Resolved made some other way.
+// a fragment as schema-unloadable, so this holds only for a Resolved made some other way. An input whose
+// merge keys Talos versions read differently is refused before any is loaded (RuleMergeKey), here and at no
+// caller, so that nothing composes one.
 func Compose(base ingest.Resolved, fragments []ingest.Resolved) (Materialized, error) {
 	m, _, err := compose(base, fragments)
 	return m, err
@@ -114,6 +117,15 @@ func Compose(base ingest.Resolved, fragments []ingest.Resolved) (Materialized, e
 // compose is Compose, also giving the machinery's message for a rejection: plaintext, which
 // quotes values, for Compile's template redaction only.
 func compose(base ingest.Resolved, fragments []ingest.Resolved) (Materialized, string, error) {
+	for i, r := range append([]ingest.Resolved{base}, fragments...) {
+		docs, err := r.MergeKeyDocs()
+		if err != nil {
+			return Materialized{}, err.Error(), &Error{Rule: RuleRejected, Input: inputName(i)}
+		}
+		if len(docs) > 0 {
+			return Materialized{}, "", &Error{Rule: RuleMergeKey, Input: inputName(i), Paths: docs, Message: ingest.MergeKeyMessage}
+		}
+	}
 	in := base.Input()
 	if _, err := in.Config(); err != nil {
 		return Materialized{}, err.Error(), &Error{Rule: RuleRejected, Input: "base"}

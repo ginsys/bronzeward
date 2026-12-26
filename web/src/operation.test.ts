@@ -299,6 +299,13 @@ describe("the timeline (ginsys/bronzeward#359, W8)", () => {
     expect(line).not.toContain("No applied release");
   });
 
+  test("a refused import says what the server found wrong beside its rule and paths; a refused publication keeps to its message", () => {
+    const error = { type: "urn:bronzeward:problem:validation-failed", title: "x", status: 422, detail: "write the key in quotes", rule: "merge-key", paths: ["doc[0]"] };
+    const line = (kind: string) => text(h(Outcome, { o: op({ kind, state: "failed", error: error as never }) }));
+    expect(line("ingest")).toContain("The rule: merge-key. The paths: doc[0]. The server says: write the key in quotes.");
+    expect(line("publish")).not.toContain("The server says");
+  });
+
   test("the page says it follows the operation and that closing it stops nothing, and has no retry control", () => {
     const page = h(OperationTimeline, { id: OP, o: op({ state: "sending" }), reread: () => {} });
     expect(text(page)).toContain(LIVE);

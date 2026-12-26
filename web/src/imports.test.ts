@@ -160,6 +160,17 @@ describe("a watch's end", () => {
     // A step that says to report "with the reference below" points at a block this text does not carry.
     expect(text(await ended(c, ing(), failed("internal-error"), "failed", NOW, "e1"))).toBe("This import failed. The server failed while handling the request. Import again");
   });
+
+  test("an import refused for what its document says shows the server's explanation", async () => {
+    const detail = "compilation refused the input: write the key in quotes, or write the merged keys out; the claim is abandoned";
+    const refused = (extra: object) => op({ state: "failed", error: { type: "urn:bronzeward:problem:validation-failed", title: "x", status: 422, detail, rule: "merge-key", paths: ["doc[0]"], ...extra } as never });
+    const c = reading({ kind: "transport" }).client;
+    expect(text(await ended(c, ing(), refused({}), "failed", NOW, "e1"))).toBe(
+      `This import failed. The server checked this and found it not valid. The server says: ${detail}. Import again`,
+    );
+    // The detail of a refused mark can name the path, so it stays hidden.
+    expect(text(await ended(c, ing(), refused({ position: 0 }), "failed", NOW, "e1"))).not.toContain("The server says");
+  });
   test("a pause, a resume-failed and a lapsed lease end the watch on a running operation, the last of unknown outcome", async () => {
     const c = reading({ kind: "transport" }).client;
     expect(text(await ended(c, ing({ state: "paused" }), op({}), "paused", NOW, "e1"))).toMatch(/^Paused for review \(expires /);

@@ -10,7 +10,7 @@ import { useWrites } from "./forms.tsx";
 import { settledReads } from "./imports.tsx";
 import { type Failed, Id, readPages, Ref, useReads } from "./list.tsx";
 import { operationNext, operationNow, recoveryOperationPath } from "./operation-words.ts";
-import { whyRefused, withKinds } from "./problems.tsx";
+import { importSays, whyRefused, withKinds } from "./problems.tsx";
 import { MachineById, Named } from "./titles.tsx";
 import { safeText, safeWord } from "./safe.ts";
 import { eventLine, RESTORED, watch } from "./progress.ts";
@@ -85,7 +85,7 @@ export function Outcome({ o, cause: why }: { o: Operation; cause?: string | unde
   // A publish or ingest problem document says why the configuration was refused; an apply record has no such members.
   const refused = typeof err["type"] === "string" ? whyRefused(err) : { facts: "" };
   const refusal = (refused.facts !== "" || refused.machine !== undefined) && (
-    <> {refused.facts}{refused.machine !== undefined && <> The machine it names: <MachineById id={refused.machine} />.</>}</>
+    <> {refused.facts}{o.kind === "ingest" && importSays(err)}{refused.machine !== undefined && <> The machine it names: <MachineById id={refused.machine} />.</>}</>
   );
   switch (o.state) {
     case "completed": {

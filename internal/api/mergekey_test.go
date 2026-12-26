@@ -1,0 +1,69 @@
+package api
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+)
+
+const (
+	mixedKeys   = "machine:\n  kubelet:\n    extraConfig:\n      7316: qzxexplicit\n      <<: {\"7316\": qzxinherited}\n"
+	mergeWayOut = "write the key in quotes, or write the merged keys out"
+	volumeKind  = "machine:\n  env: {EXAMPLE: ok}\n---\nkind: InlineDataVolumeConfig\nname: qzxapp\n"
+	volumeSays  = "no supported Talos version knows the document kind InlineDataVolumeConfig"
+)
+
+// A save that is refused for what the document says tells in its detail what is wrong and quotes nothing of
+// the document, for a fragment and for an import (compilation.md §2.3).
+func TestSaveRefusalSaysWhy(t *testing.T) {
+	for _, tc := range []struct{ name, text, rule, path, says string }{
+		{"merge-key", mixedKeys, "merge-key", "doc[0]", mergeWayOut},
+		{"volume-kind", volumeKind, "schema-unloadable", "doc[1]", volumeSays},
+	} {
+		check := func(t *testing.T, p map[string]any) {
+			t.Helper()
+			paths, _ := p["paths"].([]any)
+			detail, _ := p["detail"].(string)
+			if p["rule"] != tc.rule || len(paths) != 1 || paths[0] != tc.path || !strings.Contains(detail, tc.says) {
+				t.Errorf("problem %v, want rule %s at %s saying %q", p, tc.rule, tc.path, tc.says)
+			}
+			if strings.Contains(detail, "7316") || strings.Contains(detail, "qzx") {
+				t.Errorf("the detail quotes the document: %s", detail)
+			}
+		}
+		t.Run("fragment "+tc.name, func(t *testing.T) {
+			ie := newFragmentEnv(t, options{})
+			check(t, wantProblem(t, ie.putFragment("registries", fragmentPut(t, "cluster", tc.text, nil, nil), ie.etag, "k-fragment-says-0001"),
+				http.StatusUnprocessableEntity, "validation-failed"))
+		})
+		t.Run("import "+tc.name, func(t *testing.T) {
+			ie := newIngestEnv(t, options{})
+			op, j := ie.startJob(t, map[string]any{"document": tc.text})
+			ie.runWith(t, options{}, j)
+			check(t, ie.wantFailed(t, op, j.claim.ID, http.StatusUnprocessableEntity, "validation-failed"))
+		})
+	}
+}
+
+// A fragment stored before the save refused such a mapping stops a publication, and check-library names the
+// machine and the fragment before one is tried.
+func TestStoredMixedMergeKeysAreRefusedAndNamed(t *testing.T) {
+	b := newBuildEnv(t)
+	b.fragmentOf("network", "site", sanitizedSource{embedded: []byte("[]"), document: "apiVersion: v1alpha1\nkind: KubeStaticPodConfig\nname: example\n" +
+		"pod:\n  apiVersion: v1\n  kind: Pod\n  metadata:\n    name: example\n  7316: qzxexplicit\n  <<: {\"7316\": qzxinherited}\n"})
+	_, ref := b.build()
+	if ref == nil || ref.status != http.StatusUnprocessableEntity || ref.extra["rule"] != "merge-key" || ref.extra["fragment"] != "network" {
+		t.Fatalf("got %+v, want a merge-key refusal of the fragment network", ref)
+	}
+	if m, _ := ref.extra["message"].(string); !strings.Contains(m, mergeWayOut) {
+		t.Errorf("message %q", m)
+	}
+	n, out := b.checkLibrary()
+	if n != (LibraryCheck{Checked: 1, Refused: 1}) {
+		t.Fatalf("%+v:\n%s", n, out)
+	}
+	line := lineWith(t, out, "refused: ", b.cluster, "machine "+b.machine, `"rule":"merge-key"`, `"fragment":"network"`, mergeWayOut)
+	if strings.Contains(line, "7316") || strings.Contains(line, "qzx") {
+		t.Errorf("the line quotes the fragment: %s", line)
+	}
+}

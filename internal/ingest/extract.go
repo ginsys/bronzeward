@@ -73,6 +73,9 @@ func extract(req Request, guarded bool) (_ *Candidate, err error) {
 		return nil, err
 	}
 	seam.At("parse")
+	if err := unloadedRefusals(docs); err != nil {
+		return nil, err
+	}
 	// A refusal path can run through a key that holds a value being extracted, before or after
 	// substitution: every refusal is redacted against those values. When the machinery cannot
 	// load a document its secret fields are unknown, and a refusal names documents only.
@@ -607,6 +610,27 @@ func encodeStream(docs []*yaml.Node) ([]byte, error) {
 		return nil, errors.New("ingest: the sanitized stream could not be encoded")
 	}
 	return b.Bytes(), nil
+}
+
+// unloadedRefusals is the end of step 2 of compilation.md §2.3: what is refused before the machinery loads a document,
+// because it drops the document or panics on it, or because another version of it reads the text otherwise.
+// It names documents only.
+func unloadedRefusals(docs []*yaml.Node) error {
+	if bad := volumeKindDocs(docs); len(bad) > 0 {
+		return &Refusal{Rule: RuleSchemaUnloadable, Paths: bad, Detail: volumeKindDetail}
+	}
+	stream, err := encodeStream(docs)
+	if err != nil {
+		return err
+	}
+	bad, err := mergeKeyDocs(stream)
+	if err != nil {
+		return refuse(RuleSchemaUnloadable) // the machinery's own decoder does not take the text
+	}
+	if len(bad) > 0 {
+		return &Refusal{Rule: RuleMergeKey, Paths: bad, Detail: MergeKeyMessage}
+	}
+	return nil
 }
 
 // encodeStable writes the documents as encodeStream does, then writes their parse again until the

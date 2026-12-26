@@ -289,6 +289,15 @@ export function storedProblem(e: Record<string, unknown>): { problem: Problem; s
   return { problem: { ...e, type: str("type") ?? "", title: str("title") ?? "", status: status ?? 0, ...(detail !== undefined && { detail }), ...(instance !== undefined && { instance }) }, status };
 }
 
+// What the server says is wrong with a refused import, from the problem its operation stored: the general words of the
+// refusal do not tell it. "" for any other problem.
+export function importSays(e: unknown): string {
+  if (typeof e !== "object" || e === null) return "";
+  const { problem } = storedProblem(e as Record<string, unknown>);
+  const detail = problem.type === VALIDATION_FAILED ? shownDetail(problem) : undefined;
+  return detail === undefined ? "" : ` The server says: ${ended(detail)}`;
+}
+
 // The reference block: closed until opened, outside the status paragraph so the live region never reads it. A caller that
 // holds the whole problem document passes it as `document`, shown as JSON inside the same section.
 // Opened, it draws the text its Copy control copies (ginsys/bronzeward#1675): the one place a page prints identifiers
