@@ -7205,7 +7205,8 @@ machine list and one saved fragment, not the other pages.
        applied, still runs what it was imported with. For the cluster as it stands
        the command therefore also compiles the import base of that release alone,
        with no fragment, and names it `as imported`; where the publication
-       composes just that import base, it judges once and says `also as imported`.
+       composes just that import base, or one cause holds for both, it gives one
+       result and says `also as imported`.
        A Talos CA key in an import is the one the cluster's latest first-key act
        names, as in a publication.
     2. It goes on where a publication stops, so one run names every refused

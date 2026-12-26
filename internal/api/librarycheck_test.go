@@ -240,12 +240,15 @@ func TestCheckLibraryAdoptedImportOfTheAppliedRelease(t *testing.T) {
 	}
 }
 
-// With a published split that nothing applied, the import judged is the adopted one, not the split's: here the
-// split took the refused label out of the import base.
+// With a published split that nothing applied, the import judged is the adopted one and the publication's
+// configuration is the split's: here the split alone took the refused label out, with no fragment for it.
 func TestCheckLibraryAdoptedImportOfASplit(t *testing.T) {
 	b := adoptedOn(t, labelled(t, badLabel), labelFragment("edge"))
 	s := &splitEnv{buildEnv: b}
-	s.republish("k-draft-split-012345678", func() { s.thin(b.ibr, "doc[0]/machine/nodeLabels") })
+	s.republish("k-draft-split-012345678", func() {
+		s.thin(b.ibr, "doc[0]/machine/nodeLabels")
+		s.assign()
+	})
 	n, out := b.checkLibrary()
 	if n != (LibraryCheck{Checked: 2, Refused: 1}) {
 		t.Fatalf("%+v:\n%s", n, out)
@@ -253,7 +256,8 @@ func TestCheckLibraryAdoptedImportOfASplit(t *testing.T) {
 	lineWith(t, out, "refused: ", "machine "+b.machine, ", as imported: ", badLabel)
 }
 
-// An import that the publication composes with no fragment is judged once, on a line that names both.
+// An import that the publication composes with no fragment is judged once, on a line that names both, and so
+// is a cause that holds for both.
 func TestCheckLibraryAdoptedImportComposedAlone(t *testing.T) {
 	b := adoptedOn(t, labelled(t, badLabel), labelFragment("edge"))
 	mustExec(t, b.db, `UPDATE assignment SET head_revision_id = $2, head_revision = head_revision + 1 WHERE machine = $1`,
@@ -263,6 +267,13 @@ func TestCheckLibraryAdoptedImportComposedAlone(t *testing.T) {
 		t.Fatalf("%+v:\n%s", n, out)
 	}
 	lineWith(t, out, "refused: ", "machine "+b.machine, ", also as imported: ", badLabel)
+
+	mustExec(t, b.db, `UPDATE cluster SET contract = 'v1.12' WHERE id = $1`, b.cluster)
+	if n, out = b.checkLibrary(); n != (LibraryCheck{Checked: 1, Refused: 1}) {
+		t.Fatalf("%+v on a contract the library lacks:\n%s", n, out)
+	}
+	lineWith(t, out, "refused: ", "machine "+b.machine, ", also as imported: ", `"rule":"contract"`)
+	mustExec(t, b.db, `UPDATE cluster SET contract = 'v1.14' WHERE id = $1`, b.cluster)
 
 	var gen string
 	if err := b.db.QueryRow(`SELECT min(generation) FROM import_base_reference WHERE revision = $1`, b.ibr).Scan(&gen); err != nil {
