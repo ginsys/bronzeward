@@ -158,6 +158,7 @@ nav:
         - experiments/topf-patterns.md
         - experiments/tuppr-patterns.md
         - experiments/talosctl-oidc.md
+        - experiments/talos-old-fields.md
 
 hooks:
   - scripts/site/hooks.py
