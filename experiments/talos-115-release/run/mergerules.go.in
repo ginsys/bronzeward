@@ -24,11 +24,15 @@ func registryNew(kind, version string) (config.Document, error)
 type merger interface{ Merge(other any) error }
 
 // walk follows the cases of config/merge's merge function, in its order.
+// "[]" stands for a list's element, which a type's own Merge method merges by name.
 func walk(path string, t reflect.Type, replace bool, open map[reflect.Type]bool, out *[]string) {
 	pointer := ""
 	for {
 		if reflect.PointerTo(t).Implements(reflect.TypeFor[merger]()) {
 			*out = append(*out, fmt.Sprintf("%s %smethod %s", path, pointer, t.Name()))
+			if t.Kind() == reflect.Slice || t.Kind() == reflect.Map {
+				walk(path+"[]", t.Elem(), false, open, out)
+			}
 			return
 		}
 		if t.Kind() != reflect.Pointer {
@@ -43,6 +47,9 @@ func walk(path string, t reflect.Type, replace bool, open map[reflect.Type]bool,
 			how = "replace"
 		}
 		*out = append(*out, fmt.Sprintf("%s %s%s", path, pointer, how))
+		if e := t.Elem(); e.Kind() == reflect.Struct || e.Kind() == reflect.Pointer {
+			walk(path+"[]", e, false, open, out)
+		}
 	case reflect.Map:
 		if replace {
 			*out = append(*out, fmt.Sprintf("%s %sreplace map", path, pointer))

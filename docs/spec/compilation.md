@@ -2963,11 +2963,10 @@ outcomes through both implementations (E3 §4.3); the choice belongs to
   alone. Measured in both versions are a list over a list, equal lists, `[]`
   over a list, a list over `[]`, the four orders of a byte size and a
   percentage, and `0` and `0%` before and after each of those two
-  (`experiments/talos-115-release`, `merge-pairs/`). The limit: a key that
-  differs only inside a list element merged by name, or in a type with its own
-  `Merge` method, can go unreported at a library move, because `run/mergerules`
-  compares neither such elements nor what such a method calls, only its body,
-  which a person reads. While the machinery is of the contract's own minor the
+  (`experiments/talos-115-release`, `merge-pairs/`). The limit: a
+  difference in a function that a type's own `Merge` method calls can go
+  unreported at a library move, because `run/mergerules` compares only that
+  method's body, which a person reads. While the machinery is of the contract's own minor the
   check is off.
 - **Record the contract, not only the renderer.** The release records the
   target contract, the machinery module version and its checksum, the Kubernetes
