@@ -225,26 +225,26 @@ machines stay on Talos v1.14, and v1.14 stays the only Talos version a cluster c
 changes nothing on a machine.
 
 Run the [library check](#check-the-stored-configurations) first. It names each stored configuration that the
-new release refuses. Repair them with your present servers.
+new release refuses. Repair them with your present servers, and run the check again after each repair.
 
 The new release refuses these 14 things, which the old library accepts. Each repair given here was checked with
 both libraries. It was validated, not applied to a machine.
 
 | In your configuration | Write this instead |
 |---|---|
-| A `UserVolumeConfig` and an `ExternalVolumeConfig` with one name. Repair it before the update, see below. | Give the `ExternalVolumeConfig` another name. Change what uses it by that name or by its path under `/var/mnt`. |
+| A `UserVolumeConfig` or `ExistingVolumeConfig` and an `ExternalVolumeConfig` with one name. Repair it before the update, see below. | Give the `ExternalVolumeConfig` another name. Change what uses it by that name or by its path under `/var/mnt`. |
 | An `ExtensionServiceConfig` with a `name` that holds more than `a-z`, `0-9`, `-` and `_` | The name of the extension service, which holds only those characters. |
-| An extension service's configuration file with a `mountPath` such as `etc/x`, `/etc/./x` or `/etc/x/` | The shortest path from `/`, such as `/etc/x`: no `.` or `..` part, no `//`, no `/` at the end. |
+| An extension service's configuration file with a `mountPath` such as `etc/x`, `/etc/./x` or `/etc/x/` | The shortest path from `/`, such as `/etc/x`: no `.` or `..` part, no `//`, no `/` at the end, and no second file on that path. |
 | Two `mountPath`s of one service, one under the other, such as `/etc/a` and `/etc/a/b` | Two paths beside each other, such as `/etc/a` and `/etc/b`. |
 | A `KubeAuthorizerConfig` with a `name` such as `Bad_Name` | A name such as `bad-name`: `a-z`, `0-9` and `-`, with a letter or digit at both ends. |
-| A `Webhook` authorizer without `webhook.connectionInfo` | Remove that `KubeAuthorizerConfig`. The API server does not start with it, so it is not in use. |
+| A `Webhook` authorizer without `webhook.connectionInfo` | Remove that `KubeAuthorizerConfig`, and keep those for `Node` and `RBAC`. The API server does not start with it, so it is not in use. |
 | A `Webhook` authorizer with `connectionInfo.type: KubeConfigFile` | No replacement before Talos v1.15. See below. |
-| The API server argument `authentication-token-webhook-config-file` in a `KubeAPIServerConfig` | Remove the argument, once you know that nobody signs in through that webhook. See below. |
-| A `BGPInstanceConfig` neighbor with a `holdTime` of one or two seconds | `3s`, or more in whole seconds up to `65535s`. |
+| The API server argument `authentication-token-webhook-config-file` in a `KubeAPIServerConfig` | Remove it, and every other `authentication-token-webhook-` argument, once you know that nobody signs in through that webhook. See below. |
+| A `BGPInstanceConfig` neighbor with a `holdTime` such as `1s` or `3500ms` | `0s`, or whole seconds from `3s` to `65535s`. |
 | A container that names one container twice in `dependsOn.containers` | Name it once. |
 | A container that mounts a volume which no document declares | Add the document that declares it, such as a `UserVolumeConfig` with that name. |
-| A container that mounts a read-only external volume without the `ro` option | Add `ro` to that mount's `options`. If `rw` is there, `ro` takes its place. |
-| `system-reserved` in the kubelet's `enforceNodeAllocatable`, with `systemReservedCgroup: /taloscontainers` (not for a `container` mode machine) | Remove `system-reserved` from that list. The kubelet then no longer enforces that reservation. |
+| A container that mounts a read-only external or existing volume without the `ro` option | Add `ro` to that mount's `options`. If `rw` is there, `ro` takes its place. |
+| `system-reserved` in the kubelet's `enforceNodeAllocatable`, with `systemReservedCgroup: /taloscontainers` (not for a `container` mode machine) | Remove `system-reserved` from that list, or from the kubelet argument `enforce-node-allocatable` if you set that. The kubelet then no longer enforces that reservation. |
 | A volume size of `NaN%`. Repair it before the update, see below. | A real size, such as `100%`. |
 
 **Repair two of them before the update.** With one name for two volumes, or with a size of `NaN%`, the new
@@ -278,11 +278,11 @@ percentage over an earlier size in bytes is refused.
 
 **Two more are refused from this release on:**
 
-- A merge key (`<<`) beside, or bringing in, a key that is not plain text, such as `1` or `true`: put that key
-  in quotes, or write the merged keys out.
+- A merge key (`<<`) beside, or bringing in, a key that is not plain text, such as `1` or `true`: write the
+  mapping out without `<<`, with the values your machines have now.
 - A kubelet image that the configuration review cannot show, for example one taken from a secret: write the
-  image name as plain text. If it is still refused, a secret holds a word of those settings, such as `Kubelet`
-  as a key: rename it in the secret.
+  image name as plain text. If it is still refused, look for a secret that holds the same text as the image, or
+  a key such as `Kubelet`, and change it there.
 
 **What changes without a refusal:**
 
