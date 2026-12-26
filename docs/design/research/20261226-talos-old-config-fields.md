@@ -67,8 +67,8 @@ those and two undocumented fields that carry no mark (`features.rbac`, `features
 - **accepted, ?**: accepted; what the node then does is unknown.
 - **none**: there is no new document.
 
-No accepted pair gives a warning about the clash. Talos warns only that `files` and `seccompProfiles` are
-deprecated.
+No accepted pair gives a warning about the clash. Talos warns that an old field is deprecated for `files`,
+`baseRuntimeSpecOverrides` and `seccompProfiles` only (`types/v1alpha1/v1alpha1_validation.go:97-107`).
 
 **Same after a rewrite?** A "yes" was measured for the value tried, mostly a switched-on one. A switched-off
 setting can need the document left out.
@@ -110,7 +110,7 @@ differs, or is read by a route that was not followed.
 | `.machine.install.extensions` | none | none | cannot be written | unknown | mark: build the installer image |
 | `.machine.install.bootloader` | none | none | it never worked | none expected | mark |
 | `.machine.files` | `EtcFileConfig` (under `/etc` only), `CRICustomizationConfig` | accepted, ? | **no** for files under `/var` and for `/etc` files that Talos manages (`hosts`, `ssl/`, `cri/`, `kubernetes/` and more); see the CRI file below | unknown | runs `files`, `files.cri`; `v1alpha1_sequencer_tasks.go:575-622`, `types/runtime/etc_file.go:142-187` |
-| `.machine.env` | `EnvironmentConfig.variables` | new wins, by source order | yes | none expected | run `env`; `internal/pkg/environment/environment.go:37-49` |
+| `.machine.env` | `EnvironmentConfig.variables` | accepted, ?: both entries are passed on, the old one first; which one a program reads was not traced | yes | none expected | run `env`; `internal/pkg/environment/environment.go:37-49` |
 | `.machine.time` | `TimeSyncConfig` (`ntp.servers`, `enabled`, `bootTimeout`) | refused | yes | none expected | runs `time.servers`, `time.disabled`, `time.bootTimeout` |
 | `.machine.sysctls` | `SysctlConfig.params` | new wins, per key | yes | none expected | run `sysctls` |
 | `.machine.sysfs` | `SysfsConfig.params` | new wins, per key | yes | none expected | run `sysfs` |
@@ -205,7 +205,8 @@ row in the first table; settings inside them without a new field were not search
 
 Runs through the compile path at contract v1.14, on an old-form and a new-form generated base. Each pair ran
 as two fragments in both layer orders, and as one side in the machine's base with the other in a fragment,
-both directions.
+both directions. At contract v1.14 a `SeccompProfileConfig` in the base is refused on its own, so that
+direction shows nothing about the pair.
 
 | Pair | What Bronzeward does | What it says |
 |---|---|---|
