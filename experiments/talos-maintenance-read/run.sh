@@ -1,0 +1,43 @@
+#!/bin/bash
+# run.sh <directory filled by fetch.sh>
+# Every run of the record, then the saved output in evidence/. About ten minutes.
+set -euo pipefail
+here=$(dirname "$(realpath "$0")")
+W=$(realpath "$1")
+rm -rf "$W/runs"
+
+for v in v1.14.9 v1.15.0; do
+  unshare -rn bash "$here/reads.sh" "$W/dl-$v" "$W/runs/reads-$v"
+  DISK_SET=nvme-scsi unshare -rn bash "$here/disks.sh" "$W/dl-$v" "$W/runs/disks-$v"
+done
+unshare -rn bash "$here/range.sh" "$W/dl-v1.15.0" "$W/runs/range-v1.15.0"
+
+# One file per run; trailing blanks are cut, nothing else.
+mkdir -p "$here/evidence"
+collect() {
+  local out=$here/evidence/$1.txt dir=$W/runs/$1/out name gap=''
+  shift
+  for name in "$@"; do
+    printf '%s### %s\n' "$gap" "$name"
+    sed 's/[[:blank:]]*$//' "$dir/$name.txt"
+    gap=$'\n'
+  done > "$out"
+}
+for v in v1.14.9 v1.15.0; do
+  collect "reads-$v" vm-command version state-without-configuration state-nothing-listens state-silent-address \
+    get-machinestatus get-systeminformation get-platformmetadata get-hostnamestatus get-version \
+    get-links get-addresses get-disks get-discoveredvolumes get-systemdisk get-processors get-memorymodules \
+    get-securitystate get-machineconfig get-nodeidentity rd \
+    cert-1 log-fingerprint cert-2 cert-3-after-power-off log-fingerprint-after-power-off
+  collect "disks-$v" vm-command version get-disks-table get-disks
+done
+collect range-v1.15.0 silent-address range-answering-address range
+
+# The screen pictures, in 16 colours to keep them small.
+for v in v1.14.9 v1.15.0; do
+  unshare -rn bash "$here/screen.sh" "$W/dl-$v" "$W/runs/screen-$v"
+  for p in screen-first-answer screen-30s-later; do
+    magick "$W/runs/screen-$v/out/$p.png" -strip -colors 16 "$here/evidence/$p-$v.png"
+  done
+  cp "$W/runs/screen-$v/out/served-fingerprint.txt" "$here/evidence/screen-served-fingerprint-$v.txt"
+done

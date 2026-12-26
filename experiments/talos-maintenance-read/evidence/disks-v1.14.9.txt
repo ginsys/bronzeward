@@ -1,0 +1,213 @@
+### vm-command
+qemu-system-x86_64 -machine q35\,accel=kvm -cpu Nehalem -m 2048 -smp 2 -display none -monitor none -serial file:$R/console.log -daemonize -pidfile $R/qemu.pid -drive if=pflash\,format=raw\,unit=0\,readonly=on\,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash\,format=raw\,unit=1\,file=$R/vars.fd -cdrom $DL/metal-amd64.iso -smbios type=1\,manufacturer=Madeup-Maker\,product=Madeup-Model-279\,serial=MADEUP-SN-279\,uuid=27900000-0000-4000-8000-000000000279 -netdev user\,id=n0\,hostfwd=tcp:127.0.0.1:50000-10.0.2.15:50000\,hostfwd=tcp:10.99.0.42:50000-10.0.2.15:50000 -device virtio-net-pci\,netdev=n0\,mac=52:54:00:27:90:01 -netdev user\,id=n1\,restrict=on\,net=10.0.3.0/24 -device virtio-net-pci\,netdev=n1\,mac=52:54:00:27:90:02 -drive if=none\,id=n1\,format=qcow2\,file=$R/n1.qcow2 -device nvme\,drive=n1\,serial=MADEUP-NVME-A -drive if=none\,id=n2\,format=qcow2\,file=$R/n2.qcow2 -device nvme\,drive=n2\,serial=MADEUP-NVME-B -device virtio-scsi-pci\,id=scsi0 -drive if=none\,id=s1\,format=qcow2\,file=$R/s1.qcow2 -device scsi-hd\,drive=s1\,bus=scsi0.0\,vendor=MADEUP\,product=MADEUP-DISK\,serial=MADEUP-SCSI-A -drive if=none\,id=s2\,format=qcow2\,file=$R/s2.qcow2 -device scsi-hd\,drive=s2\,bus=scsi0.0\,vendor=MADEUP\,product=MADEUP-DISK\,serial=MADEUP-SCSI-B
+
+### version
+$ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 version --insecure
+Client:
+	Tag:         v1.14.9
+	SHA:         94a941e8
+	Built:
+	Go version:  go1.26.12
+	OS/Arch:     linux/amd64
+Server:
+	NODE:        127.0.0.1
+	Tag:         v1.14.9
+	SHA:         94a941e8
+	Built:
+	Go version:  go1.26.12
+	OS/Arch:     linux/amd64
+	Enabled:
+exit: 0, seconds: .025953352
+
+### get-disks-table
+$ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 get disks --insecure
+NODE        NAMESPACE   TYPE   ID        VERSION   SIZE     READ ONLY   TRANSPORT   ROTATIONAL   WWID                                                                         MODEL            SERIAL
+127.0.0.1   runtime     Disk   loop0     2         94 MB    true
+127.0.0.1   runtime     Disk   nvme0n1   2         8.6 GB   false       nvme                     nvme.1b36-4d41444555502d4e564d452d41-51454d55204e564d65204374726c-00000001   QEMU NVMe Ctrl   MADEUP-NVME-A
+127.0.0.1   runtime     Disk   nvme1n1   2         8.6 GB   false       nvme                     nvme.1b36-4d41444555502d4e564d452d42-51454d55204e564d65204374726c-00000001   QEMU NVMe Ctrl   MADEUP-NVME-B
+127.0.0.1   runtime     Disk   sda       2         8.6 GB   false       virtio      true                                                                                      MADEUP-DISK
+127.0.0.1   runtime     Disk   sdb       2         8.6 GB   false       virtio      true                                                                                      MADEUP-DISK
+127.0.0.1   runtime     Disk   sr0       2         365 MB   true        sata        true                                                                                      QEMU DVD-ROM
+exit: 0, seconds: .036069653
+
+### get-disks
+$ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 get disks -o yaml --insecure
+node: 127.0.0.1
+metadata:
+    namespace: runtime
+    type: Disks.block.talos.dev
+    id: loop0
+    version: 2
+    owner: block.DisksController
+    phase: running
+    created: 2026-12-26T21:21:06Z
+    updated: 2026-12-26T21:21:08Z
+spec:
+    dev_path: /dev/loop0
+    size: 94330880
+    pretty_size: 94 MB
+    io_size: 512
+    sector_size: 512
+    readonly: true
+    cdrom: false
+    bus_path: /virtual
+    sub_system: /sys/class/block
+    symlinks:
+        - /dev/disk/by-diskseq/9
+        - /dev/disk/by-loop-inode/0:2-6
+        - /dev/disk/by-loop-ref/\x2frootfs.sqsh
+---
+node: 127.0.0.1
+metadata:
+    namespace: runtime
+    type: Disks.block.talos.dev
+    id: nvme0n1
+    version: 2
+    owner: block.DisksController
+    phase: running
+    created: 2026-12-26T21:21:07Z
+    updated: 2026-12-26T21:21:08Z
+spec:
+    dev_path: /dev/nvme0n1
+    size: 8589934592
+    pretty_size: 8.6 GB
+    io_size: 512
+    sector_size: 512
+    readonly: false
+    cdrom: false
+    model: QEMU NVMe Ctrl
+    firmware_version: 10.0.13
+    serial: MADEUP-NVME-A
+    modalias: pci:v00001B36d00000010sv00001AF4sd00001100bc01sc08i02
+    wwid: nvme.1b36-4d41444555502d4e564d452d41-51454d55204e564d65204374726c-00000001
+    bus_path: /pci0000:00/0000:00:04.0/nvme
+    sub_system: /sys/class/block
+    transport: nvme
+    symlinks:
+        - /dev/disk/by-diskseq/11
+        - /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_MADEUP-NVME-A
+        - /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_MADEUP-NVME-A_1
+        - /dev/disk/by-id/nvme-nvme.1b36-4d41444555502d4e564d452d41-51454d55204e564d65204374726c-00000001
+        - /dev/disk/by-path/pci-0000:00:04.0-nvme-1
+---
+node: 127.0.0.1
+metadata:
+    namespace: runtime
+    type: Disks.block.talos.dev
+    id: nvme1n1
+    version: 2
+    owner: block.DisksController
+    phase: running
+    created: 2026-12-26T21:21:07Z
+    updated: 2026-12-26T21:21:08Z
+spec:
+    dev_path: /dev/nvme1n1
+    size: 8589934592
+    pretty_size: 8.6 GB
+    io_size: 512
+    sector_size: 512
+    readonly: false
+    cdrom: false
+    model: QEMU NVMe Ctrl
+    firmware_version: 10.0.13
+    serial: MADEUP-NVME-B
+    modalias: pci:v00001B36d00000010sv00001AF4sd00001100bc01sc08i02
+    wwid: nvme.1b36-4d41444555502d4e564d452d42-51454d55204e564d65204374726c-00000001
+    bus_path: /pci0000:00/0000:00:05.0/nvme
+    sub_system: /sys/class/block
+    transport: nvme
+    symlinks:
+        - /dev/disk/by-diskseq/10
+        - /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_MADEUP-NVME-B
+        - /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_MADEUP-NVME-B_1
+        - /dev/disk/by-id/nvme-nvme.1b36-4d41444555502d4e564d452d42-51454d55204e564d65204374726c-00000001
+        - /dev/disk/by-path/pci-0000:00:05.0-nvme-1
+---
+node: 127.0.0.1
+metadata:
+    namespace: runtime
+    type: Disks.block.talos.dev
+    id: sda
+    version: 2
+    owner: block.DisksController
+    phase: running
+    created: 2026-12-26T21:21:07Z
+    updated: 2026-12-26T21:21:08Z
+spec:
+    dev_path: /dev/sda
+    size: 8589934592
+    pretty_size: 8.6 GB
+    io_size: 512
+    sector_size: 512
+    readonly: false
+    cdrom: false
+    model: MADEUP-DISK
+    modalias: scsi:t-0x00
+    bus_path: /pci0000:00/0000:00:06.0/virtio2/host6/target6:0:0/6:0:0:0
+    sub_system: /sys/class/block
+    transport: virtio
+    rotational: true
+    symlinks:
+        - /dev/disk/by-diskseq/12
+        - /dev/disk/by-id/scsi-0MADEUP_MADEUP-DISK_MADEUP-SCSI-A
+        - /dev/disk/by-path/pci-0000:00:06.0-scsi-0:0:0:0
+---
+node: 127.0.0.1
+metadata:
+    namespace: runtime
+    type: Disks.block.talos.dev
+    id: sdb
+    version: 2
+    owner: block.DisksController
+    phase: running
+    created: 2026-12-26T21:21:07Z
+    updated: 2026-12-26T21:21:08Z
+spec:
+    dev_path: /dev/sdb
+    size: 8589934592
+    pretty_size: 8.6 GB
+    io_size: 512
+    sector_size: 512
+    readonly: false
+    cdrom: false
+    model: MADEUP-DISK
+    modalias: scsi:t-0x00
+    bus_path: /pci0000:00/0000:00:06.0/virtio2/host6/target6:0:1/6:0:1:0
+    sub_system: /sys/class/block
+    transport: virtio
+    rotational: true
+    symlinks:
+        - /dev/disk/by-diskseq/13
+        - /dev/disk/by-id/scsi-0MADEUP_MADEUP-DISK_MADEUP-SCSI-B
+        - /dev/disk/by-path/pci-0000:00:06.0-scsi-0:0:1:0
+---
+node: 127.0.0.1
+metadata:
+    namespace: runtime
+    type: Disks.block.talos.dev
+    id: sr0
+    version: 2
+    owner: block.DisksController
+    phase: running
+    created: 2026-12-26T21:21:07Z
+    updated: 2026-12-26T21:21:08Z
+spec:
+    dev_path: /dev/sr0
+    size: 365244416
+    pretty_size: 365 MB
+    io_size: 2048
+    sector_size: 2048
+    readonly: true
+    cdrom: true
+    model: QEMU DVD-ROM
+    modalias: scsi:t-0x05
+    bus_path: /pci0000:00/0000:00:1f.2/ata3/host2/target2:0:0/2:0:0:0
+    sub_system: /sys/class/block
+    transport: sata
+    rotational: true
+    symlinks:
+        - /dev/disk/by-diskseq/15
+        - /dev/disk/by-id/ata-QEMU_DVD-ROM_QM00005
+        - /dev/disk/by-path/pci-0000:00:1f.2-ata-3
+        - /dev/disk/by-path/pci-0000:00:1f.2-ata-3.0
+exit: 0, seconds: .056307763

@@ -1,0 +1,49 @@
+### silent-address
+10.99.0.7:50000, timeout 10 s: TimeoutError after 10.01 s
+
+### range-answering-address
+$ talosctl --talosconfig $R/talosconfig --nodes 10.99.0.42 version --insecure
+Client:
+	Tag:         v1.15.0
+	SHA:         b56a020b
+	Built:
+	Go version:  go1.27.5
+	OS/Arch:     linux/amd64
+Server:
+	NODE:        10.99.0.42
+	Tag:         v1.15.0
+	SHA:         b56a020b
+	Built:
+	Go version:  go1.27.5
+	OS/Arch:     linux/amd64
+	Enabled:
+exit: 0, seconds: .077221284
+
+### range
+timeout=0.5 at-once=16 seconds=8.11 answered=1 silent=253 version-reads=1
+timeout=0.5 at-once=16 seconds=8.07 answered=1 silent=253 version-reads=1
+timeout=0.5 at-once=16 seconds=8.06 answered=1 silent=253 version-reads=1
+timeout=0.5 at-once=64 seconds=2.06 answered=1 silent=253 version-reads=1
+timeout=0.5 at-once=64 seconds=2.08 answered=1 silent=253 version-reads=1
+timeout=0.5 at-once=64 seconds=2.07 answered=1 silent=253 version-reads=1
+timeout=0.5 at-once=254 seconds=0.60 answered=1 silent=253 version-reads=1
+timeout=0.5 at-once=254 seconds=0.62 answered=1 silent=253 version-reads=1
+timeout=0.5 at-once=254 seconds=0.58 answered=1 silent=253 version-reads=1
+timeout=1.0 at-once=16 seconds=16.06 answered=1 silent=253 version-reads=1
+timeout=1.0 at-once=16 seconds=16.07 answered=1 silent=253 version-reads=1
+timeout=1.0 at-once=16 seconds=16.07 answered=1 silent=253 version-reads=1
+timeout=1.0 at-once=64 seconds=4.13 answered=1 silent=253 version-reads=1
+timeout=1.0 at-once=64 seconds=4.10 answered=1 silent=253 version-reads=1
+timeout=1.0 at-once=64 seconds=4.11 answered=1 silent=253 version-reads=1
+timeout=1.0 at-once=254 seconds=1.10 answered=1 silent=253 version-reads=1
+timeout=1.0 at-once=254 seconds=1.15 answered=1 silent=253 version-reads=1
+timeout=1.0 at-once=254 seconds=1.38 answered=1 silent=253 version-reads=1
+timeout=2.0 at-once=16 seconds=32.08 answered=1 silent=253 version-reads=1
+timeout=2.0 at-once=16 seconds=32.16 answered=1 silent=253 version-reads=1
+timeout=2.0 at-once=16 seconds=32.26 answered=1 silent=253 version-reads=1
+timeout=2.0 at-once=64 seconds=8.27 answered=1 silent=253 version-reads=1
+timeout=2.0 at-once=64 seconds=8.12 answered=1 silent=253 version-reads=1
+timeout=2.0 at-once=64 seconds=8.06 answered=1 silent=253 version-reads=1
+timeout=2.0 at-once=254 seconds=2.07 answered=1 silent=253 version-reads=1
+timeout=2.0 at-once=254 seconds=2.07 answered=1 silent=253 version-reads=1
+timeout=2.0 at-once=254 seconds=2.07 answered=1 silent=253 version-reads=1

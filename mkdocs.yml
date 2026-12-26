@@ -84,6 +84,7 @@ nav:
         - design/research/20261020-topf-patterns.md
         - design/research/20261020-tuppr-patterns.md
         - design/research/20261226-talos-old-config-fields.md
+        - design/research/20261226-talos-maintenance-read.md
       - Identity and access:
         - design/research/20261021-talosctl-oidc.md
         - design/research/20261022-zitadel-test-idp.md
@@ -159,6 +160,7 @@ nav:
         - experiments/tuppr-patterns.md
         - experiments/talosctl-oidc.md
         - experiments/talos-old-fields.md
+        - experiments/talos-maintenance-read.md
 
 hooks:
   - scripts/site/hooks.py

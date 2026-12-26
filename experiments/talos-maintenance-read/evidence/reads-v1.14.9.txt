@@ -1,0 +1,1245 @@
+### vm-command
+qemu-system-x86_64 -machine q35\,accel=kvm -cpu Nehalem -m 2048 -smp 2 -display none -monitor none -serial file:$R/console.log -daemonize -pidfile $R/qemu.pid -drive if=pflash\,format=raw\,unit=0\,readonly=on\,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash\,format=raw\,unit=1\,file=$R/vars.fd -cdrom $DL/metal-amd64.iso -smbios type=1\,manufacturer=Madeup-Maker\,product=Madeup-Model-279\,serial=MADEUP-SN-279\,uuid=27900000-0000-4000-8000-000000000279 -netdev user\,id=n0\,hostfwd=tcp:127.0.0.1:50000-10.0.2.15:50000\,hostfwd=tcp:10.99.0.42:50000-10.0.2.15:50000 -device virtio-net-pci\,netdev=n0\,mac=52:54:00:27:90:01 -netdev user\,id=n1\,restrict=on\,net=10.0.3.0/24 -device virtio-net-pci\,netdev=n1\,mac=52:54:00:27:90:02 -drive if=none\,id=a\,format=qcow2\,file=$R/a.qcow2 -device ide-hd\,drive=a\,bus=ide.0\,model=MADEUP-DISK\,serial=MADEUP-DISK-A -drive if=none\,id=b\,format=qcow2\,file=$R/b.qcow2 -device ide-hd\,drive=b\,bus=ide.1\,model=MADEUP-DISK\,serial=MADEUP-DISK-B
+
+### version
+$ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 version --insecure
+Client:
+	Tag:         v1.14.9
+	SHA:         94a941e8
+	Built:
+	Go version:  go1.26.12
+	OS/Arch:     linux/amd64
+Server:
+	NODE:        127.0.0.1
+	Tag:         v1.14.9
+	SHA:         94a941e8
+	Built:
+	Go version:  go1.26.12
+	OS/Arch:     linux/amd64
+	Enabled:
+exit: 0, seconds: .030238571
+
+### state-without-configuration
+$ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 version --insecure
+Client:
+	Tag:         v1.14.9
+	SHA:         94a941e8
+	Built:
+	Go version:  go1.26.12
+	OS/Arch:     linux/amd64
+Server:
+	NODE:        127.0.0.1
+	Tag:         v1.14.9
+	SHA:         94a941e8
+	Built:
+	Go version:  go1.26.12
+	OS/Arch:     linux/amd64
+	Enabled:
+exit: 0, seconds: .038357455
+
+### state-nothing-listens
+$ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1:50001 version --insecure
+Client:
+	Tag:         v1.14.9
+	SHA:         94a941e8
+	Built:
+	Go version:  go1.26.12
+	OS/Arch:     linux/amd64
+Server:
+error getting version from node 127.0.0.1:50001: rpc error: code = Unavailable desc = connection error: desc = "transport: Error while dialing: dial tcp 127.0.0.1:50001: connect: connection refused"
+exit: 1, seconds: .028880037
+
+### state-silent-address
+$ talosctl --talosconfig $R/talosconfig --nodes 10.99.0.7 version --insecure
+Client:
+	Tag:         v1.14.9
+	SHA:         94a941e8
+	Built:
+	Go version:  go1.26.12
+	OS/Arch:     linux/amd64
+Server:
+error getting version from node 10.99.0.7: rpc error: code = Unavailable desc = connection error: desc = "transport: Error while dialing: dial tcp 10.99.0.7:50000: i/o timeout"
+exit: 1, seconds: 20.047985813
+
+### get-machinestatus
+$ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 get machinestatus -o yaml --insecure
+node: 127.0.0.1
+metadata:
+    namespace: runtime
+    type: MachineStatuses.runtime.talos.dev
+    id: machine
+    version: 7
+    owner: runtime.MachineStatusController
+    phase: running
+    created: 2026-12-26T21:19:49Z
+    updated: 2026-12-26T21:19:52Z
+spec:
+    stage: maintenance
+    status:
+        ready: true
+        unmetConditions: []
+exit: 0, seconds: .043685411
+
+### get-systeminformation
+$ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 get systeminformation -o yaml --insecure
+node: 127.0.0.1
+metadata:
+    namespace: hardware
+    type: SystemInformations.hardware.talos.dev
+    id: systeminformation
+    version: 1
+    owner: hardware.SystemInfoController
+    phase: running
+    created: 2026-12-26T21:19:52Z
+    updated: 2026-12-26T21:19:52Z
+spec:
+    manufacturer: Madeup-Maker
+    productName: Madeup-Model-279
+    version: pc-q35-10.0
+    biosVersion: 2025.02-8+deb13u1
+    serialnumber: MADEUP-SN-279
+    uuid: 27900000-0000-4000-8000-000000000279
+    wakeUpType: Power Switch
+exit: 0, seconds: .056360224
+
+### get-platformmetadata
+$ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 get platformmetadata -o yaml --insecure
+node: 127.0.0.1
+metadata:
+    namespace: runtime
+    type: PlatformMetadatas.talos.dev
+    id: platformmetadata
+    version: 2
+    owner: network.PlatformConfigApplyController
+    phase: running
+    created: 2026-12-26T21:19:49Z
+    updated: 2026-12-26T21:19:52Z
+spec:
+    platform: metal
+    instanceId: 27900000-0000-4000-8000-000000000279
+exit: 0, seconds: .050259703
+
+### get-hostnamestatus
+$ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 get hostnamestatus -o yaml --insecure
+exit: 0, seconds: .045733357
+
+### get-version
+$ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 get version -o yaml --insecure
+node: 127.0.0.1
+metadata:
+    namespace: runtime
+    type: Versions.runtime.talos.dev
+    id: version
+    version: 1
+    owner: runtime.VersionController
+    phase: running
+    created: 2026-12-26T21:19:49Z
+    updated: 2026-12-26T21:19:49Z
+spec:
+    name: Talos
+    version: v1.14.9
+exit: 0, seconds: .048653111
+
+### get-links
+$ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 get links -o yaml --insecure
+node: 127.0.0.1
+metadata:
+    namespace: network
+    type: LinkStatuses.net.talos.dev
+    id: bond0
+    version: 1
+    owner: network.LinkStatusController
+    phase: running
+    created: 2026-12-26T21:19:50Z
+    updated: 2026-12-26T21:19:50Z
+spec:
+    index: 2
+    type: ether
+    linkIndex: 0
+    flags: BROADCAST,MASTER,MULTICAST
+    hardwareAddr: a2:76:20:83:4c:5c
+    permanentAddr: ""
+    broadcastAddr: ff:ff:ff:ff:ff:ff
+    mtu: 1500
+    queueDisc: noop
+    operationalState: down
+    kind: bond
+    slaveKind: ""
+    driver: bonding
+    driverVersion: 6.18.70-talos
+    firmwareVersion: "2"
+    linkState: false
+    speedMbit: 4294967295
+    port: Other
+    duplex: Unknown
+    bondMaster:
+        mode: balance-rr
+        xmitHashPolicy: layer2
+        lacpRate: slow
+        arpValidate: none
+        arpAllTargets: any
+        primaryReselect: always
+        failOverMac: none
+        resendIgmp: 1
+        lpInterval: 1
+        packetsPerSlave: 1
+        numPeerNotif: 1
+        tlbLogicalLb: 1
+        useCarrier: true
+        adLacpActive: 'on'
+        missedMax: 2
+---
+node: 127.0.0.1
+metadata:
+    namespace: network
+    type: LinkStatuses.net.talos.dev
+    id: dummy0
+    version: 1
+    owner: network.LinkStatusController
+    phase: running
+    created: 2026-12-26T21:19:50Z
+    updated: 2026-12-26T21:19:50Z
+spec:
+    index: 3
+    type: ether
+    linkIndex: 0
+    flags: BROADCAST,NOARP
+    hardwareAddr: 5e:6c:ff:d6:50:3e
+    permanentAddr: ""
+    broadcastAddr: ff:ff:ff:ff:ff:ff
+    mtu: 1500
+    queueDisc: noop
+    operationalState: down
+    kind: dummy
+    slaveKind: ""
+    driver: dummy
+    driverVersion: 6.18.70-talos
+    linkState: false
+    port: Other
+    duplex: Unknown
+---
+node: 127.0.0.1
+metadata:
+    namespace: network
+    type: LinkStatuses.net.talos.dev
+    id: enp0s2
+    version: 2
+    owner: network.LinkStatusController
+    phase: running
+    created: 2026-12-26T21:19:50Z
+    updated: 2026-12-26T21:19:50Z
+spec:
+    altNames:
+        - enx525400279001
+    index: 8
+    type: ether
+    linkIndex: 0
+    flags: UP,BROADCAST,RUNNING,MULTICAST,LOWER_UP
+    hardwareAddr: 52:54:00:27:90:01
+    permanentAddr: 52:54:00:27:90:01
+    broadcastAddr: ff:ff:ff:ff:ff:ff
+    mtu: 1500
+    queueDisc: pfifo_fast
+    operationalState: up
+    kind: ""
+    slaveKind: ""
+    busPath: '0000:00:02.0'
+    driver: virtio_net
+    driverVersion: 1.0.0
+    productID: "0x1000"
+    vendorID: "0x1af4"
+    product: Virtio network device
+    vendor: Red Hat, Inc.
+    linkState: true
+    speedMbit: 4294967295
+    port: Other
+    duplex: Unknown
+---
+node: 127.0.0.1
+metadata:
+    namespace: network
+    type: LinkStatuses.net.talos.dev
+    id: enp0s3
+    version: 2
+    owner: network.LinkStatusController
+    phase: running
+    created: 2026-12-26T21:19:50Z
+    updated: 2026-12-26T21:19:50Z
+spec:
+    altNames:
+        - enx525400279002
+    index: 9
+    type: ether
+    linkIndex: 0
+    flags: UP,BROADCAST,RUNNING,MULTICAST,LOWER_UP
+    hardwareAddr: 52:54:00:27:90:02
+    permanentAddr: 52:54:00:27:90:02
+    broadcastAddr: ff:ff:ff:ff:ff:ff
+    mtu: 1500
+    queueDisc: pfifo_fast
+    operationalState: up
+    kind: ""
+    slaveKind: ""
+    busPath: '0000:00:03.0'
+    driver: virtio_net
+    driverVersion: 1.0.0
+    productID: "0x1000"
+    vendorID: "0x1af4"
+    product: Virtio network device
+    vendor: Red Hat, Inc.
+    linkState: true
+    speedMbit: 4294967295
+    port: Other
+    duplex: Unknown
+---
+node: 127.0.0.1
+metadata:
+    namespace: network
+    type: LinkStatuses.net.talos.dev
+    id: ip6tnl0
+    version: 1
+    owner: network.LinkStatusController
+    phase: running
+    created: 2026-12-26T21:19:50Z
+    updated: 2026-12-26T21:19:50Z
+spec:
+    index: 7
+    type: tunnel6
+    linkIndex: 0
+    flags: NOARP
+    hardwareAddr: '00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00'
+    permanentAddr: 2e:51:75:5e:0c:ed
+    broadcastAddr: '00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00'
+    mtu: 1452
+    queueDisc: noop
+    operationalState: down
+    kind: ip6tnl
+    slaveKind: ""
+    driver: ip6tnl
+    driverVersion: 6.18.70-talos
+    linkState: false
+    port: Other
+    duplex: Unknown
+---
+node: 127.0.0.1
+metadata:
+    namespace: network
+    type: LinkStatuses.net.talos.dev
+    id: lo
+    version: 1
+    owner: network.LinkStatusController
+    phase: running
+    created: 2026-12-26T21:19:50Z
+    updated: 2026-12-26T21:19:50Z
+spec:
+    index: 1
+    type: loopback
+    linkIndex: 0
+    flags: UP,LOOPBACK,RUNNING,LOWER_UP
+    hardwareAddr: '00:00:00:00:00:00'
+    permanentAddr: ""
+    broadcastAddr: '00:00:00:00:00:00'
+    mtu: 65536
+    queueDisc: noqueue
+    operationalState: unknown
+    kind: ""
+    slaveKind: ""
+    linkState: true
+    port: Other
+    duplex: Unknown
+---
+node: 127.0.0.1
+metadata:
+    namespace: network
+    type: LinkStatuses.net.talos.dev
+    id: sit0
+    version: 1
+    owner: network.LinkStatusController
+    phase: running
+    created: 2026-12-26T21:19:50Z
+    updated: 2026-12-26T21:19:50Z
+spec:
+    index: 6
+    type: sit
+    linkIndex: 0
+    flags: NOARP
+    hardwareAddr: '00:00:00:00'
+    permanentAddr: ""
+    broadcastAddr: '00:00:00:00'
+    mtu: 1480
+    queueDisc: noop
+    operationalState: down
+    kind: sit
+    slaveKind: ""
+    driver: sit
+    driverVersion: 6.18.70-talos
+    linkState: false
+    port: Other
+    duplex: Unknown
+---
+node: 127.0.0.1
+metadata:
+    namespace: network
+    type: LinkStatuses.net.talos.dev
+    id: teql0
+    version: 1
+    owner: network.LinkStatusController
+    phase: running
+    created: 2026-12-26T21:19:50Z
+    updated: 2026-12-26T21:19:50Z
+spec:
+    index: 4
+    type: void
+    linkIndex: 0
+    flags: NOARP
+    hardwareAddr: ""
+    permanentAddr: ""
+    broadcastAddr: ""
+    mtu: 1500
+    queueDisc: noop
+    operationalState: down
+    kind: ""
+    slaveKind: ""
+    linkState: false
+    port: Other
+    duplex: Unknown
+---
+node: 127.0.0.1
+metadata:
+    namespace: network
+    type: LinkStatuses.net.talos.dev
+    id: tunl0
+    version: 1
+    owner: network.LinkStatusController
+    phase: running
+    created: 2026-12-26T21:19:50Z
+    updated: 2026-12-26T21:19:50Z
+spec:
+    index: 5
+    type: ipip
+    linkIndex: 0
+    flags: NOARP
+    hardwareAddr: '00:00:00:00'
+    permanentAddr: ""
+    broadcastAddr: '00:00:00:00'
+    mtu: 1480
+    queueDisc: noop
+    operationalState: down
+    kind: ipip
+    slaveKind: ""
+    driver: ipip
+    driverVersion: 6.18.70-talos
+    linkState: false
+    port: Other
+    duplex: Unknown
+exit: 0, seconds: .046116262
+
+### get-addresses
+$ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 get addresses -o yaml --insecure
+node: 127.0.0.1
+metadata:
+    namespace: network
+    type: AddressStatuses.net.talos.dev
+    id: enp0s2/10.0.2.15/24
+    version: 1
+    owner: network.AddressStatusController
+    phase: running
+    created: 2026-12-26T21:19:51Z
+    updated: 2026-12-26T21:19:51Z
+spec:
+    address: 10.0.2.15/24
+    linkIndex: 8
+    linkName: enp0s2
+    family: inet4
+    scope: global
+    flags: permanent
+    priority: 1024
+---
+node: 127.0.0.1
+metadata:
+    namespace: network
+    type: AddressStatuses.net.talos.dev
+    id: enp0s2/fe80::5054:ff:fe27:9001/64
+    version: 2
+    owner: network.AddressStatusController
+    phase: running
+    created: 2026-12-26T21:19:50Z
+    updated: 2026-12-26T21:19:52Z
+spec:
+    address: fe80::5054:ff:fe27:9001/64
+    linkIndex: 8
+    linkName: enp0s2
+    family: inet6
+    scope: link
+    flags: permanent
+    priority: 0
+---
+node: 127.0.0.1
+metadata:
+    namespace: network
+    type: AddressStatuses.net.talos.dev
+    id: enp0s2/fec0::5054:ff:fe27:9001/64
+    version: 2
+    owner: network.AddressStatusController
+    phase: running
+    created: 2026-12-26T21:19:52Z
+    updated: 2026-12-26T21:19:54Z
+spec:
+    address: fec0::5054:ff:fe27:9001/64
+    linkIndex: 8
+    linkName: enp0s2
+    family: inet6
+    scope: site
+    flags: mngmtmpaddr
+    priority: 0
+---
+node: 127.0.0.1
+metadata:
+    namespace: network
+    type: AddressStatuses.net.talos.dev
+    id: enp0s3/10.0.3.15/24
+    version: 1
+    owner: network.AddressStatusController
+    phase: running
+    created: 2026-12-26T21:19:51Z
+    updated: 2026-12-26T21:19:51Z
+spec:
+    address: 10.0.3.15/24
+    linkIndex: 9
+    linkName: enp0s3
+    family: inet4
+    scope: global
+    flags: permanent
+    priority: 1024
+---
+node: 127.0.0.1
+metadata:
+    namespace: network
+    type: AddressStatuses.net.talos.dev
+    id: enp0s3/fe80::5054:ff:fe27:9002/64
+    version: 2
+    owner: network.AddressStatusController
+    phase: running
+    created: 2026-12-26T21:19:50Z
+    updated: 2026-12-26T21:19:52Z
+spec:
+    address: fe80::5054:ff:fe27:9002/64
+    linkIndex: 9
+    linkName: enp0s3
+    family: inet6
+    scope: link
+    flags: permanent
+    priority: 0
+---
+node: 127.0.0.1
+metadata:
+    namespace: network
+    type: AddressStatuses.net.talos.dev
+    id: enp0s3/fec0::5054:ff:fe27:9002/64
+    version: 2
+    owner: network.AddressStatusController
+    phase: running
+    created: 2026-12-26T21:19:52Z
+    updated: 2026-12-26T21:19:54Z
+spec:
+    address: fec0::5054:ff:fe27:9002/64
+    linkIndex: 9
+    linkName: enp0s3
+    family: inet6
+    scope: site
+    flags: mngmtmpaddr
+    priority: 0
+---
+node: 127.0.0.1
+metadata:
+    namespace: network
+    type: AddressStatuses.net.talos.dev
+    id: lo/127.0.0.1/8
+    version: 1
+    owner: network.AddressStatusController
+    phase: running
+    created: 2026-12-26T21:19:49Z
+    updated: 2026-12-26T21:19:49Z
+spec:
+    address: 127.0.0.1/8
+    linkIndex: 1
+    linkName: lo
+    family: inet4
+    scope: host
+    flags: permanent
+    priority: 0
+---
+node: 127.0.0.1
+metadata:
+    namespace: network
+    type: AddressStatuses.net.talos.dev
+    id: lo/::1/128
+    version: 1
+    owner: network.AddressStatusController
+    phase: running
+    created: 2026-12-26T21:19:50Z
+    updated: 2026-12-26T21:19:50Z
+spec:
+    address: ::1/128
+    linkIndex: 1
+    linkName: lo
+    family: inet6
+    scope: host
+    flags: permanent
+    priority: 0
+exit: 0, seconds: .063500930
+
+### get-disks
+$ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 get disks -o yaml --insecure
+node: 127.0.0.1
+metadata:
+    namespace: runtime
+    type: Disks.block.talos.dev
+    id: loop0
+    version: 2
+    owner: block.DisksController
+    phase: running
+    created: 2026-12-26T21:19:49Z
+    updated: 2026-12-26T21:19:50Z
+spec:
+    dev_path: /dev/loop0
+    size: 94330880
+    pretty_size: 94 MB
+    io_size: 512
+    sector_size: 512
+    readonly: true
+    cdrom: false
+    bus_path: /virtual
+    sub_system: /sys/class/block
+    symlinks:
+        - /dev/disk/by-diskseq/9
+        - /dev/disk/by-loop-inode/0:2-6
+        - /dev/disk/by-loop-ref/\x2frootfs.sqsh
+---
+node: 127.0.0.1
+metadata:
+    namespace: runtime
+    type: Disks.block.talos.dev
+    id: sda
+    version: 2
+    owner: block.DisksController
+    phase: running
+    created: 2026-12-26T21:19:50Z
+    updated: 2026-12-26T21:19:50Z
+spec:
+    dev_path: /dev/sda
+    size: 8589934592
+    pretty_size: 8.6 GB
+    io_size: 512
+    sector_size: 512
+    readonly: false
+    cdrom: false
+    model: MADEUP-DISK
+    modalias: scsi:t-0x00
+    wwid: t10.ATA     MADEUP-DISK                             MADEUP-DISK-A
+    bus_path: /pci0000:00/0000:00:1f.2/ata1/host0/target0:0:0/0:0:0:0
+    sub_system: /sys/class/block
+    transport: sata
+    rotational: true
+    symlinks:
+        - /dev/disk/by-diskseq/10
+        - /dev/disk/by-id/ata-MADEUP-DISK_MADEUP-DISK-A
+        - /dev/disk/by-path/pci-0000:00:1f.2-ata-1
+        - /dev/disk/by-path/pci-0000:00:1f.2-ata-1.0
+---
+node: 127.0.0.1
+metadata:
+    namespace: runtime
+    type: Disks.block.talos.dev
+    id: sdb
+    version: 2
+    owner: block.DisksController
+    phase: running
+    created: 2026-12-26T21:19:50Z
+    updated: 2026-12-26T21:19:50Z
+spec:
+    dev_path: /dev/sdb
+    size: 8589934592
+    pretty_size: 8.6 GB
+    io_size: 512
+    sector_size: 512
+    readonly: false
+    cdrom: false
+    model: MADEUP-DISK
+    modalias: scsi:t-0x00
+    wwid: t10.ATA     MADEUP-DISK                             MADEUP-DISK-B
+    bus_path: /pci0000:00/0000:00:1f.2/ata2/host1/target1:0:0/1:0:0:0
+    sub_system: /sys/class/block
+    transport: sata
+    rotational: true
+    symlinks:
+        - /dev/disk/by-diskseq/11
+        - /dev/disk/by-id/ata-MADEUP-DISK_MADEUP-DISK-B
+        - /dev/disk/by-path/pci-0000:00:1f.2-ata-2
+        - /dev/disk/by-path/pci-0000:00:1f.2-ata-2.0
+---
+node: 127.0.0.1
+metadata:
+    namespace: runtime
+    type: Disks.block.talos.dev
+    id: sr0
+    version: 2
+    owner: block.DisksController
+    phase: running
+    created: 2026-12-26T21:19:50Z
+    updated: 2026-12-26T21:19:50Z
+spec:
+    dev_path: /dev/sr0
+    size: 365244416
+    pretty_size: 365 MB
+    io_size: 2048
+    sector_size: 2048
+    readonly: true
+    cdrom: true
+    model: QEMU DVD-ROM
+    modalias: scsi:t-0x05
+    bus_path: /pci0000:00/0000:00:1f.2/ata3/host2/target2:0:0/2:0:0:0
+    sub_system: /sys/class/block
+    transport: sata
+    rotational: true
+    symlinks:
+        - /dev/disk/by-diskseq/13
+        - /dev/disk/by-id/ata-QEMU_DVD-ROM_QM00005
+        - /dev/disk/by-path/pci-0000:00:1f.2-ata-3
+        - /dev/disk/by-path/pci-0000:00:1f.2-ata-3.0
+exit: 0, seconds: .051688326
+
+### get-discoveredvolumes
+$ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 get discoveredvolumes -o yaml --insecure
+node: 127.0.0.1
+metadata:
+    namespace: runtime
+    type: DiscoveredVolumes.block.talos.dev
+    id: loop0
+    version: 1
+    owner: block.DiscoveryController
+    phase: running
+    created: 2026-12-26T21:19:49Z
+    updated: 2026-12-26T21:19:49Z
+spec:
+    dev_path: /dev/loop0
+    type: disk
+    device_path: /sys/devices/virtual/block/loop0
+    offset: 0
+    size: 94330880
+    pretty_size: 94 MB
+    sector_size: 512
+    io_size: 512
+    name: squashfs
+    block_size: 131072
+    filesystem_block_size: 131072
+    probed_size: 94328413
+---
+node: 127.0.0.1
+metadata:
+    namespace: runtime
+    type: DiscoveredVolumes.block.talos.dev
+    id: sda
+    version: 1
+    owner: block.DiscoveryController
+    phase: running
+    created: 2026-12-26T21:19:50Z
+    updated: 2026-12-26T21:19:50Z
+spec:
+    dev_path: /dev/sda
+    type: disk
+    device_path: /sys/devices/pci0000:00/0000:00:1f.2/ata1/host0/target0:0:0/0:0:0:0/block/sda
+    offset: 0
+    size: 8589934592
+    pretty_size: 8.6 GB
+    sector_size: 512
+    io_size: 512
+    name: ""
+---
+node: 127.0.0.1
+metadata:
+    namespace: runtime
+    type: DiscoveredVolumes.block.talos.dev
+    id: sdb
+    version: 1
+    owner: block.DiscoveryController
+    phase: running
+    created: 2026-12-26T21:19:50Z
+    updated: 2026-12-26T21:19:50Z
+spec:
+    dev_path: /dev/sdb
+    type: disk
+    device_path: /sys/devices/pci0000:00/0000:00:1f.2/ata2/host1/target1:0:0/1:0:0:0/block/sdb
+    offset: 0
+    size: 8589934592
+    pretty_size: 8.6 GB
+    sector_size: 512
+    io_size: 512
+    name: ""
+---
+node: 127.0.0.1
+metadata:
+    namespace: runtime
+    type: DiscoveredVolumes.block.talos.dev
+    id: sr0
+    version: 1
+    owner: block.DiscoveryController
+    phase: running
+    created: 2026-12-26T21:19:50Z
+    updated: 2026-12-26T21:19:50Z
+spec:
+    dev_path: /dev/sr0
+    type: disk
+    device_path: /sys/devices/pci0000:00/0000:00:1f.2/ata3/host2/target2:0:0/2:0:0:0/block/sr0
+    offset: 0
+    size: 365244416
+    pretty_size: 365 MB
+    sector_size: 2048
+    io_size: 2048
+    name: iso9660
+    label: TALOS_V1_14_9
+    block_size: 2048
+    filesystem_block_size: 2048
+    probed_size: 96808960
+---
+node: 127.0.0.1
+metadata:
+    namespace: runtime
+    type: DiscoveredVolumes.block.talos.dev
+    id: sr0p1
+    version: 1
+    owner: block.DiscoveryController
+    phase: running
+    created: 2026-12-26T21:19:50Z
+    updated: 2026-12-26T21:19:50Z
+spec:
+    dev_path: /dev/sr0p1
+    type: partition
+    device_path: /sys/devices/pci0000:00/0000:00:1f.2/ata3/host2/target2:0:0/2:0:0:0/block/sr0/sr0p1
+    parent: sr0
+    parent_dev_path: /dev/sr0
+    offset: 32768
+    size: 235896832
+    pretty_size: 236 MB
+    sector_size: 2048
+    io_size: 2048
+    name: iso9660
+    label: TALOS_V1_14_9
+    block_size: 2048
+    filesystem_block_size: 2048
+    probed_size: 101679104
+    partition_uuid: 36323032-3231-4132-b131-303833333532
+    partition_type: ebd0a0a2-b9e5-4433-87c0-68b6b72699c7
+    partition_label: ISO9660
+    partition_index: 1
+---
+node: 127.0.0.1
+metadata:
+    namespace: runtime
+    type: DiscoveredVolumes.block.talos.dev
+    id: sr0p2
+    version: 1
+    owner: block.DiscoveryController
+    phase: running
+    created: 2026-12-26T21:19:50Z
+    updated: 2026-12-26T21:19:50Z
+spec:
+    dev_path: /dev/sr0p2
+    type: partition
+    device_path: /sys/devices/pci0000:00/0000:00:1f.2/ata3/host2/target2:0:0/2:0:0:0/block/sr0/sr0p2
+    parent: sr0
+    parent_dev_path: /dev/sr0
+    offset: 235929600
+    size: 128974848
+    pretty_size: 129 MB
+    sector_size: 2048
+    io_size: 2048
+    name: vfat
+    label: EFI
+    block_size: 512
+    filesystem_block_size: 1024
+    probed_size: 128974848
+    partition_uuid: 36323032-3231-4132-b132-303833333532
+    partition_type: c12a7328-f81f-11d2-ba4b-00a0c93ec93b
+    partition_label: Appended2
+    partition_index: 2
+---
+node: 127.0.0.1
+metadata:
+    namespace: runtime
+    type: DiscoveredVolumes.block.talos.dev
+    id: sr0p3
+    version: 1
+    owner: block.DiscoveryController
+    phase: running
+    created: 2026-12-26T21:19:50Z
+    updated: 2026-12-26T21:19:50Z
+spec:
+    dev_path: /dev/sr0p3
+    type: partition
+    device_path: /sys/devices/pci0000:00/0000:00:1f.2/ata3/host2/target2:0:0/2:0:0:0/block/sr0/sr0p3
+    parent: sr0
+    parent_dev_path: /dev/sr0
+    offset: 364904448
+    size: 307200
+    pretty_size: 307 kB
+    sector_size: 2048
+    io_size: 2048
+    name: ""
+    partition_uuid: 36323032-3231-4132-b133-303833333532
+    partition_type: ebd0a0a2-b9e5-4433-87c0-68b6b72699c7
+    partition_label: Gap1
+    partition_index: 3
+exit: 0, seconds: .048609908
+
+### get-systemdisk
+$ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 get systemdisk -o yaml --insecure
+exit: 0, seconds: .044796917
+
+### get-processors
+$ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 get processors -o yaml --insecure
+node: 127.0.0.1
+metadata:
+    namespace: hardware
+    type: Processors.hardware.talos.dev
+    id: CPU-0
+    version: 1
+    owner: hardware.SystemInfoController
+    phase: running
+    created: 2026-12-26T21:19:52Z
+    updated: 2026-12-26T21:19:52Z
+spec:
+    socket: CPU 0
+    manufacturer: QEMU
+    productName: pc-q35-10.0
+    maxSpeedMhz: 2000
+    bootSpeedMhz: 2000
+    status: 65
+    coreCount: 2
+    coreEnabled: 2
+    threadCount: 2
+exit: 0, seconds: .045423016
+
+### get-memorymodules
+$ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 get memorymodules -o yaml --insecure
+node: 127.0.0.1
+metadata:
+    namespace: hardware
+    type: MemoryModules.hardware.talos.dev
+    id: DIMM-0
+    version: 1
+    owner: hardware.SystemInfoController
+    phase: running
+    created: 2026-12-26T21:19:52Z
+    updated: 2026-12-26T21:19:52Z
+spec:
+    sizeMiB: 2048
+    deviceLocator: DIMM 0
+    manufacturer: QEMU
+exit: 0, seconds: .060677028
+
+### get-securitystate
+$ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 get securitystate -o yaml --insecure
+node: 127.0.0.1
+metadata:
+    namespace: runtime
+    type: SecurityStates.talos.dev
+    id: securitystate
+    version: 1
+    owner: runtime.SecurityStateController
+    phase: running
+    created: 2026-12-26T21:19:49Z
+    updated: 2026-12-26T21:19:49Z
+spec:
+    secureBoot: false
+    selinuxState: enabled, permissive
+    bootedWithUKI: true
+    moduleSignatureEnforced: true
+exit: 0, seconds: .071112775
+
+### get-machineconfig
+$ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 get machineconfig -o yaml --insecure
+error listing resources on node 127.0.0.1: rpc error: code = PermissionDenied desc = not authorized
+exit: 1, seconds: .047049300
+
+### get-nodeidentity
+$ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 get nodeidentity -o yaml --insecure
+rpc error: code = NotFound desc = resource "nodeidentity" is not registered
+exit: 1, seconds: .049018629
+
+### rd
+$ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 get rd --insecure
+NODE        NAMESPACE   TYPE                 ID                                                 VERSION   ALIASES
+127.0.0.1   meta        ResourceDefinition   acquireconfigspecs.v1alpha1.talos.dev              1         acquireconfigspec acs
+127.0.0.1   meta        ResourceDefinition   acquireconfigstatuses.v1alpha1.talos.dev           1         acquireconfigstatus acs
+127.0.0.1   meta        ResourceDefinition   addressspecs.net.talos.dev                         1         addressspec as
+127.0.0.1   meta        ResourceDefinition   addressstatuses.net.talos.dev                      1         address addresses addressstatus as
+127.0.0.1   meta        ResourceDefinition   adjtimestatuses.v1alpha1.talos.dev                 1         adjtimestatus as
+127.0.0.1   meta        ResourceDefinition   admissioncontrolconfigs.kubernetes.talos.dev       1         admissioncontrolconfig acc accs
+127.0.0.1   meta        ResourceDefinition   affiliates.cluster.talos.dev                       1         affiliate
+127.0.0.1   meta        ResourceDefinition   apicertificates.secrets.talos.dev                  1         apicertificate ac acs
+127.0.0.1   meta        ResourceDefinition   apiserverconfigs.kubernetes.talos.dev              1         apiserverconfig apisc apiscs
+127.0.0.1   meta        ResourceDefinition   apiserviceconfigs.runtime.talos.dev                1         apiserviceconfig apisc apiscs
+127.0.0.1   meta        ResourceDefinition   auditpolicyconfigs.kubernetes.talos.dev            1         auditpolicyconfig apc apcs
+127.0.0.1   meta        ResourceDefinition   authenticationconfigs.kubernetes.talos.dev         1         authenticationconfig ac acs
+127.0.0.1   meta        ResourceDefinition   authorizationconfigs.kubernetes.talos.dev          1         authorizationconfig ac acs
+127.0.0.1   meta        ResourceDefinition   baseruntimespecconfigs.cri.talos.dev               1         baseruntimespecconfig brsc brscs
+127.0.0.1   meta        ResourceDefinition   bgpinstanceconfigs.net.talos.dev                   1         bgpinstanceconfig bgpic bgpics
+127.0.0.1   meta        ResourceDefinition   bgppeerstatuses.net.talos.dev                      1         bgppeerstatus bgpps
+127.0.0.1   meta        ResourceDefinition   blockdevices.block.talos.dev                       1         blockdevice bd bds
+127.0.0.1   meta        ResourceDefinition   blocksymlinks.block.talos.dev                      1         blocksymlink bs
+127.0.0.1   meta        ResourceDefinition   bootedentries.talos.dev                            1         bootedentry be bes
+127.0.0.1   meta        ResourceDefinition   bootids.runtime.talos.dev                          1         bootid bid bids
+127.0.0.1   meta        ResourceDefinition   bootstrapmanifestsconfigs.kubernetes.talos.dev     1         bootstrapmanifestsconfig bmc bmcs
+127.0.0.1   meta        ResourceDefinition   certsans.secrets.talos.dev                         1         certsan csan csans
+127.0.0.1   meta        ResourceDefinition   configstatuses.kubernetes.talos.dev                1         configstatus cs
+127.0.0.1   meta        ResourceDefinition   containerimagestatuses.containers.talos.dev        1         containerimagestatus containerimagestatuses containerimagestatus cis
+127.0.0.1   meta        ResourceDefinition   containerinstancespecs.containers.talos.dev        1         containerinstancespec containerinstancespecs containerinstancespec cis
+127.0.0.1   meta        ResourceDefinition   containerinstancestatuses.containers.talos.dev     1         containerinstancestatus containerinstancestatuses containerinstancestatus cis
+127.0.0.1   meta        ResourceDefinition   containerlifecycles.containers.talos.dev           1         containerlifecycle containerlifecycles containerlifecycle cl cls
+127.0.0.1   meta        ResourceDefinition   containermountstatuses.containers.talos.dev        1         containermountstatus containermountstatuses containermountstatus cms
+127.0.0.1   meta        ResourceDefinition   containerspecs.containers.talos.dev                1         containerspec containerspecs containerspec cs
+127.0.0.1   meta        ResourceDefinition   controllermanagerconfigs.kubernetes.talos.dev      1         controllermanagerconfig cmc cmcs
+127.0.0.1   meta        ResourceDefinition   cpucores.hardware.talos.dev                        1         cpucore cpucores cpucore cpuc cpucs
+127.0.0.1   meta        ResourceDefinition   cpustats.perf.talos.dev                            1         cpustat cpus
+127.0.0.1   meta        ResourceDefinition   customizationconfigs.cri.talos.dev                 1         customizationconfig cc ccs
+127.0.0.1   meta        ResourceDefinition   deviceconfigspecs.net.talos.dev                    1         deviceconfigspec dcs
+127.0.0.1   meta        ResourceDefinition   devicesstatuses.runtime.talos.dev                  1         devicesstatus ds
+127.0.0.1   meta        ResourceDefinition   diagnostics.runtime.talos.dev                      1         diagnostic
+127.0.0.1   meta        ResourceDefinition   discoveredvolumes.block.talos.dev                  1         discoveredvolume dv dvs
+127.0.0.1   meta        ResourceDefinition   discoveryconfigs.cluster.talos.dev                 1         discoveryconfig dc dcs
+127.0.0.1   meta        ResourceDefinition   discoveryrefreshrequests.block.talos.dev           1         discoveryrefreshrequest drr drrs
+127.0.0.1   meta        ResourceDefinition   discoveryrefreshstatuses.block.talos.dev           1         discoveryrefreshstatus drs
+127.0.0.1   meta        ResourceDefinition   disks.block.talos.dev                              1         disk
+127.0.0.1   meta        ResourceDefinition   dnsresolvecaches.net.talos.dev                     1         dnsresolvecach dnsrc dnsrcs
+127.0.0.1   meta        ResourceDefinition   dnsupstreams.net.talos.dev                         1         dnsupstream dnsu dnsus
+127.0.0.1   meta        ResourceDefinition   encryptionsalts.secrets.talos.dev                  1         encryptionsalt es
+127.0.0.1   meta        ResourceDefinition   endpoints.kubernetes.talos.dev                     1         endpoint
+127.0.0.1   meta        ResourceDefinition   environments.runtime.talos.dev                     1         env environment
+127.0.0.1   meta        ResourceDefinition   etcdconfigs.etcd.talos.dev                         1         etcdconfig ec ecs
+127.0.0.1   meta        ResourceDefinition   etcdencryptionconfigs.kubernetes.talos.dev         1         etcdencryptionconfig eec eecs
+127.0.0.1   meta        ResourceDefinition   etcdmembers.etcd.talos.dev                         1         etcdmember em ems
+127.0.0.1   meta        ResourceDefinition   etcdrootsecrets.secrets.talos.dev                  1         etcdrootsecret ers
+127.0.0.1   meta        ResourceDefinition   etcdsecrets.secrets.talos.dev                      1         etcdsecret es
+127.0.0.1   meta        ResourceDefinition   etcdspecs.etcd.talos.dev                           1         etcdspec es
+127.0.0.1   meta        ResourceDefinition   etcfilespecs.files.talos.dev                       1         etcfilespec efs
+127.0.0.1   meta        ResourceDefinition   etcfilestatuses.files.talos.dev                    1         etcfilestatus efs
+127.0.0.1   meta        ResourceDefinition   ethernetspecs.net.talos.dev                        1         ethernetspec es
+127.0.0.1   meta        ResourceDefinition   ethernetstatuses.net.talos.dev                     1         ethtool ethernetstatus es
+127.0.0.1   meta        ResourceDefinition   eventsinkconfigs.runtime.talos.dev                 1         eventsinkconfig esc escs
+127.0.0.1   meta        ResourceDefinition   extensionserviceconfigs.runtime.talos.dev          1         extensionserviceconfig esc escs
+127.0.0.1   meta        ResourceDefinition   extensionserviceconfigstatuses.runtime.talos.dev   1         extensionserviceconfigstatus escs
+127.0.0.1   meta        ResourceDefinition   extensionstatuses.runtime.talos.dev                1         extensions extensionstatus es
+127.0.0.1   meta        ResourceDefinition   extramanifestsconfigs.kubernetes.talos.dev         1         extramanifestsconfig emc emcs
+127.0.0.1   meta        ResourceDefinition   fsscrubschedules.block.talos.dev                   1         fsscrubschedule fsss
+127.0.0.1   meta        ResourceDefinition   fsscrubstatuses.block.talos.dev                    1         fsscrubstatus fsss
+127.0.0.1   meta        ResourceDefinition   hardwareaddresses.net.talos.dev                    1         hardwareaddress ha has
+127.0.0.1   meta        ResourceDefinition   hostdnsconfigs.net.talos.dev                       1         hostdnsconfig hdnsc hdnscs
+127.0.0.1   meta        ResourceDefinition   hostnamespecs.net.talos.dev                        1         hostnamespec hs
+127.0.0.1   meta        ResourceDefinition   hostnamestatuses.net.talos.dev                     1         hostname hostnamestatus hs
+127.0.0.1   meta        ResourceDefinition   identities.cluster.talos.dev                       1         identity
+127.0.0.1   meta        ResourceDefinition   imagecacheconfigs.cri.talos.dev                    1         imagecacheconfig icc iccs
+127.0.0.1   meta        ResourceDefinition   imagefactoryschematics.runtime.talos.dev           1         imagefactoryschematic ifs
+127.0.0.1   meta        ResourceDefinition   imageverificationrules.security.talos.dev          1         imageverificationrule ivr ivrs
+127.0.0.1   meta        ResourceDefinition   infos.cluster.talos.dev                            1         info
+127.0.0.1   meta        ResourceDefinition   kernelcmdlines.runtime.talos.dev                   1         cmdline kernelcmdline kc kcs
+127.0.0.1   meta        ResourceDefinition   kernelmodulespecs.runtime.talos.dev                1         kernelmodulespec kms
+127.0.0.1   meta        ResourceDefinition   kernelmodulestatuses.runtime.talos.dev             1         module modules kernelmodulestatus kms
+127.0.0.1   meta        ResourceDefinition   kernelparamdefaultspecs.runtime.talos.dev          1         kernelparamdefaultspec kpds
+127.0.0.1   meta        ResourceDefinition   kernelparamspecs.runtime.talos.dev                 1         kernelparamspec kps
+127.0.0.1   meta        ResourceDefinition   kernelparamstatuses.runtime.talos.dev              1         sysctls kernelparameters kernelparams kernelparamstatus kps
+127.0.0.1   meta        ResourceDefinition   kmsglogconfigs.runtime.talos.dev                   1         kmsglogconfig klc klcs
+127.0.0.1   meta        ResourceDefinition   kubeletconfigs.kubernetes.talos.dev                1         kubeletconfig kc kcs
+127.0.0.1   meta        ResourceDefinition   kubeletkubeconfigs.kubernetes.talos.dev            1         kubeletkubeconfig kk kks
+127.0.0.1   meta        ResourceDefinition   kubeletlifecycles.kubernetes.talos.dev             1         kubeletlifecycle kl kls
+127.0.0.1   meta        ResourceDefinition   kubeletsecrets.secrets.talos.dev                   1         kubeletsecret ks
+127.0.0.1   meta        ResourceDefinition   kubeletspecs.kubernetes.talos.dev                  1         kubeletspec ks
+127.0.0.1   meta        ResourceDefinition   kubeletstatuses.kubernetes.talos.dev               1         kubeletstatus ks
+127.0.0.1   meta        ResourceDefinition   kubeprismconfigs.kubernetes.talos.dev              1         kubeprismconfig kpc kpcs
+127.0.0.1   meta        ResourceDefinition   kubeprismendpoints.kubernetes.talos.dev            1         kubeprismendpoint kpe kpes
+127.0.0.1   meta        ResourceDefinition   kubeprismstatuses.kubernetes.talos.dev             1         kubeprismstatus kps
+127.0.0.1   meta        ResourceDefinition   kubernetesaccessconfigs.cluster.talos.dev          1         kubernetesaccessconfig kac kacs
+127.0.0.1   meta        ResourceDefinition   kubernetesdynamiccerts.secrets.talos.dev           1         kubernetesdynamiccert kdc kdcs
+127.0.0.1   meta        ResourceDefinition   kubernetesrootsecrets.secrets.talos.dev            1         kubernetesrootsecret krs
+127.0.0.1   meta        ResourceDefinition   kubernetessecrets.secrets.talos.dev                1         kubernetessecret ks
+127.0.0.1   meta        ResourceDefinition   kubespanconfigs.kubespan.talos.dev                 1         kubespanconfig ksc kscs
+127.0.0.1   meta        ResourceDefinition   kubespanendpoints.kubespan.talos.dev               1         kubespanendpoint kse kses
+127.0.0.1   meta        ResourceDefinition   kubespanidentities.kubespan.talos.dev              1         kubespanidentity ksi ksis
+127.0.0.1   meta        ResourceDefinition   kubespanpeerspecs.kubespan.talos.dev               1         kubespanpeerspec ksps
+127.0.0.1   meta        ResourceDefinition   kubespanpeerstatuses.kubespan.talos.dev            1         kubespanpeerstatus ksps
+127.0.0.1   meta        ResourceDefinition   linkaliasspecs.net.talos.dev                       1         linkaliasspec las
+127.0.0.1   meta        ResourceDefinition   linkrefreshes.net.talos.dev                        1         linkrefresh lr lrs
+127.0.0.1   meta        ResourceDefinition   linkspecs.net.talos.dev                            1         linkspec ls
+127.0.0.1   meta        ResourceDefinition   linkstatuses.net.talos.dev                         1         link links linkstatus ls
+127.0.0.1   meta        ResourceDefinition   loadedkernelmodules.runtime.talos.dev              1         loadedkernelmodule lkm lkms
+127.0.0.1   meta        ResourceDefinition   lvmlogicalvolumespecs.storage.talos.dev            1         lvmlogicalvolumespec lvmlvs
+127.0.0.1   meta        ResourceDefinition   lvmlogicalvolumestatuses.storage.talos.dev         1         lvs lvmlogicalvolumestatus lvmlvs
+127.0.0.1   meta        ResourceDefinition   lvmphysicalvolumespecs.storage.talos.dev           1         lvmphysicalvolumespec lvmpvs
+127.0.0.1   meta        ResourceDefinition   lvmphysicalvolumestatuses.storage.talos.dev        1         pvs lvmphysicalvolumestatus lvmpvs
+127.0.0.1   meta        ResourceDefinition   lvmrefreshrequests.storage.talos.dev               1         lvmrefreshrequest lvmrr lvmrrs
+127.0.0.1   meta        ResourceDefinition   lvmvalidationerrors.storage.talos.dev              1         lvmvalidationerror lvmve lvmves
+127.0.0.1   meta        ResourceDefinition   lvmvolumegroupspecs.storage.talos.dev              1         lvmvolumegroupspec lvmvgs
+127.0.0.1   meta        ResourceDefinition   lvmvolumegroupstatuses.storage.talos.dev           1         vgs lvmvolumegroupstatus lvmvgs
+127.0.0.1   meta        ResourceDefinition   machineconfigs.config.talos.dev                    1         machineconfig mc mcs
+127.0.0.1   meta        ResourceDefinition   machineresetsignals.runtime.talos.dev              1         machineresetsignal mrs
+127.0.0.1   meta        ResourceDefinition   machinestatuses.runtime.talos.dev                  1         machinestatus ms
+127.0.0.1   meta        ResourceDefinition   machinetypes.config.talos.dev                      1         machinetype mt mts
+127.0.0.1   meta        ResourceDefinition   maintenancerootsecrets.secrets.talos.dev           1         maintenancerootsecret mrs
+127.0.0.1   meta        ResourceDefinition   maintenanceserviceconfigs.runtime.talos.dev        1         maintenanceserviceconfig msc mscs
+127.0.0.1   meta        ResourceDefinition   maintenanceservicerequests.runtime.talos.dev       1         maintenanceservicerequest msr msrs
+127.0.0.1   meta        ResourceDefinition   manifests.kubernetes.talos.dev                     1         manifest
+127.0.0.1   meta        ResourceDefinition   manifeststatuses.kubernetes.talos.dev              1         manifeststatus ms
+127.0.0.1   meta        ResourceDefinition   mdarrayspecs.storage.talos.dev                     1         mdarrayspec mdas
+127.0.0.1   meta        ResourceDefinition   mdarraystatuses.storage.talos.dev                  1         mdarraystatus mdas
+127.0.0.1   meta        ResourceDefinition   mdrefreshrequests.storage.talos.dev                1         mdrefreshrequest mdrr mdrrs
+127.0.0.1   meta        ResourceDefinition   members.cluster.talos.dev                          1         member
+127.0.0.1   meta        ResourceDefinition   memorymodules.hardware.talos.dev                   1         memorymodules ram memorymodule mm mms
+127.0.0.1   meta        ResourceDefinition   memorystats.perf.talos.dev                         1         memorystat ms
+127.0.0.1   meta        ResourceDefinition   metakeys.runtime.talos.dev                         1         meta metakey mk mks
+127.0.0.1   meta        ResourceDefinition   metaloads.runtime.talos.dev                        1         metaload ml mls
+127.0.0.1   meta        ResourceDefinition   mountrequests.block.talos.dev                      1         mountrequest mr mrs
+127.0.0.1   meta        ResourceDefinition   mountstatuses.block.talos.dev                      1         mountstatus ms
+127.0.0.1   meta        ResourceDefinition   mountstatuses.runtime.talos.dev                    1         mounts
+127.0.0.1   meta        ResourceDefinition   namespaces.meta.cosi.dev                           1         ns namespace
+127.0.0.1   meta        ResourceDefinition   networkstatuses.net.talos.dev                      1         netstatus netstatuses networkstatus ns
+127.0.0.1   meta        ResourceDefinition   nftableschains.net.talos.dev                       1         chain chains nftableschain ntc ntcs
+127.0.0.1   meta        ResourceDefinition   nodeaddresses.net.talos.dev                        1         nodeaddress na nas
+127.0.0.1   meta        ResourceDefinition   nodeaddressfilters.net.talos.dev                   1         nodeaddressfilter naf nafs
+127.0.0.1   meta        ResourceDefinition   nodeaddresssortalgorithms.net.talos.dev            1         nodeaddresssortalgorithm nasa nasas
+127.0.0.1   meta        ResourceDefinition   nodeannotationspecs.k8s.talos.dev                  1         nodeannotationspec nas
+127.0.0.1   meta        ResourceDefinition   nodecordonedspecs.k8s.talos.dev                    1         nodecordonedspec ncs
+127.0.0.1   meta        ResourceDefinition   nodeipconfigs.kubernetes.talos.dev                 1         nodeipconfig nipc nipcs
+127.0.0.1   meta        ResourceDefinition   nodeips.kubernetes.talos.dev                       1         nodeip nip nips
+127.0.0.1   meta        ResourceDefinition   nodelabelspecs.k8s.talos.dev                       1         nodelabelspec nls
+127.0.0.1   meta        ResourceDefinition   nodenames.kubernetes.talos.dev                     1         nodename
+127.0.0.1   meta        ResourceDefinition   nodestatuses.kubernetes.talos.dev                  1         nodestatus ns
+127.0.0.1   meta        ResourceDefinition   nodetaintspecs.k8s.talos.dev                       1         nodetaintspec nts
+127.0.0.1   meta        ResourceDefinition   ntpstatuses.v1alpha1.talos.dev                     1         ntpstatus ntps
+127.0.0.1   meta        ResourceDefinition   oomactions.talos.dev                               1         oomaction oomactions oomaction ooma oomas
+127.0.0.1   meta        ResourceDefinition   operatorspecs.net.talos.dev                        1         operatorspec os
+127.0.0.1   meta        ResourceDefinition   osrootsecrets.secrets.talos.dev                    1         osrootsecret osrs
+127.0.0.1   meta        ResourceDefinition   pcidevices.hardware.talos.dev                      1         devices device pcidevice pcid pcids
+127.0.0.1   meta        ResourceDefinition   pcidriverrebindconfigs.runtime.talos.dev           1         pcidriverrebindconfig pcidrc pcidrcs
+127.0.0.1   meta        ResourceDefinition   pcidriverrebindstatuses.runtime.talos.dev          1         pcidriverrebinds pcidriverrebindstatus pcidrs
+127.0.0.1   meta        ResourceDefinition   pcrlockstatuses.hardware.talos.dev                 1         pcrlockstatus pcrls
+127.0.0.1   meta        ResourceDefinition   pcrstatuses.hardware.talos.dev                     1         pcrstatus pcrs
+127.0.0.1   meta        ResourceDefinition   pkistatuses.etcd.talos.dev                         1         pkistatus pkis
+127.0.0.1   meta        ResourceDefinition   platformconfigs.net.talos.dev                      1         platformconfig pc pcs
+127.0.0.1   meta        ResourceDefinition   platformmetadatas.talos.dev                        1         platformmetadata pm pms
+127.0.0.1   meta        ResourceDefinition   probespecs.net.talos.dev                           1         probespec ps
+127.0.0.1   meta        ResourceDefinition   probestatuses.net.talos.dev                        1         probe probes probestatus ps
+127.0.0.1   meta        ResourceDefinition   processors.hardware.talos.dev                      1         cpus cpu processor
+127.0.0.1   meta        ResourceDefinition   rebootrequests.runtime.talos.dev                   1         rebootrequest rr rrs
+127.0.0.1   meta        ResourceDefinition   registryconfigs.cri.talos.dev                      1         registryconfig rc rcs
+127.0.0.1   meta        ResourceDefinition   resolverspecs.net.talos.dev                        1         resolverspec rs
+127.0.0.1   meta        ResourceDefinition   resolverstatuses.net.talos.dev                     1         resolvers resolverstatus rs
+127.0.0.1   meta        ResourceDefinition   resourcedefinitions.meta.cosi.dev                  1         api-resources resourcedefinition rd rds
+127.0.0.1   meta        ResourceDefinition   routespecs.net.talos.dev                           1         routespec rs
+127.0.0.1   meta        ResourceDefinition   routestatuses.net.talos.dev                        1         route routes routestatus rs
+127.0.0.1   meta        ResourceDefinition   routingrulespecs.net.talos.dev                     1         routingrulespec rrs
+127.0.0.1   meta        ResourceDefinition   routingrulestatuses.net.talos.dev                  1         routingrule routingrules routingrulestatus rrs
+127.0.0.1   meta        ResourceDefinition   sbomitems.talos.dev                                1         sbom sboms sbomitem sbomi sbomis
+127.0.0.1   meta        ResourceDefinition   schedulerconfigs.kubernetes.talos.dev              1         schedulerconfig sc scs
+127.0.0.1   meta        ResourceDefinition   seccompprofiles.cri.talos.dev                      1         seccompprofile sp sps
+127.0.0.1   meta        ResourceDefinition   secretstatuses.kubernetes.talos.dev                1         secretstatus ss
+127.0.0.1   meta        ResourceDefinition   securitystates.talos.dev                           1         securitystate ss
+127.0.0.1   meta        ResourceDefinition   servicepids.runtime.talos.dev                      1         servicepid spid spids
+127.0.0.1   meta        ResourceDefinition   services.v1alpha1.talos.dev                        1         svc service
+127.0.0.1   meta        ResourceDefinition   siderolinkconfigs.siderolink.talos.dev             1         siderolinkconfig sc scs
+127.0.0.1   meta        ResourceDefinition   siderolinkprovisionstatuses.siderolink.talos.dev   1         siderolinkprovisionstatus sps
+127.0.0.1   meta        ResourceDefinition   siderolinkstatuses.siderolink.talos.dev            1         siderolinkstatus ss
+127.0.0.1   meta        ResourceDefinition   siderolinktunnels.siderolink.talos.dev             1         siderolinktunnel st sts
+127.0.0.1   meta        ResourceDefinition   statichosts.net.talos.dev                          1         statichost sh shs
+127.0.0.1   meta        ResourceDefinition   staticpods.kubernetes.talos.dev                    1         staticpod sp sps
+127.0.0.1   meta        ResourceDefinition   staticpodserverstatuses.kubernetes.talos.dev       1         staticpodserverstatus spss
+127.0.0.1   meta        ResourceDefinition   staticpodstatuses.kubernetes.talos.dev             1         podstatus staticpodstatus sps
+127.0.0.1   meta        ResourceDefinition   swapstatuses.block.talos.dev                       1         swap swaps swapstatus ss
+127.0.0.1   meta        ResourceDefinition   systemdisks.block.talos.dev                        1         systemdisk sd sds
+127.0.0.1   meta        ResourceDefinition   systeminformations.hardware.talos.dev              1         systeminformation systeminformation si sis
+127.0.0.1   meta        ResourceDefinition   timeserverspecs.net.talos.dev                      1         timeserverspec tss
+127.0.0.1   meta        ResourceDefinition   timeserverstatuses.net.talos.dev                   1         timeserver timeservers timeserverstatus tss
+127.0.0.1   meta        ResourceDefinition   timestatuses.v1alpha1.talos.dev                    1         timestatus ts
+127.0.0.1   meta        ResourceDefinition   trustdcertificates.secrets.talos.dev               1         trustdcertificate tc tcs
+127.0.0.1   meta        ResourceDefinition   tuftrustedroots.security.talos.dev                 1         tuftrustedroot tuftr tuftrs
+127.0.0.1   meta        ResourceDefinition   unattendedinstallstatuses.runtime.talos.dev        1         unattendedinstallstatus uis
+127.0.0.1   meta        ResourceDefinition   uniquemachinetokens.runtime.talos.dev              1         uniquemachinetoken umt umts
+127.0.0.1   meta        ResourceDefinition   userdiskconfigstatuses.block.talos.dev             1         userdiskconfigstatus udcs
+127.0.0.1   meta        ResourceDefinition   versions.runtime.talos.dev                         1         version
+127.0.0.1   meta        ResourceDefinition   volumeconfigs.block.talos.dev                      1         volumeconfig vc vcs
+127.0.0.1   meta        ResourceDefinition   volumelifecycles.block.talos.dev                   1         volumelifecycle vl vls
+127.0.0.1   meta        ResourceDefinition   volumemountrequests.block.talos.dev                1         volumemountrequest vmr vmrs
+127.0.0.1   meta        ResourceDefinition   volumemountstatuses.block.talos.dev                1         volumemountstatus vms
+127.0.0.1   meta        ResourceDefinition   volumestatuses.block.talos.dev                     1         volumestatus vs
+127.0.0.1   meta        ResourceDefinition   volumetrimschedules.block.talos.dev                1         volumetrimschedule vts
+127.0.0.1   meta        ResourceDefinition   watchdogtimerconfigs.runtime.talos.dev             1         watchdogtimerconfig wtc wtcs
+127.0.0.1   meta        ResourceDefinition   watchdogtimerstatuses.runtime.talos.dev            1         watchdogtimerstatus wts
+127.0.0.1   meta        ResourceDefinition   zswapstatuses.block.talos.dev                      1         zswapstatus zs
+exit: 0, seconds: .087909334
+
+### cert-1
+subject=CN=maintenance-service.talos.dev
+issuer=
+notBefore=Dec 26 21:19:52 2026 GMT
+notAfter=Dec 27 21:19:52 2026 GMT
+serial=B6F50FE73CE9D337FB57090EECC4748E
+sha256 Fingerprint=4B:4D:B0:5C:F0:46:6A:F8:7D:92:87:4D:A6:1A:DC:7D:13:3B:F6:E1:81:22:5F:34:38:74:C3:E4:CA:33:B1:D8
+X509v3 Extended Key Usage:
+    TLS Web Server Authentication
+X509v3 Subject Alternative Name:
+    IP Address:10.0.2.15, IP Address:10.0.3.15, IP Address:127.0.0.1, IP Address:0:0:0:0:0:0:0:1, IP Address:FEC0:0:0:0:5054:FF:FE27:9001, IP Address:FEC0:0:0:0:5054:FF:FE27:9002
+certificates sent by the server: 1
+public key fingerprint (sha256 of SubjectPublicKeyInfo, base64): 2GovLxCID+7XOHhD9+bOYLqoHc+P8PGBFbO/kTEXxYU=
+
+### log-fingerprint
+$ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 dmesg --insecure
+127.0.0.1: user: warning: [2026-12-26T21:19:51.747087934Z]: [talos] this machine is reachable at: {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController"}
+127.0.0.1: user: warning: [2026-12-26T21:19:51.747179781Z]: [talos] server certificate issued {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController", "fingerprint": "bSSF3QD1V92ui+Tj88i/XF9yycdD0nDNFvG/6zW9EZY="}
+127.0.0.1: user: warning: [2026-12-26T21:19:51.747227917Z]: [talos]  talosctl apply-config --insecure --nodes 10.0.2.15 --file <config.yaml> {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController"}
+127.0.0.1: user: warning: [2026-12-26T21:19:51.747245168Z]: [talos] optionally with node fingerprint check: {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController"}
+127.0.0.1: user: warning: [2026-12-26T21:19:51.747261386Z]: [talos]  talosctl apply-config --insecure --nodes 10.0.2.15 --cert-fingerprint 'bSSF3QD1V92ui+Tj88i/XF9yycdD0nDNFvG/6zW9EZY=' --file <config.yaml> {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController"}
+127.0.0.1: user: warning: [2026-12-26T21:19:52.346020322Z]: [talos] this machine is reachable at: {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController"}
+127.0.0.1: user: warning: [2026-12-26T21:19:52.346107594Z]: [talos] server certificate issued {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController", "fingerprint": "mpRl2HsBXsepmIU4Wy4ccWpqyWK32LJwS0x/sdemuZs="}
+127.0.0.1: user: warning: [2026-12-26T21:19:52.505590136Z]: [talos] this machine is reachable at: {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController"}
+127.0.0.1: user: warning: [2026-12-26T21:19:52.50631649Z]: [talos] server certificate issued {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController", "fingerprint": "2GovLxCID+7XOHhD9+bOYLqoHc+P8PGBFbO/kTEXxYU="}
+exit: 0, seconds: .047678698
+
+### cert-2
+subject=CN=maintenance-service.talos.dev
+issuer=
+notBefore=Dec 26 21:19:52 2026 GMT
+notAfter=Dec 27 21:19:52 2026 GMT
+serial=B6F50FE73CE9D337FB57090EECC4748E
+sha256 Fingerprint=4B:4D:B0:5C:F0:46:6A:F8:7D:92:87:4D:A6:1A:DC:7D:13:3B:F6:E1:81:22:5F:34:38:74:C3:E4:CA:33:B1:D8
+X509v3 Extended Key Usage:
+    TLS Web Server Authentication
+X509v3 Subject Alternative Name:
+    IP Address:10.0.2.15, IP Address:10.0.3.15, IP Address:127.0.0.1, IP Address:0:0:0:0:0:0:0:1, IP Address:FEC0:0:0:0:5054:FF:FE27:9001, IP Address:FEC0:0:0:0:5054:FF:FE27:9002
+certificates sent by the server: 1
+public key fingerprint (sha256 of SubjectPublicKeyInfo, base64): 2GovLxCID+7XOHhD9+bOYLqoHc+P8PGBFbO/kTEXxYU=
+
+### cert-3-after-power-off
+subject=CN=maintenance-service.talos.dev
+issuer=
+notBefore=Dec 26 21:20:45 2026 GMT
+notAfter=Dec 27 21:20:45 2026 GMT
+serial=D40842CC11BAEF9E817B61143FBE5390
+sha256 Fingerprint=DC:EB:89:4C:C6:37:C4:E2:01:9A:BF:64:64:D5:70:FC:69:F7:C3:4A:7E:B9:12:E3:CE:F7:82:FB:E0:27:72:50
+X509v3 Extended Key Usage:
+    TLS Web Server Authentication
+X509v3 Subject Alternative Name:
+    IP Address:10.0.2.15, IP Address:10.0.3.15, IP Address:127.0.0.1, IP Address:0:0:0:0:0:0:0:1, IP Address:FEC0:0:0:0:5054:FF:FE27:9001, IP Address:FEC0:0:0:0:5054:FF:FE27:9002
+certificates sent by the server: 1
+public key fingerprint (sha256 of SubjectPublicKeyInfo, base64): RrmVo3bXzbPn1aXPrGS9cbf+k64dppEg/kVq5XRHAeM=
+
+### log-fingerprint-after-power-off
+$ talosctl --talosconfig $R/talosconfig --nodes 127.0.0.1 dmesg --insecure
+127.0.0.1: user: warning: [2026-12-26T21:20:44.78266414Z]: [talos] this machine is reachable at: {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController"}
+127.0.0.1: user: warning: [2026-12-26T21:20:44.782736379Z]: [talos] server certificate issued {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController", "fingerprint": "mtleIEGRctovVOcZ72YhMXIdcB2uXBJNXJilTCDAVNw="}
+127.0.0.1: user: warning: [2026-12-26T21:20:44.782761288Z]: [talos]  talosctl apply-config --insecure --nodes 10.0.2.15 --file <config.yaml> {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController"}
+127.0.0.1: user: warning: [2026-12-26T21:20:44.78277466Z]: [talos] optionally with node fingerprint check: {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController"}
+127.0.0.1: user: warning: [2026-12-26T21:20:44.782784945Z]: [talos]  talosctl apply-config --insecure --nodes 10.0.2.15 --cert-fingerprint 'mtleIEGRctovVOcZ72YhMXIdcB2uXBJNXJilTCDAVNw=' --file <config.yaml> {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController"}
+127.0.0.1: user: warning: [2026-12-26T21:20:45.193600566Z]: [talos] this machine is reachable at: {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController"}
+127.0.0.1: user: warning: [2026-12-26T21:20:45.194839009Z]: [talos] server certificate issued {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController", "fingerprint": "HoJMCBXFC75gxIsAKR60AMZddttz5XamZivWFeZpKHw="}
+127.0.0.1: user: warning: [2026-12-26T21:20:45.738043103Z]: [talos] this machine is reachable at: {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController"}
+127.0.0.1: user: warning: [2026-12-26T21:20:45.739477332Z]: [talos] server certificate issued {"component": "controller-runtime", "controller": "runtime.MaintenanceServiceInformController", "fingerprint": "RrmVo3bXzbPn1aXPrGS9cbf+k64dppEg/kVq5XRHAeM="}
+exit: 0, seconds: .052278747
