@@ -427,9 +427,13 @@ func TestOldFields(t *testing.T) {
 				return
 			}
 
-			// errors one side already had are no conflict, but the combination does not validate either
+			// errors one side already had are no conflict, but the combination does not
+			// validate either; only the bare fixture's own errors (no CA, no endpoint) are ignored
 			verdict := "ACCEPTED"
-			if left := errorsOf(both); len(left) > 0 {
+			left := errorsOf(both)
+			maps.DeleteFunc(left, func(k string, _ bool) bool { return baseErrors[k] })
+
+			if len(left) > 0 {
 				names := slices.Sorted(maps.Keys(left))
 				verdict = "NO NEW ERROR BUT STILL INVALID (" + strings.Join(names, " | ") + ")"
 			}
