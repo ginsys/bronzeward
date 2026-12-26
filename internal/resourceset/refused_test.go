@@ -54,10 +54,7 @@ func TestRefused(t *testing.T) {
 		{map[string]any{"secretStore.setup": "auto"}, "secretStore.setup: want one of manual, job"},
 		{map[string]any{"secretStore.setup": "job", "secretStore.rootTokenSecret": "t"}, "secretStore.setup job: only with secretStore.provisioning in-cluster"},
 		{map[string]any{"exposure.type": "nodeport"}, "exposure.type: want one of none, httproute, ingress"},
-		{map[string]any{"secretStore.seal.type": "gpg"}, "secretStore.seal.type: want one of shamir, static"},
-		{map[string]any{"secretStore.seal.settings": map[string]any{"address": "x"}}, "secretStore.seal.settings: planned (ginsys/bronzeward#1613)"},
-		{map[string]any{"secretStore.seal.credentialsSecret": "c"}, "secretStore.seal.credentialsSecret: planned (ginsys/bronzeward#1613)"},
-		{map[string]any{"secretStore.seal.caSecret": "c"}, "secretStore.seal.caSecret: planned (ginsys/bronzeward#1613)"},
+		{map[string]any{"secretStore.seal.type": "gpg"}, "secretStore.seal.type: want one of shamir, static, transit"},
 
 		// Types.
 		{map[string]any{"oidc.audience": 123456789012345678}, "oidc.audience: want a string"},
@@ -129,6 +126,55 @@ func TestRefused(t *testing.T) {
 	unused(nil, "images.openbao", "x", "only with secretStore.provisioning in-cluster")
 	unused(inClusterStore, "secretStore.seal.keySecret", "x", "only with secretStore.seal.type static")
 	unused(nil, "secretStore.rootTokenSecret", "x", "only with secretStore.provisioning in-cluster")
+	static := merge(inClusterStore, map[string]any{"secretStore.seal.type": "static", "secretStore.seal.keySecret": "k"})
+	for _, p := range []struct {
+		name  string
+		value any
+	}{
+		{"secretStore.seal.settings", map[string]any{"address": "https://openbao.example.com"}},
+		{"secretStore.seal.credentialsSecret", "c"},
+		{"secretStore.seal.caSecret", "c"},
+	} {
+		unused(nil, p.name, p.value, "only with secretStore.provisioning in-cluster")
+		unused(inClusterStore, p.name, p.value, "only with secretStore.seal.type transit")
+		unused(static, p.name, p.value, "only with secretStore.seal.type transit")
+	}
+	unused(transit, "secretStore.seal.keySecret", "x", "only with secretStore.seal.type static")
+
+	// Only the five settings, each a string that cannot end the string it is written into.
+	setting := func(name string, value any) map[string]any {
+		return merge(transit, map[string]any{"secretStore.seal.settings": merge(transitSettings, map[string]any{name: value})})
+	}
+	for _, name := range []string{"token", "tls_client_key"} {
+		cases = append(cases, refusal{setting(name, "x"), "secretStore.seal.settings." + name + ": a credential, never a setting"})
+	}
+	for _, name := range []string{"tls_client_cert", "tls_skip_verify", "disable_renewal", "tls_ca_cert", "tls_ca_path", "disabled", "purpose", "key_id_prefix", "pin"} {
+		cases = append(cases, refusal{setting(name, "x"), "secretStore.seal.settings." + name + ": not supported"})
+	}
+	for _, name := range []string{"address", "key_name", "mount_path", "namespace", "tls_server_name"} {
+		for _, hostile := range []string{`a"b`, `a\b`, `a${b}`, "a\nb", "a b", `a#b`} {
+			value := hostile
+			if name == "address" {
+				value = "https://" + hostile
+			}
+			cases = append(cases, refusal{setting(name, value), "secretStore.seal.settings." + name + ": want "})
+		}
+		cases = append(cases, refusal{setting(name, 7), "secretStore.seal.settings." + name + ": want a string"})
+	}
+	for _, address := range []string{"http://openbao.example.com", "openbao.example.com:8200", "https://openbao.example.com/v1", "https://u@openbao.example.com"} {
+		cases = append(cases, refusal{setting("address", address), "secretStore.seal.settings.address: want an https URL"})
+	}
+	for _, name := range []string{"address", "key_name", "mount_path"} {
+		settings := merge(transitSettings)
+		delete(settings, name)
+		cases = append(cases, refusal{merge(transit, map[string]any{"secretStore.seal.settings": settings}),
+			"secretStore.seal.settings." + name + " is required"})
+	}
+	cases = append(cases,
+		refusal{merge(transit, map[string]any{"secretStore.seal.settings": "address"}), "secretStore.seal.settings: want a map"},
+		refusal{merge(transit, map[string]any{"secretStore.seal.credentialsSecret": "My_Secret"}), "secretStore.seal.credentialsSecret: want a Kubernetes object name"},
+		refusal{merge(transit, map[string]any{"secretStore.seal.caSecret": "My_Secret"}), "secretStore.seal.caSecret: want a Kubernetes object name"},
+	)
 	for _, name := range []string{"exposure.gateway.name", "exposure.gateway.namespace", "exposure.gateway.sectionName"} {
 		unused(ingress, name, "x", "only with exposure.type httproute")
 	}
@@ -183,7 +229,7 @@ func TestRefused(t *testing.T) {
 			cases = append(cases, refusal{map[string]any{name: value}, name + ": "})
 		}
 	}
-	for _, seal := range []string{"transit", "awskms", "azurekeyvault", "gcpckms", "alicloudkms", "ocikms", "ovhcloud", "tcloudpublic", "kmip", "pkcs11"} {
+	for _, seal := range []string{"awskms", "azurekeyvault", "gcpckms", "alicloudkms", "ocikms", "ovhcloud", "tcloudpublic", "kmip", "pkcs11"} {
 		cases = append(cases, refusal{merge(inClusterStore, map[string]any{"secretStore.seal.type": seal}),
 			"secretStore.seal.type " + seal + ": planned (ginsys/bronzeward#1613)"})
 	}
@@ -201,6 +247,7 @@ func TestRefused(t *testing.T) {
 		{"database.host", nil}, {"database.passwordSecret", nil}, {"secretStore.address", nil},
 		{"secretStore.tlsSecret", inClusterStore},
 		{"secretStore.seal.keySecret", merge(inClusterStore, map[string]any{"secretStore.seal.type": "static"})},
+		{"secretStore.seal.credentialsSecret", transit},
 		{"secretStore.rootTokenSecret", merge(inClusterStore, map[string]any{"secretStore.setup": "job"})},
 		{"internalTLSCAConfigMap", httpRoute},
 		{"exposure.gateway.name", httpRoute}, {"exposure.gateway.namespace", httpRoute}, {"exposure.gateway.sectionName", httpRoute},

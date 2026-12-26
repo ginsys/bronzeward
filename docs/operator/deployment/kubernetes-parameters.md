@@ -83,11 +83,11 @@ the `Cluster` yourself.
 | `secretStore.tlsSecret` | required when `in-cluster` | OpenBao's certificate. OpenBao keeps the Secret it was created with, so renew inside that Secret: another name changes only the callers' side (what Bronzeward trusts and, with `setup: job`, the Secret a newly created setup Job mounts), not what OpenBao serves, so their connection fails when they trust no authority of that certificate |
 | `secretStore.storage.size` | `10Gi` | `in-cluster` only, at creation |
 | `secretStore.storage.class` | cluster default | `in-cluster` only, at creation |
-| `secretStore.seal.type` | `shamir` | `in-cluster` only, at creation: `shamir` (you unlock) or `static` (a key in a Secret). The other seals are [ginsys/bronzeward#1613](https://github.com/ginsys/bronzeward/issues/1613) |
+| `secretStore.seal.type` | `shamir` | `in-cluster` only, at creation: `shamir` (you unlock), `static` (a key in a Secret) or `transit` ([another OpenBao](kubernetes-database-and-openbao.md#unlocking-by-itself-another-openbao-the-transit-seal)). The other seals are [ginsys/bronzeward#1613](https://github.com/ginsys/bronzeward/issues/1613) |
 | `secretStore.seal.keySecret` | required for `static` | Secret with the unseal key |
-| `secretStore.seal.settings` | none | Refused until the other seals are built |
-| `secretStore.seal.credentialsSecret` | none | Refused until the other seals are built |
-| `secretStore.seal.caSecret` | none | Refused until the other seals are built |
+| `secretStore.seal.settings` | required for `transit` | `address` (HTTPS), `key_name`, `mount_path`; optional `namespace`, `tls_server_name`. No other name is taken |
+| `secretStore.seal.credentialsSecret` | required for `transit` | Secret with the token under `VAULT_TRANSIT_SEAL_TOKEN` |
+| `secretStore.seal.caSecret` | none | `transit`: Secret whose `ca.crt` checks the other OpenBao; without it, the image's public authorities |
 | `secretStore.setup` | `manual` | `manual`, or `job` (`in-cluster` only) |
 | `secretStore.rootTokenSecret` | required for `job` | Secret with the root token, which the Job revokes |
 

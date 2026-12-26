@@ -204,6 +204,7 @@ options/postgres-backup/           scheduledbackup.yaml  and a patch of the Clus
 options/openbao/                   statefulset.yaml  service.yaml  serviceaccount.yaml  config.yaml
 options/openbao-setup/             job.yaml  serviceaccount.yaml
 options/openbao-static-seal/       config.yaml  and a patch of the StatefulSet
+options/openbao-transit-seal/      config.yaml  and a patch of the StatefulSet
 options/exposure-httproute/        httproute.yaml  backendtlspolicy.yaml
 options/exposure-ingress/          ingress.yaml
 prerequisites/                     reconciler-rbac.yaml  openbao-token-review.yaml   (you apply these)
@@ -352,8 +353,8 @@ the second source.
 | `secretStore.tlsSecret` | required when `in-cluster` | OpenBao's certificate: `tls.crt`, `tls.key`, `ca.crt` |
 | `secretStore.seal.type` | `shamir` | `in-cluster` only, at creation: how OpenBao unlocks (§6) |
 | `secretStore.seal.keySecret` | required for `static` | Secret with key `unseal.key`, 32 bytes |
-| `secretStore.seal.settings` | none | `transit`, KMS, `pkcs11`: the attributes of OpenBao's `seal` block, written through. None may be a secret |
-| `secretStore.seal.credentialsSecret` | required for `transit`; as your KMS needs | Its keys become environment variables of the OpenBao pod |
+| `secretStore.seal.settings` | required for `transit` | `transit`, KMS, `pkcs11`: attributes of OpenBao's `seal` block, from a list per seal. None may be a secret |
+| `secretStore.seal.credentialsSecret` | required for `transit`; as your KMS needs | The variables the seal reads, taken into the OpenBao pod's environment |
 | `secretStore.seal.caSecret` | none | `transit`: Secret whose `ca.crt` checks the other OpenBao |
 | `secretStore.storage.size`, `class` | `10Gi`, cluster default | `in-cluster` only, at creation |
 | `secretStore.setup` | `manual` | `manual` or `job`; `job` only with `in-cluster`, refused otherwise (§6) |
@@ -394,7 +395,7 @@ the second source.
 | `database.passwordSecret` | `password` |
 | `secretStore.tlsSecret` (in-cluster OpenBao) | `tls.crt`, `tls.key`, `ca.crt` |
 | `secretStore.seal.keySecret` (in-cluster OpenBao, `static`) | `unseal.key` |
-| `secretStore.seal.credentialsSecret` (`transit`, KMS, `pkcs11`) | the variable names, `VAULT_TOKEN` for `transit` |
+| `secretStore.seal.credentialsSecret` (`transit`, KMS, `pkcs11`) | the variable names, `VAULT_TRANSIT_SEAL_TOKEN` for `transit` |
 | `secretStore.seal.caSecret` (optional) | `ca.crt` |
 | `secretStore.rootTokenSecret` (setup Job only, temporary) | `token` |
 | `caBundleSecret` (optional) | `ca.crt` |
@@ -619,7 +620,7 @@ supported values of `secretStore.seal.type`. **The default is by hand.**
 |---|---|---|---|
 | `shamir` (**default**, "D") | With you. Nobody in the cluster can read it | Waits for you | First release |
 | `static` (second choice, "A") | In a Secret you create. Read by whoever reads Secrets or creates pods in the namespace, by cluster administrators, and from etcd or a cluster backup that holds Secrets. The key plus a copy of OpenBao's data opens everything | Unattended | First release |
-| `transit` ("B") | In another OpenBao; this one holds a token in a Secret; revocable and audited | Unattended while the other is unsealed | Later |
+| `transit` ("B") | In another OpenBao; this one holds a token in a Secret; revocable and audited | Unattended while the other is unsealed | After the first release |
 | `awskms`, `azurekeyvault`, `gcpckms`, `alicloudkms`, `ocikms`, `ovhcloud`, `tcloudpublic`, `kmip`, `pkcs11` ("C") | In a cloud service or hardware module; a credential inside the cluster | Unattended | Later |
 
 **By hand** means: until you run `bao operator unseal`, Bronzeward can neither compile nor apply. Managed
@@ -630,14 +631,38 @@ data, backups included. Exclude its Secret from any cluster backup that also cop
 page recommends this seal only where a trusted outside source supplies the key
 ([static seal](https://openbao.org/docs/configuration/seal/static/)).
 
-**`transit`, KMS and `pkcs11`: your settings are passed through.** `seal.settings` becomes the `seal "<type>"`
-block and the keys of `seal.credentialsSecret` become environment variables. The template refuses attribute names
-that hold a credential (`token` and `pin` among them). The follow-up that builds these lists, per seal, the
-attributes and variables, and tests what it claims.
+**`transit`, KMS and `pkcs11`: a list per seal.** `seal.settings` becomes the `seal "<type>"` block and named
+keys of `seal.credentialsSecret` become environment variables. The template takes only the attributes on the
+seal's list, each a string matching a pattern, and refuses the rest: a credential, a setting that weakens the
+connection, or a migration setting never reaches the configuration. The change that builds a seal writes its
+list, names its variables and tests what it claims.
+
+**`transit`.** `settings` takes `address` (`https` only, no path), `key_name`, `mount_path`, and optionally
+`namespace` and `tls_server_name`. `token` and `tls_client_key` are refused as credentials; client certificates,
+`tls_skip_verify`, `disable_renewal`, `disabled`, `purpose` and `key_id_prefix` are not taken. The template
+writes `tls_ca_cert` itself: `/seal/ca.crt` with `seal.caSecret`, else the image's system certificates, because
+without it OpenBao would check the other server with `BAO_CACERT`, this pod's own authority. The pod gets one
+variable, `VAULT_TRANSIT_SEAL_TOKEN`, from the key of that name. Not `VAULT_TOKEN`: every `bao` command run in
+the pod reads that one too.
+
+```hcl
+seal "transit" {
+  address     = "https://openbao.example.com:8200"
+  key_name    = "bronzeward-unseal"
+  mount_path  = "transit"
+  tls_ca_cert = "/etc/ssl/certs/ca-certificates.crt"
+}
+```
+
+On the other OpenBao the token is orphan and periodic, with a policy that allows `update` on
+`<mount>/encrypt/<key>`, `<mount>/decrypt/<key>` and `auth/token/renew-self`. OpenBao renews it while it runs
+and logs no failed renewal; a token that runs out, because this OpenBao was stopped or cut off for longer than
+it had left, is replaced by hand, with no data lost. Losing the other OpenBao's data or the key loses this
+one's data, backups included.
 
 | Seal | What you need |
 |---|---|
-| `transit` ([page](https://openbao.org/docs/configuration/seal/transit/)) | `settings.address`, `key_name`, `mount_path`; `VAULT_TOKEN` in the credentials Secret, an orphan periodic token allowed only to encrypt and decrypt with that key; `seal.caSecret` for a private CA; the other OpenBao reachable and unsealed |
+| `transit` ([page](https://openbao.org/docs/configuration/seal/transit/)) | The settings and token above; `seal.caSecret` for a private CA; the other OpenBao reachable and unsealed at every restart, and not itself depending on this one |
 | Cloud KMS, `kmip` ([pages](https://openbao.org/docs/configuration/seal/)) | The key in that service, its credentials in the credentials Secret, and network access to it |
 | `pkcs11` ([page](https://openbao.org/docs/configuration/seal/pkcs11/)) | A key already made in the module; the vendor library in the pod; the PIN in the credentials Secret; an OpenBao build with HSM support or the plugin (`images.openbao`) |
 
@@ -652,7 +677,8 @@ nothing. Moving to another seal is OpenBao's seal migration, done by hand with O
 **Only `shamir` matches the PoC design.** It says manual unseal (§7.8 item 4) and that auto-unseal is
 unmeasured and unsupported for the PoC (§7.7). The change that builds another seal records its evidence in the
 design, with a test of restart and of restore. For `static`:
-[static seal restart and restore](../design/research/20261223-openbao-static-seal.md).
+[static seal restart and restore](../design/research/20261223-openbao-static-seal.md). For `transit`:
+[transit seal restart and restore](../design/research/20261226-openbao-transit-seal.md).
 
 **If Bronzeward manages the cluster it runs on,** a reboot of the node with OpenBao stops applies while the node
 is down. With an automatic seal it continues by itself afterwards; by hand it waits for you.

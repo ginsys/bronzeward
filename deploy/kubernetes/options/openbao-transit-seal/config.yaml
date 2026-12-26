@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: bronzeward-openbao-seal-config
+  labels:
+    app.kubernetes.io/name: bronzeward-openbao
+  annotations:
+    kustomize.toolkit.fluxcd.io/ssa: IfNotPresent
+data:
+  # OpenBao reads this beside config.hcl. Put your other OpenBao's address, key and mount here.
+  # tls_ca_cert stays: without it the pod would check the other OpenBao with BAO_CACERT, its own CA. For
+  # a private CA, mount its certificate in volume seal and name it instead.
+  seal.hcl: |
+    seal "transit" {
+      address     = "https://openbao.example.invalid:8200"
+      key_name    = "bronzeward-unseal"
+      mount_path  = "transit"
+      tls_ca_cert = "/etc/ssl/certs/ca-certificates.crt"
+    }

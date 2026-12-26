@@ -174,15 +174,12 @@ spec:
         <<- if eq $type "sqlite" >><< fail "database.type sqlite: deferred until dispatch safety is evidenced (design 7.7)" >><< end >>
         <<- if has $type (list "mysql" "mariadb") >><< fail (printf "database.type %s: not supported" $type) >><< end >>
         <<- $seal := index $v "secretStore.seal.type" >>
-        <<- if has $seal (list "transit" "awskms" "azurekeyvault" "gcpckms" "alicloudkms" "ocikms" "ovhcloud" "tcloudpublic" "kmip" "pkcs11") >>
+        <<- if has $seal (list "awskms" "azurekeyvault" "gcpckms" "alicloudkms" "ocikms" "ovhcloud" "tcloudpublic" "kmip" "pkcs11") >>
         <<- fail (printf "secretStore.seal.type %s: planned (ginsys/bronzeward#1613)" $seal) >>
-        <<- end >>
-        <<- range $name := list "secretStore.seal.settings" "secretStore.seal.credentialsSecret" "secretStore.seal.caSecret" >>
-        <<- if ne (toString (index $v $name)) "" >><< fail (printf "%s: planned (ginsys/bronzeward#1613)" $name) >><< end >>
         <<- end >>
         <<- if eq (index $v "secretStore.type") "age" >><< fail "secretStore.type age: a local age store is not selected" >><< end >>
         <<- if eq (index $v "secretStore.type") "sops" >><< fail "secretStore.type sops: import and export only, not a provider" >><< end >>
-        <<- $choices := dict "database.type" (list "postgresql") "database.sslMode" (list "disable" "require" "verify-ca" "verify-full") "database.provisioning" (list "external" "in-cluster") "secretStore.type" (list "openbao") "secretStore.provisioning" (list "external" "in-cluster") "secretStore.setup" (list "manual" "job") "secretStore.seal.type" (list "shamir" "static") "exposure.type" (list "none" "httproute" "ingress") >>
+        <<- $choices := dict "database.type" (list "postgresql") "database.sslMode" (list "disable" "require" "verify-ca" "verify-full") "database.provisioning" (list "external" "in-cluster") "secretStore.type" (list "openbao") "secretStore.provisioning" (list "external" "in-cluster") "secretStore.setup" (list "manual" "job") "secretStore.seal.type" (list "shamir" "static" "transit") "exposure.type" (list "none" "httproute" "ingress") >>
         <<- range $name, $of := $choices >>
         <<- if not (has (index $v $name) $of) >><< fail (printf "%s: want one of %s" $name (join ", " $of)) >><< end >>
         <<- end >>
@@ -190,6 +187,7 @@ spec:
         <<- $includedStore := eq (index $v "secretStore.provisioning") "in-cluster" >>
         <<- $job := eq (index $v "secretStore.setup") "job" >>
         <<- $static := and $includedStore (eq $seal "static") >>
+        <<- $transit := and $includedStore (eq $seal "transit") >>
         <<- $exposure := index $v "exposure.type" >>
         <<- if and $job (not $includedStore) >><< fail "secretStore.setup job: only with secretStore.provisioning in-cluster" >><< end >>
         <<- $backupStore := index $v "database.backup.objectStore" >>
@@ -204,8 +202,9 @@ spec:
         <<- $unused = append $unused (list (not $includedDB) "only with database.provisioning in-cluster" "database.instances database.storage.size database.storage.class images.postgres") >>
         <<- $unused = append $unused (list $includedStore "not with secretStore.provisioning in-cluster, which sets it" "secretStore.address") >>
         <<- $unused = append $unused (list $includedStore "only with secretStore.provisioning external" "secretStore.plainHTTPHosts") >>
-        <<- $unused = append $unused (list (not $includedStore) "only with secretStore.provisioning in-cluster" "secretStore.tlsSecret secretStore.storage.size secretStore.storage.class secretStore.seal.type secretStore.seal.keySecret secretStore.rootTokenSecret images.openbao") >>
+        <<- $unused = append $unused (list (not $includedStore) "only with secretStore.provisioning in-cluster" "secretStore.tlsSecret secretStore.storage.size secretStore.storage.class secretStore.seal.type secretStore.seal.keySecret secretStore.seal.settings secretStore.seal.credentialsSecret secretStore.seal.caSecret secretStore.rootTokenSecret images.openbao") >>
         <<- $unused = append $unused (list (ne $seal "static") "only with secretStore.seal.type static" "secretStore.seal.keySecret") >>
+        <<- $unused = append $unused (list (ne $seal "transit") "only with secretStore.seal.type transit" "secretStore.seal.settings secretStore.seal.credentialsSecret secretStore.seal.caSecret") >>
         <<- $unused = append $unused (list (ne $exposure "httproute") "only with exposure.type httproute" "internalTLSCAConfigMap exposure.gateway.name exposure.gateway.namespace exposure.gateway.sectionName") >>
         <<- $unused = append $unused (list (ne $exposure "ingress") "only with exposure.type ingress" "exposure.ingressClassName exposure.annotations exposure.tlsSecret") >>
         <<- range $rule := $unused >>
@@ -223,6 +222,7 @@ spec:
         <<- else >><<- $required = append $required "secretStore.address" >>
         <<- end >>
         <<- if $static >><<- $required = append $required "secretStore.seal.keySecret" >><<- end >>
+        <<- if $transit >><<- $required = append $required "secretStore.seal.credentialsSecret" >><<- end >>
         <<- if $job >><<- $required = append $required "secretStore.rootTokenSecret" >><<- end >>
         <<- if eq $exposure "httproute" >><<- $required = concat $required (list "internalTLSCAConfigMap" "exposure.gateway.name" "exposure.gateway.namespace" "exposure.gateway.sectionName") >><<- end >>
         <<- if eq $exposure "ingress" >><<- $required = append $required "exposure.tlsSecret" >><<- end >>
@@ -237,7 +237,7 @@ spec:
         <<- $authority := printf "(%s|\\[[0-9A-Fa-f:.]+\\])%s" $hostPattern $port >>
         <<- $urlPath := "(/[A-Za-z0-9._~%/-]*)?" >>
         <<- $optional := dict >>
-        <<- range $name := list "internalTLSSecret" "internalTLSCAConfigMap" "caBundleSecret" "database.passwordSecret" "database.storage.class" "database.backup.objectStore" "secretStore.tlsSecret" "secretStore.storage.class" "secretStore.seal.keySecret" "secretStore.rootTokenSecret" "exposure.gateway.name" "exposure.gateway.namespace" "exposure.gateway.sectionName" "exposure.ingressClassName" "exposure.tlsSecret" >>
+        <<- range $name := list "internalTLSSecret" "internalTLSCAConfigMap" "caBundleSecret" "database.passwordSecret" "database.storage.class" "database.backup.objectStore" "secretStore.tlsSecret" "secretStore.storage.class" "secretStore.seal.keySecret" "secretStore.seal.credentialsSecret" "secretStore.seal.caSecret" "secretStore.rootTokenSecret" "exposure.gateway.name" "exposure.gateway.namespace" "exposure.gateway.sectionName" "exposure.ingressClassName" "exposure.tlsSecret" >>
         <<- $_ := set $optional $name (list "[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?" "a Kubernetes object name") >>
         <<- end >>
         <<- range $name := list "images.server" "images.web" "images.postgres" "images.openbao" >>
@@ -269,6 +269,24 @@ spec:
         <<- if not (regexMatch (printf "^%s$" $segments) $mount) >><< fail "secretStore.auth.mount: want path segments of letters, digits, '_' and '-'" >><< end >>
         <<- $baoNamespace := index $v "secretStore.namespace" >>
         <<- if not (regexMatch (printf "^(%s)?$" $segments) $baoNamespace) >><< fail "secretStore.namespace: want path segments of letters, digits, '_' and '-', or \"\"" >><< end >>
+        <<- /* The transit seal's settings go into HCL strings: only these, each matching a pattern. */>>
+        <<- $settings := index $v "secretStore.seal.settings" >>
+        <<- if $transit >>
+        <<- if eq (toString $settings) "" >><<- $settings = dict >><<- end >>
+        <<- if not (kindIs "map" $settings) >><< fail "secretStore.seal.settings: want a map" >><< end >>
+        <<- $path := list (printf "%s/?" $segments) "path segments of letters, digits, '_' and '-'" >>
+        <<- $rules := dict "address" (list (printf "https://%s/?" $authority) "an https URL without user, path, query or fragment") "key_name" (list "[A-Za-z0-9_]([A-Za-z0-9_.-]{0,225}[A-Za-z0-9_])?" "a Transit key name") "mount_path" $path "namespace" $path "tls_server_name" (list $hostPattern "a host name") >>
+        <<- range $name, $x := $settings >>
+        <<- if has $name (list "token" "tls_client_key") >><< fail (printf "secretStore.seal.settings.%s: a credential, never a setting" $name) >><< end >>
+        <<- if not (hasKey $rules $name) >><< fail (printf "secretStore.seal.settings.%s: not supported, want address, key_name, mount_path, namespace or tls_server_name" $name) >><< end >>
+        <<- if not (kindIs "string" $x) >><< fail (printf "secretStore.seal.settings.%s: want a string" $name) >><< end >>
+        <<- $rule := index $rules $name >>
+        <<- if not (regexMatch (printf "^(%s)$" (index $rule 0)) $x) >><< fail (printf "secretStore.seal.settings.%s: want %s" $name (index $rule 1)) >><< end >>
+        <<- end >>
+        <<- range $name := list "address" "key_name" "mount_path" >>
+        <<- if not (hasKey $settings $name) >><< fail (printf "secretStore.seal.settings.%s is required" $name) >><< end >>
+        <<- end >>
+        <<- end >>
         <<- $audience := index $v "secretStore.auth.audience" >>
         <<- if not (regexMatch "^[A-Za-z0-9][A-Za-z0-9_.:/-]*$" $audience) >><< fail "secretStore.auth.audience: want letters, digits and '_.:/-', beginning with a letter or digit" >><< end >>
         <<- $plainHosts := index $v "secretStore.plainHTTPHosts" >>
@@ -490,11 +508,38 @@ spec:
         <<- $sources := list (dict "configMap" (dict "name" "bronzeward-openbao-seal-config")) (dict "secret" (dict "name" (index $v "secretStore.seal.keySecret") "items" (list (dict "key" "unseal.key" "path" "unseal.key")))) >>
         <<- $volumes = append $volumes (dict "name" "seal" "projected" (dict "sources" $sources)) >>
         <<- end >>
+        <<- $container := dict "name" "openbao" >>
+        <<- $sealConfig := "" >>
+        <<- if $transit >>
+        <<- $_ := set $vault "components" (list "../openbao-transit-seal") >>
+        <<- $ca := "/etc/ssl/certs/ca-certificates.crt" >>
+        <<- $sources := list (dict "configMap" (dict "name" "bronzeward-openbao-seal-config")) >>
+        <<- if index $v "secretStore.seal.caSecret" >>
+        <<- $ca = "/seal/ca.crt" >>
+        <<- $sources = append $sources (dict "secret" (dict "name" (index $v "secretStore.seal.caSecret") "items" (list (dict "key" "ca.crt" "path" "ca.crt")))) >>
+        <<- end >>
+        <<- $volumes = append $volumes (dict "name" "seal" "projected" (dict "sources" $sources)) >>
+        <<- $lines := list `seal "transit" {` >>
+        <<- range $name := list "address" "key_name" "mount_path" "namespace" "tls_server_name" >>
+        <<- if hasKey $settings $name >><<- $lines = append $lines (printf "  %s = \"%s\"" $name (index $settings $name)) >><<- end >>
+        <<- end >>
+        <<- $lines = concat $lines (list (printf "  tls_ca_cert = \"%s\"" $ca) "}" "") >>
+        <<- $sealConfig = join "\n" $lines >>
+        <<- $key := "VAULT_TRANSIT_SEAL_TOKEN" >>
+        <<- $from := dict "secretKeyRef" (dict "name" (index $v "secretStore.seal.credentialsSecret") "key" $key) >>
+        <<- $_ := set $container "env" (list (dict "name" $key "valueFrom" $from)) >>
+        <<- end >>
         <<- $pod := dict "volumes" $volumes >>
-        <<- if index $v "images.openbao" >><<- $_ := set $pod "containers" (list (dict "name" "openbao" "image" (index $v "images.openbao"))) >><<- end >>
+        <<- if index $v "images.openbao" >><<- $_ := set $container "image" (index $v "images.openbao") >><<- end >>
+        <<- if gt (len $container) 1 >><<- $_ := set $pod "containers" (list $container) >><<- end >>
         <<- $set := dict "apiVersion" "apps/v1" "kind" "StatefulSet" "metadata" (dict "name" "bronzeward-openbao") "spec" (dict "template" (dict "spec" $pod) "volumeClaimTemplates" (list (dict "metadata" (dict "name" "data") "spec" $claim))) >>
         <<- $config := dict "apiVersion" "v1" "kind" "ConfigMap" "metadata" (dict "name" "bronzeward-openbao-config") "data" (dict "config.hcl" (replace "@namespace@" $ns $hcl)) >>
-        <<- $_ := set $vault "patches" (list (dict "patch" (toYaml $set)) (dict "patch" (toYaml $config))) >>
+        <<- $storePatches := list (dict "patch" (toYaml $set)) (dict "patch" (toYaml $config)) >>
+        <<- if $transit >>
+        <<- $written := dict "apiVersion" "v1" "kind" "ConfigMap" "metadata" (dict "name" "bronzeward-openbao-seal-config") "data" (dict "seal.hcl" $sealConfig) >>
+        <<- $storePatches = append $storePatches (dict "patch" (toYaml $written)) >>
+        <<- end >>
+        <<- $_ := set $vault "patches" $storePatches >>
         <<- $_ := set $kustomizations "bronzeward-vault" $vault >>
         <<- end >>
 

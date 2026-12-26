@@ -87,9 +87,9 @@ This backs up the database only. A restore also needs an OpenBao backup taken no
 ## OpenBao
 
 `options/openbao` is one OpenBao with a 10 GiB volume, reachable inside the cluster only. As it comes, you
-unseal it by hand, after the first start and after every restart. It can instead
-[unlock itself](#unlocking-by-itself-the-static-seal) with a key in a Secret, which you choose before the
-first start.
+unseal it by hand, after the first start and after every restart. It can instead unlock itself, with
+[a key in a Secret](#unlocking-by-itself-the-static-seal) or through
+[another OpenBao](#unlocking-by-itself-another-openbao-the-transit-seal). Choose before the first start.
 
 ### Before you apply it
 
@@ -153,6 +153,150 @@ components:
 Initialise with `bao operator init -recovery-shares=1 -recovery-threshold=1` and leave out
 `bao operator unseal`, here and after every restart. The command gives a recovery key and a root token; store
 both outside the cluster. The recovery key cannot unseal. A new root token needs it.
+
+### Unlocking by itself: another OpenBao (the transit seal)
+
+Optional, for who already runs an OpenBao elsewhere. A key in that OpenBao's Transit engine then unlocks this
+one, and the cluster holds a token that you can revoke, not the key. Before you choose it, know what you
+trade:
+
+- **The other OpenBao must be running, unlocked and reachable at every restart.** Until it is, this one stays
+  down and Bronzeward can neither compile nor apply.
+- **Two OpenBao servers that unlock each other never start again after both stop.** The other one must not
+  depend on this one, directly or through anything it needs.
+- **Lose the other OpenBao's data or that key and this one's data is gone,** every snapshot included. The
+  recovery key does not bring it back. Never delete the key or raise its `min_decryption_version`.
+- **The token stays alive only while this OpenBao runs and renews it.** Stopped for longer than the token has
+  left (a week or more, with the period below), or cut off from the other one for that long, it needs a new
+  token. OpenBao logs no failed renewal; [check the time left](#the-tokens-life).
+- Whoever reads Secrets, creates pods in the namespace or may `exec` into the OpenBao pod can read the token.
+  With a copy of this OpenBao's data and a network path to the other one, it opens everything until you
+  revoke it.
+
+Changing later is OpenBao's [seal migration](https://openbao.org/docs/concepts/seal/#seal-migration).
+
+**1. On the other OpenBao,** signed in as an administrator, make the key and a policy that may use it and
+renew its own token, nothing else:
+
+```sh
+bao secrets enable transit          # if it is not enabled yet
+bao write -f transit/keys/bronzeward-unseal
+bao policy write bronzeward-unseal - <<'EOF'
+path "transit/encrypt/bronzeward-unseal" { capabilities = ["update"] }
+path "transit/decrypt/bronzeward-unseal" { capabilities = ["update"] }
+path "auth/token/renew-self" { capabilities = ["update"] }
+EOF
+```
+
+**2. The token, into its Secret,** on a computer where both `bao` (signed in to the other OpenBao) and
+`kubectl` work. An orphan token outlives the sign-in that made it, and a periodic one can be renewed without
+end. The token is not shown; **write down the accessor** that is printed, which names the token without
+giving it:
+
+```sh
+J=$(bao token create -orphan -no-default-policy -policy=bronzeward-unseal -period=768h -format=json) &&
+  printf %s "$J" | python3 -c 'import json,sys; print("accessor:", json.load(sys.stdin)["auth"]["accessor"])' &&
+  printf %s "$J" | python3 -c 'import json,sys; sys.stdout.write(json.load(sys.stdin)["auth"]["client_token"])' |
+  kubectl -n bronzeward create secret generic bronzeward-openbao-transit \
+    --from-file=VAULT_TRANSIT_SEAL_TOKEN=/dev/stdin
+unset J
+```
+
+Where the other OpenBao's certificate comes from a private authority, its certificate goes into a second
+Secret:
+
+```sh
+kubectl -n bronzeward create secret generic bronzeward-openbao-transit-ca --from-file=ca.crt=other-ca.crt
+```
+
+**3. Tell this OpenBao where the other one is.** With the [ResourceSet](kubernetes.md), these parameters,
+with `caSecret` only for a private authority:
+
+```yaml
+secretStore:
+  provisioning: in-cluster
+  tlsSecret: bronzeward-openbao-tls
+  seal:
+    type: transit
+    settings: {address: https://openbao.example.com:8200, key_name: bronzeward-unseal, mount_path: transit}
+    credentialsSecret: bronzeward-openbao-transit
+    caSecret: bronzeward-openbao-transit-ca
+```
+
+`settings` also takes `namespace` and `tls_server_name`, and nothing else; `address` must be HTTPS.
+
+With the manifests here, your own kustomization in place of `options/openbao` below. Without a private
+authority, leave the second patch out and keep `tls_ca_cert` as
+`/etc/ssl/certs/ca-certificates.crt`, the image's public authorities:
+
+```yaml
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - <path to>/deploy/kubernetes/options/openbao
+components:
+  - <path to>/deploy/kubernetes/options/openbao-transit-seal
+patches:
+  - patch: |
+      apiVersion: v1
+      kind: ConfigMap
+      metadata: {name: bronzeward-openbao-seal-config}
+      data:
+        seal.hcl: |
+          seal "transit" {
+            address     = "https://openbao.example.com:8200"
+            key_name    = "bronzeward-unseal"
+            mount_path  = "transit"
+            tls_ca_cert = "/seal/ca.crt"
+          }
+  - patch: |
+      apiVersion: apps/v1
+      kind: StatefulSet
+      metadata: {name: bronzeward-openbao}
+      spec:
+        template:
+          spec:
+            volumes:
+              - name: seal
+                projected:
+                  sources:
+                    - configMap: {name: bronzeward-openbao-seal-config}
+                    - secret: {name: bronzeward-openbao-transit-ca, items: [{key: ca.crt, path: ca.crt}]}
+```
+
+**4. Initialise** as for the static seal: `bao operator init -recovery-shares=1 -recovery-threshold=1`, and no
+`bao operator unseal`, here or after a restart. Keep the recovery key and the root token outside the cluster.
+Then check the token once, below.
+
+#### The token's life
+
+On the other OpenBao, with the accessor you wrote down:
+
+```sh
+bao token lookup -accessor <accessor>
+```
+
+A healthy answer has these two lines, among others:
+
+```text
+last_renewal_time    1798247057
+ttl                  767h59m47s
+```
+
+`ttl` is more than `200h`, and `last_renewal_time` is there from this OpenBao's first start on. A
+missing `last_renewal_time`, or a `ttl` under `200h`, means the token is not being renewed: check the policy
+and whether this OpenBao can reach the other one. `invalid accessor` means the token is gone. A token that is
+gone while this OpenBao runs does not stop it; its log then says
+`failed to encrypt seal health test value` within about ten minutes, and the next restart fails.
+
+**A new token,** before or after that restart: delete the Secret
+(`kubectl -n bronzeward delete secret bronzeward-openbao-transit`), run step 2 again, then
+`kubectl -n bronzeward delete pod bronzeward-openbao-0`. Nothing else is lost.
+
+While this OpenBao cannot unlock itself, its pod restarts again and again, and
+`kubectl -n bronzeward logs bronzeward-openbao-0` says why: `permission denied` is the token, `Vault is
+sealed` or a connection error is the other OpenBao. Once the cause is gone, the next restart unlocks it,
+within about five minutes.
 
 ### Start, initialise and set up
 
@@ -238,8 +382,8 @@ Running the script again, for new policies for example, needs a root token. Afte
 OpenBao 2.6 gives none until you allow it in its configuration, because `bao operator generate-root` itself
 asks for a token.
 
-With the static seal, leave out `bao operator unseal` below, and give the recovery key where a step asks for
-the unseal key.
+With the static or the transit seal, leave out `bao operator unseal` below, and give the recovery key where a
+step asks for the unseal key.
 
 1. Add `disable_unauthed_generate_root_endpoints = false` to the `listener "tcp"` block, restart the pod and
    unseal it. While this is set, anyone who reaches port 8200 can start or cancel a generation; finishing one
@@ -291,7 +435,8 @@ the unseal key.
 ### Backup and removal
 
 The volume holds every secret. Back it up with a Raft snapshot and keep the key that opens it outside the
-cluster: the unseal key, or with the static seal `unseal.key` and the recovery key. The command needs a root
+cluster: the unseal key, with the static seal `unseal.key` and the recovery key, or with the transit seal the
+recovery key, and keep the other OpenBao's key in that one's own backup. The command needs a root
 token (above), or one of your own that may read `sys/storage/raft/snapshot` and `auth/token/lookup-self`. It
 replaces `openbao.snap` only when the new snapshot arrived whole. Note that token's accessor, which
 `bao read -field=accessor auth/token/lookup-self` prints in a pod shell signed in with it: after a restore
@@ -304,10 +449,12 @@ read -r -s T && printf '%s\n' "$T" | kubectl -n bronzeward exec -i bronzeward-op
   gzip -t openbao.snap.new && mv openbao.snap.new openbao.snap; unset T
 ```
 
-**Restore.** Tested with the static seal only. It needs an OpenBao with an empty volume and the same
-`bronzeward-openbao-seal` Secret: a new namespace or cluster, or this one after you delete the StatefulSet and
-then its claim `data-bronzeward-openbao-0`, **which destroys what the volume holds**. Where the Secret is
-gone, create it from your saved copy, never from a new key:
+**Restore.** Tested with the static and the transit seal, not by hand unsealing. It needs an OpenBao with an
+empty volume and the same seal: a new namespace or cluster, or this one after you delete the StatefulSet and
+then its claim `data-bronzeward-openbao-0`, **which destroys what the volume holds**. With the transit seal
+that is the same key in the other OpenBao and a token for it (a new token will do). With the static seal it is
+the same `bronzeward-openbao-seal` Secret; where the Secret is gone, create it from your saved copy, never
+from a new key:
 
 ```sh
 kubectl -n bronzeward create secret generic bronzeward-openbao-seal --from-file=unseal.key

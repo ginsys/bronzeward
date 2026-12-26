@@ -1,0 +1,10 @@
+# options/openbao unlocking itself through another OpenBao (docs/spec/kubernetes-deployment.md §6). Add
+# it to your own kustomization of ../openbao, before the first apply, and give ConfigMap
+# bronzeward-openbao-seal-config your own seal.hcl. Create Secret bronzeward-openbao-transit first, with
+# the other OpenBao's token under VAULT_TRANSIT_SEAL_TOKEN.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - config.yaml
+patches:
+  - path: statefulset-patch.yaml

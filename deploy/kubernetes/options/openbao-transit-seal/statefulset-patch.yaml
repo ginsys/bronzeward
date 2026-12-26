@@ -1,0 +1,28 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: bronzeward-openbao
+spec:
+  template:
+    spec:
+      containers:
+        - name: openbao
+          command:
+            - bao
+            - server
+            - -config=/openbao/config/config.hcl
+            - -config=/seal/seal.hcl
+          env:
+            # This name and not VAULT_TOKEN, which every bao command run in the pod would use too.
+            - name: VAULT_TRANSIT_SEAL_TOKEN
+              valueFrom:
+                secretKeyRef: {name: bronzeward-openbao-transit, key: VAULT_TRANSIT_SEAL_TOKEN}
+          volumeMounts:
+            - {name: seal, mountPath: /seal, readOnly: true}
+      volumes:
+        - name: seal
+          projected:
+            defaultMode: 0440
+            sources:
+              - configMap:
+                  name: bronzeward-openbao-seal-config
