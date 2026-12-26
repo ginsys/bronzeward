@@ -542,6 +542,11 @@ give a node a path that reads as an embedded document's.
    refuses the input before any provider write, as E1's rejected rows were
    ([E1 §4](../design/research/20260922-secret-ingress-extraction-before-persistence.md#4-expected-and-observed),
    4.6). What the schema list is evidenced to cover, and what not, is §2.4.
+   A secret that the machinery redacts by renaming a key (the file paths of an
+   `InlineDataVolumeConfig` with `secret: true`) cannot be taken out as a value:
+   the name would stay in the stored text and in every path. Such a document
+   refuses the input, `schema-secret-key`, naming the document's number and
+   nothing else. A volume that is not secret, or has no files, is accepted.
    A node that already carries a `!bwref` tag is excluded from identification
    and substitution: it is already a reference, so a draft update of a
    sanitized document, or a further mark on a staged one (§3), mints no second
@@ -1427,7 +1432,11 @@ For each machine:
    strategic-merge semantics: last writer wins, and `$patch: delete` removes.
    The compiler performs no merge of its own (design §6.9). JSON6902 patches
    are refused: they were not tested and are refused for the v1.13
-   multi-document configuration (SR §8; not rerun on v1.14).
+   multi-document configuration (SR §8; not rerun on v1.14). One layer can give
+   a volume its files and another make it secret, each accepted alone (§2.3
+   step 3): a composition that holds such a document refuses publication,
+   `schema-secret-key`, naming the document's number, before validation or any
+   refusal that could quote a file name or a path.
 5a. **Fill the hostname** (§6.1, **choice §16.36**). For a machine that has a
    name, read the composed configuration's hostname with the machinery's
    accessor. Where none is set and none of the exceptions of §6.1 item 2
@@ -1487,7 +1496,10 @@ For each machine:
    in the node's platform mode, the one its machine records (persistence-api
    §3, choice §17.32 there) (§7 stage 3). Validation runs in the target's mode with
    the local checks and is not strict. A warning of the machinery, such as a
-   deprecation the node still accepts, does not refuse a publication.
+   deprecation the node still accepts, does not refuse a publication. Where the
+   machinery's sentence is about a container or the kubelet and names no
+   document, the message adds `ContainerConfig`, or `KubeletConfig or
+   machine.kubelet`.
 
 **The form-only verdict (choice §16.39).** For each machine, publication
 records whether the composed configuration and the resolved import base hold
@@ -2935,7 +2947,10 @@ outcomes through both implementations (E3 §4.3); the choice belongs to
   of that minor carries **(choice §16.54)**. An image is unset where neither a
   `KubeletConfig` document nor the older `machine.kubelet.image` field names
   one (validation refuses a `KubeletConfig` document without an image); a newer
-  machinery does not move the version judged and recorded then.
+  machinery does not move the version judged and recorded then. Where the
+  composed configuration sets an image and the redacted configuration shows none
+  (redaction hides the document), publication refuses it (`kubernetes`), "the
+  kubelet image cannot be shown", whatever default the machinery would fill.
 - **Refuse a value the contract does not know, once the machinery's minor is
   above it** **(choice §16.54)**. A newer library accepts values, in fields the
   node has, that a node of the contract refuses. The composed output is checked
@@ -4040,9 +4055,10 @@ in place as
     and layers and no value (a list
     generated from the two modules was rejected: the difference changes only
     with a library move, where the failing test already has a person read it);
-    and each contract holds its own default Kubernetes version. In the same
-    change as the move, the file names of a secret inline data volume are
-    handled as secret. The list and its refusal go when the cluster's contract
+    and each contract holds its own default Kubernetes version. With the move,
+    which this specification now describes, a document whose file names are
+    secret is refused at save and at composition (§2.3 step 3, §6 step 5): a
+    reference cannot stand for a key. The list and its refusal go when the cluster's contract
     moves to v1.15. The cost: one refused machine stops the
     whole release of its cluster, so before the move an installation checks
     every onboarded configuration against the new library and the list; a
@@ -4079,8 +4095,8 @@ in place as
     contract can merge a side otherwise than the release holds it, so each side
     also passes `contract-merge` (§10.2), whichever version published it.
     Publication's own run of it is not enough, measured for a container's `args`
-    under the v1.15.0 library (the test that shows it comes with the library's
-    move): an `Applied` release that sets the key twice against a new one that
+    under the v1.15.0 library (`TestEquivalentKeysTheNodeMergesOtherwise`,
+    `internal/compile`): an `Applied` release that sets the key twice against a new one that
     sets it once, and the reverse, where the release that sets it twice was
     published before the update. Without the check both compare the same while the
     lists the node holds and would get differ. Not chosen: keep the rule, and

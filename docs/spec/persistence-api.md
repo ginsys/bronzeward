@@ -7206,8 +7206,9 @@ machine list and one saved fragment, not the other pages.
        the command therefore also compiles the import base of that release alone,
        with no fragment, and names it `as imported`; where the publication
        composes just that import base, or neither can be compiled (the contract, or a
-       secret or source that cannot be read), it gives one result and says
-       `also as imported`.
+       secret or source of the machine that cannot be read), it gives one result
+       and says `also as imported`. Where the snapshot cannot read a source, the
+       whole cluster is not checked, on one line, as item 2 says.
        A Talos CA key in an import is the one the cluster's latest first-key act
        names, as in a publication.
     2. It goes on where a publication stops, so one run names every refused
