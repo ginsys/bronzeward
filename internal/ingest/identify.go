@@ -299,6 +299,12 @@ func schemaPointers(doc *yaml.Node, i int, nulled map[*yaml.Node]bool) ([]schema
 	if errA != nil || errB != nil || len(a) != 1 || len(b) != 1 {
 		return nil, unloadable
 	}
+	// A redaction that renames a mapping key (the file names of a secret inline data volume) says the
+	// key itself is secret. A key stays in the stored text and in every path, so the document is
+	// refused here, before any pointer is built from one.
+	if renamesKey(a[0], b[0]) {
+		return nil, refuse(RuleSchemaSecretKey, fmt.Sprintf("doc[%d]", i))
+	}
 	ra, rb := scalarLeaves(a[0]), scalarLeaves(b[0])
 	var out []schemaPointer
 	for k, v := range ra {
@@ -308,6 +314,36 @@ func schemaPointers(doc *yaml.Node, i int, nulled map[*yaml.Node]bool) ([]schema
 	}
 	slices.SortFunc(out, func(x, y schemaPointer) int { return slices.Compare(x.pointer, y.pointer) })
 	return out, nil
+}
+
+// renamesKey reports whether some mapping of red holds a key its mapping in raw lacks and lacks one
+// that mapping holds. A key only added is no rename: the machinery writes a field it redacts even
+// where the input left it empty.
+func renamesKey(raw, red *yaml.Node) bool {
+	type key struct{ mapping, name string }
+	keys := func(doc *yaml.Node) map[key]bool {
+		out := map[key]bool{}
+		_ = walkStream([]*yaml.Node{doc}, func(n *yaml.Node, p Path, isKey bool, _ *yaml.Node) error {
+			if isKey {
+				out[key{strings.Join(p.Pointer, "\x00"), keyToken(n)}] = true
+			}
+			return nil
+		})
+		return out
+	}
+	a, b := keys(raw), keys(red)
+	added := map[string]bool{}
+	for k := range b {
+		if !a[k] {
+			added[k.mapping] = true
+		}
+	}
+	for k := range a {
+		if !b[k] && added[k.mapping] {
+			return true
+		}
+	}
+	return false
 }
 
 // copyWithoutReferences is a deep copy of n with every !bwref node, and every node in nulled,

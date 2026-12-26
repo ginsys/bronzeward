@@ -59,6 +59,8 @@ func TestRefusalSweep(t *testing.T) {
 		{rule: RuleParse, text: "machine:\n  token: *" + s + "\n"},
 		{rule: RuleSchemaUnloadable, text: "apiVersion: v1alpha1\nkind: Nope\nx: " + s + "\n"},
 		{rule: RuleSchemaIndirect, text: "cluster:\n  secretboxEncryptionSecret: !!binary " + b64Secret + "\n", secret: b64Secret},
+		// The key itself is the secret: a file name of a secret inline data volume.
+		{rule: RuleSchemaSecretKey, text: "apiVersion: v1alpha1\nkind: InlineDataVolumeConfig\nname: app\nsecret: true\nfiles:\n  " + s + ":\n    contents: x\n"},
 		{rule: RuleMarkUnaddressed, text: "machine:\n  token: " + s + "\n", marks: []string{"doc[0]/machine/nope"}},
 		{rule: RuleMarkKind, text: "machine:\n  certSANs: [" + s + "]\n", marks: []string{"doc[0]/machine/certSANs"}},
 		{rule: RuleBadPath, text: "machine:\n  type: " + s + "\n", marks: []string{"doc[0]/machine/type|yaml/a"}},
