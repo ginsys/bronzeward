@@ -19,10 +19,12 @@ for v in v1.14.9 v1.15.0; do
 done
 unshare -rn bash "$here/range.sh" "$W/dl-v1.15.0" "$runs/range-v1.15.0"
 
-# One file per run; trailing blanks are cut, nothing else.
-mkdir -p "$here/evidence"
+# One file per run; trailing blanks are cut, nothing else. Everything is put
+# together here and moved into evidence/ only when every run has succeeded.
+new=$runs/evidence
+mkdir "$new"
 collect() {
-  local out=$here/evidence/$1.txt dir=$runs/$1/out name gap=''
+  local out=$new/$1.txt dir=$runs/$1/out name gap=''
   shift
   for name in "$@"; do
     printf '%s### %s\n' "$gap" "$name"
@@ -44,10 +46,13 @@ collect range-v1.15.0 silent-address range-answering-address range
 for v in v1.14.9 v1.15.0; do
   unshare -rn bash "$here/screen.sh" "$W/dl-$v" "$runs/screen-$v"
   for p in screen-first-answer screen-30s-later; do
-    magick "$runs/screen-$v/out/$p.png" -strip -colors 16 "$here/evidence/$p-$v.png"
+    magick "$runs/screen-$v/out/$p.png" -strip -colors 16 "$new/$p-$v.png"
   done
-  cp "$runs/screen-$v/out/served-fingerprint.txt" "$here/evidence/screen-served-fingerprint-$v.txt"
+  cp "$runs/screen-$v/out/served-fingerprint.txt" "$new/screen-served-fingerprint-$v.txt"
   # The whole serial console of that boot, without the screen control codes.
   sed 's/\x1b\[[0-9;=]*[A-Za-z]//g; s/\r//g; s/[[:blank:]]*$//' "$runs/screen-$v/console.log" \
-    > "$here/evidence/console-$v.txt"
+    > "$new/console-$v.txt"
 done
+
+mkdir -p "$here/evidence"
+mv "$new"/* "$here/evidence/"
