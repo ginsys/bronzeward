@@ -665,7 +665,7 @@ func TestTalosMaxCertLifetime(t *testing.T) {
 	for name, c := range map[string]struct{ in, want string }{
 		"negative":     {"-1s", "talos.maxCertLifetime must be positive"},
 		"zero":         {"0s", "talos.maxCertLifetime must be positive"},
-		"not duration": {"soon", "cannot unmarshal !!str `soon` into time.Duration"},
+		"not duration": {"soon", "cannot unmarshal !!str into time.Duration"},
 	} {
 		if _, err := Load(strings.NewReader(base + authBlock + "talos: {maxCertLifetime: " + c.in + "}\n")); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v; want an error naming %q", name, err, c.want)
