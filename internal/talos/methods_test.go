@@ -31,6 +31,8 @@ var apiServices = []*grpc.ServiceDesc{
 	&cluster.ClusterService_ServiceDesc, &cosiapi.State_ServiceDesc, &inspect.InspectService_ServiceDesc,
 	&machine.DebugService_ServiceDesc, &machine.ImageService_ServiceDesc, &machine.LifecycleService_ServiceDesc,
 	&machine.LVMService_ServiceDesc, &machine.MachineService_ServiceDesc, &machine.MDService_ServiceDesc,
+	&machine.ContentLibraryService_ServiceDesc, &machine.HypervisorService_ServiceDesc,
+	&machine.StoragePoolService_ServiceDesc, &machine.StorageService_ServiceDesc,
 	&security.SecurityService_ServiceDesc, &signer.SignerService_ServiceDesc,
 	&storage.StorageService_ServiceDesc, &timeapi.TimeService_ServiceDesc,
 }
@@ -103,6 +105,7 @@ func serviceProblems(generated []string, services []*grpc.ServiceDesc) []string 
 var deniedClients = []string{
 	"MachineClient", "ClusterClient", "StorageClient", "TimeClient", "InspectClient", "ImageClient",
 	"DebugClient", "LifecycleClient", "Inspect",
+	"ContentLibraryClient", "HypervisorClient", "MachineStorageClient", "StoragePoolClient",
 }
 
 // deniedWrappers are the entries of denied that are client functions over another method: the

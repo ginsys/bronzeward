@@ -25,6 +25,8 @@ import (
 	"github.com/ginsys/bronzeward/internal/provider"
 	"github.com/ginsys/bronzeward/internal/talos"
 	"github.com/ginsys/bronzeward/internal/talos/talostest"
+
+	coreconfig "github.com/siderolabs/talos/pkg/machinery/config"
 )
 
 // handoutEnv is an env with a signer over a key store, one cluster and its first-key act.
@@ -60,7 +62,7 @@ func caEnding(t *testing.T, end time.Time) *x509.PEMEncodedCertificateAndKey {
 	t.Helper()
 	probe := newTalosCA(t)
 	span := certificateOf(t, probe.Crt).NotAfter.Sub(certificateOf(t, probe.Crt).NotBefore)
-	ca, err := secrets.NewTalosCA(end.Add(-span))
+	ca, err := secrets.NewTalosCA(end.Add(-span), coreconfig.TalosVersion1_14)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -47,7 +47,8 @@ func TestDecodeDataIsGenerated(t *testing.T) {
 }
 
 // The registry lists no versions, so Generate tries a fixed list: every registration's case is in
-// it, and every registration is a kind the registry answers.
+// it, written as a literal or a constant of its package, and every registration is a kind the registry
+// answers.
 func TestRegistrationsNameOnlyTheTriedVersions(t *testing.T) {
 	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/siderolabs/talos/pkg/machinery").Output()
 	if err != nil {
@@ -56,6 +57,19 @@ func TestRegistrationsNameOnlyTheTriedVersions(t *testing.T) {
 	root := filepath.Join(strings.TrimSpace(string(out)), "config", "types")
 	registered := 0
 	set := token.NewFileSet()
+	constants := map[string]map[string]ast.Expr{} // by directory, a package
+	stringOf := func(dir string, e ast.Expr) (string, bool) {
+		if id, ok := e.(*ast.Ident); ok {
+			e = constants[dir][id.Name]
+		}
+		lit, ok := e.(*ast.BasicLit)
+		if !ok {
+			return "", false
+		}
+		v, err := strconv.Unquote(lit.Value)
+		return v, err == nil
+	}
+	var files []*ast.File
 	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return err
@@ -64,6 +78,30 @@ func TestRegistrationsNameOnlyTheTriedVersions(t *testing.T) {
 		if err != nil {
 			return err
 		}
+		files = append(files, file)
+		dir := filepath.Dir(path)
+		if constants[dir] == nil {
+			constants[dir] = map[string]ast.Expr{}
+		}
+		for _, d := range file.Decls {
+			if g, ok := d.(*ast.GenDecl); ok && g.Tok == token.CONST {
+				for _, spec := range g.Specs {
+					v := spec.(*ast.ValueSpec)
+					for i, name := range v.Names {
+						if i < len(v.Values) {
+							constants[dir][name.Name] = v.Values[i]
+						}
+					}
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range files {
+		dir := filepath.Dir(set.Position(file.Pos()).Filename)
 		ast.Inspect(file, func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)
 			if !ok {
@@ -83,12 +121,7 @@ func TestRegistrationsNameOnlyTheTriedVersions(t *testing.T) {
 					return true
 				}
 				for _, e := range clause.List {
-					lit, ok := e.(*ast.BasicLit)
-					var v string
-					if ok {
-						v, err = strconv.Unquote(lit.Value)
-					}
-					if !ok || err != nil || !slices.Contains(versions, v) {
+					if v, ok := stringOf(dir, e); !ok || !slices.Contains(versions, v) {
 						t.Errorf("%s: a registration answers a version Generate does not try", set.Position(e.Pos()))
 					}
 				}
@@ -96,10 +129,6 @@ func TestRegistrationsNameOnlyTheTriedVersions(t *testing.T) {
 			})
 			return true
 		})
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
 	if kinds := len(registryKinds()); registered != kinds || registered == 0 {
 		t.Fatalf("%d registrations in the module, %d kinds in the registry", registered, kinds)

@@ -66,6 +66,19 @@ if [ "$previous_ref" = v0.1.0-alpha.1 ]; then
 		exit 1
 	}
 	sed -i "s/$literal/\"API revision $revision, start mode normal\"/" "$file"
+	# Its kept journeys name its own machinery, not the next server's; remove once the previous release is newer.
+	journeys=$work/previous/internal/clitest/testdata/journeys
+	machinery=$(cd "$work/next" && go list -m -f '{{.Version}}' github.com/siderolabs/talos/pkg/machinery)
+	found=$({ grep -rohF -- 'machinery v1.14.<patch>,' "$journeys" || true; } | wc -l)
+	[ "$found" = 11 ] || {
+		echo "::error::$previous_ref's journeys name machinery v1.14 $found times, not 11" >&2
+		exit 1
+	}
+	[ -n "$machinery" ] || {
+		echo "::error::the next release's machinery version was not read from go.mod" >&2
+		exit 1
+	}
+	sed -i "s/machinery v1\.14\.<patch>,/machinery $machinery,/" "$journeys"/*.txt
 fi
 # The previous release's command line against the next release's server, its fault cases' too.
 mkdir "$work/bin/cross"

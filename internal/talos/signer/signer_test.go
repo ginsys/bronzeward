@@ -15,11 +15,13 @@ import (
 	"github.com/siderolabs/crypto/x509"
 	"github.com/siderolabs/talos/pkg/machinery/config/generate/secrets"
 	"google.golang.org/grpc/codes"
+
+	coreconfig "github.com/siderolabs/talos/pkg/machinery/config"
 )
 
 func newCA(t *testing.T) *x509.PEMEncodedCertificateAndKey {
 	t.Helper()
-	ca, err := secrets.NewTalosCA(time.Now().Add(-time.Hour))
+	ca, err := secrets.NewTalosCA(time.Now().Add(-time.Hour), coreconfig.TalosVersion1_14)
 	if err != nil {
 		t.Fatal(err)
 	}
