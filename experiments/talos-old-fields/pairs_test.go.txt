@@ -1,0 +1,188 @@
+package compile
+
+// Old-form and new-form layers through Bronzeward's own compile (ginsys/bronzeward#1704).
+// run-pairs.sh copies this file into a throwaway copy of the tree as
+// internal/compile/oldfields_test.go. It is not part of the product.
+
+import (
+	"fmt"
+	"reflect"
+	"strings"
+	"testing"
+
+	coreconfig "github.com/siderolabs/talos/pkg/machinery/config"
+	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
+	"github.com/siderolabs/talos/pkg/machinery/config/encoder"
+	"github.com/siderolabs/talos/pkg/machinery/config/generate"
+	"github.com/siderolabs/talos/pkg/machinery/config/generate/secrets"
+	"github.com/siderolabs/talos/pkg/machinery/config/machine"
+
+	"github.com/ginsys/bronzeward/internal/ingest"
+)
+
+// oldFieldsBase is a controlplane configuration as talosctl gen config writes it for a version,
+// with fresh synthetic secrets that are never printed.
+func oldFieldsBase(t *testing.T, version string) string {
+	t.Helper()
+	vc, err := coreconfig.ParseContractFromVersion(version)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bundle, err := secrets.NewBundle(secrets.NewClock(), vc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in, err := generate.NewInput("pairs", "https://192.0.2.20:6443", "1.37.1",
+		generate.WithInstallDisk("/dev/sda"), generate.WithSecretsBundle(bundle), generate.WithVersionContract(vc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := in.Config(machine.TypeControlPlane)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := cfg.EncodeBytes(encoder.WithComments(encoder.CommentsDisabled))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func layer(t *testing.T, name, text string) Source {
+	t.Helper()
+	s, err := ingest.Stored(text, ingest.Declarations{})
+	if err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	return Source{Revision: name, Digest: name, Name: name, Text: s}
+}
+
+const (
+	oldTime   = "machine:\n  time:\n    servers:\n      - old.example.com\n"
+	newTime   = "apiVersion: v1alpha1\nkind: TimeSyncConfig\nntp:\n  servers:\n    - new.example.com\n"
+	oldSysctl = "machine:\n  sysctls:\n    vm.max_map_count: \"111\"\n"
+	newSame   = "apiVersion: v1alpha1\nkind: SysctlConfig\nparams:\n  vm.max_map_count: \"222\"\n"
+	newOther  = "apiVersion: v1alpha1\nkind: SysctlConfig\nparams:\n  vm.swappiness: \"5\"\n"
+	oldSecc   = "machine:\n  seccompProfiles:\n    - name: one.json\n      value:\n        defaultAction: SCMP_ACT_LOG\n"
+	newSecc   = "apiVersion: v1alpha1\nkind: SeccompProfileConfig\nname: %s\nprofile:\n  defaultAction: SCMP_ACT_ERRNO\n"
+)
+
+// oldFieldsSeccomp is the seccomp profile names, where the library has the accessor (v1.15 on).
+func oldFieldsSeccomp(cfg any) []string {
+	m := reflect.ValueOf(cfg).MethodByName("SeccompProfiles")
+	if !m.IsValid() {
+		return nil
+	}
+	var names []string
+	list := m.Call(nil)[0]
+	for i := range list.Len() {
+		p, ok := list.Index(i).Interface().(interface{ Name() string })
+		if ok {
+			names = append(names, p.Name())
+		}
+	}
+	return names
+}
+
+// runs is what a node's controllers read of the settings under test, from the composed bytes.
+func runs(t *testing.T, b []byte) string {
+	t.Helper()
+	cfg, err := configloader.NewFromBytes(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := ""
+	if ts := cfg.NetworkTimeSyncConfig(); ts != nil && len(ts.Servers()) > 0 {
+		out += fmt.Sprintf(" time servers=%v", ts.Servers())
+	}
+	sys := cfg.SysctlConfig()
+	for _, k := range []string{"vm.max_map_count", "vm.swappiness"} {
+		if v, ok := sys[k]; ok {
+			out += fmt.Sprintf(" sysctl %s=%s", k, v)
+		}
+	}
+	for _, p := range oldFieldsSeccomp(cfg) {
+		out += " seccomp " + p
+	}
+	return out
+}
+
+func TestOldFieldPairs(t *testing.T) {
+	lib, err := LibraryVersion()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("machinery %s, cluster contract v1.14", lib)
+	bases := []struct{ name, version string }{{"old-form base (gen for v1.13)", "v1.13"}, {"new-form base (gen for v1.14)", "v1.14"}}
+	cases := []struct{ kind, a, b string }{
+		{"control: old time alone", oldTime, ""},
+		{"control: new time alone", newTime, ""},
+		{"control: old sysctl alone", oldSysctl, ""},
+		{"control: new sysctl alone", newSame, ""},
+		{"excluding: time", oldTime, newTime},
+		{"precedence: same sysctl key", oldSysctl, newSame},
+		{"combining: two sysctl keys", oldSysctl, newOther},
+		{"seccomp, two names", oldSecc, fmt.Sprintf(newSecc, "two.json")},
+		{"seccomp, same name", oldSecc, fmt.Sprintf(newSecc, "one.json")},
+	}
+	for _, base := range bases {
+		text := oldFieldsBase(t, base.version)
+		for _, c := range cases {
+			orders := [][]string{{c.a}}
+			if c.b != "" {
+				orders = [][]string{{c.a, c.b}, {c.b, c.a}}
+			}
+			for i, o := range orders {
+				in := Input{Base: layer(t, "base", text), Mode: ModeMetal, Contract: "v1.14"}
+				for j, l := range o {
+					in.Fragments = append(in.Fragments, layer(t, fmt.Sprintf("layer%d", j+1), l))
+				}
+				order := ""
+				if c.b != "" {
+					order = []string{", old layer first", ", new layer first"}[i]
+				}
+				got, err := Compile(in)
+				if err != nil {
+					t.Logf("%s | %s%s | REFUSED: %v", base.name, c.kind, order, err)
+					continue
+				}
+				t.Logf("%s | %s%s | accepted, node reads:%s", base.name, c.kind, order, runs(t, got.m.bytes()))
+			}
+		}
+	}
+	// An old-form fragment over a base that already holds the newer document: what the release
+	// review (the redacted configuration and provenance) and the equivalence check show of it.
+	{
+		text := oldFieldsBase(t, "v1.14") + "---\n" + newSame
+		base, frag := layer(t, "base", text), layer(t, "layer1", oldSysctl)
+		got, err := Compile(Input{Base: base, Fragments: []Source{frag}, Mode: ModeMetal, Contract: "v1.14"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		shown, err := got.Redacted()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("silent case | node reads:%s", runs(t, got.m.bytes()))
+		for _, line := range []string{"vm.max_map_count: \"111\"", "vm.max_map_count: \"222\""} {
+			t.Logf("silent case | review text holds %s: %v", line, strings.Contains(shown, line))
+		}
+		t.Logf("silent case | provenance records: %d, form only: %v", len(got.Provenance()), got.FormOnly())
+		side := func(f ...ingest.Sanitized) EquivalenceSide {
+			return EquivalenceSide{Base: base.Text, Fragments: f, Contract: "v1.14"}
+		}
+		e := Equivalent(side(), side(frag.Text))
+		t.Logf("silent case | equivalence check, without and with the fragment: %s %s %+v", e.Verdict, e.Reason, e.Differences)
+	}
+	// What a fragment's own save runs on its text (internal/ingest/identify.go).
+	for _, c := range []struct{ kind, text string }{
+		{"one fragment holding both time forms", oldTime + "---\n" + newTime},
+		{"one fragment holding both sysctl forms", oldSysctl + "---\n" + newSame},
+	} {
+		full := "version: v1alpha1\n" + c.text
+		for _, text := range []string{c.text, full} {
+			_, err := configloader.NewFromBytes([]byte(text), configloader.WithAllowPatchDelete())
+			t.Logf("fragment load | %s | version line %v | error: %v", c.kind, text == full, err)
+		}
+	}
+}

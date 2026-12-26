@@ -83,6 +83,7 @@ nav:
         - design/research/20261019-upgrade-workflow-design.md
         - design/research/20261020-topf-patterns.md
         - design/research/20261020-tuppr-patterns.md
+        - design/research/20261226-talos-old-config-fields.md
       - Identity and access:
         - design/research/20261021-talosctl-oidc.md
         - design/research/20261022-zitadel-test-idp.md

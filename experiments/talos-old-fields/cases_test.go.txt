@@ -1,0 +1,108 @@
+package oldfields
+
+// One case for each old setting. "synthetic-*" strings stand where a key,
+// certificate, token or password goes; none is real material.
+var fields = []field{
+	// network
+	{id: "hostname", machine: "network: {hostname: h1}", doc: doc("HostnameConfig", "hostname: h1\nauto: \"off\""), other: doc("HostnameConfig", "hostname: h2\nauto: \"off\"")},
+	{id: "stableHostname", machine: "features: {stableHostname: true}", doc: doc("HostnameConfig", "auto: stable")},
+	{id: "nameservers", machine: "network: {nameservers: [192.0.2.1]}", doc: doc("ResolverConfig", "nameservers: [{address: 192.0.2.1}]")},
+	{id: "searchDomains", machine: "network: {searchDomains: [old.test]}", doc: doc("ResolverConfig", "searchDomains: {domains: [old.test]}")},
+	{id: "disableSearchDomain", machine: "network: {disableSearchDomain: true}", doc: doc("ResolverConfig", "searchDomains: {disableDefault: true}")},
+	{id: "hostDNS", machine: "features: {hostDNS: {enabled: true, forwardKubeDNSToHost: true, resolveMemberNames: true}}", doc: doc("ResolverConfig", "hostDNS: {enabled: true, forwardKubeDNSToHost: true, resolveMemberNames: true}")},
+	{id: "extraHostEntries", machine: "network: {extraHostEntries: [{ip: 192.0.2.9, aliases: [a.test]}]}", doc: doc("StaticHostConfig", "name: 192.0.2.9\nhostnames: [a.test]"), other: doc("StaticHostConfig", "name: 192.0.2.10\nhostnames: [b.test]")},
+	{id: "kubespan", machine: "network: {kubespan: {enabled: true, mtu: 1400}}", doc: doc("KubeSpanConfig", "enabled: true\nmtu: 1400")},
+	{id: "interfaces", machine: "network: {interfaces: [{interface: eth0, addresses: [192.0.2.2/24], mtu: 1400}]}", doc: doc("LinkConfig", "name: eth0\nmtu: 1400\naddresses: [{address: 192.0.2.2/24}]"), other: doc("LinkConfig", "name: eth0\nmtu: 1300")},
+	{id: "time.servers", machine: "time: {servers: [old.test]}", doc: doc("TimeSyncConfig", "ntp: {servers: [old.test]}")},
+	{id: "time.disabled", machine: "time: {disabled: true}", doc: doc("TimeSyncConfig", "enabled: false")},
+	{id: "time.bootTimeout", machine: "time: {bootTimeout: 5m}", doc: doc("TimeSyncConfig", "bootTimeout: 5m")},
+
+	// kernel, udev, environment
+	{id: "sysctls", machine: "sysctls: {net.ipv4.ip_forward: \"1\"}", doc: doc("SysctlConfig", "params: {net.ipv4.ip_forward: \"1\"}"), other: doc("SysctlConfig", "params: {net.ipv4.ip_forward: \"0\", vm.nr_hugepages: \"8\"}")},
+	{id: "sysfs", machine: "sysfs: {kernel.mm.transparent_hugepage.enabled: never}", doc: doc("SysfsConfig", "params: {kernel.mm.transparent_hugepage.enabled: never}"), other: doc("SysfsConfig", "params: {kernel.mm.transparent_hugepage.enabled: always, block.sda.queue.rotational: \"0\"}")},
+	{id: "kernel.modules", machine: "kernel: {modules: [{name: br_netfilter, parameters: [a=1]}]}", doc: doc("KernelModuleConfig", "name: br_netfilter\nparameters: [a=1]"), other: doc("KernelModuleConfig", "name: br_netfilter\nparameters: [a=2]")},
+	{id: "udev.rules", machine: "udev: {rules: ['SUBSYSTEM==\"drm\", MODE=\"0660\"']}", doc: doc("UdevRulesConfig", "rules: ['SUBSYSTEM==\"drm\", MODE=\"0660\"']"), other: doc("UdevRulesConfig", "rules: ['SUBSYSTEM==\"usb\", MODE=\"0600\"']")},
+	{id: "env", machine: "env: {A: \"1\"}", doc: doc("EnvironmentConfig", "variables: {A: \"1\"}"), other: doc("EnvironmentConfig", "variables: {A: \"2\", B: \"3\"}")},
+
+	// files, disks, install
+	{id: "files", machine: "files: [{path: /var/etc/example, content: x, permissions: 420, op: create}]", doc: doc("EtcFileConfig", "name: example\nmode: 0o644\ncontents: x"), other: doc("EtcFileConfig", "name: example\nmode: 0o600\ncontents: y")},
+	{id: "files.cri", machine: "files: [{path: /etc/cri/conf.d/20-customization.part, content: x, permissions: 420, op: create}]", doc: doc("CRICustomizationConfig", "name: moved\ncontent: x"), other: doc("CRICustomizationConfig", "name: customization\ncontent: y")},
+	{id: "disks", machine: "disks: [{device: /dev/sdb, partitions: [{mountpoint: /var/mnt/data}]}]", doc: doc("UserVolumeConfig", "name: data\nvolumeType: disk\nprovisioning: {diskSelector: {match: disk.dev_path == '/dev/sdb'}}")},
+	{id: "install", machine: "install: {disk: /dev/sda, image: example.test/installer:v1, wipe: true}", doc: doc("UnattendedInstallConfig", "installer: {image: example.test/installer:v1}\nprovisioning: {diskSelector: {match: disk.dev_path == '/dev/sda'}, wipe: true}")},
+	{id: "install.extraKernelArgs", machine: "install: {extraKernelArgs: [a=1]}"},
+	{id: "install.extensions", machine: "install: {extensions: [{image: example.test/ext:v1}]}"},
+	{id: "install.bootloader", machine: "install: {bootloader: true}"},
+
+	// registries, images, runtime
+	{id: "registries.mirrors", machine: "registries: {mirrors: {docker.io: {endpoints: [\"https://m.test\"]}}}", doc: doc("RegistryMirrorConfig", "name: docker.io\nendpoints: [{url: \"https://m.test\"}]"), other: doc("RegistryMirrorConfig", "name: docker.io\nendpoints: [{url: \"https://n.test\"}]")},
+	{id: "registries.auth", machine: "registries: {config: {r.test: {auth: {username: u, password: synthetic-password}}}}", doc: doc("RegistryAuthConfig", "name: r.test\nusername: u\npassword: synthetic-password"), other: doc("RegistryAuthConfig", "name: r.test\nusername: w\npassword: synthetic-other")},
+	{id: "registries.tls", machine: "registries: {config: {r.test: {tls: {insecureSkipVerify: true}}}}", doc: doc("RegistryTLSConfig", "name: r.test\ninsecureSkipVerify: true"), other: doc("RegistryTLSConfig", "name: r.test\ninsecureSkipVerify: false")},
+	{id: "systemDiskEncryption", machine: "systemDiskEncryption: {state: {provider: luks2, keys: [{nodeID: {}, slot: 0}]}}", doc: doc("VolumeConfig", "name: STATE\nencryption: {provider: luks2, keys: [{nodeID: {}, slot: 0}]}")},
+	{id: "imageCache", machine: "features: {imageCache: {localEnabled: true}}", doc: doc("ImageCacheConfig", "local: {enabled: true}")},
+	{id: "seccompProfiles", machine: "seccompProfiles: [{name: one.json, value: {defaultAction: SCMP_ACT_LOG}}]", doc: doc("SeccompProfileConfig", "name: one.json\nprofile: {defaultAction: SCMP_ACT_LOG}"), other: doc("SeccompProfileConfig", "name: two.json\nprofile: {defaultAction: SCMP_ACT_LOG}")},
+	{id: "baseRuntimeSpecOverrides", machine: "baseRuntimeSpecOverrides: {process: {noNewPrivileges: true}}", doc: doc("CRIBaseRuntimeSpecConfig", "overrides: {process: {noNewPrivileges: true}}")},
+	{id: "features.kubePrism", machine: "features: {kubePrism: {enabled: true, port: 7445}}", doc: doc("KubePrismConfig", "port: 7445")},
+	{id: "features.kubernetesTalosAPIAccess", machine: "features: {kubernetesTalosAPIAccess: {enabled: true, allowedRoles: [\"os:reader\"], allowedKubernetesNamespaces: [kube-system]}}", doc: doc("KubeTalosAPIAccessConfig", "allowedRoles: [\"os:reader\"]\nallowedKubernetesNamespaces: [kube-system]")},
+
+	// node and kubelet
+	{id: "nodeLabels", machine: "nodeLabels: {a: b}", doc: doc("KubeNodeConfig", "labels: {a: b}")},
+	{id: "nodeAnnotations", machine: "nodeAnnotations: {a: b}", doc: doc("KubeNodeConfig", "annotations: {a: b}")},
+	{id: "nodeTaints", machine: "nodeTaints: {a: \"b:NoSchedule\"}", doc: doc("KubeNodeConfig", "taints: {a: \"b:NoSchedule\"}")},
+	{id: "kubelet.nodeIP", machine: "kubelet: {nodeIP: {validSubnets: [192.0.2.0/24]}}", doc: doc("KubeNodeConfig", "nodeIP: {validSubnets: [192.0.2.0/24]}")},
+	{id: "kubelet.registerWithFQDN", machine: "kubelet: {registerWithFQDN: true}", doc: doc("KubeNodeConfig", "registerWithFQDN: true")},
+	{id: "kubelet.skipNodeRegistration", machine: "kubelet: {skipNodeRegistration: true}", doc: doc("KubeNodeConfig", "skipNodeRegistration: true")},
+	{id: "allowSchedulingOnControlPlanes", cluster: "allowSchedulingOnControlPlanes: true", doc: doc("KubeNodeConfig", "")},
+	{id: "allowSchedulingOnMasters", cluster: "allowSchedulingOnMasters: true", doc: doc("KubeNodeConfig", "")},
+	{id: "kubelet.image", machine: "kubelet: {image: \"example.test/kubelet:v1.36.0\"}", doc: doc("KubeletConfig", "image: example.test/kubelet:v1.36.0")},
+	{id: "kubelet.clusterDNS", machine: "kubelet: {image: \"example.test/kubelet:v1.36.0\", clusterDNS: [192.0.2.53]}", doc: doc("KubeletConfig", "image: example.test/kubelet:v1.36.0\nclusterDNS: [192.0.2.53]")},
+	{id: "kubelet.extraArgs", machine: "kubelet: {image: \"example.test/kubelet:v1.36.0\", extraArgs: {v: \"2\"}}", doc: doc("KubeletConfig", "image: example.test/kubelet:v1.36.0\nextraArgs: {v: \"2\"}")},
+	{id: "kubelet.extraConfig", machine: "kubelet: {image: \"example.test/kubelet:v1.36.0\", extraConfig: {serverTLSBootstrap: true}}", doc: doc("KubeletConfig", "image: example.test/kubelet:v1.36.0\nconfig: {serverTLSBootstrap: true}")},
+	{id: "kubelet.defaultRuntimeSeccompProfileEnabled", machine: "kubelet: {image: \"example.test/kubelet:v1.36.0\", defaultRuntimeSeccompProfileEnabled: true}", doc: doc("KubeletConfig", "image: example.test/kubelet:v1.36.0\ndefaultRuntimeSeccompProfileEnabled: true")},
+	{id: "kubelet.credentialProviderConfig", machine: "kubelet: {credentialProviderConfig: {apiVersion: kubelet.config.k8s.io/v1, kind: CredentialProviderConfig}}", doc: doc("KubeCredentialProviderConfig", "configuration: {apiVersion: kubelet.config.k8s.io/v1, kind: CredentialProviderConfig}")},
+	{id: "kubelet.extraMounts", machine: "kubelet: {extraMounts: [{destination: /var/mnt/x, type: bind, source: /var/mnt/x}]}", doc: doc("KubeletConfig", "image: example.test/kubelet:v1.36.0")},
+	{id: "kubelet.disableManifestsDirectory", machine: "kubelet: {disableManifestsDirectory: true}", doc: doc("KubeletConfig", "image: example.test/kubelet:v1.36.0")},
+	{id: "pods", machine: "pods: [{apiVersion: v1, kind: Pod, metadata: {name: p}}]", doc: doc("KubeStaticPodConfig", "name: p\npod: {apiVersion: v1, kind: Pod, metadata: {name: p}}"), other: doc("KubeStaticPodConfig", "name: q\npod: {apiVersion: v1, kind: Pod, metadata: {name: q}}")},
+	{id: "controlPlane.controllerManager", machine: "controlPlane: {controllerManager: {disabled: true}}", doc: doc("KubeControllerManagerConfig", "enabled: false")},
+	{id: "controlPlane.scheduler", machine: "controlPlane: {scheduler: {disabled: true}}", doc: doc("KubeSchedulerConfig", "enabled: false")},
+
+	// cluster identity, discovery, etcd
+	// 32 bytes of the letter a
+	{id: "cluster.id+secret", cluster: "id: synthetic-id\nsecret: YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE=", doc: doc("DiscoveryIdentityConfig", "clusterID: synthetic-id\nclusterSecret: YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE=")},
+	{id: "discovery.service", cluster: "discovery: {enabled: true, registries: {service: {endpoint: \"https://d.test\"}}}", doc: doc("DiscoveryServiceConfig", "name: default\nendpoint: \"https://d.test\""), other: doc("DiscoveryServiceConfig", "name: second\nendpoint: \"https://e.test\"")},
+	{id: "discovery.kubernetes", cluster: "discovery: {enabled: true, registries: {kubernetes: {disabled: false}}}"},
+	{id: "etcd.ca", cluster: "etcd: {ca: {crt: CA_CRT_B64, key: CA_KEY_B64}}", doc: doc("EtcdCAConfig", "issuingCA: {cert: \"CA_CRT_PEM\", key: \"CA_KEY_PEM\"}")},
+	// The old etcd settings are read only beside an etcd CA.
+	{id: "etcd.member", cluster: "etcd: {ca: {crt: CA_CRT_B64, key: CA_KEY_B64}, image: \"example.test/etcd:v3\", extraArgs: {a: \"1\"}, advertisedSubnets: [192.0.2.0/24], listenSubnets: [192.0.2.0/24]}", doc: docs(doc("EtcdCAConfig", "issuingCA: {cert: \"CA_CRT_PEM\", key: \"CA_KEY_PEM\"}"), doc("EtcdMemberConfig", "image: example.test/etcd:v3\nextraArgs: {a: \"1\"}\nadvertisedSubnets: [192.0.2.0/24]\nlistenSubnets: [192.0.2.0/24]"))},
+	{id: "etcd.subnet", cluster: "etcd: {ca: {crt: CA_CRT_B64, key: CA_KEY_B64}, subnet: 192.0.2.0/24}", doc: docs(doc("EtcdCAConfig", "issuingCA: {cert: \"CA_CRT_PEM\", key: \"CA_KEY_PEM\"}"), doc("EtcdMemberConfig", "advertisedSubnets: [192.0.2.0/24]"))},
+
+	// Kubernetes control plane
+	{id: "clusterName+endpoint", cluster: "clusterName: c\ncontrolPlane: {endpoint: \"https://cp.test:6443\"}", doc: doc("KubeClusterConfig", "clusterName: c\nendpoint: \"https://cp.test:6443\"")},
+	{id: "localAPIServerPort", cluster: "controlPlane: {localAPIServerPort: 7443}", doc: doc("KubeAPIServerConfig", "image: example.test/apiserver:v1.36.0\napiPort: 7443")},
+	{id: "network", cluster: "network: {dnsDomain: c.test, podSubnets: [10.1.0.0/16], serviceSubnets: [10.2.0.0/16]}", doc: doc("KubeNetworkConfig", "dnsDomain: c.test\npodSubnets: [10.1.0.0/16]\nserviceSubnets: [10.2.0.0/16]")},
+	{id: "network.cni.flannel", cluster: "network: {cni: {name: flannel, flannel: {extraArgs: [\"--a\"]}}}", doc: doc("KubeFlannelCNIConfig", "backendType: vxlan\nextraArgs: [\"--a\"]")},
+	{id: "aescbcEncryptionSecret", cluster: "aescbcEncryptionSecret: c3ludGhldGlj", doc: doc("KubeEtcdEncryptionConfig", "config: {apiVersion: apiserver.config.k8s.io/v1, kind: EncryptionConfiguration}")},
+	{id: "secretboxEncryptionSecret", cluster: "secretboxEncryptionSecret: c3ludGhldGlj", doc: doc("KubeEtcdEncryptionConfig", "config: {apiVersion: apiserver.config.k8s.io/v1, kind: EncryptionConfiguration}")},
+	{id: "cluster.ca", cluster: "ca: {crt: CA_CRT_B64, key: CA_KEY_B64}", doc: doc("KubeAPIServerCAConfig", "issuingCA: {cert: \"CA_CRT_PEM\", key: \"CA_KEY_PEM\"}")},
+	{id: "cluster.acceptedCAs", cluster: "acceptedCAs: [{crt: CA_CRT_B64}]", doc: doc("KubeAPIServerCAConfig", "acceptedCAs: [\"CA_CRT_PEM\"]"), other: doc("KubeAPIServerCAConfig", "acceptedCAs: [\"OTHER_CRT_PEM\"]")},
+	{id: "aggregatorCA", cluster: "aggregatorCA: {crt: CA_CRT_B64, key: CA_KEY_B64}", doc: doc("KubeAggregatorCAConfig", "issuingCA: {cert: \"CA_CRT_PEM\", key: \"CA_KEY_PEM\"}")},
+	// The old service account is read only beside a cluster endpoint.
+	{id: "serviceAccount", cluster: "clusterName: c\ncontrolPlane: {endpoint: \"https://cp.test:6443\"}\nserviceAccount: {key: GENERATED_B64}", doc: docs(doc("KubeClusterConfig", "clusterName: c\nendpoint: \"https://cp.test:6443\""), doc("KubeServiceAccountConfig", "issuer: {privateKey: \"GENERATED_PEM\", issuerURL: \"https://cp.test:6443\"}"))},
+	{id: "apiServer", cluster: "apiServer: {image: \"example.test/apiserver:v1.36.0\", extraArgs: {v: \"2\"}, env: {A: \"1\"}, certSANs: [a.test]}", doc: doc("KubeAPIServerConfig", "image: example.test/apiserver:v1.36.0\nextraArgs: {v: \"2\"}\nenv: {A: \"1\"}\ncertExtraSANs: [a.test]")},
+	{id: "apiServer.admissionControl", cluster: "apiServer: {admissionControl: [{name: PodSecurity, configuration: {kind: PodSecurityConfiguration}}]}", doc: doc("KubeAdmissionControlConfig", "name: PodSecurity\nconfiguration: {kind: PodSecurityConfiguration}")},
+	{id: "apiServer.auditPolicy", cluster: "apiServer: {auditPolicy: {apiVersion: audit.k8s.io/v1, kind: Policy}}", doc: doc("KubeAuditPolicyConfig", "configuration: {apiVersion: audit.k8s.io/v1, kind: Policy}")},
+	{id: "apiServer.authorizationConfig", cluster: "apiServer: {authorizationConfig: [{type: Node, name: node}]}", doc: doc("KubeAuthorizerConfig", "name: node\ntype: Node"), other: doc("KubeAuthorizerConfig", "name: rbac\ntype: RBAC")},
+	{id: "controllerManager", cluster: "controllerManager: {image: \"example.test/cm:v1.36.0\", extraArgs: {v: \"2\"}}", doc: doc("KubeControllerManagerConfig", "image: example.test/cm:v1.36.0\nextraArgs: {v: \"2\"}")},
+	{id: "proxy", cluster: "proxy: {image: \"example.test/proxy:v1.36.0\", mode: ipvs}", doc: doc("KubeProxyConfig", "image: example.test/proxy:v1.36.0\nmode: ipvs\nconfig: {}")},
+	{id: "scheduler", cluster: "scheduler: {image: \"example.test/sched:v1.36.0\", extraArgs: {v: \"2\"}}", doc: doc("KubeSchedulerConfig", "image: example.test/sched:v1.36.0\nextraArgs: {v: \"2\"}\nconfig: {}")},
+	{id: "coreDNS", cluster: "coreDNS: {image: \"example.test/coredns:v1\"}", doc: doc("KubeCoreDNSConfig", "image: example.test/coredns:v1")},
+	{id: "extraManifests+headers", cluster: "extraManifests: [\"https://m.test/a.yaml\"]\nextraManifestHeaders: {H: v}", doc: doc("KubeExternalManifestConfig", "name: a\nurl: \"https://m.test/a.yaml\"\nheaders: {H: v}"), other: doc("KubeExternalManifestConfig", "name: b\nurl: \"https://m.test/b.yaml\"")},
+	{id: "inlineManifests", cluster: "inlineManifests: [{name: a, contents: x}]", doc: doc("KubeInlineManifestConfig", "name: a\nmanifest: x"), other: doc("KubeInlineManifestConfig", "name: b\nmanifest: y")},
+
+	// complete rewrites: what has to be written for the node to read the same
+	{id: "complete.nodeLabels+default taint", machine: "nodeLabels: {a: b}", doc: doc("KubeNodeConfig", "labels: {a: b}\ntaints: {node-role.kubernetes.io/control-plane: NoSchedule}")},
+	{id: "complete.kubelet", machine: "kubelet: {image: \"example.test/kubelet:v1.36.0\", disableManifestsDirectory: true}", doc: doc("KubeletConfig", "image: example.test/kubelet:v1.36.0")},
+	{id: "complete.network+flannel", cluster: "network: {dnsDomain: c.test, podSubnets: [10.1.0.0/16], serviceSubnets: [10.2.0.0/16], cni: {name: flannel, flannel: {extraArgs: [\"--a\"]}}}", doc: docs(doc("KubeNetworkConfig", "dnsDomain: c.test\npodSubnets: [10.1.0.0/16]\nserviceSubnets: [10.2.0.0/16]"), doc("KubeFlannelCNIConfig", "backendType: vxlan\nbackendPort: 4789\nextraArgs: [\"--a\"]"))},
+
+	// root
+	{id: "persist", machine: ""},
+}
