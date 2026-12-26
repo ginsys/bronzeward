@@ -13,7 +13,9 @@ import (
 	"encoding"
 	"encoding/base64"
 	"fmt"
+	"maps"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -261,19 +263,38 @@ func differs(a, b map[string]string) []string {
 	var out []string
 
 	for k := range keys {
+		// a missing map key is not the same as a key with an empty value: a label
+		// such as the control-plane role has no value
+		va, inA := a[k]
+		vb, inB := b[k]
+
 		switch {
-		case a[k] == b[k]:
+		case inA == inB && va == vb:
 		case strings.Contains(k, "Key") || strings.Contains(k, "CA"):
 			// generated keys and certificates are compared and never printed
-			out = append(out, fmt.Sprintf("%s: present %v -> present %v, different", k, a[k] != "", b[k] != ""))
+			out = append(out, fmt.Sprintf("%s: present %v -> present %v, different", k, inA, inB))
 		default:
-			out = append(out, fmt.Sprintf("%s: %q -> %q", k, clip(a[k]), clip(b[k])))
+			out = append(out, fmt.Sprintf("%s: %s -> %s", k, shown(va, inA), shown(vb, inB)))
 		}
 	}
 
 	sort.Strings(out)
 
 	return out
+}
+
+func shown(s string, present bool) string {
+	if !present {
+		return "<absent>"
+	}
+
+	return fmt.Sprintf("%q", clip(s))
+}
+
+func warningsOf(p config.Provider) []string {
+	warnings, _ := p.Validate(mode{}, validation.WithLocal())
+
+	return warnings
 }
 
 func clip(s string) string {
@@ -406,10 +427,19 @@ func TestOldFields(t *testing.T) {
 				return
 			}
 
+			// errors one side already had are no conflict, but the combination does not validate either
+			verdict := "ACCEPTED"
+			if left := errorsOf(both); len(left) > 0 {
+				names := slices.Sorted(maps.Keys(left))
+				verdict = "NO NEW ERROR BUT STILL INVALID (" + strings.Join(names, " | ") + ")"
+			}
+
+			warned := warningsOf(both)
+
 			merged := read(both)
 			fromOld, fromNew := differs(merged, oldRead), differs(merged, read(alone))
-			t.Logf("  %s: ACCEPTED; differs from old alone: %s; differs from new alone: %s",
-				label, strings.Join(fromOld, "; "), strings.Join(fromNew, "; "))
+			t.Logf("  %s: %s; warnings: %q; differs from old alone: %s; differs from new alone: %s",
+				label, verdict, warned, strings.Join(fromOld, "; "), strings.Join(fromNew, "; "))
 		}
 
 		clash("BOTH", f.doc)

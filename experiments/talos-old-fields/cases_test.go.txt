@@ -26,7 +26,7 @@ var fields = []field{
 
 	// files, disks, install
 	{id: "files", machine: "files: [{path: /var/etc/example, content: x, permissions: 420, op: create}]", doc: doc("EtcFileConfig", "name: example\nmode: 0o644\ncontents: x"), other: doc("EtcFileConfig", "name: example\nmode: 0o600\ncontents: y")},
-	{id: "files.cri", machine: "files: [{path: /etc/cri/conf.d/20-customization.part, content: x, permissions: 420, op: create}]", doc: doc("CRICustomizationConfig", "name: moved\ncontent: x"), other: doc("CRICustomizationConfig", "name: customization\ncontent: y")},
+	{id: "files.cri", machine: "files: [{path: /etc/cri/conf.d/20-customization.part, content: x, permissions: 420, op: create}]", doc: doc("CRICustomizationConfig", "name: moved\ncontent: x"), other: doc("CRICustomizationConfig", "name: second\ncontent: y")},
 	{id: "disks", machine: "disks: [{device: /dev/sdb, partitions: [{mountpoint: /var/mnt/data}]}]", doc: doc("UserVolumeConfig", "name: data\nvolumeType: disk\nprovisioning: {diskSelector: {match: disk.dev_path == '/dev/sdb'}}")},
 	{id: "install", machine: "install: {disk: /dev/sda, image: example.test/installer:v1, wipe: true}", doc: doc("UnattendedInstallConfig", "installer: {image: example.test/installer:v1}\nprovisioning: {diskSelector: {match: disk.dev_path == '/dev/sda'}, wipe: true}")},
 	{id: "install.extraKernelArgs", machine: "install: {extraKernelArgs: [a=1]}"},
@@ -99,7 +99,7 @@ var fields = []field{
 	{id: "inlineManifests", cluster: "inlineManifests: [{name: a, contents: x}]", doc: doc("KubeInlineManifestConfig", "name: a\nmanifest: x"), other: doc("KubeInlineManifestConfig", "name: b\nmanifest: y")},
 
 	// complete rewrites: what has to be written for the node to read the same
-	{id: "complete.nodeLabels+default taint", machine: "nodeLabels: {a: b}", doc: doc("KubeNodeConfig", "labels: {a: b}\ntaints: {node-role.kubernetes.io/control-plane: NoSchedule}")},
+	{id: "complete.nodeLabels+default label and taint", machine: "nodeLabels: {a: b}", doc: doc("KubeNodeConfig", "labels: {a: b, node-role.kubernetes.io/control-plane: \"\"}\ntaints: {node-role.kubernetes.io/control-plane: NoSchedule}")},
 	{id: "complete.kubelet", machine: "kubelet: {image: \"example.test/kubelet:v1.36.0\", disableManifestsDirectory: true}", doc: doc("KubeletConfig", "image: example.test/kubelet:v1.36.0")},
 	{id: "complete.network+flannel", cluster: "network: {dnsDomain: c.test, podSubnets: [10.1.0.0/16], serviceSubnets: [10.2.0.0/16], cni: {name: flannel, flannel: {extraArgs: [\"--a\"]}}}", doc: docs(doc("KubeNetworkConfig", "dnsDomain: c.test\npodSubnets: [10.1.0.0/16]\nserviceSubnets: [10.2.0.0/16]"), doc("KubeFlannelCNIConfig", "backendType: vxlan\nbackendPort: 4789\nextraArgs: [\"--a\"]"))},
 
