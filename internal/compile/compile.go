@@ -234,15 +234,14 @@ func (m Materialized) validate(mode Mode) (string, error) {
 }
 
 // named puts the document in front of each of the machinery's sentences that does not say which
-// one it refuses (compilation.md §8.3).
+// one it refuses (compilation.md §8.3). A second kubelet sentence follows the first on a line of its own.
 func named(message string) string {
-	for sentence, document := range map[string]string{
-		`container "`:       "ContainerConfig",
-		"kubelet enforces ": "KubeletConfig or machine.kubelet",
-	} {
-		message = strings.ReplaceAll(message, "\t* "+sentence, "\t* "+document+": "+sentence)
-	}
-	return message
+	const kubelet = "KubeletConfig or machine.kubelet: "
+	return strings.NewReplacer(
+		"\t* container \"", "\t* ContainerConfig: container \"",
+		"\t* kubelet enforces ", "\t* "+kubelet+"kubelet enforces ",
+		"\nkubelet enforces ", "\n"+kubelet+"kubelet enforces ",
+	).Replace(message)
 }
 
 // Digest is execution and recovery's configuration digest over the plaintext (choice §10.2

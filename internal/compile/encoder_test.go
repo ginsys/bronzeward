@@ -19,12 +19,12 @@ import (
 
 // What the two pins of go.yaml.in/yaml/v4 render (ginsys/bronzeward#1538). The machinery encodes every
 // machine configuration with it. testdata/encoder/<version> holds the rendered goldens of
-// testdata/rendered/v1.14/expected as each pin wrote them: rc.6, the pin of go.mod, and v4.0.0, which
-// v1.15's machinery requires. Regenerate the one a pin move makes stale with `mise run rendered-data`
-// into testdata/rendered, then copy; the research report names the commands.
+// testdata/rendered/v1.14/expected as each pin wrote them: rc.6, the pin beside v1.14's machinery, and
+// v4.0.0, the pin of go.mod, which v1.15's machinery requires. Regenerate the one a pin move makes stale
+// with `mise run rendered-data` into testdata/rendered, then copy; the research report names the commands.
 const (
 	encoderDir = "testdata/encoder"
-	rc6        = "v4.0.0-rc.6" // the directory of the pin go.mod holds
+	rc6        = "v4.0.0-rc.6" // the directory of the pin before v4.0.0
 )
 
 func yamlVersion(t *testing.T) string {

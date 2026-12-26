@@ -164,7 +164,7 @@ func TestKubernetesVersionDefault(t *testing.T) {
 	hidden := source(t, "machine:\n  nodeAnnotations: !bwref app/m\n",
 		refs(map[string]ingest.Reference{"app/m": ref(provider.KindMapping)}),
 		map[string]provider.Value{"app/m": value(t, provider.KindMapping, map[string]any{"Kubelet": "synthetic"})})
-	for _, version := range []string{"v1.37.1", "v1.36.2"} {
+	for _, version := range []string{"v1.37.1", "v1.36.2", "v" + constants.DefaultKubernetesVersion} {
 		in := Input{Base: source(t, whole, ingest.Declarations{}, nil), Fragments: []Source{hidden, kubelet(t, "ghcr.io/siderolabs/kubelet:"+version)},
 			Mode: ModeMetal, Contract: testContract}
 		got, err := compiled(t, in).KubernetesVersion("v1.14")

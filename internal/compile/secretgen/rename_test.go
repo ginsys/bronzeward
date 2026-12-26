@@ -22,7 +22,7 @@ func registryNew(kind, version string) (config.Document, error)
 // The compiler redacts a value and never a mapping key. The library renames a key in one kind, the volume whose
 // file names can be secret, which the save refuses (compilation.md §2.3 step 2). Another such kind fails here.
 func TestOnlyTheRefusedVolumeRenamesAKey(t *testing.T) {
-	key := regexp.MustCompile(`(?m)^[ -]*[^ :]+:`)
+	key := regexp.MustCompile(`(?m)^[ -]*[^ ]+:(?: |$)`)
 	keys := func(d config.Document) []string {
 		b, err := encoder.NewEncoder(d, encoder.WithComments(encoder.CommentsDisabled)).Encode()
 		out := key.FindAllString(string(b), -1)
