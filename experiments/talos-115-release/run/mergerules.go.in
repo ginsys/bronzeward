@@ -50,7 +50,9 @@ func walk(path string, t reflect.Type, replace bool, open map[reflect.Type]bool,
 			how = "replace"
 		}
 		*out = append(*out, fmt.Sprintf("%s %s%s", path, pointer, how))
-		if e := t.Elem(); e.Kind() == reflect.Struct || e.Kind() == reflect.Pointer {
+		if e := t.Elem(); (e.Kind() == reflect.Struct || e.Kind() == reflect.Pointer) && !open[t] {
+			open[t] = true
+			defer delete(open, t)
 			walk(path+"[]", e, false, open, out)
 		}
 	case reflect.Map:
