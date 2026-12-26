@@ -59,6 +59,9 @@ on standard input.
 | Revoke the token, delete the pod | `invalid accessor`; restarting with `permission denied` |
 | The page's new token: step 2 again over the dead one, delete the pod | Ready; the value reads |
 | Step 2 once more over the working token, delete the pod, then revoke the old one and delete the pod | Ready both times; the value reads |
+| Step 2 run with shell tracing on | No token in the trace; with the block's `set +x` taken out, five lines held it |
+| Step 2 with a kubeconfig that does not exist | Exit 1, no accessor printed |
+| A wrong `address` edited into the ConfigMap, delete the pod, then edit it back | Restarting with `no such host`; ready after |
 | The page's backup command | A gzip archive |
 | Delete the StatefulSet and its claim, apply again, `init` | A new, empty volume; ready |
 | `bao operator raft snapshot restore -force`, then delete the pod | Ready with no command both times; the value reads with the first root token |

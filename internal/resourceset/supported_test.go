@@ -497,6 +497,10 @@ func transitSeal(t *testing.T) {
 			if got := at(find(vault, "ConfigMap", "bronzeward-openbao-seal-config"), "data", "seal.hcl"); got != c.hcl {
 				t.Errorf("seal.hcl:\n%v\nwant:\n%s", got, c.hcl)
 			}
+			// Created once: a changed parameter does not reach it, which the operator page says.
+			if got := at(find(vault, "ConfigMap", "bronzeward-openbao-seal-config"), "metadata", "annotations", "kustomize.toolkit.fluxcd.io/ssa"); got != "IfNotPresent" {
+				t.Errorf("seal ConfigMap ssa %v", got)
+			}
 			pod := at(find(vault, "StatefulSet", "bronzeward-openbao"), "spec", "template", "spec")
 			ref := at(pod, "containers", "openbao", "env", "VAULT_TRANSIT_SEAL_TOKEN", "valueFrom", "secretKeyRef")
 			if want := map[string]any{"name": "my-transit-token", "key": "VAULT_TRANSIT_SEAL_TOKEN"}; !reflect.DeepEqual(ref, want) {
