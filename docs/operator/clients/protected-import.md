@@ -210,10 +210,8 @@ Limit: when another imported configuration takes the split's place (an import th
 one that becomes the applied configuration), the machine still selects the fragments, so a list that Talos
 appends to can appear twice in the next release. Bronzeward does not refuse that yet.
 
-A published split is taken back only by a new import, and only before it is applied. When no apply runs on
-the machine, import its configuration again, as above. In the same draft, take back what every split since the
-applied configuration changed in the machine's fragments, then publish. Once a split is applied, leave its
-fragments as they are: if that happens before you publish, discard the draft.
+There is no undo for a published split. Keep it, apply it when you are ready, and change a setting that it
+moved in the machine's fragments.
 
 ## What this page does not establish
 
