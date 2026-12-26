@@ -7,14 +7,18 @@ that answered. Prints one line with the time of the whole.
 
 import collections
 import concurrent.futures
+import json
 import socket
 import ssl
 import subprocess
 import sys
 import time
 
-# Only in the network lib.sh made, before any socket is opened.
-if {name for _, name in socket.if_nameindex()} != {"lo", "d0"}:
+# Only in the network lib.sh made, before any socket is opened: a loopback and a
+# dummy link, so that nothing sent here can leave the computer.
+links = json.loads(subprocess.check_output(["ip", "-j", "-d", "link", "show"]))
+kinds = {link["ifname"]: link.get("linkinfo", {}).get("info_kind") for link in links}
+if set(kinds) != {"lo", "d0"} or kinds["d0"] != "dummy":
     sys.exit("not in the isolated network of lib.sh, stopping")
 
 timeout, width = float(sys.argv[1]), int(sys.argv[2])

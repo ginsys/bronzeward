@@ -14,7 +14,7 @@ Bronzeward was built or changed. Commands and whole answers are in
 5. Reading 254 addresses took under half a minute, except with a 2 s wait and 16 at once (32 s).
 6. The machine makes its own certificate, and another one after a power off.
 7. A false machine can copy every value above. Compare the certificate's fingerprint with the machine's screen.
-8. In our runs the screen had scrolled it away within 30 seconds. The screen's summary shows no serial number.
+8. In our runs the screen had scrolled it away half a minute later. The screen's summary shows no serial number.
 
 ## What the "New cluster" page wants to show
 
@@ -66,7 +66,7 @@ Two disks of one size and model, in three kinds (the SCSI kind on an emulated `v
 The pair differs in device name, bus path and links, and in `wwid` and `serial` where present. **One thing was
 there in every case and holds the serial: a `/dev/disk/by-id/` link under `symlinks`**, for example
 `ata-MADEUP-DISK_MADEUP-DISK-A` or `scsi-0MADEUP_MADEUP-DISK_MADEUP-SCSI-B`. An NVMe disk has three by-id
-links; two hold model and serial (one of them ends in `_1`). The bus path also differs, but names the slot, not
+links; all three hold model and serial, two as text (one ends in `_1`), one hex-coded. The bus path differs, but names the slot, not
 the disk. The emulated disks have no world-wide number, which real disks often have.
 
 ## Three states next to each other
@@ -85,7 +85,7 @@ and then asks for mutual TLS
 ([provider.go](https://github.com/siderolabs/talos/blob/v1.14.7/internal/app/apid/pkg/provider/provider.go#L118-L123)),
 so a client without one is expected to fail at the TLS handshake.
 
-Also from the source, not run: a connection without a certificate gets the Reader role, unless it comes over
+Also from the source, not run: on a machine without a configuration, a connection gets the Reader role, unless it comes over
 SideroLink ([injector.go](https://github.com/siderolabs/talos/blob/v1.14.7/pkg/grpc/middleware/authz/injector.go#L92-L104)),
 and the role table admits that role to sending a configuration and to wiping a disk, with checks left to each handler,
 which we did not read

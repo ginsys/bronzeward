@@ -124,7 +124,13 @@ vm_stop() {
   [ -f "$R/qemu.pid" ] || return 0
   local pid
   pid=$(cat "$R/qemu.pid")
-  kill "$pid" 2> /dev/null || true
+  # Signal the number only while it still is the machine of this run directory.
+  if rg -qaF -- "$R/qemu.pid" "/proc/$pid/cmdline" 2> /dev/null; then
+    kill "$pid"
+  else
+    rm -f "$R/qemu.pid"
+    return 0
+  fi
   while kill -0 "$pid" 2> /dev/null; do sleep 1; done
   rm -f "$R/qemu.pid"
 }

@@ -27,20 +27,33 @@ done
 for r in "${resources[@]}"; do
   read_call "get-$r" 127.0.0.1 get "$r" -o yaml
 done
-# These three answer with nothing.
+# These three answer with nothing: the saved file is the command and the exit line.
 for r in hostnamestatus systemdisk identities; do
-  if rg -q '^node:' "$EV/get-$r.txt"; then
-    echo "get-$r: expected no resource, stopping" >&2
+  if [ "$(wc -l < "$EV/get-$r.txt")" -ne 2 ]; then
+    echo "get-$r: expected no answer, stopping" >&2
     exit 1
   fi
 done
 # This one is refused.
 WANT=1 read_call get-machineconfig 127.0.0.1 get machineconfig -o yaml
 expect get-machineconfig 'code = PermissionDenied'
+expect version 'NODE:'
 expect get-machinestatus 'stage: maintenance'
-expect get-systeminformation MADEUP-SN-279
+for value in MADEUP-SN-279 Madeup-Maker Madeup-Model-279 27900000-0000-4000-8000-000000000279; do
+  expect get-systeminformation "$value"
+done
+expect get-platformmetadata 'platform: metal'
+expect get-version 'version: v1.1'
 expect get-links 52:54:00:27:90:01
+expect get-links 52:54:00:27:90:02
+expect get-addresses 'address: 10.0.2.15/24'
+expect get-addresses 'address: 10.0.3.15/24'
 expect get-disks ata-MADEUP-DISK_MADEUP-DISK-A
+expect get-disks ata-MADEUP-DISK_MADEUP-DISK-B
+expect get-discoveredvolumes 'dev_path: /dev/sda'
+expect get-processors 'coreCount: 2'
+expect get-memorymodules 'sizeMiB: 2048'
+expect get-securitystate 'secureBoot: false'
 
 # Three states, the same call.
 read_call state-without-configuration 127.0.0.1 version
