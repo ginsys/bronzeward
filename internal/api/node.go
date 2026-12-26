@@ -143,7 +143,7 @@ func (a *API) accessFailure(j job, cause, subject, id string, err error) *refusa
 	case "absent":
 		detail = noFirstKeyDetail + "; the claim is abandoned"
 	case "machine-config-undecodable":
-		detail = "the machine answered, but this server's Talos library cannot load its configuration; repair it with talosctl, or go back one release; the claim is abandoned"
+		detail = "the machine answered, but this server's Talos library cannot load its configuration; repair it with talosctl, or run a Bronzeward release whose Talos library loads it; the claim is abandoned"
 	}
 	r := refuse(http.StatusServiceUnavailable, "talos-access-unavailable", detail).with(subject, id)
 	r.cause = cause

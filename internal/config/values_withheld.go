@@ -2,6 +2,7 @@ package config
 
 import (
 	"errors"
+	"io"
 	"regexp"
 	"strings"
 
@@ -15,13 +16,20 @@ var (
 	wrongKey  = regexp.MustCompile(`(?s)^(line \d+: )field (.*) ((?:not found|already set) in type \S+)$`)
 	givenKey  = regexp.MustCompile(`(?s)^(line \d+: )mapping key "(.*)" (already defined at line \d+)$`)
 	onLine    = regexp.MustCompile(`^line \d+: `)
-	coreTag   = regexp.MustCompile(`^!![a-z]+$`)
-	fieldName = regexp.MustCompile(`^[A-Za-z_]{1,32}$`)
-	// quoted is from the first quote of any other message to its last; the parser's own words quote
-	// punctuation only, as in: did not find expected ',' or ']'.
-	quoted      = regexp.MustCompile("(?s)['\"`].*['\"`]")
-	punctuation = regexp.MustCompile(`^'[[:punct:]]+'( or '[[:punct:]]+')*$`)
+	coreTag   = regexp.MustCompile(`^!!(str|int|float|bool|null|timestamp|binary|seq|map|merge)$`)
+	fieldName = regexp.MustCompile(`^[A-Za-z_]{1,32}$`) // longer than any field of the file
+	// fixed is a message that the parser writes from its own words alone, as in: did not find expected ',' or ']'.
+	fixed = regexp.MustCompile(`^yaml: (line \d+: )?(block sequence entries|control characters|could not find|did not find|` +
+		`document contains|exceeded max depth|found|map merge requires|mapping (keys|values) are) `)
 )
+
+// Every other message quotes the file and gives no line, so these say what to look for instead.
+var quoting = []struct{ start, words string }{
+	{"yaml: unknown anchor ", "a value that begins with * is an alias, and no anchor has its name; put plain text in quotes"},
+	{"yaml: cannot decode ", "a value does not fit the !! tag in front of it"},
+	{"yaml: runtime error: hash of unhashable type", "a list or a mapping stands where a key belongs"},
+	{"yaml: invalid map key", "a list or a mapping stands where a key belongs"},
+}
 
 // withoutValues is a YAML error of the configuration file with its line, type and field and without a
 // value of the file: a connection string or a password can stand where another value belongs, and the
@@ -29,12 +37,15 @@ var (
 func withoutValues(err error) error {
 	var te *yaml.TypeError
 	if !errors.As(err, &te) {
-		return errors.New(quoted.ReplaceAllStringFunc(err.Error(), func(s string) string {
-			if punctuation.MatchString(s) {
-				return s
+		if errors.Is(err, io.EOF) || fixed.MatchString(err.Error()) { // the end of an empty file
+			return err
+		}
+		for _, q := range quoting {
+			if strings.HasPrefix(err.Error(), q.start) {
+				return errors.New("yaml: " + q.words)
 			}
-			return "(a value)"
-		}))
+		}
+		return errors.New("yaml: the file cannot be read, and the parser's message is not shown because it can quote the file")
 	}
 	lines := make([]string, len(te.Errors))
 	for i, e := range te.Errors {

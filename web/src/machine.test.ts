@@ -98,7 +98,7 @@ describe("journeys §2.4 status sentences, field by field", () => {
 
   test("a configuration that the server's library cannot load says what to do, not its code", () => {
     const late = observation("obs_p", 5, "2026-10-26T09:51:00Z", { configuration: { cause: "machine-config-undecodable" } });
-    expect(sentences(machine({}), [obsA, late])).toContain(`The latest read at ${T(late.at)} could not read: configuration (the machine answered, but this server's Talos library cannot load its configuration; repair it with talosctl, or go back one release).`);
+    expect(sentences(machine({}), [obsA, late])).toContain(`The latest read at ${T(late.at)} could not read: configuration (the machine answered, but this server's Talos library cannot load its configuration; repair it with talosctl, or run a Bronzeward release whose Talos library loads it).`);
   });
 
   test("#423 C1: a read's time carries its date, so reads at the same time on different days differ", () => {

@@ -39,15 +39,25 @@ CLOSED = (http.client.RemoteDisconnected, ConnectionResetError, ssl.SSLEOFError)
 
 class Answer(http.client.HTTPResponse):
     def begin(self):
+        if not self.fp.peek(1):  # raises, or finds the end, where the connection was closed without an answer
+            raise http.client.RemoteDisconnected("closed without an answer")
         try:
             super().begin()
         except CLOSED as e:
-            if isinstance(self.status, int):  # the status line was read, so this is an answer that broke off
-                raise http.client.HTTPException(f"the answer broke off inside its headers: {type(e).__name__}") from e
-            raise
+            raise http.client.HTTPException(f"the answer broke off inside its headers: {type(e).__name__}") from e
 
 
-http.client.HTTPConnection.response_class = Answer
+class Connection(http.client.HTTPSConnection):
+    response_class = Answer
+
+
+class Handler(urllib.request.HTTPSHandler):
+    def __init__(self, tls):
+        super().__init__()
+        self.tls = tls
+
+    def https_open(self, req):
+        return self.do_open(Connection, req, context=self.tls)
 
 
 def pin(name):
@@ -68,7 +78,7 @@ def fetch(base, path, headers=None):
     req = urllib.request.Request(base + path, headers=headers or {})
     for last in (False, True):
         try:
-            r = urllib.request.urlopen(req, context=ctx, timeout=5)
+            r = urllib.request.build_opener(Handler(ctx)).open(req, timeout=5)
             break
         except urllib.error.HTTPError as e:
             return e.code, e.headers, e.read()

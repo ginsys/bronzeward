@@ -376,7 +376,7 @@ func (e *env) machineShow(c *client.Client, id string) error {
 // the same (web/src/machine.tsx).
 func causeWords(cause string) string {
 	if cause == "machine-config-undecodable" {
-		return "the machine answered, but this server's Talos library cannot load its configuration; repair it with talosctl, or go back one release"
+		return "the machine answered, but this server's Talos library cannot load its configuration; repair it with talosctl, or run a Bronzeward release whose Talos library loads it"
 	}
 	return cause
 }

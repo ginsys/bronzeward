@@ -65,7 +65,7 @@ func TestSentences(t *testing.T) {
 			[]string{"The latest read at 2026-10-26 10:03:00 UTC could not read: configDigest: unreachable; talosNodeId: timeout.", "Frozen: no new commitment"}, nil},
 		{"a configuration that cannot be loaded", apitypes.MachineBody{Applied: applied, Observed: &apitypes.ObservedBody{At: at, Observation: "obs_1", Release: rel("rel_a")}},
 			[]apitypes.ObservationBody{obs("obs_1", 1, nil), obs("obs_3", 3, map[string]apitypes.UnreadValue{"configuration": {Cause: "machine-config-undecodable"}})},
-			[]string{"could not read: configuration: the machine answered, but this server's Talos library cannot load its configuration; repair it with talosctl, or go back one release."}, nil},
+			[]string{"could not read: configuration: the machine answered, but this server's Talos library cannot load its configuration; repair it with talosctl, or run a Bronzeward release whose Talos library loads it."}, nil},
 		{"earlier unread read", apitypes.MachineBody{Applied: applied, Observed: &apitypes.ObservedBody{At: at, Observation: "obs_2", Release: rel("rel_a")}},
 			[]apitypes.ObservationBody{obs("obs_1", 1, map[string]apitypes.UnreadValue{"configDigest": {Cause: "unreachable"}}), obs("obs_2", 2, nil)},
 			nil, []string{"could not read"}},

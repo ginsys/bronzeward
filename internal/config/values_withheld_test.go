@@ -20,8 +20,13 @@ func TestLoadErrorsHoldNoValue(t *testing.T) {
 		"a connection string as a key":    {"listen: :1\ndatabase: {" + long + ": x}" + rest, "line 2: a field not found in type config.Database"},
 		"a password as a key":             {"listen: :1\ndatabase: {s3cr3t: x}" + rest, "line 2: a field not found in type config.Database"},
 		"a key given twice":               {"listen: :1\ndatabase: {s3cr3t: x, s3cr3t: y}" + rest, "line 2: a field already defined at line 2"},
-		"an alias":                        {"listen: :1\ndatabase: {dsn: *s3cr3t}" + rest, "unknown anchor (a value) referenced"},
-		"a number that is none":           {"listen: :1\ndatabase: {dsn: !!int " + short + "}" + rest, "cannot decode !!str (a value) as a !!int"},
+		"an alias":                        {"listen: :1\ndatabase: {dsn: *s3cr3t}" + rest, "a value that begins with * is an alias"},
+		"a number that is none":           {"listen: :1\ndatabase: {dsn: !!int " + short + "}" + rest, "a value does not fit the !! tag in front of it"},
+		"an alias of punctuation":         {"listen: :1\ndatabase: {dsn: *--}" + rest, "a value that begins with * is an alias"},
+		"a tag in the core namespace":     {"listen: :1\ndatabase: !!cr3t x" + rest, "line 2: cannot unmarshal a value into config.Database"},
+		"a tag of letters":                {"listen: :1\ndatabase: !!postg x" + rest, "line 2: cannot unmarshal a value into config.Database"},
+		"a list as a key beside a merge":  {"listen: :1\ndatabase: {<<: {dsn: x}, [31337]: y}" + rest, "a list or a mapping stands where a key belongs"},
+		"numbers in a key of a merge":     {"listen: :1\ndatabase: {<<: {dsn: x}, {[31337]: x}: y}" + rest, "a list or a mapping stands where a key belongs"},
 		"a role":                          {"listen: :1\ndatabase: {dsn: x}\n" + execBlock + strings.Replace(authBlock, "auth:\n", "auth:\n  roles: {s3cr3t: x}\n", 1), "a field not found in type config.Roles"},
 		"a key of an entry":               {withRoles("    warden:\n      - {group: g, s3cr3t: x}\n"), "a field is unknown (an entry takes"},
 	} {
@@ -30,7 +35,7 @@ func TestLoadErrorsHoldNoValue(t *testing.T) {
 			t.Errorf("%s: %v, want an error with %q", name, err, c.want)
 			continue
 		}
-		for _, part := range []string{"s3", "cr3t", "postg", "db.example"} {
+		for _, part := range []string{"s3", "cr3t", "postg", "db.example", "--", "31337"} {
 			if strings.Contains(err.Error(), part) {
 				t.Errorf("%s: the error holds %q of the file: %v", name, part, err)
 			}
