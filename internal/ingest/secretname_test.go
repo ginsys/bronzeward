@@ -30,10 +30,15 @@ func TestSaveRefusesASecretFileName(t *testing.T) {
 		{"empty contents", file + "    contents: \"\"\n", "doc[0]"},
 		{"referenced contents", file + "    contents: !bwref app/password\n", "doc[0]"},
 		{"a later document", "machine:\n  type: worker\n---\n" + file + "    contents: " + secretText + "\n", "doc[1]"},
+		// Whether the names are secret cannot be read from a reference, and it may well stand for true.
+		{"a referenced flag", head + "secret: !bwref app/flag\nfiles:\n  " + secretName + ":\n    contents: " + secretText + "\n", "doc[0]"},
 	} {
 		req := request(t, tc.text)
-		if strings.Contains(tc.text, "!bwref") {
+		switch {
+		case strings.Contains(tc.text, "app/password"):
 			req.Declarations = Declarations{References: map[string]Reference{"app/password": str(provider.KindString)}}
+		case strings.Contains(tc.text, "app/flag"):
+			req.Declarations = Declarations{References: map[string]Reference{"app/flag": str(provider.KindBoolean)}}
 		}
 		c, err := Extract(req)
 		var r *Refusal

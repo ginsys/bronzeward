@@ -232,6 +232,28 @@ func directive(n *yaml.Node) bool {
 	return false
 }
 
+// referencedSecretFlag reports an inline data volume whose "secret" flag is loaded as null below:
+// the flag decides whether the volume's file names are secret, and nulled it reads as false.
+func referencedSecretFlag(n *yaml.Node, nulled map[*yaml.Node]bool) bool {
+	if n.Kind != yaml.MappingNode {
+		return false
+	}
+	kind, referenced := "", false
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		k, v := n.Content[i], n.Content[i+1]
+		if v.Alias != nil {
+			v = v.Alias
+		}
+		switch k.Value {
+		case "kind":
+			kind = v.Value
+		case "secret":
+			referenced = v.Tag == refTag || nulled[v]
+		}
+	}
+	return kind == "InlineDataVolumeConfig" && referenced
+}
+
 // schemaPointer is a leaf the machinery redacts and its unredacted encoded value.
 type schemaPointer struct {
 	pointer []string
@@ -254,6 +276,9 @@ func schemaPointers(doc *yaml.Node, i int, nulled map[*yaml.Node]bool) ([]schema
 	}
 	if !plainDeletes(top) && !documentSelector(top) {
 		return nil, unloadable
+	}
+	if referencedSecretFlag(top, nulled) {
+		return nil, refuse(RuleSchemaSecretKey, fmt.Sprintf("doc[%d]", i))
 	}
 	if machineryLoaded != nil {
 		machineryLoaded()
