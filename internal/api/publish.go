@@ -388,9 +388,11 @@ func (a *API) commitRelease(ctx context.Context, tx *sql.Tx, j publishJob, u rel
 
 	rel := id.New(id.Release)
 	r := u.renderer
+	// Published at a time read after the machine locks above (§5 rule 4), so the times of a cluster's releases
+	// follow the order in which they became Desired: the match of a standing rule compares them (matching.go).
 	if _, err := tx.ExecContext(ctx, `INSERT INTO release (id, cluster, draft, draft_revision, digest, contract,
 		machinery_version, machinery_checksum, kubernetes_version, operation, published_by, published_role, epoch,
-		published_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, now())`,
+		published_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, clock_timestamp())`,
 		rel, j.cluster, j.draft, j.draftRev, digest[:], r.Contract, r.MachineryVersion, r.MachineryChecksum,
 		r.KubernetesVersion, j.op, by, role, epoch); err != nil {
 		return "", nil, err

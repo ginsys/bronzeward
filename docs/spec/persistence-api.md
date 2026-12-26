@@ -6076,12 +6076,15 @@ nobody approved. Its last part is for an import published over an applied split
 draft can stop selecting their fragments, and the next release, on the `Applied`
 import base again, then lacks them
 ([ginsys/bronzeward#1696](https://github.com/ginsys/bronzeward/issues/1696)).
-A person decides on each apply until one succeeds. The condition is read at plan
-creation only: a release published later moves `Desired`, which ends the plan at
-its commitment (execution and recovery §3.2 comparison 2). **Limit:** the check
-judges what the release composes, not what changed. A release that composes only
-listed revisions fits although it dropped some, or the assignment reordered its
-own fragments.
+A person decides until that import's release or a later one is the `Applied` one,
+by an apply or an adoption. The releases are compared by `publishedAt`, which is
+read after the publication's last lock wait (§5 rule 4), so it follows the order
+in which they became `Desired`. The condition is read at plan creation only: a
+release published after the plan moves `Desired`, and the commitment refuses the
+plan (execution and recovery §3.2 comparison 2). **Limit:** the check judges what
+the release composes, not what changed. A release that composes only listed
+revisions fits although it dropped some, or the assignment reordered its own
+fragments.
 
 **The worker restriction.** A machine is a worker for a plan only where each of
 these reads `worker`: the import base and the compiled artifact of the plan's
