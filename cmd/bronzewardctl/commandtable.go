@@ -273,7 +273,7 @@ var cmdTable = []cmdEntry{
 			"(doc[1]) or a key of a mapping (doc[0]/machine/network), one to 256 times, written as in compilation §2.2 with ~1 for a / in a key.\n" +
 			"A key that holds a secret reference, or a place inside a list, is refused. The paths are not stored or logged by the server or this\n" +
 			"command; a shell may keep them in its history. The thinned configuration takes effect when a release that carries it is applied;\n" +
-			"if another configuration is applied before you publish, publishing is refused and the thinning is written again. It needs API\n" +
+			"if another imported configuration is applied before you publish, publishing is refused and the thinning is written again. It needs API\n" +
 			"revision 37. From API revision 52, later releases of the machine keep a published thinning, applied or not, until another\n" +
 			"imported configuration replaces it.\n" +
 			"--keep-all removes nothing: it undoes a published split that was not applied. In the same draft, take back what every\n" +

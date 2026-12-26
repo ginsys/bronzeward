@@ -315,3 +315,87 @@ func TestUndoneSplitIsStaleWhenAppliedMoved(t *testing.T) {
 	}
 	wantConflicts(t, ref, conflict)
 }
+
+// approved is an approved apply of the release to the machine, with its evidence, not yet committed.
+func (s *splitEnv) approved(release string) *commitEnv {
+	s.t.Helper()
+	ce := &commitEnv{planEnv: &planEnv{draftEnv: s.draftEnv}, a: observer(s.t, s.env, &fakeExecutor{}, options{})}
+	ce.pid = decode[planBody](s.t, ce.plan(ce.robot, "k-apply-split-0123456789", applyBody(release, s.machine, "")), http.StatusCreated).ID
+	ce.ready(s.t)
+	return ce
+}
+
+// PA §3.2.2 "Undoing", §4.2: while an apply runs on the machine, a draft that thins its import base or undoes a
+// split is not published, though it changes no assignment: the apply's end would put the split under a release
+// that no longer has its fragments. The draft stays open and publishes once the apply has ended.
+func TestSplitWaitsForARunningApply(t *testing.T) {
+	t.Parallel()
+	for name, remove := range map[string][]string{"an undo": nil, "a second split": {splitPath}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newSplitEnv(t)
+			split, _ := s.split()
+			ce := s.approved(split)
+			op, err := ce.a.commitPlan(t.Context(), ce.pid)
+			if err != nil {
+				t.Fatal(err)
+			}
+			s.republish("k-ordinary-0123456789abc", func() {}) // the control: a draft with no import base of the machine
+			if ref := s.drafted("k-held-0123456789abcdefg", func() {
+				s.thin(s.root, remove...)
+				s.fragment("udev", "cluster", "machine:\n  sysctls:\n    vm.max_map_count: \"262144\"\n")
+			}); ref != nil {
+				t.Fatal(ref, ref.extra)
+			}
+			ref := s.refused(http.StatusConflict, "scope-busy")
+			if ref.extra["scope"] != s.machine || ref.extra["operation"] != op.Operation || !strings.Contains(ref.detail, "Wait until it has ended, then publish again.") {
+				t.Fatalf("refusal %q %v", ref.detail, ref.extra)
+			}
+			if n := s.count(`SELECT count(*) FROM draft WHERE id = $1 AND state = 'open' AND revision = 1`, s.draft); n != 1 {
+				t.Fatal("the refused draft is not open as it was")
+			}
+			again := func() { // the same draft, published again
+				s.publishing()
+				var ref *refusal
+				if s.unit, ref = s.build(); ref != nil {
+					t.Fatal(ref, ref.extra)
+				}
+			}
+			mustExec(t, s.db, `UPDATE operation SET state = 'unresolved' WHERE id = $1`, op.Operation)
+			again()
+			s.refused(http.StatusConflict, "scope-busy")
+			mustExec(t, s.db, `UPDATE operation SET state = 'cancelled' WHERE id = $1`, op.Operation)
+			again()
+			if _, ref := s.commit(); ref != nil {
+				t.Fatalf("the apply has ended: %v %v", ref, ref.extra)
+			}
+		})
+	}
+}
+
+// PA §3.2.2 "Undoing": an apply that has not started when an undo is published never starts, because its plan
+// binds the split's release as the Desired one. The control is the same plan with nothing published.
+func TestUndoneSplitStopsAnApplyThatHasNotStarted(t *testing.T) {
+	t.Parallel()
+	for name, undo := range map[string]bool{"the control": false, "an undo": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newSplitEnv(t)
+			split, _ := s.split()
+			ce := s.approved(split)
+			if undo {
+				s.republish("k-undo-0123456789abcdefg", func() { s.thin(s.root) })
+			}
+			_, err := ce.a.commitPlan(t.Context(), ce.pid)
+			if !undo {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), "the machine's Desired release changed") {
+				t.Fatalf("the plan of the undone split: %v", err)
+			}
+		})
+	}
+}

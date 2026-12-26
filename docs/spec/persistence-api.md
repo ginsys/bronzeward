@@ -1104,6 +1104,12 @@ changed in the machine's fragments; a draft that takes back only that leaves the
 moved settings out of the next release. **Limit:** it undoes a split that was
 published and not applied. Once a split is `Applied`, the root is the thinner
 revision, so this brings nothing back, and its fragments stay as they are.
+While an operation holds the machine, T3 refuses a draft with a thinned entry,
+an undo included, `409 scope-busy` (§6.2), and the draft stays open: an apply
+of the split that ended after the undo would make the thinner revision the root
+while the fragments no longer carry its settings. An apply that has not started
+cannot do this, because its plan binds the split's release as `Desired` and is
+refused once the undo is published (execution and recovery §3.2 comparison 2).
 
 **Taking effect.** The base takes effect on the machine when a release that
 carries it becomes `Applied` (§3.2). A thinned base with the moved settings in
@@ -3375,7 +3381,9 @@ makes it race-free. T3 reads the `apply-config` operations of the covered
 machines after its machine and head locks, so a commitment holding either has
 committed first, and refuses an assignment change on a machine whose scope one
 of them holds (`committed`, `sending`, `verifying` or `unresolved`) `409
-scope-busy`, naming the scope and the operation. A name the draft introduces has no row to lock: two
+scope-busy`, naming the scope and the operation. It refuses a thinned import
+base entry on such a machine the same way (§3.2.2 "Undoing"). A name the draft
+introduces has no row to lock: two
 publications introducing the same name meet at the unique index, where the
 second insert waits for the first transaction and fails once it commits, so
 the second publication fails `409 stale-input` with the head's expected
@@ -5354,7 +5362,7 @@ counter, not the ETag token, so the token is not named.
 | 409 | `ingestion-abandoned` | the error of a failed `ingest` operation whose staging claim was abandoned: by an operator's abandonment, by the sweep at the claim's absolute expiry or, under transient staging, at its lease lapse, by an ingestion start of the same draft revision once the claim is due, by a takeover with nothing to decrypt, or by recovery-mode entry (§8.2); the generations it created are orphans (§6.4) |
 | 409 | `recovery-mode-entered` | the error of a failed `publish` operation that was `queued` or `running` when recovery-mode entry committed (§8.2, §12.2); nothing it compiled was published |
 | 409 | `name-in-use` | a machine name that another machine of the cluster holds (`POST /machines`, `POST /machines/{id}/names`, §3.5); the body's `machine` names that machine |
-| 409 | `scope-busy` | an assignment change while an operation holds the machine scope |
+| 409 | `scope-busy` | an assignment change, or a thinned import base entry (§3.2.2), while an operation holds the machine scope |
 | 409 | `recovery-mode-active` | an act refused on a scope still pre-restore unaccounted, a publication changing the assignment of a scope not released in the current epoch, or any request but liveness and entry under the recovery-start flag before entry, and plan creation, approval, the writing of an approval rule or unfreezing under it after entry (§12.2); only a scope refusal's body carries a `scope` member; a refusal by the recovery-start flag concerns no scope and carries none |
 | 412 | `precondition-failed` | `If-Match` does not match |
 | 412 | `epoch-mismatch` | `Bronzeward-Expected-Epoch` names an epoch other than the current one and the key has no record (§7.2); the body's `epoch` names the current one; nothing of the request's own transaction was committed, while a draft entry's staging claim, a scope mark's observation or a principal row taken before the refusing lookup stays (§7.2, §9.2, §14) |
@@ -7695,7 +7703,7 @@ or Desired change; it does not erase earlier evidence.
 | Publish | A hostname filled from a machine's name that another machine holds explicitly, or a machine's release giving it the node name that another machine's `Applied` release holds (compilation §6.1 item 6) | operation `failed`, `422 validation-failed`, rule `hostname`, naming both machines | operation, act |
 | Publish | Moved head, a covered machine's import base changed (§4.2), a machine of the cluster covered since the snapshot (§6.2, expected "absent"), or T3 finds missing, misbound or superseded publication evidence (§6.1.1) | operation `failed`, `409 stale-input` | operation, act |
 | Publish | A name the draft introduces was introduced by another publication first | operation `failed`, `409 stale-input` (expected "absent") | operation, act |
-| Publish | Assignment change while its scope is held | `failed`, `409 scope-busy` | operation, act |
+| Publish | Assignment change, or a thinned import base entry, while its scope is held | `failed`, `409 scope-busy` | operation, act |
 | Publish | Dependency `blocked` or `lost`, or its identity changed (§6.1), a concurrent publication's seed of another KV creation time included (§6.2) | `failed`, `422 validation-failed` naming it | operation, act |
 | Publish | Missing or unreadable publication identity, running version or Talos access (§6.1.1); otherwise a dependency left `unknown` (a value read or encryption refused, absent or not understood; an artifact key read with no `Date`), or provider sealed or unreachable (§6.1) | `failed`, `503 dependency-unavailable`; the early evidence refusal names machine/observation/rule/cause, a later dependency refusal names the dependency | operation, act |
 | Publish | Known publication identity or running-minor mismatch (§6.1.1); compilation refuses, or covered machines name different Kubernetes versions (§6.1) | `failed`, `422 validation-failed`; node evidence names machine/observation/rule/cause, compilation names rule and redacted paths | operation, act |

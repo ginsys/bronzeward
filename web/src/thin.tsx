@@ -21,7 +21,7 @@ type S = components["schemas"];
 type Draft = S["DraftBody"];
 const enc = encodeURIComponent;
 
-export const THIN_EFFECT = "Thinning writes a thinner copy of this configuration into the draft you choose, less the places you pick. Nothing is sent to the machine. The copy takes effect when a release that carries it is applied. If another configuration is applied to the machine before you publish, publishing the draft is refused and you thin again.";
+export const THIN_EFFECT = "Thinning writes a thinner copy of this configuration into the draft you choose, less the places you pick. Nothing is sent to the machine. The copy takes effect when a release that carries it is applied. If another imported configuration is applied to the machine before you publish, publishing the draft is refused and you thin again.";
 /** Said only of a server that does it (persistence and API §9.1, API revision 52). */
 export const THIN_KEPT = "Once you publish it, later releases of the machine keep the copy, applied or not, until another imported configuration replaces it.";
 const KEPT_REVISION = 52;

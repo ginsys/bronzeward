@@ -253,6 +253,7 @@ func (a *API) commitRelease(ctx context.Context, tx *sql.Tx, j publishJob, u rel
 	}
 	bases := map[string]string{}
 	moved := map[string][2]string{} // a thinned entry's parent and the root now, where they differ (§3.2.2)
+	var thinned []string            // the machines whose entry is a thinned one, an undo included
 	rows, err := tx.QueryContext(ctx, `SELECT m.id, coalesce(`+importBaseInUse+`, ''),
 			coalesce(eb.parent, ''), coalesce(rb.id, '')
 		FROM machine_state st
@@ -268,6 +269,9 @@ func (a *API) commitRelease(ctx context.Context, tx *sql.Tx, j publishJob, u rel
 			return "", nil, err
 		}
 		bases[m] = b
+		if parent != "" {
+			thinned = append(thinned, m)
+		}
 		if parent != "" && parent != root {
 			moved[m] = [2]string{parent, root}
 		}
@@ -357,7 +361,7 @@ func (a *API) commitRelease(ctx context.Context, tx *sql.Tx, j publishJob, u rel
 	case !errors.Is(err, sql.ErrNoRows):
 		return "", nil, err
 	}
-	if ref, err := checkInputs(j, u, draftState, draftRev, heads, locked, bases, moved, scopes, names, held, recovery); ref != nil || err != nil {
+	if ref, err := checkInputs(j, u, draftState, draftRev, heads, locked, bases, moved, thinned, scopes, names, held, recovery); ref != nil || err != nil {
 		return "", ref, err
 	}
 	if ref := checkAdoptedHeads(heads, headRows); ref != nil {
@@ -500,7 +504,7 @@ func (a *API) commitRelease(ctx context.Context, tx *sql.Tx, j publishJob, u rel
 // (§12.2). A changed assignment of a machine the release does not cover is the unit's defect, and
 // an error (ruling R13).
 func checkInputs(j publishJob, u releaseUnit, draftState string, draftRev int, heads, locked []sourceHead,
-	bases map[string]string, moved map[string][2]string, scopes, names, held map[string]string, recovery bool) (*refusal, error) {
+	bases map[string]string, moved map[string][2]string, thinned []string, scopes, names, held map[string]string, recovery bool) (*refusal, error) {
 	switch {
 	case draftState != "open":
 		return refuse(http.StatusConflict, "conflict", "the draft is no longer open").with("draft", j.draft), nil
@@ -561,6 +565,14 @@ func checkInputs(j publishJob, u releaseUnit, draftState string, draftRev int, h
 	if len(conflicts) > 0 {
 		return refuse(http.StatusConflict, "stale-input", fmt.Sprintf("Publication refused: %d input(s) moved.", len(conflicts))).
 			with("conflicts", conflicts), nil
+	}
+	// An apply that ends after an undo would put the split back under fragments that no longer carry it (§3.2.2).
+	for _, m := range thinned {
+		if op := held[m]; op != "" {
+			return refuse(http.StatusConflict, "scope-busy", "The apply "+op+" on the machine has not ended, so a draft that thins "+
+				"its import base or undoes a split is not published. Wait until it has ended, then publish again.").
+				with("scope", m).with("operation", op), nil
+		}
 	}
 	for _, h := range heads {
 		if !h.changed || h.kind != "assignment" {
