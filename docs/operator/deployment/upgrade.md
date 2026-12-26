@@ -139,8 +139,9 @@ both later numbers are 0:
   release those servers no longer start: [restore the backup](#roll-back), repair there, and update again.
 - `refused:` with `as imported` is about what an adopted machine still runs. With the previous release's
   servers, publish a configuration in which the refused value is gone or replaced, apply it to the machine,
-  and check again. A fragment may already replace the value; then publish again and apply. `also as imported`
-  means that the next publication is refused for the same reason.
+  and check again. A fragment may already replace the value; then publish again and apply. If only a published
+  split takes it out, apply that release, or put the split in the new draft too: the previous release does not
+  carry it over. `also as imported` means that the next publication is refused for the same reason.
 - `not checked:` names what it could not judge and why: a secret that cannot be read, or a cluster or draft
   that cannot be composed. Clear the cause, and check again.
 
