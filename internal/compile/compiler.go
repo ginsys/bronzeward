@@ -307,6 +307,9 @@ func compile(in Input, sources []Source, decide bool) (Compiled, error) {
 	if err := mergeRefusal(in.Contract, sources, real, m.bytes()); err != nil {
 		return Compiled{}, err
 	}
+	if err := repeatRefusal(sources, real, m.bytes()); err != nil {
+		return Compiled{}, err
+	}
 	for _, p := range checked {
 		if err := p.Validate(in.Mode); err != nil {
 			return Compiled{}, fidelity()

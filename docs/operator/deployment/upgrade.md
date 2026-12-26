@@ -155,6 +155,10 @@ with the machine's present name. If the new library cannot load what a machine r
 read its configuration until it is repaired on the machine or you [go back](#roll-back). Nothing on the
 machine changes.
 
+The check also names a machine whose next release would hold a list of its imported configuration twice
+(`list-repeated`). Before you update, publish with a selection that leaves out that list, as
+[protected import](../clients/protected-import.md#move-shared-settings-out-thin-the-applied-import-base) says.
+
 Not covered either: a fragment no machine uses, and what a publication refuses by comparing machines or
 because a draft's inputs moved.
 

@@ -229,12 +229,6 @@ func conflicts(real []ingest.Resolved, composed []byte) ([]conflict, error) {
 func mergeError(c string, found []conflict, sources []Source, red redactor) *Error {
 	last := found[0].layers[len(found[0].layers)-1]
 	e := &Error{Rule: RuleMerge, Input: inputName(last)}
-	name := func(n string) string {
-		if red.opaque || red.renders(n) {
-			return redactedToken
-		}
-		return n
-	}
 	var said []string
 	for _, f := range found {
 		path := red.path(f.at.String())
@@ -243,21 +237,33 @@ func mergeError(c string, found []conflict, sources []Source, red redactor) *Err
 		// A layer with two documents of one identity is in the history twice, and is named once.
 		each := slices.Compact(slices.Clone(f.layers))
 		for _, i := range each {
-			switch {
-			case i == 0:
-				layers = append(layers, "the import base")
-			case sources[i].Name == "":
-				layers = append(layers, inputName(i))
-			default:
-				layers = append(layers, name(sources[i].Name))
-			}
+			layers = append(layers, layerName(i, sources, red))
 		}
 		how := "is set by %s: set it in one layer"
 		if len(each) == 1 {
 			how = "is set more than once by %s: set it once"
 		}
-		said = append(said, fmt.Sprintf("%s %s at %s "+how, f.kind, name(f.name), path, strings.Join(layers, ", ")))
+		said = append(said, fmt.Sprintf("%s %s at %s "+how, f.kind, saidName(f.name, red), path, strings.Join(layers, ", ")))
 	}
 	e.say(fmt.Sprintf("a Talos %s node merges a key of this configuration differently", c), said, red)
 	return e
+}
+
+// saidName is a name as a refusal gives it: left out where it holds or spells a resolved value (§8.3).
+func saidName(n string, red redactor) string {
+	if red.opaque || red.renders(n) {
+		return redactedToken
+	}
+	return n
+}
+
+// layerName names a layer of a composition in a refusal.
+func layerName(i int, sources []Source, red redactor) string {
+	switch {
+	case i == 0:
+		return "the import base"
+	case sources[i].Name == "":
+		return inputName(i)
+	}
+	return saidName(sources[i].Name, red)
 }

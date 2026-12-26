@@ -206,9 +206,13 @@ While an apply runs on the machine, publishing a thinning is refused. Wait until
 publish the draft again. If that apply changed the applied imported configuration, publishing is refused
 again: start again from the new one.
 
-Limit: when another imported configuration takes the split's place (an import that you publish over it, or
-one that becomes the applied configuration), the machine still selects the fragments, so a list that Talos
-appends to can appear twice in the next release. Bronzeward does not refuse that yet.
+When another imported configuration takes the split's place (an import that you publish over it, or an
+adoption), the machine still selects the fragments. A list that Talos appends to would then appear twice,
+so publishing is refused (`list-repeated`), and the answer names each list and the fragments that hold it.
+Stop selecting the fragment for this machine, or select one in its place that leaves out this list. Do it
+in the same draft and publish again. Then apply the release, or record the adoption. Until the adoption is
+recorded, or the import's release is applied, publish nothing else for this cluster: the next release would
+leave out the settings that the fragments held. Then you can split again.
 
 There is no undo for a published split. Keep it, apply it when you are ready, and change a setting that it
 moved in the machine's fragments.

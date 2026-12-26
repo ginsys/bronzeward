@@ -1,0 +1,160 @@
+package compile
+
+import (
+	"cmp"
+	"fmt"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+
+	"go.yaml.in/yaml/v3"
+
+	"github.com/ginsys/bronzeward/internal/ingest"
+)
+
+// RuleRepeat refuses an output that holds an item of one of the import base's lists more often than the
+// import base does (compilation.md §6 step 7). The machinery appends most lists, so an item that the
+// import base and a fragment both hold would reach the node twice.
+const RuleRepeat Rule = "list-repeated"
+
+// elementKeys are the lists whose elements the machinery merges by a key, with the keys it takes, the
+// first one set. An element of every other list is compared whole.
+var elementKeys = map[string][]string{
+	"interfaces":       {"interface", "deviceSelector"},
+	"vlans":            {"vlanId"},
+	"admissionControl": {"name"},
+}
+
+// list is a list of a stream: where it is, its items as text, and how many lists have its place.
+type list struct {
+	kind  string
+	at    ingest.Path
+	items []string
+	lists int
+}
+
+// listsOf is every list of the stream by its place, which names an element by its key where the
+// machinery merges by one, and not by its position.
+func listsOf(stream []byte) (map[string]list, error) {
+	nodes, err := parseDocuments(stream)
+	if err != nil {
+		return nil, fidelity()
+	}
+	out := map[string]list{}
+	for doc, d := range nodes {
+		if len(d.Content) == 0 {
+			continue
+		}
+		kind, _ := documentType(d.Content[0])
+		var walk func(n *yaml.Node, place string, at []string)
+		walk = func(n *yaml.Node, place string, at []string) {
+			switch {
+			case n.Kind == yaml.MappingNode:
+				for i := 0; i+1 < len(n.Content); i += 2 {
+					key := n.Content[i].Value
+					walk(n.Content[i+1], place+"\x00"+key, append(at, key))
+				}
+			case n.Kind != yaml.SequenceNode || len(at) == 0:
+			case kind == "ContainerConfig" && len(at) == 1 && (at[0] == "entrypoint" || at[0] == "args"): // a repeated word can be meant
+			default:
+				l := list{kind, ingest.Path{Doc: doc, Pointer: slices.Clone(at)}, out[place].items, out[place].lists + 1}
+				for i, x := range n.Content {
+					l.items = append(l.items, itemText(x))
+					for _, key := range elementKeys[at[len(at)-1]] {
+						if v := members(x)[key]; v != nil {
+							walk(x, place+"\x00"+key+itemText(v), append(at, strconv.Itoa(i)))
+							break
+						}
+					}
+				}
+				out[place] = l
+			}
+		}
+		name := ""
+		if kind != legacyKind {
+			name = scalarMember(d.Content[0], "name")
+		}
+		walk(d.Content[0], kind+"\x00"+name, nil)
+	}
+	return out, nil
+}
+
+// itemText is a node's value as a text that two nodes share only where their values are equal, whatever
+// their form and the order of their keys.
+func itemText(n *yaml.Node) string {
+	var v any
+	if err := n.Decode(&v); err != nil {
+		return fmt.Sprintf("%p", n) // equal to no other
+	}
+	return fmt.Sprintf("%#v", v)
+}
+
+func times(items []string, item string) (n int) {
+	for _, x := range items {
+		if x == item {
+			n++
+		}
+	}
+	return n
+}
+
+// repeatRefusal compares the import base composed alone with the output. Only these two ends count, so a
+// list that a fragment replaces or deletes is judged by what is left of it. The refusal names each list by
+// its document's kind and its path, and the fragments whose own text holds a repeated item there, never
+// the item (§8.3).
+func repeatRefusal(sources []Source, real []ingest.Resolved, composed []byte) error {
+	alone, err := Compose(real[0], nil)
+	if err != nil {
+		return fidelity()
+	}
+	layers := make([]map[string]list, len(real))
+	for i, r := range real {
+		text, err := r.Input().Bytes()
+		if err != nil {
+			return fidelity()
+		}
+		if i == 0 {
+			text = alone.bytes()
+		}
+		if layers[i], err = listsOf(text); err != nil {
+			return err
+		}
+	}
+	out, err := listsOf(composed)
+	if err != nil {
+		return err
+	}
+	red := newRedactor(sources)
+	e := &Error{Rule: RuleRepeat}
+	var said []string
+	for _, place := range slices.SortedFunc(maps.Keys(out), func(a, b string) int {
+		return cmp.Compare(out[a].at.String(), out[b].at.String())
+	}) {
+		base, o := layers[0][place], out[place]
+		again := slices.DeleteFunc(slices.Clone(base.items), func(x string) bool { return times(o.items, x) <= times(base.items, x) })
+		if len(again) == 0 || base.lists != 1 || o.lists != 1 {
+			continue
+		}
+		path := red.path(o.at.String())
+		e.Paths = append(e.Paths, path)
+		var names []string
+		for i := 1; i < len(layers); i++ {
+			if slices.ContainsFunc(again, func(x string) bool { return slices.Contains(layers[i][place].items, x) }) {
+				e.Input = cmp.Or(e.Input, inputName(i))
+				names = append(names, layerName(i, sources, red))
+			}
+		}
+		text := saidKind(o.kind, red) + " at " + path
+		if len(names) > 0 {
+			text += ", which " + strings.Join(names, ", ") + " also sets"
+		}
+		said = append(said, text)
+	}
+	if len(said) == 0 {
+		return nil
+	}
+	e.say("a list of the imported configuration would hold an entry more often than the imported configuration does. "+
+		"Stop selecting the fragment for this machine, or select one in its place that leaves out this list", said, red)
+	return e
+}
