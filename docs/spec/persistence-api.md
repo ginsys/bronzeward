@@ -6077,9 +6077,11 @@ draft can stop selecting their fragments, and the next release, on the `Applied`
 import base again, then lacks them
 ([ginsys/bronzeward#1696](https://github.com/ginsys/bronzeward/issues/1696)).
 A person decides until that import's release or a later one is the `Applied` one,
-by an apply or an adoption. The releases are compared by `publishedAt`, which is
-read after the publication's last lock wait (§5 rule 4), so it follows the order
-in which they became `Desired`. The condition is read at plan creation only: a
+by an apply or an adoption. The releases are compared by `publishedAt`, which a
+publication reads after it locked the cluster's machine states and always sets
+later than the cluster's latest release, so it follows the order in which they
+became `Desired`. After a clock that ran ahead is corrected, `publishedAt` runs
+ahead until the clock catches up. The condition is read at plan creation only: a
 release published after the plan moves `Desired`, and the commitment refuses the
 plan (execution and recovery §3.2 comparison 2). **Limit:** the check judges what
 the release composes, not what changed. A release that composes only listed
