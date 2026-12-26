@@ -77,7 +77,7 @@ var fields = []field{
 
 	// Kubernetes control plane
 	{id: "clusterName+endpoint", cluster: "clusterName: c\ncontrolPlane: {endpoint: \"https://cp.test:6443\"}", doc: doc("KubeClusterConfig", "clusterName: c\nendpoint: \"https://cp.test:6443\"")},
-	// The old port is valid only beside an endpoint, and both move together.
+	// The old port is valid only beside an endpoint: when that moves, the port goes too.
 	{id: "localAPIServerPort", cluster: "clusterName: c\ncontrolPlane: {endpoint: \"https://cp.test:6443\", localAPIServerPort: 7443}", doc: docs(doc("KubeClusterConfig", "clusterName: c\nendpoint: \"https://cp.test:6443\""), doc("KubeAPIServerConfig", "image: example.test/apiserver:v1.36.0\napiPort: 7443"))},
 	{id: "network", cluster: "network: {dnsDomain: c.test, podSubnets: [10.1.0.0/16], serviceSubnets: [10.2.0.0/16]}", doc: doc("KubeNetworkConfig", "dnsDomain: c.test\npodSubnets: [10.1.0.0/16]\nserviceSubnets: [10.2.0.0/16]")},
 	{id: "network.cni.flannel", cluster: "network: {cni: {name: flannel, flannel: {extraArgs: [\"--a\"]}}}", doc: doc("KubeFlannelCNIConfig", "backendType: vxlan\nextraArgs: [\"--a\"]")},

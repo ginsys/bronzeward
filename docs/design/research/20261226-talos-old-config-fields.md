@@ -8,10 +8,9 @@ Talos v1.14.9 and v1.15.0, and the machinery library at both versions. Nothing w
 1. Talos, the system on each machine, never rewrites its stored settings from the old form to the new one.
 2. Both forms can sit side by side. Talos refuses some such mixes and accepts others.
 3. In some accepted ones, the new setting silently replaces the whole old list.
-4. Converting is not only a change of spelling. A converted control-plane machine can lose its
-   control-plane name tag, and an install setting that says nothing about wiping turns disk wiping on.
+4. Converting can change things: a control-plane machine can lose its name tag, or disk wiping turns on.
 5. Some old settings have no new place, such as extra folders for the Kubernetes control plane.
-6. Whether a conversion is safe depends on the value, the machine's role and the other pieces around it.
+6. The tables list what was read or tried. They are no recipe: compare every machine before and after.
 7. Bronzeward shows an old/new clash only when publishing, and says nothing about the silent mixes.
 8. The Talos library has no converter, so Bronzeward would need its own list.
 9. Recommendation: convert only when a person asks, and save only after comparing every affected machine.
@@ -68,105 +67,109 @@ those and two undocumented fields that carry no mark (`features.rbac`, `features
 - **none**: there is no new document.
 
 No accepted pair gives a warning about the clash. Talos warns that an old field is deprecated only for
-`files`, `baseRuntimeSpecOverrides`, `seccompProfiles` and `install.extensions`
-(`types/v1alpha1/v1alpha1_validation.go:97-107`, `:314-315`).
+`files`, `baseRuntimeSpecOverrides`, `seccompProfiles`, `install.extensions` and the interface `cidr` key
+(`types/v1alpha1/v1alpha1_validation.go:97-107`, `:314-315`, `:862`).
 
-**Same after a rewrite?** A "yes" was measured for the value tried, mostly a switched-on one. A switched-off
-setting can need the document left out.
+**Same after a rewrite?** A **yes** holds only for what the cell names, which is what was tried. For any
+other value or combination, compare. A switched-off setting can need the document left out.
 
 **Restart** concerns applying the rewrite to an installed node. There, applying never reboots a node by
 itself (`v1alpha1_server.go:267-277`; v1.14.9 `:240-243`). On a node that is not installed yet, an
 `UnattendedInstallConfig` starts an install as soon as it is active and can then reboot the node
-(`controllers/runtime/unattended_install.go:185-199`, `:340-345`, `:435-440`). **none expected** means the compared values are identical,
-so no component should see a change; this is inferred from source, not observed. **unknown** means something
+(`controllers/runtime/unattended_install.go:185-199`, `:340-345`, `:435-440`). **none expected** means the compared values were identical
+for what was tried, so no component should see a change; this is inferred from source, not observed. **unknown** means something
 differs, or is read by a route that was not followed.
+
+**This table is an inventory of what was read or tried, not a conversion recipe.** Each of three reviews found
+further conditions, so more are likely. A tool must compare what every affected machine reads and show each
+difference.
 
 | Old field | New document and field | Both | Same after a rewrite? | Restart | Source |
 |---|---|---|---|---|---|
 | `.persist` | none | none | `true` can be dropped; `false` is refused today | none expected | `types/v1alpha1/v1alpha1_validation.go:349-351` |
 | `.machine.controlPlane` | `KubeControllerManagerConfig`, `KubeSchedulerConfig` | refused | as its two children | unknown | rows below |
-| `.machine.controlPlane.controllerManager` | `KubeControllerManagerConfig.enabled` | refused | disabled: yes, only the unused image differs; enabled: write `image` | unknown | run `controlPlane.controllerManager` |
+| `.machine.controlPlane.controllerManager` | `KubeControllerManagerConfig.enabled` | refused | `disabled: true`: yes, only the unused image differs; otherwise not always: compare, and write `image` | unknown | run `controlPlane.controllerManager` |
 | `.machine.controlPlane.scheduler` | `KubeSchedulerConfig.enabled` | refused | same as above | unknown | run `controlPlane.scheduler` |
 | `.machine.kubelet` | `KubeletConfig`, `KubeNodeConfig`, `KubeCredentialProviderConfig` | refused | as its children | unknown | rows below |
-| `.machine.kubelet.image` | `KubeletConfig.image` (required) | refused | only if `disableManifestsDirectory` was already true: the new document always has it true | unknown | runs `kubelet.image`, `complete.kubelet` |
-| `.machine.kubelet.clusterDNS` | `KubeletConfig.clusterDNS` | refused | same condition | unknown | run `kubelet.clusterDNS` |
-| `.machine.kubelet.extraArgs` | `KubeletConfig.extraArgs` | refused | same condition | unknown | run `kubelet.extraArgs` |
+| `.machine.kubelet.image` | `KubeletConfig.image` (required) | refused | for the image tried, only if `disableManifestsDirectory` was already true: the new document always has it true | unknown | runs `kubelet.image`, `complete.kubelet` |
+| `.machine.kubelet.clusterDNS` | `KubeletConfig.clusterDNS` | refused | for one address, on the same condition | unknown | run `kubelet.clusterDNS` |
+| `.machine.kubelet.extraArgs` | `KubeletConfig.extraArgs` | refused | for one argument, on the same condition | unknown | run `kubelet.extraArgs` |
 | `.machine.kubelet.extraMounts` | none | refused | **no**: cannot be written | unknown | run `kubelet.extraMounts` |
-| `.machine.kubelet.extraConfig` | `KubeletConfig.config` | refused | same condition as `image` | unknown | run `kubelet.extraConfig` |
-| `.machine.kubelet.defaultRuntimeSeccompProfileEnabled` | `KubeletConfig.defaultRuntimeSeccompProfileEnabled` | refused | same condition | unknown | run `kubelet.defaultRuntimeSeccompProfileEnabled` |
-| `.machine.kubelet.registerWithFQDN` | `KubeNodeConfig.registerWithFQDN` | refused | only with the control-plane label and taint (below) | unknown | run `kubelet.registerWithFQDN` |
-| `.machine.kubelet.nodeIP` | `KubeNodeConfig.nodeIP` | refused | same condition | unknown | run `kubelet.nodeIP` |
-| `.machine.kubelet.skipNodeRegistration` | `KubeNodeConfig.skipNodeRegistration` | refused | same condition | unknown | run `kubelet.skipNodeRegistration` |
+| `.machine.kubelet.extraConfig` | `KubeletConfig.config` | refused | for one setting, on the same condition as `image` | unknown | run `kubelet.extraConfig` |
+| `.machine.kubelet.defaultRuntimeSeccompProfileEnabled` | `KubeletConfig.defaultRuntimeSeccompProfileEnabled` | refused | for `true`, on the same condition | unknown | run `kubelet.defaultRuntimeSeccompProfileEnabled` |
+| `.machine.kubelet.registerWithFQDN` | `KubeNodeConfig.registerWithFQDN` | refused | for `true`; on a control plane only with the label and taint (below) | unknown | run `kubelet.registerWithFQDN` |
+| `.machine.kubelet.nodeIP` | `KubeNodeConfig.nodeIP` | refused | for one subnet, on the same condition | unknown | run `kubelet.nodeIP` |
+| `.machine.kubelet.skipNodeRegistration` | `KubeNodeConfig.skipNodeRegistration` | refused | for `true`, on the same condition | unknown | run `kubelet.skipNodeRegistration` |
 | `.machine.kubelet.disableManifestsDirectory` | none; always true | refused | yes if it was true; **no** if false | unknown | run `complete.kubelet` |
-| `.machine.pods` | `KubeStaticPodConfig.pod` | both kept; one result per name | yes if the document takes the old internal name `<namespace>-<pod name>` (`default` for a part that is missing) | unknown | run `pods`; `types/v1alpha1/v1alpha1_k8s_bridge.go:584-602`, `controllers/k8s/static_pod_config.go:74-81` |
+| `.machine.pods` | `KubeStaticPodConfig.pod` | both kept; one result per name | yes for one pod, if the document takes the old internal name `<namespace>-<pod name>` (`default` for a part that is missing); over 253 characters that name is refused | unknown | run `pods`; `types/v1alpha1/v1alpha1_k8s_bridge.go:584-602`, `types/k8s/static_pod.go:108-111`, `controllers/k8s/static_pod_config.go:74-81` |
 | `.machine.network` | the network documents below | per child | as its children | unknown | rows below |
-| `.machine.network.hostname` | `HostnameConfig.hostname`, `auto: off` | refused | yes: a static name wins over the automatic one | none expected | run `hostname`; `controllers/network/hostname_merge.go:24-34` |
+| `.machine.network.hostname` | `HostnameConfig.hostname`, `auto: off` | refused | yes for one name with `auto: off`: a static name wins over the automatic one | none expected | run `hostname`; `controllers/network/hostname_merge.go:24-34` |
 | `.machine.network.interfaces` | `LinkConfig` and the other link documents | new wins; addresses both kept | **no**: any link or DHCP document stops automatic DHCP on every unmentioned interface | unknown | run `interfaces`; `container.go:754-762`, `controllers/network/operator_config.go:290-325`, `address_config.go:108-128`, `:227-249`, `link_config.go:443-447` |
-| `.machine.network.nameservers` | `ResolverConfig.nameservers` | refused | yes | none expected | run `nameservers` |
-| `.machine.network.searchDomains` | `ResolverConfig.searchDomains.domains` | refused | yes | none expected | run `searchDomains` |
-| `.machine.network.extraHostEntries` | `StaticHostConfig` (`name`, `hostnames`) | both kept | yes | none expected | run `extraHostEntries` |
-| `.machine.network.kubespan` | `KubeSpanConfig` | refused | yes | none expected | run `kubespan` |
-| `.machine.network.disableSearchDomain` | `ResolverConfig.searchDomains.disableDefault` | refused | yes | none expected | run `disableSearchDomain` |
+| `.machine.network.nameservers` | `ResolverConfig.nameservers` | refused | yes for one address | none expected | run `nameservers` |
+| `.machine.network.searchDomains` | `ResolverConfig.searchDomains.domains` | refused | yes for one domain | none expected | run `searchDomains` |
+| `.machine.network.extraHostEntries` | `StaticHostConfig` (`name`, `hostnames`) | both kept | yes for one entry | none expected | run `extraHostEntries` |
+| `.machine.network.kubespan` | `KubeSpanConfig` | refused | yes for `enabled: true` with `mtu: 1400` | none expected | run `kubespan` |
+| `.machine.network.disableSearchDomain` | `ResolverConfig.searchDomains.disableDefault` | refused when `true` | yes for `true` | none expected | run `disableSearchDomain` |
 | `.machine.disks` | `UserVolumeConfig` | accepted, ? | **no**: old partitions are found by number, new volumes by label `u-<name>` or whole disk; they mount at `/var/mnt/<name>` and, unless `mount.secure: false` is written, with `noexec` and `nosuid` | unknown | run `disks`; `controllers/block/user_disk_config.go:173-203`, `:244-253`, `.../volumeconfig/user_volumes.go:45-105`, `:399-404`, `types/block/user_volume_config.go:719-724` |
 | `.machine.install` | `UnattendedInstallConfig` | refused | **no**: write the image, the disk selector and `wipe`; see the defaults below | none expected on an installed node; installs, and may reboot, on one that is not | run `install`; `v1alpha1_sequencer_tasks.go:1531-1535`, `controllers/runtime/unattended_install.go:250-251`, `:284-292`, `cmd/installer/cmd/installer/install.go:76-98` |
 | `.machine.install.extraKernelArgs` | none | none | cannot be written | unknown | mark: build the installer image |
 | `.machine.install.extensions` | none | none | cannot be written | unknown | mark: build the installer image |
 | `.machine.install.bootloader` | none | none | it never worked | none expected | mark |
 | `.machine.files` | `EtcFileConfig` (under `/etc` only), `CRICustomizationConfig` | accepted, ? | **no** for appending to a file (the new document only holds whole contents), for files under `/var`, and for `/etc` files that Talos manages (`hosts`, `ssl/`, `cri/`, `kubernetes/` and more); see the CRI file below | unknown | runs `files`, `files.cri`; `v1alpha1_sequencer_tasks.go:527-552`, `:575-622`, `types/runtime/etc_file.go:72-86`, `:142-187` |
-| `.machine.env` | `EnvironmentConfig.variables` | accepted, ?: both entries are passed on, the old one first; which one a program reads was not traced | yes | none expected | run `env`; `internal/pkg/environment/environment.go:37-49` |
-| `.machine.time` | `TimeSyncConfig` (`ntp.servers`, `enabled`, `bootTimeout`) | refused | yes for NTP servers; a `/dev/ptp…` entry goes to `ptp.devices`, and a list mixing the two cannot be written | none expected | runs `time.servers`, `time.disabled`, `time.bootTimeout`; `types/network/time_sync.go:143-166` |
-| `.machine.sysctls` | `SysctlConfig.params` | new wins, per key | yes | none expected | run `sysctls` |
-| `.machine.sysfs` | `SysfsConfig.params` | new wins, per key | yes | none expected | run `sysfs` |
-| `.machine.registries` | `RegistryMirrorConfig`, `RegistryAuthConfig`, `RegistryTLSConfig` | new wins, per host | yes | none expected | runs `registries.mirrors`, `.auth`, `.tls` |
+| `.machine.env` | `EnvironmentConfig.variables` | accepted, ?: both entries are passed on, the old one first; which one a program reads was not traced | yes for one variable | none expected | run `env`; `internal/pkg/environment/environment.go:37-49` |
+| `.machine.time` | `TimeSyncConfig` (`ntp.servers`, `enabled`, `bootTimeout`) | refused when servers, a boot timeout or `disabled: true` is set | yes for one NTP server, `disabled: true` and `bootTimeout: 5m`; a `/dev/ptp…` entry goes to `ptp.devices`, and a list mixing the two cannot be written | none expected | runs `time.servers`, `time.disabled`, `time.bootTimeout`; `types/network/time_sync.go:143-166` |
+| `.machine.sysctls` | `SysctlConfig.params` | new wins, per key | yes for one key | none expected | run `sysctls` |
+| `.machine.sysfs` | `SysfsConfig.params` | new wins, per key | yes for one key | none expected | run `sysfs` |
+| `.machine.registries` | `RegistryMirrorConfig`, `RegistryAuthConfig`, `RegistryTLSConfig` | new wins, per host | yes for one mirror, one login and one TLS switch | none expected | runs `registries.mirrors`, `.auth`, `.tls` |
 | `.machine.systemDiskEncryption` | `VolumeConfig` (`STATE`, `EPHEMERAL`) `.encryption` | refused | unknown | unknown | run `systemDiskEncryption` |
-| `.machine.features.stableHostname` | `true`: `HostnameConfig.auto: stable`; `false`: write nothing | refused when `true` | for Talos yes; **no** in Bronzeward for a named machine, which then gets the machine's name instead of the stable one | unknown | run `stableHostname`; `types/network/hostname.go:127-166`, `internal/compile/hostname.go:233-239` |
-| `.machine.features.kubernetesTalosAPIAccess` | `KubeTalosAPIAccessConfig` | refused whenever the old block is there, also switched off | enabled: yes; disabled: write nothing, the document has no off switch | none expected | run `features.kubernetesTalosAPIAccess`; `types/k8s/talos_api_access.go:114-121`, `types/v1alpha1/v1alpha1_k8s_bridge.go:672-682` |
-| `.machine.features.kubePrism` | `KubePrismConfig.port` | refused whenever the old block is there, also switched off | enabled: yes with the port written (old default 7445); disabled: write nothing | none expected | run `features.kubePrism`; `types/k8s/kubeprism.go:132-139`, `types/v1alpha1/v1alpha1_features.go:37-52` |
-| `.machine.features.hostDNS` | `ResolverConfig.hostDNS` | refused | yes | none expected | run `hostDNS` |
-| `.machine.features.imageCache` | `ImageCacheConfig.local.enabled` | refused | yes | none expected | run `imageCache` |
+| `.machine.features.stableHostname` | `true`: `HostnameConfig.auto: stable`; `false`: write nothing | refused when `true` | `true`: yes for Talos; **no** in Bronzeward for a named machine, which then gets the machine's name instead of the stable one | unknown | run `stableHostname`; `types/network/hostname.go:127-166`, `internal/compile/hostname.go:233-239` |
+| `.machine.features.kubernetesTalosAPIAccess` | `KubeTalosAPIAccessConfig` | refused whenever the old block is there, also switched off | enabled: yes for one role and namespace; disabled: write nothing, the document has no off switch | none expected | run `features.kubernetesTalosAPIAccess`; `types/k8s/talos_api_access.go:114-121`, `types/v1alpha1/v1alpha1_k8s_bridge.go:672-682` |
+| `.machine.features.kubePrism` | `KubePrismConfig.port` | refused whenever the old block is there, also switched off | enabled: yes for port 7445 (the old default), written out; disabled: write nothing | none expected | run `features.kubePrism`; `types/k8s/kubeprism.go:132-139`, `types/v1alpha1/v1alpha1_features.go:37-52` |
+| `.machine.features.hostDNS` | `ResolverConfig.hostDNS` | refused | yes for all three switches on | none expected | run `hostDNS` |
+| `.machine.features.imageCache` | `ImageCacheConfig.local.enabled` | refused | yes for `localEnabled: true` | none expected | run `imageCache` |
 | `.machine.udev` | `UdevRulesConfig` | replaces list | as `udev.rules` | none expected | run `udev.rules` |
-| `.machine.udev.rules` | `UdevRulesConfig.rules` | replaces list | yes | none expected | run `udev.rules` |
+| `.machine.udev.rules` | `UdevRulesConfig.rules` | replaces list | yes for one rule | none expected | run `udev.rules` |
 | `.machine.kernel` | `KernelModuleConfig` | new wins | as its children | none expected | run `kernel.modules` |
-| `.machine.kernel.modules` | `KernelModuleConfig`, one per module | new wins, per module | yes | none expected | run `kernel.modules`; `controllers/runtime/kernel_module_config.go:94-104` |
-| `.machine.kernel.modules[].name` | `KernelModuleConfig.name` | new wins | yes | none expected | run `kernel.modules` |
-| `.machine.kernel.modules[].parameters` | `KernelModuleConfig.parameters` | new wins | yes | none expected | run `kernel.modules` |
-| `.machine.seccompProfiles` | `SeccompProfileConfig` (v1.15) | same name refused, other name both kept | yes; no new document at v1.14.9 | none expected | run `seccompProfiles` |
-| `.machine.baseRuntimeSpecOverrides` | `CRIBaseRuntimeSpecConfig.overrides` | refused | yes | none expected | run `baseRuntimeSpecOverrides` |
-| `.machine.nodeLabels` | `KubeNodeConfig.labels` | refused | **no** unless the control-plane label and taint are written | unknown | runs `nodeLabels`, `complete.nodeLabels+default label and taint` |
-| `.machine.nodeAnnotations` | `KubeNodeConfig.annotations` | refused | same condition | unknown | run `nodeAnnotations` |
-| `.machine.nodeTaints` | `KubeNodeConfig.taints` | refused | same condition | unknown | run `nodeTaints` |
-| `.cluster.id` | `DiscoveryIdentityConfig.clusterID` | refused | yes | none expected | run `cluster.id+secret` |
-| `.cluster.secret` | `DiscoveryIdentityConfig.clusterSecret` | refused | yes | none expected | run `cluster.id+secret` |
-| `.cluster.controlPlane` | `KubeClusterConfig.endpoint`; the whole section goes, a port to `KubeAPIServerConfig` | refused | yes; the name and an old service account must move in the same change | none expected | run `clusterName+endpoint`; `types/k8s/cluster.go:101-107`, `v1alpha1_validation.go:405-422` |
-| `.cluster.controlPlane.localAPIServerPort` | `KubeAPIServerConfig.apiPort` | refused | **no**: brings the API server differences below | unknown | run `localAPIServerPort` |
-| `.cluster.clusterName` | `KubeClusterConfig.clusterName` | refused | yes, with the endpoint | none expected | run `clusterName+endpoint` |
-| `.cluster.network` | `KubeNetworkConfig`; `KubeFlannelCNIConfig` only for Flannel | refused | Flannel: yes with both documents, both subnet lists (old defaults `10.244.0.0/16`, `10.96.0.0/12`), `backendType: vxlan` and `backendPort: 4789` written, the Flannel one on control planes only; `none` or `custom`: write no Flannel document, and custom manifest URLs need their own document | unknown | runs `network`, `complete.network+flannel`; `v1alpha1_k8s_bridge.go:248-261`, `v1alpha1_clusterconfig.go:132-140`, `:192-222`, `types/k8s/flannel.go:171-173`, `:259` |
+| `.machine.kernel.modules` | `KernelModuleConfig`, one per module | new wins, per module | yes for one module with one parameter | none expected | run `kernel.modules`; `controllers/runtime/kernel_module_config.go:94-104` |
+| `.machine.kernel.modules[].name` | `KernelModuleConfig.name` | new wins | yes for one module | none expected | run `kernel.modules` |
+| `.machine.kernel.modules[].parameters` | `KernelModuleConfig.parameters` | new wins | yes for one parameter | none expected | run `kernel.modules` |
+| `.machine.seccompProfiles` | `SeccompProfileConfig` (v1.15) | same name refused, other name both kept | yes for one profile; no new document at v1.14.9 | none expected | run `seccompProfiles` |
+| `.machine.baseRuntimeSpecOverrides` | `CRIBaseRuntimeSpecConfig.overrides` | refused | yes for one override | none expected | run `baseRuntimeSpecOverrides` |
+| `.machine.nodeLabels` | `KubeNodeConfig.labels` | refused | for one label: **no** unless a control plane's own label and taint are also written | unknown | runs `nodeLabels`, `complete.nodeLabels+default label and taint` |
+| `.machine.nodeAnnotations` | `KubeNodeConfig.annotations` | refused | for one annotation, on the same condition | unknown | run `nodeAnnotations` |
+| `.machine.nodeTaints` | `KubeNodeConfig.taints` | refused | for one taint, on the same condition | unknown | run `nodeTaints` |
+| `.cluster.id` | `DiscoveryIdentityConfig.clusterID` | refused | yes for one value | none expected | run `cluster.id+secret` |
+| `.cluster.secret` | `DiscoveryIdentityConfig.clusterSecret` | refused | yes for one value | none expected | run `cluster.id+secret` |
+| `.cluster.controlPlane` | `KubeClusterConfig.endpoint`; the whole section goes, a port to `KubeAPIServerConfig` | refused | yes for one endpoint without a port; with a port, **no** (see the next row); the name and an old service account must move in the same change | none expected without a port; unknown with one | run `clusterName+endpoint`; `types/k8s/cluster.go:101-107`, `v1alpha1_validation.go:405-422` |
+| `.cluster.controlPlane.localAPIServerPort` | `KubeAPIServerConfig.apiPort` | refused | **no**: brings the API server differences below | unknown | run `localAPIServerPort`; `types/k8s/apiserver.go:217-228` |
+| `.cluster.clusterName` | `KubeClusterConfig.clusterName` | refused | yes for one name, with the endpoint | none expected | run `clusterName+endpoint` |
+| `.cluster.network` | `KubeNetworkConfig`; `KubeFlannelCNIConfig` only for Flannel | refused | for the subnets and argument tried, Flannel: yes with both documents, both subnet lists (old defaults `10.244.0.0/16`, `10.96.0.0/12`), `backendType: vxlan` and `backendPort: 4789` written, the Flannel one on control planes only; `none` or `custom`: write no Flannel document, and custom manifest URLs need their own document; otherwise not always: compare | unknown | runs `network`, `complete.network+flannel`; `v1alpha1_k8s_bridge.go:248-261`, `v1alpha1_clusterconfig.go:132-140`, `:192-222`, `types/k8s/flannel.go:171-173`, `:259` |
 | `.cluster.aescbcEncryptionSecret` | `KubeEtcdEncryptionConfig.config` | refused | unknown; see below | unknown | run `aescbcEncryptionSecret`; `controllers/k8s/internal/k8stemplates/apiserver.go:41-83` |
 | `.cluster.secretboxEncryptionSecret` | `KubeEtcdEncryptionConfig.config` | refused | unknown; see below | unknown | run `secretboxEncryptionSecret`; same file |
-| `.cluster.ca` | `KubeAPIServerCAConfig`: `issuingCA` with a key, `acceptedCAs` for a certificate alone (workers) | refused | yes | none expected | run `cluster.ca`; `v1alpha1_k8s_bridge.go:45-63`, `types/meta/certificate_key.go:30-36` |
-| `.cluster.acceptedCAs` | `KubeAPIServerCAConfig.acceptedCAs` | replaces list | yes | none expected | run `cluster.acceptedCAs` |
-| `.cluster.aggregatorCA` | `KubeAggregatorCAConfig.issuingCA` | refused | yes | none expected | run `aggregatorCA` |
-| `.cluster.serviceAccount` | `KubeServiceAccountConfig.issuer` | refused | yes with `issuerURL` set to the cluster endpoint | none expected | run `serviceAccount`; `types/v1alpha1/v1alpha1_k8s_bridge.go:330-391` |
-| `.cluster.apiServer` | `KubeAPIServerConfig` | refused | **no**: see below; `extraVolumes` and `--oidc-signing-algs` cannot be written; authentication, authorization and `--oidc-*` arguments move to other documents | unknown | run `apiServer`; `types/k8s/apiserver.go:57-115`, `:179-194` |
-| `.cluster.apiServer.admissionControl` | `KubeAdmissionControlConfig` | refused | yes | none expected | run `apiServer.admissionControl` |
-| `.cluster.apiServer.auditPolicy` | `KubeAuditPolicyConfig.configuration` | refused | yes | none expected | run `apiServer.auditPolicy` |
-| `.cluster.apiServer.authorizationConfig` | `KubeAuthorizerConfig` | replaces list; refused while admission control is in the old form | yes while `.cluster.apiServer` stays; once that moves, write `Node` and `RBAC` too; a webhook connection of type `KubeConfigFile` must become an embedded kubeconfig | none expected | run `apiServer.authorizationConfig`; `types/k8s/authorization.go:241-285`, `controllers/k8s/control_plane.go:213-232` |
-| `.cluster.controllerManager` | `KubeControllerManagerConfig` | refused | only with `image` written; `extraVolumes` cannot be written | unknown | run `controllerManager`; `types/k8s/controller_manager.go:53-91`, `:138` |
+| `.cluster.ca` | `KubeAPIServerCAConfig`: `issuingCA` with a key, `acceptedCAs` for a certificate alone (workers) | refused | yes for one CA with its key | none expected | run `cluster.ca`; `v1alpha1_k8s_bridge.go:45-63`, `types/meta/certificate_key.go:30-36` |
+| `.cluster.acceptedCAs` | `KubeAPIServerCAConfig.acceptedCAs` | replaces list | yes for one certificate | none expected | run `cluster.acceptedCAs` |
+| `.cluster.aggregatorCA` | `KubeAggregatorCAConfig.issuingCA` | refused | yes for one CA with its key | none expected | run `aggregatorCA` |
+| `.cluster.serviceAccount` | `KubeServiceAccountConfig.issuer` | refused | yes for one key, with `issuerURL` set to the cluster endpoint | none expected | run `serviceAccount`; `types/v1alpha1/v1alpha1_k8s_bridge.go:330-391` |
+| `.cluster.apiServer` | `KubeAPIServerConfig` | refused | **no**: see below; `extraVolumes`, `--oidc-signing-algs` and authorization modes other than `Node`, `RBAC` and `Webhook` (such as `ABAC`) cannot be written; authentication, authorization and `--oidc-*` arguments move to other documents | unknown | run `apiServer`; `types/k8s/apiserver.go:57-115`, `:179-194`, `types/k8s/authorization.go:203-224`, `controllers/k8s/control_plane_final.go:256-263` |
+| `.cluster.apiServer.admissionControl` | `KubeAdmissionControlConfig` | refused | yes for one plugin | none expected | run `apiServer.admissionControl` |
+| `.cluster.apiServer.auditPolicy` | `KubeAuditPolicyConfig.configuration` | refused | yes for one policy | none expected | run `apiServer.auditPolicy` |
+| `.cluster.apiServer.authorizationConfig` | `KubeAuthorizerConfig` | replaces list; refused while admission control is in the old form | yes for one `Node` authorizer while `.cluster.apiServer` stays; once that moves, write the list as the node has it now: `Node` first and `RBAC` second, each only where it is missing; a webhook connection of type `KubeConfigFile` must become an embedded kubeconfig | none expected | run `apiServer.authorizationConfig`; `types/k8s/authorization.go:241-285`, `controllers/k8s/control_plane.go:213-232` |
+| `.cluster.controllerManager` | `KubeControllerManagerConfig` | refused | for one argument, only with `image` written; `extraVolumes` cannot be written | unknown | run `controllerManager`; `types/k8s/controller_manager.go:53-91`, `:138` |
 | `.cluster.proxy` | `KubeProxyConfig` | refused | **no**: a configuration file is switched on; write `image` | unknown | run `proxy`; `types/k8s/proxy.go:155-164` |
-| `.cluster.scheduler` | `KubeSchedulerConfig` | refused | only with `image` written; `extraVolumes` cannot be written | unknown | run `scheduler`; `types/k8s/scheduler.go:161-169` |
+| `.cluster.scheduler` | `KubeSchedulerConfig` | refused | for one argument, only with `image` written; `extraVolumes` cannot be written | unknown | run `scheduler`; `types/k8s/scheduler.go:161-169` |
 | `.cluster.discovery` | `DiscoveryServiceConfig` | refused | as its children | unknown | run `discovery.service` |
 | `.cluster.discovery.enabled` | the document's presence | refused | **no**: Kubernetes-based discovery stops unless it was disabled | unknown | run `discovery.service`; `controllers/cluster/config.go:96-101` |
 | `.cluster.discovery.registries` | `DiscoveryServiceConfig` | refused | as its children | unknown | run `discovery.service` |
 | `.cluster.discovery.registries.kubernetes` | none | none | cannot be written | unknown | run `discovery.kubernetes`; `types/v1alpha1/v1alpha1_discoveryconfig.go:67-70` |
 | `.cluster.discovery.registries.service` | `DiscoveryServiceConfig` | refused | as `enabled` | unknown | run `discovery.service` |
-| `.cluster.discovery.registries.service.disabled` | leave the document out | unknown | unknown; not tried | unknown | mark |
+| `.cluster.discovery.registries.service.disabled` | leave the document out | refused | unknown; not tried | unknown | `types/cluster/discovery_service.go:152-158` |
 | `.cluster.discovery.registries.service.endpoint` | `DiscoveryServiceConfig.endpoint` (required; write the default if unset) | refused | as `enabled` | unknown | run `discovery.service`; `types/cluster/discovery_service.go:116-118` |
-| `.cluster.etcd` | `EtcdCAConfig` and `EtcdMemberConfig` (v1.15) | refused | yes with both, except `subnet`; an empty member image keeps the Talos default; no new document at v1.14.9 | unknown | runs `etcd.ca`, `etcd.member`; `types/etcd/member.go:179-185` |
+| `.cluster.etcd` | `EtcdCAConfig` and `EtcdMemberConfig` (v1.15) | refused | yes with both for the CA, image, argument and subnets tried, except `subnet`; an empty member image keeps the Talos default; no new document at v1.14.9 | unknown | runs `etcd.ca`, `etcd.member`; `types/etcd/member.go:179-185` |
 | `.cluster.etcd.subnet` | `EtcdMemberConfig.advertisedSubnets` (v1.15) | refused | **no**: etcd then also listens only there | unknown | run `etcd.subnet` |
-| `.cluster.coreDNS` | `KubeCoreDNSConfig` | refused | yes | none expected | run `coreDNS` |
+| `.cluster.coreDNS` | `KubeCoreDNSConfig` | refused | yes for one image | none expected | run `coreDNS` |
 | `.cluster.extraManifests` | `KubeExternalManifestConfig.url` | both kept; one result per name | unknown: the name, chosen now, decides order | unknown | run `extraManifests+headers`; `controllers/k8s/control_plane.go:598-610` |
-| `.cluster.extraManifestHeaders` | `KubeExternalManifestConfig.headers` | both kept | as `extraManifests` | unknown | run `extraManifests+headers` |
-| `.cluster.inlineManifests` | `KubeInlineManifestConfig` | both kept; one result per name | yes | none expected | run `inlineManifests` |
+| `.cluster.extraManifestHeaders` | `KubeExternalManifestConfig.headers` | both kept | as `extraManifests`; every new document needs the headers, also one made from a custom CNI URL | unknown | run `extraManifests+headers`; `types/v1alpha1/v1alpha1_clusterconfig.go:132-145`, `v1alpha1_k8s_bridge.go:627-634` |
+| `.cluster.inlineManifests` | `KubeInlineManifestConfig` | both kept; one result per name | yes for one manifest | none expected | run `inlineManifests` |
 | `.cluster.allowSchedulingOnMasters` | `KubeNodeConfig`: `true` without the taint, `false` with it | refused | **no** unless the control-plane label is written | unknown | run `allowSchedulingOnMasters` |
 | `.cluster.allowSchedulingOnControlPlanes` | `KubeNodeConfig`: `true` without the taint, `false` with it | refused | same condition | unknown | run `allowSchedulingOnControlPlanes` |
 
@@ -188,21 +191,21 @@ The old form implies these; the new document does not.
 | `install` without `wipe` | disk wiping turns **on** (`types/runtime/unattended_install.go:215-220`) | yes, `provisioning.wipe: false` |
 | `install` with legacy BIOS support | it is **gone** at the next upgrade | no |
 | `install` with `grubUseUKICmdline` off | it is forced on | no |
-| any interface | automatic DHCP stops on unmentioned interfaces | yes, a DHCP document for each |
-| `install` without an image | the image comes from the boot entry, the install fails where there is none, and the node does not reboot | yes, `installer.image` (old default: the metal installer) |
+| any interface | automatic DHCP and automatic link bring-up stop on unmentioned interfaces (`controllers/network/link_config.go:145-204`) | yes, a `LinkConfig` with `up: true` and a DHCP document for each |
+| `install` without an image | the image comes from the machine's Image Factory schematic, the install fails where there is none, and the node does not reboot unless `reboot: true` is set | yes, `installer.image` (old default: the metal installer) |
 | `disks` into `UserVolumeConfig` | mounts become `noexec`, `nosuid`, `nodev` | yes, `mount.secure: false` |
-| `stableHostname` with a named machine in Bronzeward | the hostname becomes the machine's name | no |
+| `stableHostname` with a named machine and no explicit hostname, in Bronzeward | the hostname becomes the machine's name | no |
 | `cluster.network` without subnet lists or a Flannel backend | the new documents are refused | yes, write the old defaults |
 | anything into `KubeletConfig` | the image must be named; the manifests directory is switched off | image yes; the directory no |
-| the API server | `Node` and `RBAC` authorizers are no longer added | yes, two `KubeAuthorizerConfig` documents |
+| the API server | `Node` and `RBAC` authorizers are no longer added | yes, by writing the whole list the node has now (see `authorizationConfig` above) |
 | the API server | startup probes on; authentication configuration on; a `ca-roots` volume is added | probes yes (`startupProbes: false`); the other two no |
 | API server, controller manager, scheduler, proxy | the default image is no longer filled in; writing one pins it | yes |
 | API server, controller manager, scheduler | `extraVolumes` are **gone** | no |
 | `proxy` | a configuration file is used | no |
 | discovery | Kubernetes-based discovery stops | no |
 | `cluster.network` with Flannel | Flannel settings are gone without `KubeFlannelCNIConfig` | yes |
-| the CRI customization file | the merge order changes if another customization sorts between the old and new name (`controllers/files/cri_config.go:200-207`) | the old name is reserved |
-| the encryption secrets | the old form encrypts `secrets` with `secretbox` key `key2` if that secret is set, then `aescbc` key `key1` if that one is set, then `identity` | yes: list the same ones, no more |
+| the CRI customization file | the merge order changes if another customization, or a `.part` file on the node, sorts between the old and new name (`controllers/files/cri_config.go:183-207`) | the old name is reserved |
+| the encryption secrets | for `secrets` the old form lists `secretbox` key `key2` if that secret is set, then `aescbc` key `key1` if that one is set, then `identity`; the first one listed writes new records | yes: list the same ones, in that order |
 
 The new API server document fixes the volume, the authentication configuration and the authorizer
 injection in code (`types/k8s/apiserver.go:283-322`). Only settings with their own deprecation mark have a
