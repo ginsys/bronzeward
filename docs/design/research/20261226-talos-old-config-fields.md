@@ -49,7 +49,7 @@ finds one unrelated call at each tag (`controllers/network/hostname_config.go`, 
 Client tools do send changed configurations: `talosctl patch`, `edit` and `upgrade-k8s`. `upgrade-k8s`
 patches the **active** configuration and applies it (`pkg/cluster/kubernetes/patch.go:30-60`), so it can
 replace a change that was only staged. It picks the old or new form of each patch by which one is already
-there (`pkg/machinery/config/generate/stdpatches/guess.go:23-60`): it changes bytes and keeps the form.
+there (`pkg/machinery/config/generate/stdpatches/guess.go:12-60`): it changes bytes and keeps the form.
 
 ## 2. The deprecated fields
 
@@ -77,8 +77,9 @@ other value or combination, compare. A switched-off setting can need the documen
 **Restart** concerns applying the rewrite to an installed node. There, applying never reboots a node by
 itself (`v1alpha1_server.go:267-277`; v1.14.9 `:240-243`). On a node that is not installed yet, an
 `UnattendedInstallConfig` starts an install as soon as it is active and can then reboot the node
-(`controllers/runtime/unattended_install.go:185-199`, `:340-345`, `:435-440`). **none expected** means the compared values were identical
-for what was tried, so no component should see a change; this is inferred from source, not observed. **unknown** means something
+(`controllers/runtime/unattended_install.go:185-199`, `:340-345`, `:435-440`). **none expected** means the source gives no reason for a
+component to see a change with what was tried; it is inferred, not observed, and for `hostname`, `env` and
+`install` it does not rest on identical compared values. **unknown** means something
 differs, or is read by a route that was not followed.
 
 **This table is an inventory of what was read or tried, not a conversion recipe.** Each of three reviews found
@@ -102,7 +103,7 @@ difference.
 | `.machine.kubelet.nodeIP` | `KubeNodeConfig.nodeIP` | refused, see `KubeNodeConfig` | for one subnet, on the same condition | unknown | run `kubelet.nodeIP` |
 | `.machine.kubelet.skipNodeRegistration` | `KubeNodeConfig.skipNodeRegistration` | refused, see `KubeNodeConfig` | for `true`, on the same condition | unknown | run `kubelet.skipNodeRegistration` |
 | `.machine.kubelet.disableManifestsDirectory` | none; always true | refused, see `KubeletConfig` | yes if it was true; **no** if false | unknown | run `complete.kubelet` |
-| `.machine.pods` | `KubeStaticPodConfig.pod` | both kept; one result per name | yes for one pod, if the document takes the old internal name `<namespace>-<pod name>` (`default` for a part that is missing); over 253 characters that name is refused | unknown | run `pods`; `types/v1alpha1/v1alpha1_k8s_bridge.go:584-602`, `types/k8s/static_pod.go:108-111`, `controllers/k8s/static_pod_config.go:74-81` |
+| `.machine.pods` | `KubeStaticPodConfig.pod` | both kept; one result per name | **no** with a new name (tried: `p` for `default-p`); from source and not tried, the old internal name `<namespace>-<pod name>` (`default` for a part that is missing) keeps it; over 253 characters that name is refused | unknown | run `pods`; `types/v1alpha1/v1alpha1_k8s_bridge.go:584-602`, `types/k8s/static_pod.go:108-111`, `controllers/k8s/static_pod_config.go:74-81` |
 | `.machine.network` | the network documents below | per child | as its children | unknown | rows below |
 | `.machine.network.hostname` | `HostnameConfig.hostname`, `auto: off` | refused, see `HostnameConfig` | yes for one name with `auto: off`: a static name wins over the automatic one | none expected | run `hostname`; `controllers/network/hostname_merge.go:24-34` |
 | `.machine.network.interfaces` | `LinkConfig` and the other link documents | new wins; addresses both kept | **no**: any link or DHCP document stops automatic DHCP on every unmentioned interface | unknown | run `interfaces`; `container.go:754-762`, `controllers/network/operator_config.go:290-325`, `address_config.go:108-128`, `:227-249`, `link_config.go:443-447` |
@@ -166,7 +167,7 @@ difference.
 | `.cluster.discovery.registries.service.disabled` | leave the document out | refused, see `DiscoveryServiceConfig` | unknown; not tried | unknown | `types/cluster/discovery_service.go:152-158` |
 | `.cluster.discovery.registries.service.endpoint` | `DiscoveryServiceConfig.endpoint` (required; write the default if unset) | refused, see `DiscoveryServiceConfig` | as `enabled` | unknown | run `discovery.service`; `types/cluster/discovery_service.go:116-118` |
 | `.cluster.etcd` | `EtcdCAConfig` and `EtcdMemberConfig` (v1.15) | refused, see `EtcdCAConfig`, `EtcdMemberConfig` | yes with both for the CA, image, argument and subnets tried, except `subnet`; an empty member image keeps the Talos default; no new document at v1.14.9 | unknown | runs `etcd.ca`, `etcd.member`; `types/etcd/member.go:179-185` |
-| `.cluster.etcd.subnet` | `EtcdMemberConfig.advertisedSubnets` (v1.15) | refused, see `EtcdCAConfig`, `EtcdMemberConfig` | **no**: etcd then also listens only there | unknown | run `etcd.subnet` |
+| `.cluster.etcd.subnet` | `EtcdMemberConfig.advertisedSubnets` (v1.15) | refused, see `EtcdCAConfig`, `EtcdMemberConfig` | **no**: etcd then listens only there and on `127.0.0.1` | unknown | run `etcd.subnet` |
 | `.cluster.coreDNS` | `KubeCoreDNSConfig` | refused, see `KubeCoreDNSConfig` | yes for one image | none expected | run `coreDNS` |
 | `.cluster.extraManifests` | `KubeExternalManifestConfig.url` | both kept; one result per name | unknown: the name, chosen now, decides order | unknown | run `extraManifests+headers`; `controllers/k8s/control_plane.go:598-610`, `controllers/k8s/extra_manifest.go:146-147`, `controllers/k8s/manifest_apply.go:132-134` |
 | `.cluster.extraManifestHeaders` | `KubeExternalManifestConfig.headers` | both kept | as `extraManifests`; every new document needs the headers, also one made from a custom CNI URL | unknown | run `extraManifests+headers`; `types/v1alpha1/v1alpha1_clusterconfig.go:132-145`, `v1alpha1_k8s_bridge.go:627-634` |
@@ -259,11 +260,12 @@ conditions at both. Lines are under `pkg/machinery/config/types/` at v1.15.0.
 This set does not cover other validations, which can refuse a result of a rewrite without a clash:
 
 - across documents (`container/validate.go:487-498`, `:563-649`): discovery needs a cluster ID and secret,
-  KubeSpan needs discovery, Kubernetes needs a cluster name and endpoint, a control plane needs etcd
-  encryption, `EtcdMemberConfig` needs `EtcdCAConfig`;
+  KubeSpan needs discovery; where a Kubernetes API server CA is configured, a cluster configuration is
+  required, and on a control plane etcd encryption too; `EtcdMemberConfig` needs `EtcdCAConfig`;
 - the old configuration's own: while the old service discovery is on, `.cluster.id` and `.cluster.secret` are
   required there, so the identity cannot move alone (`types/v1alpha1/v1alpha1_validation.go:575-581`);
-- each new document's own.
+- each new document's own: `KubeClusterConfig` needs both `clusterName` and `endpoint`
+  (`types/k8s/cluster.go:101-107`).
 
 ### What a worker refuses
 
