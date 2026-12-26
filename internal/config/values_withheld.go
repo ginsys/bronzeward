@@ -12,10 +12,10 @@ import (
 // The parser's three messages on one node, and what each quotes of the file: a value, which can hold line
 // breaks and backticks, with its tag; a key; a key.
 var (
-	wrongType = regexp.MustCompile(`(?s)^(line \d+: cannot unmarshal )(\S+).* (into \S+)$`)
+	wrongType = regexp.MustCompile("(?s)^(line \\d+: cannot unmarshal )(.*?)(?: `.*)? (into \\S+)$")
 	wrongKey  = regexp.MustCompile(`(?s)^(line \d+: )field (.*) ((?:not found|already set) in type \S+)$`)
 	givenKey  = regexp.MustCompile(`(?s)^(line \d+: )mapping key "(.*)" (already defined at line \d+)$`)
-	onLine    = regexp.MustCompile(`^line \d+: `)
+	onLine    = regexp.MustCompile(`^(yaml: )?line \d+: `)
 	coreTag   = regexp.MustCompile(`^!!(str|int|float|bool|null|timestamp|binary|seq|map|merge)$`)
 	fieldName = regexp.MustCompile(`^[A-Za-z_]{1,32}$`) // longer than any field of the file
 	// fixed is a message that the parser writes from its own words alone, as in: did not find expected ',' or ']'.
@@ -27,6 +27,8 @@ var (
 var quoting = []struct{ start, words string }{
 	{"yaml: unknown anchor ", "a value that begins with * is an alias, and no anchor has its name; put plain text in quotes"},
 	{"yaml: cannot decode ", "a value does not fit the !! tag in front of it"},
+	{"yaml: !!binary value ", "a value with the tag !!binary is no valid base64"},
+	{"yaml: anchor ", "an anchor's value contains an alias of itself"},
 	{"yaml: runtime error: hash of unhashable type", "a list or a mapping stands where a key belongs"},
 	{"yaml: invalid map key", "a list or a mapping stands where a key belongs"},
 }
@@ -45,7 +47,11 @@ func withoutValues(err error) error {
 				return errors.New("yaml: " + q.words)
 			}
 		}
-		return errors.New("yaml: the file cannot be read, and the parser's message is not shown because it can quote the file")
+		where := onLine.FindString(err.Error())
+		if where == "" {
+			where = "yaml: "
+		}
+		return errors.New(where + "the file cannot be read, and the parser's message is not shown because it can quote the file")
 	}
 	lines := make([]string, len(te.Errors))
 	for i, e := range te.Errors {

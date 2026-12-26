@@ -134,11 +134,13 @@ the command fails unless both later numbers are 0:
 
 - `refused:` names the cluster, the draft if it is one, the machine and the reason. Repair it with the
   previous release's servers, started again if you stopped them: publish and apply a corrected
-  configuration, or correct or discard the draft. Then check again. After an update that skipped a
+  configuration, or correct the draft. Then check again. After an update that skipped a
   release those servers no longer start: [restore the backup](#roll-back), repair there, and update again.
 - `not checked:` names what it could not judge and why: a secret that cannot be read, or a cluster or draft
-  that cannot be composed. Clear the cause, or discard the draft, and check again. The servers of either
-  release can discard a draft; after an update that skipped a release, only the new ones.
+  that cannot be composed. Clear the cause, and check again.
+
+The servers of either release can also discard a draft that is refused or not checked; after an update that skipped
+a release, only the new ones start.
 
 The check judges what the next publication gives a machine, not what the machine runs. The two can differ,
 for example where the newest release was not applied to a machine, on an adopted machine that had no apply
