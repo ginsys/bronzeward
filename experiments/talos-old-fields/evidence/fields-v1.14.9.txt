@@ -1,0 +1,111 @@
+# fields marked Deprecated: path, Go name, under a deprecated parent, in schema, mark
+D	.persist	Config.ConfigPersist	under=false	schema=false	Not supported anymore.
+D	.machine.controlPlane	MachineConfig.MachineControlPlane	under=false	schema=false	Use `KubeControllerManagerConfig`/`KubeSchedulerConfig` instead.
+D	.machine.controlPlane.controllerManager	MachineControlPlaneConfig.MachineControllerManager	under=true	schema=false	Use `KubeControllerManagerConfig` instead.
+D	.machine.controlPlane.scheduler	MachineControlPlaneConfig.MachineScheduler	under=true	schema=false	Use `KubeSchedulerConfig` instead.
+D	.machine.kubelet	MachineConfig.MachineKubelet	under=false	schema=false	Use `KubeletConfig` instead.
+D	.machine.kubelet.image	KubeletConfig.KubeletImage	under=true	schema=false	use `KubeletConfig` instead.
+D	.machine.kubelet.clusterDNS	KubeletConfig.KubeletClusterDNS	under=true	schema=false	use `KubeletConfig` instead.
+D	.machine.kubelet.extraArgs	KubeletConfig.KubeletExtraArgs	under=true	schema=false	use `KubeletConfig` instead.
+D	.machine.kubelet.extraMounts	KubeletConfig.KubeletExtraMounts	under=true	schema=false	removed in multi-doc config.
+D	.machine.kubelet.extraConfig	KubeletConfig.KubeletExtraConfig	under=true	schema=false	use `KubeletConfig` instead.
+D	.machine.kubelet.defaultRuntimeSeccompProfileEnabled	KubeletConfig.KubeletDefaultRuntimeSeccompProfileEnabled	under=true	schema=false	use `KubeletConfig` instead.
+D	.machine.kubelet.registerWithFQDN	KubeletConfig.KubeletRegisterWithFQDN	under=true	schema=false	use `KubeNodeConfig` instead.
+D	.machine.kubelet.nodeIP	KubeletConfig.KubeletNodeIP	under=true	schema=false	use `KubeNodeConfig` instead.
+D	.machine.kubelet.skipNodeRegistration	KubeletConfig.KubeletSkipNodeRegistration	under=true	schema=false	use `KubeNodeConfig` instead.
+D	.machine.kubelet.disableManifestsDirectory	KubeletConfig.KubeletDisableManifestsDirectory	under=true	schema=false	locked to true in multi-doc config.
+D	.machine.pods	MachineConfig.MachinePods	under=false	schema=false	Use `KubeStaticPodConfig` instead.
+D	.machine.network	MachineConfig.MachineNetwork	under=false	schema=false	All fields within NetworkConfig are deprecated. Use multi-document network config types instead: HostnameConfig, NetworkDeviceConfig, ResolverConfig, StaticHostConfig, KubeSpanConfig.
+D	.machine.network.hostname	NetworkConfig.NetworkHostname	under=true	schema=false	use `HostnameConfig` instead.
+D	.machine.network.interfaces	NetworkConfig.NetworkInterfaces	under=true	schema=false	use multi-doc network config.
+D	.machine.network.nameservers	NetworkConfig.NameServers	under=true	schema=false	Use `ResolverConfig` instead.
+D	.machine.network.searchDomains	NetworkConfig.Searches	under=true	schema=false	Use `ResolverConfig` instead.
+D	.machine.network.extraHostEntries	NetworkConfig.ExtraHostEntries	under=true	schema=false	Use `StaticHostConfig` instead.
+D	.machine.network.kubespan	NetworkConfig.NetworkKubeSpan	under=true	schema=false	Use `KubeSpanConfig` document instead.
+D	.machine.network.disableSearchDomain	NetworkConfig.NetworkDisableSearchDomain	under=true	schema=false	Use `ResolverConfig` instead.
+D	.machine.disks	MachineConfig.MachineDisks	under=false	schema=false	Use 'UserVolumeConfig' instead.
+D	.machine.install	MachineConfig.MachineInstall	under=false	schema=false	Use the 'UnattendedInstall' multi-document config instead.
+D	.machine.install.extraKernelArgs	InstallConfig.InstallExtraKernelArgs	under=true	schema=false	Use Image Factory/imager instead to build a proper installer.
+D	.machine.install.extensions	InstallConfig.InstallExtensions	under=true	schema=false	Use custom `InstallImage` instead.
+D	.machine.install.bootloader	InstallConfig.InstallBootloader	under=true	schema=false	It never worked.
+D	.machine.files	MachineConfig.MachineFiles	under=false	schema=false	Use dedicated configuration documents such as EtcFileConfig and CRICustomizationConfig instead.
+D	.machine.env	MachineConfig.MachineEnv	under=false	schema=false	Use 'EnvironmentConfig' instead.
+D	.machine.time	MachineConfig.MachineTime	under=false	schema=false	Use 'TimeSyncConfig' instead.
+D	.machine.sysctls	MachineConfig.MachineSysctls	under=false	schema=false	Use 'SysctlConfig' instead.
+D	.machine.sysfs	MachineConfig.MachineSysfs	under=false	schema=false	Use 'SysfsConfig' instead.
+D	.machine.registries	MachineConfig.MachineRegistries	under=false	schema=false	Use `Registry*Config` instead.
+D	.machine.systemDiskEncryption	MachineConfig.MachineSystemDiskEncryption	under=false	schema=false	Use `VolumeConfig` instead.
+D	.machine.features.stableHostname	FeaturesConfig.StableHostname	under=false	schema=false	use HostConfig instead.
+D	.machine.features.kubernetesTalosAPIAccess	FeaturesConfig.KubernetesTalosAPIAccessConfig	under=false	schema=false	use KubeTalosAPIAccessConfig instead.
+D	.machine.features.kubePrism	FeaturesConfig.KubePrismSupport	under=false	schema=false	Use KubePrismConfig document instead.
+D	.machine.features.hostDNS	FeaturesConfig.HostDNSSupport	under=false	schema=false	Use ResolverConfig document instead.
+D	.machine.features.imageCache	FeaturesConfig.ImageCacheSupport	under=false	schema=false	Use ImageCacheConfig document instead.
+D	.machine.udev	MachineConfig.MachineUdev	under=false	schema=false	Use `UdevRulesConfig` instead.
+D	.machine.udev.rules	UdevConfig.UdevRules	under=true	schema=false	Use `UdevRulesConfig` instead.
+D	.machine.kernel	MachineConfig.MachineKernel	under=false	schema=false	Use 'KernelModuleConfig' instead.
+D	.machine.kernel.modules	KernelConfig.KernelModules	under=true	schema=false	Use multi-doc `KernelModuleConfig` instead.
+D	.machine.kernel.modules[].name	KernelModuleConfig.ModuleName	under=true	schema=false	Use multi-doc `KernelModuleConfig` instead.
+D	.machine.kernel.modules[].parameters	KernelModuleConfig.ModuleParameters	under=true	schema=false	Use multi-doc `KernelModuleConfig` instead.
+D	.machine.baseRuntimeSpecOverrides	MachineConfig.MachineBaseRuntimeSpecOverrides	under=false	schema=false	Use the CRIBaseRuntimeSpecConfig configuration document instead.
+D	.machine.nodeLabels	MachineConfig.MachineNodeLabels	under=false	schema=false	use `KubeNodeConfig` instead.
+D	.machine.nodeAnnotations	MachineConfig.MachineNodeAnnotations	under=false	schema=false	use `KubeNodeConfig` instead.
+D	.machine.nodeTaints	MachineConfig.MachineNodeTaints	under=false	schema=false	use `KubeNodeConfig` instead.
+D	.cluster.id	ClusterConfig.ClusterID	under=false	schema=false	Use 'DiscoveryIdentityConfig' document instead.
+D	.cluster.secret	ClusterConfig.ClusterSecret	under=false	schema=false	Use 'DiscoveryIdentityConfig' document instead.
+D	.cluster.controlPlane	ClusterConfig.ControlPlane	under=false	schema=false	Use `KubeClusterConfig` instead.
+D	.cluster.controlPlane.localAPIServerPort	ControlPlaneConfig.LocalAPIServerPort	under=true	schema=false	Use `KubeAPIServerConfig` instead.
+D	.cluster.clusterName	ClusterConfig.ClusterName	under=false	schema=false	Use `KubeClusterConfig` instead.
+D	.cluster.network	ClusterConfig.ClusterNetwork	under=false	schema=false	Use `KubeNetworkConfig` and `KubeFlannelCNIConfig` instead.
+D	.cluster.aescbcEncryptionSecret	ClusterConfig.ClusterAESCBCEncryptionSecret	under=false	schema=false	Use `KubeEtcdEncryptionConfig` instead.
+D	.cluster.secretboxEncryptionSecret	ClusterConfig.ClusterSecretboxEncryptionSecret	under=false	schema=false	Use `KubeEtcdEncryptionConfig` instead.
+D	.cluster.ca	ClusterConfig.ClusterCA	under=false	schema=false	Use `KubeAPIServerCAConfig` instead.
+D	.cluster.acceptedCAs	ClusterConfig.ClusterAcceptedCAs	under=false	schema=false	Use `KubeAPIServerCAConfig` instead.
+D	.cluster.aggregatorCA	ClusterConfig.ClusterAggregatorCA	under=false	schema=false	Use `KubeAPIServerAggregatorCAConfig` instead.
+D	.cluster.serviceAccount	ClusterConfig.ClusterServiceAccount	under=false	schema=false	Use `KubeServiceAccountConfig` instead.
+D	.cluster.apiServer	ClusterConfig.APIServerConfig	under=false	schema=false	Use `KubeAPIServerConfig` instead.
+D	.cluster.apiServer.admissionControl	APIServerConfig.AdmissionControlConfig	under=true	schema=false	Use `KubeAdmissionControlConfig` instead.
+D	.cluster.apiServer.auditPolicy	APIServerConfig.AuditPolicyConfig	under=true	schema=false	Use `KubeAuditPolicyConfig` instead.
+D	.cluster.apiServer.authorizationConfig	APIServerConfig.AuthorizationConfigConfig	under=true	schema=false	Use `KubeAuthorizerConfig` instead.
+D	.cluster.controllerManager	ClusterConfig.ControllerManagerConfig	under=false	schema=false	Use `KubeControllerManagerConfig` instead.
+D	.cluster.proxy	ClusterConfig.ProxyConfig	under=false	schema=false	use `KubeProxyConfig` instead.
+D	.cluster.scheduler	ClusterConfig.SchedulerConfig	under=false	schema=false	Use `KubeSchedulerConfig` instead.
+D	.cluster.discovery	ClusterConfig.ClusterDiscoveryConfig	under=false	schema=false	Use 'DiscoveryServiceConfig' instead
+D	.cluster.discovery.enabled	ClusterDiscoveryConfig.DiscoveryEnabled	under=true	schema=false	Use 'DiscoveryServiceConfig' document instead.
+D	.cluster.discovery.registries	ClusterDiscoveryConfig.DiscoveryRegistries	under=true	schema=false	Use 'DiscoveryServiceConfig' document instead.
+D	.cluster.discovery.registries.kubernetes	DiscoveryRegistriesConfig.RegistryKubernetes	under=true	schema=false	Use 'DiscoveryServiceConfig' document instead.
+D	.cluster.discovery.registries.service	DiscoveryRegistriesConfig.RegistryService	under=true	schema=false	Use 'DiscoveryServiceConfig' document instead.
+D	.cluster.discovery.registries.service.disabled	RegistryServiceConfig.RegistryDisabled	under=true	schema=false	Use 'DiscoveryServiceConfig' document instead.
+D	.cluster.discovery.registries.service.endpoint	RegistryServiceConfig.RegistryEndpoint	under=true	schema=false	Use 'DiscoveryServiceConfig' document instead.
+D	.cluster.etcd.subnet	EtcdConfig.EtcdSubnet	under=false	schema=false	use EtcdAdvertistedSubnets
+D	.cluster.coreDNS	ClusterConfig.CoreDNSConfig	under=false	schema=false	Use `KubeCoreDNSConfig` instead.
+D	.cluster.extraManifests	ClusterConfig.ExtraManifests	under=false	schema=false	Use `KubeExternalManifestConfig` instead.
+D	.cluster.extraManifestHeaders	ClusterConfig.ExtraManifestHeaders	under=false	schema=false	Use `KubeExternalManifestConfig` instead.
+D	.cluster.inlineManifests	ClusterConfig.ClusterInlineManifests	under=false	schema=false	Use `KubeInlineManifestConfig` instead.
+D	.cluster.allowSchedulingOnMasters	ClusterConfig.AllowSchedulingOnMasters	under=false	schema=false	use `KubeNodeConfig` instead.
+D	.cluster.allowSchedulingOnControlPlanes	ClusterConfig.AllowSchedulingOnControlPlanes	under=false	schema=false	use `KubeNodeConfig` instead.
+# fields not marked and not in the schema, outside a deprecated parent
+S	.machine.features.rbac	FeaturesConfig.RBAC	nodoc
+S	.machine.features.apidCheckExtKeyUsage	FeaturesConfig.ApidCheckExtKeyUsage	nodoc
+# Deprecated marks that are not on a field reached from Config
+O	func WithKubeSpan	v1alpha1_network_options.go:175	use generate.WithKubeSpanEnabled option instead.
+O	type MachineControllerManagerConfig	v1alpha1_types.go:439	Use `KubeControllerManagerConfig` instead.
+O	type MachineSchedulerConfig	v1alpha1_types.go:450	Use `KubeSchedulerConfig` instead.
+O	type KubeletConfig	v1alpha1_types.go:461	Use `KubeletConfig` instead.
+O	type NetworkConfig	v1alpha1_types.go:529	all fields in NetworkConfig are deprecated, use corresponding multi-doc config types instead.
+O	type ControllerManagerConfig	v1alpha1_types.go:1056	Use `KubeControllerManagerConfig` instead.
+O	type ProxyConfig	v1alpha1_types.go:1094	use KubeProxyConfig instead.
+O	type SchedulerConfig	v1alpha1_types.go:1127	Use `KubeSchedulerConfig` instead.
+O	type KubePrism	v1alpha1_types.go:2172	Use KubePrismConfig document instead.
+O	type KubernetesTalosAPIAccessConfig	v1alpha1_types.go:2195	Use KubeTalosAPIAccessConfig document instead.
+O	type HostDNSConfig	v1alpha1_types.go:2214	Use ResolverConfig document instead.
+O	type ClusterInlineManifests	v1alpha1_types.go:2258	Use `KubeInlineManifestConfig` instead.
+O	type ClusterInlineManifest	v1alpha1_types.go:2285	Use `KubeInlineManifestConfig` instead.
+O	type NetworkKubeSpan	v1alpha1_types.go:2304	Use KubeSpanConfig document instead.
+O	type ClusterDiscoveryConfig	v1alpha1_types.go:2396	Use 'DiscoveryServiceConfig' document instead.
+O	type DiscoveryRegistriesConfig	v1alpha1_types.go:2419	Use 'DiscoveryServiceConfig' document instead.
+O	type RegistryKubernetesConfig	v1alpha1_types.go:2445	Use 'DiscoveryServiceConfig' document instead.
+O	type RegistryServiceConfig	v1alpha1_types.go:2456	Use 'DiscoveryServiceConfig' document instead.
+O	type UdevConfig	v1alpha1_types.go:2480	Use `UdevRulesConfig` instead.
+O	type KernelConfig	v1alpha1_types.go:2517	Use multi-doc `KernelModuleConfig` instead.
+O	type KernelModuleConfig	v1alpha1_types.go:2530	Use multi-doc `KernelModuleConfig` instead.
+# totals: fields reached 274, deprecated 84, of those not under a deprecated parent 48, unmarked but left out of schema 2 (unexplained 0), other marks 21
