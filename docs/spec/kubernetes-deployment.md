@@ -89,7 +89,8 @@ a new template to accept your parameters.
 | `secretStore.type: openbao`, `provisioning: in-cluster` | Supported provider; one node with integrated Raft is the topology with evidence; this deployment of it has run on throwaway clusters only | Runs one OpenBao that you initialise; you or a setup Job fill it |
 | `secretStore.seal.type: shamir` (default, in-cluster) | Manual unseal, the design's decision (§7.8 item 4) | You unlock OpenBao after every restart |
 | `secretStore.seal.type: static` | Auto-unseal is unmeasured and unsupported (§7.7); the owner chose to support it (D8) | OpenBao unlocks itself with a key in a Secret |
-| `secretStore.seal.type: transit`, a cloud KMS name, or `pkcs11` | The same; **planned, built after the first release** | Refuses, saying it is planned |
+| `secretStore.seal.type: transit` | The same; built after the first release (D8) | OpenBao unlocks itself through another OpenBao |
+| `secretStore.seal.type`: a cloud KMS name, `kmip` or `pkcs11` | The same; **planned, built after the first release** | Refuses, saying it is planned |
 | `secretStore.type: age` | Local age store: not selected | Refuses, with that reason |
 | `secretStore.type: sops` | Import and export only, not a provider | Refuses, with that reason |
 | any other value, HashiCorp Vault included | Not evaluated | Refuses as unknown |
@@ -620,7 +621,7 @@ supported values of `secretStore.seal.type`. **The default is by hand.**
 |---|---|---|---|
 | `shamir` (**default**, "D") | With you. Nobody in the cluster can read it | Waits for you | First release |
 | `static` (second choice, "A") | In a Secret you create. Read by whoever reads Secrets or creates pods in the namespace, by cluster administrators, and from etcd or a cluster backup that holds Secrets. The key plus a copy of OpenBao's data opens everything | Unattended | First release |
-| `transit` ("B") | In another OpenBao; this one holds a token in a Secret; revocable and audited | Unattended while the other is unsealed | After the first release |
+| `transit` ("B") | In another OpenBao; this one holds a token in a Secret; revocable, and audited where that server has an audit device | Unattended while the other is unsealed | After the first release |
 | `awskms`, `azurekeyvault`, `gcpckms`, `alicloudkms`, `ocikms`, `ovhcloud`, `tcloudpublic`, `kmip`, `pkcs11` ("C") | In a cloud service or hardware module; a credential inside the cluster | Unattended | Later |
 
 **By hand** means: until you run `bao operator unseal`, Bronzeward can neither compile nor apply. Managed
@@ -1051,7 +1052,8 @@ command, and the test records what each object reports while it waits, as in §7
    including the console during an update, the minimum-version check, and whether one release back needs a
    restore.
 9. The `transit`, KMS and `pkcs11` seals: the pass-through settings, per-seal documentation, the 2.7.0 plugins,
-   and a test of restart and restore for each seal it claims. Page: database and OpenBao.
+   and a test of restart and restore for each seal it claims. `transit` is built; the others are not. Page:
+   database and OpenBao.
 
 **Pages.** They live in `docs/operator/deployment/`, beside `hosting.md` and `upgrade.md`, and the Pages
 workflow publishes them at `https://ginsys.github.io/bronzeward/`. `nav` in `mkdocs.yml` lists each page,

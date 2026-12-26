@@ -508,15 +508,25 @@ func transitSeal(t *testing.T) {
 			if command, _ := at(pod, "containers", "openbao", "command").([]any); !slices.Contains(command, any("-config=/seal/seal.hcl")) {
 				t.Errorf("command %v", command)
 			}
-			var ca any
-			sources, _ := at(pod, "volumes", "seal", "projected", "sources").([]any)
-			for _, s := range sources {
-				if n := at(s, "secret", "name"); n != nil {
-					ca = n
+			var secrets []any
+			env, _ := at(pod, "containers", "openbao", "env").([]any)
+			for _, e := range env {
+				if name := at(e, "valueFrom", "secretKeyRef", "name"); name != nil {
+					secrets = append(secrets, at(e, "name"))
 				}
 			}
-			if ca != c.ca {
-				t.Errorf("CA from Secret %v, want %v", ca, c.ca)
+			if want := []any{"VAULT_TRANSIT_SEAL_TOKEN"}; !reflect.DeepEqual(secrets, want) {
+				t.Errorf("variables from Secrets %v", secrets)
+			}
+			want := []any{map[string]any{"configMap": map[string]any{"name": "bronzeward-openbao-seal-config"}}}
+			if c.ca != nil {
+				want = append(want, map[string]any{"secret": map[string]any{"name": c.ca, "items": []any{map[string]any{"key": "ca.crt", "path": "ca.crt"}}}})
+			}
+			if sources := at(pod, "volumes", "seal", "projected", "sources"); !reflect.DeepEqual(sources, want) {
+				t.Errorf("projected sources %v, want %v", sources, want)
+			}
+			if at(pod, "containers", "openbao", "volumeMounts", "seal", "mountPath") != "/seal" {
+				t.Errorf("mounts %v", at(pod, "containers", "openbao", "volumeMounts"))
 			}
 		})
 	}

@@ -57,7 +57,8 @@ on standard input.
 | Seal the other OpenBao, delete the pod | Not ready, restarting; the log says `Vault is sealed` |
 | Unseal the other, nothing done here | Ready (5 s later, early in the restart backoff) |
 | Revoke the token, delete the pod | `invalid accessor`; restarting with `permission denied` |
-| The page's new token: delete the Secret, make it again, delete the pod | Ready; the value reads |
+| The page's new token: step 2 again over the dead one, delete the pod | Ready; the value reads |
+| Step 2 once more over the working token, delete the pod, then revoke the old one and delete the pod | Ready both times; the value reads |
 | The page's backup command | A gzip archive |
 | Delete the StatefulSet and its claim, apply again, `init` | A new, empty volume; ready |
 | `bao operator raft snapshot restore -force`, then delete the pod | Ready with no command both times; the value reads with the first root token |
@@ -72,7 +73,7 @@ servers at the pinned image in Docker, with the repository's `config.hcl` and `s
 bash docs/design/research/evidence/20261226-openbao-transit-seal/probe.sh
 ```
 
-On this change it reported 49 cases passed, none failed. Beyond the live run it shows:
+On this change it reported 55 cases passed, none failed, the last of them that no volume of the run is left. Beyond the live run it shows:
 
 | Case | Observed |
 | :--- | :--- |
@@ -82,9 +83,12 @@ On this change it reported 49 cases passed, none failed. Beyond the live run it 
 | Restart while the other is unreachable | Exit 1, `Error configuring seal "transit"` |
 | Stopped for longer than the token had left | Token gone; does not open |
 | Running past the period | Token renewed; a restart opens |
-| The other gone across a renewal, back before the token ran out | Token kept |
+| The other gone for 20 s and back before the token ran out | Token kept |
 | Cut off for longer than the period | Token gone, still unsealed, nothing logged about a renewal; next restart fails |
-| A policy without `auth/token/renew-self` | Opens, logs nothing, runs out |
+| A policy without `auth/token/renew-self` | Opens; runs out, with nothing logged about a renewal |
+| No `tls_ca_cert`, the pod's own `BAO_CACERT` | `x509: certificate signed by unknown authority` |
+| No `tls_ca_cert`, `BAO_CACERT` with the other authority too | The server runs: `BAO_CACERT` decides the trust |
+| A token running past its period | Time left stays above a fifth of it (lowest seen: 11 s of 40 s) |
 | Token revoked while running | Within 11 minutes: `failed to encrypt seal health test value` |
 | Another Transit key | Sealed: `failed to decrypt keys from storage` |
 

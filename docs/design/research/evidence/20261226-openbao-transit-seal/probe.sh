@@ -12,7 +12,7 @@ image=$(sed -n 's/^OPENBAO_IMAGE=//p' "$repo/fixtures/versions.env")
 run=bw-transit-probe-$$
 tmp=$(mktemp -d)
 cleanup() {
-  docker rm -fv"$run-other" "$run-a" "$run-b" >/dev/null 2>&1 || true
+  docker rm -fv "$run-other" "$run-a" "$run-b" >/dev/null 2>&1 || true
   docker volume rm "$run-other" "$run-a" "$run-b" >/dev/null 2>&1 || true
   docker network rm "$run" >/dev/null 2>&1 || true
   rm -rf "$tmp"
@@ -36,13 +36,15 @@ print(yaml.safe_load(open(sys.argv[1], encoding="utf-8"))["data"][sys.argv[2]], 
 extract "$repo/deploy/kubernetes/options/openbao/config.yaml" config.hcl >"$tmp/config/config.hcl"
 sed -e 's/bronzeward-openbao-0/other-0/' -e 's/bronzeward-openbao\.bronzeward\.svc/other/' \
   "$tmp/config/config.hcl" >"$tmp/otherconfig/config.hcl"
-# The component's seal.hcl with this run's address and, unless "public", its private CA.
-seal_hcl() { # <key name> [public]
-  local ca=/seal/ca.crt
+# The component's seal.hcl with this run's address and its private CA, or "public" authorities, or "none":
+# no tls_ca_cert line at all.
+seal_hcl() { # <key name> [public|none]
+  local ca=/seal/ca.crt drop=
   [ "${2-}" != public ] || ca=/etc/ssl/certs/ca-certificates.crt
+  [ "${2-}" != none ] || drop='/tls_ca_cert/d'
   extract "$repo/deploy/kubernetes/options/openbao-transit-seal/config.yaml" seal.hcl |
     sed -e 's|https://openbao\.example\.invalid:8200|https://other:8200|' -e "s|\"bronzeward-unseal\"|\"$1\"|" \
-      -e "s|/etc/ssl/certs/ca-certificates\.crt|$ca|" >"$tmp/seal/seal.hcl"
+      -e "s|/etc/ssl/certs/ca-certificates\.crt|$ca|" -e "$drop" >"$tmp/seal/seal.hcl"
   chmod 644 "$tmp/seal/"*
 }
 
@@ -58,6 +60,7 @@ cert() { # <dir> <ca name> <san>
 cert "$tmp/tls" ownca "DNS:bronzeward-openbao.bronzeward.svc,IP:127.0.0.1"
 cert "$tmp/othertls" otherca "DNS:other,IP:127.0.0.1"
 cp "$tmp/othertls/ca.crt" "$tmp/seal/ca.crt"
+cat "$tmp/tls/ca.crt" "$tmp/othertls/ca.crt" >"$tmp/seal/both.crt"
 # Readable by the container's user. The parent stays 0700, so no other user of the host reads them.
 chmod 755 "$tmp"/{tls,othertls,config,otherconfig,seal}
 chmod 644 "$tmp"/{tls,othertls}/* "$tmp"/{config,otherconfig}/config.hcl
@@ -118,6 +121,7 @@ token() { # <period> [policy]: sets VAULT_TRANSIT_SEAL_TOKEN and accessor
   o token create -orphan -no-default-policy -policy="${2:-bronzeward-unseal}" -period="$1" -format=json >"$tmp/token.json"
   VAULT_TRANSIT_SEAL_TOKEN=$(field "$tmp/token.json" 'v["auth"]["client_token"]')
   accessor=$(field "$tmp/token.json" 'v["auth"]["accessor"]')
+  printf '%s\n' "$VAULT_TRANSIT_SEAL_TOKEN" >>"$tmp/tokens"
   export VAULT_TRANSIT_SEAL_TOKEN
 }
 # What the operator page's command shows: the seconds left and whether it was ever renewed, or why not.
@@ -128,16 +132,27 @@ life() {
     grep -q 'invalid accessor' "$tmp/life" && echo "invalid accessor"
   fi
 }
+: >"$tmp/tokens"
+: >"$tmp/leaks"
+: >"$tmp/volumes"
+# Before a container goes: note its volumes and whether its log holds any token made so far.
+drop() { # <a|b|other>
+  docker container inspect "$run-$1" >/dev/null 2>&1 || return 0
+  docker container inspect -f'{{range .Mounts}}{{if eq .Type "volume"}}{{println .Name}}{{end}}{{end}}' "$run-$1" |
+    sed '/^$/d' >>"$tmp/volumes"
+  docker logs "$run-$1" >"$tmp/droplog" 2>&1
+  if grep -q -F -f "$tmp/tokens" "$tmp/droplog"; then echo "$1" >>"$tmp/leaks"; fi
+  docker rm -fv "$run-$1" >/dev/null
+}
+caenv=()
 start() { # <a|b> [restart policy]
-  docker rm -fv"$run-$1" >/dev/null 2>&1 || true
-  docker run -d --name "$run-$1" --restart "${2:-no}" "${common[@]}" -e VAULT_TRANSIT_SEAL_TOKEN \
+  drop "$1"
+  docker run -d --name "$run-$1" --restart "${2:-no}" "${common[@]}" "${caenv[@]}" -e VAULT_TRANSIT_SEAL_TOKEN \
     -v "$run-$1:/openbao/data" -v "$tmp/config:/openbao/config:ro" -v "$tmp/tls:/tls:ro" -v "$tmp/seal:/seal:ro" \
     "$image" server -config=/openbao/config/config.hcl -config=/seal/seal.hcl >/dev/null
 }
-leaks=0
-says() { # <a|b> <pattern>: whether the log holds it. Also counts the token in the log.
+says() { # <a|b> <pattern>: whether the log holds it
   docker logs "$run-$1" >"$tmp/log" 2>&1
-  if grep -q -F "$VAULT_TRANSIT_SEAL_TOKEN" "$tmp/log"; then leaks=$((leaks + 1)); fi
   if grep -q -E "$2" "$tmp/log"; then echo yes; else echo no; fi
 }
 ends() { # <a|b>: start it and report its exit code
@@ -157,6 +172,14 @@ is "a new 768h token has never been renewed" "$(life | cut -d' ' -f2)" never
 seal_hcl bronzeward-unseal public
 is "with only public authorities, a private CA is refused" "$(ends a)" 1
 is "and the log says why" "$(says a 'x509: certificate signed by unknown authority')" yes
+
+seal_hcl bronzeward-unseal none
+is "with no tls_ca_cert and the pod's own BAO_CACERT, a private CA is refused" "$(ends a)" 1
+is "and the log says why" "$(says a 'x509: certificate signed by unknown authority')" yes
+caenv=(-e BAO_CACERT=/seal/both.crt)
+start a
+is "with no tls_ca_cert, BAO_CACERT decides whom the seal trusts" "$(wait_rc "$run-a" 2 60)" 2
+caenv=()
 
 seal_hcl bronzeward-unseal
 start a
@@ -186,7 +209,7 @@ is "after the other key is rotated, a restart unlocks it" "$(wait_rc "$run-a" 0 
 docker stop "$run-other" >/dev/null
 sleep 5
 is "the other one stopping does not seal a running one" "$(rc_of docker exec "$run-a" bao status)" 0
-docker rm -fv"$run-a" >/dev/null
+drop a
 is "a restart while the other one is unreachable ends the server" "$(ends a)" 1
 is "and the log says why" "$(says a 'Error configuring seal "transit".*dial tcp')" yes
 
@@ -198,7 +221,7 @@ is "with the other one sealed it is not unsealed" "$([ "$(rc_of docker exec "$ru
 is "and the log says why" "$(says a 'Vault is sealed')" yes
 unseal_other
 is "once the other is unsealed it unlocks itself, with no command" "$(wait_rc "$run-a" 0 120)" 0
-docker rm -fv"$run-a" >/dev/null
+drop a
 
 o token revoke -accessor "$accessor" >/dev/null
 is "a revoked token does not open it" "$(ends a)" 1
@@ -207,22 +230,30 @@ is "the lookup says the token is gone" "$(life)" "invalid accessor"
 token 768h
 is "a new token opens it" "$(opens a)" 0
 is "and the value reads" "$(a kv get -field=value probe/marker)" before-backup
-docker rm -fv"$run-a" >/dev/null
+drop a
 
 token 20s
 is "a 20s token opens it" "$(opens a)" 0
-docker rm -fv"$run-a" >/dev/null
+drop a
 sleep 30
 is "stopped for longer than the token had left, it is gone" "$(life)" "invalid accessor"
 is "and it does not open" "$(ends a)" 1
 
 token 40s
 is "a 40s token opens it" "$(opens a)" 0
-sleep 100
+low=40
+end=$((SECONDS + 100))
+while [ "$SECONDS" -lt "$end" ]; do
+  read -r ttl _ <<<"$(life)"
+  [ "$ttl" -ge "$low" ] || low=$ttl
+  sleep 2
+done
+echo "# lowest time left seen: ${low}s of 40s"
 is "running past the period keeps the token" "$(life | cut -d' ' -f2)" renewed
-docker rm -fv"$run-a" >/dev/null
+is "and its time left stays above a fifth of its lifetime" "$((low > 8))" 1
+drop a
 is "and a restart opens it" "$(opens a)" 0
-docker rm -fv"$run-a" >/dev/null
+drop a
 
 token 90s
 is "a 90s token opens it" "$(opens a)" 0
@@ -232,7 +263,7 @@ sleep 20
 docker start "$run-other" >/dev/null
 unseal_other
 sleep 100
-is "the other one gone across a renewal and back in time keeps the token" "$(life | cut -d' ' -f2)" renewed
+is "the other one gone for 20s and back in time keeps the token" "$(life | cut -d' ' -f2)" renewed
 docker stop "$run-other" >/dev/null
 sleep 100
 docker start "$run-other" >/dev/null
@@ -240,15 +271,15 @@ unseal_other
 is "cut off for longer than the period, the token is gone" "$(life)" "invalid accessor"
 is "while it keeps running unsealed" "$(rc_of docker exec "$run-a" bao status)" 0
 is "with no log line about a renewal" "$(says a 'renew')" no
-docker rm -fv"$run-a" >/dev/null
+drop a
 is "and the next restart does not open" "$(ends a)" 1
 
 token 40s norenew
 is "a token that may not renew itself opens it" "$(opens a)" 0
-is "with no log line about a renewal" "$(says a 'renew')" no
 sleep 50
 is "and it runs out" "$(life)" "invalid accessor"
-docker rm -fv"$run-a" >/dev/null
+is "with no log line about a renewal" "$(says a 'renew')" no
+drop a
 
 token 768h
 start b
@@ -284,6 +315,13 @@ sleep 15
 is "another key does not open it: sealed" "$(rc_of docker exec "$run-b" bao status)" 2
 is "and the log says why" "$(says b 'failed to decrypt keys from storage')" yes
 
-is "no log held a token" "$leaks" 0
+drop a
+drop b
+drop other
+is "no log held a token" "$(wc -l <"$tmp/leaks")" 0
+docker volume rm "$run-other" "$run-a" "$run-b" >/dev/null
+docker volume ls -q >"$tmp/after"
+is "the containers had volumes" "$([ -s "$tmp/volumes" ] && echo yes)" yes
+is "and none of them is left" "$(grep -c -x -F -f "$tmp/volumes" "$tmp/after" || true)" 0
 echo "failures: $failures"
 [ "$failures" = 0 ]
