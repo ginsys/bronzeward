@@ -194,14 +194,16 @@ from your tick. Neither stores or logs a path; your shell may keep the command i
 A key that holds a secret reference stays in the base, and so does everything above it: the page shows
 no tick for it. The server also refuses a place inside a list, one a kept alias still uses, and a removal
 that leaves no document, and says so in words. Nothing is sent to the machine. The thinner copy takes
-effect when a release that carries it is applied. If another configuration becomes the applied one
-before you publish, publishing the draft is refused; the draft page and `draft show` say so before you
-publish. Thin the applied configuration again, then publish
+effect when a release that carries it is applied. If another imported configuration becomes the applied
+one before you publish, publishing the draft is refused; the draft page and `draft show` say so before
+you publish. Thin the applied configuration again, then publish
 ([persistence and API](../../spec/persistence-api.md#322-thinning-an-import-base)).
 
 Once you publish it, later releases of the machine keep the thinner copy, applied or not (from API
 revision 52). Until you apply one of them, a person approves the machine's plans: no standing rule does.
 If you thin again before a split is applied, name its places too, because the new thinning replaces it.
+While an apply runs on the machine, publishing a thinning or an undo is refused: wait until the apply has
+ended, then publish the same draft again.
 
 Limit: when another imported configuration takes the split's place (an import that you publish over it, or
 one that becomes the applied configuration), the machine still selects the fragments, so a list that Talos

@@ -551,11 +551,11 @@ func TestThinnedEntryIsStaleInT3(t *testing.T) {
 	j := publishJob{draft: drf, cluster: "cl"}
 	u := releaseUnit{machines: []unitMachine{{machine: mch, importBase: "ibr_thin"}}}
 	bases := map[string]string{mch: "ibr_thin"}
-	if ref, err := checkInputs(j, u, "open", 0, nil, nil, bases, nil, nil, map[string]string{mch: ""}, nil, false); ref != nil || err != nil {
+	if ref, err := checkInputs(j, u, "open", 0, nil, nil, bases, nil, nil, nil, map[string]string{mch: ""}, nil, false); ref != nil || err != nil {
 		t.Fatalf("control: %v %v", ref, err)
 	}
 	moved := map[string][2]string{mch: {"ibr_parent", "ibr_root"}}
-	ref, err := checkInputs(j, u, "open", 0, nil, nil, bases, moved, nil, map[string]string{mch: ""}, nil, false)
+	ref, err := checkInputs(j, u, "open", 0, nil, nil, bases, moved, nil, nil, map[string]string{mch: ""}, nil, false)
 	if err != nil || ref == nil || ref.status != http.StatusConflict || ref.code != "stale-input" {
 		t.Fatalf("T3 with Applied moved: %v %v", ref, err)
 	}

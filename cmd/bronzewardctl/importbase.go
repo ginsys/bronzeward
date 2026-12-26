@@ -96,7 +96,7 @@ func (e *env) importBaseThin(args []string) error {
 			lines = append(lines, "  "+client.ThinPlace(p))
 		}
 		return append(lines, "The thinned configuration takes effect when a release that carries it is applied to the machine. Once you publish it, a server at API "+
-			"revision 52 or later keeps it in later releases of the machine, applied or not, until another imported configuration replaces it. If another configuration is applied before you publish, publishing this draft is refused and the thinning is written again."), nil
+			"revision 52 or later keeps it in later releases of the machine, applied or not, until another imported configuration replaces it. If another imported configuration is applied before you publish, publishing this draft is refused and the thinning is written again."), nil
 	})
 }
 
