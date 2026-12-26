@@ -316,6 +316,34 @@ func schemaPointers(doc *yaml.Node, i int, nulled map[*yaml.Node]bool) ([]schema
 	return out, nil
 }
 
+// SecretKeyDocs is every document ("doc[n]") of the composed stream b in which the pinned
+// machinery's redaction renames a mapping key: the key itself is secret, and it is part of the path
+// of everything under it. No error quotes the stream.
+func SecretKeyDocs(b []byte) ([]string, error) {
+	cfg, err := configloader.NewFromBytes(b)
+	if err != nil {
+		return nil, errLeavesParse
+	}
+	opt := encoder.WithComments(encoder.CommentsDisabled)
+	raw, errRaw := cfg.EncodeBytes(opt)
+	red, errRed := cfg.RedactSecrets("bronzeward-redacted-" + provider.NewValueID()).EncodeBytes(opt)
+	if errRaw != nil || errRed != nil {
+		return nil, errLeavesParse
+	}
+	x, errX := parseStream(raw)
+	y, errY := parseStream(red)
+	if errX != nil || errY != nil || len(x) != len(y) {
+		return nil, errLeavesParse
+	}
+	var out []string
+	for i := range x {
+		if renamesKey(x[i], y[i]) {
+			out = append(out, fmt.Sprintf("doc[%d]", i))
+		}
+	}
+	return out, nil
+}
+
 // renamesKey reports whether some mapping of red holds a key its mapping in raw lacks and lacks one
 // that mapping holds. A key only added is no rename: the machinery writes a field it redacts even
 // where the input left it empty.

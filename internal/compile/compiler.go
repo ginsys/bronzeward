@@ -18,6 +18,10 @@ import (
 // (compilation.md §8.1: fidelity fails closed).
 const RuleFidelity Rule = "fidelity"
 
+// RuleSecretKey refuses a composition in which a mapping key is itself secret, as ingestion refuses
+// such a document (ingest.RuleSchemaSecretKey).
+const RuleSecretKey = Rule(ingest.RuleSchemaSecretKey)
+
 // Source is one composition input: the import base or one fragment revision, sanitized, with the
 // pinned value of every reference it declares.
 type Source struct {
@@ -198,6 +202,16 @@ func compile(in Input, sources []Source, decide bool) (Compiled, error) {
 			_, c, err := compose(trace[0], trace[1:])
 			return c, err
 		})
+	}
+	// Before any refusal that names a path, and before validation, whose message quotes file names: one
+	// layer can hold a volume's files and another make the volume secret.
+	named, err := ingest.SecretKeyDocs(m.bytes())
+	if err != nil {
+		return Compiled{}, fidelity()
+	}
+	if len(named) > 0 {
+		return Compiled{}, &Error{Rule: RuleSecretKey, Paths: named,
+			Message: `the file names of a volume with "secret: true" are secret`}
 	}
 	if traceErr != nil {
 		return Compiled{}, traceErr
