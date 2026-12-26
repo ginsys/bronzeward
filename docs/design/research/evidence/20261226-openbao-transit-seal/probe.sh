@@ -132,15 +132,17 @@ life() {
     grep -q 'invalid accessor' "$tmp/life" && echo "invalid accessor"
   fi
 }
-: >"$tmp/tokens"
+printf '%s\n' "$oroot" >"$tmp/tokens"
 : >"$tmp/leaks"
 : >"$tmp/volumes"
-# Before a container goes: note its volumes and whether its log holds any token made so far.
+# Before a container goes: note its volumes and whether its log holds any token made so far. It is stopped
+# first, so the log is complete, and a log that cannot be read counts.
 drop() { # <a|b|other>
   docker container inspect "$run-$1" >/dev/null 2>&1 || return 0
-  docker container inspect -f'{{range .Mounts}}{{if eq .Type "volume"}}{{println .Name}}{{end}}{{end}}' "$run-$1" |
-    sed '/^$/d' >>"$tmp/volumes"
-  docker logs "$run-$1" >"$tmp/droplog" 2>&1
+  docker container inspect --format '{{range .Mounts}}{{if eq .Type "volume"}}{{println .Name}}{{end}}{{end}}' \
+    "$run-$1" | sed '/^$/d' >>"$tmp/volumes"
+  docker stop "$run-$1" >/dev/null || echo "$1: not stopped" >>"$tmp/leaks"
+  docker logs "$run-$1" >"$tmp/droplog" 2>&1 || echo "$1: log not read" >>"$tmp/leaks"
   if grep -q -F -f "$tmp/tokens" "$tmp/droplog"; then echo "$1" >>"$tmp/leaks"; fi
   docker rm -fv "$run-$1" >/dev/null
 }
@@ -188,6 +190,7 @@ is "the seal from the second file is in use" \
   "$(docker exec "$run-a" bao status 2>/dev/null | sed -n 's/^Seal Type *//p')" transit
 docker exec "$run-a" bao operator init -recovery-shares=1 -recovery-threshold=1 -format=json >"$tmp/init.json"
 root=$(field "$tmp/init.json" 'v["root_token"]')
+printf '%s\n' "$root" >>"$tmp/tokens"
 is "init unseals it" "$(wait_rc "$run-a" 0 60)" 0
 a() { BAO_TOKEN=$root docker exec -e BAO_TOKEN "$run-a" bao "$@"; }
 a secrets enable -path=probe kv >/dev/null
@@ -286,6 +289,7 @@ start b
 [ "$(wait_rc "$run-b" 2 60)" = 2 ]
 docker exec "$run-b" bao operator init -recovery-shares=1 -recovery-threshold=1 -format=json >"$tmp/binit.json"
 is "a second one, with an empty volume, unlocks itself" "$(wait_rc "$run-b" 0 60)" 0
+field "$tmp/binit.json" 'v["root_token"]' >>"$tmp/tokens"
 docker exec -i "$run-b" sh -c 'cat >/openbao/data/r' <"$tmp/snap"
 rc=0
 BAO_TOKEN=$(field "$tmp/binit.json" 'v["root_token"]') docker exec -e BAO_TOKEN "$run-b" \

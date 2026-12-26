@@ -615,7 +615,7 @@ an external OpenBao with TLS and a `bronzeward` namespace.
 ### Unsealing after a restart (D8)
 
 OpenBao starts locked after every restart: node reboot, crash, or your upgrade. All four ways of unlocking are
-supported values of `secretStore.seal.type`. **The default is by hand.**
+values of `secretStore.seal.type`; the last column says which are built. **The default is by hand.**
 
 | Value | Where the key is, and who can read it | After a restart | Built |
 |---|---|---|---|

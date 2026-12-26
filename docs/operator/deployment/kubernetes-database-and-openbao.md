@@ -168,9 +168,8 @@ trade:
 - **Lose the other OpenBao's data or that key and this one's data is gone,** every snapshot included. The
   recovery key does not bring it back. Never delete the key or raise its `min_decryption_version`.
 - **The token stays alive only while this OpenBao runs and renews it.** Stopped for longer than the token has
-  left (six days or more with the period below, less where the other server allows less), or cut off from
-  the other one for that long, it needs a new token. OpenBao logs no failed renewal;
-  [check the time left](#the-tokens-life).
+  left, or cut off from the other one for that long, it needs a new token. The time left is often much less
+  than the period, and OpenBao logs no failed renewal: [check it](#the-tokens-life) before a long stop.
 - Whoever reads Secrets, creates pods in the namespace or may `exec` into the OpenBao pod can read the token.
   With a copy of this OpenBao's data and a network path to the other one, it opens everything until you
   revoke it.
@@ -193,18 +192,19 @@ EOF
 **2. The token, into its Secret,** on a computer where both `bao` (signed in to the other OpenBao) and
 `kubectl` work. An orphan token outlives the sign-in that made it, and a periodic one can be renewed without
 end. The token is not shown; **write down the accessor** that is printed, which names the token without
-giving it. No accessor printed means the Secret was not written:
+giving it. Where no accessor is printed, the write was not confirmed: run the commands again before you
+restart any pod. Running them again is safe.
 
 ```sh
-J=$(bao token create -orphan -no-default-policy -policy=bronzeward-unseal -period=768h -format=json) &&
+( set +x    # no tracing: it would print the token
+  J=$(bao token create -orphan -no-default-policy -policy=bronzeward-unseal -period=768h -format=json) &&
   T=$(printf %s "$J" | python3 -c 'import json,sys; print(json.load(sys.stdin)["auth"]["client_token"])') &&
   A=$(printf %s "$J" | python3 -c 'import json,sys; print(json.load(sys.stdin)["auth"]["accessor"])') &&
   printf %s "$T" |
   kubectl -n bronzeward create secret generic bronzeward-openbao-transit \
     --from-file=VAULT_TRANSIT_SEAL_TOKEN=/dev/stdin --dry-run=client -o yaml |
   kubectl -n bronzeward apply --server-side -f - &&
-  echo "accessor: $A"
-unset J T A
+  echo "accessor: $A" )
 ```
 
 The same commands replace the token later. With the ResourceSet, give the Secret the name you put in
@@ -292,11 +292,15 @@ last_renewal_time    1798247057
 ttl                  767h59m47s
 ```
 
-`creation_ttl` is what the other server granted: less than `768h` where its mount allows less, and every
-time on this page shrinks with it. Healthy is a `last_renewal_time`, there from this OpenBao's first start
-on, and a `ttl` of more than a fifth of `creation_ttl`. Anything else means the token is not being renewed:
-check the policy and whether this OpenBao can reach the other one. `invalid accessor` means the token is
-gone. A token that is gone while this OpenBao runs does not stop it; its log then says
+- `ttl` is how long this OpenBao can now be stopped, or cut off from the other one, and still start.
+- `creation_ttl` is what the other server granted: less than `768h` where its mount allows less.
+- `last_renewal_time` is there from this OpenBao's first start on, and moves as renewal goes on. One look
+  cannot show that: a token whose renewal has just stopped looks healthy until its `ttl` runs down. Look
+  again `creation_ttl` later (32 days with the period above); it has moved.
+
+No `last_renewal_time`, one that has not moved, or a `ttl` under a fifth of `creation_ttl` means the token is
+not being renewed: check the policy and whether this OpenBao can reach the other one. `invalid accessor`
+means the token is gone. A token that is gone while this OpenBao runs does not stop it; its log then says
 `failed to encrypt seal health test value` within about ten minutes, and the next restart fails.
 
 **A new token,** before or after that restart: run step 2 again, which replaces the Secret's token in place,
@@ -308,9 +312,21 @@ revoked first, this OpenBao cannot restart until the new one is there.
 While the token is refused, or the other OpenBao is sealed or unreachable at a start, the pod restarts again
 and again, and `kubectl -n bronzeward logs bronzeward-openbao-0` says why: `permission denied` is the token,
 `Vault is sealed` or a connection error is the other OpenBao. Once the cause is gone, the next restart
-unlocks it, within about five minutes. A key other than the one this data was sealed with is different: the
-pod stays running, sealed and not ready, and the log says `failed to decrypt keys from storage`. Set the
-right `key_name`, then delete the pod.
+unlocks it, within about five minutes. A key other than the one this data was sealed with, which the token
+may use, is different: the pod stays running, sealed and not ready, and the log says
+`failed to decrypt keys from storage`.
+
+**Changing `address` or `key_name`,** to repair either or because the other OpenBao moved: its configuration,
+ConfigMap `bronzeward-openbao-seal-config`, is created once. With the ResourceSet, or where Flux applies your
+own kustomization, a changed parameter or file does not reach it: edit the ConfigMap, delete the pod, and
+correct the parameters or the file too, for the next installation.
+
+```sh
+kubectl -n bronzeward edit configmap bronzeward-openbao-seal-config
+kubectl -n bronzeward delete pod bronzeward-openbao-0
+```
+
+With `kubectl apply -k`, change your kustomization, apply it again and delete the pod.
 
 ### Start, initialise and set up
 
