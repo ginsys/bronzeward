@@ -350,7 +350,7 @@ func leftOutWords(x *client.Context, l apitypes.ProposalLeftOut, proposal, clust
 	case reason == string(apitypes.ProposalLeftOutReasonUnsupportedReference), reason == string(apitypes.ProposalLeftOutReasonKeyDiffers):
 		return "This machine's configuration holds a secret where a comparison of texts cannot decide, so it is left out."
 	case reason == "renderer":
-		return "Bronzeward was updated after this machine's configuration was released, so the two cannot be compared yet."
+		return "This machine's configuration was released for a Talos version that this server does not compose, so the two cannot be compared."
 	case reason == string(apitypes.ProposalLeftOutReasonNotComposed):
 		return "Bronzeward could not compose this machine's configuration, or not in time."
 	case reason == string(apitypes.ProposalLeftOutReasonNotReadable):

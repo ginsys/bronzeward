@@ -108,7 +108,7 @@ export function leftOutWords(l: LeftOut, places: readonly string[]): string {
     case "recovery-mode-active": return "This machine's recovery is not accounted for yet.";
   }
   // The table also names "renderer", which this API revision does not list: said as the table says it, never as a guess.
-  if ((l.reason as string | undefined) === "renderer") return "Bronzeward was updated after this machine's configuration was released, so the two cannot be compared yet.";
+  if ((l.reason as string | undefined) === "renderer") return "This machine's configuration was released for a Talos version that this server does not compose, so the two cannot be compared.";
   return `Left out, reason ${String(l.reason)} (this console does not know it).`;
 }
 

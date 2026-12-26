@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"reflect"
 	"slices"
@@ -386,10 +387,12 @@ func TestEquivalenceCheck(t *testing.T) {
 		}
 	}
 
-	old := b.republish("k-equivalence-renderer-1", plainNetwork("kj3Qz8"),
-		func(u *releaseUnit) { u.renderer.MachineryVersion = "v0.0.1" })
-	if code, got, raw = b.equivalence(author, old); got.Reason != "renderer" {
-		t.Fatalf("another renderer: %d %s", code, raw)
+	// Publication refuses such a contract, so the release's record is changed after it.
+	old := b.republish("k-equivalence-renderer-1", plainNetwork("kj3Qz8"))
+	mustExec(t, b.db, `ALTER TABLE release DISABLE TRIGGER immutable_rows`)
+	mustExec(t, b.db, `UPDATE release SET contract = 'v1.13' WHERE id = $1`, old)
+	if code, got, raw = b.equivalence(author, old); got.Verdict != "cannot-decide" || got.Reason != "renderer" {
+		t.Fatalf("a contract this build does not compose: %d %s", code, raw)
 	}
 
 	var next string
@@ -439,4 +442,64 @@ func TestEquivalenceCheck(t *testing.T) {
 	if code, _, raw := b.equivalence(author, rel); code != http.StatusConflict || !strings.Contains(raw, "recovery-mode-active") {
 		t.Fatalf("pre-restore unaccounted: %d %s", code, raw)
 	}
+}
+
+// madeByAnother records in u another machinery module than the running build's.
+func madeByAnother(u *releaseUnit) {
+	u.renderer.MachineryVersion, u.renderer.MachineryChecksum = "v1.14.1", "h1:"+strings.Repeat("A", 43)+"="
+}
+
+// A release another library version published is compared as any other: both sides are composed here
+// (compilation choice §16.55, ginsys/bronzeward#1212).
+func TestEquivalenceAcrossLibraryVersions(t *testing.T) {
+	b := newBuildEnv(t)
+	b.readableBase(b.ibr)
+	first, base := b.published()
+	b.adopted(first, base) // the next drafts cover the machine by its Applied release's import base
+	env := func(value string) func() {
+		return func() { b.fragment("network", "site", "machine:\n  env:\n    BW_PLAIN: "+value+"\n") }
+	}
+	author := b.human("h-author")
+	was := b.republish("k-equivalence-library-was", env("kj3Qz8"), madeByAnother)
+	b.adopted(was, base)
+	check := func(what, release, verdict, reason string) equivalenceBody {
+		t.Helper()
+		code, got, raw := b.equivalence(author, release)
+		if code != http.StatusOK || got.Verdict != verdict || got.Reason != reason {
+			t.Fatalf("%s: %d %s, want %s %s", what, code, raw, verdict, reason)
+		}
+		return got
+	}
+	check("both made by another library", was, "same", "")
+	check("the same texts under this library", b.republish("k-equivalence-library-same", env("kj3Qz8")), "same", "")
+	next := b.republish("k-equivalence-library-next", env("wm5Tb2"))
+	if got := check("one changed value", next, "not-same", ""); !reflect.DeepEqual(got.Differences, []differenceBody{{Path: "/machine/env/BW_PLAIN"}}) {
+		t.Fatalf("differences %+v", got.Differences)
+	}
+
+	// The comparison asks publication's own check of the keys a v1.14 node merges otherwise than a newer
+	// library. The build's library is v1.14's, so this shows that the check is asked with the contract the
+	// release records, and cannot show the wrong "same" that the newer library's own merge gives.
+	twice := "apiVersion: v1alpha1\nkind: ContainerConfig\nname: web\nimage: docker.io/library/nginx:1.27\nargs: [--%s]\n"
+	merged := b.republish("k-equivalence-library-merge", func() {
+		b.fragment("network", "site", fmt.Sprintf(twice, "a")+"---\n"+fmt.Sprintf(twice, "b"))
+	})
+	b.adopted(merged, base)
+	check("a key set twice, the library of the contract's minor", merged, "same", "")
+	version := compile.LibraryVersion
+	t.Cleanup(func() { compile.LibraryVersion = version })
+	compile.LibraryVersion = func() (string, error) { return "v1.15.0", nil }
+	check("a key set twice, a newer library", merged, "cannot-decide", "not-composed")
+	check("the key set twice in the applied one alone", next, "cannot-decide", "not-composed")
+	b.adopted(was, base)
+	check("the key set twice in the checked one alone", merged, "cannot-decide", "not-composed")
+	check("no such key, a newer library", was, "same", "")
+	compile.LibraryVersion = version
+
+	// An Applied side this library does not compose: a stored text it cannot load stands for one that
+	// another version accepted.
+	mustExec(t, b.db, `ALTER TABLE fragment_revision DISABLE TRIGGER immutable_rows`)
+	mustExec(t, b.db, `UPDATE fragment_revision SET document = E'machine:\n  bwNoSuchField: true\n' WHERE id =
+		(SELECT fragment_revision FROM release_source WHERE release = $1 AND kind = 'fragment' AND name = 'network')`, was)
+	check("an Applied release this library does not compose", next, "cannot-decide", "not-composed")
 }

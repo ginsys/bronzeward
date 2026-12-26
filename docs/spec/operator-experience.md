@@ -2281,7 +2281,7 @@ The page is titled "Settings your machines share". It says, in this order:
 | --- | --- |
 | `not-same` | "This machine would get different settings: <paths, as the check shows them>." The paths are source text and are shown on the page and by `show` only, under the rules of the settings themselves, never in `list` |
 | `unsupported-reference`, `key-differs` | "This machine's configuration holds a secret where a comparison of texts cannot decide, so it is left out." |
-| `renderer` | "Bronzeward was updated after this machine's configuration was released, so the two cannot be compared yet." |
+| `renderer` | "This machine's configuration was released for a Talos version that this server does not compose, so the two cannot be compared." |
 | `not-composed` | "Bronzeward could not compose this machine's configuration, or not in time." |
 | `not-readable` | "You may not read this machine's imported configuration." |
 | `release-waits` | "A release is waiting to be applied to this machine. Apply it first." |

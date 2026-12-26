@@ -24,7 +24,7 @@ export const SAME_IS_ABOUT_TEXTS = "Same means the two configuration texts compo
 export const REASON_WORDS: Record<NonNullable<Equivalence["reason"]>, string> = {
   "no-applied": "nothing has been applied to this machine yet.",
   "import-base": "the release was built on another imported configuration than the applied one.",
-  renderer: "a release records a Talos machinery version or contract that this server does not compose.",
+  renderer: "a release was made for a Talos version that this server does not compose.",
   "unsupported-reference": "a secret stands where the check cannot stand in for it, or where a patch could reach it.",
   "not-composed": "a configuration does not compose from its texts alone, the two cannot be compared, or the check ran out of time.",
   "key-differs": "the two configurations differ where a secret stands, and the check never reads its value.",

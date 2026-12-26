@@ -1155,9 +1155,9 @@ both are empty for the `v1alpha1` document, which has neither.
 | --- | --- |
 | `no-applied` | the machine has no `Applied` |
 | `import-base` | the release's import base for the machine is neither the `Applied` release's nor a thinned revision whose parent is it (§3.2.2) |
-| `renderer` | either release records a target contract the running build does not compose, or a machinery module version or checksum other than the running build's (compilation §10.2) |
+| `renderer` | either release records a target contract the running build does not compose (compilation §10.2) |
 | `unsupported-reference` | on either side, composition would touch a key, or a reference is one a stand-in cannot stand for (compilation §6.2, "Which compositions are decided") |
-| `not-composed` | a side does not compose with the stand-ins, compilation §6.2 cannot compare the two results, or the deadline passes |
+| `not-composed` | a side does not compose with the stand-ins, its layers set a key that a node merges otherwise than the running build's library, compilation §6.2 cannot compare the two results, or the deadline passes |
 | `key-differs` | the two compositions differ and a differing node holds a stand-in |
 
 The first three are decided from stored records before anything is composed.
@@ -1171,7 +1171,10 @@ document reads, the machine's `Applied`, and what both releases record. Each sid
 is then composed from what its release records: the import base revision, the
 source revisions in their order, the platform mode, the hostname source and name,
 the renderer contract, and the dependency records, which name each key's version
-without reading it. Both releases are immutable, so nothing is read again. The
+without reading it. **Both sides are composed by the running build's machinery
+module**, whichever one published them, so `same` means the same under this
+server's library (compilation §6.2, choice §16.55 there). Both releases are
+immutable, so nothing is read again. The
 answer names the `Applied` release it compared.
 
 **Where it runs.** In the serving process, while the request waits, within 60 s
@@ -1207,9 +1210,14 @@ the verdict out of URLs, browser storage and logs.
 - **That `same` is never wrong is argued, not proven.** The argument is a reading
   of the machinery's merge code, supported by a probe, and two ways an earlier
   rule answered `same` wrongly were found by reading (compilation §6.2).
-- After an update of the machinery module, a machine answers `renderer` until
-  both its `Applied` release and the checked one were published with the running
-  build's module.
+- **It does not compare what two library versions make of one text.** A release
+  another module version published is composed again under the running build's,
+  so a `same` says nothing of a difference that comes from the versions alone.
+  The known ones, keys a v1.14 node merges otherwise, are not decided: the
+  machine answers `cannot-decide` (`not-composed`) until a release that sets such
+  a key once is applied. The plan's diff shows that change before the approval,
+  except where the diff is withheld or both values are masked: then nothing here
+  shows it. A merge difference nobody has listed can still give a wrong `same`.
 - **A machine applied on a file import is checked only by a person who may read
   its document**: the one who imported it and continued its review
   (choice §17.41). Nobody else can ask about it, and nobody can where the claim
@@ -1247,9 +1255,10 @@ machine whose verdict is not decided by then is left out with the reason
 `not-composed`, which the deadline caused. The groups and the fingerprint are of
 stored inputs alone (below), so a deadline that passes while they are being read
 is no partial answer: the read is `503 dependency-unavailable` with `rule:
-deadline`, retryable, and stores nothing. A machine whose `Applied` release was
-made by another machinery than the running one's is `cannot-decide` with the
-reason `not-composed` (compilation §6.3). An unknown cluster is `404 not-found`; while a
+deadline`, retryable, and stores nothing. A machine whose `Applied` release
+records a contract the running build does not compose is `cannot-decide` with
+the reason `not-composed` (compilation §6.3). An unknown cluster is `404
+not-found`; while a
 machine's scope is pre-restore unaccounted the machine is left out with the
 reason `recovery-mode-active`.
 
@@ -8373,8 +8382,9 @@ is built, with tests in `internal/propose`, `internal/ingest` and
   differ; a comparison that overruns the 20 s deadline is `not-composed` for
   its machine, a read of stored inputs that overruns it is `503` with `rule:
   deadline` and stores nothing, and either arrives inside the clients' 30 s
-  header bound; a machine whose `Applied` release was made by another machinery
-  is `cannot-decide` with `not-composed`; an
+  header bound; a machine whose `Applied` release records a contract the
+  running build does not compose is `cannot-decide` with `not-composed`, and one
+  another module version published is compared; an
   acceptance whose rebuild overruns its 20 s is `503` with `rule: deadline`,
   writes no entry and no act, with a control that answers `409 stale-input` and
   must then fail; a machine the body names that is no longer `same` is `409
@@ -9613,9 +9623,10 @@ design and evidence do not settle the question. Each is marked in place as
     then fixed and publication changes no machine. The verdict gates nothing and
     is stored nowhere. No act records the asking, since the request changes
     nothing and opens no secret. It decides only where composition never touches a
-    key, and answers `cannot-decide` otherwise, as it does where a release was
-    composed with another machinery than the running build's (compilation §6.2,
-    choice §16.42 there). The first rules refused the shapes of a reference that
+    key, and answers `cannot-decide` otherwise (compilation §6.2, choice §16.42
+    there). Until 26 December 2026 it also did where another machinery had
+    composed a release (choice §16.55 there). The first rules refused the shapes
+    of a reference that
     a stand-in was known to get wrong; reading found, the same day, two ways they
     answered `same` wrongly, the second in the review of the text, and the lead
     replaced them with the one structural rule and reported it to the owner. Its
@@ -9922,9 +9933,9 @@ design and evidence do not settle the question. Each is marked in place as
     nothing here. **A person who wants the new bytes on the node** creates the
     plan as before. **Not chosen:** the machine stays pending and a flag says
     so, as choice §17.48 does, which keeps every plan and approval the change was
-    meant to remove; the renderer identity includes the encoder, which makes the
-    equivalence check answer `renderer` for a pair that is the same and gives
-    every existing release no record; a digest over parsed content in
+    meant to remove; the renderer identity includes the encoder, which made the
+    equivalence check of that day answer `renderer` for a pair that is the same
+    and gives every existing release no record; a digest over parsed content in
     place of the bytes, which changes the contract of publication, execution
     and recovery; holding the module on v4.0.0-rc.6, which holds only while
     machinery stays on v1.14; a comparison of the plaintexts, which needs the

@@ -277,7 +277,7 @@ func TestProposalLeftOutWords(t *testing.T) {
 		"not-composed":          "Bronzeward could not compose this machine's configuration, or not in time.",
 		"unsupported-reference": "holds a secret where a comparison of texts cannot decide",
 		"key-differs":           "holds a secret where a comparison of texts cannot decide",
-		"renderer":              "Bronzeward was updated after this machine's configuration was released, so the two cannot be compared yet.",
+		"renderer":              "This machine's configuration was released for a Talos version that this server does not compose, so the two cannot be compared.",
 		"BWSYNTH-new":           "Left out, reason BWSYNTH-new (this client does not know it).",
 	} {
 		f.body = `{"cluster":"cl_labaaaaaaaaaaaaaaaaaaaaaaa","fingerprint":"` + proposalFingerprint + `","proposals":[],"notOffered":[],"leftOut":[{"machine":"mch_3","reason":"` + reason + `"}]}`

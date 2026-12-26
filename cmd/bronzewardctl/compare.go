@@ -105,7 +105,7 @@ func reasonWords(r *apitypes.EquivalenceBodyReason) string {
 	case apitypes.EquivalenceBodyReasonImportBase:
 		return "the release was built on another imported configuration than the applied one."
 	case apitypes.EquivalenceBodyReasonRenderer:
-		return "a release records a Talos machinery version or contract that this server does not compose."
+		return "a release was made for a Talos version that this server does not compose."
 	case apitypes.EquivalenceBodyReasonUnsupportedReference:
 		return "a secret stands where the check cannot stand in for it, or where a patch could reach it."
 	case apitypes.EquivalenceBodyReasonNotComposed:
