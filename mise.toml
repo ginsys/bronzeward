@@ -328,7 +328,7 @@ for _ in $(seq 30); do
       echo "$out" >&2
       case $out in
       *"port is already allocated"* | *"address already in use"*)
-        docker rm -f "$c" >/dev/null 2>&1 || true
+        docker rm -fv "$c" >/dev/null 2>&1 || true
         echo "dev-db: 127.0.0.1:$BW_DEV_PG_PORT is taken${BW_DEV_INSTANCE:+ (BW_DEV_INSTANCE=$BW_DEV_INSTANCE may share its slot with another instance: use another name)}" >&2
         exit 1
         ;;
@@ -373,7 +373,7 @@ for _ in $(seq 30); do
       echo "$out" >&2
       case $out in
       *"port is already allocated"* | *"address already in use"*)
-        docker rm -f "$c" >/dev/null 2>&1 || true
+        docker rm -fv "$c" >/dev/null 2>&1 || true
         echo "dev-bao: 127.0.0.1:$BW_DEV_BAO_PORT is taken${BW_DEV_INSTANCE:+ (BW_DEV_INSTANCE=$BW_DEV_INSTANCE may share its slot with another instance: use another name)}" >&2
         exit 1
         ;;
@@ -439,7 +439,7 @@ for c in "$BW_DEV_PG_CONTAINER" "$BW_DEV_BAO_CONTAINER"; do
     [ -n "$present" ] || continue 2
     sleep 1
   done
-  echo "dev-down: $c was still present after 30s (docker ps -a; docker rm -f $c)" >&2
+  echo "dev-down: $c was still present after 30s (docker ps -a; docker rm -fv $c)" >&2
   exit 1
 done
 fixtures/dev-idp down
