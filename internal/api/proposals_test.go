@@ -890,38 +890,44 @@ func TestProposalsAcrossLibraryVersions(t *testing.T) {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
 
-	leftOut := func(what string, machines ...string) {
+	// leftOut holds every group to the machines it leaves out, each with the reason.
+	leftOut := func(what string, want map[string][]string) {
 		t.Helper()
-		seen := map[string]bool{}
 		now := p.proposals()
 		if now.Fingerprint != own.Fingerprint {
 			t.Errorf("%s: the fingerprint moved", what)
 		}
-		var all []leftOutBody // a machine is in two groups, and each says why
+		groups := map[string][]leftOutBody{}
 		for _, pr := range now.Proposals {
-			all = append(all, pr.LeftOut...)
+			groups[pr.Name] = pr.LeftOut
 		}
 		for _, n := range now.NotOffered {
-			all = append(all, n.LeftOut...)
+			groups[n.Name] = n.LeftOut
 		}
-		for _, l := range all {
-			seen[l.Machine] = true
-			if l.Verdict != "cannot-decide" || l.Reason != "not-composed" {
-				t.Errorf("%s: %+v", what, l)
+		for group, left := range groups {
+			var got, names []string
+			for _, l := range left {
+				got = append(got, l.Machine)
+				if l.Verdict != "cannot-decide" || l.Reason != "not-composed" {
+					t.Errorf("%s, %s: %+v", what, group, l)
+				}
+			}
+			for _, n := range want[group] {
+				names = append(names, p.ids[n])
+			}
+			if !slices.Equal(sortedIDs(got), sortedIDs(names)) {
+				t.Errorf("%s, %s: left out %v, want %v", what, group, got, names)
 			}
 		}
-		want := map[string]bool{}
-		for _, m := range machines {
-			want[p.ids[m]] = true
-		}
-		if !reflect.DeepEqual(seen, want) {
-			t.Errorf("%s: left out %v, want %v", what, seen, want)
+		if len(groups) != 3 {
+			t.Errorf("%s: %d groups, want 3", what, len(groups))
 		}
 	}
 	mustExec(t, p.db, `ALTER TABLE fragment_revision DISABLE TRIGGER immutable_rows`)
 	mustExec(t, p.db, `UPDATE fragment_revision SET document = E'machine:\n  bwNoSuchField: true\n' WHERE id =
 		(SELECT fragment_revision FROM release_source WHERE release = $1 AND kind = 'fragment' AND name = 'own-note')`, p.rel)
-	leftOut("w1's own fragment does not load", "w1")
+	leftOut("w1's own fragment does not load", map[string][]string{"shared-settings": {"w1"}, "worker-settings": {"w1"}})
 	mustExec(t, p.db, `UPDATE release SET contract = 'v1.13' WHERE id = $1`, p.rel)
-	leftOut("a contract this build does not compose", "w1", "w2", "c1", "c2")
+	leftOut("a contract this build does not compose", map[string][]string{"shared-settings": {"w1", "w2", "c1", "c2"},
+		"worker-settings": {"w1", "w2"}, "controlplane-settings": {"c1", "c2"}})
 }
