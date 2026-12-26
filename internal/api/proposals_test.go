@@ -887,8 +887,9 @@ func TestProposalsAcrossLibraryVersions(t *testing.T) {
 	}
 	mustExec(t, p.db, `ALTER TABLE release DISABLE TRIGGER immutable_rows`)
 	var got proposalsBody
-	for _, set := range []string{`machinery_checksum = 'h1:' || repeat('A', 43) || '='`, `machinery_version = 'v1.14.1'`,
-		`machinery_checksum = '` + checksum + `'`} { // the checksum alone, both, the version alone
+	other := `machinery_checksum = 'h1:' || repeat('A', 43) || '='`
+	// The checksum alone, the version alone, and both, which the acceptance below then has.
+	for _, set := range []string{other, `machinery_version = 'v1.14.1', machinery_checksum = '` + checksum + `'`, other} {
 		mustExec(t, p.db, `UPDATE release SET `+set+` WHERE id = $1`, p.rel)
 		if got = p.proposals(); len(got.Proposals) != 3 || !reflect.DeepEqual(got, own) {
 			t.Fatalf("%s changes the answer: %d proposals, was %d; not offered %+v", set, len(got.Proposals), len(own.Proposals), got.NotOffered)

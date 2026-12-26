@@ -119,8 +119,7 @@ period at least 30 seconds longer than the longest apply attempt
 ## Check the stored configurations
 
 A newer Talos library can refuse a configuration that the older one accepted. Nothing changes on a
-machine then, but every publication that includes that configuration fails until it is repaired. If the cluster
-uses it now, that is every publication of the cluster; if only an open draft holds it, only that draft's. The new
+machine then, but every publication that includes that configuration fails until it is repaired. The new
 server says so only at the next publication, so ask before you replace the servers. Run the **new**
 release's binary, with the server's configuration file, after its `migrate`:
 
@@ -138,8 +137,8 @@ the command fails unless both later numbers are 0:
   configuration, or correct or discard the draft. Then check again. After an update that skipped a
   release those servers no longer start: [restore the backup](#roll-back), repair there, and update again.
 - `not checked:` names what it could not judge and why: a secret that cannot be read, or a cluster or draft
-  that cannot be composed. Clear the cause, or discard the draft, and check again. After an update that skipped
-  a release, restore the backup first to discard a draft, as above.
+  that cannot be composed. Clear the cause, or discard the draft, and check again. The servers of either
+  release can discard a draft; after an update that skipped a release, only the new ones.
 
 The check judges what the next publication gives a machine, not what the machine runs. The two can differ,
 for example where the newest release was not applied to a machine, on an adopted machine that had no apply
