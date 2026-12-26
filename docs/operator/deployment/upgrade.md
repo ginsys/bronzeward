@@ -156,7 +156,7 @@ read its configuration until it is repaired on the machine or you [go back](#rol
 machine changes.
 
 The check also names a machine whose next release would hold a list of its imported configuration twice
-(`list-repeated`). Before you update, publish with a selection that leaves out that list, as
+(`list-repeated`). Before you update, publish with a selection that gives no entry of that list a second time, as
 [protected import](../clients/protected-import.md#move-shared-settings-out-thin-the-applied-import-base) says.
 
 Not covered either: a fragment no machine uses, and what a publication refuses by comparing machines or

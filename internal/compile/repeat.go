@@ -26,16 +26,16 @@ var elementKeys = map[string][]string{
 	"admissionControl": {"name"},
 }
 
-// list is a list of a stream: where it is, its items as text, and how many lists have its place.
+// list is the lists of one place of a stream: where the first is, and the items of all of them as text.
 type list struct {
 	kind  string
 	at    ingest.Path
 	items []string
-	lists int
 }
 
-// listsOf is every list of the stream by its place, which names an element by its key where the
-// machinery merges by one, and not by its position.
+// listsOf is the stream's lists by place, which names an element by its key where the machinery merges
+// by one, and not by its position. Two elements of one key share their places: the machinery merges into
+// the first.
 func listsOf(stream []byte) (map[string]list, error) {
 	nodes, err := parseDocuments(stream)
 	if err != nil {
@@ -49,6 +49,7 @@ func listsOf(stream []byte) (map[string]list, error) {
 		kind, _ := documentType(d.Content[0])
 		var walk func(n *yaml.Node, place string, at []string)
 		walk = func(n *yaml.Node, place string, at []string) {
+			n = unalias(n)
 			switch {
 			case n.Kind == yaml.MappingNode:
 				for i := 0; i+1 < len(n.Content); i += 2 {
@@ -58,7 +59,10 @@ func listsOf(stream []byte) (map[string]list, error) {
 			case n.Kind != yaml.SequenceNode || len(at) == 0:
 			case kind == "ContainerConfig" && len(at) == 1 && (at[0] == "entrypoint" || at[0] == "args"): // a repeated word can be meant
 			default:
-				l := list{kind, ingest.Path{Doc: doc, Pointer: slices.Clone(at)}, out[place].items, out[place].lists + 1}
+				l, seen := out[place]
+				if !seen {
+					l.kind, l.at = kind, ingest.Path{Doc: doc, Pointer: slices.Clone(at)}
+				}
 				for i, x := range n.Content {
 					l.items = append(l.items, itemText(x))
 					for _, key := range elementKeys[at[len(at)-1]] {
@@ -133,7 +137,7 @@ func repeatRefusal(sources []Source, real []ingest.Resolved, composed []byte) er
 	}) {
 		base, o := layers[0][place], out[place]
 		again := slices.DeleteFunc(slices.Clone(base.items), func(x string) bool { return times(o.items, x) <= times(base.items, x) })
-		if len(again) == 0 || base.lists != 1 || o.lists != 1 {
+		if len(again) == 0 {
 			continue
 		}
 		path := red.path(o.at.String())
@@ -155,6 +159,7 @@ func repeatRefusal(sources []Source, real []ingest.Resolved, composed []byte) er
 		return nil
 	}
 	e.say("a list of the imported configuration would hold an entry more often than the imported configuration does. "+
-		"Stop selecting the fragment for this machine, or select one in its place that leaves out this list", said, red)
+		"For this machine, select in the fragment's place one without the entries that the imported configuration already "+
+		"holds in the list, or stop selecting it if nothing else in it is wanted", said, red)
 	return e
 }

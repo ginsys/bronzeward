@@ -1091,7 +1091,8 @@ import is published over the split and not adopted, the split no longer counts:
 a publication compiles on the root, with whatever fragments the assignment still
 selects. A list that they would then compose twice is refused (`list-repeated`,
 compilation §6 step 7), and the draft stays open. The way on, in the same draft:
-stop selecting the fragment, or select one in its place that leaves out the list.
+select in the fragment's place one without the entries that the root already
+holds in the list, or stop selecting it where nothing else in it is wanted.
 So a machine that runs a split leaves it for an adoption and is split again
 after it. Until the adoption is recorded, or the import's release is applied,
 publish nothing else for this cluster: the next release would leave out the
