@@ -444,9 +444,11 @@ func TestEquivalenceCheck(t *testing.T) {
 	}
 }
 
-// madeByAnother records in u another machinery module than the running build's.
-func madeByAnother(u *releaseUnit) {
-	u.renderer.MachineryVersion, u.renderer.MachineryChecksum = "v1.14.1", "h1:"+strings.Repeat("A", 43)+"="
+// anotherVersion and anotherChecksum record in u a part of another machinery module than the running build's.
+func anotherVersion(u *releaseUnit) { u.renderer.MachineryVersion = "v1.14.1" }
+
+func anotherChecksum(u *releaseUnit) {
+	u.renderer.MachineryChecksum = "h1:" + strings.Repeat("A", 43) + "="
 }
 
 // A release another library version published is compared as any other: both sides are composed here
@@ -460,7 +462,7 @@ func TestEquivalenceAcrossLibraryVersions(t *testing.T) {
 		return func() { b.fragment("network", "site", "machine:\n  env:\n    BW_PLAIN: "+value+"\n") }
 	}
 	author := b.human("h-author")
-	was := b.republish("k-equivalence-library-was", env("kj3Qz8"), madeByAnother)
+	was := b.republish("k-equivalence-library-was", env("kj3Qz8"), anotherVersion, anotherChecksum)
 	b.adopted(was, base)
 	check := func(what, release, verdict, reason string) equivalenceBody {
 		t.Helper()
@@ -471,6 +473,8 @@ func TestEquivalenceAcrossLibraryVersions(t *testing.T) {
 		return got
 	}
 	check("both made by another library", was, "same", "")
+	check("another version alone", b.republish("k-equivalence-library-version", env("kj3Qz8"), anotherVersion), "same", "")
+	check("another checksum alone", b.republish("k-equivalence-library-checksum", env("kj3Qz8"), anotherChecksum), "same", "")
 	check("the same texts under this library", b.republish("k-equivalence-library-same", env("kj3Qz8")), "same", "")
 	next := b.republish("k-equivalence-library-next", env("wm5Tb2"))
 	if got := check("one changed value", next, "not-same", ""); !reflect.DeepEqual(got.Differences, []differenceBody{{Path: "/machine/env/BW_PLAIN"}}) {

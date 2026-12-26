@@ -4081,12 +4081,13 @@ in place as
     under the v1.15.0 library (the test that shows it comes with the library's
     move): an `Applied` release that sets the key twice against a new one that
     sets it once, and the reverse, where the release that sets it twice was
-    published before the update. Both compare the same while the lists the node
-    holds and would get differ. Not chosen: keep the rule, and publish and apply
-    each machine once after an update; let this wait for the library move; compare
-    across versions without the merge check, and write the two cases down as
-    limits. **What stays open:** a merge difference nobody has listed can give a wrong *same*, as it
-    can give a release other content (choice §16.54).
+    published before the update. Without the check both compare the same while the
+    lists the node holds and would get differ. Not chosen: keep the rule, and
+    publish and apply each machine once after an update; let this wait for the
+    library move; compare across versions without the merge check, and write the
+    two cases down as limits. **What stays open:** a merge difference nobody has
+    listed can give a wrong *same*, as it can give a release other content
+    (choice §16.54).
 
 ## 17. Traceability
 
