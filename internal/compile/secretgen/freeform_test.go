@@ -37,6 +37,12 @@ var readRedacts = map[string]readRedact{
 		read:    "config/types/k8s/etcd_encryption.go, Redact: replaces every key named secret, at any depth, inside the free-form config",
 		covered: []string{"/config"},
 	},
+	"k8s.KubeAuthorizerConfigV1Alpha1": {
+		read: "config/types/k8s/authorization.go, Redact: the typed kubeconfig only; the free-form webhook configuration is not touched",
+	},
+	"k8s.KubeCredentialProviderConfigV1Alpha1": {
+		read: "config/types/k8s/credential_provider.go, Redact: the content of each typed config file only; the free-form configuration is not touched",
+	},
 }
 
 // redacting reports whether the document of a definition has a Redact of its own, from a stub of it.

@@ -136,26 +136,28 @@ Three accepted rules bound this specification and stay as they are:
   **What the files promise.** Each kind of the generated file has a status. `complete` means every field of
   the typed document that has a YAML name was set, and nothing more: it never means that every secret was
   found. `partial` lists the fields the fill could not set. `unfilled` is a kind that could not be loaded, with
-  the reason. For the pinned minor (v1.14, machinery v1.14.7) of the 89 kinds in the schema: 73 are complete, 15
-  are partial and 1 is unfilled; 14 kinds hold secret fields (37 paths). Every partial kind misses only fields of
+  the reason. For contract v1.14, generated with machinery v1.15.0, of the 89 kinds in the schema: 73 are complete, 15
+  are partial and 1 is unfilled; 17 kinds hold secret fields (40 paths). Every partial kind misses only fields of
   free-form interface type, such as a Kubernetes resource list or an audit policy body. **A document's own
   redaction can reach inside such a field**, and the generated list does not show it. So a test finds every kind
   that redacts and has a field the generator did not set, and fails unless a table in the test records what a
-  person read in that kind's redaction and the addendum names each path it reaches. In machinery v1.14.7 two
-  kinds are on that table: the legacy document, whose redaction touches typed fields only, and the etcd
-  encryption document above. The table does not notice a changed redaction in a kind already on it, and a
+  person read in that kind's redaction and the addendum names each path it reaches. In machinery v1.15.0 four
+  kinds are on that table: the legacy document, the authorizer and the credential provider documents, whose
+  redaction touches typed fields only, and the etcd encryption document above. The table does not notice a changed redaction in a kind already on it, and a
   redaction that acts only on some values is seen only if the generator's sentinel meets its condition.
   The unfilled kind is `network.KubespanEndpointsConfigV1Alpha1`: the schema
   lists it and the module does not register it, so it cannot load. The generator was tried on the
   machinery's own documents, not on real configurations, and nothing measures how many fields it marks that
   hold no secret. The generated paths of the legacy document include some the module's schema does not
   describe (for example `/cluster/secret`); the form never meets those, because the schema cannot place them.
+  The same holds for three paths that machinery v1.15.0 adds, fields that contract v1.14 does not have: an
+  authorizer's kubeconfig, a credential provider's file content and a BGP neighbor's password.
   **No option promises that every secret is found:** a secret that Talos does not mark, the addendum does not
   name and nobody marks is stored as a plain value, exactly as in today's text box. A test in
   `internal/compile/secretgen` fails when the committed file differs from a fresh generation, when a contract
   with a schema asset has no list (it is named, never skipped), and when an addendum row does not resolve in
-  the schema. A contract older than the pinned minor cannot be regenerated, because the module holds the schema
-  of its own minor only: its file stays as generated and is checked for existence and contract only.
+  the schema. A contract older than the pinned minor is regenerated from its committed schema asset, so its list
+  follows what the pinned module redacts, which is what the server extracts.
   **A contract with no list**, or a list file that cannot be read when the page loads it: the editing form shows
   the text editor and its sentence for that contract, never a value box.
   The parsed display of [section 5](#5-showing-an-imported-configuration-as-fields) needs no list: a secret in

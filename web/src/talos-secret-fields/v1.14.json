@@ -162,7 +162,9 @@
     },
     "k8s.KubeAuthorizerConfigV1Alpha1": {
       "status": "partial",
-      "secrets": [],
+      "secrets": [
+        "/kubeconfig"
+      ],
       "notSet": [
         {
           "path": "/webhook/*",
@@ -194,7 +196,9 @@
     },
     "k8s.KubeCredentialProviderConfigV1Alpha1": {
       "status": "partial",
-      "secrets": [],
+      "secrets": [
+        "/configFiles/*/content"
+      ],
       "notSet": [
         {
           "path": "/configuration/*",
@@ -318,7 +322,9 @@
     },
     "network.BGPInstanceConfigV1Alpha1": {
       "status": "complete",
-      "secrets": []
+      "secrets": [
+        "/neighbors/*/authPassword"
+      ]
     },
     "network.BlackholeRouteConfigV1Alpha1": {
       "status": "complete",
