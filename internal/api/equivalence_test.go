@@ -496,8 +496,9 @@ func TestEquivalenceAcrossLibraryVersions(t *testing.T) {
 
 	// The comparison asks publication's own check of the keys a v1.14 node merges otherwise than a newer
 	// library. The build's library is newer than the v1.14 contract, so the release that holds such a key is
-	// published under a stated v1.14 library, as an older build published it. This shows that the check is
-	// asked with the contract the release records.
+	// published under a stated v1.14 library: the check does not run at publication. The artifact is still
+	// this library's composition, not the one an older build made. This shows only that the comparison asks
+	// the check with the contract the release records.
 	version := compile.LibraryVersion
 	t.Cleanup(func() { compile.LibraryVersion = version })
 	compile.LibraryVersion = func() (string, error) { return "v1.14.9", nil }

@@ -219,14 +219,14 @@ func TestCompileRefusesWhatTheTwoLibrariesMergeDifferently(t *testing.T) {
 	}
 	// Both list keys in all forms but a list over [], every size key with bytes before a percentage,
 	// 0% included, and a logical volume's 0 before a percentage.
-	if refused != 17 {
-		t.Errorf("%d cases refused, want 17", refused)
+	if refused != 21 {
+		t.Errorf("%d cases refused, want 21", refused)
 	}
 }
 
 // keepsZero says that the pinned library keeps a size of 0 of m's two layers.
 func keepsZero(m *measured) bool {
-	return slices.Equal(m.kept["v1.14.9"]["maxSize"], []string{"0"})
+	return slices.Equal(m.kept["v1.15.0"]["maxSize"], []string{"0"})
 }
 
 // settingsDiffer is what mergeSettings says of m's two layers: the first keeps a value that the
