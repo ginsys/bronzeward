@@ -372,6 +372,15 @@ func (e *env) machineShow(c *client.Client, id string) error {
 	})
 }
 
+// causeWords is the cause of a value that was not read. One code does not say what to do; the console says
+// the same (web/src/machine.tsx).
+func causeWords(cause string) string {
+	if cause == "machine-config-undecodable" {
+		return "the machine answered, but this server's Talos library cannot load its configuration; repair it with talosctl, or go back one release"
+	}
+	return cause
+}
+
 // sentences are operator-experience.md §2.4's status sentences, derived only from the machine
 // read and its observations.
 func sentences(m apitypes.MachineBody, obs []apitypes.ObservationBody) []string {
@@ -438,7 +447,7 @@ func sentences(m apitypes.MachineBody, obs []apitypes.ObservationBody) []string 
 	if latest != nil && latest.Basis > basis {
 		var causes []string
 		for _, k := range slices.Sorted(maps.Keys(latest.Unread)) {
-			causes = append(causes, k+": "+latest.Unread[k].Cause)
+			causes = append(causes, k+": "+causeWords(latest.Unread[k].Cause))
 		}
 		add("The latest read at %s could not read: %s.", at(latest.At), strings.Join(causes, "; "))
 	}

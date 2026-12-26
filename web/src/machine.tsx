@@ -45,7 +45,11 @@ export function at(s: string): string {
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${clock(d)}`;
 }
 // What a read could not read, field by field: the API gives several fields the same cause.
-export const causes = (o: Observation) => Object.entries(o.unread).map(([field, u]) => `${safeWord(field)} (${safeWord(u.cause)})`);
+export const causes = (o: Observation) => Object.entries(o.unread).map(([field, u]) => `${safeWord(field)} (${CAUSE_WORDS[u.cause] ?? safeWord(u.cause)})`);
+// The one cause whose code does not say what to do; the CLI says the same.
+const CAUSE_WORDS: Readonly<Record<string, string>> = {
+  "machine-config-undecodable": "the machine answered, but this server's Talos library cannot load its configuration; repair it with talosctl, or go back one release",
+};
 
 // The newest read, when it has a higher basis than the one observed names and could not read
 // something. The machine read selects observed by highest basis among reads of the digest. The
