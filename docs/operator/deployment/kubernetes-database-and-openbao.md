@@ -3,8 +3,9 @@
 The manifests in [`deploy/kubernetes/`](../../../deploy/kubernetes/) run Bronzeward on a cluster, with an
 optional PostgreSQL and an optional OpenBao beside it. The design is in the
 [deployment specification](../../spec/kubernetes-deployment.md). Without Flux you apply each directory
-with `kubectl apply -k`, except `options/postgres-backup`, which you add to the database's (below). With
-the Flux Operator, one [ResourceSet](kubernetes.md) applies them from your parameters.
+with `kubectl apply -k`, except the components (`options/postgres-backup` and the two `openbao-*-seal`
+directories), which you add in a kustomization of your own (below). With the Flux Operator, one
+[ResourceSet](kubernetes.md) applies them from your parameters.
 
 **Not everything runs yet.** The database and OpenBao parts work today. Bronzeward itself does not run
 from these files as they are: the `base/` manifests describe the finished shape, with image tags `unset`
@@ -167,8 +168,9 @@ trade:
 - **Lose the other OpenBao's data or that key and this one's data is gone,** every snapshot included. The
   recovery key does not bring it back. Never delete the key or raise its `min_decryption_version`.
 - **The token stays alive only while this OpenBao runs and renews it.** Stopped for longer than the token has
-  left (a week or more, with the period below), or cut off from the other one for that long, it needs a new
-  token. OpenBao logs no failed renewal; [check the time left](#the-tokens-life).
+  left (six days or more with the period below, less where the other server allows less), or cut off from
+  the other one for that long, it needs a new token. OpenBao logs no failed renewal;
+  [check the time left](#the-tokens-life).
 - Whoever reads Secrets, creates pods in the namespace or may `exec` into the OpenBao pod can read the token.
   With a copy of this OpenBao's data and a network path to the other one, it opens everything until you
   revoke it.
@@ -191,16 +193,22 @@ EOF
 **2. The token, into its Secret,** on a computer where both `bao` (signed in to the other OpenBao) and
 `kubectl` work. An orphan token outlives the sign-in that made it, and a periodic one can be renewed without
 end. The token is not shown; **write down the accessor** that is printed, which names the token without
-giving it:
+giving it. No accessor printed means the Secret was not written:
 
 ```sh
 J=$(bao token create -orphan -no-default-policy -policy=bronzeward-unseal -period=768h -format=json) &&
-  printf %s "$J" | python3 -c 'import json,sys; print("accessor:", json.load(sys.stdin)["auth"]["accessor"])' &&
-  printf %s "$J" | python3 -c 'import json,sys; sys.stdout.write(json.load(sys.stdin)["auth"]["client_token"])' |
+  T=$(printf %s "$J" | python3 -c 'import json,sys; print(json.load(sys.stdin)["auth"]["client_token"])') &&
+  A=$(printf %s "$J" | python3 -c 'import json,sys; print(json.load(sys.stdin)["auth"]["accessor"])') &&
+  printf %s "$T" |
   kubectl -n bronzeward create secret generic bronzeward-openbao-transit \
-    --from-file=VAULT_TRANSIT_SEAL_TOKEN=/dev/stdin
-unset J
+    --from-file=VAULT_TRANSIT_SEAL_TOKEN=/dev/stdin --dry-run=client -o yaml |
+  kubectl -n bronzeward apply --server-side -f - &&
+  echo "accessor: $A"
+unset J T A
 ```
+
+The same commands replace the token later. With the ResourceSet, give the Secret the name you put in
+`secretStore.seal.credentialsSecret`; with the manifests here the name is `bronzeward-openbao-transit`.
 
 Where the other OpenBao's certificate comes from a private authority, its certificate goes into a second
 Secret:
@@ -276,30 +284,33 @@ On the other OpenBao, with the accessor you wrote down:
 bao token lookup -accessor <accessor>
 ```
 
-A healthy answer has these two lines, among others:
+A healthy answer has these three lines, among others:
 
 ```text
+creation_ttl         768h
 last_renewal_time    1798247057
 ttl                  767h59m47s
 ```
 
-`ttl` is more than `200h`, and `last_renewal_time` is there from this OpenBao's first start on. A
-missing `last_renewal_time`, or a `ttl` under `200h`, means the token is not being renewed: check the policy
-and whether this OpenBao can reach the other one. `invalid accessor` means the token is gone. A token that is
-gone while this OpenBao runs does not stop it; its log then says
+`creation_ttl` is what the other server granted: less than `768h` where its mount allows less, and every
+time on this page shrinks with it. Healthy is a `last_renewal_time`, there from this OpenBao's first start
+on, and a `ttl` of more than a fifth of `creation_ttl`. Anything else means the token is not being renewed:
+check the policy and whether this OpenBao can reach the other one. `invalid accessor` means the token is
+gone. A token that is gone while this OpenBao runs does not stop it; its log then says
 `failed to encrypt seal health test value` within about ten minutes, and the next restart fails.
 
-**A new token,** before or after that restart: delete the Secret
-(`kubectl -n bronzeward delete secret bronzeward-openbao-transit`), run step 2 again, then
-`kubectl -n bronzeward delete pod bronzeward-openbao-0`. Nothing else is lost, and write down the new
-accessor. Where the old token may have leaked, revoke it on the other OpenBao with
+**A new token,** before or after that restart: run step 2 again, which replaces the Secret's token in place,
+then `kubectl -n bronzeward delete pod bronzeward-openbao-0`, and write down the new accessor. Nothing else
+is lost. Where the old token may have leaked, revoke it on the other OpenBao with
 `bao token revoke -accessor <old accessor>`, **after** the new Secret is in place and the pod is ready again:
 revoked first, this OpenBao cannot restart until the new one is there.
 
-While this OpenBao cannot unlock itself, its pod restarts again and again, and
-`kubectl -n bronzeward logs bronzeward-openbao-0` says why: `permission denied` is the token, `Vault is
-sealed` or a connection error is the other OpenBao. Once the cause is gone, the next restart unlocks it,
-within about five minutes.
+While the token is refused, or the other OpenBao is sealed or unreachable at a start, the pod restarts again
+and again, and `kubectl -n bronzeward logs bronzeward-openbao-0` says why: `permission denied` is the token,
+`Vault is sealed` or a connection error is the other OpenBao. Once the cause is gone, the next restart
+unlocks it, within about five minutes. A key other than the one this data was sealed with is different: the
+pod stays running, sealed and not ready, and the log says `failed to decrypt keys from storage`. Set the
+right `key_name`, then delete the pod.
 
 ### Start, initialise and set up
 
