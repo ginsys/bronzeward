@@ -138,12 +138,31 @@ func TestRepeatedListOfAnAdmissionPlugin(t *testing.T) {
 	}
 }
 
+// Only Talos's own lists are merged by a key: a plugin's settings of the same name are appended, so their
+// entries are compared whole.
+func TestRepeatedListIsNotKeyedInAPluginsSettings(t *testing.T) {
+	plugin := func(mode string) string {
+		return "cluster:\n  apiServer: {admissionControl: [{name: BWSYNTH, configuration: " +
+			"{interfaces: [{interface: eth0, addresses: [BWSYNTH-a], mode: " + mode + "}]}}]}\n"
+	}
+	sources := []Source{source(t, "version: v1alpha1\nmachine: {type: controlplane}\n"+plugin("first"), ingest.Declarations{}, nil),
+		source(t, plugin("second"), ingest.Declarations{}, nil)}
+	real := []ingest.Resolved{mustResolve(t, sources[0]), mustResolve(t, sources[1])}
+	m, err := Compose(real[0], real[1:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repeatRefusal(sources, real, m.bytes()); err != nil {
+		t.Error(err)
+	}
+}
+
 // One refusal names every repeated list of the machine, and what to do.
 func TestCompileNamesEveryRepeatedList(t *testing.T) {
 	e := refusal(t, overImport(t, generatedBase(t), udev("BWSYNTH-a")+"---\n"+service("x"), udev("BWSYNTH-a"), service("x")), RuleRepeat, "BWSYNTH-a", "A=1")
-	if len(e.Paths) != 2 || e.Input != "fragment[0]" || !strings.HasSuffix(e.Message, ". For this machine, select in the fragment's place "+
-		"one without the entries that the imported configuration already holds in the list, or stop selecting it if nothing else "+
-		"in it is wanted: the machine configuration at "+e.Paths[0]+
+	if len(e.Paths) != 2 || e.Input != "fragment[0]" || !strings.HasSuffix(e.Message, ". For this machine, select in a fragment's place "+
+		"one without the entries that would then come twice, or stop selecting it if nothing else in it is wanted: "+
+		"the machine configuration at "+e.Paths[0]+
 		", which layer-a also sets; ExtensionServiceConfig at "+e.Paths[1]+", which layer-b also sets") {
 		t.Fatalf("paths %q, input %q, message %q", e.Paths, e.Input, e.Message)
 	}

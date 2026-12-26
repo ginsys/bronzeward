@@ -104,8 +104,8 @@ refuses publication: stop selecting that fragment.
 **A machine that runs a [split](protected-import.md#move-shared-settings-out-thin-the-applied-import-base)**
 leaves it for the adoption. Step 2 is refused (`list-repeated`) where a list would appear twice:
 
-1. In the same draft, select in the fragment's place one without the entries that the imported configuration
-   already holds in the list, or stop selecting the fragment if nothing else in it is wanted.
+1. In the same draft, select in a fragment's place one without the entries that would then come twice, or
+   stop selecting that fragment if nothing else in it is wanted.
 2. Run `publish <draft>`, then the command of step 3. Do not run `drift adopt` again: it imports again.
 3. Record the adoption: a `warden` approves the plan. Until the adoption is recorded, publish nothing else
    for this cluster: the next release would leave out the settings that the fragments held.

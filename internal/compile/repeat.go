@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"maps"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,12 +19,24 @@ import (
 // import base and a fragment both hold would reach the node twice.
 const RuleRepeat Rule = "list-repeated"
 
-// elementKeys are the lists whose elements the machinery merges by a key, with the keys it takes, the
-// first one set. An element of every other list is compared whole.
+// elementKeys are the lists whose elements the machinery merges by a key, by their path (* for an
+// element of the list above), with the keys it takes, the first one set. An element of every other list
+// is compared whole, a list of the same name in free-form settings among them.
 var elementKeys = map[string][]string{
-	"interfaces":       {"interface", "deviceSelector"},
-	"vlans":            {"vlanId"},
-	"admissionControl": {"name"},
+	"machine/network/interfaces":         {"interface", "deviceSelector"},
+	"machine/network/interfaces/*/vlans": {"vlanId"},
+	"cluster/apiServer/admissionControl": {"name"},
+}
+
+// keysOf are the keys of the elements of the list at at.
+func keysOf(at []string) []string {
+	p := strings.Join(at, "/")
+	for pattern, keys := range elementKeys {
+		if ok, err := path.Match(pattern, p); err == nil && ok {
+			return keys
+		}
+	}
+	return nil
 }
 
 // list is the lists of one place of a stream: where the first is, and the items of all of them as text.
@@ -65,7 +78,7 @@ func listsOf(stream []byte) (map[string]list, error) {
 				}
 				for i, x := range n.Content {
 					l.items = append(l.items, itemText(x))
-					for _, key := range elementKeys[at[len(at)-1]] {
+					for _, key := range keysOf(at) {
 						if v := members(x)[key]; v != nil {
 							walk(x, place+"\x00"+key+itemText(v), append(at, strconv.Itoa(i)))
 							break
@@ -159,7 +172,7 @@ func repeatRefusal(sources []Source, real []ingest.Resolved, composed []byte) er
 		return nil
 	}
 	e.say("a list of the imported configuration would hold an entry more often than the imported configuration does. "+
-		"For this machine, select in the fragment's place one without the entries that the imported configuration already "+
-		"holds in the list, or stop selecting it if nothing else in it is wanted", said, red)
+		"For this machine, select in a fragment's place one without the entries that would then come twice, or stop "+
+		"selecting it if nothing else in it is wanted", said, red)
 	return e
 }
