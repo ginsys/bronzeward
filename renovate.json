@@ -57,25 +57,11 @@
       "groupName": "node"
     },
     {
-      "description": "experiments/scanner-cross-line/serverprobe replaces the root module with ../../.., so its go.mod carries the root's dependencies as indirect pins and the CI tidy check fails when a root bump leaves them behind. Renovate's gomod manager disables indirect dependencies at extraction, so no ordinary update pull request moved them (only a security alert did, through its own lane). Enabling them for that one file makes the same package bump both files, in the same group and pull request as the root. The two holds below name the file too, so a held package stays held there.",
+      "description": "experiments/scanner-cross-line/serverprobe replaces the root module with ../../.., so its go.mod carries the root's dependencies as indirect pins and the CI tidy check fails when a root bump leaves them behind. Renovate's gomod manager disables indirect dependencies at extraction, so no ordinary update pull request moved them (only a security alert did, through its own lane). Enabling them for that one file makes the same package bump both files, in the same group and pull request as the root.",
       "matchManagers": ["gomod"],
       "matchFileNames": ["experiments/scanner-cross-line/serverprobe/go.mod"],
       "matchDepTypes": ["indirect"],
       "enabled": true
-    },
-    {
-      "description": "go.yaml.in/yaml/v4 is held at v4.0.0-rc.6. Talos machinery's encoder renders every machine configuration with it, and v4.0.0 writes the same values in another quoting (`auto: 'off'` becomes `auto: \"off\"`). Each release stores the digest of its compiled bytes and a machine reads pending convergence when that digest differs from Applied's, so an applied machine whose rendered configuration holds such a scalar (the control-plane and composed goldens do, the worker's does not) would show a new plan and an apply for a configuration that did not change. The hold lifts when ginsys/bronzeward#1557 lands, which stops an encoding-only release from reading as pending; the rendered golden files are then regenerated.",
-      "matchManagers": ["gomod"],
-      "matchFileNames": ["go.mod", "experiments/scanner-cross-line/serverprobe/go.mod"],
-      "matchPackageNames": ["go.yaml.in/yaml/v4"],
-      "enabled": false
-    },
-    {
-      "description": "github.com/siderolabs/crypto is held at v0.6.5, because v0.6.6 requires go.yaml.in/yaml/v4 v4.0.0-rc.8 and Go's module resolution then lifts the held yaml v4 above (rule above) through the dependency graph, with the quoting change and the rendered golden failures that hold prevents. The hold lifts with the yaml v4 hold, when ginsys/bronzeward#1557 lands.",
-      "matchManagers": ["gomod"],
-      "matchFileNames": ["go.mod", "experiments/scanner-cross-line/serverprobe/go.mod"],
-      "matchPackageNames": ["github.com/siderolabs/crypto"],
-      "enabled": false
     },
     {
       "description": "The Talos machinery module sets the rendered configuration and the supported contract (docs/spec/compilation.md §10.2). A CI test compares rendered output, so the shared preset's automerge of patch and digest updates applies with CI green. A patch still needs a person's commit: the CLI transcripts in internal/clitest/testdata/journeys name the library version. Its own group, so its failure does not hold the rest of go-patch.",

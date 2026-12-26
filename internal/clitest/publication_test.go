@@ -63,7 +63,7 @@ func (f *fixture) newStandInAs(t *testing.T, b *baotest.Bao, s seeded, id cluste
 	t.Helper()
 	// The node trusts one CA: the cluster's first key supplies it, the server signs a certificate from it
 	// for each observation, and the stored talosconfig a dispatch still sends with is issued from it too.
-	sec, err := secrets.NewTalosCA(time.Now().Add(-time.Hour))
+	sec, err := secrets.NewTalosCA(time.Now().Add(-time.Hour), coreconfig.TalosVersion1_14)
 	if err != nil {
 		t.Fatal(err)
 	}
