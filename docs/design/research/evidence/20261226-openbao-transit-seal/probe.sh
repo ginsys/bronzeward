@@ -12,7 +12,7 @@ image=$(sed -n 's/^OPENBAO_IMAGE=//p' "$repo/fixtures/versions.env")
 run=bw-transit-probe-$$
 tmp=$(mktemp -d)
 cleanup() {
-  docker rm -f "$run-other" "$run-a" "$run-b" >/dev/null 2>&1 || true
+  docker rm -fv"$run-other" "$run-a" "$run-b" >/dev/null 2>&1 || true
   docker volume rm "$run-other" "$run-a" "$run-b" >/dev/null 2>&1 || true
   docker network rm "$run" >/dev/null 2>&1 || true
   rm -rf "$tmp"
@@ -129,7 +129,7 @@ life() {
   fi
 }
 start() { # <a|b> [restart policy]
-  docker rm -f "$run-$1" >/dev/null 2>&1 || true
+  docker rm -fv"$run-$1" >/dev/null 2>&1 || true
   docker run -d --name "$run-$1" --restart "${2:-no}" "${common[@]}" -e VAULT_TRANSIT_SEAL_TOKEN \
     -v "$run-$1:/openbao/data" -v "$tmp/config:/openbao/config:ro" -v "$tmp/tls:/tls:ro" -v "$tmp/seal:/seal:ro" \
     "$image" server -config=/openbao/config/config.hcl -config=/seal/seal.hcl >/dev/null
@@ -186,7 +186,7 @@ is "after the other key is rotated, a restart unlocks it" "$(wait_rc "$run-a" 0 
 docker stop "$run-other" >/dev/null
 sleep 5
 is "the other one stopping does not seal a running one" "$(rc_of docker exec "$run-a" bao status)" 0
-docker rm -f "$run-a" >/dev/null
+docker rm -fv"$run-a" >/dev/null
 is "a restart while the other one is unreachable ends the server" "$(ends a)" 1
 is "and the log says why" "$(says a 'Error configuring seal "transit".*dial tcp')" yes
 
@@ -198,7 +198,7 @@ is "with the other one sealed it is not unsealed" "$([ "$(rc_of docker exec "$ru
 is "and the log says why" "$(says a 'Vault is sealed')" yes
 unseal_other
 is "once the other is unsealed it unlocks itself, with no command" "$(wait_rc "$run-a" 0 120)" 0
-docker rm -f "$run-a" >/dev/null
+docker rm -fv"$run-a" >/dev/null
 
 o token revoke -accessor "$accessor" >/dev/null
 is "a revoked token does not open it" "$(ends a)" 1
@@ -207,11 +207,11 @@ is "the lookup says the token is gone" "$(life)" "invalid accessor"
 token 768h
 is "a new token opens it" "$(opens a)" 0
 is "and the value reads" "$(a kv get -field=value probe/marker)" before-backup
-docker rm -f "$run-a" >/dev/null
+docker rm -fv"$run-a" >/dev/null
 
 token 20s
 is "a 20s token opens it" "$(opens a)" 0
-docker rm -f "$run-a" >/dev/null
+docker rm -fv"$run-a" >/dev/null
 sleep 30
 is "stopped for longer than the token had left, it is gone" "$(life)" "invalid accessor"
 is "and it does not open" "$(ends a)" 1
@@ -220,9 +220,9 @@ token 40s
 is "a 40s token opens it" "$(opens a)" 0
 sleep 100
 is "running past the period keeps the token" "$(life | cut -d' ' -f2)" renewed
-docker rm -f "$run-a" >/dev/null
+docker rm -fv"$run-a" >/dev/null
 is "and a restart opens it" "$(opens a)" 0
-docker rm -f "$run-a" >/dev/null
+docker rm -fv"$run-a" >/dev/null
 
 token 90s
 is "a 90s token opens it" "$(opens a)" 0
@@ -240,7 +240,7 @@ unseal_other
 is "cut off for longer than the period, the token is gone" "$(life)" "invalid accessor"
 is "while it keeps running unsealed" "$(rc_of docker exec "$run-a" bao status)" 0
 is "with no log line about a renewal" "$(says a 'renew')" no
-docker rm -f "$run-a" >/dev/null
+docker rm -fv"$run-a" >/dev/null
 is "and the next restart does not open" "$(ends a)" 1
 
 token 40s norenew
@@ -248,7 +248,7 @@ is "a token that may not renew itself opens it" "$(opens a)" 0
 is "with no log line about a renewal" "$(says a 'renew')" no
 sleep 50
 is "and it runs out" "$(life)" "invalid accessor"
-docker rm -f "$run-a" >/dev/null
+docker rm -fv"$run-a" >/dev/null
 
 token 768h
 start b

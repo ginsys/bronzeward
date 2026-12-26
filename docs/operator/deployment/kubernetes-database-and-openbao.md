@@ -291,7 +291,10 @@ gone while this OpenBao runs does not stop it; its log then says
 
 **A new token,** before or after that restart: delete the Secret
 (`kubectl -n bronzeward delete secret bronzeward-openbao-transit`), run step 2 again, then
-`kubectl -n bronzeward delete pod bronzeward-openbao-0`. Nothing else is lost.
+`kubectl -n bronzeward delete pod bronzeward-openbao-0`. Nothing else is lost, and write down the new
+accessor. Where the old token may have leaked, revoke it on the other OpenBao with
+`bao token revoke -accessor <old accessor>`, **after** the new Secret is in place and the pod is ready again:
+revoked first, this OpenBao cannot restart until the new one is there.
 
 While this OpenBao cannot unlock itself, its pod restarts again and again, and
 `kubectl -n bronzeward logs bronzeward-openbao-0` says why: `permission denied` is the token, `Vault is
