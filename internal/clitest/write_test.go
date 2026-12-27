@@ -93,8 +93,7 @@ func (f *fixture) newEpoch() string {
 	return e
 }
 
-// actCount is the number of acts, read as h-all: the automation token is from an earlier epoch
-// once a case commits a new one.
+// actCount is the number of acts, read as h-all.
 func (f *fixture) actCount() int {
 	f.t.Helper()
 	q, _ := http.NewRequest(http.MethodGet, f.base+"/api/v1/acts?limit=500", nil)

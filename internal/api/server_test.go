@@ -131,8 +131,10 @@ func TestServerRecoveryStart(t *testing.T) {
 			t.Fatalf("%s: startMode %v after the entry", h, b["startMode"])
 		}
 	}
-	// The automation token was issued in the epoch the entry superseded (§10.2).
-	wantProblem(t, e.do(r, call{method: "GET", path: prefix + "/server", token: e.robot}), http.StatusUnauthorized, "unauthenticated")
+	// The automation token was issued before the entry, which ends no token (§10.2).
+	if b := readServer(t, e, r, e.robot); b["startMode"] != "recovery" {
+		t.Fatalf("the token after the entry: startMode %v", b["startMode"])
+	}
 }
 
 // Client contracts §9.6: the 401 of a token that passed the signature, issuer, audience and time

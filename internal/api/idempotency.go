@@ -27,7 +27,7 @@ type querier interface {
 
 // lookup reads the record of q's principal and key, if there is one, with the installation state
 // FOR SHARE: a recovery-mode entry commits before the statement reads or after it, so the record's
-// epoch is judged against the epoch it sets on q, and a service token is rechecked against it.
+// epoch is judged against the epoch it sets on q.
 // With no record, so that an earlier epoch's record still answers its 409, the epoch the request
 // expects is checked against it too, and only a lookup under the key's lock decides (§7.2).
 // exclusive takes it FOR UPDATE instead, for a route whose effect must wait for every request
@@ -40,17 +40,10 @@ func lookup(ctx context.Context, db querier, q *request, exclusive bool) (*recor
 	if exclusive {
 		strength = "UPDATE"
 	}
-	was := q.epoch
 	err := db.QueryRowContext(ctx, `SELECT s.epoch, s.recovery_mode, r.fingerprint, coalesce(r.fingerprint_key, ''), r.epoch = s.epoch, coalesce(r.epoch, ''), r.request_id, coalesce(r.status, 0), r.location, r.etag, r.body
 		FROM installation_state s LEFT JOIN idempotency_record r ON r.principal = $1 AND r.key = $2 FOR `+strength+` OF s`,
 		q.principal.ID, q.key).Scan(&q.epoch, &q.recovery, &rec.fingerprint, &rec.fpKey, &cur, &rec.epoch, &rid, &rec.status, &rec.location, &rec.etag, &rec.body)
 	if err != nil {
-		return nil, err
-	}
-	if ref := staleToken(q); ref != nil {
-		return nil, ref
-	}
-	if err := follow(ctx, db, q, was); err != nil {
 		return nil, err
 	}
 	if !rid.Valid {

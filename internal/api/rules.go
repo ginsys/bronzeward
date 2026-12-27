@@ -209,17 +209,6 @@ func reread(ctx context.Context, db querier, q *request) error {
 	return nil
 }
 
-// follow rereads q's stored grants where the statement that just set q.epoch moved it from was, the
-// epoch they were read in: a grant gives its role only in its own epoch (§10.6 "Recovery mode and
-// restore"), and an entry can commit between the two reads. The caller holds the installation state
-// where it holds a transaction.
-func follow(ctx context.Context, db querier, q *request, was string) error {
-	if q.epoch == was {
-		return nil
-	}
-	return reread(ctx, db, q)
-}
-
 // writeRule records a rule: the author's principal FOR SHARE, so that the lost role, which locks
 // it FOR NO KEY UPDATE, either waits for this rule and ends it or precedes it (§10.3.3 "Locks and
 // checks"). The cluster, its revisions and its machines are read without a row lock: a revision is
@@ -340,7 +329,7 @@ var ruleStates = []string{"revoked", "earlier-epoch", "expired", "active"}
 // the rule is.
 func ruleStateSQL(denied string) string {
 	return `CASE WHEN e.rule IS NOT NULL OR p.revoked OR ` + listedSQL("p", denied) + ` THEN 'revoked'
-			WHEN r.epoch <> (SELECT epoch FROM installation_state) THEN 'earlier-epoch'
+			WHEN EXISTS (SELECT FROM lapsed_epoch l WHERE l.epoch = r.epoch) THEN 'earlier-epoch'
 			WHEN r.expires_at <= c.t THEN 'expired' ELSE 'active' END`
 }
 
@@ -434,9 +423,13 @@ func getRule(a *API, w http.ResponseWriter, q *request) {
 	})(a, w, q)
 }
 
-// activeRules selects the rules of author $1 that are active and could take an end: of the current
-// epoch, unexpired, with none recorded.
-const activeRules = `SELECT FROM approval_rule r WHERE r.author = $1 AND r.epoch = (SELECT epoch FROM installation_state)
+// unlapsedRule holds for a rule r that no earlier version's recovery entry ended (§10.6 "Recovery
+// mode and restore").
+const unlapsedRule = `NOT EXISTS (SELECT FROM lapsed_epoch l WHERE l.epoch = r.epoch)`
+
+// activeRules selects the rules of author $1 that are active and could take an end: not lapsed,
+// unexpired, with none recorded.
+const activeRules = `SELECT FROM approval_rule r WHERE r.author = $1 AND ` + unlapsedRule + `
 	AND r.expires_at > clock_timestamp() AND NOT EXISTS (SELECT FROM approval_rule_end e WHERE e.rule = r.id)`
 
 // lostRole ends the active rules of a human whose effective roles, those of its token and of its
@@ -497,13 +490,14 @@ func (a *API) endLostRole(ctx context.Context, tx *sql.Tx, author, kept string) 
 	if revoked { // its rules read revoked already
 		return nil
 	}
-	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM approval_rule WHERE author = $1 AND epoch = $2 ORDER BY id FOR UPDATE`,
-		author, epoch); err != nil {
+	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM approval_rule r WHERE r.author = $1 AND `+unlapsedRule+` ORDER BY r.id FOR UPDATE`,
+		author); err != nil {
 		return err
 	}
+	// The end is of the epoch it happens in, which need not be the rule's.
 	_, err := tx.ExecContext(ctx, `INSERT INTO approval_rule_end (rule, cause, epoch, at)
-		SELECT r.id, 'author-role-lost', r.epoch, c.t FROM approval_rule r CROSS JOIN (SELECT clock_timestamp() AS t) c
-		WHERE r.author = $1 AND r.epoch = $2 AND r.expires_at > c.t AND r.cluster <> ALL(string_to_array($3, ','))
+		SELECT r.id, 'author-role-lost', $2, c.t FROM approval_rule r CROSS JOIN (SELECT clock_timestamp() AS t) c
+		WHERE r.author = $1 AND `+unlapsedRule+` AND r.expires_at > c.t AND r.cluster <> ALL(string_to_array($3, ','))
 			AND NOT EXISTS (SELECT FROM approval_rule_end e WHERE e.rule = r.id)`, author, epoch, kept)
 	return err
 }

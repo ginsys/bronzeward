@@ -18,7 +18,8 @@ import (
 //  1. the secret, compared in constant time, so a caller without it learns nothing;
 //  2. a revoked or denied identity, 403, although identity revocation revoked its token too
 //     (§10.4, §14); deniedSubjects denies it by its identifier or its name, read in this query;
-//  3. the token itself: revoked, expired, or from an earlier epoch (§12.3), 401.
+//  3. the token itself: revoked, expired, or ended by an earlier version's recovery entry
+//     (§12.3), 401.
 func (v *Verifier) automation(ctx context.Context, raw string) (Principal, error) {
 	tok, secret, err := parseToken(raw)
 	if err != nil {
@@ -26,16 +27,17 @@ func (v *Verifier) automation(ctx context.Context, raw string) (Principal, error
 	}
 	sum := sha256.Sum256(secret)
 	var (
-		owner, name, roles, permissions, epoch               string
-		stored                                               []byte
-		expires, checked                                     time.Time
-		expired, tokenRevoked, earlierEpoch, identityRevoked bool
+		owner, name, roles, permissions                string
+		stored                                         []byte
+		expires, checked                               time.Time
+		expired, tokenRevoked, lapsed, identityRevoked bool
 	)
 	local := time.Now() // before the database's now() is read: see Principal.CheckedLocal
 	err = v.db.QueryRowContext(ctx, `SELECT t.owner, t.secret_sha256, array_to_string(t.roles, ','), array_to_string(t.permissions, ','), t.expires_at, now(),
-			t.expires_at <= now(), t.revoked_at IS NOT NULL, t.epoch, t.epoch <> i.epoch, p.revoked, coalesce(p.name, '')
-		FROM automation_token t JOIN principal p ON p.id = t.owner CROSS JOIN installation_state i
-		WHERE t.id = $1`, tok).Scan(&owner, &stored, &roles, &permissions, &expires, &checked, &expired, &tokenRevoked, &epoch, &earlierEpoch, &identityRevoked, &name)
+			t.expires_at <= now(), t.revoked_at IS NOT NULL, EXISTS (SELECT FROM lapsed_epoch l WHERE l.epoch = t.epoch),
+			p.revoked, coalesce(p.name, '')
+		FROM automation_token t JOIN principal p ON p.id = t.owner
+		WHERE t.id = $1`, tok).Scan(&owner, &stored, &roles, &permissions, &expires, &checked, &expired, &tokenRevoked, &lapsed, &identityRevoked, &name)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return Principal{}, fmt.Errorf("%w: unknown token %s", ErrUnauthenticated, tok)
@@ -49,14 +51,14 @@ func (v *Verifier) automation(ctx context.Context, raw string) (Principal, error
 		return Principal{}, fmt.Errorf("%w: token %s is revoked", ErrUnauthenticated, tok)
 	case expired:
 		return Principal{}, fmt.Errorf("%w: token %s expired", ErrUnauthenticated, tok)
-	case earlierEpoch:
-		return Principal{}, fmt.Errorf("%w: token %s is from an earlier epoch", ErrUnauthenticated, tok)
+	case lapsed:
+		return Principal{}, fmt.Errorf("%w: token %s was ended by an earlier version's recovery entry", ErrUnauthenticated, tok)
 	}
 	has := map[Role]bool{}
 	for _, r := range ParseRoles(roles) {
 		has[r] = true
 	}
-	return Principal{Kind: Service, ID: owner, TokenID: tok, Epoch: epoch, Roles: effective(has), Permissions: ParsePermissions(permissions),
+	return Principal{Kind: Service, ID: owner, TokenID: tok, Roles: effective(has), Permissions: ParsePermissions(permissions),
 		Expiry: expires, Checked: checked, CheckedLocal: local}, nil
 }
 

@@ -44,6 +44,20 @@ version=$(psql "$dsn" -tAc "SELECT max(version) FROM schema_migrations")
 }
 
 cd "$work/previous"
+# From the release after v0.1.0-alpha.1 a recovery entry ends no standing rule (persistence-api.md
+# §10.6): a restored rule approves in the current epoch, and migration 0002 drops the constraint that
+# held an approval to its rule's epoch. v0.1.0-alpha.1's schema test asserts that constraint, so that
+# one case is dropped. Remove this once the previous release is newer.
+if [ "$previous_ref" = v0.1.0-alpha.1 ]; then
+	file=internal/api/rule_end_test.go
+	literal='"another epoch":'
+	found=$({ grep -oF -- "$literal" "$file" || true; } | wc -l)
+	[ "$found" = 1 ] || {
+		echo "::error::$previous_ref's rule_end_test.go holds $literal $found times, not once" >&2
+		exit 1
+	}
+	sed -i "/$literal/d" "$file"
+fi
 packages=$(grep -rlE 'dbtest\.|BW_TEST_PG_DSN' --include='*_test.go' . | xargs -n1 dirname | sort -u | grep -vx './internal/migrate')
 # shellcheck disable=SC2086 # one word per package
 BW_TEST_PG_TEMPLATE=$template BW_REQUIRE_PG=1 go test -count=1 -timeout 25m "$@" $packages
@@ -79,6 +93,15 @@ if [ "$previous_ref" = v0.1.0-alpha.1 ]; then
 		exit 1
 	}
 	sed -i "s/machinery v1\.14\.<patch>,/machinery $machinery,/" "$journeys"/*.txt
+	# The next release's server keeps a rule across a recovery entry, where its own ended it.
+	literal='"Earlier epoch", "written before the recovery; write a new rule")'
+	file=$work/previous/internal/clitest/rules_test.go
+	found=$({ grep -oF -- "$literal" "$file" || true; } | wc -l)
+	[ "$found" = 1 ] || {
+		echo "::error::$previous_ref's rules_test.go holds the rule show texts $found times, not once" >&2
+		exit 1
+	}
+	sed -i "s/$literal/\"Active\")/" "$file"
 fi
 # The previous release's command line against the next release's server, its fault cases' too.
 mkdir "$work/bin/cross"

@@ -164,7 +164,7 @@ func tokenState(l auth.Listed) string {
 		return "identity-denied"
 	case l.TokenRevoked != nil:
 		return "revoked"
-	case !l.CurrentEpoch:
+	case l.Lapsed:
 		return "earlier-epoch"
 	case l.Expired:
 		return "expired"

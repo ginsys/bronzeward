@@ -205,7 +205,7 @@ func TestIdentityRefusals(t *testing.T) {
 	wantProblem(t, rec, http.StatusForbidden, "identity-revoked")
 	noEpoch("denied", rec)
 
-	// An expired, then a revoked, then an earlier epoch's automation token: 401.
+	// An expired, then a revoked, then a lapsed epoch's automation token: 401.
 	mustExec(t, e.db, `UPDATE automation_token SET issued_at = now() - interval '2 hours', expires_at = now() - interval '1 hour' WHERE owner = $1`, e.robotID)
 	wantProblem(t, get(e.api, e.robot, ""), http.StatusUnauthorized, "unauthenticated")
 	mustExec(t, e.db, `UPDATE automation_token SET issued_at = now(), expires_at = now() + interval '1 hour', revoked_at = now() WHERE owner = $1`, e.robotID)
@@ -219,49 +219,23 @@ func TestIdentityRefusals(t *testing.T) {
 	wantProblem(t, rec, http.StatusForbidden, "identity-revoked")
 	noEpoch("revoked identity", rec)
 	mustExec(t, e.db, `UPDATE principal SET revoked = false WHERE id = $1`, e.robotID)
-	newEpoch(t, e.db)
+	lapse(t, e.db)
 	rec = get(e.api, e.robot, "")
 	wantProblem(t, rec, http.StatusUnauthorized, "unauthenticated")
-	noEpoch("earlier epoch", rec)
+	noEpoch("lapsed epoch", rec)
 }
 
-// §10.2: a service token is rechecked against the epoch at routing and inside the read, and a
-// human's answer carries the epoch the read held.
+// §12.3: no token carries an epoch, so an entry that commits after routing serves a service and a
+// person alike, and the answer carries the epoch the read held.
 func TestIdentityEpochChange(t *testing.T) {
 	e := newEnv(t, options{})
-	old := epoch(t, e.db)
-	newEpoch(t, e.db)
-	stale := newAPI(e.db, stubAuthn{p: auth.Principal{Kind: auth.Service, ID: e.robotID, Epoch: old,
-		Roles: []auth.Role{auth.Author, auth.Publisher}, Expiry: time.Now().Add(time.Hour)}}, e.cfg, deps{}, options{logf: e.logf})
-	wantProblem(t, e.do(stale, call{method: "GET", path: prefix + "/identity", token: "x"}), http.StatusUnauthorized, "unauthenticated")
-
-	// A fresh installation, so the token is current at routing and only the read's recheck can
-	// refuse it.
-	f := newEnv(t, options{})
-	var entered string
-	f.api = f.build(options{beforeRead: func() {
-		if entered == "" {
-			entered = newEpoch(t, f.db)
-		}
-	}})
-	rec := f.do(f.api, call{method: "GET", path: prefix + "/identity", token: f.robot})
-	wantProblem(t, rec, http.StatusUnauthorized, "unauthenticated")
-	if entered == "" {
-		t.Fatal("the token was refused before the read")
-	}
-	if rec.Header().Get("Bronzeward-Epoch") != "" {
-		t.Fatalf("a stale token was told the epoch: %v", rec.Header())
-	}
-	// A human's token carries no epoch and is served, so an entry that commits after routing
-	// shows which epoch its answer carries: the one the read held, as its header does.
 	var held string
-	f.api = f.build(options{beforeRead: func() {
-		if held == "" {
-			held = newEpoch(t, f.db)
+	e.api = e.build(options{beforeRead: func() { held = newEpoch(t, e.db) }})
+	for _, tok := range []string{e.robot, e.human("h-viewer")} {
+		held = ""
+		if b, body := e.identity(tok); held == "" || b.Epoch != held {
+			t.Fatalf("an entry after routing: %s; want epoch %s", body, held)
 		}
-	}})
-	if b, body := f.identity(f.human("h-viewer")); held == "" || held == entered || b.Epoch != held {
-		t.Fatalf("human, an entry after routing: %s; want epoch %s, not %s", body, held, entered)
 	}
 }
 
@@ -272,7 +246,7 @@ func TestIdentityExpiresAtInUTC(t *testing.T) {
 	exp := time.Date(2030, 1, 2, 5, 4, 5, 0, time.FixedZone("plus2", 2*60*60))
 	for _, p := range []auth.Principal{
 		{Kind: auth.Human, Issuer: e.iss.URL, Subject: "h-viewer", Roles: []auth.Role{auth.Viewer}, Expiry: exp},
-		{Kind: auth.Service, ID: e.robotID, Epoch: epoch(t, e.db), Roles: []auth.Role{auth.Author, auth.Publisher}, Expiry: exp},
+		{Kind: auth.Service, ID: e.robotID, Roles: []auth.Role{auth.Author, auth.Publisher}, Expiry: exp},
 	} {
 		a := newAPI(e.db, stubAuthn{p: p}, e.cfg, deps{}, options{logf: e.logf})
 		rec := e.do(a, call{method: "GET", path: prefix + "/identity", token: "x"})

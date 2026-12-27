@@ -70,6 +70,18 @@ func newEpoch(t *testing.T, db *sql.DB) {
 	mustExec(t, db, "UPDATE installation_state SET epoch = $1", e)
 }
 
+// lapse leaves the database as migration 0002 leaves one that an earlier version entered recovery
+// in: a new current epoch, and the one before it lapsed, whose grants and tokens stay ended.
+func lapse(t *testing.T, db *sql.DB) {
+	t.Helper()
+	var before string
+	if err := db.QueryRow(`SELECT epoch FROM installation_state`).Scan(&before); err != nil {
+		t.Fatal(err)
+	}
+	newEpoch(t, db)
+	mustExec(t, db, `INSERT INTO lapsed_epoch (epoch) VALUES ($1)`, before)
+}
+
 func sqlState(err error) string {
 	var pe *pgconn.PgError
 	if errors.As(err, &pe) {

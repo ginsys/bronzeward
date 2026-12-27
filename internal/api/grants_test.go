@@ -103,10 +103,10 @@ func TestStoredGrantRoles(t *testing.T) {
 	wantProblem(t, e.do(denied, call{method: "GET", path: prefix + "/identity", token: e.human("h-author")}),
 		http.StatusForbidden, "identity-revoked")
 
-	// A grant of an earlier epoch gives nothing.
+	// A grant of a lapsed epoch gives nothing.
 	roles("before the entry", e.human("h-author"), anyRole)
-	newEpoch(t, e.db)
-	roles("a grant of an earlier epoch", e.human("h-author"), authorRoles)
+	lapse(t, e.db)
+	roles("a grant of a lapsed epoch", e.human("h-author"), authorRoles)
 }
 
 // A stored role admits a route as a mapped one does, and the act records the lowest role that
@@ -282,10 +282,10 @@ func TestStoredGrantReadAgain(t *testing.T) {
 	}
 }
 
-// §10.6 "Recovery mode and restore": a grant gives its role only in the epoch it was written in. An
-// entry that commits after the request read the grants and before it reads the epoch under the
-// installation state's lock leaves the request without them. The token maps to no role, so h-viewer's
-// role is the stored one alone.
+// §10.6 "Recovery mode and restore": an entry ends no stored grant. A request that an entry commits
+// under, after it read the grants and before it reads the epoch under the installation state's lock,
+// keeps them and answers in the new epoch. The token maps to no role, so h-viewer's role is the
+// stored one alone.
 func TestStoredGrantEntryInRequest(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, options{})
@@ -317,23 +317,23 @@ func TestStoredGrantEntryInRequest(t *testing.T) {
 	}
 	for _, path := range []string{prefix + "/clusters", prefix + "/acts"} {
 		rec, _ := entering(auth.Viewer, call{method: "GET", path: path, token: token})
-		wantProblem(t, rec, http.StatusForbidden, "forbidden")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s across the entry: %d %s", path, rec.Code, rec.Body)
+		}
 	}
 	rec, ep := entering(auth.Viewer, call{method: "GET", path: prefix + "/identity", token: token})
-	if b := decode[identityBody](t, rec, http.StatusOK); len(b.Roles) != 0 || b.Epoch != ep {
+	if b := decode[identityBody](t, rec, http.StatusOK); !slices.Equal(b.Roles, viewerRoles) || b.Epoch != ep {
 		t.Fatalf("identity after the entry: %s", rec.Body)
 	}
-	// A mutation that names no expected epoch is not refused for the epoch, so its role must be.
 	rec, _ = entering(auth.Author, call{method: "POST", path: prefix + "/drafts", token: token, key: key,
 		body: `{"cluster":"` + cl + `","title":"after the entry"}`})
-	wantProblem(t, rec, http.StatusForbidden, "forbidden")
-	if n := count(t, e.db, `SELECT count(*) FROM act WHERE action = 'draft.create'`); n != 0 {
-		t.Fatalf("%d drafts", n)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("a draft across the entry: %d %s", rec.Code, rec.Body)
 	}
 }
 
-// §10.6 "Recovery mode and restore": before entry, a stored admin of the current epoch can make the
-// entry, and the entry moves the grant to an earlier epoch, so it gives nothing after it.
+// §10.6 "Recovery mode and restore": a stored admin can make the entry, and the grant gives its
+// role after it, the exit included.
 func TestStoredAdminEntersRecovery(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, options{})
@@ -351,9 +351,12 @@ func TestStoredAdminEntersRecovery(t *testing.T) {
 		t.Fatalf("with a stored admin: %d, %d entries", code, entered.Load())
 	}
 	identity := e.do(rec, call{method: "GET", path: prefix + "/identity", token: token})
-	if b := decode[identityBody](t, identity, http.StatusOK); !slices.Equal(b.Roles, viewerRoles) {
+	everyRole := append(slices.Clone(publisherRoles), auth.Warden, auth.Admin)
+	if b := decode[identityBody](t, identity, http.StatusOK); !slices.Equal(b.Roles, everyRole) {
 		t.Fatalf("after the entry: roles %v", b.Roles)
 	}
-	wantProblem(t, e.do(rec, call{method: "POST", path: prefix + "/recovery/exits", token: token, key: key,
-		body: `{"reason":"done"}`}), http.StatusForbidden, "forbidden")
+	exit := e.do(rec, call{method: "POST", path: prefix + "/recovery/exits", token: token, key: key, body: `{"reason":"done"}`})
+	if exit.Code == http.StatusForbidden {
+		t.Fatalf("the exit after the entry: %s", exit.Body)
+	}
 }

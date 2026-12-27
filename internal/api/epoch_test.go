@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/ginsys/bronzeward/internal/auth"
 	"github.com/ginsys/bronzeward/internal/dbtest"
 	"github.com/ginsys/bronzeward/internal/id"
 	"github.com/ginsys/bronzeward/internal/staging"
@@ -44,40 +43,6 @@ func TestReplayWaitsForEpochChange(t *testing.T) {
 	wantProblem(t, rec, http.StatusConflict, "conflict")
 	if rec.Header().Get("Bronzeward-Epoch") != ep {
 		t.Fatalf("epoch header %q; want the epoch the decision was made in, %s", rec.Header().Get("Bronzeward-Epoch"), ep)
-	}
-}
-
-// §10.2: a token from an earlier epoch is refused. A request whose token was verified in the
-// epoch before an entry that committed before routing is 401, not served in the new epoch.
-func TestServiceTokenEpochRecheckedAtRouting(t *testing.T) {
-	e := newEnv(t, options{})
-	old := epoch(t, e.db)
-	newEpoch(t, e.db)
-	a := newAPI(e.db, stubAuthn{p: auth.Principal{Kind: auth.Service, ID: e.robotID, Epoch: old,
-		Roles: []auth.Role{auth.Author, auth.Publisher}}}, e.cfg, deps{}, options{logf: e.logf})
-	rec := e.do(a, call{method: "GET", path: prefix + "/acts", token: "x"})
-	wantProblem(t, rec, http.StatusUnauthorized, "unauthenticated")
-	if rec.Header().Get("Bronzeward-Epoch") != "" {
-		t.Fatal("an earlier epoch's token was told the epoch")
-	}
-	// Control: the same principal in the current epoch is served.
-	a = newAPI(e.db, stubAuthn{p: auth.Principal{Kind: auth.Service, ID: e.robotID, Epoch: epoch(t, e.db),
-		Roles: []auth.Role{auth.Author, auth.Publisher}}}, e.cfg, deps{}, options{logf: e.logf})
-	if rec := e.do(a, call{method: "GET", path: prefix + "/acts", token: "x"}); rec.Code != http.StatusOK {
-		t.Fatalf("current epoch: %d %s", rec.Code, rec.Body)
-	}
-}
-
-// ... and an entry that commits after routing, before the transaction, refuses the mutation
-// under the transaction's lock of the installation state: nothing commits.
-func TestServiceTokenEpochRecheckedInTransaction(t *testing.T) {
-	rt := testRoute(nil)
-	var e *env
-	rt.prepare = func(context.Context, *API, *request) error { newEpoch(t, e.db); return nil }
-	e = newEnv(t, options{extra: []*route{rt}})
-	wantProblem(t, e.do(e.api, post(e.robot, key, `{}`)), http.StatusUnauthorized, "unauthenticated")
-	if acts, records := rows(t, e); acts != 0 || records != 0 {
-		t.Fatalf("acts %d, records %d", acts, records)
 	}
 }
 

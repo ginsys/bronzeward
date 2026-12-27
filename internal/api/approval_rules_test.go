@@ -286,8 +286,8 @@ func TestApprovalRuleRevocationAndStates(t *testing.T) {
 	wantProblem(t, r.do(r.api, call{method: "POST", path: prefix + "/approval-rules/" + active.ID + "/revocations",
 		token: r.human("h-approver"), key: r.key(), body: `{"reason":" "}`}), http.StatusBadRequest, "invalid-request")
 
-	// An earlier epoch comes before expiry, and the rule is still revocable.
-	newEpoch(t, r.db)
+	// A lapsed epoch comes before expiry, and the rule is still revocable.
+	lapse(t, r.db)
 	for _, rule := range []string{expired.ID, active.ID} {
 		if s := r.state(rule); s != "earlier-epoch" {
 			t.Fatalf("a rule of an earlier epoch reads %s", s)
@@ -457,7 +457,7 @@ func TestApprovalRuleLostRoleLeavesInactive(t *testing.T) {
 	time.Sleep(1100 * time.Millisecond)
 	r.read(lost, r.human("h-approver"), expired.ID)
 	old := r.rule("h-approver", nil)
-	newEpoch(t, r.db)
+	lapse(t, r.db)
 	r.read(lost, r.human("h-approver"), old.ID)
 	if n := count(t, r.db, `SELECT count(*) FROM approval_rule_end`); n != 0 || taken.Load() != 0 {
 		t.Fatalf("%d ends, %d locking transactions", n, taken.Load())

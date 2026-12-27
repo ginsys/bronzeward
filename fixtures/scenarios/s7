@@ -19,7 +19,7 @@
 # publication. A revert of the landing, approved in the new epoch, runs as S4; step 10 marks and
 # releases the control plane; step 11 exits recovery mode. The run leaves recovery
 # mode off and B running; the reissued automation token is kept nowhere, so .state/automation-token
-# holds the seed token the restore made unusable. The served timelines and GET /recovery are kept.
+# holds the seed token that the reissue revoked. The served timelines and GET /recovery are kept.
 # The closing run (ER §9.3 item 3) runs the same steps from a fresh up, outside the integrated run,
 # with C as the missed stale instance: step 1 pauses C, stalled before its attempt, instead of
 # stopping it, and step 4 releases and unpauses it. C's executor and publish worker end at their
@@ -833,7 +833,7 @@ s7() {
   redact_automation_token "$robot"
   robot_id=$(sed -n 's/^identity \(idn_[a-z2-7]*\):.*/\1/p' "$STATE/automation-identity")
   [ -n "$robot_id" ] || die "s7: no automation identity in $STATE"
-  check "$ref" 'the seed automation token, issued before the restore: 401' answers 401 unauthenticated GET /api/v1/acts "$robot"
+  check "$ref" 'the seed automation token, as the backup had it: 200' answers 200 - GET /api/v1/acts "$robot"
   must "$ref" 'the automation token reissued with the server-side tool under h-recovery' reissue
   check "$ref" 'the reissued token: 200' answers 200 - GET /api/v1/acts "$robot_new"
   check "$ref" 'the seed token after the reissue: 401' answers 401 unauthenticated GET /api/v1/acts "$robot"

@@ -407,6 +407,16 @@ func newEpoch(t *testing.T, db *sql.DB) string {
 	return ep
 }
 
+// lapse is newEpoch over a database an earlier version entered recovery in, as migration 0002 leaves
+// it: the epoch before is lapsed, and its grants, tokens and rules stay ended.
+func lapse(t *testing.T, db *sql.DB) string {
+	t.Helper()
+	before := epoch(t, db)
+	ep := newEpoch(t, db)
+	mustExec(t, db, "INSERT INTO lapsed_epoch (epoch) VALUES ($1)", before)
+	return ep
+}
+
 func epoch(t *testing.T, db *sql.DB) string {
 	t.Helper()
 	var ep string

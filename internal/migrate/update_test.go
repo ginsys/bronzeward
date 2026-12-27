@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
+	"fmt"
 	"net"
 	"net/url"
 	"slices"
@@ -101,7 +102,7 @@ func TestProgramNamesItsSessions(t *testing.T) {
 	if err := pool(t, u.String(), r0).QueryRow("SHOW application_name").Scan(&name); err != nil {
 		t.Fatal(err)
 	}
-	if want := "bronzeward/1"; name != want {
+	if want := fmt.Sprintf("bronzeward/%d", len(r0.Migrations)); name != want {
 		t.Fatalf("application_name %q, want %q", name, want)
 	}
 }
