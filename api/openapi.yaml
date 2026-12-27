@@ -5877,8 +5877,8 @@ components:
           type: array
           items: {$ref: '#/components/schemas/RecoveryScope'}
         automatic:
+          $ref: '#/components/schemas/RecoveryAutomatic'
           description: 'The server''s part in the exit (execution and recovery §7.7), from API revision 53. Absent outside recovery mode.'
-          allOf: [{$ref: '#/components/schemas/RecoveryAutomatic'}]
       additionalProperties: false
     RecoveryAutomatic:
       type: object
@@ -5924,8 +5924,8 @@ components:
         machine: {type: string}
         state: {type: string}
         automatic:
+          $ref: '#/components/schemas/RecoveryAutomatic'
           description: 'The server''s part in this scope (execution and recovery §7.7), from API revision 53. Absent once it is released and outside recovery mode.'
-          allOf: [{$ref: '#/components/schemas/RecoveryAutomatic'}]
       additionalProperties: false
     Reference:
       description: 'A declared reference. `talos-ca-key` is the typed reference to the cluster''s CA key that an import stores at machine.ca.key: it has no version.'
