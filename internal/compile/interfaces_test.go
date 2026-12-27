@@ -43,6 +43,7 @@ func TestCompileRefusesTwoFormsOfAnInterface(t *testing.T) {
 		{"a VLAN ID written in hexadecimal", "{interface: eth0, vlans: [{vlanId: 0x0a, dhcp: true}]}", linkDocument("DHCPv4Config", "eth0.10", ""), eth0 + "/vlans/10/dhcp"},
 
 		{"a VLAN without an ID, which is VLAN 0", "{interface: eth0, vlans: [{mtu: 1400}]}", linkDocument("LinkConfig", "eth0.0", "mtu: 1300\n"), eth0 + "/vlans/0/mtu"},
+		{"an empty VLAN entry, which is VLAN 0 too", "{interface: eth0, vlans: [{}]}", linkDocument("DummyLinkConfig", "eth0.0", ""), eth0 + "/vlans/0"},
 		{"a packet size that Talos cuts to 1400", "{interface: eth0, mtu: 4294968696}", linkDocument("LinkConfig", "eth0", "mtu: 1300\n"), eth0 + "/mtu"},
 		{"a packet size of zero", "{interface: eth0, mtu: 0x0}", linkDocument("LinkConfig", "eth0", "mtu: 1300\n"), ""},
 		{"DHCP beside a packet size", "{interface: eth0, dhcp: true}", linkDocument("LinkConfig", "eth0", "mtu: 1300\n"), ""},
