@@ -1253,6 +1253,27 @@ func (e ProposalNotOfferedWhy) Valid() bool {
 	}
 }
 
+// Defines values for RecoveryAutomaticStatus.
+const (
+	RecoveryAutomaticStatusByHand  RecoveryAutomaticStatus = "by-hand"
+	RecoveryAutomaticStatusUnknown RecoveryAutomaticStatus = "unknown"
+	RecoveryAutomaticStatusWaiting RecoveryAutomaticStatus = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the RecoveryAutomaticStatus enum.
+func (e RecoveryAutomaticStatus) Valid() bool {
+	switch e {
+	case RecoveryAutomaticStatusByHand:
+		return true
+	case RecoveryAutomaticStatusUnknown:
+		return true
+	case RecoveryAutomaticStatusWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReferenceEncoding.
 const (
 	ReferenceEncodingBase64 ReferenceEncoding = "base64"
@@ -3843,13 +3864,29 @@ type ReasonInput struct {
 	Reason string `json:"reason"`
 }
 
+// RecoveryAutomatic defines model for RecoveryAutomatic.
+type RecoveryAutomatic struct {
+	Reason string `json:"reason"`
+
+	// Status waiting: the server goes on by itself. by-hand: only a person goes on. unknown: the records do not say, and the reason says where to look.
+	Status RecoveryAutomaticStatus `json:"status"`
+
+	// Until The earliest time the server can go on, where it waits for a time.
+	Until *time.Time `json:"until,omitempty"`
+}
+
+// RecoveryAutomaticStatus waiting: the server goes on by itself. by-hand: only a person goes on. unknown: the records do not say, and the reason says where to look.
+type RecoveryAutomaticStatus string
+
 // RecoveryBody defines model for RecoveryBody.
 type RecoveryBody struct {
-	Entry        *RecoveryEntryRef `json:"entry"`
-	Epoch        string            `json:"epoch"`
-	Exit         *RecoveryExitRef  `json:"exit"`
-	RecoveryMode bool              `json:"recoveryMode"`
-	Scopes       []RecoveryScope   `json:"scopes"`
+	// Automatic The server's part in the exit (execution and recovery §7.7), from API revision 53. Absent outside recovery mode.
+	Automatic    *RecoveryAutomatic `json:"automatic,omitempty"`
+	Entry        *RecoveryEntryRef  `json:"entry"`
+	Epoch        string             `json:"epoch"`
+	Exit         *RecoveryExitRef   `json:"exit"`
+	RecoveryMode bool               `json:"recoveryMode"`
+	Scopes       []RecoveryScope    `json:"scopes"`
 }
 
 // RecoveryEntryRef defines model for RecoveryEntryRef.
@@ -3863,15 +3900,20 @@ type RecoveryEntryRef struct {
 
 // RecoveryExitRef defines model for RecoveryExitRef.
 type RecoveryExitRef struct {
-	Act      string    `json:"act"`
-	At       time.Time `json:"at"`
-	ExitedBy string    `json:"exitedBy"`
+	Act string    `json:"act"`
+	At  time.Time `json:"at"`
+
+	// Automatic True where the server ended recovery mode itself, on that person's entry. From API revision 53.
+	Automatic *bool  `json:"automatic,omitempty"`
+	ExitedBy  string `json:"exitedBy"`
 }
 
 // RecoveryScope defines model for RecoveryScope.
 type RecoveryScope struct {
-	Machine string `json:"machine"`
-	State   string `json:"state"`
+	// Automatic The server's part in this scope (execution and recovery §7.7), from API revision 53. Absent once it is released and outside recovery mode.
+	Automatic *RecoveryAutomatic `json:"automatic,omitempty"`
+	Machine   string             `json:"machine"`
+	State     string             `json:"state"`
 }
 
 // Reference A declared reference. `talos-ca-key` is the typed reference to the cluster's CA key that an import stores at machine.ca.key: it has no version.

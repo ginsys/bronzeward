@@ -112,10 +112,8 @@ func (a *API) settled(ctx context.Context, tx *sql.Tx, machine string, deadline,
 	given map[string]any) (map[string]any, string, error) {
 	var firstRead sql.NullTime
 	var firstReadID sql.NullString
-	if err := tx.QueryRowContext(ctx, `SELECT o.at, o.id FROM observation o
-		JOIN machine_event se ON se.machine = o.machine AND se.revision = o.basis WHERE o.machine = $1 AND se.at > $2
-		AND (o.unread->'identity' IS NULL OR o.unread->'runningVersion' IS NULL OR o.unread->'configuration' IS NULL)
-		ORDER BY o.basis LIMIT 1`, machine, deadline).Scan(&firstRead, &firstReadID); err != nil && !errors.Is(err, sql.ErrNoRows) {
+	if err := tx.QueryRowContext(ctx, `SELECT o.at, o.id `+firstReadAfter, machine,
+		deadline).Scan(&firstRead, &firstReadID); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, "", err
 	}
 	if firstReadID.Valid && start != firstReadID.String {

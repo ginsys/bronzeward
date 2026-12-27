@@ -1836,9 +1836,13 @@ theirs. The entry ends the stored role grants (persistence and API), so that
 person's roles are not read again; once their identity is revoked or listed in
 `deniedSubjects`, the server records no further step and, from the next time it
 reads that authority, starts no further `restoration` observation (one already
-past that read, or under way, is still recorded), and what it released stays
+past that read, or under way, may still be recorded), and what it released stays
 released. A new entry starts over under the new entry's act. Every
 scope the server does not release is a person's, by the steps of §7.3.
+
+`GET /recovery` says where this stands for each scope not yet released and for the
+exit: the server goes on, leaves it to a person, or the records do not say. That
+read is worked out from the same records and decides nothing.
 
 ## 8. Invariants and worked interleavings
 

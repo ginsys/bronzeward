@@ -199,8 +199,8 @@ func getRecovery(a *API, w http.ResponseWriter, q *request) {
 			}
 		}
 		var x recoveryExitRef
-		switch err := tx.QueryRowContext(ctx, `SELECT exited_by, act, at FROM recovery_exit WHERE epoch = $1`, q.epoch).
-			Scan(&x.ExitedBy, &x.Act, &x.At); {
+		switch err := tx.QueryRowContext(ctx, `SELECT exited_by, act, at, coalesce(facts->'automatic' = 'true'::jsonb, false)
+			FROM recovery_exit WHERE epoch = $1`, q.epoch).Scan(&x.ExitedBy, &x.Act, &x.At, &x.Automatic); {
 		case err == nil:
 			b.Exit = &x
 		case !errors.Is(err, sql.ErrNoRows):
@@ -212,6 +212,9 @@ func getRecovery(a *API, w http.ResponseWriter, q *request) {
 			b.Scopes = append(b.Scopes, s)
 			return err
 		})
+		if err == nil && b.RecoveryMode && b.Entry != nil {
+			err = a.viewRecovery(ctx, tx, &b)
+		}
 		return "", b, err
 	})
 }
