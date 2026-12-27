@@ -414,8 +414,22 @@ released_by_server() {
         AND entry->>'automatic' IS DISTINCT FROM 'true')
       FROM machine_event WHERE machine = '$1' AND epoch = '$epoch' AND kind = 'scope-state'")" '1 1 0'
 }
+# server_waited <machine>: the accounting of the scope rests on reads that waited, as scope_reads
+# waits: its start was recorded after the stop plus the maximum transport deadline, and its end is a
+# recovery read recorded a settle floor after both.
+server_waited() {
+  local d="r.stopped_at + interval '5 minutes'"
+  same "$(sql "SELECT count(*) FROM scope_accounting a JOIN recovery_epoch r ON r.epoch = a.epoch
+    JOIN observation st ON st.id = a.start_observation
+    JOIN machine_event sse ON sse.machine = st.machine AND sse.revision = st.basis
+    JOIN observation en ON en.id = a.end_observation
+    JOIN observation_start es ON es.machine = en.machine AND es.revision = en.basis
+    JOIN machine_event ese ON ese.machine = en.machine AND ese.revision = en.basis
+    WHERE a.machine = '$1' AND a.epoch = '$epoch' AND sse.at > $d AND es.purpose = 'recovery'
+      AND ese.at >= greatest($d, st.at) + interval '30 seconds'")" 1
+}
 # progress_shown: what a person sees while the worker alone stays closed: the server leaves it to
-# them; on the command line and on the web page it says by hand.
+# them; on the command line and on the web page it says by hand, on the worker's row alone.
 progress_shown() {
   fresh h-viewer
   answers 200 - GET /api/v1/recovery "$tok" || return 1
@@ -426,7 +440,10 @@ progress_shown() {
     ctl progress h-recovery recovery status &&
       cli_kept progress "^$machine_w +pre-restore-unaccounted +by hand: " && cli_kept progress "^$machine_cp +released +none"
   elif [ "$s7_mode" = web ]; then
-    web_act progress scopes && web_done progress 'ACT scopes: scopes: .*By hand: '
+    web_act progress scopes &&
+      web_done progress "ACT scopes: row scope-$machine_w: [^ ]+ pre-restore-unaccounted By hand: " &&
+      web_kept progress "ACT scopes: row scope-$machine_cp: [^ ]+ released " &&
+      ! web_kept progress "ACT scopes: row scope-$machine_cp: .*By hand: "
   fi
 }
 # exited_by_server: recovery mode ended by the server, on h-recovery's entry: one exit of this epoch,
@@ -435,7 +452,8 @@ exited_by_server() {
   local who
   who=$(who_id h-recovery) && [ -n "$who" ] || return 1
   same "$(sql "SELECT recovery_mode FROM installation_state")" f &&
-    same "$(sql "SELECT count(*) || ' ' || count(*) FILTER (WHERE facts->'automatic' = 'true'::jsonb AND exited_by = '$who')
+    same "$(sql "SELECT count(*) || ' ' || count(*) FILTER (WHERE facts->'automatic' = 'true'::jsonb AND exited_by = '$who'
+        AND act = (SELECT id FROM act WHERE action = 'recovery.enter' AND epoch = '$epoch'))
       FROM recovery_exit WHERE epoch = '$epoch'")" '1 1' &&
     same "$(sql "SELECT count(*) FROM machine WHERE scope_state <> 'normal'")" 0
 }
@@ -873,6 +891,7 @@ s7() {
   ref='S7 step 7'
   must "$ref" "the control plane released by the server itself, its accounting and release each automatic" \
     within 600 released_by_server "$machine_cp"
+  check "$ref" "its accounting after the stop plus the maximum transport deadline, and a settle floor" server_waited "$machine_cp"
   check "$ref" 'the worker alone stays closed, and the progress says it is by hand' progress_shown
   must "$ref" "the worker's settle reads: a first read after the stop plus the maximum transport deadline, a recovery read a settle floor after it" \
     within 600 scope_reads "$machine_w"

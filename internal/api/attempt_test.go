@@ -148,7 +148,10 @@ func TestAttemptAccepts(t *testing.T) {
 		{"recovery mode released, the other machine closed", func(t *testing.T, ae *attemptEnv) {
 			mustExec(t, ae.db, `UPDATE installation_state SET recovery_mode = true`)
 			mustExec(t, ae.db, `UPDATE machine SET scope_state = 'released' WHERE id = $1`, ae.machine)
-			mustExec(t, ae.db, `UPDATE machine SET scope_state = 'pre-restore-unaccounted' WHERE id = $1`, ae.machine2)
+			mustExec(t, ae.db, `UPDATE machine SET scope_state = 'pre-restore-unaccounted' WHERE id = $1`, ae.target.machine2)
+			if count(t, ae.db, `SELECT count(*) FROM machine WHERE id = $1 AND scope_state = 'pre-restore-unaccounted'`, ae.target.machine2) != 1 {
+				t.Fatal("no second machine is closed")
+			}
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
