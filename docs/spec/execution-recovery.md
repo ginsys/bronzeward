@@ -1795,21 +1795,26 @@ locks, in one transaction that does nothing once recovery mode has ended or the
 epoch has moved.
 
 1. **Account.** The step 1 decision, for a scope with no restored non-terminal
-   `apply-config` operation and no unaccounted attempt, whose latest recovery
-   observation shows the identity the machine record binds and whose settle rule
-   (§5.2) passes with no explanation. The start observation is the first
-   successful read after the transport deadline, the end the latest recovery
-   observation. A resource version that moved between them needs an explanation,
-   which only a person can give.
+   `apply-config` operation and no unaccounted attempt, that no observation of
+   this epoch found under another identity than the machine record binds, and
+   whose settle rule (§5.2) passes with no explanation. The start observation is
+   the first successful read after the transport deadline, the end the latest
+   recovery observation of this epoch. A resource version that moved after the
+   start, even one that came back, needs an explanation, which only a person can
+   give.
 2. **Mark and release.** Of a scope the server accounted, the step 6 mark from a
    `restoration` observation and dependency check the server takes itself, and the
    step 7 release in the same transaction, only where the mark is `ready` with
    nothing missing, the restored state has an `Applied`, that observation read the
-   configuration and its digest is `Applied`'s, and no drift record is open.
+   configuration and its digest is `Applied`'s, no later observation read another
+   digest, and no drift record is open or was closed since the entry. Where a
+   mark of the scope was recorded after that observation began, the server writes
+   nothing and checks again.
 
-A scope that fails a check holds up no other. One whose node shows another
-identity, has drifted or has no `Applied` is left after that one mark, for a
-person. A dependency that is missing or cannot be checked, such as an OpenBao
+A scope that fails a check, or that takes longer than the bound of one scope,
+holds up no other. One whose node showed another identity or has drifted since
+the entry, or that has no `Applied`, is left to a person, after at most one
+mark. A dependency that is missing or cannot be checked, such as an OpenBao
 that is sealed or not reachable, is never final: the server takes the
 observation and the check again, at most once per settle floor, without end,
 and records a mark only when what it found changed.
@@ -1819,8 +1824,8 @@ person who entered recovery mode, the role `admin` and the entry's act, and each
 scope state entry carries `automatic: true`, which no request can set: no person
 looked at that machine. The entry ends the stored role grants (persistence and
 API), so that person's roles are not read again; once their identity is revoked
-or listed in `deniedSubjects`, the server records nothing further, and what it
-released stays released. A new entry starts over under the new entry's act. Every
+or listed in `deniedSubjects`, the server records no further step and takes no
+`restoration` observation, and what it released stays released. A new entry starts over under the new entry's act. Every
 scope the server does not release is a person's, by the steps of §7.3.
 
 ## 8. Invariants and worked interleavings
