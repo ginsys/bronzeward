@@ -95,28 +95,35 @@ func releaseScope(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, 
 	for k, v := range q.input.(*scopeReleaseRequest).Facts {
 		facts[k] = v
 	}
-	doc, err := json.Marshal(facts)
-	if err != nil {
-		return result{}, err
-	}
 	b := &scopeReleaseBody{Machine: m, From: state, State: "released", Mark: mark.Int64, ReleasedBy: q.principal.ID,
 		Role: string(q.role), Act: q.actID, Epoch: q.epoch}
-	write := func(ctx context.Context, tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `UPDATE machine SET scope_state = 'released' WHERE id = $1`, m); err != nil {
-			return err
-		}
-		rev, when, err := a.appendEntry(ctx, tx, operationLock{machine: m, current: q.epoch}, "scope-state", map[string]any{
-			"from": state, "to": b.State, "cause": "release", "releasedBy": b.ReleasedBy, "role": b.Role, "act": b.Act,
-			"mark": b.Mark, "facts": facts})
-		if err != nil {
-			return err
-		}
-		b.Revision, b.At = rev, when
-		_, err = tx.ExecContext(ctx, `INSERT INTO scope_release (machine, epoch, released_by, role, act, mark_revision, facts, at,
-			revision) VALUES ($1, $2, $3, 'admin', $4, $5, $6::jsonb, $7, $8)`, m, q.epoch, b.ReleasedBy, b.Act, b.Mark,
-			string(doc), when, rev)
-		return err
-	}
+	write := func(ctx context.Context, tx *sql.Tx) error { return a.writeRelease(ctx, tx, b, facts, false) }
 	return result{status: http.StatusCreated, location: prefix + "/machines/" + m, body: b, subjects: []string{m},
 		atActOrder: write}, nil
+}
+
+// writeRelease records the release b under the act-order lock: the scope's state, its scope state
+// entry, automatic for one the server made (§7.7), and the release record.
+func (a *API) writeRelease(ctx context.Context, tx *sql.Tx, b *scopeReleaseBody, facts map[string]any, automatic bool) error {
+	doc, err := json.Marshal(facts)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE machine SET scope_state = 'released' WHERE id = $1`, b.Machine); err != nil {
+		return err
+	}
+	entry := map[string]any{"from": b.From, "to": b.State, "cause": "release", "releasedBy": b.ReleasedBy, "role": b.Role,
+		"act": b.Act, "mark": b.Mark, "facts": facts}
+	if automatic {
+		entry["automatic"] = true
+	}
+	rev, when, err := a.appendEntry(ctx, tx, operationLock{machine: b.Machine, current: b.Epoch}, "scope-state", entry)
+	if err != nil {
+		return err
+	}
+	b.Revision, b.At = rev, when
+	_, err = tx.ExecContext(ctx, `INSERT INTO scope_release (machine, epoch, released_by, role, act, mark_revision, facts, at,
+		revision) VALUES ($1, $2, $3, 'admin', $4, $5, $6::jsonb, $7, $8)`, b.Machine, b.Epoch, b.ReleasedBy, b.Act, b.Mark,
+		string(doc), when, rev)
+	return err
 }

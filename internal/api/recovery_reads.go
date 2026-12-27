@@ -70,10 +70,22 @@ func (a *API) recoveryReadPass(ctx context.Context) bool {
 			a.o.logf("recovery observation %s of machine %s: the scope is pre-restore unaccounted", o.ID, m)
 		}
 	}
-	if more && a.d.recoveryStart {
+	if !more {
+		return false
+	}
+	switch err := a.autoRecover(ctx); {
+	case ctx.Err() != nil:
+		return false
+	case errors.Is(err, errNotController):
+		a.o.logf("recovery reads: the epoch is superseded")
+		return false
+	case err != nil:
+		a.o.logf("recovery release: the scopes: %v", err)
+	}
+	if a.d.recoveryStart {
 		a.reclassifyRestored(ctx)
 	}
-	return more
+	return true
 }
 
 // reclassifyRestored is §7.3 step 5 in a recovery start, which runs no executor (ruling R8b-1): each

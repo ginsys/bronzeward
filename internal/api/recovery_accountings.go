@@ -79,6 +79,8 @@ type scopeAccountingBody struct {
 	Act       string           `json:"act"`
 	Epoch     string           `json:"epoch"`
 	At        time.Time        `json:"at"`
+	// automatic marks the server's own decision (§7.7); no request sets it.
+	automatic bool
 }
 
 // accountScopes is step 1's decision. Condition 1 of §5.2 is the stop of every pre-restoration
@@ -225,6 +227,9 @@ func (a *API) accountScope(ctx context.Context, tx *sql.Tx, epoch string, s scop
 	}
 	entry := map[string]any{"from": state, "to": r.State, "cause": "post-restore-accounting", "decidedBy": b.DecidedBy,
 		"role": b.Role, "act": b.Act, "start": s.Start, "end": s.End, "facts": facts, "attempts": r.Attempts}
+	if b.automatic {
+		entry["automatic"] = true
+	}
 	if !holds {
 		entry["pending"] = "a restoration observation and the dependency check after step 1"
 	}

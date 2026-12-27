@@ -3,9 +3,10 @@
 **You want** to bring an installation back into use after the database, the provider store (OpenBao)
 or the credential store was restored from a backup. A restore takes the installation back to the
 backup's moment. Operations that were in flight look in flight again, and a request sent before the
-restore may still land on a machine. Bronzeward therefore holds each machine in a **scope** until a
-person has accounted for it, checked it and released it. Words such as epoch, scope and operation
-are in [the word list](terms.md).
+restore may still land on a machine. Bronzeward therefore holds each machine in a **scope** until it
+is accounted for, checked and released. After you enter recovery, the server does that itself for
+each machine that passes every check, which takes several minutes; every other machine is yours, by
+steps 2 to 5 below. Words such as epoch, scope and operation are in [the word list](terms.md).
 
 **You need** the `admin` role, as a person signed in. An automation token is refused. Any
 role can read the state. The server side of a restore (stopping the instances, restoring the
@@ -72,6 +73,10 @@ import and publish jobs end; recovery mode lasts until `recovery exit`. Then it 
 ```text
 Enter recovery in <context>? [y/N]
 ```
+
+Before you answer, everybody removed since the backup stands in `auth.deniedSubjects`: the restore
+forgot those revocations, and released machines are usable minutes later. The entry also ends every
+stored role grant; write each one again.
 
 Only `y` or `yes` sends the entry. There is no `--yes`, and `--no-input` sends nothing. The flags
 are in the [reference](cli-reference.md#recovery-enter). A server that was not started for recovery

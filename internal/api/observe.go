@@ -260,14 +260,15 @@ func (a *API) startObservation(ctx context.Context, tx *sql.Tx, machine string, 
 			return "", head, err
 		}
 	}
-	if f.paced && f.purpose == "recovery" { // the loops found it due outside this lock: another controller may have read it since
+	// The loops found it due outside this lock: another controller may have read it since.
+	if f.paced && (f.purpose == "recovery" || f.purpose == "restoration") {
 		var recent bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT FROM observation_start s
 				JOIN machine_event e ON e.machine = s.machine AND e.revision = s.revision
 				LEFT JOIN observation o ON o.machine = s.machine AND o.basis = s.revision
-			WHERE s.machine = $1 AND s.purpose = 'recovery'
+			WHERE s.machine = $1 AND s.purpose = $3
 				AND coalesce(o.at, e.at) > clock_timestamp() - make_interval(secs => $2))`,
-			machine, a.d.exec.SettleFloor.Seconds()).Scan(&recent); err != nil {
+			machine, a.d.exec.SettleFloor.Seconds(), f.purpose).Scan(&recent); err != nil {
 			return "", head, err
 		}
 		if recent {

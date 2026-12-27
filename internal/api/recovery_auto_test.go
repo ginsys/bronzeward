@@ -243,9 +243,10 @@ func TestServerLeavesScopeToAPerson(t *testing.T) {
 				baseline_revision = NULL WHERE machine = $1`, ae.m2)
 		}},
 		{name: "refused artifact", state: "blocked", marks: 1, arrange: func(t *testing.T, ae *autoEnv) {
-			mustExec(t, ae.db, `ALTER TABLE release_machine DISABLE TRIGGER immutable_rows`)
+			// ALL: the release's dependency record names the key too, by a foreign key.
+			mustExec(t, ae.db, `ALTER TABLE release_machine DISABLE TRIGGER ALL`)
 			mustExec(t, ae.db, `UPDATE release_machine SET key_name = 'bw-other' WHERE release = $1 AND machine = $2`, ae.target.rel, ae.m2)
-			mustExec(t, ae.db, `ALTER TABLE release_machine ENABLE TRIGGER immutable_rows`)
+			mustExec(t, ae.db, `ALTER TABLE release_machine ENABLE TRIGGER ALL`)
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
