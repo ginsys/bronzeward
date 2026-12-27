@@ -1,5 +1,7 @@
 # Console pages: what each page shows, offers and says next
 
+> The pages that replace these, step by step, are described in [How Bronzeward will work](way-of-working.md).
+
 | | |
 | --- | --- |
 | Date | 1 December 2026 |

@@ -1,5 +1,7 @@
 # Console layout: page building blocks, starting with the draft page
 
+> The pages that replace these, step by step, are described in [How Bronzeward will work](way-of-working.md).
+
 | | |
 | --- | --- |
 | Date | 27 November 2026 |
