@@ -1,5 +1,7 @@
 package api
 
+import "strconv"
+
 // The cases of ginsys/bronzeward#1726 questions 1 and 4. Each expected result is written by hand
 // from the rules, before and apart from any mechanism:
 //
@@ -26,7 +28,9 @@ type placesCase struct {
 	texts      []placedText
 	want       map[string]string
 	refused    bool
-	control    bool // nothing a break does can change it
+	control    bool   // nothing a break does can change it
+	byLibrary  bool   // the refusal expected is composition's, not the rules'
+	gone       string // a document that must not be in the result at all
 }
 
 func lib(at, y string) placedText { return placedText{at: at, yaml: y} }
@@ -37,6 +41,13 @@ func label(k, v string) string     { return doc("KubeNodeConfig", "labels:\n  "+
 func link(body string) string      { return doc("LinkConfig", "name: lan0\n"+body) }
 func times(list string) string     { return doc("TimeSyncConfig", "ntp:\n  servers: "+list+"\n") }
 func subnets(list string) string   { return doc("KubeNetworkConfig", "podSubnets: "+list+"\n") }
+// webhook is a document that has a setting of its own called version.
+const webhookAccess = "clusters: [{name: c, cluster: {server: \"https://auth.example.test\"}}]\n" +
+	"users: [{name: u, user: {}}]\ncontexts: [{name: x, context: {cluster: c, user: u}}]\ncurrent-context: x\n"
+
+func webhook(version string) string {
+	return doc("KubeAuthenticationWebhookConfig", "version: "+version+"\nkubeconfig: "+strconv.Quote(webhookAccess)+"\n")
+}
 func password(v string) string {
 	return doc("RegistryAuthConfig", "name: mirror.example.test\nusername: u\npassword: "+v+"\n")
 }
@@ -96,7 +107,11 @@ var placesCases = []placesCase{
 	{name: "empty text over a map value", rule: "empty is a value",
 		texts: []placedText{own("m", label("rack", `""`)), lib("all", label("rack", "r1"))},
 		want:  map[string]string{rack: `""`}},
-	{name: "empty text over a text field", rule: "empty is a value; the encoder leaves it out",
+	{name: "a document's own setting called version", rule: "narrowest wins",
+		texts: []placedText{own("m", webhook("v1beta1")), lib("all", webhook("v1"))},
+		want: map[string]string{"KubeAuthenticationWebhookConfig|/version": `"v1beta1"`,
+			"KubeAuthenticationWebhookConfig|/kubeconfig": strconv.Quote(webhookAccess)}},
+	{name: "empty text over a text field", rule: "empty is a value",
 		texts: []placedText{own("m", doc("EventSinkConfig", "endpoint: \"\"\n")), lib("all", doc("EventSinkConfig", "endpoint: 192.0.2.9:4000\n"))},
 		want:  map[string]string{"EventSinkConfig|/endpoint": `""`}},
 	{name: "false over true", rule: "false is a value",
@@ -137,8 +152,8 @@ var placesCases = []placesCase{
 		texts: []placedText{lib("cp", service(file("/a", "x"))), lib("all", service(file("/b", "y")))}, refused: true},
 	// The library merges two equal keyed entries into one by itself, so a mechanism that leaves
 	// both in shows nothing here.
-	{name: "keyed list, same at two places", rule: "counts once", control: true,
-		texts: []placedText{own("m", service(file("/a", "x"))), lib("all", service(file("/a", "x")))},
+	{name: "keyed list, same at two places", rule: "counts once, in whatever order its keys are written", control: true,
+		texts: []placedText{own("m", service(file("/a", "x"))), lib("all", service("  - content: x\n    mountPath: /a\n"))},
 		want:  map[string]string{files: `[{"content":"x","mountPath":"/a"}]`}},
 	{name: "keyed list, own against library", rule: "own only",
 		texts: []placedText{own("m", service(file("/a", "x"))), lib("m", service(file("/b", "y")))},
@@ -156,9 +171,10 @@ var placesCases = []placesCase{
 	{name: "delete over a value", rule: "the narrower absent wins",
 		texts: []placedText{own("m", label("rack", "{$patch: delete}")), lib("all", label("rack", "r1"))},
 		want:  map[string]string{rack: "-"}},
-	{name: "delete of a setting the base holds", rule: "absent", control: true,
+	// A "/" inside a key is written ~1, so that it is not the path of two keys.
+	{name: "delete of a setting the base holds", rule: "absent",
 		texts: []placedText{own("m", label("node.kubernetes.io/exclude-from-external-load-balancers", "{$patch: delete}"))},
-		want:  map[string]string{"KubeNodeConfig|/labels/node.kubernetes.io/exclude-from-external-load-balancers": "-"}},
+		want:  map[string]string{"KubeNodeConfig|/labels/node.kubernetes.io~1exclude-from-external-load-balancers": "-"}},
 	{name: "value over a delete", rule: "the narrower value wins",
 		texts: []placedText{own("m", label("rack", "r2")), lib("all", label("rack", "{$patch: delete}"))},
 		want:  map[string]string{rack: `"r2"`}},

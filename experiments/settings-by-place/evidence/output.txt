@@ -1,26 +1,53 @@
+HOST 20 logical CPUs, x86_64, load 11.14 18.36 19.67
 CASE small | yes/no setting left out by the narrower text | FAIL: ContainerConfig/web|/security/machinedAccess is absent, expected true | broken by: -
 CASE small | address with fewer parts over one with more | FAIL: KubeExternalManifestConfig/extra|/url is "https://example.test/a.yaml?v=1", expected "https://example.test" | broken by: -
 CASE small | appended list at a place over the base's entry | FAIL: KubeAdmissionControlConfig/PodSecurity|/configuration/exemptions/namespaces is ["kube-system","apps"], expected ["apps"] | broken by: -
-SUM small: 30 of 33 cases, both contracts
+SUM small: 31 of 34 cases, both contracts
 CASE large | yes/no setting left out by the narrower text | FAIL: ContainerConfig/web|/security/machinedAccess is absent, expected true | broken by: -
 CASE large | appended list at a place over the base's entry | FAIL: KubeAdmissionControlConfig/PodSecurity|/configuration/exemptions/namespaces is ["kube-system","apps"], expected ["apps"] | broken by: -
-SUM large: 31 of 33 cases, both contracts
-SUM write out: 33 of 33 cases, both contracts
-STORED published split: all + control planes | small | same bytes
-STORED published split: all + control planes | large | same bytes
-STORED published split: all + control planes | write out | same bytes
-STORED published split: all + workers | small | same bytes
-STORED published split: all + workers | large | same bytes
-STORED published split: all + workers | write out | same bytes
-STORED split, then role changes a value of the cluster fragment | small | same bytes
-STORED split, then role changes a value of the cluster fragment | large | same bytes
-STORED split, then role changes a value of the cluster fragment | write out | same bytes
-STORED split, then a workload fragment over the role's | small | same bytes
-STORED split, then a workload fragment over the role's | large | same bytes
-STORED split, then a workload fragment over the role's | write out | same bytes
-STORED split, then an override fragment over the cluster's | small | same bytes
-STORED split, then an override fragment over the cluster's | large | same bytes
-STORED split, then an override fragment over the cluster's | write out | same bytes
+SUM large: 32 of 34 cases, both contracts
+SUM write out: 34 of 34 cases, both contracts
+PROPOSED cp1 | 2 groups, 54 settings moved, among them cluster:TimeSyncConfig|/ntp/servers cluster:ContainerConfig/web|/security/machinedAccess role:LinkConfig/lan0|/mtu | today against the import: same bytes true
+PROPOSED cp1 | small | same bytes
+PROPOSED cp1 | large | same bytes
+PROPOSED cp1 | write out | same bytes
+PROPOSED cp2 | 2 groups, 54 settings moved, among them cluster:TimeSyncConfig|/ntp/servers cluster:ContainerConfig/web|/security/machinedAccess role:LinkConfig/lan0|/mtu | today against the import: same bytes true
+PROPOSED cp2 | small | same bytes
+PROPOSED cp2 | large | same bytes
+PROPOSED cp2 | write out | same bytes
+PROPOSED w1 | 2 groups, 54 settings moved, among them cluster:TimeSyncConfig|/ntp/servers cluster:ContainerConfig/web|/security/machinedAccess role:LinkConfig/lan0|/mtu | today against the import: same bytes true
+PROPOSED w1 | small | same bytes
+PROPOSED w1 | large | same bytes
+PROPOSED w1 | write out | same bytes
+PROPOSED w2 | 2 groups, 54 settings moved, among them cluster:TimeSyncConfig|/ntp/servers cluster:ContainerConfig/web|/security/machinedAccess role:LinkConfig/lan0|/mtu | today against the import: same bytes true
+PROPOSED w2 | small | same bytes
+PROPOSED w2 | large | same bytes
+PROPOSED w2 | write out | same bytes
+STORED a split accepted over an attached fragment that differs | small | refused by the rules: KubeNodeConfig|/labels/tier differs at [all all] | own text trimmed: refused by the rules: KubeNodeConfig|/labels/tier differs at [all all]
+STORED a split accepted over an attached fragment that differs | large | refused by the rules: KubeNodeConfig|/labels/tier differs at [all all] | own text trimmed: refused by the rules: KubeNodeConfig|/labels/tier differs at [all all]
+STORED a split accepted over an attached fragment that differs | write out | refused by the rules: KubeNodeConfig|/labels/tier differs at [all all] | own text trimmed: refused by the rules: KubeNodeConfig|/labels/tier differs at [all all]
+ATTACHED a split accepted over an attached fragment that differs | write out | same bytes
+REPAIRED a split accepted over an attached fragment that differs | write out | same bytes
+STORED a split accepted over an attached fragment with another list | small | refused by the rules: TimeSyncConfig|/ntp/servers differs at [all all] | own text trimmed: refused by the rules: TimeSyncConfig|/ntp/servers differs at [all all]
+STORED a split accepted over an attached fragment with another list | large | refused by the rules: TimeSyncConfig|/ntp/servers differs at [all all] | own text trimmed: refused by the rules: TimeSyncConfig|/ntp/servers differs at [all all]
+STORED a split accepted over an attached fragment with another list | write out | refused by the rules: TimeSyncConfig|/ntp/servers differs at [all all] | own text trimmed: refused by the rules: TimeSyncConfig|/ntp/servers differs at [all all]
+LESS a split accepted over an attached fragment with another list | write out | same bytes | settings of the fragments still shared: taken out 0 of 2, detached 0 of 2
+ATTACHED a split accepted over an attached fragment with another list | write out | refused by the rules: TimeSyncConfig|/ntp/servers differs at [all all m]
+STORED thinned import under all + control planes | small | same bytes
+STORED thinned import under all + control planes | large | same bytes
+STORED thinned import under all + control planes | write out | same bytes
+STORED thinned import under all + workers | small | same bytes
+STORED thinned import under all + workers | large | same bytes
+STORED thinned import under all + workers | write out | same bytes
+STORED thinned import, role changes a value of the cluster fragment | small | same bytes
+STORED thinned import, role changes a value of the cluster fragment | large | same bytes
+STORED thinned import, role changes a value of the cluster fragment | write out | same bytes
+STORED thinned import, a workload fragment over the role's | small | same bytes
+STORED thinned import, a workload fragment over the role's | large | same bytes
+STORED thinned import, a workload fragment over the role's | write out | same bytes
+STORED thinned import, an override fragment over the cluster's | small | same bytes
+STORED thinned import, an override fragment over the cluster's | large | same bytes
+STORED thinned import, an override fragment over the cluster's | write out | same bytes
 STORED cluster fragment over a value the import keeps | small | differs at KubeNodeConfig|/labels/tier | own text trimmed: same bytes
 STORED cluster fragment over a value the import keeps | large | differs at KubeNodeConfig|/labels/tier | own text trimmed: same bytes
 STORED cluster fragment over a value the import keeps | write out | differs at KubeNodeConfig|/labels/tier | own text trimmed: same bytes
@@ -32,10 +59,12 @@ STORED a later fragment restates a container without the yes/no setting | large 
 STORED a later fragment restates a container without the yes/no setting | write out | differs at ContainerConfig/web|/security/machinedAccess | own text trimmed: differs at ContainerConfig/web|/security/machinedAccess
 LESS a later fragment restates a container without the yes/no setting | write out | same bytes | settings of the fragments still shared: taken out 3 of 4, detached 2 of 4
 ATTACHED a later fragment restates a container without the yes/no setting | write out | differs at ContainerConfig/web|/security/machinedAccess
+REPAIRED a later fragment restates a container without the yes/no setting | write out | same bytes
 STORED a later fragment gives an address with fewer parts | small | same bytes
 STORED a later fragment gives an address with fewer parts | large | differs at KubeExternalManifestConfig/extra|/url | own text trimmed: differs at KubeExternalManifestConfig/extra|/url
 STORED a later fragment gives an address with fewer parts | write out | differs at KubeExternalManifestConfig/extra|/url | own text trimmed: differs at KubeExternalManifestConfig/extra|/url
 ATTACHED a later fragment gives an address with fewer parts | write out | same bytes
+REPAIRED a later fragment gives an address with fewer parts | write out | same bytes
 STORED a fragment holds an empty block | small | same bytes
 STORED a fragment holds an empty block | large | same bytes
 STORED a fragment holds an empty block | write out | same bytes
@@ -43,6 +72,7 @@ STORED global and cluster differ | small | refused by the rules: KubeNodeConfig|
 STORED global and cluster differ | large | refused by the rules: KubeNodeConfig|/labels/tier differs at [all all] | own text trimmed: refused by the rules: KubeNodeConfig|/labels/tier differs at [all all]
 STORED global and cluster differ | write out | refused by the rules: KubeNodeConfig|/labels/tier differs at [all all] | own text trimmed: refused by the rules: KubeNodeConfig|/labels/tier differs at [all all]
 ATTACHED global and cluster differ | write out | same bytes
+REPAIRED global and cluster differ | write out | same bytes
 STORED global and site equal | small | same bytes
 STORED global and site equal | large | same bytes
 STORED global and site equal | write out | same bytes
@@ -60,28 +90,30 @@ STORED two profiles of one layer differ | small | refused by the rules: KubeNode
 STORED two profiles of one layer differ | large | refused by the rules: KubeNodeConfig|/labels/tier differs at [all all] | own text trimmed: refused by the rules: KubeNodeConfig|/labels/tier differs at [all all]
 STORED two profiles of one layer differ | write out | refused by the rules: KubeNodeConfig|/labels/tier differs at [all all] | own text trimmed: refused by the rules: KubeNodeConfig|/labels/tier differs at [all all]
 ATTACHED two profiles of one layer differ | write out | same bytes
+REPAIRED two profiles of one layer differ | write out | same bytes
 STORED profile and own selection of one layer differ | small | refused by the rules: KubeNodeConfig|/labels/tier differs at [all all] | own text trimmed: refused by the rules: KubeNodeConfig|/labels/tier differs at [all all]
 STORED profile and own selection of one layer differ | large | refused by the rules: KubeNodeConfig|/labels/tier differs at [all all] | own text trimmed: refused by the rules: KubeNodeConfig|/labels/tier differs at [all all]
 STORED profile and own selection of one layer differ | write out | refused by the rules: KubeNodeConfig|/labels/tier differs at [all all] | own text trimmed: refused by the rules: KubeNodeConfig|/labels/tier differs at [all all]
 ATTACHED profile and own selection of one layer differ | write out | same bytes
+REPAIRED profile and own selection of one layer differ | write out | same bytes
 STORED a keyed list from the cluster and from the role | small | refused by the rules: ExtensionServiceConfig/probe|/configFiles differs at [all cp] | own text trimmed: refused by the rules: ExtensionServiceConfig/probe|/configFiles differs at [all cp]
 STORED a keyed list from the cluster and from the role | large | refused by the rules: ExtensionServiceConfig/probe|/configFiles differs at [all cp] | own text trimmed: refused by the rules: ExtensionServiceConfig/probe|/configFiles differs at [all cp]
 STORED a keyed list from the cluster and from the role | write out | refused by the rules: ExtensionServiceConfig/probe|/configFiles differs at [all cp] | own text trimmed: refused by the rules: ExtensionServiceConfig/probe|/configFiles differs at [all cp]
 LESS a keyed list from the cluster and from the role | write out | same bytes | settings of the fragments still shared: taken out 1 of 3, detached 0 of 3
 ATTACHED a keyed list from the cluster and from the role | write out | refused by the rules: ExtensionServiceConfig/probe|/configFiles differs at [all cp m]
-WHOLE small: 6 of 17 shapes need the whole result as own text: global and cluster differ; global and cluster each add time servers; import holds time servers, a fragment adds one; two profiles of one layer differ; profile and own selection of one layer differ; a keyed list from the cluster and from the role
-WHOLE large: 7 of 17 shapes need the whole result as own text: a later fragment gives an address with fewer parts; global and cluster differ; global and cluster each add time servers; import holds time servers, a fragment adds one; two profiles of one layer differ; profile and own selection of one layer differ; a keyed list from the cluster and from the role
-WHOLE write out: 8 of 17 shapes need the whole result as own text: a later fragment restates a container without the yes/no setting; a later fragment gives an address with fewer parts; global and cluster differ; global and cluster each add time servers; import holds time servers, a fragment adds one; two profiles of one layer differ; profile and own selection of one layer differ; a keyed list from the cluster and from the role
-TIME small | 100 machines x 10 texts | [1.538s 1.612s 1.669s 1.734s 1.77s 1.789s 1.791s 1.822s 1.824s 1.886s 1.896s 1.941s 1.965s 1.997s 2.351s 2.405s 2.704s 3.007s 3.505s 3.689s]
-TIME large | 100 machines x 10 texts | [1.496s 1.542s 1.625s 1.669s 1.763s 1.78s 1.796s 1.837s 1.848s 1.891s 1.901s 1.911s 1.911s 1.961s 1.994s 1.997s 2.043s 2.058s 2.172s 2.254s]
-TIME write out | 100 machines x 10 texts | [1.548s 1.656s 1.673s 1.68s 1.688s 1.704s 1.763s 1.774s 1.779s 1.793s 1.812s 1.826s 1.832s 1.835s 1.885s 1.895s 1.929s 1.963s 2.032s 2.125s]
+WHOLE small: 8 of 19 shapes are not answered by trimming the own text: a split accepted over an attached fragment that differs; a split accepted over an attached fragment with another list; global and cluster differ; global and cluster each add time servers; import holds time servers, a fragment adds one; two profiles of one layer differ; profile and own selection of one layer differ; a keyed list from the cluster and from the role
+WHOLE large: 9 of 19 shapes are not answered by trimming the own text: a split accepted over an attached fragment that differs; a split accepted over an attached fragment with another list; a later fragment gives an address with fewer parts; global and cluster differ; global and cluster each add time servers; import holds time servers, a fragment adds one; two profiles of one layer differ; profile and own selection of one layer differ; a keyed list from the cluster and from the role
+WHOLE write out: 10 of 19 shapes are not answered by trimming the own text: a split accepted over an attached fragment that differs; a split accepted over an attached fragment with another list; a later fragment restates a container without the yes/no setting; a later fragment gives an address with fewer parts; global and cluster differ; global and cluster each add time servers; import holds time servers, a fragment adds one; two profiles of one layer differ; profile and own selection of one layer differ; a keyed list from the cluster and from the role
+TIME small | 100 machines x 10 texts | [1.37s 1.452s 1.463s 1.464s 1.469s 1.473s 1.476s 1.478s 1.491s 1.496s 1.515s 1.542s 1.574s 1.593s 1.62s 1.666s 1.723s 2.094s 2.221s 2.895s]
+TIME large | 100 machines x 10 texts | [1.356s 1.407s 1.429s 1.442s 1.452s 1.454s 1.464s 1.469s 1.475s 1.477s 1.486s 1.496s 1.516s 1.525s 1.555s 1.599s 1.613s 1.648s 1.698s 1.78s]
+TIME write out | 100 machines x 10 texts | [1.365s 1.405s 1.425s 1.43s 1.445s 1.456s 1.467s 1.473s 1.492s 1.498s 1.502s 1.507s 1.512s 1.514s 1.525s 1.547s 1.57s 1.672s 1.738s 1.84s]
 COUNT 120 | list, appended
 COUNT 5 | list, merged by a key
 COUNT 12 | map, copied key by key
 COUNT 44 | one value with its own rule
 COUNT 15 | one value, merged part by part
 COUNT 35 | replaced whole
-COUNT 249 | 0 or empty text ignored
+COUNT 250 | 0 or empty text ignored
 COUNT 2 | plain bool, reset by omission
 COUNT 27 | free form (no type)
 COUNT 218 | behind a pointer or in a map: 0, empty and false count
@@ -92,10 +124,10 @@ ODD whole document deleted over a wider text's settings | as expected
 ODD whole document of the base deleted | as expected
 ODD whole document deleted wider, set again narrower | refused: refused by the rules: document "TimeSyncConfig" is deleted and set
 ODD a document kind this library does not know | refused: compile: refused (rejected) at base
-BREAK winner dropped | fails 23 cases
-BREAK loser written | fails 19 cases
+BREAK winner dropped | fails 24 cases
+BREAK loser written | fails 20 cases
 OVER THE BASE appended list at a place over the base's entry | KubeAdmissionControlConfig/PodSecurity|/configuration/exemptions/namespaces is ["kube-system","apps"], expected ["apps"]
-OVER THE BASE 32 of 33 cases
-ORDER 33 of 33 cases give the same bytes or the same refusal in reverse order
+OVER THE BASE 33 of 34 cases
+ORDER 34 of 34 cases give the same bytes or the same refusal in reverse order
 KEPT 3 cases with references: the reference and any embedded document come out as written
-ok  	github.com/ginsys/bronzeward/internal/api	139.462s
+ok  	github.com/ginsys/bronzeward/internal/api	133.643s
