@@ -244,9 +244,16 @@ var machineryLoaded func()
 
 // schemaPointers loads one document on its own with the pinned machinery and returns the leaves
 // whose encoding RedactSecrets changes, in pointer order. !bwref nodes, and the nodes in nulled,
-// are loaded as nulls (the machinery redacts only non-empty fields). Machinery errors are
+// are loaded as nulls (the machinery redacts only non-empty fields). A panic of the machinery
+// refuses the document (panicRefusal). Machinery errors are
 // dropped: they can quote input.
-func schemaPointers(doc *yaml.Node, i int, nulled map[*yaml.Node]bool) ([]schemaPointer, error) {
+func schemaPointers(doc *yaml.Node, i int, nulled map[*yaml.Node]bool) (_ []schemaPointer, err error) {
+	// The panic value can quote the input, so it is dropped, never formatted or logged.
+	defer func() {
+		if recover() != nil {
+			err = panicRefusal(doc, i)
+		}
+	}()
 	unloadable := refuse(RuleSchemaUnloadable, fmt.Sprintf("doc[%d]", i))
 	top := root(doc)
 	if top == nil || top.Kind == yaml.ScalarNode && top.Tag == "!!null" {
@@ -308,6 +315,44 @@ func schemaPointers(doc *yaml.Node, i int, nulled map[*yaml.Node]bool) ([]schema
 	}
 	slices.SortFunc(out, func(x, y schemaPointer) int { return slices.Compare(x.pointer, y.pointer) })
 	return out, nil
+}
+
+// panicRefusal refuses document i, on which the machinery panicked. The cause known is a key that is
+// not a plain string in a free map below its top, which the machinery cannot copy
+// (ginsys/bronzeward#1706): the refusal gives the lines of every such key in the document, never a key.
+func panicRefusal(doc *yaml.Node, i int) error {
+	r := &Refusal{Rule: RuleSchemaUnloadable, Paths: []string{fmt.Sprintf("doc[%d]", i)},
+		Detail: "the Talos library failed on this document"}
+	lines := nonStringKeyLines(doc, nil)
+	if len(lines) == 0 {
+		return r
+	}
+	slices.Sort(lines)
+	lines = slices.Compact(lines)
+	var at []string
+	for _, l := range lines[:min(len(lines), 5)] {
+		at = append(at, fmt.Sprintf("line %d", l))
+	}
+	r.Rule, r.Detail = RuleNonStringKey, strings.Join(at, ", ")
+	if len(lines) > 5 {
+		r.Detail += " and more"
+	}
+	r.Detail += ": write the key in quotes"
+	return r
+}
+
+// nonStringKeyLines appends to lines those of the mapping keys under n that are not plain strings. A
+// merge key is none. An alias is not followed: its anchor's mapping is under n too.
+func nonStringKeyLines(n *yaml.Node, lines []int) []int {
+	for i, c := range n.Content {
+		if n.Kind == yaml.MappingNode && i%2 == 0 {
+			if k := deref(c); k != nil && k.Tag != "!!str" && k.Tag != "!!merge" {
+				lines = append(lines, c.Line)
+			}
+		}
+		lines = nonStringKeyLines(c, lines)
+	}
+	return lines
 }
 
 // copyWithoutReferences is a deep copy of n with every !bwref node, and every node in nulled,

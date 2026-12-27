@@ -125,7 +125,15 @@ func (c Compiled) Materialized() Materialized { return c.m }
 // none and the machine has a name, the patch of hostnamePatch is composed last and the same compile
 // runs again over every source and the patch, taking no decision. The patch holds no reference, so
 // no record names it.
-func Compile(in Input) (Compiled, error) {
+func Compile(in Input) (_ Compiled, rejected error) {
+	// The machinery panics on input it cannot copy, and a publication runs outside any request
+	// (ginsys/bronzeward#1706). The panic value can quote the input, so it is dropped.
+	defer func() {
+		if recover() != nil {
+			rejected = &Error{Rule: RuleRejected, Message: "the Talos library failed on this configuration; " +
+				"a mapping key that is not a plain string is one cause: write it in quotes and save again"}
+		}
+	}()
 	sources := append([]Source{in.Base}, in.Fragments...)
 	c, err := compile(in, sources, true)
 	if err != nil {
