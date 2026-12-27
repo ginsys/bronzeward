@@ -62,8 +62,11 @@ func oldLinks(give func(link *yaml.Node, vlan bool) bool) func(*yaml.Node) map[s
 			}
 			for _, v := range unalias(vlans).Content {
 				// Decoded as Talos decodes it: 0x0a is VLAN 10.
-				var id uint16
-				if n := memberOf(v, "vlanId"); n != nil && n.Decode(&id) == nil && gives(v) && give(v, true) {
+				var id uint16 // an entry without one is VLAN 0
+				if n := memberOf(v, "vlanId"); n != nil && n.Decode(&id) != nil {
+					continue
+				}
+				if gives(v) && give(v, true) {
 					out[nethelpers.VLANLinkName(name, id)] = name + tokens + "vlans" + tokens + strconv.Itoa(int(id))
 				}
 			}
@@ -100,9 +103,9 @@ func documentLinks(give func(*yaml.Node) bool) func(*yaml.Node) map[string]strin
 
 // packetSize is whether link says a packet size: zero is none, in either form.
 func packetSize(link *yaml.Node) bool {
-	var mtu uint32
+	var mtu int
 	n := memberOf(link, "mtu")
-	return n != nil && n.Decode(&mtu) == nil && mtu != 0
+	return n != nil && n.Decode(&mtu) == nil && uint32(mtu) != 0 //nolint:gosec // cut as Talos cuts it
 }
 
 // there is whether n has the block at key, an empty one too: Talos makes the link for `bridge: {}`.
