@@ -1444,8 +1444,9 @@ Facts: an epoch is a random identity minted at installation and at each recovery
 compared by equality only
 ([persistence and API §12.1](persistence-api.md#121-the-epoch)). An epoch change makes cursors
 `400 cursor-invalid`, earlier idempotency records `409`, a write whose key has no record and whose
-`Bronzeward-Expected-Epoch` names the earlier epoch `412 epoch-mismatch`, earlier automation
-tokens `401`, and streams `reset` ([§2](#2-the-api-a-client-meets)).
+`Bronzeward-Expected-Epoch` names the earlier epoch `412 epoch-mismatch`, and streams `reset`
+([§2](#2-the-api-a-client-meets)). Automation tokens outlast an epoch change
+([persistence and API §10.6](persistence-api.md#106-stored-grants)).
 
 **Current.** Both clients compare `Bronzeward-Epoch` on every response with the last they saw for
 the context (CLI: `internal/client/client.go:386-401`; web: `web/src/request.ts:231-240`,
@@ -2326,8 +2327,9 @@ dropped without revoking its pair (`web/src/auth.ts:366-381`, `web/src/app.tsx:1
 
 Facts: an automation token is `bwt_<token id>.<secret>`, printed once by the server-side command
 (`internal/auth/tokens.go:21`, `internal/auth/tokens.go:306-322`; [persistence and API §10.2](persistence-api.md#102-automation-bronzeward-issued-tokens)),
-valid at most 90 days (`internal/auth/tokens.go:25`) and refused when revoked, expired or from
-an earlier epoch (`internal/auth/automation.go:47-52`).
+valid at most 90 days (`internal/auth/tokens.go:25`) and refused when revoked, expired or of
+a lapsed epoch (`internal/auth/automation.go:52-57`;
+[persistence and API §10.6](persistence-api.md#106-stored-grants)).
 
 Built, except the parts marked **Proposed** below. Sources follow each item.
 
@@ -2432,7 +2434,7 @@ and the expired-token text, are the CLI's
 | Group removed at the provider | takes effect when the current token expires ([persistence and API §10.1](persistence-api.md#101-humans-oidc)) | nothing to detect before; after renewal the next refusal names the roles |
 | Account disabled at the provider | the current token is accepted until it expires; in the #162 experiment a refresh after disablement was refused ([talosctl-oidc live observations](../design/research/20261021-talosctl-oidc.md#live-observations), one provider only) | the failed renewal of [§9.5](#95-renewal) item 3 |
 | Identity revoked in Bronzeward, or listed in `deniedSubjects` | `403 identity-revoked` (`internal/api/api.go:316-317`) for both. A recorded revocation is permanent (`internal/api/revocations.go:122`); a `deniedSubjects` entry is deployment configuration and lasts while the entry does (`internal/auth/auth.go:186-187`, `internal/auth/automation.go:45`) | "Your access was revoked or is denied by this installation; contact an admin." Clear the stored credential as in [§8.2](#82-errors), never an operator-supplied automation token file; no automatic new sign-in, which would be refused the same way. The client cannot tell the two causes apart |
-| Automation token revoked, rotated or from an earlier epoch | `401` (`internal/auth/automation.go:47-52`) | "The automation token was not accepted: it may be revoked, rotated, expired or from before a restore. The operator reissues it with the server-side command." |
+| Automation token revoked, rotated or of a lapsed epoch | `401` (`internal/auth/automation.go:52-57`) | "The automation token was not accepted: it may be revoked, rotated, expired or from before a restore. The operator reissues it with the server-side command." |
 | Provider or database unreachable from the server | `503 dependency-unavailable`, nothing committed | retry as [§8.2](#82-errors) |
 | Provider unreachable from the client | no request reaches the server | keep using the current token until it is refused; then "Cannot reach the identity provider `<issuer>`", with the cause by its type ([§6](#6-tls-trust) item 4) |
 
