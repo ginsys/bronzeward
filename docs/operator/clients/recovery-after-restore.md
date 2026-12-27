@@ -4,9 +4,10 @@
 or the credential store was restored from a backup. A restore takes the installation back to the
 backup's moment. Operations that were in flight look in flight again, and a request sent before the
 restore may still land on a machine. Bronzeward therefore holds each machine in a **scope** until it
-is accounted for, checked and released. After you enter recovery, the server does that itself for
-each machine that passes every check, which takes several minutes; every other machine is yours, by
-steps 2 to 5 below. Words such as epoch, scope and operation are in [the word list](terms.md).
+is checked and released. You enter recovery, once; the server then releases each machine that passes
+every check, which takes several minutes, and ends recovery mode. Only a machine that stays closed
+needs you [by hand](#by-hand-a-machine-that-stays-closed). Words such as epoch, scope and operation
+are in [the word list](terms.md).
 
 **You need** the `admin` role, as a person signed in. An automation token is refused. Any
 role can read the state. The server side of a restore (stopping the instances, restoring the
@@ -17,43 +18,9 @@ The `text` blocks on this page show the shape of the output, read from the sourc
 not claim that a run printed them.
 
 **A release is not an approval.** Nothing on this page approves a plan or sends a configuration to
-a machine. Each machine goes through the states `pre-restore-unaccounted`, then `unresolved` or
-`blocked`, then `ready`, then `released`. When every scope is released, you exit recovery mode.
+a machine.
 
 ## Command line
-
-Read where you stand, at any point:
-
-```bash {.bw-run .bw-db}
-bronzewardctl recovery status
-```
-
-```text
-Epoch            <epoch>
-Recovery mode    on
-Start mode       <mode> (GET /server)
-Entered          <time> by <person>: <reason>
-Restore stopped  <time>
-Restored         <backups>
-
-MACHINE    SCOPE STATE              NEXT
-<machine>  pre-restore-unaccounted  account the scope: recovery scope-account <machine>
-
-Every scope is released: recovery exit leaves recovery mode.
-```
-
-The "Entered" lines appear after an entry, and "Exited" after an exit. The last line appears only
-when every scope is released. `bronzewardctl status` shows the same in one line, "Recovery mode  on
-since <time>. Scopes: <n>: <machine> <state>, ...", beside the server's start mode, any open drift
-and any unresolved operation. Each scope state has one next step:
-
-| Scope state | Next step |
-|---|---|
-| `pre-restore-unaccounted` | Account for the machine (step 2). |
-| `unresolved` | A restored operation holds it. The normal restart classifies the operation; then mark the scope again. An operation with no attempt is resolved (step 3). |
-| `blocked` | Mark the scope (step 4). The output says what is missing. |
-| `ready` | Release it (step 5). |
-| `released` | None. |
 
 ### 1. Enter recovery
 
@@ -88,7 +55,52 @@ Only `y` or `yes` sends the entry. There is no `--yes`, and `--no-input` sends n
 are in the [reference](cli-reference.md#recovery-enter). A server that was not started for recovery
 refuses the entry.
 
-### 2. Account for each machine
+Then do the checks and the normal restart of the [server recovery
+guide](../recovery.md#4-while-the-server-releases-the-machines).
+
+### 2. Watch
+
+```bash {.bw-run .bw-db}
+bronzewardctl recovery status
+```
+
+```text
+Epoch            <epoch>
+Recovery mode    on
+Start mode       <mode> (GET /server)
+Entered          <time> by <person>: <reason>
+Restore stopped  <time>
+Restored         <backups>
+Server           recovery mode ends by itself once every machine is released
+
+MACHINE    SCOPE STATE              NEXT
+<machine>  pre-restore-unaccounted  the server goes on by itself: a request sent before the restore may still land on it, not before <time>
+<machine>  pre-restore-unaccounted  by hand: the restore brought back an open operation on it; account for it by hand; account the scope: recovery scope-account <machine>
+```
+
+Each machine's `NEXT` says who goes on. `the server goes on by itself` needs nothing from you.
+`by hand` is a machine that stays closed: it gives the reason and your next step. `not known` means
+the server you asked cannot say. A machine that stays closed does not hold up the others.
+
+At the end, "Recovery mode" reads `off`, and "Exited" says `by the server`. After a restore of the
+database, a machine you added after the backup is not here: add it again. `bronzewardctl status`
+shows the state in one line, beside the server's start mode, any open drift and any unresolved
+operation.
+
+## By hand: a machine that stays closed
+
+Such a machine goes through the states `pre-restore-unaccounted`, then `unresolved` or `blocked`,
+then `ready`, then `released`. Each scope state has one next step:
+
+| Scope state | Next step |
+|---|---|
+| `pre-restore-unaccounted` | Account for the machine. |
+| `unresolved` | A restored operation holds it. The normal restart classifies the operation; then mark the scope again. An operation with no attempt is resolved. |
+| `blocked` | Mark the scope. The output says what is missing. |
+| `ready` | Release it. |
+| `released` | None. |
+
+### Account for the machine
 
 An attempt is recorded before its request is sent. After a restore the journal can lack an attempt,
 and nothing shows whether a request landed. You decide, from two observations of the machine, that
@@ -114,18 +126,18 @@ minimum wait, not a proven bound: a request landing after this can overwrite wor
 scope is released, and would be seen only as drift at a later observation."
 
 The answer is "Recorded. Scope <machine> is now blocked until it is marked." or, where a restored
-operation still holds the scope, "unresolved: a restored operation still holds it". Run it again for
-each machine. With no recovery entry the command stops: "shows no recovery entry on <where>;
-nothing was sent. Enter recovery first: bronzewardctl --context <context> recovery enter".
+operation still holds the scope, "unresolved: a restored operation still holds it". With no recovery
+entry the command stops: "shows no recovery entry on <where>; nothing was sent. Enter recovery
+first: bronzewardctl --context <context> recovery enter".
 
-### 3. Settle an unresolved operation
+### Settle an unresolved operation
 
 A scope held by an operation shows `unresolved`. Open the operation with `operation show
 <operation>` (see [operation tracking](operation-tracking.md)). What you do depends on the
 operation; the three commands are alternatives, not a sequence.
 
-- **The operation has an attempt.** The accounting of step 2 already accounted for every
-  unaccounted attempt of the machine, so you do nothing here. After the normal restart (see the
+- **The operation has an attempt.** The accounting already accounted for every unaccounted attempt
+  of the machine, so you do nothing here. After the normal restart (see the
   [server recovery guide](../recovery.md)), the controller classifies the operation from an
   observation taken after the accounting. It is never retried. `recovery account` on an attempt
   that is already accounted for is refused: "the attempt is already accounted for".
@@ -151,11 +163,12 @@ operation; the three commands are alternatives, not a sequence.
 One more command accounts for a single attempt whose response was lost, and it is not part of this
 sequence: `recovery account <operation> <attempt> --start <observation> --end <observation>`. It
 needs the attempt's executor to be stopped or taken over, and an attempt not yet accounted for. Its
-window differs from step 2: the start is the first successful read after that attempt's transport
-deadline, and the end is a recovery observation begun at least the settle floor after the latest of
-the deadline, any takeover and the start. It changes no state: the operation stays as it was.
+window differs from the machine's accounting: the start is the first successful read after that
+attempt's transport deadline, and the end is a recovery observation begun at least the settle floor
+after the latest of the deadline, any takeover and the start. It changes no state: the operation
+stays as it was.
 
-### 4. Mark the machine
+### Mark the machine
 
 ```bash {.bw-run .bw-db}
 bronzewardctl recovery mark <machine>
@@ -177,7 +190,7 @@ Talos access. Whether the provider references are retained, whether the backups 
 whether the credentials work are yours to check first (see the [server recovery guide](../recovery.md)).
 A mark can open a drift record; decide on it after the release, in [the drift journey](drift.md).
 
-### 5. Release the machine
+### Release the machine
 
 ```bash {.bw-run .bw-db}
 bronzewardctl recovery release <machine>
@@ -186,15 +199,13 @@ bronzewardctl recovery release <machine>
 Only a `ready` scope is released. The command says: "A release is not an approval: it approves no
 plan and sends nothing." A scope that is not `ready`, or whose Desired release moved after the mark,
 is refused. The command names `recovery mark` as the next step, except for a scope still
-`pre-restore-unaccounted` (the accounting of step 2 comes first) or already `released` (none).
+`pre-restore-unaccounted` (account for it first) or already `released` (none).
 
-### 6. Exit recovery mode
+### Exit by hand
 
-Once every scope is released, the server ends recovery mode by itself. After a restore of the
-database, a machine you added after the backup is not here: add it again. The server does not end
-recovery mode where there is no machine at all, or where the person who entered was revoked or listed
-in `auth.deniedSubjects`. Only then run the command below; in the second case, sign in as another
-`admin` first.
+Once every scope is released, the server ends recovery mode by itself. It does not where there is no
+machine at all, or where the person who entered was revoked or listed in `auth.deniedSubjects`. Only
+then run the command below; in the second case, sign in as another `admin` first.
 
 ```bash {.bw-run .bw-db}
 bronzewardctl recovery exit
@@ -210,9 +221,15 @@ approval](plan-and-approval.md)).
    shows **Enter recovery**: the restored backups (database, provider and credential store, each
    with the time it was taken), the time the restore stopped, a reason, and the list of what
    entering does. One press sends it. Nothing is typed back.
-2. Once entered, the page shows the epoch, the mode and a table of scopes: Machine, Scope state,
-   Next step and Decision. It reads again every 5 seconds. The banner reads "Recovery
-   mode since <time>, epoch <epoch>", gives a summary of the scopes and ends "Drafts can be edited."
+2. Watch. The page shows the epoch, the mode and a table of scopes: Machine, Scope state, Next step
+   and Decision. It reads again every 5 seconds. The banner reads "Recovery mode since <time>, epoch
+   <epoch>", gives a summary of the scopes and ends "Drafts can be edited." A machine the server is
+   releasing shows "Nothing to do here"; its controls are behind **Do it by hand instead**. A
+   machine that stays closed shows "By hand:", the reason, its next step and its controls. The page
+   says when recovery mode has ended, and that the server ended it.
+
+The rest of this list is for a machine that stays closed.
+
 3. On a `pre-restore-unaccounted` row, the form **Record accounting** shows the machine, the settle
    floor and the maximum transport deadline, and the machine's observations twice: once to choose
    the start, once to choose the end. An observation that cannot be the start or the end is off,
@@ -232,7 +249,9 @@ approval](plan-and-approval.md)).
    cancelled** ("Cancel an operation that has no attempt. This action sends nothing to the node and
    records no remote outcome."). An **Account for an attempt** section lists each attempt with no
    accounting, with the form of web step 3.
-7. **Exit recovery** stays off until every scope is released. The state `ready` is not released.
+7. **Exit recovery** stays off until every scope is released. The state `ready` is not released. The
+   server exits by itself, so you press it only in the two cases under [Exit by
+   hand](#exit-by-hand).
 8. **Revoke identity** takes an identity chosen by name, or the issuer and subject of a person with
    no record, and a reason; one press sends it. A revocation is permanent. The same act on the command line is `identity revoke` (see the
    [reference](cli-reference.md#identity-revoke)).
@@ -240,43 +259,27 @@ approval](plan-and-approval.md)).
 A control you may not use is shown off with the reason beside it. The server's answer stays the
 authority: a refusal is shown in place with its next step.
 
-![The Recovery page of the web client after the entry, signed in as an admin. The
-banner reads "Recovery mode since 06:50, epoch" and an epoch name, and "1 of 2 scopes not
-released: those cannot commit. Drafts can be edited." The navigation shows Recovery. The page
-shows the entry that was recorded, with the two restored backups and their digests, and the table
-of scopes: machine 10.55.0.3 "released" and machine 10.55.0.2 "pre-restore-unaccounted" with its
-next step. The first lines of the form **Record accounting** show under the second row. Taken on
-the participant fixture at revision 454b5609, with synthetic names and backup
-files.](images/recovery-after-restore-1.png)
-
-This screenshot shows the top of the page in steps 2 and 3. It does not show the rest of the form
-**Record accounting**, **Mark**, **Release**, **Exit recovery** or **Revoke identity**, which lie
-below it. The fixture's own setup had recorded the entry and brought one scope to "released" before
-the capture; the capture only read the page, and nothing on it was filled in or pressed. Step 1, the
-press of **Enter recovery**, is not shown. The screenshot was taken on 30 November 2026 or earlier,
-before the role ladder, so its header shows the earlier role name, `recovery-admin`, now `admin`.
-
 ## What can go wrong
 
 | What you see | Why, and what to do |
 |---|---|
-| "shows no recovery entry on <where>; nothing was sent. Enter recovery first: bronzewardctl --context <context> recovery enter" | The server has no entry yet. Enter recovery first (step 1). |
+| "shows no recovery entry on <where>; nothing was sent. Enter recovery first: bronzewardctl --context <context> recovery enter" | The server has no entry yet. Enter recovery first. |
 | "Recovery mode: the scope of machine <machine> is <state>." | A restriction of one machine's scope. Follow that scope's next step in `recovery status`. |
-| "Recovery mode: the server was started for recovery: it refuses plan creation, approval and unfreeze, and before its recovery entry every request but the entry. A restriction of the process, not of one scope: record the recovery entry first, then restart the server without the flag to end it." | The process, not a scope, refuses. If the entry is not recorded yet, record it (step 1). Then restart the server normally (see the [server recovery guide](../recovery.md)). |
+| "Recovery mode: the server was started for recovery: it refuses plan creation, approval and unfreeze, and before its recovery entry every request but the entry. A restriction of the process, not of one scope: record the recovery entry first, then restart the server without the flag to end it." | The process, not a scope, refuses. If the entry is not recorded yet, record it. Then restart the server normally (see the [server recovery guide](../recovery.md)). |
 | `recovery exit` refused, naming a scope | That scope is not released. Follow its next step in `recovery status`. |
-| Mark refused on a scope that is `pre-restore-unaccounted` | Account for the machine first (step 2). |
-| Release refused on a scope that is not `ready`, or whose Desired release moved | Mark the scope again (step 4). A scope still `pre-restore-unaccounted` takes the accounting of step 2 first. One already `released` needs nothing: read `recovery status`. |
+| Mark refused on a scope that is `pre-restore-unaccounted` | Account for the machine first. |
+| Release refused on a scope that is not `ready`, or whose Desired release moved | Mark the scope again. A scope still `pre-restore-unaccounted` takes the accounting first. One already `released` needs nothing: read `recovery status`. |
 | The accounting needs an explanation | The resource version moved between the two observations. Say why. |
 | An end observation refused | The end must be a recovery observation with a resource version, begun after the start and at least the settle floor later. Read the observations again once a later one exists. |
 | A takeover refused for a generation that is not current | Nothing changed. Read the operation with `operation show` and repeat. |
-| "An attempt is recorded, and the request may have landed: an attempt is accounted for, not cancelled." (web) | Resolve is only for an operation with no attempt. If the scope accounting of step 2 covered the attempt, do nothing here: the controller classifies the operation after the normal restart. Only an attempt that is not yet accounted for takes `recovery account`. |
+| "An attempt is recorded, and the request may have landed: an attempt is accounted for, not cancelled." (web) | Resolve is only for an operation with no attempt. If the accounting of the machine covered the attempt, do nothing here: the controller classifies the operation after the normal restart. Only an attempt that is not yet accounted for takes `recovery account`. |
 | "the epoch changed from <a> to <b> while the next steps were read; nothing is shown. Read it again with: bronzewardctl --context <context> recovery status" | A recovery entry was recorded while the command read. Read again. |
 
 ## What the result does and does not show
 
-- An accounting records your judgment. It does not show that no request landed. A request that
-  lands after it can overwrite work admitted once the scope is released, and would be seen only as
-  drift at a later observation.
+- An accounting records your judgment, or the server's after its wait. It does not show that no
+  request landed. A request that lands after it can overwrite work admitted once the scope is
+  released, and would be seen only as drift at a later observation.
 - A mark shows what the server observed on the machine at that moment. It does not check the
   provider references, the backup pairing or the credentials.
 - A release lets work on that machine start again. It approves no plan and sends nothing to the node.

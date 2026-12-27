@@ -217,8 +217,11 @@ typed answer.
 
 A restore takes the installation back to the backup's moment. Operations that were in flight then
 look in flight again, and identities revoked since then look valid. Recovery mode stops anything
-from acting on that until you have checked each machine. `fixtures/scenarios/s7 run` is the
-reference run.
+from acting on that until each machine is checked. `fixtures/scenarios/s7 run` is the reference run.
+
+The short way is steps 1 to 5: restore, record one entry, and the server releases each machine that
+passes its checks and then ends recovery mode. Step 6, by hand, is only for a machine that stays
+closed.
 
 ### 1. Stop every instance, then restore
 
@@ -299,11 +302,21 @@ It keeps the role grants, automation tokens and standing rules that the database
 ([persistence and API §10.6](../spec/persistence-api.md#106-stored-grants)). A rule approves
 nothing until recovery mode ends.
 
-The server then works through the machines itself and releases each one that passes every check
-(step 5). It rests on the entry, not on your grants; revoking the person who entered, or listing
-them in `auth.deniedSubjects`, stops it.
+### 4. While the server releases the machines
 
-Then, through the recovery instance:
+After the entry the server works through the machines itself. It releases a machine when no restored
+operation or attempt holds it, its recorded identity answers, its configuration did not change
+between the reads and is the one `Applied` explains, no drift is open and its artifact and Talos
+access check. It takes several minutes. A missing or unreachable dependency it tries again until it
+passes. Once every machine is released it ends recovery mode by itself. All of this rests on the
+entry, not on your grants; revoking the person who entered, or listing them in
+`auth.deniedSubjects`, stops it.
+
+Watch it with `bronzewardctl recovery status`, or on the **Recovery** page. Each machine says whether
+the server goes on by itself or the machine is yours (`by hand`), with the reason and the next step.
+After a restore of the database, a machine you added after the backup is not there: add it again.
+
+Meanwhile, through the recovery instance, which accepts no plan and no approval:
 
 - Re-record every revocation the restore erased (`POST /identity-revocations`, or `bronzewardctl
   identity revoke`, which states that a revocation is permanent, adds no `auth.deniedSubjects`
@@ -317,35 +330,35 @@ Where you restored the database, check what it brought back: `bronzewardctl gran
 backup works again, and one made after it is gone. Make them what should be in force now. Where you
 restored only OpenBao or the credential store, they are still current: skip this.
 
-- The recovery instance refuses to write a rule: do that after the restart of step 4.
+- Creating a rule waits for the restart of step 5: the recovery instance refuses it.
+- `bronzeward token list` needs `-config` for this installation, and `grant list` and `rule list`
+  show one page unless you add `--all`.
 - Without `-roles` and `-permissions`, `bronzeward token rotate` copies those of the newest token
-  in the restored database, which can be more than the service should hold: name both
-  (`-permissions none` for none).
+  of that service identity in the restored database, which can be more than the service should
+  hold: name both (`-permissions none` for none).
 
-### 4. Restart normally, still in recovery mode
+The server's checks do not cover the provider references or the backup pairing
+([step 6](#6-by-hand-a-machine-that-stays-closed), "Check dependencies"): those stay yours.
 
-Once the entry is recorded, stop the recovery instance and start the instances without the flag,
-as `fixtures/scenarios/s7` does before the last release. The installation stays in recovery mode
-until the exit (step 6): no plan commits on a scope that is not yet released. The recovery instance
-runs no executor or publish worker, so the normal restart is what settles a restored operation that
-has an attempt and runs any publication you queued. Without it, such an operation stays
-`unresolved`, its scope can never be released, and the exit is refused. A queued publication that
-changes a machine's assignment fails with `409 recovery-mode-active` while that machine's scope is
-not released. Release that scope before this restart, as s7 does with the worker, or submit the
-publication again after the release.
+### 5. Restart normally
+
+Stop the recovery instance and start the instances without the flag. Restart even where recovery
+mode has already ended: the recovery instance never accepts a plan, and runs no executor or publish
+worker. Where recovery mode is still on, no plan commits on a machine that is not released, and the
+server goes on releasing. The normal restart is what settles a restored operation that has an
+attempt and runs any publication you queued. Without it, such an operation stays `unresolved`, its
+scope can never be released, and the exit is refused. A queued publication that changes a machine's
+assignment fails with `409 recovery-mode-active` while that machine's scope is not released.
+Release that scope before this restart, as s7 does with the worker, or submit the publication again
+after the release.
 
 ```sh
 bin/bronzeward serve -config bronzeward.yaml     # fixture: fixtures/bin/inject kill B-recovery, then inject start B
 ```
 
-### 5. Account, mark and release each machine
+### 6. By hand: a machine that stays closed
 
-The server does this for a machine that passes every check: no restored operation or attempt holds
-it, its recorded identity answers, its configuration did not change between the reads and is the one
-`Applied` explains, no drift is open and its artifact and Talos access check. It takes several
-minutes. A missing or unreachable dependency it tries again until it passes. The steps below are for
-every other machine.
-
+Account for it, mark it and release it, for each machine that `recovery status` shows as `by hand`.
 Each machine goes `pre-restore-unaccounted`, then `unresolved` or `blocked`, then `ready`, then
 `released`. `GET /recovery` shows every scope's state.
 
@@ -425,12 +438,11 @@ Each machine goes `pre-restore-unaccounted`, then `unresolved` or `blocked`, the
    The client has no retry, no "mark successful" and no batch form. Any other verb under
    `recovery` is unknown, and a second machine argument is a usage error.
 
-### 6. Exit recovery mode
+### 7. Exit by hand
 
-Once every scope is released, the server ends recovery mode by itself. After a restore of the
-database, a machine you added after the backup is not here: add it again. The server does not end
-recovery mode where there is no machine at all, or where the person who entered was revoked or listed
-in `auth.deniedSubjects`. The command below is for those two cases. In the second one, `$recovery`
+The server ends recovery mode by itself, also after you released the last machine yourself. It does
+not where there is no machine at all, or where the person who entered was revoked or listed in
+`auth.deniedSubjects`. The command below is for those two cases. In the second one, `$recovery`
 is refused: use the token of another `admin`.
 
 ```sh
