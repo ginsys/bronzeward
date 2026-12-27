@@ -221,7 +221,7 @@ enter_web() {
   local who
   web_act enter enter BW_FIXTURE_DB_BACKUP="$db_backup" BW_FIXTURE_DB_TAKEN="$t_at" BW_FIXTURE_PROVIDER_BACKUP="$bao_backup" \
     BW_FIXTURE_PROVIDER_TAKEN="$bao_at" BW_FIXTURE_STOPPED="$stopped_at" BW_FIXTURE_TEXT="$entry_reason" &&
-    web_done enter 'ACT enter: answer: Recovery mode entered \(act ' || return 1
+    web_done enter 'ACT enter: answer: Recovery mode entered\. Scopes marked pre-restore-unaccounted: 2 machines\.' || return 1
   epoch=$(sql "SELECT epoch FROM installation_state") && [ -n "$epoch" ] && [ "$epoch" != "$restored_epoch" ] || return 1
   who=$(who_id h-recovery) && [ -n "$who" ] || return 1
   same "$(sql "SELECT entered_by FROM recovery_epoch WHERE epoch = '$epoch'")" "$who"
@@ -514,7 +514,7 @@ exited() {
       cli_kept exit "^Scopes returned to normal: 2: .*$machine_cp" && cli_kept exit "^Scopes returned to normal: 2: .*$machine_w"
     return
   elif [ "$s7_mode" = web ]; then
-    web_act exit exit && web_done exit 'ACT exit: answer: Recovery mode left \(act '
+    web_act exit exit && web_done exit 'ACT exit: answer: Recovery mode left\.'
     return
   fi
   fresh h-recovery
