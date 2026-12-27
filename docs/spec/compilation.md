@@ -2447,7 +2447,8 @@ when the machine is in its place.
 **A setting** is a value, a whole list, an empty block, or a `$patch: delete`. It
 is named by its document (kind and name) and its path. What names a document is
 no setting: `apiVersion`, `kind` and `name`, or `version` in the document without
-a kind. A null says nothing, so a block that holds only nulls is an empty block.
+a kind. A null says nothing, so a block that holds only nulls is an empty block,
+and a document that is empty or null is none.
 Two sides are equal when their content is, also inside an embedded document. The
 order of the keys in a block does not matter. A reference is the secret and
 version behind it, not its name. A value counts as it is spelled: `110` and
@@ -2458,15 +2459,18 @@ version behind it, not its name. A value counts as it is spelled: `110` and
 1. The narrower place wins.
 2. At one place, own wins over library, whatever either says.
 3. Equal values count once, at the narrowest place that gives them. Of equally
-   strong texts that give the same, the one given first is named as the winner.
+   strong texts that give the same, the one given first is named as the winner,
+   and of two deletes the one of the wider block.
 4. Two equally strong texts that differ are **refused**. Two groups are equally
    narrow, and so are two library texts at one place.
 5. Two places that give different lists are **refused**, also when one is
-   narrower. Only the base's lists give way, whole.
+   narrower, or when a third text gives something else. Only the base's lists give way, whole.
 6. **A `$patch: delete`** of a setting, a block or a whole document says "absent"
    for everything inside it, with the strength of the text it stands in. Rules 1
    and 2 then decide for each setting inside. So a narrower setting inside a
-   block that a wider place deletes stays, alone. When one of two equally strong
+   block that a wider place deletes stays, alone, and a library delete that own
+   text beats at the block itself still counts for what is inside. What stands
+   beside the `$patch` in its block does not count, as in Talos. When one of two equally strong
    texts deletes and the other sets, that is refused. The delete counts before
    any disagreement below it: two groups that differ inside a block which the
    machine deletes are not refused. A delete is not a list, so rule 5 does not
@@ -2489,7 +2493,8 @@ the block itself: an empty block, a value or a list.
 **What is not read.** These are errors for the whole machine, as the rules do not
 say what they mean: a merge key (`<<`), a `$patch` inside a list or one that is no
 delete, a document that is no block or is named by a reference, and a reference
-whose secret is not given. A setting given in an old field and in its newer
+whose secret is not given. An embedded document is one value: what it holds, a
+merge key or a `$patch` too, is compared and not applied. A setting given in an old field and in its newer
 document is not found here (§6 step 7, choice §16.59): the function knows no
 Talos field. Nor does it know whether Talos accepts the result.
 
