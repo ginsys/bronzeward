@@ -1617,6 +1617,8 @@ For each machine:
    Talos's check refuses that field alone. Where no source is found to give either
    side, or the addition would spell a secret value, the message stands alone. A
    test fails when the pinned library has such a document the table does not name.
+   A text that writes a bare number as a key beside a delete directive can be
+   left out of the named sources.
 8. **Validate** the complete materialized configuration. First the checks of
    the cluster's contract (§10.2): a kind, field or value that contract does not
    have refuses publication here, before the library's validation, whose
