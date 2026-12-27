@@ -1,0 +1,422 @@
+package api
+
+import (
+	"cmp"
+	"context"
+	"database/sql"
+	"net"
+	"net/http"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/ginsys/bronzeward/internal/auth"
+	"github.com/ginsys/bronzeward/internal/config"
+	"github.com/ginsys/bronzeward/internal/provider"
+	"github.com/ginsys/bronzeward/internal/talos"
+	"github.com/ginsys/bronzeward/internal/talos/talostest"
+)
+
+const autoFloor = 200 * time.Millisecond
+
+// autoEnv is an execEnv with both machines of its cluster served, each by a stand-in node holding
+// standInConfig, its Applied digest. Nothing is committed, so a restore leaves no operation.
+type autoEnv struct {
+	*execEnv
+	node2 *talostest.Node
+	m2    string
+}
+
+func newAutoEnv(t *testing.T) *autoEnv {
+	t.Helper()
+	xe := newExecEnv(t)
+	ae := &autoEnv{execEnv: xe, node2: talostest.Serve(t, xe.pki), m2: xe.target.machine2}
+	var uuid, nodeID sql.NullString
+	var cluster string
+	if err := ae.db.QueryRow(`SELECT m.smbios_uuid::text, m.talos_node_id, c.talos_cluster_id FROM machine m
+		JOIN cluster c ON c.id = m.cluster WHERE m.id = $1`, ae.m2).Scan(&uuid, &nodeID, &cluster); err != nil {
+		t.Fatal(err)
+	}
+	ae.node2.SetSMBIOSUUID(t, uuid.String, uuid.Valid)
+	ae.node2.SetNodeID(t, cmp.Or(nodeID.String, "node-b"))
+	ae.node2.SetClusterID(t, cluster)
+	ae.node2.SetMachineConfig(t, []byte(standInConfig))
+	mustExec(t, ae.db, `UPDATE machine SET talos_endpoint = $2 WHERE id = $1`, ae.m2, ae.node2.Endpoint)
+	ae.applied(t, ae.machine, ae.m2)
+	// The fixture also holds a machine no node serves, which stays closed beside these two.
+	return ae
+}
+
+// applied records each machine's Desired and Applied release, the configuration its node holds.
+func (ae *autoEnv) applied(t *testing.T, machines ...string) {
+	t.Helper()
+	digest := talos.ConfigurationDigest([]byte(standInConfig))
+	for _, m := range machines {
+		mustExec(t, ae.db, `UPDATE machine_state SET desired = $2, applied_release = $2, applied_digest = $3,
+			applied_source = 'adoption', baseline_revision = 1 WHERE machine = $1`, m, ae.target.rel, digest[:])
+	}
+}
+
+// restored is a recovery start whose entry h-recovery recorded, every earlier instance stopped ten
+// minutes ago, so that the transport deadline has passed. With no life given it runs no recovery
+// loop: the test takes its passes.
+func (ae *autoEnv) restored(t *testing.T, key string, life context.Context) *API {
+	t.Helper()
+	ae.env.d.exe = nil
+	if life != nil {
+		ae.env.d.exe, ae.env.d.life, ae.env.d.runs = ae.x, life, &sync.WaitGroup{}
+	}
+	ae.env.d.exec = testExecution()
+	ae.env.d.exec.SettleFloor = autoFloor
+	var entered atomic.Int32
+	r := recoveryStart(t, ae.env, &entered, options{nodeTimeout: 3 * time.Second})
+	body := strings.Replace(entryBodyText, "2026-09-25T03:00:00Z", time.Now().Add(-10*time.Minute).UTC().Format(time.RFC3339Nano), 1)
+	decode[entryBody](t, ae.enter(r, key, body), http.StatusCreated)
+	r.d.exe = ae.x
+	return r
+}
+
+// passes takes recovery passes on a, a settle floor apart, until done.
+func (ae *autoEnv) passes(t *testing.T, a *API, what string, done func() bool) {
+	t.Helper()
+	for range 40 {
+		if !a.recoveryReadPass(t.Context()) {
+			t.Fatalf("%s: the recovery passes ended", what)
+		}
+		if done() {
+			return
+		}
+		time.Sleep(autoFloor)
+	}
+	t.Fatalf("%s: not after 40 passes", what)
+}
+
+// more takes n further passes.
+func (ae *autoEnv) more(t *testing.T, a *API, n int) {
+	t.Helper()
+	ae.passes(t, a, "further passes", func() bool { n--; return n <= 0 })
+}
+
+func (ae *autoEnv) scope(t *testing.T, m string) string {
+	t.Helper()
+	var s string
+	if err := ae.db.QueryRow(`SELECT scope_state FROM machine WHERE id = $1`, m).Scan(&s); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func (ae *autoEnv) bothIn(t *testing.T, state string) func() bool {
+	return func() bool { return ae.scope(t, ae.machine) == state && ae.scope(t, ae.m2) == state }
+}
+
+func (ae *autoEnv) reads(t *testing.T, m, purpose string) int {
+	t.Helper()
+	return count(t, ae.db, `SELECT count(*) FROM observation_start s JOIN machine_event e ON e.machine = s.machine
+		AND e.revision = s.revision WHERE s.machine = $1 AND s.purpose = $2 AND e.epoch = $3`, m, purpose, epoch(t, ae.db))
+}
+
+func (ae *autoEnv) marks(t *testing.T, m string) int {
+	t.Helper()
+	return count(t, ae.db, `SELECT count(*) FROM machine_event WHERE machine = $1 AND kind = 'scope-state' AND epoch = $2
+		AND entry->>'cause' = 'restoration-mark'`, m, epoch(t, ae.db))
+}
+
+func (ae *autoEnv) entryAct(t *testing.T) string {
+	t.Helper()
+	var act string
+	if err := ae.db.QueryRow(`SELECT id FROM act WHERE action = 'recovery.enter' AND epoch = $1`, epoch(t, ae.db)).Scan(&act); err != nil {
+		t.Fatal(err)
+	}
+	return act
+}
+
+func (ae *autoEnv) decrypt(err error) {
+	ae.x.mu.Lock()
+	defer ae.x.mu.Unlock()
+	ae.x.decryptErr = err
+}
+
+// nothingSent fails the test if a node was asked to change anything.
+func (ae *autoEnv) nothingSent(t *testing.T) {
+	t.Helper()
+	if n := len(ae.node.AppliedRequests()) + len(ae.node2.AppliedRequests()); n != 0 {
+		t.Fatalf("%d requests that change a machine after the restore", n)
+	}
+}
+
+// §7.7: the one entry releases every machine that passes every check, with two servers running, each
+// step recorded once under the entry's person and act and marked automatic; no further act exists and
+// nothing is sent to a machine.
+func TestServerReleasesAfterRestore(t *testing.T) {
+	t.Parallel()
+	ae := newAutoEnv(t)
+	life, stop := context.WithCancel(t.Context())
+	r := ae.restored(t, "auto", life)
+	defer stopping(r, stop)
+	other := observer(t, ae.env, ae.x, options{nodeTimeout: 3 * time.Second})
+	other.startRecoveryReads()
+	deadline := time.Now().Add(time.Minute)
+	for !ae.bothIn(t, "released")() {
+		if time.Now().After(deadline) {
+			t.Fatalf("scopes %s and %s; want both released", ae.scope(t, ae.machine), ae.scope(t, ae.m2))
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	human, act := ae.principalOf("h-recovery"), ae.entryAct(t)
+	for _, m := range []string{ae.machine, ae.m2} {
+		if n := count(t, ae.db, `SELECT count(*) FROM scope_accounting a JOIN scope_release r ON r.machine = a.machine AND r.epoch = a.epoch
+			WHERE a.machine = $1 AND a.decided_by = $2 AND a.act = $3 AND r.released_by = $2 AND r.act = $3`, m, human, act); n != 1 {
+			t.Fatalf("scope %s: no accounting and release under the entry", m)
+		}
+		if n := count(t, ae.db, `SELECT count(*) FROM machine_event WHERE machine = $1 AND kind = 'scope-state' AND entry->>'act' = $2
+			AND entry->'automatic' = 'true'::jsonb AND entry->>'cause' IN ('post-restore-accounting', 'restoration-mark', 'release')`,
+			m, act); n != 3 {
+			t.Fatalf("scope %s: %d automatic entries; want accounting, mark and release once each", m, n)
+		}
+	}
+	if n := count(t, ae.db, `SELECT count(*) FROM act WHERE action LIKE 'recovery.%' AND action <> 'recovery.enter'`); n != 0 {
+		t.Fatalf("%d recovery acts beside the entry", n)
+	}
+	ae.nothingSent(t)
+}
+
+// restoredOp leaves the second machine with an operation the restore brings back, with an attempt
+// when sent.
+func (ae *autoEnv) restoredOp(t *testing.T, sent bool) {
+	t.Helper()
+	ae.second(t)
+	ae.evidence(t, ae.plan2, nil)
+	r, err := ae.a.commitPlan(context.Background(), ae.plan2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sent {
+		if _, err := ae.a.recordAttempt(context.Background(), r.Operation, 1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ae.applied(t, ae.m2)
+}
+
+// §7.7: a machine that fails one check stays closed, and the machine beside it is released in the
+// pass that reads it for the second time. Where only a person can change the outcome the server
+// takes no further restoration observation.
+func TestServerLeavesScopeToAPerson(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name    string
+		arrange func(t *testing.T, ae *autoEnv) // before the entry
+		entered func(t *testing.T, ae *autoEnv) // after it, before the first pass
+		state   string
+		marks   int
+		final   bool
+	}{
+		{name: "restored operation", arrange: func(t *testing.T, ae *autoEnv) { ae.restoredOp(t, false) },
+			state: "pre-restore-unaccounted"},
+		{name: "unaccounted attempt", arrange: func(t *testing.T, ae *autoEnv) { ae.restoredOp(t, true) },
+			state: "pre-restore-unaccounted"},
+		{name: "configuration moved", state: "pre-restore-unaccounted", entered: func(t *testing.T, ae *autoEnv) {
+			(&attemptEnv{commitEnv: ae.commitEnv}).recoveryRead(t, ae.m2, -4*time.Minute, "rv-before")
+		}},
+		{name: "other identity", state: "pre-restore-unaccounted", arrange: func(t *testing.T, ae *autoEnv) {
+			ae.node2.SetNodeID(t, "another-node-id-0123456789")
+			ae.node2.SetSMBIOSUUID(t, "1b5a6c1e-2f3d-4e5f-8a9b-0c1d2e3f4a5b", true)
+		}},
+		{name: "no answer", state: "pre-restore-unaccounted", arrange: func(t *testing.T, ae *autoEnv) {
+			silent, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = silent.Close() })
+			mustExec(t, ae.db, `UPDATE machine SET talos_endpoint = $2 WHERE id = $1`, ae.m2, silent.Addr().String())
+		}},
+		{name: "drift", state: "ready", marks: 1, final: true, arrange: func(t *testing.T, ae *autoEnv) {
+			ae.node2.SetMachineConfig(t, []byte(strings.Replace(standInConfig, "  type: worker\n",
+				"  type: worker\n  network:\n    hostname: elsewhere\n", 1)))
+		}},
+		{name: "no Applied", state: "ready", marks: 1, final: true, arrange: func(t *testing.T, ae *autoEnv) {
+			mustExec(t, ae.db, `UPDATE machine_state SET applied_release = NULL, applied_digest = NULL, applied_source = NULL,
+				baseline_revision = NULL WHERE machine = $1`, ae.m2)
+		}},
+		{name: "refused artifact", state: "blocked", marks: 1, arrange: func(t *testing.T, ae *autoEnv) {
+			mustExec(t, ae.db, `ALTER TABLE release_machine DISABLE TRIGGER immutable_rows`)
+			mustExec(t, ae.db, `UPDATE release_machine SET key_name = 'bw-other' WHERE release = $1 AND machine = $2`, ae.target.rel, ae.m2)
+			mustExec(t, ae.db, `ALTER TABLE release_machine ENABLE TRIGGER immutable_rows`)
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			ae := newAutoEnv(t)
+			if c.arrange != nil {
+				c.arrange(t, ae)
+			}
+			r := ae.restored(t, "person", nil)
+			if c.entered != nil {
+				c.entered(t, ae)
+			}
+			ae.passes(t, r, "the good scope is released", func() bool {
+				released := ae.scope(t, ae.machine) == "released"
+				if !released && ae.reads(t, ae.machine, "recovery") >= 2 {
+					t.Fatal("the good scope was not released in the pass of its second read")
+				}
+				return released
+			})
+			ae.more(t, r, 8)
+			if s := ae.scope(t, ae.m2); s != c.state {
+				t.Fatalf("the scope is %s; want %s", s, c.state)
+			}
+			if n := count(t, ae.db, `SELECT count(*) FROM scope_release WHERE machine = $1`, ae.m2); n != 0 {
+				t.Fatal("the server released it")
+			}
+			if n := ae.marks(t, ae.m2); n != c.marks {
+				t.Fatalf("%d mark entries; want %d", n, c.marks)
+			}
+			switch n := ae.reads(t, ae.m2, "restoration"); {
+			case c.marks == 0 && n != 0:
+				t.Fatalf("%d restoration observations of a scope never accounted", n)
+			case c.final && n != 1:
+				t.Fatalf("%d restoration observations; want the one before it was left to a person", n)
+			case c.marks == 1 && !c.final && n < 2:
+				t.Fatalf("%d restoration observations; want the server to try again", n)
+			}
+			ae.nothingSent(t)
+		})
+	}
+}
+
+// §7.7: a dependency that is away is tried again without end, and the server goes on by itself when
+// the check passes; a mark is written only when its result changed.
+func TestServerRetriesDependencies(t *testing.T) {
+	t.Parallel()
+	ae := newAutoEnv(t)
+	r := ae.restored(t, "away", nil)
+	status := func(code int) {
+		ae.keys.kv.mu.Lock()
+		defer ae.keys.kv.mu.Unlock()
+		if code == 0 {
+			delete(ae.keys.kv.status, "GET")
+			return
+		}
+		ae.keys.kv.status["GET"] = code
+	}
+	status(http.StatusServiceUnavailable)
+	ae.more(t, r, 4)
+	if !ae.bothIn(t, "pre-restore-unaccounted")() {
+		t.Fatal("a scope was accounted while no machine could be read")
+	}
+	ae.decrypt(provider.ErrUnavailable)
+	status(0)
+	ae.passes(t, r, "both are marked blocked", ae.bothIn(t, "blocked"))
+	ae.more(t, r, 8)
+	for _, m := range []string{ae.machine, ae.m2} {
+		if marks, reads := ae.marks(t, m), ae.reads(t, m, "restoration"); marks != 1 || reads < 2 {
+			t.Fatalf("scope %s: %d marks over %d restoration observations; want one mark and another try", m, marks, reads)
+		}
+	}
+	ae.decrypt(nil)
+	ae.passes(t, r, "both are released", ae.bothIn(t, "released"))
+	for _, m := range []string{ae.machine, ae.m2} {
+		if marks := ae.marks(t, m); marks != 2 {
+			t.Fatalf("scope %s: %d marks; want the blocked one and the ready one", m, marks)
+		}
+	}
+	ae.nothingSent(t)
+}
+
+// §7.7: the server acts on the entry's authority alone. Once the person who entered is revoked or
+// listed in deniedSubjects it records no step, and its reads go on.
+func TestServerStopsWithItsAuthority(t *testing.T) {
+	t.Parallel()
+	for _, how := range []string{"revoked", "denied"} {
+		t.Run(how, func(t *testing.T) {
+			t.Parallel()
+			ae := newAutoEnv(t)
+			r := ae.restored(t, how, nil)
+			var id, iss, sub string
+			if err := ae.db.QueryRow(`SELECT id, iss, sub FROM principal WHERE id = $1`, ae.principalOf("h-recovery")).Scan(&id, &iss,
+				&sub); err != nil {
+				t.Fatal(err)
+			}
+			if how == "revoked" {
+				mustExec(t, ae.db, `UPDATE principal SET revoked = true WHERE id = $1`, id)
+			} else {
+				r.denied = auth.NewDenied([]config.DeniedSubject{{Iss: iss, Sub: sub}})
+			}
+			ae.more(t, r, 6)
+			if ae.reads(t, ae.machine, "recovery") < 2 || !ae.bothIn(t, "pre-restore-unaccounted")() {
+				t.Fatalf("scopes %s and %s after the authority ended", ae.scope(t, ae.machine), ae.scope(t, ae.m2))
+			}
+		})
+	}
+}
+
+// §7.7: a server that ends between two steps is resumed by the next one from the records, and a second
+// entry starts over, the process of the earlier epoch deciding nothing.
+func TestServerResumesAndStartsOver(t *testing.T) {
+	t.Parallel()
+	t.Run("restart", func(t *testing.T) {
+		t.Parallel()
+		ae := newAutoEnv(t)
+		ae.decrypt(provider.ErrUnavailable)
+		r := ae.restored(t, "restart", nil)
+		ae.passes(t, r, "both are accounted", ae.bothIn(t, "blocked"))
+		ae.decrypt(nil)
+		next := observer(t, ae.env, ae.x, options{nodeTimeout: 3 * time.Second})
+		ae.passes(t, next, "both are released by the next server", ae.bothIn(t, "released"))
+		if n := count(t, ae.db, `SELECT count(*) FROM scope_accounting`); n != 2 {
+			t.Fatalf("%d accountings; want one per scope", n)
+		}
+	})
+	t.Run("second entry", func(t *testing.T) {
+		t.Parallel()
+		ae := newAutoEnv(t)
+		first := ae.restored(t, "first", nil)
+		ae.more(t, first, 1)
+		before := epoch(t, ae.db)
+		second := ae.restored(t, "second", nil)
+		if first.recoveryReadPass(t.Context()) {
+			t.Fatal("the process of the superseded epoch goes on")
+		}
+		ae.passes(t, second, "both are released", ae.bothIn(t, "released"))
+		if n := count(t, ae.db, `SELECT count(*) FROM scope_accounting WHERE epoch = $1`, before); n != 0 {
+			t.Fatalf("%d accountings in the superseded epoch", n)
+		}
+	})
+}
+
+// §7.7: a person's mark and release while the server checks the same machine wins; the server writes
+// nothing over it and goes on with the other.
+func TestServerLosesToAPersonsAct(t *testing.T) {
+	t.Parallel()
+	ae := newAutoEnv(t)
+	r := ae.restored(t, "hand", nil)
+	first := slices.Min([]string{ae.machine, ae.m2}) // the server takes the scopes in identifier order
+	me := &markEnv{attemptEnv: &attemptEnv{commitEnv: ae.commitEnv}, x: ae.x}
+	var once sync.Once
+	ae.x.mu.Lock()
+	ae.x.onDecrypt = func() {
+		once.Do(func() {
+			ae.x.mu.Lock()
+			ae.x.onDecrypt = nil
+			ae.x.mu.Unlock()
+			decode[scopeMarkBody](t, me.mark(r, first, "hand"), http.StatusCreated)
+			decode[scopeReleaseBody](t, me.release(r, first, "hand"), http.StatusCreated)
+		})
+	}
+	ae.x.mu.Unlock()
+	ae.passes(t, r, "both are released", ae.bothIn(t, "released"))
+	act := ae.entryAct(t)
+	if n := count(t, ae.db, `SELECT count(*) FROM scope_release WHERE machine = $1 AND act <> $2`, first, act); n != 1 {
+		t.Fatal("the person's release is not the one recorded")
+	}
+	if n := ae.marks(t, first); n != 1 {
+		t.Fatalf("%d marks of the scope a person released; want theirs alone", n)
+	}
+	if n := count(t, ae.db, `SELECT count(*) FROM scope_release WHERE machine <> $1 AND act = $2`, first, act); n != 1 {
+		t.Fatal("the server did not release the other scope")
+	}
+}
