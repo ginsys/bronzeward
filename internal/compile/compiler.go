@@ -311,7 +311,8 @@ func compile(in Input, sources []Source, decide bool) (Compiled, error) {
 	if cause, err := m.validate(in.Mode); err != nil {
 		// The message of the restored trace pass is the template: only its text redacts the
 		// real message, and its own text never leaves (compilation.md §8.3).
-		return Compiled{}, explain("validation", err, cause, sources, rts, nil, func() (string, error) { return checked[0].validate(in.Mode) })
+		err = explain("validation", err, cause, sources, rts, nil, func() (string, error) { return checked[0].validate(in.Mode) })
+		return Compiled{}, nameRefused(err, sources, real, m.bytes())
 	}
 	// And a key such a node would have merged otherwise from the same layers.
 	if err := mergeRefusal(in.Contract, sources, real, m.bytes()); err != nil {
