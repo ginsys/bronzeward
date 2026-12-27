@@ -6,10 +6,10 @@ Investigation for [ginsys/bronzeward#1726](https://github.com/ginsys/bronzeward/
 
 ## Answer
 
-- **The splits measured keep the same bytes unless a fragment attached before clashes with a moved setting**: one made
-  by the product's proposal code, five thinned imports built by hand. A clash is another value or list, which places
-  refuse, or a block or address given again with less in it, which silently changes the result (section 3). The build
-  has to compare every machine's bytes.
+- **Places give today's bytes for a split state unless a fragment attached before clashes with a moved setting.** Only
+  the proposal code's split was also compared with the import before it; five hand-built ones were not. A clash is
+  another value or list (refused), or a block or address given again with less in it (another result, silently;
+  section 3). The build has to compare every machine's bytes, before the split and after.
 - **Neither the "small" nor the "large" mechanism gives the expected result in every case.** A third, **write out**,
   does: 34 of 34 cases, on contracts v1.14 and v1.15, when it also reads the generated base as its weakest text. Build
   that one.
@@ -28,8 +28,9 @@ list given differently at two places is refused; `$patch: delete` means absent. 
 - The generated base is weaker than every place: what a place sets replaces it, a list whole.
 - An empty block is a setting: for Talos a block can count by being there (`.machine.features.imageCache`,
   `.cluster.discovery`; [old fields](20261226-talos-old-config-fields.md)).
-- A null says nothing: the wider value stays, as today's composition has it (Talos `merge.go` lines 158 and 215;
-  "small" leaves it to Talos). Whether a person who types null gets a refusal is for the second build step.
+- A null says nothing: the wider value stays, as today's composition has it (Talos `merge.go` lines 158 and 215),
+  except on the two plain yes/no settings, where a stored fragment's null gives `false` today, so reading stored state
+  as places has to write `false` there. Whether a person who types null gets a refusal is for the second build step.
 - Write out refuses two documents of one kind and name in one text, and a document deleted at one place and set at a
   place as narrow or narrower.
 
@@ -62,14 +63,14 @@ added or corrected after a run, as the file's history shows. Talos machinery v1.
   not tried that way.
 
 Two wrong expectations were corrected after the first run: empty text over a text field reads `""`, not absent; a null
-is accepted. All three mechanisms had to drop a winning `$patch: delete` of what nothing holds, which composition
-refuses. A review found faults, now fixed: a document's own setting called `version` was dropped, a key holding `/`
-read as two keys, and equal list entries differed by key order.
+is accepted. All three mechanisms had to drop a winning `$patch: delete` of a setting nothing holds, which composition
+refuses (the delete of a whole document nothing holds is skipped). A review found faults, now fixed: a `version`
+setting was dropped, a `/` in a key read as two keys, and key order made equal list entries differ.
 
 ## 2. What "small" would have to take out
 
 Read from the types of all 107 document kinds (`types_test.go.txt`); the numbers count settings in the types, and the
-full list is in the program's output.
+program's output lists them, the last row's aside.
 
 | A setting of this kind | Count | When two places give it |
 | --- | --- | --- |
@@ -89,7 +90,7 @@ So "small" is not small: it needs the types, and cannot keep a plain yes/no. A t
 Layers global, site and cluster become all machines, role the role, workload a group, override the machine. The
 thinned import is the machine's own. The 19 shapes were chosen to probe this; the counts are of these shapes, not a
 share of real clusters. Today's result is composed in the order a publication uses; "same bytes" means the same
-configuration digest, the one a publication records (trailing newlines aside).
+configuration digest (trailing newlines aside), without the hostname a publication adds last.
 
 **Shapes where trimming the own text of what the fragments set is not enough: small 8, large 9, write out 10, of 19.**
 Small has fewer because it keeps Talos's habits above. Write out's other 9 include the five thinned imports built by
@@ -113,10 +114,9 @@ proposal code on four machines (54 settings moved on each, a list, a yes/no and 
 | import holds time servers, a fragment adds one | no: take the list out | 1 of 2 / 0 of 2 |
 | cluster and role each add a file to a keyed list | no: take the list out | 1 of 3 / 0 of 3 |
 
-"Own text" here is the trimmed import plus that one setting. As stored, the yes/no and address shapes compose without
-a word and give another result, and the other eight are refused. Also silently another result: the two shapes where a
-fragment sets what the import still holds, until trimmed, and the import-and-fragment list after a trim alone. For a
-list:
+"Own text" is the trimmed import plus that setting. As stored, the yes/no and address shapes silently give another
+result and the other eight are refused; silently too, the two shapes where a fragment sets what the untrimmed import
+holds, and the import-and-fragment list after a trim alone. For a list:
 
 - **Take out** of each fragment the list, and give the whole of it as own text to each machine that needs it. This was
   composed and gives the same bytes. It changes a shared fragment: a new library version, which also concerns other
@@ -131,9 +131,9 @@ list:
 Nine deliberate breaks: order turned round, widest wins, losing list left in, wider value kept under 0 or empty,
 nothing cut, refusals off, library beats own, delete ignored, null taken as a value. Every case that is not a control
 (3 controls) fails under some break of some mechanism, not always the break of its own rule: in "small", order decides
-a plain value, so "widest wins" changes only what is cut, and "null over a value" shows none there. In write out, which
-cuts nothing, "nothing cut" lets a later text overwrite the winner; its own two breaks, dropping a winner and writing a
-loser, fail 24 and 20 cases. Its texts in reverse order give the same bytes or the same refusal in 34 of 34.
+a plain value, so "widest wins" changes only what is cut, and "null over a value" shows none there. In write out,
+which cuts nothing, "nothing cut" lets a later text overwrite the winner; its own two breaks, dropping a winner and
+writing a loser, fail 24 and 20 cases. Its texts in reverse order give the same bytes or the same refusal in 34 of 34.
 
 ## 5. Time
 
@@ -147,7 +147,7 @@ of one mechanism is wider than the difference between them; all sorted readings 
 - It knows which keys name a document (`apiVersion`, `kind`, `name`, and `version` in the old main document only; 57
   of 107 kinds are named, and no other kind has a top-level `name`), `$patch: delete`, and an empty block. No merge
   rule, no type.
-- An unknown kind passes to composition, which refuses it; references and embedded documents stay unresolved (3 cases).
+- An unknown kind reaches composition, which refuses it; references and embedded documents stay unresolved (3 cases).
 - **A composition refusal names the written text, not the fragment the author wrote.** The build needs to map it back;
   it knows which text won each setting.
 - It is the longest: 102 lines of code against 48 for "large" and 51 for "small", not counting what they share. About
@@ -157,4 +157,4 @@ of one mechanism is wider than the difference between them; all sorted readings 
 
 No server, database, schema, web page or real configuration. Not old and new Talos field forms together
 ([ginsys/bronzeward#1705](https://github.com/ginsys/bronzeward/issues/1705)), a profile's own clash rule, a send to a
-node, or a map against a single value. One split came from the proposal code; worker shapes use a control plane's base.
+node, or a map against a single value. Worker shapes use a control plane's generated base.
