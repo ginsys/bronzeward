@@ -7,11 +7,12 @@ import (
 	"testing"
 )
 
-// The library panicked on keys like these and ended the server (ginsys/bronzeward#1706). The markers
-// are long, and the key's is negative: no identifier or hexadecimal rendering in a row holds it.
+// The library panicked on keys like these and ended the server (ginsys/bronzeward#1706). No identifier or
+// hexadecimal rendering in a row holds a marker: the key's is long and negative, and the value's holds the
+// digit 0 beside letters that are no hexadecimal digits.
 const (
 	keyMarker   = "-73160942"
-	valueMarker = "qzxvaluemarker"
+	valueMarker = "qzx0valuemarker"
 	podLabelKey = "version: v1alpha1\nmachine:\n  type: worker\n  pods:\n    - apiVersion: v1\n      kind: Pod\n" +
 		"      metadata:\n        labels:\n          " + keyMarker + ": " + valueMarker + "\n"
 	mergedValueKey = "machine:\n  kubelet:\n    extraConfig:\n      a: " + valueMarker + "\n      <<: {x: {" + keyMarker + ": c}}\n"

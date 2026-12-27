@@ -480,7 +480,7 @@ give a node a path that reads as an embedded document's.
    mapping key that is not a scalar, which no path token can name, an outer
    mapping key holding `|` (§2.2), and an outer `!!binary` key, which decodes
    to text its token does not show.
-   Two texts are refused here too, before the machinery loads any document
+   Three texts are refused here too, before the machinery loads any document
    **(choice §16.57)**. The refusal names the documents and what is wrong, never a
    key or a value.
    - **A mapping with a merge key (`<<`) and a key that is not a plain string**,
@@ -495,6 +495,14 @@ give a node a path that reads as an embedded document's.
      No supported contract knows the kind, and its file names can be secret. The
      machinery drops a document that holds only `version`, `kind` and `name`, so
      such a one would be stored and then be missing from every release.
+   - **A document that the machinery would drop although it says a kind or a
+     name** (rule `schema-unloadable`): every key is `version`, `kind` or `name`,
+     every key and value is a scalar, and `kind` or `name` is among the keys. The
+     machinery takes such a document for an empty one before it asks for an
+     `apiVersion`, so it would be stored and then be missing from every release.
+     The refusal says that `apiVersion` is missing. A document with only
+     `version`, one of comments only and an empty one say nothing and are
+     accepted.
 
    One refusal comes from the machinery itself, while step 3 loads each document
    on its own: **the machinery panics** **(choice §16.58)**. The server
@@ -1461,7 +1469,9 @@ For each machine:
    An input that has a mapping of the rule `merge-key` (§2.3 step 2) is refused
    before the machinery loads one, naming the input and its documents. A text
    stored before the save refused it is so refused by every composition: a
-   publication's, the library check's and the equivalence check's (§6.2).
+   publication's, the library check's and the equivalence check's (§6.2). So is
+   an input with a document that the machinery would drop (§2.3 step 2), with
+   rule `schema-unloadable`.
    A panic of the machinery while composing or checking refuses the publication,
    and the library check names the machine, with rule `rejected`: the operation
    ends, and no restart takes it again (§16.58). No save stores a key or a value
@@ -2082,8 +2092,8 @@ differences between plain texts: the key was not read, so whether the two are
 equal is not known. It is `cannot-decide`, reason `not-composed`, when a side
 does not compose, a stream does not load, two documents of a side share a kind
 and name, or a side's layers set a key the node merges otherwise. A side does not
-compose where it holds a mapping of the rule `merge-key` (§6 step 5), even against
-itself.
+compose where it holds a mapping of the rule `merge-key` or a document that the
+machinery would drop (§6 step 5), even against itself.
 
 **No digest decides.** A digest of the rendered output alone (the research
 note's E0) never answers *same* and never approves a refactoring: *same* comes
@@ -3320,7 +3330,7 @@ previous release with `wipe: false` shows `-wipe: <redacted:paired>` beside
 | Stage | Condition | Outcome | Persisted |
 | --- | --- | --- | --- |
 | Ingestion | Parse failure, or a mark addressing no node | Refused before any provider write; claim abandoned | Claim row, no payload |
-| Ingestion | A merge key beside a key that is not a plain string, or a document of kind `InlineDataVolumeConfig` (§2.3 step 2) | Refused before the machinery loads it, naming the documents and what is wrong; claim abandoned | Claim row, no payload |
+| Ingestion | A merge key beside a key that is not a plain string, a document of kind `InlineDataVolumeConfig`, or a document that the machinery would drop (§2.3 step 2) | Refused before the machinery loads it, naming the documents and what is wrong; claim abandoned | Claim row, no payload |
 | Ingestion | Guard hit (§4.2) | Refused, naming paths and rule; claim abandoned | Claim row, no payload |
 | Ingestion | The CA key offered at §2.3 step 3a does not match the signer's | Refused before any provider write, `422 validation-failed`, rule `ca-key-mismatch`; claim abandoned | Claim row, no payload; the verdict and key version identity as an event of the `ingest` operation |
 | Ingestion | The signer holds no key for the cluster, or cannot read it, at §2.3 step 3a | Refused, `503 talos-access-unavailable`; claim abandoned | Claim row, no payload; the verdict as an event of the `ingest` operation |
@@ -3343,6 +3353,7 @@ previous release with `wipe: false` shows `-wipe: <redacted:paired>` beside
 | Compilation | An ordinary fragment overrides or deletes an import-base reference (§6) | Publication refused, naming the fragment and path | Nothing |
 | Compilation | Contract newer than renderer or not the node's minor; Kubernetes outside the window | Publication refused | Nothing |
 | Compilation | A stored text has a merge key beside a key that is not a plain string (§6 step 5) | Publication refused, rule `merge-key`, naming the input and its documents | Nothing |
+| Compilation | A stored text has a document that the machinery would drop (§6 step 5) | Publication refused, rule `schema-unloadable`, naming the input and its documents | Nothing |
 | Compilation | The machinery panics while composing or checking (§6 step 5) | Publication refused, rule `rejected` (`fidelity` where only the load of a composed document meets the panic, as for a stored import base composed alone); the panic value is dropped | Nothing |
 | Compilation | Native composition or validation rejects | Publication refused; message redacted or withheld (§8.3) | Nothing |
 | Compilation | A hostname filled from a machine's name that another machine of the cluster holds explicitly, or a node name that another machine's applied release holds (§6.1 item 6) | Publication refused, rule `hostname`, naming both machines | Nothing |
@@ -4192,9 +4203,11 @@ in place as
     each library spells a key; refuse every such key; check only while the
     library is newer than the contract, as `contract-merge` does, which lets a
     text in today that the next library reads otherwise. The cost: a text whose
-    keys do not clash is refused too. What stays open: a volume document stored
-    before this, in an import paused for review too, is still dropped without a
-    word when a release is made.
+    keys do not clash is refused too. A volume document stored before this, in an
+    import paused for review too, was still dropped without a word when a release
+    was made, until composition refused every document that the machinery would
+    drop (§6 step 5,
+    [ginsys/bronzeward#1707](https://github.com/ginsys/bronzeward/issues/1707)).
 58. **A panic of the machinery refuses the input** (§2.3 step 2, §6 step 5,
     [ginsys/bronzeward#1706](https://github.com/ginsys/bronzeward/issues/1706)).
     The lead's decision, 27 December 2026, reversible by the owner. It is
