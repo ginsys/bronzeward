@@ -11,7 +11,7 @@ Investigation for [ginsys/bronzeward#1726](https://github.com/ginsys/bronzeward/
   another value or list (refused), or a block or address given again with less in it (another result, silently;
   section 3). The build has to compare every machine's bytes, before the split and after.
 - **Neither the "small" nor the "large" mechanism gives the expected result in every case.** A third, **write out**,
-  does: 34 of 34 cases, on contracts v1.14 and v1.15, when it also reads the generated base as its weakest text. Build
+  does: 38 of 38 cases, on contracts v1.14 and v1.15, when it also reads the generated base as its weakest text. Build
   that one.
 - **The price is in attached fragments.** A single value is answered by one setting in own text. Where lists add up
   across fragments, converting means changing what is attached.
@@ -23,7 +23,7 @@ machine's imported text with the shared settings taken out.
 ## The rules measured
 
 The issue's rules: the narrowest place wins a single value; an own fragment beats a library one at the same place; a
-list given differently at two places is refused; `$patch: delete` means absent. The measurement had to add five:
+list given differently at two places is refused; `$patch: delete` means absent. The measurement had to add six:
 
 - The generated base is weaker than every place: what a place sets replaces it, a list whole.
 - An empty block is a setting: for Talos a block can count by being there (`.machine.features.imageCache`,
@@ -31,8 +31,8 @@ list given differently at two places is refused; `$patch: delete` means absent. 
 - A null says nothing: the wider value stays, as today's composition has it (Talos `merge.go` lines 158 and 215),
   except on the two plain yes/no settings, where a stored fragment's null gives `false` today, so reading stored state
   as places has to write `false` there. Whether a person who types null gets a refusal is for the second build step.
-- Write out refuses two documents of one kind and name in one text, and a document deleted at one place and set at a
-  place as narrow or narrower.
+- A delete of a block or document takes out what wider places set inside; a setting inside at a place as narrow or
+  narrower is refused (documents: write out only). Write out also refuses two documents of one kind and name in a text.
 
 ## 1. The cases
 
@@ -47,9 +47,9 @@ added or corrected after a run, as the file's history shows. Talos machinery v1.
 
 | Mechanism | Cases | Fails on |
 | --- | --- | --- |
-| small | 31 of 34 | yes/no left out; address with fewer parts; the base's list |
-| large | 32 of 34 | yes/no left out; the base's list |
-| write out | 34 of 34 | |
+| small | 35 of 38 | yes/no left out; address with fewer parts; the base's list |
+| large | 36 of 38 | yes/no left out; the base's list |
+| write out | 38 of 38 | |
 
 - **Yes/no left out.** All machines: container `web` with `security: {machinedAccess: true}`. One machine: the same
   container with `security: {profile: restricted}`. Expected both; Talos gives `machinedAccess` absent, because the
@@ -57,15 +57,15 @@ added or corrected after a run, as the file's history shows. Talos machinery v1.
 - **Address with fewer parts.** All: `url: https://example.test/a.yaml?v=1`; machine: `url: https://example.test`.
   Talos merges an address part by part, so the path and query stay.
 - **The base's list.** The generated base exempts `kube-system` from pod security; a machine sets `[apps]`. Laid over
-  the base, as composition lays fragments on a new cluster, Talos gives both, for write out too (33 of 34). **The
+  the base, as composition lays fragments on a new cluster, Talos gives both, for write out too (37 of 38). **The
   build must hand the base to write out as one of its texts**, weaker than every place, its lists giving way instead
   of being refused, and compose the result with nothing under it. That took a few lines here. "Small" and "large" were
   not tried that way.
 
-Two wrong expectations were corrected after the first run: empty text over a text field reads `""`, not absent; a null
-is accepted. All three mechanisms had to drop a winning `$patch: delete` of a setting nothing holds, which composition
-refuses (the delete of a whole document nothing holds is skipped). A review found faults, now fixed: a `version`
-setting was dropped, a `/` in a key read as two keys, and key order made equal list entries differ.
+Three wrong expectations were corrected after a run: empty text over a text field reads `""`, not absent; a null is
+accepted; a delete of the labels block takes the control-plane label too. All three mechanisms had to drop a winning
+`$patch: delete` of a setting nothing holds, which composition refuses (of an absent document, it skips it). Reviews
+found faults, now fixed: `version` was dropped, `/` split a key, key order made equals differ, block deletes did nothing.
 
 ## 2. What "small" would have to take out
 
@@ -133,13 +133,13 @@ nothing cut, refusals off, library beats own, delete ignored, null taken as a va
 (3 controls) fails under some break of some mechanism, not always the break of its own rule: in "small", order decides
 a plain value, so "widest wins" changes only what is cut, and "null over a value" shows none there. In write out,
 which cuts nothing, "nothing cut" lets a later text overwrite the winner; its own two breaks, dropping a winner and
-writing a loser, fail 24 and 20 cases. Its texts in reverse order give the same bytes or the same refusal in 34 of 34.
+writing a loser, fail 25 and 20 cases. Its texts in reverse order give the same bytes or the same refusal in 38 of 38.
 
 ## 5. Time
 
 One comparison is 100 machines, each composed today's way and by places, from 10 texts (the import and 9 one-setting
-fragments). 20 runs each, on 20 logical x86 processors shared with other work (load 3 to 8, in the output). Fastest /
-median / slowest: small 1.18 / 1.21 / 1.31 s, large 1.17 / 1.20 / 1.26 s, write out 1.14 / 1.19 / 1.28 s. The spread
+fragments). 20 runs each, on 20 logical x86 processors shared with other work (load 3 to 5, in the output). Fastest /
+median / slowest: small 1.16 / 1.19 / 1.31 s, large 1.17 / 1.20 / 1.37 s, write out 1.11 / 1.14 / 1.26 s. The spread
 of one mechanism is wider than the difference between them; all sorted readings are in the program's output.
 
 ## What write out knows and loses
