@@ -301,7 +301,7 @@ func blocks(keys []Key, all map[Key]spoken) []Refusal {
 		}
 		at := []Key{k}
 		for _, in := range keys {
-			if w, ok := all[in]; ok && in.inside(k) {
+			if w, ok := all[in]; ok && in.inside(k) && len(w.stand) > 0 { // what is deleted there is no side
 				at = append(at, in)
 				r.Sides = append(r.Sides, w.stand...)
 			}
@@ -343,16 +343,18 @@ func holds(sides []Side, s Side) bool {
 
 // settle decides one setting between the sides that speak of it.
 func (w spoken) settle(k Key, brk breaks) (Setting, *Refusal) {
-	if len(w.stand) == 0 {
-		return w.against(k, w.delete), nil
-	}
-	var strongest, lists []Side
+	var strongest, lists, twice []Side
 	for _, s := range w.stand {
 		if w.rank(s) == w.top {
 			strongest = append(strongest, s)
 		}
 		if s.Node.Kind == yaml.SequenceNode && w.at(s).Kind != Base {
 			lists = append(lists, s)
+		}
+	}
+	for _, s := range w.sides { // one text can give it twice, in two documents of one name
+		if slices.ContainsFunc(w.sides, func(o Side) bool { return o.Text == s.Text && (o.absent != s.absent || o.value != s.value) }) {
+			twice = append(twice, s)
 		}
 	}
 	refuse := func(rule Rule, sides []Side) (Setting, *Refusal) {
@@ -362,7 +364,7 @@ func (w spoken) settle(k Key, brk breaks) (Setting, *Refusal) {
 	}
 	switch {
 	case brk.refusalsOff:
-	case w.delete.Text >= 0 && w.rank(w.delete) == w.top:
+	case len(w.stand) > 0 && w.delete.Text >= 0 && w.rank(w.delete) == w.top:
 		for _, s := range w.absent {
 			if w.rank(s) == w.top {
 				strongest = append(strongest, s)
@@ -373,6 +375,13 @@ func (w spoken) settle(k Key, brk breaks) (Setting, *Refusal) {
 		return refuse(RuleListsDiffer, lists)
 	case differ(strongest):
 		return refuse(RuleDiffers, strongest)
+	case slices.ContainsFunc(twice, func(s Side) bool { return s.absent }):
+		return refuse(RuleDeletedAndSet, twice)
+	case len(twice) > 0:
+		return refuse(RuleDiffers, twice)
+	}
+	if len(w.stand) == 0 {
+		return w.against(k, w.delete), nil
 	}
 	return w.against(k, strongest[0]), nil
 }

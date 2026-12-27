@@ -2486,9 +2486,12 @@ version behind it, not its name. A value counts as it is spelled: `110` and
    touch it. A delete of what nothing holds is no error.
 7. A value or a list where another text has a block with settings in it is
    **refused**, whichever is narrower: no text can hold both. A side that rule 2 or
-   a delete took away does not count. An empty block takes nothing away.
+   a delete took away does not count. An empty block takes nothing away. A
+   setting inside the block that ends deleted is no part of this: it has its own
+   line.
 8. Two documents of one kind and name in one text are refused, and so is each
-   setting that they give differently.
+   setting that they give differently, also when a narrower text gives it: the
+   text does not say which of the two it means.
 
 A refusal names the setting, every side of the disagreement and, beside them, the
 other texts that speak of it. It leaves the other settings decided.
@@ -2512,8 +2515,8 @@ where that name stands for another secret already.
 
 **What is not read.** These are errors for the whole machine, as the rules do not
 say what they mean: a merge key (`<<`), a `$patch` inside a list or one that is no
-delete, a document that is no block or is named by a reference, and a reference
-whose secret is not given. They are errors also beside a `$patch: delete`. An
+delete, a document that is no block, is named by a reference or has a null as its
+kind or name, and a reference whose secret is not given. They are errors also beside a `$patch: delete`. An
 embedded document is one value: what it holds, a
 merge key or a `$patch` too, is compared and not applied. A setting given in an old field and in its newer
 document is not found here (§6 step 7, choice §16.59): the function knows no
@@ -2525,6 +2528,9 @@ settings are written out as one text. Its program refuses two cases that rule 6
 decides: a block deleted in own text and set in library text at one place, and a
 setting inside a block that a wider place deletes. The tests hold every case of
 the measurement, with results written by hand, and switch rules off on purpose.
+Random texts are searched too, for a setting with two outcomes, a narrower text
+that lost, a text named nowhere, a refusal without its reason and a result that
+depends on the order.
 Deciding one machine from ten texts, two of them a whole control plane's
 configuration, took 1.66 to 2.37 ms in twenty runs on a shared computer. Every case
 that is decided was written out with a generated configuration as its base text,
