@@ -316,8 +316,8 @@ func (s *Store) lockService(ctx context.Context, tx *sql.Tx, identity string) (r
 // operator's. It locks the identity's principal row FOR UPDATE, as every issuing transaction does,
 // refuses a revoked identity and one that deniedSubjects lists, by identifier or by name, and then
 // reads the caller's own token row under that lock. A token that is no longer the identity's valid
-// one (revoked, replaced by the tool, expired or from an earlier epoch since the request
-// authenticated) is refused, so a renewal never replaces a token an operator issued after it. The new
+// one (revoked, replaced by the tool or expired since the request authenticated, or ended by an
+// earlier version's recovery entry) is refused, so a renewal never replaces a token an operator issued after it. The new
 // token holds that row's roles and permissions and its lifetime, never more of either.
 func (s *Store) Renew(ctx context.Context, tx *sql.Tx, p Principal) (Issued, error) {
 	if p.Kind != Service || id.MustHave(p.ID, id.Principal) != nil || id.MustHave(p.TokenID, id.Token) != nil {
@@ -342,9 +342,10 @@ func (s *Store) Renew(ctx context.Context, tx *sql.Tx, p Principal) (Issued, err
 	var valid bool
 	var lifetime int64 // microseconds
 	err = tx.QueryRowContext(ctx, `SELECT array_to_string(t.roles, ','), array_to_string(t.permissions, ','),
-			t.revoked_at IS NULL AND t.expires_at > clock_timestamp() AND t.epoch = i.epoch,
+			t.revoked_at IS NULL AND t.expires_at > clock_timestamp()
+				AND NOT EXISTS (SELECT FROM lapsed_epoch l WHERE l.epoch = t.epoch),
 			floor(extract(epoch FROM t.expires_at - t.issued_at) * 1000000)::bigint
-		FROM automation_token t CROSS JOIN installation_state i WHERE t.id = $1 AND t.owner = $2`, p.TokenID, p.ID).
+		FROM automation_token t WHERE t.id = $1 AND t.owner = $2`, p.TokenID, p.ID).
 		Scan(&roles, &permissions, &valid, &lifetime)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
@@ -517,23 +518,23 @@ func joinPermissions(ps []Permission) string {
 // Listed is one token of a service identity, for `bronzeward token list`. It holds no secret
 // and no digest.
 type Listed struct {
-	Identity, Name, Responsible, TokenID   string
-	IdentityRevoked, CurrentEpoch, Expired bool
-	IdentityDenied                         bool // deniedSubjects lists it (§10.4)
-	Roles                                  []Role
-	Permissions                            []Permission
-	Issued, Expires                        time.Time
-	TokenRevoked                           *time.Time
+	Identity, Name, Responsible, TokenID string
+	IdentityRevoked, Lapsed, Expired     bool // Lapsed: an earlier version's recovery entry ended it
+	IdentityDenied                       bool // deniedSubjects lists it (§10.4)
+	Roles                                []Role
+	Permissions                          []Permission
+	Issued, Expires                      time.Time
+	TokenRevoked                         *time.Time
 }
 
 // List returns every token of every service identity, in issuance order per identity.
 func (s *Store) List(ctx context.Context) ([]Listed, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT p.id, p.name, r.sub, p.revoked, t.id, array_to_string(t.roles, ','),
-			array_to_string(t.permissions, ','), t.issued_at, t.expires_at, t.epoch = i.epoch, t.expires_at <= now(), t.revoked_at
+			array_to_string(t.permissions, ','), t.issued_at, t.expires_at,
+			EXISTS (SELECT FROM lapsed_epoch l WHERE l.epoch = t.epoch), t.expires_at <= now(), t.revoked_at
 		FROM principal p
 		JOIN principal r ON r.id = p.responsible
 		JOIN automation_token t ON t.owner = p.id
-		CROSS JOIN installation_state i
 		WHERE p.kind = 'service'
 		ORDER BY p.name, t.seq`)
 	if err != nil {
@@ -546,7 +547,7 @@ func (s *Store) List(ctx context.Context) ([]Listed, error) {
 		var roles, permissions string
 		var revokedAt sql.NullTime
 		if err := rows.Scan(&l.Identity, &l.Name, &l.Responsible, &l.IdentityRevoked, &l.TokenID, &roles, &permissions,
-			&l.Issued, &l.Expires, &l.CurrentEpoch, &l.Expired, &revokedAt); err != nil {
+			&l.Issued, &l.Expires, &l.Lapsed, &l.Expired, &revokedAt); err != nil {
 			return nil, err
 		}
 		l.Roles = ParseRoles(roles)

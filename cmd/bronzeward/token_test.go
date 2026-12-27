@@ -156,7 +156,7 @@ func TestTokenCommandPermissions(t *testing.T) {
 
 // A denied identity's current token is refused (§10.4), so list must not call it valid.
 func TestTokenStateDenied(t *testing.T) {
-	if s := tokenState(auth.Listed{IdentityDenied: true, CurrentEpoch: true}); s != "identity-denied" {
+	if s := tokenState(auth.Listed{IdentityDenied: true}); s != "identity-denied" {
 		t.Fatalf("state of a denied identity's current token: %q", s)
 	}
 }

@@ -338,7 +338,7 @@ const keyWithoutActGone = "no such cluster: it was deleted while this first key 
 
 // keyMayBeStored is the member of every problem that says keyWithoutAct. A client reads it before
 // the code, since the code may be one that is otherwise answered before anything is stored: a
-// recovery entry that commits during the request refuses a service token 401 (§3.4).
+// deletion of the cluster that commits during the request answers 404 (§3.4).
 const keyMayBeStored = "keyMayBeStored"
 
 // keyStoredWithoutAct is the problem for a first key whose transaction failed after prepare stored

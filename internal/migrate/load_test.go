@@ -17,7 +17,7 @@ func TestEmbeddedLoads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ms) != 1 || ms[0].Version != 1 || ms[0].Name != "schema" {
+	if len(ms) != 2 || ms[0].Version != 1 || ms[0].Name != "schema" || ms[1].Version != 2 || ms[1].Name != "restore_keeps_rights" {
 		t.Fatalf("got %+v", ms)
 	}
 }

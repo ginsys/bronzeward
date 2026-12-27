@@ -265,11 +265,11 @@ func (e *env) get(a *API, token, p string) *httptest.ResponseRecorder {
 func TestGrantReads(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, options{})
-	// Written in the epoch that newEpoch ends.
+	// Written in the epoch that lapse ends.
 	oldRevoked, oldSubject := e.grant("h-viewer", auth.Author), e.grant("h-importer", auth.Author)
 	old := e.grant("h-publisher", auth.Viewer)
 	e.endGrant(oldRevoked)
-	newEpoch(t, e.db)
+	lapse(t, e.db)
 	cl := id.New(id.Cluster)
 	active := e.grant("h-viewer", auth.Warden, cl)
 	listed := e.grant("h-author", auth.Admin)

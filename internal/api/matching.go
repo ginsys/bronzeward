@@ -49,6 +49,10 @@ const composedSQL = `WITH a AS (SELECT assignment_revision AS revision FROM rele
 			JOIN fragment_revision r ON r.id = s.fragment_revision AND r.layer = af.layer)
 	SELECT coalesce(string_agg(revision, ','), '') FROM composed`
 
+// outOfRecovery holds while recovery mode is off: in recovery mode no rule approves, one from before
+// the entry and one written after it alike (§10.6 "Recovery mode and restore").
+const outOfRecovery = `NOT (SELECT recovery_mode FROM installation_state)`
+
 // ruleCandidates are the rules that fit plan b at an unlocked read, and their authors: of its
 // cluster and operation, active, selecting its machine and listing every revision its release
 // composes, on a plan binding no drift record whose machine is a worker; for apply-config also on
@@ -90,7 +94,7 @@ func (a *API) ruleCandidates(ctx context.Context, tx *sql.Tx, b *planBody) (rule
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT r.id, r.author `+ruleFrom+` CROSS JOIN (SELECT clock_timestamp() AS t) c
 		WHERE r.cluster = $2 AND r.operation = $3 AND (r.all_workers OR $4 = ANY (r.machines))
-			AND string_to_array($5, ',') <@ r.content AND `+ruleStateSQL("$1")+` = 'active'
+			AND string_to_array($5, ',') <@ r.content AND `+ruleStateSQL("$1")+` = 'active' AND `+outOfRecovery+`
 		ORDER BY r.id`, denied, b.Cluster, b.Operation, b.Machine, composed)
 	if err != nil {
 		return nil, nil, err
@@ -139,7 +143,7 @@ func (a *API) chooseRule(ctx context.Context, tx *sql.Tx, rules []string, at any
 		return "", "", err
 	}
 	err = tx.QueryRowContext(ctx, `SELECT r.id, r.author `+ruleFrom+` CROSS JOIN (SELECT $3::timestamptz AS t) c
-		WHERE r.id = ANY (string_to_array($2, ',')) AND `+ruleStateSQL("$1")+` = 'active'
+		WHERE r.id = ANY (string_to_array($2, ',')) AND `+ruleStateSQL("$1")+` = 'active' AND `+outOfRecovery+`
 		ORDER BY r.at DESC, r.id DESC LIMIT 1`, denied, strings.Join(rules, ","), at).Scan(&rule, &author)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = nil

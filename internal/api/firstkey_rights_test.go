@@ -277,11 +277,13 @@ func TestFirstKeyRightAfterLostAct(t *testing.T) {
 }
 
 // §3.4: a recovery entry that commits after the provider write makes the transaction refuse a
-// service token 401, a code otherwise answered before anything is stored. The problem says the key
-// may be stored and marks it, so a client does not read it as nothing stored.
+// request that names the epoch before it. The problem says the key may be stored and marks it, so a
+// client does not read it as nothing stored.
 func TestFirstKeyEpochChangeAfterStore(t *testing.T) {
 	e := newKeyRightsEnv(t)
 	tok := e.service(auth.FirstKey)
+	named := e.supply(tok)
+	named.expected = epoch(t, e.db)
 	var once sync.Once
 	e.kv.before = func(method, _ string) {
 		if method != http.MethodPost {
@@ -297,7 +299,7 @@ func TestFirstKeyEpochChangeAfterStore(t *testing.T) {
 			}
 		})
 	}
-	doc := wantProblem(t, e.do(e.api, e.supply(tok)), http.StatusUnauthorized, "unauthenticated")
+	doc := wantProblem(t, e.do(e.api, named), http.StatusPreconditionFailed, "epoch-mismatch")
 	if detail, _ := doc["detail"].(string); doc["keyMayBeStored"] != true || !strings.Contains(detail, "may have been stored without its act") ||
 		!strings.Contains(detail, "key-replacement") {
 		t.Errorf("the problem is %v", doc)
@@ -308,8 +310,9 @@ func TestFirstKeyEpochChangeAfterStore(t *testing.T) {
 	if acts, rows := firstKeyRows(t, e.firstKeyEnv); acts != 0 || rows != 0 {
 		t.Fatalf("%d acts, %d rows", acts, rows)
 	}
-	// The control: the same token's next request is refused before anything is read, with no mark.
-	doc = wantProblem(t, e.do(e.api, e.supply(tok)), http.StatusUnauthorized, "unauthenticated")
+	// The control: the same token is still served, and its next request, now a replacement it may
+	// not make, is refused with no mark and no write.
+	doc = wantProblem(t, e.do(e.api, e.supply(tok)), http.StatusForbidden, "forbidden")
 	if doc["keyMayBeStored"] != nil || e.kv.writes != 1 {
 		t.Errorf("a refusal before the store: %v, %d writes", doc, e.kv.writes)
 	}

@@ -11,7 +11,6 @@ import (
 
 	"github.com/ginsys/bronzeward/internal/auth"
 	"github.com/ginsys/bronzeward/internal/config"
-	"github.com/ginsys/bronzeward/internal/id"
 )
 
 // ruledEnv is a matchEnv with an apply plan its rule approved at creation.
@@ -263,19 +262,17 @@ func TestRuleAuthorRevocationEntry(t *testing.T) {
 }
 
 // The approval table refuses a row that is both a person's and a rule's or neither, and a rule's row
-// naming another author or epoch than the rule's.
+// naming another author than the rule's.
 func TestApprovalByRuleSchema(t *testing.T) {
 	t.Parallel()
 	r := newRuled(t)
-	other, earlier := r.principalOf("h-all"), id.New(id.Epoch)
-	mustExec(t, r.db, `INSERT INTO recovery_epoch (epoch, entered_at) VALUES ($1, now())`, earlier)
+	other := r.principalOf("h-all")
 	for name, set := range map[string]string{
 		"both":           `approver = rule_author, role = 'warden', act = (SELECT min(id) FROM act)`,
 		"neither":        `rule = NULL, rule_author = NULL`,
 		"an act":         `act = (SELECT min(id) FROM act)`,
 		"a role":         `role = 'warden'`,
 		"another author": `rule_author = '` + other + `'`,
-		"another epoch":  `epoch = '` + earlier + `'`,
 	} {
 		tx, err := r.db.Begin()
 		if err != nil {

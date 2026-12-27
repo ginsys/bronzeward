@@ -106,7 +106,6 @@ type Principal struct {
 	Subject string // human only
 	Display string // human only: the display claim of its token, empty when it has none (§10, choice §17.40)
 	TokenID string // service only
-	Epoch   string // service only: the epoch its token was issued in, rechecked under later reads (§10.2)
 	Roles   []Role
 	// ClusterRoles are the effective roles a human's grants of clusters give on each cluster, beyond
 	// Roles (persistence-api.md §10.6); nil for none, and for a service.

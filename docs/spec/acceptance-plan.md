@@ -847,7 +847,8 @@ superseded epoch. In step 6 B, after its own entry, takes over with the new epoc
 owner epoch and starts an ingestion in the new epoch (PA §16). The restored operation, whose
 journal holds no attempt, ends `cancelled`; the held request's landing is recorded as drift at
 the scope's marking, not applied over, and reverted only by the step 9 plan. The revoked approver is refused before and after entry, and
-every pre-restore automation token until reissued. The worker scope is `ready`, is released and
+the reissued token's predecessor after step 6; before it the restored automation
+token is accepted (PA §10.6). The worker scope is `ready`, is released and
 dispatches under a new-epoch approval while the control-plane scope remains `blocked` from its
 failed restoration mark, although its node is reachable for publication reads. Only step 10's
 new mark and release clear that scope. Exit succeeds only once both scopes are released, and no

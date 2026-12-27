@@ -126,8 +126,9 @@ It needs from compilation, as cross-contract points:
    transaction (T9) that also performs §12.2's persistence effects, after the
    service was started with the recovery-start flag **(choice §17.26)**.
 5. The post-restore procedure re-records identity revocations made after the
-   backup was taken, and reissues automation tokens rather than re-recording
-   their revocations: every token from an earlier epoch is refused (§12.3).
+   backup was taken. Automation tokens, grants and standing rules are as the
+   backup had them, so a later revocation is undone, and `deniedSubjects` is
+   what refuses the subject (§10.6, §12.3).
    The tool reissues no token to a service identity that `deniedSubjects`
    lists, so a reissue before the re-recording cannot revive a revoked one,
    and creates no identity under a name it lists, so one the restore removed
@@ -272,7 +273,7 @@ statement.
 | ClusterDeletion | immutable | what a deleted cluster was and who deleted it | §3.6 |
 | Act | immutable | every mutating act: principal, role, action, subject, epoch, time | §10.5 |
 | IdempotencyRecord | immutable | key, fingerprint, stored response | §7 |
-| InstallationState, RecoveryEpoch | mutable singleton / immutable | current epoch, recovery mode; each entry with its restored backups | §12 |
+| InstallationState, RecoveryEpoch | mutable singleton / immutable | current epoch, recovery mode; each entry with its restored backups; `lapsed_epoch`, the epochs whose grants, tokens and rules an earlier version ended (§10.6) | §12 |
 | SchemaFloor | mutable singleton | the lowest program schema version the database admits | §11 |
 | schema_migrations | immutable | applied migrations | §11 |
 
@@ -1960,9 +1961,9 @@ there.
   reads a stored key, that retry stores the next version and answers
   `replaced: true`, and its act makes it the one in use (§6.3). **Every problem that says so carries
   `keyMayBeStored: true`** (API revision 22), whatever its status and code, and
-  a client reads that member before the code: a recovery entry that commits
-  during the request refuses a service token `401 unauthenticated` after the
-  write, a code otherwise answered before anything is stored. **For a service that retry is then a
+  a client reads that member before the code: a deletion of the cluster that
+  commits during the request answers `404 not-found` after the write, a code
+  otherwise answered before anything is stored. **For a service that retry is then a
   replacement:** the key is stored, so a holder of `first-key` alone is refused
   `403` until a person or a holder of `key-replacement` supplies the key (the
   lead's choice on [ginsys/bronzeward#1223](https://github.com/ginsys/bronzeward/issues/1223),
@@ -2537,7 +2538,9 @@ deletes it again. If the operator has already removed the cluster's provider
 objects, the restored cluster's dependencies read as lost or unknown until then
 (§12.3). Not chosen: a list of deleted clusters in the deployment
 configuration, as `deniedSubjects` is for people: after the entry, the restored
-cluster's approvals and rules are of an earlier epoch and authorize nothing.
+cluster's approvals are of an earlier epoch and authorize nothing. Its standing
+rules approve again once recovery mode ends, as every restored right does
+(§10.6).
 
 **Tests the contract requires**, each with a control that can fail:
 
@@ -2790,10 +2793,10 @@ The transactions this contract defines or constrains:
 | T5a | Approval | key lock; installation state `FOR SHARE` (§12.2); machine row `FOR NO KEY UPDATE`, its scope not pre-restore unaccounted; approver's principal, and that of the approval it replaces, `FOR SHARE` in id order, the approver not revoked; plan state `FOR UPDATE`, unexpired, and `proposed`, or `approved` by an approval from an earlier epoch | approval (unique per plan and epoch, with the self-approval mark), plan state `approved`, machine timeline entry, idempotency record, act |
 | T5b | Approval revocation | key lock; installation state `FOR SHARE`; machine row `FOR NO KEY UPDATE`; the revoking human's principal `FOR SHARE`, not revoked; approval `FOR UPDATE`, which waits for a commitment or attempt holding it `FOR SHARE` (§1.2 item 3), not already revoked; plan state `FOR UPDATE` | revocation row, for any approval, after the commitment too (execution and recovery §2); plan state `revoked` only when the plan is `approved` by the named approval and, at the time read after the act-order lock (rule 4), reads neither `expired` nor `revoked` (§8.1); a plan that then reads `expired`, or `revoked` by an identity revocation or its rule's end, is written as it reads, with that reason (§8.1), and an earlier-epoch approval that a current one replaced, or a plan already terminal, keeps its state; machine timeline entry, idempotency record, act |
 | T5c | Identity revocation | key lock; installation state `FOR UPDATE`, which waits for every request holding it `FOR SHARE`, an inventory among them, and holds off new ones, so no machine is inserted that the next lock misses; every machine row `FOR NO KEY UPDATE`, in id order, as T9 (rule 5); principal `FOR UPDATE`, which waits likewise | revocation row, principal `revoked`, a service identity's token revoked; an identity revocation entry (T7) on the timeline of each machine with a plan that identity approved, itself or by a rule it wrote, whose plan or operation is not terminal, read under those machine locks, naming the identity and those plans (execution and recovery §4.1); idempotency record, act |
-| T5d | Token renewal (§10.3.1) | key lock; installation state `FOR SHARE`; the service identity's own principal `FOR UPDATE`, the lock T5c and the token tool take, not revoked and not listed by `deniedSubjects`, by identifier or by name (the name read from the locked row); then the caller's own token row, read under that lock: still unrevoked, unexpired and of the current epoch, else `401`, so a renewal never replaces a token an operator issued after the request authenticated | the caller's token revoked and a new one inserted with its roles, permissions and lifetime (the partial unique index backs one valid token); the idempotency record keeps `409 conflict` "renewed; shown once" and never the token (§15 item 10); act under the service identity, `token.renew`, naming the identity, the new token and the replaced one |
+| T5d | Token renewal (§10.3.1) | key lock; installation state `FOR SHARE`; the service identity's own principal `FOR UPDATE`, the lock T5c and the token tool take, not revoked and not listed by `deniedSubjects`, by identifier or by name (the name read from the locked row); then the caller's own token row, read under that lock: still unrevoked, unexpired and not of a lapsed epoch (§10.6), else `401`, so a renewal never replaces a token an operator issued after the request authenticated | the caller's token revoked and a new one inserted with its roles, permissions and lifetime (the partial unique index backs one valid token); the idempotency record keeps `409 conflict` "renewed; shown once" and never the token (§15 item 10); act under the service identity, `token.renew`, naming the identity, the new token and the replaced one |
 | T5e | Approval rule writing (§10.3.3) | key lock; installation state `FOR SHARE` (§12.2); the cluster and every named revision and machine, read without a row lock (a revision is immutable, a machine's cluster is fixed, and a deletion, T12, takes the installation state `FOR UPDATE`); the author's principal `FOR SHARE`, not revoked | the rule, timed after the act-order lock (rule 4), idempotency record, act |
 | T5f | Approval rule revocation (§10.3.3) | key lock; installation state `FOR SHARE`; the revoking human's principal `FOR SHARE`, not revoked; the rule `FOR UPDATE`; no recorded end, read by a statement after that lock | the rule's end, cause `revocation`, timed after the act-order lock, idempotency record, act |
-| T5g | A lost `warden` role (§10.3.3), run before the request that showed it is routed, in a transaction of its own and only where an unlocked read found an active rule of that author | installation state `FOR SHARE`; the author's principal `FOR NO KEY UPDATE`, not revoked; the author's rules of the current epoch `FOR UPDATE` in id order; then, by a statement after those locks, the rules unexpired with no recorded end | an end for each, cause `author-role-lost`, timed after the rule locks; no act and no idempotency record |
+| T5g | A lost `warden` role (§10.3.3), run before the request that showed it is routed, in a transaction of its own and only where an unlocked read found an active rule of that author | installation state `FOR SHARE`; the author's principal `FOR NO KEY UPDATE`, not revoked; the author's rules not of a lapsed epoch (§10.6) `FOR UPDATE` in id order; then, by a statement after those locks, the rules unexpired with no recorded end | an end for each, cause `author-role-lost`, of the current epoch, timed after the rule locks; no act and no idempotency record |
 | T5j | Apply start (§8.1) | key lock; installation state `FOR SHARE` (§12.2); machine row `FOR NO KEY UPDATE`, its scope not pre-restore unaccounted; the starter's principal `FOR SHARE`, not revoked; plan state `FOR UPDATE`, an `apply-config` plan reading `approved` by a person's approval of the current epoch and not yet started, and unexpired at the time read after the act-order lock (rule 4); a window, if sent, ends after that time and at or before the plan's expiry | apply start (unique per approval, with its window, if any), machine timeline entry `apply-start` (with the window's `from` and `until`), idempotency record, act `plan.start-apply` naming the approval, the plan and the machine; the plan state stays `approved`. A frozen machine does not refuse it: the freeze holds the commitment (execution and recovery §3.2) |
 | T5k | Approval of several plans (§8.1, choice §17.84) | T5a for each plan named, in one transaction: key lock; installation state `FOR SHARE` (§12.2); the plans' machine rows `FOR NO KEY UPDATE` in id order, each scope not pre-restore unaccounted; the approver's principal, and those of the approvals the plans' states name, `FOR SHARE` in id order, the approver not revoked; the actor's grants read again, and `warden` held on the cluster of each plan, installation-wide or by a grant; the plans' states `FOR UPDATE` in plan id order, each `proposed`, or `approved` by an approval from an earlier epoch; every expiry judged against one clock reading taken after the act-order lock (rule 4). Where any plan fails a test, the transaction approves none | one approval per plan, each with its own self-approval mark, unseen-overwrite mark and `at` (the one reading), all naming the one act; each plan state `approved`; one machine timeline entry `approval` per plan; idempotency record; one act `plan.approve-many` naming each approval, plan and machine once |
 | T6 | Commitment, attempt, adoption record | execution and recovery; with §1.2 items 1–3 and 6; for an approval by rule, the author's principal in place of the approver's, and in a commitment and an adoption record the rule `FOR SHARE` between that principal and the approval, and the worker restriction (§10.3.3); a commitment also compares the committing process's epoch with the current one (§5.1); a commitment of an `apply-config` plan takes the cluster's machine rows in one pass in id order, its own `FOR NO KEY UPDATE` and the others `FOR SHARE`, and reads each other machine's `Applied` release's `nodeName` (execution and recovery §3.2 comparison 6a) | execution and recovery; the commitment creates the operation, and an adopt plan's commitment creates it in `completed` with the adoption record (§8.1); a refusal writes nothing but its refusal entry, appended after the rollback by T7 (execution and recovery §4.1) |
@@ -5807,7 +5810,7 @@ revision 25) has since replaced the five roles and their rows of that time.
   the one it replaces (its expiry minus its issue time, never more than the 90 days of §10.2), so a
   token an operator set to 7 days renews to 7 days, and a renewal chain has no cap on its total age
   (owner choices taken by the lead, 28 November 2026, reversible by the owner). A token
-  that authentication refuses (revoked, or from an earlier epoch, §12.3) cannot
+  that authentication refuses (revoked, expired or of a lapsed epoch, §10.6) cannot
   renew, and neither can one the operator replaced or revoked after the request authenticated: the
   transaction reads the caller's own token under the principal lock and refuses `401` where it is no
   longer the identity's valid token. The old token is refused from the commit on, with no overlap. The
@@ -5976,8 +5979,9 @@ Both `POST`s take an idempotency key and the expected epoch as every mutating
 request does (§7, §9.1), check the principal under its row lock as an approval
 does (§10.3), and write an act. A rule reads the first of these states that
 holds: `revoked` (a recorded end, or its author's identity revoked or listed in
-`deniedSubjects`), `earlier-epoch`, `expired`, else `active`. Any `warden` may
-revoke any rule, an expired one or one of an earlier epoch included. A rule
+`deniedSubjects`), `earlier-epoch` (of a lapsed epoch, §10.6), `expired`, else
+`active`. Any `warden` may revoke any rule, an expired one or an `earlier-epoch`
+one included. A rule
 takes one recorded end, a revocation or its author's lost role: a revocation of
 a rule that has one is refused `409 conflict`. The rule resource carries that
 end as `end`, `null` or its `cause` (`revocation` or `author-role-lost`), `at`,
@@ -6190,10 +6194,11 @@ transaction that locks the plan's state and commits, as an identity revocation i
 | An `admin` revokes a stored `warden` or `admin` grant of the author that covers the rule's cluster (§10.6) | `revoked` | `author-grant-revoked` | not reached |
 | The author's identity revocation | `revoked` | `identity-revoked` | every later attempt is refused, as for a person's approval (execution and recovery §3.3) |
 | The author listed in `deniedSubjects`, with no revocation recorded | `revoked` | `identity-revoked` | not reached until the revocation is recorded |
-| Recovery-mode entry | `earlier-epoch` | none: an approval of an earlier epoch authorizes nothing, and a `warden` may approve the plan again (§8.1) | no attempt, as for a person's approval |
+| Recovery-mode entry | stays `active`, and approves nothing until recovery mode ends | none: an approval of an earlier epoch authorizes nothing, and a `warden` may approve the plan again (§8.1) | no attempt, as for a person's approval |
 
-A rule written in an earlier epoch approves nothing until a `warden` writes it
-again, as a new rule.
+In recovery mode no rule approves a plan, one written before the entry or after
+it; a plan created then waits for a person. After recovery mode ends every rule
+that reads `active` approves as before (§10.6).
 
 A grant's revocation records that end in its own transaction (T5i), whether or
 not a group mapping or another grant still gives its author `warden` (§10.6).
@@ -6209,7 +6214,7 @@ a transaction of its own, naming no revoking person and writing no act. An
 identity revocation, or a listing in `deniedSubjects`, ends the author's rules as
 the table above states. The server records the end before it routes or
 role-checks the request. It first reads, without a lock, whether that author has
-an active rule of the current epoch with no recorded end; with none it does
+an active rule with no recorded end; with none it does
 nothing more, and a rule that commits after that read stands until the author's
 next request without the role. Where the end cannot be recorded, the request
 answers `503 dependency-unavailable` and does nothing (choice §17.56). The
@@ -6633,8 +6638,8 @@ A grant has no expiry and is never edited: a change of scope is a new grant and
 a revocation of the old one. Two grants may hold the same subject, role and
 scope, and each is revoked on its own. A grant reads the first of these states
 that holds: `revoked` (a recorded end), `subject-revoked` (its subject's
-identity revoked or listed in `deniedSubjects`), `earlier-epoch`, else
-`active`. Only an `active` grant gives a role. A grant that reads `active` or
+identity revoked or listed in `deniedSubjects`), `earlier-epoch` (of a lapsed
+epoch, below), else `active`. Only an `active` grant gives a role. A grant that reads `active` or
 `subject-revoked` can be revoked. `subject-revoked` is among them because a
 subject only listed in `deniedSubjects`, with no identity revocation recorded
 yet (§10.4), has grants with no end: if they could not be revoked, removing the
@@ -6798,7 +6803,7 @@ principal, or takes the role from the request's token through the mapping.
 | # | Transaction | Locks and checks | Writes |
 | --- | --- | --- | --- |
 | T5h | Grant writing | key lock; installation state `FOR SHARE`; the actor's and the subject's principals `FOR SHARE` in id order, neither revoked, the actor still `admin`; the named clusters, read without a lock | the grant, timed after the act-order lock, idempotency record, act |
-| T5i | Grant revocation | key lock; installation state `FOR SHARE`; in id order, the actor's principal `FOR SHARE` and the subject's `FOR NO KEY UPDATE` (the stronger alone where they are one), the actor not revoked and still `admin`; the grant reading `active` or `subject-revoked`, read after those locks; for a `warden` or `admin` grant, the subject's rules of the current epoch on the clusters it covered `FOR UPDATE` in id order, then, by a statement after those locks, those unexpired with no recorded end | the grant's end and the rules' ends, timed after the act-order lock, idempotency record, act |
+| T5i | Grant revocation | key lock; installation state `FOR SHARE`; in id order, the actor's principal `FOR SHARE` and the subject's `FOR NO KEY UPDATE` (the stronger alone where they are one), the actor not revoked and still `admin`; the grant reading `active` or `subject-revoked`, read after those locks; for a `warden` or `admin` grant, the subject's rules on the clusters it covered, but for those of a lapsed epoch, `FOR UPDATE` in id order, then, by a statement after those locks, those unexpired with no recorded end | the grant's end and the rules' ends, timed after the act-order lock, idempotency record, act |
 
 **One lock covers a principal's grants.** Every revocation locks the subject's
 principal `FOR NO KEY UPDATE`. These transactions, which hold their actor's
@@ -6887,38 +6892,51 @@ principal and no group or token. A human principal today requires an issuer
 and a subject, so that design brings its own sign-in and says how the tool
 names a person there.
 
-**Recovery mode and restore.** A grant gives its role only in the epoch it was
-written in, as everything that authorizes does (§15 item 11; a standing rule of
-an earlier epoch approves nothing, §10.3.3). After recovery-mode entry every earlier grant reads `earlier-epoch` and is
-written again, as a new grant. A grant revoked after the backup was taken
-therefore does not come back through a restore and entry. The server's release
-(execution and recovery §7.7) rests on the entry's own act and does not read the
-entering person's grants again; it stops once that person is revoked or listed in
-`deniedSubjects`.
+**Recovery mode and restore** (owner decision, 27 December 2026: a backup
+restores as it was, rights included, and a `warden` assesses them after the
+restore). Recovery-mode entry ends no stored grant, automation token or standing
+rule. Each is as the backup had it, in recovery mode and after it. Approvals,
+scope releases, fences and claims still end at an entry (§15 item 11). The
+server's release (execution and recovery §7.7) rests on the entry's own act and
+does not read the entering person's grants again; it stops once that person is
+revoked or listed in `deniedSubjects`.
 
+- **What happened after the backup is lost, for rights as for data.** A token,
+  grant or rule revoked after the backup was taken works again, and one written
+  after it is gone.
+- **`deniedSubjects` is what keeps a revoked person or service out**, and it is
+  set before the server starts on the restored database (§10.4): recovery mode
+  can end by itself, and restored rules approve from that moment. A listed
+  subject's grants give nothing, its token is refused and its rules read
+  `revoked`.
+- **After recovery mode ends, a restored token can create a plan that a restored
+  rule approves: a worker changes with no person acting.**
+- **In recovery mode no standing rule approves a plan**, one written before the
+  entry or after it (§10.3.3). A token does there what its roles and permissions
+  give it, inside §12.2's limits: it never approves, starts an apply, unfreezes,
+  records recovery, grants or revokes.
 - **Before entry** a recovery start serves the liveness probe and
-  `POST /recovery/entries` only (§12.2). The restored grants are of the epoch
-  then current, so a restored `admin` grant, one revoked after the backup
-  included, can make the entry. That is all it can do: the entry closes every
-  scope's gate and moves the grant to an earlier epoch. Only `deniedSubjects`
-  keeps such a person out.
+  `POST /recovery/entries` only (§12.2). A restored `admin` grant, one revoked
+  after the backup included, can make the entry.
 - **The subcommand above may run before entry.** It writes to the database
   itself, not through the process §12.2 holds back, so its grant and act are
   recorded in the restored epoch. It is the way to make the entry where neither
-  the mapping nor a restored grant gives `admin`. The entry ends that grant
-  like any other.
-- **After entry** an `admin` comes from the mapping or from the subcommand,
-  run again, which writes a grant of the new epoch, so a deployment on stored
-  grants alone can account for its scopes and leave recovery mode.
+  the mapping nor a restored grant gives `admin`.
 - In recovery mode a revocation is accepted as every act that only removes
   authority is, and writing a grant is accepted installation-wide: it changes
   nothing on a machine, and scopes are accounted for by people who hold roles
   (§12.2).
-- **Residual:** a restore with no entry brings back revoked grants and loses
-  later ones (§12.1).
-- Cost: every grant is written again after each restore, as tokens are
-  reissued. Not chosen: grants that survive entry, for the operator to review,
-  which would revive removed authority until somebody read the list.
+- **An earlier version's entry ended** every grant, token and rule of the epochs
+  before its own, and they stay ended: the migration records every epoch but the
+  current one as lapsed, and a row of a lapsed epoch reads `earlier-epoch` and
+  gives, authenticates and approves nothing. An entry of this version lapses
+  none.
+- **During a rolling upgrade** an earlier version's server refuses more than
+  this one, but its grant revocations and lost-role ends skip a rule written
+  before an entry, and an entry it makes leaves the older rights working on this
+  version.
+- Not chosen: ending every grant, token and rule at the entry, as earlier
+  versions did, so that each was written again after every restore.
 
 **Checking a scoped role.** The paragraphs from here to "Pages and commands"
 are the lead's decisions under the lead's mandate, 30 November 2026, not the
@@ -7421,8 +7439,8 @@ Entry runs as one transaction (T9). It:
 
 From the commit, every fence and claim issued before it fails the epoch term of
 §5.1, whatever generation it carries; every approval and scope release from an
-earlier epoch authorizes nothing; and every automation token from an earlier
-epoch is refused.
+earlier epoch authorizes nothing. Stored grants, automation tokens and standing
+rules are unchanged (§10.6).
 
 While recovery mode is in effect, what the API accepts depends on the act and
 the scope **(choice §17.13)**:
@@ -7479,27 +7497,26 @@ For a database restored to a backup taken at time *T*:
 | Staging claims | from before *T*, earlier epoch | abandoned at entry; inputs ingested again (compilation §3.5) |
 | Ingestion generations after *T* | in the provider if its backup is newer | orphans (§6.4); not reattached |
 | Approvals, scope releases | earlier epoch | authorize nothing; a plan needs an approval in the new epoch |
-| Approval rules | earlier epoch | read `earlier-epoch` unless revoked and approve no plan (§10.3.3); a `warden` writes a rule again, as a new one. A rule or an end recorded after *T* is absent, so a rule revoked after *T* reads `earlier-epoch` |
+| Approval rules | as at *T* | approve nothing in recovery mode and again after it (§10.3.3). A rule or an end recorded after *T* is absent, so a rule revoked after *T* is `active` again (§10.6) |
 | Idempotency records after *T* | absent | a retry executes afresh, or is refused `412 epoch-mismatch` if its `Bronzeward-Expected-Epoch` names an earlier epoch (§7.2, §12.4) |
 | Idempotency records from before *T* | earlier epoch once entry commits | a retry is refused `409 conflict` (§7.2) |
 | Display names written after *T* | as at *T*, or none for a row the backup lacks | rewritten by the subject's next admitted mutating request whose token carries the claim (§10) |
 | Machine names written after *T* | as at *T*, or none; the `name-change` timeline entries and acts after *T* are absent | the operator renames again (§3.5) |
 | Principals created after *T* | absent | `GET /principals` answers their identifiers `unknown` (§9.2); a human's row is created again, under a new identifier, by its next admitted mutating request, or, for a human `deniedSubjects` refuses, by its identity revocation, recorded or re-recorded (§10, §10.4) |
 | Identity revocations after *T* | absent | re-recorded by `admin`; the subject, human or service identity, is already refused by `deniedSubjects`, and the tool reissues no token to a listed service identity (§10.2, §10.4). A service identity also created after *T* has no row to re-record a revocation on: the list keeps it refused, and the tool creates no identity under its listed name, so it is not admitted again under that name (§10.4) |
-| Automation tokens | earlier epoch | refused; reissued with the tool **(choice §17.27)** |
-| Stored grants | earlier epoch once entry commits; a grant or an end recorded after *T* is absent | after entry no earlier grant gives a role, and each is written again; before entry, and after a restore with no entry, a grant revoked after *T* gives its role (§10.6) |
-| Tokens revoked after *T* | valid again in the rows | refused anyway: earlier epoch |
+| Automation tokens | as at *T* | accepted as before **(choice §17.27)**; a token issued after *T* is absent |
+| Stored grants | as at *T*; a grant or an end recorded after *T* is absent | each gives its role as before, one revoked after *T* included (§10.6) |
+| Tokens revoked or rotated after *T* | valid again in the rows | accepted; only `deniedSubjects` refuses the identity (§10.4) |
 | A cluster deleted after *T* (§3.6) | present again, without its deletion record or act | an `admin` deletes it again; provider objects the operator had removed read as lost or unknown |
 | `DependencyStatus` | as at *T* | a dependency recorded `retained` and now answering 404 alerts at once as a regression (§6.3) |
 | `DependencyAlert` after *T* | absent | their log lines remain ([dependency monitor §9](dependency-monitor.md#9-restored-state)) |
 | `DependencyMonitor` | as at *T* | an alert recorded before *T* and logged after it is logged again, told apart by its `dal` (at-least-once delivery); the alerts after *T* are absent |
 
-The automation-token rule costs a reissue of every service identity's token
-after each restore. It is the only way this contract finds to refuse a token
-replaced by a rotation after *T*, which the restore revived; a token whose
-identity was revoked after *T* is also refused through `deniedSubjects`,
-and an identity created and revoked after *T* is not created again under its
-listed name (§10.4).
+A restore therefore brings back what was removed after *T*, a token that a
+rotation replaced included. `deniedSubjects` is the one thing outside the
+database that refuses a person or a service, so the operator sets it before the
+server starts on the restored database. An identity created and revoked after *T*
+is not created again under its listed name (§10.4).
 
 The provider may be restored too. The operator pairs the backups: the provider
 backup no older than the database backup, the credential store matched to the
@@ -7726,7 +7743,7 @@ or Desired change; it does not erase earlier evidence.
 | Area | Condition | Outcome | Persisted |
 | --- | --- | --- | --- |
 | Auth | Missing, malformed, expired, over-long or wrongly signed token | `401` | nothing |
-| Auth | Revoked or denied subject; token from an earlier epoch | `403 identity-revoked` for a revoked or denied subject; `401` for a token from an earlier epoch | nothing |
+| Auth | Revoked or denied subject; token of a lapsed epoch (§10.6) | `403 identity-revoked` for a revoked or denied subject; `401` for a token of a lapsed epoch | nothing |
 | Auth | No qualifying role; automation on a human-only route | `403 forbidden` | nothing |
 | Request | Missing `Idempotency-Key` or `If-Match` | `428` | nothing |
 | Request | Key reused for another request | `422` | nothing |
@@ -7817,11 +7834,12 @@ create none.
    commit neither. Transactions that serve no request record timeline entries instead.
 10. **No request body, secret value or ciphertext in an idempotency record, an
     act or a problem document.**
-11. **Everything that authorizes carries the current epoch** (approvals, scope
-    releases, fences, claims, automation tokens, stored grants), compared by
-    equality, and
-    every issuance of a fence or claim, the first included, also requires the
-    issuing process's own epoch to be current (§5.1).
+11. **Every approval, scope release, fence and claim that authorizes carries the
+    current epoch**, compared by equality, and every issuance of a fence or
+    claim, the first included, also requires the issuing process's own epoch to
+    be current (§5.1). Automation tokens, stored grants and standing rules
+    outlast an entry, and only a lapsed epoch ends them; no rule approves in
+    recovery mode (§10.6).
 12. **No automation principal holds `warden` or `admin`**. No route issues
     tokens, except that a route lets an automation renew its own token with the
     same rights (§10.3.1, built), and the one route that gives a role grants it
@@ -8772,9 +8790,11 @@ design and evidence do not settle the question. Each is marked in place as
     check and so sidesteps design §13.7 item 5; for the once-per-start rule, an
     expected epoch the client sends with the entry, which fences the same
     duplicate but lets any process enter.
-27. **Automation tokens from an earlier epoch are refused** (§12.3).
-    Alternative: keep them, reviving any token whose revocation the restore
-    removed.
+27. **A restore keeps the automation tokens, stored grants and standing rules of
+    the backup** (§10.6, §12.3; owner decision, 27 December 2026). Alternative,
+    as earlier versions did: end them at the recovery entry, so that no
+    revocation a restore removed is undone, and write each again after every
+    restore.
 28. **Drafts and releases cover one cluster; a library fragment or profile
     is shared, and a change to it reaches a cluster only through that
     cluster's own adoption** (§3.1, §3.1.1). Owner decision, 2026-11-25

@@ -176,11 +176,12 @@ type grantRevocationBody struct {
 	At        time.Time `json:"at"`
 }
 
-// grantRules selects the rules that revoking grant $3 ends: those its subject $1 wrote in epoch $2,
-// on a cluster it covered, where it is a warden or admin grant (§10.6 "A revoked grant ends the
-// subject's rules"). What another grant or the mapping still gives is not asked.
-const grantRules = `FROM approval_rule r WHERE r.author = $1 AND r.epoch = $2 AND EXISTS (SELECT FROM role_grant g
-	WHERE g.id = $3 AND g.role IN ('warden', 'admin') AND (g.installation OR r.cluster = ANY(g.clusters)))`
+// grantRules selects the rules that revoking grant $2 ends: those its subject $1 wrote and no
+// recovery entry of an earlier version ended, on a cluster it covered, where it is a warden or admin
+// grant (§10.6 "A revoked grant ends the subject's rules"). What another grant or the mapping still
+// gives is not asked.
+const grantRules = `FROM approval_rule r WHERE r.author = $1 AND ` + unlapsedRule + ` AND EXISTS (SELECT FROM role_grant g
+	WHERE g.id = $2 AND g.role IN ('warden', 'admin') AND (g.installation OR r.cluster = ANY(g.clusters)))`
 
 // revokeGrant is T5i: the principals in id order, the actor's FOR SHARE and the subject's FOR NO KEY
 // UPDATE (the stronger alone where they are one), the actor not revoked and still admin; the grant
@@ -233,7 +234,7 @@ func revokeGrant(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, e
 	if state == "revoked" || state == "earlier-epoch" {
 		return result{}, refuse(http.StatusConflict, "conflict", "the grant gives nothing and reads "+state).with("grant", grant)
 	}
-	if _, err := tx.ExecContext(ctx, `SELECT 1 `+grantRules+` ORDER BY r.id FOR UPDATE OF r`, subject, q.epoch, grant); err != nil {
+	if _, err := tx.ExecContext(ctx, `SELECT 1 `+grantRules+` ORDER BY r.id FOR UPDATE OF r`, subject, grant); err != nil {
 		return result{}, err
 	}
 	b := &grantRevocationBody{Grant: grant, RevokedBy: q.principal.ID, Role: string(q.role),
@@ -248,9 +249,9 @@ func revokeGrant(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, e
 		}
 		b.At = b.At.UTC()
 		_, err := tx.ExecContext(ctx, `INSERT INTO approval_rule_end (rule, cause, role_grant, epoch, at)
-			SELECT a.id, 'author-grant-revoked', $3, a.epoch, c.t FROM approval_rule a CROSS JOIN (SELECT clock_timestamp() AS t) c
+			SELECT a.id, 'author-grant-revoked', $2, $3, c.t FROM approval_rule a CROSS JOIN (SELECT clock_timestamp() AS t) c
 			WHERE a.id IN (SELECT r.id `+grantRules+`) AND a.expires_at > c.t
-				AND NOT EXISTS (SELECT FROM approval_rule_end e WHERE e.rule = a.id)`, subject, b.Epoch, b.Grant)
+				AND NOT EXISTS (SELECT FROM approval_rule_end e WHERE e.rule = a.id)`, subject, b.Grant, b.Epoch)
 		return err
 	}
 	return result{status: http.StatusCreated, body: b, subjects: []string{grant, subject}, atActOrder: write}, nil
@@ -293,7 +294,7 @@ var grantStates = []string{"revoked", "subject-revoked", "earlier-epoch", "activ
 func grantStateSQL(denied string) string {
 	return `CASE WHEN e.role_grant IS NOT NULL THEN 'revoked'
 			WHEN p.revoked OR ` + listedSQL("p", denied) + ` THEN 'subject-revoked'
-			WHEN g.epoch <> (SELECT epoch FROM installation_state) THEN 'earlier-epoch' ELSE 'active' END`
+			WHEN EXISTS (SELECT FROM lapsed_epoch l WHERE l.epoch = g.epoch) THEN 'earlier-epoch' ELSE 'active' END`
 }
 
 // grantFrom defines the aliases grantStateSQL uses.

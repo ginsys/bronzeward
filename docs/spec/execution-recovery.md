@@ -1531,9 +1531,10 @@ This contract therefore requires from persistence, see `persistence-api.md`:
    digest only.
 
 Approvals and ownership are then safe across a restore in this sense: an
-approval or token issued before the current entry, including one the restore
-erased or revived, authorizes nothing, because its epoch is not the current
-one. Requests already sent are not covered by any fence (§3.4); §7.3 step 1
+approval or ownership token issued before the current entry, including one the
+restore erased or revived, authorizes nothing, because its epoch is not the
+current one. Automation tokens, stored grants and standing rules are different:
+a restore keeps them as the backup had them (persistence and API §10.6). Requests already sent are not covered by any fence (§3.4); §7.3 step 1
 handles them.
 
 ### 7.2 Entry
@@ -1635,12 +1636,12 @@ which the recovery start does not run (see `persistence-api.md`).
 2. **Verify** schema, revisions, releases, operation journals and provider and
    key references from the restored state. Re-record, from the operator's
    records, every identity revocation made after the restored backup, which the
-   restore erased (design §13.7 item 4). A token revoked after the backup must
-   not authenticate again; persistence meets this by refusing every automation
-   token whose epoch is not the current one, so every token is reissued with the server-side
-   tool, and by a denied-subject list in deployment configuration, which a
-   restore does not rewind: for each identity revocation, of a human or a
-   service identity, the operator adds its subject to the list before the
+   restore erased (design §13.7 item 4). Automation tokens are as the backup
+   had them, so one revoked after it authenticates again (persistence and API
+   §10.6); what refuses it is a denied-subject list in deployment
+   configuration, which a restore does not rewind: for each identity
+   revocation, of a human or a service identity, the operator adds its subject
+   to the list before the
    revocation is recorded, so no failure between the two can lose both; the tool issues
    no token to a listed identity, so a reissue that precedes the re-recording
    cannot revive a revoked service identity (design §13.7 item 1; see
@@ -1832,8 +1833,7 @@ The authority is the recovery entry. Each of the server's records carries the
 person who entered recovery mode, the role `admin` and the entry's act, and each
 scope state entry and the exit's facts carry `automatic: true`, which no request
 can set: the server took that one step, and the records before it say who took
-theirs. The entry ends the stored role grants (persistence and API), so that
-person's roles are not read again; once their identity is revoked or listed in
+theirs. That person's roles are not read again; once their identity is revoked or listed in
 `deniedSubjects`, the server records no further step and, from the next time it
 reads that authority, starts no further `restoration` observation (one already
 past that read, or under way, may still be recorded), and what it released stays

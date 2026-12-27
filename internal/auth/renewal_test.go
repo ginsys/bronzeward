@@ -91,8 +91,8 @@ func TestRenewRefuses(t *testing.T) {
 			mustExec(t, db, `UPDATE automation_token SET issued_at = now() - interval '2 hours', expires_at = now() - interval '1 hour' WHERE id = $1`, old.TokenID)
 			return callerOf(old)
 		}},
-		{"the token from an earlier epoch", ErrUnauthenticated, func(t *testing.T, db *sql.DB, _ *config.Auth, _ *Store, old Issued) Principal {
-			newEpoch(t, db)
+		{"the token from a lapsed epoch", ErrUnauthenticated, func(t *testing.T, db *sql.DB, _ *config.Auth, _ *Store, old Issued) Principal {
+			lapse(t, db)
 			return callerOf(old)
 		}},
 		{"a token of another identity", ErrUnauthenticated, func(t *testing.T, _ *sql.DB, _ *config.Auth, s *Store, old Issued) Principal {

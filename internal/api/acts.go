@@ -53,8 +53,7 @@ func listActs(a *API, w http.ResponseWriter, q *request) {
 	writeJSON(w, "application/json", http.StatusOK, out)
 }
 
-// readActs holds the installation state FOR SHARE: an entry committed since routing refuses an
-// earlier epoch's service token here, and the epoch answered is the one it read.
+// readActs holds the installation state FOR SHARE: the epoch answered is the one it read.
 func readActs(a *API, q *request) (actsPage, error) {
 	out := actsPage{Items: []actItem{}}
 	ctx := q.r.Context()
@@ -63,14 +62,7 @@ func readActs(a *API, q *request) (actsPage, error) {
 		return out, fmt.Errorf("%w: %w", errUnavailable, err)
 	}
 	defer func() { _ = tx.Rollback() }() // it writes nothing
-	was := q.epoch
 	if err := tx.QueryRowContext(ctx, `SELECT epoch, recovery_mode FROM installation_state FOR SHARE`).Scan(&q.epoch, &q.recovery); err != nil {
-		return out, err
-	}
-	if ref := staleToken(q); ref != nil {
-		return out, ref
-	}
-	if err := follow(ctx, tx, q, was); err != nil {
 		return out, err
 	}
 	limit, afterAct, ref := page(q, id.Act)

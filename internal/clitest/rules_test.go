@@ -261,7 +261,8 @@ func TestRules(t *testing.T) {
 		before := e.rules(t)
 		f.want(e.ctlIn("y\n", create("human")...), 1, "409", "(recovery-mode-active)",
 			"This server was started for recovery: no rule can be written until it is restarted normally.")
-		f.want(e.ctl(append(h, "rule", "show", last)...), 0, "Earlier epoch", "written before the recovery; write a new rule")
+		// The entry ends no rule (persistence-api.md §10.6).
+		f.want(e.ctl(append(h, "rule", "show", last)...), 0, "Active")
 		f.want(e.ctlIn("y\n", append(h, "rule", "revoke", last, "--reason", "BWSYNTH after recovery")...), 0, "Revocation of rule "+last+" recorded by ")
 		if n := e.rules(t); n != before {
 			t.Errorf("%d rules written on a recovery start", n-before)

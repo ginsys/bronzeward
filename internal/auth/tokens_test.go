@@ -348,8 +348,8 @@ func TestRevokeKeepsTheIdentity(t *testing.T) {
 	}
 }
 
-// §12.3, §16: after a restore lost the revocation, the row is unrevoked and the token is from an
-// earlier epoch; only deniedSubjects stops the reissue.
+// §12.3, §16: after a restore lost the revocation, the row is unrevoked and the token works; only
+// deniedSubjects stops it and the reissue.
 func TestReissueAfterRestoreRefusedForDeniedIdentity(t *testing.T) {
 	db := migrated(t)
 	is := issued(t, storeFor(db), "ci")
@@ -448,7 +448,7 @@ func TestList(t *testing.T) {
 	}
 	l := ls[0]
 	if l.Identity != is.Identity || l.Name != "ci" || l.Responsible != "h-all" || l.TokenID != is.TokenID ||
-		!l.CurrentEpoch || l.Expired || l.IdentityRevoked || l.TokenRevoked != nil || len(l.Roles) != 2 {
+		l.Lapsed || l.Expired || l.IdentityRevoked || l.TokenRevoked != nil || len(l.Roles) != 2 {
 		t.Fatalf("listed %+v", l)
 	}
 	// §10.4: an identity deniedSubjects lists is refused whatever its row says; list says so.

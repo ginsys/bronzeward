@@ -6,19 +6,20 @@ import "strings"
 // mapped ones. A revoked or denied subject is refused before either is asked.
 
 // StoredRolesSQL is the roles that the active installation-wide grants of the human principal $1
-// give, comma-separated, or "" for none; i is the installation_state row of the same statement, so
-// the grants and the epoch they are judged in are one reading. A grant of an earlier epoch, one
+// give, comma-separated, or "" for none. A grant outlasts a recovery entry, as the backup had it
+// (§10.6 "Recovery mode and restore"). One of an epoch that an earlier version's entry ended, one
 // with an end and one of clusters give nothing installation-wide.
 const StoredRolesSQL = `(SELECT coalesce(string_agg(g.role, ','), '') FROM role_grant g
-	WHERE g.subject = $1 AND g.installation AND g.epoch = i.epoch
+	WHERE g.subject = $1 AND g.installation
+		AND NOT EXISTS (SELECT FROM lapsed_epoch l WHERE l.epoch = g.epoch)
 		AND NOT EXISTS (SELECT FROM role_grant_end e WHERE e.role_grant = g.id))`
 
 // StoredClusterRolesSQL is the roles that the active grants of clusters of the human principal $1
-// give, as "<cluster> <role>" pairs, comma-separated, or "" for none; i is the installation_state row
-// of the same statement, as in StoredRolesSQL, so both are one reading in one epoch.
+// give, as "<cluster> <role>" pairs, comma-separated, or "" for none.
 const StoredClusterRolesSQL = `(SELECT coalesce(string_agg(c.cluster || ' ' || g.role, ','), '') FROM role_grant g
 	CROSS JOIN LATERAL unnest(g.clusters) AS c(cluster)
-	WHERE g.subject = $1 AND NOT g.installation AND g.epoch = i.epoch
+	WHERE g.subject = $1 AND NOT g.installation
+		AND NOT EXISTS (SELECT FROM lapsed_epoch l WHERE l.epoch = g.epoch)
 		AND NOT EXISTS (SELECT FROM role_grant_end e WHERE e.role_grant = g.id))`
 
 // ClusterRoles is the effective roles (effective) on each cluster that StoredClusterRolesSQL's

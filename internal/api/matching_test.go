@@ -314,10 +314,11 @@ func TestRuleFitConditions(t *testing.T) {
 			m.alter(t, "approval_rule", `UPDATE approval_rule SET at = at - interval '2 hours', expires_at = at - interval '1 hour'
 				WHERE id = $1`, r.ID)
 		}},
-		{"a rule of an earlier epoch", func(t *testing.T, m *matchEnv) {
+		{"a rule of a lapsed epoch", func(t *testing.T, m *matchEnv) {
 			r := m.applyRule(t)
 			earlier := id.New(id.Epoch)
 			mustExec(t, m.db, `INSERT INTO recovery_epoch (epoch, entered_at) VALUES ($1, now() - interval '1 day')`, earlier)
+			mustExec(t, m.db, `INSERT INTO lapsed_epoch (epoch) VALUES ($1)`, earlier)
 			m.alter(t, "approval_rule", `UPDATE approval_rule SET epoch = $2 WHERE id = $1`, r.ID, earlier)
 		}},
 		{"a rule naming another machine", func(t *testing.T, m *matchEnv) {

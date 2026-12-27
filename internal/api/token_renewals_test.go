@@ -255,8 +255,8 @@ func TestRenewalRefusedAtAuthentication(t *testing.T) {
 		{"revoked", http.StatusUnauthorized, "unauthenticated", func(e *env, is auth.Issued, _ *config.Auth) {
 			mustExec(t, e.db, `UPDATE automation_token SET revoked_at = now() WHERE id = $1`, is.TokenID)
 		}},
-		{"from an earlier epoch", http.StatusUnauthorized, "unauthenticated", func(e *env, _ auth.Issued, _ *config.Auth) {
-			newEpoch(t, e.db)
+		{"from a lapsed epoch", http.StatusUnauthorized, "unauthenticated", func(e *env, _ auth.Issued, _ *config.Auth) {
+			lapse(t, e.db)
 		}},
 		{"identity revoked", http.StatusForbidden, "identity-revoked", func(e *env, is auth.Issued, _ *config.Auth) {
 			mustExec(t, e.db, `UPDATE principal SET revoked = true WHERE id = $1`, is.Identity)
@@ -319,8 +319,6 @@ func TestRenewalRefusedBetweenAuthenticationAndCommit(t *testing.T) {
 					t.Error(err)
 				}
 			}},
-		{name: "a new recovery epoch", status: http.StatusUnauthorized, code: "unauthenticated",
-			between: func(e *env, _ auth.Issued) { newEpoch(t, e.db) }},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			e := newEnv(t, options{})

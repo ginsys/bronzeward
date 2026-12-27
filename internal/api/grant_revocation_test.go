@@ -41,7 +41,7 @@ func TestGrantRevocation(t *testing.T) {
 	e := newEnv(t, options{})
 	admin := e.human("h-recovery")
 	old := e.grant("h-viewer", auth.Author)
-	newEpoch(t, e.db)
+	lapse(t, e.db)
 	g := e.grant("h-viewer", auth.Publisher)
 	if b, raw := e.identity(e.human("h-viewer")); !slices.Equal(b.Roles, publisherRoles) {
 		t.Fatalf("before: %s", raw)
@@ -133,7 +133,7 @@ func TestGrantRevocationEndsRules(t *testing.T) {
 	ruleEnds := func() int { return count(t, r.db, `SELECT count(*) FROM approval_rule_end`) }
 
 	earlier := r.rule("h-approver", nil)
-	newEpoch(t, r.db)
+	lapse(t, r.db)
 	expired, byHand := r.rule("h-approver", nil), r.rule("h-approver", nil)
 	mustExec(t, r.db, `ALTER TABLE approval_rule DISABLE TRIGGER immutable_rows`)
 	mustExec(t, r.db, `UPDATE approval_rule SET at = clock_timestamp() - interval '2 hours',
@@ -262,8 +262,8 @@ func TestGrantRevocationOfOwn(t *testing.T) {
 
 // §10.6 "Recovery mode and restore": before entry a recovery start serves none of the grant routes,
 // and the server's tool writes to the database itself, so its admin can make the entry. The entry
-// ends that grant like any other; the tool run again writes one of the new epoch, with which grants
-// are written and revoked in recovery mode.
+// ends that grant no more than any other, and with it grants are written and revoked in recovery
+// mode.
 func TestGrantAdminAndRecovery(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, options{})
@@ -289,15 +289,12 @@ func TestGrantAdminAndRecovery(t *testing.T) {
 	decode[entryBody](t, e.do(rec, call{method: "POST", path: path(entryPattern), token: token,
 		key: "k-grant-entry-0123456", body: entryBodyText}), http.StatusCreated)
 	mapped := e.human("h-recovery")
-	if g := decode[grantSeen](t, e.get(rec, mapped, "/grants/"+first.ID), http.StatusOK); g.State != "earlier-epoch" ||
-		g.GrantedRole != nil {
+	if g := decode[grantSeen](t, e.get(rec, mapped, "/grants/"+first.ID), http.StatusOK); g.State != "active" {
 		t.Fatalf("after the entry: %+v", g)
 	}
-	if b, raw := e.identity(token); !slices.Equal(b.Roles, viewerRoles) {
+	everyRole := append(slices.Clone(publisherRoles), auth.Warden, auth.Admin)
+	if b, raw := e.identity(token); !slices.Equal(b.Roles, everyRole) {
 		t.Fatalf("after the entry: %s", raw)
-	}
-	if _, err := tool.GrantAdmin(t.Context(), "h-viewer", "account for the scopes", "h-all"); err != nil {
-		t.Fatal(err)
 	}
 	// In recovery mode, under the recovery start, writing and revocation are both accepted.
 	g := decode[grantSeen](t, e.do(rec, grantCall(token, "k-grant-inrecovery-01",

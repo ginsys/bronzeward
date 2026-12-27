@@ -136,11 +136,17 @@ func TestAutomationExpiredRevokedEarlierEpoch(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	// §12.3: after a restore and a new epoch, an unrevoked row's token is refused anyway.
-	earlier := issued(t, s, "ci-epoch")
+	// §12.3: a restore keeps a token as the backup had it, so a new epoch ends none.
+	restored := issued(t, s, "ci-epoch")
 	newEpoch(t, db)
-	if _, err := v.Authenticate(t.Context(), "Bearer "+earlier.Token); !errors.Is(err, ErrUnauthenticated) {
-		t.Fatalf("earlier epoch: %v", err)
+	if _, err := v.Authenticate(t.Context(), "Bearer "+restored.Token); err != nil {
+		t.Fatalf("after an entry: %v", err)
+	}
+	// One that an earlier version's entry had ended stays ended.
+	ended := issued(t, s, "ci-lapsed")
+	lapse(t, db)
+	if _, err := v.Authenticate(t.Context(), "Bearer "+ended.Token); !errors.Is(err, ErrUnauthenticated) {
+		t.Fatalf("lapsed epoch: %v", err)
 	}
 }
 
