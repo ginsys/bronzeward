@@ -1611,10 +1611,12 @@ For each machine:
    published before this rule keeps both forms, and a plan of it stays possible.
 
    Where Talos itself refuses a newer document beside an old field, the refusal
-   of step 8 (`invalid`) keeps Talos's sentence and adds, from one table of
-   documents and old fields, which sources hold the old field and which the
-   document. A test fails when the pinned library has such a document the table
-   does not name.
+   of step 8 (`invalid`) keeps its message (Talos's sentence, or the notice that
+   it is withheld) and adds, from one table of documents and old fields, which
+   sources hold the old field and which the document. It names a field only where
+   Talos's check refuses that field alone. Where no source is found to give either
+   side, or the addition would spell a secret value, the message stands alone. A
+   test fails when the pinned library has such a document the table does not name.
 8. **Validate** the complete materialized configuration. First the checks of
    the cluster's contract (§10.2): a kind, field or value that contract does not
    have refuses publication here, before the library's validation, whose
