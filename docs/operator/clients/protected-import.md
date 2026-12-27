@@ -224,8 +224,8 @@ of shared settings that would move only one of the two forms does not work for s
 
 A network interface is compared setting by setting, by its name: the packet size, DHCPv4, DHCPv6, what the
 link is (bond, bridge, VLAN, WireGuard, dummy), and an old `ignore: true` beside any link or DHCP document.
-Addresses from both forms are kept, and routes too: where both give a route in one routing table to one destination with one priority,
-the document's is used. If you choose interfaces by a device selector, or use link
+Addresses and routes from both forms are accepted and not compared:
+check a destination that both give yourself, because which route is used depends on the Talos version. If you choose interfaces by a device selector, or use link
 aliases, alternative names or a virtual IP, check those yourself: they are not compared.
 
 Where Talos refuses the two forms itself, its answer does not name the texts yet.

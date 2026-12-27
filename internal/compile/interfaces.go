@@ -56,17 +56,21 @@ func oldLinks(give func(link *yaml.Node, vlan bool) bool) func(*yaml.Node) map[s
 			if give(item, false) {
 				out[name] = name
 			}
-			vlans := memberOf(item, "vlans")
-			if vlans == nil {
+			vlans := members(item)["vlans"]
+			if vlans == nil || unalias(vlans).Kind != yaml.SequenceNode {
 				continue
 			}
 			for _, v := range unalias(vlans).Content {
+				// Talos makes a link for an empty entry too.
+				if unalias(v).Kind != yaml.MappingNode || scalarMember(v, "$patch") == "delete" {
+					continue
+				}
 				// Decoded as Talos decodes it: 0x0a is VLAN 10.
 				var id uint16 // an entry without one is VLAN 0
 				if n := memberOf(v, "vlanId"); n != nil && n.Decode(&id) != nil {
 					continue
 				}
-				if gives(v) && give(v, true) {
+				if give(v, true) {
 					out[nethelpers.VLANLinkName(name, id)] = name + tokens + "vlans" + tokens + strconv.Itoa(int(id))
 				}
 			}
