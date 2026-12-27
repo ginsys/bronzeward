@@ -105,6 +105,7 @@ nav:
         - design/research/20261201-change-workflow-models.md
         - design/research/20261125-packaging-acceptance-assessment.md
         - design/research/20261224-kube-shape-rehearsal.md
+        - design/research/20261227-settings-by-place.md
     - History:
       - Proof of concept:
         - Acceptance plan: spec/acceptance-plan.md
@@ -162,6 +163,7 @@ nav:
         - experiments/talosctl-oidc.md
         - experiments/talos-old-fields.md
         - experiments/talos-maintenance-read.md
+        - experiments/settings-by-place.md
 
 hooks:
   - scripts/site/hooks.py
