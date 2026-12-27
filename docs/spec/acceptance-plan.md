@@ -809,8 +809,7 @@ queued, the pre-entry plan waiting, `503 epoch-superseded`, the second draft's E
    observation; reclassify the restored operation and mark it.
 8. **Release** the worker scope. The server then **ends** recovery mode (ER §7.6).
 9. **Restart** B without the flag: the recovery start runs no executor and no publish worker. B's
-   publish worker runs the `publish` job queued in step 3, whose worker change T3 admits only
-   because the worker scope is released (PA §12.2); it changes the worker's assignment and
+   publish worker runs the `publish` job queued in step 3; it changes the worker's assignment and
    `Desired`. Through B, `h-publisher` and `h-approver` plan and approve, from that release, a
    worker change in the new epoch: a revert binding the drift record the held request's landing
    opened, as in S5 step 6. B commits it and applies it as S4; A, whose executor stopped in step 4,
