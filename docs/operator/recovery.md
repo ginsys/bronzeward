@@ -312,21 +312,15 @@ Then, through the recovery instance:
   which could erase the revocation again. A service identity created after the backup has no record
   to revoke (`404`): keeping it in the list is enough.
 
-Where you restored the database, make the grants, rules and tokens it brought back match what
-should be in force now. Where you restored only OpenBao or the credential store, they are still
-current: skip this.
+Where you restored the database, check what it brought back: `bronzewardctl grant list`,
+`bronzewardctl rule list` and `bronzeward token list`. A grant, rule or token revoked after the
+backup works again, and one made after it is gone. Make them what should be in force now. Where you
+restored only OpenBao or the credential store, they are still current: skip this.
 
-- Revoke each grant (`bronzewardctl grant revoke`) and standing rule (`bronzewardctl rule revoke`)
-  that should no longer be in force.
-- Add only what should be in force and is not listed: a grant (`bronzewardctl grant create`) here,
-  a rule (`bronzewardctl rule create`) after the restart of step 4, because the recovery instance
-  refuses to write a rule.
-- Decide once for each service identity. One that should have no access: `bronzeward token
-  revoke`. One that should have access and got a token after the backup, by issue or rotation (that
-  token now gets `401`, and an older one it replaced works again): one `bronzeward token rotate`,
-  or `token issue` for an identity newer than the backup. Name `-roles` and
-  `-permissions` (`-permissions none` for none): without them `rotate` copies those of the newest
-  token in the restored database, which can be more than the service should hold.
+- The recovery instance refuses to write a rule: do that after the restart of step 4.
+- Without `-roles` and `-permissions`, `bronzeward token rotate` copies those of the newest token
+  in the restored database, which can be more than the service should hold: name both
+  (`-permissions none` for none).
 
 ### 4. Restart normally, still in recovery mode
 
