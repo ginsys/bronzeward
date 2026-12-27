@@ -138,6 +138,8 @@ type recoveryBody struct {
 	Entry        *recoveryEntryRef `json:"entry"`
 	Exit         *recoveryExitRef  `json:"exit"`
 	Scopes       []recoveryScope   `json:"scopes"`
+	// Automatic is the server's part in the exit, absent outside recovery mode.
+	Automatic *recoveryAutomatic `json:"automatic,omitempty"`
 }
 
 type recoveryEntryRef struct {
@@ -152,11 +154,22 @@ type recoveryExitRef struct {
 	ExitedBy string    `json:"exitedBy"`
 	Act      string    `json:"act"`
 	At       time.Time `json:"at"`
+	// Automatic: the server ended recovery mode, on that person's entry (§7.7).
+	Automatic bool `json:"automatic,omitempty"`
 }
 
 type recoveryScope struct {
 	Machine string `json:"machine"`
 	State   string `json:"state"`
+	// Automatic is the server's part in this scope, absent once it is released and outside recovery mode.
+	Automatic *recoveryAutomatic `json:"automatic,omitempty"`
+}
+
+// recoveryAutomatic is where the server's release of a scope stands (execution-recovery.md §7.7).
+type recoveryAutomatic struct {
+	Status string     `json:"status"` // waiting, the server goes on by itself, or by-hand
+	Reason string     `json:"reason"`
+	Until  *time.Time `json:"until,omitempty"` // the earliest it can go on, where it waits for a time
 }
 
 func getRecovery(a *API, w http.ResponseWriter, q *request) {
