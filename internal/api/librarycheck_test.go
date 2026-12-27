@@ -308,6 +308,27 @@ func TestCheckLibraryNamesEveryRefusal(t *testing.T) {
 	lineWith(t, out, "refused: ", b.cluster, "draft "+b.draft, "machine "+second, `"rule":"rejected"`, "duplicate document v1alpha1/HostnameConfig")
 }
 
+// A stored import and a stored fragment that give one setting in two forms are named with both and the
+// setting (ginsys/bronzeward#1705). The release published before them stands, and passes.
+func TestCheckLibraryNamesTwoForms(t *testing.T) {
+	b := newBuildEnv(t)
+	u, ref := b.build()
+	if ref != nil {
+		t.Fatalf("buildRelease refused: %v %v", ref, ref.extra)
+	}
+	b.unit = u
+	b.nextDraft()
+	b.draft = b.job.draft
+	b.importBase(b.machine, generatedConfig(t, "1.37.1")+"---\napiVersion: v1alpha1\nkind: SysctlConfig\nparams: {vm.bwsynth: \"2\"}\n")
+	b.fragment("network", "site", buildFragment("  sysctls:\n    vm.bwsynth: \"1\"\n"))
+	n, out := b.checkLibrary()
+	if n != (LibraryCheck{Checked: 2, Refused: 1}) {
+		t.Fatalf("%+v:\n%s", n, out)
+	}
+	lineWith(t, out, "refused: ", "draft "+b.draft, "machine "+b.machine, `"rule":"two-forms"`,
+		"doc[0]/machine/sysctls/vm.bwsynth is set in the old form by network and in the newer document by the import base (SysctlConfig)")
+}
+
 // A state the check cannot judge is named as not checked with the cause, never left out and never
 // counted as checked: a provider that cannot be reached, and a draft no publication could take.
 func TestCheckLibraryNotChecked(t *testing.T) {

@@ -255,6 +255,10 @@ func equivalent(a, b EquivalenceSide, rules equivalenceRules) (out Equivalence) 
 				return cannotDecide(ReasonNotComposed)
 			}
 		}
+		// A publication refuses a side that gives one setting in two forms.
+		if found, err := clashes(append([]ingest.Resolved{p.base}, p.fragments...), m.bytes()); err != nil || len(found) > 0 {
+			return cannotDecide(ReasonNotComposed)
+		}
 		if sides[i], err = composedDocuments(m); err != nil {
 			return cannotDecide(ReasonNotComposed)
 		}
