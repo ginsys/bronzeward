@@ -1568,6 +1568,38 @@ For each machine:
    other where the import base lacks the item; a repeat whose items differ in form
    (`1` and `"1"` in a free-form document). The equivalence check composes on
    another path, so it compares such a machine and does not refuse it.
+   **One setting is given in one form** (choice §16.59): where the output holds a
+   setting both in a field of the old configuration that Talos marks as
+   deprecated and in the newer document for it, and one source gives the old
+   form and not the newer one while another gives the newer one, publication
+   refuses (`two-forms`); this runs last, after the two checks above. A source is
+   the import base, a fragment or what the compiler fills in. Equal values are
+   refused too. The refusal gives the old field's path, the newer document's
+   kind, the sources of each form and what to take off, and never a value. The
+   settings compared, and what counts as one:
+
+   | Old field | Newer document | One setting |
+   | --- | --- | --- |
+   | `machine.udev.rules` | `UdevRulesConfig` | the whole list |
+   | `cluster.acceptedCAs` | `KubeAPIServerCAConfig` | the whole list |
+   | `cluster.apiServer.authorizationConfig` | `KubeAuthorizerConfig` | the whole list |
+   | `cluster.apiServer` | `KubeAuthenticationConfig` | the whole section: Talos does not use the document beside it |
+   | `machine.sysctls`, `machine.sysfs` | `SysctlConfig`, `SysfsConfig` | the file a parameter is written to |
+   | `machine.env` | `EnvironmentConfig` | the variable's name |
+   | `machine.registries.mirrors` | `RegistryMirrorConfig` | the host |
+   | `machine.registries.config.*.auth`, `.tls` | `RegistryAuthConfig`, `RegistryTLSConfig` | the host, sign-in and TLS apart |
+   | `machine.kernel.modules` | `KernelModuleConfig` | the module's name |
+   | `machine.files` | `EtcFileConfig` | the file under `/etc` |
+
+   Talos adds both forms together for host entries, static pods, inline and extra
+   manifests and CRI customization, and they are accepted, as are different names
+   of one row above. One source that gives both forms stays accepted, as an
+   import of a running machine can.
+   **Limits.** Not compared: network interfaces; a pair that Talos itself refuses,
+   whose refusal does not name the sources yet; `machine.disks` beside
+   `UserVolumeConfig`; a virtual IP; a host written as `docker.io` beside
+   `registry-1.docker.io`; a module written with `-` beside `_`. A release
+   published before this rule keeps both forms, and a plan of it stays possible.
 8. **Validate** the complete materialized configuration. First the checks of
    the cluster's contract (§10.2): a kind, field or value that contract does not
    have refuses publication here, before the library's validation, whose
@@ -1580,7 +1612,7 @@ For each machine:
    machinery's sentence is about a container or the kubelet and names no
    document, the message adds `ContainerConfig`, or `KubeletConfig or
    machine.kubelet`. After this validation come the merge refusal of §10.2
-   (`contract-merge`) and then the repeated-list check of step 7.
+   (`contract-merge`) and then the repeated-list and two-forms checks of step 7.
 
 **The form-only verdict (choice §16.39).** For each machine, publication
 records whether the composed configuration and the resolved import base hold
@@ -2006,6 +2038,7 @@ This library may merge a side's layers otherwise than the release's own
 composition did. So each side is held to publication's check of the keys that a
 node of the release's contract merges otherwise (§10.2, `contract-merge`), under
 the same condition; a side it names is not compared (reason `not-composed`).
+Nor is a side that the two-forms check of §6 step 7 refuses.
 
 **The stand-in.** Three things decide it: the reference's logical name, its
 declared encoding, and the dependency its release records for it (provider
@@ -4238,6 +4271,16 @@ in place as
     defect of its own. The cost: an unknown panic leaves no stack to diagnose it,
     a defect of Bronzeward's own inside those two places is reported the same way,
     and a panic elsewhere still stops the process.
+59. **A setting given in the old form and in a newer document is refused** (§6
+    step 7, [ginsys/bronzeward#1705](https://github.com/ginsys/bronzeward/issues/1705)).
+    Talos accepts these pairs and uses one of the two, or passes both on, without
+    saying so. The settings are one table, and a test fails when the pinned
+    library deprecates a field the table does not name. Not chosen: convert the
+    old form to the new one, which changes what a person wrote; a warning, which
+    lets the unused value go out; refuse two forms inside one source too, which
+    would stop an import of a running machine. The cost: a cluster whose applied
+    release already holds such a pair publishes nothing for that machine until
+    one of the two is taken off.
 
 ## 17. Traceability
 

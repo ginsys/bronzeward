@@ -320,6 +320,10 @@ func compile(in Input, sources []Source, decide bool) (Compiled, error) {
 	if err := repeatRefusal(sources, real, m.bytes()); err != nil {
 		return Compiled{}, err
 	}
+	// And a setting of which the node would get one form only.
+	if err := twoFormsRefusal(sources, real, m.bytes()); err != nil {
+		return Compiled{}, err
+	}
 	for _, p := range checked {
 		if err := p.Validate(in.Mode); err != nil {
 			return Compiled{}, fidelity()
