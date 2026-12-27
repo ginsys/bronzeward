@@ -1596,9 +1596,8 @@ For each machine:
    | `machine.network.interfaces`, `ignore: true` | any link or DHCP document | the interface's name: the document configures it anyway |
 
    A document names a VLAN by its link name (`eth0.10`). Talos keeps the addresses
-   and routes of both forms; which of two routes to one destination it installs
-   depends on the Talos version, and they are not compared. Both are accepted, and so is an old `dhcp`
-   beside a document's `mtu`.
+   and routes of both forms; they are accepted and not compared. An old `dhcp`
+   beside a document's `mtu` is accepted too.
 
    Talos adds both forms together for host entries, static pods, inline and extra
    manifests and CRI customization, and they are accepted, as are different names
