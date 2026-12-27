@@ -40,7 +40,7 @@ const (
 		"whole section to a KubeAPIServerConfig"
 )
 
-var pairs = []pair{
+var pairs = append([]pair{
 	{old: "machine.udev.rules", doc: "UdevRulesConfig", inOld: whole, inDoc: whole, advice: wholeList},
 	{old: "cluster.acceptedCAs", doc: "KubeAPIServerCAConfig", inOld: whole, inDoc: whole, advice: wholeList},
 	{old: "cluster.apiServer.authorizationConfig", doc: "KubeAuthorizerConfig", inOld: whole, inDoc: whole, advice: everyAuthorizer},
@@ -53,15 +53,15 @@ var pairs = []pair{
 	{old: "machine.registries.config", under: "tls", doc: "RegistryTLSConfig", inOld: holding("tls"), inDoc: documentName(asWritten)},
 	{old: "machine.kernel.modules", doc: "KernelModuleConfig", inOld: listed("name", asWritten), inDoc: documentName(asWritten)},
 	{old: "machine.files", doc: "EtcFileConfig", inOld: listed("path", path.Clean), inDoc: documentName(underEtc)},
-}
+}, interfacePairs()...)
 
 // notCompared are the other deprecated fields. A new one of the pinned library fails the test that
 // reads this table, until it is added here or to pairs.
 var notCompared = []string{
 	// Talos adds the entries of both forms together.
 	"machine.pods", "cluster.inlineManifests", "cluster.extraManifests", "cluster.extraManifestHeaders",
-	// Talos refuses the newer document beside the field, and its refusal names neither text yet.
-	// Network interfaces are under machine.network: they are not compared yet either.
+	// Talos refuses the newer document beside the field, and its refusal names neither text yet. Network
+	// interfaces are under machine.network too: Talos accepts their documents, and pairs compares them.
 	"machine.controlPlane", "machine.kubelet", "machine.network", "machine.install", "machine.time",
 	"machine.systemDiskEncryption", "machine.seccompProfiles", "machine.baseRuntimeSpecOverrides",
 	"machine.nodeLabels", "machine.nodeAnnotations", "machine.nodeTaints",
@@ -314,6 +314,7 @@ func twoFormsRefusal(sources []Source, real []ingest.Resolved, composed []byte) 
 		said = append(said, fmt.Sprintf("%s is set in the old form by %s and in the newer document by %s (%s): %s",
 			at, named(c.old), named(c.doc), p.doc, cmp.Or(p.advice, takeOneOff)))
 	}
+	e.Paths = slices.Compact(e.Paths) // both address families of DHCP are one place
 	e.Input = inputName(last)
 	e.say("a setting is given in the old form and again in a newer document", said, red)
 	return e

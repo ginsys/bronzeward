@@ -1590,13 +1590,23 @@ For each machine:
    | `machine.registries.config.*.auth`, `.tls` | `RegistryAuthConfig`, `RegistryTLSConfig` | the host, sign-in and TLS apart |
    | `machine.kernel.modules` | `KernelModuleConfig` | the module's name |
    | `machine.files` | `EtcFileConfig` | the file under `/etc` |
+   | `machine.network.interfaces`, `mtu` | `LinkConfig`, or a document that makes a link | the interface's name |
+   | `machine.network.interfaces`, `dhcp` | `DHCPv4Config`, `DHCPv6Config` | the interface's name and the address family |
+   | `machine.network.interfaces`, `bond`, `bridge`, `wireguard`, `dummy`, a VLAN | a document that makes a link | what the link is |
+   | `machine.network.interfaces`, `ignore: true` | any link or DHCP document | the interface's name: the document configures it anyway |
+
+   A VLAN is named by its link name (`eth0.10`). Talos keeps the addresses and
+   routes of both forms, and an old `dhcp` beside a document's `mtu` is
+   accepted.
 
    Talos adds both forms together for host entries, static pods, inline and extra
    manifests and CRI customization, and they are accepted, as are different names
    of one row above. One source that gives both forms stays accepted, as an
    import of a running machine can.
-   **Limits.** Not compared: network interfaces; a pair that Talos itself refuses,
-   whose refusal does not name the sources yet; `machine.disks` beside
+   **Limits.** Not compared: an interface chosen by a device selector, a link
+   alias or an alternative name; a pair that Talos itself refuses, whose refusal
+   does not name the sources yet; DHCP that two sources give only together
+   (`dhcp` in one, the address family in another); `machine.disks` beside
    `UserVolumeConfig`; a virtual IP; a host written as `docker.io` beside
    `registry-1.docker.io`; a module written with `-` beside `_`. A release
    published before this rule keeps both forms, and a plan of it stays possible.
