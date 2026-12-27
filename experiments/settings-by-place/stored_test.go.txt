@@ -39,11 +39,12 @@ var (
 )
 
 var shapes = []storedShape{
-	// Accepted, since today's later fragment still wins; as places the two are equal.
-	{name: "a split accepted over an attached fragment that differs", role: "cp", extra: importedWith, thinned: movedPaths,
+	// Today's later fragment wins, so a thinned import composes the same; as places the two are
+	// equal. Built by hand: the classifier would keep these labels, of mixed classes, in the import.
+	{name: "thinned import over an attached fragment that differs", role: "cp", extra: importedWith, thinned: movedPaths,
 		fragments: []storedFragment{frag("cluster", labelAll), frag("cluster", label("tier", "new")), frag("role", labelRole)},
 		repair:    label("tier", "new")},
-	{name: "a split accepted over an attached fragment with another list", role: "cp", cannot: []string{servers},
+	{name: "thinned import over an attached fragment with another list", role: "cp", cannot: []string{servers},
 		extra: times("[a.example.test]"), thinned: []string{"TimeSyncConfig|/ntp/servers"},
 		fragments: []storedFragment{frag("cluster", times("[a.example.test]")), frag("cluster", times("[b.example.test]"))}},
 	{name: "thinned import under all + control planes", role: "cp", extra: importedWith + splitMore, thinned: splitPaths,

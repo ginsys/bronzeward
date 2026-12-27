@@ -150,9 +150,9 @@ var placesCases = []placesCase{
 		want:  map[string]string{pods: `["10.2.0.0/16"]`}},
 	{name: "keyed list, different entries at two places", rule: "one list: refused",
 		texts: []placedText{lib("cp", service(file("/a", "x"))), lib("all", service(file("/b", "y")))}, refused: true},
-	// The library merges two equal keyed entries into one by itself, so a mechanism that leaves
-	// both in shows nothing here.
-	{name: "keyed list, same at two places", rule: "counts once, in whatever order its keys are written", control: true,
+	// The library merges two equal keyed entries into one by itself, so only write out, which
+	// leaves it nothing to merge, can be broken here.
+	{name: "keyed list, same at two places", rule: "counts once, in whatever order its keys are written",
 		texts: []placedText{own("m", service(file("/a", "x"))), lib("all", service("  - content: x\n    mountPath: /a\n"))},
 		want:  map[string]string{files: `[{"content":"x","mountPath":"/a"}]`}},
 	{name: "keyed list, own against library", rule: "own only",

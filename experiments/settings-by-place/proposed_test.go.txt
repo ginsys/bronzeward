@@ -67,6 +67,9 @@ func TestPlacesProposed(t *testing.T) {
 		}
 		t.Logf("PROPOSED %s | %d groups, %d settings moved, among them%s | today against the import: same bytes %v",
 			m.ID, len(fragments), len(paths), moved, was == digest)
+		if was != digest {
+			t.Errorf("%s: the split changed today's result", m.ID)
+		}
 		ts := places(m.Role, importText, fragments)
 		for _, w := range mechanisms {
 			verdict := against(t, w.run, ts, flat(t, now), digest)
