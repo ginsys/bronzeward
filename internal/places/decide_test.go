@@ -169,6 +169,8 @@ func TestDecideReads(t *testing.T) {
 		{"a document that is null", "null\n---\nkind: A\nx: 1\n", "map[A|/x:0]"},
 		{"a reference called delete", "kind: A\nx: {$patch: !bwref delete}\n", "places: text 0: a $patch that is no delete"},
 		{"a secret as a version", "apiVersion: !bwref a\nkind: A\nx: 1\n", "places: text 0: a document named by a reference"},
+		{"two documents of one kind that differ", "kind: A\nx: 1\n---\nkind: A\nx: 2\n", "map[A|:twice 0 0 A|/x:differ 0 0]"},
+		{"a wrong $patch beside a delete", "kind: A\nx: {$patch: delete, y: {$patch: replace}}\n", "places: text 0: a $patch that is no delete"},
 		{"a slash in a kind", "kind: A/B\nx: 1\n---\nkind: A\nname: B\nx: 1\n", "map[A/B|/x:0 A~1B|/x:0]"},
 		{"a document that is a list", "[1]\n", "places: text 0: a document that is no block of settings"},
 		{"a merge key inside a list", "kind: A\nx: [{<<: {a: 1}}]\n", "places: text 0: a merge key"},

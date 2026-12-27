@@ -2487,7 +2487,8 @@ version behind it, not its name. A value counts as it is spelled: `110` and
 7. A value or a list where another text has a block with settings in it is
    **refused**, whichever is narrower: no text can hold both. A side that rule 2 or
    a delete took away does not count. An empty block takes nothing away.
-8. Two documents of one kind and name in one text are refused.
+8. Two documents of one kind and name in one text are refused, and so is each
+   setting that they give differently.
 
 A refusal names the setting, every side of the disagreement and, beside them, the
 other texts that speak of it. It leaves the other settings decided.
@@ -2495,14 +2496,16 @@ other texts that speak of it. It leaves the other settings decided.
 **What is shown.** Each setting names the text that wins, the texts it beats and
 the texts that say the same. Everything that a delete took away is shown. Where
 nothing stays inside the block or document, it has one line, "absent", which
-lists what it beats, each with its path. Where something stays, each setting
+lists what it beats, each with its path; a delete inside that wins over it has a
+line of its own. Where something stays, each setting
 inside has its own line, and the block has one only for what the delete beat at
 the block itself: an empty block, a value or a list.
 
 **What is not read.** These are errors for the whole machine, as the rules do not
 say what they mean: a merge key (`<<`), a `$patch` inside a list or one that is no
 delete, a document that is no block or is named by a reference, and a reference
-whose secret is not given. An embedded document is one value: what it holds, a
+whose secret is not given. They are errors also beside a `$patch: delete`. An
+embedded document is one value: what it holds, a
 merge key or a `$patch` too, is compared and not applied. A setting given in an old field and in its newer
 document is not found here (§6 step 7, choice §16.59): the function knows no
 Talos field. Nor does it know whether Talos accepts the result.
