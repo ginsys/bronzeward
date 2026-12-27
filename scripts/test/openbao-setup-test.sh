@@ -130,6 +130,16 @@ up() {
   docker logs "$name" >&2
   die "OpenBao did not come up with the deployment's configuration (bao status exit $rc)"
 }
+# An unsealed OpenBao is not active at once, and until then it answers a write with a 500. sys/health
+# succeeds, without a token, only on an active one.
+active() {
+  for _ in $(seq 30); do
+    ! in_bao bao read sys/health >/dev/null 2>&1 || return 0
+    sleep 1
+  done
+  docker logs "$name" >&2
+  die "OpenBao did not become active after the unseal"
+}
 up
 
 mounted=/root-token # where the Job mounts its Secret
@@ -174,6 +184,7 @@ sed -i '/tls_key_file/a\  disable_unauthed_generate_root_endpoints = false' "$tm
 docker restart "$name" >/dev/null
 up
 in_bao bao operator unseal "$unseal" >/dev/null
+active
 in_bao bao write -format=json -f sys/generate-root/attempt >"$tmp/generate.json"
 nonce=$(json 'v.get("data",v)["nonce"]' <"$tmp/generate.json")
 otp=$(json 'v.get("data",v)["otp"]' <"$tmp/generate.json")
@@ -325,6 +336,7 @@ up
 in_bao bao operator init -key-shares=1 -key-threshold=1 -format=json >"$tmp/init.json"
 root=$(json 'v["root_token"]' <"$tmp/init.json")
 in_bao bao operator unseal "$(json 'v["unseal_keys_b64"][0]' <"$tmp/init.json")" >/dev/null
+active
 
 rights=$setup_dir/operator-rights.hcl
 policy() { # <name>: the policy on standard input, under that name
