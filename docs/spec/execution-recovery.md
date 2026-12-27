@@ -1756,7 +1756,8 @@ refuses the commitment.
 ### 7.6 Leaving recovery mode
 
 `admin` leaves recovery mode only when every machine scope is
-released **(choice §10.22)**. A scope that cannot yet be released keeps the
+released **(choice §10.22)**, and the server does it by itself then (§7.7). A
+scope that cannot yet be released keeps the
 installation in recovery mode, but blocks only itself and, while a restored
 operation on it is `unresolved`, its rollout scope: that operation keeps its
 rollout slot (§3.2 comparison 5), so at the PoC limit of one no plan for
@@ -1811,21 +1812,30 @@ epoch has moved.
    mark of the scope was recorded after that observation began, the server writes
    nothing and checks again.
 
-A scope that fails a check, or that takes longer than the bound of one scope,
-holds up no other. One whose node showed another identity or has drifted since
-the entry, or that has no `Applied`, is left to a person, after at most one
-mark. A dependency that is missing or cannot be checked, such as an OpenBao
+3. **Leave.** Once there is a machine and every scope is released, by the
+   server or by a person, the server records the exit of §7.6, under that
+   section's locks. A machine added after the backup is not in the restored
+   database, and once recovery mode has ended it is added again as any new
+   machine: it gets no §7.4 accounting, so a request sent to it before the
+   restore is covered only by the time the settle of the other machines took,
+   the residual an accounting accepts.
+
+A scope that fails a check, or whose recovery read, checks or waits take longer
+than the bound of one scope, holds up no other. One whose node showed another
+identity or has drifted since the entry, or that has no `Applied`, is left to a
+person. A dependency that is missing or cannot be checked, such as an OpenBao
 that is sealed or not reachable, is never final: the server takes the
 observation and the check again, at most once per settle floor, without end,
 and records a mark only when what it found changed.
 
 The authority is the recovery entry. Each of the server's records carries the
 person who entered recovery mode, the role `admin` and the entry's act, and each
-scope state entry carries `automatic: true`, which no request can set: no person
-looked at that machine. The entry ends the stored role grants (persistence and
+scope state entry and the exit's facts carry `automatic: true`, which no request
+can set: no person looked at that machine. The entry ends the stored role grants (persistence and
 API), so that person's roles are not read again; once their identity is revoked
-or listed in `deniedSubjects`, the server records no further step and takes no
-`restoration` observation, and what it released stays released. A new entry starts over under the new entry's act. Every
+or listed in `deniedSubjects`, the server records no further step and starts no
+further `restoration` observation (one under way is still recorded), and what it
+released stays released. A new entry starts over under the new entry's act. Every
 scope the server does not release is a person's, by the steps of §7.3.
 
 ## 8. Invariants and worked interleavings

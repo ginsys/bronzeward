@@ -88,6 +88,9 @@ func (e *env) recoveryStatus(args []string) error {
 			if x := rec.Exit; x != nil {
 				fmt.Fprintf(w, "Exited\t%s by %s (act %s)\n", when(x.At), client.Printable(e.who(x.ExitedBy)), client.Printable(x.Act))
 			}
+			if rec.Entry != nil && rec.Exit != nil {
+				defer fmt.Fprintln(w, "\nA machine you added after the backup is not here: add it again.")
+			}
 			if len(rows) == 0 {
 				fmt.Fprintln(w, "Scopes\tnone in recovery")
 				return
@@ -301,7 +304,7 @@ func (e *env) recoveryEnter(args []string) error {
 			"It marks every machine's scope pre-restore-unaccounted.\n"+
 			"It takes over every non-terminal apply-config operation as unresolved, and ends the running import and publish jobs.\n"+
 			"The server then releases each machine that passes every check, which takes several minutes; each other machine is yours to account, mark and release.\n"+
-			"Recovery mode then lasts until recovery exit, once every scope is released.\n"+
+			"Once every machine is released, recovery mode ends by itself.\n"+
 			"First: put everybody removed since the backup in auth.deniedSubjects and restart the recovery instance, because the restore forgot those revocations.\n")
 		return e.confirmWrite(c, w, "Enter recovery in "+c.Context.Where()+"?")
 	}
