@@ -35,15 +35,11 @@ var writeOutBreaks = []string{"winner dropped", "loser written"}
 func TestPlacesWriteOut(t *testing.T) {
 	for _, c := range writeOutCases {
 		for _, contract := range []string{"v1.14", "v1.15"} {
-			if why := checkCase(t, c, contract, writeOut, ""); why != "" {
+			if why := checkCase(t, c, contract, writtenOut, ""); why != "" {
 				t.Errorf("%s | %s | %s", c.name, contract, why)
 			}
 		}
-		texts, err := writeOut(c.texts, settings(base(t, "v1.15")), "")
-		if err == nil {
-			_, err = compose(t, stored(t, base(t, "v1.15")), texts)
-		}
-		if err != nil {
+		if _, err := placed(t, writtenOut, "v1.15", c.texts, ""); err != nil {
 			t.Logf("ODD %s | refused: %v", c.name, err)
 		} else {
 			t.Logf("ODD %s | as expected", c.name)
@@ -54,7 +50,7 @@ func TestPlacesWriteOut(t *testing.T) {
 	for _, brk := range writeOutBreaks {
 		var shown []string
 		for _, c := range placesCases {
-			if !c.refused && checkCase(t, c, "v1.15", writeOut, "") == "" && checkCase(t, c, "v1.15", writeOut, brk) != "" {
+			if !c.refused && checkCase(t, c, "v1.15", writtenOut, "") == "" && checkCase(t, c, "v1.15", writtenOut, brk) != "" {
 				shown = append(shown, c.name)
 			}
 		}
@@ -64,23 +60,28 @@ func TestPlacesWriteOut(t *testing.T) {
 		t.Logf("BREAK %s | fails %d cases", brk, len(shown))
 	}
 
+	// The same mechanism laid over the base instead, as composition lays fragments today.
+	over, passed := way{"write out over the base", writeOut, false}, 0
+	for _, c := range placesCases {
+		if why := checkCase(t, c, "v1.15", over, ""); why == "" {
+			passed++
+		} else {
+			t.Logf("OVER THE BASE %s | %s", c.name, why)
+		}
+	}
+	t.Logf("OVER THE BASE %d of %d cases", passed, len(placesCases))
+
 	// The texts in reverse order give the same bytes, or the same refusal.
-	same, under := 0, settings(base(t, "v1.15"))
+	same := 0
 	for _, c := range placesCases {
 		back := slices.Clone(c.texts)
 		slices.Reverse(back)
-		a, errA := writeOut(c.texts, under, "")
-		b, errB := writeOut(back, under, "")
+		x, errA := placed(t, writtenOut, "v1.15", c.texts, "")
+		y, errB := placed(t, writtenOut, "v1.15", back, "")
 		switch {
 		case errA != nil && errB != nil && errA.Error() == errB.Error():
 			same++
 		case errA == nil && errB == nil:
-			x, errX := compose(t, stored(t, base(t, "v1.15")), a)
-			y, errY := compose(t, stored(t, base(t, "v1.15")), b)
-			if errX != nil || errY != nil {
-				t.Errorf("%s: does not compose", c.name)
-				continue
-			}
 			dx, _ := x.Digest()
 			dy, _ := y.Digest()
 			if dx == dy {
@@ -101,7 +102,7 @@ func TestPlacesWriteOut(t *testing.T) {
 		for _, x := range c.texts {
 			refs = append(refs, refName.FindAllString(x.yaml, -1)...)
 		}
-		texts, err := writeOut(c.texts, under, "")
+		texts, err := writeOut(withBase(t, "v1.15", c.texts), nil, "")
 		if len(refs) == 0 || err != nil {
 			continue
 		}

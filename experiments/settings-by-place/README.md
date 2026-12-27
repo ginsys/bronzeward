@@ -16,9 +16,9 @@ today's composition, thinning and layer order.
 
 | File | Holds |
 | --- | --- |
-| `cases_test.go.txt` | the 32 cases with their expected results |
+| `cases_test.go.txt` | the 33 cases with their expected results |
 | `places_test.go.txt` | the rules, the three mechanisms, the run of the cases |
-| `stored_test.go.txt` | the 16 stored shapes and the timing |
+| `stored_test.go.txt` | the 17 stored shapes and the timing |
 | `writeout_test.go.txt` | odd inputs, references, breaks and text order for write out |
 | `types_test.go.txt` | the walk over every document type |
 | `reveal.go.txt` | the one line added to `internal/compile` in the copy |
