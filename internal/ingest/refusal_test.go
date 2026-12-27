@@ -60,6 +60,7 @@ func TestRefusalSweep(t *testing.T) {
 		{rule: RuleSchemaUnloadable, text: "apiVersion: v1alpha1\nkind: Nope\nx: " + s + "\n"},
 		{rule: RuleSchemaUnloadable, text: "kind: InlineDataVolumeConfig\nname: " + s + "\n"},
 		{rule: RuleMergeKey, text: "machine:\n  kubelet:\n    extraConfig:\n      1: " + s + "\n      <<: {" + s + ": x}\n"},
+		{rule: RuleNonStringKey, text: "machine:\n  kubelet:\n    extraConfig:\n      " + s + ":\n        1: " + s + "\n"},
 		{rule: RuleSchemaIndirect, text: "cluster:\n  secretboxEncryptionSecret: !!binary " + b64Secret + "\n", secret: b64Secret},
 		{rule: RuleMarkUnaddressed, text: "machine:\n  token: " + s + "\n", marks: []string{"doc[0]/machine/nope"}},
 		{rule: RuleMarkKind, text: "machine:\n  certSANs: [" + s + "]\n", marks: []string{"doc[0]/machine/certSANs"}},
