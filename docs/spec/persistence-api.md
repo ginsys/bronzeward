@@ -4454,10 +4454,13 @@ the act together:
   exit carries `automatic: true` where the server made it; and in recovery mode
   the answer and each scope not yet `released` carry `automatic`:
   `status` (`waiting`, the server goes on by itself; `by-hand`, only a person
-  goes on; `unknown`, the records do not say), `reason`, which for `by-hand`
-  names what the person checks, and `until` where the server waits for a time.
-  The read is worked out from the records of §7.7, takes no lock, writes
-  nothing, reads no node and no provider, and decides nothing.
+  goes on; `unknown`, the records, or the server asked, do not say), `reason`,
+  which for `by-hand` names what the person checks, and `until` where the server
+  waits for the transport deadline or an accounting's settle floor. A server
+  that does not hold the current epoch answers `unknown`. The read is one
+  snapshot, worked out from the records of §7.7; for `automatic` it takes no
+  further lock, writes nothing, reads no node and no provider, and decides
+  nothing.
 - After an entry the server records, without a request, the accounting, mark and
   release of each scope that passes every check, and the exit once every scope
   is released (execution and recovery §7.7), under the entry's person and act,

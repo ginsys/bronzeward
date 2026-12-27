@@ -58,6 +58,9 @@ const (
 	// where the version came back.
 	versionMovedSince = `SELECT EXISTS (SELECT FROM observation o JOIN observation s ON s.id = $1
 		WHERE o.machine = s.machine AND o.basis > s.basis AND o.resource_version <> s.resource_version)`
+	// restorationMarked: the scope of machine m has a restoration mark in the epoch of $2.
+	restorationMarked = `EXISTS (SELECT FROM machine_event e WHERE e.machine = m.id AND e.epoch = $2
+		AND e.kind = 'scope-state' AND e.entry->>'cause' = 'restoration-mark')`
 	// lastMark is the latest restoration mark of machine $1 in epoch $2.
 	lastMark = `SELECT entry FROM machine_event WHERE machine = $1 AND epoch = $2 AND kind = 'scope-state'
 		AND entry->>'cause' = 'restoration-mark' ORDER BY revision DESC LIMIT 1`
@@ -278,8 +281,7 @@ func (a *API) autoRelease(ctx context.Context, m string) error {
 	var version sql.NullInt64
 	var left bool
 	err := a.db.QueryRowContext(ctx, `SELECT m.cluster, s.desired, rm.ciphertext, rm.key_name, rm.key_version,
-			`+seenOtherIdentity+` OR ((s.applied_digest IS NULL OR `+seenDrift+`) AND EXISTS (SELECT FROM machine_event e
-				WHERE e.machine = m.id AND e.epoch = $2 AND e.kind = 'scope-state' AND e.entry->>'cause' = 'restoration-mark'))
+			`+seenOtherIdentity+` OR ((s.applied_digest IS NULL OR `+seenDrift+`) AND `+restorationMarked+`)
 		FROM machine m JOIN cluster c ON c.id = m.cluster JOIN machine_state s ON s.machine = m.id
 		LEFT JOIN release_machine rm ON rm.release = s.desired AND rm.machine = m.id
 		WHERE m.id = $1 AND m.scope_state IN ('blocked', 'ready')`, m, a.d.owner.Epoch).Scan(&cluster, &desired, &ct, &key, &version, &left)

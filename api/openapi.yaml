@@ -5887,12 +5887,12 @@ components:
         status:
           type: string
           enum: [waiting, by-hand, unknown]
-          description: 'waiting: the server goes on by itself. by-hand: only a person goes on. unknown: the records do not say, and the reason says where to look.'
+          description: 'waiting: the server goes on by itself. by-hand: only a person goes on. unknown: the records, or the server asked, do not say, and the reason says where to look.'
         reason: {type: string}
         until:
           type: string
           format: date-time
-          description: 'The earliest time the server can go on, where it waits for a time.'
+          description: 'The earliest time the server can go on, where it waits for the longest time a request can take or for the settle floor of an accounting.'
       additionalProperties: false
     RecoveryEntryRef:
       type: object

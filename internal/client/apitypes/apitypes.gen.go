@@ -3868,14 +3868,14 @@ type ReasonInput struct {
 type RecoveryAutomatic struct {
 	Reason string `json:"reason"`
 
-	// Status waiting: the server goes on by itself. by-hand: only a person goes on. unknown: the records do not say, and the reason says where to look.
+	// Status waiting: the server goes on by itself. by-hand: only a person goes on. unknown: the records, or the server asked, do not say, and the reason says where to look.
 	Status RecoveryAutomaticStatus `json:"status"`
 
-	// Until The earliest time the server can go on, where it waits for a time.
+	// Until The earliest time the server can go on, where it waits for the longest time a request can take or for the settle floor of an accounting.
 	Until *time.Time `json:"until,omitempty"`
 }
 
-// RecoveryAutomaticStatus waiting: the server goes on by itself. by-hand: only a person goes on. unknown: the records do not say, and the reason says where to look.
+// RecoveryAutomaticStatus waiting: the server goes on by itself. by-hand: only a person goes on. unknown: the records, or the server asked, do not say, and the reason says where to look.
 type RecoveryAutomaticStatus string
 
 // RecoveryBody defines model for RecoveryBody.
