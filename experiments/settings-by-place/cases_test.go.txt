@@ -61,7 +61,7 @@ const (
 	up      = "LinkConfig/lan0|/up"
 	servers = "TimeSyncConfig|/ntp/servers"
 	pods    = "KubeNetworkConfig|/podSubnets"
-	pass    = "RegistryAuthConfig/mirror.example.test|/password"
+	secret  = "RegistryAuthConfig/mirror.example.test|/password"
 	user    = "RegistryAuthConfig/mirror.example.test|/username"
 	files   = "ExtensionServiceConfig/probe|/configFiles"
 	ifaces  = "|/machine/network/interfaces"
@@ -96,15 +96,17 @@ var placesCases = []placesCase{
 		want:  map[string]string{rack: `""`}},
 	{name: "empty text over a text field", rule: "empty is a value; the encoder leaves it out",
 		texts: []placedText{own("m", doc("EventSinkConfig", "endpoint: \"\"\n")), lib("all", doc("EventSinkConfig", "endpoint: 192.0.2.9:4000\n"))},
-		want:  map[string]string{"EventSinkConfig|/endpoint": "-"}},
+		want:  map[string]string{"EventSinkConfig|/endpoint": `""`}},
 	{name: "false over true", rule: "false is a value",
 		texts: []placedText{own("m", link("up: false\n")), lib("all", link("up: true\n"))},
 		want:  map[string]string{up: "false"}},
-	{name: "null over a value", rule: "Bronzeward takes no null (compilation.md): refused",
-		texts: []placedText{own("m", label("rack", "null")), lib("all", label("rack", "r1"))}, refused: true},
+	{name: "null over a value", rule: "a null says nothing: the wider value stays",
+		texts: []placedText{own("m", label("rack", "null")), lib("all", label("rack", "r1"))},
+		want:  map[string]string{rack: `"r1"`}},
 	{name: "yes/no setting left out by the narrower text", rule: "nothing narrower says it: the wider true stays",
-		texts: []placedText{own("m", web("image: reg.example.test/web:2\n")), lib("all", web("image: reg.example.test/web:1\nsecurity:\n  machinedAccess: true\n"))},
-		want:  map[string]string{"ContainerConfig/web|/image": `"reg.example.test/web:2"`, "ContainerConfig/web|/security/machinedAccess": "true"}},
+		texts: []placedText{own("m", web("image: reg.example.test/web:2\nsecurity:\n  profile: restricted\n")), lib("all", web("image: reg.example.test/web:1\nsecurity:\n  machinedAccess: true\n"))},
+		want: map[string]string{"ContainerConfig/web|/image": `"reg.example.test/web:2"`, "ContainerConfig/web|/security/profile": `"restricted"`,
+			"ContainerConfig/web|/security/machinedAccess": "true"}},
 	{name: "address with fewer parts over one with more", rule: "the narrower address, whole",
 		texts: []placedText{own("m", external("https://example.test")), lib("all", external("https://example.test/a.yaml?v=1"))},
 		want:  map[string]string{"KubeExternalManifestConfig/extra|/url": `"https://example.test"`}},
@@ -127,7 +129,9 @@ var placesCases = []placesCase{
 		want:  map[string]string{pods: `["10.2.0.0/16"]`}},
 	{name: "keyed list, different entries at two places", rule: "one list: refused",
 		texts: []placedText{lib("cp", service(file("/a", "x"))), lib("all", service(file("/b", "y")))}, refused: true},
-	{name: "keyed list, same at two places", rule: "counts once",
+	// The library merges two equal keyed entries into one by itself, so a mechanism that leaves
+	// both in shows nothing here.
+	{name: "keyed list, same at two places", rule: "counts once", control: true,
 		texts: []placedText{own("m", service(file("/a", "x"))), lib("all", service(file("/a", "x")))},
 		want:  map[string]string{files: `[{"content":"x","mountPath":"/a"}]`}},
 	{name: "keyed list, own against library", rule: "own only",
@@ -146,12 +150,15 @@ var placesCases = []placesCase{
 	{name: "delete over a value", rule: "the narrower absent wins",
 		texts: []placedText{own("m", label("rack", "{$patch: delete}")), lib("all", label("rack", "r1"))},
 		want:  map[string]string{rack: "-"}},
+	{name: "delete of a setting the base holds", rule: "absent", control: true,
+		texts: []placedText{own("m", label("node.kubernetes.io/exclude-from-external-load-balancers", "{$patch: delete}"))},
+		want:  map[string]string{"KubeNodeConfig|/labels/node.kubernetes.io/exclude-from-external-load-balancers": "-"}},
 	{name: "value over a delete", rule: "the narrower value wins",
 		texts: []placedText{own("m", label("rack", "r2")), lib("all", label("rack", "{$patch: delete}"))},
 		want:  map[string]string{rack: `"r2"`}},
 	{name: "secret reference at two places", rule: "the narrower reference",
 		texts: []placedText{own("m", password("!bwref second")), lib("all", password("!bwref first"))},
-		want:  map[string]string{pass: `"synthetic-second"`, user: `"u"`}},
+		want:  map[string]string{secret: `"synthetic-second"`, user: `"u"`}},
 	{name: "same list holding a reference, two places", rule: "counts once",
 		texts: []placedText{own("m", times("[!bwref first]")), lib("all", times("[!bwref first]"))},
 		want:  map[string]string{servers: `["synthetic-first"]`}},

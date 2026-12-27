@@ -1,0 +1,613 @@
+package api
+
+// Three ways to let places decide (ginsys/bronzeward#1726): each turns placed texts into the texts
+// composition gets. The rules step is shared. Experiment only: nothing here is product code.
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	coreconfig "github.com/siderolabs/talos/pkg/machinery/config"
+	"github.com/siderolabs/talos/pkg/machinery/config/encoder"
+	"github.com/siderolabs/talos/pkg/machinery/config/generate"
+	"github.com/siderolabs/talos/pkg/machinery/config/machine"
+	"go.yaml.in/yaml/v3"
+
+	"github.com/ginsys/bronzeward/internal/compile"
+	"github.com/ginsys/bronzeward/internal/ingest"
+	"github.com/ginsys/bronzeward/internal/provider"
+)
+
+// ---- reading a text as settings (shared) ----
+
+// setting is one value a text holds: a scalar, a whole list, or "$patch: delete".
+type setting struct {
+	node  *yaml.Node
+	doc   string // Kind, Kind/name, or "" for v1alpha1
+	path  []string
+	value string // equal for equal content
+	list  bool
+	empty bool // 0 or empty text
+}
+
+func (s setting) key() string { return s.doc + "|/" + strings.Join(s.path, "/") }
+
+func field(m *yaml.Node, key string) string {
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			return m.Content[i+1].Value
+		}
+	}
+	return ""
+}
+
+func docID(m *yaml.Node) string {
+	kind, name := field(m, "kind"), field(m, "name")
+	if name == "" {
+		return kind
+	}
+	return kind + "/" + name
+}
+
+func identity(m *yaml.Node, key string) bool {
+	return key == "apiVersion" || key == "kind" || key == "version" || key == "name" && field(m, "kind") != ""
+}
+
+func canon(n *yaml.Node) string {
+	if n.Kind == yaml.ScalarNode {
+		return fmt.Sprintf("%s %q", n.Tag, n.Value)
+	}
+	var parts []string
+	for _, c := range n.Content {
+		parts = append(parts, canon(c))
+	}
+	return fmt.Sprintf("%d%v", n.Kind, parts)
+}
+
+func leaf(n *yaml.Node) bool {
+	return n.Kind != yaml.MappingNode || len(n.Content) == 0 || field(n, "$patch") == "delete"
+}
+
+func documents(text string) []*yaml.Node {
+	var out []*yaml.Node
+	d := yaml.NewDecoder(strings.NewReader(text))
+	for {
+		var n yaml.Node
+		if err := d.Decode(&n); errors.Is(err, io.EOF) {
+			return out
+		} else if err != nil {
+			panic("a case's text does not parse")
+		}
+		out = append(out, n.Content[0])
+	}
+}
+
+func settings(text string) map[string]setting {
+	out := map[string]setting{}
+	for _, d := range documents(text) {
+		var walk func(m *yaml.Node, path []string)
+		walk = func(m *yaml.Node, path []string) {
+			for i := 0; i+1 < len(m.Content); i += 2 {
+				k, v := m.Content[i].Value, m.Content[i+1]
+				if len(path) == 0 && identity(d, k) {
+					continue
+				}
+				p := append(slices.Clone(path), k)
+				if !leaf(v) {
+					walk(v, p)
+					continue
+				}
+				s := setting{node: v, doc: docID(d), path: p, value: canon(v), list: v.Kind == yaml.SequenceNode,
+					empty: v.Kind == yaml.ScalarNode && (v.Value == "" && v.Tag == "!!str" || v.Value == "0" && v.Tag == "!!int")}
+				out[s.key()] = s
+			}
+		}
+		walk(d, nil)
+	}
+	return out
+}
+
+// ---- the rules (shared) ----
+
+func rank(at string) int {
+	switch {
+	case at == "all":
+		return 0
+	case at == "cp" || at == "worker":
+		return 1
+	case strings.HasPrefix(at, "g:"):
+		return 2
+	}
+	return 3
+}
+
+// winners names, for each setting, the text whose value stands. brk breaks one rule on purpose.
+func winners(ts []placedText, read []map[string]setting, brk string) (map[string]int, error) {
+	holders := map[string][]int{}
+	for i, r := range read {
+		for k, s := range r {
+			// A null says nothing, as today's composition has it over a value.
+			null := s.node.Tag == "!!null" && brk != "null taken as a value"
+			if !null && (brk != "delete ignored" || field(s.node, "$patch") != "delete") {
+				holders[k] = append(holders[k], i)
+			}
+		}
+	}
+	out := map[string]int{}
+	for _, k := range slices.Sorted(maps.Keys(holders)) {
+		es := holders[k]
+		// At one place the own fragment hides the library's.
+		hidden := func(i int) bool {
+			return slices.ContainsFunc(es, func(j int) bool {
+				return ts[j].at == ts[i].at && ts[j].own != ts[i].own && ts[j].own == (brk != "library beats own")
+			})
+		}
+		top, list := rank(ts[es[0]].at), false
+		for _, i := range es {
+			if brk == "widest wins" {
+				top = min(top, rank(ts[i].at))
+			} else {
+				top = max(top, rank(ts[i].at))
+			}
+			list = list || read[i][k].list
+		}
+		values, winner := map[string]string{}, -1
+		for _, i := range es {
+			if hidden(i) || !list && rank(ts[i].at) != top {
+				continue
+			}
+			values[read[i][k].value] = ts[i].at
+			if rank(ts[i].at) == top && (winner < 0 || brk == "refusals off") {
+				winner = i
+			}
+		}
+		if len(values) > 1 && brk != "refusals off" {
+			return nil, fmt.Errorf("refused by the rules: %s differs at %v", k, slices.Sorted(maps.Values(values)))
+		}
+		out[k] = winner
+	}
+	return out, nil
+}
+
+// ---- cutting a text to some of its settings (large and small) ----
+
+func render(docs []*yaml.Node) string {
+	if len(docs) == 0 {
+		return ""
+	}
+	var b bytes.Buffer
+	e := yaml.NewEncoder(&b)
+	e.SetIndent(2)
+	for _, d := range docs {
+		if err := e.Encode(d); err != nil {
+			panic("a cut text does not encode")
+		}
+	}
+	return b.String()
+}
+
+func cut(text string, keep func(key string) bool) string {
+	var out []*yaml.Node
+	for _, d := range documents(text) {
+		kept := false
+		var walk func(m *yaml.Node, path []string) *yaml.Node
+		walk = func(m *yaml.Node, path []string) *yaml.Node {
+			n := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+			for i := 0; i+1 < len(m.Content); i += 2 {
+				k, v := m.Content[i], m.Content[i+1]
+				p := append(slices.Clone(path), k.Value)
+				switch {
+				case len(path) == 0 && identity(d, k.Value):
+				case !leaf(v):
+					if v = walk(v, p); len(v.Content) == 0 {
+						continue
+					}
+				case keep(setting{doc: docID(d), path: p}.key()):
+					kept = true
+				default:
+					continue
+				}
+				n.Content = append(n.Content, k, v)
+			}
+			return n
+		}
+		if m := walk(d, nil); kept {
+			out = append(out, m)
+		}
+	}
+	return render(out)
+}
+
+func readAll(ts []placedText) []map[string]setting {
+	read := make([]map[string]setting, len(ts))
+	for i, t := range ts {
+		read[i] = settings(t.yaml)
+	}
+	return read
+}
+
+// ---- a delete of what nothing holds is refused by composition ----
+
+// emptyDelete reports a winning delete with nothing under it to delete: the mechanism drops it.
+func emptyDelete(read []map[string]setting, win map[string]int, under map[string]setting, k string) bool {
+	s := read[win[k]][k]
+	_, held := under[k]
+	return field(s.node, "$patch") == "delete" && !held
+}
+
+// ---- large: every text cut to what it wins; composed wide to narrow ----
+
+func large(ts []placedText, under map[string]setting, brk string) ([]string, error) {
+	read := readAll(ts)
+	win, err := winners(ts, read, brk)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, i := range ordered(ts, brk) {
+		out = append(out, cut(ts[i].yaml, func(k string) bool {
+			w, ok := win[k]
+			return brk == "nothing cut" || ok && !emptyDelete(read, win, under, k) && (w == i ||
+				brk == "losing list left in" && read[w][k].list || brk == "wider value kept under 0 or empty" && read[w][k].empty)
+		}))
+	}
+	return out, nil
+}
+
+// ---- small: whole texts from wide to narrow, without what order gets wrong ----
+
+func ordered(ts []placedText, brk string) []int {
+	out := make([]int, len(ts))
+	for i := range out {
+		out[i] = i
+	}
+	after := func(t placedText) int {
+		if t.own != (brk == "library beats own") {
+			return 1
+		}
+		return 0
+	}
+	slices.SortStableFunc(out, func(a, b int) int {
+		if d := rank(ts[a].at) - rank(ts[b].at); d != 0 {
+			return d
+		}
+		return after(ts[a]) - after(ts[b])
+	})
+	if brk == "order turned round" {
+		slices.Reverse(out)
+	}
+	return out
+}
+
+func small(ts []placedText, under map[string]setting, brk string) ([]string, error) {
+	read := readAll(ts)
+	win, err := winners(ts, read, brk)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, i := range ordered(ts, brk) {
+		out = append(out, cut(ts[i].yaml, func(k string) bool {
+			w, ok := win[k]
+			if brk == "nothing cut" {
+				return true
+			}
+			// A losing delete goes too: before the winner it would delete what is not there yet.
+			return ok && !emptyDelete(read, win, under, k) && (w == i || field(read[i][k].node, "$patch") != "delete" &&
+				(!read[w][k].list || brk == "losing list left in") && (!read[w][k].empty || brk == "wider value kept under 0 or empty"))
+		}))
+	}
+	return out, nil
+}
+
+// ---- write out: the winners written into one text, one document for each identity ----
+
+func writeOut(ts []placedText, under map[string]setting, brk string) ([]string, error) {
+	read := readAll(ts)
+	win, err := winners(ts, read, brk)
+	if err != nil {
+		return nil, err
+	}
+	docs := map[string]*yaml.Node{}
+	var ids []string
+	for _, i := range ordered(ts, brk) {
+		for _, d := range documents(ts[i].yaml) {
+			id := docID(d)
+			if docs[id] != nil {
+				continue
+			}
+			m := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+			for j := 0; j+1 < len(d.Content); j += 2 {
+				if identity(d, d.Content[j].Value) {
+					m.Content = append(m.Content, d.Content[j], d.Content[j+1])
+				}
+			}
+			docs[id], ids = m, append(ids, id)
+		}
+	}
+	written := map[string]bool{}
+	for _, k := range slices.Sorted(maps.Keys(win)) {
+		if emptyDelete(read, win, under, k) {
+			continue
+		}
+		s := read[win[k]][k]
+		node := s.node
+		for i := range ts {
+			other, held := read[i][k]
+			switch {
+			case !held || i == win[k]:
+			case brk == "nothing cut" && i > win[k], brk == "wider value kept under 0 or empty" && s.empty:
+				node = other.node
+			case brk == "losing list left in" && s.list:
+				joined := *node
+				joined.Content = slices.Concat(node.Content, other.node.Content)
+				node = &joined
+			}
+		}
+		m := docs[s.doc]
+		for n, key := range s.path {
+			at := -1
+			for j := 0; j+1 < len(m.Content); j += 2 {
+				if m.Content[j].Value == key {
+					at = j + 1
+				}
+			}
+			if at < 0 {
+				child := node
+				if n < len(s.path)-1 {
+					child = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+				}
+				m.Content = append(m.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key}, child)
+				at = len(m.Content) - 1
+			}
+			m = m.Content[at]
+		}
+		written[s.doc] = true
+	}
+	var out []*yaml.Node
+	for _, id := range ids {
+		if written[id] {
+			out = append(out, docs[id])
+		}
+	}
+	return []string{render(out)}, nil
+}
+
+// mechanism turns placed texts into composition's texts. under is what composition lays them over.
+type mechanism func(ts []placedText, under map[string]setting, brk string) ([]string, error)
+
+var mechanisms = []struct {
+	name string
+	run  mechanism
+}{{"small", small}, {"large", large}, {"write out", writeOut}}
+
+// ---- composing, with today's code ----
+
+var refName = regexp.MustCompile(`!bwref (\w+)`)
+
+// stored is a text as persistence would hold it, its declarations read off the text itself.
+func stored(t testing.TB, text string) ingest.Sanitized {
+	t.Helper()
+	decl := ingest.Declarations{References: map[string]ingest.Reference{}}
+	for _, m := range refName.FindAllStringSubmatch(text, -1) {
+		decl.References[m[1]] = ingest.Reference{Kind: provider.KindString, Version: 1}
+	}
+	for i, d := range documents(text) {
+		if field(d, "kind") == "KubeInlineManifestConfig" && field(d, "manifest") != "" {
+			decl.Embedded = append(decl.Embedded, ingest.Embedded{Path: fmt.Sprintf("doc[%d]/manifest", i), Format: "yaml"})
+		}
+	}
+	s, err := ingest.Stored(text, decl)
+	if err != nil {
+		t.Fatalf("a text is not a stored source: %v\n%s", err, text)
+	}
+	return s
+}
+
+func resolved(t testing.TB, s ingest.Sanitized) (ingest.Resolved, error) {
+	t.Helper()
+	values := map[string]provider.Value{}
+	for _, name := range []string{"first", "second"} {
+		v, err := provider.NewValue(provider.KindString, "synthetic-"+name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		values[name] = v
+	}
+	return ingest.Resolve(s, values)
+}
+
+var bases = map[string]string{}
+
+// base is a control plane's configuration as generation writes it for a contract, with fresh
+// synthetic secrets that are never printed.
+func base(t testing.TB, contract string) string {
+	t.Helper()
+	if bases[contract] != "" {
+		return bases[contract]
+	}
+	vc, err := coreconfig.ParseContractFromVersion(contract)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in, err := generate.NewInput("places", "https://192.0.2.20:6443", "1.37.1", generate.WithInstallDisk("/dev/sda"), generate.WithVersionContract(vc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := in.Config(machine.TypeControlPlane)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := cfg.EncodeBytes(encoder.WithComments(encoder.CommentsDisabled))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bases[contract] = string(b)
+	return bases[contract]
+}
+
+// compose is today's composition of texts over the base, in order.
+func compose(t testing.TB, under ingest.Sanitized, texts []string) (compile.Materialized, error) {
+	t.Helper()
+	b, err := resolved(t, under)
+	if err != nil {
+		return compile.Materialized{}, err
+	}
+	var frags []ingest.Resolved
+	for _, text := range texts {
+		if text == "" {
+			continue
+		}
+		r, err := resolved(t, stored(t, text))
+		if err != nil {
+			return compile.Materialized{}, err
+		}
+		frags = append(frags, r)
+	}
+	return compile.Compose(b, frags)
+}
+
+// flat is a composed configuration as "document|pointer" to JSON value. Empty values are left out.
+func flat(t testing.TB, m compile.Materialized) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	for _, d := range documents(string(m.Reveal())) {
+		var walk func(n *yaml.Node, path []string)
+		walk = func(n *yaml.Node, path []string) {
+			if n.Kind == yaml.MappingNode {
+				for i := 0; i+1 < len(n.Content); i += 2 {
+					if k := n.Content[i].Value; len(path) > 0 || !identity(d, k) {
+						walk(n.Content[i+1], append(slices.Clone(path), k))
+					}
+				}
+				return
+			}
+			if n.Tag == "!!null" || n.Kind == yaml.SequenceNode && len(n.Content) == 0 {
+				return
+			}
+			var v any
+			if err := n.Decode(&v); err != nil {
+				t.Fatal(err)
+			}
+			b, err := json.Marshal(v)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out[setting{doc: docID(d), path: path}.key()] = string(b)
+		}
+		walk(d, nil)
+	}
+	return out
+}
+
+// ---- questions 1 and 4 ----
+
+// checkCase runs one case and returns "" or why the result is not the expected one. Only values
+// the case names are printed: the rest of a configuration holds generated secrets.
+func checkCase(t testing.TB, c placesCase, contract string, mech mechanism, brk string) string {
+	t.Helper()
+	under := stored(t, base(t, contract))
+	texts, err := mech(c.texts, settings(base(t, contract)), brk)
+	var m compile.Materialized
+	if err == nil {
+		m, err = compose(t, under, texts)
+	}
+	switch {
+	case c.refused && err != nil:
+		return ""
+	case c.refused:
+		return "accepted, expected a refusal"
+	case err != nil:
+		return "refused: " + err.Error()
+	}
+	empty, err := compose(t, under, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, got := flat(t, empty), flat(t, m)
+	for k, v := range c.want {
+		delete(want, k)
+		if v != "-" {
+			want[k] = v
+		}
+	}
+	var wrong []string
+	all := maps.Clone(want)
+	maps.Copy(all, got)
+	for _, k := range slices.Sorted(maps.Keys(all)) {
+		if want[k] == got[k] {
+			continue
+		}
+		if _, named := c.want[k]; named {
+			wrong = append(wrong, fmt.Sprintf("%s is %s, expected %s", k, orAbsent(got[k]), orAbsent(want[k])))
+		} else {
+			wrong = append(wrong, k+" differs from the base")
+		}
+	}
+	return strings.Join(wrong, "; ")
+}
+
+func orAbsent(v string) string {
+	if v == "" {
+		return "absent"
+	}
+	return v
+}
+
+var breaks = []string{"order turned round", "widest wins", "losing list left in", "wider value kept under 0 or empty", "nothing cut",
+	"refusals off", "library beats own", "delete ignored", "null taken as a value"}
+
+func TestPlacesCases(t *testing.T) {
+	contracts := []string{"v1.14", "v1.15"}
+	shown := map[string]bool{} // cases that some break of some mechanism makes fail
+	defer func() {
+		for _, c := range placesCases {
+			if !c.control && !shown[c.name] {
+				t.Errorf("%s: passes under every break of every mechanism, so it shows nothing", c.name)
+			}
+		}
+	}()
+	for _, m := range mechanisms {
+		passed := 0
+		for _, c := range placesCases {
+			var results, caughtBy []string
+			for _, contract := range contracts {
+				results = append(results, checkCase(t, c, contract, m.run, ""))
+			}
+			for _, brk := range breaks {
+				if checkCase(t, c, contracts[0], m.run, brk) != "" && checkCase(t, c, contracts[1], m.run, brk) != "" {
+					caughtBy = append(caughtBy, brk)
+				}
+			}
+			verdict := "pass"
+			switch {
+			case results[0] == "" && results[1] == "":
+				passed++
+				shown[c.name] = shown[c.name] || len(caughtBy) > 0
+			case results[0] == results[1]:
+				verdict = "FAIL: " + results[0]
+			default:
+				verdict = fmt.Sprintf("FAIL: v1.14: %q, v1.15: %q", results[0], results[1])
+			}
+			caught := strings.Join(caughtBy, ", ")
+			switch {
+			case verdict != "pass":
+				caught = "-"
+			case c.control && caught == "":
+				caught = "(control)"
+			case caught == "":
+				caught = "NOTHING: no break of this mechanism shows"
+			}
+			t.Logf("CASE %s | %s | %s | broken by: %s", m.name, c.name, verdict, caught)
+		}
+		t.Logf("SUM %s: %d of %d cases, both contracts", m.name, passed, len(placesCases))
+	}
+}
