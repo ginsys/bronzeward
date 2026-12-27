@@ -247,7 +247,10 @@ func TestCommitmentAccepts(t *testing.T) {
 			ce.ready(t)
 			mustExec(t, ce.db, `UPDATE installation_state SET recovery_mode = true`)
 			mustExec(t, ce.db, `UPDATE machine SET scope_state = 'released' WHERE id = $1`, ce.machine)
-			mustExec(t, ce.db, `UPDATE machine SET scope_state = 'pre-restore-unaccounted' WHERE id = $1`, ce.machine2)
+			mustExec(t, ce.db, `UPDATE machine SET scope_state = 'pre-restore-unaccounted' WHERE id = $1`, ce.target.machine2)
+			if count(t, ce.db, `SELECT count(*) FROM machine WHERE id = $1 AND scope_state = 'pre-restore-unaccounted'`, ce.target.machine2) != 1 {
+				t.Fatal("no second machine is closed")
+			}
 		}},
 		{"a newer agreeing observation", func(t *testing.T, ce *commitEnv) {
 			ce.ready(t)
