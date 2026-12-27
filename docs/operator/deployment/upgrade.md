@@ -161,9 +161,9 @@ The check also names a machine whose next release would hold a list of its impor
 (`list-repeated`). Before you update, publish with a selection that gives no entry of that list a second time, as
 [protected import](../clients/protected-import.md#move-shared-settings-out-thin-the-applied-import-base) says.
 
-It also names a machine whose stored texts give one setting both in the old form of the Talos
-configuration and in a newer document (`two-forms`), with the setting and both texts. Before you update,
-take one of the two off and publish.
+It also names a machine whose stored texts clash (`two-forms`): one gives a setting in the old form of the
+Talos configuration, and another gives the same setting in a newer document that Talos accepts beside it.
+The answer names the setting and both texts. Before you update, take one of the two off and publish.
 
 Not covered either: a fragment no machine uses, and what a publication refuses by comparing machines or
 because a draft's inputs moved.

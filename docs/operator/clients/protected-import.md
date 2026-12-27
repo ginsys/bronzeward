@@ -215,12 +215,14 @@ recorded, or the import's release is applied, publish nothing else for this clus
 leave out the settings that the fragments held. Then you can split again.
 
 Publishing is also refused (`two-forms`) when one text gives a setting in the old form of the Talos
-configuration and another text gives the same setting in a newer document. An example is
-`machine.sysctls` in the import and a `SysctlConfig` document in a fragment. The answer names the setting
-and both texts. Take one of the two off. For three lists the newer document replaces the whole old list: the
-udev rules, the cluster's accepted CAs and the API server's authorizers. For these, first write the entries
-you need into the newer document. A proposal of shared settings that would move only one of the two forms
-does not work for such a machine.
+configuration and another text gives the same setting in a newer document that Talos accepts beside it. An
+example is `machine.sysctls` in the import and a `SysctlConfig` document in a fragment. The answer names the
+setting and both texts. Take one of the two off. For three lists the newer document replaces the whole old
+list: the udev rules, the cluster's accepted CAs and the API server's authorizers. For these, first write the
+entries you need into the newer document, each authorizer as a `KubeAuthorizerConfig` of its own. A proposal
+of shared settings that would move only one of the two forms does not work for such a machine. Where Talos
+refuses the two forms itself, its answer does not name the texts yet, and network interfaces are not
+compared yet.
 
 There is no undo for a published split. Keep it, apply it when you are ready, and change a setting that it
 moved in the machine's fragments.
