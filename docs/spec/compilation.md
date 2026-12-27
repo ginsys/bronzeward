@@ -2445,18 +2445,20 @@ place's **own** or attached from the **library**. A text counts for a machine
 when the machine is in its place.
 
 **A setting** is a value, a whole list, an empty block, or a `$patch: delete`. It
-is named by its document (kind and name) and its path. What names a document
-(`apiVersion`, `kind`, `name`, and in the document without a kind `version`) is no
-setting. A null says nothing, so a block that holds only nulls is an empty block.
-Two sides are equal when their content is: the order of the keys in a block does
-not matter, `110` and `"110"` differ, and a reference is the secret and version
-behind it, not its name.
+is named by its document (kind and name) and its path. What names a document is
+no setting: `apiVersion`, `kind` and `name`, or `version` in the document without
+a kind. A null says nothing, so a block that holds only nulls is an empty block.
+Two sides are equal when their content is, also inside an embedded document. The
+order of the keys in a block does not matter. A reference is the secret and
+version behind it, not its name. A value counts as it is spelled: `110` and
+`"110"` differ, and so do `1.10` and `1.1`, which Talos can read as two texts.
 
 **The rules,** for each setting:
 
 1. The narrower place wins.
 2. At one place, own wins over library, whatever either says.
-3. Equal values count once, at the narrowest place that gives them.
+3. Equal values count once, at the narrowest place that gives them. Of equally
+   strong texts that give the same, the one given first is named as the winner.
 4. Two equally strong texts that differ are **refused**. Two groups are equally
    narrow, and so are two library texts at one place.
 5. Two places that give different lists are **refused**, also when one is
@@ -2471,21 +2473,23 @@ behind it, not its name.
    touch it. A delete of what nothing holds is no error.
 7. A value or a list where another text has a block with settings in it is
    **refused**, whichever is narrower: no text can hold both. A side that rule 2 or
-   a delete took away does not count.
+   a delete took away does not count. An empty block takes nothing away.
 8. Two documents of one kind and name in one text are refused.
 
-A refusal names the setting and every side. It leaves the other settings decided.
+A refusal names the setting, every side of the disagreement and, beside them, the
+other texts that speak of it. It leaves the other settings decided.
 
 **What is shown.** Each setting names the text that wins, the texts it beats and
 the texts that say the same. Everything that a delete took away is shown. Where
 nothing stays inside the block or document, it has one line, "absent", which
 lists what it beats, each with its path. Where something stays, each setting
-inside has its own line, and the block has one only where the delete beat an empty
-block there.
+inside has its own line, and the block has one only for what the delete beat at
+the block itself: an empty block, a value or a list.
 
-**What is not read.** A merge key (`<<`), a `$patch` inside a list, and a
-reference whose secret is not given are errors for the whole machine: the rules
-do not say what they mean. A setting given in an old field and in its newer
+**What is not read.** These are errors for the whole machine, as the rules do not
+say what they mean: a merge key (`<<`), a `$patch` inside a list or one that is no
+delete, a document that is no block or is named by a reference, and a reference
+whose secret is not given. A setting given in an old field and in its newer
 document is not found here (§6 step 7, choice §16.59): the function knows no
 Talos field. Nor does it know whether Talos accepts the result.
 
@@ -2496,7 +2500,7 @@ decides: a block deleted in own text and set in library text at one place, and a
 setting inside a block that a wider place deletes. The tests hold every case of
 the measurement, with results written by hand, and switch rules off on purpose.
 Deciding one machine from ten texts, two of them a whole control plane's
-configuration, took 1.93 to 2.16 ms in ten runs on a shared computer. Not shown:
+configuration, took 1.66 to 2.37 ms in twenty runs on a shared computer. Not shown:
 that a stored cluster keeps its configuration under these rules.
 
 ## 7. Validation stages
