@@ -172,7 +172,7 @@ export const MISSING_UNKNOWN = "the server named it and this page has no text fo
 // The step after a mark, by the state it set.
 export const MARK_NEXT: Readonly<Record<string, string>> = {
   ready: "Next: release the scope.",
-  unresolved: "A restored operation still holds the scope. It is classified after the normal restart; then mark the scope again.",
+  unresolved: "A restored operation still holds the scope. With no attempt it can be resolved as cancelled on its page; with one, it is classified after the normal restart. Then mark the scope again.",
   blocked: "Next: fix what is missing, then mark the scope again.",
 };
 export const RELEASE_NOT_APPROVAL = "A release is not an approval: it approves no plan and sends nothing, and a plan still needs its own approval.";
