@@ -282,7 +282,11 @@ export const RecoveryFacts = ({ r }: { r: Recovery }) => (
         {r.entry.restored.map((b) => `${b.family} ${b.backup} (taken ${when(b.takenAt)})`).join("; ")}.
       </p>
     )}
-    {r.exit != null && <p data-testid="recovery-exit">Exited {when(r.exit.at)} by <Who id={r.exit.exitedBy} />.</p>}
+    {r.exit != null && (
+      <p data-testid="recovery-exit">
+        Exited {when(r.exit.at)} by {r.exit.automatic === true && "the server, on the recovery entry of "}<Who id={r.exit.exitedBy} />.
+      </p>
+    )}
     {r.exit != null && r.entry?.restored.some((b) => b.family === "database") === true && <p>{ADDED_AFTER_BACKUP}</p>}
   </>
 );
@@ -333,6 +337,7 @@ export function RecoveryConsole() {
       <Note line={firstSentence(RECOVERY_NOTE)} parts={[RECOVERY_NOTE, !roles.includes("admin") && RECOVERY_ROLE_NOTE]} />
       <Status testid="recovery-state">
         Recovery mode {r.recoveryMode ? "on" : "off"}. {mode === "recovery" ? RECOVERY_START : mode === "normal" ? "Server started normally." : UNKNOWN_START}
+        {r.automatic !== undefined && ` ${sentence(r.automatic.reason)}`}
       </Status>
       {(r.entry != null || r.exit != null) && <Panel title="Details"><RecoveryFacts r={r} /></Panel>}
       <Scopes scopes={inRecovery(r.scopes)} stoppedAt={r.entry?.stoppedAt} />
@@ -342,6 +347,20 @@ export function RecoveryConsole() {
     </>
   );
 }
+
+// A server's reason, which starts in lower case, as a sentence.
+const sentence = (reason: string) => `${reason.charAt(0).toUpperCase()}${safeWord(reason.slice(1))}.`;
+
+// Where the server's release of a scope stands (execution-recovery.md §7.7), and a person's next step
+// where the server leaves the scope to one; as the CLI says it (cmd/bronzewardctl/recovery.go).
+const serversStep = (s: Scope) => {
+  const v = s.automatic;
+  if (v === undefined) return nextStep(s.state);
+  const reason = `${safeWord(v.reason)}${v.until === undefined ? "" : `, not before ${when(v.until)}`}`;
+  if (v.status === "waiting") return `The server goes on by itself: ${reason}.`;
+  if (v.status === "by-hand") return `By hand: ${reason}. ${nextStep(s.state)}`;
+  return `Not known: ${reason}.`;
+};
 
 function Scopes({ scopes, stoppedAt }: { scopes: readonly Scope[]; stoppedAt?: string | undefined }) {
   if (scopes.length === 0) return <Panel title="Scopes in recovery"><Status testid="scopes">No scope is in recovery.</Status></Panel>;
@@ -354,7 +373,7 @@ function Scopes({ scopes, stoppedAt }: { scopes: readonly Scope[]; stoppedAt?: s
             <tr key={s.machine} data-testid={`scope-${s.machine}`}>
               <td><MachineById id={s.machine} /></td>
               <td data-testid="scope-state">{safeWord(s.state)}</td>
-              <td>{nextStep(s.state)}</td>
+              <td>{serversStep(s)}</td>
               <td><ScopeDecision machine={s.machine} state={s.state} stoppedAt={stoppedAt} /></td>
             </tr>
           ))}

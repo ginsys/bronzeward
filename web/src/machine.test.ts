@@ -858,6 +858,15 @@ describe("the timeline: newest page, Load older and the poll (client contracts ย
     expect(plainText(detailsCell("endpoint-change", { previous: "10.5.0.2:50000", new: "10.5.0.3:50000", principal: "h-author", role: "operator" }))).toBe("h-author operator");
   });
 
+  // ยง7.7: what the server did during recovery says so, and names the person whose entry it acted on.
+  test("a scope state entry the server made says nobody looked, on that person's entry", () => {
+    for (const who of ["releasedBy", "markedBy", "decidedBy", "exitedBy"]) {
+      expect(plainText(detailsCell("scope-state", { from: "ready", to: "released", automatic: true, [who]: "h-recovery", role: "admin" })), who)
+        .toBe("ready released by the server on the recovery entry of h-recovery; nobody looked");
+    }
+    expect(plainText(detailsCell("scope-state", { from: "ready", to: "released", releasedBy: "h-recovery" }))).toBe("ready released");
+  });
+
   // A9 item 4: an unknown kind, or an entry of another shape, never breaks or drops the row.
   test("an unknown kind renders from the members it has and never throws", () => {
     expect(plainText(detailsCell("future-kind", { x: 1, new: "web-2", principal: "h-author" }))).toBe("h-author");
