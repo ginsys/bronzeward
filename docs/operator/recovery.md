@@ -234,10 +234,12 @@ fixtures/bin/inject db-restore <name>
 fixtures/bin/inject bao-restore <name>
 ```
 
-Before anything starts, put every subject revoked since the backup in `auth.deniedSubjects`. The
-restore erased those revocations; the list refuses them whatever the database says. A service
-identity created after the backup is gone too, row and all; its entry's `name` keeps
-`bronzeward token issue` from creating it again under that name.
+Before the first server start on the restored database, put every person and service identity
+removed since the backup in `auth.deniedSubjects`. The restore brought back their grants, tokens
+and standing rules as they were at the backup, and erased their revocations: until you record a
+revocation again, this list is the only thing that keeps them out. A service identity created after
+the backup is gone too, row and all; its entry's `name` keeps `bronzeward token issue` from
+creating it again under that name.
 
 ### 2. Start one instance in recovery mode
 
@@ -288,9 +290,13 @@ Restart every such process. The entry also:
 - fails every queued or running publication job (`recovery-mode-entered`) and every running
   ingestion (`ingestion-abandoned`), abandoning every live import claim. These do not resume:
   submit them again once the scope allows;
-- moves every machine's scope to `pre-restore-unaccounted`;
-- ends every stored role grant: write each one again, as a new grant. Where your own admin role was
-  a stored grant, first run [`grant-admin`](README.md#identities-and-roles) on the server.
+- moves every machine's scope to `pre-restore-unaccounted`.
+
+It keeps the role grants, automation tokens and standing rules of the backup, as they were
+([persistence and API §10.6](../spec/persistence-api.md#106-stored-grants)). What was granted,
+issued or written after the backup is gone: do it again. Where your own admin role was granted
+after the backup, first run [`grant-admin`](README.md#identities-and-roles) on the server. A rule
+approves nothing until recovery mode ends.
 
 The server then works through the machines itself and releases each one that passes every check
 (step 5). It rests on the entry, not on your grants; revoking the person who entered, or listing
@@ -303,8 +309,11 @@ Then, through the recovery instance:
   entry and reissues no token, and sends only after you answer `y`). Keep every subject
   in `auth.deniedSubjects`, including the ones you just added: the list survives a later restore,
   which could erase the revocation again.
-- Reissue every automation token with `bronzeward token rotate`. A token issued before the entry
-  is from an earlier epoch and gets `401`.
+- End again what was ended since the backup: a grant (`bronzewardctl grant revoke`), a standing
+  rule (`bronzewardctl rule revoke`) and an automation token (`bronzeward token revoke`). A token
+  rotated since the backup works again in its older form: rotate it once more. A token issued or
+  rotated after the backup gets `401`: replace it with `bronzeward token rotate`, or with
+  `token issue` where the identity itself is newer than the backup.
 
 ### 4. Restart normally, still in recovery mode
 

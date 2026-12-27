@@ -405,7 +405,8 @@ bin/bronzeward grant-admin -config bronzeward.yaml -subject <their subject> \
 It grants `admin` for the whole installation and no other role, and it revokes nothing: revoke a
 grant through the API. It cannot check who `-operator` is; it records the subject you give. It works
 at any time, before a recovery-mode entry too, and each run writes another grant. A recovery-mode
-entry ends every grant, so grant again after one.
+entry keeps the grants, so after a restore you need it only where your grant was made after the
+backup.
 
 ## Start the fixture
 

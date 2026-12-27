@@ -98,6 +98,11 @@ undo an update of one release.
 A server more than one release behind the database is refused: it does not start, and one that was
 cut off and returns answers `503` on [`/readyz`](../README.md#health-probes).
 
+Do not start an update while recovery mode is on: end recovery first. While both releases serve, a
+server of the previous release acts by its own rules, and one that ended grants, tokens and rules at
+a recovery entry can still approve a plan by a new rule in recovery mode. What such a release's
+entry had already ended stays ended after the update: write it again.
+
 A stop is still needed:
 
 - from any build made before the first published release: the schema was edited in place until then
