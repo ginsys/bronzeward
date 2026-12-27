@@ -285,7 +285,7 @@ export function details(e: Entry): ReactNode {
     <Fragment key={k}>{i > 0 && " "}{k === "cause" && waits !== undefined ? waits : k === "reason" ? `"${safeWord(v)}"` : k === "principal" && principalId(v) ? <Who id={v} /> : k === "rule" ? <>approved by <RuleWord id={v} />,</> :k === "author" && principalId(v) ? <>written by <Who id={v} /></> :(k === "plan" || k === "operation" || ((k === "from" || k === "to") && v.startsWith("rel_"))) && /^[a-z]+_[a-z2-7]{26}$/.test(v) ? <Named id={v} /> : /^[a-z]+_[a-z2-7]{26}$/.test(v) ? <Id id={v} /> : safeWord(k === "cause" ? withKinds(v) : v)}</Fragment>
   ));
   if (on === undefined) return shown;
-  return <>{shown} by the server on the recovery entry of {principalId(on) ? <Who id={on} /> : safeWord(on)}; nobody looked</>;
+  return <>{shown} by the server on the recovery entry of {principalId(on) ? <Who id={on} /> : safeWord(on)}</>;
 }
 
 const byBasis = (items: Observation[]) => [...items].sort((x, y) => y.basis - x.basis);

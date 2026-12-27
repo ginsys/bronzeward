@@ -5,7 +5,7 @@
 // Every value is synthetic.
 import { $, $$, browser, expect } from "@wdio/globals";
 import { CONTROL, FIXTURE_PAGE } from "../auth.conf.ts";
-import { absent, answers, api, disposable, faults, fixtureSignIn, fromTitle, measure, mint, storageEmpty, tab, type Seed } from "./helpers.ts";
+import { absent, answers, api, disposable, faults, fixtureSignIn, fromTitle, measure, mint, openByHand, storageEmpty, tab, type Seed } from "./helpers.ts";
 
 const SERVER = /^Server .+, API revision \d+$/;
 
@@ -36,6 +36,7 @@ describe("the accounting forms of the recovery decisions (#365)", () => {
     expect(await fixtureSignIn(human, {}, { upstream: at })).toMatch(SERVER);
     await $('nav[aria-label="Main"]').$("a=Recovery").click();
     await expect($('[data-testid="scopes"]')).toBeExisting({ wait: 30_000 });
+    await openByHand();
   };
   const scopeForm = (machine: string) => row(machine).$('form[aria-label="Record accounting"]');
   const choose = async (form: ChainablePromiseElement, which: "start" | "end", id: string) => {

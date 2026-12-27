@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { $, browser, expect } from "@wdio/globals";
+import { $, $$, browser, expect } from "@wdio/globals";
 import { CONTROL, FIXTURE_ISSUER, FIXTURE_PAGE, IDP_PAGE, idpEnv } from "../auth.conf.ts";
 import { binPath } from "../children.ts";
 import type { Faults } from "../injector.ts";
@@ -124,6 +124,12 @@ export async function fixtureSignIn(human: string, flags: Record<string, string>
 }
 
 export const hex = () => randomBytes(4).toString("hex");
+
+// The Recovery page keeps the controls of a machine the server handles behind one line (ginsys/bronzeward#1716);
+// this opens every such line.
+export async function openByHand() {
+  for (const line of await $$('[data-testid="scopes"] details.by-hand:not([open]) > summary')) await line.click();
+}
 
 // Starts the disposable deployment as the control server's query says ("start=recovery&keep": for
 // recovery, on the earlier one's database) and returns its URL.

@@ -193,6 +193,11 @@ main:has(.page-head) .alert p, main:has(.page-head) .panel-head p { max-width: n
 .actions button, .actions > span { margin: 0; }
 .lede { margin: 0 0 var(--s2); }
 details.about { margin: 0 0 var(--s5); }
+/* A scope's controls (ginsys/bronzeward#1716): no box, so an open one looks as the controls alone. */
+details.by-hand { border: 0; overflow: visible; }
+details.by-hand > summary { width: fit-content; min-height: 24px; padding: var(--s1) 0; border: 0; cursor: pointer; }
+details.by-hand > summary[hidden] { display: none; }
+details.by-hand > *:not(summary) { margin: var(--s2) 0 0; }
 details.about > summary { width: fit-content; min-height: 24px; padding: var(--s1) 0; cursor: pointer; }
 details.about > p { margin: var(--s2) 0 0; padding-inline-start: var(--s4); border-inline-start: 3px solid var(--border); }
 /* A rule page's identifiers, closed under its content table (operator experience §5.10). */

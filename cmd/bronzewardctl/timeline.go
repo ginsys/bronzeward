@@ -196,6 +196,13 @@ func (e *env) timelineText(kind string, entry any) string {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber() // a number keeps its digits: float64 would round 9007199254740993
 	_ = dec.Decode(&d)
+	// §7.7: the person whose recovery entry the server acted on, by name where one was read.
+	on := "that person"
+	for _, k := range []string{"releasedBy", "markedBy", "decidedBy", "exitedBy"} {
+		if s := field(d, k); s != "" && e.who(s) != s {
+			on = e.who(s)
+		}
+	}
 	e.named(d)
 	by := ""
 	if p := field(d, "principal"); p != "" {
@@ -243,9 +250,8 @@ func (e *env) timelineText(kind string, entry any) string {
 		return join(fields(d, "plan ", "plan"), by, fields(d, "reason ", "reason"))
 	case "scope-state":
 		if d["automatic"] == true {
-			// §7.7: the record names the person whose recovery entry the server acted on.
 			named, _ := json.Marshal(d)
-			return "by the server on the recovery entry of that person, nobody looked: " + eventText(kind, d, named)
+			return "by the server on the recovery entry of " + on + ": " + eventText(kind, d, named)
 		}
 	}
 	if text, known := eventFields(kind, d); known {

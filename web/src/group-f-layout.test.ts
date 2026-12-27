@@ -170,6 +170,9 @@ describe("the recovery console", () => {
       { machine: "mch_d", state: "blocked" },
     ];
     served["/recovery"] = recovery({ scopes: scopes("waiting") });
+    // What the accounting form reads before it takes a typed explanation.
+    served["/server"] = { settleFloorSeconds: 30, maxTransportDeadlineSeconds: 60 };
+    served[`/machines/${MCH3}/observations`] = { items: [{ id: "obs_a", basis: 1, purpose: "recovery", startedAt: AT, at: AT }] };
     await shown(h(RecoveryConsole));
     const cell = (m: string) => box.querySelector(`[data-testid="scope-${m}"]`)!.querySelectorAll("td")[3]!;
     const form = (m: string) => cell(m).querySelector("details")!;
@@ -181,8 +184,12 @@ describe("the recovery console", () => {
     }
     // Opened by the person, typed into, and read again: it stays open and the text stays.
     await act(async () => void (form(MCH3).open = true));
-    const typed = form(MCH3).querySelector<HTMLInputElement>('input[type="text"], input:not([type])')!;
-    typed.value = "BWSYNTH half typed";
+    const typed = form(MCH3).querySelector<HTMLInputElement>('input[name="explanation"]')!;
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => {
+      set.call(typed, "BWSYNTH half typed");
+      typed.dispatchEvent(new Event("input", { bubbles: true }));
+    });
     served["/recovery"] = recovery({ scopes: scopes("waiting") });
     await shown(h(RecoveryConsole), ADMIN, undefined, 1);
     expect(form(MCH3).open).toBe(true);
