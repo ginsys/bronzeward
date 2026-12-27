@@ -89,7 +89,7 @@ func classes(t reflect.Type, at string, replace, pointer bool, open map[reflect.
 		for i := range t.NumField() {
 			f := t.Field(i)
 			name, opts, _ := strings.Cut(f.Tag.Get("yaml"), ",")
-			if !f.IsExported() || name == "-" || at == "" && (name == "apiVersion" || name == "kind" || name == "name" || name == "version") {
+			if !f.IsExported() || name == "-" || at == "" && (name == "apiVersion" || name == "kind" || name == "name" || f.Name == "ConfigVersion") {
 				continue
 			}
 			below := at + "/" + name

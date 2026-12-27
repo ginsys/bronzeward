@@ -20,13 +20,13 @@ var writeOutCases = []placesCase{
 		texts: []placedText{own("m", times("[a.example.test]")+"---\n"+times("[b.example.test]"))}},
 	{name: "whole document deleted over a wider text's settings",
 		texts: []placedText{own("m", gone("TimeSyncConfig")), lib("all", times("[a.example.test]"))},
-		want:  map[string]string{servers: "-"}},
+		want: map[string]string{servers: "-"}, gone: "TimeSyncConfig"},
 	{name: "whole document of the base deleted",
 		texts: []placedText{own("m", gone("HostnameConfig"))},
-		want:  map[string]string{"HostnameConfig|/auto": "-"}},
+		want:  map[string]string{"HostnameConfig|/auto": "-"}, gone: "HostnameConfig"},
 	{name: "whole document deleted wider, set again narrower", refused: true,
 		texts: []placedText{own("m", times("[a.example.test]")), lib("all", gone("TimeSyncConfig"))}},
-	{name: "a document kind this library does not know", refused: true,
+	{name: "a document kind this library does not know", refused: true, byLibrary: true,
 		texts: []placedText{own("m", doc("NoSuchConfig", "foo: 1\n"))}},
 }
 

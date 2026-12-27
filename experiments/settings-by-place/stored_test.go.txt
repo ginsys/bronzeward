@@ -24,6 +24,7 @@ type storedShape struct {
 	thinned    []string // "document|pointer" moved out of the import
 	fragments  []storedFragment
 	cannot     []string // settings this machine cannot take from a fragment, for the smaller way
+	repair     string   // the one setting that, added to the trimmed own text, may answer the fragments
 }
 
 func frag(layer, text string) storedFragment { return storedFragment{layer: layer, text: text} }
@@ -38,15 +39,22 @@ var (
 )
 
 var shapes = []storedShape{
-	{name: "published split: all + control planes", role: "cp", extra: importedWith + splitMore, thinned: splitPaths,
+	// Accepted, since today's later fragment still wins; as places the two are equal.
+	{name: "a split accepted over an attached fragment that differs", role: "cp", extra: importedWith, thinned: movedPaths,
+		fragments: []storedFragment{frag("cluster", labelAll), frag("cluster", label("tier", "new")), frag("role", labelRole)},
+		repair:    label("tier", "new")},
+	{name: "a split accepted over an attached fragment with another list", role: "cp", cannot: []string{servers},
+		extra: times("[a.example.test]"), thinned: []string{"TimeSyncConfig|/ntp/servers"},
+		fragments: []storedFragment{frag("cluster", times("[a.example.test]")), frag("cluster", times("[b.example.test]"))}},
+	{name: "thinned import under all + control planes", role: "cp", extra: importedWith + splitMore, thinned: splitPaths,
 		fragments: []storedFragment{frag("cluster", labelAll+splitMore), frag("role", labelRole)}},
-	{name: "published split: all + workers", role: "worker", extra: importedWith + splitMore, thinned: splitPaths,
+	{name: "thinned import under all + workers",role: "worker", extra: importedWith + splitMore, thinned: splitPaths,
 		fragments: []storedFragment{frag("cluster", labelAll+splitMore), frag("role", label("duty", "api"))}},
-	{name: "split, then role changes a value of the cluster fragment", role: "cp", extra: importedWith, thinned: movedPaths,
+	{name: "thinned import, role changes a value of the cluster fragment", role: "cp", extra: importedWith, thinned: movedPaths,
 		fragments: []storedFragment{frag("cluster", labelAll), frag("role", label("tier", "cp"))}},
-	{name: "split, then a workload fragment over the role's", role: "cp", extra: importedWith, thinned: movedPaths,
+	{name: "thinned import, a workload fragment over the role's", role: "cp", extra: importedWith, thinned: movedPaths,
 		fragments: []storedFragment{frag("cluster", labelAll), frag("role", labelRole), frag("workload", label("duty", "store"))}},
-	{name: "split, then an override fragment over the cluster's", role: "cp", extra: importedWith, thinned: movedPaths,
+	{name: "thinned import, an override fragment over the cluster's", role: "cp", extra: importedWith, thinned: movedPaths,
 		fragments: []storedFragment{frag("cluster", labelAll), frag("role", labelRole), frag("override", label("tier", "one"))}},
 	{name: "cluster fragment over a value the import keeps", role: "cp", extra: importedWith,
 		fragments: []storedFragment{frag("cluster", label("tier", "new"))}},
@@ -55,15 +63,18 @@ var shapes = []storedShape{
 	// The two shapes where today's result is itself what a rule of places would not give.
 	{name: "a later fragment restates a container without the yes/no setting", role: "cp",
 		cannot: []string{"ContainerConfig/web|/security/machinedAccess"},
+		repair: web("security:\n  machinedAccess: false\n"),
 		fragments: []storedFragment{frag("cluster", web("image: reg.example.test/web:1\nsecurity:\n  machinedAccess: true\n")),
 			frag("role", web("image: reg.example.test/web:2\nsecurity:\n  profile: restricted\n"))}},
 	{name: "a later fragment gives an address with fewer parts", role: "cp",
-		fragments: []storedFragment{frag("cluster", external("https://example.test/a.yaml?v=1")), frag("role", external("https://example.test"))}},
+		fragments: []storedFragment{frag("cluster", external("https://example.test/a.yaml?v=1")), frag("role", external("https://example.test"))},
+		repair:    external("https://example.test/a.yaml?v=1")},
 	// For Talos a block can count by being there.
 	{name: "a fragment holds an empty block", role: "cp",
 		fragments: []storedFragment{frag("cluster", "machine:\n  features:\n    imageCache: {}\n"), frag("role", label("tier", "a"))}},
 	{name: "global and cluster differ", role: "cp",
-		fragments: []storedFragment{frag("global", label("tier", "a")), frag("cluster", label("tier", "b"))}},
+		fragments: []storedFragment{frag("global", label("tier", "a")), frag("cluster", label("tier", "b"))},
+		repair:    label("tier", "b")},
 	{name: "global and site equal", role: "cp",
 		fragments: []storedFragment{frag("global", label("tier", "a")), frag("site", label("tier", "a"))}},
 	{name: "global and cluster each add time servers", role: "cp", cannot: []string{servers},
@@ -71,9 +82,11 @@ var shapes = []storedShape{
 	{name: "import holds time servers, a fragment adds one", role: "cp", extra: times("[a.example.test]"), cannot: []string{servers},
 		fragments: []storedFragment{frag("cluster", times("[b.example.test]")+"---\n"+label("disk", "d"))}},
 	{name: "two profiles of one layer differ", role: "cp",
-		fragments: []storedFragment{{"cluster", "one", label("tier", "a")}, {"cluster", "two", label("tier", "b")}}},
+		fragments: []storedFragment{{"cluster", "one", label("tier", "a")}, {"cluster", "two", label("tier", "b")}},
+		repair:    label("tier", "b")},
 	{name: "profile and own selection of one layer differ", role: "cp",
-		fragments: []storedFragment{{"cluster", "one", label("tier", "a")}, frag("cluster", label("tier", "b"))}},
+		fragments: []storedFragment{{"cluster", "one", label("tier", "a")}, frag("cluster", label("tier", "b"))},
+		repair:    label("tier", "b")},
 	{name: "a keyed list from the cluster and from the role", role: "cp", cannot: []string{files},
 		fragments: []storedFragment{frag("cluster", service(file("/a", "x"))+"---\n"+label("disk", "d")), frag("role", service(file("/b", "y")))}},
 }
@@ -231,7 +244,7 @@ func TestPlacesStored(t *testing.T) {
 			t.Logf("LESS %s | write out | %s | settings of the fragments still shared: taken out %d of %d, detached %d of %d",
 				s.name, against(t, writeOut, less, want, digest), kept, all, all-detached, all)
 		}
-		// The last resort: today's result as the own text, nothing attached.
+		// Today's result as the own text always works with nothing attached; then with the fragments.
 		whole := []placedText{{at: "m", own: true, imported: true, yaml: string(now.Reveal())}}
 		for _, m := range mechanisms {
 			if v := against(t, m.run, whole, want, digest); v != "same bytes" {
@@ -241,10 +254,14 @@ func TestPlacesStored(t *testing.T) {
 			if slices.Contains(needsWhole[m.name], s.name) {
 				t.Logf("ATTACHED %s | %s | %s", s.name, m.name, against(t, m.run, append(slices.Clone(whole), ts[1:]...), want, digest))
 			}
+			if s.repair != "" {
+				repaired := append(slices.Clone(trimmed), own("m", s.repair))
+				t.Logf("REPAIRED %s | %s | %s", s.name, m.name, against(t, m.run, repaired, want, digest))
+			}
 		}
 	}
 	for _, m := range mechanisms {
-		t.Logf("WHOLE %s: %d of %d shapes need the whole result as own text: %s", m.name, len(needsWhole[m.name]), len(shapes), strings.Join(needsWhole[m.name], "; "))
+		t.Logf("WHOLE %s: %d of %d shapes are not answered by trimming the own text: %s", m.name, len(needsWhole[m.name]), len(shapes), strings.Join(needsWhole[m.name], "; "))
 	}
 }
 

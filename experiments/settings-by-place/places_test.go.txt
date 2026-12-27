@@ -38,7 +38,15 @@ type setting struct {
 	empty bool // 0 or empty text
 }
 
-func (s setting) key() string { return s.doc + "|/" + strings.Join(s.path, "/") }
+var escape = strings.NewReplacer("~", "~0", "/", "~1") // as a JSON pointer: "a/b" is one key
+
+func (s setting) key() string {
+	out := s.doc + "|"
+	for _, k := range s.path {
+		out += "/" + escape.Replace(k)
+	}
+	return out
+}
 
 func field(m *yaml.Node, key string) string {
 	for i := 0; i+1 < len(m.Content); i += 2 {
@@ -57,8 +65,10 @@ func docID(m *yaml.Node) string {
 	return kind + "/" + name
 }
 
+// Only the old main document, which has no kind, is told apart by "version": elsewhere it is a setting.
 func identity(m *yaml.Node, key string) bool {
-	return key == "apiVersion" || key == "kind" || key == "version" || key == "name" && field(m, "kind") != ""
+	main := field(m, "kind") == ""
+	return key == "apiVersion" || key == "kind" || key == "version" && main || key == "name" && !main
 }
 
 func canon(n *yaml.Node) string {
@@ -68,6 +78,14 @@ func canon(n *yaml.Node) string {
 	var parts []string
 	for _, c := range n.Content {
 		parts = append(parts, canon(c))
+	}
+	if n.Kind == yaml.MappingNode { // the order of its keys says nothing
+		var pairs []string
+		for i := 0; i+1 < len(parts); i += 2 {
+			pairs = append(pairs, parts[i]+": "+parts[i+1])
+		}
+		slices.Sort(pairs)
+		parts = pairs
 	}
 	return fmt.Sprintf("%d%v", n.Kind, parts)
 }
@@ -139,7 +157,7 @@ func winners(ts []placedText, read []map[string]setting, brk string) (map[string
 		for k, s := range r {
 			// A null says nothing, as today's composition has it over a value.
 			null := s.node.Tag == "!!null" && brk != "null taken as a value"
-			if !null && (brk != "delete ignored" || field(s.node, "$patch") != "delete") {
+			if !null && (brk != "delete ignored" || field(s.node, "$patch") != "delete" && !wholeDelete(s)) {
 				holders[k] = append(holders[k], i)
 			}
 		}
@@ -600,9 +618,14 @@ func checkCase(t testing.TB, c placesCase, contract string, w way, brk string) s
 	t.Helper()
 	under := stored(t, base(t, contract))
 	m, err := placed(t, w, contract, c.texts, brk)
+	if err == nil && c.gone != "" && slices.ContainsFunc(documents(string(m.Reveal())), func(d *yaml.Node) bool { return docID(d) == c.gone }) {
+		return "the document " + c.gone + " is still there"
+	}
 	switch {
-	case c.refused && err != nil:
+	case c.refused && err != nil && strings.HasPrefix(err.Error(), "refused by the rules") != c.byLibrary:
 		return ""
+	case c.refused && err != nil:
+		return "refused for another reason: " + err.Error()
 	case c.refused:
 		return "accepted, expected a refusal"
 	case err != nil:
