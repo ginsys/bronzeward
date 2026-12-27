@@ -3880,7 +3880,6 @@ type RecoveryAutomaticStatus string
 
 // RecoveryBody defines model for RecoveryBody.
 type RecoveryBody struct {
-	// Automatic The server's part in the exit (execution and recovery §7.7), from API revision 53. Absent outside recovery mode.
 	Automatic    *RecoveryAutomatic `json:"automatic,omitempty"`
 	Entry        *RecoveryEntryRef  `json:"entry"`
 	Epoch        string             `json:"epoch"`
@@ -3910,7 +3909,6 @@ type RecoveryExitRef struct {
 
 // RecoveryScope defines model for RecoveryScope.
 type RecoveryScope struct {
-	// Automatic The server's part in this scope (execution and recovery §7.7), from API revision 53. Absent once it is released and outside recovery mode.
 	Automatic *RecoveryAutomatic `json:"automatic,omitempty"`
 	Machine   string             `json:"machine"`
 	State     string             `json:"state"`
