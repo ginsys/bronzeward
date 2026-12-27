@@ -243,6 +243,12 @@ func TestCommitmentAccepts(t *testing.T) {
 			mustExec(t, ce.db, `UPDATE installation_state SET recovery_mode = true`)
 			mustExec(t, ce.db, `UPDATE machine SET scope_state = 'released' WHERE id = $1`, ce.machine)
 		}},
+		{"recovery mode released, the other machine closed", func(t *testing.T, ce *commitEnv) {
+			ce.ready(t)
+			mustExec(t, ce.db, `UPDATE installation_state SET recovery_mode = true`)
+			mustExec(t, ce.db, `UPDATE machine SET scope_state = 'released' WHERE id = $1`, ce.machine)
+			mustExec(t, ce.db, `UPDATE machine SET scope_state = 'pre-restore-unaccounted' WHERE id = $1`, ce.machine2)
+		}},
 		{"a newer agreeing observation", func(t *testing.T, ce *commitEnv) {
 			ce.ready(t)
 			ce.evidence(t, ce.pid, func(s *evSeed) { s.purpose, s.controller = "drift", "another" })
