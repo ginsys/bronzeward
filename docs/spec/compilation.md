@@ -529,7 +529,9 @@ give a node a path that reads as an embedded document's.
    refusal. What counts is the key in the text as it is stored: a key written as
    nothing (a bare `?`) is stored as an empty string, reaches the result and is
    accepted, unless an anchor of more than 128 characters keeps it null. A
-   `$patch: delete` directive under a null key is no entry and is accepted.
+   null key whose value the machinery takes out as a directive, a
+   `$patch: delete` or a mapping or list of nothing but such, is no entry and
+   is accepted.
 2a. **Release a filled hostname** (§6.1, **choice §16.37**). For an import
    (onboarding included) or a drift adoption of a machine that has a stored
    name, a `HostnameConfig` document of the parsed stream whose `hostname`

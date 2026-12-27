@@ -79,13 +79,18 @@ func TestADeleteDirectiveUnderANullKeyComposes(t *testing.T) {
 }
 
 // A key written as nothing (a bare `?`) is null too, but it is stored as an empty string and its entry
-// reaches the result, so it is accepted.
+// reaches the result, so it is accepted: as saved, and in a text that still holds the `?`.
 func TestAKeyOfNothingReachesTheResult(t *testing.T) {
-	c, err := Compile(layers(t, "machine:\n  sysctls:\n    ?\n    : qzx0val\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if out := string(c.Materialized().bytes()); !strings.Contains(out, "\"\": qzx0val") {
-		t.Error("the entry is not in the result")
+	const text = "machine:\n  sysctls:\n    ?\n    : qzx0val\n"
+	asWritten := layers(t)
+	asWritten.Fragments = []Source{{Revision: "rev-old", Digest: "old", Name: "old", Text: sanitized(t, text, nil)}}
+	for name, in := range map[string]Input{"saved": layers(t, text), "as written": asWritten} {
+		c, err := Compile(in)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if out := string(c.Materialized().bytes()); !strings.Contains(out, "\"\": qzx0val") {
+			t.Errorf("%s: the entry is not in the result", name)
+		}
 	}
 }
