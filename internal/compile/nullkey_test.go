@@ -66,6 +66,18 @@ func TestANullKeyIsAtItsStoredLine(t *testing.T) {
 	}
 }
 
+// A delete directive under a null key is no entry: the library removes the key of that text, as it always did.
+func TestADeleteDirectiveUnderANullKeyComposes(t *testing.T) {
+	const at = "machine:\n  sysctls:\n    "
+	c, err := Compile(layers(t, at+"\"~\": qzx0val\n    a.b: kept\n", at+"~: {$patch: delete}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out := string(c.Materialized().bytes()); strings.Contains(out, "qzx0val") || !strings.Contains(out, "a.b: kept") {
+		t.Error("the directive did not delete its key alone")
+	}
+}
+
 // A key written as nothing (a bare `?`) is null too, but it is stored as an empty string and its entry
 // reaches the result, so it is accepted.
 func TestAKeyOfNothingReachesTheResult(t *testing.T) {
