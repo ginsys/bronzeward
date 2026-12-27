@@ -8,7 +8,8 @@ package api
 //     two equally narrow places or fragments that differ are refused;
 //   a list: two places with different content are refused, the same content counts once, at one
 //     place an own list beats a library list; a list merged by a key is one list;
-//   "$patch: delete" is the value "absent" at its place.
+//   "$patch: delete" is the value "absent" at its place;
+//   the generated base is weaker than every place: what a place sets replaces it, a list whole.
 //
 // want holds only the settings the case is about, as "document|pointer" (the document is Kind or
 // Kind/name) to a JSON value, "-" for absent. Every other setting must be the generated base's.
@@ -121,6 +122,10 @@ var placesCases = []placesCase{
 	{name: "own list against library list at one place", rule: "own only",
 		texts: []placedText{own("m", times("[a.example.test]")), lib("m", times("[b.example.test]"))},
 		want:  map[string]string{servers: `["a.example.test"]`}},
+	// The generated base already exempts kube-system.
+	{name: "appended list at a place over the base's entry", rule: "what is set replaces the default, whole",
+		texts: []placedText{own("m", doc("KubeAdmissionControlConfig", "name: PodSecurity\nconfiguration:\n  exemptions:\n    namespaces: [apps]\n"))},
+		want:  map[string]string{"KubeAdmissionControlConfig/PodSecurity|/configuration/exemptions/namespaces": `["apps"]`}},
 	{name: "different appended lists at two places", rule: "refused",
 		texts: []placedText{lib("g:storage", times("[b.example.test]")), lib("all", times("[a.example.test]"))}, refused: true},
 	{name: "replaced list, different at two places", rule: "refused",
