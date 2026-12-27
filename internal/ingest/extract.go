@@ -130,6 +130,10 @@ func extract(req Request, guarded bool) (_ *Candidate, err error) {
 	if err != nil {
 		return nil, err
 	}
+	// identify has loaded every document: a null key the library took is one it drops.
+	if paths, message := nullKeys(docs); len(paths) > 0 {
+		return nil, &Refusal{Rule: RuleNonStringKey, Paths: paths, Detail: message}
+	}
 	if err := refuseReferenceHolders(docs, targets, declared); err != nil {
 		return nil, err
 	}

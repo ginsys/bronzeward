@@ -53,6 +53,7 @@ const (
 	RuleMergeKey     Rule = "merge-key"     // an input has a mapping with a merge key and a key that is not a plain string
 	// An input has a document that the machinery would drop without a word.
 	RuleSchemaUnloadable Rule = "schema-unloadable"
+	RuleNonStringKey     Rule = "non-string-key" // an input has a null key, whose entry the machinery drops
 )
 
 // Error is a refused composition or a failed validation. It names the rule, the input the
@@ -111,7 +112,7 @@ type Materialized struct{ s *string }
 // a fragment as schema-unloadable, so this holds only for a Resolved made some other way. Before any input
 // is loaded, one with a document that the machinery would drop (RuleSchemaUnloadable) or with merge keys
 // that Talos versions read differently (RuleMergeKey) is refused, here and at no caller, so that nothing
-// composes one.
+// composes one. Once every input is loaded, one with a null key is refused too (RuleNonStringKey).
 func Compose(base ingest.Resolved, fragments []ingest.Resolved) (Materialized, error) {
 	m, _, err := compose(base, fragments)
 	return m, err
@@ -160,6 +161,12 @@ func compose(base ingest.Resolved, fragments []ingest.Resolved) (Materialized, s
 		}
 		if in, err = configpatcher.Apply(in, []configpatcher.Patch{p}); err != nil {
 			return Materialized{}, err.Error(), &Error{Rule: RuleRejected, Input: name}
+		}
+	}
+	// The machinery has loaded every input: a null key it took is one it drops.
+	for i, r := range append([]ingest.Resolved{base}, fragments...) {
+		if docs, message := r.NullKeys(); len(docs) > 0 {
+			return Materialized{}, "", &Error{Rule: RuleNonStringKey, Input: inputName(i), Paths: docs, Message: message}
 		}
 	}
 	cfg, err := in.Config()

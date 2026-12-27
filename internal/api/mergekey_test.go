@@ -22,6 +22,7 @@ const (
 	droppedVolume   = "machine:\n  env: {EXAMPLE: ok}\n---\nkind: VolumeConfig\nname: qzx0vol\n"
 	droppedHostname = "machine:\n  env: {EXAMPLE: ok}\n---\nkind: HostnameConfig\n"
 	droppedName     = "machine:\n  env: {EXAMPLE: ok}\n---\nname: qzx0app\n"
+	nullKey         = "machine:\n  sysctls:\n    ~: qzx0val\n"
 )
 
 // A save that is refused for what the document says tells in its detail what is wrong and quotes nothing of
@@ -34,6 +35,7 @@ func TestSaveRefusalSaysWhy(t *testing.T) {
 		{"dropped-volume", droppedVolume, "schema-unloadable", "doc[1]", noAPIVersion},
 		{"dropped-hostname", droppedHostname, "schema-unloadable", "doc[1]", noAPIVersion},
 		{"dropped-name", droppedName, "schema-unloadable", "doc[1]", noAPIVersion},
+		{"null-key", nullKey, "non-string-key", "doc[0]", "line 3: write the key in quotes"},
 		{"pod-label-key", podLabelKey, "non-string-key", "doc[0]", "line 9: write the key in quotes"},
 		{"merged-value-key", mergedValueKey, "non-string-key", "doc[0]", "line 5: write the key in quotes"},
 		{"date-value", dateValue, "schema-unloadable", "doc[0]", "line 5: write the value in quotes"},
@@ -111,6 +113,28 @@ func TestStoredDroppedDocumentsAreRefusedAndNamed(t *testing.T) {
 		t.Fatalf("%+v:\n%s", n, out)
 	}
 	line := lineWith(t, out, "refused: ", b.cluster, "machine "+b.machine, `"rule":"schema-unloadable"`, `"fragment":"network"`, noAPIVersion)
+	if strings.Contains(line, "qzx0") {
+		t.Errorf("the line quotes the fragment: %s", line)
+	}
+}
+
+// A fragment stored before the save refused a null key stops a publication, and check-library names it.
+func TestStoredNullKeysAreRefusedAndNamed(t *testing.T) {
+	const says = "line 3: write the key in quotes"
+	b := newBuildEnv(t)
+	b.fragmentOf("network", "site", sanitizedSource{embedded: []byte("[]"), document: nullKey})
+	_, ref := b.build()
+	if ref == nil || ref.status != http.StatusUnprocessableEntity || ref.extra["rule"] != "non-string-key" || ref.extra["fragment"] != "network" {
+		t.Fatalf("got %+v, want a non-string-key refusal of the fragment network", ref)
+	}
+	if m, _ := ref.extra["message"].(string); !strings.Contains(m, says) {
+		t.Errorf("message %q", m)
+	}
+	n, out := b.checkLibrary()
+	if n != (LibraryCheck{Checked: 1, Refused: 1}) {
+		t.Fatalf("%+v:\n%s", n, out)
+	}
+	line := lineWith(t, out, "refused: ", b.cluster, "machine "+b.machine, `"rule":"non-string-key"`, `"fragment":"network"`, says)
 	if strings.Contains(line, "qzx0") {
 		t.Errorf("the line quotes the fragment: %s", line)
 	}

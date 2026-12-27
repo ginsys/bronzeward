@@ -512,12 +512,22 @@ give a node a path that reads as an embedded document's.
    which the machinery cannot copy (rule `non-string-key`): the refusal names
    the document, and the lines of the input's keys in it that are not plain
    strings, at most five, never a key or a path. A key at the top of a free-form
-   mapping, or in a mapping of a fixed type, is copied and is not refused on its
-   own; it can be among the lines, and quoting it changes nothing. An unquoted
+   mapping, or in a mapping of a fixed type, is copied; one that is not null is
+   not refused on its own; it can be among the lines, and quoting it changes
+   nothing. An unquoted
    date or time value in a free-form mapping panics the machinery too: the
    refusal names the lines of the document's unquoted dates and times, at most
    five, never a value. A panic in a document with no key that is not a plain
    string is rule `schema-unloadable`.
+
+   **The machinery drops an entry whose key is null** (`~`, `null`, or a written
+   `!!null`) without a word: of a mapping of one value type, at the top of a
+   free-form one and in a newer document. Once step 3 has loaded every document,
+   such a key refuses the request (rule `non-string-key`): the refusal names
+   each document, and the lines of the keys, at most five, with the advice to
+   write the key in quotes. A null key that the machinery refuses keeps that
+   refusal. A key written as nothing (a bare `?`) is stored as an empty string,
+   reaches the result and is accepted.
 2a. **Release a filled hostname** (§6.1, **choice §16.37**). For an import
    (onboarding included) or a drift adoption of a machine that has a stored
    name, a `HostnameConfig` document of the parsed stream whose `hostname`
@@ -1471,7 +1481,9 @@ For each machine:
    stored before the save refused it is so refused by every composition: a
    publication's, the library check's and the equivalence check's (§6.2). So is
    an input with a document that the machinery would drop (§2.3 step 2), with
-   rule `schema-unloadable`.
+   rule `schema-unloadable`. An input with a null key is refused too, with rule
+   `non-string-key`, once the machinery has loaded every input; the lines named
+   are those of the stored text.
    A panic of the machinery while composing or checking refuses the publication,
    and the library check names the machine, with rule `rejected`: the operation
    ends, and no restart takes it again (§16.58). No save stores a key or a value
@@ -2092,8 +2104,8 @@ differences between plain texts: the key was not read, so whether the two are
 equal is not known. It is `cannot-decide`, reason `not-composed`, when a side
 does not compose, a stream does not load, two documents of a side share a kind
 and name, or a side's layers set a key the node merges otherwise. A side does not
-compose where it holds a mapping of the rule `merge-key` or a document that the
-machinery would drop (§6 step 5), even against itself.
+compose where it holds a mapping of the rule `merge-key`, a null key or a
+document that the machinery would drop (§6 step 5), even against itself.
 
 **No digest decides.** A digest of the rendered output alone (the research
 note's E0) never answers *same* and never approves a refactoring: *same* comes
@@ -3331,6 +3343,7 @@ previous release with `wipe: false` shows `-wipe: <redacted:paired>` beside
 | --- | --- | --- | --- |
 | Ingestion | Parse failure, or a mark addressing no node | Refused before any provider write; claim abandoned | Claim row, no payload |
 | Ingestion | A merge key beside a key that is not a plain string, a document of kind `InlineDataVolumeConfig`, or a document that the machinery would drop (§2.3 step 2) | Refused before the machinery loads it, naming the documents and what is wrong; claim abandoned | Claim row, no payload |
+| Ingestion | A null key in a document that the machinery loads (§2.3 step 3) | Refused, rule `non-string-key`, naming the documents and the lines of the keys; claim abandoned | Claim row, no payload |
 | Ingestion | Guard hit (§4.2) | Refused, naming paths and rule; claim abandoned | Claim row, no payload |
 | Ingestion | The CA key offered at §2.3 step 3a does not match the signer's | Refused before any provider write, `422 validation-failed`, rule `ca-key-mismatch`; claim abandoned | Claim row, no payload; the verdict and key version identity as an event of the `ingest` operation |
 | Ingestion | The signer holds no key for the cluster, or cannot read it, at §2.3 step 3a | Refused, `503 talos-access-unavailable`; claim abandoned | Claim row, no payload; the verdict as an event of the `ingest` operation |
@@ -3354,6 +3367,7 @@ previous release with `wipe: false` shows `-wipe: <redacted:paired>` beside
 | Compilation | Contract newer than renderer or not the node's minor; Kubernetes outside the window | Publication refused | Nothing |
 | Compilation | A stored text has a merge key beside a key that is not a plain string (§6 step 5) | Publication refused, rule `merge-key`, naming the input and its documents | Nothing |
 | Compilation | A stored text has a document that the machinery would drop (§6 step 5) | Publication refused, rule `schema-unloadable`, naming the input and its documents | Nothing |
+| Compilation | A stored text has a null key (§6 step 5) | Publication refused, rule `non-string-key`, naming the input, its documents and the lines of the keys | Nothing |
 | Compilation | The machinery panics while composing or checking (§6 step 5) | Publication refused, rule `rejected` (`fidelity` where only the load of a composed document meets the panic, as for a stored import base composed alone); the panic value is dropped | Nothing |
 | Compilation | Native composition or validation rejects | Publication refused; message redacted or withheld (§8.3) | Nothing |
 | Compilation | A hostname filled from a machine's name that another machine of the cluster holds explicitly, or a node name that another machine's applied release holds (§6.1 item 6) | Publication refused, rule `hostname`, naming both machines | Nothing |
