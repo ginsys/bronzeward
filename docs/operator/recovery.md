@@ -312,19 +312,21 @@ Then, through the recovery instance:
   which could erase the revocation again. A service identity created after the backup has no record
   to revoke (`404`): keeping it in the list is enough.
 
-Where you restored the database, also check what came back. Where you restored only OpenBao or the
-credential store, grants, tokens and rules are still current: skip this.
+Where you restored the database, make the grants, rules and tokens it brought back match what
+should be in force now. Where you restored only OpenBao or the credential store, they are still
+current: skip this.
 
-- Revoke again each grant (`bronzewardctl grant revoke`), standing rule (`bronzewardctl rule
-  revoke`) and automation token (`bronzeward token revoke`) ended since the backup, and grant again
-  what was granted since. A token revoked since the backup stays revoked: do not rotate it.
-- Rotate once more each token that was rotated since the backup, because its older form works
-  again, and replace each one issued or rotated after the backup, which gets `401`: `bronzeward
-  token rotate`, or `token issue` for an identity newer than the backup. Name `-roles` and
+- Revoke each grant (`bronzewardctl grant revoke`) and standing rule (`bronzewardctl rule revoke`)
+  that should no longer be in force.
+- Add only what should be in force and is not listed: a grant (`bronzewardctl grant create`) here,
+  a rule (`bronzewardctl rule create`) after the restart of step 4, because the recovery instance
+  refuses to write a rule.
+- Decide once for each service identity. One that should have no access: `bronzeward token
+  revoke`. One that should have access and got a token after the backup, by issue or rotation (that
+  token now gets `401`, and an older one it replaced works again): one `bronzeward token rotate`,
+  or `token issue` for an identity newer than the backup. Name `-roles` and
   `-permissions` (`-permissions none` for none): without them `rotate` copies those of the newest
-  token in the restored database, which can be more than the service held last.
-- Write again each rule written since the backup that you still want, after the restart of step 4:
-  the recovery instance refuses to write a rule.
+  token in the restored database, which can be more than the service should hold.
 
 ### 4. Restart normally, still in recovery mode
 
