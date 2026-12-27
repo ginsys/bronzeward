@@ -260,8 +260,7 @@ func docDrift(t *testing.T, blocks map[string]string, ran map[string]bool) {
 	p.must("drift-db-5", "")
 }
 
-// docRecovery runs the recovery page on a server started for recovery with no entry yet. Its status
-// block runs after the entry, since such a server refuses every other request before it. The two
+// docRecovery runs the recovery page on a server started for recovery with no entry yet. The two
 // observations an accounting runs between are seeded, as TestRecoveryJourney seeds them.
 func docRecovery(t *testing.T, blocks map[string]string, ran map[string]bool) {
 	f, bao := startTimersExec(t, "viewer", "{instance: a, heartbeat: 5s, lease: 15s, absoluteExpiry: 10m, sweep: 15s}", "")
@@ -279,8 +278,8 @@ func docRecovery(t *testing.T, blocks map[string]string, ran map[string]bool) {
 	p.set("<family>", "database")
 	p.set("<backup id>", "BWSYNTH-pg")
 	p.set("<RFC3339 time>", "2026-11-01T08:31:00Z", "2026-11-01T08:30:00Z")
-	p.must("recovery-after-restore-db-2", "y\n")
-	p.must("recovery-after-restore-db-1", "")
+	p.must("recovery-after-restore-db-1", "y\n")
+	p.must("recovery-after-restore-db-2", "")
 	p.set("<observation>", f.seedObservation(s.machine, "drift", "7", 20*time.Minute),
 		f.seedObservation(s.machine, "recovery", "7", 10*time.Minute))
 	p.must("recovery-after-restore-db-3", "y\n")
