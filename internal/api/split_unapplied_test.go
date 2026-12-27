@@ -34,7 +34,7 @@ func newSplitEnv(t *testing.T) *splitEnv {
 	s := &splitEnv{buildEnv: newBuildEnv(t)}
 	text := generatedConfig(t, "1.37.1")
 	with := strings.Replace(text, "\nmachine:\n", "\nmachine:\n    udev:\n        rules:\n            - "+splitRule+"\n", 1)
-	if with == text || strings.Contains(text, "udev") {
+	if with == text || strings.Contains(text, "udev:") {
 		t.Fatal("the generated configuration has no machine mapping, or holds the list already")
 	}
 	s.ibr = s.importBase(s.machine, with)
