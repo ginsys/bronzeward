@@ -14,7 +14,8 @@
 #        preset leaves out.
 #   s6:  up, s1 run, s3 handover, s2 run, s3 run, s4 run, s4 ds, s6 run, down.
 # The modes that need an up of their own run as step lists: up s1nid down; up s1 s3hc down;
-# up s1 s3h s2 s3r s4 s7c down; up s1 s3h s2 s3r s4 s7 s7n s7t s7o down; up s0walk down;
+# up s1 s3h s2 s3r s4 s7c down; up s1 s3h s2 s3r s4 s7 s7n s7t s7o down; up s0walk down
+# (s7c, s7t and s7o refuse at their start since ginsys/bronzeward#1716, so those two lists stop there);
 # up s1 s8controls s8revocation down; up s1 s3h s2 s4cli down (the CLI's safe apply);
 # up s1 s3h s2 s3r s4 s5cli down (S5's drift adoption and revert through bronzewardctl);
 # up s1 s3h s2 s3r s4 s5web down (the same freeze, plans, approvals and unfreeze made in a headless browser as each human the plan

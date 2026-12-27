@@ -11,6 +11,7 @@
 //             BW_FIXTURE_PROVIDER_TAKEN, BW_FIXTURE_STOPPED and the reason in BW_FIXTURE_TEXT (no machine).
 //   scope-account: the scope's accounting on its row, with BW_FIXTURE_START, BW_FIXTURE_END and BW_FIXTURE_TEXT as above.
 //   mark, release: the row's one press, its answer printed.
+//   scopes:   the table's text, printed; nothing is pressed (no machine).
 //   exit:     the exit form (no machine).
 // On the drift and plan pages (S5; BW_FIXTURE_MACHINE names the machine; the page signs in as the human the scenario named):
 //   freeze, unfreeze: the drift page's form of that name, on the reason in BW_FIXTURE_TEXT.
@@ -207,6 +208,11 @@ describe(`fixture act ${act}`, () => {
       this.timeout(120_000);
       await decide("Release", "Scope released");
     });
+  } else if (act === "scopes") {
+    it("reads the scopes table, pressing nothing", async function () {
+      this.timeout(120_000);
+      say(`scopes: ${await $('[data-testid="scopes"]').getText()}`);
+    });
   } else if (act === "exit") {
     it("exits recovery mode", async function () {
       this.timeout(120_000);
@@ -273,6 +279,6 @@ describe(`fixture act ${act}`, () => {
       say(`started: ${await $('[data-testid="start-answer"]').getText()}`);
     });
   } else {
-    throw new Error(`BW_FIXTURE_ACT must be one of account, resolve, takeover, enter, scope-account, mark, release, exit, freeze, unfreeze, unfreeze-off, plan, approve, start, not ${act}`);
+    throw new Error(`BW_FIXTURE_ACT must be one of account, resolve, takeover, enter, scope-account, mark, release, scopes, exit,freeze, unfreeze, unfreeze-off, plan, approve, start, not ${act}`);
   }
 });
