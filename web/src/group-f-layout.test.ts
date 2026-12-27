@@ -129,6 +129,14 @@ describe("the recovery console", () => {
     expect(text(details)).toContain("A machine you added after the backup is not here: add it again.");
     expect(box.querySelectorAll("h3")).toHaveLength(4);
   });
+  // A restore of another family than the database rewinds no machine.
+  test("the added-after-the-backup line is not shown after a restore of the provider alone", async () => {
+    served["/recovery"] = recovery({
+      entry: { enteredAt: AT, enteredBy: "p0", reason: "restore", stoppedAt: AT, restored: [{ family: "provider", backup: LONG, takenAt: AT }] },
+    });
+    await shown(h(RecoveryConsole));
+    expect(text(panels()[0]!)).not.toContain("add it again");
+  });
   // A long machine title, a next step or an answer sits in a cell of the table that is the panel's `.scroll` body, which scrolls by itself
   // (app.css .scroll), so the page does not widen.
   test("the scopes are the panel's scroll body, every cell is inside it, and no button is filled", async () => {

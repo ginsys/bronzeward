@@ -651,6 +651,21 @@ func TestServerStaysInRecovery(t *testing.T) {
 		if !ae.inRecovery(t) {
 			t.Fatal("recovery mode ended on an authority that had ended")
 		}
+		// With nothing the server may write, a pass takes no lock on the installation state.
+		held, err := ae.db.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = held.Rollback() }()
+		mustExec(t, held, `SELECT FROM installation_state FOR SHARE`)
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+		defer cancel()
+		if err := r.autoRecover(ctx); err != nil {
+			t.Fatalf("a pass of an ended authority waits for the installation state: %v", err)
+		}
+		if err := held.Rollback(); err != nil {
+			t.Fatal(err)
+		}
 		r.denied = denied
 		ae.passes(t, r, "all released by hand, the server ends it", func() bool { return !ae.inRecovery(t) })
 	})

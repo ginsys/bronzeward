@@ -86,7 +86,8 @@ func (a *API) autoRecover(ctx context.Context) error {
 
 // autoExit ends recovery mode once every scope is released, by the writes of a person's exit (§7.6). It
 // takes the installation state FOR UPDATE before it reads the scopes, as that exit does (T11), and so
-// only where a read without a lock found every scope released.
+// only where a read without a lock found every scope released and the entering person's authority is
+// read as not ended.
 func (a *API) autoExit(ctx context.Context) error {
 	var closed bool
 	if err := a.db.QueryRowContext(ctx, `SELECT NOT EXISTS (SELECT FROM machine)
