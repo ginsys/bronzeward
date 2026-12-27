@@ -131,8 +131,12 @@ func extract(req Request, guarded bool) (_ *Candidate, err error) {
 		return nil, err
 	}
 	// identify has loaded every document: a null key the library took is one it drops.
-	if paths, message := nullKeys(docs); len(paths) > 0 {
-		return nil, &Refusal{Rule: RuleNonStringKey, Paths: paths, Detail: message}
+	nulls, says, err := writtenNullKeys(docs)
+	if err != nil {
+		return nil, err
+	}
+	if len(nulls) > 0 {
+		return nil, &Refusal{Rule: RuleNonStringKey, Paths: nulls, Detail: says}
 	}
 	if err := refuseReferenceHolders(docs, targets, declared); err != nil {
 		return nil, err
@@ -623,23 +627,33 @@ func unloadedRefusals(docs []*yaml.Node) error {
 	if bad := volumeKindDocs(docs); len(bad) > 0 {
 		return &Refusal{Rule: RuleSchemaUnloadable, Paths: bad, Detail: volumeKindDetail}
 	}
-	stream, err := encodeStream(docs)
-	if err != nil {
-		return err
+	// Each document is written alone: writing the stream drops its empty documents, which would move the others.
+	var dropped, merged []string
+	for i, d := range docs {
+		one, err := encodeStream([]*yaml.Node{d})
+		if err != nil {
+			return err
+		}
+		lost, err := droppedDocs(one)
+		if err != nil {
+			return refuse(RuleSchemaUnloadable) // the machinery's own decoder does not take the text
+		}
+		keys, err := mergeKeyDocs(one)
+		if err != nil {
+			return refuse(RuleSchemaUnloadable)
+		}
+		if len(lost) > 0 {
+			dropped = append(dropped, fmt.Sprintf("doc[%d]", i))
+		}
+		if len(keys) > 0 {
+			merged = append(merged, fmt.Sprintf("doc[%d]", i))
+		}
 	}
-	bad, err := droppedDocs(stream)
-	if err != nil {
-		return refuse(RuleSchemaUnloadable) // the machinery's own decoder does not take the text
+	if len(dropped) > 0 {
+		return &Refusal{Rule: RuleSchemaUnloadable, Paths: dropped, Detail: NoAPIVersionMessage}
 	}
-	if len(bad) > 0 {
-		return &Refusal{Rule: RuleSchemaUnloadable, Paths: bad, Detail: NoAPIVersionMessage}
-	}
-	bad, err = mergeKeyDocs(stream)
-	if err != nil {
-		return refuse(RuleSchemaUnloadable)
-	}
-	if len(bad) > 0 {
-		return &Refusal{Rule: RuleMergeKey, Paths: bad, Detail: MergeKeyMessage}
+	if len(merged) > 0 {
+		return &Refusal{Rule: RuleMergeKey, Paths: merged, Detail: MergeKeyMessage}
 	}
 	return nil
 }

@@ -501,8 +501,8 @@ give a node a path that reads as an embedded document's.
      machinery takes such a document for an empty one before it asks for an
      `apiVersion`, so it would be stored and then be missing from every release.
      The refusal says that `apiVersion` is missing. A document with only
-     `version`, one of comments only and an empty one say nothing and are
-     accepted.
+     `version`, one of comments only and an empty one say nothing and, beside
+     other documents, are accepted.
 
    One refusal comes from the machinery itself, while step 3 loads each document
    on its own: **the machinery panics** **(choice §16.58)**. The server
@@ -526,8 +526,10 @@ give a node a path that reads as an embedded document's.
    such a key refuses the request (rule `non-string-key`): the refusal names
    each document, and the lines of the keys, at most five, with the advice to
    write the key in quotes. A null key that the machinery refuses keeps that
-   refusal. A key written as nothing (a bare `?`) is stored as an empty string,
-   reaches the result and is accepted.
+   refusal. What counts is the key in the text as it is stored: a key written as
+   nothing (a bare `?`) is stored as an empty string, reaches the result and is
+   accepted, unless an anchor of more than 128 characters keeps it null. A
+   `$patch: delete` directive under a null key is no entry and is accepted.
 2a. **Release a filled hostname** (§6.1, **choice §16.37**). For an import
    (onboarding included) or a drift adoption of a machine that has a stored
    name, a `HostnameConfig` document of the parsed stream whose `hostname`

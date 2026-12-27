@@ -66,11 +66,30 @@ func TestSaveRefusesANullKey(t *testing.T) {
 		"a string tag":        "machine:\n  sysctls:\n    !!str ~: x\n",
 		"a key of nothing":    "machine:\n  sysctls:\n    ?\n    : x\n",
 		"an anchored nothing": "machine:\n  sysctls:\n    ? &a\n    : x\n",
+		"the longest anchor":  "machine:\n  sysctls:\n    ? &" + strings.Repeat("a", 128) + "\n    : x\n",
+		"a delete directive":  "machine:\n  sysctls:\n    ~: {$patch: delete}\n",
 		"a null value":        "machine:\n  env:\n    A: ~\n",
 		"inside a text value": "machine:\n  env:\n    A: |\n      ~: x\n",
 	} {
 		t.Run(name, func(t *testing.T) { wantSave(t, text, "", "") })
 	}
+
+	// A longer anchor makes the text as stored keep the empty key null.
+	t.Run("a long anchor", func(t *testing.T) {
+		wantSave(t, "machine:\n  sysctls:\n    ? &"+strings.Repeat("a", 129)+"\n    : x\n", RuleNonStringKey, "doc[0]")
+	})
+
+	// Empty documents keep their places, so the refusal names the document and line as written.
+	t.Run("after empty documents", func(t *testing.T) {
+		_, err := Extract(request(t, "---\n---\n# nothing\n---\nmachine:\n  sysctls:\n    ~: x\n"))
+		var r *Refusal
+		if !errors.As(err, &r) || r.Rule != RuleNonStringKey || !slices.Equal(r.Paths, []string{"doc[2]"}) {
+			t.Fatalf("%v, want non-string-key at doc[2]", err)
+		}
+		if !strings.Contains(r.Detail, "line 7:") {
+			t.Errorf("detail %q", r.Detail)
+		}
+	})
 
 	// The library refuses these already, and the save says what it said before.
 	for name, text := range map[string]string{

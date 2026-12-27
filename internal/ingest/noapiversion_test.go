@@ -34,6 +34,12 @@ func TestSaveRefusesADocumentTheLibraryDrops(t *testing.T) {
 			t.Fatalf("%v, want schema-unloadable at doc[1] and doc[3]", err)
 		}
 	})
+	t.Run("after empty documents", func(t *testing.T) {
+		wantSave(t, "---\n---\n# nothing\n---\nkind: HostnameConfig\n", RuleSchemaUnloadable, "doc[2]")
+		// The merge key refusal is found in the same pass.
+		wantSave(t, "---\n---\n# nothing\n---\nmachine:\n  kubelet:\n    extraConfig:\n      1: a\n      <<: {b: x}\n",
+			RuleMergeKey, "doc[2]")
+	})
 	t.Run("a marked name", func(t *testing.T) {
 		wantSaysNoAPIVersion(t, request(t, first+"kind: HostnameConfig\nname: qzx0\n", "doc[1]/name"))
 	})

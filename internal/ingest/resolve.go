@@ -97,7 +97,7 @@ func resolveWith(s Sanitized, value func(name string, r Reference, p Path, site 
 		return Resolved{}, err
 	}
 	// Read here, on the stored text: a value placed below can move the lines.
-	nullDocs, nullSays := nullKeys(docs)
+	nullDocs, nullSays := nullKeys(docs, docs)
 	var place visit
 	wroteEmbedded := false
 	place = func(n *yaml.Node, p Path, key bool, _ *yaml.Node) error {
