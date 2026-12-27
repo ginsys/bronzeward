@@ -1,0 +1,291 @@
+package api
+
+// Questions 3 and 5 of ginsys/bronzeward#1726. Stored states without a database: the selections a
+// publication reads are built by hand and put through the same composeRuns, a thinned import
+// through ingest.Thin. Read as places: layers global, site and cluster become all machines, role
+// becomes the role, workload a group, override one machine; the thinned import is the machine's own.
+
+import (
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ginsys/bronzeward/internal/ingest"
+)
+
+type storedFragment struct{ layer, profile, text string } // profile "" for the assignment's own
+
+type storedShape struct {
+	name, role string
+	extra      string   // settings the machine was imported with, beside the generated ones
+	thinned    []string // "document|pointer" moved out of the import
+	fragments  []storedFragment
+	cannot     []string // settings this machine cannot take from a fragment, for the smaller way
+}
+
+func frag(layer, text string) storedFragment { return storedFragment{layer: layer, text: text} }
+
+var (
+	labelAll, labelRole = label("tier", "base"), label("duty", "api")
+	movedPaths          = []string{"KubeNodeConfig|/labels/tier", "KubeNodeConfig|/labels/duty"}
+	importedWith        = label("tier", "base") + "---\n" + label("duty", "api") + "---\n" + label("own", "yes")
+	// What a split moves as one leaf each: a whole list, a yes/no setting.
+	splitMore  = "---\n" + times("[a.example.test]") + "---\n" + web("image: reg.example.test/web:1\nsecurity:\n  machinedAccess: true\n")
+	splitPaths = append(slices.Clone(movedPaths), "TimeSyncConfig|/ntp/servers", "ContainerConfig|/security/machinedAccess")
+)
+
+var shapes = []storedShape{
+	{name: "published split: all + control planes", role: "cp", extra: importedWith + splitMore, thinned: splitPaths,
+		fragments: []storedFragment{frag("cluster", labelAll+splitMore), frag("role", labelRole)}},
+	{name: "published split: all + workers", role: "worker", extra: importedWith + splitMore, thinned: splitPaths,
+		fragments: []storedFragment{frag("cluster", labelAll+splitMore), frag("role", label("duty", "api"))}},
+	{name: "split, then role changes a value of the cluster fragment", role: "cp", extra: importedWith, thinned: movedPaths,
+		fragments: []storedFragment{frag("cluster", labelAll), frag("role", label("tier", "cp"))}},
+	{name: "split, then a workload fragment over the role's", role: "cp", extra: importedWith, thinned: movedPaths,
+		fragments: []storedFragment{frag("cluster", labelAll), frag("role", labelRole), frag("workload", label("duty", "store"))}},
+	{name: "split, then an override fragment over the cluster's", role: "cp", extra: importedWith, thinned: movedPaths,
+		fragments: []storedFragment{frag("cluster", labelAll), frag("role", labelRole), frag("override", label("tier", "one"))}},
+	{name: "cluster fragment over a value the import keeps", role: "cp", extra: importedWith,
+		fragments: []storedFragment{frag("cluster", label("tier", "new"))}},
+	{name: "override fragment over a value the import keeps", role: "cp", extra: importedWith,
+		fragments: []storedFragment{frag("override", label("own", "no"))}},
+	// The two shapes where today's result is itself what a rule of places would not give.
+	{name: "a later fragment restates a container without the yes/no setting", role: "cp",
+		cannot: []string{"ContainerConfig/web|/security/machinedAccess"},
+		fragments: []storedFragment{frag("cluster", web("image: reg.example.test/web:1\nsecurity:\n  machinedAccess: true\n")),
+			frag("role", web("image: reg.example.test/web:2\nsecurity:\n  profile: restricted\n"))}},
+	{name: "a later fragment gives an address with fewer parts", role: "cp",
+		fragments: []storedFragment{frag("cluster", external("https://example.test/a.yaml?v=1")), frag("role", external("https://example.test"))}},
+	{name: "global and cluster differ", role: "cp",
+		fragments: []storedFragment{frag("global", label("tier", "a")), frag("cluster", label("tier", "b"))}},
+	{name: "global and site equal", role: "cp",
+		fragments: []storedFragment{frag("global", label("tier", "a")), frag("site", label("tier", "a"))}},
+	{name: "global and cluster each add time servers", role: "cp", cannot: []string{servers},
+		fragments: []storedFragment{frag("global", times("[a.example.test]")), frag("cluster", times("[b.example.test]")+"---\n"+label("disk", "d"))}},
+	{name: "import holds time servers, a fragment adds one", role: "cp", extra: times("[a.example.test]"), cannot: []string{servers},
+		fragments: []storedFragment{frag("cluster", times("[b.example.test]")+"---\n"+label("disk", "d"))}},
+	{name: "two profiles of one layer differ", role: "cp",
+		fragments: []storedFragment{{"cluster", "one", label("tier", "a")}, {"cluster", "two", label("tier", "b")}}},
+	{name: "profile and own selection of one layer differ", role: "cp",
+		fragments: []storedFragment{{"cluster", "one", label("tier", "a")}, frag("cluster", label("tier", "b"))}},
+	{name: "a keyed list from the cluster and from the role", role: "cp", cannot: []string{files},
+		fragments: []storedFragment{frag("cluster", service(file("/a", "x"))+"---\n"+label("disk", "d")), frag("role", service(file("/b", "y")))}},
+}
+
+// today is the shape's composition as a publication orders it.
+func (s storedShape) today(t testing.TB) (importText string, ordered []storedFragment) {
+	t.Helper()
+	sel := selections{profiles: map[string][]string{}, fragments: map[string]map[string][]string{"a": {}},
+		pins: map[string][]string{}, revisions: map[string][2]string{}}
+	states := map[string]map[string]sourceState{"profile": {}, "fragment": {}}
+	byRevision := map[string]storedFragment{}
+	for i, f := range s.fragments {
+		rev := fmt.Sprintf("f%d", i)
+		byRevision[rev], sel.revisions[rev] = f, [2]string{rev, f.layer}
+		states["fragment"][rev] = sourceState{revision: rev}
+		if f.profile == "" {
+			sel.fragments["a"][f.layer] = append(sel.fragments["a"][f.layer], rev)
+			continue
+		}
+		if _, ok := states["profile"][f.profile]; !ok {
+			sel.profiles["a"] = append(sel.profiles["a"], f.profile)
+			states["profile"][f.profile] = sourceState{revision: "p-" + f.profile}
+		}
+		sel.pins["p-"+f.profile] = append(sel.pins["p-"+f.profile], rev)
+	}
+	for _, rev := range sel.compose(&snapshotReader{states: states}, "a") {
+		ordered = append(ordered, byRevision[rev])
+	}
+
+	// The import: what the machine ran, then thinned as an acceptance thins it.
+	m, err := compose(t, stored(t, base(t, "v1.15")), []string{s.extra})
+	if err != nil {
+		t.Fatal(err)
+	}
+	importText = string(m.Reveal())
+	if len(s.thinned) == 0 {
+		return importText, ordered
+	}
+	leaves, err := ingest.Leaves(stored(t, importText))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var paths []string
+	for _, l := range leaves {
+		if slices.Contains(s.thinned, l.Kind+"|"+l.Pointer) {
+			paths = append(paths, l.Path)
+		}
+	}
+	thin, err := ingest.Thin([]byte(importText), ingest.Declarations{}, paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(thin.Documents()), ordered
+}
+
+func places(role, importText string, fragments []storedFragment) []placedText {
+	out := []placedText{{at: "m", own: true, imported: true, yaml: importText}}
+	at := map[string]string{"global": "all", "site": "all", "cluster": "all", "role": role, "workload": "g:workload", "override": "m"}
+	for _, f := range fragments {
+		out = append(out, lib(at[f.layer], f.text))
+	}
+	return out
+}
+
+// against composes the shape as places and says how it compares with today's result.
+func against(t testing.TB, mech mechanism, ts []placedText, want map[string]string, digest [32]byte) string {
+	t.Helper()
+	texts, err := mech(ts, nil, "")
+	if err != nil {
+		return err.Error()
+	}
+	m, err := compose(t, stored(t, texts[0]), texts[1:])
+	if err != nil {
+		return "composition " + err.Error()
+	}
+	got := flat(t, m)
+	all := maps.Clone(want)
+	maps.Copy(all, got)
+	var differs []string
+	for _, k := range slices.Sorted(maps.Keys(all)) {
+		if want[k] != got[k] {
+			differs = append(differs, k)
+		}
+	}
+	d, err := m.Digest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	switch {
+	case len(differs) > 0:
+		return "differs at " + strings.Join(differs, " ")
+	case d != digest:
+		return "same settings, other bytes"
+	}
+	return "same bytes"
+}
+
+func TestPlacesStored(t *testing.T) {
+	needsWhole := map[string][]string{}
+	for _, s := range shapes {
+		importText, fragments := s.today(t)
+		var texts []string
+		for _, f := range fragments {
+			texts = append(texts, f.text)
+		}
+		now, err := compose(t, stored(t, importText), texts)
+		if err != nil {
+			t.Fatalf("%s: today: %v", s.name, err)
+		}
+		want := flat(t, now)
+		digest, err := now.Digest()
+		if err != nil {
+			t.Fatal(err)
+		}
+		ts := places(s.role, importText, fragments)
+		// The smaller conversion: take out of the own text whatever a fragment sets.
+		held := map[string]setting{}
+		for _, f := range fragments {
+			maps.Copy(held, settings(f.text))
+		}
+		trimmed := places(s.role, cut(importText, func(k string) bool { _, ok := held[k]; return !ok }), fragments)
+		for _, m := range mechanisms {
+			verdict := against(t, m.run, ts, want, digest)
+			if !strings.HasPrefix(verdict, "same") {
+				again := against(t, m.run, trimmed, want, digest)
+				verdict += " | own text trimmed: " + again
+				if !strings.HasPrefix(again, "same") {
+					needsWhole[m.name] = append(needsWhole[m.name], s.name)
+				}
+			}
+			t.Logf("STORED %s | %s | %s", s.name, m.name, verdict)
+		}
+		// Smaller than detaching: the fragments stay, less what this machine cannot take, which it
+		// holds itself.
+		if s.cannot != nil {
+			taken := func(k string) bool { return slices.Contains(s.cannot, k) }
+			var rest []storedFragment
+			all, detached, kept := 0, 0, 0
+			for _, f := range fragments {
+				n, hit := len(settings(f.text)), 0
+				for k := range settings(f.text) {
+					if taken(k) {
+						hit++
+					}
+				}
+				all, kept = all+n, kept+n-hit
+				if hit > 0 {
+					detached += n
+				}
+				f.text = cut(f.text, func(k string) bool { return !taken(k) })
+				rest = append(rest, f)
+			}
+			less := places(s.role, cut(importText, func(k string) bool { _, ok := held[k]; return !ok && !taken(k) }), rest)
+			less = append(less, own("m", cut(string(now.Reveal()), taken)))
+			t.Logf("LESS %s | write out | %s | settings of the fragments still shared: taken out %d of %d, detached %d of %d",
+				s.name, against(t, writeOut, less, want, digest), kept, all, all-detached, all)
+		}
+		// The last resort: today's result as the own text, nothing attached.
+		whole := []placedText{{at: "m", own: true, imported: true, yaml: string(now.Reveal())}}
+		for _, m := range mechanisms {
+			if v := against(t, m.run, whole, want, digest); v != "same bytes" {
+				t.Errorf("%s | %s | whole result as own text: %s", s.name, m.name, v)
+			}
+			// And with the fragments still attached.
+			if slices.Contains(needsWhole[m.name], s.name) {
+				t.Logf("ATTACHED %s | %s | %s", s.name, m.name, against(t, m.run, append(slices.Clone(whole), ts[1:]...), want, digest))
+			}
+		}
+	}
+	for _, m := range mechanisms {
+		t.Logf("WHOLE %s: %d of %d shapes need the whole result as own text: %s", m.name, len(needsWhole[m.name]), len(shapes), strings.Join(needsWhole[m.name], "; "))
+	}
+}
+
+// TestPlacesTime times one comparison of 100 machines with 10 texts each: the import and 9
+// fragments, composed today's way and by places.
+func TestPlacesTime(t *testing.T) {
+	layers := []string{"global", "site", "cluster", "cluster", "role", "role", "workload", "workload", "override"}
+	s := storedShape{role: "cp"}
+	for i, layer := range layers {
+		s.fragments = append(s.fragments, frag(layer, label(fmt.Sprintf("k%d", i), "v")))
+	}
+	importText, fragments := s.today(t)
+	var texts []string
+	for _, f := range fragments {
+		texts = append(texts, f.text)
+	}
+	ts := places("cp", importText, fragments)
+	const machines, runs = 100, 20
+	for _, m := range mechanisms {
+		var took []time.Duration
+		for range runs {
+			start := time.Now()
+			for range machines {
+				now, err := compose(t, stored(t, importText), texts)
+				if err != nil {
+					t.Fatal(err)
+				}
+				out, err := m.run(ts, nil, "")
+				if err != nil {
+					t.Fatal(err)
+				}
+				placed, err := compose(t, stored(t, out[0]), out[1:])
+				if err != nil {
+					t.Fatal(err)
+				}
+				a, errA := now.Digest()
+				b, errB := placed.Digest()
+				if errA != nil || errB != nil || a != b {
+					t.Fatalf("%s: the two results differ", m.name)
+				}
+			}
+			took = append(took, time.Since(start).Round(time.Millisecond))
+		}
+		slices.Sort(took)
+		t.Logf("TIME %s | %d machines x %d texts | %v", m.name, machines, len(ts), took)
+	}
+}
