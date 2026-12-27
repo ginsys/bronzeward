@@ -5876,6 +5876,23 @@ components:
         scopes:
           type: array
           items: {$ref: '#/components/schemas/RecoveryScope'}
+        automatic:
+          description: 'The server''s part in the exit (execution and recovery §7.7), from API revision 53. Absent outside recovery mode.'
+          allOf: [{$ref: '#/components/schemas/RecoveryAutomatic'}]
+      additionalProperties: false
+    RecoveryAutomatic:
+      type: object
+      required: [status, reason]
+      properties:
+        status:
+          type: string
+          enum: [waiting, by-hand, unknown]
+          description: 'waiting: the server goes on by itself. by-hand: only a person goes on. unknown: the records do not say, and the reason says where to look.'
+        reason: {type: string}
+        until:
+          type: string
+          format: date-time
+          description: 'The earliest time the server can go on, where it waits for a time.'
       additionalProperties: false
     RecoveryEntryRef:
       type: object
@@ -5896,6 +5913,9 @@ components:
         exitedBy: {type: string}
         act: {type: string}
         at: {type: string, format: date-time}
+        automatic:
+          type: boolean
+          description: 'True where the server ended recovery mode itself, on that person''s entry. From API revision 53.'
       additionalProperties: false
     RecoveryScope:
       type: object
@@ -5903,6 +5923,9 @@ components:
       properties:
         machine: {type: string}
         state: {type: string}
+        automatic:
+          description: 'The server''s part in this scope (execution and recovery §7.7), from API revision 53. Absent once it is released and outside recovery mode.'
+          allOf: [{$ref: '#/components/schemas/RecoveryAutomatic'}]
       additionalProperties: false
     Reference:
       description: 'A declared reference. `talos-ca-key` is the typed reference to the cluster''s CA key that an import stores at machine.ca.key: it has no version.'

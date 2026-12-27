@@ -35,6 +35,37 @@ const (
 		machine_event de WHERE de.machine = d.machine AND de.revision = d.closed AND de.epoch = $2)))`
 )
 
+// The other conditions the passes and GET /recovery (recovery_view.go) both decide on. openOperation
+// and unaccountedAttempt are of machine m.
+const (
+	openOperation = `EXISTS (SELECT FROM operation o WHERE o.machine = m.id AND o.kind = 'apply-config'
+		AND o.state IN ('committed', 'sending', 'verifying', 'unresolved'))`
+	unaccountedAttempt = `EXISTS (SELECT FROM attempt t WHERE t.machine = m.id
+		AND NOT EXISTS (SELECT FROM attempt_accounting c WHERE c.attempt = t.id))`
+	// firstReadAfter follows a SELECT of o: the first successful read of machine $1 after $2, one
+	// that read a node value.
+	firstReadAfter = `FROM observation o
+		JOIN machine_event se ON se.machine = o.machine AND se.revision = o.basis WHERE o.machine = $1 AND se.at > $2
+		AND (o.unread->'identity' IS NULL OR o.unread->'runningVersion' IS NULL OR o.unread->'configuration' IS NULL)
+		ORDER BY o.basis LIMIT 1`
+	// latestRecoveryRead follows a SELECT of o, se, m and c: the latest recovery read of machine $1
+	// in epoch $2.
+	latestRecoveryRead = `FROM observation o JOIN observation_start s ON s.machine = o.machine AND s.revision = o.basis
+		JOIN machine_event se ON se.machine = o.machine AND se.revision = o.basis
+		JOIN machine m ON m.id = o.machine JOIN cluster c ON c.id = m.cluster
+		WHERE o.machine = $1 AND s.purpose = 'recovery' AND se.epoch = $2 ORDER BY o.basis DESC LIMIT 1`
+	// versionMovedSince: a read after observation $1 found another resource version than it did, also
+	// where the version came back.
+	versionMovedSince = `SELECT EXISTS (SELECT FROM observation o JOIN observation s ON s.id = $1
+		WHERE o.machine = s.machine AND o.basis > s.basis AND o.resource_version <> s.resource_version)`
+	// lastMark is the latest restoration mark of machine $1 in epoch $2.
+	lastMark = `SELECT entry FROM machine_event WHERE machine = $1 AND epoch = $2 AND kind = 'scope-state'
+		AND entry->>'cause' = 'restoration-mark' ORDER BY revision DESC LIMIT 1`
+	// entryAuthoritySQL is the act of the recovery entry of epoch $1 and its person.
+	entryAuthoritySQL = `SELECT e.id, p.id, p.iss, p.sub, p.revoked FROM act e JOIN principal p ON p.id = e.principal
+		WHERE e.epoch = $1 AND e.action = 'recovery.enter'`
+)
+
 // autoRecover takes each scope not released as far as the records allow. A scope it cannot take
 // further does not hold the others.
 func (a *API) autoRecover(ctx context.Context) error {
@@ -144,12 +175,16 @@ func (a *API) entryAuthority(ctx context.Context, tx *sql.Tx) (entryAuthority, b
 	var by entryAuthority
 	var iss, sub string
 	var revoked bool
-	if err := tx.QueryRowContext(ctx, `SELECT e.id, p.id, p.iss, p.sub, p.revoked FROM act e JOIN principal p ON p.id = e.principal
-		WHERE e.epoch = $1 AND e.action = 'recovery.enter' FOR SHARE OF p`, a.d.owner.Epoch).Scan(&by.act, &by.principal, &iss,
+	if err := tx.QueryRowContext(ctx, entryAuthoritySQL+` FOR SHARE OF p`, a.d.owner.Epoch).Scan(&by.act, &by.principal, &iss,
 		&sub, &revoked); err != nil {
 		return by, false, err
 	}
-	return by, !revoked && !a.denied.Human(iss, sub), nil
+	return by, a.mayActFor(revoked, iss, sub), nil
+}
+
+// mayActFor reports whether the server may still act for the entering person.
+func (a *API) mayActFor(revoked bool, iss, sub string) bool {
+	return !revoked && !a.denied.Human(iss, sub)
 }
 
 // autoTx runs one step of the server's release of machine m under the installation state FOR SHARE,
@@ -183,10 +218,7 @@ func (a *API) autoAccount(ctx context.Context, m string) (bool, error) {
 		var clean bool
 		var stopped sql.NullTime
 		if err := tx.QueryRowContext(ctx, `SELECT m.scope_state = 'pre-restore-unaccounted'
-				AND NOT EXISTS (SELECT FROM operation o WHERE o.machine = m.id AND o.kind = 'apply-config'
-					AND o.state IN ('committed', 'sending', 'verifying', 'unresolved'))
-				AND NOT EXISTS (SELECT FROM attempt t WHERE t.machine = m.id
-					AND NOT EXISTS (SELECT FROM attempt_accounting c WHERE c.attempt = t.id))
+				AND NOT `+openOperation+` AND NOT `+unaccountedAttempt+`
 				AND NOT `+seenOtherIdentity+`, r.stopped_at
 			FROM machine m JOIN cluster c ON c.id = m.cluster JOIN recovery_epoch r ON r.epoch = $2
 			WHERE m.id = $1`, m, a.d.owner.Epoch).Scan(&clean,
@@ -199,22 +231,15 @@ func (a *API) autoAccount(ctx context.Context, m string) (bool, error) {
 		deadline := stopped.Time.Add(a.d.exec.MaxTransportDeadline)
 		s := scopeSettle{Machine: m}
 		var same bool
-		err := tx.QueryRowContext(ctx, `SELECT o.id, o.unread->'identity' IS NULL AND coalesce(`+identityMatch+`, false)
-			FROM observation o JOIN observation_start s ON s.machine = o.machine AND s.revision = o.basis
-			JOIN machine_event se ON se.machine = o.machine AND se.revision = o.basis
-			JOIN machine m ON m.id = o.machine JOIN cluster c ON c.id = m.cluster
-			WHERE o.machine = $1 AND s.purpose = 'recovery' AND se.epoch = $2 ORDER BY o.basis DESC LIMIT 1`, m,
-			a.d.owner.Epoch).Scan(&s.End, &same)
+		err := tx.QueryRowContext(ctx, `SELECT o.id, o.unread->'identity' IS NULL AND coalesce(`+identityMatch+`, false) `+
+			latestRecoveryRead, m, a.d.owner.Epoch).Scan(&s.End, &same)
 		if errors.Is(err, sql.ErrNoRows) || (err == nil && !same) {
 			return nil
 		}
 		if err != nil {
 			return err
 		}
-		err = tx.QueryRowContext(ctx, `SELECT o.id FROM observation o
-			JOIN machine_event se ON se.machine = o.machine AND se.revision = o.basis WHERE o.machine = $1 AND se.at > $2
-			AND (o.unread->'identity' IS NULL OR o.unread->'runningVersion' IS NULL OR o.unread->'configuration' IS NULL)
-			ORDER BY o.basis LIMIT 1`, m, deadline).Scan(&s.Start)
+		err = tx.QueryRowContext(ctx, `SELECT o.id `+firstReadAfter, m, deadline).Scan(&s.Start)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
@@ -223,9 +248,7 @@ func (a *API) autoAccount(ctx context.Context, m string) (bool, error) {
 		}
 		// A version that moved and came back still moved.
 		var moved bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT FROM observation o JOIN observation s ON s.id = $1
-				WHERE o.machine = s.machine AND o.basis > s.basis AND o.resource_version <> s.resource_version)`,
-			s.Start).Scan(&moved); err != nil || moved {
+		if err := tx.QueryRowContext(ctx, versionMovedSince, s.Start).Scan(&moved); err != nil || moved {
 			return err
 		}
 		if err := auth.LockActOrder(ctx, tx); err != nil {
@@ -327,8 +350,7 @@ func (a *API) autoRelease(ctx context.Context, m string) error {
 // missing items and why each dependency failed.
 func sameAsLastMark(ctx context.Context, tx *sql.Tx, b *scopeMarkBody, epoch string) (bool, error) {
 	var raw []byte
-	err := tx.QueryRowContext(ctx, `SELECT entry FROM machine_event WHERE machine = $1 AND epoch = $2 AND kind = 'scope-state'
-		AND entry->>'cause' = 'restoration-mark' ORDER BY revision DESC LIMIT 1`, b.Machine, epoch).Scan(&raw)
+	err := tx.QueryRowContext(ctx, lastMark, b.Machine, epoch).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}

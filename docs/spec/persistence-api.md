@@ -4227,6 +4227,7 @@ API revisions:
 | 50 | Choosing the identity to revoke (§9.2, choice §17.88, [ginsys/bronzeward#1397](https://github.com/ginsys/bronzeward/issues/1397)): `GET /identities`, every identity Bronzeward has a row for, paged, for an `admin` who is a person. A client of an earlier revision is unaffected; the web client asks it only of a server that serves it, so no client minimum moves |
 | 51 | A token that lives too long says so (client contracts §9.6, [ginsys/bronzeward#1652](https://github.com/ginsys/bronzeward/issues/1652)): the `401 unauthenticated` of a token that passed the signature, issuer, audience and time checks and whose lifetime is over the maximum gains `maxTokenLifetimeSeconds`, that maximum, also for a caller with no role. A client of an earlier revision ignores the member; no client minimum moves |
 | 52 | A published split is kept (§3.2, §3.2.2, choice §17.89, [ginsys/bronzeward#1687](https://github.com/ginsys/bronzeward/issues/1687)): it counts for later publications before it is applied. No route changes; the clients say so only of a server at this revision. A client of an earlier revision is unaffected, and no client minimum moves |
+| 53 | Where the server's release after a restore stands (§9.2, execution and recovery §7.7, [ginsys/bronzeward#1716](https://github.com/ginsys/bronzeward/issues/1716)): `GET /recovery` gains `automatic` on the answer and on each scope in recovery mode, and `exit.automatic`. A client of an earlier revision ignores the members, and a client of this one says nothing of them where they are absent; no client minimum moves |
 
 ### 9.2 Resources and routes
 
@@ -4449,7 +4450,14 @@ the act together:
   effect, the entry that minted the epoch (null for the installation's) with
   its restored backups, the exit that ended its recovery mode (null before
   one), and every machine's scope state. Each scope's recovery timeline is the
-  scope state entries on its machine's timeline.
+  scope state entries on its machine's timeline. From API revision 53, the
+  exit carries `automatic: true` where the server made it; and in recovery mode
+  the answer and each scope not yet `released` carry `automatic`:
+  `status` (`waiting`, the server goes on by itself; `by-hand`, only a person
+  goes on; `unknown`, the records do not say), `reason`, which for `by-hand`
+  names what the person checks, and `until` where the server waits for a time.
+  The read is worked out from the records of §7.7, takes no lock, writes
+  nothing, reads no node and no provider, and decides nothing.
 - After an entry the server records, without a request, the accounting, mark and
   release of each scope that passes every check, and the exit once every scope
   is released (execution and recovery §7.7), under the entry's person and act,
