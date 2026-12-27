@@ -1,0 +1,161 @@
+package api
+
+// The cases of ginsys/bronzeward#1726 questions 1 and 4. Each expected result is written by hand
+// from the rules, before and apart from any mechanism:
+//
+//   places: all machines < control planes (cp) or workers < own groups (g:...) < one machine (m);
+//   a single value: the narrowest place wins; at one place an own fragment wins over a library one;
+//     two equally narrow places or fragments that differ are refused;
+//   a list: two places with different content are refused, the same content counts once, at one
+//     place an own list beats a library list; a list merged by a key is one list;
+//   "$patch: delete" is the value "absent" at its place.
+//
+// want holds only the settings the case is about, as "document|pointer" (the document is Kind or
+// Kind/name) to a JSON value, "-" for absent. Every other setting must be the generated base's.
+
+type placedText struct {
+	at   string // all, cp, g:<name>, m
+	own  bool
+	yaml string
+}
+
+type placesCase struct {
+	name, rule string
+	texts      []placedText
+	want       map[string]string
+	refused    bool
+	control    bool // nothing a break does can change it
+}
+
+func lib(at, y string) placedText { return placedText{at: at, yaml: y} }
+func own(at, y string) placedText { return placedText{at: at, own: true, yaml: y} }
+
+func doc(kind, body string) string { return "apiVersion: v1alpha1\nkind: " + kind + "\n" + body }
+func label(k, v string) string     { return doc("KubeNodeConfig", "labels:\n  "+k+": "+v+"\n") }
+func link(body string) string      { return doc("LinkConfig", "name: lan0\n"+body) }
+func times(list string) string     { return doc("TimeSyncConfig", "ntp:\n  servers: "+list+"\n") }
+func subnets(list string) string   { return doc("KubeNetworkConfig", "podSubnets: "+list+"\n") }
+func password(v string) string {
+	return doc("RegistryAuthConfig", "name: mirror.example.test\nusername: u\npassword: "+v+"\n")
+}
+func service(files string) string {
+	return doc("ExtensionServiceConfig", "name: probe\nconfigFiles:\n"+files)
+}
+func file(path, content string) string {
+	return "  - mountPath: " + path + "\n    content: " + content + "\n"
+}
+func iface(body string) string { return "machine:\n  network:\n    interfaces:\n" + body }
+func web(body string) string   { return doc("ContainerConfig", "name: web\n"+body) }
+func manifest(text string) string {
+	return doc("KubeInlineManifestConfig", "name: token\nmanifest: |\n  apiVersion: v1\n  kind: Secret\n  stringData:\n    token: "+text+"\n")
+}
+func external(url string) string {
+	return doc("KubeExternalManifestConfig", "name: extra\nurl: "+url+"\n")
+}
+
+const (
+	disk    = "KubeNodeConfig|/labels/disk"
+	tier    = "KubeNodeConfig|/labels/tier"
+	rack    = "KubeNodeConfig|/labels/rack"
+	mtu     = "LinkConfig/lan0|/mtu"
+	up      = "LinkConfig/lan0|/up"
+	servers = "TimeSyncConfig|/ntp/servers"
+	pods    = "KubeNetworkConfig|/podSubnets"
+	pass    = "RegistryAuthConfig/mirror.example.test|/password"
+	user    = "RegistryAuthConfig/mirror.example.test|/username"
+	files   = "ExtensionServiceConfig/probe|/configFiles"
+	ifaces  = "|/machine/network/interfaces"
+)
+
+var placesCases = []placesCase{
+	{name: "single value, two places", rule: "narrowest wins",
+		texts: []placedText{lib("g:storage", label("disk", `"500"`)), lib("all", label("disk", `"450"`))},
+		want:  map[string]string{disk: `"500"`}},
+	{name: "single value, three places", rule: "narrowest wins",
+		texts: []placedText{own("m", label("tier", "m")), lib("cp", label("tier", "cp")), lib("all", label("tier", "all"))},
+		want:  map[string]string{tier: `"m"`}},
+	{name: "own against library at one place", rule: "own wins",
+		texts: []placedText{own("m", label("disk", `"512"`)), lib("m", label("disk", `"1024"`))},
+		want:  map[string]string{disk: `"512"`}},
+	{name: "own taken out", rule: "the library value stands", control: true,
+		texts: []placedText{lib("m", label("disk", `"1024"`))},
+		want:  map[string]string{disk: `"1024"`}},
+	{name: "two groups differ", rule: "equally narrow and different: refused",
+		texts: []placedText{lib("g:storage", label("disk", `"450"`)), lib("g:rack", label("disk", `"200"`))}, refused: true},
+	{name: "two groups differ, machine value", rule: "the narrower value wins",
+		texts: []placedText{own("m", label("disk", `"300"`)), lib("g:storage", label("disk", `"450"`)), lib("g:rack", label("disk", `"200"`))},
+		want:  map[string]string{disk: `"300"`}},
+	{name: "two library fragments at one place differ", rule: "refused",
+		texts: []placedText{lib("all", label("disk", `"450"`)), lib("all", label("disk", `"200"`))}, refused: true},
+
+	{name: "0 over a number", rule: "0 is a value; the encoder leaves a 0 out",
+		texts: []placedText{own("m", link("mtu: 0\n")), lib("all", link("mtu: 9000\n"))},
+		want:  map[string]string{mtu: "-"}},
+	{name: "empty text over a map value", rule: "empty is a value",
+		texts: []placedText{own("m", label("rack", `""`)), lib("all", label("rack", "r1"))},
+		want:  map[string]string{rack: `""`}},
+	{name: "empty text over a text field", rule: "empty is a value; the encoder leaves it out",
+		texts: []placedText{own("m", doc("EventSinkConfig", "endpoint: \"\"\n")), lib("all", doc("EventSinkConfig", "endpoint: 192.0.2.9:4000\n"))},
+		want:  map[string]string{"EventSinkConfig|/endpoint": "-"}},
+	{name: "false over true", rule: "false is a value",
+		texts: []placedText{own("m", link("up: false\n")), lib("all", link("up: true\n"))},
+		want:  map[string]string{up: "false"}},
+	{name: "null over a value", rule: "Bronzeward takes no null (compilation.md): refused",
+		texts: []placedText{own("m", label("rack", "null")), lib("all", label("rack", "r1"))}, refused: true},
+	{name: "yes/no setting left out by the narrower text", rule: "nothing narrower says it: the wider true stays",
+		texts: []placedText{own("m", web("image: reg.example.test/web:2\n")), lib("all", web("image: reg.example.test/web:1\nsecurity:\n  machinedAccess: true\n"))},
+		want:  map[string]string{"ContainerConfig/web|/image": `"reg.example.test/web:2"`, "ContainerConfig/web|/security/machinedAccess": "true"}},
+	{name: "address with fewer parts over one with more", rule: "the narrower address, whole",
+		texts: []placedText{own("m", external("https://example.test")), lib("all", external("https://example.test/a.yaml?v=1"))},
+		want:  map[string]string{"KubeExternalManifestConfig/extra|/url": `"https://example.test"`}},
+
+	{name: "list at one place", rule: "as written", control: true,
+		texts: []placedText{own("m", times("[a.example.test]"))},
+		want:  map[string]string{servers: `["a.example.test"]`}},
+	{name: "same list at two places", rule: "counts once",
+		texts: []placedText{own("m", times("[a.example.test]")), lib("all", times("[a.example.test]"))},
+		want:  map[string]string{servers: `["a.example.test"]`}},
+	{name: "own list against library list at one place", rule: "own only",
+		texts: []placedText{own("m", times("[a.example.test]")), lib("m", times("[b.example.test]"))},
+		want:  map[string]string{servers: `["a.example.test"]`}},
+	{name: "different appended lists at two places", rule: "refused",
+		texts: []placedText{lib("g:storage", times("[b.example.test]")), lib("all", times("[a.example.test]"))}, refused: true},
+	{name: "replaced list, different at two places", rule: "refused",
+		texts: []placedText{own("m", subnets("[10.2.0.0/16]")), lib("all", subnets("[10.1.0.0/16]"))}, refused: true},
+	{name: "replaced list, own against library", rule: "own only",
+		texts: []placedText{own("m", subnets("[10.2.0.0/16]")), lib("m", subnets("[10.1.0.0/16]"))},
+		want:  map[string]string{pods: `["10.2.0.0/16"]`}},
+	{name: "keyed list, different entries at two places", rule: "one list: refused",
+		texts: []placedText{lib("cp", service(file("/a", "x"))), lib("all", service(file("/b", "y")))}, refused: true},
+	{name: "keyed list, same at two places", rule: "counts once",
+		texts: []placedText{own("m", service(file("/a", "x"))), lib("all", service(file("/a", "x")))},
+		want:  map[string]string{files: `[{"content":"x","mountPath":"/a"}]`}},
+	{name: "keyed list, own against library", rule: "own only",
+		texts: []placedText{own("m", service(file("/a", "x"))), lib("m", service(file("/b", "y")))},
+		want:  map[string]string{files: `[{"content":"x","mountPath":"/a"}]`}},
+	{name: "network cards with VLANs, two places", rule: "one list: refused",
+		texts:   []placedText{lib("cp", iface("      - interface: eth0\n        vlans:\n          - vlanId: 10\n")), lib("all", iface("      - interface: eth0\n        mtu: 9000\n"))},
+		refused: true},
+
+	{name: "named document, different fields", rule: "both", control: true,
+		texts: []placedText{own("m", link("up: true\n")), lib("all", link("mtu: 9000\n"))},
+		want:  map[string]string{mtu: "9000", up: "true"}},
+	{name: "named document, same field", rule: "narrowest wins",
+		texts: []placedText{own("m", link("mtu: 1500\n")), lib("all", link("mtu: 9000\n"))},
+		want:  map[string]string{mtu: "1500"}},
+	{name: "delete over a value", rule: "the narrower absent wins",
+		texts: []placedText{own("m", label("rack", "{$patch: delete}")), lib("all", label("rack", "r1"))},
+		want:  map[string]string{rack: "-"}},
+	{name: "value over a delete", rule: "the narrower value wins",
+		texts: []placedText{own("m", label("rack", "r2")), lib("all", label("rack", "{$patch: delete}"))},
+		want:  map[string]string{rack: `"r2"`}},
+	{name: "secret reference at two places", rule: "the narrower reference",
+		texts: []placedText{own("m", password("!bwref second")), lib("all", password("!bwref first"))},
+		want:  map[string]string{pass: `"synthetic-second"`, user: `"u"`}},
+	{name: "same list holding a reference, two places", rule: "counts once",
+		texts: []placedText{own("m", times("[!bwref first]")), lib("all", times("[!bwref first]"))},
+		want:  map[string]string{servers: `["synthetic-first"]`}},
+	{name: "embedded document at two places", rule: "the narrower document, whole",
+		texts: []placedText{own("m", manifest("!bwref second")), lib("all", manifest("!bwref first"))},
+		want:  map[string]string{"KubeInlineManifestConfig/token|/manifest": `"apiVersion: v1\nkind: Secret\nstringData:\n  token: synthetic-second\n"`}},
+}

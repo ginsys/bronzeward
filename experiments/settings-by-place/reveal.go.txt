@@ -1,0 +1,5 @@
+package compile
+
+// Reveal gives the experiment the composed text, to compare settings. It exists only in the
+// throwaway copy run.sh makes; the inputs are synthetic.
+func (m Materialized) Reveal() []byte { return m.bytes() }
