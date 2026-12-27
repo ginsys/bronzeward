@@ -18,6 +18,12 @@ var escape = strings.NewReplacer("~", "~0", "/", "~1") // RFC 6901: "a/b" is one
 
 const refTag = "!bwref"
 
+// head is a document of a text: what names it, as pairs of key and value.
+type head struct {
+	document string
+	names    []*yaml.Node
+}
+
 // reader reads one text as settings.
 type reader struct {
 	text     int
@@ -26,17 +32,18 @@ type reader struct {
 	embedded map[string]bool // the paths of the identified embedded documents
 	brk      breaks
 	sides    []Side
+	twice    []Refusal // documents that stand in the text more than once
+	heads    []head
 }
 
-// read is what text i says, each setting once, and its documents that stand there twice. A setting is a
-// scalar, a whole list, an empty block, or a "$patch: delete"; a document with nothing in it is an
-// empty block too. A null says nothing, so a block that holds only nulls is empty.
-func read(i int, t Text, brk breaks) ([]Side, []Refusal, error) {
+// read is what text i says, each setting once. A setting is a scalar, a whole list, an empty block, or a
+// "$patch: delete"; a document with nothing in it is an empty block too. A null says nothing, so a block
+// that holds only nulls is empty.
+func read(i int, t Text, brk breaks) (*reader, error) {
 	r := &reader{text: i, decl: t.Body.Declarations(), keys: t.Keys, embedded: map[string]bool{}, brk: brk}
 	for _, e := range r.decl.Embedded {
 		r.embedded[e.Path] = true
 	}
-	var twice []Refusal
 	seen := map[string][]Side{}
 	d := yaml.NewDecoder(bytes.NewReader(t.Body.Documents()))
 	for n := 0; ; n++ {
@@ -45,20 +52,20 @@ func read(i int, t Text, brk breaks) ([]Side, []Refusal, error) {
 		if errors.Is(err, io.EOF) {
 			for id, all := range seen {
 				if len(all) > 1 {
-					twice = append(twice, Refusal{Rule: RuleDocumentTwice, Key: Key{Document: id}, Sides: all})
+					r.twice = append(r.twice, Refusal{Rule: RuleDocumentTwice, Key: Key{Document: id}, Sides: all})
 				}
 			}
-			return r.sides, twice, nil
+			return r, nil
 		}
 		if err != nil {
-			return nil, nil, fmt.Errorf("places: text %d does not parse", i)
+			return nil, fmt.Errorf("places: text %d does not parse", i)
 		}
 		if len(doc.Content) == 0 || doc.Content[0].ShortTag() == "!!null" {
 			continue // an empty document says nothing, and nor does a null
 		}
 		top := doc.Content[0]
 		if err := sound(top); err != nil {
-			return nil, nil, fmt.Errorf("places: text %d: %w", i, err)
+			return nil, fmt.Errorf("places: text %d: %w", i, err)
 		}
 		id := escape.Replace(field(top, "kind"))
 		if name := field(top, "name"); id != "" && name != "" {
@@ -66,7 +73,7 @@ func read(i int, t Text, brk breaks) ([]Side, []Refusal, error) {
 		}
 		seen[id] = append(seen[id], Side{Text: i, Key: Key{Document: id}, Node: top})
 		if err := r.document(top, ingest.Path{Doc: n}, id); err != nil {
-			return nil, nil, fmt.Errorf("places: text %d: %w", i, err)
+			return nil, fmt.Errorf("places: text %d: %w", i, err)
 		}
 	}
 }
@@ -107,11 +114,15 @@ func sound(top *yaml.Node) error {
 
 func (r *reader) document(top *yaml.Node, at ingest.Path, id string) error {
 	body := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+	h := head{document: id}
 	for i := 0; i+1 < len(top.Content); i += 2 {
-		if k := deref(top.Content[i]); !names(id, k.Value) {
+		if k := deref(top.Content[i]); names(id, k.Value) {
+			h.names = append(h.names, k, deref(top.Content[i+1]))
+		} else {
 			body.Content = append(body.Content, k, top.Content[i+1])
 		}
 	}
+	r.heads = append(r.heads, h)
 	return r.setting(body, at, id)
 }
 
@@ -146,7 +157,7 @@ func (r *reader) setting(n *yaml.Node, at ingest.Path, id string) error {
 	for _, t := range at.Pointer {
 		pointer.WriteString("/" + escape.Replace(t))
 	}
-	r.sides = append(r.sides, Side{Text: r.text, Key: Key{Document: id, Pointer: pointer.String()}, Node: n, value: value, absent: deletes})
+	r.sides = append(r.sides, Side{Text: r.text, Key: Key{Document: id, Pointer: pointer.String()}, Node: n, at: at, value: value, absent: deletes})
 	return nil
 }
 

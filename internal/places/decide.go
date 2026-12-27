@@ -71,8 +71,9 @@ type Side struct {
 	Key  Key
 	Node *yaml.Node
 
-	value  string // equal for equal content
-	absent bool   // a "$patch: delete"
+	at     ingest.Path // where the node stands in its text
+	value  string      // equal for equal content
+	absent bool        // a "$patch: delete"
 }
 
 // Setting is one decided setting. Same holds the texts that say what the winner says, Beats the others.
@@ -110,6 +111,9 @@ type Refusal struct {
 type Result struct {
 	Settings []Setting
 	Refusals []Refusal
+
+	texts []Text
+	heads []head // the documents of the texts that stand, in the order of the texts
 }
 
 // breaks switches off single rules, for the tests' controls. Production passes the zero value.
@@ -122,18 +126,18 @@ func Decide(m Machine, groups []Group, texts []Text) (Result, error) {
 }
 
 func decide(m Machine, groups []Group, texts []Text, brk breaks) (Result, error) {
-	var res Result
+	res := Result{texts: texts}
 	held := map[Key][]Side{}
 	for i, t := range texts {
 		if !stands(t.At, m, groups) {
 			continue
 		}
-		sides, twice, err := read(i, t, brk)
+		r, err := read(i, t, brk)
 		if err != nil {
 			return Result{}, err
 		}
 		if !brk.refusalsOff {
-			for _, r := range twice {
+			for _, r := range r.twice {
 				if i := slices.IndexFunc(res.Refusals, func(o Refusal) bool { return o.Key == r.Key }); i >= 0 {
 					res.Refusals[i].Sides = append(res.Refusals[i].Sides, r.Sides...)
 				} else {
@@ -141,7 +145,8 @@ func decide(m Machine, groups []Group, texts []Text, brk breaks) (Result, error)
 				}
 			}
 		}
-		for _, s := range sides {
+		res.heads = append(res.heads, r.heads...)
+		for _, s := range r.sides {
 			held[s.Key] = append(held[s.Key], s)
 		}
 	}

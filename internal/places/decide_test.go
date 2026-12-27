@@ -53,7 +53,8 @@ func (c rulesCase) machine() (Machine, []Group) {
 	return m, groups
 }
 
-func (c rulesCase) decide(t *testing.T, brk breaks, number func(int) int) map[string]string {
+// placed is the texts of the case, each at its place.
+func (c rulesCase) placed(t *testing.T) []Text {
 	t.Helper()
 	var texts []Text
 	for _, x := range c.texts {
@@ -71,8 +72,13 @@ func (c rulesCase) decide(t *testing.T, brk breaks, number func(int) int) map[st
 		s, keys := body(t, x.yaml)
 		texts = append(texts, Text{At: p, Own: x.own, Body: s, Keys: keys})
 	}
+	return texts
+}
+
+func (c rulesCase) decide(t *testing.T, brk breaks, number func(int) int) map[string]string {
+	t.Helper()
 	m, groups := c.machine()
-	res, err := decide(m, groups, texts, brk)
+	res, err := decide(m, groups, c.placed(t), brk)
 	if err != nil {
 		t.Fatal(err)
 	}

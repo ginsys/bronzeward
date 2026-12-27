@@ -2501,6 +2501,15 @@ line of its own. Where something stays, each setting
 inside has its own line, and the block has one only for what the delete beat at
 the block itself: an empty block, a value or a list.
 
+**The finished text.** The winning settings are written as one text, with one
+document for each kind and name. It is composed with nothing over or under it, so
+no merge rule of Talos can change a winner; the base is one of the texts. A
+result that holds a refusal is not written out. What a delete empties stays: a
+block whose last setting is deleted is an empty block, and a document likewise,
+as in today's composition. The order of the texts decides one thing here, the
+order of the documents. A reference keeps its name, or gets a number behind it
+where that name stands for another secret already.
+
 **What is not read.** These are errors for the whole machine, as the rules do not
 say what they mean: a merge key (`<<`), a `$patch` inside a list or one that is no
 delete, a document that is no block or is named by a reference, and a reference
@@ -2517,7 +2526,9 @@ decides: a block deleted in own text and set in library text at one place, and a
 setting inside a block that a wider place deletes. The tests hold every case of
 the measurement, with results written by hand, and switch rules off on purpose.
 Deciding one machine from ten texts, two of them a whole control plane's
-configuration, took 1.66 to 2.37 ms in twenty runs on a shared computer. Not shown:
+configuration, took 1.66 to 2.37 ms in twenty runs on a shared computer. Every case
+that is decided was written out with a generated configuration as its base text,
+and composed alone, on v1.14 and v1.15, and every setting compared. Not shown:
 that a stored cluster keeps its configuration under these rules.
 
 ## 7. Validation stages
