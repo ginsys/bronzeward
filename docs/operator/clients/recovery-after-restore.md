@@ -57,6 +57,12 @@ and any unresolved operation. Each scope state has one next step:
 
 ### 1. Enter recovery
 
+Before the first server start on a restored database, put everybody removed since the backup in
+`auth.deniedSubjects`. The restore forgot those revocations and brought back the grants, tokens and
+rules of the backup, so this list is what keeps a removed person or service out. Where your own
+admin role was granted after the backup, run [`grant-admin`](../README.md#identities-and-roles) on
+the server before you enter.
+
 Run this on the server that was started for recovery, once the restores are done. Name each
 restored backup (`database`, `provider` or `credential-store`, one to three times) and the time the
 restore stopped writes.
@@ -75,11 +81,8 @@ asks:
 Enter recovery in <context>? [y/N]
 ```
 
-Before you answer, put everybody removed since the backup in `auth.deniedSubjects` and restart the
-recovery instance: the restore forgot those revocations, and released machines are usable minutes
-later. The role grants, automation tokens and standing rules are those of the backup, so this list
-is what keeps a removed person or service out. Where your own admin role was granted after the
-backup, first run [`grant-admin`](../README.md#identities-and-roles) on the server.
+Before you answer, check the list. Where somebody is missing, add them and restart the recovery
+instance: released machines are usable minutes after the entry.
 
 Only `y` or `yes` sends the entry. There is no `--yes`, and `--no-input` sends nothing. The flags
 are in the [reference](cli-reference.md#recovery-enter). A server that was not started for recovery
@@ -219,9 +222,9 @@ approval](plan-and-approval.md)).
    is the judgment that is recorded; one press records it.
 4. On a `blocked`, `unresolved` or `ready` row, **Mark** records what the evidence supports. The
    answer stays in the row: the state, each missing item with its meaning, and the next step: "Next:
-   release the scope.", "A restored operation still holds the scope. It is classified after the
-   normal restart; then mark the scope again." or "Next: fix what is missing, then mark the scope
-   again."
+   release the scope.", "A restored operation still holds the scope. With no attempt, press Open in
+   Recovery on its page, then Resolve as cancelled; with one, it is classified after the normal
+   restart. Then mark the scope again." or "Next: fix what is missing, then mark the scope again."
 5. On a `ready` row, **Release** releases that scope only. No control acts on more than one machine.
 6. For an unresolved operation, the operation's page links to **Open in Recovery**. That page has a
    reason field and one press for each of **Take over** ("Move the operation to this server

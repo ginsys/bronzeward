@@ -241,6 +241,9 @@ revocation again, this list is the only thing that keeps them out. A service ide
 the backup is gone too, row and all; its entry's `name` keeps `bronzeward token issue` from
 creating it again under that name.
 
+Recording the entry (step 3) needs `admin`. Where your own admin role was granted after the
+database backup, run [`grant-admin`](README.md#identities-and-roles) on the server now.
+
 ### 2. Start one instance in recovery mode
 
 ```sh
@@ -292,11 +295,9 @@ Restart every such process. The entry also:
   submit them again once the scope allows;
 - moves every machine's scope to `pre-restore-unaccounted`.
 
-It keeps the role grants, automation tokens and standing rules of the backup, as they were
-([persistence and API §10.6](../spec/persistence-api.md#106-stored-grants)). What was granted,
-issued or written after the backup is gone: do it again. Where your own admin role was granted
-after the backup, first run [`grant-admin`](README.md#identities-and-roles) on the server. A rule
-approves nothing until recovery mode ends.
+It keeps the role grants, automation tokens and standing rules that the database holds
+([persistence and API §10.6](../spec/persistence-api.md#106-stored-grants)). A rule approves
+nothing until recovery mode ends.
 
 The server then works through the machines itself and releases each one that passes every check
 (step 5). It rests on the entry, not on your grants; revoking the person who entered, or listing
@@ -308,12 +309,22 @@ Then, through the recovery instance:
   identity revoke`, which states that a revocation is permanent, adds no `auth.deniedSubjects`
   entry and reissues no token, and sends only after you answer `y`). Keep every subject
   in `auth.deniedSubjects`, including the ones you just added: the list survives a later restore,
-  which could erase the revocation again.
-- End again what was ended since the backup: a grant (`bronzewardctl grant revoke`), a standing
-  rule (`bronzewardctl rule revoke`) and an automation token (`bronzeward token revoke`). A token
-  rotated since the backup works again in its older form: rotate it once more. A token issued or
-  rotated after the backup gets `401`: replace it with `bronzeward token rotate`, or with
-  `token issue` where the identity itself is newer than the backup.
+  which could erase the revocation again. A service identity created after the backup has no record
+  to revoke (`404`): keeping it in the list is enough.
+
+Where you restored the database, also check what came back. Where you restored only OpenBao or the
+credential store, grants, tokens and rules are still current: skip this.
+
+- Revoke again each grant (`bronzewardctl grant revoke`), standing rule (`bronzewardctl rule
+  revoke`) and automation token (`bronzeward token revoke`) ended since the backup, and grant again
+  what was granted since. A token revoked since the backup stays revoked: do not rotate it.
+- Rotate once more each token that was rotated since the backup, because its older form works
+  again, and replace each one issued or rotated after the backup, which gets `401`: `bronzeward
+  token rotate`, or `token issue` for an identity newer than the backup. Name `-roles` and
+  `-permissions` (`-permissions none` for none): without them `rotate` copies those of the newest
+  token in the restored database, which can be more than the service held last.
+- Write again each rule written since the backup that you still want, after the restart of step 4:
+  the recovery instance refuses to write a rule.
 
 ### 4. Restart normally, still in recovery mode
 
