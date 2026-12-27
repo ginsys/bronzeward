@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -72,6 +73,58 @@ func TestRecoveryViewShowsTheServersPart(t *testing.T) {
 		}
 		if n := count(t, ae.db, `SELECT count(*) FROM scope_accounting`); n != 0 {
 			t.Fatalf("%d accountings before the settle floor", n)
+		}
+	})
+
+	// The pass checks a scope with no Applied, or with drift, once before it leaves it to a person.
+	t.Run("checked once before it is left", func(t *testing.T) {
+		t.Parallel()
+		ae := newAutoEnv(t)
+		openDriftOn(t, ae.db, ae.m2)
+		mustExec(t, ae.db, `UPDATE machine_state SET applied_release = NULL, applied_digest = NULL, applied_source = NULL,
+			baseline_revision = NULL WHERE machine = $1`, ae.machine)
+		r := ae.restored(t, "once", nil)
+		both := []string{ae.machine, ae.m2}
+		for range 2 {
+			time.Sleep(autoFloor)
+			for _, m := range both {
+				if _, err := r.observe(t.Context(), m, observeFor{purpose: "recovery"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		for _, m := range both {
+			if ok, err := r.autoAccount(t.Context(), m); err != nil || !ok {
+				t.Fatalf("accounting: %v, %v", ok, err)
+			}
+			ae.shows(t, r, m, "waiting", "next pass")
+			if err := r.autoRelease(t.Context(), m); err != nil {
+				t.Fatal(err)
+			}
+		}
+		ae.shows(t, r, ae.machine, "by-hand", "no configuration is recorded")
+		ae.shows(t, r, ae.m2, "by-hand", "differed")
+	})
+
+	t.Run("asked of a server a later entry replaced", func(t *testing.T) {
+		t.Parallel()
+		ae := newAutoEnv(t)
+		first := ae.restored(t, "first", nil)
+		ae.restored(t, "second", nil)
+		ae.shows(t, first, ae.m2, "unknown", "does not run this recovery")
+		ae.shows(t, first, "", "unknown", "does not run this recovery")
+	})
+
+	// The list of scopes and their evidence come from one state.
+	t.Run("read from one snapshot", func(t *testing.T) {
+		t.Parallel()
+		ae := newAutoEnv(t)
+		r := ae.restored(t, "snapshot", nil)
+		var snapshots atomic.Int32
+		r.o.inSnapshot = func(int) error { snapshots.Add(1); return nil }
+		ae.recovery(t, r)
+		if n := snapshots.Load(); n != 1 {
+			t.Fatalf("%d snapshot reads; want the read in one", n)
 		}
 	})
 
