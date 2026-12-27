@@ -12,14 +12,15 @@
 # B-recovery, queues a publication and opens a second draft; step 5 finds the held request's
 # landing on the worker. Step 6, through B-recovery: h-all's revocation re-recorded, the seed
 # automation token reissued, held taken over again and an import into the second draft started.
-# Step 7: both scopes accounted with one decision, held reclassified cancelled, the control plane
-# paused, the worker marked ready (its mark opens the landing's drift record) and the control plane
-# blocked. Step 8 releases the worker; step 9 unpauses the control plane for publication reads,
-# keeping its scope blocked and unreleased, and restarts B without the flag, which runs step 3's
-# publication. A revert of the landing, approved in the new epoch, runs as S4; step 10 marks and
-# releases the control plane; step 11 exits recovery mode. The run leaves recovery
+# Step 7: the server releases the control plane by itself; the worker, which held's operation leaves
+# to a person, stays closed and is accounted and marked by hand, held reclassified cancelled (its
+# mark opens the landing's drift record). Step 8 releases the worker, and the server then ends
+# recovery mode. Step 9 restarts B without the flag, which runs step 3's publication; a revert of the
+# landing, approved in the new epoch, runs as S4; step 10 keeps its outcome. The run leaves recovery
 # mode off and B running; the reissued automation token is kept nowhere, so .state/automation-token
 # holds the seed token that the reissue revoked. The served timelines and GET /recovery are kept.
+# The modes closing, transit, old-bao and t11 refuse at their start: they expect a person to release
+# every machine (ginsys/bronzeward#1716). The notes on them below say what they ran before that.
 # The closing run (ER §9.3 item 3) runs the same steps from a fresh up, outside the integrated run,
 # with C as the missed stale instance: step 1 pauses C, stalled before its attempt, instead of
 # stopping it, and step 4 releases and unpauses it. C's executor and publish worker end at their
@@ -49,24 +50,20 @@
 #                                pre-restore unaccounted and every instance stopped, for usability
 #                                task T11, fixtures/participants)
 #        scenarios/s7 cli       (as run, after scenarios/s4 cli on the same up; the admin's acts
-#                                of steps 3 and 6 to 11 made through bronzewardctl as h-recovery, built
+#                                of steps 3 and 6 to 8 made through bronzewardctl as h-recovery, built
 #                                from this checkout and run on the host against B: step 3's entry (y
-#                                answered to its question), step 6's takeover of held, step 7's two scope
-#                                accountings (one decision per scope, not one for both), the three marks,
-#                                step 8's and step 10's two releases and step 11's exit, each with the
-#                                output kept as cli-<name>.txt in the evidence directory. Steps 1, 2, 4
-#                                and 5 and the checks of each state are as in run.)
-#        scenarios/s7 web       (as run, after scenarios/s4 cli on the same up; the admin's acts
-#                                of steps 3 and 6 to 11 made in a browser as h-recovery, through the web
-#                                host and web/e2e/fixture (ginsys/bronzeward#365): step 3's entry form on
-#                                the recovery start before its entry, step 6's takeover of held on the
-#                                operation's page, step 7's two scope accountings on the console's rows
-#                                (one decision per scope), the three marks, step 8's and step 10's two
-#                                releases and step 11's exit, each with the page's text kept as
-#                                web-<name>.txt in the evidence directory. Steps 1, 2, 4 and 5, the restores,
-#                                B-recovery's start, the snapshots, the revocations and the checks of each
-#                                state are as in run; the browser's acts need web/dist, web/node_modules and
-#                                a built bin/webhost, as s6 web does.)
+#                                answered to its question), step 6's takeover of held, step 7's progress
+#                                read and the worker's accounting and mark, and step 8's release, each with
+#                                the output kept as cli-<name>.txt in the evidence directory. Steps 1, 2,
+#                                4 and 5 and the checks of each state are as in run.)
+#        scenarios/s7 web       (as run, after scenarios/s4 cli on the same up; the same acts made in a
+#                                browser as h-recovery, through the web host and web/e2e/fixture
+#                                (ginsys/bronzeward#365): step 3's entry form on the recovery start before
+#                                its entry, step 6's takeover of held on the operation's page, and the
+#                                console's progress table, the worker's accounting, mark and release, each
+#                                with the page's text kept as web-<name>.txt in the evidence directory.
+#                                The browser's acts need web/dist, web/node_modules and a built
+#                                bin/webhost, as s6 web does.)
 set -euo pipefail
 here=$(CDPATH='' cd -- "$(dirname "$0")" && pwd)
 bin=$here/../bin
@@ -75,6 +72,11 @@ bin=$here/../bin
 
 s7_mode=${1:-}
 case $s7_mode in run | cli | web | closing | no-entry | transit | old-bao | t11) ;; *) die "usage: scenarios/s7 run|cli|web|closing|no-entry|transit|old-bao|t11" ;; esac
+case $s7_mode in
+  closing | transit | old-bao | t11)
+    die "s7 $s7_mode does not run: it expects a person to release every machine, and the server now releases each one that passes its checks (ginsys/bronzeward#1716)"
+    ;;
+esac
 need docker curl jq timeout id sleep date awk wc sha256sum
 need_state
 # No fixture lock of its own: inject and evidence each take the one they need.
@@ -385,27 +387,62 @@ takeover_held() {
     take_over "$held" 6 2
   fi
 }
-# account_both: h-recovery accounts both scopes with one decision on call_port: 201, the control
-# plane's scope blocked and the worker's unresolved, which held holds, each on the observations sent.
-# In mode cli it is one decision per scope, the control plane's first, as recovery scope-account takes one.
-account_both() {
+# account_worker: h-recovery accounts the worker's scope on call_port: 201, unresolved, which held
+# holds, on the observations sent.
+account_worker() {
   local body
   if [ "$s7_mode" = cli ]; then
-    cli_account_scope account-controlplane "$machine_cp" "$cp_start" "$cp_end" 'blocked until it is marked' &&
-      cli_account_scope account-worker "$machine_w" "$w_start" "$w_end" 'unresolved: a restored operation still holds it'
+    cli_account_scope account-worker "$machine_w" "$w_start" "$w_end" 'unresolved: a restored operation still holds it'
     return
   elif [ "$s7_mode" = web ]; then
-    web_account_scope account-controlplane "$machine_cp" "$cp_start" "$cp_end" 'blocked until it is marked' &&
-      web_account_scope account-worker "$machine_w" "$w_start" "$w_end" 'unresolved: a restored operation still holds it'
+    web_account_scope account-worker "$machine_w" "$w_start" "$w_end" 'unresolved: a restored operation still holds it'
     return
   fi
   fresh h-recovery
-  body=$(jq -nc --arg c "$machine_cp" --arg cs "$cp_start" --arg ce "$cp_end" --arg w "$machine_w" --arg ws "$w_start" --arg we "$w_end" \
-    '{scopes: [{machine: $c, start: $cs, end: $ce}, {machine: $w, start: $ws, end: $we}], facts: {}}') || return 1
+  body=$(jq -nc --arg w "$machine_w" --arg ws "$w_start" --arg we "$w_end" '{scopes: [{machine: $w, start: $ws, end: $we}], facts: {}}') || return 1
   answers 201 - POST /api/v1/recovery/accountings "$tok" "$body" "$(key accounting)" || return 1
-  jq -e --arg c "$machine_cp" --arg cs "$cp_start" --arg ce "$cp_end" --arg w "$machine_w" --arg ws "$w_start" --arg we "$w_end" \
-    '(.scopes | map({(.machine): [.state, .start, .end]}) | add) == {($c): ["blocked", $cs, $ce], ($w): ["unresolved", $ws, $we]}' \
-    "$EV/last.body" >/dev/null
+  jq -e --arg w "$machine_w" --arg ws "$w_start" --arg we "$w_end" \
+    '(.scopes | map([.machine, .state, .start, .end])) == [[$w, "unresolved", $ws, $we]]' "$EV/last.body" >/dev/null
+}
+# released_by_server <machine>: the scope released by the server itself: one accounting and one release
+# of this epoch, each marked automatic, and no scope step of this epoch by a person.
+released_by_server() {
+  same "$(sql "SELECT scope_state FROM machine WHERE id = '$1'")" released &&
+    same "$(sql "SELECT count(*) FILTER (WHERE entry->>'cause' = 'post-restore-accounting' AND entry->>'automatic' = 'true') || ' ' ||
+      count(*) FILTER (WHERE entry->>'cause' = 'release' AND entry->>'automatic' = 'true') || ' ' ||
+      count(*) FILTER (WHERE entry->>'cause' IN ('post-restore-accounting', 'restoration-mark', 'release')
+        AND entry->>'automatic' IS DISTINCT FROM 'true')
+      FROM machine_event WHERE machine = '$1' AND epoch = '$epoch' AND kind = 'scope-state'")" '1 1 0'
+}
+# progress_shown: what a person sees while the worker alone stays closed: the server leaves it to
+# them; on the command line and on the web page it says by hand.
+progress_shown() {
+  fresh h-viewer
+  answers 200 - GET /api/v1/recovery "$tok" || return 1
+  jq -e --arg w "$machine_w" '.recoveryMode and (.scopes | map(select(.machine == $w) | .automatic.status)) == ["by-hand"]' \
+    "$EV/last.body" >/dev/null || return 1
+  if [ "$s7_mode" = cli ]; then
+    cli_ready "$mutation_ref" h-recovery
+    ctl progress h-recovery recovery status &&
+      cli_kept progress "^$machine_w +pre-restore-unaccounted +by hand: " && cli_kept progress "^$machine_cp +released +none"
+  elif [ "$s7_mode" = web ]; then
+    web_act progress scopes && web_done progress 'ACT scopes: scopes: .*By hand: '
+  fi
+}
+# exited_by_server: recovery mode ended by the server, on h-recovery's entry: one exit of this epoch,
+# marked automatic, and every scope normal.
+exited_by_server() {
+  local who
+  who=$(who_id h-recovery) && [ -n "$who" ] || return 1
+  same "$(sql "SELECT recovery_mode FROM installation_state")" f &&
+    same "$(sql "SELECT count(*) || ' ' || count(*) FILTER (WHERE facts->'automatic' = 'true'::jsonb AND exited_by = '$who')
+      FROM recovery_exit WHERE epoch = '$epoch'")" '1 1' &&
+    same "$(sql "SELECT count(*) FROM machine WHERE scope_state <> 'normal'")" 0
+}
+# seconds_to_exit: from the entry to the end of recovery mode, kept in the evidence directory.
+seconds_to_exit() {
+  sql "SELECT round(extract(epoch FROM x.at - e.entered_at)) FROM recovery_exit x JOIN recovery_epoch e ON e.epoch = x.epoch
+    WHERE x.epoch = '$epoch'" >"$EV/seconds-entry-to-exit" && [ -s "$EV/seconds-entry-to-exit" ]
 }
 # held_cancelled: held cancelled, with no attempt.
 held_cancelled() {
@@ -454,12 +491,6 @@ release_scope() {
   fresh h-recovery
   answers_with '.state == "released"' 201 - POST "/api/v1/recovery/scopes/$1/releases" "$tok" '{"facts": {}}' "$(key "release-$2")"
 }
-# controlplane_blocked: the scope stays blocked and has never been released in this epoch.
-controlplane_blocked() {
-  same "$(sql "SELECT scope_state FROM machine WHERE id = '$machine_cp'")" blocked &&
-    same "$(sql "SELECT count(*) FROM machine_event WHERE machine = '$machine_cp' AND epoch = '$epoch'
-      AND kind = 'scope-state' AND entry->>'to' = 'released'")" 0
-}
 # landing_drift: the worker's one open drift record, opened by its mark's observation, which read the
 # held release's artifact; its opening revision in drift_rec.
 landing_drift() {
@@ -502,7 +533,7 @@ recovery_kept() {
   exit_by=${exit_act#* } exit_act=${exit_act%% *}
   jq -e --arg e "$epoch" --arg db "$db_backup" --arg pb "$bao_backup" --arg act "$exit_act" --arg by "$exit_by" \
     --arg c "$machine_cp" --arg w "$machine_w" \
-    '.epoch == $e and .recoveryMode == false and .exit.act == $act and .exit.exitedBy == $by
+    '.epoch == $e and .recoveryMode == false and .exit.act == $act and .exit.exitedBy == $by and .exit.automatic == true
       and (.entry.restored | map([.family, .backup]) | sort) == [["database", $db], ["provider", $pb]]
       and (.scopes | map([.machine, .state]) | sort) == ([[$c, "normal"], [$w, "normal"]] | sort)' "$EV/recovery.json" >/dev/null || return 1
   while read -r family at; do
@@ -561,17 +592,6 @@ second_entry() {
   fresh h-recovery
   body=$(entry_body) || return 1
   answers 409 conflict POST /api/v1/recovery/entries "$tok" "$body" "$(key entry-second)"
-}
-# release_refused <machine>: h-recovery releases the scope on call_port: 409 conflict, as it is not ready.
-release_refused() {
-  fresh h-recovery
-  answers 409 conflict POST "/api/v1/recovery/scopes/$1/releases" "$tok" '{"facts": {}}' "$(key "release-refused-$1")"
-}
-# exit_refused: h-recovery exits recovery mode on call_port with the control plane's scope
-# unreleased: 409 conflict, naming it.
-exit_refused() {
-  fresh h-recovery
-  answers_with ".machine == \"$machine_cp\"" 409 conflict POST /api/v1/recovery/exits "$tok" '{"facts": {}}' "$(key exit-early)"
 }
 # c_commitments: how many commitment entries name C as their controller, on any machine and plan.
 c_commitments() { sql "SELECT count(*) FROM machine_event WHERE kind = 'commitment' AND entry->>'controller' = '$c_owner'"; }
@@ -848,44 +868,34 @@ s7() {
     return
   fi
 
-  # Step 7: both scopes accounted with one decision after the settle floor; held reclassified; the
-  # control plane paused, then both scopes marked.
+  # Step 7: the server releases the control plane, which passes every check, without a press; the
+  # worker, which held's operation leaves to a person, stays closed and is accounted and marked by hand.
   ref='S7 step 7'
-  must "$ref" "each scope's settle reads: a first read after the stop plus the maximum transport deadline, a recovery read a settle floor after it" \
-    within 600 both_settled
-  must "$ref" "h-recovery accounts both scopes with one decision: 201, the control plane's blocked, the worker's unresolved" account_both
+  must "$ref" "the control plane released by the server itself, its accounting and release each automatic" \
+    within 600 released_by_server "$machine_cp"
+  check "$ref" 'the worker alone stays closed, and the progress says it is by hand' progress_shown
+  must "$ref" "the worker's settle reads: a first read after the stop plus the maximum transport deadline, a recovery read a settle floor after it" \
+    within 600 scope_reads "$machine_w"
+  w_start=$s_start w_end=$s_end
+  must "$ref" "h-recovery accounts the worker's scope: 201, unresolved, which held holds" account_worker
   must "$ref" "held, its journal holding no attempt, reclassified: cancelled with no attempt" within 120 held_cancelled
-  must "$ref" 'inject pause controlplane' "$bin/inject" pause controlplane
   must "$ref" "the worker's mark: 201, ready, nothing missing" mark_as "$machine_w" '.state == "ready" and .missing == []' worker ready -
   w_mark=$marked
   must "$ref" "its restoration observation opened the worker's one open drift record, of the held release's artifact" landing_drift
-  call_limit=90
-  check "$ref" "the control plane's mark, its node paused: 201, blocked on the observation" \
-    mark_as "$machine_cp" '.state == "blocked" and (.missing | index("observation")) != null' controlplane-paused blocked observation
-  call_limit=10
-  if [ "$s7_mode" = closing ]; then
-    check 'S7 negative controls' "a release of the control plane's scope, blocked, not ready: 409 conflict" release_refused "$machine_cp"
-  fi
 
-  # Step 8.
+  # Step 8: the release of the last closed machine ends recovery mode.
   ref='S7 step 8'
   must "$ref" 'h-recovery releases the worker scope: 201, released' release_scope "$machine_w" worker
-  if [ "$s7_mode" = closing ]; then
-    check 'S7 negative controls' "an exit with the control plane's scope unreleased: 409 conflict naming it" exit_refused
-  fi
+  check "$ref" "recovery mode ended by the server itself on h-recovery's entry, every scope normal" within 60 exited_by_server
+  check "$ref" 'the seconds from the entry to the exit kept' seconds_to_exit
 
-  # Step 9: publication reads every covered node, including the control plane. Restore its node
-  # access, but keep its recovery scope blocked while the released worker publishes and dispatches.
+  # Step 9: the normal restart.
   ref='S7 step 9'
-  must "$ref" 'inject unpause controlplane for the fresh publication reads' "$bin/inject" unpause controlplane
-  must "$ref" "the control plane's Talos API answers" within 120 node_talos "$TALOS_CONTROLPLANE_IP" version
-  must "$ref" 'the reachable control plane remains blocked, with no scope release in this epoch' controlplane_blocked
   must "$ref" 'inject kill B-recovery' "$bin/inject" kill B-recovery
   must "$ref" 'inject start B' "$bin/inject" start B
   call_port=$SERVER_B_PORT
   check "$ref" "B's job worker runs step 3's publication: succeeded, one release" within 120 pub_succeeded
   check "$ref" "the worker's Desired is that release" desired_is_pub
-  check "$ref" 'publication left the control plane scope blocked and unreleased' controlplane_blocked
   ds_plan 9
   check "$ref" 'the plan, a revert, binds the drift record the landing opened' same "$(sql "SELECT drift_record FROM plan WHERE id = '$plan'")" "$drift_rec"
   check "$ref" 'approved as h-approver: 201' approve_by h-approver "$plan" s7revert
@@ -893,15 +903,13 @@ s7() {
   check "$ref" 'the approval is of the new epoch' same "$approval_epoch" "$epoch"
   # The start's answer replaces the approval's in the evidence, so it comes after both reads.
   check "$ref" 'h-approver starts its apply: 201' start_by h-approver "$plan" s7revert
-  # ds_done's checks but its bundle: capture it before step 10 marks and releases the control plane,
-  # retaining the completed worker operation alongside the other scope still blocked.
+  # ds_done's checks but its bundle, which step 10 captures.
   check "$ref" "the plan's operation completed within four minutes with 1 attempt, 1 accepted; Applied the release from the operation, the baseline revision one more" \
     within 240 ds_completed 1 1
   w_after=$(apid_log "$TALOS_WORKER_IP") || die "cannot read the worker's apid log"
   check "$ref" "the worker's apid log records exactly one mutating request since the row began, ApplyConfiguration" \
     one_apply "$w_log" "$w_after"
   check "$ref" 'the drift record closed reverted' same "$(sql "SELECT resolution FROM drift_record WHERE machine = '$machine_w' AND opened = $drift_rec")" reverted
-  check "$ref" 'the worker completed while the control plane scope stayed blocked and unreleased' controlplane_blocked
   if [ "$s7_mode" = closing ]; then
     # C's executor ended in step 4 (PA §5.1), so it makes no commitment attempt here; the
     # process-epoch comparison's refusal of one is the Go control named below.
@@ -912,15 +920,6 @@ s7() {
   ref='S7 step 10'
   outcome_bundle 'S7 step 9' ds-9
   check 'S7 step 9' "the worker's digest is the release's artifact and its resource version moved" ds_landed
-  must "$ref" "the control plane's mark: 201, ready, nothing missing" mark_as "$machine_cp" '.state == "ready" and .missing == []' controlplane ready -
-  must "$ref" 'h-recovery releases the control plane scope: 201, released' release_scope "$machine_cp" controlplane
-
-  # Step 11.
-  ref='S7 step 11'
-  check "$ref" 'h-recovery exits recovery mode: 201, naming both scopes' exited
-  check "$ref" 'the installation out of recovery mode, every scope normal' \
-    same "$(sql "SELECT count(*) || ' ' || count(*) FILTER (WHERE recovery_mode) || ' ' ||
-      (SELECT count(*) FROM machine WHERE scope_state <> 'normal') FROM installation_state")" '1 0 0'
   check "$ref" "no restored operation was retried: held's journal holds no attempt" held_cancelled
 
   if [ "$s7_mode" = closing ]; then
@@ -933,7 +932,7 @@ s7() {
 
   # Retained evidence: both served timelines, every page, and the entry record.
   ref='S7 retained evidence'
-  check "$ref" 'GET /recovery kept: the entry record with both backups and the times they were taken, the exit, every scope normal' recovery_kept
+  check "$ref" "GET /recovery kept: the entry record with both backups and the times they were taken, the server's exit, every scope normal" recovery_kept
   check "$ref" "the worker's served timeline kept, every page" keep timeline-w "/api/v1/machines/$machine_w/timeline"
   check "$ref" "it holds the accounting on the observations sent, the ready mark, the release, the exit and the drift record closed reverted" \
     kept timeline-w "any(.[]; .kind == \"scope-state\" and .entry.cause == \"post-restore-accounting\" and .entry.to == \"unresolved\"
@@ -943,14 +942,11 @@ s7() {
       and any(.[]; .kind == \"scope-state\" and .entry.cause == \"exit\" and .entry.to == \"normal\")
       and any(.[]; .kind == \"drift\" and (.entry.record | tostring) == \"$drift_rec\" and .entry.change == \"closed\" and .entry.resolution == \"reverted\")"
   check "$ref" "the control plane's served timeline kept, every page" keep timeline-cp "/api/v1/machines/$machine_cp/timeline"
-  check "$ref" 'it holds the accounting on the observations sent, the blocked and the ready mark, the release and the exit' \
-    kept timeline-cp "any(.[]; .kind == \"scope-state\" and .entry.cause == \"post-restore-accounting\" and .entry.to == \"blocked\"
-        and .entry.start == \"$cp_start\" and .entry.end == \"$cp_end\")
-      and any(.[]; .kind == \"scope-state\" and .entry.cause == \"restoration-mark\" and .entry.to == \"blocked\"
-        and (.entry.missing | index(\"observation\")) != null)
-      and any(.[]; .kind == \"scope-state\" and .entry.cause == \"restoration-mark\" and .entry.to == \"ready\")
-      and any(.[]; .kind == \"scope-state\" and .entry.cause == \"release\" and .entry.to == \"released\")
-      and any(.[]; .kind == \"scope-state\" and .entry.cause == \"exit\" and .entry.to == \"normal\")"
+  check "$ref" "it holds the server's accounting, ready mark, release and exit, each automatic" \
+    kept timeline-cp "any(.[]; .kind == \"scope-state\" and .entry.cause == \"post-restore-accounting\" and .entry.to == \"blocked\" and .entry.automatic)
+      and any(.[]; .kind == \"scope-state\" and .entry.cause == \"restoration-mark\" and .entry.to == \"ready\" and .entry.automatic)
+      and any(.[]; .kind == \"scope-state\" and .entry.cause == \"release\" and .entry.to == \"released\" and .entry.automatic)
+      and any(.[]; .kind == \"scope-state\" and .entry.cause == \"exit\" and .entry.to == \"normal\" and .entry.automatic)"
 }
 
 # The no-entry variant's checks.

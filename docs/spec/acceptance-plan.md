@@ -802,24 +802,21 @@ queued, the pre-entry plan waiting, `503 epoch-superseded`, the second draft's E
    epoch as its owner epoch, issued under the epoch B adopted at entry (PA §5.1). `h-importer` starts
    an ingestion into the second draft through B, with the same ETag, which A's refused request left
    unchanged.
-7. Account every scope with one decision after the settle floor, using the maximum transport
-   deadline for the attempt the restore erased, each with its recovery observation; check
-   dependencies under the recovery identities. Then pause the control plane, take `restoration`
-   observations, reclassify the restored operation and mark the scopes.
-8. **Release** the worker scope.
-9. Unpause the control plane and establish that its Talos API answers, keeping its recovery scope
-   `blocked` and unreleased. Publication requires fresh observations of every covered node
-   (PA §6.1.1); restored node access does not mark or release the scope. **Restart** B without
-   the flag: the recovery start runs no executor and no publish worker, and entry has committed.
-   B's publish worker runs the `publish` job queued in step 3, whose worker change T3 admits only
+7. The server accounts, marks and **releases** the control-plane scope by itself, after the settle
+   floor (ER §7.7). The worker scope stays closed, since the restored operation holds it: check
+   dependencies under the recovery identities, account it by decision after the settle floor, using
+   the maximum transport deadline for the attempt the restore erased, with its recovery
+   observation; reclassify the restored operation and mark it.
+8. **Release** the worker scope. The server then **ends** recovery mode (ER §7.6).
+9. **Restart** B without the flag: the recovery start runs no executor and no publish worker. B's
+   publish worker runs the `publish` job queued in step 3, whose worker change T3 admits only
    because the worker scope is released (PA §12.2); it changes the worker's assignment and
    `Desired`. Through B, `h-publisher` and `h-approver` plan and approve, from that release, a
    worker change in the new epoch: a revert binding the drift record the held request's landing
    opened, as in S5 step 6. B commits it and applies it as S4; A, whose executor stopped in step 4,
-   takes no part in it. Check that the control-plane scope remains `blocked`, with no release
-   event in this epoch, before publication, after publication and after the completed revert.
-10. After a successful `restoration` observation, re-mark and release the control-plane scope.
-11. **Exit** recovery mode.
+   takes no part in it.
+10. Check that the worker runs the revert's artifact and that the restored operation was not
+    retried.
 
 **Clauses exercised.** ER [§7.1](execution-recovery.md#71-what-a-restore-does-to-the-fences),
 [§7.2](execution-recovery.md#72-entry), [§7.3](execution-recovery.md#73-procedure),
@@ -848,11 +845,9 @@ owner epoch and starts an ingestion in the new epoch (PA §16). The restored ope
 journal holds no attempt, ends `cancelled`; the held request's landing is recorded as drift at
 the scope's marking, not applied over, and reverted only by the step 9 plan. The revoked approver is refused before and after entry, and
 the reissued token's predecessor after step 6; before it the restored automation
-token is accepted (PA §10.6). The worker scope is `ready`, is released and
-dispatches under a new-epoch approval while the control-plane scope remains `blocked` from its
-failed restoration mark, although its node is reachable for publication reads. Only step 10's
-new mark and release clear that scope. Exit succeeds only once both scopes are released, and no
-restored operation was retried.
+token is accepted (PA §10.6). The control-plane scope is released by the server while the worker
+scope stays closed; recovery mode ends only once the worker scope is released too, by the server,
+and no restored operation was retried.
 
 **Negative controls.** A plan created and approved in the new epoch on the worker scope once it is
 `ready` but before its release: its commitment refused by comparison 6 until the release, and
