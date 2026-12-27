@@ -3340,7 +3340,7 @@ previous release with `wipe: false` shows `-wipe: <redacted:paired>` beside
 | Compilation | An ordinary fragment overrides or deletes an import-base reference (§6) | Publication refused, naming the fragment and path | Nothing |
 | Compilation | Contract newer than renderer or not the node's minor; Kubernetes outside the window | Publication refused | Nothing |
 | Compilation | A stored text has a merge key beside a key that is not a plain string (§6 step 5) | Publication refused, rule `merge-key`, naming the input and its documents | Nothing |
-| Compilation | The machinery panics while composing or checking (§6 step 5) | Publication refused, rule `rejected` (`fidelity` for a stored import base composed alone); the panic value is dropped | Nothing |
+| Compilation | The machinery panics while composing or checking (§6 step 5) | Publication refused, rule `rejected` (`fidelity` for a stored import base composed alone that holds a key the machinery cannot copy); the panic value is dropped | Nothing |
 | Compilation | Native composition or validation rejects | Publication refused; message redacted or withheld (§8.3) | Nothing |
 | Compilation | A hostname filled from a machine's name that another machine of the cluster holds explicitly, or a node name that another machine's applied release holds (§6.1 item 6) | Publication refused, rule `hostname`, naming both machines | Nothing |
 | Ingestion | The machine's name changed between the removal of a filled hostname (§2.3 step 2a) and the draft transaction | The draft transaction is refused `409 stale-input`; re-ingest | Claim row, no payload |
