@@ -2439,6 +2439,75 @@ which the check finds `same` after the accepted fragments are published; a
 generated test over machines that classify differently stays owed (persistence
 and API §16).
 
+### 6.4 Which text gives a setting
+
+**Built as a function that nothing in the product calls yet** (ginsys/bronzeward#1730;
+`internal/places`; choice §16.60). It is the rules of
+[How Bronzeward will work, "What wins"](../design/way-of-working.md#what-wins),
+made exact. Today's composition (§6) goes on: it lays the fragments in an order,
+and the last writer wins. This section uses no order.
+
+**Places.** Each text stands at one place. From wide to narrow: all machines, a
+role (the control planes, or the workers), an own group, one machine. Under them
+all stands the generated configuration, the **base**. At a place, a text is the
+place's **own** or attached from the **library**. A text counts for a machine
+when the machine is in its place.
+
+**A setting** is a value, a whole list, an empty block, or a `$patch: delete`. It
+is named by its document (kind and name) and its path. What names a document
+(`apiVersion`, `kind`, `name`, and in the document without a kind `version`) is no
+setting. A null says nothing, so a block that holds only nulls is an empty block.
+Two sides are equal when their content is: the order of the keys in a block does
+not matter, `110` and `"110"` differ, and a reference is the secret and version
+behind it, not its name.
+
+**The rules,** for each setting:
+
+1. The narrower place wins.
+2. At one place, own wins over library, whatever either says.
+3. Equal values count once, at the narrowest place that gives them.
+4. Two equally strong texts that differ are **refused**. Two groups are equally
+   narrow, and so are two library texts at one place.
+5. Two places that give different lists are **refused**, also when one is
+   narrower. Only the base's lists give way, whole.
+6. **A `$patch: delete`** of a setting, a block or a whole document says "absent"
+   for everything inside it, with the strength of the text it stands in. Rules 1
+   and 2 then decide for each setting inside. So a narrower setting inside a
+   block that a wider place deletes stays, alone. When one of two equally strong
+   texts deletes and the other sets, that is refused. The delete counts before
+   any disagreement below it: two groups that differ inside a block which the
+   machine deletes are not refused. A delete is not a list, so rule 5 does not
+   touch it. A delete of what nothing holds is no error.
+7. A value or a list where another text has a block with settings in it is
+   **refused**, whichever is narrower: no text can hold both. A side that rule 2 or
+   a delete took away does not count.
+8. Two documents of one kind and name in one text are refused.
+
+A refusal names the setting and every side. It leaves the other settings decided.
+
+**What is shown.** Each setting names the text that wins, the texts it beats and
+the texts that say the same. Everything that a delete took away is shown. Where
+nothing stays inside the block or document, it has one line, "absent", which
+lists what it beats, each with its path. Where something stays, each setting
+inside has its own line, and the block has one only where the delete beat an empty
+block there.
+
+**What is not read.** A merge key (`<<`), a `$patch` inside a list, and a
+reference whose secret is not given are errors for the whole machine: the rules
+do not say what they mean. A setting given in an old field and in its newer
+document is not found here (§6 step 7, choice §16.59): the function knows no
+Talos field. Nor does it know whether Talos accepts the result.
+
+**Evidence.** The [measurement](../design/research/20261227-settings-by-place.md)
+showed that these rules give the expected configuration when the winning
+settings are written out as one text. Its program refuses two cases that rule 6
+decides: a block deleted in own text and set in library text at one place, and a
+setting inside a block that a wider place deletes. The tests hold every case of
+the measurement, with results written by hand, and switch rules off on purpose.
+Deciding one machine from ten texts, two of them a whole control plane's
+configuration, took 1.93 to 2.16 ms in ten runs on a shared computer. Not shown:
+that a stored cluster keeps its configuration under these rules.
+
 ## 7. Validation stages
 
 Design: [§6.9](../design/Talos_Configuration_and_Machine_Management_Design.md#69-secret-references-and-validation-stages).
@@ -2754,6 +2823,9 @@ with the stand-in format **(choice §16.22)**.
   The PoC's formats must be re-checked against the same oracle (§15).
 
 ### 8.5 Draft preview
+
+A later part of ginsys/bronzeward#1730 replaces this preview, which was never
+built, by the rules of §6.4 and a read route of its own.
 
 **Specified, not built** (ginsys/bronzeward#336). A preview shows one covered
 machine's configuration as a draft would compose it, before publication, and
@@ -4300,6 +4372,16 @@ in place as
     would stop an import of a running machine. The cost: a cluster whose applied
     release already holds such a pair publishes nothing for that machine until
     one of the two is taken off.
+60. **Places and two rules decide a setting, and a delete is a value like any
+    other** (§6.4; ginsys/bronzeward#1730). The owner accepted the places and the
+    two rules on 27 December 2026. The lead of the Bronzeward campaign decided
+    the same day what a delete does; the owner may reverse it. Alternatives.
+    **Refuse a setting inside a deleted block** at a place as narrow or narrower,
+    as the measurement's program does: smaller, but the same two texts would be
+    decided for a single value and refused for a block. **Let the narrower list
+    win:** Talos adds many lists together, so a person would read one list and
+    the machine would hold two. **Keep the order of today:** the last writer
+    wins, and nobody sees that two groups disagree.
 
 ## 17. Traceability
 
@@ -4331,6 +4413,7 @@ in place as
 | §6 step 7 literal copies | §6.9 | [SP §6.3](../design/research/20260925-sensitivity-provenance.md#63-criterion-3-remaining-leakage-risks-and-dependency-records), [SP §10](../design/research/20260925-sensitivity-provenance.md#10-hand-off) |
 | §6.2 equivalence | §9.1 | [import analysis and equivalence](../design/research/20261118-import-analysis-and-equivalence.md) §3, §5; choice §16.42 |
 | §6.3 proposing shared settings | §9.1 | the behaviour is built and has its own tests (`internal/propose`, `internal/api/proposals_test.go`, the two clients); the classes and rule R2: [import analysis and equivalence](../design/research/20261118-import-analysis-and-equivalence.md) §5.2, §5.3, §6; choice §16.44 |
+| §6.4 which text gives a setting | ["What wins"](../design/way-of-working.md#what-wins) | [settings by place](../design/research/20261227-settings-by-place.md); tests in `internal/places`; choice §16.60 |
 | §7 validation stages | §6.9 | [SR §6.3](../design/research/20260924-structural-reference-composition.md#63-criterion-3-parity-validation-collisions-and-rejections) |
 | §8.1 tracer, fidelity | §6.9 | [SP §6.1](../design/research/20260925-sensitivity-provenance.md#61-criterion-1-sensitivity-through-each-transformation), [SP §8](../design/research/20260925-sensitivity-provenance.md#8-limits), [SP §9](../design/research/20260925-sensitivity-provenance.md#9-alternatives-and-decision-enabled) |
 | §8.2 provenance record | §6.9 | SP §6.3; [SP §4.4](../design/research/20260925-sensitivity-provenance.md#44-controls) |
