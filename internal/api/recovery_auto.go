@@ -94,6 +94,15 @@ func (a *API) autoExit(ctx context.Context) error {
 		OR EXISTS (SELECT FROM machine WHERE scope_state <> 'released')`).Scan(&closed); err != nil || closed {
 		return err
 	}
+	// Where the authority ended there is nothing to write until a person exits: a pass then locks nothing
+	// of the installation or a machine for it.
+	may := false
+	if err := a.inTx(ctx, func(tx *sql.Tx) (err error) {
+		_, may, err = a.entryAuthority(ctx, tx)
+		return err
+	}); err != nil || !may {
+		return err
+	}
 	return a.inTx(ctx, func(tx *sql.Tx) error {
 		if on, err := a.inRecovery(ctx, tx, "UPDATE"); err != nil || !on {
 			return err
