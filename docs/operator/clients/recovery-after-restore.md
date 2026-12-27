@@ -75,12 +75,14 @@ Server           recovery mode ends by itself once every machine is released
 
 MACHINE    SCOPE STATE              NEXT
 <machine>  pre-restore-unaccounted  the server goes on by itself: a request sent before the restore may still land on it, not before <time>
-<machine>  pre-restore-unaccounted  by hand: the restore brought back an open operation on it; account for it by hand; account the scope: recovery scope-account <machine>
+<machine>  pre-restore-unaccounted  by hand: the restore brought back an open operation on it; account for it by hand; account the scope: bronzewardctl --context '<context>' recovery scope-account '<machine>'
 ```
 
-Each machine's `NEXT` says who goes on. `the server goes on by itself` needs nothing from you.
-`by hand` is a machine that stays closed: it gives the reason and your next step. `not known` means
-the server you asked cannot say. A machine that stays closed does not hold up the others.
+Each machine's `NEXT` says who goes on. `the server goes on by itself` means the server tries again
+by itself; where the reason is something it cannot reach or read (the machine, OpenBao), bringing it
+back is yours. `by hand` is a machine that stays closed: it gives the reason and your next step.
+`not known` means the server you asked cannot say. A machine that stays closed does not hold up the
+others.
 
 At the end, "Recovery mode" reads `off`, and "Exited" says `by the server`. After a restore of the
 database, a machine you added after the backup is not here: add it again. `bronzewardctl status`
@@ -228,6 +230,16 @@ approval](plan-and-approval.md)).
    machine that stays closed shows "By hand:", the reason, its next step and its controls. The page
    says when recovery mode has ended, and that the server ended it.
 
+Two controls on the page are about the whole installation, not one machine:
+
+- **Exit recovery** stays off until every scope is released. The state `ready` is not released. The
+  server exits by itself, so you press it only in the two cases under [Exit by
+  hand](#exit-by-hand).
+- **Revoke identity** takes an identity chosen by name, or the issuer and subject of a person with
+  no record, and a reason; one press sends it. Use it to record again each revocation that a
+  database restore erased. A revocation is permanent. The same act on the command line is `identity
+  revoke` (see the [reference](cli-reference.md#identity-revoke)).
+
 The rest of this list is for a machine that stays closed.
 
 3. On a `pre-restore-unaccounted` row, the form **Record accounting** shows the machine, the settle
@@ -249,12 +261,6 @@ The rest of this list is for a machine that stays closed.
    cancelled** ("Cancel an operation that has no attempt. This action sends nothing to the node and
    records no remote outcome."). An **Account for an attempt** section lists each attempt with no
    accounting, with the form of web step 3.
-7. **Exit recovery** stays off until every scope is released. The state `ready` is not released. The
-   server exits by itself, so you press it only in the two cases under [Exit by
-   hand](#exit-by-hand).
-8. **Revoke identity** takes an identity chosen by name, or the issuer and subject of a person with
-   no record, and a reason; one press sends it. A revocation is permanent. The same act on the command line is `identity revoke` (see the
-   [reference](cli-reference.md#identity-revoke)).
 
 A control you may not use is shown off with the reason beside it. The server's answer stays the
 authority: a refusal is shown in place with its next step.

@@ -306,11 +306,12 @@ nothing until recovery mode ends.
 
 After the entry the server works through the machines itself. It releases a machine when no restored
 operation or attempt holds it, its recorded identity answers, its configuration did not change
-between the reads and is the one `Applied` explains, no drift is open and its artifact and Talos
-access check. It takes several minutes. A missing or unreachable dependency it tries again until it
-passes. Once every machine is released it ends recovery mode by itself. All of this rests on the
-entry, not on your grants; revoking the person who entered, or listing them in
-`auth.deniedSubjects`, stops it.
+between the reads and is the one `Applied` explains, and its artifact and Talos access check. A
+drift record open or closed since the entry, or a read since the entry that found another identity,
+leaves the machine to you, also where it matches again now. It takes several minutes. A missing or
+unreachable dependency the server tries again until it passes; bringing it back is yours. Once every
+machine is released it ends recovery mode by itself. All of this rests on the entry, not on your
+grants; revoking the person who entered, or listing them in `auth.deniedSubjects`, stops it.
 
 Watch it with `bronzewardctl recovery status`, or on the **Recovery** page. Each machine says whether
 the server goes on by itself or the machine is yours (`by hand`), with the reason and the next step.
@@ -360,7 +361,9 @@ bin/bronzeward serve -config bronzeward.yaml     # fixture: fixtures/bin/inject 
 
 Account for it, mark it and release it, for each machine that `recovery status` shows as `by hand`.
 Each machine goes `pre-restore-unaccounted`, then `unresolved` or `blocked`, then `ready`, then
-`released`. `GET /recovery` shows every scope's state.
+`released`. `GET /recovery` shows every scope's state. Start from the state it is in: a machine the
+server already accounted is `blocked` or `ready`, takes no second accounting (`409`) and goes on at
+item 2.
 
 1. **Account.** With the same two-observation rule as above, the first read after the stop plus the
    maximum transport deadline, and a recovery read a settle floor later. One decision can cover
