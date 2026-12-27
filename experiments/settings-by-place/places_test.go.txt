@@ -196,6 +196,23 @@ func winners(ts []placedText, read []map[string]setting, brk string) (map[string
 		}
 		out[k] = winner
 	}
+	// A deleted block takes with it what wider places set inside it. What as narrow or narrower
+	// places set inside it is refused, as for a deleted document.
+	for _, del := range slices.Sorted(maps.Keys(out)) {
+		w, ok := out[del]
+		if !ok || field(read[w][del].node, "$patch") != "delete" {
+			continue
+		}
+		for _, k := range slices.Sorted(maps.Keys(out)) {
+			if !strings.HasPrefix(k, del+"/") {
+				continue
+			}
+			if rank(ts[out[k]].at) >= rank(ts[w].at) && brk != "refusals off" {
+				return nil, fmt.Errorf("refused by the rules: %s is deleted and set inside", del)
+			}
+			delete(out, k)
+		}
+	}
 	return out, nil
 }
 
@@ -271,7 +288,10 @@ func emptyDelete(read []map[string]setting, win map[string]int, under map[string
 		}
 		return true
 	}
-	_, held := under[k]
+	held := false
+	for u := range under { // the key itself, or a setting inside the block
+		held = held || u == k || strings.HasPrefix(u, k+"/")
+	}
 	return field(s.node, "$patch") == "delete" && !held
 }
 

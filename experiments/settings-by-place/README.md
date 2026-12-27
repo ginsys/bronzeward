@@ -16,7 +16,7 @@ today's composition, thinning and layer order.
 
 | File | Holds |
 | --- | --- |
-| `cases_test.go.txt` | the 34 cases with their expected results |
+| `cases_test.go.txt` | the 38 cases with their expected results |
 | `places_test.go.txt` | the rules, the three mechanisms, the run of the cases |
 | `stored_test.go.txt` | the 19 stored shapes and the timing |
 | `proposed_test.go.txt` | one split made by the product's proposal code |
