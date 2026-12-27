@@ -54,7 +54,7 @@ func read(i int, t Text, brk breaks) ([]Side, []Refusal, error) {
 			return nil, nil, fmt.Errorf("places: text %d does not parse", i)
 		}
 		if len(doc.Content) == 0 || doc.Content[0].ShortTag() == "!!null" {
-			continue // an empty document says nothing
+			continue // an empty document says nothing, and nor does a null
 		}
 		top := doc.Content[0]
 		if err := sound(top); err != nil {
@@ -88,10 +88,10 @@ func sound(top *yaml.Node) error {
 				case k.Value != "$patch":
 				case inList:
 					return errors.New("a $patch inside a list, which counts whole")
-				case deref(n.Content[i+1]).Value != "delete":
+				case deref(n.Content[i+1]).Value != "delete" || deref(n.Content[i+1]).Tag == refTag:
 					return errors.New("a $patch that is no delete")
 				}
-				if k := deref(c).Value; n == top && (k == "kind" || k == "name") && deref(n.Content[i+1]).Tag == refTag {
+				if n == top && names(field(top, "kind"), deref(c).Value) && deref(n.Content[i+1]).Tag == refTag {
 					return errors.New("a document named by a reference")
 				}
 				continue
@@ -202,21 +202,13 @@ func (r *reader) canon(n *yaml.Node, at ingest.Path) (string, error) {
 		return out, nil
 	}
 	// An embedded document is compared by its content, as its references are part of its text.
-	at.Format = "yaml"
-	out = "embedded"
-	for d := yaml.NewDecoder(strings.NewReader(n.Value)); ; {
-		var doc yaml.Node
-		if err := d.Decode(&doc); errors.Is(err, io.EOF) {
-			return out, nil
-		} else if err != nil || len(doc.Content) == 0 {
-			return "", errors.New("an embedded document that does not parse")
-		}
-		inner, err := r.canon(doc.Content[0], at)
-		if err != nil {
-			return "", err
-		}
-		out += " " + inner
+	var doc yaml.Node
+	if err := yaml.Unmarshal([]byte(n.Value), &doc); err != nil || len(doc.Content) == 0 {
+		return "", errors.New("an embedded document that does not parse")
 	}
+	at.Format = "yaml"
+	inner, err := r.canon(doc.Content[0], at)
+	return "embedded " + inner, err
 }
 
 func below(at ingest.Path, token string) ingest.Path {

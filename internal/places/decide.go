@@ -98,7 +98,7 @@ const (
 )
 
 // Refusal is a setting that the rules do not decide. Sides are every side of the disagreement, Beside
-// the other texts that speak of the setting, or of one inside it.
+// the other texts that speak of it. Of a value against a block, that is also what is inside the block.
 type Refusal struct {
 	Rule   Rule
 	Key    Key
@@ -133,7 +133,13 @@ func decide(m Machine, groups []Group, texts []Text, brk breaks) (Result, error)
 			return Result{}, err
 		}
 		if !brk.refusalsOff {
-			res.Refusals = append(res.Refusals, twice...)
+			for _, r := range twice {
+				if i := slices.IndexFunc(res.Refusals, func(o Refusal) bool { return o.Key == r.Key }); i >= 0 {
+					res.Refusals[i].Sides = append(res.Refusals[i].Sides, r.Sides...)
+				} else {
+					res.Refusals = append(res.Refusals, r)
+				}
+			}
 		}
 		for _, s := range sides {
 			held[s.Key] = append(held[s.Key], s)
@@ -155,6 +161,12 @@ func decide(m Machine, groups []Group, texts []Text, brk breaks) (Result, error)
 		}
 		slices.SortStableFunc(sides, func(a, b Side) int { return cmp.Compare(a.Text, b.Text) })
 		said[k] = weigh(sides, taken[k], texts, brk)
+	}
+	for i, r := range res.Refusals { // a document that stands there twice
+		if w, ok := said[r.Key]; ok {
+			res.Refusals[i].beside(w)
+			delete(said, r.Key)
+		}
 	}
 	if !brk.refusalsOff {
 		res.Refusals = append(res.Refusals, blocks(keys, said)...)
@@ -215,7 +227,7 @@ func hide(held map[Key][]Side, texts []Text, brk breaks) map[Key][]Side {
 	for _, s := range all {
 		for _, o := range all {
 			if hides(texts[o.Text], texts[s.Text], brk) && (clash(s, o) || clash(o, s)) {
-				taken[o.Key] = append(taken[o.Key], s)
+				taken[o.Key] = add(taken[o.Key], s)
 				held[s.Key] = slices.DeleteFunc(held[s.Key], func(x Side) bool { return x.Text == s.Text })
 			}
 		}
@@ -235,12 +247,12 @@ type spoken struct {
 	delete Side   // the strongest of absent, Text -1 for none
 	top    int    // the strength of the strongest
 	rank   func(Side) int
-	base   func(Side) bool
+	at     func(Side) Place
 }
 
 func weigh(sides, taken []Side, texts []Text, brk breaks) spoken {
 	w := spoken{sides: sides, taken: taken, delete: Side{Text: -1}}
-	w.base = func(s Side) bool { return texts[s.Text].At.Kind == Base }
+	w.at = func(s Side) Place { return texts[s.Text].At }
 	w.rank = func(s Side) int {
 		if brk.widestWins {
 			return -int(texts[s.Text].At.Kind)
@@ -304,10 +316,20 @@ func blocks(keys []Key, all map[Key]spoken) []Refusal {
 // beside adds what speaks of a refused setting and is no side of the refusal.
 func (r *Refusal) beside(w spoken) {
 	for _, s := range slices.Concat(w.sides, w.taken) {
-		if !holds(r.Sides, s) && !holds(r.Beside, s) {
-			r.Beside = append(r.Beside, s)
+		if !holds(r.Sides, s) {
+			r.Beside = add(r.Beside, s)
 		}
 	}
+}
+
+// add appends each of more that sides does not hold.
+func add(sides []Side, more ...Side) []Side {
+	for _, s := range more {
+		if !holds(sides, s) {
+			sides = append(sides, s)
+		}
+	}
+	return sides
 }
 
 func holds(sides []Side, s Side) bool {
@@ -324,7 +346,7 @@ func (w spoken) settle(k Key, brk breaks) (Setting, *Refusal) {
 		if w.rank(s) == w.top {
 			strongest = append(strongest, s)
 		}
-		if s.Node.Kind == yaml.SequenceNode && !w.base(s) {
+		if s.Node.Kind == yaml.SequenceNode && w.at(s).Kind != Base {
 			lists = append(lists, s)
 		}
 	}
@@ -342,7 +364,7 @@ func (w spoken) settle(k Key, brk breaks) (Setting, *Refusal) {
 			}
 		}
 		return refuse(RuleDeletedAndSet, strongest)
-	case differ(lists):
+	case differ(lists) && slices.ContainsFunc(lists, func(s Side) bool { return w.at(s) != w.at(lists[0]) }):
 		return refuse(RuleListsDiffer, lists)
 	case differ(strongest):
 		return refuse(RuleDiffers, strongest)
@@ -371,7 +393,7 @@ func (w spoken) against(k Key, v Side) Setting {
 }
 
 // fold shows a delete of a block or document once where nothing stays inside: its setting takes over
-// what it beat there, and what says the same. Where something stays, each setting inside speaks for
+// what is beaten there, and what says the same. Where something stays, each setting inside speaks for
 // itself, and the block only for what the delete beat at the block itself.
 func fold(keys []Key, decided map[Key]Setting) {
 	for _, b := range keys {
@@ -395,15 +417,14 @@ func fold(keys []Key, decided map[Key]Setting) {
 			continue
 		}
 		for _, k := range inside {
-			if s := decided[k]; s.Winner.Text == block.Winner.Text && s.Winner.Key == b {
-				block.Beats = append(block.Beats, s.Beats...)
-				for _, o := range s.Same {
-					if !holds(block.Same, o) {
-						block.Same = append(block.Same, o)
-					}
+			s := decided[k]
+			block.Beats = add(block.Beats, s.Beats...)
+			for _, o := range append(s.Same, s.Winner) {
+				if !holds([]Side{block.Winner}, o) {
+					block.Same = add(block.Same, o)
 				}
-				delete(decided, k)
 			}
+			delete(decided, k)
 		}
 		decided[b] = block
 	}
