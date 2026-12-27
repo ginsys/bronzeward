@@ -48,7 +48,7 @@ var proposalMachines = []struct{ name, role string }{{"w1", "worker"}, {"w2", "w
 func proposalText(t *testing.T, name, role string) string {
 	t.Helper()
 	text := generatedConfig(t, "1.37.1")
-	if strings.Contains(text, "sysctls") || strings.Contains(text, "sysfs") || strings.Contains(text, "BW_OWN") {
+	if strings.Contains(text, "sysctls:") || strings.Contains(text, "sysfs:") || strings.Contains(text, "BW_OWN") {
 		t.Fatal("the generated configuration already holds a setting the fixture adds")
 	}
 	governor := map[string]string{"worker": "performance", "controlplane": "powersave"}[role]
