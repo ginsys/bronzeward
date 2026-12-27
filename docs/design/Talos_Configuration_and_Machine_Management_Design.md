@@ -4,8 +4,8 @@
 
 | **Document status**    | Working architecture concept - not yet an implementation specification                                                               |
 |------------------------|--------------------------------------------------------------------------------------------------------------------------------------|
-| **Revision**           | 0.6                                                                                                                                  |
-| **Date**               | 7 November 2026                                                                                                                         |
+| **Revision**           | 0.7                                                                                                                                  |
+| **Date**               | 27 December 2026                                                                                                                        |
 | **Technical baseline** | Talos Linux 1.14 (v1.14.7, moved from v1.14.5 by ginsys/bronzeward#1285); Omni 1.9 (v1.9.3); OpenBao 2.6 (v2.6.1) documentation |
 | **Scope**              | Talos configuration, secrets and machine lifecycle as an open alternative control plane, without CAPI or infrastructure provisioning |
 
@@ -19,6 +19,7 @@
 | 0.4          | Decisions recorded from the 0.3 review Q&A: build gate evaluated (three hard differentiators confirmed); Go decided as implementation language; version 1 scale target ~100 machines; scheduled etcd snapshots moved into version 1 scope (SnapshotEtcd); installer images via public Image Factory with a per-site platform proxy reserved for later; normative site egress requirement added (10.10); figure corrections identified (Figures 2-4). |
 | 0.5 | Existing-cluster configuration control first; secret extraction before persistence; structural references; provider and database investigations; dependency retention; application approval boundary; evidence-based operation recovery; explicit restoration recovery mode; native Talos compatibility. |
 | 0.6 | The Talos baseline moves from v1.13.6 to v1.14.5 on the owner's decision of 7 November 2026, typed as "full v1.14": the machinery and the fixture move to v1.14, and apply under the v1.14 activation rules is in scope, with support pending the evidence from ginsys/bronzeward#713 and ginsys/bronzeward#714 (§12.2, Plan before apply). Rejected: v1.14 read-only with v1.13 writes (one machinery minor would render two contracts), and v1.13 only (the owner's office cluster could not be imported). Omni and OpenBao stay at the 3 August snapshot. |
+| 0.7 | A new way of working, accepted by the owner on 26 and 27 December 2026 ([ginsys/bronzeward#1686](https://github.com/ginsys/bronzeward/issues/1686)) and **not built yet**: places instead of layers (§6.2), making a cluster as the main path (§9.3), import in one step (§9.1), and a `warden` who sets what an automation may do (§13.9). [How Bronzeward will work](way-of-working.md) describes it for a reader, with the build order. Also corrected: all of the role rework is built (§12.7, §13.7). |
 
 Revision 0.5 reconciles the [September discussion and peer review](research/20260906-design-discussion-and-peer-review.md). The [0.4 to 0.5 transition review](Design_Review_v0.4_to_v0.5.md) records the changes and remaining investigations. This is a design, not evidence of implemented guarantees or passing experiments. In revision 0.5 the technical baseline and Omni comparison remained the 3 August snapshot, and it claimed no fresh product or licensing comparison. Revision 0.6 moves only the Talos baseline, to v1.14.5; the Omni and OpenBao snapshot and the absence of a fresh comparison stand.
 
@@ -61,7 +62,7 @@ The emerging architecture uses native Talos multi-document YAML and Talos APIs a
 
 The connectivity layer is deliberately transport-independent. For routed internal environments, direct access to each machine on the Talos API is the simplest baseline. SideroLink remains an optional call-home transport for NAT, edge or less trusted networks; its grpc_tunnel mode avoids UDP by carrying WireGuard traffic over the long-lived SideroLink gRPC connection on TCP; the SideroLink endpoint URL and port are deployment-defined, commonly exposed on 443. A site relay is another option for reaching an entire remote network through one outbound web-compatible connector. [T1]
 
-> **Current recommended baseline:** First prove the configuration-specific differentiators on direct internal networks: existing-cluster adoption, native fragment/profile reuse, secret custody, immutable releases, approvals, provenance, drift handling and recovery. Reset/reuse and cluster creation belong to later lifecycle delivery. Add SideroLink-over-gRPC and site-relay transports later. If these differentiators are not hard requirements, Omni is the rational choice and rebuilding it would be unjustified. Revision 0.4 records that three differentiators are confirmed hard requirements (open-source production licence, explicit releases and approvals, direct Talos access with optional SideroLink), so the build path is currently justified.
+> **Current recommended baseline:** First prove the configuration-specific differentiators on direct internal networks: existing-cluster adoption, native fragment/profile reuse, secret custody, immutable releases, approvals, provenance, drift handling and recovery. That part is built. Next comes the [way of working](way-of-working.md) that the owner accepted on 27 December 2026, in which making a cluster from prepared configuration is the main path (§9.3). Reset/reuse belongs to later lifecycle delivery. Add SideroLink-over-gRPC and site-relay transports later. If these differentiators are not hard requirements, Omni is the rational choice and rebuilding it would be unjustified. Revision 0.4 records that three differentiators are confirmed hard requirements (open-source production licence, explicit releases and approvals, direct Talos access with optional SideroLink), so the build path is currently justified.
 
 ## 1. Problem statement and design intent
 
@@ -77,7 +78,7 @@ The desired product is therefore best understood as a configuration-centric, tra
 |--------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------|
 | Manage complete Talos configuration              | Compose, validate, version, approve, apply and verify full native machine configuration, including secret-bearing fields.         |
 | Manage secrets correctly                         | Extract known/marked secrets to the selected provider before plaintext persistence; pin every release dependency and retain required versions.    |
-| Support reusable YAML                            | Use focused native Talos YAML fragments, named profiles, explicit merge order and local YAML anchors where useful.                |
+| Support reusable YAML                            | Use focused native Talos YAML fragments, named profiles, one fixed rule for what wins (§6.2) and local YAML anchors where useful. |
 | Manage both unconfigured and configured machines | Handle maintenance-mode candidates, available machines, active cluster nodes, failed provisioning, reset-to-pool and retirement.  |
 | Operate existing clusters                        | Adopt running clusters without resetting them, establish a baseline, add management connectivity and preserve break-glass access. |
 | Create clusters without CAPI                     | Assign available machines, generate role-specific configuration, apply it, bootstrap etcd once and verify Kubernetes.             |
@@ -140,15 +141,15 @@ The September review then narrowed first delivery to existing-cluster configurat
 | **Topic**                        | **Current position**                                                                                                   | **Status**         |
 |----------------------------------|------------------------------------------------------------------------------------------------------------------------|--------------------|
 | Canonical machine configuration  | Native Talos multi-document YAML and upstream Talos semantics                                                          | Decided            |
-| Reusable configuration           | Named fragments and ordered profiles; YAML anchors only within a stored document                                       | Preferred          |
+| Reusable configuration           | Named fragments, and profiles as sets without an order; the narrower place wins (§6.2, 26 December 2026, not built). Built today: ordered profiles in fixed layers. YAML anchors only within a stored document | Decided |
 | Talhelper                        | Not required; possible import adapter later                                                                            | Decided            |
 | Git                              | Not the backend; export/import only                                                                                    | Decided            |
 | Relational backend | PostgreSQL for the PoC (§7.7); SQLite single-instance deferred until dispatch is evidenced on it; MySQL/MariaDB only if required semantics come at negligible extra cost | Decided for the PoC |
 | Secret backend | OpenBao KV v2 and Transit for the PoC (§7.7); local age-backed store not selected; SOPS/age import/export only; provider-neutral references | Decided for the PoC |
 | Talos service credentials | Bronzeward holds each cluster's Talos `os` CA key, supplied through a first key (a control plane configuration, an endpoint with a secrets bundle, or a talosconfig), and signs short-lived admin certificates per use (§13.2); reverses the operator-written talosconfig of 21 October 2026; decided 30 November 2026: the whole Talos secrets set is held from the first key (§13.2, §13.8) | Decided |
 | Secret authoring | Automatic Talos bundle extraction; operator marking for other secrets; whole-value structural references | Decided; specified for the PoC, pending owner review ([compilation contract §16](../spec/compilation.md#16-choices-for-owner-review)): an explicit `!bwref` tag resolved before composition ([§5–§6](../spec/compilation.md#5-reference-grammar-and-declaration)) |
-| Approval | Trusted controller enforces immutable approved plans; PoC: one approval per plan, adoption baselines included; self-approval allowed and recorded; revocation by any `warden` or `admin`, effective against every attempt not yet recorded (§13.7); decided 29 November 2026, built in part: approving separate from applying (the apply start) and one approval for one cluster, a set or all (§12.7); not built: a queue per cluster; decided 30 November 2026, built on the server: one act names the exact plans shown and records one approval per plan (§12.7) | Boundary decided; decided for the PoC |
-| Identity and roles | PoC: OIDC for humans, with roles from identity-provider group claims; hashed Bronzeward-issued bearer tokens for automation, issued with a server-side tool; a ladder of five roles, `viewer`, `author`, `publisher`, `warden` and `admin`, each including those below it, granted installation-wide (decided 29 November 2026, built, ginsys/bronzeward#1334); automation never `warden` or `admin` (§13.7); API automation permissions and standing approval rules decided 26, 27 and 29 November 2026; the permission mechanism, the inventory routes, the two key rights, the token renewal and the standing rules are built, with their command and pages (§13.9); decided 30 November 2026, built: Bronzeward stores grants, each with a scope, and a mapping from identity-provider groups, each with a scope too, stays an option; grants, with or without clusters, their API routes, the scope of a group mapping, the first-`admin` tool, the grant commands and the Grants page are built (§13.7) | Decided for the PoC |
+| Approval | Trusted controller enforces immutable approved plans; PoC: one approval per plan, adoption baselines included; self-approval allowed and recorded; revocation by any `warden` or `admin`, effective against every attempt not yet recorded (§13.7); decided 29 and 30 November 2026, built: approving separate from applying (the apply start), and one act that names the exact plans shown, of one cluster, a set or all, and records one approval per plan (§12.7); one press on the Approvals page can approve and start applying (built); decided 26 December 2026, not built: "Approve and send" from the page of the changes, one machine after the other, stopping at the first trouble (§12.7) | Boundary decided; decided for the PoC |
+| Identity and roles | PoC: OIDC for humans, with roles from identity-provider group claims; hashed Bronzeward-issued bearer tokens for automation, issued with a server-side tool; a ladder of five roles, `viewer`, `author`, `publisher`, `warden` and `admin`, each including those below it, granted installation-wide (decided 29 November 2026, built, ginsys/bronzeward#1334); automation never `warden` or `admin` (§13.7), which changes for `warden` once the decision of 26 December 2026 is built (§13.9); API automation permissions and standing approval rules decided 26, 27 and 29 November 2026; the permission mechanism, the inventory routes, the two key rights, the token renewal and the standing rules are built, with their command and pages (§13.9); decided 30 November 2026, built: Bronzeward stores grants, each with a scope, and a mapping from identity-provider groups, each with a scope too, stays an option; grants, with or without clusters, their API routes, the scope of a group mapping, the first-`admin` tool, the grant commands and the Grants page are built (§13.7) | Decided for the PoC |
 | Direct operator Talos access | Operators keep their own talosconfigs; an SSO certificate companion is deferred and is never application authentication; decided 29 November 2026: Bronzeward also hands an admin talosconfig and a kubeconfig (both built on the server) to a cluster's `warden` or an `admin` (§13.8); decided 30 November 2026: their certificates live 24 hours by default and up to 1 year on request (§13.8) | Decided |
 | Recovery | Evidence-based interrupted-operation handling; explicit recovery mode after restoration | Decided |
 | Retention and alerts | PoC removes no provider object (and, derived, no release, artifact or source record); recovery window is the operator's backup retention; persistent-unknown alert after 15 minutes; manual unseal (§7.8) | Decided for the PoC |
@@ -263,19 +264,34 @@ flowchart LR
 
 Talos machine configuration is a multi-document YAML configuration. Talos parses documents independently and merges them sequentially, with later documents taking precedence. Talos also supports strategic-merge patches and RFC 6902 JSON patches, although multi-document composition naturally favours strategic merge and full native documents. [T3] [T4]
 
-> **Decision:** The platform canonical desired-state model is native Talos machine configuration. Platform metadata selects and orders fragments but does not redefine Talos fields.
+> **Decision:** The platform canonical desired-state model is native Talos machine configuration. Platform metadata selects fragments and decides which one wins, but does not redefine Talos fields.
 
 ### 6.2 Fragments, profiles and assignments
 
+**Decision: places instead of layers** (owner, 26 December 2026, [ginsys/bronzeward#1686](https://github.com/ginsys/bronzeward/issues/1686), accepted as a whole on 27 December 2026 at 17:16 CET, "A"; not built). A setting stands at a *place*: all machines of a cluster, the control planes, the workers, a group that people make, or one machine. It comes from the library, attached at that place, or from the *own fragment* of the place. The narrower place wins, and at one place the own fragment wins. Two that are equally strong and differ are refused, and both are named. [How Bronzeward will work](way-of-working.md) gives the rules with examples.
+
+| Question | Chosen (owner, 26 December 2026) | Not chosen | Why (*derived*, unless quoted) |
+|---|---|---|---|
+| Where a setting stands (15:45 CET, "A") | Everything is a fragment. Each place has one own fragment, outside the library. An import puts everything it read into the machines' own fragments | Own settings as something apart from fragments; own fragments for machines only | One editor and one rule. It **reverses today's order**, in which a fragment always wins over what was read from the machine |
+| What wins (15:32 CET) | A fixed set of rules, never the user's choice. Two fragments in one profile do not set the same key | An explicit order inside a layer, as built | Nobody has to know an order to predict a result. A clash is shown and not settled in silence |
+| What gives a variable its value (15:53 CET, "A") | The default in the fragment, or the place | A profile that gives values too | One spot fewer to look at. It can be added later without changing what exists |
+| Who is in a group (15:49 CET, "A") | A person confirms each machine; Bronzeward suggests. A machine that no longer fits stays | A rule that fills the group; a choice between a list and a rule for each group | A broken disk never changes a configuration |
+| Words (18:09 CET) | One word, "group". Control planes and workers are groups that always exist | Roles beside groups | The owner: two words "may confuse". "Role" is only what a person may do |
+| A newer library version (18:09 CET) | It reaches a place only when a person takes it. A value typed there stays | It arrives as a change that waits; it replaces the typed value | A change in the library reaches no machine by itself |
+
+*The lead's rule, accepted with the design:* a setting counts at the place where its fragment is attached, or at the narrower place where a value for it was typed. Two places that give different lists are refused, also when one is narrower, because Talos adds most lists together. The same setting in an old Talos field and in a newer document is refused.
+
+**What is built today**, and holds until the [build order](way-of-working.md#the-build-order) replaces it, is the rest of this section.
+
 A **fragment** is an immutable revision of native Talos YAML with explicitly declared secret references where needed. References must be materialized before the result is a complete upstream-validatable configuration. A **profile** is an ordered list of fragment revisions. A **machine assignment** selects cluster-wide, role, site, hardware and machine-specific profiles/fragments. The compiler evaluates them in an explicit order.
 
-> Composition order: machine-intrinsic -> global defaults -> site -> cluster -> role or machine set -> workload profile -> cluster-machine override. Fragment order is explicit inside each layer.
+> Composition order: what was read from the machine (its import base) -> global defaults -> site -> cluster -> role or machine set -> workload profile -> cluster-machine override. Fragment order is explicit inside each layer.
 
 This makes reuse visible and traceable. The UI should be able to show which fragment last set any field. Field provenance is more valuable than clever templating because it makes the final configuration explainable.
 
-The layer hierarchy should remain small and fixed. Profiles provide reuse inside those layers; they should not permit an arbitrary 47-stage patch lasagne that is harder to reason about than the machine configuration it replaces. The seven layers in the composition order above are the fixed superset: deployments select among them but must not define additional layers.
+The layer hierarchy should remain small and fixed. Profiles provide reuse inside those layers; they should not permit an arbitrary 47-stage patch lasagne that is harder to reason about than the machine configuration it replaces. The import base and the six fragment layers in the composition order above are the fixed superset: deployments select among the layers but must not define additional ones.
 
-Omni's precedence model - Machine, Cluster, MachineSet, then ClusterMachine - captures a useful semantic distinction. Intrinsic machine properties survive reassignment but have lower precedence than the machine's current cluster role and assignment. This platform should preserve that distinction even if its resource names differ. [M2]
+Omni's precedence model - Machine, Cluster, MachineSet, then ClusterMachine - captures a useful semantic distinction. Intrinsic machine properties survive reassignment but have lower precedence than the machine's current cluster role and assignment. Bronzeward has no fragment layer for such properties: what was read from the machine has the lowest precedence, and it belongs to the machine in its cluster. [M2]
 
 ### 6.3 YAML anchors
 
@@ -319,7 +335,7 @@ Not every input that changes a Talos machine should be forced into one generic p
 
 | **Source class**                | **Examples**                                                              | **Proposed treatment**                                                                                             |
 |---------------------------------|---------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------|
-| Machine configuration fragments | Networking, kubelet, registries, sysctls, cluster component settings      | Native Talos YAML, composed through fixed layers and ordered fragment revisions.                                   |
+| Machine configuration fragments | Networking, kubelet, registries, sysctls, cluster component settings      | Native Talos YAML, composed through fixed layers and ordered fragment revisions; by place once §6.2 is built.      |
 | Cluster identity and secrets    | Cluster ID/name, CAs, tokens, machine credentials, control-plane endpoint | Dedicated cluster and secret-generation resources; injected by the compiler and protected from ordinary fragments. |
 | Image and extensions            | Installer image or schematic, system extensions, firmware, kernel modules | Dedicated release input because changes normally imply an install or Talos upgrade cycle.                          |
 | Kernel and early-boot arguments | Bootstrap network, console options, SideroLink join arguments             | Dedicated enrolment/release input with reboot and boot-asset implications.                                         |
@@ -576,6 +592,8 @@ When SideroLink is configured, the maintenance-mode API listens exclusively on t
 
 ### 9.1 Adopt an existing configured cluster
 
+**Decision: import is a side path, and one step** (owner, 26 December 2026, 16:51 and 18:09 CET, [ginsys/bronzeward#1686](https://github.com/ginsys/bronzeward/issues/1686); not built). The main path is a new cluster from prepared configuration (§9.3). One press imports a running cluster and starts managing it; everything that was read goes into the own fragments of the machines (§6.2). Importing keeps the protection below: values are extracted before anything is stored, nothing changes on a machine, and a person does it. Refactoring stays a person's choice: Bronzeward shows what machines have in common and never makes a fragment by itself. A setting in the old Talos form moves to the new form only when a person presses for it (18:09 CET). Not chosen: import as the first thing a person meets; separate steps to import, publish and adopt, as built. Also not chosen: leaving the old form for a person to move outside Bronzeward.
+
 Adoption begins with observation, while the running cluster remains authoritative:
 
 1. Establish a privileged adoption session using operator-supplied Talos and Kubernetes credentials through protected ingestion.
@@ -587,7 +605,7 @@ Adoption begins with observation, while the running cluster remains authoritativ
 
 Exact adoption preserves full configuration only as ciphertext. Reconstructed adoption can follow once native composition proves equivalence. A baseline publication or handover does not approve arbitrary future mutations.
 
-**Decision: refactoring an imported configuration.** The owner ordered it on 2026-11-19 (ginsys/bronzeward#861): an equivalence check first, then an assisted proposal, and no automatic split. On 1 December 2026 the owner decided what the check is ([ginsys/bronzeward#918](https://github.com/ginsys/bronzeward/issues/918)): at 14:41 CET, **a check that never opens a key** (answer "A"), and at 15:00 CET, that **anyone who can read every text it compares may use it, and that it may be built now** (answer "A"). **The check says whether the texts give the same configuration. It does not say what the machine receives or runs**, and the owner took the wider audience with that risk named. The check is built, in the server and in both clients; the thinner-base route is **specified, not built**.
+**Decision: refactoring an imported configuration.** The owner ordered it on 2026-11-19 (ginsys/bronzeward#861): an equivalence check first, then an assisted proposal, and no automatic split. On 1 December 2026 the owner decided what the check is ([ginsys/bronzeward#918](https://github.com/ginsys/bronzeward/issues/918)): at 14:41 CET, **a check that never opens a key** (answer "A"), and at 15:00 CET, that **anyone who can read every text it compares may use it, and that it may be built now** (answer "A"). **The check says whether the texts give the same configuration. It does not say what the machine receives or runs**, and the owner took the wider audience with that risk named. The check and the thinner-base route are built, in the server and in both clients.
 
 *Derived* (the campaign lead's design, which the owner may reverse):
 
@@ -600,9 +618,11 @@ Exact adoption preserves full configuration only as ciphertext. Reconstructed ad
 
 Rejected: comparing the resolved secrets, which was specified first for a `warden` only and in which reviews found four ways the answer could depend on a secret the asker was not entitled to; no check (the assisted proposal then cannot start); and the design drafted in the review of ginsys/bronzeward#1145, which showed an answer computed from secrets to people with no right to them. The reasons are in [persistence and API choices §17.75 and §17.76](../spec/persistence-api.md#17-choices-for-owner-review).
 
-Until both are built, step 5's "must prove equivalent output" is met only by the ordinary diff and the approver, and only within the limits of that diff: a refactoring is a draft change, and the plan's diff is a line diff of the redacted configurations, so a changed secret behind a reference shows only as a redacted leaf, and the diff is withheld, with no text, where either configuration has no redacted form or the machine holds a configuration other than its `Applied` release's artifact, unless the release differs from the import base in form only ([persistence and API §9.3](../spec/persistence-api.md#93-examples), plan `evidence.diff`). Where the diff is withheld the approver has no comparison, and approving does not establish equivalence.
+For step 5's "must prove equivalent output", the check compares the texts of two releases, and nothing about what the machine runs. `same` says that the texts give the same configuration, which is argued and not proven (above). `not-same` says that they differ: the refactoring is not equivalent. For `cannot-decide` there is only the ordinary diff and the approver, within the limits of that diff: a refactoring is a draft change, and the plan's diff is a line diff of the redacted configurations, so a changed secret behind a reference shows only as a redacted leaf, and the diff is withheld, with no text, where either configuration has no redacted form or the machine holds a configuration other than its `Applied` release's artifact, unless the release differs from the import base in form only ([persistence and API §9.3](../spec/persistence-api.md#93-examples), plan `evidence.diff`). Where the diff is withheld too, the approver has no comparison, and approving does not establish equivalence.
 
 ### 9.2 Enrol and assign a maintenance-mode machine
+
+*Decided since (owner, 26 December 2026, 18:09 CET; not built):* step 1 is a search that a person starts, by address or range; no machine reports itself. In step 3 the person compares the serial number before the start. A machine in maintenance mode proves nothing about itself ([what it tells](research/20261226-talos-maintenance-read.md)), so a person who is `warden` admits it (§13.9), with the press that starts the cluster or adds the machine, and not in step 3.
 
 > **1.** Discover or receive call-home from a Talos maintenance machine.
 >
@@ -623,6 +643,20 @@ Until both are built, step 5's "must prove equivalent output" is met only by the
 > **9.** Verify Talos health, Kubernetes membership and the applied configuration digest.
 
 ### 9.3 Create a cluster without CAPI
+
+**Decision: making a cluster is the main path** (owner, 26 December 2026, [ginsys/bronzeward#1686](https://github.com/ginsys/bronzeward/issues/1686), 16:51 CET: the main purpose is to create clusters from configuration we prepare; the choices below at 18:09 CET; not built). It moves from the later lifecycle phase (§18.3) into the design that is built now.
+
+| Question | Chosen (owner, 26 December 2026) | Not chosen |
+|---|---|---|
+| Who starts a cluster | Only a `warden`; others may prepare it | Anyone who may approve a change |
+| How a machine is found | A person types its address or a range, and compares its serial number | The machine reports itself, which needs an extra start option on each machine |
+| Which disk is erased, with more than one | A person or a fragment chooses | Bronzeward chooses, for example the smallest |
+| Which Talos version | The one the machines already run | A person chooses first, and Bronzeward changes the machines |
+| A worker that does not come up | It does not stop the others | Stop at the first machine with trouble |
+| Machines added later, while changes wait | They get those changes too | Send or undo the changes first |
+| An own network plugin | The cluster starts, and its page says that the machines are not ready until a person installs it | Bronzeward installs it too |
+
+*Decided since (owner, 26 December 2026; not built):* in the list below, the initial Talos secret generation no longer belongs to step 1. The keys are made when a `warden` presses "Approve and start", never while a cluster is only prepared. How the plan of step 3 is then approved in that same press is still to settle ([step 9 of the build order](way-of-working.md#step-9-start-the-new-cluster)).
 
 Cluster creation is a Talos-specific operation over already-available machines:
 
@@ -831,7 +865,7 @@ HTTP/1.1 200 OK
 | Machine          | Stable identity, evidence, enrolment, addresses, transport, assignment and observations. |
 | Cluster          | Endpoint, versions, secret generation, policy and member assignments.                    |
 | FragmentRevision | Immutable native Talos YAML source.                                                      |
-| ProfileRevision  | Immutable ordered fragment references.                                                   |
+| ProfileRevision  | Immutable ordered fragment references; a set without an order once §6.2 is built.        |
 | Draft            | Mutable composition and assignment proposal.                                             |
 | Release          | Immutable published cluster/machine desired state.                                       |
 | Operation        | Durable execution state and step journal.                                                |
@@ -889,7 +923,7 @@ Out-of-band talosctl changes will happen during emergencies. Automatically rever
 
 - **Revert** through a new approved plan to the selected applicable release, after checking current assignment and cluster state.
 
-- **Adopt** only after extracting known/marked secrets from the observed effective config (§7.1). Persist a sanitized draft with references and an encrypted exact baseline, then review, publish and approve changes. Failed or interrupted adoption must not leave plaintext secrets in drafts, indexes, staging or logs.
+- **Adopt** only after extracting known/marked secrets from the observed effective config (§7.1). Persist a sanitized draft with references and an encrypted exact baseline, then review, publish and approve changes. Failed or interrupted adoption must not leave plaintext secrets in drafts, indexes, staging or logs. Once §6.2 is built, an adopted change goes into the own fragment of that machine, in a new version of the cluster.
 
 - **Freeze** reconciliation temporarily while incident work continues. The PoC roles that may freeze and unfreeze are in §13.7.
 
@@ -925,7 +959,7 @@ Revocation before that commitment prevents a new authorized dispatch. Revocation
 
 Direct emergency Talos access remains independent of this application policy and is handled as observed drift afterward.
 
-**Decision: approving is separate from applying** (owner, 29 November 2026, [role rework](https://github.com/ginsys/bronzeward/issues/1312); decided, built in part). Built: one approval covers one plan of one cluster, and a plan a person approved is not sent until a `warden` starts its apply (the apply start, [persistence and API §8.1](../spec/persistence-api.md#81-plans-and-their-operations), API revision 43); a plan a standing rule approves has no apply start, and is committed when its own gates allow, inside the rule's window where the rule has one. One act approves the plans of one cluster or several, all or none, one approval each (`POST /approvals`, T5k, API revision 44; the command and the web console follow). A `warden` can give the start a time window, and the controller then commits the plan only inside it (API revision 45; [ginsys/bronzeward#1514](https://github.com/ginsys/bronzeward/issues/1514)); a window is part of the start and cannot be changed, so changing one means revoking the plan and starting a new one. A standing rule can carry a daily window, and the plans it approves are then committed only inside it, and a plan committed inside it is sent at once, even after the window closes (API revision 46; [ginsys/bronzeward#1528](https://github.com/ginsys/bronzeward/issues/1528)). The clients offer the rule window (`bronzewardctl rule create --window-from/--window-until/--window-zone`, the Write a rule page). Not built: a window other than daily. The owner: "does it make sense to split "approving" and "applying"? I think it does." (15:53 CET).
+**Decision: approving is separate from applying** (owner, 29 November 2026, [role rework](https://github.com/ginsys/bronzeward/issues/1312); built). One approval covers one plan of one cluster, and a plan a person approved is not sent until a `warden` starts its apply (the apply start, [persistence and API §8.1](../spec/persistence-api.md#81-plans-and-their-operations), API revision 43); a plan a standing rule approves has no apply start, and is committed when its own gates allow, inside the rule's window where the rule has one. One act approves the plans of one cluster or several, all or none, one approval each (`POST /approvals`, T5k, API revision 44; the command and the web console offer it too). A `warden` can give the start a time window, and the controller then commits the plan only inside it (API revision 45; [ginsys/bronzeward#1514](https://github.com/ginsys/bronzeward/issues/1514)); a window is part of the start and cannot be changed, so changing one means revoking the plan and starting a new one. A standing rule can carry a daily window, and the plans it approves are then committed only inside it, and a plan committed inside it is sent at once, even after the window closes (API revision 46; [ginsys/bronzeward#1528](https://github.com/ginsys/bronzeward/issues/1528)). The clients offer the rule window (`bronzewardctl rule create --window-from/--window-until/--window-zone`, the Write a rule page). Not built: a window other than daily. The owner: "does it make sense to split "approving" and "applying"? I think it does." (15:53 CET).
 
 - One approval may cover one cluster, a chosen set of clusters or all of them (16:04 CET: "all or a set or just 1 cluster"). One act names the exact plans shown and records one approval per plan (30 November 2026, 09:28 CET, typed "A"). What was reviewed is what is approved: a plan made later, for any of those clusters, is not covered. Each cluster keeps its own publication.
 - An approved change waits in a queue for each cluster: apply now, apply in a time window, or roll out on its own in a window. A plan carries one approval, and choosing "apply now" or a window is a separate act after it. An approval given by a standing rule (§13.9) means "apply now", or, where the rule carries a daily window, "apply inside the window": no person stands between a matching rule and the send (30 November 2026, 09:23 CET, typed "A"; the window built for [ginsys/bronzeward#1528](https://github.com/ginsys/bronzeward/issues/1528)).
@@ -939,13 +973,15 @@ The 29 November rows quote the owner. The reasons and the options not chosen in 
 
 | Question | Chosen (owner decision) | Not chosen | Why |
 |---|---|---|---|
-| Approving and applying | Two acts, with a queue per cluster between them | One act, as built | The owner: "depending on cluster, an apply might be done on specific times, or might be apporoved to auto reollout in a certain time window" |
+| Approving and applying | Two acts, with a queue per cluster between them | One act, as it was built then | The owner: "depending on cluster, an apply might be done on specific times, or might be apporoved to auto reollout in a certain time window" |
 | Who applies | The role that approves | A separate role for applying | The owner: "does not necessiate a separate role" |
 | What an approval of several clusters names | The exact plans shown, in one act, with one approval per plan | A shared revision and the clusters, covering later plans; one draft and release across clusters | What was reviewed is what is approved. The first approves diffs nobody saw and overlaps standing rules; the second reverses the 25 November decision and is a large build. Cost: a publication for each cluster |
 | The queue and standing rules | One approval per plan; "apply now" or a window is a separate act; a rule approval means "apply now", or inside the rule's daily window where it has one | Plans a rule approved also waiting for a `warden` | It keeps both earlier decisions. Waiting ends unattended runs; the window on a rule came as the later change the owner placed on 30 November (ginsys/bronzeward#1528) |
 | Expiry of a queued approval | None of its own; the plan's expiry bounds it | A shorter approval expiry the `warden` may set; no expiry while queued | No new mechanism and no bound loosened. The first is a second clock; the second sends approvals weeks old |
 
-**Build** (owner, 30 November 2026, 11:11 CET, typed "A: Start now", [the schedule](https://github.com/ginsys/bronzeward/issues/1312#issuecomment-7275289652)): the role rework is built in the order the options put to the owner proposed, the roles first; the first item is the five-role ladder, installation-wide ([ginsys/bronzeward#1334](https://github.com/ginsys/bronzeward/issues/1334)). Each later item, this section's among them, gets an issue of its own when it starts. Nothing this section decides is built.
+**Build** (owner, 30 November 2026, 11:11 CET, typed "A: Start now", [the schedule](https://github.com/ginsys/bronzeward/issues/1312#issuecomment-7275289652)): the role rework is built in the order the options put to the owner proposed, the roles first; the first item is the five-role ladder, installation-wide ([ginsys/bronzeward#1334](https://github.com/ginsys/bronzeward/issues/1334)). Each later item, this section's among them, got an issue of its own. Everything this section decided in November is built.
+
+**Decision: one press to approve and send** (owner, 26 December 2026, 18:09 CET, [ginsys/bronzeward#1686](https://github.com/ginsys/bronzeward/issues/1686); not built). Approving and applying stay two acts, and each is recorded. A person who may do both does them with one press, "Approve and send", on one page. The machines then get the version one by one, workers first and control planes last, and it stops at the first trouble (owner, 15:32 CET: the next starts when the previous one applied the change cleanly and restarted properly, if a restart was intended). Not chosen: approve first, and send on a second page. *Built today:* the Approvals page can also start applying with the same press, one start for each plan that applies configuration. New are the one page from change to sending, the wait for each machine's health, and the stop.
 
 *Derived:* the paragraphs above on a bound plan hold for a queued apply too, so a bound input that changes while it waits needs re-evaluation and, where the approved scope changes, a new approval. The decision names no dispatch by a person, so the recorder reads dispatch as staying the controller's.
 
@@ -1040,7 +1076,7 @@ Application audit events explain the human and application intent: draft changed
 
 **Decision** (owner, 25 September 2026, [identity and approval policy](https://github.com/ginsys/bronzeward/issues/14); follow-up decisions on the same issue that day settled plan creation, role administration, revocation after the commitment, grant scope, the approval-count rationale and the remaining PoC acts). For the configuration-control PoC (§18.2):
 
-The roles, items and scenarios below record the policy of 25 September 2026. A rework of the roles and rights, decided on 29 and 30 November 2026, closes this section. Its first item, a ladder of installation-wide roles, is built ([ginsys/bronzeward#1334](https://github.com/ginsys/bronzeward/issues/1334)) and the rest is not: in the policy below, read `approver` as `warden` and `recovery-admin` as `admin`, with the changes that the rework's table of reversals marks as built.
+The roles, items and scenarios below record the policy of 25 September 2026. A rework of the roles and rights, decided on 29 and 30 November 2026, closes this section. It is built, except what it marks as later: in the policy below, read `approver` as `warden` and `recovery-admin` as `admin`, with the changes that the rework's table of reversals marks as built.
 
 Items labelled *derived* are the recorder's inferences, not the owner's decision, and remain for the owner to review.
 
@@ -1167,7 +1203,7 @@ Items labelled *derived* are the recorder's inferences, not the owner's decision
   - The two self-approval edge cases in item 3: persistence and API contracts (#18) and execution and recovery contracts (#19).
 - Settled since, on [#20](https://github.com/ginsys/bronzeward/issues/20): the privileged ingestion that feeds an adoption (§9.1, Appendix B AdoptCluster) is a human `author`'s, and automation does not ingest ([persistence and API contracts](../spec/persistence-api.md) choice §17.22). Its mechanics belong to the [secret ingress and compilation contracts](https://github.com/ginsys/bronzeward/issues/17). For the PoC, losing a role, rather than an identity revocation, does not invalidate approvals given under it; the operator revokes the approval or the identity instead (persistence and API contracts choice §17.23).
 
-**Rework of roles and rights** (owner, 29 November 2026, [role rework](https://github.com/ginsys/bronzeward/issues/1312); decided, built in part). Asked for with "we need to rethink all roles and rights, and settle this better" (15:42 CET); the ladder was approved at 16:13 CET: "1 ladder approved". The answers of 30 November 2026 to its open points are part of it. The five-role ladder, installation-wide, is built ([ginsys/bronzeward#1334](https://github.com/ginsys/bronzeward/issues/1334), [persistence and API §10.3.4](../spec/persistence-api.md#1034-the-role-ladder)) and is what Bronzeward enforces. Of the rights below, those that no route serves yet (applying and its window and what is marked later) are not built. An admin talosconfig is handed out by the server ([persistence and API §3.4](../spec/persistence-api.md#34-first-keys-and-the-talos-signer)) and so is an admin kubeconfig, with `bronzewardctl cluster talosconfig` and `cluster kubeconfig` or the cluster page's **Download talosconfig** and **Download kubeconfig**. Administering grants is built, installation-wide and on named clusters, through the API, `bronzewardctl grant` and the web console's Grants page ([persistence and API §10.6](../spec/persistence-api.md#106-stored-grants)). Each role of the ladder includes every role below it:
+**Rework of roles and rights** (owner, 29 November 2026, [role rework](https://github.com/ginsys/bronzeward/issues/1312); built, except what is marked later). Asked for with "we need to rethink all roles and rights, and settle this better" (15:42 CET); the ladder was approved at 16:13 CET: "1 ladder approved". The answers of 30 November 2026 to its open points are part of it. The five-role ladder, installation-wide, is built ([ginsys/bronzeward#1334](https://github.com/ginsys/bronzeward/issues/1334), [persistence and API §10.3.4](../spec/persistence-api.md#1034-the-role-ladder)) and is what Bronzeward enforces. Applying and its window are built too (§12.7). Of the rights below, only what is marked later is not built. An admin talosconfig is handed out by the server ([persistence and API §3.4](../spec/persistence-api.md#34-first-keys-and-the-talos-signer)) and so is an admin kubeconfig, with `bronzewardctl cluster talosconfig` and `cluster kubeconfig` or the cluster page's **Download talosconfig** and **Download kubeconfig**. Administering grants is built, installation-wide and on named clusters, through the API, `bronzewardctl grant` and the web console's Grants page ([persistence and API §10.6](../spec/persistence-api.md#106-stored-grants)). Each role of the ladder includes every role below it:
 
 | Role | Adds | Automation may hold it |
 |---|---|---|
@@ -1190,7 +1226,7 @@ Items labelled *derived* are the recorder's inferences, not the owner's decision
 - Each such mapping carries a scope, the clusters it covers (09:32 CET, typed "A"). A stored grant carries a scope too. Group names do not carry the scope, and an import still grants nothing. *Derived:* every change of a mapping's scope, one for a new cluster included, is a configuration change. The 09:32 answer also kept grants out of Bronzeward for now; the 09:47 answer replaces that part.
 - *Derived*, for the owner to correct: a person's roles are the union of their stored grants and their mapped groups, neither source removes what the other grants, and revoking a person ends both.
 
-What the rework reverses. A row marked built holds now ([ginsys/bronzeward#1334](https://github.com/ginsys/bronzeward/issues/1334)); the others hold once built:
+What the rework reverses. Every row is built and holds now:
 
 | Before the rework | Under the rework |
 |---|---|
@@ -1198,7 +1234,7 @@ What the rework reverses. A row marked built holds now ([ginsys/bronzeward#1334]
 | An identity may publish without being able to edit drafts (item 2, `publisher`) | `publisher` includes `author` (built) |
 | `approver`, and a separate `recovery-admin` that carries no approval (items 2 and 5, and "Recovery authority" below the scenarios) | `warden`; recovery and identity revocation are `admin`'s, and `admin` includes `warden` (built) |
 | Grants are installation-wide (item 2, "Grant scope") | Scoped grants and a scope on each group mapping (built) |
-| A person's roles come only from identity-provider group claims mapped in the deployment configuration, and no application role grants roles (item 2, "Role administration", and "Role administration" below the scenarios) | Bronzeward stores grants, which an `admin` administers; the mapping stays as an option |
+| A person's roles come only from identity-provider group claims mapped in the deployment configuration, and no application role grants roles (item 2, "Role administration", and "Role administration" below the scenarios) | Bronzeward stores grants, which an `admin` administers; the mapping stays as an option (built) |
 | An `author` supplies and replaces a cluster's key (18 November 2026, §13.2) | A `warden`; automation keeps the two key permissions (built) |
 | An `author` records inventory and runs discovery (§13.9) | A `warden`; automation keeps the `inventory` permission (built) |
 | A human `author` imports a machine's configuration ("Settled since" above; persistence and API choice §17.22) | A `warden`, so still a person (built) |
@@ -1216,7 +1252,7 @@ The last three rows are of 30 November. Their options not chosen and reasons are
 | How a role is limited to clusters | Each group mapping carries a scope | The scope encoded in group names | Groups multiply, and a misnamed group grants authority |
 | Where grants are kept | Stored in Bronzeward, with the group mapping kept as an option | Identity-provider groups only, mapped in the deployment configuration; the mappings now and stored grants added later | The owner's words are above. A small installation without an identity provider needs grants that do not come from its groups. Cost: storage, routes, audit, a first-admin setup and restore rules |
 
-**Build** (owner, 30 November 2026, 11:11 CET, typed "A: Start now", [the schedule](https://github.com/ginsys/bronzeward/issues/1312#issuecomment-7275289652)): scheduled in the order the options put to the owner proposed, the roles first; the first item is the five-role ladder, installation-wide ([ginsys/bronzeward#1334](https://github.com/ginsys/bronzeward/issues/1334)), which is built, and each later item gets an issue of its own when it starts.
+**Build** (owner, 30 November 2026, 11:11 CET, typed "A: Start now", [the schedule](https://github.com/ginsys/bronzeward/issues/1312#issuecomment-7275289652)): scheduled in the order the options put to the owner proposed, the roles first; the first item is the five-role ladder, installation-wide ([ginsys/bronzeward#1334](https://github.com/ginsys/bronzeward/issues/1334)), which is built, and so are the later items, each under an issue of its own.
 
 **A revoked grant and the person's standing rules** (the lead's decision under the lead's mandate, 30 November 2026, 11:10 CET, not the owner's, and the owner may reverse it; built). Revoking a stored `warden` or `admin` grant also ends that person's standing rules (§13.9) on the clusters the grant covered, even where a mapped group or another stored grant still gives the role, and the person writes them again. It only tightens, and ending too much costs writing a rule again.
 
@@ -1264,7 +1300,7 @@ Reconsideration needs a stated direct-access use case the current model cannot s
 - Bronzeward keeps every cluster's full secrets and can hand out an admin talosconfig, and a kubeconfig, at any time, for a created and an imported cluster alike. Each handout is recorded in the audit trail.
 - It stores each cluster's whole Talos secrets set when the cluster is first keyed, and signs both handouts itself (30 November 2026, 09:14 CET, typed "A: store the whole secrets set"). Accepted with the choice: Bronzeward holds more powerful secrets than before, and a cluster keyed before this change must have its key supplied again. It reverses holding only the `os` CA key from a first key (§13.2). The options put to the owner say that all three kinds of first key can yield the set, per Talos documentation; a test with a disposable node or synthetic documents now shows which parts each kind yields (persistence and API §3.4). The kubeconfig is signed from the set's Kubernetes CA; that the cluster trusts that CA is not checked.
 - A handed-out certificate lives 24 hours by default (30 November 2026, 09:07 CET, typed "A but the maximum life time up to 1 year"). A longer lifetime may be asked for, up to 1 year, and a deployment sets its own maximum within that bound. Neither figure is measured. *Derived:* the short default bounds a leaked file to a day. It does not bound a hostile holder of the talosconfig, whose admin certificate can mint longer ones (§13.2). How a kubeconfig certificate could be revoked was not examined.
-- A person who is `warden` of the cluster, or an `admin` (§13.7, rework), may ask (14:26 CET: "A person with recovery-admin obviosuly, butalso any one who is admin of a cluster"; the role named there, `recovery-admin`, has since become `admin`). Built grants are installation-wide, so a `warden` of one cluster needs scoped grants (*derived*).
+- A person who is `warden` of the cluster, or an `admin` (§13.7, rework), may ask (14:26 CET: "A person with recovery-admin obviosuly, butalso any one who is admin of a cluster"; the role named there, `recovery-admin`, has since become `admin`). A grant can be limited to named clusters (§13.7, built), so a `warden` of one cluster gets the access to that cluster only (*derived*).
 - No automation token receives a talosconfig: automation gets access through a person, outside Bronzeward (16:20 CET: "2 as described: NO").
 - The talosconfig carries the Talos admin role only (16:26 CET).
 - The kubeconfig carries the group `system:masters`, under the handout's own user name (the lead's decision of 19 December 2026, not the owner's, and the owner may reverse it; [persistence and API §3.4](../spec/persistence-api.md#34-first-keys-and-the-talos-signer)).
@@ -1293,6 +1329,12 @@ Reconsideration needs a stated direct-access use case the current model cannot s
 *Derived:* once handed out, a credential is used directly against the cluster: Bronzeward records the handout, but does not authorize, fence or attribute the use, and a configuration change made with it would appear as drift, as for the operator-held copies above.
 
 ### 13.9 API automation without a person at each step
+
+**Decision: a `warden` sets what an automation may do** (owner, 26 December 2026, 15:51 CET, [ginsys/bronzeward#1686](https://github.com/ginsys/bronzeward/issues/1686#issuecomment-8095826526); not built): "which rights an automation gets is configurable, so both A and B are possible, and a warden of bronzeward can decide what he want s automated and what not". A was approving and sending within limits, B the whole `warden` role. The limits are named clusters, kinds of change and an end date; where a `warden` allowed it, an automation may also approve and send to a control plane, and with a restart. **Once built, this replaces three decisions** of this section and §13.7: that automation never approves (25 September 2026), that only a person's standing rule approves for it (26 November), and that such a rule covers only workers without a restart (27 November). **Until then the server keeps the rules below**, with one change: from [step 4 of the build order](way-of-working.md#step-4-save-a-version) a person approves every change in an own fragment, and a standing rule never does.
+
+*Details of the lead, accepted with the design on 27 December:* only a person who is `warden` sets this, and gives only what they hold; a new automation may do nothing; `admin` stays for people; each act is recorded under the automation's name. Three things stay with a person in every case: giving rights, taking in what a machine runs (an import, or adopting a change), and admitting a machine that waits. The decision of 29 November 2026 also stays (§13.8): no automation receives a talosconfig, whatever its role. The same holds for a kubeconfig, as the server does today.
+
+*Who reads an own fragment (§6.2), accepted with the design:* a person who is `author` for that cluster or above reads its values. A `viewer` sees which settings are there and where they come from. An automation reads them only where it is `author` or `publisher` and a `warden` allowed it, or where it holds `warden`. The lead settled two cases on 27 December 2026, and the owner may reverse them: a copy that a `warden` hid stays readable for wardens only, also inside an own fragment; a configuration imported from a file follows the rule once its importer has finished the review, and before that only the importer reads it. The second case is wider than today, where only the importer ever reads a file import.
 
 **Decision** (owner, 26 and 27 November 2026, [ginsys/bronzeward#1209](https://github.com/ginsys/bronzeward/issues/1209), and for the standing rules' contract 29 November 2026, [ginsys/bronzeward#1225](https://github.com/ginsys/bronzeward/issues/1225); the owner's words and times are on those issues): an automation that drives Bronzeward through its API may do the work of onboarding and routine change without a person at each step, inside limits a person set in advance. **Of this section only the permission mechanism, the inventory routes, the two key rights, the token renewal and the standing rules are built** (see "Decided, not built" below); the rest is decided and not built. The persistence and API contract describes what the server does today; its [section 10.3.1](../spec/persistence-api.md#1031-automation-permissions-and-standing-rules-decided-not-built) states what is decided on top of it, and each build item changes the contract's tables in the change that builds it.
 
@@ -1421,7 +1463,7 @@ The platform should generate redacted support bundles containing machine invento
 | Multi-tenancy                   | Single administrative domain versus hard tenant isolation.                                       | Defer hard multi-tenancy.                                                                     |
 | Policy language                 | Built-in rollout policies versus generic policy engine.                                          | Built-in policies first; avoid premature OPA-style abstraction.                               |
 | Custom extension                | Per-node reverse tunnel with ordinary web egress.                                                | Last resort only.                                                                             |
-| Patch scope model               | Copy Omni's four scopes versus fixed layers with profiles.                                       | Preserve the same semantic distinctions; use fixed layers and explicit order within a layer.  |
+| Patch scope model               | Copy Omni's four scopes versus fixed layers with profiles.                                       | Decided 26 December 2026: places, the narrower wins, no order set by a person (§6.2; not built). Fixed layers with an explicit order are what is built. |
 | Configuration activation        | Immediate reconciliation versus explicit release/approval.                                       | Explicit immutable releases first; allow policy-based automatic publication or rollout later. |
 | Extensions and kernel arguments | Treat as generic YAML fragments versus dedicated inputs.                                         | Dedicated inputs because image, reboot and early-boot semantics differ.                       |
 | Build versus adopt Omni         | Implement this platform versus deploy self-hosted Omni.                                          | Gate evaluated 3 Aug 2026: three hard differentiators confirmed; currently favours build.     |
@@ -1534,6 +1576,8 @@ This milestone requires the selected database/provider behavior (§7.7), scoped 
 
 ### 18.3 Phase 2 - machine lifecycle
 
+*Since 26 December 2026* the inventory of maintenance machines, adding a machine and making a new cluster, with its first installation and the durable bootstrap, belong to the way of working that is built now (§9.3), in the [build order](way-of-working.md#the-build-order). The rest of this list stays later.
+
 - Maintenance machine inventory and manual claim.
 
 - Assign and add a worker to an existing cluster.
@@ -1612,7 +1656,7 @@ The upgrade-transition acceptance item of §18.3 is part of this proof: neither 
 | Kubernetes proxy semantics             | SideroLink does not automatically provide a stable, authenticated Kubernetes API endpoint.                                                                                               |
 | Undifferentiated Omni reimplementation | Most configuration and lifecycle mechanics already exist in Omni. The project must prove hard ownership, licensing, release or transport requirements rather than merely reproduce them. |
 | Control-plane scope creep              | A configuration-centred product can gradually absorb proxies, backups, workload management and infrastructure until it becomes a full Omni clone.                                        |
-| Patch-model complexity                 | Unrestricted profiles and ordering can become less understandable than Omni's fixed scopes; fixed layers and provenance are mandatory.                                                   |
+| Patch-model complexity                 | Unrestricted profiles and ordering can become less understandable than Omni's fixed scopes; fixed places, one rule for what wins and provenance are mandatory (§6.2).                    |
 
 Additional critical risks are plaintext entering persistent history before extraction, secret/key dependency loss despite retained ciphertext, metadata checks becoming unknown without alerting, stale executors applying superseded intent, and assuming portable SQL semantics from a shared driver API. Experiments E1–E5 address these before implementation contracts are finalized.
 
@@ -1644,7 +1688,7 @@ Additional critical risks are plaintext entering persistent history before extra
 
 - Which Omni differentiators are non-negotiable enough to justify a new platform: production licence, OpenBao custody, direct Talos access, optional overlay, reusable profiles, explicit releases, or all of these? *Answered in 0.4: production licence, explicit releases/approvals and direct access with optional overlay are hard requirements; OpenBao custody is a preference.*
 
-- Should the fixed configuration layers map almost exactly to Omni's Machine, Cluster, MachineSet and ClusterMachine semantics?
+- Should the fixed configuration layers map almost exactly to Omni's Machine, Cluster, MachineSet and ClusterMachine semantics? *Answered on 26 December 2026: no; places replace the layers (§6.2).*
 
 - Which image/extension and kernel-argument capabilities must be present in version 1 rather than deferred?
 
@@ -1706,7 +1750,9 @@ Omni applies patch scope before patch weight. Its precedence is Machine -> Clust
 | Assignment-specific | ClusterMachine-scoped patch; highest precedence.                              | Cluster-machine override for the current assignment; highest normal fragment layer. |
 | Within one layer    | Numeric weight or template array order.                                       | Explicit immutable fragment order within the profile/layer.                         |
 
-The proposal should preserve these semantic layers rather than offer arbitrary global ordering. Profiles are a reuse mechanism inside the model, not a licence to create an unbounded inheritance graph.
+The table gives the layers as they were proposed. All are built except the machine-intrinsic one: today what was read from the machine (its import base) holds that position. Since 26 December 2026 places replace them (§6.2, not built): all machines, control planes or workers, groups that people make, and one machine. The narrower place wins, and there is no weight and no order. A group differs from a MachineSet in that a machine can be in several, and two that differ are refused. A setting tied to a machine outside every cluster is not part of it.
+
+Bronzeward keeps a fixed set of places rather than offer arbitrary global ordering. Profiles are a reuse mechanism inside the model, not a licence to create an unbounded inheritance graph.
 
 ### 20.5 Ownership and protected fields
 
@@ -1720,7 +1766,7 @@ Omni reserves cluster identity, secrets, CAs, machine credentials, endpoint and 
 | Machine credentials             | Managed internally by Omni.                                  | Generated from the selected secret generation and used by the reconciler.                       |
 | System extensions/image         | ExtensionsConfigurations and image lifecycle.                | Dedicated release input with Talos upgrade/install semantics.                                   |
 | Kernel and early-boot arguments | KernelArgs resource; SideroLink arguments remain Omni-owned. | Dedicated enrolment/release input, separately reviewed from persisted machine config.           |
-| Ordinary Talos settings         | Native strategic patches at supported scopes.                | Native fragments/profiles at fixed layers.                                                      |
+| Ordinary Talos settings         | Native strategic patches at supported scopes.                | Native fragments/profiles at fixed layers; at places once §6.2 is built.                        |
 
 Operator ownership does not mean every sensitive field becomes editable in arbitrary YAML. Critical identity and secret fields should remain protected from normal fragment composition and change only through dedicated, audited workflows.
 
@@ -1806,7 +1852,7 @@ ingress:
 
 ### A.2 Thin profile and machine assignment metadata
 
-This metadata is platform-specific, but the referenced configuration remains native Talos YAML.
+This metadata is platform-specific, but the referenced configuration remains native Talos YAML. It shows the assignment of today's model, which places replace once built (§6.2).
 
 ```yaml
 apiVersion: management.example.io/v1alpha1
