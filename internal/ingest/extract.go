@@ -623,9 +623,16 @@ func unloadedRefusals(docs []*yaml.Node) error {
 	if err != nil {
 		return err
 	}
-	bad, err := mergeKeyDocs(stream)
+	bad, err := droppedDocs(stream)
 	if err != nil {
 		return refuse(RuleSchemaUnloadable) // the machinery's own decoder does not take the text
+	}
+	if len(bad) > 0 {
+		return &Refusal{Rule: RuleSchemaUnloadable, Paths: bad, Detail: NoAPIVersionMessage}
+	}
+	bad, err = mergeKeyDocs(stream)
+	if err != nil {
+		return refuse(RuleSchemaUnloadable)
 	}
 	if len(bad) > 0 {
 		return &Refusal{Rule: RuleMergeKey, Paths: bad, Detail: MergeKeyMessage}

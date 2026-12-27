@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/ginsys/bronzeward/internal/ingest"
 )
 
 // Two libraries give two values for {1: explicit, <<: {"1": inherited}}, so the comparison, which composes
@@ -81,17 +83,28 @@ func TestCompileRefusesANonStringKeyBesideAMerge(t *testing.T) {
 	}
 }
 
-// The library drops a document that holds only a kind and a name. This is why the save refuses the volume
-// kind before that (internal/ingest); a text stored earlier still composes without it.
-func TestLibraryDropsADocumentOfKindAndName(t *testing.T) {
-	in := layers(t)
-	in.Fragments = []Source{{Revision: "rev-old", Digest: "old", Name: "old",
-		Text: sanitized(t, "machine:\n  env: {EXAMPLE: ok}\n---\nkind: InlineDataVolumeConfig\nname: app\n", nil)}}
-	c, err := Compile(in)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if out := string(c.Materialized().bytes()); !strings.Contains(out, "EXAMPLE") || strings.Contains(out, "InlineDataVolumeConfig") {
-		t.Fatal("the library keeps the document, or drops the one beside it")
+// The library drops a document that holds only a kind and a name. A text saved before the save refused it is
+// refused when it is composed, so that no release is made without it (compilation.md §6 step 5).
+func TestCompileRefusesADocumentTheLibraryDrops(t *testing.T) {
+	const first = "machine:\n  env: {EXAMPLE: ok}\n---\n"
+	for name, doc := range map[string]string{
+		"an unknown kind, named": "kind: NoSuchConfig\nname: qzx0\n",
+		"the volume kind":        "kind: InlineDataVolumeConfig\nname: qzx0\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			in := layers(t)
+			in.Fragments = []Source{{Revision: "rev-old", Digest: "old", Name: "old", Text: sanitized(t, first+doc, nil)}}
+			_, err := Compile(in)
+			var r *Error
+			if !errors.As(err, &r) || r.Rule != RuleSchemaUnloadable || r.Input != "fragment[0]" || !slices.Equal(r.Paths, []string{"doc[1]"}) {
+				t.Fatalf("%v, want a schema-unloadable refusal of fragment[0] at doc[1]", err)
+			}
+			if r.Message != ingest.NoAPIVersionMessage {
+				t.Errorf("message %q", r.Message)
+			}
+			if strings.Contains(err.Error(), "qzx0") {
+				t.Errorf("the refusal quotes the input: %s", err)
+			}
+		})
 	}
 }

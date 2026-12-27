@@ -14,12 +14,52 @@ import (
 const MergeKeyMessage = "a mapping with a merge key (<<) holds, itself or in a mapping it merges, a key that is not a plain string, " +
 	"and Talos versions do not agree on the value that wins: write the key in quotes, or write the merged keys out"
 
+// NoAPIVersionMessage is what a person is told where the library would drop a document, at save and at
+// composition.
+const NoAPIVersionMessage = "a document holds only version, kind or name and has no apiVersion, so Talos would drop it: " +
+	"add apiVersion, or remove the document"
+
 // MergeKeyDocs is every document ("doc[n]") of the stream that has a mapping with a merge key and with a
 // key that is not a plain string, its own or one it merges (compilation.md §2.3 step 2). The keys are not
 // compared with each other. An error is the decoder's, which can quote the stream.
 func (r Resolved) MergeKeyDocs() ([]string, error) { return mergeKeyDocs(r.bytes()) }
 
 func mergeKeyDocs(stream []byte) ([]string, error) {
+	return docsWhere(stream, func(doc *yamlv4.Node) bool { return mergesNonString(doc, map[*yamlv4.Node]bool{}) })
+}
+
+// DroppedDocs is every document ("doc[n]") of the stream that the library would drop although it says a
+// kind or a name (compilation.md §2.3 step 2). An error is the decoder's, which can quote the stream.
+func (r Resolved) DroppedDocs() ([]string, error) { return droppedDocs(r.bytes()) }
+
+func droppedDocs(stream []byte) ([]string, error) { return docsWhere(stream, dropped) }
+
+// dropped is the machinery's own test of an empty document (config/configloader/internal/decoder), which
+// it makes before it asks for an apiVersion: every key is version, kind or name, and every key and value is
+// a scalar. A document without a kind and a name says nothing and is not refused.
+func dropped(doc *yamlv4.Node) bool {
+	if len(doc.Content) != 1 || doc.Content[0].Kind != yamlv4.MappingNode {
+		return false
+	}
+	named, m := false, doc.Content[0]
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		key, value := m.Content[i], m.Content[i+1]
+		if key.Kind != yamlv4.ScalarNode || value.Kind != yamlv4.ScalarNode {
+			return false
+		}
+		switch key.Value {
+		case "kind", "name":
+			named = true
+		case "version":
+		default:
+			return false
+		}
+	}
+	return named
+}
+
+// docsWhere is every document ("doc[n]") of the stream that match reports.
+func docsWhere(stream []byte, match func(*yamlv4.Node) bool) ([]string, error) {
 	var out []string
 	dec := yamlv4.NewDecoder(bytes.NewReader(stream))
 	for i := 0; ; i++ {
@@ -29,7 +69,7 @@ func mergeKeyDocs(stream []byte) ([]string, error) {
 		} else if err != nil {
 			return nil, err
 		}
-		if mergesNonString(&doc, map[*yamlv4.Node]bool{}) {
+		if match(&doc) {
 			out = append(out, fmt.Sprintf("doc[%d]", i))
 		}
 	}

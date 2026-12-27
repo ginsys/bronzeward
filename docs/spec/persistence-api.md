@@ -1195,7 +1195,7 @@ both are empty for the `v1alpha1` document, which has neither.
 | `import-base` | the release's import base for the machine is neither the `Applied` release's nor a thinned revision whose parent is it (§3.2.2) |
 | `renderer` | either release records a target contract the running build does not compose (compilation §10.2) |
 | `unsupported-reference` | on either side, composition would touch a key, or a reference is one a stand-in cannot stand for (compilation §6.2, "Which compositions are decided") |
-| `not-composed` | a side does not compose with the stand-ins (one that holds a merge key beside a key that is not a plain string never does, compilation §6 step 5), its layers set a key that a node merges otherwise than the running build's library, compilation §6.2 cannot compare the two results, or the deadline passes |
+| `not-composed` | a side does not compose with the stand-ins (one that holds a merge key beside a key that is not a plain string, or a document that the library would drop, never does, compilation §6 step 5), its layers set a key that a node merges otherwise than the running build's library, compilation §6.2 cannot compare the two results, or the deadline passes |
 | `key-differs` | the two compositions differ and a differing node holds a stand-in |
 
 The first three are decided from stored records before anything is composed.
@@ -1239,7 +1239,8 @@ the verdict out of URLs, browser storage and logs.
 - It runs two of a publication's own checks: this build composes the contract,
   and no key is set that a node of it merges otherwise (compilation §10.2,
   `contract-merge`). Composing itself also refuses a mapping of the rule
-  `merge-key`, as a publication's does (compilation §6 step 5). It runs none of
+  `merge-key`, and a document that the library would drop, as a publication's
+  does (compilation §6 step 5). It runs none of
   the others (compilation §6 steps 3, 7 and 8); both releases passed them when
   they were published.
 - A secret cannot move into a shared fragment, because the thinner base keeps
