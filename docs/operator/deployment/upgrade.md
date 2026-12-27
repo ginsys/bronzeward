@@ -236,8 +236,7 @@ given here was checked with both libraries. It was validated, not applied to a m
 | An `ExtensionServiceConfig` with a `name` that holds more than `a-z`, `0-9`, `-` and `_` | The name of the extension service, which holds only those characters. |
 | An extension service's configuration file with a `mountPath` such as `etc/x`, `/etc/./x` or `/etc/x/` | The shortest path from `/`, such as `/etc/x`: no `.` or `..` part, no `//`, no `/` at the end, and no second file on that path. |
 | Two `mountPath`s of one service, one under the other, such as `/etc/a` and `/etc/a/b` | Two paths beside each other, such as `/etc/a` and `/etc/b`. |
-| A `KubeAuthorizerConfig` with a `name` such as `Bad_Name` | A name such as `bad-name`: `a-z`, `0-9` and `-`, with a letter or digit at both ends. |
-| A `KubeAuthorizerConfig` of type `Webhook` with a `webhook` block that is not empty and lacks `connectionInfo` | Remove that `KubeAuthorizerConfig`, and keep those for `Node` and `RBAC`. The API server does not start with it, so it is not in use. |
+| A `KubeAuthorizerConfig` with a `name` such as `Bad_Name` | A name such as `bad-name`. |
 | A `KubeAuthorizerConfig` of type `Webhook` with `connectionInfo.type: KubeConfigFile` | No replacement before Talos v1.15. See below. |
 | The API server argument `authentication-token-webhook-config-file` in a `KubeAPIServerConfig` | Remove it, and every other `authentication-token-webhook-` argument, once you know that nobody signs in through that webhook. See below. |
 | A `BGPInstanceConfig` neighbor with a `holdTime` such as `1s` or `3500ms` | `0s`, or whole seconds from `3s` to `65535s`. |
@@ -255,7 +254,7 @@ configuration for these two with `talosctl`, before you replace the servers. If 
 both libraries accept it, but the API server does not start with it. **Do not just remove the authorizer:** it
 decides who may do what. Look first at what the webhook allows and refuses today. The API server asks the
 authorizers in the order of their documents. A webhook that is not the last can refuse what a later authorizer
-allows, and without it those requests pass. What the webhook allows stops. If you need it, stay on your present
+allows, and without it those requests pass. If you need it, stay on your present
 Bronzeward release.
 
 **The token webhook argument:** if anyone signs in that way, stay on your present Bronzeward release.
