@@ -1,9 +1,11 @@
 CASE small | yes/no setting left out by the narrower text | FAIL: ContainerConfig/web|/security/machinedAccess is absent, expected true | broken by: -
 CASE small | address with fewer parts over one with more | FAIL: KubeExternalManifestConfig/extra|/url is "https://example.test/a.yaml?v=1", expected "https://example.test" | broken by: -
-SUM small: 30 of 32 cases, both contracts
+CASE small | appended list at a place over the base's entry | FAIL: KubeAdmissionControlConfig/PodSecurity|/configuration/exemptions/namespaces is ["kube-system","apps"], expected ["apps"] | broken by: -
+SUM small: 30 of 33 cases, both contracts
 CASE large | yes/no setting left out by the narrower text | FAIL: ContainerConfig/web|/security/machinedAccess is absent, expected true | broken by: -
-SUM large: 31 of 32 cases, both contracts
-SUM write out: 32 of 32 cases, both contracts
+CASE large | appended list at a place over the base's entry | FAIL: KubeAdmissionControlConfig/PodSecurity|/configuration/exemptions/namespaces is ["kube-system","apps"], expected ["apps"] | broken by: -
+SUM large: 31 of 33 cases, both contracts
+SUM write out: 33 of 33 cases, both contracts
 STORED published split: all + control planes | small | same bytes
 STORED published split: all + control planes | large | same bytes
 STORED published split: all + control planes | write out | same bytes
@@ -34,6 +36,9 @@ STORED a later fragment gives an address with fewer parts | small | same bytes
 STORED a later fragment gives an address with fewer parts | large | differs at KubeExternalManifestConfig/extra|/url | own text trimmed: differs at KubeExternalManifestConfig/extra|/url
 STORED a later fragment gives an address with fewer parts | write out | differs at KubeExternalManifestConfig/extra|/url | own text trimmed: differs at KubeExternalManifestConfig/extra|/url
 ATTACHED a later fragment gives an address with fewer parts | write out | same bytes
+STORED a fragment holds an empty block | small | same bytes
+STORED a fragment holds an empty block | large | same bytes
+STORED a fragment holds an empty block | write out | same bytes
 STORED global and cluster differ | small | refused by the rules: KubeNodeConfig|/labels/tier differs at [all all] | own text trimmed: refused by the rules: KubeNodeConfig|/labels/tier differs at [all all]
 STORED global and cluster differ | large | refused by the rules: KubeNodeConfig|/labels/tier differs at [all all] | own text trimmed: refused by the rules: KubeNodeConfig|/labels/tier differs at [all all]
 STORED global and cluster differ | write out | refused by the rules: KubeNodeConfig|/labels/tier differs at [all all] | own text trimmed: refused by the rules: KubeNodeConfig|/labels/tier differs at [all all]
@@ -64,12 +69,12 @@ STORED a keyed list from the cluster and from the role | large | refused by the 
 STORED a keyed list from the cluster and from the role | write out | refused by the rules: ExtensionServiceConfig/probe|/configFiles differs at [all cp] | own text trimmed: refused by the rules: ExtensionServiceConfig/probe|/configFiles differs at [all cp]
 LESS a keyed list from the cluster and from the role | write out | same bytes | settings of the fragments still shared: taken out 1 of 3, detached 0 of 3
 ATTACHED a keyed list from the cluster and from the role | write out | refused by the rules: ExtensionServiceConfig/probe|/configFiles differs at [all cp m]
-WHOLE small: 6 of 16 shapes need the whole result as own text: global and cluster differ; global and cluster each add time servers; import holds time servers, a fragment adds one; two profiles of one layer differ; profile and own selection of one layer differ; a keyed list from the cluster and from the role
-WHOLE large: 7 of 16 shapes need the whole result as own text: a later fragment gives an address with fewer parts; global and cluster differ; global and cluster each add time servers; import holds time servers, a fragment adds one; two profiles of one layer differ; profile and own selection of one layer differ; a keyed list from the cluster and from the role
-WHOLE write out: 8 of 16 shapes need the whole result as own text: a later fragment restates a container without the yes/no setting; a later fragment gives an address with fewer parts; global and cluster differ; global and cluster each add time servers; import holds time servers, a fragment adds one; two profiles of one layer differ; profile and own selection of one layer differ; a keyed list from the cluster and from the role
-TIME small | 100 machines x 10 texts | [1.376s 1.384s 1.392s 1.532s 1.547s 1.56s 1.563s 1.564s 1.567s 1.625s 1.631s 1.633s 1.698s 1.755s 1.761s 1.779s 1.84s 1.867s 1.931s 2.206s]
-TIME large | 100 machines x 10 texts | [1.276s 1.296s 1.306s 1.313s 1.315s 1.383s 1.397s 1.444s 1.458s 1.48s 1.483s 1.496s 1.526s 1.544s 1.55s 1.681s 1.724s 2.012s 2.091s 2.66s]
-TIME write out | 100 machines x 10 texts | [1.182s 1.204s 1.207s 1.235s 1.271s 1.284s 1.319s 1.338s 1.348s 1.365s 1.369s 1.384s 1.42s 1.435s 1.454s 1.484s 1.688s 1.765s 2.034s 2.968s]
+WHOLE small: 6 of 17 shapes need the whole result as own text: global and cluster differ; global and cluster each add time servers; import holds time servers, a fragment adds one; two profiles of one layer differ; profile and own selection of one layer differ; a keyed list from the cluster and from the role
+WHOLE large: 7 of 17 shapes need the whole result as own text: a later fragment gives an address with fewer parts; global and cluster differ; global and cluster each add time servers; import holds time servers, a fragment adds one; two profiles of one layer differ; profile and own selection of one layer differ; a keyed list from the cluster and from the role
+WHOLE write out: 8 of 17 shapes need the whole result as own text: a later fragment restates a container without the yes/no setting; a later fragment gives an address with fewer parts; global and cluster differ; global and cluster each add time servers; import holds time servers, a fragment adds one; two profiles of one layer differ; profile and own selection of one layer differ; a keyed list from the cluster and from the role
+TIME small | 100 machines x 10 texts | [1.538s 1.612s 1.669s 1.734s 1.77s 1.789s 1.791s 1.822s 1.824s 1.886s 1.896s 1.941s 1.965s 1.997s 2.351s 2.405s 2.704s 3.007s 3.505s 3.689s]
+TIME large | 100 machines x 10 texts | [1.496s 1.542s 1.625s 1.669s 1.763s 1.78s 1.796s 1.837s 1.848s 1.891s 1.901s 1.911s 1.911s 1.961s 1.994s 1.997s 2.043s 2.058s 2.172s 2.254s]
+TIME write out | 100 machines x 10 texts | [1.548s 1.656s 1.673s 1.68s 1.688s 1.704s 1.763s 1.774s 1.779s 1.793s 1.812s 1.826s 1.832s 1.835s 1.885s 1.895s 1.929s 1.963s 2.032s 2.125s]
 COUNT 120 | list, appended
 COUNT 5 | list, merged by a key
 COUNT 12 | map, copied key by key
@@ -86,9 +91,11 @@ ODD two documents of one name in one text | refused: refused by the rules: a tex
 ODD whole document deleted over a wider text's settings | as expected
 ODD whole document of the base deleted | as expected
 ODD whole document deleted wider, set again narrower | refused: refused by the rules: document "TimeSyncConfig" is deleted and set
-ODD a document kind this library does not know | refused: compile: refused (rejected) at fragment[0]
+ODD a document kind this library does not know | refused: compile: refused (rejected) at base
 BREAK winner dropped | fails 23 cases
-BREAK loser written | fails 18 cases
-ORDER 32 of 32 cases give the same bytes or the same refusal in reverse order
+BREAK loser written | fails 19 cases
+OVER THE BASE appended list at a place over the base's entry | KubeAdmissionControlConfig/PodSecurity|/configuration/exemptions/namespaces is ["kube-system","apps"], expected ["apps"]
+OVER THE BASE 32 of 33 cases
+ORDER 33 of 33 cases give the same bytes or the same refusal in reverse order
 KEPT 3 cases with references: the reference and any embedded document come out as written
-ok  	github.com/ginsys/bronzeward/internal/api	107.814s
+ok  	github.com/ginsys/bronzeward/internal/api	139.462s

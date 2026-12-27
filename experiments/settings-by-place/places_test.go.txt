@@ -72,9 +72,9 @@ func canon(n *yaml.Node) string {
 	return fmt.Sprintf("%d%v", n.Kind, parts)
 }
 
-// leaf is one setting. An empty mapping holds none: thinning leaves such behind.
+// leaf is one setting. An empty mapping is one too: for Talos a block can count by being there.
 func leaf(n *yaml.Node) bool {
-	return n.Kind != yaml.MappingNode || field(n, "$patch") == "delete"
+	return n.Kind != yaml.MappingNode || len(n.Content) == 0 || field(n, "$patch") == "delete"
 }
 
 func documents(text string) []*yaml.Node {
@@ -120,6 +120,8 @@ func settings(text string) map[string]setting {
 
 func rank(at string) int {
 	switch {
+	case at == "base": // the generated configuration, under every place
+		return -1
 	case at == "all":
 		return 0
 	case at == "cp" || at == "worker":
@@ -162,7 +164,8 @@ func winners(ts []placedText, read []map[string]setting, brk string) (map[string
 		}
 		values, winner := map[string]string{}, -1
 		for _, i := range es {
-			if hidden(i) || !list && rank(ts[i].at) != top {
+			// The base's lists give way to any place, where two places' lists are refused.
+			if hidden(i) || (!list || ts[i].at == "base") && rank(ts[i].at) != top {
 				continue
 			}
 			values[read[i][k].value] = ts[i].at
@@ -388,11 +391,14 @@ func writeOut(ts []placedText, under map[string]setting, brk string) ([]string, 
 			gone[s.doc] = wholeDelete(s)
 			continue
 		}
-		if brk == "winner dropped" && !dropped {
+		if brk == "winner dropped" && !dropped && ts[win[k]].at != "base" {
 			dropped = true
 			continue
 		}
 		node := s.node
+		if node.Kind == yaml.MappingNode && len(node.Content) == 0 { // later settings may go under it
+			node = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+		}
 		for i := range ts {
 			other, held := read[i][k]
 			switch {
@@ -436,10 +442,36 @@ func writeOut(ts []placedText, under map[string]setting, brk string) ([]string, 
 // mechanism turns placed texts into composition's texts. under is what composition lays them over.
 type mechanism func(ts []placedText, under map[string]setting, brk string) ([]string, error)
 
-var mechanisms = []struct {
-	name string
-	run  mechanism
-}{{"small", small}, {"large", large}, {"write out", writeOut}}
+type way struct {
+	name   string
+	run    mechanism
+	onBase bool // reads the base as the weakest of its texts, and nothing is laid under its text
+}
+
+var writtenOut = way{"write out", writeOut, true}
+
+var mechanisms = []way{{"small", small, false}, {"large", large, false}, writtenOut}
+
+// withBase puts the generated base first among the texts.
+func withBase(t testing.TB, contract string, ts []placedText) []placedText {
+	return append([]placedText{lib("base", base(t, contract))}, ts...)
+}
+
+// placed composes placed texts as a mechanism gives them.
+func placed(t testing.TB, w way, contract string, ts []placedText, brk string) (compile.Materialized, error) {
+	under, held := stored(t, base(t, contract)), settings(base(t, contract))
+	if w.onBase {
+		ts, held = withBase(t, contract, ts), nil
+	}
+	texts, err := w.run(ts, held, brk)
+	if err != nil {
+		return compile.Materialized{}, err
+	}
+	if w.onBase {
+		under, texts = stored(t, texts[0]), texts[1:]
+	}
+	return compose(t, under, texts)
+}
 
 // ---- composing, with today's code ----
 
@@ -564,14 +596,10 @@ func flat(t testing.TB, m compile.Materialized) map[string]string {
 
 // checkCase runs one case and returns "" or why the result is not the expected one. Only values
 // the case names are printed: the rest of a configuration holds generated secrets.
-func checkCase(t testing.TB, c placesCase, contract string, mech mechanism, brk string) string {
+func checkCase(t testing.TB, c placesCase, contract string, w way, brk string) string {
 	t.Helper()
 	under := stored(t, base(t, contract))
-	texts, err := mech(c.texts, settings(base(t, contract)), brk)
-	var m compile.Materialized
-	if err == nil {
-		m, err = compose(t, under, texts)
-	}
+	m, err := placed(t, w, contract, c.texts, brk)
 	switch {
 	case c.refused && err != nil:
 		return ""
@@ -632,10 +660,10 @@ func TestPlacesCases(t *testing.T) {
 		for _, c := range placesCases {
 			var results, caughtBy []string
 			for _, contract := range contracts {
-				results = append(results, checkCase(t, c, contract, m.run, ""))
+				results = append(results, checkCase(t, c, contract, m, ""))
 			}
 			for _, brk := range breaks {
-				if checkCase(t, c, contracts[0], m.run, brk) != "" && checkCase(t, c, contracts[1], m.run, brk) != "" {
+				if checkCase(t, c, contracts[0], m, brk) != "" && checkCase(t, c, contracts[1], m, brk) != "" {
 					caughtBy = append(caughtBy, brk)
 				}
 			}
