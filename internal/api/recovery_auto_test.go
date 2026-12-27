@@ -580,3 +580,131 @@ func TestServerLosesToAPersonsAct(t *testing.T) {
 		t.Fatal("the server did not release the other scope")
 	}
 }
+
+// releasedByHand stands in for a person's release of every machine but those of keep.
+func (ae *autoEnv) releasedByHand(t *testing.T, keep ...string) {
+	t.Helper()
+	mustExec(t, ae.db, `UPDATE machine SET scope_state = 'released' WHERE NOT id = ANY($1)`, append([]string{}, keep...))
+}
+
+func (ae *autoEnv) inRecovery(t *testing.T) bool {
+	t.Helper()
+	return count(t, ae.db, `SELECT count(*) FROM installation_state WHERE recovery_mode`) == 1
+}
+
+// §7.7: once every scope is released the server ends recovery mode, once, under the entry's person
+// and act and marked automatic, with no further act and nothing sent.
+func TestServerEndsRecovery(t *testing.T) {
+	t.Parallel()
+	ae := newAutoEnv(t)
+	life, stop := context.WithCancel(t.Context())
+	r := ae.restored(t, "exit", life)
+	defer stopping(r, stop)
+	ae.releasedByHand(t, ae.machine, ae.m2)
+	other := observer(t, ae.env, ae.x, options{nodeTimeout: 3 * time.Second})
+	other.startRecoveryReads()
+	deadline := time.Now().Add(time.Minute)
+	for ae.inRecovery(t) {
+		if time.Now().After(deadline) {
+			t.Fatalf("still in recovery mode, scopes %s and %s", ae.scope(t, ae.machine), ae.scope(t, ae.m2))
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	human, act := ae.principalOf("h-recovery"), ae.entryAct(t)
+	if n := count(t, ae.db, `SELECT count(*) FROM recovery_exit WHERE epoch = $1 AND exited_by = $2 AND act = $3 AND role = 'admin'
+		AND facts->'automatic' = 'true'::jsonb`, epoch(t, ae.db), human, act); n != 1 {
+		t.Fatal("no automatic exit under the entry")
+	}
+	if n := count(t, ae.db, `SELECT count(*) FROM machine m WHERE m.scope_state <> 'normal' OR NOT EXISTS (SELECT FROM machine_event e
+		WHERE e.machine = m.id AND e.kind = 'scope-state' AND e.entry->>'cause' = 'exit' AND e.entry->>'act' = $1
+		AND e.entry->'automatic' = 'true'::jsonb)`, act); n != 0 {
+		t.Fatalf("%d scopes are not returned to normal by an automatic exit entry", n)
+	}
+	if n := count(t, ae.db, `SELECT count(*) FROM act WHERE action LIKE 'recovery.%' AND action <> 'recovery.enter'`); n != 0 {
+		t.Fatalf("%d recovery acts beside the entry", n)
+	}
+	ae.nothingSent(t)
+}
+
+// §7.7: recovery mode stays while a machine is closed, and once the authority ended. With every scope
+// released by hand the server ends it too.
+func TestServerStaysInRecovery(t *testing.T) {
+	t.Parallel()
+	t.Run("a closed machine", func(t *testing.T) {
+		t.Parallel()
+		ae := newAutoEnv(t)
+		r := ae.restored(t, "closed", nil)
+		ae.passes(t, r, "both are released", ae.bothIn(t, "released"))
+		ae.more(t, r, 6)
+		if !ae.inRecovery(t) {
+			t.Fatal("recovery mode ended over a closed machine")
+		}
+	})
+	t.Run("authority ended", func(t *testing.T) {
+		t.Parallel()
+		ae := newAutoEnv(t)
+		r := ae.restored(t, "unauthorized", nil)
+		ae.releasedByHand(t)
+		denied := r.denied
+		ae.deny(t, r)
+		ae.more(t, r, 3)
+		if !ae.inRecovery(t) {
+			t.Fatal("recovery mode ended on an authority that had ended")
+		}
+		r.denied = denied
+		ae.passes(t, r, "all released by hand, the server ends it", func() bool { return !ae.inRecovery(t) })
+	})
+}
+
+// §7.7: the server's exit waits for an inventory holding the installation state and sees what it
+// added.
+func TestServerExitSeesInventory(t *testing.T) {
+	t.Parallel()
+	ae := newAutoEnv(t)
+	r := ae.restored(t, "inventory", nil)
+	ae.releasedByHand(t)
+	held, err := ae.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = held.Rollback() }()
+	mustExec(t, held, `SELECT FROM installation_state FOR SHARE`)
+	done := make(chan error, 1)
+	go func() { done <- r.autoRecover(context.Background()) }()
+	waitForLockWaits(t, ae.db, 1)
+	// The machine the inventory adds starts closed (§7.4).
+	mustExec(t, held, `UPDATE machine SET scope_state = 'ready' WHERE id = $1`, ae.m2)
+	if err := held.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if !ae.inRecovery(t) {
+		t.Fatal("recovery mode ended over a machine added meanwhile")
+	}
+}
+
+// §7.7: a machine whose row another transaction holds does not hold the reads of the others.
+func TestReadPassPassesAHeldMachine(t *testing.T) {
+	t.Parallel()
+	ae := newAutoEnv(t)
+	ae.restored(t, "held-read", nil)
+	first, other := min(ae.machine, ae.m2), max(ae.machine, ae.m2)
+	held, err := ae.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = held.Rollback() }()
+	mustExec(t, held, `SELECT FROM machine WHERE id = $1 FOR UPDATE`, first)
+	next := observer(t, ae.env, ae.x, options{nodeTimeout: time.Second})
+	time.Sleep(autoFloor)
+	ctx, cancel := context.WithTimeout(t.Context(), 40*time.Second)
+	defer cancel()
+	if !next.recoveryReadPass(ctx) {
+		t.Fatal("the pass did not end with a machine held")
+	}
+	if n := ae.reads(t, other, "recovery"); n != 1 {
+		t.Fatalf("%d recovery observations of the other machine; want one", n)
+	}
+}
