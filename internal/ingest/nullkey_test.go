@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/ginsys/bronzeward/internal/provider"
 )
 
 // The library takes a mapping with a null key and drops the entry: of a map with one value type, at the top
@@ -87,6 +89,26 @@ func TestSaveRefusesANullKey(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) { wantSave(t, text, RuleNonStringKey, "doc[0]") })
 	}
+
+	// A reference's name is not the word the library reads there.
+	t.Run("a reference named delete", func(t *testing.T) {
+		req := request(t, "machine:\n  kubelet:\n    extraConfig:\n      ~:\n        child: {$patch: !bwref delete}\n")
+		req.Declarations.References = map[string]Reference{"delete": {Kind: provider.KindString, Version: 1}}
+		var r *Refusal
+		if _, err := Extract(req); !errors.As(err, &r) || r.Rule != RuleNonStringKey {
+			t.Fatalf("%v, want non-string-key", err)
+		}
+	})
+
+	// An import base is loaded without directives: what would be one in a fragment is data there, and lost.
+	t.Run("a directive in an import", func(t *testing.T) {
+		req := request(t, "version: v1alpha1\nmachine:\n  kubelet:\n    extraConfig:\n      ~:\n        child: {$patch: delete}\n")
+		req.Import = true
+		var r *Refusal
+		if _, err := Extract(req); !errors.As(err, &r) || r.Rule != RuleNonStringKey {
+			t.Fatalf("%v, want non-string-key", err)
+		}
+	})
 
 	// Empty documents keep their places, so the refusal names the document and line as written.
 	t.Run("after empty documents", func(t *testing.T) {

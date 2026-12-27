@@ -22,6 +22,8 @@ func TestCompileRefusesANullKey(t *testing.T) {
 	}{
 		{"in a fragment", "", "machine:\n  sysctls:\n    ~: qzx0val\n", "fragment[0]", "doc[0]", "line 3"},
 		{"in the base", "machine:\n  sysctls:\n    null: qzx0val\n", kept, "base", "doc[0]", "line 3"},
+		// The base is loaded without directives, so this is data there.
+		{"a directive in the base", "machine:\n  kubelet:\n    extraConfig:\n      ~:\n        child: {$patch: delete}\n", kept, "base", "doc[0]", "line 4"},
 		{"in a later document", "", kept + "---\napiVersion: v1alpha1\nkind: KubeNodeConfig\nlabels:\n  ~: qzx0val\n", "fragment[0]", "doc[1]", "line 7"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

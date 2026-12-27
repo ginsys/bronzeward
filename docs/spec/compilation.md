@@ -531,7 +531,9 @@ give a node a path that reads as an embedded document's.
    accepted, unless an anchor of more than 128 characters keeps it null. A
    null key whose value the machinery takes out as a directive, a
    `$patch: delete` or a mapping or list of nothing but such, is no entry and
-   is accepted.
+   is accepted in a patch. The import base is loaded without directives, so
+   there such a key is refused like any other; a reference named `delete` is
+   no directive either.
 2a. **Release a filled hostname** (§6.1, **choice §16.37**). For an import
    (onboarding included) or a drift adoption of a machine that has a stored
    name, a `HostnameConfig` document of the parsed stream whose `hostname`
