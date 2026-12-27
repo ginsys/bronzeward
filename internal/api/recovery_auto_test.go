@@ -686,7 +686,7 @@ func TestServerExitSeesInventory(t *testing.T) {
 }
 
 // §7.7: a machine whose row another transaction holds does not hold the reads of the others.
-func TestReadPassPassesAHeldMachine(t *testing.T) {
+func TestServerReadsPassAHeldMachine(t *testing.T) {
 	t.Parallel()
 	ae := newAutoEnv(t)
 	ae.restored(t, "held-read", nil)
