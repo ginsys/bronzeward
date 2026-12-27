@@ -188,6 +188,9 @@ type forms struct {
 	at       ingest.Path
 }
 
+// tokens parts a setting's place where it is more than one step under the field. No name holds it.
+const tokens = "\x00"
+
 // formsOf is the settings of pairs that stream gives, in either form.
 func formsOf(stream []byte) (map[settingID]forms, error) {
 	nodes, err := parseDocuments(stream)
@@ -217,7 +220,7 @@ func formsOf(stream []byte) (map[settingID]forms, error) {
 				for key, name := range p.inOld(v) {
 					f := out[settingID{i, key}]
 					f.old, f.at = true, ingest.Path{Doc: doc, Pointer: slices.Clone(at)}
-					for _, token := range []string{name, p.under} {
+					for _, token := range append(strings.Split(name, tokens), p.under) {
 						if token != "" {
 							f.at.Pointer = append(f.at.Pointer, token)
 						}

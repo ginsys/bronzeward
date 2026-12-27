@@ -28,8 +28,7 @@ func interfacePairs() []pair {
 		packetSize)
 	add(kinds, "", "both say what kind of link it is: take one of the two off",
 		func(link *yaml.Node, vlan bool) bool {
-			return vlan || memberOf(link, "bond") != nil || memberOf(link, "bridge") != nil ||
-				memberOf(link, "wireguard") != nil || isTrue(link, "dummy")
+			return vlan || there(link, "bond") || there(link, "bridge") || there(link, "wireguard") || isTrue(link, "dummy")
 		}, always)
 	// Talos replaces the old DHCP client of a family with the document's.
 	add([]string{"DHCPv4Config"}, "dhcp", "",
@@ -44,7 +43,8 @@ func interfacePairs() []pair {
 }
 
 // oldLinks is the interfaces and VLANs of the old list that give accepts, by link name. Talos skips an
-// ignored interface with its VLANs, so it gives none.
+// ignored interface with its VLANs, so it gives none. A VLAN is matched by the link name a document gives
+// it, and placed under its interface, so that each part of its path is one a refusal can redact.
 func oldLinks(give func(link *yaml.Node, vlan bool) bool) func(*yaml.Node) map[string]string {
 	return func(list *yaml.Node) map[string]string {
 		out := map[string]string{}
@@ -61,10 +61,10 @@ func oldLinks(give func(link *yaml.Node, vlan bool) bool) func(*yaml.Node) map[s
 				continue
 			}
 			for _, v := range unalias(vlans).Content {
-				id, err := strconv.ParseUint(scalarMember(v, "vlanId"), 10, 16)
-				if err == nil && gives(v) && give(v, true) {
-					link := nethelpers.VLANLinkName(name, uint16(id))
-					out[link] = link
+				// Decoded as Talos decodes it: 0x0a is VLAN 10.
+				var id uint16
+				if n := memberOf(v, "vlanId"); n != nil && n.Decode(&id) == nil && gives(v) && give(v, true) {
+					out[nethelpers.VLANLinkName(name, id)] = name + tokens + "vlans" + tokens + strconv.Itoa(int(id))
 				}
 			}
 		}
@@ -98,9 +98,21 @@ func documentLinks(give func(*yaml.Node) bool) func(*yaml.Node) map[string]strin
 	}
 }
 
+// packetSize is whether link says a packet size: zero is none, in either form.
 func packetSize(link *yaml.Node) bool {
-	mtu := scalarMember(link, "mtu")
-	return mtu != "" && mtu != "0"
+	var mtu uint32
+	n := memberOf(link, "mtu")
+	return n != nil && n.Decode(&mtu) == nil && mtu != 0
+}
+
+// there is whether n has the block at key, an empty one too: Talos makes the link for `bridge: {}`.
+func there(n *yaml.Node, key string) bool {
+	v := members(n)[key]
+	if v == nil {
+		return false
+	}
+	v = unalias(v)
+	return v.ShortTag() != "!!null" && scalarMember(v, "$patch") != "delete"
 }
 
 // boolMember is n's boolean at key, and whether n says it.

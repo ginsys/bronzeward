@@ -33,12 +33,16 @@ func TestCompileRefusesTwoFormsOfAnInterface(t *testing.T) {
 		{"a bridge", "{interface: br0, bridge: {interfaces: [eth1]}}", linkDocument("BridgeConfig", "br0", "links: [eth2]\n"), "/machine/network/interfaces/br0"},
 		{"a bond made a bridge", bond, linkDocument("BridgeConfig", "bond0", "links: [eth2]\n"), "/machine/network/interfaces/bond0"},
 		{"a dummy link", "{interface: dummy0, dummy: true}", linkDocument("DummyLinkConfig", "dummy0", ""), "/machine/network/interfaces/dummy0"},
-		{"a VLAN", vlan, linkDocument("VLANConfig", "eth0.10", "vlanID: 10\nparent: eth0\n"), "/machine/network/interfaces/eth0.10"},
-		{"a VLAN's packet size", vlan, linkDocument("LinkConfig", "eth0.10", "mtu: 1300\n"), "/machine/network/interfaces/eth0.10/mtu"},
-		{"a VLAN's DHCPv4", vlan, linkDocument("DHCPv4Config", "eth0.10", ""), "/machine/network/interfaces/eth0.10/dhcp"},
+		{"a VLAN", vlan, linkDocument("VLANConfig", "eth0.10", "vlanID: 10\nparent: eth0\n"), eth0 + "/vlans/10"},
+		{"a VLAN's packet size", vlan, linkDocument("LinkConfig", "eth0.10", "mtu: 1300\n"), eth0 + "/vlans/10/mtu"},
+		{"a VLAN's DHCPv4", vlan, linkDocument("DHCPv4Config", "eth0.10", ""), eth0 + "/vlans/10/dhcp"},
 		{"an ignored interface with a link document", "{interface: eth0, ignore: true}", linkDocument("LinkConfig", "eth0", ""), eth0 + "/ignore"},
 		{"an ignored interface with a DHCP document", "{interface: eth0, ignore: true, mtu: 1400}", linkDocument("DHCPv4Config", "eth0", ""), eth0 + "/ignore"},
 
+		{"an empty bridge", "{interface: br0, bridge: {}}", linkDocument("DummyLinkConfig", "br0", ""), "/machine/network/interfaces/br0"},
+		{"a VLAN ID written in hexadecimal", "{interface: eth0, vlans: [{vlanId: 0x0a, dhcp: true}]}", linkDocument("DHCPv4Config", "eth0.10", ""), eth0 + "/vlans/10/dhcp"},
+
+		{"a packet size of zero", "{interface: eth0, mtu: 0x0}", linkDocument("LinkConfig", "eth0", "mtu: 1300\n"), ""},
 		{"DHCP beside a packet size", "{interface: eth0, dhcp: true}", linkDocument("LinkConfig", "eth0", "mtu: 1300\n"), ""},
 		{"a packet size beside DHCP", "{interface: eth0, mtu: 1400}", linkDocument("DHCPv4Config", "eth0", ""), ""},
 		{"the other address family", "{interface: eth0, dhcp: true}", linkDocument("DHCPv6Config", "eth0", ""), ""},
@@ -68,5 +72,13 @@ func TestCompileRefusesTwoFormsOfAnInterface(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A zero packet size changes nothing when it is merged, so a text that gives one adds no old form.
+func TestCompileIgnoresAZeroPacketSize(t *testing.T) {
+	own := oldInterface("{interface: eth0, mtu: 1400}") + "---\n" + linkDocument("LinkConfig", "eth0", "mtu: 1300\n")
+	if _, err := Compile(overImport(t, generatedBase(t), own, oldInterface("{interface: eth0, mtu: 0x0}"))); err != nil {
+		t.Fatal(err)
 	}
 }
