@@ -32,6 +32,9 @@ func TestSaveRefusesAKeyTheLibraryCannotCopy(t *testing.T) {
 		{"two on one line", free + "      x: {1: a, 2: b}\n", "doc[0]", "line 4"},
 		{"more than five", free + "      x:\n        1: a\n        2: a\n        3: a\n        4: a\n        5: a\n        6: a\n",
 			"doc[0]", "line 5, line 6, line 7, line 8, line 9 and more"},
+		// A quoted key leaves the list, so the sixth is named once the five are quoted.
+		{"the sixth, once five are quoted", free + "      x:\n        \"1\": a\n        \"2\": a\n        \"3\": a\n        \"4\": a\n        \"5\": a\n        6: a\n",
+			"doc[0]", "line 10"},
 		// A typed map takes such a key, and it is named too: quoting it changes nothing.
 		{"beside a typed map", "machine:\n  sysctls:\n    7316: a\n  kubelet:\n    extraConfig:\n      x:\n        7316: b\n",
 			"doc[0]", "line 3, line 7"},
