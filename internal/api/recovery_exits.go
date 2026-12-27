@@ -167,7 +167,7 @@ type recoveryScope struct {
 
 // recoveryAutomatic is where the server's release of a scope stands (execution-recovery.md §7.7).
 type recoveryAutomatic struct {
-	Status string     `json:"status"` // waiting, the server goes on by itself, or by-hand
+	Status string     `json:"status"` // waiting (the server goes on by itself), by-hand or unknown
 	Reason string     `json:"reason"`
 	Until  *time.Time `json:"until,omitempty"` // the earliest it can go on, where it waits for a time
 }

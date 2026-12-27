@@ -6,9 +6,10 @@ Start mode       recovery (GET /server)
 Entered          <local time> by h-recovery at http://127.0.0.1:<port>: BWSYNTH drill
 Restore stopped  <local time>
 Restored         database backup BWSYNTH-pg taken at <local time>
+Server           recovery mode ends by itself once every machine is released
 
 MACHINE                         SCOPE STATE              NEXT
-mch_…  pre-restore-unaccounted  account the scope: bronzewardctl --context 'human' recovery scope-account 'mch_…'
+mch_…  pre-restore-unaccounted  the server goes on by itself: …
 [exit 0]
 
 $ bronzewardctl recovery scope-account mch_… --start obs_… --end obs_…
@@ -52,9 +53,8 @@ Start mode       recovery (GET /server)
 Entered          <local time> by h-recovery at http://127.0.0.1:<port>: BWSYNTH drill
 Restore stopped  <local time>
 Restored         database backup BWSYNTH-pg taken at <local time>
+Server           the server ends recovery mode in its next pass
 
 MACHINE                         SCOPE STATE  NEXT
 mch_…  released     none
-
-Every scope is released: bronzewardctl --context 'human' recovery exit leaves recovery mode.
 [exit 0]

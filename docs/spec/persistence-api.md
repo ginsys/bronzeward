@@ -4459,9 +4459,10 @@ the act together:
   which for `by-hand` names what the person checks, and `until` where the server
   waits for the transport deadline or an accounting's settle floor. A server
   that does not hold the current epoch answers `unknown`. The read is one
-  snapshot, worked out from the records of §7.7; for `automatic` it takes no
-  further lock, writes nothing, reads no node and no provider, and decides
-  nothing.
+  `REPEATABLE READ` snapshot under the installation state `FOR SHARE`, as
+  every read holds it, worked out from the records of §7.7; for `automatic` it
+  takes no further lock, writes nothing, reads no node and no provider, and
+  decides nothing.
 - After an entry the server records, without a request, the accounting, mark and
   release of each scope that passes every check, and the exit once every scope
   is released (execution and recovery §7.7), under the entry's person and act,
@@ -5063,8 +5064,8 @@ value (§9.1, additions are never breaking).
 **Consistency.** Every member and the time-evaluated states in them (plan
 expiry, a claim past its lease or its absolute expiry) come from one snapshot
 and one clock reading, taken when the read starts. One `REPEATABLE READ`
-transaction does this, as publication's step 1 does (§6.1); it is the one read
-route that leaves rule 3 of §5's default. It writes nothing, but it is not
+transaction does this, as publication's step 1 does (§6.1); it and
+`GET /recovery` (§9.2) are the read routes that leave rule 3 of §5's default. It writes nothing, but it is not
 declared read-only as publication's is: it first reads the installation state
 with the share lock every read takes (`SELECT … FOR SHARE`), and a read-only
 transaction refuses a locking read. The snapshot starts with that first
