@@ -52,12 +52,16 @@ type Text struct {
 }
 
 // Key names a setting: its document (Kind, Kind/name, or "" for the v1alpha1 document) and the RFC
-// 6901 pointer in it. The pointer "" is the document itself.
+// 6901 pointer in it. The pointer "" is the document itself. A "/" in a kind is written "~1".
 type Key struct{ Document, Pointer string }
 
 // inside reports whether k is a setting inside the block or document b.
 func (k Key) inside(b Key) bool {
 	return k.Document == b.Document && strings.HasPrefix(k.Pointer, b.Pointer+"/")
+}
+
+func (k Key) compare(o Key) int {
+	return cmp.Or(cmp.Compare(k.Document, o.Document), cmp.Compare(k.Pointer, o.Pointer))
 }
 
 // Side is what one text says: its position in the texts, and the key and the node it says it with. The
@@ -72,6 +76,7 @@ type Side struct {
 }
 
 // Setting is one decided setting. Same holds the texts that say what the winner says, Beats the others.
+// Of equally strong texts that say the same, the winner is the one that was given first.
 // Where the winner deletes a block and nothing stays inside it, Beats names what it took away, each
 // side with its own key.
 type Setting struct {
@@ -92,14 +97,16 @@ const (
 	RuleDocumentTwice Rule = "document-twice"        // one text holds two documents of one kind and name
 )
 
-// Refusal is a setting that the rules do not decide, with every side of the disagreement.
+// Refusal is a setting that the rules do not decide. Sides are every side of the disagreement, Beside
+// the other texts that speak of the setting, or of one inside it.
 type Refusal struct {
-	Rule  Rule
-	Key   Key
-	Sides []Side
+	Rule   Rule
+	Key    Key
+	Sides  []Side
+	Beside []Side
 }
 
-// Result is what the rules give one machine, in the order of the keys.
+// Result is what the rules give one machine, both lists in the order of the keys.
 type Result struct {
 	Settings []Setting
 	Refusals []Refusal
@@ -133,10 +140,8 @@ func decide(m Machine, groups []Group, texts []Text, brk breaks) (Result, error)
 		}
 	}
 	taken := hide(held, texts, brk)
-	keys := slices.SortedFunc(maps.Keys(held), func(a, b Key) int {
-		return cmp.Or(cmp.Compare(a.Document, b.Document), cmp.Compare(a.Pointer, b.Pointer))
-	})
-	decided := map[Key]Setting{}
+	keys := slices.SortedFunc(maps.Keys(held), Key.compare)
+	said := map[Key]spoken{}
 	for _, k := range keys {
 		sides := slices.Clone(held[k])
 		for _, b := range keys { // a delete of a block or document speaks of everything inside it
@@ -149,16 +154,22 @@ func decide(m Machine, groups []Group, texts []Text, brk breaks) (Result, error)
 			}
 		}
 		slices.SortStableFunc(sides, func(a, b Side) int { return cmp.Compare(a.Text, b.Text) })
-		s, refused := settle(k, sides, texts, brk)
-		if refused != nil {
-			res.Refusals = append(res.Refusals, *refused)
-			continue
-		}
-		s.Beats = append(s.Beats, taken[k]...)
-		decided[k] = s
+		said[k] = weigh(sides, taken[k], texts, brk)
 	}
 	if !brk.refusalsOff {
-		res.Refusals = append(res.Refusals, clashes(keys, decided)...)
+		res.Refusals = append(res.Refusals, blocks(keys, said)...)
+	}
+	decided := map[Key]Setting{}
+	for _, k := range keys {
+		w, ok := said[k]
+		if !ok {
+			continue
+		}
+		if s, refused := w.settle(k, brk); refused != nil {
+			res.Refusals = append(res.Refusals, *refused)
+		} else {
+			decided[k] = s
+		}
 	}
 	fold(keys, decided)
 	for _, k := range keys {
@@ -166,6 +177,7 @@ func decide(m Machine, groups []Group, texts []Text, brk breaks) (Result, error)
 			res.Settings = append(res.Settings, s)
 		}
 	}
+	slices.SortStableFunc(res.Refusals, func(a, b Refusal) int { return a.Key.compare(b.Key) })
 	return res, nil
 }
 
@@ -214,32 +226,22 @@ func hide(held map[Key][]Side, texts []Text, brk breaks) map[Key][]Side {
 	return taken
 }
 
-// clashes refuses the values and lists that won where settings inside a block won too.
-func clashes(keys []Key, decided map[Key]Setting) []Refusal {
-	var out []Refusal
-	for _, k := range keys {
-		s, ok := decided[k]
-		if !ok {
-			continue
-		}
-		r := Refusal{Rule: RuleValueAndBlock, Key: k, Sides: []Side{s.Winner}}
-		for _, in := range keys {
-			if o, ok := decided[in]; ok && clash(s.Winner, o.Winner) {
-				r.Sides = append(r.Sides, o.Winner)
-				delete(decided, in)
-			}
-		}
-		if len(r.Sides) > 1 {
-			delete(decided, k)
-			out = append(out, r)
-		}
-	}
-	return out
+// spoken is what the texts say of one setting.
+type spoken struct {
+	sides  []Side // all that speak of it, in the order of the texts
+	taken  []Side // what a text took away with a setting at another path: only to be shown
+	stand  []Side // what sets it, less what own text hides and what a stronger delete takes away
+	absent []Side // what deletes it, less what own text hides
+	delete Side   // the strongest of absent, Text -1 for none
+	top    int    // the strength of the strongest
+	rank   func(Side) int
+	base   func(Side) bool
 }
 
-// settle decides one setting between the sides that speak of it, given in the order of the texts.
-func settle(k Key, sides []Side, texts []Text, brk breaks) (Setting, *Refusal) {
-	rank := func(s Side) int {
+func weigh(sides, taken []Side, texts []Text, brk breaks) spoken {
+	w := spoken{sides: sides, taken: taken, delete: Side{Text: -1}}
+	w.base = func(s Side) bool { return texts[s.Text].At.Kind == Base }
+	w.rank = func(s Side) int {
 		if brk.widestWins {
 			return -int(texts[s.Text].At.Kind)
 		}
@@ -249,67 +251,132 @@ func settle(k Key, sides []Side, texts []Text, brk breaks) (Setting, *Refusal) {
 	live := slices.DeleteFunc(slices.Clone(sides), func(s Side) bool {
 		return slices.ContainsFunc(sides, func(o Side) bool { return hides(texts[o.Text], texts[s.Text], brk) })
 	})
-	// The strongest delete takes away what is weaker, before any disagreement there counts.
-	top, del := rank(live[0]), Side{Text: -1}
+	w.top = w.rank(live[0])
 	for _, s := range live {
-		top = max(top, rank(s))
-		if s.absent && (del.Text < 0 || rank(s) > rank(del) || rank(s) == rank(del) && len(s.Key.Pointer) < len(del.Key.Pointer)) {
-			del = s
+		w.top = max(w.top, w.rank(s))
+		if !s.absent {
+			continue
+		}
+		w.absent = append(w.absent, s)
+		if w.delete.Text < 0 || w.rank(s) > w.rank(w.delete) || w.rank(s) == w.rank(w.delete) && len(s.Key.Pointer) < len(w.delete.Key.Pointer) {
+			w.delete = s
 		}
 	}
-	values := slices.DeleteFunc(slices.Clone(live), func(s Side) bool { return s.absent || del.Text >= 0 && rank(s) < rank(del) })
-	if len(values) == 0 {
-		return against(k, del, sides), nil
-	}
-	list := slices.ContainsFunc(values, func(s Side) bool { return s.Node.Kind == yaml.SequenceNode })
-	contend := slices.DeleteFunc(slices.Clone(values), func(s Side) bool {
-		// Two places may not differ in a list, but the generated base's gives way.
-		return rank(s) != top && (!list || texts[s.Text].At.Kind == Base)
-	})
-	if !brk.refusalsOff {
-		if del.Text >= 0 && rank(del) == top {
-			at := slices.DeleteFunc(slices.Clone(live), func(s Side) bool { return rank(s) != top })
-			return Setting{}, &Refusal{Rule: RuleDeletedAndSet, Key: k, Sides: at}
-		}
-		if slices.ContainsFunc(contend, func(s Side) bool { return s.value != contend[0].value }) {
-			rule := RuleDiffers
-			if list {
-				rule = RuleListsDiffer
-			}
-			return Setting{}, &Refusal{Rule: rule, Key: k, Sides: contend}
-		}
-	}
-	return against(k, contend[slices.IndexFunc(contend, func(s Side) bool { return rank(s) == top })], sides), nil
+	// The delete counts before any disagreement among what it takes away.
+	w.stand = slices.DeleteFunc(live, func(s Side) bool { return s.absent || w.delete.Text >= 0 && w.rank(s) < w.rank(w.delete) })
+	return w
 }
 
-// against is the setting k with w as its winner over the other sides.
-func against(k Key, w Side, sides []Side) Setting {
-	out := Setting{Key: k, Winner: w}
-	for _, s := range sides {
+// blocks refuses each value and list that stands where a setting inside a block stands too, and takes
+// what it refuses out of all.
+func blocks(keys []Key, all map[Key]spoken) []Refusal {
+	var out []Refusal
+	for _, k := range keys {
+		r := Refusal{Rule: RuleValueAndBlock, Key: k}
+		for _, s := range all[k].stand {
+			if s.Node.Kind != yaml.MappingNode {
+				r.Sides = append(r.Sides, s)
+			}
+		}
+		values := len(r.Sides)
+		if values == 0 {
+			continue
+		}
+		at := []Key{k}
+		for _, in := range keys {
+			if w, ok := all[in]; ok && in.inside(k) {
+				at = append(at, in)
+				r.Sides = append(r.Sides, w.stand...)
+			}
+		}
+		if len(r.Sides) == values {
+			continue
+		}
+		for _, in := range at {
+			r.beside(all[in])
+			delete(all, in)
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+// beside adds what speaks of a refused setting and is no side of the refusal.
+func (r *Refusal) beside(w spoken) {
+	for _, s := range slices.Concat(w.sides, w.taken) {
+		if !holds(r.Sides, s) && !holds(r.Beside, s) {
+			r.Beside = append(r.Beside, s)
+		}
+	}
+}
+
+func holds(sides []Side, s Side) bool {
+	return slices.ContainsFunc(sides, func(o Side) bool { return o.Text == s.Text && o.Key == s.Key })
+}
+
+// settle decides one setting between the sides that speak of it.
+func (w spoken) settle(k Key, brk breaks) (Setting, *Refusal) {
+	if len(w.stand) == 0 {
+		return w.against(k, w.delete), nil
+	}
+	var strongest, lists []Side
+	for _, s := range w.stand {
+		if w.rank(s) == w.top {
+			strongest = append(strongest, s)
+		}
+		if s.Node.Kind == yaml.SequenceNode && !w.base(s) {
+			lists = append(lists, s)
+		}
+	}
+	refuse := func(rule Rule, sides []Side) (Setting, *Refusal) {
+		r := &Refusal{Rule: rule, Key: k, Sides: sides}
+		r.beside(w)
+		return Setting{}, r
+	}
+	switch {
+	case brk.refusalsOff:
+	case w.delete.Text >= 0 && w.rank(w.delete) == w.top:
+		for _, s := range w.absent {
+			if w.rank(s) == w.top {
+				strongest = append(strongest, s)
+			}
+		}
+		return refuse(RuleDeletedAndSet, strongest)
+	case differ(lists):
+		return refuse(RuleListsDiffer, lists)
+	case differ(strongest):
+		return refuse(RuleDiffers, strongest)
+	}
+	return w.against(k, strongest[0]), nil
+}
+
+func differ(sides []Side) bool {
+	return slices.ContainsFunc(sides, func(s Side) bool { return s.value != sides[0].value })
+}
+
+// against is the setting k with v as its winner over the other sides.
+func (w spoken) against(k Key, v Side) Setting {
+	out := Setting{Key: k, Winner: v}
+	for _, s := range w.sides {
 		switch {
-		case s.Text == w.Text && s.Key == w.Key:
-		case s.absent && w.absent, s.absent == w.absent && s.value == w.value:
+		case s.Text == v.Text && s.Key == v.Key:
+		case s.absent && v.absent, s.absent == v.absent && s.value == v.value:
 			out.Same = append(out.Same, s)
 		default:
 			out.Beats = append(out.Beats, s)
 		}
 	}
+	out.Beats = append(out.Beats, w.taken...)
 	return out
 }
 
 // fold shows a delete of a block or document once where nothing stays inside: its setting takes over
-// what it beat there. Where something stays, each setting inside speaks for itself,
-// and the block only for what the delete beat at the block itself, as an empty one.
+// what it beat there, and what says the same. Where something stays, each setting inside speaks for
+// itself, and the block only for what the delete beat at the block itself.
 func fold(keys []Key, decided map[Key]Setting) {
 	for _, b := range keys {
 		block, ok := decided[b]
 		if !ok || !block.Winner.absent {
-			continue
-		}
-		if block.Winner.Key != b { // a wider delete covers it
-			if len(block.Beats) == 0 {
-				delete(decided, b)
-			}
 			continue
 		}
 		var inside []Key
@@ -321,8 +388,8 @@ func fold(keys []Key, decided map[Key]Setting) {
 				inside = append(inside, k)
 			}
 		}
-		if stays {
-			if len(block.Beats) == 0 {
+		if block.Winner.Key != b || stays { // a wider delete covers it, or something stays
+			if len(block.Beats) == 0 && len(inside) > 0 {
 				delete(decided, b)
 			}
 			continue
@@ -330,6 +397,11 @@ func fold(keys []Key, decided map[Key]Setting) {
 		for _, k := range inside {
 			if s := decided[k]; s.Winner.Text == block.Winner.Text && s.Winner.Key == b {
 				block.Beats = append(block.Beats, s.Beats...)
+				for _, o := range s.Same {
+					if !holds(block.Same, o) {
+						block.Same = append(block.Same, o)
+					}
+				}
 				delete(decided, k)
 			}
 		}

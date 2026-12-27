@@ -16,6 +16,8 @@ import (
 
 var escape = strings.NewReplacer("~", "~0", "/", "~1") // RFC 6901: "a/b" is one key
 
+const refTag = "!bwref"
+
 // reader reads one text as settings.
 type reader struct {
 	text     int
@@ -35,35 +37,72 @@ func read(i int, t Text, brk breaks) ([]Side, []Refusal, error) {
 		r.embedded[e.Path] = true
 	}
 	var twice []Refusal
-	seen := map[string]Side{}
+	seen := map[string][]Side{}
 	d := yaml.NewDecoder(bytes.NewReader(t.Body.Documents()))
 	for n := 0; ; n++ {
 		var doc yaml.Node
 		err := d.Decode(&doc)
 		if errors.Is(err, io.EOF) {
+			for id, all := range seen {
+				if len(all) > 1 {
+					twice = append(twice, Refusal{Rule: RuleDocumentTwice, Key: Key{Document: id}, Sides: all})
+				}
+			}
 			return r.sides, twice, nil
 		}
 		if err != nil {
 			return nil, nil, fmt.Errorf("places: text %d does not parse", i)
 		}
-		if len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
+		if len(doc.Content) == 0 || doc.Content[0].ShortTag() == "!!null" {
 			continue // an empty document says nothing
 		}
 		top := doc.Content[0]
-		kind, name := field(top, "kind"), field(top, "name")
-		id := kind
-		if kind != "" && name != "" {
+		if err := sound(top); err != nil {
+			return nil, nil, fmt.Errorf("places: text %d: %w", i, err)
+		}
+		id := escape.Replace(field(top, "kind"))
+		if name := field(top, "name"); id != "" && name != "" {
 			id += "/" + name
 		}
-		here := Side{Text: i, Key: Key{Document: id}, Node: top}
-		if first, ok := seen[id]; ok {
-			twice = append(twice, Refusal{Rule: RuleDocumentTwice, Key: here.Key, Sides: []Side{first, here}})
-		}
-		seen[id] = here
+		seen[id] = append(seen[id], Side{Text: i, Key: Key{Document: id}, Node: top})
 		if err := r.document(top, ingest.Path{Doc: n}, id); err != nil {
 			return nil, nil, fmt.Errorf("places: text %d: %w", i, err)
 		}
 	}
+}
+
+// sound refuses a document that is no block of settings or is named by a reference, and what the rules
+// give no meaning: a merge key, a "$patch" that is no delete, and any "$patch" inside a list.
+func sound(top *yaml.Node) error {
+	if top.Kind != yaml.MappingNode {
+		return errors.New("a document that is no block of settings")
+	}
+	var walk func(n *yaml.Node, inList bool) error
+	walk = func(n *yaml.Node, inList bool) error {
+		n = deref(n)
+		for i, c := range n.Content {
+			if n.Kind == yaml.MappingNode && i%2 == 0 {
+				switch k := deref(c); {
+				case k.ShortTag() == "!!merge":
+					return errors.New("a merge key")
+				case k.Value != "$patch":
+				case inList:
+					return errors.New("a $patch inside a list, which counts whole")
+				case deref(n.Content[i+1]).Value != "delete":
+					return errors.New("a $patch that is no delete")
+				}
+				if k := deref(c).Value; n == top && (k == "kind" || k == "name") && deref(n.Content[i+1]).Tag == refTag {
+					return errors.New("a document named by a reference")
+				}
+				continue
+			}
+			if err := walk(c, inList || n.Kind == yaml.SequenceNode); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	return walk(top, false)
 }
 
 func (r *reader) document(top *yaml.Node, at ingest.Path, id string) error {
@@ -87,11 +126,7 @@ func (r *reader) setting(n *yaml.Node, at ingest.Path, id string) error {
 	deletes := field(n, "$patch") == "delete"
 	if n.Kind == yaml.MappingNode && !deletes && !r.onlyNulls(n) {
 		for i := 0; i+1 < len(n.Content); i += 2 {
-			k := deref(n.Content[i])
-			if k.ShortTag() == "!!merge" {
-				return errors.New("a merge key")
-			}
-			if err := r.setting(n.Content[i+1], below(at, k.Value), id); err != nil {
+			if err := r.setting(n.Content[i+1], below(at, deref(n.Content[i]).Value), id); err != nil {
 				return err
 			}
 		}
@@ -126,7 +161,8 @@ func (r *reader) onlyNulls(n *yaml.Node) bool {
 }
 
 // canon is equal for equal content: the order of a mapping's keys says nothing, and a reference is the
-// secret behind it, not its name.
+// secret and version behind it, not its name. A scalar counts as it is spelled: 1.10 and 1.1 are one
+// number and two texts, and Talos says which it reads.
 func (r *reader) canon(n *yaml.Node, at ingest.Path) (string, error) {
 	n = deref(n)
 	switch n.Kind {
@@ -145,9 +181,6 @@ func (r *reader) canon(n *yaml.Node, at ingest.Path) (string, error) {
 	case yaml.SequenceNode:
 		var items []string
 		for i, c := range n.Content {
-			if field(deref(c), "$patch") != "" {
-				return "", errors.New("a delete inside a list, which counts whole")
-			}
 			v, err := r.canon(c, below(at, strconv.Itoa(i)))
 			if err != nil {
 				return "", err
@@ -156,25 +189,34 @@ func (r *reader) canon(n *yaml.Node, at ingest.Path) (string, error) {
 		}
 		return "[" + strings.Join(items, ", ") + "]", nil
 	}
-	if n.Tag == "!bwref" {
+	if n.Tag == refTag {
 		secret, ok := r.keys[n.Value]
 		if !ok {
 			return "", fmt.Errorf("the secret behind reference %q is not given", n.Value)
 		}
-		return fmt.Sprintf("!bwref %q %s", secret, r.decl.References[n.Value].Encoding), nil
+		d := r.decl.References[n.Value]
+		return fmt.Sprintf("%s %q %d %s", refTag, secret, d.PinnedVersion(), d.Encoding), nil
 	}
 	out := fmt.Sprintf("%s %q", n.ShortTag(), n.Value)
 	if at.Format != "" || !r.embedded[at.String()] {
 		return out, nil
 	}
-	// An embedded document is compared as it is written, and by the secrets behind its references.
-	var doc yaml.Node
-	if err := yaml.Unmarshal([]byte(n.Value), &doc); err != nil || len(doc.Content) == 0 {
-		return "", errors.New("an embedded document that does not parse")
-	}
+	// An embedded document is compared by its content, as its references are part of its text.
 	at.Format = "yaml"
-	inner, err := r.canon(doc.Content[0], at)
-	return out + " " + inner, err
+	out = "embedded"
+	for d := yaml.NewDecoder(strings.NewReader(n.Value)); ; {
+		var doc yaml.Node
+		if err := d.Decode(&doc); errors.Is(err, io.EOF) {
+			return out, nil
+		} else if err != nil || len(doc.Content) == 0 {
+			return "", errors.New("an embedded document that does not parse")
+		}
+		inner, err := r.canon(doc.Content[0], at)
+		if err != nil {
+			return "", err
+		}
+		out += " " + inner
+	}
 }
 
 func below(at ingest.Path, token string) ingest.Path {
