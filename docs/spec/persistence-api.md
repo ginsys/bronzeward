@@ -5667,7 +5667,8 @@ with it. It:
 A token of a lapsed epoch is refused `401` (§10.6, §12.3), and the
 token of an identity that `deniedSubjects` lists, by identifier or by name,
 is refused `403 identity-revoked` (§10.4). The name is read with the token, in
-the same query.
+the same query. A token of a revoked or denied identity is answered that
+`403`, a lapsed epoch or not.
 
 ### 10.3 Authorization
 
