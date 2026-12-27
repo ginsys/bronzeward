@@ -418,6 +418,9 @@ func fold(keys []Key, decided map[Key]Setting) {
 		}
 		for _, k := range inside {
 			s := decided[k]
+			if s.Winner.Key != b {
+				continue // a narrower delete, or own over library: what it beats is its own
+			}
 			block.Beats = add(block.Beats, s.Beats...)
 			for _, o := range append(s.Same, s.Winner) {
 				if !holds([]Side{block.Winner}, o) {
