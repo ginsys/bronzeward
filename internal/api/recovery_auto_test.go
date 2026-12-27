@@ -60,9 +60,10 @@ func (ae *autoEnv) applied(t *testing.T, machines ...string) {
 	}
 }
 
-// restored is a recovery start whose entry h-recovery recorded, every earlier instance stopped ten
-// minutes ago, so that the transport deadline has passed. With no life given it runs no recovery
-// loop: the test takes its passes.
+// restored is a recovery start whose entry h-recovery recorded, every earlier instance stopped now,
+// with a maximum transport deadline of one floor: what the fixtures observed is then older than the
+// deadline, as what a restored database holds is. With no life given it runs no recovery loop: the
+// test takes its passes.
 func (ae *autoEnv) restored(t *testing.T, key string, life context.Context) *API {
 	t.Helper()
 	ae.env.d.exe = nil
@@ -70,10 +71,10 @@ func (ae *autoEnv) restored(t *testing.T, key string, life context.Context) *API
 		ae.env.d.exe, ae.env.d.life, ae.env.d.runs = ae.x, life, &sync.WaitGroup{}
 	}
 	ae.env.d.exec = testExecution()
-	ae.env.d.exec.SettleFloor = autoFloor
+	ae.env.d.exec.SettleFloor, ae.env.d.exec.MaxTransportDeadline = autoFloor, autoFloor
 	var entered atomic.Int32
 	r := recoveryStart(t, ae.env, &entered, options{nodeTimeout: 3 * time.Second})
-	body := strings.Replace(entryBodyText, "2026-09-25T03:00:00Z", time.Now().Add(-10*time.Minute).UTC().Format(time.RFC3339Nano), 1)
+	body := strings.Replace(entryBodyText, "2026-09-25T03:00:00Z", time.Now().UTC().Format(time.RFC3339Nano), 1)
 	decode[entryBody](t, ae.enter(r, key, body), http.StatusCreated)
 	r.d.exe = ae.x
 	return r
@@ -91,7 +92,9 @@ func (ae *autoEnv) passes(t *testing.T, a *API, what string, done func() bool) {
 		}
 		time.Sleep(autoFloor)
 	}
-	t.Fatalf("%s: not after 40 passes", what)
+	ae.env.mu.Lock()
+	defer ae.env.mu.Unlock()
+	t.Fatalf("%s: not after 40 passes; the server logged %q", what, ae.env.logs[max(0, len(ae.env.logs)-12):])
 }
 
 // more takes n further passes.
@@ -220,7 +223,7 @@ func TestServerLeavesScopeToAPerson(t *testing.T) {
 		{name: "unaccounted attempt", arrange: func(t *testing.T, ae *autoEnv) { ae.restoredOp(t, true) },
 			state: "pre-restore-unaccounted"},
 		{name: "configuration moved", state: "pre-restore-unaccounted", entered: func(t *testing.T, ae *autoEnv) {
-			(&attemptEnv{commitEnv: ae.commitEnv}).recoveryRead(t, ae.m2, -4*time.Minute, "rv-before")
+			(&attemptEnv{commitEnv: ae.commitEnv}).recoveryRead(t, ae.m2, time.Second, "rv-before")
 		}},
 		{name: "other identity", state: "pre-restore-unaccounted", arrange: func(t *testing.T, ae *autoEnv) {
 			ae.node2.SetNodeID(t, "another-node-id-0123456789")
