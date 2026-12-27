@@ -4,7 +4,7 @@
 // scope (pre-restore-unaccounted) is not on this page's rows yet. Every value is synthetic.
 import { $, $$, browser, expect } from "@wdio/globals";
 import { CONTROL } from "../auth.conf.ts";
-import { absent, answers, api, disposable, eventually, faults, fixtureSignIn, holding, mint, mirrored, storageEmpty, type Seed, writes } from "./helpers.ts";
+import { absent, answers, api, disposable, eventually, faults, fixtureSignIn, holding, mint, mirrored, openByHand, storageEmpty, type Seed, writes } from "./helpers.ts";
 
 const SERVER = /^Server .+, API revision \d+$/;
 
@@ -38,6 +38,7 @@ describe("the scope decisions of the recovery console (#365)", () => {
     for (const [machine, state] of states) await scope(machine, state);
     await $('nav[aria-label="Main"]').$("a=Recovery").click();
     await expect($('[data-testid="scopes"]')).toBeExisting({ wait: 20_000 });
+    await openByHand();
   };
   const row = (machine: string) => $(`[data-testid="scope-${machine}"]`);
   // The injector's own lines, "<method> <route> <key> <epoch>": the shared writes() helper drops the key.

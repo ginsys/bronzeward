@@ -19,7 +19,7 @@
 //             the drift page's Plan revert link); the plan's id is printed.
 //   approve:  the plan in BW_FIXTURE_PLAN approved on its page; the page's unseen-overwrite sentence is printed first.
 //   start:    the apply of the approved plan in BW_FIXTURE_PLAN started on its page; the answer is printed.
-import { $, browser, expect } from "@wdio/globals";
+import { $, $$, browser, expect } from "@wdio/globals";
 import { FIXTURE_PAGE } from "../ports.ts";
 import { button, choice, control, field, region, shown } from "./control.ts";
 import { openState } from "./open-state.ts";
@@ -73,6 +73,8 @@ async function open() {
   } else {
     await browser.url(`${FIXTURE_PAGE}/recovery`);
     await expect($('[data-testid="scopes"]')).toBeExisting({ wait: 30_000 });
+    // A machine the server handles keeps its controls behind one line (ginsys/bronzeward#1716).
+    for (const line of await $$("details.by-hand:not([open]) > summary")) await line.click();
   }
 }
 

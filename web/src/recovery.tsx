@@ -362,6 +362,21 @@ const serversStep = (s: Scope) => {
   return `Not known: ${reason}.`;
 };
 
+// ginsys/bronzeward#1716: only a machine left to a person shows its controls. While the server goes on, or cannot say,
+// they are behind a line that opens them. A read again never closes them, so what a person types stays.
+function ByHand({ status, children }: { status: string | undefined; children: ReactNode }) {
+  const open = status !== "waiting" && status !== "unknown";
+  return (
+    <>
+      {status === "waiting" && <p>Nothing to do</p>}
+      <details className="by-hand" ref={(d) => { if (d !== null && open) d.open = true; }}>
+        <summary hidden={open}>Do it by hand instead</summary>
+        {children}
+      </details>
+    </>
+  );
+}
+
 function Scopes({ scopes, stoppedAt }: { scopes: readonly Scope[]; stoppedAt?: string | undefined }) {
   if (scopes.length === 0) return <Panel title="Scopes in recovery"><Status testid="scopes">No scope is in recovery.</Status></Panel>;
   return (
@@ -374,7 +389,9 @@ function Scopes({ scopes, stoppedAt }: { scopes: readonly Scope[]; stoppedAt?: s
               <td><MachineById id={s.machine} /></td>
               <td data-testid="scope-state">{safeWord(s.state)}</td>
               <td>{serversStep(s)}</td>
-              <td><ScopeDecision machine={s.machine} state={s.state} stoppedAt={stoppedAt} /></td>
+              <td>
+                <ByHand status={s.automatic?.status}><ScopeDecision machine={s.machine} state={s.state} stoppedAt={stoppedAt} /></ByHand>
+              </td>
             </tr>
           ))}
         </tbody>
