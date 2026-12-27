@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/ginsys/bronzeward/internal/client/apitypes"
 )
 
 // A machine's name (client contracts A9, ginsys/bronzeward#985): shown beside the identifier as a
@@ -193,16 +195,23 @@ func TestRenameSaysWhenTheNameReachesTheMachine(t *testing.T) {
 // TestTimelineTextNameChange: the stored entry is {previous, new, principal, role} (previous null on a first
 // naming). Only the kind name-change is told this way: endpoint-change stores the same two keys, and a kind
 // this client does not know prints its record as it did.
-// §7.7: a scope state entry the server made says that nobody looked; a person's does not.
+// §7.7: a scope state entry the server made says so, with the name of the person whose recovery entry it acted on
+// where one was read; a person's entry does not.
 func TestTimelineTextSaysTheServerActed(t *testing.T) {
 	entry := map[string]any{"from": "ready", "to": "released", "releasedBy": "prn_BWSYNTH", "automatic": true}
-	got := (&env{}).timelineText("scope-state", entry)
-	if want := "by the server on the recovery entry of that person, nobody looked: {"; !strings.HasPrefix(got, want) {
-		t.Errorf("the server's entry = %q, want it to start %q", got, want)
+	display := "BWSYNTH Ada"
+	named := &env{names: map[string]*apitypes.PrincipalBody{"prn_BWSYNTH": {Kind: "human", Display: &display}}}
+	for want, e := range map[string]*env{
+		"by the server on the recovery entry of that person: {": {},
+		"by the server on the recovery entry of BWSYNTH Ada: {": named,
+	} {
+		if got := e.timelineText("scope-state", entry); !strings.HasPrefix(got, want) {
+			t.Errorf("the server's entry = %q, want it to start %q", got, want)
+		}
 	}
 	delete(entry, "automatic")
-	if got := (&env{}).timelineText("scope-state", entry); strings.Contains(got, "nobody looked") {
-		t.Errorf("a person's entry says nobody looked: %q", got)
+	if got := named.timelineText("scope-state", entry); strings.Contains(got, "by the server") {
+		t.Errorf("a person's entry says the server acted: %q", got)
 	}
 }
 

@@ -32,7 +32,7 @@ const AT = "2026-11-22T10:00:00Z";
 let root: Root;
 let box: HTMLElement;
 let served: Record<string, unknown>;
-const reads = (): Reads => ({
+const reads = (again = 0): Reads => ({
   client: {
     read: async (path: string) => {
       const bare = path.split("?")[0]!;
@@ -47,12 +47,14 @@ const reads = (): Reads => ({
     return false;
   },
   undropped: () => () => true,
-  view: "v", again: 0, regained: 0, go: () => {}, failure: () => "FAILED",
+  view: "v", again, regained: 0, go: () => {}, failure: () => "FAILED",
 }) as unknown as Reads;
 const ADMIN: Role[] = ["viewer", "author", "publisher", "warden", "admin"];
 const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 60))));
-const shown = async (page: ReactNode, roles: Role[] = ADMIN, revision?: number) => {
-  await act(async () => void root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles, offline: false, ...(revision !== undefined && { revision }) } }, h(ReadsProvider, { value: reads() }, page)))));
+// One per case, kept over its renders, as the app's is.
+let writes: Writes;
+const shown = async (page: ReactNode, roles: Role[] = ADMIN, revision?: number, again?: number) => {
+  await act(async () => void root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles, offline: false, ...(revision !== undefined && { revision }) } }, h(ReadsProvider, { value: reads(again) }, page)))));
   await settle();
 };
 const text = (e: Element | null | undefined) => e?.textContent?.trim() ?? "";
@@ -91,6 +93,7 @@ const column = (form: Element) => {
 };
 
 beforeEach(() => {
+  writes = new Writes(() => "p");
   box = document.createElement("div");
   document.body.append(box);
   root = createRoot(box);
@@ -157,6 +160,40 @@ describe("the recovery console", () => {
     expect(step(MCH3)).toBe(`The server goes on by itself: BWSYNTH still landing, not before ${when(AT)}.`);
     expect(step("mch_d")).toBe("None.");
     expect(text(alertOf("recovery-state"))).toContain("BWSYNTH ends by itself.");
+  });
+  // ginsys/bronzeward#1716: only a machine left to a person shows its controls.
+  test("the controls are open for a machine left to a person, and behind one line for the others", async () => {
+    const scopes = (third: string) => [
+      { machine: MCH, state: "ready", automatic: { status: "by-hand", reason: "BWSYNTH moved" } },
+      { machine: MCH2, state: "blocked", automatic: { status: "unknown", reason: "BWSYNTH see the log" } },
+      { machine: MCH3, state: "pre-restore-unaccounted", automatic: { status: third, reason: "BWSYNTH still landing" } },
+      { machine: "mch_d", state: "blocked" },
+    ];
+    served["/recovery"] = recovery({ scopes: scopes("waiting") });
+    await shown(h(RecoveryConsole));
+    const cell = (m: string) => box.querySelector(`[data-testid="scope-${m}"]`)!.querySelectorAll("td")[3]!;
+    const form = (m: string) => cell(m).querySelector("details")!;
+    const line = (m: string) => form(m).querySelector("summary")!;
+    for (const [m, open] of [[MCH, true], [MCH2, false], [MCH3, false], ["mch_d", true]] as const) {
+      expect([form(m).open, line(m).hidden], m).toEqual([open, open]);
+      expect(text(line(m)), m).toBe("Do it by hand instead");
+      expect(text(cell(m)).startsWith("Nothing to do"), m).toBe(m === MCH3);
+    }
+    // Opened by the person, typed into, and read again: it stays open and the text stays.
+    await act(async () => void (form(MCH3).open = true));
+    const typed = form(MCH3).querySelector<HTMLInputElement>('input[type="text"], input:not([type])')!;
+    typed.value = "BWSYNTH half typed";
+    served["/recovery"] = recovery({ scopes: scopes("waiting") });
+    await shown(h(RecoveryConsole), ADMIN, undefined, 1);
+    expect(form(MCH3).open).toBe(true);
+    expect(typed.isConnected && typed.value).toBe("BWSYNTH half typed");
+    // Left to a person while they look, a closed one opens.
+    await act(async () => void (form(MCH3).open = false));
+    served["/recovery"] = recovery({ scopes: scopes("by-hand") });
+    await shown(h(RecoveryConsole), ADMIN, undefined, 2);
+    expect([form(MCH3).open, line(MCH3).hidden]).toEqual([true, true]);
+    expect(text(cell(MCH3))).not.toContain("Nothing to do");
+    expect(typed.isConnected && typed.value).toBe("BWSYNTH half typed");
   });
   test("an exit the server made says so, on the entering person's entry", async () => {
     served["/recovery"] = recovery({ recoveryMode: false, exit: { at: AT, exitedBy: "p0", act: "act_a", automatic: true }, scopes: [] });

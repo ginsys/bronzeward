@@ -859,10 +859,10 @@ describe("the timeline: newest page, Load older and the poll (client contracts ย
   });
 
   // ยง7.7: what the server did during recovery says so, and names the person whose entry it acted on.
-  test("a scope state entry the server made says nobody looked, on that person's entry", () => {
+  test("a scope state entry the server made says so, on that person's entry", () => {
     for (const who of ["releasedBy", "markedBy", "decidedBy", "exitedBy"]) {
       expect(plainText(detailsCell("scope-state", { from: "ready", to: "released", automatic: true, [who]: "h-recovery", role: "admin" })), who)
-        .toBe("ready released by the server on the recovery entry of h-recovery; nobody looked");
+        .toBe("ready released by the server on the recovery entry of h-recovery");
     }
     expect(plainText(detailsCell("scope-state", { from: "ready", to: "released", releasedBy: "h-recovery" }))).toBe("ready released");
   });
