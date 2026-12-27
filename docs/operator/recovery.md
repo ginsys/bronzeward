@@ -327,8 +327,8 @@ Meanwhile, through the recovery instance, which accepts no plan and no approval:
 
 Where you restored the database, check what it brought back: `bronzewardctl grant list`,
 `bronzewardctl rule list` and `bronzeward token list`. A grant, rule or token revoked after the
-backup works again, and one made after it is gone. Make them what should be in force now. Where you
-restored only OpenBao or the credential store, they are still current: skip this.
+backup is no longer revoked, and one made after it is gone. Make them what should be in force now.
+Where you restored only OpenBao or the credential store, they are still current: skip this.
 
 - Creating a rule waits for the restart of step 5: the recovery instance refuses it.
 - `bronzeward token list` needs `-config` for this installation, and `grant list` and `rule list`
