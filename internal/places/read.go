@@ -78,8 +78,9 @@ func read(i int, t Text, brk breaks) (*reader, error) {
 	}
 }
 
-// sound refuses a document that is no block of settings or is named by a reference, and what the rules
-// give no meaning: a merge key, a "$patch" that is no delete, and any "$patch" inside a list.
+// sound refuses a document that is no block of settings, is named by a reference or has a null as its
+// kind or name, and what the rules give no meaning: a merge key, a "$patch" that is no delete, and any
+// "$patch" inside a list.
 func sound(top *yaml.Node) error {
 	if top.Kind != yaml.MappingNode {
 		return errors.New("a document that is no block of settings")
@@ -98,8 +99,13 @@ func sound(top *yaml.Node) error {
 				case deref(n.Content[i+1]).Value != "delete" || deref(n.Content[i+1]).Tag == refTag:
 					return errors.New("a $patch that is no delete")
 				}
-				if n == top && names(field(top, "kind"), deref(c).Value) && deref(n.Content[i+1]).Tag == refTag {
-					return errors.New("a document named by a reference")
+				if k, v := deref(c).Value, deref(n.Content[i+1]); n == top && names(field(top, "kind"), k) {
+					switch {
+					case v.Tag == refTag:
+						return errors.New("a document named by a reference")
+					case v.ShortTag() == "!!null" && (k == "kind" || k == "name"):
+						return errors.New("a document whose kind or name is null")
+					}
 				}
 				continue
 			}
