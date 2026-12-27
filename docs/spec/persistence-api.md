@@ -9521,15 +9521,17 @@ design and evidence do not settle the question. Each is marked in place as
     - a revocation of an approval and a cancellation take no lock on the rule for
       their reading (§10.3.3).
 
-58. **Stored grants are immutable records with at most one end, valid in their
-    epoch only, and a request's roles take them together with the mapped
-    groups** (§10.6; built in part; the owner decided that Bronzeward
-    stores grants and keeps the mapping). All of this is *derived*, and taking
-    both sources together is a proposal for the owner to correct:
+58. **Stored grants are immutable records with at most one end, and a
+    request's roles take them together with the mapped groups** (§10.6; built
+    in part; the owner decided that Bronzeward stores grants and keeps the
+    mapping). All of this is *derived*, and taking both sources together is a
+    proposal for the owner to correct:
     - a grant is never edited or deleted (alternative: one mutable row per
       subject and role, which loses what was held before);
-    - a grant ends at recovery-mode entry (alternative: it survives for the
-      operator to review, which revives removed authority after a restore);
+    - a grant outlasts a recovery-mode entry, as the restored database holds
+      it (the owner's decision of 27 December 2026, §10.6; this choice first
+      ended every grant at the entry, so that a restore revived no removed
+      authority);
     - every revocation locks the subject's principal, the lock the actor
       re-reads already take (alternative: lock grant rows, a second mechanism
       with a new place in the lock order);
