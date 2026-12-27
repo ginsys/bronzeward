@@ -131,7 +131,7 @@ func extract(req Request, guarded bool) (_ *Candidate, err error) {
 		return nil, err
 	}
 	// identify has loaded every document: a null key the library took is one it drops.
-	nulls, says, err := nullKeys(docs, !req.Import)
+	nulls, says, err := nullKeys(docs) // no directive under such a key exempts it: it reads the key as a path
 	if err != nil {
 		return nil, err
 	}
