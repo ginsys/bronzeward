@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/ginsys/bronzeward/internal/client"
 )
@@ -380,6 +381,50 @@ func TestRecoveryStatusAfterTheExit(t *testing.T) {
 				t.Errorf("the line %q shown: want %v\n%s", line, said, out.String())
 			}
 		})
+	}
+}
+
+// §7.7: status shows the server's part of each scope and of the exit, and the step a person takes
+// only where the server leaves the scope to one.
+func TestRecoveryStatusShowsTheServersPart(t *testing.T) {
+	until := time.Date(2026, 11, 1, 9, 5, 0, 0, time.UTC)
+	recoveryServer(t, map[string]string{
+		"GET /api/v1/recovery": `{"epoch":"ep_BWSYNTH-1","recoveryMode":true,"automatic":{"status":"waiting","reason":"BWSYNTH ends by itself"},"scopes":[` +
+			`{"machine":"mch_a","state":"pre-restore-unaccounted","automatic":{"status":"waiting","reason":"BWSYNTH still landing","until":"2026-11-01T09:05:00Z"}},` +
+			`{"machine":"mch_b","state":"ready","automatic":{"status":"by-hand","reason":"BWSYNTH moved"}},` +
+			`{"machine":"mch_c","state":"blocked","automatic":{"status":"unknown","reason":"BWSYNTH see the log"}},` +
+			`{"machine":"mch_d","state":"released"}]}`,
+	}, "")
+	var out, errb bytes.Buffer
+	if code := run([]string{"recovery", "status"}, &out, &errb); code != 0 {
+		t.Fatalf("exit %d\n%s", code, errb.String())
+	}
+	flat := strings.Join(strings.Fields(out.String()), " ")
+	for _, want := range []string{
+		"Server BWSYNTH ends by itself",
+		"mch_a pre-restore-unaccounted the server goes on by itself: BWSYNTH still landing, not before " + when(until),
+		"mch_b ready by hand: BWSYNTH moved; release: bronzewardctl --context 'lab' recovery release 'mch_b'",
+		"mch_c blocked not known: BWSYNTH see the log",
+		"mch_d released none",
+	} {
+		if !strings.Contains(flat, want) {
+			t.Errorf("output lacks %q:\n%s", want, out.String())
+		}
+	}
+}
+
+// §7.7: the exit the server made says so, on the entering person's entry.
+func TestRecoveryStatusNamesTheServersExit(t *testing.T) {
+	recoveryServer(t, map[string]string{
+		"GET /api/v1/recovery": `{"epoch":"ep_BWSYNTH-1","recoveryMode":false,"entry":null,` +
+			`"exit":{"at":"2026-11-01T09:00:00Z","exitedBy":"prn_BWSYNTH","act":"act_a","automatic":true},"scopes":[]}`,
+	}, "")
+	var out, errb bytes.Buffer
+	if code := run([]string{"recovery", "status"}, &out, &errb); code != 0 {
+		t.Fatalf("exit %d\n%s", code, errb.String())
+	}
+	if flat := strings.Join(strings.Fields(out.String()), " "); !strings.Contains(flat, "by the server, on the recovery entry of prn_BWSYNTH") {
+		t.Errorf("the exit does not say the server made it:\n%s", out.String())
 	}
 }
 
