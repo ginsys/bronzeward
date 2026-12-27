@@ -21,6 +21,7 @@ func TestSaveRefusalSaysWhy(t *testing.T) {
 		{"volume-kind", volumeKind, "schema-unloadable", "doc[1]", volumeSays},
 		{"pod-label-key", podLabelKey, "non-string-key", "doc[0]", "line 9: write the key in quotes"},
 		{"merged-value-key", mergedValueKey, "non-string-key", "doc[0]", "line 5: write the key in quotes"},
+		{"date-value", dateValue, "schema-unloadable", "doc[0]", "line 5: write the value in quotes"},
 	} {
 		check := func(t *testing.T, p map[string]any) {
 			t.Helper()
