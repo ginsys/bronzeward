@@ -248,26 +248,28 @@ func TestServerLeavesScopeToAPerson(t *testing.T) {
 		state   string
 		marks   int
 		final   bool
+		// what GET /recovery then says of the scope
+		status, says string
 	}{
-		{name: "restored operation", arrange: func(t *testing.T, ae *autoEnv) { ae.restoredOp(t, false) },
+		{name: "restored operation", status: "by-hand", says: "open operation", arrange: func(t *testing.T, ae *autoEnv) { ae.restoredOp(t, false) },
 			state: "pre-restore-unaccounted"},
-		{name: "unaccounted attempt", arrange: func(t *testing.T, ae *autoEnv) { ae.restoredOp(t, true) },
+		{name: "unaccounted attempt", status: "by-hand", says: "may have been sent", arrange: func(t *testing.T, ae *autoEnv) { ae.restoredOp(t, true) },
 			state: "pre-restore-unaccounted"},
-		{name: "configuration moved", state: "pre-restore-unaccounted", entered: func(t *testing.T, ae *autoEnv) {
+		{name: "configuration moved", status: "by-hand", says: "restarted or was changed", state: "pre-restore-unaccounted", entered: func(t *testing.T, ae *autoEnv) {
 			ae.read(t, ae.m2, func(c *cobs) { c.shift, c.resource = time.Second, "rv-before" })
 		}},
-		{name: "configuration moved and back", state: "pre-restore-unaccounted", entered: func(t *testing.T, ae *autoEnv) {
+		{name: "configuration moved and back", status: "by-hand", says: "restarted or was changed", state: "pre-restore-unaccounted", entered: func(t *testing.T, ae *autoEnv) {
 			ae.read(t, ae.m2, func(c *cobs) { c.shift = time.Second })
 			ae.read(t, ae.m2, func(c *cobs) { c.shift, c.resource = time.Second, "2" })
 		}},
-		{name: "another identity once", state: "pre-restore-unaccounted", entered: func(t *testing.T, ae *autoEnv) {
+		{name: "another identity once", status: "by-hand", says: "another machine", state: "pre-restore-unaccounted", entered: func(t *testing.T, ae *autoEnv) {
 			ae.read(t, ae.m2, func(c *cobs) { c.shift, c.uuid = time.Second, "1b5a6c1e-2f3d-4e5f-8a9b-0c1d2e3f4a5b" })
 		}},
-		{name: "other identity", state: "pre-restore-unaccounted", arrange: func(t *testing.T, ae *autoEnv) {
+		{name: "other identity", status: "by-hand", says: "another machine", state: "pre-restore-unaccounted", arrange: func(t *testing.T, ae *autoEnv) {
 			ae.node2.SetNodeID(t, "another-node-id-0123456789")
 			ae.node2.SetSMBIOSUUID(t, "1b5a6c1e-2f3d-4e5f-8a9b-0c1d2e3f4a5b", true)
 		}},
-		{name: "no answer", state: "pre-restore-unaccounted", arrange: func(t *testing.T, ae *autoEnv) {
+		{name: "no answer", status: "waiting", says: "has not read it", state: "pre-restore-unaccounted", arrange: func(t *testing.T, ae *autoEnv) {
 			silent, err := net.Listen("tcp", "127.0.0.1:0")
 			if err != nil {
 				t.Fatal(err)
@@ -275,15 +277,15 @@ func TestServerLeavesScopeToAPerson(t *testing.T) {
 			t.Cleanup(func() { _ = silent.Close() })
 			mustExec(t, ae.db, `UPDATE machine SET talos_endpoint = $2 WHERE id = $1`, ae.m2, silent.Addr().String())
 		}},
-		{name: "drift", state: "ready", marks: 1, final: true, arrange: func(t *testing.T, ae *autoEnv) {
+		{name: "drift", status: "by-hand", says: "differed", state: "ready", marks: 1, final: true, arrange: func(t *testing.T, ae *autoEnv) {
 			ae.node2.SetMachineConfig(t, []byte(strings.Replace(standInConfig, "  type: worker\n",
 				"  type: worker\n  network:\n    hostname: elsewhere\n", 1)))
 		}},
-		{name: "no Applied", state: "ready", marks: 1, final: true, arrange: func(t *testing.T, ae *autoEnv) {
+		{name: "no Applied", status: "by-hand", says: "recorded as applied", state: "ready", marks: 1, final: true, arrange: func(t *testing.T, ae *autoEnv) {
 			mustExec(t, ae.db, `UPDATE machine_state SET applied_release = NULL, applied_digest = NULL, applied_source = NULL,
 				baseline_revision = NULL WHERE machine = $1`, ae.m2)
 		}},
-		{name: "refused artifact", state: "blocked", marks: 1, arrange: func(t *testing.T, ae *autoEnv) {
+		{name: "refused artifact", status: "waiting", says: "artifact", state: "blocked", marks: 1, arrange: func(t *testing.T, ae *autoEnv) {
 			// ALL: the release's dependency record names the key too, by a foreign key.
 			mustExec(t, ae.db, `ALTER TABLE release_machine DISABLE TRIGGER ALL`)
 			mustExec(t, ae.db, `UPDATE release_machine SET key_name = 'bw-other' WHERE release = $1 AND machine = $2`, ae.target.rel, ae.m2)
@@ -325,6 +327,8 @@ func TestServerLeavesScopeToAPerson(t *testing.T) {
 			case c.marks == 1 && !c.final && n < 2:
 				t.Fatalf("%d restoration observations; want the server to try again", n)
 			}
+			ae.shows(t, r, ae.m2, c.status, c.says)
+			ae.shows(t, r, ae.machine, "", "")
 			ae.nothingSent(t)
 		})
 	}
@@ -354,6 +358,7 @@ func TestServerRetriesDependencies(t *testing.T) {
 	status(0)
 	ae.passes(t, r, "both are marked blocked", ae.bothIn(t, "blocked"))
 	ae.more(t, r, 8)
+	ae.shows(t, r, ae.m2, "waiting", "artifact")
 	for _, m := range []string{ae.machine, ae.m2} {
 		if marks, reads := ae.marks(t, m), ae.reads(t, m, "restoration"); marks != 1 || reads < 2 {
 			t.Fatalf("scope %s: %d marks over %d restoration observations; want one mark and another try", m, marks, reads)
@@ -392,6 +397,8 @@ func TestServerStopsWithItsAuthority(t *testing.T) {
 			if ae.reads(t, ae.machine, "recovery") < 2 || !ae.bothIn(t, "pre-restore-unaccounted")() {
 				t.Fatalf("scopes %s and %s after the authority ended", ae.scope(t, ae.machine), ae.scope(t, ae.m2))
 			}
+			ae.shows(t, r, ae.m2, "by-hand", "revoked")
+			ae.shows(t, r, "", "by-hand", "revoked")
 		})
 	}
 	t.Run("after accounting", func(t *testing.T) {
@@ -424,6 +431,7 @@ func TestServerLeavesEndedDrift(t *testing.T) {
 	if n := count(t, ae.db, `SELECT count(*) FROM scope_release WHERE machine = $1`, ae.m2); n != 0 {
 		t.Fatal("the server released a scope that had differed")
 	}
+	ae.shows(t, r, ae.m2, "by-hand", "differed")
 }
 
 // §7.7: what is recorded while the server checks a machine counts: it writes no release over a
