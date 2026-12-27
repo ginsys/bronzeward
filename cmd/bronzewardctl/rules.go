@@ -330,7 +330,7 @@ func (n *ruleNames) end(r *apitypes.ApprovalRuleBody) string {
 	case apitypes.ApprovalRuleBodyStateExpired:
 		return "expired " + minute(r.ExpiresAt)
 	case apitypes.ApprovalRuleBodyStateEarlierEpoch:
-		return "written before the recovery; write a new rule"
+		return "ended by a recovery entry of an earlier version; write a new rule"
 	}
 	return "none"
 }
@@ -354,9 +354,13 @@ func ruleLines(n *ruleNames, r *apitypes.ApprovalRuleBody) []string {
 		}
 	}
 	n.people(people...)
+	state := ruleState(r.State)
+	if r.State == apitypes.ApprovalRuleBodyStateActive && n.c.RecoveryMode() {
+		state += ". " + ruleWaitsForRecovery
+	}
 	lines := []string{
 		sf("Rule %s", r.Id),
-		sf("  State\t%s", ruleState(r.State)),
+		sf("  State\t%s", state),
 		sf("  Cluster\t%s", n.cluster(r.Cluster)),
 		sf("  Plan kind\t%s", ruleKind(r.Operation)),
 		sf("  Machines\t%s", n.selection(r)),
@@ -398,6 +402,10 @@ func ruleLines(n *ruleNames, r *apitypes.ApprovalRuleBody) []string {
 	}
 	return lines
 }
+
+// ruleWaitsForRecovery is said of an active rule while the installation is in recovery mode, in which
+// a rule approves nothing (persistence and API §10.6).
+const ruleWaitsForRecovery = "Approves nothing until recovery mode ends."
 
 // ruleList is rule list [--cluster] [--state]: one page unless --all, in the server's order.
 func (e *env) ruleList(args []string) error {
@@ -449,6 +457,9 @@ func (e *env) ruleList(args []string) error {
 			}
 		}
 		return e.emit(raw, func(w *tabwriter.Writer) {
+			if c.RecoveryMode() && slices.ContainsFunc(rules, func(r apitypes.ApprovalRuleBody) bool { return r.State == apitypes.ApprovalRuleBodyStateActive }) {
+				fmt.Fprintln(w, ruleWaitsForRecovery)
+			}
 			switch {
 			case len(rules) == 0 && (next != "" || l.cursor != ""):
 				fmt.Fprintln(w, "None on this page.")

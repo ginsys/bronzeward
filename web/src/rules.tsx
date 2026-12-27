@@ -21,7 +21,7 @@ import { Status, when } from "./states.tsx";
 import { savedTitle } from "./titles.ts";
 import { MachineById, useBody } from "./titles.tsx";
 import { ruleWindowWords } from "./window.ts";
-import { NAME_NOT_READ, NAME_NOT_SHOWN, NO_RULE, NO_RULE_MATCHES, REVOKE_RULE, RULE_ENDED, RULE_NOT_FOUND, RULE_NOT_WRITTEN, RULE_RECOVERY_START, RULES_NOTE, revisionWords, WRITE_A_RULE } from "./words.ts";
+import { NAME_NOT_READ, NAME_NOT_SHOWN, NO_RULE, NO_RULE_MATCHES, REVOKE_RULE, RULE_ENDED, RULE_NOT_FOUND, RULE_NOT_WRITTEN, RULE_RECOVERY_START, RULE_WAITS_FOR_RECOVERY, RULES_NOTE, revisionWords, WRITE_A_RULE } from "./words.ts";
 
 type S = components["schemas"];
 type Rule = S["ApprovalRuleBody"];
@@ -80,7 +80,7 @@ function RuleEnd({ r }: { r: Rule }) {
   const state: string = r.state;
   if (state === "expired") return <>expired {when(r.expiresAt)}</>;
   if (state === "revoked") return "its author's access was revoked or is denied";
-  if (state === "earlier-epoch") return "written before the recovery; write a new rule";
+  if (state === "earlier-epoch") return "ended by a recovery entry of an earlier version; write a new rule";
   return "none";
 }
 
@@ -128,6 +128,7 @@ const NotFound = ({ status }: { status: number | undefined }) => (status === 404
 export function RuleList({ id, query, go }: { id: string; query: string; go: (to: string) => void }) {
   const state = STATES.find(([v]) => v === new URLSearchParams(query).get("state"))?.[0] ?? "";
   const [list] = useList<Rule>("/approval-rules", new URLSearchParams({ cluster: id }).toString(), true);
+  const { recoveryMode } = useRecoveryState();
   let body = usePending(list, "standing approval rules");
   if (list.kind === "ok") {
     const all = list.data.items;
@@ -135,6 +136,7 @@ export function RuleList({ id, query, go }: { id: string; query: string; go: (to
     body = all.length === 0 ? <><EmptyList list={list.data} text={NO_RULE} /><p><WriteRule cluster={id} /></p></> : (
       <>
         <Restarted list={list.data} />
+        {recoveryMode && shown.some((r) => r.state === "active") && <Status>{RULE_WAITS_FOR_RECOVERY}</Status>}
         {shown.length === 0 ? <Status>{NO_RULE_MATCHES}</Status> : (
           <Scroll label="Standing approval rules">
             <Head cols={COLUMNS} />
@@ -251,11 +253,12 @@ export function RuleItem({ id }: { id: string }) {
   const item = useItem<Rule>(`/approval-rules/${enc(id)}`, undefined, n);
   const pending = usePending(item, "the rule");
   const r = item.kind === "ok" ? item.data : undefined;
+  const { recoveryMode } = useRecoveryState();
   return (
     <>
       <PageHead heading={r === undefined ? "Standing approval rule" : <>Standing approval rule · cluster <ClusterName id={r.cluster} /></>} where={r === undefined ? undefined : inRules(r.cluster)}>
         {r !== undefined && (
-          <p><StateBadge state={r.state} />{r.state === "active" && <> approves fitting plans until {when(r.expiresAt)}</>}</p>
+          <p><StateBadge state={r.state} />{r.state === "active" && (recoveryMode ? <> {RULE_WAITS_FOR_RECOVERY}</> : <> approves fitting plans until {when(r.expiresAt)}</>)}</p>
         )}
       </PageHead>
       {r === undefined ? (

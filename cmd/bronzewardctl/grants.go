@@ -101,9 +101,13 @@ func grantLines(n *ruleNames, g *apitypes.GrantBody) []string {
 	if x := g.End; x != nil {
 		end = fmt.Sprintf("by %s (%s), %s: %s", n.person(x.RevokedBy), x.Role, minute(x.At), x.Reason)
 	}
+	state := grantState(g.State)
+	if g.State == apitypes.GrantBodyStateEarlierEpoch {
+		state += ": ended by a recovery entry of an earlier version"
+	}
 	lines := []string{
 		sf("Grant %s", g.Id),
-		sf("  State\t%s", grantState(g.State)),
+		sf("  State\t%s", state),
 		sf("  Person\t%s", n.person(g.Principal)),
 		sf("  Role\t%s", string(g.Role)),
 		sf("  Scope\t%s", grantScope(n, g)),
@@ -319,7 +323,7 @@ func revokeAsked(n *ruleNames, g *apitypes.GrantBody, reason string) []string {
 	if !g.Installation {
 		where = grantScope(n, g)
 	}
-	return append(lines, sf("Revoking this %s grant also ends each standing approval rule this person wrote, of the current epoch, "+
+	return append(lines, sf("Revoking this %s grant also ends each standing approval rule this person wrote, "+
 		"unexpired and not yet ended, on %s, even where a group mapping or another grant still gives the role.", string(g.Role), where))
 }
 

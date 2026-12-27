@@ -2155,7 +2155,7 @@ cluster.
 | `revoked`, a revocation recorded | Revoked | who revoked it, when and why |
 | `revoked`, `author-role-lost` | Revoked | "its author no longer holds warden", when |
 | `revoked`, no end recorded | Revoked | "its author's access was revoked or is denied" |
-| `earlier-epoch` | Earlier epoch | "written before the recovery; write a new rule" |
+| `earlier-epoch` | Earlier epoch | "ended by a recovery entry of an earlier version; write a new rule" |
 
 The rule's page shows every field as a labelled value: state, cluster, plan kind, machines, expiry,
 reason, author and role, when written, epoch, the window ("every day from 22:00 until 04:00 Europe/Brussels time (ending the next day)", or "none: the plans it approves are not held for a window"), the content as a table (kind, name, cluster's own or
@@ -2163,6 +2163,11 @@ shared, saved when and by whom) and the end. Where a read does not give a name, 
 of thing and what the rule records about it, with the failure said, and no identifier ([client
 contracts](client-contracts.md#14-proposed-api-gap-issues-and-downstream-refinement) A7 to A10). It
 never shows a record as raw text.
+
+In recovery mode a rule approves nothing while it still reads Active
+([persistence and API §10.6](persistence-api.md#106-stored-grants)), so both clients say "Approves
+nothing until recovery mode ends.": the console on the list and on an active rule's page, the CLI
+on `rule list` and on an active rule's `rule show`.
 
 `bronzewardctl rule list [--cluster <cluster>] [--state active|expired|revoked|earlier-epoch]` prints
 the same columns, one page unless `--all`, and the rule's identifier last; without `--cluster` it adds
@@ -2671,8 +2676,9 @@ secret, to disk to repeat it later. Whether any key metadata is kept across a re
 it is compared, is #253's to decide.
 
 An automation token outlasts a restore and a recovery-mode entry
-([persistence and API §10.6](persistence-api.md#106-stored-grants)), so the token does not stop a
-repeat; the epoch does. A write
+([persistence and API §10.6](persistence-api.md#106-stored-grants)), so a token the restored state
+still accepts does not stop a repeat; the epoch does. A token issued after the backup is gone and
+gets `401` before anything else. A write
 carries the epoch it last saw in `Bronzeward-Expected-Epoch`, which the write's own transaction
 checks when its key has no record (`internal/api/idempotency.go:52-58`,
 [#293](https://github.com/ginsys/bronzeward/issues/293)). If a write commits, its answer is lost

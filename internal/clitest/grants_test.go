@@ -161,7 +161,7 @@ func TestGrants(t *testing.T) {
 		f.want(r, 0, "holds warden on clusters lab-b, lab-a, by grant grt_")
 		warden := grantID.FindString(r.out)
 		f.want(ctl("n\n", revoke(warden)...), 2, "Revoking this warden grant "+rulesEnd+
-			", of the current epoch, unexpired and not yet ended, on clusters lab-b, lab-a, even where a group mapping or another grant still gives the role.")
+			", unexpired and not yet ended, on clusters lab-b, lab-a, even where a group mapping or another grant still gives the role.")
 		var s sent
 		in.set(s.posting(func(_ int, w http.ResponseWriter, r *http.Request) { in.commit(w, r) }), nil)
 		r = ctl("y\n", revoke(warden)...)
@@ -175,7 +175,7 @@ func TestGrants(t *testing.T) {
 		r = ctl("y\n", create("admin", "--installation")...)
 		f.want(r, 0, "holds admin on the whole installation, by grant grt_")
 		f.want(ctl("n\n", revoke(grantID.FindString(r.out))...), 2, "Revoking this admin grant "+rulesEnd+
-			", of the current epoch, unexpired and not yet ended, on every cluster, even where a group mapping or another grant still gives the role.")
+			", unexpired and not yet ended, on every cluster, even where a group mapping or another grant still gives the role.")
 	})
 
 	// A name can stand for another cluster than the first send took, so a repeat gives identifiers, as

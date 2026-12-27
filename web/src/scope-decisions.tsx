@@ -43,7 +43,7 @@ export function nextStep(state: string): string {
     case "released":
       return "None.";
     case "unresolved":
-      return "Read the machine's operations. If one has not ended: with no attempt, resolve it as cancelled on its page; with an attempt, it is classified after the normal restart. Then mark the scope again. If none holds the scope, mark it again now.";
+      return "Read the machine's operations. If one has not ended: with no attempt, press Open in Recovery on its page, then Resolve as cancelled; with an attempt, it is classified after the normal restart. Then mark the scope again. If none holds the scope, mark it again now.";
     case "blocked":
       return "Mark the scope, then read its recorded cause: a scope stays blocked until it is marked. If the cause names a missing key or observation, repair that, or publish a new release for a lost key version.";
     default:

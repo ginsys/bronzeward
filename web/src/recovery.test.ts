@@ -119,9 +119,9 @@ describe("the console's parts (#364)", () => {
     // An unresolved scope can stay so after its operation ended, or the operation can be cancelled
     // first: the restart is conditional, and the other way is to mark the scope now.
     // One that sent nothing is resolved now, as `recovery status` says: only one with an attempt waits for the restart.
-    expect(nextStep("unresolved")).toMatch(/^Read the machine's operations\. If one has not ended: with no attempt, resolve it as cancelled on its page; with an attempt, it is classified after the normal restart\./);
+    expect(nextStep("unresolved")).toMatch(/^Read the machine's operations\. If one has not ended: with no attempt, press Open in Recovery on its page, then Resolve as cancelled; with an attempt, it is classified after the normal restart\./);
     expect(nextStep("unresolved")).toMatch(/If none holds the scope, mark it again now\.$/);
-    expect(MARK_NEXT["unresolved"]).toContain("With no attempt it can be resolved as cancelled on its page");
+    expect(MARK_NEXT["unresolved"]).toContain("With no attempt, press Open in Recovery on its page, then Resolve as cancelled");
     // A scope is also blocked after a plain accounting, until it is marked: the step does not claim a missing key.
     expect(nextStep("blocked")).toMatch(/^Mark the scope, then read its recorded cause/);
     expect(nextStep("blocked")).not.toMatch(/Keys are missing/);

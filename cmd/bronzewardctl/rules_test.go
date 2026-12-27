@@ -43,6 +43,7 @@ type ruleFake struct {
 	epoch         string
 	moveAt        string // the epoch moves once this path is served
 	also          string // one more item of the cluster list
+	recovery      bool   // every answer carries Bronzeward-Recovery-Mode: true
 }
 
 func ruleRevisionBody(id, kind, name, cluster, saved, extra string) string {
@@ -151,6 +152,9 @@ func (f *ruleFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer f.mu.Unlock()
 	f.seen = append(f.seen, r.Method+" "+path)
 	w.Header().Set("Bronzeward-Epoch", f.epoch)
+	if f.recovery {
+		w.Header().Set("Bronzeward-Recovery-Mode", "true")
+	}
 	if f.moveAt != "" && path == f.moveAt {
 		f.epoch = "ep_BWSYNTH-3"
 	}
@@ -707,7 +711,7 @@ func TestRuleList(t *testing.T) {
 		{"Revoked", "by Anna Example, 2026-11-29 10:00 UTC: no longer wanted", "rul_revoked"},
 		{"Revoked", "its author no longer holds warden, 2026-11-29 10:00 UTC", "rul_lost"},
 		{"Revoked", "its author's access was revoked or is denied", "rul_denied"},
-		{"Earlier epoch", "written before the recovery; write a new rule", "rul_epoch"},
+		{"Earlier epoch", "ended by a recovery entry of an earlier version; write a new rule", "rul_epoch"},
 		{"paused", "mch_gone (name not read: ", "superseded, 2026-11-29 10:00 UTC", "rul_odd"},
 		{"Revoked", "a grant to its author was revoked, 2026-11-29 10:00 UTC", "rul_grant"},
 	} {
@@ -734,6 +738,53 @@ func TestRuleList(t *testing.T) {
 	}
 	_, out, _ = ruleRun(t, "", "rule", "list")
 	holds(t, "one page", out, "Next page: --cursor c2")
+}
+
+// In recovery mode an active rule reads Active and approves nothing (persistence and API §10.6), so
+// both commands say so; with no active rule shown, or outside recovery mode, neither does.
+func TestRuleRecoveryModeNote(t *testing.T) {
+	const note = "Approves nothing until recovery mode ends."
+	f := newRuleFake()
+	f.answers["/approval-rules"] = `{"items":[` + ruleBody("rul_a", "active", "null", "null") + `]}`
+	f.answers["/approval-rules/rul_a"] = ruleBody("rul_a", "active", "null", "null")
+	f.answers["/approval-rules/rul_x"] = ruleBody("rul_x", "expired", "null", "null")
+	f.start(t)
+	for _, mode := range []bool{false, true} {
+		f.mu.Lock()
+		f.recovery = mode
+		f.mu.Unlock()
+		for _, args := range [][]string{{"rule", "list"}, {"rule", "show", "rul_a"}} {
+			code, out, errOut := ruleRun(t, "", args...)
+			if code != 0 || strings.Contains(out, note) != mode {
+				t.Errorf("recovery mode %t, %v: exit %d, note shown %t:\n%s%s", mode, args, code, strings.Contains(out, note), out, errOut)
+			}
+			if _, raw, _ := ruleRun(t, "", append(args, "-o", "json")...); strings.Contains(raw, note) {
+				t.Errorf("%v -o json is the server's answer: %s", args, raw)
+			}
+		}
+	}
+	if _, out, _ := ruleRun(t, "", "rule", "show", "rul_x"); strings.Contains(out, note) {
+		t.Errorf("an expired rule does not approve after recovery mode either:\n%s", out)
+	}
+	f.mu.Lock()
+	f.answers["/approval-rules"] = `{"items":[` + ruleBody("rul_x", "expired", "null", "null") + `]}`
+	f.mu.Unlock()
+	if _, out, _ := ruleRun(t, "", "rule", "list"); strings.Contains(out, note) {
+		t.Errorf("no active rule listed:\n%s", out)
+	}
+}
+
+// Only a recovery entry of an earlier version ends a grant, so grant show says that of one it ended.
+func TestGrantShowEarlierEpoch(t *testing.T) {
+	f := newRuleFake()
+	f.answers["/grants/rg_a"] = `{"id":"rg_a","act":"act_w","at":"2026-11-30T00:12:00Z","epoch":"ep_BWSYNTH-1","grantedBy":"` + rulePrn2 + `","grantedRole":"admin",` +
+		`"installation":true,"clusters":null,"end":null,"principal":"` + rulePrn + `","reason":"on call","role":"warden","state":"earlier-epoch"}`
+	f.start(t)
+	code, out, errOut := ruleRun(t, "", "grant", "show", "rg_a")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut)
+	}
+	holds(t, "show", out, "Earlier epoch: ended by a recovery entry of an earlier version")
 }
 
 func TestRuleShow(t *testing.T) {

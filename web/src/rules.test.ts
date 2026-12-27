@@ -75,15 +75,15 @@ const reads = (): Reads => ({
   settle: (res, set) => (set(res as never), false),
   undropped: () => () => true, view: "v", again: 0, regained: 0, go: (to) => void moved.push(to), failure: (res) => `FAILED ${"status" in res ? res.status : res.kind}`,
 });
-const frame = (n: ReactNode, roles: Role[], r: Reads, mode: "normal" | "recovery" = "normal") => h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles, offline: false, mode } }, h(ReadsProvider, { value: r }, n)));
+const frame = (n: ReactNode, roles: Role[], r: Reads, mode: "normal" | "recovery" = "normal", recoveryMode = false) => h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles, offline: false, mode, recoveryMode } }, h(ReadsProvider, { value: r }, n)));
 const settle = async () => {
   for (let i = 0; i < 4; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 10))));
 };
 let held: Reads;
 const WARDEN: Role[] = ["viewer", "author", "publisher", "warden"];
-const mount = async (n: ReactNode, roles: Role[] = WARDEN, mode: "normal" | "recovery" = "normal") => {
+const mount = async (n: ReactNode, roles: Role[] = WARDEN, mode: "normal" | "recovery" = "normal", recoveryMode = false) => {
   held ??= reads();
-  await act(async () => root.render(frame(n, roles, held, mode)));
+  await act(async () => root.render(frame(n, roles, held, mode, recoveryMode)));
   await settle();
 };
 const list = (query = "") => mount(h(RuleList, { id: CL, query, go: (to: string) => void moved.push(to) }));
@@ -197,7 +197,7 @@ describe("a cluster's rule list", () => {
     expect(got[1]![7]).toMatch(/^by Anna Example \(warden\), .*29 Nov 2026.*: done with it$/);
     expect(got[2]![7]).toMatch(/^its author no longer holds warden, .*29 Nov 2026/);
     expect(got[3]![7]).toBe("its author's access was revoked or is denied");
-    expect(got[4]![7]).toBe("written before the recovery; write a new rule");
+    expect(got[4]![7]).toBe("ended by a recovery entry of an earlier version; write a new rule");
   });
 
   test("an end by a revoked grant is said in words", async () => {
@@ -321,6 +321,28 @@ describe("a cluster's rule list", () => {
     await mount(h(RuleList, { id: CL, query: "", go: () => {} }), WARDEN, "recovery");
     expect(button("Write a rule")!.disabled).toBe(true);
     expect(box.textContent).toContain("This server was started for recovery: no rule can be written until it is restarted normally.");
+  });
+
+  test("in recovery mode an active rule says it approves nothing, on the list and on its page", async () => {
+    const note = "Approves nothing until recovery mode ends.";
+    await list();
+    expect(box.textContent).not.toContain(note);
+    await item();
+    expect(box.textContent).not.toContain(note);
+    await mount(h(RuleList, { id: CL, query: "", go: () => {} }), WARDEN, "normal", true);
+    expect(box.textContent).toContain(note);
+    await mount(h(RuleItem, { id: RUL }), WARDEN, "normal", true);
+    expect(box.textContent).toContain(note);
+    expect(box.textContent).not.toContain("approves fitting plans until");
+  });
+
+  test("with no active rule, recovery mode adds no note", async () => {
+    served[LIST] = { items: [rule({ id: id("rul", "e"), state: "expired" })] };
+    served[`/approval-rules/${RUL}`] = rule({ state: "expired" });
+    await mount(h(RuleList, { id: CL, query: "", go: () => {} }), WARDEN, "normal", true);
+    expect(box.textContent).not.toContain("Approves nothing");
+    await mount(h(RuleItem, { id: RUL }), WARDEN, "normal", true);
+    expect(box.textContent).not.toContain("Approves nothing");
   });
 
   test("a server started for recovery keeps Revoke rule on", async () => {
