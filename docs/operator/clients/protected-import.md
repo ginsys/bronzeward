@@ -220,9 +220,14 @@ example is `machine.sysctls` in the import and a `SysctlConfig` document in a fr
 setting and both texts. Take one of the two off. For three lists the newer document replaces the whole old
 list: the udev rules, the cluster's accepted CAs and the API server's authorizers. For these, first write the
 entries you need into the newer document, each authorizer as a `KubeAuthorizerConfig` of its own. A proposal
-of shared settings that would move only one of the two forms does not work for such a machine. Where Talos
-refuses the two forms itself, its answer does not name the texts yet, and network interfaces are not
-compared yet.
+of shared settings that would move only one of the two forms does not work for such a machine.
+
+A network interface is compared setting by setting, by its name: the packet size, DHCPv4, DHCPv6, what the
+link is (bond, bridge, VLAN, WireGuard, dummy), and an old `ignore: true` beside any link or DHCP document.
+Addresses and routes from both forms are kept. If you choose interfaces by a device selector, or use link
+aliases, alternative names or a virtual IP, check those yourself: they are not compared.
+
+Where Talos refuses the two forms itself, its answer does not name the texts yet.
 
 There is no undo for a published split. Keep it, apply it when you are ready, and change a setting that it
 moved in the machine's fragments.
