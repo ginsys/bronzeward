@@ -33,6 +33,9 @@ const (
 	takeOneOff = "take one of the two off"
 	wholeList  = "the old list is not used at all: write the entries you need from it into the newer document, " +
 		"then take the old list off"
+	// A KubeAuthorizerConfig holds one authorizer, not the list.
+	everyAuthorizer = "the old list is not used at all: write each authorizer you need from it as a " +
+		"KubeAuthorizerConfig of its own, then take the old list off"
 	unusedDocument = "the newer document is not used beside the old API server section: take it off, or move the " +
 		"whole section to a KubeAPIServerConfig"
 )
@@ -40,7 +43,7 @@ const (
 var pairs = []pair{
 	{old: "machine.udev.rules", doc: "UdevRulesConfig", inOld: whole, inDoc: whole, advice: wholeList},
 	{old: "cluster.acceptedCAs", doc: "KubeAPIServerCAConfig", inOld: whole, inDoc: whole, advice: wholeList},
-	{old: "cluster.apiServer.authorizationConfig", doc: "KubeAuthorizerConfig", inOld: whole, inDoc: whole, advice: wholeList},
+	{old: "cluster.apiServer.authorizationConfig", doc: "KubeAuthorizerConfig", inOld: whole, inDoc: whole, advice: everyAuthorizer},
 	{old: "cluster.apiServer", doc: "KubeAuthenticationConfig", inOld: whole, inDoc: whole, advice: unusedDocument},
 	{old: "machine.sysctls", doc: "SysctlConfig", inOld: eachMember(kernelPath(kernel.Sysctl)), inDoc: inMember("params", kernelPath(kernel.Sysctl))},
 	{old: "machine.sysfs", doc: "SysfsConfig", inOld: eachMember(kernelPath(kernel.Sysfs)), inDoc: inMember("params", kernelPath(kernel.Sysfs))},
@@ -68,6 +71,9 @@ var notCompared = []string{
 	"cluster.aescbcEncryptionSecret", "cluster.secretboxEncryptionSecret", "cluster.ca", "cluster.aggregatorCA",
 	"cluster.serviceAccount", "cluster.controllerManager", "cluster.proxy", "cluster.scheduler", "cluster.discovery",
 	"cluster.etcd", "cluster.coreDNS", "cluster.allowSchedulingOnMasters", "cluster.allowSchedulingOnControlPlanes",
+	"cluster.apiServer.admissionControl", "cluster.apiServer.auditPolicy",
+	// Parts of a kernel module, which is compared by its name above.
+	"machine.kernel.modules.name", "machine.kernel.modules.parameters",
 	// No newer document gives the same, or none that a name matches.
 	"persist", "machine.disks",
 }

@@ -217,7 +217,7 @@ func TestTwoFormsNamesEveryDeprecatedField(t *testing.T) {
 		})
 	}
 
-	// The deprecated fields that are not under a deprecated one.
+	// Every deprecated field, one under another deprecated field too: each may have its own newer document.
 	var deprecated []string
 	var walk func(e ast.Expr, at string, open map[*ast.StructType]bool)
 	walk = func(e ast.Expr, at string, open map[*ast.StructType]bool) {
@@ -250,7 +250,6 @@ func TestTwoFormsNamesEveryDeprecatedField(t *testing.T) {
 				path := strings.TrimPrefix(at+"."+name, ".")
 				if f.Doc != nil && strings.Contains(f.Doc.Text(), "Deprecated:") {
 					deprecated = append(deprecated, path)
-					continue
 				}
 				walk(f.Type, path, open)
 			}
@@ -263,8 +262,13 @@ func TestTwoFormsNamesEveryDeprecatedField(t *testing.T) {
 		named = append(named, p.old)
 	}
 	under := func(path, field string) bool { return path == field || strings.HasPrefix(path, field+".") }
+	// A field is named itself, or lies under one not compared. A compared one does not cover what is under
+	// it, and a name under a field does not stand in for the field, but for these three: each is marked
+	// for what the table compares in it.
+	wrappers := []string{"machine.kernel", "machine.registries", "machine.udev"}
 	for _, field := range deprecated {
-		if !slices.ContainsFunc(named, func(n string) bool { return under(n, field) }) {
+		if !slices.Contains(named, field) && !slices.Contains(wrappers, field) &&
+			!slices.ContainsFunc(notCompared, func(n string) bool { return under(field, n) }) {
 			t.Errorf("the table does not name the deprecated field %s", field)
 		}
 	}
