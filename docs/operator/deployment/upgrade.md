@@ -258,24 +258,11 @@ authorizers in the order of their documents. A webhook that is not the last can 
 allows, and without it those requests pass. What the webhook allows stops. If you need it, stay on your present
 Bronzeward release.
 
-**The token webhook argument** probably never worked in a `KubeAPIServerConfig`: there the API server sees only
-a few directories of the machine. Somebody can still have put its file in one of them. If anyone signs in that
-way, stay on your present Bronzeward release.
-
-Talos still accepts the token webhook argument and a kubeconfig file in the old `cluster.apiServer` section. We
-do not advise that move. Beside that section Talos does not use a `KubeAuthenticationConfig`, so a sign-in set
-there stops, and the API server gets no health probes. Beside a `KubeAuthorizerConfig` it does not use the old
-list of authorizers. Neither gives an error. This was read in the Talos v1.14.9 source, not run on a machine
-([ginsys/bronzeward#1705](https://github.com/ginsys/bronzeward/issues/1705)).
+**The token webhook argument:** if anyone signs in that way, stay on your present Bronzeward release.
 
 **Lists in two layers.** For a container's `args` and `entrypoint`, a v1.14 machine adds a later list to the
 earlier one, and the new library replaces it. Keep the whole list in one layer; the imported configuration of a
-machine counts as a layer. Set a volume's `provisioning.maxSize` in one layer too.
-
-**Also refused from this release on:**
-
-- A merge key (`<<`) beside, or bringing in, a key that is not plain text, such as `1` or `true`: write the
-  mapping out without `<<`, with the values your machines have now.
+machine counts as a layer.
 
 **What changes without a refusal:**
 
