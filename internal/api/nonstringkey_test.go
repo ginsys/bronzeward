@@ -7,11 +7,14 @@ import (
 	"testing"
 )
 
-// The library panicked on these and ended the server (ginsys/bronzeward#1706).
+// The library panicked on these and ended the server (ginsys/bronzeward#1706). The markers are long,
+// and the key's has digits no generated identifier holds.
 const (
+	keyMarker   = "73160942"
+	valueMarker = "qzxvaluemarker"
 	podLabelKey = "version: v1alpha1\nmachine:\n  type: worker\n  pods:\n    - apiVersion: v1\n      kind: Pod\n" +
-		"      metadata:\n        labels:\n          1: qzxvalue\n"
-	mergedValueKey = "machine:\n  kubelet:\n    extraConfig:\n      a: qzxvalue\n      <<: {x: {7316: c}}\n"
+		"      metadata:\n        labels:\n          1: " + valueMarker + "\n"
+	mergedValueKey = "machine:\n  kubelet:\n    extraConfig:\n      a: " + valueMarker + "\n      <<: {x: {" + keyMarker + ": c}}\n"
 )
 
 // An import the server's own runner takes: the operation fails with the claim abandoned, nothing holds
@@ -37,7 +40,8 @@ func TestImportTheLibraryCannotCopyLeavesTheServerRunning(t *testing.T) {
 		if p := ie.wantFailed(t, op, claim, http.StatusUnprocessableEntity, "validation-failed"); p["rule"] != "non-string-key" {
 			t.Errorf("problem %v", p)
 		}
-		assertAbsent(t, ie, "qzx")
+		assertAbsent(t, ie, valueMarker)
+		assertAbsent(t, ie, keyMarker)
 	}
 	if r := readOp(t, ie.db, run("k-after-them-012345678", twoSecrets)); r.state != "succeeded" {
 		t.Fatalf("the next import: %+v", r)
@@ -50,14 +54,19 @@ func TestPublicationOfAKeyTheLibraryCannotCopyEnds(t *testing.T) {
 	b := newBuildEnv(t)
 	mustExec(t, b.db, `DELETE FROM operation WHERE id = $1`, b.job.op)
 	b.fragmentOf("network", "site", sanitizedSource{embedded: []byte("[]"), document: "apiVersion: v1alpha1\nkind: KubeStaticPodConfig\nname: example\n" +
-		"pod:\n  apiVersion: v1\n  kind: Pod\n  metadata:\n    name: example\n    annotations:\n      7316: qzxvalue\n"})
+		"pod:\n  apiVersion: v1\n  kind: Pod\n  metadata:\n    name: example\n    annotations:\n      " + keyMarker + ": " + valueMarker + "\n"})
+	quotesNothing := func(what, text string) {
+		t.Helper()
+		if strings.Contains(text, keyMarker) || strings.Contains(text, valueMarker) {
+			t.Errorf("%s quotes the fragment: %s", what, text)
+		}
+	}
 	n, out := b.checkLibrary()
 	if n != (LibraryCheck{Checked: 1, Refused: 1}) {
 		t.Fatalf("%+v:\n%s", n, out)
 	}
-	if line := lineWith(t, out, "refused: ", "machine "+b.machine, `"rule":"rejected"`, "write it in quotes"); strings.Contains(line, "qzx") {
-		t.Errorf("the line quotes the fragment: %s", line)
-	}
+	lineWith(t, out, "refused: ", "machine "+b.machine, `"rule":"rejected"`, "write it in quotes")
+	quotesNothing("the check", out)
 
 	op := b.queuePublish(1)
 	life, stop := context.WithCancel(t.Context())
@@ -65,17 +74,21 @@ func TestPublicationOfAKeyTheLibraryCannotCopyEnds(t *testing.T) {
 	a.startPublisher()
 	state, gen, _ := b.ended(op)
 	stopping(a, stop)
-	var rule, message string
-	if err := b.db.QueryRow(`SELECT error->>'rule', error->>'message' FROM operation WHERE id = $1`, op).Scan(&rule, &message); err != nil {
+	var rule, message, record, events string
+	if err := b.db.QueryRow(`SELECT error->>'rule', error->>'message', to_jsonb(o)::text,
+		(SELECT coalesce(string_agg(to_jsonb(e)::text, ' '), '') FROM operation_event e)
+		FROM operation o WHERE id = $1`, op).Scan(&rule, &message, &record, &events); err != nil {
 		t.Fatal(err)
 	}
-	if state != "failed" || gen != 1 || rule != "rejected" || !strings.Contains(message, "write it in quotes") || strings.Contains(message, "qzx") {
+	if state != "failed" || gen != 1 || rule != "rejected" || !strings.Contains(message, "write it in quotes") {
 		t.Fatalf("operation %s at generation %d: %s %q", state, gen, rule, message)
 	}
+	quotesNothing("the operation", record)
+	quotesNothing("an event", events)
 	if j, ok := b.claim(b.worker("run-1/2/b", t.Context(), idle)); ok {
 		t.Fatalf("taken again: %+v", j)
 	}
-	if b.logged("qzx") {
+	if b.logged(keyMarker) || b.logged(valueMarker) {
 		t.Error("the log quotes the fragment")
 	}
 }
