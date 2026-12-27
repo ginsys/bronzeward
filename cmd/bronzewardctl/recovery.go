@@ -108,7 +108,7 @@ func (e *env) recoveryStatus(args []string) error {
 			for _, row := range rows {
 				fmt.Fprintln(w, row)
 			}
-			if released == len(rows) && rec.RecoveryMode && (rec.Automatic == nil || rec.Automatic.Status != "waiting") {
+			if released == len(rows) && rec.RecoveryMode && (rec.Automatic == nil || rec.Automatic.Status == "by-hand") {
 				fmt.Fprintf(w, "\nEvery scope is released: %s leaves recovery mode.\n", c.Context.Command("recovery exit"))
 			}
 		})

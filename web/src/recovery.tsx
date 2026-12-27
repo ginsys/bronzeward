@@ -365,10 +365,11 @@ const serversStep = (s: Scope) => {
 // ginsys/bronzeward#1716: only a machine left to a person shows its controls. While the server goes on, or cannot say,
 // they are behind a line that opens them. A read again never closes them, so what a person types stays.
 function ByHand({ status, children }: { status: string | undefined; children: ReactNode }) {
-  const open = status !== "waiting" && status !== "unknown";
+  // A status this page does not know is not a machine left to a person.
+  const open = status === undefined || status === "by-hand";
   return (
     <>
-      {status === "waiting" && <p>Nothing to do</p>}
+      {status === "waiting" && <p>Nothing to do here</p>}
       <details className="by-hand" ref={(d) => { if (d !== null && open) d.open = true; }}>
         <summary hidden={open}>Do it by hand instead</summary>
         {children}
