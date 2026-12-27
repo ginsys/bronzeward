@@ -68,7 +68,7 @@ func TestSaveRefusesANullKey(t *testing.T) {
 		"an anchored nothing": "machine:\n  sysctls:\n    ? &a\n    : x\n",
 		"the longest anchor":  "machine:\n  sysctls:\n    ? &" + strings.Repeat("a", 128) + "\n    : x\n",
 		"a delete directive":  "machine:\n  sysctls:\n    ~: {$patch: delete}\n",
-		"a null value":        "machine:\n  env:\n    A: ~\n",
+		"a nested directive":  "machine:\n  kubelet:\n    extraConfig:\n      ~:\n        child: {$patch: delete}\n", "a null value": "machine:\n  env:\n    A: ~\n",
 		"inside a text value": "machine:\n  env:\n    A: |\n      ~: x\n",
 	} {
 		t.Run(name, func(t *testing.T) { wantSave(t, text, "", "") })
@@ -79,9 +79,18 @@ func TestSaveRefusesANullKey(t *testing.T) {
 		wantSave(t, "machine:\n  sysctls:\n    ? &"+strings.Repeat("a", 129)+"\n    : x\n", RuleNonStringKey, "doc[0]")
 	})
 
+	// Only what the library takes for a directive is one: what stands beside it, or under an aliased word, is
+	// data.
+	for name, text := range map[string]string{
+		"data beside a nested directive": "machine:\n  kubelet:\n    extraConfig:\n      ~:\n        a: {$patch: delete}\n        b: x\n",
+		"an aliased directive":           "machine:\n  kubelet:\n    extraConfig:\n      a: &op delete\n      ~: {$patch: *op}\n",
+	} {
+		t.Run(name, func(t *testing.T) { wantSave(t, text, RuleNonStringKey, "doc[0]") })
+	}
+
 	// Empty documents keep their places, so the refusal names the document and line as written.
 	t.Run("after empty documents", func(t *testing.T) {
-		_, err := Extract(request(t, "---\n---\n# nothing\n---\nmachine:\n  sysctls:\n    ~: x\n"))
+		_, err := Extract(request(t, "---\n---\n# nothing\n---\nmachine:\n  sysctls:\n    ? &"+strings.Repeat("a", 129)+"\n    : x\n"))
 		var r *Refusal
 		if !errors.As(err, &r) || r.Rule != RuleNonStringKey || !slices.Equal(r.Paths, []string{"doc[2]"}) {
 			t.Fatalf("%v, want non-string-key at doc[2]", err)

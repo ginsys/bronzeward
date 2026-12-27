@@ -243,7 +243,7 @@ given here was checked with both libraries. It was validated, not applied to a m
 | A container that names one container twice in `dependsOn.containers` | Name it once. |
 | A container mount that names a read-only external or existing volume, without the `ro` option | Add `ro` to that mount's `options`. If `rw` is there, `ro` takes its place. |
 | A volume size of `NaN%`. Repair it before the update, see below. | A real size, such as `100%`. |
-| A document with a `kind` or a `name` and nothing else but a `version`, without an `apiVersion`. It was saved, and no release held it. | Add `apiVersion`, and `kind` where it is missing, or remove the document. |
+| A document with a `kind` or a `name` and nothing else but a `version`, without an `apiVersion`. It was saved, and no release held it. | Write a complete document, with `apiVersion`, `kind` and its fields and no `version` line, or remove it. |
 | A key written `~`, `null` or `!!null` in a mapping where it was saved, such as `machine.sysctls`. No release held its entry. | Write the key in quotes if you mean that text, or remove the entry. |
 
 **Repair two of them before the update.** With one name for two volumes, or with a size of `NaN%`, the new

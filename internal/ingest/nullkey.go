@@ -18,53 +18,42 @@ func (r Resolved) NullKeys() (docs []string, message string) {
 	return slices.Clone(r.nullDocs), r.nullSays
 }
 
-// writtenNullKeys is nullKeys of a stream that is not stored yet: the keys as the stored text will have them,
-// at the lines of the text as written.
-func writtenNullKeys(docs []*yaml.Node) (paths []string, message string, err error) {
-	// One document at a time, and only one with a null key: writing a stream drops its empty documents, which
-	// would move the others.
-	stored := slices.Clone(docs)
+// nullKeys is NullKeys of the stream docs, at the lines of docs.
+func nullKeys(docs []*yaml.Node) (paths []string, message string, err error) {
+	var lines []int
 	for i, d := range docs {
-		var lines []int
-		if nullKeyLines(d, d, &lines); len(lines) == 0 {
+		var found []int
+		if nullKeyLines(d, d, &found); len(found) == 0 {
 			continue
 		}
+		// Written alone: writing a stream drops its empty documents, which would move the others.
 		b, err := encodeStream([]*yaml.Node{d})
 		if err != nil {
 			return nil, "", err
 		}
-		written, err := parseStream(b)
+		stored, err := parseStream(b)
 		if err != nil {
 			return nil, "", err
 		}
-		stored[i] = written[0]
-	}
-	paths, message = nullKeys(docs, stored)
-	return paths, message, nil
-}
-
-// nullKeys takes one stream twice: written gives the lines and stored the keys.
-func nullKeys(written, stored []*yaml.Node) (paths []string, message string) {
-	var lines []int
-	for i, d := range written {
-		before := len(lines)
-		nullKeyLines(d, stored[i], &lines)
-		if len(lines) > before {
+		found = found[:0]
+		if nullKeyLines(d, stored[0], &found); len(found) > 0 {
 			paths = append(paths, fmt.Sprintf("doc[%d]", i))
+			lines = append(lines, found...)
 		}
 	}
 	if len(paths) == 0 {
-		return nil, ""
+		return nil, "", nil
 	}
-	return paths, "Talos would drop an entry whose key is null: " + inQuotes(lines, "key")
+	return paths, "Talos would drop an entry whose key is null: " + inQuotes(lines, "key"), nil
 }
 
 // nullKeyLines appends the lines in w of the mapping keys that are null in s, one written through an alias
-// included. An alias is not followed otherwise: its anchor's node is under w too.
+// included. w and s are one document: w gives the lines and s the keys. An alias is not followed otherwise:
+// its anchor's node is under w too.
 func nullKeyLines(w, s *yaml.Node, lines *[]int) {
 	for i, c := range w.Content {
 		if w.Kind == yaml.MappingNode && i%2 == 0 {
-			if k := deref(s.Content[i]); k != nil && k.Tag == "!!null" && !deletes(w.Content[i+1]) {
+			if k := deref(s.Content[i]); k != nil && k.Tag == "!!null" && !deleted(w.Content[i+1]) {
 				*lines = append(*lines, c.Line)
 			}
 		}
@@ -72,13 +61,30 @@ func nullKeyLines(w, s *yaml.Node, lines *[]int) {
 	}
 }
 
-// deletes reports whether v is a delete directive. It is no entry: the library removes the entry of the key's
-// text, a null key's too.
-func deletes(v *yaml.Node) bool {
-	m := deref(v)
-	if m == nil || m.Kind != yaml.MappingNode {
-		return false
+// deleted reports whether the library takes v out of the text before it reads any data, and so its key with
+// it: a delete directive (`$patch: delete`, the word written out, not aliased), or a mapping or list of
+// nothing but such. The entry is then no data that could be lost.
+func deleted(v *yaml.Node) bool {
+	switch v.Kind {
+	case yaml.MappingNode:
+		for i := 0; i+1 < len(v.Content); i += 2 {
+			if k, x := v.Content[i], v.Content[i+1]; k.Value == "$patch" && x.Kind == yaml.ScalarNode && x.Value == "delete" {
+				return true
+			}
+		}
+		for i := 1; i < len(v.Content); i += 2 {
+			if !deleted(v.Content[i]) {
+				return false
+			}
+		}
+		return len(v.Content) > 0
+	case yaml.SequenceNode:
+		for _, c := range v.Content {
+			if !deleted(c) {
+				return false
+			}
+		}
+		return len(v.Content) > 0
 	}
-	op := deref(mappingValue(m, "$patch"))
-	return op != nil && op.Value == "delete"
+	return false
 }
