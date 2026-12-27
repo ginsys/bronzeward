@@ -133,7 +133,8 @@ bytes or the same refusal in 32 of 32.
 One comparison is 100 machines, each composed today's way and by places, from 10 texts (the import
 and 9 one-setting fragments). 20 runs each, on a 20-core x86 workstation busy with other work (load
 10 to 16). Fastest / median / slowest: small 1.38 / 1.63 / 2.21 s, large 1.28 / 1.48 / 2.66 s, write
-out 1.18 / 1.37 / 2.97 s. The spread of one mechanism is wider than the difference between them.
+out 1.18 / 1.37 / 2.97 s. The spread of one mechanism is wider than the difference between them;
+all sorted readings are in the program's output.
 
 ## What write out knows and loses
 
