@@ -59,6 +59,9 @@ var shapes = []storedShape{
 			frag("role", web("image: reg.example.test/web:2\nsecurity:\n  profile: restricted\n"))}},
 	{name: "a later fragment gives an address with fewer parts", role: "cp",
 		fragments: []storedFragment{frag("cluster", external("https://example.test/a.yaml?v=1")), frag("role", external("https://example.test"))}},
+	// For Talos a block can count by being there.
+	{name: "a fragment holds an empty block", role: "cp",
+		fragments: []storedFragment{frag("cluster", "machine:\n  features:\n    imageCache: {}\n"), frag("role", label("tier", "a"))}},
 	{name: "global and cluster differ", role: "cp",
 		fragments: []storedFragment{frag("global", label("tier", "a")), frag("cluster", label("tier", "b"))}},
 	{name: "global and site equal", role: "cp",
@@ -194,10 +197,10 @@ func TestPlacesStored(t *testing.T) {
 		trimmed := places(s.role, cut(importText, func(k string) bool { _, ok := held[k]; return !ok }), fragments)
 		for _, m := range mechanisms {
 			verdict := against(t, m.run, ts, want, digest)
-			if !strings.HasPrefix(verdict, "same") {
+			if verdict != "same bytes" {
 				again := against(t, m.run, trimmed, want, digest)
 				verdict += " | own text trimmed: " + again
-				if !strings.HasPrefix(again, "same") {
+				if again != "same bytes" {
 					needsWhole[m.name] = append(needsWhole[m.name], s.name)
 				}
 			}
