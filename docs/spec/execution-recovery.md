@@ -1484,7 +1484,9 @@ Design: [§14.6](../design/Talos_Configuration_and_Machine_Management_Design.md#
 After restoring the database, OpenBao or the credential store, the operator
 enters recovery mode before normal startup (design §7.7 duty 6, §14.6). In the
 PoC, entering and leaving recovery mode, releasing scopes and resolving
-`unresolved` operations belong to `admin` (design §13.7 item 5).
+`unresolved` operations belong to `admin` (design §13.7 item 5). The entry is also
+the act on which the server accounts, marks and releases each scope that passes
+every check of §7.7.
 OpenBao repairs such as unsealing, restoring, and key or policy changes stay
 with the OpenBao administrator, and break-glass access with neither.
 
@@ -1604,8 +1606,8 @@ which the recovery start does not run (see `persistence-api.md`).
    the restore (§7.2); the time of the stop is recorded. Stopping
    is what prevents a further attempt; after entry, the epoch refuses one from
    any instance that was missed (§7.1). Neither prevents a request already sent from landing. Every
-   scope stays pre-restore unaccounted until `admin` records the §5.2
-   accounting decision for it. In §5.2 condition 2 the stop of every
+   scope stays pre-restore unaccounted until its §5.2 accounting decision is
+   recorded, by `admin` or by the server on §7.7. In §5.2 condition 2 the stop of every
    pre-restoration instance takes the place of the executor's stop, and the
    settle floor runs from the latest of the three times that condition names,
    not from the stop alone. For a scope whose attempt the restored state does
@@ -1685,8 +1687,8 @@ which the recovery start does not run (see `persistence-api.md`).
    observation's does. An `admin`'s mark request takes the scope's
    `restoration` observation and its step 3 check itself, then marks the
    scope from that evidence; it names no state.
-7. **Release.** `admin` releases eligible scopes explicitly. The
-   release is recorded in the current epoch and opens the scope gate for that
+7. **Release.** `admin` releases eligible scopes explicitly, or the server does
+   on §7.7. The release is recorded in the current epoch and opens the scope gate for that
    scope only. It is not approval: a plan for the scope still needs an approval
    recorded in the current epoch (design §14.6, §13.7 item 5). A release
    needs the scope's `Desired` release to be the one its mark checked the
@@ -1738,7 +1740,7 @@ Recovery mode is enforced per scope, not by refusing the whole installation
 | Acts | While recovery mode is in effect |
 | --- | --- |
 | Acts that only remove authority: approval and identity revocation, plan cancellation, freeze | always allowed, to the roles design §13.7 gives them |
-| Acts that record recovery: entry, accounting decisions (§5.2), resolutions of `unresolved` operations, scope marking and release, leaving | always allowed, to `admin` |
+| Acts that record recovery: entry, accounting decisions (§5.2), resolutions of `unresolved` operations, scope marking and release, leaving | always allowed, to `admin`; accounting, marking and release also to the server on §7.7 |
 | Drafts, ingestion, compilation and publication | allowed installation-wide: writes are confined to the database and provider; ingestion/publication may perform their read-only node observations |
 | Plan creation and approval, unfreeze, adoption, and anything that could send to a machine | refused on a scope still pre-restore unaccounted |
 | Commitment and attempt transactions, and adoption records | refused on every scope not released in the current epoch (comparison 6; §6.3 requirement 4.5) |
@@ -1782,6 +1784,44 @@ the installation state for update, so an inventory request that holds it in
 recovery mode commits first and its new scope, `pre-restore-unaccounted`,
 refuses the exit
 ([persistence and API §5](persistence-api.md#5-transaction-boundaries), T11).
+
+### 7.7 The server's release
+
+After the entry, after each pass of its recovery reads (§7.3 step 1), the
+controller takes each scope that is not released as far as the records allow
+**(choice §10.40)**. It sends nothing to a machine and approves nothing. Each
+step is the step a person's act records, decided by the same rules under the same
+locks, in one transaction that does nothing once recovery mode has ended or the
+epoch has moved.
+
+1. **Account.** The step 1 decision, for a scope with no restored non-terminal
+   `apply-config` operation and no unaccounted attempt, whose latest recovery
+   observation shows the identity the machine record binds and whose settle rule
+   (§5.2) passes with no explanation. The start observation is the first
+   successful read after the transport deadline, the end the latest recovery
+   observation. A resource version that moved between them needs an explanation,
+   which only a person can give.
+2. **Mark and release.** Of a scope the server accounted, the step 6 mark from a
+   `restoration` observation and dependency check the server takes itself, and the
+   step 7 release in the same transaction, only where the mark is `ready` with
+   nothing missing, the restored state has an `Applied`, that observation read the
+   configuration and its digest is `Applied`'s, and no drift record is open.
+
+A scope that fails a check holds up no other. One whose node shows another
+identity, has drifted or has no `Applied` is left after that one mark, for a
+person. A dependency that is missing or cannot be checked, such as an OpenBao
+that is sealed or not reachable, is never final: the server takes the
+observation and the check again, at most once per settle floor, without end,
+and records a mark only when what it found changed.
+
+The authority is the recovery entry. Each of the server's records carries the
+person who entered recovery mode, the role `admin` and the entry's act, and each
+scope state entry carries `automatic: true`, which no request can set: no person
+looked at that machine. The entry ends the stored role grants (persistence and
+API), so that person's roles are not read again; once their identity is revoked
+or listed in `deniedSubjects`, the server records nothing further, and what it
+released stays released. A new entry starts over under the new entry's act. Every
+scope the server does not release is a person's, by the steps of §7.3.
 
 ## 8. Invariants and worked interleavings
 
@@ -2762,6 +2802,13 @@ conservative option; those that do not say so. Each is marked in place as
     hostname and a `registerWithFQDN` case unchecked; comparing the hostname a
     node reports, which needs an observation of every other machine at each
     commitment and, for a secret-held name, an equality test on the secret.
+40. **The recovery entry releases every scope that passes every check** (§7.7). The
+    checks are the ones a person's acts run, on observations the controller takes
+    itself, so a person who opens one machine at a time decides nothing those
+    checks do not; the entry is the person's act the decisions are recorded under,
+    and only a scope that fails a check asks a person. Owner, 27 December 2026
+    (ginsys/bronzeward#1716). Alternative: a person accounts, marks and releases
+    every machine, about thirty acts for a few machines, and the owner refused it.
 
 ## 11. Traceability
 

@@ -120,7 +120,9 @@ export const ENTRY_EFFECTS = [
   "The entry mints a new epoch: every other client's pending write is refused.",
   "It marks every machine's scope pre-restore-unaccounted.",
   "It takes over every non-terminal apply-config operation as unresolved, and ends the running import and publish jobs.",
+  "The server then releases each machine that passes every check, which takes several minutes; each other machine is yours to account, mark and release.",
   "Recovery mode then lasts until recovery exit, once every scope is released.",
+  "First: everybody removed since the backup stands in auth.deniedSubjects, because the restore forgot those revocations.",
 ];
 export const NORMAL_START = "This server was started normally, so it takes no recovery entry. Stop every instance, restore the backups, and start one for recovery.";
 export const REVOCATION_LIMITS = [

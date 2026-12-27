@@ -288,7 +288,12 @@ Restart every such process. The entry also:
 - fails every queued or running publication job (`recovery-mode-entered`) and every running
   ingestion (`ingestion-abandoned`), abandoning every live import claim. These do not resume:
   submit them again once the scope allows;
-- moves every machine's scope to `pre-restore-unaccounted`.
+- moves every machine's scope to `pre-restore-unaccounted`;
+- ends every stored role grant: write each one again, as a new grant.
+
+The server then works through the machines itself and releases each one that passes every check
+(step 5). It rests on the entry, not on your grants; revoking the person who entered, or listing
+them in `auth.deniedSubjects`, stops it.
 
 Then, through the recovery instance:
 
@@ -317,6 +322,12 @@ bin/bronzeward serve -config bronzeward.yaml     # fixture: fixtures/bin/inject 
 ```
 
 ### 5. Account, mark and release each machine
+
+The server does this for a machine that passes every check: no restored operation or attempt holds
+it, its recorded identity answers, its configuration did not change between the reads and is the one
+`Applied` explains, no drift is open and its artifact and Talos access check. It takes several
+minutes. A missing or unreachable dependency it tries again until it passes. The steps below are for
+every other machine.
 
 Each machine goes `pre-restore-unaccounted`, then `unresolved` or `blocked`, then `ready`, then
 `released`. `GET /recovery` shows every scope's state.

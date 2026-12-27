@@ -4450,6 +4450,10 @@ the act together:
   its restored backups, the exit that ended its recovery mode (null before
   one), and every machine's scope state. Each scope's recovery timeline is the
   scope state entries on its machine's timeline.
+- After an entry the server records, without a request, the accounting, mark and
+  release of each scope that passes every check (execution and recovery §7.7),
+  under the entry's person and act, each scope state entry with `automatic:
+  true`.
 - `GET /server` takes no query and answers the process that answered, which
   another instance's configuration may not match: `version` (the main module's
   version from the build information, unless the build sets one; `(devel)`
@@ -6874,7 +6878,10 @@ names a person there.
 written in, as everything that authorizes does (§15 item 11; a standing rule of
 an earlier epoch approves nothing, §10.3.3). After recovery-mode entry every earlier grant reads `earlier-epoch` and is
 written again, as a new grant. A grant revoked after the backup was taken
-therefore does not come back through a restore and entry.
+therefore does not come back through a restore and entry. The server's release
+(execution and recovery §7.7) rests on the entry's own act and does not read the
+entering person's grants again; it stops once that person is revoked or listed in
+`deniedSubjects`.
 
 - **Before entry** a recovery start serves the liveness probe and
   `POST /recovery/entries` only (§12.2). The restored grants are of the epoch
