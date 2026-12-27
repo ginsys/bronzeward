@@ -42,6 +42,8 @@ func TestCompileRefusesTwoFormsOfAnInterface(t *testing.T) {
 		{"an empty bridge", "{interface: br0, bridge: {}}", linkDocument("DummyLinkConfig", "br0", ""), "/machine/network/interfaces/br0"},
 		{"a VLAN ID written in hexadecimal", "{interface: eth0, vlans: [{vlanId: 0x0a, dhcp: true}]}", linkDocument("DHCPv4Config", "eth0.10", ""), eth0 + "/vlans/10/dhcp"},
 
+		{"a VLAN without an ID, which is VLAN 0", "{interface: eth0, vlans: [{mtu: 1400}]}", linkDocument("LinkConfig", "eth0.0", "mtu: 1300\n"), eth0 + "/vlans/0/mtu"},
+		{"a packet size that Talos cuts to 1400", "{interface: eth0, mtu: 4294968696}", linkDocument("LinkConfig", "eth0", "mtu: 1300\n"), eth0 + "/mtu"},
 		{"a packet size of zero", "{interface: eth0, mtu: 0x0}", linkDocument("LinkConfig", "eth0", "mtu: 1300\n"), ""},
 		{"DHCP beside a packet size", "{interface: eth0, dhcp: true}", linkDocument("LinkConfig", "eth0", "mtu: 1300\n"), ""},
 		{"a packet size beside DHCP", "{interface: eth0, mtu: 1400}", linkDocument("DHCPv4Config", "eth0", ""), ""},
