@@ -289,7 +289,8 @@ Restart every such process. The entry also:
   ingestion (`ingestion-abandoned`), abandoning every live import claim. These do not resume:
   submit them again once the scope allows;
 - moves every machine's scope to `pre-restore-unaccounted`;
-- ends every stored role grant: write each one again, as a new grant.
+- ends every stored role grant: write each one again, as a new grant. Where your own admin role was
+  a stored grant, first run [`grant-admin`](README.md#identities-and-roles) on the server.
 
 The server then works through the machines itself and releases each one that passes every check
 (step 5). It rests on the entry, not on your grants; revoking the person who entered, or listing

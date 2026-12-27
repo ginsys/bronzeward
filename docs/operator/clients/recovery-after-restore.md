@@ -76,7 +76,8 @@ Enter recovery in <context>? [y/N]
 
 Before you answer, everybody removed since the backup stands in `auth.deniedSubjects`: the restore
 forgot those revocations, and released machines are usable minutes later. The entry also ends every
-stored role grant; write each one again.
+stored role grant; write each one again. Where your own admin role was a stored grant, first run
+[`grant-admin`](../README.md#identities-and-roles) on the server.
 
 Only `y` or `yes` sends the entry. There is no `--yes`, and `--no-input` sends nothing. The flags
 are in the [reference](cli-reference.md#recovery-enter). A server that was not started for recovery
