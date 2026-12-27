@@ -88,6 +88,10 @@ func TestCompileNamesOnlyWhatTalosRefuses(t *testing.T) {
 			"apiVersion: v1alpha1\nkind: HostnameConfig\nhostname: h2\nauto: \"off\"\n",
 			"machine:\n  network: {hostname: h1}\n",
 		}, []string{"the old field .machine.network.hostname is in layer-c, the HostnameConfig in the import base, layer-b"}, []string{"layer-a"}},
+		{"a text that only removes a part of the old field", "", []string{
+			"cluster:\n  apiServer: {certSANs: [a.test]}\n",
+			"cluster:\n  apiServer:\n    extraArgs: {$patch: delete}\n",
+		}, []string{"the old field .cluster.apiServer is in layer-a, the KubeAPIServerConfig in the import base"}, []string{"layer-b"}},
 		// The fill of a machine's name adds a document that no text holds.
 		{"a named machine", "bwsynth-host", []string{"machine:\n  network: {hostname: h1}\n"}, nil, []string{"fragment["}},
 	} {

@@ -157,6 +157,27 @@ func refusedPairs(sources []Source, real []ingest.Resolved, composed []byte) []s
 	return out
 }
 
+// undeleted is v without what a patch only removes: false where nothing else is there. v is changed.
+func undeleted(v any) (any, bool) {
+	m, ok := v.(map[string]any)
+	if !ok {
+		return v, true
+	}
+	if m["$patch"] == "delete" {
+		return nil, false
+	}
+	written := len(m)
+	for key, value := range m {
+		if kept, ok := undeleted(value); ok {
+			m[key] = kept
+		} else {
+			delete(m, key)
+		}
+	}
+	// A mapping written empty stays: Talos refuses an empty old field too.
+	return m, written == 0 || len(m) > 0
+}
+
 // givesOld is whether check refuses field of the old configuration root on its own. So which values count
 // is Talos's to say: an empty field does, time sync that is not disabled does not.
 func givesOld(root *yaml.Node, field string, check conflicting) bool {
@@ -164,17 +185,16 @@ func givesOld(root *yaml.Node, field string, check conflicting) bool {
 	if root.Decode(&v) != nil {
 		return false
 	}
+	v, ok := undeleted(v)
+	if !ok {
+		return false
+	}
 	keys := strings.Split(field, ".")
 	for _, key := range keys {
 		m, _ := v.(map[string]any)
-		next, ok := m[key]
-		if !ok || m["$patch"] == "delete" {
+		if v, ok = m[key]; !ok {
 			return false
 		}
-		v = next
-	}
-	if m, _ := v.(map[string]any); m["$patch"] == "delete" {
-		return false
 	}
 	for _, key := range slices.Backward(keys[1:]) {
 		v = map[string]any{key: v}
