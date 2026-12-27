@@ -229,7 +229,8 @@ check the resulting routes yourself where both give one to the same destination.
 device selector, or use link aliases, alternative names or a virtual IP, check those yourself: they are not
 compared.
 
-Where Talos refuses the two forms itself, its answer does not name the texts yet.
+Where Talos refuses the two forms itself, the answer keeps the sentence of Talos and adds which text holds
+the old field and which the newer document.
 
 There is no undo for a published split. Keep it, apply it when you are ready, and change a setting that it
 moved in the machine's fragments.

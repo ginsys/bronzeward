@@ -1,0 +1,184 @@
+package compile
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	coreconfig "github.com/siderolabs/talos/pkg/machinery/config/config"
+	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
+	"github.com/siderolabs/talos/pkg/machinery/config/types/v1alpha1"
+	"go.yaml.in/yaml/v3"
+
+	"github.com/ginsys/bronzeward/internal/ingest"
+)
+
+// refused are the documents that Talos refuses beside an old field, each with the fields its own check
+// reads. Talos's sentence does not always name the field, or names a path that is not there.
+var refused = map[string][]string{
+	"CRIBaseRuntimeSpecConfig":        {"machine.baseRuntimeSpecOverrides"},
+	"DiscoveryIdentityConfig":         {"cluster.id", "cluster.secret"},
+	"DiscoveryServiceConfig":          {"cluster.discovery"},
+	"EtcdCAConfig":                    {"cluster.etcd"},
+	"EtcdMemberConfig":                {"cluster.etcd"},
+	"HostnameConfig":                  {"machine.network.hostname", "machine.features.stableHostname"},
+	"ImageCacheConfig":                {"machine.features.imageCache"},
+	"KubeAPIServerCAConfig":           {"cluster.ca"},
+	"KubeAPIServerConfig":             {"cluster.apiServer", "cluster.controlPlane.localAPIServerPort"},
+	"KubeAdmissionControlConfig":      {"cluster.apiServer.admissionControl"},
+	"KubeAggregatorCAConfig":          {"cluster.aggregatorCA"},
+	"KubeAuditPolicyConfig":           {"cluster.apiServer.auditPolicy"},
+	"KubeAuthenticationWebhookConfig": {"cluster.apiServer.extraArgs"},
+	"KubeAuthorizerConfig":            {"cluster.apiServer.admissionControl"},
+	"KubeClusterConfig":               {"cluster.clusterName", "cluster.controlPlane.endpoint"},
+	"KubeControllerManagerConfig":     {"cluster.controllerManager", "machine.controlPlane.controllerManager"},
+	"KubeCoreDNSConfig":               {"cluster.coreDNS"},
+	"KubeCredentialProviderConfig":    {"machine.kubelet"},
+	"KubeEtcdEncryptionConfig":        {"cluster.aescbcEncryptionSecret", "cluster.secretboxEncryptionSecret"},
+	"KubeFlannelCNIConfig":            {"cluster.network"},
+	"KubeNetworkConfig":               {"cluster.network"},
+	"KubeNodeConfig": {"machine.nodeLabels", "machine.nodeAnnotations", "machine.nodeTaints", "machine.kubelet.nodeIP",
+		"machine.kubelet.registerWithFQDN", "machine.kubelet.skipNodeRegistration",
+		"cluster.allowSchedulingOnControlPlanes", "cluster.allowSchedulingOnMasters"},
+	"KubePrismConfig":          {"machine.features.kubePrism"},
+	"KubeProxyConfig":          {"cluster.proxy"},
+	"KubeSchedulerConfig":      {"cluster.scheduler", "machine.controlPlane.scheduler"},
+	"KubeServiceAccountConfig": {"cluster.serviceAccount"},
+	"KubeSpanConfig":           {"machine.network.kubespan"},
+	"KubeTalosAPIAccessConfig": {"machine.features.kubernetesTalosAPIAccess"},
+	"KubeletConfig":            {"machine.kubelet"},
+	"ResolverConfig": {"machine.network.nameservers", "machine.network.searchDomains",
+		"machine.network.disableSearchDomain", "machine.features.hostDNS"},
+	"SeccompProfileConfig": {"machine.seccompProfiles"},
+	"TimeSyncConfig":       {"machine.time.servers", "machine.time.disabled", "machine.time.bootTimeout"},
+	// The field is that of the volume the document names.
+	"UnattendedInstallConfig": {"machine.install"},
+	"VolumeConfig":            {"machine.systemDiskEncryption"},
+}
+
+// nameRefused adds to a validation refusal which texts hold each pair Talos refuses in composed.
+func nameRefused(err error, sources []Source, real []ingest.Resolved, composed []byte) error {
+	var e *Error
+	if !errors.As(err, &e) {
+		return err
+	}
+	if said := refusedPairs(sources, real, composed); len(said) > 0 {
+		if full := e.Message + "\n" + strings.Join(said, "\n"); !newRedactor(sources).renders(full) {
+			e.Message = full
+		}
+	}
+	return err
+}
+
+// refusedPairs is a sentence for each old field beside which a document of composed is refused, naming
+// the texts that give the two. It asks each document's own check, and says nothing it does not find.
+func refusedPairs(sources []Source, real []ingest.Resolved, composed []byte) []string {
+	cfg, err := configloader.NewFromBytes(composed)
+	if err != nil || cfg.RawV1Alpha1() == nil {
+		return nil
+	}
+	whole, err := parseDocuments(composed)
+	if err != nil {
+		return nil
+	}
+	layers := make([][]*yaml.Node, len(real))
+	for i, r := range real {
+		text, err := r.Input().Bytes()
+		if err != nil {
+			return nil
+		}
+		if layers[i], err = parseDocuments(text); err != nil {
+			return nil
+		}
+	}
+	red := newRedactor(sources)
+	var out []string
+	for _, d := range cfg.Documents() {
+		check, ok := d.(interface{ V1Alpha1ConflictValidate(*v1alpha1.Config) error })
+		if !ok || check.V1Alpha1ConflictValidate(cfg.RawV1Alpha1()) == nil {
+			continue
+		}
+		kind, name := d.Kind(), ""
+		if named, ok := d.(coreconfig.NamedDocument); ok {
+			name = named.Name()
+		}
+		for _, field := range refused[kind] {
+			if kind == "VolumeConfig" {
+				field += "." + strings.ToLower(name)
+			}
+			holds := func(docs []*yaml.Node, ofKind string) bool {
+				return slices.ContainsFunc(docs, func(n *yaml.Node) bool {
+					if len(n.Content) == 0 {
+						return false
+					}
+					root := n.Content[0]
+					k, _ := documentType(root)
+					switch {
+					case k != ofKind:
+						return false
+					case ofKind == legacyKind:
+						return givesOld(root, field, name)
+					}
+					return name == "" || scalarMember(root, "name") == name
+				})
+			}
+			if !holds(whole, legacyKind) {
+				continue
+			}
+			var old, doc []string
+			for i, l := range layers {
+				if holds(l, legacyKind) {
+					old = append(old, layerName(i, sources, red))
+				}
+				if holds(l, kind) {
+					doc = append(doc, layerName(i, sources, red))
+				}
+			}
+			if len(old) == 0 || len(doc) == 0 {
+				continue
+			}
+			said := fmt.Sprintf("the old field .%s is in %s, the %s in %s", field, strings.Join(old, ", "), kind, strings.Join(doc, ", "))
+			if len(old) == 1 && slices.Equal(old, doc) {
+				said = fmt.Sprintf("the old field .%s and the %s: both are in %s", field, kind, old[0])
+			}
+			if !slices.Contains(out, said) {
+				out = append(out, said)
+			}
+		}
+	}
+	return out
+}
+
+// givesOld is whether an old configuration has field as the check of the document named name reads it: an
+// empty field counts, for Talos refuses it too.
+func givesOld(root *yaml.Node, field, name string) bool {
+	v := root
+	for key := range strings.SplitSeq(field, ".") {
+		m := members(v)
+		if d := m["$patch"]; d != nil && d.Value == "delete" {
+			return false
+		}
+		if v = m[key]; v == nil {
+			return false
+		}
+		v = unalias(v)
+	}
+	if v.ShortTag() == "!!null" || scalarMember(v, "$patch") == "delete" {
+		return false
+	}
+	switch field {
+	// Only the profile of the same name is refused.
+	case "machine.seccompProfiles":
+		return slices.ContainsFunc(v.Content, func(p *yaml.Node) bool { return scalarMember(p, "name") == name })
+	// Only the arguments of the webhook are.
+	case "cluster.apiServer.extraArgs":
+		for arg := range members(v) {
+			if strings.HasPrefix(arg, "authentication-token-webhook-") {
+				return true
+			}
+		}
+		return false
+	}
+	return true
+}

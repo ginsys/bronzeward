@@ -60,8 +60,8 @@ var pairs = append([]pair{
 var notCompared = []string{
 	// Talos adds the entries of both forms together.
 	"machine.pods", "cluster.inlineManifests", "cluster.extraManifests", "cluster.extraManifestHeaders",
-	// Talos refuses the newer document beside the field, and its refusal names neither text yet. Network
-	// interfaces are under machine.network too: Talos accepts their documents, and pairs compares them.
+	// Talos refuses the newer document beside the field (refused.go). Network interfaces are under
+	// machine.network too: Talos accepts their documents, and pairs compares them.
 	"machine.controlPlane", "machine.kubelet", "machine.network", "machine.install", "machine.time",
 	"machine.systemDiskEncryption", "machine.seccompProfiles", "machine.baseRuntimeSpecOverrides",
 	"machine.nodeLabels", "machine.nodeAnnotations", "machine.nodeTaints",
