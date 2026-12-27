@@ -236,6 +236,12 @@ describe("one grant", () => {
     expect(box.querySelector("form")).toBeNull();
   });
 
+  test("a grant of an earlier epoch says what ended it", async () => {
+    served[`/grants/${GRT}`] = grant({ state: "earlier-epoch" });
+    await item();
+    expect(field("State")).toBe("Earlier epoch: ended by a recovery entry of an earlier version");
+  });
+
   test("only an active or a subject-revoked grant can be revoked", async () => {
     for (const [state, offered] of [["active", true], ["subject-revoked", true], ["earlier-epoch", false]] as const) {
       served[`/grants/${GRT}`] = grant({ state });
@@ -250,7 +256,7 @@ describe("one grant", () => {
   test("the form says what the revocation records: a warden or admin grant ends the person's standing rules", async () => {
     await item();
     expect(text()).toContain("This records the grant's end, by you. The roles another grant or a group mapping gives are not touched.");
-    expect(text()).toContain("Revoking this warden grant also ends each standing approval rule this person wrote, of the current epoch, unexpired and not yet ended, on clusters lab-a, lab-b, even where a group mapping or another grant still gives the role.");
+    expect(text()).toContain("Revoking this warden grant also ends each standing approval rule this person wrote, unexpired and not yet ended, on clusters lab-a, lab-b, even where a group mapping or another grant still gives the role.");
     served[`/grants/${GRT}`] = grant({ role: "author" });
     held = undefined as unknown as Reads;
     await act(async () => root.unmount());

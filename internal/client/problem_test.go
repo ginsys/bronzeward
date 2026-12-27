@@ -24,6 +24,17 @@ func TestRecoveryRefusalWithoutScope(t *testing.T) {
 	}
 }
 
+// TestAutomationTokenRefusal checks that the 401 of an automation token names no cause a restore
+// cannot have: a restore keeps the tokens of the backup (persistence-api.md §10.6).
+func TestAutomationTokenRefusal(t *testing.T) {
+	p := &Problem{Status: 401, Doc: map[string]any{"type": problemPrefix + "unauthenticated", "title": "Unauthenticated", "instance": "req_BWSYNTH"}}
+	got := p.Error()
+	want := "The automation token was not accepted: it may be revoked, rotated or expired, a restored database may not have it, or a recovery of an earlier version ended it. The operator reissues it with the server-side command."
+	if !strings.Contains(got, want) {
+		t.Errorf("refusal %q lacks %q", got, want)
+	}
+}
+
 // TestRuleOfForbiddenAndConflict checks that a 403 forbidden and a 409 conflict name the rule the
 // server refused by, which tells the import base text's two refusals apart, and add nothing when
 // the answer carries none (client-contracts.md §11.3).

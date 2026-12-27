@@ -172,7 +172,7 @@ export const MISSING_UNKNOWN = "the server named it and this page has no text fo
 // The step after a mark, by the state it set.
 export const MARK_NEXT: Readonly<Record<string, string>> = {
   ready: "Next: release the scope.",
-  unresolved: "A restored operation still holds the scope. With no attempt it can be resolved as cancelled on its page; with one, it is classified after the normal restart. Then mark the scope again.",
+  unresolved: "A restored operation still holds the scope. With no attempt, press Open in Recovery on its page, then Resolve as cancelled; with one, it is classified after the normal restart. Then mark the scope again.",
   blocked: "Next: fix what is missing, then mark the scope again.",
 };
 export const RELEASE_NOT_APPROVAL = "A release is not an approval: it approves no plan and sends nothing, and a plan still needs its own approval.";
@@ -405,7 +405,9 @@ export const RULE_NOT_FOUND = "No such cluster, or no such rule.";
 export const RULE_NOT_WRITTEN = "Not written.";
 export const NAME_NOT_READ = "(name not read)";
 export const WRITE_A_RULE = "Write a rule";
-export const RULE_RECOVERY_START = "This server was started for recovery: no rule can be written until it is restarted normally.";
+// Said of an active rule while the installation is in recovery mode, as the CLI says it (cmd/bronzewardctl/rules.go).
+export const RULE_WAITS_FOR_RECOVERY = "Approves nothing until recovery mode ends.";
+export const RULE_RECOVERY_START ="This server was started for recovery: no rule can be written until it is restarted normally.";
 export const WRITE_RULE_NOTE = "Choose what may be approved without you. Nothing is chosen at first except the release and the expiry.";
 export const RULE_ROLE_NOTE = "The role shown is that of each machine's newest import. The server judges it from the release when a plan is made. No rule fits a control plane machine's plan.";
 export const RULE_NO_RELEASE = "This cluster has no release to read content from.";

@@ -108,7 +108,7 @@ export const GrantList = (p: { query: string; go: (to: string) => void }) => <Ad
 function Fields({ g }: { g: Grant }) {
   const e = g.end;
   const rows: readonly (readonly [string, ReactNode])[] = [
-    ["State", stateText(g.state)], ["Person", <Who id={g.principal} />], ["Role", safeWord(g.role)], ["Scope", scopeOf(g)], ["Reason", safeSentence(g.reason)],
+    ["State", g.state === "earlier-epoch" ? `${stateText(g.state)}: ended by a recovery entry of an earlier version` : stateText(g.state)], ["Person",<Who id={g.principal} />], ["Role", safeWord(g.role)], ["Scope", scopeOf(g)], ["Reason", safeSentence(g.reason)],
     ["Granted by", <><Who id={g.grantedBy} />{g.grantedRole === null ? ", with the server's grant-admin tool" : ` (${safeWord(g.grantedRole)})`}</>],
     ["Granted", when(g.at)],
     ["End", e === null ? "none" : <>by <Who id={e.revokedBy} /> ({safeWord(e.role)}), {when(e.at)}: {safeSentence(e.reason)}</>],
@@ -158,7 +158,7 @@ function Revoke({ g, current, reread }: { g: Grant; current: boolean; reread: ()
             <p>{REVOKE_GRANT}</p>
             {/* A warden or admin grant takes its subject's standing approval rules with it (§10.6). */}
             {(g.role === "warden" || g.role === "admin") && (
-              <p>Revoking this {g.role} grant also ends each standing approval rule this person wrote, of the current epoch, unexpired and not yet ended, on {g.installation ? "every cluster" : scopeOf(g)}, even where a group mapping or another grant still gives the role.</p>
+              <p>Revoking this {g.role} grant also ends each standing approval rule this person wrote, unexpired and not yet ended, on {g.installation ? "every cluster" : scopeOf(g)}, even where a group mapping or another grant still gives the role.</p>
             )}
             <p><Action label="Revoke grant" variant="destructive" needs={["admin"]} scope="installation" submit busy={busy} /></p>
             {note !== undefined && <p role="alert" data-testid="revoke-input">{note}</p>}
