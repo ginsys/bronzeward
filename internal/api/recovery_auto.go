@@ -20,6 +20,19 @@ import (
 // and the act of that entry.
 type entryAuthority struct{ principal, act string }
 
+// scopeWithin is the longest one scope takes of a pass, in node timeouts, its reads, dependency
+// check and waits on the database together. One that takes longer is tried again in the next pass.
+const scopeWithin = 10
+
+// What the epoch of $2 saw of machine m that leaves its scope to a person: an observation of another
+// identity than the record's, and a drift record, open or closed since the entry.
+const (
+	seenOtherIdentity = `EXISTS (SELECT FROM observation o JOIN machine_event oe ON oe.machine = o.machine AND oe.revision = o.basis
+		WHERE o.machine = m.id AND oe.epoch = $2 AND o.unread->'identity' IS NULL AND NOT ` + identityMatch + `)`
+	seenDrift = `EXISTS (SELECT FROM drift_record d WHERE d.machine = m.id AND (d.closed IS NULL OR EXISTS (SELECT FROM
+		machine_event de WHERE de.machine = d.machine AND de.revision = d.closed AND de.epoch = $2)))`
+)
+
 // autoRecover takes each scope not released as far as the records allow. A scope it cannot take
 // further does not hold the others.
 func (a *API) autoRecover(ctx context.Context) error {
@@ -48,13 +61,15 @@ func (a *API) autoRecover(ctx context.Context) error {
 	}
 	for _, s := range scopes {
 		// The server marks and releases only what it accounted: a scope a person accounted is theirs.
+		within, cancel := context.WithTimeout(ctx, scopeWithin*a.o.nodeTimeout)
 		accounted, err := s.byServing, error(nil)
 		if s.unaccounted {
-			accounted, err = a.autoAccount(ctx, s.machine)
+			accounted, err = a.autoAccount(within, s.machine)
 		}
 		if err == nil && accounted {
-			err = a.autoRelease(ctx, s.machine)
+			err = a.autoRelease(within, s.machine)
 		}
+		cancel()
 		switch {
 		case ctx.Err() != nil:
 			return ctx.Err()
@@ -104,9 +119,10 @@ func (a *API) autoTx(ctx context.Context, m string, step func(*sql.Tx, entryAuth
 }
 
 // autoAccount is the post-restore accounting of a scope no restored operation or unaccounted attempt
-// is on, whose latest recovery read reports the identity the machine record binds and whose settle
-// passes with no explanation (settled): the start is the first successful read after the transport
-// deadline, the end the latest recovery read. It answers whether it accounted the scope.
+// is on, which no read of the epoch found under another identity, and whose settle passes with no
+// explanation (settled): the start is the first successful read after the transport deadline, the end
+// the latest recovery read of this epoch, and no read since the start found another resource version.
+// It answers whether it accounted the scope.
 func (a *API) autoAccount(ctx context.Context, m string) (bool, error) {
 	var accounted bool
 	err := a.autoTx(ctx, m, func(tx *sql.Tx, by entryAuthority) error {
@@ -116,8 +132,10 @@ func (a *API) autoAccount(ctx context.Context, m string) (bool, error) {
 				AND NOT EXISTS (SELECT FROM operation o WHERE o.machine = m.id AND o.kind = 'apply-config'
 					AND o.state IN ('committed', 'sending', 'verifying', 'unresolved'))
 				AND NOT EXISTS (SELECT FROM attempt t WHERE t.machine = m.id
-					AND NOT EXISTS (SELECT FROM attempt_accounting c WHERE c.attempt = t.id)), r.stopped_at
-			FROM machine m JOIN recovery_epoch r ON r.epoch = $2 WHERE m.id = $1`, m, a.d.owner.Epoch).Scan(&clean,
+					AND NOT EXISTS (SELECT FROM attempt_accounting c WHERE c.attempt = t.id))
+				AND NOT `+seenOtherIdentity+`, r.stopped_at
+			FROM machine m JOIN cluster c ON c.id = m.cluster JOIN recovery_epoch r ON r.epoch = $2
+			WHERE m.id = $1`, m, a.d.owner.Epoch).Scan(&clean,
 			&stopped); err != nil {
 			return err
 		}
@@ -129,8 +147,10 @@ func (a *API) autoAccount(ctx context.Context, m string) (bool, error) {
 		var same bool
 		err := tx.QueryRowContext(ctx, `SELECT o.id, o.unread->'identity' IS NULL AND coalesce(`+identityMatch+`, false)
 			FROM observation o JOIN observation_start s ON s.machine = o.machine AND s.revision = o.basis
+			JOIN machine_event se ON se.machine = o.machine AND se.revision = o.basis
 			JOIN machine m ON m.id = o.machine JOIN cluster c ON c.id = m.cluster
-			WHERE o.machine = $1 AND s.purpose = 'recovery' ORDER BY o.basis DESC LIMIT 1`, m).Scan(&s.End, &same)
+			WHERE o.machine = $1 AND s.purpose = 'recovery' AND se.epoch = $2 ORDER BY o.basis DESC LIMIT 1`, m,
+			a.d.owner.Epoch).Scan(&s.End, &same)
 		if errors.Is(err, sql.ErrNoRows) || (err == nil && !same) {
 			return nil
 		}
@@ -145,6 +165,13 @@ func (a *API) autoAccount(ctx context.Context, m string) (bool, error) {
 			return nil
 		}
 		if err != nil {
+			return err
+		}
+		// A version that moved and came back still moved.
+		var moved bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT FROM observation o JOIN observation s ON s.id = $1
+				WHERE o.machine = s.machine AND o.basis > s.basis AND o.resource_version <> s.resource_version)`,
+			s.Start).Scan(&moved); err != nil || moved {
 			return err
 		}
 		if err := auth.LockActOrder(ctx, tx); err != nil {
@@ -165,24 +192,29 @@ func (a *API) autoAccount(ctx context.Context, m string) (bool, error) {
 // autoRelease takes a fresh restoration observation and dependency check of a scope the server
 // accounted, at most once a settle floor, and records the mark when it releases the scope or found
 // something else than the last mark did. It releases only a ready scope whose configuration was
-// read, is the one Applied explains, and has no open drift record. A scope only a person can change
-// (another identity, no Applied, drift) is checked once and then left.
+// read and is the one Applied explains, with no later read of another. A scope only a person can
+// change (another identity, no Applied, drift) is checked at most once and then left. Where a mark
+// was recorded after its observation began, it writes nothing.
 func (a *API) autoRelease(ctx context.Context, m string) error {
 	var cluster string
 	var desired, ct, key sql.NullString
 	var version sql.NullInt64
 	var left bool
 	err := a.db.QueryRowContext(ctx, `SELECT m.cluster, s.desired, rm.ciphertext, rm.key_name, rm.key_version,
-			EXISTS (SELECT FROM machine_event e WHERE e.machine = m.id AND e.epoch = $2 AND e.kind = 'scope-state'
-				AND e.entry->>'cause' = 'restoration-mark' AND (jsonb_exists(e.entry->'missing', 'identity') OR s.applied_digest IS NULL
-					OR EXISTS (SELECT FROM drift_record d WHERE d.machine = m.id AND d.closed IS NULL)))
-		FROM machine m JOIN machine_state s ON s.machine = m.id
+			`+seenOtherIdentity+` OR ((s.applied_digest IS NULL OR `+seenDrift+`) AND EXISTS (SELECT FROM machine_event e
+				WHERE e.machine = m.id AND e.epoch = $2 AND e.kind = 'scope-state' AND e.entry->>'cause' = 'restoration-mark'))
+		FROM machine m JOIN cluster c ON c.id = m.cluster JOIN machine_state s ON s.machine = m.id
 		LEFT JOIN release_machine rm ON rm.release = s.desired AND rm.machine = m.id
 		WHERE m.id = $1 AND m.scope_state IN ('blocked', 'ready')`, m, a.d.owner.Epoch).Scan(&cluster, &desired, &ct, &key, &version, &left)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && left) {
 		return nil
 	}
 	if err != nil {
+		return err
+	}
+	// The authority is asked before anything is taken, and again where the step is written.
+	var may bool
+	if err := a.autoTx(ctx, m, func(*sql.Tx, entryAuthority) error { may = true; return nil }); err != nil || !may {
 		return err
 	}
 	var art *boundArtifact
@@ -206,11 +238,17 @@ func (a *API) autoRelease(ctx context.Context, m string) error {
 			return err
 		}
 		b.MarkedBy, b.Role, b.Act = by.principal, "admin", by.act
-		var explained bool
-		if err := tx.QueryRowContext(ctx, `SELECT coalesce(o.configuration_digest = s.applied_digest, false)
-				AND NOT EXISTS (SELECT FROM drift_record d WHERE d.machine = s.machine AND d.closed IS NULL)
-			FROM machine_state s JOIN observation o ON o.machine = s.machine AND o.id = $2 WHERE s.machine = $1`, m,
-			ev.observation).Scan(&explained); err != nil {
+		// superseded: a mark was recorded after this observation began, so it rests on newer evidence.
+		var superseded, explained bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT FROM machine_event e WHERE e.machine = m.id AND e.epoch = $2
+					AND e.kind = 'scope-state' AND e.entry->>'cause' = 'restoration-mark' AND e.revision > o.basis),
+				coalesce(o.configuration_digest = s.applied_digest, false)
+				AND NOT EXISTS (SELECT FROM observation n WHERE n.machine = m.id AND n.basis > o.basis
+					AND n.configuration_digest <> s.applied_digest)
+				AND NOT `+seenDrift+` AND NOT `+seenOtherIdentity+`
+			FROM machine m JOIN cluster c ON c.id = m.cluster JOIN machine_state s ON s.machine = m.id
+			JOIN observation o ON o.machine = m.id AND o.id = $3 WHERE m.id = $1`, m, b.Epoch,
+			ev.observation).Scan(&superseded, &explained); err != nil || superseded {
 			return err
 		}
 		release := b.State == "ready" && explained

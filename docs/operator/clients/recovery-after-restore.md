@@ -74,8 +74,9 @@ import and publish jobs end; recovery mode lasts until `recovery exit`. Then it 
 Enter recovery in <context>? [y/N]
 ```
 
-Before you answer, everybody removed since the backup stands in `auth.deniedSubjects`: the restore
-forgot those revocations, and released machines are usable minutes later. The entry also ends every
+Before you answer, put everybody removed since the backup in `auth.deniedSubjects` and restart the
+recovery instance: the restore forgot those revocations, and released machines are usable minutes
+later. The entry also ends every
 stored role grant; write each one again. Where your own admin role was a stored grant, first run
 [`grant-admin`](../README.md#identities-and-roles) on the server.
 
