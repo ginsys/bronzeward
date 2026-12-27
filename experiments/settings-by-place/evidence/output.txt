@@ -1,11 +1,108 @@
-HOST 20 logical CPUs, x86_64, load 11.14 18.36 19.67
+HOST 20 logical CPUs, x86_64, load 3.11 4.79 8.24
+CASE small | single value, two places | pass | broken by: order turned round
+CASE small | single value, three places | pass | broken by: order turned round
+CASE small | own against library at one place | pass | broken by: order turned round, library beats own
+CASE small | own taken out | pass | broken by: (control)
+CASE small | two groups differ | pass | broken by: refusals off
+CASE small | two groups differ, machine value | pass | broken by: order turned round, widest wins
+CASE small | two library fragments at one place differ | pass | broken by: refusals off
+CASE small | 0 over a number | pass | broken by: widest wins, wider value kept under 0 or empty, nothing cut
+CASE small | empty text over a map value | pass | broken by: widest wins, wider value kept under 0 or empty, nothing cut
+CASE small | a document's own setting called version | pass | broken by: order turned round
+CASE small | empty text over a text field | pass | broken by: widest wins, wider value kept under 0 or empty, nothing cut
+CASE small | false over true | pass | broken by: order turned round
+CASE small | null over a value | pass | broken by: NOTHING: no break of this mechanism shows
 CASE small | yes/no setting left out by the narrower text | FAIL: ContainerConfig/web|/security/machinedAccess is absent, expected true | broken by: -
 CASE small | address with fewer parts over one with more | FAIL: KubeExternalManifestConfig/extra|/url is "https://example.test/a.yaml?v=1", expected "https://example.test" | broken by: -
+CASE small | list at one place | pass | broken by: (control)
+CASE small | same list at two places | pass | broken by: losing list left in, nothing cut
+CASE small | own list against library list at one place | pass | broken by: losing list left in, nothing cut, library beats own
 CASE small | appended list at a place over the base's entry | FAIL: KubeAdmissionControlConfig/PodSecurity|/configuration/exemptions/namespaces is ["kube-system","apps"], expected ["apps"] | broken by: -
+CASE small | different appended lists at two places | pass | broken by: refusals off
+CASE small | replaced list, different at two places | pass | broken by: refusals off
+CASE small | replaced list, own against library | pass | broken by: library beats own
+CASE small | keyed list, different entries at two places | pass | broken by: refusals off
+CASE small | keyed list, same at two places | pass | broken by: NOTHING: no break of this mechanism shows
+CASE small | keyed list, own against library | pass | broken by: losing list left in, nothing cut, library beats own
+CASE small | network cards with VLANs, two places | pass | broken by: refusals off
+CASE small | named document, different fields | pass | broken by: (control)
+CASE small | named document, same field | pass | broken by: order turned round
+CASE small | delete over a value | pass | broken by: widest wins, delete ignored
+CASE small | delete of a setting the base holds | pass | broken by: delete ignored
+CASE small | value over a delete | pass | broken by: widest wins, nothing cut
+CASE small | secret reference at two places | pass | broken by: order turned round
+CASE small | same list holding a reference, two places | pass | broken by: losing list left in, nothing cut
+CASE small | embedded document at two places | pass | broken by: order turned round
 SUM small: 31 of 34 cases, both contracts
+CASE large | single value, two places | pass | broken by: widest wins
+CASE large | single value, three places | pass | broken by: widest wins
+CASE large | own against library at one place | pass | broken by: library beats own
+CASE large | own taken out | pass | broken by: (control)
+CASE large | two groups differ | pass | broken by: refusals off
+CASE large | two groups differ, machine value | pass | broken by: widest wins
+CASE large | two library fragments at one place differ | pass | broken by: refusals off
+CASE large | 0 over a number | pass | broken by: widest wins, wider value kept under 0 or empty, nothing cut
+CASE large | empty text over a map value | pass | broken by: widest wins, wider value kept under 0 or empty, nothing cut
+CASE large | a document's own setting called version | pass | broken by: widest wins
+CASE large | empty text over a text field | pass | broken by: widest wins, wider value kept under 0 or empty, nothing cut
+CASE large | false over true | pass | broken by: widest wins
+CASE large | null over a value | pass | broken by: null taken as a value
 CASE large | yes/no setting left out by the narrower text | FAIL: ContainerConfig/web|/security/machinedAccess is absent, expected true | broken by: -
+CASE large | address with fewer parts over one with more | pass | broken by: widest wins, nothing cut
+CASE large | list at one place | pass | broken by: (control)
+CASE large | same list at two places | pass | broken by: losing list left in, nothing cut
+CASE large | own list against library list at one place | pass | broken by: losing list left in, nothing cut, library beats own
 CASE large | appended list at a place over the base's entry | FAIL: KubeAdmissionControlConfig/PodSecurity|/configuration/exemptions/namespaces is ["kube-system","apps"], expected ["apps"] | broken by: -
+CASE large | different appended lists at two places | pass | broken by: refusals off
+CASE large | replaced list, different at two places | pass | broken by: refusals off
+CASE large | replaced list, own against library | pass | broken by: library beats own
+CASE large | keyed list, different entries at two places | pass | broken by: refusals off
+CASE large | keyed list, same at two places | pass | broken by: NOTHING: no break of this mechanism shows
+CASE large | keyed list, own against library | pass | broken by: losing list left in, nothing cut, library beats own
+CASE large | network cards with VLANs, two places | pass | broken by: refusals off
+CASE large | named document, different fields | pass | broken by: (control)
+CASE large | named document, same field | pass | broken by: widest wins
+CASE large | delete over a value | pass | broken by: widest wins, delete ignored
+CASE large | delete of a setting the base holds | pass | broken by: delete ignored
+CASE large | value over a delete | pass | broken by: widest wins, nothing cut
+CASE large | secret reference at two places | pass | broken by: widest wins
+CASE large | same list holding a reference, two places | pass | broken by: losing list left in, nothing cut
+CASE large | embedded document at two places | pass | broken by: widest wins
 SUM large: 32 of 34 cases, both contracts
+CASE write out | single value, two places | pass | broken by: widest wins, nothing cut
+CASE write out | single value, three places | pass | broken by: widest wins, nothing cut
+CASE write out | own against library at one place | pass | broken by: nothing cut, library beats own
+CASE write out | own taken out | pass | broken by: (control)
+CASE write out | two groups differ | pass | broken by: refusals off
+CASE write out | two groups differ, machine value | pass | broken by: widest wins, nothing cut
+CASE write out | two library fragments at one place differ | pass | broken by: refusals off
+CASE write out | 0 over a number | pass | broken by: widest wins, wider value kept under 0 or empty, nothing cut
+CASE write out | empty text over a map value | pass | broken by: widest wins, wider value kept under 0 or empty, nothing cut
+CASE write out | a document's own setting called version | pass | broken by: widest wins, nothing cut
+CASE write out | empty text over a text field | pass | broken by: widest wins, wider value kept under 0 or empty, nothing cut
+CASE write out | false over true | pass | broken by: widest wins, nothing cut
+CASE write out | null over a value | pass | broken by: null taken as a value
+CASE write out | yes/no setting left out by the narrower text | pass | broken by: widest wins, nothing cut
+CASE write out | address with fewer parts over one with more | pass | broken by: widest wins, nothing cut
+CASE write out | list at one place | pass | broken by: (control)
+CASE write out | same list at two places | pass | broken by: losing list left in
+CASE write out | own list against library list at one place | pass | broken by: losing list left in, nothing cut, library beats own
+CASE write out | appended list at a place over the base's entry | pass | broken by: widest wins, losing list left in
+CASE write out | different appended lists at two places | pass | broken by: refusals off
+CASE write out | replaced list, different at two places | pass | broken by: refusals off
+CASE write out | replaced list, own against library | pass | broken by: widest wins, losing list left in, nothing cut, library beats own
+CASE write out | keyed list, different entries at two places | pass | broken by: refusals off
+CASE write out | keyed list, same at two places | pass | broken by: losing list left in
+CASE write out | keyed list, own against library | pass | broken by: losing list left in, nothing cut, library beats own
+CASE write out | network cards with VLANs, two places | pass | broken by: refusals off
+CASE write out | named document, different fields | pass | broken by: (control)
+CASE write out | named document, same field | pass | broken by: widest wins, nothing cut
+CASE write out | delete over a value | pass | broken by: widest wins, delete ignored
+CASE write out | delete of a setting the base holds | pass | broken by: widest wins, delete ignored
+CASE write out | value over a delete | pass | broken by: widest wins, nothing cut
+CASE write out | secret reference at two places | pass | broken by: widest wins, nothing cut
+CASE write out | same list holding a reference, two places | pass | broken by: losing list left in
+CASE write out | embedded document at two places | pass | broken by: widest wins, nothing cut
 SUM write out: 34 of 34 cases, both contracts
 PROPOSED cp1 | 2 groups, 54 settings moved, among them cluster:TimeSyncConfig|/ntp/servers cluster:ContainerConfig/web|/security/machinedAccess role:LinkConfig/lan0|/mtu | today against the import: same bytes true
 PROPOSED cp1 | small | same bytes
@@ -23,16 +120,16 @@ PROPOSED w2 | 2 groups, 54 settings moved, among them cluster:TimeSyncConfig|/nt
 PROPOSED w2 | small | same bytes
 PROPOSED w2 | large | same bytes
 PROPOSED w2 | write out | same bytes
-STORED a split accepted over an attached fragment that differs | small | refused by the rules: KubeNodeConfig|/labels/tier differs at [all all] | own text trimmed: refused by the rules: KubeNodeConfig|/labels/tier differs at [all all]
-STORED a split accepted over an attached fragment that differs | large | refused by the rules: KubeNodeConfig|/labels/tier differs at [all all] | own text trimmed: refused by the rules: KubeNodeConfig|/labels/tier differs at [all all]
-STORED a split accepted over an attached fragment that differs | write out | refused by the rules: KubeNodeConfig|/labels/tier differs at [all all] | own text trimmed: refused by the rules: KubeNodeConfig|/labels/tier differs at [all all]
-ATTACHED a split accepted over an attached fragment that differs | write out | same bytes
-REPAIRED a split accepted over an attached fragment that differs | write out | same bytes
-STORED a split accepted over an attached fragment with another list | small | refused by the rules: TimeSyncConfig|/ntp/servers differs at [all all] | own text trimmed: refused by the rules: TimeSyncConfig|/ntp/servers differs at [all all]
-STORED a split accepted over an attached fragment with another list | large | refused by the rules: TimeSyncConfig|/ntp/servers differs at [all all] | own text trimmed: refused by the rules: TimeSyncConfig|/ntp/servers differs at [all all]
-STORED a split accepted over an attached fragment with another list | write out | refused by the rules: TimeSyncConfig|/ntp/servers differs at [all all] | own text trimmed: refused by the rules: TimeSyncConfig|/ntp/servers differs at [all all]
-LESS a split accepted over an attached fragment with another list | write out | same bytes | settings of the fragments still shared: taken out 0 of 2, detached 0 of 2
-ATTACHED a split accepted over an attached fragment with another list | write out | refused by the rules: TimeSyncConfig|/ntp/servers differs at [all all m]
+STORED thinned import over an attached fragment that differs | small | refused by the rules: KubeNodeConfig|/labels/tier differs at [all all] | own text trimmed: refused by the rules: KubeNodeConfig|/labels/tier differs at [all all]
+STORED thinned import over an attached fragment that differs | large | refused by the rules: KubeNodeConfig|/labels/tier differs at [all all] | own text trimmed: refused by the rules: KubeNodeConfig|/labels/tier differs at [all all]
+STORED thinned import over an attached fragment that differs | write out | refused by the rules: KubeNodeConfig|/labels/tier differs at [all all] | own text trimmed: refused by the rules: KubeNodeConfig|/labels/tier differs at [all all]
+ATTACHED thinned import over an attached fragment that differs | write out | same bytes
+REPAIRED thinned import over an attached fragment that differs | write out | same bytes
+STORED thinned import over an attached fragment with another list | small | refused by the rules: TimeSyncConfig|/ntp/servers differs at [all all] | own text trimmed: refused by the rules: TimeSyncConfig|/ntp/servers differs at [all all]
+STORED thinned import over an attached fragment with another list | large | refused by the rules: TimeSyncConfig|/ntp/servers differs at [all all] | own text trimmed: refused by the rules: TimeSyncConfig|/ntp/servers differs at [all all]
+STORED thinned import over an attached fragment with another list | write out | refused by the rules: TimeSyncConfig|/ntp/servers differs at [all all] | own text trimmed: refused by the rules: TimeSyncConfig|/ntp/servers differs at [all all]
+LESS thinned import over an attached fragment with another list | write out | same bytes | settings of the fragments still shared: taken out 0 of 2, detached 0 of 2
+ATTACHED thinned import over an attached fragment with another list | write out | refused by the rules: TimeSyncConfig|/ntp/servers differs at [all all m]
 STORED thinned import under all + control planes | small | same bytes
 STORED thinned import under all + control planes | large | same bytes
 STORED thinned import under all + control planes | write out | same bytes
@@ -101,12 +198,119 @@ STORED a keyed list from the cluster and from the role | large | refused by the 
 STORED a keyed list from the cluster and from the role | write out | refused by the rules: ExtensionServiceConfig/probe|/configFiles differs at [all cp] | own text trimmed: refused by the rules: ExtensionServiceConfig/probe|/configFiles differs at [all cp]
 LESS a keyed list from the cluster and from the role | write out | same bytes | settings of the fragments still shared: taken out 1 of 3, detached 0 of 3
 ATTACHED a keyed list from the cluster and from the role | write out | refused by the rules: ExtensionServiceConfig/probe|/configFiles differs at [all cp m]
-WHOLE small: 8 of 19 shapes are not answered by trimming the own text: a split accepted over an attached fragment that differs; a split accepted over an attached fragment with another list; global and cluster differ; global and cluster each add time servers; import holds time servers, a fragment adds one; two profiles of one layer differ; profile and own selection of one layer differ; a keyed list from the cluster and from the role
-WHOLE large: 9 of 19 shapes are not answered by trimming the own text: a split accepted over an attached fragment that differs; a split accepted over an attached fragment with another list; a later fragment gives an address with fewer parts; global and cluster differ; global and cluster each add time servers; import holds time servers, a fragment adds one; two profiles of one layer differ; profile and own selection of one layer differ; a keyed list from the cluster and from the role
-WHOLE write out: 10 of 19 shapes are not answered by trimming the own text: a split accepted over an attached fragment that differs; a split accepted over an attached fragment with another list; a later fragment restates a container without the yes/no setting; a later fragment gives an address with fewer parts; global and cluster differ; global and cluster each add time servers; import holds time servers, a fragment adds one; two profiles of one layer differ; profile and own selection of one layer differ; a keyed list from the cluster and from the role
-TIME small | 100 machines x 10 texts | [1.37s 1.452s 1.463s 1.464s 1.469s 1.473s 1.476s 1.478s 1.491s 1.496s 1.515s 1.542s 1.574s 1.593s 1.62s 1.666s 1.723s 2.094s 2.221s 2.895s]
-TIME large | 100 machines x 10 texts | [1.356s 1.407s 1.429s 1.442s 1.452s 1.454s 1.464s 1.469s 1.475s 1.477s 1.486s 1.496s 1.516s 1.525s 1.555s 1.599s 1.613s 1.648s 1.698s 1.78s]
-TIME write out | 100 machines x 10 texts | [1.365s 1.405s 1.425s 1.43s 1.445s 1.456s 1.467s 1.473s 1.492s 1.498s 1.502s 1.507s 1.512s 1.514s 1.525s 1.547s 1.57s 1.672s 1.738s 1.84s]
+WHOLE small: 8 of 19 shapes are not answered by trimming the own text: thinned import over an attached fragment that differs; thinned import over an attached fragment with another list; global and cluster differ; global and cluster each add time servers; import holds time servers, a fragment adds one; two profiles of one layer differ; profile and own selection of one layer differ; a keyed list from the cluster and from the role
+WHOLE large: 9 of 19 shapes are not answered by trimming the own text: thinned import over an attached fragment that differs; thinned import over an attached fragment with another list; a later fragment gives an address with fewer parts; global and cluster differ; global and cluster each add time servers; import holds time servers, a fragment adds one; two profiles of one layer differ; profile and own selection of one layer differ; a keyed list from the cluster and from the role
+WHOLE write out: 10 of 19 shapes are not answered by trimming the own text: thinned import over an attached fragment that differs; thinned import over an attached fragment with another list; a later fragment restates a container without the yes/no setting; a later fragment gives an address with fewer parts; global and cluster differ; global and cluster each add time servers; import holds time servers, a fragment adds one; two profiles of one layer differ; profile and own selection of one layer differ; a keyed list from the cluster and from the role
+TIME small | 100 machines x 10 texts | [1.179s 1.181s 1.185s 1.189s 1.191s 1.193s 1.196s 1.197s 1.198s 1.213s 1.214s 1.219s 1.229s 1.232s 1.252s 1.255s 1.284s 1.29s 1.29s 1.31s]
+TIME large | 100 machines x 10 texts | [1.171s 1.173s 1.176s 1.183s 1.185s 1.186s 1.187s 1.187s 1.19s 1.19s 1.2s 1.209s 1.211s 1.222s 1.224s 1.233s 1.233s 1.236s 1.24s 1.261s]
+TIME write out | 100 machines x 10 texts | [1.142s 1.142s 1.143s 1.149s 1.155s 1.157s 1.162s 1.163s 1.173s 1.183s 1.192s 1.193s 1.198s 1.213s 1.223s 1.229s 1.256s 1.264s 1.274s 1.276s]
+TYPES BGPInstanceConfig | one value with its own rule: /routeSource /routerID | replaced whole: /advertise /importRoutes /neighbors | 0 or empty text ignored: /localASN /maxPaths /vrf
+TYPES BlackholeRouteConfig | 0 or empty text ignored: /metric
+TYPES BondConfig | list, appended: /addresses /arpIpTargets /links /nsIp6Targets /routes | replaced whole: /hardwareAddr | 0 or empty text ignored: /mtu
+TYPES BridgeConfig | list, appended: /addresses /links /routes | replaced whole: /hardwareAddr | 0 or empty text ignored: /mtu
+TYPES CPUPartitionConfig | replaced whole: /virtualMachines/slices | 0 or empty text ignored: /init/cpus /kubepods/cpus /podruntime/cpus /system/cpus /taloscontainers/cpus /virtualMachines/cpus
+TYPES CPUScalingConfig | one value with its own rule: /selector/match | 0 or empty text ignored: /energyPerformancePreference /governor /maxFrequencyKhz /minFrequencyKhz
+TYPES CRIBaseRuntimeSpecConfig | replaced whole: /overrides
+TYPES CRICustomizationConfig | 0 or empty text ignored: /content
+TYPES ContainerConfig | list, appended: /dependsOn/containers /dependsOn/network /dependsOn/networks /dependsOn/paths /devices /environment /lifecycle/dependsOn/containers /lifecycle/dependsOn/network /lifecycle/dependsOn/networks /lifecycle/dependsOn/paths /mounts /security/capabilities/add /security/capabilities/drop | replaced whole: /args /entrypoint /lifecycle/healthCheck /security/seccompProfile | 0 or empty text ignored: /image /lifecycle/restart/policy /network/mode /resources/limits/cpu /resources/limits/memory /resources/limits/swap /security/profile /workingDir | plain bool, reset by omission: /security/machinedAccess
+TYPES ContentLibraryConfig | 0 or empty text ignored: /backing/volume
+TYPES DHCPv4Config | replaced whole: /duidRaw | 0 or empty text ignored: /routeMetric
+TYPES DHCPv6Config | replaced whole: /duidRaw | 0 or empty text ignored: /routeMetric
+TYPES DiscoveryIdentityConfig | 0 or empty text ignored: /clusterID /clusterSecret
+TYPES DiscoveryServiceConfig | one value, merged part by part: /endpoint
+TYPES DiskSMARTConfig | 0 or empty text ignored: /interval
+TYPES DummyLinkConfig | list, appended: /addresses /routes | replaced whole: /hardwareAddr | 0 or empty text ignored: /mtu
+TYPES EnvironmentConfig | 0 or empty text ignored: /variables/*
+TYPES EtcFileConfig | 0 or empty text ignored: /contents /mode
+TYPES EtcdCAConfig | list, appended: /acceptedCAs | 0 or empty text ignored: /issuingCA/cert /issuingCA/key
+TYPES EtcdMemberConfig | list, appended: /advertisedSubnets /listenSubnets | map, copied key by key: /extraArgs | 0 or empty text ignored: /image
+TYPES EthernetConfig | list, appended: /wakeOnLan | one value with its own rule: /selector/match
+TYPES EventSinkConfig | 0 or empty text ignored: /endpoint
+TYPES ExistingVolumeConfig | one value with its own rule: /discovery/volumeSelector/match /trim/chunkSize /trim/minLength | 0 or empty text ignored: /scrub/interval /trim/interval
+TYPES ExtensionServiceConfig | list, appended: /environment | list, merged by a key: /configFiles
+TYPES ExternalVolumeConfig | 0 or empty text ignored: /filesystemType /mount/nfs/connections /mount/nfs/mountPort /mount/nfs/path /mount/nfs/port /mount/nfs/readSize /mount/nfs/server /mount/nfs/timeout /mount/nfs/version /mount/nfs/writeSize /mount/virtiofs/tag
+TYPES FilesystemScrubConfig | 0 or empty text ignored: /interval
+TYPES FilesystemTrimConfig | one value with its own rule: /chunkSize /minLength | 0 or empty text ignored: /chunkDelay /interval
+TYPES HCloudVIPConfig | 0 or empty text ignored: /apiToken /link
+TYPES HTTPProbeConfig | one value, merged part by part: /url | 0 or empty text ignored: /failureThreshold /interval /timeout
+TYPES HostnameConfig | 0 or empty text ignored: /hostname
+TYPES ImageCacheConfig
+TYPES ImageVerificationConfig | list, merged by a key: /rules
+TYPES InlineDataVolumeConfig | 0 or empty text ignored: /files/*/contents | plain bool, reset by omission: /secret
+TYPES KernelModuleConfig | list, appended: /parameters
+TYPES KmsgLogConfig | one value, merged part by part: /url | 0 or empty text ignored: /extraTags/*
+TYPES KubeAPIServerCAConfig | list, appended: /acceptedCAs | 0 or empty text ignored: /issuingCA/cert /issuingCA/key
+TYPES KubeAPIServerConfig | list, appended: /certExtraSANs | map, copied key by key: /extraArgs | 0 or empty text ignored: /env/* /image | free form (no type): /resources/limits/* /resources/requests/*
+TYPES KubeAdmissionControlConfig | free form (no type): /configuration/*
+TYPES KubeAggregatorCAConfig | list, appended: /acceptedCAs | 0 or empty text ignored: /issuingCA/cert /issuingCA/key
+TYPES KubeAuditPolicyConfig | replaced whole: /configuration
+TYPES KubeAuthenticationConfig | replaced whole: /configuration
+TYPES KubeAuthenticationWebhookConfig | 0 or empty text ignored: /kubeconfig /version
+TYPES KubeAuthorizerConfig | 0 or empty text ignored: /kubeconfig /type | free form (no type): /webhook/*
+TYPES KubeClusterConfig | one value, merged part by part: /endpoint | 0 or empty text ignored: /clusterName
+TYPES KubeControllerManagerConfig | map, copied key by key: /extraArgs | 0 or empty text ignored: /env/* /image | free form (no type): /resources/limits/* /resources/requests/*
+TYPES KubeCoreDNSConfig | 0 or empty text ignored: /image
+TYPES KubeCredentialProviderConfig | replaced whole: /configFiles /configuration
+TYPES KubeEtcdEncryptionConfig | free form (no type): /config/*
+TYPES KubeExternalManifestConfig | one value, merged part by part: /url | 0 or empty text ignored: /headers/*
+TYPES KubeFlannelCNIConfig | list, appended: /extraArgs /kubeNetworkPoliciesArgs | 0 or empty text ignored: /backendMTU /backendPort /backendType /healthzPort | free form (no type): /backendExtraConfig/* /resources/limits/* /resources/requests/*
+TYPES KubeInlineManifestConfig | 0 or empty text ignored: /manifest
+TYPES KubeNetworkConfig | replaced whole: /podSubnets /serviceSubnets | 0 or empty text ignored: /dnsDomain /nodeCIDRMaskSizeIPv4 /nodeCIDRMaskSizeIPv6
+TYPES KubeNodeConfig | list, appended: /nodeIP/validSubnets | 0 or empty text ignored: /annotations/* /labels/* /taints/*
+TYPES KubePrismConfig | 0 or empty text ignored: /port /tlsServerName
+TYPES KubeProxyConfig | map, copied key by key: /extraArgs | 0 or empty text ignored: /image /mode | free form (no type): /config/* /resources/limits/* /resources/requests/*
+TYPES KubeSchedulerConfig | map, copied key by key: /extraArgs | 0 or empty text ignored: /env/* /image | free form (no type): /config/* /resources/limits/* /resources/requests/*
+TYPES KubeServiceAccountConfig | list, appended: /accepted/audiences /accepted/issuers /accepted/publicKeys | one value, merged part by part: /issuer/issuerURL | 0 or empty text ignored: /issuer/privateKey
+TYPES KubeSpanConfig | list, appended: /filters/endpoints /filters/excludeAdvertisedNetworks /filters/peerEndpoints
+TYPES KubeSpanEndpointsConfig | list, appended: /extraAnnouncedEndpoints
+TYPES KubeStaticPodConfig | replaced whole: /pod
+TYPES KubeTalosAPIAccessConfig | list, appended: /allowedKubernetesNamespaces /allowedRoles
+TYPES KubeletConfig | list, appended: /clusterDNS | map, copied key by key: /extraArgs | 0 or empty text ignored: /image | free form (no type): /config/*
+TYPES LVMLogicalVolumeConfig | one value with its own rule: /provisioning/maxSize /provisioning/minSize | 0 or empty text ignored: /provisioning/volumeGroup /type
+TYPES LVMVolumeGroupConfig | one value with its own rule: /provisioning/volumeSelector/match
+TYPES Layer2VIPConfig | 0 or empty text ignored: /link
+TYPES LinkAliasConfig | one value with its own rule: /selector/match
+TYPES LinkConfig | list, appended: /addresses /routes | 0 or empty text ignored: /mtu
+TYPES MacVLANConfig | list, appended: /addresses /routes | replaced whole: /hardwareAddr | 0 or empty text ignored: /mtu /parent
+TYPES NetworkDefaultActionConfig | 0 or empty text ignored: /ingress
+TYPES NetworkLinkIngressConfig | replaced whole: /destinationAddresses
+TYPES NetworkRuleConfig | replaced whole: /ingress /portSelector/ports | 0 or empty text ignored: /portSelector/protocol
+TYPES OOMConfig | one value with its own rule: /cgroupRankingExpression /triggerExpression | 0 or empty text ignored: /sampleInterval
+TYPES PCIDriverRebindConfig | 0 or empty text ignored: /targetDriver
+TYPES RAIDArrayConfig | one value with its own rule: /provisioning/volumeSelector/match | 0 or empty text ignored: /level /metadata
+TYPES RawVolumeConfig | list, appended: /encryption/keys /encryption/options | one value with its own rule: /provisioning/diskSelector/match /provisioning/maxSize /provisioning/minSize | 0 or empty text ignored: /encryption/blockSize /encryption/cipher /encryption/keySize /encryption/provider
+TYPES RegistryAuthConfig | 0 or empty text ignored: /auth /identityToken /password /username
+TYPES RegistryMirrorConfig | list, appended: /endpoints
+TYPES RegistryTLSConfig | 0 or empty text ignored: /ca /clientIdentity/cert /clientIdentity/key
+TYPES ResolverConfig | list, appended: /nameservers | replaced whole: /searchDomains/domains | 0 or empty text ignored: /hostDNS/logLevel
+TYPES RoutingRuleConfig | one value with its own rule: /dst /src | 0 or empty text ignored: /action /fwMark /fwMask /iifName /oifName /table
+TYPES SeccompProfileConfig | replaced whole: /profile
+TYPES SecurityProfileConfig
+TYPES SideroLinkConfig | one value, merged part by part: /apiUrl | 0 or empty text ignored: /uniqueToken
+TYPES StaticEndpointsConfig | list, appended: /addresses /hostnames
+TYPES StaticHostConfig | list, appended: /hostnames
+TYPES StoragePoolConfig | 0 or empty text ignored: /volume/name
+TYPES SwapVolumeConfig | list, appended: /encryption/keys /encryption/options | one value with its own rule: /provisioning/diskSelector/match /provisioning/maxSize /provisioning/minSize | 0 or empty text ignored: /encryption/blockSize /encryption/cipher /encryption/keySize /encryption/provider
+TYPES SysctlConfig | 0 or empty text ignored: /params/*
+TYPES SysfsConfig | 0 or empty text ignored: /params/*
+TYPES TCPProbeConfig | 0 or empty text ignored: /endpoint /failureThreshold /interval /timeout
+TYPES TimeSyncConfig | list, appended: /ntp/servers /ptp/devices | 0 or empty text ignored: /bootTimeout
+TYPES TrustedRootsConfig | 0 or empty text ignored: /certificates
+TYPES UdevRulesConfig | list, appended: /rules
+TYPES UnattendedInstallConfig | one value with its own rule: /provisioning/diskSelector/match | 0 or empty text ignored: /installer/image
+TYPES UserVolumeConfig | list, appended: /encryption/keys /encryption/options | one value with its own rule: /filesystem/xfs/minAllocationGroupSize /provisioning/diskSelector/match /provisioning/maxSize /provisioning/minSize /trim/chunkSize /trim/minLength | 0 or empty text ignored: /encryption/blockSize /encryption/cipher /encryption/keySize /encryption/provider /filesystem/type /scrub/interval /trim/interval
+TYPES VLANConfig | list, appended: /addresses /routes | 0 or empty text ignored: /mtu /parent /vlanID
+TYPES VRFConfig | list, appended: /addresses /links /routes | replaced whole: /hardwareAddr | 0 or empty text ignored: /mtu /table
+TYPES VXLANConfig | list, appended: /addresses /routes | one value with its own rule: /group /local | replaced whole: /hardwareAddr | 0 or empty text ignored: /id /mtu /parent
+TYPES VethConfig | list, appended: /addresses /peer/addresses /peer/routes /routes | 0 or empty text ignored: /mtu /peer/mtu /peer/name
+TYPES VirtualMachineConfig | list, merged by a key: /disks | one value with its own rule: /memory/size | replaced whole: /cpu/topology/pinning/vcpus /networking/interfaces | 0 or empty text ignored: /cpu/count /cpu/limit /cpu/slice /cpu/topology/pinning/emulator /firmware/type /guest/cloudInit/metaData /guest/cloudInit/networkConfig /guest/cloudInit/pool /guest/cloudInit/userData /memory/numa/mode /memory/numa/nodes /powerState /video/model /video/vramMiB
+TYPES VirtualMachineProfileConfig | list, appended: /cpu/features | 0 or empty text ignored: /cpu/fallback /cpu/mode /cpu/model /machine /timers/pit/tickPolicy /timers/rtc/tickPolicy
+TYPES VolumeConfig | list, appended: /encryption/keys /encryption/options | one value with its own rule: /filesystem/xfs/minAllocationGroupSize /provisioning/diskSelector/match /provisioning/maxSize /provisioning/minSize /trim/chunkSize /trim/minLength | 0 or empty text ignored: /encryption/blockSize /encryption/cipher /encryption/keySize /encryption/provider /scrub/interval /trim/interval
+TYPES WatchdogTimerConfig | 0 or empty text ignored: /device /timeout
+TYPES WireguardConfig | list, appended: /addresses /peers /routes | 0 or empty text ignored: /firewallMark /listenPort /mtu /privateKey
+TYPES WorkloadResourceConfig | one value with its own rule: /kubepods/memory/limit /reserved/memory /taloscontainers/memory/limit /virtualMachines/memory/limit
+TYPES ZswapConfig
+TYPES v1alpha1 | list, appended: /cluster/acceptedCAs /cluster/apiServer/authorizationConfig /cluster/apiServer/certSANs /cluster/apiServer/extraVolumes /cluster/controllerManager/extraVolumes /cluster/etcd/advertisedSubnets /cluster/etcd/listenSubnets /cluster/externalCloudProvider/manifests /cluster/extraManifests /cluster/inlineManifests /cluster/network/cni/flannel/extraArgs /cluster/network/cni/urls /cluster/scheduler/extraVolumes /machine/acceptedCAs /machine/certSANs /machine/disks /machine/features/kubernetesTalosAPIAccess/allowedKubernetesNamespaces /machine/features/kubernetesTalosAPIAccess/allowedRoles /machine/files /machine/install/extensions /machine/install/extraKernelArgs /machine/kernel/modules /machine/kubelet/clusterDNS /machine/kubelet/extraMounts /machine/kubelet/nodeIP/validSubnets /machine/logging/destinations /machine/network/extraHostEntries /machine/network/kubespan/filters/endpoints /machine/network/kubespan/filters/excludeAdvertisedNetworks /machine/network/nameservers /machine/network/searchDomains /machine/pods /machine/registries/mirrors/*/endpoints /machine/seccompProfiles /machine/systemDiskEncryption/ephemeral/keys /machine/systemDiskEncryption/ephemeral/options /machine/systemDiskEncryption/state/keys /machine/systemDiskEncryption/state/options /machine/time/servers /machine/udev/rules | list, merged by a key: /cluster/apiServer/admissionControl /machine/network/interfaces | map, copied key by key: /cluster/apiServer/extraArgs /cluster/controllerManager/extraArgs /cluster/etcd/extraArgs /cluster/proxy/extraArgs /cluster/scheduler/extraArgs /machine/kubelet/extraArgs | one value, merged part by part: /cluster/aggregatorCA /cluster/ca /cluster/controlPlane/endpoint /cluster/etcd/ca /cluster/serviceAccount /machine/ca /machine/install/diskSelector/size /machine/registries/config/*/tls/clientIdentity | replaced whole: /cluster/apiServer/auditPolicy /cluster/network/podSubnets /cluster/network/serviceSubnets /machine/registries/config/*/tls/ca | 0 or empty text ignored: /cluster/adminKubeconfig/certLifetime /cluster/aescbcEncryptionSecret /cluster/apiServer/env/* /cluster/apiServer/image /cluster/clusterName /cluster/controlPlane/localAPIServerPort /cluster/controllerManager/env/* /cluster/controllerManager/image /cluster/coreDNS/image /cluster/discovery/registries/service/endpoint /cluster/etcd/image /cluster/etcd/subnet /cluster/extraManifestHeaders/* /cluster/id /cluster/network/cni/name /cluster/network/dnsDomain /cluster/proxy/image /cluster/proxy/mode /cluster/scheduler/env/* /cluster/scheduler/image /cluster/secret /cluster/secretboxEncryptionSecret /cluster/token /machine/env/* /machine/features/kubePrism/port /machine/features/nodeAddressSortAlgorithm /machine/install/disk /machine/install/diskSelector/busPath /machine/install/diskSelector/modalias /machine/install/diskSelector/model /machine/install/diskSelector/name /machine/install/diskSelector/serial /machine/install/diskSelector/type /machine/install/diskSelector/uuid /machine/install/diskSelector/wwid /machine/install/image /machine/kubelet/image /machine/network/hostname /machine/nodeAnnotations/* /machine/nodeLabels/* /machine/nodeTaints/* /machine/registries/config/*/auth/auth /machine/registries/config/*/auth/identityToken /machine/registries/config/*/auth/password /machine/registries/config/*/auth/username /machine/sysctls/* /machine/sysfs/* /machine/systemDiskEncryption/ephemeral/blockSize /machine/systemDiskEncryption/ephemeral/cipher /machine/systemDiskEncryption/ephemeral/keySize /machine/systemDiskEncryption/ephemeral/provider /machine/systemDiskEncryption/state/blockSize /machine/systemDiskEncryption/state/cipher /machine/systemDiskEncryption/state/keySize /machine/systemDiskEncryption/state/provider /machine/time/bootTimeout /machine/token /machine/type | free form (no type): /cluster/apiServer/resources/limits/* /cluster/apiServer/resources/requests/* /cluster/controllerManager/resources/limits/* /cluster/controllerManager/resources/requests/* /cluster/scheduler/config/* /cluster/scheduler/resources/limits/* /cluster/scheduler/resources/requests/* /machine/baseRuntimeSpecOverrides/* /machine/kubelet/credentialProviderConfig/* /machine/kubelet/extraConfig/*
 COUNT 120 | list, appended
 COUNT 5 | list, merged by a key
 COUNT 12 | map, copied key by key
@@ -130,4 +334,4 @@ OVER THE BASE appended list at a place over the base's entry | KubeAdmissionCont
 OVER THE BASE 33 of 34 cases
 ORDER 34 of 34 cases give the same bytes or the same refusal in reverse order
 KEPT 3 cases with references: the reference and any embedded document come out as written
-ok  	github.com/ginsys/bronzeward/internal/api	133.643s
+ok  	github.com/ginsys/bronzeward/internal/api	90.000s
