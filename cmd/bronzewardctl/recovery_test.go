@@ -413,6 +413,30 @@ func TestRecoveryStatusShowsTheServersPart(t *testing.T) {
 	}
 }
 
+// §7.7: with every scope released, status offers the exit only where the server leaves it to a person, or says
+// nothing of it.
+func TestRecoveryStatusOffersTheExitOnlyWhereItIsAPersons(t *testing.T) {
+	for status, offered := range map[string]bool{"": true, "by-hand": true, "waiting": false, "unknown": false, "paused": false} {
+		t.Run(status, func(t *testing.T) {
+			automatic := ""
+			if status != "" {
+				automatic = `"automatic":{"status":"` + status + `","reason":"BWSYNTH exit"},`
+			}
+			recoveryServer(t, map[string]string{
+				"GET /api/v1/recovery": `{"epoch":"ep_BWSYNTH-1","recoveryMode":true,` + automatic +
+					`"scopes":[{"machine":"mch_a","state":"released"}]}`,
+			}, "")
+			var out, errb bytes.Buffer
+			if code := run([]string{"recovery", "status"}, &out, &errb); code != 0 {
+				t.Fatalf("exit %d\n%s", code, errb.String())
+			}
+			if strings.Contains(out.String(), "Every scope is released") != offered {
+				t.Errorf("the exit offered: want %v\n%s", offered, out.String())
+			}
+		})
+	}
+}
+
 // §7.7: the exit the server made says so, on the entering person's entry.
 func TestRecoveryStatusNamesTheServersExit(t *testing.T) {
 	recoveryServer(t, map[string]string{

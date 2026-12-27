@@ -168,6 +168,8 @@ describe("the recovery console", () => {
       { machine: MCH2, state: "blocked", automatic: { status: "unknown", reason: "BWSYNTH see the log" } },
       { machine: MCH3, state: "pre-restore-unaccounted", automatic: { status: third, reason: "BWSYNTH still landing" } },
       { machine: "mch_d", state: "blocked" },
+      // A status a later server may give is not "left to a person".
+      { machine: "mch_e", state: "blocked", automatic: { status: "paused", reason: "BWSYNTH later" } },
     ];
     served["/recovery"] = recovery({ scopes: scopes("waiting") });
     // What the accounting form reads before it takes a typed explanation.
@@ -177,7 +179,7 @@ describe("the recovery console", () => {
     const cell = (m: string) => box.querySelector(`[data-testid="scope-${m}"]`)!.querySelectorAll("td")[3]!;
     const form = (m: string) => cell(m).querySelector("details")!;
     const line = (m: string) => form(m).querySelector("summary")!;
-    for (const [m, open] of [[MCH, true], [MCH2, false], [MCH3, false], ["mch_d", true]] as const) {
+    for (const [m, open] of [[MCH, true], [MCH2, false], [MCH3, false], ["mch_d", true], ["mch_e", false]] as const) {
       expect([form(m).open, line(m).hidden], m).toEqual([open, open]);
       expect(text(line(m)), m).toBe("Do it by hand instead");
       expect(text(cell(m)).startsWith("Nothing to do"), m).toBe(m === MCH3);
