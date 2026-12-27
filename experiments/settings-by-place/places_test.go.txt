@@ -72,8 +72,9 @@ func canon(n *yaml.Node) string {
 	return fmt.Sprintf("%d%v", n.Kind, parts)
 }
 
+// leaf is one setting. An empty mapping holds none: thinning leaves such behind.
 func leaf(n *yaml.Node) bool {
-	return n.Kind != yaml.MappingNode || len(n.Content) == 0 || field(n, "$patch") == "delete"
+	return n.Kind != yaml.MappingNode || field(n, "$patch") == "delete"
 }
 
 func documents(text string) []*yaml.Node {
@@ -197,7 +198,7 @@ func render(docs []*yaml.Node) string {
 func cut(text string, keep func(key string) bool) string {
 	var out []*yaml.Node
 	for _, d := range documents(text) {
-		kept := false
+		kept, held := false, false
 		var walk func(m *yaml.Node, path []string) *yaml.Node
 		walk = func(m *yaml.Node, path []string) *yaml.Node {
 			n := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
@@ -211,15 +212,17 @@ func cut(text string, keep func(key string) bool) string {
 						continue
 					}
 				case keep(setting{doc: docID(d), path: p}.key()):
-					kept = true
+					kept, held = true, true
 				default:
+					held = true
 					continue
 				}
 				n.Content = append(n.Content, k, v)
 			}
 			return n
 		}
-		if m := walk(d, nil); kept {
+		// A document that is only its identity stays.
+		if m := walk(d, nil); kept || !held {
 			out = append(out, m)
 		}
 	}
@@ -239,6 +242,14 @@ func readAll(ts []placedText) []map[string]setting {
 // emptyDelete reports a winning delete with nothing under it to delete: the mechanism drops it.
 func emptyDelete(read []map[string]setting, win map[string]int, under map[string]setting, k string) bool {
 	s := read[win[k]][k]
+	if wholeDelete(s) {
+		for u := range under {
+			if strings.HasPrefix(u, s.doc+"|") {
+				return false
+			}
+		}
+		return true
+	}
 	_, held := under[k]
 	return field(s.node, "$patch") == "delete" && !held
 }
@@ -276,6 +287,12 @@ func ordered(ts []placedText, brk string) []int {
 		return 0
 	}
 	slices.SortStableFunc(out, func(a, b int) int {
+		if ts[a].imported != ts[b].imported { // the import is what composition starts from
+			if ts[a].imported {
+				return -1
+			}
+			return 1
+		}
 		if d := rank(ts[a].at) - rank(ts[b].at); d != 0 {
 			return d
 		}
@@ -300,8 +317,9 @@ func small(ts []placedText, under map[string]setting, brk string) ([]string, err
 			if brk == "nothing cut" {
 				return true
 			}
-			// A losing delete goes too: before the winner it would delete what is not there yet.
-			return ok && !emptyDelete(read, win, under, k) && (w == i || field(read[i][k].node, "$patch") != "delete" &&
+			// A losing delete goes too: before the winner it would delete what is not there yet. So
+			// does a text applied after the import where the import wins: order cannot help there.
+			return ok && !emptyDelete(read, win, under, k) && (w == i || !ts[w].imported && field(read[i][k].node, "$patch") != "delete" &&
 				(!read[w][k].list || brk == "losing list left in") && (!read[w][k].empty || brk == "wider value kept under 0 or empty"))
 		}))
 	}
@@ -310,15 +328,45 @@ func small(ts []placedText, under map[string]setting, brk string) ([]string, err
 
 // ---- write out: the winners written into one text, one document for each identity ----
 
+// wholeDelete is "$patch: delete" of a whole document.
+func wholeDelete(s setting) bool { return len(s.path) == 1 && s.path[0] == "$patch" }
+
 func writeOut(ts []placedText, under map[string]setting, brk string) ([]string, error) {
+	// One text says one thing about one document: two would lose a list entry without a word.
+	for _, t := range ts {
+		seen := map[string]bool{}
+		for _, d := range documents(t.yaml) {
+			if seen[docID(d)] && brk != "refusals off" {
+				return nil, fmt.Errorf("refused by the rules: a text at %s holds two documents %q", t.at, docID(d))
+			}
+			seen[docID(d)] = true
+		}
+	}
 	read := readAll(ts)
 	win, err := winners(ts, read, brk)
 	if err != nil {
 		return nil, err
 	}
-	docs := map[string]*yaml.Node{}
+	// A deleted document takes with it what wider places set in it. What as narrow or narrower
+	// places set in it is not covered by the rules: refused.
+	for _, del := range slices.Sorted(maps.Keys(win)) {
+		w, ok := win[del]
+		if !ok || !wholeDelete(read[w][del]) {
+			continue
+		}
+		for _, k := range slices.Sorted(maps.Keys(win)) {
+			if k == del || read[win[k]][k].doc != read[w][del].doc {
+				continue
+			}
+			if rank(ts[win[k]].at) >= rank(ts[w].at) && brk != "refusals off" {
+				return nil, fmt.Errorf("refused by the rules: document %q is deleted and set", read[w][del].doc)
+			}
+			delete(win, k)
+		}
+	}
+	docs, gone := map[string]*yaml.Node{}, map[string]bool{}
 	var ids []string
-	for _, i := range ordered(ts, brk) {
+	for _, i := range ordered(ts, brk) { // new documents come out wide to narrow, as today
 		for _, d := range documents(ts[i].yaml) {
 			id := docID(d)
 			if docs[id] != nil {
@@ -333,18 +381,23 @@ func writeOut(ts []placedText, under map[string]setting, brk string) ([]string, 
 			docs[id], ids = m, append(ids, id)
 		}
 	}
-	written := map[string]bool{}
+	dropped := false
 	for _, k := range slices.Sorted(maps.Keys(win)) {
+		s := read[win[k]][k]
 		if emptyDelete(read, win, under, k) {
+			gone[s.doc] = wholeDelete(s)
 			continue
 		}
-		s := read[win[k]][k]
+		if brk == "winner dropped" && !dropped {
+			dropped = true
+			continue
+		}
 		node := s.node
 		for i := range ts {
 			other, held := read[i][k]
 			switch {
 			case !held || i == win[k]:
-			case brk == "nothing cut" && i > win[k], brk == "wider value kept under 0 or empty" && s.empty:
+			case brk == "loser written", brk == "nothing cut" && i > win[k], brk == "wider value kept under 0 or empty" && s.empty:
 				node = other.node
 			case brk == "losing list left in" && s.list:
 				joined := *node
@@ -370,11 +423,10 @@ func writeOut(ts []placedText, under map[string]setting, brk string) ([]string, 
 			}
 			m = m.Content[at]
 		}
-		written[s.doc] = true
 	}
 	var out []*yaml.Node
 	for _, id := range ids {
-		if written[id] {
+		if !gone[id] { // deleted, and nothing underneath to delete
 			out = append(out, docs[id])
 		}
 	}

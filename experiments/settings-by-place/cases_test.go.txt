@@ -14,9 +14,10 @@ package api
 // Kind/name) to a JSON value, "-" for absent. Every other setting must be the generated base's.
 
 type placedText struct {
-	at   string // all, cp, g:<name>, m
-	own  bool
-	yaml string
+	at       string // all, cp, worker, g:<name>, m
+	own      bool
+	yaml     string
+	imported bool // the machine's thinned import: composition starts from it
 }
 
 type placesCase struct {

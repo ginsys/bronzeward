@@ -114,7 +114,7 @@ func classes(t reflect.Type, at string, replace, pointer bool, open map[reflect.
 func TestPlacesTypes(t *testing.T) {
 	kinds := registryKinds()
 	slices.Sort(kinds)
-	total := make([]int, len(typeClasses))
+	total, named := make([]int, len(typeClasses)), 0
 	for _, kind := range kinds {
 		version := "v1alpha1"
 		if kind == "v1alpha1" {
@@ -126,6 +126,14 @@ func TestPlacesTypes(t *testing.T) {
 		}
 		out := map[int][]string{}
 		classes(reflect.TypeOf(doc), "", false, false, map[reflect.Type]bool{}, out)
+		// Writing out takes "name" for part of a document's identity: hold that to the types.
+		_, identified := doc.(config.NamedDocument)
+		if identified {
+			named++
+		}
+		if hasName := nameField(reflect.TypeOf(doc)); hasName != identified {
+			t.Logf("NAME %s | top-level field name: %v, a named document: %v", kind, hasName, identified)
+		}
 		line := []string{kind}
 		for c, name := range typeClasses {
 			slices.Sort(out[c])
@@ -141,4 +149,22 @@ func TestPlacesTypes(t *testing.T) {
 		t.Logf("COUNT %d | %s", total[c], name)
 	}
 	t.Logf("COUNT %d | document kinds", len(kinds))
+	t.Logf("COUNT %d | document kinds identified by a name", named)
+}
+
+// nameField reports a "name" key at a document's top, inline structs included.
+func nameField(t reflect.Type) bool {
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if t.Kind() != reflect.Struct {
+		return false
+	}
+	for f := range t.Fields() {
+		tag, options, _ := strings.Cut(f.Tag.Get("yaml"), ",")
+		if tag == "name" || strings.Contains(options, "inline") && nameField(f.Type) {
+			return true
+		}
+	}
+	return false
 }

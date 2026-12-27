@@ -1,0 +1,126 @@
+package api
+
+// What more write out has to show, being the one that would be built: odd inputs, secret references
+// and embedded documents left alone, its own two breaks, and the order of the texts not mattering.
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"go.yaml.in/yaml/v3"
+)
+
+func gone(kind string) string { return doc(kind, "$patch: delete\n") }
+
+var writeOutCases = []placesCase{
+	// Today's composition applies the two in turn; written out as one, an appended list entry of
+	// the first would be lost.
+	{name: "two documents of one name in one text", refused: true,
+		texts: []placedText{own("m", times("[a.example.test]")+"---\n"+times("[b.example.test]"))}},
+	{name: "whole document deleted over a wider text's settings",
+		texts: []placedText{own("m", gone("TimeSyncConfig")), lib("all", times("[a.example.test]"))},
+		want:  map[string]string{servers: "-"}},
+	{name: "whole document of the base deleted",
+		texts: []placedText{own("m", gone("HostnameConfig"))},
+		want:  map[string]string{"HostnameConfig|/auto": "-"}},
+	{name: "whole document deleted wider, set again narrower", refused: true,
+		texts: []placedText{own("m", times("[a.example.test]")), lib("all", gone("TimeSyncConfig"))}},
+	{name: "a document kind this library does not know", refused: true,
+		texts: []placedText{own("m", doc("NoSuchConfig", "foo: 1\n"))}},
+}
+
+var writeOutBreaks = []string{"winner dropped", "loser written"}
+
+func TestPlacesWriteOut(t *testing.T) {
+	for _, c := range writeOutCases {
+		for _, contract := range []string{"v1.14", "v1.15"} {
+			if why := checkCase(t, c, contract, writeOut, ""); why != "" {
+				t.Errorf("%s | %s | %s", c.name, contract, why)
+			}
+		}
+		texts, err := writeOut(c.texts, settings(base(t, "v1.15")), "")
+		if err == nil {
+			_, err = compose(t, stored(t, base(t, "v1.15")), texts)
+		}
+		if err != nil {
+			t.Logf("ODD %s | refused: %v", c.name, err)
+		} else {
+			t.Logf("ODD %s | as expected", c.name)
+		}
+	}
+
+	// The breaks: each must show on some case that passes without it.
+	for _, brk := range writeOutBreaks {
+		var shown []string
+		for _, c := range placesCases {
+			if !c.refused && checkCase(t, c, "v1.15", writeOut, "") == "" && checkCase(t, c, "v1.15", writeOut, brk) != "" {
+				shown = append(shown, c.name)
+			}
+		}
+		if len(shown) == 0 {
+			t.Errorf("break %q shows on no case", brk)
+		}
+		t.Logf("BREAK %s | fails %d cases", brk, len(shown))
+	}
+
+	// The texts in reverse order give the same bytes, or the same refusal.
+	same, under := 0, settings(base(t, "v1.15"))
+	for _, c := range placesCases {
+		back := slices.Clone(c.texts)
+		slices.Reverse(back)
+		a, errA := writeOut(c.texts, under, "")
+		b, errB := writeOut(back, under, "")
+		switch {
+		case errA != nil && errB != nil && errA.Error() == errB.Error():
+			same++
+		case errA == nil && errB == nil:
+			x, errX := compose(t, stored(t, base(t, "v1.15")), a)
+			y, errY := compose(t, stored(t, base(t, "v1.15")), b)
+			if errX != nil || errY != nil {
+				t.Errorf("%s: does not compose", c.name)
+				continue
+			}
+			dx, _ := x.Digest()
+			dy, _ := y.Digest()
+			if dx == dy {
+				same++
+			} else {
+				t.Errorf("%s: other bytes in reverse order", c.name)
+			}
+		default:
+			t.Errorf("%s: refused in one order only: %v / %v", c.name, errA, errB)
+		}
+	}
+	t.Logf("ORDER %d of %d cases give the same bytes or the same refusal in reverse order", same, len(placesCases))
+
+	// References and embedded documents go through as written: nothing is resolved.
+	marked := 0
+	for _, c := range placesCases {
+		var refs []string
+		for _, x := range c.texts {
+			refs = append(refs, refName.FindAllString(x.yaml, -1)...)
+		}
+		texts, err := writeOut(c.texts, under, "")
+		if len(refs) == 0 || err != nil {
+			continue
+		}
+		marked++
+		for _, r := range refName.FindAllString(texts[0], -1) {
+			if !slices.Contains(refs, r) {
+				t.Errorf("%s: a reference no input holds", c.name)
+			}
+		}
+		if len(refName.FindAllString(texts[0], -1)) == 0 || strings.Contains(texts[0], "synthetic-") {
+			t.Errorf("%s: the reference is gone or resolved", c.name)
+		}
+		for _, d := range documents(texts[0]) {
+			if m := field(d, "manifest"); m != "" && !slices.ContainsFunc(c.texts, func(x placedText) bool {
+				return slices.ContainsFunc(documents(x.yaml), func(in *yaml.Node) bool { return field(in, "manifest") == m })
+			}) {
+				t.Errorf("%s: the embedded document changed", c.name)
+			}
+		}
+	}
+	t.Logf("KEPT %d cases with references: the reference and any embedded document come out as written", marked)
+}
