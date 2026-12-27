@@ -131,7 +131,7 @@ func extract(req Request, guarded bool) (_ *Candidate, err error) {
 		return nil, err
 	}
 	// identify has loaded every document: a null key the library took is one it drops.
-	nulls, says, err := nullKeys(docs)
+	nulls, says, err := nullKeys(docs, !req.Import)
 	if err != nil {
 		return nil, err
 	}
