@@ -55,6 +55,39 @@ func TestSaveRefusesAKeyTheLibraryCannotCopy(t *testing.T) {
 	}
 }
 
+// The library panics on an unquoted date or time value in a free map too: the refusal names the lines,
+// never a value.
+func TestSaveRefusesADateTheLibraryCannotCopy(t *testing.T) {
+	const free = "machine:\n  kubelet:\n    extraConfig:\n"
+	for _, tc := range []struct {
+		name, text string
+		rule       Rule
+		detail     string
+	}{
+		{"at the top of a map", free + "      when: 7316-12-14\n", RuleSchemaUnloadable, "line 4: write the value in quotes"},
+		{"a time in a list", free + "      x:\n        - 7316-12-14T10:00:00Z\n", RuleSchemaUnloadable, "line 5: write the value in quotes"},
+		{"more than five", free + "      x: [7316-01-01, 7316-01-02]\n      a: 7316-01-03\n      b: 7316-01-04\n      c: 7316-01-05\n" +
+			"      d: 7316-01-06\n      e: 7316-01-07\n", RuleSchemaUnloadable,
+			"line 4, line 5, line 6, line 7, line 8 and more: write the value in quotes"},
+		{"beside a key", free + "      x:\n        1: a\n      when: 7316-12-14\n", "non-string-key",
+			"line 5: write the key in quotes; line 6: write the value in quotes"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, err := Extract(request(t, tc.text))
+			var r *Refusal
+			if !errors.As(err, &r) || r.Rule != tc.rule || !slices.Equal(r.Paths, []string{"doc[0]"}) || c != nil {
+				t.Fatalf("%v, want a %s refusal of doc[0]", err, tc.rule)
+			}
+			if r.Detail != tc.detail {
+				t.Errorf("detail %q, want %q", r.Detail, tc.detail)
+			}
+			if s := err.Error() + r.Detail; strings.Contains(s, "7316") {
+				t.Errorf("the refusal quotes the input: %s", s)
+			}
+		})
+	}
+}
+
 // What the library copies is saved as before: a quoted key, and a key that is not a plain string at the
 // top of a free map or in a typed map.
 func TestSaveKeepsTheKeysTheLibraryCopies(t *testing.T) {
@@ -66,6 +99,8 @@ func TestSaveKeepsTheKeysTheLibraryCopies(t *testing.T) {
 		"in a typed map":          "machine:\n  sysctls:\n    7316: a\n",
 		"a label of the machine":  "machine:\n  nodeLabels:\n    7316: a\n",
 		"a variable of a machine": "machine:\n  env:\n    7316: a\n",
+		"a quoted date":           free + "      when: \"7316-12-14\"\n",
+		"a date in a typed map":   "machine:\n  env:\n    WHEN: 7316-12-14\n",
 	} {
 		t.Run(name, func(t *testing.T) { wantSave(t, text, "", "") })
 	}

@@ -505,8 +505,11 @@ give a node a path that reads as an embedded document's.
    the document, and the lines of the input's keys in it that are not plain
    strings, at most five, never a key or a path. A key at the top of a free-form
    mapping, or in a mapping of a fixed type, is copied and is not refused on its
-   own; it can be among the lines, and quoting it changes nothing. A panic in a
-   document with no such key is rule `schema-unloadable`.
+   own; it can be among the lines, and quoting it changes nothing. An unquoted
+   date or time value in a free-form mapping panics the machinery too: the
+   refusal names the lines of the document's unquoted dates and times, at most
+   five, never a value. A panic in a document with no key that is not a plain
+   string is rule `schema-unloadable`.
 2a. **Release a filled hostname** (§6.1, **choice §16.37**). For an import
    (onboarding included) or a drift adoption of a machine that has a stored
    name, a `HostnameConfig` document of the parsed stream whose `hostname`
@@ -1461,9 +1464,9 @@ For each machine:
    publication's, the library check's and the equivalence check's (§6.2).
    A panic of the machinery while composing or checking refuses the publication,
    and the library check names the machine, with rule `rejected`: the operation
-   ends, and no restart takes it again (§16.58). No save stores a key that the
-   machinery cannot copy; were one in a stored import base composed alone, the
-   publication would be refused `fidelity`.
+   ends, and no restart takes it again (§16.58). No save stores a key or a value
+   that the machinery cannot copy; were one in a stored import base composed
+   alone, the publication would be refused `fidelity`.
 5a. **Fill the hostname** (§6.1, **choice §16.36**). For a machine that has a
    name, read the composed configuration's hostname with the machinery's
    accessor. Where none is set and none of the exceptions of §6.1 item 2
@@ -3340,7 +3343,7 @@ previous release with `wipe: false` shows `-wipe: <redacted:paired>` beside
 | Compilation | An ordinary fragment overrides or deletes an import-base reference (§6) | Publication refused, naming the fragment and path | Nothing |
 | Compilation | Contract newer than renderer or not the node's minor; Kubernetes outside the window | Publication refused | Nothing |
 | Compilation | A stored text has a merge key beside a key that is not a plain string (§6 step 5) | Publication refused, rule `merge-key`, naming the input and its documents | Nothing |
-| Compilation | The machinery panics while composing or checking (§6 step 5) | Publication refused, rule `rejected` (`fidelity` for a stored import base composed alone that holds a key the machinery cannot copy); the panic value is dropped | Nothing |
+| Compilation | The machinery panics while composing or checking (§6 step 5) | Publication refused, rule `rejected` (`fidelity` where only the load of a composed document meets the panic, as for a stored import base composed alone); the panic value is dropped | Nothing |
 | Compilation | Native composition or validation rejects | Publication refused; message redacted or withheld (§8.3) | Nothing |
 | Compilation | A hostname filled from a machine's name that another machine of the cluster holds explicitly, or a node name that another machine's applied release holds (§6.1 item 6) | Publication refused, rule `hostname`, naming both machines | Nothing |
 | Ingestion | The machine's name changed between the removal of a filled hostname (§2.3 step 2a) and the draft transaction | The draft transaction is refused `409 stale-input`; re-ingest | Claim row, no payload |
@@ -4197,8 +4200,8 @@ in place as
     The lead's decision, 27 December 2026, reversible by the owner. It is
     recovered in the two places that hand a text to the machinery: the load of
     one document, which an import, a save and a later mark go through, and the
-    compilation. A key that is not a plain string is found only after a panic, so
-    no text that works is refused. Not chosen: look for such keys before the
+    compilation. Keys and dates are looked for only after a panic, so no text
+    that works is refused. Not chosen: look for such keys before the
     load, which has to repeat which mappings the machinery copies and drifts with
     each library; recover every goroutine of the server, which would hide a
     defect of its own. The cost: an unknown panic leaves no stack to diagnose it,

@@ -15,6 +15,8 @@ const (
 	podLabelKey = "version: v1alpha1\nmachine:\n  type: worker\n  pods:\n    - apiVersion: v1\n      kind: Pod\n" +
 		"      metadata:\n        labels:\n          " + keyMarker + ": " + valueMarker + "\n"
 	mergedValueKey = "machine:\n  kubelet:\n    extraConfig:\n      a: " + valueMarker + "\n      <<: {x: {" + keyMarker + ": c}}\n"
+	// The library panics on the unquoted date too. Its year is what a refusal must not repeat.
+	dateValue = "machine:\n  kubelet:\n    extraConfig:\n      a: " + valueMarker + "\n      when: 7316-12-14\n"
 )
 
 // An import the server's own runner takes: the operation fails with the claim abandoned, nothing holds

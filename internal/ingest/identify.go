@@ -317,42 +317,59 @@ func schemaPointers(doc *yaml.Node, i int, nulled map[*yaml.Node]bool) (_ []sche
 	return out, nil
 }
 
-// panicRefusal refuses document i, on which the machinery panicked. The cause known is a key that is
-// not a plain string in a free map below its top, which the machinery cannot copy
-// (ginsys/bronzeward#1706): the refusal gives the lines of every such key in the document, never a key.
+// panicRefusal refuses document i, on which the machinery panicked. The causes known are two things
+// the machinery cannot copy in a free map (ginsys/bronzeward#1706): a key that is not a plain string,
+// below the map's top, and an unquoted date or time value. The refusal gives the lines of every such
+// key and value in the document, never one of them.
 func panicRefusal(doc *yaml.Node, i int) error {
 	r := &Refusal{Rule: RuleSchemaUnloadable, Paths: []string{fmt.Sprintf("doc[%d]", i)},
 		Detail: "the Talos library failed on this document"}
-	lines := nonStringKeyLines(doc, nil)
-	if len(lines) == 0 {
-		return r
+	var keys, dates []int
+	uncopyableLines(doc, &keys, &dates)
+	var says []string
+	if len(keys) > 0 {
+		r.Rule = RuleNonStringKey
+		says = append(says, inQuotes(keys, "key"))
 	}
+	if len(dates) > 0 {
+		says = append(says, inQuotes(dates, "value"))
+	}
+	if len(says) > 0 {
+		r.Detail = strings.Join(says, "; ")
+	}
+	return r
+}
+
+// inQuotes says to quote what stands on lines, naming the first five of them.
+func inQuotes(lines []int, what string) string {
 	slices.Sort(lines)
 	lines = slices.Compact(lines)
 	var at []string
 	for _, l := range lines[:min(len(lines), 5)] {
 		at = append(at, fmt.Sprintf("line %d", l))
 	}
-	r.Rule, r.Detail = RuleNonStringKey, strings.Join(at, ", ")
+	s := strings.Join(at, ", ")
 	if len(lines) > 5 {
-		r.Detail += " and more"
+		s += " and more"
 	}
-	r.Detail += ": write the key in quotes"
-	return r
+	return s + ": write the " + what + " in quotes"
 }
 
-// nonStringKeyLines appends to lines those of the mapping keys under n that are not plain strings. A
-// merge key is none. An alias is not followed: its anchor's mapping is under n too.
-func nonStringKeyLines(n *yaml.Node, lines []int) []int {
+// uncopyableLines appends to keys the lines of the mapping keys under n that are not plain strings, a
+// merge key being none, and to dates those of the other scalars that are dates or times. An alias is
+// not followed: its anchor's node is under n too.
+func uncopyableLines(n *yaml.Node, keys, dates *[]int) {
 	for i, c := range n.Content {
-		if n.Kind == yaml.MappingNode && i%2 == 0 {
+		switch {
+		case n.Kind == yaml.MappingNode && i%2 == 0:
 			if k := deref(c); k != nil && k.Tag != "!!str" && k.Tag != "!!merge" {
-				lines = append(lines, c.Line)
+				*keys = append(*keys, c.Line)
 			}
+		case c.Kind == yaml.ScalarNode && c.Tag == "!!timestamp":
+			*dates = append(*dates, c.Line)
 		}
-		lines = nonStringKeyLines(c, lines)
+		uncopyableLines(c, keys, dates)
 	}
-	return lines
 }
 
 // copyWithoutReferences is a deep copy of n with every !bwref node, and every node in nulled,
