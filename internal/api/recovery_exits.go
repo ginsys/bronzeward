@@ -173,7 +173,8 @@ type recoveryAutomatic struct {
 }
 
 func getRecovery(a *API, w http.ResponseWriter, q *request) {
-	readIn(a, w, q, func(ctx context.Context, tx *sql.Tx) (string, any, error) {
+	// One snapshot: a release between two statements would show one scope's state with another's evidence.
+	readInOn(readSnapshot, a, w, q, func(ctx context.Context, tx *sql.Tx) (string, any, error) {
 		if q.r.URL.RawQuery != "" {
 			return "", nil, refuse(http.StatusBadRequest, "invalid-request", "the recovery read takes no query")
 		}

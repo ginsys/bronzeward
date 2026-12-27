@@ -32,12 +32,15 @@ func (a *API) viewRecovery(ctx context.Context, tx *sql.Tx, b *recoveryBody) err
 		return err
 	}
 	var none *recoveryAutomatic
+	// The deny list and the timings are this process's: they say nothing of another controller.
 	switch {
+	case a.d.exe == nil || a.d.owner.ID == "":
+		none = stands(autoUnknown, "the server you asked takes no recovery reads; see its configuration and log")
+	case a.d.owner.Epoch != b.Epoch:
+		none = stands(autoUnknown, "the server you asked does not run this recovery; ask the one that does, or see its log")
 	case !a.mayActFor(revoked, iss, sub):
 		none = stands(autoByHand, "the server records nothing more: the person who entered recovery mode was revoked "+
 			"or is listed in deniedSubjects; another admin does the rest by hand")
-	case a.d.exe == nil || a.d.owner.ID == "":
-		none = stands(autoUnknown, "the server you asked takes no recovery reads; see its configuration and log")
 	}
 	closed := 0
 	for i, s := range b.Scopes {
@@ -70,16 +73,17 @@ func (a *API) viewRecovery(ctx context.Context, tx *sql.Tx, b *recoveryBody) err
 
 // viewScope is the server's part in scope s, which is not released, under the entry's act.
 func (a *API) viewScope(ctx context.Context, tx *sql.Tx, epoch, act string, s recoveryScope) (*recoveryAutomatic, error) {
-	var byServing, attempted, held, other, drifted, unapplied bool
+	var byServing, attempted, held, other, drifted, unapplied, marked bool
 	var stopped sql.NullTime
 	var now time.Time
 	if err := tx.QueryRowContext(ctx, `SELECT coalesce(sa.act = $3, false), `+unaccountedAttempt+`, `+openOperation+`,
-			`+seenOtherIdentity+`, `+seenDrift+`, ms.applied_digest IS NULL, r.stopped_at, clock_timestamp()
+			`+seenOtherIdentity+`, `+seenDrift+`, ms.applied_digest IS NULL, `+restorationMarked+`, r.stopped_at,
+			clock_timestamp()
 		FROM machine m JOIN cluster c ON c.id = m.cluster JOIN machine_state ms ON ms.machine = m.id
 		JOIN recovery_epoch r ON r.epoch = $2
 		LEFT JOIN scope_accounting sa ON sa.machine = m.id AND sa.epoch = $2
 		WHERE m.id = $1`, s.Machine, epoch, act).Scan(&byServing, &attempted, &held, &other, &drifted, &unapplied,
-		&stopped, &now); err != nil {
+		&marked, &stopped, &now); err != nil {
 		return nil, err
 	}
 	const otherMachine = "it answered as another machine than the one recorded; check which machine is at its address"
@@ -103,10 +107,11 @@ func (a *API) viewScope(ctx context.Context, tx *sql.Tx, epoch, act string, s re
 		return stands(autoByHand, "an operation holds it; settle the operation, then mark and release it"), nil
 	case other:
 		return stands(autoByHand, otherMachine), nil
-	case unapplied:
+	// The pass checks these two once before it leaves them (autoRelease).
+	case unapplied && marked:
 		return stands(autoByHand, "no configuration is recorded as applied to it, so there is nothing to compare with; "+
 			"check it, then mark and release it"), nil
-	case drifted:
+	case drifted && marked:
 		return stands(autoByHand, "its configuration differed from the one recorded as applied; look at its drift record, "+
 			"then mark and release it"), nil
 	}
