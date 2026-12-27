@@ -14,6 +14,11 @@ import (
 	"github.com/ginsys/bronzeward/internal/ingest"
 )
 
+// conflicting is a document that Talos checks against the old configuration.
+type conflicting interface {
+	V1Alpha1ConflictValidate(*v1alpha1.Config) error
+}
+
 // refused are the documents that Talos refuses beside an old field, each with the fields its own check
 // reads. Talos's sentence does not always name the field, or names a path that is not there.
 var refused = map[string][]string{
@@ -95,7 +100,7 @@ func refusedPairs(sources []Source, real []ingest.Resolved, composed []byte) []s
 	red := newRedactor(sources)
 	var out []string
 	for _, d := range cfg.Documents() {
-		check, ok := d.(interface{ V1Alpha1ConflictValidate(*v1alpha1.Config) error })
+		check, ok := d.(conflicting)
 		if !ok || check.V1Alpha1ConflictValidate(cfg.RawV1Alpha1()) == nil {
 			continue
 		}
@@ -118,28 +123,30 @@ func refusedPairs(sources []Source, real []ingest.Resolved, composed []byte) []s
 					case k != ofKind:
 						return false
 					case ofKind == legacyKind:
-						return givesOld(root, field, name)
+						return givesOld(root, field, check)
 					}
-					return name == "" || scalarMember(root, "name") == name
+					// A text that only removes the document does not give it.
+					return scalarMember(root, "$patch") != "delete" && (name == "" || scalarMember(root, "name") == name)
 				})
 			}
 			if !holds(whole, legacyKind) {
 				continue
 			}
 			var old, doc []string
+			var oldAt, docAt []int // two texts can show one name
 			for i, l := range layers {
 				if holds(l, legacyKind) {
-					old = append(old, layerName(i, sources, red))
+					old, oldAt = append(old, layerName(i, sources, red)), append(oldAt, i)
 				}
 				if holds(l, kind) {
-					doc = append(doc, layerName(i, sources, red))
+					doc, docAt = append(doc, layerName(i, sources, red)), append(docAt, i)
 				}
 			}
 			if len(old) == 0 || len(doc) == 0 {
 				continue
 			}
 			said := fmt.Sprintf("the old field .%s is in %s, the %s in %s", field, strings.Join(old, ", "), kind, strings.Join(doc, ", "))
-			if len(old) == 1 && slices.Equal(old, doc) {
+			if len(oldAt) == 1 && slices.Equal(oldAt, docAt) {
 				said = fmt.Sprintf("the old field .%s and the %s: both are in %s", field, kind, old[0])
 			}
 			if !slices.Contains(out, said) {
@@ -150,35 +157,32 @@ func refusedPairs(sources []Source, real []ingest.Resolved, composed []byte) []s
 	return out
 }
 
-// givesOld is whether an old configuration has field as the check of the document named name reads it: an
-// empty field counts, for Talos refuses it too.
-func givesOld(root *yaml.Node, field, name string) bool {
-	v := root
-	for key := range strings.SplitSeq(field, ".") {
-		m := members(v)
-		if d := m["$patch"]; d != nil && d.Value == "delete" {
-			return false
-		}
-		if v = m[key]; v == nil {
-			return false
-		}
-		v = unalias(v)
-	}
-	if v.ShortTag() == "!!null" || scalarMember(v, "$patch") == "delete" {
+// givesOld is whether check refuses field of the old configuration root on its own. So which values count
+// is Talos's to say: an empty field does, time sync that is not disabled does not.
+func givesOld(root *yaml.Node, field string, check conflicting) bool {
+	var v any
+	if root.Decode(&v) != nil {
 		return false
 	}
-	switch field {
-	// Only the profile of the same name is refused.
-	case "machine.seccompProfiles":
-		return slices.ContainsFunc(v.Content, func(p *yaml.Node) bool { return scalarMember(p, "name") == name })
-	// Only the arguments of the webhook are.
-	case "cluster.apiServer.extraArgs":
-		for arg := range members(v) {
-			if strings.HasPrefix(arg, "authentication-token-webhook-") {
-				return true
-			}
+	keys := strings.Split(field, ".")
+	for _, key := range keys {
+		m, _ := v.(map[string]any)
+		next, ok := m[key]
+		if !ok || m["$patch"] == "delete" {
+			return false
 		}
+		v = next
+	}
+	if m, _ := v.(map[string]any); m["$patch"] == "delete" {
 		return false
 	}
-	return true
+	for _, key := range slices.Backward(keys[1:]) {
+		v = map[string]any{key: v}
+	}
+	text, err := yaml.Marshal(map[string]any{"version": "v1alpha1", keys[0]: v})
+	if err != nil {
+		return false
+	}
+	alone, err := configloader.NewFromBytes(text)
+	return err == nil && alone.RawV1Alpha1() != nil && check.V1Alpha1ConflictValidate(alone.RawV1Alpha1()) != nil
 }

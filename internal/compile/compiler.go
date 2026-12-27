@@ -312,7 +312,9 @@ func compile(in Input, sources []Source, decide bool) (Compiled, error) {
 		// The message of the restored trace pass is the template: only its text redacts the
 		// real message, and its own text never leaves (compilation.md §8.3).
 		err = explain("validation", err, cause, sources, rts, nil, func() (string, error) { return checked[0].validate(in.Mode) })
-		return Compiled{}, nameRefused(err, sources, real, m.bytes())
+		// Only stored texts are named: a second compile has the fill's patch after them.
+		stored := 1 + len(in.Fragments)
+		return Compiled{}, nameRefused(err, sources[:stored], real[:stored], m.bytes())
 	}
 	// And a key such a node would have merged otherwise from the same layers.
 	if err := mergeRefusal(in.Contract, sources, real, m.bytes()); err != nil {
