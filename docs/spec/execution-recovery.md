@@ -2050,8 +2050,8 @@ A, C and P's revocation do not exist.
   Before entry nothing would have refused it (§7.2).
 - **Step 2.** `admin` re-records P's identity revocation from the
   operator's records. P has been in the deployment's denied subjects since the
-  revocation, so P was refused before entry too; automation tokens are
-  reissued (§7.3 step 2).
+  revocation, so P was refused before entry too; automation tokens are as the
+  backup had them (§7.3 step 2).
 - **Steps 1 and 4.** After the settle floor from the stop, `admin`
   records the accounting decision for M1, M2 and M3, each with its recovery
   observation; for M3 it accounts S's attempt too, whose response the restore

@@ -5664,7 +5664,7 @@ with it. It:
 - prints the token once, and writes an act record naming the operator as
   given to the tool.
 
-A token issued before the current recovery epoch is refused (§12.3), and the
+A token of a lapsed epoch is refused `401` (§10.6, §12.3), and the
 token of an identity that `deniedSubjects` lists, by identifier or by name,
 is refused `403 identity-revoked` (§10.4). The name is read with the token, in
 the same query.
@@ -5741,7 +5741,7 @@ human can hold no role: an automation token names at least one, which the
 Its permissions are not read here: this read shows roles only. The read records no
 act, so no role is recorded for it. Only the role check is skipped: `401`,
 `403 identity-revoked`, a recovery start's refusal before its entry (§12.2)
-and the read's epoch recheck of a service token (§10.2) still apply.
+and the refusal of a lapsed token (§10.2) still apply.
 
 Drift **Ignore** is outside PoC scope (execution and recovery, supported
 values) and has no route.
@@ -6823,17 +6823,16 @@ read their actor's grants again too: identity revocation, recovery entry and
 exit, a recovery scope's mark, release and accounting, an attempt's accounting,
 an operation's takeover and resolution, and freeze and unfreeze (all `FOR
 SHARE`; identity revocation holds it `FOR UPDATE` where the actor revokes
-themself). Recovery entry reads them before it writes the new epoch, in which a
-restored grant gives nothing. Plan creation (`FOR SHARE`) and the lost role
-(`FOR NO KEY UPDATE`, §10.3.3) hold the principal and judge the roles the
-request read before the transaction. Such an act, and one of a route that takes
+themself). Plan creation (`FOR SHARE`) and the lost role (`FOR NO KEY UPDATE`,
+§10.3.3) hold the principal and judge the roles the request read before the
+transaction. Such an act, and one of a route that takes
 no such lock, can therefore commit after a grant was removed while the request
 ran, as after any change of role. Neither case is tested.
 
 **A revoked grant ends the subject's rules** (the lead's decision under the
 lead's mandate, 30 November 2026, 11:10 CET, not the owner's, and the owner may
 reverse it). Revoking a stored `warden` or `admin` grant ends, in the same
-transaction, each standing approval rule the subject wrote, of the current
+transaction, each standing approval rule the subject wrote, not of a lapsed
 epoch, unexpired and with no recorded end, on a cluster the grant covered
 (every cluster for `admin`). It does so **also where a mapping or another
 stored grant still gives the role**, so replacing a grant ends the rules too,
@@ -6926,15 +6925,16 @@ revoked or listed in `deniedSubjects`.
   authority is, and writing a grant is accepted installation-wide: it changes
   nothing on a machine, and scopes are accounted for by people who hold roles
   (§12.2).
-- **An earlier version's entry ended** every grant, token and rule of the epochs
-  before its own, and they stay ended: the migration records every epoch but the
-  current one as lapsed, and a row of a lapsed epoch reads `earlier-epoch` and
-  gives, authenticates and approves nothing. An entry of this version lapses
-  none.
-- **During a rolling upgrade** an earlier version's server refuses more than
-  this one, but its grant revocations and lost-role ends skip a rule written
-  before an entry, and an entry it makes leaves the older rights working on this
-  version.
+- **What an earlier version's entry ended before the update stays ended.** The
+  migration records every epoch but the one current when it runs as lapsed, and
+  a row of a lapsed epoch reads `earlier-epoch` and gives, authenticates and
+  approves nothing. An entry of this version lapses none.
+- **During a rolling upgrade** an earlier version's server acts by its own
+  rules (§11 rule 8 item 3). It refuses restored rights this version accepts.
+  But it approves by a rule written after the entry, in recovery mode too,
+  though it still commits no plan for a machine that is not released; its
+  grant revocations and lost-role ends skip a rule written before an entry; and
+  an entry it makes leaves the older rights working on this version.
 - Not chosen: ending every grant, token and rule at the entry, as earlier
   versions did, so that each was written again after every restore.
 
@@ -7391,9 +7391,9 @@ startup", and design §13.7 item 5 and §14.6 give entering it to
   recovery routes and observation included, is refused with
   `409 recovery-mode-active`. The process then records nothing in the restored
   epoch that entry is about to fence (the server's subcommands, §10.2 and
-  §10.6, write to the database themselves), and nothing is disclosed to a
-  credential that the restored database still accepts: an automation token revoked after the
-  backup is valid in the restored epoch until entry mints the new one (§12.3).
+  §10.6, write to the database themselves), and nothing is disclosed before
+  entry to a credential that the restored database still accepts, such as an
+  automation token revoked after the backup, which works again (§12.3).
   After entry, still under the flag and with the epoch its entry minted as its
   own (§5.1), it serves what execution and recovery's recovery start serves (observation, the recovery routes and the
   installation-wide acts of its §7.5). An ingestion among them runs: it has no
@@ -7720,7 +7720,8 @@ equals neither the restored epoch nor the lost one.
   `deniedSubjects` since step 5 (§10.4), so the human is refused before and
   after entry. The recovery procedure re-records the row; any approval they
   gave before entry authorizes nothing in any case.
-- Every automation token is refused until the tool reissues it.
+- Every automation token is as the backup had it (§10.6): one revoked after *T*
+  works again.
 - During recovery mode an `author` edits the change that step 1 published into
   a draft again and a `publisher` publishes it, which recovery mode allows
   unless it changes the assignment of a scope not yet released (§6.2). A
