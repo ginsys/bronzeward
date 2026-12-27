@@ -88,7 +88,9 @@ func (e *env) recoveryStatus(args []string) error {
 			if x := rec.Exit; x != nil {
 				fmt.Fprintf(w, "Exited\t%s by %s (act %s)\n", when(x.At), client.Printable(e.who(x.ExitedBy)), client.Printable(x.Act))
 			}
-			if rec.Entry != nil && rec.Exit != nil {
+			if rec.Entry != nil && rec.Exit != nil && slices.ContainsFunc(rec.Entry.Restored, func(b apitypes.RestoredBackup) bool {
+				return b.Family == "database"
+			}) {
 				defer fmt.Fprintln(w, "\nA machine you added after the backup is not here: add it again.")
 			}
 			if len(rows) == 0 {

@@ -270,7 +270,7 @@ export function EnterRecovery({ onRead, children }: { onRead?: () => void; child
   );
 }
 
-// What a restored database cannot know, said once recovery mode has ended.
+// What a restored database cannot know, said once recovery mode has ended after its restore.
 const ADDED_AFTER_BACKUP = "A machine you added after the backup is not here: add it again.";
 
 // Who entered recovery and who left it, and what the entry restored.
@@ -283,7 +283,7 @@ export const RecoveryFacts = ({ r }: { r: Recovery }) => (
       </p>
     )}
     {r.exit != null && <p data-testid="recovery-exit">Exited {when(r.exit.at)} by <Who id={r.exit.exitedBy} />.</p>}
-    {r.entry != null && r.exit != null && <p>{ADDED_AFTER_BACKUP}</p>}
+    {r.exit != null && r.entry?.restored.some((b) => b.family === "database") === true && <p>{ADDED_AFTER_BACKUP}</p>}
   </>
 );
 

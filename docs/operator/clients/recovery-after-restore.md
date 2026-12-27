@@ -187,9 +187,11 @@ is refused. The command names `recovery mark` as the next step, except for a sco
 
 ### 6. Exit recovery mode
 
-Once every scope is released, the server ends recovery mode by itself. A machine you added after the
-backup is not here: add it again. Run the command below only where the server does not end it,
-because the person who entered was revoked or listed in `auth.deniedSubjects`.
+Once every scope is released, the server ends recovery mode by itself. After a restore of the
+database, a machine you added after the backup is not here: add it again. The server does not end
+recovery mode where there is no machine at all, or where the person who entered was revoked or listed
+in `auth.deniedSubjects`. Only then run the command below; in the second case, sign in as another
+`admin` first.
 
 ```bash {.bw-run .bw-db}
 bronzewardctl recovery exit

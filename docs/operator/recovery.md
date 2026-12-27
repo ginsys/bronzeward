@@ -411,9 +411,11 @@ Each machine goes `pre-restore-unaccounted`, then `unresolved` or `blocked`, the
 
 ### 6. Exit recovery mode
 
-Once every scope is released, the server ends recovery mode by itself. A machine you added after the
-backup is not here: add it again. The command below is for where the server does not end it, because
-the person who entered was revoked or listed in `auth.deniedSubjects`.
+Once every scope is released, the server ends recovery mode by itself. After a restore of the
+database, a machine you added after the backup is not here: add it again. The server does not end
+recovery mode where there is no machine at all, or where the person who entered was revoked or listed
+in `auth.deniedSubjects`. The command below is for those two cases. In the second one, `$recovery`
+is refused: use the token of another `admin`.
 
 ```sh
 call POST /recovery/exits "$recovery" '{"facts": {}}' recovery-exit-first | jq .scopes
