@@ -51,7 +51,7 @@ func TestRecoveryJourney(t *testing.T) {
 		return r
 	}
 	before := f.actCount()
-	f.want(step("", "recovery", "status"), 0, m, "pre-restore-unaccounted", "recovery scope-account '"+m+"'")
+	f.want(step("", "recovery", "status"), 0, m, "pre-restore-unaccounted", "the server goes on by itself: ")
 	f.want(step("y\n", e.scopeAccount()...), 0, "Recorded. Scope "+m+" is now blocked until it is marked.", "Next: bronzewardctl --context 'human' recovery mark '"+m+"'.")
 	f.want(step("", "recovery", "mark", m, "--fact", "evidence=BWSYNTH restore drill read"), 0,
 		"Scope "+m+" marked ready, was blocked", "Next: bronzewardctl --context 'human' recovery release '"+m+"'.")
@@ -70,6 +70,8 @@ func TestRecoveryJourney(t *testing.T) {
 	}
 	// The prompt ends in a space, which the repository's whitespace check refuses in a kept file.
 	kept := regexp.MustCompile(`(?m)[ \t]+$`).ReplaceAllString(localTimes.ReplaceAllString(out.String(), "<local time>"), "")
+	// What the server waits for depends on how far its own reads got when the command ran.
+	kept = regexp.MustCompile(`(the server goes on by itself: ).*`).ReplaceAllString(kept, "${1}…")
 	keepJourney(t, "t11", kept, f.home)
 	f.scanFiles()
 }

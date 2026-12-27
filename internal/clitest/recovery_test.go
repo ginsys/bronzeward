@@ -191,7 +191,7 @@ func TestRecovery(t *testing.T) {
 
 	// recovery status and exit: the seeded machine's scope is not released.
 	f.want(ctl("", "recovery", "status"), 0, "Recovery mode", "on", "BWSYNTH drill",
-		s.machine, "pre-restore-unaccounted", "recovery scope-account '"+s.machine+"'")
+		s.machine, "pre-restore-unaccounted", "the server goes on by itself: ")
 	f.want(ctl("", "recovery", "exit"), 1, "409", "The first scope not released: machine '"+s.machine+"', 'pre-restore-unaccounted'.")
 	// REC-01's recovery acts, after the entry (#362): a mark and a release of the pre-restore-unaccounted
 	// scope are refused for that scope, with the accounting as the next step and no process restriction.
