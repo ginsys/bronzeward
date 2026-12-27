@@ -22,8 +22,6 @@ func TestCompileRefusesANullKey(t *testing.T) {
 	}{
 		{"in a fragment", "", "machine:\n  sysctls:\n    ~: qzx0val\n", "fragment[0]", "doc[0]", "line 3"},
 		{"in the base", "machine:\n  sysctls:\n    null: qzx0val\n", kept, "base", "doc[0]", "line 3"},
-		// The base is loaded without directives, so this is data there.
-		{"a directive in the base", "machine:\n  kubelet:\n    extraConfig:\n      ~:\n        child: {$patch: delete}\n", kept, "base", "doc[0]", "line 4"},
 		{"in a later document", "", kept + "---\napiVersion: v1alpha1\nkind: KubeNodeConfig\nlabels:\n  ~: qzx0val\n", "fragment[0]", "doc[1]", "line 7"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -68,10 +66,19 @@ func TestANullKeyIsAtItsStoredLine(t *testing.T) {
 	}
 }
 
-// A delete directive under a null key is no entry: the library removes the key of that text, as it always did.
-func TestADeleteDirectiveUnderANullKeyComposes(t *testing.T) {
+// A delete directive under a null key is refused too. The advice is to write the key in quotes: written so,
+// the patch is accepted and deletes the entry the unquoted one did.
+func TestADeleteDirectiveUnderANullKey(t *testing.T) {
 	const at = "machine:\n  sysctls:\n    "
-	c, err := Compile(layers(t, at+"\"~\": qzx0val\n    a.b: kept\n", at+"~: {$patch: delete}\n"))
+	const first = at + "\"~\": qzx0val\n    a.b: kept\n"
+	in := layers(t, first)
+	in.Fragments = append(in.Fragments, Source{Revision: "rev-old", Digest: "old", Name: "old", Text: sanitized(t, at+"~: {$patch: delete}\n", nil)})
+	_, err := Compile(in)
+	var r *Error
+	if !errors.As(err, &r) || r.Rule != RuleNonStringKey || r.Input != "fragment[1]" {
+		t.Fatalf("unquoted: %v, want a non-string-key refusal of fragment[1]", err)
+	}
+	c, err := Compile(layers(t, first, at+"\"~\": {$patch: delete}\n"))
 	if err != nil {
 		t.Fatal(err)
 	}

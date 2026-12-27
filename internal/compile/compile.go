@@ -165,11 +165,7 @@ func compose(base ingest.Resolved, fragments []ingest.Resolved) (Materialized, s
 	}
 	// The machinery has loaded every input: a null key it took is one it drops.
 	for i, r := range append([]ingest.Resolved{base}, fragments...) {
-		docs, message, err := r.NullKeys(i > 0) // the first is the base, the others are patches
-		if err != nil {
-			return Materialized{}, err.Error(), &Error{Rule: RuleRejected, Input: inputName(i)}
-		}
-		if len(docs) > 0 {
+		if docs, message := r.NullKeys(); len(docs) > 0 {
 			return Materialized{}, "", &Error{Rule: RuleNonStringKey, Input: inputName(i), Paths: docs, Message: message}
 		}
 	}

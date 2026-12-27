@@ -37,7 +37,8 @@ var ErrPatchLoad = errors.New("ingest: the machinery cannot load the resolved fr
 type Resolved struct {
 	s        *string
 	embedded bool
-	stored   []byte // the sanitized stream resolved: no values
+	nullDocs []string
+	nullSays string
 }
 
 // Embedded reports whether an identified embedded document was written back: its string is the
@@ -90,6 +91,11 @@ func resolveWith(s Sanitized, value func(name string, r Reference, p Path, site 
 	docs, err := parseStream(s.docs)
 	if err != nil {
 		return Resolved{}, errors.New("ingest: a sanitized stream does not parse")
+	}
+	// Read here, on the stored text: a value placed below can move the lines.
+	nullDocs, nullSays, err := nullKeys(docs)
+	if err != nil {
+		return Resolved{}, err
 	}
 	embedded, err := checkDeclarations(s.decl)
 	if err != nil {
@@ -151,7 +157,7 @@ func resolveWith(s Sanitized, value func(name string, r Reference, p Path, site 
 		return Resolved{}, err
 	}
 	text := string(out)
-	return Resolved{s: &text, embedded: wroteEmbedded, stored: s.docs}, nil
+	return Resolved{s: &text, embedded: wroteEmbedded, nullDocs: nullDocs, nullSays: nullSays}, nil
 }
 
 // placed is the node a declared name resolves to, or the rule that refuses it.

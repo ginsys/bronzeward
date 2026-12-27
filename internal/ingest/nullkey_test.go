@@ -5,8 +5,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/ginsys/bronzeward/internal/provider"
 )
 
 // The library takes a mapping with a null key and drops the entry: of a map with one value type, at the top
@@ -69,8 +67,8 @@ func TestSaveRefusesANullKey(t *testing.T) {
 		"a key of nothing":    "machine:\n  sysctls:\n    ?\n    : x\n",
 		"an anchored nothing": "machine:\n  sysctls:\n    ? &a\n    : x\n",
 		"the longest anchor":  "machine:\n  sysctls:\n    ? &" + strings.Repeat("a", 128) + "\n    : x\n",
-		"a delete directive":  "machine:\n  sysctls:\n    ~: {$patch: delete}\n",
-		"a nested directive":  "machine:\n  kubelet:\n    extraConfig:\n      ~:\n        child: {$patch: delete}\n", "a null value": "machine:\n  env:\n    A: ~\n",
+		"a quoted directive":  "machine:\n  sysctls:\n    \"~\": {$patch: delete}\n",
+		"a null value":        "machine:\n  env:\n    A: ~\n",
 		"inside a text value": "machine:\n  env:\n    A: |\n      ~: x\n",
 	} {
 		t.Run(name, func(t *testing.T) { wantSave(t, text, "", "") })
@@ -81,28 +79,13 @@ func TestSaveRefusesANullKey(t *testing.T) {
 		wantSave(t, "machine:\n  sysctls:\n    ? &"+strings.Repeat("a", 129)+"\n    : x\n", RuleNonStringKey, "doc[0]")
 	})
 
-	// Only what the library takes for a directive is one: what stands beside it, or under an aliased word, is
-	// data.
-	for name, text := range map[string]string{
-		"data beside a nested directive": "machine:\n  kubelet:\n    extraConfig:\n      ~:\n        a: {$patch: delete}\n        b: x\n",
-		"an aliased directive":           "machine:\n  kubelet:\n    extraConfig:\n      a: &op delete\n      ~: {$patch: *op}\n",
-	} {
-		t.Run(name, func(t *testing.T) { wantSave(t, text, RuleNonStringKey, "doc[0]") })
-	}
-
-	// A reference's name is not the word the library reads there.
-	t.Run("a reference named delete", func(t *testing.T) {
-		req := request(t, "machine:\n  kubelet:\n    extraConfig:\n      ~:\n        child: {$patch: !bwref delete}\n")
-		req.Declarations.References = map[string]Reference{"delete": {Kind: provider.KindString, Version: 1}}
-		var r *Refusal
-		if _, err := Extract(req); !errors.As(err, &r) || r.Rule != RuleNonStringKey {
-			t.Fatalf("%v, want non-string-key", err)
-		}
+	// A delete directive under a null key is refused too: the library reads the key's text as its path. In
+	// quotes it says the same to the library and is accepted (above).
+	t.Run("a delete directive", func(t *testing.T) {
+		wantSave(t, "machine:\n  sysctls:\n    ~: {$patch: delete}\n", RuleNonStringKey, "doc[0]")
 	})
-
-	// An import base is loaded without directives: what would be one in a fragment is data there, and lost.
 	t.Run("a directive in an import", func(t *testing.T) {
-		req := request(t, "version: v1alpha1\nmachine:\n  kubelet:\n    extraConfig:\n      ~:\n        child: {$patch: delete}\n")
+		req := request(t, "version: v1alpha1\nmachine:\n  sysctls:\n    ~: {$patch: delete}\n")
 		req.Import = true
 		var r *Refusal
 		if _, err := Extract(req); !errors.As(err, &r) || r.Rule != RuleNonStringKey {
