@@ -14,6 +14,7 @@ import { type Reads, ReadsProvider } from "./list.tsx";
 import { EnterRecovery, PreEntry, RecoveryConsole } from "./recovery.tsx";
 import { RecoveryOperation } from "./recovery-operation.tsx";
 import { type Role, ShellContext } from "./shell.tsx";
+import { when } from "./states.tsx";
 import {
   ABOUT_PAGE, ENTER_RECOVERY_NOTE, RECOVERY_NOTE, RECOVERY_OPERATION_NOTE, RECOVERY_OPERATION_ROLE_NOTE, RECOVERY_ROLE_NOTE,
 } from "./words.ts";
@@ -136,6 +137,31 @@ describe("the recovery console", () => {
     });
     await shown(h(RecoveryConsole));
     expect(text(panels()[0]!)).not.toContain("add it again");
+  });
+  // §7.7: each row says where the server's part stands, and the exit says who ended recovery mode.
+  test("each scope says whether the server goes on, leaves it to a person or cannot say", async () => {
+    served["/recovery"] = recovery({
+      exit: null,
+      automatic: { status: "waiting", reason: "BWSYNTH ends by itself" },
+      scopes: [
+        { machine: MCH, state: "ready", automatic: { status: "by-hand", reason: "BWSYNTH moved" } },
+        { machine: MCH2, state: "blocked", automatic: { status: "unknown", reason: "BWSYNTH see the log" } },
+        { machine: MCH3, state: "pre-restore-unaccounted", automatic: { status: "waiting", reason: "BWSYNTH still landing", until: AT } },
+        { machine: "mch_d", state: "released" },
+      ],
+    });
+    await shown(h(RecoveryConsole));
+    const step = (m: string) => text(box.querySelector(`[data-testid="scope-${m}"]`)!.querySelectorAll("td")[2]!);
+    expect(step(MCH)).toBe("By hand: BWSYNTH moved. Release the scope. A release is not an approval.");
+    expect(step(MCH2)).toBe("Not known: BWSYNTH see the log.");
+    expect(step(MCH3)).toBe(`The server goes on by itself: BWSYNTH still landing, not before ${when(AT)}.`);
+    expect(step("mch_d")).toBe("None.");
+    expect(text(alertOf("recovery-state"))).toContain("BWSYNTH ends by itself.");
+  });
+  test("an exit the server made says so, on the entering person's entry", async () => {
+    served["/recovery"] = recovery({ recoveryMode: false, exit: { at: AT, exitedBy: "p0", act: "act_a", automatic: true }, scopes: [] });
+    await shown(h(RecoveryConsole));
+    expect(text(box.querySelector('[data-testid="recovery-exit"]')!)).toMatch(/by the server, on the recovery entry of /);
   });
   // A long machine title, a next step or an answer sits in a cell of the table that is the panel's `.scroll` body, which scrolls by itself
   // (app.css .scroll), so the page does not widen.

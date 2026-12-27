@@ -277,9 +277,15 @@ export function details(e: Entry): ReactNode {
   const r = (e.entry ?? {}) as Record<string, unknown>;
   const waits = hostRefusalNode(e.kind, r);
   const names = e.kind === "name-change" ? [r["previous"], r["new"]].map(machineName).filter((n): n is string => n !== undefined) : [];
-  return [...names.map((n, i) => ({ k: `name${i}`, v: n })), ...SHOWN.filter((k) => typeof r[k] === "string" && r[k] !== "").map((k) => ({ k, v: r[k] as string }))].map(({ k, v }, i) => (
+  // §7.7: an entry the server made on a person's recovery entry says so, and names that person, whose role it records.
+  const server = e.kind === "scope-state" && r["automatic"] === true;
+  const on = server ? ["releasedBy", "markedBy", "decidedBy", "exitedBy"].map((k) => r[k]).find((v): v is string => typeof v === "string") : undefined;
+  const members = SHOWN.filter((k) => typeof r[k] === "string" && r[k] !== "" && !(server && k === "role"));
+  const shown = [...names.map((n, i) => ({ k: `name${i}`, v: n })), ...members.map((k) => ({ k, v: r[k] as string }))].map(({ k, v }, i) => (
     <Fragment key={k}>{i > 0 && " "}{k === "cause" && waits !== undefined ? waits : k === "reason" ? `"${safeWord(v)}"` : k === "principal" && principalId(v) ? <Who id={v} /> : k === "rule" ? <>approved by <RuleWord id={v} />,</> :k === "author" && principalId(v) ? <>written by <Who id={v} /></> :(k === "plan" || k === "operation" || ((k === "from" || k === "to") && v.startsWith("rel_"))) && /^[a-z]+_[a-z2-7]{26}$/.test(v) ? <Named id={v} /> : /^[a-z]+_[a-z2-7]{26}$/.test(v) ? <Id id={v} /> : safeWord(k === "cause" ? withKinds(v) : v)}</Fragment>
   ));
+  if (on === undefined) return shown;
+  return <>{shown} by the server on the recovery entry of {principalId(on) ? <Who id={on} /> : safeWord(on)}; nobody looked</>;
 }
 
 const byBasis = (items: Observation[]) => [...items].sort((x, y) => y.basis - x.basis);

@@ -193,6 +193,19 @@ func TestRenameSaysWhenTheNameReachesTheMachine(t *testing.T) {
 // TestTimelineTextNameChange: the stored entry is {previous, new, principal, role} (previous null on a first
 // naming). Only the kind name-change is told this way: endpoint-change stores the same two keys, and a kind
 // this client does not know prints its record as it did.
+// §7.7: a scope state entry the server made says that nobody looked; a person's does not.
+func TestTimelineTextSaysTheServerActed(t *testing.T) {
+	entry := map[string]any{"from": "ready", "to": "released", "releasedBy": "prn_BWSYNTH", "automatic": true}
+	got := (&env{}).timelineText("scope-state", entry)
+	if want := "by the server on the recovery entry of that person, nobody looked: {"; !strings.HasPrefix(got, want) {
+		t.Errorf("the server's entry = %q, want it to start %q", got, want)
+	}
+	delete(entry, "automatic")
+	if got := (&env{}).timelineText("scope-state", entry); strings.Contains(got, "nobody looked") {
+		t.Errorf("a person's entry says nobody looked: %q", got)
+	}
+}
+
 func TestTimelineTextNameChange(t *testing.T) {
 	e := &env{}
 	for _, c := range []struct {

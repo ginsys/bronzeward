@@ -241,6 +241,12 @@ func (e *env) timelineText(kind string, entry any) string {
 		return join(fields(d, "approval ", "approval", "plan ", "plan"), by, fields(d, "reason ", "reason"))
 	case "plan-cancellation":
 		return join(fields(d, "plan ", "plan"), by, fields(d, "reason ", "reason"))
+	case "scope-state":
+		if d["automatic"] == true {
+			// §7.7: the record names the person whose recovery entry the server acted on.
+			named, _ := json.Marshal(d)
+			return "by the server on the recovery entry of that person, nobody looked: " + eventText(kind, d, named)
+		}
 	}
 	if text, known := eventFields(kind, d); known {
 		return join(fields(d, "operation ", "operation"), text)

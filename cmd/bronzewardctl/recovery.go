@@ -57,7 +57,7 @@ func (e *env) recoveryStatus(args []string) error {
 			if e.output == "json" || e.output == "yaml" {
 				continue // those formats print the answer as it came and need no next step
 			}
-			rows = append(rows, client.Printable(s.Machine)+"\t"+client.Printable(string(s.State))+"\t"+nextStep(c, s))
+			rows = append(rows, client.Printable(s.Machine)+"\t"+client.Printable(string(s.State))+"\t"+serversStep(c, s))
 		}
 		// The names are read before the epoch check, so a restore that a names read sees is seen too.
 		if rec.Entry != nil {
@@ -86,7 +86,14 @@ func (e *env) recoveryStatus(args []string) error {
 				fmt.Fprintf(w, "Restored\t%s\n", restoredList(en.Restored))
 			}
 			if x := rec.Exit; x != nil {
-				fmt.Fprintf(w, "Exited\t%s by %s (act %s)\n", when(x.At), client.Printable(e.who(x.ExitedBy)), client.Printable(x.Act))
+				by := client.Printable(e.who(x.ExitedBy))
+				if x.Automatic != nil && *x.Automatic {
+					by = "the server, on the recovery entry of " + by
+				}
+				fmt.Fprintf(w, "Exited\t%s by %s (act %s)\n", when(x.At), by, client.Printable(x.Act))
+			}
+			if v := rec.Automatic; v != nil {
+				fmt.Fprintf(w, "Server\t%s\n", client.Printable(v.Reason))
 			}
 			if rec.Entry != nil && rec.Exit != nil && slices.ContainsFunc(rec.Entry.Restored, func(b apitypes.RestoredBackup) bool {
 				return b.Family == "database"
@@ -101,11 +108,32 @@ func (e *env) recoveryStatus(args []string) error {
 			for _, row := range rows {
 				fmt.Fprintln(w, row)
 			}
-			if released == len(rows) && rec.RecoveryMode {
+			if released == len(rows) && rec.RecoveryMode && (rec.Automatic == nil || rec.Automatic.Status != "waiting") {
 				fmt.Fprintf(w, "\nEvery scope is released: %s leaves recovery mode.\n", c.Context.Command("recovery exit"))
 			}
 		})
 	})
+}
+
+// serversStep is where the server's release of scope s stands (execution-recovery.md §7.7), and a
+// person's next step where the server leaves the scope to one. A server that says neither, or a
+// released scope, shows the person's step.
+func serversStep(c *client.Client, s apitypes.RecoveryScope) string {
+	v := s.Automatic
+	if v == nil {
+		return nextStep(c, s)
+	}
+	reason := client.Printable(v.Reason)
+	switch v.Status {
+	case "waiting":
+		if v.Until != nil {
+			reason += ", not before " + when(*v.Until)
+		}
+		return "the server goes on by itself: " + reason
+	case "by-hand":
+		return "by hand: " + reason + "; " + nextStep(c, s)
+	}
+	return "not known: " + reason
 }
 
 // nextStep is T31's next step for a scope in state s.State, with the reads it needs: the holding
