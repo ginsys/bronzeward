@@ -1,4 +1,4 @@
-HOST 20 logical CPUs, x86_64, load 3.11 4.79 8.24
+HOST 20 logical CPUs, x86_64, load 3.21 4.08 5.00
 CASE small | single value, two places | pass | broken by: order turned round
 CASE small | single value, three places | pass | broken by: order turned round
 CASE small | own against library at one place | pass | broken by: order turned round, library beats own
@@ -30,10 +30,14 @@ CASE small | named document, same field | pass | broken by: order turned round
 CASE small | delete over a value | pass | broken by: widest wins, delete ignored
 CASE small | delete of a setting the base holds | pass | broken by: delete ignored
 CASE small | value over a delete | pass | broken by: widest wins, nothing cut
+CASE small | delete of a block over a setting in it | pass | broken by: delete ignored
+CASE small | delete of a block and a setting in it at one place | pass | broken by: refusals off, delete ignored
+CASE small | setting inside a block that a wider place deletes | pass | broken by: refusals off, delete ignored
+CASE small | delete of a block only the base holds | pass | broken by: delete ignored
 CASE small | secret reference at two places | pass | broken by: order turned round
 CASE small | same list holding a reference, two places | pass | broken by: losing list left in, nothing cut
 CASE small | embedded document at two places | pass | broken by: order turned round
-SUM small: 31 of 34 cases, both contracts
+SUM small: 35 of 38 cases, both contracts
 CASE large | single value, two places | pass | broken by: widest wins
 CASE large | single value, three places | pass | broken by: widest wins
 CASE large | own against library at one place | pass | broken by: library beats own
@@ -65,10 +69,14 @@ CASE large | named document, same field | pass | broken by: widest wins
 CASE large | delete over a value | pass | broken by: widest wins, delete ignored
 CASE large | delete of a setting the base holds | pass | broken by: delete ignored
 CASE large | value over a delete | pass | broken by: widest wins, nothing cut
+CASE large | delete of a block over a setting in it | pass | broken by: delete ignored
+CASE large | delete of a block and a setting in it at one place | pass | broken by: refusals off, delete ignored
+CASE large | setting inside a block that a wider place deletes | pass | broken by: refusals off, delete ignored
+CASE large | delete of a block only the base holds | pass | broken by: delete ignored
 CASE large | secret reference at two places | pass | broken by: widest wins
 CASE large | same list holding a reference, two places | pass | broken by: losing list left in, nothing cut
 CASE large | embedded document at two places | pass | broken by: widest wins
-SUM large: 32 of 34 cases, both contracts
+SUM large: 36 of 38 cases, both contracts
 CASE write out | single value, two places | pass | broken by: widest wins, nothing cut
 CASE write out | single value, three places | pass | broken by: widest wins, nothing cut
 CASE write out | own against library at one place | pass | broken by: nothing cut, library beats own
@@ -100,10 +108,14 @@ CASE write out | named document, same field | pass | broken by: widest wins, not
 CASE write out | delete over a value | pass | broken by: widest wins, delete ignored
 CASE write out | delete of a setting the base holds | pass | broken by: widest wins, delete ignored
 CASE write out | value over a delete | pass | broken by: widest wins, nothing cut
+CASE write out | delete of a block over a setting in it | pass | broken by: delete ignored
+CASE write out | delete of a block and a setting in it at one place | pass | broken by: refusals off, delete ignored
+CASE write out | setting inside a block that a wider place deletes | pass | broken by: refusals off, delete ignored
+CASE write out | delete of a block only the base holds | pass | broken by: delete ignored
 CASE write out | secret reference at two places | pass | broken by: widest wins, nothing cut
 CASE write out | same list holding a reference, two places | pass | broken by: losing list left in
 CASE write out | embedded document at two places | pass | broken by: widest wins, nothing cut
-SUM write out: 34 of 34 cases, both contracts
+SUM write out: 38 of 38 cases, both contracts
 PROPOSED cp1 | 2 groups, 54 settings moved, among them cluster:TimeSyncConfig|/ntp/servers cluster:ContainerConfig/web|/security/machinedAccess role:LinkConfig/lan0|/mtu | today against the import: same bytes true
 PROPOSED cp1 | small | same bytes
 PROPOSED cp1 | large | same bytes
@@ -201,9 +213,9 @@ ATTACHED a keyed list from the cluster and from the role | write out | refused b
 WHOLE small: 8 of 19 shapes are not answered by trimming the own text: thinned import over an attached fragment that differs; thinned import over an attached fragment with another list; global and cluster differ; global and cluster each add time servers; import holds time servers, a fragment adds one; two profiles of one layer differ; profile and own selection of one layer differ; a keyed list from the cluster and from the role
 WHOLE large: 9 of 19 shapes are not answered by trimming the own text: thinned import over an attached fragment that differs; thinned import over an attached fragment with another list; a later fragment gives an address with fewer parts; global and cluster differ; global and cluster each add time servers; import holds time servers, a fragment adds one; two profiles of one layer differ; profile and own selection of one layer differ; a keyed list from the cluster and from the role
 WHOLE write out: 10 of 19 shapes are not answered by trimming the own text: thinned import over an attached fragment that differs; thinned import over an attached fragment with another list; a later fragment restates a container without the yes/no setting; a later fragment gives an address with fewer parts; global and cluster differ; global and cluster each add time servers; import holds time servers, a fragment adds one; two profiles of one layer differ; profile and own selection of one layer differ; a keyed list from the cluster and from the role
-TIME small | 100 machines x 10 texts | [1.179s 1.181s 1.185s 1.189s 1.191s 1.193s 1.196s 1.197s 1.198s 1.213s 1.214s 1.219s 1.229s 1.232s 1.252s 1.255s 1.284s 1.29s 1.29s 1.31s]
-TIME large | 100 machines x 10 texts | [1.171s 1.173s 1.176s 1.183s 1.185s 1.186s 1.187s 1.187s 1.19s 1.19s 1.2s 1.209s 1.211s 1.222s 1.224s 1.233s 1.233s 1.236s 1.24s 1.261s]
-TIME write out | 100 machines x 10 texts | [1.142s 1.142s 1.143s 1.149s 1.155s 1.157s 1.162s 1.163s 1.173s 1.183s 1.192s 1.193s 1.198s 1.213s 1.223s 1.229s 1.256s 1.264s 1.274s 1.276s]
+TIME small | 100 machines x 10 texts | [1.159s 1.168s 1.168s 1.169s 1.177s 1.178s 1.178s 1.179s 1.189s 1.189s 1.19s 1.194s 1.199s 1.206s 1.207s 1.23s 1.23s 1.249s 1.284s 1.31s]
+TIME large | 100 machines x 10 texts | [1.166s 1.173s 1.173s 1.179s 1.183s 1.184s 1.186s 1.186s 1.188s 1.189s 1.209s 1.211s 1.218s 1.221s 1.229s 1.23s 1.239s 1.341s 1.348s 1.369s]
+TIME write out | 100 machines x 10 texts | [1.114s 1.114s 1.114s 1.119s 1.122s 1.125s 1.13s 1.133s 1.136s 1.139s 1.146s 1.151s 1.156s 1.156s 1.156s 1.174s 1.209s 1.21s 1.222s 1.264s]
 TYPES BGPInstanceConfig | one value with its own rule: /routeSource /routerID | replaced whole: /advertise /importRoutes /neighbors | 0 or empty text ignored: /localASN /maxPaths /vrf
 TYPES BlackholeRouteConfig | 0 or empty text ignored: /metric
 TYPES BondConfig | list, appended: /addresses /arpIpTargets /links /nsIp6Targets /routes | replaced whole: /hardwareAddr | 0 or empty text ignored: /mtu
@@ -328,10 +340,10 @@ ODD whole document deleted over a wider text's settings | as expected
 ODD whole document of the base deleted | as expected
 ODD whole document deleted wider, set again narrower | refused: refused by the rules: document "TimeSyncConfig" is deleted and set
 ODD a document kind this library does not know | refused: compile: refused (rejected) at base
-BREAK winner dropped | fails 24 cases
+BREAK winner dropped | fails 25 cases
 BREAK loser written | fails 20 cases
 OVER THE BASE appended list at a place over the base's entry | KubeAdmissionControlConfig/PodSecurity|/configuration/exemptions/namespaces is ["kube-system","apps"], expected ["apps"]
-OVER THE BASE 33 of 34 cases
-ORDER 34 of 34 cases give the same bytes or the same refusal in reverse order
+OVER THE BASE 37 of 38 cases
+ORDER 38 of 38 cases give the same bytes or the same refusal in reverse order
 KEPT 3 cases with references: the reference and any embedded document come out as written
-ok  	github.com/ginsys/bronzeward/internal/api	90.000s
+ok  	github.com/ginsys/bronzeward/internal/api	89.194s
