@@ -126,6 +126,7 @@ describe("the recovery console", () => {
     const details = panels()[0]!;
     expect(details.querySelector('[data-testid="recovery-entry"]')).not.toBeNull();
     expect(details.querySelector('[data-testid="recovery-exit"]')).not.toBeNull();
+    expect(text(details)).toContain("A machine you added after the backup is not here: add it again.");
     expect(box.querySelectorAll("h3")).toHaveLength(4);
   });
   // A long machine title, a next step or an answer sits in a cell of the table that is the panel's `.scroll` body, which scrolls by itself

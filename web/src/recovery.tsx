@@ -121,7 +121,7 @@ export const ENTRY_EFFECTS = [
   "It marks every machine's scope pre-restore-unaccounted.",
   "It takes over every non-terminal apply-config operation as unresolved, and ends the running import and publish jobs.",
   "The server then releases each machine that passes every check, which takes several minutes; each other machine is yours to account, mark and release.",
-  "Recovery mode then lasts until recovery exit, once every scope is released.",
+  "Once every machine is released, recovery mode ends by itself.",
   "First: put everybody removed since the backup in auth.deniedSubjects and restart the recovery instance, because the restore forgot those revocations.",
 ];
 export const NORMAL_START = "This server was started normally, so it takes no recovery entry. Stop every instance, restore the backups, and start one for recovery.";
@@ -270,6 +270,9 @@ export function EnterRecovery({ onRead, children }: { onRead?: () => void; child
   );
 }
 
+// What a restored database cannot know, said once recovery mode has ended.
+const ADDED_AFTER_BACKUP = "A machine you added after the backup is not here: add it again.";
+
 // Who entered recovery and who left it, and what the entry restored.
 export const RecoveryFacts = ({ r }: { r: Recovery }) => (
   <>
@@ -280,6 +283,7 @@ export const RecoveryFacts = ({ r }: { r: Recovery }) => (
       </p>
     )}
     {r.exit != null && <p data-testid="recovery-exit">Exited {when(r.exit.at)} by <Who id={r.exit.exitedBy} />.</p>}
+    {r.entry != null && r.exit != null && <p>{ADDED_AFTER_BACKUP}</p>}
   </>
 );
 

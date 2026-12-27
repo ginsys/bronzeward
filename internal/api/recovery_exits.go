@@ -51,58 +51,24 @@ func leaveRecovery(ctx context.Context, a *API, tx *sql.Tx, q *request) (result,
 	if q.epoch != a.d.owner.Epoch { // an entry committed after this controller's: it leaves nothing in the new epoch
 		return result{}, errNotController
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT id, scope_state FROM machine ORDER BY id FOR NO KEY UPDATE`)
+	scopes, open, state, err := lockScopes(ctx, tx)
 	if err != nil {
-		return result{}, err
-	}
-	var scopes []string
-	var held *refusal
-	for rows.Next() {
-		var m, state string
-		if err := rows.Scan(&m, &state); err != nil {
-			_ = rows.Close()
-			return result{}, err
-		}
-		if state != "released" && held == nil {
-			held = refuse(http.StatusConflict, "conflict", "the scope is "+state+"; recovery mode is left only once every scope "+
-				"is released").with("machine", m).with("scope", state)
-		}
-		scopes = append(scopes, m)
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return result{}, err
 	}
 	if err := holdActor(ctx, tx, q); err != nil {
 		return result{}, err
 	}
-	if held != nil {
-		return result{}, held
+	if open != "" {
+		return result{}, refuse(http.StatusConflict, "conflict", "the scope is "+state+"; recovery mode is left only once every scope "+
+			"is released").with("machine", open).with("scope", state)
 	}
 	facts := map[string]any{}
 	for k, v := range q.input.(*exitRequest).Facts {
 		facts[k] = v
 	}
-	doc, err := json.Marshal(facts)
-	if err != nil {
-		return result{}, err
-	}
-	b := &exitBody{Epoch: q.epoch, ExitedBy: q.principal.ID, Role: string(q.role), Act: q.actID, Scopes: append([]string{}, scopes...)}
+	b := &exitBody{Epoch: q.epoch, ExitedBy: q.principal.ID, Role: string(q.role), Act: q.actID, Scopes: scopes}
 	write := func(ctx context.Context, tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `UPDATE installation_state SET recovery_mode = false`); err != nil {
-			return err
-		}
-		for _, m := range scopes {
-			if _, err := tx.ExecContext(ctx, `UPDATE machine SET scope_state = 'normal' WHERE id = $1`, m); err != nil {
-				return err
-			}
-			if _, _, err := a.appendEntry(ctx, tx, operationLock{machine: m, current: q.epoch}, "scope-state", map[string]any{
-				"from": "released", "to": "normal", "cause": "exit", "exitedBy": b.ExitedBy, "role": b.Role, "act": b.Act}); err != nil {
-				return err
-			}
-		}
-		if err := tx.QueryRowContext(ctx, `INSERT INTO recovery_exit (epoch, exited_by, role, act, facts, at)
-			VALUES ($1, $2, 'admin', $3, $4::jsonb, clock_timestamp()) RETURNING at`, q.epoch, b.ExitedBy, b.Act,
-			string(doc)).Scan(&b.At); err != nil {
+		if err := a.writeExit(ctx, tx, b, facts, false); err != nil {
 			return err
 		}
 		q.recovery = false // the answer's headers state the mode it leaves
@@ -110,6 +76,56 @@ func leaveRecovery(ctx context.Context, a *API, tx *sql.Tx, q *request) (result,
 	}
 	return result{status: http.StatusCreated, location: prefix + "/recovery", body: b, subjects: []string{q.epoch},
 		atActOrder: write}, nil
+}
+
+// lockScopes reads every machine FOR NO KEY UPDATE in id order (§5 rule 4): their identifiers, and the
+// first whose scope is not released with its state, both empty where every one is.
+func lockScopes(ctx context.Context, tx *sql.Tx) (scopes []string, open, state string, err error) {
+	scopes = []string{}
+	err = each(ctx, tx, `SELECT id, scope_state FROM machine ORDER BY id FOR NO KEY UPDATE`, func(r *sql.Rows) error {
+		var m, s string
+		if err := r.Scan(&m, &s); err != nil {
+			return err
+		}
+		if s != "released" && open == "" {
+			open, state = m, s
+		}
+		scopes = append(scopes, m)
+		return nil
+	})
+	return scopes, open, state, err
+}
+
+// writeExit ends recovery mode as the exit b records: each of b's scopes returns to normal with its
+// scope state entry. automatic marks the entries and the facts as the server's (§7.7), by a member no
+// request can set, since a request's facts hold text only. The caller holds the locks and the act order.
+func (a *API) writeExit(ctx context.Context, tx *sql.Tx, b *exitBody, facts map[string]any, automatic bool) error {
+	if automatic {
+		facts["automatic"] = true
+	}
+	doc, err := json.Marshal(facts)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE installation_state SET recovery_mode = false`); err != nil {
+		return err
+	}
+	for _, m := range b.Scopes {
+		if _, err := tx.ExecContext(ctx, `UPDATE machine SET scope_state = 'normal' WHERE id = $1`, m); err != nil {
+			return err
+		}
+		entry := map[string]any{"from": "released", "to": "normal", "cause": "exit", "exitedBy": b.ExitedBy, "role": b.Role,
+			"act": b.Act}
+		if automatic {
+			entry["automatic"] = true
+		}
+		if _, _, err := a.appendEntry(ctx, tx, operationLock{machine: m, current: b.Epoch}, "scope-state", entry); err != nil {
+			return err
+		}
+	}
+	return tx.QueryRowContext(ctx, `INSERT INTO recovery_exit (epoch, exited_by, role, act, facts, at)
+		VALUES ($1, $2, 'admin', $3, $4::jsonb, clock_timestamp()) RETURNING at`, b.Epoch, b.ExitedBy, b.Act,
+		string(doc)).Scan(&b.At)
 }
 
 // recoveryBody is GET /recovery (persistence-api.md §9.2; ruling X2): the current epoch, whether

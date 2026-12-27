@@ -68,7 +68,8 @@ bronzewardctl recovery enter --stopped-at <RFC3339 time> --reason "<why>" \
 
 The command first prints what entering does: a new epoch begins; every machine's scope becomes
 `pre-restore-unaccounted`; every apply operation in flight is taken over as `unresolved`; running
-import and publish jobs end; recovery mode lasts until `recovery exit`. Then it asks:
+import and publish jobs end; once every machine is released, recovery mode ends by itself. Then it
+asks:
 
 ```text
 Enter recovery in <context>? [y/N]
@@ -185,6 +186,10 @@ is refused. The command names `recovery mark` as the next step, except for a sco
 `pre-restore-unaccounted` (the accounting of step 2 comes first) or already `released` (none).
 
 ### 6. Exit recovery mode
+
+Once every scope is released, the server ends recovery mode by itself. A machine you added after the
+backup is not here: add it again. Run the command below only where the server does not end it,
+because the person who entered was revoked or listed in `auth.deniedSubjects`.
 
 ```bash {.bw-run .bw-db}
 bronzewardctl recovery exit

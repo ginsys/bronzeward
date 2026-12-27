@@ -56,7 +56,10 @@ func (a *API) recoveryReadPass(ctx context.Context) bool {
 		return true
 	}
 	for _, m := range ms {
-		o, err := a.observe(ctx, m, observeFor{purpose: "recovery", paced: true})
+		// Bounded, so that one machine's held row or slow read does not hold the others.
+		within, cancel := context.WithTimeout(ctx, scopeWithin*a.o.nodeTimeout)
+		o, err := a.observe(within, m, observeFor{purpose: "recovery", paced: true})
+		cancel()
 		switch {
 		case ctx.Err() != nil:
 			return false

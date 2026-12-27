@@ -361,6 +361,23 @@ func TestRecoveryStatus(t *testing.T) {
 	}
 }
 
+// TestRecoveryStatusAfterTheExit: once recovery mode ended after a restore, status says what the
+// restore cannot know.
+func TestRecoveryStatusAfterTheExit(t *testing.T) {
+	recoveryServer(t, map[string]string{
+		"GET /api/v1/recovery": `{"epoch":"ep_BWSYNTH-1","recoveryMode":false,"entry":{"enteredBy":"prn_BWSYNTH","enteredAt":"2026-11-01T08:40:00Z",` +
+			`"stoppedAt":"2026-11-01T08:31:00Z","reason":"BWSYNTH drill","restored":[]},` +
+			`"exit":{"at":"2026-11-01T09:00:00Z","exitedBy":"prn_BWSYNTH","act":"act_a"},"scopes":[{"machine":"mch_a","state":"normal"}]}`,
+	}, "")
+	var out, errb bytes.Buffer
+	if code := run([]string{"recovery", "status"}, &out, &errb); code != 0 {
+		t.Fatalf("exit %d\n%s", code, errb.String())
+	}
+	if want := "A machine you added after the backup is not here: add it again."; !strings.Contains(out.String(), want) {
+		t.Errorf("output lacks %q:\n%s", want, out.String())
+	}
+}
+
 // TestRecoveryStatusUnresolvedWithNoHolder: a restored operation that was cancelled or classified
 // no longer holds its scope, but the scope stays unresolved until it is marked again. An empty
 // lookup advises the mark; a failed lookup keeps the command that shows the operations.

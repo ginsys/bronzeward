@@ -4451,9 +4451,9 @@ the act together:
   one), and every machine's scope state. Each scope's recovery timeline is the
   scope state entries on its machine's timeline.
 - After an entry the server records, without a request, the accounting, mark and
-  release of each scope that passes every check (execution and recovery §7.7),
-  under the entry's person and act, each scope state entry with `automatic:
-  true`.
+  release of each scope that passes every check, and the exit once every scope
+  is released (execution and recovery §7.7), under the entry's person and act,
+  each scope state entry and the exit's facts with `automatic: true`.
 - `GET /server` takes no query and answers the process that answered, which
   another instance's configuration may not match: `version` (the main module's
   version from the build information, unless the build sets one; `(devel)`

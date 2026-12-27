@@ -12,16 +12,18 @@ import (
 
 // The server's release (execution-recovery.md §7.7): the recovery entry is also the act on which the
 // server accounts, marks and releases each scope that passes every check, after each pass of the
-// recovery reads. Each step is the step a person's act writes, decided from the records and recorded
-// under the entering person and the entry's act, marked automatic. A scope that fails a check is
-// left as it is for a later pass or a person. Nothing is sent to a machine and nothing is approved.
+// recovery reads, and leaves recovery mode once every scope is released. Each step is the step a
+// person's act writes, decided from the records and recorded under the entering person and the
+// entry's act, marked automatic. A scope that fails a check is left as it is for a later pass or a
+// person. Nothing is sent to a machine and nothing is approved.
 
 // entryAuthority is what the server's steps are recorded under: the person who entered recovery mode
 // and the act of that entry.
 type entryAuthority struct{ principal, act string }
 
-// scopeWithin is the longest one scope takes of a pass, in node timeouts, its reads, dependency
-// check and waits on the database together. One that takes longer is tried again in the next pass.
+// scopeWithin is the longest one scope takes of a pass, in node timeouts: its recovery read, and
+// apart from that its reads, dependency check and waits on the database together. One that takes
+// longer is tried again in the next pass.
 const scopeWithin = 10
 
 // What the epoch of $2 saw of machine m that leaves its scope to a person: an observation of another
@@ -79,7 +81,65 @@ func (a *API) autoRecover(ctx context.Context) error {
 			a.o.logf("recovery release of machine %s: %v", s.machine, err)
 		}
 	}
-	return nil
+	return a.autoExit(ctx)
+}
+
+// autoExit ends recovery mode once every scope is released, by the writes of a person's exit (§7.6). It
+// takes the installation state FOR UPDATE before it reads the scopes, as that exit does (T11), and so
+// only where a read without a lock found every scope released.
+func (a *API) autoExit(ctx context.Context) error {
+	var closed bool
+	if err := a.db.QueryRowContext(ctx, `SELECT NOT EXISTS (SELECT FROM machine)
+		OR EXISTS (SELECT FROM machine WHERE scope_state <> 'released')`).Scan(&closed); err != nil || closed {
+		return err
+	}
+	return a.inTx(ctx, func(tx *sql.Tx) error {
+		if on, err := a.inRecovery(ctx, tx, "UPDATE"); err != nil || !on {
+			return err
+		}
+		scopes, open, _, err := lockScopes(ctx, tx)
+		if err != nil || len(scopes) == 0 || open != "" {
+			return err
+		}
+		by, may, err := a.entryAuthority(ctx, tx)
+		if err != nil || !may {
+			return err
+		}
+		if err := auth.LockActOrder(ctx, tx); err != nil {
+			return err
+		}
+		return a.writeExit(ctx, tx, &exitBody{Epoch: a.d.owner.Epoch, ExitedBy: by.principal, Role: "admin", Act: by.act,
+			Scopes: scopes}, map[string]any{}, true)
+	})
+}
+
+// inRecovery takes the installation state FOR lock and answers whether recovery mode is in effect, or
+// errNotController where the epoch is not this process's.
+func (a *API) inRecovery(ctx context.Context, tx *sql.Tx, lock string) (bool, error) {
+	var current string
+	var recovery bool
+	if err := tx.QueryRowContext(ctx, `SELECT epoch, recovery_mode FROM installation_state FOR `+lock).Scan(&current,
+		&recovery); err != nil {
+		return false, err
+	}
+	if current != a.d.owner.Epoch {
+		return false, errNotController
+	}
+	return recovery, nil
+}
+
+// entryAuthority takes the entering person's principal FOR SHARE and answers whether the server may
+// still act for them: not once they are revoked or listed in deniedSubjects.
+func (a *API) entryAuthority(ctx context.Context, tx *sql.Tx) (entryAuthority, bool, error) {
+	var by entryAuthority
+	var iss, sub string
+	var revoked bool
+	if err := tx.QueryRowContext(ctx, `SELECT e.id, p.id, p.iss, p.sub, p.revoked FROM act e JOIN principal p ON p.id = e.principal
+		WHERE e.epoch = $1 AND e.action = 'recovery.enter' FOR SHARE OF p`, a.d.owner.Epoch).Scan(&by.act, &by.principal, &iss,
+		&sub, &revoked); err != nil {
+		return by, false, err
+	}
+	return by, !revoked && !a.denied.Human(iss, sub), nil
 }
 
 // autoTx runs one step of the server's release of machine m under the installation state FOR SHARE,
@@ -88,31 +148,15 @@ func (a *API) autoRecover(ctx context.Context) error {
 // then records nothing further.
 func (a *API) autoTx(ctx context.Context, m string, step func(*sql.Tx, entryAuthority) error) error {
 	return a.inTx(ctx, func(tx *sql.Tx) error {
-		var current string
-		var recovery bool
-		if err := tx.QueryRowContext(ctx, `SELECT epoch, recovery_mode FROM installation_state FOR SHARE`).Scan(&current,
-			&recovery); err != nil {
+		if on, err := a.inRecovery(ctx, tx, "SHARE"); err != nil || !on {
 			return err
-		}
-		if current != a.d.owner.Epoch {
-			return errNotController
-		}
-		if !recovery {
-			return nil
 		}
 		if _, err := tx.ExecContext(ctx, `SELECT 1 FROM machine WHERE id = $1 FOR NO KEY UPDATE`, m); err != nil {
 			return err
 		}
-		var by entryAuthority
-		var iss, sub string
-		var revoked bool
-		if err := tx.QueryRowContext(ctx, `SELECT e.id, p.id, p.iss, p.sub, p.revoked FROM act e JOIN principal p ON p.id = e.principal
-			WHERE e.epoch = $1 AND e.action = 'recovery.enter' FOR SHARE OF p`, current).Scan(&by.act, &by.principal, &iss, &sub,
-			&revoked); err != nil {
+		by, may, err := a.entryAuthority(ctx, tx)
+		if err != nil || !may {
 			return err
-		}
-		if revoked || a.denied.Human(iss, sub) {
-			return nil
 		}
 		return step(tx, by)
 	})
