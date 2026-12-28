@@ -1,10 +1,11 @@
 // The Configuration page of a cluster (persistence-api.md §3.1.2 "One place", ginsys/bronzeward#1730), to read only: for
 // all machines, the control planes or the workers each setting that a fragment gives there, what it beats and what narrower
-// places say otherwise. No machine's own text is read, and a secret is never shown.
+// places say otherwise. No machine's own text is read, and a secret is never shown. configuration-machine.tsx is the page
+// of one machine.
 
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import type { components } from "./api/v1";
-import { type Answer, type Outcome, placeRows, type Row, type Said, sheets, type Group, widerRows } from "./configuration-rows.ts";
+import { type Answer, type Group, type Named, type Outcome, placeRows, type Said, sheets, widerRows } from "./configuration-rows.ts";
 import { firstLine } from "./config-tree.ts";
 import { PageHead } from "./layout.tsx";
 import { type Load, Ref, settledRead, useItem, usePending, useReads } from "./list.tsx";
@@ -20,7 +21,7 @@ type S = components["schemas"];
 type Place = Answer["place"];
 
 // The first server revision whose configuration read takes a place.
-const PLACE_REVISION = 56;
+export const PLACE_REVISION = 56;
 const PLACES: readonly Place[] = ["all", "controlplane", "worker"];
 const TITLES: Record<Place, string> = { all: "All machines", controlplane: "Control planes", worker: "Workers" };
 const OWN_NOT_READ = "A machine's own settings are not read here, and can give another value.";
@@ -28,6 +29,7 @@ const NOTHING = "No fragment gives a setting here.";
 const NOTHING_FOR_ALL = "What a machine gets stands in its own settings, or comes from a narrower place.";
 
 export const configurationPath = (cluster: string, place: Place = "all") => `/clusters/${encodeURIComponent(cluster)}/configuration?place=${place}`;
+export const machineConfigurationPath = (cluster: string, machine: string) => `/clusters/${encodeURIComponent(cluster)}/configuration?machine=${encodeURIComponent(machine)}`;
 export const configurationId = (path: string): string | undefined => /^\/clusters\/([^/]+)\/configuration$/.exec(path)?.[1];
 
 export function ConfigurationPage({ cluster, query }: { cluster: string; query: string }) {
@@ -47,14 +49,14 @@ export function ConfigurationPage({ cluster, query }: { cluster: string; query: 
 
 // The answers of the paths, read and read again together, so a page never pairs one answer with an older one.
 // Undefined until all have answered for these paths.
-function useAnswers(paths: readonly string[]): readonly Load<Answer>[] | undefined {
+export function useAnswers<T>(paths: readonly string[]): readonly Load<T>[] | undefined {
   const reads = useReads();
   const key = paths.join(" ");
-  const [got, setGot] = useState<{ key: string; loads: readonly Load<Answer>[] }>();
+  const [got, setGot] = useState<{ key: string; loads: readonly Load<T>[] }>();
   const held = useRef<string>(undefined);
   useEffect(() => {
     let live = true;
-    void Promise.all(paths.map((p) => settledRead<Answer>(reads, p, () => live, () => held.current === key))).then((loads) => {
+    void Promise.all(paths.map((p) => settledRead<T>(reads, p, () => live, () => held.current === key))).then((loads) => {
       if (!live || !loads.every((l) => l !== undefined)) return;
       held.current = loads.every((l) => l.kind === "ok") ? key : undefined;
       setGot({ key, loads });
@@ -65,7 +67,7 @@ function useAnswers(paths: readonly string[]): readonly Load<Answer>[] | undefin
 }
 
 // The schema of the cluster's contract, for the groups and the help; `done` once it is known whether there is one.
-function useSchema(contract: string | undefined): { done: boolean; schema: FormSchema | undefined } {
+export function useSchema(contract: string | undefined): { done: boolean; schema: FormSchema | undefined } {
   const [got, setGot] = useState<{ contract: string; schema: FormSchema | undefined }>();
   useEffect(() => {
     if (contract === undefined) return;
@@ -80,7 +82,7 @@ function PlaceItem({ cluster, place }: { cluster: string; place: Place }) {
   const item = `/clusters/${encodeURIComponent(cluster)}`;
   const c = useItem<S["ClusterBody"]>(item);
   const paths = [`${item}/configuration?place=all`, ...(place === "all" ? [] : [`${item}/configuration?place=${place}`])];
-  const got = useAnswers(paths);
+  const got = useAnswers<Answer>(paths);
   const { done, schema } = useSchema(c.kind === "ok" ? c.data.contract : undefined);
   const failed = got?.find((l) => l.kind !== "ok");
   const pending = usePending(failed ?? c, failed === undefined ? "the cluster" : "the configuration");
@@ -88,11 +90,7 @@ function PlaceItem({ cluster, place }: { cluster: string; place: Place }) {
   if (pending !== undefined) return <>{head}{pending}</>;
   const [all, here = all] = (got ?? []).map((l) => (l as { data: Answer }).data);
   if (all === undefined || here === undefined || !done) return <>{head}<Loading what="the configuration" /></>;
-  const names = new Map([...all.machines, ...all.withoutRole].map((m) => [m.id, m]));
-  const view: View = {
-    list: (ids) => listed(ids.map((id) => machineName(names.get(id)?.name))),
-    role: (ids) => roleWords([...new Set(ids.map((id) => names.get(id)?.role ?? ""))]),
-  };
+  const view = viewOf(cluster, [...all.machines, ...all.withoutRole]);
   const near = sheets(placeRows(here), schema);
   const wider = place === "all" ? undefined : sheets(widerRows(all, here), schema);
   const role = place === "all" ? "" : roleWords([place]);
@@ -132,8 +130,8 @@ function PlaceItem({ cluster, place }: { cluster: string; place: Place }) {
   );
 }
 
-// The places and the machines. A machine has no page of its own yet, so its name is no link.
-function Places({ cluster, place, machines }: { cluster: string; place: Place; machines: Answer["machines"] }) {
+// The places and the machines, the page shown marked. A machine without a shown name is counted and gets no link.
+export function Places({ cluster, place, machine, machines }: { cluster: string; place?: Place; machine?: string; machines: Answer["machines"] }) {
   const [find, setFind] = useState("");
   const found = machines.filter((m) => (machineName(m.name) ?? UNNAMED_MACHINE).toLowerCase().includes(find.trim().toLowerCase()))
     .sort((a, b) => byName(a.name ?? "", b.name ?? ""));
@@ -148,13 +146,13 @@ function Places({ cluster, place, machines }: { cluster: string; place: Place; m
       <label>Find a machine<input type="search" value={find} onChange={(e) => setFind(e.target.value)} /></label>
       {([["Control planes", "controlplane"], ["Workers", "worker"], ["No role recorded", null]] as const).map(([title, role]) => {
         const of = found.filter((m) => m.role === role);
-        const unnamed = of.filter((m) => machineName(m.name) === undefined).length;
+        const unnamed = of.filter((m) => machineName(m.name) === undefined);
         return of.length === 0 ? null : (
           <div key={title}>
             <h4>{title}</h4>
             <ul className="machines">
-              {of.map((m) => machineName(m.name) !== undefined && <li key={m.id} className="machine">{m.name}</li>)}
-              {unnamed > 0 && <li className="machine">{listed(Array<undefined>(unnamed).fill(undefined))}</li>}
+              {of.map((m) => machineName(m.name) !== undefined && <li key={m.id} className="machine"><Ref to={machineConfigurationPath(cluster, m.id)} current={m.id === machine}>{m.name}</Ref></li>)}
+              {unnamed.length > 0 && <li className="machine">{listed(cluster, unnamed)}</li>}
             </ul>
           </div>
         );
@@ -164,21 +162,31 @@ function Places({ cluster, place, machines }: { cluster: string; place: Place; m
   );
 }
 
-type View = { list: (ids: readonly string[]) => ReactNode; role: (ids: readonly string[]) => string };
+export type View = { list: (ids: readonly string[]) => ReactNode; role: (ids: readonly string[]) => string };
 
 // A machine's name where it has one that the console shows, never its identifier (client contracts A9 item 1).
-const machineName = (name: string | null | undefined): string | undefined => (name != null && MACHINE_NAME.test(name) ? name : undefined);
-// The named machines, then how many have no name, each in one box: a line breaks between them, not at a name's dash.
-const listed = (names: readonly (string | undefined)[]): ReactNode => {
-  const named = names.filter((n) => n !== undefined).sort(byName);
-  const rest = names.length - named.length;
-  return [...named, ...(rest === 0 ? [] : [rest === 1 ? UNNAMED_MACHINE : `${rest} unnamed machines`])]
-    .map((n, i) => <Fragment key={n}>{i > 0 && ", "}<span className="whole">{n}</span></Fragment>);
+export const machineName = (name: string | null | undefined): string | undefined => (name != null && MACHINE_NAME.test(name) ? name : undefined);
+// The named machines, each a link to its page, then how many have no name, each in one box: a line breaks between them,
+// not at a name's dash.
+const listed = (cluster: string, machines: readonly { id: string; name?: string | null | undefined }[]): ReactNode => {
+  const named = machines.flatMap(({ id, name }) => (machineName(name) === undefined ? [] : [{ id, name: name! }])).sort((a, b) => byName(a.name, b.name));
+  const rest = machines.length - named.length;
+  return [
+    ...named.map((m) => ({ key: m.id, node: <Ref to={machineConfigurationPath(cluster, m.id)}>{m.name}</Ref> as ReactNode })),
+    ...(rest === 0 ? [] : [{ key: "", node: rest === 1 ? UNNAMED_MACHINE : `${rest} unnamed machines` }]),
+  ].map(({ key, node }, i) => <Fragment key={key}>{i > 0 && ", "}<span className="whole">{node}</span></Fragment>);
 };
+export function viewOf(cluster: string, machines: readonly Answer["machines"][number][]): View {
+  const known = new Map(machines.map((m) => [m.id, m]));
+  return {
+    list: (ids) => listed(cluster, ids.map((id) => ({ id, name: known.get(id)?.name }))),
+    role: (ids) => roleWords([...new Set(ids.map((id) => known.get(id)?.role ?? ""))]),
+  };
+}
 // A name an author typed, as the other pages show it (client contracts A8 rule 3).
-const shown = (name: string | undefined): string => safeWord(name ?? "");
+export const shown = (name: string | undefined): string => safeWord(name ?? "");
 
-const roleWords = (roles: readonly string[]) =>
+export const roleWords = (roles: readonly string[]) =>
   roles.map((r) => (r === "controlplane" ? "control planes" : r === "worker" ? "workers" : "the machine's role")).join(" and ");
 
 const fragmentLink = (name: string | undefined, revision: string) => <Ref to={`/fragment-revisions/${encodeURIComponent(revision)}`}>{shown(name)}</Ref>;
@@ -201,23 +209,24 @@ function Unread({ answer, what, view }: { answer: Answer; what: string; view: Vi
   );
 }
 
-const CAUSES: Record<S["ConfigurationPlaceFault"]["cause"], (f: S["ConfigurationPlaceFault"]) => string> = {
+type Fault = S["ConfigurationFault"] | S["ConfigurationPlaceFault"];
+const CAUSES: Record<Fault["cause"], (f: Fault) => string> = {
   "no-revision": () => "is selected and has no revision",
   "other-layer": (f) => `no longer stands in the layer that it is selected in, ${shown(f.layer)}`,
   "pin-moved": (f) => `is not at the revision that profile ${shown(f.profile)} pins`,
   "two-revisions": () => "is there in two revisions",
 };
 
-function Refused({ answer, view }: { answer: Answer; view: View }) {
+export function Refused({ answer, view }: { answer: { refused: readonly Fault[] }; view: View }) {
   return answer.refused.map((f, i) => (
     <Status key={i}>
       Not complete, and a publication would refuse it: {f.fragment === undefined ? `profile ${shown(f.profile)}` : `fragment ${shown(f.fragment)}`}{" "}
-      {CAUSES[f.cause]?.(f) ?? `is refused: ${safeWord(f.cause)}`} ({view.list(f.machines)}).
+      {CAUSES[f.cause]?.(f) ?? `is refused: ${safeWord(f.cause)}`}{"machines" in f && <> ({view.list(f.machines)})</>}.
     </Status>
   ));
 }
 
-function Sheets({ groups, view, role }: { groups: readonly Group[]; view: View; role: string }) {
+export function Sheets({ groups, view, role }: { groups: readonly Group[]; view: View; role: string }) {
   return groups.map((g) => (
     <div className="sheet-group" key={g.group}>
       <h4>{g.group}</h4>
@@ -234,7 +243,7 @@ function Sheets({ groups, view, role }: { groups: readonly Group[]; view: View; 
 }
 
 // `role` is the role whose place is shown; what stands at a role on the page of all machines is named by its machines' roles.
-function SettingRow({ row, name, help, view, role }: { row: Row; name: string; help: string | undefined; view: View; role: string }) {
+function SettingRow({ row, name, help, view, role }: { row: Named; name: string; help: string | undefined; view: View; role: string }) {
   return (
     <li className="setting">
       {/* A long name breaks after a dot before it breaks inside a word. */}
@@ -246,9 +255,17 @@ function SettingRow({ row, name, help, view, role }: { row: Row; name: string; h
           </div>
         ))}
         <span className="value"><Value of={row.outcome} /></span>
-        {row.from !== undefined && <div className="from"><Source said={row.from} role={role} /></div>}
+        {row.from !== undefined && (
+          <div className="from">
+            <Source said={row.from} role={role} />
+            {row.same?.map((s, i) => <Fragment key={i}>; the same in <Source said={s} role={role} /></Fragment>)}
+          </div>
+        )}
+        {row.note !== undefined && <div className="note">{row.note}</div>}
         {row.sides.length > 0 && (
-          <ul className="sides">{row.sides.map((s, i) => <li key={i}><Source said={s} role={role} />: <Value of={s.outcome} /></li>)}</ul>
+          <ul className="sides">
+            {row.sides.map((s, i) => <li key={i}><Source said={s} role={role} />{s.outcome.kind !== "withheld" && <>: <Value of={s.outcome} /></>}</li>)}
+          </ul>
         )}
         {/* Not "only": another line of the same setting can give its machines the same value. */}
         {row.some && <div className="some">For <Names ids={row.machines} view={view} />.</div>}
@@ -264,7 +281,8 @@ function SettingRow({ row, name, help, view, role }: { row: Row; name: string; h
   );
 }
 
-function Source({ said, role }: { said: Said; role: string }) {
+export function Source({ said, role }: { said: Said; role: string }) {
+  if (said.own) return <>its own settings{said.at !== undefined && ` at ${shown(said.at)}`}</>;
   return (
     <>
       {said.place === "all" ? "all machines" : said.place === "machine" ? "one machine" : role}, fragment {fragmentLink(said.fragment, said.revision)}
@@ -284,7 +302,7 @@ const preview = (text: string): string => {
   return `${line.slice(0, VALUE_WIDTH).trimEnd()} ...`;
 };
 
-const NO_VALUE = { secret: "secret, kept in OpenBao", "left-out": "left out here", undecided: "not decided here", "not-told": "not told" } as const;
+const NO_VALUE = { secret: "secret, kept in OpenBao", "left-out": "left out here", undecided: "not decided here", withheld: "not shown to you", "not-told": "not told" } as const;
 
 function Value({ of }: { of: Outcome }) {
   if (of.kind !== "value") return NO_VALUE[of.kind];

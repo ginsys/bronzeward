@@ -92,6 +92,8 @@ afterEach(async () => {
 });
 
 const MOVED = ["Plans for this machine", "Operations on this machine", "Imports of this machine", "Import this machine"];
+// The machine's configuration stands before them (ginsys/bronzeward#1730).
+const ACTIONS = ["Configuration", ...MOVED];
 
 describe("the machine page", () => {
   const serve = (over: Record<string, unknown> = {}) => {
@@ -117,12 +119,13 @@ describe("the machine page", () => {
     expect(create).toHaveLength(1);
     expect(box.querySelector("details.about")!.contains(create[0]!)).toBe(true);
   });
-  test("the four links that were a paragraph are the page's header actions, outlined, each once, and the page has no filled button", async () => {
+  test("the configuration link and the four that were a paragraph are the page's header actions, outlined, each once, and the page has no filled button", async () => {
     serve();
     await shown(h(MachineItem, { id: MCH }));
     const actions = box.querySelector(".page-head > .actions")!;
-    expect([...actions.querySelectorAll("a")].map(text)).toEqual(MOVED);
-    for (const label of MOVED) {
+    expect([...actions.querySelectorAll("a")].map(text)).toEqual(ACTIONS);
+    expect(links("Configuration")[0]!.getAttribute("href")).toBe(`/clusters/${machine({}).cluster}/configuration?machine=${MCH}`);
+    for (const label of ACTIONS) {
       expect(links(label), label).toHaveLength(1);
       expect(links(label)[0]!.className).toBe("button outline");
     }
@@ -200,7 +203,7 @@ describe("the machine page", () => {
   test("a viewer's links stay links, and the forms' buttons stay off with their reasons", async () => {
     serve();
     await shown(h(MachineItem, { id: MCH }), ["viewer"]);
-    expect([...box.querySelectorAll(".page-head > .actions a")].map(text)).toEqual(MOVED);
+    expect([...box.querySelectorAll(".page-head > .actions a")].map(text)).toEqual(ACTIONS);
     expect(panel("Machine name").querySelector("button[type=submit]")!.hasAttribute("disabled")).toBe(true);
     expect(text(panel("Machine name"))).toContain("Needs warden");
   });

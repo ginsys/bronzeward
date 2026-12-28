@@ -9,11 +9,12 @@ type S = components["schemas"];
 export type Answer = S["ConfigurationPlaceBody"];
 export type Setting = S["ConfigurationPlaceSetting"];
 export type Side = S["ConfigurationSide"];
+export type MachineAnswer = S["ConfigurationBody"];
 
-export type Outcome = { readonly kind: "value"; readonly text: string } | { readonly kind: "secret" | "left-out" | "undecided" | "not-told" };
-// What one fragment says of a setting. `at` names the setting it speaks of where that is not the row's own, such as a
-// removed block above it.
-export type Said = { readonly place: Side["place"]; readonly fragment?: string | undefined; readonly profile?: string | undefined; readonly revision: string; readonly at?: string | undefined; readonly outcome: Outcome };
+export type Outcome = { readonly kind: "value"; readonly text: string } | { readonly kind: "secret" | "left-out" | "undecided" | "withheld" | "not-told" };
+// What one text says of a setting: a fragment, or the machine's own (`own`). `at` names the setting it speaks of where that
+// is not the row's own, such as a removed block above it.
+export type Said = { readonly place: Side["place"]; readonly own?: boolean; readonly fragment?: string | undefined; readonly profile?: string | undefined; readonly revision: string; readonly at?: string | undefined; readonly outcome: Outcome };
 export type Row = {
   readonly document: string;
   readonly pointer: string;
@@ -27,6 +28,9 @@ export type Row = {
   readonly machines: readonly string[];
   // Whether the line is about fewer machines than stand at the place.
   readonly some: boolean;
+  // On one machine's page: the texts that say the same as `from`, and why no place decided the line.
+  readonly same?: readonly Said[];
+  readonly note?: string | undefined;
 };
 
 export const settingWords = (document: string, pointer: string) => `${document || "v1alpha1"} ${pointer}`;
@@ -34,10 +38,41 @@ export const settingWords = (document: string, pointer: string) => `${document |
 const outcomeOf = (x: { value?: string; secret?: boolean; deleted?: boolean }): Outcome =>
   x.secret ? { kind: "secret" } : x.deleted ? { kind: "left-out" } : x.value === undefined ? { kind: "not-told" } : { kind: "value", text: x.value };
 
-const said = (x: Side | S["ConfigurationOverride"], of: Setting): Said => ({
-  place: x.place, fragment: x.fragment, profile: x.profile, revision: x.revision, outcome: outcomeOf(x),
+const said = (x: Side | S["ConfigurationOverride"], of: { document: string; pointer: string }): Said => ({
+  place: x.place, own: x.own, fragment: x.fragment, profile: x.profile, revision: x.revision,
+  outcome: "withheld" in x && x.withheld ? { kind: "withheld" } : outcomeOf(x),
   at: x.document === of.document && x.pointer === of.pointer ? undefined : settingWords(x.document, x.pointer),
 });
+
+// Why no place decided a line, in the command's words (`config show`).
+export const UNDECIDED_BY_PLACE = {
+  order: "Decided by the order in which the texts are put together today, not by their place",
+  together: "Put together by Talos, so no single text is named as the one that gives it",
+} as const;
+
+// A line of one machine's page: `by` is the answer's decidedBy, `open` marks a line that no place decides.
+export type MachineRow = Row & { readonly by: S["ConfigurationSetting"]["decidedBy"]; readonly open: boolean };
+
+// The settings of one machine by where their lines stand: with the text that gives a line, and where the answer names no
+// giver, at the narrowest place of the texts that speak of it.
+export function machineRows(a: MachineAnswer): Record<"machine" | "role" | "all", MachineRow[]> {
+  const out: Record<"machine" | "role" | "all", MachineRow[]> = { machine: [], role: [], all: [] };
+  for (const s of a.settings) {
+    const from = s.from === undefined ? undefined : said(s.from, s);
+    const sides = (s.sides ?? []).map((x) => said(x, s));
+    const places = from === undefined ? sides.map((x) => x.place) : [from.place];
+    const place = places.length === 0 || places.includes("machine") ? "machine" : places.includes("role") ? "role" : "all";
+    const by = s.decidedBy;
+    out[place].push({
+      document: s.document, pointer: s.pointer, by, open: by !== "place" && by !== "withheld", machines: [], some: false, otherwise: [],
+      outcome: by === "undecided" || by === "withheld" ? { kind: by } : outcomeOf(s),
+      from, sides, beats: (s.beats ?? []).map((x) => said(x, s)), same: (s.same ?? []).map((x) => said(x, s)),
+      // Where the answer names no winner, the list under the line says who speaks of it, and nothing about who wins.
+      note: by === "order" || by === "together" ? `${UNDECIDED_BY_PLACE[by]}.` : by === "place" ? undefined : "Texts that speak of it:",
+    });
+  }
+  return out;
+}
 
 const rowOf = (s: Setting, machines: readonly string[], standing: number): Row => ({
   document: s.document, pointer: s.pointer, machines, some: machines.length < standing,
@@ -71,7 +106,8 @@ export function widerRows(all: Answer, role: Answer): Row[] {
   });
 }
 
-export type Sheet = { readonly title: string; readonly rows: readonly (Row & { readonly name: string; readonly help: string | undefined })[] };
+export type Named = Row & { readonly name: string; readonly help: string | undefined };
+export type Sheet = { readonly title: string; readonly rows: readonly Named[] };
 export type Group = { readonly group: string; readonly sheets: readonly Sheet[] };
 
 const unescaped = (s: string) => s.replaceAll("~1", "/").replaceAll("~0", "~");
