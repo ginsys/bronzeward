@@ -180,7 +180,8 @@ type standingMachine struct {
 }
 
 // standing reads a machine of the cluster, sql.ErrNoRows for one that is not there. It stops at no fault, so
-// it answers a state that a publication refuses too. A machine without an import base has no texts.
+// it answers a state that a publication refuses too. A machine without an import base has no texts
+// and no faults, as a publication leaves it out.
 func standing(ctx context.Context, tx *sql.Tx, cluster, machine string) (standingMachine, error) {
 	r := &snapshotReader{ctx: ctx, tx: tx, j: publishJob{cluster: cluster}}
 	if err := r.readStates(); err != nil {
@@ -196,14 +197,14 @@ func standing(ctx context.Context, tx *sql.Tx, cluster, machine string) (standin
 	}
 	s := standingMachine{snapshotMachine: machines[i], profiles: map[string]string{}}
 	s.assignment = r.states["assignment"][machine].revision
+	if s.importBase == "" {
+		return s, nil
+	}
 	sel, _, err := r.loadSelections([]snapshotMachine{s.snapshotMachine})
 	if err != nil {
 		return s, err
 	}
 	s.faults = r.faults(sel, s.snapshotMachine)
-	if s.importBase == "" {
-		return s, nil
-	}
 	sel.walk(r, s.assignment, func(frv, profile, _ string) {
 		if _, ok := s.profiles[frv]; !ok && profile != "" {
 			s.profiles[frv] = profile
@@ -220,6 +221,9 @@ func standing(ctx context.Context, tx *sql.Tx, cluster, machine string) (standin
 // storedTexts is the texts that a machine composes, each at its place.
 func storedTexts(m standingMachine) (places.Machine, []placedText, error) {
 	machine := places.Machine{Name: m.machine, Role: m.role}
+	if m.importBase == "" {
+		return machine, nil, nil
+	}
 	var out []placedText
 	for i, revision := range slices.Concat([]string{m.importBase}, m.fragments) {
 		s := m.sources[revision]

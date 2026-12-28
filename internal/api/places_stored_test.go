@@ -166,6 +166,27 @@ func TestCAKeyVersion(t *testing.T) {
 	}
 }
 
+// TestNoImportBase: a publication leaves out a machine without an import base in use, so the read finds no
+// text and no fault there, also where the published assignment selects a fragment that is gone.
+func TestNoImportBase(t *testing.T) {
+	b := newBuildEnv(t)
+	b.published()
+	mustExec(t, b.db, `UPDATE assignment SET head_revision_id = $2, head_revision = head_revision + 1 WHERE machine = $1`,
+		b.machine, b.publishEnv.assignmentRevision([]string{"standard"}, "site/gone"))
+	tx, err := b.db.BeginTx(t.Context(), &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	m, err := standing(t.Context(), tx, b.cluster, b.machine)
+	if err != nil || m.importBase != "" || m.assignment == "" || len(m.faults) > 0 {
+		t.Fatalf("import base %q, assignment %q, faults %+v, %v", m.importBase, m.assignment, m.faults, err)
+	}
+	if _, texts, err := storedTexts(m); err != nil || len(texts) > 0 {
+		t.Errorf("%d texts, %v", len(texts), err)
+	}
+}
+
 // TestSelectionFaults: the read names every fault of one machine's selections, and has one exactly where a
 // publication refuses them.
 func TestSelectionFaults(t *testing.T) {
