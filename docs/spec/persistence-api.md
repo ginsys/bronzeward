@@ -2829,10 +2829,10 @@ all.
 | --- | --- |
 | `machine` | identifier, name and role |
 | `changes` | the identifier and revision of each row of a place that the machine is in; for a machine with no recorded role also each row at `controlplane` or `worker`, with `reaches: false`. Where the list differs, the answer is outdated |
-| `release` | the `Applied` release, or `null`, and `sameTexts`: whether it was made from the same revisions of the import base and the fragments as this comparison reads. Identifiers are compared, never a text |
+| `release` | the `Applied` release, or `null`, and `sameTexts`, below |
 | `compared`, `reason` | `false` with `no-release`, `no-import-base` or a reason of compilation §6.4. Nothing is then compared, and the page never says "no change" |
 | `settings` | each setting with what the machine `runs` and what it `would` get, each with `from`, `beats` and `same`, and the rows that touch it |
-| `published` | where `sameTexts` is `false`: the settings in which the stored cluster differs from the `Applied` release, "published, not on this machine yet" |
+| `published` | every setting in which the stored cluster, without the rows, differs from what the machine `runs`, whatever `sameTexts` says: "published, not on this machine yet" |
 | `blocked` | "Cannot be saved": what Talos refuses in the result and not in the stored cluster, and what the place rules refuse |
 | `warnings` | the table below |
 | `configuration` | what the machine would get, as YAML, secrets as their names |
@@ -2840,7 +2840,15 @@ all.
 - `runs` is the `Applied` release read as places from the import base, the
   assignment and the fragment and profile revisions that it records. That these
   records rebuild its texts is **read, not run**, until the change that builds
-  this shows it.
+  this shows it. Where an adoption set `Applied`
+  ([execution and recovery §6.3](execution-recovery.md#63-adopt)), the machine
+  holds the release's import base and not its fragments: `runs` is that import
+  base alone, with the name that the release filled.
+- `sameTexts` says whether what the machine runs was made from the texts that
+  this comparison reads for the stored cluster: the same import base revision and
+  the same fragment revisions in the same order. Where an adoption set `Applied`:
+  the same import base revision, and no fragment among the texts read. Only
+  identifiers are compared, never a text.
 - Every comparison says: "Changes made on the machine outside Bronzeward are not
   in this."
 - A publication or an apply can move the stored cluster while the list stays the
@@ -2908,7 +2916,10 @@ Each with a control that can fail.
 9. A newer version attached; the profile refusal; a three-layer profile detached
    at the workers, with the control planes keeping all of it; another cluster's
    fragment; the Undo case above.
-10. The comparison: `sameTexts` `false`; no `Applied` release; a machine that
+10. The comparison: a cluster just imported, with a fragment published and not
+    yet applied, whose setting stands under `published`, never under `runs`;
+    `sameTexts` `false`, also where only the order of the fragments differs; no
+    `Applied` release; a machine that
     cannot be read; each reader of "Who gets what", with a hidden base and a
     file import.
 11. Each rule for typed values and each warning, with an accepted value beside
