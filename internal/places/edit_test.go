@@ -215,11 +215,21 @@ func TestEditTypedAliases(t *testing.T) {
 		alias := level[len(level)-2:]
 		bomb += level + strings.Repeat(", "+alias, 8) + "]\n"
 	}
-	for name, value := range map[string]string{"a list of itself": "&a [*a]", "a block of itself": "&a {b: *a}", "nested aliases": bomb} {
+	// A decode skips what a merge overrides, so no merge key is taken.
+	hidden := "k: x\n<<:\n  k:\n    " + strings.ReplaceAll(strings.TrimSuffix(bomb, "\n"), "\n", "\n    ")
+	for name, value := range map[string]string{
+		"a cycle behind a merge":        "&a {k: x, <<: {k: *a}}",
+		"nested aliases behind a merge": hidden,
+		"a merge":                       "{<<: {k: a}}",
+		"a key that names a merge key":  "{a: &m <<, b: {*m : {c: d}}}",
+	} {
 		got, unfit := edited(t, text, setTo("/machine/env", value))
 		if len(unfit) != 1 || got != text || unfit[0].Reason != "/machine/env: the typed value cannot be read" {
 			t.Errorf("%s: %v", name, unfit)
 		}
+	}
+	if got, unfit := edited(t, text, setTo("/machine/env", "{'<<': b}")); got != text+"  env: {'<<': b}\n" || len(unfit) != 0 {
+		t.Errorf("a quoted text: %v\n%s", unfit, got)
 	}
 	got, unfit := edited(t, text, setTo("/machine/env", "{A: &x b, B: *x}"))
 	if want := text + "  env: {A: b, B: b}\n"; got != want || len(unfit) != 0 {
