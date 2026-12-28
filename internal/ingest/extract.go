@@ -654,7 +654,8 @@ func unloadedRefusals(docs []*yaml.Node) error {
 		if err != nil {
 			return err
 		}
-		if len(bytes.TrimSpace(one)) == 0 {
+		// Nothing, or a comment alone, parses back as no document.
+		if errors.Is(yaml.NewDecoder(bytes.NewReader(one)).Decode(new(yaml.Node)), io.EOF) {
 			empty = append(empty, fmt.Sprintf("doc[%d]", i))
 		}
 		lost, err := droppedDocs(one)

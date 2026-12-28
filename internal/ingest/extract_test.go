@@ -173,7 +173,7 @@ func TestExtractRefusesOnlyEmptyDocuments(t *testing.T) {
 	for _, c := range []struct {
 		text  string
 		paths []string
-	}{{"---\n", []string{"doc[0]"}}, {"---\n---\n", []string{"doc[0]", "doc[1]"}}} {
+	}{{"---\n", []string{"doc[0]"}}, {"---\n---\n", []string{"doc[0]", "doc[1]"}}, {"---\n# c\n", []string{"doc[0]"}}} {
 		_, err := Extract(request(t, c.text))
 		var r *Refusal
 		if !errors.As(err, &r) || r.Rule != RuleSchemaUnloadable || !slices.Equal(r.Paths, c.paths) {
