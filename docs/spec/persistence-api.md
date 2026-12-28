@@ -3040,8 +3040,8 @@ caller **passes**, it means this.
 #### Refusals of a write
 
 The first that applies answers. Nothing is stored. A write holds the rows and
-MachineStates of the machines whose texts it reads until it ends, so that a hide
-or a publication cannot change them between two of its checks.
+MachineStates of its machine, or of each the cluster has when it begins, so that
+a hide or a publication cannot change them between two of its checks.
 
 | Answer | When | The page says |
 | --- | --- | --- |

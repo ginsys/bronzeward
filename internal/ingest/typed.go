@@ -60,8 +60,15 @@ func Type(value Unresolved, document string, path []string, decodes func([]byte)
 		return Typed{Fault: unread}, nil
 	}
 	v := docs[0].Content[0]
-	reference, shape := false, len(docs) > 1 || v.ShortTag() == "!!null" ||
-		v.Kind == yaml.MappingNode && len(v.Content) > 0 || slices.Contains(path, "$patch")
+	reference, shape := false, len(docs) > 1 || v.ShortTag() == "!!null" || slices.Contains(path, "$patch")
+	// A null says nothing, so a block that holds only nulls is an empty block (compilation §6.4).
+	for i := 1; v.Kind == yaml.MappingNode && i < len(v.Content); i += 2 {
+		c := v.Content[i]
+		if c.Kind == yaml.AliasNode {
+			c = c.Alias
+		}
+		shape = shape || c.ShortTag() != "!!null"
+	}
 	var walk func(*yaml.Node)
 	walk = func(n *yaml.Node) { // an alias is not followed: what it names was walked
 		// The tag, or its text in what the YAML says: quoted, escaped, in a block or in base64.
