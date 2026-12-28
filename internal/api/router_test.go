@@ -66,6 +66,8 @@ var specRoutes = []string{
 	"POST /drafts/{id}/proposal-acceptances" + fromWarden + " human if-match",
 	"PUT /drafts/{id}/adoptions/{kind}/{name}" + fromAuthor + " if-match", "DELETE /drafts/{id}/adoptions/{kind}/{name}" + fromAuthor + " if-match",
 	"POST /drafts/{id}/adoptions/{kind}/{name}/detachments" + fromAuthor + " if-match",
+	"PUT /library/fragments/{name}" + fromAuthor + " service-from:publisher",
+	"DELETE /library/fragments/{name}" + fromAuthor + " service-from:publisher",
 	"POST /drafts/{id}/discard" + fromAuthor + " if-match",
 	"POST /drafts/{id}/publications" + fromPublisher + " if-match",
 	"POST /plans" + fromPublisher,
@@ -119,6 +121,9 @@ func describe(rt *route) string {
 	}
 	if rt.humanOnly {
 		s += " human"
+	}
+	if rt.serviceFloor != "" {
+		s += " service-from:" + string(rt.serviceFloor)
 	}
 	if rt.serviceOnly {
 		s += " service"

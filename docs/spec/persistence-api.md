@@ -282,8 +282,8 @@ statement.
 
 A fragment, profile or assignment has one **head**: a mutable pointer to its
 current published revision, with a head revision counter and token (§4.1).
-Heads advance only in the publication commit (§6.2); a library save, specified
-and not built (§3.1.3), will also advance a library head. Every edit, published or
+Heads advance in the publication commit (§6.2), and a library fragment's also in
+a library save (§3.1.3). Every edit, published or
 not, is stored as an immutable revision first; design §7.2's "mutable drafts
 remain distinct from releases" is met by the draft being the only mutable
 record of unpublished work.
@@ -413,7 +413,7 @@ The server does none of this: this contract describes what it does today.
 A **library** fragment or profile is shared by the clusters that adopt it. Its
 head is created and advanced by a publication like any head (§3.1), and is the
 newest revision written to that name. It is not any cluster's configuration.
-A save with no draft and no cluster, specified and not built, is in §3.1.3.
+A save with no draft and no cluster, built for a fragment and not for a profile, is in §3.1.3.
 
 **The cluster's view.** A cluster compiles a library name only through its
 **adoption** (§3): the library revision that cluster has taken, per kind and
@@ -902,13 +902,18 @@ fail:
 6. Nothing stored, no act, and no value of a secret in any answer.
 7. `Cache-Control: no-store` on a `200`, a `400`, a `403`, a `404` and a `503`.
 
-### 3.1.3 Saving in the library (specified, not built)
+### 3.1.3 Saving in the library (fragments built, profiles not)
 
-**Specified, not built** (ginsys/bronzeward#1732). It is
-[step 3](../design/way-of-working.md#step-3-the-library-by-itself) of the way of
-working: a person saves a library fragment or profile with no draft and no
-cluster. A save moves a library head and nothing else: no adoption, release or
-machine.
+It is [step 3](../design/way-of-working.md#step-3-the-library-by-itself) of the
+way of working (ginsys/bronzeward#1732): a person saves a library fragment or
+profile with no draft and no cluster. A save moves a library head and nothing
+else: no adoption, release or machine.
+
+**Built (API revision 57):** `PUT` and `DELETE /library/fragments/{name}`, for a
+fragment alone, with every check, role and refusal of this section that
+concerns one. **Specified, not built:** the two profile routes and everything
+under "A profile", the `fragments` and `profiles` body members (each is an
+unknown member today) and the answer's `profiles`, a command, and a web page.
 
 #### What is stored
 
@@ -966,14 +971,16 @@ caller.
 | Check, in this order, before anything is stored | Refused with `422 validation-failed` |
 | --- | --- |
 | ingress as a draft write runs it ([compilation §2](compilation.md)), with no marks and no declarations | compilation's rule and paths, as the draft route gives them |
-| no secret reference: none written, and no secret in a field that identification knows | `rule: library-reference` |
-| not a JSON patch | `rule: json-patch` |
-| read as settings, alone, with no refusal ([compilation §6.4](compilation.md#64-which-text-gives-a-setting)) | `rule: fragment-unreadable` |
+| no secret reference: none written, and no secret in a field that identification knows. Compilation's `undeclared-name`, `reserved-text`, `schema-indirect`, `mark-kind`, `guard-value` and `guard-substring` are answered as this rule, as is a value identification takes out | `rule: library-reference` |
+| read as settings, alone, with no refusal ([compilation §6.4](compilation.md#64-which-text-gives-a-setting)); a document that is only a null is refused here too | `rule: fragment-unreadable` |
 | Talos loads it | `rule: rejected` |
 | its Talos version knows each field, a `$patch` aside | `rule: contract-decode` |
 
-The last three name the document and path and never repeat the library's own
-message, which can quote a value. Only a cluster shows whether a whole
+The last three name the document and path (a `fragment-unreadable` of a text
+that cannot be read at all names the document) and never repeat the library's
+own message, which can quote a value. A `$patch` outside a delete, such as one
+in a list, is such a text. A kept contract that this server no longer renders is
+`rule: contract`. Only a cluster shows whether a whole
 configuration composes and validates.
 
 **A refused secret leaves nothing.** The route creates no staging claim, and
@@ -4917,6 +4924,7 @@ API revisions:
 | 54 | What one machine gets, setting by setting (§3.1.2, [ginsys/bronzeward#1730](https://github.com/ginsys/bronzeward/issues/1730)): `GET /clusters/{id}/configuration?machine=`, for any role on the cluster. A client of an earlier revision is unaffected, and a client that reads it first reads `apiRevision`: an earlier server answers `404` for the route. No client minimum moves |
 | 55 | Changes that wait, the first part (§3.7, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `GET` and `POST /clusters/{id}/changes` and `DELETE /clusters/{id}/changes/{change}`, and an act of one gains `change`. A client of an earlier revision is unaffected, and no client minimum moves |
 | 56 | What stands at one place of a cluster (§3.1.2, [ginsys/bronzeward#1730](https://github.com/ginsys/bronzeward/issues/1730)): `GET /clusters/{id}/configuration` takes `place` in the stead of `machine`. A server of revision 54 or 55 answers `400 invalid-request` for it. A client of an earlier revision is unaffected, and no client minimum moves |
+| 57 | Saving a library fragment with no draft (§3.1.3, [ginsys/bronzeward#1732](https://github.com/ginsys/bronzeward/issues/1732)): `PUT` and `DELETE /library/fragments/{name}`. A client of an earlier revision is unaffected, and a client that uses them first reads `apiRevision`: an earlier server answers `404`. No client minimum moves |
 
 ### 9.2 Resources and routes
 
@@ -4990,6 +4998,8 @@ the first-key supply and the talos-access read name the two key permissions,
 | `PUT` or `DELETE /drafts/{id}/fragments/{name}`, `/profiles/{name}`, `/assignments/{machine}`. The body of a fragment or profile entry may carry `scope`: `cluster` (the default) or `library` (a library entry, §3.1.1; API revision 19); a `DELETE` of a fragment or profile takes no body and selects its scope by the query parameter `scope` (`cluster`, the default, or `library`, a removal of the library head; any other value is `400 invalid-request`), `404 not-found` where that scope holds no such name. A `PUT` body's `baseRevision`, and the `baseRevision` query of a `DELETE` of any of the three, name the revision the author read (§3.1; API revision 28): an identifier of the entry's revision kind, once, else `400 invalid-request`, a `null` or empty one included; where the write takes a base from the head and it is not the head's current revision, or is absent where the head holds one, `409 conflict` with `rule: stale-base`, naming `draft`, `name` or `machine`, and `head`. The `PUT` body of a library fragment (`scope: library`) takes `contract` (API revision 47, §3.1.1): required with the name's first revision, kept by a later one; a body at cluster scope that names it is refused. The `PUT` body of a library entry (`scope: library`) also takes `adoptedRevision` (§3.1.1; API revision 30): an identifier of the entry's revision kind, once, else `400 invalid-request`, as `baseRevision`, and on a library entry alone (`400` with any other scope, and on a `DELETE`); where it is not the revision the cluster's adoption of the name holds, or is absent where it holds one, `409 conflict` with `rule: stale-base` and `scope: adoption`, naming `draft`, `name` and `head` | 200, ETag | `author`; `If-Match` |
 | `PUT` or `DELETE /drafts/{id}/adoptions/{kind}/{name}`, `kind` `fragments` or `profiles` (an adoption entry, §3.1.1; API revision 19): the `PUT` body names `revision`, any existing revision of that library name, and `adoptedRevision`, the library revision the cluster's adoption held when its author read it (absent: none; API revision 30; the entry's `base` is recorded by the server from that read, §3.1.1); a `DELETE` takes `adoptedRevision` as its one query parameter, with the same meaning; `adoptedRevision` is once, an identifier of the kind's revision, else `400 invalid-request`, a `null` or empty one included, and where it is not the revision the adoption holds, `409 conflict` with `rule: stale-base` and `scope: adoption`, naming `draft`, `name` and `head`, before any other refusal of the entry; `DELETE` removes the adoption (revision none, counter advanced, recording the entry's `base`), `404 not-found` where it holds no revision, an adoption this draft introduced is dropped (the checks of each case are the table in §3.1.1), refused `422` at publication when the cluster's view of the name is then none and a pin or selection needs it; a library revision with reference rows is `422 validation-failed` with rule `library-reference` when written; an entry that makes the name both adopted and cluster-scope is refused at publication with rule `name-in-two-scopes`; a name whose library head has no revision as published is refused with rule `library-removed`, whatever revision the entry names; an adoption entry, adoption removal or detachment replaces any other entry of that kind and name in the draft, and so does a library entry (§3.1.1, "One slot per name"; §3.1.1 lists which rules are update-time and which publication-only) | 200, ETag | `author`; `If-Match` |
 | `POST /drafts/{id}/adoptions/{kind}/{name}/detachments` (stop following a library name, §3.1.1; API revision 19; no body, and the query `adoptedRevision`, the library revision the cluster's adoption held when its author read it, as for an adoption removal, API revision 30): in one draft transaction writes a cluster-scope entry of that name from the adopted revision's text and the removal of the adoption; `404 not-found` where the cluster has no adoption of the name (a removed one is none; an adoption this draft introduced is dropped, §3.1.1 table); it replaces any other entry of the name in the draft (§3.1.1); `422 validation-failed` with rule `detach-pin-not-in-view` at publication, for a profile whose pins the cluster's view does not hold | 200, ETag | `author`; `If-Match` |
+| `PUT /library/fragments/{name}` (saves a library fragment with no draft, §3.1.3; API revision 57; body `document`, `baseRevision` and `contract`, as §3.1.3 says). The route is keyed (§7.1) and takes no `If-Match` | 201 for a new name, else 200; the head as its `GET` gives it, ETag | installation-wide: `author` from a person, `publisher` from a service |
+| `DELETE /library/fragments/{name}?baseRevision=` (takes a library fragment out, §3.1.3; API revision 57; no body): `404 not-found` for no such head or one taken out, `409 conflict` with `rule: stale-base` | 204 | installation-wide: `author` from a person, `publisher` from a service |
 | `GET /clusters/{id}/proposals` (which settings the cluster's machines repeat, the fragments that would carry them and each machine's projected verdict, §3.2.4; API revision 39; no query, no ETag, a deadline of 20 s): `cluster`, `fingerprint`, `proposals`, `leftOut`, `notOffered`. `404 not-found` for no such cluster; `503 dependency-unavailable` with `rule: deadline` where the stored inputs were not read in time | 200, `Cache-Control: no-store` | `author`, human only; each machine's root only where its document read passes |
 | `POST /drafts/{id}/proposal-acceptances` (accept one to three proposals into an empty draft, §3.2.4; API revision 39; body `fingerprint` and `accept`): `draft` and `entries`, a fragment entry without its `document`. `422 validation-failed` with `rule` `proposal`, `name` or `machines` and the `path`; `409 stale-input`; `409 conflict` with `rule` `draft-not-clean` or `name-taken`; `503 dependency-unavailable` with `rule: deadline`; a draft that is not open, a publication running and a stale `If-Match` as for the other entry routes. Records an act that holds the fragment names and the machines and no path or text | 200, ETag | `warden`, human only; `If-Match` |
 | `PUT /drafts/{id}/import-bases/{machine}` (thin the machine's `Applied` import base, §3.2.2; API revision 37; body `remove`, 1 to 256 paths): `draft` and `entry` (`kind` `import-base`, `machine`, `revision`). `422 validation-failed` with `rule: import-base` and the `path`; `409 conflict` with `rule: no-applied`; the document read's refusal first (§3.2.2); a draft that is not open, a publication running and a stale `If-Match` as for the other entry routes. Records an act that holds no path | 200, ETag | `warden`, human only; `If-Match` |
@@ -7048,7 +7058,8 @@ ladder, required; a route added since says that it did not exist.
 | `viewer` | the route did not exist (API revision 48, §3.2.5) | `GET /clusters/{id}/document-kinds` | 1 |
 | `viewer` | the route did not exist (API revision 54, §3.1.2) | `GET /clusters/{id}/configuration` | 1 |
 | `admin`, human only | the route did not exist (API revision 50, §9.2) | `GET /identities` | 1 |
-| **All** | | | **115** |
+| human `author`; service `publisher` | the routes did not exist (API revision 57, §3.1.3) | `PUT /library/fragments/{name}`, `DELETE /library/fragments/{name}` | 2 |
+| **All** | | | **117** |
 
 **What a person loses.** On the thirteen operations of the three rows from
 `POST /ingestions` to `GET /clusters/{id}/talos-access`, an `author` or a
@@ -7127,7 +7138,7 @@ file corrected its comment that said library scope is refused, which it is not
 
 **Tests the contract requires.** Each with a control that can fail.
 
-1. For all 115 operations, from a table of floors written in the test and not
+1. For all 117 operations, from a table of floors written in the test and not
    derived from the server's route table: a human granted each single role, and
    a service granted each of `viewer`, `author` and `publisher`, with and
    without each permission. Admitted at the floor and above; refused `403` with
@@ -7654,7 +7665,7 @@ without running the request's transaction body, so a check made there would
 answer a person who lost the role. Not chosen: the check inside each
 transaction; `404` for another cluster's resource.
 
-**Where each of the 115 operations of §10.3.4 finds its cluster.** The route's
+**Where each of the 117 operations of §10.3.4 finds its cluster.** The route's
 floor does not change; it is checked on the cluster named here.
 
 | Cluster read from | Operations | Count |
@@ -7676,7 +7687,8 @@ floor does not change; it is checked on the cluster named here.
 | none: these span clusters | `GET /dependencies`, `GET /dependencies/{id}`, `GET /dependencies/{id}/releases`, `GET /dependencies/{id}/alerts`, `GET /dependency-alerts` | 5 |
 | none | `GET /identity`, `POST /identity/token-renewals`, `GET /server`, `GET /principals`, `GET /acts`, `GET /recovery`, `POST /clusters`, `POST /discoveries`, `GET /grants`, `GET /grants/{id}`, `GET /cluster-deletions`, `GET /cluster-deletions/{id}` | 12 |
 | none: `admin`, which is installation-wide only | `POST /recovery/entries`, `POST /recovery/exits`, `POST /recovery/scopes/{machine}/marks`, `POST /recovery/scopes/{machine}/releases`, `POST /recovery/accountings`, `POST /operations/{id}/attempts/{attempt}/accountings`, `POST /operations/{id}/takeovers`, `POST /operations/{id}/resolutions`, `POST /identity-revocations`, `POST /grants`, `POST /grants/{id}/revocations`, `GET /clusters/{id}/deletion`, `POST /clusters/{id}/deletions`, `GET /identities` | 14 |
-| **All** | | **115** |
+| none: the library spans clusters, so installation-wide only (§10.6 "The library") | `PUT /library/fragments/{name}`, `DELETE /library/fragments/{name}` | 2 |
+| **All** | | **117** |
 
 `GET /identity` needs no role, as today. A service's roles are
 installation-wide, so nothing here changes what a service may do.
@@ -7752,7 +7764,7 @@ entry is published with `publisher` installation-wide; any other draft needs
 `publisher` on its cluster. Not chosen: any `author` writing a library entry in
 any draft, as today; `publisher` on the draft's cluster for such a draft, on the
 ground that an installation-wide `author` wrote the entry. A save with no draft
-(§3.1.3, specified, not built) will need `author` installation-wide from a person
+(§3.1.3; built for a fragment) needs `author` installation-wide from a person
 and `publisher` installation-wide from a service.
 
 **The role an act records** (choice §17.69). §10.3.4's rule holds on the cluster
