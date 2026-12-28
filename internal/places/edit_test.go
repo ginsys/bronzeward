@@ -2,6 +2,7 @@ package places
 
 import (
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -291,6 +292,75 @@ manifest: |
 		t.Errorf("declared: %v", names)
 	}
 	if e := out.Declarations().Embedded; len(e) != 1 || e[0] != (ingest.Embedded{Path: "doc[1]/manifest", Format: "yaml"}) {
+		t.Errorf("embedded: %v", e)
+	}
+}
+
+// The encoder writes a block inside a one-line block or list on that line too, where a null without a
+// text would read as an empty text. An empty text stays one. Edit and WriteOut copy with plain.
+func TestNullStaysNull(t *testing.T) {
+	// outer reads one setting back with the parser.
+	outer := func(documents []byte) any {
+		var d struct {
+			Machine struct {
+				Kubelet struct {
+					ExtraConfig map[string]any `yaml:"extraConfig"`
+				}
+			}
+		}
+		if err := yaml.Unmarshal(documents, &d); err != nil {
+			t.Fatal(err)
+		}
+		return d.Machine.Kubelet.ExtraConfig["outer"]
+	}
+	read := func(value string) (v any) {
+		if err := yaml.Unmarshal([]byte(value), &v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	for name, c := range map[string]struct{ text, edit, written string }{
+		"a one-line block": {"      outer: {child: {ignored: , set: a}}\n", "{child: {ignored: null, set: a}}", "{child: {set: a}}"},
+		"a block after an alias": {"      original: &b\n        ignored:\n        set: a\n      outer: {child: *b}\n",
+			"{child: {ignored: null, set: a}}", "{child: {set: a}}"},
+		"a one-line list":       {"      outer: [{ignored: }]\n", "[{ignored: null}]", "[{ignored: null}]"},
+		"a list after an alias": {"      original:\n        ignored: &n\n      outer: [*n]\n", "[null]", "[null]"},
+		"empty texts":           {"      outer: [{a: '', b: !!str , c: \"\"}]\n", "[{a: '', b: '', c: ''}]", "[{a: '', b: '', c: ''}]"},
+	} {
+		s := storedOwn(t, "version: v1alpha1\nmachine:\n  kubelet:\n    extraConfig:\n"+c.text)
+		out, _, err := Edit(s, nil)
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		if got := outer(out.Documents()); !reflect.DeepEqual(got, read(c.edit)) {
+			t.Errorf("%s, edit: %#v\n%s", name, got, out.Documents())
+		}
+		res, err := Decide(Machine{Name: "walnut", Role: "worker"}, nil, []Text{{At: Place{Kind: All}, Own: true, Body: s}})
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		written, _, err := res.WriteOut()
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		if got := outer(written.Documents()); !reflect.DeepEqual(got, read(c.written)) {
+			t.Errorf("%s, write-out: %#v\n%s", name, got, written.Documents())
+		}
+	}
+}
+
+// A mapping key that is an alias of an embedded document is a text only.
+func TestEditKeyAliasOfEmbedded(t *testing.T) {
+	const text = "version: v1alpha1\nmachine:\n  env:\n    DOC: &k label\n  kubelet:\n    extraConfig:\n      nested:\n        *k : x\n"
+	s, err := ingest.Stored(text, ingest.Declarations{Embedded: []ingest.Embedded{{Path: "doc[0]/machine/env/DOC", Format: "yaml"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, unfit, err := Edit(s, []Change{setTo("/machine/env/OTHER", "ok")})
+	if err != nil || len(unfit) != 0 {
+		t.Fatal(err, unfit)
+	}
+	if e := out.Declarations().Embedded; len(e) != 1 || e[0].Path != "doc[0]/machine/env/DOC" {
 		t.Errorf("embedded: %v", e)
 	}
 }

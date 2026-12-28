@@ -216,9 +216,14 @@ func (w *writer) name(text int, name string) string {
 	}
 }
 
-// plain is a node without what is under it, its comments and its anchor.
+// plain is a node without what is under it, its comments and its anchor. A null without a text gets
+// one: inside a one-line block the encoder would write it as an empty text.
 func plain(n *yaml.Node) *yaml.Node {
-	return &yaml.Node{Kind: n.Kind, Tag: n.Tag, Value: n.Value, Style: n.Style}
+	out := &yaml.Node{Kind: n.Kind, Tag: n.Tag, Value: n.Value, Style: n.Style}
+	if n.Kind == yaml.ScalarNode && n.ShortTag() == "!!null" && n.Value == "" {
+		out.Value = "null"
+	}
+	return out
 }
 
 func member(m *yaml.Node, key string) *yaml.Node {
