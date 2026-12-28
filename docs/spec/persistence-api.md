@@ -411,8 +411,8 @@ The server does none of this: this contract describes what it does today.
 ### 3.1.1 Shared fragments and profiles (the library scope)
 
 A **library** fragment or profile is shared by the clusters that adopt it. Its
-head is created and advanced by a publication like any head (§3.1), and is the
-newest revision written to that name. It is not any cluster's configuration.
+head is created and advanced by a publication like any head (§3.1), or, for a
+fragment, by a save, and is the newest revision written to that name. It is not any cluster's configuration.
 A save with no draft and no cluster, built for a fragment and not for a profile, is in §3.1.3.
 
 **The cluster's view.** A cluster compiles a library name only through its
@@ -962,7 +962,7 @@ member. The answer is the head as its `GET` gives it; a fragment save adds
 | Who | Saves and takes out with | Why |
 | --- | --- | --- |
 | a person | `author`, installation-wide | the design: writing in the library needs `author` for the whole installation |
-| a service | `publisher`, installation-wide | moving a library head needs a publication today, so a service gains nothing |
+| a service | `publisher`, installation-wide | before this route a service moved a library head only by a publication, so it gains nothing |
 
 Reading stays as §10.6 has it. The act records the lowest role that admits the
 caller.
@@ -973,7 +973,7 @@ caller.
 | --- | --- |
 | ingress as a draft write runs it ([compilation §2](compilation.md)), with no marks and no declarations | compilation's rule and paths, as the draft route gives them |
 | no secret reference: none written, and no secret in a field that identification knows. Compilation's `undeclared-name`, `reserved-text`, `schema-indirect`, `mark-kind`, `guard-value` and `guard-substring` are answered as this rule, as is a value identification takes out | `rule: library-reference` |
-| read as settings, alone, with no refusal ([compilation §6.4](compilation.md#64-which-text-gives-a-setting)); a document that is only a null is refused here too | `rule: fragment-unreadable` |
+| read as settings, alone, with no refusal ([compilation §6.4](compilation.md#64-which-text-gives-a-setting)); a null alone is refused here too, and beside another document says nothing | `rule: fragment-unreadable` |
 | Talos loads it | `rule: rejected` |
 | its Talos version knows each field, a `$patch` aside | `rule: contract-decode` |
 
@@ -1046,10 +1046,12 @@ in the order of §5 rule 5:
    order; a new name's contract is read under its lock;
 4. the act-order lock, for the act and the idempotency record.
 
-A draft can store a new name's first revision, and with it the contract, after
-the checks read that there was none. Where the save sends none, it then commits
-nothing and is `503 transient-conflict`: the same request, repeated, is checked
-against that contract.
+A draft or another save can store a new name's first revision, and with it the
+contract, after the checks read that there was none. Where the save sends none,
+it then commits nothing and is `503 transient-conflict`: the same request,
+repeated, is checked against that contract. So of two first saves at the same
+moment the first wins, and the other is `409 stale-base`, or that `503` whose
+repeat is the `409`.
 
 A publication that holds an entry of the name locks the same head (§6.2). If the
 save commits first, the publication finds the head moved, `409 stale-input`, and
@@ -3310,8 +3312,8 @@ again under the draft's lock (§5). `POST /ingestions` writes its draft later,
 from an `ingest` job: its T11 compares `If-Match` before it creates the
 operation, which binds it, and the job's T1 compares that bound revision
 instead. Heads, clusters and machines are not written
-through `If-Match` by the API in the PoC: heads move only by publication
-(§6.2), which checks them itself.
+through `If-Match` by the API in the PoC: heads move by publication (§6.2) and
+a library save (§3.1.3), which check them themselves.
 
 ### 4.2 Concurrency conflicts in publication
 
@@ -4256,15 +4258,15 @@ key independently. The record stores:
 | Field | Content |
 | --- | --- |
 | `principal_id`, `key` | unique together |
-| `fingerprint` | method, route template, path parameters, `If-Match` and the canonical JSON body (RFC 8785), hashed. The mutating requests with a query are the `DELETE` of a draft's fragment, profile or assignment entry, the `DELETE` of an adoption and the `POST` of a detachment. A fragment's or profile's removal adds its `scope` when it is `library` (`scope=cluster` and no query are one request), and each removal adds its `baseRevision` when it has one; an adoption's removal and a detachment add their `adoptedRevision` when they have one (§9.2) |
+| `fingerprint` | method, route template, path parameters, `If-Match` and the canonical JSON body (RFC 8785), hashed. The mutating requests with a query are the `DELETE` of a draft's fragment, profile or assignment entry, the `DELETE` of an adoption, the `POST` of a detachment and the `DELETE` of a library fragment, whose query is its `baseRevision`. A fragment's or profile's removal adds its `scope` when it is `library` (`scope=cluster` and no query are one request), and each removal adds its `baseRevision` when it has one; an adoption's removal and a detachment add their `adoptedRevision` when they have one (§9.2) |
 | `fingerprint_key` | for a keyed fingerprint, the digest key's identity and version (compilation §4.1); otherwise empty |
 | `epoch` | the epoch identity at commit; for an entry (T9), the epoch it minted |
 | `status`, `location`, `etag`, `body` | the response to replay; never a secret value (design §11.1) |
 | `operation_id` | for a `202`, the operation it created |
 
 The fingerprint is SHA-256, except for a route whose body can carry
-unextracted input (a draft source update, an ingestion request or a mark on a
-paused ingestion, whose paths can name a secret mapping key): its
+unextracted input (a draft source update, a library save, an ingestion request or
+a mark on a paused ingestion, whose paths can name a secret mapping key): its
 fingerprint is HMAC-SHA-256 under compilation's digest key, computed inside the
 ingestion package (compilation §4.1). The record names the key version, and a
 retry's fingerprint is recomputed under that version, not the current one, so a
@@ -6097,7 +6099,7 @@ counter, not the ETag token, so the token is not named.
 | 501 | `not-implemented` | a routed §9.2 route whose handler has not landed yet: routed, authenticated and role-checked, nothing committed. PoC delivery state only; it disappears when every route has its handler |
 | 503 | `dependency-unavailable` | the provider is sealed or unreachable, or the process has no provider, or no executor, that the route needs; authentication could not reach the identity provider or the database; or the database failed while the request ran: the installation-state read made once it authenticated (§9.1), its first-use principal row (§10) or the row an identity revocation records or reads for the subject it names by `iss` and `sub` (§10, §10.4), its key's lookup or its own transaction, or a connection lost or refused in a transaction its route runs before its own (§7.2); or the provider refused or could not decrypt a staged envelope for a review (§9.3). A request so answered committed nothing of its own transaction; what an earlier one committed stays (§14). A publication also uses this code for missing or unreadable identity, running version or Talos access (§6.1.1), naming the machine, observation, rule and safe cause; later compiler dependency failures name the dependency (§6.1). Publication commits no release or Desired change on refusal, but its operation, act, events and already recorded observations remain. Ingestion and dispatch Talos access failures use `talos-access-unavailable` |
 | 503 | `talos-access-unavailable` | the error of a failed `ingest` operation, or the cause recorded by a dispatch's use-time check or fresh observation that failed on it (execution and recovery §3.1): the cluster's Talos CA key is absent (no first-key act names one, or the signer finds no such path; with no act, the `detail` names `POST /clusters/{id}/first-keys` as the remedy, since only that route records an act and a cluster onboarded before it needs a first key supplied), the version its latest first-key act names is gone (`version-gone`) or was written again since (`version-changed`), the key is unreadable by the signer, unreachable behind a sealed or silent provider, not a usable signer, or the certificate signed from it is refused by Talos, or the machine's Talos endpoint did not answer (§3.3); or the node answered with a machine configuration this server cannot decode, which gives the cause `machine-config-undecodable` (a document kind newer than the server's Talos machinery, or a configuration that a newer machinery no longer accepts; retrying does not help, and the `detail` says to repair the configuration with `talosctl` or to run a release whose library loads it); or, as the answer of `GET /clusters/{id}/talos-access` (§3.3, "Presence"), the read of the key's metadata could not decide: the provider refused the reading identity, answered text that does not parse, or gave the latest version (never a destroyed one, nor one with no `deletion_time`) a `deletion_time` in the same second as its own `Date` or with no readable `Date`, each of those two with `Retry-After: 1` (a client does not read every 503 of this code as a broken key); the body names the cluster or machine, never a value; an ingestion's claim is abandoned and nothing read is kept. A use-time check that fails on the access read and on another dependency at once, as under a sealed provider, reports this code; its timeline entry records each dependency's result (execution and recovery §4.1). A publication observation also retains this code in its unread values, while the publish operation reports `dependency-unavailable` under §6.1.1. It is also the answer of a talosconfig or kubeconfig handout that signed nothing (§3.4), with `cluster` and `cause`, `authority-expired` and `no-kubernetes-ca` among them |
-| 503 | `transient-conflict` | deadlock retries exhausted in the request's own transaction, or serialization failure on every attempt of the position read's snapshot (§9.3), or, as the error of a failed `publish` operation, in its T3 (§5 rule 5, §6.2), or, at once and with nothing committed, for a refused machine name whose holder renamed away before the request read it (`POST /machines`, `POST /machines/{id}/names`, §3.5), a request that can be repeated; or, the same way, for a library save during which a draft gave the name its contract (§3.1.3); §14 gives the answer when the deadlock is in a transaction the route runs before the request's own |
+| 503 | `transient-conflict` | deadlock retries exhausted in the request's own transaction, or serialization failure on every attempt of the position read's snapshot (§9.3), or, as the error of a failed `publish` operation, in its T3 (§5 rule 5, §6.2), or, at once and with nothing committed, for a refused machine name whose holder renamed away before the request read it (`POST /machines`, `POST /machines/{id}/names`, §3.5), a request that can be repeated; or, the same way, for a library save during which a draft or another save gave the name its contract (§3.1.3); §14 gives the answer when the deadlock is in a transaction the route runs before the request's own |
 | 503 | `epoch-superseded` | the serving process started before the current epoch, so it may issue no ownership (§5.1); nothing of the request's own transaction was committed, while a draft entry's staging claim, or a scope mark's recorded observation or only its `observation-started` entry, or a principal row, committed before it stays (§7.2, §9.2, §14). Its `Bronzeward-Epoch` can name the epoch the entry replaced (§9.1) |
 | 503 | `schema-mismatch` | never served: the server does not start (§11) |
 
@@ -10412,8 +10414,9 @@ design and evidence do not settle the question. Each is marked in place as
     Alternative: a shared change written only inside one cluster's draft, as
     built. The routes, the storage, the version numbers and the checks made when
     a version is published are not designed here. This contract still describes
-    what the server does: a library head is created and advanced only by a
-    publication of a cluster's draft (§3.1.1).
+    what the server does: a library head is created and advanced by a
+    publication of a cluster's draft (§3.1.1), and a fragment's also by a save
+    (§3.1.3).
 
 74. **A shared version's page shows where each cluster stands, and no change
     across clusters is stored** (§3.1.1; decided, not built). Owner decision,

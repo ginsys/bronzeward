@@ -2770,7 +2770,7 @@ Plaintext can pass through a client in these places only:
 
 | Input or output | Route | Why it is protected | Source |
 | --- | --- | --- | --- |
-| A fragment `document` | `PUT /drafts/{id}/fragments/{name}` | may hold values the extraction pipeline will move to the provider | keyed `document`, `internal/api/fragments.go:29-31`; [compilation §2](compilation.md#2-ingestion-extraction-before-persistence) |
+| A fragment `document` | `PUT /drafts/{id}/fragments/{name}`, `PUT /library/fragments/{name}` | may hold values the extraction pipeline will move to the provider, or that a library save refuses | keyed `document`, `internal/api/fragments.go:29-31`, `internal/api/library.go:24-27`; [compilation §2](compilation.md#2-ingestion-extraction-before-persistence) |
 | An ingestion `document` (`source: document`) | `POST /ingestions` | a full machine configuration with its secrets | keyed `document`, `internal/api/ingestions.go:24-26` |
 | Marks | `POST /ingestions/{id}/marks`, `POST /ingestions` `marks`, `PUT /drafts/{id}/fragments/{name}` `marks` | a path can spell a secret mapping key | on the mark route `marks` is the keyed member (`internal/api/marks.go:67-68`); on the start route and the fragment write the keyed member is `document`, and `marks` stays in the canonical body that the same keyed fingerprint covers (`internal/api/ingestions.go:24-26`, `internal/api/fragments.go:37`, `internal/api/fragments.go:51-57`, `internal/api/body.go:170-172`); [compilation §3.6](compilation.md#36-operator-review) item 4 |
 | The protected review | `GET /ingestions/{id}/review` | can hold a value nobody marked yet | `internal/api/review.go:24-31`; [compilation §3.6](compilation.md#36-operator-review) |

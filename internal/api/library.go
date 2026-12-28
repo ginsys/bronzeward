@@ -299,11 +299,11 @@ func saveLibrary(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, e
 	case ref != nil:
 		return result{}, ref
 	}
-	// A draft can have stored the name's first revision since prepare read it. The text is not checked
-	// under these locks (§3.1.3): the next attempt reads that contract first.
+	// A draft or another save can have stored the name's first revision since prepare read it. The text is
+	// not checked under these locks (§3.1.3): the next attempt reads that contract first.
 	if contract != in.checked {
 		return result{}, refuse(http.StatusServiceUnavailable, "transient-conflict",
-			"a draft gave the name its contract while the request ran; "+notCommitted)
+			"the name got its contract while the request ran; "+notCommitted)
 	}
 	frv, err := insertFragmentRevision(ctx, tx, sql.NullString{}, k.name, head.layer, in.stored, q.principal.ID, contract)
 	if err != nil {

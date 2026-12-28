@@ -120,7 +120,7 @@ func standsAt(top *yaml.Node, pointer string) (at string, ok bool) {
 		}
 		n, at = next, at+"/"+part
 	}
-	return at, true
+	return at, n.ShortTag() != "!!null"
 }
 
 // embed finds the embedded documents under n. An alias of one is one too, as it is the same node.
