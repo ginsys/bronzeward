@@ -45,8 +45,9 @@ type Unfit struct {
 // cannot be read as settings.
 //
 // The Value of a set is one that ingest.Type let through (see Change). Only a reference is looked for
-// again. The write must refuse aliases before Edit gets its first caller: until then a stored value
-// with an alias can grow here without bound.
+// again. The write refuses an alias since API revision 58; a row stored before it can still hold one,
+// and such a value can grow here without bound, so a caller judges a stored value with ingest.Type
+// first.
 func Edit(body ingest.Sanitized, changes []Change) (ingest.Sanitized, []Unfit, error) {
 	e, err := open(body)
 	if err != nil {
