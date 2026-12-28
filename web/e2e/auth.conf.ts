@@ -174,7 +174,7 @@ function host(listen: string, clientConfig: object, issuer: string, api: string)
 // the other plans' machine), and 404 when the deployment was not started with ?seed. ?seed=rules writes
 // the standing approval rule case's records instead: one worker's composed release and no plan. ?seed=proposals writes
 // a cluster of four machines applied from one release, whose imported configurations repeat settings (ginsys/bronzeward#1385), and
-// ?seed=places-import, places or places-unread the configuration page's cluster of five (ginsys/bronzeward#1730). Both
+// ?seed=places-import, places, places-unread or places-order the configuration page's cluster of five (ginsys/bronzeward#1730). Both
 // routes belong to this harness process, not to the bronzeward server, which has no route for tests;
 // a plain POST /disposable seeds nothing, and ?keep reuses the earlier seed with the database.
 // The seed is written after the deployment's controller has started. That controller takes over an
@@ -425,7 +425,7 @@ async function prepare() {
   let talosNode: ChildProcess | undefined;
   const ctl = control(provider, next, injector, async (recovery, keep, short, seed) => {
     if (seed !== undefined && keep) throw new Error("a seed is written once, into a fresh database: give ?seed or ?keep, not both");
-    if (seed !== undefined && !["", "noattempt", "observations", "rules", "proposals", "approvals", "places-import", "places", "places-unread"].includes(seed)) throw new Error(`a seed of ${seed}: give ?seed, ?seed=noattempt, ?seed=observations, ?seed=rules, ?seed=proposals, ?seed=approvals, ?seed=places-import, ?seed=places or ?seed=places-unread`);
+    if (seed !== undefined && !["", "noattempt", "observations", "rules", "proposals", "approvals", "places-import", "places", "places-unread", "places-order"].includes(seed)) throw new Error(`a seed of ${seed}: give ?seed, ?seed=noattempt, ?seed=observations, ?seed=rules, ?seed=proposals, ?seed=approvals, ?seed=places-import, ?seed=places, ?seed=places-unread or ?seed=places-order`);
     if (disposable !== undefined) await stop(disposable.p);
     if (!keep) seeded = undefined;
     disposable = server("disposable", DISPOSABLE_API.slice(7), fixtureOidc, short ? deploymentWith("45s") : disposableDeployment, recovery ? ["-recovery-start"] : [], keep ? disposable?.db : undefined, true);
