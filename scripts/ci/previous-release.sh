@@ -44,65 +44,12 @@ version=$(psql "$dsn" -tAc "SELECT max(version) FROM schema_migrations")
 }
 
 cd "$work/previous"
-# From the release after v0.1.0-alpha.1 a recovery entry ends no standing rule (persistence-api.md
-# §10.6): a restored rule approves in the current epoch, and migration 0002 drops the constraint that
-# held an approval to its rule's epoch. v0.1.0-alpha.1's schema test asserts that constraint, so that
-# one case is dropped. Remove this once the previous release is newer.
-if [ "$previous_ref" = v0.1.0-alpha.1 ]; then
-	file=internal/api/rule_end_test.go
-	literal='"another epoch":'
-	found=$({ grep -oF -- "$literal" "$file" || true; } | wc -l)
-	[ "$found" = 1 ] || {
-		echo "::error::$previous_ref's rule_end_test.go holds $literal $found times, not once" >&2
-		exit 1
-	}
-	sed -i "/$literal/d" "$file"
-fi
 packages=$(grep -rlE 'dbtest\.|BW_TEST_PG_DSN' --include='*_test.go' . | xargs -n1 dirname | sort -u | grep -vx './internal/migrate')
 # shellcheck disable=SC2086 # one word per package
 BW_TEST_PG_TEMPLATE=$template BW_REQUIRE_PG=1 go test -count=1 -timeout 25m "$@" $packages
 
 build "$work/previous" "$previous_version" "$work/bin/previous"
 build "$work/next" "$next_version" "$work/bin/next"
-# v0.1.0-alpha.1's TestContextsTokensAndOutput expects its own server's API revision, and runs here
-# against the next release's. Remove this once the previous release is newer (ginsys/bronzeward#1652).
-if [ "$previous_ref" = v0.1.0-alpha.1 ]; then
-	literal='"API revision 50, start mode normal"'
-	file=$work/previous/internal/clitest/core_test.go
-	revision=$(sed -nE 's/^const apiRevision = ([0-9]+)$/\1/p' "$work/next/internal/api/server.go")
-	found=$({ grep -oF -- "$literal" "$file" || true; } | wc -l)
-	[ "$found" = 1 ] || {
-		echo "::error::$previous_ref's core_test.go holds $literal $found times, not once" >&2
-		exit 1
-	}
-	[ -n "$revision" ] || {
-		echo "::error::the next release's apiRevision was not read from internal/api/server.go" >&2
-		exit 1
-	}
-	sed -i "s/$literal/\"API revision $revision, start mode normal\"/" "$file"
-	# Its kept journeys name its own machinery, not the next server's; remove once the previous release is newer.
-	journeys=$work/previous/internal/clitest/testdata/journeys
-	machinery=$(cd "$work/next" && go list -m -f '{{.Version}}' github.com/siderolabs/talos/pkg/machinery)
-	found=$({ grep -rohF -- 'machinery v1.14.<patch>,' "$journeys" || true; } | wc -l)
-	[ "$found" = 11 ] || {
-		echo "::error::$previous_ref's journeys name machinery v1.14 $found times, not 11" >&2
-		exit 1
-	}
-	[ -n "$machinery" ] || {
-		echo "::error::the next release's machinery version was not read from go.mod" >&2
-		exit 1
-	}
-	sed -i "s/machinery v1\.14\.<patch>,/machinery $machinery,/" "$journeys"/*.txt
-	# The next release's server keeps a rule across a recovery entry, where its own ended it.
-	literal='"Earlier epoch", "written before the recovery; write a new rule")'
-	file=$work/previous/internal/clitest/rules_test.go
-	found=$({ grep -oF -- "$literal" "$file" || true; } | wc -l)
-	[ "$found" = 1 ] || {
-		echo "::error::$previous_ref's rules_test.go holds the rule show texts $found times, not once" >&2
-		exit 1
-	}
-	sed -i "s/$literal/\"Active\")/" "$file"
-fi
 # The previous release's command line against the next release's server, its fault cases' too.
 mkdir "$work/bin/cross"
 ln -s ../next/bronzeward "$work/bin/cross/bronzeward"

@@ -36,6 +36,12 @@ describe("the recovery page of one operation (#365)", () => {
   const events = async () => ((await api(at, "h-viewer", "GET", `/operations/${op}/events`)).body!["items"] as { type: string; data: { generation?: number } }[]);
   const generation = async () => Math.max(1, ...(await events()).map((e) => e.data.generation ?? 0));
   const reason = (act: string, text: string) => $(`form[aria-label="${act}"] input[name="reason"]`).setValue(text);
+  // A control is off while the page reads what it depends on (Take over: the operation's events), and a press on it is lost.
+  const press = async (act: string) => {
+    const button = $(`form[aria-label="${act}"] button`);
+    await button.waitForEnabled({ timeout: 20_000 });
+    await button.click();
+  };
 
   it("take over sends the generation read from the events and one reason, and the answer names the new generation", async function () {
     this.timeout(120_000);
@@ -44,7 +50,7 @@ describe("the recovery page of one operation (#365)", () => {
     await open();
     await expect($('[data-testid="recovery-operation-state"]')).toHaveText(expect.stringContaining(`Owner generation read: ${before}`));
     await reason("Take over", "the owner was stopped");
-    await $('form[aria-label="Take over"] button').click();
+    await press("Take over");
     await expect($('[data-testid="takeovers-answer"]')).toHaveText(expect.stringContaining(`Taken over: generation ${before + 1}`), { wait: 30_000 });
     expect(await posts("takeovers")).toHaveLength(1);
     expect(await generation()).toBe(before + 1);
@@ -57,7 +63,7 @@ describe("the recovery page of one operation (#365)", () => {
     await start("seed=noattempt");
     await open();
     await reason("Resolve as cancelled", "never sent");
-    await $('form[aria-label="Resolve as cancelled"] button').click();
+    await press("Resolve as cancelled");
     await expect($('[data-testid="resolutions-answer"]')).toHaveText(expect.stringContaining("This records no remote outcome"), { wait: 30_000 });
     expect(await posts("resolutions")).toHaveLength(1);
     expect((await api(at, "h-viewer", "GET", `/operations/${op}`)).body!["state"]).toBe("cancelled");
@@ -83,7 +89,7 @@ describe("the recovery page of one operation (#365)", () => {
     await open();
     await faults({ upstream: at, steps: { path: `/operations/${op}/takeovers`, take: ["commit-drop"] } });
     await reason("Take over", "the owner was stopped");
-    await $('form[aria-label="Take over"] button').click();
+    await press("Take over");
     await expect($('[data-testid="takeovers-answer"]')).toHaveText(expect.stringContaining("Taken over"), { wait: 60_000 });
     const sent = await posts("takeovers");
     expect(sent).toHaveLength(2);
@@ -101,7 +107,7 @@ describe("the recovery page of one operation (#365)", () => {
     await open();
     await faults({ upstream: at, steps: { path: `/operations/${op}/resolutions`, take: ["commit-drop"] } });
     await reason("Resolve as cancelled", "never sent");
-    await $('form[aria-label="Resolve as cancelled"] button').click();
+    await press("Resolve as cancelled");
     // The repeat is sent with the operation already cancelled: the client's own checks would refuse it, so it is the key that carries it.
     await expect($('[data-testid="resolutions-answer"]')).toHaveText(expect.stringContaining("This records no remote outcome"), { wait: 60_000 });
     const sent = await posts("resolutions");
@@ -122,7 +128,7 @@ describe("the recovery page of one operation (#365)", () => {
     expect((await api(at, "h-recovery", "POST", `/operations/${op}/resolutions`, { to: "cancelled", reason: "the other operator" })).status).toBe(201);
     const before = (await events()).filter((e) => e.type === "operation-state").length;
     await reason("Resolve as cancelled", "never sent");
-    await $('form[aria-label="Resolve as cancelled"] button').click();
+    await press("Resolve as cancelled");
     await expect($('[data-testid="resolutions-answer"]')).toHaveText(expect.stringContaining("the operation is cancelled"), { wait: 30_000 });
     expect((await answers()).filter((a) => a.startsWith(`/operations/${op}/resolutions `))).toEqual([`/operations/${op}/resolutions 409`]);
     // once: read after the server's 409 was answered and shown, so the refused write is settled and the event list cannot still grow from it
@@ -133,7 +139,7 @@ describe("the recovery page of one operation (#365)", () => {
     this.timeout(120_000);
     await start("seed=noattempt");
     await open();
-    await $('form[aria-label="Take over"] button').click();
+    await press("Take over");
     await expect($('[data-testid="takeovers-input"]')).toHaveText("Give a reason.", { wait: 20_000 });
     // 4.1.3: the refused input is an alert on its own element.
     await expect($('[data-testid="takeovers-input"]')).toHaveAttribute("role", "alert");

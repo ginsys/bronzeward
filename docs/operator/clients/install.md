@@ -84,14 +84,14 @@ yourself needs no signature: you made it.
 ## Verify a release
 
 Run these in an empty directory, in this order. They check the Linux amd64 client of
-`v0.1.0-alpha.1`; change `V` and `F` for another release or file. Step 5 is only for a client
+`v0.1.0-alpha.2`; change `V` and `F` for another release or file. Step 5 is only for a client
 archive for your own platform. You need `curl`, `sha256sum`, `cosign` (these
 commands were run with 3.1.7) and a signed-in `gh`.
 
 1. Download the archive, `SHA256SUMS` and its signature bundle:
 
    ```bash
-   V=0.1.0-alpha.1
+   V=0.1.0-alpha.2
    F=bronzewardctl_${V}_linux_amd64.tar.gz
    for f in "$F" SHA256SUMS SHA256SUMS.sigstore.json; do
      curl -fsSLO "https://github.com/ginsys/bronzeward/releases/download/v$V/$f"
@@ -112,7 +112,7 @@ commands were run with 3.1.7) and a signed-in `gh`.
    too. The two `--certificate-github-workflow-...` options tie the signature to Bronzeward: they
    require that a run of this repository on `main` called it. Keep both. The identity ends in the
    commit of the shared workflow, `dc021bb4fc862447e0810d095dd28ece7507ad8e` for
-   `v0.1.0-alpha.1`. It changes when this repository moves its pin, so the command accepts any
+   `v0.1.0-alpha.2`. It changes when this repository moves its pin, so the command accepts any
    commit.
 
 3. Check the archive against `SHA256SUMS`. You downloaded one archive, so check only its line.
@@ -144,7 +144,7 @@ commands were run with 3.1.7) and a signed-in `gh`.
    the expected result:
 
    ```text
-   Client  bronzewardctl v0.1.0-alpha.1, needs API revision 44 or later
+   Client  bronzewardctl v0.1.0-alpha.2, needs API revision 44 or later
    Server  unknown
    bronzewardctl: no context selected: add one with bronzewardctl context add
    ```

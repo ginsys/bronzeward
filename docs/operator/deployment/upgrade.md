@@ -70,8 +70,10 @@ side on one database, as several servers of one release can
 earlier commit; without one, one source tree stands for both. On a throwaway cluster, once: from
 `v0.1.0-alpha.1` to a locally built release with a test-only migration and back, under a request loop. One of 241
 API reads failed during the update and is not explained; none of 156 did during the rollback
-([record](../../design/research/20261224-kube-shape-rehearsal.md#several-pods-an-update-and-a-rollback)). An update
-between two published releases has not run.
+([record](../../design/research/20261224-kube-shape-rehearsal.md#several-pods-an-update-and-a-rollback)).
+Between two published releases, `v0.1.0-alpha.1` to `v0.1.0-alpha.2` ran once, on a cluster in use with one replica:
+18 page requests about 5 seconds apart, all answered `200`; the older server served for two minutes on the migrated
+database with no error in its log. That run says nothing about going back.
 
 **With the Kubernetes manifests of `v0.1.0-alpha.1`, replacing the pods can fail a few requests** with `503`:
 a gateway still sends to a pod that is stopping. Later manifests let both containers wait 10 seconds before they
@@ -123,7 +125,8 @@ period at least 30 seconds longer than the longest apply attempt
 
 ## Check the stored configurations
 
-For this release, read also [the update to the Talos v1.15 library](#the-update-to-the-talos-v115-library).
+For an update from `v0.1.0-alpha.1`, read also
+[the update to the Talos v1.15 library](#the-update-to-the-talos-v115-library).
 
 A newer Talos library can refuse a configuration that the older one accepted. Nothing changes on a
 machine then, but every publication that composes that configuration fails until it is repaired. The new
@@ -219,6 +222,8 @@ kubectl -n bronzeward logs -f job/bronzeward-check-library --pod-running-timeout
 - It is not tried again after a failure, and Kubernetes begins to stop it after 30 minutes. A day
   after its end Kubernetes may remove it, with its pod's log. To check again sooner, first delete it:
   `kubectl -n bronzeward delete job bronzeward-check-library`.
+- If Flux applies this Job, remove `ttlSecondsAfterFinished`: Flux creates a removed Job again, so the check runs
+  again.
 - Its label is its own, so the Service sends it no request. Bronzeward's manifests hold no network policy. If
   you have one, see whether its selector also matches `app.kubernetes.io/name: bronzeward-check-library`; this pod
   must reach DNS, PostgreSQL and OpenBao. Do not give the Job the server's label instead.
@@ -227,11 +232,12 @@ kubectl -n bronzeward logs -f job/bronzeward-check-library --pod-running-timeout
   and fields, and can name a group, a cluster or an address from that file: read it before you share it.
 
 The Job was validated against the Kubernetes schemas, made from both the plain manifests and the
-ResourceSet's; it was not run on a cluster.
+ResourceSet's. It ran once on a cluster in use, without the volumes the two programs do not use and without
+`ttlSecondsAfterFinished`: 22 seconds, `20 checked, 0 refused, 0 not checked`.
 
 ### The update to the Talos v1.15 library
 
-This update brings the Talos library v1.15.0, which Bronzeward reads and checks configurations with. Your
+`v0.1.0-alpha.2` brings the Talos library v1.15.0, which Bronzeward reads and checks configurations with. Your
 machines stay on Talos v1.14, and v1.14 stays the only Talos version a cluster can have. The update itself
 changes nothing on a machine.
 

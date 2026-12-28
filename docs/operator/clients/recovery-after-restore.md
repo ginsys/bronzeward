@@ -2,8 +2,8 @@
 
 **You want** to bring an installation back into use after the database, the provider store (OpenBao)
 or the credential store was restored from a backup. A restore takes the installation back to the
-backup's moment. Operations that were in flight look in flight again, and a request sent before the
-restore may still land on a machine. Bronzeward therefore holds each machine in a **scope** until it
+[moment restored to](../recovery.md#restoring-from-a-backup). Operations that were in flight look in
+flight again, and a request sent before the restore may still land on a machine. Bronzeward therefore holds each machine in a **scope** until it
 is checked and released. You enter recovery, once; the server then releases each machine that passes
 every check, which takes several minutes, and ends recovery mode. Only a machine that stays closed
 needs you [by hand](#by-hand-a-machine-that-stays-closed). Words such as epoch, scope and operation
@@ -24,10 +24,10 @@ a machine.
 
 ### 1. Enter recovery
 
-Before the first server start on a restored database, put everybody removed since the backup in
-`auth.deniedSubjects`. The restore forgot those revocations and brought back the grants, tokens and
-rules of the backup, so this list is what keeps a removed person or service out. Where your own
-admin role was granted after the backup, run [`grant-admin`](../README.md#identities-and-roles) on
+Before the first server start on a restored database, put everybody removed after the moment restored
+to in `auth.deniedSubjects`. The restore forgot those revocations and brought back the grants, tokens
+and rules of that moment, so this list is what keeps a removed person or service out. Where your own
+admin role was granted after that moment, run [`grant-admin`](../README.md#identities-and-roles) on
 the server before you enter.
 
 Run this on the server that was started for recovery, once the restores are done. Name each
@@ -87,8 +87,8 @@ the machine to you. `not known` means the server you asked cannot say. A machine
 that stays closed does not hold up the others.
 
 At the end, "Recovery mode" reads `off`, and "Exited" says `by the server`. After a restore of the
-database, a machine you added after the backup is not here: add it again. `bronzewardctl status`
-shows the state in one line, beside the server's start mode, any open drift and any unresolved
+database, a machine you added after the moment restored to is not here: add it again.
+`bronzewardctl status` shows the state in one line, beside the server's start mode, any open drift and any unresolved
 operation.
 
 ## By hand: a machine that stays closed
@@ -239,7 +239,7 @@ Two controls on the page are about the whole installation, not one machine:
   hand](#exit-by-hand).
 - **Revoke identity** takes an identity chosen by name, or the issuer and subject of a person with
   no record, and a reason; one press sends it. Use it to record again each revocation that a
-  database restore erased. A service identity created after the backup has no record to revoke:
+  database restore erased. A service identity created after that moment has no record to revoke:
   keep it in `auth.deniedSubjects`. A revocation is permanent. The same act on the command line is `identity
   revoke` (see the [reference](cli-reference.md#identity-revoke)).
 
