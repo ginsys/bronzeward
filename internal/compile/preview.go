@@ -2,9 +2,11 @@ package compile
 
 import (
 	"crypto/rand"
-	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 
 	"go.yaml.in/yaml/v3"
 
@@ -16,6 +18,8 @@ import (
 // composition is not known without its value.
 var ErrNotText = errors.New("compile: a reference whose secret is no text")
 
+var errTakenApart = errors.New("compile: a secret stands in a value that is put together from parts")
+
 // Preview composes stored texts without a key: made-up text stands for each secret, the same for one
 // secret in every composition of one Preview, so two of its results are equal where the texts are.
 type Preview struct {
@@ -26,7 +30,7 @@ type Preview struct {
 type previewed struct{ key, encoding string }
 
 type stoodFor struct {
-	name, key string
+	name, key string // the name in the first text that has it
 	ref       ingest.Reference
 }
 
@@ -72,7 +76,7 @@ func (p *Preview) Compose(parts []Part) (out Composed, err error) {
 			}
 		}
 		if real[i], err = ingest.StandIns(part.Text, func(name string, r ingest.Reference) string {
-			return p.of(previewed{part.Keys[name], r.Encoding}, r)
+			return p.of(previewed{part.Keys[name], r.Encoding}, name, r)
 		}); err != nil {
 			return out, err
 		}
@@ -92,19 +96,27 @@ func (p *Preview) Compose(parts []Part) (out Composed, err error) {
 }
 
 // putBack is the composition b with its references in the place of the made-up text, those inside the
-// embedded documents that the parts identify included.
+// embedded documents that the parts identify included. Such a document is found by its text, so one whose
+// text also stands somewhere as ordinary text is left as text. Made-up text that Talos took apart is no
+// whole value, and no reference can stand there: that is an error.
 func (p *Preview) putBack(b []byte, parts []Part, real []ingest.Resolved) (ingest.Sanitized, map[string]string, error) {
 	none := func(err error) (ingest.Sanitized, map[string]string, error) { return ingest.Sanitized{}, nil, err }
 	formats := map[string]string{} // by the embedded document's text
-	for i, part := range parts {
-		for _, e := range part.Text.Declarations().Embedded {
+	if slices.ContainsFunc(parts, func(part Part) bool { return len(part.Text.Declarations().Embedded) > 0 }) {
+		for i, part := range parts {
+			at := map[string]string{}
+			for _, e := range part.Text.Declarations().Embedded {
+				at[e.Path] = e.Format
+			}
 			text, err := real[i].Input().Bytes()
 			if err != nil {
 				return none(err)
 			}
-			if err := ingest.WalkLeaves(text, nil, func(at ingest.Path, n *yaml.Node) error {
-				if at.String() == e.Path {
-					formats[n.Value] = e.Format
+			if err := ingest.WalkLeaves(text, nil, func(p ingest.Path, n *yaml.Node) error {
+				if was, ok := formats[n.Value]; ok && was != at[p.String()] {
+					formats[n.Value] = ""
+				} else {
+					formats[n.Value] = at[p.String()]
 				}
 				return nil
 			}); err != nil {
@@ -113,11 +125,11 @@ func (p *Preview) putBack(b []byte, parts []Part, real []ingest.Resolved) (inges
 		}
 	}
 	decl, keys := ingest.Declarations{References: map[string]ingest.Reference{}}, map[string]string{}
-	embedded := map[string]string{} // by path
+	embedded := map[string]string{} // by path, all written as YAML: JSON has no reference
 	if len(formats) > 0 {
 		if err := ingest.WalkLeaves(b, nil, func(at ingest.Path, n *yaml.Node) error {
-			if f, ok := formats[n.Value]; ok {
-				embedded[at.String()] = f
+			if f := formats[n.Value]; f != "" {
+				embedded[at.String()] = "yaml"
 				decl.Embedded = append(decl.Embedded, ingest.Embedded{Path: at.String(), Format: f})
 			}
 			return nil
@@ -127,13 +139,25 @@ func (p *Preview) putBack(b []byte, parts []Part, real []ingest.Resolved) (inges
 	}
 	out, err := ingest.RewriteLeaves(b, embedded, func(_ ingest.Path, n *yaml.Node) error {
 		if s, ok := p.secrets[n.Value]; ok {
-			*n = yaml.Node{Kind: yaml.ScalarNode, Tag: "!bwref", Value: s.name}
-			decl.References[s.name], keys[s.name] = s.ref, s.key
+			name := s.name
+			for i := 2; ; i++ {
+				if key, taken := keys[name]; !taken || key == s.key && decl.References[name] == s.ref {
+					break
+				}
+				name = fmt.Sprintf("%s-%d", s.name, i)
+			}
+			*n = yaml.Node{Kind: yaml.ScalarNode, Tag: "!bwref", Value: name}
+			decl.References[name], keys[name] = s.ref, s.key
 		}
 		return nil
 	}, nil)
 	if err != nil {
 		return none(err)
+	}
+	for made := range p.secrets {
+		if strings.Contains(string(out), made) {
+			return none(errTakenApart)
+		}
 	}
 	text, err := ingest.Stored(string(out), decl)
 	return text, keys, err
@@ -178,16 +202,13 @@ func twoForms(real []ingest.Resolved, composed []byte) ([]TwoForms, error) {
 	return out, nil
 }
 
-func (p *Preview) of(id previewed, r ingest.Reference) string {
+func (p *Preview) of(id previewed, name string, r ingest.Reference) string {
 	v, ok := p.by[id]
 	if !ok {
-		b := make([]byte, 16) // a byte field loads it, and no text written before can hold it
-		_, _ = rand.Read(b)   // it never fails (crypto/rand)
-		v = base64.StdEncoding.EncodeToString(b)
-		p.by[id], p.secrets[v] = v, stoodFor{fmt.Sprintf("s%d", len(p.secrets)), id.key, r}
-		if r.Kind == provider.KindCAKey {
-			p.secrets[v] = stoodFor{ingest.CAKeyName, id.key, r}
-		}
+		b := make([]byte, 16)     // a byte field loads it, and no text written before can hold it
+		_, _ = rand.Read(b)       // it never fails (crypto/rand)
+		v = hex.EncodeToString(b) // no letter of it changes in an address, so a part of a value shows it
+		p.by[id], p.secrets[v] = v, stoodFor{name, id.key, r}
 	}
 	return v
 }
