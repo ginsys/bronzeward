@@ -75,7 +75,9 @@ func (s Side) YAML() (string, error) {
 		}
 		return out
 	}
-	return asYAML(clean(s.Node))
+	out := clean(s.Node)
+	spell(out, false) // an alias of an empty null is a null of its own here
+	return asYAML(out)
 }
 
 // asYAML is n as YAML that reads back as n. The library writes some blocks of text so that they do not;
