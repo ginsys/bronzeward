@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"net/http"
 	"strings"
@@ -118,18 +119,7 @@ func TestBuildReleaseRefusalRedactsTheFragmentName(t *testing.T) {
 	if ref.extra["fragment"] != "<redacted>" || ref.extra["layer"] != "site" {
 		t.Errorf("refusal names fragment %v in layer %v; want <redacted> in site", ref.extra["fragment"], ref.extra["layer"])
 	}
-	b.noSecretIn(ref.detail + " " + strings.Join(stringMembers(ref.extra), " "))
-}
-
-// stringMembers is the text of each member of a refusal that is one.
-func stringMembers(extra map[string]any) []string {
-	var out []string
-	for _, v := range extra {
-		if s, ok := v.(string); ok {
-			out = append(out, s)
-		}
-	}
-	return out
+	b.noSecretIn(fmt.Sprint(ref.extra) + ref.detail)
 }
 
 // check-library composes as a publication does and prints the same refusal.
