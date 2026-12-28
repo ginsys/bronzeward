@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"slices"
 	"strconv"
-	"strings"
 
 	"go.yaml.in/yaml/v3"
 
@@ -46,7 +46,7 @@ func References(body ingest.Sanitized) ([]Key, error) {
 			}
 			open[n] = true
 			defer delete(open, n)
-			if _, holds := r.embedded[n]; n.Tag == refTag || holds && strings.Contains(n.Value, refTag) {
+			if _, holds := r.embedded[n]; n.Tag == refTag || holds && embedsRef(n.Value) {
 				out = append(out, Key{Document: id, Pointer: pointer})
 				return
 			}
@@ -71,4 +71,16 @@ func References(body ingest.Sanitized) ([]Key, error) {
 		}
 		walk(top, "")
 	}
+}
+
+// embedsRef reports whether the embedded document text holds a reference, however its tag is
+// written. One that does not parse counts as holding one.
+func embedsRef(text string) bool {
+	var doc yaml.Node
+	if yaml.Unmarshal([]byte(text), &doc) != nil {
+		return true
+	}
+	var holds func(n *yaml.Node) bool
+	holds = func(n *yaml.Node) bool { return n.Tag == refTag || slices.ContainsFunc(n.Content, holds) }
+	return holds(&doc)
 }

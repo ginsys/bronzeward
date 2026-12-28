@@ -35,6 +35,15 @@ func TestReferences(t *testing.T) {
 			[]places.Key{{Pointer: "/holder"}, {Pointer: "/other"}}},
 		"a list of merged blocks": {"a: &a {K: !bwref one}\nb: &b {L: !bwref two}\nenv:\n  <<: [*a, *b]\n", declare("one", "two"),
 			[]places.Key{{Pointer: "/a/K"}, {Pointer: "/b/L"}, {Pointer: "/env/K"}, {Pointer: "/env/L"}}},
+		"a merge of a merge": {"a: &a {K: !bwref one}\nb: &b {<<: *a}\nenv: {<<: *b}\n", declare("one"),
+			[]places.Key{{Pointer: "/a/K"}, {Pointer: "/b/K"}, {Pointer: "/env/K"}}},
+		"a tag written other ways": {"%TAG !x! !bw\n---\na: !bwref 'one'\nb: !bwref \"two\"\nc: !<!bwref> three\n" +
+			"d: !x!ref four\ne: !%62wref five\nf: !bwref >-\n  six\n", declare("one", "two", "three", "four", "five", "six"),
+			[]places.Key{{Pointer: "/a"}, {Pointer: "/b"}, {Pointer: "/c"}, {Pointer: "/d"}, {Pointer: "/e"}, {Pointer: "/f"}}},
+		"another way in an embedded document": {"holder: |\n  k: !%62wref one\n", embedded,
+			[]places.Key{{Pointer: "/holder"}}},
+		"look-alikes": {"a: bwref\nb: !!str bwref\nc: !!binary YndyZWYgYQ==\nd: {<<: [{e: f}]}\ng: |\n  h: bwref\n",
+			ingest.Declarations{}, nil},
 	} {
 		body, err := ingest.Stored(tc.text, tc.decl)
 		if err != nil {

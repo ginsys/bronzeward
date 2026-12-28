@@ -47,8 +47,8 @@ func ownText() *refusal {
 }
 
 type changeInput struct {
-	Place        string            `json:"place"`
-	Machine      string            `json:"machine"`
+	Place        *string           `json:"place"`
+	Machine      *string           `json:"machine"`
 	Act          string            `json:"act"`
 	Document     string            `json:"document"`
 	Pointer      *string           `json:"pointer"`
@@ -58,11 +58,11 @@ type changeInput struct {
 
 func (in *changeInput) check(*API) error {
 	switch {
-	case (in.Place == "") == (in.Machine == ""):
+	case (in.Place == nil) == (in.Machine == nil):
 		return errors.New("exactly one of place and machine is given")
-	case in.Place != "" && !slices.Contains([]string{"all", "controlplane", "worker"}, in.Place):
+	case in.Place != nil && !slices.Contains([]string{"all", "controlplane", "worker"}, *in.Place):
 		return errors.New("place is all, controlplane or worker")
-	case in.Machine != "" && id.MustHave(in.Machine, id.Machine) != nil:
+	case in.Machine != nil && id.MustHave(*in.Machine, id.Machine) != nil:
 		return errors.New("machine is a machine's identifier")
 	case !slices.Contains([]string{"set", "unset", "leave-out", "attach", "detach"}, in.Act):
 		return errors.New("act is set, unset, leave-out, attach or detach")
@@ -89,6 +89,14 @@ func (in *changeInput) check(*API) error {
 		return errors.New("pointer is a JSON pointer")
 	}
 	return nil
+}
+
+// at is the place of a checked write, and its machine, "" for a wider place.
+func (in *changeInput) at() (place, machine string) {
+	if in.Machine != nil {
+		return "machine", *in.Machine
+	}
+	return *in.Place, ""
 }
 
 // keyedDigest covers the value, which can hold a secret (§7.1); an act with no value has none.
@@ -220,7 +228,7 @@ func passesFor(ctx context.Context, db querier, q *request, cluster, machine str
 // guardChangeReplay refuses a repeat of a write at a machine by a caller who no longer passes: the
 // stored answer holds the value (RULING-20261228-1157-291).
 func guardChangeReplay(ctx context.Context, db rowsQuerier, q *request) error {
-	machine := q.input.(*changeInput).Machine
+	_, machine := q.input.(*changeInput).at()
 	if machine == "" {
 		return nil
 	}
@@ -238,13 +246,20 @@ func guardChangeReplay(ctx context.Context, db rowsQuerier, q *request) error {
 // write leaves nothing.
 func writeChange(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, error) {
 	in, cluster := q.input.(*changeInput), q.r.PathValue("id")
+	place, machine := in.at()
+	// The machines whose texts the write reads are held, before the cluster's row (§5 rule 5): a hide and
+	// a new import base lock them, so every check of the caller below sees one state.
+	if _, err := tx.ExecContext(ctx, `SELECT FROM machine WHERE cluster = $1 AND ($2 = '' OR id = $2) ORDER BY id FOR SHARE`,
+		cluster, machine); err != nil {
+		return result{}, err
+	}
 	revision, contract, err := lockChanges(ctx, tx, cluster)
 	if err != nil {
 		return result{}, err
 	}
 	var base string
-	if in.Machine != "" {
-		base, err = importBaseOf(ctx, tx, cluster, in.Machine)
+	if machine != "" {
+		base, err = importBaseOf(ctx, tx, cluster, machine)
 		if errors.Is(err, sql.ErrNoRows) {
 			return result{}, refuse(http.StatusNotFound, "not-found", "no such machine in this cluster")
 		}
@@ -263,7 +278,7 @@ func writeChange(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, e
 	if slices.Contains(cardKinds, kind) || in.Document == "" && (pointer == cardList || strings.HasPrefix(pointer, cardList+"/")) {
 		return notBuilt("a network card is not configured here yet")
 	}
-	if in.Machine != "" {
+	if machine != "" {
 		ok, err := passes(ctx, tx, q, cluster, base)
 		if err != nil {
 			return result{}, err
@@ -272,12 +287,8 @@ func writeChange(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, e
 			return result{}, ownText()
 		}
 	}
-	place := in.Place
-	if in.Machine != "" {
-		place = "machine"
-	}
 	target := places.Key{Document: in.Document, Pointer: pointer}
-	held, err := heldAt(ctx, tx, cluster, place, in.Machine, target)
+	held, err := heldAt(ctx, tx, cluster, place, machine, target)
 	if err != nil {
 		return result{}, err
 	}
@@ -303,14 +314,10 @@ func writeChange(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, e
 	if err != nil {
 		return result{}, err
 	}
-	// Nothing decodes the value of a version this build does not render, and no stored text is read.
-	if !rendered && (typed.Fault == "" || typed.Fault == ingest.TypedNotDecodable) {
-		return result{}, refuse(http.StatusUnprocessableEntity, "validation-failed",
-			"This build cannot check values for this cluster's Talos version.").with("rule", string(compile.RuleContract))
-	}
+	// For a version this build does not render, no stored text is read.
 	secret := typed.Fault == ingest.TypedSecret
-	if !secret {
-		if secret, err = referenced(ctx, tx, q, cluster, place, in.Machine, target); err != nil {
+	if !secret && rendered {
+		if secret, err = referenced(ctx, tx, q, cluster, place, machine, target); err != nil {
 			return result{}, err
 		}
 	}
@@ -318,11 +325,14 @@ func writeChange(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, e
 		return result{}, refuse(http.StatusUnprocessableEntity, "validation-failed", "Passwords and keys cannot be typed here yet.").
 			with("rule", string(ingest.TypedSecret))
 	}
-	switch typed.Fault {
-	case ingest.TypedNotASetting:
+	switch {
+	case typed.Fault == ingest.TypedNotASetting:
 		return result{}, refuse(http.StatusUnprocessableEntity, "validation-failed", "Type the value itself.").
 			with("rule", string(typed.Fault))
-	case ingest.TypedNotDecodable:
+	case !rendered: // nothing decodes the value
+		return result{}, refuse(http.StatusUnprocessableEntity, "validation-failed",
+			"This build cannot check values for this cluster's Talos version.").with("rule", string(compile.RuleContract))
+	case typed.Fault == ingest.TypedNotDecodable:
 		reason := typed.Reason
 		if reason == "" {
 			reason = "Talos cannot read this value."
@@ -344,7 +354,7 @@ func writeChange(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, e
 		}
 		status, changeID = http.StatusCreated, id.New(id.Change)
 	}
-	b := changeBody{ID: changeID, Place: place, Machine: in.Machine, Act: in.Act, Document: &in.Document, Pointer: &pointer,
+	b := changeBody{ID: changeID, Place: place, Machine: machine, Act: in.Act, Document: &in.Document, Pointer: &pointer,
 		Value: &typed.Text, Author: q.principal.ID, Revision: revision}
 	if err := tx.QueryRowContext(ctx, `INSERT INTO waiting_change (id, cluster, act, place, machine, document, pointer, text, author, at, revision)
 		VALUES ($1, $2, $3, $4, nullif($5, ''), $6, $7, $8, $9, now(), $10)
@@ -355,7 +365,7 @@ func writeChange(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, e
 	}
 	b.At = b.At.UTC()
 	// At a wider place only a person with `author` reads a value; at a machine the writer passed.
-	if in.Machine == "" && !authorHere(q, cluster) {
+	if machine == "" && !authorHere(q, cluster) {
 		b.Value = nil
 	}
 	return result{status: status, body: b, subjects: []string{cluster, b.ID}, change: actOf(b)}, nil

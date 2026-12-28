@@ -3078,7 +3078,7 @@ reference.
 
 | Case | Result |
 | --- | --- |
-| extraction would make a reference, or refuses what it found as one; the value holds `!bwref`; or a text that counts for a machine of the place holds a reference at, under or around the setting. The texts looked at are the attached fragments, the cluster's own and shared ones, and the import bases for which the caller passes, never another | `422` `secret-not-here` for `set`, `unset` and `leave-out`. It names the path only. No generation is committed: nothing goes to OpenBao, there is no claim and no row, and no log holds the value |
+| extraction would make a reference, or refuses what it found as one; the value holds `!bwref`, as a tag or in a text, however it is written and in whichever of its documents; or a text that counts for a machine of the place holds a reference at, under or around the setting. The texts looked at are the attached fragments, the cluster's own and shared ones, and the import bases for which the caller passes, never another | `422` `secret-not-here` for `set`, `unset` and `leave-out`. It names the path only. No generation is committed: nothing goes to OpenBao, there is no claim and no row, and no log holds the value |
 | a secret typed where nothing marks it | stored as text, as in any source today ([compilation §2.4](compilation.md#24-what-identification-does-not-promise)) |
 
 Step 4 takes a typed secret before it removes today's way of giving one.
@@ -3388,10 +3388,12 @@ Rules for every transaction:
    transaction that holds a draft takes another claim only without waiting;
    and recovery entry takes claims after the machine rows, which cannot cycle
    with a claim transaction, since each of those holds the installation state
-   `FOR SHARE` and entry takes it `FOR UPDATE` (§12.2). A write or an Undo of a
-   change that waits (§3.7) takes the installation state and then only the
-   cluster's row, by raising its change counter, before it reads the list, so
-   the writes of one list run in turn. A commitment then
+   `FOR SHARE` and entry takes it `FOR UPDATE` (§12.2). A write of a
+   change that waits (§3.7) takes the installation state, then `FOR SHARE` the
+   machine rows whose texts it reads (its machine's, or every one of the
+   cluster's for a wider place), so a hide or a new import base waits for it,
+   then the cluster's row, by raising its change counter, before it reads the
+   list, so the writes of one list run in turn. An Undo takes no machine row. A commitment then
    takes its cluster's rollout lock, which only commitments take (execution
    and recovery choice §10.29). The act-order lock comes last, just before the act is written, and is
    held to the end of the transaction, so acts become visible in recording
