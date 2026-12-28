@@ -1,0 +1,260 @@
+package api
+
+import (
+	"cmp"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/ginsys/bronzeward/internal/ingest"
+	"github.com/ginsys/bronzeward/internal/places"
+)
+
+// configurationPlaces are the places that a cluster has today: all its machines, or those of one role.
+var configurationPlaces = []string{"all", "controlplane", "worker"}
+
+// configurationPlaceBody is what stands at one place of a cluster (persistence-api.md §3.1.2). Nothing is
+// composed, and no machine's own text is read.
+type configurationPlaceBody struct {
+	Place          string                      `json:"place"`
+	Machines       []configurationMachine      `json:"machines"`
+	WithoutRole    []configurationMachine      `json:"withoutRole"`
+	OwnTextNotRead bool                        `json:"ownTextNotRead"`
+	Readable       bool                        `json:"readable"`
+	Reason         *string                     `json:"reason"`
+	Compared       bool                        `json:"compared"`
+	Settings       []configurationPlaceSetting `json:"settings"`
+	Refused        []configurationPlaceFault   `json:"refused"`
+}
+
+type configurationPlaceSetting struct {
+	configurationSetting
+	Machines     []string                `json:"machines"`
+	OverriddenBy []configurationOverride `json:"overriddenBy"`
+}
+
+// configurationOverride is what a fragment of a narrower place says, and at which machines.
+type configurationOverride struct {
+	configurationSide
+	Machines []string `json:"machines"`
+}
+
+type configurationPlaceFault struct {
+	configurationFault
+	Machines []string `json:"machines"`
+}
+
+// configurationAt decides among the fragments that stand at the place and at wider ones, once for the
+// machines that get the same.
+func configurationAt(ctx context.Context, tx *sql.Tx, cluster, place string) (configurationPlaceBody, error) {
+	body := configurationPlaceBody{Place: place, Machines: []configurationMachine{}, WithoutRole: []configurationMachine{},
+		OwnTextNotRead: true, Readable: true, Settings: []configurationPlaceSetting{}, Refused: []configurationPlaceFault{}}
+	kind := places.Role
+	if place == "all" {
+		kind = places.All
+	}
+	machines, err := standings(ctx, tx, cluster, func(m snapshotMachine) bool {
+		shown := configurationMachine{ID: m.machine, Name: optional(m.name), Role: optional(m.role)}
+		stands := kind == places.All || m.role == place
+		if stands {
+			body.Machines = append(body.Machines, shown)
+		} else if m.role == "" {
+			body.WithoutRole = append(body.WithoutRole, shown)
+		}
+		return stands
+	})
+	if err != nil {
+		return body, err
+	}
+	var faults told[configurationFault]
+	for _, m := range machines {
+		for _, f := range m.faults {
+			if err := faults.add(configurationFault{f.cause, f.profile, f.fragment, f.layer, f.revision, f.sources}, m.machine); err != nil {
+				return body, err
+			}
+		}
+	}
+	for _, f := range faults.all {
+		body.Refused = append(body.Refused, configurationPlaceFault{f.what, f.machines})
+	}
+	p := placeReader{texts: map[string]placedText{}, marked: map[string][]ingest.Path{}, decided: map[string]*placeDecision{}}
+	var lines told[configurationSetting]
+	narrower := map[string]*placeDecision{} // by machine
+	for _, m := range machines {
+		here, err := p.decide(m, func(k places.Kind) bool { return k <= kind })
+		if err != nil {
+			return body, err
+		}
+		if narrower[m.machine], err = p.decide(m, func(k places.Kind) bool { return k > kind }); err != nil {
+			return body, err
+		}
+		if here == nil || narrower[m.machine] == nil {
+			reason := unreadText
+			body.Readable, body.Reason, body.Settings = false, &reason, []configurationPlaceSetting{}
+			return body, nil
+		}
+		if here.lines == nil {
+			if here.lines, err = here.at(kind); err != nil {
+				return body, err
+			}
+		}
+		for _, l := range here.lines {
+			if err := lines.add(l, m.machine); err != nil {
+				return body, err
+			}
+		}
+	}
+	for _, l := range lines.all {
+		out := configurationPlaceSetting{l.what, l.machines, []configurationOverride{}}
+		var over told[configurationSide]
+		for _, m := range l.machines {
+			d := narrower[m]
+			sides, err := d.answer.sides(d.result, d.result.Sides(places.Key(l.what.configurationKey)))
+			if err != nil {
+				return body, err
+			}
+			for _, s := range sides {
+				if l.what.From != nil && s.configurationKey == l.what.configurationKey && s.says(l.what.configurationValue) {
+					continue
+				}
+				if err := over.add(s, m); err != nil {
+					return body, err
+				}
+			}
+		}
+		for _, o := range over.all {
+			out.OverriddenBy = append(out.OverriddenBy, configurationOverride{o.what, o.machines})
+		}
+		body.Settings = append(body.Settings, out)
+	}
+	slices.SortFunc(body.Settings, func(x, y configurationPlaceSetting) int {
+		return cmp.Or(places.Key(x.configurationKey).Compare(places.Key(y.configurationKey)), cmp.Compare(x.Machines[0], y.Machines[0]))
+	})
+	return body, nil
+}
+
+// says reports whether v is known to be what o is: of two secrets nobody can tell.
+func (v configurationValue) says(o configurationValue) bool {
+	return !v.Secret && !o.Secret && v.Deleted == o.Deleted && (v.Value == nil) == (o.Value == nil) && (v.Value == nil || *v.Value == *o.Value)
+}
+
+// told is what is told of machines, each thing once with its machines, in the order it was first told.
+type told[T any] struct {
+	all []toldOf[T]
+	at  map[string]int
+}
+
+type toldOf[T any] struct {
+	what     T
+	machines []string
+}
+
+func (t *told[T]) add(what T, machine string) error {
+	b, err := json.Marshal(what)
+	if err != nil {
+		return err
+	}
+	if t.at == nil {
+		t.at = map[string]int{}
+	}
+	i, ok := t.at[string(b)]
+	if !ok {
+		i = len(t.all)
+		t.at[string(b)] = i
+		t.all = append(t.all, toldOf[T]{what: what})
+	}
+	if ms := t.all[i].machines; !slices.Contains(ms, machine) {
+		t.all[i].machines = append(ms, machine)
+	}
+	return nil
+}
+
+// placeReader reads each fragment once, and decides once for machines that get the same fragments.
+type placeReader struct {
+	texts   map[string]placedText
+	marked  map[string][]ingest.Path
+	decided map[string]*placeDecision
+}
+
+type placeDecision struct {
+	answer placedAnswer
+	result places.Result
+	lines  []configurationSetting
+}
+
+// decide decides among the fragments of m whose place wanted accepts, nil where they cannot be read as settings.
+func (p placeReader) decide(m standingMachine, wanted func(places.Kind) bool) (*placeDecision, error) {
+	at := places.Machine{Name: m.machine, Role: m.role}
+	d := &placeDecision{answer: placedAnswer{marked: map[int][]ingest.Path{}}}
+	var texts []places.Text
+	same := []string{m.role}
+	for _, revision := range m.fragments {
+		place := placeOf(m.sources[revision].layer, at)
+		if !wanted(place.Kind) {
+			continue
+		}
+		t, ok := p.texts[revision]
+		if !ok {
+			var err error
+			if t, err = revisionText(revision, m.sources[revision]); err != nil {
+				return nil, err
+			}
+			marked, err := ingest.SecretPaths(t.Body)
+			if err != nil {
+				return nil, nil
+			}
+			p.texts[revision], p.marked[revision] = t, marked
+		}
+		t.At, t.profile = place, m.profiles[revision]
+		d.answer.marked[len(texts)] = p.marked[revision]
+		d.answer.texts = append(d.answer.texts, t)
+		texts = append(texts, t.Text)
+		same = append(same, fmt.Sprint(place.Kind), revision, t.profile)
+	}
+	key := strings.Join(same, " ")
+	if was, ok := p.decided[key]; ok {
+		return was, nil
+	}
+	r, err := places.Decide(at, nil, texts)
+	if err != nil {
+		return nil, nil
+	}
+	d.result = r.Lift()
+	p.decided[key] = d
+	return d, nil
+}
+
+// at is each setting that a text at a place of the kind speaks of.
+func (d *placeDecision) at(kind places.Kind) ([]configurationSetting, error) {
+	out := []configurationSetting{}
+	stands := func(sides []places.Side) bool {
+		return slices.ContainsFunc(sides, func(s places.Side) bool { return d.answer.texts[s.Text].At.Kind == kind })
+	}
+	for _, s := range d.result.Settings {
+		others := slices.Concat(s.Beats, s.Same)
+		if !stands(append([]places.Side{s.Winner}, others...)) {
+			continue
+		}
+		o, err := d.answer.decided(d.result, s.Key, byPlace, s.Winner, others)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	for _, f := range d.result.Refusals {
+		sides := d.result.Sides(f.Key)
+		if !stands(sides) {
+			continue
+		}
+		o := configurationSetting{configurationKey: configurationKey(f.Key), DecidedBy: byUndecided}
+		var err error
+		if o.Sides, err = d.answer.sides(d.result, sides); err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, nil
+}

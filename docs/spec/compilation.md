@@ -2447,7 +2447,7 @@ and API §16).
 
 ### 6.4 Which text gives a setting
 
-**Built; one route uses it, the read of one machine, and no page yet**
+**Built; one route uses it, the read of one machine or one place, and no page yet**
 (ginsys/bronzeward#1730; `internal/places`, `internal/api/places.go`; choice §16.60). It is the rules of
 [How Bronzeward will work, "What wins"](../design/way-of-working.md#what-wins),
 made exact. Today's composition (§6) goes on: it lays the fragments in an order,
@@ -3999,7 +3999,7 @@ in place as
     machine with a key in any fragment is never decided.
 43. **A read by place uses made-up text for each secret, and names the text that
     gives a setting** (§6.4; persistence and API §3.1.2; ginsys/bronzeward#1730;
-    the read of one machine is built, the read of a place is not). It replaces
+    built, but no page uses it yet). It replaces
     the preview of a draft that this choice held (ginsys/bronzeward#336; specified on 1 December 2026, never built, and
     removed on 28 December 2026). The result before anything is saved, the other
     half of that preview, comes with ginsys/bronzeward#1731. The preview found a

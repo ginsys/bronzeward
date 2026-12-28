@@ -654,7 +654,7 @@ second item, since it compiles the pin where no machine selects the name itself.
 They compare with the published head, so a draft
 that proposes a revision changes their answer only once it is published. Both
 read the source graph and render nothing. What a machine
-gets from the published state is the read by place (§3.1.2, built for one machine); its result
+gets from the published state is the read by place (§3.1.2); its result
 before publication is planned in ginsys/bronzeward#1731. Both count only the machines a publication would
 cover, those with an import base (choice §17.33). In the published state that is
 the Applied release's (§3.2), so a machine published and not yet adopted or
@@ -701,16 +701,16 @@ cases the implementing issues carry:
 
 ### 3.1.2 Reading a configuration by place
 
-**The read of a machine is built (API revision 54); the read of a place is specified, not built**
-(ginsys/bronzeward#1730; choice §17.77). A person opens
+**Built** (ginsys/bronzeward#1730; choice §17.77): the read of a machine from API revision 54, that of a
+place from 56. A person opens
 a place or a machine of a cluster and reads each setting, the text that gives
 it and what that text beats. Which text gives a setting, and how what is stored
 today is read as places, are
 [compilation §6.4](compilation.md#64-which-text-gives-a-setting).
 
 **The route.** `GET /clusters/{id}/configuration` with exactly one of
-`machine=<id>` and `place=all`, `controlplane` or `worker`; anything else, and
-`place` until it is built, is `400 invalid-request`. It is a request, not an operation: it stores nothing,
+`machine=<id>` and `place=all`, `controlplane` or `worker`; anything else
+is `400 invalid-request`. It is a request, not an operation: it stores nothing,
 records no act, opens no secret, calls no node and writes none of the answer to a
 log. Every answer, refusals included, carries `Cache-Control: no-store`, and none
 has an ETag. One `REPEATABLE READ` snapshot, taken under the installation state
@@ -753,7 +753,7 @@ caller may not read: a caller who passes the check below reads which side wins.
 | `readable`, `reason`, `at` | `false` with a reason of compilation §6.4 where the stored texts cannot be read as places yet, and the settings that the reason is about; `settings` is then empty. The releases of the machine stay as they are. A machine without an import base is `false` with `no-import-base` for every caller, which is no secret |
 | `compared` | whether the result was composed and equals, by digest, what today's composition gives with the same made-up text for each secret |
 | `settings` | in the order of the documents and paths |
-| `twoForms` | each setting that stands in an old field and in its newer document, with the texts of each |
+| `twoForms` | each setting that stands in an old field and in its newer document, with the texts of each; `null` where the texts were not composed |
 | `refused` | below |
 | `release` | the `Applied` release, or `null`, and `sameTexts`: whether what the machine runs was made from the texts that this answer reads. Where an operation set `Applied`: the same import base revision, and the same fragment revisions in the same order. Where an adoption set it, the machine holds its import base as it was ([execution §6.3](execution-recovery.md#63-adopt)): the same import base revision, and no fragment in this answer. Only identifiers are compared, never a text. `false` means that what the machine runs differs from what is shown here, or can |
 | `hostname` | the name that a release made now would fill in, or `null` (compilation §6 step 5a) |
@@ -782,8 +782,11 @@ not the facts recorded beside it (§3.2.1).
 - `settings`: each with the `machines` that get it, since an assignment gives a
   fragment to a machine and not to a cluster. Machines that get other fragments
   at the place have a line of their own.
+- A machine without an import base stands under `all`, gets nothing, and is in
+  `withoutRole` of the other two places.
 - `beats` names what a wider place gives, and `overriddenBy` the fragments of
-  narrower places, with their machines.
+  narrower places, with their machines. One that says the same is not listed
+  there; of two secrets nobody can tell, so that one is.
 - What the rules refuse between two fragments of the place is `undecided`.
 - `ownTextNotRead` is `true`: a machine's own text can give the setting too. The
   read of the machine tells.
@@ -4904,6 +4907,7 @@ API revisions:
 | 53 | Where the server's release after a restore stands (§9.2, execution and recovery §7.7, [ginsys/bronzeward#1716](https://github.com/ginsys/bronzeward/issues/1716)): `GET /recovery` gains `automatic` on the answer and on each scope in recovery mode, and `exit.automatic`. A client of an earlier revision ignores the members, and a client of this one says nothing of them where they are absent; no client minimum moves |
 | 54 | What one machine gets, setting by setting (§3.1.2, [ginsys/bronzeward#1730](https://github.com/ginsys/bronzeward/issues/1730)): `GET /clusters/{id}/configuration?machine=`, for any role on the cluster. A client of an earlier revision is unaffected, and a client that reads it first reads `apiRevision`: an earlier server answers `404` for the route. No client minimum moves |
 | 55 | Changes that wait, the first part (§3.7, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `GET` and `POST /clusters/{id}/changes` and `DELETE /clusters/{id}/changes/{change}`, and an act of one gains `change`. A client of an earlier revision is unaffected, and no client minimum moves |
+| 56 | What stands at one place of a cluster (§3.1.2, [ginsys/bronzeward#1730](https://github.com/ginsys/bronzeward/issues/1730)): `GET /clusters/{id}/configuration` takes `place` in the stead of `machine`. A server of revision 54 or 55 answers `400 invalid-request` for it. A client of an earlier revision is unaffected, and no client minimum moves |
 
 ### 9.2 Resources and routes
 
@@ -4961,7 +4965,7 @@ the first-key supply and the talos-access read name the two key permissions,
 | `POST /clusters/{id}/kubeconfigs` (hand out an admin kubeconfig, §3.4; API revision 42; body `{}` or `lifetimeSeconds`); synchronous, no operation. The refusals and the idempotency record are those of the talosconfig route above, with the cause `no-kubernetes-ca` where the latest first key holds no Kubernetes CA | 201 with `kubeconfig`, `cluster`, `context`, `server`, `notAfter`, `serial`, `act`, `epoch`; an act (§10.5) | `warden`, human only |
 | `GET /clusters/{id}/talos-access` (whether Bronzeward holds the cluster's Talos CA key, §3.3 "Presence"; no query, no ETag; API revision 12): `present`, and `version` and `createdTime` when present, `reason` when not; `secretsMissing` where a first-key act names a set (API revision 41); never a key, a path or a policy | 200, `Cache-Control: no-store`; `404 not-found` for no such cluster | `warden`; a service `author` and the *first-key* or the *key-replacement* permission (§10.3.1; API revision 22) |
 | `GET /clusters/{id}/document-kinds` (the document kinds the cluster's machines already set, from what each machine's newest import base recorded, §3.2.5; no query, no ETag; API revision 48): `kinds`, the sorted kind names, and `legacy`, whether a document is the legacy configuration (no kind, and `machine`, `cluster`, `debug` or `persist`); names only, never document text, and it reads no stored copy | 200, `Cache-Control: no-store`; `404 not-found` for no such cluster | `viewer` on the cluster |
-| `GET /clusters/{id}/configuration?machine=…` (what one machine gets, setting by setting, and from where, §3.1.2; exactly one `machine`, no ETag; API revision 54): the members of §3.1.2's table. A caller who may not read the machine's own text is answered without its values | 200, `Cache-Control: no-store` | any role |
+| `GET /clusters/{id}/configuration?machine=…` (what one machine gets, setting by setting, and from where, §3.1.2; no ETag; API revision 54), or `?place=` with `all`, `controlplane` or `worker` (what stands at a place, API revision 56); exactly one of the two: the members of §3.1.2. A caller who may not read the machine's own text is answered without its values | 200, `Cache-Control: no-store` | any role |
 | `POST /ingestions` (import or drift adoption of a machine's configuration), with `If-Match` carrying the named draft's ETag, which the operation binds | 202, `ingest`, created `running` with its staging claim (§5.1) | `warden`, human only (§10.3) |
 | `GET /ingestions/{id}/review` (the staged change of a paused ingestion, compilation §3.6) | 200, `Cache-Control: no-store` | `warden`, human only (§10.3) |
 | `GET /import-base-revisions/{id}` (the summary of an import base revision, §3.2; no query, no ETag): `id`; `machine`; `author`, the principal that wrote it; `createdAt`; `documentBytes`, the size of its sanitized document; `references`, how many reference rows it holds; `embedded`, how many embedded entries it holds; `parent` (API revision 37, §3.2.2), `null` for a revision an ingestion wrote, the identifier of the revision it was thinned from, and left out for a caller who may not read that revision's document. No document text, no digest, no reference name and no generation path **(choice §17.38)**; the read records no act. `hidden`: `null`, or `by` and `at`, with `reason` for a permitted reader alone (§3.2.1; API revision 26) | 200, `Cache-Control: no-store` | `author`, human only (§10.3) |
@@ -10458,7 +10462,7 @@ design and evidence do not settle the question. Each is marked in place as
 
 77. **A cluster's configuration is read by place, and a caller who may not read a
     machine's own text gets an answer made without its values** (§3.1.2;
-    ginsys/bronzeward#1730; built for a machine). It replaces the preview of a
+    ginsys/bronzeward#1730; built). It replaces the preview of a
     draft (ginsys/bronzeward#336), which was never built. Decided by the campaign
     lead on 28 December 2026 under the
     [way of working](../design/way-of-working.md) that the owner accepted; the

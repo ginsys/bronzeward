@@ -381,7 +381,9 @@ func TestConfigurationNotRead(t *testing.T) {
 		code       string
 	}{
 		{at, "h-viewer", http.StatusBadRequest, "invalid-request"},
-		{at + "?place=all", "h-viewer", http.StatusBadRequest, "invalid-request"},
+		{at + "?place=site", "h-viewer", http.StatusBadRequest, "invalid-request"},
+		{at + "?place=all&place=all", "h-viewer", http.StatusBadRequest, "invalid-request"},
+		{at + "?place=all", "", http.StatusForbidden, "forbidden"},
 		{at + "?machine=" + full + "&place=all", "h-viewer", http.StatusBadRequest, "invalid-request"},
 		{at + "?machine=" + full + "&machine=" + empty, "h-viewer", http.StatusBadRequest, "invalid-request"},
 		{at + "?machine=" + id.New(id.Machine), "h-viewer", http.StatusNotFound, "not-found"},
