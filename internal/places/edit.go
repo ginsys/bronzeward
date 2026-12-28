@@ -276,6 +276,9 @@ func (e *editor) typed(text string) (*yaml.Node, string) {
 		if referenceIn(&doc) {
 			return nil, "the typed value holds a reference"
 		}
+		if mergeIn(&doc) {
+			return nil, unreadable
+		}
 		if first == nil {
 			var expanded any // the library refuses here what copy could not end
 			if doc.Decode(&expanded) != nil {
@@ -284,6 +287,17 @@ func (e *editor) typed(text string) (*yaml.Node, string) {
 			first = doc.Content[0]
 		}
 	}
+}
+
+// mergeIn reports whether a block in n or below it has a merge key, as the write judges one. A
+// decode skips what a merge overrides, so it would pass over a value there that copy cannot end.
+func mergeIn(n *yaml.Node) bool {
+	for i := 0; n.Kind == yaml.MappingNode && i < len(n.Content); i += 2 {
+		if deref(n.Content[i]).ShortTag() == "!!merge" {
+			return true
+		}
+	}
+	return slices.ContainsFunc(n.Content, mergeIn)
 }
 
 // referenceIn reports whether a node or one below it holds a reference. An alias is not followed:
