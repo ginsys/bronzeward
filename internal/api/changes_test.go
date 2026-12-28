@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -67,7 +68,15 @@ func (c *changeEnv) post(token, body string, key ...string) *httptest.ResponseRe
 
 // set is the body that types value at place (a machine's identifier, or a wider place).
 func set(place, document, pointer, value string, base ...float64) string {
-	b := map[string]any{"act": "set", "document": document, "pointer": pointer, "value": value}
+	return changeAt(place, map[string]any{"act": "set", "document": document, "pointer": pointer, "value": value}, base...)
+}
+
+// unvalued is the body of an act that takes no value.
+func unvalued(act, place, document, pointer string, base ...float64) string {
+	return changeAt(place, map[string]any{"act": act, "document": document, "pointer": pointer}, base...)
+}
+
+func changeAt(place string, b map[string]any, base ...float64) string {
 	if strings.HasPrefix(place, "mch_") {
 		b["machine"] = place
 	} else {
@@ -203,7 +212,8 @@ func TestChangeRefusals(t *testing.T) {
 		{"a name for a card", author, set("all", "LinkAliasConfig/net0", "/selector/match", "x"), 422, "validation-failed", "not-built"},
 		{"a card's shared address", author, set("all", "HCloudVIPConfig/10.0.0.1", "/link", "eth0"), 422, "validation-failed", "not-built"},
 		{"the old card list", author, set("all", "", "/machine/network/interfaces", "x"), 422, "validation-failed", "not-built"},
-		{"another act", author, `{"place":"all","act":"unset","document":"","pointer":"/machine/env/BW_Y"}`, 422, "validation-failed", "not-built"},
+		{"attach", author, `{"place":"all","act":"attach"}`, 422, "validation-failed", "not-built"},
+		{"detach", author, `{"place":"all","act":"detach"}`, 422, "validation-failed", "not-built"},
 	} {
 		before := c.rows()
 		rec := c.post(tc.token, tc.body)
@@ -230,6 +240,182 @@ func TestChangeRefusals(t *testing.T) {
 	decode[map[string]any](t, c.post(author, set("all", "", "/machine/env/null", "v")), http.StatusCreated)
 }
 
+// ownBase is an import base with a setting of each shape: a value, a reference, a list, and a block
+// left out as a whole.
+func ownBase() *seededBase {
+	return &seededBase{document: "version: v1alpha1\nmachine:\n  type: worker\n  env:\n    BW_X: a\n    BW_PASS: !bwref registry/pass\n" +
+		"  certSANs:\n    - a.example\n  kubelet:\n    extraArgs:\n      $patch: delete\n",
+		embedded: "[]", references: []string{"registry/pass"}}
+}
+
+// §3.7: "Use the wider value" and "Leave it out here" are stored with no value, at each place, and
+// replace the row that is there.
+func TestChangeUnsetAndLeaveOut(t *testing.T) {
+	c := newChangeEnv(t, ownBase())
+	c.imported("document", "h-importer")
+	importer, author := c.human("h-importer"), c.human("h-author")
+	made := []map[string]any{}
+	for _, tc := range []struct{ token, body string }{
+		{importer, unvalued("unset", c.machine, "", "/machine/env/BW_X")},
+		{importer, unvalued("unset", c.machine, "", "/machine/certSANs")},
+		{importer, unvalued("unset", c.machine, "", "/machine/kubelet/extraArgs")}, // a delete says something
+		{importer, unvalued("leave-out", c.machine, "", "/machine/env/BW_NEW")},
+		{author, unvalued("leave-out", "all", "", "/machine/env/BW_X")},
+		{author, unvalued("leave-out", "all", "", "/machine/certSANs")},
+		{author, unvalued("leave-out", "controlplane", "", "/machine/nodeLabels/a")},
+		{c.robot, unvalued("leave-out", "worker", "KubeNodeConfig", "")},
+		// A caller who does not pass is judged without the machine's own text.
+		{author, unvalued("leave-out", "worker", "", "/machine/env/BW_PASS")},
+	} {
+		row := decode[map[string]any](t, c.post(tc.token, tc.body), http.StatusCreated)
+		if _, ok := row["value"]; ok || !strings.Contains(tc.body, `"act":"`+fmt.Sprint(row["act"])+`"`) {
+			t.Errorf("%s: %v", tc.body, row)
+		}
+		made = append(made, row)
+	}
+	if n := count(t, c.db, "SELECT count(*) FROM waiting_change WHERE text = ''"); n != len(made) {
+		t.Errorf("%d rows with no text; want %d", n, len(made))
+	}
+	for _, r := range c.list(importer, "") {
+		if _, ok := r["value"]; ok {
+			t.Errorf("listed %v", r)
+		}
+	}
+	// A row of one act is replaced by another at its revision.
+	at, rev := made[4]["id"], made[4]["revision"].(float64)
+	typed := decode[map[string]any](t, c.post(author, set("all", "", "/machine/env/BW_X", "v", rev)), http.StatusOK)
+	left := decode[map[string]any](t, c.post(author, unvalued("leave-out", "all", "", "/machine/env/BW_X", typed["revision"].(float64))), http.StatusOK)
+	if typed["id"] != at || left["id"] != at || left["act"] != "leave-out" || left["value"] != nil {
+		t.Errorf("replaced %v then %v", typed, left)
+	}
+}
+
+// §3.7 "Refusals of a write" for the acts that take no value: the first that applies answers, and
+// no row changes.
+func TestChangeBareRefusals(t *testing.T) {
+	c := newChangeEnv(t, ownBase())
+	c.imported("document", "h-importer")
+	author, importer, viewer := c.human("h-author"), c.human("h-importer"), c.human("h-viewer")
+	decode[map[string]any](t, c.post(importer, set(c.machine, "", "/machine/env/BW_HELD", "one")), http.StatusCreated)
+	typed := decode[map[string]any](t, c.post(importer, set(c.machine, "", "/machine/env/BW_W", "one")), http.StatusCreated)
+
+	un := func(place, pointer string, base ...float64) string {
+		return unvalued("unset", place, "", pointer, base...)
+	}
+	out := func(place, pointer string, base ...float64) string {
+		return unvalued("leave-out", place, "", pointer, base...)
+	}
+	for _, tc := range []struct {
+		name, token, body string
+		status            int
+		code, rule        string
+	}{
+		{"a viewer", viewer, out("all", "/machine/env/BW_Y"), 403, "forbidden", ""},
+		{"an unknown machine", author, out(id.New(id.Machine), "/machine/env/BW_Y"), 404, "not-found", ""},
+		{"a value with unset", author, `{"place":"all","act":"unset","document":"","pointer":"/machine/env/BW_Y","value":"v"}`, 400, "invalid-request", ""},
+		{"a value with leave-out", author, `{"place":"all","act":"leave-out","document":"","pointer":"/machine/env/BW_Y","value":"v"}`, 400, "invalid-request", ""},
+		{"no pointer", author, `{"place":"all","act":"unset","document":""}`, 400, "invalid-request", ""},
+		{"no JSON pointer", author, out("all", "machine"), 400, "invalid-request", ""},
+		{"a document with no name", author, unvalued("unset", "all", "HostnameConfig/", "/hostname"), 400, "invalid-request", ""},
+		{"a card", author, unvalued("unset", "all", "LinkConfig/eth0", "/up"), 422, "validation-failed", "not-built"},
+		{"a whole card", author, unvalued("leave-out", "all", "LinkConfig/eth0", ""), 422, "validation-failed", "not-built"},
+		{"the old card list", author, out("all", "/machine/network/interfaces"), 422, "validation-failed", "not-built"},
+		{"the block of the old card list", author, out("all", "/machine/network"), 422, "validation-failed", "not-built"},
+		{"not-built before own-text", author, un(c.machine, "/machine/network"), 422, "validation-failed", "not-built"},
+		{"another author at a machine", author, un(c.machine, "/machine/env/BW_X"), 403, "forbidden", "own-text"},
+		{"a service at a machine", c.robot, out(c.machine, "/machine/env/BW_X"), 403, "forbidden", "own-text"},
+		{"own-text before stale-base", author, out(c.machine, "/machine/env/BW_HELD", 999), 403, "forbidden", "own-text"},
+		{"a row not seen", importer, un(c.machine, "/machine/env/BW_HELD"), 409, "conflict", "stale-base"},
+		{"a row that moved", importer, out(c.machine, "/machine/env/BW_HELD", 999), 409, "conflict", "stale-base"},
+		{"a block that holds a row", importer, out(c.machine, "/machine/env"), 409, "conflict", "overlaps"},
+		{"the role", author, out("all", "/machine/type"), 422, "validation-failed", "role-not-here"},
+		{"a block that holds the role", importer, un("all", "/machine"), 422, "validation-failed", "role-not-here"},
+		{"the whole machine config", author, out("all", ""), 422, "validation-failed", "role-not-here"},
+		{"unset over a reference", importer, un(c.machine, "/machine/env/BW_PASS"), 422, "validation-failed", "secret-not-here"},
+		{"leave-out over a reference", importer, out("worker", "/machine/env/BW_PASS"), 422, "validation-failed", "secret-not-here"},
+		{"a secret before nothing-here", importer, un("all", "/machine/env/BW_PASS"), 422, "validation-failed", "secret-not-here"},
+		{"a secret before not-a-setting", importer, out("all", "/machine/env/BW_PASS/$patch"), 422, "validation-failed", "secret-not-here"},
+		{"unset at a wider place", importer, un("all", "/machine/env/BW_X"), 409, "conflict", "nothing-here"},
+		{"unset of what is not said", importer, un(c.machine, "/machine/env/BW_NONE"), 409, "conflict", "nothing-here"},
+		{"unset inside a list", importer, un(c.machine, "/machine/certSANs/0"), 409, "conflict", "nothing-here"},
+		{"unset inside a value", importer, un(c.machine, "/machine/env/BW_X/a"), 409, "conflict", "nothing-here"},
+		{"unset of a waiting value", importer, un(c.machine, "/machine/env/BW_W", typed["revision"].(float64)), 409, "conflict", "nothing-here"},
+		{"nothing-here before not-a-setting", importer, un("all", "/machine/env/$patch"), 409, "conflict", "nothing-here"},
+		{"a path that patches", author, out("all", "/machine/env/$patch"), 422, "validation-failed", "not-a-setting"},
+		{"the version", author, out("all", "/version"), 422, "validation-failed", "not-a-setting"},
+		{"unset of the version", importer, un(c.machine, "/version"), 422, "validation-failed", "not-a-setting"},
+		{"a document's kind", author, unvalued("leave-out", "all", "KubeNodeConfig", "/kind"), 422, "validation-failed", "not-a-setting"},
+		{"an unknown field", author, out("all", "/machine/nosuch"), 422, "validation-failed", "not-decodable"},
+		{"an unknown document", author, unvalued("leave-out", "all", "NoSuchConfig", ""), 422, "validation-failed", "not-decodable"},
+		{"inside a list", author, out("all", "/machine/certSANs/0"), 422, "validation-failed", "not-decodable"},
+		{"below a value", author, out("all", "/machine/time/disabled/x"), 422, "validation-failed", "not-decodable"},
+	} {
+		before := c.list(importer, "")
+		rec := c.post(tc.token, tc.body)
+		p := wantProblem(t, rec, tc.status, tc.code)
+		if rule, _ := p["rule"].(string); rule != tc.rule {
+			t.Errorf("%s: rule %q; want %q (%s)", tc.name, rule, tc.rule, rec.Body)
+		}
+		if after := c.list(importer, ""); !reflect.DeepEqual(before, after) {
+			t.Errorf("%s: the list changed: %v", tc.name, after)
+		}
+	}
+	// What "nothing here" says: under a block that this place leaves out, it names the block.
+	for pointer, want := range map[string]string{
+		"/machine/env/BW_NONE":            "This place says nothing of its own here.",
+		"/machine/kubelet/extraArgs/a":    "This place leaves out /machine/kubelet/extraArgs as a whole. Use the wider value there.",
+		"/machine/kubelet/extraArgs/a/b":  "This place leaves out /machine/kubelet/extraArgs as a whole. Use the wider value there.",
+		"/machine/kubelet/extraConfig/ab": "This place says nothing of its own here.",
+	} {
+		p := wantProblem(t, c.post(importer, un(c.machine, pointer)), 409, "conflict")
+		if p["rule"] != "nothing-here" || p["detail"] != want {
+			t.Errorf("%s: %v", pointer, p)
+		}
+	}
+	// A full list takes no new row of these acts either.
+	mustExec(t, c.db, `INSERT INTO waiting_change (id, cluster, act, place, document, pointer, text, author, at, revision)
+		SELECT 'chg_' || substr(translate(md5(n::text), '0189', 'abcd') || 'aaaaaaaaaaaaaaaaaaaaaaaaaa', 1, 26), $1, 'set', 'worker', '',
+			'/machine/env/F' || n, 'v', $2, now(), 1000000 + n FROM generate_series(1, 998) n`, c.cluster, c.principalOf("h-author"))
+	if p := wantProblem(t, c.post(author, out("all", "/machine/env/BW_Y")), 409, "conflict"); p["rule"] != "list-full" || c.rows() != maxChanges {
+		t.Errorf("%v, %d rows", p, c.rows())
+	}
+}
+
+// §3.7 test 4: two machines that differ only in what a caller may not read give that caller the same
+// answer to every write of these acts.
+func TestChangeBareSaysNothingHidden(t *testing.T) {
+	plain := ownBase()
+	plain.document, plain.references = "machine:\n  type: worker\n", nil
+	answers := [2][]string{}
+	for i, base := range []*seededBase{ownBase(), plain} {
+		c := newChangeEnv(t, base)
+		c.imported("document", "h-importer")
+		author := c.human("h-author")
+		for _, act := range []string{"unset", "leave-out"} {
+			for _, place := range []string{"all", "worker", c.machine} {
+				for _, pointer := range []string{"/machine/env/BW_X", "/machine/env/BW_PASS", "/machine/kubelet/extraArgs/a"} {
+					rec := c.post(author, unvalued(act, place, "", pointer))
+					var body map[string]any
+					if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+						t.Fatal(err)
+					}
+					answers[i] = append(answers[i], fmt.Sprint(act, " ", pointer, ": ", rec.Code, body["rule"], body["detail"]))
+				}
+			}
+		}
+	}
+	if !slices.Equal(answers[0], answers[1]) {
+		t.Errorf("%q\n%q", answers[0], answers[1])
+	}
+}
+
+// §3.7: an own text that cannot be read as settings refuses no write; the comparison is to tell why.
+func TestChangeUnsetOverUnreadableText(t *testing.T) {
+	c := newChangeEnv(t, &seededBase{document: "machine:\n  type: worker\n  env:\n    <<: {BW_X: a}\n", embedded: "[]"})
+	c.imported("document", "h-importer")
+	decode[map[string]any](t, c.post(c.human("h-importer"), unvalued("unset", c.machine, "", "/machine/env/BW_NONE")), http.StatusCreated)
+}
+
 // §3.7: a cluster of a Talos version this build does not render is told so, a value no parser takes
 // too, and no stored text is read: the reference at this setting changes no answer.
 func TestChangeUnrenderedContract(t *testing.T) {
@@ -241,6 +427,17 @@ func TestChangeUnrenderedContract(t *testing.T) {
 		p := wantProblem(t, c.post(c.human("h-importer"), set(c.machine, "", "/machine/env/BW_PASS", value)), 422, "validation-failed")
 		if p["rule"] != rule || c.rows() != 0 {
 			t.Errorf("%q: %v, %d rows", value, p, c.rows())
+		}
+	}
+	for _, tc := range []struct{ act, pointer, rule string }{
+		{"unset", "/machine/env/BW_PASS", "contract"},
+		{"leave-out", "/machine/env/BW_PASS", "contract"},
+		{"unset", "/machine/env/BW_NONE", "contract"},
+		{"leave-out", "/machine/env/$patch", "not-a-setting"},
+	} {
+		p := wantProblem(t, c.post(c.human("h-importer"), unvalued(tc.act, c.machine, "", tc.pointer)), 422, "validation-failed")
+		if p["rule"] != tc.rule || c.rows() != 0 {
+			t.Errorf("%s %s: %v, %d rows", tc.act, tc.pointer, p, c.rows())
 		}
 	}
 }
@@ -373,6 +570,8 @@ func TestChangeTakesNoSecret(t *testing.T) {
 		"that reference at a wider place":  {importer, set("worker", "", "/machine/env/BW_PASS", changeSentinel)},
 		"an attached fragment's reference": {author, set("all", "", "/machine/env/BW_OWN", changeSentinel)},
 		"under a reference":                {author, set("all", "", "/machine/env/BW_OWN/x", changeSentinel)},
+		"a leave-out over a reference":     {author, unvalued("leave-out", "all", "", "/machine/env/BW_OWN")},
+		"an unset over a reference":        {importer, unvalued("unset", c.machine, "", "/machine/env/BW_PASS")},
 	} {
 		rec := c.post(tc.token, tc.body)
 		if p := wantProblem(t, rec, 422, "validation-failed"); p["rule"] != "secret-not-here" {

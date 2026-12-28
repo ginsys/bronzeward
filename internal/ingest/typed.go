@@ -45,14 +45,9 @@ func HoldsReference(n *yaml.Node) bool {
 // value holds no secret, and its answer holds nothing of it. Of several faults the first in the
 // order secret, not a setting, not decodable answers.
 func Type(value Unresolved, document string, path []string, decodes func([]byte) (string, error)) (Typed, error) {
-	// What names the document is no setting of it.
-	names := []string{"apiVersion", "kind", "name"}
-	if document == "" {
-		names = []string{"apiVersion", "kind", "version"}
-	}
 	// A value no parser takes is first no setting, where the pointer says that alone.
 	unread := TypedNotDecodable
-	if len(path) == 0 || len(path) == 1 && slices.Contains(names, path[0]) || slices.Contains(path, "$patch") {
+	if len(path) == 0 || naming(document, path) || slices.Contains(path, "$patch") {
 		unread = TypedNotASetting
 	}
 	d := yaml.NewDecoder(bytes.NewReader(value.bytes()))
@@ -100,23 +95,11 @@ func Type(value Unresolved, document string, path []string, decodes func([]byte)
 		return Typed{Fault: TypedSecret}, nil
 	}
 
-	head := DocumentHead(document)
-	if len(path) == 0 || len(path) == 1 && slices.Contains(names, path[0]) {
+	if len(path) == 0 || naming(document, path) {
 		return Typed{Fault: TypedNotASetting}, nil
 	}
 
-	// Each is a string, one that reads as null or a number too.
-	scalar := func(s string) *yaml.Node { return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: s} }
-	node := v
-	for _, key := range slices.Backward(path) {
-		node = &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{scalar(key), node}}
-	}
-	body := &yaml.Node{Kind: yaml.MappingNode}
-	for _, s := range head {
-		body.Content = append(body.Content, scalar(s))
-	}
-	body.Content = append(body.Content, node.Content...)
-	b, err := yaml.Marshal(body)
+	b, err := stating(document, path, v)
 	if err != nil {
 		return Typed{Fault: TypedNotDecodable}, nil
 	}
@@ -157,4 +140,49 @@ func Type(value Unresolved, document string, path []string, decodes func([]byte)
 		stored = strings.TrimSuffix(stored, "\n")
 	}
 	return Typed{Text: stored}, nil
+}
+
+// Untyped judges the setting path of document for an act that takes no value (persistence-api.md
+// §3.7). A document may be taken whole, but what names it is no setting, nor is a step that patches.
+// Of a setting, decodes is given the document with a null there.
+func Untyped(document string, path []string, decodes func([]byte) (string, error)) (Typed, error) {
+	if naming(document, path) || slices.Contains(path, "$patch") {
+		return Typed{Fault: TypedNotASetting}, nil
+	}
+	b, err := stating(document, path, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!null"})
+	if err != nil {
+		return Typed{Fault: TypedNotDecodable}, nil
+	}
+	reason, err := decodes(b)
+	if err != nil || reason == "" {
+		return Typed{}, err
+	}
+	return Typed{Fault: TypedNotDecodable, Reason: reason}, nil
+}
+
+// naming reports a path to what names document, which is no setting of it.
+func naming(document string, path []string) bool {
+	names := []string{"apiVersion", "kind", "name"}
+	if document == "" {
+		names = []string{"apiVersion", "kind", "version"}
+	}
+	return len(path) == 1 && slices.Contains(names, path[0])
+}
+
+// stating is document with v at path and no other setting; the document alone where path is empty.
+func stating(document string, path []string, v *yaml.Node) ([]byte, error) {
+	// Each is a string, one that reads as null or a number too.
+	scalar := func(s string) *yaml.Node { return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: s} }
+	node := v
+	for _, key := range slices.Backward(path) {
+		node = &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{scalar(key), node}}
+	}
+	body := &yaml.Node{Kind: yaml.MappingNode}
+	for _, s := range DocumentHead(document) {
+		body.Content = append(body.Content, scalar(s))
+	}
+	if len(path) > 0 {
+		body.Content = append(body.Content, node.Content...)
+	}
+	return yaml.Marshal(body)
 }

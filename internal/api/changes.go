@@ -21,8 +21,8 @@ import (
 )
 
 // The changes that wait (persistence-api.md §3.7): one list for each cluster, which no publication,
-// plan or release reads. This part writes the act `set` of a setting that configures no network
-// card; the list and Undo take a row of any act.
+// plan or release reads. This part writes the acts `set`, `unset` and `leave-out` of a setting that
+// configures no network card; the list and Undo take a row of any act.
 
 const (
 	maxChangeDocument = 512
@@ -72,10 +72,12 @@ func (in *changeInput) check(*API) error {
 		return refuse(http.StatusUnprocessableEntity, "validation-failed", fmt.Sprintf(
 			"a document is at most %d bytes, a pointer %d and a value %d", maxChangeDocument, maxChangePointer, maxChangeValue)).
 			with("rule", "too-long")
-	case in.Act != "set":
+	case in.Act == "attach" || in.Act == "detach":
 		return nil // refused in the transaction, after the checks that come first
-	case in.Value.Size() == 0:
+	case in.Act == "set" && in.Value.Size() == 0:
 		return errors.New("value is required")
+	case in.Act != "set" && in.Value.Size() > 0:
+		return errors.New("value is given with set only")
 	case in.Pointer == nil:
 		return errors.New("pointer is required")
 	case !utf8.ValidString(in.Document) || strings.ContainsFunc(in.Document, isControl):
@@ -277,12 +279,15 @@ func writeChange(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, e
 	notBuilt := func(what string) (result, error) {
 		return result{}, refuse(http.StatusUnprocessableEntity, "validation-failed", what).with("rule", "not-built")
 	}
-	if in.Act != "set" {
-		return notBuilt("only a value can be typed yet")
+	if in.Act == "attach" || in.Act == "detach" {
+		return notBuilt("an item of the library is not attached or detached here yet")
 	}
 	pointer := *in.Pointer
 	kind, _, _ := strings.Cut(in.Document, "/")
-	if slices.Contains(cardKinds, kind) || in.Document == "" && (pointer == cardList || strings.HasPrefix(pointer, cardList+"/")) {
+	// The block that holds the old interface list takes a value only when it is empty, and goes
+	// with the list otherwise.
+	if slices.Contains(cardKinds, kind) || in.Document == "" && (pointer == cardList ||
+		strings.HasPrefix(pointer, cardList+"/") || in.Act != "set" && pointer == "/machine/network") {
 		return notBuilt("a network card is not configured here yet")
 	}
 	if machine != "" {
@@ -312,12 +317,21 @@ func writeChange(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, e
 	}
 	path, _ := ingest.PointerTokens(pointer) // check() has read it
 	_, rendered := compile.DecodeData[contract]
-	typed, err := ingest.Type(in.Value, in.Document, path, func(doc []byte) (string, error) {
+	decodes := func(doc []byte) (string, error) {
 		if !rendered {
 			return "", nil
 		}
 		return compile.Setting(contract, doc)
-	})
+	}
+	var typed ingest.Typed
+	switch in.Act {
+	case "set":
+		typed, err = ingest.Type(in.Value, in.Document, path, decodes)
+	case "leave-out":
+		typed, err = ingest.Untyped(in.Document, path, decodes)
+	default: // unset adds no text, so there is nothing to decode
+		typed, err = ingest.Untyped(in.Document, path, func([]byte) (string, error) { return "", nil })
+	}
 	if err != nil {
 		return result{}, err
 	}
@@ -331,6 +345,11 @@ func writeChange(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, e
 	if secret {
 		return result{}, refuse(http.StatusUnprocessableEntity, "validation-failed", "Passwords and keys cannot be typed here yet.").
 			with("rule", string(ingest.TypedSecret))
+	}
+	if in.Act == "unset" && rendered {
+		if err := somethingHere(ctx, tx, cluster, base, target); err != nil {
+			return result{}, err
+		}
 	}
 	switch {
 	case typed.Fault == ingest.TypedNotASetting:
@@ -362,7 +381,10 @@ func writeChange(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, e
 		status, changeID = http.StatusCreated, id.New(id.Change)
 	}
 	b := changeBody{ID: changeID, Place: place, Machine: machine, Act: in.Act, Document: &in.Document, Pointer: &pointer,
-		Value: &typed.Text, Author: q.principal.ID, Revision: revision}
+		Author: q.principal.ID, Revision: revision}
+	if in.Act == "set" {
+		b.Value = &typed.Text
+	}
 	if err := tx.QueryRowContext(ctx, `INSERT INTO waiting_change (id, cluster, act, place, machine, document, pointer, text, author, at, revision)
 		VALUES ($1, $2, $3, $4, nullif($5, ''), $6, $7, $8, $9, now(), $10)
 		ON CONFLICT (cluster, place, machine, document, pointer, card, fragment, profile)
@@ -424,6 +446,35 @@ func unmoved(row *changeBody, base *int64) error {
 		ref = ref.with("change", row.ID).with("revision", row.Revision).with("author", row.Author).with("at", row.At)
 	}
 	return ref
+}
+
+// somethingHere is §3.7's nothing-here: the place's stored own text says something at or inside
+// target. base is the import base in use of the machine, "" for none and for a wider place, which has
+// no stored text of its own. A text that cannot be read as settings refuses nothing: the comparison
+// is to tell why it cannot.
+func somethingHere(ctx context.Context, tx *sql.Tx, cluster, base string, target places.Key) error {
+	under := ""
+	if base != "" {
+		r := &snapshotReader{ctx: ctx, tx: tx, j: publishJob{cluster: cluster}}
+		sources, err := r.readSources([]snapshotMachine{{importBase: base}})
+		if err != nil {
+			return err
+		}
+		body, err := ingest.Stored(sources[base].document, sources[base].declarations)
+		if err != nil {
+			return fmt.Errorf("source %s: %w", base, err)
+		}
+		says, block, err := places.Says(body, target)
+		if err != nil || says {
+			return nil //nolint:nilerr // see above
+		}
+		under = block
+	}
+	message := "This place says nothing of its own here."
+	if under != "" {
+		message = "This place leaves out " + under + " as a whole. Use the wider value there."
+	}
+	return refuse(http.StatusConflict, "conflict", message).with("rule", "nothing-here")
 }
 
 // referenced reports whether a text that counts for a machine of the place holds a reference at,
