@@ -362,6 +362,9 @@ func TestLibrarySaveChecks(t *testing.T) {
 			[]string{"doc[0]", "doc[1]"}},
 		{"a null", "null\n", "fragment-unreadable", []string{"doc[0]"}},
 		{"an empty block", "{}\n", "rejected", []string{"doc[0]"}},
+		{"a version alone", "version: v1alpha1\n", "rejected", []string{"doc[0]"}},
+		{"two versions beside a null", "version: null\n---\nversion: v1alpha1\n---\nversion: v1beta1\n", "fragment-unreadable",
+			[]string{"doc[1]/version", "doc[2]/version"}},
 		{"a secret repeated", "---\n---\nmachine:\n  token: " + value + "\n  env:\n    A: " + value + "\n", "library-reference",
 			[]string{"doc[1]/machine/env/A"}},
 		// The first document is empty and is not stored; the positions are still the submitted ones.
@@ -390,6 +393,7 @@ func TestLibrarySaveChecks(t *testing.T) {
 	for i, doc := range []string{
 		"machine:\n  env:\n    A: a\n---\n{}\n",
 		"machine:\n  env:\n    A: a\n---\napiVersion: v1alpha1\nkind: SideroLinkConfig\napiUrl: https://a.example.test\n",
+		"version: v1alpha1\n---\napiVersion: v1alpha1\nkind: SideroLinkConfig\napiUrl: https://a.example.test\n",
 		"machine:\n  sysctls:\n    $patch: delete\n",
 		"machine:\n  files:\n    - path: /var/x\n      op: create\n      content: |\n        one\n        two\n",
 	} {

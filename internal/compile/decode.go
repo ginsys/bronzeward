@@ -110,8 +110,8 @@ func decodePlaces(d Documents, refused map[string]map[string]map[string]string, 
 			continue
 		}
 		doc := n.Content[0]
-		if text && len(doc.Content) == 2 && doc.Content[0].Value == "version" && doc.Content[1].Tag == "!!null" {
-			continue // a null says nothing
+		if text && len(doc.Content) == 2 && doc.Content[0].Value == "version" && doc.Content[1].Kind == yaml.ScalarNode {
+			continue // a document with only a version says nothing (compilation §2.3)
 		}
 		kind, version := documentType(doc)
 		shape := d[kind][version]
