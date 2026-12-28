@@ -7,6 +7,47 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
+// persistence-api.md §3.7 "Secrets": the text of a reference refuses a typed value in every form
+// that YAML gives it, and the value beside it that only looks alike is taken, or refused for its
+// shape alone. !!binary IWJ3cmVmIGE= is "!bwref a", YndyZWYgYQ== is "bwref a".
+func TestTypeRefusesReferenceForms(t *testing.T) {
+	list := []string{"machine", "pods"} // a list is one setting, and takes any block
+	for name, tc := range map[string]struct {
+		value, like string
+		likeFault   TypedFault
+	}{
+		"a tag":                     {`[{k: !bwref a}]`, `[{k: bwref a}]`, ""},
+		"single quoted":             {`[{k: '!bwref a'}]`, `[{k: 'bwref a'}]`, ""},
+		"an escape":                 {`[{k: "\x21bwref a"}]`, `[{k: "\x41bwref a"}]`, ""},
+		"a literal block":           {"- k: |\n    !bwref a\n", "- k: |\n    bwref a\n", ""},
+		"a folded block":            {"- k: >\n    !bwref a\n", "- k: >\n    bwref a\n", ""},
+		"binary":                    {`[{k: !!binary IWJ3cmVmIGE=}]`, `[{k: !!binary YndyZWYgYQ==}]`, ""},
+		"a string tag":              {`[{k: !!str "!bwref a"}]`, `[{k: !!str "bwref a"}]`, ""},
+		"an alias of a tag":         {`[{k: &a !bwref a, l: *a}]`, `[{k: &a a, l: *a}]`, ""},
+		"an alias of binary":        {`[{k: &a !!binary IWJ3cmVmIGE=, l: *a}]`, `[{k: &a a, l: *a}]`, ""},
+		"a mapping key":             {`[{'!bwref a': x}]`, `[{'bwref a': x}]`, ""},
+		"a merge":                   {`[{<<: {k: !bwref a}}]`, `[{<<: {k: a}}]`, TypedNotASetting},
+		"a list of merges":          {`[{<<: [{k: '!bwref a'}]}]`, `[{<<: [{k: a}]}]`, TypedNotASetting},
+		"an embedded document":      {"- k: |\n    l: !bwref a\n", "- k: |\n    l: a\n", ""},
+		"embedded in embedded":      {"- k: |\n    l: |\n      m: !bwref a\n", "- k: |\n    l: |\n      m: a\n", ""},
+		"a second document":         {"a\n---\n!bwref a", "a\n---\nb", TypedNotASetting},
+		"an escape in a second one": {"a\n---\n\"\\x21bwref a\"", "a\n---\n\"a\"", TypedNotASetting},
+		"a comment is no value":     {`[{k: '!bwref a'}] # b`, `[{k: a}] # !bwref a`, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, c := range []struct {
+				value string
+				want  TypedFault
+			}{{tc.value, TypedSecret}, {tc.like, tc.likeFault}} {
+				got, err := Type(Unresolved{s: &c.value}, "", list, func([]byte) (string, error) { return "", nil })
+				if err != nil || got.Fault != c.want {
+					t.Errorf("%q: fault %q, %v; want %q", c.value, got.Fault, err, c.want)
+				}
+			}
+		})
+	}
+}
+
 // persistence-api.md §3.7: the stored text reads back as the value that was typed, to its last line
 // end.
 func TestTypeKeepsTheValue(t *testing.T) {

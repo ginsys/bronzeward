@@ -181,6 +181,9 @@ func TestChangeRefusals(t *testing.T) {
 		{"a reference in a second document", author, set("all", "", "/machine/env/BW_Y", "a\n---\n!bwref registry/pass"), 422, "validation-failed", "secret-not-here"},
 		{"reference text behind an escape", author, set("all", "", "/machine/env/BW_Y", `"\x21bwref registry/pass"`), 422, "validation-failed", "secret-not-here"},
 		{"a secret field not one node", author, set("all", "", "/cluster/secretboxEncryptionSecret", "!!binary bm90LWEtcmVhbC10b2tlbg=="), 422, "validation-failed", "secret-not-here"},
+		{"reference text as binary", author, set("all", "", "/machine/certSANs", "[!!binary IWJ3cmVmIHg=]"), 422, "validation-failed", "secret-not-here"},
+		{"an escape in a second document", author, set("all", "", "/machine/env/BW_Y", "a\n---\n"+`"\x21bwref x"`), 422, "validation-failed", "secret-not-here"},
+		{"a place and an empty machine", author, `{"place":"all","machine":"","act":"set","document":"","pointer":"/machine/env/BW_Y","value":"v"}`, 400, "invalid-request", ""},
 		{"a path that patches", author, set("all", "", "/machine/env/$patch", "delete"), 422, "validation-failed", "not-a-setting"},
 		{"a block", author, set("all", "", "/machine/env", "{a: b}"), 422, "validation-failed", "not-a-setting"},
 		{"a merge key", author, set("all", "", "/machine/env", "{<<: {a: b}}"), 422, "validation-failed", "not-a-setting"},
@@ -228,15 +231,51 @@ func TestChangeRefusals(t *testing.T) {
 }
 
 // §3.7: a cluster of a Talos version this build does not render is told so, a value no parser takes
-// too, and nothing is stored.
+// too, and no stored text is read: the reference at this setting changes no answer.
 func TestChangeUnrenderedContract(t *testing.T) {
-	c := newChangeEnv(t, nil)
+	c := newChangeEnv(t, &seededBase{document: "machine:\n  type: worker\n  env:\n    BW_PASS: !bwref registry/pass\n",
+		embedded: "[]", references: []string{"registry/pass"}})
+	c.imported("document", "h-importer")
 	mustExec(t, c.db, `UPDATE cluster SET contract = 'v1.99' WHERE id = $1`, c.cluster)
-	for _, value := range []string{"v", "[unclosed"} {
-		p := wantProblem(t, c.post(c.human("h-author"), set("all", "", "/machine/env/BW_Y", value)), 422, "validation-failed")
-		if p["rule"] != "contract" || c.rows() != 0 {
+	for value, rule := range map[string]string{"v": "contract", "[unclosed": "contract", "null": "not-a-setting"} {
+		p := wantProblem(t, c.post(c.human("h-importer"), set(c.machine, "", "/machine/env/BW_PASS", value)), 422, "validation-failed")
+		if p["rule"] != rule || c.rows() != 0 {
 			t.Errorf("%q: %v, %d rows", value, p, c.rows())
 		}
+	}
+}
+
+// §3.7 "Secrets": a hide of the machine's own text, asked for while a write runs, waits for the
+// write: the check of the caller and the scan of the references see that text the same way.
+func TestChangeHideInBetween(t *testing.T) {
+	c := newChangeEnv(t, &seededBase{document: "machine:\n  type: worker\n  env:\n    BW_PASS: !bwref registry/pass\n",
+		embedded: "[]", references: []string{"registry/pass"}})
+	c.imported("machine", "h-importer") // read by any author, until a hide
+	author, warden := c.human("h-author"), c.human("h-approver")
+	body := set(c.machine, "", "/machine/env/BW_PASS", "v")
+	tx, err := c.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback() //nolint:errcheck // a rolled-back transaction after Commit is the no-op
+	mustExec(t, tx, `LOCK TABLE waiting_change IN ACCESS EXCLUSIVE MODE`)
+	written, hidden := make(chan *httptest.ResponseRecorder, 1), make(chan *httptest.ResponseRecorder, 1)
+	go func() { written <- c.post(author, body) }()
+	// The write has checked the caller and waits to read the list.
+	waitForLockWaits(t, c.db, 1)
+	go func() { hidden <- c.do(c.api, hideCall(warden, "k-hide-race-change-00001", c.applied.ibr, "racing")) }()
+	waitForLockWaits(t, c.db, 2)
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if p := wantProblem(t, <-written, 422, "validation-failed"); p["rule"] != "secret-not-here" || c.rows() != 0 {
+		t.Errorf("the write: %v, %d rows", p, c.rows())
+	}
+	if rec := <-hidden; rec.Code != http.StatusCreated {
+		t.Errorf("the hide: %d %s", rec.Code, rec.Body)
+	}
+	if p := wantProblem(t, c.post(author, body), 403, "forbidden"); p["rule"] != "own-text" {
+		t.Errorf("after the hide: %v", p)
 	}
 }
 

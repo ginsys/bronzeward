@@ -35,26 +35,31 @@ type Typed struct {
 // value holds no secret, and its answer holds nothing of it. Of several faults the first in the
 // order secret, not a setting, not decodable answers.
 func Type(value Unresolved, document string, path []string, decodes func([]byte) (string, error)) (Typed, error) {
-	// The text of a reference, whatever the YAML around it: quoted, in a block, in a second document.
-	if bytes.Contains(value.bytes(), []byte(refTag)) {
-		return Typed{Fault: TypedSecret}, nil
-	}
 	d := yaml.NewDecoder(bytes.NewReader(value.bytes()))
-	var doc, more yaml.Node
-	if err := d.Decode(&doc); err != nil || len(doc.Content) == 0 {
+	var docs []*yaml.Node
+	for {
+		var doc yaml.Node
+		if err := d.Decode(&doc); errors.Is(err, io.EOF) {
+			break
+		} else if err != nil {
+			return Typed{Fault: TypedNotDecodable}, nil
+		}
+		docs = append(docs, &doc)
+	}
+	if len(docs) == 0 || len(docs[0].Content) == 0 {
 		return Typed{Fault: TypedNotDecodable}, nil
 	}
-	if err := d.Decode(&more); err != nil && !errors.Is(err, io.EOF) {
-		return Typed{Fault: TypedNotDecodable}, nil
-	} else if err == nil {
-		return Typed{Fault: TypedNotASetting}, nil
-	}
-	v := doc.Content[0]
-	reference, shape := false, v.ShortTag() == "!!null" || v.Kind == yaml.MappingNode && len(v.Content) > 0 ||
-		slices.Contains(path, "$patch")
+	v := docs[0].Content[0]
+	reference, shape := false, len(docs) > 1 || v.ShortTag() == "!!null" ||
+		v.Kind == yaml.MappingNode && len(v.Content) > 0 || slices.Contains(path, "$patch")
 	var walk func(*yaml.Node)
 	walk = func(n *yaml.Node) { // an alias is not followed: what it names was walked
-		reference = reference || n.Tag == refTag
+		// The tag, or its text in what the YAML says: quoted, escaped, in a block or in base64.
+		text := n.Value
+		if n.Kind == yaml.ScalarNode && n.ShortTag() == "!!binary" && n.Decode(&text) != nil {
+			text = n.Value // no text to read; the value does not load either
+		}
+		reference = reference || n.Tag == refTag || n.Kind == yaml.ScalarNode && strings.Contains(text, refTag)
 		for i, c := range n.Content {
 			if n.Kind == yaml.MappingNode && i%2 == 0 && (c.ShortTag() == "!!merge" || c.Value == "$patch") {
 				shape = true
@@ -63,7 +68,9 @@ func Type(value Unresolved, document string, path []string, decodes func([]byte)
 		}
 		n.HeadComment, n.LineComment, n.FootComment = "", "", ""
 	}
-	walk(v)
+	for _, doc := range docs { // every one: the secret rule goes first, wherever the text stands
+		walk(doc)
+	}
 	if reference {
 		return Typed{Fault: TypedSecret}, nil
 	}
