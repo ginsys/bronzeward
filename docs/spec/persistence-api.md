@@ -2972,11 +2972,11 @@ The read of the cluster as it stands is
 **One list for each cluster,** shared by everybody. No publication, plan or
 release reads it, and today's drafts work as before.
 
-**What is built** (API revision 55): the table, the list, Undo, and the write of
-a `set` of a setting. Every other act, the address of a network card, and a
-`set` in a document that configures a network card (or in
-`machine.network.interfaces`) answer `422 validation-failed`,
-`rule: not-built`. The members that only those take (`card`, `addresses`,
+**What is built** (API revision 56): the table, the list, Undo, and the write of
+a `set`, `unset` or `leave-out` of a setting. `attach`, `detach`, the address of
+a network card, and a change in a document that configures a network card (or in
+`machine.network.interfaces`, or an `unset` or `leave-out` of the whole
+`machine.network`) answer `422 validation-failed`, `rule: not-built`. The members that only those take (`card`, `addresses`,
 `gateway`, `dhcp`, `fragment`, `profile`, `revision`) are not read yet: a body
 with one is `400 invalid-request`. The comparison, the
 [rules for typed values](#rules-for-typed-values), the clients and the command
@@ -3082,7 +3082,7 @@ a hide or a publication cannot change them between two of its checks.
 | `409 conflict`, `rule: comes-with-profile` | `attach` of another version of a fragment that a profile brings to a machine of the place, judged with the waiting changes counted in | "PROFILE brings it. Attach a newer PROFILE or detach it." |
 | `422 validation-failed`, `rule: role-not-here` | `set`, `unset` or `leave-out` of `machine.type`, or of a block that holds it | "A machine's role is not changed here." |
 | `422 validation-failed`, `rule: secret-not-here` | see [Secrets](#secrets) | "Passwords and keys cannot be typed here yet." |
-| `409 conflict`, `rule: nothing-here` | `unset` where the place's **stored** own text says nothing there, also where a waiting `set` does | "This place says nothing of its own here.", with Leave it out here, Detach or typing, and Undo where a change waits there |
+| `409 conflict`, `rule: nothing-here` | `unset` where the place's **stored** own text says nothing at or inside the setting, also where a waiting `set` does. A list or a value around the setting says nothing of the setting itself | "This place says nothing of its own here.", with Leave it out here, Detach or typing, and Undo where a change waits there. Where the own text leaves out a block around the setting: "This place leaves out BLOCK as a whole. Use the wider value there." |
 | `422 validation-failed`, `rule: not-a-setting` | `value` is empty (`null`), is more than one document, or holds a merge key, a `$patch` or a block with something in it (each setting is a row of its own, compilation §6.4); or `pointer` names what names a document or has the step `$patch` | "Type the value itself." |
 | `422 validation-failed`, `rule: contract` | this build does not render the cluster's Talos version; nothing decodes the value, and no stored text is read | "This build cannot check values for this cluster's Talos version." |
 | `422 validation-failed`, `rule: not-decodable` | a wrong type or an unknown field for the cluster's Talos version | Talos's reason, with the typed text taken out (§9.4) |
@@ -3093,7 +3093,12 @@ Before the table's order, a `document` over 512 bytes, a `pointer` over 1,024 or
 a `value` over 64 KiB is `422 validation-failed`, `rule: too-long`, and
 `rule: not-built` answers right after `404 not-found`. A `value` over 512 KiB
 is `400 invalid-request`: the request decoder's bound on a member that can hold
-a secret.
+a secret. So is a `value` with `unset` or `leave-out`.
+
+`unset` and `leave-out` take a whole document too, with an empty `pointer`.
+`leave-out` is `not-decodable` where Talos has no setting at the path for the
+cluster's version, inside a list included. An own text that cannot be read as
+settings refuses no write: the comparison is to say why it cannot be read.
 
 A repeat of a write at a machine (§7.2) by a caller who no longer passes answers
 `403 own-text` and not the stored row, which holds the value. A stored answer
@@ -3204,7 +3209,8 @@ reads the value.
 - Recovery mode accepts a change as it accepts a draft (§12.2), and a restore
   treats one as a draft (§12.3).
 - Deleting a cluster (§3.6) deletes its rows.
-- The list, the write and Undo are API revision 55 (§9.1). The list shows a
+- The list, the write of a `set` and Undo are API revision 55, the write of
+  `unset` and `leave-out` is API revision 56 (§9.1). The list shows a
   machine's value under the same test as the read of its import base (§3.2.1).
 
 #### Tests the contract requires
@@ -4934,6 +4940,7 @@ API revisions:
 | 55 | Changes that wait, the first part (§3.7, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `GET` and `POST /clusters/{id}/changes` and `DELETE /clusters/{id}/changes/{change}`, and an act of one gains `change`. A client of an earlier revision is unaffected, and no client minimum moves |
 | 56 | What stands at one place of a cluster (§3.1.2, [ginsys/bronzeward#1730](https://github.com/ginsys/bronzeward/issues/1730)): `GET /clusters/{id}/configuration` takes `place` in the stead of `machine`. A server of revision 54 or 55 answers `400 invalid-request` for it. A client of an earlier revision is unaffected, and no client minimum moves |
 | 57 | Saving a library fragment with no draft (§3.1.3, [ginsys/bronzeward#1732](https://github.com/ginsys/bronzeward/issues/1732)): `PUT` and `DELETE /library/fragments/{name}`. A client of an earlier revision is unaffected, and a client that uses them first reads `apiRevision`: an earlier server answers `404`. No client minimum moves |
+| 58 | Changes that wait, "Use the wider value" and "Leave it out here" (§3.7, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `POST /clusters/{id}/changes` takes the acts `unset` and `leave-out`, which an earlier server answers `422` `rule: not-built`. A client of an earlier revision is unaffected, and no client minimum moves |
 
 ### 9.2 Resources and routes
 
@@ -4970,7 +4977,7 @@ the first-key supply and the talos-access read name the two key permissions,
 | `GET /clusters`, `/clusters/{id}`, `/machines`, `/machines/{id}`, `/machines/{id}/observations`, `/machines/{id}/timeline` | 200 | any role |
 | `GET /machines/{id}/position` (where one machine stands in import, publish, plan, approve and apply, read in one snapshot; no query, no ETag, not paged; API revision 6, §9.3) | 200 | any role |
 | `GET /clusters/{id}/changes` (the changes that wait, paged, oldest first, §3.7; API revision 55); a value only for a caller who may read it | 200, `Cache-Control: no-store`; `404 not-found` for no such cluster | any role |
-| `POST /clusters/{id}/changes` (writes a change, §3.7; keyed, §7.1; API revision 55) | 201 for a new row, 200 for a replaced one; the refusals of §3.7 | `author` |
+| `POST /clusters/{id}/changes` (writes a change, §3.7; keyed, §7.1; API revision 55, `unset` and `leave-out` 56) | 201 for a new row, 200 for a replaced one; the refusals of §3.7 | `author` |
 | `DELETE /clusters/{id}/changes/{change}?baseRevision=n` (Undo, §3.7; API revision 55) | 204; `404 not-found`; `409 conflict` `rule: stale-base` | `author` |
 | `GET /fragments[/{id}]`, `/fragments/{id}/revisions`, `/fragment-revisions/{id}`; the same for profiles and assignments. A fragment or profile body carries `scope`, `cluster` for a cluster scope and `null` for the library (API revision 19); a library revision answers `cluster: null` too, and a release's library source answers `headRevision: null`. Each revision body carries its `number` (API revision 31, §3.1); each head body carries `revisionNumber`, the number of its `revision` (API revision 33), and a head's revisions come in the order of their numbers. A fragment revision body carries `contract`, and a fragment head body the `contract` of its `revision` (API revision 47, §3.1.1): the Talos contract a library fragment is made for, `null` for a cluster's own fragment and for a removed head | 200 | any role |
 | `GET /fragments/{id}/adoptions`, `GET /profiles/{id}/adoptions` (the clusters whose adoption of a library name holds a revision, §3.1.1, so a removed adoption is not listed; API revision 19; `behind=true` keeps those whose revision is not the head's, every one once the head is removed, and any other value of `behind` is `400 invalid-request`; paged like the list reads, in the order of cluster, `via` and revision): `items`, each `cluster`, `revision` (adopted), `adoptionRevision` (the counter), `behind`, `release` (the release that set the adoption at that counter, not a later one that holds it unchanged; `null` before one is published), `via` (`null`, or for a fragment a library profile revision pins, that profile's name: the cluster has no adoption of the fragment at that revision, and one it holds at another is an item of its own, `revision` is the pinned one, `adoptionRevision` and `release` are `null`, `behind` compares the pin with the head), `machines` (the machines of that cluster with an import base, choice §17.33, whose composition holds the item's revision, through the `via` profile where it is set; the composition is read from the cluster's current assignment and profile heads, and a machine published and not yet adopted or applied has no import base there, §3.2). `404 not-found` for a cluster-scope source | 200 | any role |
