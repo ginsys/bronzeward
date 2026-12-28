@@ -98,7 +98,8 @@ func undecodable(d Documents, refused map[string]map[string]map[string]string, s
 		} else if err != nil {
 			return nil, errors.New("compile: the composed output does not parse")
 		}
-		if len(n.Content) == 0 || n.Content[0].Tag == "!!null" {
+		// An empty block says nothing either: the machinery composes a stream as if it were not there.
+		if len(n.Content) == 0 || n.Content[0].Tag == "!!null" || n.Content[0].Kind == yaml.MappingNode && len(n.Content[0].Content) == 0 {
 			continue
 		}
 		doc := n.Content[0]
@@ -180,7 +181,9 @@ func (w *walker) walk(s *Shape, n *yaml.Node, at, pattern []string) {
 		w.open[n] = true
 		defer delete(w.open, n)
 	}
-	if s.Kind == ShapeAny {
+	// A "$patch" is no field: a delete alone holds nothing to decode, whatever it stands for. A
+	// composed configuration holds none; a fragment's own text can.
+	if s.Kind == ShapeAny || n.Kind == yaml.MappingNode && len(n.Content) == 2 && n.Content[0].Value == "$patch" {
 		return
 	}
 	switch n.Kind {
@@ -195,6 +198,9 @@ func (w *walker) walk(s *Shape, n *yaml.Node, at, pattern []string) {
 			key := n.Content[i]
 			if key.Kind != yaml.ScalarNode {
 				w.refuse(at)
+				continue
+			}
+			if key.Value == "$patch" { // beside a document's name, as a document's delete has it
 				continue
 			}
 			next, part := s.Elem, "*"

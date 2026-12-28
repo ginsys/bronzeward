@@ -109,6 +109,10 @@ func (a *API) answer(w http.ResponseWriter, q *request, rec *record, replayed bo
 		a.o.logf("%s %s %s: %d, the stored problem of %s (replayed: %t)",
 			q.id, q.r.Method, q.r.URL.EscapedPath(), rec.status, rec.requestID, replayed)
 	}
+	if rec.status == http.StatusNoContent {
+		w.WriteHeader(rec.status)
+		return
+	}
 	writeBytes(w, contentType, rec.status, body)
 }
 

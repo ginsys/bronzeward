@@ -261,6 +261,18 @@ func TestComposeRejectsAnUnloadableBase(t *testing.T) {
 	}
 }
 
+// A reference's text written as !!binary is no reference and holds no secret, so a library save takes
+// it (persistence-api.md §3.1.3); composition reads the string it encodes and refuses it (§5.5).
+func TestComposeRefusesReservedTextWrittenBinary(t *testing.T) {
+	base := resolved(t, string(generatedBase(t)), ingest.Declarations{}, nil)
+	frag := resolved(t, "machine:\n  nodeLabels:\n    team: !!binary IWJ3cmVmIHJlZ2lzdHJ5L3Bhc3M=\n", ingest.Declarations{}, nil)
+	_, err := Compose(base, []ingest.Resolved{frag})
+	var e *Error
+	if !errors.As(err, &e) || e.Rule != RuleReservedText {
+		t.Fatalf("got %v, want reserved-text", err)
+	}
+}
+
 func TestComposeRefusesReservedTextInOutput(t *testing.T) {
 	base := generatedBase(t)
 	tagged := "machine:\n  nodeLabels:\n    team: !bwref team\n"

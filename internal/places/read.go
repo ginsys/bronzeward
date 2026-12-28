@@ -86,6 +86,22 @@ func read(i int, t Text, brk breaks) (*reader, error) {
 	}
 }
 
+// Paths is where k stands in the text s: its pointer in each document that k names, in stream order.
+func Paths(s ingest.Sanitized, k Key) []string {
+	var out []string
+	d := yaml.NewDecoder(bytes.NewReader(s.Documents()))
+	for n := 0; ; n++ {
+		var doc yaml.Node
+		if d.Decode(&doc) != nil {
+			return out
+		}
+		if len(doc.Content) == 1 && doc.Content[0].Kind == yaml.MappingNode && len(doc.Content[0].Content) > 0 &&
+			documentID(doc.Content[0]) == k.Document {
+			out = append(out, fmt.Sprintf("doc[%d]%s", n, k.Pointer))
+		}
+	}
+}
+
 // embed finds the embedded documents under n. An alias of one is one too, as it is the same node.
 func (r *reader) embed(n *yaml.Node, at ingest.Path, formats map[string]string) {
 	if format, ok := formats[at.String()]; ok {
