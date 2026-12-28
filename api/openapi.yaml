@@ -5051,7 +5051,7 @@ components:
       additionalProperties: false
     ConfigurationPlaceBody:
       type: object
-      required: [place, machines, withoutRole, ownTextNotRead, readable, reason, compared, settings, refused]
+      required: [place, machines, withoutRole, ownTextNotRead, readable, reason, notRead, compared, settings, refused]
       description: What the fragments give at one place of a cluster (persistence and API §3.1.2). Nothing is composed.
       properties:
         place: {type: string, enum: [all, controlplane, worker]}
@@ -5068,6 +5068,29 @@ components:
         reason:
           type: [string, 'null']
           enum: [not-settings, null]
+        notRead:
+          description: >-
+            What cannot be read as settings: one fragment, or two that cannot be read together. Where only more than two
+            together cannot be read, all the fragments that were decided together. Empty where readable is true.
+          type: array
+          items:
+            type: object
+            required: [fragments, machines]
+            properties:
+              fragments:
+                type: array
+                items:
+                  type: object
+                  required: [fragment, layer, revision]
+                  properties:
+                    fragment: {type: string}
+                    layer: {type: string}
+                    revision: {type: string}
+                  additionalProperties: false
+              machines:
+                type: array
+                items: {type: string}
+            additionalProperties: false
         compared: {type: boolean, enum: [false]}
         settings:
           description: Each setting that a fragment gives at the place, once for the machines that get the same.
