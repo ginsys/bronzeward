@@ -195,7 +195,7 @@ func TestConfigurationPlaceFaults(t *testing.T) {
 	const v1, twice = "version: v1alpha1\nmachine:\n  sysctls: {vm.z: \"1\"}\n", "machine:\n  sysctls: {$patch: replace, vm.x: \"1\"}\n"
 	frv, other := e.text("odd", "override", v1), e.text("odder", "override", v1)
 	e.text("v1", "global", v1)
-	beta := e.text("v2", "site", v1)
+	beta, narrow := e.text("v2", "global", v1), e.text("v3", "role", v1)
 	e.text("same", "role", buildFragment(""))
 	mustExec(t, e.db, `ALTER TABLE fragment_revision DISABLE TRIGGER USER`)
 	stored := func(revision, document string) {
@@ -204,9 +204,12 @@ func TestConfigurationPlaceFaults(t *testing.T) {
 	stored(frv, twice)
 	stored(other, twice)
 	stored(beta, strings.Replace(v1, "v1alpha1", "v1beta1", 1))
+	stored(narrow, strings.Replace(v1, "v1alpha1", "v1beta1", 1))
 	e.joins("w2", "worker", true, "global/wide", "override/odd")
 	e.joins("w4", "worker", true, "global/wide", "override/odder", "override/odd")
-	e.joins("w5", "worker", true, "global/wide", "global/v1", "site/v2")
+	e.joins("w5", "worker", true, "global/wide", "global/v1", "global/v2")
+	e.joins("w6", "worker", true, "global/v2", "global/v1") // the same two, in the other order
+	e.joins("w7", "worker", true, "global/v1", "role/v3")   // two that stand at two places
 	notRead := func(b configurationPlaceBody) string {
 		var out []string
 		for _, n := range b.NotRead {
@@ -220,10 +223,10 @@ func TestConfigurationPlaceFaults(t *testing.T) {
 		return strings.Join(out, "; ")
 	}
 	b := e.at("all")
-	if got := notRead(b); got != "global/v1 site/v2 at w5; override/odd at w2 w4; override/odder at w4" {
+	if got := notRead(b); got != "global/v1 global/v2 at w5 w6; global/v1 role/v3 at w7; override/odd at w2 w4; override/odder at w4" {
 		t.Errorf("not read: %s", got)
 	}
-	if b.Readable || b.Reason == nil || *b.Reason != unreadText || len(b.Settings) != 0 || len(b.Machines) != 7 || faults(b) != lost {
+	if b.Readable || b.Reason == nil || *b.Reason != unreadText || len(b.Settings) != 0 || len(b.Machines) != 9 || faults(b) != lost {
 		t.Errorf("%+v", b)
 	}
 	if b = e.at("controlplane"); !b.Readable || b.NotRead == nil || len(b.NotRead) != 0 {
@@ -231,6 +234,7 @@ func TestConfigurationPlaceFaults(t *testing.T) {
 	}
 	stored(other, "machine: {}")
 	stored(beta, v1)
+	stored(narrow, v1)
 	// An old text can hold a secret as text, from before the pinned machinery knew its field.
 	stored(frv, "machine:\n  registries:\n    config:\n      reg.example.test:\n        auth: {password: plain-in-the-fragment}\n")
 	e.joins("w3", "worker", true, "role/same", "override/odd")
@@ -241,6 +245,29 @@ func TestConfigurationPlaceFaults(t *testing.T) {
 	stored(other, "machine:\n  nodeLabels: {&p x: y}\n  registries:\n    config:\n      reg.example.test:\n        auth: {password: *p}\n")
 	if got := notRead(e.at("worker")); got != "override/odder at w4" {
 		t.Errorf("a secret as the name of a setting: %s", got)
+	}
+}
+
+// TestConfigurationPlaceSaysTheSame: what a narrower place spells in another way is no other value, and no
+// machine's own text is read.
+func TestConfigurationPlaceSaysTheSame(t *testing.T) {
+	e := newPlaceEnv(t)
+	mount := func(entry string) string { return "machine:\n  kubelet:\n    extraMounts:\n      - {" + entry + "}\n" }
+	e.text("wide", "global", mount("destination: /mnt, source: /src"))
+	e.text("again", "role", mount("source: /src, destination: /mnt"))
+	e.text("more", "role", mount("source: /other, destination: /mnt"))
+	m := e.joins("w1", "worker", true, "global/wide", "role/again")
+	e.joins("w2", "worker", true, "global/wide", "role/more")
+	mustExec(t, e.db, `UPDATE import_base_revision SET embedded = '[1]' WHERE machine = $1`, m) // a read of it fails
+	b := e.at("all")
+	var over []string
+	for _, s := range b.Settings {
+		for _, o := range s.OverriddenBy {
+			over = append(over, o.Fragment+" at "+e.called(o.Machines))
+		}
+	}
+	if got := strings.Join(over, "; "); got != "more at w2" {
+		t.Errorf("said otherwise: %q in %+v", got, b.Settings)
 	}
 }
 

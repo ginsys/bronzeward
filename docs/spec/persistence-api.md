@@ -780,8 +780,9 @@ not the facts recorded beside it (§3.2.1).
   also where no fragment stands there. After an import nothing is shared yet, and
   the answer says so by its empty `settings` beside its machines.
 - `settings`: each with the `machines` that get it, since an assignment gives a
-  fragment to a machine and not to a cluster. Machines that get other fragments
-  at the place have a line of their own.
+  fragment to a machine and not to a cluster. Machines for which the answer says
+  the same of a setting share its line, whatever else they get; the others have a
+  line of their own.
 - A machine without an import base stands under `all`, gets nothing, and is in
   `withoutRole` of the other two places.
 - `beats` names what a wider place gives, and `overriddenBy` the fragments of
@@ -793,8 +794,9 @@ not the facts recorded beside it (§3.2.1).
 - Where the fragments that it reads cannot be read as settings, `readable` is
   `false` with `not-settings`, and `settings` is empty. `notRead` then names each
   fragment that cannot be read by itself, and each two that cannot be read
-  together, with the machines that get them. Where only more than two together
-  cannot be read, one entry lists all the fragments that were decided together.
+  together, also where they stand at two places, with the machines that get
+  them. Where only more than two together cannot be read, one entry lists all
+  the fragments that were decided together.
   Where all could be read it is an empty list. It holds no text and no message.
 - It does not say which machines cannot be read as places. It looks only at the
   fragments that it reads, not at an import base, and composes nothing. The read

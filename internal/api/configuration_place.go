@@ -70,7 +70,7 @@ func configurationAt(ctx context.Context, tx *sql.Tx, cluster, place string) (co
 	if place == "all" {
 		kind = places.All
 	}
-	machines, err := standings(ctx, tx, cluster, func(m snapshotMachine) bool {
+	machines, err := standings(ctx, tx, cluster, false, func(m snapshotMachine) bool {
 		shown := configurationMachine{ID: m.machine, Name: optional(m.name), Role: optional(m.role)}
 		stands := kind == places.All || m.role == place
 		if stands {
@@ -99,20 +99,24 @@ func configurationAt(ctx context.Context, tx *sql.Tx, cluster, place string) (co
 	var notRead told[[]configurationFragment]
 	narrower := map[string]*placeDecision{} // by machine
 	for _, m := range machines {
-		here, err := p.decide(m, func(k places.Kind) bool { return k <= kind })
+		whole, err := p.decide(m, func(places.Kind) bool { return true })
 		if err != nil {
 			return body, err
 		}
-		if narrower[m.machine], err = p.decide(m, func(k places.Kind) bool { return k > kind }); err != nil {
-			return body, err
-		}
-		for _, fragments := range slices.Concat(here.notRead, narrower[m.machine].notRead) {
+		for _, fragments := range whole.notRead {
 			if err := notRead.add(fragments, m.machine); err != nil {
 				return body, err
 			}
 		}
 		if len(notRead.all) > 0 {
 			continue // no setting is shown, and the rest is looked at for what else cannot be read
+		}
+		here, err := p.decide(m, func(k places.Kind) bool { return k <= kind })
+		if err != nil {
+			return body, err
+		}
+		if narrower[m.machine], err = p.decide(m, func(k places.Kind) bool { return k > kind }); err != nil {
+			return body, err
 		}
 		if here.lines == nil {
 			if here.lines, err = here.at(kind); err != nil {
@@ -138,12 +142,14 @@ func configurationAt(ctx context.Context, tx *sql.Tx, cluster, place string) (co
 		var over told[configurationSide]
 		for _, m := range l.machines {
 			d := narrower[m]
-			sides, err := d.answer.sides(d.result, d.result.Sides(places.Key(l.what.configurationKey)))
+			said := d.result.Sides(places.Key(l.what.configurationKey))
+			sides, err := d.answer.sides(d.result, said)
 			if err != nil {
 				return body, err
 			}
-			for _, s := range sides {
-				if l.what.From != nil && s.configurationKey == l.what.configurationKey && s.says(l.what.configurationValue) {
+			for i, s := range sides {
+				// Of two secrets nobody can tell whether they are the same.
+				if l.what.From != nil && s.configurationKey == l.what.configurationKey && !s.Secret && !l.what.Secret && said[i].Says(l.what.winner) {
 					continue
 				}
 				if err := over.add(s, m); err != nil {
@@ -160,11 +166,6 @@ func configurationAt(ctx context.Context, tx *sql.Tx, cluster, place string) (co
 		return cmp.Or(places.Key(x.configurationKey).Compare(places.Key(y.configurationKey)), cmp.Compare(x.Machines[0], y.Machines[0]))
 	})
 	return body, nil
-}
-
-// says reports whether v is known to be what o is: of two secrets nobody can tell.
-func (v configurationValue) says(o configurationValue) bool {
-	return !v.Secret && !o.Secret && v.Deleted == o.Deleted && (v.Value == nil) == (o.Value == nil) && (v.Value == nil || *v.Value == *o.Value)
 }
 
 // told is what is told of machines, one machine after the other: each thing once with its machines, in the
@@ -268,6 +269,9 @@ func (p placeReader) notRead(at places.Machine, texts []placedText) [][]configur
 		for _, t := range ts {
 			fragments = append(fragments, configurationFragment{t.name, t.layer, t.revision})
 		}
+		slices.SortFunc(fragments, func(x, y configurationFragment) int { // the same two are one entry, whatever their order at a machine
+			return cmp.Or(cmp.Compare(x.Fragment, y.Fragment), cmp.Compare(x.Revision, y.Revision))
+		})
 		out = append(out, fragments)
 	}
 	var whole []placedText
