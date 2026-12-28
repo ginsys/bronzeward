@@ -392,6 +392,15 @@ func TestNullStaysNull(t *testing.T) {
 	if !strings.Contains(got, "{token: !bwref a-2, ignored: null}") {
 		t.Errorf("renamed:\n%s", got)
 	}
+
+	// A null key there stays one too, and no empty text.
+	two, twoKeys = body(t, "apiVersion: v1alpha1\nkind: ExtensionServiceConfig\nname: e\nmanifest: |\n  token: !bwref a\n  ? \n  : x\n")
+	twoKeys["a"] = "secret/other@1"
+	got = decided(Text{At: all, Own: true, Body: one, Keys: oneKeys},
+		Text{At: Place{Kind: One, Name: "walnut"}, Own: true, Body: two, Keys: twoKeys})
+	if !strings.Contains(got, "token: !bwref a-2\n") || !strings.Contains(got, "null: x\n") {
+		t.Errorf("null key:\n%s", got)
+	}
 }
 
 // A mapping key that is an alias of an embedded document is a text only.

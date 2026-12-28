@@ -41,6 +41,30 @@ func TestSideYAML(t *testing.T) {
 	}
 }
 
+// TestSideYAMLNull: an alias of an empty null stays a null where the value stands on one line, and a
+// null key stays one everywhere.
+func TestSideYAMLNull(t *testing.T) {
+	for text, want := range map[string]string{
+		"a: &n\nv: [*n]\n":      "[null]",
+		"a: &n\nv: {k: *n}\n":   "{k: null}",
+		"a: &n\nv:\n  - [*n]\n": "- [null]",
+		"a: &n\nv: [{k: *n}]\n": "[{k: null}]",
+		"a: &n ~\nv: [*n]\n":    "[~]",
+		"a: &n ''\nv: [*n]\n":   "['']",
+		"a: &n\nv: {k: [*n]}\n": "{k: [null]}",
+		"v: [&e , *e, '', x]\n": "[null, null, '', x]",
+		"v:\n  ? \n  : x\n":     "null: x",
+	} {
+		var doc struct{ V yaml.Node }
+		if err := yaml.Unmarshal([]byte(text), &doc); err != nil {
+			t.Fatal(text, err)
+		}
+		if got, err := (Side{Node: &doc.V}).YAML(); err != nil || got != want {
+			t.Errorf("%q: got %q, %v, want %q", text, got, err, want)
+		}
+	}
+}
+
 // TestAsYAML: every short text reads back, in every style and place.
 func TestAsYAML(t *testing.T) {
 	values := []string{""}
