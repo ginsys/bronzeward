@@ -122,7 +122,7 @@ export const ENTRY_EFFECTS = [
   "It takes over every non-terminal apply-config operation as unresolved, and ends the running import and publish jobs.",
   "The server then releases each machine that passes every check, which takes several minutes; each other machine is yours to account, mark and release.",
   "Once every machine is released, recovery mode ends by itself.",
-  "First: put everybody removed after the moment you restored to in auth.deniedSubjects and restart the recovery instance, because the restore forgot those revocations.",
+  "First, if you restored the database: put everybody removed after the moment you restored to in auth.deniedSubjects and restart the recovery instance, because the restore forgot those revocations.",
 ];
 export const NORMAL_START = "This server was started normally, so it takes no recovery entry. Stop every instance, restore the backups, and start one for recovery.";
 export const REVOCATION_LIMITS = [

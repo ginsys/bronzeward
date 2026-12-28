@@ -35,8 +35,13 @@ describe("the recovery page of one operation (#365)", () => {
   const posts = async (route: string) => ((await (await fetch(`${CONTROL}/writes`)).json()) as string[]).filter((w) => w.startsWith(`POST /operations/${op}/${route} `));
   const events = async () => ((await api(at, "h-viewer", "GET", `/operations/${op}/events`)).body!["items"] as { type: string; data: { generation?: number } }[]);
   const generation = async () => Math.max(1, ...(await events()).map((e) => e.data.generation ?? 0));
-  const reason = (act: string, text: string) => $(`form[aria-label="${act}"] input[name="reason"]`).setValue(text);
-  // A control is off while the page reads what it depends on (Take over: the operation's events), and a press on it is lost.
+  // A control is off while the page reads what it depends on (Take over: the operation's events): its reason field takes no
+  // text then, and a press on its button is lost.
+  const reason = async (act: string, text: string) => {
+    const input = $(`form[aria-label="${act}"] input[name="reason"]`);
+    await input.waitForEnabled({ timeout: 20_000 });
+    await input.setValue(text);
+  };
   const press = async (act: string) => {
     const button = $(`form[aria-label="${act}"] button`);
     await button.waitForEnabled({ timeout: 20_000 });

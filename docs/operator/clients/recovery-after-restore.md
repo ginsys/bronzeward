@@ -1,7 +1,7 @@
 # Journey: recover after a restore
 
 **You want** to bring an installation back into use after the database, the provider store (OpenBao)
-or the credential store was restored from a backup. A restore takes the installation back to the
+or the credential store was restored from a backup. A restore of the database takes it back to the
 [moment restored to](../recovery.md#restoring-from-a-backup). Operations that were in flight look in
 flight again, and a request sent before the restore may still land on a machine. Bronzeward therefore
 holds each machine in a **scope** until it is checked and released. You enter recovery, once; the server
