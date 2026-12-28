@@ -347,6 +347,39 @@ func TestNullStaysNull(t *testing.T) {
 			t.Errorf("%s, write-out: %#v\n%s", name, got, written.Documents())
 		}
 	}
+
+	// A block of several lines keeps the spelling of its null, so that Differ sees no change.
+	const block = "version: v1alpha1\nmachine:\n  kubelet:\n    extraConfig:\n      outer:\n        - missing:\n"
+	if got, _ := edited(t, block); got != block {
+		t.Errorf("edit:\n%s", got)
+	}
+	all := Place{Kind: All}
+	decided := func(texts ...Text) string {
+		t.Helper()
+		res, err := Decide(Machine{Name: "walnut", Role: "worker"}, nil, texts)
+		if err != nil || len(res.Refusals) != 0 {
+			t.Fatal(err, res.Refusals)
+		}
+		written, _, err := res.WriteOut()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(written.Documents())
+	}
+	s := storedOwn(t, block)
+	if got := decided(Text{At: all, Own: true, Body: s}); got != block {
+		t.Errorf("write-out:\n%s", got)
+	}
+
+	// The write-out writes an embedded document again where it renames a reference.
+	one, oneKeys := body(t, "version: v1alpha1\nmachine:\n  env:\n    A: !bwref a\n")
+	two, twoKeys := body(t, "apiVersion: v1alpha1\nkind: ExtensionServiceConfig\nname: e\nmanifest: |\n  {token: !bwref a, ignored: }\n")
+	twoKeys["a"] = "secret/other@1"
+	got := decided(Text{At: all, Own: true, Body: one, Keys: oneKeys},
+		Text{At: Place{Kind: One, Name: "walnut"}, Own: true, Body: two, Keys: twoKeys})
+	if !strings.Contains(got, "{token: !bwref a-2, ignored: null}") {
+		t.Errorf("renamed:\n%s", got)
+	}
 }
 
 // A mapping key that is an alias of an embedded document is a text only.

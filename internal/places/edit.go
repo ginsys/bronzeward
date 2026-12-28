@@ -318,6 +318,7 @@ func (e *editor) write() (ingest.Sanitized, error) {
 		if err := walk(d, ingest.Path{Doc: n}); err != nil {
 			return ingest.Sanitized{}, err
 		}
+		spell(d, false)
 		if err := enc.Encode(d); err != nil {
 			return ingest.Sanitized{}, errors.New("places: the edited text does not encode")
 		}
