@@ -784,7 +784,8 @@ not the facts recorded beside it (§3.2.1).
   the same of a setting share its line, whatever else they get; the others have a
   line of their own. The order in which a machine has its fragments does not show:
   they are read in the order of their layers and then of their names, so of equally
-  strong ones that say the same, the first of that order is `from`.
+  strong ones that say the same, the first of that order is `from`, and of two
+  deletes the one of the wider block (compilation §6.4, rule 3).
 - A machine without an import base stands under `all`, gets nothing, and is in
   `withoutRole` of the other two places.
 - `beats` names what a wider place gives, and `overriddenBy` the fragments of
