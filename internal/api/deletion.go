@@ -93,6 +93,7 @@ var deletedRecords = []deletedRecord{
 	{kind: "first-key-act", table: "first_key_act", where: ofCluster},
 	{kind: "talosconfig-handout", table: "talosconfig_handout", where: ofCluster},
 	{kind: "kubeconfig-handout", table: "kubeconfig_handout", where: ofCluster},
+	{kind: "waiting-change", table: "waiting_change", where: ofCluster},
 	{kind: "machine", table: "machine", where: ofCluster},
 	{kind: "cluster", table: "cluster", where: `id = $1`},
 }
