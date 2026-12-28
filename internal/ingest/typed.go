@@ -95,14 +95,7 @@ func Type(value Unresolved, document string, path []string, decodes func([]byte)
 		return Typed{Fault: TypedSecret}, nil
 	}
 
-	kind, name, _ := strings.Cut(document, "/")
-	head := []string{"version", "v1alpha1"}
-	if document != "" {
-		head = []string{"apiVersion", "v1alpha1", "kind", strings.NewReplacer("~1", "/", "~0", "~").Replace(kind)}
-		if name != "" {
-			head = append(head, "name", name)
-		}
-	}
+	head := DocumentHead(document)
 	if len(path) == 0 || len(path) == 1 && slices.Contains(names, path[0]) {
 		return Typed{Fault: TypedNotASetting}, nil
 	}
