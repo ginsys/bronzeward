@@ -197,16 +197,16 @@ func marksReleasedHostname(docs []*yaml.Node, marks []Path) (Path, bool) {
 // refusal keep the positions of the input; what the stream's checks and what is stored read are the
 // stream's own. toStored and toInput translate a document path between the two.
 
-// toStored is the path of an input document in the shortened stream; ok is false for the removed one.
-func toStored(s string, dropAt int) (string, bool) {
+// toStored is s in the stream without the n documents from at on; ok is false inside one of those.
+func toStored(s string, at, n int) (string, bool) {
 	p, err := ParsePath(s)
 	switch {
-	case err != nil || p.Doc < dropAt:
+	case err != nil || p.Doc < at:
 		return s, true
-	case p.Doc == dropAt:
+	case p.Doc < at+n:
 		return "", false
 	}
-	p.Doc--
+	p.Doc -= n
 	return p.String(), true
 }
 
@@ -220,13 +220,13 @@ func toInput(s string, dropAt int) string {
 	return p.String()
 }
 
-// shiftEmbedded renumbers the embedded declarations for the shortened stream, dropping one inside the
+// shiftEmbedded renumbers the embedded declarations for the shortened stream, dropping one inside a
 // removed document; the second result is the same set by path, for the guard.
-func shiftEmbedded(list []Embedded, dropAt int) ([]Embedded, map[string]string) {
+func shiftEmbedded(list []Embedded, at, n int) ([]Embedded, map[string]string) {
 	var out []Embedded
 	declared := map[string]string{}
 	for _, e := range list {
-		path, ok := toStored(e.Path, dropAt)
+		path, ok := toStored(e.Path, at, n)
 		if !ok {
 			continue
 		}
@@ -256,11 +256,11 @@ func inInput(err error, unstored, dropAt int) error {
 }
 
 // storedHolders is removed, the holders of embedded documents, for the shortened stream.
-func storedHolders(removed [][]string, dropAt int) [][]string {
+func storedHolders(removed [][]string, at, n int) [][]string {
 	out := make([][]string, len(removed))
 	for k, hs := range removed {
 		for _, h := range hs {
-			if s, ok := toStored(h, dropAt); ok {
+			if s, ok := toStored(h, at, n); ok {
 				out[k] = append(out[k], s)
 			}
 		}

@@ -135,7 +135,7 @@ func TestShiftEmbedded(t *testing.T) {
 	list := []Embedded{
 		{Path: "doc[0]/a", Format: "yaml"}, {Path: "doc[1]/b", Format: "json"}, {Path: "doc[3]/c", Format: "yaml"},
 	}
-	got, set := shiftEmbedded(list, 1)
+	got, set := shiftEmbedded(list, 1, 1)
 	want := []Embedded{{Path: "doc[0]/a", Format: "yaml"}, {Path: "doc[2]/c", Format: "yaml"}}
 	if len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
 		t.Errorf("shifted %+v, want %+v", got, want)

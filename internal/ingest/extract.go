@@ -223,8 +223,8 @@ func extract(req Request, guarded bool) (_ *Candidate, err error) {
 	// positions again on its way out.
 	if dropAt >= 0 {
 		docs = slices.Delete(docs, dropAt, dropAt+1)
-		decl.Embedded, declared = shiftEmbedded(decl.Embedded, dropAt)
-		removed = storedHolders(removed, dropAt)
+		decl.Embedded, declared = shiftEmbedded(decl.Embedded, dropAt, 1)
+		removed = storedHolders(removed, dropAt, 1)
 	}
 	out, back, err := encodeStable(docs)
 	if err != nil {
@@ -233,9 +233,9 @@ func extract(req Request, guarded bool) (_ *Candidate, err error) {
 	seam.At("substitute") // step 4 done: the candidate document and its declarations built, not guarded
 	// The stored stream lacks the leading empty documents too, and nothing declared is inside one.
 	unstored := len(docs) - len(back)
-	for range unstored {
-		decl.Embedded, declared = shiftEmbedded(decl.Embedded, 0)
-		removed = storedHolders(removed, 0)
+	if unstored > 0 {
+		decl.Embedded, declared = shiftEmbedded(decl.Embedded, 0, unstored)
+		removed = storedHolders(removed, 0, unstored)
 	}
 	if guarded {
 		if err := guard(back, exs, declared); err != nil {
