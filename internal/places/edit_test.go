@@ -189,8 +189,41 @@ func TestEditValueWithReference(t *testing.T) {
 			t.Errorf("%s: %v\n%s", value, unfit, got)
 		}
 	}
-	if _, unfit := edited(t, text, setTo("/machine/env/B", "[")); len(unfit) != 1 || unfit[0].Reason != "/machine/env/B: the typed value cannot be read" {
-		t.Errorf("unreadable: %v", unfit)
+	// The write's rule: the tag however it is written, the letters in any text, in any document.
+	for _, value := range []string{"!bw%72ef a", `"\x21bwref a"`, `{'!bwref a': b}`, "!!binary IWJ3cmVmIGE=", "a\n---\n!bw%72ef a"} {
+		got, unfit := edited(t, text, setTo("/machine/env/B", value))
+		if len(unfit) != 1 || got != text || unfit[0].Reason != "/machine/env/B: the typed value holds a reference" {
+			t.Errorf("%s: %v\n%s", value, unfit, got)
+		}
+	}
+	if got, unfit := edited(t, text, setTo("/machine/env/B", "b # !bwref a")); got != text+"    B: b\n" || len(unfit) != 0 {
+		t.Errorf("a comment: %v\n%s", unfit, got)
+	}
+	for _, value := range []string{"[", ""} {
+		if _, unfit := edited(t, text, setTo("/machine/env/B", value)); len(unfit) != 1 || unfit[0].Reason != "/machine/env/B: the typed value cannot be read" {
+			t.Errorf("unreadable %q: %v", value, unfit)
+		}
+	}
+}
+
+// A value that holds itself, or grows without bound through its aliases, cannot be read; an alias
+// beside what it names is a value like any other.
+func TestEditTypedAliases(t *testing.T) {
+	const text = "version: v1alpha1\nmachine:\n  type: worker\n"
+	bomb := "a: &a [x, x, x, x, x, x, x, x, x]\n"
+	for _, level := range []string{"b: &b [*a", "c: &c [*b", "d: &d [*c", "e: &e [*d"} {
+		alias := level[len(level)-2:]
+		bomb += level + strings.Repeat(", "+alias, 8) + "]\n"
+	}
+	for name, value := range map[string]string{"a list of itself": "&a [*a]", "a block of itself": "&a {b: *a}", "nested aliases": bomb} {
+		got, unfit := edited(t, text, setTo("/machine/env", value))
+		if len(unfit) != 1 || got != text || unfit[0].Reason != "/machine/env: the typed value cannot be read" {
+			t.Errorf("%s: %v", name, unfit)
+		}
+	}
+	got, unfit := edited(t, text, setTo("/machine/env", "{A: &x b, B: *x}"))
+	if want := text + "  env: {A: b, B: b}\n"; got != want || len(unfit) != 0 {
+		t.Errorf("an alias: %v\n%s", unfit, got)
 	}
 }
 

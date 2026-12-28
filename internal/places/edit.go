@@ -190,14 +190,10 @@ func (e *editor) apply(c Change) string {
 		if len(tokens) == 0 {
 			return refuse(0, "takes no typed value as a whole")
 		}
-		if strings.Contains(c.Value, refTag) {
-			return about("the typed value holds a reference")
+		var why string
+		if value, why = e.typed(c.Value); why != "" {
+			return about(why)
 		}
-		var doc yaml.Node
-		if yaml.Unmarshal([]byte(c.Value), &doc) != nil || len(doc.Content) == 0 {
-			return about("the typed value cannot be read")
-		}
-		value = e.copy(doc.Content[0], nil)
 	}
 	at := e.find(c.Key.Document)
 	if at < 0 {
@@ -262,6 +258,38 @@ func (e *editor) apply(c Change) string {
 		cur = child
 	}
 	return ""
+}
+
+// typed gives the value that a typed text stands for, or why the own text takes none: it holds a
+// reference in one of its documents, as the write judges it, or it cannot be read, as a value that
+// holds itself or grows without bound through its aliases cannot.
+func (e *editor) typed(text string) (*yaml.Node, string) {
+	const unreadable = "the typed value cannot be read"
+	var first *yaml.Node
+	for d := yaml.NewDecoder(strings.NewReader(text)); ; {
+		var doc yaml.Node
+		if err := d.Decode(&doc); errors.Is(err, io.EOF) && first != nil {
+			return e.copy(first, nil), ""
+		} else if err != nil || len(doc.Content) == 0 {
+			return nil, unreadable
+		}
+		if referenceIn(&doc) {
+			return nil, "the typed value holds a reference"
+		}
+		if first == nil {
+			var expanded any // the library refuses here what copy could not end
+			if doc.Decode(&expanded) != nil {
+				return nil, unreadable
+			}
+			first = doc.Content[0]
+		}
+	}
+}
+
+// referenceIn reports whether a node or one below it holds a reference. An alias is not followed:
+// what it names is below the same document.
+func referenceIn(n *yaml.Node) bool {
+	return ingest.HoldsReference(n) || slices.ContainsFunc(n.Content, referenceIn)
 }
 
 // prune takes away the blocks and documents that the removals left with nothing.
