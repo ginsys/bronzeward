@@ -147,7 +147,8 @@ func seedProposals(t *testing.T) (seeded, *proposalEnv) {
 // seedPlaces writes the records of the configuration page's case (BW_E2E_SEED_PLACES, ginsys/bronzeward#1730): a cluster of two
 // control planes and three workers. "places-import" selects no fragment anywhere. "places" has fragments for all machines, for the
 // workers and for one machine. "places-unread" has beside them a fragment of one worker that cannot be read as settings, and one
-// that is selected and has no revision.
+// that is selected and has no revision. "places-order" is "places" with a fragment for all machines that today's order lets win over
+// what cp-1 was imported with.
 func seedPlaces(t *testing.T, state string) (seeded, placeEnv) {
 	t.Helper()
 	e := newPlaceEnv(t)
@@ -168,7 +169,13 @@ func seedPlaces(t *testing.T, state string) (seeded, placeEnv) {
 		shared, workers = []string{"global/platform"}, []string{"global/platform", "role/compute"}
 		one = append(slices.Clone(workers), "override/gpu")
 	}
+	if state == "places-order" {
+		e.text("dns", "global", yamlDoc("KubeNetworkConfig", "dnsDomain: office.example.test\n"))
+		shared = append(shared, "global/dns")
+	}
 	selects(shared...)
+	// An author may read what cp-1 was imported with, so its page names its own settings (ginsys/bronzeward#1730).
+	e.readableBase(e.ibr)
 	if state == "places-unread" {
 		odd := e.text("legacy", "override", "version: v1alpha1\nmachine:\n  sysctls: {vm.swappiness: \"1\"}\n")
 		mustExec(t, e.db, `ALTER TABLE fragment_revision DISABLE TRIGGER USER`)
@@ -197,6 +204,7 @@ func TestE2ESeedPlacesStates(t *testing.T) {
 		{"places", "worker", true, true, 0},
 		{"places-unread", "all", false, false, 1},
 		{"places-unread", "controlplane", true, false, 0},
+		{"places-order", "all", true, true, 0},
 	} {
 		t.Run(c.state+" "+c.place, func(t *testing.T) {
 			_, e := seedPlaces(t, c.state)

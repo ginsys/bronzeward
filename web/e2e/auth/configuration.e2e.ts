@@ -11,12 +11,12 @@ const SERVER = /^Server .+, API revision \d+$/;
 const HELD = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 
 // Opens the seeded cluster's page and presses "Configuration".
-async function open(seed: string) {
+async function open(seed: string, who = "h-all") {
   const at = await disposable(`start=normal&seed=${seed}`);
   const res = await fetch(`${CONTROL}/seeded`);
   expect(res.status).toBe(200);
   const { cluster } = (await res.json()) as Seed;
-  expect(await fixtureSignIn("h-all", {}, { upstream: at })).toMatch(SERVER);
+  expect(await fixtureSignIn(who, {}, { upstream: at })).toMatch(SERVER);
   expect(await browser.getUrl()).toContain(FIXTURE_PAGE);
   await $('nav[aria-label="Main"]').$("a=Clusters").click();
   await $(`main a[href="/clusters/${cluster}"]`).click();
@@ -71,5 +71,62 @@ describe("the configuration of a cluster by place (#1730)", () => {
     await expect($("main")).toHaveText(expect.stringContaining("cannot be read setting by setting"), { wait: 30_000 });
     expect(await main()).toContain("Not to be read: fragment legacy (layer override), at w-3.");
     expect(await main()).toContain("fragment rack is selected and has no revision (w-3).");
+  });
+});
+
+// Presses a machine's name on the page by place.
+async function press(cluster: string, name: string) {
+  await $("main .places").$(`a=${name}`).click();
+  await expect($("main h2")).toHaveText(`Configuration of ${name}`, { wait: 30_000 });
+  expect(await browser.getUrl()).toContain(`/clusters/${cluster}/configuration?machine=`);
+}
+
+describe("the configuration of one machine (#1730)", () => {
+  it("right after an import it shows the machine's own settings, by keyboard too, and never a secret", async function () {
+    this.timeout(240_000);
+    const cluster = await open("places-import");
+    await fromTitle();
+    await tabTo((f) => f.href?.startsWith(`/clusters/${cluster}/configuration?machine=`) === true && f.text === "cp-1", "cp-1");
+    await browser.keys("Enter");
+    await expect($("main h2")).toHaveText("Configuration of cp-1", { wait: 30_000 });
+    await expect($("main .near")).toHaveText(expect.stringContaining("its own settings"), { wait: 30_000 });
+    await expect($("main .near")).toHaveText(expect.stringContaining("secret, kept in OpenBao"));
+    const seen = await measure();
+    expect(seen.contrast).toBeGreaterThanOrEqual(4.5);
+    expect(seen.small).toBe(0);
+    expect(await writes()).toEqual([]); // once: the page was read and shown above, and it has no control that writes.
+  });
+
+  it("says which setting today's order decides, and does not leave it in a closed section", async function () {
+    this.timeout(240_000);
+    const cluster = await open("places-order");
+    await press(cluster, "cp-1");
+    await expect($("main")).toHaveText(expect.stringContaining("Decided by the order in which the texts are put together today, not by their place: KubeNetworkConfig /dnsDomain."), { wait: 30_000 });
+    const all = $("main").$("details*=From All machines");
+    await expect(all).toHaveAttribute("open", expect.anything());
+    await expect(all).toHaveText(expect.stringContaining("office.example.test"));
+    await expect(all).toHaveText(expect.stringContaining("its own settings"));
+    await expect(all).toHaveText(expect.stringContaining("secret, kept in OpenBao"));
+    expect(await browser.getPageSource()).not.toContain(HELD); // once: the seeded secret's row was read just above.
+  });
+
+  it("names why a machine cannot be read, and is reached from the machine's page", async function () {
+    this.timeout(240_000);
+    const cluster = await open("places-unread");
+    await press(cluster, "w-3");
+    await expect($("main")).toHaveText(expect.stringContaining("This machine cannot be read setting by setting: a text cannot be read as settings."), { wait: 30_000 });
+    await $("main").$("a=Page of this machine").click();
+    await $("main .page-head").$("a=Configuration").click();
+    await expect($("main h2")).toHaveText("Configuration of w-3", { wait: 30_000 });
+  });
+
+  it("shows a viewer what the server answers, and no hint of who wins on a setting of its own", async function () {
+    this.timeout(240_000);
+    const cluster = await open("places", "h-viewer");
+    await press(cluster, "cp-1");
+    await expect($("main")).toHaveText(expect.stringContaining("You may not read this machine's own settings."), { wait: 30_000 });
+    await expect($("main .near")).toHaveText(expect.stringContaining("not shown to you"));
+    expect(await $("main .near").$$("s").length).toBe(0); // once: the section's withheld row was read just above.
+    expect(await writes()).toEqual([]); // once: the page was read and shown above, and it has no control that writes.
   });
 });
