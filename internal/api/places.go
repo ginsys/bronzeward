@@ -78,7 +78,8 @@ func readAsPlaces(machine places.Machine, texts []placedText) (readPlaces, error
 	}
 	alone := func(t places.Text) (places.Result, error) {
 		t.At = places.Place{}
-		return places.Decide(machine, nil, []places.Text{t})
+		r, err := places.Decide(machine, nil, []places.Text{t})
+		return r.Lift(), err
 	}
 	out.twoForms = composed.TwoForms
 	if out.decided, err = places.Decide(machine, nil, plain); err != nil {
@@ -87,25 +88,40 @@ func readAsPlaces(machine places.Machine, texts []placedText) (readPlaces, error
 	}
 	// A document that one text holds twice is refused beside each setting that it gives differently. Only
 	// those are open: today's order decides nothing about the document itself.
-	out.result = out.decided
-	out.result.Refusals = slices.DeleteFunc(slices.Clone(out.decided.Refusals), func(r places.Refusal) bool { return r.Rule == places.RuleDocumentTwice })
-	today, err := alone(places.Text{Body: composed.Text})
+	out.result = out.decided.Lift()
+	today, err := alone(places.Text{Body: composed.Text, Keys: composed.Keys})
 	if err != nil {
 		return out, fmt.Errorf("today's composition: %w", err)
 	}
+	singles := make([]*places.Result, len(texts)) // read when asked for
+	speaks := func(i int, k places.Key) (says, refused bool, err error) {
+		if singles[i] == nil {
+			r, err := alone(plain[i])
+			if err != nil {
+				return false, false, err
+			}
+			singles[i] = &r
+		}
+		says, refused = singles[i].Speaks(k)
+		return says, refused, nil
+	}
 	// last is what the last text in today's order that speaks of k says there. Where that text says two
-	// things, today's composition holds the one that counts.
-	singles := make([]*places.Result, len(texts))
+	// things, today's composition holds what counts: one of the two, or a list that Talos joined, and then
+	// other texts can have a part in it.
 	last := func(k places.Key) (places.Result, int, error) {
 		for i := len(texts) - 1; i >= 0; i-- {
-			if singles[i] == nil {
-				r, err := alone(plain[i])
-				if err != nil {
-					return r, i, err
-				}
-				singles[i] = &r
+			says, refused, err := speaks(i, k)
+			if err != nil {
+				return today, i, err
 			}
-			if says, refused := singles[i].Speaks(k); refused {
+			if refused && !singles[i].Gives(k, today) {
+				for j := range i {
+					if says, _, err := speaks(j, k); says || err != nil {
+						return today, together, err
+					}
+				}
+			}
+			if refused {
 				return today, i, nil
 			} else if says {
 				return *singles[i], i, nil
@@ -149,7 +165,7 @@ func readAsPlaces(machine places.Machine, texts []placedText) (readPlaces, error
 		if placed.Digest == composed.Digest {
 			return out, nil
 		}
-		now, err := alone(places.Text{Body: placed.Text})
+		now, err := alone(places.Text{Body: placed.Text, Keys: placed.Keys})
 		if err != nil {
 			return out, err
 		}
@@ -184,6 +200,10 @@ func standing(ctx context.Context, tx *sql.Tx, cluster string) ([]snapshotMachin
 		machines[i].fragments = slices.DeleteFunc(sel.compose(r, machines[i].assignment), func(frv string) bool { return frv == "" })
 	}
 	sources, err := r.readSources(machines)
+	if err != nil {
+		return nil, nil, err
+	}
+	_, _, err = r.pinCAKey(sources) // a cluster with no first key keeps the key without a version
 	return machines, sources, err
 }
 

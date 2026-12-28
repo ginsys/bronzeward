@@ -102,6 +102,17 @@ var storedShapes = []storedShape{
 		want:      map[string]int{servers: together}},
 	{name: "one fragment gives a document twice, differently", fragments: []shapeText{{"cluster", label("tier", "a") + "---\n" + label("tier", "b") + "---\n" + label("disk", "d")}},
 		want: map[string]int{tier: 1}},
+	{name: "one fragment gives a list twice, over the imported one", extra: times("[a.example.test]"),
+		fragments: []shapeText{{"cluster", times("[b.example.test]") + "---\n" + times("[c.example.test]") + "---\n" + label("disk", "d")}},
+		want:      map[string]int{servers: together}},
+	{name: "one fragment gives a list twice, and nothing else gives it",
+		fragments: []shapeText{{"cluster", times("[b.example.test]") + "---\n" + times("[c.example.test]") + "---\n" + label("disk", "d")}},
+		want:      map[string]int{servers: 1}},
+	{name: "one fragment gives an empty document twice", fragments: []shapeText{{"cluster", yamlDoc("TimeSyncConfig", "") + "---\n" + yamlDoc("TimeSyncConfig", "")}}},
+	{name: "an imported setting in two forms, and a fragment sets the old one again", extra: "machine:\n  sysctls: {vm.x: \"1\"}\n---\n" + yamlDoc("SysctlConfig", "params: {vm.x: \"2\"}\n"),
+		forms:     "[{doc[0]/machine/sysctls/vm.x SysctlConfig [0 1] [0]}]",
+		fragments: []shapeText{{"cluster", "machine:\n  sysctls: {vm.x: \"3\"}\n"}},
+		want:      map[string]int{"|/machine/sysctls/vm.x": 1}},
 	{name: "one fragment gives a document twice, with other settings",
 		fragments: []shapeText{{"cluster", "machine:\n  sysctls: {vm.x: \"1\"}\n---\nmachine:\n  sysctls: {vm.y: \"2\"}\n"}}},
 	{name: "a keyed list from the cluster and from the role",
@@ -238,6 +249,52 @@ func TestImportedIsOwn(t *testing.T) {
 	}
 	if of(got.decided) != "yes" || of(got.result) != "no" {
 		t.Errorf("by place %q, by today's order %q", of(got.decided), of(got.result))
+	}
+}
+
+// TestJoinedSecret: a list that Talos joins from two texts keeps the reference to its secret, inside an
+// embedded document too.
+func TestJoinedSecret(t *testing.T) {
+	at := places.Machine{Name: "m", Role: "worker"}
+	base := storedAs(t, shapeBase(t, "v1.15", machine.TypeWorker))
+	for name, c := range map[string]struct {
+		content  string
+		embedded []ingest.Embedded
+	}{
+		"as the content":     {"!bwref a", nil},
+		"inside the content": {"|\n      token: !bwref a", []ingest.Embedded{{Path: "doc[0]/configFiles/0/content", Format: "yaml"}}},
+	} {
+		secret, err := ingest.Stored(probe("/a", c.content), ingest.Declarations{Embedded: c.embedded,
+			References: map[string]ingest.Reference{"a": {Kind: provider.KindString, Version: 1}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cluster := placeOf("cluster", at)
+		got, err := readAsPlaces(at, []placedText{{Text: places.Text{At: placeOf("", at), Own: true, Body: base}},
+			{Text: places.Text{At: cluster, Body: secret, Keys: map[string]string{"a": "s1"}}},
+			{Text: places.Text{At: cluster, Body: storedAs(t, probe("/b", "y"))}}})
+		if err != nil || got.unread != "" || !maps.Equal(byName(got), map[string]int{files: together}) {
+			t.Fatalf("%s: unread %q, by %v, %v", name, got.unread, byName(got), err)
+		}
+		text, keys, err := got.result.WriteOut()
+		if err != nil || !slices.Equal(slices.Collect(maps.Values(keys)), []string{"s1"}) || len(text.Declarations().Embedded) != len(c.embedded) {
+			t.Errorf("%s: the secrets of the result are %v, %v", name, keys, err)
+		}
+	}
+}
+
+// TestDocumentOrder: a document that one fragment deletes and the next one gives again stands last today.
+// The settings are the same and the order is not, so the machine is named, with the document.
+func TestDocumentOrder(t *testing.T) {
+	s := storedShape{extra: label("tier", "a") + "---\n" + times("[a.example.test]"),
+		fragments: []shapeText{{"cluster", yamlDoc("KubeNodeConfig", "$patch: delete\n")}, {"cluster", label("tier", "a")}}}
+	at, texts, err := storedTexts(s.build(t, shapeBase(t, "v1.15", machine.TypeWorker)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := readAsPlaces(at, texts)
+	if err != nil || got.unread != unreadDifferent || len(got.at) == 0 {
+		t.Errorf("unread %q at %v, %v", got.unread, got.at, err)
 	}
 }
 

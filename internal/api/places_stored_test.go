@@ -3,6 +3,7 @@ package api
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -122,5 +123,28 @@ func TestStopsReadAsPlaces(t *testing.T) {
 		if refused := (*ingest.Refusal)(nil); !errors.As(err, &refused) {
 			t.Errorf("%s can be saved: %v", name, err)
 		}
+	}
+}
+
+// TestCAKeyVersion: the Talos CA key of an import base has the version that a publication gives it.
+func TestCAKeyVersion(t *testing.T) {
+	c := newCAKeyEnv(t)
+	rel, base := c.published()
+	c.adopted(rel, base)
+	tx, err := c.db.BeginTx(t.Context(), &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	machines, sources, err := standing(t.Context(), tx, c.cluster)
+	if err != nil || len(machines) != 1 {
+		t.Fatalf("machines %+v, %v", machines, err)
+	}
+	_, texts, err := storedTexts(machines[0], sources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := texts[0].Keys[ingest.CAKeyName], fmt.Sprintf("%s@%d", c.path, c.act.Version); got != want {
+		t.Errorf("the key is %q, want %q", got, want)
 	}
 }
