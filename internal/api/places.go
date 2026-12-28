@@ -39,7 +39,7 @@ type readPlaces struct {
 
 const (
 	unreadSecret    = "secret-not-text" // a secret that is no plain text: what it does is not known without its value
-	unreadToday     = "not-composed"    // today's texts do not compose
+	unreadToday     = "not-composed"    // today's texts do not compose, or not with made-up text in a field that Talos parses
 	unreadDifferent = "differs"         // read as places the configuration is another one
 	unreadText      = "not-settings"    // a text cannot be read as settings
 )

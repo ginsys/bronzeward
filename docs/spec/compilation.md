@@ -2533,7 +2533,10 @@ override at the machine: no group of machines is stored yet. They are library
 texts, those of a profile too. The import base is the machine's own text. The
 read takes a cluster as it stands, with no draft. It checks nothing, writes
 nothing and sends nothing, and it opens no secret: made-up text stands for each
-one, the same wherever the same secret and version is meant.
+one, the same wherever the same secret and version is meant. That shows
+what the real value gives where Talos only copies it. Where Talos merges a value
+by its parts, such as the address of a manifest, or finds a list's entry by it,
+the real value can give something else (§6.2), and this read does not see that.
 
 No machine may get another configuration by this read. So the finished text is
 composed and compared, by digest, with what today's composition gives. Where the
@@ -2552,7 +2555,7 @@ read as places yet**, with one of these reasons. Its releases stay as they are.
 | Reason | What it says |
 |---|---|
 | `secret-not-text` | A text names a secret that is a block, a number or a yes/no: what it does is not known without its value |
-| `not-composed` | Today's composition refuses the texts too |
+| `not-composed` | The texts do not compose in this read. Either today's composition refuses them too, or a secret stands in a field that Talos parses, such as a duration or an address, where made-up text does not parse |
 | `not-settings` | A text holds one of the errors above. Most of them cannot be saved. Two can, and are published today: another `version` in the document without a kind, and a `$patch` that is no delete where Talos takes any key, as in `machine.sysctls` |
 | `differs` | The two configurations still differ, at the settings named |
 

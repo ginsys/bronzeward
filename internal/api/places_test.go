@@ -259,6 +259,7 @@ func TestStoredSecrets(t *testing.T) {
 		{"two secrets in one file", provider.KindString, []stored{{"cluster", token, "s1", "yaml"}, {"role", token, "s2", "yaml"}}, "", map[string]int{files: 2}},
 		{"two secrets in one setting", provider.KindString, []stored{{"global", labelled, "s1", ""}, {"cluster", labelled, "s2", ""}}, "", map[string]int{"KubeNodeConfig|/labels/x": 2}},
 		{"one content in two formats", provider.KindString, []stored{{"cluster", plain, "", "yaml"}, {"cluster", plain, "", "json"}}, "", map[string]int{files: 2}},
+		{"a secret as a duration", provider.KindString, []stored{{"cluster", yamlDoc("TimeSyncConfig", "bootTimeout: !bwref a\n"), "s1", ""}}, unreadToday, nil},
 		{"a secret that is a block", provider.KindMapping, []stored{{"cluster", yamlDoc("KubeNodeConfig", "labels: !bwref a\n"), "s1", ""}}, unreadSecret, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
