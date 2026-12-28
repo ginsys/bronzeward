@@ -366,7 +366,8 @@ func writeChange(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, e
 	if err := tx.QueryRowContext(ctx, `INSERT INTO waiting_change (id, cluster, act, place, machine, document, pointer, text, author, at, revision)
 		VALUES ($1, $2, $3, $4, nullif($5, ''), $6, $7, $8, $9, now(), $10)
 		ON CONFLICT (cluster, place, machine, document, pointer, card, fragment, profile)
-		DO UPDATE SET text = excluded.text, author = excluded.author, at = excluded.at, revision = excluded.revision
+		DO UPDATE SET act = excluded.act, text = excluded.text, author = excluded.author, at = excluded.at,
+			revision = excluded.revision
 		RETURNING at`, b.ID, cluster, b.Act, b.Place, b.Machine, in.Document, pointer, typed.Text, b.Author, revision).Scan(&b.At); err != nil {
 		return result{}, err
 	}

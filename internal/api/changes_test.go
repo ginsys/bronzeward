@@ -563,6 +563,40 @@ func TestChangeAtOnce(t *testing.T) {
 		if !slices.Equal(codes, []int{201, 409}) {
 			t.Fatalf("round %d: %v", i, codes)
 		}
+		// And two that replace the row the first left, at its revision.
+		var rev float64
+		if err := c.db.QueryRow(`SELECT max(revision) FROM waiting_change`).Scan(&rev); err != nil {
+			t.Fatal(err)
+		}
+		body := set("all", "", fmt.Sprintf("/machine/env/BW_%d", i), "x", rev)
+		for j := range codes {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				codes[j] = c.post(author, body).Code
+			}()
+		}
+		wg.Wait()
+		slices.Sort(codes)
+		if !slices.Equal(codes, []int{200, 409}) {
+			t.Fatalf("round %d, replacing: %v", i, codes)
+		}
+	}
+}
+
+// §11 rule 8: this server replaces a row of an act that a newer one wrote.
+func TestChangeReplacesAnotherAct(t *testing.T) {
+	c := newChangeEnv(t, nil)
+	author := c.human("h-author")
+	row := decode[changeBody](t, c.post(author, set("all", "", "/machine/env/BW_X", "v")), http.StatusCreated)
+	mustExec(t, c.db, `UPDATE waiting_change SET act = 'unset', text = '' WHERE id = $1`, row.ID)
+	replaced := set("all", "", "/machine/env/BW_X", "w", float64(row.Revision))
+	if got := decode[changeBody](t, c.post(author, replaced), http.StatusOK); got.Act != "set" {
+		t.Errorf("%+v", got)
+	}
+	var act string
+	if err := c.db.QueryRow(`SELECT act FROM waiting_change WHERE id = $1`, row.ID).Scan(&act); err != nil || act != "set" {
+		t.Errorf("%q %v", act, err)
 	}
 }
 

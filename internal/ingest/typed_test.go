@@ -61,6 +61,9 @@ func TestTypeNotASettingFirst(t *testing.T) {
 		"a step that patches":    {"[unclosed", []string{"machine", "$patch"}, TypedNotASetting},
 		"nothing, at a name":     {"# only", []string{"version"}, TypedNotASetting},
 		"a setting":              {"[unclosed", list, TypedNotDecodable},
+		"a block of nulls":       {"{a: null, b: ~}", []string{"machine", "env"}, ""},
+		"an alias of a null":     {"{a: &n null, b: *n}", []string{"machine", "env"}, ""},
+		"a block with a value":   {"{a: null, b: x}", []string{"machine", "env"}, TypedNotASetting},
 		"an alias of $patch":     {`[{k: &a $patch}, {*a : delete}]`, list, TypedNotASetting},
 	} {
 		got, err := Type(Unresolved{s: &tc.value}, "", tc.path, func([]byte) (string, error) { return "", nil })
