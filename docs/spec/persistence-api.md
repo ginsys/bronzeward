@@ -2806,7 +2806,7 @@ alone.
 | Refused | The page says | Talos itself |
 | --- | --- | --- |
 | the network address (IPv4 /30 and wider, IPv6 below /127) | "This is the address of the network itself." | accepts |
-| the broadcast address (IPv4) | "This is the broadcast address of the network." | accepts |
+| the broadcast address (IPv4 /30 and wider) | "This is the broadcast address of the network." | accepts |
 | a loopback card address, gateway or shared address | "A loopback address stays inside the machine." | accepts |
 | a gateway and a destination of different families | "The gateway and the destination are not of the same kind." | accepts |
 | a card address with an IPv4 gateway, no IPv4 address and no DHCPv4 | "This card has no IPv4 address for that gateway." | accepts |
@@ -2827,7 +2827,7 @@ all.
 | --- | --- |
 | `machine` | identifier, name and role |
 | `changes` | the identifier and revision of each row of a place that the machine is in; for a machine with no recorded role also each row at `controlplane` or `worker`, with `reaches: false`. Where the list differs, the answer is outdated |
-| `release` | the `Applied` release, or `null`, and `sameTexts` |
+| `release` | the `Applied` release, or `null`, and `sameTexts`: whether it was made from the same revisions of the import base and the fragments as this comparison reads. Identifiers are compared, never a text |
 | `compared`, `reason` | `false` with `no-release`, `no-import-base` or a reason of compilation §6.4. Nothing is then compared, and the page never says "no change" |
 | `settings` | each setting with what the machine `runs` and what it `would` get, each with `from`, `beats` and `same`, and the rows that touch it |
 | `published` | where `sameTexts` is `false`: the settings in which the stored cluster differs from the `Applied` release, "published, not on this machine yet" |
@@ -2892,8 +2892,10 @@ Each with a control that can fail.
 2. Each refusal, and which one answers where two apply; no row changes.
 3. A refused secret leaves no row, claim or OpenBao write, and no value in any
    log, act or answer; the act of an accepted write holds no value.
-4. Two machines that differ only in a hidden value give a caller who does not
-   pass the same answer to every write, and the same comparison.
+4. Two machines that differ in a hidden value and are otherwise in the same
+   state, each release made from the same revisions of its machine as the other,
+   give a caller who does not pass the same answer to every write, and the same
+   comparison, identifiers aside.
 5. Of two writes with the same `baseRevision`, one is refused.
 6. The same rows, once stored, give the same comparison, whatever the order in
    which they were written.
