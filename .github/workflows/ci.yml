@@ -288,9 +288,9 @@ jobs:
     # ubuntu-24.04, not ubuntu-latest, while the 26.04 runners cannot resolve the Ubuntu archive
     # (ginsys/bronzeward#791). Back to ubuntu-latest once they can.
     runs-on: ubuntu-24.04
-    # Above this job's 8 min Secret Service step, mise run go-db's 25 min package timeout and
+    # Above this job's 8 min Secret Service step, mise run go-db's 40 min package timeout and
     # setup, so the package timeout fires first and names the slow package.
-    timeout-minutes: 35
+    timeout-minutes: 55
     services:
       postgres:
         image: docker.io/library/postgres:17-alpine@sha256:f02121de6f74d30d8a94cd1d9584125e2178d7e6c377d8130112d4e52d867995
@@ -399,9 +399,9 @@ jobs:
     if: ${{ !cancelled() && needs.scope.outputs.release_only != 'true' }}
     # persistence-api.md §11 evidence 1: the previous release's database tests on the next release's
     # schema (scripts/ci/previous-release.sh). The services are go-db's, and go-db's pin step checks
-    # their images.
+    # their images. The script's database tests have go-db's 40 min limit, and this job its bound.
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 55
     services:
       postgres:
         image: docker.io/library/postgres:17-alpine@sha256:f02121de6f74d30d8a94cd1d9584125e2178d7e6c377d8130112d4e52d867995
