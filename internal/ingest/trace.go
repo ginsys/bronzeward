@@ -322,7 +322,8 @@ type SecretLeaves struct{ paths []Path }
 
 // SecretPaths is the places of the stored text s that the pinned machinery redacts and that hold a value
 // and no reference, with each other place that is or holds the same node by an alias. A stored text has
-// none unless it was stored before the machinery knew the field. A key that is such a node is refused.
+// none unless it was stored before the machinery knew the field. A key that is such a node is refused, and so
+// is a document's kind or name: they name each setting of the document.
 func SecretPaths(s Sanitized) ([]Path, error) {
 	docs, err := parseStream(s.Documents())
 	if err != nil {
@@ -354,7 +355,7 @@ func SecretPaths(s Sanitized) ([]Path, error) {
 		switch {
 		case !held[n] && (n.Kind != yaml.AliasNode || !holds(n)):
 			return nil
-		case key:
+		case key, slices.Equal(p.Pointer, []string{"kind"}), slices.Equal(p.Pointer, []string{"name"}):
 			return refuse(RuleParse, fmt.Sprintf("line %d", n.Line))
 		}
 		out = append(out, p)

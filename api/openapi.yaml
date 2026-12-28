@@ -696,8 +696,8 @@ paths:
       tags: [clusters]
       x-bronzeward-roles: [viewer, author, publisher, warden, admin]
       description: >-
-        What one machine of the cluster gets, or what stands at one place, setting by setting: the text that gives each, and what that text beats
-        (API revision 54; persistence and API §3.1.2, compilation §6.4). It reads what is published, with no draft,
+        What one machine of the cluster gets (API revision 54), or what stands at one place (API revision 56), setting by setting: the text
+        that gives each, and what that text beats (persistence and API §3.1.2, compilation §6.4). It reads what is published, with no draft,
         stores nothing, records no act and opens no secret. A caller who may not read the machine's own text (§9.2,
         `GET /import-base-revisions/{id}/document`) is not refused: no value of that text is in the answer,
         `ownTextNotRead` is true, and each setting that the own text is seen to give is `withheld`.

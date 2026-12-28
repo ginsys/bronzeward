@@ -184,7 +184,7 @@ type standingMachine struct {
 // it answers a state that a publication refuses too. A machine without an import base has no texts
 // and no faults: with no draft, a publication leaves it out.
 func standing(ctx context.Context, tx *sql.Tx, cluster, machine string) (standingMachine, error) {
-	all, err := standings(ctx, tx, cluster, func(m snapshotMachine) bool { return m.machine == machine })
+	all, err := standings(ctx, tx, cluster, true, func(m snapshotMachine) bool { return m.machine == machine })
 	if err == nil && len(all) == 0 {
 		err = sql.ErrNoRows
 	}
@@ -195,7 +195,8 @@ func standing(ctx context.Context, tx *sql.Tx, cluster, machine string) (standin
 }
 
 // standings is standing for each machine of the cluster that wanted accepts, in the order of their identifiers.
-func standings(ctx context.Context, tx *sql.Tx, cluster string, wanted func(snapshotMachine) bool) ([]standingMachine, error) {
+// Without own no machine's own text is read.
+func standings(ctx context.Context, tx *sql.Tx, cluster string, own bool, wanted func(snapshotMachine) bool) ([]standingMachine, error) {
 	r := &snapshotReader{ctx: ctx, tx: tx, j: publishJob{cluster: cluster}}
 	if err := r.readStates(); err != nil {
 		return nil, err
@@ -219,7 +220,7 @@ func standings(ctx context.Context, tx *sql.Tx, cluster string, wanted func(snap
 	if err != nil {
 		return nil, err
 	}
-	based = nil
+	var revisions []string
 	for i := range out {
 		s := &out[i]
 		if s.importBase == "" {
@@ -232,9 +233,12 @@ func standings(ctx context.Context, tx *sql.Tx, cluster string, wanted func(snap
 			}
 		})
 		s.fragments = slices.DeleteFunc(sel.compose(r, s.assignment), func(frv string) bool { return frv == "" })
-		based = append(based, s.snapshotMachine)
+		revisions = append(revisions, s.fragments...)
+		if own {
+			revisions = append(revisions, s.importBase)
+		}
 	}
-	sources, err := r.readSources(based)
+	sources, err := r.readRevisions(revisions)
 	if err != nil {
 		return nil, err
 	}

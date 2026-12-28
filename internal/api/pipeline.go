@@ -795,6 +795,11 @@ func (r *snapshotReader) readSources(machines []snapshotMachine) (map[string]sto
 		revisions = append(revisions, m.importBase)
 		revisions = append(revisions, m.fragments...)
 	}
+	return r.readRevisions(revisions)
+}
+
+// readRevisions is readSources for the revisions.
+func (r *snapshotReader) readRevisions(revisions []string) (map[string]storedSource, error) {
 	slices.Sort(revisions)
 	// "" is a machine whose import base is not read.
 	revisions = slices.DeleteFunc(slices.Compact(revisions), func(s string) bool { return s == "" })

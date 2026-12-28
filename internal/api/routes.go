@@ -157,6 +157,12 @@ func routes() []*route {
 		rt.query, rt.requiredQuery = []string{param}, []string{param}
 		return rt
 	}
+	// eitherOf is an unpaged read that takes exactly one of its parameters, which the read itself checks.
+	eitherOf := func(p string, fn readFunc, params ...string) *route {
+		rt := read(g(p), fn)
+		rt.query = params
+		return rt
+	}
 
 	// An item read, and a list under one resource, judges viewer on the resource's cluster (§10.6
 	// "Reads and lists"). A list of rows of several clusters admits a role on any cluster and holds
@@ -166,7 +172,7 @@ func routes() []*route {
 	rs := []*route{
 		rows(list("/clusters", listClusters)), scopedTo(fromCluster, read(g("/clusters/{id}"), getCluster)),
 		scopedTo(fromCluster, read(g("/clusters/{id}/document-kinds"), getDocumentKinds)),
-		scopedTo(fromCluster, batch("/clusters/{id}/configuration", getConfiguration, "machine")),
+		scopedTo(fromCluster, eitherOf("/clusters/{id}/configuration", getConfiguration, "machine", "place")),
 		rows(list("/machines", listMachines, "cluster")), scopedTo(fromMachine, read(g("/machines/{id}"), getMachine)),
 		scopedTo(fromMachine, read(g("/machines/{id}/position"), getPosition)),
 		scopedTo(fromMachine, list("/machines/{id}/observations", listObservations)),

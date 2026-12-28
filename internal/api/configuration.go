@@ -51,6 +51,7 @@ type configurationSetting struct {
 	Beats     []configurationSide `json:"beats,omitempty"`
 	Same      []configurationSide `json:"same,omitempty"`
 	Sides     []configurationSide `json:"sides,omitempty"`
+	winner    places.Side         // what From shows
 }
 
 // configurationValue is one of its members, or none where the answer names no outcome.
@@ -379,7 +380,7 @@ func (a placedAnswer) decided(r places.Result, k places.Key, by string, from pla
 	if err != nil {
 		return out, err
 	}
-	out.From, out.configurationValue = &side, side.configurationValue
+	out.From, out.configurationValue, out.winner = &side, side.configurationValue, from
 	var beats, same []places.Side
 	for _, s := range others {
 		if s.Says(from) {

@@ -506,6 +506,13 @@ func TestConfigurationMarksAliases(t *testing.T) {
 			t.Errorf("%+v: got %q (%v)", c, got, err)
 		}
 	}
+	// The name of a document is in the answer beside each of its settings.
+	for _, c := range []struct{ text, want string }{{"name: &k wg0\nprivateKey: *k\n", "refused"}, {"name: wg0\nprivateKey: x\n", "read"}} {
+		_, err := ingest.SecretPaths(storedAs(t, yamlDoc("WireguardConfig", c.text)))
+		if got := map[bool]string{true: "read", false: "refused"}[err == nil]; got != c.want {
+			t.Errorf("%q is %s: %v", c.text, got, err)
+		}
+	}
 }
 
 // TestConfigurationOfStoredShapes: an answer has a line for each setting that today's order decides, also
