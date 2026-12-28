@@ -223,15 +223,15 @@ func plain(n *yaml.Node) *yaml.Node {
 	return &yaml.Node{Kind: n.Kind, Tag: n.Tag, Value: n.Value, Style: n.Style}
 }
 
-// spell gives a null without a text one, "null", where it would read as an empty text: in a block that
-// the encoder writes on one line, and as a key. Elsewhere it stays, so that Differ sees no change.
+// spell gives a null without a text one, "null", where the encoder writes its block on one line:
+// there it would read as an empty text. Elsewhere it stays, so that Differ sees no change.
 func spell(n *yaml.Node, line bool) {
 	line = line || n.Style&yaml.FlowStyle != 0
 	if line && n.Kind == yaml.ScalarNode && n.ShortTag() == "!!null" && n.Value == "" {
 		n.Value = "null"
 	}
-	for i, c := range n.Content {
-		spell(c, line || n.Kind == yaml.MappingNode && i%2 == 0)
+	for _, c := range n.Content {
+		spell(c, line)
 	}
 }
 
