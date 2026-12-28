@@ -1,0 +1,208 @@
+package api
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/ginsys/bronzeward/internal/compile"
+	"github.com/ginsys/bronzeward/internal/ingest"
+	"github.com/ginsys/bronzeward/internal/places"
+)
+
+// placedText is one stored text at its place: a source revision, and for a fragment its name and layer.
+type placedText struct {
+	revision, name, layer string
+	places.Text
+}
+
+// together stands for the winning text where Talos put a setting together from more than one.
+const together = -1
+
+// readPlaces is what one machine gets, read as places (compilation.md §6.4).
+type readPlaces struct {
+	texts   []placedText  // in today's composition order, the import base first
+	decided places.Result // by the rules of places alone, refusals and all
+	result  places.Result // what the machine gets
+	// by is each setting that today's order decides and places do not, or decide otherwise: the position
+	// of the text that wins, or together. A key can be a block that is not in result: it covers what is
+	// inside it.
+	by map[places.Key]int
+	// unread says why the machine cannot be read as places yet, "" where it can. It holds no value.
+	unread string
+	at     []places.Key // the settings unread is about
+	// twoForms are the settings that a publication refuses: an old field and its newer document.
+	twoForms []compile.TwoForms
+}
+
+const (
+	unreadSecret    = "secret-not-text" // a secret that is no plain text: what it does is not known without its value
+	unreadToday     = "not-composed"    // today's texts do not compose
+	unreadDifferent = "differs"         // read as places the configuration is another one
+	unreadText      = "not-settings"    // a text cannot be read as settings
+)
+
+// placeOf is where a fragment of a layer stands for a machine. No group of machines is stored yet, so a
+// workload's fragment stands at each machine that its assignment gives it to.
+func placeOf(layer string, m places.Machine) places.Place {
+	switch layer {
+	case "global", "site", "cluster":
+		return places.Place{Kind: places.All}
+	case "role":
+		return places.Place{Kind: places.Role, Name: m.Role}
+	}
+	return places.Place{Kind: places.One, Name: m.Name}
+}
+
+// readAsPlaces decides each setting of machine by the places of its texts, which come in today's
+// composition order, and compares the outcome with what today's order composes. Where the two differ,
+// today's value stands and by says so.
+func readAsPlaces(machine places.Machine, texts []placedText) (readPlaces, error) {
+	out := readPlaces{texts: texts, by: map[places.Key]int{}}
+	var preview compile.Preview
+	parts := make([]compile.Part, len(texts))
+	plain := make([]places.Text, len(texts))
+	for i, t := range texts {
+		parts[i], plain[i] = compile.Part{Text: t.Body, Keys: t.Keys}, t.Text
+	}
+	composed, err := preview.Compose(parts)
+	if errors.Is(err, compile.ErrNotText) {
+		out.unread = unreadSecret
+		return out, nil
+	}
+	if err != nil {
+		out.unread = unreadToday
+		return out, nil
+	}
+	alone := func(t places.Text) (places.Result, error) {
+		t.At = places.Place{}
+		return places.Decide(machine, nil, []places.Text{t})
+	}
+	out.twoForms = composed.TwoForms
+	if out.decided, err = places.Decide(machine, nil, plain); err != nil {
+		out.unread = unreadText
+		return out, nil
+	}
+	// A document that one text holds twice is refused beside each setting that it gives differently. Only
+	// those are open: today's order decides nothing about the document itself.
+	out.result = out.decided
+	out.result.Refusals = slices.DeleteFunc(slices.Clone(out.decided.Refusals), func(r places.Refusal) bool { return r.Rule == places.RuleDocumentTwice })
+	today, err := alone(places.Text{Body: composed.Text})
+	if err != nil {
+		return out, fmt.Errorf("today's composition: %w", err)
+	}
+	// last is what the last text in today's order that speaks of k says there. Where that text says two
+	// things, today's composition holds the one that counts.
+	singles := make([]*places.Result, len(texts))
+	last := func(k places.Key) (places.Result, int, error) {
+		for i := len(texts) - 1; i >= 0; i-- {
+			if singles[i] == nil {
+				r, err := alone(plain[i])
+				if err != nil {
+					return r, i, err
+				}
+				singles[i] = &r
+			}
+			if says, refused := singles[i].Speaks(k); refused {
+				return today, i, nil
+			} else if says {
+				return *singles[i], i, nil
+			}
+		}
+		return today, together, nil
+	}
+	open := []places.Key{}
+	for _, r := range out.result.Refusals {
+		open = append(open, r.Key)
+	}
+	for {
+		moved := len(open) == 0
+		for _, k := range open {
+			from, i := today, together
+			if was, ok := out.by[k]; !ok {
+				if from, i, err = last(k); err != nil {
+					return out, err
+				}
+			} else if was == together {
+				continue
+			}
+			out.by[k] = i
+			moved = true
+			out.result = out.result.Take(k, from)
+		}
+		if !moved {
+			out.unread, out.at = unreadDifferent, open
+			return out, nil
+		}
+		text, keys, err := out.result.WriteOut()
+		if err != nil {
+			out.unread, out.at = unreadDifferent, open
+			return out, nil
+		}
+		placed, err := preview.Compose([]compile.Part{{Text: text, Keys: keys}})
+		if err != nil {
+			out.unread, out.at = unreadDifferent, open
+			return out, nil
+		}
+		if placed.Digest == composed.Digest {
+			return out, nil
+		}
+		now, err := alone(places.Text{Body: placed.Text})
+		if err != nil {
+			return out, err
+		}
+		if open = places.Differ(today, now); len(open) == 0 {
+			out.unread = unreadDifferent
+			return out, nil
+		}
+	}
+}
+
+// standing is what each machine of a cluster composes as the cluster stands, with no draft, and the texts
+// behind it. It checks nothing, so it answers a state that a publication refuses too. A machine without
+// an import base has none.
+func standing(ctx context.Context, tx *sql.Tx, cluster string) ([]snapshotMachine, map[string]storedSource, error) {
+	r := &snapshotReader{ctx: ctx, tx: tx, j: publishJob{cluster: cluster}}
+	if err := r.readStates(); err != nil {
+		return nil, nil, err
+	}
+	machines, err := r.clusterMachines()
+	if err != nil {
+		return nil, nil, err
+	}
+	machines = slices.DeleteFunc(machines, func(m snapshotMachine) bool { return m.importBase == "" })
+	for i := range machines {
+		machines[i].assignment = r.states["assignment"][machines[i].machine].revision
+	}
+	sel, _, err := r.loadSelections(machines)
+	if err != nil {
+		return nil, nil, err
+	}
+	for i := range machines {
+		machines[i].fragments = slices.DeleteFunc(sel.compose(r, machines[i].assignment), func(frv string) bool { return frv == "" })
+	}
+	sources, err := r.readSources(machines)
+	return machines, sources, err
+}
+
+// storedTexts is the texts a snapshot composes for one of its machines, each at its place.
+func storedTexts(m snapshotMachine, sources map[string]storedSource) (places.Machine, []placedText, error) {
+	machine := places.Machine{Name: m.machine, Role: ingest.MachineRole([]byte(sources[m.importBase].document))}
+	var out []placedText
+	for i, revision := range slices.Concat([]string{m.importBase}, m.fragments) {
+		s := sources[revision]
+		body, err := ingest.Stored(s.document, s.declarations)
+		if err != nil {
+			return machine, nil, fmt.Errorf("source %s: %w", revision, err)
+		}
+		t := placedText{revision: revision, name: s.name, layer: s.layer,
+			Text: places.Text{At: placeOf(s.layer, machine), Own: i == 0, Body: body, Keys: map[string]string{}}}
+		for name, r := range s.declarations.References {
+			t.Keys[name] = fmt.Sprintf("%s@%d", s.generations[name], r.PinnedVersion())
+		}
+		out = append(out, t)
+	}
+	return machine, out, nil
+}

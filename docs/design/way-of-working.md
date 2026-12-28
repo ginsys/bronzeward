@@ -232,7 +232,7 @@ Two rules hold in every step. Nothing reaches a machine without an approved plan
 - **After it** you open a place or a machine and see each setting, where it comes from and what it beats. You change nothing here yet.
 - **Server:** one function that decides for each setting which place wins and names each clash. A second one reads what is stored today as places and own fragments.
 - **Pages:** Configuration and one machine, to read only. **Manual:** a new page on configuration.
-- **To settle in the build:** how the winning settings are put together. It is measured first ([ginsys/bronzeward#1726](https://github.com/ginsys/bronzeward/issues/1726)). Every machine must keep the configuration it has today. If that fails, the design comes back.
+- **Settled in the build:** the winning settings of a machine are written as one text, and Talos composes that text with nothing over or under it ([the rules, made exact](../spec/compilation.md#64-which-text-gives-a-setting); measured in [ginsys/bronzeward#1726](https://github.com/ginsys/bronzeward/issues/1726)). Every machine keeps the configuration it has today. A setting that only today's order decides is shown so. A machine whose stored settings cannot be read as places is named, with the reason, and its releases stay as they are.
 
 ### Step 2. Try a change and compare it
 

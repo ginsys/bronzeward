@@ -2441,8 +2441,8 @@ and API §16).
 
 ### 6.4 Which text gives a setting
 
-**Built as a function that nothing in the product calls yet** (ginsys/bronzeward#1730;
-`internal/places`; choice §16.60). It is the rules of
+**Built, but no route or page uses it yet** (ginsys/bronzeward#1730;
+`internal/places`, `internal/api/places.go`; choice §16.60). It is the rules of
 [How Bronzeward will work, "What wins"](../design/way-of-working.md#what-wins),
 made exact. Today's composition (§6) goes on: it lays the fragments in an order,
 and the last writer wins. This section uses no order.
@@ -2527,6 +2527,38 @@ merge key or a `$patch` too, is compared and not applied. A setting given in an 
 document is not found here (§6 step 7, choice §16.59): the function knows no
 Talos field. Nor does it know whether Talos accepts the result.
 
+**What is stored today, read as places.** Global, site and cluster fragments
+stand at all machines, a role fragment at the role, and a workload fragment or an
+override at the machine: no group of machines is stored yet. They are library
+texts, those of a profile too. The import base is the machine's own text. The
+read takes a cluster as it stands, with no draft. It checks nothing, writes
+nothing and sends nothing, and it opens no secret: made-up text stands for each
+one, the same wherever the same secret and version is meant.
+
+No machine may get another configuration by this read. So the finished text is
+composed and compared, by digest, with what today's composition gives. Where the
+rules refuse a setting, or give another value than today, the value of today
+stands and the setting is marked:
+
+- **decided by order today**: the value is that of the last text, in today's
+  order, that speaks of the setting, and that text is named;
+- **put together by Talos**: no single text gives the value. Talos joined two
+  lists, or kept a yes/no setting or a part of an address that the narrower text
+  left out.
+
+What still differs then, or cannot be read, makes the machine one that **cannot be
+read as places yet**, with one of these reasons. Its releases stay as they are.
+
+| Reason | What it says |
+|---|---|
+| `secret-not-text` | A text names a secret that is a block, a number or a yes/no: what it does is not known without its value |
+| `not-composed` | Today's composition refuses the texts too |
+| `not-settings` | A text holds one of the errors above. Most of them cannot be saved. Two can, and are published today: another `version` in the document without a kind, and a `$patch` that is no delete where Talos takes any key, as in `machine.sysctls` |
+| `differs` | The two configurations still differ, at the settings named |
+
+A setting that stands in an old field and in its newer document is named beside
+the result, with the texts of each (§6 step 7).
+
 **Evidence.** The [measurement](../design/research/20261227-settings-by-place.md)
 showed that these rules give the expected configuration when the winning
 settings are written out as one text. Its program refuses two cases that rule 6
@@ -2539,8 +2571,13 @@ depends on the order.
 Deciding one machine from ten texts, two of them a whole control plane's
 configuration, took 1.66 to 2.37 ms in twenty runs on a shared computer. Every case
 that is decided was written out with a generated configuration as its base text,
-and composed alone, on v1.14 and v1.15, and every setting compared. Not shown:
-that a stored cluster keeps its configuration under these rules.
+and composed alone, on v1.14 and v1.15, and every setting compared. Nineteen
+stored shapes on v1.14 and v1.15, each for a control plane and a worker, and
+stored clusters of the server's tests keep today's configuration; the settings that
+today's order decides are written by hand for each shape. The same held for six
+configurations written by `talosctl` and for two running machines, read after each
+step of import, adoption, fragments, a profile and a revert. Reading 100 machines
+of ten texts each took 1.43 to 1.68 s in ten runs on a shared computer.
 
 ## 7. Validation stages
 
