@@ -43,6 +43,8 @@ type route struct {
 	// the talos-access read name the two key rights, and the supply asks for one of them again once
 	// it knows whether a key is stored (§3.4).
 	permissions []auth.Permission
+	// serviceFloor is the lowest role that admits a service where it is not the human's (§3.1.3).
+	serviceFloor auth.Role
 	// keyed names the body member that carries unextracted input: the request is fingerprinted
 	// with the digest key (§7.1), its input implements keyedInput, and that member is left out
 	// of the canonical body the rest of the fingerprint covers. Empty for SHA-256.
@@ -109,8 +111,12 @@ var anyRole = []auth.Role{auth.Viewer, auth.Author, auth.Publisher, auth.Warden,
 func atLeast(floor auth.Role) []auth.Role { return anyRole[slices.Index(anyRole, floor):] }
 
 // rolesFor are the roles that qualify a caller of kind k. On a route with permissions a service,
-// which never holds warden, qualifies from author (§10.3.4); the listed roles are a human's.
+// which never holds warden, qualifies from author (§10.3.4), and on a route with a serviceFloor
+// from that role; the listed roles are a human's.
 func (rt *route) rolesFor(k auth.Kind) []auth.Role {
+	if k == auth.Service && rt.serviceFloor != "" {
+		return atLeast(rt.serviceFloor)
+	}
 	if k == auth.Service && len(rt.permissions) > 0 {
 		return []auth.Role{auth.Author, auth.Publisher}
 	}
@@ -125,6 +131,8 @@ func routes() []*route {
 		return &route{method: method, pattern: p, roles: atLeast(floor)}
 	}
 	human := func(rt *route) *route { rt.humanOnly = true; return rt }
+	// services sets a floor of their own for services.
+	services := func(floor auth.Role, rt *route) *route { rt.serviceFloor = floor; return rt }
 	// floored raises a read's floor above viewer.
 	floored := func(floor auth.Role, rt *route) *route { rt.roles = atLeast(floor); return rt }
 	// inventory admits a service only with the inventory permission beside a role of rolesFor (§10.3.1).
@@ -258,6 +266,10 @@ func routes() []*route {
 		adoptionUpdateRoute().on(ifm(scopedTo(fromDraft, m(put, "/drafts/{id}/adoptions/{kind}/{name}", author)))),
 		adoptionRemovalRoute().on(ifm(scopedTo(fromDraft, m(del, "/drafts/{id}/adoptions/{kind}/{name}", author)))),
 		detachmentRoute().on(ifm(scopedTo(fromDraft, m(post, "/drafts/{id}/adoptions/{kind}/{name}/detachments", author)))),
+		// Saving in the library (§3.1.3): installation-wide, a person's from author and a service's
+		// from publisher.
+		librarySave().on(services(publisher, m(put, "/library/fragments/{name}", author))),
+		libraryRemoval().on(services(publisher, m(del, "/library/fragments/{name}", author))),
 	)
 	rs = append(rs,
 		draftDiscard().on(ifm(scopedTo(fromDraft, m(post, "/drafts/{id}/discard", author)))),

@@ -44,7 +44,13 @@ type Candidate struct {
 	caKey     *string
 	caAt      Path
 	caMatched bool
+	// extracted is the paths of the values step 3 took out, redacted as a refusal's are.
+	extracted []string
 }
+
+// Extracted is the paths of the values the candidate took out, for a caller that takes none: they
+// name no value.
+func (c *Candidate) Extracted() []string { return slices.Clone(c.extracted) }
 
 type namedValue struct {
 	name  string
@@ -221,6 +227,20 @@ func extract(req Request, guarded bool) (_ *Candidate, err error) {
 		return nil, inInput(from(err, validateSources(exs, removed, misplaced, err)), dropAt)
 	}
 	c := &Candidate{docs: out, decl: decl, filled: filled}
+	var at []string
+	for _, ex := range exs {
+		for _, p := range ex.paths {
+			at = append(at, p.String())
+		}
+	}
+	slices.Sort(at)
+	var shown error = &Refusal{Paths: at}
+	if complete {
+		shown = redactRefusal(shown, known)
+	} else {
+		shown = documentsOnly(shown)
+	}
+	c.extracted = shown.(*Refusal).Paths
 	for _, ex := range exs {
 		if ex.kind == provider.KindCAKey {
 			offered := ex.plain.(string)

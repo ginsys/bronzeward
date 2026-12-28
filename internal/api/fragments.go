@@ -302,7 +302,7 @@ func updateFragment(ctx context.Context, a *API, tx *sql.Tx, q *request) (result
 	case kept != in.Layer:
 		return g.refused(ctx, a, tx, q, layerRefusal("The fragment's name keeps the layer it was published in.", k.name))
 	}
-	contract, ref, err := revisionContract(ctx, tx, in, k)
+	contract, ref, err := revisionContract(ctx, tx, in.Contract, k)
 	switch {
 	case err != nil:
 		return result{}, err
@@ -324,19 +324,9 @@ func updateFragment(ctx context.Context, a *API, tx *sql.Tx, q *request) (result
 	case ref != nil:
 		return g.refused(ctx, a, tx, q, ref)
 	}
-	embedded := decl.Embedded
-	if embedded == nil {
-		embedded = []ingest.Embedded{}
-	}
-	emb, err := json.Marshal(embedded)
-	if err != nil {
-		return result{}, err
-	}
 	doc := string(g.sanitized.Documents())
-	frv := id.New(id.FragmentRevision)
-	if _, err := tx.ExecContext(ctx, `INSERT INTO fragment_revision (id, cluster, name, layer, document, author, created_at, embedded, contract)
-		VALUES ($1, $2, $3, $4, $5, $6, now(), $7::jsonb, $8)`, frv, cluster, k.name, in.Layer, doc, q.principal.ID, string(emb),
-		nullable(contract)); err != nil {
+	frv, err := insertFragmentRevision(ctx, tx, cluster, k.name, in.Layer, g.sanitized, q.principal.ID, contract)
+	if err != nil {
 		return result{}, err
 	}
 	for _, name := range slices.Sorted(maps.Keys(decl.References)) {
@@ -366,12 +356,12 @@ func updateFragment(ctx context.Context, a *API, tx *sql.Tx, q *request) (result
 // cluster's own revision none, and a shared one the contract its name was made for. The first
 // revision of a shared name names a contract this server renders; a later one names that contract
 // again or leaves it out. Anything else is the refusal returned, before any row is written.
-func revisionContract(ctx context.Context, tx *sql.Tx, in *fragmentInput, k sourceKey) (string, *refusal, error) {
+func revisionContract(ctx context.Context, tx *sql.Tx, member contractMember, k sourceKey) (string, *refusal, error) {
 	refusal := func(rule, detail string) *refusal {
 		return refuse(http.StatusUnprocessableEntity, "validation-failed", detail).with("path", "contract").with("rule", rule)
 	}
 	// A member that is present is a contract, whatever its text: an empty one is refused as any other.
-	present, sent := in.Contract.present, in.Contract.value
+	present, sent := member.present, member.value
 	if !k.shared {
 		if present {
 			return "", refusal("cluster-contract", "a fragment of the cluster carries no contract: the cluster's own decides"), nil
@@ -383,10 +373,8 @@ func revisionContract(ctx context.Context, tx *sql.Tx, in *fragmentInput, k sour
 	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(1651995254, hashtext('fragment/library/' || $1::text))`, k.name); err != nil {
 		return "", nil, err
 	}
-	var kept sql.NullString
-	err := tx.QueryRowContext(ctx, `SELECT contract FROM fragment_revision WHERE owner = 'library' AND name = $1
-		ORDER BY number DESC LIMIT 1`, k.name).Scan(&kept)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	kept, err := keptContract(ctx, tx, k.name)
+	if err != nil {
 		return "", nil, err
 	}
 	switch {
@@ -403,6 +391,33 @@ func revisionContract(ctx context.Context, tx *sql.Tx, in *fragmentInput, k sour
 		return "", refusal("library-contract", "contract is required with a shared fragment's first revision, as one of: "+strings.Join(supported, ", ")), nil
 	}
 	return sent, nil, nil
+}
+
+// keptContract is the contract of the latest library revision of name, published or not.
+func keptContract(ctx context.Context, tx *sql.Tx, name string) (kept sql.NullString, err error) {
+	err = tx.QueryRowContext(ctx, `SELECT contract FROM fragment_revision WHERE owner = 'library' AND name = $1
+		ORDER BY number DESC LIMIT 1`, name).Scan(&kept)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return kept, err
+}
+
+// insertFragmentRevision writes a revision of the stored text s; cluster is null for the library's.
+func insertFragmentRevision(ctx context.Context, tx *sql.Tx, cluster sql.NullString, name, layer string, s ingest.Sanitized, author, contract string) (string, error) {
+	embedded := s.Declarations().Embedded
+	if embedded == nil {
+		embedded = []ingest.Embedded{}
+	}
+	emb, err := json.Marshal(embedded)
+	if err != nil {
+		return "", err
+	}
+	frv := id.New(id.FragmentRevision)
+	_, err = tx.ExecContext(ctx, `INSERT INTO fragment_revision (id, cluster, name, layer, document, author, created_at, embedded, contract)
+		VALUES ($1, $2, $3, $4, $5, $6, now(), $7::jsonb, $8)`, frv, cluster, name, layer, string(s.Documents()), author, string(emb),
+		nullable(contract))
+	return frv, err
 }
 
 // layerRefusal refuses a fragment revision in another layer than its name's published head.
