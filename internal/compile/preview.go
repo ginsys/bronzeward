@@ -54,6 +54,14 @@ type Composed struct {
 	Keys     map[string]string
 	Digest   [32]byte
 	TwoForms []TwoForms
+
+	text Materialized // with the made-up text: never given out
+}
+
+// Hostname is what the compiler decides about the name of a machine that gets this (§6 step 5a). Each
+// secret in it is text, so no secret boolean has a second value to try.
+func (c Composed) Hostname(machine string) (Hostname, error) {
+	return decideHostname(machine, c.text, c.text, nil)
 }
 
 // Compose composes the parts in their order, the first being the base. It names what stands in two
@@ -95,6 +103,7 @@ func (p *Preview) Compose(parts []Part) (out Composed, err error) {
 	if p.holds(string(out.Text.Documents()) + fmt.Sprint(out.TwoForms)) {
 		return Composed{}, errTakenApart
 	}
+	out.text = m
 	out.Digest, err = m.Digest()
 	return out, err
 }

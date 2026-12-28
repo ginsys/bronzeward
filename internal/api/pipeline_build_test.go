@@ -144,13 +144,13 @@ type sanitizedSource struct {
 	gens     map[string]string
 }
 
-func (b *buildEnv) ingested(text string) sanitizedSource {
+func (b *buildEnv) ingested(text string, marks ...ingest.Path) sanitizedSource {
 	b.t.Helper()
 	u, err := ingest.Read(strings.NewReader(text), 1<<20)
 	if err != nil {
 		b.t.Fatal(err)
 	}
-	c, err := ingest.Extract(ingest.Request{Input: u})
+	c, err := ingest.Extract(ingest.Request{Input: u, Marks: marks})
 	if err != nil {
 		b.t.Fatal(err)
 	}
@@ -211,10 +211,10 @@ func generatedConfig(t *testing.T, kubernetes string) string {
 }
 
 // importBase stores text ingested as machine's import base and makes it the draft's entry.
-func (b *buildEnv) importBase(machine, text string) string {
+func (b *buildEnv) importBase(machine, text string, marks ...ingest.Path) string {
 	b.t.Helper()
 	ibr := id.New(id.ImportBase)
-	src := b.ingested(text)
+	src := b.ingested(text, marks...)
 	b.store(`INSERT INTO import_base_revision (id, machine, document, embedded, baseline_ciphertext, baseline_digest,
 		baseline_digest_key, configuration_digest, created_at, author) VALUES ($1, $2, $3, $4, '\x01', $5, 'transit/baseline-digest:1', $5, now(),
 		(SELECT min(id) FROM principal))`,

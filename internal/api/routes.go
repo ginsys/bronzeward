@@ -165,6 +165,7 @@ func routes() []*route {
 	rs := []*route{
 		rows(list("/clusters", listClusters)), scopedTo(fromCluster, read(g("/clusters/{id}"), getCluster)),
 		scopedTo(fromCluster, read(g("/clusters/{id}/document-kinds"), getDocumentKinds)),
+		scopedTo(fromCluster, batch("/clusters/{id}/configuration", getConfiguration, "machine")),
 		rows(list("/machines", listMachines, "cluster")), scopedTo(fromMachine, read(g("/machines/{id}"), getMachine)),
 		scopedTo(fromMachine, read(g("/machines/{id}/position"), getPosition)),
 		scopedTo(fromMachine, list("/machines/{id}/observations", listObservations)),

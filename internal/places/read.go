@@ -75,10 +75,7 @@ func read(i int, t Text, brk breaks) (*reader, error) {
 		if len(formats) > 0 {
 			r.embed(top, ingest.Path{Doc: n}, formats)
 		}
-		id := escape.Replace(field(top, "kind"))
-		if name := field(top, "name"); id != "" && name != "" {
-			id += "/" + name
-		}
+		id := documentID(top)
 		says, err := r.document(top, ingest.Path{Doc: n}, id)
 		if err != nil {
 			return nil, fmt.Errorf("places: text %d: %w", i, err)

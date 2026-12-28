@@ -579,6 +579,39 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/DocumentKindsBody'}
         default: {$ref: '#/components/responses/Problem'}
+  /clusters/{id}/configuration:
+    get:
+      operationId: getClustersIdConfiguration
+      tags: [clusters]
+      x-bronzeward-roles: [viewer, author, publisher, warden, admin]
+      description: >-
+        What one machine of the cluster gets, setting by setting: the text that gives each, and what that text beats
+        (API revision 54; persistence and API §3.1.2, compilation §6.4). It reads what is published, with no draft,
+        stores nothing, records no act and opens no secret. A caller who may not read the machine's own text (§9.2,
+        `GET /import-base-revisions/{id}/document`) is not refused: no value of that text is in the answer,
+        `ownTextNotRead` is true, and each setting that the own text is seen to give is `withheld`.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string}
+      - name: machine
+        in: query
+        required: true
+        description: A machine of the cluster, once.
+        schema: {type: string}
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            Bronzeward-Request-ID: {$ref: '#/components/headers/RequestID'}
+            Bronzeward-Epoch: {$ref: '#/components/headers/Epoch'}
+            Bronzeward-Recovery-Mode: {$ref: '#/components/headers/RecoveryMode'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ConfigurationBody'}
+        default: {$ref: '#/components/responses/Problem'}
   /clusters/{id}/first-keys:
     post:
       operationId: postClustersIdFirstKeys
@@ -4781,6 +4814,146 @@ components:
           type: array
           items: {type: string}
         legacy: {type: boolean}
+      additionalProperties: false
+    ConfigurationBody:
+      type: object
+      required: [machine, ownText, ownTextNotRead, readable, reason, at, compared, settings, twoForms, refused, release, hostname]
+      description: What one machine gets (persistence and API §3.1.2). A null is something that the server did not look at for this caller.
+      properties:
+        machine:
+          type: object
+          required: [id, name, role]
+          properties:
+            id: {type: string}
+            name: {type: [string, 'null']}
+            role: {type: [string, 'null'], description: The role recorded with the import base in use.}
+          additionalProperties: false
+        ownText:
+          description: 'What the answer took from the machine''s own text: its settings, the keys that the release shows, or nothing. Null
+            without an import base.'
+          type: [string, 'null']
+          enum: [read, keys, hidden, not-shown, null]
+        ownTextNotRead: {type: boolean, description: The machine's own text can give more than this answer says.}
+        readable: {type: [boolean, 'null'], description: Whether the stored texts can be read as places.}
+        reason:
+          type: [string, 'null']
+          enum: [no-import-base, not-settings, secret-not-text, not-composed, differs, null]
+        at:
+          description: The settings that the reason is about.
+          type: [array, 'null']
+          items: {$ref: '#/components/schemas/ConfigurationKey'}
+        compared: {type: boolean, description: The result equals what today's composition gives.}
+        settings:
+          type: array
+          items: {$ref: '#/components/schemas/ConfigurationSetting'}
+        twoForms:
+          description: Each setting that stands in an old field and in its newer document.
+          type: [array, 'null']
+          items: {$ref: '#/components/schemas/ConfigurationForms'}
+        refused:
+          description: What a publication would refuse in the machine's selections. An empty list does not say that it would pass.
+          type: array
+          items: {$ref: '#/components/schemas/ConfigurationFault'}
+        release:
+          description: The Applied release; null when there is none.
+          oneOf:
+          - {$ref: '#/components/schemas/ConfigurationRelease'}
+          - {type: 'null'}
+        hostname: {type: [string, 'null'], description: The name that a release made now would fill in.}
+      additionalProperties: false
+    ConfigurationKey:
+      type: object
+      required: [document, pointer]
+      properties:
+        document: {type: string, description: 'The document''s kind, and its name after a slash; empty for the machine document.'}
+        pointer: {type: string}
+      additionalProperties: false
+    ConfigurationSetting:
+      type: object
+      required: [document, pointer, decidedBy]
+      description: >-
+        One setting. At most one of `value`, `deleted` and `secret` is the outcome; none where `decidedBy` is `undecided`
+        or `withheld`, which does not say that the machine gets nothing.
+      properties:
+        document: {type: string}
+        pointer: {type: string}
+        value: {type: string, description: The value as its text spells it.}
+        deleted: {type: boolean}
+        secret: {type: boolean}
+        decidedBy: {type: string, enum: [place, order, together, undecided, withheld]}
+        from: {$ref: '#/components/schemas/ConfigurationSide'}
+        beats:
+          type: array
+          items: {$ref: '#/components/schemas/ConfigurationSide'}
+        same:
+          type: array
+          items: {$ref: '#/components/schemas/ConfigurationSide'}
+        sides:
+          description: Every text that speaks of the setting, where the answer names no winner.
+          type: array
+          items: {$ref: '#/components/schemas/ConfigurationSide'}
+      additionalProperties: false
+    ConfigurationSide:
+      type: object
+      required: [place, own, revision, document, pointer]
+      description: 'What one text says of a setting, and where in it: one of `value`, `deleted`, `secret` and `withheld`.'
+      properties:
+        place: {type: string, enum: [all, role, machine]}
+        own: {type: boolean, description: The machine's own text.}
+        fragment: {type: string}
+        revision: {type: string}
+        layer: {type: string}
+        profile: {type: string, description: The profile that brings the fragment.}
+        document: {type: string}
+        pointer: {type: string}
+        value: {type: string}
+        deleted: {type: boolean}
+        secret: {type: boolean}
+        withheld: {type: boolean, description: The caller may not read this text.}
+      additionalProperties: false
+    ConfigurationText:
+      type: object
+      required: [place, own, revision]
+      properties:
+        place: {type: string, enum: [all, role, machine]}
+        own: {type: boolean}
+        fragment: {type: string}
+        revision: {type: string}
+        layer: {type: string}
+        profile: {type: string}
+      additionalProperties: false
+    ConfigurationForms:
+      type: object
+      required: [old, kind, oldIn, newerIn]
+      properties:
+        old: {type: string, description: The setting in its old field.}
+        kind: {type: string, description: The kind of its newer document.}
+        oldIn:
+          type: array
+          items: {$ref: '#/components/schemas/ConfigurationText'}
+        newerIn:
+          type: array
+          items: {$ref: '#/components/schemas/ConfigurationText'}
+      additionalProperties: false
+    ConfigurationFault:
+      type: object
+      required: [cause]
+      properties:
+        cause: {type: string, enum: [no-revision, other-layer, pin-moved, two-revisions]}
+        profile: {type: string}
+        fragment: {type: string}
+        layer: {type: string}
+        revision: {type: string}
+        sources:
+          type: array
+          items: {type: object, additionalProperties: {type: string}}
+      additionalProperties: false
+    ConfigurationRelease:
+      type: object
+      required: [id, sameTexts]
+      properties:
+        id: {type: string}
+        sameTexts: {type: boolean, description: Whether what the machine runs was made from the revisions that this answer reads.}
       additionalProperties: false
     TalosAccessBody:
       type: object

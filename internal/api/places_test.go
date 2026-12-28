@@ -286,6 +286,10 @@ func TestJoinedSecret(t *testing.T) {
 			t.Errorf("%s: unread %q, by %v", name, got.unread, byName(got))
 			continue
 		}
+		i := slices.IndexFunc(got.result.Settings, func(s places.Setting) bool { return s.Key.Document+"|"+s.Key.Pointer == files })
+		if secret := got.result.Secret(got.result.Settings[i].Winner); secret != (c.refs != nil) {
+			t.Errorf("%s: read as a secret: %t", name, secret)
+		}
 		text, keys, err := got.result.WriteOut()
 		want := map[string]string{}
 		for n := range c.refs {
@@ -294,6 +298,17 @@ func TestJoinedSecret(t *testing.T) {
 		if err != nil || !maps.Equal(keys, want) || len(text.Declarations().Embedded) != c.declared {
 			t.Errorf("%s: the secrets of the result are %v, its documents %v, %v", name, keys, text.Declarations().Embedded, err)
 		}
+	}
+}
+
+// TestAnchorBesideSecret: in an embedded document that holds a secret, the reference is written back without
+// the anchors of the document. The machine is named, and no value comes out.
+func TestAnchorBesideSecret(t *testing.T) {
+	got := withSecret(t, probe("/a", "|\n      token: !bwref a\n      x: &v hello\n      y: *v"), probe("/b", "y"), ingest.Declarations{
+		References: map[string]ingest.Reference{"a": {Kind: provider.KindString, Version: 1}},
+		Embedded:   []ingest.Embedded{{Path: "doc[0]/configFiles/0/content", Format: "yaml"}}})
+	if got.unread != unreadDifferent {
+		t.Errorf("unread %q", got.unread)
 	}
 }
 
