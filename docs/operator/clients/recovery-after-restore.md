@@ -237,7 +237,8 @@ Two controls on the page are about the whole installation, not one machine:
   hand](#exit-by-hand).
 - **Revoke identity** takes an identity chosen by name, or the issuer and subject of a person with
   no record, and a reason; one press sends it. Use it to record again each revocation that a
-  database restore erased. A revocation is permanent. The same act on the command line is `identity
+  database restore erased. A service identity created after the backup has no record to revoke:
+  keep it in `auth.deniedSubjects`. A revocation is permanent. The same act on the command line is `identity
   revoke` (see the [reference](cli-reference.md#identity-revoke)).
 
 The rest of this list is for a machine that stays closed.

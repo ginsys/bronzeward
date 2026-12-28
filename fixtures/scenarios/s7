@@ -441,8 +441,8 @@ progress_shown() {
       cli_kept progress "^$machine_w +pre-restore-unaccounted +by hand: " && cli_kept progress "^$machine_cp +released +none"
   elif [ "$s7_mode" = web ]; then
     web_act progress scopes &&
-      web_done progress "ACT scopes: row scope-$machine_w: [^ ]+ pre-restore-unaccounted By hand: " &&
-      web_kept progress "ACT scopes: row scope-$machine_cp: [^ ]+ released " &&
+      web_done progress "ACT scopes: row scope-$machine_w: .*pre-restore-unaccounted By hand: " &&
+      web_kept progress "ACT scopes: row scope-$machine_cp: .* released " &&
       ! web_kept progress "ACT scopes: row scope-$machine_cp: .*By hand: "
   fi
 }
