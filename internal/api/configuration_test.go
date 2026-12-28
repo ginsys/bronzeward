@@ -147,8 +147,12 @@ func TestConfigurationKeepsValues(t *testing.T) {
 				e.readableBase(e.ibr)
 				viewer[i] = identifier.ReplaceAllString(e.ask(e.human("h-viewer")), "$1")
 				author[i] = identifier.ReplaceAllString(e.ask(e.human("h-author")), "$1")
-				if got := reading(e.read(e.human("h-author"))); i == 1 && got != c.want {
+				b := e.read(e.human("h-author"))
+				if got := reading(b); i == 1 && got != c.want {
 					t.Errorf("an author reads %s, want %s", got, c.want)
+				}
+				if (b.TwoForms == nil) == *b.Readable {
+					t.Errorf("readable %t, two forms %#v", *b.Readable, b.TwoForms)
 				}
 			}
 			if viewer[0] != viewer[1] {
