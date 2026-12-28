@@ -92,11 +92,8 @@ func (p *Preview) Compose(parts []Part) (out Composed, err error) {
 		return out, err
 	}
 	// The one way out: no made-up text leaves here, not as a part of a value and not in a name.
-	said := string(out.Text.Documents()) + fmt.Sprint(out.TwoForms)
-	for made := range p.secrets {
-		if strings.Contains(said, made) {
-			return Composed{}, errTakenApart
-		}
+	if p.holds(string(out.Text.Documents()) + fmt.Sprint(out.TwoForms)) {
+		return Composed{}, errTakenApart
 	}
 	out.Digest, err = m.Digest()
 	return out, err
@@ -118,7 +115,12 @@ func (p *Preview) putBack(b []byte, parts []Part, real []ingest.Resolved) (inges
 			if err != nil {
 				return none(err)
 			}
+			known := map[*yaml.Node]bool{} // an alias of an embedded document is that document
 			if err := ingest.WalkLeaves(text, nil, func(p ingest.Path, n *yaml.Node) error {
+				if known[n] {
+					return nil
+				}
+				known[n] = at[p.String()] != ""
 				if was, ok := formats[n.Value]; ok && was != at[p.String()] {
 					formats[n.Value] = ""
 				} else {
@@ -135,7 +137,9 @@ func (p *Preview) putBack(b []byte, parts []Part, real []ingest.Resolved) (inges
 	if len(formats) > 0 {
 		if err := ingest.WalkLeaves(b, nil, func(at ingest.Path, n *yaml.Node) error {
 			if f := formats[n.Value]; f != "" {
-				embedded[at.String()] = "yaml"
+				if p.holds(n.Value) { // any other one stays as it is written
+					embedded[at.String()] = "yaml"
+				}
 				decl.Embedded = append(decl.Embedded, ingest.Embedded{Path: at.String(), Format: f})
 			}
 			return nil
@@ -201,6 +205,16 @@ func twoForms(real []ingest.Resolved, composed []byte) ([]TwoForms, error) {
 		}
 	}
 	return out, nil
+}
+
+// holds reports whether made-up text stands in s.
+func (p *Preview) holds(s string) bool {
+	for made := range p.secrets {
+		if strings.Contains(s, made) {
+			return true
+		}
+	}
+	return false
 }
 
 func (p *Preview) of(id previewed, name string, r ingest.Reference) string {

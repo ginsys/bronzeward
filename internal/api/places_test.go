@@ -94,6 +94,8 @@ var storedShapes = []storedShape{
 	{name: "an empty block", fragments: []shapeText{{"cluster", "machine:\n  features:\n    imageCache: {}\n"}, {"role", label("tier", "a")}}},
 	{name: "global and cluster differ", fragments: []shapeText{{"global", label("tier", "a")}, {"cluster", label("tier", "b")}},
 		want: map[string]int{tier: 2}},
+	{name: "an empty block after two values", fragments: []shapeText{{"cluster", label("tier", "a")}, {"cluster", label("tier", "b")}, {"cluster", yamlDoc("KubeNodeConfig", "labels: {}\n")}},
+		want: map[string]int{tier: 2}},
 	{name: "global and site equal", fragments: []shapeText{{"global", label("tier", "a")}, {"site", label("tier", "a")}}},
 	{name: "global and cluster each add time servers",
 		fragments: []shapeText{{"global", times("[a.example.test]")}, {"cluster", times("[b.example.test]") + "---\n" + label("disk", "d")}},
@@ -272,6 +274,8 @@ func TestJoinedSecret(t *testing.T) {
 		"inside json":                    {"|\n      token: !bwref a", "y", "json", secret, 1},
 		"a document with no secret":      {"'{\"token\":\"x\"}'", "y", "json", nil, 1},
 		"the same text as ordinary text": {"'{\"token\":\"x\"}'", "|\n      {\"token\":\"x\"}", "json", nil, 0},
+		"an anchor inside a document":    {"|\n      x: &v hello\n      y: *v", "y", "yaml", nil, 1},
+		"a document under an alias too":  {"&file 'token: !bwref a'\n  - mountPath: /c\n    content: *file", "y", "yaml", secret, 2},
 	} {
 		decl := ingest.Declarations{References: c.refs}
 		if c.format != "" {
