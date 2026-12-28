@@ -3113,7 +3113,7 @@ reference.
 
 | Case | Result |
 | --- | --- |
-| extraction would make a reference, or refuses what it found as one; the value holds `!bwref`, as a tag or in a text, however it is written and in whichever of its documents; or a text that counts for a machine of the place holds a reference at, under or around the setting. The texts looked at are the attached fragments, the cluster's own and shared ones, and the import bases for which the caller passes, never another | `422` `secret-not-here` for `set`, `unset` and `leave-out`. It names the path only. No generation is committed: nothing goes to OpenBao, there is no claim and no row, and no log holds the value |
+| extraction would make a reference, or refuses what it found as one (of a value of several documents it reads the first 16); the value holds `!bwref`, as a tag or in a text, however it is written and in whichever of its documents; or a text that counts for a machine of the place holds a reference at, under or around the setting. The texts looked at are the attached fragments, the cluster's own and shared ones, and the import bases for which the caller passes, never another | `422` `secret-not-here` for `set`, `unset` and `leave-out`. It names the path only. No generation is committed: nothing goes to OpenBao, there is no claim and no row, and no log holds the value |
 | a secret typed where nothing marks it | stored as text, as in any source today ([compilation §2.4](compilation.md#24-what-identification-does-not-promise)) |
 
 Step 4 takes a typed secret before it removes today's way of giving one.

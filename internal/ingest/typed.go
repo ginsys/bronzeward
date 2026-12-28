@@ -22,6 +22,9 @@ const (
 	TypedNotDecodable TypedFault = "not-decodable"
 )
 
+// extracted is how many documents of one value extraction reads.
+const extracted = 16
+
 // Typed is a value typed at one setting.
 type Typed struct {
 	Text   string // the value as stored, without comments; "" where Fault is set
@@ -99,11 +102,12 @@ func Type(value Unresolved, document string, path []string, decodes func([]byte)
 		return Typed{Fault: TypedNotASetting}, nil
 	}
 
-	// The secret rule goes first here too: every document of a value that is refused for its shape.
+	// The secret rule goes first here too, for the later documents of a value that is refused for its
+	// shape; a value can hold thousands, and this runs inside the write's transaction.
 	var b []byte
 	var cand *Candidate
 	var refused error
-	for i, doc := range docs {
+	for i, doc := range docs[:min(len(docs), extracted)] {
 		text, err := stating(document, path, doc.Content[0])
 		if err != nil {
 			if i == 0 {
