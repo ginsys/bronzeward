@@ -531,7 +531,7 @@ paths:
         refusals are `403` (role; `rule: own-text`), `404`, `409 conflict` (`stale-base`, `overlaps`,
         `nothing-here`, `list-full`) and `422` (`role-not-here`, `secret-not-here`, `not-a-setting`, `contract`,
         `not-decodable`, `too-long`).
-        API revision 55; `unset` and `leave-out`, API revision 56.
+        API revision 55; `unset` and `leave-out`, API revision 58.
       x-bronzeward-roles: [author, publisher, warden, admin]
       parameters:
       - name: id

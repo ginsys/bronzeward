@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -24,8 +25,8 @@ func TestTypeRefusesReferenceForms(t *testing.T) {
 		"a folded block":            {"- k: >\n    !bwref a\n", "- k: >\n    bwref a\n", ""},
 		"binary":                    {`[{k: !!binary IWJ3cmVmIGE=}]`, `[{k: !!binary YndyZWYgYQ==}]`, ""},
 		"a string tag":              {`[{k: !!str "!bwref a"}]`, `[{k: !!str "bwref a"}]`, ""},
-		"an alias of a tag":         {`[{k: &a !bwref a, l: *a}]`, `[{k: &a a, l: *a}]`, ""},
-		"an alias of binary":        {`[{k: &a !!binary IWJ3cmVmIGE=, l: *a}]`, `[{k: &a a, l: *a}]`, ""},
+		"an alias of a tag":         {`[{k: &a !bwref a, l: *a}]`, `[{k: &a a, l: *a}]`, TypedNotASetting},
+		"an alias of binary":        {`[{k: &a !!binary IWJ3cmVmIGE=, l: *a}]`, `[{k: &a a, l: *a}]`, TypedNotASetting},
 		"a mapping key":             {`[{'!bwref a': x}]`, `[{'bwref a': x}]`, ""},
 		"a merge":                   {`[{<<: {k: !bwref a}}]`, `[{<<: {k: a}}]`, TypedNotASetting},
 		"a list of merges":          {`[{<<: [{k: '!bwref a'}]}]`, `[{<<: [{k: a}]}]`, TypedNotASetting},
@@ -69,13 +70,33 @@ func TestTypeNotASettingFirst(t *testing.T) {
 		"a secret path, later":      {"null\n---\nabc", []string{"machine", "token"}, TypedSecret},
 		"a secret key, later":       {"a\n---\n{reg.example.test: {auth: {password: x}}}", []string{"machine", "registries", "config"}, TypedSecret},
 		"a block of nulls":          {"{a: null, b: ~}", []string{"machine", "env"}, ""},
-		"an alias of a null":        {"{a: &n null, b: *n}", []string{"machine", "env"}, ""},
+		"an alias of a null":        {"{a: &n null, b: *n}", []string{"machine", "env"}, TypedNotASetting},
+		"an anchor nothing names":   {"{a: &n null}", []string{"machine", "env"}, ""},
 		"a block with a value":      {"{a: null, b: x}", []string{"machine", "env"}, TypedNotASetting},
 		"an alias of $patch":        {`[{k: &a $patch}, {*a : delete}]`, list, TypedNotASetting},
 	} {
 		got, err := Type(Unresolved{s: &tc.value}, "", tc.path, func([]byte) (string, error) { return "", nil })
 		if err != nil || got.Fault != tc.want {
 			t.Errorf("%s: fault %q, %v; want %q", name, got.Fault, err, tc.want)
+		}
+	}
+}
+
+// persistence-api.md §3.7: an alias can make a few typed bytes stand for a value of any size, so the
+// write refuses it before it writes the value out.
+func TestTypeRefusesAliases(t *testing.T) {
+	for name, value := range map[string]string{
+		"a long text many times": "[&a " + strings.Repeat("x", 4096) + strings.Repeat(", *a", 1000) + "]",
+		"one alias":              "[&a x, *a]",
+		"a value that holds it":  "&a [*a]",
+		"in a later document":    "a\n---\n[&a x, *a]",
+	} {
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		got, err := Type(Unresolved{s: &value}, "", []string{"machine", "certSANs"}, func([]byte) (string, error) { return "", nil })
+		runtime.ReadMemStats(&after)
+		if mb := (after.TotalAlloc - before.TotalAlloc) >> 20; err != nil || got.Fault != TypedNotASetting || mb > 16 {
+			t.Errorf("%s: fault %q, %v, %d MB", name, got.Fault, err, mb)
 		}
 	}
 }
