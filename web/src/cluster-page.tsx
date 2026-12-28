@@ -251,7 +251,7 @@ export function ClusterItem({ id }: { id: string }) {
   const share = facts !== undefined && appliedCount(facts) >= 2 && bar?.action?.to !== proposalsPath(d.id);
   return (
     <>
-      <PageHead heading={d.name} where={inSection("/clusters")} actions={<>{share && <ShareLink cluster={d.id} />}<Ref to={configurationPath(d.id)} button="outline">Configuration</Ref><Ref to={ruleListPath(d.id)} button="outline">{RULES_LINK}</Ref></>}>
+      <PageHead heading={d.name} where={inSection("/clusters")} actions={<><Ref to={configurationPath(d.id)} button="outline">Configuration</Ref><Ref to={ruleListPath(d.id)} button="outline">{RULES_LINK}</Ref>{share && <span className="own-row"><ShareLink cluster={d.id} /></span>}</>}>
         {state !== undefined && <p data-testid="cluster-state"><StateBadge of={state} /></p>}
       </PageHead>
       {facts !== undefined && lack === undefined && facts.machines.length > 0 && showsStrip(facts.releases, d.id) && <PathStrip stage={bar?.stage} />}
