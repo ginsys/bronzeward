@@ -2584,7 +2584,8 @@ stored clusters of the server's tests keep today's configuration; the settings t
 today's order decides are written by hand for each shape. The same held for six
 configurations written by `talosctl` and for two running machines, read after each
 step of import, adoption, fragments, a profile and a revert. Reading 100 machines
-of ten texts each took 1.43 to 1.68 s in ten runs on a shared computer.
+of ten texts each took 1.70 to 3.20 s in forty runs on a busy
+shared computer.
 
 ## 7. Validation stages
 
