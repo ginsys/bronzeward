@@ -29,6 +29,16 @@ type Typed struct {
 	Reason string // for TypedNotDecodable: what decodes says, "" where it says nothing
 }
 
+// HoldsReference reports whether one node of a typed value holds a reference: the tag, or its text
+// in what the YAML says: quoted, escaped, in a block or in base64 (persistence-api.md §3.7).
+func HoldsReference(n *yaml.Node) bool {
+	text := n.Value
+	if n.Kind == yaml.ScalarNode && n.ShortTag() == "!!binary" && n.Decode(&text) != nil {
+		text = n.Value // no text to read; the value does not load either
+	}
+	return n.Tag == refTag || n.Kind == yaml.ScalarNode && strings.Contains(text, refTag)
+}
+
 // Type judges value typed at the setting path of document ("" for the v1alpha1 document, else Kind
 // or Kind/name): it builds the document that states this one setting and runs extraction over it,
 // with no mark and no declaration, and writes nothing. decodes is given that document where the
@@ -70,12 +80,7 @@ func Type(value Unresolved, document string, path []string, decodes func([]byte)
 	}
 	var walk func(*yaml.Node)
 	walk = func(n *yaml.Node) { // an alias is not followed: what it names was walked
-		// The tag, or its text in what the YAML says: quoted, escaped, in a block or in base64.
-		text := n.Value
-		if n.Kind == yaml.ScalarNode && n.ShortTag() == "!!binary" && n.Decode(&text) != nil {
-			text = n.Value // no text to read; the value does not load either
-		}
-		reference = reference || n.Tag == refTag || n.Kind == yaml.ScalarNode && strings.Contains(text, refTag)
+		reference = reference || HoldsReference(n)
 		for i, c := range n.Content {
 			if n.Kind == yaml.MappingNode && i%2 == 0 {
 				k := c
