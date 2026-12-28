@@ -142,7 +142,10 @@ func (a *API) extractLibrary(text ingest.Unresolved) (*ingest.Candidate, error) 
 // no setting stated two ways, a load as a patch, and the decode with contract, where one is known.
 func checkLibraryText(s ingest.Sanitized, contract string) error {
 	decided, err := decideAlone(s)
+	var versions *places.VersionError
 	switch {
+	case errors.As(err, &versions): // no document fails on its own
+		return libraryRefusal("fragment-unreadable", places.Paths(s, versions.Key))
 	case err != nil:
 		return libraryRefusal("fragment-unreadable", firstAlone(s, func(one ingest.Sanitized) bool {
 			_, err := decideAlone(one)
@@ -290,11 +293,11 @@ func saveLibrary(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, e
 	case ref != nil:
 		return result{}, ref
 	}
-	// A draft can have stored the name's first revision since prepare read it.
+	// A draft can have stored the name's first revision since prepare read it. The text is not checked
+	// under these locks (§3.1.3): the next attempt reads that contract first.
 	if contract != in.checked {
-		if err := checkLibraryText(in.stored, contract); err != nil {
-			return result{}, err
-		}
+		return result{}, refuse(http.StatusServiceUnavailable, "transient-conflict",
+			"a draft gave the name its contract while the request ran; "+notCommitted)
 	}
 	frv, err := insertFragmentRevision(ctx, tx, sql.NullString{}, k.name, head.layer, in.stored, q.principal.ID, contract)
 	if err != nil {

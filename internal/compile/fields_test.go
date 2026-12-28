@@ -13,6 +13,7 @@ func TestComposedOutputRefusesPatchLeftOver(t *testing.T) {
 		"machine:\n  $patch: delete\n  type: worker\n": "doc[0]/machine/$patch",
 		"machine:\n  type:\n    $patch: delete\n":      "doc[0]/machine/type",
 		"machine: {}\n---\n{}\n":                       "doc[1]",
+		"machine: {}\n---\nversion: null\n":            "doc[1]",
 	} {
 		places, err := undecodable(DecodeData["v1.14"], nil, []byte(text))
 		if err != nil || len(places) != 1 || places[0].path.String() != want {
@@ -37,6 +38,10 @@ func TestCheckFields(t *testing.T) {
 		"an unknown field deleted": {"v1.14", "machine:\n  nonsense:\n    $patch: delete\n", RuleDecode, []string{"doc[0]/machine/nonsense"}},
 		"an unknown kind":          {"v1.14", "apiVersion: v1alpha1\nkind: NoSuchConfig\n", RuleDecode, []string{"doc[0]"}},
 		"an unrendered contract":   {"v0.1", "machine: {}\n", RuleContract, nil},
+		"a version of nothing":     {"v1.14", "machine: {}\n---\nversion: null\n", "", nil},
+		// Talos reads an enum in any letters, so the value table does too.
+		"a newer value in capitals": {"v1.14", "apiVersion: v1alpha1\nkind: UserVolumeConfig\nname: d\nvolumeType: TmpFs\n",
+			RuleDecode, []string{"doc[0]/volumeType"}},
 	} {
 		err := CheckFields(c.contract, []byte(c.text))
 		var e *Error

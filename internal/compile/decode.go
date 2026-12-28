@@ -110,6 +110,9 @@ func decodePlaces(d Documents, refused map[string]map[string]map[string]string, 
 			continue
 		}
 		doc := n.Content[0]
+		if text && len(doc.Content) == 2 && doc.Content[0].Value == "version" && doc.Content[1].Tag == "!!null" {
+			continue // a null says nothing
+		}
 		kind, version := documentType(doc)
 		shape := d[kind][version]
 		if kind == legacyKind {
@@ -232,7 +235,11 @@ func (w *walker) walk(s *Shape, n *yaml.Node, at, pattern []string) {
 			w.walk(s.Elem, row, append(at, strconv.Itoa(i)), append(pattern, "*"))
 		}
 	case yaml.ScalarNode:
-		if since := w.values[strings.Join(pattern, "/")][n.Value]; since != "" {
+		value := n.Value
+		if w.text { // Talos reads an enum in any letters, and writes it as a ValueTable names it
+			value = strings.ToLower(value)
+		}
+		if since := w.values[strings.Join(pattern, "/")][value]; since != "" {
 			w.add(at, place{value: n.Value, since: since})
 		}
 	}
