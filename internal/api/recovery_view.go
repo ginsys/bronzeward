@@ -92,7 +92,9 @@ func (a *API) viewScope(ctx context.Context, tx *sql.Tx, epoch, act string, s re
 		case attempted:
 			return stands(autoByHand, "the restore brought back an apply that may have been sent; account for it by hand"), nil
 		case held:
-			return stands(autoByHand, "the restore brought back an open operation on it; account for it by hand"), nil
+			// The normal restart settles the operation, and the passes then take the scope.
+			return stands(autoByHand, "the restore brought back an open operation on it; after a normal restart the server "+
+				"goes on once that operation has ended, or account for it by hand"), nil
 		case other:
 			return stands(autoByHand, otherMachine), nil
 		case !stopped.Valid:
