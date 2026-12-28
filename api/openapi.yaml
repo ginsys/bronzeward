@@ -4818,7 +4818,7 @@ components:
     ConfigurationBody:
       type: object
       required: [machine, ownText, ownTextNotRead, readable, reason, at, compared, settings, twoForms, refused, release, hostname]
-      description: What one machine gets (persistence and API §3.1.2). A null is something that the server did not look at for this caller.
+      description: What one machine gets (persistence and API §3.1.2). A null in readable, at or twoForms is something that the server did not look at for this caller.
       properties:
         machine:
           type: object

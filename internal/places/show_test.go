@@ -1,11 +1,75 @@
 package places
 
 import (
+	"reflect"
 	"slices"
 	"testing"
 
+	"go.yaml.in/yaml/v3"
+
 	"github.com/ginsys/bronzeward/internal/ingest"
 )
+
+// TestSideYAML: what a side shows reads back as what its text says, the last line break included.
+func TestSideYAML(t *testing.T) {
+	for text, want := range map[string]string{
+		"v: a\n":                         "a",
+		"v: |\n  a\n":                    "|\n    a\n",
+		"v: |-\n  a\n":                   "|-\n    a",
+		"v: |+\n  a\n\n":                 "|+\n    a\n\n",
+		"v: >\n  a\n":                    ">\n    a\n",
+		"v: >+\n  a\n\n":                 ">+\n    a\n\n",
+		"v: \"a\\n\"\n":                  "\"a\\n\"",
+		"v:\n  - b: |\n      a\n":        "- b: |\n    a\n",
+		"v:\n  - b: |\n      a\n  - c\n": "- b: |\n    a\n- c",
+	} {
+		var doc, back struct{ V yaml.Node }
+		if err := yaml.Unmarshal([]byte(text), &doc); err != nil {
+			t.Fatal(err)
+		}
+		got, err := Side{Node: &doc.V}.YAML()
+		if err != nil || got != want {
+			t.Errorf("%q: got %q, %v, want %q", text, got, err, want)
+		}
+		var is, was any
+		if err := yaml.Unmarshal([]byte(got), &back.V); err != nil {
+			t.Fatal(err)
+		}
+		if doc.V.Decode(&was) != nil || back.V.Decode(&is) != nil || !reflect.DeepEqual(is, was) {
+			t.Errorf("%q: %q reads back as %#v, not %#v", text, got, is, was)
+		}
+	}
+}
+
+// TestAsYAML: every short text reads back, in every style and place.
+func TestAsYAML(t *testing.T) {
+	values := []string{""}
+	for _, a := range []string{"a", " ", "\n", "#", ":", "\t", "\""} {
+		for _, b := range []string{"", "a", " ", "\n", "\t", "\n\n"} {
+			for _, c := range []string{"", "a", " ", "\n"} {
+				values = append(values, a+b+c)
+			}
+		}
+	}
+	for _, v := range values {
+		for _, style := range []yaml.Style{0, yaml.LiteralStyle, yaml.FoldedStyle, yaml.DoubleQuotedStyle, yaml.SingleQuotedStyle} {
+			n := func(v string) *yaml.Node {
+				return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: v, Style: style}
+			}
+			list := func(l ...*yaml.Node) *yaml.Node { return &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Content: l} }
+			for _, top := range []*yaml.Node{n(v), list(n("z"), n(v)), list(n(v), n("z"))} {
+				var want, back any
+				if err := top.Decode(&want); err != nil {
+					t.Fatal(err)
+				}
+				text, err := asYAML(top)
+				if err != nil || yaml.Unmarshal([]byte(text), &back) != nil || !reflect.DeepEqual(back, want) {
+					t.Errorf("%q in style %d: %q reads back as %#v, not %#v (%v)", v, style, text, back, want, err)
+				}
+			}
+		}
+	}
+}
 
 // TestKeys: a null and a value have the same key, and what cannot be read as settings has none.
 func TestKeys(t *testing.T) {

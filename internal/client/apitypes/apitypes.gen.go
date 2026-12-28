@@ -2573,7 +2573,7 @@ type ClusterInput struct {
 	TalosClusterId string `json:"talosClusterId"`
 }
 
-// ConfigurationBody What one machine gets (persistence and API §3.1.2). A null is something that the server did not look at for this caller.
+// ConfigurationBody What one machine gets (persistence and API §3.1.2). A null in readable, at or twoForms is something that the server did not look at for this caller.
 type ConfigurationBody struct {
 	// At The settings that the reason is about.
 	At *[]ConfigurationKey `json:"at"`
