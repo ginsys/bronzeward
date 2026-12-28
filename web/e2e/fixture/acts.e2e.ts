@@ -280,6 +280,6 @@ describe(`fixture act ${act}`, () => {
       say(`started: ${await $('[data-testid="start-answer"]').getText()}`);
     });
   } else {
-    throw new Error(`BW_FIXTURE_ACT must be one of account, resolve, takeover, enter, scope-account, mark, release, scopes, exit,freeze, unfreeze, unfreeze-off, plan, approve, start, not ${act}`);
+    throw new Error(`BW_FIXTURE_ACT must be one of account, resolve, takeover, enter, scope-account, mark, release, scopes, exit, freeze, unfreeze, unfreeze-off, plan, approve, start, not ${act}`);
   }
 });

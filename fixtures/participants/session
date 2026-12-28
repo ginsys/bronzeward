@@ -884,8 +884,8 @@ t10() {
 }
 t11() {
   setup t11
-  # After A's normal start on Zitadel, before the handover: A owns the new epoch, the control
-  # plane's scope is as S7 left it and nothing was dispatched since. A failure is named.
+  # After A's normal start on Zitadel, before the handover: A owns the new epoch, the worker's
+  # scope is as S7 left it and nothing was dispatched since. A failure is named.
   prepare t11-check
   echo "names: none"
 }
