@@ -65,6 +65,8 @@ func TestTypeNotASettingFirst(t *testing.T) {
 		"a secret path, then none":  {"abc\n---\n[unclosed", []string{"machine", "token"}, TypedSecret},
 		"two documents, then none":  {"a\n---\nb\n---\n[unclosed", list, TypedNotASetting},
 		"one document, then none":   {"a\n---\n[unclosed", list, TypedNotDecodable},
+		"a secret path, later":      {"null\n---\nabc", []string{"machine", "token"}, TypedSecret},
+		"a secret key, later":       {"a\n---\n{reg.example.test: {auth: {password: x}}}", []string{"machine", "registries", "config"}, TypedSecret},
 		"a block of nulls":          {"{a: null, b: ~}", []string{"machine", "env"}, ""},
 		"an alias of a null":        {"{a: &n null, b: *n}", []string{"machine", "env"}, ""},
 		"a block with a value":      {"{a: null, b: x}", []string{"machine", "env"}, TypedNotASetting},
