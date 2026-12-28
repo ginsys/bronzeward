@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -174,6 +175,16 @@ func (c rulesCase) spoiled(res Result) Result {
 	return bad
 }
 
+// refused reports whether the case expects a refusal.
+func (c rulesCase) refused() bool {
+	for _, line := range c.want {
+		if _, err := strconv.Atoi(line[:1]); err != nil {
+			return true
+		}
+	}
+	return false
+}
+
 // shows reports whether the case leaves something to see in the configuration.
 func (c rulesCase) shows(want map[string]any) bool {
 	for k, line := range c.want {
@@ -223,7 +234,9 @@ func TestWriteOut(t *testing.T) {
 					t.Fatal(err)
 				}
 				got, err := composed(t, res)
-				if len(res.Refusals) > 0 { // the refusals themselves are TestDecide's
+				if refused := c.refused(); refused != (len(res.Refusals) > 0) {
+					t.Fatalf("refused: %v, the case says %v", !refused, refused)
+				} else if refused { // the refusals themselves are TestDecide's
 					if err == nil {
 						t.Fatal("written out, though the rules refuse it")
 					}
@@ -260,7 +273,7 @@ func finished(t *testing.T, texts ...Text) (string, ingest.Declarations, map[str
 }
 
 func TestWriteOutText(t *testing.T) {
-	all, one := Place{Kind: All}, Place{Kind: One, Name: "walnut"}
+	all, role, one := Place{Kind: All}, Place{Kind: Role, Name: "worker"}, Place{Kind: One, Name: "walnut"}
 	at := func(p Place, y string) Text {
 		s, keys := body(t, y)
 		return Text{At: p, Body: s, Keys: keys}
@@ -281,6 +294,12 @@ func TestWriteOutText(t *testing.T) {
 		{"a delete of what nothing holds leaves nothing", []Text{at(all, "kind: A\nx: 1\n"), at(one, "kind: B\nx: {$patch: delete}\n")}, "kind: A\nx: 1\n"},
 		{"a deleted block is not there", []Text{at(all, "kind: A\nx: {y: 1}\nz: 1\n"), at(one, "kind: A\nx: {$patch: delete}\n")}, "kind: A\nz: 1\n"},
 		{"a deleted document is not there", []Text{at(all, "kind: A\nx: {y: 1}\n---\nkind: B\nz: 1\n"), at(one, "kind: A\n$patch: delete\n")}, "kind: B\nz: 1\n"},
+		{"a list over what a delete empties has nothing more in it", []Text{at(all, "kind: A\nx: {p: {q: 1}}\n"),
+			at(role, "kind: A\nx: {p: {q: {$patch: delete}}}\n"), at(one, "kind: A\nx: [a]\n")}, "kind: A\nx: [a]\n"},
+		{"a document that two deletes empty is still there", []Text{at(all, "kind: A\nx: {y: 1}\n"),
+			at(role, "kind: A\nx: {$patch: delete}\n"), at(one, "kind: A\nx: {y: {$patch: delete}}\n")}, "kind: A\n"},
+		{"a block that a text gives under a wider delete, and a narrower one empties", []Text{at(all, "kind: A\nx: {$patch: delete}\n"),
+			at(role, "kind: A\nx: {p: {q: 1}}\n"), at(one, "kind: A\nx: {p: {q: {$patch: delete}}}\n")}, "kind: A\nx:\n  p: {}\n"},
 		{"text that looks like a number stays text", []Text{at(all, "kind: A\nx: \"110\"\ny: 110\n")}, "kind: A\nx: \"110\"\ny: 110\n"},
 	} {
 		if got, _, _ := finished(t, c.texts...); got != c.want {
@@ -327,6 +346,48 @@ func TestWriteOutReferences(t *testing.T) {
 	}
 }
 
+// TestWriteOutAlias: an alias of an embedded document is one too, and is compared as one.
+func TestWriteOutAlias(t *testing.T) {
+	text := func(p Place, y, format string, embedded ...string) Text {
+		d := ingest.Declarations{References: map[string]ingest.Reference{}}
+		for _, e := range embedded {
+			d.Embedded = append(d.Embedded, ingest.Embedded{Path: e, Format: format})
+		}
+		if strings.Contains(y, "!bwref a") {
+			d.References["a"] = ingest.Reference{Kind: provider.KindString, Version: 1}
+		}
+		s, err := ingest.Stored(y, d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return Text{At: p, Body: s, Keys: map[string]string{"a": "first@1"}}
+	}
+	all := Place{Kind: All}
+	aliased := text(all, "kind: A\nx: &c 'token: !bwref a'\ny: *c\n", "yaml", "doc[0]/x")
+	got, decl, _ := finished(t, aliased)
+	if want := "kind: A\nx: 'token: !bwref a'\ny: 'token: !bwref a'\n"; got != want {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+	if want := []ingest.Embedded{{Path: "doc[0]/x", Format: "yaml"}, {Path: "doc[0]/y", Format: "yaml"}}; !slices.Equal(decl.Embedded, want) {
+		t.Errorf("declared %v, want %v", decl.Embedded, want)
+	}
+	// The secret is the one of the decision, also where the caller uses its map again.
+	res, err := Decide(Machine{Name: "walnut"}, nil, []Text{aliased})
+	if err != nil {
+		t.Fatal(err)
+	}
+	aliased.Keys["a"] = "second@1"
+	if _, keys, err := res.WriteOut(); err != nil || keys["a"] != "first@1" {
+		t.Errorf("secrets %v, %v", keys, err)
+	}
+	// One content in two formats is two files.
+	res, err = Decide(Machine{Name: "walnut"}, nil, []Text{
+		text(all, "kind: A\nx: '{\"a\": 1}'\n", "yaml", "doc[0]/x"), text(all, "kind: A\nx: '{\"a\": 1}'\n", "json", "doc[0]/x")})
+	if err != nil || len(res.Refusals) != 1 || res.Refusals[0].Rule != RuleDiffers {
+		t.Errorf("two formats: %v, %v", written(res, asGiven), err)
+	}
+}
+
 // TestWriteOutAsToday: where the order of today and the places say the same, the bytes are the same:
 // what a delete empties, a document that is only named, and the order of the documents.
 func TestWriteOutAsToday(t *testing.T) {
@@ -350,19 +411,23 @@ func TestWriteOutAsToday(t *testing.T) {
 		return d
 	}
 	image := "image: reg.example.test/web:1\n"
-	for name, pair := range map[string][2]string{
+	for name, over := range map[string][]string{ // from wide to narrow
 		"values":                         {link("mtu: 9000\n"), link("mtu: 1500\n") + "---\n" + label("rack", "r1")},
 		"the last setting of a block":    {web(image + "security:\n  profile: restricted\n"), web("security:\n  profile: " + gone + "\n")},
 		"a block":                        {web(image + "security:\n  profile: restricted\n"), web("security: " + gone + "\n")},
 		"the last setting of a document": {sink("192.0.2.9:4000"), sink(gone)},
 		"a document":                     {web(image), web("$patch: delete\n")},
 		"only named":                     {doc("KubeFlannelCNIConfig", ""), link("up: true\n")},
+		"a block given under a delete":   {"machine: {sysctls: " + gone + "}\n", "machine: {sysctls: {vm.swappiness: \"1\"}}\n", "machine: {sysctls: {vm.swappiness: " + gone + "}}\n"},
 	} {
 		under, _ := body(t, base)
-		wide, _ := body(t, pair[0])
-		narrow, _ := body(t, pair[1])
-		res, err := Decide(Machine{Name: "walnut", Role: "controlplane"}, nil,
-			[]Text{{At: Place{Kind: Base}, Body: under}, {At: Place{Kind: All}, Body: wide}, {At: Place{Kind: One, Name: "walnut"}, Body: narrow}})
+		texts, resolved := []Text{{At: Place{Kind: Base}, Body: under}}, []ingest.Resolved{}
+		for i, y := range over {
+			s, _ := body(t, y)
+			texts = append(texts, Text{At: []Place{{Kind: All}, {Kind: Role, Name: "controlplane"}, {Kind: One, Name: "walnut"}}[i], Body: s})
+			resolved = append(resolved, resolve(s))
+		}
+		res, err := Decide(Machine{Name: "walnut", Role: "controlplane"}, nil, texts)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -370,7 +435,7 @@ func TestWriteOutAsToday(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if digest(resolve(text)) != digest(resolve(under), resolve(wide), resolve(narrow)) {
+		if digest(resolve(text)) != digest(resolve(under), resolved...) {
 			t.Errorf("%s: other bytes than today", name)
 		}
 	}

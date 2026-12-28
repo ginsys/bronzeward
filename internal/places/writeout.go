@@ -19,11 +19,12 @@ type target struct {
 
 // writer builds the finished text.
 type writer struct {
-	texts   []Text
-	docs    []*yaml.Node
-	index   map[string]int // the place of a document in docs, by its identity
-	secrets map[string]target
-	decl    ingest.Declarations
+	texts    []Text
+	embedded map[*yaml.Node]string // the embedded documents of the texts, with their formats
+	docs     []*yaml.Node
+	index    map[string]int // the place of a document in docs, by its identity
+	secrets  map[string]target
+	decl     ingest.Declarations
 }
 
 // WriteOut writes the settings as one text, one document for each kind and name, and gives the secret
@@ -35,11 +36,11 @@ func (r Result) WriteOut() (ingest.Sanitized, map[string]string, error) {
 	if len(r.Refusals) > 0 {
 		return ingest.Sanitized{}, nil, fmt.Errorf("places: %d settings are refused", len(r.Refusals))
 	}
-	w := &writer{texts: r.texts, index: map[string]int{}, secrets: map[string]target{}}
+	w := &writer{texts: r.texts, embedded: r.embedded, index: map[string]int{}, secrets: map[string]target{}}
 	w.decl.References = map[string]ingest.Reference{}
 	written := map[string]bool{}
 	for _, s := range r.Settings {
-		if _, ok := r.kept(s); ok {
+		if len(r.kept(s)) > 0 {
 			written[s.Key.Document] = true
 		}
 	}
@@ -49,7 +50,7 @@ func (r Result) WriteOut() (ingest.Sanitized, map[string]string, error) {
 		}
 	}
 	for _, s := range r.Settings {
-		if at, ok := r.kept(s); ok {
+		for _, at := range r.kept(s) {
 			if err := w.put(s, at); err != nil {
 				return ingest.Sanitized{}, nil, err
 			}
@@ -74,17 +75,28 @@ func (r Result) WriteOut() (ingest.Sanitized, map[string]string, error) {
 	return out, keys, nil
 }
 
-// kept is the path that a setting leaves in the finished text. A deleted setting leaves the block it
-// was taken out of, as Talos does, unless that block is deleted too or nothing gave it.
-func (r Result) kept(s Setting) ([]string, bool) {
-	at := s.Winner.at.Pointer
+// kept is the paths that a setting leaves in the finished text. A deleted setting leaves the blocks it
+// was taken out of, as Talos does: for each text that gave it, the innermost block that no delete at
+// least as strong as that text takes away too.
+func (r Result) kept(s Setting) [][]string {
 	if !s.Winner.absent {
-		return at, true
+		return [][]string{s.Winner.at.Pointer}
 	}
-	if len(at) == 0 || !slices.ContainsFunc(s.Beats, func(b Side) bool { return !b.absent }) {
-		return nil, false
+	var out [][]string
+	for _, given := range s.Beats {
+		var widest *ingest.Path
+		for _, d := range append([]Side{s.Winner}, slices.Concat(s.Same, s.Beats)...) {
+			covers := d.absent && (d.Key == given.Key || given.Key.inside(d.Key))
+			a, b := r.texts[given.Text], r.texts[d.Text]
+			if covers && a.At.Kind <= b.At.Kind && !hides(a, b, breaks{}) && (widest == nil || len(d.at.Pointer) < len(widest.Pointer)) {
+				widest = &d.at
+			}
+		}
+		if !given.absent && widest != nil && len(widest.Pointer) > 0 {
+			out = append(out, widest.Pointer[:len(widest.Pointer)-1])
+		}
 	}
-	return at[:len(at)-1], !slices.ContainsFunc(r.Settings, func(o Setting) bool { return o.Winner.absent && s.Key.inside(o.Key) })
+	return out
 }
 
 // head starts a document, or adds what names it where an earlier text left that out.
@@ -102,18 +114,24 @@ func (w *writer) head(h head) {
 	}
 }
 
-// put writes one setting at its path, or only the block at the path where the setting is a delete.
+// put writes one setting at its path, or only the block at the path where the setting is a delete. A
+// value or a list on the way there has no room for that block. It is written before, by the order of the keys.
 func (w *writer) put(s Setting, at []string) error {
 	i := w.index[s.Key.Document]
 	m := w.docs[i]
 	block := s.Winner.absent || s.Winner.Node.Kind == yaml.MappingNode
 	for n, token := range at {
+		if m.Kind != yaml.MappingNode && s.Winner.absent {
+			return nil
+		} else if m.Kind != yaml.MappingNode {
+			return fmt.Errorf("places: no place for %v", s.Key)
+		}
 		child := member(m, token)
 		if child == nil {
 			child = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"} // an empty block can get settings later
 			if n == len(at)-1 && !block {
 				var err error
-				if child, err = w.copy(s.Winner.Node, s.Winner.Text, s.Winner.at, ingest.Path{Doc: i, Pointer: at}); err != nil {
+				if child, err = w.copy(s.Winner.Node, s.Winner.Text, ingest.Path{Doc: i, Pointer: at}); err != nil {
 					return err
 				}
 			}
@@ -124,9 +142,9 @@ func (w *writer) put(s Setting, at []string) error {
 	return nil
 }
 
-// copy is the node at from in a text, for the path to in the finished one: each alias is what it
-// names, each reference has its name there, and each embedded document is declared there.
-func (w *writer) copy(n *yaml.Node, text int, from, to ingest.Path) (*yaml.Node, error) {
+// copy is a node of a text, for the path to in the finished one: each alias is what it names, each
+// reference has its name there, and each embedded document is declared there.
+func (w *writer) copy(n *yaml.Node, text int, to ingest.Path) (*yaml.Node, error) {
 	n = deref(n)
 	out := plain(n)
 	for i, c := range n.Content {
@@ -138,7 +156,7 @@ func (w *writer) copy(n *yaml.Node, text int, from, to ingest.Path) (*yaml.Node,
 			}
 			token = deref(n.Content[i-1]).Value
 		}
-		child, err := w.copy(c, text, below(from, token), below(to, token))
+		child, err := w.copy(c, text, below(to, token))
 		if err != nil {
 			return nil, err
 		}
@@ -147,18 +165,16 @@ func (w *writer) copy(n *yaml.Node, text int, from, to ingest.Path) (*yaml.Node,
 	if n.Tag == refTag {
 		out.Value = w.name(text, n.Value)
 	}
-	for _, e := range w.texts[text].Body.Declarations().Embedded {
-		if n.Kind == yaml.ScalarNode && e.Path == from.String() {
-			w.decl.Embedded = append(w.decl.Embedded, ingest.Embedded{Path: to.String(), Format: e.Format})
-			return out, w.embedded(out, text)
-		}
+	if format, ok := w.embedded[n]; ok {
+		w.decl.Embedded = append(w.decl.Embedded, ingest.Embedded{Path: to.String(), Format: format})
+		return out, w.rename(out, text)
 	}
 	return out, nil
 }
 
-// embedded gives the references of an embedded document their names in the finished text. The document
+// rename gives the references of an embedded document their names in the finished text. The document
 // is written again only where a name changed.
-func (w *writer) embedded(n *yaml.Node, text int) error {
+func (w *writer) rename(n *yaml.Node, text int) error {
 	var doc yaml.Node
 	if err := yaml.Unmarshal([]byte(n.Value), &doc); err != nil {
 		return errors.New("places: an embedded document does not parse")

@@ -29,7 +29,7 @@ type reader struct {
 	text     int
 	decl     ingest.Declarations
 	keys     map[string]string
-	embedded map[string]bool // the paths of the identified embedded documents
+	embedded map[*yaml.Node]string // the identified embedded documents, with their formats
 	brk      breaks
 	sides    []Side
 	twice    []Refusal // documents that stand in the text more than once
@@ -40,9 +40,10 @@ type reader struct {
 // "$patch: delete"; a document with nothing in it is an empty block too. A null says nothing, so a block
 // that holds only nulls is empty.
 func read(i int, t Text, brk breaks) (*reader, error) {
-	r := &reader{text: i, decl: t.Body.Declarations(), keys: t.Keys, embedded: map[string]bool{}, brk: brk}
+	r := &reader{text: i, decl: t.Body.Declarations(), keys: t.Keys, embedded: map[*yaml.Node]string{}, brk: brk}
+	formats := map[string]string{} // by path
 	for _, e := range r.decl.Embedded {
-		r.embedded[e.Path] = true
+		formats[e.Path] = e.Format
 	}
 	seen := map[string][]Side{}
 	d := yaml.NewDecoder(bytes.NewReader(t.Body.Documents()))
@@ -67,6 +68,9 @@ func read(i int, t Text, brk breaks) (*reader, error) {
 		if err := sound(top); err != nil {
 			return nil, fmt.Errorf("places: text %d: %w", i, err)
 		}
+		if len(formats) > 0 {
+			r.embed(top, ingest.Path{Doc: n}, formats)
+		}
 		id := escape.Replace(field(top, "kind"))
 		if name := field(top, "name"); id != "" && name != "" {
 			id += "/" + name
@@ -78,9 +82,24 @@ func read(i int, t Text, brk breaks) (*reader, error) {
 	}
 }
 
+// embed finds the embedded documents under n. An alias of one is one too, as it is the same node.
+func (r *reader) embed(n *yaml.Node, at ingest.Path, formats map[string]string) {
+	if format, ok := formats[at.String()]; ok {
+		r.embedded[deref(n)] = format
+	}
+	for i, c := range n.Content {
+		switch {
+		case n.Kind == yaml.SequenceNode:
+			r.embed(c, below(at, strconv.Itoa(i)), formats)
+		case i%2 == 1:
+			r.embed(c, below(at, deref(n.Content[i-1]).Value), formats)
+		}
+	}
+}
+
 // sound refuses a document that is no block of settings, is named by a reference or has a null as its
-// kind or name, and what the rules give no meaning: a merge key, a "$patch" that is no delete, and any
-// "$patch" inside a list.
+// kind or name, a key that is null, and what the rules give no meaning: a merge key, a "$patch" that is
+// no delete, and any "$patch" inside a list.
 func sound(top *yaml.Node) error {
 	if top.Kind != yaml.MappingNode {
 		return errors.New("a document that is no block of settings")
@@ -93,6 +112,8 @@ func sound(top *yaml.Node) error {
 				switch k := deref(c); {
 				case k.ShortTag() == "!!merge":
 					return errors.New("a merge key")
+				case k.ShortTag() == "!!null":
+					return errors.New("a key that is null")
 				case k.Value != "$patch":
 				case inList:
 					return errors.New("a $patch inside a list, which counts whole")
@@ -155,7 +176,7 @@ func (r *reader) setting(n *yaml.Node, at ingest.Path, id string) error {
 	if n.ShortTag() == "!!null" && !r.brk.nullCounts || deletes && r.brk.deleteUnseen {
 		return nil
 	}
-	value, err := r.canon(n, at)
+	value, err := r.canon(n)
 	if err != nil {
 		return err
 	}
@@ -180,14 +201,14 @@ func (r *reader) onlyNulls(n *yaml.Node) bool {
 // canon is equal for equal content: the order of a mapping's keys says nothing, and a reference is the
 // secret and version behind it, not its name. A scalar counts as it is spelled: 1.10 and 1.1 are one
 // number and two texts, and Talos says which it reads.
-func (r *reader) canon(n *yaml.Node, at ingest.Path) (string, error) {
+func (r *reader) canon(n *yaml.Node) (string, error) {
 	n = deref(n)
 	switch n.Kind {
 	case yaml.MappingNode:
 		var pairs []string
 		for i := 0; i+1 < len(n.Content); i += 2 {
 			k := deref(n.Content[i])
-			v, err := r.canon(n.Content[i+1], below(at, k.Value))
+			v, err := r.canon(n.Content[i+1])
 			if err != nil {
 				return "", err
 			}
@@ -197,8 +218,8 @@ func (r *reader) canon(n *yaml.Node, at ingest.Path) (string, error) {
 		return "{" + strings.Join(pairs, ", ") + "}", nil
 	case yaml.SequenceNode:
 		var items []string
-		for i, c := range n.Content {
-			v, err := r.canon(c, below(at, strconv.Itoa(i)))
+		for _, c := range n.Content {
+			v, err := r.canon(c)
 			if err != nil {
 				return "", err
 			}
@@ -215,17 +236,18 @@ func (r *reader) canon(n *yaml.Node, at ingest.Path) (string, error) {
 		return fmt.Sprintf("%s %q %d %s", refTag, secret, d.PinnedVersion(), d.Encoding), nil
 	}
 	out := fmt.Sprintf("%s %q", n.ShortTag(), n.Value)
-	if at.Format != "" || !r.embedded[at.String()] {
+	format, ok := r.embedded[n]
+	if !ok {
 		return out, nil
 	}
-	// An embedded document is compared by its content, as its references are part of its text.
+	// An embedded document is compared by its content, as its references are part of its text, and by its
+	// format: the same content in another one is another file.
 	var doc yaml.Node
 	if err := yaml.Unmarshal([]byte(n.Value), &doc); err != nil || len(doc.Content) == 0 {
 		return "", errors.New("an embedded document that does not parse")
 	}
-	at.Format = "yaml"
-	inner, err := r.canon(doc.Content[0], at)
-	return "embedded " + inner, err
+	inner, err := r.canon(doc.Content[0])
+	return "embedded " + format + " " + inner, err
 }
 
 func below(at ingest.Path, token string) ingest.Path {
