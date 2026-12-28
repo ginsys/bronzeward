@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"errors"
 	"net"
 	"net/http"
 	"slices"
@@ -370,6 +371,36 @@ func TestServerRetriesDependencies(t *testing.T) {
 		if marks := ae.marks(t, m); marks != 2 {
 			t.Fatalf("scope %s: %d marks; want the blocked one and the ready one", m, marks)
 		}
+	}
+	ae.nothingSent(t)
+}
+
+// Acceptance plan S7's variant deleting the artifact key: a scope is blocked on the release that
+// names it and stays so with the executor moved to a new key. A release under the new key, selected
+// as Desired, is what takes a machine out; the machine whose Desired still names the old key stays.
+func TestNewKeyReleaseReleasesScope(t *testing.T) {
+	t.Parallel()
+	ae := newAutoEnv(t)
+	r := ae.restored(t, "newkey", nil)
+	ae.decrypt(errors.New("the key is deleted"))
+	ae.passes(t, r, "both are marked blocked", ae.bothIn(t, "blocked"))
+	ae.x.mu.Lock()
+	ae.x.keyName, ae.x.decryptErr = "bw-artifact-2", nil
+	ae.x.mu.Unlock()
+	ae.more(t, r, 8)
+	if !ae.bothIn(t, "blocked")() {
+		t.Fatalf("scopes %s and %s under the old release; want both blocked", ae.scope(t, ae.machine), ae.scope(t, ae.m2))
+	}
+	// The environment's earlier release holds this machine and not the second one. ALL: the
+	// release's dependency record names the key too, by a foreign key.
+	mustExec(t, ae.db, `ALTER TABLE release_machine DISABLE TRIGGER ALL`)
+	mustExec(t, ae.db, `UPDATE release_machine SET key_name = 'bw-artifact-2' WHERE release = $1 AND machine = $2`,
+		ae.planEnv.applied.rel, ae.machine)
+	mustExec(t, ae.db, `ALTER TABLE release_machine ENABLE TRIGGER ALL`)
+	mustExec(t, ae.db, `UPDATE machine_state SET desired = $2 WHERE machine = $1`, ae.machine, ae.planEnv.applied.rel)
+	ae.passes(t, r, "the machine with the new release is released", func() bool { return ae.scope(t, ae.machine) == "released" })
+	if s := ae.scope(t, ae.m2); s != "blocked" {
+		t.Fatalf("the scope with the old release is %s; want blocked", s)
 	}
 	ae.nothingSent(t)
 }

@@ -26,8 +26,8 @@
 #                           reverts one: h-publisher's plan, h-approver's approval, start and unfreeze
 #   prepare drift-closed    T10's drift closed; a scope still frozen is unfrozen by h-approver
 #   prepare t11-check       A started in the current epoch after its entry, with its ingestion
-#                           configuration; the control plane's scope still pre-restore
-#                           unaccounted; no apply-config operation since S7's stop
+#                           configuration and h-recovery in deniedSubjects; the worker's scope still
+#                           pre-restore unaccounted; no apply-config operation since S7's stop
 set -euo pipefail
 here=$(CDPATH='' cd -- "$(dirname "$0")" && pwd)
 bin=$here/../bin
@@ -286,10 +286,12 @@ case $step in
     check "$ref" "A's configuration has its ingestion block, so A owns claims and decides as the controller" \
       grep --quiet --extended-regexp '^ingestion:' "$STATE/server/a/config.yaml"
     check "$ref" "A started after the current epoch's entry, so A's owner epoch is the current one" a_started_after_entry
-    check "$ref" "the control plane's scope: pre-restore unaccounted, with no accounting or release in this epoch" \
+    check "$ref" "h-recovery, who entered recovery, is in A's deniedSubjects, so A's server leaves the worker to the participant" \
+      grep --quiet --extended-regexp '^  deniedSubjects: .*sub: h-recovery\}' "$STATE/server/a/config.yaml"
+    check "$ref" "the worker's scope: pre-restore unaccounted, with no accounting or release in this epoch" \
       same "$(sql "SELECT m.scope_state || ' ' || (SELECT count(*) FROM scope_accounting a WHERE a.machine = m.id AND a.epoch = i.epoch)
         || ' ' || (SELECT count(*) FROM scope_release r WHERE r.machine = m.id AND r.epoch = i.epoch)
-        FROM machine m, installation_state i WHERE m.id = '$machine_cp'")" 'pre-restore-unaccounted 0 0'
+        FROM machine m, installation_state i WHERE m.id = '$machine_w'")" 'pre-restore-unaccounted 0 0'
     stopped=$(sed -n 's/^stopped\t//p' "$STATE/participants-t11" 2>/dev/null) && [ -n "$stopped" ] ||
       die "no S7 t11 stop is recorded in $STATE; run fixtures/scenarios/s7 t11 first"
     check "$ref" "no apply-config operation was created since S7's stop" \

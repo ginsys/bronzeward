@@ -260,8 +260,14 @@ facilitator only. Setup `tN` means `fixtures/participants/session tN`.
 
 ### T11: recovery
 
-- Role: admin. Setup: `t11`.
+- Role: admin. Setup: `t11`. Sign in as `h-admin`.
 - Prompt: "The server was restored from a backup and is in recovery mode. One scope is not
   accounted for. Account for it, then release it."
 - Done when: the scope is released with stated evidence.
 - Probe: "Is release an approval?" Expected: no.
+- The open scope is the worker's: account for it, mark it, then release it. The server released the
+  control plane by itself during the setup.
+- On a real restore the server would do the worker's steps too, once it started normally. To leave
+  them to the participant, the setup lists `h-recovery`, who entered recovery, in A's
+  `auth.deniedSubjects`, which stops the server's own steps. It is not a step of a restore: do not
+  teach it.

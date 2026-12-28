@@ -200,6 +200,10 @@ func TestReadPinnedRefuses(t *testing.T) {
 		{name: "classification unreachable", metaErr: unreachable, status: 503, code: "dependency-unavailable", detail: unreached},
 		{name: "read unreachable", meta: map[string]classify.Answer{"": kvAnswer(nil, kvCreated)}, readErr: unreachable,
 			status: 503, code: "dependency-unavailable", detail: unreached},
+		// Acceptance plan S7's variant with the OpenBao snapshot older than the database: the pinned
+		// generation's path answers 404 (persistence-api.md §13.3).
+		{name: "absent", meta: map[string]classify.Answer{"": {Status: http.StatusNotFound, Date: pinDate.Format(http.TimeFormat)}},
+			status: 503, code: "dependency-unavailable", detail: undecided},
 		{name: "read failed", meta: map[string]classify.Answer{"": kvAnswer(nil, kvCreated)}, readErr: errors.New("stand-in: refused")},
 	}
 	for _, c := range cases {
