@@ -43,7 +43,9 @@ type snapshotMachine struct {
 	adopted bool
 	// thinned is whether the import base the release compiles on is a thinned revision: its release is never
 	// form only.
-	thinned   bool
+	thinned bool
+	// role is the one recorded with the import base, "" for none: a thinned text need not say it.
+	role      string
 	fragments []string
 }
 
@@ -244,13 +246,13 @@ func (r *snapshotReader) clusterMachines() ([]snapshotMachine, error) {
 	var machines []snapshotMachine
 	err := r.query(`SELECT m.id, m.platform, coalesce(`+importBaseInUse+`, ''), coalesce(m.name, ''),
 			coalesce(eb.parent, ''), coalesce(rb.id, ''), ub.parent IS NOT NULL,
-			coalesce(st.applied_source = 'adoption', false)
+			coalesce(st.applied_source = 'adoption', false), coalesce(ub.machine_role, '')
 		FROM machine m
 		LEFT JOIN machine_state st ON st.machine = m.id`+importBaseJoins+`
 		LEFT JOIN import_base_revision ub ON ub.id = `+importBaseInUse+`
 		WHERE m.cluster = $2 ORDER BY m.id`, func(row *sql.Rows) error {
 		var m snapshotMachine
-		if err := row.Scan(&m.machine, &m.mode, &m.importBase, &m.name, &m.parent, &m.root, &m.thinned, &m.adopted); err != nil {
+		if err := row.Scan(&m.machine, &m.mode, &m.importBase, &m.name, &m.parent, &m.root, &m.thinned, &m.adopted, &m.role); err != nil {
 			return err
 		}
 		machines = append(machines, m)
@@ -512,7 +514,7 @@ func (r *snapshotReader) checkSelections(sel selections, profiles []string, mach
 			name := sel.revisions[frv][0]
 			switch {
 			case !sel.shared[prv]:
-				if r.states["fragment"][name].revision != frv {
+				if r.pinMoved(sel, prv, frv) {
 					ref := pinRefusal("Publication refused: a pin is not its fragment's revision after the draft.",
 						sel.named[prv], i, frv)
 					if r.detached[sel.named[prv]] == prv {
@@ -542,14 +544,72 @@ func (r *snapshotReader) checkSelections(sel selections, profiles []string, mach
 		}
 		for _, layer := range fragmentLayers {
 			for i, name := range sel.fragments[m.assignment][layer] {
-				frv := r.states["fragment"][name].revision
-				if frv == "" || sel.revisions[frv][1] != layer {
+				if r.misselected(sel, layer, name) != "" {
 					return invalid("fragments."+layer, i)
 				}
 			}
 		}
 	}
 	return nil
+}
+
+// pinMoved is whether the pin frv of the cluster's profile revision prv is not its fragment's revision.
+// A shared profile's pins are taken as written.
+func (r *snapshotReader) pinMoved(sel selections, prv, frv string) bool {
+	return !sel.shared[prv] && r.states["fragment"][sel.revisions[frv][0]].revision != frv
+}
+
+const (
+	faultNoRevision = "no-revision"   // a selected name has no revision
+	faultLayer      = "other-layer"   // a selected fragment stands in another layer
+	faultPin        = "pin-moved"     // a profile's pin is not its fragment's revision
+	faultTwo        = "two-revisions" // one machine composes two revisions of one fragment
+)
+
+// misselected is why the fragment name cannot be selected in layer, "" where it can.
+func (r *snapshotReader) misselected(sel selections, layer, name string) string {
+	switch frv := r.states["fragment"][name].revision; {
+	case frv == "":
+		return faultNoRevision
+	case sel.revisions[frv][1] != layer:
+		return faultLayer
+	}
+	return ""
+}
+
+// selectionFault is one thing in a machine's selections that a publication refuses, with the names it
+// concerns, "" for one that it does not.
+type selectionFault struct {
+	cause, profile, fragment, layer string
+	revision                        string           // the pin of faultPin
+	sources                         []map[string]any // the two of faultTwo, as library-pin-conflict names them
+}
+
+// faults is every fault in the selections of m, where checkSelections and pinConflict stop at the first.
+func (r *snapshotReader) faults(sel selections, m snapshotMachine) []selectionFault {
+	var out []selectionFault
+	for _, name := range sel.profiles[m.assignment] {
+		prv := r.states["profile"][name].revision
+		if prv == "" {
+			out = append(out, selectionFault{cause: faultNoRevision, profile: name})
+		}
+		for _, frv := range sel.pins[prv] {
+			if r.pinMoved(sel, prv, frv) {
+				out = append(out, selectionFault{cause: faultPin, profile: name, fragment: sel.revisions[frv][0], revision: frv})
+			}
+		}
+	}
+	for _, layer := range fragmentLayers {
+		for _, name := range sel.fragments[m.assignment][layer] {
+			if cause := r.misselected(sel, layer, name); cause != "" {
+				out = append(out, selectionFault{cause: cause, fragment: name, layer: layer})
+			}
+		}
+	}
+	for _, c := range sel.conflicts(r, []snapshotMachine{m}) {
+		out = append(out, selectionFault{cause: faultTwo, fragment: c.fragment, sources: c.sources})
+	}
+	return out
 }
 
 const sharedPinDetail = "Publication refused: a shared profile's pin is neither its fragment's shared head nor proposed by the draft."
@@ -566,17 +626,38 @@ func pinRefusal(detail, profile string, i int, frv string) *refusal {
 // composes nothing. It names the two sources of the first conflict, in machine and composition
 // order.
 func (sel selections) pinConflict(r *snapshotReader, machines []snapshotMachine) *refusal {
+	all := sel.conflicts(r, machines)
+	if len(all) == 0 {
+		return nil
+	}
+	return refuse(http.StatusUnprocessableEntity, "validation-failed",
+		"Publication refused: the release would compose two revisions of one fragment name.").
+		with("rule", "library-pin-conflict").with("fragment", all[0].fragment).with("sources", all[0].sources)
+}
+
+// revisionConflict is a fragment name with two revisions, each with the source that brings it.
+type revisionConflict struct {
+	fragment string
+	sources  []map[string]any
+}
+
+// conflicts is, in machine and composition order, each revision that the machines compose beside another
+// one of its fragment name, with the first one of that name.
+func (sel selections) conflicts(r *snapshotReader, machines []snapshotMachine) []revisionConflict {
 	seen := map[string]map[string]any{}
-	var ref *refusal
+	told := map[string]bool{}
+	var out []revisionConflict
 	reach := func(frv string, source map[string]any) {
+		if frv == "" {
+			return
+		}
 		name := sel.revisions[frv][0]
 		source["revision"] = frv
 		if first, ok := seen[name]; !ok {
 			seen[name] = source
-		} else if first["revision"] != frv && ref == nil {
-			ref = refuse(http.StatusUnprocessableEntity, "validation-failed",
-				"Publication refused: the release would compose two revisions of one fragment name.").
-				with("rule", "library-pin-conflict").with("fragment", name).with("sources", []map[string]any{first, source})
+		} else if first["revision"] != frv && !told[frv] {
+			told[frv] = true
+			out = append(out, revisionConflict{name, []map[string]any{first, source}})
 		}
 	}
 	for _, m := range machines {
@@ -591,7 +672,7 @@ func (sel selections) pinConflict(r *snapshotReader, machines []snapshotMachine)
 			}
 		})
 	}
-	return ref
+	return out
 }
 
 // walk calls fn for each fragment revision the assignment asr composes, once per route to it: first

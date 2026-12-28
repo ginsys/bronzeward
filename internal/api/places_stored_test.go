@@ -5,27 +5,47 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/ginsys/bronzeward/internal/ingest"
 )
 
-// readCluster reads each machine of a stored cluster as places, in a transaction that can write nothing.
-func readCluster(t *testing.T, db *sql.DB, cluster string) ([]snapshotMachine, []readPlaces) {
+// standingOf is each machine of a stored cluster that has an import base, read in a transaction that can
+// write nothing.
+func standingOf(t *testing.T, db *sql.DB, cluster string) []standingMachine {
 	t.Helper()
 	tx, err := db.BeginTx(t.Context(), &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	machines, sources, err := standing(t.Context(), tx, cluster)
-	if err != nil {
+	var ids string
+	if err := tx.QueryRow(`SELECT coalesce(string_agg(id, ' ' ORDER BY id), '') FROM machine WHERE cluster = $1`, cluster).Scan(&ids); err != nil {
 		t.Fatal(err)
 	}
+	var out []standingMachine
+	for _, id := range strings.Fields(ids) {
+		m, err := standing(t.Context(), tx, cluster, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m.importBase != "" {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// readCluster reads each machine of a stored cluster as places.
+func readCluster(t *testing.T, db *sql.DB, cluster string) ([]snapshotMachine, []readPlaces) {
+	t.Helper()
+	var machines []snapshotMachine
 	var out []readPlaces
-	for _, m := range machines {
-		at, texts, err := storedTexts(m, sources)
+	for _, m := range standingOf(t, db, cluster) {
+		machines = append(machines, m.snapshotMachine)
+		at, texts, err := storedTexts(m)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -42,16 +62,16 @@ func readCluster(t *testing.T, db *sql.DB, cluster string) ([]snapshotMachine, [
 // configuration that today's composition gives each machine.
 func TestClustersReadAsPlaces(t *testing.T) {
 	for _, c := range []struct {
-		name     string
-		machines int
-		refused  bool // a publication refuses what is stored
-		seed     func(t *testing.T) (*API, string)
+		name    string
+		roles   string // of each machine, as recorded with its import base
+		refused bool   // a publication refuses what is stored
+		seed    func(t *testing.T) (*API, string)
 	}{
-		{"four machines that repeat settings", 4, false, func(t *testing.T) (*API, string) {
+		{"four machines that repeat settings", "controlplane controlplane worker worker", false, func(t *testing.T) (*API, string) {
 			p := newProposalEnv(t)
 			return p.a, p.cluster
 		}},
-		{"a profile, its fragments and one more", 1, true, func(t *testing.T) (*API, string) {
+		{"a profile, its fragments and one more", "worker", true, func(t *testing.T) (*API, string) {
 			m := newMatchEnv(t, true)
 			return m.api, m.cluster
 		}},
@@ -66,13 +86,15 @@ func TestClustersReadAsPlaces(t *testing.T) {
 			} else if ref == nil && !reflect.DeepEqual(s.machines, machines) {
 				t.Errorf("a publication composes %+v, the read %+v", s.machines, machines)
 			}
+			var roles []string
 			for i, got := range read {
+				roles = append(roles, machines[i].role)
 				if got.unread != "" || len(got.result.Settings) == 0 {
 					t.Errorf("machine %s cannot be read as places: %s %v", machines[i].machine, got.unread, got.at)
 				}
 			}
-			if len(read) != c.machines {
-				t.Errorf("%d machines read, want %d", len(read), c.machines)
+			if slices.Sort(roles); strings.Join(roles, " ") != c.roles {
+				t.Errorf("machines with the recorded roles %q read, want %q", roles, c.roles)
 			}
 		})
 	}
@@ -131,20 +153,81 @@ func TestCAKeyVersion(t *testing.T) {
 	c := newCAKeyEnv(t)
 	rel, base := c.published()
 	c.adopted(rel, base)
-	tx, err := c.db.BeginTx(t.Context(), &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
-	if err != nil {
-		t.Fatal(err)
+	machines := standingOf(t, c.db, c.cluster)
+	if len(machines) != 1 {
+		t.Fatalf("machines %+v", machines)
 	}
-	defer func() { _ = tx.Rollback() }()
-	machines, sources, err := standing(t.Context(), tx, c.cluster)
-	if err != nil || len(machines) != 1 {
-		t.Fatalf("machines %+v, %v", machines, err)
-	}
-	_, texts, err := storedTexts(machines[0], sources)
+	_, texts, err := storedTexts(machines[0])
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got, want := texts[0].Keys[ingest.CAKeyName], fmt.Sprintf("%s@%d", c.path, c.act.Version); got != want {
 		t.Errorf("the key is %q, want %q", got, want)
+	}
+}
+
+// TestSelectionFaults: the read names every fault of one machine's selections, and has one exactly where a
+// publication refuses them.
+func TestSelectionFaults(t *testing.T) {
+	const machine = "m"
+	fragment := func(cause, name, layer string) selectionFault {
+		return selectionFault{cause: cause, fragment: name, layer: layer}
+	}
+	two := selectionFault{cause: faultTwo, fragment: "ntp", sources: []map[string]any{
+		{"profile": "base", "revision": "ntp-1"}, {"fragment": "ntp", "revision": "ntp-2"}}}
+	for _, c := range []struct {
+		name   string
+		change func(r *snapshotReader, sel selections)
+		want   []selectionFault
+	}{
+		{"none", func(*snapshotReader, selections) {}, nil},
+		{"a fragment without a revision", func(r *snapshotReader, sel selections) {
+			sel.fragments["asr"]["site"] = []string{"dns", "gone"}
+		}, []selectionFault{fragment(faultNoRevision, "gone", "site")}},
+		{"a profile without a revision", func(r *snapshotReader, sel selections) {
+			sel.profiles["asr"] = []string{"gone", "base"}
+		}, []selectionFault{{cause: faultNoRevision, profile: "gone"}}},
+		{"a fragment that moved to another layer", func(r *snapshotReader, sel selections) {
+			sel.revisions["dns-1"] = [2]string{"dns", "role"}
+		}, []selectionFault{fragment(faultLayer, "dns", "site")}},
+		{"a pin that its fragment has left", func(r *snapshotReader, sel selections) {
+			r.states["fragment"]["ntp"] = sourceState{revision: "ntp-2"}
+		}, []selectionFault{{cause: faultPin, profile: "base", fragment: "ntp", revision: "ntp-1"}}},
+		{"a shared profile's old pin is taken as written", func(r *snapshotReader, sel selections) {
+			r.states["fragment"]["ntp"] = sourceState{revision: "ntp-2"}
+			sel.shared["base-1"] = true
+		}, nil},
+		{"two revisions of one fragment", func(r *snapshotReader, sel selections) {
+			r.states["fragment"]["ntp"] = sourceState{revision: "ntp-2"}
+			sel.shared["base-1"] = true
+			sel.fragments["asr"]["global"] = []string{"ntp"}
+		}, []selectionFault{two}},
+		{"three at once", func(r *snapshotReader, sel selections) {
+			sel.fragments["asr"]["site"] = []string{"gone", "dns"}
+			sel.fragments["asr"]["role"] = []string{"dns", "lost"}
+		}, []selectionFault{fragment(faultNoRevision, "gone", "site"), fragment(faultLayer, "dns", "role"), fragment(faultNoRevision, "lost", "role")}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := &snapshotReader{states: map[string]map[string]sourceState{
+				"fragment": {"ntp": {revision: "ntp-1"}, "dns": {revision: "dns-1"}}, "profile": {"base": {revision: "base-1"}}}}
+			sel := selections{
+				profiles:  map[string][]string{"asr": {"base"}},
+				fragments: map[string]map[string][]string{"asr": {"site": {"dns"}}},
+				pins:      map[string][]string{"base-1": {"ntp-1"}},
+				named:     map[string]string{"base-1": "base"},
+				revisions: map[string][2]string{"ntp-1": {"ntp", "global"}, "ntp-2": {"ntp", "global"}, "dns-1": {"dns", "site"}},
+				shared:    map[string]bool{},
+			}
+			c.change(r, sel)
+			m := snapshotMachine{machine: machine, assignment: "asr"}
+			got := r.faults(sel, m)
+			if !reflect.DeepEqual(got, c.want) {
+				t.Errorf("got %+v, want %+v", got, c.want)
+			}
+			all := []snapshotMachine{m}
+			if refused := r.checkSelections(sel, []string{"base-1"}, all) != nil || sel.pinConflict(r, all) != nil; refused != (len(got) > 0) {
+				t.Errorf("a publication refuses: %v, the read names %d", refused, len(got))
+			}
+		})
 	}
 }
