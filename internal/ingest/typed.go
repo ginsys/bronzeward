@@ -46,7 +46,8 @@ func HoldsReference(n *yaml.Node) bool {
 // or Kind/name): it builds the document that states this one setting and runs extraction over it,
 // with no mark and no declaration, and writes nothing. decodes is given that document where the
 // value holds no secret, and its answer holds nothing of it. Of several faults the first in the
-// order secret, not a setting, not decodable answers.
+// order secret, not a setting, not decodable answers. A value with an alias is not run through
+// extraction, so only a reference answers before it.
 func Type(value Unresolved, document string, path []string, decodes func([]byte) (string, error)) (Typed, error) {
 	// A value no parser takes is first no setting, where the pointer says that alone.
 	unread := TypedNotDecodable
@@ -67,25 +68,18 @@ func Type(value Unresolved, document string, path []string, decodes func([]byte)
 		return Typed{Fault: unread}, nil
 	}
 	v := docs[0].Content[0]
-	reference, shape := false, len(docs) > 1 || v.ShortTag() == "!!null" || slices.Contains(path, "$patch")
+	reference, alias, shape := false, false, len(docs) > 1 || v.ShortTag() == "!!null" || slices.Contains(path, "$patch")
 	// A null says nothing, so a block that holds only nulls is an empty block (compilation §6.4).
 	for i := 1; v.Kind == yaml.MappingNode && i < len(v.Content); i += 2 {
-		c := v.Content[i]
-		if c.Kind == yaml.AliasNode {
-			c = c.Alias
-		}
-		shape = shape || c.ShortTag() != "!!null"
+		shape = shape || v.Content[i].ShortTag() != "!!null"
 	}
 	var walk func(*yaml.Node)
 	walk = func(n *yaml.Node) { // an alias is not followed: what it names was walked
 		reference = reference || HoldsReference(n)
+		alias = alias || n.Kind == yaml.AliasNode
 		for i, c := range n.Content {
 			if n.Kind == yaml.MappingNode && i%2 == 0 {
-				k := c
-				if k.Kind == yaml.AliasNode {
-					k = k.Alias // a key is what it names
-				}
-				shape = shape || k.ShortTag() == "!!merge" || k.Value == "$patch"
+				shape = shape || c.ShortTag() == "!!merge" || c.Value == "$patch"
 			}
 			walk(c)
 		}
@@ -98,7 +92,9 @@ func Type(value Unresolved, document string, path []string, decodes func([]byte)
 		return Typed{Fault: TypedSecret}, nil
 	}
 
-	if len(path) == 0 || naming(document, path) {
+	// An alias can make a few typed bytes stand for a value of any size, so it is refused here, before
+	// the value is written out.
+	if alias || len(path) == 0 || naming(document, path) {
 		return Typed{Fault: TypedNotASetting}, nil
 	}
 
