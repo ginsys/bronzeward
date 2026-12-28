@@ -1,0 +1,137 @@
+package ingest
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"slices"
+	"strings"
+
+	"go.yaml.in/yaml/v3"
+
+	"github.com/ginsys/bronzeward/internal/provider"
+)
+
+// TypedFault is why a typed value is not stored (persistence-api.md §3.7), "" for one that is.
+type TypedFault string
+
+const (
+	TypedSecret       TypedFault = "secret-not-here"
+	TypedNotASetting  TypedFault = "not-a-setting"
+	TypedNotDecodable TypedFault = "not-decodable"
+)
+
+// Typed is a value typed at one setting.
+type Typed struct {
+	Text   string // the value as stored, without comments; "" where Fault is set
+	Fault  TypedFault
+	Reason string // for TypedNotDecodable: what decodes says, "" where it says nothing
+}
+
+// Type judges value typed at the setting path of document ("" for the v1alpha1 document, else Kind
+// or Kind/name): it builds the document that states this one setting and runs extraction over it,
+// with no mark and no declaration, and writes nothing. decodes is given that document where the
+// value holds no secret, and its answer holds nothing of it. Of several faults the first in the
+// order secret, not a setting, not decodable answers.
+func Type(value Unresolved, document string, path []string, decodes func([]byte) (string, error)) (Typed, error) {
+	// The text of a reference, whatever the YAML around it: quoted, in a block, in a second document.
+	if bytes.Contains(value.bytes(), []byte(refTag)) {
+		return Typed{Fault: TypedSecret}, nil
+	}
+	d := yaml.NewDecoder(bytes.NewReader(value.bytes()))
+	var doc, more yaml.Node
+	if err := d.Decode(&doc); err != nil || len(doc.Content) == 0 {
+		return Typed{Fault: TypedNotDecodable}, nil
+	}
+	if err := d.Decode(&more); err != nil && !errors.Is(err, io.EOF) {
+		return Typed{Fault: TypedNotDecodable}, nil
+	} else if err == nil {
+		return Typed{Fault: TypedNotASetting}, nil
+	}
+	v := doc.Content[0]
+	reference, shape := false, v.ShortTag() == "!!null" || v.Kind == yaml.MappingNode && len(v.Content) > 0 ||
+		slices.Contains(path, "$patch")
+	var walk func(*yaml.Node)
+	walk = func(n *yaml.Node) { // an alias is not followed: what it names was walked
+		reference = reference || n.Tag == refTag
+		for i, c := range n.Content {
+			if n.Kind == yaml.MappingNode && i%2 == 0 && (c.ShortTag() == "!!merge" || c.Value == "$patch") {
+				shape = true
+			}
+			walk(c)
+		}
+		n.HeadComment, n.LineComment, n.FootComment = "", "", ""
+	}
+	walk(v)
+	if reference {
+		return Typed{Fault: TypedSecret}, nil
+	}
+
+	kind, name, _ := strings.Cut(document, "/")
+	head := []string{"version", "v1alpha1"}
+	if document != "" {
+		head = []string{"apiVersion", "v1alpha1", "kind", strings.NewReplacer("~1", "/", "~0", "~").Replace(kind)}
+		if name != "" {
+			head = append(head, "name", name)
+		}
+	}
+	// What names the document is no setting of it.
+	names := []string{"apiVersion", "kind", "name"}
+	if document == "" {
+		names = []string{"apiVersion", "kind", "version"}
+	}
+	if len(path) == 0 || len(path) == 1 && slices.Contains(names, path[0]) {
+		return Typed{Fault: TypedNotASetting}, nil
+	}
+
+	// Each is a string, one that reads as null or a number too.
+	scalar := func(s string) *yaml.Node { return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: s} }
+	node := v
+	for _, key := range slices.Backward(path) {
+		node = &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{scalar(key), node}}
+	}
+	body := &yaml.Node{Kind: yaml.MappingNode}
+	for _, s := range head {
+		body.Content = append(body.Content, scalar(s))
+	}
+	body.Content = append(body.Content, node.Content...)
+	b, err := yaml.Marshal(body)
+	if err != nil {
+		return Typed{Fault: TypedNotDecodable}, nil
+	}
+	text := string(b)
+	cand, refused := Extract(Request{Input: Unresolved{s: &text}})
+	// These are extraction refusing what it found to be a secret, or a reference.
+	var r *Refusal
+	if refused == nil && cand.HasReferences() || errors.As(refused, &r) && slices.Contains(
+		[]Rule{RuleSchemaIndirect, RuleMarkKind, RuleReservedText, RuleGuardValue, RuleGuardSubstring}, r.Rule) {
+		return Typed{Fault: TypedSecret}, nil
+	}
+	if shape {
+		return Typed{Fault: TypedNotASetting}, nil
+	}
+	reason, err := decodes(b)
+	if err != nil {
+		return Typed{}, err
+	}
+	if reason != "" || refused != nil {
+		return Typed{Fault: TypedNotDecodable, Reason: reason}, nil
+	}
+	// Nothing is extracted, so Commit writes nothing: it is the last step of the pipeline's checks.
+	if _, err := cand.Commit(context.Background(), func(context.Context, string, provider.Value) error {
+		return errors.New("ingest: a typed value writes no generation")
+	}); err != nil {
+		return Typed{Fault: TypedNotDecodable}, nil
+	}
+	out, err := yaml.Marshal(v)
+	if err != nil {
+		return Typed{Fault: TypedNotDecodable}, nil
+	}
+	// The line end of a one-line text is no part of the value; a longer text's can be a block's.
+	stored := string(out)
+	if strings.Count(stored, "\n") == 1 {
+		stored = strings.TrimSuffix(stored, "\n")
+	}
+	return Typed{Text: stored}, nil
+}
