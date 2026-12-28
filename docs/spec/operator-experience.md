@@ -2445,15 +2445,16 @@ narrower fragment says something else.
 | a setting that a text removes | "left out here" |
 | `undecided` | "not decided here", with each text that speaks of it under FROM |
 | `withheld` | "not shown to you", with the same. Neither the value nor its length is shown |
-| more than four machines, or four other values, in one cell | their number; `-o yaml` names them |
+| more than four machines, or four fragments that say otherwise, in one cell | their number; `-o yaml` names them |
 
 **What the answer does not say stands above the table**, also where the table is empty, so that an empty
 table never reads as "nothing": that the texts cannot be read setting by setting, with the reason; the
 fragments that cannot be read, with their machines; that the caller may not read a machine's own settings;
-the release that the machine runs, and whether it was made from these texts; what today's order decides,
+the `Applied` release, and whether it was made from these texts; what today's order decides,
 or Talos puts together; a setting that stands in two forms; a host name that a release fills in; machines
 without a recorded role; and what a publication would refuse. Where the server compared nothing with today's
-composition, a sentence says that this was not checked, or that a place reads no machine's own settings. The
+composition, a sentence says that this was not checked, that a place reads no machine's own settings, or why
+the texts cannot be read. The
 last sentence says what the text leaves out and gives the command that prints the whole answer. `-o json` and
 `-o yaml` print it as it came.
 

@@ -49,7 +49,7 @@ const placeRead = `"readable":true,"reason":null,"notRead":[],"refused":[]`
 // TestConfigShow: each sentence of an answer, and its table, on made-up answers. The output is pinned whole.
 func TestConfigShow(t *testing.T) {
 	const first = "Configuration of machine mch_a (web-1), worker, in cluster alpha.\n"
-	const top = first + "This machine runs release rel_a, which was made from these texts.\n"
+	const top = first + "Its Applied release, rel_a, was made from these texts.\n"
 	two := `{"id":"mch_a","name":"web-1","role":"worker"},{"id":"mch_b","name":null,"role":"worker"}`
 	long := strings.Repeat("x", 60)
 	const rest = "Not all is shown: a long value is cut (...), many names are only counted, and the table names no revision or layer. The whole answer: bronzewardctl --context 'lab' -o yaml config show '" + clusterA + "' "
@@ -72,11 +72,11 @@ v1alpha1        /machine/ca                           first line...            i
 			`{`+maxPods+`,"value":"110","decidedBy":"order","from":{`+sideRole+`,`+maxPods+`,"value":"110"},"beats":[{`+sideWide+`,`+maxPods+`,"value":"90"}]},`+
 				`{"document":"","pointer":"/machine/certSANs","value":"[a, b]","decidedBy":"together","sides":[{`+sideOwn+`,"document":"","pointer":"/machine/certSANs","value":"[a]"},{`+sideWide+`,"document":"","pointer":"/machine/certSANs","value":"[b]"}]}`,
 			"hostname", `"web-1"`, "release", `{"id":"rel_a","sameTexts":false}`, "twoForms", `[{"old":"/machine/time","kind":"TimeSyncConfig","oldIn":[{`+sideOwn+`}],"newerIn":[{`+sideWide+`}]}]`),
-			first + `This machine runs release rel_a, which was not made from exactly these texts. It may run something else than is shown here.
+			first + `Its Applied release, rel_a, was not made from exactly these texts. The machine may run something else than is shown here.
 Decided by the order in which the texts are put together today, not by their place: v1alpha1 /machine/kubelet/extraConfig/maxPods.
 Put together by Talos, so no single text is named as the one that gives it: v1alpha1 /machine/certSANs.
 /machine/time stands in two forms: the old field, in its own settings, and the document TimeSyncConfig, in all machines, fragment wide.
-No text gives a host name. A release made now fills in the machine's name: web-1.
+These texts together give no host name. A release made now fills in the machine's name: web-1.
 
 DOCUMENT  SETTING                               VALUE   FROM                                                      BEATS
 v1alpha1  /machine/kubelet/extraConfig/maxPods  110     workers, fragment pool of profile workers                 all machines, fragment wide: 90
@@ -99,7 +99,7 @@ You may not read this machine's own settings: a warden hid them. None is named b
 They can give more settings than are named below, and other values than the fragments give.
 Not checked, since that needs its own settings: whether these texts give what the machine gets.
 Not complete, and a publication would refuse it: fragment lost is selected and has no revision.
-Not complete, and a publication would refuse it: fragment pool has a newer revision than frv_b, the one in profile workers.
+Not complete, and a publication would refuse it: fragment pool stands at another revision than frv_b, the one in profile workers.
 No setting is named.
 `},
 		{"a release that shows no names, and two texts that say the same", "--machine mch_a", machineAnswer(
@@ -124,11 +124,11 @@ DOCUMENT        SETTING       VALUE             FROM                            
 KubeNodeConfig  /labels/tier  a                 all machines, fragment wide                                  -      web-1     workers, fragment pool of profile workers: c (web-1)
 KubeNodeConfig  /labels/tier  not decided here  all machines, fragment wide: a; all machines, fragment other: b  -      mch_b     -
 `},
-		{"a role fragment at both roles", "", placeAnswer("all", `{"id":"mch_a","name":"web-1","role":"worker"},{"id":"mch_b","name":"cp-1","role":"controlplane"}`,
-			`{`+tierLabel+`,"value":"a","decidedBy":"place","from":{`+sideWide+`,`+tierLabel+`,"value":"a"},"machines":["mch_a","mch_b"],"overriddenBy":[{`+sideRole+`,`+tierLabel+`,"value":"c","machines":["mch_a","mch_b"]}]}`, placeRead),
-			"Configuration of all machines of cluster alpha: 2 machines.\n" + notAll + `
+		{"a role fragment at both roles", "", placeAnswer("all", `{"id":"mch_a","name":"web-1","role":"worker"},{"id":"mch_b","name":"cp-1","role":"controlplane"},{"id":"mch_c","name":"old-1","role":null}`,
+			`{`+tierLabel+`,"value":"a","decidedBy":"place","from":{`+sideWide+`,`+tierLabel+`,"value":"a"},"machines":["mch_a","mch_b","mch_c"],"overriddenBy":[{`+sideRole+`,`+tierLabel+`,"value":"c","machines":["mch_a","mch_b","mch_c"]}]}`, placeRead),
+			"Configuration of all machines of cluster alpha: 3 machines.\n" + notAll + `
 DOCUMENT        SETTING       VALUE  FROM                         BEATS  SET OTHERWISE BY
-KubeNodeConfig  /labels/tier  a      all machines, fragment wide  -      control planes and workers, fragment pool of profile workers: c (web-1, cp-1)
+KubeNodeConfig  /labels/tier  a      all machines, fragment wide  -      control planes and machines without a recorded role and workers, fragment pool of profile workers: c (web-1, cp-1, old-1)
 `},
 		{"a place that beats a wider one", "--place worker", placeAnswer("worker", two,
 			`{`+tierLabel+`,"value":"c","decidedBy":"place","from":{`+sideRole+`,`+tierLabel+`,"value":"c"},"beats":[{`+sideWide+`,`+tierLabel+`,"value":"a"}],"machines":["mch_a","mch_b"],"overriddenBy":[]}`, placeRead),
@@ -182,7 +182,7 @@ func TestConfigShowMany(t *testing.T) {
 	}
 	for _, c := range []struct{ machines, over, want string }{
 		{`"mch_a","mch_b","mch_c","mch_d","mch_e"`, "", "  5 machines\n"},
-		{`"mch_a"`, strings.Join(over, ","), "  6 fragments\n"},
+		{`"mch_a"`, strings.Join(over, ","), "  6 times\n"},
 		{`"mch_a","mch_b","mch_c","mch_d","mch_e","mch_f"`, "", ": 6 machines.\n"}, // no column of machines, so only the heading counts them
 	} {
 		configServer(t, 56, placeAnswer("all", strings.Join(machines, ","), `{`+tierLabel+`,"value":"z","decidedBy":"place","from":{`+sideWide+`,`+tierLabel+`,"value":"z"},`+
