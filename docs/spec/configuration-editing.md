@@ -448,8 +448,8 @@ the owner makes to one. It redesigns nothing in the layout: it only says where t
   layout design requires. The fields themselves can be wider. A text area for the fallback keeps its width.
 - **Order.** Tab order is the markup order: the panel band, the layer, the groups in document order, *Other
   settings*, then the actions.
-- **The panel for the rendered configuration** under the editor stays as the layout design leaves it, for
-  [ginsys/bronzeward#336](https://github.com/ginsys/bronzeward/issues/336).
+- **No panel is kept for the rendered configuration.** What a draft would give each machine, before anything is
+  saved, is planned in [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731).
 
 One point the layout design may want to settle: it says a panel with a form has "the form's one action", and
 that the page has one filled button. This specification reads both together, so the form's action is outlined.

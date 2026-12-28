@@ -729,7 +729,9 @@ another write is `503 transient-conflict`.
 machine's `own` text, its `fragment`, `revision`, `layer` and, where a profile
 brings it, `profile`, and one of `value`, `deleted`, `secret` and `withheld`. A
 side is `secret` where its text holds a reference there, or where the pinned
-machinery marks the path secret.
+machinery marks the path secret. Where a part of a value is a secret, as one entry
+of a list, the whole value is `secret`. For `together` the outcome is read in the
+same way from the composed result, and its `value` is spelled as in that result.
 
 **`undecided` and `withheld` do not say that the machine gets nothing.** The
 machine does get a value, or the setting is absent, as today's composition
@@ -762,7 +764,8 @@ fragments to a machine by name. It is `null` for a base imported before the role
 was recorded, or whose document names none; a role fragment then stands at the
 machine's role without its name, and `place=controlplane` and `place=worker`
 leave the machine out and name it in `withoutRole`. Every role reads it, as in
-`GET /machines`.
+`GET /machines`, also for a hidden base: a hide covers the text of the copy and
+not the facts recorded beside it (§3.2.1).
 
 #### One place
 
@@ -799,15 +802,16 @@ release already shows to any role**:
 
 - Nothing is composed and `compared` is `false`. `readable`, `reason`, `at`,
   `twoForms` and `hostname` are always `null`, which means that nobody looked and
-  not that all is well. Two reasons are said to every caller, since neither comes
-  from that text: `no-import-base`, and `not-settings` where the fragments alone
-  cannot be read as settings.
+  not that all is well. Two cases are the exception, since neither comes from that
+  text: a machine without an import base (`no-import-base`), and else fragments
+  that alone cannot be read as settings (`not-settings`). There every caller reads
+  `readable` as `false` with that `reason`, and `at` and `settings` are empty.
 - The machine's own text is read for its keys only. Each setting that it gives
   has a side that is `own` and `withheld`, with no value, no `secret` and no
   `deleted`. Where that text cannot be read as settings (compilation §6.4), no key
   is named, `ownText` is `keys`, and there is no error and no other sign. That no
-  key is named can tell how the text is written, and no value that the release does not
-  show.
+  key is named can tell how the text is written, for example that it holds a
+  `$patch` other than `delete`, and nothing else that the release does not show.
 - Where a fragment speaks of that setting too, `decidedBy` is `withheld` and
   `sides` lists both, always, also where the two are equal.
 - What only fragments give, as far as this caller can see, is decided among
@@ -822,7 +826,8 @@ holds the import base shows the same document and path. That is the `Applied`
 release, or the `Desired` one for a published split (§3.2): the import base in
 use, read without a draft, is always one that a release holds. Any role reads
 that configuration already (`GET /releases/{id}/machines/{m}/review`), so this
-answer adds no key to it. So a key that equals a secret is not named, as the
+answer adds no key to it. It does add that the key stands in the machine's own
+text: the accepted design gives every role that. So a key that equals a secret is not named, as the
 review shows a token in its place, and neither is a key that a fragment of that
 release deletes. Which keys are named can follow a value, but only as far as that
 configuration shows it: Talos writes no key for an empty text or an empty list,
@@ -837,11 +842,13 @@ filter stays if a later step narrows who reads that review.
 would refuse in the selections of the machine asked for or, for a place, of the
 machines that stand there, each with the names it concerns: a fragment or
 profile that an assignment selects and that has no revision; a fragment that no
-longer stands in the layer it is selected in; a pin that is not its fragment's
-revision; two revisions of one fragment in one machine. A machine that `refused`
+longer stands in the layer it is selected in; a pin of the cluster's own profile
+that is not its fragment's revision (a shared profile's pins are taken as written);
+two revisions of one fragment in one machine. A machine that `refused`
 concerns is never shown as complete. **An empty `refused` does not say that a
 publication would pass.** A fault at another machine of the cluster also stops the
-publication, and is not listed here. The list does not look at secrets and their versions, native
+publication, and is not listed here, and neither is one fragment that two machines
+use in two revisions: each machine by itself is complete. The list does not look at secrets and their versions, native
 composition's refusals, validation, copies of a secret, a clash of node names, or
 a draft.
 

@@ -542,7 +542,7 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   `headRevision`: where
   `headRevision` differs from it, the page says the published text has moved since the draft started and compares with
   what is published now. A new entry has no published side, a removal no draft side. What each machine would receive is
-  not shown before publication ([ginsys/bronzeward#336](https://github.com/ginsys/bronzeward/issues/336)).
+  not shown before publication ([ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)).
 - **An imported-configuration entry** is not one of those three. It has no published side, and its text comes from
   `GET /import-base-revisions/{id}/document`, which only some authors may read
   ([persistence and API §9.2](../spec/persistence-api.md)): any author for an import read from a node; for an imported
@@ -1144,7 +1144,7 @@ The text of ginsys/bronzeward#1352 and ginsys/bronzeward#1353 is widened to the 
 | 4 | long names, identifiers, no next step for a machine | 5.5, 6 |
 | 5 | "state committed" says nothing | 5.14 |
 | 6 | how to "undraft"; what is needed to onboard further | 4, 5.9 |
-| 7 | was configuration imported; a diff of applying again | 4, 5.9; a preview before publishing is ginsys/bronzeward#336, not designed |
+| 7 | was configuration imported; a diff of applying again | 4, 5.9; the result before publishing is ginsys/bronzeward#1731, not designed here |
 | 8 | a draft reads as if its imports were not done | 5.9 |
 | 9 | a published draft listed as a draft; draft against release | 5.7, 5.9; one object with versions is ginsys/bronzeward#1358 |
 | 10 | which plan waits, is scheduled, manual, done | 5.13; scheduling is ginsys/bronzeward#1312 |
