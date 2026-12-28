@@ -796,7 +796,8 @@ func (r *snapshotReader) readSources(machines []snapshotMachine) (map[string]sto
 		revisions = append(revisions, m.fragments...)
 	}
 	slices.Sort(revisions)
-	revisions = slices.Compact(revisions)
+	// "" is a machine whose import base is not read.
+	revisions = slices.DeleteFunc(slices.Compact(revisions), func(s string) bool { return s == "" })
 	out := map[string]storedSource{}
 	err := r.query(`SELECT id, document, embedded, '', '', filled_hostname, filled_hostname_equal FROM import_base_revision WHERE id = ANY ($1)
 		UNION ALL SELECT id, document, embedded, name, layer, NULL, NULL FROM fragment_revision WHERE id = ANY ($1)`, func(row *sql.Rows) error {

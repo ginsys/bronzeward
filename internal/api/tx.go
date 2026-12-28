@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -139,7 +140,8 @@ func (a *API) mutate(w http.ResponseWriter, q *request) {
 
 // mutationQuery refuses a mutating request's query, unless its route takes one: scope, once,
 // cluster or library, on a scoped route, baseRevision, once, a revision identifier of the route's
-// kind, on a removal, and adoptedRevision, once, a fragment's or a profile's revision identifier,
+// kind, on a removal (for the Undo of a change that waits, a number), and adoptedRevision, once, a
+// fragment's or a profile's revision identifier,
 // on an adoption removal or a detachment (whether it is the path's kind is the transaction's).
 func mutationQuery(q *request) *refusal {
 	switch {
@@ -156,6 +158,9 @@ func mutationQuery(q *request) *refusal {
 			ok = false
 		case name == scopeQuery && q.route.scoped:
 			ok = ok && (s[0] == scopeCluster || s[0] == scopeLibrary)
+		case name == baseQuery && q.route.base == id.Change:
+			n, err := strconv.ParseInt(s[0], 10, 64)
+			ok = ok && err == nil && n >= 1
 		case name == baseQuery && q.route.base != "":
 			ok = ok && id.MustHave(s[0], q.route.base) == nil
 		case name == adoptedQuery && q.route.adopted:
@@ -302,10 +307,21 @@ func (a *API) attempt(ctx context.Context, q *request, n int) (*record, bool, er
 	if err != nil {
 		return nil, false, err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO act (id, principal, principal_kind, via, role, action, subjects, idempotency_key, request_id, epoch, at)
-		VALUES ($1, $2, $3, 'api', $4, $5, string_to_array($6, ','), $7, $8, $9, coalesce($10, now()))`,
+	if res.status == http.StatusNoContent {
+		body = []byte{}
+	}
+	var change sql.NullString
+	if res.change != nil {
+		b, err := json.Marshal(res.change)
+		if err != nil {
+			return nil, false, err
+		}
+		change = sql.NullString{String: string(b), Valid: true}
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO act (id, principal, principal_kind, via, role, action, subjects, idempotency_key, request_id, epoch, at, change)
+		VALUES ($1, $2, $3, 'api', $4, $5, string_to_array($6, ','), $7, $8, $9, coalesce($10, now()), $11)`,
 		q.actID, q.principal.ID, string(q.principal.Kind), string(q.role), q.route.action, strings.Join(res.subjects, ","),
-		q.key, q.id, q.epoch, res.actAt); err != nil {
+		q.key, q.id, q.epoch, res.actAt, change); err != nil {
 		return nil, false, err
 	}
 	rec := &record{fingerprint: q.fingerprint, fpKey: q.fpKey, current: true, epoch: q.epoch, requestID: q.id, status: res.status,

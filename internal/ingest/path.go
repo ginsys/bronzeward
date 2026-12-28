@@ -38,7 +38,7 @@ func ParsePath(s string) (Path, error) {
 	}
 	outer, inner, embedded := strings.Cut(rest, "|")
 	p := Path{Doc: doc}
-	if p.Pointer, ok = pointerTokens(outer); !ok {
+	if p.Pointer, ok = PointerTokens(outer); !ok {
 		return Path{}, bad
 	}
 	if embedded {
@@ -52,7 +52,7 @@ func ParsePath(s string) (Path, error) {
 			innerPointer = ""
 		}
 		p.Format = format
-		if p.Inner, ok = pointerTokens(innerPointer); !ok {
+		if p.Inner, ok = PointerTokens(innerPointer); !ok {
 			return Path{}, bad
 		}
 	}
@@ -72,10 +72,10 @@ func decimal(s string) bool {
 	return true
 }
 
-// pointerTokens splits an RFC 6901 pointer: "" is the whole document, and every token is
+// PointerTokens splits an RFC 6901 pointer: "" is the whole document, and every token is
 // unescaped (~1 is "/", ~0 is "~"; any other "~" is malformed). The first "|" of a path ends its
 // outer pointer, so only an inner token can hold one.
-func pointerTokens(s string) ([]string, bool) {
+func PointerTokens(s string) ([]string, bool) {
 	if s == "" {
 		return nil, true
 	}
