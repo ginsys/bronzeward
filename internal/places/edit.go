@@ -1,0 +1,360 @@
+package places
+
+import (
+	"bytes"
+	"cmp"
+	"errors"
+	"fmt"
+	"io"
+	"slices"
+	"strconv"
+	"strings"
+
+	"go.yaml.in/yaml/v3"
+
+	"github.com/ginsys/bronzeward/internal/ingest"
+)
+
+// Act is what a waiting change does to a place's own text (persistence-api.md §3.7).
+type Act string
+
+const (
+	ActSet      Act = "set"
+	ActUnset    Act = "unset"
+	ActLeaveOut Act = "leave-out"
+)
+
+// Change is one waiting change of one place. Value is the typed YAML of a set.
+type Change struct {
+	Act   Act
+	Key   Key
+	Value string
+}
+
+// Unfit is a change that the own text has no room for, and why. The reason names settings and never
+// a value: the comparison shows it to people.
+type Unfit struct {
+	Change Change
+	Reason string
+}
+
+// Edit gives the own text of one place with its waiting changes applied, and the changes that do not
+// fit it. body is the zero value where the place has no own text, and so is the result where nothing
+// is left. The references keep their names. The stored text does not change. An error is a text that
+// cannot be read as settings.
+func Edit(body ingest.Sanitized, changes []Change) (ingest.Sanitized, []Unfit, error) {
+	e, err := open(body)
+	if err != nil {
+		return ingest.Sanitized{}, nil, err
+	}
+	sorted := slices.Clone(changes)
+	slices.SortFunc(sorted, func(a, b Change) int {
+		return cmp.Or(a.Key.compare(b.Key), cmp.Compare(a.Act, b.Act), cmp.Compare(a.Value, b.Value))
+	})
+	var unfit []Unfit
+	for _, c := range sorted {
+		if reason := e.apply(c); reason != "" {
+			unfit = append(unfit, Unfit{Change: c, Reason: reason})
+		}
+	}
+	e.prune()
+	out, err := e.write()
+	return out, unfit, err
+}
+
+// editor holds the documents of an own text while the changes go in.
+type editor struct {
+	docs     []*yaml.Node // nil where a change took the document away
+	decl     ingest.Declarations
+	embedded map[*yaml.Node]string // the embedded documents of docs, with their formats
+	twice    []Refusal
+	removed  []removal
+}
+
+// removal is a setting taken out: its document and the blocks on the way to it.
+type removal struct {
+	doc int
+	way []step
+}
+
+// step is one block on the way, and the block that holds it.
+type step struct{ parent, block *yaml.Node }
+
+// open reads body as the rules read it, and copies its documents so that each stands for itself:
+// no alias, no comment, and no document that says nothing at all.
+func open(body ingest.Sanitized) (*editor, error) {
+	e := &editor{decl: body.Declarations(), embedded: map[*yaml.Node]string{}}
+	keys := map[string]string{} // no secret is compared here, so a name stands for itself
+	for name := range e.decl.References {
+		keys[name] = name
+	}
+	r, err := read(0, Text{Body: body, Keys: keys}, breaks{})
+	if err == nil {
+		err = oneName(r.heads)
+	}
+	if err != nil {
+		return nil, err
+	}
+	e.twice = r.twice
+	formats := map[string]string{}
+	for _, m := range e.decl.Embedded {
+		formats[m.Path] = m.Format
+	}
+	d := yaml.NewDecoder(bytes.NewReader(body.Documents()))
+	for n := 0; ; n++ {
+		var doc yaml.Node
+		if err := d.Decode(&doc); errors.Is(err, io.EOF) {
+			return e, nil
+		} else if err != nil {
+			return nil, errors.New("places: the own text does not parse")
+		}
+		if len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode || len(doc.Content[0].Content) == 0 {
+			continue
+		}
+		found := &reader{embedded: map[*yaml.Node]string{}}
+		if len(formats) > 0 {
+			found.embed(doc.Content[0], ingest.Path{Doc: n}, formats)
+		}
+		e.docs = append(e.docs, e.copy(doc.Content[0], found.embedded))
+	}
+}
+
+func (e *editor) copy(n *yaml.Node, embedded map[*yaml.Node]string) *yaml.Node {
+	n = deref(n)
+	out := plain(n)
+	for _, c := range n.Content {
+		out.Content = append(out.Content, e.copy(c, embedded))
+	}
+	if format, ok := embedded[n]; ok {
+		e.embedded[out] = format
+	}
+	return out
+}
+
+// find gives the place of a document in docs, -1 for none. Of two of one name the one with settings
+// counts.
+func (e *editor) find(document string) int {
+	found := -1
+	for i, d := range e.docs {
+		if d != nil && documentID(d) == document {
+			if says(d, document) {
+				return i
+			}
+			if found < 0 {
+				found = i
+			}
+		}
+	}
+	return found
+}
+
+// says reports whether a document holds more than what names it, nulls aside.
+func says(d *yaml.Node, document string) bool {
+	for i := 0; i+1 < len(d.Content); i += 2 {
+		if !names(document, d.Content[i].Value) && d.Content[i+1].ShortTag() != "!!null" {
+			return true
+		}
+	}
+	return false
+}
+
+// apply does one change, or says why the own text has no room for it.
+func (e *editor) apply(c Change) string {
+	var tokens []string
+	if c.Key.Pointer != "" {
+		for _, t := range strings.Split(c.Key.Pointer[1:], "/") {
+			tokens = append(tokens, strings.NewReplacer("~1", "/", "~0", "~").Replace(t))
+		}
+	}
+	// refuse names the setting, and the block or document that stands against it.
+	refuse := func(n int, why string) string {
+		setting := c.Key.Pointer
+		block := "the document"
+		if n > 0 {
+			block = "/" + strings.Join(strings.Split(c.Key.Pointer[1:], "/")[:n], "/")
+		}
+		if c.Key.Document != "" {
+			setting = c.Key.Document + " " + setting
+		}
+		return fmt.Sprintf("%s: %s %s", setting, block, why)
+	}
+	if slices.ContainsFunc(e.twice, func(r Refusal) bool { return r.Key.Document == c.Key.Document }) {
+		return refuse(0, "stands more than once in this place's own text")
+	}
+	var value *yaml.Node
+	if c.Act == ActSet {
+		if strings.Contains(c.Value, refTag) {
+			return refuse(0, "has a value that holds a reference")
+		}
+		var doc yaml.Node
+		if yaml.Unmarshal([]byte(c.Value), &doc) != nil || len(doc.Content) == 0 {
+			return refuse(0, "has no value that can be read")
+		}
+		value = e.copy(doc.Content[0], nil)
+	}
+	at := e.find(c.Key.Document)
+	if at < 0 {
+		if c.Act == ActUnset {
+			return ""
+		}
+		d := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+		for _, s := range ingest.DocumentHead(c.Key.Document) {
+			d.Content = append(d.Content, str(s))
+		}
+		at = len(e.docs)
+		e.docs = append(e.docs, d)
+	}
+	top := e.docs[at]
+	if len(tokens) == 0 { // the document itself
+		var named []*yaml.Node
+		for i := 0; i+1 < len(top.Content); i += 2 {
+			if names(c.Key.Document, top.Content[i].Value) {
+				named = append(named, top.Content[i], top.Content[i+1])
+			}
+		}
+		switch {
+		case c.Act == ActUnset:
+			e.docs[at] = nil
+		case c.Act == ActLeaveOut:
+			top.Content = append(named, deletion().Content...)
+		case value.Kind != yaml.MappingNode:
+			return refuse(0, "is a block, and the value is none")
+		default:
+			top.Content = append(named, value.Content...)
+		}
+		return ""
+	}
+	var way []step
+	cur := top
+	for i, token := range tokens {
+		if field(cur, "$patch") == "delete" {
+			if c.Act == ActLeaveOut {
+				return "" // left out already
+			}
+			return refuse(i, "is left out as a whole by this place's own text")
+		}
+		child := member(cur, token)
+		if i == len(tokens)-1 {
+			switch {
+			case c.Act == ActSet:
+				put(cur, token, value)
+			case c.Act == ActLeaveOut:
+				put(cur, token, deletion())
+			case child != nil && child.ShortTag() != "!!null": // a null says nothing
+				drop(cur, child)
+				e.removed = append(e.removed, removal{doc: at, way: way})
+			}
+			return ""
+		}
+		if child == nil || child.ShortTag() == "!!null" {
+			if c.Act == ActUnset {
+				return ""
+			}
+			child = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+			put(cur, token, child)
+		}
+		if child.Kind != yaml.MappingNode {
+			return refuse(i+1, "holds a value or a list, so nothing stands inside it")
+		}
+		way = append(way, step{parent: cur, block: child})
+		cur = child
+	}
+	return ""
+}
+
+// prune takes away the blocks and documents that the removals left with nothing.
+func (e *editor) prune() {
+	empty := &reader{}
+	for _, r := range e.removed {
+		for _, s := range slices.Backward(r.way) {
+			if empty.onlyNulls(s.block) {
+				drop(s.parent, s.block)
+			}
+		}
+		if d := e.docs[r.doc]; d != nil && !says(d, documentID(d)) {
+			e.docs[r.doc] = nil
+		}
+	}
+}
+
+// write gives the documents as one stored text, with the declarations that it still uses.
+func (e *editor) write() (ingest.Sanitized, error) {
+	var b bytes.Buffer
+	enc := yaml.NewEncoder(&b)
+	enc.SetIndent(2)
+	decl := ingest.Declarations{References: map[string]ingest.Reference{}}
+	use := func(name string) { decl.References[name] = e.decl.References[name] }
+	n := 0
+	for _, d := range e.docs {
+		if d == nil {
+			continue
+		}
+		var walk func(*yaml.Node, ingest.Path) error
+		walk = func(node *yaml.Node, at ingest.Path) error {
+			if node.Tag == refTag {
+				use(node.Value)
+			}
+			if format, ok := e.embedded[node]; ok {
+				decl.Embedded = append(decl.Embedded, ingest.Embedded{Path: at.String(), Format: format})
+				var inner yaml.Node
+				if err := yaml.Unmarshal([]byte(node.Value), &inner); err != nil {
+					return errors.New("places: an embedded document does not parse")
+				}
+				return walk(&inner, at)
+			}
+			for i, c := range node.Content {
+				token := strconv.Itoa(i)
+				if node.Kind == yaml.MappingNode && i%2 == 1 {
+					token = node.Content[i-1].Value
+				}
+				if err := walk(c, below(at, token)); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+		if err := walk(d, ingest.Path{Doc: n}); err != nil {
+			return ingest.Sanitized{}, err
+		}
+		if err := enc.Encode(d); err != nil {
+			return ingest.Sanitized{}, errors.New("places: the edited text does not encode")
+		}
+		n++
+	}
+	if n == 0 {
+		return ingest.Sanitized{}, nil
+	}
+	out, err := ingest.Stored(b.String(), decl)
+	if err != nil {
+		return ingest.Sanitized{}, fmt.Errorf("places: the edited text: %w", err)
+	}
+	return out, nil
+}
+
+func str(s string) *yaml.Node { return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: s} }
+
+// deletion is the block that says a setting is left out.
+func deletion() *yaml.Node {
+	return &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: []*yaml.Node{str("$patch"), str("delete")}}
+}
+
+// put sets the member of a block, and adds it where the block has none.
+func put(block *yaml.Node, key string, value *yaml.Node) {
+	for i := 0; i+1 < len(block.Content); i += 2 {
+		if block.Content[i].Value == key {
+			block.Content[i+1] = value
+			return
+		}
+	}
+	block.Content = append(block.Content, str(key), value)
+}
+
+// drop takes a member out of a block, by its value.
+func drop(block, value *yaml.Node) {
+	for i := 0; i+1 < len(block.Content); i += 2 {
+		if block.Content[i+1] == value {
+			block.Content = slices.Delete(block.Content, i, i+2)
+			return
+		}
+	}
+}
