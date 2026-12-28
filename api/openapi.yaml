@@ -696,7 +696,7 @@ paths:
       tags: [clusters]
       x-bronzeward-roles: [viewer, author, publisher, warden, admin]
       description: >-
-        What one machine of the cluster gets, setting by setting: the text that gives each, and what that text beats
+        What one machine of the cluster gets, or what stands at one place, setting by setting: the text that gives each, and what that text beats
         (API revision 54; persistence and API §3.1.2, compilation §6.4). It reads what is published, with no draft,
         stores nothing, records no act and opens no secret. A caller who may not read the machine's own text (§9.2,
         `GET /import-base-revisions/{id}/document`) is not refused: no value of that text is in the answer,
@@ -708,9 +708,16 @@ paths:
         schema: {type: string}
       - name: machine
         in: query
-        required: true
-        description: A machine of the cluster, once.
+        required: false
+        description: A machine of the cluster. Exactly one of `machine` and `place` is given, once.
         schema: {type: string}
+      - name: place
+        in: query
+        required: false
+        description: >-
+          All machines of the cluster, or those of one role (API revision 56): what the fragments that stand there give,
+          with no machine's own text and nothing composed.
+        schema: {type: string, enum: [all, controlplane, worker]}
       responses:
         '200':
           description: OK.
@@ -721,7 +728,10 @@ paths:
             Bronzeward-Recovery-Mode: {$ref: '#/components/headers/RecoveryMode'}
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/ConfigurationBody'}
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/ConfigurationBody'}
+                - {$ref: '#/components/schemas/ConfigurationPlaceBody'}
         default: {$ref: '#/components/responses/Problem'}
   /clusters/{id}/first-keys:
     post:
@@ -4997,14 +5007,7 @@ components:
       required: [machine, ownText, ownTextNotRead, readable, reason, at, compared, settings, twoForms, refused, release, hostname]
       description: What one machine gets (persistence and API §3.1.2). A null in readable, at or twoForms is something that the server did not look at for this caller.
       properties:
-        machine:
-          type: object
-          required: [id, name, role]
-          properties:
-            id: {type: string}
-            name: {type: [string, 'null']}
-            role: {type: [string, 'null'], description: The role recorded with the import base in use.}
-          additionalProperties: false
+        machine: {$ref: '#/components/schemas/ConfigurationMachine'}
         ownText:
           description: 'What the answer took from the machine''s own text: its settings, the keys that the release shows, or nothing. Null
             without an import base.'
@@ -5037,6 +5040,110 @@ components:
           - {$ref: '#/components/schemas/ConfigurationRelease'}
           - {type: 'null'}
         hostname: {type: [string, 'null'], description: The name that a release made now would fill in.}
+      additionalProperties: false
+    ConfigurationMachine:
+      type: object
+      required: [id, name, role]
+      properties:
+        id: {type: string}
+        name: {type: [string, 'null']}
+        role: {type: [string, 'null'], description: The role recorded with the import base in use.}
+      additionalProperties: false
+    ConfigurationPlaceBody:
+      type: object
+      required: [place, machines, withoutRole, ownTextNotRead, readable, reason, compared, settings, refused]
+      description: What the fragments give at one place of a cluster (persistence and API §3.1.2). Nothing is composed.
+      properties:
+        place: {type: string, enum: [all, controlplane, worker]}
+        machines:
+          description: Every machine that stands at the place.
+          type: array
+          items: {$ref: '#/components/schemas/ConfigurationMachine'}
+        withoutRole:
+          description: The machines that a role's place leaves out, since no role is recorded for them.
+          type: array
+          items: {$ref: '#/components/schemas/ConfigurationMachine'}
+        ownTextNotRead: {type: boolean, enum: [true], description: A machine's own text can give more than this answer says.}
+        readable: {type: boolean, description: Whether the fragments can be read as settings.}
+        reason:
+          type: [string, 'null']
+          enum: [not-settings, null]
+        compared: {type: boolean, enum: [false]}
+        settings:
+          description: Each setting that a fragment gives at the place, once for the machines that get the same.
+          type: array
+          items: {$ref: '#/components/schemas/ConfigurationPlaceSetting'}
+        refused:
+          description: What a publication would refuse in the selections of these machines. An empty list does not say that it would pass.
+          type: array
+          items: {$ref: '#/components/schemas/ConfigurationPlaceFault'}
+      additionalProperties: false
+    ConfigurationPlaceSetting:
+      type: object
+      required: [document, pointer, decidedBy, machines, overriddenBy]
+      description: A ConfigurationSetting, with its machines and what narrower places say of it.
+      properties:
+        document: {type: string}
+        pointer: {type: string}
+        value: {type: string, description: The value as its text spells it.}
+        deleted: {type: boolean}
+        secret: {type: boolean}
+        decidedBy: {type: string, enum: [place, undecided]}
+        from: {$ref: '#/components/schemas/ConfigurationSide'}
+        beats:
+          type: array
+          items: {$ref: '#/components/schemas/ConfigurationSide'}
+        same:
+          type: array
+          items: {$ref: '#/components/schemas/ConfigurationSide'}
+        sides:
+          description: Every text that speaks of the setting, where the answer names no winner.
+          type: array
+          items: {$ref: '#/components/schemas/ConfigurationSide'}
+        machines:
+          description: The identifiers of the machines that this line is about.
+          type: array
+          items: {type: string}
+        overriddenBy:
+          description: What the fragments of narrower places say otherwise, each with its machines.
+          type: array
+          items: {$ref: '#/components/schemas/ConfigurationOverride'}
+      additionalProperties: false
+    ConfigurationOverride:
+      type: object
+      required: [place, own, revision, document, pointer, machines]
+      description: A ConfigurationSide, with the machines at which it stands.
+      properties:
+        place: {type: string, enum: [role, machine]}
+        own: {type: boolean, enum: [false]}
+        fragment: {type: string}
+        revision: {type: string}
+        layer: {type: string}
+        profile: {type: string}
+        document: {type: string}
+        pointer: {type: string}
+        value: {type: string}
+        deleted: {type: boolean}
+        secret: {type: boolean}
+        machines:
+          type: array
+          items: {type: string}
+      additionalProperties: false
+    ConfigurationPlaceFault:
+      type: object
+      required: [cause, machines]
+      properties:
+        cause: {type: string, enum: [no-revision, other-layer, pin-moved, two-revisions]}
+        profile: {type: string}
+        fragment: {type: string}
+        layer: {type: string}
+        revision: {type: string}
+        sources:
+          type: array
+          items: {type: object, additionalProperties: {type: string}}
+        machines:
+          type: array
+          items: {type: string}
       additionalProperties: false
     ConfigurationKey:
       type: object

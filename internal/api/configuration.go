@@ -112,14 +112,19 @@ const (
 	noBase = "no-import-base"
 )
 
-// getConfiguration is GET /clusters/{id}/configuration?machine= (§3.1.2). It opens no secret and writes
+// getConfiguration is GET /clusters/{id}/configuration with machine= or place= (§3.1.2). It opens no secret and writes
 // nothing. A caller who may not read the machine's own text gets an answer in which no value of it
 // changes anything beyond what the release shows.
 func getConfiguration(a *API, w http.ResponseWriter, q *request) {
 	readInOn(readSnapshot, a, w, q, func(ctx context.Context, tx *sql.Tx) (string, any, error) {
 		query, err := url.ParseQuery(q.r.URL.RawQuery)
+		if place := query["place"]; err == nil && len(query) == 1 && len(place) == 1 && slices.Contains(configurationPlaces, place[0]) {
+			body, err := configurationAt(ctx, tx, q.cluster, place[0])
+			return "", body, err
+		}
 		if err != nil || len(query) != 1 || len(query["machine"]) != 1 || query["machine"][0] == "" {
-			return "", nil, refuse(http.StatusBadRequest, "invalid-request", "the query is machine, once: a machine of the cluster")
+			return "", nil, refuse(http.StatusBadRequest, "invalid-request",
+				"the query is either machine, a machine of the cluster, or place: all, controlplane or worker; once")
 		}
 		machine := query["machine"][0]
 		if id.MustHave(machine, id.Machine) != nil {

@@ -365,6 +365,147 @@ func (e ConfigurationFaultCause) Valid() bool {
 	}
 }
 
+// Defines values for ConfigurationOverrideOwn.
+const (
+	ConfigurationOverrideOwnFalse ConfigurationOverrideOwn = false
+)
+
+// Valid indicates whether the value is a known member of the ConfigurationOverrideOwn enum.
+func (e ConfigurationOverrideOwn) Valid() bool {
+	switch e {
+	case ConfigurationOverrideOwnFalse:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ConfigurationOverridePlace.
+const (
+	ConfigurationOverridePlaceMachine ConfigurationOverridePlace = "machine"
+	ConfigurationOverridePlaceRole    ConfigurationOverridePlace = "role"
+)
+
+// Valid indicates whether the value is a known member of the ConfigurationOverridePlace enum.
+func (e ConfigurationOverridePlace) Valid() bool {
+	switch e {
+	case ConfigurationOverridePlaceMachine:
+		return true
+	case ConfigurationOverridePlaceRole:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ConfigurationPlaceBodyCompared.
+const (
+	ConfigurationPlaceBodyComparedFalse ConfigurationPlaceBodyCompared = false
+)
+
+// Valid indicates whether the value is a known member of the ConfigurationPlaceBodyCompared enum.
+func (e ConfigurationPlaceBodyCompared) Valid() bool {
+	switch e {
+	case ConfigurationPlaceBodyComparedFalse:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ConfigurationPlaceBodyOwnTextNotRead.
+const (
+	ConfigurationPlaceBodyOwnTextNotReadTrue ConfigurationPlaceBodyOwnTextNotRead = true
+)
+
+// Valid indicates whether the value is a known member of the ConfigurationPlaceBodyOwnTextNotRead enum.
+func (e ConfigurationPlaceBodyOwnTextNotRead) Valid() bool {
+	switch e {
+	case ConfigurationPlaceBodyOwnTextNotReadTrue:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ConfigurationPlaceBodyPlace.
+const (
+	ConfigurationPlaceBodyPlaceAll          ConfigurationPlaceBodyPlace = "all"
+	ConfigurationPlaceBodyPlaceControlplane ConfigurationPlaceBodyPlace = "controlplane"
+	ConfigurationPlaceBodyPlaceWorker       ConfigurationPlaceBodyPlace = "worker"
+)
+
+// Valid indicates whether the value is a known member of the ConfigurationPlaceBodyPlace enum.
+func (e ConfigurationPlaceBodyPlace) Valid() bool {
+	switch e {
+	case ConfigurationPlaceBodyPlaceAll:
+		return true
+	case ConfigurationPlaceBodyPlaceControlplane:
+		return true
+	case ConfigurationPlaceBodyPlaceWorker:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ConfigurationPlaceBodyReason.
+const (
+	ConfigurationPlaceBodyReasonNotSettings ConfigurationPlaceBodyReason = "not-settings"
+)
+
+// Valid indicates whether the value is a known member of the ConfigurationPlaceBodyReason enum.
+func (e ConfigurationPlaceBodyReason) Valid() bool {
+	switch e {
+	case ConfigurationPlaceBodyReasonNotSettings:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ConfigurationPlaceFaultCause.
+const (
+	ConfigurationPlaceFaultCauseNoRevision   ConfigurationPlaceFaultCause = "no-revision"
+	ConfigurationPlaceFaultCauseOtherLayer   ConfigurationPlaceFaultCause = "other-layer"
+	ConfigurationPlaceFaultCausePinMoved     ConfigurationPlaceFaultCause = "pin-moved"
+	ConfigurationPlaceFaultCauseTwoRevisions ConfigurationPlaceFaultCause = "two-revisions"
+)
+
+// Valid indicates whether the value is a known member of the ConfigurationPlaceFaultCause enum.
+func (e ConfigurationPlaceFaultCause) Valid() bool {
+	switch e {
+	case ConfigurationPlaceFaultCauseNoRevision:
+		return true
+	case ConfigurationPlaceFaultCauseOtherLayer:
+		return true
+	case ConfigurationPlaceFaultCausePinMoved:
+		return true
+	case ConfigurationPlaceFaultCauseTwoRevisions:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ConfigurationPlaceSettingDecidedBy.
+const (
+	ConfigurationPlaceSettingDecidedByPlace     ConfigurationPlaceSettingDecidedBy = "place"
+	ConfigurationPlaceSettingDecidedByUndecided ConfigurationPlaceSettingDecidedBy = "undecided"
+)
+
+// Valid indicates whether the value is a known member of the ConfigurationPlaceSettingDecidedBy enum.
+func (e ConfigurationPlaceSettingDecidedBy) Valid() bool {
+	switch e {
+	case ConfigurationPlaceSettingDecidedByPlace:
+		return true
+	case ConfigurationPlaceSettingDecidedByUndecided:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ConfigurationSettingDecidedBy.
 const (
 	ConfigurationSettingDecidedByOrder     ConfigurationSettingDecidedBy = "order"
@@ -1916,6 +2057,27 @@ func (e GetApprovalRulesParamsState) Valid() bool {
 	}
 }
 
+// Defines values for GetClustersIdConfigurationParamsPlace.
+const (
+	GetClustersIdConfigurationParamsPlaceAll          GetClustersIdConfigurationParamsPlace = "all"
+	GetClustersIdConfigurationParamsPlaceControlplane GetClustersIdConfigurationParamsPlace = "controlplane"
+	GetClustersIdConfigurationParamsPlaceWorker       GetClustersIdConfigurationParamsPlace = "worker"
+)
+
+// Valid indicates whether the value is a known member of the GetClustersIdConfigurationParamsPlace enum.
+func (e GetClustersIdConfigurationParamsPlace) Valid() bool {
+	switch e {
+	case GetClustersIdConfigurationParamsPlaceAll:
+		return true
+	case GetClustersIdConfigurationParamsPlaceControlplane:
+		return true
+	case GetClustersIdConfigurationParamsPlaceWorker:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetDependenciesParamsClass.
 const (
 	GetDependenciesParamsClassBlocked  GetDependenciesParamsClass = "blocked"
@@ -2812,14 +2974,8 @@ type ConfigurationBody struct {
 	Compared bool `json:"compared"`
 
 	// Hostname The name that a release made now would fill in.
-	Hostname *string `json:"hostname"`
-	Machine  struct {
-		Id   string  `json:"id"`
-		Name *string `json:"name"`
-
-		// Role The role recorded with the import base in use.
-		Role *string `json:"role"`
-	} `json:"machine"`
+	Hostname *string              `json:"hostname"`
+	Machine  ConfigurationMachine `json:"machine"`
 
 	// OwnText What the answer took from the machine's own text: its settings, the keys that the release shows, or nothing. Null without an import base.
 	OwnText *ConfigurationBodyOwnText `json:"ownText"`
@@ -2878,6 +3034,117 @@ type ConfigurationKey struct {
 	Document string `json:"document"`
 	Pointer  string `json:"pointer"`
 }
+
+// ConfigurationMachine defines model for ConfigurationMachine.
+type ConfigurationMachine struct {
+	Id   string  `json:"id"`
+	Name *string `json:"name"`
+
+	// Role The role recorded with the import base in use.
+	Role *string `json:"role"`
+}
+
+// ConfigurationOverride A ConfigurationSide, with the machines at which it stands.
+type ConfigurationOverride struct {
+	Deleted  *bool                      `json:"deleted,omitempty"`
+	Document string                     `json:"document"`
+	Fragment *string                    `json:"fragment,omitempty"`
+	Layer    *string                    `json:"layer,omitempty"`
+	Machines []string                   `json:"machines"`
+	Own      ConfigurationOverrideOwn   `json:"own"`
+	Place    ConfigurationOverridePlace `json:"place"`
+	Pointer  string                     `json:"pointer"`
+	Profile  *string                    `json:"profile,omitempty"`
+	Revision string                     `json:"revision"`
+	Secret   *bool                      `json:"secret,omitempty"`
+	Value    *string                    `json:"value,omitempty"`
+}
+
+// ConfigurationOverrideOwn defines model for ConfigurationOverride.Own.
+type ConfigurationOverrideOwn bool
+
+// ConfigurationOverridePlace defines model for ConfigurationOverride.Place.
+type ConfigurationOverridePlace string
+
+// ConfigurationPlaceBody What the fragments give at one place of a cluster (persistence and API §3.1.2). Nothing is composed.
+type ConfigurationPlaceBody struct {
+	Compared ConfigurationPlaceBodyCompared `json:"compared"`
+
+	// Machines Every machine that stands at the place.
+	Machines []ConfigurationMachine `json:"machines"`
+
+	// OwnTextNotRead A machine's own text can give more than this answer says.
+	OwnTextNotRead ConfigurationPlaceBodyOwnTextNotRead `json:"ownTextNotRead"`
+	Place          ConfigurationPlaceBodyPlace          `json:"place"`
+
+	// Readable Whether the fragments can be read as settings.
+	Readable bool                          `json:"readable"`
+	Reason   *ConfigurationPlaceBodyReason `json:"reason"`
+
+	// Refused What a publication would refuse in the selections of these machines. An empty list does not say that it would pass.
+	Refused []ConfigurationPlaceFault `json:"refused"`
+
+	// Settings Each setting that a fragment gives at the place, once for the machines that get the same.
+	Settings []ConfigurationPlaceSetting `json:"settings"`
+
+	// WithoutRole The machines that a role's place leaves out, since no role is recorded for them.
+	WithoutRole []ConfigurationMachine `json:"withoutRole"`
+}
+
+// ConfigurationPlaceBodyCompared defines model for ConfigurationPlaceBody.Compared.
+type ConfigurationPlaceBodyCompared bool
+
+// ConfigurationPlaceBodyOwnTextNotRead A machine's own text can give more than this answer says.
+type ConfigurationPlaceBodyOwnTextNotRead bool
+
+// ConfigurationPlaceBodyPlace defines model for ConfigurationPlaceBody.Place.
+type ConfigurationPlaceBodyPlace string
+
+// ConfigurationPlaceBodyReason defines model for ConfigurationPlaceBody.Reason.
+type ConfigurationPlaceBodyReason string
+
+// ConfigurationPlaceFault defines model for ConfigurationPlaceFault.
+type ConfigurationPlaceFault struct {
+	Cause    ConfigurationPlaceFaultCause `json:"cause"`
+	Fragment *string                      `json:"fragment,omitempty"`
+	Layer    *string                      `json:"layer,omitempty"`
+	Machines []string                     `json:"machines"`
+	Profile  *string                      `json:"profile,omitempty"`
+	Revision *string                      `json:"revision,omitempty"`
+	Sources  *[]map[string]string         `json:"sources,omitempty"`
+}
+
+// ConfigurationPlaceFaultCause defines model for ConfigurationPlaceFault.Cause.
+type ConfigurationPlaceFaultCause string
+
+// ConfigurationPlaceSetting A ConfigurationSetting, with its machines and what narrower places say of it.
+type ConfigurationPlaceSetting struct {
+	Beats     *[]ConfigurationSide               `json:"beats,omitempty"`
+	DecidedBy ConfigurationPlaceSettingDecidedBy `json:"decidedBy"`
+	Deleted   *bool                              `json:"deleted,omitempty"`
+	Document  string                             `json:"document"`
+
+	// From What one text says of a setting, and where in it: one of `value`, `deleted`, `secret` and `withheld`.
+	From *ConfigurationSide `json:"from,omitempty"`
+
+	// Machines The identifiers of the machines that this line is about.
+	Machines []string `json:"machines"`
+
+	// OverriddenBy What the fragments of narrower places say otherwise, each with its machines.
+	OverriddenBy []ConfigurationOverride `json:"overriddenBy"`
+	Pointer      string                  `json:"pointer"`
+	Same         *[]ConfigurationSide    `json:"same,omitempty"`
+	Secret       *bool                   `json:"secret,omitempty"`
+
+	// Sides Every text that speaks of the setting, where the answer names no winner.
+	Sides *[]ConfigurationSide `json:"sides,omitempty"`
+
+	// Value The value as its text spells it.
+	Value *string `json:"value,omitempty"`
+}
+
+// ConfigurationPlaceSettingDecidedBy defines model for ConfigurationPlaceSetting.DecidedBy.
+type ConfigurationPlaceSettingDecidedBy string
 
 // ConfigurationRelease defines model for ConfigurationRelease.
 type ConfigurationRelease struct {
@@ -5049,8 +5316,19 @@ type DeleteClustersIdChangesChangeParams struct {
 
 // GetClustersIdConfigurationParams defines parameters for GetClustersIdConfiguration.
 type GetClustersIdConfigurationParams struct {
-	// Machine A machine of the cluster, once.
-	Machine string `form:"machine" json:"machine"`
+	// Machine A machine of the cluster. Exactly one of `machine` and `place` is given, once.
+	Machine *string `form:"machine,omitempty" json:"machine,omitempty"`
+
+	// Place All machines of the cluster, or those of one role (API revision 56): what the fragments that stand there give, with no machine's own text and nothing composed.
+	Place *GetClustersIdConfigurationParamsPlace `form:"place,omitempty" json:"place,omitempty"`
+}
+
+// GetClustersIdConfigurationParamsPlace defines parameters for GetClustersIdConfiguration.
+type GetClustersIdConfigurationParamsPlace string
+
+// GetClustersIdConfiguration200JSONResponseBody defines parameters for GetClustersIdConfiguration.
+type GetClustersIdConfiguration200JSONResponseBody struct {
+	union json.RawMessage
 }
 
 // PostClustersIdDeletionsParams defines parameters for PostClustersIdDeletions.
@@ -6502,6 +6780,68 @@ func (t ReferenceInput) MarshalJSON() ([]byte, error) {
 }
 
 func (t *ReferenceInput) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsConfigurationBody returns the union data inside the GetClustersIdConfiguration200JSONResponseBody as a ConfigurationBody
+func (t GetClustersIdConfiguration200JSONResponseBody) AsConfigurationBody() (ConfigurationBody, error) {
+	var body ConfigurationBody
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromConfigurationBody overwrites any union data inside the GetClustersIdConfiguration200JSONResponseBody as the provided ConfigurationBody
+func (t *GetClustersIdConfiguration200JSONResponseBody) FromConfigurationBody(v ConfigurationBody) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeConfigurationBody performs a merge with any union data inside the GetClustersIdConfiguration200JSONResponseBody, using the provided ConfigurationBody
+func (t *GetClustersIdConfiguration200JSONResponseBody) MergeConfigurationBody(v ConfigurationBody) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsConfigurationPlaceBody returns the union data inside the GetClustersIdConfiguration200JSONResponseBody as a ConfigurationPlaceBody
+func (t GetClustersIdConfiguration200JSONResponseBody) AsConfigurationPlaceBody() (ConfigurationPlaceBody, error) {
+	var body ConfigurationPlaceBody
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromConfigurationPlaceBody overwrites any union data inside the GetClustersIdConfiguration200JSONResponseBody as the provided ConfigurationPlaceBody
+func (t *GetClustersIdConfiguration200JSONResponseBody) FromConfigurationPlaceBody(v ConfigurationPlaceBody) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeConfigurationPlaceBody performs a merge with any union data inside the GetClustersIdConfiguration200JSONResponseBody, using the provided ConfigurationPlaceBody
+func (t *GetClustersIdConfiguration200JSONResponseBody) MergeConfigurationPlaceBody(v ConfigurationPlaceBody) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t GetClustersIdConfiguration200JSONResponseBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *GetClustersIdConfiguration200JSONResponseBody) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }

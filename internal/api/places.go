@@ -184,39 +184,67 @@ type standingMachine struct {
 // it answers a state that a publication refuses too. A machine without an import base has no texts
 // and no faults: with no draft, a publication leaves it out.
 func standing(ctx context.Context, tx *sql.Tx, cluster, machine string) (standingMachine, error) {
+	all, err := standings(ctx, tx, cluster, func(m snapshotMachine) bool { return m.machine == machine })
+	if err == nil && len(all) == 0 {
+		err = sql.ErrNoRows
+	}
+	if err != nil {
+		return standingMachine{}, err
+	}
+	return all[0], nil
+}
+
+// standings is standing for each machine of the cluster that wanted accepts, in the order of their identifiers.
+func standings(ctx context.Context, tx *sql.Tx, cluster string, wanted func(snapshotMachine) bool) ([]standingMachine, error) {
 	r := &snapshotReader{ctx: ctx, tx: tx, j: publishJob{cluster: cluster}}
 	if err := r.readStates(); err != nil {
-		return standingMachine{}, err
+		return nil, err
 	}
 	machines, err := r.clusterMachines()
 	if err != nil {
-		return standingMachine{}, err
+		return nil, err
 	}
-	i := slices.IndexFunc(machines, func(m snapshotMachine) bool { return m.machine == machine })
-	if i < 0 {
-		return standingMachine{}, sql.ErrNoRows
-	}
-	s := standingMachine{snapshotMachine: machines[i], profiles: map[string]string{}}
-	s.assignment = r.states["assignment"][machine].revision
-	if s.importBase == "" {
-		return s, nil
-	}
-	sel, _, err := r.loadSelections([]snapshotMachine{s.snapshotMachine})
-	if err != nil {
-		return s, err
-	}
-	s.faults = r.faults(sel, s.snapshotMachine)
-	sel.walk(r, s.assignment, func(frv, profile, _ string) {
-		if _, ok := s.profiles[frv]; !ok && profile != "" {
-			s.profiles[frv] = profile
+	var out []standingMachine
+	var based []snapshotMachine
+	for _, m := range machines {
+		if wanted(m) {
+			m.assignment = r.states["assignment"][m.machine].revision
+			out = append(out, standingMachine{snapshotMachine: m, profiles: map[string]string{}})
+			if m.importBase != "" {
+				based = append(based, m)
+			}
 		}
-	})
-	s.fragments = slices.DeleteFunc(sel.compose(r, s.assignment), func(frv string) bool { return frv == "" })
-	if s.sources, err = r.readSources([]snapshotMachine{s.snapshotMachine}); err != nil {
-		return s, err
 	}
-	_, _, err = r.pinCAKey(s.sources) // a cluster with no first key keeps the key without a version
-	return s, err
+	sel, _, err := r.loadSelections(based)
+	if err != nil {
+		return nil, err
+	}
+	based = nil
+	for i := range out {
+		s := &out[i]
+		if s.importBase == "" {
+			continue
+		}
+		s.faults = r.faults(sel, s.snapshotMachine)
+		sel.walk(r, s.assignment, func(frv, profile, _ string) {
+			if _, ok := s.profiles[frv]; !ok && profile != "" {
+				s.profiles[frv] = profile
+			}
+		})
+		s.fragments = slices.DeleteFunc(sel.compose(r, s.assignment), func(frv string) bool { return frv == "" })
+		based = append(based, s.snapshotMachine)
+	}
+	sources, err := r.readSources(based)
+	if err != nil {
+		return nil, err
+	}
+	if _, _, err = r.pinCAKey(sources); err != nil { // a cluster with no first key keeps the key without a version
+		return nil, err
+	}
+	for i := range out {
+		out[i].sources = sources
+	}
+	return out, nil
 }
 
 // storedTexts is the texts that a machine composes, each at its place.
@@ -227,17 +255,25 @@ func storedTexts(m standingMachine) (places.Machine, []placedText, error) {
 	}
 	var out []placedText
 	for i, revision := range slices.Concat([]string{m.importBase}, m.fragments) {
-		s := m.sources[revision]
-		body, err := ingest.Stored(s.document, s.declarations)
+		t, err := revisionText(revision, m.sources[revision])
 		if err != nil {
-			return machine, nil, fmt.Errorf("source %s: %w", revision, err)
+			return machine, nil, err
 		}
-		t := placedText{revision: revision, name: s.name, layer: s.layer, profile: m.profiles[revision],
-			Text: places.Text{At: placeOf(s.layer, machine), Own: i == 0, Body: body, Keys: map[string]string{}}}
-		for name, r := range s.declarations.References {
-			t.Keys[name] = fmt.Sprintf("%s@%d", s.generations[name], r.PinnedVersion())
-		}
+		t.Own, t.At, t.profile = i == 0, placeOf(t.layer, machine), m.profiles[revision]
 		out = append(out, t)
 	}
 	return machine, out, nil
+}
+
+// revisionText is the text of a stored revision, at no place yet.
+func revisionText(revision string, s storedSource) (placedText, error) {
+	body, err := ingest.Stored(s.document, s.declarations)
+	if err != nil {
+		return placedText{}, fmt.Errorf("source %s: %w", revision, err)
+	}
+	t := placedText{revision: revision, name: s.name, layer: s.layer, Text: places.Text{Body: body, Keys: map[string]string{}}}
+	for name, r := range s.declarations.References {
+		t.Keys[name] = fmt.Sprintf("%s@%d", s.generations[name], r.PinnedVersion())
+	}
+	return t, nil
 }
