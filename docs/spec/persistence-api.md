@@ -722,7 +722,7 @@ another write is `503 transient-conflict`.
 | `document`, `pointer` | the document's kind and name, and the path in it |
 | `from`, `beats`, `same` | the side that gives it, the sides that it beats, and those that say the same |
 | `sides` | instead of these three, where the answer names no winner: every text that speaks of it |
-| `decidedBy` | `place`: the rules of compilation §6.4. `order`: today's composition order, where the rules refuse or say otherwise. `together`: Talos put the value together, and it stands in no text as it is. `undecided` and `withheld`: see below |
+| `decidedBy` | `place`: the rules of compilation §6.4. `order`: today's composition order, where the rules refuse or say otherwise. `together`: the value comes from Talos putting texts together, and no one text is named as its giver. `undecided` and `withheld`: see below |
 | `value`, `deleted`, `secret` | one of them for the outcome: the value as the text spells it, that the setting is absent, or that it is a secret, kept in OpenBao. None where `decidedBy` is `undecided` or `withheld`. It is what the machine gets, except where the answer says `ownTextNotRead: true`: then it is only what the fragments give, and the machine's own text can give something else |
 
 **A side** has its `place` (`all`, `role` or `machine`), whether it is the
@@ -760,8 +760,8 @@ revision it was split from, also where the split moved `machine.type` into a
 fragment, so the record counts where the text no longer says it. It can differ
 from the `role` of `GET /machines`, which is that of the newest import base
 revision, published or not. It decides no fragment: today an assignment gives
-fragments to a machine by name. It is `null` for a base imported before the role
-was recorded, or whose document names none; a role fragment then stands at the
+fragments to a machine by name. It is `null` only where none is recorded: for a base
+imported before the role was recorded, or whose document named none at the import; a role fragment then stands at the
 machine's role without its name, and `place=controlplane` and `place=worker`
 leave the machine out and name it in `withoutRole`. Every role reads it, as in
 `GET /machines`, also for a hidden base: a hide covers the text of the copy and
@@ -804,8 +804,9 @@ release already shows to any role**:
   `twoForms` and `hostname` are always `null`, which means that nobody looked and
   not that all is well. Two cases are the exception, since neither comes from that
   text: a machine without an import base (`no-import-base`), and else fragments
-  that alone cannot be read as settings (`not-settings`). There every caller reads
-  `readable` as `false` with that `reason`, and `at` and `settings` are empty.
+  that alone cannot be read as settings (`not-settings`). Both are looked at before
+  anything is composed, so every caller, one who may read the text included, reads
+  `readable` as `false` with that `reason`, and `at` and `settings` as empty lists.
 - The machine's own text is read for its keys only. Each setting that it gives
   has a side that is `own` and `withheld`, with no value, no `secret` and no
   `deleted`. Where that text cannot be read as settings (compilation §6.4), no key
@@ -844,8 +845,10 @@ machines that stand there, each with the names it concerns: a fragment or
 profile that an assignment selects and that has no revision; a fragment that no
 longer stands in the layer it is selected in; a pin of the cluster's own profile
 that is not its fragment's revision (a shared profile's pins are taken as written);
-two revisions of one fragment in one machine. A machine that `refused`
-concerns is never shown as complete. **An empty `refused` does not say that a
+two revisions of one fragment in one machine. The settings are answered beside it,
+as the texts that are there give them: a name without a revision gives nothing, and
+a moved fragment, an old pin and a second revision count as they stand. A machine that
+`refused` concerns is never shown as complete. **An empty `refused` does not say that a
 publication would pass.** A fault at another machine of the cluster also stops the
 publication, and is not listed here, and neither is one fragment that two machines
 use in two revisions: each machine by itself is complete. The list does not look at secrets and their versions, native
