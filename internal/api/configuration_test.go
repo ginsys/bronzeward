@@ -124,6 +124,7 @@ var identifier = regexp.MustCompile(`\b([a-z]{2,4})_[a-z2-7]{26}\b`)
 func TestConfigurationKeepsValues(t *testing.T) {
 	generated := generatedConfig(t, "1.37.1")
 	mtu := func(n string) string { return yamlDoc("LinkConfig", "name: zz0\nmtu: "+n+"\n") }
+	racked := func(v string) string { return yamlDoc("KubeNodeConfig", "labels:\n  keep: k\n  rack: "+v+"\n") }
 	for _, c := range []struct {
 		name, one, other, fragment string
 		mark                       string // of other
@@ -134,12 +135,15 @@ func TestConfigurationKeepsValues(t *testing.T) {
 			external("https://example.test/b.yaml?v=2"), "", "read false true null"},
 		{"a secret that is no text makes the machine unreadable", mtu("1500"), mtu("1400"), label("tier", "a"), "mtu",
 			"read false false " + unreadSecret},
+		{"a null, which says nothing", racked("r1"), racked("nothing"), label("rack", "r1"), "", "read false true null"},
+		{"a block that holds only a null", label("rack", "r1"), label("rack", "nothing"), label("rack", "r1"), "", "read false true null"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			var viewer, author [2]string
 			for i, extra := range []string{c.one, c.other} {
-				e := newConfigurationEnv(t, importedText(t, generated, extra), c.fragment, []string{"", c.mark}[i])
+				imported := strings.Replace(importedText(t, generated, extra), "rack: nothing", "rack: null", 1) // Talos writes no null
+				e := newConfigurationEnv(t, imported, c.fragment, []string{"", c.mark}[i])
 				e.readableBase(e.ibr)
 				viewer[i] = identifier.ReplaceAllString(e.ask(e.human("h-viewer")), "$1")
 				author[i] = identifier.ReplaceAllString(e.ask(e.human("h-author")), "$1")
@@ -426,6 +430,75 @@ func TestConfigurationMarksSecrets(t *testing.T) {
 	}
 	if got := b.line("", password); got != "withheld -; sides machine  -withheld; sides all frv0 (secret)" {
 		t.Errorf("another caller reads %s", got)
+	}
+}
+
+// TestConfigurationMarksAliases: a value that is the same node as such a secret is none either, wherever its
+// text names it, and in what Talos put together from it.
+func TestConfigurationMarksAliases(t *testing.T) {
+	const plain = "plain-in-the-fragment"
+	first := "machine:\n  registries:\n    config:\n      reg.example.test:\n        auth: &all {password: &p " + plain + "}\n" +
+		"  sysctls: {vm.x: *p, vm.y: \"1\"}\n  certSANs: [*p]\n" +
+		"---\napiVersion: v1alpha1\nkind: KubeNodeConfig\nlabels: {tier: a}\n"
+	m := storedShape{fragments: []shapeText{{"cluster", first}, {"role", "machine:\n  certSANs: [b.example.test]\n"}}}.build(t, shapeBase(t, "v1.14", machine.TypeWorker))
+	at, texts, err := storedTexts(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := placedAnswer{texts: texts}
+	fragments, ok := a.fragments(at)
+	if !ok || !a.mark(0) {
+		t.Fatal("the texts cannot be read")
+	}
+	read, err := readAsPlaces(at, texts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mine, err := a.settings(read)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := a.withheld(fragments, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, all := range map[string][]configurationSetting{"an author": mine, "another caller": other} {
+		b := configurationBody{Settings: all}
+		out, err := json.Marshal(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(out), plain) {
+			t.Errorf("%s reads the secret: vm.x %s; certSANs %s", name, b.line("", "/machine/sysctls/vm.x"), b.line("", "/machine/certSANs"))
+		}
+		if got := b.line("", "/machine/sysctls/vm.y"); got != "place \"1\"" {
+			t.Errorf("%s reads %s beside it", name, got)
+		}
+	}
+	for _, c := range []struct{ auth, extra, want string }{
+		{"{password: &p x}", "{a: *p, b: y}", " a"},
+		{"{password: *p}", "{a: &p x, b: y}", " a"},
+		{"&p {password: x}", "{a: *p, b: y}", " a"},
+		{"{password: x}", "{a: &p y, b: *p}", ""},
+		{"{password: *p}", "{&p x: y}", "refused"}, // the name of a setting
+	} {
+		first, second := "  registries: {config: {reg.example.test: {auth: "+c.auth+"}}}\n", "  kubelet: {extraConfig: "+c.extra+"}\n"
+		if strings.Contains(c.extra, "&") {
+			first, second = second, first
+		}
+		got := ""
+		paths, err := ingest.SecretPaths(storedAs(t, "machine:\n"+first+second))
+		for _, p := range paths {
+			if p.Pointer[1] == "kubelet" {
+				got += " " + strings.Join(p.Pointer[3:], "/")
+			}
+		}
+		if err != nil {
+			got = "refused"
+		}
+		if got != c.want {
+			t.Errorf("%+v: got %q (%v)", c, got, err)
+		}
 	}
 }
 

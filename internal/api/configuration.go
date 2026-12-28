@@ -171,7 +171,7 @@ func configurationOf(ctx context.Context, tx *sql.Tx, q *request, m standingMach
 			body.unread(unreadText, nil)
 			return body, nil
 		}
-		body.Settings, err = a.withheld(fragments, ownKeysOf(at, texts[0], shown))
+		body.Settings, err = a.withheld(fragments, ownKeysOf(texts[0], shown))
 		return body, err
 	}
 	own := ownRead
@@ -280,22 +280,15 @@ func shownKeys(ctx context.Context, tx *sql.Tx, q *request, m standingMachine) (
 }
 
 // ownKeysOf is the keys of the settings of own that shown holds, none where own cannot be read as settings.
-func ownKeysOf(at places.Machine, own placedText, shown map[places.Key]bool) []places.Key {
-	r, err := places.Decide(at, nil, []places.Text{own.Text})
+func ownKeysOf(own placedText, shown map[places.Key]bool) []places.Key {
+	if len(shown) == 0 {
+		return nil
+	}
+	out, err := places.Keys(own.Text)
 	if err != nil {
 		return nil
 	}
-	var out []places.Key
-	r = r.Lift()
-	for _, s := range r.Settings {
-		out = append(out, s.Key)
-	}
-	for _, f := range r.Refusals {
-		out = append(out, f.Key)
-	}
-	out = slices.DeleteFunc(out, func(k places.Key) bool { return !shown[k] })
-	slices.SortFunc(out, places.Key.Compare)
-	return slices.Compact(out)
+	return slices.DeleteFunc(out, func(k places.Key) bool { return !shown[k] })
 }
 
 // placedAnswer turns decisions about texts into settings.
@@ -469,6 +462,9 @@ func (a placedAnswer) today(texts, result places.Result, k places.Key, i int, ge
 		}
 	}
 	out.Sides, err = a.sides(texts, sides)
+	if slices.ContainsFunc(out.Sides, func(s configurationSide) bool { return s.Secret }) && gets != nil {
+		out.configurationValue = configurationValue{Secret: true} // the composed text names no alias
+	}
 	return out, err
 }
 

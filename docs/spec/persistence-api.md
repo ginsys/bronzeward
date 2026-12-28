@@ -809,10 +809,12 @@ release already shows to any role**:
   that alone cannot be read as settings (`not-settings`). Both are looked at before
   anything is composed, so every caller, one who may read the text included, reads
   `readable` as `false` with that `reason`, and `at` and `settings` as empty lists.
-- The machine's own text is read for its keys only. Each setting that it gives
-  has a side that is `own` and `withheld`, with no value, no `secret` and no
-  `deleted`. Where that text cannot be read as settings (compilation §6.4), no key
-  is named, `ownText` is `keys`, and there is no error and no other sign. That no
+- The machine's own text is read for its keys only. A null counts here as a
+  setting that it gives, as else a null could be told from a value. Each setting
+  that it gives has a side that is `own` and `withheld`, with no value, no
+  `secret` and no `deleted`. Where that text cannot be read as settings
+  (compilation §6.4), no key is named, `ownText` is `keys`, and there is no error
+  and no other sign. That no
   key is named can tell how the text is written, for example that it holds a
   `$patch` other than `delete`, and nothing else that the release does not show.
 - Where a fragment speaks of that setting too, `decidedBy` is `withheld` and
@@ -868,7 +870,7 @@ fail:
 1. Two clusters that differ only in values of the import, and whose releases show
    the same keys, give a viewer the same answer, byte for byte apart from
    identifiers. The values change what an author reads: one equal to a
-   fragment's, an address with fewer parts, a secret where Talos parses a
+   fragment's, an address with fewer parts, a null, a secret where Talos parses a
    duration, and one that makes the machine unreadable. An own text that cannot be
    read as settings names no key, and is no error.
 2. Each reader: `viewer`; `author` of this cluster and of another; `warden`; an

@@ -98,8 +98,23 @@ func (r Result) Secret(s Side) bool {
 	return holds(s.Node)
 }
 
+// Keys is the key of each setting that t holds, in order. A null has its key too, as
+// else a null could be told from a value. An error is a text that cannot be read as settings.
+func Keys(t Text) ([]Key, error) {
+	r, err := read(0, t, breaks{nullCounts: true})
+	if err != nil {
+		return nil, err
+	}
+	var out []Key
+	for _, s := range r.sides {
+		out = append(out, s.Key)
+	}
+	slices.SortFunc(out, Key.compare)
+	return slices.Compact(out), oneName(r.heads)
+}
+
 // Shown is every key that stands in the documents of b, the blocks around a setting included. It is nil
-// where b does not parse.
+// where b does not parse. It follows no alias, which can go round: Talos writes none.
 func Shown(b []byte) map[Key]bool {
 	out := map[Key]bool{}
 	for d := yaml.NewDecoder(bytes.NewReader(b)); ; {
@@ -116,7 +131,7 @@ func Shown(b []byte) map[Key]bool {
 		var walk func(n *yaml.Node, pointer string)
 		walk = func(n *yaml.Node, pointer string) {
 			out[Key{Document: id, Pointer: pointer}] = true
-			if n = deref(n); n.Kind == yaml.MappingNode {
+			if n.Kind == yaml.MappingNode {
 				for i := 0; i+1 < len(n.Content); i += 2 {
 					walk(n.Content[i+1], pointer+"/"+escape.Replace(deref(n.Content[i]).Value))
 				}

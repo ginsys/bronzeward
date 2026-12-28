@@ -121,7 +121,7 @@ type Result struct {
 	embedded map[*yaml.Node]string // the embedded documents of the texts, with their formats
 }
 
-// breaks switches off single rules, for the tests' controls. Production passes the zero value.
+// breaks switches off single rules, for the tests' controls. Production passes the zero value, but for Keys.
 type breaks struct{ widestWins, refusalsOff, libraryFirst, deleteUnseen, nullCounts bool }
 
 // Decide applies the rules to the texts that stand at a place of m. It refuses no more than a setting:
