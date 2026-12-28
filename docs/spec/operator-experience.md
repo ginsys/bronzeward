@@ -2434,8 +2434,9 @@ decides nothing: every winner is the server's.
 
 **The table** has a row for each setting: DOCUMENT, SETTING, VALUE, FROM, the text that gives it, and BEATS,
 what that text beats, with its value. FROM and BEATS name the place and the fragment, with the profile that
-brings it, or "its own settings". For a place, MACHINES stands beside them where the machines of that place
-do not all get the same, and SET OTHERWISE BY where a narrower fragment says something else.
+brings it, or "its own settings"; FROM also names the texts that say the same. For a place, MACHINES
+stands beside them where the machines of that place do not all get the same, and SET OTHERWISE BY where a
+narrower fragment says something else.
 
 | Case | Shown as |
 | --- | --- |
@@ -2449,9 +2450,12 @@ do not all get the same, and SET OTHERWISE BY where a narrower fragment says som
 **What the answer does not say stands above the table**, also where the table is empty, so that an empty
 table never reads as "nothing": that the texts cannot be read setting by setting, with the reason; the
 fragments that cannot be read, with their machines; that the caller may not read a machine's own settings;
-that the machine runs a release made from other revisions; what today's order decides, or Talos puts
-together; a setting that stands in two forms; a host name that a release fills in; machines without a recorded role; and
-what a publication would refuse. `-o json` and `-o yaml` print the answer as it came.
+the release that the machine runs, and whether it was made from these texts; what today's order decides,
+or Talos puts together; a setting that stands in two forms; a host name that a release fills in; machines
+without a recorded role; and what a publication would refuse. Where the server compared nothing with today's
+composition, a sentence says that this was not checked, or that a place reads no machine's own settings. The
+last sentence says what the text leaves out and gives the command that prints the whole answer. `-o json` and
+`-o yaml` print it as it came.
 
 A server below API revision 56 for `--place`, or 54 for `--machine`, is named with its revision, and
 nothing else is sent.
