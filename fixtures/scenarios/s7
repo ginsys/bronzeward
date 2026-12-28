@@ -414,8 +414,9 @@ server_waited() {
     WHERE a.machine = '$1' AND a.epoch = '$epoch' AND sse.at > $d AND es.purpose = 'recovery'
       AND ese.at >= greatest($d, st.at) + interval '30 seconds'")" 1
 }
-# c_no_part <machine>: C, the missed stale instance, still runs, and the two reads the server's
-# accounting of the scope rests on were taken by B-recovery: its log names each, C's names neither.
+# c_no_part <machine>: C, the missed stale instance, still runs, and the reads the server's part in the
+# scope rests on were taken by B-recovery: its log names the accounting's two, C's names neither, and
+# the read its mark took, which no log names, is the same controller's.
 c_no_part() {
   local ids id
   running "$BW_C" && c_superseded || return 1
@@ -424,6 +425,13 @@ c_no_part() {
   for id in $ids; do
     logged "$BW_B_RECOVERY" "recovery observation $id of machine $1" && ! c_logged "$id" || return 1
   done
+  same "$(sql "SELECT count(*) || ' ' || count(DISTINCT s.controller) FROM observation o
+    JOIN observation_start s ON s.machine = o.machine AND s.revision = o.basis
+    WHERE o.machine = '$1' AND o.id IN (
+      SELECT start_observation FROM scope_accounting WHERE machine = '$1' AND epoch = '$epoch'
+      UNION SELECT end_observation FROM scope_accounting WHERE machine = '$1' AND epoch = '$epoch'
+      UNION SELECT entry->>'observation' FROM machine_event
+        WHERE machine = '$1' AND epoch = '$epoch' AND entry->>'cause' = 'restoration-mark')")" '3 1'
 }
 # progress_shown: what a person sees while the worker alone stays closed: the server leaves it to
 # them; on the command line and on the web page it says by hand, on the worker's row alone.
@@ -864,7 +872,7 @@ s7() {
   fi
   check "$ref" "its accounting after the stop plus the maximum transport deadline, and a settle floor" server_waited "$machine_cp"
   if [ "$s7_mode" = closing ]; then
-    check "$ref" "C came back and had no part in it: still running, both reads of that accounting are B-recovery's, neither C's" \
+    check "$ref" "C came back and had no part in it: still running, the accounting's two reads and the mark's are B-recovery's" \
       c_no_part "$machine_cp"
   fi
   check "$ref" 'the worker alone stays closed, and the progress says it is by hand' progress_shown

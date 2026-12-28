@@ -81,8 +81,9 @@ MACHINE    SCOPE STATE              NEXT
 Each machine's `NEXT` says who goes on. `the server goes on by itself` means the server tries again
 by itself; where the reason is something it cannot reach or read (the machine, OpenBao), bringing it
 back is yours. `by hand` is a machine that stays closed: it gives the reason and your next step. One
-that reads `after a normal restart the server goes on` needs nothing from you but that restart,
-unless its operation stays `unresolved`. `not known` means the server you asked cannot say. A machine
+that reads `after a normal restart the server goes on` needs that restart first. Read the status
+again after it: an operation can stay `unresolved`, and the server can still find a reason to leave
+the machine to you. `not known` means the server you asked cannot say. A machine
 that stays closed does not hold up the others.
 
 At the end, "Recovery mode" reads `off`, and "Exited" says `by the server`. After a restore of the

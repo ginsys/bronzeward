@@ -348,8 +348,8 @@ mode has already ended: the recovery instance never accepts a plan, and runs no 
 worker. Where recovery mode is still on, no plan commits on a machine that is not released, and the
 server goes on releasing. The normal restart is what settles a restored operation that has an
 attempt and runs any publication you queued. Without it, such an operation stays `unresolved`, its
-scope can never be released, and the exit is refused. It also ends a restored operation that was
-never sent, and the server then takes that machine on by itself. A queued publication that changes a machine's
+scope can never be released, and the exit is refused. It also ends a restored operation with no
+attempt recorded, and the server then takes that machine on by itself. A queued publication that changes a machine's
 assignment fails with `409 recovery-mode-active` while that machine's scope is not released.
 Release that scope before this restart, as s7 does with the worker, or submit the publication again
 after the release.
@@ -362,8 +362,8 @@ bin/bronzeward serve -config bronzeward.yaml     # fixture: fixtures/bin/inject 
 
 Account for it, mark it and release it, for each machine that `recovery status` shows as `by hand`.
 One held by a restored open operation reads `by hand` too, but after the normal restart the server
-goes on by itself once that operation has ended: take this step for it only if you do not want to
-wait, or if the operation stays `unresolved`.
+goes on by itself once that operation has ended: take this step for it if you do not want to wait,
+if the operation stays `unresolved`, or if the status then gives another reason.
 Each machine goes `pre-restore-unaccounted`, then `unresolved` or `blocked`, then `ready`, then
 `released`. `GET /recovery` shows every scope's state. Start from the state it is in: a machine the
 server already accounted is `blocked` or `ready`, takes no second accounting (`409`) and goes on at

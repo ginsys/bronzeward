@@ -91,12 +91,13 @@ func (a *API) viewScope(ctx context.Context, tx *sql.Tx, epoch, act string, s re
 		switch {
 		case attempted:
 			return stands(autoByHand, "the restore brought back an apply that may have been sent; account for it by hand"), nil
+		// Before held: ending the operation would not let the server take the machine.
+		case other:
+			return stands(autoByHand, otherMachine), nil
 		case held:
 			// The normal restart settles the operation, and the passes then take the scope.
 			return stands(autoByHand, "the restore brought back an open operation on it; after a normal restart the server "+
 				"goes on once that operation has ended, or account for it by hand"), nil
-		case other:
-			return stands(autoByHand, otherMachine), nil
 		case !stopped.Valid:
 			return stands(autoUnknown, "the entry records no time the restore stopped; see the machine's timeline"), nil
 		}

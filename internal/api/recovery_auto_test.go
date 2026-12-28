@@ -270,6 +270,13 @@ func TestServerLeavesScopeToAPerson(t *testing.T) {
 			ae.node2.SetNodeID(t, "another-node-id-0123456789")
 			ae.node2.SetSMBIOSUUID(t, "1b5a6c1e-2f3d-4e5f-8a9b-0c1d2e3f4a5b", true)
 		}},
+		// The normal restart would end the operation and still not take the machine on.
+		{name: "restored operation, other identity", status: "by-hand", says: "another machine", state: "pre-restore-unaccounted",
+			arrange: func(t *testing.T, ae *autoEnv) {
+				ae.restoredOp(t, false)
+				ae.node2.SetNodeID(t, "another-node-id-0123456789")
+				ae.node2.SetSMBIOSUUID(t, "1b5a6c1e-2f3d-4e5f-8a9b-0c1d2e3f4a5b", true)
+			}},
 		{name: "no answer", status: "waiting", says: "has not read it", state: "pre-restore-unaccounted", arrange: func(t *testing.T, ae *autoEnv) {
 			silent, err := net.Listen("tcp", "127.0.0.1:0")
 			if err != nil {
@@ -393,12 +400,29 @@ func TestServerGoesOnAfterNormalRestart(t *testing.T) {
 	life, stop := context.WithCancel(t.Context())
 	idle := make(chan struct{})
 	a := ae.executor(t, life, idle, options{nodeTimeout: 3 * time.Second})
+	// The two loops New starts for this, and nothing drives them.
 	a.startExecutor()
+	a.startRecoveryReads()
 	defer stopping(a, stop)
-	until(t, a, idle, "the restored operation is cancelled", func() bool {
-		return count(t, ae.db, `SELECT count(*) FROM operation WHERE machine = $1 AND state = 'cancelled'`, ae.m2) == 1
-	})
-	ae.passes(t, a, "the scope is released", func() bool { return ae.scope(t, ae.m2) == "released" })
+	go func() {
+		for {
+			select {
+			case <-idle:
+			case <-life.Done():
+				return
+			}
+		}
+	}()
+	deadline := time.Now().Add(time.Minute)
+	for ae.scope(t, ae.m2) != "released" {
+		if time.Now().After(deadline) {
+			t.Fatalf("the scope is %s; want released", ae.scope(t, ae.m2))
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if n := count(t, ae.db, `SELECT count(*) FROM operation WHERE machine = $1 AND state = 'cancelled'`, ae.m2); n != 1 {
+		t.Fatalf("%d cancelled operations; want the restored one", n)
+	}
 	if n := count(t, ae.db, `SELECT count(*) FROM act WHERE action LIKE 'recovery.%' AND action <> 'recovery.enter'`); n != 0 {
 		t.Fatalf("%d recovery acts beside the entry", n)
 	}
