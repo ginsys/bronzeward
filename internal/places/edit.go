@@ -81,7 +81,7 @@ type removal struct {
 type step struct{ parent, block *yaml.Node }
 
 // open reads body as the rules read it, and copies its documents so that each stands for itself:
-// no alias, no comment, and no document that says nothing at all.
+// no alias, no comment, and no document that says nothing at all, which read passes over too.
 func open(body ingest.Sanitized) (*editor, error) {
 	e := &editor{decl: body.Declarations(), embedded: map[*yaml.Node]string{}}
 	keys := map[string]string{} // no secret is compared here, so a name stands for itself
@@ -108,7 +108,7 @@ func open(body ingest.Sanitized) (*editor, error) {
 		} else if err != nil {
 			return nil, errors.New("places: the own text does not parse")
 		}
-		if len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode || len(doc.Content[0].Content) == 0 {
+		if len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode || silent(doc.Content[0]) {
 			continue
 		}
 		found := &reader{embedded: map[*yaml.Node]string{}}
@@ -119,9 +119,23 @@ func open(body ingest.Sanitized) (*editor, error) {
 	}
 }
 
+// silent reports whether a document is empty, or holds only what would name it, as null.
+func silent(d *yaml.Node) bool {
+	id := documentID(d)
+	for i := 0; i+1 < len(d.Content); i += 2 {
+		if !names(id, deref(d.Content[i]).Value) || deref(d.Content[i+1]).ShortTag() != "!!null" {
+			return false
+		}
+	}
+	return true
+}
+
 func (e *editor) copy(n *yaml.Node, embedded map[*yaml.Node]string) *yaml.Node {
 	n = deref(n)
 	out := plain(n)
+	if out.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0 || strings.Contains(out.Value, "\n") {
+		out.Style = yaml.DoubleQuotedStyle // some blocks of text do not read back as they were (asYAML)
+	}
 	for _, c := range n.Content {
 		out.Content = append(out.Content, e.copy(c, embedded))
 	}
@@ -131,21 +145,9 @@ func (e *editor) copy(n *yaml.Node, embedded map[*yaml.Node]string) *yaml.Node {
 	return out
 }
 
-// find gives the place of a document in docs, -1 for none. Of two of one name the one with settings
-// counts.
+// find gives the place of a document in docs, -1 for none.
 func (e *editor) find(document string) int {
-	found := -1
-	for i, d := range e.docs {
-		if d != nil && documentID(d) == document {
-			if says(d, document) {
-				return i
-			}
-			if found < 0 {
-				found = i
-			}
-		}
-	}
-	return found
+	return slices.IndexFunc(e.docs, func(d *yaml.Node) bool { return d != nil && documentID(d) == document })
 }
 
 // says reports whether a document holds more than what names it, nulls aside.
@@ -166,29 +168,31 @@ func (e *editor) apply(c Change) string {
 			tokens = append(tokens, strings.NewReplacer("~1", "/", "~0", "~").Replace(t))
 		}
 	}
-	// refuse names the setting, and the block or document that stands against it.
+	// about names the setting; refuse names with it the block or document that stands against it.
+	about := func(why string) string {
+		return strings.TrimSpace(c.Key.Document+" "+c.Key.Pointer) + ": " + why
+	}
 	refuse := func(n int, why string) string {
-		setting := c.Key.Pointer
 		block := "the document"
 		if n > 0 {
 			block = "/" + strings.Join(strings.Split(c.Key.Pointer[1:], "/")[:n], "/")
 		}
-		if c.Key.Document != "" {
-			setting = c.Key.Document + " " + setting
-		}
-		return fmt.Sprintf("%s: %s %s", setting, block, why)
+		return about(block + " " + why)
 	}
 	if slices.ContainsFunc(e.twice, func(r Refusal) bool { return r.Key.Document == c.Key.Document }) {
 		return refuse(0, "stands more than once in this place's own text")
 	}
 	var value *yaml.Node
 	if c.Act == ActSet {
+		if len(tokens) == 0 {
+			return refuse(0, "takes no typed value as a whole")
+		}
 		if strings.Contains(c.Value, refTag) {
-			return refuse(0, "has a value that holds a reference")
+			return about("the typed value holds a reference")
 		}
 		var doc yaml.Node
 		if yaml.Unmarshal([]byte(c.Value), &doc) != nil || len(doc.Content) == 0 {
-			return refuse(0, "has no value that can be read")
+			return about("the typed value cannot be read")
 		}
 		value = e.copy(doc.Content[0], nil)
 	}
@@ -212,15 +216,10 @@ func (e *editor) apply(c Change) string {
 				named = append(named, top.Content[i], top.Content[i+1])
 			}
 		}
-		switch {
-		case c.Act == ActUnset:
+		if c.Act == ActUnset {
 			e.docs[at] = nil
-		case c.Act == ActLeaveOut:
+		} else {
 			top.Content = append(named, deletion().Content...)
-		case value.Kind != yaml.MappingNode:
-			return refuse(0, "is a block, and the value is none")
-		default:
-			top.Content = append(named, value.Content...)
 		}
 		return ""
 	}

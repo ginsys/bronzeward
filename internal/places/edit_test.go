@@ -114,6 +114,8 @@ machine:
 			"apiVersion: v1alpha1\nkind: SideroLinkConfig\n$patch: delete\n"},
 		"a new document of a kind with a name": {"", []Change{in("TrustedRootsConfig/corp", setTo("/certificates", "synthetic"))}, trusted},
 		"nothing in an empty place":            {"", []Change{unset("/machine/env")}, ""},
+		"a document of a null version says nothing": {"version: ~\n---\n" + small, []Change{unset("/machine/env/A")},
+			"version: v1alpha1\nmachine:\n  env:\n    B: \"2\"\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, unfit := edited(t, c.text, c.changes...)
@@ -151,8 +153,12 @@ certificates: BWSYNTH-held
 		setTo("/machine/env/A", "BWSYNTH-typed"),
 		unset("/machine/env/A"),
 		in("TrustedRootsConfig/corp", unset("/certificates")),
+		in("SideroLinkConfig", setTo("", "{}")), // the write refuses a set of a document
 	}
 	got, unfit := edited(t, text, append(slices.Clone(cases), setTo("/cluster/clusterName", "applied"))...)
+	if strings.Contains(got, "SideroLinkConfig") {
+		t.Errorf("a refused change left a document:\n%s", got)
+	}
 	if len(unfit) != len(cases) {
 		t.Fatalf("unfit: %v", unfit)
 	}
@@ -160,8 +166,10 @@ certificates: BWSYNTH-held
 		if !slices.Contains(cases, u.Change) || !strings.Contains(u.Reason, u.Change.Key.Pointer) || strings.Contains(u.Reason, "BWSYNTH") {
 			t.Errorf("%s %s: %q", u.Change.Act, u.Change.Key.Pointer, u.Reason)
 		}
-		block := u.Change.Key.Pointer[:strings.LastIndex(u.Change.Key.Pointer, "/")]
-		if u.Change.Key.Document == "" && !strings.Contains(u.Reason, " "+block+" ") {
+		if u.Change.Key.Document != "" {
+			continue
+		}
+		if block := u.Change.Key.Pointer[:strings.LastIndex(u.Change.Key.Pointer, "/")]; !strings.Contains(u.Reason, " "+block+" ") {
 			t.Errorf("the reason names no block %s: %q", block, u.Reason)
 		}
 	}
@@ -176,8 +184,34 @@ func TestEditValueWithReference(t *testing.T) {
 	const text = "version: v1alpha1\nmachine:\n  env:\n    A: !bwref a\n"
 	for _, value := range []string{"!bwref a", "!bwref undeclared", `{A: !bwref a}`} {
 		got, unfit := edited(t, text, setTo("/machine/env/B", value))
-		if len(unfit) != 1 || got != text || strings.Contains(unfit[0].Reason, "bwref") {
+		if len(unfit) != 1 || got != text || unfit[0].Reason != "/machine/env/B: the typed value holds a reference" {
 			t.Errorf("%s: %v\n%s", value, unfit, got)
+		}
+	}
+	if _, unfit := edited(t, text, setTo("/machine/env/B", "[")); len(unfit) != 1 || unfit[0].Reason != "/machine/env/B: the typed value cannot be read" {
+		t.Errorf("unreadable: %v", unfit)
+	}
+}
+
+// The edited text reads back as it stood: the YAML library writes a folded block with a deeper line
+// so that it reads back with another value.
+func TestEditKeepsBlockText(t *testing.T) {
+	const block, want = ">\n      x\n        y\n      z\n", "x\n  y\nz\n"
+	const text = "version: v1alpha1\nmachine:\n  env:\n    A: " + block + "    B: b\n"
+	for name, c := range map[string]struct {
+		changes []Change
+		key     string
+	}{
+		"no change":       {nil, "A"},
+		"a change beside": {[]Change{setTo("/machine/env/B", "c")}, "A"},
+		"a typed value":   {[]Change{setTo("/machine/env/C", block)}, "C"},
+	} {
+		got, unfit := edited(t, text, c.changes...)
+		var back struct {
+			Machine struct{ Env map[string]string }
+		}
+		if err := yaml.Unmarshal([]byte(got), &back); err != nil || len(unfit) != 0 || back.Machine.Env[c.key] != want {
+			t.Errorf("%s: %v %v %q\n%s", name, err, unfit, back.Machine.Env[c.key], got)
 		}
 	}
 }
