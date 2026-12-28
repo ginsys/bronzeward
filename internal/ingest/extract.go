@@ -231,7 +231,12 @@ func extract(req Request, guarded bool) (_ *Candidate, err error) {
 		return nil, err
 	}
 	seam.At("substitute") // step 4 done: the candidate document and its declarations built, not guarded
+	// The stored stream lacks the leading empty documents too, and nothing declared is inside one.
 	unstored := len(docs) - len(back)
+	for range unstored {
+		decl.Embedded, declared = shiftEmbedded(decl.Embedded, 0)
+		removed = storedHolders(removed, 0)
+	}
 	if guarded {
 		if err := guard(back, exs, declared); err != nil {
 			return nil, inInput(from(err, guardSources(back, exs, declared, err)), unstored, dropAt)

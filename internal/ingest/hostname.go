@@ -240,16 +240,13 @@ func shiftEmbedded(list []Embedded, dropAt int) ([]Embedded, map[string]string) 
 }
 
 // inInput gives a refusal of the stored stream the input's positions: that stream holds neither the
-// unstored leading empty documents nor the filled one. RuleEmbedded names the declarations' own
-// paths, which count the empty ones already.
+// unstored leading empty documents nor the filled one.
 func inInput(err error, unstored, dropAt int) error {
 	var r *Refusal
 	if !errors.As(err, &r) {
 		return err
 	}
-	if r.Rule != RuleEmbedded {
-		r.Paths = counted(r.Paths, unstored)
-	}
+	r.Paths = counted(r.Paths, unstored)
 	if dropAt >= 0 {
 		for i, s := range r.Paths {
 			r.Paths[i] = toInput(s, dropAt)

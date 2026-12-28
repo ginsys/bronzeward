@@ -194,10 +194,32 @@ func TestRefusalCountsSubmittedDocuments(t *testing.T) {
 	if _, err := Extract(req); !errors.As(err, &r) || !slices.Equal(r.Paths, []string{"doc[2]/machine/env/A"}) {
 		t.Fatal(err)
 	}
-	// A declared path counts them already, and is not moved again.
-	req = request(t, "---\n---\nmachine:\n  type: worker\n")
-	req.Declarations.Embedded = []Embedded{{Path: "doc[1]/machine/type", Format: "yaml"}}
-	if _, err := Extract(req); !errors.As(err, &r) || !slices.Equal(r.Paths, []string{"doc[1]/machine/type"}) {
+}
+
+// A mark inside an embedded document behind empty ones is accepted, and the stored declaration counts
+// the stored documents.
+func TestEmbeddedMarkBehindEmptyDocuments(t *testing.T) {
+	const declared = "]/cluster/inlineManifests/0/contents"
+	for path, front := range map[string]string{
+		"doc[1" + declared: "---\n---\n",
+		"doc[2" + declared: "---\n---\n" + hostDocFill + "---\n",
+	} {
+		req := request(t, front+manifestStream(secretManifest), path+"|yaml/stringData/password")
+		req.Name, req.Declarations.Embedded = "node-a", []Embedded{{Path: path, Format: "yaml"}}
+		c, err := Extract(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s, _ := commitAll(t, c); s.Declarations().Embedded[0].Path != manifestPath {
+			t.Fatal(s.Declarations().Embedded)
+		}
+	}
+	// A mark that takes the holder out is still the one the refusal points at.
+	path := "doc[1" + declared
+	req := request(t, "---\n---\nmachine:\n  token: "+secretText+"\n"+manifestStream(secretManifest), "doc[1]/machine/token", path)
+	req.Declarations.Embedded = []Embedded{{Path: path, Format: "yaml"}}
+	var r *Refusal
+	if _, err := Extract(req); !errors.As(err, &r) || r.Position != 1 || !slices.Equal(r.Paths, []string{path}) {
 		t.Fatal(err)
 	}
 }
