@@ -321,13 +321,15 @@ func Trace(s Sanitized, values map[string]provider.Value, first, flip int) (Reso
 type SecretLeaves struct{ paths []Path }
 
 // SecretPaths is the places of the stored text s that the pinned machinery redacts and that hold a value
-// and no reference. A stored text has none unless it was stored before the machinery knew the field.
+// and no reference, with each other place that is or holds the same node by an alias. A stored text has
+// none unless it was stored before the machinery knew the field. A key that is such a node is refused.
 func SecretPaths(s Sanitized) ([]Path, error) {
 	docs, err := parseStream(s.Documents())
 	if err != nil {
 		return nil, err
 	}
 	var out []Path
+	held := map[*yaml.Node]bool{}
 	for i, d := range docs {
 		pointers, err := schemaPointers(d, i, nil)
 		if err != nil {
@@ -335,9 +337,30 @@ func SecretPaths(s Sanitized) ([]Path, error) {
 		}
 		for _, sp := range pointers {
 			out = append(out, Path{Doc: i, Pointer: sp.pointer})
+			if n, ok := resolve(docs, i, sp.pointer); ok {
+				held[n] = true
+			}
 		}
 	}
-	return out, nil
+	if len(held) == 0 {
+		return out, nil
+	}
+	var holds func(n *yaml.Node) bool
+	holds = func(n *yaml.Node) bool {
+		n = deref(n)
+		return held[n] || slices.ContainsFunc(n.Content, holds)
+	}
+	err = walkStream(docs, func(n *yaml.Node, p Path, key bool, _ *yaml.Node) error {
+		switch {
+		case !held[n] && (n.Kind != yaml.AliasNode || !holds(n)):
+			return nil
+		case key:
+			return refuse(RuleParse, fmt.Sprintf("line %d", n.Line))
+		}
+		out = append(out, p)
+		return nil
+	})
+	return out, err
 }
 
 // SchemaSecretLeaves is the places of s, with its values resolved, that hold a secret field of the
