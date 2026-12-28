@@ -26,9 +26,9 @@ a machine.
 
 Before the first server start on a restored database, put everybody removed after the moment restored
 to in `auth.deniedSubjects`. The restore forgot those revocations and brought back the grants, tokens
-and rules of that moment, so this list is what keeps a removed person or service out. Where your own
-admin role was granted after that moment, run [`grant-admin`](../README.md#identities-and-roles) on
-the server before you enter.
+and rules of that moment, so this list is what keeps a removed person or service out, from recording
+the entry before you too. Where your own admin role was granted after that moment, run
+[`grant-admin`](../README.md#identities-and-roles) on the server before you enter.
 
 Run this on the server that was started for recovery, once the restores are done. Name each
 restored backup (`database`, `provider` or `credential-store`, one to three times) and the time the
