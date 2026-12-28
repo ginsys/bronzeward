@@ -57,7 +57,8 @@ export function widerRows(all: Answer, role: Answer): Row[] {
   const members = new Set(role.machines.map((m) => m.id));
   return all.settings.flatMap((s) => {
     const taken = new Set([
-      ...s.overriddenBy.filter((o) => o.place === "role").flatMap((o) => o.machines),
+      // A setting inside a left-out block replaces only itself: the rest of the block stays left out.
+      ...s.overriddenBy.filter((o) => o.place === "role" && !(s.deleted && o.pointer.startsWith(`${s.pointer}/`))).flatMap((o) => o.machines),
       ...role.settings.filter((r) => r.document === s.document && (r.pointer === s.pointer || (s.deleted && r.deleted && s.pointer.startsWith(`${r.pointer}/`)))).flatMap((r) => r.machines),
     ]);
     const machines = s.machines.filter((id) => members.has(id) && !taken.has(id));

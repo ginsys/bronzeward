@@ -56,6 +56,11 @@ describe("what a wider place gives at a role's place", () => {
     const role = answer("worker", [line({ pointer: "/machine/nodeLabels", value: undefined, deleted: true, machines: ["mch_1"] })]);
     expect(widerRows(all, role)).toMatchObject([{ machines: ["mch_2"] }]);
   });
+  test("a role that sets one setting inside a left-out block leaves the line, with the role's setting named on it", () => {
+    const all = answer("all", [line({ pointer: "/machine/nodeLabels", value: undefined, deleted: true, overriddenBy: [over(["mch_1", "mch_2"], { pointer: "/machine/nodeLabels/rack", value: "r1" })] })]);
+    const role = answer("worker", [line({ pointer: "/machine/nodeLabels/rack", value: "r1", from: side({ place: "role" }) })]);
+    expect(widerRows(all, role)).toMatchObject([{ pointer: "/machine/nodeLabels", outcome: { kind: "left-out" }, machines: ["mch_1", "mch_2"], otherwise: [{ at: "v1alpha1 /machine/nodeLabels/rack" }] }]);
+  });
   test("a role that says the same takes its machines off", () => {
     const all = answer("all", [line()]);
     const role = answer("worker", [line({ machines: ["mch_1", "mch_2"] })]);
