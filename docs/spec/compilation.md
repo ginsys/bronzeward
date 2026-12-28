@@ -2549,6 +2549,11 @@ and this read does not see that.
 Nor does it hold the machine's name that a release fills in as its hostname (§6
 step 5a): that comes from no text.
 
+The read of one place decides among the fragments that stand there, and ends
+here: it composes and compares nothing ([persistence and API
+§3.1.2](persistence-api.md#312-reading-a-configuration-by-place)). What follows is
+the read of one machine.
+
 No machine may get another configuration by this read. So the finished text is
 composed and compared, by digest, with what today's composition gives. Where the
 rules refuse a setting, or give another value than today, the value of today

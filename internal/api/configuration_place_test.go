@@ -242,9 +242,15 @@ func TestConfigurationPlaceFaults(t *testing.T) {
 	if got := e.lines(e.at("worker"), "", password); got != "w3: place (secret); over machine odd (secret) at w3" {
 		t.Errorf("a secret held as text: %s", got)
 	}
-	stored(other, "machine:\n  nodeLabels: {&p x: y}\n  registries:\n    config:\n      reg.example.test:\n        auth: {password: *p}\n")
+	const named = "machine:\n  nodeLabels: {&p x: y}\n  registries:\n    config:\n      reg.example.test:\n        auth: {password: *p}\n"
+	stored(other, named)
 	if got := notRead(e.at("worker")); got != "override/odder at w4" {
 		t.Errorf("a secret as the name of a setting: %s", got)
+	}
+	stored(other, "version: v1beta1\n"+named)
+	stored(frv, v1)
+	if got := notRead(e.at("worker")); got != "override/odd override/odder at w4; override/odder at w4" {
+		t.Errorf("the same beside another version: %s", got)
 	}
 }
 
@@ -268,6 +274,32 @@ func TestConfigurationPlaceSaysTheSame(t *testing.T) {
 	}
 	if got := strings.Join(over, "; "); got != "more at w2" {
 		t.Errorf("said otherwise: %q in %+v", got, b.Settings)
+	}
+}
+
+// TestConfigurationPlaceOrder: two machines that have the same fragments in another order share a line, and a
+// narrower delete of the block around a deleted setting says the same as that delete.
+func TestConfigurationPlaceOrder(t *testing.T) {
+	e := newPlaceEnv(t)
+	both := func(tier string) string { return yamlDoc("KubeNodeConfig", "labels: {tier: "+tier+", zone: north}\n") }
+	e.text("a", "global", both("a"))
+	e.text("b", "global", both("b"))
+	e.text("c", "role", label("tier", "c"))
+	e.text("one", "global", yamlDoc("KubeNodeConfig", "labels:\n  gone:\n    $patch: delete\n"))
+	e.text("block", "role", yamlDoc("KubeNodeConfig", "labels:\n  $patch: delete\n"))
+	e.joins("w1", "worker", true, "global/a", "global/b", "role/c")
+	e.joins("w2", "worker", true, "global/b", "global/a", "role/c")
+	e.joins("w3", "worker", true, "global/one", "role/block")
+	all, workers := e.at("all"), e.at("worker")
+	for _, c := range []struct{ what, got, want string }{
+		{"beaten", e.lines(workers, "KubeNodeConfig", "/labels/tier"), "w1 w2: place c; beats all a a; beats all b b"},
+		{"refused", e.lines(all, "KubeNodeConfig", "/labels/tier"), "first: place a | w1 w2: undecided -; sides all a a; sides all b b; over role c c at w1 w2"},
+		{"the same", e.lines(all, "KubeNodeConfig", "/labels/zone"), "w1 w2: place north; same all b north"},
+		{"deleted", e.lines(all, "KubeNodeConfig", "/labels/gone"), "w3: place (deleted)"},
+	} {
+		if c.got != c.want {
+			t.Errorf("%s:\n got %s\nwant %s", c.what, c.got, c.want)
+		}
 	}
 }
 
