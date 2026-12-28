@@ -863,13 +863,13 @@ epoch term tells them apart. A's write is refused with the epoch term and passes
 ingestion start and commitment of a new-epoch plan pass.
 The same restore started normally, with no entry: A's token passes; this residual is stated (PA
 §14, last row) and shown, not claimed closed. Two variants are Go checks; the runs of October 2026
-showed them on the fixture. `TestNewKeyReleaseReleasesScope`: with the Transit key the `Desired`
-releases name deleted, a scope is `blocked` on it and leaves only through a release under a new key,
-selected as `Desired`; the check sets that release itself, and publishing under a rotated key is not
-repeated by it. With an OpenBao snapshot older than the database, referenced generations read `404`:
-a dependency that was retained alerts at once (`TestTransition`, and `TestPassTransitions` for the
-releases the alert names), and the read by which a publication pins a generation refuses it
-(PA §13.3, `TestReadPinnedRefuses`).
+showed them on the fixture. `TestNewKeyReleaseReleasesScope`: where the artifact the `Desired`
+release binds does not decrypt, as with its Transit key deleted, a scope is `blocked` and leaves only
+through a release under a new key, selected as `Desired`; the check sets that release itself, and
+publishing under a rotated key is not repeated by it. With an OpenBao snapshot older than the database, referenced generations read `404`:
+a dependency that was retained alerts at once (`TestTransition`; `TestPassTransitions` shows, on a
+Transit key, that such an alert names the releases), and the read by which a publication pins a
+generation refuses it (PA §13.3, `TestReadPinnedRefuses`).
 
 **Retained evidence.** The entry record with backup identities and ages, the recovery timeline, A's
 refused writes, scope states after each step, the accounting decision with its observations, and
