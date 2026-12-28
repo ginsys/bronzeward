@@ -23,6 +23,7 @@ import (
 // kind names the resource of s.ids.
 var scopedReadOps = []scopedOp{
 	{"GET /clusters/{id}", "cluster"}, {"GET /clusters/{id}/document-kinds", "cluster"},
+	{"GET /clusters/{id}/configuration", "cluster"},
 	{"GET /machines/{id}", "machine"}, {"GET /machines/{id}/position", "machine"},
 	{"GET /machines/{id}/observations", "machine"}, {"GET /machines/{id}/timeline", "machine"},
 	{"GET /drafts/{id}", "draft"}, {"GET /drafts/{id}/impact", "openDraft"}, {"GET /ingestions/{id}", "ingestion"},
@@ -108,7 +109,7 @@ func newScopedReadEnv(t *testing.T) *scopedEnv {
 
 // roleless is h-viewer's token without the group that maps to viewer: the credential holds no role
 // but what a grant gives.
-func (s *scopedEnv) roleless() string {
+func (s *env) roleless() string {
 	s.t.Helper()
 	tok, err := s.iss.MintWithoutGroup("h-viewer", "bw-viewers", time.Now())
 	if err != nil {
@@ -121,6 +122,9 @@ func (s *scopedEnv) roleless() string {
 func (s *scopedEnv) readRequest(op, res, token string) call {
 	method, pattern, _ := strings.Cut(op, " ")
 	p := strings.NewReplacer("{id}", res, "{m}", s.machine).Replace(pattern)
+	if strings.HasSuffix(p, "/configuration") {
+		p += "?machine=" + s.machine
+	}
 	return call{method: method, path: prefix + p, token: token}
 }
 

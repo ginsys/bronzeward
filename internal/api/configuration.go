@@ -1,0 +1,544 @@
+package api
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"net/http"
+	"net/url"
+	"slices"
+
+	"github.com/ginsys/bronzeward/internal/auth"
+	"github.com/ginsys/bronzeward/internal/compile"
+	"github.com/ginsys/bronzeward/internal/id"
+	"github.com/ginsys/bronzeward/internal/ingest"
+	"github.com/ginsys/bronzeward/internal/places"
+)
+
+// configurationBody is what one machine gets, setting by setting, and from where (persistence-api.md
+// §3.1.2). A null is something that nobody looked at.
+type configurationBody struct {
+	Machine        configurationMachine   `json:"machine"`
+	OwnText        *string                `json:"ownText"`
+	OwnTextNotRead bool                   `json:"ownTextNotRead"`
+	Readable       *bool                  `json:"readable"`
+	Reason         *string                `json:"reason"`
+	At             []configurationKey     `json:"at"`
+	Compared       bool                   `json:"compared"`
+	Settings       []configurationSetting `json:"settings"`
+	TwoForms       []configurationForms   `json:"twoForms"`
+	Refused        []configurationFault   `json:"refused"`
+	Release        *configurationRelease  `json:"release"`
+	Hostname       *string                `json:"hostname"`
+}
+
+type configurationMachine struct {
+	ID   string  `json:"id"`
+	Name *string `json:"name"`
+	Role *string `json:"role"`
+}
+
+type configurationKey struct {
+	Document string `json:"document"`
+	Pointer  string `json:"pointer"`
+}
+
+type configurationSetting struct {
+	configurationKey
+	configurationValue
+	DecidedBy string              `json:"decidedBy"`
+	From      *configurationSide  `json:"from,omitempty"`
+	Beats     []configurationSide `json:"beats,omitempty"`
+	Same      []configurationSide `json:"same,omitempty"`
+	Sides     []configurationSide `json:"sides,omitempty"`
+}
+
+// configurationValue is one of its members, or none where the answer names no outcome.
+type configurationValue struct {
+	Value   *string `json:"value,omitempty"`
+	Deleted bool    `json:"deleted,omitempty"`
+	Secret  bool    `json:"secret,omitempty"`
+}
+
+type configurationText struct {
+	Place    string `json:"place"`
+	Own      bool   `json:"own"`
+	Fragment string `json:"fragment,omitempty"`
+	Revision string `json:"revision"`
+	Layer    string `json:"layer,omitempty"`
+	Profile  string `json:"profile,omitempty"`
+}
+
+type configurationSide struct {
+	configurationText
+	configurationKey // where the side says it: a delete can stand at a block around the setting
+	configurationValue
+	Withheld bool `json:"withheld,omitempty"`
+}
+
+type configurationForms struct {
+	Old     string              `json:"old"`
+	Kind    string              `json:"kind"`
+	OldIn   []configurationText `json:"oldIn"`
+	NewerIn []configurationText `json:"newerIn"`
+}
+
+type configurationFault struct {
+	Cause    string           `json:"cause"`
+	Profile  string           `json:"profile,omitempty"`
+	Fragment string           `json:"fragment,omitempty"`
+	Layer    string           `json:"layer,omitempty"`
+	Revision string           `json:"revision,omitempty"`
+	Sources  []map[string]any `json:"sources,omitempty"`
+}
+
+type configurationRelease struct {
+	ID        string `json:"id"`
+	SameTexts bool   `json:"sameTexts"`
+}
+
+const (
+	byPlace     = "place"
+	byOrder     = "order"
+	byTogether  = "together"
+	byUndecided = "undecided"
+	byWithheld  = "withheld"
+
+	ownRead     = "read"
+	ownKeys     = "keys"
+	ownHidden   = "hidden"
+	ownNotShown = "not-shown"
+
+	noBase = "no-import-base"
+)
+
+// getConfiguration is GET /clusters/{id}/configuration?machine= (§3.1.2). It opens no secret and writes
+// nothing. A caller who may not read the machine's own text gets an answer in which no value of it
+// changes anything beyond what the release shows.
+func getConfiguration(a *API, w http.ResponseWriter, q *request) {
+	readInOn(readSnapshot, a, w, q, func(ctx context.Context, tx *sql.Tx) (string, any, error) {
+		query, err := url.ParseQuery(q.r.URL.RawQuery)
+		if err != nil || len(query) != 1 || len(query["machine"]) != 1 || query["machine"][0] == "" {
+			return "", nil, refuse(http.StatusBadRequest, "invalid-request", "the query is machine, once: a machine of the cluster")
+		}
+		machine := query["machine"][0]
+		if id.MustHave(machine, id.Machine) != nil {
+			return "", nil, refuse(http.StatusNotFound, "not-found", "no such machine in this cluster")
+		}
+		m, err := standing(ctx, tx, q.cluster, machine)
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", nil, refuse(http.StatusNotFound, "not-found", "no such machine in this cluster")
+		}
+		if err != nil {
+			return "", nil, err
+		}
+		body, err := configurationOf(ctx, tx, q, m)
+		return "", body, err
+	})
+}
+
+func configurationOf(ctx context.Context, tx *sql.Tx, q *request, m standingMachine) (configurationBody, error) {
+	body := configurationBody{Machine: configurationMachine{ID: m.machine, Name: optional(m.name), Role: optional(m.role)},
+		Settings: []configurationSetting{}, Refused: []configurationFault{}}
+	for _, f := range m.faults {
+		body.Refused = append(body.Refused, configurationFault{f.cause, f.profile, f.fragment, f.layer, f.revision, f.sources})
+	}
+	if m.importBase == "" {
+		body.unread(noBase, nil)
+		return body, nil
+	}
+	var err error
+	if body.Release, err = appliedOf(ctx, tx, m); err != nil {
+		return body, err
+	}
+	reads, err := readsOwnText(ctx, tx, q, m.importBase)
+	if err != nil {
+		return body, err
+	}
+	at, texts, err := storedTexts(m)
+	if err != nil {
+		return body, err
+	}
+	a := placedAnswer{texts: texts}
+	if !reads {
+		own, shown, err := shownKeys(ctx, tx, q, m)
+		if err != nil {
+			return body, err
+		}
+		body.OwnText, body.OwnTextNotRead = &own, true
+		fragments, ok := a.fragments(at)
+		if !ok {
+			body.unread(unreadText, nil)
+			return body, nil
+		}
+		body.Settings, err = a.withheld(fragments, ownKeysOf(at, texts[0], shown))
+		return body, err
+	}
+	own := ownRead
+	body.OwnText = &own
+	if _, ok := a.fragments(at); !ok || !a.mark(0) {
+		body.unread(unreadText, nil)
+		return body, nil
+	}
+	read, err := readAsPlaces(at, texts)
+	if err != nil {
+		return body, err
+	}
+	body.TwoForms = a.forms(read)
+	if read.unread != "" {
+		body.unread(read.unread, read.at)
+		return body, nil
+	}
+	readable := true
+	body.Readable, body.Compared, body.At = &readable, true, []configurationKey{}
+	h, err := read.composed.Hostname(m.name)
+	if err != nil {
+		return body, err
+	}
+	if h.Source == compile.HostnameMachineName { // else the texts name it themselves
+		body.Hostname = &h.Name
+	}
+	body.Settings, err = a.settings(read)
+	return body, err
+}
+
+func (b *configurationBody) unread(reason string, at []places.Key) {
+	readable := false
+	b.Readable, b.Reason, b.At = &readable, &reason, []configurationKey{}
+	for _, k := range at {
+		b.At = append(b.At, configurationKey(k))
+	}
+}
+
+func optional(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+// readsOwnText reports whether the caller may read the text of the import base rev: a person with author on
+// the cluster whom the read of its document does not refuse. Only a refusal is a no.
+func readsOwnText(ctx context.Context, tx *sql.Tx, q *request, rev string) (bool, error) {
+	if q.principal.Kind != auth.Human || !slices.Contains(q.principal.RolesOn(q.cluster), auth.Author) {
+		return false, nil
+	}
+	err := checkImportBaseRead(ctx, tx, q, rev)
+	var ref *refusal
+	if errors.As(err, &ref) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// appliedOf is the Applied release of m, nil for none, and whether what the machine runs was made from the
+// revisions of m. After an adoption the machine holds its import base as it was (execution-recovery.md §6.3).
+func appliedOf(ctx context.Context, tx *sql.Tx, m standingMachine) (*configurationRelease, error) {
+	var release string
+	var adopted bool
+	err := tx.QueryRowContext(ctx, `SELECT applied_release, applied_source = 'adoption' FROM machine_state
+		WHERE machine = $1 AND applied_release IS NOT NULL`, m.machine).Scan(&release, &adopted)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	r, err := recordOf(ctx, tx, release, m.machine)
+	if err != nil {
+		return nil, err
+	}
+	var fragments []string
+	if !adopted {
+		if fragments, err = releaseFragments(ctx, tx, r, m.machine); err != nil {
+			return nil, err
+		}
+	}
+	return &configurationRelease{release, r.importBase == m.importBase && slices.Equal(fragments, m.fragments)}, nil
+}
+
+// shownKeys is what an answer takes from the own text of m for a caller who may not read it, and the keys
+// that the configuration of the release that holds its import base shows to any role.
+func shownKeys(ctx context.Context, tx *sql.Tx, q *request, m standingMachine) (string, map[places.Key]bool, error) {
+	var hidden bool
+	var redacted sql.NullString
+	err := tx.QueryRowContext(ctx, `SELECT w.hidden, CASE WHEN NOT w.hidden THEN r.redacted END
+		FROM machine_state s JOIN release_machine r ON r.machine = s.machine AND r.release IN (s.applied_release, s.desired),
+			LATERAL (SELECT NOT $3::boolean AND import_base_hidden(r.import_base_revision) AS hidden) w
+		WHERE s.machine = $1 AND r.import_base_revision = $2
+		ORDER BY r.release = s.applied_release DESC NULLS LAST LIMIT 1`,
+		m.machine, m.importBase, permittedReader(q, q.cluster)).Scan(&hidden, &redacted)
+	switch {
+	case err != nil:
+		return "", nil, err
+	case hidden:
+		return ownHidden, nil, nil
+	case !redacted.Valid:
+		return ownNotShown, nil, nil
+	}
+	return ownKeys, places.Shown([]byte(redacted.String)), nil
+}
+
+// ownKeysOf is the keys of the settings of own that shown holds, none where own cannot be read as settings.
+func ownKeysOf(at places.Machine, own placedText, shown map[places.Key]bool) []places.Key {
+	r, err := places.Decide(at, nil, []places.Text{own.Text})
+	if err != nil {
+		return nil
+	}
+	var out []places.Key
+	r = r.Lift()
+	for _, s := range r.Settings {
+		out = append(out, s.Key)
+	}
+	for _, f := range r.Refusals {
+		out = append(out, f.Key)
+	}
+	out = slices.DeleteFunc(out, func(k places.Key) bool { return !shown[k] })
+	slices.SortFunc(out, places.Key.Compare)
+	return slices.Compact(out)
+}
+
+// placedAnswer turns decisions about texts into settings.
+type placedAnswer struct {
+	texts  []placedText
+	first  int                   // the position in texts of a decision's first text
+	marked map[int][]ingest.Path // by text, the places that the pinned machinery calls secret
+}
+
+// mark notes the secret places of text i, and is false where it cannot be read.
+func (a *placedAnswer) mark(i int) bool {
+	p, err := ingest.SecretPaths(a.texts[i].Body)
+	if a.marked == nil {
+		a.marked = map[int][]ingest.Path{}
+	}
+	a.marked[i] = p
+	return err == nil
+}
+
+// fragments decides among the fragments alone, and is false where they cannot be read as settings.
+func (a *placedAnswer) fragments(at places.Machine) (places.Result, bool) {
+	var texts []places.Text
+	for i, t := range a.texts[1:] {
+		texts = append(texts, t.Text)
+		if !a.mark(i + 1) {
+			return places.Result{}, false
+		}
+	}
+	r, err := places.Decide(at, nil, texts)
+	return r.Lift(), err == nil
+}
+
+func (a placedAnswer) text(i int) configurationText {
+	t, place := a.texts[i], "machine"
+	switch t.At.Kind {
+	case places.All:
+		place = "all"
+	case places.Role:
+		place = "role"
+	}
+	return configurationText{Place: place, Own: t.Own,
+		Fragment: t.name, Revision: t.revision, Layer: t.layer, Profile: t.profile}
+}
+
+// said is what s says, a value only where it is no secret.
+func (a placedAnswer) said(r places.Result, s places.Side, text int) (v configurationValue, err error) {
+	switch {
+	case s.Deletes():
+		v.Deleted = true
+	case r.Secret(s) || slices.ContainsFunc(a.marked[text], s.Stands):
+		v.Secret = true
+	default:
+		var value string
+		value, err = s.YAML()
+		v.Value = &value
+	}
+	return v, err
+}
+
+func (a placedAnswer) side(r places.Result, s places.Side) (configurationSide, error) {
+	i := a.first + s.Text
+	v, err := a.said(r, s, i)
+	return configurationSide{configurationText: a.text(i), configurationKey: configurationKey(s.Key), configurationValue: v}, err
+}
+
+func (a placedAnswer) sides(r places.Result, sides []places.Side) (out []configurationSide, err error) {
+	for _, s := range sides {
+		o, err := a.side(r, s)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, nil
+}
+
+// decided is the setting k that from gives over the other sides.
+func (a placedAnswer) decided(r places.Result, k places.Key, by string, from places.Side, others []places.Side) (configurationSetting, error) {
+	out := configurationSetting{configurationKey: configurationKey(k), DecidedBy: by}
+	side, err := a.side(r, from)
+	if err != nil {
+		return out, err
+	}
+	out.From, out.configurationValue = &side, side.configurationValue
+	var beats, same []places.Side
+	for _, s := range others {
+		if s.Says(from) {
+			same = append(same, s)
+		} else {
+			beats = append(beats, s)
+		}
+	}
+	if out.Beats, err = a.sides(r, beats); err != nil {
+		return out, err
+	}
+	out.Same, err = a.sides(r, same)
+	return out, err
+}
+
+// settings is what the machine gets. What today's order decides shows the text that it takes, and what
+// Talos put together shows every text that speaks of it.
+func (a placedAnswer) settings(read readPlaces) ([]configurationSetting, error) {
+	out := []configurationSetting{}
+	texts := read.decided.Lift()
+	composed, err := ingest.SecretPaths(read.composed.Text)
+	if err != nil {
+		return nil, err
+	}
+	a.marked[together] = composed
+	for _, s := range read.result.Settings {
+		i, open := read.openAt(s.Key)
+		if !open {
+			o, err := a.decided(texts, s.Key, byPlace, s.Winner, slices.Concat(s.Beats, s.Same))
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, o)
+			continue
+		}
+		o, err := a.today(texts, read.result, s.Key, i, &s.Winner)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	for k, i := range read.by { // what today's composition leaves out has no setting
+		if !slices.ContainsFunc(read.result.Settings, func(s places.Setting) bool { return k.Meets(s.Key) }) {
+			o, err := a.today(texts, read.result, k, i, nil)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, o)
+		}
+	}
+	slices.SortFunc(out, func(x, y configurationSetting) int {
+		return places.Key(x.configurationKey).Compare(places.Key(y.configurationKey))
+	})
+	return out, nil
+}
+
+// openAt is the text that wins where today's order decides about k, and whether it does. Of several keys
+// of by around k the nearest counts.
+func (r readPlaces) openAt(k places.Key) (int, bool) {
+	var near *places.Key
+	for o := range r.by {
+		if o.Meets(k) && (near == nil || len(o.Pointer) > len(near.Pointer) || len(o.Pointer) == len(near.Pointer) && o.Compare(*near) < 0) {
+			near = &o
+		}
+	}
+	if near == nil {
+		return 0, false
+	}
+	return r.by[*near], true
+}
+
+// today is the setting k as today's composition gives it, nil for a setting that it leaves out. Text i
+// wins, or none.
+func (a placedAnswer) today(texts, result places.Result, k places.Key, i int, gets *places.Side) (configurationSetting, error) {
+	sides := texts.Sides(k)
+	if at := slices.IndexFunc(sides, func(s places.Side) bool {
+		return s.Text == i && (gets == nil && s.Deletes() || gets != nil && s.Says(*gets))
+	}); at >= 0 {
+		return a.decided(texts, k, byOrder, sides[at], slices.Delete(slices.Clone(sides), at, at+1))
+	}
+	out := configurationSetting{configurationKey: configurationKey(k), DecidedBy: byTogether,
+		configurationValue: configurationValue{Deleted: gets == nil}}
+	var err error
+	if gets != nil {
+		if out.configurationValue, err = a.said(result, *gets, together); err != nil {
+			return out, err
+		}
+	}
+	out.Sides, err = a.sides(texts, sides)
+	return out, err
+}
+
+// withheld is what the fragments give, and the keys of the machine's own text, whose winner is not told.
+func (a placedAnswer) withheld(fragments places.Result, own []places.Key) ([]configurationSetting, error) {
+	a.first = 1
+	out := []configurationSetting{}
+	add := func(k places.Key, by string) error {
+		sides, err := a.sides(fragments, fragments.Sides(k))
+		if by == byWithheld {
+			mine := []configurationSide{}
+			for _, o := range own {
+				if o.Meets(k) {
+					mine = append(mine, configurationSide{configurationText: a.text(0), configurationKey: configurationKey(o), Withheld: true})
+				}
+			}
+			sides = append(mine, sides...)
+		}
+		out = append(out, configurationSetting{configurationKey: configurationKey(k), DecidedBy: by, Sides: sides})
+		return err
+	}
+	meets := func(k places.Key) bool { return slices.ContainsFunc(own, k.Meets) }
+	for _, k := range own {
+		if err := add(k, byWithheld); err != nil {
+			return nil, err
+		}
+	}
+	for _, s := range fragments.Settings {
+		switch {
+		case slices.Contains(own, s.Key):
+		case meets(s.Key):
+			if err := add(s.Key, byWithheld); err != nil {
+				return nil, err
+			}
+		default:
+			o, err := a.decided(fragments, s.Key, byPlace, s.Winner, slices.Concat(s.Beats, s.Same))
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, o)
+		}
+	}
+	for _, f := range fragments.Refusals {
+		by := byUndecided
+		if slices.Contains(own, f.Key) {
+			continue
+		} else if meets(f.Key) {
+			by = byWithheld
+		}
+		if err := add(f.Key, by); err != nil {
+			return nil, err
+		}
+	}
+	slices.SortFunc(out, func(x, y configurationSetting) int {
+		return places.Key(x.configurationKey).Compare(places.Key(y.configurationKey))
+	})
+	return out, nil
+}
+
+// forms is the settings of read that stand in an old field and in its newer document.
+func (a placedAnswer) forms(read readPlaces) []configurationForms {
+	out := []configurationForms{}
+	of := func(texts []int) (all []configurationText) {
+		for _, i := range texts {
+			all = append(all, a.text(i))
+		}
+		return all
+	}
+	for _, f := range read.twoForms {
+		out = append(out, configurationForms{f.Old, f.Kind, of(f.OldIn), of(f.NewerIn)})
+	}
+	return out
+}

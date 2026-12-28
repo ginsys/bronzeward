@@ -320,6 +320,26 @@ func Trace(s Sanitized, values map[string]provider.Value, first, flip int) (Reso
 // same fields identification extracts without a mark. It holds no value.
 type SecretLeaves struct{ paths []Path }
 
+// SecretPaths is the places of the stored text s that the pinned machinery redacts and that hold a value
+// and no reference. A stored text has none unless it was stored before the machinery knew the field.
+func SecretPaths(s Sanitized) ([]Path, error) {
+	docs, err := parseStream(s.Documents())
+	if err != nil {
+		return nil, err
+	}
+	var out []Path
+	for i, d := range docs {
+		pointers, err := schemaPointers(d, i, nil)
+		if err != nil {
+			return nil, err
+		}
+		for _, sp := range pointers {
+			out = append(out, Path{Doc: i, Pointer: sp.pointer})
+		}
+	}
+	return out, nil
+}
+
 // SchemaSecretLeaves is the places of s, with its values resolved, that hold a secret field of the
 // pinned machinery. A value is read only to ask the machinery which fields it redacts.
 func SchemaSecretLeaves(s Sanitized, values map[string]provider.Value) (SecretLeaves, error) {

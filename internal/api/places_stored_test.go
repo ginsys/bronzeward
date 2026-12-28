@@ -166,7 +166,7 @@ func TestCAKeyVersion(t *testing.T) {
 	}
 }
 
-// TestNoImportBase: a publication leaves out a machine without an import base in use, so the read finds no
+// TestNoImportBase: a publication with no draft leaves out a machine without an import base in use, so the read finds no
 // text and no fault there, also where the published assignment selects a fragment that is gone.
 func TestNoImportBase(t *testing.T) {
 	b := newBuildEnv(t)

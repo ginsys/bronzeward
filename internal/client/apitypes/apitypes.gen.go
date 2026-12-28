@@ -140,6 +140,150 @@ func (e ClusterDeletionBodyRole) Valid() bool {
 	}
 }
 
+// Defines values for ConfigurationBodyOwnText.
+const (
+	ConfigurationBodyOwnTextHidden   ConfigurationBodyOwnText = "hidden"
+	ConfigurationBodyOwnTextKeys     ConfigurationBodyOwnText = "keys"
+	ConfigurationBodyOwnTextNotShown ConfigurationBodyOwnText = "not-shown"
+	ConfigurationBodyOwnTextRead     ConfigurationBodyOwnText = "read"
+)
+
+// Valid indicates whether the value is a known member of the ConfigurationBodyOwnText enum.
+func (e ConfigurationBodyOwnText) Valid() bool {
+	switch e {
+	case ConfigurationBodyOwnTextHidden:
+		return true
+	case ConfigurationBodyOwnTextKeys:
+		return true
+	case ConfigurationBodyOwnTextNotShown:
+		return true
+	case ConfigurationBodyOwnTextRead:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ConfigurationBodyReason.
+const (
+	ConfigurationBodyReasonDiffers       ConfigurationBodyReason = "differs"
+	ConfigurationBodyReasonNoImportBase  ConfigurationBodyReason = "no-import-base"
+	ConfigurationBodyReasonNotComposed   ConfigurationBodyReason = "not-composed"
+	ConfigurationBodyReasonNotSettings   ConfigurationBodyReason = "not-settings"
+	ConfigurationBodyReasonSecretNotText ConfigurationBodyReason = "secret-not-text"
+)
+
+// Valid indicates whether the value is a known member of the ConfigurationBodyReason enum.
+func (e ConfigurationBodyReason) Valid() bool {
+	switch e {
+	case ConfigurationBodyReasonDiffers:
+		return true
+	case ConfigurationBodyReasonNoImportBase:
+		return true
+	case ConfigurationBodyReasonNotComposed:
+		return true
+	case ConfigurationBodyReasonNotSettings:
+		return true
+	case ConfigurationBodyReasonSecretNotText:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ConfigurationFaultCause.
+const (
+	ConfigurationFaultCauseNoRevision   ConfigurationFaultCause = "no-revision"
+	ConfigurationFaultCauseOtherLayer   ConfigurationFaultCause = "other-layer"
+	ConfigurationFaultCausePinMoved     ConfigurationFaultCause = "pin-moved"
+	ConfigurationFaultCauseTwoRevisions ConfigurationFaultCause = "two-revisions"
+)
+
+// Valid indicates whether the value is a known member of the ConfigurationFaultCause enum.
+func (e ConfigurationFaultCause) Valid() bool {
+	switch e {
+	case ConfigurationFaultCauseNoRevision:
+		return true
+	case ConfigurationFaultCauseOtherLayer:
+		return true
+	case ConfigurationFaultCausePinMoved:
+		return true
+	case ConfigurationFaultCauseTwoRevisions:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ConfigurationSettingDecidedBy.
+const (
+	ConfigurationSettingDecidedByOrder     ConfigurationSettingDecidedBy = "order"
+	ConfigurationSettingDecidedByPlace     ConfigurationSettingDecidedBy = "place"
+	ConfigurationSettingDecidedByTogether  ConfigurationSettingDecidedBy = "together"
+	ConfigurationSettingDecidedByUndecided ConfigurationSettingDecidedBy = "undecided"
+	ConfigurationSettingDecidedByWithheld  ConfigurationSettingDecidedBy = "withheld"
+)
+
+// Valid indicates whether the value is a known member of the ConfigurationSettingDecidedBy enum.
+func (e ConfigurationSettingDecidedBy) Valid() bool {
+	switch e {
+	case ConfigurationSettingDecidedByOrder:
+		return true
+	case ConfigurationSettingDecidedByPlace:
+		return true
+	case ConfigurationSettingDecidedByTogether:
+		return true
+	case ConfigurationSettingDecidedByUndecided:
+		return true
+	case ConfigurationSettingDecidedByWithheld:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ConfigurationSidePlace.
+const (
+	ConfigurationSidePlaceAll     ConfigurationSidePlace = "all"
+	ConfigurationSidePlaceMachine ConfigurationSidePlace = "machine"
+	ConfigurationSidePlaceRole    ConfigurationSidePlace = "role"
+)
+
+// Valid indicates whether the value is a known member of the ConfigurationSidePlace enum.
+func (e ConfigurationSidePlace) Valid() bool {
+	switch e {
+	case ConfigurationSidePlaceAll:
+		return true
+	case ConfigurationSidePlaceMachine:
+		return true
+	case ConfigurationSidePlaceRole:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ConfigurationTextPlace.
+const (
+	ConfigurationTextPlaceAll     ConfigurationTextPlace = "all"
+	ConfigurationTextPlaceMachine ConfigurationTextPlace = "machine"
+	ConfigurationTextPlaceRole    ConfigurationTextPlace = "role"
+)
+
+// Valid indicates whether the value is a known member of the ConfigurationTextPlace enum.
+func (e ConfigurationTextPlace) Valid() bool {
+	switch e {
+	case ConfigurationTextPlaceAll:
+		return true
+	case ConfigurationTextPlaceMachine:
+		return true
+	case ConfigurationTextPlaceRole:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DeletionPreviewBodyStays.
 const (
 	DeletionPreviewBodyStaysActs                      DeletionPreviewBodyStays = "acts"
@@ -2429,6 +2573,151 @@ type ClusterInput struct {
 	TalosClusterId string `json:"talosClusterId"`
 }
 
+// ConfigurationBody What one machine gets (persistence and API §3.1.2). A null is something that the server did not look at for this caller.
+type ConfigurationBody struct {
+	// At The settings that the reason is about.
+	At *[]ConfigurationKey `json:"at"`
+
+	// Compared The result equals what today's composition gives.
+	Compared bool `json:"compared"`
+
+	// Hostname The name that a release made now would fill in.
+	Hostname *string `json:"hostname"`
+	Machine  struct {
+		Id   string  `json:"id"`
+		Name *string `json:"name"`
+
+		// Role The role recorded with the import base in use.
+		Role *string `json:"role"`
+	} `json:"machine"`
+
+	// OwnText What the answer took from the machine's own text: its settings, the keys that the release shows, or nothing. Null without an import base.
+	OwnText *ConfigurationBodyOwnText `json:"ownText"`
+
+	// OwnTextNotRead The machine's own text can give more than this answer says.
+	OwnTextNotRead bool `json:"ownTextNotRead"`
+
+	// Readable Whether the stored texts can be read as places.
+	Readable *bool                    `json:"readable"`
+	Reason   *ConfigurationBodyReason `json:"reason"`
+
+	// Refused What a publication would refuse in the machine's selections. An empty list does not say that it would pass.
+	Refused []ConfigurationFault `json:"refused"`
+
+	// Release The Applied release; null when there is none.
+	Release  *ConfigurationRelease  `json:"release"`
+	Settings []ConfigurationSetting `json:"settings"`
+
+	// TwoForms Each setting that stands in an old field and in its newer document.
+	TwoForms *[]ConfigurationForms `json:"twoForms"`
+}
+
+// ConfigurationBodyOwnText What the answer took from the machine's own text: its settings, the keys that the release shows, or nothing. Null without an import base.
+type ConfigurationBodyOwnText string
+
+// ConfigurationBodyReason defines model for ConfigurationBody.Reason.
+type ConfigurationBodyReason string
+
+// ConfigurationFault defines model for ConfigurationFault.
+type ConfigurationFault struct {
+	Cause    ConfigurationFaultCause `json:"cause"`
+	Fragment *string                 `json:"fragment,omitempty"`
+	Layer    *string                 `json:"layer,omitempty"`
+	Profile  *string                 `json:"profile,omitempty"`
+	Revision *string                 `json:"revision,omitempty"`
+	Sources  *[]map[string]string    `json:"sources,omitempty"`
+}
+
+// ConfigurationFaultCause defines model for ConfigurationFault.Cause.
+type ConfigurationFaultCause string
+
+// ConfigurationForms defines model for ConfigurationForms.
+type ConfigurationForms struct {
+	// Kind The kind of its newer document.
+	Kind    string              `json:"kind"`
+	NewerIn []ConfigurationText `json:"newerIn"`
+
+	// Old The setting in its old field.
+	Old   string              `json:"old"`
+	OldIn []ConfigurationText `json:"oldIn"`
+}
+
+// ConfigurationKey defines model for ConfigurationKey.
+type ConfigurationKey struct {
+	// Document The document's kind, and its name after a slash; empty for the machine document.
+	Document string `json:"document"`
+	Pointer  string `json:"pointer"`
+}
+
+// ConfigurationRelease defines model for ConfigurationRelease.
+type ConfigurationRelease struct {
+	Id string `json:"id"`
+
+	// SameTexts Whether what the machine runs was made from the revisions that this answer reads.
+	SameTexts bool `json:"sameTexts"`
+}
+
+// ConfigurationSetting One setting. At most one of `value`, `deleted` and `secret` is the outcome; none where `decidedBy` is `undecided` or `withheld`, which does not say that the machine gets nothing.
+type ConfigurationSetting struct {
+	Beats     *[]ConfigurationSide          `json:"beats,omitempty"`
+	DecidedBy ConfigurationSettingDecidedBy `json:"decidedBy"`
+	Deleted   *bool                         `json:"deleted,omitempty"`
+	Document  string                        `json:"document"`
+
+	// From What one text says of a setting, and where in it: one of `value`, `deleted`, `secret` and `withheld`.
+	From    *ConfigurationSide   `json:"from,omitempty"`
+	Pointer string               `json:"pointer"`
+	Same    *[]ConfigurationSide `json:"same,omitempty"`
+	Secret  *bool                `json:"secret,omitempty"`
+
+	// Sides Every text that speaks of the setting, where the answer names no winner.
+	Sides *[]ConfigurationSide `json:"sides,omitempty"`
+
+	// Value The value as its text spells it.
+	Value *string `json:"value,omitempty"`
+}
+
+// ConfigurationSettingDecidedBy defines model for ConfigurationSetting.DecidedBy.
+type ConfigurationSettingDecidedBy string
+
+// ConfigurationSide What one text says of a setting, and where in it: one of `value`, `deleted`, `secret` and `withheld`.
+type ConfigurationSide struct {
+	Deleted  *bool   `json:"deleted,omitempty"`
+	Document string  `json:"document"`
+	Fragment *string `json:"fragment,omitempty"`
+	Layer    *string `json:"layer,omitempty"`
+
+	// Own The machine's own text.
+	Own     bool                   `json:"own"`
+	Place   ConfigurationSidePlace `json:"place"`
+	Pointer string                 `json:"pointer"`
+
+	// Profile The profile that brings the fragment.
+	Profile  *string `json:"profile,omitempty"`
+	Revision string  `json:"revision"`
+	Secret   *bool   `json:"secret,omitempty"`
+	Value    *string `json:"value,omitempty"`
+
+	// Withheld The caller may not read this text.
+	Withheld *bool `json:"withheld,omitempty"`
+}
+
+// ConfigurationSidePlace defines model for ConfigurationSide.Place.
+type ConfigurationSidePlace string
+
+// ConfigurationText defines model for ConfigurationText.
+type ConfigurationText struct {
+	Fragment *string                `json:"fragment,omitempty"`
+	Layer    *string                `json:"layer,omitempty"`
+	Own      bool                   `json:"own"`
+	Place    ConfigurationTextPlace `json:"place"`
+	Profile  *string                `json:"profile,omitempty"`
+	Revision string                 `json:"revision"`
+}
+
+// ConfigurationTextPlace defines model for ConfigurationText.Place.
+type ConfigurationTextPlace string
+
 // ContinuationInput defines model for ContinuationInput.
 type ContinuationInput = map[string]interface{}
 
@@ -4496,6 +4785,12 @@ type PostClustersParams struct {
 
 	// BronzewardExpectedEpoch Optional; the epoch identity the client expects. When the key has no record and this names another epoch, the request is refused 412 epoch-mismatch and its own transaction commits nothing. An empty one or two of them are 400 invalid-request (API revision 2; persistence and API §7.2, §9.1).
 	BronzewardExpectedEpoch *ExpectedEpoch `json:"Bronzeward-Expected-Epoch,omitempty"`
+}
+
+// GetClustersIdConfigurationParams defines parameters for GetClustersIdConfiguration.
+type GetClustersIdConfigurationParams struct {
+	// Machine A machine of the cluster, once.
+	Machine string `form:"machine" json:"machine"`
 }
 
 // PostClustersIdDeletionsParams defines parameters for PostClustersIdDeletions.

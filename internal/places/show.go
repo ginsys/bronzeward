@@ -1,0 +1,136 @@
+package places
+
+import (
+	"bytes"
+	"cmp"
+	"errors"
+	"io"
+	"slices"
+	"strings"
+
+	"go.yaml.in/yaml/v3"
+
+	"github.com/ginsys/bronzeward/internal/ingest"
+)
+
+// Sides is every side of r that speaks of k: at it, inside it, or about a block that it is inside of, in
+// the order of the texts.
+func (r Result) Sides(k Key) []Side {
+	var out []Side
+	take := func(sides ...Side) {
+		for _, s := range sides {
+			if s.about(k) && !slices.ContainsFunc(out, func(o Side) bool { return o.Text == s.Text && o.Key == s.Key && o.Says(s) }) {
+				out = append(out, s)
+			}
+		}
+	}
+	for _, s := range r.Settings {
+		take(s.Winner)
+		take(s.Beats...)
+		take(s.Same...)
+	}
+	for _, f := range r.Refusals {
+		take(f.Sides...)
+		take(f.Beside...)
+	}
+	slices.SortStableFunc(out, func(a, b Side) int { return cmp.Or(cmp.Compare(a.Text, b.Text), a.Key.compare(b.Key)) })
+	return out
+}
+
+// about reports whether s speaks of k. An empty block says nothing about what is inside it.
+func (s Side) about(k Key) bool {
+	return k.meets(s.Key) && !(k.inside(s.Key) && !s.absent && s.Node.Kind == yaml.MappingNode)
+}
+
+// Meets reports whether one of the two keys is the other or is inside it.
+func (k Key) Meets(o Key) bool { return k.meets(o) }
+
+// Compare orders keys by document, then by pointer.
+func (k Key) Compare(o Key) int { return k.compare(o) }
+
+// Deletes reports whether s takes the setting away.
+func (s Side) Deletes() bool { return s.absent }
+
+// Says reports whether s and o say the same.
+func (s Side) Says(o Side) bool { return s.absent == o.absent && (s.absent || s.value == o.value) }
+
+// Stands reports whether the path p of the side's own text is in what s says, or s in what is at p.
+func (s Side) Stands(p ingest.Path) bool {
+	n := min(len(p.Pointer), len(s.at.Pointer))
+	return p.Doc == s.at.Doc && slices.Equal(p.Pointer[:n], s.at.Pointer[:n])
+}
+
+// YAML is what s says as its text spells it, "" for a delete. It holds the name of a reference and not
+// its value, and no comment.
+func (s Side) YAML() (string, error) {
+	if s.absent {
+		return "", nil
+	}
+	var clean func(n *yaml.Node) *yaml.Node
+	clean = func(n *yaml.Node) *yaml.Node {
+		n = deref(n)
+		out := plain(n)
+		for _, c := range n.Content {
+			out.Content = append(out.Content, clean(c))
+		}
+		return out
+	}
+	b, err := yaml.Marshal(clean(s.Node))
+	if err != nil {
+		return "", errors.New("places: a value that cannot be written")
+	}
+	return strings.TrimSuffix(string(b), "\n"), nil
+}
+
+// Secret reports whether a reference stands in what s says, an embedded document of it included.
+func (r Result) Secret(s Side) bool {
+	var holds func(n *yaml.Node) bool
+	holds = func(n *yaml.Node) bool {
+		n = deref(n)
+		if _, ok := r.embedded[n]; ok {
+			var doc yaml.Node
+			if err := yaml.Unmarshal([]byte(n.Value), &doc); err != nil || slices.ContainsFunc(doc.Content, holds) {
+				return true
+			}
+		}
+		return n.Tag == refTag || slices.ContainsFunc(n.Content, holds)
+	}
+	return holds(s.Node)
+}
+
+// Shown is every key that stands in the documents of b, the blocks around a setting included. It is nil
+// where b does not parse.
+func Shown(b []byte) map[Key]bool {
+	out := map[Key]bool{}
+	for d := yaml.NewDecoder(bytes.NewReader(b)); ; {
+		var doc yaml.Node
+		if err := d.Decode(&doc); errors.Is(err, io.EOF) {
+			return out
+		} else if err != nil {
+			return nil
+		}
+		if len(doc.Content) == 0 {
+			continue
+		}
+		id := documentID(doc.Content[0])
+		var walk func(n *yaml.Node, pointer string)
+		walk = func(n *yaml.Node, pointer string) {
+			out[Key{Document: id, Pointer: pointer}] = true
+			if n = deref(n); n.Kind == yaml.MappingNode {
+				for i := 0; i+1 < len(n.Content); i += 2 {
+					walk(n.Content[i+1], pointer+"/"+escape.Replace(deref(n.Content[i]).Value))
+				}
+			}
+		}
+		walk(doc.Content[0], "")
+	}
+}
+
+// documentID is the Document of the keys of the document top.
+func documentID(top *yaml.Node) string {
+	id := escape.Replace(field(top, "kind"))
+	if name := field(top, "name"); id != "" && name != "" {
+		id += "/" + name
+	}
+	return id
+}

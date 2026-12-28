@@ -3,8 +3,6 @@ package places
 import (
 	"maps"
 	"slices"
-
-	"go.yaml.in/yaml/v3"
 )
 
 // Take is r with what other says at k: the setting k, what is inside it and the values it is inside of.
@@ -104,12 +102,10 @@ func (r Result) documents() (out []string) {
 }
 
 // Speaks reports whether r says something at k, inside it, or about a block or a value that k is inside of,
-// and whether it refuses that. An empty block says nothing about what is inside it.
+// and whether it refuses that.
 func (r Result) Speaks(k Key) (says, refused bool) {
 	refused = slices.ContainsFunc(r.Refusals, func(f Refusal) bool { return k.meets(f.Key) })
-	return refused || slices.ContainsFunc(r.Settings, func(s Setting) bool {
-		return k.meets(s.Key) && !(k.inside(s.Key) && !s.Winner.absent && s.Winner.Node.Kind == yaml.MappingNode)
-	}), refused
+	return refused || slices.ContainsFunc(r.Settings, func(s Setting) bool { return s.Winner.about(k) }), refused
 }
 
 func (k Key) meets(o Key) bool { return o == k || o.inside(k) || k.inside(o) }

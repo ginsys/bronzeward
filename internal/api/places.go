@@ -36,6 +36,7 @@ type readPlaces struct {
 	at     []places.Key // the settings unread is about
 	// twoForms are the settings that a publication refuses: an old field and its newer document.
 	twoForms []compile.TwoForms
+	composed compile.Composed // today's composition
 }
 
 const (
@@ -82,7 +83,7 @@ func readAsPlaces(machine places.Machine, texts []placedText) (readPlaces, error
 		r, err := places.Decide(machine, nil, []places.Text{t})
 		return r.Lift(), err
 	}
-	out.twoForms = composed.TwoForms
+	out.twoForms, out.composed = composed.TwoForms, composed
 	if out.decided, err = places.Decide(machine, nil, plain); err != nil {
 		out.unread = unreadText
 		return out, nil
@@ -181,7 +182,7 @@ type standingMachine struct {
 
 // standing reads a machine of the cluster, sql.ErrNoRows for one that is not there. It stops at no fault, so
 // it answers a state that a publication refuses too. A machine without an import base has no texts
-// and no faults, as a publication leaves it out.
+// and no faults: with no draft, a publication leaves it out.
 func standing(ctx context.Context, tx *sql.Tx, cluster, machine string) (standingMachine, error) {
 	r := &snapshotReader{ctx: ctx, tx: tx, j: publishJob{cluster: cluster}}
 	if err := r.readStates(); err != nil {
