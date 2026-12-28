@@ -58,12 +58,11 @@ func (c *changeEnv) imported(source, continuer string) {
 
 // post writes body to the cluster's changes as token, under a new key unless one is given.
 func (c *changeEnv) post(token, body string, key ...string) *httptest.ResponseRecorder {
-	c.n++
-	k := fmt.Sprintf("k-change-%012d", c.n)
-	if len(key) > 0 {
-		k = key[0]
+	if len(key) == 0 { // a caller that runs beside others brings its own
+		c.n++
+		key = []string{fmt.Sprintf("k-change-%012d", c.n)}
 	}
-	return c.do(c.api, call{method: "POST", path: prefix + "/clusters/" + c.cluster + "/changes", token: token, key: k, body: body})
+	return c.do(c.api, call{method: "POST", path: prefix + "/clusters/" + c.cluster + "/changes", token: token, key: key[0], body: body})
 }
 
 // set is the body that types value at place (a machine's identifier, or a wider place).
@@ -571,9 +570,10 @@ func TestChangeAtOnce(t *testing.T) {
 		body := set("all", "", fmt.Sprintf("/machine/env/BW_%d", i), "x", rev)
 		for j := range codes {
 			wg.Add(1)
+			k := fmt.Sprintf("k-change-replace-%02d-%02d", i, j)
 			go func() {
 				defer wg.Done()
-				codes[j] = c.post(author, body).Code
+				codes[j] = c.post(author, body, k).Code
 			}()
 		}
 		wg.Wait()
@@ -597,6 +597,24 @@ func TestChangeReplacesAnotherAct(t *testing.T) {
 	var act string
 	if err := c.db.QueryRow(`SELECT act FROM waiting_change WHERE id = $1`, row.ID).Scan(&act); err != nil || act != "set" {
 		t.Errorf("%q %v", act, err)
+	}
+}
+
+// §3.7: the list judges who reads a value of the state it reads the rows of.
+func TestChangeListOfOneState(t *testing.T) {
+	c := newChangeEnv(t, nil)
+	author := c.human("h-author")
+	row := decode[changeBody](t, c.post(author, set("all", "", "/machine/env/BW_X", "v")), http.StatusCreated)
+	later := false
+	c.api.o.inSnapshot = func(int) error {
+		later = true
+		_, err := c.db.Exec(`UPDATE waiting_change SET text = 'later' WHERE id = $1`, row.ID)
+		return err
+	}
+	rec := c.do(c.api, call{method: "GET", path: prefix + "/clusters/" + c.cluster + "/changes", token: author})
+	items := decode[listPage[changeBody]](t, rec, 200).Items
+	if !later || len(items) != 1 || items[0].Value == nil || *items[0].Value != "v" {
+		t.Errorf("read one state: %v %s", later, rec.Body)
 	}
 }
 

@@ -47,12 +47,11 @@ func Type(value Unresolved, document string, path []string, decodes func([]byte)
 	}
 	d := yaml.NewDecoder(bytes.NewReader(value.bytes()))
 	var docs []*yaml.Node
+	var broken error // the documents before the fault are judged first
 	for {
 		var doc yaml.Node
-		if err := d.Decode(&doc); errors.Is(err, io.EOF) {
+		if broken = d.Decode(&doc); broken != nil {
 			break
-		} else if err != nil {
-			return Typed{Fault: unread}, nil
 		}
 		docs = append(docs, &doc)
 	}
@@ -133,6 +132,9 @@ func Type(value Unresolved, document string, path []string, decodes func([]byte)
 	}
 	if shape {
 		return Typed{Fault: TypedNotASetting}, nil
+	}
+	if !errors.Is(broken, io.EOF) {
+		return Typed{Fault: unread}, nil
 	}
 	reason, err := decodes(b)
 	if err != nil {
