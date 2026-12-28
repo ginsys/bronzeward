@@ -71,9 +71,9 @@ earlier commit; without one, one source tree stands for both. On a throwaway clu
 `v0.1.0-alpha.1` to a locally built release with a test-only migration and back, under a request loop. One of 241
 API reads failed during the update and is not explained; none of 156 did during the rollback
 ([record](../../design/research/20261224-kube-shape-rehearsal.md#several-pods-an-update-and-a-rollback)).
-Between two published releases, `v0.1.0-alpha.1` to `v0.1.0-alpha.2` ran once, on a cluster in use with one replica:
-18 page requests about 5 seconds apart, all answered `200`; the older server served for two minutes on the migrated
-database with no error in its log. That run says nothing about going back.
+The update between two published releases, from `v0.1.0-alpha.1` to `v0.1.0-alpha.2`, ran once, on a cluster in use
+with one replica: 18 page requests about 5 seconds apart, all answered `200`; the older server served for two minutes
+on the migrated database with no error in its log. That run says nothing about going back.
 
 **With the Kubernetes manifests of `v0.1.0-alpha.1`, replacing the pods can fail a few requests** with `503`:
 a gateway still sends to a pod that is stopping. Later manifests let both containers wait 10 seconds before they
