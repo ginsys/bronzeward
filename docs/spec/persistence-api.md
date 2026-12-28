@@ -650,8 +650,9 @@ via the profile only where the pinned revision is not the adopted one, as a
 second item, since it compiles the pin where no machine selects the name itself.
 They compare with the published head, so a draft
 that proposes a revision changes their answer only once it is published. Both
-read the source graph and render nothing; a machine's result before publication
-is the preview of §3.1.2, which is not built. Both count only the machines a publication would
+read the source graph and render nothing. What a machine
+gets from the published state is the read by place (§3.1.2, not built); its result
+before publication is planned in ginsys/bronzeward#1731. Both count only the machines a publication would
 cover, those with an import base (choice §17.33). In the published state that is
 the Applied release's (§3.2), so a machine published and not yet adopted or
 applied is counted by no adoptions item.
@@ -695,84 +696,181 @@ cases the implementing issues carry:
    an approval each cover one cluster (choice §17.28), so no confirmation spans
    clusters (§3.1 states what is decided and not built).
 
-### 3.1.2 Previewing a draft (specified, not built)
+### 3.1.2 Reading a configuration by place (specified, not built)
 
-**Specified, not built** (ginsys/bronzeward#336; choice §17.77). What is
-composed, what is shown, how a field's origin is found, what is not run, and
-what is not yet measured are
-[compilation §8.5](compilation.md#85-draft-preview). The composition resolves no
-secret. The use: a person edits a fragment that ten machines use, takes the
-machines from the impact read (§3.1.1), and previews each.
+**Specified, not built** (ginsys/bronzeward#1730; choice §17.77). A person opens
+a place or a machine of a cluster and reads each setting, the text that gives
+it and what that text beats. Which text gives a setting, and how what is stored
+today is read as places, are
+[compilation §6.4](compilation.md#64-which-text-gives-a-setting).
 
-**The route.** `GET /drafts/{id}/machines/{m}/preview`, one machine per request.
-It is a request, not an operation: it stores nothing, records no act and writes
-none of the answer to a log. Every answer, refusals included, carries
-`Cache-Control: no-store`. It has no ETag. The server computes a bounded number
-of previews at once, and a further request waits its turn; the bound and the
-request's deadline are set when it is built, after the time is measured.
+**The route.** `GET /clusters/{id}/configuration` with exactly one of
+`machine=<id>` and `place=all`, `controlplane` or `worker`; anything else is
+`400 invalid-request`. It is a request, not an operation: it stores nothing,
+records no act, opens no secret, calls no node and writes none of the answer to a
+log. Every answer, refusals included, carries `Cache-Control: no-store`, and none
+has an ETag. One `REPEATABLE READ` snapshot, taken under the installation state
+`FOR SHARE`, reads the cluster as it stands, with no draft, and writes nothing. Any
+role on the cluster reads it, a service included. An unknown cluster, or a machine
+that is not the cluster's, is `404 not-found`. A snapshot that keeps meeting
+another write is `503 transient-conflict`.
 
-**The state read.** One read-only `REPEATABLE READ` transaction selects and
-orders the machine's inputs as §6.1 step 1 does for a publication of the open
-draft. `m` must be a machine that publication would cover.
-
-**Who may read it.** `author`, human only; automation is refused, because it
-may not read a base's document. The caller must also pass every check of
-`GET /import-base-revisions/{id}/document` (§9.2) for the import base revision
-the preview composes, the draft's entry or else the `Applied` one, with the same
-refusals: `403 forbidden` with `rule: not-the-importer`, `409 conflict` with
-`rule: import-not-reviewed`, and on a hidden base `403 forbidden` with
-`rule: copy-hidden` for a caller who is not a permitted reader (§3.2.1). Stated
-as a rule: **a preview is admitted where the same caller is admitted to the read
-of the draft and to the read of that base's document.** Where grants have a
-scope (§10.6), whatever narrows either read narrows the preview with no further
-rule; the cluster is the draft's. The checks run in this order, and the base's
-text is selected only after all pass: the role; the draft, `404 not-found` or
-`409 conflict` for one that is not open; the machine, `404 not-found`; the
-base's document.
-
-**Why not any role, as the release review.** The preview shows the text of an
-import base before publication. A `viewer` cannot read that text today, and it
-can hold a secret nobody marked. **Why a whole refusal** and no preview with the
-base's fields left blank: origins, and the fields a fragment leaves unchanged,
-would compare a fragment's literals with the withheld text, which would let a
-guess about it be tested. Cost: for a machine whose base is a file import, only
-the importer previews it, until a base read from a node is `Applied`; on a
-hidden base, only a permitted reader, and for a file import only an importer who
-is one.
-
-**The answer**, `200`:
+**A setting** in the answer:
 
 | Member | Content |
 | --- | --- |
-| `draft`, `machine`, `mode` | the draft's identifier, the machine's, and the platform mode |
-| `inputs` | the draft's `revision`; the import base revision; the assignment revision, or `null`; every fragment and profile revision used, in composition order for fragments; the machine's name, or `null`; the contract |
-| `staleHeads` | each head the draft changes that has moved since the draft's base, as §4.2's first form names it: a publication of this draft would answer `409 stale-input` |
-| `previewable`, `reason` | `false` with `not-previewable` (compilation §8.5), and then `configuration` is `null` and the members below it are empty or `null` |
-| `configuration` | the redacted configuration |
-| `hostname` | the decided hostname's `source` and, for `machine-name`, `name`, as a release machine records them (§9.3), without `nodeName` |
-| `origins` | for each path of `configuration`, `lastChangedBy`: `import-base`, a fragment revision, `machine-name` or `unknown` |
-| `removed`, `unattributableLists` | each removed path with the fragment revision, and each such list with the fragment revision or `machine-name` |
-| `overridden` | each path of an import base reference that a fragment overrides or deletes, with the fragment: publication would refuse it |
+| `document`, `pointer` | the document's kind and name, and the path in it |
+| `from`, `beats`, `same` | the side that gives it, the sides that it beats, and those that say the same |
+| `sides` | instead of these three, where the answer names no winner: every text that speaks of it |
+| `decidedBy` | `place`: the rules of compilation §6.4. `order`: today's composition order, where the rules refuse or say otherwise. `together`: Talos put the value together, and it stands in no text as it is. `undecided` and `withheld`: see below |
+| `value`, `deleted`, `secret` | one of them for the outcome: the value as the text spells it, that the setting is absent, or that it is a secret, kept in OpenBao. None where `decidedBy` is `undecided` or `withheld`. It is what the machine gets, except where the answer says `ownTextNotRead: true`: then it is only what the fragments give, and the machine's own text can give something else |
 
-**Whether an answer is current.** A draft is mutable, and a head the draft does
-not change can move by another publication while the draft's ETag stays (§4.2).
-So the draft's ETag alone does not tell. An answer is outdated when a new read
-answers other `inputs` or `staleHeads`. Clients say which draft revision a shown
-preview belongs to.
+**A side** has its `place` (`all`, `role` or `machine`), whether it is the
+machine's `own` text, its `fragment`, `revision`, `layer` and, where a profile
+brings it, `profile`, and one of `value`, `deleted`, `secret` and `withheld`. A
+side is `secret` where its text holds a reference there, or where the pinned
+machinery marks the path secret.
 
-**What the clients show.** Both say that a preview is **not a publication
-check**. The command line, `bronzewardctl draft preview <draft> <machine>`,
-prints the configuration, each line with its "last changed by", then the inputs
-and the checks not run (compilation §8.5). The web opens the same from each
-affected machine on the draft's page, with the source beside the field.
+**`undecided` and `withheld` do not say that the machine gets nothing.** The
+machine does get a value, or the setting is absent, as today's composition
+decides. `undecided` says that this answer composed nothing: the read of the
+machine tells. `withheld` says that a side is the machine's own text, which this
+caller may not read: a caller who passes the check below reads which side wins.
 
-**When it is built,** the route takes the next API revision (§9.1), its rows in
-the tables of §9.2, §10.3.4 and §10.6, whose counts hold the operations of
-`api/openapi.yaml` and so do not count it yet, and its row in §3.2.1's table of
-views. Tests the route requires, each with a control that can fail: each refusal
-above, with the base's text not selected; automation; a draft not open; a
-machine not covered; a head that moved without the draft; nothing stored and no
-act.
+#### One machine
+
+| Member | Content |
+| --- | --- |
+| `machine` | its identifier, `name` and `role` |
+| `ownText` | what the answer took from the machine's own text: `read`, its settings with their values, for a caller who passes the check below; and for any other caller `keys`, the keys that the release shows; `hidden`, nothing, since a warden hid the copy; `not-shown`, nothing, since the release has no redacted configuration. `null` without an import base |
+| `ownTextNotRead` | `false` where `ownText` is `read`, and for a machine without an import base, which has no own text; else `true` |
+| `readable`, `reason`, `at` | `false` with a reason of compilation §6.4 where the stored texts cannot be read as places yet, and the settings that the reason is about; `settings` is then empty. The releases of the machine stay as they are. A machine without an import base is `false` with `no-import-base` for every caller, which is no secret |
+| `compared` | whether the result was composed and equals, by digest, what today's composition gives with the same made-up text for each secret |
+| `settings` | in the order of the documents and paths |
+| `twoForms` | each setting that stands in an old field and in its newer document, with the texts of each |
+| `refused` | below |
+| `release` | the `Applied` release, or `null`, and `sameTexts`: whether it was made from the import base and the fragment revisions that this answer reads. `false` means that what the machine runs differs from what is shown here, or can |
+| `hostname` | the name that a release made now would fill in, or `null` (compilation §6 step 5a) |
+
+**The role** is the one recorded with the import base in use (§3.2, choice
+§17.49), not one read from the text. A thinned revision keeps the role of the
+revision it was split from, also where the split moved `machine.type` into a
+fragment, so the record counts where the text no longer says it. It can differ
+from the `role` of `GET /machines`, which is that of the newest import base
+revision, published or not. It decides no fragment: today an assignment gives
+fragments to a machine by name. It is `null` for a base imported before the role
+was recorded, or whose document names none; a role fragment then stands at the
+machine's role without its name, and `place=controlplane` and `place=worker`
+leave the machine out and name it in `withoutRole`. Every role reads it, as in
+`GET /machines`.
+
+#### One place
+
+`place` composes nothing. It decides among the fragments that stand there, and
+`compared` is always `false`.
+
+- `machines`: every machine that stands at the place, with its name and role,
+  also where no fragment stands there. After an import nothing is shared yet, and
+  the answer says so by its empty `settings` beside its machines.
+- `settings`: each with the `machines` that get it, since an assignment gives a
+  fragment to a machine and not to a cluster. Machines that get other fragments
+  at the place have a line of their own.
+- `beats` names what a wider place gives, and `overriddenBy` the fragments of
+  narrower places, with their machines.
+- What the rules refuse between two fragments of the place is `undecided`.
+- `ownTextNotRead` is `true`: a machine's own text can give the setting too. The
+  read of the machine tells.
+- Where the fragments that it reads cannot be read as settings, `readable` is
+  `false` with `not-settings`, and `settings` is empty.
+- It cannot name a machine that cannot be read as places, since only a
+  composition of each machine tells. That is the read of the machine.
+
+#### Who reads the machine's own text
+
+The accepted design gives a `viewer` which settings stand in an own fragment and
+where they come from, but not their values
+([Who may do what](../design/way-of-working.md#who-may-do-what)). To read the
+values, the caller must hold `author` on the cluster, be a person, and pass every check
+of `GET /import-base-revisions/{id}/document` (§9.2) for the import base in use:
+the importer of a file import, who continued its review, and on a hidden base a
+permitted reader (§3.2.1). Any other caller is not refused. The answer is made
+another way, so that **a value of that text changes nothing in it beyond what the
+release already shows to any role**:
+
+- Nothing is composed and `compared` is `false`. `readable`, `reason`, `at`,
+  `twoForms` and `hostname` are always `null`, which means that nobody looked and
+  not that all is well. Two reasons are said to every caller, since neither comes
+  from that text: `no-import-base`, and `not-settings` where the fragments alone
+  cannot be read as settings.
+- The machine's own text is read for its keys only. Each setting that it gives
+  has a side that is `own` and `withheld`, with no value, no `secret` and no
+  `deleted`. Where that text cannot be read as settings (compilation §6.4), no key
+  is named, `ownText` is `keys`, and there is no error and no other sign. That no
+  key is named can tell how the text is written, and no value that the release does not
+  show.
+- Where a fragment speaks of that setting too, `decidedBy` is `withheld` and
+  `sides` lists both, always, also where the two are equal.
+- What only fragments give, as far as this caller can see, is decided among
+  them, as at a place. It says what the fragments give and never what the
+  machine gets: the own text can give the setting too, under a key that is not
+  named here. `ownTextNotRead` is `true` for that.
+
+**Which keys such a caller sees.** A key is more than a path: a document's name,
+a label's name and a registry's host are keys. The answer names a key of the
+machine's own text only where the redacted configuration of the release that
+holds the import base shows the same document and path. That is the `Applied`
+release, or the `Desired` one for a published split (§3.2): the import base in
+use, read without a draft, is always one that a release holds. Any role reads
+that configuration already (`GET /releases/{id}/machines/{m}/review`), so this
+answer adds no key to it. So a key that equals a secret is not named, as the
+review shows a token in its place, and neither is a key that a fragment of that
+release deletes. Which keys are named can follow a value, but only as far as that
+configuration shows it: Talos writes no key for an empty text or an empty list,
+nor for a `false` in a few of its fields. On a hidden base, and where the release
+has no redacted configuration, no key is named. The answer says always, and not
+only when something is left out, that the machine's own text can hold more. This
+filter stays if a later step narrows who reads that review.
+
+#### What a publication would refuse
+
+`refused` lists what a publication of the cluster as it stands, with no draft,
+would refuse in the selections of the machine asked for or, for a place, of the
+machines that stand there, each with the names it concerns: a fragment or
+profile that an assignment selects and that has no revision; a fragment that no
+longer stands in the layer it is selected in; a pin that is not its fragment's
+revision; two revisions of one fragment in one machine. A machine that `refused`
+concerns is never shown as complete. **An empty `refused` does not say that a
+publication would pass.** A fault at another machine of the cluster also stops the
+publication, and is not listed here. The list does not look at secrets and their versions, native
+composition's refusals, validation, copies of a secret, a clash of node names, or
+a draft.
+
+#### When it is built
+
+The route takes the next API revision (§9.1), its rows in the tables of §9.2,
+§10.3.4 and §10.6, whose counts hold the operations of `api/openapi.yaml`, and its
+row in §3.2.1's table of views. Tests it requires, each with a control that can
+fail:
+
+1. Two clusters that differ only in values of the import, and whose releases show
+   the same keys, give a viewer the same answer, byte for byte apart from
+   identifiers. The values change what an author reads: one equal to a
+   fragment's, an address with fewer parts, a secret where Talos parses a
+   duration, and one that makes the machine unreadable. An own text that cannot be
+   read as settings names no key, and is no error.
+2. Each reader: `viewer`; `author` of this cluster and of another; `warden`; an
+   automation token; a hidden base; a file import read by its importer and by
+   another author; an import read from a node.
+3. A key that equals a secret, a key that a fragment deletes, and the key of an
+   empty text and of an empty list are not named to a viewer; the key of a
+   `false` that the release shows is.
+4. On a hidden base, the own text and a fragment give one setting differently: a
+   viewer's answer has `ownTextNotRead: true` and does not say that the machine
+   gets the fragment's value.
+5. Each cause in `refused`; a release made from other texts; a place with machines
+   and no fragment; a machine without a role.
+6. Nothing stored, no act, and no value of a secret in any answer.
+7. `Cache-Control: no-store` on a `200`, a `400`, a `403`, a `404` and a `503`.
 
 ### 3.2 The import base
 
@@ -1293,7 +1391,7 @@ planned and approved. **No key is opened**: every reference stays in the base it
 stands in (§3.2.2).
 
 **Reading proposals.** `GET /clusters/{id}/proposals`, no query, no ETag. It is a
-request, not an operation, like the preview (§3.1.2): it stores nothing, records
+request, not an operation, like the read by place (§3.1.2): it stores nothing, records
 no act and writes none of its answer to a log; every answer, a refusal included,
 is `Cache-Control: no-store`. **It has a deadline of 20 s from the start of its
 handler**, below the 30 s both clients allow for response headers (client
@@ -1481,7 +1579,9 @@ is not a cluster's, is `404 not-found`.
 `document`, so the three refusals of the document read (not the importer, not
 reviewed, copy hidden; §9.2) cannot arise and none is bypassed. A copy a warden
 hid still counts: a kind's name is not the document, and the hide narrows who
-reads text (§3.2.1). Any role on the cluster reads kind names, and no more.
+reads text (§3.2.1). This route gives any role on the cluster kind names, and no more.
+The read by place (§3.1.2) names more keys, and only those that a release's
+review shows already.
 
 **What it does not say.** Only the machines' import bases count. A kind that a
 fragment, a profile or an assignment sets is not here: it says what the
@@ -9777,18 +9877,22 @@ design and evidence do not settle the question. Each is marked in place as
     The check does not gate this write: removal only, with every reference kept,
     does.
 
-77. **A draft preview is a request with a floor on the base's text** (§3.1.2;
-    ginsys/bronzeward#336; specified, not built). This contract's own, under the
-    lead's mandate; the owner may reverse it. One machine per request, nothing
-    stored, no act; `author`, human only, and the checks of the base document
-    read, refused whole. Alternatives: an operation with a stored result, which
-    keeps a copy of unpublished configuration text, which a request that can be
-    asked again does not need (what asking again costs is not measured,
-    compilation §8.5); a whole release's machines in one answer, whose size
-    and time grow with the cluster; any role, as the release review, which would
-    widen who reads a base's text; blanking the base's fields for other callers,
-    which lets them test guesses about that text. That a preview uses no real
-    value is compilation choice §16.43.
+77. **A cluster's configuration is read by place, and a caller who may not read a
+    machine's own text gets an answer made without its values** (§3.1.2;
+    ginsys/bronzeward#1730; specified, not built). It replaces the preview of a
+    draft (ginsys/bronzeward#336), which was never built. Decided by the campaign
+    lead on 28 December 2026 under the
+    [way of working](../design/way-of-working.md) that the owner accepted; the
+    owner may reverse it. Alternatives: refuse such a caller whole, as the preview
+    did, which leaves a `viewer` nothing, while the accepted design lets a
+    `viewer` see which settings stand in an own text; compose, then blank the
+    values, where the winner, the reason and which sides are equal would each test
+    a guess about a value; show every key of the own text, which would show one
+    that the release review replaces because it equals a secret; one answer for
+    all machines, which took 1.4 to 1.8 s for 100. Cost: such a caller is not
+    told which side wins where the own text and a fragment give one setting, and
+    a place does not name the machines that cannot be read. That no secret is
+    opened is compilation choice §16.43.
 78. **A draft write that takes a base names the revision its author read**
     (§3.1, [ginsys/bronzeward#1366](https://github.com/ginsys/bronzeward/issues/1366)).
     `baseRevision` is the immutable revision's identifier; absent says the author
@@ -10115,7 +10219,7 @@ design and evidence do not settle the question. Each is marked in place as
 | §1 scope, interfaces | §7.2, §11, §13.7 | [FR §10](../design/research/20260925-feasibility-evidence-review.md#10-recommendations) (Persistence) |
 | §2 identifiers | §4.4, §7.7 | [DB §4.7](../design/research/20260924-database-semantics.md#47-s7-restored-state) row 027; [DB §9](../design/research/20260924-database-semantics.md#9-hand-off) |
 | §3 entities, immutability | §4.4, §6.2, §7.2, §7.8, §11.2 | none: choices §17.3, §17.5, §17.28, §17.31, §17.32, §17.47 |
-| §3.1.2 draft preview | §6.6, §11.1, §13.7 | none: choice §17.77; compilation §8.5 and its choice §16.43 |
+| §3.1.2 reading a configuration by place | §6.2, §11.1, §13.7 | none: choice §17.77; compilation §6.4 and its choices §16.43 and §16.60 |
 | §3.2.1 hiding a stored copy | §11.1, §13.7 | none: choice §17.67 |
 | §3.2.2 thinning, §3.2.3 equivalence check | §9.1, §13.7 | thinning: `internal/ingest/thin_test.go`, `internal/migrate/thinning_test.go`, `internal/api/thinning_test.go`; the check: `internal/compile/equivalence_test.go`, `internal/api/equivalence_test.go`; the level: [import analysis and equivalence](../design/research/20261118-import-analysis-and-equivalence.md); the stand-in method: the probe of compilation §6.2, not kept; choices §17.75, §17.76 |
 | §3.2.4 proposing shared fragments | §9.1, §13.7 | `internal/propose/propose_test.go`, `internal/ingest/thin_test.go`, `internal/api/proposals_pure_test.go`, `internal/api/proposals_test.go`; the classes and the sizes: [import analysis and equivalence](../design/research/20261118-import-analysis-and-equivalence.md) §5.2, §5.3, §6; the fragment read by every role: choice §17.79 (d) and ginsys/bronzeward#974; choice §17.79 |
