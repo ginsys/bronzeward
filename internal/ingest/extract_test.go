@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -164,6 +165,24 @@ func TestExtractRefusalCreatesNothing(t *testing.T) {
 	var r *Refusal
 	if !errors.As(err, &r) || r.Rule != RuleMarkUnaddressed || c != nil {
 		t.Fatalf("%v, candidate %v", err, c != nil)
+	}
+}
+
+// A stream of empty documents alone is written as nothing: it is refused, not an internal error.
+func TestExtractRefusesOnlyEmptyDocuments(t *testing.T) {
+	for _, c := range []struct {
+		text  string
+		paths []string
+	}{{"---\n", []string{"doc[0]"}}, {"---\n---\n", []string{"doc[0]", "doc[1]"}}} {
+		_, err := Extract(request(t, c.text))
+		var r *Refusal
+		if !errors.As(err, &r) || r.Rule != RuleSchemaUnloadable || !slices.Equal(r.Paths, c.paths) {
+			t.Errorf("%q: %v", c.text, err)
+		}
+	}
+	// Control: an empty document beside one that is not is taken as before.
+	if _, err := Extract(request(t, "machine:\n  env:\n    A: a\n---\n")); err != nil {
+		t.Errorf("a document and an empty one: %v", err)
 	}
 }
 
