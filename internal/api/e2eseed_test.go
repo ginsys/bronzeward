@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -143,6 +144,70 @@ func seedProposals(t *testing.T) (seeded, *proposalEnv) {
 	return seeded{Cluster: p.cluster, Release: p.rel, Machine: p.ids["w1"], Machine2: p.ids["w2"]}, p
 }
 
+// seedPlaces writes the records of the configuration page's case (BW_E2E_SEED_PLACES, ginsys/bronzeward#1730): a cluster of two
+// control planes and three workers. "places-import" selects no fragment anywhere. "places" has fragments for all machines, for the
+// workers and for one machine. "places-unread" has beside them a fragment of one worker that cannot be read as settings, and one
+// that is selected and has no revision.
+func seedPlaces(t *testing.T, state string) (seeded, placeEnv) {
+	t.Helper()
+	e := newPlaceEnv(t)
+	mustExec(t, e.db, `UPDATE machine SET name = 'cp-1' WHERE id = $1`, e.machine)
+	mustExec(t, e.db, `UPDATE import_base_revision SET machine_role = 'controlplane' WHERE id = $1`, e.ibr)
+	mustExec(t, e.db, `ALTER TABLE assignment DISABLE TRIGGER USER`)
+	selects := func(fragments ...string) {
+		mustExec(t, e.db, `UPDATE assignment SET head_revision_id = $2 WHERE machine = $1`, e.machine, e.publishEnv.assignmentRevision(nil, fragments...))
+	}
+	var shared, workers, one []string
+	if state != "places-import" {
+		e.text("platform", "global", yamlDoc("KubeNodeConfig", "labels:\n  site: office\n  tier: standard\n")+"---\n"+
+			yamlDoc("TimeSyncConfig", "ntp:\n  servers: [time.example.test]\n")+"---\n"+
+			buildFragment("  sysctls:\n    vm.max_map_count: \"262144\"\n  kubelet:\n    extraArgs:\n      max-pods: \"110\"\n      rotate-server-certificates: \"true\"\n"))
+		e.text("compute", "role", yamlDoc("KubeNodeConfig", "labels:\n  tier: compute\n  site:\n    $patch: delete\n")+"---\n"+
+			"machine:\n  kubelet:\n    extraArgs:\n      max-pods: \"200\"\n  files:\n    - path: /var/etc/motd\n      op: create\n      permissions: 0o644\n      content: |\n        This machine is managed.\n        Ask before you change it.\n")
+		e.text("gpu", "override", yamlDoc("KubeNodeConfig", "labels:\n  tier: gpu\n")+"---\nmachine:\n  kubelet:\n    extraArgs:\n      max-pods: \"60\"\n")
+		shared, workers = []string{"global/platform"}, []string{"global/platform", "role/compute"}
+		one = append(slices.Clone(workers), "override/gpu")
+	}
+	selects(shared...)
+	if state == "places-unread" {
+		odd := e.text("legacy", "override", "version: v1alpha1\nmachine:\n  sysctls: {vm.swappiness: \"1\"}\n")
+		mustExec(t, e.db, `ALTER TABLE fragment_revision DISABLE TRIGGER USER`)
+		mustExec(t, e.db, `UPDATE fragment_revision SET document = $2 WHERE id = $1`, odd, "machine:\n  sysctls: {$patch: replace, vm.swappiness: \"1\"}\n")
+	}
+	e.joins("cp-2", "controlplane", true, shared...)
+	e.joins("w-1", "worker", true, workers...)
+	e.joins("w-2", "worker", true, one...)
+	if state == "places-unread" {
+		e.joins("w-3", "worker", true, append(slices.Clone(workers), "override/legacy", "site/rack")...)
+	} else {
+		e.joins("w-3", "worker", true, workers...)
+	}
+	return seeded{Cluster: e.cluster, Release: e.rel, Machine: e.machine}, e
+}
+
+// TestE2ESeedPlacesStates proves what the browser case relies on: the three states of the configuration page.
+func TestE2ESeedPlacesStates(t *testing.T) {
+	for _, c := range []struct {
+		state, place      string
+		readable, settled bool
+		refused           int
+	}{
+		{"places-import", "all", true, false, 0},
+		{"places", "all", true, true, 0},
+		{"places", "worker", true, true, 0},
+		{"places-unread", "all", false, false, 1},
+		{"places-unread", "controlplane", true, false, 0},
+	} {
+		t.Run(c.state+" "+c.place, func(t *testing.T) {
+			_, e := seedPlaces(t, c.state)
+			b := e.at(c.place)
+			if len(b.WithoutRole) != 0 || b.Readable != c.readable || (len(b.Settings) > 0) != c.settled || len(b.Refused) != c.refused {
+				t.Errorf("%+v", b)
+			}
+		})
+	}
+}
+
 // seedApprovals writes the records of the approvals case (BW_E2E_SEED_APPROVALS=1, ginsys/bronzeward#1509): two clusters, each with
 // one machine, and three plans nobody approved, made by the automation identity so any other warden may approve them: one on
 // the first cluster and two on the second. Cluster and Machine are the first cluster's, Machine2 the second cluster's machine;
@@ -215,6 +280,8 @@ func TestE2ESeed(t *testing.T) {
 		s = seedApprovals(t)
 	} else if os.Getenv("BW_E2E_SEED_PROPOSALS") == "1" {
 		s, _ = seedProposals(t)
+	} else if state := os.Getenv("BW_E2E_SEED_PLACES"); state != "" {
+		s, _ = seedPlaces(t, state)
 	} else {
 		ae := seedEnv(t)
 		s = seedPlans(t, ae, os.Getenv("BW_E2E_SEED_ATTEMPT") != "none")

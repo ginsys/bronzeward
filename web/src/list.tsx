@@ -232,10 +232,10 @@ export const NAME_UNAVAILABLE = "name unavailable";
 // A resource's own path, opened in the page or, with the browser's own handling, in a new tab.
 // `button` draws the link as Oat's button (a.button), filled or, with "outline", the secondary one: the markup, the route and the
 // keyboard are the link's own. The caller gives the text; a link given none says its name is unavailable.
-export function Ref({ to, children, button, label }: { to: string; children?: ReactNode; button?: "filled" | "outline"; label?: string }) {
+export function Ref({ to, children, button, label, current }: { to: string; children?: ReactNode; button?: "filled" | "outline"; label?: string; current?: boolean }) {
   const { go } = useReads();
   const className = button === undefined ? undefined : button === "outline" ? "button outline" : "button";
-  return <a href={to} {...(className === undefined ? {} : { className })} {...(label === undefined ? {} : { "aria-label": label })} onClick={(e) => follow(e, go, to)}>{children ?? NAME_UNAVAILABLE}</a>;
+  return <a href={to} {...(className === undefined ? {} : { className })} {...(label === undefined ? {} : { "aria-label": label })} {...(current === true && { "aria-current": "page" as const })} onClick={(e) => follow(e, go, to)}>{children ?? NAME_UNAVAILABLE}</a>;
 }
 
 // The view each identifier prefix links to; any other identifier says its name is unavailable.

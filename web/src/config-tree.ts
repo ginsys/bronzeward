@@ -666,6 +666,25 @@ export function documentKinds(schema: FormSchema, secrets: SecretFields, shared:
 }
 
 /**
+ * For a setting of a document of `kind` ("" is the legacy document), reached by the names of `path`: the kind's definition
+ * and the schema's description of the setting. Both are undefined where the schema does not describe them.
+ */
+export function settingHelp(schema: FormSchema, kind: string, path: readonly string[]): { def: string | undefined; help: string | undefined } {
+  const defs = schema.schema.$defs as unknown as Sch;
+  const def = kind === "" ? legacyDef : schema.schema.oneOf.map(({ $ref }) => $ref.replace(/^#\/\$defs\//, ""))
+    .find((name) => schema.schema.$defs[name]?.properties?.["kind"]?.enum?.includes(kind));
+  let prop: unknown = def === undefined ? undefined : defs[def];
+  for (const name of path) {
+    const s = resolve(prop, defs);
+    const props = s?.["properties"];
+    prop = s === undefined ? undefined
+      : isObj(props) && Object.hasOwn(props, name) ? props[name]
+      : s["type"] === "array" ? s["items"] : valuesOf(s);
+  }
+  return { def, help: path.length === 0 ? undefined : helpOf(prop, resolve(prop, defs)) };
+}
+
+/**
  * The text as fields, or its first parse error. `schema` is the schema of the cluster's contract (`schemaFor`). A
  * stream is a list of documents, each placed by its own `apiVersion` and `kind`.
  */

@@ -173,7 +173,8 @@ function host(listen: string, clientConfig: object, issuer: string, api: string)
 // name. GET /seeded answers the identifiers as JSON (the release, the committed plan's machine and
 // the other plans' machine), and 404 when the deployment was not started with ?seed. ?seed=rules writes
 // the standing approval rule case's records instead: one worker's composed release and no plan. ?seed=proposals writes
-// a cluster of four machines applied from one release, whose imported configurations repeat settings (ginsys/bronzeward#1385). Both
+// a cluster of four machines applied from one release, whose imported configurations repeat settings (ginsys/bronzeward#1385), and
+// ?seed=places-import, places or places-unread the configuration page's cluster of five (ginsys/bronzeward#1730). Both
 // routes belong to this harness process, not to the bronzeward server, which has no route for tests;
 // a plain POST /disposable seeds nothing, and ?keep reuses the earlier seed with the database.
 // The seed is written after the deployment's controller has started. That controller takes over an
@@ -424,7 +425,7 @@ async function prepare() {
   let talosNode: ChildProcess | undefined;
   const ctl = control(provider, next, injector, async (recovery, keep, short, seed) => {
     if (seed !== undefined && keep) throw new Error("a seed is written once, into a fresh database: give ?seed or ?keep, not both");
-    if (seed !== undefined && !["", "noattempt", "observations", "rules", "proposals", "approvals"].includes(seed)) throw new Error(`a seed of ${seed}: give ?seed, ?seed=noattempt, ?seed=observations, ?seed=rules, ?seed=proposals or ?seed=approvals`);
+    if (seed !== undefined && !["", "noattempt", "observations", "rules", "proposals", "approvals", "places-import", "places", "places-unread"].includes(seed)) throw new Error(`a seed of ${seed}: give ?seed, ?seed=noattempt, ?seed=observations, ?seed=rules, ?seed=proposals, ?seed=approvals, ?seed=places-import, ?seed=places or ?seed=places-unread`);
     if (disposable !== undefined) await stop(disposable.p);
     if (!keep) seeded = undefined;
     disposable = server("disposable", DISPOSABLE_API.slice(7), fixtureOidc, short ? deploymentWith("45s") : disposableDeployment, recovery ? ["-recovery-start"] : [], keep ? disposable?.db : undefined, true);
@@ -435,7 +436,7 @@ async function prepare() {
       execFileSync(binPath(root, "e2eseed.test"), ["-test.run", "^TestE2ESeed$", "-test.count=1"], {
         cwd: `${root}internal/api`,
         stdio: "inherit",
-        env: { ...process.env, BW_E2E_SEED_ATTEMPT: seed === "noattempt" ? "none" : "", BW_E2E_SEED_OBSERVATIONS: seed === "observations" ? "1" : "", BW_E2E_SEED_RULES: seed === "rules" ? "1" : "", BW_E2E_SEED_PROPOSALS: seed === "proposals" ? "1" : "", BW_E2E_SEED_APPROVALS: seed === "approvals" ? "1" : "", BW_E2E_SEED_DSN:`postgres://bronzeward@127.0.0.1:${PG_PORT}/${disposable.db}?sslmode=disable`, BW_E2E_SEED_OUT: out },
+        env: { ...process.env, BW_E2E_SEED_ATTEMPT: seed === "noattempt" ? "none" : "", BW_E2E_SEED_OBSERVATIONS: seed === "observations" ? "1" : "", BW_E2E_SEED_RULES: seed === "rules" ? "1" : "", BW_E2E_SEED_PROPOSALS: seed === "proposals" ? "1" : "", BW_E2E_SEED_APPROVALS: seed === "approvals" ? "1" : "", BW_E2E_SEED_PLACES: seed?.startsWith("places") ? seed : "", BW_E2E_SEED_DSN:`postgres://bronzeward@127.0.0.1:${PG_PORT}/${disposable.db}?sslmode=disable`, BW_E2E_SEED_OUT: out },
       });
       seeded = readFileSync(out, "utf8");
       rmSync(out);

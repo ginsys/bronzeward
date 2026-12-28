@@ -1,0 +1,75 @@
+// The configuration of a cluster by place (ginsys/bronzeward#1730): a person opens a cluster, presses "Configuration" and reads for
+// all machines and for the workers each setting, the fragment that gives it and which machines set it otherwise. The deployment is
+// seeded with a cluster of two control planes and three workers (internal/api/e2eseed_test.go, seedPlaces). The values are synthetic.
+
+import { $, browser, expect } from "@wdio/globals";
+import { CONTROL, FIXTURE_PAGE } from "../auth.conf.ts";
+import { disposable, fixtureSignIn, fromTitle, measure, type Seed, tabTo, writes } from "./helpers.ts";
+
+const SERVER = /^Server .+, API revision \d+$/;
+// The synthetic secret of the seeded fragment (buildHeld in internal/api).
+const HELD = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
+
+// Opens the seeded cluster's page and presses "Configuration".
+async function open(seed: string) {
+  const at = await disposable(`start=normal&seed=${seed}`);
+  const res = await fetch(`${CONTROL}/seeded`);
+  expect(res.status).toBe(200);
+  const { cluster } = (await res.json()) as Seed;
+  expect(await fixtureSignIn("h-all", {}, { upstream: at })).toMatch(SERVER);
+  expect(await browser.getUrl()).toContain(FIXTURE_PAGE);
+  await $('nav[aria-label="Main"]').$("a=Clusters").click();
+  await $(`main a[href="/clusters/${cluster}"]`).click();
+  await $("main .page-head").$("a=Configuration").click();
+  await expect($("main h2")).toHaveText("Configuration of All machines", { wait: 30_000 });
+  return cluster;
+}
+
+const main = () => browser.execute(() => document.querySelector("main")!.textContent ?? "");
+
+describe("the configuration of a cluster by place (#1730)", () => {
+  it("right after an import it names the machines and says that each gets its own settings", async function () {
+    this.timeout(240_000);
+    await open("places-import");
+    await expect($("main .near")).toHaveText(expect.stringContaining("No fragment gives a setting here."), { wait: 30_000 });
+    await expect($("main .places")).toHaveText(expect.stringContaining("w-3"));
+  });
+
+  it("shows each setting, its fragment and the machines that set it otherwise, by keyboard too, and never a secret", async function () {
+    this.timeout(240_000);
+    const cluster = await open("places");
+    await expect($("main .near")).toHaveText(expect.stringContaining("max-pods"), { wait: 30_000 });
+    await expect($("main .near")).toHaveText(expect.stringContaining("secret, kept in OpenBao"));
+    expect(await browser.getPageSource()).not.toContain(HELD); // once: the secret's row was read just above.
+
+    // Each place is reached by Tab, and Enter opens it.
+    await fromTitle();
+    const workers = `/clusters/${cluster}/configuration?place=worker`;
+    for (const place of ["all", "controlplane", "worker"]) await tabTo((f) => f.href === `/clusters/${cluster}/configuration?place=${place}`, place);
+    await browser.keys("Enter");
+    await expect($("main h2")).toHaveText("Configuration of Workers", { wait: 30_000 });
+    expect(await browser.getUrl()).toContain(workers);
+    await expect($("main .near")).toHaveText(expect.stringContaining("w-2"), { wait: 30_000 });
+
+    // What all machines give is closed, and Tab and Enter open it.
+    expect(await $("main details.far").getAttribute("open")).toBe(null);
+    await fromTitle();
+    await tabTo((f) => f.tag === "SUMMARY" && f.text.startsWith("From All machines"), "From All machines");
+    await browser.keys("Enter");
+    await expect($("main details.far")).toHaveAttribute("open", expect.anything());
+    await expect($("main details.far")).toHaveText(expect.stringContaining("vm.max_map_count"));
+
+    const seen = await measure();
+    expect(seen.contrast).toBeGreaterThanOrEqual(4.5);
+    expect(seen.small).toBe(0);
+    expect(await writes()).toEqual([]); // once: both places were read and shown above, and the page has no control that writes.
+  });
+
+  it("says what cannot be read and what a publication would refuse", async function () {
+    this.timeout(240_000);
+    await open("places-unread");
+    await expect($("main")).toHaveText(expect.stringContaining("cannot be read setting by setting"), { wait: 30_000 });
+    expect(await main()).toContain("Not to be read: fragment legacy (layer override), at w-3.");
+    expect(await main()).toContain("fragment rack is selected and has no revision (w-3).");
+  });
+});

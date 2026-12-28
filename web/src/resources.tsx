@@ -37,6 +37,7 @@ import { principalId } from "./principals.ts";
 import { RecordFields } from "./record-fields.tsx";
 import { MachineItem } from "./machine.tsx";
 import { ClusterItem } from "./cluster-page.tsx";
+import { configurationId, ConfigurationPage } from "./configuration.tsx";
 import { Clusters } from "./cluster-list.tsx";
 import { Filter, Machines } from "./machines.tsx";
 import { OperationTimeline } from "./operation.tsx";
@@ -793,6 +794,8 @@ export function view(path: string, query: string, go: (to: string) => void): Rea
   if (writing !== undefined) return <RuleNew key={path} id={writing} />;
   const rules = ruleListId(path);
   if (rules !== undefined) return <RuleList key={path} id={rules} query={query} go={go} />;
+  const configured = configurationId(path);
+  if (configured !== undefined) return <ConfigurationPage key={configured} cluster={configured} query={query} />;
   const sharing = proposalsId(path);
   if (sharing !== undefined) return <ProposalsPage key={path} id={sharing} />;
   // A draft's pages (ginsys/bronzeward#1542), keyed by the page's identity, which the leave guard compares too: a move to another page,
