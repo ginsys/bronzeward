@@ -106,7 +106,7 @@ const GUIDE = "https://ginsys.github.io/bronzeward/operator/recovery/";
 const STEPS = [
   ["Restoring from a backup", "restoring-from-a-backup"],
   ["Record the entry", "3-record-the-entry"],
-  ["Restart normally, still in recovery mode", "4-restart-normally-still-in-recovery-mode"],
+  ["Restart normally", "5-restart-normally"],
 ] as const;
 const Steps = () => (
   <p>
@@ -122,7 +122,7 @@ export const ENTRY_EFFECTS = [
   "It takes over every non-terminal apply-config operation as unresolved, and ends the running import and publish jobs.",
   "The server then releases each machine that passes every check, which takes several minutes; each other machine is yours to account, mark and release.",
   "Once every machine is released, recovery mode ends by itself.",
-  "First: put everybody removed since the backup in auth.deniedSubjects and restart the recovery instance, because the restore forgot those revocations.",
+  "First: put everybody removed after the moment you restored to in auth.deniedSubjects and restart the recovery instance, because the restore forgot those revocations.",
 ];
 export const NORMAL_START = "This server was started normally, so it takes no recovery entry. Stop every instance, restore the backups, and start one for recovery.";
 export const REVOCATION_LIMITS = [
@@ -271,7 +271,7 @@ export function EnterRecovery({ onRead, children }: { onRead?: () => void; child
 }
 
 // What a restored database cannot know, said once recovery mode has ended after its restore.
-const ADDED_AFTER_BACKUP = "A machine you added after the backup is not here: add it again.";
+const ADDED_AFTER_RESTORE = "A machine you added after the moment you restored to is not here: add it again.";
 
 // Who entered recovery and who left it, and what the entry restored.
 export const RecoveryFacts = ({ r }: { r: Recovery }) => (
@@ -287,7 +287,7 @@ export const RecoveryFacts = ({ r }: { r: Recovery }) => (
         Exited {when(r.exit.at)} by {r.exit.automatic === true && "the server, on the recovery entry of "}<Who id={r.exit.exitedBy} />.
       </p>
     )}
-    {r.exit != null && r.entry?.restored.some((b) => b.family === "database") === true && <p>{ADDED_AFTER_BACKUP}</p>}
+    {r.exit != null && r.entry?.restored.some((b) => b.family === "database") === true && <p>{ADDED_AFTER_RESTORE}</p>}
   </>
 );
 

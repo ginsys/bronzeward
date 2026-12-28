@@ -215,9 +215,16 @@ typed answer.
 
 ## Restoring from a backup
 
-A restore takes the installation back to the backup's moment. Operations that were in flight then
-look in flight again, and identities revoked since then look valid. Recovery mode stops anything
-from acting on that until each machine is checked. `fixtures/scenarios/s7 run` is the reference run.
+A restore takes the installation back to one moment, the moment restored to. It forgets what
+happened after that moment:
+
+- a backup put back without a log: the moment of the backup, as on the fixture;
+- a backup with its write-ahead log replayed to the end: the end of the archived log;
+- a backup with the log replayed to a chosen time: that time.
+
+Operations that were in flight at that moment look in flight again, and identities revoked after it
+look valid. Recovery mode stops anything from acting on that until each machine is checked.
+`fixtures/scenarios/s7 run` is the reference run.
 
 The short way is steps 1 to 5: restore, record one entry, and the server releases each machine that
 passes its checks and then ends recovery mode. Step 6, by hand, is only for a machine that stays
@@ -238,14 +245,14 @@ fixtures/bin/inject bao-restore <name>
 ```
 
 Before the first server start on the restored database, put every person and service identity
-removed since the backup in `auth.deniedSubjects`. The restore brought back their grants, tokens
-and standing rules as they were at the backup, and erased their revocations: until you record a
-revocation again, this list is the only thing that keeps them out. A service identity created after
-the backup is gone too, row and all; its entry's `name` keeps `bronzeward token issue` from
-creating it again under that name.
+removed after the moment restored to in `auth.deniedSubjects`. The restore brought back their grants,
+tokens and standing rules as they were at that moment, and erased their later revocations: until you
+record a revocation again, this list is the only thing that keeps them out. A service identity
+created after that moment is gone too, row and all; its entry's `name` keeps
+`bronzeward token issue` from creating it again under that name.
 
-Recording the entry (step 3) needs `admin`. Where your own admin role was granted after the
-database backup, run [`grant-admin`](README.md#identities-and-roles) on the server now.
+Recording the entry (step 3) needs `admin`. Where your own admin role was granted after the moment
+restored to, run [`grant-admin`](README.md#identities-and-roles) on the server now.
 
 ### 2. Start one instance in recovery mode
 
@@ -315,7 +322,8 @@ grants; revoking the person who entered, or listing them in `auth.deniedSubjects
 
 Watch it with `bronzewardctl recovery status`, or on the **Recovery** page. Each machine says whether
 the server goes on by itself or the machine is yours (`by hand`), with the reason and the next step.
-After a restore of the database, a machine you added after the backup is not there: add it again.
+After a restore of the database, a machine you added after the moment restored to is not there: add
+it again.
 
 Meanwhile, through the recovery instance, which accepts no plan and no approval:
 
@@ -323,12 +331,12 @@ Meanwhile, through the recovery instance, which accepts no plan and no approval:
   identity revoke`, which states that a revocation is permanent, adds no `auth.deniedSubjects`
   entry and reissues no token, and sends only after you answer `y`). Keep every subject
   in `auth.deniedSubjects`, including the ones you just added: the list survives a later restore,
-  which could erase the revocation again. A service identity created after the backup has no record
+  which could erase the revocation again. A service identity created after that moment has no record
   to revoke (`404`): keeping it in the list is enough.
 
 Where you restored the database, check what it brought back: `bronzewardctl grant list`,
 `bronzewardctl rule list` and `bronzeward token list`. A grant, rule or token revoked after the
-backup is no longer revoked, and one made after it is gone. Make them what should be in force now.
+moment restored to is no longer revoked, and one made after it is gone. Make them what should be in force now.
 Where you restored only OpenBao or the credential store, they are still current: skip this.
 
 - Creating a rule waits for the restart of step 5: the recovery instance refuses it.

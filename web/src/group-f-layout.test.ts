@@ -127,10 +127,12 @@ describe("the recovery console", () => {
     expect(steps.tagName).toBe("P");
     expect(text(steps)).toMatch(/^Administrator steps, outside the browser:/);
     before(panels().at(-1)!, steps);
+    // Each link's anchor is a heading of the guide (docs/operator/recovery.md).
+    expect([...steps.querySelectorAll("a")].map((a) => a.getAttribute("href")!.split("#")[1])).toEqual(["restoring-from-a-backup", "3-record-the-entry", "5-restart-normally"]);
     const details = panels()[0]!;
     expect(details.querySelector('[data-testid="recovery-entry"]')).not.toBeNull();
     expect(details.querySelector('[data-testid="recovery-exit"]')).not.toBeNull();
-    expect(text(details)).toContain("A machine you added after the backup is not here: add it again.");
+    expect(text(details)).toContain("A machine you added after the moment you restored to is not here: add it again.");
     expect(box.querySelectorAll("h3")).toHaveLength(4);
   });
   // A restore of another family than the database rewinds no machine.

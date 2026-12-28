@@ -276,7 +276,7 @@ metadata: {name: bronzeward, namespace: bronzeward}
 spec:
   interval: 10m
   url: oci://ghcr.io/ginsys/bronzeward/deploy
-  ref: {tag: v0.1.0-alpha.1}          # the version, only here
+  ref: {tag: v0.1.0-alpha.2}          # the version, only here
   verify:                             # without this block, nothing checks who published the artifact
     provider: cosign
     matchOIDCIdentity:

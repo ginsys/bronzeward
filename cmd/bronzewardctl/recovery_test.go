@@ -321,6 +321,10 @@ func TestYesConfirmationOfEnter(t *testing.T) {
 	if !strings.Contains(errb.String(), "It marks every machine's scope pre-restore-unaccounted.") || !strings.Contains(errb.String(), "Enter recovery in ") || !strings.Contains(errb.String(), "nothing was sent") {
 		t.Errorf("the effects, the question or the refusal were not shown:\n%s", errb.String())
 	}
+	// A restore forgets what happened after the moment restored to, which is not always the backup's.
+	if !strings.Contains(errb.String(), "First: put everybody removed after the moment you restored to in auth.deniedSubjects and restart the recovery instance, because the restore forgot those revocations.") {
+		t.Errorf("the step before the entry is not shown:\n%s", errb.String())
+	}
 	for _, answer := range []string{"y\n", "YES\n"} {
 		seen = recoveryServer(t, nil, `{"act":"act_BWSYNTH","identity":"idn_BWSYNTH","deniedSubjectsListed":true}`)
 		withStdin(t, answer, func() {
@@ -377,7 +381,7 @@ func TestRecoveryStatusAfterTheExit(t *testing.T) {
 			if code := run([]string{"recovery", "status"}, &out, &errb); code != 0 {
 				t.Fatalf("exit %d\n%s", code, errb.String())
 			}
-			if line := "A machine you added after the backup is not here: add it again."; strings.Contains(out.String(), line) != said {
+			if line := "A machine you added after the moment you restored to is not here: add it again."; strings.Contains(out.String(), line) != said {
 				t.Errorf("the line %q shown: want %v\n%s", line, said, out.String())
 			}
 		})
