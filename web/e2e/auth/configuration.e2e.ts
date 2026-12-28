@@ -10,8 +10,8 @@ const SERVER = /^Server .+, API revision \d+$/;
 // The synthetic secret of the seeded fragment (buildHeld in internal/api).
 const HELD = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 
-// Opens the seeded cluster's page and presses "Configuration".
-async function open(seed: string, who = "h-all") {
+// Signs in to the seeded deployment and stands on the list of clusters.
+async function clusters(seed: string, who = "h-all") {
   const at = await disposable(`start=normal&seed=${seed}`);
   const res = await fetch(`${CONTROL}/seeded`);
   expect(res.status).toBe(200);
@@ -19,6 +19,12 @@ async function open(seed: string, who = "h-all") {
   expect(await fixtureSignIn(who, {}, { upstream: at })).toMatch(SERVER);
   expect(await browser.getUrl()).toContain(FIXTURE_PAGE);
   await $('nav[aria-label="Main"]').$("a=Clusters").click();
+  return cluster;
+}
+
+// Opens the seeded cluster's page and presses "Configuration".
+async function open(seed: string, who = "h-all") {
+  const cluster = await clusters(seed, who);
   await $(`main a[href="/clusters/${cluster}"]`).click();
   await $("main .page-head").$("a=Configuration").click();
   await expect($("main h2")).toHaveText("Configuration of All machines", { wait: 30_000 });
@@ -72,6 +78,46 @@ describe("the configuration of a cluster by place (#1730)", () => {
     expect(await main()).toContain("Not to be read: fragment legacy (layer override), at w-3.");
     expect(await main()).toContain("fragment rack is selected and has no revision (w-3).");
   });
+});
+
+// The link to share settings comes into the header once the machines' positions are read. It moved "Configuration" from
+// under a press: onto its place in a narrow window, and the whole row down at 1280 pixels.
+describe("the cluster page's header (#1730)", () => {
+  for (const width of [undefined, 1280]) {
+    it(`keeps its buttons where they are while the machines' states come in, at ${width ?? "the driver's"} width`, async function () {
+      this.timeout(240_000);
+      const size = await browser.getWindowSize();
+      try {
+        const cluster = await clusters("places-unread");
+        await browser.setWindowSize(width ?? size.width, size.height);
+        await browser.execute(() => {
+          const w = window as unknown as { fetch: typeof fetch; release: () => void };
+          const real = w.fetch.bind(window);
+          const held = new Promise<void>((done) => (w.release = done));
+          w.fetch = async (input, init) => {
+            if (String(input instanceof Request ? input.url : input).includes("/position")) await held;
+            return real(input, init);
+          };
+        });
+        await $(`main a[href="/clusters/${cluster}"]`).click();
+        await expect($("main .page-head").$("a=Configuration")).toExist({ wait: 30_000 });
+        const places = () =>
+          browser.execute(() => {
+            scrollTo(0, 0); // where a button stands on the page, not where the page happens to be scrolled to
+            return [...document.querySelectorAll("main .page-head .actions a")]
+              .filter((e) => e.textContent === "Configuration" || e.textContent === "Standing approval rules")
+              .map((e) => `${e.textContent} at ${e.getBoundingClientRect().x},${e.getBoundingClientRect().y}`);
+          });
+        const before = await places();
+        expect(before.length).toBe(2);
+        await browser.execute(() => (window as unknown as { release: () => void }).release());
+        await expect($("main .page-head").$("a=Share settings between machines")).toExist({ wait: 30_000 });
+        expect(await places()).toEqual(before);
+      } finally {
+        await browser.setWindowSize(size.width, size.height);
+      }
+    });
+  }
 });
 
 // Presses a machine's name on the page by place.

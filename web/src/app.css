@@ -191,6 +191,10 @@ main:has(.page-head) .alert p, main:has(.page-head) .panel-head p { max-width: n
 .start { margin-bottom: var(--s4); }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
 .actions button, .actions > span { margin: 0; }
+/* What a later read adds takes a row of its own and no width, so it moves no button that is already there. The margin
+   takes back the one gap a further item adds to the row's width. */
+.actions > .own-row { flex-basis: 100%; width: 0; margin-inline-start: calc(-1 * var(--s3)); }
+.own-row > * { margin-inline-start: var(--s3); }
 .lede { margin: 0 0 var(--s2); }
 details.about { margin: 0 0 var(--s5); }
 /* A scope's controls (ginsys/bronzeward#1716): no box, so an open one looks as the controls alone. */
