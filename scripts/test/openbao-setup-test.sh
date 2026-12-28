@@ -74,8 +74,8 @@ case "$*" in
 *"${BW_ODD_AT:-no such call}"*)
   if [ -n "${BW_ODD_ONCE:-}" ]; then
     [ ! -e "$BW_ODD_ONCE" ] || exec /usr/bin/bao "$@"
+    /usr/bin/bao "$@" >/dev/null || exit # its own error, so the simulated one comes only after a success
     touch "$BW_ODD_ONCE"
-    /usr/bin/bao "$@" >/dev/null 2>&1
   fi
   printf '%s\n' "$BW_ODD" >&2
   exit 2
