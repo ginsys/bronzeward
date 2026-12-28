@@ -46,7 +46,7 @@ version=$(psql "$dsn" -tAc "SELECT max(version) FROM schema_migrations")
 cd "$work/previous"
 packages=$(grep -rlE 'dbtest\.|BW_TEST_PG_DSN' --include='*_test.go' . | xargs -n1 dirname | sort -u | grep -vx './internal/migrate')
 # shellcheck disable=SC2086 # one word per package
-BW_TEST_PG_TEMPLATE=$template BW_REQUIRE_PG=1 go test -count=1 -timeout 25m "$@" $packages
+BW_TEST_PG_TEMPLATE=$template BW_REQUIRE_PG=1 go test -count=1 -timeout 40m "$@" $packages
 
 build "$work/previous" "$previous_version" "$work/bin/previous"
 build "$work/next" "$next_version" "$work/bin/next"

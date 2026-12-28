@@ -185,7 +185,7 @@ go vet ./...
 # compiles (ginsys/bronzeward#628). No cgo, as the release builds. vet also type-checks its tests.
 GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -o /dev/null ./cmd/bronzewardctl
 GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go vet ./internal/client ./cmd/bronzewardctl
-# -timeout 25m on both runs that include internal/api, as go-db has (see its comment): go test's
+# -timeout 25m on both runs that include internal/api (go-db's 40m is for a database): go test's
 # 10 min per package is below that package's runtime on a loaded host, where it ran 623 s to 791 s.
 go test -timeout 25m ./...
 # The client's dependency-closure test reads the closure through a child go list, which go test's
@@ -264,9 +264,9 @@ description = "Test the root module against PostgreSQL and OpenBao (default: mis
 # default to mise run dev-db and mise run dev-bao, the instance BW_DEV_INSTANCE names
 # (scripts/dev/instance.sh); any PostgreSQL 17 role that may create databases, and any OpenBao root
 # token on a disposable server, also work.
-# -timeout 25m, not go test's 10 min per package: internal/api took 715 s on a fast hosted runner
-# and 1394 s on a slow one (second attempts of CI runs 49254045653 and 49267330454,
-# ginsys/bronzeward#1430), so a slow runner is what the limit is for. CI's PostgreSQL runs
+# -timeout 40m, not go test's 10 min per package: on 2026-12-28 internal/api took 1102 s on one
+# hosted runner and ran past the 25 min limit of that day on a slower one (CI runs 52299715612 and
+# 52313396584), so a slow runner is what the limit is for. CI's PostgreSQL runs
 # non-durable (ci.yml) to cut that; the dev-db one stays durable. internal/api's tests copy one
 # migrated template database (internal/dbtest) instead of applying the schema to each, which was
 # about 90% of the time it spent per test. The CI job's timeout-minutes (ci.yml) stays above the
@@ -286,7 +286,7 @@ export BW_TEST_PG_DSN BW_TEST_BAO_ADDR BW_TEST_BAO_TOKEN BW_TEST_BAO_CALLBACK_HO
 # so a test that was skipped, filtered out or removed fails this task.
 export BW_DOC_RECORD="$PWD/.dev/doc-journeys"
 rm -rf "$BW_DOC_RECORD"
-BW_TEST_BAO_EXCLUSIVE=0 BW_REQUIRE_PG=1 BW_REQUIRE_BAO=1 go test -count=1 -timeout 25m ./... || exit 1
+BW_TEST_BAO_EXCLUSIVE=0 BW_REQUIRE_PG=1 BW_REQUIRE_BAO=1 go test -count=1 -timeout 40m ./... || exit 1
 # The token mount maximum test changes the whole OpenBao while it runs (it tunes the root's token/
 # mount, and leaves the server's default), so it runs alone, after the others, and only against a
 # server this run has to itself: CI's service container, or the dev-bao of a named BW_DEV_INSTANCE.
