@@ -335,7 +335,7 @@ func (e *env) recoveryEnter(args []string) error {
 			"It takes over every non-terminal apply-config operation as unresolved, and ends the running import and publish jobs.\n"+
 			"The server then releases each machine that passes every check, which takes several minutes; each other machine is yours to account, mark and release.\n"+
 			"Once every machine is released, recovery mode ends by itself.\n"+
-			"First: put everybody removed after the moment you restored to in auth.deniedSubjects and restart the recovery instance, because the restore forgot those revocations.\n")
+			"First, if you restored the database: put everybody removed after the moment you restored to in auth.deniedSubjects and restart the recovery instance, because the restore forgot those revocations.\n")
 		return e.confirmWrite(c, w, "Enter recovery in "+c.Context.Where()+"?")
 	}
 	return e.writeAfter(confirm, w, func(c *client.Client, resp *client.Response) ([]string, error) {

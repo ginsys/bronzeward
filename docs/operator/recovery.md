@@ -215,7 +215,7 @@ typed answer.
 
 ## Restoring from a backup
 
-A restore takes the installation back to one moment, the moment restored to. It forgets what
+A restore of the database takes it back to one moment, the moment restored to, and forgets what
 happened after that moment:
 
 - a backup put back without a log: the moment of the backup, as on the fixture;
@@ -255,8 +255,9 @@ The order matters: as soon as the recovery instance runs, a restored `admin` gra
 entry (step 3), one you took away later included, so a removed admin who can still sign in could do
 that before you. List also a person who only lost an `admin` grant after that moment. The list
 refuses that person everything, so after the entry
-[revoke the grant](README.md#identities-and-roles) again, take the person off the list and restart the
-server.
+[revoke the grant](README.md#identities-and-roles) again and take the person off the list. The normal
+restart of [step 5](#5-restart-normally) reads the shorter list; a restart with `-recovery-start` would
+wait for a new entry.
 
 Recording the entry (step 3) needs `admin`. Where your own admin role was granted after the moment
 restored to, run [`grant-admin`](README.md#identities-and-roles) on the server now.
@@ -336,7 +337,7 @@ Meanwhile, through the recovery instance, which accepts no plan and no approval:
 
 - Re-record every revocation the restore erased (`POST /identity-revocations`, or `bronzewardctl
   identity revoke`, which states that a revocation is permanent, adds no `auth.deniedSubjects`
-  entry and reissues no token, and sends only after you answer `y`). Keep every subject
+  entry and reissues no token, and sends only after you answer `y`). Keep every removed subject
   in `auth.deniedSubjects`, including the ones you just added: the list survives a later restore,
   which could erase the revocation again. A service identity created after that moment has no record
   to revoke (`404`): keeping it in the list is enough.

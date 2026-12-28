@@ -322,7 +322,7 @@ func TestYesConfirmationOfEnter(t *testing.T) {
 		t.Errorf("the effects, the question or the refusal were not shown:\n%s", errb.String())
 	}
 	// A restore forgets what happened after the moment restored to, which is not always the backup's.
-	if !strings.Contains(errb.String(), "First: put everybody removed after the moment you restored to in auth.deniedSubjects and restart the recovery instance, because the restore forgot those revocations.") {
+	if !strings.Contains(errb.String(), "First, if you restored the database: put everybody removed after the moment you restored to in auth.deniedSubjects and restart the recovery instance, because the restore forgot those revocations.") {
 		t.Errorf("the step before the entry is not shown:\n%s", errb.String())
 	}
 	for _, answer := range []string{"y\n", "YES\n"} {
