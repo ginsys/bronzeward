@@ -25,9 +25,22 @@ type configurationPlaceBody struct {
 	OwnTextNotRead bool                        `json:"ownTextNotRead"`
 	Readable       bool                        `json:"readable"`
 	Reason         *string                     `json:"reason"`
+	NotRead        []configurationNotRead      `json:"notRead"`
 	Compared       bool                        `json:"compared"`
 	Settings       []configurationPlaceSetting `json:"settings"`
 	Refused        []configurationPlaceFault   `json:"refused"`
+}
+
+// configurationNotRead is one fragment that cannot be read as settings, or two that cannot be read together.
+type configurationNotRead struct {
+	Fragments []configurationFragment `json:"fragments"`
+	Machines  []string                `json:"machines"`
+}
+
+type configurationFragment struct {
+	Fragment string `json:"fragment"`
+	Layer    string `json:"layer"`
+	Revision string `json:"revision"`
 }
 
 type configurationPlaceSetting struct {
@@ -51,7 +64,8 @@ type configurationPlaceFault struct {
 // machines that get the same.
 func configurationAt(ctx context.Context, tx *sql.Tx, cluster, place string) (configurationPlaceBody, error) {
 	body := configurationPlaceBody{Place: place, Machines: []configurationMachine{}, WithoutRole: []configurationMachine{},
-		OwnTextNotRead: true, Readable: true, Settings: []configurationPlaceSetting{}, Refused: []configurationPlaceFault{}}
+		OwnTextNotRead: true, Readable: true, NotRead: []configurationNotRead{}, Settings: []configurationPlaceSetting{},
+		Refused: []configurationPlaceFault{}}
 	kind := places.Role
 	if place == "all" {
 		kind = places.All
@@ -80,8 +94,9 @@ func configurationAt(ctx context.Context, tx *sql.Tx, cluster, place string) (co
 	for _, f := range faults.all {
 		body.Refused = append(body.Refused, configurationPlaceFault{f.what, f.machines})
 	}
-	p := placeReader{texts: map[string]placedText{}, marked: map[string][]ingest.Path{}, decided: map[string]*placeDecision{}}
+	p := placeReader{map[string]placedText{}, map[string][]ingest.Path{}, map[string]bool{}, map[string]*placeDecision{}}
 	var lines told[configurationSetting]
+	var notRead told[[]configurationFragment]
 	narrower := map[string]*placeDecision{} // by machine
 	for _, m := range machines {
 		here, err := p.decide(m, func(k places.Kind) bool { return k <= kind })
@@ -91,10 +106,13 @@ func configurationAt(ctx context.Context, tx *sql.Tx, cluster, place string) (co
 		if narrower[m.machine], err = p.decide(m, func(k places.Kind) bool { return k > kind }); err != nil {
 			return body, err
 		}
-		if here == nil || narrower[m.machine] == nil {
-			reason := unreadText
-			body.Readable, body.Reason, body.Settings = false, &reason, []configurationPlaceSetting{}
-			return body, nil
+		for _, fragments := range slices.Concat(here.notRead, narrower[m.machine].notRead) {
+			if err := notRead.add(fragments, m.machine); err != nil {
+				return body, err
+			}
+		}
+		if len(notRead.all) > 0 {
+			continue // no setting is shown, and the rest is looked at for what else cannot be read
 		}
 		if here.lines == nil {
 			if here.lines, err = here.at(kind); err != nil {
@@ -106,6 +124,14 @@ func configurationAt(ctx context.Context, tx *sql.Tx, cluster, place string) (co
 				return body, err
 			}
 		}
+	}
+	if len(notRead.all) > 0 {
+		reason := unreadText
+		body.Readable, body.Reason = false, &reason
+		for _, n := range notRead.all {
+			body.NotRead = append(body.NotRead, configurationNotRead{n.what, n.machines})
+		}
+		return body, nil
 	}
 	for _, l := range lines.all {
 		out := configurationPlaceSetting{l.what, l.machines, []configurationOverride{}}
@@ -141,7 +167,8 @@ func (v configurationValue) says(o configurationValue) bool {
 	return !v.Secret && !o.Secret && v.Deleted == o.Deleted && (v.Value == nil) == (o.Value == nil) && (v.Value == nil || *v.Value == *o.Value)
 }
 
-// told is what is told of machines, each thing once with its machines, in the order it was first told.
+// told is what is told of machines, one machine after the other: each thing once with its machines, in the
+// order it was first told.
 type told[T any] struct {
 	all []toldOf[T]
 	at  map[string]int
@@ -166,7 +193,7 @@ func (t *told[T]) add(what T, machine string) error {
 		t.at[string(b)] = i
 		t.all = append(t.all, toldOf[T]{what: what})
 	}
-	if ms := t.all[i].machines; !slices.Contains(ms, machine) {
+	if ms := t.all[i].machines; len(ms) == 0 || ms[len(ms)-1] != machine {
 		t.all[i].machines = append(ms, machine)
 	}
 	return nil
@@ -176,21 +203,23 @@ func (t *told[T]) add(what T, machine string) error {
 type placeReader struct {
 	texts   map[string]placedText
 	marked  map[string][]ingest.Path
+	odd     map[string]bool // the fragments whose secrets cannot be found
 	decided map[string]*placeDecision
 }
 
 type placeDecision struct {
-	answer placedAnswer
-	result places.Result
-	lines  []configurationSetting
+	answer  placedAnswer
+	result  places.Result
+	lines   []configurationSetting
+	notRead [][]configurationFragment // then there is no result
 }
 
-// decide decides among the fragments of m whose place wanted accepts, nil where they cannot be read as settings.
+// decide decides among the fragments of m whose place wanted accepts.
 func (p placeReader) decide(m standingMachine, wanted func(places.Kind) bool) (*placeDecision, error) {
 	at := places.Machine{Name: m.machine, Role: m.role}
 	d := &placeDecision{answer: placedAnswer{marked: map[int][]ingest.Path{}}}
 	var texts []places.Text
-	same := []string{m.role}
+	same, odd := []string{m.role}, false
 	for _, revision := range m.fragments {
 		place := placeOf(m.sources[revision].layer, at)
 		if !wanted(place.Kind) {
@@ -203,11 +232,9 @@ func (p placeReader) decide(m standingMachine, wanted func(places.Kind) bool) (*
 				return nil, err
 			}
 			marked, err := ingest.SecretPaths(t.Body)
-			if err != nil {
-				return nil, nil
-			}
-			p.texts[revision], p.marked[revision] = t, marked
+			p.texts[revision], p.marked[revision], p.odd[revision] = t, marked, err != nil
 		}
+		odd = odd || p.odd[revision]
 		t.At, t.profile = place, m.profiles[revision]
 		d.answer.marked[len(texts)] = p.marked[revision]
 		d.answer.texts = append(d.answer.texts, t)
@@ -219,12 +246,47 @@ func (p placeReader) decide(m standingMachine, wanted func(places.Kind) bool) (*
 		return was, nil
 	}
 	r, err := places.Decide(at, nil, texts)
-	if err != nil {
-		return nil, nil
+	if odd || err != nil {
+		d.notRead = p.notRead(at, d.answer.texts)
+	} else {
+		d.result = r.Lift()
 	}
-	d.result = r.Lift()
 	p.decided[key] = d
 	return d, nil
+}
+
+// notRead names each text that cannot be read by itself, and of the others each two that cannot be read
+// together: two texts can name one document with two versions.
+func (p placeReader) notRead(at places.Machine, texts []placedText) [][]configurationFragment {
+	fails := func(ts ...places.Text) bool {
+		_, err := places.Decide(at, nil, ts)
+		return err != nil
+	}
+	out := [][]configurationFragment{}
+	name := func(ts ...placedText) {
+		var fragments []configurationFragment
+		for _, t := range ts {
+			fragments = append(fragments, configurationFragment{t.name, t.layer, t.revision})
+		}
+		out = append(out, fragments)
+	}
+	var whole []placedText
+	for _, t := range texts {
+		if p.odd[t.revision] || fails(t.Text) {
+			name(t)
+			continue
+		}
+		for _, o := range whole {
+			if fails(o.Text, t.Text) {
+				name(o, t)
+			}
+		}
+		whole = append(whole, t)
+	}
+	if len(out) == 0 { // the whole is refused, and no two of them are
+		name(texts...)
+	}
+	return out
 }
 
 // at is each setting that a text at a place of the kind speaks of.

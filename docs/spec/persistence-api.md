@@ -791,7 +791,11 @@ not the facts recorded beside it (§3.2.1).
 - `ownTextNotRead` is `true`: a machine's own text can give the setting too. The
   read of the machine tells.
 - Where the fragments that it reads cannot be read as settings, `readable` is
-  `false` with `not-settings`, and `settings` is empty.
+  `false` with `not-settings`, and `settings` is empty. `notRead` then names each
+  fragment that cannot be read by itself, and each two that cannot be read
+  together, with the machines that get them. Where only more than two together
+  cannot be read, one entry lists all the fragments that were decided together.
+  Where all could be read it is an empty list. It holds no text and no message.
 - It does not say which machines cannot be read as places. It looks only at the
   fragments that it reads, not at an import base, and composes nothing. The read
   of the machine tells.

@@ -3073,6 +3073,16 @@ type ConfigurationPlaceBody struct {
 	// Machines Every machine that stands at the place.
 	Machines []ConfigurationMachine `json:"machines"`
 
+	// NotRead What cannot be read as settings: one fragment, or two that cannot be read together. Where only more than two together cannot be read, all the fragments that were decided together. Empty where readable is true.
+	NotRead []struct {
+		Fragments []struct {
+			Fragment string `json:"fragment"`
+			Layer    string `json:"layer"`
+			Revision string `json:"revision"`
+		} `json:"fragments"`
+		Machines []string `json:"machines"`
+	} `json:"notRead"`
+
 	// OwnTextNotRead A machine's own text can give more than this answer says.
 	OwnTextNotRead ConfigurationPlaceBodyOwnTextNotRead `json:"ownTextNotRead"`
 	Place          ConfigurationPlaceBodyPlace          `json:"place"`

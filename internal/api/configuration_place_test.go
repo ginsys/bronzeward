@@ -192,25 +192,55 @@ func TestConfigurationPlaceFaults(t *testing.T) {
 	if got := faults(e.at("worker")); got != "" {
 		t.Errorf("workers: %q", got)
 	}
-	frv := e.text("odd", "override", "machine:\n  sysctls: {vm.x: \"1\"}\n")
+	const v1, twice = "version: v1alpha1\nmachine:\n  sysctls: {vm.z: \"1\"}\n", "machine:\n  sysctls: {$patch: replace, vm.x: \"1\"}\n"
+	frv, other := e.text("odd", "override", v1), e.text("odder", "override", v1)
+	e.text("v1", "global", v1)
+	beta := e.text("v2", "site", v1)
 	e.text("same", "role", buildFragment(""))
 	mustExec(t, e.db, `ALTER TABLE fragment_revision DISABLE TRIGGER USER`)
-	mustExec(t, e.db, `UPDATE fragment_revision SET document = $2 WHERE id = $1`, frv, "machine:\n  sysctls: {$patch: replace, vm.x: \"1\"}\n")
+	stored := func(revision, document string) {
+		mustExec(t, e.db, `UPDATE fragment_revision SET document = $2 WHERE id = $1`, revision, document)
+	}
+	stored(frv, twice)
+	stored(other, twice)
+	stored(beta, strings.Replace(v1, "v1alpha1", "v1beta1", 1))
 	e.joins("w2", "worker", true, "global/wide", "override/odd")
+	e.joins("w4", "worker", true, "global/wide", "override/odder", "override/odd")
+	e.joins("w5", "worker", true, "global/wide", "global/v1", "site/v2")
+	notRead := func(b configurationPlaceBody) string {
+		var out []string
+		for _, n := range b.NotRead {
+			line := ""
+			for _, f := range n.Fragments {
+				line += f.Layer + "/" + f.Fragment + " "
+			}
+			out = append(out, line+"at "+e.called(n.Machines))
+		}
+		slices.Sort(out)
+		return strings.Join(out, "; ")
+	}
 	b := e.at("all")
-	if b.Readable || b.Reason == nil || *b.Reason != unreadText || len(b.Settings) != 0 || len(b.Machines) != 5 || faults(b) != lost {
+	if got := notRead(b); got != "global/v1 site/v2 at w5; override/odd at w2 w4; override/odder at w4" {
+		t.Errorf("not read: %s", got)
+	}
+	if b.Readable || b.Reason == nil || *b.Reason != unreadText || len(b.Settings) != 0 || len(b.Machines) != 7 || faults(b) != lost {
 		t.Errorf("%+v", b)
 	}
-	if b = e.at("controlplane"); !b.Readable {
+	if b = e.at("controlplane"); !b.Readable || b.NotRead == nil || len(b.NotRead) != 0 {
 		t.Errorf("a fragment of a worker makes the control planes unreadable: %+v", b)
 	}
+	stored(other, "machine: {}")
+	stored(beta, v1)
 	// An old text can hold a secret as text, from before the pinned machinery knew its field.
-	mustExec(t, e.db, `UPDATE fragment_revision SET document = $2 WHERE id = $1`, frv,
-		"machine:\n  registries:\n    config:\n      reg.example.test:\n        auth: {password: plain-in-the-fragment}\n")
+	stored(frv, "machine:\n  registries:\n    config:\n      reg.example.test:\n        auth: {password: plain-in-the-fragment}\n")
 	e.joins("w3", "worker", true, "role/same", "override/odd")
 	const password = "/machine/registries/config/reg.example.test/auth/password"
 	if got := e.lines(e.at("worker"), "", password); got != "w3: place (secret); over machine odd (secret) at w3" {
 		t.Errorf("a secret held as text: %s", got)
+	}
+	stored(other, "machine:\n  nodeLabels: {&p x: y}\n  registries:\n    config:\n      reg.example.test:\n        auth: {password: *p}\n")
+	if got := notRead(e.at("worker")); got != "override/odder at w4" {
+		t.Errorf("a secret as the name of a setting: %s", got)
 	}
 }
 
