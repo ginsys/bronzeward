@@ -148,8 +148,9 @@ func configurationAt(ctx context.Context, tx *sql.Tx, cluster, place string) (co
 				return body, err
 			}
 			for i, s := range sides {
-				// Of two secrets nobody can tell whether they are the same.
-				if l.what.From != nil && s.configurationKey == l.what.configurationKey && !s.Secret && !l.what.Secret && said[i].Says(l.what.winner) {
+				// Of two secrets nobody can tell whether they are the same. A delete says absent for all inside it.
+				if l.what.From != nil && (s.configurationKey == l.what.configurationKey || s.Deleted) &&
+					!s.Secret && !l.what.Secret && said[i].Says(l.what.winner) {
 					continue
 				}
 				if err := over.add(s, m); err != nil {
@@ -215,13 +216,19 @@ type placeDecision struct {
 	notRead [][]configurationFragment // then there is no result
 }
 
-// decide decides among the fragments of m whose place wanted accepts.
+// decide decides among the fragments of m whose place wanted accepts, in the order of their layers and then of
+// their names: the rules use no order, so the order at a machine must not show in the answer.
 func (p placeReader) decide(m standingMachine, wanted func(places.Kind) bool) (*placeDecision, error) {
 	at := places.Machine{Name: m.machine, Role: m.role}
 	d := &placeDecision{answer: placedAnswer{marked: map[int][]ingest.Path{}}}
 	var texts []places.Text
 	same, odd := []string{m.role}, false
-	for _, revision := range m.fragments {
+	fragments := slices.SortedFunc(slices.Values(m.fragments), func(x, y string) int {
+		a, b := m.sources[x], m.sources[y]
+		return cmp.Or(cmp.Compare(slices.Index(fragmentLayers, a.layer), slices.Index(fragmentLayers, b.layer)),
+			cmp.Compare(a.name, b.name), cmp.Compare(x, y))
+	})
+	for _, revision := range fragments {
 		place := placeOf(m.sources[revision].layer, at)
 		if !wanted(place.Kind) {
 			continue
@@ -256,8 +263,8 @@ func (p placeReader) decide(m standingMachine, wanted func(places.Kind) bool) (*
 	return d, nil
 }
 
-// notRead names each text that cannot be read by itself, and of the others each two that cannot be read
-// together: two texts can name one document with two versions.
+// notRead names each text that cannot be read by itself, and each two that only together cannot be decided:
+// two texts can name one document with two versions.
 func (p placeReader) notRead(at places.Machine, texts []placedText) [][]configurationFragment {
 	fails := func(ts ...places.Text) bool {
 		_, err := places.Decide(at, nil, ts)
@@ -269,15 +276,15 @@ func (p placeReader) notRead(at places.Machine, texts []placedText) [][]configur
 		for _, t := range ts {
 			fragments = append(fragments, configurationFragment{t.name, t.layer, t.revision})
 		}
-		slices.SortFunc(fragments, func(x, y configurationFragment) int { // the same two are one entry, whatever their order at a machine
-			return cmp.Or(cmp.Compare(x.Fragment, y.Fragment), cmp.Compare(x.Revision, y.Revision))
-		})
 		out = append(out, fragments)
 	}
 	var whole []placedText
 	for _, t := range texts {
-		if p.odd[t.revision] || fails(t.Text) {
+		alone := fails(t.Text)
+		if alone || p.odd[t.revision] {
 			name(t)
+		}
+		if alone {
 			continue
 		}
 		for _, o := range whole {

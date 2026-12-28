@@ -782,12 +782,15 @@ not the facts recorded beside it (§3.2.1).
 - `settings`: each with the `machines` that get it, since an assignment gives a
   fragment to a machine and not to a cluster. Machines for which the answer says
   the same of a setting share its line, whatever else they get; the others have a
-  line of their own.
+  line of their own. The order in which a machine has its fragments does not show:
+  they are read in the order of their layers and then of their names, so of equally
+  strong ones that say the same, the first of that order is `from`.
 - A machine without an import base stands under `all`, gets nothing, and is in
   `withoutRole` of the other two places.
 - `beats` names what a wider place gives, and `overriddenBy` the fragments of
   narrower places, with their machines. One that says the same is not listed
-  there; of two secrets nobody can tell, so that one is.
+  there, nor a delete of more or less than a deleted setting; of two secrets
+  nobody can tell, so that one is.
 - What the rules refuse between two fragments of the place is `undecided`.
 - `ownTextNotRead` is `true`: a machine's own text can give the setting too. The
   read of the machine tells.
