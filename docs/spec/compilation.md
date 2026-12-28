@@ -2550,9 +2550,9 @@ stands and the setting is marked:
 
 - **decided by order today**: the value is that of the last text, in today's
   order, that speaks of the setting, and that text is named;
-- **put together by Talos**: no single text gives the value. Talos joined
-  lists of two texts, or kept a yes/no setting or a part of an address that the
-  narrower text left out.
+- **put together by Talos**: the value stands nowhere as it is. Talos joined
+  lists, of two texts or of two documents in one text, or kept a yes/no setting or
+  a part of an address that the narrower text left out.
 
 What still differs then, or cannot be read, makes the machine one that **cannot be
 read as places yet**, with one of these reasons. Its releases stay as they are.
@@ -2560,7 +2560,7 @@ read as places yet**, with one of these reasons. Its releases stay as they are.
 | Reason | What it says |
 |---|---|
 | `secret-not-text` | A text names a secret that is a block, a number or a yes/no: what it does is not known without its value |
-| `not-composed` | The texts do not compose in this read. Either today's composition refuses them too, or a secret stands in a field that Talos parses, such as a duration, where made-up text does not parse. Or Talos puts one value together from a part of a secret and a part of another text, as in the address of a manifest: no reference can stand for a part |
+| `not-composed` | The texts do not compose in this read. Either today's composition refuses them too, or a secret stands in a field that Talos parses, such as a duration, where made-up text does not parse. Or Talos puts one value together from a part of a secret and a part of another text, as in the address of a manifest: no reference can stand for a part. Or a setting stands in two forms and its name is a secret |
 | `not-settings` | A text holds one of the errors above. Most of them cannot be saved. Two can, and are published today: another `version` in the document without a kind, and a `$patch` that is no delete where Talos takes any key, as in `machine.sysctls` |
 | `differs` | The two configurations still differ, at the settings named. Where only the order of their documents differs, the documents that stand elsewhere are named |
 
@@ -2569,9 +2569,9 @@ the result, with the texts of each (§6 step 7). A text that gives both is named
 for both. It is named only where a publication would refuse it: not where one
 text alone gives both.
 
-In a list that Talos joined, a file that was identified as an embedded document
-is one again, unless the same text also stands somewhere as ordinary text. Then
-it is shown as text, with the same content.
+In a list that Talos joined, a file that was identified as an embedded document is
+one again, unless the same text also stands somewhere as ordinary text or in
+another format. Then it is shown as text, with the same content.
 
 **Evidence.** The [measurement](../design/research/20261227-settings-by-place.md)
 showed that these rules give the expected configuration when the winning

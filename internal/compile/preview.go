@@ -18,7 +18,7 @@ import (
 // composition is not known without its value.
 var ErrNotText = errors.New("compile: a reference whose secret is no text")
 
-var errTakenApart = errors.New("compile: a secret stands in a value that is put together from parts")
+var errTakenApart = errors.New("compile: a secret stands in a part of a value or in a name")
 
 // Preview composes stored texts without a key: made-up text stands for each secret, the same for one
 // secret in every composition of one Preview, so two of its results are equal where the texts are.
@@ -91,14 +91,20 @@ func (p *Preview) Compose(parts []Part) (out Composed, err error) {
 	if out.TwoForms, err = twoForms(real, m.bytes()); err != nil {
 		return out, err
 	}
+	// The one way out: no made-up text leaves here, not as a part of a value and not in a name.
+	said := string(out.Text.Documents()) + fmt.Sprint(out.TwoForms)
+	for made := range p.secrets {
+		if strings.Contains(said, made) {
+			return Composed{}, errTakenApart
+		}
+	}
 	out.Digest, err = m.Digest()
 	return out, err
 }
 
 // putBack is the composition b with its references in the place of the made-up text, those inside the
 // embedded documents that the parts identify included. Such a document is found by its text, so one whose
-// text also stands somewhere as ordinary text is left as text. Made-up text that Talos took apart is no
-// whole value, and no reference can stand there: that is an error.
+// text also stands somewhere as ordinary text, or in another format, is left as text.
 func (p *Preview) putBack(b []byte, parts []Part, real []ingest.Resolved) (ingest.Sanitized, map[string]string, error) {
 	none := func(err error) (ingest.Sanitized, map[string]string, error) { return ingest.Sanitized{}, nil, err }
 	formats := map[string]string{} // by the embedded document's text
@@ -153,11 +159,6 @@ func (p *Preview) putBack(b []byte, parts []Part, real []ingest.Resolved) (inges
 	}, nil)
 	if err != nil {
 		return none(err)
-	}
-	for made := range p.secrets {
-		if strings.Contains(string(out), made) {
-			return none(errTakenApart)
-		}
 	}
 	text, err := ingest.Stored(string(out), decl)
 	return text, keys, err
