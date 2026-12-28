@@ -182,7 +182,7 @@ func TestEveryTableClassified(t *testing.T) {
 	mutable := []string{"assignment", "automation_token", "cluster", "dependency_monitor", "dependency_status", "draft", "draft_entry",
 		"drift_record",
 		"draft_source_entry", "fragment", "installation_state", "instance", "library_adoption", "machine", "machine_state", "operation", "plan_state",
-		"principal", "profile", "schema_floor", "staging_claim"}
+		"principal", "profile", "schema_floor", "staging_claim", "waiting_change"}
 	rows, err := db.Query("SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename")
 	if err != nil {
 		t.Fatal(err)
