@@ -108,10 +108,10 @@ var storedShapes = []storedShape{
 		want:      map[string]int{servers: together}},
 	{name: "one fragment gives a list twice, and nothing else gives it",
 		fragments: []shapeText{{"cluster", times("[b.example.test]") + "---\n" + times("[c.example.test]") + "---\n" + label("disk", "d")}},
-		want:      map[string]int{servers: 1}},
+		want:      map[string]int{servers: together}},
 	{name: "a fragment deletes a document, and one after it gives a list twice", extra: times("[a.example.test]"),
 		fragments: []shapeText{{"cluster", yamlDoc("TimeSyncConfig", "$patch: delete\n")}, {"cluster", times("[b.example.test]") + "---\n" + times("[c.example.test]")}},
-		want:      map[string]int{servers: 2}},
+		want:      map[string]int{servers: together}},
 	{name: "one fragment gives an empty document and deletes it", fragments: []shapeText{{"cluster", yamlDoc("TimeSyncConfig", "") + "---\n" + yamlDoc("TimeSyncConfig", "$patch: delete\n") + "---\n" + label("disk", "d")}},
 		want: map[string]int{"TimeSyncConfig|": 1}},
 	{name: "one fragment gives an empty document twice", fragments: []shapeText{{"cluster", yamlDoc("TimeSyncConfig", "") + "---\n" + yamlDoc("TimeSyncConfig", "")}}},
@@ -300,6 +300,28 @@ func TestSecretTakenApart(t *testing.T) {
 		ingest.Declarations{References: map[string]ingest.Reference{"a": {Kind: provider.KindString, Version: 1}}})
 	if got.unread != unreadToday || len(got.result.Settings) > 0 {
 		t.Errorf("unread %q, %d settings", got.unread, len(got.result.Settings))
+	}
+}
+
+// TestSecretName: a setting in two forms is reported by its name. Where a secret is that name, the machine is
+// named, and the report holds no made-up text.
+func TestSecretName(t *testing.T) {
+	at := places.Machine{Name: "m", Role: "worker"}
+	for old, newer := range map[string]string{
+		"    kernel:\n        modules: [{name: !bwref a}]\n":                     yamlDoc("KernelModuleConfig", "name: !bwref a\n"),
+		"    network:\n        interfaces: [{interface: !bwref a, mtu: 1500}]\n": yamlDoc("LinkConfig", "name: !bwref a\nmtu: 1400\n"),
+	} {
+		var texts []placedText
+		for _, s := range []string{strings.Replace(shapeBase(t, "v1.15", machine.TypeWorker), "machine:\n", "machine:\n"+old, 1), newer} {
+			body, err := ingest.Stored(s, ingest.Declarations{References: map[string]ingest.Reference{"a": {Kind: provider.KindString, Version: 1}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			texts = append(texts, placedText{Text: places.Text{At: placeOf("cluster", at), Own: len(texts) == 0, Body: body, Keys: map[string]string{"a": "s1"}}})
+		}
+		if got, err := readAsPlaces(at, texts); err != nil || got.unread != unreadToday || len(got.twoForms) > 0 {
+			t.Errorf("unread %q, two forms %v, %v", got.unread, got.twoForms, err)
+		}
 	}
 }
 

@@ -105,8 +105,7 @@ func readAsPlaces(machine places.Machine, texts []placedText) (readPlaces, error
 		return *singles[i], nil
 	}
 	// last is what the last text in today's order that speaks of k says there. Where that text says two
-	// things, today's composition holds what counts: one of the two, or a list that Talos joined, and then
-	// other texts can have a part in it.
+	// things, today's composition holds what counts: one of the two, or what Talos put together.
 	last := func(k places.Key) (places.Result, int, error) {
 		for i := len(texts) - 1; i >= 0; i-- {
 			r, err := single(i)
@@ -120,15 +119,7 @@ func readAsPlaces(machine places.Machine, texts []placedText) (readPlaces, error
 			} else if r.Gives(k, today) {
 				return today, i, nil
 			}
-			for j := i - 1; j >= 0; j-- { // up to a text that deletes it
-				if r, err = single(j); err != nil || r.Sets(k) {
-					return today, together, err
-				}
-				if r.Clears(k) {
-					break
-				}
-			}
-			return today, i, nil
+			return today, together, nil
 		}
 		return today, together, nil
 	}

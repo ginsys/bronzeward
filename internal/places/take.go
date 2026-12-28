@@ -108,15 +108,4 @@ func (r Result) Speaks(k Key) (says, refused bool) {
 	return refused || slices.ContainsFunc(r.Settings, func(s Setting) bool { return k.meets(s.Key) }), refused
 }
 
-// Sets reports whether r gives something at k, inside it, or for what k is inside of, and Clears whether it
-// only deletes k, or what k is inside of.
-func (r Result) Sets(k Key) bool {
-	_, refused := r.Speaks(k)
-	return refused || slices.ContainsFunc(r.Settings, func(s Setting) bool { return k.meets(s.Key) && !s.Winner.absent })
-}
-
-func (r Result) Clears(k Key) bool {
-	return !r.Sets(k) && slices.ContainsFunc(r.Settings, func(s Setting) bool { return s.Key == k || k.inside(s.Key) })
-}
-
 func (k Key) meets(o Key) bool { return o == k || o.inside(k) || k.inside(o) }
