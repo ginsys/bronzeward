@@ -4,7 +4,7 @@
 
 import type { components } from "./api/v1";
 import { type Answer, type MachineAnswer, type MachineRow, machineRows, type Said, settingWords, sheets, UNDECIDED_BY_PLACE } from "./configuration-rows.ts";
-import { machineName, PLACE_REVISION, Places, Refused, roleWords, Sheets, shown, Source, useAnswers, useSchema, type View, viewOf } from "./configuration.tsx";
+import { machineName, NotRead, PLACE_REVISION, Places, Refused, roleWords, Sheets, shown, Source, useAnswers, useSchema, type View, viewOf } from "./configuration.tsx";
 import { PageHead } from "./layout.tsx";
 import { Ref, useItem, usePending } from "./list.tsx";
 import { safeWord } from "./safe.ts";
@@ -77,7 +77,7 @@ function MachineItem({ cluster, machine, listed }: { cluster: string; machine: s
         {all !== undefined && <Places cluster={cluster} machine={machine} machines={all.machines} />}
         <div key={machine}>
           <p>{role == null ? "no role recorded" : safeWord(roleWord(role))}, in cluster {safeWord(c.data.name)}. <Ref to={`/machines/${encodeURIComponent(machine)}`}>Page of this machine</Ref></p>
-          <Sentences answer={one} rows={[...rows.machine, ...rows.role, ...rows.all]} view={view} role={roleOf} />
+          <Sentences answer={one} rows={[...rows.machine, ...rows.role, ...rows.all]} notRead={all?.notRead.filter((n) => n.machines.includes(machine)) ?? []} view={view} role={roleOf} />
           {rows.machine.length > 0 && (
             <section className="near" aria-label={`Only for ${name}`}>
               <h3>Only for {name}</h3>
@@ -99,7 +99,7 @@ function MachineItem({ cluster, machine, listed }: { cluster: string; machine: s
 
 // The sentences above the lines, in the order in which `config show` prints them: what the answer does not say stands
 // above the settings, so that an empty page is not read as "nothing".
-function Sentences({ answer: b, rows, view, role }: { answer: MachineAnswer; rows: readonly MachineRow[]; view: View; role: string }) {
+function Sentences({ answer: b, rows, notRead, view, role }: { answer: MachineAnswer; rows: readonly MachineRow[]; notRead: Answer["notRead"]; view: View; role: string }) {
   const decidedBy = (by: keyof typeof UNDECIDED_BY_PLACE) => rows.filter((r) => r.by === by).map((r) => settingWords(r.document, r.pointer)).sort();
   const text = (t: S["ConfigurationText"]): Said => ({ ...t, outcome: { kind: "not-told" } });
   const texts = (all: readonly S["ConfigurationText"][]) => all.map((t, i) => <span key={i}>{i > 0 && " and "}<Source said={text(t)} role={role} /></span>);
@@ -112,8 +112,9 @@ function Sentences({ answer: b, rows, view, role }: { answer: MachineAnswer; row
           {(b.at?.length ?? 0) > 0 && ` This is about: ${b.at!.map((k) => safeWord(settingWords(k.document, k.pointer))).join(", ")}.`}
         </Status>
       )}
+      {b.readable === false && <NotRead entries={notRead} view={view} />}
       {b.ownText !== null && b.ownText !== "read" && <p>{OWN_TEXT[b.ownText]}</p>}
-      {b.ownTextNotRead && <p>They can give more settings than are named below, and other values than the fragments give.</p>}
+      {b.ownTextNotRead && rows.length > 0 && <p>They can give more settings than are named below, and other values than the fragments give.</p>}
       {b.readable === null && <p>Not checked, since that needs its own settings: whether these texts give what the machine gets.</p>}
       <Refused answer={b} view={view} />
       {(["order", "together"] as const).map((by) => {
