@@ -295,6 +295,7 @@ func TestWriteOutText(t *testing.T) {
 		{"a deleted block is not there", []Text{at(all, "kind: A\nx: {y: 1}\nz: 1\n"), at(one, "kind: A\nx: {$patch: delete}\n")}, "kind: A\nz: 1\n"},
 		{"a deleted document is not there", []Text{at(all, "kind: A\nx: {y: 1}\n---\nkind: B\nz: 1\n"), at(one, "kind: A\n$patch: delete\n")}, "kind: B\nz: 1\n"},
 		{"a version that is null is not given", []Text{at(all, "version: null\nx: 1\n"), at(one, "version: a\ny: 1\n")}, "version: a\nx: 1\ny: 1\n"},
+		{"an empty version in two texts", []Text{at(all, "version: \"\"\nx: 1\n"), at(one, "version: \"\"\nz: 1\n")}, "version: \"\"\nx: 1\nz: 1\n"},
 		{"a list over what a delete empties has nothing more in it", []Text{at(all, "kind: A\nx: {p: {q: 1}}\n"),
 			at(role, "kind: A\nx: {p: {q: {$patch: delete}}}\n"), at(one, "kind: A\nx: [a]\n")}, "kind: A\nx: [a]\n"},
 		{"a document that two deletes empty is still there", []Text{at(all, "kind: A\nx: {y: 1}\n"),

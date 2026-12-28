@@ -108,7 +108,7 @@ func (w *writer) head(h head) {
 		w.docs = append(w.docs, &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"})
 	}
 	for j := 0; j < len(h.names); j += 2 {
-		if key := h.names[j]; field(w.docs[i], key.Value) == "" {
+		if key := h.names[j]; member(w.docs[i], key.Value) == nil {
 			w.docs[i].Content = append(w.docs[i].Content, plain(key), plain(h.names[j+1]))
 		}
 	}

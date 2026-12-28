@@ -79,9 +79,12 @@ func read(i int, t Text, brk breaks) (*reader, error) {
 		if name := field(top, "name"); id != "" && name != "" {
 			id += "/" + name
 		}
-		seen[id] = append(seen[id], Side{Text: i, Key: Key{Document: id}, Node: top})
-		if err := r.document(top, ingest.Path{Doc: n}, id); err != nil {
+		says, err := r.document(top, ingest.Path{Doc: n}, id)
+		if err != nil {
 			return nil, fmt.Errorf("places: text %d: %w", i, err)
+		}
+		if says {
+			seen[id] = append(seen[id], Side{Text: i, Key: Key{Document: id}, Node: top})
 		}
 	}
 }
@@ -143,7 +146,8 @@ func sound(top *yaml.Node) error {
 	return walk(top, false)
 }
 
-func (r *reader) document(top *yaml.Node, at ingest.Path, id string) error {
+// document reads the settings of one document. One that holds only a null version says nothing.
+func (r *reader) document(top *yaml.Node, at ingest.Path, id string) (says bool, err error) {
 	body := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
 	h := head{text: r.text, document: id}
 	for i := 0; i+1 < len(top.Content); i += 2 {
@@ -155,8 +159,11 @@ func (r *reader) document(top *yaml.Node, at ingest.Path, id string) error {
 			body.Content = append(body.Content, k, top.Content[i+1])
 		}
 	}
+	if len(h.names)+len(body.Content) == 0 {
+		return false, nil
+	}
 	r.heads = append(r.heads, h)
-	return r.setting(body, at, id)
+	return true, r.setting(body, at, id)
 }
 
 // names reports whether the key of a document says which document it is, and is no setting. Only the
