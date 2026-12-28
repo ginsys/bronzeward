@@ -146,9 +146,9 @@ func machineConfig(cluster string, b apitypes.ConfigurationBody) configTable {
 	case b.Release == nil:
 		t.say("No release is applied to this machine yet.")
 	case !b.Release.SameTexts:
-		t.say("Its Applied release, %s, was not made from exactly these texts. The machine may run something else than is shown here.", b.Release.Id)
+		t.say("Its Applied release is %s. What was last verified on the machine can differ from what is shown here.", b.Release.Id)
 	default:
-		t.say("Its Applied release, %s, was made from these texts.", b.Release.Id)
+		t.say("Its Applied release is %s. What was last verified on the machine was made from these texts.", b.Release.Id)
 	}
 	if b.Readable != nil && !*b.Readable {
 		t.say("This machine cannot be read setting by setting: %s.", unreadWords(b.Reason))
@@ -443,7 +443,7 @@ func refusedLines(t *configTable, all []refusedPart) {
 		why := map[string]string{
 			"no-revision":   "is selected and has no revision",
 			"other-layer":   "does not stand in the layer that it is selected in, " + deref(f.layer),
-			"pin-moved":     "stands at another revision than " + deref(f.revision) + ", the one in profile " + deref(f.profile),
+			"pin-moved":     "is not at " + deref(f.revision) + ", the revision in profile " + deref(f.profile),
 			"two-revisions": "is there in two revisions: " + strings.Join(sources, "; and "),
 		}[f.cause]
 		if why == "" {
