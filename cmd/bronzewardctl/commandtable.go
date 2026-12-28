@@ -167,8 +167,8 @@ var cmdTable = []cmdEntry{
 		notes: "<cluster> is an identifier or the name of one cluster. --place reads what the fragments give all machines, the default, or the\n" +
 			"machines of one role. --machine reads what one machine gets, by its name or its ID (mch_...). It reads what is published, with no draft,\n" +
 			"and changes nothing. FROM is the text that gives a setting, BEATS what that text beats. What the answer does not say stands above\n" +
-			"the table. The values of a machine's own settings are shown to a person who may read its imported configuration: an author or a role\n" +
-			"above it. A long value is cut; -o yaml prints it whole. --place needs API revision 56 or later, --machine 54."},
+			"the table. The values of a machine's own settings are shown only to a person who may read its imported configuration, for which\n" +
+			"the role author is needed and not always enough. A long value is cut; -o yaml prints it whole. --place needs API revision 56 or later, --machine 54."},
 
 	{path: "drift", line: "a machine that no longer reports what Bronzeward applied"},
 	{path: "drift show", line: "the open drift of a machine", synopsis: "drift show <machine> [--cluster <cluster>]", roles: "any",

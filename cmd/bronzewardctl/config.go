@@ -112,7 +112,6 @@ type configTable struct {
 	lines []string
 	head  []string
 	rows  [][]string
-	cut   bool // a value is cut, or names are only counted
 }
 
 func (t *configTable) say(format string, args ...any) { t.lines = append(t.lines, sf(format, args...)) }
@@ -121,9 +120,7 @@ func (t *configTable) write(w *tabwriter.Writer, whole string) {
 	for _, l := range t.lines {
 		fmt.Fprintln(w, l)
 	}
-	if t.cut {
-		fmt.Fprintln(w, sf("A long value is cut (...), and many names are only counted. The whole answer: %s", whole))
-	}
+	fmt.Fprintln(w, sf("Not all is shown: a long value is cut (...), many names are only counted, and the table names no revision or layer. The whole answer: %s", whole))
 	if len(t.rows) == 0 {
 		return
 	}
@@ -139,7 +136,6 @@ func (t *configTable) write(w *tabwriter.Writer, whole string) {
 // machineConfig is what one machine gets.
 func machineConfig(cluster string, b apitypes.ConfigurationBody) configTable {
 	t := configTable{head: []string{"DOCUMENT", "SETTING", "VALUE", "FROM", "BEATS"}}
-	at := func(k apitypes.ConfigurationKey) string { return settingWords(k.Document, k.Pointer) }
 	role := "no role recorded"
 	if b.Machine.Role != nil {
 		role = roleWords(apitypes.MachineBodyRole(*b.Machine.Role))
@@ -149,12 +145,14 @@ func machineConfig(cluster string, b apitypes.ConfigurationBody) configTable {
 	case b.Release == nil:
 		t.say("No release is applied to this machine yet.")
 	case !b.Release.SameTexts:
-		t.say("This machine runs release %s, which was made from other revisions than these. It may run something else than the table shows.", b.Release.Id)
+		t.say("This machine runs release %s, which was not made from exactly these texts. It may run something else than is shown here.", b.Release.Id)
+	default:
+		t.say("This machine runs release %s, which was made from these texts.", b.Release.Id)
 	}
 	if b.Readable != nil && !*b.Readable {
 		t.say("This machine cannot be read setting by setting: %s.", unreadWords(b.Reason))
-		if b.At != nil && len(*b.At) > 0 {
-			t.say("This is about: %s.", strings.Join(each(*b.At, at), ", "))
+		if at := each(listed(b.At), func(k apitypes.ConfigurationKey) string { return settingWords(k.Document, k.Pointer) }); len(at) > 0 {
+			t.say("This is about: %s.", strings.Join(at, ", "))
 		}
 	}
 	if b.OwnText != nil {
@@ -165,7 +163,7 @@ func machineConfig(cluster string, b apitypes.ConfigurationBody) configTable {
 		case apitypes.ConfigurationBodyOwnTextHidden:
 			t.say("You may not read this machine's own settings: a warden hid them. None is named below.")
 		default:
-			t.say("You may not read this machine's own settings, and none is named below.")
+			t.say("You may not read this machine's own settings, and its release does not show which there are. None is named below.")
 		}
 	}
 	if b.OwnTextNotRead {
@@ -175,28 +173,26 @@ func machineConfig(cluster string, b apitypes.ConfigurationBody) configTable {
 		t.say("Not checked, since that needs its own settings: whether these texts give what the machine gets.")
 	}
 	refusedLines(&t, each(b.Refused, func(f apitypes.ConfigurationFault) refusedPart {
-		return refusedPart{string(f.Cause), f.Fragment, f.Layer, f.Profile, ""}
+		return refusedPart{string(f.Cause), f.Fragment, f.Layer, f.Profile, f.Revision, f.Sources, ""}
 	}))
 	by := map[apitypes.ConfigurationSettingDecidedBy][]string{}
 	for _, s := range b.Settings {
 		by[s.DecidedBy] = append(by[s.DecidedBy], settingWords(s.Document, s.Pointer))
-		o := decision{string(s.DecidedBy), valueOf(s.Value, s.Deleted, s.Secret), s.From, s.Beats, s.Sides}
-		t.rows = append(t.rows, append([]string{configDocument(s.Document), s.Pointer}, t.cells(o, s.Document, s.Pointer, deref(b.Machine.Role))...))
+		o := decision{string(s.DecidedBy), valueOf(s.Value, s.Deleted, s.Secret), s.From, s.Beats, s.Same, s.Sides}
+		t.rows = append(t.rows, append([]string{configDocument(s.Document), s.Pointer}, o.cells(s.Document, s.Pointer, deref(b.Machine.Role))...))
 	}
 	if l := by[apitypes.ConfigurationSettingDecidedByOrder]; len(l) > 0 {
 		t.say("Decided by the order in which the texts are put together today, not by their place: %s.", strings.Join(l, ", "))
 	}
 	if l := by[apitypes.ConfigurationSettingDecidedByTogether]; len(l) > 0 {
-		t.say("Put together by Talos from more than one text: %s.", strings.Join(l, ", "))
+		t.say("Put together by Talos, so no single text is named as the one that gives it: %s.", strings.Join(l, ", "))
 	}
-	if b.TwoForms != nil {
-		for _, f := range *b.TwoForms {
-			text := func(x apitypes.ConfigurationText) string {
-				return textWords(string(x.Place), x.Own, x.Fragment, x.Profile, deref(b.Machine.Role))
-			}
-			t.say("%s stands in two forms: the old field, in %s, and the document %s, in %s.", f.Old,
-				strings.Join(each(f.OldIn, text), " and "), f.Kind, strings.Join(each(f.NewerIn, text), " and "))
+	for _, f := range listed(b.TwoForms) {
+		text := func(x apitypes.ConfigurationText) string {
+			return textWords(string(x.Place), x.Own, x.Fragment, x.Profile, deref(b.Machine.Role))
 		}
+		t.say("%s stands in two forms: the old field, in %s, and the document %s, in %s.", f.Old,
+			strings.Join(each(f.OldIn, text), " and "), f.Kind, strings.Join(each(f.NewerIn, text), " and "))
 	}
 	if b.Hostname != nil {
 		t.say("No text gives a host name. A release made now fills in the machine's name: %s.", *b.Hostname)
@@ -222,7 +218,6 @@ func placeConfig(cluster string, b apitypes.ConfigurationPlaceBody) configTable 
 	}
 	called := func(ids []string) string {
 		if len(ids) > 4 {
-			t.cut = true
 			return machinesWords(len(ids))
 		}
 		return strings.Join(each(ids, func(id string) string { return names[id] }), ", ")
@@ -251,7 +246,7 @@ func placeConfig(cluster string, b apitypes.ConfigurationPlaceBody) configTable 
 		}
 	}
 	refusedLines(&t, each(b.Refused, func(f apitypes.ConfigurationPlaceFault) refusedPart {
-		return refusedPart{string(f.Cause), f.Fragment, f.Layer, f.Profile, called(f.Machines)}
+		return refusedPart{string(f.Cause), f.Fragment, f.Layer, f.Profile, f.Revision, f.Sources, called(f.Machines)}
 	}))
 	if b.Readable && len(b.Settings) == 0 {
 		t.say("No fragment gives a setting here.")
@@ -265,8 +260,8 @@ func placeConfig(cluster string, b apitypes.ConfigurationPlaceBody) configTable 
 		t.head = append(t.head, "SET OTHERWISE BY")
 	}
 	for _, s := range b.Settings {
-		o := decision{string(s.DecidedBy), valueOf(s.Value, s.Deleted, s.Secret), s.From, s.Beats, s.Sides}
-		row := append([]string{configDocument(s.Document), s.Pointer}, t.cells(o, s.Document, s.Pointer, role)...)
+		o := decision{string(s.DecidedBy), valueOf(s.Value, s.Deleted, s.Secret), s.From, s.Beats, s.Same, s.Sides}
+		row := append([]string{configDocument(s.Document), s.Pointer}, o.cells(s.Document, s.Pointer, role)...)
 		if differ {
 			row = append(row, called(s.Machines))
 		}
@@ -281,11 +276,11 @@ func placeConfig(cluster string, b apitypes.ConfigurationPlaceBody) configTable 
 				r := strings.Join(slices.Compact(has), " ")
 				side := apitypes.ConfigurationSide{Document: x.Document, Pointer: x.Pointer, Fragment: x.Fragment, Profile: x.Profile,
 					Place: apitypes.ConfigurationSidePlace(x.Place), Value: x.Value, Deleted: x.Deleted, Secret: x.Secret}
-				says = append(says, t.side(side, s.Document, s.Pointer, r)+" ("+called(x.Machines)+")")
+				says = append(says, sideWords(side, s.Document, s.Pointer, r)+" ("+called(x.Machines)+")")
 			}
 			cell := strings.Join(says, "; ")
 			if len(says) > 4 {
-				cell, t.cut = fmt.Sprintf("%d fragments", len(says)), true
+				cell = fmt.Sprintf("%d fragments", len(says))
 			}
 			row = append(row, orDash(cell))
 		}
@@ -300,50 +295,51 @@ type decision struct {
 	value string
 	from  *apitypes.ConfigurationSide
 	beats *[]apitypes.ConfigurationSide
+	same  *[]apitypes.ConfigurationSide
 	sides *[]apitypes.ConfigurationSide
 }
 
 // cells is VALUE, FROM and BEATS. Where the answer names no winner, FROM lists every text that speaks of the setting.
-func (t *configTable) cells(o decision, document, pointer, role string) []string {
+func (o decision) cells(document, pointer, role string) []string {
 	list := func(sides *[]apitypes.ConfigurationSide) string {
-		if sides == nil {
-			return "-"
-		}
-		return orDash(strings.Join(each(*sides, func(s apitypes.ConfigurationSide) string { return t.side(s, document, pointer, role) }), "; "))
+		return orDash(strings.Join(each(listed(sides), func(s apitypes.ConfigurationSide) string { return sideWords(s, document, pointer, role) }), "; "))
 	}
-	switch o.by {
-	case "undecided":
-		return []string{"not decided here", list(o.sides), "-"}
-	case "withheld":
-		return []string{"not shown to you", list(o.sides), "-"}
+	if none := map[string]string{"undecided": "not decided here", "withheld": "not shown to you"}[o.by]; none != "" {
+		return []string{none, list(o.sides), "-"}
 	}
 	from := list(o.sides)
 	if o.from != nil {
-		from = textWords(string(o.from.Place), o.from.Own, o.from.Fragment, o.from.Profile, role)
-		if o.from.Document != document || o.from.Pointer != pointer {
-			from += " at " + settingWords(o.from.Document, o.from.Pointer)
+		from = whoWords(*o.from, document, pointer, role)
+		for _, s := range listed(o.same) {
+			from += "; the same in " + whoWords(s, document, pointer, role)
 		}
 	}
-	return []string{t.short(o.value), from, list(o.beats)}
+	return []string{short(o.value), from, list(o.beats)}
 }
 
-// side is what one text says: who says it, and its value.
-func (t *configTable) side(s apitypes.ConfigurationSide, document, pointer, role string) string {
+// whoWords names a side's text, and where in it the side stands when that is not the setting itself.
+func whoWords(s apitypes.ConfigurationSide, document, pointer, role string) string {
 	who := textWords(string(s.Place), s.Own, s.Fragment, s.Profile, role)
 	if s.Document != document || s.Pointer != pointer {
 		who += " at " + settingWords(s.Document, s.Pointer)
 	}
+	return who
+}
+
+// sideWords is what one text says: who says it, and its value.
+func sideWords(s apitypes.ConfigurationSide, document, pointer, role string) string {
+	who := whoWords(s, document, pointer, role)
 	if s.Withheld != nil && *s.Withheld {
 		return who
 	}
 	if s.Deleted != nil && *s.Deleted {
 		return who + " leaves it out"
 	}
-	return who + ": " + t.short(valueOf(s.Value, s.Deleted, s.Secret))
+	return who + ": " + short(valueOf(s.Value, s.Deleted, s.Secret))
 }
 
 // short is a value on one line. A YAML text block starts with a line of its marks alone, so its first line of text is shown.
-func (t *configTable) short(v string) string {
+func short(v string) string {
 	line, rest, _ := strings.Cut(strings.TrimRight(v, "\n"), "\n")
 	if rest != "" && strings.Trim(line, "|>+-0123456789") == "" {
 		line, _, _ = strings.Cut(strings.TrimSpace(rest), "\n")
@@ -352,7 +348,6 @@ func (t *configTable) short(v string) string {
 	if rest == "" && len(r) <= valueWidth {
 		return line
 	}
-	t.cut = true
 	return strings.TrimRight(string(r[:min(len(r), valueWidth)]), " ") + "..."
 }
 
@@ -390,6 +385,8 @@ func standsAt(place, role string) string {
 		return "control planes"
 	case role == "worker":
 		return "workers"
+	case role == "controlplane worker":
+		return "control planes and workers"
 	}
 	return "the machine's role"
 }
@@ -426,9 +423,10 @@ func unreadWords[T ~string](reason *T) string {
 
 // refusedPart is what a publication would refuse, as both answers name it.
 type refusedPart struct {
-	cause                    string
-	fragment, layer, profile *string
-	machines                 string
+	cause                              string
+	fragment, layer, profile, revision *string
+	sources                            *[]map[string]string
+	machines                           string
 }
 
 func refusedLines(t *configTable, all []refusedPart) {
@@ -437,11 +435,19 @@ func refusedLines(t *configTable, all []refusedPart) {
 		if f.fragment == nil {
 			what = "profile " + deref(f.profile)
 		}
+		var sources []string // a source is a revision and the one name that brings it
+		for _, s := range listed(f.sources) {
+			for by, name := range s {
+				if by != "revision" {
+					sources = append(sources, by+" "+name+", revision "+s["revision"])
+				}
+			}
+		}
 		why := map[string]string{
 			"no-revision":   "is selected and has no revision",
 			"other-layer":   "no longer stands in the layer that it is selected in, " + deref(f.layer),
-			"pin-moved":     "has a newer revision than the one in profile " + deref(f.profile),
-			"two-revisions": "is there in two revisions",
+			"pin-moved":     "has a newer revision than " + deref(f.revision) + ", the one in profile " + deref(f.profile),
+			"two-revisions": "is there in two revisions: " + strings.Join(sources, "; and "),
 		}[f.cause]
 		if why == "" {
 			why = "is refused: " + f.cause
@@ -458,6 +464,14 @@ func orDash(s string) string {
 		return "-"
 	}
 	return s
+}
+
+// listed is a list of the answer, empty where the answer has none.
+func listed[T any](l *[]T) []T {
+	if l == nil {
+		return nil
+	}
+	return *l
 }
 
 func each[A, B any](all []A, f func(A) B) []B {
