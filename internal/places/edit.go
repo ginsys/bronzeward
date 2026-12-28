@@ -24,7 +24,8 @@ const (
 	ActLeaveOut Act = "leave-out"
 )
 
-// Change is one waiting change of one place. Value is the typed YAML of a set.
+// Change is one waiting change of one place. Value is the text of a set: a value that ingest.Type let
+// through. Edit does not judge it again; what it does with another text is not defined.
 type Change struct {
 	Act   Act
 	Key   Key
@@ -42,6 +43,10 @@ type Unfit struct {
 // fit it. body is the zero value where the place has no own text, and so is the result where nothing
 // is left. The references keep their names. The stored text does not change. An error is a text that
 // cannot be read as settings.
+//
+// The Value of a set is one that ingest.Type let through (see Change). Only a reference is looked for
+// again. The write must refuse aliases before Edit gets its first caller: until then a stored value
+// with an alias can grow here without bound.
 func Edit(body ingest.Sanitized, changes []Change) (ingest.Sanitized, []Unfit, error) {
 	e, err := open(body)
 	if err != nil {
@@ -261,7 +266,7 @@ func (e *editor) apply(c Change) string {
 }
 
 // typed gives the value that a typed text stands for, or why the own text takes none. A reference
-// goes first, in any of its documents, as in the write.
+// goes first, in any of its documents, as in the write: that guards a secret.
 func (e *editor) typed(text string) (*yaml.Node, string) {
 	var docs []*yaml.Node
 	var broken error
@@ -275,39 +280,9 @@ func (e *editor) typed(text string) (*yaml.Node, string) {
 		return nil, "the typed value holds a reference"
 	}
 	if !errors.Is(broken, io.EOF) || len(docs) == 0 || len(docs[0].Content) == 0 {
-		return nil, unreadable
-	}
-	for _, doc := range docs {
-		if why := untakeable(doc); why != "" {
-			return nil, why
-		}
+		return nil, "the typed value cannot be read"
 	}
 	return e.copy(docs[0].Content[0], nil), ""
-}
-
-const unreadable = "the typed value cannot be read"
-
-// untakeable says why no own text takes a value with this node in it, "" where one does: an alias,
-// which can make a short text stand for a value without end, a merge key, a key that is no scalar,
-// or one that stands twice in its block.
-func untakeable(n *yaml.Node) string {
-	if n.Kind == yaml.AliasNode {
-		return "the typed value holds an alias"
-	}
-	for _, c := range n.Content {
-		if why := untakeable(c); why != "" {
-			return why
-		}
-	}
-	seen := map[string]bool{}
-	for i := 0; n.Kind == yaml.MappingNode && i < len(n.Content); i += 2 {
-		k := n.Content[i]
-		if k.Kind != yaml.ScalarNode || k.ShortTag() == "!!merge" || seen[k.Value] {
-			return unreadable
-		}
-		seen[k.Value] = true
-	}
-	return ""
 }
 
 // referenceIn reports whether a node or one below it holds a reference. An alias is not followed:
