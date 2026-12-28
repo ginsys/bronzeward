@@ -2704,7 +2704,9 @@ row for a place and a target.
 
 Every answer carries `Cache-Control: no-store`. A write takes an
 `Idempotency-Key` (§7) and `Bronzeward-Expected-Epoch` (§9.1) and records an act
-(§10.5). Its body can hold a secret, so the route is keyed (§7.1).
+(§10.5). The act holds the place, the act and the target, never the typed value.
+The body can hold a secret, so the route is keyed (§7.1). A write answers the
+row as the list gives it to that caller.
 
 | Route | Does | Who |
 | --- | --- | --- |
@@ -2722,7 +2724,7 @@ The body of the `POST`:
 | `document`, `pointer` | for `set`, `unset` and `leave-out`: the setting, as compilation §6.4 names it |
 | `card`, `addresses`, `gateway`, `dhcp` | instead of those two, for the address of one network card |
 | `value` | for `set` of a setting: the value as YAML text |
-| `fragment` or `profile`, `revision` | for `attach`; `detach` names no revision |
+| `fragment` or `profile`, `revision` | for `attach`, the identifiers of the item and of its revision, never a name: a name can stand in the cluster and in the library at once. `detach` names no revision |
 | `baseRevision` | the revision of the row that the caller saw at this place and target; left out where it saw none |
 
 #### What each act does
@@ -2734,6 +2736,14 @@ The body of the `POST`:
 | `leave-out` | Leave it out here | the own text gets `$patch: delete`: absent here, although a wider place or the library gives it (compilation §6.4 rule 6) |
 | `attach` | Attach | the item stands at the place, and every other version of that name goes from each machine of the place, wherever it stood |
 | `detach` | Detach | the whole item goes from each machine of the place: a profile with all its fragments; a fragment that is also attached directly stays |
+
+- A machine holds one item of a name: attaching the library's takes away the
+  cluster's own of that name, and the other way round.
+- A machine **with no recorded role** (§3.2, choice §17.49) is in neither
+  `controlplane` nor `worker`, so a row at those places does not reach it. Its
+  comparison says "This machine's role is not recorded: changes at Control
+  planes and Workers do not reach it.", and never "no change" while such a row
+  waits.
 
 - A place has **one own text**. The rows change it and never add a second one,
   which rule 4 of compilation §6.4 would refuse. At a machine it is the import
@@ -2762,15 +2772,16 @@ The first that applies answers. Nothing is stored.
 | Answer | When | The page says |
 | --- | --- | --- |
 | `403 forbidden` | no `author` on the cluster | the roles that would do (§9.4) |
-| `404 not-found` | no such cluster or machine; a fragment or profile that is neither this cluster's nor in the library, also where another cluster has it | not found |
+| `404 not-found` | no such cluster or machine; a fragment or profile that is neither this cluster's nor in the library, also where another cluster has it; a `revision` that is not that item's | not found |
 | `403 forbidden`, `rule: own-text` | `set`, `unset` or `leave-out` at a machine by a caller who does not pass. One fixed answer, given before anything looks at a text | "You may not read this machine's own settings, so you cannot type here." |
 | `409 conflict`, `rule: stale-base` | `baseRevision` is not the revision of the row that is there now: the row changed, went or appeared | "NAME changed this at TIME. Read it again." |
 | `409 conflict`, `rule: overlaps` | at one place, a path that holds, or is held by, the path of another row, or a card and a setting of that card | "Undo CHANGE first." |
-| `409 conflict`, `rule: overlaps` | two rows of one library item, by name, at places that share a machine. Control planes and workers share none | "Undo CHANGE first." |
+| `409 conflict`, `rule: overlaps` | two rows of one fragment name or of one profile name, the cluster's own and the library's counted as one, at places that share a machine. Control planes and workers share none | "Undo CHANGE first." |
 | `409 conflict`, `rule: comes-with-profile` | `attach` of another version of a fragment that a profile brings to a machine of the place, judged with the waiting changes counted in | "PROFILE brings it. Attach a newer PROFILE or detach it." |
+| `422 validation-failed`, `rule: role-not-here` | `set`, `unset` or `leave-out` of `machine.type`, or of a block that holds it | "A machine's role is not changed here." |
 | `422 validation-failed`, `rule: secret-not-here` | see [Secrets](#secrets) | "Passwords and keys cannot be typed here yet." |
-| `409 conflict`, `rule: nothing-here` | `unset` where the place's own text says nothing there | "This place says nothing of its own here.", with Leave it out here, Detach or typing |
-| `422 validation-failed`, `rule: not-a-setting` | `value` holds a merge key or a `$patch`, or `pointer` names what names a document | "Type the value itself." |
+| `409 conflict`, `rule: nothing-here` | `unset` where the place's **stored** own text says nothing there, also where a waiting `set` does | "This place says nothing of its own here.", with Leave it out here, Detach or typing, and Undo where a change waits there |
+| `422 validation-failed`, `rule: not-a-setting` | `value` holds a merge key, a `$patch` or a block with something in it (each setting is a row of its own, compilation §6.4), or `pointer` names what names a document | "Type the value itself." |
 | `422 validation-failed`, `rule: not-decodable` | a wrong type or an unknown field for the cluster's Talos version | Talos's reason, with the typed text taken out (§9.4) |
 | `422 validation-failed`, a rule of [typed values](#rules-for-typed-values) | as listed there | as listed there |
 
@@ -2815,7 +2826,7 @@ all.
 | Member | Content |
 | --- | --- |
 | `machine` | identifier, name and role |
-| `changes` | the identifier and revision of each row applied; where the list differs, the answer is outdated |
+| `changes` | the identifier and revision of each row of a place that the machine is in; for a machine with no recorded role also each row at `controlplane` or `worker`, with `reaches: false`. Where the list differs, the answer is outdated |
 | `release` | the `Applied` release, or `null`, and `sameTexts` |
 | `compared`, `reason` | `false` with `no-release`, `no-import-base` or a reason of compilation §6.4. Nothing is then compared, and the page never says "no change" |
 | `settings` | each setting with what the machine `runs` and what it `would` get, each with `from`, `beats` and `same`, and the rows that touch it |
@@ -2830,6 +2841,9 @@ all.
   this shows it.
 - Every comparison says: "Changes made on the machine outside Bronzeward are not
   in this."
+- A publication or an apply can move the stored cluster while the list stays the
+  same, and no member tells of it. So a page reads the comparison each time it
+  shows a machine, says when it read it, and never keeps one to show later.
 - A value typed at a wider place does not move a machine that says its own: it
   `would` keep its own, with the typed one under `beats`.
 - An Undo can leave two versions of one fragment on a machine: detach a profile,
@@ -2877,11 +2891,12 @@ Each with a control that can fail.
 1. Publications, plans and releases are the same with and without waiting rows.
 2. Each refusal, and which one answers where two apply; no row changes.
 3. A refused secret leaves no row, claim or OpenBao write, and no value in any
-   log or answer.
+   log, act or answer; the act of an accepted write holds no value.
 4. Two machines that differ only in a hidden value give a caller who does not
    pass the same answer to every write, and the same comparison.
 5. Of two writes with the same `baseRevision`, one is refused.
-6. The same rows written in every order give the same comparison.
+6. The same rows, once stored, give the same comparison, whatever the order in
+   which they were written.
 7. A value typed over one of the import base changes the result; the stored base
    does not change.
 8. `unset` beside a library item at the same place, and where the place says
@@ -2895,6 +2910,8 @@ Each with a control that can fail.
 11. Each rule for typed values and each warning, with an accepted value beside
     the refused one.
 12. Deleting the cluster removes its rows.
+13. A machine with no recorded role: a row at `controlplane` or `worker` does
+    not reach it, and its comparison says so.
 
 #### Chosen, and not chosen
 
