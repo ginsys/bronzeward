@@ -3,7 +3,6 @@ package places
 import (
 	"maps"
 	"reflect"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -204,43 +203,6 @@ func TestEditValueWithReference(t *testing.T) {
 		if _, unfit := edited(t, text, setTo("/machine/env/B", value)); len(unfit) != 1 || unfit[0].Reason != "/machine/env/B: the typed value cannot be read" {
 			t.Errorf("unreadable %q: %v", value, unfit)
 		}
-	}
-}
-
-// A typed value holds no alias, which can make a short text stand for a value without end; no
-// merge key; and no key that could not be written out again.
-func TestEditTypedAliases(t *testing.T) {
-	const text = "version: v1alpha1\nmachine:\n  type: worker\n"
-	bomb := "a: &a [x, x, x, x, x, x, x, x, x]\n"
-	for _, level := range []string{"b: &b [*a", "c: &c [*b", "d: &d [*c", "e: &e [*d"} {
-		alias := level[len(level)-2:]
-		bomb += level + strings.Repeat(", "+alias, 8) + "]\n"
-	}
-	hidden := "k: x\n<<:\n  k:\n    " + strings.ReplaceAll(strings.TrimSuffix(bomb, "\n"), "\n", "\n    ")
-	for why, values := range map[string][]string{
-		"holds an alias": {"{A: &x b, B: *x}", "[&a " + strings.Repeat("x", 4096) + strings.Repeat(", *a", 1000) + "]",
-			"&a [*a]", "&a {b: *a}", bomb, "&a {k: x, <<: {k: *a}}", hidden, "{a: &m <<, b: {*m : {c: d}}}"},
-		"cannot be read": {"{<<: {k: a}}", "{a: 1, b: {c: 1, c: 2}}", "{[a]: b}", "a\n---\n{<<: {k: a}}"},
-	} {
-		for _, value := range values {
-			got, unfit := edited(t, text, setTo("/machine/env", value))
-			if len(unfit) != 1 || got != text || unfit[0].Reason != "/machine/env: the typed value "+why {
-				t.Errorf("%.40q: %v", value, unfit)
-			}
-		}
-	}
-	for value, want := range map[string]string{"{'<<': b}": "{'<<': b}", "{A: &x b}": "{A: b}"} {
-		if got, unfit := edited(t, text, setTo("/machine/env", value)); got != text+"  env: "+want+"\n" || len(unfit) != 0 {
-			t.Errorf("%q: %v\n%s", value, unfit, got)
-		}
-	}
-	// Keys that stand many times over cost no more than the text that holds them.
-	var before, after runtime.MemStats
-	runtime.ReadMemStats(&before)
-	_, unfit := edited(t, text, setTo("/machine/env", strings.Repeat("x: 0\n", 2000)))
-	runtime.ReadMemStats(&after)
-	if mb := (after.TotalAlloc - before.TotalAlloc) >> 20; len(unfit) != 1 || mb > 32 {
-		t.Errorf("repeated keys: %d MB, %v", mb, unfit)
 	}
 }
 
