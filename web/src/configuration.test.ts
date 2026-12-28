@@ -66,7 +66,7 @@ const mount = async (place = "all", revision = 56) => {
 const near = () => box.querySelector("section.near")!;
 const far = () => box.querySelector("details.far");
 const rowOf = (name: string, under: Element = box) => [...under.querySelectorAll("li.setting")].find((li) => li.querySelector(".setting-name")?.textContent === name)!;
-const places = () => [...box.querySelectorAll(".places a")].map((a) => [a.textContent, a.getAttribute("href"), a.getAttribute("aria-current")]);
+const places = () => [...box.querySelectorAll(".places > ul a")].map((a) => [a.textContent, a.getAttribute("href"), a.getAttribute("aria-current")]);
 
 describe("the page of all machines", () => {
   test("right after an import: the places, the machines, and that each gets what stands in its own settings", async () => {
@@ -75,6 +75,7 @@ describe("the page of all machines", () => {
     expect(box.querySelector("h2")!.textContent).toBe("Configuration of All machines");
     expect(places()).toEqual([["All machines3", `${AT}?place=all`, "page"], ["Control planes1", `${AT}?place=controlplane`, null], ["Workers2", `${AT}?place=worker`, null]]);
     expect([...box.querySelectorAll(".places li.machine")].map((li) => li.textContent)).toEqual(["alder", "birch", "cedar"]);
+    expect(box.querySelector(".places li.machine a")!.getAttribute("href")).toBe(`${AT}?machine=mch_1`);
     expect(near().textContent).toContain("No fragment gives a setting here. What a machine gets stands in its own settings, or comes from a narrower place.");
     expect(text()).toContain("A machine's own settings are not read here, and can give another value.");
     expect(far()).toBeNull();
@@ -220,7 +221,9 @@ describe("the page of a role", () => {
     const places = box.querySelector(".places")!;
     expect(places.textContent).toContain("No role recorded");
     expect([...places.querySelectorAll("li.machine")].map((li) => li.textContent)).toEqual(["alder", "birch", "cedar", "larch", "2 unnamed machines"]);
-    expect(box.innerHTML).not.toContain("mch_");
+    // An identifier stands in the address of a named machine's link, never on the page, and an unnamed one gets no link.
+    expect(text()).not.toContain("mch_");
+    expect(box.innerHTML).not.toMatch(/mch_[45]/);
   });
 
   test("a control character in a value or a name never reaches the page as itself", async () => {

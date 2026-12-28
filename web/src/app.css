@@ -296,6 +296,7 @@ ul.approval-rows pre.diff { max-height: 14rem; }
 /* The configuration of a cluster by place (ginsys/bronzeward#1730): places and machines on the left, sheets of settings on the
    right, grouped by kind of document; what comes from all machines stays closed on a role's page. */
 .configuration { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: var(--s5); align-items: start; }
+.configuration > :only-child { grid-column: 1 / -1; }
 .places ul { margin: 0 0 var(--s4); padding: 0; list-style: none; }
 .places li { list-style: none; margin: 0; padding: 0; }
 .places a { display: flex; justify-content: space-between; gap: var(--s3); padding: var(--s2) var(--s3); border-radius: 0.25rem; text-decoration: none; }
@@ -307,6 +308,8 @@ ul.approval-rows pre.diff { max-height: 14rem; }
 .places h4 { margin: var(--s4) 0 var(--s2); }
 .places .machines { display: grid; grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); }
 .places .machines li { padding-block: var(--s1); overflow-wrap: anywhere; }
+.places .machines li:has(a) { padding: 0; }
+.places .machines a { padding-block: var(--s1); }
 .configuration .unread > p { margin: 0 0 var(--s3); }
 /* A machine's name breaks only where it is longer than the line. */
 .configuration .whole { display: inline-block; }
@@ -324,8 +327,8 @@ ul.approval-rows pre.diff { max-height: 14rem; }
 .setting-said { text-align: end; }
 .setting .help { grid-column: 1 / -1; margin: var(--s2) 0 0; font-size: 0.875rem; }
 .setting .value { font-family: var(--font-mono, monospace); }
-.setting .from, .beaten, .otherwise, .some, .setting .sides { font-size: 0.875rem; }
-.setting .otherwise { font-weight: bold; }
+.setting .from, .beaten, .otherwise, .some, .setting .note, .setting .sides { font-size: 0.875rem; }
+.setting .otherwise, .setting .note { font-weight: bold; }
 .setting .sides { margin: 0; padding: 0; list-style: none; }
 .setting .long pre { max-height: 14rem; overflow: auto; text-align: start; }
 .setting details > summary { cursor: pointer; }
