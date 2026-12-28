@@ -134,7 +134,12 @@ func (e *editor) copy(n *yaml.Node, embedded map[*yaml.Node]string) *yaml.Node {
 	n = deref(n)
 	out := plain(n)
 	// A block keeps its style: ingestion stores only a text that writes back the same (encodeStable).
-	for _, c := range n.Content {
+	for i, c := range n.Content {
+		if n.Kind == yaml.MappingNode && i%2 == 0 {
+			// A key is a text only, also as an alias of an embedded document.
+			out.Content = append(out.Content, plain(deref(c)))
+			continue
+		}
 		out.Content = append(out.Content, e.copy(c, embedded))
 	}
 	if format, ok := embedded[n]; ok {
