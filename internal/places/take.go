@@ -37,7 +37,33 @@ func (r Result) Take(k Key, other Result) Result {
 	return out
 }
 
-// Differ is the keys at which two results do not give the same.
+// Lift is r without the refusals of documents that stand twice in one text. What such a document gives
+// twice and differently stays refused, setting by setting.
+func (r Result) Lift() Result {
+	r.Refusals = slices.DeleteFunc(slices.Clone(r.Refusals), func(f Refusal) bool { return f.Rule == RuleDocumentTwice })
+	r.Settings = slices.Concat(r.Settings, r.empty)
+	r.empty = nil
+	slices.SortFunc(r.Settings, func(a, b Setting) int { return a.Key.compare(b.Key) })
+	return r
+}
+
+// Gives reports whether everything that whole holds at k is what a text of r gives there too, so that no
+// other text is needed for it.
+func (r Result) Gives(k Key, whole Result) bool {
+	var given []Side
+	for _, s := range r.Settings {
+		given = append(given, s.Winner)
+	}
+	for _, f := range r.Refusals {
+		given = append(given, f.Sides...)
+	}
+	return !slices.ContainsFunc(whole.Settings, func(s Setting) bool {
+		return k.meets(s.Key) && !slices.ContainsFunc(given, func(g Side) bool { return g.Key == s.Key && g.value == s.Winner.value })
+	})
+}
+
+// Differ is the keys at which two results do not give the same. Where they do and their documents stand in
+// another order, it is the documents that stand elsewhere.
 func Differ(a, b Result) []Key {
 	said := map[Key]string{}
 	for _, s := range a.Settings {
@@ -53,14 +79,31 @@ func Differ(a, b Result) []Key {
 	for k := range said {
 		out = append(out, k)
 	}
+	if was, is := a.documents(), b.documents(); len(out) == 0 && len(was) == len(is) {
+		for i := range was {
+			if was[i] != is[i] {
+				out = append(out, Key{Document: is[i]})
+			}
+		}
+	}
 	slices.SortFunc(out, Key.compare)
 	return out
 }
 
+// documents is the documents that hold a setting of r, in the order of the texts.
+func (r Result) documents() (out []string) {
+	for _, h := range r.heads {
+		if !slices.Contains(out, h.document) && slices.ContainsFunc(r.Settings, func(s Setting) bool { return s.Key.Document == h.document }) {
+			out = append(out, h.document)
+		}
+	}
+	return out
+}
+
 // Speaks reports whether r says something at k, inside it, or about a block or a value that k is inside of,
-// and whether it refuses that. A document that stands twice is no refusal of each setting in it.
+// and whether it refuses that.
 func (r Result) Speaks(k Key) (says, refused bool) {
-	refused = slices.ContainsFunc(r.Refusals, func(f Refusal) bool { return f.Rule != RuleDocumentTwice && k.meets(f.Key) })
+	refused = slices.ContainsFunc(r.Refusals, func(f Refusal) bool { return k.meets(f.Key) })
 	return refused || slices.ContainsFunc(r.Settings, func(s Setting) bool { return k.meets(s.Key) }), refused
 }
 

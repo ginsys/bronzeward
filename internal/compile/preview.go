@@ -4,6 +4,9 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"fmt"
+
+	"go.yaml.in/yaml/v3"
 
 	"github.com/ginsys/bronzeward/internal/ingest"
 	"github.com/ginsys/bronzeward/internal/provider"
@@ -15,9 +18,17 @@ var ErrNotText = errors.New("compile: a reference whose secret is no text")
 
 // Preview composes stored texts without a key: made-up text stands for each secret, the same for one
 // secret in every composition of one Preview, so two of its results are equal where the texts are.
-type Preview struct{ by map[previewed]string }
+type Preview struct {
+	by      map[previewed]string
+	secrets map[string]stoodFor // by the text that stands for it
+}
 
 type previewed struct{ key, encoding string }
+
+type stoodFor struct {
+	name, key string
+	ref       ingest.Reference
+}
 
 // Part is one text of a preview and the secret behind each of its references.
 type Part struct {
@@ -32,9 +43,11 @@ type TwoForms struct {
 	OldIn, NewerIn []int
 }
 
-// Composed is a composition and its digest. The text holds made-up values and no secret.
+// Composed is a composition and its digest, of the made-up values. In the text the references stand again,
+// under names of their own, and Keys is the secret behind each.
 type Composed struct {
 	Text     ingest.Sanitized
+	Keys     map[string]string
 	Digest   [32]byte
 	TwoForms []TwoForms
 }
@@ -49,7 +62,7 @@ func (p *Preview) Compose(parts []Part) (out Composed, err error) {
 		}
 	}()
 	if p.by == nil {
-		p.by = map[previewed]string{}
+		p.by, p.secrets = map[previewed]string{}, map[string]stoodFor{}
 	}
 	real := make([]ingest.Resolved, len(parts))
 	for i, part := range parts {
@@ -59,7 +72,7 @@ func (p *Preview) Compose(parts []Part) (out Composed, err error) {
 			}
 		}
 		if real[i], err = ingest.StandIns(part.Text, func(name string, r ingest.Reference) string {
-			return p.of(previewed{part.Keys[name], r.Encoding})
+			return p.of(previewed{part.Keys[name], r.Encoding}, r)
 		}); err != nil {
 			return out, err
 		}
@@ -68,27 +81,113 @@ func (p *Preview) Compose(parts []Part) (out Composed, err error) {
 	if err != nil {
 		return out, err
 	}
-	if out.Text, err = ingest.Stored(string(m.bytes()), ingest.Declarations{}); err != nil {
+	if out.Text, out.Keys, err = p.putBack(m.bytes(), parts, real); err != nil {
 		return out, err
 	}
-	found, err := clashes(real, m.bytes())
-	if err != nil {
+	if out.TwoForms, err = twoForms(real, m.bytes()); err != nil {
 		return out, err
-	}
-	for _, c := range found {
-		out.TwoForms = append(out.TwoForms, TwoForms{Old: c.at.String(), Kind: pairs[c.pair].doc, OldIn: c.old, NewerIn: c.doc})
 	}
 	out.Digest, err = m.Digest()
 	return out, err
 }
 
-func (p *Preview) of(id previewed) string {
+// putBack is the composition b with its references in the place of the made-up text, those inside the
+// embedded documents that the parts identify included.
+func (p *Preview) putBack(b []byte, parts []Part, real []ingest.Resolved) (ingest.Sanitized, map[string]string, error) {
+	none := func(err error) (ingest.Sanitized, map[string]string, error) { return ingest.Sanitized{}, nil, err }
+	formats := map[string]string{} // by the embedded document's text
+	for i, part := range parts {
+		for _, e := range part.Text.Declarations().Embedded {
+			text, err := real[i].Input().Bytes()
+			if err != nil {
+				return none(err)
+			}
+			if err := ingest.WalkLeaves(text, nil, func(at ingest.Path, n *yaml.Node) error {
+				if at.String() == e.Path {
+					formats[n.Value] = e.Format
+				}
+				return nil
+			}); err != nil {
+				return none(err)
+			}
+		}
+	}
+	decl, keys := ingest.Declarations{References: map[string]ingest.Reference{}}, map[string]string{}
+	embedded := map[string]string{} // by path
+	if len(formats) > 0 {
+		if err := ingest.WalkLeaves(b, nil, func(at ingest.Path, n *yaml.Node) error {
+			if f, ok := formats[n.Value]; ok {
+				embedded[at.String()] = f
+				decl.Embedded = append(decl.Embedded, ingest.Embedded{Path: at.String(), Format: f})
+			}
+			return nil
+		}); err != nil {
+			return none(err)
+		}
+	}
+	out, err := ingest.RewriteLeaves(b, embedded, func(_ ingest.Path, n *yaml.Node) error {
+		if s, ok := p.secrets[n.Value]; ok {
+			*n = yaml.Node{Kind: yaml.ScalarNode, Tag: "!bwref", Value: s.name}
+			decl.References[s.name], keys[s.name] = s.ref, s.key
+		}
+		return nil
+	}, nil)
+	if err != nil {
+		return none(err)
+	}
+	text, err := ingest.Stored(string(out), decl)
+	return text, keys, err
+}
+
+// twoForms is the clashes of composed with every text that gives a form, the one that gives both on both
+// sides.
+func twoForms(real []ingest.Resolved, composed []byte) ([]TwoForms, error) {
+	found, err := clashes(real, composed)
+	if err != nil || len(found) == 0 {
+		return nil, err
+	}
+	in, err := formsOf(composed)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]TwoForms, len(found))
+	for i, r := range real {
+		text, err := r.Input().Bytes()
+		if err != nil {
+			return nil, err
+		}
+		gives, err := formsOf(text)
+		if err != nil {
+			return nil, err
+		}
+		for j, c := range found {
+			out[j].Old, out[j].Kind = c.at.String(), pairs[c.pair].doc
+			for id, f := range gives {
+				if id.pair != c.pair || in[id].at.String() != out[j].Old {
+					continue
+				}
+				if f.old {
+					out[j].OldIn = append(out[j].OldIn, i)
+				}
+				if f.doc {
+					out[j].NewerIn = append(out[j].NewerIn, i)
+				}
+			}
+		}
+	}
+	return out, nil
+}
+
+func (p *Preview) of(id previewed, r ingest.Reference) string {
 	v, ok := p.by[id]
 	if !ok {
 		b := make([]byte, 16) // a byte field loads it, and no text written before can hold it
 		_, _ = rand.Read(b)   // it never fails (crypto/rand)
 		v = base64.StdEncoding.EncodeToString(b)
-		p.by[id] = v
+		p.by[id], p.secrets[v] = v, stoodFor{fmt.Sprintf("s%d", len(p.secrets)), id.key, r}
+		if r.Kind == provider.KindCAKey {
+			p.secrets[v] = stoodFor{ingest.CAKeyName, id.key, r}
+		}
 	}
 	return v
 }

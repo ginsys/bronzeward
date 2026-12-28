@@ -115,6 +115,7 @@ type Result struct {
 	Refusals []Refusal
 
 	texts    []Text
+	empty    []Setting             // the documents that a text holds twice with nothing in them
 	heads    []head                // the documents of the texts that stand, in the order of the texts
 	embedded map[*yaml.Node]string // the embedded documents of the texts, with their formats
 }
@@ -196,6 +197,9 @@ func decide(m Machine, groups []Group, texts []Text, brk breaks) (Result, error)
 	for i, r := range res.Refusals { // a document that stands there twice
 		if w, ok := said[r.Key]; ok {
 			res.Refusals[i].beside(w)
+			if s, refused := w.settle(r.Key, brk); refused == nil {
+				res.empty = append(res.empty, s)
+			}
 			delete(said, r.Key)
 		}
 	}
@@ -262,7 +266,7 @@ func hide(held map[Key][]Side, texts []Text, brk breaks) map[Key][]Side {
 				taken[o.Key] = add(taken[o.Key], s)
 				if slices.ContainsFunc(all, func(x Side) bool { return s.disputes(x) }) {
 					for i, x := range held[s.Key] {
-						held[s.Key][i].hidden = x.hidden || x.Text == s.Text
+						held[s.Key][i].hidden = x.hidden || x.Text == s.Text && !x.absent // a delete is no value: it stays
 					}
 					continue
 				}
