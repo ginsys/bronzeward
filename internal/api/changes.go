@@ -518,7 +518,8 @@ func undoChange(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, er
 // it: at a machine one who passes, at a wider place a person with `author`.
 func listChanges(a *API, w http.ResponseWriter, q *request) {
 	cluster := q.r.PathValue("id")
-	readIn(a, w, q, func(ctx context.Context, tx *sql.Tx) (string, any, error) {
+	// One state for the rows and for who may read their values.
+	readInOn(readSnapshot, a, w, q, func(ctx context.Context, tx *sql.Tx) (string, any, error) {
 		if err := clusterExists(ctx, tx, cluster); err != nil {
 			return "", nil, err
 		}
