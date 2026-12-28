@@ -247,16 +247,16 @@ Two rules hold in every step. Nothing reaches a machine without an approved plan
 
 ### Step 3. The library by itself
 
-- **After it** you make, change and rename a fragment or a profile without a cluster, and see where it is used. The empty library says what to do first.
+- **After it** you make and change a fragment or a profile without a cluster, and see where it is used. The empty library says what to do first. Renaming comes with step 4.
 - **Server:** library versions are saved directly. A profile with two fragments that set the same thing is refused.
 - **Pages:** Library, one fragment, one profile. **Manual:** Share fragments.
 - **Replaces:** library entries in the draft of a cluster, and the question for a layer.
 - **Open drafts:** a library entry that already stands in an open draft is still published or discarded with that draft, as today, until step 4. New library changes are saved directly. If the same fragment or profile was saved in the library since, publishing the draft is refused, as today when another cluster changed it.
-- **To settle in the build:** where a fragment or profile of a single cluster is shown, and what happens when its name is also in the library; which layer a fragment made without one gets, because the assignments of today need a layer until step 4.
+- **Settled** ([the contract](../spec/persistence-api.md#313-saving-in-the-library-specified-not-built), not built yet): a fragment or profile of a single cluster stays where it is and is listed apart in the library, with its cluster; a library name may be the same, and both stand. A new fragment gets the widest layer, and nobody is asked. Two fragments of a profile are refused also when they give one setting the same value. One that was made by mistake can be taken out of the library on the command line; clusters that have it keep it.
 
 ### Step 4. Save a version
 
-- **After it** you save the changes of a cluster as a version, see all versions, and go back to one. You send a version with today's plan and approval pages.
+- **After it** you save the changes of a cluster as a version, see all versions, and go back to one. You send a version with today's plan and approval pages. You can rename a fragment or a profile. That waits for this step, because today's assignments and stored versions find an item by its name.
 - **Server:** versions of a cluster. The configuration of each machine is made from the version.
 - **Pages:** Changes with Save, and Versions. **Manual:** Edit and Publish are written again.
 - **Replaces:** drafts, assignments, layers, publishing, and making an imported configuration thinner. An import still takes its steps of today, adoption included. Only the step that published a draft now saves a version, and what was read goes into the own fragments. Today's proposals of shared fragments write into drafts, so they stop here; step 6 brings the new way.
@@ -274,7 +274,7 @@ Two rules hold in every step. Nothing reaches a machine without an approved plan
 
 ### Step 6. In common
 
-- **After it** you see what machines share. You move it to a wider place, or make a library fragment of it. You move a setting from the old Talos form to the new one.
+- **After it** you see what machines share. You move it to a wider place, or make a library fragment of it. You put a fragment or a profile of a single cluster into the library. You move a setting from the old Talos form to the new one.
 - **Server:** finds equal settings, for each document and for the machines you pick. Moves old forms to new ones and compares every machine before and after.
 - **Pages:** In common, and the old and the new form side by side. **Manual:** a new page.
 - **Replaces:** today's proposals of shared fragments, which stopped at step 4.

@@ -281,7 +281,8 @@ statement.
 
 A fragment, profile or assignment has one **head**: a mutable pointer to its
 current published revision, with a head revision counter and token (§4.1).
-Heads advance only in the publication commit (§6.2). Every edit, published or
+Heads advance only in the publication commit (§6.2); a library save, specified
+and not built (§3.1.3), will also advance a library head. Every edit, published or
 not, is stored as an immutable revision first; design §7.2's "mutable drafts
 remain distinct from releases" is met by the draft being the only mutable
 record of unpublished work.
@@ -411,6 +412,7 @@ The server does none of this: this contract describes what it does today.
 A **library** fragment or profile is shared by the clusters that adopt it. Its
 head is created and advanced by a publication like any head (§3.1), and is the
 newest revision written to that name. It is not any cluster's configuration.
+A save with no draft and no cluster, specified and not built, is in §3.1.3.
 
 **The cluster's view.** A cluster compiles a library name only through its
 **adoption** (§3): the library revision that cluster has taken, per kind and
@@ -881,6 +883,254 @@ fail:
    and no fragment; a machine without a role.
 6. Nothing stored, no act, and no value of a secret in any answer.
 7. `Cache-Control: no-store` on a `200`, a `400`, a `403`, a `404` and a `503`.
+
+### 3.1.3 Saving in the library (specified, not built)
+
+**Specified, not built** (ginsys/bronzeward#1732). It is
+[step 3](../design/way-of-working.md#step-3-the-library-by-itself) of the way of
+working: a person saves a library fragment or profile with no draft and no
+cluster. A save moves a library head and nothing else: no adoption, release or
+machine.
+
+#### What is stored
+
+A save writes what a publication writes for a library entry: the revision, the
+head (`head_revision` one higher, a new `etag_token`), an act and an idempotency
+record. It writes no draft, staging claim, release, adoption row or OpenBao
+secret, and needs no migration.
+
+- A new fragment name gets the layer `global`; an existing head keeps its layer.
+  Assignments need a layer until step 4, and nobody is asked for one.
+- `contract` is as in §3.1.1: required with the first revision stored for the
+  name, a draft's unpublished one counted, and kept after that.
+- The revision takes the next number of the series, which drafts' unpublished
+  revisions share. Numbers can skip, so no page names a number before the save.
+
+#### The routes
+
+| Route | Does | Answers |
+| --- | --- | --- |
+| `PUT /library/fragments/{name}` | saves a fragment | `201` for a new name, else `200` |
+| `PUT /library/profiles/{name}` | saves a profile | `201` for a new name, else `200` |
+| `DELETE /library/fragments/{name}?baseRevision=<frv>` | takes a fragment out | `204` |
+| `DELETE /library/profiles/{name}?baseRevision=<prv>` | takes a profile out | `204` |
+
+Each takes an `Idempotency-Key` (§7) and `Bronzeward-Expected-Epoch` (§9.1) and
+writes one act: `library.fragment.save`, `library.profile.save`,
+`library.fragment.remove` or `library.profile.remove`, naming the heads and
+revisions written. None takes `If-Match`: `baseRevision` is the precondition
+(§3.1). Names and sizes are limited as on the draft routes.
+
+| Body member | Content |
+| --- | --- |
+| `document` | a fragment's text |
+| `contract` | a fragment's, as above |
+| `fragments` | a profile's pins: 1 to 256 fragment revision identifiers |
+| `baseRevision` | the revision the author read as the head's; left out for a new name and for one taken out |
+| `profiles` | a fragment save only, optional: each `name` and `baseRevision` of a profile that gets a new version holding the saved revision in place of the one it holds |
+
+A fragment has no `layer`, `marks` or `declarations` member: each is an unknown
+member. The answer is the head as its `GET` gives it; a fragment save adds
+`profiles`, each saved profile's name, revision and number.
+
+#### Who may
+
+| Who | Saves and takes out with | Why |
+| --- | --- | --- |
+| a person | `author`, installation-wide | the design: writing in the library needs `author` for the whole installation |
+| a service | `publisher`, installation-wide | moving a library head needs a publication today, so a service gains nothing |
+
+Reading stays as §10.6 has it. The act records the lowest role that admits the
+caller.
+
+#### A fragment's text
+
+| Check, in this order, before anything is stored | Refused with `422 validation-failed` |
+| --- | --- |
+| ingress as a draft write runs it ([compilation §2](compilation.md)), with no marks and no declarations | compilation's rule and paths, as the draft route gives them |
+| no secret reference: none written, and no secret in a field that identification knows | `rule: library-reference` |
+| not a JSON patch | `rule: json-patch` |
+| read as settings, alone, with no refusal ([compilation §6.4](compilation.md#64-which-text-gives-a-setting)) | `rule: fragment-unreadable` |
+| Talos loads it | `rule: rejected` |
+| its Talos version knows each field, a `$patch` aside | `rule: contract-decode` |
+
+The last three name the document and path and never repeat the library's own
+message, which can quote a value. Only a cluster shows whether a whole
+configuration composes and validates.
+
+**A refused secret leaves nothing.** The route creates no staging claim, and
+identification runs before any provider write. So no revision, act, idempotency
+record or OpenBao secret is left (§7.2: a refusal records nothing). The answer
+holds the rule and never the value, its length or a digest of it, and no log
+holds any part of the body. The fragment's `PUT` is keyed (§7.1), because its
+body can hold input that was not extracted; without the digest key it answers
+`503 dependency-unavailable`. A secret outside the fields that identification
+knows is not found
+([compilation §2.4](compilation.md#24-what-identification-does-not-promise)) and
+is stored, as by a draft write today. The pages say that no secret belongs in the
+library.
+
+#### A profile
+
+Each pin is a revision of a library fragment, and also:
+
+- it is the fragment head's revision, or one that the profile's current revision
+  holds (`rule: pin-not-head`): an older version stays, and a new one is taken
+  only as the newest;
+- no two pins are of one fragment name (`rule: library-pin-conflict`).
+
+**Two fragments of a profile never speak of one setting.** The pins' texts are
+read by the function of compilation §6.4, each as a library text at all
+machines. The save is refused, `rule: profile-overlap`, where two of them speak
+of one setting: with equal or different values, lists or deletes, with a delete
+against a value, or with a value against a block. The answer names the `profile`
+and, for each such setting, its `document`, its `pointer` and the fragments, and
+no value. A pinned text that this read refuses alone, or two that name one
+document in two versions, are refused `rule: profile-unreadable`, naming them.
+
+A setting that one fragment gives in an old Talos field and another in its newer
+document is not found: the function knows no Talos field, and the publication
+that composes them refuses them, as today. A profile that already breaks the rule
+stays and composes as today; its next save is refused.
+
+**A fragment saved together with profiles** is all or nothing. After the
+fragment's own checks, each named profile, in name order, is refused where its
+`baseRevision` is not its current revision, where it holds no revision of this
+fragment (`rule: profile-not-holding`), or where it then breaks the rule above.
+The refusal names that profile.
+
+#### Refusals
+
+| Refusal | When |
+| --- | --- |
+| `403 forbidden` | the role above is missing |
+| `404 not-found` | a `DELETE` of a name with no library head, or one taken out |
+| `409 conflict`, `rule: stale-base` | `baseRevision` is not the head's current revision, or is left out where the head holds one; it names the fragment or the profile |
+| `422 validation-failed` | a `rule` of this section; `library-contract` and `library-contract-fixed` as §3.1.1; a pin that names no library revision, by its body path |
+
+#### The transaction
+
+The text's checks run outside the transaction (§5 rule 1). The transaction takes,
+in the order of §5 rule 5:
+
+1. the idempotency-key lock and the installation state `FOR SHARE`;
+2. in one pass in id order, the heads it moves `FOR UPDATE`, and for a profile
+   save the heads of the pinned fragments `FOR SHARE`;
+3. the revision-number locks, the fragment's before the profiles', in name
+   order; a new name's contract is read under its lock;
+4. the act-order lock, for the act and the idempotency record.
+
+A publication that holds an entry of the name locks the same head (§6.2). If the
+save commits first, the publication finds the head moved, `409 stale-input`, and
+publishes nothing; if the publication commits first, the save is `409
+stale-base`. Two saves of one new name meet at the head's unique index, and the
+second is `409 stale-base`. A draft's library profile entry that pins a fragment
+head which a save moved is refused at publication (§3.1.1). No adoption moves, so
+a publication with no library entry is not affected.
+
+#### Taking out
+
+A `DELETE` is a library removal (§3.1.1): the head stays with no revision.
+Clusters that adopted keep their revision; nobody adopts anew. A profile that
+holds a revision of the fragment keeps it, can be saved again with it, and its
+text still counts for the rule. The profile's page shows it with its version,
+marked "taken out of the library". No profile can newly take it. A later save of
+the name, with no `baseRevision`, brings it back with its layer and contract. The
+pages have no button for taking out; the command line has it.
+
+#### Where an item is used
+
+- A library fragment's head gains `heldBy`: each profile whose current revision
+  holds a revision of the name, with `profile`, `name`, `revision`,
+  `fragmentRevision` and that revision's `number`.
+- Clusters are read as today (`GET /fragments/{id}/adoptions` and
+  `/profiles/{id}/adoptions`). A cluster the reader may not read is not listed and
+  not counted (choice §17.70), and a page then says "in the clusters you may
+  see".
+
+A fragment or profile of one cluster stays where it is, read with a role for that
+cluster and changed in that cluster's draft. The Library page lists them apart,
+each with its cluster. A library name may equal one of them: both stand, a
+library save never touches the cluster's, and adopting it there meets
+`name-in-two-scopes` as today.
+
+#### What the clients show
+
+| Where | Words |
+| --- | --- |
+| an empty Library | "Nothing here yet. A fragment holds a few settings, for more than one cluster. A profile holds fragments. Start with New fragment: saving it changes no machine. The settings of an imported machine stay with its cluster; they are not here." |
+| New fragment | "For more than one cluster. For one cluster only, add it in a change of that cluster." |
+| New profile, with no fragment | what a profile is, its name, and "Make a fragment first." |
+| after a save of something no cluster uses | "No machine has changed. No cluster uses it yet. To use it, adopt it in a change of a cluster." |
+
+The command line has `fragment save <name> --file <f>`, with `--contract`,
+`--base` and `--profile <name>=<prv>`; `profile save <name> --fragments <frv,...>`
+with `--base`; `fragment uses` and `profile uses`, which take `--behind`; and
+`fragment rm` and `profile rm` with `--base` and no `--draft`. The names are
+proposals until built. The `--library` forms of `set` and `rm`, and `adoptions`,
+go; `adopt` and `detach` stay.
+
+#### Open drafts and the release before
+
+- The draft routes still take a library entry, and publish it, as today and
+  without the rule for profiles. A release serves what the previous release's
+  clients use
+  ([client contracts §7](client-contracts.md#7-compatibility-and-versioning) item
+  6); these routes end with drafts, at step 4. The new clients do not write them.
+- Where the name was saved since, publishing such a draft is refused `409
+  stale-input`. Writing the entry again names the new `baseRevision`.
+- The previous command line works against the new server as before. It has no
+  save.
+- A new client reads the server's API revision and, against an earlier server,
+  refuses a save before it sends anything, naming both revisions; the web client
+  does not offer it. Such a client cannot write a library item there. A save that
+  reaches an earlier server behind the same endpoint answers `404 not-found` and
+  changes nothing. `uses` works there, without `heldBy`.
+
+#### With the rest of this contract
+
+- When this is built, the fingerprint of a `DELETE` here includes `baseRevision`
+  (§7.1), and the save's transaction writes an idempotency record (§7.2).
+- Recovery mode accepts a save as it accepts a draft (§12.2). The previous
+  release reads and writes every row a save writes (§11 rule 8).
+- The routes and members take the next free API revision (§9.1) when built, with
+  their rows in the tables of §9.2, §10.3.4 and §10.6.
+
+#### Tests the contract requires
+
+Each with a control that can fail.
+
+1. A save moves the head; no draft, adoption, release or machine row changes.
+2. A refused secret leaves no revision, act, record, claim or OpenBao write, and
+   no value in an answer or a log.
+3. Of two saves with one `baseRevision`, and of two creations of one new name,
+   one is refused.
+4. A save and a publication that holds a library entry of the name, held at the
+   head's lock in both orders: one moves the head, the other is refused, and
+   neither deadlocks.
+5. A fragment save with two profiles, one of them stale, not holding the
+   fragment, or breaking the rule: nothing is saved.
+6. The profile rule: each case named above, and two fragments that give different
+   keys of one document, which are accepted.
+7. A taken-out fragment: its profile saved again, a new profile refused it, and a
+   save that brings it back.
+8. A person with `author` of one cluster and a service with `author` are refused;
+   a service with `publisher` is not.
+9. Each check of a text, an accepted value beside the refused one, and no value in
+   the refusal.
+10. A reader with a role on one cluster learns of no other cluster from `heldBy`
+    or the adoption reads.
+
+#### Chosen, and not chosen
+
+| Chosen | Not chosen, and why |
+| --- | --- |
+| a save of its own | a draft and publication that nobody sees: they need a cluster and a release |
+| rename at step 4 | a rename now: names are keys of revisions that never change, and assignments select by name until step 4 |
+| equal values in a profile are refused too | only different values: allowing them later is safe, refusing them later breaks saved profiles |
+| `publisher` for a service | `author`: a service could move a head that it cannot move today |
+| old and new form left to the publication | finding it at the save: the check reads a composed configuration, which a profile does not have |
+| no number before the save | a number read and then enforced: a refusal for a draft's unpublished revision |
 
 ### 3.2 The import base
 
@@ -7438,7 +7688,9 @@ entry, an adoption removal and a detachment need `author` on the draft's cluster
 entry is published with `publisher` installation-wide; any other draft needs
 `publisher` on its cluster. Not chosen: any `author` writing a library entry in
 any draft, as today; `publisher` on the draft's cluster for such a draft, on the
-ground that an installation-wide `author` wrote the entry.
+ground that an installation-wide `author` wrote the entry. A save with no draft
+(§3.1.3, specified, not built) will need `author` installation-wide from a person
+and `publisher` installation-wide from a service.
 
 **The role an act records** (choice §17.69). §10.3.4's rule holds on the cluster
 the check used: the act records the lowest role that admits it there. A
