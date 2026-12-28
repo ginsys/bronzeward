@@ -16,7 +16,9 @@ image=$(sed -n 's/^OPENBAO_IMAGE=//p' "$repo/fixtures/versions.env")
 [ -n "$image" ] || { echo "openbao-setup-test: no OPENBAO_IMAGE" >&2; exit 1; }
 name=bw-setup-test-$$
 tmp=$(mktemp -d)
-trap 'docker rm -f "$name" >/dev/null 2>&1 || true; docker volume rm "$name" >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
+finished=
+server_log() { docker logs "$name" 2>&1 | grep -v '^{' >&2 || true; } # without the audit device's lines
+trap '[ -n "$finished" ] || server_log; docker rm -f "$name" >/dev/null 2>&1 || true; docker volume rm "$name" >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
 failures=0
 
 ok() { echo "ok - $1"; }
@@ -61,7 +63,7 @@ openssl x509 -req -in "$tmp/tls.csr" -CA "$tmp/tls/ca.crt" -CAkey "$tmp/ca.key" 
   -extfile "$tmp/san" -out "$tmp/tls/tls.crt" 2>/dev/null
 
 # A bao that, in the run that asks for it, kills the script at the first call whose arguments match, or
-# answers that call with a text no OpenBao has used.
+# answers that call with a text no OpenBao has used: every time, or once and after the call was made.
 cat >"$tmp/shim/bao" <<'EOF'
 #!/bin/sh
 case "$*" in
@@ -70,6 +72,11 @@ case "$*" in
   exit 1
   ;;
 *"${BW_ODD_AT:-no such call}"*)
+  if [ -n "${BW_ODD_ONCE:-}" ]; then
+    [ ! -e "$BW_ODD_ONCE" ] || exec /usr/bin/bao "$@"
+    touch "$BW_ODD_ONCE"
+    /usr/bin/bao "$@" >/dev/null 2>&1
+  fi
   printf '%s\n' "$BW_ODD" >&2
   exit 2
   ;;
@@ -109,7 +116,8 @@ start() { # an OpenBao that holds nothing
 }
 start
 
-in_bao() { docker exec "$name" "$@"; }
+via=() # docker exec options for a simulated answer
+in_bao() { docker exec "${via[@]}" "$name" "$@"; }
 # bao with a token, in a namespace ("" is the root).
 as() { # <token> <namespace> <args>...
   local token=$1 ns=$2
@@ -127,7 +135,6 @@ up() {
     [ "$rc" -ne 2 ] || return 0
     sleep 1
   done
-  docker logs "$name" >&2
   die "OpenBao did not come up with the deployment's configuration (bao status exit $rc)"
 }
 # An unsealed OpenBao is not active at once, and until then it answers a write with a 500. sys/health
@@ -137,8 +144,28 @@ active() {
     ! in_bao bao read sys/health >/dev/null 2>&1 || return 0
     sleep 1
   done
-  docker logs "$name" >&2
   die "OpenBao did not become active after the unseal"
+}
+# The first write after an unseal can still get a 500, for a reason not known (ginsys/bronzeward#1753).
+# It is repeated for a bounded time, and only after a 5xx.
+write_seconds=30
+first_write() { # <file for its standard input> <command>...
+  local input=$1 end=$((SECONDS + write_seconds)) repeats=0
+  shift
+  until "$@" <"$input" >"$tmp/write.out" 2>"$tmp/write.err"; do
+    cat "$tmp/write.err" >&2
+    grep -Eq '^Code: 5[0-9][0-9]\.' "$tmp/write.err" || die "the first write after the unseal is refused"
+    [ "$SECONDS" -lt "$end" ] || die "the first write after the unseal still gets a 5xx, repeats: $repeats"
+    repeats=$((repeats + 1))
+    sleep 1
+  done
+  [ "$repeats" -eq 0 ] || { echo "the first write after the unseal is accepted, repeats: $repeats" >&2 && server_log; }
+  cat "$tmp/write.out"
+}
+# A try that got a 5xx can have started an attempt, and OpenBao refuses a second one beside it.
+attempt() {
+  in_bao bao delete sys/generate-root/attempt >/dev/null &&
+    in_bao bao write -format=json -f sys/generate-root/attempt
 }
 up
 
@@ -185,7 +212,7 @@ docker restart "$name" >/dev/null
 up
 in_bao bao operator unseal "$unseal" >/dev/null
 active
-in_bao bao write -format=json -f sys/generate-root/attempt >"$tmp/generate.json"
+first_write /dev/null attempt >"$tmp/generate.json"
 nonce=$(json 'v.get("data",v)["nonce"]' <"$tmp/generate.json")
 otp=$(json 'v.get("data",v)["otp"]' <"$tmp/generate.json")
 # The unseal key on standard input, as the page has it: never an argument.
@@ -340,13 +367,13 @@ active
 
 rights=$setup_dir/operator-rights.hcl
 policy() { # <name>: the policy on standard input, under that name
-  docker exec -i -e "BAO_TOKEN=$root" "$name" bao policy write "$1" - >/dev/null
+  docker exec -i "${via[@]}" -e "BAO_TOKEN=$root" "$name" bao policy write "$1" - >/dev/null
 }
 token() { # <name>: a token with the policy of that name, which the audit device calls token-<name>
   as "$root" "" token create -policy="$1" -display-name="$1" -field=token
 }
 everything='capabilities = ["create", "read", "update", "delete", "list", "sudo"]'
-policy operator <"$rights"
+first_write "$rights" policy operator
 sed -E 's/capabilities = \[[^]]*\]/capabilities = ["read"]/' "$rights" | policy reader
 sed '/"bronzeward\/sys\/mounts\/secret"/,/}/ s/"read", //' "$rights" | policy no-read
 printf 'path "%s" { %s }\n' 'sys/*' "$everything" 'auth/*' "$everything" 'transit/*' "$everything" | policy shallow
@@ -390,6 +417,25 @@ exits() { # <case> <0 or failure> <text the output holds>...
   done
   ok "$case"
 }
+
+simulated() { # <the call> <its answer> <file to answer only once, or ""> <first_write's arguments>...: sets rc
+  via=(-e "BW_ODD_AT=$1" -e "BW_ODD=$2" -e "BW_ODD_ONCE=$3" -e PATH=/shim:/usr/bin:/bin)
+  shift 3
+  rc=0
+  (write_seconds=2 && first_write "$@") 2>"$tmp/own.log" >/dev/null || rc=$?
+  via=()
+}
+simulated "policy write" $'Code: 500. Errors:\n\n* internal error' /run/bw-test/policy "$rights" policy operator
+exits "a first write that gets a 500 is repeated" 0 "accepted, repeats: 1" "core: "
+json '"\n".join([v["root_token"]] + v["unseal_keys_b64"] + v["unseal_keys_hex"])' <"$tmp/init.json" >"$tmp/secrets"
+is "what it prints holds no token, no unseal key and no audit line" \
+  "$(grep -cF -f "$tmp/secrets" "$tmp/own.log") $(grep -c '^{' "$tmp/own.log")" "0 0"
+simulated "-f sys/generate-root/attempt" "Code: 500." /run/bw-test/attempt /dev/null attempt
+exits "also where the first try started an attempt" 0 "accepted, repeats: 1"
+simulated "policy write" "Code: 500." "" "$rights" policy operator
+exits "a 500 that stays ends the repeats" fail "still gets a 5xx"
+simulated "policy write" "Code: 403." "" "$rights" policy operator
+exits "another refusal is not repeated" fail "is refused"
 
 run "$reader" --dry-run
 exits "a dry run of an empty OpenBao says what it would make" 0 \
@@ -471,4 +517,5 @@ expect "that names the missing parent too" grep -qx 'setup: would create namespa
 run "$admin" "" -e BW_BAO_NAMESPACE=ops/bronzeward
 exits "a policy for every path sets it up" 0 "OpenBao holds the mounts"
 
+finished=1
 [ "$failures" -eq 0 ] || exit 1
