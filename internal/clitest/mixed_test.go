@@ -1,6 +1,7 @@
 package clitest
 
 import (
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -63,7 +64,8 @@ func TestBuiltVersions(t *testing.T) {
 func TestTwoReleases(t *testing.T) {
 	r := releasesUnderTest(t)
 	t.Setenv("BW_BIN_DIR", r.next.bin)
-	f := start(t, "viewer") // the next release's migrate and server
+	// The next release's migrate and server, with a provider, which the write of a change needs.
+	f, _ := startProvider(t, "viewer")
 
 	// The previous release's migrate, as its server's start runs it, changes nothing (§11 rule 7).
 	applied := func() (n int) {
@@ -159,5 +161,35 @@ func TestTwoReleases(t *testing.T) {
 			drafts := g.signedIn("--context", server.name, "draft", "list")
 			g.want(drafts, 0, written[1], written[3])
 		}
+	}
+
+	// A change that waits (§3.7), which the next release's server writes: the previous release's server lists its
+	// act, and deletes its cluster, the change with it.
+	var epoch string
+	if err := f.db.QueryRow("SELECT epoch FROM installation_state").Scan(&epoch); err != nil {
+		t.Fatal(err)
+	}
+	q, _ := http.NewRequest(http.MethodPost, f.base+"/api/v1/clusters/"+written[0]+"/changes",
+		strings.NewReader(`{"act":"set","place":"all","document":"","pointer":"/machine/env/BW_X","value":"a"}`))
+	for name, value := range map[string]string{"Authorization": "Bearer " + f.mint("h-all", ""), "Content-Type": "application/json",
+		"Idempotency-Key": "k-mixed-waiting-change", "Bronzeward-Expected-Epoch": epoch} {
+		q.Header.Set(name, value)
+	}
+	f.do(q, http.StatusCreated)
+	waiting := func() (n int) {
+		if err := f.db.QueryRow("SELECT count(*) FROM waiting_change WHERE cluster = $1", written[0]).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := waiting(); n != 1 {
+		t.Fatalf("%d waiting changes before the deletion", n)
+	}
+	g := clis[r.previous.name]
+	g.want(g.signedIn("--context", r.previous.name, "act", "list"), 0, "change.set")
+	g.store(g.humanFile(), g.mint("h-recovery", ""), "") // the admin by the mapping
+	g.want(g.ctl(nil, "y\n", "--context", r.previous.name, "cluster", "delete", "previous-cli-on-next"), 0, "deleted")
+	if n := waiting(); n != 0 {
+		t.Fatalf("%d waiting changes after the deletion", n)
 	}
 }

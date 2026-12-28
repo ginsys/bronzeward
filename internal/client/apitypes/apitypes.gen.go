@@ -125,6 +125,156 @@ func (e ApprovalRuleInputOperation) Valid() bool {
 	}
 }
 
+// Defines values for ChangeActAct.
+const (
+	ChangeActActAttach   ChangeActAct = "attach"
+	ChangeActActDetach   ChangeActAct = "detach"
+	ChangeActActLeaveOut ChangeActAct = "leave-out"
+	ChangeActActSet      ChangeActAct = "set"
+	ChangeActActUnset    ChangeActAct = "unset"
+)
+
+// Valid indicates whether the value is a known member of the ChangeActAct enum.
+func (e ChangeActAct) Valid() bool {
+	switch e {
+	case ChangeActActAttach:
+		return true
+	case ChangeActActDetach:
+		return true
+	case ChangeActActLeaveOut:
+		return true
+	case ChangeActActSet:
+		return true
+	case ChangeActActUnset:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChangeActPlace.
+const (
+	ChangeActPlaceAll          ChangeActPlace = "all"
+	ChangeActPlaceControlplane ChangeActPlace = "controlplane"
+	ChangeActPlaceMachine      ChangeActPlace = "machine"
+	ChangeActPlaceWorker       ChangeActPlace = "worker"
+)
+
+// Valid indicates whether the value is a known member of the ChangeActPlace enum.
+func (e ChangeActPlace) Valid() bool {
+	switch e {
+	case ChangeActPlaceAll:
+		return true
+	case ChangeActPlaceControlplane:
+		return true
+	case ChangeActPlaceMachine:
+		return true
+	case ChangeActPlaceWorker:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChangeBodyAct.
+const (
+	ChangeBodyActAttach   ChangeBodyAct = "attach"
+	ChangeBodyActDetach   ChangeBodyAct = "detach"
+	ChangeBodyActLeaveOut ChangeBodyAct = "leave-out"
+	ChangeBodyActSet      ChangeBodyAct = "set"
+	ChangeBodyActUnset    ChangeBodyAct = "unset"
+)
+
+// Valid indicates whether the value is a known member of the ChangeBodyAct enum.
+func (e ChangeBodyAct) Valid() bool {
+	switch e {
+	case ChangeBodyActAttach:
+		return true
+	case ChangeBodyActDetach:
+		return true
+	case ChangeBodyActLeaveOut:
+		return true
+	case ChangeBodyActSet:
+		return true
+	case ChangeBodyActUnset:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChangeBodyPlace.
+const (
+	ChangeBodyPlaceAll          ChangeBodyPlace = "all"
+	ChangeBodyPlaceControlplane ChangeBodyPlace = "controlplane"
+	ChangeBodyPlaceMachine      ChangeBodyPlace = "machine"
+	ChangeBodyPlaceWorker       ChangeBodyPlace = "worker"
+)
+
+// Valid indicates whether the value is a known member of the ChangeBodyPlace enum.
+func (e ChangeBodyPlace) Valid() bool {
+	switch e {
+	case ChangeBodyPlaceAll:
+		return true
+	case ChangeBodyPlaceControlplane:
+		return true
+	case ChangeBodyPlaceMachine:
+		return true
+	case ChangeBodyPlaceWorker:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChangeInputAct.
+const (
+	ChangeInputActAttach   ChangeInputAct = "attach"
+	ChangeInputActDetach   ChangeInputAct = "detach"
+	ChangeInputActLeaveOut ChangeInputAct = "leave-out"
+	ChangeInputActSet      ChangeInputAct = "set"
+	ChangeInputActUnset    ChangeInputAct = "unset"
+)
+
+// Valid indicates whether the value is a known member of the ChangeInputAct enum.
+func (e ChangeInputAct) Valid() bool {
+	switch e {
+	case ChangeInputActAttach:
+		return true
+	case ChangeInputActDetach:
+		return true
+	case ChangeInputActLeaveOut:
+		return true
+	case ChangeInputActSet:
+		return true
+	case ChangeInputActUnset:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChangeInputPlace.
+const (
+	ChangeInputPlaceAll          ChangeInputPlace = "all"
+	ChangeInputPlaceControlplane ChangeInputPlace = "controlplane"
+	ChangeInputPlaceWorker       ChangeInputPlace = "worker"
+)
+
+// Valid indicates whether the value is a known member of the ChangeInputPlace enum.
+func (e ChangeInputPlace) Valid() bool {
+	switch e {
+	case ChangeInputPlaceAll:
+		return true
+	case ChangeInputPlaceControlplane:
+		return true
+	case ChangeInputPlaceWorker:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ClusterDeletionBodyRole.
 const (
 	ClusterDeletionBodyRoleAdmin ClusterDeletionBodyRole = "admin"
@@ -2134,17 +2284,20 @@ type AccountingRequest struct {
 
 // ActItem defines model for ActItem.
 type ActItem struct {
-	Action         string    `json:"action"`
-	At             time.Time `json:"at"`
-	Epoch          string    `json:"epoch"`
-	Id             string    `json:"id"`
-	IdempotencyKey *string   `json:"idempotencyKey"`
-	Principal      string    `json:"principal"`
-	PrincipalKind  string    `json:"principalKind"`
-	RequestId      *string   `json:"requestId"`
-	Role           *string   `json:"role"`
-	Subjects       []string  `json:"subjects"`
-	Via            string    `json:"via"`
+	Action string    `json:"action"`
+	At     time.Time `json:"at"`
+
+	// Change The place, the act and the target of a change that waits, never its value (persistence and API §10.5). API revision 55.
+	Change         *ChangeAct `json:"change,omitempty"`
+	Epoch          string     `json:"epoch"`
+	Id             string     `json:"id"`
+	IdempotencyKey *string    `json:"idempotencyKey"`
+	Principal      string     `json:"principal"`
+	PrincipalKind  string     `json:"principalKind"`
+	RequestId      *string    `json:"requestId"`
+	Role           *string    `json:"role"`
+	Subjects       []string   `json:"subjects"`
+	Via            string     `json:"via"`
 }
 
 // AdoptResult An adopt operation's result: the adoption record, named by its plan (adoption.go).
@@ -2502,6 +2655,83 @@ type CancellationBody struct {
 	Plan        string    `json:"plan"`
 	Reason      string    `json:"reason"`
 	Role        string    `json:"role"`
+}
+
+// ChangeAct The place, the act and the target of a change that waits, never its value (persistence and API §10.5). API revision 55.
+type ChangeAct struct {
+	Act      ChangeActAct   `json:"act"`
+	Card     *string        `json:"card,omitempty"`
+	Document *string        `json:"document,omitempty"`
+	Fragment *string        `json:"fragment,omitempty"`
+	Machine  *string        `json:"machine,omitempty"`
+	Place    ChangeActPlace `json:"place"`
+	Pointer  *string        `json:"pointer,omitempty"`
+	Profile  *string        `json:"profile,omitempty"`
+}
+
+// ChangeActAct defines model for ChangeAct.Act.
+type ChangeActAct string
+
+// ChangeActPlace defines model for ChangeAct.Place.
+type ChangeActPlace string
+
+// ChangeBody defines model for ChangeBody.
+type ChangeBody struct {
+	Act          ChangeBodyAct   `json:"act"`
+	At           time.Time       `json:"at"`
+	Author       string          `json:"author"`
+	Card         *string         `json:"card,omitempty"`
+	Document     *string         `json:"document,omitempty"`
+	Fragment     *string         `json:"fragment,omitempty"`
+	Id           string          `json:"id"`
+	ItemRevision *string         `json:"itemRevision,omitempty"`
+	Machine      *string         `json:"machine,omitempty"`
+	Place        ChangeBodyPlace `json:"place"`
+	Pointer      *string         `json:"pointer,omitempty"`
+	Profile      *string         `json:"profile,omitempty"`
+
+	// Revision Of the cluster's list; never used twice.
+	Revision int `json:"revision"`
+
+	// Value The typed value as YAML, absent for a caller who may not read it.
+	Value *string `json:"value,omitempty"`
+}
+
+// ChangeBodyAct defines model for ChangeBody.Act.
+type ChangeBodyAct string
+
+// ChangeBodyPlace defines model for ChangeBody.Place.
+type ChangeBodyPlace string
+
+// ChangeInput Exactly one of `place` and `machine` is given, and `set` needs `pointer` and `value`. The limits of `document`, `pointer` and `value` count UTF-8 bytes.
+type ChangeInput struct {
+	Act ChangeInputAct `json:"act"`
+
+	// BaseRevision The revision of the change the caller saw at this place and setting; absent where it saw none.
+	BaseRevision *int `json:"baseRevision,omitempty"`
+
+	// Document Kind or Kind/name; empty for the v1alpha1 document.
+	Document *string           `json:"document,omitempty"`
+	Machine  *string           `json:"machine,omitempty"`
+	Place    *ChangeInputPlace `json:"place,omitempty"`
+
+	// Pointer The setting, a JSON pointer.
+	Pointer *string `json:"pointer,omitempty"`
+
+	// Value The value as YAML text.
+	Value *string `json:"value,omitempty"`
+}
+
+// ChangeInputAct defines model for ChangeInput.Act.
+type ChangeInputAct string
+
+// ChangeInputPlace defines model for ChangeInput.Place.
+type ChangeInputPlace string
+
+// ChangePage defines model for ChangePage.
+type ChangePage struct {
+	Items []ChangeBody `json:"items"`
+	Next  *string      `json:"next,omitempty"`
 }
 
 // ClusterAdoptionBody One cluster's use of a shared fragment or profile name.
@@ -4787,6 +5017,36 @@ type PostClustersParams struct {
 	BronzewardExpectedEpoch *ExpectedEpoch `json:"Bronzeward-Expected-Epoch,omitempty"`
 }
 
+// GetClustersIdChangesParams defines parameters for GetClustersIdChanges.
+type GetClustersIdChangesParams struct {
+	// Limit 1 to 500; 50 when absent.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The next member of the previous page, opaque, valid in the epoch that issued it.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// PostClustersIdChangesParams defines parameters for PostClustersIdChanges.
+type PostClustersIdChangesParams struct {
+	// IdempotencyKey 16 to 128 characters of [A-Za-z0-9_-] (persistence and API §7.1).
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// BronzewardExpectedEpoch Optional; the epoch identity the client expects. When the key has no record and this names another epoch, the request is refused 412 epoch-mismatch and its own transaction commits nothing. An empty one or two of them are 400 invalid-request (API revision 2; persistence and API §7.2, §9.1).
+	BronzewardExpectedEpoch *ExpectedEpoch `json:"Bronzeward-Expected-Epoch,omitempty"`
+}
+
+// DeleteClustersIdChangesChangeParams defines parameters for DeleteClustersIdChangesChange.
+type DeleteClustersIdChangesChangeParams struct {
+	// BaseRevision The revision of the change as the caller read it; without it the answer is `409 stale-base`.
+	BaseRevision *int `form:"baseRevision,omitempty" json:"baseRevision,omitempty"`
+
+	// IdempotencyKey 16 to 128 characters of [A-Za-z0-9_-] (persistence and API §7.1).
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// BronzewardExpectedEpoch Optional; the epoch identity the client expects. When the key has no record and this names another epoch, the request is refused 412 epoch-mismatch and its own transaction commits nothing. An empty one or two of them are 400 invalid-request (API revision 2; persistence and API §7.2, §9.1).
+	BronzewardExpectedEpoch *ExpectedEpoch `json:"Bronzeward-Expected-Epoch,omitempty"`
+}
+
 // GetClustersIdConfigurationParams defines parameters for GetClustersIdConfiguration.
 type GetClustersIdConfigurationParams struct {
 	// Machine A machine of the cluster, once.
@@ -5531,6 +5791,9 @@ type PostApprovalsIdRevocationsJSONRequestBody = ReasonInput
 
 // PostClustersJSONRequestBody defines body for PostClusters for application/json ContentType.
 type PostClustersJSONRequestBody = ClusterInput
+
+// PostClustersIdChangesJSONRequestBody defines body for PostClustersIdChanges for application/json ContentType.
+type PostClustersIdChangesJSONRequestBody = ChangeInput
 
 // PostClustersIdFirstKeysJSONRequestBody defines body for PostClustersIdFirstKeys for application/json ContentType.
 type PostClustersIdFirstKeysJSONRequestBody = FirstKeyInput

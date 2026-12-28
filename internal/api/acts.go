@@ -3,6 +3,7 @@ package api
 import (
 	"database/sql"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -28,6 +29,8 @@ type actItem struct {
 	RequestID      *string   `json:"requestId"`
 	Epoch          string    `json:"epoch"`
 	At             time.Time `json:"at"`
+	// Change is the place, the act and the target of a change that waits, on the acts that write one.
+	Change json.RawMessage `json:"change,omitempty"`
 }
 
 const defaultLimit, maxLimit = 50, 500
@@ -81,7 +84,7 @@ func readActs(a *API, q *request) (actsPage, error) {
 		}
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT id, principal, principal_kind, via, role, action,
-			array_to_string(subjects, ','), idempotency_key, request_id, epoch, at
+			array_to_string(subjects, ','), idempotency_key, request_id, epoch, at, change
 		FROM act WHERE seq > $1 ORDER BY seq LIMIT $2`, after, limit+1)
 	if err != nil {
 		return out, err
@@ -90,10 +93,12 @@ func readActs(a *API, q *request) (actsPage, error) {
 	for rows.Next() {
 		var it actItem
 		var subjects string
+		var change []byte
 		if err := rows.Scan(&it.ID, &it.Principal, &it.PrincipalKind, &it.Via, &it.Role, &it.Action,
-			&subjects, &it.IdempotencyKey, &it.RequestID, &it.Epoch, &it.At); err != nil {
+			&subjects, &it.IdempotencyKey, &it.RequestID, &it.Epoch, &it.At, &change); err != nil {
 			return out, err
 		}
+		it.Change = change
 		it.Subjects = []string{}
 		if subjects != "" {
 			it.Subjects = strings.Split(subjects, ",")

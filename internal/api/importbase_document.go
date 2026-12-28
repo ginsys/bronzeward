@@ -46,13 +46,13 @@ func readImportBaseDocument(ctx context.Context, tx *sql.Tx, q *request, rev str
 }
 
 // checkImportBaseRead is readImportBaseDocument's refusals for revision rev, with no text selected.
-func checkImportBaseRead(ctx context.Context, tx *sql.Tx, q *request, rev string) error {
+func checkImportBaseRead(ctx context.Context, tx querier, q *request, rev string) error {
 	_, err := readImportBase(ctx, tx, q, rev, false)
 	return err
 }
 
 // readImportBase is readImportBaseDocument, selecting the text only where withText.
-func readImportBase(ctx context.Context, tx *sql.Tx, q *request, rev string, withText bool) (importBaseDocumentBody, error) {
+func readImportBase(ctx context.Context, tx querier, q *request, rev string, withText bool) (importBaseDocumentBody, error) {
 	var body importBaseDocumentBody
 	// The importer, and the claim that carried the import: its kind, its source, its review and who
 	// continued it. A revision with no ingest operation or claim, and a claim with no recorded source,

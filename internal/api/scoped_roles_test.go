@@ -25,6 +25,7 @@ var scopedPathOps = []scopedOp{
 	{"POST /clusters/{id}/first-keys", "cluster"}, {"GET /clusters/{id}/talos-access", "cluster"},
 	{"POST /clusters/{id}/talosconfigs", "cluster"}, {"POST /clusters/{id}/kubeconfigs", "cluster"},
 	{"GET /clusters/{id}/proposals", "cluster"}, {"POST /drafts/{id}/proposal-acceptances", "draft"},
+	{"POST /clusters/{id}/changes", "cluster"}, {"DELETE /clusters/{id}/changes/{change}", "cluster"},
 	{"POST /machines/{id}/talos-endpoints", "machine"}, {"POST /machines/{id}/names", "machine"},
 	{"POST /machines/{id}/freezes", "machine"}, {"POST /machines/{id}/unfreezes", "machine"},
 	{"GET /import-base-revisions/{id}", "importBase"}, {"GET /import-base-revisions/{id}/document", "importBase"},
@@ -107,7 +108,8 @@ func missing(kind string) string {
 // no Idempotency-Key, so an admitted one is refused after the role check and writes nothing.
 func (s *scopedEnv) request(op, res, token string) call {
 	method, pattern, _ := strings.Cut(op, " ")
-	p := strings.NewReplacer("{id}", res, "{name}", "base", "{machine}", s.machine, "{kind}", "fragments").Replace(pattern)
+	p := strings.NewReplacer("{id}", res, "{name}", "base", "{machine}", s.machine, "{kind}", "fragments",
+		"{change}", id.New(id.Change)).Replace(pattern)
 	return call{method: method, path: prefix + p, token: token}
 }
 

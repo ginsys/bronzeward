@@ -1,0 +1,535 @@
+package api
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/ginsys/bronzeward/internal/auth"
+	"github.com/ginsys/bronzeward/internal/compile"
+	"github.com/ginsys/bronzeward/internal/id"
+	"github.com/ginsys/bronzeward/internal/ingest"
+	"github.com/ginsys/bronzeward/internal/places"
+	"github.com/ginsys/bronzeward/internal/provider"
+)
+
+// The changes that wait (persistence-api.md §3.7): one list for each cluster, which no publication,
+// plan or release reads. This part writes the act `set` of a setting that configures no network
+// card; the list and Undo take a row of any act.
+
+const (
+	maxChangeDocument = 512
+	maxChangePointer  = 1024
+	maxChangeValue    = 64 << 10
+	maxChanges        = 1000 // rows of one cluster
+)
+
+// cardKinds are the documents that configure a network card: a value for one waits for the address
+// rules (§3.7 "Rules for typed values"), as do the old interface list's settings.
+var cardKinds = []string{"LinkConfig", "BondConfig", "BridgeConfig", "DummyLinkConfig", "MacVLANConfig", "VLANConfig",
+	"VRFConfig", "VXLANConfig", "VethConfig", "WireguardConfig", "DHCPv4Config", "DHCPv6Config", "Layer2VIPConfig",
+	"HCloudVIPConfig", "EthernetConfig"}
+
+const cardList = "/machine/network/interfaces"
+
+// ownText is §3.7's one fixed answer to a caller who does not pass, given before anything looks at
+// a text.
+func ownText() *refusal {
+	return refuse(http.StatusForbidden, "forbidden", "You may not read this machine's own settings, so you cannot type here.").
+		with("rule", "own-text")
+}
+
+type changeInput struct {
+	Place        string            `json:"place"`
+	Machine      string            `json:"machine"`
+	Act          string            `json:"act"`
+	Document     string            `json:"document"`
+	Pointer      *string           `json:"pointer"`
+	Value        ingest.Unresolved `json:"value"`
+	BaseRevision *int64            `json:"baseRevision"`
+}
+
+func (in *changeInput) check(*API) error {
+	switch {
+	case (in.Place == "") == (in.Machine == ""):
+		return errors.New("exactly one of place and machine is given")
+	case in.Place != "" && !slices.Contains([]string{"all", "controlplane", "worker"}, in.Place):
+		return errors.New("place is all, controlplane or worker")
+	case in.Machine != "" && id.MustHave(in.Machine, id.Machine) != nil:
+		return errors.New("machine is a machine's identifier")
+	case !slices.Contains([]string{"set", "unset", "leave-out", "attach", "detach"}, in.Act):
+		return errors.New("act is set, unset, leave-out, attach or detach")
+	case in.BaseRevision != nil && *in.BaseRevision < 1:
+		return errors.New("baseRevision is a change's revision")
+	case len(in.Document) > maxChangeDocument, in.Pointer != nil && len(*in.Pointer) > maxChangePointer, in.Value.Size() > maxChangeValue:
+		return refuse(http.StatusUnprocessableEntity, "validation-failed", fmt.Sprintf(
+			"a document is at most %d bytes, a pointer %d and a value %d", maxChangeDocument, maxChangePointer, maxChangeValue)).
+			with("rule", "too-long")
+	case in.Act != "set":
+		return nil // refused in the transaction, after the checks that come first
+	case in.Value.Size() == 0:
+		return errors.New("value is required")
+	case in.Pointer == nil:
+		return errors.New("pointer is required")
+	case !utf8.ValidString(in.Document) || strings.ContainsFunc(in.Document, isControl):
+		return errors.New("document is Kind or Kind/name, or empty")
+	}
+	// An empty name would be a second spelling of the document that has none.
+	if kind, name, named := strings.Cut(in.Document, "/"); named && (kind == "" || name == "") {
+		return errors.New("document is Kind or Kind/name, or empty")
+	}
+	if _, ok := ingest.PointerTokens(*in.Pointer); !ok || strings.ContainsFunc(*in.Pointer, isControl) {
+		return errors.New("pointer is a JSON pointer")
+	}
+	return nil
+}
+
+// keyedDigest covers the value, which can hold a secret (§7.1); an act with no value has none.
+func (in *changeInput) keyedDigest(ctx context.Context, h ingest.HMAC, material []byte, version int) (provider.Digest, error) {
+	if in.Value.Size() == 0 {
+		return ingest.FingerprintRequest(ctx, h, material, version)
+	}
+	return ingest.Fingerprint(ctx, h, material, in.Value, version)
+}
+
+func changeWrite() effectRoute {
+	return effectRoute{action: "change.set", input: func() input { return &changeInput{} }, effect: writeChange,
+		replayGuard: guardChangeReplay, keyed: "value"}
+}
+
+func changeUndo() effectRoute {
+	return effectRoute{action: "change.undo", input: func() input { return &noBody{} }, effect: undoChange, base: id.Change}
+}
+
+// changeBody is a row as the list gives it to one caller.
+type changeBody struct {
+	ID           string    `json:"id"`
+	Place        string    `json:"place"`
+	Machine      string    `json:"machine,omitempty"`
+	Act          string    `json:"act"`
+	Document     *string   `json:"document,omitempty"`
+	Pointer      *string   `json:"pointer,omitempty"`
+	Card         *string   `json:"card,omitempty"`
+	Fragment     *string   `json:"fragment,omitempty"`
+	Profile      *string   `json:"profile,omitempty"`
+	ItemRevision *string   `json:"itemRevision,omitempty"`
+	Value        *string   `json:"value,omitempty"`
+	Author       string    `json:"author"`
+	At           time.Time `json:"at"`
+	Revision     int64     `json:"revision"`
+}
+
+const selectChange = `SELECT id, place, coalesce(machine, ''), act, document, pointer, card, fragment, profile, item_revision,
+	text, author, at, revision FROM waiting_change`
+
+// scanChange reads a row of selectChange with its value, which the caller drops for a reader who
+// may not have it.
+func scanChange(r interface{ Scan(...any) error }) (changeBody, error) {
+	var b changeBody
+	var value string
+	err := r.Scan(&b.ID, &b.Place, &b.Machine, &b.Act, &b.Document, &b.Pointer, &b.Card, &b.Fragment, &b.Profile,
+		&b.ItemRevision, &value, &b.Author, &b.At, &b.Revision)
+	if b.Act == "set" {
+		b.Value = &value
+	}
+	b.At = b.At.UTC()
+	return b, err
+}
+
+// changeAct is what an act records of a change (§10.5): the place, the act and the target.
+type changeAct struct {
+	Act      string  `json:"act"`
+	Place    string  `json:"place"`
+	Machine  string  `json:"machine,omitempty"`
+	Document *string `json:"document,omitempty"`
+	Pointer  *string `json:"pointer,omitempty"`
+	Card     *string `json:"card,omitempty"`
+	Fragment *string `json:"fragment,omitempty"`
+	Profile  *string `json:"profile,omitempty"`
+}
+
+func actOf(b changeBody) *changeAct {
+	return &changeAct{Act: b.Act, Place: b.Place, Machine: b.Machine, Document: b.Document, Pointer: b.Pointer,
+		Card: b.Card, Fragment: b.Fragment, Profile: b.Profile}
+}
+
+// lockChanges takes the next number of the cluster's counter and with it the cluster's row, which
+// orders the writes of one list (§5 rule 5): every read of the list after it sees the writes before.
+// A refused write rolls the number back unseen.
+func lockChanges(ctx context.Context, tx *sql.Tx, cluster string) (revision int64, contract string, err error) {
+	err = tx.QueryRowContext(ctx, `UPDATE cluster SET change_counter = change_counter + 1 WHERE id = $1
+		RETURNING change_counter, contract`, cluster).Scan(&revision, &contract)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = refuse(http.StatusNotFound, "not-found", "no such cluster")
+	}
+	return revision, contract, err
+}
+
+// importBaseOf is the import base in use of a machine of the cluster, "" for none, and sql.ErrNoRows
+// for a machine that is not there.
+func importBaseOf(ctx context.Context, db querier, cluster, machine string) (rev string, err error) {
+	err = db.QueryRowContext(ctx, `SELECT coalesce(`+importBaseInUse+`, '') FROM machine m
+		LEFT JOIN machine_state st ON st.machine = m.id`+importBaseJoins+`
+		WHERE m.cluster = $2 AND m.id = $3`, "", cluster, machine).Scan(&rev)
+	return rev, err
+}
+
+// authorHere reports a person with `author` on the cluster.
+func authorHere(q *request, cluster string) bool {
+	held := q.principal.RolesOn(cluster)
+	return q.principal.Kind == auth.Human &&
+		slices.ContainsFunc(atLeast(auth.Author), func(r auth.Role) bool { return slices.Contains(held, r) })
+}
+
+// passes is §3.7's caller who passes, for the import base revision rev, "" where there is nothing
+// to read: a person with `author` on the cluster who passes every check of the document's read.
+func passes(ctx context.Context, db querier, q *request, cluster, rev string) (bool, error) {
+	if !authorHere(q, cluster) {
+		return false, nil
+	}
+	if rev == "" {
+		return true, nil
+	}
+	err := checkImportBaseRead(ctx, db, q, rev)
+	var ref *refusal
+	if errors.As(err, &ref) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// passesFor is passes for a machine of the cluster, false for one that is not there.
+func passesFor(ctx context.Context, db querier, q *request, cluster, machine string) (bool, error) {
+	rev, err := importBaseOf(ctx, db, cluster, machine)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return passes(ctx, db, q, cluster, rev)
+}
+
+// guardChangeReplay refuses a repeat of a write at a machine by a caller who no longer passes: the
+// stored answer holds the value (RULING-20261228-1157-291).
+func guardChangeReplay(ctx context.Context, db rowsQuerier, q *request) error {
+	machine := q.input.(*changeInput).Machine
+	if machine == "" {
+		return nil
+	}
+	ok, err := passesFor(ctx, db, q, q.r.PathValue("id"), machine)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ownText()
+	}
+	return nil
+}
+
+// writeChange is POST /clusters/{id}/changes. Its refusals answer in §3.7's order, and a refused
+// write leaves nothing.
+func writeChange(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, error) {
+	in, cluster := q.input.(*changeInput), q.r.PathValue("id")
+	revision, contract, err := lockChanges(ctx, tx, cluster)
+	if err != nil {
+		return result{}, err
+	}
+	var base string
+	if in.Machine != "" {
+		base, err = importBaseOf(ctx, tx, cluster, in.Machine)
+		if errors.Is(err, sql.ErrNoRows) {
+			return result{}, refuse(http.StatusNotFound, "not-found", "no such machine in this cluster")
+		}
+		if err != nil {
+			return result{}, err
+		}
+	}
+	notBuilt := func(what string) (result, error) {
+		return result{}, refuse(http.StatusUnprocessableEntity, "validation-failed", what).with("rule", "not-built")
+	}
+	if in.Act != "set" {
+		return notBuilt("only a value can be typed yet")
+	}
+	pointer := *in.Pointer
+	kind, _, _ := strings.Cut(in.Document, "/")
+	if slices.Contains(cardKinds, kind) || in.Document == "" && (pointer == cardList || strings.HasPrefix(pointer, cardList+"/")) {
+		return notBuilt("a network card is not configured here yet")
+	}
+	if in.Machine != "" {
+		ok, err := passes(ctx, tx, q, cluster, base)
+		if err != nil {
+			return result{}, err
+		}
+		if !ok {
+			return result{}, ownText()
+		}
+	}
+	place := in.Place
+	if in.Machine != "" {
+		place = "machine"
+	}
+	target := places.Key{Document: in.Document, Pointer: pointer}
+	held, err := heldAt(ctx, tx, cluster, place, in.Machine, target)
+	if err != nil {
+		return result{}, err
+	}
+	if err := unmoved(held.same, in.BaseRevision); err != nil {
+		return result{}, err
+	}
+	if held.other != "" {
+		return result{}, refuse(http.StatusConflict, "conflict", "a change that waits holds this setting or is inside it; undo it first").
+			with("rule", "overlaps").with("change", held.other)
+	}
+	if in.Document == "" && (pointer == "" || pointer == "/machine" || pointer == "/machine/type") {
+		return result{}, refuse(http.StatusUnprocessableEntity, "validation-failed", "A machine's role is not changed here.").
+			with("rule", "role-not-here")
+	}
+	path, _ := ingest.PointerTokens(pointer) // check() has read it
+	_, rendered := compile.DecodeData[contract]
+	typed, err := ingest.Type(in.Value, in.Document, path, func(doc []byte) (string, error) {
+		if !rendered {
+			return "", nil
+		}
+		return compile.Setting(contract, doc)
+	})
+	if err != nil {
+		return result{}, err
+	}
+	// Nothing decodes the value of a version this build does not render, and no stored text is read.
+	if !rendered && (typed.Fault == "" || typed.Fault == ingest.TypedNotDecodable) {
+		return result{}, refuse(http.StatusUnprocessableEntity, "validation-failed",
+			"This build cannot check values for this cluster's Talos version.").with("rule", string(compile.RuleContract))
+	}
+	secret := typed.Fault == ingest.TypedSecret
+	if !secret {
+		if secret, err = referenced(ctx, tx, q, cluster, place, in.Machine, target); err != nil {
+			return result{}, err
+		}
+	}
+	if secret {
+		return result{}, refuse(http.StatusUnprocessableEntity, "validation-failed", "Passwords and keys cannot be typed here yet.").
+			with("rule", string(ingest.TypedSecret))
+	}
+	switch typed.Fault {
+	case ingest.TypedNotASetting:
+		return result{}, refuse(http.StatusUnprocessableEntity, "validation-failed", "Type the value itself.").
+			with("rule", string(typed.Fault))
+	case ingest.TypedNotDecodable:
+		reason := typed.Reason
+		if reason == "" {
+			reason = "Talos cannot read this value."
+		}
+		return result{}, refuse(http.StatusUnprocessableEntity, "validation-failed", reason).with("rule", string(typed.Fault))
+	}
+
+	status, changeID := http.StatusOK, ""
+	if held.same != nil {
+		changeID = held.same.ID
+	} else {
+		var rows int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM waiting_change WHERE cluster = $1`, cluster).Scan(&rows); err != nil {
+			return result{}, err
+		}
+		if rows >= maxChanges {
+			return result{}, refuse(http.StatusConflict, "conflict",
+				fmt.Sprintf("the cluster has %d changes that wait; undo one first", rows)).with("rule", "list-full")
+		}
+		status, changeID = http.StatusCreated, id.New(id.Change)
+	}
+	b := changeBody{ID: changeID, Place: place, Machine: in.Machine, Act: in.Act, Document: &in.Document, Pointer: &pointer,
+		Value: &typed.Text, Author: q.principal.ID, Revision: revision}
+	if err := tx.QueryRowContext(ctx, `INSERT INTO waiting_change (id, cluster, act, place, machine, document, pointer, text, author, at, revision)
+		VALUES ($1, $2, $3, $4, nullif($5, ''), $6, $7, $8, $9, now(), $10)
+		ON CONFLICT (cluster, place, machine, document, pointer, card, fragment, profile)
+		DO UPDATE SET text = excluded.text, author = excluded.author, at = excluded.at, revision = excluded.revision
+		RETURNING at`, b.ID, cluster, b.Act, b.Place, b.Machine, in.Document, pointer, typed.Text, b.Author, revision).Scan(&b.At); err != nil {
+		return result{}, err
+	}
+	b.At = b.At.UTC()
+	// At a wider place only a person with `author` reads a value; at a machine the writer passed.
+	if in.Machine == "" && !authorHere(q, cluster) {
+		b.Value = nil
+	}
+	return result{status: status, body: b, subjects: []string{cluster, b.ID}, change: actOf(b)}, nil
+}
+
+// heldChanges are the rows of one place and document that meet a setting.
+type heldChanges struct {
+	same  *changeBody // the row of the setting itself
+	other string      // a row of a setting that holds it, or is held by it
+}
+
+func heldAt(ctx context.Context, tx *sql.Tx, cluster, place, machine string, target places.Key) (heldChanges, error) {
+	var out heldChanges
+	// Not the values: a full list holds megabytes of them, and this runs under the cluster's lock.
+	rows, err := tx.QueryContext(ctx, `SELECT id, pointer, author, at, revision FROM waiting_change
+		WHERE cluster = $1 AND place = $2 AND coalesce(machine, '') = $3 AND document = $4 AND pointer IS NOT NULL
+		ORDER BY revision`, cluster, place, machine, target.Document)
+	if err != nil {
+		return out, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var b changeBody
+		var pointer string
+		if err := rows.Scan(&b.ID, &pointer, &b.Author, &b.At, &b.Revision); err != nil {
+			return out, err
+		}
+		b.At = b.At.UTC()
+		switch {
+		case pointer == target.Pointer:
+			out.same = &b
+		case out.other == "" && target.Meets(places.Key{Document: target.Document, Pointer: pointer}):
+			out.other = b.ID
+		}
+	}
+	return out, rows.Err()
+}
+
+// unmoved is §3.7's stale-base: base is the revision of the row that is there now, and none is given
+// where there is none. The answer names the row, never its value.
+func unmoved(row *changeBody, base *int64) error {
+	if row == nil && base == nil || row != nil && base != nil && *base == row.Revision {
+		return nil
+	}
+	ref := refuse(http.StatusConflict, "conflict", "the change at this setting is not the one you saw; read the list again").
+		with("rule", "stale-base")
+	if row != nil {
+		ref = ref.with("change", row.ID).with("revision", row.Revision).with("author", row.Author).with("at", row.At)
+	}
+	return ref
+}
+
+// referenced reports whether a text that counts for a machine of the place holds a reference at,
+// under or around target: every attached fragment, and every import base for which the caller
+// passes, never another.
+func referenced(ctx context.Context, tx *sql.Tx, q *request, cluster, place, machine string, target places.Key) (bool, error) {
+	r := &snapshotReader{ctx: ctx, tx: tx, j: publishJob{cluster: cluster}}
+	if err := r.readStates(); err != nil {
+		return false, err
+	}
+	machines, err := r.clusterMachines()
+	if err != nil {
+		return false, err
+	}
+	machines = slices.DeleteFunc(machines, func(m snapshotMachine) bool {
+		switch place {
+		case "all":
+			return false
+		case "machine":
+			return m.machine != machine
+		}
+		return m.role != place
+	})
+	for i := range machines {
+		machines[i].assignment = r.states["assignment"][machines[i].machine].revision
+	}
+	sel, _, err := r.loadSelections(machines)
+	if err != nil {
+		return false, err
+	}
+	for i := range machines {
+		m := &machines[i]
+		m.fragments = slices.DeleteFunc(sel.compose(r, m.assignment), func(frv string) bool { return frv == "" })
+		if m.importBase == "" {
+			continue
+		}
+		ok, err := passes(ctx, tx, q, cluster, m.importBase)
+		if err != nil {
+			return false, err
+		}
+		if !ok {
+			m.importBase = ""
+		}
+	}
+	sources, err := r.readSources(machines)
+	if err != nil {
+		return false, err
+	}
+	for revision, s := range sources {
+		body, err := ingest.Stored(s.document, s.declarations)
+		if err != nil {
+			return false, fmt.Errorf("source %s: %w", revision, err)
+		}
+		refs, err := places.References(body)
+		if err != nil {
+			return false, fmt.Errorf("source %s: %w", revision, err)
+		}
+		if slices.ContainsFunc(refs, target.Meets) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// undoChange is DELETE /clusters/{id}/changes/{change}: the row goes, whoever wrote it.
+func undoChange(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, error) {
+	cluster, change := q.r.PathValue("id"), q.r.PathValue("change")
+	if _, _, err := lockChanges(ctx, tx, cluster); err != nil {
+		return result{}, err
+	}
+	b, err := scanChange(tx.QueryRowContext(ctx, selectChange+` WHERE id = $1 AND cluster = $2`, change, cluster))
+	if errors.Is(err, sql.ErrNoRows) {
+		return result{}, refuse(http.StatusNotFound, "not-found", "no such change")
+	}
+	if err != nil {
+		return result{}, err
+	}
+	var base *int64
+	if n, err := strconv.ParseInt(q.r.URL.Query().Get(baseQuery), 10, 64); err == nil {
+		base = &n
+	}
+	if err := unmoved(&b, base); err != nil {
+		return result{}, err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM waiting_change WHERE id = $1`, b.ID); err != nil {
+		return result{}, err
+	}
+	return result{status: http.StatusNoContent, subjects: []string{cluster, b.ID}, change: actOf(b)}, nil
+}
+
+// listChanges is GET /clusters/{id}/changes, oldest first. A value goes to a caller who may read
+// it: at a machine one who passes, at a wider place a person with `author`.
+func listChanges(a *API, w http.ResponseWriter, q *request) {
+	cluster := q.r.PathValue("id")
+	readIn(a, w, q, func(ctx context.Context, tx *sql.Tx) (string, any, error) {
+		if err := clusterExists(ctx, tx, cluster); err != nil {
+			return "", nil, err
+		}
+		limit, after, ref := pageSeq(q)
+		if ref != nil {
+			return "", nil, ref
+		}
+		out, err := pageRows(ctx, tx, q, limit, after, selectChange+` WHERE revision > $1::bigint AND cluster = $3 ORDER BY revision LIMIT $2`,
+			func(r *sql.Rows) (changeBody, string, error) {
+				b, err := scanChange(r)
+				return b, strconv.FormatInt(b.Revision, 10), err
+			}, cluster)
+		if err != nil {
+			return "", nil, err
+		}
+		may := map[string]bool{"": authorHere(q, cluster)} // by machine, "" for a wider place
+		for i := range out.Items {
+			m := out.Items[i].Machine
+			ok, seen := may[m]
+			if !seen {
+				if ok, err = passesFor(ctx, tx, q, cluster, m); err != nil {
+					return "", nil, err
+				}
+				may[m] = ok
+			}
+			if !ok {
+				out.Items[i].Value = nil
+			}
+		}
+		return "", out, nil
+	})
+}

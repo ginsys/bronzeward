@@ -186,6 +186,7 @@ rel_fgqvcvz3ck7h7234ljgdbzsj6m
 | `ep` | recovery epoch | `act` | act record |
 | `req` | API request | `rul` | standing approval rule (§10.3.3) |
 | `grt` | stored grant (§10.6) | `cdl` | cluster deletion (§3.6) |
+| `chg` | change that waits (§3.7) | | |
 
 A collision is not checked for beyond the primary-key constraint, which refuses
 it. The manager machine ID of design §4.4, a "stable UUID allocated by this
@@ -2771,6 +2772,7 @@ machines:
 - its plans, approvals, approval revocations and plan cancellations, operations
   and their events, attempts, accountings, adoption records and recovery
   records;
+- its changes that wait (§3.7);
 - its standing approval rules and their ends;
 - its cluster-scope fragments, profiles, assignments and their revisions, and
   its adoptions of library names;
@@ -2928,9 +2930,9 @@ rules approve again once recovery mode ends, as every restored right does
 8. The role: each role below `admin` and a service holding `publisher` with
    every permission are refused; an `admin` who is a person is admitted.
 
-### 3.7 Changes that wait (specified, not built)
+### 3.7 Changes that wait (partly built)
 
-**Specified, not built** (ginsys/bronzeward#1731). It is
+**Partly built** (ginsys/bronzeward#1731). It is
 [step 2](../design/way-of-working.md#step-2-try-a-change-and-compare-it) of the
 way of working: a person changes a place of a cluster and reads, for each
 machine, what it runs now and what it would get. Nothing is saved or sent; a
@@ -2941,6 +2943,18 @@ The read of the cluster as it stands is
 
 **One list for each cluster,** shared by everybody. No publication, plan or
 release reads it, and today's drafts work as before.
+
+**What is built** (API revision 55): the table, the list, Undo, and the write of
+a `set` of a setting. Every other act, the address of a network card, and a
+`set` in a document that configures a network card (or in
+`machine.network.interfaces`) answer `422 validation-failed`,
+`rule: not-built`. The members that only those take (`card`, `addresses`,
+`gateway`, `dhcp`, `fragment`, `profile`, `revision`) are not read yet: a body
+with one is `400 invalid-request`. The comparison, the
+[rules for typed values](#rules-for-typed-values), the clients and the command
+line are not built. A row stored before a rule exists stays: the comparison and
+the typed-value rules must judge it too, and no later part may trust that a
+stored row passed them.
 
 #### What is stored
 
@@ -2979,7 +2993,7 @@ The body of the `POST`:
 | --- | --- |
 | `place` or `machine` | exactly one: `all`, `controlplane` or `worker`, or a machine's identifier |
 | `act` | as above |
-| `document`, `pointer` | for `set`, `unset` and `leave-out`: the setting, as compilation §6.4 names it |
+| `document`, `pointer` | for `set`, `unset` and `leave-out`: the setting, as compilation §6.4 names it. A `document` with an empty kind, or an empty name after its `/`, is `400 invalid-request` |
 | `card`, `addresses`, `gateway`, `dhcp` | instead of those two, for the address of one network card |
 | `value` | for `set` of a setting: the value as YAML text |
 | `fragment` or `profile`, `revision` | for `attach`, the identifiers of the item and of its revision, never a name: a name can stand in the cluster and in the library at once. `detach` names no revision |
@@ -3039,9 +3053,22 @@ The first that applies answers. Nothing is stored.
 | `422 validation-failed`, `rule: role-not-here` | `set`, `unset` or `leave-out` of `machine.type`, or of a block that holds it | "A machine's role is not changed here." |
 | `422 validation-failed`, `rule: secret-not-here` | see [Secrets](#secrets) | "Passwords and keys cannot be typed here yet." |
 | `409 conflict`, `rule: nothing-here` | `unset` where the place's **stored** own text says nothing there, also where a waiting `set` does | "This place says nothing of its own here.", with Leave it out here, Detach or typing, and Undo where a change waits there |
-| `422 validation-failed`, `rule: not-a-setting` | `value` holds a merge key, a `$patch` or a block with something in it (each setting is a row of its own, compilation §6.4), or `pointer` names what names a document | "Type the value itself." |
+| `422 validation-failed`, `rule: not-a-setting` | `value` is empty (`null`), is more than one document, or holds a merge key, a `$patch` or a block with something in it (each setting is a row of its own, compilation §6.4); or `pointer` names what names a document or has the step `$patch` | "Type the value itself." |
+| `422 validation-failed`, `rule: contract` | this build does not render the cluster's Talos version; nothing decodes the value, and no stored text is read | "This build cannot check values for this cluster's Talos version." |
 | `422 validation-failed`, `rule: not-decodable` | a wrong type or an unknown field for the cluster's Talos version | Talos's reason, with the typed text taken out (§9.4) |
 | `422 validation-failed`, a rule of [typed values](#rules-for-typed-values) | as listed there | as listed there |
+| `409 conflict`, `rule: list-full` | a new row where the cluster has 1,000 | "Undo a change first." |
+
+Before the table's order, a `document` over 512 bytes, a `pointer` over 1,024 or
+a `value` over 64 KiB is `422 validation-failed`, `rule: too-long`, and
+`rule: not-built` answers right after `404 not-found`. A `value` over 512 KiB
+is `400 invalid-request`: the request decoder's bound on a member that can hold
+a secret.
+
+A repeat of a write at a machine (§7.2) by a caller who no longer passes answers
+`403 own-text` and not the stored row, which holds the value. A stored answer
+holds the value it was given with, so it stays in the caller's idempotency record
+after Undo and after the cluster is deleted, like any answer.
 
 #### Secrets
 
@@ -3051,7 +3078,7 @@ reference.
 
 | Case | Result |
 | --- | --- |
-| extraction would make a reference; the value holds `!bwref`; or a text that counts for a machine of the place holds a reference at or under the setting. The texts looked at are the library fragments and the import bases for which the caller passes, never another | `422` `secret-not-here` for `set`, `unset` and `leave-out`. It names the path only. No generation is committed: nothing goes to OpenBao, there is no claim and no row, and no log holds the value |
+| extraction would make a reference, or refuses what it found as one; the value holds `!bwref`; or a text that counts for a machine of the place holds a reference at, under or around the setting. The texts looked at are the attached fragments, the cluster's own and shared ones, and the import bases for which the caller passes, never another | `422` `secret-not-here` for `set`, `unset` and `leave-out`. It names the path only. No generation is committed: nothing goes to OpenBao, there is no claim and no row, and no log holds the value |
 | a secret typed where nothing marks it | stored as text, as in any source today ([compilation §2.4](compilation.md#24-what-identification-does-not-promise)) |
 
 Step 4 takes a typed secret before it removes today's way of giving one.
@@ -3146,9 +3173,9 @@ reads the value.
 
 - Recovery mode accepts a change as it accepts a draft (§12.2), and a restore
   treats one as a draft (§12.3).
-- When this is built, deleting a cluster (§3.6) deletes its rows.
-- The routes then take the next API revision (§9.1) and their rows in the tables
-  of §9.2, §10.3.4 and §10.6, and in §3.2.1's table of views.
+- Deleting a cluster (§3.6) deletes its rows.
+- The list, the write and Undo are API revision 55 (§9.1). The list shows a
+  machine's value under the same test as the read of its import base (§3.2.1).
 
 #### Tests the contract requires
 
@@ -3361,7 +3388,10 @@ Rules for every transaction:
    transaction that holds a draft takes another claim only without waiting;
    and recovery entry takes claims after the machine rows, which cannot cycle
    with a claim transaction, since each of those holds the installation state
-   `FOR SHARE` and entry takes it `FOR UPDATE` (§12.2). A commitment then
+   `FOR SHARE` and entry takes it `FOR UPDATE` (§12.2). A write or an Undo of a
+   change that waits (§3.7) takes the installation state and then only the
+   cluster's row, by raising its change counter, before it reads the list, so
+   the writes of one list run in turn. A commitment then
    takes its cluster's rollout lock, which only commitments take (execution
    and recovery choice §10.29). The act-order lock comes last, just before the act is written, and is
    held to the end of the transaction, so acts become visible in recording
@@ -4868,6 +4898,7 @@ API revisions:
 | 52 | A published split is kept (§3.2, §3.2.2, choice §17.89, [ginsys/bronzeward#1687](https://github.com/ginsys/bronzeward/issues/1687)): it counts for later publications before it is applied. No route changes; the clients say so only of a server at this revision. A client of an earlier revision is unaffected, and no client minimum moves |
 | 53 | Where the server's release after a restore stands (§9.2, execution and recovery §7.7, [ginsys/bronzeward#1716](https://github.com/ginsys/bronzeward/issues/1716)): `GET /recovery` gains `automatic` on the answer and on each scope in recovery mode, and `exit.automatic`. A client of an earlier revision ignores the members, and a client of this one says nothing of them where they are absent; no client minimum moves |
 | 54 | What one machine gets, setting by setting (§3.1.2, [ginsys/bronzeward#1730](https://github.com/ginsys/bronzeward/issues/1730)): `GET /clusters/{id}/configuration?machine=`, for any role on the cluster. A client of an earlier revision is unaffected, and a client that reads it first reads `apiRevision`: an earlier server answers `404` for the route. No client minimum moves |
+| 55 | Changes that wait, the first part (§3.7, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `GET` and `POST /clusters/{id}/changes` and `DELETE /clusters/{id}/changes/{change}`, and an act of one gains `change`. A client of an earlier revision is unaffected, and no client minimum moves |
 
 ### 9.2 Resources and routes
 
@@ -4903,6 +4934,9 @@ the first-key supply and the talos-access read name the two key permissions,
 | --- | --- | --- |
 | `GET /clusters`, `/clusters/{id}`, `/machines`, `/machines/{id}`, `/machines/{id}/observations`, `/machines/{id}/timeline` | 200 | any role |
 | `GET /machines/{id}/position` (where one machine stands in import, publish, plan, approve and apply, read in one snapshot; no query, no ETag, not paged; API revision 6, §9.3) | 200 | any role |
+| `GET /clusters/{id}/changes` (the changes that wait, paged, oldest first, §3.7; API revision 55); a value only for a caller who may read it | 200, `Cache-Control: no-store`; `404 not-found` for no such cluster | any role |
+| `POST /clusters/{id}/changes` (writes a change, §3.7; keyed, §7.1; API revision 55) | 201 for a new row, 200 for a replaced one; the refusals of §3.7 | `author` |
+| `DELETE /clusters/{id}/changes/{change}?baseRevision=n` (Undo, §3.7; API revision 55) | 204; `404 not-found`; `409 conflict` `rule: stale-base` | `author` |
 | `GET /fragments[/{id}]`, `/fragments/{id}/revisions`, `/fragment-revisions/{id}`; the same for profiles and assignments. A fragment or profile body carries `scope`, `cluster` for a cluster scope and `null` for the library (API revision 19); a library revision answers `cluster: null` too, and a release's library source answers `headRevision: null`. Each revision body carries its `number` (API revision 31, §3.1); each head body carries `revisionNumber`, the number of its `revision` (API revision 33), and a head's revisions come in the order of their numbers. A fragment revision body carries `contract`, and a fragment head body the `contract` of its `revision` (API revision 47, §3.1.1): the Talos contract a library fragment is made for, `null` for a cluster's own fragment and for a removed head | 200 | any role |
 | `GET /fragments/{id}/adoptions`, `GET /profiles/{id}/adoptions` (the clusters whose adoption of a library name holds a revision, §3.1.1, so a removed adoption is not listed; API revision 19; `behind=true` keeps those whose revision is not the head's, every one once the head is removed, and any other value of `behind` is `400 invalid-request`; paged like the list reads, in the order of cluster, `via` and revision): `items`, each `cluster`, `revision` (adopted), `adoptionRevision` (the counter), `behind`, `release` (the release that set the adoption at that counter, not a later one that holds it unchanged; `null` before one is published), `via` (`null`, or for a fragment a library profile revision pins, that profile's name: the cluster has no adoption of the fragment at that revision, and one it holds at another is an item of its own, `revision` is the pinned one, `adoptionRevision` and `release` are `null`, `behind` compares the pin with the head), `machines` (the machines of that cluster with an import base, choice §17.33, whose composition holds the item's revision, through the `via` profile where it is set; the composition is read from the cluster's current assignment and profile heads, and a machine published and not yet adopted or applied has no import base there, §3.2). `404 not-found` for a cluster-scope source | 200 | any role |
 | `GET /drafts/{id}/impact` (what the draft changes and reaches, before publication, §3.1.1; no ETag; API revision 19): `items`, one per fragment or profile entry of the draft, in the order of kind, name and scope, each `kind`, `name`, `scope`, `machines` (those the draft's publication would cover whose composition includes the name at that scope before or after the draft, each `machine`, `reason`, `assignment`, `profile` or `adoption`, and `change`, `gains`, `loses` or `keeps`, §3.1.1) and `otherClusters` (empty for a cluster-scope item; each other cluster that has adopted the name, or pins the fragment through an adopted library profile, with its `revision`, `via` as in the adoptions read, and `unchanged: true`). It reads sources only and renders nothing. `404 not-found` for no such draft; `409 conflict` for a draft that is not open | 200 | any role |
@@ -6966,11 +7000,11 @@ ladder, required; a route added since says that it did not exist.
 
 | Floor | At revision 24 | Operations | Count |
 | --- | --- | --- | ---: |
-| `viewer` | any role | `GET /acts`, `GET /approval-rules`, `GET /approval-rules/{id}`, `GET /approvals/{id}`, `GET /assignment-revisions/{id}`, `GET /assignments`, `GET /assignments/{id}`, `GET /assignments/{id}/revisions`, `GET /clusters`, `GET /clusters/{id}`, `GET /dependencies`, `GET /dependencies/{id}`, `GET /dependencies/{id}/alerts`, `GET /dependencies/{id}/releases`, `GET /dependency-alerts`, `GET /drafts`, `GET /drafts/{id}`, `GET /drafts/{id}/impact`, `GET /fragment-revisions/{id}`, `GET /fragments`, `GET /fragments/{id}`, `GET /fragments/{id}/adoptions`, `GET /fragments/{id}/revisions`, `GET /ingestions`, `GET /ingestions/{id}`, `GET /machines`, `GET /machines/{id}`, `GET /machines/{id}/observations`, `GET /machines/{id}/position`, `GET /machines/{id}/timeline`, `GET /operations`, `GET /operations/{id}`, `GET /operations/{id}/events`, `GET /plans`, `GET /plans/{id}`, `GET /principals`, `GET /profile-revisions/{id}`, `GET /profiles`, `GET /profiles/{id}`, `GET /profiles/{id}/adoptions`, `GET /profiles/{id}/revisions`, `GET /recovery`, `GET /releases`, `GET /releases/{id}`, `GET /releases/{id}/machines/{m}/review`, `GET /server` | 46 |
+| `viewer` | any role | `GET /acts`, `GET /approval-rules`, `GET /approval-rules/{id}`, `GET /approvals/{id}`, `GET /assignment-revisions/{id}`, `GET /assignments`, `GET /assignments/{id}`, `GET /assignments/{id}/revisions`, `GET /clusters`, `GET /clusters/{id}`, `GET /clusters/{id}/changes`, `GET /dependencies`, `GET /dependencies/{id}`, `GET /dependencies/{id}/alerts`, `GET /dependencies/{id}/releases`, `GET /dependency-alerts`, `GET /drafts`, `GET /drafts/{id}`, `GET /drafts/{id}/impact`, `GET /fragment-revisions/{id}`, `GET /fragments`, `GET /fragments/{id}`, `GET /fragments/{id}/adoptions`, `GET /fragments/{id}/revisions`, `GET /ingestions`, `GET /ingestions/{id}`, `GET /machines`, `GET /machines/{id}`, `GET /machines/{id}/observations`, `GET /machines/{id}/position`, `GET /machines/{id}/timeline`, `GET /operations`, `GET /operations/{id}`, `GET /operations/{id}/events`, `GET /plans`, `GET /plans/{id}`, `GET /principals`, `GET /profile-revisions/{id}`, `GET /profiles`, `GET /profiles/{id}`, `GET /profiles/{id}/adoptions`, `GET /profiles/{id}/revisions`, `GET /recovery`, `GET /releases`, `GET /releases/{id}`, `GET /releases/{id}/machines/{m}/review`, `GET /server` | 47 |
 | no role | no role | `GET /identity` | 1 |
 | `viewer`, service only | `viewer`, `author` or `publisher`, service only | `POST /identity/token-renewals` | 1 |
 | `viewer`, human only | the route did not exist (API revision 34, §3.2.3) | `POST /releases/{id}/machines/{m}/equivalence-checks` | 1 |
-| `author` | `author` | `POST /drafts`, `POST /drafts/{id}/discard`, `PUT /drafts/{id}/fragments/{name}`, `DELETE /drafts/{id}/fragments/{name}`, `PUT /drafts/{id}/profiles/{name}`, `DELETE /drafts/{id}/profiles/{name}`, `PUT /drafts/{id}/assignments/{machine}`, `DELETE /drafts/{id}/assignments/{machine}`, `PUT /drafts/{id}/adoptions/{kind}/{name}`, `DELETE /drafts/{id}/adoptions/{kind}/{name}`, `POST /drafts/{id}/adoptions/{kind}/{name}/detachments` | 11 |
+| `author` | `author` | `POST /drafts`, `POST /drafts/{id}/discard`, `PUT /drafts/{id}/fragments/{name}`, `DELETE /drafts/{id}/fragments/{name}`, `PUT /drafts/{id}/profiles/{name}`, `DELETE /drafts/{id}/profiles/{name}`, `PUT /drafts/{id}/assignments/{machine}`, `DELETE /drafts/{id}/assignments/{machine}`, `PUT /drafts/{id}/adoptions/{kind}/{name}`, `DELETE /drafts/{id}/adoptions/{kind}/{name}`, `POST /drafts/{id}/adoptions/{kind}/{name}/detachments`, `POST /clusters/{id}/changes`, `DELETE /clusters/{id}/changes/{change}` | 13 |
 | `author` | `author`, `publisher`, `approver` or `recovery-admin` | `POST /machines/{id}/freezes` | 1 |
 | `author`, human only | `author`, human only | `GET /import-base-revisions/{id}`, `GET /import-base-revisions/{id}/document` | 2 |
 | `publisher` | `publisher` | `POST /drafts/{id}/publications`, `POST /plans` | 2 |
@@ -6996,7 +7030,7 @@ ladder, required; a route added since says that it did not exist.
 | `viewer` | the route did not exist (API revision 48, §3.2.5) | `GET /clusters/{id}/document-kinds` | 1 |
 | `viewer` | the route did not exist (API revision 54, §3.1.2) | `GET /clusters/{id}/configuration` | 1 |
 | `admin`, human only | the route did not exist (API revision 50, §9.2) | `GET /identities` | 1 |
-| **All** | | | **112** |
+| **All** | | | **115** |
 
 **What a person loses.** On the thirteen operations of the three rows from
 `POST /ingestions` to `GET /clusters/{id}/talos-access`, an `author` or a
@@ -7075,7 +7109,7 @@ file corrected its comment that said library scope is refused, which it is not
 
 **Tests the contract requires.** Each with a control that can fail.
 
-1. For all 112 operations, from a table of floors written in the test and not
+1. For all 115 operations, from a table of floors written in the test and not
    derived from the server's route table: a human granted each single role, and
    a service granted each of `viewer`, `author` and `publisher`, with and
    without each permission. Admitted at the floor and above; refused `403` with
@@ -7170,7 +7204,9 @@ transaction: act id, principal, principal kind, role exercised, action, subject
 identifiers, idempotency key, request id, epoch and server time (design §13.6,
 §13.7 item 2). The operation timeline references the acts that touched it. Act
 rows are readable by any role (design §13.7 item 2, `viewer`'s audit read) and
-are never deleted. Every transaction that writes an act, the token tool's
+are never deleted. The act of a write or an Undo of a change that waits (§3.7),
+actions `change.set` and `change.undo`, also holds its place, act and target
+(`change`), never its value. Every transaction that writes an act, the token tool's
 included, takes the act-order lock just before it (rule 5), so acts become
 visible in recording order.
 
@@ -7600,12 +7636,12 @@ without running the request's transaction body, so a check made there would
 answer a person who lost the role. Not chosen: the check inside each
 transaction; `404` for another cluster's resource.
 
-**Where each of the 112 operations of §10.3.4 finds its cluster.** The route's
+**Where each of the 115 operations of §10.3.4 finds its cluster.** The route's
 floor does not change; it is checked on the cluster named here.
 
 | Cluster read from | Operations | Count |
 | --- | --- | ---: |
-| the path | `GET /clusters/{id}`, `POST /clusters/{id}/first-keys`, `GET /clusters/{id}/talos-access`, `GET /clusters/{id}/proposals`, `GET /clusters/{id}/document-kinds`, `GET /clusters/{id}/configuration`, `POST /clusters/{id}/talosconfigs`, `POST /clusters/{id}/kubeconfigs` | 8 |
+| the path | `GET /clusters/{id}`, `POST /clusters/{id}/first-keys`, `GET /clusters/{id}/talos-access`, `GET /clusters/{id}/proposals`, `GET /clusters/{id}/document-kinds`, `GET /clusters/{id}/configuration`, `POST /clusters/{id}/talosconfigs`, `POST /clusters/{id}/kubeconfigs`, `GET /clusters/{id}/changes`, `POST /clusters/{id}/changes`, `DELETE /clusters/{id}/changes/{change}` | 11 |
 | the machine | `GET /machines/{id}`, `GET /machines/{id}/observations`, `GET /machines/{id}/position`, `GET /machines/{id}/timeline`, `POST /machines/{id}/talos-endpoints`, `POST /machines/{id}/names`, `POST /machines/{id}/freezes`, `POST /machines/{id}/unfreezes`, `GET /import-base-revisions/{id}`, `GET /import-base-revisions/{id}/document`, `POST /import-base-revisions/{id}/hides` | 11 |
 | the draft | `GET /drafts/{id}`, `GET /drafts/{id}/impact`, `PUT /drafts/{id}/fragments/{name}`, `DELETE /drafts/{id}/fragments/{name}`, `PUT /drafts/{id}/profiles/{name}`, `DELETE /drafts/{id}/profiles/{name}`, `PUT /drafts/{id}/assignments/{machine}`, `DELETE /drafts/{id}/assignments/{machine}`, `PUT /drafts/{id}/adoptions/{kind}/{name}`, `DELETE /drafts/{id}/adoptions/{kind}/{name}`, `POST /drafts/{id}/adoptions/{kind}/{name}/detachments`, `POST /drafts/{id}/discard`, `POST /drafts/{id}/publications`, `PUT /drafts/{id}/import-bases/{machine}`, `POST /drafts/{id}/proposal-acceptances` | 15 |
 | the ingestion: the cluster its staging claim records, for an import and a draft update alike | `GET /ingestions/{id}`, `GET /ingestions/{id}/review`, `POST /ingestions/{id}/marks`, `POST /ingestions/{id}/continuations`, `POST /ingestions/{id}/takeovers`, `POST /ingestions/{id}/abandonments` | 6 |
@@ -7622,7 +7658,7 @@ floor does not change; it is checked on the cluster named here.
 | none: these span clusters | `GET /dependencies`, `GET /dependencies/{id}`, `GET /dependencies/{id}/releases`, `GET /dependencies/{id}/alerts`, `GET /dependency-alerts` | 5 |
 | none | `GET /identity`, `POST /identity/token-renewals`, `GET /server`, `GET /principals`, `GET /acts`, `GET /recovery`, `POST /clusters`, `POST /discoveries`, `GET /grants`, `GET /grants/{id}`, `GET /cluster-deletions`, `GET /cluster-deletions/{id}` | 12 |
 | none: `admin`, which is installation-wide only | `POST /recovery/entries`, `POST /recovery/exits`, `POST /recovery/scopes/{machine}/marks`, `POST /recovery/scopes/{machine}/releases`, `POST /recovery/accountings`, `POST /operations/{id}/attempts/{attempt}/accountings`, `POST /operations/{id}/takeovers`, `POST /operations/{id}/resolutions`, `POST /identity-revocations`, `POST /grants`, `POST /grants/{id}/revocations`, `GET /clusters/{id}/deletion`, `POST /clusters/{id}/deletions`, `GET /identities` | 14 |
-| **All** | | **112** |
+| **All** | | **115** |
 
 `GET /identity` needs no role, as today. A service's roles are
 installation-wide, so nothing here changes what a service may do.

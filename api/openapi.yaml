@@ -490,6 +490,117 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ClusterBody'}
         default: {$ref: '#/components/responses/Problem'}
+  /clusters/{id}/changes:
+    get:
+      operationId: getClustersIdChanges
+      tags: [clusters]
+      description: >-
+        The changes that wait for the cluster, oldest first, one list shared by everybody (persistence and API
+        §3.7). A change at a machine carries its `value` only for a person who may read that machine's own settings;
+        at a wider place, only for a person with `author`. API revision 55.
+      x-bronzeward-roles: [viewer, author, publisher, warden, admin]
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string}
+      - {$ref: '#/components/parameters/Limit'}
+      - {$ref: '#/components/parameters/Cursor'}
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            Bronzeward-Request-ID: {$ref: '#/components/headers/RequestID'}
+            Bronzeward-Epoch: {$ref: '#/components/headers/Epoch'}
+            Bronzeward-Recovery-Mode: {$ref: '#/components/headers/RecoveryMode'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ChangePage'}
+        default: {$ref: '#/components/responses/Problem'}
+    post:
+      operationId: postClustersIdChanges
+      tags: [clusters]
+      description: >-
+        Stores a typed value that waits, `201`, or replaces the change at the same place and setting, `200`
+        (persistence and API §3.7). Nothing is published, planned or applied from it. This revision stores `set` of
+        a setting that configures no network card; another act or a card's setting is `422 validation-failed`
+        `rule: not-built`, and a member that only the unbuilt acts and the card addresses take, or a `value` over
+        512 KiB, is `400 invalid-request`. The other refusals are `403` (role; `rule: own-text`), `404`, `409 conflict` (`stale-base`, `overlaps`,
+        `list-full`) and `422` (`role-not-here`, `secret-not-here`, `not-a-setting`, `contract`, `not-decodable`,
+        `too-long`).
+        API revision 55.
+      x-bronzeward-roles: [author, publisher, warden, admin]
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string}
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      - {$ref: '#/components/parameters/ExpectedEpoch'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ChangeInput'}
+      responses:
+        '200':
+          description: The change that was there is replaced.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            Bronzeward-Request-ID: {$ref: '#/components/headers/RequestID'}
+            Bronzeward-Epoch: {$ref: '#/components/headers/Epoch'}
+            Bronzeward-Recovery-Mode: {$ref: '#/components/headers/RecoveryMode'}
+            Idempotent-Replayed: {$ref: '#/components/headers/IdempotentReplayed'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ChangeBody'}
+        '201':
+          description: Created.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            Bronzeward-Request-ID: {$ref: '#/components/headers/RequestID'}
+            Bronzeward-Epoch: {$ref: '#/components/headers/Epoch'}
+            Bronzeward-Recovery-Mode: {$ref: '#/components/headers/RecoveryMode'}
+            Idempotent-Replayed: {$ref: '#/components/headers/IdempotentReplayed'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ChangeBody'}
+        default: {$ref: '#/components/responses/Problem'}
+  /clusters/{id}/changes/{change}:
+    delete:
+      operationId: deleteClustersIdChangesChange
+      tags: [clusters]
+      description: >-
+        Undo: removes the change, whoever wrote it (persistence and API §3.7). `404 not-found` where it is not
+        there, `409 conflict` `rule: stale-base` where `baseRevision` is not its revision. API revision 55.
+      x-bronzeward-roles: [author, publisher, warden, admin]
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string}
+      - name: change
+        in: path
+        required: true
+        schema: {type: string}
+      - name: baseRevision
+        in: query
+        required: false
+        description: The revision of the change as the caller read it; without it the answer is `409 stale-base`.
+        schema: {type: integer, minimum: 1}
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      - {$ref: '#/components/parameters/ExpectedEpoch'}
+      responses:
+        '204':
+          description: Removed.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            Bronzeward-Request-ID: {$ref: '#/components/headers/RequestID'}
+            Bronzeward-Epoch: {$ref: '#/components/headers/Epoch'}
+            Bronzeward-Recovery-Mode: {$ref: '#/components/headers/RecoveryMode'}
+            Idempotent-Replayed: {$ref: '#/components/headers/IdempotentReplayed'}
+        default: {$ref: '#/components/responses/Problem'}
   /clusters/{id}/deletion:
     get:
       operationId: getClustersIdDeletion
@@ -3748,6 +3859,72 @@ components:
         requestId: {type: [string, 'null']}
         epoch: {type: string}
         at: {type: string, format: date-time}
+        change: {$ref: '#/components/schemas/ChangeAct'}
+      additionalProperties: false
+    ChangeAct:
+      type: object
+      description: 'The place, the act and the target of a change that waits, never its value (persistence and API §10.5). API revision 55.'
+      required: [act, place]
+      properties:
+        act: {type: string, enum: [set, unset, leave-out, attach, detach]}
+        place: {type: string, enum: [all, controlplane, worker, machine]}
+        machine: {type: string}
+        document: {type: string}
+        pointer: {type: string}
+        card: {type: string}
+        fragment: {type: string}
+        profile: {type: string}
+      additionalProperties: false
+    ChangeBody:
+      type: object
+      required: [id, place, act, author, at, revision]
+      properties:
+        id: {type: string}
+        place: {type: string, enum: [all, controlplane, worker, machine]}
+        machine: {type: string}
+        act: {type: string, enum: [set, unset, leave-out, attach, detach]}
+        document: {type: string}
+        pointer: {type: string}
+        card: {type: string}
+        fragment: {type: string}
+        profile: {type: string}
+        itemRevision: {type: string}
+        value:
+          type: string
+          description: The typed value as YAML, absent for a caller who may not read it.
+        author: {type: string}
+        at: {type: string, format: date-time}
+        revision: {type: integer, description: 'Of the cluster''s list; never used twice.'}
+      additionalProperties: false
+    ChangeInput:
+      type: object
+      required: [act]
+      description: >-
+        Exactly one of `place` and `machine` is given, and `set` needs `pointer` and `value`. The limits of
+        `document`, `pointer` and `value` count UTF-8 bytes.
+      properties:
+        place: {type: string, enum: [all, controlplane, worker]}
+        machine: {type: string}
+        act: {type: string, enum: [set, unset, leave-out, attach, detach]}
+        document:
+          type: string
+          maxLength: 512
+          description: Kind or Kind/name; empty for the v1alpha1 document.
+        pointer: {type: string, maxLength: 1024, description: 'The setting, a JSON pointer.'}
+        value: {type: string, maxLength: 65536, description: The value as YAML text.}
+        baseRevision:
+          type: integer
+          minimum: 1
+          description: The revision of the change the caller saw at this place and setting; absent where it saw none.
+      additionalProperties: false
+    ChangePage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/ChangeBody'}
+        next: {type: string}
       additionalProperties: false
     AdoptResult:
       type: object

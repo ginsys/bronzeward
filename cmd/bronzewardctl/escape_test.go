@@ -91,6 +91,7 @@ func (f *filler) raw() json.RawMessage {
 // notShown is every response member, as Type.Member, that no command of the sweep shows.
 const notShown = "AccessVersionBody.Created AccessVersionBody.NotAfter AccessVersionBody.Path AccessVersionBody.Serial ActItem.Epoch ActItem.IdempotencyKey ActItem.RequestId " +
 	"Applied.ImportBase ApprovalBy.Principal ApprovalBy.Role AttemptAccounting.Basis AttemptBody.Observation AttemptResponse.Class " +
+	"ChangeAct.Act ChangeAct.Card ChangeAct.Fragment ChangeAct.Machine ChangeAct.Place ChangeAct.Pointer ChangeAct.Profile " +
 	"Embedded.Format Embedded.Path EndpointChangeBody.Act EndpointChangeBody.ChangedBy EndpointChangeBody.Epoch " +
 	"EndpointChangeBody.Role FragmentBody.Contract FragmentRevisionBody.Contract Hardware.Serial HostnameBody.Name HostnameBody.NodeName HostnameBody.Source IdentityBody.Issuer IdentityBody.Subject IdentityClusterRoles.Cluster IdentityClusterRoles.Roles NameChangeBody.Act NameChangeBody.ChangedBy NameChangeBody.Epoch NameChangeBody.Role " +
 	"ObservationBody.AssignmentEvidence ObservationBody.Controller ObservationBody.Health ObservationBody.Machine " +

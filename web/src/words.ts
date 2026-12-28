@@ -107,6 +107,8 @@ export const ACT_WORDS: Readonly<Record<string, string>> = {
   "approval-rule.revoke": "Revoked a standing approval rule",
   "approval-rule.write": "Wrote a standing approval rule",
   "attempt.account": "Accounted for an attempt",
+  "change.set": "Stored a change that waits",
+  "change.undo": "Undid a change that waits",
   "cluster.create": "Added a cluster",
   "cluster.delete": "Deleted a cluster",
   "cluster.first-key": "Recorded a cluster's first key",

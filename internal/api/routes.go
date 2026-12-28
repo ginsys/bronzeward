@@ -80,8 +80,9 @@ type result struct {
 	status         int
 	location, etag string
 	body           any
-	subjects       []string // the act's subject identifiers
-	operation      string   // a 202's operation, recorded with the idempotency record (§7.1)
+	subjects       []string   // the act's subject identifiers
+	change         *changeAct // what a write of a change that waits records beside them (§10.5)
+	operation      string     // a 202's operation, recorded with the idempotency record (§7.1)
 	// actAt, when set, is the time the act row records, read after the act-order lock, in place of the
 	// transaction's start: a route whose answer carries a time of its own (T5k) has the audit trail agree with it.
 	actAt *time.Time
@@ -231,6 +232,9 @@ func routes() []*route {
 		kubeconfigHandout().on(scopedTo(fromCluster, human(m(post, "/clusters/{id}/kubeconfigs", warden)))),
 		read(inventory(readOnlyPost(m(post, "/discoveries", warden), func() input { return &discoveryInput{} })), postDiscovery),
 		draftCreation().on(scopedTo(fromBodyCluster, m(post, "/drafts", author))),
+		scopedTo(fromCluster, list("/clusters/{id}/changes", listChanges)),
+		changeWrite().on(scopedTo(fromCluster, m(post, "/clusters/{id}/changes", author))),
+		changeUndo().on(scopedTo(fromCluster, m(del, "/clusters/{id}/changes/{change}", author))),
 		// A deletion is installation-wide and a person's (§3.6). It takes the installation state FOR
 		// UPDATE, so no request or job writes a record of the cluster while it runs.
 		read(human(m(http.MethodGet, "/clusters/{id}/deletion", admin)), getClusterDeletion),

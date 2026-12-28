@@ -97,6 +97,10 @@ func (a *API) answer(w http.ResponseWriter, q *request, rec *record, replayed bo
 	if replayed {
 		w.Header().Set("Idempotent-Replayed", "true")
 	}
+	if rec.status == http.StatusNoContent { // no body, and so no content type
+		w.WriteHeader(rec.status)
+		return
+	}
 	// A stored refusal (§7.2) is a problem document, and so is its replay (§9.4).
 	// The log names its instance, the request that stored it (§9.4).
 	contentType := "application/json"
