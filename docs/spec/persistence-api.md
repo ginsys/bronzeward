@@ -2680,6 +2680,8 @@ way of working: a person changes a place of a cluster and reads, for each
 machine, what it runs now and what it would get. Nothing is saved or sent; a
 version comes with step 4 (ginsys/bronzeward#1733). Places, texts and which text
 wins are [compilation §6.4](compilation.md#64-which-text-gives-a-setting).
+The read of the cluster as it stands is
+[§3.1.2](#312-reading-a-configuration-by-place-specified-not-built).
 
 **One list for each cluster,** shared by everybody. No publication, plan or
 release reads it, and today's drafts work as before.
