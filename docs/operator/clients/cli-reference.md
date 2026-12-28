@@ -20,6 +20,7 @@ commands:
   status       start mode, recovery mode, open drift and unresolved operations
   cluster      list, show, add, discover, first-key, onboard, talosconfig, kubeconfig, delete, deletions, deletion
   machine      list, show, timeline, observations, add, set-endpoint, rename, freeze, unfreeze
+  config       show
   drift        show, adopt, revert
   fragment     show, history, set, rm, adopt, detach, adoptions
   profile      show, history, set, rm, adopt, detach, adoptions
@@ -633,6 +634,38 @@ a server started for recovery, or a scope still pre-restore unaccounted, refuses
 Roles: warden.
 
 Flags: --cluster, --expect-epoch, --expect-principal, --idempotency-key, --reason
+
+Global flags and exit codes: bronzewardctl help global.
+```
+
+## config
+
+```text
+usage: bronzewardctl [global flags] config <command> [arguments]
+
+what each machine gets, and from where
+
+  config show                 each setting of a machine or a place, what gives it and what that beats
+
+Run bronzewardctl help config <command> for a command's flags, notes and roles.
+```
+
+### config show
+
+```text
+usage: bronzewardctl config show <cluster> [--place all|controlplane|worker | --machine <machine>]
+
+each setting of a machine or a place, what gives it and what that beats.
+
+<cluster> is an identifier or the name of one cluster. --place reads what the fragments give all machines, the default, or the
+machines of one role. --machine reads what one machine gets, by its name or its ID (mch_...). It reads what is published, with no draft,
+and changes nothing. FROM is the text that gives a setting, BEATS what that text beats. What the answer does not say stands above
+the table. The values of a machine's own settings are shown to a person who may read its imported configuration: an author or a role
+above it. A long value is cut; -o yaml prints it whole. --place needs API revision 56 or later, --machine 54.
+
+Roles: any.
+
+Flags: --machine, --place
 
 Global flags and exit codes: bronzewardctl help global.
 ```

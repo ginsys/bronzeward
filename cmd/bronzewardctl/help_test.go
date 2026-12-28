@@ -19,6 +19,7 @@ var leavesOfTheSpecification = []string{
 	"cluster list", "cluster show", "cluster add", "cluster discover", "cluster first-key", "cluster onboard", "cluster talosconfig", "cluster kubeconfig", "cluster delete", "cluster deletions", "cluster deletion",
 	"machine list", "machine show", "machine timeline", "machine observations", "machine add", "machine set-endpoint",
 	"machine rename", "machine freeze", "machine unfreeze",
+	"config show",
 	"drift show", "drift adopt", "drift revert",
 	"fragment show", "fragment history", "fragment set", "fragment rm", "fragment adopt", "fragment detach", "fragment adoptions",
 	"profile show", "profile history", "profile set", "profile rm", "profile adopt", "profile detach", "profile adoptions",
@@ -212,8 +213,8 @@ func TestIndexShape(t *testing.T) {
 	if lines[0] != "usage: bronzewardctl [global flags] <command> [arguments]" {
 		t.Errorf("the first line is %q", lines[0])
 	}
-	if len(lines) > 34 {
-		t.Errorf("the index is %d lines, over one screen of 34", len(lines))
+	if len(lines) > 35 {
+		t.Errorf("the index is %d lines, over one screen of 35", len(lines))
 	}
 	for _, name := range topLevel() {
 		n := 0

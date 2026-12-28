@@ -54,10 +54,12 @@ var clusterLeaves = map[string]clusterLeaf{
 	"cluster delete":      {args: "cluster delete {c}", sends: "/api/v1/clusters/{a}/deletion"},
 	"machine list":        {args: "machine list --cluster {c}", sends: "/api/v1/machines?cluster={a}"},
 	"machine add":         {args: "machine add --cluster {c} --talos-node-id n --platform metal --talos-endpoint 10.0.0.2", sends: `"cluster":"{a}"`},
-	"draft list":          {args: "draft list --cluster {c}", says: "drf_a", not: "drf_b"},
-	"draft create":        {args: "draft create --cluster {c} --title t", sends: `"cluster":"{a}"`},
-	"release list":        {args: "release list --cluster {c}", says: "rel_a", not: "rel_b"},
-	"proposal list":       {args: "proposal list --cluster {c}", sends: "/api/v1/clusters/{a}/proposals"},
+	// The fake server serves an older API revision, which the command refuses first; TestConfigShow has the request.
+	"config show":   {args: "config show {c}", says: "needs revision 56 or later"},
+	"draft list":    {args: "draft list --cluster {c}", says: "drf_a", not: "drf_b"},
+	"draft create":  {args: "draft create --cluster {c} --title t", sends: `"cluster":"{a}"`},
+	"release list":  {args: "release list --cluster {c}", says: "rel_a", not: "rel_b"},
+	"proposal list": {args: "proposal list --cluster {c}", sends: "/api/v1/clusters/{a}/proposals"},
 	// proposal show and accept refuse here without a terminal, before any lookup: what they send is asserted by
 	// TestProposalClusterByNameAndIdentifier on a terminal.
 	"proposal show":   {args: "proposal show p --cluster {c}", says: "are a terminal"},

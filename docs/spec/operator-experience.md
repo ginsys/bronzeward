@@ -450,6 +450,7 @@ bronzewardctl
 
   operation list | show | watch       watch follows events and resumes after a disconnect
   act list                            the audit record
+  config show <cluster>               --place all|controlplane|worker or --machine <machine>: each setting, what gives it and what that beats (§5.12)
   drift show <machine>
   drift adopt <machine>               composite: drift-adoption import, publish, then plan create
   drift revert <machine>              composite: read the machine, then plan create (apply-config) for desired
@@ -2423,6 +2424,38 @@ The CLI keeps nothing between runs: what the repeat needs is in the block.
 
 Other refusals are those of every write ([§8](#8-states-every-view-must-handle)).
 
+### 5.12 What each machine gets, and from where
+
+`bronzewardctl config show <cluster>` prints the read of
+[persistence and API §3.1.2](persistence-api.md#312-reading-a-configuration-by-place): with `--place`,
+what the fragments give all machines (the default), the control planes or the workers; with `--machine`,
+what one machine gets, its own settings included. It reads what is published, changes nothing and
+decides nothing: every winner is the server's.
+
+**The table** has a row for each setting: DOCUMENT, SETTING, VALUE, FROM, the text that gives it, and BEATS,
+what that text beats, with its value. FROM and BEATS name the place and the fragment, with the profile that
+brings it, or "its own settings". For a place, MACHINES stands beside them where the machines of that place
+do not all get the same, and SET OTHERWISE BY where a narrower fragment says something else.
+
+| Case | Shown as |
+| --- | --- |
+| a value longer than 48 characters or one line | its first line, cut, with "..."; `-o yaml` prints it whole. Who gives a setting is never cut |
+| a secret | "secret, kept in OpenBao" |
+| a setting that a text removes | "left out here" |
+| `undecided` | "not decided here", with each text that speaks of it under FROM |
+| `withheld` | "not shown to you", with the same. Neither the value nor its length is shown |
+| more than four machines, or four other values, in one cell | their number; `-o yaml` names them |
+
+**What the answer does not say stands above the table**, also where the table is empty, so that an empty
+table never reads as "nothing": that the texts cannot be read setting by setting, with the reason; the
+fragments that cannot be read, with their machines; that the caller may not read a machine's own settings;
+that the machine runs a release made from other revisions; what today's order decides, or Talos puts
+together; a setting that stands in two forms; a host name that a release fills in; machines without a recorded role; and
+what a publication would refuse. `-o json` and `-o yaml` print the answer as it came.
+
+A server below API revision 56 for `--place`, or 54 for `--machine`, is named with its revision, and
+nothing else is sent.
+
 ## 6. Web interface
 
 **Proposed** navigation ([§12](#12-alternatives-and-recommendations), C2): a persistent header
@@ -2799,6 +2832,7 @@ floor: every role above it qualifies too ([§3](#3-roles-humans-and-automation))
 | `draft impact` | `GET /drafts/{id}/impact` | any | no | no |
 | `assignment set` / `rm` | `PUT` / `DELETE /drafts/{id}/assignments/{machine}` | author | no | yes |
 | `draft discard` | `POST /drafts/{id}/discard` | author | no | yes |
+| `config show` ([§5.12](#512-what-each-machine-gets-and-from-where)) | `GET /clusters/{id}/configuration` | any; the values of a machine's own settings: who may read its imported configuration | no | no |
 | `proposal list` / `show` (web: Share settings between machines, [§5.11](#511-sharing-settings-between-machines)) | `GET /clusters/{id}/proposals` | author | yes | no |
 | `proposal accept` (web: **Accept**; makes a draft with `POST /drafts` where none is offered) | `POST /drafts/{id}/proposal-acceptances` | warden | yes | yes |
 | `publish` | `POST /drafts/{id}/publications` | publisher | no | yes |
