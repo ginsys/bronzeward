@@ -14,6 +14,10 @@ import (
 	"time"
 )
 
+// nowhere is an address where nothing listens. It is a fixed port below those that the system hands out: the port of a
+// server that was closed can be given to the next server that a test starts, which then answers.
+const nowhere = "http://127.0.0.1:1"
+
 // sumWaits is the time the recorded waits add up to.
 func sumWaits(ds []time.Duration) (sum time.Duration) {
 	for _, d := range ds {
@@ -227,8 +231,6 @@ func TestWatchEndedAfterATrustRefusedDrain(t *testing.T) {
 	const e1 = "ep_BWSYNTH1"
 	untrusted := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	t.Cleanup(untrusted.Close)
-	gone := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	gone.Close() // nothing listens: connections are refused
 	o := &opServer{streams: []func(http.ResponseWriter, *http.Request){sse(ev(e1+":1", "queued"))}, epochs: []string{e1}, states: []string{"failed"}}
 	var c *Client
 	f := &fake{epoch: e1, post: func(_ int, w http.ResponseWriter, r *http.Request) {
@@ -241,7 +243,7 @@ func TestWatchEndedAfterATrustRefusedDrain(t *testing.T) {
 	var waits []time.Duration
 	waitFor = func(ctx context.Context, d time.Duration) error {
 		if waits = append(waits, d); len(waits) == 1 {
-			c.Context.Server = gone.URL // and then nothing answers at all
+			c.Context.Server = nowhere // and then nothing answers at all
 		}
 		return ctx.Err()
 	}
@@ -258,8 +260,6 @@ func TestWatchEndedAfterARefusedCertificateThenOutage(t *testing.T) {
 	const e1 = "ep_BWSYNTH1"
 	untrusted := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	t.Cleanup(untrusted.Close)
-	gone := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	gone.Close()
 	o := &opServer{streams: []func(http.ResponseWriter, *http.Request){sse()}, epochs: []string{e1}, states: []string{"running"}}
 	f := &fake{epoch: e1, post: func(_ int, w http.ResponseWriter, r *http.Request) { o.serve(w, r) }}
 	c, _, _ := writeClient(t, f, e1)
@@ -269,7 +269,7 @@ func TestWatchEndedAfterARefusedCertificateThenOutage(t *testing.T) {
 		case 4: // the pause of the attempt ends: the server presents a refused certificate
 			c.Context.Server = untrusted.URL
 		case 5: // the first wait of the read's retries: and then nothing answers at all
-			c.Context.Server = gone.URL
+			c.Context.Server = nowhere
 		}
 		return ctx.Err()
 	}
@@ -284,13 +284,11 @@ func TestWatchEndedAfterARefusedCertificateThenOutage(t *testing.T) {
 // whose read of the operation after it failed until the watch ended, gives that refusal and not the terminal read.
 func TestWatchEndedAfterARecoveryRefusedDrain(t *testing.T) {
 	const e1 = "ep_BWSYNTH1"
-	gone := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	gone.Close()
 	o := &opServer{streams: []func(http.ResponseWriter, *http.Request){sse(ev(e1+":1", "queued"))}, epochs: []string{e1}, states: []string{"failed"}}
 	var c *Client
 	f := &fake{epoch: e1, post: func(_ int, w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Accept") != "text/event-stream" && r.URL.Path == "/api/v1/operations/op_BWSYNTH/events" {
-			c.Context.Server = gone.URL // the recovery start refuses the drain, and then nothing answers
+			c.Context.Server = nowhere // the recovery start refuses the drain, and then nothing answers
 			problemAnswer(w, http.StatusConflict, "recovery-mode-active", "")
 			return
 		}
@@ -357,13 +355,11 @@ func TestWatchEndedAfterAStreamOnlyRefusal(t *testing.T) {
 	const e1 = "ep_BWSYNTH1"
 	untrusted := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	t.Cleanup(untrusted.Close)
-	gone := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	gone.Close()
 	o := &opServer{streams: []func(http.ResponseWriter, *http.Request){sse()}, epochs: []string{e1}, states: []string{"running"}}
 	f := &fake{epoch: e1, post: func(_ int, w http.ResponseWriter, r *http.Request) { o.serve(w, r) }}
 	c, _, _ := writeClient(t, f, e1)
 	// The refusal of the stream open is the only one: once it is noticed, nothing answers.
-	c.Notices = &hookWriter{text: "is not trusted by the system trust store", on: func() { c.Context.Server = gone.URL }}
+	c.Notices = &hookWriter{text: "is not trusted by the system trust store", on: func() { c.Context.Server = nowhere }}
 	var waits []time.Duration
 	waitFor = func(ctx context.Context, d time.Duration) error {
 		if waits = append(waits, d); len(waits) == 4 { // the pause of the first attempt ends
@@ -384,8 +380,6 @@ func TestWatchRefusalSupersededByARead(t *testing.T) {
 	const e1 = "ep_BWSYNTH1"
 	untrusted := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	t.Cleanup(untrusted.Close)
-	gone := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	gone.Close()
 	o := &opServer{streams: []func(http.ResponseWriter, *http.Request){sse()}, epochs: []string{e1}, states: []string{"running"}}
 	f := &fake{epoch: e1, post: func(_ int, w http.ResponseWriter, r *http.Request) { o.serve(w, r) }}
 	c, _, _ := writeClient(t, f, e1)
@@ -397,8 +391,8 @@ func TestWatchRefusalSupersededByARead(t *testing.T) {
 		switch waits = append(waits, d); {
 		case len(waits) == 4: // the pause of the first attempt ends: the certificate is refused
 			c.Context.Server = untrusted.URL
-		case reached && len(waits) > 4 && c.Context.Server != gone.URL: // a read succeeded since: now nothing answers
-			c.Context.Server = gone.URL
+		case reached && len(waits) > 4 && c.Context.Server != nowhere: // a read succeeded since: now nothing answers
+			c.Context.Server = nowhere
 		}
 		return ctx.Err()
 	}
