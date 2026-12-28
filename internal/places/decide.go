@@ -116,6 +116,7 @@ type Result struct {
 
 	texts    []Text
 	empty    []Setting             // the documents that a text holds twice with nothing in them
+	split    []Refusal             // the documents that a text holds twice, once deleted
 	heads    []head                // the documents of the texts that stand, in the order of the texts
 	embedded map[*yaml.Node]string // the embedded documents of the texts, with their formats
 }
@@ -199,6 +200,8 @@ func decide(m Machine, groups []Group, texts []Text, brk breaks) (Result, error)
 			res.Refusals[i].beside(w)
 			if s, refused := w.settle(r.Key, brk); refused == nil {
 				res.empty = append(res.empty, s)
+			} else {
+				res.split = append(res.split, *refused)
 			}
 			delete(said, r.Key)
 		}

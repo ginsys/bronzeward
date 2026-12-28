@@ -2534,10 +2534,12 @@ texts, those of a profile too. The import base is the machine's own text. The
 read takes a cluster as it stands, with no draft. It checks nothing, writes
 nothing and sends nothing, and it opens no secret: made-up text stands for each
 one while Talos composes, the same wherever the same secret and version is meant.
-The result holds the references again. That shows
+The result holds the references again: two names of one secret become the
+first. That shows
 what the real value gives where Talos only copies it. Where Talos merges a value
-by its parts, such as the address of a manifest, or finds a list's entry by it,
-the real value can give something else (§6.2), and this read does not see that.
+by its parts, such as the address of a manifest, finds a list's entry by it, or
+passes over it because it is empty, the real value can give something else (§6.2),
+and this read does not see that.
 Nor does it hold the machine's name that a release fills in as its hostname (§6
 step 5a): that comes from no text.
 
@@ -2558,13 +2560,18 @@ read as places yet**, with one of these reasons. Its releases stay as they are.
 | Reason | What it says |
 |---|---|
 | `secret-not-text` | A text names a secret that is a block, a number or a yes/no: what it does is not known without its value |
-| `not-composed` | The texts do not compose in this read. Either today's composition refuses them too, or a secret stands in a field that Talos parses, such as a duration or an address, where made-up text does not parse |
+| `not-composed` | The texts do not compose in this read. Either today's composition refuses them too, or a secret stands in a field that Talos parses, such as a duration, where made-up text does not parse. Or Talos puts one value together from a part of a secret and a part of another text, as in the address of a manifest: no reference can stand for a part |
 | `not-settings` | A text holds one of the errors above. Most of them cannot be saved. Two can, and are published today: another `version` in the document without a kind, and a `$patch` that is no delete where Talos takes any key, as in `machine.sysctls` |
 | `differs` | The two configurations still differ, at the settings named. Where only the order of their documents differs, the documents that stand elsewhere are named |
 
 A setting that stands in an old field and in its newer document is named beside
 the result, with the texts of each (§6 step 7). A text that gives both is named
-for both.
+for both. It is named only where a publication would refuse it: not where one
+text alone gives both.
+
+In a list that Talos joined, a file that was identified as an embedded document
+is one again, unless the same text also stands somewhere as ordinary text. Then
+it is shown as text, with the same content.
 
 **Evidence.** The [measurement](../design/research/20261227-settings-by-place.md)
 showed that these rules give the expected configuration when the winning
@@ -2578,7 +2585,7 @@ depends on the order.
 Deciding one machine from ten texts, two of them a whole control plane's
 configuration, took 1.66 to 2.37 ms in twenty runs on a shared computer. Every case
 that is decided was written out with a generated configuration as its base text,
-and composed alone, on v1.14 and v1.15, and every setting compared. Twenty-three
+and composed alone, on v1.14 and v1.15, and every setting compared. Twenty-five
 stored shapes on v1.14 and v1.15, each for a control plane and a worker, and
 stored clusters of the server's tests keep today's configuration; the settings that
 today's order decides are written by hand for each shape. The same held for six

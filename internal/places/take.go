@@ -41,8 +41,9 @@ func (r Result) Take(k Key, other Result) Result {
 // twice and differently stays refused, setting by setting.
 func (r Result) Lift() Result {
 	r.Refusals = slices.DeleteFunc(slices.Clone(r.Refusals), func(f Refusal) bool { return f.Rule == RuleDocumentTwice })
+	r.Refusals = append(r.Refusals, r.split...)
 	r.Settings = slices.Concat(r.Settings, r.empty)
-	r.empty = nil
+	r.empty, r.split = nil, nil
 	slices.SortFunc(r.Settings, func(a, b Setting) int { return a.Key.compare(b.Key) })
 	return r
 }
@@ -105,6 +106,17 @@ func (r Result) documents() (out []string) {
 func (r Result) Speaks(k Key) (says, refused bool) {
 	refused = slices.ContainsFunc(r.Refusals, func(f Refusal) bool { return k.meets(f.Key) })
 	return refused || slices.ContainsFunc(r.Settings, func(s Setting) bool { return k.meets(s.Key) }), refused
+}
+
+// Sets reports whether r gives something at k, inside it, or for what k is inside of, and Clears whether it
+// only deletes k, or what k is inside of.
+func (r Result) Sets(k Key) bool {
+	_, refused := r.Speaks(k)
+	return refused || slices.ContainsFunc(r.Settings, func(s Setting) bool { return k.meets(s.Key) && !s.Winner.absent })
+}
+
+func (r Result) Clears(k Key) bool {
+	return !r.Sets(k) && slices.ContainsFunc(r.Settings, func(s Setting) bool { return s.Key == k || k.inside(s.Key) })
 }
 
 func (k Key) meets(o Key) bool { return o == k || o.inside(k) || k.inside(o) }

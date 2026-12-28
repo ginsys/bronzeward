@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 
 	coreconfig "github.com/siderolabs/talos/pkg/machinery/config"
@@ -108,6 +109,11 @@ var storedShapes = []storedShape{
 	{name: "one fragment gives a list twice, and nothing else gives it",
 		fragments: []shapeText{{"cluster", times("[b.example.test]") + "---\n" + times("[c.example.test]") + "---\n" + label("disk", "d")}},
 		want:      map[string]int{servers: 1}},
+	{name: "a fragment deletes a document, and one after it gives a list twice", extra: times("[a.example.test]"),
+		fragments: []shapeText{{"cluster", yamlDoc("TimeSyncConfig", "$patch: delete\n")}, {"cluster", times("[b.example.test]") + "---\n" + times("[c.example.test]")}},
+		want:      map[string]int{servers: 2}},
+	{name: "one fragment gives an empty document and deletes it", fragments: []shapeText{{"cluster", yamlDoc("TimeSyncConfig", "") + "---\n" + yamlDoc("TimeSyncConfig", "$patch: delete\n") + "---\n" + label("disk", "d")}},
+		want: map[string]int{"TimeSyncConfig|": 1}},
 	{name: "one fragment gives an empty document twice", fragments: []shapeText{{"cluster", yamlDoc("TimeSyncConfig", "") + "---\n" + yamlDoc("TimeSyncConfig", "")}}},
 	{name: "an imported setting in two forms, and a fragment sets the old one again", extra: "machine:\n  sysctls: {vm.x: \"1\"}\n---\n" + yamlDoc("SysctlConfig", "params: {vm.x: \"2\"}\n"),
 		forms:     "[{doc[0]/machine/sysctls/vm.x SysctlConfig [0 1] [0]}]",
@@ -252,35 +258,77 @@ func TestImportedIsOwn(t *testing.T) {
 	}
 }
 
-// TestJoinedSecret: a list that Talos joins from two texts keeps the reference to its secret, inside an
-// embedded document too.
+// TestJoinedSecret: a list that Talos joins from two texts keeps the reference to its secret, with its name,
+// inside an embedded document too. A file is declared as an embedded document only where that is sure.
 func TestJoinedSecret(t *testing.T) {
-	at := places.Machine{Name: "m", Role: "worker"}
-	base := storedAs(t, shapeBase(t, "v1.15", machine.TypeWorker))
+	secret := map[string]ingest.Reference{"a": {Kind: provider.KindString, Version: 1}}
 	for name, c := range map[string]struct {
-		content  string
-		embedded []ingest.Embedded
+		content, other, format string
+		refs                   map[string]ingest.Reference
+		declared               int
 	}{
-		"as the content":     {"!bwref a", nil},
-		"inside the content": {"|\n      token: !bwref a", []ingest.Embedded{{Path: "doc[0]/configFiles/0/content", Format: "yaml"}}},
+		"as the content":                 {"!bwref a", "y", "", secret, 0},
+		"inside yaml":                    {"|\n      token: !bwref a", "y", "yaml", secret, 1},
+		"inside json":                    {"|\n      token: !bwref a", "y", "json", secret, 1},
+		"a document with no secret":      {"'{\"token\":\"x\"}'", "y", "json", nil, 1},
+		"the same text as ordinary text": {"'{\"token\":\"x\"}'", "|\n      {\"token\":\"x\"}", "json", nil, 0},
 	} {
-		secret, err := ingest.Stored(probe("/a", c.content), ingest.Declarations{Embedded: c.embedded,
-			References: map[string]ingest.Reference{"a": {Kind: provider.KindString, Version: 1}}})
-		if err != nil {
-			t.Fatal(err)
+		decl := ingest.Declarations{References: c.refs}
+		if c.format != "" {
+			decl.Embedded = []ingest.Embedded{{Path: "doc[0]/configFiles/0/content", Format: c.format}}
 		}
-		cluster := placeOf("cluster", at)
-		got, err := readAsPlaces(at, []placedText{{Text: places.Text{At: placeOf("", at), Own: true, Body: base}},
-			{Text: places.Text{At: cluster, Body: secret, Keys: map[string]string{"a": "s1"}}},
-			{Text: places.Text{At: cluster, Body: storedAs(t, probe("/b", "y"))}}})
-		if err != nil || got.unread != "" || !maps.Equal(byName(got), map[string]int{files: together}) {
-			t.Fatalf("%s: unread %q, by %v, %v", name, got.unread, byName(got), err)
+		got := withSecret(t, probe("/a", c.content), probe("/b", c.other), decl)
+		if got.unread != "" || !maps.Equal(byName(got), map[string]int{files: together}) {
+			t.Errorf("%s: unread %q, by %v", name, got.unread, byName(got))
+			continue
 		}
 		text, keys, err := got.result.WriteOut()
-		if err != nil || !slices.Equal(slices.Collect(maps.Values(keys)), []string{"s1"}) || len(text.Declarations().Embedded) != len(c.embedded) {
-			t.Errorf("%s: the secrets of the result are %v, %v", name, keys, err)
+		want := map[string]string{}
+		for n := range c.refs {
+			want[n] = "s1"
+		}
+		if err != nil || !maps.Equal(keys, want) || len(text.Declarations().Embedded) != c.declared {
+			t.Errorf("%s: the secrets of the result are %v, its documents %v, %v", name, keys, text.Declarations().Embedded, err)
 		}
 	}
+}
+
+// TestSecretTakenApart: Talos puts the address of a manifest together from two texts. Where one is a secret,
+// no reference can stand for a part of it, so the machine is named and no made-up text comes out.
+func TestSecretTakenApart(t *testing.T) {
+	got := withSecret(t, external("https://example.test/a"), external("!bwref a"),
+		ingest.Declarations{References: map[string]ingest.Reference{"a": {Kind: provider.KindString, Version: 1}}})
+	if got.unread != unreadToday || len(got.result.Settings) > 0 {
+		t.Errorf("unread %q, %d settings", got.unread, len(got.result.Settings))
+	}
+}
+
+// withSecret reads a worker with two cluster fragments; the declarations are those of the one that holds
+// the reference or the embedded document, the first where neither holds a reference.
+func withSecret(t *testing.T, first, second string, decl ingest.Declarations) readPlaces {
+	t.Helper()
+	at := places.Machine{Name: "m", Role: "worker"}
+	texts := []placedText{{Text: places.Text{At: placeOf("", at), Own: true, Body: storedAs(t, shapeBase(t, "v1.15", machine.TypeWorker))}}}
+	holds := !strings.Contains(second, "!bwref")
+	for _, s := range []string{first, second} {
+		p := placedText{Text: places.Text{At: placeOf("cluster", at)}}
+		if holds {
+			var err error
+			if p.Body, err = ingest.Stored(s, decl); err != nil {
+				t.Fatal(err)
+			}
+			p.Keys = map[string]string{"a": "s1"}
+		} else {
+			p.Body = storedAs(t, s)
+		}
+		holds = !holds
+		texts = append(texts, p)
+	}
+	got, err := readAsPlaces(at, texts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
 }
 
 // TestDocumentOrder: a document that one fragment deletes and the next one gives again stands last today.

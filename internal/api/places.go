@@ -94,38 +94,41 @@ func readAsPlaces(machine places.Machine, texts []placedText) (readPlaces, error
 		return out, fmt.Errorf("today's composition: %w", err)
 	}
 	singles := make([]*places.Result, len(texts)) // read when asked for
-	speaks := func(i int, k places.Key) (says, refused bool, err error) {
+	single := func(i int) (places.Result, error) {
 		if singles[i] == nil {
 			r, err := alone(plain[i])
 			if err != nil {
-				return false, false, err
+				return r, err
 			}
 			singles[i] = &r
 		}
-		says, refused = singles[i].Speaks(k)
-		return says, refused, nil
+		return *singles[i], nil
 	}
 	// last is what the last text in today's order that speaks of k says there. Where that text says two
 	// things, today's composition holds what counts: one of the two, or a list that Talos joined, and then
 	// other texts can have a part in it.
 	last := func(k places.Key) (places.Result, int, error) {
 		for i := len(texts) - 1; i >= 0; i-- {
-			says, refused, err := speaks(i, k)
+			r, err := single(i)
 			if err != nil {
 				return today, i, err
 			}
-			if refused && !singles[i].Gives(k, today) {
-				for j := range i {
-					if says, _, err := speaks(j, k); says || err != nil {
-						return today, together, err
-					}
+			if says, refused := r.Speaks(k); !says {
+				continue
+			} else if !refused {
+				return r, i, nil
+			} else if r.Gives(k, today) {
+				return today, i, nil
+			}
+			for j := i - 1; j >= 0; j-- { // up to a text that deletes it
+				if r, err = single(j); err != nil || r.Sets(k) {
+					return today, together, err
+				}
+				if r.Clears(k) {
+					break
 				}
 			}
-			if refused {
-				return today, i, nil
-			} else if says {
-				return *singles[i], i, nil
-			}
+			return today, i, nil
 		}
 		return today, together, nil
 	}
