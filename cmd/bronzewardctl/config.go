@@ -112,7 +112,7 @@ type configTable struct {
 	lines []string
 	head  []string
 	rows  [][]string
-	cut   bool // something is not shown whole
+	cut   bool // a value is cut, or names are only counted
 }
 
 func (t *configTable) say(format string, args ...any) { t.lines = append(t.lines, sf(format, args...)) }
@@ -122,7 +122,7 @@ func (t *configTable) write(w *tabwriter.Writer, whole string) {
 		fmt.Fprintln(w, l)
 	}
 	if t.cut {
-		fmt.Fprintln(w, sf("What ends in ... is cut. The whole answer: %s", whole))
+		fmt.Fprintln(w, sf("A long value is cut (...), and many names are only counted. The whole answer: %s", whole))
 	}
 	if len(t.rows) == 0 {
 		return
@@ -149,7 +149,7 @@ func machineConfig(cluster string, b apitypes.ConfigurationBody) configTable {
 	case b.Release == nil:
 		t.say("No release is applied to this machine yet.")
 	case !b.Release.SameTexts:
-		t.say("This machine runs release %s, which was made from other revisions than those read here: what it runs differs from this, or can.", b.Release.Id)
+		t.say("This machine runs release %s, which was made from other revisions than these. It may run something else than the table shows.", b.Release.Id)
 	}
 	if b.Readable != nil && !*b.Readable {
 		t.say("This machine cannot be read setting by setting: %s.", unreadWords(b.Reason))
@@ -222,6 +222,7 @@ func placeConfig(cluster string, b apitypes.ConfigurationPlaceBody) configTable 
 	}
 	called := func(ids []string) string {
 		if len(ids) > 4 {
+			t.cut = true
 			return machinesWords(len(ids))
 		}
 		return strings.Join(each(ids, func(id string) string { return names[id] }), ", ")
@@ -284,7 +285,7 @@ func placeConfig(cluster string, b apitypes.ConfigurationPlaceBody) configTable 
 			}
 			cell := strings.Join(says, "; ")
 			if len(says) > 4 {
-				cell, t.cut = fmt.Sprintf("%d fragments...", len(says)), true
+				cell, t.cut = fmt.Sprintf("%d fragments", len(says)), true
 			}
 			row = append(row, orDash(cell))
 		}

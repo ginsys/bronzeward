@@ -52,7 +52,7 @@ func TestConfigShow(t *testing.T) {
 	two := `{"id":"mch_a","name":"web-1","role":"worker"},{"id":"mch_b","name":null,"role":"worker"}`
 	long := strings.Repeat("x", 60)
 	again := func(rest string) string {
-		return "What ends in ... is cut. The whole answer: bronzewardctl --context 'lab' -o yaml config show '" + clusterA + "' " + rest + "\n"
+		return "A long value is cut (...), and many names are only counted. The whole answer: bronzewardctl --context 'lab' -o yaml config show '" + clusterA + "' " + rest + "\n"
 	}
 	for _, c := range []struct{ name, flags, answer, want string }{
 		{"what wins, a secret, a setting taken out and a long value", "--machine web-1", machineAnswer(
@@ -73,7 +73,7 @@ v1alpha1        /machine/ca                           first line...            i
 			`{`+maxPods+`,"value":"110","decidedBy":"order","from":{`+sideRole+`,`+maxPods+`,"value":"110"},"beats":[{`+sideWide+`,`+maxPods+`,"value":"90"}]},`+
 				`{"document":"","pointer":"/machine/certSANs","value":"[a, b]","decidedBy":"together","sides":[{`+sideOwn+`,"document":"","pointer":"/machine/certSANs","value":"[a]"},{`+sideWide+`,"document":"","pointer":"/machine/certSANs","value":"[b]"}]}`,
 			"hostname", `"web-1"`, "release", `{"id":"rel_a","sameTexts":false}`, "twoForms", `[{"old":"/machine/time","kind":"TimeSyncConfig","oldIn":[{`+sideOwn+`}],"newerIn":[{`+sideWide+`}]}]`),
-			top + `This machine runs release rel_a, which was made from other revisions than those read here: what it runs differs from this, or can.
+			top + `This machine runs release rel_a, which was made from other revisions than these. It may run something else than the table shows.
 Decided by the order in which the texts are put together today, not by their place: v1alpha1 /machine/kubelet/extraConfig/maxPods.
 Put together by Talos from more than one text: v1alpha1 /machine/certSANs.
 /machine/time stands in two forms: the old field, in its own settings, and the document TimeSyncConfig, in all machines, fragment wide.
@@ -160,12 +160,15 @@ func TestConfigShowMany(t *testing.T) {
 		machines = append(machines, `{"id":"mch_`+n+`","name":"n`+n+`","role":"worker"}`)
 		over = append(over, `{"place":"machine","own":false,"fragment":"own-`+n+`","revision":"frv_`+n+`","layer":"override",`+tierLabel+`,"value":"`+n+`","machines":["mch_`+n+`"]}`)
 	}
-	configServer(t, 56, placeAnswer("all", strings.Join(machines, ","), `{`+tierLabel+`,"value":"z","decidedBy":"place","from":{`+sideWide+`,`+tierLabel+`,"value":"z"},`+
-		`"machines":["mch_a","mch_b","mch_c","mch_d","mch_e"],"overriddenBy":[`+strings.Join(over, ",")+`]}`, placeRead))
-	code, out, errOut := runDrift(t, "config", "show", "alpha")
-	for _, want := range []string{"5 machines", "6 fragments...", "What ends in ... is cut."} {
-		if code != 0 || !strings.Contains(out, want) {
-			t.Errorf("exit %d, stderr %q, no %q in\n%s", code, errOut, want, out)
+	for _, c := range []struct{ machines, over, want string }{
+		{`"mch_a","mch_b","mch_c","mch_d","mch_e"`, "", "  5 machines\n"},
+		{`"mch_a"`, strings.Join(over, ","), "  6 fragments\n"},
+	} {
+		configServer(t, 56, placeAnswer("all", strings.Join(machines, ","), `{`+tierLabel+`,"value":"z","decidedBy":"place","from":{`+sideWide+`,`+tierLabel+`,"value":"z"},`+
+			`"machines":[`+c.machines+`],"overriddenBy":[`+c.over+`]}`, placeRead))
+		code, out, errOut := runDrift(t, "config", "show", "alpha")
+		if code != 0 || !strings.Contains(out, c.want) || !strings.Contains(out, "many names are only counted. The whole answer: ") {
+			t.Errorf("exit %d, stderr %q, want %q and where the names are, in\n%s", code, errOut, c.want, out)
 		}
 	}
 }
