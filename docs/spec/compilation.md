@@ -2520,7 +2520,8 @@ document is a second one.
 **What is not read.** These are errors for the whole machine, as the rules do not
 say what they mean: a merge key (`<<`), a `$patch` inside a list or one that is no
 delete, a key that is null, a document that is no block, is named by a reference
-or has a null as its kind or name, and a reference whose secret is not given. They are errors also beside a `$patch: delete`. An
+or has a null as its kind or name, two versions of one document (`apiVersion`, or
+`version` where there is no kind), and a reference whose secret is not given. They are errors also beside a `$patch: delete`. An
 embedded document is one value: what it holds, a
 merge key or a `$patch` too, is compared and not applied. A setting given in an old field and in its newer
 document is not found here (§6 step 7, choice §16.59): the function knows no

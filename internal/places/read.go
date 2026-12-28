@@ -20,6 +20,7 @@ const refTag = "!bwref"
 
 // head is a document of a text: what names it, as pairs of key and value.
 type head struct {
+	text     int
 	document string
 	names    []*yaml.Node
 }
@@ -65,6 +66,9 @@ func read(i int, t Text, brk breaks) (*reader, error) {
 			continue // an empty document says nothing, and nor does a null
 		}
 		top := doc.Content[0]
+		if top.Kind == yaml.MappingNode && len(top.Content) == 0 {
+			continue // an empty block is an empty document
+		}
 		if err := sound(top); err != nil {
 			return nil, fmt.Errorf("places: text %d: %w", i, err)
 		}
@@ -141,10 +145,12 @@ func sound(top *yaml.Node) error {
 
 func (r *reader) document(top *yaml.Node, at ingest.Path, id string) error {
 	body := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
-	h := head{document: id}
+	h := head{text: r.text, document: id}
 	for i := 0; i+1 < len(top.Content); i += 2 {
-		if k := deref(top.Content[i]); names(id, k.Value) {
-			h.names = append(h.names, k, deref(top.Content[i+1]))
+		if k, v := deref(top.Content[i]), deref(top.Content[i+1]); names(id, k.Value) {
+			if v.ShortTag() != "!!null" {
+				h.names = append(h.names, k, v)
+			}
 		} else {
 			body.Content = append(body.Content, k, top.Content[i+1])
 		}

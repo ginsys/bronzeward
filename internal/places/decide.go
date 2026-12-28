@@ -5,6 +5,7 @@ package places
 
 import (
 	"cmp"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -126,6 +127,22 @@ func Decide(m Machine, groups []Group, texts []Text) (Result, error) {
 	return decide(m, groups, texts, breaks{})
 }
 
+// oneName refuses two versions of one document: a version is no setting, so no rule says which counts.
+func oneName(heads []head) error {
+	first := map[Key]head{}
+	for _, h := range heads {
+		for i := 0; i < len(h.names); i += 2 {
+			k := Key{Document: h.document, Pointer: h.names[i].Value}
+			if o, ok := first[k]; !ok {
+				first[k] = head{text: h.text, names: h.names[i : i+2]}
+			} else if o.names[1].Value != h.names[i+1].Value {
+				return fmt.Errorf("places: texts %d and %d name one document with another %s", o.text, h.text, k.Pointer)
+			}
+		}
+	}
+	return nil
+}
+
 func decide(m Machine, groups []Group, texts []Text, brk breaks) (Result, error) {
 	res := Result{texts: slices.Clone(texts), embedded: map[*yaml.Node]string{}}
 	for i, t := range texts {
@@ -154,6 +171,9 @@ func decide(m Machine, groups []Group, texts []Text, brk breaks) (Result, error)
 		for _, s := range r.sides {
 			held[s.Key] = append(held[s.Key], s)
 		}
+	}
+	if err := oneName(res.heads); err != nil {
+		return Result{}, err
 	}
 	taken := hide(held, texts, brk)
 	keys := slices.SortedFunc(maps.Keys(held), Key.compare)
