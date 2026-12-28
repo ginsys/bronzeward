@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"go.yaml.in/yaml/v3"
@@ -75,6 +76,18 @@ func TestTypeNotASettingFirst(t *testing.T) {
 		got, err := Type(Unresolved{s: &tc.value}, "", tc.path, func([]byte) (string, error) { return "", nil })
 		if err != nil || got.Fault != tc.want {
 			t.Errorf("%s: fault %q, %v; want %q", name, got.Fault, err, tc.want)
+		}
+	}
+}
+
+// §3.7: extraction reads the first 16 documents of a value, so that one of thousands costs the write
+// no more.
+func TestTypeSecretInALaterDocument(t *testing.T) {
+	for documents, want := range map[int]TypedFault{16: TypedSecret, 17: TypedNotASetting} {
+		value := strings.Repeat("a\n---\n", documents-1) + "{reg.example.test: {auth: {password: x}}}"
+		got, err := Type(Unresolved{s: &value}, "", []string{"machine", "registries", "config"}, func([]byte) (string, error) { return "", nil })
+		if err != nil || got.Fault != want {
+			t.Errorf("secret in document %d: fault %q, %v; want %q", documents, got.Fault, err, want)
 		}
 	}
 }

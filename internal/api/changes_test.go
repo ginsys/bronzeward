@@ -386,26 +386,32 @@ func TestChangeBareRefusals(t *testing.T) {
 func TestChangeBareSaysNothingHidden(t *testing.T) {
 	plain := ownBase()
 	plain.document, plain.references = "machine:\n  type: worker\n", nil
-	answers := [2][]string{}
-	for i, base := range []*seededBase{ownBase(), plain} {
-		c := newChangeEnv(t, base)
-		c.imported("document", "h-importer")
-		author := c.human("h-author")
-		for _, act := range []string{"unset", "leave-out"} {
-			for _, place := range []string{"all", "worker", c.machine} {
-				for _, pointer := range []string{"/machine/env/BW_X", "/machine/env/BW_PASS", "/machine/kubelet/extraArgs/a"} {
-					rec := c.post(author, unvalued(act, place, "", pointer))
-					var body map[string]any
-					if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-						t.Fatal(err)
+	answers := func(who string) (out [2][]string) {
+		for i, base := range []*seededBase{ownBase(), plain} {
+			c := newChangeEnv(t, base)
+			c.imported("document", "h-importer")
+			token := c.human(who)
+			for _, act := range []string{"unset", "leave-out"} {
+				for _, place := range []string{"all", "worker", c.machine} {
+					for _, pointer := range []string{"/machine/env/BW_X", "/machine/env/BW_PASS", "/machine/kubelet/extraArgs/a"} {
+						rec := c.post(token, unvalued(act, place, "", pointer))
+						var body map[string]any
+						if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+							t.Fatal(err)
+						}
+						out[i] = append(out[i], fmt.Sprint(act, " ", pointer, ": ", rec.Code, body["rule"], body["detail"]))
 					}
-					answers[i] = append(answers[i], fmt.Sprint(act, " ", pointer, ": ", rec.Code, body["rule"], body["detail"]))
 				}
 			}
 		}
+		return out
 	}
-	if !slices.Equal(answers[0], answers[1]) {
-		t.Errorf("%q\n%q", answers[0], answers[1])
+	if got := answers("h-author"); !slices.Equal(got[0], got[1]) {
+		t.Errorf("%q\n%q", got[0], got[1])
+	}
+	// Control: the caller who passes is told the two apart.
+	if got := answers("h-importer"); slices.Equal(got[0], got[1]) {
+		t.Errorf("control: %q", got[0])
 	}
 }
 
