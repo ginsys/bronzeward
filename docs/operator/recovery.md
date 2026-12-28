@@ -349,7 +349,7 @@ worker. Where recovery mode is still on, no plan commits on a machine that is no
 server goes on releasing. The normal restart is what settles a restored operation that has an
 attempt and runs any publication you queued. Without it, such an operation stays `unresolved`, its
 scope can never be released, and the exit is refused. It also ends a restored operation with no
-attempt recorded, and the server then takes that machine on by itself. A queued publication that changes a machine's
+attempt recorded, and the server then takes that machine on by itself, unless `recovery status` gives another reason. A queued publication that changes a machine's
 assignment fails with `409 recovery-mode-active` while that machine's scope is not released.
 Release that scope before this restart, as s7 does with the worker, or submit the publication again
 after the release.
