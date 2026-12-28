@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { ReadsProvider, type Reads } from "./list.tsx";
 import { view } from "./resources.tsx";
 import { ShellContext } from "./shell.tsx";
+import { until } from "./test-until.ts";
 
 const CL = "cl_aaaa";
 const AT = `/clusters/${CL}/configuration`;
@@ -56,12 +57,12 @@ afterEach(() => {
   act(() => root.unmount());
   box.remove();
 });
+const text = () => box.textContent ?? "";
+// Waits for one of the page's three ends: drawn, a failed read, or a server too old.
 const mount = async (place = "all", revision = 56) => {
   await act(async () => void root.render(h(ReadsProvider, { value: reads }, h(ShellContext, { value: { roles: ["viewer"], offline: false, revision } as never }, view(AT, `place=${place}`, () => {})))));
-  // The schema is its own chunk, so it needs more turns than a read.
-  for (let i = 0; i < 6; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 5))));
+  await until(() => box.querySelector(".configuration") !== null || text().includes("the read failed") || text().includes("needs revision"), box);
 };
-const text = () => box.textContent ?? "";
 const near = () => box.querySelector("section.near")!;
 const far = () => box.querySelector("details.far");
 const rowOf = (name: string, under: Element = box) => [...under.querySelectorAll("li.setting")].find((li) => li.querySelector(".setting-name")?.textContent === name)!;
