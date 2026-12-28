@@ -133,9 +133,7 @@ func silent(d *yaml.Node) bool {
 func (e *editor) copy(n *yaml.Node, embedded map[*yaml.Node]string) *yaml.Node {
 	n = deref(n)
 	out := plain(n)
-	if out.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0 || strings.Contains(out.Value, "\n") {
-		out.Style = yaml.DoubleQuotedStyle // some blocks of text do not read back as they were (asYAML)
-	}
+	// A block keeps its style: ingestion stores only a text that writes back the same (encodeStable).
 	for _, c := range n.Content {
 		out.Content = append(out.Content, e.copy(c, embedded))
 	}

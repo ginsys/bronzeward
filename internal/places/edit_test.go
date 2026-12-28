@@ -193,26 +193,14 @@ func TestEditValueWithReference(t *testing.T) {
 	}
 }
 
-// The edited text reads back as it stood: the YAML library writes a folded block with a deeper line
-// so that it reads back with another value.
+// A block of text comes out as it stood, so that a certificate or a file reads as it does in what
+// the machine runs.
 func TestEditKeepsBlockText(t *testing.T) {
-	const block, want = ">\n      x\n        y\n      z\n", "x\n  y\nz\n"
-	const text = "version: v1alpha1\nmachine:\n  env:\n    A: " + block + "    B: b\n"
-	for name, c := range map[string]struct {
-		changes []Change
-		key     string
-	}{
-		"no change":       {nil, "A"},
-		"a change beside": {[]Change{setTo("/machine/env/B", "c")}, "A"},
-		"a typed value":   {[]Change{setTo("/machine/env/C", block)}, "C"},
-	} {
-		got, unfit := edited(t, text, c.changes...)
-		var back struct {
-			Machine struct{ Env map[string]string }
-		}
-		if err := yaml.Unmarshal([]byte(got), &back); err != nil || len(unfit) != 0 || back.Machine.Env[c.key] != want {
-			t.Errorf("%s: %v %v %q\n%s", name, err, unfit, back.Machine.Env[c.key], got)
-		}
+	const blocks = "    A: |\n      first\n        deeper\n      last\n    B: |+\n      kept\n\n"
+	const text = "version: v1alpha1\nmachine:\n  env:\n" + blocks + "    C: c\n"
+	got, unfit := edited(t, text, setTo("/machine/env/C", "d"))
+	if want := strings.Replace(text, "C: c", "C: d", 1); got != want || len(unfit) != 0 {
+		t.Errorf("unfit %v\n got:\n%s\nwant:\n%s", unfit, got, want)
 	}
 }
 
