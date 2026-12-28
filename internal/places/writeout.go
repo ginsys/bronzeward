@@ -60,6 +60,7 @@ func (r Result) WriteOut() (ingest.Sanitized, map[string]string, error) {
 	e := yaml.NewEncoder(&b)
 	e.SetIndent(2)
 	for _, d := range w.docs {
+		spell(d, false)
 		if err := e.Encode(d); err != nil {
 			return ingest.Sanitized{}, nil, errors.New("places: the finished text does not encode")
 		}
@@ -194,6 +195,7 @@ func (w *writer) rename(n *yaml.Node, text int) error {
 	if walk(&doc); !changed {
 		return nil
 	}
+	spell(&doc, false)
 	b, err := yaml.Marshal(&doc)
 	if err != nil {
 		return errors.New("places: an embedded document does not encode")
@@ -216,14 +218,21 @@ func (w *writer) name(text int, name string) string {
 	}
 }
 
-// plain is a node without what is under it, its comments and its anchor. A null without a text gets
-// one: inside a one-line block the encoder would write it as an empty text.
+// plain is a node without what is under it, its comments and its anchor.
 func plain(n *yaml.Node) *yaml.Node {
-	out := &yaml.Node{Kind: n.Kind, Tag: n.Tag, Value: n.Value, Style: n.Style}
-	if n.Kind == yaml.ScalarNode && n.ShortTag() == "!!null" && n.Value == "" {
-		out.Value = "null"
+	return &yaml.Node{Kind: n.Kind, Tag: n.Tag, Value: n.Value, Style: n.Style}
+}
+
+// spell gives a null without a text one, "null", where the encoder writes its block on one line:
+// there it would read as an empty text. Elsewhere it stays, so that Differ sees no change.
+func spell(n *yaml.Node, line bool) {
+	line = line || n.Style&yaml.FlowStyle != 0
+	if line && n.Kind == yaml.ScalarNode && n.ShortTag() == "!!null" && n.Value == "" {
+		n.Value = "null"
 	}
-	return out
+	for _, c := range n.Content {
+		spell(c, line)
+	}
 }
 
 func member(m *yaml.Node, key string) *yaml.Node {
