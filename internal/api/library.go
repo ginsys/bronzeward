@@ -109,6 +109,12 @@ func prepareLibrary(ctx context.Context, a *API, q *request) error {
 		return err
 	}
 	if err := checkLibraryText(stored, contract); err != nil {
+		var ref *refusal
+		if errors.As(err, &ref) { // its paths are the stored text's, and the caller has the submitted one
+			if paths, ok := ref.extra["paths"].([]string); ok {
+				ref.with("paths", cand.Submitted(paths))
+			}
+		}
 		return err
 	}
 	in.stored, in.checked = stored, contract
