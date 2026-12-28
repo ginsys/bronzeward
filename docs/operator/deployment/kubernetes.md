@@ -8,10 +8,9 @@ is in the [parameters](kubernetes-parameters.md). Without Flux, use
 
 ## What works today
 
-**It has run on a cluster in use for one update, once**
-([how far that was tested](upgrade.md#update-without-a-stop)); a restore there, and more than one replica there,
-are not tested. The images and the signed artifact are published and can be
-read without a login. On a throwaway cluster, `v0.1.0-alpha.1` was installed from the published artifact
+**It runs on one cluster in use, with one replica, and was updated there once**
+([how far that was tested](upgrade.md#update-without-a-stop)). A restore there, and more than one replica
+there, are not tested. The images and the signed artifact are published and can be read without a login. On a throwaway cluster, `v0.1.0-alpha.1` was installed from the published artifact
 with its signature checked, a PostgreSQL and an OpenBao the deployment does not own, an HTTPS route and
 sign-in against Zitadel, and both services were restored from backups after their loss. The database was also
 backed up to an object store and restored to a chosen time
@@ -40,8 +39,9 @@ In releases after `v0.1.0-alpha.1`, the pod needs **Kubernetes 1.30 or later**: 
 10 seconds before they stop, with a
 [sleep hook](https://kubernetes.io/docs/concepts/containers/container-lifecycle-hooks/) that is on by default
 [from 1.30](https://kubernetes.io/docs/reference/command-line-tools-reference/feature-gates/).
-The example below installs `v0.1.0-alpha.2`, which has the wait; `v0.1.0-alpha.1` has none. The install below also needs a version that
-your Flux supports: [Flux 2.8](https://fluxcd.io/blog/2026/02/flux-v2.8.0/) lists 1.33 to 1.35.
+The example below installs `v0.1.0-alpha.2`, which has the wait; `v0.1.0-alpha.1` has none. The install
+below also needs a version that your Flux supports: [Flux 2.8](https://fluxcd.io/blog/2026/02/flux-v2.8.0/)
+lists 1.33 to 1.35.
 
 1. A namespace, here `bronzeward`. **The namespace is the trust boundary:** whoever can create pods or read
    Secrets in it can reach what Bronzeward can reach, and whoever writes the parameters administers it.

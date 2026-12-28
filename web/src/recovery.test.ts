@@ -133,7 +133,8 @@ describe("the console's parts (#364)", () => {
     const escaped = ENTRY_EFFECTS.map((e) => e.replaceAll("'", "&#x27;"));
     for (const effect of escaped) expect(form).toContain(effect);
     // A restore forgets what happened after the moment restored to, which is not always the backup's.
-    expect(form).toContain("First: put everybody removed after the moment you restored to in auth.deniedSubjects and restart the recovery instance, because the restore forgot those revocations.");    for (const family of ["database", "provider", "credential-store"]) expect(form).toContain(`name="${family}-backup"`);
+    expect(form).toContain("First: put everybody removed after the moment you restored to in auth.deniedSubjects and restart the recovery instance, because the restore forgot those revocations.");
+    for (const family of ["database", "provider", "credential-store"]) expect(form).toContain(`name="${family}-backup"`);
     expect(form.indexOf(escaped[0]!)).toBeLessThan(form.indexOf(">Enter recovery</button>"));
     expect(form).toMatch(/<button type="submit">Enter recovery<\/button>/);
     expect(form).not.toContain("Type enter");

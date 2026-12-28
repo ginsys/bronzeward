@@ -3,11 +3,11 @@
 **You want** to bring an installation back into use after the database, the provider store (OpenBao)
 or the credential store was restored from a backup. A restore takes the installation back to the
 [moment restored to](../recovery.md#restoring-from-a-backup). Operations that were in flight look in
-flight again, and a request sent before the restore may still land on a machine. Bronzeward therefore holds each machine in a **scope** until it
-is checked and released. You enter recovery, once; the server then releases each machine that passes
-every check, which takes several minutes, and ends recovery mode. Only a machine that stays closed
-needs you [by hand](#by-hand-a-machine-that-stays-closed). Words such as epoch, scope and operation
-are in [the word list](terms.md).
+flight again, and a request sent before the restore may still land on a machine. Bronzeward therefore
+holds each machine in a **scope** until it is checked and released. You enter recovery, once; the server
+then releases each machine that passes every check, which takes several minutes, and ends recovery mode.
+Only a machine that stays closed needs you [by hand](#by-hand-a-machine-that-stays-closed). Words such
+as epoch, scope and operation are in [the word list](terms.md).
 
 **You need** the `admin` role, as a person signed in. An automation token is refused. Any
 role can read the state. The server side of a restore (stopping the instances, restoring the
