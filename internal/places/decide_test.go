@@ -172,6 +172,8 @@ func TestDecideReads(t *testing.T) {
 		{"two documents of one kind and name", "kind: A\nx: 1\n---\nkind: A\ny: 1\n", "map[A|:twice 0 0 A|/x:0 A|/y:0]"},
 		{"three documents of one kind and name", "kind: A\nx: 1\n---\nkind: A\ny: 1\n---\nkind: A\nz: 1\n", "map[A|:twice 0 0 0 A|/x:0 A|/y:0 A|/z:0]"},
 		{"two empty documents of one kind", "kind: A\n---\nkind: A\n", "map[A|:twice 0 0]"},
+		{"a document that is an empty block", "{}\n---\nversion: v1alpha1\nx: 1\n", "map[|/x:0]"},
+		{"two versions in one text", "version: a\nx: 1\n---\nversion: b\ny: 1\n", "places: texts 0 and 0 name one document with another version"},
 		{"a document that is null", "null\n---\nkind: A\nx: 1\n", "map[A|/x:0]"},
 		{"a reference called delete", "kind: A\nx: {$patch: !bwref delete}\n", "places: text 0: a $patch that is no delete"},
 		{"a secret as a version", "apiVersion: !bwref a\nkind: A\nx: 1\n", "places: text 0: a document named by a reference"},

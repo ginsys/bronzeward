@@ -294,6 +294,7 @@ func TestWriteOutText(t *testing.T) {
 		{"a delete of what nothing holds leaves nothing", []Text{at(all, "kind: A\nx: 1\n"), at(one, "kind: B\nx: {$patch: delete}\n")}, "kind: A\nx: 1\n"},
 		{"a deleted block is not there", []Text{at(all, "kind: A\nx: {y: 1}\nz: 1\n"), at(one, "kind: A\nx: {$patch: delete}\n")}, "kind: A\nz: 1\n"},
 		{"a deleted document is not there", []Text{at(all, "kind: A\nx: {y: 1}\n---\nkind: B\nz: 1\n"), at(one, "kind: A\n$patch: delete\n")}, "kind: B\nz: 1\n"},
+		{"a version that is null is not given", []Text{at(all, "version: null\nx: 1\n"), at(one, "version: a\ny: 1\n")}, "version: a\nx: 1\ny: 1\n"},
 		{"a list over what a delete empties has nothing more in it", []Text{at(all, "kind: A\nx: {p: {q: 1}}\n"),
 			at(role, "kind: A\nx: {p: {q: {$patch: delete}}}\n"), at(one, "kind: A\nx: [a]\n")}, "kind: A\nx: [a]\n"},
 		{"a document that two deletes empty is still there", []Text{at(all, "kind: A\nx: {y: 1}\n"),
@@ -307,6 +308,14 @@ func TestWriteOutText(t *testing.T) {
 		}
 	}
 
+	for _, texts := range [][]Text{
+		{at(all, "version: a\nx: 1\n"), at(one, "version: b\ny: 1\n")},
+		{at(one, "apiVersion: b\nkind: A\ny: 1\n"), at(all, "kind: A\nz: 1\n"), at(all, "apiVersion: a\nkind: A\nx: 1\n")},
+	} {
+		if _, err := Decide(Machine{Name: "walnut"}, nil, texts); err == nil || !strings.Contains(err.Error(), "name one document with another") {
+			t.Errorf("two versions of one document: %v", err)
+		}
+	}
 	res, err := Decide(Machine{Name: "walnut"}, nil, []Text{at(one, "kind: A\nx: {$patch: delete}\n")})
 	if err != nil {
 		t.Fatal(err)
