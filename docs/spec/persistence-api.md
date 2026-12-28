@@ -3039,7 +3039,9 @@ caller **passes**, it means this.
 
 #### Refusals of a write
 
-The first that applies answers. Nothing is stored.
+The first that applies answers. Nothing is stored. A write holds the rows and
+MachineStates of the machines whose texts it reads until it ends, so that a hide
+or a publication cannot change them between two of its checks.
 
 | Answer | When | The page says |
 | --- | --- | --- |
@@ -3391,7 +3393,8 @@ Rules for every transaction:
    `FOR SHARE` and entry takes it `FOR UPDATE` (§12.2). A write of a
    change that waits (§3.7) takes the installation state, then `FOR SHARE` the
    machine rows whose texts it reads (its machine's, or every one of the
-   cluster's for a wider place), so a hide or a new import base waits for it,
+   cluster's for a wider place) and, in a statement of its own, their
+   MachineStates, so a hide, a publication or a new import base waits for it,
    then the cluster's row, by raising its change counter, before it reads the
    list, so the writes of one list run in turn. An Undo takes no machine row. A commitment then
    takes its cluster's rollout lock, which only commitments take (execution

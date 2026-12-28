@@ -35,6 +35,16 @@ type Typed struct {
 // value holds no secret, and its answer holds nothing of it. Of several faults the first in the
 // order secret, not a setting, not decodable answers.
 func Type(value Unresolved, document string, path []string, decodes func([]byte) (string, error)) (Typed, error) {
+	// What names the document is no setting of it.
+	names := []string{"apiVersion", "kind", "name"}
+	if document == "" {
+		names = []string{"apiVersion", "kind", "version"}
+	}
+	// A value no parser takes is first no setting, where the pointer says that alone.
+	unread := TypedNotDecodable
+	if len(path) == 0 || len(path) == 1 && slices.Contains(names, path[0]) || slices.Contains(path, "$patch") {
+		unread = TypedNotASetting
+	}
 	d := yaml.NewDecoder(bytes.NewReader(value.bytes()))
 	var docs []*yaml.Node
 	for {
@@ -42,12 +52,12 @@ func Type(value Unresolved, document string, path []string, decodes func([]byte)
 		if err := d.Decode(&doc); errors.Is(err, io.EOF) {
 			break
 		} else if err != nil {
-			return Typed{Fault: TypedNotDecodable}, nil
+			return Typed{Fault: unread}, nil
 		}
 		docs = append(docs, &doc)
 	}
 	if len(docs) == 0 || len(docs[0].Content) == 0 {
-		return Typed{Fault: TypedNotDecodable}, nil
+		return Typed{Fault: unread}, nil
 	}
 	v := docs[0].Content[0]
 	reference, shape := false, len(docs) > 1 || v.ShortTag() == "!!null" ||
@@ -61,8 +71,12 @@ func Type(value Unresolved, document string, path []string, decodes func([]byte)
 		}
 		reference = reference || n.Tag == refTag || n.Kind == yaml.ScalarNode && strings.Contains(text, refTag)
 		for i, c := range n.Content {
-			if n.Kind == yaml.MappingNode && i%2 == 0 && (c.ShortTag() == "!!merge" || c.Value == "$patch") {
-				shape = true
+			if n.Kind == yaml.MappingNode && i%2 == 0 {
+				k := c
+				if k.Kind == yaml.AliasNode {
+					k = k.Alias // a key is what it names
+				}
+				shape = shape || k.ShortTag() == "!!merge" || k.Value == "$patch"
 			}
 			walk(c)
 		}
@@ -82,11 +96,6 @@ func Type(value Unresolved, document string, path []string, decodes func([]byte)
 		if name != "" {
 			head = append(head, "name", name)
 		}
-	}
-	// What names the document is no setting of it.
-	names := []string{"apiVersion", "kind", "name"}
-	if document == "" {
-		names = []string{"apiVersion", "kind", "version"}
 	}
 	if len(path) == 0 || len(path) == 1 && slices.Contains(names, path[0]) {
 		return Typed{Fault: TypedNotASetting}, nil
