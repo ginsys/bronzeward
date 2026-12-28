@@ -95,7 +95,7 @@ describe("the page of all machines", () => {
     const b = rowOf("b");
     expect(b.querySelector("s")!.textContent).toBe("9");
     expect(b.textContent).toContain("beats 9 of all machines, fragment older");
-    expect(b.textContent).toContain("Only birch gets this.");
+    expect(b.textContent).toContain("For birch.");
     expect(text()).not.toContain("No fragment gives a setting here");
   });
 
@@ -138,7 +138,7 @@ describe("the page of all machines", () => {
     serve(answer("all", [line("/machine/sysctls/a", { value: "1", machines: ["mch_1", "mch_2"], from: side({ fragment: "base", pointer: "/machine/sysctls/a" }) })], { machines: named }));
     await mount();
     expect([...box.querySelectorAll(".places li.machine")].map((li) => li.textContent)).toEqual(["alder", "w-2", "w-10"]);
-    expect(rowOf("a").textContent).toContain("Only w-2, w-10 get this.");
+    expect(rowOf("a").textContent).toContain("For w-2, w-10.");
     // Each name is one box, so that a line breaks between names and not at a name's dash.
     expect([...rowOf("a").querySelectorAll(".whole")].map((n) => n.textContent)).toEqual(["w-2", "w-10"]);
   });
@@ -175,13 +175,13 @@ describe("the page of a role", () => {
     await mount("worker");
     expect(box.querySelector("h2")!.textContent).toBe("Configuration of Workers");
     expect(near().querySelector("h3")!.textContent).toBe("Only for Workers");
-    expect(rowOf("a", near()).textContent).toContain("Only birch gets this.");
+    expect(rowOf("a", near()).textContent).toContain("For birch.");
     expect(rowOf("a", near()).querySelector(".from")!.textContent).toBe("workers, fragment big");
     const closed = far() as HTMLDetailsElement;
     expect(closed.open).toBe(false);
     expect(closed.querySelector("summary")!.textContent).toContain("From All machines");
-    expect(rowOf("a", closed).textContent).toContain("Only cedar gets this.");
-    expect(rowOf("c", closed).textContent).not.toContain("Only ");
+    expect(rowOf("a", closed).textContent).toContain("For cedar.");
+    expect(rowOf("c", closed).textContent).not.toContain("For ");
     expect(asked.filter((p) => p.startsWith(AT))).toEqual([`${AT}?place=all`, `${AT}?place=worker`]);
   });
 
@@ -197,6 +197,19 @@ describe("the page of a role", () => {
     expect(far()!.textContent).toContain("What all machines give cannot be read setting by setting: a text cannot be read as settings.");
     expect(far()!.textContent).toContain("Not to be read: fragment cp-broken (layer controlplane), at alder.");
     expect(far()!.querySelector("li.setting")).toBeNull();
+  });
+
+  test("where the role's own answer cannot be read, nothing is claimed about what comes from all machines", async () => {
+    serve(answer("all", [line("/machine/sysctls/a")]), answer("worker", [], { readable: false, reason: "not-settings" }));
+    await mount("worker");
+    expect(text()).toContain("What stands here cannot be read setting by setting");
+    expect(far()).toBeNull();
+  });
+
+  test("a pin that is not at its fragment's revision claims no newer one", async () => {
+    serve(answer("all", [], { refused: [{ cause: "pin-moved", profile: "nodes", fragment: "base", machines: ["mch_1"] }] }));
+    await mount();
+    expect(text()).toContain("fragment base is not at the revision that profile nodes pins (alder).");
   });
 
   test("machines with no name are counted, never shown by identifier, and one with no role is left out by name", async () => {

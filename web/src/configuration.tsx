@@ -114,7 +114,8 @@ function PlaceItem({ cluster, place }: { cluster: string; place: Place }) {
               <Sheets groups={near} view={view} role={role} />
             </section>
           )}
-          {wider !== undefined && (
+          {/* What the role takes off all machines' lines is in its own answer. */}
+          {wider !== undefined && here.readable && (
             <details className="far" key={place}>
               <summary>
                 <b>From All machines</b>{" "}
@@ -203,7 +204,7 @@ function Unread({ answer, what, view }: { answer: Answer; what: string; view: Vi
 const CAUSES: Record<S["ConfigurationPlaceFault"]["cause"], (f: S["ConfigurationPlaceFault"]) => string> = {
   "no-revision": () => "is selected and has no revision",
   "other-layer": (f) => `no longer stands in the layer that it is selected in, ${shown(f.layer)}`,
-  "pin-moved": (f) => `has a newer revision than the one in profile ${shown(f.profile)}`,
+  "pin-moved": (f) => `is not at the revision that profile ${shown(f.profile)} pins`,
   "two-revisions": () => "is there in two revisions",
 };
 
@@ -249,7 +250,8 @@ function SettingRow({ row, name, help, view, role }: { row: Row; name: string; h
         {row.sides.length > 0 && (
           <ul className="sides">{row.sides.map((s, i) => <li key={i}><Source said={s} role={role} />: <Value of={s.outcome} /></li>)}</ul>
         )}
-        {row.some && <div className="some">Only <Names ids={row.machines} view={view} /> {row.machines.length === 1 ? "gets" : "get"} this.</div>}
+        {/* Not "only": another line of the same setting can give its machines the same value. */}
+        {row.some && <div className="some">For <Names ids={row.machines} view={view} />.</div>}
         {row.otherwise.map((o, i) => (
           <div className="otherwise" key={i}>
             <Source said={o} role={o.place === "role" ? view.role(o.machines) : role} />{" "}

@@ -51,13 +51,14 @@ const rowOf = (s: Setting, machines: readonly string[], standing: number): Row =
 export const placeRows = (a: Answer): Row[] => a.settings.map((s) => rowOf(s, s.machines, a.machines.length));
 
 // What `all` gives at the machines of a role's place: from each of its lines the machines go that a fragment of the role
-// overrides, and those for which the role has a line of the same setting (it says the same, which `overriddenBy` leaves out).
+// overrides, and those for which the role has a line of the same setting (it says the same, which `overriddenBy` leaves out)
+// or, for a setting that is left out, one that leaves out a block around it, which `overriddenBy` leaves out too.
 export function widerRows(all: Answer, role: Answer): Row[] {
   const members = new Set(role.machines.map((m) => m.id));
   return all.settings.flatMap((s) => {
     const taken = new Set([
       ...s.overriddenBy.filter((o) => o.place === "role").flatMap((o) => o.machines),
-      ...role.settings.filter((r) => r.document === s.document && r.pointer === s.pointer).flatMap((r) => r.machines),
+      ...role.settings.filter((r) => r.document === s.document && (r.pointer === s.pointer || (s.deleted && r.deleted && s.pointer.startsWith(`${r.pointer}/`)))).flatMap((r) => r.machines),
     ]);
     const machines = s.machines.filter((id) => members.has(id) && !taken.has(id));
     if (machines.length === 0) return [];
@@ -84,7 +85,7 @@ export function sheets(rows: readonly Row[], schema: FormSchema | undefined): Gr
     const block = row.document !== "" ? [] : path.slice(0, path.length > 1 ? Math.min(2, path.length - 1) : 1);
     const title = row.document === ""
       ? block.join(".") || "v1alpha1"
-      : slash < 0 ? kind : `${kind} ${unescaped(row.document.slice(slash + 1))}`;
+      : slash < 0 ? kind : `${kind} ${row.document.slice(slash + 1)}`;
     const found = schema && settingHelp(schema, kind, path);
     const group = kindGroup(kind === "" ? legacyDef : found?.def ?? "");
     const name = path.slice(block.length).join(".") || path.join(".") || "the whole document";
