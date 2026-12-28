@@ -201,6 +201,7 @@ func TestChangeRefusals(t *testing.T) {
 		{"not YAML", author, set("all", "", "/machine/env/BW_Y", "[unclosed"), 422, "validation-failed", "not-decodable"},
 		{"a card", author, set(c.machine, "LinkConfig/eth0", "/up", "true"), 422, "validation-failed", "not-built"},
 		{"a card's driver settings", author, set("all", "EthernetConfig/eth0", "/channels/rx", "1"), 422, "validation-failed", "not-built"},
+		{"a name for a card", author, set("all", "LinkAliasConfig/net0", "/selector/match", "x"), 422, "validation-failed", "not-built"},
 		{"a card's shared address", author, set("all", "HCloudVIPConfig/10.0.0.1", "/link", "eth0"), 422, "validation-failed", "not-built"},
 		{"the old card list", author, set("all", "", "/machine/network/interfaces", "x"), 422, "validation-failed", "not-built"},
 		{"another act", author, `{"place":"all","act":"unset","document":"","pointer":"/machine/env/BW_Y"}`, 422, "validation-failed", "not-built"},
@@ -245,6 +246,28 @@ func TestChangeUnrenderedContract(t *testing.T) {
 	}
 }
 
+// §3.7: a write that waited for a publication judges what that one left.
+func TestChangeAfterPublication(t *testing.T) {
+	c := newChangeEnv(t, nil)
+	author := c.human("h-author")
+	tx, err := c.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback() //nolint:errcheck // a rolled-back transaction after Commit is the no-op
+	mustExec(t, tx, `SELECT FROM machine_state WHERE machine = $1 FOR UPDATE`, c.machine)
+	written := make(chan *httptest.ResponseRecorder, 1)
+	go func() { written <- c.post(author, set("all", "", "/machine/env/BW_OWN", "v")) }()
+	waitForLockWaits(t, c.db, 1)
+	c.attach("own-entry", "machine:\n  env:\n    BW_OWN: !bwref registry/own\n", "registry/own")
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if p := wantProblem(t, <-written, 422, "validation-failed"); p["rule"] != "secret-not-here" {
+		t.Errorf("%v", p)
+	}
+}
+
 // §3.7 "Secrets": a hide of the machine's own text, asked for while a write runs, waits for the
 // write: the check of the caller and the scan of the references see that text the same way.
 func TestChangeHideInBetween(t *testing.T) {
@@ -263,6 +286,11 @@ func TestChangeHideInBetween(t *testing.T) {
 	go func() { written <- c.post(author, body) }()
 	// The write has checked the caller and waits to read the list.
 	waitForLockWaits(t, c.db, 1)
+	// A publication of the cluster locks every machine state so, and waits too: the write reads the
+	// sources and the import bases of one state.
+	if _, err := c.db.Exec(`SELECT FROM machine_state WHERE machine = $1 FOR UPDATE NOWAIT`, c.machine); err == nil {
+		t.Error("the write holds no machine state")
+	}
 	go func() { hidden <- c.do(c.api, hideCall(warden, "k-hide-race-change-00001", c.applied.ibr, "racing")) }()
 	waitForLockWaits(t, c.db, 2)
 	if err := tx.Commit(); err != nil {

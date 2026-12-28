@@ -35,7 +35,7 @@ const (
 // rules (§3.7 "Rules for typed values"), as do the old interface list's settings.
 var cardKinds = []string{"LinkConfig", "BondConfig", "BridgeConfig", "DummyLinkConfig", "MacVLANConfig", "VLANConfig",
 	"VRFConfig", "VXLANConfig", "VethConfig", "WireguardConfig", "DHCPv4Config", "DHCPv6Config", "Layer2VIPConfig",
-	"HCloudVIPConfig", "EthernetConfig"}
+	"HCloudVIPConfig", "EthernetConfig", "LinkAliasConfig"}
 
 const cardList = "/machine/network/interfaces"
 
@@ -247,11 +247,18 @@ func guardChangeReplay(ctx context.Context, db rowsQuerier, q *request) error {
 func writeChange(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, error) {
 	in, cluster := q.input.(*changeInput), q.r.PathValue("id")
 	place, machine := in.at()
-	// The machines whose texts the write reads are held, before the cluster's row (§5 rule 5): a hide and
-	// a new import base lock them, so every check of the caller below sees one state.
-	if _, err := tx.ExecContext(ctx, `SELECT FROM machine WHERE cluster = $1 AND ($2 = '' OR id = $2) ORDER BY id FOR SHARE`,
-		cluster, machine); err != nil {
-		return result{}, err
+	// The machines whose texts the write reads are held, then their states, before the cluster's row (§5
+	// rule 5): a hide locks a machine's row and a publication every state of the cluster, so what the
+	// statements below read is of one state. They are not joined to these: a locking read that waited
+	// checks only the locked row again.
+	for _, lock := range []string{
+		`SELECT FROM machine WHERE cluster = $1 AND ($2 = '' OR id = $2) ORDER BY id FOR SHARE`,
+		`SELECT FROM machine_state s JOIN machine m ON m.id = s.machine
+			WHERE m.cluster = $1 AND ($2 = '' OR m.id = $2) ORDER BY s.machine FOR SHARE OF s`,
+	} {
+		if _, err := tx.ExecContext(ctx, lock, cluster, machine); err != nil {
+			return result{}, err
+		}
 	}
 	revision, contract, err := lockChanges(ctx, tx, cluster)
 	if err != nil {

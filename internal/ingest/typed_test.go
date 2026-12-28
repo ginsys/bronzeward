@@ -48,6 +48,28 @@ func TestTypeRefusesReferenceForms(t *testing.T) {
 	}
 }
 
+// persistence-api.md §3.7 "Refusals of a write": what is no setting answers so before a value that
+// no parser takes, and a "$patch" key is one also as an alias.
+func TestTypeNotASettingFirst(t *testing.T) {
+	list := []string{"machine", "pods"}
+	for name, tc := range map[string]struct {
+		value string
+		path  []string
+		want  TypedFault
+	}{
+		"a name of the document": {"[unclosed", []string{"version"}, TypedNotASetting},
+		"a step that patches":    {"[unclosed", []string{"machine", "$patch"}, TypedNotASetting},
+		"nothing, at a name":     {"# only", []string{"version"}, TypedNotASetting},
+		"a setting":              {"[unclosed", list, TypedNotDecodable},
+		"an alias of $patch":     {`[{k: &a $patch}, {*a : delete}]`, list, TypedNotASetting},
+	} {
+		got, err := Type(Unresolved{s: &tc.value}, "", tc.path, func([]byte) (string, error) { return "", nil })
+		if err != nil || got.Fault != tc.want {
+			t.Errorf("%s: fault %q, %v; want %q", name, got.Fault, err, tc.want)
+		}
+	}
+}
+
 // persistence-api.md §3.7: the stored text reads back as the value that was typed, to its last line
 // end.
 func TestTypeKeepsTheValue(t *testing.T) {
