@@ -75,11 +75,40 @@ func (s Side) YAML() (string, error) {
 		}
 		return out
 	}
-	b, err := yaml.Marshal(clean(s.Node))
-	if err != nil {
-		return "", errors.New("places: a value that cannot be written")
+	return asYAML(clean(s.Node))
+}
+
+// asYAML is n as YAML that reads back as n. The library writes some blocks of text so that they do not;
+// those are quoted. The line break at the end is there only where it belongs to a block.
+func asYAML(n *yaml.Node) (string, error) {
+	var quote func(n *yaml.Node)
+	quote = func(n *yaml.Node) {
+		if n.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0 || strings.Contains(n.Value, "\n") {
+			n.Style = yaml.DoubleQuotedStyle
+		}
+		for _, c := range n.Content {
+			quote(c)
+		}
 	}
-	return strings.TrimSuffix(string(b), "\n"), nil
+	for quoted := false; ; quoted = true {
+		if quoted {
+			quote(n)
+		}
+		b, err := yaml.Marshal(n)
+		if err != nil {
+			return "", errors.New("places: a value that cannot be written")
+		}
+		for _, text := range []string{strings.TrimSuffix(string(b), "\n"), string(b)} {
+			var back yaml.Node
+			if quoted || yaml.Unmarshal([]byte(text), &back) == nil && len(back.Content) == 1 && same(n, back.Content[0]) {
+				return text, nil
+			}
+		}
+	}
+}
+
+func same(a, b *yaml.Node) bool {
+	return a.Kind == b.Kind && a.Value == b.Value && slices.EqualFunc(a.Content, b.Content, same)
 }
 
 // Secret reports whether a reference stands in what s says, an embedded document of it included.

@@ -772,6 +772,12 @@ Operator marking is therefore load-bearing, not a fallback, and an unmarked
 value outside those fields carries no promise of detection (design §6.9; E1 §8
 item 4).
 
+A text stored before the machinery knew a field can hold that field's secret as
+plain text. The read of what a machine gets (persistence and API §3.1.2) shows it
+as a secret, also at each other place that names the same YAML node by an alias.
+The same characters typed a second time are another node: nothing says that they
+are a secret, and that read shows them.
+
 The web console's form reads the same detector as a committed list, generated per
 contract from the machinery with the function this section describes, plus a
 short hand-kept table of the list's known gaps: the classes named above, and a
