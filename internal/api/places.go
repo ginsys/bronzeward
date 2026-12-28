@@ -12,9 +12,10 @@ import (
 	"github.com/ginsys/bronzeward/internal/places"
 )
 
-// placedText is one stored text at its place: a source revision, and for a fragment its name and layer.
+// placedText is one stored text at its place: a source revision, and for a fragment its name, its layer and
+// the profile that brings it, "" for none.
 type placedText struct {
-	revision, name, layer string
+	revision, name, layer, profile string
 	places.Text
 }
 
@@ -170,48 +171,63 @@ func readAsPlaces(machine places.Machine, texts []placedText) (readPlaces, error
 	}
 }
 
-// standing is what each machine of a cluster composes as the cluster stands, with no draft, and the texts
-// behind it. It checks nothing, so it answers a state that a publication refuses too. A machine without
-// an import base has none.
-func standing(ctx context.Context, tx *sql.Tx, cluster string) ([]snapshotMachine, map[string]storedSource, error) {
+// standingMachine is what one machine composes as its cluster stands, with no draft, and the texts behind it.
+type standingMachine struct {
+	snapshotMachine
+	sources  map[string]storedSource
+	profiles map[string]string // by fragment revision, the profile that brings it, none where a name selects it
+	faults   []selectionFault  // what a publication refuses in its selections
+}
+
+// standing reads a machine of the cluster, sql.ErrNoRows for one that is not there. It stops at no fault, so
+// it answers a state that a publication refuses too. A machine without an import base has no texts.
+func standing(ctx context.Context, tx *sql.Tx, cluster, machine string) (standingMachine, error) {
 	r := &snapshotReader{ctx: ctx, tx: tx, j: publishJob{cluster: cluster}}
 	if err := r.readStates(); err != nil {
-		return nil, nil, err
+		return standingMachine{}, err
 	}
 	machines, err := r.clusterMachines()
 	if err != nil {
-		return nil, nil, err
+		return standingMachine{}, err
 	}
-	machines = slices.DeleteFunc(machines, func(m snapshotMachine) bool { return m.importBase == "" })
-	for i := range machines {
-		machines[i].assignment = r.states["assignment"][machines[i].machine].revision
+	i := slices.IndexFunc(machines, func(m snapshotMachine) bool { return m.machine == machine })
+	if i < 0 {
+		return standingMachine{}, sql.ErrNoRows
 	}
-	sel, _, err := r.loadSelections(machines)
+	s := standingMachine{snapshotMachine: machines[i], profiles: map[string]string{}}
+	s.assignment = r.states["assignment"][machine].revision
+	sel, _, err := r.loadSelections([]snapshotMachine{s.snapshotMachine})
 	if err != nil {
-		return nil, nil, err
+		return s, err
 	}
-	for i := range machines {
-		machines[i].fragments = slices.DeleteFunc(sel.compose(r, machines[i].assignment), func(frv string) bool { return frv == "" })
+	s.faults = r.faults(sel, s.snapshotMachine)
+	if s.importBase == "" {
+		return s, nil
 	}
-	sources, err := r.readSources(machines)
-	if err != nil {
-		return nil, nil, err
+	sel.walk(r, s.assignment, func(frv, profile, _ string) {
+		if _, ok := s.profiles[frv]; !ok && profile != "" {
+			s.profiles[frv] = profile
+		}
+	})
+	s.fragments = slices.DeleteFunc(sel.compose(r, s.assignment), func(frv string) bool { return frv == "" })
+	if s.sources, err = r.readSources([]snapshotMachine{s.snapshotMachine}); err != nil {
+		return s, err
 	}
-	_, _, err = r.pinCAKey(sources) // a cluster with no first key keeps the key without a version
-	return machines, sources, err
+	_, _, err = r.pinCAKey(s.sources) // a cluster with no first key keeps the key without a version
+	return s, err
 }
 
-// storedTexts is the texts a snapshot composes for one of its machines, each at its place.
-func storedTexts(m snapshotMachine, sources map[string]storedSource) (places.Machine, []placedText, error) {
-	machine := places.Machine{Name: m.machine, Role: ingest.MachineRole([]byte(sources[m.importBase].document))}
+// storedTexts is the texts that a machine composes, each at its place.
+func storedTexts(m standingMachine) (places.Machine, []placedText, error) {
+	machine := places.Machine{Name: m.machine, Role: m.role}
 	var out []placedText
 	for i, revision := range slices.Concat([]string{m.importBase}, m.fragments) {
-		s := sources[revision]
+		s := m.sources[revision]
 		body, err := ingest.Stored(s.document, s.declarations)
 		if err != nil {
 			return machine, nil, fmt.Errorf("source %s: %w", revision, err)
 		}
-		t := placedText{revision: revision, name: s.name, layer: s.layer,
+		t := placedText{revision: revision, name: s.name, layer: s.layer, profile: m.profiles[revision],
 			Text: places.Text{At: placeOf(s.layer, machine), Own: i == 0, Body: body, Keys: map[string]string{}}}
 		for name, r := range s.declarations.References {
 			t.Keys[name] = fmt.Sprintf("%s@%d", s.generations[name], r.PinnedVersion())

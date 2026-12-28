@@ -159,7 +159,7 @@ func storedAs(t testing.TB, text string) ingest.Sanitized {
 }
 
 // build is the shape as a snapshot gives it.
-func (s storedShape) build(t testing.TB, generated string) (snapshotMachine, map[string]storedSource) {
+func (s storedShape) build(t testing.TB, generated string) standingMachine {
 	t.Helper()
 	parts := []compile.Part{{Text: storedAs(t, generated)}}
 	if s.extra != "" {
@@ -186,14 +186,14 @@ func (s storedShape) build(t testing.TB, generated string) (snapshotMachine, map
 			t.Fatal(err)
 		}
 	}
-	m := snapshotMachine{machine: "m", importBase: "ibr"}
+	m := snapshotMachine{machine: "m", importBase: "ibr", role: ingest.MachineRole([]byte(generated))}
 	sources := map[string]storedSource{"ibr": {document: string(imported.Documents())}}
 	for i, f := range s.fragments {
 		id := fmt.Sprintf("frv%d", i)
 		m.fragments = append(m.fragments, id)
 		sources[id] = storedSource{name: id, layer: f.layer, document: f.text}
 	}
-	return m, sources
+	return standingMachine{snapshotMachine: m, sources: sources}
 }
 
 // TestStoredReadAsPlaces: each stored shape, read as places, composes to what today's order gives.
