@@ -3083,7 +3083,9 @@ Kubernetes version, ingestion's rules applied while composing) is
 `422 validation-failed` naming the rule, the machine, the input and the
 redacted paths and message (compilation §8.3). Where the input is a fragment
 (`fragment[N]`, the Nth fragment of the machine's composition), the refusal also
-carries `fragment`, the name its author gave the fragment, and `layer`; a
+carries `fragment`, the name its author gave the fragment, and `layer`; where
+the name holds or spells a resolved value, so that the message would redact it,
+`fragment` reads `<redacted>`. A
 refusal of the base, of the cluster, or with no input carries neither, and a
 client that does not read them still has the position in `input`. A message is
 redacted by template and withheld where the template cannot explain it, and

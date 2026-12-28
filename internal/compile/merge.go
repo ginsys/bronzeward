@@ -257,6 +257,11 @@ func saidName(n string, red redactor) string {
 	return n
 }
 
+// SaidName is n, a name of in's composition, as a refusal of in gives it beside its message (§8.3).
+func SaidName(in Input, n string) string {
+	return saidName(n, newRedactor(append([]Source{in.Base}, in.Fragments...)))
+}
+
 // layerName names a layer of a composition in a refusal.
 func layerName(i int, sources []Source, red redactor) string {
 	switch {

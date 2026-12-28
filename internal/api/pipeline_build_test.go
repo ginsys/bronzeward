@@ -438,7 +438,7 @@ func TestNamingFragment(t *testing.T) {
 			if c.input != "" {
 				ref = ref.with("input", c.input)
 			}
-			got := namingFragment(ref, m, s)
+			got := namingFragment(ref, m, s, compile.Input{})
 			fragment, hasFragment := got.extra["fragment"]
 			layer, hasLayer := got.extra["layer"]
 			if c.fragment == "" {
@@ -452,7 +452,7 @@ func TestNamingFragment(t *testing.T) {
 			}
 		})
 	}
-	if namingFragment(nil, m, s) != nil {
+	if namingFragment(nil, m, s, compile.Input{}) != nil {
 		t.Fatal("namingFragment(nil) is not nil")
 	}
 }

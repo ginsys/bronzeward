@@ -159,7 +159,7 @@ func (a *API) compileMachine(m snapshotMachine, s snapshot, sources map[string]c
 		kubernetes, err = compiled.KubernetesVersion(s.contract)
 	}
 	ref, err := compileRefusal(m.machine, err)
-	return compiled, kubernetes, namingFragment(ref, m, s), err
+	return compiled, kubernetes, namingFragment(ref, m, s, in), err
 }
 
 // machineRecords is m's artifact without its ciphertext: the configuration digest, the redacted
@@ -240,8 +240,10 @@ func machineRecords(m snapshotMachine, c compile.Compiled, s snapshot, pins pinn
 
 // namingFragment adds the name and layer of the fragment a refusal's input is ("fragment[N]" is
 // the Nth of m's fragments, compile.inputName) so a person reads the word they chose, not a
-// position. A refusal of the base, of the cluster, or with no input is returned as it was.
-func namingFragment(ref *refusal, m snapshotMachine, s snapshot) *refusal {
+// position. The name is said as the refusal's message says it: redacted where it holds or spells a
+// resolved value of the composition, in. A refusal of the base, of the cluster, or with no input is
+// returned as it was.
+func namingFragment(ref *refusal, m snapshotMachine, s snapshot, in compile.Input) *refusal {
 	if ref == nil {
 		return nil
 	}
@@ -254,7 +256,7 @@ func namingFragment(ref *refusal, m snapshotMachine, s snapshot) *refusal {
 	if !ok || src.name == "" {
 		return ref
 	}
-	return ref.with("fragment", src.name).with("layer", src.layer)
+	return ref.with("fragment", compile.SaidName(in, src.name)).with("layer", src.layer)
 }
 
 // compileRefusal is ruling R33 for a compilation's failure on machine ("" for the cluster): a
