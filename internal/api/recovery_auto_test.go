@@ -375,6 +375,36 @@ func TestServerRetriesDependencies(t *testing.T) {
 	ae.nothingSent(t)
 }
 
+// §7.3 step 5: an operation the restore brought back with no attempt keeps its machine closed only
+// until the normal restart, whose executor ends it cancelled. The server then accounts for, marks and
+// releases the machine by itself, which the recovery instance says beforehand.
+func TestServerGoesOnAfterNormalRestart(t *testing.T) {
+	t.Parallel()
+	ae := newAutoEnv(t)
+	ae.restoredOp(t, false)
+	r := ae.restored(t, "normal", nil)
+	ae.passes(t, r, "the good scope is released", func() bool { return ae.scope(t, ae.machine) == "released" })
+	ae.more(t, r, 4)
+	if s := ae.scope(t, ae.m2); s != "pre-restore-unaccounted" {
+		t.Fatalf("on the recovery instance the scope is %s; want pre-restore-unaccounted", s)
+	}
+	ae.shows(t, r, ae.m2, "by-hand", "after a normal restart the server goes on once that operation has ended")
+
+	life, stop := context.WithCancel(t.Context())
+	idle := make(chan struct{})
+	a := ae.executor(t, life, idle, options{nodeTimeout: 3 * time.Second})
+	a.startExecutor()
+	defer stopping(a, stop)
+	until(t, a, idle, "the restored operation is cancelled", func() bool {
+		return count(t, ae.db, `SELECT count(*) FROM operation WHERE machine = $1 AND state = 'cancelled'`, ae.m2) == 1
+	})
+	ae.passes(t, a, "the scope is released", func() bool { return ae.scope(t, ae.m2) == "released" })
+	if n := count(t, ae.db, `SELECT count(*) FROM act WHERE action LIKE 'recovery.%' AND action <> 'recovery.enter'`); n != 0 {
+		t.Fatalf("%d recovery acts beside the entry", n)
+	}
+	ae.nothingSent(t)
+}
+
 // Acceptance plan S7's variant deleting the artifact key: a scope is blocked on the release that
 // names it and stays so with the executor moved to a new key. A release under the new key, selected
 // as Desired, is what takes a machine out; the machine whose Desired still names the old key stays.

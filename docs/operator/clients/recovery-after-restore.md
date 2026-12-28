@@ -75,14 +75,15 @@ Server           recovery mode ends by itself once every machine is released
 
 MACHINE    SCOPE STATE              NEXT
 <machine>  pre-restore-unaccounted  the server goes on by itself: a request sent before the restore may still land on it, not before <time>
-<machine>  pre-restore-unaccounted  by hand: the restore brought back an open operation on it; account for it by hand; account the scope: bronzewardctl --context '<context>' recovery scope-account '<machine>'
+<machine>  pre-restore-unaccounted  by hand: the restore brought back an open operation on it; after a normal restart the server goes on once that operation has ended, or account for it by hand; account the scope: bronzewardctl --context '<context>' recovery scope-account '<machine>'
 ```
 
 Each machine's `NEXT` says who goes on. `the server goes on by itself` means the server tries again
 by itself; where the reason is something it cannot reach or read (the machine, OpenBao), bringing it
-back is yours. `by hand` is a machine that stays closed: it gives the reason and your next step.
-`not known` means the server you asked cannot say. A machine that stays closed does not hold up the
-others.
+back is yours. `by hand` is a machine that stays closed: it gives the reason and your next step. One
+that reads `after a normal restart the server goes on` needs nothing from you but that restart,
+unless its operation stays `unresolved`. `not known` means the server you asked cannot say. A machine
+that stays closed does not hold up the others.
 
 At the end, "Recovery mode" reads `off`, and "Exited" says `by the server`. After a restore of the
 database, a machine you added after the backup is not here: add it again. `bronzewardctl status`
