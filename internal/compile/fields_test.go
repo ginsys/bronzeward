@@ -42,6 +42,8 @@ func TestCheckFields(t *testing.T) {
 		// Talos reads an enum in any letters, so the value table does too.
 		"a newer value in capitals": {"v1.14", "apiVersion: v1alpha1\nkind: UserVolumeConfig\nname: d\nvolumeType: TmpFs\n",
 			RuleDecode, []string{"doc[0]/volumeType"}},
+		"a newer value in binary": {"v1.14", "apiVersion: v1alpha1\nkind: UserVolumeConfig\nname: d\nvolumeType: !!binary VG1wRnM=\n",
+			RuleDecode, []string{"doc[0]/volumeType"}},
 	} {
 		err := CheckFields(c.contract, []byte(c.text))
 		var e *Error

@@ -46,6 +46,21 @@ type Candidate struct {
 	caMatched bool
 	// extracted is the paths of the values step 3 took out, redacted as a refusal's are.
 	extracted []string
+	// unstored counts the input's leading empty documents, which the sanitized text does not hold.
+	unstored int
+}
+
+// Submitted is paths of the sanitized text with its documents counted as the input counts them.
+func (c *Candidate) Submitted(paths []string) []string {
+	out := make([]string, len(paths))
+	for i, s := range paths {
+		if p, err := ParsePath(s); err == nil {
+			p.Doc += c.unstored
+			s = p.String()
+		}
+		out[i] = s
+	}
+	return out
 }
 
 // Extracted is the paths of the values the candidate took out, for a caller that takes none: they
@@ -226,7 +241,7 @@ func extract(req Request, guarded bool) (_ *Candidate, err error) {
 	if err := validateRefs(back, decl, misplaced); err != nil {
 		return nil, inInput(from(err, validateSources(exs, removed, misplaced, err)), dropAt)
 	}
-	c := &Candidate{docs: out, decl: decl, filled: filled}
+	c := &Candidate{docs: out, decl: decl, filled: filled, unstored: len(docs) - len(back)}
 	var at []string
 	for _, ex := range exs {
 		for _, p := range ex.paths {

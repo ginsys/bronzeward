@@ -236,7 +236,8 @@ func (w *walker) walk(s *Shape, n *yaml.Node, at, pattern []string) {
 		}
 	case yaml.ScalarNode:
 		value := n.Value
-		if w.text { // Talos reads an enum in any letters, and writes it as a ValueTable names it
+		// Talos reads an enum decoded and in any letters, and writes it as a ValueTable names it.
+		if w.text && n.Decode(&value) == nil {
 			value = strings.ToLower(value)
 		}
 		if since := w.values[strings.Join(pattern, "/")][value]; since != "" {

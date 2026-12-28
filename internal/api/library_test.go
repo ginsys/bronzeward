@@ -362,8 +362,9 @@ func TestLibrarySaveChecks(t *testing.T) {
 			[]string{"doc[0]", "doc[1]"}},
 		{"a null", "null\n", "fragment-unreadable", []string{"doc[0]"}},
 		{"an empty block", "{}\n", "rejected", []string{"doc[0]"}},
-		{"two versions", "version: v1alpha1\nmachine:\n  env:\n    A: " + value + "\n---\nversion: v1beta1\n", "fragment-unreadable",
-			[]string{"doc[0]/version", "doc[1]/version"}},
+		// The first document is empty and is not stored; the positions are still the submitted ones.
+		{"two versions", "---\n---\nversion: v1alpha1\nmachine:\n  env:\n    A: " + value + "\n---\nversion: v1beta1\n---\n", "fragment-unreadable",
+			[]string{"doc[1]/version", "doc[2]/version"}},
 		// The third document says nothing of the setting in dispute.
 		{"a setting twice", "machine:\n  env:\n    A: a\n---\nmachine:\n  env:\n    A: " + value + "\n---\nmachine:\n  env:\n    B: b\n",
 			"fragment-unreadable", []string{"doc[0]", "doc[1]", "doc[2]", "doc[0]/machine/env/A", "doc[1]/machine/env/A"}},
