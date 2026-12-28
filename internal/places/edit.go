@@ -260,44 +260,54 @@ func (e *editor) apply(c Change) string {
 	return ""
 }
 
-// typed gives the value that a typed text stands for, or why the own text takes none: it holds a
-// reference in one of its documents, as the write judges it, or it cannot be read, as a value that
-// holds itself or grows without bound through its aliases cannot.
+// typed gives the value that a typed text stands for, or why the own text takes none. A reference
+// goes first, in any of its documents, as in the write.
 func (e *editor) typed(text string) (*yaml.Node, string) {
-	const unreadable = "the typed value cannot be read"
-	var first *yaml.Node
-	for d := yaml.NewDecoder(strings.NewReader(text)); ; {
+	var docs []*yaml.Node
+	var broken error
+	for d := yaml.NewDecoder(strings.NewReader(text)); broken == nil; {
 		var doc yaml.Node
-		if err := d.Decode(&doc); errors.Is(err, io.EOF) && first != nil {
-			return e.copy(first, nil), ""
-		} else if err != nil || len(doc.Content) == 0 {
-			return nil, unreadable
-		}
-		if referenceIn(&doc) {
-			return nil, "the typed value holds a reference"
-		}
-		if mergeIn(&doc) {
-			return nil, unreadable
-		}
-		if first == nil {
-			var expanded any // the library refuses here what copy could not end
-			if doc.Decode(&expanded) != nil {
-				return nil, unreadable
-			}
-			first = doc.Content[0]
+		if broken = d.Decode(&doc); broken == nil {
+			docs = append(docs, &doc)
 		}
 	}
+	if slices.ContainsFunc(docs, referenceIn) {
+		return nil, "the typed value holds a reference"
+	}
+	if !errors.Is(broken, io.EOF) || len(docs) == 0 || len(docs[0].Content) == 0 {
+		return nil, unreadable
+	}
+	for _, doc := range docs {
+		if why := untakeable(doc); why != "" {
+			return nil, why
+		}
+	}
+	return e.copy(docs[0].Content[0], nil), ""
 }
 
-// mergeIn reports whether a block in n or below it has a merge key, as the write judges one. A
-// decode skips what a merge overrides, so it would pass over a value there that copy cannot end.
-func mergeIn(n *yaml.Node) bool {
-	for i := 0; n.Kind == yaml.MappingNode && i < len(n.Content); i += 2 {
-		if deref(n.Content[i]).ShortTag() == "!!merge" {
-			return true
+const unreadable = "the typed value cannot be read"
+
+// untakeable says why no own text takes a value with this node in it, "" where one does: an alias,
+// which can make a short text stand for a value without end, a merge key, a key that is no scalar,
+// or one that stands twice in its block.
+func untakeable(n *yaml.Node) string {
+	if n.Kind == yaml.AliasNode {
+		return "the typed value holds an alias"
+	}
+	for _, c := range n.Content {
+		if why := untakeable(c); why != "" {
+			return why
 		}
 	}
-	return slices.ContainsFunc(n.Content, mergeIn)
+	seen := map[string]bool{}
+	for i := 0; n.Kind == yaml.MappingNode && i < len(n.Content); i += 2 {
+		k := n.Content[i]
+		if k.Kind != yaml.ScalarNode || k.ShortTag() == "!!merge" || seen[k.Value] {
+			return unreadable
+		}
+		seen[k.Value] = true
+	}
+	return ""
 }
 
 // referenceIn reports whether a node or one below it holds a reference. An alias is not followed:

@@ -3,6 +3,7 @@ package places
 import (
 	"maps"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -190,7 +191,7 @@ func TestEditValueWithReference(t *testing.T) {
 		}
 	}
 	// The write's rule: the tag however it is written, the letters in any text, in any document.
-	for _, value := range []string{"!bw%72ef a", `"\x21bwref a"`, `{'!bwref a': b}`, "!!binary IWJ3cmVmIGE=", "a\n---\n!bw%72ef a"} {
+	for _, value := range []string{"!bw%72ef a", `"\x21bwref a"`, `{'!bwref a': b}`, "!!binary IWJ3cmVmIGE=", "a\n---\n!bw%72ef a", "[{<<: {k: a}}]\n---\n!bw%72ef a", "!bwref a\n---\n["} {
 		got, unfit := edited(t, text, setTo("/machine/env/B", value))
 		if len(unfit) != 1 || got != text || unfit[0].Reason != "/machine/env/B: the typed value holds a reference" {
 			t.Errorf("%s: %v\n%s", value, unfit, got)
@@ -206,8 +207,8 @@ func TestEditValueWithReference(t *testing.T) {
 	}
 }
 
-// A value that holds itself, or grows without bound through its aliases, cannot be read; an alias
-// beside what it names is a value like any other.
+// A typed value holds no alias, which can make a short text stand for a value without end; no
+// merge key; and no key that could not be written out again.
 func TestEditTypedAliases(t *testing.T) {
 	const text = "version: v1alpha1\nmachine:\n  type: worker\n"
 	bomb := "a: &a [x, x, x, x, x, x, x, x, x]\n"
@@ -215,25 +216,31 @@ func TestEditTypedAliases(t *testing.T) {
 		alias := level[len(level)-2:]
 		bomb += level + strings.Repeat(", "+alias, 8) + "]\n"
 	}
-	// A decode skips what a merge overrides, so no merge key is taken.
 	hidden := "k: x\n<<:\n  k:\n    " + strings.ReplaceAll(strings.TrimSuffix(bomb, "\n"), "\n", "\n    ")
-	for name, value := range map[string]string{
-		"a cycle behind a merge":        "&a {k: x, <<: {k: *a}}",
-		"nested aliases behind a merge": hidden,
-		"a merge":                       "{<<: {k: a}}",
-		"a key that names a merge key":  "{a: &m <<, b: {*m : {c: d}}}",
+	for why, values := range map[string][]string{
+		"holds an alias": {"{A: &x b, B: *x}", "[&a " + strings.Repeat("x", 4096) + strings.Repeat(", *a", 1000) + "]",
+			"&a [*a]", "&a {b: *a}", bomb, "&a {k: x, <<: {k: *a}}", hidden, "{a: &m <<, b: {*m : {c: d}}}"},
+		"cannot be read": {"{<<: {k: a}}", "{a: 1, b: {c: 1, c: 2}}", "{[a]: b}", "a\n---\n{<<: {k: a}}"},
 	} {
-		got, unfit := edited(t, text, setTo("/machine/env", value))
-		if len(unfit) != 1 || got != text || unfit[0].Reason != "/machine/env: the typed value cannot be read" {
-			t.Errorf("%s: %v", name, unfit)
+		for _, value := range values {
+			got, unfit := edited(t, text, setTo("/machine/env", value))
+			if len(unfit) != 1 || got != text || unfit[0].Reason != "/machine/env: the typed value "+why {
+				t.Errorf("%.40q: %v", value, unfit)
+			}
 		}
 	}
-	if got, unfit := edited(t, text, setTo("/machine/env", "{'<<': b}")); got != text+"  env: {'<<': b}\n" || len(unfit) != 0 {
-		t.Errorf("a quoted text: %v\n%s", unfit, got)
+	for value, want := range map[string]string{"{'<<': b}": "{'<<': b}", "{A: &x b}": "{A: b}"} {
+		if got, unfit := edited(t, text, setTo("/machine/env", value)); got != text+"  env: "+want+"\n" || len(unfit) != 0 {
+			t.Errorf("%q: %v\n%s", value, unfit, got)
+		}
 	}
-	got, unfit := edited(t, text, setTo("/machine/env", "{A: &x b, B: *x}"))
-	if want := text + "  env: {A: b, B: b}\n"; got != want || len(unfit) != 0 {
-		t.Errorf("an alias: %v\n%s", unfit, got)
+	// Keys that stand many times over cost no more than the text that holds them.
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	_, unfit := edited(t, text, setTo("/machine/env", strings.Repeat("x: 0\n", 2000)))
+	runtime.ReadMemStats(&after)
+	if mb := (after.TotalAlloc - before.TotalAlloc) >> 20; len(unfit) != 1 || mb > 32 {
+		t.Errorf("repeated keys: %d MB, %v", mb, unfit)
 	}
 }
 
