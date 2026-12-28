@@ -2672,6 +2672,241 @@ rules approve again once recovery mode ends, as every restored right does
 8. The role: each role below `admin` and a service holding `publisher` with
    every permission are refused; an `admin` who is a person is admitted.
 
+### 3.7 Changes that wait (specified, not built)
+
+**Specified, not built** (ginsys/bronzeward#1731). It is
+[step 2](../design/way-of-working.md#step-2-try-a-change-and-compare-it) of the
+way of working: a person changes a place of a cluster and reads, for each
+machine, what it runs now and what it would get. Nothing is saved or sent; a
+version comes with step 4 (ginsys/bronzeward#1733). Places, texts and which text
+wins are [compilation §6.4](compilation.md#64-which-text-gives-a-setting).
+
+**One list for each cluster,** shared by everybody. No publication, plan or
+release reads it, and today's drafts work as before.
+
+#### What is stored
+
+A change is one row of a new table, `waiting_change`. A cluster has at most one
+row for a place and a target.
+
+| Column | Holds |
+| --- | --- |
+| `id`, `cluster` | the change and its cluster |
+| `place`, `machine` | `all`, `controlplane`, `worker`, or `machine` with the machine |
+| `act` | `set`, `unset`, `leave-out`, `attach` or `detach` |
+| `target` | for the first three, a document (kind and name) and a path, or a card's name; for the last two, a fragment or a profile |
+| `text` | the typed value, after extraction; empty for the other acts |
+| `item_revision` | the revision that `attach` names |
+| `author`, `time` | who wrote the row last, and when |
+| `revision` | a number from one counter of the cluster, never used twice |
+
+#### The routes
+
+Every answer carries `Cache-Control: no-store`. A write takes an
+`Idempotency-Key` (§7) and `Bronzeward-Expected-Epoch` (§9.1) and records an act
+(§10.5). Its body can hold a secret, so the route is keyed (§7.1).
+
+| Route | Does | Who |
+| --- | --- | --- |
+| `GET /clusters/{id}/changes` | the list, paged (§9.1), oldest first | any role on the cluster, a service included |
+| `POST /clusters/{id}/changes` | writes a change: `201` for a new row, `200` where it replaces one | `author` on the cluster, a service included, and see the refusals |
+| `DELETE /clusters/{id}/changes/{change}?baseRevision=n` | **Undo**: removes the row, whoever wrote it; `204`; `404 not-found` or `409 conflict` `rule: stale-base` as below | `author` on the cluster, a service included |
+| `GET /clusters/{id}/changes/comparison?machine=<id>` | compares one machine | any role on the cluster, a service included |
+
+The body of the `POST`:
+
+| Member | Content |
+| --- | --- |
+| `place` or `machine` | exactly one: `all`, `controlplane` or `worker`, or a machine's identifier |
+| `act` | as above |
+| `document`, `pointer` | for `set`, `unset` and `leave-out`: the setting, as compilation §6.4 names it |
+| `card`, `addresses`, `gateway`, `dhcp` | instead of those two, for the address of one network card |
+| `value` | for `set` of a setting: the value as YAML text |
+| `fragment` or `profile`, `revision` | for `attach`; `detach` names no revision |
+| `baseRevision` | the revision of the row that the caller saw at this place and target; left out where it saw none |
+
+#### What each act does
+
+| Act | The page says | Result |
+| --- | --- | --- |
+| `set` | (typing) | the place's own text says this value |
+| `unset` | Use the wider value | takes out what the place's own text says; a library item at the same place then counts |
+| `leave-out` | Leave it out here | the own text gets `$patch: delete`: absent here, although a wider place or the library gives it (compilation §6.4 rule 6) |
+| `attach` | Attach | the item stands at the place, and every other version of that name goes from each machine of the place, wherever it stood |
+| `detach` | Detach | the whole item goes from each machine of the place: a profile with all its fragments; a fragment that is also attached directly stays |
+
+- A place has **one own text**. The rows change it and never add a second one,
+  which rule 4 of compilation §6.4 would refuse. At a machine it is the import
+  base in use, which stays stored as it is; elsewhere it starts empty.
+- A **card address** is one row: addresses, gateway and the DHCPv4 choice
+  together. It is written in the form in which the place's own text already
+  states that card, and else in the newer documents.
+- A change takes away only what is **stored**, never what another waiting change
+  attaches. So the same rows give the same result in every order.
+- **A row is never removed by itself.** A row that says what already stands
+  stays: the comparison says that nothing changes, and Undo takes it away.
+- A write to the same place and target replaces the row. Undo removes it, so
+  what was there before comes back exactly.
+
+#### Who may read a machine's own text
+
+A person who holds `author` on the cluster and passes every check of
+`GET /import-base-revisions/{id}/document` (§9.2) for each import base revision
+that is read. A service passes for no machine. Where this section says that a
+caller **passes**, it means this.
+
+#### Refusals of a write
+
+The first that applies answers. Nothing is stored.
+
+| Answer | When | The page says |
+| --- | --- | --- |
+| `403 forbidden` | no `author` on the cluster | the roles that would do (§9.4) |
+| `404 not-found` | no such cluster or machine; a fragment or profile that is neither this cluster's nor in the library, also where another cluster has it | not found |
+| `403 forbidden`, `rule: own-text` | `set`, `unset` or `leave-out` at a machine by a caller who does not pass. One fixed answer, given before anything looks at a text | "You may not read this machine's own settings, so you cannot type here." |
+| `409 conflict`, `rule: stale-base` | `baseRevision` is not the revision of the row that is there now: the row changed, went or appeared | "NAME changed this at TIME. Read it again." |
+| `409 conflict`, `rule: overlaps` | at one place, a path that holds, or is held by, the path of another row, or a card and a setting of that card | "Undo CHANGE first." |
+| `409 conflict`, `rule: overlaps` | two rows of one library item, by name, at places that share a machine. Control planes and workers share none | "Undo CHANGE first." |
+| `409 conflict`, `rule: comes-with-profile` | `attach` of another version of a fragment that a profile brings to a machine of the place, judged with the waiting changes counted in | "PROFILE brings it. Attach a newer PROFILE or detach it." |
+| `422 validation-failed`, `rule: secret-not-here` | see [Secrets](#secrets) | "Passwords and keys cannot be typed here yet." |
+| `409 conflict`, `rule: nothing-here` | `unset` where the place's own text says nothing there | "This place says nothing of its own here.", with Leave it out here, Detach or typing |
+| `422 validation-failed`, `rule: not-a-setting` | `value` holds a merge key or a `$patch`, or `pointer` names what names a document | "Type the value itself." |
+| `422 validation-failed`, `rule: not-decodable` | a wrong type or an unknown field for the cluster's Talos version | Talos's reason, with the typed text taken out (§9.4) |
+| `422 validation-failed`, a rule of [typed values](#rules-for-typed-values) | as listed there | as listed there |
+
+#### Secrets
+
+**Step 2 takes no secret.** A typed value goes through the extraction of
+[compilation §2.3](compilation.md#23-pipeline), with no mark and no declared
+reference.
+
+| Case | Result |
+| --- | --- |
+| extraction would make a reference; the value holds `!bwref`; or a text that counts for a machine of the place holds a reference at or under the setting. The texts looked at are the library fragments and the import bases for which the caller passes, never another | `422` `secret-not-here` for `set`, `unset` and `leave-out`. It names the path only. No generation is committed: nothing goes to OpenBao, there is no claim and no row, and no log holds the value |
+| a secret typed where nothing marks it | stored as text, as in any source today ([compilation §2.4](compilation.md#24-what-identification-does-not-promise)) |
+
+Step 4 takes a typed secret before it removes today's way of giving one.
+
+#### Rules for typed values
+
+The address rules look at typed text only. An attached text is checked by Talos
+alone.
+
+| Refused | The page says | Talos itself |
+| --- | --- | --- |
+| the network address (IPv4 /30 and wider, IPv6 below /127) | "This is the address of the network itself." | accepts |
+| the broadcast address (IPv4) | "This is the broadcast address of the network." | accepts |
+| a loopback card address, gateway or shared address | "A loopback address stays inside the machine." | accepts |
+| a gateway and a destination of different families | "The gateway and the destination are not of the same kind." | accepts |
+| a card address with an IPv4 gateway, no IPv4 address and no DHCPv4 | "This card has no IPv4 address for that gateway." | accepts |
+| a fixed card address at another place than a machine. A shared virtual address of the control planes is allowed | "A fixed card address is for one machine at a time." | cannot see it |
+| the same name twice in the certificate names | "This name is in the list already." | accepts |
+| a device setting written `/…`, `sys/…` or with `..` | "Type the path below /sys." | refuses only an empty key |
+
+#### The comparison
+
+One machine per request. The server reads the stored cluster and the cluster
+with the rows applied, as compilation §6.4 reads places, in one
+`REPEATABLE READ` snapshot. It stores nothing, records no act, opens no secret
+and calls no node; made-up text stands for each secret. The list is one read;
+reading 100 machines takes seconds (compilation §6.4), so no answer holds them
+all.
+
+| Member | Content |
+| --- | --- |
+| `machine` | identifier, name and role |
+| `changes` | the identifier and revision of each row applied; where the list differs, the answer is outdated |
+| `release` | the `Applied` release, or `null`, and `sameTexts` |
+| `compared`, `reason` | `false` with `no-release`, `no-import-base` or a reason of compilation §6.4. Nothing is then compared, and the page never says "no change" |
+| `settings` | each setting with what the machine `runs` and what it `would` get, each with `from`, `beats` and `same`, and the rows that touch it |
+| `published` | where `sameTexts` is `false`: the settings in which the stored cluster differs from the `Applied` release, "published, not on this machine yet" |
+| `blocked` | "Cannot be saved": what Talos refuses in the result and not in the stored cluster, and what the place rules refuse |
+| `warnings` | the table below |
+| `configuration` | what the machine would get, as YAML, secrets as their names |
+
+- `runs` is the `Applied` release read as places from the import base, the
+  assignment and the fragment and profile revisions that it records. That these
+  records rebuild its texts is **read, not run**, until the change that builds
+  this shows it.
+- Every comparison says: "Changes made on the machine outside Bronzeward are not
+  in this."
+- A value typed at a wider place does not move a machine that says its own: it
+  `would` keep its own, with the typed one under `beats`.
+- An Undo can leave two versions of one fragment on a machine: detach a profile,
+  attach a fragment that it brought, then undo the detach. Nothing else changes,
+  and the clash stands under `blocked`.
+
+| Warning | When | The page says |
+| --- | --- | --- |
+| eviction limits | hard limits are given, fewer than the five that the kubelet has by default, and `mergeDefaultEvictionSettings` is not `true` | "These limits are switched off: …". This was read in Kubernetes v1.38.0. For a cluster at another version it says "may be switched off" |
+| no address | no card of the result gets an address | "No card gets an address: this machine would leave the network." |
+| two gateways | two default gateways of one priority | Talos's own warning: only one is used |
+
+#### Who gets what
+
+| Read | A caller who passes | Every other caller (a viewer, a service, an author who does not pass) |
+| --- | --- | --- |
+| a row in the list | with its value | setting or item, place, author and time; no value |
+| the comparison | all members above | `machine`, `changes`, `release`, `withheld: true`, and in `settings` every setting that a row touches, changed or not, taken from the rows and the library texts alone. No values, `from`, `beats` or `same`; no `compared`, `reason`, `published`, `blocked`, `warnings` or `configuration`. The page says "not compared for you" |
+
+For a row at another place than a machine, `author` on the cluster, as a person,
+reads the value.
+
+#### What the clients show
+
+- The page says that saving comes with step 4.
+- The cursor stays on the changed row; after Undo, on the row that came back;
+  after a refusal, in the field, which keeps the typed text.
+- Beside the choice of address order: "v1 sorts by the address, v2 prefers the
+  smaller network; unset is v1."
+- The command line has `bronzewardctl config set`, `unset`, `leave-out`,
+  `attach` and `detach`, and `changes show` and `undo`.
+
+#### With the rest of this contract
+
+- Recovery mode accepts a change as it accepts a draft (§12.2), and a restore
+  treats one as a draft (§12.3).
+- When this is built, deleting a cluster (§3.6) deletes its rows.
+- The routes then take the next API revision (§9.1) and their rows in the tables
+  of §9.2, §10.3.4 and §10.6, and in §3.2.1's table of views.
+
+#### Tests the contract requires
+
+Each with a control that can fail.
+
+1. Publications, plans and releases are the same with and without waiting rows.
+2. Each refusal, and which one answers where two apply; no row changes.
+3. A refused secret leaves no row, claim or OpenBao write, and no value in any
+   log or answer.
+4. Two machines that differ only in a hidden value give a caller who does not
+   pass the same answer to every write, and the same comparison.
+5. Of two writes with the same `baseRevision`, one is refused.
+6. The same rows written in every order give the same comparison.
+7. A value typed over one of the import base changes the result; the stored base
+   does not change.
+8. `unset` beside a library item at the same place, and where the place says
+   nothing; `leave-out` over a wider place and over the library.
+9. A newer version attached; the profile refusal; a three-layer profile detached
+   at the workers, with the control planes keeping all of it; another cluster's
+   fragment; the Undo case above.
+10. The comparison: `sameTexts` `false`; no `Applied` release; a machine that
+    cannot be read; each reader of "Who gets what", with a hidden base and a
+    file import.
+11. Each rule for typed values and each warning, with an accepted value beside
+    the refused one.
+12. Deleting the cluster removes its rows.
+
+#### Chosen, and not chosen
+
+| Chosen | Not chosen, and why |
+| --- | --- |
+| one list for a cluster | a list for each person: they would collide only at saving |
+| a table of its own | today's draft: a publication reads it, and its assignments are per machine and need a layer |
+| secrets are refused | taking them now: a second path for secrets |
+| a row stays until Undo | removing a row that equals what stands: the removal would answer a guess about a hidden value |
+| typing at a machine needs the right to read its text | letting every author type: `unset`, the secret refusal and the result would answer guesses about that text |
+| no order among rows | the order of writing: a result that depends on it cannot be read from the list |
+
 ## 4. Revisions and optimistic concurrency
 
 Design: [§7.2](../design/Talos_Configuration_and_Machine_Management_Design.md#72-relational-revision-model-and-backend-contract),

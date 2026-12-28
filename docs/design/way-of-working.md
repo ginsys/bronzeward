@@ -240,8 +240,10 @@ Two rules hold in every step. Nothing reaches a machine without an approved plan
 - **Server:** the changes that wait in a cluster, the comparison for each machine, and the check of every value.
 - **Pages:** Configuration to change, Changes to compare. **Manual:** the page on configuration grows.
 - **Replaces:** nothing yet. Until step 11 you take a newer version of a fragment by attaching that version in place of the older one.
-- **To settle in the build, for addresses:** refuse the address of the network itself, the broadcast address, loopback addresses, and a gateway of the other address family. One address is one change with one Undo. Say what happens when two cards have a gateway, and when a link has no DHCP and no address, which takes the machine off the network.
-- **To settle in the build, for the rest:** the same name twice in the machine certificate; device settings are paths under `/sys`; what the two address orders of Talos do; limits for eviction that reset each other; how you remove a setting that a wider place gives; where the cursor stands after a press; the configuration shown as YAML.
+- **Passwords and keys** are refused in this step. Step 4 takes them.
+- **Settled, for addresses** ([the contract](../spec/persistence-api.md#37-changes-that-wait-specified-not-built), not built yet): the address of the network itself, the broadcast address, a loopback address and a gateway of the other address family are refused. One card's addresses, gateway and DHCP choice are one change. Two default gateways of one priority, and a machine that no card gives an address, are warnings in the comparison.
+- **Settled, for the rest:** a certificate name typed twice is refused. A device setting is typed as a path below `/sys`. The page says how the two address orders of Talos differ, and warns when eviction limits switch others off. "Leave it out here" removes what a wider place gives. The cursor stays on the row that you changed. The configuration that a machine would get can be read as YAML.
+- **At a machine whose own settings you may not read,** you cannot type.
 
 ### Step 3. The library by itself
 
