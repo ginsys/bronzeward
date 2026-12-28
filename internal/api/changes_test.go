@@ -761,25 +761,38 @@ func TestChangeAtOnce(t *testing.T) {
 		if !slices.Equal(codes, []int{201, 409}) {
 			t.Fatalf("round %d: %v", i, codes)
 		}
-		// And two that replace the row the first left, at its revision.
-		var rev float64
-		if err := c.db.QueryRow(`SELECT max(revision) FROM waiting_change`).Scan(&rev); err != nil {
-			t.Fatal(err)
-		}
-		body := set("all", "", fmt.Sprintf("/machine/env/BW_%d", i), "x", rev)
-		for j := range codes {
-			wg.Add(1)
-			k := fmt.Sprintf("k-change-replace-%02d-%02d", i, j)
-			go func() {
-				defer wg.Done()
-				codes[j] = c.post(author, body, k).Code
-			}()
-		}
-		wg.Wait()
-		slices.Sort(codes)
-		if !slices.Equal(codes, []int{200, 409}) {
-			t.Fatalf("round %d, replacing: %v", i, codes)
-		}
+	}
+}
+
+// §3.7: a second replacement of a row, sent while the first is in flight, sees what the first left.
+func TestChangeReplacedInFlight(t *testing.T) {
+	c := newChangeEnv(t, nil)
+	author := c.human("h-author")
+	row := decode[changeBody](t, c.post(author, set("all", "", "/machine/env/BW_X", "v")), http.StatusCreated)
+	rev := float64(row.Revision)
+	tx, err := c.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback() //nolint:errcheck // a rolled-back transaction after Commit is the no-op
+	mustExec(t, tx, `LOCK TABLE waiting_change IN ACCESS EXCLUSIVE MODE`)
+	first, second := make(chan *httptest.ResponseRecorder, 1), make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		first <- c.post(author, unvalued("leave-out", "all", "", "/machine/env/BW_X", rev), "k-change-in-flight-001")
+	}()
+	waitForLockWaits(t, c.db, 1)
+	go func() {
+		second <- c.post(author, set("all", "", "/machine/env/BW_X", "w", rev), "k-change-in-flight-002")
+	}()
+	waitForLockWaits(t, c.db, 2)
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if got := decode[changeBody](t, <-first, http.StatusOK); got.Act != "leave-out" {
+		t.Errorf("the first: %+v", got)
+	}
+	if p := wantProblem(t, <-second, 409, "conflict"); p["rule"] != "stale-base" {
+		t.Errorf("the second: %v", p)
 	}
 }
 
@@ -802,18 +815,37 @@ func TestChangeReplacesAnotherAct(t *testing.T) {
 // §3.7: the list judges who reads a value of the state it reads the rows of.
 func TestChangeListOfOneState(t *testing.T) {
 	c := newChangeEnv(t, nil)
+	c.imported("machine", "h-importer") // read by any author, until a hide
 	author := c.human("h-author")
 	row := decode[changeBody](t, c.post(author, set("all", "", "/machine/env/BW_X", "v")), http.StatusCreated)
+	decode[changeBody](t, c.post(author, set(c.machine, "", "/machine/env/BW_X", "own")), http.StatusCreated)
 	later := false
 	c.api.o.inSnapshot = func(int) error {
+		if later {
+			return nil
+		}
 		later = true
+		c.hide(c.applied.ibr)
 		_, err := c.db.Exec(`UPDATE waiting_change SET text = 'later' WHERE id = $1`, row.ID)
 		return err
 	}
-	rec := c.do(c.api, call{method: "GET", path: prefix + "/clusters/" + c.cluster + "/changes", token: author})
-	items := decode[listPage[changeBody]](t, rec, 200).Items
-	if !later || len(items) != 1 || items[0].Value == nil || *items[0].Value != "v" {
-		t.Errorf("read one state: %v %s", later, rec.Body)
+	list := func() (got []string) {
+		rec := c.do(c.api, call{method: "GET", path: prefix + "/clusters/" + c.cluster + "/changes", token: author})
+		for _, r := range decode[listPage[changeBody]](t, rec, 200).Items {
+			value := "withheld"
+			if r.Value != nil {
+				value = *r.Value
+			}
+			got = append(got, value)
+		}
+		return got
+	}
+	if got := list(); !later || !slices.Equal(got, []string{"v", "own"}) {
+		t.Errorf("read one state: %v %v", later, got)
+	}
+	// Control: the next read sees both changes.
+	if got := list(); !slices.Equal(got, []string{"later", "withheld"}) {
+		t.Errorf("after: %v", got)
 	}
 }
 

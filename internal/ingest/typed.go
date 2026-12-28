@@ -99,17 +99,29 @@ func Type(value Unresolved, document string, path []string, decodes func([]byte)
 		return Typed{Fault: TypedNotASetting}, nil
 	}
 
-	b, err := stating(document, path, v)
-	if err != nil {
-		return Typed{Fault: TypedNotDecodable}, nil
-	}
-	text := string(b)
-	cand, refused := Extract(Request{Input: Unresolved{s: &text}})
-	// These are extraction refusing what it found to be a secret, or a reference.
-	var r *Refusal
-	if refused == nil && cand.HasReferences() || errors.As(refused, &r) && slices.Contains(
-		[]Rule{RuleSchemaIndirect, RuleMarkKind, RuleReservedText, RuleGuardValue, RuleGuardSubstring}, r.Rule) {
-		return Typed{Fault: TypedSecret}, nil
+	// The secret rule goes first here too: every document of a value that is refused for its shape.
+	var b []byte
+	var cand *Candidate
+	var refused error
+	for i, doc := range docs {
+		text, err := stating(document, path, doc.Content[0])
+		if err != nil {
+			if i == 0 {
+				return Typed{Fault: TypedNotDecodable}, nil
+			}
+			continue
+		}
+		s := string(text)
+		c, no := Extract(Request{Input: Unresolved{s: &s}})
+		// These are extraction refusing what it found to be a secret, or a reference.
+		var r *Refusal
+		if no == nil && c.HasReferences() || errors.As(no, &r) && slices.Contains(
+			[]Rule{RuleSchemaIndirect, RuleMarkKind, RuleReservedText, RuleGuardValue, RuleGuardSubstring}, r.Rule) {
+			return Typed{Fault: TypedSecret}, nil
+		}
+		if i == 0 {
+			b, cand, refused = text, c, no
+		}
 	}
 	if shape {
 		return Typed{Fault: TypedNotASetting}, nil
