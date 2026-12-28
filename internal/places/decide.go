@@ -112,8 +112,9 @@ type Result struct {
 	Settings []Setting
 	Refusals []Refusal
 
-	texts []Text
-	heads []head // the documents of the texts that stand, in the order of the texts
+	texts    []Text
+	heads    []head                // the documents of the texts that stand, in the order of the texts
+	embedded map[*yaml.Node]string // the embedded documents of the texts, with their formats
 }
 
 // breaks switches off single rules, for the tests' controls. Production passes the zero value.
@@ -126,7 +127,10 @@ func Decide(m Machine, groups []Group, texts []Text) (Result, error) {
 }
 
 func decide(m Machine, groups []Group, texts []Text, brk breaks) (Result, error) {
-	res := Result{texts: texts}
+	res := Result{texts: slices.Clone(texts), embedded: map[*yaml.Node]string{}}
+	for i, t := range texts {
+		res.texts[i].Keys = maps.Clone(t.Keys) // WriteOut names the secrets of this decision
+	}
 	held := map[Key][]Side{}
 	for i, t := range texts {
 		if !stands(t.At, m, groups) {
@@ -146,6 +150,7 @@ func decide(m Machine, groups []Group, texts []Text, brk breaks) (Result, error)
 			}
 		}
 		res.heads = append(res.heads, r.heads...)
+		maps.Copy(res.embedded, r.embedded)
 		for _, s := range r.sides {
 			held[s.Key] = append(held[s.Key], s)
 		}
@@ -353,7 +358,9 @@ func (w spoken) settle(k Key, brk breaks) (Setting, *Refusal) {
 		}
 	}
 	for _, s := range w.sides { // one text can give it twice, in two documents of one name
-		if slices.ContainsFunc(w.sides, func(o Side) bool { return o.Text == s.Text && (o.absent != s.absent || o.value != s.value) }) {
+		if slices.ContainsFunc(w.sides, func(o Side) bool {
+			return o.Text == s.Text && (o.absent != s.absent || !s.absent && o.value != s.value)
+		}) {
 			twice = append(twice, s)
 		}
 	}

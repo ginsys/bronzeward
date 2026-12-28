@@ -2458,7 +2458,8 @@ is named by its document (kind and name) and its path. What names a document is
 no setting: `apiVersion`, `kind` and `name`, or `version` in the document without
 a kind. A null says nothing, so a block that holds only nulls is an empty block,
 and a document that is empty or null is none.
-Two sides are equal when their content is, also inside an embedded document. The
+Two sides are equal when their content is, also inside an embedded document. One
+content in two formats is two files, so those differ. The
 order of the keys in a block does not matter. A reference is the secret and
 version behind it, not its name. A value counts as it is spelled: `110` and
 `"110"` differ, and so do `1.10` and `1.1`, which Talos can read as two texts.
@@ -2509,14 +2510,17 @@ document for each kind and name. It is composed with nothing over or under it, s
 no merge rule of Talos can change a winner; the base is one of the texts. A
 result that holds a refusal is not written out. What a delete empties stays: a
 block whose last setting is deleted is an empty block, and a document likewise,
-as in today's composition. The order of the texts decides one thing here, the
+as in today's composition, unless a value, a list or a wider delete that also
+counts took the block's own place. The order of the texts decides one thing here, the
 order of the documents. A reference keeps its name, or gets a number behind it
-where that name stands for another secret already.
+where that name stands for another secret already. It is the secret of the
+decision. An alias is written as what it names, so an alias of an embedded
+document is a second one.
 
 **What is not read.** These are errors for the whole machine, as the rules do not
 say what they mean: a merge key (`<<`), a `$patch` inside a list or one that is no
-delete, a document that is no block, is named by a reference or has a null as its
-kind or name, and a reference whose secret is not given. They are errors also beside a `$patch: delete`. An
+delete, a key that is null, a document that is no block, is named by a reference
+or has a null as its kind or name, and a reference whose secret is not given. They are errors also beside a `$patch: delete`. An
 embedded document is one value: what it holds, a
 merge key or a `$patch` too, is compared and not applied. A setting given in an old field and in its newer
 document is not found here (§6 step 7, choice §16.59): the function knows no
