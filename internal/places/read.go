@@ -86,7 +86,8 @@ func read(i int, t Text, brk breaks) (*reader, error) {
 	}
 }
 
-// Paths is where k stands in the text s: its pointer in each document that k names, in stream order.
+// Paths is where k stands in the text s: its pointer in each document that k names and that holds it, or
+// the pointer of what holds it there, a delete or a block of text. They are in stream order.
 func Paths(s ingest.Sanitized, k Key) []string {
 	var out []string
 	d := yaml.NewDecoder(bytes.NewReader(s.Documents()))
@@ -97,9 +98,29 @@ func Paths(s ingest.Sanitized, k Key) []string {
 		}
 		if len(doc.Content) == 1 && doc.Content[0].Kind == yaml.MappingNode && len(doc.Content[0].Content) > 0 &&
 			documentID(doc.Content[0]) == k.Document {
-			out = append(out, fmt.Sprintf("doc[%d]%s", n, k.Pointer))
+			if at, ok := standsAt(doc.Content[0], k.Pointer); ok {
+				out = append(out, fmt.Sprintf("doc[%d]%s", n, at))
+			}
 		}
 	}
+}
+
+// standsAt is where the document top speaks of pointer, if it does.
+func standsAt(top *yaml.Node, pointer string) (at string, ok bool) {
+	n := top
+	for _, part := range strings.Split(pointer, "/")[1:] {
+		var next *yaml.Node
+		for i := 0; n.Kind == yaml.MappingNode && i+1 < len(n.Content); i += 2 {
+			if escape.Replace(deref(n.Content[i]).Value) == part {
+				next = deref(n.Content[i+1])
+			}
+		}
+		if next == nil {
+			return at, n.Kind == yaml.ScalarNode || field(n, "$patch") == "delete"
+		}
+		n, at = next, at+"/"+part
+	}
+	return at, true
 }
 
 // embed finds the embedded documents under n. An alias of one is one too, as it is the same node.

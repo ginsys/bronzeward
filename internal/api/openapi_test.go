@@ -23,7 +23,9 @@ const (
 	xHumanOnly   = "x-bronzeward-human-only"
 	xServiceOnly = "x-bronzeward-service-only"
 	// xPermission names the permission a service needs beside a role of the route (§10.3.1).
-	xPermission      = "x-bronzeward-permission"
+	xPermission = "x-bronzeward-permission"
+	// xServiceRole is the lowest of the route's roles that admits a service, where it is not the human's.
+	xServiceRole     = "x-bronzeward-service-role"
 	xIfMatch         = "x-bronzeward-if-match"
 	xNormalStartOnly = "x-bronzeward-normal-start-only"
 	// xRecoveryStartOnly marks the route a process started without the recovery-start flag
@@ -41,18 +43,19 @@ var operationMethods = []string{"get", "put", "post", "delete", "patch", "head",
 type routeFacts struct {
 	roles                                                               []string
 	permission                                                          string // empty for a route that names none
+	serviceRole                                                         string
 	humanOnly, serviceOnly, ifMatch, normalStartOnly, recoveryStartOnly bool
 	pathParams, query, requiredQuery                                    []string
 	key, ifMatchHeader, expectedEpoch, body                             bool
 }
 
 func (f routeFacts) String() string {
-	return fmt.Sprintf("roles %v, permission %q, humanOnly %t, serviceOnly %t, ifMatch %t, normalStartOnly %t, recoveryStartOnly %t, path parameters %v, query %v, required query %v, Idempotency-Key %t, If-Match header %t, Bronzeward-Expected-Epoch %t, body %t",
-		f.roles, f.permission, f.humanOnly, f.serviceOnly, f.ifMatch, f.normalStartOnly, f.recoveryStartOnly, f.pathParams, f.query, f.requiredQuery, f.key, f.ifMatchHeader, f.expectedEpoch, f.body)
+	return fmt.Sprintf("roles %v, permission %q, serviceRole %q, humanOnly %t, serviceOnly %t, ifMatch %t, normalStartOnly %t, recoveryStartOnly %t, path parameters %v, query %v, required query %v, Idempotency-Key %t, If-Match header %t, Bronzeward-Expected-Epoch %t, body %t",
+		f.roles, f.permission, f.serviceRole, f.humanOnly, f.serviceOnly, f.ifMatch, f.normalStartOnly, f.recoveryStartOnly, f.pathParams, f.query, f.requiredQuery, f.key, f.ifMatchHeader, f.expectedEpoch, f.body)
 }
 
 func (f routeFacts) equal(g routeFacts) bool {
-	return slices.Equal(f.roles, g.roles) && f.permission == g.permission && f.humanOnly == g.humanOnly && f.serviceOnly == g.serviceOnly && f.ifMatch == g.ifMatch &&
+	return slices.Equal(f.roles, g.roles) && f.permission == g.permission && f.serviceRole == g.serviceRole && f.humanOnly == g.humanOnly && f.serviceOnly == g.serviceOnly && f.ifMatch == g.ifMatch &&
 		f.normalStartOnly == g.normalStartOnly && f.recoveryStartOnly == g.recoveryStartOnly && slices.Equal(f.pathParams, g.pathParams) &&
 		slices.Equal(f.query, g.query) && slices.Equal(f.requiredQuery, g.requiredQuery) && f.key == g.key && f.ifMatchHeader == g.ifMatchHeader &&
 		f.expectedEpoch == g.expectedEpoch && f.body == g.body
@@ -69,7 +72,7 @@ func tableFacts(t *testing.T) map[string]routeFacts {
 		if _, dup := out[k]; dup {
 			t.Fatalf("the route table serves %s twice", k)
 		}
-		f := routeFacts{permission: permissionList(rt), humanOnly: rt.humanOnly, serviceOnly: rt.serviceOnly, ifMatch: rt.ifMatch, normalStartOnly: rt.normalStartOnly,
+		f := routeFacts{permission: permissionList(rt), serviceRole: string(rt.serviceFloor), humanOnly: rt.humanOnly, serviceOnly: rt.serviceOnly, ifMatch: rt.ifMatch, normalStartOnly: rt.normalStartOnly,
 			recoveryStartOnly: rt.pattern == entryPattern, key: rt.mutating(), ifMatchHeader: rt.ifMatch, expectedEpoch: rt.mutating(),
 			query: slices.Sorted(slices.Values(rt.query)), requiredQuery: slices.Sorted(slices.Values(rt.requiredQuery))}
 		for _, r := range rt.roles {
@@ -188,6 +191,11 @@ func describedFacts(doc map[string]any) (map[string]routeFacts, []string) {
 				f.permission = strings.Join(names, ",")
 			default:
 				bad = append(bad, fmt.Sprintf("%s: %s is %v, not a name or a list of names", k, xPermission, v))
+			}
+			if v, ok := op[xServiceRole]; ok {
+				if f.serviceRole, ok = v.(string); !ok {
+					bad = append(bad, fmt.Sprintf("%s: %s is %v, not a role", k, xServiceRole, v))
+				}
 			}
 			for name, dst := range map[string]*bool{xHumanOnly: &f.humanOnly, xServiceOnly: &f.serviceOnly, xIfMatch: &f.ifMatch, xNormalStartOnly: &f.normalStartOnly,
 				xRecoveryStartOnly: &f.recoveryStartOnly} {

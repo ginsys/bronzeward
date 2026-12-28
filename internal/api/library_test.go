@@ -362,6 +362,11 @@ func TestLibrarySaveChecks(t *testing.T) {
 			[]string{"doc[0]", "doc[1]"}},
 		{"a null", "null\n", "fragment-unreadable", []string{"doc[0]"}},
 		{"an empty block", "{}\n", "rejected", []string{"doc[0]"}},
+		{"two versions", "version: v1alpha1\nmachine:\n  env:\n    A: " + value + "\n---\nversion: v1beta1\n", "fragment-unreadable",
+			[]string{"doc[0]/version", "doc[1]/version"}},
+		// The third document says nothing of the setting in dispute.
+		{"a setting twice", "machine:\n  env:\n    A: a\n---\nmachine:\n  env:\n    A: " + value + "\n---\nmachine:\n  env:\n    B: b\n",
+			"fragment-unreadable", []string{"doc[0]", "doc[1]", "doc[2]", "doc[0]/machine/env/A", "doc[1]/machine/env/A"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if paths := refused(t, "later", c.doc, "k-library-later-"+string(rune('a'+i))+"-0123", c.rule); !slices.Equal(paths, c.paths) {
@@ -425,6 +430,26 @@ func TestLibrarySaveContractDecode(t *testing.T) {
 	}
 	ie.saved(t, ie.save(author, "patched", saveBody(t, "machine:\n  sysctls:\n    $patch: delete\n", "v1.14", ""),
 		"k-library-patched-0123"), http.StatusCreated)
+}
+
+// A draft can store a new name's first revision between a save's check and its write. The text is not
+// checked under the write's locks: the save is to be asked again, and checks against the stored contract.
+func TestLibrarySaveMeetsFirstDraft(t *testing.T) {
+	var between func()
+	ie := newFragmentEnv(t, options{afterPrepare: func() {
+		if f := between; f != nil {
+			between = nil
+			f()
+		}
+	}})
+	author := ie.human("h-author")
+	between = func() {
+		ie.putFragment("raced", `{"scope":"library","contract":"v1.14",`+fragmentPut(t, "cluster", "machine:\n  env:\n    A: a\n", []string{}, nil)[1:],
+			ie.etag, "k-raced-draft-012345")
+	}
+	body := saveBody(t, "machine:\n  env:\n    B: b\n", "", "")
+	wantProblem(t, ie.save(author, "raced", body, "k-raced-save-0123456"), http.StatusServiceUnavailable, "transient-conflict")
+	ie.saved(t, ie.save(author, "raced", body, "k-raced-save-0123456"), http.StatusCreated)
 }
 
 // Test 3: of two saves with one base, and of two creations of one new name, one is refused.

@@ -130,6 +130,16 @@ func Decide(m Machine, groups []Group, texts []Text) (Result, error) {
 	return decide(m, groups, texts, breaks{})
 }
 
+// VersionError is two versions of one document; Key is where each states its own.
+type VersionError struct {
+	Key           Key
+	first, second int // the texts
+}
+
+func (e *VersionError) Error() string {
+	return fmt.Sprintf("places: texts %d and %d name one document with another %s", e.first, e.second, e.Key.Pointer[1:])
+}
+
 // oneName refuses two versions of one document: a version is no setting, so no rule says which counts.
 func oneName(heads []head) error {
 	first := map[Key]head{}
@@ -139,7 +149,7 @@ func oneName(heads []head) error {
 			if o, ok := first[k]; !ok {
 				first[k] = head{text: h.text, names: h.names[i : i+2]}
 			} else if o.names[1].Value != h.names[i+1].Value {
-				return fmt.Errorf("places: texts %d and %d name one document with another %s", o.text, h.text, k.Pointer)
+				return &VersionError{Key: Key{Document: h.document, Pointer: "/" + k.Pointer}, first: o.text, second: h.text}
 			}
 		}
 	}

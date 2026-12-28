@@ -7,7 +7,8 @@ info:
     any authenticated credential may call; x-bronzeward-human-only, refused
     to automation principals; x-bronzeward-service-only, refused to humans; x-bronzeward-permission, the permission a service
     needs (a human needs the role only), or the list of permissions of which it needs any one: on such a route x-bronzeward-roles lists a
-    human''s roles, and a service, which never holds warden, needs author or publisher beside the permission; x-bronzeward-if-match, requires If-Match; x-bronzeward-normal-start-only, refused on a recovery
+    human''s roles, and a service, which never holds warden, needs author or publisher beside the permission; x-bronzeward-service-role, the lowest of the roles
+    that admits a service, where it is not the human''s; x-bronzeward-if-match, requires If-Match; x-bronzeward-normal-start-only, refused on a recovery
     start; x-bronzeward-recovery-start-only, served only by a process started with the recovery-start flag, any other answering
     409 conflict. internal/api/openapi_test.go fails when they, an operation''s path parameters, its Idempotency-Key and If-Match
     parameters or its request body differ from routes(), in either direction, and the API tests validate every answer''s status,
@@ -2417,6 +2418,7 @@ paths:
       operationId: putLibraryFragmentsName
       tags: [fragments]
       x-bronzeward-roles: [author, publisher, warden, admin]
+      x-bronzeward-service-role: publisher
       parameters:
       - name: name
         in: path
@@ -2460,6 +2462,7 @@ paths:
       operationId: deleteLibraryFragmentsName
       tags: [fragments]
       x-bronzeward-roles: [author, publisher, warden, admin]
+      x-bronzeward-service-role: publisher
       parameters:
       - name: name
         in: path
