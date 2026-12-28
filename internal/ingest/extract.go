@@ -628,11 +628,14 @@ func unloadedRefusals(docs []*yaml.Node) error {
 		return &Refusal{Rule: RuleSchemaUnloadable, Paths: bad, Detail: volumeKindDetail}
 	}
 	// Each document is written alone: writing the stream drops its empty documents, which would move the others.
-	var dropped, merged []string
+	var dropped, merged, empty []string
 	for i, d := range docs {
 		one, err := encodeStream([]*yaml.Node{d})
 		if err != nil {
 			return err
+		}
+		if len(bytes.TrimSpace(one)) == 0 {
+			empty = append(empty, fmt.Sprintf("doc[%d]", i))
 		}
 		lost, err := droppedDocs(one)
 		if err != nil {
@@ -654,6 +657,10 @@ func unloadedRefusals(docs []*yaml.Node) error {
 	}
 	if len(merged) > 0 {
 		return &Refusal{Rule: RuleMergeKey, Paths: merged, Detail: MergeKeyMessage}
+	}
+	// A stream of empty documents alone would be written as nothing, which does not parse back.
+	if len(empty) == len(docs) {
+		return &Refusal{Rule: RuleSchemaUnloadable, Paths: empty, Detail: "the stream holds only empty documents"}
 	}
 	return nil
 }
