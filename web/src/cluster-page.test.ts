@@ -226,6 +226,13 @@ describe("the cluster page", () => {
     expect(box.querySelector('a.button[href="/drafts/drf_two"]')?.textContent).toBe("Open the draft");
   });
 
+  test("machines stand in the order of their names, a number by its value", async () => {
+    serve(3);
+    (served["/machines"] as { items: { name: string }[] }).items.forEach((m, i) => (m.name = ["w-10", "w-2", "ash"][i]!));
+    await mount(h(ClusterItem, { id: CL }));
+    expect([...box.querySelectorAll('[aria-label="Machines of this cluster"] tbody th')].map((th) => th.textContent)).toEqual(["ash", "w-2", "w-10"]);
+  });
+
   test("a count chip filters the table, and All shows every machine again", async () => {
     serve(2);
     (served["/machines/mch_1x/position"] as { machine: { frozen: boolean } }).machine.frozen = true;

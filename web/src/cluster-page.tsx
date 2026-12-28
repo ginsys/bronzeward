@@ -10,9 +10,11 @@ import { badgeOf, chips, clusterBar, draftTitle, failedRead, lacking, listsNotRe
 import { RecordMachineAction } from "./forms.tsx";
 import { Head, Ref, Scroll, useItem, useList, usePending, useReads, type Load } from "./list.tsx";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
+import { byName } from "./machine-name.ts";
 import { type Cluster, type Machine, machineAddress, machineText, openDrafts, Restarted, sharedAddresses } from "./machines.tsx";
 import type { Position } from "./nextstep.tsx";
 import { proposalsPath } from "./proposal-paths.ts";
+import { configurationPath } from "./configuration.tsx";
 import { SHARE_LINK } from "./proposal-state.ts";
 import { ruleListPath } from "./rule-paths.ts";
 import { safeWord } from "./safe.ts";
@@ -162,7 +164,8 @@ export function MachineTable({ facts }: { facts: Facts }) {
   const counted = chips(facts);
   const shown = counted.some((c) => c.key === filter) ? filter : undefined;
   const shared = sharedAddresses(facts.machines);
-  const rows = facts.machines.map((m, i) => ({ m, seen: facts.positions[i] })).filter((r) => shown === undefined || badgeOf(r.seen).key === shown);
+  const rows = facts.machines.map((m, i) => ({ m, seen: facts.positions[i] })).filter((r) => shown === undefined || badgeOf(r.seen).key === shown)
+    .sort((a, b) => byName(a.m.name ?? "", b.m.name ?? ""));
   const chip = (key: string | undefined, text: string, icon?: Tone) => (
     <button key={key ?? "all"} type="button" className="outline chip" aria-pressed={shown === key} onClick={() => setFilter(key)}>
       {icon !== undefined && <span aria-hidden="true">{ICONS[icon]} </span>}{text}
@@ -248,7 +251,7 @@ export function ClusterItem({ id }: { id: string }) {
   const share = facts !== undefined && appliedCount(facts) >= 2 && bar?.action?.to !== proposalsPath(d.id);
   return (
     <>
-      <PageHead heading={d.name} where={inSection("/clusters")} actions={<>{share && <ShareLink cluster={d.id} />}<Ref to={ruleListPath(d.id)} button="outline">{RULES_LINK}</Ref></>}>
+      <PageHead heading={d.name} where={inSection("/clusters")} actions={<>{share && <ShareLink cluster={d.id} />}<Ref to={configurationPath(d.id)} button="outline">Configuration</Ref><Ref to={ruleListPath(d.id)} button="outline">{RULES_LINK}</Ref></>}>
         {state !== undefined && <p data-testid="cluster-state"><StateBadge of={state} /></p>}
       </PageHead>
       {facts !== undefined && lack === undefined && facts.machines.length > 0 && showsStrip(facts.releases, d.id) && <PathStrip stage={bar?.stage} />}

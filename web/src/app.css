@@ -293,6 +293,48 @@ ul.approval-rows pre.diff { max-height: 14rem; }
   .config-fields dl > div { grid-template-columns: minmax(0, 1fr); }
   .config-fields dd.help { grid-column: 1; }
 }
+/* The configuration of a cluster by place (ginsys/bronzeward#1730): places and machines on the left, sheets of settings on the
+   right, grouped by kind of document; what comes from all machines stays closed on a role's page. */
+.configuration { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: var(--s5); align-items: start; }
+.places ul { margin: 0 0 var(--s4); padding: 0; list-style: none; }
+.places li { list-style: none; margin: 0; padding: 0; }
+.places a { display: flex; justify-content: space-between; gap: var(--s3); padding: var(--s2) var(--s3); border-radius: 0.25rem; text-decoration: none; }
+.places a:hover { background-color: var(--muted); }
+.places a[aria-current="page"] { background-color: var(--muted); font-weight: bold; box-shadow: inset 3px 0 0 var(--primary); }
+.places .count, .subjects, .setting .from, .setting .help, .beaten small { color: var(--muted-foreground); }
+.places h4, .places .machines li { padding-inline: var(--s3); }
+.places h4, .sheet-group > h4 { font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-foreground); }
+.places h4 { margin: var(--s4) 0 var(--s2); }
+.places .machines { display: grid; grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); }
+.places .machines li { padding-block: var(--s1); overflow-wrap: anywhere; }
+.configuration .unread > p { margin: 0 0 var(--s3); }
+/* A machine's name breaks only where it is longer than the line. */
+.configuration .whole { display: inline-block; }
+.near, .far { margin: 0 0 var(--s5); padding: var(--s4); border: 1px solid var(--border); border-radius: 0.375rem; }
+.near { border-inline-start: 3px solid var(--primary); }
+.near > h3 { margin: 0 0 var(--s4); }
+.sheet-group { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: var(--s4); margin-block-start: var(--s4); }
+.sheet-group > h4 { margin: var(--s3) 0 0; overflow-wrap: anywhere; }
+.sheet { margin: 0 0 var(--s4); background-color: var(--card); border: 1px solid var(--border); border-radius: 0.375rem; }
+.sheet > h5 { margin: 0; padding: var(--s2) var(--s4); background-color: var(--muted); border-radius: 0.375rem 0.375rem 0 0; font-size: 1rem; overflow-wrap: anywhere; }
+.sheet > ul { margin: 0; padding: 0 var(--s4); }
+.setting { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); column-gap: var(--s4); list-style: none; margin: 0; padding: var(--s3) 0; overflow-wrap: anywhere; }
+.setting + .setting { border-top: 1px solid var(--border); }
+.setting-name { font-weight: bold; }
+.setting-said { text-align: end; }
+.setting .help { grid-column: 1 / -1; margin: var(--s2) 0 0; font-size: 0.875rem; }
+.setting .value { font-family: var(--font-mono, monospace); }
+.setting .from, .beaten, .otherwise, .some, .setting .sides { font-size: 0.875rem; }
+.setting .otherwise { font-weight: bold; }
+.setting .sides { margin: 0; padding: 0; list-style: none; }
+.setting .long pre { max-height: 14rem; overflow: auto; text-align: start; }
+.setting details > summary { cursor: pointer; }
+.far > summary { cursor: pointer; overflow-wrap: anywhere; }
+.far > summary .subjects { margin-inline-start: var(--s3); }
+@media (max-width: 68rem) {
+  .configuration, .sheet-group, .setting { grid-template-columns: minmax(0, 1fr); }
+  .setting-said { text-align: start; }
+}
 /* A standing rule's expiry (wireframe W12, ginsys/bronzeward#1318): one line of words around a narrow number field. */
 .expiry-row label { display: inline; }
 .expiry-row input { display: inline-block; width: 5rem; margin: 0 var(--s1); }
