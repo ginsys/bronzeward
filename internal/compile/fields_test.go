@@ -6,6 +6,21 @@ import (
 	"testing"
 )
 
+// What CheckFields passes in a fragment's own text is still refused in a composed configuration.
+func TestComposedOutputRefusesPatchLeftOver(t *testing.T) {
+	for text, want := range map[string]string{
+		"machine:\n  $patch: delete\n":                 "doc[0]/machine/$patch",
+		"machine:\n  $patch: delete\n  type: worker\n": "doc[0]/machine/$patch",
+		"machine:\n  type:\n    $patch: delete\n":      "doc[0]/machine/type",
+		"machine: {}\n---\n{}\n":                       "doc[1]",
+	} {
+		places, err := undecodable(DecodeData["v1.14"], nil, []byte(text))
+		if err != nil || len(places) != 1 || places[0].path.String() != want {
+			t.Errorf("%q: %v, %v; want one place at %s", text, places, err, want)
+		}
+	}
+}
+
 func TestCheckFields(t *testing.T) {
 	for name, c := range map[string]struct {
 		contract, text string
