@@ -198,15 +198,20 @@ function Unread({ answer, what, view }: { answer: Answer; what: string; view: Vi
   return (
     <div className="unread">
       <Status>{what} cannot be read setting by setting: {UNREAD_REASON[answer.reason ?? ""] ?? "the server gives no reason"}.</Status>
-      {answer.notRead.map((n, i) => (
-        <p key={i}>
-          {n.fragments.length === 1 ? "Not to be read: fragment " : "Not to be read together: fragments "}
-          {n.fragments.map((f, j) => <span key={j}>{j > 0 && " and "}{fragmentLink(f.fragment, f.revision)} (layer {shown(f.layer)})</span>)}
-          , at {view.list(n.machines)}.
-        </p>
-      ))}
+      <NotRead entries={answer.notRead} view={view} />
     </div>
   );
+}
+
+// The fragments that could not be read, and at which machines.
+export function NotRead({ entries, view }: { entries: Answer["notRead"]; view: View }) {
+  return entries.map((n, i) => (
+    <p key={i}>
+      {n.fragments.length === 1 ? "Not to be read: fragment " : "Not to be read together: fragments "}
+      {n.fragments.map((f, j) => <span key={j}>{j > 0 && " and "}{fragmentLink(f.fragment, f.revision)} (layer {shown(f.layer)})</span>)}
+      , at {view.list(n.machines)}.
+    </p>
+  ));
 }
 
 type Fault = S["ConfigurationFault"] | S["ConfigurationPlaceFault"];

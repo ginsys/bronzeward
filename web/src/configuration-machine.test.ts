@@ -58,10 +58,10 @@ afterEach(() => {
   box.remove();
 });
 const text = () => box.textContent ?? "";
-const mount = async (body: object | undefined, revision = 56) => {
+const mount = async (body: object | undefined, revision = 56, notRead: object[] = []) => {
   served = {
     [`/clusters/${CL}`]: { id: CL, name: "orchard", endpoint: "https://192.0.2.10:6443", contract: "v1.14", talosClusterId: "tcid" },
-    [`${AT}?place=all`]: places,
+    [`${AT}?place=all`]: { ...places, notRead },
   };
   if (body !== undefined) served[`${AT}?machine=${MACHINE}`] = body;
   await act(async () => void root.render(h(ReadsProvider, { value: reads }, h(ShellContext, { value: { roles: ["viewer"], offline: false, revision } as never }, view(AT, `machine=${MACHINE}`, () => {})))));
@@ -162,6 +162,19 @@ describe("the page of one machine", () => {
     expect(text()).not.toContain("No setting is named.");
     expect(near()).toBeNull();
     expect(sections()).toEqual([]);
+  });
+
+  test("a machine that cannot be read names the texts the places answer names for it, and no other", async () => {
+    const unread = (fragment: string, at: string) => ({ fragments: [{ fragment, revision: `frv_${fragment}`, layer: "override" }], machines: [at] });
+    await mount(answer([], { readable: false, reason: "not-settings", ownText: null }), 56, [unread("legacy", MACHINE), unread("elsewhere", "mch_1")]);
+    expect(text()).toContain("Not to be read: fragment legacy (layer override), at birch.");
+    expect(text()).not.toContain("elsewhere");
+  });
+
+  test("where no setting is shown, nothing speaks of settings named below", async () => {
+    await mount(answer([], { ownText: "not-shown", ownTextNotRead: true, readable: false, reason: "not-settings" }));
+    expect(text()).toContain("None is named below.");
+    expect(text()).not.toContain("They can give more settings than are named below");
   });
 
   test("two forms, what a publication refuses, a host name to be filled in, and the release", async () => {
