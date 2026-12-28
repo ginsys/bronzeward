@@ -186,6 +186,22 @@ func TestExtractRefusesOnlyEmptyDocuments(t *testing.T) {
 	}
 }
 
+// Leading empty documents are not stored and a filled hostname document is taken out: a refusal counts both.
+func TestRefusalCountsSubmittedDocuments(t *testing.T) {
+	req := request(t, "---\n---\n"+hostDocFill+"---\nmachine:\n  token: "+labelSecret+"\n  env:\n    A: "+labelSecret+"\n")
+	req.Name = "node-a"
+	var r *Refusal
+	if _, err := Extract(req); !errors.As(err, &r) || !slices.Equal(r.Paths, []string{"doc[2]/machine/env/A"}) {
+		t.Fatal(err)
+	}
+	// A declared path counts them already, and is not moved again.
+	req = request(t, "---\n---\nmachine:\n  type: worker\n")
+	req.Declarations.Embedded = []Embedded{{Path: "doc[1]/machine/type", Format: "yaml"}}
+	if _, err := Extract(req); !errors.As(err, &r) || !slices.Equal(r.Paths, []string{"doc[1]/machine/type"}) {
+		t.Fatal(err)
+	}
+}
+
 // Only a scalar tagged !bwref is a reference. A mapping carrying the tag at a secret field is
 // malformed and may hold a real value: it is not skipped as "already a reference", so the refusal
 // that rejects it is redacted as any other and names the document alone, never a path through it.

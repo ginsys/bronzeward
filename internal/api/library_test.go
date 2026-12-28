@@ -362,6 +362,8 @@ func TestLibrarySaveChecks(t *testing.T) {
 			[]string{"doc[0]", "doc[1]"}},
 		{"a null", "null\n", "fragment-unreadable", []string{"doc[0]"}},
 		{"an empty block", "{}\n", "rejected", []string{"doc[0]"}},
+		{"a secret repeated", "---\n---\nmachine:\n  token: " + value + "\n  env:\n    A: " + value + "\n", "library-reference",
+			[]string{"doc[1]/machine/env/A"}},
 		// The first document is empty and is not stored; the positions are still the submitted ones.
 		{"two versions", "---\n---\nversion: v1alpha1\nmachine:\n  env:\n    A: " + value + "\n---\nversion: v1beta1\n---\n", "fragment-unreadable",
 			[]string{"doc[1]/version", "doc[2]/version"}},
@@ -374,6 +376,13 @@ func TestLibrarySaveChecks(t *testing.T) {
 				t.Fatalf("paths %q; want %q", paths, c.paths)
 			}
 		})
+	}
+
+	// The draft route counts the same.
+	repeat := "---\n---\nmachine:\n  token: " + value + "\n  env:\n    A: " + value + "\n"
+	draft := ie.putFragment("repeat", fragmentPut(t, "cluster", repeat, []string{}, nil), ie.etag, "k-draft-repeat-012345")
+	if p := wantProblem(t, draft, http.StatusUnprocessableEntity, "validation-failed"); !slices.Equal(p["paths"].([]any), []any{"doc[1]/machine/env/A"}) {
+		t.Fatalf("%v", p)
 	}
 
 	// What a check accepts beside those: two documents, a delete, a list ending in a block of text
