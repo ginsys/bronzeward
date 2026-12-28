@@ -1,5 +1,0 @@
-Fixed
-
-- A split of a machine's imported configuration into fragments now counts for later releases once it is
-  published, also before it is applied. Before, the next release went back to the whole imported
-  configuration, and a list that you had moved into a fragment appeared twice. Refs ginsys/bronzeward#1687.

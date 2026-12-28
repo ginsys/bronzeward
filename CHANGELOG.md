@@ -7,6 +7,153 @@ on `ghcr.io`.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.2] - 2026-12-28
+
+### Added
+- `bronzeward check-library` also judges what an adopted machine was imported with, until something is
+  applied to it. A fragment can replace a value there that the new Talos library refuses, so the check
+  passed although the machine still ran that value. Refs ginsys/bronzeward#1212.
+- `bronzeward check-library` says, before an update that changes the Talos library, which stored
+  configurations and open drafts the new library refuses, with cluster, machine and reason. Run it from
+  the new release while the old servers still run; the upgrade guide has the steps, also for Kubernetes.
+  Refs ginsys/bronzeward#1212.
+- The included OpenBao on Kubernetes can unlock itself through another OpenBao: `secretStore.seal.type:
+  transit`, with `seal.settings`, a token under `VAULT_TRANSIT_SEAL_TOKEN` in `seal.credentialsSecret` and
+  optionally `seal.caSecret`, or the component `options/openbao-transit-seal` with the plain manifests. Losing
+  the other OpenBao's data or key loses this one's data. The other seals stay refused. Refs ginsys/bronzeward#1613.
+- After a database restore, the recovery entry releases every machine that passes every check. A
+  machine stays closed while a check fails. Refs ginsys/bronzeward#1716.
+- The Recovery page and `recovery status` show for each machine where the server's release
+  stands, and a machine's history says where the server acted. On the page, a machine the
+  server is still handling keeps its controls behind "Do it by hand instead". Refs
+  ginsys/bronzeward#1716.
+- `GET /recovery` says for each machine whether the server releases it itself, what it waits for,
+  or why a person has to (API revision 53). Refs ginsys/bronzeward#1716.
+
+### Changed
+- After an update that brings another Talos library, the comparison of a release with the applied one, and the
+  proposals for shared settings, work at once. Before, no machine could be compared until it had been published and
+  applied once more. "Same" means the same under the server's own library. Under a library newer than the cluster's
+  Talos version, a release whose sources set a container's `entrypoint` or `args`, or a volume's `maxSize`, more than
+  once can stay undecided. If that is the applied release, publish and apply one that sets it once.
+  Refs ginsys/bronzeward#1212.
+- Two configurations that could be saved before are now refused. The first has a merge key (`<<`) beside a key that
+  is not a plain string, such as `1` or `true`: Talos versions do not agree on which value wins. Write the key in
+  quotes, or write the merged keys out. One that is already stored stops the publication of its machine, and the
+  library check names it. The second is a document of kind `InlineDataVolumeConfig`: no supported Talos version
+  knows the kind, and some of them were dropped without a word. Remove the document. The web page of a refused
+  import now shows the server's explanation. Refs ginsys/bronzeward#1212.
+- Bronzeward uses the Talos library v1.15.0; machines and the supported contract stay v1.14. Before the update, run
+  the new release's `bronzeward check-library -config <file>`: it names each configuration that the next publication
+  would now refuse. It reads no machine. Before the update, repair a machine that has a `UserVolumeConfig` and an
+  `ExternalVolumeConfig` of one name, or a volume size of `NaN%`: the new library cannot load its configuration, so
+  Bronzeward can neither read nor repair it. A few settings that a v1.14 node refuses, such as `grow` on a
+  whole-disk user volume, now pass publication and are refused at the apply. After the update, a machine whose
+  configuration was split into fragments can show "pending" after the next publication although nothing was changed,
+  because the new library writes some values with quotes; an apply clears it and changes no setting. Refs
+  ginsys/bronzeward#1212.
+- When a machine answers and this server's Talos library cannot load its configuration, the failed import, the machine
+  page and `bronzewardctl machine show` now say so, and say to repair the configuration with `talosctl` or to run a
+  release whose library loads it. Before, they showed only a code or that the machine could not be read. Refs ginsys/bronzeward#1212.
+- When a machine refuses a document of its configuration as invalid at the first attempt, the apply now ends `rejected`,
+  and the web console and `bronzewardctl` name the kind of the document: "the main document
+  (v1alpha1.Config)" or, for example, "the UserVolumeConfig document". Before, only a refusal of the main document
+  did; any other left the operation unresolved and was retried. Nothing else the machine said is stored or shown.
+  This covers the document kinds of Talos v1.14. A check that depends on the machine's own state ends the operation
+  the same way when its refusal names a document, and a new plan is then needed once the machine is put right; one
+  that names none leaves the operation unresolved, as before. Answers recorded before this change keep their class.
+  Fixes ginsys/bronzeward#1653.
+- The web console's "Reference for a bug report", once opened, shows the text that its Copy button
+  copies, identifiers included. It stays closed at first, and where the browser will not copy, you
+  can now select the text. Fixes ginsys/bronzeward#1675.
+- A publication is refused when it would give a machine a list of its imported configuration twice, once
+  from the import and once from a fragment. The answer names each list and the fragments that hold it. This
+  also stops a cluster whose applied release already holds such a list, until the machine selects a
+  fragment without the repeated entries, or stops selecting the fragment. Fixes ginsys/bronzeward#1687.
+- The same refusal now covers network interfaces: the packet size, DHCP, the kind of link and an ignored
+  interface, given in the old form by one text and in a link or DHCP document by another. Part of
+  ginsys/bronzeward#1705.
+- Where Talos refuses a newer document beside an old field itself, the answer now also names, where it
+  can show them, the texts that hold the two. Closes ginsys/bronzeward#1705.
+- A publication is refused when one text gives a machine a setting in the old form of the Talos
+  configuration and another text gives the same setting in a newer document that Talos accepts beside
+  it. The machine would not get both as written. The answer names the setting and both texts: take one
+  of the two off and publish again. Run `check-library` before the update to see which stored texts
+  clash. Part of ginsys/bronzeward#1705.
+- After a restore, recovery mode ends by itself once every machine scope is released. A machine
+  added after the backup is not in the restored database and is added again. Refs
+  ginsys/bronzeward#1716.
+- The recovery guides show the short way first: one entry, after which the server releases each machine that passes its checks; the steps by hand follow, for a machine that stays closed. Refs ginsys/bronzeward#1716.
+- A restore keeps the grants, automation tokens and standing rules of the backup: entering recovery
+  mode no longer ends them, and no rule approves until recovery mode ends. One you revoked after the
+  backup works again, so list a revoked person or service in `auth.deniedSubjects` before you start
+  the server on the restored database. Those that an earlier version's recovery entry ended stay
+  ended. Refs ginsys/bronzeward#1716.
+- After a restore, the server takes on a machine with an open operation from the backup only after the normal restart, once that operation has ended, and `recovery status` says so. Refs ginsys/bronzeward#1716.
+- The web UI and `bronzewardctl` say what a restore keeps. In recovery mode an active standing rule
+  reads "Approves nothing until recovery mode ends.", and a grant or rule shown as "Earlier epoch"
+  says that a recovery entry of an earlier version ended it. Refs ginsys/bronzeward#1716.
+
+### Fixed
+- The install page's commands to verify a release work: `gh attestation verify` needs
+  `--signer-workflow`, and the release check now refuses an edited, renamed or removed released
+  migration. Refs ginsys/bronzeward#1611.
+- Kubernetes: with an included PostgreSQL the app now waits until the database is ready, so `migrate`
+  no longer starts before it. Both containers now wait 10 seconds before they stop, for a gateway that
+  still sends to a pod being replaced (needs Kubernetes 1.30 or later).
+  Refs ginsys/bronzeward#1612.
+- An assignment edit or an ingestion start no longer deadlocks with a publication and another
+  request on the same machine, such as a drift observation, an adoption or a bulk approval. Some
+  requests now wait less; no answer changes. Two proposal acceptances that name the same fragments
+  in opposite orders no longer deadlock. Fixes ginsys/bronzeward#1643.
+- A sign-in whose access token lives longer than the server accepts now says so, with the two values
+  and the two settings, in `bronzewardctl` and the web console, and `bronzewardctl login` says it at
+  once (API revision 51). Fixes ginsys/bronzeward#1652.
+- `bronzewardctl` accepts a cluster's name or ID wherever a command takes a cluster. `draft create`,
+  `machine add`, `cluster first-key`, `cluster show`, `machine list`, `draft list` and `release list`
+  took only the ID. A repeat of a write now takes the ID, and `draft create` and `machine add` without
+  `--cluster` send nothing. Fixes ginsys/bronzeward#1665.
+- A sign-in refused because the identity provider gave an access token without a signed JWT's three
+  dot-separated parts now says so in `bronzewardctl` and the web console, and no longer asks you to
+  sign in again. Fixes ginsys/bronzeward#1673.
+- Connecting a cluster says what is wrong: a chosen file that reads as 0 bytes is named, also on the
+  import page; a refused endpoint is named with the form it needs; a machine that does not answer
+  names a closed network (TCP 50000 from the server) as one possible cause. The command line says
+  the first and the last too, and no longer prints what stands before an `@` in a failed talosconfig
+  endpoint. Fixes ginsys/bronzeward#1674.
+- The web console no longer says "not applied yet" or puts Apply forward after machines are adopted: it says
+  Adopted and that adopting sent nothing, and a draft offers Adopt only for a machine with nothing applied; where the machines cannot be read, Adopt
+  stays and the page says so. A
+  published draft, a release and the empty Fragments and Profiles lists say what they are. Fixes ginsys/bronzeward#1683.
+- A split of a machine's imported configuration into fragments now counts for later releases once it is
+  published, also before it is applied. Before, the next release went back to the whole imported
+  configuration, and a list that you had moved into a fragment appeared twice. Refs ginsys/bronzeward#1687.
+- A standing rule no longer approves an apply plan of a machine after another imported configuration was
+  published for it and not applied. The next release could lack the settings that a split had moved into
+  fragments, and the rule sent it with no person involved. Refs ginsys/bronzeward#1696.
+- A configuration with a mapping key that is not a plain string, such as a pod label `1`, or with a date or time
+  written without quotes, inside a free-form setting no longer stops the server when it is imported. The import or
+  the fragment save is refused and names the lines: write each such key or value in quotes and try again. Any other
+  panic of the Talos library now refuses the input or the publication instead of stopping the server.
+  Refs ginsys/bronzeward#1706.
+- Two texts were saved and then missing from every release, without a word: a document with a `kind` or a `name`
+  and nothing else but a `version`, without an `apiVersion`; and an entry whose key is null (`~`, `null`), for example
+  under `machine.sysctls`. Both are now refused when they are saved and when they are imported: write a complete
+  document (`apiVersion`, `kind` and its fields, no `version` line) or remove it; write the key in quotes or remove the
+  entry. A delete directive under a null key, which did delete, is refused too: write the key in quotes, which deletes
+  the same entry. A text that is already stored stops the publication of its machine, and the library check names it.
+  Fixes ginsys/bronzeward#1707.
+
+### Security
+- When the configuration file is not valid YAML or holds a value of the wrong type, the error no longer quotes that
+  value. Before, a connection string or a password written where another setting belongs could appear, whole or cut, on
+  the terminal and in the server's log. The error still names the line and what was expected there, or what to look for.
+  A key of up to 32 letters and underscores is still shown, so that a mistyped setting can be found. Refs ginsys/bronzeward#1212.
+- A publication refused for a fragment no longer shows a secret value as that fragment's name where its message
+  redacts the name: where the name is a value of a secret reference, or holds a text value of six bytes or more.
+  The refusal and `bronzeward check-library` then give the name as `<redacted>`. A refusal stored before this change
+  keeps what it was stored with. Fixes ginsys/bronzeward#1703.
+
 ## [0.1.0-alpha.1] - 2026-12-24
 
 The first pre-release of the configuration-control proof of concept: the `bronzeward` server for
