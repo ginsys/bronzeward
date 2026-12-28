@@ -2457,7 +2457,7 @@ when the machine is in its place.
 is named by its document (kind and name) and its path. What names a document is
 no setting: `apiVersion`, `kind` and `name`, or `version` in the document without
 a kind. A null says nothing, so a block that holds only nulls is an empty block,
-and a document that is empty or null is none.
+and a document that is empty or null, or holds only a null version, is none.
 Two sides are equal when their content is, also inside an embedded document. One
 content in two formats is two files, so those differ. The
 order of the keys in a block does not matter. A reference is the secret and
@@ -2491,8 +2491,8 @@ version behind it, not its name. A value counts as it is spelled: `110` and
    setting inside the block that ends deleted is no part of this: it has its own
    line.
 8. Two documents of one kind and name in one text are refused, and so is each
-   setting that they give differently, also when a narrower text gives it: the
-   text does not say which of the two it means.
+   setting that they give differently, also when a narrower text or own text
+   gives it: the text does not say which of the two it means.
 
 A refusal names the setting, every side of the disagreement and, beside them, the
 other texts that speak of it. It leaves the other settings decided.

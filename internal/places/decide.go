@@ -75,6 +75,7 @@ type Side struct {
 	at     ingest.Path // where the node stands in its text
 	value  string      // equal for equal content
 	absent bool        // a "$patch: delete"
+	hidden bool        // own text at a block around it hides it
 }
 
 // Setting is one decided setting. Same holds the texts that say what the winner says, Beats the others.
@@ -248,6 +249,7 @@ func clash(s, o Side) bool {
 }
 
 // hide takes out of held each side that clashes with one that hides it, and gives what each key took.
+// A side stays, marked, where its text says something else of that setting too: that is refused.
 func hide(held map[Key][]Side, texts []Text, brk breaks) map[Key][]Side {
 	taken := map[Key][]Side{}
 	all := slices.Concat(slices.Collect(maps.Values(held))...)
@@ -258,6 +260,12 @@ func hide(held map[Key][]Side, texts []Text, brk breaks) map[Key][]Side {
 		for _, o := range all {
 			if hides(texts[o.Text], texts[s.Text], brk) && (clash(s, o) || clash(o, s)) {
 				taken[o.Key] = add(taken[o.Key], s)
+				if slices.ContainsFunc(all, func(x Side) bool { return s.disputes(x) }) {
+					for i, x := range held[s.Key] {
+						held[s.Key][i].hidden = x.hidden || x.Text == s.Text
+					}
+					continue
+				}
 				held[s.Key] = slices.DeleteFunc(held[s.Key], func(x Side) bool { return x.Text == s.Text })
 			}
 		}
@@ -266,6 +274,13 @@ func hide(held map[Key][]Side, texts []Text, brk breaks) map[Key][]Side {
 		}
 	}
 	return taken
+}
+
+// disputes tells whether o is what the same text says of the same setting, in another document of the
+// same name, and is something else.
+func (s Side) disputes(o Side) bool {
+	speaks := o.Key == s.Key || o.absent && s.Key.inside(o.Key) || s.absent && o.Key.inside(s.Key)
+	return o.Text == s.Text && speaks && (o.absent != s.absent || !s.absent && o.value != s.value)
 }
 
 // spoken is what the texts say of one setting.
@@ -291,11 +306,12 @@ func weigh(sides, taken []Side, texts []Text, brk breaks) spoken {
 	}
 	// At one place what is typed there hides what is attached.
 	live := slices.DeleteFunc(slices.Clone(sides), func(s Side) bool {
-		return slices.ContainsFunc(sides, func(o Side) bool { return hides(texts[o.Text], texts[s.Text], brk) })
+		return s.hidden || slices.ContainsFunc(sides, func(o Side) bool { return hides(texts[o.Text], texts[s.Text], brk) })
 	})
-	w.top = w.rank(live[0])
-	for _, s := range live {
-		w.top = max(w.top, w.rank(s))
+	for i, s := range live {
+		if w.top = max(w.top, w.rank(s)); i == 0 {
+			w.top = w.rank(s)
+		}
 		if !s.absent {
 			continue
 		}
@@ -378,9 +394,7 @@ func (w spoken) settle(k Key, brk breaks) (Setting, *Refusal) {
 		}
 	}
 	for _, s := range w.sides { // one text can give it twice, in two documents of one name
-		if slices.ContainsFunc(w.sides, func(o Side) bool {
-			return o.Text == s.Text && (o.absent != s.absent || !s.absent && o.value != s.value)
-		}) {
+		if slices.ContainsFunc(w.sides, s.disputes) {
 			twice = append(twice, s)
 		}
 	}
