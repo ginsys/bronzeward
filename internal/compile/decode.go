@@ -89,6 +89,13 @@ type place struct {
 // value in a known field is judged only against refused, the values of a ValueTable: such a place
 // holds the value.
 func undecodable(d Documents, refused map[string]map[string]map[string]string, stream []byte) ([]place, error) {
+	return decodePlaces(d, refused, stream, false)
+}
+
+// decodePlaces is undecodable; with text the stream is one fragment's own text, not a composed
+// configuration, and what only such a text holds is passed: a "$patch", and an empty block as a
+// document. A composed configuration holds neither, so this check still finds one that does.
+func decodePlaces(d Documents, refused map[string]map[string]map[string]string, stream []byte, text bool) ([]place, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(stream))
 	var out []place
 	for i := 0; ; i++ {
@@ -99,7 +106,7 @@ func undecodable(d Documents, refused map[string]map[string]map[string]string, s
 			return nil, errors.New("compile: the composed output does not parse")
 		}
 		// An empty block says nothing either: the machinery composes a stream as if it were not there.
-		if len(n.Content) == 0 || n.Content[0].Tag == "!!null" || n.Content[0].Kind == yaml.MappingNode && len(n.Content[0].Content) == 0 {
+		if len(n.Content) == 0 || n.Content[0].Tag == "!!null" || text && n.Content[0].Kind == yaml.MappingNode && len(n.Content[0].Content) == 0 {
 			continue
 		}
 		doc := n.Content[0]
@@ -112,7 +119,7 @@ func undecodable(d Documents, refused map[string]map[string]map[string]string, s
 			out = append(out, place{kind: kind, path: ingest.Path{Doc: i}, unknownKind: true})
 			continue
 		}
-		w := walker{open: map[*yaml.Node]bool{}, values: refused[kind]}
+		w := walker{open: map[*yaml.Node]bool{}, values: refused[kind], text: text}
 		w.walk(shape, doc, nil, nil)
 		for _, p := range w.refused {
 			p.kind, p.path.Doc = kind, i
@@ -157,6 +164,7 @@ type walker struct {
 	open    map[*yaml.Node]bool          // the anchored nodes on the current walk, so an alias cycle ends
 	values  map[string]map[string]string // the document's refused values by path pattern
 	refused []place
+	text    bool // a fragment's own text, whose "$patch" is no field
 }
 
 func (w *walker) refuse(at []string) { w.add(at, place{}) }
@@ -181,9 +189,9 @@ func (w *walker) walk(s *Shape, n *yaml.Node, at, pattern []string) {
 		w.open[n] = true
 		defer delete(w.open, n)
 	}
-	// A "$patch" is no field: a delete alone holds nothing to decode, whatever it stands for. A
-	// composed configuration holds none; a fragment's own text can.
-	if s.Kind == ShapeAny || n.Kind == yaml.MappingNode && len(n.Content) == 2 && n.Content[0].Value == "$patch" {
+	// In a fragment's text a "$patch" is no field: a delete alone holds nothing to decode, whatever
+	// it stands for.
+	if s.Kind == ShapeAny || w.text && n.Kind == yaml.MappingNode && len(n.Content) == 2 && n.Content[0].Value == "$patch" {
 		return
 	}
 	switch n.Kind {
@@ -200,7 +208,7 @@ func (w *walker) walk(s *Shape, n *yaml.Node, at, pattern []string) {
 				w.refuse(at)
 				continue
 			}
-			if key.Value == "$patch" { // beside a document's name, as a document's delete has it
+			if w.text && key.Value == "$patch" { // beside a document's name, as a document's delete has it
 				continue
 			}
 			next, part := s.Elem, "*"

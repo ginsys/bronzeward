@@ -12,7 +12,7 @@ func CheckFields(contract string, stream []byte) error {
 	if err != nil {
 		return err
 	}
-	places, err := undecodable(decodes, values, stream)
+	places, err := decodePlaces(decodes, values, stream, true)
 	if err != nil || len(places) == 0 {
 		return err
 	}

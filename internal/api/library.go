@@ -5,7 +5,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"io"
 	"net/http"
 	"slices"
 
@@ -21,18 +20,14 @@ import (
 // Saving in the library (persistence-api.md §3.1.3): a save writes the revision and moves the shared
 // head in one transaction, with no draft. No cluster reads the head, so nothing else changes.
 
-const (
-	librarySaveAction    = "library.fragment.save"
-	libraryRemovalAction = "library.fragment.remove"
-)
-
+// The actions are written out here: the web client's test of its words reads them as literals.
 func librarySave() effectRoute {
-	return effectRoute{action: librarySaveAction, input: func() input { return &libraryInput{} },
+	return effectRoute{action: "library.fragment.save", input: func() input { return &libraryInput{} },
 		prepare: prepareLibrary, effect: saveLibrary, keyed: "document"}
 }
 
 func libraryRemoval() effectRoute {
-	return effectRoute{action: libraryRemovalAction, input: func() input { return &noBody{} },
+	return effectRoute{action: "library.fragment.remove", input: func() input { return &noBody{} },
 		base: id.FragmentRevision, effect: removeLibrary}
 }
 
@@ -201,7 +196,7 @@ func firstAlone(s ingest.Sanitized, fails func(ingest.Sanitized) bool) []string 
 	d := yaml.NewDecoder(bytes.NewReader(s.Documents()))
 	for n := 0; ; n++ {
 		var doc yaml.Node
-		if err := d.Decode(&doc); errors.Is(err, io.EOF) || err != nil {
+		if err := d.Decode(&doc); err != nil {
 			return nil
 		}
 		b, err := yaml.Marshal(&doc)
@@ -340,8 +335,12 @@ func removeLibrary(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result,
 		return result{}, staleSave(k.name, head.id)
 	}
 	h := &sourceHead{kind: "fragment", key: k.name, head: head.id, base: head.counter, shared: true}
-	if _, err := moveHead(ctx, tx, "", h); err != nil {
+	moved, err := moveHead(ctx, tx, "", h)
+	switch {
+	case err != nil:
 		return result{}, err
+	case moved != nil: // the head is locked, so it has not moved; a 204 here would report no change as done
+		return result{}, staleSave(k.name, "")
 	}
 	return result{status: http.StatusNoContent, subjects: []string{head.id}}, nil
 }
