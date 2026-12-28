@@ -410,10 +410,10 @@ a use of the parsed display of section 5 and is not part of this specification.
 - The fragment revision pages are outside this specification. Their accepted display (the text in a `pre`, with its
   notice, [operator experience §12](operator-experience.md#12-alternatives-and-recommendations), choice C8)
   stays as it is; a parsed view there would amend that choice, and the owner can ask for it later.
-- This specification does not touch the draft render and per-field provenance of
-  [ginsys/bronzeward#336](https://github.com/ginsys/bronzeward/issues/336). That item can use the same tree
-  later. That design is [compilation §8.5](compilation.md#85-draft-preview), specified and not
-  built. This specification decides nothing about it, nor about the assisted proposals of
+- This specification does not touch which text gives a setting. That read is
+  [persistence and API §3.1.2](persistence-api.md#312-reading-a-configuration-by-place-specified-not-built), specified and not
+  built; its page can use the same tree later. It replaces the draft render of
+  [ginsys/bronzeward#336](https://github.com/ginsys/bronzeward/issues/336). This specification decides nothing about it, nor about the assisted proposals of
   [ginsys/bronzeward#919](https://github.com/ginsys/bronzeward/issues/919).
 
 ## 6. Where a form sits in the console layout

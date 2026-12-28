@@ -2618,8 +2618,7 @@ Design: [§6.9](../design/Talos_Configuration_and_Machine_Management_Design.md#6
 
 For every composition that is published or shown with resolved values, the
 compiler composes, with the same renderer, the same import base and the same
-fragment order (the draft preview resolves none and has its own placeholders,
-§8.5):
+fragment order (the read by place resolves none, §6.4):
 
 - a **trace pass**, in which every resolved value is replaced by a
   shape-preserving stand-in, so that every output leaf holding a stand-in is
@@ -2761,17 +2760,17 @@ over from another revision's. Reusing another revision's paths leaked a moved
 value, and reusing its values leaked a rotated one (SP §4.4, §5). This does not
 mean reading secrets again to display a stored diff: the redacted review data
 of a published release (§11) is derived once, at publication, from that
-release's own trace, and is shown as stored. A composition that is not a
-published release, such as a draft preview, is traced when it is composed
-(§8.5: on placeholders that depend on no value).
+release's own trace, and is shown as stored. The
+read by place (§6.4) shows no composition: it names the text that gives each
+setting, and a secret there only as one.
 
 ### 8.3 Redaction
 
 Every surface derived from a composition of resolved values (redacted diffs,
 validation and composition messages, logs, API responses, support bundles,
-dry-run output) is redacted by three complementary means, all applied (a draft
-preview composes no value, §8.5, and neither does the equivalence check, whose
-paths are not redacted, §6.2):
+dry-run output) is redacted by three complementary means, all applied (the
+read by place composes no value, §6.4, and neither does the equivalence check,
+whose paths are not redacted, §6.2):
 
 | Means | Covers | Token |
 | --- | --- | --- |
@@ -2907,183 +2906,6 @@ with the stand-in format **(choice §16.22)**.
   [research note](../design/research/20261213-redaction-guess.md).
 - The formats: SP measured its prototype's own log and support formats (SP §3).
   The PoC's formats must be re-checked against the same oracle (§15).
-
-### 8.5 Draft preview
-
-A later part of ginsys/bronzeward#1730 replaces this preview, which was never
-built, by the rules of §6.4 and a read route of its own.
-
-**Specified, not built** (ginsys/bronzeward#336). A preview shows one covered
-machine's configuration as a draft would compose it, before publication, and
-for each field the source that last changed it. It **resolves no secret**
-(choice §16.43). Who reads it, over which draft state, and the answer are
-[persistence and API §3.1.2](persistence-api.md#312-previewing-a-draft-specified-not-built).
-
-**Not measured, so not shown to work.** No experiment has composed an import
-base with the placeholders below through the pinned renderer, so this design is
-**unproven on a real base**. The build's first step measures, on a generated
-v1.14 base, (A1) that such a base and fragments over it compose and load for the
-schema means of §8.3, and (A2) that native composition never reorders the list
-elements it keeps. A failed A1 returns the design for a new decision. If A2
-fails, the list rule below must detect the reorder, or each such list's origins
-are `unknown`. (A3) The time one preview takes is not measured either.
-
-**The rule.** The configuration, origins, refusals and running time of a preview
-come from stored records and the public renderer only. A preview calls no secret
-provider and no node, decrypts nothing and reads no value or stored artifact.
-So changing a draft and asking again tests nothing about a secret's value.
-
-**Two sets of placeholders.** Each reference occurrence of the import base and
-the fragments is numbered in source order. There are two fixed sets, **A** and
-**B**, and in each a placeholder stands in the occurrence's place. The import
-base may hold only `string` references with no `encoding`, and the
-`talos-ca-key` reference (§5.2), so every base placeholder of a set has one
-form: the eight characters `BWPV` in set A, or `BWPQ` in set B, and the number
-as four digits, which are base64 characters, so a byte field can decode them. A
-fragment's `string` reference has that form, or with the `base64` encoding the
-base64 encoding of those characters. A fragment's `integer` reference is 61000
-plus the number in set A and 51000 plus it in set B. A number the four digits
-cannot hold makes the machine not previewable. No placeholder depends on a
-value. The stand-ins of §8.1 are **not** used: each is built from its value and
-carries the value's length and character classes.
-
-**Attribution** is §8.1's attribution and fidelity rule, with the composition of
-set B where publication has the real composition and that of set A where it has
-the trace pass. It applies to every composition: the whole one, each fragment
-prefix and each boolean flip. A leaf or key is a reference's only where it holds
-that occurrence's placeholder of set A in the A composition and of set B in the
-B composition, as §8.1 finds a stand-in in a leaf, its canonical base64
-re-encoding and its base64 decoding included. Each of these makes the machine
-not previewable: a leaf that differs between the two and is not so attributed; a
-leaf that holds a placeholder and does not differ; two compositions that differ
-in the shape of the tree; and one that composes where the other does not. A
-literal that spells a placeholder is the same on both sides, however it is
-written and however the renderer rewrites it, so no list of spellings is needed.
-A literal that spells an identified embedded document holding a reference is
-also the same on both sides, and is that document's text on one side only, so
-it fails the rule too.
-
-**Boolean references.** A boolean has no placeholder, as in §8.1. In a fragment,
-each stands as `false` in both sets. Each is then flipped to `true`, one at a
-time, in both sets, and attributed by the flip pass of §8.1: every scalar a flip
-changes is that boolean's, and shows its token, and a flip that changes the shape
-of the tree makes the machine not previewable. A scalar that two flips change
-shows the later-numbered one's. Two flips together are not tried. The hostname is
-decided as §6 step 5a decides it, from these compositions.
-
-**Not previewable.** The preview shows no configuration and gives one reason,
-`not-previewable`, where any of these holds: the import base declares a
-reference of another kind than `string` or `talos-ca-key`, or one with an
-`encoding`; the import base identifies any embedded document (§5.4); a source of
-the composition holds a `mapping` reference, whose member keys and count come
-from the value (§8.1); a number does not fit, a composition fails the
-attribution above, or a boolean flip changes the shape of the tree; a prefix or
-the whole composition is refused by the renderer; or the schema means cannot be
-applied. The answer names no input, kind, path or renderer message. A caller who
-reads the fragments can sometimes infer that the import base holds a reference
-of another kind or form. That is a known, accepted limit: it names no value,
-key, kind or form. **A second limit is the cost of the embedded rule:** a
-machine whose import base identifies an embedded document has no preview. How
-such a document is written again, as YAML or as JSON, and so what its paths
-read, follows from its declaration, which the caller cannot read. That a base
-identifies some, and how many, every human `author` already reads from its
-summary ([persistence and API §9.2](persistence-api.md#92-resources-and-routes)).
-
-**What is shown.** The composed configuration of set A in which:
-
-- a leaf attributed to a fragment's reference is `<redacted:REF@VERSION>`
-  (no `@VERSION` for `talos-ca-key`, which declares none);
-- a leaf attributed to an import base reference is `<redacted:REF>`. The base's
-  declarations are not served by the read of its document
-  ([persistence and API §9.2](persistence-api.md#92-resources-and-routes)). They
-  are the one input the caller cannot read, and **nothing of them shapes an
-  answer beyond whether the machine is previewable:** of a reference
-  declaration, the kind and the encoding decide only that, and the version is
-  neither used nor shown; of the embedded entries (§5.2), whether there is any
-  decides only that;
-- a field the pinned machinery marks secret, that no reference covers, is
-  `<redacted:schema>`.
-
-The **value means of §8.3 do not run**, in the configuration or in a path: there
-is no value to match. A literal that copies a secret and that no one marked is
-shown as written. The caller can already read it in the source that holds it.
-Publication refuses or redacts only the copies its own checks find (§6 step 7,
-§8.3), which do not look for integer or boolean values; §8.4's limits stand.
-
-**Overrides.** Where a fragment overrides or deletes a reference of the import
-base, which publication refuses (§6 step 7, choice §16.20), the preview shows
-the configuration and names the fragment and the base path, found by the prefix
-compositions on placeholders. Publication's own check decides.
-
-**Which source last changed a field** (choice §16.43). The compiler composes the
-import base alone, then with each further fragment prefix, on the same
-placeholders, in both sets, each with its boolean flips. Where the hostname is
-filled, the patch of §6 step 5a is one further step after the last fragment. A
-path's **state** in a composition is its value in set A, its value in set B and
-the booleans whose flip changes it, so a literal written over a reference is
-seen however it is spelled. A path of the final configuration has the origin of
-the first
-composition from which every composition up to the final one holds that path in
-its final state. The origin is `import-base`, that fragment revision, or
-`machine-name` for the hostname step, which so has only the paths it changes.
-The meaning is **"last changed by"**: a fragment that writes the value already
-there is not seen, and the earlier source stays. A literal `false` written over
-a boolean reference is seen, since the flip no longer changes that path.
-
-- **Lists.** A list's elements are addressed by position, and the stream of
-  documents counts as a list. An element is compared by its state. A step is
-  **unattributable** for a list when the list gets shorter, when an element it
-  held stands at another position, or when it grows while an element it held
-  changes. Every path under that list in the final configuration is then
-  `unknown`, whatever any other rule here would give it, `machine-name`
-  included, and the answer names the list and the source of the first such step.
-  Otherwise an appended element has the appending step, a change inside an
-  element has the step that made it, and the others keep theirs.
-- **Removal.** A path a step removes and no later step restores is listed with
-  that fragment. Paths under an unattributable list are not listed one by one.
-- **Embedded documents.** Each leaf of an identified embedded document has its
-  own origin. Unidentified embedded text is one leaf.
-
-**Not run.** The check of literal copies (§6 step 7), dependency
-classification, node observations, release validation (§7), the Kubernetes
-version, the node name clash check (§6.1), the form-only verdict, and every
-check of a pinned version, rotation included. So **a preview never says that
-publication will succeed**. This revision compares it with no release.
-
-**Cost.** No secret read. With F fragments in the machine's composition and B
-boolean references in them, at most 2×(F+2)×(1+B) compositions: both sets, the
-hostname patch included, so twice what one set would take. The schema means loads
-the final one of set A. What this takes in time is A3, unmeasured.
-
-**A release gains nothing.** The release's stored review, provenance record,
-digest and publication path are unchanged. Two ways to give a release's review
-origins are left to later work: storing them at publication, which adds an
-immutable member, and could disagree with the real composition it stands beside;
-and recomputing them on a release read from the recorded revisions, which stores
-nothing, but may differ after the renderer pin changes.
-
-**Required tests,** each with a control that can fail:
-
-1. A1 and A2 above, before anything else is built.
-2. A preview answers while every provider and node call fails.
-3. Two installations with the same sources and different pinned values give
-   byte-equal configurations and origins.
-4. A fragment literal equal to a pinned value previews as one that differs.
-5. The machine is not previewable where a composed leaf holds a placeholder of
-   either set from a literal: a literal equal to it, containing it or in base64;
-   one the renderer's re-encoding turns into it, such as base64 with a line
-   break in it, and an integer in another notation where the renderer rewrites
-   it; and an unidentified literal that spells an identified embedded document
-   of a fragment. A literal written over a reference in one fragment and
-   replaced by a later one is named by the origin rule. And two bases that
-   differ only in a reference's version give byte-equal answers; a base with an
-   embedded entry, of either format, with a reference in it or not, is not
-   previewable.
-6. Each cause of `not-previewable`; each of the three unattributable list steps
-   beside an append and an in-place change; a removal; an embedded leaf; a path
-   a boolean flip changes, and a literal `false` over a boolean reference; a
-   filled hostname, over a document that exists, in a new one, and under an
-   unattributable document stream.
 
 ## 9. Dependency records
 
@@ -3610,8 +3432,8 @@ check.
 4. **Every reference resolves before composition**, or nothing is published.
 5. **Nothing is shown without its own provenance.** Every shown composition has
    its own trace; an unexplained message or configuration-bearing output is
-   withheld. A draft preview (§8.5) resolves no value, and its own placeholder
-   composition is its trace.
+   withheld. The read by place (§6.4) resolves no value and shows the stored
+   texts' own settings.
 6. **Superset recorded, effective recorded.** Every release carries both
    dependency records.
 7. **One owner per claim generation.** An owner's own transition is
@@ -4169,30 +3991,21 @@ in place as
     while someone's list of shapes is complete: a field the machinery loads into
     something it merges part by part needs no list to exist. The cost is that a
     machine with a key in any fragment is never decided.
-43. **A draft preview resolves no secret, and names the source that last changed
-    each field** (§8.5; persistence and API §3.1.2; ginsys/bronzeward#336;
-    specified, not built). The owner scheduled the design on 30 November 2026
-    ([record](https://github.com/ginsys/bronzeward/issues/336#issuecomment-7292241006))
-    and chose none of what follows. The lead of the Bronzeward campaign decided
-    on 1 December 2026 that a preview uses no real value and is not shown to a
-    person who may only view; both loosen nothing, and the owner may reverse
-    them. Alternatives. **No origins:** smaller, and "which fragment set this
-    field" stays unanswered. **A resolving preview,** publication's steps with
-    real values and no commit: it would show the real redacted result and
-    refusals early, but its copy refusal, its value redaction of any whole
-    scalar or key, its redacted paths, its withheld messages and its fidelity
-    refusals each answer a guess about a secret. Today those need `publisher`,
-    and each try leaves an operation or a release; a preview would make them
-    leave nothing. **It is the owner's to choose, and so is a `viewer` floor,**
-    which would show unpublished import base text to people who cannot read it;
-    neither is specified. **Other routes to origins:** reading the paths each
-    source writes, which cannot model merge by key, appends or deletes; leaving
-    one fragment out at a time, which fails where a later one needs it; marking
-    authored literals, which breaks merge keys and typed fields. Cost of this
-    choice: no answer whether publication will succeed, no preview of a machine
-    with a `mapping` reference, or whose import base holds a reference of another
-    kind or form than a plain `string` or `talos-ca-key` or identifies an
-    embedded document, and a design not yet shown to work (§8.5).
+43. **A read by place uses made-up text for each secret, and names the text that
+    gives a setting** (§6.4; persistence and API §3.1.2; ginsys/bronzeward#1730;
+    the route is not built). It replaces the preview of a draft that this choice
+    held (ginsys/bronzeward#336; specified on 1 December 2026, never built, and
+    removed on 28 December 2026). The result before anything is saved, the other
+    half of that preview, comes with ginsys/bronzeward#1731. The preview found a
+    field's origin by composing each fragment prefix twice, on two sets of
+    placeholders. The rules of §6.4 give the text that wins, the texts it beats
+    and each clash without that, and one comparison by digest shows that the
+    outcome is today's.
+    Alternatives: the preview as it was, which could name only the source that
+    last changed a field, and nothing for a list that got shorter; a read with
+    the real values, whose refusals and redaction would each answer a guess about
+    a secret and leave no record. Cost: what a real value does where Talos
+    parses it or merges it by its parts is not seen (§6.4).
 44. **A proposal of shared settings is chosen by classes over the applied import
     bases, and its verdict is the check's own comparison run on the proposed
     result** (§6.3; persistence and API §3.2.4 and choice §17.79;
@@ -4504,7 +4317,6 @@ in place as
 | §8.1 tracer, fidelity | §6.9 | [SP §6.1](../design/research/20260925-sensitivity-provenance.md#61-criterion-1-sensitivity-through-each-transformation), [SP §8](../design/research/20260925-sensitivity-provenance.md#8-limits), [SP §9](../design/research/20260925-sensitivity-provenance.md#9-alternatives-and-decision-enabled) |
 | §8.2 provenance record | §6.9 | SP §6.3; [SP §4.4](../design/research/20260925-sensitivity-provenance.md#44-controls) |
 | §8.3 redaction | §6.9, §15.4 | [SP §4.1](../design/research/20260925-sensitivity-provenance.md#41-which-representations-leak-a-referenced-value), [SP §6.2](../design/research/20260925-sensitivity-provenance.md#62-criterion-2-redaction-without-relying-on-value-matching), SP §6.3, SP §10; [E3 §7](../design/research/20260925-talos-compatibility.md#7-limits) |
-| §8.5 draft preview | §6.9 (dummy substitution, used here for a composition that is never published) | none: choice §16.43; SR for why a placeholder must be typed; A1 to A3 unmeasured |
 | §9 dependency records | §6.9, §7.5, §7.8 | SR §6.2; SP §6.3; FR §8 C2; [KL §5.2](../design/research/20260924-key-loss-restoration.md#52-criterion-2-applying-is-not-regenerating-and-ciphertext-is-not-executability), [KL §7](../design/research/20260924-key-loss-restoration.md#7-recommendation) item 1 |
 | §10.1 renderer selection | §6.5 | E3 §6.2, E3 §7, [E3 §8](../design/research/20260925-talos-compatibility.md#8-recommendation); FR §8 C4; [E1 §3](../design/research/20260922-secret-ingress-extraction-before-persistence.md#3-what-was-built) |
 | §10.2 pinning, refusals | §6.5 | [E3 §4.1](../design/research/20260925-talos-compatibility.md#41-generation-capability), [E3 §4.2](../design/research/20260925-talos-compatibility.md#42-validation), [E3 §4.3](../design/research/20260925-talos-compatibility.md#43-operationrpc-compatibility-against-v1136), [E3 §4.4](../design/research/20260925-talos-compatibility.md#44-upstream-support-policy), E3 §8 |
