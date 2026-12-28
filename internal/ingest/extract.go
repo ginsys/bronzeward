@@ -51,11 +51,14 @@ type Candidate struct {
 }
 
 // Submitted is paths of the sanitized text with its documents counted as the input counts them.
-func (c *Candidate) Submitted(paths []string) []string {
+func (c *Candidate) Submitted(paths []string) []string { return counted(paths, c.unstored) }
+
+// counted is paths with n added to each one's document.
+func counted(paths []string, n int) []string {
 	out := make([]string, len(paths))
 	for i, s := range paths {
 		if p, err := ParsePath(s); err == nil {
-			p.Doc += c.unstored
+			p.Doc += n
 			s = p.String()
 		}
 		out[i] = s
@@ -228,9 +231,10 @@ func extract(req Request, guarded bool) (_ *Candidate, err error) {
 		return nil, err
 	}
 	seam.At("substitute") // step 4 done: the candidate document and its declarations built, not guarded
+	unstored := len(docs) - len(back)
 	if guarded {
 		if err := guard(back, exs, declared); err != nil {
-			return nil, inInput(from(err, guardSources(back, exs, declared, err)), dropAt)
+			return nil, inInput(from(err, guardSources(back, exs, declared, err)), unstored, dropAt)
 		}
 		// Check 3 reads the payloads, whose paths are the input's own.
 		if err := checkPayloads(exs); err != nil {
@@ -239,9 +243,9 @@ func extract(req Request, guarded bool) (_ *Candidate, err error) {
 	}
 	misplaced := map[string]bool{}
 	if err := validateRefs(back, decl, misplaced); err != nil {
-		return nil, inInput(from(err, validateSources(exs, removed, misplaced, err)), dropAt)
+		return nil, inInput(from(err, validateSources(exs, removed, misplaced, err)), unstored, dropAt)
 	}
-	c := &Candidate{docs: out, decl: decl, filled: filled, unstored: len(docs) - len(back)}
+	c := &Candidate{docs: out, decl: decl, filled: filled, unstored: unstored}
 	var at []string
 	for _, ex := range exs {
 		for _, p := range ex.paths {
