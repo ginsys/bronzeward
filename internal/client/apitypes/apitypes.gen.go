@@ -4015,6 +4015,18 @@ type KubeconfigInput struct {
 // LayerFragments The fragments one layer selects, by name.
 type LayerFragments = []SourceName
 
+// LibraryFragmentInput defines model for LibraryFragmentInput.
+type LibraryFragmentInput struct {
+	// BaseRevision The fragment revision (frv) the author read, as the head holds it. Absent for a new name and for one taken out (persistence and API §3.1.3).
+	BaseRevision *string `json:"baseRevision,omitempty"`
+
+	// Contract The Talos contract the fragment is made for, as a shared draft entry names it (persistence and API §3.1.1): required with the first revision stored for the name, kept after that.
+	Contract *string `json:"contract,omitempty"`
+
+	// Document The YAML document, at most 512 KiB. It holds no secret and no reference.
+	Document string `json:"document"`
+}
+
 // MachineBody defines model for MachineBody.
 type MachineBody struct {
 	Applied *Applied `json:"applied"`
@@ -5788,6 +5800,27 @@ type PostIngestionsIdTakeoversParams struct {
 	BronzewardExpectedEpoch *ExpectedEpoch `json:"Bronzeward-Expected-Epoch,omitempty"`
 }
 
+// DeleteLibraryFragmentsNameParams defines parameters for DeleteLibraryFragmentsName.
+type DeleteLibraryFragmentsNameParams struct {
+	// BaseRevision The fragment revision (frv) the author read, as the head holds it (persistence and API §3.1.3).
+	BaseRevision *string `form:"baseRevision,omitempty" json:"baseRevision,omitempty"`
+
+	// IdempotencyKey 16 to 128 characters of [A-Za-z0-9_-] (persistence and API §7.1).
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// BronzewardExpectedEpoch Optional; the epoch identity the client expects. When the key has no record and this names another epoch, the request is refused 412 epoch-mismatch and its own transaction commits nothing. An empty one or two of them are 400 invalid-request (API revision 2; persistence and API §7.2, §9.1).
+	BronzewardExpectedEpoch *ExpectedEpoch `json:"Bronzeward-Expected-Epoch,omitempty"`
+}
+
+// PutLibraryFragmentsNameParams defines parameters for PutLibraryFragmentsName.
+type PutLibraryFragmentsNameParams struct {
+	// IdempotencyKey 16 to 128 characters of [A-Za-z0-9_-] (persistence and API §7.1).
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// BronzewardExpectedEpoch Optional; the epoch identity the client expects. When the key has no record and this names another epoch, the request is refused 412 epoch-mismatch and its own transaction commits nothing. An empty one or two of them are 400 invalid-request (API revision 2; persistence and API §7.2, §9.1).
+	BronzewardExpectedEpoch *ExpectedEpoch `json:"Bronzeward-Expected-Epoch,omitempty"`
+}
+
 // GetMachinesParams defines parameters for GetMachines.
 type GetMachinesParams struct {
 	// Limit 1 to 500; 50 when absent.
@@ -6148,6 +6181,9 @@ type PostIngestionsIdMarksJSONRequestBody = MarkInput
 
 // PostIngestionsIdTakeoversJSONRequestBody defines body for PostIngestionsIdTakeovers for application/json ContentType.
 type PostIngestionsIdTakeoversJSONRequestBody = TakeoverInput
+
+// PutLibraryFragmentsNameJSONRequestBody defines body for PutLibraryFragmentsName for application/json ContentType.
+type PutLibraryFragmentsNameJSONRequestBody = LibraryFragmentInput
 
 // PostMachinesJSONRequestBody defines body for PostMachines for application/json ContentType.
 type PostMachinesJSONRequestBody = MachineInput

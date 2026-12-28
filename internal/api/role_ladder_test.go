@@ -27,6 +27,7 @@ type ladderRow struct {
 	humanOnly bool     // automation is refused whatever it is granted
 	service   bool     // service only: a human is refused
 	perms     []string // a route with a permission: a service needs author and one of these
+	svcFloor  string   // the lowest role a service is admitted with, where it is not floor
 }
 
 // ladderFloors is §10.3.4's route table, each operation once.
@@ -64,6 +65,7 @@ func ladderFloors(t *testing.T) map[string]ladderRow {
 		"POST /machines/{id}/freezes", "POST /clusters/{id}/changes", "DELETE /clusters/{id}/changes/{change}")
 	add(ladderRow{floor: "author", humanOnly: true}, "GET /import-base-revisions/{id}", "GET /import-base-revisions/{id}/document",
 		"GET /clusters/{id}/proposals")
+	add(ladderRow{floor: "author", svcFloor: "publisher"}, "PUT /library/fragments/{name}", "DELETE /library/fragments/{name}")
 	add(ladderRow{floor: "publisher"}, "POST /drafts/{id}/publications", "POST /plans",
 		"POST /plans/{id}/cancellations") // a publisher for its own plan only: the handler's check
 	add(ladderRow{floor: "warden", humanOnly: true},
@@ -140,20 +142,22 @@ func (row ladderRow) want(c ladderCaller) (admitted bool, members map[string]str
 			members["permissions"] = fmt.Sprint(row.perms)
 		}
 		return false, members
+	case row.svcFloor != "" && c.service && rank(c.granted) < rank(row.svcFloor):
+		return false, map[string]string{"roles": roles(from(row.svcFloor))}
 	case rank(c.granted) < rank(row.floor):
 		return false, map[string]string{"roles": roles(from(row.floor))}
 	}
 	return true, nil
 }
 
-// Test 1: all 115 operations, each human role and each service role with and without each
+// Test 1: all 117 operations, each human role and each service role with and without each
 // permission. A mutating request carries no Idempotency-Key, so an admitted one is refused after
 // the role check and writes nothing.
 func TestRoleLadderFloors(t *testing.T) {
 	e := newEnv(t, options{})
 	floors := ladderFloors(t)
-	if len(floors) != 115 {
-		t.Fatalf("%d operations listed; §10.3.4 has 115", len(floors))
+	if len(floors) != 117 {
+		t.Fatalf("%d operations listed; §10.3.4 has 117", len(floors))
 	}
 	var callers []ladderCaller
 	for _, r := range ladder {
