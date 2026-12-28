@@ -434,8 +434,10 @@ simulated "-f sys/generate-root/attempt" "Code: 500." /run/bw-test/attempt /dev/
 exits "also where the first try started an attempt" 0 "accepted, repeats: 1"
 simulated "policy write" "Code: 500." "" "$rights" policy operator
 exits "a 500 that stays ends the repeats" fail "still gets a 5xx"
+expect "after more than one try" test "$(grep -c '^Code: 500' "$tmp/own.log")" -gt 1
 simulated "policy write" "Code: 403." "" "$rights" policy operator
-exits "another refusal is not repeated" fail "is refused"
+exits "another refusal ends the script" fail "is refused"
+is "after one try" "$(grep -c '^Code: 403' "$tmp/own.log")" 1
 
 run "$reader" --dry-run
 exits "a dry run of an empty OpenBao says what it would make" 0 \
