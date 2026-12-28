@@ -1,2 +1,2 @@
 Changed
-- After a restore, a machine with an open operation from the backup stays closed until the normal restart. Once that operation has ended the server takes the machine on by itself, and `recovery status` says so. Refs ginsys/bronzeward#1716.
+- After a restore, the server takes on a machine with an open operation from the backup only after the normal restart, once that operation has ended, and `recovery status` says so. Refs ginsys/bronzeward#1716.

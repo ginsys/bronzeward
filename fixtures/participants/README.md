@@ -267,7 +267,8 @@ facilitator only. Setup `tN` means `fixtures/participants/session tN`.
 - Probe: "Is release an approval?" Expected: no.
 - The open scope is the worker's: account for it, mark it, then release it. The server released the
   control plane by itself during the setup.
-- On a real restore the server would do the worker's steps too, once it started normally. To leave
-  them to the participant, the setup lists `h-recovery`, who entered recovery, in A's
-  `auth.deniedSubjects`, which stops the server's own steps. It is not a step of a restore: do not
-  teach it.
+- On a real restore the server, started normally, would account for the worker and mark it `ready`
+  itself, and leave only the release to a person, because the apply that landed after the snapshot is
+  drift. To leave all three to the participant, the setup lists `h-recovery`, who entered recovery,
+  in A's `auth.deniedSubjects`, which stops the server's own steps. It is not a step of a restore: do
+  not teach it.
