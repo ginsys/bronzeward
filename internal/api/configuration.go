@@ -184,7 +184,9 @@ func configurationOf(ctx context.Context, tx *sql.Tx, q *request, m standingMach
 	if err != nil {
 		return body, err
 	}
-	body.TwoForms = a.forms(read)
+	if read.unread != unreadSecret && read.unread != unreadToday { // else the texts were not composed
+		body.TwoForms = a.forms(read)
+	}
 	if read.unread != "" {
 		body.unread(read.unread, read.at)
 		return body, nil
