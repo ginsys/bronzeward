@@ -1,0 +1,339 @@
+package places
+
+import (
+	"maps"
+	"slices"
+	"strings"
+	"testing"
+
+	"go.yaml.in/yaml/v3"
+
+	"github.com/ginsys/bronzeward/internal/ingest"
+	"github.com/ginsys/bronzeward/internal/provider"
+)
+
+// imported is an own text as an import leaves one: a configuration and a document beside it.
+const imported = `version: v1alpha1
+machine:
+  type: worker
+  network:
+    hostname: walnut
+  certSANs:
+    - walnut.example.test
+  env:
+    A: "1"
+    B: "2"
+cluster:
+  clusterName: synthetic
+---
+apiVersion: v1alpha1
+kind: TrustedRootsConfig
+name: corp
+certificates: synthetic
+`
+
+func unset(pointer string) Change {
+	return Change{Act: ActUnset, Key: Key{Pointer: pointer}}
+}
+func leaveOut(pointer string) Change {
+	return Change{Act: ActLeaveOut, Key: Key{Pointer: pointer}}
+}
+func setTo(pointer, value string) Change {
+	return Change{Act: ActSet, Key: Key{Pointer: pointer}, Value: value}
+}
+func in(document string, c Change) Change {
+	c.Key.Document = document
+	return c
+}
+
+// storedOwn is a stored text; "" is a place that has none.
+func storedOwn(t *testing.T, text string) ingest.Sanitized {
+	t.Helper()
+	if text == "" {
+		return ingest.Sanitized{}
+	}
+	s, _ := body(t, text)
+	return s
+}
+
+func edited(t *testing.T, text string, changes ...Change) (string, []Unfit) {
+	t.Helper()
+	out, unfit, err := Edit(storedOwn(t, text), changes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out.Documents()), unfit
+}
+
+// §3.7 "rules": unset takes out what the place's own text says, leave-out puts "$patch: delete".
+func TestEditOwnText(t *testing.T) {
+	const small = `version: v1alpha1
+machine:
+  env:
+    A: "1"
+    B: "2"
+`
+	const gone = `version: v1alpha1
+machine:
+  env:
+    $patch: delete
+`
+	trusted := "apiVersion: v1alpha1\nkind: TrustedRootsConfig\nname: corp\ncertificates: synthetic\n"
+	for name, c := range map[string]struct {
+		text    string
+		changes []Change
+		want    string
+	}{
+		"unset a value": {small, []Change{unset("/machine/env/A")},
+			"version: v1alpha1\nmachine:\n  env:\n    B: \"2\"\n"},
+		"unset both, and the emptied blocks and document go": {small,
+			[]Change{unset("/machine/env/A"), unset("/machine/env/B")}, ""},
+		"unset a block":                   {small, []Change{unset("/machine/env")}, ""},
+		"unset where nothing stands":      {small, []Change{unset("/machine/env/C"), unset("/cluster/clusterName")}, small},
+		"unset of a document":             {small + "---\n" + trusted, []Change{in("TrustedRootsConfig/corp", unset(""))}, small},
+		"unset the last of a document":    {small + "---\n" + trusted, []Change{in("TrustedRootsConfig/corp", unset("/certificates"))}, small},
+		"unset in an absent document":     {small, []Change{in("TrustedRootsConfig/corp", unset("/certificates"))}, small},
+		"unset a delete":                  {gone, []Change{unset("/machine/env")}, ""},
+		"an empty block of another stays": {"version: v1alpha1\nmachine:\n  env: {}\n  type: worker\n", []Change{unset("/machine/type")}, "version: v1alpha1\nmachine:\n  env: {}\n"},
+		"leave out a value": {small, []Change{leaveOut("/machine/env/A")},
+			"version: v1alpha1\nmachine:\n  env:\n    A:\n      $patch: delete\n    B: \"2\"\n"},
+		"leave out a block with settings":  {small, []Change{leaveOut("/machine/env")}, gone},
+		"leave out under a left-out block": {gone, []Change{leaveOut("/machine/env/A")}, gone},
+		"leave out what is not there": {small, []Change{leaveOut("/cluster/clusterName")},
+			small + "cluster:\n  clusterName:\n    $patch: delete\n"},
+		"leave out a document": {small + "---\n" + trusted, []Change{in("TrustedRootsConfig/corp", leaveOut(""))},
+			small + "---\napiVersion: v1alpha1\nkind: TrustedRootsConfig\nname: corp\n$patch: delete\n"},
+		"set over a value": {small, []Change{setTo("/machine/env/A", `"3"`)},
+			"version: v1alpha1\nmachine:\n  env:\n    A: \"3\"\n    B: \"2\"\n"},
+		"set over a delete": {gone, []Change{setTo("/machine/env", "{}")},
+			"version: v1alpha1\nmachine:\n  env: {}\n"},
+		"set a list in an empty place": {"", []Change{setTo("/machine/certSANs", "- a.example.test\n")},
+			"version: v1alpha1\nmachine:\n  certSANs:\n    - a.example.test\n"},
+		"a new document without a kind": {"", []Change{leaveOut("/machine/env")}, gone},
+		"a new document of a kind": {"", []Change{in("SideroLinkConfig", leaveOut(""))},
+			"apiVersion: v1alpha1\nkind: SideroLinkConfig\n$patch: delete\n"},
+		"a new document of a kind with a name": {"", []Change{in("TrustedRootsConfig/corp", setTo("/certificates", "synthetic"))}, trusted},
+		"nothing in an empty place":            {"", []Change{unset("/machine/env")}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, unfit := edited(t, c.text, c.changes...)
+			if got != c.want || len(unfit) != 0 {
+				t.Errorf("unfit %v\n got:\n%s\nwant:\n%s", unfit, got, c.want)
+			}
+		})
+	}
+}
+
+// A change that no longer fits is returned with a reason that holds no value; the others apply.
+func TestEditUnfit(t *testing.T) {
+	const text = `version: v1alpha1
+machine:
+  type: BWSYNTH-held
+  certSANs:
+    - BWSYNTH-held
+  env:
+    $patch: delete
+---
+apiVersion: v1alpha1
+kind: TrustedRootsConfig
+name: corp
+certificates: BWSYNTH-held
+---
+apiVersion: v1alpha1
+kind: TrustedRootsConfig
+name: corp
+certificates: BWSYNTH-held
+`
+	cases := []Change{
+		setTo("/machine/type/x", "BWSYNTH-typed"),
+		leaveOut("/machine/certSANs/0"),
+		unset("/machine/certSANs/0"),
+		setTo("/machine/env/A", "BWSYNTH-typed"),
+		unset("/machine/env/A"),
+		in("TrustedRootsConfig/corp", unset("/certificates")),
+	}
+	got, unfit := edited(t, text, append(slices.Clone(cases), setTo("/cluster/clusterName", "applied"))...)
+	if len(unfit) != len(cases) {
+		t.Fatalf("unfit: %v", unfit)
+	}
+	for _, u := range unfit {
+		if !slices.Contains(cases, u.Change) || !strings.Contains(u.Reason, u.Change.Key.Pointer) || strings.Contains(u.Reason, "BWSYNTH") {
+			t.Errorf("%s %s: %q", u.Change.Act, u.Change.Key.Pointer, u.Reason)
+		}
+		block := u.Change.Key.Pointer[:strings.LastIndex(u.Change.Key.Pointer, "/")]
+		if u.Change.Key.Document == "" && !strings.Contains(u.Reason, " "+block+" ") {
+			t.Errorf("the reason names no block %s: %q", block, u.Reason)
+		}
+	}
+	if !strings.Contains(got, "clusterName: applied") || strings.Contains(got, "BWSYNTH-typed") {
+		t.Errorf("the change that fits, and no other:\n%s", got)
+	}
+}
+
+// A typed value is no way to a secret: one that holds a reference fits no text, also where the text
+// declares the name, and never fails the whole read.
+func TestEditValueWithReference(t *testing.T) {
+	const text = "version: v1alpha1\nmachine:\n  env:\n    A: !bwref a\n"
+	for _, value := range []string{"!bwref a", "!bwref undeclared", `{A: !bwref a}`} {
+		got, unfit := edited(t, text, setTo("/machine/env/B", value))
+		if len(unfit) != 1 || got != text || strings.Contains(unfit[0].Reason, "bwref") {
+			t.Errorf("%s: %v\n%s", value, unfit, got)
+		}
+	}
+}
+
+// compilation.md §6.4 "What is not read": a text that cannot be read as settings is an error.
+func TestEditUnreadable(t *testing.T) {
+	for name, text := range map[string]string{
+		"a merge key":  "version: v1alpha1\nmachine:\n  env:\n    <<: {A: b}\n",
+		"two versions": "apiVersion: v1alpha1\nkind: SideroLinkConfig\napiUrl: a\n---\napiVersion: v1alpha2\nkind: SideroLinkConfig\napiUrl: b\n",
+	} {
+		if out, _, err := Edit(storedOwn(t, text), []Change{unset("/machine/env")}); err == nil {
+			t.Errorf("%s: %s", name, out.Documents())
+		}
+	}
+}
+
+// §3.7: the same rows give the same text in every order.
+func TestEditEveryOrder(t *testing.T) {
+	changes := []Change{
+		unset("/machine/env/A"), leaveOut("/machine/env/B"), setTo("/machine/env/C", "c"),
+		in("SideroLinkConfig", leaveOut("")), in("TrustedRootsConfig/other", setTo("/certificates", "x")),
+	}
+	want, _ := edited(t, imported, changes...)
+	var permute func(k int)
+	permute = func(k int) {
+		if k == len(changes) {
+			if got, _ := edited(t, imported, changes...); got != want {
+				t.Errorf("%v:\n%s\nwant:\n%s", changes, got, want)
+			}
+			return
+		}
+		for i := k; i < len(changes); i++ {
+			changes[k], changes[i] = changes[i], changes[k]
+			permute(k + 1)
+			changes[k], changes[i] = changes[i], changes[k]
+		}
+	}
+	permute(0)
+}
+
+// A reference stays declared as long as it is used, an alias gives its value without its anchor, and
+// an embedded document is declared where it stands after the edit.
+func TestEditKeepsReferences(t *testing.T) {
+	text := `apiVersion: v1alpha1
+kind: TrustedRootsConfig
+name: corp
+certificates: synthetic
+---
+version: v1alpha1
+machine:
+  env: &env
+    A: !bwref registry/a
+  sysctls: *env
+  files:
+    - content: !bwref registry/b
+  registries:
+    mirrors: !bwref registry/c
+---
+apiVersion: v1alpha1
+kind: ExtensionServiceConfig
+name: e
+manifest: |
+  password: !bwref registry/d
+`
+	d := ingest.Declarations{References: map[string]ingest.Reference{}, Embedded: []ingest.Embedded{{Path: "doc[2]/manifest", Format: "yaml"}}}
+	for _, name := range []string{"registry/a", "registry/b", "registry/c", "registry/d"} {
+		d.References[name] = ingest.Reference{Kind: provider.KindString, Version: 1}
+	}
+	s, err := ingest.Stored(text, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, unfit, err := Edit(s, []Change{
+		in("TrustedRootsConfig/corp", unset("")), unset("/machine/env"), unset("/machine/registries/mirrors"),
+	})
+	if err != nil || len(unfit) != 0 {
+		t.Fatal(err, unfit)
+	}
+	got := string(out.Documents())
+	if strings.Contains(got, "&env") || !strings.Contains(got, "sysctls:\n    A: !bwref registry/a\n") || strings.Contains(got, "registries") {
+		t.Errorf("%s", got)
+	}
+	var names []string
+	for name := range out.Declarations().References {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	if !slices.Equal(names, []string{"registry/a", "registry/b", "registry/d"}) {
+		t.Errorf("declared: %v", names)
+	}
+	if e := out.Declarations().Embedded; len(e) != 1 || e[0] != (ingest.Embedded{Path: "doc[1]/manifest", Format: "yaml"}) {
+		t.Errorf("embedded: %v", e)
+	}
+}
+
+// gets is what the machine walnut gets from the texts, each setting as its value.
+func gets(t *testing.T, texts ...Text) map[string]string {
+	t.Helper()
+	res, err := Decide(Machine{Name: "walnut", Role: "worker"}, nil, texts)
+	if err != nil || len(res.Refusals) != 0 {
+		t.Fatal(err, res.Refusals)
+	}
+	out := map[string]string{}
+	for _, s := range res.Settings {
+		b, err := yaml.Marshal(s.Winner.Node)
+		if err != nil {
+			t.Fatal(err)
+		}
+		value := strings.TrimSpace(string(b))
+		if s.Winner.absent {
+			value = "left out"
+		}
+		out[s.Key.Document+"|"+s.Key.Pointer] = value
+	}
+	return out
+}
+
+// §3.7 tests 7 and 8, over what the machine gets: a value typed over the import base changes the
+// result and leaves the stored base as it is; unset gives way to the library item at the same place,
+// leave-out leaves out over a wider place and over the library.
+func TestEditDecided(t *testing.T) {
+	const one = "version: v1alpha1\nmachine:\n  network:\n    hostname: imported\n  env:\n    A: own\n"
+	base, _ := body(t, one)
+	library, _ := body(t, "version: v1alpha1\nmachine:\n  network:\n    hostname: library\n")
+	wider, _ := body(t, "version: v1alpha1\nmachine:\n  env:\n    A: wider\n    B: wider\n")
+	at := Place{Kind: One, Name: "walnut"}
+	decidedWith := func(changes ...Change) map[string]string {
+		t.Helper()
+		out, unfit, err := Edit(base, changes)
+		if err != nil || len(unfit) != 0 {
+			t.Fatal(err, unfit)
+		}
+		texts := []Text{{At: Place{Kind: All}, Own: true, Body: wider}, {At: at, Body: library}}
+		if out.Documents() != nil {
+			texts = append(texts, Text{At: at, Own: true, Body: out})
+		}
+		return gets(t, texts...)
+	}
+	const host, a, b, env = "|/machine/network/hostname", "|/machine/env/A", "|/machine/env/B", "|/machine/env"
+	for name, c := range map[string]struct {
+		changes []Change
+		want    map[string]string
+	}{
+		"none":                       {nil, map[string]string{host: "imported", a: "own", b: "wider"}},
+		"a value over the import":    {[]Change{setTo("/machine/network/hostname", "typed")}, map[string]string{host: "typed", a: "own", b: "wider"}},
+		"unset beside the library":   {[]Change{unset("/machine/network/hostname")}, map[string]string{host: "library", a: "own", b: "wider"}},
+		"unset over a wider place":   {[]Change{unset("/machine/env/A")}, map[string]string{host: "imported", a: "wider", b: "wider"}},
+		"leave out over the library": {[]Change{leaveOut("/machine/network/hostname")}, map[string]string{host: "left out", a: "own", b: "wider"}},
+		"leave out a block":          {[]Change{leaveOut("/machine/env")}, map[string]string{host: "imported", env: "left out"}},
+		"unset the whole document":   {[]Change{unset("")}, map[string]string{host: "library", a: "wider", b: "wider"}},
+	} {
+		if got := decidedWith(c.changes...); !maps.Equal(got, c.want) {
+			t.Errorf("%s: %v; want %v", name, got, c.want)
+		}
+	}
+	if string(base.Documents()) != one {
+		t.Errorf("the stored base changed:\n%s", base.Documents())
+	}
+}
