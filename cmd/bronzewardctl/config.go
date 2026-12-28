@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -145,9 +146,9 @@ func machineConfig(cluster string, b apitypes.ConfigurationBody) configTable {
 	case b.Release == nil:
 		t.say("No release is applied to this machine yet.")
 	case !b.Release.SameTexts:
-		t.say("This machine runs release %s, which was not made from exactly these texts. It may run something else than is shown here.", b.Release.Id)
+		t.say("Its Applied release, %s, was not made from exactly these texts. The machine may run something else than is shown here.", b.Release.Id)
 	default:
-		t.say("This machine runs release %s, which was made from these texts.", b.Release.Id)
+		t.say("Its Applied release, %s, was made from these texts.", b.Release.Id)
 	}
 	if b.Readable != nil && !*b.Readable {
 		t.say("This machine cannot be read setting by setting: %s.", unreadWords(b.Reason))
@@ -195,7 +196,7 @@ func machineConfig(cluster string, b apitypes.ConfigurationBody) configTable {
 			strings.Join(each(f.OldIn, text), " and "), f.Kind, strings.Join(each(f.NewerIn, text), " and "))
 	}
 	if b.Hostname != nil {
-		t.say("No text gives a host name. A release made now fills in the machine's name: %s.", *b.Hostname)
+		t.say("These texts together give no host name. A release made now fills in the machine's name: %s.", *b.Hostname)
 	}
 	if len(t.rows) == 0 && (b.Readable == nil || *b.Readable) {
 		t.say("No setting is named.")
@@ -280,7 +281,7 @@ func placeConfig(cluster string, b apitypes.ConfigurationPlaceBody) configTable 
 			}
 			cell := strings.Join(says, "; ")
 			if len(says) > 4 {
-				cell = fmt.Sprintf("%d fragments", len(says))
+				cell = fmt.Sprintf("%d times", len(says))
 			}
 			row = append(row, orDash(cell))
 		}
@@ -375,20 +376,16 @@ func textWords(place string, own bool, fragment, profile *string, role string) s
 	return s
 }
 
+// standsAt names a place. A role's place has the roles of the machines it is about, with a space between them.
 func standsAt(place, role string) string {
 	switch {
 	case place == "all":
 		return "all machines"
 	case place == "machine":
 		return "one machine"
-	case role == "controlplane":
-		return "control planes"
-	case role == "worker":
-		return "workers"
-	case role == "controlplane worker":
-		return "control planes and workers"
 	}
-	return "the machine's role"
+	words := map[string]string{"controlplane": "control planes", "worker": "workers", "none": "machines without a recorded role"}
+	return strings.Join(each(strings.Split(role, " "), func(r string) string { return cmp.Or(words[r], r) }), " and ")
 }
 
 // configDocument names a document. The one without a kind is the machine configuration in its old form.
@@ -445,8 +442,8 @@ func refusedLines(t *configTable, all []refusedPart) {
 		}
 		why := map[string]string{
 			"no-revision":   "is selected and has no revision",
-			"other-layer":   "no longer stands in the layer that it is selected in, " + deref(f.layer),
-			"pin-moved":     "has a newer revision than " + deref(f.revision) + ", the one in profile " + deref(f.profile),
+			"other-layer":   "does not stand in the layer that it is selected in, " + deref(f.layer),
+			"pin-moved":     "stands at another revision than " + deref(f.revision) + ", the one in profile " + deref(f.profile),
 			"two-revisions": "is there in two revisions: " + strings.Join(sources, "; and "),
 		}[f.cause]
 		if why == "" {
