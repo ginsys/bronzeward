@@ -51,6 +51,11 @@ describe("what a wider place gives at a role's place", () => {
     const role = answer("worker", [line({ pointer: "/machine/nodeLabels", value: undefined, deleted: true })]);
     expect(widerRows(all, role)).toEqual([]);
   });
+  test("a removed setting inside a block that the role removes takes the role's machines off", () => {
+    const all = answer("all", [line({ pointer: "/machine/nodeLabels/gone", value: undefined, deleted: true })]);
+    const role = answer("worker", [line({ pointer: "/machine/nodeLabels", value: undefined, deleted: true, machines: ["mch_1"] })]);
+    expect(widerRows(all, role)).toMatchObject([{ machines: ["mch_2"] }]);
+  });
   test("a role that says the same takes its machines off", () => {
     const all = answer("all", [line()]);
     const role = answer("worker", [line({ machines: ["mch_1", "mch_2"] })]);
@@ -75,6 +80,10 @@ describe("sheets", () => {
     expect(got[0]!.sheets[0]!.rows[0]!.help).toBeDefined();
     // A field that the pinned schema no longer describes has no help, and is listed all the same.
     expect(got[1]!.sheets[1]!.rows[0]!.help).toBeUndefined();
+  });
+  test("a document's name is read as it stands, since only its kind is escaped", () => {
+    const got = sheets(rowsOf(["ExtensionServiceConfig/rack~1west", "/environment"], ["ExtensionServiceConfig/rack/west", "/environment"]), undefined);
+    expect(got.flatMap((g) => g.sheets.map((s) => s.title))).toEqual(["ExtensionServiceConfig rack~1west", "ExtensionServiceConfig rack/west"]);
   });
   test("without a schema every setting is still listed, and a whole document and an escaped name read back", () => {
     const got = sheets(rowsOf(["Odd~1Kind", ""], ["", "/machine/nodeLabels/a~1b~0c"]), undefined);
