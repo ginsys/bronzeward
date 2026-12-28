@@ -229,6 +229,40 @@ func TestEditUnreadable(t *testing.T) {
 	}
 }
 
+// §3.7 "nothing-here": what a place's own text says at a setting, and the block that it leaves out
+// around one.
+func TestSays(t *testing.T) {
+	own := storedOwn(t, "version: v1alpha1\nmachine:\n  env:\n    A: a\n    N: null\n  certSANs: [a]\n  sysctls: {}\n  time:\n    $patch: delete\n"+
+		"---\napiVersion: v1alpha1\nkind: SideroLinkConfig\n$patch: delete\n")
+	for _, tc := range []struct {
+		document, pointer string
+		says              bool
+		under             string
+	}{
+		{"", "/machine/env/A", true, ""},
+		{"", "/machine/env", true, ""},
+		{"", "/machine/sysctls", true, ""},
+		{"", "/machine/time", true, ""},
+		{"", "/machine/env/N", false, ""},
+		{"", "/machine/env/A/b", false, ""},
+		{"", "/machine/certSANs/0", false, ""},
+		{"", "/machine/time/disabled", false, "/machine/time"},
+		{"SideroLinkConfig", "", true, ""},
+		{"SideroLinkConfig", "/apiUrl", false, "SideroLinkConfig"},
+		{"KubeNodeConfig", "", false, ""},
+	} {
+		says, under, err := Says(own, Key{Document: tc.document, Pointer: tc.pointer})
+		if err != nil || says != tc.says || under != tc.under {
+			t.Errorf("%s %s: %v %q %v", tc.document, tc.pointer, says, under, err)
+		}
+	}
+	// A document held twice says what either says.
+	twice := storedOwn(t, "apiVersion: v1alpha1\nkind: SideroLinkConfig\n$patch: delete\n---\napiVersion: v1alpha1\nkind: SideroLinkConfig\napiUrl: a\n")
+	if says, _, err := Says(twice, Key{Document: "SideroLinkConfig", Pointer: "/apiUrl"}); err != nil || !says {
+		t.Errorf("twice: %v %v", says, err)
+	}
+}
+
 // §3.7: the same rows give the same text in every order.
 func TestEditEveryOrder(t *testing.T) {
 	changes := []Change{

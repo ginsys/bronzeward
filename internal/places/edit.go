@@ -67,6 +67,48 @@ func Edit(body ingest.Sanitized, changes []Change) (ingest.Sanitized, []Unfit, e
 	return out, unfit, err
 }
 
+// Says reports whether the own text body says something at the setting k or inside it. Where instead
+// it leaves out as a whole a block or document that holds k, under names that one. An error is a
+// text that cannot be read as settings.
+func Says(body ingest.Sanitized, k Key) (says bool, under string, err error) {
+	e, err := open(body)
+	if err != nil {
+		return false, "", err
+	}
+	tokens, _ := ingest.PointerTokens(k.Pointer)
+document:
+	for _, cur := range e.docs {
+		if documentID(cur) != k.Document {
+			continue
+		}
+		for i, token := range tokens {
+			if field(cur, "$patch") == "delete" {
+				under = k.block(i)
+				continue document
+			}
+			child := member(cur, token)
+			// A null says nothing, and nothing stands inside a value or a list.
+			if child == nil || child.ShortTag() == "!!null" || i < len(tokens)-1 && child.Kind != yaml.MappingNode {
+				continue document
+			}
+			cur = child
+		}
+		return true, "", nil
+	}
+	return false, under, nil
+}
+
+// block names the block that holds k after n of its steps: the document where n is 0.
+func (k Key) block(n int) string {
+	switch {
+	case n > 0:
+		return "/" + strings.Join(strings.Split(k.Pointer[1:], "/")[:n], "/")
+	case k.Document != "":
+		return k.Document
+	}
+	return "the document"
+}
+
 // editor holds the documents of an own text while the changes go in.
 type editor struct {
 	docs     []*yaml.Node // nil where a change took the document away
