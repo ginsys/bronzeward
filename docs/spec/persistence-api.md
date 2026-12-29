@@ -1449,8 +1449,11 @@ that removes an anchor a kept alias uses, on a node or on the key that
 carries it; one inside a node an alias stands for, which the alias would lose
 too (the campaign lead's choice, 2026-12-17: it refuses more and never less, and keeps every site; a path reads a key by what it spells, an alias of a scalar key included); two paths of one request of which one
 holds the other; and a removal that leaves no document. A mapping
-that loses its last key stays, empty. The documents keep their order, and the
-positions in the kept declarations are renumbered.
+that loses its last key stays, empty. A document with no content, nothing or a
+comment alone, counts as none for this. The documents keep their order; those
+with no content that stand first are not stored
+([ginsys/bronzeward#1780](https://github.com/ginsys/bronzeward/issues/1780)), and
+the positions in the kept declarations are renumbered.
 
 **Who may write.** The caller needs `warden` and must also pass the read of the
 root's document (§9.2, choice §17.41, and the hide of §3.2.1). One who does not

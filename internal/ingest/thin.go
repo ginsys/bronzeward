@@ -31,8 +31,9 @@ type cut struct {
 // the path, a path that names no node, one inside a list, inside an identified embedded document or
 // reached through an alias; a node that holds a reference at any depth, reading aliases as the nodes
 // they stand for; a node whose anchor a kept alias uses; two paths of which one holds the other; and a
-// removal that leaves no document. A mapping that loses its last key stays, empty. It reads no value
-// and nothing but the stream.
+// removal that leaves no document, one with no content counting as none. A mapping that loses its last
+// key stays, empty. Empty documents that stand first are not in the result. It reads no value and
+// nothing but the stream.
 func Thin(docs []byte, decl Declarations, remove []string) (Sanitized, error) {
 	if len(remove) > MaxThinPaths {
 		return Sanitized{}, refuse(RuleImportBase)
@@ -92,7 +93,19 @@ func ThinMany(docs []byte, decl Declarations, remove []string) (Sanitized, error
 			whole[c.path.Doc] = true
 		}
 	}
-	if len(whole) == len(nodes) {
+	// A document with no content counts as none (§3.2.2).
+	left := false
+	for d, doc := range nodes {
+		if whole[d] {
+			continue
+		}
+		none, err := writesNothing(doc)
+		if err != nil {
+			return Sanitized{}, err
+		}
+		left = left || !none
+	}
+	if !left {
 		return Sanitized{}, refuse(RuleImportBase, cuts[len(cuts)-1].text)
 	}
 	// A kept alias of a removed anchor would lose its target.
@@ -123,13 +136,20 @@ func ThinMany(docs []byte, decl Declarations, remove []string) (Sanitized, error
 		parent.Content = kept
 	}
 	var out []*yaml.Node
-	position := map[int]int{} // a kept document's old index, by its new one
+	position := map[int]int{} // a kept document's new index, by its old one
 	for d, doc := range nodes {
 		if !whole[d] {
 			position[d] = len(out)
 			out = append(out, doc)
 		}
 	}
+	// The writer loses the empty documents that stand first, and nothing declared is inside one: the
+	// declarations count without them, and the check below reads what was written.
+	b, back, err := encodeStable(out)
+	if err != nil {
+		return Sanitized{}, err
+	}
+	lost := len(out) - len(back)
 	thinned := Declarations{References: maps.Clone(decl.References)}
 	for _, e := range decl.Embedded {
 		p, err := ParsePath(e.Path)
@@ -139,17 +159,13 @@ func ThinMany(docs []byte, decl Declarations, remove []string) (Sanitized, error
 		if gone(p, cuts, whole) {
 			continue
 		}
-		if now := position[p.Doc]; now != p.Doc {
+		if now := position[p.Doc] - lost; now != p.Doc {
 			p.Doc = now
 			e.Path = p.String()
 		}
 		thinned.Embedded = append(thinned.Embedded, e)
 	}
-	if err := validate(out, thinned); err != nil {
-		return Sanitized{}, err
-	}
-	b, err := encodeStream(out)
-	if err != nil {
+	if err := validate(back, thinned); err != nil {
 		return Sanitized{}, err
 	}
 	return newSanitized(b, thinned), nil

@@ -3,6 +3,7 @@ package ingest
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -284,6 +285,79 @@ func TestThinRefusesWhatReachesOtherNodes(t *testing.T) {
 			t.Errorf("thinned: %q", got)
 		}
 	})
+}
+
+// PA §3.2.2: what is stored reads back, each declaration on its document. A document with no content
+// that stands first is not stored, and the declarations count without it (ginsys/bronzeward#1780).
+func TestThinStoresWhatReadsBack(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		stream, remove string
+		embedded       []string          // the declared paths of stream
+		want           map[string]string // the text that each declared path of the result names
+		documents      int
+	}{
+		"an empty document behind the removed one": {"a: 1\n---\n---\ndata: \"k: x\"\n", "doc[0]",
+			[]string{"doc[2]/data"}, map[string]string{"doc[0]/data": "k: x"}, 1},
+		"one that holds a comment": {"a: 1\n---\n# c\n---\ndata: \"k: x\"\n", "doc[0]",
+			[]string{"doc[2]/data"}, map[string]string{"doc[0]/data": "k: x"}, 1},
+		"one that stands first in the stored base": {"---\n---\ndata: \"k: x\"\nb: 1\n", "doc[1]/b",
+			[]string{"doc[1]/data"}, map[string]string{"doc[0]/data": "k: x"}, 1},
+		"one at the end stays": {"a: 1\n---\ndata: \"k: x\"\n---\n", "doc[0]",
+			[]string{"doc[1]/data"}, map[string]string{"doc[0]/data": "k: x"}, 2},
+		"two in a row": {"a: 1\n---\n---\n---\ndata: \"k: x\"\n", "doc[0]",
+			[]string{"doc[3]/data"}, map[string]string{"doc[0]/data": "k: x"}, 1},
+		"one in front and one in the middle": {"a: 1\n---\n---\ndata: \"k: x\"\n---\n---\ndata: \"k: y\"\n", "doc[0]",
+			[]string{"doc[2]/data", "doc[4]/data"}, map[string]string{"doc[0]/data": "k: x", "doc[2]/data": "k: y"}, 3},
+		"a null that is written stays": {"a: 1\n--- null\n---\ndata: \"k: x\"\n", "doc[0]",
+			[]string{"doc[2]/data"}, map[string]string{"doc[1]/data": "k: x"}, 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var decl Declarations
+			for _, p := range c.embedded {
+				decl.Embedded = append(decl.Embedded, Embedded{Path: p, Format: "yaml"})
+			}
+			text, got := thinned(t, c.stream, decl, c.remove)
+			if _, err := Stored(text, got); err != nil {
+				t.Fatalf("%q with %+v does not read back: %v", text, got.Embedded, err)
+			}
+			docs, err := parseStream([]byte(text))
+			if err != nil {
+				t.Fatal(err)
+			}
+			named := map[string]string{}
+			for _, e := range got.Embedded {
+				p, err := ParsePath(e.Path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var doc map[string]any
+				if err := docs[p.Doc].Decode(&doc); err != nil {
+					t.Fatal(err)
+				}
+				named[e.Path], _ = doc["data"].(string)
+			}
+			if len(docs) != c.documents || !maps.Equal(named, c.want) {
+				t.Errorf("%d documents in %q, declared %q; want %d and %q", len(docs), text, named, c.documents, c.want)
+			}
+		})
+	}
+}
+
+// PA §3.2.2 "The paths": a removal that leaves only documents with no content leaves no document.
+func TestThinRefusesWhatLeavesNoContent(t *testing.T) {
+	t.Parallel()
+	for name, stream := range map[string]string{
+		"one empty document that holds a comment": "a: 1\n---\n# only\n",
+		"two empty documents":                     "a: 1\n---\n---\n---\n",
+	} {
+		_, err := Thin([]byte(stream), Declarations{}, []string{"doc[0]"})
+		var r *Refusal
+		if !errors.As(err, &r) || r.Rule != RuleImportBase || !slices.Equal(r.Paths, []string{"doc[0]"}) {
+			t.Errorf("%s: %v; want an import-base refusal naming doc[0]", name, err)
+		}
+	}
 }
 
 // sameStream reports whether two streams parse to the same documents.

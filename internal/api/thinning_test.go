@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/ginsys/bronzeward/internal/id"
+	"github.com/ginsys/bronzeward/internal/ingest"
 )
 
 // seededBase is the import base d.release writes for d.machine in place of 'machine: {}': its document,
@@ -59,11 +61,17 @@ type thinEnv struct {
 
 func newThinEnv(t *testing.T) *thinEnv {
 	t.Helper()
+	return newThinEnvOn(t, seededBase{document: thinRoot, embedded: thinEmbedded, references: []string{"registry/pass", "registry/pass2"}})
+}
+
+// newThinEnvOn is newThinEnv with the given import base as the Applied one.
+func newThinEnvOn(t *testing.T, base seededBase) *thinEnv {
+	t.Helper()
 	var wardenID string
 	p := newPlanEnv(t, func(d *draftEnv) {
 		wardenID = d.principalOf("h-approver")
 		d.importedBy = wardenID
-		d.base = &seededBase{document: thinRoot, embedded: thinEmbedded, references: []string{"registry/pass", "registry/pass2"}}
+		d.base = &base
 	})
 	p.base = nil
 	e := &thinEnv{planEnv: p, wardenID: wardenID, warden: p.human("h-approver")}
@@ -266,6 +274,80 @@ func TestThinningRefusesPaths(t *testing.T) {
 		many[i] = fmt.Sprintf("doc[0]/k%d", i)
 	}
 	wantProblem(t, e.thin(e.warden, "k-thin-many-012345678901", many...), http.StatusBadRequest, "invalid-request")
+}
+
+// PA §3.2.2 "The thinned revision": what the route stores reads back, each declaration on its document,
+// also where the root holds documents with no content; a removal that leaves only such documents is
+// refused and stores nothing (ginsys/bronzeward#1780).
+func TestThinningStoresWhatReadsBack(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		root, remove string
+		embedded     []string          // the declared paths of root
+		want         map[string]string // the text that each declared path of the revision names; none: refused
+	}{
+		"an empty document behind the removed one": {"a: 1\n---\n---\ndata: \"k: x\"\n", "doc[0]",
+			[]string{"doc[2]/data"}, map[string]string{"doc[0]/data": "k: x"}},
+		"one that stands first in the root": {"---\n---\ndata: \"k: x\"\nb: 1\n", "doc[1]/b",
+			[]string{"doc[1]/data"}, map[string]string{"doc[0]/data": "k: x"}},
+		"one at the end": {"a: 1\n---\ndata: \"k: x\"\n---\n", "doc[0]",
+			[]string{"doc[1]/data"}, map[string]string{"doc[0]/data": "k: x"}},
+		"two in a row": {"a: 1\n---\n---\n---\ndata: \"k: x\"\n", "doc[0]",
+			[]string{"doc[3]/data"}, map[string]string{"doc[0]/data": "k: x"}},
+		"one in front and one in the middle": {"a: 1\n---\n---\ndata: \"k: x\"\n---\n---\ndata: \"k: y\"\n", "doc[0]",
+			[]string{"doc[2]/data", "doc[4]/data"}, map[string]string{"doc[0]/data": "k: x", "doc[2]/data": "k: y"}},
+		"only a comment is left": {"a: 1\n---\n# only\n", "doc[0]", nil, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			declared := []ingest.Embedded{} // the column holds a list, an empty one too
+			for _, p := range c.embedded {
+				declared = append(declared, ingest.Embedded{Path: p, Format: "yaml"})
+			}
+			b, err := json.Marshal(declared)
+			if err != nil {
+				t.Fatal(err)
+			}
+			e := newThinEnvOn(t, seededBase{document: c.root, embedded: string(b)})
+			e.readable()
+			rec := e.thin(e.warden, "k-thin-reads-0123456789", c.remove)
+			if c.want == nil {
+				if doc := wantProblem(t, rec, http.StatusUnprocessableEntity, "validation-failed"); doc["rule"] != "import-base" {
+					t.Errorf("%v", doc)
+				}
+				if count(t, e.db, `SELECT count(*) FROM import_base_revision WHERE parent = $1`, e.applied.ibr) != 0 ||
+					count(t, e.db, `SELECT count(*) FROM draft_entry WHERE draft = $1`, e.open) != 0 {
+					t.Error("a refusal wrote a revision or an entry")
+				}
+				return
+			}
+			rev := decode[thinBody](t, rec, http.StatusOK).Entry.Revision
+			var document string
+			var embedded []byte
+			if err := e.db.QueryRow(`SELECT document, embedded FROM import_base_revision WHERE id = $1`, rev).Scan(&document, &embedded); err != nil {
+				t.Fatal(err)
+			}
+			var got []ingest.Embedded
+			if err := json.Unmarshal(embedded, &got); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := ingest.Stored(document, ingest.Declarations{Embedded: got}); err != nil {
+				t.Fatalf("%q with %s does not read back: %v", document, embedded, err)
+			}
+			decoded := docs(t, document)
+			named := map[string]string{}
+			for _, d := range got {
+				p, err := ingest.ParsePath(d.Path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				named[d.Path], _ = decoded[p.Doc].(map[string]any)["data"].(string)
+			}
+			if !maps.Equal(named, c.want) {
+				t.Errorf("declared %q in %q; want %q", named, document, c.want)
+			}
+		})
+	}
 }
 
 // PA §3.2.2 "The route": a person who holds warden, and nobody else; a machine with no Applied, a closed
