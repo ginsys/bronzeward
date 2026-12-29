@@ -430,8 +430,9 @@ bronzewardctl
 
   draft create | list | show | discard
   fragment set | rm | show | history  set reads the document from a file or stdin, never argv; --library writes a shared one
-  fragment adopt | detach | adoptions  a shared fragment in this cluster's draft (adopt --remove stops following it); adoptions lists the clusters on each revision (--behind)
-  profile set | rm | show | history   (the same --library, adopt, detach and adoptions for a shared profile)
+  fragment list | uses                the shared library's names; where one is used; show takes a library name too
+  fragment adopt | detach             a shared fragment in this cluster's draft (adopt --remove stops following it); uses lists the holding profiles and the clusters on each revision (--behind)
+  profile set | rm | show | history   (the same --library, list, show, uses, adopt and detach for a shared profile)
   draft impact                        what the draft changes and reaches, before publishing (API revision 19)
   assignment set | rm | show | history
   proposal list | show | accept       settings that machines share (§5.11); show prints a proposal's text on a terminal only; accept puts ticked ones into a draft
@@ -1048,7 +1049,7 @@ shared name is a base too. A write over it (`fragment adopt` and `profile adopt`
 with `--library`) names the library revision the cluster followed when its author read it
 ([persistence and API §3.1.1](persistence-api.md#311-shared-fragments-and-profiles-the-library-scope)),
 or it is refused `409 conflict` `rule: stale-base` `scope: adoption` and saves nothing. In the CLI the operator
-gives it as `--following`, the revision `fragment adoptions` or `profile adoptions` printed for this cluster,
+gives it as `--following`, the revision `fragment uses` or `profile uses` printed for this cluster,
 and leaves it out where the cluster follows none; the client never looks it up for the write. A cluster that
 followed the revision, was moved off it and back before the write has the state its author read, so the write
 is accepted.
@@ -1119,10 +1120,14 @@ $ bronzewardctl draft impact drf_8kdq…z6pa
 fragment ntp-servers  shared  gains in lab-a: 4 machines (mch_b3c…aa2q and 3 more; assignment)
                               stays unchanged: lab-b on frv_1ab…, prod on frv_1ab…
 $ bronzewardctl publish drf_8kdq…z6pa
-$ bronzewardctl fragment adoptions ntp-servers --behind      # read against the published head
+$ bronzewardctl fragment uses ntp-servers --behind      # read against the published head
+Library fragment ntp-servers, revision 3 (frv_6tn…2qba).
+No profile holds an older revision.
+Clusters using it:
 CLUSTER  ADOPTED    HEAD       RELEASE      MACHINES  VIA
 lab-b    frv_1ab…   frv_6tn…   rel_c2d…     6         -
 prod     frv_1ab…   frv_6tn…   rel_e5f…     12        -
+Cluster profiles and clusters are those you may see.
 ```
 
 A cluster that reaches the fragment only through an adopted shared profile has a row of its own, with that profile under
@@ -2842,7 +2847,8 @@ floor: every role above it qualifies too ([§3](#3-roles-humans-and-automation))
 | `fragment set` / `rm`, `profile set` / `rm` (`--library`: a shared entry, API revision 19; `--base`: the published revision read, API revision 28, also on `assignment set` / `rm`; `--following`, with `--library` on `set`: the adoption read, API revision 30; `--contract`, with `--library` on `set`: the Talos version a shared fragment is made for, API revision 47) | `PUT` / `DELETE /drafts/{id}/fragments/{name}`, `/drafts/{id}/profiles/{name}` | author | no | yes |
 | `fragment adopt`, `profile adopt` (`--remove`: the removal of an adoption; `--following`: the adoption read, API revision 30) | `PUT` / `DELETE /drafts/{id}/adoptions/{kind}/{name}` | author | no | yes |
 | `fragment detach`, `profile detach` (`--following`: the adoption read, API revision 30) | `POST /drafts/{id}/adoptions/{kind}/{name}/detachments` | author | no | yes |
-| `fragment adoptions`, `profile adoptions` (a name: the CLI finds the library entry's id in the `GET /fragments` or `GET /profiles` list, then calls the id-keyed route) | `GET /fragments/{id}/adoptions`, `GET /profiles/{id}/adoptions` | any | no | no |
+| `fragment list`, `profile list` (the library's names only, every page); `fragment show <name>`, `profile show <name>` (the library's current revision; `--document`: a fragment's text alone) | `GET /fragments`, `GET /profiles`, `GET /fragment-revisions/{id}`, `GET /profile-revisions/{id}` | any | no | no |
+| `fragment uses`, `profile uses` (a name: the CLI finds the library entry's id in the `GET /fragments` or `GET /profiles` list, then calls the id-keyed routes; the profiles holding a fragment are listed from API revision 61) | `GET /fragments/{id}`, `GET /fragments/{id}/adoptions`, `GET /profiles/{id}/adoptions` | any | no | no |
 | `draft impact` | `GET /drafts/{id}/impact` | any | no | no |
 | `assignment set` / `rm` | `PUT` / `DELETE /drafts/{id}/assignments/{machine}` | author | no | yes |
 | `draft discard` | `POST /drafts/{id}/discard` | author | no | yes |

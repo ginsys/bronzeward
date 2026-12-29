@@ -18,7 +18,7 @@ The rules this page rests on:
   the revision it had adopted, and its plans hold nothing of the newer one.
 - Before you publish, `draft impact` lists the machines of your cluster that gain, lose or keep a
   revision, and the other clusters that stay on their revision. After you publish,
-  `fragment adoptions` lists every cluster that uses the name and, with `--behind`, those on an
+  `fragment uses` lists every cluster that uses the name and, with `--behind`, those on an
   older revision than the library's.
 - One apply is for one cluster. Nothing on this page chooses, plans or approves anything for a
   second cluster.
@@ -60,7 +60,7 @@ prints the current revision ID and the command that shows that revision's text: 
 and give the revision ID as `--base`.
 
 Cluster A also follows `ntp`, and publishing the change moves it to the new revision, so the write
-names the revision A follows as well: `--following <frv_ ID>`, the revision `fragment adoptions ntp`
+names the revision A follows as well: `--following <frv_ ID>`, the revision `fragment uses ntp`
 prints for A. A write without `--following`, or with an older one, saves nothing, so an adoption of
 A that another publication moved meanwhile is not replaced. Leave `--following` out where the cluster
 follows no revision of the name.
@@ -74,17 +74,17 @@ bronzewardctl publish <draft>
 Any cluster can now list who is behind. B is listed until its own draft adopts the new revision.
 
 ```bash {.bw-run .bw-db}
-bronzewardctl fragment adoptions ntp --behind
+bronzewardctl fragment uses ntp --behind
 ```
 
 `fragment adopt` prints the machines of the draft's cluster it reaches. `--revision <frv_ ID>`
 adopts an older revision than the head. `--remove` stops following the name, and `fragment detach`
 copies the adopted revision into the cluster as its own fragment and stops following. Each of the
-three takes `--following <frv_ ID>`, the revision `fragment adoptions` printed for your cluster, and
+three takes `--following <frv_ ID>`, the revision `fragment uses` printed for your cluster, and
 is refused where your cluster follows another revision now; leave it out where your cluster follows
 none, as in the first `fragment adopt` above. A profile of
 your cluster that pins the name keeps its pin: set it again to use the new revision. `profile set`,
-`profile adopt`, `profile detach` and `profile adoptions` do the same for a shared profile.
+`profile adopt`, `profile detach` and `profile uses` do the same for a shared profile.
 
 ## Web
 

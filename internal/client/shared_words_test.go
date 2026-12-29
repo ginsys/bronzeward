@@ -48,9 +48,9 @@ func TestSharedRefusalWords(t *testing.T) {
 		// An adoption write that did not name the adoption the cluster holds now: the shared head says which adoptions
 		// command reads it, and the name goes in quoted, as the server chose it.
 		{"an adoption write that read an older adoption", `{"type":"urn:bronzeward:problem:conflict","title":"BWSYNTH","status":409,"instance":"req_1","rule":"stale-base","scope":"adoption","name":"ntp","head":"frg_ntp"}`,
-			[]string{"Next: read what this cluster follows now with bronzewardctl --context 'lab' fragment adoptions 'ntp', then run the command again with --following <the revision shown for this cluster>, or without --following where it shows the cluster follows none."}},
+			[]string{"Next: read what this cluster follows now with bronzewardctl --context 'lab' fragment uses 'ntp', then run the command again with --following <the revision shown for this cluster>, or without --following where it shows the cluster follows none."}},
 		{"a shared profile's adoption write", `{"type":"urn:bronzeward:problem:conflict","title":"BWSYNTH","status":409,"instance":"req_1","rule":"stale-base","scope":"adoption","name":"$(printf BWSYNTH_EXPANDED)","head":"prf_base"}`,
-			[]string{"Next: read what this cluster follows now with bronzewardctl --context 'lab' profile adoptions '$(printf BWSYNTH_EXPANDED)', then run the command again with --following"}},
+			[]string{"Next: read what this cluster follows now with bronzewardctl --context 'lab' profile uses '$(printf BWSYNTH_EXPANDED)', then run the command again with --following"}},
 		{"a write that named a revision of nothing", `{"type":"urn:bronzeward:problem:conflict","title":"BWSYNTH","status":409,"instance":"req_1","rule":"stale-base","name":"ntp"}`,
 			[]string{"Next: nothing is published under this name or machine: run the command again without --base."}},
 	} {

@@ -22,8 +22,8 @@ commands:
   machine      list, show, timeline, observations, add, set-endpoint, rename, freeze, unfreeze
   config       show
   drift        show, adopt, revert
-  fragment     show, history, set, rm, adopt, detach, adoptions
-  profile      show, history, set, rm, adopt, detach, adoptions
+  fragment     list, show, history, set, rm, adopt, detach, uses
+  profile      list, show, history, set, rm, adopt, detach, uses
   assignment   show, history, set, rm
   draft        list, show, create, discard, impact
   import       start, status, review, mark, continue, takeover, abandon
@@ -50,7 +50,7 @@ Run bronzewardctl help <command> for a command's flags, notes and roles, and bro
 global flags, before or after the command:
   --context <name>      else BRONZEWARD_CONTEXT, else the current context
   -o table|json|yaml    json and yaml print the API resource unchanged, but for drift adopt, which
-                        prints one object for its steps
+                        prints one object for its steps, and uses, which joins two answers
   --token-file <path>   the automation token, from an owner-only file; else the context's
                         automation.tokenFile, else the path in BRONZEWARD_TOKEN_FILE
   --token-stdin         the automation token, from standard input
@@ -747,25 +747,42 @@ usage: bronzewardctl [global flags] fragment <command> [arguments]
 
 configuration fragments
 
-  fragment show               show a fragment head or revision
+  fragment list               the shared library's fragments
+  fragment show               show a fragment by name, or a head or revision
   fragment history            a fragment's revisions
   fragment set                set a fragment in a draft
   fragment rm                 remove a fragment from a draft
   fragment adopt              adopt a shared fragment in a draft
   fragment detach             copy an adopted fragment into the cluster and stop following it
-  fragment adoptions          the clusters that use a shared fragment
+  fragment uses               where a shared fragment is used
 
 Run bronzewardctl help fragment <command> for a command's flags, notes and roles.
+```
+
+### fragment list
+
+```text
+usage: bronzewardctl fragment list
+
+the shared library's fragments.
+
+Roles: any.
+
+Global flags and exit codes: bronzewardctl help global.
 ```
 
 ### fragment show
 
 ```text
-usage: bronzewardctl fragment show <head or revision ID>
+usage: bronzewardctl fragment show <name, head ID or revision ID> [--document]
 
-show a fragment head or revision.
+show a fragment by name, or a head or revision.
+
+with a name: the library's current revision, and its text. --document prints the text alone, for a file to edit.
 
 Roles: any.
+
+Flags: --document
 
 Global flags and exit codes: bronzewardctl help global.
 ```
@@ -803,7 +820,7 @@ name needs it; a later one names the same version or leaves it out.
 write would be the draft's first of that name or machine (every write of a shared one) and something is published
 there; leave it out where nothing is. A write that names another revision, or none where one is needed, is refused,
 so a change published since you read is not overwritten; the refusal names the head.
---following is the revision ID of the shared name that this cluster follows, as `adoptions` printed it for the cluster;
+--following is the revision ID of the shared name that this cluster follows, as `uses` printed it for the cluster;
 leave it out where the cluster follows none. It must be the revision the cluster holds now: a write that names another
 one, or none where one is held, is refused, so an adoption changed since you read it is not replaced; the refusal
 names the shared head.
@@ -851,7 +868,7 @@ adopt a shared fragment in a draft.
 
 the draft's cluster takes the shared fragment at --revision, the head's revision when none is given, and prints the machines it
 reaches. --remove stops following it, and the cluster loses the name unless it holds its own. A profile of this cluster that pins the name keeps its pin: set it again to use the new revision.
---following is the revision ID of the shared name that this cluster follows, as `adoptions` printed it for the cluster;
+--following is the revision ID of the shared name that this cluster follows, as `uses` printed it for the cluster;
 leave it out where the cluster follows none. It must be the revision the cluster holds now: a write that names another
 one, or none where one is held, is refused, so an adoption changed since you read it is not replaced; the refusal
 names the shared head.
@@ -874,7 +891,7 @@ usage: bronzewardctl fragment detach <name> --draft <draft> [--following <frv_ I
 copy an adopted fragment into the cluster and stop following it.
 
 one step of the draft: the adopted revision becomes the cluster's own fragment of that name.
---following is the revision ID of the shared name that this cluster follows, as `adoptions` printed it for the cluster;
+--following is the revision ID of the shared name that this cluster follows, as `uses` printed it for the cluster;
 leave it out where the cluster follows none. It must be the revision the cluster holds now: a write that names another
 one, or none where one is held, is refused, so an adoption changed since you read it is not replaced; the refusal
 names the shared head.
@@ -889,16 +906,17 @@ Flags: --draft, --expect-epoch, --expect-principal, --following, --idempotency-k
 Global flags and exit codes: bronzewardctl help global.
 ```
 
-### fragment adoptions
+### fragment uses
 
 ```text
-usage: bronzewardctl fragment adoptions <name> [--behind]
+usage: bronzewardctl fragment uses <name> [--behind]
 
-the clusters that use a shared fragment.
+where a shared fragment is used.
 
-lists each cluster with the revision it is on, the shared head's revision, the release that set it and its machines. --behind
-lists only the clusters whose revision is not the head's, every cluster once the head is removed. A cluster that reaches the
-name only through an adopted shared profile is listed with that profile under VIA. A page is --limit, --cursor or --all.
+lists the profiles whose current revision holds it, and each cluster with the revision it is on, the shared head's revision,
+the release that set it and its machines. --behind lists only what is not on the current revision, everything once it is
+taken out. From API revision 61 the server lists the profiles. A cluster that reaches the
+name only through an adopted shared profile is listed with that profile under VIA. A page of clusters is --limit, --cursor or --all.
 
 Roles: any.
 
@@ -914,23 +932,38 @@ usage: bronzewardctl [global flags] profile <command> [arguments]
 
 profiles of fragments
 
-  profile show                show a profile head or revision
+  profile list                the shared library's profiles
+  profile show                show a profile by name, or a head or revision
   profile history             a profile's revisions
   profile set                 set a profile in a draft
   profile rm                  remove a profile from a draft
   profile adopt               adopt a shared profile in a draft
   profile detach              copy an adopted profile into the cluster and stop following it
-  profile adoptions           the clusters that use a shared profile
+  profile uses                where a shared profile is used
 
 Run bronzewardctl help profile <command> for a command's flags, notes and roles.
+```
+
+### profile list
+
+```text
+usage: bronzewardctl profile list
+
+the shared library's profiles.
+
+Roles: any.
+
+Global flags and exit codes: bronzewardctl help global.
 ```
 
 ### profile show
 
 ```text
-usage: bronzewardctl profile show <head or revision ID>
+usage: bronzewardctl profile show <name, head ID or revision ID>
 
-show a profile head or revision.
+show a profile by name, or a head or revision.
+
+with a name: the library's current revision, and what it pins.
 
 Roles: any.
 
@@ -966,7 +999,7 @@ A shared document holds no secret reference, so a fragment with a secret stays i
 write would be the draft's first of that name or machine (every write of a shared one) and something is published
 there; leave it out where nothing is. A write that names another revision, or none where one is needed, is refused,
 so a change published since you read is not overwritten; the refusal names the head.
---following is the revision ID of the shared name that this cluster follows, as `adoptions` printed it for the cluster;
+--following is the revision ID of the shared name that this cluster follows, as `uses` printed it for the cluster;
 leave it out where the cluster follows none. It must be the revision the cluster holds now: a write that names another
 one, or none where one is held, is refused, so an adoption changed since you read it is not replaced; the refusal
 names the shared head.
@@ -1014,7 +1047,7 @@ adopt a shared profile in a draft.
 
 the draft's cluster takes the shared profile at --revision, the head's revision when none is given, and prints the machines it
 reaches. --remove stops following it.
---following is the revision ID of the shared name that this cluster follows, as `adoptions` printed it for the cluster;
+--following is the revision ID of the shared name that this cluster follows, as `uses` printed it for the cluster;
 leave it out where the cluster follows none. It must be the revision the cluster holds now: a write that names another
 one, or none where one is held, is refused, so an adoption changed since you read it is not replaced; the refusal
 names the shared head.
@@ -1037,7 +1070,7 @@ usage: bronzewardctl profile detach <name> --draft <draft> [--following <prv_ ID
 copy an adopted profile into the cluster and stop following it.
 
 one step of the draft: the adopted revision becomes the cluster's own profile of that name.
---following is the revision ID of the shared name that this cluster follows, as `adoptions` printed it for the cluster;
+--following is the revision ID of the shared name that this cluster follows, as `uses` printed it for the cluster;
 leave it out where the cluster follows none. It must be the revision the cluster holds now: a write that names another
 one, or none where one is held, is refused, so an adoption changed since you read it is not replaced; the refusal
 names the shared head.
@@ -1052,15 +1085,16 @@ Flags: --draft, --expect-epoch, --expect-principal, --following, --idempotency-k
 Global flags and exit codes: bronzewardctl help global.
 ```
 
-### profile adoptions
+### profile uses
 
 ```text
-usage: bronzewardctl profile adoptions <name> [--behind]
+usage: bronzewardctl profile uses <name> [--behind]
 
-the clusters that use a shared profile.
+where a shared profile is used.
 
-lists each cluster with the revision it is on, the shared head's revision, the release that set it and its machines. --behind
-lists only the clusters whose revision is not the head's, every cluster once the head is removed. A page is --limit, --cursor or --all.
+lists each cluster with the revision it is on, the shared head's revision,
+the release that set it and its machines. --behind lists only what is not on the current revision, everything once it is
+taken out. A page of clusters is --limit, --cursor or --all.
 
 Roles: any.
 

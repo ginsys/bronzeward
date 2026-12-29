@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"net/url"
@@ -320,7 +321,12 @@ func sourceShow[H, R any](e *env, noun, revPrefix string, args []string, h func(
 		return err
 	}
 	var l listing
-	pos, err := e.paged(noun+" "+v, rest, 1, &l, nil)
+	var document bool
+	var extra func(*flag.FlagSet)
+	if noun == "fragment" && v == "show" {
+		extra = func(fs *flag.FlagSet) { fs.BoolVar(&document, "document", false, "") }
+	}
+	pos, err := e.paged(noun+" "+v, rest, 1, &l, extra)
 	if err != nil {
 		return err
 	}
@@ -331,6 +337,18 @@ func sourceShow[H, R any](e *env, noun, revPrefix string, args []string, h func(
 			"REVISION\tAUTHOR\tCREATED\tCONTENT", "", row)
 	case l != listing{}:
 		return usageError{fmt.Errorf("%s show reads one resource: --limit, --cursor and --all are history's", noun)}
+	// A name holds no underscore (persistence-api.md §3.1), so it is never an identifier.
+	case noun != "assignment" && !strings.Contains(pos[0], "_"):
+		if document && e.output != "table" {
+			return usageError{errors.New("--document prints the text alone: leave -o out")}
+		}
+		k := fragmentKind
+		if noun == "profile" {
+			k = profileKind
+		}
+		return e.libraryShow(k, pos[0], document)
+	case document:
+		return usageError{errors.New("--document reads a shared fragment by its name")}
 	case strings.HasPrefix(pos[0], revPrefix+"_"):
 		return showThen(e, "/"+noun+"-revisions/"+id, func(c *client.Client, _ *client.Response, x *R) error {
 			e.preload(c, author(x))
@@ -343,7 +361,18 @@ func sourceShow[H, R any](e *env, noun, revPrefix string, args []string, h func(
 	return show(e, "/"+noun+"s/"+id, h)
 }
 
+// renamedVerb refuses the old name of uses with the new one.
+func (e *env) renamedVerb(noun string, args []string) error {
+	if _, _, err := e.verb(noun, args, "adoptions"); err != nil {
+		return nil
+	}
+	return usageError{fmt.Errorf("%s adoptions is now %s uses", noun, noun)}
+}
+
 func (e *env) fragmentCmd(args []string) error {
+	if err := e.renamedVerb("fragment", args); err != nil {
+		return err
+	}
 	if v, rest, err := e.verb("fragment", args, verbsOf("fragment")...); err != nil {
 		return err
 	} else if v == "set" {
@@ -354,8 +383,10 @@ func (e *env) fragmentCmd(args []string) error {
 		return e.sharedAdopt(fragmentKind, rest)
 	} else if v == "detach" {
 		return e.sharedDetach(fragmentKind, rest)
-	} else if v == "adoptions" {
-		return e.sharedAdoptions(fragmentKind, rest)
+	} else if v == "list" {
+		return e.libraryListCmd(fragmentKind, rest)
+	} else if v == "uses" {
+		return e.libraryUses(fragmentKind, rest)
 	}
 	return sourceShow(e, "fragment", "frv", args, func(w *tabwriter.Writer, f *apitypes.FragmentBody) {
 		head(w, e.sel, "Fragment", f.Id, f.Name+", layer "+f.Layer+", scope "+f.Scope, ownerWords(f.Cluster), f.Revision, f.RevisionNumber, f.HeadRevision, f.CreatedAt)
@@ -375,6 +406,9 @@ func (e *env) fragmentCmd(args []string) error {
 }
 
 func (e *env) profileCmd(args []string) error {
+	if err := e.renamedVerb("profile", args); err != nil {
+		return err
+	}
 	if v, rest, err := e.verb("profile", args, verbsOf("profile")...); err != nil {
 		return err
 	} else if v == "set" {
@@ -385,8 +419,10 @@ func (e *env) profileCmd(args []string) error {
 		return e.sharedAdopt(profileKind, rest)
 	} else if v == "detach" {
 		return e.sharedDetach(profileKind, rest)
-	} else if v == "adoptions" {
-		return e.sharedAdoptions(profileKind, rest)
+	} else if v == "list" {
+		return e.libraryListCmd(profileKind, rest)
+	} else if v == "uses" {
+		return e.libraryUses(profileKind, rest)
 	}
 	return sourceShow(e, "profile", "prv", args, func(w *tabwriter.Writer, p *apitypes.ProfileBody) {
 		head(w, e.sel, "Profile", p.Id, p.Name+", scope "+p.Scope, ownerWords(p.Cluster), p.Revision, p.RevisionNumber, p.HeadRevision, p.CreatedAt)

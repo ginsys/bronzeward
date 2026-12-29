@@ -251,7 +251,7 @@ func docShared(t *testing.T, blocks map[string]string, ran map[string]bool) {
 	p.set("<frv_ ID>", published(t, a, `SELECT head_revision_id FROM fragment WHERE owner = 'library' AND name = $1`, "ntp"))
 	p.must("shared-fragments-db-3", "")
 	if out := p.must("shared-fragments-db-4", ""); !strings.Contains(out, secondCluster.name) {
-		t.Errorf("fragment adoptions --behind did not list the second cluster %s:\n%s", secondCluster.name, out)
+		t.Errorf("fragment uses --behind did not list the second cluster %s:\n%s", secondCluster.name, out)
 	}
 }
 

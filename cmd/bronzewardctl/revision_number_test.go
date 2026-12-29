@@ -165,12 +165,14 @@ func TestReleaseAndDraftShowPrintTheNumber(t *testing.T) {
 	wantIn(t, ctl(t, "draft", "show", "drf_1"), "fragment ntp "+frv2+" (revision 6) changed (based on head revision 5)", "fragment gone - removed")
 }
 
-// shared adoptions and draft impact name each adopted revision with its number, read once per
+// uses and draft impact name each adopted revision with its number, read once per
 // distinct revision.
-func TestAdoptionsAndImpactPrintTheNumber(t *testing.T) {
+func TestUsesAndImpactPrintTheNumber(t *testing.T) {
 	numberFake(t, map[string]any{
 		"/fragments": map[string]any{"items": []any{map[string]any{"id": "frg_s", "cluster": nil, "scope": "library", "name": "ntp", "layer": "cluster",
 			"revision": frv2, "revisionNumber": 2, "headRevision": 2, "createdAt": "2026-12-01T10:00:00Z"}}},
+		"/fragments/frg_s": map[string]any{"id": "frg_s", "cluster": nil, "scope": "library", "name": "ntp", "layer": "cluster",
+			"revision": frv2, "revisionNumber": 2, "headRevision": 2, "createdAt": "2026-12-01T10:00:00Z", "heldBy": []any{}},
 		"/fragments/frg_s/adoptions": map[string]any{"items": []any{
 			map[string]any{"cluster": "cl_1", "revision": frv1, "adoptionRevision": 4, "behind": true, "release": nil, "via": nil, "machines": []any{}}}},
 		"/fragment-revisions/" + frv1: fragmentRevisionBody(frv1, 1),
@@ -179,7 +181,7 @@ func TestAdoptionsAndImpactPrintTheNumber(t *testing.T) {
 		"/drafts/drf_1/impact": map[string]any{"items": []any{map[string]any{"kind": "fragment", "name": "ntp", "scope": "library", "machines": []any{},
 			"otherClusters": []any{map[string]any{"cluster": "cl_2", "revision": frv1, "via": nil, "unchanged": true}}}}},
 	})
-	wantIn(t, ctl(t, "fragment", "adoptions", "ntp"), frv1+" (revision 1)", frv2+" (revision 2)")
+	wantIn(t, ctl(t, "fragment", "uses", "ntp"), frv1+" (revision 1)", frv2+" (revision 2)")
 	wantIn(t, ctl(t, "draft", "impact", "drf_1"), "on "+frv1+" (revision 1)")
 }
 
@@ -189,6 +191,8 @@ func TestStructuredOutputReadsNoRevisionBody(t *testing.T) {
 	asked := numberFake(t, map[string]any{
 		"/fragments": map[string]any{"items": []any{map[string]any{"id": "frg_s", "cluster": nil, "scope": "library", "name": "ntp", "layer": "cluster",
 			"revision": frv2, "revisionNumber": 2, "headRevision": 2, "createdAt": "2026-12-01T10:00:00Z"}}},
+		"/fragments/frg_s": map[string]any{"id": "frg_s", "cluster": nil, "scope": "library", "name": "ntp", "layer": "cluster",
+			"revision": frv2, "revisionNumber": 2, "headRevision": 2, "createdAt": "2026-12-01T10:00:00Z", "heldBy": []any{}},
 		"/fragments/frg_s/adoptions": map[string]any{"items": []any{
 			map[string]any{"cluster": "cl_1", "revision": frv1, "adoptionRevision": 4, "behind": true, "release": nil, "via": nil, "machines": []any{}}}},
 		"/fragment-revisions/" + frv1: fragmentRevisionBody(frv1, 1),
@@ -198,14 +202,14 @@ func TestStructuredOutputReadsNoRevisionBody(t *testing.T) {
 			"otherClusters": []any{map[string]any{"cluster": "cl_2", "revision": frv1, "via": nil, "unchanged": true}}}}},
 	})
 	for _, output := range []string{"json", "yaml"} {
-		ctl(t, "-o", output, "fragment", "adoptions", "ntp")
+		ctl(t, "-o", output, "fragment", "uses", "ntp")
 		ctl(t, "-o", output, "draft", "impact", "drf_1")
 	}
 	if n := asked("/fragment-revisions/"); n != 0 {
 		t.Errorf("-o json and -o yaml read %d revision bodies for a number they do not print", n)
 	}
 	// The control: the table reads them, so the count above can tell a read from none.
-	ctl(t, "fragment", "adoptions", "ntp")
+	ctl(t, "fragment", "uses", "ntp")
 	ctl(t, "draft", "impact", "drf_1")
 	if n := asked("/fragment-revisions/"); n == 0 {
 		t.Error("the table read no revision body: the count cannot see a read")

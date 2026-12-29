@@ -1,7 +1,6 @@
 package main
 
 import (
-	"flag"
 	"fmt"
 	"net/url"
 	"slices"
@@ -12,46 +11,8 @@ import (
 	"github.com/ginsys/bronzeward/internal/client/apitypes"
 )
 
-// The reads of the shared verbs (operator-experience.md §5.4 and §10): adoptions of a shared name and
-// draft impact. Both are reads with any role, and neither renders a configuration.
-
-// sharedAdoptions lists the clusters that use a shared name (GET /{kind}/{id}/adoptions): the client finds
-// the shared head's id by the name in the list of heads, since the route is keyed by the id.
-func (e *env) sharedAdoptions(k sharedKind, args []string) error {
-	var l listing
-	var behind bool
-	pos, err := e.paged(k.name+" adoptions", args, 1, &l, func(fs *flag.FlagSet) { fs.BoolVar(&behind, "behind", false, "") })
-	if err != nil {
-		return err
-	}
-	q := url.Values{}
-	if behind {
-		q.Set("behind", "true")
-	}
-	var head *sourceHead
-	var names map[string]string
-	var nums map[string]*int
-	return listResolved(e, l, func(c *client.Client) (string, url.Values, error) {
-		heads, _, err := readHeads(c, k)
-		if err != nil {
-			return "", nil, err
-		}
-		if head = libraryHead(heads, pos[0]); head == nil {
-			return "", nil, ef("there is no shared %s %s; %s set --library makes one", k.name, client.ShellWord(pos[0]), k.name)
-		}
-		return "/" + k.plural + "/" + url.PathEscape(head.Id) + "/adoptions", q, nil
-	}, nil, nil, func(c *client.Client, items []apitypes.ClusterAdoptionBody) {
-		names, _ = clusterNames(c)
-		ids := []string{or(head.Revision, "")}
-		for _, a := range items {
-			ids = append(ids, a.Revision)
-		}
-		nums = e.revisionNumbers(c, ids...)
-	}, "CLUSTER\tADOPTED\tHEAD\tRELEASE\tMACHINES\tVIA", "", func(w *tabwriter.Writer, a *apitypes.ClusterAdoptionBody) {
-		tf(w, "%s\t%s\t%s\t%s\t%d\t%s\n", named(names, a.Cluster), numbered(a.Revision, nums[a.Revision]),
-			revisionOf(head.Revision, nums[or(head.Revision, "")], "removed"), or(a.Release, "-"), len(a.Machines), or(a.Via, "-"))
-	})
-}
+// draft impact (operator-experience.md §5.4 and §10): a read with any role, which renders no
+// configuration.
 
 // draftImpact lists, per fragment or profile entry of a draft, what it changes for this cluster's machines
 // and which other clusters it leaves as they are (GET /drafts/{id}/impact). It renders nothing.

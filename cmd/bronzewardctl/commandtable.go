@@ -185,7 +185,9 @@ var cmdTable = []cmdEntry{
 			"flag: an unknown outcome prints the plan create that repeats it. A machine with no Applied configuration is pointed at an adopt plan, and nothing is sent."},
 
 	{path: "fragment", line: "configuration fragments"},
-	{path: "fragment show", line: "show a fragment head or revision", synopsis: "fragment show <head or revision ID>", roles: "any", not: "limit cursor all"},
+	{path: "fragment list", line: "the shared library's fragments", synopsis: "fragment list", roles: "any"},
+	{path: "fragment show", line: "show a fragment by name, or a head or revision", synopsis: "fragment show <name, head ID or revision ID> [--document]", roles: "any", not: "limit cursor all",
+		notes: "with a name: the library's current revision, and its text. --document prints the text alone, for a file to edit."},
 	{path: "fragment history", line: "a fragment's revisions", synopsis: "fragment history <head ID>", roles: "any"},
 	{path: "fragment set", line: "set a fragment in a draft", roles: "author",
 		synopsis: "fragment set <name> --draft <draft> --layer <layer> --file <path or -> [--declarations <path>]\n" +
@@ -204,13 +206,16 @@ var cmdTable = []cmdEntry{
 			"reaches. --remove stops following it, and the cluster loses the name unless it holds its own. " + adoptNote + "\n" + followingNote + draftWrite},
 	{path: "fragment detach", line: "copy an adopted fragment into the cluster and stop following it", synopsis: "fragment detach <name> --draft <draft> [--following <frv_ ID>]",
 		roles: "author", ifMatch: true, notes: "one step of the draft: the adopted revision becomes the cluster's own fragment of that name.\n" + followingNote + draftWrite},
-	{path: "fragment adoptions", line: "the clusters that use a shared fragment", synopsis: "fragment adoptions <name> [--behind]", roles: "any",
-		notes: "lists each cluster with the revision it is on, the shared head's revision, the release that set it and its machines. --behind\n" +
-			"lists only the clusters whose revision is not the head's, every cluster once the head is removed. A cluster that reaches the\n" +
-			"name only through an adopted shared profile is listed with that profile under VIA. A page is --limit, --cursor or --all."},
+	{path: "fragment uses", line: "where a shared fragment is used", synopsis: "fragment uses <name> [--behind]", roles: "any",
+		notes: "lists the profiles whose current revision holds it, and each cluster with the revision it is on, the shared head's revision,\n"+
+			"the release that set it and its machines. --behind lists only what is not on the current revision, everything once it is\n"+
+			"taken out. From API revision 61 the server lists the profiles. A cluster that reaches the\n"+
+			"name only through an adopted shared profile is listed with that profile under VIA. A page of clusters is --limit, --cursor or --all."},
 
 	{path: "profile", line: "profiles of fragments"},
-	{path: "profile show", line: "show a profile head or revision", synopsis: "profile show <head or revision ID>", roles: "any", not: "limit cursor all"},
+	{path: "profile list", line: "the shared library's profiles", synopsis: "profile list", roles: "any"},
+	{path: "profile show", line: "show a profile by name, or a head or revision", synopsis: "profile show <name, head ID or revision ID>", roles: "any", not: "limit cursor all",
+		notes: "with a name: the library's current revision, and what it pins."},
 	{path: "profile history", line: "a profile's revisions", synopsis: "profile history <head ID>", roles: "any"},
 	{path: "profile set", line: "set a profile in a draft", roles: "author",
 		synopsis: "profile set <name> --draft <draft> --fragments <name or frv_ ID>[,...] [--library [--following <prv_ ID>]] [--base <prv_ ID>]",
@@ -225,9 +230,10 @@ var cmdTable = []cmdEntry{
 			"reaches. --remove stops following it.\n" + followingNote + draftWrite},
 	{path: "profile detach", line: "copy an adopted profile into the cluster and stop following it", synopsis: "profile detach <name> --draft <draft> [--following <prv_ ID>]",
 		roles: "author", ifMatch: true, notes: "one step of the draft: the adopted revision becomes the cluster's own profile of that name.\n" + followingNote + draftWrite},
-	{path: "profile adoptions", line: "the clusters that use a shared profile", synopsis: "profile adoptions <name> [--behind]", roles: "any",
-		notes: "lists each cluster with the revision it is on, the shared head's revision, the release that set it and its machines. --behind\n" +
-			"lists only the clusters whose revision is not the head's, every cluster once the head is removed. A page is --limit, --cursor or --all."},
+	{path: "profile uses", line: "where a shared profile is used", synopsis: "profile uses <name> [--behind]", roles: "any",
+		notes: "lists each cluster with the revision it is on, the shared head's revision,\n"+
+			"the release that set it and its machines. --behind lists only what is not on the current revision, everything once it is\n"+
+			"taken out. A page of clusters is --limit, --cursor or --all."},
 
 	{path: "assignment", line: "what configuration each machine is assigned"},
 	{path: "assignment show", line: "show an assignment head or revision", synopsis: "assignment show <head or revision ID>", roles: "any", not: "limit cursor all"},
@@ -477,7 +483,7 @@ const baseNote = "--base is the revision ID whose content you read, the current 
 
 // followingNote is the note of the leaves that write over the cluster's adoption of a shared name
 // (§3.1.1, adoptedRevision).
-const followingNote = "--following is the revision ID of the shared name that this cluster follows, as `adoptions` printed it for the cluster;\n" +
+const followingNote = "--following is the revision ID of the shared name that this cluster follows, as `uses` printed it for the cluster;\n" +
 	"leave it out where the cluster follows none. It must be the revision the cluster holds now: a write that names another\n" +
 	"one, or none where one is held, is refused, so an adoption changed since you read it is not replaced; the refusal\n" +
 	"names the shared head.\n"
@@ -492,7 +498,7 @@ const draftWrite = "A write to a draft sends the ETag of the last draft show or 
 const globalTopic = `global flags, before or after the command:
   --context <name>      else BRONZEWARD_CONTEXT, else the current context
   -o table|json|yaml    json and yaml print the API resource unchanged, but for drift adopt, which
-                        prints one object for its steps
+                        prints one object for its steps, and uses, which joins two answers
   --token-file <path>   the automation token, from an owner-only file; else the context's
                         automation.tokenFile, else the path in BRONZEWARD_TOKEN_FILE
   --token-stdin         the automation token, from standard input
