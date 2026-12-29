@@ -45,7 +45,7 @@ func libraryNamed(c *client.Client, k sharedKind, name string) (*apitypes.Fragme
 		own = append(own, all[i])
 	}
 	if len(own) == 0 {
-		return nil, nil, ef("there is no shared %s %s; %s lists the library, and %s save makes one (%s)", k.name, client.ShellWord(name), c.Context.Command(k.name+" list"), k.name, c.Context.Command("help "+k.name+" save"))
+		return nil, nil, ef("there is no shared %s %s; %s lists the library", k.name, client.ShellWord(name), c.Context.Command(k.name+" list"))
 	}
 	names, _ := clusterNames(c)
 	reads := make([]string, len(own))

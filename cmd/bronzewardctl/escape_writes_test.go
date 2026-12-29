@@ -333,3 +333,31 @@ func TestRemoteTextInUnreadableAnswer(t *testing.T) {
 		noRawControl(t, "-o "+o+" stderr", errb.String())
 	}
 }
+
+// An answer that is not JSON was written by no encoder, which would have escaped the C0 range.
+func TestRemoteTextInAnswerThatIsNotJSON(t *testing.T) {
+	served := "{\"id\":\"a\x1b[2J\r\x00\x9bb\x7f\",\t\n"
+	u := func(r rune) string { return fmt.Sprintf(`\u%04x`, r) }
+	want := "{\"id\":\"a" + u(0x1b) + "[2J" + u('\r') + u(0) + `\x9b` + "b" + u(0x7f) + "\",\t\n"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Bronzeward-Epoch", "ep_1")
+		w.Header().Set("Content-Type", "application/json")
+		switch r.Method + " " + r.URL.Path {
+		case "GET /api/v1/server":
+			fmt.Fprint(w, `{"version":"v","apiRevision":44,"startMode":"normal"}`)
+		case "GET /api/v1/identity":
+			fmt.Fprint(w, `{"kind":"service","principal":"svc_1"}`)
+		case "POST /api/v1/clusters":
+			w.WriteHeader(http.StatusCreated)
+			fmt.Fprint(w, served)
+		}
+	}))
+	defer srv.Close()
+	automationContext(t, srv.URL)
+	for _, o := range []string{"json", "yaml"} {
+		var out, errb bytes.Buffer
+		if code := run([]string{"-o", o, "cluster", "add", "--name", "lab-a"}, &out, &errb); code != 0 || out.String() != want {
+			t.Errorf("-o %s: exit %d, stdout %q, want %q (stderr %q)", o, code, out.String(), want, errb.String())
+		}
+	}
+}

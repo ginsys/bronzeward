@@ -252,6 +252,7 @@ func (e *env) assignmentSet(args []string) error {
 // or profile without --draft is the shared one, which leaves the library at once.
 func (e *env) sourceRm(kind apitypes.SourceEntryKind, args []string) error {
 	var draft, cluster, base string
+	var drafted bool // --draft was given, empty or not: an empty one must not become a removal from the library
 	var rf repeatFlags
 	shared := fragmentKind
 	if kind == apitypes.SourceEntryKindProfile {
@@ -264,7 +265,7 @@ func (e *env) sourceRm(kind apitypes.SourceEntryKind, args []string) error {
 		}
 	}
 	pos, err := e.parse(string(kind)+" rm", args, 1, func(fs *flag.FlagSet) {
-		fs.StringVar(&draft, "draft", "", "")
+		fs.Func("draft", "", func(s string) error { draft, drafted = s, true; return nil })
 		fs.StringVar(&base, "base", "", "")
 		if kind == apitypes.SourceEntryKindAssignment { // an assignment is a machine's; a profile is named
 			fs.StringVar(&cluster, "cluster", "", "")
@@ -278,6 +279,8 @@ func (e *env) sourceRm(kind apitypes.SourceEntryKind, args []string) error {
 	case draft != "":
 	case kind == apitypes.SourceEntryKindAssignment:
 		return usageError{fmt.Errorf("%s rm needs --draft", kind)}
+	case drafted:
+		return usageError{errors.New("--draft names no draft; nothing was sent")}
 	case base == "":
 		return usageError{fmt.Errorf("%s rm needs --base <%s ID> to take the shared %s out of the library, or --draft <draft> to remove the cluster's own in a draft; nothing was sent", kind, shared.revision, kind)}
 	default:

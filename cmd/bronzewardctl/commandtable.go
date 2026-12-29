@@ -189,7 +189,7 @@ var cmdTable = []cmdEntry{
 	{path: "fragment show", line: "show a fragment by name, or a head or revision", synopsis: "fragment show <name> [--document]\nfragment show <head or revision ID>", roles: "any", not: "limit cursor all",
 		notes: "with a name: the library's current revision, and its text. --document prints the text alone, for a file to edit."},
 	{path: "fragment history", line: "a fragment's revisions", synopsis: "fragment history <head ID>", roles: "any"},
-	{path: "fragment save", line: "save a shared fragment in the library", roles: "author",
+	{path: "fragment save", line: "save a shared fragment in the library", roles: "author (a service: publisher)",
 		synopsis: "fragment save <name> --file <path or -> [--contract <vX.Y>] [--base <frv_ ID>] [--profile <name or name=prv_ ID>]...",
 		notes: "saves the shared fragment at once: no draft, no cluster, and no machine changes. The text comes from a file, or - for\n" +
 			"standard input. --contract is the Talos version the fragment is made for, as a cluster names it (v1.14): the first\n" +
@@ -204,7 +204,7 @@ var cmdTable = []cmdEntry{
 		notes: "the document comes from a file, or - for standard input; --marks reads one mark per line from a prompt or standard input\n" +
 			"until an empty line. fragment set runs on Linux only. A repeat waits while the first request still ingests, for\n" +
 			"--ingest-wait (2m) or the server's claim lease, whichever is longer.\n" + baseNote + draftWrite},
-	{path: "fragment rm", line: "take a shared fragment out of the library, or a cluster's own out in a draft", roles: "author", ifMatch: true,
+	{path: "fragment rm", line: "take a shared fragment out of the library, or a cluster's own out in a draft", roles: "author (out of the library, a service: publisher)", ifMatch: true,
 		synopsis: "fragment rm <name> --base <frv_ ID>\nfragment rm <name> --draft <draft> [--base <frv_ ID>]",
 		notes: "without --draft: takes the shared fragment out of the library at once. No machine changes, and clusters that adopted it\n" +
 			"and profiles that hold it keep their revision. --base is then required, and -o json and yaml print nothing.\n" +
@@ -226,7 +226,7 @@ var cmdTable = []cmdEntry{
 	{path: "profile show", line: "show a profile by name, or a head or revision", synopsis: "profile show <name, head ID or revision ID>", roles: "any", not: "limit cursor all",
 		notes: "with a name: the library's current revision, and what it pins."},
 	{path: "profile history", line: "a profile's revisions", synopsis: "profile history <head ID>", roles: "any"},
-	{path: "profile save", line: "save a shared profile in the library", roles: "author",
+	{path: "profile save", line: "save a shared profile in the library", roles: "author (a service: publisher)",
 		synopsis: "profile save <name> --fragments <name or frv_ ID>[,...] [--base <prv_ ID>]",
 		notes: "saves the shared profile at once: no draft, no cluster, and no machine changes. A fragment name pins the revision the\n" +
 			"library holds now; a revision ID pins that one, which is the newest or one the profile holds now.\n" + saveBaseNote + saveNote},
@@ -235,7 +235,7 @@ var cmdTable = []cmdEntry{
 		ifMatch:  true,
 		notes: "a fragment name pins the revision this cluster composes for it: the draft's own or adopted entry, else the cluster's own\n" +
 			"head revision, else the revision the cluster adopted.\n" + baseNote + draftWrite},
-	{path: "profile rm", line: "take a shared profile out of the library, or a cluster's own out in a draft", roles: "author", ifMatch: true,
+	{path: "profile rm", line: "take a shared profile out of the library, or a cluster's own out in a draft", roles: "author (out of the library, a service: publisher)", ifMatch: true,
 		synopsis: "profile rm <name> --base <prv_ ID>\nprofile rm <name> --draft <draft> [--base <prv_ ID>]",
 		notes: "without --draft: takes the shared profile out of the library at once. No machine changes, and clusters that adopted it\n" +
 			"keep their revision. --base is then required, and -o json and yaml print nothing.\n" +
@@ -488,7 +488,8 @@ var cmdTable = []cmdEntry{
 const saveBaseNote = "--base is the revision ID you read, as `show <name>` or the last save printed it. Leave it out for a new name and for\n" +
 	"one taken out. A save that names another revision is refused, so what another person saved is not overwritten.\n"
 
-const saveNote = "Saving takes author on the whole installation; repeat a save with the outcome-unknown block's flags."
+const saveNote = "Saving takes author on the whole installation, and a service takes publisher there; repeat a save with the\n" +
+	"outcome-unknown block's flags."
 
 // adoptNote is the note of the adopt leaves on what an adoption does not move.
 const adoptNote = "A profile of this cluster that pins the name keeps its pin: set it again to use the new revision."

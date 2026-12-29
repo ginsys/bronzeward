@@ -133,7 +133,7 @@ func TestFragmentSaveWithProfiles(t *testing.T) {
 	if s.write() != want {
 		t.Errorf("sent\n%s\nwant\n%s", s.write(), want)
 	}
-	wantAll(t, "fragment save", out, "Saved shared fragment ntp, revision 3; profile base revision 2.",
+	wantAll(t, "fragment save", out, "Saved shared fragment ntp, revision 3; profile base revision 2 (prv_base2).",
 		"No machine has changed. Clusters that use it stay on their version:", "fragment uses 'ntp' --behind",
 		"Library profiles that still hold an older revision: web (revision 1).")
 	lacks(t, "fragment save", out, "edge", "adopt", "uses it yet")
@@ -190,6 +190,10 @@ func TestLibrarySaveSendsNothing(t *testing.T) {
 		{"repeat by fragment name", 61, []string{"profile", "save", "web", "--fragments", "ntp",
 			"--idempotency-key", "BWSYNTHBWSYNTH01", "--expect-epoch", "ep_BWSYNTH-1", "--expect-principal", "svc_BWSYNTH"},
 			[]string{"a repeat of profile save gives --fragments as the revisions"}},
+		{"empty draft of a fragment rm", 61, []string{"fragment", "rm", "ntp", "--draft", "", "--base", "frv_ntp2"},
+			[]string{"--draft names no draft", "nothing was sent"}},
+		{"empty draft of a profile rm", 61, []string{"profile", "rm", "base", "--draft=", "--base", "prv_base1"},
+			[]string{"--draft names no draft", "nothing was sent"}},
 		{"rm with neither", 61, []string{"fragment", "rm", "ntp"},
 			[]string{"--base <frv_ ID>", "--draft <draft>", "nothing was sent"}},
 	} {
@@ -302,11 +306,13 @@ func TestLibraryRefusalWords(t *testing.T) {
 		{"stale fragment", save, refused(409, "conflict", `"rule":"stale-base","name":"ntp","head":"frg_ntp"`),
 			[]string{"fragment show 'ntp'", "--base <the revision it shows>"}},
 		{"stale holder", save, refused(409, "conflict", `"rule":"stale-base","name":"base","head":"prf_base","profile":"base"`),
-			[]string{"profile show 'base'", "run the command again"}},
+			[]string{"profile show 'base'", "run the command again with --profile 'base'", "or without it where the profile is taken out or does not exist"}},
 		{"stale profile", profile, refused(409, "conflict", `"rule":"stale-base","name":"base","head":"prf_base"`),
 			[]string{"profile show 'base'", "--base <the revision it shows>"}},
 		{"stale removal", []string{"fragment", "rm", "ntp", "--base", "frv_own1"}, refused(409, "conflict", `"rule":"stale-base","name":"ntp","head":"frg_ntp"`),
 			[]string{"fragment show 'ntp'", "--draft"}},
+		{"removal of no shared name", []string{"fragment", "rm", "ntp", "--base", "frv_own1"}, refused(404, "not-found", `"detail":"BWSYNTH"`),
+			[]string{"fragment list", "shows what the library holds", "a cluster's own fragment", "--draft <draft>"}},
 		{"overlap", profile, refused(422, "validation-failed", `"rule":"profile-overlap","profile":"base","settings":[`+
 			`{"document":"v1alpha1","pointer":"/machine/time/servers","fragments":["ntp","time"]},`+
 			`{"document":"v1alpha1","pointer":"/machine/network","fragments":["net","time"]}]`),

@@ -119,7 +119,7 @@ func (e *env) fragmentSave(args []string) error {
 		saved := sf("Saved shared fragment %s, revision %s", name, orInt(x.RevisionNumber, "-"))
 		if x.Profiles != nil {
 			for _, p := range *x.Profiles {
-				saved += sf("; profile %s revision %d", p.Name, p.Number)
+				saved += sf("; profile %s revision %d (%s)", p.Name, p.Number, p.Revision)
 			}
 		}
 		out := []string{saved + ".", afterSave(c, fragmentKind, x.Id, name)}

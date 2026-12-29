@@ -483,7 +483,7 @@ Global: --context, -o table|json|yaml, --no-input, --no-wait, --idempotency-key,
 - `-o json` prints the API resource with the same members and values, so scripts never depend on
   table layout. DEL, C1 and bidirectional control characters are written as `\uNNNN`
   ([client contracts §6](client-contracts.md#6-tls-trust) item 8). `-o yaml` prints the same document
-  as YAML, those characters escaped the same way; a tab and a line feed stay, as layout. `fragment list` and `profile list` keep the library's items only, and `fragment uses` adds the
+  as YAML, those characters escaped too; a tab and a line feed stay, as layout. `fragment list` and `profile list` keep the library's items only, and `fragment uses` adds the
   holding profiles to the adoptions page as `heldBy`, from API revision 61. One exception for writes: a
   command that makes more than one write in a run prints one object that names each step and holds each
   answer unchanged, once, when the command ends, never one document per write ([§5.8](#58-drift-freeze-then-adopt-or-revert) sets it for `drift adopt`, the only such
@@ -1116,7 +1116,7 @@ a cluster takes it in its own draft, and reads it in its own plan.
 
 ```text
 $ bronzewardctl fragment save ntp-servers --file ntp.yaml --base frv_1ab… --profile workers
-Saved shared fragment ntp-servers, revision 3; profile workers revision 2.
+Saved shared fragment ntp-servers, revision 3; profile workers revision 2 (prv_8cd…).
 No machine has changed. Clusters that use it stay on their version: bronzewardctl --context 'lab' fragment uses 'ntp-servers' --behind
 To change it, give --base frv_6tn…2qba to fragment save.
 $ bronzewardctl fragment adopt ntp-servers --draft drf_8kdq…z6pa --following frv_1ab…
@@ -1711,7 +1711,7 @@ exit code and its error on standard error, so every step can be `done` with a no
 `-o json` escapes DEL, C1 and bidirectional control characters in the whole object, the nested
 answers and the `command` and `error` text included, as one encoding of the whole
 ([client contracts §6](client-contracts.md#6-tls-trust) item 8). `-o yaml` prints the same object
-as one YAML document, with no `---`, those characters escaped the same way.
+as one YAML document, with no `---`, those characters escaped too.
 
 **Rejected: a stream of documents.** The alternative prints each step's answer as it arrives,
 with `---` between YAML documents and one JSON value per line, as `timeline --follow` does. It

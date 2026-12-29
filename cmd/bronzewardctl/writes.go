@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 	"text/tabwriter"
+	"unicode/utf8"
 
 	"github.com/ginsys/bronzeward/internal/client"
 	"github.com/ginsys/bronzeward/internal/client/apitypes"
@@ -164,10 +165,9 @@ func (e *env) writeWith(c *client.Client, prep func(*client.Client) error, w *cl
 		if e.output == "table" {
 			return nil
 		}
-		// The answer as served, unconverted for -o json and yaml alike (#347) but for the escape both
-		// get (client-contracts.md §6 item 8), chosen in memory, so it is written once and a write
-		// failure is reported.
-		out = client.EscapeJSON(r.Body)
+		// The answer as served, unconverted for -o json and yaml alike (#347) but for the escape
+		// asServed gives both, chosen in memory, so it is written once and a write failure is reported.
+		out = asServed(r.Body)
 		if !bytes.HasSuffix(out, []byte("\n")) {
 			out = append(out, '\n')
 		}
@@ -181,6 +181,27 @@ func (e *env) writeWith(c *client.Client, prep func(*client.Client) error, w *cl
 			fmt.Fprintln(tw, client.Printable(l)) // a sentence a write built without sf is escaped here
 		}
 	})
+}
+
+// asServed is an answer that cannot be read, with no control character but a tab and a line feed
+// raw, and no byte that is not UTF-8 (client-contracts.md §6 item 8): no JSON encoder, which escapes
+// the C0 range, need have written it.
+func asServed(body []byte) []byte {
+	b := client.EscapeJSON(body) // DEL, C1 and the bidirectional controls
+	out := make([]byte, 0, len(b))
+	for i := 0; i < len(b); {
+		r, n := utf8.DecodeRune(b[i:])
+		switch {
+		case r == utf8.RuneError && n == 1:
+			out = fmt.Appendf(out, `\x%02x`, b[i])
+		case r < 0x20 && r != '\t' && r != '\n':
+			out = fmt.Appendf(out, `\u%04x`, r)
+		default:
+			out = append(out, b[i:i+n]...)
+		}
+		i += n
+	}
+	return out
 }
 
 // unreadable says on standard error that w succeeded, but its answer cannot be read.
