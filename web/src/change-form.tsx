@@ -288,7 +288,7 @@ function Changeable({ editing, row, role }: { editing: Editing; row: Named; role
         <form className="change" onSubmit={submit} noValidate>
           <fieldset disabled={sending}>
             <legend className="sr-only">Change {label}</legend>
-            <p>{forWords(target)}{mine !== undefined && <> This replaces the change by <Who id={mine.author} />.</>}</p>
+            <p>{forWords(target)}{mine !== undefined && <> A change by <Who id={mine.author} /> waits here.</>}</p>
             {canSet && (
               <label>New value{hint !== undefined && <small> {hint}</small>}
                 {field.kind === "choice" ? (

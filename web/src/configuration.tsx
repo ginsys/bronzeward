@@ -233,6 +233,18 @@ export function Refused({ answer, view }: { answer: { refused: readonly Fault[] 
   ));
 }
 
+// A row holds what a person types, so a reread that adds or removes another setting must not make it a new row: its key
+// is its setting, numbered among the rows of that setting only.
+function keyed(rows: readonly Named[]): [string, Named][] {
+  const seen = new Map<string, number>();
+  return rows.map((r) => {
+    const of = JSON.stringify([r.document, r.pointer]);
+    const n = seen.get(of) ?? 0;
+    seen.set(of, n + 1);
+    return [`${of} ${n}`, r];
+  });
+}
+
 export function Sheets({ groups, view, role }: { groups: readonly Group[]; view: View; role: string }) {
   return groups.map((g) => (
     <div className="sheet-group" key={g.group}>
@@ -241,7 +253,7 @@ export function Sheets({ groups, view, role }: { groups: readonly Group[]; view:
         {g.sheets.map((s) => (
           <section className="sheet" key={s.title} aria-label={shown(s.title)}>
             <h5>{shown(s.title)}</h5>
-            <ul>{s.rows.map((r, i) => <SettingRow key={`${r.document}${r.pointer} ${i}`} row={r} name={r.name} help={r.help} view={view} role={role} />)}</ul>
+            <ul>{keyed(s.rows).map(([key, r]) => <SettingRow key={key} row={r} name={r.name} help={r.help} view={view} role={role} />)}</ul>
           </section>
         ))}
       </div>

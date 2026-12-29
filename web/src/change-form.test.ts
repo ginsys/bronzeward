@@ -325,7 +325,7 @@ describe("each kind of field", () => {
     await mount();
     await open();
     expect((field() as HTMLInputElement).value).toBe("later");
-    expect(form().textContent).toContain("This replaces the change by Anna Example.");
+    expect(form().textContent).toContain("A change by Anna Example waits here.");
   });
 
   test("what cannot be sent is said at the field, and nothing is sent", async () => {
@@ -727,4 +727,31 @@ test("a machine's page is the same page whatever place the address also names", 
   await open();
   await type(TYPED);
   expect(leaving(writes, `${AT}?machine=mch_1`, false, `${AT}?machine=mch_1&place=worker`)).toBe(true);
+});
+
+test.each<[string, string[], string[]]>([
+  ["added above it", [A], ["/machine/sysctls/0", A]],
+  ["removed above it", ["/machine/sysctls/0", A], [A]],
+])("a reread with a setting %s keeps the row, its panel and its text", async (_, before, after) => {
+  serve(before.map((p) => line(p)));
+  await mount();
+  await open();
+  await type(TYPED);
+  const parts = () => [row(), row().closest("section.sheet"), row().closest(".sheet-group"), field()];
+  const held = parts();
+  // The shell reads again when the browser is back online; this answer comes late.
+  let answered!: () => void;
+  const late = new Promise<void>((r) => void (answered = r));
+  served[`${AT}?place=all`] = async () => (await late, { kind: "ok", data: answer("all", after.map((p) => line(p))) });
+  await mount("place=all", ["viewer", "author"], 58, { ...reads, again: 1 });
+  expect(parts().every((e, i) => e === held[i])).toBe(true);
+  await act(async () => answered());
+  await settle();
+  expect(rows()).toHaveLength(after.length);
+  expect(parts().every((e, i) => e === held[i])).toBe(true);
+  expect(field().value).toBe(TYPED);
+  const asks = vi.fn((_: string) => false);
+  vi.stubGlobal("confirm", asks);
+  expect(leaving(writes, `${AT}?place=worker`, false, `${AT}?place=all`)).toBe(false);
+  vi.unstubAllGlobals();
 });
