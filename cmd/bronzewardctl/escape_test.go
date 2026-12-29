@@ -94,14 +94,14 @@ const notShown = "AccessVersionBody.Created AccessVersionBody.NotAfter AccessVer
 	"ChangeAct.Act ChangeAct.Card ChangeAct.Fragment ChangeAct.Machine ChangeAct.Place ChangeAct.Pointer ChangeAct.Profile " +
 	"Embedded.Format Embedded.Path EndpointChangeBody.Act EndpointChangeBody.ChangedBy EndpointChangeBody.Epoch " +
 	"EndpointChangeBody.Role FragmentBody.Contract FragmentRevisionBody.Contract Hardware.Serial " +
-	"HeldByBody.Cluster HeldByBody.FragmentRevision HeldByBody.Name HeldByBody.Profile HeldByBody.Revision HostnameBody.NameHostnameBody.NodeName HostnameBody.Source IdentityBody.Issuer IdentityBody.Subject IdentityClusterRoles.Cluster IdentityClusterRoles.Roles NameChangeBody.Act NameChangeBody.ChangedBy NameChangeBody.Epoch NameChangeBody.Role " +
+	"HeldByBody.Cluster HeldByBody.FragmentRevision HeldByBody.Name HeldByBody.Profile HeldByBody.Revision HostnameBody.Name HostnameBody.NodeName HostnameBody.Source IdentityBody.Issuer IdentityBody.Subject IdentityClusterRoles.Cluster IdentityClusterRoles.Roles NameChangeBody.Act NameChangeBody.ChangedBy NameChangeBody.Epoch NameChangeBody.Role " +
 	"ObservationBody.AssignmentEvidence ObservationBody.Controller ObservationBody.Health ObservationBody.Machine " +
 	"ObservationBody.Operation ObservationBody.Plan ObservationBody.ResourceVersion ObservationBody.RunningVersion " +
 	"ObservationBody.SmbiosUuid ObservationBody.TalosClusterId ObservationBody.TalosNodeId " +
 	"ObservedBody.Observation OpenDriftBody.LastObservation OpenDriftBody.LateLanding " +
 	"PlanApplyWindow.State PlanDiff.WithheldReason RecoveryAutomatic.Reason RecoveryAutomatic.Status RecoveryEntryRef.EnteredBy RecoveryEntryRef.Reason RecoveryExitRef.Act RecoveryExitRef.ExitedBy " +
 	"Reference.Encoding ReleaseMachineBody.Review ReleaseSourceBody.Previous ReleaseSourceBody.Scope RendererBody.MachineryChecksum " +
-	"RestoredBackup.Backup RestoredBackup.Family SavedProfileBody.Name SavedProfileBody.Revision ServerBody.FeaturesServerBody.StartMode SourceEntry.Head TimelineEntry.Epoch UnreadValue.Code"
+	"RestoredBackup.Backup RestoredBackup.Family SavedProfileBody.Name SavedProfileBody.Revision ServerBody.Features ServerBody.StartMode SourceEntry.Head TimelineEntry.Epoch UnreadValue.Code"
 
 // markersShown is, for each command of the sweep, how many marked values it shows in each of the
 // three runs: plain booleans, every boolean set, and a machine's open drift left out. The sweep
