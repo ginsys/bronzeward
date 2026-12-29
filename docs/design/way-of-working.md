@@ -252,7 +252,7 @@ Two rules hold in every step. Nothing reaches a machine without an approved plan
 - **Pages:** Library, one fragment, one profile. **Manual:** Share fragments.
 - **Replaces:** library entries in the draft of a cluster, and the question for a layer.
 - **Open drafts:** a library entry that already stands in an open draft is still published or discarded with that draft, as today, until step 4. New library changes are saved directly. If the same fragment or profile was saved in the library since, publishing the draft is refused, as today when another cluster changed it.
-- **Settled** ([the contract](../spec/persistence-api.md#313-saving-in-the-library-fragments-built-profiles-not), built for the server's save of one fragment): a fragment or profile of a single cluster stays where it is and is listed apart in the library, with its cluster; a library name may be the same, and both stand. A new fragment gets the widest layer, and nobody is asked. Two fragments of a profile are refused also when they give one setting the same value. One that was made by mistake can be taken out of the library on the command line; clusters that have it keep it.
+- **Settled** ([the contract](../spec/persistence-api.md#313-saving-in-the-library-part-built), built for the server's save of one fragment or profile): a fragment or profile of a single cluster stays where it is and is listed apart in the library, with its cluster; a library name may be the same, and both stand. A new fragment gets the widest layer, and nobody is asked. Two fragments of a profile are refused also when they give one setting the same value. One that was made by mistake can be taken out of the library on the command line; clusters that have it keep it.
 
 ### Step 4. Save a version
 

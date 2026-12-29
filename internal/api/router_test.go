@@ -68,6 +68,8 @@ var specRoutes = []string{
 	"POST /drafts/{id}/adoptions/{kind}/{name}/detachments" + fromAuthor + " if-match",
 	"PUT /library/fragments/{name}" + fromAuthor + " service-from:publisher",
 	"DELETE /library/fragments/{name}" + fromAuthor + " service-from:publisher",
+	"PUT /library/profiles/{name}" + fromAuthor + " service-from:publisher",
+	"DELETE /library/profiles/{name}" + fromAuthor + " service-from:publisher",
 	"POST /drafts/{id}/discard" + fromAuthor + " if-match",
 	"POST /drafts/{id}/publications" + fromPublisher + " if-match",
 	"POST /plans" + fromPublisher,

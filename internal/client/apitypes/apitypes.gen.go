@@ -4027,6 +4027,15 @@ type LibraryFragmentInput struct {
 	Document string `json:"document"`
 }
 
+// LibraryProfileInput defines model for LibraryProfileInput.
+type LibraryProfileInput struct {
+	// BaseRevision The profile revision (prv) the author read, as the head holds it. Absent for a new name and for one taken out (persistence and API §3.1.3).
+	BaseRevision *string `json:"baseRevision,omitempty"`
+
+	// Fragments The pins: library fragment revisions (frv), each named once, one of a fragment, each the fragment's newest or one the profile holds now. Their texts hold at most 4 MiB together and no two speak of one setting (persistence and API §3.1.3).
+	Fragments []string `json:"fragments"`
+}
+
 // MachineBody defines model for MachineBody.
 type MachineBody struct {
 	Applied *Applied `json:"applied"`
@@ -5821,6 +5830,27 @@ type PutLibraryFragmentsNameParams struct {
 	BronzewardExpectedEpoch *ExpectedEpoch `json:"Bronzeward-Expected-Epoch,omitempty"`
 }
 
+// DeleteLibraryProfilesNameParams defines parameters for DeleteLibraryProfilesName.
+type DeleteLibraryProfilesNameParams struct {
+	// BaseRevision The profile revision (prv) the author read, as the head holds it (persistence and API §3.1.3).
+	BaseRevision *string `form:"baseRevision,omitempty" json:"baseRevision,omitempty"`
+
+	// IdempotencyKey 16 to 128 characters of [A-Za-z0-9_-] (persistence and API §7.1).
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// BronzewardExpectedEpoch Optional; the epoch identity the client expects. When the key has no record and this names another epoch, the request is refused 412 epoch-mismatch and its own transaction commits nothing. An empty one or two of them are 400 invalid-request (API revision 2; persistence and API §7.2, §9.1).
+	BronzewardExpectedEpoch *ExpectedEpoch `json:"Bronzeward-Expected-Epoch,omitempty"`
+}
+
+// PutLibraryProfilesNameParams defines parameters for PutLibraryProfilesName.
+type PutLibraryProfilesNameParams struct {
+	// IdempotencyKey 16 to 128 characters of [A-Za-z0-9_-] (persistence and API §7.1).
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// BronzewardExpectedEpoch Optional; the epoch identity the client expects. When the key has no record and this names another epoch, the request is refused 412 epoch-mismatch and its own transaction commits nothing. An empty one or two of them are 400 invalid-request (API revision 2; persistence and API §7.2, §9.1).
+	BronzewardExpectedEpoch *ExpectedEpoch `json:"Bronzeward-Expected-Epoch,omitempty"`
+}
+
 // GetMachinesParams defines parameters for GetMachines.
 type GetMachinesParams struct {
 	// Limit 1 to 500; 50 when absent.
@@ -6184,6 +6214,9 @@ type PostIngestionsIdTakeoversJSONRequestBody = TakeoverInput
 
 // PutLibraryFragmentsNameJSONRequestBody defines body for PutLibraryFragmentsName for application/json ContentType.
 type PutLibraryFragmentsNameJSONRequestBody = LibraryFragmentInput
+
+// PutLibraryProfilesNameJSONRequestBody defines body for PutLibraryProfilesName for application/json ContentType.
+type PutLibraryProfilesNameJSONRequestBody = LibraryProfileInput
 
 // PostMachinesJSONRequestBody defines body for PostMachines for application/json ContentType.
 type PostMachinesJSONRequestBody = MachineInput
