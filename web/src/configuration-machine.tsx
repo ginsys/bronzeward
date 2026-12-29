@@ -5,7 +5,7 @@
 import type { components } from "./api/v1";
 import { Changing } from "./change-form.tsx";
 import { type Answer, type MachineAnswer, type MachineRow, machineRows, type Said, settingWords, sheets, UNDECIDED_BY_PLACE } from "./configuration-rows.ts";
-import { machineName, NotRead, PLACE_REVISION, Places, Refused, roleWords, Sheets, shown, Source, turnsHidden, useAnswers, useHold, useSchema,type View, viewOf } from "./configuration.tsx";
+import { machineName, NotRead, PLACE_REVISION, Places, Refused, roleWords, Sheets, shown, Source, turnsHidden, useAnswers, useHold, useSchema, type View, viewOf } from "./configuration.tsx";
 import { PageHead } from "./layout.tsx";
 import { Ref, useItem, usePending } from "./list.tsx";
 import { safeWord } from "./safe.ts";
@@ -57,10 +57,10 @@ function MachineItem({ cluster, machine, listed }: { cluster: string; machine: s
   const c = useItem<S["ClusterBody"]>(item);
   const read = useAnswers<MachineAnswer | Answer>([`${item}/configuration?machine=${encodeURIComponent(machine)}`, ...(listed ? [`${item}/configuration?place=all`] : [])]);
   // An answer that hides the machine's own settings from this person cannot wait.
-  const [got, hold] = useHold(read, (was, now, typed) => {
+  const [got, hold, column] = useHold(read, (was, now) => {
     const [before, after] = [was[0] as MachineAnswer, now[0] as MachineAnswer];
     const rowsOf = (a: MachineAnswer) => Object.values(machineRows(a)).flat();
-    return after.ownText !== "read" || turnsHidden(rowsOf(before), rowsOf(after), typed);
+    return after.ownText !== "read" || turnsHidden(rowsOf(before), rowsOf(after));
   });
   const { done, schema } = useSchema(c.kind === "ok" ? c.data.contract : undefined);
   const failed = got?.find((l) => l.kind !== "ok");
@@ -84,7 +84,7 @@ function MachineItem({ cluster, machine, listed }: { cluster: string; machine: s
       {head}
       <div className="configuration">
         {all !== undefined && <Places cluster={cluster} machine={machine} machines={all.machines} />}
-        <div key={machine}><Changing cluster={cluster} target={{ machine, name }} schema={schema} hold={hold} unable={one.ownText === "read" ? undefined : NOT_HERE}>
+        <div key={machine} ref={column} tabIndex={-1}><Changing cluster={cluster} target={{ machine, name }} schema={schema} hold={hold} unable={one.ownText === "read" ? undefined : NOT_HERE}>
           <p>{role == null ? "no role recorded" : safeWord(roleWord(role))}, in cluster {safeWord(c.data.name)}. <Ref to={`/machines/${encodeURIComponent(machine)}`}>Page of this machine</Ref></p>
           <Sentences answer={one} rows={[...rows.machine, ...rows.role, ...rows.all]} notRead={all?.notRead.filter((n) => n.machines.includes(machine)) ?? []} view={view} role={roleOf} />
           {rows.machine.length > 0 && (

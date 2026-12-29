@@ -3,7 +3,7 @@
 // places say otherwise. No machine's own text is read, and a secret is never shown. configuration-machine.tsx is the page
 // of one machine.
 
-import { Fragment, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import type { components } from "./api/v1";
 import { Changing, RowChange } from "./change-form.tsx";
 import { type Answer, type Group, type Named, type Outcome, placeRows, type Row, type Said, settingWords, sheets, widerRows } from "./configuration-rows.ts";
@@ -12,7 +12,7 @@ import { PageHead } from "./layout.tsx";
 import { type Load, Ref, settledRead, useItem, usePending, useReads } from "./list.tsx";
 import { byName, MACHINE_NAME } from "./machine-name.ts";
 import { safeLines, safeWord } from "./safe.ts";
-import { useServerRevision } from "./shell.tsx";
+import { useFocusOn, useServerRevision } from "./shell.tsx";
 import { Loading, Status } from "./states.tsx";
 import { type FormSchema, schemaFor } from "./talos-schema.ts";
 import { inRules } from "./where.tsx";
@@ -73,40 +73,60 @@ export interface Hold {
   // How often the person asked for the newer answer: a panel opened before the last time is closed.
   readonly dropped: number;
   readonly readAgain: () => void;
-  // A panel says which setting it holds typed text for, and takes that back by the returned call.
-  readonly typing: (setting: string) => () => void;
+  // A panel says whether it holds typed text, in the event that types it: an answer can be drawn with that character.
+  readonly typing: (panel: string, on: boolean) => void;
 }
 
 // While a panel holds typed text the page keeps the answers it shows, since a newer pair can move, drop or re-order the
-// row. `atOnce` names the newer pairs that cannot wait; a read that failed cannot either.
-export function useHold<T>(got: readonly Load<T>[] | undefined, atOnce: (shown: readonly T[], next: readonly T[], typed: readonly string[]) => boolean): [readonly Load<T>[] | undefined, Hold] {
-  const [typed, setTyped] = useState<readonly string[]>([]);
+// row. `atOnce` names the newer pairs that cannot wait; a read that failed cannot either. The ref is the page's column,
+// which takes the cursor where an answer that is taken late, or over typed text, moves the row that held it.
+export function useHold<T>(got: readonly Load<T>[] | undefined, atOnce: (shown: readonly T[], next: readonly T[]) => boolean): [readonly Load<T>[] | undefined, Hold, RefObject<HTMLDivElement | null>] {
+  const [typed, setTyped] = useState<ReadonlySet<string>>(new Set());
   const [shown, setShown] = useState(got);
   const [dropped, setDropped] = useState(0);
+  const [held, setHeld] = useState(false);
+  const [taken, setTaken] = useState(0);
   const data = (loads: readonly Load<T>[] | undefined) => (loads?.every((l) => l.kind === "ok") ? loads.map((l) => (l as { data: T }).data) : undefined);
   const before = data(shown);
   const after = data(got);
-  const waits = typed.length > 0 && before !== undefined && after !== undefined && JSON.stringify(before) !== JSON.stringify(after) && !atOnce(before, after, typed);
-  if (!waits && shown !== got) setShown(got);
-  const typing = useCallback((setting: string) => {
-    setTyped((all) => [...all, setting]);
-    return () => setTyped((all) => {
-      const i = all.indexOf(setting);
-      return all.filter((_, j) => j !== i);
-    });
-  }, []);
+  const waits = typed.size > 0 && before !== undefined && after !== undefined && JSON.stringify(before) !== JSON.stringify(after) && !atOnce(before, after);
+  if (held !== waits) setHeld(waits);
+  if (!waits && shown !== got) {
+    setShown(got);
+    if (held || typed.size > 0) setTaken((n) => n + 1);
+  }
+  const column = useRef<HTMLDivElement>(null);
+  useFocusOn(taken, column);
+  const typing = useCallback((panel: string, on: boolean) => setTyped((all) => {
+    if (all.has(panel) === on) return all;
+    const next = new Set(all);
+    if (on) next.add(panel);
+    else next.delete(panel);
+    return next;
+  }), []);
   const readAgain = () => {
     setDropped((n) => n + 1);
-    setTyped([]);
+    setTyped(new Set());
   };
-  return [waits ? shown : got, { waits, dropped, typing, readAgain }];
+  return [waits ? shown : got, { waits, dropped, typing, readAgain }, column];
 }
 
-// Whether the newer rows take away the value of a setting that is typed for: it turns secret, withheld or not told.
-export function turnsHidden(before: readonly Row[], after: readonly Row[], typed: readonly string[]): boolean {
-  const hidden = (rows: readonly Row[]) => rows.filter((r) => r.outcome.kind === "secret" || r.outcome.kind === "withheld" || r.outcome.kind === "not-told").map((r) => settingWords(r.document, r.pointer));
+const HIDDEN = ["secret", "withheld", "not-told"];
+
+// Whether the newer rows hide something of a setting that was on the page: a line or a text under it turns secret,
+// withheld or not told.
+export function turnsHidden(before: readonly Row[], after: readonly Row[]): boolean {
+  const hidden = (rows: readonly Row[]) => {
+    const of = new Map<string, number>();
+    for (const r of rows) {
+      const setting = settingWords(r.document, r.pointer);
+      const texts = [r, r.from, ...r.beats, ...r.sides, ...r.otherwise, ...(r.same ?? [])];
+      of.set(setting, (of.get(setting) ?? 0) + texts.filter((t) => t !== undefined && HIDDEN.includes(t.outcome.kind)).length);
+    }
+    return of;
+  };
   const was = hidden(before);
-  return hidden(after).some((s) => typed.includes(s) && !was.includes(s));
+  return [...hidden(after)].some(([setting, n]) => n > (was.get(setting) ?? n));
 }
 
 // The schema of the cluster's contract, for the groups and the help; `done` once it is known whether there is one.
@@ -125,7 +145,7 @@ function PlaceItem({ cluster, place }: { cluster: string; place: Place }) {
   const item = `/clusters/${encodeURIComponent(cluster)}`;
   const c = useItem<S["ClusterBody"]>(item);
   const paths = [`${item}/configuration?place=all`, ...(place === "all" ? [] : [`${item}/configuration?place=${place}`])];
-  const [got, hold] = useHold(useAnswers<Answer>(paths), (was, now, typed) => turnsHidden(was.flatMap(placeRows), now.flatMap(placeRows), typed));
+  const [got, hold, column] = useHold(useAnswers<Answer>(paths), (was, now) => turnsHidden(was.flatMap(placeRows), now.flatMap(placeRows)));
   const { done, schema } = useSchema(c.kind === "ok" ? c.data.contract : undefined);
   const failed = got?.find((l) => l.kind !== "ok");
   const pending = usePending(failed ?? c, failed === undefined ? "the cluster" : "the configuration");
@@ -143,7 +163,7 @@ function PlaceItem({ cluster, place }: { cluster: string; place: Place }) {
       <div className="configuration">
         <Places cluster={cluster} place={place} machines={all.machines} />
         {/* One box, the grid's second column, also where no change can be made. */}
-        <div><Changing cluster={cluster} target={{ place }} schema={schema} hold={hold} key={place}>
+        <div ref={column} tabIndex={-1}><Changing cluster={cluster} target={{ place }} schema={schema} hold={hold} key={place}>
           <p>{OWN_NOT_READ}</p>
           {here.withoutRole.length > 0 && <Status>Left out, since no role is recorded for them: {view.list(here.withoutRole.map((m) => m.id))}.</Status>}
           <Unread answer={here} what="What stands here" view={view} />
