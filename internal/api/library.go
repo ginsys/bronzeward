@@ -137,7 +137,27 @@ func prepareLibrary(ctx context.Context, a *API, q *request) error {
 	if len(in.Profiles) == 0 {
 		return nil
 	}
-	return prepareHolders(ctx, a, q, pinText{name: name, document: string(stored.Documents()), embedded: stored.Declarations().Embedded})
+	if a.o.beforeHolders != nil {
+		a.o.beforeHolders()
+	}
+	err = prepareHolders(ctx, a, q, pinText{name: name, document: string(stored.Documents()), embedded: stored.Declarations().Embedded})
+	var ref *refusal
+	if !errors.As(err, &ref) {
+		return err
+	}
+	// An identical request may have committed since the lookup above and moved what these checks read.
+	// The key's lock waits for one still in its transaction; its record then answers in place of ref.
+	if lookupErr := a.inTx(ctx, func(tx *sql.Tx) error {
+		if err := a.lockKey(ctx, tx, q); err != nil {
+			return err
+		}
+		rec, err := lookup(ctx, tx, q, false)
+		replay = rec != nil
+		return err
+	}); lookupErr != nil || replay {
+		return lookupErr
+	}
+	return err
 }
 
 // secretRules are the extraction's refusals that say the text holds a secret value or a written
