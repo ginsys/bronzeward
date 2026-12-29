@@ -39,6 +39,7 @@ describe("the cluster page's buttons stay where they are", () => {
         const held = what === "positions" ? positions : [`/${what}`];
         const bodies = long ? { [`/clusters/${cluster.id}`]: { ...cluster, name: LONG } } : {};
         const before = await browser.getWindowSize();
+        const moved: string[] = [];
         try {
           for (const width of WIDTHS) {
             await browser.setViewport({ width, height: 900 });
@@ -48,7 +49,7 @@ describe("the cluster page's buttons stay where they are", () => {
             await browser.url(`${FIXTURE_PAGE}/clusters/${cluster.id}`);
             await browser.waitUntil(async () => (await holding()).some((p) => held.includes(p)), { timeout: 30_000, timeoutMsg: `the ${what} were not held` });
             // Everything that was not held has answered once the loading line stays and the header is drawn.
-            await $("main .page-head .actions a").waitForExist({ timeout: 30_000 });
+            await $("main .page-head .actions").waitForExist({ timeout: 30_000 });
             await browser.pause(1_000);
             const early = await places();
             expect(await text()).toContain("Loading");
@@ -60,10 +61,12 @@ describe("the cluster page's buttons stay where they are", () => {
             }, { timeout: 30_000, timeoutMsg: `${ADD} and ${DRAFT} were not shown after the ${what} were read` });
             await $('[data-testid="cluster-state"]').waitForExist({ timeout: 30_000 });
             const late = await places();
-            const moved = Object.entries(early).filter(([name, was]) => late[name] !== was).map(([name, was]) => `${name}: ${was} to ${late[name]}`);
-            expect({ width, moved }).toEqual({ width, moved: [] });
+            moved.push(...Object.entries(early).filter(([name, was]) => late[name] !== was).map(([name, was]) => `${width}: ${name} from ${was} to ${late[name]}`));
+            // Something was there to compare.
             expect(Object.keys(early)).toContain("Configuration");
           }
+          // once: each place was read after the reads answered and the page showed what it had held back.
+          expect(moved).toEqual([]);
         } finally {
           await browser.setWindowSize(before.width, before.height);
           await faults({ upstream: at });
