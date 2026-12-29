@@ -6,6 +6,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { components } from "./api/v1";
 import { ConfigFields, type Places } from "./config-fields.tsx";
 import { NewDocument } from "./config-new-document.tsx";
+import { settingName } from "./configuration-rows.ts";
 import { doneOnce, EMPTY, formEdits, type Held, NO_SETTINGS, WriteResult } from "./drafts.tsx";
 import { NO_ASSIST, startsNew, useSend, useUnsaved, useWrites } from "./forms.tsx";
 import { Note, PageHead, Panel } from "./layout.tsx";
@@ -19,9 +20,10 @@ import { contractsWithForm } from "./talos-schema.ts";
 import { ClusterLink } from "./titles.tsx";
 import { inSection } from "./where.tsx";
 import {
-  libraryBase, libraryNeedsRevision, libraryProfileKeeps, librarySaved, LIBRARY_BAD_NAME, LIBRARY_FIRST_NAME, LIBRARY_FIRST_SETTING,
-  LIBRARY_NAME_EXISTS, LIBRARY_NO_SECRET, LIBRARY_NOT_USED, LIBRARY_STORED_NOTHING, LIBRARY_TAKEN_OUT, LIBRARY_TEXT_NOT_READ,
-  LIBRARY_THEIR_TEXT, LIBRARY_UNCHANGED, LIBRARY_USED, NAME_NOT_SHOWN, NEW_FRAGMENT_HEADING, NEW_FRAGMENT_NAME,
+  libraryBase, libraryNeedsRevision, libraryOneSetting, libraryProfileKeeps, libraryProfileSaved, libraryProfileTakes, librarySaved,
+  LIBRARY_BAD_NAME, LIBRARY_FIRST_NAME, LIBRARY_FIRST_SETTING, LIBRARY_HOLDERS, LIBRARY_NAME_EXISTS, LIBRARY_NAMED_HERE,
+  LIBRARY_NO_SECRET, LIBRARY_NONE_TICKED, LIBRARY_NOT_USED, LIBRARY_STORED_NOTHING, LIBRARY_TAKEN_OUT, LIBRARY_TEXT_NOT_READ,
+  LIBRARY_THEIR_TEXT, LIBRARY_TOO_MANY, LIBRARY_UNCHANGED, LIBRARY_USED, NAME_NOT_SHOWN, NEW_FRAGMENT_HEADING, NEW_FRAGMENT_NAME,
   NEW_FRAGMENT_NO_VERSION, NEW_FRAGMENT_NOTE, NEW_FRAGMENT_VERSION, NONE_YOU_MAY_SEE,
 } from "./words.ts";
 
@@ -45,13 +47,53 @@ export const sortVersions = (list: readonly string[]) =>
 
 export const called = (name: string) => safeText(name) ?? NAME_NOT_SHOWN;
 
+export const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+
+// The settings a refused overlap names, each as its sheet and its name there, with the fragments that speak of it. No value
+// comes with it.
+export function overlaps(settings: unknown): string[] {
+  if (!Array.isArray(settings)) return [];
+  return (settings as { document?: unknown; pointer?: unknown; fragments?: unknown }[]).map((s) => {
+    const at = settingName(String(s.document ?? ""), String(s.pointer ?? ""));
+    return libraryOneSetting(strings(s.fragments).map(called), called(at.title), called(at.name));
+  });
+}
+
+type Holder = NonNullable<Fragment["heldBy"]>[number];
+
+// The most profiles one save takes with it (persistence and API §3.1.3).
+const MOST_PROFILES = 64;
+
+// The profiles that hold a revision of the fragment (`heldBy`, API revision 61). Given `ticks`, a library profile can be saved
+// with the fragment; a cluster's own cannot, and keeps its version.
+function Holders({ holders, ticks }: { holders: readonly Holder[]; ticks?: { on: (p: Holder) => boolean; set: (p: Holder, on: boolean) => void; disabled: boolean; named: unknown } | undefined }) {
+  if (holders.length === 0) return <p>{NONE_YOU_MAY_SEE}.</p>;
+  return (
+    <ul aria-label="Profiles that hold it">
+      {holders.map((p) => {
+        const tick = p.cluster === null ? ticks : undefined;
+        return (
+          <li key={p.profile}>
+            {tick !== undefined && <><input type="checkbox" aria-label={`Save ${called(p.name)} with it`} checked={tick.on(p)} disabled={tick.disabled} onChange={(e) => tick.set(p, e.target.checked)} />{" "}</>}
+            <Ref to={`/profiles/${enc(p.profile)}`}>{called(p.name)}</Ref>
+            {p.cluster !== null && <> of <ClusterLink id={p.cluster} /></>} {tick?.on(p) ? libraryProfileTakes(p.number) : libraryProfileKeeps(p.number)}
+            {tick !== undefined && tick.named === p.name && ` ${LIBRARY_NAMED_HERE}`}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 // What the head holds now, read after a Save was refused as stale.
 type Theirs = { base: string | undefined; number: number | null; document: string };
 
 // The editor of one library fragment. It holds its own text from the first read, and no later answer replaces it.
 // `head` is the fragment's identifier, undefined for a new name. `opened` is the revision whose text `initial` is. `onSaved`
 // is told of every save the server took, with its answer where that was readable; `onOpen` whether a save is still open.
-function Editor({ name, head, contract, opened, initial, onSaved, onOpen }: { name: string; head?: string | undefined; contract: string; opened?: string | undefined; initial: string; onSaved: (saved?: Fragment) => void; onOpen?: (open: boolean) => void }) {
+// `holders` are the profiles the last read names, offered to be saved with it; `onStale` is told that what was read of the
+// fragment or of one of them is old.
+function Editor({ name, head, contract, opened, initial, holders, onSaved, onStale, onOpen }: { name: string; head?: string | undefined; contract: string; opened?: string | undefined; initial: string; holders?: readonly Holder[] | null | undefined; onSaved: (saved?: Fragment) => void; onStale?: () => void; onOpen?: (open: boolean) => void }) {
   const revision = useServerRevision();
   const read = useSettled();
   const gate = useGate(["author"], "installation");
@@ -89,10 +131,23 @@ function Editor({ name, head, contract, opened, initial, onSaved, onOpen }: { na
       setSaved(sent.current);
       const named = typeof body?.revision === "string" ? (body as Fragment) : undefined;
       if (named !== undefined) setBase(named.revision!);
+      setChoice(new Map());
       onSaved(named);
     }
-    if (isStaleBase(o) && head !== undefined) void readTheirs();
+    const profile = o?.kind === "refused" ? o.problem?.["profile"] : undefined;
+    if (isStaleBase(o) && head !== undefined && profile === undefined) void readTheirs();
+    if (isStaleBase(o) || profile !== undefined) onStale?.();
   }, [o]);
+
+  // What the person ticked or cleared. Else a library profile is ticked where it holds the revision whose text they read, and
+  // none is where that would be more than one save takes.
+  const [choice, setChoice] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const offered = (holders ?? []).filter((p) => p.cluster === null);
+  const many = offered.filter((p) => p.fragmentRevision === base).length > MOST_PROFILES;
+  const on = (p: Holder) => choice.get(p.profile) ?? (!many && p.fragmentRevision === base);
+  const ticked = offered.filter(on);
+  const problem = o?.kind === "refused" ? o.problem : null;
+  const settings = overlaps(problem?.["settings"]);
 
   async function readTheirs() {
     const f = await read<Fragment>(`/fragments/${enc(head!)}`);
@@ -108,6 +163,7 @@ function Editor({ name, head, contract, opened, initial, onSaved, onOpen }: { na
     : head === undefined && !validName(name) ? LIBRARY_BAD_NAME
     : held.document.trim() === "" ? LIBRARY_FIRST_SETTING
     : head !== undefined && base !== undefined && held.document === saved ? LIBRARY_UNCHANGED
+    : ticked.length > MOST_PROFILES ? LIBRARY_TOO_MANY
     : undefined;
   const sending = w !== undefined && w.outcome === undefined;
   const save = () => {
@@ -116,7 +172,10 @@ function Editor({ name, head, contract, opened, initial, onSaved, onOpen }: { na
     if (startsNew(writes, w)) sent.current = held.document;
     send({
       method: "PUT", path: `/library/fragments/${enc(name)}`, ingests: true, resource: head === undefined ? "/sources" : `/fragments/${head}`,
-      body: { document: held.document, contract, ...(base !== undefined && { baseRevision: base }) },
+      body: {
+        document: held.document, contract, ...(base !== undefined && { baseRevision: base }),
+        ...(ticked.length > 0 && { profiles: ticked.map((p) => ({ name: p.name, baseRevision: p.revision })) }),
+      },
     });
   };
 
@@ -137,6 +196,14 @@ function Editor({ name, head, contract, opened, initial, onSaved, onOpen }: { na
           <p><label>Document <textarea value={held.document} onChange={(e) => { setAsText(true); hold({ ...held, document: e.target.value }); }} readOnly={locked} rows={16} cols={80} {...NO_ASSIST} /></label></p>
         </>
       )}
+      {holders !== undefined && holders !== null && (
+        <>
+          <h3>{LIBRARY_HOLDERS}</h3>
+          {many && <p>{LIBRARY_NONE_TICKED}</p>}
+          <Holders holders={holders} ticks={{ on, set: (p, yes) => setChoice((c) => new Map(c).set(p.profile, yes)), disabled: locked, named: problem?.["profile"] }} />
+        </>
+      )}
+      {settings.length > 0 && <ul aria-label="Settings two fragments speak of">{settings.map((s) => <li key={s}>{s}</li>)}</ul>}
       <p className="after-form">
         <button type="button" onClick={save} disabled={gate !== undefined || blocked !== undefined || sending} aria-describedby={gate !== undefined || blocked !== undefined ? reason : undefined}>Save</button>
         {(gate ?? blocked) !== undefined && <span id={reason}> {gate ?? blocked}</span>}
@@ -167,25 +234,8 @@ export function Saved({ kind, name, body }: { kind: "fragments" | "profiles"; na
     void read<{ items: S["ClusterAdoptionBody"][] }>(`/${kind}/${enc(body.id)}/adoptions`, () => live).then((r) => live && r?.kind === "ok" && setUsed(r.data.items.length > 0));
     return () => void (live = false);
   }, [read, kind, body.id, body.revision]);
-  return <>{librarySaved(called(name), body.revisionNumber)}{used !== undefined && ` ${used ? LIBRARY_USED : LIBRARY_NOT_USED}`}</>;
-}
-
-// The profiles that hold a revision of the fragment (`heldBy`, API revision 61): each keeps its version when the fragment is saved.
-function Holders({ holders }: { holders: NonNullable<Fragment["heldBy"]> }) {
-  return (
-    <Panel title="Profiles that hold it">
-      {holders.length === 0 ? <p>{NONE_YOU_MAY_SEE}.</p> : (
-        <ul>
-          {holders.map((p) => (
-            <li key={p.profile}>
-              <Ref to={`/profiles/${enc(p.profile)}`}>{called(p.name)}</Ref>
-              {p.cluster !== null && <> of <ClusterLink id={p.cluster} /></>} {libraryProfileKeeps(p.number)}
-            </li>
-          ))}
-        </ul>
-      )}
-    </Panel>
-  );
+  const also = "profiles" in body ? body.profiles ?? [] : [];
+  return <>{librarySaved(called(name), body.revisionNumber)}{also.map((p) => ` ${libraryProfileSaved(called(p.name), p.number)}`)}{used !== undefined && ` ${used ? LIBRARY_USED : LIBRARY_NOT_USED}`}</>;
 }
 
 // A library fragment's own page, above its other panels: its text to change, and the profiles that hold it.
@@ -208,6 +258,7 @@ export function LibraryFragment({ head, onSaved }: { head: Fragment; onSaved?: (
   const id = useId();
   // The last read of the head, never a save's answer: it names what the reader may see now.
   const holders = head.heldBy;
+  const editing = opened !== null && typeof text === "string";
   return (
     <>
       <Panel title="Settings">
@@ -217,11 +268,11 @@ export function LibraryFragment({ head, onSaved }: { head: Fragment; onSaved?: (
           : (
             <>
               {head.contract === null && <p><label htmlFor={`${id}-v`}>{NEW_FRAGMENT_VERSION}</label>{" "}<select id={`${id}-v`} value={chosen} onChange={(e) => choose(e.target.value)}>{versions.map((v) => <option key={v} value={v}>{v}</option>)}</select></p>}
-              <Editor name={head.name} head={head.id} contract={contract} opened={opened} initial={text} onSaved={() => onSaved?.()} />
+              <Editor name={head.name} head={head.id} contract={contract} opened={opened} initial={text} holders={holders} onSaved={() => onSaved?.()} onStale={() => onSaved?.()} />
             </>
           )}
       </Panel>
-      {holders !== undefined && holders !== null && <Holders holders={holders} />}
+      {!editing && holders !== undefined && holders !== null && <Panel title={LIBRARY_HOLDERS}><Holders holders={holders} /></Panel>}
     </>
   );
 }

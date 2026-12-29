@@ -351,6 +351,11 @@ export const LIBRARY_THEIR_TEXT = "The saved text now:";
 export const libraryBase = (version: number | null) => (version === null ? "Save my text anyway" : `Base my text on version ${version}`);
 export const LIBRARY_TAKEN_OUT = "This fragment was taken out of the library.";
 export const libraryProfileKeeps = (version: number) => `holds version ${version} and keeps it when you save.`;
+export const libraryProfileTakes = (version: number) => `holds version ${version} and gets your change when you save.`;
+export const libraryProfileSaved = (name: string, version: number) => `${name} saved as version ${version} too.`;
+export const LIBRARY_HOLDERS = "Profiles that hold it";
+export const LIBRARY_NONE_TICKED = "A save takes at most 64 profiles with it. More hold this version, so none is ticked.";
+export const LIBRARY_TOO_MANY = "A save takes at most 64 profiles with it. Clear some ticks.";
 // New profile and a profile's Save (ginsys/bronzeward#1732, part 2).
 export const NEW_PROFILE_HEADING = "New profile";
 export const NEW_PROFILE_NOTE = "A profile holds fragments, for more than one cluster. Saving it changes no machine.";
