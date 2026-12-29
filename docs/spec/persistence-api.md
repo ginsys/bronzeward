@@ -4276,7 +4276,7 @@ key independently. The record stores:
 | Field | Content |
 | --- | --- |
 | `principal_id`, `key` | unique together |
-| `fingerprint` | method, route template, path parameters, `If-Match` and the canonical JSON body (RFC 8785), hashed. The mutating requests with a query are the `DELETE` of a draft's fragment, profile or assignment entry, the `DELETE` of an adoption, the `POST` of a detachment and the `DELETE` of a library fragment or profile. The removal of a draft's fragment or profile entry adds its `scope` when it is `library` (`scope=cluster` and no query are one request). Each removal that takes a `baseRevision` query adds it when it has one; an adoption's removal and a detachment add their `adoptedRevision` when they have one (§9.2) |
+| `fingerprint` | method, route template, path parameters, `If-Match` and the canonical JSON body (RFC 8785), hashed. The mutating requests with a query are the `DELETE` of a draft's fragment, profile or assignment entry, the `DELETE` of an adoption, the `POST` of a detachment, the `DELETE` of a change and the `DELETE` of a library fragment or profile. The removal of a draft's fragment or profile entry adds its `scope` when it is `library` (`scope=cluster` and no query are one request). Each removal that takes a `baseRevision` query adds it when it has one; an adoption's removal and a detachment add their `adoptedRevision` when they have one (§9.2) |
 | `fingerprint_key` | for a keyed fingerprint, the digest key's identity and version (compilation §4.1); otherwise empty |
 | `epoch` | the epoch identity at commit; for an entry (T9), the epoch it minted |
 | `status`, `location`, `etag`, `body` | the response to replay; never a secret value (design §11.1) |

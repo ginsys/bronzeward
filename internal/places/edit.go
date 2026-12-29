@@ -196,9 +196,14 @@ func (e *editor) copy(n *yaml.Node, embedded map[*yaml.Node]string) *yaml.Node {
 	return out
 }
 
-// find gives the place of a document in docs, -1 for none.
+// find gives the place of a document in docs, -1 for none. A version can stand in a document of its
+// own beside the settings (see read), and the changes go in the one with the settings.
 func (e *editor) find(document string) int {
-	return slices.IndexFunc(e.docs, func(d *yaml.Node) bool { return d != nil && documentID(d) == document })
+	is := func(d *yaml.Node) bool { return d != nil && documentID(d) == document }
+	if at := slices.IndexFunc(e.docs, func(d *yaml.Node) bool { return is(d) && !onlyNames(d, document) }); at >= 0 {
+		return at
+	}
+	return slices.IndexFunc(e.docs, is)
 }
 
 // says reports whether a document holds more than what names it, nulls aside.
