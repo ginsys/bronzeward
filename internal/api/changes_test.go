@@ -576,8 +576,22 @@ func TestChangeLimits(t *testing.T) {
 	if p := wantProblem(t, c.post(author, set("all", "", "/machine/certSANs", nested(64, "a"))), 422, "validation-failed"); p["rule"] != "not-decodable" {
 		t.Errorf("64 deep: %v", p)
 	}
+	// A list of nearly 64 KiB at the greatest depth is more than a text may hold before its entries
+	// (compilation §2.3): it is stored nowhere, and no answer or log holds it.
+	many := set("worker", "", deep(64)+"x", nested(64, changeSentinel+strings.Repeat(", a", (64<<10-200)/3)))
+	rows := count(t, c.db, "SELECT count(*) FROM waiting_change")
+	acts := count(t, c.db, "SELECT count(*) FROM act")
+	rec = c.post(author, many)
+	if p := wantProblem(t, rec, 422, "validation-failed"); p["rule"] != "text-too-large" || p["path"] != deep(64)+"x" ||
+		p["detail"] != "This value has too many list items, or they stand too deep, to be kept." ||
+		strings.Contains(rec.Body.String(), changeSentinel) || c.logged(changeSentinel) {
+		t.Errorf("many items: %v", p)
+	}
+	if count(t, c.db, "SELECT count(*) FROM waiting_change") != rows || count(t, c.db, "SELECT count(*) FROM act") != acts {
+		t.Error("the refused value left a row or an act")
+	}
 	// Both bounds at once, with a value of nearly 64 KiB: the largest request that is taken.
-	largest := set("worker", "", deep(64)+"x", nested(64, "a"+strings.Repeat(", a", (64<<10-129)/3)))
+	largest := set("worker", "", deep(64)+"x", nested(64, "a"+strings.Repeat("a", 64<<10-129)))
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
 	start := time.Now()

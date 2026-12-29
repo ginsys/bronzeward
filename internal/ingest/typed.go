@@ -20,6 +20,7 @@ const (
 	TypedSecret       TypedFault = "secret-not-here"
 	TypedNotASetting  TypedFault = "not-a-setting"
 	TypedNotDecodable TypedFault = "not-decodable"
+	TypedTooLarge     TypedFault = TypedFault(RuleTextTooLarge) // over a bound of a text (compilation.md §2.3)
 )
 
 // MaxSteps is how many steps the pointer of a typed value may have, and how many levels its value
@@ -122,6 +123,10 @@ func Type(value Unresolved, document string, path []string, decodes func([]byte)
 		}
 		s := string(text)
 		c, no := Extract(Request{Input: Unresolved{s: &s}})
+		// Extraction holds a text to its bounds before it searches it: a setting's value over one is not searched.
+		if _, over := OverBounds(no); over && i == 0 && !shape {
+			return Typed{Fault: TypedTooLarge}, nil
+		}
 		// These are extraction refusing what it found to be a secret, or a reference.
 		var r *Refusal
 		if no == nil && c.HasReferences() || errors.As(no, &r) && slices.Contains(

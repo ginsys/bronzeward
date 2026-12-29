@@ -47,7 +47,9 @@ Results hold for that topology only. Results recorded before the move to v1.14.5
   paths of all keys and list items of any text, with the indentation of its further lines, come to
   at most 4 MiB, so a very long list is refused too; and lists and blocks nest at most 128 deep. A
   text over one is refused with `text-too-large` or `text-too-deep`
-  ([compilation §2.3](../spec/compilation.md#23-pipeline), step 2).
+  ([compilation §2.3](../spec/compilation.md#23-pipeline), step 2). A text within them can still
+  make the server use much memory: the most measured, for 170,000 entries under `machine.certSANs`
+  (332 KiB of text), was about 410 MiB.
 - **Losing a role does not withdraw approvals.** An approval stays valid after its approver leaves
   the group that gave them `warden`. Revoke the approval (`POST /approvals/{id}/revocations`) or the identity
   (`POST /identity-revocations`) when someone loses the role. A standing approval rule is the
