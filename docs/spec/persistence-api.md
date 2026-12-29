@@ -3248,9 +3248,9 @@ all.
   the finished text does not say each value that the comparison shows, says a
   value where it shows one left out, or says one that it does not show, nothing
   is compared (`differs`). An empty list or block that Talos writes is no value,
-  and a value that Talos spells otherwise for that setting alone (an unquoted
-  `123` as `"123"`) is the same value. What the place rules refused stays under
-  `blocked`.
+  and a value that Talos spells otherwise where it writes those settings without
+  the rest (an unquoted `123` as `"123"`) is the same value. What the place rules
+  refused stays under `blocked`.
 - Where the stored texts of the rows that reach a machine total more than 2 MiB,
   nothing is compared (`too-large`, `unreadable: changes`): the rows are listed
   and their texts are not read. A page tells the person to undo some of the

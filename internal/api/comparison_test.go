@@ -499,6 +499,19 @@ func TestComparisonSpelledByTalos(t *testing.T) {
 	if !*b.Compared || len(b.changed()) != 0 {
 		t.Errorf("a fragment: %s", raw)
 	}
+	// Many at once, of a fragment and of rows.
+	var rows []waitingRow
+	var want []string
+	numbers := "version: v1alpha1\nmachine:\n  env:\n"
+	for i := range 20 {
+		numbers += fmt.Sprintf("    B%02d: %d\n", i, i)
+		rows = append(rows, waiting(fmt.Sprint(i), "machine", "set", fmt.Sprintf("/machine/env/A%02d", i), fmt.Sprint(i)))
+		want = append(want, fmt.Sprintf(" /machine/env/A%02d", i))
+	}
+	raw, b = comparedUnit(t, storedShape{fragments: []shapeText{{"cluster", numbers}}}, rows...)
+	if !*b.Compared || !slices.Equal(b.changed(), want) {
+		t.Errorf("many: %s", raw)
+	}
 }
 
 // What cannot be saved names a row that takes part, and stays beside what the result cannot say.
@@ -650,7 +663,7 @@ func TestComparisonReadBack(t *testing.T) {
 		"another value":                 {gone, "version: v1alpha1\nmachine:\n  env:\n    A: c\n", false},
 		"a value that is missing":       {gone, "version: v1alpha1\nmachine:\n  env: {}\n", false},
 	} {
-		if got := gives(read(c.would), read(c.now), func(places.Key) (places.Side, bool) { return places.Side{}, false }); got != c.want {
+		if got := gives(read(c.would), read(c.now), func(map[places.Key]bool) map[places.Key]places.Side { return nil }); got != c.want {
 			t.Errorf("%s: %v", name, got)
 		}
 	}
