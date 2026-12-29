@@ -71,8 +71,13 @@ function usedIn(uses: unknown) {
 }
 const USED = "Used in the clusters you may see";
 
-// `fragments` and `profiles` are the library's own, out of the two lists.
-export function LibraryLists({ fragments, profiles }: { fragments: readonly Fragment[]; profiles: readonly Profile[] }) {
+const byName = <T extends { name: string }>(list: readonly T[]) => [...list].sort((a, b) => a.name.localeCompare(b.name));
+
+// `fragments` and `profiles` are the library's own, out of the two lists. Both are listed by name, and so are the names
+// inside a row: `heldBy` carries no order of a profile's fragments.
+export function LibraryLists(own: { fragments: readonly Fragment[]; profiles: readonly Profile[] }) {
+  const fragments = byName(own.fragments);
+  const profiles = byName(own.profiles);
   const revision = useServerRevision();
   const holds = revision === undefined || revision >= HELD_BY_REVISION;
   const item = (f: Fragment) => `/fragments/${enc(f.id)}`;
@@ -91,7 +96,7 @@ export function LibraryLists({ fragments, profiles }: { fragments: readonly Frag
     const read = got.get(item(f)) as Fragment | null | undefined;
     if (read === undefined) return "reading";
     if (read === null) return "not read";
-    return listed((read.heldBy ?? []).filter((h) => h.cluster === null).map((h) => <Ref to={`/profiles/${enc(h.profile)}`}>{called(h.name)}</Ref>), "none");
+    return listed(byName((read.heldBy ?? []).filter((h) => h.cluster === null)).map((h) => <Ref to={`/profiles/${enc(h.profile)}`}>{called(h.name)}</Ref>), "none");
   };
   const profileCols: Col<Profile>[] = [
     ["Profile", (p) => named("profile", p)],

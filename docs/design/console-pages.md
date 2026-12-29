@@ -866,7 +866,7 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 
 - **Who:** an author who wants to see, add or change a piece of configuration.
 - **Shows:** the library first: its profiles (name, fragments, used in) and its fragments (name, Talos version, in
-  profiles, used in). Below them, the fragments, profiles and assignments that belong to one cluster. "Used in" is the
+  profiles, used in), both listed by name. Below them, the fragments, profiles and assignments that belong to one cluster. "Used in" is the
   clusters that `GET /fragments/{id}/adoptions` or `GET /profiles/{id}/adoptions` names, among those the reader may
   see; where it names none the cell says "None you may see". The names show at once. A column that needs a read of its
   own says "reading" until the answer is in and "not read" where the read failed. A fragment's profiles and a profile's

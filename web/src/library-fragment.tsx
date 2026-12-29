@@ -129,7 +129,7 @@ function Editor({ name, head, contract, opened, initial, onSaved }: { name: stri
           <p><label>Document <textarea value={held.document} onChange={(e) => { setAsText(true); hold({ ...held, document: e.target.value }); }} readOnly={locked} rows={16} cols={80} {...NO_ASSIST} /></label></p>
         </>
       )}
-      <p>
+      <p className="after-form">
         <button type="button" onClick={save} disabled={gate !== undefined || blocked !== undefined || sending} aria-describedby={gate !== undefined || blocked !== undefined ? reason : undefined}>Save</button>
         {(gate ?? blocked) !== undefined && <span id={reason}> {gate ?? blocked}</span>}
       </p>
@@ -142,7 +142,7 @@ function Editor({ name, head, contract, opened, initial, onSaved }: { name: stri
       {theirs !== undefined && (
         <div>
           {theirs.number === null ? <p>{LIBRARY_TAKEN_OUT}</p> : <p><label>{LIBRARY_THEIR_TEXT} <textarea readOnly value={theirs.document} rows={8} cols={80} {...NO_ASSIST} /></label></p>}
-          <p><button type="button" onClick={() => { setBase(theirs.base); setTheirs(undefined); }}>{libraryBase(theirs.number)}</button></p>
+          <p><button type="button" onClick={() => { setBase(theirs.base); setSaved(theirs.document); setTheirs(undefined); }}>{libraryBase(theirs.number)}</button></p>
         </div>
       )}
     </>
@@ -233,7 +233,7 @@ export function NewFragment() {
           <>
             <p><label htmlFor={`${id}-n`}>{NEW_FRAGMENT_NAME}</label>{" "}<input id={`${id}-n`} type="text" value={name} readOnly={saved !== undefined} onChange={(e) => setName(e.target.value.trim())} {...NO_ASSIST} /></p>
             <p><label htmlFor={`${id}-v`}>{NEW_FRAGMENT_VERSION}</label>{" "}<select id={`${id}-v`} value={version} disabled={saved !== undefined} onChange={(e) => setVersion(e.target.value)}>{known.map((v) => <option key={v} value={v}>{v}</option>)}</select></p>
-            <Editor name={name} contract={version} initial="" onSaved={setSaved} />
+            <Editor name={name} head={saved?.id} contract={version} initial="" onSaved={setSaved} />
             {saved !== undefined && <p><Ref to={`/fragments/${enc(saved.id)}`}>Open {called(saved.name)}</Ref></p>}
           </>
         )}
