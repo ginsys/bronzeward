@@ -27,9 +27,11 @@ const machines = [
 ];
 
 const side = (pointer: string, over: object = {}) => ({ place: "all", own: false, fragment: "base", revision: "frv_base", document: "", pointer, ...over });
-const line = (pointer: string, over: Record<string, unknown> = {}) => ({
-  document: "", pointer, value: "standard", decidedBy: "place", from: side(pointer), machines: ["mch_1", "mch_2"], overriddenBy: [], ...over,
-});
+const line = (pointer: string, over: Record<string, unknown> = {}) => {
+  const said = { document: "", pointer, value: "standard", decidedBy: "place", machines: ["mch_1", "mch_2"], overriddenBy: [], ...over } as Record<string, unknown>;
+  // As the server answers, the text that gives a line says what the line says.
+  return { from: side(pointer, { value: said["value"], secret: said["secret"] }), ...said };
+};
 const answer = (place: string, settings: object[]) => ({
   place, machines: place === "all" ? machines : machines.filter((m) => m.role === place), withoutRole: [], ownTextNotRead: true,
   readable: true, reason: null, notRead: [], compared: false, settings, refused: [],
@@ -928,14 +930,16 @@ describe("a reread does not lose or move what is typed", () => {
     expect(rows()[1]!.querySelector("form")).toBeNull();
   });
 
-  test("a machine that joins a secret row does not end the hold", async () => {
+  // The rule may show an answer too early and never too late: the typed row keeps its text.
+  test("a machine that joins a secret row is shown at once, and the typed text stays", async () => {
     serve([line(A), line(b, { ...hidden, machines: ["mch_1"] })]);
     await mount();
     await open();
     await type(TYPED);
     serve([line(A), line(b, { ...hidden, machines: ["mch_1", "mch_2"] }), line("/machine/sysctls/c")]);
     await reread();
-    expect(rows()).toHaveLength(2);
+    expect(rows()).toHaveLength(3);
+    expect(field().value).toBe(TYPED);
   });
 
   test("an override under a row that turns secret is shown at once", async () => {
@@ -973,14 +977,15 @@ describe("a reread does not lose or move what is typed", () => {
     expect(text()).not.toContain("SYNTH-OVERRIDE");
   });
 
-  test("a setting that is secret from its first answer does not end the hold", async () => {
+  test("a setting that is secret from its first answer is shown at once, and the typed text stays", async () => {
     serve([line(A)]);
     await mount();
     await open();
     await type(TYPED);
     serve([line(A), line(b, hidden)]);
     await reread();
-    expect(rows()).toHaveLength(1);
+    expect(rows()).toHaveLength(2);
+    expect(field().value).toBe(TYPED);
   });
 
   test("an answer that hides the machine's own settings is shown at once, and the panel closes", async () => {
