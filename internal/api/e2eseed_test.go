@@ -16,6 +16,7 @@ import (
 	"github.com/ginsys/bronzeward/internal/auth"
 	"github.com/ginsys/bronzeward/internal/config"
 	"github.com/ginsys/bronzeward/internal/database"
+	"github.com/ginsys/bronzeward/internal/id"
 	"github.com/ginsys/bronzeward/internal/staging"
 )
 
@@ -148,7 +149,7 @@ func seedProposals(t *testing.T) (seeded, *proposalEnv) {
 // control planes and three workers. "places-import" selects no fragment anywhere. "places" has fragments for all machines, for the
 // workers and for one machine. "places-unread" has beside them a fragment of one worker that cannot be read as settings, and one
 // that is selected and has no revision. "places-order" is "places" with a fragment for all machines that today's order lets win over
-// what cp-1 was imported with.
+// what cp-1 was imported with. "places-changes" is "places" with changes that wait.
 func seedPlaces(t *testing.T, state string) (seeded, placeEnv) {
 	t.Helper()
 	e := newPlaceEnv(t)
@@ -189,7 +190,34 @@ func seedPlaces(t *testing.T, state string) (seeded, placeEnv) {
 	} else {
 		e.joins("w-3", "worker", true, workers...)
 	}
+	if state == "places-changes" {
+		seedWaiting(t, e)
+	}
 	return seeded{Cluster: e.cluster, Release: e.rel, Machine: e.machine}, e
+}
+
+// seedWaiting writes five changes that wait, of different kinds and places, by two named people, one of them at cp-1
+// (ginsys/bronzeward#1731).
+func seedWaiting(t *testing.T, e placeEnv) {
+	t.Helper()
+	person := func(sub, name string) string {
+		p := e.principalOf(sub)
+		mustExec(t, e.db, `UPDATE principal SET display = $2 WHERE id = $1`, p, name)
+		return p
+	}
+	alex, sam := person("h-author", "Alex Example"), person("h-publisher", "Sam Example")
+	for i, c := range []struct{ act, place, machine, document, pointer, text, author string }{
+		{"set", "all", "", "", "/machine/kubelet/extraArgs/max-pods", "150", alex},
+		{"leave-out", "all", "", "TimeSyncConfig", "/ntp", "", sam},
+		{"unset", "controlplane", "", "", "/machine/sysctls/vm.max_map_count", "", alex},
+		{"set", "worker", "", "KubeNodeConfig", "/labels/tier", "batch", sam},
+		{"set", "machine", e.machine, "", "/machine/sysctls/vm.swappiness", "10", alex},
+	} {
+		mustExec(t, e.db, `INSERT INTO waiting_change (id, cluster, act, place, machine, document, pointer, text, author, at, revision)
+			VALUES ($1, $2, $3, $4, nullif($5, ''), $6, $7, $8, $9, now(), $10)`,
+			id.New(id.Change), e.cluster, c.act, c.place, c.machine, c.document, c.pointer, c.text, c.author, i+1)
+	}
+	mustExec(t, e.db, `UPDATE cluster SET change_counter = 5 WHERE id = $1`, e.cluster)
 }
 
 // TestE2ESeedPlacesStates proves what the browser case relies on: the three states of the configuration page.
@@ -205,6 +233,7 @@ func TestE2ESeedPlacesStates(t *testing.T) {
 		{"places-unread", "all", false, false, 1},
 		{"places-unread", "controlplane", true, false, 0},
 		{"places-order", "all", true, true, 0},
+		{"places-changes", "all", true, true, 0},
 	} {
 		t.Run(c.state+" "+c.place, func(t *testing.T) {
 			_, e := seedPlaces(t, c.state)

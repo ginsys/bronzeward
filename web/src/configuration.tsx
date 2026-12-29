@@ -23,7 +23,7 @@ type Place = Answer["place"];
 // The first server revision whose configuration read takes a place.
 export const PLACE_REVISION = 56;
 const PLACES: readonly Place[] = ["all", "controlplane", "worker"];
-const TITLES: Record<Place, string> = { all: "All machines", controlplane: "Control planes", worker: "Workers" };
+export const TITLES: Record<Place, string> = { all: "All machines", controlplane: "Control planes", worker: "Workers" };
 const OWN_NOT_READ = "A machine's own settings are not read here, and can give another value.";
 const NOTHING = "No fragment gives a setting here.";
 const NOTHING_FOR_ALL = "What a machine gets stands in its own settings, or comes from a narrower place.";
@@ -309,7 +309,7 @@ const preview = (text: string): string => {
 
 const NO_VALUE = { secret: "secret, kept in OpenBao", "left-out": "left out here", undecided: "not decided here", withheld: "not shown to you", "not-told": "not told" } as const;
 
-function Value({ of }: { of: Outcome }) {
+export function Value({ of }: { of: Outcome }) {
   if (of.kind !== "value") return NO_VALUE[of.kind];
   const text = safeLines(of.text);
   if (text.length <= VALUE_WIDTH && !text.trimEnd().includes("\n")) return <span className="exact">{text}</span>;

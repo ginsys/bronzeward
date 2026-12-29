@@ -108,17 +108,17 @@ describe("the cluster page's header (#1730)", () => {
           browser.execute(() => {
             scrollTo(0, 0); // where a button stands on the page, not where the page happens to be scrolled to
             return [...document.querySelectorAll("main .page-head .actions a")]
-              .filter((e) => e.textContent === "Configuration" || e.textContent === "Standing approval rules")
+              .filter((e) => ["Configuration", "Changes", "Standing approval rules"].includes(e.textContent ?? ""))
               .map((e) => `${e.textContent} at ${e.getBoundingClientRect().x},${e.getBoundingClientRect().y}`);
           });
         const before = await places();
-        expect(before.length).toBe(2);
+        expect(before.length).toBe(3);
         await browser.execute(() => (window as unknown as { release: () => void }).release());
         await expect($("main .page-head").$("a=Share settings between machines")).toExist({ wait: 30_000 });
         expect(await places()).toEqual(before);
         const ends = await browser.execute(() =>
           [...document.querySelectorAll("main .page-head .actions a")]
-            .filter((e) => e.textContent !== "Configuration")
+            .filter((e) => e.textContent !== "Configuration" && e.textContent !== "Changes")
             .map((e) => Math.round(e.getBoundingClientRect().right)),
         );
         expect(ends.length).toBe(2);
