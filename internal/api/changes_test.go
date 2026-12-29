@@ -549,6 +549,21 @@ func TestChangeLimits(t *testing.T) {
 	wantProblem(t, c.post(author, set("all", long, "/x", "v")), 422, "validation-failed")
 	wantProblem(t, c.post(author, set("all", "", "/machine/env/BW_Y", strings.Repeat("a", 64<<10+1))), 422, "validation-failed")
 
+	// A pointer has at most 64 steps, whatever the act.
+	deep := func(steps int) string { return "/machine/kubelet/extraConfig" + strings.Repeat("/bwdeep", steps-3) }
+	for name, body := range map[string]string{
+		"set":       set("all", "", deep(65), "v"),
+		"unset":     unvalued("unset", "all", "", deep(65)),
+		"leave-out": unvalued("leave-out", "all", "", deep(65)),
+	} {
+		p := wantProblem(t, c.post(author, body), 422, "validation-failed")
+		if detail, _ := p["detail"].(string); p["rule"] != "too-long" || !strings.Contains(detail, "64 steps") || strings.Contains(detail, "bwdeep") {
+			t.Errorf("%s: %v", name, p)
+		}
+	}
+	decode[map[string]any](t, c.post(author, set("worker", "", deep(64), "v")), http.StatusCreated)
+	mustExec(t, c.db, `DELETE FROM waiting_change`)
+
 	held := decode[map[string]any](t, c.post(author, set("all", "", "/machine/env/BW_X", "one")), http.StatusCreated)
 	mustExec(t, c.db, `INSERT INTO waiting_change (id, cluster, act, place, document, pointer, text, author, at, revision)
 		SELECT 'chg_' || substr(translate(md5(n::text), '0189', 'abcd') || 'aaaaaaaaaaaaaaaaaaaaaaaaaa', 1, 26), $1, 'set', 'worker', '',

@@ -3089,11 +3089,15 @@ a hide or a publication cannot change them between two of its checks.
 | `422 validation-failed`, a rule of [typed values](#rules-for-typed-values) | as listed there | as listed there |
 | `409 conflict`, `rule: list-full` | a new row where the cluster has 1,000 | "Undo a change first." |
 
-Before the table's order, a `document` over 512 bytes, a `pointer` over 1,024 or
-a `value` over 64 KiB is `422 validation-failed`, `rule: too-long`, and
+Before the table's order, a `document` over 512 bytes, a `pointer` over 1,024
+bytes or of more than 64 steps, or a `value` over 64 KiB is
+`422 validation-failed`, `rule: too-long`, whatever the act, and
 `rule: not-built` answers right after `404 not-found`. A `value` over 512 KiB
 is `400 invalid-request`: the request decoder's bound on a member that can hold
-a secret. So is a `value` with `unset` or `leave-out`.
+a secret. So is a `value` of at most 64 KiB with `unset` or `leave-out`.
+
+For a version that this build does not render, `unset` answers `contract` and
+never `nothing-here`, at every place.
 
 `unset` and `leave-out` take a whole document too, with an empty `pointer`.
 `leave-out` is `not-decodable` where Talos has no setting at the path for the
@@ -4940,7 +4944,7 @@ API revisions:
 | 55 | Changes that wait, the first part (§3.7, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `GET` and `POST /clusters/{id}/changes` and `DELETE /clusters/{id}/changes/{change}`, and an act of one gains `change`. A client of an earlier revision is unaffected, and no client minimum moves |
 | 56 | What stands at one place of a cluster (§3.1.2, [ginsys/bronzeward#1730](https://github.com/ginsys/bronzeward/issues/1730)): `GET /clusters/{id}/configuration` takes `place` in the stead of `machine`. A server of revision 54 or 55 answers `400 invalid-request` for it. A client of an earlier revision is unaffected, and no client minimum moves |
 | 57 | Saving a library fragment with no draft (§3.1.3, [ginsys/bronzeward#1732](https://github.com/ginsys/bronzeward/issues/1732)): `PUT` and `DELETE /library/fragments/{name}`. A client of an earlier revision is unaffected, and a client that uses them first reads `apiRevision`: an earlier server answers `404`. No client minimum moves |
-| 58 | Changes that wait, "Use the wider value" and "Leave it out here" (§3.7, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `POST /clusters/{id}/changes` takes the acts `unset` and `leave-out`, which an earlier server answers `422` `rule: not-built`. A `set` whose value holds a YAML alias, taken since revision 55, is now refused `422` `rule: not-a-setting`; a client of an earlier revision is otherwise unaffected, and no client minimum moves |
+| 58 | Changes that wait, "Use the wider value" and "Leave it out here" (§3.7, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `POST /clusters/{id}/changes` takes the acts `unset` and `leave-out`, which an earlier server answers `422` `rule: not-built`. A `set` whose value holds a YAML alias, taken since revision 55, is now refused `422` `rule: not-a-setting`, and so is a change whose `pointer` has more than 64 steps, taken by revisions 55 to 57, `422` `rule: too-long`; a client of an earlier revision is otherwise unaffected, and no client minimum moves |
 
 ### 9.2 Resources and routes
 

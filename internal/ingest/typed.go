@@ -22,6 +22,10 @@ const (
 	TypedNotDecodable TypedFault = "not-decodable"
 )
 
+// MaxSteps is how many steps the pointer of a typed value may have. The document that states the
+// value indents it once for each, so a caller of Type keeps this bound (persistence-api.md §3.7).
+const MaxSteps = 64
+
 // extracted is how many documents of one value extraction reads.
 const extracted = 16
 
