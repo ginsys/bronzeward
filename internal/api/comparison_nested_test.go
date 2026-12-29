@@ -2,7 +2,6 @@ package api
 
 import (
 	"fmt"
-	"maps"
 	"reflect"
 	"runtime"
 	"slices"
@@ -106,6 +105,23 @@ func TestComparisonNested(t *testing.T) {
 						t.Errorf("own %q fragments %v: the refusal at %s is not decided by today's order", p.own, p.fragments, f.Key.Pointer)
 					}
 				}
+				// What the read of the stored machine answers by today's order, not by the rules of places.
+				answered := placedAnswer{texts: texts}
+				if !answered.mark(0) {
+					t.Error("the own text cannot be read")
+					continue
+				}
+				settings, err := answered.settings(read)
+				if err != nil {
+					t.Error(err)
+					continue
+				}
+				var byToday []places.Key
+				for _, s := range settings {
+					if s.DecidedBy != byPlace {
+						byToday = append(byToday, places.Key(s.configurationKey))
+					}
+				}
 				for n := range len(rows) * len(rows) {
 					all, mine := rows[n/len(rows)], rows[n%len(rows)]
 					var waits []waitingRow
@@ -159,17 +175,24 @@ func TestComparisonNested(t *testing.T) {
 					}
 					// Where a row meets a setting that today's order decides, that is all the answer says.
 					var open []places.Key
-					for k := range read.by {
+					for _, k := range byToday {
 						if slices.ContainsFunc(waits, func(w waitingRow) bool { return w.key.Meets(k) }) {
 							open = append(open, k)
 						}
 					}
 					if len(open) > 0 {
 						count(&todaysOrder, 1)
-						if *b.Compared || b.Reason != unreadTodaysOrder || len(b.Blocked) != 0 || len(b.Settings) != len(open) ||
+						listed := func(k places.Key) bool {
+							return slices.ContainsFunc(b.Settings, func(s comparisonSetting) bool { return s.configurationKey == configurationKey(k) })
+						}
+						// Each open setting of the stored answer that a row meets is listed, and beside them only a key at
+						// which the read found today's order.
+						if *b.Compared || b.Reason != unreadTodaysOrder || len(b.Blocked) != 0 ||
+							slices.ContainsFunc(open, func(k places.Key) bool { return !listed(k) }) ||
 							slices.ContainsFunc(b.Settings, func(s comparisonSetting) bool {
-								return !slices.Contains(open, places.Key{Document: s.Document, Pointer: s.Pointer}) ||
-									len(s.Changes) == 0 || s.Would != nil || s.Changed != nil
+								k := places.Key(s.configurationKey)
+								_, found := read.by[k]
+								return !found && !slices.Contains(open, k) || len(s.Changes) == 0 || s.Would != nil || s.Changed != nil
 							}) {
 							fault("today's order", "compared %v, reason %q, settings %+v", *b.Compared, b.Reason, b.Settings)
 						}
@@ -209,7 +232,7 @@ func TestComparisonNested(t *testing.T) {
 						continue
 					}
 					count(&counted, 1)
-					if len(read.by) > 0 {
+					if len(byToday) > 0 {
 						count(&besideIt, 1)
 					}
 					if !*b.Compared {
@@ -297,8 +320,23 @@ func TestComparisonNested(t *testing.T) {
 						}
 						want[k.Pointer] = decodedYAML(t, y)
 					}
+					// Each refusal that the rows bring is in the answer, blocked and undecided.
+					for _, f := range decided.Refusals {
+						if slices.ContainsFunc(read.decided.Lift().Refusals, func(o places.Refusal) bool { return o.Key == f.Key }) {
+							continue
+						}
+						blockedThere := slices.ContainsFunc(b.Blocked, func(x comparisonBlocked) bool {
+							return x.Kind == blockedPlace && x.Settings[0] == configurationKey(f.Key)
+						})
+						if !blockedThere || !slices.ContainsFunc(b.Settings, func(s comparisonSetting) bool {
+							return s.configurationKey == configurationKey(f.Key) && s.Would != nil && s.Would.DecidedBy == byUndecided && *s.Changed
+						}) {
+							fault("left unsaid", "the refusal at %s is not in the answer", f.Key.Pointer)
+						}
+					}
+
 					// A setting that today's order decides, which no row meets here, stays as it is stored.
-					open = slices.Collect(maps.Keys(read.by))
+					open = byToday
 					stays := func(pointer string) bool {
 						return slices.ContainsFunc(open, func(k places.Key) bool { return k.Meets(places.Key{Pointer: pointer}) })
 					}
