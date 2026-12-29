@@ -165,6 +165,12 @@ describe("New fragment", () => {
     expect(box.querySelector('a[href="/fragments/frg_ntp"]')).not.toBeNull();
   });
 
+  test("a typed name alone is unsaved work", async () => {
+    await mount(h(NewFragment));
+    await type('input[type="text"]', "ntp");
+    expect([...unsaved]).toEqual(["fragment ntp of the library"]);
+  });
+
   test("an empty text is not sent", async () => {
     await mount(h(NewFragment));
     await type('input[type="text"]', "ntp");
@@ -486,6 +492,28 @@ describe("a fragment's page", () => {
     expect(box.querySelector('[data-testid="library-write"] ul[aria-label="Settings two fragments speak of"]')).not.toBeNull();
     expect(onSaved).toHaveBeenCalled();
     expect(document_()!.value).toBe(CHANGED);
+  });
+
+  test("the ticks cannot be changed while a save is open", async () => {
+    replies = [new Error("synthetic: the answer is lost")];
+    await page(head("frv_1", 1, { heldBy: [holder("common", "frv_1", 1)] }));
+    await write(CHANGED);
+    await press("Save");
+    await until(() => tick("common")!.disabled);
+  });
+
+  test("after a refused stale profile the ticks stay as sent, and the next Save uses the profile's new revision", async () => {
+    replies = [refusal(409, "conflict", { rule: "stale-base", name: "common", profile: "common" })];
+    await page(head("frv_1", 1, { heldBy: [holder("common", "frv_1", 1)] }));
+    await write(CHANGED);
+    await press("Save");
+    await says("(the refusal names this one)");
+    // Someone moved the profile to another version of the fragment: the page read it again.
+    await page(head("frv_1", 1, { heldBy: [{ ...holder("common", "frv_0", 1), revision: "prv_new" }] }));
+    expect(tick("common")!.checked).toBe(true);
+    await press("Save");
+    await until(() => sent.length === 2);
+    expect(sent[1]!.body).toEqual({ document: CHANGED, contract: "v1.14", baseRevision: "frv_1", profiles: [{ name: "common", baseRevision: "prv_new" }] });
   });
 
   test("a profile that moved is read again and leaves the fragment's text and base alone", async () => {

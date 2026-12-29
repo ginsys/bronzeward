@@ -10,6 +10,7 @@ import { unsaved, WritesProvider } from "./forms.tsx";
 import { LibraryProfile, NewProfile } from "./library-profile.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import { Client } from "./request.ts";
+import { SourceItem } from "./resources.tsx";
 import { ShellContext } from "./shell.tsx";
 import { Writes } from "./write.ts";
 import { until as waitFor } from "./test-until.ts";
@@ -125,6 +126,19 @@ describe("New profile", () => {
     expect(box.querySelector('a[href="/profiles/prf_common"]')).not.toBeNull();
   });
 
+  test("a typed name alone is unsaved work", async () => {
+    await mount(h(NewProfile));
+    await typeName("common");
+    expect([...unsaved]).toEqual(["profile common of the library"]);
+  });
+
+  test("an empty library says to make a fragment first", async () => {
+    answers["/fragments"] = { items: [] };
+    await mount(h(NewProfile));
+    await says("Make a fragment first.");
+    expect(box.textContent).not.toContain("No other fragment of the library to add.");
+  });
+
   test.each(["Common", "-common", "a".repeat(64)])("a name the server cannot take goes into no request: %s", async (name) => {
     await mount(h(NewProfile));
     await typeName(name);
@@ -206,6 +220,43 @@ describe("a profile's page", () => {
     expect(sent[1]!.body).toEqual({ fragments: ["frv_ntp2"], baseRevision: "prv_3" });
   });
 
+  test("the saved list is not taken as the base before it is named, and its names are read again on request", async () => {
+    replies = [refusal(409, "conflict", { rule: "stale-base", name: "common" })];
+    answers["/profiles/prf_common"] = profile("prv_3", 3);
+    answers["/profile-revisions/prv_3"] = pinned("prv_3", 3, ["frv_old"]);
+    await page();
+    await press("Take version 2 of ntp");
+    await press("Save");
+    await until(() => button("Base my list on version 3") !== undefined);
+    await says("a fragment whose name is not read yet");
+    expect(button("Base my list on version 3")!.disabled).toBe(true);
+    answers["/fragment-revisions/frv_old"] = { id: "frv_old", name: "dns", number: 1 };
+    await press("Read the names again");
+    await until(() => button("Base my list on version 3")?.disabled === false);
+  });
+
+  test("Take version keeps the focus on its row", async () => {
+    await page();
+    await press("Take version 2 of ntp");
+    await until(() => document.activeElement === button("Take ntp out"));
+  });
+
+  test("a removal with no Add button to go to leaves the focus on the list's heading", async () => {
+    await page(["frv_gone"]);
+    await press("Take a fragment whose name is not read yet out");
+    await until(() => document.activeElement?.textContent === "In this profile");
+  });
+
+  test("a pinned fragment that is not read is a version, not a revision", async () => {
+    answers["/profiles/prf_common"] = profile("prv_1", 1);
+    answers["/profiles/prf_common/revisions"] = { items: [] };
+    answers["/profiles/prf_common/adoptions"] = { items: [] };
+    answers["/profile-revisions/prv_1"] = pinned("prv_1", 1, ["frv_gone"]);
+    await mount(h(SourceItem, { kind: "profile", id: "prf_common" }));
+    await until(() => box.querySelector('[data-testid="pinned-fragment"] h4') !== null);
+    expect(box.querySelector('[data-testid="pinned-fragment"] h4')!.textContent).toBe("a version");
+  });
+
   test("a pinned revision that cannot be read is said so, offers nothing to add, and is read again on request", async () => {
     answers["/profile-revisions/prv_1"] = pinned("prv_1", 1, ["frv_ntp1"]);
     await mount(h(LibraryProfile, { head: profile("prv_1", 1) }));
@@ -221,6 +272,7 @@ describe("a profile's page", () => {
     await page(["frv_ntp1"], { roles: [] });
     await says("Needs author");
     for (const label of ["Take ntp out", "Take version 2 of ntp", "Add dns", "Save"]) expect(button(label)!.disabled).toBe(true);
+    expect(box.querySelector('a[href="/fragments/new"]')).toBeNull();
     expect(sent).toEqual([]);
   });
 

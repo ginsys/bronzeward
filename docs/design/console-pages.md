@@ -866,8 +866,9 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 
 - **Who:** an author who wants to see, add or change a piece of configuration.
 - **Shows:** the library first: its profiles (name, fragments, used in) and its fragments (name, what it sets, Talos
-  version, in profiles, used in), both listed by name. "What it sets" is the first three setting names of the fragment's
-  current version, then how many more; it shows no value. Below them, the fragments, profiles and assignments that belong to one cluster. "Used in" is the
+  version, in profiles, used in), both listed by name. "What it sets" names the first three things the fragment's current
+  version sets, then how many more: a setting by its path, and a document with a kind by its kind and name. It shows no
+  value, and nothing that the text only removes. Below them, the fragments, profiles and assignments that belong to one cluster. "Used in" is the
   clusters that `GET /fragments/{id}/adoptions` or `GET /profiles/{id}/adoptions` names, among those the reader may
   see; where it names none the cell says "None you may see". The names show at once. A column that needs a read of its
   own says "reading" until the answer is in and "not read" where the read failed. A fragment's profiles and a profile's
@@ -893,7 +894,8 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   not the widest layer.
 - **Actions:** **Edit** (author), filled: opens the editor on the published text, in a draft the person sees and can
   change ([ginsys/bronzeward#1355](https://github.com/ginsys/bronzeward/issues/1355)). The sanitized-text notice stays.
-  **Built (row 6):** a fragment's, profile's and assignment's page has Edit, not on a removed one. The draft's editor
+  **Built (row 6):** the page of a cluster's own fragment or profile, and of an assignment, has Edit, not on a removed one.
+  A library fragment's and profile's pages have no Edit: they hold their own editor (section 5.18). The draft's editor
   opens filled with the published text where the draft holds no entry of it, and with the draft's text where it does,
   saying so.
 - **Assignment:** the page stays at its address and is linked from the machine; the machine page is where a person

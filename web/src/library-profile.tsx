@@ -15,7 +15,7 @@ import { Status } from "./states.tsx";
 import { inSection } from "./where.tsx";
 import {
   libraryListBase, libraryNeedsRevision, LIBRARY_BAD_NAME, LIBRARY_FIRST_FRAGMENT, LIBRARY_FIRST_PROFILE_NAME,
-  LIBRARY_LIST_NOT_READ, LIBRARY_NAMED_HERE, LIBRARY_NONE_TO_ADD, LIBRARY_PIN_NOT_READ, LIBRARY_PROFILE_NAME_EXISTS, LIBRARY_TAKE_ONE_OUT,
+  LIBRARY_LIST_NOT_READ, LIBRARY_NAMED_HERE, LIBRARY_MAKE_FIRST, LIBRARY_NONE_TO_ADD, LIBRARY_PIN_NOT_READ, LIBRARY_PROFILE_NAME_EXISTS, LIBRARY_TAKE_ONE_OUT,
   LIBRARY_PROFILE_STORED_NOTHING, LIBRARY_PROFILE_TAKEN_OUT, LIBRARY_THEIR_LIST, LIBRARY_UNCHANGED, NEW_FRAGMENT_NAME,
   NEW_PROFILE_HEADING, NEW_PROFILE_NOTE,
 } from "./words.ts";
@@ -85,7 +85,8 @@ function Editor({ name, head, opened, initial, onSaved, onOpen }: { name: string
   const library = list.kind === "ok" ? list.data.items.filter((f) => f.cluster === null) : undefined;
   const [pinOf, readAgain] = usePins([...pins, ...(theirs?.pins ?? [])], library);
   const label = name === "" ? "(new)" : called(name);
-  useUnsaved(`profile ${label} of the library`, !same(pins, saved));
+  // A new profile's typed name is work to lose too.
+  useUnsaved(`profile ${label} of the library`, !same(pins, saved) || (head === undefined && name !== ""));
 
   const o = w?.outcome;
   const open = !startsNew(writes, w);
@@ -112,12 +113,13 @@ function Editor({ name, head, opened, initial, onSaved, onOpen }: { name: string
     setTheirs({ base: p.data.revision, number: r.data.number, pins: r.data.fragments });
   }
 
-  // After Add the focus goes to the added row, and after a removal to the fragment's Add button: the pressed one is gone.
+  // The pressed button is gone, so the focus goes on: after Add and Take version to the row's Take out, after a removal to the
+  // fragment's Add button, or to the list's heading where there is none.
   const lists = useRef<HTMLDivElement>(null);
   const focus = useRef<string>(undefined);
   useEffect(() => {
     if (focus.current === undefined) return;
-    const next = [...(lists.current?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((b) => b.getAttribute("aria-label") === focus.current);
+    const next = [...(lists.current?.querySelectorAll<HTMLElement>("button, h4") ?? [])].find((b) => (b.getAttribute("aria-label") ?? b.textContent) === focus.current);
     if (next === undefined) return;
     focus.current = undefined;
     next.focus();
@@ -127,7 +129,7 @@ function Editor({ name, head, opened, initial, onSaved, onOpen }: { name: string
   const settings = overlaps(problem?.["settings"], LIBRARY_TAKE_ONE_OUT);
   const namedByRefusal = [...strings(problem?.["fragments"]), ...strings([problem?.["fragment"]])];
   const rows = pins.map((r) => ({ revision: r, pin: pinOf(r), head: library?.find((f) => f.name === pinOf(r)?.name) }));
-  const unread = rows.some((r) => r.pin === null);
+  const unread = rows.some((r) => r.pin === null) || (theirs?.pins.some((r) => pinOf(r) === null) ?? false);
   // Nothing is offered until every pinned fragment is named, or one of them would be offered again.
   const addable = library === undefined || rows.some((r) => !r.pin) ? undefined
     : library.filter((f) => f.revision !== null && !rows.some((r) => r.pin!.name === f.name)).sort((a, b) => a.name.localeCompare(b.name));
@@ -155,7 +157,7 @@ function Editor({ name, head, opened, initial, onSaved, onOpen }: { name: string
 
   return (
     <div ref={lists}>
-      <h4 className="part">In this profile</h4>
+      <h4 className="part" tabIndex={-1}>In this profile</h4>
       {pins.length === 0 ? <p>Nothing yet.</p> : (
         <ul aria-label="Fragments in this profile">
           {rows.map(({ revision: r, pin, head: at }) => {
@@ -166,9 +168,9 @@ function Editor({ name, head, opened, initial, onSaved, onOpen }: { name: string
                 {at !== undefined && at.revision === null && ", taken out of the library"}
                 {(problem?.["revision"] === r || (pin && namedByRefusal.includes(pin.name))) && ` ${LIBRARY_NAMED_HERE}`}
                 {at !== undefined && at.revision !== null && at.revision !== r && (
-                  <>{" "}<button type="button" className="outline" disabled={locked} aria-label={`Take version ${at.revisionNumber} of ${who}`} onClick={() => setPins(pins.map((x) => (x === r ? at.revision! : x)))}>Take version {at.revisionNumber}</button></>
+                  <>{" "}<button type="button" className="outline" disabled={locked} aria-label={`Take version ${at.revisionNumber} of ${who}`} onClick={() => { focus.current = `Take ${who} out`; setPins(pins.map((x) => (x === r ? at.revision! : x))); }}>Take version {at.revisionNumber}</button></>
                 )}
-                {" "}<button type="button" className="outline" disabled={locked} aria-label={`Take ${who} out`} onClick={() => { if (pin) focus.current = `Add ${called(pin.name)}`; setPins(pins.filter((x) => x !== r)); }}>Take out</button>
+                {" "}<button type="button" className="outline" disabled={locked} aria-label={`Take ${who} out`} onClick={() => { focus.current = pin && at?.revision ? `Add ${called(pin.name)}` : "In this profile"; setPins(pins.filter((x) => x !== r)); }}>Take out</button>
               </li>
             );
           })}
@@ -177,7 +179,7 @@ function Editor({ name, head, opened, initial, onSaved, onOpen }: { name: string
       {unread && <p><button type="button" className="outline" onClick={readAgain}>Read the names again</button></p>}
       <h4 className="part">Fragments to add</h4>
       {addable === undefined ? <p role="status">{list.kind === "loading" || (library !== undefined && !unread) ? "Reading the fragments." : LIBRARY_LIST_NOT_READ}</p>
-        : addable.length === 0 ? <p>{LIBRARY_NONE_TO_ADD}</p> : (
+        : addable.length === 0 ? <p>{library!.every((f) => f.revision === null) ? LIBRARY_MAKE_FIRST : LIBRARY_NONE_TO_ADD}</p> : (
           <ul aria-label="Fragments to add">
             {addable.map((f) => (
               <li key={f.id}>
@@ -187,7 +189,7 @@ function Editor({ name, head, opened, initial, onSaved, onOpen }: { name: string
             ))}
           </ul>
         )}
-      <p><Ref to="/fragments/new">New fragment</Ref></p>
+      {!locked && <p><Ref to="/fragments/new">New fragment</Ref></p>}
       <p className="after-form">
         <button type="button" onClick={save} disabled={gate !== undefined || blocked !== undefined || sending} aria-describedby={gate !== undefined || blocked !== undefined ? reason : undefined}>Save</button>
         {(gate ?? blocked) !== undefined && <span id={reason}> {gate ?? blocked}</span>}
@@ -207,7 +209,8 @@ function Editor({ name, head, opened, initial, onSaved, onOpen }: { name: string
               <ul aria-label="Saved fragments">{theirs.pins.map((r) => <li key={r}>{nameOf(r)}</li>)}</ul>
             </>
           )}
-          <p><button type="button" onClick={() => { setBase(theirs.base); setSaved(theirs.pins); setTheirs(undefined); }}>{libraryListBase(theirs.number)}</button></p>
+          {/* A list is replaced only once the person can read it. */}
+          <p><button type="button" disabled={theirs.pins.some((r) => !pinOf(r))} onClick={() => { setBase(theirs.base); setSaved(theirs.pins); setTheirs(undefined); }}>{libraryListBase(theirs.number)}</button></p>
         </div>
       )}
     </div>

@@ -119,7 +119,8 @@ function Editor({ name, head, contract, opened, initial, holders, onSaved, onSta
   const why = parsed?.state === "none" ? parsed.sentence : parsed?.state === "fields" && !hasForm && !starting ? NO_SETTINGS : undefined;
   const { edited, rowsEdited, added, secrets, addedDocument } = formEdits({ held, hold, setNote, shared: true, parsed });
   const label = name === "" ? "(new)" : called(name);
-  useUnsaved(`fragment ${label} of the library`, held.document !== saved);
+  // A new fragment's typed name is work to lose too.
+  useUnsaved(`fragment ${label} of the library`, held.document !== saved || (head === undefined && name !== ""));
 
   const o = w?.outcome;
   const open = !startsNew(writes, w);
@@ -169,7 +170,11 @@ function Editor({ name, head, contract, opened, initial, holders, onSaved, onSta
   const save = () => {
     setNote();
     setTheirs(undefined);
-    if (startsNew(writes, w)) sent.current = held.document;
+    if (startsNew(writes, w)) {
+      sent.current = held.document;
+      // What is ticked now stays ticked, though a refusal reads the profiles again.
+      setChoice(new Map(offered.map((p) => [p.profile, on(p)])));
+    }
     send({
       method: "PUT", path: `/library/fragments/${enc(name)}`, ingests: true, resource: head === undefined ? "/sources" : `/fragments/${head}`,
       body: {
@@ -200,7 +205,7 @@ function Editor({ name, head, contract, opened, initial, holders, onSaved, onSta
         <div>
           <h4 className="part">{LIBRARY_HOLDERS}</h4>
           {many && <p>{LIBRARY_NONE_TICKED}</p>}
-          <Holders holders={holders} ticks={{ on, set: (p, yes) => setChoice((c) => new Map(c).set(p.profile, yes)), disabled: locked, named: problem?.["profile"] }} />
+          <Holders holders={holders} ticks={{ on, set: (p, yes) => setChoice((c) => new Map(c).set(p.profile, yes)), disabled: locked || open, named: problem?.["profile"] }} />
         </div>
       )}
       <p className="after-form">
