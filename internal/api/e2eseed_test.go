@@ -193,23 +193,23 @@ func seedPlaces(t *testing.T, state string) (seeded, placeEnv) {
 	}
 	if state == "places-changes" {
 		// An author reads every machine's import here, so the page Changes compares each of them (ginsys/bronzeward#1731).
-		rows, err := e.db.Query(`SELECT id FROM import_base_revision WHERE machine <> $1`, e.machine)
+		rows, err := e.db.Query(`SELECT machine, id FROM import_base_revision WHERE machine <> $1`, e.machine)
 		if err != nil {
 			t.Fatal(err)
 		}
-		var joined []string
+		joined := map[string]string{} // the import of each other machine
 		for rows.Next() {
-			var ibr string
-			if err := rows.Scan(&ibr); err != nil {
+			var machine, ibr string
+			if err := rows.Scan(&machine, &ibr); err != nil {
 				t.Fatal(err)
 			}
-			joined = append(joined, ibr)
+			joined[machine] = ibr
 		}
 		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 			t.Fatal(err)
 		}
-		for _, ibr := range joined {
-			e.readableBase(ibr)
+		for machine, ibr := range joined {
+			e.readableFor(machine, ibr)
 		}
 		seedWaiting(t, e)
 	}

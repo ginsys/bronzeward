@@ -75,7 +75,8 @@ describe("the changes that wait in a cluster (#1731)", () => {
     await tabTo((f) => f.label === undo, undo);
     await browser.keys("Enter");
     await expect($$("main tbody button")).toBeElementsArrayOfSize(4, { wait: 30_000 });
-    await browser.waitUntil(async () => !(await machine("cp-2").getText()).includes("max-pods"), { timeout: 30_000, timeoutMsg: "cp-2 still shows the undone change" });
+    // A setting that another change still touches is on the new answer, not on "Reading...".
+    await browser.waitUntil(async () => (await machine("cp-2").getText().then((t) => t.includes("max_map_count") && !t.includes("max-pods"))), { timeout: 30_000, timeoutMsg: "cp-2 does not show the answer without the undone change" });
     await expect(machine("cp-2")).toHaveAttribute("open", expect.anything());
     expect((await writes()).map((w) => w.split(" ")[0])).toEqual(["DELETE"]);
   });

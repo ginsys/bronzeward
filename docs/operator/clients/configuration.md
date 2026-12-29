@@ -221,8 +221,8 @@ client shows this. Reading it changes nothing.
 1. Open the cluster and press **Changes**.
 2. Below the changes, read **What each machine would get**. Each machine has one line: how many
    settings change, that nothing changes, or why it is not compared or cannot be saved.
-3. Press a machine to open it. A setting that would change shows **Today** and **With the changes**,
-   each with the text that gives the value.
+3. Press a machine to open it. The page reads it again and says when. A setting that would change
+   shows **Today** and **With the changes**, each with the text that gives the value.
 
 - **Today** is what the published texts give. A machine can still run an older release.
 - **Stays** means that a change touches the setting and the machine keeps its value. A value that
@@ -232,7 +232,8 @@ client shows this. Reading it changes nothing.
 - "Not compared for you" means that you may not read the machine's own settings. The page names the
   settings that the changes touch, without values.
 - "No waiting change reaches it." means that the changes are for other places. A change at the
-  control planes or the workers does not reach a machine with no recorded role.
+  control planes or the workers does not reach a machine with no recorded role, and its line says
+  that the role is not recorded.
 - "Could not be read." means that the request for this machine failed. Load the page again.
 - "The changes that wait moved since this list was read." means that somebody added, changed or
   undid a change. Press **Read again**.
