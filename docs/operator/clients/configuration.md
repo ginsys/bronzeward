@@ -1,0 +1,152 @@
+# Journey: find out why a machine has another value
+
+**You want** to know why one machine has another value than the others: which text gives the value,
+and what that text beats. Bronzeward reads this from the published texts, which are the
+[fragments](shared-fragments.md) selected for the machine and the machine's **own settings**, the
+configuration that was imported from it.
+
+**You need** any one role. The values of a machine's own settings are shown only to a person who may
+read its imported configuration, for which the role `author` is needed and not always enough.
+
+The pictures and the `text` blocks show a synthetic cluster `office` with two control planes and three
+workers. Identifiers are replaced by `<...>`, and rows that the text does not speak of are left out.
+
+## Why has `w-2` another value than the others?
+
+The worker `w-2` allows 60 pods, the other workers allow 200, and the control planes 110.
+
+### In the web client
+
+1. Open the cluster and press **Configuration**. The places and the machines stand on the left.
+2. Press **w-2**.
+3. Read the box **Only for w-2**, at the line `extraArgs.max-pods`.
+
+![The box "Only for w-2" of the page "Configuration of w-2". The line "labels.tier" shows "standard"
+of all machines and "compute" of the workers struck through, then "gpu" of the fragment gpu for one
+machine. The line "extraArgs.max-pods" shows "110" and "200" struck through, then "60" of one
+machine, fragment gpu. Synthetic names.](images/configuration-1.png)
+
+The answer: the fragment `gpu`, selected for this one machine, says `"60"`. It beats `"200"` of the
+fragment `compute` for the workers, which beats `"110"` of the fragment `platform` for all machines.
+A narrower place wins over a wider one. Press the name `gpu` to read the text that says it.
+
+### On the command line
+
+`<machine>` is the machine's name or its ID.
+
+```bash {.bw-run .bw-db}
+bronzewardctl config show <cluster> --machine <machine>
+```
+
+```text
+Configuration of machine <machine ID> (w-2), worker, in cluster office.
+Its Applied release is <release>. What was last verified on the machine can differ from what is shown here.
+These texts together give no host name. A release fills in the machine's name: w-2.
+Not all is shown: a long value is cut (...), many names are only counted, and the table names no revision or layer. The whole answer: bronzewardctl --context <context> -o yaml config show <cluster> --machine <machine>
+
+DOCUMENT        SETTING                              VALUE  FROM                       BEATS
+v1alpha1        /machine/kubelet/extraArgs/max-pods  "60"   one machine, fragment gpu  all machines, fragment platform: "110"; workers, fragment compute: "200"
+KubeNodeConfig  /labels/tier                         gpu    one machine, fragment gpu  all machines, fragment platform: standard; workers, fragment compute: compute
+```
+
+`FROM` is the text that gives the value. `BEATS` is what that text beats, with its value.
+
+## How to read a line
+
+| On the page | In the command's table | What it is |
+| --- | --- | --- |
+| the value | `VALUE` | what these texts give the machine |
+| under the value | `FROM` | the text that gives it |
+| struck through | `BEATS` | what that text beats |
+| "the same in ..." | "the same in ..." under `FROM` | another text says the same |
+
+A text is named by its place and its fragment. The fragment's layer gives the place:
+
+- **all machines**: a fragment of layer `global`, `cluster` or `site`.
+- **workers** or **control planes**: a fragment of layer `role`.
+- **one machine**: a fragment of layer `override`.
+- **its own settings**: the configuration imported from this machine.
+
+"of profile `<name>`" says that a profile brings the fragment.
+
+The page puts a setting by the place of the text that gives it: **Only for `<machine>`** holds what
+comes from its own settings or from a fragment for this one machine, **From Workers** (or **From
+Control planes**) and **From All machines** hold the rest. The last two are closed until you press
+them, unless a line in them is not decided by place. An imported machine has many settings of its own,
+so **Only for** can be long.
+
+The page folds a value longer than 60 characters or of more than one line; press it to read it whole.
+The command cuts a value at 48 characters or its first line, and `-o yaml` prints it whole. A secret
+reads "secret, kept in OpenBao" and is never shown.
+
+## Other cases
+
+### The order of the texts decides, not their place
+
+A release today is put together from the texts in an order, not by their places. Where that gives
+another result than the places would, the line says so. Here the fragment `dns` for all machines gives
+the value, although the machine's own settings are narrower and say something else.
+
+![The line "dnsDomain" of the document KubeNetworkConfig: "cluster.local" of its own settings struck
+through, then "office.example.test" of all machines, fragment dns, and the words "Decided by the
+order in which the texts are put together today, not by their place." Synthetic
+names.](images/configuration-2.png)
+
+The command says it above the table: "Decided by the order in which the texts are put together today,
+not by their place:" and the settings.
+
+### What else can stand above the settings
+
+| What you read | What it means |
+| --- | --- |
+| "What was last verified on the machine was made from these texts." | The machine's last verified configuration was made from the same texts. This is not a new read of the machine. |
+| "What was last verified on the machine can differ from what is shown here." | Bronzeward cannot say that it was made from the same texts. |
+| "No release is applied to this machine yet." | Bronzeward has not verified a release on the machine yet. |
+| "Put together by Talos, so no single text is named as the one that gives it:" | Talos built the value from several texts. They are listed. |
+| "... stands in two forms: the old field ... and the document ..." | One thing is set in the old form and in the new document. |
+| "These texts together give no host name. A release fills in the machine's name:" | The host name comes from the release, not from a text. |
+| "Not complete, and a publication would refuse it:" | A selected fragment or profile is in a state that a publication refuses. The sentence names it. |
+| "This machine cannot be read setting by setting:" | The reason follows, for example "no imported configuration is in use for it yet". Nothing is shown that could be wrong. |
+| "You may not read this machine's own settings..." | The page shows what the fragments give. The machine's own settings can give more, and other values. |
+
+## All machines, or one role
+
+Press **All machines**, **Control planes** or **Workers**, or run:
+
+```bash {.bw-run .bw-db}
+bronzewardctl config show <cluster>
+```
+
+```bash {.bw-run .bw-db}
+bronzewardctl config show <cluster> --place worker
+```
+
+This shows what the fragments give that place. It reads no machine's own settings. Under **SET
+OTHERWISE BY** the table names the narrower fragments that say something else, and their machines, so
+it is a way to find which machines differ. The page says the same under each line.
+
+```text
+Configuration of all machines of cluster office: 5 machines.
+A machine's own settings are not read here, and can give another value. What one machine gets: --machine <machine>.
+Not all is shown: a long value is cut (...), many names are only counted, and the table names no revision or layer. The whole answer: bronzewardctl --context <context> -o yaml config show <cluster> --place all
+
+DOCUMENT        SETTING                              VALUE     FROM                             BEATS  SET OTHERWISE BY
+v1alpha1        /machine/kubelet/extraArgs/max-pods  "110"     all machines, fragment platform  -      workers, fragment compute: "200" (w-1, w-3, w-2); one machine, fragment gpu: "60" (w-2)
+KubeNodeConfig  /labels/tier                         standard  all machines, fragment platform  -      workers, fragment compute: compute (w-1, w-3, w-2); one machine, fragment gpu: gpu (w-2)
+```
+
+## What this does not do
+
+- It changes nothing.
+- It reads the published texts, not the machine. A change made by hand on the machine is not marked
+  here; see [drift](drift.md).
+- A draft that is not published is not read.
+
+## What can go wrong
+
+| What you see | Why, and what to do |
+| --- | --- |
+| "no machine is named `<name>`" | Give a name or an ID that the cluster holds: `machine list --cluster <cluster>`. |
+| "--place or --machine, not both" | Run the command once for each. |
+| "the server serves API revision `<n>`; reading a configuration by --machine needs revision 54 or later; nothing was sent" | The server is older than the client. `--place` needs revision 56. The web page says it too. |
+Next: [change a setting](editing.md), then [publish](publication.md).
