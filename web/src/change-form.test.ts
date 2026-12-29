@@ -966,6 +966,33 @@ describe("a reread does not lose or move what is typed", () => {
     expect(rows()).toHaveLength(before);
   });
 
+  test("a role value that gives way to a secret of All machines is shown at once", async () => {
+    const all = (o: object = {}) => line(A, { ...hidden, ...o });
+    const roles = { from: side(A, { place: "role", value: "SYNTH-ROLE" }), value: "SYNTH-ROLE", machines: ["mch_2"] };
+    serveWorker([all({ overriddenBy: [{ ...side(A, { place: "role", value: "SYNTH-ROLE" }), machines: ["mch_2"] }] }), line(b)], [line(A, roles)]);
+    await mount("place=worker");
+    expect(text()).toContain("SYNTH-ROLE");
+    await open("b");
+    await typeAt(row("b"), TYPED);
+    serveWorker([all(), line(b)], []);
+    await reread("place=worker");
+    expect(text()).not.toContain("SYNTH-ROLE");
+    expect(text()).toContain(SECRET);
+  });
+
+  test("a machine's value that gives way to a secret of a wider place is shown at once", async () => {
+    const wide = { ...side(A), ...hidden };
+    serveMachine([line(A, { value: "SYNTH-ROLE", from: side(A, { place: "role", value: "SYNTH-ROLE" }), beats: [wide], machines: ["mch_2"] }), line(b)]);
+    await mount("machine=mch_2");
+    expect(text()).toContain("SYNTH-ROLE");
+    await open("b");
+    await typeAt(row("b"), TYPED);
+    serveMachine([line(A, { ...hidden, from: wide, machines: ["mch_2"] }), line(b)]);
+    await reread("machine=mch_2");
+    expect(text()).not.toContain("SYNTH-ROLE");
+    expect(text()).toContain(SECRET);
+  });
+
   test("an override that another fragment replaces with a secret is shown at once", async () => {
     const over = (o: object, from: object = {}) => line(A, { overriddenBy: [{ ...side(A, { place: "role", ...from }), machines: ["mch_2"], ...o }] });
     serve([over({ value: "SYNTH-OVERRIDE" }), line(b)]);
