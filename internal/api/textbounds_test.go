@@ -1,6 +1,7 @@
 package api
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -107,12 +108,52 @@ func TestOverBoundTextReads(t *testing.T) {
 		t.Errorf("a change where the text does not count: %d %s", rec.Code, rec.Body)
 	}
 
-	// The machine's own text, for a caller who reads it and for one who does not.
+	// The machine's own text, for a caller who reads it and for one who does not: to the second it is a
+	// text that cannot be read as settings (persistence-api §3.1.2), which changes nothing in the
+	// answer where no release shows a key of it.
+	notRead := func(machine string) string {
+		t.Helper()
+		rec := e.do(e.api, call{method: "GET", path: prefix + "/clusters/" + e.cluster + "/configuration?machine=" + machine, token: viewer})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%d %.300s", rec.Code, rec.Body)
+		}
+		return rec.Body.String()
+	}
+	before := notRead(cp)
+	var own string
+	if err := e.db.QueryRow(`SELECT id FROM import_base_revision WHERE machine = $1`, cp).Scan(&own); err != nil {
+		t.Fatal(err)
+	}
+	overwrite(t, e.buildEnv, "import_base_revision", own, oversized())
+	if after := notRead(cp); after != before || !strings.Contains(after, "tier") {
+		t.Errorf("own text, not read:\n%s\nwith a text that can be read:\n%s", after, before)
+	}
 	overwrite(t, e.buildEnv, "import_base_revision", e.ibr, oversized())
-	unread("own text, not read", read(e.machine, viewer))
 	e.readableBase(e.ibr)
 	unread("own text, read", read(e.machine, author))
-	readable("another machine", read(cp, viewer))
+	readable("another machine", read(e.joins("cp2", "controlplane", true, "global/wide"), viewer))
+}
+
+// A place read names every text that cannot be read, the one over a bound and the one beside it.
+func TestOverBoundTextBesideAnUnreadableOne(t *testing.T) {
+	e := newPlaceEnv(t)
+	big := e.text("big", "override", label("zone", "north"))
+	odd := e.text("odd", "override", label("tier", "a"))
+	e.joins("w1", "worker", true, "override/big", "override/odd")
+	e.joins("w2", "worker", true, "override/big", "override/odd")
+	overwrite(t, e.buildEnv, "fragment_revision", big, oversized())
+	overwrite(t, e.buildEnv, "fragment_revision", odd, "machine:\n  sysctls: {$patch: replace, vm.x: \"1\"}\n")
+	b := e.at("all")
+	var named []string
+	for _, n := range b.NotRead {
+		for _, f := range n.Fragments {
+			named = append(named, fmt.Sprintf("%s at %d", f.Fragment, len(n.Machines)))
+		}
+	}
+	slices.Sort(named)
+	if !slices.Equal(named, []string{"big at 2", "odd at 2"}) {
+		t.Errorf("not read: %v", named)
+	}
 }
 
 // Where one text holds a reference at the setting and another is over a bound, the answer is the
@@ -153,7 +194,8 @@ func TestOverBoundTextPublication(t *testing.T) {
 	}
 	overwrite(t, b, "fragment_revision", b.network, oversized())
 	refused(b.network, map[string]any{"fragment": "network", "layer": "site"})
-	if _, report := b.checkLibrary(); !strings.Contains(report, string(ingest.RuleTextTooLarge)) || strings.Contains(report, overMarker) {
+	n, report := b.checkLibrary()
+	if n.Refused != 1 || n.NotChecked != 0 || !strings.Contains(report, string(ingest.RuleTextTooLarge)) || strings.Contains(report, overMarker) {
 		t.Errorf("the library check: %s", report)
 	}
 	b.network = b.fragment("network", "site", buildFragment(""))
@@ -166,6 +208,16 @@ func TestOverBoundTextPublication(t *testing.T) {
 	b.importBase(b.machine, generatedConfig(t, "1.37.1"))
 	if _, ref := b.build(); ref != nil {
 		t.Fatalf("after the machine is imported again: %v %v", ref, ref.extra)
+	}
+}
+
+// The text that a machine was imported with is named as its machine's, not as a fragment.
+func TestOverBoundRootNamesItsMachine(t *testing.T) {
+	s := snapshot{machines: []snapshotMachine{{machine: "mch_a", importBase: "ibr_now", root: "ibr_first"}},
+		sources: map[string]storedSource{"ibr_first": {}}}
+	ref := sourceRefusal(s, "ibr_first", &ingest.Refusal{Rule: ingest.RuleTextTooLarge})
+	if ref.extra["machine"] != "mch_a" || ref.extra["fragment"] != nil {
+		t.Errorf("%v", ref.extra)
 	}
 }
 
@@ -243,6 +295,145 @@ func TestOverBoundTextLeavesHideAndRemoval(t *testing.T) {
 	admin := p.human("h-recovery")
 	decode[deletionPreviewBody](t, p.deletionPreview(admin, p.cluster), http.StatusOK)
 	decode[clusterDeletionBody](t, p.deletion(admin, "k-delete-over-01234567", p.cluster), http.StatusCreated)
+}
+
+// Every route that stores a text refuses one over either bound and stores nothing of it, and takes an
+// ordinary one with aliases. Thinning takes no text of its own: there the base it reads is over.
+func TestOverBoundTextWrites(t *testing.T) {
+	deep := "machine:\n  sysctls:\n    a: " + strings.Repeat("[", 130) + overMarker + strings.Repeat("]", 130) + "\n"
+	const plain = "machine:\n  sysctls:\n    a: &a x\n    b: *a\n"
+	over := map[ingest.Rule]string{ingest.RuleTextTooLarge: oversized(), ingest.RuleTextTooDeep: deep}
+	stored := func(db *sql.DB) (rows string) {
+		t.Helper()
+		if err := db.QueryRow(`SELECT concat_ws(' ', (SELECT count(*) FROM fragment), (SELECT count(*) FROM fragment_revision),
+			(SELECT count(*) FROM import_base_revision), (SELECT count(*) FROM draft_entry),
+			(SELECT count(*) FROM draft_source_entry), (SELECT sum(revision) FROM draft))`).Scan(&rows); err != nil {
+			t.Fatal(err)
+		}
+		return rows
+	}
+	refused := func(t *testing.T, db *sql.DB, want ingest.Rule, write func() (rule any, answer string)) {
+		t.Helper()
+		before := stored(db)
+		rule, answer := write()
+		if rule != string(want) || stored(db) != before {
+			t.Errorf("%s: rule %v, stored %s, before %s: %.300s", want, rule, stored(db), before, answer)
+		}
+		noneOf(t, answer, overMarker)
+	}
+	// answered is the rule of a refusal, none for an answer with the status of an accepted write.
+	answered := func(t *testing.T, rec *httptest.ResponseRecorder, accepted int) (any, string) {
+		t.Helper()
+		var p map[string]any
+		if rec.Code != accepted {
+			p = wantProblem(t, rec, http.StatusUnprocessableEntity, "validation-failed")
+		}
+		return p["rule"], rec.Body.String()
+	}
+
+	t.Run("import", func(t *testing.T) {
+		ie := newIngestEnv(t, options{})
+		imported := func(text string) opRow {
+			t.Helper()
+			op, j := ie.startJob(t, map[string]any{"document": text})
+			ie.runWith(t, options{}, j)
+			return readOp(t, ie.db, op)
+		}
+		for rule, text := range over {
+			refused(t, ie.db, rule, func() (any, string) {
+				r := imported(text)
+				return r.error["rule"], fmt.Sprint(r.state, r.error)
+			})
+		}
+		if r := imported(plain); r.state != "succeeded" {
+			t.Errorf("the control: %s %v", r.state, r.error)
+		}
+	})
+	t.Run("cluster fragment", func(t *testing.T) {
+		ie := newFragmentEnv(t, options{})
+		put := func(text, k string, want int) (any, string) {
+			t.Helper()
+			return answered(t, ie.putFragment("wide", fragmentPut(t, "global", text, []string{}, nil), ie.etag, k), want)
+		}
+		for rule, text := range over {
+			refused(t, ie.db, rule, func() (any, string) { return put(text, "k-over-"+string(rule), http.StatusOK) })
+		}
+		put(plain, "k-over-control-fragment", http.StatusOK)
+	})
+	t.Run("library fragment", func(t *testing.T) {
+		ie := newFragmentEnv(t, options{})
+		save := func(text, k string, want int) (any, string) {
+			t.Helper()
+			return answered(t, ie.save(ie.human("h-author"), "wide", saveBody(t, text, "v1.14", ""), k), want)
+		}
+		for rule, text := range over {
+			refused(t, ie.db, rule, func() (any, string) { return save(text, "k-library-"+string(rule), http.StatusCreated) })
+		}
+		save(plain, "k-library-over-control", http.StatusCreated)
+	})
+	t.Run("machine's own text", func(t *testing.T) {
+		e := newThinEnv(t)
+		e.readable()
+		e.thinned("k-thin-control-0123456", "doc[0]/BWSYNTH-removable") // its base holds aliases
+		mustExec(t, e.db, `ALTER TABLE import_base_revision DISABLE TRIGGER USER`)
+		for rule, text := range over {
+			mustExec(t, e.db, `UPDATE import_base_revision SET document = $2, embedded = '[]' WHERE machine = $1`, e.machine, text)
+			refused(t, e.db, rule, func() (any, string) {
+				return answered(t, e.thin(e.warden, "k-thin-"+string(rule), "doc[0]/machine/sysctls/b1"), http.StatusOK)
+			})
+		}
+	})
+}
+
+// A claim staged before the bounds can hold a document over one: the review and the resume answer
+// the rule, not a server error.
+func TestOverBoundStagedEnvelope(t *testing.T) {
+	stageOver := func(t *testing.T, ie *ingestEnv, claim string) {
+		t.Helper()
+		ct, sum := ie.stagedPayload(t, claim)
+		ie.f.mu.Lock()
+		plain := ie.f.staged[ct]
+		ie.f.mu.Unlock()
+		st, err := ingest.Open(plain, [32]byte(sum))
+		if err != nil {
+			t.Fatal(err)
+		}
+		st.Sanitized, err = ingest.Rebuilt(string(st.Sanitized.Documents())+"\n---\n"+oversized(), st.Sanitized.Declarations())
+		if err != nil {
+			t.Fatal(err)
+		}
+		plain, over, err := st.Seal()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ct, err = ie.f.EncryptStaging(t.Context(), plain); err != nil {
+			t.Fatal(err)
+		}
+		mustExec(t, ie.db, `UPDATE staging_claim SET payload = convert_to($2, 'UTF8'), payload_digest = $3 WHERE id = $1`,
+			claim, string(ct), over[:])
+	}
+	t.Run("review", func(t *testing.T) {
+		ie := newIngestEnv(t, options{})
+		claim := ie.pausedReview(t)
+		stageOver(t, ie, claim)
+		rec := ie.refused(reviewCall(ie.human("h-importer"), claim))
+		if p := wantProblem(t, rec, http.StatusUnprocessableEntity, "validation-failed"); p["rule"] != string(ingest.RuleTextTooLarge) {
+			t.Errorf("%v", p)
+		}
+		noneOf(t, rec.Body.String(), overMarker)
+	})
+	t.Run("resume", func(t *testing.T) {
+		ie := newIngestEnv(t, options{})
+		op, j := ie.stagedJob(t)
+		stageOver(t, ie, j.claim.ID)
+		tk := ie.newTaker(options{})
+		tk.runIngest(t.Context(), ie.takeOver(t, tk, "k-take-over-bound-1", j.claim.ID, op, 2))
+		r := readOp(t, ie.db, op)
+		if r.state != "failed" || r.error["rule"] != string(ingest.RuleTextTooLarge) {
+			t.Errorf("%s %v", r.state, r.error)
+		}
+		noneOf(t, fmt.Sprint(r.error), overMarker)
+	})
 }
 
 // The largest change that a write takes, a pointer of MaxSteps steps and a value MaxSteps deep, is

@@ -77,14 +77,15 @@ func Resolve(s Sanitized, values map[string]provider.Value) (Resolved, error) {
 			return nil, refuse(rule, p.String())
 		}
 		return v, nil
-	}, nil, nil)
+	}, nil, nil, true)
 }
 
 // resolveWith replaces each reference of s, in walk order, by the node value gives for its name,
 // declaration and path, keeping its anchor, and writes each identified embedded document back,
 // telling hosted (if set) the document's format and written text. It gives aliased (if set) each
-// alias outside a key, with its path, to replace.
-func resolveWith(s Sanitized, value func(name string, r Reference, p Path, site *yaml.Node) (*yaml.Node, error), hosted func(format, text string), aliased func(a *yaml.Node, p Path)) (Resolved, error) {
+// alias outside a key, with its path, to replace. Where the values are secrets, bound is set: every
+// alias of a reference repeats its value, so the text is held to the bounds with the values in place.
+func resolveWith(s Sanitized, value func(name string, r Reference, p Path, site *yaml.Node) (*yaml.Node, error), hosted func(format, text string), aliased func(a *yaml.Node, p Path), bound bool) (Resolved, error) {
 	if err := s.Check(); err != nil {
 		return Resolved{}, err
 	}
@@ -151,6 +152,12 @@ func resolveWith(s Sanitized, value func(name string, r Reference, p Path, site 
 	}
 	if err := walkStream(docs, place); err != nil {
 		return Resolved{}, err
+	}
+	if bound {
+		if err := bounded(docs, s.decl.Embedded); err != nil {
+			err.(*Refusal).Paths = nil // its line would tell of the text with the values in it
+			return Resolved{}, err
+		}
 	}
 	out, err := encodeStream(docs)
 	if err != nil {

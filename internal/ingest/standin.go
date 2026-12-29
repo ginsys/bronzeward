@@ -8,5 +8,5 @@ import "go.yaml.in/yaml/v3"
 func StandIns(s Sanitized, standIn func(name string, r Reference) string) (Resolved, error) {
 	return resolveWith(s, func(name string, r Reference, _ Path, _ *yaml.Node) (*yaml.Node, error) {
 		return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: standIn(name, r)}, nil
-	}, nil, nil)
+	}, nil, nil, false) // no value, and s may be a text the server made, larger than a stored one
 }

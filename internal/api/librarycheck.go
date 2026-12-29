@@ -145,8 +145,13 @@ func (a *API) checkState(ctx context.Context, st checkedState, version string, p
 			continue
 		}
 		sources, ref, err := a.compileSources(one, pins)
-		if ref != nil || err != nil {
-			notChecked(all, ref, err)
+		if ref != nil { // a source over a bound, which a publication refuses
+			n.Checked++
+			refused(all, ref)
+			continue
+		}
+		if err != nil {
+			notChecked(all, nil, err)
 			continue
 		}
 		judge := func(at string, m snapshotMachine) {

@@ -147,20 +147,21 @@ func (a *API) compileSources(s snapshot, pins pinned) (map[string]compile.Source
 	return sources, nil, nil
 }
 
-// sourceRefusal is a publication's refusal of the stored source rev, naming the machine whose import
-// base it is, or else the fragment. Its line is one of the document that a read of the source shows.
 // isOverBounds says whether err is a text over its size or nesting bound.
 func isOverBounds(err error) bool {
 	_, ok := ingest.OverBounds(err)
 	return ok
 }
 
+// sourceRefusal is a publication's refusal of the stored source rev, naming the machine whose import
+// base it is or was, or else the fragment. Its line is one of the document that a read of the source
+// shows.
 func sourceRefusal(s snapshot, rev string, over *ingest.Refusal) *refusal {
 	ref := refuse(http.StatusUnprocessableEntity, "validation-failed",
 		fmt.Sprintf("Publication refused: a stored source was refused (%s).", over.Rule)).
 		with("rule", string(over.Rule)).with("source", rev).with("paths", over.Paths)
 	for _, m := range s.machines {
-		if m.importBase == rev {
+		if m.importBase == rev || m.root == rev {
 			return ref.with("machine", m.machine)
 		}
 	}
