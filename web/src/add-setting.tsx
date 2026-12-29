@@ -7,7 +7,7 @@ import { Changeable, type Editing, here, type Target, useChanging } from "./chan
 import { type Named, type Row, settingWords, sheets } from "./configuration-rows.ts";
 import { firstLine } from "./config-tree.ts";
 import { SettingName, shown, TITLES } from "./configuration.tsx";
-import { type Findable, findable, search, targetOf, type Why } from "./setting-list.ts";
+import { type Findable, findable, has, search, targetOf, type Why } from "./setting-list.ts";
 import { focusLost } from "./shell.tsx";
 import { secretFieldsFor } from "./talos-secret-fields.ts";
 
@@ -100,13 +100,14 @@ export function AddSetting({ onPage, contract }: { onPage: ReadonlySet<string>; 
     <section className="adding" aria-label="Add a setting">
       <h4>Add a setting</h4>
       {picked !== undefined ? (
-        <Picked key={idOf(picked.setting)} editing={editing} {...picked} stands={stands} done={done} back={back} leave={() => {
+        // Words that the setting does not itself carry are taken for the name that the person wants under it.
+        <Picked key={idOf(picked.setting)} editing={editing} {...picked} given={picked.setting.path.includes("*") && !has(picked.setting, typed) ? typed.trim() : ""} stands={stands} done={done} back={back} leave={() => {
           setPicked(undefined);
           setOpen(false);
         }} />
       ) : (
         <>
-          <label>Find a setting <small>Part of its name, for example max_map.</small>
+          <label>Find a setting <small>Part of its name, for example certSAN or sysctl.</small>
             <input type="search" ref={finder} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" spellCheck={false} />
           </label>
           <Found all={all} typed={typed} pick={pick} />
@@ -154,10 +155,11 @@ function Found({ all, typed, pick }: { all: readonly Findable[]; typed: string; 
       </details>
     ));
   }
-  const { hits, keyed } = search(all, typed);
+  const { hits, keyed, found } = search(all, typed);
   return (
     <>
-      {hits.length === 0 ? <p>No setting has that in its name or its help.</p> : <Hits of={hits.slice(0, HITS)} pick={pick} />}
+      {!found && <p>Nothing is found by these words.</p>}
+      {hits.length > 0 && <Hits of={hits.slice(0, HITS)} pick={pick} />}
       {hits.length > HITS && <p>{hits.length - HITS} more. Type more of the name.</p>}
       {keyed.length > 0 && (
         <>
@@ -169,18 +171,24 @@ function Found({ all, typed, pick }: { all: readonly Findable[]; typed: string; 
   );
 }
 
-// `there`: the setting had a line when it was picked. `leave` closes the whole of it and leaves the cursor alone.
-function Picked({ editing, setting, there, stands, done, back, leave }: {
-  editing: Editing; setting: Findable; there: boolean; stands: (setting: string) => boolean; done: (setting: string) => void; back: () => void; leave: () => void;
+// `there`: the setting had a line when it was picked. `given` starts the Name field. `leave` closes the whole of it and leaves
+// the cursor alone.
+function Picked({ editing, setting, there, given, stands, done, back, leave }: {
+  editing: Editing; setting: Findable; there: boolean; given: string; stands: (setting: string) => boolean; done: (setting: string) => void; back: () => void; leave: () => void;
 }) {
   const [name, setName] = useState("");
-  const [key, setKey] = useState("");
+  const [key, setKey] = useState(given);
   const naming = useId();
   const { typing } = editing.hold;
-  useEffect(() => () => typing(naming, false), [naming, typing]);
+  useEffect(() => {
+    if (given !== "") typing(naming, true);
+    return () => typing(naming, false);
+  }, [naming, typing, given]);
   const first = useRef<HTMLInputElement>(null);
   const away = useRef<HTMLButtonElement>(null);
-  useEffect(() => (first.current ?? away.current)?.focus(), []);
+  const value = useRef<HTMLDivElement>(null);
+  // Once, when the panel comes: a setting with no name of its own to type starts at the value.
+  useEffect(() => (first.current ?? away.current ?? value.current?.querySelector<HTMLElement>("input, textarea, select"))?.focus(), []);
   const keyed = setting.path.includes("*");
   const { document: doc, pointer } = targetOf(setting, name, key);
   const words = settingWords(doc, pointer);
@@ -224,12 +232,10 @@ function Picked({ editing, setting, there, stands, done, back, leave }: {
       {taken && <p className="note">{STANDS} <button type="button" className="outline" onClick={(e) => goToIt(e.currentTarget)}>Go to it</button></p>}
     </>
   );
-  // A setting with no name of its own to type starts at the value.
-  const atValue = !setting.named && !keyed;
   return (
     <>
       {head}
-      <div ref={(box) => void (atValue && box !== null && !box.contains(document.activeElement) && focusLost(document.activeElement, document.body) && box.querySelector<HTMLElement>("input, textarea, select")?.focus())}>
+      <div ref={value}>
         <Changeable editing={editing} row={{ ...emptyRow(doc, pointer), name: setting.path.join("."), help: undefined }} role="" added={{
           fields, typed: name !== "" || key !== "", check: () => missing ?? (taken ? STANDS : undefined), done: () => done(words), close: back,
         }} />
@@ -267,7 +273,7 @@ export function Waiting({ onPage, wider }: { onPage: ReadonlySet<string>; wider:
                 <h5>{shown(s.title)}</h5>
                 <ul>
                   {(s.rows as readonly (Named & Waits)[]).map((r) => (
-                    <Line key={r.id} editing={editing} row={r} own={r.at === editing.target} touched={() => setKept((k) => new Map(k).set(r.id, r))} />
+                    <Line key={r.id} editing={editing} row={r} own={JSON.stringify(r.at) === JSON.stringify(editing.target)} touched={() => setKept((k) => new Map(k).set(r.id, r))} />
                   ))}
                 </ul>
               </section>

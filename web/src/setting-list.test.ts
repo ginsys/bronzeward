@@ -77,10 +77,20 @@ describe("the list of Talos v1.14", () => {
     expect(search(all, "  ").keyed).toEqual([]);
   });
 
-  test("what names a document comes after every other hit", async () => {
+  test.each(["sysctl", "labels"])("searching %s lists no setting that names a document", async (typed) => {
     const { all } = await load("v1.14");
-    const hits = search(all, "kubeletconfig").hits;
-    expect(hits.slice(-2).map(word)).toEqual(["KubeletConfig /apiVersion", "KubeletConfig /kind"]);
+    expect(search(all, typed).hits.filter((s) => s.not === "naming").map(word)).toEqual([]);
+  });
+
+  test("a setting that names a document is listed where nothing else has the words", async () => {
+    const { all } = await load("v1.14");
+    expect(search(all, "kubeletconfig apiversion").hits.map(word)).toEqual(["KubeletConfig /apiVersion"]);
+  });
+
+  test("it says whether anything has the words, among the hits and the settings under a typed name", async () => {
+    const { all } = await load("v1.14");
+    expect(search(all, "sysctl").found).toBe(true);
+    expect(search(all, "vm.max_map_count").found).toBe(false);
   });
 
   test("a name that stands in no schema finds the settings that take a name, and nothing else", async () => {
