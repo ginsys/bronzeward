@@ -2520,7 +2520,8 @@ The page links **Changes** too (`/clusters/{id}/changes`, `web/src/changes.tsx`,
 ([persistence and API §3.7](persistence-api.md#37-changes-that-wait-partly-built)), by place, each with the
 setting, what happens to it, the value where the person may read it, who wrote it and when, and **Undo** for an
 `author`. The page says that what a person changes in a draft is not listed there. The page **Configuration**
-writes such a change beside the setting it shows (`web/src/change-form.tsx`, API revision 58). No page saves
+writes such a change beside the setting it shows (`web/src/change-form.tsx`, API revision 58), and for a
+setting that it does not show, under **Add a setting** (`web/src/add-setting.tsx`). No page saves
 one, and nothing is sent to a machine.
 
 Below the cluster's facts the page has the **Administrator access** panel
