@@ -23,6 +23,9 @@ The rules this page rests on:
 - One apply is for one cluster. Nothing on this page chooses, plans or approves anything for a
   second cluster.
 
+To see which text gives a machine each value, and what that text beats, read
+[why a machine has another value](configuration.md).
+
 ## Command line
 
 The blocks below run in order. The first is cluster A, which publishes the shared fragment
