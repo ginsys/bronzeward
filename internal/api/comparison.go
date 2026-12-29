@@ -228,6 +228,10 @@ func (b *comparisonBody) touched(m standingMachine, rows []waitingRow) error {
 		if err != nil {
 			return err
 		}
+		// The check of names of the configuration read: where a secret names a setting, no name is taken.
+		if a := (placedAnswer{texts: []placedText{t}}); !a.mark(0) {
+			continue
+		}
 		keys, err := places.Keys(t.Text)
 		if err != nil {
 			continue // a text that cannot be read as settings names none

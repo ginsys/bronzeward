@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/siderolabs/talos/pkg/machinery/config/machine"
+
 	"github.com/ginsys/bronzeward/internal/compile"
 	"github.com/ginsys/bronzeward/internal/id"
 	"github.com/ginsys/bronzeward/internal/ingest"
@@ -378,6 +380,22 @@ func TestComparisonNoPublicationReadsARow(t *testing.T) {
 	e.fragment("network", "site", label("tier", "drafted"))
 	if build() == before {
 		t.Error("the control: a drafted change does not change the release")
+	}
+}
+
+// A secret that stands as the name of a setting is in no pointer, also for a caller who does not pass.
+func TestComparisonSecretName(t *testing.T) {
+	const plain = "BWSYNTH-named"
+	m := storedShape{fragments: []shapeText{{"cluster", "version: v1alpha1\nmachine:\n  kubelet: {extraConfig: {&p " + plain + ": y}}\n" +
+		"  registries: {config: {reg.example.test: {auth: {password: *p}}}}\n"}}}.build(t, shapeBase(t, "v1.14", machine.TypeWorker))
+	b := comparisonBody{Settings: []comparisonSetting{}}
+	row := waitingRow{id: "r", place: "machine", act: "leave-out", key: places.Key{Pointer: "/machine/kubelet/extraConfig"}}
+	if err := b.touched(m, []waitingRow{row}); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(b)
+	if err != nil || strings.Contains(string(raw), plain) || len(b.Settings) != 1 || b.Settings[0].Pointer != row.key.Pointer {
+		t.Errorf("%v %s", err, raw)
 	}
 }
 
