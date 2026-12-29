@@ -150,6 +150,21 @@ describe("New fragment", () => {
     expect(box.textContent).not.toContain("The library holds a fragment with this name already.");
   });
 
+  test("stays that fragment after a later save whose answer cannot be read", async () => {
+    replies = [json(201, head("frv_1", 1)), new Response("{", { status: 200, headers: { "Content-Type": "application/json", "Bronzeward-Epoch": "e1" } })];
+    await mount(h(NewFragment));
+    await type('input[type="text"]', "ntp");
+    await write(TEXT);
+    await press("Save");
+    await says("No change to save.");
+    await write(CHANGED);
+    await press("Save");
+    await says("but its answer could not be read");
+    expect((box.querySelector('input[type="text"]') as HTMLInputElement).readOnly).toBe(true);
+    expect((box.querySelector("select") as HTMLSelectElement).disabled).toBe(true);
+    expect(box.querySelector('a[href="/fragments/frg_ntp"]')).not.toBeNull();
+  });
+
   test("an empty text is not sent", async () => {
     await mount(h(NewFragment));
     await type('input[type="text"]', "ntp");
