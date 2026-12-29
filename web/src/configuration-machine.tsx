@@ -20,7 +20,7 @@ type S = components["schemas"];
 const MACHINE_REVISION = 54;
 
 const UNREAD_WORDS: Record<NonNullable<MachineAnswer["reason"]>, string> = {
-  "no-import-base": "its configuration was not imported yet",
+  "no-import-base": "no imported configuration is in use for it yet",
   "not-settings": "a text cannot be read as settings",
   "secret-not-text": "a text names a secret that is not plain text, so what it does is not known without its value",
   "not-composed": "its texts cannot be put together in this read",
@@ -124,7 +124,7 @@ function Sentences({ answer: b, rows, notRead, view, role }: { answer: MachineAn
       {b.twoForms?.map((f, i) => (
         <Status key={i}>{safeWord(f.old)} stands in two forms: the old field, in {texts(f.oldIn)}, and the document {safeWord(f.kind)}, in {texts(f.newerIn)}.</Status>
       ))}
-      {b.hostname !== null && <p>These texts together give no host name. A release made now fills in the machine's name: {safeWord(b.hostname)}.</p>}
+      {b.hostname !== null && <p>These texts together give no host name. A release fills in the machine's name: {safeWord(b.hostname)}.</p>}
       {rows.length === 0 && b.readable !== false && <p>No setting is named.</p>}
     </>
   );

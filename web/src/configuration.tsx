@@ -217,7 +217,7 @@ export function NotRead({ entries, view }: { entries: Answer["notRead"]; view: V
 type Fault = S["ConfigurationFault"] | S["ConfigurationPlaceFault"];
 const CAUSES: Record<Fault["cause"], (f: Fault) => string> = {
   "no-revision": () => "is selected and has no revision",
-  "other-layer": (f) => `no longer stands in the layer that it is selected in, ${shown(f.layer)}`,
+  "other-layer": (f) => `does not stand in the layer that it is selected in, ${shown(f.layer)}`,
   "pin-moved": (f) => `is not at the revision that profile ${shown(f.profile)} pins`,
   "two-revisions": () => "is there in two revisions",
 };

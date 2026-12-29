@@ -31,6 +31,9 @@ async function open(seed: string, who = "h-all") {
   return cluster;
 }
 
+// A value that only cp-1's own settings give: an author reads it, a viewer's page holds it nowhere.
+const OWN_VALUE = "registry.k8s.io/kube-apiserver";
+
 const main = () => browser.execute(() => document.querySelector("main")!.textContent ?? "");
 
 describe("the configuration of a cluster by place (#1730)", () => {
@@ -113,6 +116,13 @@ describe("the cluster page's header (#1730)", () => {
         await browser.execute(() => (window as unknown as { release: () => void }).release());
         await expect($("main .page-head").$("a=Share settings between machines")).toExist({ wait: 30_000 });
         expect(await places()).toEqual(before);
+        const ends = await browser.execute(() =>
+          [...document.querySelectorAll("main .page-head .actions a")]
+            .filter((e) => e.textContent !== "Configuration")
+            .map((e) => Math.round(e.getBoundingClientRect().right)),
+        );
+        expect(ends.length).toBe(2);
+        expect(ends[1]).toBe(ends[0]); // the link's own row ends where the row above it ends
       } finally {
         await browser.setWindowSize(size.width, size.height);
       }
@@ -137,6 +147,7 @@ describe("the configuration of one machine (#1730)", () => {
     await expect($("main h2")).toHaveText("Configuration of cp-1", { wait: 30_000 });
     await expect($("main .near")).toHaveText(expect.stringContaining("its own settings"), { wait: 30_000 });
     await expect($("main .near")).toHaveText(expect.stringContaining("secret, kept in OpenBao"));
+    await expect($("main .near")).toHaveText(expect.stringContaining(OWN_VALUE));
     const seen = await measure();
     expect(seen.contrast).toBeGreaterThanOrEqual(4.5);
     expect(seen.small).toBe(0);
@@ -173,6 +184,7 @@ describe("the configuration of one machine (#1730)", () => {
     await expect($("main")).toHaveText(expect.stringContaining("You may not read this machine's own settings."), { wait: 30_000 });
     await expect($("main .near")).toHaveText(expect.stringContaining("not shown to you"));
     expect(await $("main .near").$$("s").length).toBe(0); // once: the section's withheld row was read just above.
+    expect(await browser.getPageSource()).not.toContain(OWN_VALUE); // once: the section's withheld row was read just above.
     expect(await writes()).toEqual([]); // once: the page was read and shown above, and it has no control that writes.
   });
 });
