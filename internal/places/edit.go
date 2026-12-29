@@ -402,7 +402,7 @@ func (e *editor) write() (ingest.Sanitized, error) {
 	if n == 0 {
 		return ingest.Sanitized{}, nil
 	}
-	out, err := ingest.Stored(b.String(), decl)
+	out, err := ingest.Rebuilt(b.String(), decl)
 	if err != nil {
 		return ingest.Sanitized{}, fmt.Errorf("places: the edited text: %w", err)
 	}

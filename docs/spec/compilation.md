@@ -432,11 +432,14 @@ Every ordinary persistence function accepts only a **sanitized** value, and the
 sanitized type is constructed only inside the ingestion package, by an
 unexported constructor, along three paths: extraction, the staging resume path
 (§3), and a rebuild from text by `ingest.Stored`. The third checks the form of
-the stream and its declarations only; it cannot run the guard. It has two
-callers, and neither takes request input. Publication rebuilds a source
-revision from its stored text, which passed the guard when it was ingested. The
-compiler builds its own hostname patch (§6.1) from the machine's recorded name,
-checked against the name grammar; the patch holds no reference.
+the stream and its declarations only; it cannot run the guard. No request input
+reaches it: it rebuilds a text that ingestion passed, or one that the server
+made. Publication rebuilds a source revision from its stored text, which passed
+the guard when it was ingested. The compiler builds its own hostname patch
+(§6.1) from the machine's recorded name, checked against the name grammar; the
+patch holds no reference. A finished text that the server builds from several
+texts is rebuilt without the bounds of §2.3 step 2 (`ingest.Rebuilt`): each of
+its sources passed them, and together they can be larger than one text may be.
 The zero value is refused by every persistence function. This is E1's
 structural argument moved from a call-site test into the compiler, and started
 at the reader instead of after parsing
@@ -480,6 +483,20 @@ give a node a path that reads as an embedded document's.
    mapping key that is not a scalar, which no path token can name, an outer
    mapping key holding `|` (§2.2), and an outer `!!binary` key, which decodes
    to text its token does not show.
+   **Two bounds hold for a text** **(choice §16.61)**, checked before anything
+   loads a document. Written out, with every alias replaced by what it names, a
+   text that holds an alias counts at most 512 KiB (rule `text-too-large`). The
+   count is the length of each key, value, comment and written tag, plus one for
+   each entry of a list or a block; an identified embedded document (§5.4) counts
+   in place of the string that holds it, towards the same total. A text with no
+   alias is not refused for its size. No text nests more than 128 lists and
+   blocks deep, aliases written out (rule `text-too-deep`); an embedded document
+   counts its own levels. 128 is twice the 64 steps that the pointer of a change,
+   and the 64 levels that its value, may have (persistence-api §3.7). The refusal
+   names a line, never a key or a value. The bounds are applied to the input, to
+   the form that would be stored, and each time a stored text is read
+   (persistence-api §3.1.2 says what a text stored over a bound answers).
+
    Three texts are refused here too, before the machinery loads any document
    **(choice §16.57)**. The refusal names the documents and what is wrong, never a
    key or a value.
@@ -4292,6 +4309,15 @@ in place as
     win:** Talos adds many lists together, so a person would read one list and
     the machine would hold two. **Keep the order of today:** the last writer
     wins, and nobody sees that two groups disagree.
+61. **A stored text is bounded in its written-out size and its nesting** (§2.3
+    step 2; [ginsys/bronzeward#1767](https://github.com/ginsys/bronzeward/issues/1767)).
+    A text of a few KiB with aliases stands for one of many MiB, and every read
+    and publication wrote it out. Not chosen: **refuse every alias**, which would
+    stop the ordinary use of one and leave texts that hold one unreadable;
+    **keep the written-out form bounded in each reader**, which one reader is
+    then free to miss; **bound a text with no alias by its size too**, since its
+    size is already that of the request that carried it. The cost: a text that
+    was stored over a bound cannot be read or published until it is saved again.
 
 ## 17. Traceability
 

@@ -97,6 +97,10 @@ func extract(req Request, guarded bool) (_ *Candidate, err error) {
 		return nil, err
 	}
 	seam.At("parse")
+	// Before anything loads a document: a loader writes the aliases out.
+	if err := bounded(docs, req.Declarations.Embedded); err != nil {
+		return nil, err
+	}
 	if err := unloadedRefusals(docs); err != nil {
 		return nil, err
 	}
@@ -236,6 +240,12 @@ func extract(req Request, guarded bool) (_ *Candidate, err error) {
 	if unstored > 0 {
 		decl.Embedded, declared = shiftEmbedded(decl.Embedded, 0, unstored)
 		removed = storedHolders(removed, 0, unstored)
+	}
+	// The stored text is held to the bounds too: a reference's name can be longer than the value it
+	// stands for, and a read would then refuse what was accepted.
+	if err := bounded(back, decl.Embedded); err != nil {
+		err.(*Refusal).Paths = nil // its line is the stored form's, not that of the text sent
+		return nil, err
 	}
 	if guarded {
 		if err := guard(back, exs, declared); err != nil {

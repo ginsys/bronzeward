@@ -51,6 +51,9 @@ func ThinMany(docs []byte, decl Declarations, remove []string) (Sanitized, error
 	if err != nil {
 		return Sanitized{}, err
 	}
+	if err := bounded(nodes, decl.Embedded); err != nil {
+		return Sanitized{}, err
+	}
 	cuts := make([]cut, len(remove))
 	for i, s := range remove {
 		if cuts[i], err = locate(nodes, s); err != nil {

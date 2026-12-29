@@ -149,6 +149,10 @@ func postEquivalenceCheck(a *API, w http.ResponseWriter, q *request) {
 		}
 		for _, r := range []releaseRecord{was, checked} {
 			side, err := equivalenceSide(ctx, tx, r, m)
+			if isOverBounds(err) { // a stored text over the size or nesting bound
+				body.Reason = compile.ReasonNotComposed
+				return nil
+			}
 			if err != nil {
 				return err
 			}

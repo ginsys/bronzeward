@@ -530,8 +530,8 @@ paths:
         take, a `value` with `unset` or `leave-out`, or a `value` over 512 KiB, is `400 invalid-request`. The other
         refusals are `403` (role; `rule: own-text`), `404`, `409 conflict` (`stale-base`, `overlaps`,
         `nothing-here`, `list-full`) and `422` (`role-not-here`, `secret-not-here`, `not-a-setting`, `contract`,
-        `not-decodable`, `too-long`).
-        API revision 55; `unset` and `leave-out`, API revision 58.
+        `not-decodable`, `too-long`, and `text-too-large` or `text-too-deep` for a stored text).
+        API revision 55; `unset` and `leave-out`, API revision 58; the two rules of a stored text, API revision 59.
       x-bronzeward-roles: [author, publisher, warden, admin]
       parameters:
       - name: id

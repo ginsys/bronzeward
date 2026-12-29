@@ -65,7 +65,7 @@ func (r Result) WriteOut() (ingest.Sanitized, map[string]string, error) {
 			return ingest.Sanitized{}, nil, errors.New("places: the finished text does not encode")
 		}
 	}
-	out, err := ingest.Stored(b.String(), w.decl)
+	out, err := ingest.Rebuilt(b.String(), w.decl)
 	if err != nil {
 		return ingest.Sanitized{}, nil, fmt.Errorf("places: the finished text: %w", err)
 	}

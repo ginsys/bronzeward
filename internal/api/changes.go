@@ -1,10 +1,12 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -525,8 +527,16 @@ func referenced(ctx context.Context, tx *sql.Tx, q *request, cluster, place, mac
 	if err != nil {
 		return false, err
 	}
-	for revision, s := range sources {
+	// Every text is looked at, in one order, so that the answer is the same every time: a reference
+	// wins, else the first text over a bound.
+	var over *ingest.Refusal
+	for _, revision := range slices.Sorted(maps.Keys(sources)) {
+		s := sources[revision]
 		body, err := ingest.Stored(s.document, s.declarations)
+		if r, ok := ingest.OverBounds(err); ok {
+			over = cmp.Or(over, r)
+			continue
+		}
 		if err != nil {
 			return false, fmt.Errorf("source %s: %w", revision, err)
 		}
@@ -537,6 +547,11 @@ func referenced(ctx context.Context, tx *sql.Tx, q *request, cluster, place, mac
 		if slices.ContainsFunc(refs, target.Meets) {
 			return true, nil
 		}
+	}
+	if over != nil { // The source is not named: this route names none, and the caller may not read every one.
+		return false, refuse(http.StatusUnprocessableEntity, "validation-failed",
+			"A stored text that counts here is too large or too deeply nested to be read, so this change cannot be checked.").
+			with("rule", string(over.Rule))
 	}
 	return false, nil
 }

@@ -223,6 +223,7 @@ func (p placeReader) decide(m standingMachine, wanted func(places.Kind) bool) (*
 	d := &placeDecision{answer: placedAnswer{marked: map[int][]ingest.Path{}}}
 	var texts []places.Text
 	same, odd := []string{m.role}, false
+	var over [][]configurationFragment // the texts over the size or nesting bound
 	fragments := slices.SortedFunc(slices.Values(m.fragments), func(x, y string) int {
 		a, b := m.sources[x], m.sources[y]
 		return cmp.Or(cmp.Compare(slices.Index(fragmentLayers, a.layer), slices.Index(fragmentLayers, b.layer)),
@@ -236,7 +237,13 @@ func (p placeReader) decide(m standingMachine, wanted func(places.Kind) bool) (*
 		t, ok := p.texts[revision]
 		if !ok {
 			var err error
-			if t, err = revisionText(revision, m.sources[revision]); err != nil {
+			t, err = revisionText(revision, m.sources[revision])
+			if isOverBounds(err) {
+				s := m.sources[revision]
+				over = append(over, []configurationFragment{{s.name, s.layer, revision}})
+				continue
+			}
+			if err != nil {
 				return nil, err
 			}
 			marked, err := ingest.SecretPaths(t.Body)
@@ -248,6 +255,10 @@ func (p placeReader) decide(m standingMachine, wanted func(places.Kind) bool) (*
 		d.answer.texts = append(d.answer.texts, t)
 		texts = append(texts, t.Text)
 		same = append(same, fmt.Sprint(place.Kind), revision, t.profile)
+	}
+	if len(over) > 0 {
+		d.notRead = over
+		return d, nil
 	}
 	key := strings.Join(same, " ")
 	if was, ok := p.decided[key]; ok {

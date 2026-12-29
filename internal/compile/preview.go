@@ -173,7 +173,7 @@ func (p *Preview) putBack(b []byte, parts []Part, real []ingest.Resolved) (inges
 	if err != nil {
 		return none(err)
 	}
-	text, err := ingest.Stored(string(out), decl)
+	text, err := ingest.Rebuilt(string(out), decl)
 	return text, keys, err
 }
 
