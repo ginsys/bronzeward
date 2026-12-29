@@ -29,10 +29,10 @@ func libraryList(c *client.Client, k sharedKind) ([]apitypes.FragmentBody, []jso
 
 // libraryNamed is the library's head of a name. Where there is none it says what the person can do:
 // a cluster's own record of that name is read by its identifier.
-func libraryNamed(c *client.Client, k sharedKind, name string) (*apitypes.FragmentBody, error) {
-	all, _, err := libraryList(c, k)
+func libraryNamed(c *client.Client, k sharedKind, name string) (*apitypes.FragmentBody, json.RawMessage, error) {
+	all, items, err := libraryList(c, k)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var own []apitypes.FragmentBody
 	for i := range all {
@@ -40,19 +40,19 @@ func libraryNamed(c *client.Client, k sharedKind, name string) (*apitypes.Fragme
 			continue
 		}
 		if all[i].Cluster == nil {
-			return &all[i], nil
+			return &all[i], items[i], nil
 		}
 		own = append(own, all[i])
 	}
 	if len(own) == 0 {
-		return nil, ef("there is no shared %s %s; %s list lists the library, and %s set --library makes one", k.name, client.ShellWord(name), k.name, k.name)
+		return nil, nil, ef("there is no shared %s %s; %s lists the library, and a draft write with --library makes one (%s)", k.name, client.ShellWord(name), c.Context.Command(k.name+" list"), c.Context.Command("help "+k.name+" set"))
 	}
 	names, _ := clusterNames(c)
 	reads := make([]string, len(own))
 	for i, h := range own {
 		reads[i] = sf("%s (cluster %s)", c.Context.Command(k.name+" show "+client.ShellWord(h.Id)), named(names, *h.Cluster))
 	}
-	return nil, errors.New(sf("there is no shared %s %s; a cluster has its own, read it with: %s", k.name, client.ShellWord(name), strings.Join(reads, " or ")))
+	return nil, nil, errors.New(sf("there is no shared %s %s; a cluster has its own, read it with: %s", k.name, client.ShellWord(name), strings.Join(reads, " or ")))
 }
 
 // libraryListCmd lists the library's names. The server has no filter for them, so it reads every page.
@@ -60,7 +60,7 @@ func (e *env) libraryListCmd(k sharedKind, args []string) error {
 	if _, err := e.parse(k.name+" list", args, 0, nil); err != nil {
 		return err
 	}
-	return e.session(func(c *client.Client, _ *client.Response, _ *apitypes.ServerBody) error {
+	return e.session(func(c *client.Client, _ *client.Response, s *apitypes.ServerBody) error {
 		all, items, err := libraryList(c, k)
 		if err != nil {
 			return err
@@ -79,7 +79,7 @@ func (e *env) libraryListCmd(k sharedKind, args []string) error {
 		return e.emit(raw, func(w *tabwriter.Writer) {
 			switch {
 			case len(shared) == 0:
-				emptyLibrary(w, c.Context, k)
+				emptyLibrary(w, c.Context, k, s.ApiRevision)
 			case k == fragmentKind:
 				fmt.Fprintln(w, "NAME\tREVISION\tTALOS")
 			default:
@@ -100,20 +100,24 @@ func (e *env) libraryListCmd(k sharedKind, args []string) error {
 	})
 }
 
-func emptyLibrary(w io.Writer, x *client.Context, k sharedKind) {
+func emptyLibrary(w io.Writer, x *client.Context, k sharedKind, revision int) {
 	if k == fragmentKind {
 		fmt.Fprintln(w, "Nothing here yet. A fragment is a piece of Talos configuration about one subject.")
-		tf(w, "Make one with: %s\n", x.Command("fragment set <name> --library --contract <vX.Y> --draft <draft> --layer <layer> --file <path>"))
+		contract := ""
+		if revision >= 47 {
+			contract = " --contract <vX.Y>"
+		}
+		tf(w, "Make one with: %s\n", x.Command("fragment set <name> --library"+contract+" --draft <draft> --layer <layer> --file <path>"))
 		return
 	}
-	fmt.Fprintln(w, "Nothing here yet. A profile is a set of library fragments under one name. Make a fragment first, then a profile with:")
+	fmt.Fprintln(w, "Nothing here yet. A profile is a set of library fragments under one name, those that fragment list shows. Make one with:")
 	tf(w, "%s\n", x.Command("profile set <name> --library --draft <draft> --fragments <name>[,...]"))
 }
 
 // libraryShow prints the current revision of a library name: a fragment's text, or a profile's pins.
 func (e *env) libraryShow(k sharedKind, name string, document bool) error {
 	return e.session(func(c *client.Client, _ *client.Response, _ *apitypes.ServerBody) error {
-		h, err := libraryNamed(c, k, name)
+		h, item, err := libraryNamed(c, k, name)
 		if err != nil {
 			return err
 		}
@@ -121,11 +125,7 @@ func (e *env) libraryShow(k sharedKind, name string, document bool) error {
 			if document {
 				return ef("shared %s %s is taken out of the library, so it has no text", k.name, client.ShellWord(name))
 			}
-			raw, err := json.Marshal(h)
-			if err != nil {
-				return err
-			}
-			return e.emit(raw, func(w *tabwriter.Writer) {
+			return e.emit(item, func(w *tabwriter.Writer) {
 				tf(w, "%s %s\t%s\n", title(k), h.Name, sharedLibrary)
 				fmt.Fprintln(w, "Taken out of the library: it has no revision now.")
 				tf(w, "History: %s\n", c.Context.Command(k.name+" history "+h.Id))
@@ -233,7 +233,7 @@ func (e *env) libraryUses(k sharedKind, args []string) error {
 		return err
 	}
 	return e.session(func(c *client.Client, _ *client.Response, _ *apitypes.ServerBody) error {
-		h, err := libraryNamed(c, k, pos[0])
+		h, _, err := libraryNamed(c, k, pos[0])
 		if err != nil {
 			return err
 		}
@@ -310,7 +310,6 @@ func (e *env) libraryUses(k sharedKind, args []string) error {
 			} else {
 				tf(w, "Library %s %s, %s.\n", k.name, h.Name, numberWords(*h.Revision, h.RevisionNumber))
 			}
-			profiles := map[string]string{}
 			if k == fragmentKind {
 				switch {
 				case holders == nil:
@@ -327,7 +326,6 @@ func (e *env) libraryUses(k sharedKind, args []string) error {
 					if x.Cluster != nil {
 						of = "cluster " + named(names, *x.Cluster)
 					}
-					profiles[x.Profile] = x.Name
 					tf(w, "%s\t%s\t%s\n", x.Name, of, numberWords(x.FragmentRevision, &x.Number))
 				}
 			}
@@ -342,12 +340,8 @@ func (e *env) libraryUses(k sharedKind, args []string) error {
 				fmt.Fprintln(w, "Clusters using it:\nCLUSTER\tADOPTED\tHEAD\tRELEASE\tMACHINES\tVIA")
 			}
 			for _, a := range rows {
-				via := or(a.Via, "-")
-				if profiles[via] != "" {
-					via = profiles[via]
-				}
 				tf(w, "%s\t%s\t%s\t%s\t%d\t%s\n", named(names, a.Cluster), numbered(a.Revision, nums[a.Revision]),
-					revisionOf(h.Revision, nums[or(h.Revision, "")], "removed"), or(a.Release, "-"), len(a.Machines), via)
+					revisionOf(h.Revision, nums[or(h.Revision, "")], "removed"), or(a.Release, "-"), len(a.Machines), or(a.Via, "-"))
 			}
 			more(w, next)
 			if k == fragmentKind {
