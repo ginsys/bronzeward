@@ -2445,12 +2445,13 @@ narrower fragment says something else.
 | a setting that a text removes | "left out here" |
 | `undecided` | "not decided here", with each text that speaks of it under FROM |
 | `withheld` | "not shown to you", with the same. Neither the value nor its length is shown |
-| more than four machines, or four entries under SET OTHERWISE BY, in one cell | their number; `-o yaml` names them |
+| more than four machines in one cell, or more than four entries under SET OTHERWISE BY in one cell | their number; `-o yaml` names them |
 
 **What the answer does not say stands above the table**, also where the table is empty, so that an empty
 table never reads as "nothing": that the texts cannot be read setting by setting, with the reason; the
 fragments that cannot be read, with their machines; that the caller may not read a machine's own settings;
-the `Applied` release, and whether what was last verified was made from these texts; what today's order decides,
+the `Applied` release, with what was last verified made from these texts or, where the server cannot confirm
+that, able to differ; what today's order decides,
 or Talos puts together; a setting that stands in two forms; a host name that a release fills in; machines
 without a recorded role; and what a publication would refuse. Where the server compared nothing with today's
 composition, a sentence says that this was not checked, that a place reads no machine's own settings, or why

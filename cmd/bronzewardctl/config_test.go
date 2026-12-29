@@ -76,7 +76,7 @@ v1alpha1        /machine/ca                           first line...            i
 Decided by the order in which the texts are put together today, not by their place: v1alpha1 /machine/kubelet/extraConfig/maxPods.
 Put together by Talos, so no single text is named as the one that gives it: v1alpha1 /machine/certSANs.
 /machine/time stands in two forms: the old field, in its own settings, and the document TimeSyncConfig, in all machines, fragment wide.
-These texts together give no host name. A release made now fills in the machine's name: web-1.
+These texts together give no host name. A release fills in the machine's name: web-1.
 
 DOCUMENT  SETTING                               VALUE   FROM                                                      BEATS
 v1alpha1  /machine/kubelet/extraConfig/maxPods  110     workers, fragment pool of profile workers                 all machines, fragment wide: 90
@@ -85,7 +85,7 @@ v1alpha1  /machine/certSANs                     [a, b]  its own settings: [a]; a
 		{"a caller who may not read the machine's own settings", "--machine mch_a", machineAnswer(
 			`{`+maxPods+`,"decidedBy":"withheld","sides":[{`+sideOwn+`,`+maxPods+`,"withheld":true},{`+sideWide+`,`+maxPods+`,"value":"90"}]}`,
 			"ownText", `"keys"`, "ownTextNotRead", "true", "readable", "null", "at", "null", "twoForms", "null", "compared", "false"),
-			top + `You may not read this machine's own settings. Only those that its release shows are named below.
+			top + `You may not read this machine's own settings. Only those that the release with this machine's imported configuration shows are named below.
 They can give more settings than are named below, and other values than the fragments give.
 Not checked, since that needs its own settings: whether these texts give what the machine gets.
 
@@ -105,7 +105,7 @@ No setting is named.
 		{"a release that shows no names, and two texts that say the same", "--machine mch_a", machineAnswer(
 			`{`+tierLabel+`,"value":"a","decidedBy":"place","from":{`+sideRole+`,`+tierLabel+`,"value":"a"},"same":[{`+sideWide+`,`+tierLabel+`,"value":"a"}],"beats":[]}`,
 			"ownText", `"not-shown"`, "ownTextNotRead", "true", "readable", "null", "at", "null", "twoForms", "null", "compared", "false"),
-			top + `You may not read this machine's own settings, and its release does not show which there are. None is named below.
+			top + `You may not read this machine's own settings, and the release with this machine's imported configuration does not show which there are. None is named below.
 They can give more settings than are named below, and other values than the fragments give.
 Not checked, since that needs its own settings: whether these texts give what the machine gets.
 
@@ -115,6 +115,9 @@ KubeNodeConfig  /labels/tier  a      workers, fragment pool of profile workers; 
 		{"a machine that cannot be read", "--machine mch_a", machineAnswer("", "readable", "false", "reason", `"differs"`, "at", `[{`+maxPods+`},{`+tierLabel+`}]`, "twoForms", "null"),
 			top + `This machine cannot be read setting by setting: read by place, its texts would give another configuration than today.
 This is about: v1alpha1 /machine/kubelet/extraConfig/maxPods, KubeNodeConfig /labels/tier.
+`},
+		{"no imported configuration in use", "--machine mch_a", machineAnswer("", "readable", "false", "reason", `"no-import-base"`, "at", "[]", "twoForms", "null"),
+			top + `This machine cannot be read setting by setting: no imported configuration is in use for it yet.
 `},
 		{"a place whose machines differ", "", placeAnswer("all", two,
 			`{`+tierLabel+`,"value":"a","decidedBy":"place","from":{`+sideWide+`,`+tierLabel+`,"value":"a"},"machines":["mch_a"],"overriddenBy":[{`+sideRole+`,`+tierLabel+`,"value":"c","machines":["mch_a"]}]},`+

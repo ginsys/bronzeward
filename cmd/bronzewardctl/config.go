@@ -28,6 +28,9 @@ const (
 // valueWidth is how much of a value the table shows, in characters.
 const valueWidth = 48
 
+// importedRelease names the release that two notes speak of, which is not always the Applied one.
+const importedRelease = "the release with this machine's imported configuration"
+
 func (e *env) configCmd(args []string) error {
 	_, rest, err := e.verb("config", args, verbsOf("config")...)
 	if err != nil {
@@ -160,11 +163,11 @@ func machineConfig(cluster string, b apitypes.ConfigurationBody) configTable {
 		switch *b.OwnText {
 		case apitypes.ConfigurationBodyOwnTextRead:
 		case apitypes.ConfigurationBodyOwnTextKeys:
-			t.say("You may not read this machine's own settings. Only those that its release shows are named below.")
+			t.say("You may not read this machine's own settings. Only those that %s shows are named below.", importedRelease)
 		case apitypes.ConfigurationBodyOwnTextHidden:
 			t.say("You may not read this machine's own settings: a warden hid them. None is named below.")
 		default:
-			t.say("You may not read this machine's own settings, and its release does not show which there are. None is named below.")
+			t.say("You may not read this machine's own settings, and %s does not show which there are. None is named below.", importedRelease)
 		}
 	}
 	if b.OwnTextNotRead {
@@ -196,7 +199,7 @@ func machineConfig(cluster string, b apitypes.ConfigurationBody) configTable {
 			strings.Join(each(f.OldIn, text), " and "), f.Kind, strings.Join(each(f.NewerIn, text), " and "))
 	}
 	if b.Hostname != nil {
-		t.say("These texts together give no host name. A release made now fills in the machine's name: %s.", *b.Hostname)
+		t.say("These texts together give no host name. A release fills in the machine's name: %s.", *b.Hostname)
 	}
 	if len(t.rows) == 0 && (b.Readable == nil || *b.Readable) {
 		t.say("No setting is named.")
@@ -405,7 +408,7 @@ func unreadWords[T ~string](reason *T) string {
 	}
 	switch string(*reason) {
 	case "no-import-base":
-		return "its configuration was not imported yet"
+		return "no imported configuration is in use for it yet"
 	case "not-settings":
 		return "a text cannot be read as settings"
 	case "secret-not-text":
