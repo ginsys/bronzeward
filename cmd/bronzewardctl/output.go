@@ -164,7 +164,13 @@ func (e *env) render(raw []byte) ([]byte, error) {
 		return nil, err
 	}
 	block(&n)
-	return yaml.Marshal(&n)
+	b, err := yaml.Marshal(&n)
+	if err != nil {
+		return nil, err
+	}
+	// The encoder takes a bidirectional control for a printable character and writes it as it is.
+	// block put each scalar that holds one between double quotes, where \uNNNN is that character.
+	return client.EscapeJSON(b), nil
 }
 
 // printComposite prints a composite's object for -o json or yaml, once and through render: json is
@@ -187,9 +193,13 @@ func (e *env) printComposite(v any) error {
 }
 
 // block drops JSON's flow and quoting styles; the encoder still quotes a string that would
-// otherwise read as another type.
+// otherwise read as another type. A scalar with a character that EscapeJSON writes as \uNNNN is
+// double-quoted, the one style that reads such an escape.
 func block(n *yaml.Node) {
 	n.Style = 0
+	if v := []byte(n.Value); !bytes.Equal(client.EscapeJSON(v), v) {
+		n.Style = yaml.DoubleQuotedStyle
+	}
 	for _, c := range n.Content {
 		block(c)
 	}
