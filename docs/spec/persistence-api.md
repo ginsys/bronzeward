@@ -3265,7 +3265,9 @@ all.
   the place rules refused stays under `blocked`.
 - Where the stored texts of the rows that reach a machine total more than 2 MiB,
   nothing is compared (`too-large`, `unreadable: changes`): the rows are listed
-  and their texts are not read. A page tells the person to undo some of the
+  and their texts are not read. So is it (`too-large`) where the own text of a
+  place with its rows in it is longer than 4 MiB as it is written out: each line
+  carries the indentation of its depth. A page tells the person to undo some of the
   changes. Nothing stored is lost. At this bound, with 450 KiB of imported
   settings, one read took under 5 s and 80 MiB.
 - `runs` is the `Applied` release read as places from the import base, the
