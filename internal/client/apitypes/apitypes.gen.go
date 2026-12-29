@@ -3106,7 +3106,7 @@ type Comparison struct {
 		Role *string `json:"role"`
 	} `json:"machine"`
 
-	// Reason too-large says that the waiting texts that reach the machine pass 2 MiB.
+	// Reason too-large says that the waiting texts that reach the machine pass 2 MiB, or that the text of a place with the changes in it is over 4 MiB as written out.
 	Reason   *ComparisonReason     `json:"reason,omitempty"`
 	Refused  *[]ConfigurationFault `json:"refused,omitempty"`
 	Release  *ConfigurationRelease `json:"release"`
@@ -3122,7 +3122,7 @@ type Comparison struct {
 // ComparisonBlockedKind defines model for Comparison.Blocked.Kind.
 type ComparisonBlockedKind string
 
-// ComparisonReason too-large says that the waiting texts that reach the machine pass 2 MiB.
+// ComparisonReason too-large says that the waiting texts that reach the machine pass 2 MiB, or that the text of a place with the changes in it is over 4 MiB as written out.
 type ComparisonReason string
 
 // ComparisonUnreadable Which side cannot be read, the stored cluster or the one with the changes.

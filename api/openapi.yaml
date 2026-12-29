@@ -5442,7 +5442,9 @@ components:
         reason:
           type: string
           enum: [no-import-base, secret-not-text, not-composed, differs, not-settings, too-large]
-          description: too-large says that the waiting texts that reach the machine pass 2 MiB.
+          description: >-
+            too-large says that the waiting texts that reach the machine pass 2 MiB, or that the text of a place
+            with the changes in it is over 4 MiB as written out.
         unreadable:
           type: string
           enum: [stored, changes]

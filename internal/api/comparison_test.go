@@ -492,6 +492,20 @@ func TestComparisonLeftOutInsideAValue(t *testing.T) {
 	if line := b.line("", "/machine/kubelet/extraConfig/X"); !*b.Compared || !strings.HasSuffix(line, "| false 1") || len(b.changed()) != 0 {
 		t.Errorf("%s\n%s", line, raw)
 	}
+	// Nor where the rules refuse the setting around it and today's order decides it: two texts as strong
+	// as each other give two values or two lists, or a later one leaves out what the first gives. Beside
+	// it stands a setting that today's order decides.
+	for _, texts := range [][2]string{{"first", "second"}, {"[first]", "[second]"}, {"first", "{$patch: delete}"},
+		{"{other: v}", "{$patch: delete}"}, {"{}", "{$patch: delete}"}} {
+		for _, below := range []string{"/child", "/child/deeper"} {
+			raw, b = comparedUnit(t, storedShape{fragments: []shapeText{{"cluster", kubelet(texts[0] + ", Y: y")}, {"cluster", kubelet(texts[1])}}},
+				waiting("r", "worker", "leave-out", "/machine/kubelet/extraConfig/X"+below, ""),
+				waiting("y", "worker", "leave-out", "/machine/kubelet/extraConfig/Y"+below, ""))
+			if !*b.Compared || len(b.changed()) != 0 || len(b.Blocked) != 0 {
+				t.Errorf("%v %s: %v %q %s", texts, below, *b.Compared, b.changed(), raw)
+			}
+		}
+	}
 }
 
 // A number where Talos takes a text is written as one, by a row or by a fragment.
@@ -525,6 +539,9 @@ func TestComparisonBlamedRow(t *testing.T) {
 	list := func(name string) string { return "version: v1alpha1\nmachine:\n  certSANs: [" + name + "]\n" }
 	env := func(v string) string { return "version: v1alpha1\nmachine:\n  env: {A: " + v + "}\n" }
 	const x = "/machine/kubelet/extraConfig/X"
+	kubeletX := func(v string) string {
+		return "version: v1alpha1\nmachine:\n  kubelet: {extraConfig: {X: " + v + "}}\n"
+	}
 	for _, c := range []struct {
 		name  string
 		shape storedShape
@@ -544,6 +561,12 @@ func TestComparisonBlamedRow(t *testing.T) {
 		{"a removed value", storedShape{extra: env("mine"), fragments: []shapeText{{"cluster", env("x")}, {"cluster", env("y")}}},
 			[]waitingRow{waiting("other", "machine", "set", "/machine/env/B", "b"), waiting("removes", "machine", "unset", "/machine/env/A", "")},
 			[]string{blockedPlace + " removes"}},
+		{"not a weaker value beside what is uncovered", storedShape{extra: env("mine"), fragments: []shapeText{{"role", env("x")}, {"role", env("y")}}},
+			[]waitingRow{waiting("wider", "all", "set", "/machine/env/A", "z"), waiting("removes", "machine", "unset", "/machine/env/A", "")},
+			[]string{blockedPlace + " removes"}},
+		{"a wider value that takes part, beside a removed one", storedShape{extra: kubeletX("mine"), fragments: []shapeText{{"site", kubeletX("old")}}},
+			[]waitingRow{waiting("removes", "machine", "unset", x, ""), waiting("child", "worker", "set", x+"/child", "new")},
+			[]string{blockedPlace + " child"}},
 	} {
 		raw, b := comparedUnit(t, c.shape, c.rows...)
 		var got []string
