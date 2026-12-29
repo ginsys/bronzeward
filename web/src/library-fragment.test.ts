@@ -71,8 +71,8 @@ afterEach(async () => {
   box.remove();
 });
 
-const mount = (child: unknown, shell: Record<string, unknown> = {}) =>
-  act(async () => root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["author"], offline: false, revision: 61, ...shell } as never }, h(ReadsProvider, { value: reads }, child as never)))));
+const mount = (child: unknown, shell: Record<string, unknown> = {}, reading: Reads = reads) =>
+  act(async () => root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["author"], offline: false, revision: 61, ...shell } as never }, h(ReadsProvider, { value: reading }, child as never)))));
 const page = (of: Fragment, shell?: Record<string, unknown>) => mount(h(LibraryFragment, { head: of }), shell);
 const until = (ok: () => boolean) => waitFor(ok, box);
 const says = (words: string) => until(() => box.textContent!.includes(words));
@@ -133,6 +133,21 @@ describe("New fragment", () => {
     await says("The library holds a fragment with this name already.");
     expect(document_()!.value).toBe(TEXT);
     expect(box.querySelector('a[href="/sources"]')).not.toBeNull();
+  });
+
+  test("after its save it is that fragment: no change to save, and a later stale base shows the saved text", async () => {
+    replies = [json(201, head("frv_1", 1)), refusal(409, "conflict", { rule: "stale-base", name: "ntp" })];
+    answers["/fragments/frg_ntp"] = head("frv_3", 3);
+    answers["/fragment-revisions/frv_3"] = revisionBody("frv_3", 3, "machine: {}\n");
+    await mount(h(NewFragment));
+    await type('input[type="text"]', "ntp");
+    await write(TEXT);
+    await press("Save");
+    await says("No change to save.");
+    await write(CHANGED);
+    await press("Save");
+    await until(() => button("Base my text on version 3") !== undefined);
+    expect(box.textContent).not.toContain("The library holds a fragment with this name already.");
   });
 
   test("an empty text is not sent", async () => {
@@ -213,6 +228,34 @@ describe("a fragment's page", () => {
     await press("Save");
     await says("ntp saved as version 4.");
     expect(sent[1]!.body).toMatchObject({ document: CHANGED, baseRevision: "frv_3" });
+  });
+
+  test.each([
+    ["a saved text", revisionBody("frv_3", 3, "machine: {}\n"), head("frv_3", 3), "Base my text on version 3"],
+    ["nothing, where it was taken out", undefined, head("frv_1", 1, { revision: null, revisionNumber: null }), "Save my text anyway"],
+  ])("basing the text on %s lets the person save the text they opened again", async (_, theirs, now, label) => {
+    replies = [refusal(409, "conflict", { rule: "stale-base", name: "ntp" })];
+    answers["/fragments/frg_ntp"] = now;
+    if (theirs !== undefined) answers["/fragment-revisions/frv_3"] = theirs;
+    await page(head("frv_1", 1));
+    await write(CHANGED);
+    await press("Save");
+    await press(label);
+    await write(TEXT);
+    expect(button("Save")!.disabled).toBe(false);
+    expect([...unsaved]).toEqual(["fragment ntp of the library"]);
+  });
+
+  test("keeps the typed text where a later read of the fragment is refused, under the reason", async () => {
+    answers["/fragments/frg_ntp"] = head("frv_1", 1);
+    const item = () => h(SourceItem, { kind: "fragment", id: "frg_ntp" });
+    const failing = { ...reads, failure: () => "the read was refused" } as unknown as Reads;
+    await mount(item(), {}, failing);
+    await write(CHANGED);
+    delete answers["/fragments/frg_ntp"];
+    await mount(item(), {}, { ...failing, again: 1 });
+    await says("the read was refused");
+    expect(document_()?.value).toBe(CHANGED);
   });
 
   test.each([

@@ -228,6 +228,7 @@ details.about > p { margin: var(--s2) 0 0; padding-inline-start: var(--s4); bord
 .panel > dl { margin: 0; padding: var(--s4); border: 0; border-radius: 0 0 0.375rem 0.375rem; background-color: transparent; }
 .panel > p { margin-block: 0 var(--s3); }
 .panel > .panel-head + p { margin-block-start: var(--s4); }
+.panel p.after-form { margin-block-start: var(--s3); }
 .panel .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3) var(--s5); }
 .panel .row p { margin: 0; flex: 1 1 24rem; }
 .panel .row .actions { margin-inline-start: auto; }

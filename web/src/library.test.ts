@@ -85,6 +85,21 @@ describe("the Library", () => {
     expect(box.textContent).not.toContain(EMPTY_WORDS);
   });
 
+  test("lists both by name, rows and names inside a row, whatever order the server answers in", async () => {
+    library();
+    const held_ = (...profiles: [string, string][]) => profiles.map(([profile, name]) => ({ profile, cluster: null, name, revision: "prv_1", fragmentRevision: "frv_ntp", number: 1 }));
+    answers["/profiles"] = { items: [head("prf_rack", "rack", null), head("prf_common", "common", null)] };
+    answers["/profiles/prf_rack/adoptions"] = { items: [] };
+    answers["/fragments/frg_ntp"] = head("frg_ntp", "ntp", null, { heldBy: held_(["prf_rack", "rack"], ["prf_common", "common"]) });
+    answers["/fragments/frg_dns"] = head("frg_dns", "dns", null, { heldBy: held_(["prf_common", "common"]) });
+    await mount();
+    await until(() => cells(PROFILES, "common")[0] === "dns, ntp");
+    await until(() => cells(FRAGMENTS, "ntp")[1] === "common, rack");
+    const names = (panel: string) => [...table(panel)!.querySelectorAll("tbody th")].map((th) => th.textContent);
+    expect(names(PROFILES)).toEqual(["common", "rack"]);
+    expect(names(FRAGMENTS)).toEqual(["dns", "ntp"]);
+  });
+
   test("shows the names at once, says reading until a row's read is in, and not read where it failed", async () => {
     library();
     held.add("/fragments/frg_ntp/adoptions");
