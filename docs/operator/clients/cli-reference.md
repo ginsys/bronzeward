@@ -659,9 +659,10 @@ each setting of a machine or a place, what gives it and what that beats.
 
 <cluster> is an identifier or the name of one cluster. --place reads what the fragments give all machines, the default, or the
 machines of one role. --machine reads what one machine gets, by its name or its ID (mch_...). It reads what is published, with no draft,
-and changes nothing. FROM is the text that gives a setting, BEATS what that text beats. What the answer does not say stands above
-the table. The values of a machine's own settings are shown only to a person who may read its imported configuration, for which
-the role author is needed and not always enough. A long value is cut; -o yaml prints it whole. --place needs API revision 56 or later, --machine 54.
+and changes nothing. FROM is the text that gives a setting, with any that says the same, and BEATS what that text beats. Where no
+single text is named, FROM lists every text that speaks of the setting. What the answer does not say stands above the table. The
+values of a machine's own settings are shown only to a person who may read its imported configuration, for which the role author
+is needed and not always enough. A long value is cut; -o yaml prints it whole. --place needs API revision 56 or later, --machine 54.
 
 Roles: any.
 
