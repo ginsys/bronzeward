@@ -627,6 +627,46 @@ func TestComparisonEmptyText(t *testing.T) {
 	}
 }
 
+// A text stored over a bound is never a server error. Where it counts for the place of a row alone the
+// rows cannot be saved; where it counts for the machine nothing is compared (§3.1.2).
+func TestComparisonOverBound(t *testing.T) {
+	e := newComparisonEnv(t, comparisonImport(t, "a"), comparisonFragment(), "")
+	author := e.human("h-author")
+	want := []string{e.row("all", "set", "", "/machine/env/BW_A", "v"), e.row("all", "set", "", "/machine/env/BW_B", "v")}
+	others := placeEnv{buildEnv: e.buildEnv, names: map[string]string{}}
+	big := others.text("other", "site", "version: v1alpha1\nmachine:\n  env: {BW_C: c}\n")
+	others.joins("other", "worker", false, "site/other")
+	overwrite(t, e.buildEnv, "fragment_revision", big, oversized())
+	raw, b := e.compare(author)
+	var got []string
+	for _, x := range b.Blocked {
+		if x.Kind == blockedDoesNotFit {
+			got = append(got, x.Change)
+		}
+	}
+	slices.Sort(got)
+	slices.Sort(want)
+	if b.Compared == nil || !*b.Compared || !slices.Equal(got, want) {
+		t.Errorf("over the bound elsewhere: %s", raw)
+	}
+
+	var own string // the revision of the machine's fragment
+	if err := e.db.QueryRow(`SELECT head_revision_id FROM fragment WHERE name = 'network'`).Scan(&own); err != nil {
+		t.Fatal(err)
+	}
+	overwrite(t, e.buildEnv, "fragment_revision", own, oversized())
+	raw, b = e.compare(author)
+	if b.Compared == nil || *b.Compared || b.Reason != unreadText || b.Unreadable != unreadableStored {
+		t.Errorf("over the bound here: %.600s", raw)
+	}
+	noneOf(t, raw, overMarker)
+	raw, b = e.compare(e.human("h-viewer"))
+	if !b.Withheld || len(b.Settings) != 2 {
+		t.Errorf("a viewer over the bound: %.600s", raw)
+	}
+	noneOf(t, raw, overMarker)
+}
+
 // Each line of a deep setting carries its indentation, so a short row can write out very long: the
 // text with the rows in it is held to a length before it is read again.
 func TestComparisonGrown(t *testing.T) {

@@ -364,8 +364,8 @@ func TestChangeBareRefusals(t *testing.T) {
 	// What "nothing here" says: under a block that this place leaves out, it names the block.
 	for pointer, want := range map[string]string{
 		"/machine/env/BW_NONE":            "This place says nothing of its own here.",
-		"/machine/kubelet/extraArgs/a":    "This place leaves out /machine/kubelet/extraArgs as a whole. Use the wider value there.",
-		"/machine/kubelet/extraArgs/a/b":  "This place leaves out /machine/kubelet/extraArgs as a whole. Use the wider value there.",
+		"/machine/kubelet/extraArgs/a":    "This place leaves out /machine/kubelet/extraArgs as a whole. Take that out first.",
+		"/machine/kubelet/extraArgs/a/b":  "This place leaves out /machine/kubelet/extraArgs as a whole. Take that out first.",
 		"/machine/kubelet/extraConfig/ab": "This place says nothing of its own here.",
 	} {
 		p := wantProblem(t, c.post(importer, un(c.machine, pointer)), 409, "conflict")
