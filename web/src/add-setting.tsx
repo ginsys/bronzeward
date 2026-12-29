@@ -70,7 +70,8 @@ export function AddSetting({ onPage, contract }: { onPage: ReadonlySet<string>; 
     const to = go.current === "opener" ? opener.current : go.current === "finder" ? finder.current : null;
     if (to === null) return;
     go.current = undefined;
-    to.focus();
+    // Not where the person moved on to another control meanwhile.
+    if (focusLost(document.activeElement, document.body)) to.focus();
   });
   if (editing === undefined || !editing.may) return null;
   if (list === undefined) return null;
@@ -276,7 +277,9 @@ export function Waiting({ onPage, wider, contract }: { onPage: ReadonlySet<strin
     const id = JSON.stringify(["machine" in at ? at.machine : at.place, c.document ?? "", c.pointer ?? ""]);
     lines.set(id, { ...emptyRow(c.document ?? "", c.pointer ?? ""), at, id });
   }
-  const rows = [...lines.values()].filter((r) => !onPage.has(settingWords(r.document, r.pointer)));
+  const own = (r: Waits) => JSON.stringify(r.at) === JSON.stringify(editing.target);
+  // This place's own line stands before a wider one of the same setting, so that Go to it opens what can be changed.
+  const rows = [...lines.values()].filter((r) => !onPage.has(settingWords(r.document, r.pointer))).sort((a, b) => Number(own(b)) - Number(own(a)));
   if (rows.length === 0) return null;
   return (
     <section className="waits-here" aria-label="Waits here">
@@ -290,7 +293,7 @@ export function Waiting({ onPage, wider, contract }: { onPage: ReadonlySet<strin
                 <h5>{shown(s.title)}</h5>
                 <ul>
                   {(s.rows as readonly (Named & Waits)[]).map((r) => (
-                    <Line key={r.id} editing={editing} row={r} own={JSON.stringify(r.at) === JSON.stringify(editing.target)} typable={all !== undefined && addable(all, r.document, r.pointer)} touched={() => setKept((k) => new Map(k).set(r.id, r))} />
+                    <Line key={r.id} editing={editing} row={r} own={own(r)} typable={all !== undefined && addable(all, r.document, r.pointer)} touched={() => setKept((k) => new Map(k).set(r.id, r))} />
                   ))}
                 </ul>
               </section>

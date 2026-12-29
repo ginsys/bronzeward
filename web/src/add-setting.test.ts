@@ -294,6 +294,70 @@ describe("a waiting change of a setting that cannot be typed here", () => {
   });
 });
 
+describe("where the cursor is after an Add that answers late", () => {
+  const other = () => change("chg_1", { document: "SysctlConfig", pointer: "/params/vm.z", value: "1\n" });
+  const sendOne = async () => {
+    let answerNow!: () => void;
+    serve([], [other()]);
+    await mount();
+    await until(() => button("Change", waitsHere() ?? box) !== undefined, box);
+    await press(button("Change", waitsHere()!)!);
+    await pick("certsan", "v1alpha1 · machine.certSANs");
+    await put(adding().querySelector("textarea")!, "a.example");
+    answers = [(() => new Promise<Response>((r) => (answerNow = () => {
+      served[LIST] = { items: [other(), change("chg_new")] };
+      r(json(201, change("chg_new")));
+    }))) as unknown as () => Response];
+    await add();
+    return async () => {
+      await act(async () => answerNow());
+      await settle();
+    };
+  };
+  const addedLine = () => [...waitsHere()!.querySelectorAll<HTMLElement>("li.setting")].find((l) => l.textContent!.includes("certSANs"))!;
+
+  test("a person who types in another field stays in it", async () => {
+    const answer = await sendOne();
+    const field = waitsHere()!.querySelector<HTMLElement>("input, textarea")!;
+    field.focus();
+    await answer();
+    expect(box.querySelector("section.adding")).toBeNull();
+    expect(document.activeElement).toBe(field);
+  });
+
+  test("a person who has not moved goes to the line that was added", async () => {
+    const answer = await sendOne();
+    await answer();
+    await until(() => document.activeElement === addedLine(), box);
+  });
+});
+
+describe("Go to it where a wider place waits for the setting too", () => {
+  const all = change("chg_1");
+  const atWorkers = change("chg_2", { place: "worker" });
+  const workers = async (waiting: Change[]) => {
+    serve([], waiting);
+    served[`${AT}?place=worker`] = answer("worker", []);
+    await mount("place=worker");
+    await pick("certsan", "v1alpha1 · machine.certSANs");
+  };
+
+  test("this place's own line is the one it opens", async () => {
+    await workers([all, atWorkers]);
+    await press(button("Go to it", adding())!);
+    await until(() => waitsHere()!.querySelector("form") !== null, box);
+    const li = waitsHere()!.querySelector("form")!.closest("li")!;
+    expect(li.textContent).not.toContain("Waits at All machines:");
+    expect(li.contains(document.activeElement)).toBe(true);
+  });
+
+  test("with a line of All machines only, the setting is offered for this place", async () => {
+    await workers([all]);
+    expect(button("Go to it", adding())).toBeUndefined();
+    expect(adding().querySelector("form")).not.toBeNull();
+  });
+});
+
 describe("the panel that wrote, and the name it wrote", () => {
   test("a late answer to an earlier panel leaves the one picked since", async () => {
     let answerNow!: (r: Response) => void;

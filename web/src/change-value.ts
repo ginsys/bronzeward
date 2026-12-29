@@ -39,12 +39,13 @@ const textual = (node: unknown): boolean =>
 
 // The field of the value `from` (undefined where there is none or it is not shown) at a setting that takes `takes`
 // (undefined where the schema does not say).
-export function fieldFor(takes: Takes | undefined, from: string | undefined): Field {
+export function fieldFor(takes: Takes | "yaml" | undefined, from: string | undefined): Field {
   // A value that cannot be shown as it is starts no field: an edit would send the stand-ins for what is hidden.
   if (from !== undefined && safeLines(from) !== from) return { kind: "yaml", text: "", from: undefined };
   const doc = from === undefined ? undefined : parseDocument(from);
   const node = doc !== undefined && doc.errors.length === 0 ? doc.contents : undefined;
   const yaml: Field = { kind: "yaml", text: from ?? "", from };
+  if (takes === "yaml") return yaml;
   // Where the schema says nothing, a shown text or list of texts decides; an empty or absent value decides nothing.
   if (takes === undefined) {
     if (textual(node)) return fieldFor({ type: "string" }, from);
