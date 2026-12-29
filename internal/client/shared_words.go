@@ -16,9 +16,9 @@ func SharedNext(x *Context, code string, doc map[string]any) string {
 	named := strings.TrimSpace(s("kind") + " " + s("name"))
 	switch {
 	case code == "validation-failed" && s("rule") == "library-reference":
-		return "a shared document holds no secret reference, so a fragment that holds a secret stays in one cluster: set it there, without --library."
+		return fmt.Sprintf("a shared document holds no secret reference, so a fragment that holds a secret stays in one cluster: set it in a change of that cluster (%s).", x.Command("help fragment set"))
 	case code == "validation-failed" && s("rule") == "library-removed":
-		return fmt.Sprintf("the shared %s has no head to adopt: bring it back with a shared edit (fragment set --library or profile set --library) and publish that, then adopt it. A cluster that adopted it keeps its revision.", or(named, "name"))
+		return fmt.Sprintf("the shared %s has no head to adopt: bring it back with fragment save or profile save, then adopt it. A cluster that adopted it keeps its revision.", or(named, "name"))
 	case code == "validation-failed" && s("rule") == "name-in-two-scopes":
 		return fmt.Sprintf("this cluster holds the %s as its own and as a shared one: in the same draft remove one of them (rm for the cluster's own, adopt --remove to stop following the shared one) or copy the shared one into the cluster with detach, then publish again.", or(named, "name"))
 	case code == "validation-failed" && s("rule") == "library-pin-conflict":
@@ -43,6 +43,40 @@ func SharedNext(x *Context, code string, doc map[string]any) string {
 		}
 		return at + "Either it names nothing in the applied imported configuration now (the configuration may have changed since you read it), or it lies inside a list, " +
 			"holds a secret reference, is held by another path of the same request, or removing it would leave no document. Run import-base thin again without it."
+	}
+	return ""
+}
+
+// libraryNext is the next step after a refused save or removal in the library (§3.1.3), from the route sent and
+// the problem's members, or "" where the step of any other refusal serves.
+func libraryNext(x *Context, route, code string, doc map[string]any) string {
+	method, rest, ok := strings.Cut(route, " /api/v1/library/")
+	if !ok {
+		return ""
+	}
+	noun := "profile"
+	if strings.HasPrefix(rest, "fragments/") {
+		noun = "fragment"
+	}
+	s := func(k string) string { v, _ := doc[k].(string); return printable(v) }
+	show := func(noun, name string) string { return x.Command(noun + " show " + ShellWord(name)) }
+	switch rule := s("rule"); {
+	case code == "conflict" && rule == "stale-base" && s("profile") != "":
+		return fmt.Sprintf("read the profile with %s, then run the command again with --profile %s.", show("profile", s("profile")), ShellWord(s("profile")))
+	case code == "conflict" && rule == "stale-base" && method == "DELETE":
+		return fmt.Sprintf("read it with %s, then run the command again with --base <the revision it shows>. To remove a cluster's own %s instead, give --draft <draft>.", show(noun, s("name")), noun)
+	case code == "conflict" && rule == "stale-base":
+		return fmt.Sprintf("read it with %s, make your change from what it shows, then run the command again with --base <the revision it shows>, or without --base where the name has none or is taken out.", show(noun, s("name")))
+	case code != "validation-failed":
+		return ""
+	case rule == "pin-not-head":
+		return "name the fragment to pin what the library holds now, or give a revision the profile holds."
+	case rule == "profile-not-holding":
+		return fmt.Sprintf("leave --profile %s out, or change that profile first with %s.", ShellWord(s("profile")), x.Command("profile save "+ShellWord(s("profile"))+" --fragments <name>[,...] --base <prv_ ID>"))
+	case rule == "library-pin-conflict":
+		return "name each fragment once."
+	case rule == "profile-overlap":
+		return "change one of the fragments of each setting, or leave one out of the profile."
 	}
 	return ""
 }

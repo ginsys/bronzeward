@@ -45,7 +45,7 @@ func libraryNamed(c *client.Client, k sharedKind, name string) (*apitypes.Fragme
 		own = append(own, all[i])
 	}
 	if len(own) == 0 {
-		return nil, nil, ef("there is no shared %s %s; %s lists the library, and a draft write with --library makes one (%s)", k.name, client.ShellWord(name), c.Context.Command(k.name+" list"), c.Context.Command("help "+k.name+" set"))
+		return nil, nil, ef("there is no shared %s %s; %s lists the library, and %s save makes one (%s)", k.name, client.ShellWord(name), c.Context.Command(k.name+" list"), k.name, c.Context.Command("help "+k.name+" save"))
 	}
 	names, _ := clusterNames(c)
 	reads := make([]string, len(own))
@@ -103,15 +103,17 @@ func (e *env) libraryListCmd(k sharedKind, args []string) error {
 func emptyLibrary(w io.Writer, x *client.Context, k sharedKind, revision int) {
 	if k == fragmentKind {
 		fmt.Fprintln(w, "Nothing here yet. A fragment is a piece of Talos configuration about one subject.")
-		contract := ""
-		if revision >= 47 {
-			contract = " --contract <vX.Y>"
-		}
-		tf(w, "Make one, on Linux, with: %s\n", x.Command("fragment set <name> --library"+contract+" --draft <draft> --layer <layer> --file <path>"))
-		return
+	} else {
+		fmt.Fprintln(w, "Nothing here yet. A profile is a set of library fragments under one name; where the library holds none, make a fragment first.")
 	}
-	fmt.Fprintln(w, "Nothing here yet. A profile is a set of library fragments under one name; where the library holds none, make a fragment first. Make a profile with:")
-	tf(w, "%s\n", x.Command("profile set <name> --library --draft <draft> --fragments <name>[,...]"))
+	switch {
+	case revision < k.saveRevision():
+		tf(w, "Making one needs a server at API revision %d or later.\n", k.saveRevision())
+	case k == fragmentKind:
+		tf(w, "Make one, on Linux, with: %s\n", x.Command("fragment save <name> --file <path> --contract <vX.Y>"))
+	default:
+		tf(w, "Make a profile with: %s\n", x.Command("profile save <name> --fragments <name>[,...]"))
+	}
 }
 
 // libraryShow prints the current revision of a library name: a fragment's text, or a profile's pins.
@@ -148,7 +150,7 @@ func (e *env) libraryShow(k sharedKind, name string, document bool) error {
 		}
 		return e.emit(r.Body, func(w *tabwriter.Writer) {
 			tf(w, "Fragment %s, layer %s, made for Talos %s\t%s\n", h.Name, h.Layer, or(h.Contract, "-"), sharedLibrary)
-			tf(w, "Revision %s: give %s as --base when you change this text\n", numbered(rev.Id, &rev.Number), rev.Id)
+			tf(w, "Revision %s: give %s as --base to fragment save when you change this text\n", numbered(rev.Id, &rev.Number), rev.Id)
 			tf(w, "History: %s\n", c.Context.Command("fragment history "+h.Id))
 			fmt.Fprintln(w, "Text:")
 			lines(w, "  ", rev.Document)
@@ -170,7 +172,7 @@ func (e *env) writeDocument(r *apitypes.FragmentRevisionBody) error {
 	if _, err := io.WriteString(e.out.(tableGuard).raw, r.Document); err != nil {
 		return outputFailed{err}
 	}
-	return tf(e.err, "%s revision %d: give %s as --base when you change this text.\n", r.Name, r.Number, r.Id)
+	return tf(e.err, "%s revision %d: give %s as --base to fragment save when you change this text.\n", r.Name, r.Number, r.Id)
 }
 
 func (e *env) libraryShowProfile(c *client.Client, h *apitypes.FragmentBody, raw []byte) error {
@@ -201,7 +203,7 @@ func (e *env) libraryShowProfile(c *client.Client, h *apitypes.FragmentBody, raw
 	}
 	return e.emit(raw, func(w *tabwriter.Writer) {
 		tf(w, "Profile %s\t%s\n", h.Name, sharedLibrary)
-		tf(w, "Revision %s: give %s as --base when you change it\n", numbered(rev.Id, &rev.Number), rev.Id)
+		tf(w, "Revision %s: give %s as --base to profile save when you change it\n", numbered(rev.Id, &rev.Number), rev.Id)
 		tf(w, "History: %s\n", c.Context.Command("profile history "+h.Id))
 		fmt.Fprintln(w, "FRAGMENT\tPINNED\tLIBRARY NOW")
 		for _, p := range pins {

@@ -22,8 +22,8 @@ commands:
   machine      list, show, timeline, observations, add, set-endpoint, rename, freeze, unfreeze
   config       show
   drift        show, adopt, revert
-  fragment     list, show, history, set, rm, adopt, detach, uses
-  profile      list, show, history, set, rm, adopt, detach, uses
+  fragment     list, show, history, save, set, rm, adopt, detach, uses
+  profile      list, show, history, save, set, rm, adopt, detach, uses
   assignment   show, history, set, rm
   draft        list, show, create, discard, impact
   import       start, status, review, mark, continue, takeover, abandon
@@ -752,8 +752,9 @@ configuration fragments
   fragment list               the shared library's fragments
   fragment show               show a fragment by name, or a head or revision
   fragment history            a fragment's revisions
+  fragment save               save a shared fragment in the library
   fragment set                set a fragment in a draft
-  fragment rm                 remove a fragment from a draft
+  fragment rm                 take a shared fragment out of the library, or a cluster's own out in a draft
   fragment adopt              adopt a shared fragment in a draft
   fragment detach             copy an adopted fragment into the cluster and stop following it
   fragment uses               where a shared fragment is used
@@ -804,36 +805,51 @@ Flags: --all, --cursor, --limit
 Global flags and exit codes: bronzewardctl help global.
 ```
 
+### fragment save
+
+```text
+usage: bronzewardctl fragment save <name> --file <path or -> [--contract <vX.Y>] [--base <frv_ ID>] [--profile <name or name=prv_ ID>]...
+
+save a shared fragment in the library.
+
+saves the shared fragment at once: no draft, no cluster, and no machine changes. The text comes from a file, or - for
+standard input. --contract is the Talos version the fragment is made for, as a cluster names it (v1.14): the first
+revision of a name needs it, and a later one names the same version or leaves it out.
+--base is the revision ID you read, as `show <name>` or the last save printed it. Leave it out for a new name and for
+one taken out. A save that names another revision is refused, so what another person saved is not overwritten.
+--profile saves a library profile with the fragment, all or nothing: its current revision with the new text in place of
+the old. Give it once for each profile; a repeat gives <name>=<prv_ ID> as the outcome-unknown block printed it.
+fragment save runs on Linux only. Saving takes author on the whole installation; repeat a save with the outcome-unknown block's flags.
+
+Roles: author.
+
+Flags: --base, --contract, --expect-epoch, --expect-principal, --file, --idempotency-key, --profile
+
+Global flags and exit codes: bronzewardctl help global.
+```
+
 ### fragment set
 
 ```text
 usage: bronzewardctl fragment set <name> --draft <draft> --layer <layer> --file <path or -> [--declarations <path>]
-                     [--marks] [--library [--contract <vX.Y>] [--following <frv_ ID>]] [--base <frv_ ID>] [--ingest-wait <duration>]
+                     [--marks] [--base <frv_ ID>] [--ingest-wait <duration>]
 
 set a fragment in a draft.
 
 the document comes from a file, or - for standard input; --marks reads one mark per line from a prompt or standard input
 until an empty line. fragment set runs on Linux only. A repeat waits while the first request still ingests, for
 --ingest-wait (2m) or the server's claim lease, whichever is longer.
---library writes a shared entry instead of the cluster's own: publishing the draft moves this cluster to it and no other cluster.
-A shared document holds no secret reference, so a fragment with a secret stays in one cluster.
---contract is the Talos version the shared fragment is made for, as a cluster names it (v1.14). The first revision of a shared
-name needs it; a later one names the same version or leaves it out.
 --base is the revision ID whose content you read, the current one show printed for the head. It is required where the
-write would be the draft's first of that name or machine (every write of a shared one) and something is published
+write would be the draft's first of that name or machine and something is published
 there; leave it out where nothing is. A write that names another revision, or none where one is needed, is refused,
 so a change published since you read is not overwritten; the refusal names the head.
---following is the revision ID of the shared name that this cluster follows, as `uses` prints it in the
-cluster's row with - under VIA; leave it out where the whole `uses <name>` list has no such row. It must be the
-revision the cluster holds now: a write that names another one, or none where one is held, is refused, so an
-adoption changed since you read it is not replaced; the refusal names the shared head.
 A write to a draft sends the ETag of the last draft show or write of that draft, or --if-match <etag>; if the draft
 changed since, it saves nothing and says so. Draft writes take author; repeat one with the outcome-unknown block's flags,
 --if-match included.
 
 Roles: author.
 
-Flags: --base, --contract, --declarations, --draft, --expect-epoch, --expect-principal, --file, --following, --idempotency-key, --if-match, --ingest-wait, --layer, --library, --marks
+Flags: --base, --declarations, --draft, --expect-epoch, --expect-principal, --file, --idempotency-key, --if-match, --ingest-wait, --layer, --marks
 
 Global flags and exit codes: bronzewardctl help global.
 ```
@@ -841,13 +857,16 @@ Global flags and exit codes: bronzewardctl help global.
 ### fragment rm
 
 ```text
-usage: bronzewardctl fragment rm <name> --draft <draft> [--library] [--base <frv_ ID>]
+usage: bronzewardctl fragment rm <name> --base <frv_ ID>
+       bronzewardctl fragment rm <name> --draft <draft> [--base <frv_ ID>]
 
-remove a fragment from a draft.
+take a shared fragment out of the library, or a cluster's own out in a draft.
 
---library removes the shared fragment's head; no cluster loses it by that, each keeps its adoption.
+without --draft: takes the shared fragment out of the library at once. No machine changes, and clusters that adopted it
+and profiles that hold it keep their revision. --base is then required, and -o json and yaml print nothing.
+With --draft: removes the cluster's own fragment in that draft.
 --base is the revision ID whose content you read, the current one show printed for the head. It is required where the
-write would be the draft's first of that name or machine (every write of a shared one) and something is published
+write would be the draft's first of that name or machine and something is published
 there; leave it out where nothing is. A write that names another revision, or none where one is needed, is refused,
 so a change published since you read is not overwritten; the refusal names the head.
 A write to a draft sends the ETag of the last draft show or write of that draft, or --if-match <etag>; if the draft
@@ -856,7 +875,7 @@ changed since, it saves nothing and says so. Draft writes take author; repeat on
 
 Roles: author.
 
-Flags: --base, --draft, --expect-epoch, --expect-principal, --idempotency-key, --if-match, --library
+Flags: --base, --draft, --expect-epoch, --expect-principal, --idempotency-key, --if-match
 
 Global flags and exit codes: bronzewardctl help global.
 ```
@@ -938,8 +957,9 @@ profiles of fragments
   profile list                the shared library's profiles
   profile show                show a profile by name, or a head or revision
   profile history             a profile's revisions
+  profile save                save a shared profile in the library
   profile set                 set a profile in a draft
-  profile rm                  remove a profile from a draft
+  profile rm                  take a shared profile out of the library, or a cluster's own out in a draft
   profile adopt               adopt a shared profile in a draft
   profile detach              copy an adopted profile into the cluster and stop following it
   profile uses                where a shared profile is used
@@ -987,32 +1007,46 @@ Flags: --all, --cursor, --limit
 Global flags and exit codes: bronzewardctl help global.
 ```
 
+### profile save
+
+```text
+usage: bronzewardctl profile save <name> --fragments <name or frv_ ID>[,...] [--base <prv_ ID>]
+
+save a shared profile in the library.
+
+saves the shared profile at once: no draft, no cluster, and no machine changes. A fragment name pins the revision the
+library holds now; a revision ID pins that one, which is the newest or one the profile holds now.
+--base is the revision ID you read, as `show <name>` or the last save printed it. Leave it out for a new name and for
+one taken out. A save that names another revision is refused, so what another person saved is not overwritten.
+Saving takes author on the whole installation; repeat a save with the outcome-unknown block's flags.
+
+Roles: author.
+
+Flags: --base, --expect-epoch, --expect-principal, --fragments, --idempotency-key
+
+Global flags and exit codes: bronzewardctl help global.
+```
+
 ### profile set
 
 ```text
-usage: bronzewardctl profile set <name> --draft <draft> --fragments <name or frv_ ID>[,...] [--library [--following <prv_ ID>]] [--base <prv_ ID>]
+usage: bronzewardctl profile set <name> --draft <draft> --fragments <name or frv_ ID>[,...] [--base <prv_ ID>]
 
 set a profile in a draft.
 
 a fragment name pins the revision this cluster composes for it: the draft's own or adopted entry, else the cluster's own
-head revision, else the revision the cluster adopted. With --library a name pins the shared fragment's revision instead.
---library writes a shared entry instead of the cluster's own: publishing the draft moves this cluster to it and no other cluster.
-A shared document holds no secret reference, so a fragment with a secret stays in one cluster.
+head revision, else the revision the cluster adopted.
 --base is the revision ID whose content you read, the current one show printed for the head. It is required where the
-write would be the draft's first of that name or machine (every write of a shared one) and something is published
+write would be the draft's first of that name or machine and something is published
 there; leave it out where nothing is. A write that names another revision, or none where one is needed, is refused,
 so a change published since you read is not overwritten; the refusal names the head.
---following is the revision ID of the shared name that this cluster follows, as `uses` prints it in the
-cluster's row with - under VIA; leave it out where the whole `uses <name>` list has no such row. It must be the
-revision the cluster holds now: a write that names another one, or none where one is held, is refused, so an
-adoption changed since you read it is not replaced; the refusal names the shared head.
 A write to a draft sends the ETag of the last draft show or write of that draft, or --if-match <etag>; if the draft
 changed since, it saves nothing and says so. Draft writes take author; repeat one with the outcome-unknown block's flags,
 --if-match included.
 
 Roles: author.
 
-Flags: --base, --draft, --expect-epoch, --expect-principal, --following, --fragments, --idempotency-key, --if-match, --library
+Flags: --base, --draft, --expect-epoch, --expect-principal, --fragments, --idempotency-key, --if-match
 
 Global flags and exit codes: bronzewardctl help global.
 ```
@@ -1020,13 +1054,16 @@ Global flags and exit codes: bronzewardctl help global.
 ### profile rm
 
 ```text
-usage: bronzewardctl profile rm <name> --draft <draft> [--library] [--base <prv_ ID>]
+usage: bronzewardctl profile rm <name> --base <prv_ ID>
+       bronzewardctl profile rm <name> --draft <draft> [--base <prv_ ID>]
 
-remove a profile from a draft.
+take a shared profile out of the library, or a cluster's own out in a draft.
 
---library removes the shared profile's head; no cluster loses it by that, each keeps its adoption.
+without --draft: takes the shared profile out of the library at once. No machine changes, and clusters that adopted it
+keep their revision. --base is then required, and -o json and yaml print nothing.
+With --draft: removes the cluster's own profile in that draft.
 --base is the revision ID whose content you read, the current one show printed for the head. It is required where the
-write would be the draft's first of that name or machine (every write of a shared one) and something is published
+write would be the draft's first of that name or machine and something is published
 there; leave it out where nothing is. A write that names another revision, or none where one is needed, is refused,
 so a change published since you read is not overwritten; the refusal names the head.
 A write to a draft sends the ETag of the last draft show or write of that draft, or --if-match <etag>; if the draft
@@ -1035,7 +1072,7 @@ changed since, it saves nothing and says so. Draft writes take author; repeat on
 
 Roles: author.
 
-Flags: --base, --draft, --expect-epoch, --expect-principal, --idempotency-key, --if-match, --library
+Flags: --base, --draft, --expect-epoch, --expect-principal, --idempotency-key, --if-match
 
 Global flags and exit codes: bronzewardctl help global.
 ```
@@ -1159,7 +1196,7 @@ assign configuration to a machine in a draft.
 the layer is global, site, cluster, role, workload or override. --none instead selects nothing, so the machine's
 configuration is its import base, with its own name as its hostname where the base sets none (compilation §6.1 decision 2).
 --base is the revision ID whose content you read, the current one show printed for the head. It is required where the
-write would be the draft's first of that name or machine (every write of a shared one) and something is published
+write would be the draft's first of that name or machine and something is published
 there; leave it out where nothing is. A write that names another revision, or none where one is needed, is refused,
 so a change published since you read is not overwritten; the refusal names the head.
 A write to a draft sends the ETag of the last draft show or write of that draft, or --if-match <etag>; if the draft
@@ -1182,7 +1219,7 @@ remove a machine's assignment from a draft.
 
 <machine> is a machine's name or its ID (mch_...). A name that two clusters hold needs --cluster, a cluster's name or ID, or the ID.
 --base is the revision ID whose content you read, the current one show printed for the head. It is required where the
-write would be the draft's first of that name or machine (every write of a shared one) and something is published
+write would be the draft's first of that name or machine and something is published
 there; leave it out where nothing is. A write that names another revision, or none where one is needed, is refused,
 so a change published since you read is not overwritten; the refusal names the head.
 A write to a draft sends the ETag of the last draft show or write of that draft, or --if-match <etag>; if the draft

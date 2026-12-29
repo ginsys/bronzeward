@@ -940,7 +940,7 @@ else: no adoption, release or machine.
 same two routes for a profile (API revision 59), and a fragment saved together
 with profiles and `heldBy` (API revision 61), each with every check, role and
 refusal of this section. **Built in `bronzewardctl`:** the reads `fragment list`, `profile list`, `show <name>` and
-`uses`. **Specified, not built:** the commands that save and remove, and a web page.
+`uses`, and the commands `save` and `rm` that save and remove. **Specified, not built:** a web page.
 
 #### What is stored
 
@@ -1153,12 +1153,12 @@ library save never touches the cluster's, and adopting it there meets
 | after a save of something no cluster uses | "No machine has changed. No cluster uses it yet. To use it, adopt it in a change of a cluster." |
 
 The command line has `fragment save <name> --file <f>`, with `--contract`,
-`--base` and `--profile <name>=<prv>`; `profile save <name> --fragments <frv,...>`
-with `--base`; `fragment uses` and `profile uses`, which take `--behind`; and
-`fragment rm` and `profile rm` with `--base` and no `--draft`. The names of `save`
-and of this `rm` are proposals until built, and the `--library` forms of `set` and
-`rm` go with them. `uses` is built and `adoptions` is gone; `adopt` and `detach`
-stay.
+`--base` and `--profile <name>[=<prv>]`; `profile save <name> --fragments
+<name or frv>[,...]` with `--base`; `fragment uses` and `profile uses`, which take
+`--behind`; and `fragment rm` and `profile rm` with `--base` and no `--draft`. The
+`--library` forms of `set` and `rm` are gone, as is `adoptions`; `adopt` and
+`detach` stay. A name in `--profile` or `--fragments` is the revision the library
+holds when the command reads it; a repeat gives the revisions that were sent.
 
 #### Open drafts and the release before
 

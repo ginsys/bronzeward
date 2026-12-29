@@ -94,15 +94,15 @@ func baseOf(v string) *string {
 // profileSet puts a profile in a draft (PUT /drafts/{id}/profiles/{name}). It pins revisions, and
 // --fragments names them by fragment name or frv_ ID (T17).
 func (e *env) profileSet(args []string) error {
-	var draft, fragments, base, following string
-	var library bool
+	var draft, fragments, base string
 	var rf repeatFlags
+	if err := goneFlag("profile set", "save a shared profile with profile save <name> --fragments <name>[,...]", args, "library", "following"); err != nil {
+		return err
+	}
 	pos, err := e.parse("profile set", args, 1, func(fs *flag.FlagSet) {
 		fs.StringVar(&draft, "draft", "", "")
 		fs.StringVar(&base, "base", "", "")
-		fs.StringVar(&following, "following", "", "")
 		fs.StringVar(&fragments, "fragments", "", "")
-		fs.BoolVar(&library, "library", false, "")
 		rf.flags(fs)
 	})
 	if err != nil {
@@ -110,9 +110,6 @@ func (e *env) profileSet(args []string) error {
 	}
 	if draft == "" || fragments == "" {
 		return usageError{errors.New("profile set needs --draft and --fragments")}
-	}
-	if following != "" && !library {
-		return usageError{errors.New("--following names the adoption a shared profile is written over: it goes with --library")}
 	}
 	rp, err := rf.repeat(true)
 	if err != nil {
@@ -131,21 +128,18 @@ func (e *env) profileSet(args []string) error {
 	var pinned []string
 	w := &client.Write{Method: http.MethodPut, Path: "/drafts/" + url.PathEscape(draft) + "/profiles/" + url.PathEscape(pos[0]),
 		Draft: draft, IfMatch: rf.ifMatch.v, Repeat: rp, Check: "draft show " + client.ShellWord(draft),
-		Read: entryReadScoped(draft, apitypes.SourceEntryKindProfile, pos[0], library)}
+		Read: entryRead(draft, apitypes.SourceEntryKindProfile, pos[0])}
 	return e.writeAfter(func(c *client.Client) (err error) {
 		if rp != nil {
 			pinned = names
-		} else if pinned, err = pins(c, w, draft, names, library); err != nil {
+		} else if pinned, err = pins(c, w, draft, names); err != nil {
 			return err
 		}
-		in := apitypes.ProfileInput{Fragments: pinned, BaseRevision: baseOf(base), AdoptedRevision: baseOf(following)}
-		if library {
-			in.Scope = ptr(apitypes.ProfileInputScopeLibrary)
-		}
+		in := apitypes.ProfileInput{Fragments: pinned, BaseRevision: baseOf(base)}
 		e.typed.set("fragments", strings.Join(pinned, ","))
 		w.Body, err = json.Marshal(in)
 		return err
-	}, w, func(c *client.Client, r *client.Response) ([]string, error) {
+	}, w, func(_ *client.Client, r *client.Response) ([]string, error) {
 		var pairs []string
 		for i, n := range names {
 			if n != pinned[i] {
@@ -153,22 +147,18 @@ func (e *env) profileSet(args []string) error {
 			}
 			pairs = append(pairs, n)
 		}
-		saved := sf("%s %s saved: pins %s (draft revision %s).", map[bool]string{true: "Shared profile", false: "Profile"}[library], pos[0], strings.Join(pairs, ", "),
+		saved := sf("Profile %s saved: pins %s (draft revision %s).", pos[0], strings.Join(pairs, ", "),
 			client.DraftRevision(r.Header.Get("ETag")))
-		if library {
-			saved += sf(" Publishing this draft moves cluster %s to it. No other cluster changes.", clusterWords(c, draftCluster(c, draft)))
-		}
 		return []string{saved, "A profile pins revisions: after changing a fragment, set the profile again to use it."}, nil
 	})
 }
 
 // pins resolves --fragments (T17): an frv_ ID is used as given; a name is the revision the draft's
-// cluster composes for that fragment (draftView.revision, contract 12 of ginsys/bronzeward#1193), and
-// with library the shared revision a shared profile can pin. The server stays authoritative and
-// refuses a pin it does not accept. It binds w to the epoch of the draft answer and to the count of
+// cluster composes for that fragment (draftView.revision, contract 12 of ginsys/bronzeward#1193). The
+// server stays authoritative and refuses a pin it does not accept. It binds w to the epoch of the draft answer and to the count of
 // moves as that answer left it (not the count after Get's own GET /server), which the write checks
 // before it sends: a change that a later answer set back is still seen.
-func pins(c *client.Client, w *client.Write, draft string, names []string, library bool) ([]string, error) {
+func pins(c *client.Client, w *client.Write, draft string, names []string) ([]string, error) {
 	v, err := readView(c, w, draft)
 	if err != nil {
 		return nil, err
@@ -180,11 +170,7 @@ func pins(c *client.Client, w *client.Write, draft string, names []string, libra
 			continue
 		}
 		var removed bool
-		if library {
-			out[i], removed, err = v.sharedRevision(fragmentKind, n)
-		} else {
-			out[i], removed, err = v.revision(fragmentKind, n)
-		}
+		out[i], removed, err = v.revision(fragmentKind, n)
 		switch {
 		case err != nil:
 			return nil, err
@@ -194,8 +180,6 @@ func pins(c *client.Client, w *client.Write, draft string, names []string, libra
 		case out[i] != "":
 		case removed:
 			return nil, ef("draft %s removes the fragment %s, so a profile cannot pin it; nothing was sent", v.d.Id, client.ShellWord(n))
-		case library:
-			return nil, ef("there is no shared fragment %s with a revision, and draft %s proposes none; nothing was sent", client.ShellWord(n), v.d.Id)
 		default:
 			return nil, ef("cluster %s has no fragment %s with a revision, adopts none and draft %s proposes none; nothing was sent", v.d.Cluster, client.ShellWord(n), v.d.Id)
 		}
@@ -264,26 +248,40 @@ func (e *env) assignmentSet(args []string) error {
 	})
 }
 
-// sourceRm removes a profile or an assignment from a draft (DELETE /drafts/{id}/<kind>s/<name>).
+// sourceRm removes a fragment, profile or assignment from a draft (DELETE /drafts/{id}/<kind>s/<name>). A fragment
+// or profile without --draft is the shared one, which leaves the library at once.
 func (e *env) sourceRm(kind apitypes.SourceEntryKind, args []string) error {
 	var draft, cluster, base string
-	var library bool
 	var rf repeatFlags
+	shared := fragmentKind
+	if kind == apitypes.SourceEntryKindProfile {
+		shared = profileKind
+	}
+	if kind != apitypes.SourceEntryKindAssignment {
+		instead := fmt.Sprintf("take a shared %s out with %s rm <name> --base <%s ID>, without --draft", kind, kind, shared.revision)
+		if err := goneFlag(string(kind)+" rm", instead, args, "library"); err != nil {
+			return err
+		}
+	}
 	pos, err := e.parse(string(kind)+" rm", args, 1, func(fs *flag.FlagSet) {
 		fs.StringVar(&draft, "draft", "", "")
 		fs.StringVar(&base, "base", "", "")
 		if kind == apitypes.SourceEntryKindAssignment { // an assignment is a machine's; a profile is named
 			fs.StringVar(&cluster, "cluster", "", "")
-		} else { // a fragment or a profile can be shared
-			fs.BoolVar(&library, "library", false, "")
 		}
 		rf.flags(fs)
 	})
 	if err != nil {
 		return err
 	}
-	if draft == "" {
+	switch {
+	case draft != "":
+	case kind == apitypes.SourceEntryKindAssignment:
 		return usageError{fmt.Errorf("%s rm needs --draft", kind)}
+	case base == "":
+		return usageError{fmt.Errorf("%s rm needs --base <%s ID> to take the shared %s out of the library, or --draft <draft> to remove the cluster's own in a draft; nothing was sent", kind, shared.revision, kind)}
+	default:
+		return e.libraryRemove(shared, pos[0], base, &rf)
 	}
 	rp, err := rf.repeat(true)
 	if err != nil {
@@ -292,9 +290,6 @@ func (e *env) sourceRm(kind apitypes.SourceEntryKind, args []string) error {
 	removal := func(id string) *client.Write {
 		path := "/drafts/" + url.PathEscape(draft) + "/" + string(kind) + "s/" + url.PathEscape(id)
 		query := url.Values{} // a removal's query, which the key's fingerprint covers (contract 5)
-		if library {
-			query.Set("scope", "library")
-		}
 		if base != "" {
 			query.Set("baseRevision", base)
 		}
@@ -303,14 +298,11 @@ func (e *env) sourceRm(kind apitypes.SourceEntryKind, args []string) error {
 		}
 		return &client.Write{Method: http.MethodDelete, Path: path,
 			Draft: draft, IfMatch: rf.ifMatch.v, Repeat: rp, Check: "draft show " + client.ShellWord(draft),
-			Read: entryReadScoped(draft, kind, id, library)}
+			Read: entryRead(draft, kind, id)}
 	}
 	label := pos[0]
 	say := func(_ *client.Client, r *client.Response) ([]string, error) {
 		what := strings.ToUpper(string(kind[:1])) + string(kind[1:])
-		if library {
-			what = "Shared " + string(kind)
-		}
 		return []string{sf("%s %s removed from draft %s (draft revision %s).", what, label, draft,
 			client.DraftRevision(r.Header.Get("ETag")))}, nil
 	}
@@ -326,12 +318,6 @@ func (e *env) sourceRm(kind apitypes.SourceEntryKind, args []string) error {
 // entryRead reads the draft after an unknown outcome and says what it shows of the entry kind and
 // name, or of the draft itself when kind is "".
 func entryRead(draft string, kind apitypes.SourceEntryKind, name string) func(*client.Client) (string, error) {
-	return entryReadScoped(draft, kind, name, false)
-}
-
-// entryReadScoped is entryRead for the draft's shared entry of the name when library is set, else for
-// the cluster's own: the two are different slots of the draft.
-func entryReadScoped(draft string, kind apitypes.SourceEntryKind, name string, library bool) func(*client.Client) (string, error) {
 	return func(c *client.Client) (string, error) {
 		d, _, _, err := readDraft(c, draft)
 		if err != nil {
@@ -346,12 +332,12 @@ func entryReadScoped(draft string, kind apitypes.SourceEntryKind, name string, l
 			if err != nil {
 				return "", ef("GET /api/v1/drafts/%s: an entry cannot be read: %w", url.PathEscape(draft), err)
 			}
-			// A write without --library is the cluster's own entry, and a shared one of the name is another slot.
-			if x.Kind == kind && (x.Scope != nil) == library && (x.Name != nil && *x.Name == name || x.Machine != nil && *x.Machine == name) {
-				return sf("%s, with %s %s at %s", shows, scopeWords(library, kind), name, or(x.Revision, "removed")), nil
+			// These writes are of the cluster's own entry, and a shared one of the name is another slot.
+			if x.Kind == kind && x.Scope == nil && (x.Name != nil && *x.Name == name || x.Machine != nil && *x.Machine == name) {
+				return sf("%s, with %s %s at %s", shows, scopeWords(false, kind), name, or(x.Revision, "removed")), nil
 			}
 		}
-		return sf("%s, with no %s %s entry", shows, scopeWords(library, kind), name), nil
+		return sf("%s, with no %s %s entry", shows, scopeWords(false, kind), name), nil
 	}
 }
 

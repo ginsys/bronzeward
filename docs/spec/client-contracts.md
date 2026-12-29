@@ -227,10 +227,10 @@ no role included (`internal/api/api.go:339`).
 | The six writes above, over a published head | `--base <revision ID>` in the CLI; the revision the pane showed in the web. Sent as `baseRevision` (a body member, or the `DELETE` query), never looked up by the client for the write ([persistence and API §3.1](persistence-api.md#31-sources-drafts-and-heads)) | | | | `409 conflict` `rule: stale-base` | | |
 | `fragment adopt`, `profile adopt`; `adopt --remove` | `PUT` / `DELETE /drafts/{id}/adoptions/{kind}/{name}`, `kind` `fragments` or `profiles` | author | | yes | 200, ETag | | |
 | `fragment detach`, `profile detach` | `POST /drafts/{id}/adoptions/{kind}/{name}/detachments` | author | | yes | 200, ETag | | |
-| The four adoption writes above and a shared (`--library`) `fragment set` / `profile set`, over a cluster that follows a name | `--following <revision ID>` in the CLI; the revision of the cluster's own row that the adoption page, or the shared editor's sentence, showed in the web. Sent as `adoptedRevision` (a body member, or the query of the `DELETE` and the detachment's `POST`), never looked up by the client for the write ([persistence and API §3.1.1](persistence-api.md#311-shared-fragments-and-profiles-the-library-scope)) | | | | `409 conflict` `rule: stale-base` `scope: adoption` | | |
+| The four adoption writes above and the web editor's Save or Remove of a shared entry, over a cluster that follows a name | `--following <revision ID>` in the CLI; the revision of the cluster's own row that the adoption page, or the shared editor's sentence, showed in the web. Sent as `adoptedRevision` (a body member, or the query of the `DELETE` and the detachment's `POST`), never looked up by the client for the write ([persistence and API §3.1.1](persistence-api.md#311-shared-fragments-and-profiles-the-library-scope)) | | | | `409 conflict` `rule: stale-base` `scope: adoption` | | |
 | `draft discard` | `POST /drafts/{id}/discard` | author | | yes | 200 | | |
 | `publish` | `POST /drafts/{id}/publications` | publisher | | yes | 202 | | |
-| none: no client saves in the library yet ([persistence and API §3.1.3](persistence-api.md#313-saving-in-the-library-part-built)); `baseRevision` is a body member: the revision the name holds, absent where it holds none | `PUT /library/fragments/{name}` | author; a service publisher | | | 200, 201 where the name is new, ETag | `document` | |
+| `fragment save`, `profile save`; `fragment rm`, `profile rm` with `--base` and no `--draft` (CLI only; [persistence and API §3.1.3](persistence-api.md#313-saving-in-the-library-part-built)). `baseRevision` is the revision the name holds, absent where it holds none | `PUT` / `DELETE /library/fragments/{name}`, `/library/profiles/{name}` | author; a service publisher | | | 200, 201 where the name is new, ETag; 204 for a `DELETE` | `document` (a fragment's `PUT`) | |
 | none, as above; `baseRevision` is a query, part of the key's fingerprint. It must name the revision the name holds (else `409`; a name that holds none is `404`), and that revision stays stored | `DELETE /library/fragments/{name}` | author; a service publisher | | | 204 | | |
 | none, as above | `PUT /library/profiles/{name}` | author; a service publisher | | | 200, 201 where the name is new, ETag | | |
 | none, as above; `baseRevision` as for a fragment | `DELETE /library/profiles/{name}` | author; a service publisher | | | 204 | | |
@@ -760,8 +760,9 @@ Built in both clients; item 2's rule over every other enumeration was not traced
    served API revision. (Built in both clients, for the three fields they send above their minimum 44: the window of an
    apply start (revision 45) and the daily window of a standing rule (revision 46), which the CLI and the web client send
    only to a server that serves them, so a window on a server below the revision is refused before anything is sent and
-   a start or a rule with no window is unchanged; the CLI does the same for the Talos version of a shared fragment
-   (`fragment set --library --contract`, revision 47), and so does the web client: its New fragment page is not offered below 47 and a
+   a start or a rule with no window is unchanged; the CLI asks the library's routes only of a server that serves them,
+   a fragment's from revision 57, a profile's from 59 and a fragment saved with profiles from 61; the web client does the same for the
+   Talos version of a shared fragment (revision 47): its New fragment page is not offered below 47 and a
    shared Save sends no `contract` there. The web client gates one read too: the kinds a cluster's machines set
    (`GET /clusters/{id}/document-kinds`, revision 48), which its new-document chooser asks only of a server that serves
    it. The web client also asks for the identities a revocation is chosen from

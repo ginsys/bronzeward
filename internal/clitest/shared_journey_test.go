@@ -117,8 +117,17 @@ func TestSharedJourney(t *testing.T) {
 		return e.ctl(e.create("apply-config")...).out
 	}
 
-	// Cluster A publishes the shared fragment, which moves A to it and no other cluster.
-	dA1 := a.draftWith(t, "shared one", []string{"fragment", "set", "ntp", "--draft", "<draft>", "--layer", "global", "--file", doc("one"), "--library", "--contract", "v1.14"})
+	// The shared fragment is saved in the library, which moves no cluster; cluster A adopts it.
+	save := func(args ...string) result {
+		r := a.ctl(append([]string{"--context", "human"}, args...)...)
+		f.want(r, 0)
+		return r
+	}
+	first := frvID.FindString(save("fragment", "save", "ntp", "--file", doc("one"), "--contract", "v1.14").out)
+	if first == "" {
+		t.Fatal("fragment save printed no revision to give as --base")
+	}
+	dA1 := a.draftWith(t, "shared one", []string{"fragment", "adopt", "ntp", "--draft", "<draft>"})
 	a.publishDraft(t, dA1)
 
 	holds := func(out, what string) bool { return strings.Contains(out, what) }
@@ -178,8 +187,12 @@ func TestSharedJourney(t *testing.T) {
 		t.Fatalf("the clusters using ntp are not A (no machine) and B (its machine), both on the head: %+v", all)
 	}
 
-	// A changes it. Before publishing, A's draft lists the other cluster as unchanged; afterwards B is behind, and listed.
-	dA2 := a.draftWith(t, "shared two", []string{"fragment", "set", "ntp", "--draft", "<draft>", "--layer", "global", "--file", doc("two"), "--library"})
+	// The library's fragment is saved again, which makes both clusters behind. A's draft takes the new revision: before
+	// publishing it lists the other cluster as unchanged; afterwards B alone is behind, and listed.
+	if out := save("fragment", "save", "ntp", "--file", doc("two"), "--base", first).out; !holds(out, "stay on their version") {
+		t.Fatalf("the save of a fragment in use does not say the clusters stay:\n%s", out)
+	}
+	dA2 := a.draftWith(t, "shared two", []string{"fragment", "adopt", "ntp", "--draft", "<draft>"})
 	if oc := impact(a, dA2).OtherClusters; len(oc) != 1 || oc[0].Cluster != b.s.cluster || !oc[0].Unchanged {
 		t.Fatalf("A's draft changing ntp lists the other clusters as %+v; want B, unchanged", oc)
 	}
@@ -211,9 +224,10 @@ func TestSharedJourney(t *testing.T) {
 	}
 }
 
-// A shared fragment's first revision names the Talos version it is made for (persistence-api.md §3.1.1):
-// without --contract the server refuses it, and with it the write is saved and a later revision of the
-// name may leave it out.
+// A shared fragment's first revision names the Talos version it is made for (persistence-api.md §3.1.3):
+// without --contract the server refuses it, and with it the fragment is saved and a later revision of the
+// name may leave it out. A removal that names a cluster's own revision and no --draft removes nothing: the
+// revision is not the library's.
 func TestSharedFragmentNeedsItsContract(t *testing.T) {
 	a := newPlanEnv(t)
 	doc := filepath.Join(t.TempDir(), "versioned.yaml")
@@ -221,16 +235,23 @@ func TestSharedFragmentNeedsItsContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := []string{"--context", "human"}
-	d := draftID.FindString(a.ctl(append(h, "draft", "create", "--cluster", a.s.cluster, "--title", "contract")...).out)
-	if d == "" {
-		t.Fatal("draft create printed no draft")
+	save := func(extra ...string) result {
+		return a.ctl(slices.Concat(h, []string{"fragment", "save", "versioned", "--file", doc}, extra)...)
 	}
-	a.f.importMachine(t, a.s.machine, d)
-	a.f.want(a.ctl(append(h, "draft", "show", d)...), 0)
-	set := func(extra ...string) result {
-		return a.ctl(append(slices.Concat(h, []string{"fragment", "set", "versioned", "--draft", d, "--layer", "global", "--file", doc, "--library"}), extra...)...)
+	a.f.want(save(), 1, "422", "library-contract")
+	a.f.want(save("--contract", "v1.13"), 1, "422", "library-contract")
+	r := save("--contract", "v1.14")
+	a.f.want(r, 0, "Saved shared fragment versioned, revision 1.", "No cluster you may see uses it yet.")
+	first := frvID.FindString(r.out)
+	a.f.want(save("--base", first), 0, "revision 2.")
+
+	// The cluster has its own fragment of the same name; --draft is forgotten.
+	d := a.draftWith(t, "own", []string{"fragment", "set", "versioned", "--draft", "<draft>", "--layer", "role", "--file", doc})
+	a.publishDraft(t, d)
+	var own string
+	if err := a.f.db.QueryRow(`SELECT head_revision_id FROM fragment WHERE owner = $1 AND name = 'versioned'`, a.s.cluster).Scan(&own); err != nil {
+		t.Fatal(err)
 	}
-	a.f.want(set(), 1, "422", "library-contract")
-	a.f.want(set("--contract", "v1.13"), 1, "422", "library-contract")
-	a.f.want(set("--contract", "v1.14"), 0, "Shared fragment versioned saved in draft "+d)
+	a.f.want(a.ctl(append(h, "fragment", "rm", "versioned", "--base", own)...), 1, "409", "stale-base", "--draft")
+	a.f.want(a.ctl(append(h, "fragment", "show", "versioned")...), 0, "(revision 2)")
 }

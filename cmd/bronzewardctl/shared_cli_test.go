@@ -157,70 +157,15 @@ func wantAll(t *testing.T, name, got string, want ...string) {
 
 const ifMatch = `--if-match="3-BWSYNTH"`
 
-// --library writes a shared entry: the body names the scope, a removal names it in the query, and
-// the answer says whom publishing moves.
-// --contract goes only to a server that serves it (API revision 47), and an empty flag is a contract
-// like any other: it reaches the server, or is refused at once without --library.
-func TestLibraryContractFlag(t *testing.T) {
+// A removal from a draft is of the cluster's own entry, with no query.
+func TestRemovalFromADraft(t *testing.T) {
 	f := sharedServer(t)
-	doc := filepath.Join(t.TempDir(), "ntp.yaml")
-	if err := os.WriteFile(doc, []byte("machine: {}\n"), 0o600); err != nil {
-		t.Fatal(err)
+	code, out, errText := sharedRun(t, f, "profile", "rm", "shared-set", "--draft", "drf_BWSYNTH", ifMatch)
+	const want = `DELETE /drafts/drf_BWSYNTH/profiles/shared-set `
+	if took := f.took(); code != 0 || len(took) != 1 || took[0] != want {
+		t.Errorf("exit %d, sent %q, want %q; stderr %s", code, took, want, errText)
 	}
-	set := func(extra ...string) (int, string) {
-		code, _, errText := sharedRun(t, f, append([]string{"fragment", "set", "ntp", "--draft", "drf_BWSYNTH", "--layer", "global", "--file", doc, ifMatch}, extra...)...)
-		return code, errText
-	}
-	if code, errText := set("--library", "--contract", "v1.14"); code != 1 || !strings.Contains(errText, "serves API revision 44; this request needs revision 47 or later; nothing was sent") || len(f.took()) != 0 {
-		t.Errorf("revision 44: exit %d, sent %q: %s", code, f.took(), errText)
-	}
-	if code, errText := set("--contract="); code != 2 || !strings.Contains(errText, "--contract names the Talos version") || len(f.took()) != 0 {
-		t.Errorf("an empty --contract without --library: exit %d, sent %q: %s", code, f.took(), errText)
-	}
-	f.apiRevision = 47
-	code, errText := set("--library", "--contract=")
-	if took := f.took(); code != 0 || len(took) != 1 || !strings.Contains(took[0], `"contract":""`) {
-		t.Errorf("an empty --contract with --library: exit %d, sent %q: %s", code, took, errText)
-	}
-}
-
-func TestLibraryWrites(t *testing.T) {
-	f := sharedServer(t)
-	f.apiRevision = 47
-	doc := filepath.Join(t.TempDir(), "ntp.yaml")
-	if err := os.WriteFile(doc, []byte("machine:\n  env:\n    BW_NTP: pool\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	for _, c := range []struct {
-		name  string
-		args  []string
-		want  []string
-		wrote string
-	}{
-		{"set a shared fragment", []string{"fragment", "set", "ntp", "--library", "--draft", "drf_BWSYNTH", "--layer", "global", "--file", doc, "--contract", "v1.14", ifMatch},
-			[]string{"Shared fragment ntp saved in draft drf_BWSYNTH as frv_new; draft revision 9.",
-				"Publishing this draft moves cluster lab-a to it. No other cluster changes."},
-			`PUT /drafts/drf_BWSYNTH/fragments/ntp {"contract":"v1.14","document":"machine:\n  env:\n    BW_NTP: pool\n","layer":"global","scope":"library"}`},
-		{"remove a shared fragment", []string{"fragment", "rm", "ntp", "--library", "--draft", "drf_BWSYNTH", ifMatch},
-			[]string{"Shared fragment ntp removed from draft drf_BWSYNTH (draft revision 9)."},
-			`DELETE /drafts/drf_BWSYNTH/fragments/ntp?scope=library `},
-		{"set a shared profile", []string{"profile", "set", "shared-set", "--library", "--draft", "drf_BWSYNTH", "--fragments", "ntp,frv_given", ifMatch},
-			[]string{"Shared profile shared-set saved: pins ntp frv_ntp3, frv_given (draft revision 9).", "moves cluster lab-a to it"},
-			`PUT /drafts/drf_BWSYNTH/profiles/shared-set {"fragments":["frv_ntp3","frv_given"],"scope":"library"}`},
-		{"remove a shared profile", []string{"profile", "rm", "shared-set", "--library", "--draft", "drf_BWSYNTH", ifMatch},
-			[]string{"Shared profile shared-set removed from draft drf_BWSYNTH"},
-			`DELETE /drafts/drf_BWSYNTH/profiles/shared-set?scope=library `},
-		{"remove the cluster's own, no query", []string{"profile", "rm", "shared-set", "--draft", "drf_BWSYNTH", ifMatch},
-			[]string{"Profile shared-set removed from draft drf_BWSYNTH"},
-			`DELETE /drafts/drf_BWSYNTH/profiles/shared-set `},
-	} {
-		code, out, errText := sharedRun(t, f, c.args...)
-		took := f.took()
-		if code != 0 || len(took) != 1 || took[0] != c.wrote {
-			t.Errorf("%s: exit %d, sent %q, want one write %q; stderr %s", c.name, code, took, c.wrote, errText)
-		}
-		wantAll(t, c.name, out, c.want...)
-	}
+	wantAll(t, "profile rm", out, "Profile shared-set removed from draft drf_BWSYNTH")
 }
 
 // A profile's fragment names resolve through the cluster's view (contract 12): the draft's own entry,
@@ -246,26 +191,6 @@ func TestPinsThroughTheView(t *testing.T) {
 	code, _, errText := sharedRun(t, f, "profile", "set", "p", "--draft", "drf_BWSYNTH", "--fragments", "nothing", ifMatch)
 	if code != 1 || !strings.Contains(errText, "cluster cl_bwsynthaaaaaaaaaaaaaaaaaaa has no fragment 'nothing' with a revision, adopts none and draft drf_BWSYNTH proposes none; nothing was sent") {
 		t.Errorf("no view: exit %d, stderr %s", code, errText)
-	}
-	// A shared profile pins shared revisions: the draft's shared edit, else the shared head, never the
-	// cluster's own entry of the same name.
-	for _, c := range []struct{ name, pin string }{{"lib", "frv_lib2"}, {"ntp", "frv_ntp3"}, {"dns", "frv_dns1"}} {
-		code, _, errText := sharedRun(t, f, "profile", "set", "p", "--library", "--draft", "drf_BWSYNTH", "--fragments", c.name, ifMatch)
-		took := f.took()
-		want := `PUT /drafts/drf_BWSYNTH/profiles/p {"fragments":["` + c.pin + `"],"scope":"library"}`
-		if code != 0 || len(took) != 1 || took[0] != want {
-			t.Errorf("library %s: exit %d, sent %q, want %q; stderr %s", c.name, code, took, want, errText)
-		}
-	}
-	code, _, errText = sharedRun(t, f, "profile", "set", "p", "--library", "--draft", "drf_BWSYNTH", "--fragments", "own", ifMatch)
-	if code != 1 || !strings.Contains(errText, "there is no shared fragment 'own' with a revision, and draft drf_BWSYNTH proposes none; nothing was sent") {
-		t.Errorf("library, a cluster's own name: exit %d, stderr %s", code, errText)
-	}
-	// A shared profile cannot pin a shared fragment the same draft removes.
-	f.entries = `{"kind":"fragment","name":"ntp","scope":"library","head":"frg_ntp","base":3,"adoptionBase":null,"revision":null}`
-	code, _, errText = sharedRun(t, f, "profile", "set", "p", "--library", "--draft", "drf_BWSYNTH", "--fragments", "ntp", ifMatch)
-	if got := f.took(); code != 1 || len(got) != 0 || !strings.Contains(errText, "draft drf_BWSYNTH removes the fragment 'ntp', so a profile cannot pin it; nothing was sent") {
-		t.Errorf("library, a shared head the draft removes: exit %d, sent %q, stderr %s", code, got, errText)
 	}
 }
 
@@ -329,8 +254,8 @@ func TestAdoptRefusesMalformedHead(t *testing.T) {
 	}
 }
 
-// --following names the adoption the operator read, as a body member of an adoption entry and of a shared
-// set and as the query of a removal and a detachment; without it nothing is sent, and the client never looks
+// --following names the adoption the operator read, as a body member of an adoption entry
+// and as the query of a removal and a detachment; without it nothing is sent, and the client never looks
 // it up for the write (persistence-api.md §3.1.1, adoptedRevision).
 func TestAdoptionWritesSendFollowing(t *testing.T) {
 	f := sharedServer(t)
@@ -347,15 +272,13 @@ func TestAdoptionWritesSendFollowing(t *testing.T) {
 		{"adopt a profile", []string{"profile", "adopt", "base-set"}, `"adoptedRevision":"prv_old"`},
 		{"stop following", []string{"fragment", "adopt", "ntp", "--remove"}, `DELETE /drafts/drf_BWSYNTH/adoptions/fragments/ntp?adoptedRevision=frv_old `},
 		{"detach", []string{"fragment", "detach", "dns"}, `POST /drafts/drf_BWSYNTH/adoptions/fragments/dns/detachments?adoptedRevision=frv_old `},
-		{"a shared fragment", []string{"fragment", "set", "ntp", "--library", "--layer", "global", "--file", doc}, `"adoptedRevision":"frv_old"`},
-		{"a shared profile", []string{"profile", "set", "shared-set", "--library", "--fragments", "ntp,frv_given"}, `"adoptedRevision":"prv_old"`},
 	} {
 		args := append(slices.Clone(c.args), "--draft", "drf_BWSYNTH", ifMatch)
 		if code, _, errText := sharedRun(t, f, args...); code != 0 || strings.Contains(strings.Join(f.took(), "\n"), "adoptedRevision") {
 			t.Errorf("%s without --following: exit %d, stderr %s", c.name, code, errText)
 		}
 		revision := "frv_old"
-		if c.name == "adopt a profile" || c.name == "a shared profile" {
+		if c.name == "adopt a profile" {
 			revision = "prv_old"
 		}
 		code, _, errText := sharedRun(t, f, append(args, "--following", revision)...)
@@ -367,7 +290,7 @@ func TestAdoptionWritesSendFollowing(t *testing.T) {
 			t.Errorf("%s read a revision to name: %s", c.name, reads)
 		}
 	}
-	// A revision of the other kind, and --following with no --library, are usage errors that send nothing.
+	// A revision of the other kind, and --following on a set, are usage errors that send nothing.
 	for _, args := range [][]string{
 		{"profile", "adopt", "base-set", "--draft", "drf_BWSYNTH", "--following", "frv_x"},
 		{"fragment", "detach", "dns", "--draft", "drf_BWSYNTH", "--following", "prv_x"},

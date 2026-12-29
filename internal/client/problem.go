@@ -89,7 +89,7 @@ func (p *Problem) Error() string {
 		// (client-contracts.md §8.2; #347). The input and the server's message are what the page gives too
 		// (compilation §8.3); a run of tabs and line breaks in the message reads as one space.
 		var at []string
-		for _, k := range []string{"rule", "input", "path", "paths", "position", "reference", "revision", "machine", "kind", "name", "fragment", "message"} {
+		for _, k := range []string{"rule", "input", "path", "paths", "position", "reference", "revision", "machine", "kind", "name", "profile", "fragment", "fragments", "message"} {
 			if v, ok := p.Doc[k]; ok {
 				s := fmt.Sprint(v)
 				if k == "message" {
@@ -121,6 +121,19 @@ func (p *Problem) Error() string {
 		if len(at) > 0 {
 			s += "\nRefused: " + strings.Join(at, ", ") + "."
 		}
+		// The settings two fragments of a saved profile speak of (persistence-api.md §3.1.3), one a line.
+		if set, ok := p.Doc["settings"].([]any); ok && p.str("rule") == "profile-overlap" {
+			for _, x := range set {
+				m, _ := x.(map[string]any)
+				var names []string
+				if of, ok := m["fragments"].([]any); ok {
+					for _, n := range of {
+						names = append(names, fmt.Sprint(n))
+					}
+				}
+				s += "\n  " + printable(fmt.Sprintf("document %v, %v: %s", m["document"], m["pointer"], strings.Join(names, ", ")))
+			}
+		}
 	case "recovery-mode-active":
 		// A scope refusal names the machine and its scope state; without a scope it is the
 		// process's own restriction (§8.2, §8.5 item 1; REC-03): before its entry a recovery start
@@ -139,7 +152,11 @@ func (p *Problem) Error() string {
 	case "already-hidden":
 		s += "\nThe copy is already hidden; nothing changed."
 	}
-	if next := SharedNext(p.Context, p.Code(), p.Doc); next != "" {
+	next := libraryNext(p.Context, p.Route, p.Code(), p.Doc)
+	if next == "" {
+		next = SharedNext(p.Context, p.Code(), p.Doc)
+	}
+	if next != "" {
 		s += "\nNext: " + next
 	}
 	return s

@@ -17,7 +17,7 @@ func TestSharedRefusalWords(t *testing.T) {
 		{"a reference in a shared document", `{"type":"urn:bronzeward:problem:validation-failed","title":"BWSYNTH","status":422,"instance":"req_1","rule":"library-reference"}`,
 			[]string{"Refused: rule library-reference.", "Next: a shared document holds no secret reference, so a fragment that holds a secret stays in one cluster"}},
 		{"a name the library lost", `{"type":"urn:bronzeward:problem:validation-failed","title":"BWSYNTH","status":422,"instance":"req_1","rule":"library-removed","kind":"fragment","name":"ntp"}`,
-			[]string{"rule library-removed, kind fragment, name ntp", "Next: the shared fragment ntp has no head to adopt: bring it back with a shared edit"}},
+			[]string{"rule library-removed, kind fragment, name ntp", "Next: the shared fragment ntp has no head to adopt: bring it back with fragment save or profile save, then adopt it."}},
 		{"a name in two scopes", `{"type":"urn:bronzeward:problem:validation-failed","title":"BWSYNTH","status":422,"instance":"req_1","rule":"name-in-two-scopes","kind":"fragment","name":"ntp"}`,
 			[]string{"rule name-in-two-scopes", "Next: this cluster holds the fragment ntp as its own and as a shared one: in the same draft remove one of them"}},
 		{"two revisions of one name", `{"type":"urn:bronzeward:problem:validation-failed","title":"BWSYNTH","status":422,"instance":"req_1","rule":"library-pin-conflict","fragment":"ntp",` +

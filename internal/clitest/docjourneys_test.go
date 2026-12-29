@@ -18,6 +18,8 @@ import (
 var (
 	draftID   = regexp.MustCompile(`\bdrf_[a-z2-7]{26}\b`)
 	releaseID = regexp.MustCompile(`\brel_[a-z2-7]{26}\b`)
+	frvID     = regexp.MustCompile(`\bfrv_[a-z2-7]{26}\b`)
+	prvID     = regexp.MustCompile(`\bprv_[a-z2-7]{26}\b`)
 	importID  = regexp.MustCompile(`\bing_[a-z2-7]{26}\b`)
 )
 
@@ -233,26 +235,28 @@ func published(t *testing.T, e *planEnv, query, arg string) string {
 	return revision
 }
 
-// docShared runs the shared fragments page on two clusters of one server, as TestSharedJourney does: cluster A
-// publishes the shared fragment, cluster B adopts it, A publishes a newer revision, and B is listed behind.
+// docShared runs the shared fragments page on the second of two clusters of one server: a fragment and a
+// profile are saved in the library, the cluster adopts the fragment, the fragment is saved again with the
+// profile, the cluster is listed behind until it adopts the newer revision, and both names are taken out.
 func docShared(t *testing.T, blocks map[string]string, ran map[string]bool) {
 	a := newPlanEnv(t)
 	b := a.addCluster(t, secondCluster)
 	p := onPlanEnv(t, a, blocks, ran)
 	p.file("ntp.yaml", "apiVersion: v1alpha1\nkind: KubeNodeConfig\nlabels:\n  node.example.test/shared: one\n")
-	p.set("<draft>", a.draftWith(t, "shared ntp"))
 	p.must("shared-fragments-db-1", "")
 	p.set("<machine>", b.s.machine)
 	p.set("<draft>", b.draftWith(t, "adopt ntp"))
 	p.set("<asr_ ID>", published(t, b, `SELECT head_revision_id FROM assignment WHERE machine = $1`, b.s.machine))
 	p.must("shared-fragments-db-2", "")
+	p.must("shared-fragments-db-3", "", capture{"fragment show", "<frv_ ID>", frvID})
 	p.file("ntp.yaml", "apiVersion: v1alpha1\nkind: KubeNodeConfig\nlabels:\n  node.example.test/shared: two\n")
-	p.set("<draft>", a.draftWith(t, "shared ntp, newer"))
-	p.set("<frv_ ID>", published(t, a, `SELECT head_revision_id FROM fragment WHERE owner = 'library' AND name = $1`, "ntp"))
-	p.must("shared-fragments-db-3", "")
-	if out := p.must("shared-fragments-db-4", ""); !strings.Contains(out, secondCluster.name) {
+	p.must("shared-fragments-db-4", "")
+	if out := p.must("shared-fragments-db-5", ""); !strings.Contains(out, secondCluster.name) {
 		t.Errorf("fragment uses --behind did not list the second cluster %s:\n%s", secondCluster.name, out)
 	}
+	p.set("<draft>", b.draftWith(t, "adopt ntp again"))
+	p.must("shared-fragments-db-6", "")
+	p.must("shared-fragments-db-7", "", capture{"profile show", "<prv_ ID>", prvID}, capture{"fragment show", "<frv_ ID>", frvID})
 }
 
 func docDrift(t *testing.T, blocks map[string]string, ran map[string]bool) {
