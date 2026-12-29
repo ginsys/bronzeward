@@ -476,7 +476,7 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 
 // partaking is the first row whose own value is a side of f, and a row that writes before one that
 // leaves out, which can have lost and take no part. A refusal that a removed value uncovers
-// has none: it is the first row that removes at or inside f, "" where no row does.
+// has none: it is then a row at or around f, the one that can take most away.
 func partaking(f places.Refusal, rows []waitingRow) string {
 	for _, deletes := range []bool{false, true} {
 		for _, r := range rows {
@@ -487,12 +487,24 @@ func partaking(f places.Refusal, rows []waitingRow) string {
 			}
 		}
 	}
-	for _, r := range rows {
-		if r.act != string(places.ActSet) && r.key.Meets(f.Key) {
-			return r.id
-		}
+	// A row at a stronger place takes away more than one at a weaker: the machine's, then the role's, then
+	// the one for all machines. At one place an unset is named before a leave-out, and that before a value,
+	// which takes away what was inside a block that it replaces.
+	near := slices.DeleteFunc(slices.Clone(rows), func(r waitingRow) bool { return !r.key.Meets(f.Key) })
+	if len(near) == 0 {
+		return ""
 	}
-	return ""
+	rank := func(r waitingRow) int {
+		at := 1
+		switch r.place {
+		case "machine":
+			at = 0
+		case "all":
+			at = 2
+		}
+		return 3*at + slices.Index([]places.Act{places.ActUnset, places.ActLeaveOut, places.ActSet}, places.Act(r.act))
+	}
+	return slices.MinFunc(near, func(a, b waitingRow) int { return rank(a) - rank(b) }).id
 }
 
 // moved is the settings at which the rules decide the texts with the changes otherwise than the

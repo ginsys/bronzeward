@@ -581,6 +581,13 @@ func TestComparisonBlamedRow(t *testing.T) {
 			{"site", kubeletX("{$patch: delete}")}, {"role", kubeletX("first")}, {"role", kubeletX("second")}}},
 			[]waitingRow{waiting("uncovers", "machine", "leave-out", x+"/child", "")},
 			[]string{blockedPlace + " uncovers"}},
+		{"the removal of the own value, not a leave-out beside it", storedShape{extra: kubeletX("mine"), fragments: []shapeText{{"role", kubeletX("x")}, {"role", kubeletX("y")}}},
+			[]waitingRow{waiting("beside", "all", "leave-out", x+"/child", ""), waiting("removes", "machine", "unset", x, "")},
+			[]string{blockedPlace + " removes"}},
+		{"an empty block that removes the own value", storedShape{extra: kubeletX("{child: old}"),
+			fragments: []shapeText{{"cluster", kubeletX("{child: old}")}, {"role", kubeletX("{child: old}")}, {"role", kubeletX("{$patch: delete}")}}},
+			[]waitingRow{waiting("empties", "machine", "set", x, "{}")},
+			[]string{blockedPlace + " empties"}},
 	} {
 		raw, b := comparedUnit(t, c.shape, c.rows...)
 		var got []string
