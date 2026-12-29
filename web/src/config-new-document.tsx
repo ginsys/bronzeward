@@ -20,8 +20,8 @@ import { KIND_SET, KIND_SET_LEGEND, KIND_SET_NOT_READ } from "./words.ts";
 // (client contracts §7, item 1).
 const KINDS_REVISION = 48;
 
-/** Where the kinds come from: the contract of the draft's cluster, which is what decides what a fragment of it can hold. */
-export const NEW_DOCUMENT_CONTRACT = (contract: string) => `The kinds below are those of Talos ${contract}, the contract of this draft's cluster.`;
+/** Where the kinds come from: the contract of the draft's cluster, which is what decides what a fragment of it can hold, or in the library the version the fragment is for. */
+export const NEW_DOCUMENT_CONTRACT = (contract: string, cluster = true) => `The kinds below are those of Talos ${contract}, ${cluster ? "the contract of this draft's cluster" : "the version this fragment is for"}.`;
 export const NEW_DOCUMENT_SHARED = "A shared fragment is adopted by other clusters, which may run another Talos version.";
 export const NO_KIND_MATCHES = "No kind matches. Search by a part of its name or of its description.";
 export const WRITE_IN_TEXT = "Write it in the text editor";
@@ -43,8 +43,8 @@ export function textForKind(why: Exclude<KindRoute, { form: true }>["why"], name
 type Props = {
   readonly kinds: readonly KindChoice[];
   readonly contract: string;
-  /** The draft's cluster, whose machines' kinds are marked. */
-  readonly cluster: string;
+  /** The draft's cluster, whose machines' kinds are marked; a library fragment has none. */
+  readonly cluster?: string;
   readonly shared: boolean;
   readonly secrets: Secrets;
   readonly disabled: boolean;
@@ -205,7 +205,7 @@ export function NewDocument(props: Props) {
   // the read failed. The old whole configuration has no kind of its own, so the answer says it apart. An entry is matched by
   // its document kind, never by its name: one the schema gives no kind is named by its definition.
   const revision = useServerRevision();
-  const set = useBody<components["schemas"]["DocumentKindsBody"]>(revision !== undefined && revision >= KINDS_REVISION ? `/clusters/${encodeURIComponent(props.cluster)}/document-kinds` : undefined);
+  const set = useBody<components["schemas"]["DocumentKindsBody"]>(props.cluster !== undefined && revision !== undefined && revision >= KINDS_REVISION ? `/clusters/${encodeURIComponent(props.cluster)}/document-kinds` : undefined);
   const isSet = (k: KindChoice) => set != null && (k.name === LEGACY_NAME ? set.legacy : k.head !== null && set.kinds.includes(k.head.kind));
   const note = set === null ? KIND_SET_NOT_READ : props.kinds.some(isSet) ? KIND_SET_LEGEND : undefined;
   return (
@@ -214,7 +214,7 @@ export function NewDocument(props: Props) {
       {open && (
         <section aria-label="New document">
           <h4>{props.first ? "Choose a document" : "Add another document"}</h4>
-          <p className="help">{NEW_DOCUMENT_CONTRACT(props.contract)}{props.shared && ` ${NEW_DOCUMENT_SHARED}`}</p>
+          <p className="help">{NEW_DOCUMENT_CONTRACT(props.contract, props.cluster !== undefined)}{props.shared && ` ${NEW_DOCUMENT_SHARED}`}</p>
           {kind !== undefined ? <Fill key={kind.def} kind={kind} props={props} back={() => pick(undefined)} done={finish} /> : (
             <>
               <p><label htmlFor={`${id}-q`}>Search the kinds</label>{" "}<input id={`${id}-q`} type="text" {...NO_ASSIST} value={query} onChange={(e) => search(e.target.value)} /></p>

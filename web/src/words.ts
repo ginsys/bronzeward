@@ -25,7 +25,7 @@ export const CUT_SENTENCE = "… (the rest is not shown)";
 /** The page that lists drafts and releases (navigation label and heading; /drafts and /releases open it too). */
 export const DRAFTS_AND_RELEASES = "Drafts and releases";
 /** The page that lists fragments and profiles, which the word "source" no longer names. */
-export const FRAGMENTS_AND_PROFILES = "Fragments and profiles";
+export const LIBRARY = "Library";
 /** The sentences a page shows under its title: what the page is, what to do here, where to go next. A part is shown only where its control is. */
 export const DRAFT_NOTE = "A draft collects changes to one cluster; its entries are below.";
 export const DRAFT_NOTE_OPEN = "Open a fragment, profile or assignment entry to edit it on its own page. While the draft is open you can add a fragment, a profile or an assignment, and, on the Publish step, publish it or discard it. Publishing builds a release and sends nothing to any machine.";
@@ -78,7 +78,7 @@ export const IMPORTS_NOTE = "An import brings one machine's configuration into a
 export const START_IMPORT_NOTE = "Choose the machine and the draft that should receive its configuration, and whether to read it from the machine or from a document you paste or choose. Reading from the machine writes nothing to it.";
 export const IMPORT_NOTE = "An import reads one machine's configuration into a draft; a draft update changes a draft and has no machine. This shows its state, the machine where there is one, the draft it fills and, once an operation has started for it, that operation's progress.";
 export const IMPORTED_NOTE = "This is the configuration imported from one machine, with its size and counts. Its text is read on request, as the lines below say. The configuration a machine would receive is read on its release, under Rendered configuration.";
-export const SOURCES_NOTE = "The fragments, profiles and assignments that releases are built from. None of them is a machine's configuration: that is the release's. A fragment is added with Add fragment on a draft's page, and is listed here once that draft is published.";
+export const SOURCES_NOTE = "The fragments and profiles that more than one cluster can use. Below them, what belongs to one cluster. None of them is a machine's configuration: that is the release's.";
 // A revision as a person says it (design console-pages §3): its number, never its identifier. A revision whose number
 // is not read yet or not served (a server before API revision 33 is refused at sign-in, so only a failed read) says "a revision".
 export const revisionWords = (n: number | null | undefined): string => (typeof n === "number" && n >= 1 ? `revision ${n}` : "a revision");
@@ -263,8 +263,10 @@ export const CONNECT_STEP_TWO = "Step 2 of 2: check what was read and connect";
 export const CONNECT_THIS_CLUSTER = "Connect this cluster";
 /** Under an imported configuration's text: why a worker's machine.ca.key is empty. */
 export const CA_KEY_WORKER_NOTE = "The configuration of a worker shows machine.ca.key as an empty value. Talos writes it empty for a worker: only a control-plane machine holds the CA key of the cluster, and that one is shown as a reference.";
-/** The empty lists of fragments and profiles say why they are empty and what adds one: the page's own New button (ginsys/bronzeward#1542). */
-export const noSources = (kind: "fragment" | "profile") => `No ${kind}s recorded yet. An import records one imported configuration for each machine, not ${kind}s. To add a ${kind}, press New ${kind} at the top of this page. A ${kind} in an open draft is listed here only once that draft is published.`;
+/** The empty lists of one cluster's fragments and profiles say why they are empty and what adds one (ginsys/bronzeward#1542). */
+export const noSources = (kind: "fragment" | "profile") => `No ${kind} belongs to one cluster yet. An import records one imported configuration for each machine, not ${kind}s. ${kind === "fragment" ? "To add one, use Add fragment on a draft's page." : "To add one, press New profile at the top of this page."} A ${kind} in an open draft is listed here only once that draft is published.`;
+export const LIBRARY_EMPTY = "Nothing here yet. A fragment holds a few settings, for more than one cluster. A profile holds fragments. Start with New fragment: saving it changes no machine. The settings of an imported machine stay with its cluster; they are not here.";
+export const NONE_YOU_MAY_SEE = "None you may see";
 
 // What a published draft and a release each are, under their titles (ginsys/bronzeward#1683).
 export const CLOSED_DRAFT_LINE = "This draft is closed: it is the list of changes that became the release below.";
@@ -328,15 +330,26 @@ export const LAYER_USE: Readonly<Record<(typeof LAYERS)[number], string>> = {
 export const SHARED_FRAGMENT_SENTENCE = "Share it when more than one cluster should use the same text. A cluster takes a shared fragment only by adopting it, or a shared profile that pins it, and publishing it moves only this draft's cluster. A shared fragment holds no secret.";
 // The New fragment page (ginsys/bronzeward#1543, step 2): a shared fragment starts from a Talos version, not from a cluster.
 export const NEW_FRAGMENT_HEADING = "New fragment";
-export const NEW_FRAGMENT_NOTE = "A new fragment is shared: every cluster on the Talos version you choose can adopt it. Choose that version and a name, then the draft that collects it. A draft belongs to one cluster, and publishing it adopts the fragment for that cluster only.";
+export const NEW_FRAGMENT_NOTE = "For more than one cluster. For one cluster only, add it in a change of that cluster.";
 export const NEW_FRAGMENT_VERSION = "Talos version (it decides which documents you can add):";
 export const NEW_FRAGMENT_NAME = "Name:";
 export const NEW_FRAGMENT_NO_VERSION = "This web console has no document list for any Talos version, so a fragment cannot be started here.";
-export const NEW_FRAGMENT_NAME_FIRST = "Give the fragment a name to choose its draft.";
-export const contractRefused = (revision: number) => `This server serves API revision ${revision}; a new fragment made for a Talos version needs revision 47 or later.`;
-export const NEW_FRAGMENT_CHANGE = "Change the name or version";
-export const NEW_FRAGMENT_CHECKING = "Checking that no shared fragment has this name.";
-export const NEW_FRAGMENT_NOT_CHECKED = "The shared fragments could not be read, so the name cannot be checked. Reload the page to try again.";
+// Saving in the library (persistence-api §3.1.3, ginsys/bronzeward#1732).
+export const LIBRARY_NO_SECRET = "No secret belongs in the library.";
+export const LIBRARY_STORED_NOTHING = "The server stored nothing. Your text stays on this page until you leave it.";
+export const LIBRARY_FIRST_NAME = "Give the fragment a name first.";
+export const LIBRARY_FIRST_SETTING = "Add a setting first.";
+export const LIBRARY_UNCHANGED = "No change to save.";
+export const libraryNeedsRevision = (serves: number, needs: number) => `This server serves API revision ${serves}; saving in the library needs revision ${needs} or later.`;
+export const librarySaved = (name: string, version: number | null) => `${name} saved${version === null ? "" : ` as version ${version}`}. No machine has changed.`;
+export const LIBRARY_NOT_USED = "No cluster uses it yet. To use it, adopt it in a change of a cluster.";
+export const LIBRARY_USED = "No cluster gets it before it takes it.";
+export const LIBRARY_NAME_EXISTS = "The library holds a fragment with this name already. Choose another name, or change that one.";
+export const LIBRARY_TEXT_NOT_READ = "The text could not be read.";
+export const LIBRARY_THEIR_TEXT = "The saved text now:";
+export const libraryBase = (version: number | null) => (version === null ? "Save my text anyway" : `Base my text on version ${version}`);
+export const LIBRARY_TAKEN_OUT = "This fragment was taken out of the library.";
+export const libraryProfileKeeps = (version: number) => `holds version ${version} and keeps it when you save.`;
 export const NEW_FRAGMENT_TAKEN = "A shared fragment with this name exists already. To change it, open it from the Fragments list; to make a new one, choose another name.";
 /** The editor of a shared fragment says which version its documents are for. */
 export const madeForWords = (made: string) => `Made for Talos ${made}. The documents you can add are those of that version.`;

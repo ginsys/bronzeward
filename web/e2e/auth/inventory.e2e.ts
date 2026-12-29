@@ -683,9 +683,9 @@ describe("the read-only lists and items", () => {
     const at = await disposable();
     const cl = await cluster(at, "lab-a");
     expect(await fixtureSignIn("h-viewer", {}, { upstream: at })).toMatch(SERVER);
-    await nav("Fragments and profiles");
+    await nav("Library");
     await loaded();
-    expect(await texts('main [data-testid="status"]')).toEqual(expect.arrayContaining([expect.stringMatching(/^No fragments recorded yet\. .* press New fragment at the top of this page\./), expect.stringMatching(/^No profiles recorded yet\. .* press New profile at the top of this page\./), "No assignments recorded yet."]));
+    expect(await texts('main [data-testid="status"]')).toEqual(expect.arrayContaining([expect.stringMatching(/^No fragment belongs to one cluster yet\. .* use Add fragment on a draft's page\./), expect.stringMatching(/^No profile belongs to one cluster yet\. .* press New profile at the top of this page\./), "No assignments recorded yet."]));
     // The dependencies moved to their own page (ginsys/bronzeward#1353).
     await nav("Dependencies");
     await loaded();
@@ -724,9 +724,9 @@ describe("the read-only lists and items", () => {
     await expect($("main dl")).toHaveText(expect.stringContaining("Desired"));
     // T1: Sign out is on the way to the navigation.
     await fromTitle();
-    expect(await tabTo((f) => f.text === "Fragments and profiles", "the Sources link")).toContain("Sign out");
+    expect(await tabTo((f) => f.text === "Library", "the Sources link")).toContain("Sign out");
     await browser.keys("Enter");
-    await expect($("main h2")).toHaveText("Fragments and profiles");
+    await expect($("main h2")).toHaveText("Library");
     await focusSettles(onMain, "the new page");
     expect(await where()).toBe(`${FIXTURE_PAGE}/sources`);
     await loaded();
@@ -848,7 +848,7 @@ describe("the read-only lists and items", () => {
       await expect($("main h2")).toHaveText("Imports");
       await loaded();
       expect(["Imports", await overflows()]).toEqual(["Imports", 0]);
-      for (const [page, item, title] of [["Plans", `a[href$="/${s.plan.id}"]`, "Plan"], ["Fragments and profiles", `a[href$="/${s.frg.id}"]`, "Fragment"], ["Operations", '[aria-label="Operations"] tbody a', "Operation"]] as const) {
+      for (const [page, item, title] of [["Plans", `a[href$="/${s.plan.id}"]`, "Plan"], ["Library", `a[href$="/${s.frg.id}"]`, "Fragment"], ["Operations", '[aria-label="Operations"] tbody a', "Operation"]] as const) {
         await nav(page);
         await loaded();
         expect([page, await overflows()]).toEqual([page, 0]);
@@ -857,7 +857,7 @@ describe("the read-only lists and items", () => {
         await loaded();
         expect([item, await overflows()]).toEqual([item, 0]);
       }
-      await nav("Fragments and profiles");
+      await nav("Library");
       await $(`a[href$="/${s.frg.id}"]`).click();
       await $(`main tbody a[href$="/${s.frv.id}"]`).click();
       await expect($('[data-testid="document"]')).toBeExisting();

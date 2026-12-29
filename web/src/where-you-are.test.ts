@@ -172,11 +172,11 @@ describe("a page with no cluster in hand names its section", () => {
     await open("/ingestions/new");
     expect(line()).toEqual([["Imports", "/ingestions"]]);
   });
-  test("a fragment and a revision: Fragments and profiles", async () => {
+  test("a fragment and a revision: Library", async () => {
     await open("/fragments/frg_a");
-    expect(line()).toEqual([["Fragments and profiles", "/sources"]]);
+    expect(line()).toEqual([["Library", "/sources"]]);
     await open("/fragment-revisions/frv_a");
-    expect(line()).toEqual([["Fragments and profiles", "/sources"]]);
+    expect(line()).toEqual([["Library", "/sources"]]);
   });
   test("a dependency: Dependencies", async () => {
     await open("/dependencies/dep_a");
@@ -190,7 +190,7 @@ describe("a page with no cluster in hand names its section", () => {
     await open("/releases/rel_missing/apply");
     expect(line()).toEqual([DRAFTS_OF]);
     await open("/fragments/frg_missing");
-    expect(line()).toEqual([["Fragments and profiles", "/sources"]]);
+    expect(line()).toEqual([["Library", "/sources"]]);
   });
   test("a machine, its change and a recovery operation that cannot be read still name their section above the error", async () => {
     await open("/machines/mch_missing");

@@ -148,8 +148,8 @@ describe("the shell", () => {
     // The Audit page reads GET /acts on every visit. It reads GET /principals (G23) only when an act is by someone other
     // than the signed-in person, so this case waits on the acts and counts the names read apart.
     await browser.waitUntil(async () => (await seen()).includes("/acts"), { timeout: 10_000, timeoutMsg: "the Audit page did not read the acts" });
-    await nav("Fragments and profiles").click();
-    await expect($("main h2")).toHaveText("Fragments and profiles");
+    await nav("Library").click();
+    await expect($("main h2")).toHaveText("Library");
     const pages = async () => (await seen()).filter((p) => p !== "/principals");
     await browser.waitUntil(async () => (await pages()).length === 10, { timeout: 10_000, timeoutMsg: "the page did not make 10 reads besides the names" });
     expect(sorted(await pages())).toEqual(sorted([

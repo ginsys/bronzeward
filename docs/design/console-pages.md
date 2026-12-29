@@ -53,7 +53,7 @@ Inventory beside the machines. The groups below follow what a person came to do 
 | Group | Pages | A person looks here to |
 | --- | --- | --- |
 | Work | Clusters, Machines, Drafts and releases, Plans | see where things stand and act |
-| Configuration | Fragments and profiles | see and change what machines get |
+| Configuration | Library | see and change what machines get |
 | Records | Operations, Dependencies, Audit, Grants (admin), Recovery (admin or in recovery) | check what happened and who may do what |
 
 Clusters comes first and is where the root address leads: a cluster is what a person connected, and its page carries
@@ -81,7 +81,7 @@ filtered to it. A page that holds no cluster names its section, and an object be
 change names the machine, applying a release or reading its rendered configuration names the release, an imported
 configuration names its machine. The rules list reads `Clusters / <cluster>`, and a rule or a new rule adds
 "Standing approval rules". The line never repeats the page's own title. **The top-level lists draw no line**: Clusters,
-Machines, Drafts and releases, Plans, Operations, Fragments and profiles, Dependencies, Audit, Deleted clusters, Grants and
+Machines, Drafts and releases, Plans, Operations, Library, Dependencies, Audit, Deleted clusters, Grants and
 Recovery are placed by the sidebar; one deletion's record names "Deleted clusters", because the cluster is gone and the
 record holds none to link; the Imports list is reached from the Drafts and releases page (§5.16), stays out of the sidebar and
 draws no line either. The machine page's "Imports of this machine" link opens the Imports list filtered to that machine.
@@ -361,9 +361,8 @@ clusters: each further 50 of either adds one request. A cluster filter on those 
 size, and one request per further 50 records of other clusters later. The ten position reads are the large part; a
 cluster-wide position read would be a later API change and is not asked for here.
 
-Other pages that read per row, with ten machines: Fragments and profiles reads one assignment revision per machine and
-one revision per fragment and profile for "used by" and "sets" (about 15 beyond its three lists), and one adoptions read
-for each shared fragment or profile (each further page of it adds one); Plans reads one
+Other pages that read per row, with ten machines: the Library reads the item of each shared fragment, for the profiles
+that hold it, and one adoptions read for each shared fragment and profile (each further page of it adds one); Plans reads one
 operation per committed plan row; Dependencies one release list per dependency; the machine's configuration sections
 one release review. A published draft's four steps and its release page's state on machines read one position per
 machine of the release (10 for ten machines), and one plan per operation in flight.
@@ -863,27 +862,22 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 - **Actions:** **Hide this copy** (warden), with what it does and a reason; a hidden copy says who hid it and when. No
   list of imported configurations exists, so the action stands on this page only.
 
-### 5.18 Fragments and profiles: `/sources`, `/fragments`, `/profiles`
+### 5.18 Library: `/sources`, `/fragments`, `/profiles`
 
 - **Who:** an author who wants to see, add or change a piece of configuration.
-- **Shows:** "A fragment is a piece of configuration. A profile is a named list of fragments. A machine gets them on its
-  own page." Fragments: name, what it sets, layer, cluster or shared library, revision, used by. Profiles: name, its
-  fragments, where, revision, used by. "Sets" is worked out by the client from the revision the row shows. For a
-  cluster's own fragment or profile, "used by" comes from the current revisions and assignments (one read per row and
-  per machine). A shared one's current revision does not tell who uses it, because a cluster compiles the revision it
-  adopted ([persistence and API §3.1.1](../spec/persistence-api.md#311-shared-fragments-and-profiles-the-library-scope)).
-  Its "used by" is the machines that `GET /fragments/{id}/adoptions` or `GET /profiles/{id}/adoptions` names, each
-  once, through a shared profile's pin (`via`) too. That read counts only machines that have an import base.
-- **Actions:** **New fragment**, **New profile** (author, panel band); **Edit** on each row. Until the change model is
-  decided, each makes or picks a draft in the same step and says so. Remove stays in a draft.
-  **Built (row 6, the actions):** New fragment and New profile stand outlined above the lists, and each row's Edit
-  opens the object's page with the choice of the draft open. The rest of this section is not built.
-- **Empty:** "No fragment yet." with New fragment. **Ten machines** change only the "used by" numbers.
-- **Wrong today:** no New or Edit; five panels, three of them other things; revisions as identifiers. **[model]**
+- **Shows:** the library first: its profiles (name, fragments, used in) and its fragments (name, Talos version, in
+  profiles, used in). Below them, the fragments, profiles and assignments that belong to one cluster. "Used in" is the
+  clusters that `GET /fragments/{id}/adoptions` or `GET /profiles/{id}/adoptions` names, among those the reader may
+  see; where it names none the cell says "None you may see". The names show at once. A column that needs a read of its
+  own says "reading" until the answer is in and "not read" where the read failed. A fragment's profiles and a profile's
+  fragments come from `heldBy` (API revision 61); a server below it shows neither column.
+- **Actions:** **New fragment** opens a page of its own, which saves into the library and goes through no draft. A
+  shared fragment's page has its text, **Save** and the profiles that hold it. **New profile**, and **Edit** on what
+  belongs to one cluster, make or pick a draft in the same step and say so. Removing from the library is the command
+  line's.
+- **Empty:** the words of [persistence and API §3.1.3](../spec/persistence-api.md#313-saving-in-the-library-part-built).
 
-![Fragments and profiles](console-pages/new-sources-1280.webp)
-
-![Today](console-pages/today-sources-1280.webp)
+![The design picture of this page, drawn under its earlier name](console-pages/new-sources-1280.webp)
 
 ### 5.19 One fragment, profile or assignment, and a revision: `/fragments/{id}`, `/profiles/{id}`, `/assignments/{id}`, `/fragment-revisions/{id}`, `/profile-revisions/{id}`, `/assignment-revisions/{id}`
 

@@ -1315,17 +1315,16 @@ describe("ginsys/bronzeward#1055: a server word on a plan, operation, import, re
   });
 });
 
-describe("ginsys/bronzeward#1233: the empty Fragments and Profiles lists", () => {
-  test("each says what is empty and why, and points to the page's own New button, not to the drafts page (ginsys/bronzeward#1542)", async () => {
+describe("ginsys/bronzeward#1233: the empty lists of one cluster's fragments and profiles", () => {
+  test("each says what is empty and why, and what adds one, with no link to the drafts page (ginsys/bronzeward#1542)", async () => {
     for (const path of ["/fragments", "/profiles", "/assignments", "/dependencies", "/dependency-alerts"]) answers[path] = ok({ items: [], next: undefined });
     await mount(providers(h(Sources, { query: "", go: () => {} })));
     await settled();
     const said = [...box.querySelectorAll('[data-testid="status"]')].map((e) => e.textContent);
-    for (const kind of ["fragment", "profile"]) {
-      expect(said).toContain(`No ${kind}s recorded yet. An import records one imported configuration for each machine, not ${kind}s. To add a ${kind}, press New ${kind} at the top of this page. A ${kind} in an open draft is listed here only once that draft is published.`);
-      // The button the sentence names is on the page.
-      expect([...box.querySelectorAll("button")].map((b) => b.textContent)).toContain(`New ${kind}`);
-    }
+    expect(said).toContain("No fragment belongs to one cluster yet. An import records one imported configuration for each machine, not fragments. To add one, use Add fragment on a draft's page. A fragment in an open draft is listed here only once that draft is published.");
+    expect(said).toContain("No profile belongs to one cluster yet. An import records one imported configuration for each machine, not profiles. To add one, press New profile at the top of this page. A profile in an open draft is listed here only once that draft is published.");
+    // The button the sentence names is on the page.
+    expect([...box.querySelectorAll("button")].map((b) => b.textContent)).toContain("New profile");
     expect([...box.querySelectorAll('a[href="/changes"]')].map((a) => a.textContent)).toEqual([]);
   });
 });

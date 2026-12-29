@@ -940,7 +940,8 @@ else: no adoption, release or machine.
 same two routes for a profile (API revision 59), and a fragment saved together
 with profiles and `heldBy` (API revision 61), each with every check, role and
 refusal of this section. **Built in `bronzewardctl`:** the reads `fragment list`, `profile list`, `show <name>` and
-`uses`, and the commands `save` and `rm` that save and remove. **Specified, not built:** a web page.
+`uses`, and the commands `save` and `rm` that save and remove. **Built in the web console:** the Library page,
+New fragment and Save on a shared fragment's page. **Specified, not built:** the web pages that save a profile.
 
 #### What is stored
 
@@ -1151,6 +1152,7 @@ library save never touches the cluster's, and adopting it there meets
 | New fragment | "For more than one cluster. For one cluster only, add it in a change of that cluster." |
 | New profile, with no fragment | what a profile is, its name, and "Make a fragment first." |
 | after a save of something no cluster uses | "No machine has changed. No cluster uses it yet. To use it, adopt it in a change of a cluster." |
+| after a save of a fragment a cluster uses | "No machine has changed. No cluster gets it before it takes it." |
 
 The command line has `fragment save <name> --file <f>`, with `--contract`,
 `--base` and `--profile <name>[=<prv>]`; `profile save <name> --fragments

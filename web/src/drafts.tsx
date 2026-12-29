@@ -16,7 +16,7 @@ import { followMarks, markPath, namesAdded, positionChanges, type Unconfirmed } 
 import { markLines, withMark } from "./marks.tsx";
 import { Unmarked } from "./unmarked.tsx";
 import { Form, field, NO_ASSIST, Result, startsNew, Text, unsaved, useSend, useUnsaved, useWrites } from "./forms.tsx";
-import { useClusterContract, useParsed } from "./parsed-document.ts";
+import { type Parsed, useClusterContract, useParsed } from "./parsed-document.ts";
 import { useRecordedPublication } from "./active-publication.ts";
 import { ADOPT_WAITS_FOR_PUBLISH, NO_ETAG, PUBLICATION_UNFINISHED, PUBLISH_WAITS_FOR_ADOPT, writeGuard } from "./handover.ts";
 import { Handover } from "./handover.tsx";
@@ -1212,87 +1212,8 @@ export const TEXT_CHANGED = "The text changed since this Save was sent, so the p
 /** What a pane opened from an object starts on: the name (a machine's identifier for an assignment) and its scope. */
 export interface Initial { name: string; shared: boolean; contract?: string | undefined }
 
-// The fragment entry (W4): name, layer, the fields of the document as a form or the B12 textarea, marks, and the references list with each
-// `!bwref` and its declaration. Save is PUT, remove DELETE; Revert to base restores the base text
-// for saving (no route drops an entry). The form is a view of the one held document: an edit replaces the text of the
-// node it changes (config-edit.ts), so switching to the text keeps every unsaved edit, and the text is what Save sends.
-export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown = true, initial }: { draft: Draft; entry: Source | undefined; seeChange: () => void; claim?: (name: string) => void; shown?: boolean; initial?: Initial | undefined }) {
-  const writes = useWrites();
-  // The API revision the server serves, which a shared Save's `contract` is sent against.
-  const revision = useServerRevision();
-  // Every read settles through the shell: a refusal of the credentials ends the page (H11).
-  const read = useSettled();
-  // A new fragment's typed name, until the pane edits the entry its Save created (H1).
-  const [typed, setName] = useState(initial?.name ?? "");
-  const name = entry === undefined ? typed : nameOf(entry);
-  // Whether the pane was opened from the object on an entry this draft already held.
-  const [openedHeld] = useState(initial !== undefined && entry !== undefined);
-  // The name as a person reads it, a server's name only where it is safe text; `name` stays raw for the request and the identity.
-  const called = name === "" ? "" : (safeText(name) ?? NAME_NOT_SHOWN);
-  // Whether the entry is the shared (library) one: chosen for a new entry, fixed by the entry it opens (never changed by a save).
-  const [sharedNew, setSharedNew] = useState(initial?.shared ?? false);
-  const layerHelp = useId();
-  const shared = entry === undefined ? sharedNew : isShared(entry);
-  // A library entry is written and removed by an author of the whole installation; a cluster's own by one of the draft's cluster.
-  const scope: Scope = shared ? "installation" : { cluster: draft.cluster };
-  // Show their change while their revision read is awaited reads it again: a failed read retries.
-  const [attempt, retry] = useState(0);
-  // The saved text is EMPTY for a new entry or a removal.
-  // Once the last Save or Remove is done, the text it sent is saved, also for an entry new in the
-  // draft, whose pane reads no revision.
-  const [{ held, saved, conflict, sent, writes: done = 0, note, version = 0 }, act] = useReducer(editor, FRESH);
-  const hold = (h: Held) => act({ kind: "type", held: h });
-  const setNote = (text?: string) => act({ kind: "note", ...(text !== undefined && { text }) });
-  const [w, send] = useSend();
-  const text = useRef<HTMLTextAreaElement>(null);
-  const marks = useRef<HTMLTextAreaElement>(null);
-  // The fields' region takes the focus the text area would, where the form is shown.
-  const region = useRef<HTMLDivElement>(null);
-  // What shows each thing of the fields, for Go to field.
-  const places = useRef<Places>(new WeakMap());
-  // The person chose the text editor, by the switch or by typing in the text area (a text that parses while it is typed never takes
-  // the text area from under the keys); and a place of the text a refusal named, to select once the text area is drawn.
-  const [asText, setAsText] = useState(false);
-  const [go, setGo] = useState<Spot>();
-  // Save, Remove and Copy my text are disabled while they run or once they ran, so focus falls to the page
-  // body (ginsys/bronzeward#896): it goes to the write's answer, and after Copy my text to the text it copied.
-  const answer = useRef<HTMLDivElement>(null);
-  useFocusOn(w?.outcome, answer);
-  const [copied, setCopied] = useState(0);
-  useFocusOn(copied, text);
-  useFocusOn(copied, region);
-  // The revision the pane read last, and whether the latest read failed: until it read the revision
-  // the draft shown names, the pane takes no edit (H9).
-  const [loaded, setLoaded] = useState<string | undefined>();
-  const [failed, setFailed] = useState(false);
-  // The Talos version the entry's own revision names, once read: a shared fragment opened from the draft's entries carries none in its address.
-  const [entryContract, setEntryContract] = useState<string | undefined>();
-  const waits = unread(entry?.revision, loaded);
-  const open = draft.state === "open";
-  // The published fragment, where this pane's Save or Remove has to name it (published.tsx): a new entry's name, or a
-  // shared entry's. It is read for the name typed now and shown beside the editor; a stale answer reads it again.
-  const [rereads, setRereads] = useState(0);
-  const published = usePublished<Revision>("fragment", readsPublished(entry, shared) ? name : "", shared, draft.cluster, rereads);
-  // A pane opened by the New fragment page makes a fragment no shared name holds: where one does (it was published since the page
-  // checked, or the address was typed), Save would revise it, which the list's own Open is for.
-  const taken = initial?.contract !== undefined && entry === undefined && shared && published.state === "shown";
-  const editable = open && !waits && !taken;
-  // The form: the held text read with the schema of the draft's cluster. Where there is none, the text area stays, with one sentence
-  // that says why (no schema, a contract that cannot be read, a text that does not parse, a text with no settings yet).
-  // A shared fragment is made for one version, whatever the draft's cluster runs (ginsys/bronzeward#1543): the one its page chose, else
-  // the one its own revision in this draft names, else the one it is published for; any other entry reads the draft's cluster.
-  const clusterContract = useClusterContract(draft.cluster);
-  const madeFor = shared ? (initial?.contract ?? entryContract ?? (published.state === "shown" ? (published.content.contract ?? undefined) : undefined)) : undefined;
-  const parsed = useParsed(held.document, madeFor ?? clusterContract, true, held.marks);
-  const docs = parsed?.state === "fields" ? parsed.docs : [];
-  const hasForm = docs.length > 0;
-  const form = hasForm && !asText;
-  // The kinds of document the contract has, for a new document (ginsys/bronzeward#1359): where the fragment holds none yet, they
-  // stand where the text box was; where it holds one, behind "Add another document".
-  const kinds = useMemo(() => (parsed?.state === "fields" ? parsed.kinds?.(shared) : undefined), [parsed, shared]);
-  const starting = kinds !== undefined && !hasForm && !asText;
-  const contractOf = parsed?.state === "fields" ? (parsed.contract ?? "") : "";
-  const why = parsed?.state === "none" ? parsed.sentence : parsed?.state === "fields" && !hasForm && !starting ? NO_SETTINGS : undefined;
+// What a press in the fields does to the held text, for the draft's fragment editor and the library's (ginsys/bronzeward#1732).
+export function formEdits({ held, hold, setNote, shared, parsed }: { held: Held; hold: (h: Held) => void; setNote: (text?: string) => void; shared: boolean; parsed: Parsed | undefined }) {
   // A form edit is a change of the held text, as typing is: the text of one node, and nothing else, replaced.
   const edited: Change = (edit, value) => {
     const next = applyEdit(held.document, edit, value);
@@ -1381,6 +1302,91 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
     hold({ ...held, document: next, declared: { ...held.declared, ...fresh } });
     return true;
   };
+  return { edited, rowsEdited, mark, added, secrets, addedDocument };
+}
+
+// The fragment entry (W4): name, layer, the fields of the document as a form or the B12 textarea, marks, and the references list with each
+// `!bwref` and its declaration. Save is PUT, remove DELETE; Revert to base restores the base text
+// for saving (no route drops an entry). The form is a view of the one held document: an edit replaces the text of the
+// node it changes (config-edit.ts), so switching to the text keeps every unsaved edit, and the text is what Save sends.
+export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown = true, initial }: { draft: Draft; entry: Source | undefined; seeChange: () => void; claim?: (name: string) => void; shown?: boolean; initial?: Initial | undefined }) {
+  const writes = useWrites();
+  // The API revision the server serves, which a shared Save's `contract` is sent against.
+  const revision = useServerRevision();
+  // Every read settles through the shell: a refusal of the credentials ends the page (H11).
+  const read = useSettled();
+  // A new fragment's typed name, until the pane edits the entry its Save created (H1).
+  const [typed, setName] = useState(initial?.name ?? "");
+  const name = entry === undefined ? typed : nameOf(entry);
+  // Whether the pane was opened from the object on an entry this draft already held.
+  const [openedHeld] = useState(initial !== undefined && entry !== undefined);
+  // The name as a person reads it, a server's name only where it is safe text; `name` stays raw for the request and the identity.
+  const called = name === "" ? "" : (safeText(name) ?? NAME_NOT_SHOWN);
+  // Whether the entry is the shared (library) one: chosen for a new entry, fixed by the entry it opens (never changed by a save).
+  const [sharedNew, setSharedNew] = useState(initial?.shared ?? false);
+  const layerHelp = useId();
+  const shared = entry === undefined ? sharedNew : isShared(entry);
+  // A library entry is written and removed by an author of the whole installation; a cluster's own by one of the draft's cluster.
+  const scope: Scope = shared ? "installation" : { cluster: draft.cluster };
+  // Show their change while their revision read is awaited reads it again: a failed read retries.
+  const [attempt, retry] = useState(0);
+  // The saved text is EMPTY for a new entry or a removal.
+  // Once the last Save or Remove is done, the text it sent is saved, also for an entry new in the
+  // draft, whose pane reads no revision.
+  const [{ held, saved, conflict, sent, writes: done = 0, note, version = 0 }, act] = useReducer(editor, FRESH);
+  const hold = (h: Held) => act({ kind: "type", held: h });
+  const setNote = (text?: string) => act({ kind: "note", ...(text !== undefined && { text }) });
+  const [w, send] = useSend();
+  const text = useRef<HTMLTextAreaElement>(null);
+  const marks = useRef<HTMLTextAreaElement>(null);
+  // The fields' region takes the focus the text area would, where the form is shown.
+  const region = useRef<HTMLDivElement>(null);
+  // What shows each thing of the fields, for Go to field.
+  const places = useRef<Places>(new WeakMap());
+  // The person chose the text editor, by the switch or by typing in the text area (a text that parses while it is typed never takes
+  // the text area from under the keys); and a place of the text a refusal named, to select once the text area is drawn.
+  const [asText, setAsText] = useState(false);
+  const [go, setGo] = useState<Spot>();
+  // Save, Remove and Copy my text are disabled while they run or once they ran, so focus falls to the page
+  // body (ginsys/bronzeward#896): it goes to the write's answer, and after Copy my text to the text it copied.
+  const answer = useRef<HTMLDivElement>(null);
+  useFocusOn(w?.outcome, answer);
+  const [copied, setCopied] = useState(0);
+  useFocusOn(copied, text);
+  useFocusOn(copied, region);
+  // The revision the pane read last, and whether the latest read failed: until it read the revision
+  // the draft shown names, the pane takes no edit (H9).
+  const [loaded, setLoaded] = useState<string | undefined>();
+  const [failed, setFailed] = useState(false);
+  // The Talos version the entry's own revision names, once read: a shared fragment opened from the draft's entries carries none in its address.
+  const [entryContract, setEntryContract] = useState<string | undefined>();
+  const waits = unread(entry?.revision, loaded);
+  const open = draft.state === "open";
+  // The published fragment, where this pane's Save or Remove has to name it (published.tsx): a new entry's name, or a
+  // shared entry's. It is read for the name typed now and shown beside the editor; a stale answer reads it again.
+  const [rereads, setRereads] = useState(0);
+  const published = usePublished<Revision>("fragment", readsPublished(entry, shared) ? name : "", shared, draft.cluster, rereads);
+  // A pane opened by the New fragment page makes a fragment no shared name holds: where one does (it was published since the page
+  // checked, or the address was typed), Save would revise it, which the list's own Open is for.
+  const taken = initial?.contract !== undefined && entry === undefined && shared && published.state === "shown";
+  const editable = open && !waits && !taken;
+  // The form: the held text read with the schema of the draft's cluster. Where there is none, the text area stays, with one sentence
+  // that says why (no schema, a contract that cannot be read, a text that does not parse, a text with no settings yet).
+  // A shared fragment is made for one version, whatever the draft's cluster runs (ginsys/bronzeward#1543): the one its page chose, else
+  // the one its own revision in this draft names, else the one it is published for; any other entry reads the draft's cluster.
+  const clusterContract = useClusterContract(draft.cluster);
+  const madeFor = shared ? (initial?.contract ?? entryContract ?? (published.state === "shown" ? (published.content.contract ?? undefined) : undefined)) : undefined;
+  const parsed = useParsed(held.document, madeFor ?? clusterContract, true, held.marks);
+  const docs = parsed?.state === "fields" ? parsed.docs : [];
+  const hasForm = docs.length > 0;
+  const form = hasForm && !asText;
+  // The kinds of document the contract has, for a new document (ginsys/bronzeward#1359): where the fragment holds none yet, they
+  // stand where the text box was; where it holds one, behind "Add another document".
+  const kinds = useMemo(() => (parsed?.state === "fields" ? parsed.kinds?.(shared) : undefined), [parsed, shared]);
+  const starting = kinds !== undefined && !hasForm && !asText;
+  const contractOf = parsed?.state === "fields" ? (parsed.contract ?? "") : "";
+  const why = parsed?.state === "none" ? parsed.sentence : parsed?.state === "fields" && !hasForm && !starting ? NO_SETTINGS : undefined;
+  const { edited, rowsEdited, mark, added, secrets, addedDocument } = formEdits({ held, hold, setNote, shared, parsed });
   const unconfirmed = held.unconfirmed ?? [];
   const decide =(u: Unconfirmed, keep: boolean) => hold({ ...held, marks: keep ? withMark(held.marks, u.line) : held.marks, unconfirmed: unconfirmed.filter((x) => x !== u) });
   useEffect(() => {

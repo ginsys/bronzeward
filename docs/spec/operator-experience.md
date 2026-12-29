@@ -1055,25 +1055,28 @@ with `-` under `VIA`, and leaves it out where the cluster follows none; the clie
 followed the revision, was moved off it and back before the write has the state its author read, so the write
 is accepted.
 
-**Starting a change from the object (web).** The page of a published fragment, profile or assignment has **Edit**,
-a machine's page has **Edit what it gets**, and Fragments and profiles has **New fragment**, **New profile** and an
-Edit link on each published fragment's and profile's row (an assignment's Edit is on its own page). Each asks which draft takes the change: the open drafts of the object's cluster (every
-cluster's for a shared name or a new one), a draft that already changes the entry saying so, or a new one. One open
+**Starting a change from the object (web).** The page of a published profile or assignment, and of a cluster's own
+fragment, has **Edit**, a machine's page has **Edit what it gets**, and the Library has **New profile** and an Edit link
+on the row of each published fragment and profile of one cluster (an assignment's Edit is on its own page). Each asks
+which draft takes the change: the open drafts of the object's cluster (every cluster's for a shared name or a new one),
+a draft that already changes the entry saying so, or a new one. One open
 draft is shown chosen; of several none is; a draft is made only on the press that says it makes one. The draft's page
 then opens that editor, when it is first read and the draft is open; an address that changes later on the same page
 replaces no editor. The command line has no equal form: `draft create` and `--draft` already make the choice.
 
-**A new fragment from a Talos version (web).** **New fragment** opens a page of its own, which starts from a Talos version and
-a name and not from a cluster. The versions are those the console has a document list for; the page asks the name, then the
-choice of the draft above, where a new draft asks its cluster and its title. Only an author of the whole installation may start it, as
-for any change to a shared name, and a name that a shared fragment holds already is refused on the page (to change that
-fragment, open it from the list; an editor opened to create a name taken since then refuses the Save, and a draft that holds the fragment already saves it as any shared entry is saved, against the revision published now). The page is not offered by a server below API revision 47, which would refuse the version. The name and the version stay fixed once the choice of the draft is open, until the person asks to change them. The fragment is shared (library scope): the editor it
-opens lists the documents of the version chosen, says "Made for Talos v1.14", and sends that version with every Save; opened
-again from the draft's entries or from the published fragment, it takes the version from that revision
-([persistence and API §3.1.1](persistence-api.md#311-shared-fragments-and-profiles-the-library-scope)). A draft still belongs to one cluster,
-so publishing it adopts the fragment for that cluster only, and where that cluster is on another version the editor says so
-("this draft's cluster is on Talos v1.15") and refuses nothing: the cluster compiles the fragment on its own version.
-The command line has `fragment save --contract`, which names the version the same way.
+**A fragment of the library (web).** **New fragment** opens a page of its own, which starts from a name and a Talos
+version and not from a cluster, and asks for no draft and no layer. The versions are those the console has a document
+list for. **Save** puts the text into the library ([persistence and API §3.1.3](persistence-api.md#313-saving-in-the-library-part-built)),
+and the same page saves the next version. A shared fragment's own page has the same editor and names the profiles that
+hold it. Each Save names the revision whose text the page read, so a name that another person saved meanwhile is not
+overwritten: the page keeps the typed text, shows the saved one beside it and offers to base the text on that version.
+Only an author of the whole installation may save; any other reader sees the text read-only. A server below API revision
+57 does not serve the route, and the page says so beside **Save**. The command line has `fragment save --contract`, which
+names the version the same way.
+
+A draft that already holds a shared fragment keeps its editor: it says "Made for Talos v1.14", sends that version with
+every Save, and takes it from the revision when opened again
+([persistence and API §3.1.1](persistence-api.md#311-shared-fragments-and-profiles-the-library-scope)).
 
 **What an open draft changes (web).** Under its entries the draft's page shows each one's difference against what is
 published now, or, for an adoption, against what the cluster follows: a fragment's layer and declarations with its

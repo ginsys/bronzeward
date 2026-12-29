@@ -193,7 +193,7 @@ describe("the machine page through its own reads", () => {
 });
 
 // The draft page, the cluster page, the Clusters and Machines lists, the operation page, the six list pages (Drafts and releases, Plans,
-// Operations, Imports, Fragments and profiles, Audit), the plan page, the apply page, the drift page, the machine page, the release page,
+// Operations, Imports, Library, Audit), the plan page, the apply page, the drift page, the machine page, the release page,
 // the rendered review, the fragment, profile, assignment, revision, dependency, import and imported configuration pages draw their note as
 // one visible line with the full note behind "What is this page?" (client contracts §10.4 item 6,
 // ginsys/bronzeward#1255, ginsys/bronzeward#1257, ginsys/bronzeward#1259, ginsys/bronzeward#1261, ginsys/bronzeward#1263 and
@@ -527,7 +527,7 @@ describe("the notes of the other pages", () => {
     ["Imports", () => h(Imports, { query: "", go: () => {} }), IMPORTS_NOTE],
     ["Start import", () => h(StartImport, { query: "" }), START_IMPORT_NOTE],
     ["Start drift adoption", () => h(StartImport, { query: "kind=drift-adoption&source=machine" }), DRIFT_ADOPTION_NOTE],
-    ["Fragments and profiles", () => h(Sources, { query: "", go: () => {} }), SOURCES_NOTE],
+    ["Library", () => h(Sources, { query: "", go: () => {} }), SOURCES_NOTE],
     ["Audit", () => h(Audit, {}), AUDIT_NOTE],
     ["Connect a cluster", () => h(OnboardCluster, {}), CONNECT_NOTE],
   ] as const;
@@ -611,7 +611,7 @@ describe("the notes of the other pages", () => {
     served["/profiles"] = { items: [{ id: "prf_a", name: "workers", cluster: "cl_a", scope: "cluster", layer: "base", revision: null, headRevision: 0, createdAt: "2026-11-21T14:02:00Z" }], next: undefined };
     served["/assignments"] = { items: [{ id: "asg_a", cluster: "cl_a", machine: MCH, revision: null, headRevision: 0, createdAt: "2026-11-21T14:02:00Z" }], next: undefined };
     served["/acts"] = { items: [{ id: "act_a", at: "2026-11-21T14:02:00Z", principal: "p0", principalKind: "human", via: "api", role: null, action: "draft.create", subjects: [], requestId: null }], next: undefined };
-    const populated = ["the machines list", "the clusters list", "Drafts and releases", "Imports", "Fragments and profiles", "Audit"];
+    const populated = ["the machines list", "the clusters list", "Drafts and releases", "Imports", "Library", "Audit"];
     for (const [, page, text] of lists.filter(([n]) => populated.includes(n))) {
       await act(async () => root.unmount());
       root = createRoot(box);

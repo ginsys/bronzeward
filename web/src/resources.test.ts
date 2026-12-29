@@ -51,18 +51,19 @@ describe("paths (B3)", () => {
     expect(at("/publications/pub_a")).toBeUndefined();
   });
 
-  test("ginsys/bronzeward#1055: the page of drafts and releases and the page of fragments and profiles say so in their headings", () => {
+  test("ginsys/bronzeward#1055: the page of drafts and releases and the Library say so in their headings", () => {
     expect(html(h(Changes))).toContain("<h2>Drafts and releases</h2>");
-    expect(html(h(Sources, { query: "", go }))).toContain("<h2>Fragments and profiles</h2>");
+    expect(html(h(Sources, { query: "", go }))).toContain("<h2>Library</h2>");
     expect(html(h(Sources, { query: "", go }))).not.toContain("Sources");
   });
 
-  test("ginsys/bronzeward#1087: /fragments, /profiles and /assignments open the page of fragments and profiles, which lists all three", () => {
+  test("ginsys/bronzeward#1087: /fragments, /profiles and /assignments open the Library", () => {
     for (const path of ["/fragments", "/profiles", "/assignments"]) {
       expect(at(path)?.type, path).toBe(Sources);
       const shown = html(at(path) as ReactElement);
-      expect(shown, path).toContain("<h2>Fragments and profiles</h2>");
-      for (const section of ["Fragments", "Profiles", "Assignments"]) expect(shown, `${path} ${section}`).toContain(`<h3>${section}</h3>`);
+      expect(shown, path).toContain("<h2>Library</h2>");
+      // A static render has read nothing, so only the panel that reads for itself is drawn.
+      expect(shown, path).toContain("<h3>Assignments</h3>");
     }
     // An address that names no page stays one that does not: a bare kind with a trailing path, a revision list, a plural that is no kind.
     for (const path of ["/fragments/frg_a/extra", "/fragment-revisions", "/profile-revisions", "/assignment-revisions", "/fragment", "/sourcess"]) expect(at(path), path).toBeUndefined();

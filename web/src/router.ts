@@ -2,7 +2,7 @@
 // static host answers every path outside /api/v1/ and /livez with the application.
 
 import { type MouseEvent, useCallback, useEffect, useRef, useState } from "react";
-import { DRAFTS_AND_RELEASES, FRAGMENTS_AND_PROFILES } from "./words.ts";
+import { DRAFTS_AND_RELEASES, LIBRARY } from "./words.ts";
 
 // The navigation of the header wireframe. Recovery is the recovery console's (#261, #364): the shell
 // shows it to an admin, and to every role while recovery mode is on.
@@ -13,7 +13,7 @@ export const PAGES = [
   ["/plans", "Plans"],
   ["/approvals", "Approve plans"],
   ["/operations", "Operations"],
-  ["/sources", FRAGMENTS_AND_PROFILES],
+  ["/sources", LIBRARY],
   ["/dependencies", "Dependencies"],
   ["/audit", "Audit"],
   ["/deletions", "Deleted clusters"],

@@ -16,7 +16,8 @@ import { ReleaseItem, ReleaseList } from "./release-page.tsx";
 
 export { ReleaseItem };
 import { draftRoute, pageKey } from "./draft-paths.ts";
-import { NewFragment } from "./new-fragment.tsx";
+import { LibraryFragment, NewFragment } from "./library-fragment.tsx";
+import { LibraryLists } from "./library.tsx";
 import { StartChange } from "./start-change.tsx";
 import { DriftItem, driftId } from "./drift.tsx";
 import { RecoveryOperation, recoveryOperationId } from "./recovery-operation.tsx";
@@ -62,7 +63,7 @@ import { firstSentence, ListHead, Note, PageHead, Panel } from "./layout.tsx";
 import { nextCell } from "./import-state.ts";
 import { inCluster, inSection, MachineWhere, objectLink } from "./where.tsx";
 import {
-  AUDIT_NOTE, BUILT_FROM, CHANGES_NOTE, DEPENDENCIES_NOTE, DEPENDENCY_NOTE, DIFFERS_IN_FORM_ONLY, DRAFTS_AND_RELEASES, FRAGMENTS_AND_PROFILES, IMPORTED_NOTE, IMPORTS_NOTE, OPEN_A_MACHINE, OPERATION_NOTE, OPERATIONS_NOTE, PLAN_NOTE,
+  AUDIT_NOTE, BUILT_FROM, CHANGES_NOTE, DEPENDENCIES_NOTE, DEPENDENCY_NOTE, DIFFERS_IN_FORM_ONLY, DRAFTS_AND_RELEASES, LIBRARY, IMPORTED_NOTE, IMPORTS_NOTE, OPEN_A_MACHINE, OPERATION_NOTE, OPERATIONS_NOTE, PLAN_NOTE,
   NAME_NOT_SHOWN, NO_ACTS, NO_DEPENDENCIES, NO_OPERATIONS, noSources, PLANS_NOTE, PLANS_NOTE_END, RELEASE_NOTE, revisionNote, revisionWords, SOURCES_NOTE, sourceNote, THE_MACHINE, VIA_WORDS,
   SANITIZED_NOTICE,
 } from "./words.ts";
@@ -276,27 +277,43 @@ function EditSource({ kind, s, opened }: { kind: Kind; s: Source; opened: boolea
 const editColumn = <T extends { id: string; revision: string | null }>(kind: "fragment" | "profile"): Col<T> =>
   ["Edit", (s) => s.revision === null ? "removed" : <Ref to={`/${kind}s/${encodeURIComponent(s.id)}?edit=1`}>Edit</Ref>];
 
+// The Library (ginsys/bronzeward#1732): the library's own lists, then what belongs to one cluster. Both lists are read whole,
+// because one list answers both.
 export function Sources() {
   const { go } = useReads();
+  const [fragments] = useList<S["FragmentBody"]>("/fragments", "", true);
+  const [profiles] = useList<S["ProfileBody"]>("/profiles", "", true);
+  const waitFragments = usePending(fragments, "fragments");
+  const waitProfiles = usePending(profiles, "profiles");
   return (
     <>
-      <ListHead heading={FRAGMENTS_AND_PROFILES} note={SOURCES_NOTE} />
+      <ListHead heading={LIBRARY} note={SOURCES_NOTE} />
       <div className="start">
         <Action label="New fragment" needs={["author"]} scope="installation" variant="secondary" onClick={() => go("/fragments/new")} />{" "}
         <StartChange target={{ kind: "profile", name: "", shared: false }} cluster={null} what="New profile" label="New profile" variant="secondary" />
       </div>
-      {/* Each panel's name differs from its table region's, so a screen reader never meets two regions of one name. */}
-      <Panel title="Fragments" label="The fragment list">
-        <ListOf label="Fragments" path="/fragments" cols={[...FRAGMENTS, editColumn("fragment")]} empty={<NoSources kind="fragment" />} />
-      </Panel>
-      <Panel title="Profiles" label="The profile list">
-        <ListOf label="Profiles" path="/profiles" cols={[...PROFILES, editColumn("profile")]} empty={<NoSources kind="profile" />} />
-      </Panel>
+      {fragments.kind !== "ok" || profiles.kind !== "ok" ? (waitFragments ?? waitProfiles) : (
+        <>
+          <LibraryLists fragments={fragments.data.items.filter((f) => f.cluster === null)} profiles={profiles.data.items.filter((p) => p.cluster === null)} />
+          {/* Each panel's name differs from its table region's, so a screen reader never meets two regions of one name. */}
+          <Panel title="Fragments of one cluster" label="The fragment list">
+            <OneCluster label="Fragments of one cluster" list={fragments.data} cols={[...FRAGMENTS, editColumn("fragment")]} empty={<NoSources kind="fragment" />} />
+          </Panel>
+          <Panel title="Profiles of one cluster" label="The profile list">
+            <OneCluster label="Profiles of one cluster" list={profiles.data} cols={[...PROFILES, editColumn("profile")]} empty={<NoSources kind="profile" />} />
+          </Panel>
+        </>
+      )}
       <Panel title="Assignments" label="The assignment list">
         <ListOf label="Assignments" path="/assignments" cols={ASSIGNMENTS} empty="No assignments recorded yet." />
       </Panel>
     </>
   );
+}
+
+function OneCluster<T extends { id: string; cluster: string | null }>({ label, list, cols, empty }: { label: string; list: Listed<T>; cols: readonly Col<T>[]; empty: ReactNode }) {
+  const items = list.items.filter((t) => t.cluster !== null);
+  return items.length === 0 ? <EmptyList list={list} text={empty} /> : <Rows label={label} cols={cols} items={items} keyOf={byId} />;
 }
 
 // The Dependencies page (design console-pages §5.21): the secrets and keys outside Bronzeward that a release needs, and their alerts.
@@ -326,12 +343,14 @@ type Kind = "fragment" | "profile" | "assignment";
 
 export function SourceItem({ kind, id, opened = false }: { kind: Kind; id: string; opened?: boolean | undefined }) {
   const path = `/${kind}s/${encodeURIComponent(id)}`;
+  // Counts the saves made on this page: each one reads the item, its revisions and its adoptions again.
+  const [saves, saved] = useState(0);
   return (
-    <ItemOf<Source> path={path} what={`the ${kind}`} head where={() => inSection("/sources")} unread={inSection("/sources")} title={(s) => s !== undefined && "name" in s ? `${cap(kind)} ${s.name}` : cap(kind)}>
+    <ItemOf<Source> n={saves} path={path} what={`the ${kind}`} head where={() => inSection("/sources")} unread={inSection("/sources")} title={(s) => s !== undefined && "name" in s ? `${cap(kind)} ${s.name}` : cap(kind)}>
       {(s) => (
         <>
           <Note line={firstSentence(sourceNote(kind))} parts={[sourceNote(kind)]} />
-          <EditSource kind={kind} s={s} opened={opened} />
+          {kind === "fragment" && s.cluster === null ? <LibraryFragment key={s.id} head={s as S["FragmentBody"]} onSaved={() => saved((n) => n + 1)} /> : <EditSource kind={kind} s={s} opened={opened} />}
           <Panel title="Details">
             <Fields rows={[
               ["Cluster", <Owner cluster={s.cluster} />],
@@ -340,7 +359,7 @@ export function SourceItem({ kind, id, opened = false }: { kind: Kind; id: strin
               ["Current revision", <Id id={s.revision} none="removed" text={revisionWords(s.revisionNumber)} />], ["Created", when(s.createdAt)],
             ]} />
           </Panel>
-          {s.cluster === null && (kind === "fragment" || kind === "profile") && <SharedClusters kind={kind} head={s.id} />}
+          {s.cluster === null && (kind === "fragment" || kind === "profile") && <SharedClusters key={saves} kind={kind} head={s.id} />}
           {kind === "profile" && (
             <Panel title="Documents of the current revision">
               {s.revision === null ? <p>No revision yet.</p> : <CurrentDocuments key={s.revision} id={s.revision} />}
@@ -348,7 +367,7 @@ export function SourceItem({ kind, id, opened = false }: { kind: Kind; id: strin
           )}
           {/* Each panel's name differs from its table region's, so a screen reader never meets two regions of one name. */}
           <Panel title="Revisions" label="The revision list">
-            <ListOf<Revision> label="Revisions" path={`${path}/revisions`} cols={REVISIONS} empty="No revisions recorded." />
+            <ListOf<Revision> key={saves} label="Revisions" path={`${path}/revisions`} cols={REVISIONS} empty="No revisions recorded." />
           </Panel>
         </>
       )}

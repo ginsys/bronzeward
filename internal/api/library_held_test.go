@@ -461,8 +461,6 @@ func TestLibrarySaveWithProfilesDuplicateInFlight(t *testing.T) {
 	}
 }
 
-// Test 10: each reader sees the library profiles and those of the clusters they may read, and no
-// more of another cluster's, in a read or in an answer of a save.
 func TestLibraryHeldByOneState(t *testing.T) {
 	ie := newFragmentEnv(t, options{})
 	tier := ie.pinned(t, "tier", tierDoc, "v1.14", "")
@@ -499,6 +497,8 @@ func TestLibraryHeldByOneState(t *testing.T) {
 	}
 }
 
+// Test 10: each reader sees the library profiles and those of the clusters they may read, and no
+// more of another cluster's, in a read or in an answer of a save.
 func TestLibraryHeldByScope(t *testing.T) {
 	ie := newFragmentEnv(t, options{})
 	tier := ie.pinned(t, "tier", tierDoc, "v1.14", "")

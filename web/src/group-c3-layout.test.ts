@@ -127,7 +127,7 @@ describe("the fragment, profile and assignment pages", () => {
     serve("fragment", "frg_s", { cluster: null, scope: "shared" });
     served["/fragments/frg_s/adoptions"] = list([{ cluster: "cl_a", revision: "frr_a", behind: false, via: null, release: null, machines: [], adoptionRevision: "aer_a" }]);
     await shown(h(SourceItem, { kind: "fragment", id: "frg_s" }));
-    expect(titles()).toEqual(["Details", "Clusters using this fragment", "Revisions"]);
+    expect(titles()).toEqual(["Settings", "Details", "Clusters using this fragment", "Revisions"]);
     const shared = panel("Clusters using this fragment");
     expect(shared.querySelector('.scroll[aria-label="Clusters using this name"] table')).not.toBeNull();
     expect(shared.querySelector(":scope > p")).not.toBeNull();
