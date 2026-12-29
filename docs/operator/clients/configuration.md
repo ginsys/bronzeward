@@ -168,7 +168,7 @@ client makes one.
   field, and **Read again** shows it: the open fields close, and the text that you typed is gone. The
   page does not hold back every answer. One that hides a value from you, for example, can come up
   while you type, and a read that the server refuses replaces the page. Then a field can close or move,
-  and the text in it is gone.
+  and the text in it can be gone, or stand under another line of the same setting.
 - If somebody changed what waits for the line since you pressed **Change**, nothing is written. Read
   the line and press again.
 
