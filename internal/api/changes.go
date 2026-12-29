@@ -420,6 +420,10 @@ func admit(act string, value ingest.Unresolved, contract string, target places.K
 	case typed.Fault == ingest.TypedNotASetting:
 		return ingest.Typed{}, refuse(http.StatusUnprocessableEntity, "validation-failed", "Type the value itself.").
 			with("rule", string(typed.Fault)).with("path", pointer)
+	case typed.Fault == ingest.TypedTooLarge:
+		return ingest.Typed{}, refuse(http.StatusUnprocessableEntity, "validation-failed",
+			"This value has too many list items, or they stand too deep, to be kept.").
+			with("rule", string(typed.Fault)).with("path", pointer)
 	case !rendered: // nothing decodes the value
 		return no(string(compile.RuleContract), "This build cannot check values for this cluster's Talos version.")
 	case typed.Fault == ingest.TypedNotDecodable:

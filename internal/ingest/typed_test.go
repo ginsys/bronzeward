@@ -101,6 +101,27 @@ func TestTypeRefusesAliases(t *testing.T) {
 	}
 }
 
+// §3.7: a value whose list items stand over the bound of a text answers so, and is not searched for
+// secrets: the one with a password gets the same answer.
+func TestTypeRefusesAValueOverTheBound(t *testing.T) {
+	long := []string{"machine", "kubelet", "extraConfig", strings.Repeat("k", 1000)}
+	items := strings.Repeat("a, ", 5000) + "a"
+	for name, c := range map[string]struct {
+		value string
+		want  TypedFault
+	}{
+		"a few items":               {"[a, a]", ""},
+		"many items":                {"[" + items + "]", TypedTooLarge},
+		"many items and a password": {"[{auth: {password: x}}, " + items + "]", TypedTooLarge},
+		"many items in a block":     {"{a: [" + items + "]}", TypedNotASetting},
+	} {
+		got, err := Type(Unresolved{s: &c.value}, "", long, func([]byte) (string, error) { return "", nil })
+		if err != nil || got.Fault != c.want || got.Text != "" && c.want != "" || got.Reason != "" {
+			t.Errorf("%s: fault %q, reason %q, %v; want %q", name, got.Fault, got.Reason, err, c.want)
+		}
+	}
+}
+
 // §3.7: extraction reads the first 16 documents of a value, so that one of thousands costs the write
 // no more.
 func TestTypeSecretInALaterDocument(t *testing.T) {

@@ -809,8 +809,8 @@ not the facts recorded beside it (§3.2.1).
 #### A stored text over a bound
 
 A text that was stored before the bounds of compilation §2.3 step 2 (size written
-out, what stands before its entries, nesting) may be over one. No route writes it
-out, and none ends in a server error over it (API revision 60,
+out, what stands before its entries, nesting) may be over one. No route ends in a
+server error over it (API revision 60,
 [ginsys/bronzeward#1767](https://github.com/ginsys/bronzeward/issues/1767); the
 bound on what stands before the entries, API revision 63,
 [ginsys/bronzeward#1774](https://github.com/ginsys/bronzeward/issues/1774)):
@@ -3157,6 +3157,7 @@ a hide or a publication cannot change them between two of its checks.
 | `422 validation-failed`, `rule: text-too-large` or `text-too-deep` | a stored text that counts for the place is over a bound (§3.1.2, API revision 60), and no other of them holds a reference there. The source is not named | "A stored text that counts here is too large or too deeply nested to be read, so this change cannot be checked." |
 | `409 conflict`, `rule: nothing-here` | `unset` where the place's **stored** own text says nothing at or inside the setting, also where a waiting `set` does. A list or a value around the setting says nothing of the setting itself | "This place says nothing of its own here.", with Leave it out here, Detach or typing, and Undo where a change waits there. Where the own text leaves out a block around the setting: "This place leaves out BLOCK as a whole. Take that out first." |
 | `422 validation-failed`, `rule: not-a-setting` | `value` is empty (`null`), is more than one document, or holds an alias, a merge key, a `$patch` or a block with something in it (each setting is a row of its own, compilation §6.4); nests more than 64 lists and blocks deep; or `pointer` names what names a document or has the step `$patch`. A value with an alias, or nested that deep, is not searched for secrets, so `secret-not-here` answers before this one only for `!bwref`. The refusal gives the pointer as `path` | "Type the value itself." |
+| `422 validation-failed`, `rule: text-too-large` | `value`, stated at its setting, is over a bound of a text (compilation §2.3 step 2): too many list items, or ones that stand too deep or under too long names (API revision 63). Such a value is not searched for secrets either: it is refused first, and `secret-not-here` answers before this one only for `!bwref` in the value or a reference in a stored text there. The refusal gives the pointer as `path` | "This value has too many list items, or they stand too deep, to be kept." |
 | `422 validation-failed`, `rule: contract` | this build does not render the cluster's Talos version; nothing decodes the value, and no stored text is read | "This build cannot check values for this cluster's Talos version." |
 | `422 validation-failed`, `rule: not-decodable` | a wrong type or an unknown field for the cluster's Talos version | Talos's reason, with the typed text taken out (§9.4) |
 | `422 validation-failed`, a rule of [typed values](#rules-for-typed-values) | as listed there | as listed there |
@@ -5080,7 +5081,7 @@ API revisions:
 | 60 | Bounds on a stored text (compilation §2.3 step 2, §3.1.2, [ginsys/bronzeward#1767](https://github.com/ginsys/bronzeward/issues/1767)): the rules `text-too-large` and `text-too-deep`. A text with an alias that writes out to more than 512 KiB, or one that nests more than 128 deep, is refused where it is taken, and where it is already stored the reads and writes of §3.1.2 say so instead of writing it out; no client minimum moves |
 | 61 | A fragment saved together with its profiles, and who holds it (§3.1.3, [ginsys/bronzeward#1732](https://github.com/ginsys/bronzeward/issues/1732)): the optional `profiles` body member of `PUT /library/fragments/{name}`, the answer's `profiles`, and `heldBy` on a shared fragment's item and on that answer. A client of an earlier revision is unaffected, and a client that sends `profiles` first reads `apiRevision`. No client minimum moves |
 | 62 | Changes that wait, the comparison of one machine (§3.7, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `GET /clusters/{id}/changes/comparison?machine=`, for any role on the cluster. A client of an earlier revision is unaffected, and a client that reads it first reads `apiRevision`: an earlier server answers `404` for the route. No client minimum moves |
-| 63 | A bound on what stands before the entries of a text (compilation §2.3 step 2, [ginsys/bronzeward#1774](https://github.com/ginsys/bronzeward/issues/1774)): a text in which the paths of the keys and list items, with the indentation of the further lines, come to more than 4 MiB, with aliases or without, is refused `text-too-large`, and where it is already stored the reads and writes of §3.1.2 say so; no client minimum moves |
+| 63 | A bound on what stands before the entries of a text (compilation §2.3 step 2, [ginsys/bronzeward#1774](https://github.com/ginsys/bronzeward/issues/1774)): a text in which the paths of the keys and list items, with the indentation of the further lines, come to more than 4 MiB, with aliases or without, is refused `text-too-large`, and so is a value of a change that is over the bound (§3.7); where it is already stored the reads and writes of §3.1.2 say so; no client minimum moves |
 
 ### 9.2 Resources and routes
 
