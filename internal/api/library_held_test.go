@@ -404,6 +404,24 @@ func TestLibrarySaveWithProfilesConcurrent(t *testing.T) {
 	}
 }
 
+// A profile that keeps a pin stored over either bound is not saved with a fragment, as alone (§3.1.2).
+func TestLibrarySaveWithProfilesOverBound(t *testing.T) {
+	ie := newFragmentEnv(t, options{})
+	tier := ie.pinned(t, "tier", tierDoc, "v1.14", "")
+	kept := ie.pinned(t, "a", "machine:\n  env:\n    A: x\n", "v1.14", "")
+	p := ie.profiled(t, "one", tier, kept)
+	body := withProfiles(t, tierCore, tier, holderInput{"one", *p.Revision})
+	deep := "machine:\n  sysctls:\n    a: " + strings.Repeat("[", 130) + overMarker + strings.Repeat("]", 130) + "\n"
+	mustExec(t, ie.db, `ALTER TABLE fragment_revision DISABLE TRIGGER USER`)
+	for k, text := range map[string]string{"k-library-held-oversized-1": oversized(), "k-library-held-overdeep-01": deep} {
+		mustExec(t, ie.db, `UPDATE fragment_revision SET document = $2 WHERE id = $1`, kept, text)
+		pr := ie.refusedWhole(t, "tier", body, k, 422, "validation-failed")
+		if pr["rule"] != "profile-unreadable" || pr["profile"] != "one" || fmt.Sprint(pr["fragments"]) != "[a]" {
+			t.Errorf("%s: %v", k, pr)
+		}
+	}
+}
+
 // A duplicate whose identical twin commits between its key lookup and its base checks answers as the
 // twin did (§7.2), never stale-base; another key with a stale base is refused as before.
 func TestLibrarySaveWithProfilesDuplicateInFlight(t *testing.T) {
