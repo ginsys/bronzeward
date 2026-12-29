@@ -50,7 +50,8 @@ Run bronzewardctl help <command> for a command's flags, notes and roles, and bro
 global flags, before or after the command:
   --context <name>      else BRONZEWARD_CONTEXT, else the current context
   -o table|json|yaml    json and yaml print the API resource unchanged, but for drift adopt, which
-                        prints one object for its steps, and uses, which joins two answers
+                        prints one object for its steps; uses, which joins two answers; and fragment list
+                        and profile list, which keep the library's items only
   --token-file <path>   the automation token, from an owner-only file; else the context's
                         automation.tokenFile, else the path in BRONZEWARD_TOKEN_FILE
   --token-stdin         the automation token, from standard input
@@ -60,7 +61,8 @@ global flags, before or after the command:
 a write whose outcome is unknown (exit 3) prints the command line that repeats it, or that carries a
 composite on, unless a value holds a control or direction character.
 
-lists, timeline, observations and history read one page: --limit <n>, --cursor <next>; --all reads every
+fragment list and profile list read every page and take no page flags. Other lists, timeline,
+observations and history read one page: --limit <n>, --cursor <next>; --all reads every
 page, which -o json and yaml print as one {"items": [...]}; the draft and release filters apply to the items read.
 
 exit codes: 0 success; 1 refused or failed; 2 usage error, refused repeat or approval not
@@ -774,7 +776,8 @@ Global flags and exit codes: bronzewardctl help global.
 ### fragment show
 
 ```text
-usage: bronzewardctl fragment show <name, head ID or revision ID> [--document]
+usage: bronzewardctl fragment show <name> [--document]
+       bronzewardctl fragment show <head or revision ID>
 
 show a fragment by name, or a head or revision.
 

@@ -482,7 +482,8 @@ Global: --context, -o table|json|yaml, --no-input, --no-wait, --idempotency-key,
 - `-o json` prints the API resource with the same members and values, so scripts never depend on
   table layout. DEL, C1 and bidirectional control characters are written as `\uNNNN`
   ([client contracts §6](client-contracts.md#6-tls-trust) item 8). `-o yaml` prints the same document
-  as YAML. One exception: a command that makes more than one write in a run prints one object that
+  as YAML. `fragment list` and `profile list` keep the library's items only, and `uses` adds the holding
+  profiles to the adoptions page as `heldBy`. One exception for writes: a command that makes more than one write in a run prints one object that
   names each step and holds each answer unchanged, once, when the command ends, never one document
   per write ([§5.8](#58-drift-freeze-then-adopt-or-revert) sets it for `drift adopt`, the only such
   command today). A later command of that kind follows the same rules. The
@@ -491,7 +492,7 @@ Global: --context, -o table|json|yaml, --no-input, --no-wait, --idempotency-key,
 - A command that starts an operation prints its ID and waits by default, showing events;
   `--no-wait` returns at once.
 - Names are accepted where the API keys by name (fragments, profiles and the draft path) and
-  identifiers everywhere else, except a machine, which every command that takes a `<machine>` accepts by its name
+  identifiers everywhere else (`fragment show`, `profile show` and `uses` also take a library name), except a machine, which every command that takes a `<machine>` accepts by its name
   as well: the command reads the machine list once, matches the name across the clusters the credential reads
   (`--cluster`, a cluster's name or ID, narrows it), refuses a name no machine holds and a name that machines of
   two clusters hold, sends the identifier and shows the machine with its name beside it; an identifier is sent as

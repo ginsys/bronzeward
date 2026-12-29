@@ -193,7 +193,7 @@ no role included (`internal/api/api.go:339`).
 | cluster deletions list / show (API revision 36) | `GET /cluster-deletions`, `/cluster-deletions/{id}` | list, in the order recorded | no | the record of a deleted cluster, readable by every role; a client names a deleted cluster or machine by the name it kept ("orchard (deleted)") and any other identifier whose read answers 404 "a deleted record" (a read that fails otherwise keeps its words); revision 36 is below the clients' minimum ([§7](#7-compatibility-and-versioning) item 3), so neither client checks it on its own |
 | recovery status | `GET /recovery` | no | no | |
 | dependency list / show / releases / alerts | `GET /dependencies` (`class` filter), `/dependencies/{id}`, `/dependencies/{id}/releases`, `/dependencies/{id}/alerts`, `/dependency-alerts` | lists | no | |
-| fragment, profile adoptions (the clusters on each revision) | `GET /fragments/{id}/adoptions`, `/profiles/{id}/adoptions` | list | no | filter `behind`, any other value `400 invalid-request`; `404 not-found` for a cluster-scope source (API revision 19, [persistence and API §9.2](persistence-api.md#92-resources-and-routes)) |
+| fragment, profile uses (the clusters on each revision) | `GET /fragments/{id}/adoptions`, `/profiles/{id}/adoptions` | list | no | filter `behind`, any other value `400 invalid-request`; `404 not-found` for a cluster-scope source (API revision 19, [persistence and API §9.2](persistence-api.md#92-resources-and-routes)) |
 | draft impact | `GET /drafts/{id}/impact` | no | no | what an open draft changes and reaches, before publication; `409 conflict` for a draft that is not open (API revision 19) |
 | principal names | `GET /principals?id=…` | no, one batch | no | what identifiers name, for display; takes no pagination (A7) |
 | none: the web client's choice of the identity to revoke (API revision 50); `bronzewardctl identity revoke` takes an identifier, or issuer and subject | `GET /identities` | list | no | `admin`, human ([persistence and API §9.2](persistence-api.md#92-resources-and-routes)) |
@@ -636,7 +636,9 @@ say that such a test exists.
    - A document or a diff is split on the document's own line feeds. This is the one exception to
      the line feed escape, because those line feeds are the document's lines. Each line is then
      escaped, the tab included, and shown whole. A person sees a tab as `\x09` and a carriage return as
-     `\x0d`. The line itself is never rewrapped.
+     `\x0d`. The line itself is never rewrapped. One exception: `bronzewardctl fragment show <name>
+     --document` writes a shared fragment's text for a file, its tabs as they are, and writes nothing
+     of a text that holds any other character this item escapes.
    - Every error passes one place before the CLI prints it. That place escapes all of the text,
      line feeds included, so an error from outside the CLI (a keyring or a library) cannot start
      a line of its own. The one exception is a multi-line error that the CLI builds itself, such as

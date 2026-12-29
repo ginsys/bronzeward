@@ -34,6 +34,7 @@ func libraryAnswers() map[string]string {
 			id, name, c, r, num, contract)
 	}
 	ntp := head("frg_ntp", "ntp", "", "frv_ntp2", 2)
+	const goneRow = `{"cluster":"cl_a","revision":"frv_gone1","adoptionRevision":1,"behind":true,"release":"rel_1","via":null,"machines":["mch_a"]}`
 	return map[string]string{
 		"/clusters": `{"items":[{"id":"cl_a","name":"lab-a","endpoint":"https://a.example.invalid","contract":"v1.14","talosClusterId":"A"},` +
 			`{"id":"cl_b","name":"prod","endpoint":"https://b.example.invalid","contract":"v1.14","talosClusterId":"B"}]}`,
@@ -42,21 +43,26 @@ func libraryAnswers() map[string]string {
 		"/fragments/frg_ntp": ntp + `,"heldBy":[` +
 			`{"profile":"prf_base","cluster":null,"name":"base","revision":"prv_base1","fragmentRevision":"frv_ntp1","number":1},` +
 			`{"profile":"prf_edge","cluster":"cl_b","name":"edge","revision":"prv_edge1","fragmentRevision":"frv_ntp2","number":2}]}`,
-		"/fragments/frg_res":  head("frg_res", "resolvers", "", "frv_res1", 1) + `,"heldBy":[]}`,
-		"/fragments/frg_gone": head("frg_gone", "gone", "", "", 0) + `,"heldBy":[]}`,
+		"/fragments/frg_res": head("frg_res", "resolvers", "", "frv_res1", 1) + `,"heldBy":[]}`,
+		"/fragments/frg_gone": head("frg_gone", "gone", "", "", 0) + `,"heldBy":[` +
+			`{"profile":"prf_base","cluster":null,"name":"base","revision":"prv_base1","fragmentRevision":"frv_gone1","number":1}]}`,
 		"/fragments/frg_ntp/adoptions": `{"items":[` +
 			`{"cluster":"cl_a","revision":"frv_ntp1","adoptionRevision":2,"behind":true,"release":"rel_1","via":null,"machines":["mch_a","mch_b"]},` +
-			`{"cluster":"cl_b","revision":"frv_ntp2","adoptionRevision":null,"behind":false,"release":null,"via":"prf_base","machines":["mch_z"]}]}`,
+			`{"cluster":"cl_b","revision":"frv_ntp2","adoptionRevision":null,"behind":false,"release":null,"via":"base","machines":["mch_z"]}]}`,
 		"/fragments/frg_ntp/adoptions?behind=true": `{"items":[` +
 			`{"cluster":"cl_a","revision":"frv_ntp1","adoptionRevision":2,"behind":true,"release":"rel_1","via":null,"machines":["mch_a","mch_b"]}]}`,
-		"/fragments/frg_res/adoptions":             `{"items":[]}`,
-		"/fragments/frg_res/adoptions?behind=true": `{"items":[]}`,
-		"/fragments/frg_gone/adoptions": `{"items":[]}`,
-		"/fragment-revisions/frv_ntp1":  rev("frv_ntp1", "ntp", 1, "machine:\n  time:\n    servers: [old.example.com]\n"),
-		"/fragment-revisions/frv_ntp2":  rev("frv_ntp2", "ntp", 2, "machine:\n  time:\n    servers: [ntp.example.com]\n"),
-		"/fragment-revisions/frv_res1":  rev("frv_res1", "resolvers", 1, "machine: {}\n"),
+		"/fragments/frg_res/adoptions":              `{"items":[]}`,
+		"/fragments/frg_res/adoptions?behind=true":  `{"items":[]}`,
+		"/fragments/frg_gone/adoptions":             `{"items":[` + goneRow + `]}`,
+		"/fragments/frg_gone/adoptions?behind=true": `{"items":[` + goneRow + `]}`,
+		"/fragment-revisions/frv_gone1":             rev("frv_gone1", "gone", 1, "machine: {}\n"),
+		"/profiles/prf_base/adoptions?behind=true":  `{"items":[]}`,
+		"/fragment-revisions/frv_ntp1":              rev("frv_ntp1", "ntp", 1, "machine:\n  time:\n    servers: [old.example.com]\n"),
+		"/fragment-revisions/frv_ntp2":              rev("frv_ntp2", "ntp", 2, "machine:\n  time:\n    servers: [ntp.example.com]\n"),
+		"/fragment-revisions/frv_res1":              rev("frv_res1", "resolvers", 1, "machine: {}\n"),
 		"/profiles": `{"items":[{"id":"prf_base","name":"base","cluster":null,"revision":"prv_base1","revisionNumber":1},` +
-			`{"id":"prf_edge","name":"edge","cluster":"cl_b","revision":"prv_edge1","revisionNumber":1}]}`,
+			`{"id":"prf_edge","name":"edge","cluster":"cl_b","revision":"prv_edge1","revisionNumber":1},` +
+			`{"id":"prf_old","name":"old","cluster":null,"scope":"library","revision":null,"revisionNumber":null,"headRevision":2}]}`,
 		"/profile-revisions/prv_base1": `{"id":"prv_base1","number":1,"cluster":null,"name":"base","fragments":["frv_ntp1","frv_res1"],"author":"idn_1","createdAt":"2026-12-01T10:00:00Z"}`,
 		"/profiles/prf_base/adoptions": `{"items":[{"cluster":"cl_b","revision":"prv_base1","adoptionRevision":1,"behind":false,"release":"rel_2","via":null,"machines":["mch_z"]}]}`,
 	}
@@ -141,7 +147,7 @@ func TestEmptyLibraryList(t *testing.T) {
 		"fragment set <name> --library", "--contract <vX.Y>", "A cluster's own fragments are not listed.")
 	lacks(t, "fragment list", out, "None found.", "NAME")
 	_, out, _ = lib("profile", "list")
-	wantAll(t, "profile list", out, "Nothing here yet. A profile is a set of library fragments under one name. Make a fragment first",
+	wantAll(t, "profile list", out, "Nothing here yet. A profile is a set of library fragments under one name, those that fragment list shows.",
 		"profile set <name> --library", "A cluster's own profiles are not listed.")
 }
 
@@ -172,6 +178,13 @@ func TestLibraryShowByName(t *testing.T) {
 		t.Errorf("a name taken out: exit %d, stderr %s", code, errText)
 	}
 	lacks(t, "a name taken out", out, "--base")
+
+	code, out, errText = lib("-o", "json", "profile", "show", "old")
+	if code != 0 {
+		t.Fatalf("a profile taken out, -o json: exit %d, stderr %s", code, errText)
+	}
+	wantAll(t, "a profile taken out, -o json", out, `"id":"prf_old"`, `"revision":null`)
+	lacks(t, "a profile taken out, -o json", out, "layer", "contract")
 }
 
 func TestLibraryShowDocument(t *testing.T) {
@@ -221,7 +234,7 @@ func TestLibraryNames(t *testing.T) {
 		if code != 1 {
 			t.Errorf("%s absent: exit %d", verb, code)
 		}
-		wantAll(t, verb+" absent", errText, "there is no shared fragment 'absent'", "fragment list", "fragment set --library")
+		wantAll(t, verb+" absent", errText, "there is no shared fragment 'absent'", "fragment list", "--library makes one", "help fragment set")
 
 		code, _, errText = lib("fragment", verb, "own")
 		if code != 1 {
@@ -230,8 +243,11 @@ func TestLibraryNames(t *testing.T) {
 		wantAll(t, verb+" a cluster's own", errText, "there is no shared fragment 'own'", "a cluster has its own", "fragment show 'frg_own'", "lab-a")
 		lacks(t, verb+" a cluster's own", errText, `\x0a`)
 
-		code, _, errText = lib("profile", verb, "absent")
-		wantAll(t, verb+" an absent profile", errText, "there is no shared profile 'absent'", "profile set --library")
+		_, _, ownProfile := lib("profile", verb, "edge")
+		wantAll(t, verb+" a cluster's own profile", ownProfile, "there is no shared profile 'edge'", "a cluster has its own", "profile show 'prf_edge'", "prod")
+
+		_, _, errText = lib("profile", verb, "absent")
+		wantAll(t, verb+" an absent profile", errText, "there is no shared profile 'absent'", "--library makes one", "help profile set")
 	}
 	lacks(t, "reads", reads(), "/adoptions", "-revisions/")
 }
@@ -260,8 +276,13 @@ func TestLibraryUses(t *testing.T) {
 	wantAll(t, "no holder, no cluster", out, "No profile holds it.", "No cluster you may see uses it.")
 	code, out, _ = lib("fragment", "uses", "resolvers", "--behind")
 	wantAll(t, "nothing behind", out, "No profile holds an older revision.", "No cluster you may see is behind.")
-	code, out, _ = lib("fragment", "uses", "gone")
-	wantAll(t, "taken out", out, "Library fragment gone, taken out of the library.", "What holds or uses it keeps its revision.")
+	for _, args := range [][]string{{"gone"}, {"gone", "--behind"}} {
+		_, out, _ = lib(append([]string{"fragment", "uses"}, args...)...)
+		wantAll(t, "taken out", out, "Library fragment gone, taken out of the library.", "What holds or uses it keeps its revision.",
+			"base library revision 1 (frv_gone1)", "lab-a frv_gone1 (revision 1) removed rel_1 1 -")
+	}
+	lib("profile", "uses", "base", "--behind")
+	wantAll(t, "profile uses --behind", reads(), "GET /profiles/prf_base/adoptions?behind=true")
 
 	code, out, errText = lib("profile", "uses", "base")
 	if code != 0 {
@@ -312,6 +333,56 @@ func TestLibraryUsesJSON(t *testing.T) {
 	}
 	_, out, _ = lib("-o", "json", "profile", "uses", "base")
 	lacks(t, "profile uses -o json", out, "heldBy")
+}
+
+// A page of clusters leaves the holders whole: they are no part of the page.
+func TestLibraryUsesPages(t *testing.T) {
+	a := libraryAnswers()
+	row := func(cluster string) string {
+		return `{"cluster":"` + cluster + `","revision":"frv_ntp1","adoptionRevision":1,"behind":true,"release":null,"via":null,"machines":[]}`
+	}
+	a["/fragments/frg_ntp/adoptions?limit=1"] = `{"items":[` + row("cl_a") + `],"next":"BWSYNTH-next"}`
+	a["/fragments/frg_ntp/adoptions?limit=1&cursor=BWSYNTH-next"] = `{"items":[` + row("cl_b") + `]}`
+	a["/fragments/frg_ntp/adoptions"] = `{"items":[` + row("cl_a") + `],"next":"BWSYNTH-next"}`
+	a["/fragments/frg_ntp/adoptions?cursor=BWSYNTH-next"] = `{"items":[` + row("cl_b") + `]}`
+	libraryServer(t, 61, a)
+	for _, c := range []struct {
+		name     string
+		args     []string
+		clusters string
+		next     string
+	}{
+		{"--limit", []string{"--limit", "1"}, "cl_a", "BWSYNTH-next"},
+		{"--cursor", []string{"--limit", "1", "--cursor", "BWSYNTH-next"}, "cl_b", ""},
+		{"--all", []string{"--all"}, "cl_a cl_b", ""},
+	} {
+		code, out, errText := lib(append([]string{"-o", "json", "fragment", "uses", "ntp"}, c.args...)...)
+		var got struct {
+			Items  []struct{ Cluster string }
+			Next   string
+			HeldBy []struct{ Name string }
+		}
+		if err := json.Unmarshal([]byte(out), &got); code != 0 || err != nil {
+			t.Fatalf("%s: exit %d, %v, stderr %s", c.name, code, err, errText)
+		}
+		var clusters []string
+		for _, x := range got.Items {
+			clusters = append(clusters, x.Cluster)
+		}
+		if strings.Join(clusters, " ") != c.clusters || got.Next != c.next || len(got.HeldBy) != 2 {
+			t.Errorf("%s: clusters %v, next %q, %d holders; want %s, %q, 2", c.name, clusters, got.Next, len(got.HeldBy), c.clusters, c.next)
+		}
+	}
+}
+
+// Below revision 47 a fragment has no Talos version, so the command an empty library names has none.
+func TestEmptyLibraryOlderServer(t *testing.T) {
+	a := libraryAnswers()
+	a["/fragments"] = `{"items":[]}`
+	libraryServer(t, 44, a)
+	_, out, _ := lib("fragment", "list")
+	wantAll(t, "fragment list", out, "fragment set <name> --library --draft <draft>")
+	lacks(t, "fragment list", out, "--contract")
 }
 
 // The old command is refused with the new one's name, and reads nothing.

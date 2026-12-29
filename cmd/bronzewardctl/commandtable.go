@@ -186,7 +186,7 @@ var cmdTable = []cmdEntry{
 
 	{path: "fragment", line: "configuration fragments"},
 	{path: "fragment list", line: "the shared library's fragments", synopsis: "fragment list", roles: "any"},
-	{path: "fragment show", line: "show a fragment by name, or a head or revision", synopsis: "fragment show <name, head ID or revision ID> [--document]", roles: "any", not: "limit cursor all",
+	{path: "fragment show", line: "show a fragment by name, or a head or revision", synopsis: "fragment show <name> [--document]\nfragment show <head or revision ID>", roles: "any", not: "limit cursor all",
 		notes: "with a name: the library's current revision, and its text. --document prints the text alone, for a file to edit."},
 	{path: "fragment history", line: "a fragment's revisions", synopsis: "fragment history <head ID>", roles: "any"},
 	{path: "fragment set", line: "set a fragment in a draft", roles: "author",
@@ -207,9 +207,9 @@ var cmdTable = []cmdEntry{
 	{path: "fragment detach", line: "copy an adopted fragment into the cluster and stop following it", synopsis: "fragment detach <name> --draft <draft> [--following <frv_ ID>]",
 		roles: "author", ifMatch: true, notes: "one step of the draft: the adopted revision becomes the cluster's own fragment of that name.\n" + followingNote + draftWrite},
 	{path: "fragment uses", line: "where a shared fragment is used", synopsis: "fragment uses <name> [--behind]", roles: "any",
-		notes: "lists the profiles whose current revision holds it, and each cluster with the revision it is on, the shared head's revision,\n"+
-			"the release that set it and its machines. --behind lists only what is not on the current revision, everything once it is\n"+
-			"taken out. From API revision 61 the server lists the profiles. A cluster that reaches the\n"+
+		notes: "lists the profiles whose current revision holds it, and each cluster with the revision it is on, the shared head's revision,\n" +
+			"the release that set it and its machines. --behind lists only what is not on the current revision, everything once it is\n" +
+			"taken out. From API revision 61 the server lists the profiles. A cluster that reaches the\n" +
 			"name only through an adopted shared profile is listed with that profile under VIA. A page of clusters is --limit, --cursor or --all."},
 
 	{path: "profile", line: "profiles of fragments"},
@@ -231,8 +231,8 @@ var cmdTable = []cmdEntry{
 	{path: "profile detach", line: "copy an adopted profile into the cluster and stop following it", synopsis: "profile detach <name> --draft <draft> [--following <prv_ ID>]",
 		roles: "author", ifMatch: true, notes: "one step of the draft: the adopted revision becomes the cluster's own profile of that name.\n" + followingNote + draftWrite},
 	{path: "profile uses", line: "where a shared profile is used", synopsis: "profile uses <name> [--behind]", roles: "any",
-		notes: "lists each cluster with the revision it is on, the shared head's revision,\n"+
-			"the release that set it and its machines. --behind lists only what is not on the current revision, everything once it is\n"+
+		notes: "lists each cluster with the revision it is on, the shared head's revision,\n" +
+			"the release that set it and its machines. --behind lists only what is not on the current revision, everything once it is\n" +
 			"taken out. A page of clusters is --limit, --cursor or --all."},
 
 	{path: "assignment", line: "what configuration each machine is assigned"},
@@ -498,7 +498,8 @@ const draftWrite = "A write to a draft sends the ETag of the last draft show or 
 const globalTopic = `global flags, before or after the command:
   --context <name>      else BRONZEWARD_CONTEXT, else the current context
   -o table|json|yaml    json and yaml print the API resource unchanged, but for drift adopt, which
-                        prints one object for its steps, and uses, which joins two answers
+                        prints one object for its steps; uses, which joins two answers; and fragment list
+                        and profile list, which keep the library's items only
   --token-file <path>   the automation token, from an owner-only file; else the context's
                         automation.tokenFile, else the path in BRONZEWARD_TOKEN_FILE
   --token-stdin         the automation token, from standard input
@@ -508,7 +509,8 @@ const globalTopic = `global flags, before or after the command:
 a write whose outcome is unknown (exit 3) prints the command line that repeats it, or that carries a
 composite on, unless a value holds a control or direction character.
 
-lists, timeline, observations and history read one page: --limit <n>, --cursor <next>; --all reads every
+fragment list and profile list read every page and take no page flags. Other lists, timeline,
+observations and history read one page: --limit <n>, --cursor <next>; --all reads every
 page, which -o json and yaml print as one {"items": [...]}; the draft and release filters apply to the items read.
 
 exit codes: 0 success; 1 refused or failed; 2 usage error, refused repeat or approval not

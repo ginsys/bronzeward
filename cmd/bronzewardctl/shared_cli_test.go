@@ -87,7 +87,7 @@ func (f *sharedFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "GET /fragments/frg_ntp":
 		io.WriteString(w, `{"id":"frg_ntp","name":"ntp","cluster":null,"revision":"frv_ntp3","heldBy":[]}`)
 	case "GET /fragments/frg_ntp/adoptions":
-		rows := `{"cluster":"cl_bwsynthaaaaaaaaaaaaaaaaaaa","revision":"frv_via","adoptionRevision":null,"behind":true,"release":null,"via":"prf_x","machines":["mch_c"]},` +
+		rows := `{"cluster":"cl_bwsynthaaaaaaaaaaaaaaaaaaa","revision":"frv_via","adoptionRevision":null,"behind":true,"release":null,"via":"base-set","machines":["mch_c"]},` +
 			`{"cluster":"cl_bwsynthaaaaaaaaaaaaaaaaaaa","revision":"frv_ntp1","adoptionRevision":2,"behind":true,"release":"rel_1","via":null,"machines":["mch_a","mch_b"]},` +
 			`{"cluster":"cl_other","revision":"frv_ntp3","adoptionRevision":1,"behind":false,"release":"rel_2","via":null,"machines":["mch_z"]}`
 		if r.URL.Query().Get("behind") == "true" {
@@ -396,7 +396,7 @@ func TestSharedUses(t *testing.T) {
 		t.Fatalf("exit %d, stderr %s", code, errText)
 	}
 	wantAll(t, "fragment uses", out, "CLUSTER ADOPTED HEAD RELEASE MACHINES VIA",
-		"lab-a frv_via frv_ntp3 - 1 prf_x", "lab-a frv_ntp1 frv_ntp3 rel_1 2 -", "prod frv_ntp3 frv_ntp3 rel_2 1 -")
+		"lab-a frv_via frv_ntp3 - 1 base-set", "lab-a frv_ntp1 frv_ntp3 rel_1 2 -", "prod frv_ntp3 frv_ntp3 rel_2 1 -")
 	if reads := f.readRoutes(); !strings.Contains(reads, "GET /fragments/frg_ntp/adoptions") || strings.Contains(reads, "behind") {
 		t.Errorf("reads %q: want the unfiltered adoptions read", reads)
 	}

@@ -18,8 +18,8 @@ The rules this page rests on:
   the revision it had adopted, and its plans hold nothing of the newer one.
 - Before you publish, `draft impact` lists the machines of your cluster that gain, lose or keep a
   revision, and the other clusters that stay on their revision. After you publish,
-  `fragment uses` lists every cluster that uses the name and, with `--behind`, those on an
-  older revision than the library's.
+  `fragment uses` lists the clusters you may see that use the name, a page at a time (`--all`
+  for every page), and with `--behind` those that are not on the library's current revision.
 - One apply is for one cluster. Nothing on this page chooses, plans or approves anything for a
   second cluster.
 
