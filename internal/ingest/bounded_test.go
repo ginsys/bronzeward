@@ -180,8 +180,9 @@ func TestAliasedEmbeddedBounds(t *testing.T) {
 		want                 Rule
 	}{
 		{"a small text that writes out large", "&c |\n        " + many, "[*c, *c, *c]", ruleTooLarge},
-		{"a long text that is a small document", padded(600 << 10), "[*c, *c, *c]", ruleTooLarge},
-		{"the same as a key", padded(600 << 10), "[{*c : 1}]", ruleTooLarge},
+		// Over the bound only where each alias is charged the string.
+		{"a long text that is a small document", padded(200 << 10), "[*c, *c, *c]", ruleTooLarge},
+		{"the same as a key", padded(300 << 10), "[{*c : 1}]", ruleTooLarge},
 		{"ordinary aliases of a shorter one", padded(100 << 10), "[*c, *c, {*c : 1}]", ""},
 		{"the long one with no alias", padded(600 << 10), "[a]", ""},
 	} {
@@ -262,7 +263,39 @@ func TestResolvedEmbeddedBounds(t *testing.T) {
 	}{{"short", ""}, {sizeMarker + strings.Repeat("x", 6000), ruleTooLarge}} {
 		_, err = Resolve(s, map[string]provider.Value{"token": value(t, provider.KindString, c.value)})
 		checkRefusal(t, err, c.want)
+		if r, ok := OverBounds(err); ok && len(r.Paths) > 0 {
+			t.Errorf("the refusal gives %q", r.Paths)
+		}
 	}
+}
+
+// The only aliases stand in a JSON document, which is written back without them: the text is still
+// one that holds an alias, and the whole of it is held to the bound.
+func TestResolvedEmbeddedTotal(t *testing.T) {
+	text, decl := manifests(`{"a": &a !bwref token, "b": [` + strings.Repeat("*a, ", 50) + "*a]}\n")
+	decl.Embedded[0].Format = "json"
+	decl.References = map[string]Reference{"token": {Kind: provider.KindString, Version: 1}}
+	values := map[string]provider.Value{"token": value(t, provider.KindString, sizeMarker+strings.Repeat("x", 6000))}
+	// resolve resolves the text with note bytes beside the document.
+	resolve := func(note int) (Resolved, error) {
+		s, err := Stored(text+"  note: "+strings.Repeat("y", note)+"\n", decl)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return Resolve(s, values)
+	}
+	const some = 1 << 10
+	r, err := resolve(some)
+	checkRefusal(t, err, "")
+	docs, err := parseStream(r.bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	full := some + MaxDocument - measure(docs, decl.Embedded).size // the note that fills the bound
+	_, err = resolve(full)
+	checkRefusal(t, err, "")
+	_, err = resolve(full + 1)
+	checkRefusal(t, err, ruleTooLarge)
 }
 
 // A mapping that resolution places has no line of its own, and still counts its level.
@@ -307,20 +340,26 @@ func TestBoundsPathsAllocateLittle(t *testing.T) {
 
 // A reference used many times decodes its value once, so the refusal costs little.
 func TestResolvedBoundsAllocateLittle(t *testing.T) {
-	s, err := Stored("machine:\n  env:\n    a: &a x\n    b: *a\n  certSANs: ["+strings.Repeat("!bwref token, ", 199)+"!bwref token]\n",
-		Declarations{References: map[string]Reference{"token": {Kind: provider.KindString, Version: 1}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	values := map[string]provider.Value{"token": value(t, provider.KindString, strings.Repeat("x", 1<<20))}
-	got := allocates(func() { _, err = Resolve(s, values) })
-	checkRefusal(t, err, ruleTooLarge)
-	if got > 32<<20 {
-		t.Errorf("the refusal allocated %d bytes, want at most 32 MiB", got)
+	long := strings.Repeat("x", 1<<20)
+	for _, c := range []struct {
+		kind  provider.Kind
+		value any
+	}{{provider.KindString, long}, {provider.KindMapping, map[string]any{"k": long}}} {
+		s, err := Stored("machine:\n  env:\n    a: &a x\n    b: *a\n  certSANs: ["+strings.Repeat("!bwref token, ", 199)+"!bwref token]\n",
+			Declarations{References: map[string]Reference{"token": {Kind: c.kind, Version: 1}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		values := map[string]provider.Value{"token": value(t, c.kind, c.value)}
+		got := allocates(func() { _, err = Resolve(s, values) })
+		checkRefusal(t, err, ruleTooLarge)
+		if got > 32<<20 {
+			t.Errorf("%s: the refusal allocated %d bytes, want at most 32 MiB", c.kind, got)
+		}
 	}
 }
 
-// The uses of a reference share what one decoding gave. Each place still holds the value, and is
+// Places that share one decoded value (TestResolvedBoundsAllocateLittle) each still hold it, and are
 // traced.
 func TestSharedValuePlaces(t *testing.T) {
 	decl := Declarations{References: map[string]Reference{

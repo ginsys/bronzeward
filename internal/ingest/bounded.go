@@ -66,6 +66,12 @@ func (t *declTree) child(token string) *declTree {
 // of its string and itself written out; its levels count from its own top. The refusal names a line
 // of docs.
 func bounded(docs []*yaml.Node, embedded []Embedded) error {
+	w := measure(docs, embedded)
+	return w.refusal()
+}
+
+// measure walks docs, with the embedded documents identified in them.
+func measure(docs []*yaml.Node, embedded []Embedded) writtenOut {
 	declared := &declTree{}
 	for _, e := range embedded {
 		p, err := ParsePath(e.Path)
@@ -83,7 +89,7 @@ func bounded(docs []*yaml.Node, embedded []Embedded) error {
 		w.at = declared.next[strconv.Itoa(i)]
 		w.walk(d, 0)
 	}
-	return w.refusal()
+	return w
 }
 
 // refusal is the bound that what was walked is over, if one.
