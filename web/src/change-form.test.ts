@@ -695,3 +695,36 @@ test("a place that is no place and a machine of the same name are two pages", as
   expect(leaving(writes, `${AT}?machine=mch_1`, false, `${AT}?place=mch_1`)).toBe(false);
   vi.unstubAllGlobals();
 });
+
+test("a later change than the refusal named is not offered to be replaced", async () => {
+  serve([line(A)], [change("chg_1")]);
+  await mount();
+  await open();
+  served[LIST] = { items: [change("chg_1", { revision: 9 })] };
+  answers = [refusal(409, "conflict", { rule: "stale-base", change: "chg_1", revision: 8 })];
+  await submit();
+  expect(said()).toBe("Not changed: what waits here was not as shown. Press again.");
+});
+
+test("after a stale base, an Undo of the change makes the next press write anew", async () => {
+  serve([line(A)], [change("chg_1")]);
+  await mount();
+  await open();
+  served[LIST] = { items: [change("chg_1", { revision: 8 })] };
+  answers = [refusal(409, "conflict", { rule: "stale-base", change: "chg_1", revision: 8 })];
+  await submit();
+  served[LIST] = { items: [] };
+  answers = [undone()];
+  await press(button("Undo"));
+  answers = [made()];
+  await submit();
+  expect(body()).not.toHaveProperty("baseRevision");
+});
+
+test("a machine's page is the same page whatever place the address also names", async () => {
+  serve([line(A)]);
+  await mount();
+  await open();
+  await type(TYPED);
+  expect(leaving(writes, `${AT}?machine=mch_1`, false, `${AT}?machine=mch_1&place=worker`)).toBe(true);
+});
