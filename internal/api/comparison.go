@@ -469,8 +469,7 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 
 	taken, refused := next.moved(read.decided.Lift(), decided)
 	would := read.result.TakeAll(slices.Collect(maps.Keys(taken)), decided)
-	// What the rules refuse is known whatever the read-back finds. It names a row whose value takes
-	// part, and else the row that removed what stood there.
+	// What the rules refuse is known whatever the read-back finds.
 	for _, k := range slices.SortedFunc(maps.Keys(refused), places.Key.Compare) {
 		blocked := comparisonBlocked{Kind: blockedPlace, Message: strings.TrimSpace(k.Document+" "+k.Pointer) + ": " + refusedBy[refused[k].Rule],
 			Settings: []configurationKey{configurationKey(k)}}
