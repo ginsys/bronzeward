@@ -311,6 +311,10 @@ func TestThinStoresWhatReadsBack(t *testing.T) {
 			[]string{"doc[2]/data", "doc[4]/data"}, map[string]string{"doc[0]/data": "k: x", "doc[2]/data": "k: y"}, 3},
 		"a null that is written stays": {"a: 1\n--- null\n---\ndata: \"k: x\"\n", "doc[0]",
 			[]string{"doc[2]/data"}, map[string]string{"doc[1]/data": "k: x"}, 2},
+		"first, in the middle and last": {"a: 1\n---\n---\ndata: \"k: x\"\n---\n---\ndata: \"k: y\"\n---\n", "doc[0]",
+			[]string{"doc[2]/data", "doc[4]/data"}, map[string]string{"doc[0]/data": "k: x", "doc[2]/data": "k: y"}, 4},
+		"a comment alone stands first in the stored base": {"--- # c\n---\ndata: \"k: x\"\nb: 1\n", "doc[1]/b",
+			[]string{"doc[1]/data"}, map[string]string{"doc[0]/data": "k: x"}, 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -357,6 +361,35 @@ func TestThinRefusesWhatLeavesNoContent(t *testing.T) {
 		if !errors.As(err, &r) || r.Rule != RuleImportBase || !slices.Equal(r.Paths, []string{"doc[0]"}) {
 			t.Errorf("%s: %v; want an import-base refusal naming doc[0]", name, err)
 		}
+	}
+}
+
+// PA §3.2.2: the result is written once. The writer adds a blank line inside this folded value at every
+// write, so writing until the text no longer changes never ends.
+func TestThinKeepsAValueThatEveryWriteChanges(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct{ stream, remove string }{
+		"alone":                    {"keep: >-\n  first\n    indented\ndrop: 1\n", "doc[0]/drop"},
+		"behind an empty document": {"drop: 1\n---\n---\nkeep: >-\n  first\n    indented\n", "doc[0]"},
+	} {
+		text, _ := thinned(t, c.stream, Declarations{}, c.remove)
+		if want := "keep: >-\n  first\n\n    indented\n"; text != want {
+			t.Errorf("%s: %q, want %q", name, text, want)
+		}
+	}
+}
+
+// PA §3.2.2: a result over a bound is refused. The comment stands on the key; the writer moves it onto
+// the anchored value, which each alias repeats.
+func TestThinRefusesAResultOverTheBounds(t *testing.T) {
+	t.Parallel()
+	stream := "data: # " + strings.Repeat("c", 200<<10) + "\n  &v x\nuses: [*v, *v]\ncut: 1\n"
+	if _, err := Stored(stream, Declarations{}); err != nil {
+		t.Fatalf("the control, the stream before: %v", err)
+	}
+	_, err := Thin([]byte(stream), Declarations{}, []string{"doc[0]/cut"})
+	if over, ok := OverBounds(err); !ok || over.Rule != RuleTextTooLarge {
+		t.Errorf("Thin: %v; want a %s refusal", err, RuleTextTooLarge)
 	}
 }
 

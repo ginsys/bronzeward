@@ -1,6 +1,7 @@
 package ingest
 
 import (
+	"errors"
 	"maps"
 	"slices"
 
@@ -32,8 +33,8 @@ type cut struct {
 // reached through an alias; a node that holds a reference at any depth, reading aliases as the nodes
 // they stand for; a node whose anchor a kept alias uses; two paths of which one holds the other; and a
 // removal that leaves no document, one with no content counting as none. A mapping that loses its last
-// key stays, empty. Empty documents that stand first are not in the result. It reads no value and
-// nothing but the stream.
+// key stays, empty. Empty documents that stand first are not in the result. A result over a bound of a
+// stored text is refused too (OverBounds). It reads no value and nothing but the stream.
 func Thin(docs []byte, decl Declarations, remove []string) (Sanitized, error) {
 	if len(remove) > MaxThinPaths {
 		return Sanitized{}, refuse(RuleImportBase)
@@ -143,13 +144,31 @@ func ThinMany(docs []byte, decl Declarations, remove []string) (Sanitized, error
 			out = append(out, doc)
 		}
 	}
-	// The writer loses the empty documents that stand first, and nothing declared is inside one: the
-	// declarations count without them, and the check below reads what was written.
-	b, back, err := encodeStable(out)
+	// The writer loses empty documents that stand first, and nothing declared is inside one: they are
+	// left out here, and the declarations count without them. The stream is written once, because a
+	// further write can change a value.
+	lost := 0
+	for ; lost < len(out); lost++ {
+		none, err := writesNothing(out[lost])
+		if err != nil {
+			return Sanitized{}, err
+		}
+		if !none {
+			break
+		}
+	}
+	b, err := encodeStream(out[lost:])
 	if err != nil {
 		return Sanitized{}, err
 	}
-	lost := len(out) - len(back)
+	// What was written is checked, as a read will check it.
+	back, err := parseStream(b)
+	if err != nil {
+		return Sanitized{}, err
+	}
+	if len(back) != len(out)-lost {
+		return Sanitized{}, errors.New("ingest: the thinned stream does not hold the documents that were written")
+	}
 	thinned := Declarations{References: maps.Clone(decl.References)}
 	for _, e := range decl.Embedded {
 		p, err := ParsePath(e.Path)
@@ -164,6 +183,10 @@ func ThinMany(docs []byte, decl Declarations, remove []string) (Sanitized, error
 			e.Path = p.String()
 		}
 		thinned.Embedded = append(thinned.Embedded, e)
+	}
+	// Writing can move a comment onto an anchored value, which each alias repeats.
+	if err := bounded(back, thinned.Embedded); err != nil {
+		return Sanitized{}, err
 	}
 	if err := validate(back, thinned); err != nil {
 		return Sanitized{}, err
