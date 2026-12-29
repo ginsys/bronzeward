@@ -170,7 +170,10 @@ func resolveWith(s Sanitized, value func(name string, r Reference, p Path, site 
 		return Resolved{}, err
 	}
 	if bound {
-		if err := bounded(docs, s.decl.Embedded); err != nil {
+		w := measure(docs, s.decl.Embedded)
+		// A document written back as JSON holds no alias any more; the text still held one.
+		w.aliased = w.aliased || documents.aliased
+		if err := w.refusal(); err != nil {
 			err.(*Refusal).Paths = nil // its line would tell of the text with the values in it
 			return Resolved{}, err
 		}
