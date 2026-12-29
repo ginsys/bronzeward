@@ -6,7 +6,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { components } from "./api/v1";
 import { DeleteCluster } from "./cluster-delete.tsx";
-import { badgeOf, chips, clusterBar, draftTitle, failedRead, lacking, listsNotRead, type Bar, type BarAction, type Facts, releaseName, rowStep, type Seen, showsStrip, STEPS, titleBadge, type Tone } from "./cluster-state.ts";
+import { badgeOf, chips, clusterBar, draftTitle, failedRead, lacking, listsNotRead, READING_STEP, type Bar, type BarAction, type Facts, releaseName, rowStep, type Seen, showsStrip, STEPS, titleBadge, type Tone } from "./cluster-state.ts";
 import { RecordMachineAction } from "./forms.tsx";
 import { Head, Ref, Scroll, useItem, useList, usePending, useReads, type Load } from "./list.tsx";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
@@ -236,6 +236,7 @@ export function ClusterItem({ id }: { id: string }) {
   const draftsPending = usePending(drafts, "drafts");
   const releasesPending = usePending(releases, "releases");
   const positions = usePositions(machines.kind === "ok" ? machines.data.items.map((m) => m.id) : undefined);
+  const settled = useRef("");
   if (c.kind !== "ok") return <><h2>Cluster</h2>{pending}</>;
   const d = c.data;
   // A drafts or releases read that failed keeps the machines as read: their states need neither list, the step needs both and is not named.
@@ -249,19 +250,29 @@ export function ClusterItem({ id }: { id: string }) {
   const bar = facts && (lack === undefined ? clusterBar(facts) : listsNotRead(lack));
   // The next step after adopting opens the same page: the header then offers no second link to it (one button for one place).
   const share = facts !== undefined && appliedCount(facts) >= 2 && bar?.action?.to !== proposalsPath(d.id);
+  // The three lists alone say whether the path is drawn; the positions only give its stage.
+  const path = machines.kind === "ok" && drafts.kind === "ok" && releases.kind === "ok" && machines.data.items.length > 0 && showsStrip(releases.data.items, d.id);
+  const step = bar ?? (failedRead(machines.kind) ? undefined : READING_STEP);
+  // The panels stand below content whose height only the facts give, so nothing in them is offered before that is
+  // final (ginsys/bronzeward#1773). Once shown they stay: a later read must not take away what a person typed there.
+  if (facts !== undefined || failedRead(machines.kind)) settled.current = d.id;
+  const shown = settled.current === d.id;
+  const waiting = machinesPending ?? (failedRead(drafts.kind) ? undefined : draftsPending) ?? (failedRead(releases.kind) ? undefined : releasesPending)
+    ?? (facts === undefined ? <Status>Loading each machine's state</Status> : undefined);
   return (
     <>
       <PageHead heading={d.name} where={inSection("/clusters")} actions={<><Ref to={configurationPath(d.id)} button="outline">Configuration</Ref><Ref to={ruleListPath(d.id)} button="outline">{RULES_LINK}</Ref>{share && <span className="own-row"><ShareLink cluster={d.id} /></span>}</>}>
-        {state !== undefined && <p data-testid="cluster-state"><StateBadge of={state} /></p>}
+        {/* Drawn empty until the state is known: its place keeps a long name's lines the same. */}
+        <p className="beside-name" data-testid={state && "cluster-state"}>{state !== undefined && <StateBadge of={state} />}</p>
       </PageHead>
-      {facts !== undefined && lack === undefined && facts.machines.length > 0 && showsStrip(facts.releases, d.id) && <PathStrip stage={bar?.stage} />}
-      {bar !== undefined && <NextBar bar={bar} cluster={d.id} />}
+      {path && <PathStrip stage={bar?.stage} />}
+      {step !== undefined && <NextBar bar={step} cluster={d.id} announce={bar !== undefined} />}
+      {!shown && waiting}
+      <div hidden={!shown}>
       <Panel title={machines.kind === "ok" ? `Machines (${machines.data.items.length})` : "Machines"} label="Machines" actions={<RecordMachineAction cluster={d.id} variant="secondary" />}>
         {machines.kind === "ok" && <Restarted list={machines.data} />}
-        {machinesPending ?? (failedRead(drafts.kind) ? undefined : draftsPending) ?? (failedRead(releases.kind) ? undefined : releasesPending)
-          ?? (facts === undefined ? <Status>Loading each machine's state</Status>
-            : facts.machines.length === 0 ? <Status>No machines recorded in this cluster.</Status>
-              : <>{failedRead(drafts.kind) && draftsPending}{failedRead(releases.kind) && releasesPending}<MachineTable facts={facts} /></>)}
+        {shown && (waiting ?? (facts!.machines.length === 0 ? <Status>No machines recorded in this cluster.</Status>
+          : <>{failedRead(drafts.kind) && draftsPending}{failedRead(releases.kind) && releasesPending}<MachineTable facts={facts!} /></>))}
       </Panel>
       <Panel title="Open drafts" actions={<Action label="Create draft" needs={["author"]} scope={{ cluster: d.id }} variant="secondary" onClick={() => go(`/drafts/new?cluster=${encodeURIComponent(d.id)}`)} />}>
         <p>{DRAFT_MEANS}</p>
@@ -277,6 +288,7 @@ export function ClusterItem({ id }: { id: string }) {
       <AdminAccess cluster={d.id} name={d.name} />
       <DeleteCluster cluster={d.id} />
       <Note line={firstSentence(CLUSTER_NOTE)} parts={[CLUSTER_NOTE]} />
+      </div>
     </>
   );
 }

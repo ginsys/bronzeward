@@ -150,6 +150,12 @@ pre.diff { overflow: auto; max-width: 100%; }
 /* The state stands beside the page's name (§2.2 item 2). */
 .page-head .titles:has(.state[data-tone]) > h2 { display: inline-block; vertical-align: middle; margin-inline-end: var(--s3); }
 .page-head .titles > p:has(> .state[data-tone]) { display: inline-block; vertical-align: middle; margin: 0 0 var(--s1); }
+/* A state read after the name has its place from the start: the name wraps the same without it and with it
+   (ginsys/bronzeward#1773). */
+.page-head .titles:has(> .beside-name) > h2 { display: inline-block; vertical-align: middle; max-width: max(12rem, calc(100% - 18rem)); margin-inline-end: var(--s3); }
+.page-head .titles > .beside-name { display: inline-block; vertical-align: middle; margin: 0 0 var(--s1); }
+/* A scrollbar that comes with a long page takes no width from what is already shown. */
+html { scrollbar-gutter: stable; }
 .crumbs { margin: 0 0 var(--s1); font-size: 0.8125rem; }
 .crumbs ol { display: flex; flex-wrap: wrap; margin: 0; padding: 0; list-style: none; }
 .crumbs li { display: flex; align-items: baseline; margin: 0; }

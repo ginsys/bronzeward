@@ -62,7 +62,8 @@ const shown = async (page: ReactNode, roles: Role[] = ["viewer", "author", "publ
   await act(async () => void (await new Promise((r) => setTimeout(r, 30))));
 };
 const text = (e: Element | null | undefined) => e?.textContent?.trim() ?? "";
-const parts = () => [...box.children].map((c) => (c.classList.contains("page-head") ? "page-head" : c.classList.contains("lede") ? "lede" : c.classList.contains("about") ? "about" : c.classList.contains("panel") ? "panel" : c.tagName.toLowerCase()));
+// The cluster page holds what stands below the next step in one box, hidden until it can stay (ginsys/bronzeward#1773).
+const parts = () => [...box.children].flatMap((c) => (c.tagName === "DIV" && !c.classList.contains("page-head") ? [...c.children] : [c])).map((c) =>(c.classList.contains("page-head") ? "page-head" : c.classList.contains("lede") ? "lede" : c.classList.contains("about") ? "about" : c.classList.contains("panel") ? "panel" : c.tagName.toLowerCase()));
 const panel = (label: string) => box.querySelector(`section.panel[aria-label="${label}"]`)!;
 const buttons = (scope: ParentNode) => [...scope.querySelectorAll("button, a.button")];
 const filled = (scope: ParentNode) => buttons(scope).filter((b) => !b.classList.contains("outline")).map(text);
