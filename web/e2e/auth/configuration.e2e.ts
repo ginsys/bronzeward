@@ -84,9 +84,9 @@ describe("the configuration of a cluster by place (#1730)", () => {
 });
 
 describe("adding a setting on the page Configuration (#1731)", () => {
-  it("finds one by part of its name and adds it, all by keyboard", async function () {
+  it("finds one by part of its name and adds it, all by keyboard, and Changes undoes it", async function () {
     this.timeout(240_000);
-    await open("places");
+    const cluster = await open("places");
     await expect($("main .add button")).toExist({ wait: 30_000 });
     await fromTitle();
     await tabTo((f) => f.tag === "BUTTON" && f.text === "Add a setting", "Add a setting");
@@ -111,6 +111,16 @@ describe("adding a setting on the page Configuration (#1731)", () => {
     seen = await measure();
     expect(seen.contrast).toBeGreaterThanOrEqual(4.5);
     expect(seen.small).toBe(0);
+
+    await fromTitle();
+    await tabTo((f) => f.href === `/clusters/${cluster}/changes` && f.text === "Changes (1 waits)", "Changes (1 waits)");
+    await browser.keys("Enter");
+    await expect($$("main tbody button")).toBeElementsArrayOfSize(1, { wait: 30_000 });
+    await expect($("main tbody")).toHaveText(expect.stringContaining("net.core.somaxconn"));
+    await fromTitle();
+    await tabTo((f) => f.tag === "BUTTON" && f.text === "Undo", "Undo");
+    await browser.keys("Enter");
+    await expect($("main")).toHaveText(expect.stringContaining("No change waits in this cluster."), { wait: 30_000 });
   });
 });
 

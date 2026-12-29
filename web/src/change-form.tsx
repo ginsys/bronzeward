@@ -89,7 +89,7 @@ export function RowChange({ row, role }: { row: Named; role: string }) {
 }
 
 const ACTS = ["set", "unset", "leave-out"];
-export const here = (c: Change, t: Target) =>("machine" in t ? c.machine === t.machine : c.machine === undefined && c.place === t.place);
+export const here = (c: Change, t: Target) => ("machine" in t ? c.machine === t.machine : c.machine === undefined && c.place === t.place);
 const placeTitle = (c: Change, t: Target) => (c.machine !== undefined ? ("name" in t ? t.name : "one machine") : (TITLES as Record<string, string>)[c.place] ?? shown(c.place));
 const forWords = (t: Target) =>
   "machine" in t ? `For ${t.name} only.` : t.place === "all" ? "For all machines." : t.place === "worker" ? "For the workers only." : "For the control planes only.";

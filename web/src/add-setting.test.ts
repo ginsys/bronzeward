@@ -74,8 +74,8 @@ const settle = async () => {
 const serve = (settings: object[] = [], waiting: Change[] = [], contract = "v1.14") => {
   served = { [`/clusters/${CL}`]: { id: CL, name: "orchard", endpoint: "https://192.0.2.10:6443", contract, talosClusterId: "tcid" }, [`${AT}?place=all`]: answer("all", settings), [LIST]: { items: waiting } };
 };
-const mount = async (query = "place=all", roles: Role[] = ["viewer", "author"]) => {
-  await act(async () => void root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles, offline: false, revision: 58 } as never }, h(ReadsProvider, { value: reads }, view(AT, query, () => {}))))));
+const mount = async (query = "place=all", roles: Role[] = ["viewer", "author"], by: Reads = reads) => {
+  await act(async () => void root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles, offline: false, revision: 58 } as never }, h(ReadsProvider, { value: by }, view(AT, query, () => {}))))));
   await until(() => box.querySelector(".configuration") !== null, box);
   await settle();
 };
@@ -275,6 +275,90 @@ describe("what waits without a line of its own", () => {
     }];
     await press(button("Undo")!);
     expect(waitsHere()!.querySelector('[data-testid="change-answer"]')!.textContent).not.toBe("");
+  });
+});
+
+describe("what is typed to find, and what is typed under it", () => {
+  test("words that find a setting under a typed name are not said to find nothing", async () => {
+    serve();
+    await mount();
+    await find("sysctl");
+    expect(text()).toContain("Part of its name, for example certSAN or sysctl.");
+    expect(text()).not.toContain("Nothing is found by these words.");
+    await put(labelled("Find a setting"), "vm.max_map_count");
+    expect(text()).toContain("Nothing is found by these words.");
+  });
+
+  test("words that are no name of the picked setting stand in its name field, and leaving asks", async () => {
+    serve();
+    await mount();
+    await pick(" vm.max_map_count ", "SysctlConfig · params");
+    expect(labelled("Name").value).toBe("vm.max_map_count");
+    expect(unsaved.size).toBe(1);
+  });
+
+  test("the cursor goes to the value once, and a later drawing does not pull it there", async () => {
+    serve();
+    await mount();
+    await pick("certSANs", "v1alpha1 · machine.certSANs");
+    const field = adding().querySelector<HTMLElement>("form input, form textarea")!;
+    expect(document.activeElement).toBe(field);
+    await act(async () => field.blur());
+    await mount();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  test("words that are its name do not", async () => {
+    serve();
+    await mount();
+    await pick("sysctl", "SysctlConfig · params");
+    expect(labelled("Name").value).toBe("");
+    expect(unsaved.size).toBe(0);
+  });
+});
+
+describe("a newer answer while something is typed", () => {
+  const HELD = "The page read a newer answer and holds it back while you type. Read again shows it now: the open fields close, and what you typed in them is gone.";
+  let times = 0;
+  const reread = () => mount("place=all", ["viewer", "author"], { ...reads, again: ++times });
+
+  test.each<[string, string]>([["Name", "vm.a"], ["New value", TYPED]])("with a typed %s under Add a setting it is held, and Read again closes the fields", async (label, value) => {
+    serve();
+    await mount();
+    await pick("sysctl", "SysctlConfig · params");
+    await put(labelled(label), value);
+    serve([line("/machine/sysctls/b")]);
+    await reread();
+    expect(adding().textContent).toContain(HELD);
+    expect(labelled(label).value).toBe(value);
+    expect(box.querySelector("section.near li.setting")).toBeNull();
+    await press(button("Read again", adding())!);
+    expect(adding().querySelector("form")).toBeNull();
+    expect(box.querySelector("section.near li.setting")).not.toBeNull();
+    expect(unsaved.size).toBe(0);
+  });
+
+  test("a publication that names a setting with an open panel under Waits here leaves the panel and its text", async () => {
+    serve([], [change("chg_1")]);
+    await mount();
+    await press(button("Change", waitsHere()!)!);
+    await put(labelled("New value"), TYPED);
+    serve([line("/machine/certSANs", { value: "- a.example\n" })], [change("chg_1")]);
+    await reread();
+    expect(waitsHere()!.querySelector("textarea")!.value).toBe(TYPED);
+    expect(waitsHere()!.textContent).toContain(HELD);
+  });
+
+  test("an undone line still offers Change when the page is drawn again", async () => {
+    serve([], [change("chg_1")]);
+    await mount();
+    answers = [() => {
+      served[LIST] = { items: [] };
+      return new Response(null, { status: 204, headers: { "Bronzeward-Epoch": "e1" } });
+    }];
+    await press(button("Undo")!);
+    await reread();
+    expect(button("Change", waitsHere()!)).toBeDefined();
   });
 });
 

@@ -177,10 +177,12 @@ client makes one.
 Use this for a setting that the page does not show yet.
 
 1. On the page of a place or a machine, press **Add a setting** under the settings.
-2. In **Find a setting**, type part of its name, for example `certsan`. Or open a subject.
+2. In **Find a setting**, type part of its name, for example `certSAN` or `sysctl`. Or open a
+   subject.
 3. Press the setting.
 4. Where the page asks for a **Document name** or a **Name**, type it, for example
-   `vm.max_map_count` for a kernel setting.
+   `vm.max_map_count` for a kernel setting. **Name** starts with what you searched for where the
+   setting does not have those words itself.
 5. Type the value and press **Add**.
 
 The change now waits under **Waits here**, above the settings, with **Undo**.

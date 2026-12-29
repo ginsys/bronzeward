@@ -94,27 +94,39 @@ export function targetOf(s: Findable, name: string, key: string): { document: st
 // What the search reads of a setting: its kind, its dotted path and the first line of its help.
 const names = (s: Findable) => `${s.kind || "v1alpha1"} ${s.path.join(".")}`.toLowerCase();
 
+const wordsOf = (typed: string) => typed.toLowerCase().split(/\s+/).filter((w) => w !== "");
+const read = (s: Findable) => `${names(s)} ${firstLine(schemaText(s.help ?? "")).toLowerCase()}`;
+
+/** Whether every typed word stands in the name of `s` or in the first line of its help. */
+export function has(s: Findable, typed: string): boolean {
+  const text = read(s);
+  return wordsOf(typed).every((w) => text.includes(w));
+}
+
 /**
  * The settings in which every typed word stands: those with all words in the name first, then those found by their help;
- * each group with the offered ones first and newer documents before the old form. `keyed` are the settings under a name that
- * the person types, which no search can find by that name, offered whenever something is typed.
+ * each group with the offered ones first and newer documents before the old form. What names a document is a hit only where
+ * nothing else has the words. `keyed` are the settings under a name that the person types, which no search can find by that
+ * name, offered whenever something is typed. `found`: a hit or a keyed setting has the words.
  */
-export function search(all: readonly Findable[], typed: string): { hits: Findable[]; keyed: Findable[] } {
-  const words = typed.toLowerCase().split(/\s+/).filter((w) => w !== "");
-  if (words.length === 0) return { hits: [], keyed: [] };
+export function search(all: readonly Findable[], typed: string): { hits: Findable[]; keyed: Findable[]; found: boolean } {
+  const words = wordsOf(typed);
+  if (words.length === 0) return { hits: [], keyed: [], found: false };
   const rank = (s: Findable): number | undefined => {
+    if (!has(s, typed)) return undefined;
     const name = names(s);
-    const read = `${name} ${firstLine(schemaText(s.help ?? "")).toLowerCase()}`;
-    if (!words.every((w) => read.includes(w))) return undefined;
-    return (s.not === undefined ? 0 : s.not === "naming" ? 8 : 4) +(words.every((w) => name.includes(w)) ? 0 : 2) + (s.kind === "" ? 1 : 0);
+    return (s.not === undefined ? 0 : 4) + (words.every((w) => name.includes(w)) ? 0 : 2) + (s.kind === "" ? 1 : 0);
   };
   const keyed = all.filter((s) => s.not === undefined && s.path.includes("*"));
-  const hits = all.filter((s) => !keyed.includes(s))
+  const ranked = all.filter((s) => !keyed.includes(s))
     .flatMap((s) => {
       const r = rank(s);
       return r === undefined ? [] : [{ s, r }];
     })
     .sort((a, b) => a.r - b.r)
     .map(({ s }) => s);
-  return { hits, keyed: [...keyed].sort((a, b) => (rank(a) ?? 12) - (rank(b) ?? 12)) };
+  const other = ranked.filter((s) => s.not !== "naming");
+  const under = keyed.some((s) => rank(s) !== undefined);
+  const hits = other.length > 0 || under ? other : ranked;
+  return { hits, keyed: [...keyed].sort((a, b) => (rank(a) ?? 8) - (rank(b) ?? 8)), found: hits.length > 0 || under };
 }
