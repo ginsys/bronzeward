@@ -431,8 +431,10 @@ export const measure = () => browser.execute(() => {
   return { contrast: low, small: smalls.length };
 });
 
-// How far the page scrolls sideways (WCAG 1.4.10): 0 when nothing reflows out of the viewport.
-export const overflows = () => browser.execute(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+// How far the page scrolls sideways (WCAG 1.4.10): 0 when nothing reflows out of the viewport. The width the page has
+// is the root's box: it leaves out the space kept for a scrollbar, which clientWidth counts on a page too short to
+// scroll. The box can have a fraction of a pixel, which scrollWidth cannot.
+export const overflows = () => browser.execute(() => document.documentElement.scrollWidth - Math.round(document.documentElement.getBoundingClientRect().width));
 // Whether the element `sel` scrolls inside itself, so a wide row is really there.
 export const scrollsOnItsOwn = (sel: string) => browser.execute((s: string) => {
   const r = document.querySelector(s);
