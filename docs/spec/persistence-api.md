@@ -809,9 +809,11 @@ not the facts recorded beside it (§3.2.1).
 #### A stored text over a bound
 
 A text that was stored before the bounds of compilation §2.3 step 2 (size written
-out, nesting) may be over one. No route writes it out, and none ends in a server
-error over it (API revision 60,
-[ginsys/bronzeward#1767](https://github.com/ginsys/bronzeward/issues/1767)):
+out, what stands before its entries, nesting) may be over one. No route writes it
+out, and none ends in a server error over it (API revision 60,
+[ginsys/bronzeward#1767](https://github.com/ginsys/bronzeward/issues/1767); the
+bound on what stands before the entries, API revision 63,
+[ginsys/bronzeward#1774](https://github.com/ginsys/bronzeward/issues/1774)):
 
 | Where it is read | Answer |
 |---|---|
@@ -5078,6 +5080,7 @@ API revisions:
 | 60 | Bounds on a stored text (compilation §2.3 step 2, §3.1.2, [ginsys/bronzeward#1767](https://github.com/ginsys/bronzeward/issues/1767)): the rules `text-too-large` and `text-too-deep`. A text with an alias that writes out to more than 512 KiB, or one that nests more than 128 deep, is refused where it is taken, and where it is already stored the reads and writes of §3.1.2 say so instead of writing it out; no client minimum moves |
 | 61 | A fragment saved together with its profiles, and who holds it (§3.1.3, [ginsys/bronzeward#1732](https://github.com/ginsys/bronzeward/issues/1732)): the optional `profiles` body member of `PUT /library/fragments/{name}`, the answer's `profiles`, and `heldBy` on a shared fragment's item and on that answer. A client of an earlier revision is unaffected, and a client that sends `profiles` first reads `apiRevision`. No client minimum moves |
 | 62 | Changes that wait, the comparison of one machine (§3.7, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `GET /clusters/{id}/changes/comparison?machine=`, for any role on the cluster. A client of an earlier revision is unaffected, and a client that reads it first reads `apiRevision`: an earlier server answers `404` for the route. No client minimum moves |
+| 63 | A bound on what stands before the entries of a text (compilation §2.3 step 2, [ginsys/bronzeward#1774](https://github.com/ginsys/bronzeward/issues/1774)): a text with more than 4 MiB before its entries, with aliases or without, is refused `text-too-large`, and where it is already stored the reads and writes of §3.1.2 say so; no client minimum moves |
 
 ### 9.2 Resources and routes
 

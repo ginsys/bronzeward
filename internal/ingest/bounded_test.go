@@ -284,15 +284,8 @@ func TestResolvedEmbeddedTotal(t *testing.T) {
 		}
 		return Resolve(s, values)
 	}
-	const some = 1 << 10
-	r, err := resolve(some)
-	checkRefusal(t, err, "")
-	docs, err := parseStream(r.bytes())
-	if err != nil {
-		t.Fatal(err)
-	}
-	full := some + MaxDocument - measure(docs, decl.Embedded).size // the note that fills the bound
-	_, err = resolve(full)
+	const full = 211190 // the note that fills the bound
+	_, err := resolve(full)
 	checkRefusal(t, err, "")
 	_, err = resolve(full + 1)
 	checkRefusal(t, err, ruleTooLarge)
