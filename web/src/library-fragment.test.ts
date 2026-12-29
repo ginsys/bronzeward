@@ -445,16 +445,65 @@ describe("a fragment's page", () => {
     expect(sent).toEqual([]);
   });
 
-  test("names the profiles that hold it, each keeping its version, a cluster's own with its cluster", async () => {
-    await page(head("frv_1", 1, {
-      heldBy: [
-        { profile: "prf_common", cluster: null, name: "common", revision: "prv_1", fragmentRevision: "frv_1", number: 1 },
-        { profile: "prf_own", cluster: "cl_a", name: "own", revision: "prv_2", fragmentRevision: "frv_1", number: 1 },
-      ],
-    }));
-    await says("common holds version 1 and keeps it when you save.");
+  const holder = (name: string, fragmentRevision: string, number: number, cluster: string | null = null) => ({ profile: `prf_${name}`, cluster, name, revision: `prv_${name}`, fragmentRevision, number });
+  const tick = (name: string) => box.querySelector(`input[aria-label="Save ${name} with it"]`) as HTMLInputElement | null;
+
+  test("ticks the library profiles that hold the version read, and no other", async () => {
+    answers["/fragment-revisions/frv_2"] = revisionBody("frv_2", 2, TEXT);
+    await page(head("frv_2", 2, { heldBy: [holder("common", "frv_2", 2), holder("old", "frv_1", 1), holder("own", "frv_2", 2, "cl_a")] }));
+    await says("common holds version 2 and gets your change when you save.");
+    await says("old holds version 1 and keeps it when you save.");
+    expect(tick("common")!.checked).toBe(true);
+    expect(tick("old")!.checked).toBe(false);
+    expect(tick("own")).toBeNull();
     expect(box.textContent).toContain("own of ");
     expect(box.querySelector('a[href="/profiles/prf_common"]')).not.toBeNull();
+  });
+
+  test("saves the ticked profiles with the fragment, each over the revision read, and says what was saved", async () => {
+    replies = [json(200, { ...head("frv_2", 2), profiles: [{ name: "old", revision: "prv_9", number: 4 }] })];
+    await page(head("frv_1", 1, { heldBy: [holder("common", "frv_1", 1), holder("old", "frv_0", 1)] }));
+    await write(CHANGED);
+    await act(async () => tick("common")!.click());
+    await act(async () => tick("old")!.click());
+    await says("common holds version 1 and keeps it when you save.");
+    await press("Save");
+    await says("old saved as version 4 too.");
+    expect(sent[0]!.body).toEqual({ document: CHANGED, contract: "v1.14", baseRevision: "frv_1", profiles: [{ name: "old", baseRevision: "prv_old" }] });
+  });
+
+  test("a refused profile is named at its row with the setting, and the saved text is not shown", async () => {
+    replies = [refusal(422, "validation-failed", { rule: "profile-overlap", profile: "common", settings: [{ document: "", pointer: "/machine/time/servers", fragments: ["ntp", "dns"] }] })];
+    const onSaved = vi.fn();
+    await mount(h(LibraryFragment, { head: head("frv_1", 1, { heldBy: [holder("common", "frv_1", 1)] }), onSaved }));
+    await write(CHANGED);
+    await press("Save");
+    await says("(the refusal names this one)");
+    await says("ntp and dns speak of one setting: machine.time, servers. Take one of them out.");
+    expect(onSaved).toHaveBeenCalled();
+    expect(document_()!.value).toBe(CHANGED);
+  });
+
+  test("a profile that moved is read again and leaves the fragment's text and base alone", async () => {
+    replies = [refusal(409, "conflict", { rule: "stale-base", name: "common", profile: "common" })];
+    const onSaved = vi.fn();
+    await mount(h(LibraryFragment, { head: head("frv_1", 1, { heldBy: [holder("common", "frv_1", 1)] }), onSaved }));
+    await write(CHANGED);
+    await press("Save");
+    await says("(the refusal names this one)");
+    expect(onSaved).toHaveBeenCalled();
+    expect(asked).not.toContain("/fragments/frg_ntp");
+    expect(box.querySelector("textarea[readonly]")).toBeNull();
+  });
+
+  test("ticks none where more than one save takes hold the version, and a save takes no more", async () => {
+    await page(head("frv_1", 1, { heldBy: Array.from({ length: 65 }, (_, i) => holder(`p${i}`, "frv_1", 1)) }));
+    await write(CHANGED);
+    await says("More hold this version, so none is ticked.");
+    expect(box.querySelectorAll("input:checked")).toHaveLength(0);
+    for (const e of box.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')) await act(async () => e.click());
+    await says("Clear some ticks.");
+    expect(button("Save")!.disabled).toBe(true);
   });
 
   test("a fragment taken out of the library says so and has no text to change", async () => {

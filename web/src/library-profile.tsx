@@ -4,18 +4,17 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import type { components } from "./api/v1";
-import { settingName } from "./configuration-rows.ts";
 import { doneOnce } from "./drafts.tsx";
 import { NO_ASSIST, Result, startsNew, useSend, useUnsaved, useWrites } from "./forms.tsx";
 import { Note, PageHead, Panel } from "./layout.tsx";
-import { called, Saved, validName } from "./library-fragment.tsx";
+import { called, overlaps, Saved, strings, validName } from "./library-fragment.tsx";
 import { Ref, useList, useSettled } from "./list.tsx";
 import { isStaleBase } from "./published.tsx";
 import { useGate, useRolesFor, useServerRevision } from "./shell.tsx";
 import { Status } from "./states.tsx";
 import { inSection } from "./where.tsx";
 import {
-  libraryListBase, libraryNeedsRevision, libraryOneSetting, LIBRARY_BAD_NAME, LIBRARY_FIRST_FRAGMENT, LIBRARY_FIRST_PROFILE_NAME,
+  libraryListBase, libraryNeedsRevision, LIBRARY_BAD_NAME, LIBRARY_FIRST_FRAGMENT, LIBRARY_FIRST_PROFILE_NAME,
   LIBRARY_LIST_NOT_READ, LIBRARY_NAMED_HERE, LIBRARY_NONE_TO_ADD, LIBRARY_PIN_NOT_READ, LIBRARY_PROFILE_NAME_EXISTS,
   LIBRARY_PROFILE_STORED_NOTHING, LIBRARY_PROFILE_TAKEN_OUT, LIBRARY_THEIR_LIST, LIBRARY_UNCHANGED, NEW_FRAGMENT_NAME,
   NEW_PROFILE_HEADING, NEW_PROFILE_NOTE,
@@ -60,18 +59,6 @@ function usePins(revisions: readonly string[], library: readonly Fragment[] | un
 }
 
 const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
-const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
-
-// The settings a refused overlap names, each as its sheet and its name there, with the fragments that speak of it. No value
-// comes with it.
-function overlaps(settings: unknown): string[] {
-  if (!Array.isArray(settings)) return [];
-  return (settings as { document?: unknown; pointer?: unknown; fragments?: unknown }[]).map((s) => {
-    const at = settingName(String(s.document ?? ""), String(s.pointer ?? ""));
-    return libraryOneSetting(strings(s.fragments).map(called), called(at.title), called(at.name));
-  });
-}
-
 // What the head holds now, read after a Save was refused as stale.
 type Theirs = { base: string | undefined; number: number | null; pins: string[] };
 
