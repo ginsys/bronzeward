@@ -476,7 +476,7 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 
 // partaking is the first row whose own value is a side of f, and a row that writes before one that
 // leaves out, which can have lost and take no part. A refusal that a removed value uncovers
-// has none: it is the first row that removed at f, "" where no row did.
+// has none: it is the first row that removes at or inside f, "" where no row does.
 func partaking(f places.Refusal, rows []waitingRow) string {
 	for _, deletes := range []bool{false, true} {
 		for _, r := range rows {
@@ -488,7 +488,7 @@ func partaking(f places.Refusal, rows []waitingRow) string {
 		}
 	}
 	for _, r := range rows {
-		if r.act == string(places.ActUnset) && r.key.Meets(f.Key) {
+		if r.act != string(places.ActSet) && r.key.Meets(f.Key) {
 			return r.id
 		}
 	}
@@ -508,13 +508,8 @@ func (a placedAnswer) moved(stored, edited places.Result) (taken map[places.Key]
 	// The own text is the one stored text that a change edits. Where it was a source of a setting and is
 	// none now, today's composition can still hold what it added, also where the value reads the same.
 	had, has := ownSources(stored), ownSources(edited)
-	for k, s := range was {
-		if o, ok := is[k]; (!ok || !s.Says(o) || had[k] && !has[k]) && !block(k) {
-			taken[k] = true
-		}
-	}
 	// below is whether k is inside a value or a list of is, or inside a setting that today's order still
-	// decides, where a delete takes nothing away.
+	// decides, where a delete takes nothing away, and none that goes puts anything back.
 	below := func(k places.Key) bool {
 		for b := range k.Blocks() {
 			if _, ok := is[b]; ok || slices.ContainsFunc(edited.Refusals, func(f places.Refusal) bool { return f.Key == b }) {
@@ -523,8 +518,13 @@ func (a placedAnswer) moved(stored, edited places.Result) (taken map[places.Key]
 		}
 		return false
 	}
+	for k, s := range was {
+		if o, ok := is[k]; (!ok && !(s.Deletes() && below(k)) || ok && (!s.Says(o) || had[k] && !has[k])) && !block(k) {
+			taken[k] = true
+		}
+	}
 	for k, s := range is {
-		if _, ok := was[k]; (!ok && !(s.Deletes() && below(k)) || ok && a.waiting(s.Text, s.Key)) && !block(k) {
+		if _, ok := was[k]; (!ok || a.waiting(s.Text, s.Key)) && !(s.Deletes() && below(k)) && !block(k) {
 			taken[k] = true
 		}
 	}

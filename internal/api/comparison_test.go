@@ -506,6 +506,16 @@ func TestComparisonLeftOutInsideAValue(t *testing.T) {
 			}
 		}
 	}
+	// Nor where the stored texts already leave out what the change leaves out: the value beside that
+	// delete still stands.
+	for _, inner := range []string{"{child: old}", "{child: {deeper: old}}"} {
+		raw, b = comparedUnit(t, storedShape{fragments: []shapeText{{"cluster", kubelet(inner)},
+			{"role", kubelet("{$patch: delete}")}, {"role", kubelet("second")}}},
+			waiting("r", "machine", "leave-out", "/machine/kubelet/extraConfig/X/child", ""))
+		if !*b.Compared || len(b.changed()) != 0 || len(b.Blocked) != 0 {
+			t.Errorf("already left out %s: %v %q %s", inner, *b.Compared, b.changed(), raw)
+		}
+	}
 }
 
 // A number where Talos takes a text is written as one, by a row or by a fragment.
@@ -567,6 +577,10 @@ func TestComparisonBlamedRow(t *testing.T) {
 		{"a wider value that takes part, beside a removed one", storedShape{extra: kubeletX("mine"), fragments: []shapeText{{"site", kubeletX("old")}}},
 			[]waitingRow{waiting("removes", "machine", "unset", x, ""), waiting("child", "worker", "set", x+"/child", "new")},
 			[]string{blockedPlace + " child"}},
+		{"a leave-out that uncovers another refusal", storedShape{fragments: []shapeText{{"cluster", kubeletX("{child: old}")},
+			{"site", kubeletX("{$patch: delete}")}, {"role", kubeletX("first")}, {"role", kubeletX("second")}}},
+			[]waitingRow{waiting("uncovers", "machine", "leave-out", x+"/child", "")},
+			[]string{blockedPlace + " uncovers"}},
 	} {
 		raw, b := comparedUnit(t, c.shape, c.rows...)
 		var got []string
