@@ -3041,7 +3041,7 @@ a network card, and a change in a document that configures a network card (or in
 `gateway`, `dhcp`, `fragment`, `profile`, `revision`) are not read yet: a body
 with one is `400 invalid-request`. The comparison, the
 [rules for typed values](#rules-for-typed-values) and the command line are not
-built; of the clients, the web client lists these changes and undoes them. A row stored before a rule exists stays: the comparison and
+built; of the clients, the web client writes, lists and undoes these changes. A row stored before a rule exists stays: the comparison and
 the typed-value rules must judge it too, and no later part may trust that a
 stored row passed them.
 
@@ -3093,7 +3093,7 @@ The body of the `POST`:
 | Act | The page says | Result |
 | --- | --- | --- |
 | `set` | (typing) | the place's own text says this value |
-| `unset` | Use the wider value | takes out what the place's own text says; a library item at the same place then counts |
+| `unset` | Remove this machine's setting | takes out what the place's own text says; a library item at the same place then counts |
 | `leave-out` | Leave it out here | the own text gets `$patch: delete`: absent here, although a wider place or the library gives it (compilation §6.4 rule 6) |
 | `attach` | Attach | the item stands at the place, and every other version of that name goes from each machine of the place, wherever it stood |
 | `detach` | Detach | the whole item goes from each machine of the place: a profile with all its fragments; a fragment that is also attached directly stays |

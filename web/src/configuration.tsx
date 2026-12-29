@@ -5,6 +5,7 @@
 
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import type { components } from "./api/v1";
+import { Changing, RowChange } from "./change-form.tsx";
 import { type Answer, type Group, type Named, type Outcome, placeRows, type Said, sheets, widerRows } from "./configuration-rows.ts";
 import { firstLine } from "./config-tree.ts";
 import { PageHead } from "./layout.tsx";
@@ -99,7 +100,8 @@ function PlaceItem({ cluster, place }: { cluster: string; place: Place }) {
       {head}
       <div className="configuration">
         <Places cluster={cluster} place={place} machines={all.machines} />
-        <div>
+        {/* One box, the grid's second column, also where no change can be made. */}
+        <div><Changing cluster={cluster} target={{ place }} schema={schema} key={place}>
           <p>{OWN_NOT_READ}</p>
           {here.withoutRole.length > 0 && <Status>Left out, since no role is recorded for them: {view.list(here.withoutRole.map((m) => m.id))}.</Status>}
           <Unread answer={here} what="What stands here" view={view} />
@@ -124,7 +126,7 @@ function PlaceItem({ cluster, place }: { cluster: string; place: Place }) {
                   : <Sheets groups={wider} view={view} role={role} />}
             </details>
           )}
-        </div>
+        </Changing></div>
       </div>
     </>
   );
@@ -282,6 +284,7 @@ function SettingRow({ row, name, help, view, role }: { row: Named; name: string;
         ))}
       </div>
       {help !== undefined && <p className="help">{firstLine(help)}</p>}
+      <RowChange row={{ ...row, name, help }} role={role} />
     </li>
   );
 }

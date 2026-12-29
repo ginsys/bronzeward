@@ -141,10 +141,31 @@ v1alpha1        /machine/kubelet/extraArgs/max-pods  "110"     all machines, fra
 KubeNodeConfig  /labels/tier                         standard  all machines, fragment platform  -      workers, fragment compute: compute (w-1, w-3, w-2); one machine, fragment gpu: gpu (w-2)
 ```
 
+## Change a setting
+
+A change that you make here waits. No machine gets it. Saving such changes comes later. Only the web
+client makes one.
+
+1. Open the cluster and press **Configuration**.
+2. Press a place or a machine, then **Change** beside the setting.
+3. Type or choose the new value and press **Change**. The line now shows what waits, with **Undo**.
+
+- You need the role `author`.
+- You can change only a setting that the page shows. A password or key cannot be typed here, and a
+  machine's role is not changed here.
+- Type a text without quotes, also `true` or `110`. In a box that asks for YAML, put quotes around
+  such a text: `"110"`. In a list, put one item on each line.
+- **Leave it out here** removes the setting at this place, also where a wider place gives it.
+- On the page of one machine, **Remove this machine's setting** takes out what the machine's own
+  settings say. The page says what the machine gets then, where it knows. There you can change
+  something only if you may read the machine's own settings.
+- Where the server refuses, its sentence stands below the field. Your text stays there until you press
+  **Cancel** or leave the page.
+- If somebody changed the line in the meantime, nothing is written. Read the line and press again.
+
 ## See the changes that wait, and undo one
 
-A change that waits has not been sent to a machine. Saving such changes comes later. The web client
-and the command do not make one yet.
+A change that waits has not been sent to a machine. Only the web client lists such changes.
 
 1. Open the cluster and press **Changes**.
 2. Read the lines. Each stands under its place: all machines, the control planes, the workers or one
@@ -171,4 +192,4 @@ and the command do not make one yet.
 | "--place or --machine, not both" | Run the command once for each. |
 | "the server serves API revision `<n>`; reading a configuration by --machine needs revision 54 or later; nothing was sent" | The server is older than the client. `--place` needs revision 56. In the web client, the **Configuration** button of a machine's own page reads that machine from revision 54. |
 
-Next: [change a setting](editing.md), then [publish](publication.md).
+Next: [edit a text in a draft](editing.md), then [publish](publication.md).

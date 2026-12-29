@@ -191,7 +191,8 @@ describe("the list", () => {
   test("an empty list says so and promises no button", async () => {
     serve([]);
     await mount();
-    expect(text()).toContain("No change waits in this cluster. Making one on these pages comes later.");
+    expect(text()).toContain("No change waits in this cluster.");
+    expect(text()).not.toContain("comes later. See");
     expect(box.querySelector("tbody")).toBeNull();
     expect(box.querySelector("button")).toBeNull();
     expect(text()).toContain("See what each machine gets today: Configuration");
