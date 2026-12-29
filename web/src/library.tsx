@@ -75,11 +75,13 @@ const USED = "Used in the clusters you may see";
 
 const NAMES_SHOWN = 3;
 
-// What a value sets once its removals (`$patch: delete`, compilation §6.4) are taken away; undefined where it only removes.
+// What a value sets once its removals (`$patch: delete`) and its nulls are taken away (compilation §6.4: a null says nothing,
+// and a block of only nulls is an empty block); undefined where that leaves nothing of it.
 function kept(v: unknown): unknown {
-  if (typeof v !== "object" || v === null || Array.isArray(v)) return v;
+  if (v === null) return undefined;
+  if (typeof v !== "object" || Array.isArray(v)) return v;
   if ((v as { $patch?: unknown }).$patch === "delete") return undefined;
-  const all = Object.entries(v);
+  const all = Object.entries(v).filter(([, x]) => x !== null);
   const left = all.map(([k, x]) => [k, kept(x)] as const).filter(([, x]) => x !== undefined);
   return all.length > 0 && left.length === 0 ? undefined : Object.fromEntries(left);
 }

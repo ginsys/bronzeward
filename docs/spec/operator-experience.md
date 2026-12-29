@@ -1055,8 +1055,8 @@ with `-` under `VIA`, and leaves it out where the cluster follows none; the clie
 followed the revision, was moved off it and back before the write has the state its author read, so the write
 is accepted.
 
-**Starting a change from the object (web).** The page of a published profile or assignment, and of a cluster's own
-fragment, has **Edit**, a machine's page has **Edit what it gets**, and the Library has an Edit link
+**Starting a change from the object (web).** The page of a published assignment, and of a cluster's own fragment or
+profile, has **Edit**, a machine's page has **Edit what it gets**, and the Library has an Edit link
 on the row of each published fragment and profile of one cluster (an assignment's Edit is on its own page). Each asks
 which draft takes the change: the open drafts of the object's cluster,
 a draft that already changes the entry saying so, or a new one. One open

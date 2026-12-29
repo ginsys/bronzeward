@@ -380,7 +380,7 @@ export function SourceItem({ kind, id, opened = false }: { kind: Kind; id: strin
             {s.cluster === null && (kind === "fragment" || kind === "profile") && <SharedClusters key={saves} kind={kind} head={s.id} />}
             {kind === "profile" && (
               <Panel title={`Documents of the current ${one}`}>
-                {s.revision === null ? <p>No {one} yet.</p> : <CurrentDocuments key={s.revision} id={s.revision} />}
+                {s.revision === null ? <p>No {one} yet.</p> : <CurrentDocuments key={s.revision} id={s.revision} words={s.cluster === null ? versionWords : revisionWords} />}
               </Panel>
             )}
             {/* Each panel's name differs from its table region's, so a screen reader never meets two regions of one name. */}
@@ -410,35 +410,36 @@ export { SANITIZED_NOTICE };
 const NOTICE_ID = "sanitized-notice";
 const SanitizedNotice = () => <p id={NOTICE_ID} data-testid="sanitized-notice">{SANITIZED_NOTICE}</p>;
 
-function PinnedFragment({ id }: { id: string }) {
+// `words` is what the profile calls a saved state, for a pinned fragment that is not read.
+function PinnedFragment({ id, words }: { id: string; words: typeof versionWords }) {
   const item = useItem<S["FragmentRevisionBody"]>(`/fragment-revisions/${encodeURIComponent(id)}`);
   const pending = usePending(item, "the fragment revision");
   const f = item.kind === "ok" ? item.data : undefined;
   return (
     <div data-testid="pinned-fragment">
-      <h4>{f === undefined ? <Id id={id} text={revisionWords(undefined)} /> : f.cluster === null && f.layer === "global" ? f.name : `${f.name} (${f.layer})`}</h4>
+      <h4>{f === undefined ? <Id id={id} text={words(undefined)} /> : f.cluster === null && f.layer === "global" ? f.name : `${f.name} (${f.layer})`}</h4>
       {f === undefined ? pending : <><p><Id id={id} text={cap((f.cluster === null ? versionWords : revisionWords)(f.number))} /></p><pre data-testid="fragment-document" aria-describedby={NOTICE_ID}>{f.document}</pre></>}
     </div>
   );
 }
 
-function PinnedFragments({ ids }: { ids: readonly string[] }) {
+function PinnedFragments({ ids, words }: { ids: readonly string[]; words: typeof versionWords }) {
   const [all, setAll] = useState(false);
   const shown = all ? ids : ids.slice(0, PINNED_SHOWN);
   return (
     <>
       {ids.length === 0 ? <p>No fragments pinned.</p> : <SanitizedNotice />}
-      {shown.map((id) => <PinnedFragment key={id} id={id} />)}
+      {shown.map((id) => <PinnedFragment key={id} id={id} words={words} />)}
       {shown.length < ids.length && <p><button type="button" onClick={() => setAll(true)}>Show the remaining {ids.length - shown.length}</button></p>}
     </>
   );
 }
 
 // The profile page's own documents: those of its current revision, read here so the page that was opened shows them.
-function CurrentDocuments({ id }: { id: string }) {
+function CurrentDocuments({ id, words }: { id: string; words: typeof versionWords }) {
   const item = useItem<S["ProfileRevisionBody"]>(`/profile-revisions/${encodeURIComponent(id)}`);
   const pending = usePending(item, "the profile revision");
-  return item.kind === "ok" ? <PinnedFragments ids={item.data.fragments} /> : pending;
+  return item.kind === "ok" ? <PinnedFragments ids={item.data.fragments} words={words} /> : pending;
 }
 
 type AnyRevision = S["FragmentRevisionBody"] | S["ProfileRevisionBody"] | S["AssignmentRevisionBody"];
@@ -475,7 +476,7 @@ export function RevisionItem({ kind, id }: { kind: Kind; id: string }) {
           </Panel>
           {"fragments" in r && Array.isArray(r.fragments) && (
             <Panel title="Fragments">
-              <PinnedFragments key={r.id} ids={r.fragments} />
+              <PinnedFragments key={r.id} ids={r.fragments} words={r.cluster === null ? versionWords : revisionWords} />
             </Panel>
           )}
           {"document" in r && (

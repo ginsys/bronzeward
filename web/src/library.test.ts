@@ -138,7 +138,7 @@ describe("the Library", () => {
 
   test("names nothing a text only removes: a deleted document, a deleted block, and a document that holds only deletes", async () => {
     library();
-    answers["/fragment-revisions/frv_ntp"] = { id: "frv_ntp", document: "apiVersion: v1alpha1\nkind: HostnameConfig\n$patch: delete\n---\napiVersion: v1alpha1\nkind: KubeNodeConfig\nlabels:\n  example.test/rack:\n    $patch: delete\n---\nmachine:\n  nodeLabels:\n    example.test/zone:\n      $patch: delete\n  time:\n    disabled: true\n" };
+    answers["/fragment-revisions/frv_ntp"] = { id: "frv_ntp", document: "apiVersion: v1alpha1\nkind: HostnameConfig\n$patch: delete\n---\napiVersion: v1alpha1\nkind: KubeNodeConfig\nlabels:\n  example.test/rack:\n    $patch: delete\n---\nmachine:\n  nodeLabels:\n    example.test/zone:\n      $patch: delete\n  time:\n    disabled: true\n    servers: null\n  sysctls: null\n" };
     answers["/fragment-revisions/frv_dns"] = { id: "frv_dns", document: "apiVersion: v1alpha1\nkind: HostnameConfig\n$patch: delete\n" };
     await mount();
     await until(() => cells(FRAGMENTS, "ntp")[0] === "machine.time.disabled");

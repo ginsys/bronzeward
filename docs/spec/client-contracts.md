@@ -759,7 +759,7 @@ Built in both clients; item 2's rule over every other enumeration was not traced
 1. A client sends only fields the server it talks to is known to accept. Because the server
    refuses unknown request fields, a newer client sending a field an older server lacks fails with
    `400 invalid-request`, which is safe but useless; the client feature-gates such fields on the
-   served API revision. (Built in both clients, for the three fields they send above their minimum 44: the window of an
+   served API revision. (Built in both clients, for the fields they send above their minimum 44: the window of an
    apply start (revision 45) and the daily window of a standing rule (revision 46), which the CLI and the web client send
    only to a server that serves them, so a window on a server below the revision is refused before anything is sent and
    a start or a rule with no window is unchanged; the CLI asks the library's routes only of a server that serves them,
@@ -767,7 +767,8 @@ Built in both clients; item 2's rule over every other enumeration was not traced
    Talos version of a shared fragment in a draft (revision 47): a shared Save sends no `contract` there. Its New fragment
    page and a shared fragment's page save into the library only to a server of revision 57 or later, and New profile and a
    library profile's page only to one of 59 or later; the Library and a shared fragment's page
-   show the profiles that hold a fragment only where the head carries `heldBy` (61). The web client gates reads too, among them the kinds a cluster's machines set
+   show the profiles that hold a fragment only where the head carries `heldBy` (61), and a fragment's page sends
+   `profiles` only for those it shows. The web client gates reads too, among them the kinds a cluster's machines set
    (`GET /clusters/{id}/document-kinds`, revision 48), which its new-document chooser asks only of a server that serves
    it. The web client also asks for the identities a revocation is chosen from
    (`GET /identities`, revision 50) only of a server that serves them; `bronzewardctl fragment uses` lists the profiles holding a

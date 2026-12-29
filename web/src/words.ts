@@ -371,6 +371,7 @@ export const LIBRARY_PROFILE_TAKEN_OUT = "This profile was taken out of the libr
 export const LIBRARY_LIST_NOT_READ = "The fragments could not be read.";
 export const LIBRARY_PIN_NOT_READ = "a fragment whose name is not read yet";
 export const LIBRARY_NONE_TO_ADD = "No other fragment of the library to add.";
+export const LIBRARY_MAKE_FIRST = "Make a fragment first.";
 export const LIBRARY_NAMED_HERE = "(the refusal names this one)";
 export const LIBRARY_THEIR_LIST = "The saved fragments now:";
 export const libraryListBase = (version: number | null) => (version === null ? "Save my list anyway" : `Base my list on version ${version}`);
