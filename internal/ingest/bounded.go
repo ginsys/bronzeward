@@ -20,11 +20,11 @@ const (
 // value that nests MaxSteps deep (persistence-api.md §3.7).
 const maxLevels = 2 * MaxSteps
 
-// maxSpread bounds what stands before the entries of a text, in all: each key counts the length of
-// the path above it, each list item and further line of a value or comment its indentation.
+// maxSpread bounds what stands before the entries of a text, in all: each key and list item counts the
+// length of its path, each further line of a value or comment its indentation.
 const (
 	maxSpread    = 8 * MaxDocument
-	spreadDetail = "the text has too many settings that stand deep or under long names, so nest less or split it in two texts"
+	spreadDetail = "the text has too many settings or list items, or they stand too deep or under too long names, so split it in two texts or nest less"
 )
 
 // saturated is far over any limit: a size stops there, so that two of them add up in an int.
@@ -42,9 +42,9 @@ func OverBounds(err error) (*Refusal, bool) {
 // spot is where a node stands: the collections above it and the length of the path to it.
 type spot struct{ above, path int }
 
-// spread is what stands before the entries of a node, with the keys and the indented lines that it
-// comes from: at another place each key and line counts that much more or less.
-type spread struct{ sum, keys, lines int }
+// spread is what stands before the entries of a node, with the keys and list items and the indented
+// lines that it comes from: at another place each counts that much more or less.
+type spread struct{ sum, entries, lines int }
 
 // extent is what a node comes to with its aliases written out, at the place of its anchor.
 type extent struct {
@@ -86,8 +86,8 @@ func (t *declTree) child(token string) *declTree {
 // bounded holds a text to MaxDocument bytes with its aliases written out, to maxSpread before its
 // entries and to maxLevels (compilation.md §2.3). It writes nothing out: an alias adds what its
 // anchor came to. A text with no alias is never too large by its bytes. An identified embedded
-// document counts where it stands, as the larger of its string and itself written out; its levels
-// count from its own top. The refusal names a line of docs.
+// document counts where it stands, as the larger of its string and itself written out; its paths begin
+// with its holder's and its levels count from its own top. The refusal names a line of docs.
 func bounded(docs []*yaml.Node, embedded []Embedded) error {
 	w := measure(docs, embedded)
 	return w.refusal()
@@ -110,7 +110,7 @@ func measure(docs []*yaml.Node, embedded []Embedded) writtenOut {
 	w := writtenOut{anchored: map[*yaml.Node]extent{}}
 	for i, d := range docs {
 		w.at = declared.next[strconv.Itoa(i)]
-		w.walk(d, spot{})
+		w.walk(d, spot{path: identity(d)})
 	}
 	return w
 }
@@ -134,7 +134,7 @@ func (w *writtenOut) walk(n *yaml.Node, p spot) (levels int) {
 	w.add(n, len(n.HeadComment)+len(n.LineComment)+len(n.FootComment))
 	for _, c := range [...]string{n.HeadComment, n.FootComment} {
 		if c != "" {
-			w.indented(n, p, strings.Count(c, "\n")+1)
+			w.indented(n, p, breaks(c)+1)
 		}
 	}
 	if n.Kind == yaml.AliasNode {
@@ -142,9 +142,9 @@ func (w *writtenOut) walk(n *yaml.Node, p spot) (levels int) {
 		w.aliased = true
 		w.add(n, e.size)
 		w.nests(n, p.above+e.levels)
-		w.spread.keys = min(w.spread.keys+e.spread.keys, saturated)
+		w.spread.entries = min(w.spread.entries+e.spread.entries, saturated)
 		w.spread.lines = min(w.spread.lines+e.spread.lines, saturated)
-		w.stands(n, max(0, e.spread.sum+times(e.spread.keys, p.path-e.at.path)+times(e.spread.lines, 2*(p.above-e.at.above))))
+		w.stands(n, max(0, e.spread.sum+times(e.spread.entries, p.path-e.at.path)+times(e.spread.lines, 2*(p.above-e.at.above))))
 		return e.levels
 	}
 	if n.Style&yaml.TaggedStyle != 0 {
@@ -154,11 +154,11 @@ func (w *writtenOut) walk(n *yaml.Node, p spot) (levels int) {
 	switch n.Kind {
 	case yaml.ScalarNode:
 		size, held := w.size, w.spread
-		w.document(n)
+		w.document(n, p.path)
 		w.add(n, max(0, len(n.Value)-(w.size-size))) // a read writes the string too, and it can be longer
 		own := w.spread.sum - held.sum               // of the embedded document; the string's lines count if larger
 		w.spread = held
-		lines := strings.Count(n.Value, "\n")
+		lines := breaks(n.Value)
 		w.indented(n, p, lines)
 		w.stands(n, max(0, own-times(2*p.above, lines)))
 	case yaml.MappingNode:
@@ -184,11 +184,10 @@ func (w *writtenOut) walk(n *yaml.Node, p spot) (levels int) {
 		below := spot{p.above + collection, p.path}
 		switch {
 		case n.Kind == yaml.SequenceNode:
-			w.indented(c, p, 1)
-			below.path = min(p.path+2, saturated)
+			below.path = min(p.path+1+len(strconv.Itoa(i)), saturated)
+			w.entry(c, below.path)
 		case n.Kind == yaml.MappingNode && i%2 == 0:
-			w.spread.keys = min(w.spread.keys+1, saturated)
-			w.stands(c, p.path)
+			w.entry(c, min(p.path+named(c), saturated))
 		case n.Kind == yaml.MappingNode:
 			below.path = min(p.path+named(n.Content[i-1]), saturated)
 		}
@@ -197,7 +196,7 @@ func (w *writtenOut) walk(n *yaml.Node, p spot) (levels int) {
 	w.at = at
 	levels += collection
 	if n.Anchor != "" {
-		w.anchored[n] = extent{w.size - before, levels, spread{w.spread.sum - was.sum, w.spread.keys - was.keys, w.spread.lines - was.lines}, p}
+		w.anchored[n] = extent{w.size - before, levels, spread{w.spread.sum - was.sum, w.spread.entries - was.entries, w.spread.lines - was.lines}, p}
 	}
 	return levels
 }
@@ -207,7 +206,42 @@ func named(key *yaml.Node) int {
 	if key.Kind == yaml.AliasNode {
 		key = key.Alias
 	}
-	return max(2, len(key.Value)+1)
+	return max(2, written(key.Value)+1)
+}
+
+// written is the length of a token as a path writes it.
+func written(token string) int {
+	return len(token) + strings.Count(token, "~") + strings.Count(token, "/")
+}
+
+// identity is the length of the name by which the settings of d are told: its kind, and with it its
+// name. The "doc[0]" that begins a stored path is not counted.
+func identity(d *yaml.Node) int {
+	top := root(d)
+	if top == nil || top.Kind != yaml.MappingNode {
+		return 0
+	}
+	kind := deref(mappingValue(top, "kind"))
+	if kind == nil || kind.Value == "" {
+		return 0
+	}
+	n := written(kind.Value)
+	if name := deref(mappingValue(top, "name")); name != nil && name.Value != "" {
+		n += 1 + written(name.Value)
+	}
+	return min(n, saturated)
+}
+
+// breaks is how many breaks in s the writer indents after: it keeps U+2028 and U+2029 in a block of
+// text.
+func breaks(s string) int {
+	return strings.Count(s, "\n") + strings.Count(s, "\u2028") + strings.Count(s, "\u2029")
+}
+
+// entry counts the path of a key or a list item.
+func (w *writtenOut) entry(n *yaml.Node, path int) {
+	w.spread.entries = min(w.spread.entries+1, saturated)
+	w.stands(n, path)
 }
 
 // indented adds lines that are written at the indentation of p.
@@ -231,7 +265,7 @@ func times(a, b int) int {
 
 // document walks the embedded document that n holds, where one is identified there. What it nests is
 // its own.
-func (w *writtenOut) document(n *yaml.Node) {
+func (w *writtenOut) document(n *yaml.Node, path int) {
 	if w.at == nil || !w.at.here {
 		return
 	}
@@ -241,7 +275,7 @@ func (w *writtenOut) document(n *yaml.Node) {
 	}
 	at, large, deep, wide := w.at, w.largeAt, w.deepAt, w.spreadAt
 	w.at = nil // a document holds no other identified one
-	w.walk(inner, spot{})
+	w.walk(inner, spot{path: path})
 	w.at = at
 	if w.spreadAt != wide {
 		w.spreadAt = max(n.Line, 1)

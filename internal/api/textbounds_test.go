@@ -427,7 +427,7 @@ func deepText() string {
 // A fragment save refused for depth says what to change, on both routes, and a stored text of that
 // shape is refused at publication as any text over a bound is.
 func TestOverBoundDeepText(t *testing.T) {
-	const said = "compilation refused the input: the text has too many settings that stand deep or under long names, so nest less or split it in two texts"
+	const said = "compilation refused the input: the text has too many settings or list items, or they stand too deep or under too long names, so split it in two texts or nest less"
 	ie := newFragmentEnv(t, options{})
 	for _, c := range []struct {
 		name, detail string

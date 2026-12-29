@@ -492,18 +492,17 @@ give a node a path that reads as an embedded document's.
    as the larger of the string that holds it and itself written out, towards the
    same total. A text with no alias is not refused by this count.
    With or without an alias, what stands before the entries of a text is at most
-   4 MiB (rule `text-too-large`, API revision 63), aliases written out. A key
-   counts the length of the path above it, where each key of that path counts its
-   length plus one and at least 2, and each list counts 2. A list item counts 2
-   for each list or block around its list. Each further line of a value, and each
-   line of a comment above or below a key or a value, counts 2 for each list or
-   block that it stands in. An identified embedded document counts as the larger
-   of the further lines of its string where it stands and its own entries counted
-   from its own top. The refusal of this bound says that the text has too many
-   settings that stand deep or under long names, and to nest less or split it in
-   two texts. At publication an embedded document is counted with
-   the values in place before it is written back, so what writing it back drops,
-   such as a comment of a JSON document, counts too. No text nests more than 128 lists and
+   4 MiB (rule `text-too-large`, API revision 63), aliases written out. Each key
+   and each list item counts the length of its path: the kind and name of its
+   document, then for each step down one byte and the key or the index (`/` and
+   `~` take two bytes each), at least two bytes a step. Each further line of a
+   value, and each line of a comment above or below a key or a value, counts 2
+   for each list or block that it stands in. An identified embedded document
+   counts as the larger of the further lines of its string where it stands and
+   its own entries, whose paths begin with its holder's. Where a text is taken,
+   the refusal of this bound says that it has too many settings or list items, or
+   that they stand too deep or under too long names, and to split it in two texts
+   or nest less. No text nests more than 128 lists and
    blocks deep, aliases written out (rule `text-too-deep`); an embedded document
    counts its own levels. 128 is twice the 64 steps that the pointer of a change,
    and the 64 levels that its value, may have (persistence-api §3.7). The refusal
@@ -4338,8 +4337,10 @@ in place as
     A text of a few KiB with aliases stands for one of many MiB, and every read
     and publication wrote it out. A text with no alias does the same where many
     entries stand deep or under long names: 508 KB built a configuration of
-    62 MB, because a written text indents every line and a read by place builds a
-    path for every setting. Not chosen: **refuse every alias**, which would
+    62 MB, because a written text indents every line, and a build and a read by
+    place keep the path of every list item and setting. Not chosen: **count only
+    the indentation of a list item**, which leaves a long name over a list free;
+    **refuse every alias**, which would
     stop the ordinary use of one and leave texts that hold one unreadable;
     **keep the written-out form bounded in each reader**, which one reader is
     then free to miss; **bound a text with no alias by its size too**, since its

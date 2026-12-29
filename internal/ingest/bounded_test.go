@@ -318,14 +318,15 @@ func allocates(f func()) uint64 {
 	return after.TotalAlloc - before.TotalAlloc
 }
 
-// With embedded documents declared, a long key over many values costs nothing for each of them.
+// With embedded documents declared, the check builds no path of its own: a long key over many values
+// costs it nothing for each of them, though their paths put the text over a bound.
 func TestBoundsPathsAllocateLittle(t *testing.T) {
 	docs, err := parseStream([]byte("? " + strings.Repeat("k", 200<<10) + "\n: [" + strings.Repeat("1,", 2000) + "1]\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	got := allocates(func() { err = bounded(docs, []Embedded{{Path: "doc[0]/none", Format: "yaml"}}) })
-	checkRefusal(t, err, "")
+	checkRefusal(t, err, ruleTooLarge)
 	if got > 16<<20 {
 		t.Errorf("the check allocated %d bytes, want at most 16 MiB", got)
 	}
