@@ -2445,7 +2445,7 @@ narrower fragment says something else.
 | a setting that a text removes | "left out here" |
 | `undecided` | "not decided here", with the texts that the answer names under FROM |
 | `withheld` | "not shown to you", with the same. Neither the value nor its length is shown |
-| more than four machines in one cell, or more than four entries under SET OTHERWISE BY in one cell | their number; `-o yaml` names them |
+| a long list of machines, or of entries under SET OTHERWISE BY, in one cell | their number; `-o yaml` names them |
 
 **What the answer does not say stands above the table**, also where the table is empty, so that an empty
 table never reads as "nothing": that the texts cannot be read setting by setting, with the reason; the
