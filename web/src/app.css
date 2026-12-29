@@ -345,6 +345,14 @@ ul.approval-rows pre.diff { max-height: 14rem; }
 .setting .otherwise, .setting .note { font-weight: bold; }
 .setting .sides { margin: 0; padding: 0; list-style: none; }
 .setting .long pre { max-height: 14rem; overflow: auto; text-align: start; }
+/* A row's change takes the row's whole width, its button at the right beside the value. */
+.setting .changing { grid-column: 1 / -1; text-align: end; }
+.setting .changing form, .setting .changing .waiting, .setting .changing .note { margin: var(--s2) 0 0; text-align: start; }
+.setting .changing fieldset { margin: 0; }
+.setting .changing label { display: block; }
+.setting .changing input, .setting .changing textarea, .setting .changing select { display: block; width: 100%; font-family: var(--font-mono, monospace); }
+.setting .changing .acts { display: flex; flex-wrap: wrap; gap: var(--s2); margin-block-end: 0; }
+.setting .changing > button, .setting .changing .waiting button { margin: var(--s2) 0 0; min-height: 24px; padding-block: 0; }
 .setting details > summary { cursor: pointer; }
 .far > summary { cursor: pointer; overflow-wrap: anywhere; }
 .far > summary .subjects { margin-inline-start: var(--s3); }

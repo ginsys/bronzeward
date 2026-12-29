@@ -150,7 +150,7 @@ export function problemSentences(p: Problem, status: number, next = true): strin
   return `${sentence(p, next)}${refusedAt(p)}${needs(status, p)}${scopeRefusal(codeOf(p), p)}${said}`;
 }
 
-export function Refused({ problem, status, verb, testid, cut = false }: { problem: Problem | null; status: number; verb: "read" | "saved" | "undone"; testid?: string; cut?: boolean }) {
+export function Refused({ problem, status, verb, testid, cut = false }: { problem: Problem | null; status: number; verb: "read" | "saved" | "undone" | "changed"; testid?: string; cut?: boolean }) {
   if (problem === null) return <Status testid={testid} role="alert">Not {verb}: the server answered {status}.{cut && ` ${CUT_OFF}`}</Status>;
   return (
     <Status testid={testid} role="alert" reference={<RequestRef problem={problem} status={status} />}>

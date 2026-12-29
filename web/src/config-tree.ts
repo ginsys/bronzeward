@@ -670,6 +670,12 @@ export function documentKinds(schema: FormSchema, secrets: SecretFields, shared:
  * and the schema's description of the setting. Both are undefined where the schema does not describe them.
  */
 export function settingHelp(schema: FormSchema, kind: string, path: readonly string[]): { def: string | undefined; help: string | undefined } {
+  const { def, prop, defs } = propAt(schema, kind, path);
+  return { def, help: path.length === 0 ? undefined : helpOf(prop, resolve(prop, defs)) };
+}
+
+// The kind's definition and the schema of the setting at `path` in it.
+function propAt(schema: FormSchema, kind: string, path: readonly string[]): { def: string | undefined; prop: unknown; defs: Sch } {
   const defs = schema.schema.$defs as unknown as Sch;
   const def = kind === "" ? legacyDef : schema.schema.oneOf.map(({ $ref }) => $ref.replace(/^#\/\$defs\//, ""))
     .find((name) => schema.schema.$defs[name]?.properties?.["kind"]?.enum?.includes(kind));
@@ -681,7 +687,26 @@ export function settingHelp(schema: FormSchema, kind: string, path: readonly str
       : isObj(props) && Object.hasOwn(props, name) ? props[name]
       : s["type"] === "array" ? s["items"] : valuesOf(s);
   }
-  return { def, help: path.length === 0 ? undefined : helpOf(prop, resolve(prop, defs)) };
+  return { def, prop, defs };
+}
+
+export type PlainType = { readonly type: "string" | "integer" | "boolean"; readonly choices?: readonly Value[] };
+export type Takes = PlainType | { readonly type: "list"; readonly item: PlainType };
+
+const scalarOf = (s: Sch | undefined): PlainType | undefined => {
+  if (s === undefined || s["oneOf"] !== undefined || s["anyOf"] !== undefined) return undefined;
+  const type = s["type"];
+  const choices = Array.isArray(s["enum"]) && s["enum"].length > 1 ? (s["enum"] as Value[]) : undefined;
+  return type === "string" || type === "integer" || type === "boolean" ? { type, ...(choices !== undefined && { choices }) } : undefined;
+};
+
+/** What the setting at `path` of a document of `kind` takes, where the schema says it is a plain value or a list of them. */
+export function takesAt(schema: FormSchema, kind: string, path: readonly string[]): Takes | undefined {
+  const { prop, defs } = propAt(schema, kind, path);
+  const s = path.length === 0 ? undefined : resolve(prop, defs);
+  if (s?.["type"] !== "array") return scalarOf(s);
+  const item = scalarOf(resolve(s["items"], defs));
+  return item === undefined ? undefined : { type: "list", item };
 }
 
 /**

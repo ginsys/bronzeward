@@ -3,6 +3,7 @@
 // concludes nothing that the server's answer does not say.
 
 import type { components } from "./api/v1";
+import { Changing } from "./change-form.tsx";
 import { type Answer, type MachineAnswer, type MachineRow, machineRows, type Said, settingWords, sheets, UNDECIDED_BY_PLACE } from "./configuration-rows.ts";
 import { machineName, NotRead, PLACE_REVISION, Places, Refused, roleWords, Sheets, shown, Source, useAnswers, useSchema, type View, viewOf } from "./configuration.tsx";
 import { PageHead } from "./layout.tsx";
@@ -34,6 +35,8 @@ const OWN_TEXT: Record<Exclude<NonNullable<MachineAnswer["ownText"]>, "read">, s
   hidden: "You may not read this machine's own settings: a warden hid them. None is named below.",
   "not-shown": `You may not read this machine's own settings, and ${IMPORTED} does not show which there are. None is named below.`,
 };
+
+const NOT_HERE = "You cannot change a setting of this machine here.";
 
 export function MachineConfigurationPage({ cluster, machine }: { cluster: string; machine: string }) {
   const revision = useServerRevision();
@@ -75,7 +78,7 @@ function MachineItem({ cluster, machine, listed }: { cluster: string; machine: s
       {head}
       <div className="configuration">
         {all !== undefined && <Places cluster={cluster} machine={machine} machines={all.machines} />}
-        <div key={machine}>
+        <div key={machine}><Changing cluster={cluster} target={{ machine, name }} schema={schema} unable={one.ownText === "read" ? undefined : NOT_HERE}>
           <p>{role == null ? "no role recorded" : safeWord(roleWord(role))}, in cluster {safeWord(c.data.name)}. <Ref to={`/machines/${encodeURIComponent(machine)}`}>Page of this machine</Ref></p>
           <Sentences answer={one} rows={[...rows.machine, ...rows.role, ...rows.all]} notRead={all?.notRead.filter((n) => n.machines.includes(machine)) ?? []} view={view} role={roleOf} />
           {rows.machine.length > 0 && (
@@ -91,7 +94,7 @@ function MachineItem({ cluster, machine, listed }: { cluster: string; machine: s
               <Sheets groups={groups[key]} view={view} role={roleOf} />
             </details>
           ))}
-        </div>
+        </Changing></div>
       </div>
     </>
   );

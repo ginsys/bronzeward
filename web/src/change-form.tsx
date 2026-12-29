@@ -1,0 +1,303 @@
+// Changing a setting on the page Configuration (ginsys/bronzeward#1731, persistence-api.md §3.7): each row shows the change
+// that waits at the page's place, with Undo, and opens a panel that writes one. The server decides what may be written; the
+// page shows its sentence. A typed value goes to the write and nowhere else.
+
+import { createContext, type FormEvent, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import { fieldFor, type Field, typed } from "./change-value.ts";
+import { type Change, CHANGES_REVISION, changesPath, what, words } from "./changes.ts";
+import { Happens, staleUndo, UndoSaid, undoSpec } from "./changes.tsx";
+import { takesAt } from "./config-tree.ts";
+import { type Named, type Row, type Said, settingName } from "./configuration-rows.ts";
+import { shown, Source, TITLES, Value } from "./configuration.tsx";
+import { startsNew, useSend, useUnsaved, useWrites, NO_ASSIST } from "./forms.tsx";
+import { Ref, useList } from "./list.tsx";
+import { Who } from "./principals.tsx";
+import { focusLost, useGate, useRolesFor, useServerRevision } from "./shell.tsx";
+import { Refused, Status, when } from "./states.tsx";
+import type { FormSchema } from "./talos-schema.ts";
+import type { Write } from "./write.ts";
+
+// The first server revision that takes all three acts.
+const ACTS_REVISION = Math.max(CHANGES_REVISION, 58);
+
+export type Target = { readonly place: "all" | "controlplane" | "worker" } | { readonly machine: string; readonly name: string };
+
+interface Editing {
+  readonly cluster: string;
+  readonly target: Target;
+  readonly schema: FormSchema | undefined;
+  // Whether this person may type here; Undo needs the role alone.
+  readonly may: boolean;
+  readonly author: boolean;
+  // Why a control of this person is off now.
+  readonly off: string | undefined;
+  // Whether the whole list is read, and whether it is being read again.
+  readonly ready: boolean;
+  readonly reading: boolean;
+  readonly changes: readonly Change[];
+  readonly reload: () => void;
+  readonly removed: (id: string) => void;
+}
+
+const Context = createContext<Editing | undefined>(undefined);
+
+const UNREAD = "The changes that wait could not be read, so no setting can be changed here now.";
+
+// The changes of the cluster for the rows under it, and what the page says of them once. `unable` is why nobody may type
+// here, where that is so.
+export function Changing({ cluster, target, schema, unable, children }: { cluster: string; target: Target; schema: FormSchema | undefined; unable?: string | undefined; children: ReactNode }) {
+  const revision = useServerRevision();
+  const on = revision === undefined || revision >= ACTS_REVISION;
+  const [n, setN] = useState(0);
+  const [list, , reading] = useList<Change>(on ? changesPath(cluster) : "", "", true, undefined, n);
+  const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
+  const author = useRolesFor({ cluster }).includes("author");
+  const off = useGate(["author"], { cluster });
+  if (!on) return <>{children}</>;
+  const ready = list.kind === "ok" && list.data.next === undefined;
+  // A change written again between two pages is read twice; the later page holds what it says now.
+  const changes = list.kind === "ok" ? [...new Map(list.data.items.map((c) => [c.id, c])).values()].filter((c) => !gone.has(c.id)) : [];
+  const count = changes.length === 0 ? "none waits" : changes.length === 1 ? "1 waits" : `${changes.length} wait`;
+  const value: Editing = {
+    cluster, target, schema, author, off, ready, reading, changes, may: author && unable === undefined,
+    reload: () => setN((x) => x + 1), removed: (id) => setGone((g) => new Set(g).add(id)),
+  };
+  return (
+    <Context.Provider value={value}>
+      <p>A change that you make here waits. No machine gets it yet: saving comes in a later step. <Ref to={changesPath(cluster)}>{ready ? `Changes (${count})` : "Changes"}</Ref></p>
+      {!ready && (list.kind === "loading" ? <p>Reading the changes that wait.</p> : <Status>{UNREAD}</Status>)}
+      {!author ? <p>Changing a setting needs the role author.</p> : unable !== undefined ? <p>{unable}</p> : off !== undefined && <p>{off}</p>}
+      {children}
+    </Context.Provider>
+  );
+}
+
+export function RowChange({ row, role }: { row: Named; role: string }) {
+  const editing = useContext(Context);
+  return editing === undefined ? null : <Changeable editing={editing} row={row} role={role} />;
+}
+
+const ACTS = ["set", "unset", "leave-out"];
+const here = (c: Change, t: Target) => ("machine" in t ? c.machine === t.machine : c.machine === undefined && c.place === t.place);
+const placeTitle = (c: Change, t: Target) => (c.machine !== undefined ? ("name" in t ? t.name : "one machine") : (TITLES as Record<string, string>)[c.place] ?? shown(c.place));
+const forWords = (t: Target) =>
+  "machine" in t ? `For ${t.name} only.` : t.place === "all" ? "For all machines." : t.place === "worker" ? "For the workers only." : "For the control planes only.";
+
+// Whether the machine's own text speaks at the row's setting or inside it; a block around it is not the row's to remove.
+const ownSpeaks = (row: Row): boolean => {
+  const inside = `${row.document || "v1alpha1"} ${row.pointer}/`;
+  return [row.from, ...row.beats, ...row.sides, ...(row.same ?? [])].some((s) => s?.own === true && (s.at === undefined || s.at.startsWith(inside)));
+};
+
+const covers = (outer: string, inner: string) => inner === outer || inner.startsWith(`${outer}/`);
+
+// What is left once the machine's own setting is removed, said only where the answer shows it and no other change can
+// alter it.
+function Then({ row, role, changes }: { row: Row; role: string; changes: readonly Change[] }) {
+  const elsewhere = changes.some((c) => c.machine === undefined && (c.pointer === undefined || (c.document ?? "") === row.document && (covers(c.pointer, row.pointer) || covers(row.pointer, c.pointer))));
+  const others = [row.from, ...row.beats, ...row.sides, ...(row.same ?? [])].filter((s): s is Said => s !== undefined && s.own !== true);
+  const [first] = others;
+  const one = new Set(others.map((s) => JSON.stringify(s.outcome))).size === 1;
+  const decide = <p className="then">The other lines here then decide.</p>;
+  if (elsewhere || row.note !== undefined) return decide;
+  if (first === undefined) return <p className="then">No other place sets it, so it is then not set.</p>;
+  if (one && first.outcome.kind === "value") return <p className="then">It is then <Value of={first.outcome} />, from <Source said={first} role={role} />.</p>;
+  if (one && first.outcome.kind === "left-out") return <p className="then">It is then left out, by <Source said={first} role={role} />.</p>;
+  return decide;
+}
+
+type Act = "set" | "unset" | "leave-out";
+
+function Changeable({ editing, row, role }: { editing: Editing; row: Named; role: string }) {
+  const { cluster, target, changes, may, author, off, ready, reading } = editing;
+  const writes = useWrites()!;
+  const [w, send] = useSend();
+  const [u, sendUndo] = useSend();
+  const [field, setField] = useState<Field>();
+  const [text, setText] = useState("");
+  // The write that stood when the panel was opened, whose answer is not this panel's.
+  const [before, setBefore] = useState<Write>();
+  const [refused, setRefused] = useState<string>();
+  const [undone, setUndone] = useState<{ change: Change; label: string }>();
+
+  const { kind, path, title } = settingName(row.document, row.pointer);
+  const label = `${shown(title)} ${shown(row.name)}`;
+  const mine = changes.filter((c) => ACTS.includes(c.act) && here(c, target) && (c.document ?? "") === row.document && (c.pointer ?? "") === row.pointer)
+    .reduce<Change | undefined>((a, b) => (a === undefined || b.revision > a.revision ? b : a), undefined);
+  const secret = row.outcome.kind === "secret";
+  const roleRow = row.document === "" && row.pointer === "/machine/type";
+  // A whole document takes no value.
+  const canSet = row.pointer !== "" && row.outcome.kind !== "not-told";
+  const canRemove = "machine" in target && ownSpeaks(row);
+  const offered = may && !secret && !roleRow && (canSet || canRemove);
+  const sending = w !== undefined && !startsNew(writes, w);
+  const answered = w === before ? undefined : w;
+
+  useUnsaved(`the setting ${label}`, field !== undefined && text !== field.text);
+
+  const box = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const answer = useRef<HTMLDivElement>(null);
+  // Where the cursor goes at the next drawing: kept where the person moved on to another row or control meanwhile.
+  const go = useRef<"field" | "row">(undefined);
+  useEffect(() => {
+    const to = go.current;
+    if (to === undefined) return;
+    const at = document.activeElement;
+    if (!focusLost(at, document.body) && !box.current!.contains(at)) return void (go.current = undefined);
+    const next = to === "field" ? input.current : opener.current ?? answer.current;
+    if (next === null || next.matches(":disabled, fieldset:disabled *")) return;
+    go.current = undefined;
+    next.focus();
+  });
+
+  const openPanel = () => {
+    const from = mine?.act === "set" ? mine.value : mine === undefined && row.outcome.kind === "value" ? row.outcome.text : undefined;
+    const opened = fieldFor(editing.schema && takesAt(editing.schema, kind, path), from);
+    setField(opened);
+    setText(opened.text);
+    setBefore(w);
+    setRefused(undefined);
+    go.current = "field";
+  };
+  const close = () => {
+    setField(undefined);
+    go.current = "row";
+  };
+
+  const write = (act: Act) => {
+    let value: string | undefined;
+    if (act === "set") {
+      const t = typed(field!, text);
+      if ("refused" in t) {
+        setRefused(t.refused);
+        setBefore(w);
+        go.current = "field";
+        return;
+      }
+      value = t.yaml;
+    }
+    setRefused(undefined);
+    send({
+      method: "POST", path: changesPath(cluster), resource: changesPath(cluster),
+      body: {
+        ...("machine" in target ? { machine: target.machine } : { place: target.place }), act,
+        ...(row.document !== "" && { document: row.document }), pointer: row.pointer,
+        ...(value !== undefined && { value }), ...(mine !== undefined && { baseRevision: mine.revision }),
+      },
+      settled: (o) => {
+        if (o.kind === "done") close();
+        else go.current = "field";
+        editing.reload();
+      },
+    });
+  };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (canSet && ready && !reading && off === undefined) write("set");
+  };
+
+  const undo = (change: Change) => {
+    const named = `${shown(words(change) ?? `the change "${what(change)}"`)}, ${placeTitle(change, target)}`;
+    setUndone({ change, label: named });
+    sendUndo(undoSpec(cluster, change, () => editing.removed(change.id), () => {
+      if (field === undefined) go.current = "row";
+      editing.reload();
+    }));
+  };
+  const undoing = u !== undefined && !startsNew(writes, u);
+  const undoButton = (change: Change) => author && (
+    <button type="button" className="outline" aria-label={`Undo ${words(change) === undefined ? label : shown(words(change)!)}, ${placeTitle(change, target)}`}
+      disabled={off !== undefined || undoing} onClick={() => undo(change)}>Undo</button>
+  );
+  const now = changes.find((c) => c.id === undone?.change.id);
+
+  const said = (): ReactNode => {
+    if (refused !== undefined) return <Status role="alert">{refused}</Status>;
+    if (answered === undefined) return null;
+    const o = answered.outcome;
+    if (o === undefined) return <Status>Changing</Status>;
+    switch (o.kind) {
+      case "done": return null;
+      case "refused": {
+        const rule = o.status === 409 ? o.problem?.["rule"] : undefined;
+        if ((rule === "stale-base" || rule === "overlaps") && (reading || !ready)) return <Status role="alert">Not changed: the changes that wait were not as shown.</Status>;
+        if (rule === "stale-base") {
+          return mine === undefined ? <Status role="alert">What waited here is gone. Press again.</Status>
+            : <Status role="alert"><Who id={mine.author} /> changed this at {when(mine.at)}. Read it above; press again to replace it.</Status>;
+        }
+        if (rule === "overlaps") {
+          const other = changes.find((c) => c.id === o.problem?.["change"]);
+          return other === undefined ? <Status role="alert">What was in the way is gone. Press again.</Status> : (
+            <>
+              <Status role="alert">A change that waits holds this setting or is inside it: {shown(words(other) ?? "")}, {what(other)}. Undo it first.</Status>
+              {undoButton(other)}
+            </>
+          );
+        }
+        return <Refused problem={o.problem} status={o.status} verb="changed" cut={o.cut === true} />;
+      }
+      case "not-done": return <Status role="alert">Not changed: {o.why}.</Status>;
+      case "set-aside":
+        if (!o.ambiguous) return <Status role="alert">Not changed: {o.why}.</Status>;
+      // falls through
+      default: return <Status role="alert">It is not known whether this was changed.{writes.notices.includes(answered) && " See the notice at the top of the page."}</Status>;
+    }
+  };
+
+  const held = !ready || reading || off !== undefined;
+  const hint = field === undefined ? undefined
+    : field.kind === "list" ? "One value on each line."
+    : field.kind === "yaml" ? "Write it as YAML: a text that looks like a number takes quotes, such as \"110\"."
+    : undefined;
+  const set = (value: string) => {
+    setText(value);
+    setRefused(undefined);
+  };
+  const common = { value: text, ref: input as never, ...NO_ASSIST };
+
+  return (
+    <div className="changing" ref={box}>
+      {mine !== undefined && (
+        <p className="waiting"><b>Waits:</b> <Happens change={mine} />, by <Who id={mine.author} />, {when(mine.at)}. {undoButton(mine)}</p>
+      )}
+      {may && secret && <p className="note">A password or key cannot be typed here yet.</p>}
+      {may && roleRow && <p className="note">A machine's role is not changed here.</p>}
+      {offered && ready && field === undefined && (
+        <button type="button" className="outline" ref={opener} aria-label={`Change ${label}`} aria-expanded={false} onClick={openPanel}>Change</button>
+      )}
+      {field !== undefined && (
+        <form className="change" onSubmit={submit} noValidate>
+          <fieldset disabled={sending}>
+            <legend className="sr-only">Change {label}</legend>
+            <p>{forWords(target)}{mine !== undefined && <> This replaces the change by <Who id={mine.author} />.</>}</p>
+            {canSet && (
+              <label>New value{hint !== undefined && <small> {hint}</small>}
+                {field.kind === "choice" ? (
+                  <select {...common} onChange={(e) => set(e.target.value)}>
+                    {field.from === undefined && <option value="">Choose one</option>}
+                    {field.options!.map((o) => <option key={o} value={o}>{o}</option>)}
+                  </select>
+                ) : field.kind === "text" || field.kind === "whole"
+                  ? <input {...common} type="text" inputMode={field.kind === "whole" ? "numeric" : undefined} onChange={(e) => set(e.target.value)} />
+                  : <textarea {...common} rows={Math.min(12, Math.max(3, text.split("\n").length + 1))} onChange={(e) => set(e.target.value)} />}
+              </label>
+            )}
+            {canRemove && <Then row={row} role={role} changes={changes} />}
+            <p className="acts">
+              {canSet && <button type="submit" disabled={held}>Change</button>}
+              {row.outcome.kind !== "left-out" && <button type="button" className="outline" disabled={held} onClick={() => write("leave-out")}>Leave it out here</button>}
+              {canRemove && <button type="button" className="outline" disabled={held} onClick={() => write("unset")}>Remove this machine's setting</button>}
+              <button type="button" className="outline" ref={canSet ? undefined : (input as never)} onClick={close}>Cancel</button>
+            </p>
+          </fieldset>
+        </form>
+      )}
+      <div data-testid="change-answer" ref={answer} tabIndex={-1}>
+        {field !== undefined && said()}
+        {u !== undefined && undone !== undefined && <UndoSaid w={u} label={undone.label} read={ready && !reading && (!staleUndo(u.outcome) || now?.revision !== undone.change.revision)} now={now} />}
+      </div>
+    </div>
+  );
+}

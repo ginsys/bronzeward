@@ -12,11 +12,11 @@ import { Who } from "./principals.tsx";
 import { focusLost, useGate, useServerRevision } from "./shell.tsx";
 import { Refused, Status, when } from "./states.tsx";
 import { inRules } from "./where.tsx";
-import type { Outcome } from "./write.ts";
+import type { Outcome, Write, WriteSpec } from "./write.ts";
 
 const UNSAID = "Nothing is sent to a machine. Saving comes later.";
 const DRAFTS_APART = "What you change in a draft is not listed here.";
-const EMPTY = "No change waits in this cluster. Making one on these pages comes later.";
+const EMPTY = "No change waits in this cluster.";
 const UNREAD = "The list has not been read again yet.";
 const gone = (label: string) => `Nothing was undone. This was gone already: ${label}.`;
 const UNKNOWN = "It is not known whether this was undone.";
@@ -40,6 +40,43 @@ export function ChangesPage({ cluster }: { cluster: string }) {
 
 // The change whose Undo was pressed, with its words and its row's position at the press.
 type Pressed = { change: Change; label: string; index: number };
+
+// What a change does, a `set` with its value where it is shown to the caller.
+export function Happens({ change: c }: { change: Change }) {
+  return <>{c.act !== "set" ? what(c) : c.value === undefined ? "Set to a value not shown to you" : <>Set to <Value of={{ kind: "value", text: c.value }} /></>}</>;
+}
+
+// Undo of the change as it was seen. `gone` where the server no longer holds it, `settled` after every answer.
+export const undoSpec = (cluster: string, change: Change, gone: () => void, settled: () => void): WriteSpec => ({
+  method: "DELETE", path: `${changesPath(cluster)}/${encodeURIComponent(change.id)}?baseRevision=${change.revision}`,
+  body: undefined, resource: changesPath(cluster), settled: (o) => {
+    if (o.kind === "done" || (o.kind === "refused" && o.status === 404)) gone();
+    settled();
+  },
+});
+
+export const staleUndo = (o: Outcome | undefined): boolean => o?.kind === "refused" && o.status === 409 && o.problem?.["rule"] === "stale-base";
+
+// What became of an Undo. After a stale one `now` is the change as the list holds it since, `read` whether that is known.
+export function UndoSaid({ w, label, read, now }: { w: Write; label: string; read: boolean; now: Change | undefined }) {
+  const writes = useWrites()!;
+  const o = w.outcome;
+  if (o === undefined) return <Status>Undoing</Status>;
+  switch (o.kind) {
+    case "done": return <Status>Undone: {label}.</Status>;
+    case "refused":
+      if (o.status === 404) return <Status role="alert">{gone(label)}</Status>;
+      if (!staleUndo(o)) return <Refused problem={o.problem} status={o.status} verb="undone" cut={o.cut === true} />;
+      if (!read) return <Status role="alert">Nothing was undone: somebody changed {label}.</Status>;
+      if (now === undefined) return <Status role="alert">{gone(label)}</Status>;
+      return <Status role="alert">Nothing was undone: <Who id={now.author} /> changed {label} at {when(now.at)}.</Status>;
+    case "not-done": return <Status role="alert">Not undone: {o.why}.</Status>;
+    case "set-aside":
+      if (!o.ambiguous) return <Status role="alert">Not undone: {o.why}.</Status>;
+    // falls through
+    default: return <Status role="alert">{UNKNOWN}{writes.notices.includes(w) && ` ${SEE_NOTICE}`}</Status>;
+  }
+}
 
 function Waiting({ cluster }: { cluster: string }) {
   const revision = useServerRevision();
@@ -67,7 +104,7 @@ function Waiting({ cluster }: { cluster: string }) {
   const [pressed, setPressed] = useState<Pressed>();
   const o = w?.outcome;
   const now = order.findIndex((c) => c.id === pressed?.change.id);
-  const stale = o?.kind === "refused" && o.status === 409 && o.problem?.["rule"] === "stale-base";
+  const stale = staleUndo(o);
   // What is read after the answer is in: the row is gone, a refused one stands at another revision, or the list cannot be read.
   const read = list.kind === "ok";
   const arrived = pressed !== undefined && o !== undefined && (stale
@@ -93,37 +130,12 @@ function Waiting({ cluster }: { cluster: string }) {
 
   const undo = (change: Change, label: string) => {
     setPressed({ change, label, index: order.findIndex((c) => c.id === change.id) });
-    send({
-      method: "DELETE", path: `${changesPath(cluster)}/${encodeURIComponent(change.id)}?baseRevision=${change.revision}`,
-      body: undefined, resource: changesPath(cluster), settled: (o) => {
-        if (o.kind === "done" || (o.kind === "refused" && o.status === 404)) setRemoved((r) => new Set(r).add(change.id));
-        setN((x) => x + 1);
-      },
-    });
-  };
-
-  const said = () => {
-    if (pressed === undefined || w === undefined) return null;
-    if (o === undefined) return <Status>Undoing</Status>;
-    switch (o.kind) {
-      case "done": return <Status>Undone: {pressed.label}.</Status>;
-      case "refused":
-        if (o.status === 404) return <Status role="alert">{gone(pressed.label)}</Status>;
-        if (!stale) return <Refused problem={o.problem} status={o.status} verb="undone" cut={o.cut === true} />;
-        if (!arrived || !read) return <Status role="alert">Nothing was undone: somebody changed {pressed.label}.</Status>;
-        if (now < 0) return <Status role="alert">{gone(pressed.label)}</Status>;
-        return <Status role="alert">Nothing was undone: <Who id={order[now]!.author} /> changed {pressed.label} at {when(order[now]!.at)}.</Status>;
-      case "not-done": return <Status role="alert">Not undone: {o.why}.</Status>;
-      case "set-aside":
-        if (!o.ambiguous) return <Status role="alert">Not undone: {o.why}.</Status>;
-      // falls through
-      default: return <Status role="alert">{UNKNOWN}{writes.notices.includes(w) && ` ${SEE_NOTICE}`}</Status>;
-    }
+    send(undoSpec(cluster, change, () => setRemoved((r) => new Set(r).add(change.id)), () => setN((x) => x + 1)));
   };
 
   return (
     <div ref={box}>
-      <div ref={answer} tabIndex={-1} data-testid="undo-answer">{said()}</div>
+      <div ref={answer} tabIndex={-1} data-testid="undo-answer">{pressed !== undefined && w !== undefined && <UndoSaid w={w} label={pressed.label} read={arrived && read} now={order[now]} />}</div>
       {list.kind === "ok" && list.data.restarted && <Status testid="restarted">{RESTARTED}</Status>}
       {pending ?? (items.length === 0
         // Rows hidden here because the server said they are gone are no read of an empty list: another may wait by now.
@@ -142,7 +154,7 @@ function Waiting({ cluster }: { cluster: string }) {
                   return (
                     <tr key={c.id}>
                       <th scope="row">{named === undefined ? "none" : <><span className="muted">{shown(named.title)}</span> {shown(named.name)}</>}</th>
-                      <td>{c.act !== "set" ? what(c) : c.value === undefined ? "Set to a value not shown to you" : <>Set to <Value of={{ kind: "value", text: c.value }} /></>}</td>
+                      <td><Happens change={c} /></td>
                       <td><Who id={c.author} /></td>
                       <td>{when(c.at)}</td>
                       <td>

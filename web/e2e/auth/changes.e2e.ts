@@ -39,4 +39,40 @@ describe("the changes that wait in a cluster (#1731)", () => {
     await expect($("main")).toHaveText(expect.stringContaining("No change waits in this cluster."));
     expect((await writes()).filter((w) => w.startsWith("DELETE "))).toHaveLength(5);
   });
+
+  it("changes a setting by keyboard, shows it waiting on its row, and Changes undoes it", async function () {
+    this.timeout(240_000);
+    const at = await disposable("start=normal&seed=places");
+    const { cluster } = (await (await fetch(`${CONTROL}/seeded`)).json()) as Seed;
+    expect(await fixtureSignIn("h-all", {}, { upstream: at })).toMatch(SERVER);
+    await $('nav[aria-label="Main"]').$("a=Clusters").click();
+    await $(`main a[href="/clusters/${cluster}"]`).click();
+    await $("main .page-head").$("a=Configuration").click();
+    const change = "Change machine.sysctls vm.max_map_count";
+    await expect($(`main button[aria-label="${change}"]`)).toExist({ wait: 30_000 });
+
+    // The panel opens with the focus in its field, which holds the value as it stands.
+    await fromTitle();
+    await tabTo((f) => f.label === change, change);
+    await browser.keys("Enter");
+    await expect($("main form.change input")).toBeFocused({ wait: 30_000 });
+    await expect($("main form.change input")).toHaveValue("262144");
+    const seen = await measure();
+    expect(seen.contrast).toBeGreaterThanOrEqual(4.5);
+    expect(seen.small).toBe(0);
+    await browser.keys(["Control", "a"]);
+    await browser.keys("524288");
+    await browser.keys("Enter");
+    await expect($("main .waiting")).toHaveText(expect.stringContaining("524288"), { wait: 30_000 });
+
+    await fromTitle();
+    await tabTo((f) => f.href === `/clusters/${cluster}/changes` && f.text === "Changes (1 waits)", "Changes (1 waits)");
+    await browser.keys("Enter");
+    await expect($$("main tbody button")).toBeElementsArrayOfSize(1, { wait: 30_000 });
+    await fromTitle();
+    await tabTo((f) => f.tag === "BUTTON" && f.text === "Undo", "Undo");
+    await browser.keys("Enter");
+    await expect($("main")).toHaveText(expect.stringContaining("No change waits in this cluster."), { wait: 30_000 });
+    expect((await writes()).map((w) => w.split(" ")[0])).toEqual(["POST", "DELETE"]);
+  });
 });
