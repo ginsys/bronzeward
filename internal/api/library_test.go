@@ -205,7 +205,7 @@ func TestLibrarySaveRefusals(t *testing.T) {
 			t.Errorf("%s from %q: %v", c.name, c.base, p)
 		}
 	}
-	for i, member := range []string{`"layer":"global"`, `"marks":[]`, `"declarations":{}`, `"profiles":[]`, `"scope":"library"`} {
+	for i, member := range []string{`"layer":"global"`, `"marks":[]`, `"declarations":{}`, `"scope":"library"`} {
 		body := `{"contract":"v1.14",` + member + `,"document":"machine: {}\n"}`
 		wantProblem(t, ie.save(author, "members", body, "k-library-member-"+string(rune('a'+i))), http.StatusBadRequest, "invalid-request")
 	}

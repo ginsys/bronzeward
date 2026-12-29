@@ -58,7 +58,7 @@ func (h held) names() []string {
 
 func withProfiles(t *testing.T, doc, base string, profiles ...holderInput) string {
 	t.Helper()
-	m := map[string]any{"document": doc, "profiles": profiles}
+	m := map[string]any{"document": doc, "profiles": append([]holderInput{}, profiles...)}
 	if base != "" {
 		m["baseRevision"] = base
 	} else {
