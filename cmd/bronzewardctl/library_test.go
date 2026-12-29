@@ -144,10 +144,10 @@ func TestEmptyLibraryList(t *testing.T) {
 	libraryServer(t, 61, a)
 	_, out, _ := lib("fragment", "list")
 	wantAll(t, "fragment list", out, "Nothing here yet. A fragment is a piece of Talos configuration about one subject.",
-		"fragment set <name> --library", "--contract <vX.Y>", "A cluster's own fragments are not listed.")
+		"Make one, on Linux, with:", "fragment set <name> --library", "--contract <vX.Y>", "A cluster's own fragments are not listed.")
 	lacks(t, "fragment list", out, "None found.", "NAME")
 	_, out, _ = lib("profile", "list")
-	wantAll(t, "profile list", out, "Nothing here yet. A profile is a set of library fragments under one name, those that fragment list shows.",
+	wantAll(t, "profile list", out, "Nothing here yet. A profile is a set of library fragments under one name; where the library holds none, make a fragment first.",
 		"profile set <name> --library", "A cluster's own profiles are not listed.")
 }
 

@@ -107,10 +107,10 @@ func emptyLibrary(w io.Writer, x *client.Context, k sharedKind, revision int) {
 		if revision >= 47 {
 			contract = " --contract <vX.Y>"
 		}
-		tf(w, "Make one with: %s\n", x.Command("fragment set <name> --library"+contract+" --draft <draft> --layer <layer> --file <path>"))
+		tf(w, "Make one, on Linux, with: %s\n", x.Command("fragment set <name> --library"+contract+" --draft <draft> --layer <layer> --file <path>"))
 		return
 	}
-	fmt.Fprintln(w, "Nothing here yet. A profile is a set of library fragments under one name, those that fragment list shows. Make one with:")
+	fmt.Fprintln(w, "Nothing here yet. A profile is a set of library fragments under one name; where the library holds none, make a fragment first. Make a profile with:")
 	tf(w, "%s\n", x.Command("profile set <name> --library --draft <draft> --fragments <name>[,...]"))
 }
 
