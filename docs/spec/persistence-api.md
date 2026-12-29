@@ -3050,9 +3050,9 @@ with one is `400 invalid-request`. Of the comparison, what the machine `runs`,
 `published`, `warnings` and `configuration` are not built, and Talos is not
 asked about the result, so `blocked` holds no refusal of Talos. The
 [rules for typed values](#rules-for-typed-values) and the command line are not
-built; of the clients, the web client writes, lists and undoes these changes. A row stored before a rule exists stays: the comparison
-judges it again, the typed-value rules must too, and no later part may trust that
-a stored row passed them.
+built; of the clients, the web client writes, lists and undoes these changes. A row stored before a rule exists stays: the comparison and
+the typed-value rules must judge it too, and no later part may trust that a
+stored row passed them.
 
 #### What is stored
 
