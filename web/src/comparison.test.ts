@@ -47,6 +47,7 @@ let served: Record<string, unknown>;
 let asked: string[];
 let answers: Response[];
 let writes: Writes;
+let client: Reads["client"];
 let box: HTMLElement;
 let root: Root;
 
@@ -57,8 +58,7 @@ const read = async (path: string) => {
   if (typeof a === "function") return (a as () => unknown)();
   return path in served ? { kind: "ok", data: a } : { kind: "refused", status: 500, problem: null };
 };
-const reads: Reads = {
-  client: { read } as unknown as Reads["client"],
+const reads: Omit<Reads, "client"> = {
   settle: (res, set) => (set(res as never), false),
   undropped: () => () => true, view: "v", again: 0, regained: 0, go: () => {}, failure: (res) => `FAILED ${"status" in res ? res.status : res.kind}`,
 };
@@ -66,7 +66,7 @@ const settle = async () => {
   for (let i = 0; i < 5; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 10))));
 };
 const mount = async (revision = 62, again = 0) => {
-  await act(async () => void root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["viewer", "author"], offline: false, revision } as never }, h(ReadsProvider, { value: { ...reads, again } }, view(LIST, "", () => {}))))));
+  await act(async () => void root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["viewer", "author"], offline: false, revision } as never }, h(ReadsProvider, { value: { ...reads, client, again } }, view(LIST, "", () => {}))))));
   await settle();
 };
 const serve = (items: Change[], machines: ReturnType<typeof mch>[], comparisons: Record<string, unknown> = {}) => {
@@ -81,7 +81,9 @@ const serve = (items: Change[], machines: ReturnType<typeof mch>[], comparisons:
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   [asked, answers] = [[], []];
-  box = document.createElement("div");
+  // One client for each test: the limit on requests is one for a client.
+  client = { read } as unknown as Reads["client"];
+  box =document.createElement("div");
   document.body.append(box);
   root = createRoot(box);
   const fetchMock = vi.fn(async (url: RequestInfo | URL) =>
@@ -157,7 +159,15 @@ describe("one machine", () => {
     for (const s of [...hasNot, "Stays:", "not set"]) expect(t).not.toContain(s);
   });
 
+  test("an empty block that becomes an empty list is shown on both sides", async () => {
+    const t = await one(answer("mch_w1", { settings: [setting({ stored: is("{}", own("{}")), would: is("[]", typed("[]")), changed: false })] }));
+    expect(t).toContain("Today: {}");
+    expect(t).toContain("With the changes: []");
+    expect(t).not.toContain("Stays:");
+  });
+
   test.each([
+    ["a fragment for this machine", { place: "machine" }],
     ["Workers", { place: "role", own: true }],
     ["a waiting change for this machine", { place: "machine", own: true, waiting: true }],
   ])("a value that %s gives is not called the machine's own", async (_, from) => {
@@ -184,9 +194,12 @@ describe("one machine", () => {
     expect(summaries()).toEqual([line]);
   });
 
-  test("a machine that nothing reaches still says why it cannot be compared", async () => {
-    await one(answer("mch_w1", { machine: { id: "mch_w1", name: "w1", role: null }, compared: false, reason: "no-import-base", unreadable: "stored", changes: [{ id: "chg_1", revision: 7, reaches: false }] }), [change("chg_1", { place: "worker" })]);
-    expect(summaries()).toEqual([`w1 No waiting change reaches it. Not compared: ${REASON_WORDS["no-import-base"]}`]);
+  test.each([
+    [{}, ""],
+    [{ compared: false, reason: "no-import-base", unreadable: "stored" }, `. Not compared: ${REASON_WORDS["no-import-base"]}`],
+  ])("a machine with no recorded role that nothing reaches says so, and why it is not compared: %j", async (over, more) => {
+    await one(answer("mch_w1", { machine: { id: "mch_w1", name: "w1", role: null }, changes: [{ id: "chg_1", revision: 7, reaches: false }], ...over }), [change("chg_1", { place: "worker" })]);
+    expect(summaries()).toEqual([`w1 No waiting change reaches it. Its role is not recorded${more}`]);
   });
 
   test("a change that was read twice between two pages does not make the answer outdated", async () => {
@@ -236,7 +249,7 @@ describe("one machine", () => {
 
   test("a machine without a recorded role says what does not reach it", async () => {
     const t = await one(answer("mch_w1", { machine: { id: "mch_w1", name: "w1", role: null }, changes: [{ id: "chg_1", revision: 7, reaches: false }] }), [change("chg_1", { place: "worker" })]);
-    expect(summaries()).toEqual(["w1 No waiting change reaches it."]);
+    expect(summaries()).toEqual(["w1 No waiting change reaches it. Its role is not recorded"]);
     expect(t).toContain("This machine's role is not recorded: changes at Control planes and Workers do not reach it.");
   });
 
@@ -333,6 +346,33 @@ describe("many machines", () => {
     expect(entries().map((d) => d.open)).toEqual([false, true, false]);
   });
 
+  const faulted = (id: string) => answer(id, { settings: [keeps], refused: [{ cause: "no-revision", fragment: "gpu" }] });
+  test.each([
+    ["a changed setting stands below it", news("mch_w2"), [false, true, false]],
+    ["no other machine has anything", same("mch_w2"), [true, false, false]],
+  ])("a machine that only a publication would refuse opens only where %s is not so", async (_, second, open) => {
+    serve([change("chg_1")], workers, { mch_w1: faulted("mch_w1"), mch_w2: second, mch_w10: same("mch_w10") });
+    await mount();
+    expect(entries().map((d) => d.open)).toEqual(open);
+  });
+
+  test("a machine opened again while it is read is read once more, and only the last answer is shown", async () => {
+    serve([change("chg_1")], workers, { mch_w1: news("mch_w1"), mch_w2: news("mch_w2"), mch_w10: news("mch_w10") });
+    await mount();
+    const give: ((r: unknown) => void)[] = [];
+    served[comparisonPath(CL, "mch_w2")] = () => new Promise((r) => void give.push(r));
+    const toggle = () => press(entry("w2").querySelector("summary")!);
+    await toggle();
+    await toggle();
+    await toggle();
+    expect(give).toHaveLength(2);
+    const says = (value: string) => ({ kind: "ok", data: answer("mch_w2", { settings: [setting({ stored: is("110", fragment("110")), would: is(value, typed(value)), changed: true })] }) });
+    await act(async () => give[1]!(says("170")));
+    await act(async () => give[0]!(says("160")));
+    await settle();
+    expect(entry("w2").textContent).toContain("With the changes: 170");
+  });
+
   test("a machine is read again each time it is opened, the one that opened by itself not twice", async () => {
     serve([change("chg_1")], workers, { mch_w1: news("mch_w1"), mch_w2: news("mch_w2"), mch_w10: news("mch_w10") });
     await mount();
@@ -406,6 +446,21 @@ describe("when the list moves", () => {
     await mount(62, 1);
     expect(summaries()).toEqual(["w1 Reading..."]);
     expect(words()).not.toContain("With the changes:");
+  });
+
+  test("no more than four requests are on the wire after the page was left and opened again", async () => {
+    const six = [1, 2, 3, 4, 5, 6].map((n) => mch(`mch_w${n}`, `w${n}`));
+    const wire: ((r: unknown) => void)[] = [];
+    serve([change("chg_1")], six);
+    for (const m of six) served[comparisonPath(CL, m.id)] = () => new Promise((r) => void wire.push(r));
+    await mount();
+    await act(async () => root.unmount());
+    root = createRoot(box);
+    await mount();
+    expect(comparisons()).toHaveLength(4);
+    await act(async () => wire.splice(0).forEach((r) => r({ kind: "ok", data: answer("mch_w1") })));
+    await settle();
+    expect(comparisons()).toHaveLength(8);
   });
 
   test("no more than four requests are on the wire, those of the list before included", async () => {

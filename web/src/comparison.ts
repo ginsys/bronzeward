@@ -61,9 +61,10 @@ const NONE_REACHES = "No waiting change reaches it.";
 
 const reached = (a: Comparison) => a.changes.some((c) => c.reaches);
 // The changes do something to the machine that is known.
-export const acts = (a: Comparison) => !a.withheld && (a.settings.some((s) => s.changed === true) || (a.blocked?.length ?? 0) > 0 || (a.refused?.length ?? 0) > 0);
-// A change reaches the machine and what it does is not known.
-export const unknown = (a: Comparison) => reached(a) && (a.withheld || a.compared !== true);
+export const acts = (a: Comparison) => !a.withheld && (a.settings.some((s) => s.changed === true) || (a.blocked?.length ?? 0) > 0);
+// A change reaches the machine and there is something else to read: what it does is not known, or a publication would
+// refuse the machine, with or without the changes.
+export const unsure = (a: Comparison) => reached(a) && (a.withheld || a.compared !== true || (a.refused?.length ?? 0) > 0);
 
 function notCompared(a: Comparison): string | false {
   if (a.withheld || a.compared === true) return false;
@@ -74,7 +75,11 @@ function notCompared(a: Comparison): string | false {
 // The one line of a machine. It reads "Nothing changes" only where the answer compared and found no difference.
 export function lineOf(a: Comparison): string {
   const unread = notCompared(a);
-  if (!reached(a)) return unread === false ? NONE_REACHES : `${NONE_REACHES} ${unread}`;
+  const noRole = "Its role is not recorded";
+  if (!reached(a)) {
+    const more = [!a.machine.role && noRole, unread].filter((p) => p !== false).join(". ");
+    return more === "" ? NONE_REACHES : `${NONE_REACHES} ${more}`;
+  }
   if (a.withheld) return "Not compared for you";
   const changed = a.settings.filter((s) => s.changed === true).length;
   const why = a.blocked?.[0] !== undefined ? BLOCKED_WORDS[a.blocked[0].kind] : (a.refused?.length ?? 0) > 0 ? "a publication would refuse a fragment or profile" : undefined;
@@ -86,7 +91,7 @@ export function lineOf(a: Comparison): string {
   // A change at a role is listed as not reaching where no role is recorded: the line then never reads "Nothing changes" alone.
   const whole = a.changes.every((c) => c.reaches);
   const said = parts.length > 0 ? parts.join(". ") : whole ? "Nothing changes" : "The changes that reach it change nothing";
-  return whole ? said : `${said}. Its role is not recorded`;
+  return whole ? said : `${said}. ${noRole}`;
 }
 
 // The settings that the page lists: those that differ, and those that a change touches and that stay.
