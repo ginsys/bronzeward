@@ -43,10 +43,10 @@ Results hold for that topology only. Results recorded before the move to v1.14.5
 
 ## Behaviour to know
 
-- **A stored text has three limits.** A text with YAML aliases writes out to at most 512 KiB; what
-  stands before the entries of any text (indentation, and the names above each key) is at most
-  4 MiB; and lists and blocks nest at most 128 deep. A text over one is refused with
-  `text-too-large` or `text-too-deep`
+- **A stored text has three limits.** A text with YAML aliases writes out to at most 512 KiB; the
+  paths of all keys and list items of any text, with the indentation of its further lines, come to
+  at most 4 MiB, so a very long list is refused too; and lists and blocks nest at most 128 deep. A
+  text over one is refused with `text-too-large` or `text-too-deep`
   ([compilation §2.3](../spec/compilation.md#23-pipeline), step 2).
 - **Losing a role does not withdraw approvals.** An approval stays valid after its approver leaves
   the group that gave them `warden`. Revoke the approval (`POST /approvals/{id}/revocations`) or the identity
