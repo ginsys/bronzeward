@@ -51,6 +51,11 @@ func (k Key) Compare(o Key) int { return k.compare(o) }
 // Deletes reports whether s takes the setting away.
 func (s Side) Deletes() bool { return s.absent }
 
+// Empty reports whether s is a block or a list with nothing in it.
+func (s Side) Empty() bool {
+	return !s.absent && deref(s.Node).Kind != yaml.ScalarNode && len(deref(s.Node).Content) == 0
+}
+
 // Says reports whether s and o say the same.
 func (s Side) Says(o Side) bool { return s.absent == o.absent && (s.absent || s.value == o.value) }
 

@@ -3037,17 +3037,21 @@ The read of the cluster as it stands is
 **One list for each cluster,** shared by everybody. No publication, plan or
 release reads it, and today's drafts work as before.
 
-**What is built** (API revision 58): the table, the list, Undo, and the write of
-a `set`, `unset` or `leave-out` of a setting. `attach`, `detach`, the address of
+**What is built** (API revision 62): the table, the list, Undo, the write of a
+`set`, `unset` or `leave-out` of a setting, and the
+[comparison](#the-comparison) of the stored cluster with the cluster that has
+the waiting changes. `attach`, `detach`, the address of
 a network card, and a change in a document that configures a network card (or in
 `machine.network.interfaces`, or an `unset` or `leave-out` of the whole
 `machine.network`) answer `422 validation-failed`, `rule: not-built`. The members that only those take (`card`, `addresses`,
 `gateway`, `dhcp`, `fragment`, `profile`, `revision`) are not read yet: a body
-with one is `400 invalid-request`. The comparison, the
+with one is `400 invalid-request`. Of the comparison, what the machine `runs`,
+`published`, `warnings` and `configuration` are not built, and Talos is not
+asked about the result, so `blocked` holds no refusal of Talos. The
 [rules for typed values](#rules-for-typed-values) and the command line are not
-built; of the clients, the web client writes, lists and undoes these changes. A row stored before a rule exists stays: the comparison and
-the typed-value rules must judge it too, and no later part may trust that a
-stored row passed them.
+built; of the clients, the web client writes, lists and undoes these changes. A row stored before a rule exists stays: the comparison
+judges it again, the typed-value rules must too, and no later part may trust that
+a stored row passed them.
 
 #### What is stored
 
@@ -3184,7 +3188,7 @@ reference.
 
 | Case | Result |
 | --- | --- |
-| extraction would make a reference, or refuses what it found as one (of a value of several documents it reads the first 16); the value holds `!bwref`, as a tag or in a text, however it is written and in whichever of its documents; or a text that counts for a machine of the place holds a reference at, under or around the setting. The texts looked at are the attached fragments, the cluster's own and shared ones, and the import bases for which the caller passes, never another | `422` `secret-not-here` for `set`, `unset` and `leave-out`. It names the path only. No generation is committed: nothing goes to OpenBao, there is no claim and no row, and no log holds the value |
+| extraction would make a reference, or refuses what it found as one (of a value of several documents it reads the first 16); the value holds `!bwref`, as a tag or in a text, however it is written and in whichever of its documents; or a text that counts for a machine of the place holds a reference at, under or around the setting. The texts looked at are the attached fragments, the cluster's own and shared ones, and the import bases for which the caller passes, never another | `422` `secret-not-here` for `set`, `unset` and `leave-out`. The answer holds the rule and nothing of what was found. No generation is committed: nothing goes to OpenBao, there is no claim and no row, and no log holds the value |
 | a secret typed where nothing marks it | stored as text, as in any source today ([compilation §2.4](compilation.md#24-what-identification-does-not-promise)) |
 
 Step 4 takes a typed secret before it removes today's way of giving one.
@@ -3219,13 +3223,35 @@ all.
 | `machine` | identifier, name and role |
 | `changes` | the identifier and revision of each row of a place that the machine is in; for a machine with no recorded role also each row at `controlplane` or `worker`, with `reaches: false`. Where the list differs, the answer is outdated |
 | `release` | the `Applied` release, or `null`, and `sameTexts`, below |
-| `compared`, `reason` | `false` with `no-release`, `no-import-base` or a reason of compilation §6.4. Nothing is then compared, and the page never says "no change" |
-| `settings` | each setting with what the machine `runs` and what it `would` get, each with `from`, `beats` and `same`, and the rows that touch it |
+| `compared`, `reason`, `unreadable` | `false` with `no-release`, `no-import-base`, `too-large` or a reason of compilation §6.4. Nothing is then compared, and the page never says "no change". `unreadable` names the side that cannot be read, `stored` or `changes` |
+| `settings` | each setting with what is `stored`, what the machine `runs` and what it `would` get, each with `from`, `beats` and `same`, or with `sides`; `changed`, and the rows that touch it |
 | `published` | every setting in which the stored cluster, without the rows, differs from what the machine `runs`, whatever `sameTexts` says: "published, not on this machine yet" |
-| `blocked` | "Cannot be saved": what Talos refuses in the result and not in the stored cluster, and what the place rules refuse |
+| `blocked` | "Cannot be saved": what Talos refuses in the result and not in the stored cluster, what the place rules refuse (`kind` `place`), and each stored row that the write would no longer take (`does-not-fit`), with its `settings`, its `change` and a `message` that holds no value |
+| `refused` | what a publication refuses in the machine's selections, as §3.1.2 gives it |
 | `warnings` | the table below |
 | `configuration` | what the machine would get, as YAML, secrets as their names |
 
+- `would` is the stored result, today's order of composition included, with the
+  decision of the place rules at each setting where they decide the texts with
+  the rows otherwise, or give what a row wrote. So a row that does not win moves
+  nothing. A side that a row wrote says `waiting: true` and names no revision.
+- Where a side that a row wrote takes part in what the place rules refuse, the
+  setting reads `would.decidedBy: undecided` and stands under `blocked`, also
+  where the typed value is the stored one.
+- A block that holds settings is neither taken from the rows nor listed, unless a
+  row names it.
+- A stored row is judged again: a value that the write would no longer take, a
+  pointer of more than 64 steps, or a setting beside a secret is
+  `does-not-fit`. The other rows are compared.
+- The result with the rows is written out, composed alone and read again. Where
+  the finished text does not say each value that the comparison shows, says a
+  value where it shows one left out, or says one that it does not show, nothing
+  is compared (`differs`). An empty list or block that Talos writes is no value.
+- Where the stored texts of the rows that reach a machine total more than 2 MiB,
+  nothing is compared (`too-large`, `unreadable: changes`): the rows are listed
+  and their texts are not read. A page tells the person to undo some of the
+  changes. Nothing stored is lost. At this bound, with 450 KiB of imported
+  settings, one read took under 5 s and 80 MiB.
 - `runs` is the `Applied` release read as places from the import base, the
   assignment and the fragment and profile revisions that it records. That these
   records rebuild its texts is **read, not run**, until the change that builds
@@ -3260,7 +3286,7 @@ all.
 | Read | A caller who passes | Every other caller (a viewer, a service, an author who does not pass) |
 | --- | --- | --- |
 | a row in the list | with its value | setting or item, place, author and time; no value |
-| the comparison | all members above | `machine`, `changes`, `release`, `withheld: true`, and in `settings` every setting that a row touches, changed or not, taken from the rows and the library texts alone. No values, `from`, `beats` or `same`; no `compared`, `reason`, `published`, `blocked`, `warnings` or `configuration`. The page says "not compared for you" |
+| the comparison | all members above | `machine`, `changes`, `release`, `withheld: true`, and in `settings` every setting that a row touches, changed or not, taken from the rows and the library texts alone: the library's settings at or inside a row's setting, else the row's own. No values, `from`, `beats` or `same`; no `compared`, `reason`, `unreadable`, `refused`, `published`, `blocked`, `warnings` or `configuration`. The page says "not compared for you" |
 
 For a row at another place than a machine, `author` on the cluster, as a person,
 reads the value.
@@ -3281,7 +3307,8 @@ reads the value.
   treats one as a draft (§12.3).
 - Deleting a cluster (§3.6) deletes its rows.
 - The list, the write of a `set` and Undo are API revision 55, the write of
-  `unset` and `leave-out` is API revision 58 (§9.1). The list shows a
+  `unset` and `leave-out` is API revision 58, the comparison is API revision 60
+  (§9.1). The list shows a
   machine's value under the same test as the read of its import base (§3.2.1).
 
 #### Tests the contract requires
@@ -5023,6 +5050,7 @@ API revisions:
 | 59 | Saving a library profile with no draft (§3.1.3, [ginsys/bronzeward#1732](https://github.com/ginsys/bronzeward/issues/1732)): `PUT` and `DELETE /library/profiles/{name}`. A client of an earlier revision is unaffected, and a client that uses them first reads `apiRevision`: an earlier server answers `404`. No client minimum moves |
 | 60 | Bounds on a stored text (compilation §2.3 step 2, §3.1.2, [ginsys/bronzeward#1767](https://github.com/ginsys/bronzeward/issues/1767)): the rules `text-too-large` and `text-too-deep`. A text with an alias that writes out to more than 512 KiB, or one that nests more than 128 deep, is refused where it is taken, and where it is already stored the reads and writes of §3.1.2 say so instead of writing it out; no client minimum moves |
 | 61 | A fragment saved together with its profiles, and who holds it (§3.1.3, [ginsys/bronzeward#1732](https://github.com/ginsys/bronzeward/issues/1732)): the optional `profiles` body member of `PUT /library/fragments/{name}`, the answer's `profiles`, and `heldBy` on a shared fragment's item and on that answer. A client of an earlier revision is unaffected, and a client that sends `profiles` first reads `apiRevision`. No client minimum moves |
+| 62 | Changes that wait, the comparison of one machine (§3.7, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `GET /clusters/{id}/changes/comparison?machine=`, for any role on the cluster. A client of an earlier revision is unaffected, and a client that reads it first reads `apiRevision`: an earlier server answers `404` for the route. No client minimum moves |
 
 ### 9.2 Resources and routes
 

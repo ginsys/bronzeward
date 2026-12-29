@@ -2473,7 +2473,8 @@ and API §16).
 
 ### 6.4 Which text gives a setting
 
-**Built; one route uses it, the read of one machine or one place, and no page yet**
+**Built; two routes use it, the read of one machine or one place and the comparison
+with the waiting changes (persistence-api.md §3.7), and no page yet**
 (ginsys/bronzeward#1730; `internal/places`, `internal/api/places.go`; choice §16.60). It is the rules of
 [How Bronzeward will work, "What wins"](../design/way-of-working.md#what-wins),
 made exact. Today's composition (§6) goes on: it lays the fragments in an order,
