@@ -213,7 +213,11 @@ function Changeable({ editing, row, role }: { editing: Editing; row: Named; role
     setUndone({ change, label: named });
     sendUndo(undoSpec(cluster, change, () => {
       editing.removed(change.id);
-      if (change.id === mine?.id) setSeen(undefined);
+      // Neither the revision the panel saw nor one a refusal named is there any more.
+      if (change.id === mine?.id) {
+        setSeen(undefined);
+        setBefore(w);
+      }
     }, () => {
       go.current = true;
       editing.reload();
@@ -237,7 +241,7 @@ function Changeable({ editing, row, role }: { editing: Editing; row: Named; role
         const rule = o.status === 409 ? o.problem?.["rule"] : undefined;
         if ((rule === "stale-base" || rule === "overlaps") && (reading || !ready)) return <Status role="alert">Not changed: the changes that wait were not as shown.</Status>;
         if (rule === "stale-base") {
-          return mine === undefined ? <Status role="alert">Not changed: what waits here was not as shown. Press again.</Status>
+          return mine === undefined || mine.revision !== o.problem?.["revision"] ? <Status role="alert">Not changed: what waits here was not as shown. Press again.</Status>
             : <Status role="alert"><Who id={mine.author} /> changed this at {when(mine.at)}. Read it above; press again to replace it.</Status>;
         }
         if (rule === "overlaps") {

@@ -84,8 +84,12 @@ describe("a setting the schema does not describe", () => {
     expect(typed(field, "a.example")).toEqual({ yaml: "- a.example\n" });
   });
 
-  test.each(["standard", "/var/lib/x", "192.0.2.7", '"yes"', "'110'", "|\n  a\n  b\n", "2026-1widget", "2026-12-29-a", "2026-12-29 tomorrow"])("%j is text", (shown) => {
+  test.each(["standard", "/var/lib/x", "192.0.2.7", '"yes"', "'110'", "|\n  a\n  b\n", "2026-1widget", "2026-12-29-a", "2026-12-29 tomorrow", "o_n"])("%j is text", (shown) => {
     expect(["text", "lines"]).toContain(fieldFor(undefined, shown).kind);
+  });
+
+  test("a list of texts with an underscore in them stays a list of texts", () => {
+    expect(fieldFor(undefined, "- o_n\n").kind).toBe("list");
   });
 
   test.each(["1", "1.5", "true", "yes", "No", "ON", "off", "y", "N", "1_000", "0b101", "2026-01-01", "2026-12-29T10:00:00Z", "1e1_0", "1e_10", "2026-12-29 10:00:00", '""', "[]", "- 1\n", "- on\n", "- ''\n", "a: 1\n", "!!str x", undefined])("%j gets the YAML box", (shown) => {
