@@ -695,22 +695,29 @@ export type Takes = PlainType | { readonly type: "list"; readonly item: PlainTyp
 
 const branch = (s: Sch | undefined, type: string): boolean => Array.isArray(s?.["oneOf"]) && s["oneOf"].some((o) => isObj(o) && o["type"] === type);
 
+const either = (s: Sch | undefined): boolean => branch(s, "string") && branch(s, "integer");
+
 const scalarOf = (s: Sch | undefined): PlainType | undefined => {
-  // One text or a list of texts takes a text here; a list that stands there is read as it is. A number or a text, such as a
-  // port or a range of ports, is typed as YAML, so that a number stays a number.
-  if (branch(s, "string") && !branch(s, "integer")) return { type: "string" };
+  // One text or a list of texts takes a text here; a list that stands there is read as it is.
+  if (branch(s, "string") && !either(s)) return { type: "string" };
   if (s === undefined || s["oneOf"] !== undefined || s["anyOf"] !== undefined) return undefined;
   const type = s["type"];
   const choices = Array.isArray(s["enum"]) && s["enum"].length > 1 ? (s["enum"] as Value[]) : undefined;
   return type === "string" || type === "integer" || type === "boolean" ? { type, ...(choices !== undefined && { choices }) } : undefined;
 };
 
-/** What the setting at `path` of a document of `kind` takes, where the schema says it is a plain value or a list of them. */
-export function takesAt(schema: FormSchema, kind: string, path: readonly string[]): Takes | undefined {
+/**
+ * What the setting at `path` of a document of `kind` takes, where the schema says it is a plain value or a list of them.
+ * "yaml" where it says a number or a text, such as a port or a range of ports: only YAML keeps the two apart, whatever
+ * stands there.
+ */
+export function takesAt(schema: FormSchema, kind: string, path: readonly string[]): Takes | "yaml" | undefined {
   const { prop, defs } = propAt(schema, kind, path);
   const s = path.length === 0 ? undefined : resolve(prop, defs);
+  const items = s?.["type"] === "array" ? resolve(s["items"], defs) : undefined;
+  if (either(s) || either(items)) return "yaml";
   if (s?.["type"] !== "array") return scalarOf(s);
-  const item = scalarOf(resolve(s["items"], defs));
+  const item = scalarOf(items);
   return item === undefined ? undefined : { type: "list", item };
 }
 

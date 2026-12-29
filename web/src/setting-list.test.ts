@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
+import { parse } from "yaml";
+import { fieldFor, typed } from "./change-value.ts";
 import { takesAt } from "./config-tree.ts";
 import { CARD_KINDS, type Findable, findable, search, targetOf } from "./setting-list.ts";
 import { contractsWithForm, type FormSchema, schemaFor } from "./talos-schema.ts";
@@ -42,7 +44,7 @@ describe("the list of Talos v1.14", () => {
       for (const t of s.path) read = t === "*" ? read?.elem : read?.fields?.[t];
       const takes = takesAt(schema, s.kind, s.path);
       // A certificate is bytes to the decoder, typed as one text. Where no plain value is taken, the value is typed as YAML.
-      return read === undefined || (takes !== undefined && s.path.at(-1) !== "crt" && (read.kind === "list") !== (takes.type === "list"));
+      return read === undefined || (takes !== undefined && takes !== "yaml" && s.path.at(-1) !== "crt" && (read.kind === "list") !== (takes.type === "list"));
     });
     expect(wrong.map(word)).toEqual([]);
   });
@@ -55,7 +57,21 @@ describe("the list of Talos v1.14", () => {
 
   test("a list of port numbers and ranges is typed as YAML, so that a number stays a number", async () => {
     const { schema } = await load("v1.14");
-    expect(takesAt(schema, "NetworkRuleConfig", ["portSelector", "ports"])).toBeUndefined();
+    expect(takesAt(schema, "NetworkRuleConfig", ["portSelector", "ports"])).toBe("yaml");
+  });
+
+  // The schema decides it, not the values that stand there: a list of ranges only reads as a list of texts.
+  test.each<[string, string]>([["ranges only", "- 100-200\n"], ["numbers only", "- 443\n- 80\n"], ["both", "- 80\n- 100-200\n"], ["no item", "[]\n"]])("a list of ports with %s is edited as YAML, as it was read", async (_, from) => {
+    const { schema } = await load("v1.14");
+    const field = fieldFor(takesAt(schema, "NetworkRuleConfig", ["portSelector", "ports"]), from);
+    expect([field.kind, field.text]).toEqual(["yaml", from]);
+  });
+
+  test("a number typed into a list of ranges goes out as a number, and a range as a text", async () => {
+    const { schema } = await load("v1.14");
+    const field = fieldFor(takesAt(schema, "NetworkRuleConfig", ["portSelector", "ports"]), "- 100-200\n");
+    const sent = typed(field, "- 1000-2000\n- 443\n") as { yaml: string };
+    expect(parse(sent.yaml)).toEqual(["1000-2000", 443]);
   });
 
   test.each<[string, string]>([
