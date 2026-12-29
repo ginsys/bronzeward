@@ -511,7 +511,7 @@ func saysHere(body *ingest.Sanitized, target places.Key) error {
 	}
 	message := "This place says nothing of its own here."
 	if under != "" {
-		message = "This place leaves out " + under + " as a whole. Use the wider value there."
+		message = "This place leaves out " + under + " as a whole. Take that out first."
 	}
 	return refuse(http.StatusConflict, "conflict", message).with("rule", "nothing-here")
 }

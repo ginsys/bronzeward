@@ -177,17 +177,22 @@ func comparisonOf(ctx context.Context, tx *sql.Tx, q *request, cluster string, m
 		return body, err
 	}
 	// The references of a place are read once, over the machines and the callers that the write reads.
-	held := map[string][]places.Key{}
+	// The keys can come with a refusal: both are kept, so that every row of a place is judged alike.
+	type references struct {
+		keys []places.Key
+		err  error
+	}
+	held := map[string]references{}
 	return body, body.compare(m, contract, reaching, func(place string) ([]places.Key, error) {
-		if keys, ok := held[place]; ok {
-			return keys, nil
+		if r, ok := held[place]; ok {
+			return r.keys, r.err
 		}
 		machine := ""
 		if place == "machine" {
 			machine = m.machine
 		}
 		keys, err := referencesAt(ctx, tx, q, cluster, place, machine)
-		held[place] = keys
+		held[place] = references{keys, err}
 		return keys, err
 	})
 }
@@ -238,6 +243,9 @@ func (b *comparisonBody) touched(m standingMachine, rows []waitingRow) error {
 	var library []places.Key
 	for _, revision := range m.fragments {
 		t, err := revisionText(revision, m.sources[revision])
+		if isOverBounds(err) {
+			continue // it names nothing, as a text that cannot be read
+		}
 		if err != nil {
 			return err
 		}
@@ -391,6 +399,9 @@ func (b *comparisonBody) withChanges(stored []placedText, contract string, rows 
 func (b *comparisonBody) compare(m standingMachine, contract string, rows []waitingRow,
 	refs func(place string) ([]places.Key, error)) error {
 	at, texts, err := storedTexts(m)
+	if isOverBounds(err) { // as the configuration read answers it (§3.1.2)
+		return b.unread(unreadText, unreadableStored)
+	}
 	if err != nil {
 		return err
 	}

@@ -821,6 +821,7 @@ error over it (API revision 60,
 | A detachment of a shared fragment | `422 validation-failed` with the rule, `paths` and `name`; no copy is stored |
 | A save of a library profile that pins one | `422 validation-failed`, `rule: profile-unreadable`, naming the fragments (§3.1.3) |
 | The equivalence check | `cannot-decide`, `not-composed` |
+| The comparison of one machine (§3.7) | `200`, `compared: false` with `not-settings`, `unreadable: stored`; a caller who gets no value reads no name from that text. A text that counts for the place of a waiting row and not for the machine makes the row `does-not-fit` |
 | The proposals | the machines that get it are not composed; the others are judged |
 | A change write at a place that the text counts for | `422 validation-failed` with the rule, in the order of §3.7. The source is not named: the route names none, and the caller may not read every one |
 | Thinning an import base that is over a bound | `422 validation-failed` with the rule, `machine` and `source` |
@@ -3152,7 +3153,7 @@ a hide or a publication cannot change them between two of its checks.
 | `422 validation-failed`, `rule: role-not-here` | `set`, `unset` or `leave-out` of `machine.type`, or of a block that holds it | "A machine's role is not changed here." |
 | `422 validation-failed`, `rule: secret-not-here` | see [Secrets](#secrets) | "Passwords and keys cannot be typed here yet." |
 | `422 validation-failed`, `rule: text-too-large` or `text-too-deep` | a stored text that counts for the place is over a bound (§3.1.2, API revision 60), and no other of them holds a reference there. The source is not named | "A stored text that counts here is too large or too deeply nested to be read, so this change cannot be checked." |
-| `409 conflict`, `rule: nothing-here` | `unset` where the place's **stored** own text says nothing at or inside the setting, also where a waiting `set` does. A list or a value around the setting says nothing of the setting itself | "This place says nothing of its own here.", with Leave it out here, Detach or typing, and Undo where a change waits there. Where the own text leaves out a block around the setting: "This place leaves out BLOCK as a whole. Use the wider value there." |
+| `409 conflict`, `rule: nothing-here` | `unset` where the place's **stored** own text says nothing at or inside the setting, also where a waiting `set` does. A list or a value around the setting says nothing of the setting itself | "This place says nothing of its own here.", with Leave it out here, Detach or typing, and Undo where a change waits there. Where the own text leaves out a block around the setting: "This place leaves out BLOCK as a whole. Take that out first." |
 | `422 validation-failed`, `rule: not-a-setting` | `value` is empty (`null`), is more than one document, or holds an alias, a merge key, a `$patch` or a block with something in it (each setting is a row of its own, compilation §6.4); nests more than 64 lists and blocks deep; or `pointer` names what names a document or has the step `$patch`. A value with an alias, or nested that deep, is not searched for secrets, so `secret-not-here` answers before this one only for `!bwref`. The refusal gives the pointer as `path` | "Type the value itself." |
 | `422 validation-failed`, `rule: contract` | this build does not render the cluster's Talos version; nothing decodes the value, and no stored text is read | "This build cannot check values for this cluster's Talos version." |
 | `422 validation-failed`, `rule: not-decodable` | a wrong type or an unknown field for the cluster's Talos version | Talos's reason, with the typed text taken out (§9.4) |
@@ -3325,7 +3326,7 @@ reads the value.
   treats one as a draft (§12.3).
 - Deleting a cluster (§3.6) deletes its rows.
 - The list, the write of a `set` and Undo are API revision 55, the write of
-  `unset` and `leave-out` is API revision 58, the comparison is API revision 60
+  `unset` and `leave-out` is API revision 58, the comparison is API revision 62
   (§9.1). The list shows a
   machine's value under the same test as the read of its import base (§3.2.1).
 
@@ -5105,7 +5106,7 @@ the first-key supply and the talos-access read name the two key permissions,
 | `GET /clusters`, `/clusters/{id}`, `/machines`, `/machines/{id}`, `/machines/{id}/observations`, `/machines/{id}/timeline` | 200 | any role |
 | `GET /machines/{id}/position` (where one machine stands in import, publish, plan, approve and apply, read in one snapshot; no query, no ETag, not paged; API revision 6, §9.3) | 200 | any role |
 | `GET /clusters/{id}/changes` (the changes that wait, paged, oldest first, §3.7; API revision 55); a value only for a caller who may read it | 200, `Cache-Control: no-store`; `404 not-found` for no such cluster | any role |
-| `GET /clusters/{id}/changes/comparison?machine=…` (the stored cluster against the cluster with the changes that wait, for one machine, §3.7; no ETag; API revision 60); a value only for a caller who may read it | 200, `Cache-Control: no-store`; `404 not-found` for no such machine in the cluster | any role |
+| `GET /clusters/{id}/changes/comparison?machine=…` (the stored cluster against the cluster with the changes that wait, for one machine, §3.7; no ETag; API revision 62); a value only for a caller who may read it | 200, `Cache-Control: no-store`; `404 not-found` for no such machine in the cluster | any role |
 | `POST /clusters/{id}/changes` (writes a change, §3.7; keyed, §7.1; API revision 55, `unset` and `leave-out` 58) | 201 for a new row, 200 for a replaced one; the refusals of §3.7 | `author` |
 | `DELETE /clusters/{id}/changes/{change}?baseRevision=n` (Undo, §3.7; API revision 55) | 204; `404 not-found`; `409 conflict` `rule: stale-base` | `author` |
 | `GET /fragments[/{id}]`, `/fragments/{id}/revisions`, `/fragment-revisions/{id}`; the same for profiles and assignments. A fragment or profile body carries `scope`, `cluster` for a cluster scope and `null` for the library (API revision 19); a library revision answers `cluster: null` too, and a release's library source answers `headRevision: null`. Each revision body carries its `number` (API revision 31, §3.1); each head body carries `revisionNumber`, the number of its `revision` (API revision 33), and a head's revisions come in the order of their numbers. A fragment revision body carries `contract`, and a fragment head body the `contract` of its `revision` (API revision 47, §3.1.1): the Talos contract a library fragment is made for, `null` for a cluster's own fragment and for a removed head | 200 | any role |
@@ -7204,7 +7205,7 @@ ladder, required; a route added since says that it did not exist.
 | `viewer` | the routes did not exist (API revision 36, §3.6) | `GET /cluster-deletions`, `GET /cluster-deletions/{id}` | 2 |
 | `viewer` | the route did not exist (API revision 48, §3.2.5) | `GET /clusters/{id}/document-kinds` | 1 |
 | `viewer` | the route did not exist (API revision 54, §3.1.2) | `GET /clusters/{id}/configuration` | 1 |
-| `viewer` | the route did not exist (API revision 60, §3.7) | `GET /clusters/{id}/changes/comparison` | 1 |
+| `viewer` | the route did not exist (API revision 62, §3.7) | `GET /clusters/{id}/changes/comparison` | 1 |
 | `admin`, human only | the route did not exist (API revision 50, §9.2) | `GET /identities` | 1 |
 | human `author`; service `publisher` | the routes did not exist (API revision 57, §3.1.3) | `PUT /library/fragments/{name}`, `DELETE /library/fragments/{name}` | 2 |
 | human `author`; service `publisher` | the routes did not exist (API revision 59, §3.1.3) | `PUT /library/profiles/{name}`, `DELETE /library/profiles/{name}` | 2 |
