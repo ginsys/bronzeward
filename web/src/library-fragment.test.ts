@@ -382,6 +382,8 @@ describe("a fragment's page", () => {
     replies = [json(200, head("frv_2", 2, { heldBy: [holder] }))];
     await mount(h(SourceItem, { kind: "fragment", id: "frg_ntp" }));
     await says("own holds version 1");
+    // A heading that is a panel's direct child is drawn as that panel's title bar.
+    expect([...box.querySelectorAll(".panel > h3")].map((h) => h.textContent)).not.toContain("Profiles that hold it");
     await write(CHANGED);
     answers["/fragments/frg_ntp"] = head("frv_2", 2, { heldBy: [] });
     await press("Save");

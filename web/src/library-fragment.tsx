@@ -197,11 +197,11 @@ function Editor({ name, head, contract, opened, initial, holders, onSaved, onSta
         </>
       )}
       {holders !== undefined && holders !== null && (
-        <>
+        <div>
           <h3>{LIBRARY_HOLDERS}</h3>
           {many && <p>{LIBRARY_NONE_TICKED}</p>}
           <Holders holders={holders} ticks={{ on, set: (p, yes) => setChoice((c) => new Map(c).set(p.profile, yes)), disabled: locked, named: problem?.["profile"] }} />
-        </>
+        </div>
       )}
       {settings.length > 0 && <ul aria-label="Settings two fragments speak of">{settings.map((s) => <li key={s}>{s}</li>)}</ul>}
       <p className="after-form">

@@ -156,7 +156,6 @@ function Editor({ name, head, opened, initial, onSaved, onOpen }: { name: string
   return (
     <div ref={lists}>
       <h3>In this profile</h3>
-      {settings.length > 0 && <ul aria-label="Settings two fragments speak of">{settings.map((s) => <li key={s}>{s}</li>)}</ul>}
       {pins.length === 0 ? <p>Nothing yet.</p> : (
         <ul aria-label="Fragments in this profile">
           {rows.map(({ revision: r, pin, head: at }) => {
@@ -167,15 +166,15 @@ function Editor({ name, head, opened, initial, onSaved, onOpen }: { name: string
                 {at !== undefined && at.revision === null && ", taken out of the library"}
                 {(problem?.["revision"] === r || (pin && namedByRefusal.includes(pin.name))) && ` ${LIBRARY_NAMED_HERE}`}
                 {at !== undefined && at.revision !== null && at.revision !== r && (
-                  <>{" "}<button type="button" disabled={locked} aria-label={`Take version ${at.revisionNumber} of ${who}`} onClick={() => setPins(pins.map((x) => (x === r ? at.revision! : x)))}>Take version {at.revisionNumber}</button></>
+                  <>{" "}<button type="button" className="outline" disabled={locked} aria-label={`Take version ${at.revisionNumber} of ${who}`} onClick={() => setPins(pins.map((x) => (x === r ? at.revision! : x)))}>Take version {at.revisionNumber}</button></>
                 )}
-                {" "}<button type="button" disabled={locked} aria-label={`Take ${who} out`} onClick={() => { if (pin) focus.current = `Add ${called(pin.name)}`; setPins(pins.filter((x) => x !== r)); }}>Take out</button>
+                {" "}<button type="button" className="outline" disabled={locked} aria-label={`Take ${who} out`} onClick={() => { if (pin) focus.current = `Add ${called(pin.name)}`; setPins(pins.filter((x) => x !== r)); }}>Take out</button>
               </li>
             );
           })}
         </ul>
       )}
-      {unread && <p><button type="button" onClick={readAgain}>Read the names again</button></p>}
+      {unread && <p><button type="button" className="outline" onClick={readAgain}>Read the names again</button></p>}
       <h3>Fragments to add</h3>
       {addable === undefined ? <p role="status">{list.kind === "loading" || (library !== undefined && !unread) ? "Reading the fragments." : LIBRARY_LIST_NOT_READ}</p>
         : addable.length === 0 ? <p>{LIBRARY_NONE_TO_ADD}</p> : (
@@ -183,12 +182,13 @@ function Editor({ name, head, opened, initial, onSaved, onOpen }: { name: string
             {addable.map((f) => (
               <li key={f.id}>
                 <Ref to={`/fragments/${enc(f.id)}`}>{called(f.name)}</Ref>{" "}
-                <button type="button" disabled={locked} aria-label={`Add ${called(f.name)}`} onClick={() => { focus.current = `Take ${called(f.name)} out`; setPins([...pins, f.revision!]); }}>Add</button>
+                <button type="button" className="outline" disabled={locked} aria-label={`Add ${called(f.name)}`} onClick={() => { focus.current = `Take ${called(f.name)} out`; setPins([...pins, f.revision!]); }}>Add</button>
               </li>
             ))}
           </ul>
         )}
       <p><Ref to="/fragments/new">New fragment</Ref></p>
+      {settings.length > 0 && <ul aria-label="Settings two fragments speak of">{settings.map((s) => <li key={s}>{s}</li>)}</ul>}
       <p className="after-form">
         <button type="button" onClick={save} disabled={gate !== undefined || blocked !== undefined || sending} aria-describedby={gate !== undefined || blocked !== undefined ? reason : undefined}>Save</button>
         {(gate ?? blocked) !== undefined && <span id={reason}> {gate ?? blocked}</span>}
