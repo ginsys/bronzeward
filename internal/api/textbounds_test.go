@@ -418,6 +418,45 @@ func TestOverBoundTextWrites(t *testing.T) {
 	})
 }
 
+// deepText holds 21,000 list items a hundred levels down: a small text that is over the bound on what
+// stands before its entries.
+func deepText() string {
+	return "machine:\n  sysctls:\n    a: " + strings.Repeat("[", 100) + overMarker + strings.Repeat(",1", 21000) + strings.Repeat("]", 100) + "\n"
+}
+
+// A fragment save refused for depth says what to change, on both routes, and a stored text of that
+// shape is refused at publication as any text over a bound is.
+func TestOverBoundDeepText(t *testing.T) {
+	const said = "compilation refused the input: the text has too many settings that stand deep or under long names, so nest less or split it in two texts"
+	ie := newFragmentEnv(t, options{})
+	for _, c := range []struct {
+		name, detail string
+		rec          func() *httptest.ResponseRecorder
+	}{
+		{"cluster", said + "; the claim is abandoned", func() *httptest.ResponseRecorder {
+			return ie.putFragment("deep", fragmentPut(t, "global", deepText(), []string{}, nil), ie.etag, "k-deep-cluster-0123456")
+		}},
+		{"library", said, func() *httptest.ResponseRecorder {
+			return ie.save(ie.human("h-author"), "deep", saveBody(t, deepText(), "v1.14", ""), "k-deep-library-0123456")
+		}},
+	} {
+		rec := c.rec()
+		p := wantProblem(t, rec, http.StatusUnprocessableEntity, "validation-failed")
+		if p["rule"] != string(ingest.RuleTextTooLarge) || p["detail"] != c.detail {
+			t.Errorf("%s: %v", c.name, p)
+		}
+		noneOf(t, rec.Body.String(), overMarker)
+	}
+
+	b := newBuildEnv(t)
+	overwrite(t, b, "fragment_revision", b.network, deepText())
+	_, ref := b.build()
+	if ref == nil || ref.status != http.StatusUnprocessableEntity || ref.extra["rule"] != string(ingest.RuleTextTooLarge) || ref.extra["source"] != b.network {
+		t.Fatalf("%+v", ref)
+	}
+	noneOf(t, fmt.Sprint(ref.detail, ref.extra), overMarker)
+}
+
 // A save of a library profile that pins a text stored over a bound is refused and names the fragment.
 func TestOverBoundTextProfile(t *testing.T) {
 	ie := newFragmentEnv(t, options{})

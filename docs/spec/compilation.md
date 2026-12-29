@@ -484,14 +484,26 @@ give a node a path that reads as an embedded document's.
    mapping key that is not a scalar, which no path token can name, an outer
    mapping key holding `|` (§2.2), and an outer `!!binary` key, which decodes
    to text its token does not show.
-   **Two bounds hold for a text** **(choice §16.61)**, checked before anything
+   **Bounds hold for a text** **(choice §16.61)**, checked before anything
    loads a document. Written out, with every alias replaced by what it names, a
    text that holds an alias counts at most 512 KiB (rule `text-too-large`). The
    count is the length of each key, value, comment and written tag, plus one for
    each entry of a list or a block; an identified embedded document (§5.4) counts
    as the larger of the string that holds it and itself written out, towards the
-   same total. A text with no
-   alias is not refused for its size. No text nests more than 128 lists and
+   same total. A text with no alias is not refused by this count.
+   With or without an alias, what stands before the entries of a text is at most
+   4 MiB (rule `text-too-large`, API revision 63), aliases written out. A key
+   counts the length of the path above it, where each key of that path counts its
+   length plus one and at least 2, and each list counts 2. A list item counts 2
+   for each list or block around its list. Each further line of a value, and each
+   line of a comment above or below a key or a value, counts 2 for each list or
+   block that it stands in. An identified embedded document counts as the larger
+   of the further lines of its string where it stands and its own entries counted
+   from its own top. The refusal of this bound says that the text has too many
+   settings that stand deep or under long names, and to nest less or split it in
+   two texts. At publication an embedded document is counted with
+   the values in place before it is written back, so what writing it back drops,
+   such as a comment of a JSON document, counts too. No text nests more than 128 lists and
    blocks deep, aliases written out (rule `text-too-deep`); an embedded document
    counts its own levels. 128 is twice the 64 steps that the pointer of a change,
    and the 64 levels that its value, may have (persistence-api §3.7). The refusal
@@ -4319,14 +4331,22 @@ in place as
     win:** Talos adds many lists together, so a person would read one list and
     the machine would hold two. **Keep the order of today:** the last writer
     wins, and nobody sees that two groups disagree.
-61. **A stored text is bounded in its written-out size and its nesting** (§2.3
-    step 2; [ginsys/bronzeward#1767](https://github.com/ginsys/bronzeward/issues/1767)).
+61. **A stored text is bounded in its written-out size, what stands before its
+    entries and its nesting** (§2.3 step 2;
+    [ginsys/bronzeward#1767](https://github.com/ginsys/bronzeward/issues/1767),
+    [ginsys/bronzeward#1774](https://github.com/ginsys/bronzeward/issues/1774)).
     A text of a few KiB with aliases stands for one of many MiB, and every read
-    and publication wrote it out. Not chosen: **refuse every alias**, which would
+    and publication wrote it out. A text with no alias does the same where many
+    entries stand deep or under long names: 508 KB built a configuration of
+    62 MB, because a written text indents every line and a read by place builds a
+    path for every setting. Not chosen: **refuse every alias**, which would
     stop the ordinary use of one and leave texts that hold one unreadable;
     **keep the written-out form bounded in each reader**, which one reader is
     then free to miss; **bound a text with no alias by its size too**, since its
-    size is already that of the request that carried it. The cost: a text that
+    size is already that of the request that carried it; **a lower limit on
+    nesting**, which leaves long names and the number of entries free; **a limit
+    of 8 MiB** before the entries, at which a build takes about twice as long and
+    holds twice as much. The cost: a text that
     was stored over a bound cannot be read or published until it is saved again.
 
 ## 17. Traceability

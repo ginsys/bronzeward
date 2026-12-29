@@ -149,7 +149,7 @@ func resolveWith(s Sanitized, value func(name string, r Reference, p Path, site 
 			return err
 		}
 		if bound {
-			documents.walk(inner, 0)
+			documents.walk(inner, spot{})
 			if err := documents.refusal(); err != nil {
 				err.(*Refusal).Paths = nil
 				return err
