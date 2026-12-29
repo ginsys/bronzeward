@@ -399,6 +399,27 @@ func TestComparisonSecretName(t *testing.T) {
 	}
 }
 
+// What a stored text holds as a secret stays one where the text is written out with a change in it,
+// also where an alias of it stands elsewhere.
+func TestComparisonSecretAlias(t *testing.T) {
+	const plain = "BWSYNTH-aliased"
+	m := storedShape{}.build(t, shapeBase(t, "v1.14", machine.TypeWorker))
+	m.sources["ibr"] = storedSource{document: "version: v1alpha1\nmachine:\n  type: worker\n  token: t\n  certSANs: [a.example]\n" +
+		"  registries: {config: {reg.example.test: {auth: {password: &p " + plain + "}}}}\n  sysctls: {vm.x: *p}\n"}
+	rows := []waitingRow{
+		{id: "own", place: "machine", act: "set", key: places.Key{Pointer: "/machine/env/A"}, text: "v"},
+		{id: "all", place: "all", act: "set", key: places.Key{Pointer: "/machine/sysctls/vm.x"}, text: "other"},
+	}
+	b := comparisonBody{Settings: []comparisonSetting{}, Compared: new(bool)}
+	if err := b.compare(m, "v1.14", rows); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(b)
+	if err != nil || !*b.Compared || strings.Contains(string(raw), plain) {
+		t.Errorf("%v %s", err, raw)
+	}
+}
+
 // A finished text read again has to say every value of the result and no more: an empty list or
 // block that Talos writes beside them is no value.
 func TestComparisonReadBack(t *testing.T) {

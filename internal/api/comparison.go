@@ -407,7 +407,11 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 	if !ok {
 		return b.unread(unreadText, unreadableChanges)
 	}
-	next := placedAnswer{texts: edited, waiting: func(i int, k places.Key) bool {
+	hidden, err := places.At(texts[0].Text, a.marked[0])
+	if err != nil {
+		return b.unread(unreadText, unreadableStored)
+	}
+	next := placedAnswer{texts: edited, hidden: hidden, waiting: func(i int, k places.Key) bool {
 		return slices.ContainsFunc(written[i], func(w places.Key) bool { return within(k, w) })
 	}}
 	plain := make([]places.Text, len(edited))
