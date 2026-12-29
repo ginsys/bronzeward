@@ -121,6 +121,8 @@ const adding = () => box.querySelector<HTMLElement>("section.adding")!;
 const hits = () => [...box.querySelectorAll("button.hit")];
 const hit = (name: string) => hits().find((b) => b.querySelector(".hit-name")!.textContent === name) as HTMLButtonElement;
 const find = async (typed: string) => {
+  // The button stands only once the list of secret fields has loaded, which takes longer on a busy host.
+  await until(() => button("Add a setting") !== undefined, box);
   await press(button("Add a setting")!);
   await until(() => box.querySelector("section.adding") !== null, box);
   await put(labelled("Find a setting"), typed);
