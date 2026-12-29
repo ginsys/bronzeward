@@ -383,6 +383,8 @@ func TestComparisonNoPublicationReadsARow(t *testing.T) {
 	}
 }
 
+func noReferences(string) ([]places.Key, error) { return nil, nil }
+
 // A secret that stands as the name of a setting is in no pointer, also for a caller who does not pass.
 func TestComparisonSecretName(t *testing.T) {
 	const plain = "BWSYNTH-named"
@@ -411,7 +413,7 @@ func TestComparisonSecretAlias(t *testing.T) {
 		{id: "all", place: "all", act: "set", key: places.Key{Pointer: "/machine/sysctls/vm.x"}, text: "other"},
 	}
 	b := comparisonBody{Settings: []comparisonSetting{}, Compared: new(bool)}
-	if err := b.compare(m, "v1.14", rows); err != nil {
+	if err := b.compare(m, "v1.14", rows, noReferences); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := json.Marshal(b)
@@ -449,7 +451,7 @@ func TestComparisonReadBack(t *testing.T) {
 		"another value":                 {gone, "version: v1alpha1\nmachine:\n  env:\n    A: c\n", false},
 		"a value that is missing":       {gone, "version: v1alpha1\nmachine:\n  env: {}\n", false},
 	} {
-		if got := gives(read(c.would), read(c.now)); got != c.want {
+		if got := gives(read(c.would), read(c.now), func(places.Key) (places.Side, bool) { return places.Side{}, false }); got != c.want {
 			t.Errorf("%s: %v", name, got)
 		}
 	}

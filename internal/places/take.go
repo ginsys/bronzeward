@@ -1,8 +1,10 @@
 package places
 
 import (
+	"iter"
 	"maps"
 	"slices"
+	"strings"
 )
 
 // Take is r with what other says at k: the setting k, what is inside it and the values it is inside of.
@@ -12,7 +14,25 @@ func (r Result) Take(k Key, other Result) Result { return r.TakeAll([]Key{k}, ot
 
 // TakeAll is Take at each of keys, in one pass: a comparison takes as many as a cluster has changes.
 func (r Result) TakeAll(keys []Key, other Result) Result {
-	meets := func(k Key) bool { return slices.ContainsFunc(keys, k.meets) }
+	// Sets, not a search of keys: a comparison has as many keys as settings.
+	taken, around := map[Key]bool{}, map[Key]bool{}
+	for _, k := range keys {
+		taken[k] = true
+		for b := range k.blocks() {
+			around[b] = true
+		}
+	}
+	meets := func(k Key) bool {
+		if taken[k] || around[k] {
+			return true
+		}
+		for b := range k.blocks() {
+			if taken[b] {
+				return true
+			}
+		}
+		return false
+	}
 	out := Result{texts: slices.Concat(r.texts, other.texts), heads: slices.Concat(r.heads, other.heads), embedded: maps.Clone(r.embedded)}
 	maps.Copy(out.embedded, other.embedded)
 	for _, s := range r.Settings {
@@ -39,6 +59,13 @@ func (r Result) TakeAll(keys []Key, other Result) Result {
 	}
 	slices.SortFunc(out.Settings, func(a, b Setting) int { return a.Key.compare(b.Key) })
 	return out
+}
+
+// Only is r with the setting k alone.
+func (r Result) Only(k Key) Result {
+	r.Settings = slices.DeleteFunc(slices.Clone(r.Settings), func(s Setting) bool { return s.Key != k })
+	r.Refusals = nil
+	return r
 }
 
 // Lift is r without the refusals of documents that stand twice in one text. What such a document gives
@@ -111,5 +138,20 @@ func (r Result) Speaks(k Key) (says, refused bool) {
 	refused = slices.ContainsFunc(r.Refusals, func(f Refusal) bool { return k.meets(f.Key) })
 	return refused || slices.ContainsFunc(r.Settings, func(s Setting) bool { return s.Winner.about(k) }), refused
 }
+
+// blocks is every key that k is inside of, the nearest first.
+func (k Key) blocks() iter.Seq[Key] {
+	return func(yield func(Key) bool) {
+		for p := k.Pointer; p != ""; {
+			p = p[:max(0, strings.LastIndexByte(p, '/'))]
+			if !yield(Key{Document: k.Document, Pointer: p}) {
+				return
+			}
+		}
+	}
+}
+
+// Blocks is every key that k is inside of, the nearest first.
+func (k Key) Blocks() iter.Seq[Key] { return k.blocks() }
 
 func (k Key) meets(o Key) bool { return o == k || o.inside(k) || k.inside(o) }

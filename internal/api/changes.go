@@ -280,19 +280,12 @@ func writeChange(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, e
 			return result{}, err
 		}
 	}
-	notBuilt := func(what string) (result, error) {
+	var pointer string
+	if in.Pointer != nil {
+		pointer = *in.Pointer
+	}
+	if what := notBuiltChange(in.Act, in.Document, pointer); what != "" {
 		return result{}, refuse(http.StatusUnprocessableEntity, "validation-failed", what).with("rule", "not-built")
-	}
-	if in.Act == "attach" || in.Act == "detach" {
-		return notBuilt("an item of the library is not attached or detached here yet")
-	}
-	pointer := *in.Pointer
-	kind, _, _ := strings.Cut(in.Document, "/")
-	// The block that holds the old interface list takes a value only when it is empty, and goes
-	// with the list otherwise.
-	if slices.Contains(cardKinds, kind) || in.Document == "" && (pointer == cardList ||
-		strings.HasPrefix(pointer, cardList+"/") || in.Act != "set" && pointer == "/machine/network") {
-		return notBuilt("a network card is not configured here yet")
 	}
 	if machine != "" {
 		ok, err := passes(ctx, tx, q, cluster, base)
@@ -315,59 +308,11 @@ func writeChange(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, e
 		return result{}, refuse(http.StatusConflict, "conflict", "a change that waits holds this setting or is inside it; undo it first").
 			with("rule", "overlaps").with("change", held.other)
 	}
-	if in.Document == "" && (pointer == "" || pointer == "/machine" || pointer == "/machine/type") {
-		return result{}, refuse(http.StatusUnprocessableEntity, "validation-failed", "A machine's role is not changed here.").
-			with("rule", "role-not-here")
-	}
-	path, _ := ingest.PointerTokens(pointer) // check() has read it
-	_, rendered := compile.DecodeData[contract]
-	decodes := func(doc []byte) (string, error) {
-		if !rendered {
-			return "", nil
-		}
-		return compile.Setting(contract, doc)
-	}
-	var typed ingest.Typed
-	switch in.Act {
-	case "set":
-		typed, err = ingest.Type(in.Value, in.Document, path, decodes)
-	case "leave-out":
-		typed, err = ingest.Untyped(in.Document, path, decodes)
-	default: // unset adds no text, so there is nothing to decode
-		typed, err = ingest.Untyped(in.Document, path, func([]byte) (string, error) { return "", nil })
-	}
+	typed, err := admit(in.Act, in.Value, contract, target,
+		func() ([]places.Key, error) { return referencesAt(ctx, tx, q, cluster, place, machine) },
+		func() error { return somethingHere(ctx, tx, cluster, base, target) })
 	if err != nil {
 		return result{}, err
-	}
-	// For a version this build does not render, no stored text is read.
-	secret := typed.Fault == ingest.TypedSecret
-	if !secret && rendered {
-		if secret, err = referenced(ctx, tx, q, cluster, place, machine, target); err != nil {
-			return result{}, err
-		}
-	}
-	if secret {
-		return result{}, refuse(http.StatusUnprocessableEntity, "validation-failed", "Passwords and keys cannot be typed here yet.").
-			with("rule", string(ingest.TypedSecret))
-	}
-	if in.Act == "unset" && rendered {
-		if err := somethingHere(ctx, tx, cluster, base, target); err != nil {
-			return result{}, err
-		}
-	}
-	switch {
-	case typed.Fault == ingest.TypedNotASetting:
-		return result{}, refuse(http.StatusUnprocessableEntity, "validation-failed", "Type the value itself.").
-			with("rule", string(typed.Fault)).with("path", *in.Pointer)
-	case !rendered: // nothing decodes the value
-		return result{}, refuse(http.StatusUnprocessableEntity, "validation-failed",
-			"This build cannot check values for this cluster's Talos version.").with("rule", string(compile.RuleContract))
-	case typed.Fault == ingest.TypedNotDecodable:
-		reason := typed.Reason
-		if reason == "" {
-			reason = "Talos cannot read this value."
-		}
-		return result{}, refuse(http.StatusUnprocessableEntity, "validation-failed", reason).with("rule", string(typed.Fault))
 	}
 
 	status, changeID := http.StatusOK, ""
@@ -403,6 +348,88 @@ func writeChange(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, e
 		b.Value = nil
 	}
 	return result{status: status, body: b, subjects: []string{cluster, b.ID}, change: actOf(b)}, nil
+}
+
+// notBuiltChange says what of a change is not built yet, "" for none.
+func notBuiltChange(act, document, pointer string) string {
+	if act == "attach" || act == "detach" {
+		return "an item of the library is not attached or detached here yet"
+	}
+	kind, _, _ := strings.Cut(document, "/")
+	// The block that holds the old interface list takes a value only when it is empty, and goes
+	// with the list otherwise.
+	if slices.Contains(cardKinds, kind) || document == "" && (pointer == cardList ||
+		strings.HasPrefix(pointer, cardList+"/") || act != "set" && pointer == "/machine/network") {
+		return "a network card is not configured here yet"
+	}
+	return ""
+}
+
+// admit judges whether act may stand at target with value, for the write and for the comparison, in
+// the write's order of refusals: a *refusal says that it may not. refs gives what holds a reference in
+// a text of the change's place, and here refuses where the place's own text says nothing.
+func admit(act string, value ingest.Unresolved, contract string, target places.Key,
+	refs func() ([]places.Key, error), here func() error) (ingest.Typed, error) {
+	pointer := target.Pointer
+	no := func(rule, message string) (ingest.Typed, error) {
+		return ingest.Typed{}, refuse(http.StatusUnprocessableEntity, "validation-failed", message).with("rule", rule)
+	}
+	if target.Document == "" && (pointer == "" || pointer == "/machine" || pointer == "/machine/type") {
+		return no("role-not-here", "A machine's role is not changed here.")
+	}
+	path, _ := ingest.PointerTokens(pointer) // the caller has read it
+	_, rendered := compile.DecodeData[contract]
+	decodes := func(doc []byte) (string, error) {
+		if !rendered {
+			return "", nil
+		}
+		return compile.Setting(contract, doc)
+	}
+	var typed ingest.Typed
+	var err error
+	switch act {
+	case "set":
+		typed, err = ingest.Type(value, target.Document, path, decodes)
+	case "leave-out":
+		typed, err = ingest.Untyped(target.Document, path, decodes)
+	default: // unset adds no text, so there is nothing to decode
+		typed, err = ingest.Untyped(target.Document, path, func([]byte) (string, error) { return "", nil })
+	}
+	if err != nil {
+		return ingest.Typed{}, err
+	}
+	// For a version this build does not render, no stored text is read.
+	secret := typed.Fault == ingest.TypedSecret
+	if !secret && rendered {
+		// A reference that was found wins over the refusal that can come with the keys.
+		held, err := refs()
+		secret = slices.ContainsFunc(held, target.Meets)
+		if !secret && err != nil {
+			return ingest.Typed{}, err
+		}
+	}
+	if secret {
+		return no(string(ingest.TypedSecret), "Passwords and keys cannot be typed here yet.")
+	}
+	if act == "unset" && rendered {
+		if err := here(); err != nil {
+			return ingest.Typed{}, err
+		}
+	}
+	switch {
+	case typed.Fault == ingest.TypedNotASetting:
+		return ingest.Typed{}, refuse(http.StatusUnprocessableEntity, "validation-failed", "Type the value itself.").
+			with("rule", string(typed.Fault)).with("path", pointer)
+	case !rendered: // nothing decodes the value
+		return no(string(compile.RuleContract), "This build cannot check values for this cluster's Talos version.")
+	case typed.Fault == ingest.TypedNotDecodable:
+		reason := typed.Reason
+		if reason == "" {
+			reason = "Talos cannot read this value."
+		}
+		return no(string(typed.Fault), reason)
+	}
+	return typed, nil
 }
 
 // heldChanges are the rows of one place and document that meet a setting.
@@ -457,20 +484,28 @@ func unmoved(row *changeBody, base *int64) error {
 // no stored text of its own. A text that cannot be read as settings refuses nothing: the comparison
 // is to tell why it cannot.
 func somethingHere(ctx context.Context, tx *sql.Tx, cluster, base string, target places.Key) error {
+	if base == "" {
+		return saysHere(nil, target)
+	}
+	r := &snapshotReader{ctx: ctx, tx: tx, j: publishJob{cluster: cluster}}
+	sources, err := r.readSources([]snapshotMachine{{importBase: base}})
+	if err != nil {
+		return err
+	}
+	body, err := ingest.Stored(sources[base].document, sources[base].declarations)
+	if err != nil {
+		return fmt.Errorf("source %s: %w", base, err)
+	}
+	return saysHere(&body, target)
+}
+
+// saysHere is somethingHere for a stored own text that is read, nil for none.
+func saysHere(body *ingest.Sanitized, target places.Key) error {
 	under := ""
-	if base != "" {
-		r := &snapshotReader{ctx: ctx, tx: tx, j: publishJob{cluster: cluster}}
-		sources, err := r.readSources([]snapshotMachine{{importBase: base}})
-		if err != nil {
-			return err
-		}
-		body, err := ingest.Stored(sources[base].document, sources[base].declarations)
-		if err != nil {
-			return fmt.Errorf("source %s: %w", base, err)
-		}
-		says, block, err := places.Says(body, target)
+	if body != nil {
+		says, block, err := places.Says(*body, target)
 		if err != nil || says {
-			return nil //nolint:nilerr // see above
+			return nil //nolint:nilerr // see somethingHere
 		}
 		under = block
 	}
@@ -481,17 +516,16 @@ func somethingHere(ctx context.Context, tx *sql.Tx, cluster, base string, target
 	return refuse(http.StatusConflict, "conflict", message).with("rule", "nothing-here")
 }
 
-// referenced reports whether a text that counts for a machine of the place holds a reference at,
-// under or around target: every attached fragment, and every import base for which the caller
-// passes, never another.
-func referenced(ctx context.Context, tx *sql.Tx, q *request, cluster, place, machine string, target places.Key) (bool, error) {
+// referencesAt is what holds a reference in a text that counts for a machine of the place: every
+// attached fragment, and every import base for which the caller passes, never another.
+func referencesAt(ctx context.Context, tx *sql.Tx, q *request, cluster, place, machine string) ([]places.Key, error) {
 	r := &snapshotReader{ctx: ctx, tx: tx, j: publishJob{cluster: cluster}}
 	if err := r.readStates(); err != nil {
-		return false, err
+		return nil, err
 	}
 	machines, err := r.clusterMachines()
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	machines = slices.DeleteFunc(machines, func(m snapshotMachine) bool {
 		switch place {
@@ -507,7 +541,7 @@ func referenced(ctx context.Context, tx *sql.Tx, q *request, cluster, place, mac
 	}
 	sel, _, err := r.loadSelections(machines)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	for i := range machines {
 		m := &machines[i]
@@ -517,7 +551,7 @@ func referenced(ctx context.Context, tx *sql.Tx, q *request, cluster, place, mac
 		}
 		ok, err := passes(ctx, tx, q, cluster, m.importBase)
 		if err != nil {
-			return false, err
+			return nil, err
 		}
 		if !ok {
 			m.importBase = ""
@@ -525,11 +559,12 @@ func referenced(ctx context.Context, tx *sql.Tx, q *request, cluster, place, mac
 	}
 	sources, err := r.readSources(machines)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	// Every text is looked at, in one order, so that the answer is the same every time: a reference
 	// wins, else the first text over a bound.
 	var over *ingest.Refusal
+	var out []places.Key
 	for _, revision := range slices.Sorted(maps.Keys(sources)) {
 		s := sources[revision]
 		body, err := ingest.Stored(s.document, s.declarations)
@@ -538,22 +573,20 @@ func referenced(ctx context.Context, tx *sql.Tx, q *request, cluster, place, mac
 			continue
 		}
 		if err != nil {
-			return false, fmt.Errorf("source %s: %w", revision, err)
+			return nil, fmt.Errorf("source %s: %w", revision, err)
 		}
 		refs, err := places.References(body)
 		if err != nil {
-			return false, fmt.Errorf("source %s: %w", revision, err)
+			return nil, fmt.Errorf("source %s: %w", revision, err)
 		}
-		if slices.ContainsFunc(refs, target.Meets) {
-			return true, nil
-		}
+		out = append(out, refs...)
 	}
 	if over != nil { // The source is not named: this route names none, and the caller may not read every one.
-		return false, refuse(http.StatusUnprocessableEntity, "validation-failed",
+		return out, refuse(http.StatusUnprocessableEntity, "validation-failed",
 			"A stored text that counts here is too large or too deeply nested to be read, so this change cannot be checked.").
 			with("rule", string(over.Rule))
 	}
-	return false, nil
+	return out, nil
 }
 
 // undoChange is DELETE /clusters/{id}/changes/{change}: the row goes, whoever wrote it.
