@@ -258,7 +258,9 @@ export function ClusterItem({ id }: { id: string }) {
   const step = bar ?? (failedRead(machines.kind) ? undefined : READING_STEP);
   // The panels stand below content whose height only the facts give, so nothing in them is offered before that is
   // final (ginsys/bronzeward#1773). Once shown they stay: a later read must not take away what a person typed there.
-  if (facts !== undefined || failedRead(machines.kind)) settled.current = d.id;
+  // A failed read ends its own wait only: a list still being read would push what stands below it when it arrives.
+  const listed = drafts.kind !== "loading" && releases.kind !== "loading";
+  if (listed && (facts !== undefined || failedRead(machines.kind))) settled.current = d.id;
   const shown = settled.current === d.id;
   const waiting = machinesPending ?? (failedRead(drafts.kind) ? undefined : draftsPending) ?? (failedRead(releases.kind) ? undefined : releasesPending)
     ?? (facts === undefined ? <Status>Loading each machine's state</Status> : undefined);

@@ -9,13 +9,16 @@ const ADD = "Add machine";
 const DRAFT = "Create draft";
 const DOWNLOAD = "Download talosconfig";
 
-// Everything a person can press or type in that is shown, with its place in the document; the first of each name.
+// Everything a person can press or type in that is shown, with its place in the document; a repeated name is numbered.
 const places = () => browser.execute(() => {
   const at: Record<string, string> = {};
+  const seen: Record<string, number> = {};
   for (const e of document.querySelectorAll<HTMLElement>("main :is(a, button, summary, input)")) {
     if (e.getClientRects().length === 0) continue;
     const r = e.getBoundingClientRect();
-    at[e.textContent || e.getAttribute("name") || e.tagName] ??= `${Math.round(r.x)},${Math.round(r.y + scrollY)}`;
+    const name = e.textContent || e.getAttribute("name") || e.tagName;
+    const n = (seen[name] = (seen[name] ?? 0) + 1);
+    at[n === 1 ? name : `${name} #${n}`] = `${Math.round(r.x)},${Math.round(r.y + scrollY)}`;
   }
   return at;
 });
