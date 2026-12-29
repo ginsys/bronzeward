@@ -258,6 +258,19 @@ describe("a fragment's page", () => {
     expect(document_()?.value).toBe(CHANGED);
   });
 
+  test("shows nothing of a cluster's own fragment once a later read of it is refused", async () => {
+    answers["/fragments/frg_ntp"] = head("frv_1", 1, { cluster: "cl_a", scope: "cluster" });
+    const item = () => h(SourceItem, { kind: "fragment", id: "frg_ntp" });
+    const failing = { ...reads, failure: () => "the read was refused" } as unknown as Reads;
+    await mount(item(), {}, failing);
+    await says("revision 1");
+    delete answers["/fragments/frg_ntp"];
+    await mount(item(), {}, { ...failing, again: 1 });
+    await says("the read was refused");
+    expect(box.textContent).not.toContain("revision 1");
+    expect(box.textContent).not.toContain("Details");
+  });
+
   test.each([
     [422, "validation-failed", "library-reference"],
     [422, "validation-failed", "fragment-unreadable"],
