@@ -440,6 +440,8 @@ the guard when it was ingested. The compiler builds its own hostname patch
 patch holds no reference. A finished text that the server builds from several
 texts is rebuilt without the bounds of §2.3 step 2 (`ingest.Rebuilt`): each of
 its sources passed them, and together they can be larger than one text may be.
+A rebuilt text that is to be stored passes `ingest.Stored` first, or no later
+read accepts it.
 The zero value is refused by every persistence function. This is E1's
 structural argument moved from a call-site test into the compiler, and started
 at the reader instead of after parsing

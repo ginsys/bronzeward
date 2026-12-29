@@ -20,7 +20,8 @@ func Stored(documents string, decl Declarations) (Sanitized, error) {
 }
 
 // Rebuilt is Stored without the two bounds. Only for a text that the server made from texts that
-// passed them: it can be as large as they are together.
+// passed them: it can be as large as they are together. A rebuilt text that is then saved must
+// pass Stored first, or no later read accepts it.
 func Rebuilt(documents string, decl Declarations) (Sanitized, error) {
 	return rebuild(documents, decl, func([]*yaml.Node, []Embedded) error { return nil })
 }
