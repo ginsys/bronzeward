@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"slices"
@@ -191,6 +192,25 @@ func seedPlaces(t *testing.T, state string) (seeded, placeEnv) {
 		e.joins("w-3", "worker", true, workers...)
 	}
 	if state == "places-changes" {
+		// An author reads every machine's import here, so the page Changes compares each of them (ginsys/bronzeward#1731).
+		rows, err := e.db.Query(`SELECT id FROM import_base_revision WHERE machine <> $1`, e.machine)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var joined []string
+		for rows.Next() {
+			var ibr string
+			if err := rows.Scan(&ibr); err != nil {
+				t.Fatal(err)
+			}
+			joined = append(joined, ibr)
+		}
+		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+			t.Fatal(err)
+		}
+		for _, ibr := range joined {
+			e.readableBase(ibr)
+		}
 		seedWaiting(t, e)
 	}
 	return seeded{Cluster: e.cluster, Release: e.rel, Machine: e.machine}, e

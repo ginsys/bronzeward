@@ -3,6 +3,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { byPlace, type Change, CHANGES_REVISION, changesPath, setting, what, words } from "./changes.ts";
+import { Comparisons } from "./comparison.tsx";
 import { configurationPath, PLACE_REVISION, shown, TITLES, Value } from "./configuration.tsx";
 import { useSend, useWrites, startsNew } from "./forms.tsx";
 import { PageHead } from "./layout.tsx";
@@ -167,6 +168,7 @@ function Waiting({ cluster }: { cluster: string }) {
               </tbody>
             ))}
           </Scroll>
+          {machines.kind === "ok" && <Comparisons cluster={cluster} changes={items} machines={known} placeOf={placeOf} read={n} readAgain={() => setN((x) => x + 1)} />}
         </>)}
     </div>
   );

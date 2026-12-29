@@ -1,0 +1,356 @@
+// What each machine would get, on the page Changes (ginsys/bronzeward#1731, persistence-api.md §3.7 "The comparison").
+
+// @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { act, createElement as h } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { parse } from "yaml";
+import type { Change } from "./changes.ts";
+import { BLOCKED_WORDS, type Comparison, comparisonPath, DECIDED_BY_WORDS, REASON_WORDS } from "./comparison.ts";
+import { WritesProvider } from "./forms.tsx";
+import { ReadsProvider, type Reads } from "./list.tsx";
+import { Client } from "./request.ts";
+import { view } from "./resources.tsx";
+import { ShellContext } from "./shell.tsx";
+import { until } from "./test-until.ts";
+import { Writes } from "./write.ts";
+
+const CL = "cl_aaaa";
+const LIST = `/clusters/${CL}/changes`;
+const MACHINES = `/machines?cluster=${CL}`;
+const SYNTHETIC = "SYNTH-VALUE-7d02";
+const ANNA = `idn_${"a".repeat(26)}`;
+
+const change = (id: string, over: Record<string, unknown> = {}): Change => ({
+  id, place: "all", act: "set", document: "", pointer: "/machine/env/A", value: "150", author: ANNA, at: "2026-12-20T09:12:00Z", revision: 7, ...over,
+}) as Change;
+const mch = (id: string, name: string, role: string | null = "worker") => ({ id, name, role });
+
+type Over = Record<string, unknown> & { changes?: unknown[] };
+const answer = (id: string, over: Over = {}): Comparison => ({
+  machine: { id, name: id.slice(4), role: "worker" },
+  changes: [{ id: "chg_1", revision: 7, reaches: true }],
+  release: { id: "rel_1", sameTexts: true },
+  withheld: false, compared: true, settings: [], blocked: [], refused: [],
+  ...over,
+}) as unknown as Comparison;
+const own = (value: string, over: object = {}) => ({ place: "machine", own: true, document: "", pointer: "/machine/env/A", value, ...over });
+const fragment = (value: string, over: object = {}) => ({ place: "all", own: false, fragment: "platform", revision: "frv_1", document: "", pointer: "/machine/env/A", value, ...over });
+const typed = (value: string, over: object = {}) => ({ place: "all", own: false, waiting: true, document: "", pointer: "/machine/env/A", value, ...over });
+const is = (value: string, from: object, over: object = {}) => ({ value, decidedBy: "place", from, beats: [], same: [], sides: [], ...over });
+const setting = (over: object) => ({ document: "", pointer: "/machine/env/A", changes: ["chg_1"], ...over });
+const takes = setting({ stored: is("110", fragment("110")), would: is("150", typed("150"), { beats: [fragment("110")] }), changed: true });
+const keeps = setting({ stored: is("60", own("60")), would: is("60", own("60"), { beats: [typed("150")] }), changed: false });
+
+let served: Record<string, unknown>;
+let asked: string[];
+let answers: Response[];
+let writes: Writes;
+let box: HTMLElement;
+let root: Root;
+
+const read = async (path: string) => {
+  asked.push(path);
+  if (path.startsWith("/principals?")) return { kind: "ok", data: { items: [] } };
+  const a = served[path];
+  if (typeof a === "function") return (a as () => unknown)();
+  return path in served ? { kind: "ok", data: a } : { kind: "refused", status: 500, problem: null };
+};
+const reads: Reads = {
+  client: { read } as unknown as Reads["client"],
+  settle: (res, set) => (set(res as never), false),
+  undropped: () => () => true, view: "v", again: 0, regained: 0, go: () => {}, failure: (res) => `FAILED ${"status" in res ? res.status : res.kind}`,
+};
+const settle = async () => {
+  for (let i = 0; i < 5; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 10))));
+};
+const mount = async (revision = 62) => {
+  await act(async () => void root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["viewer", "author"], offline: false, revision } as never }, h(ReadsProvider, { value: reads }, view(LIST, "", () => {}))))));
+  await settle();
+};
+const serve = (items: Change[], machines: ReturnType<typeof mch>[], comparisons: Record<string, unknown> = {}) => {
+  served = {
+    [`/clusters/${CL}`]: { id: CL, name: "orchard", contract: "v1.14" },
+    [LIST]: { items },
+    [MACHINES]: { items: machines },
+    ...Object.fromEntries(Object.entries(comparisons).map(([m, a]) => [comparisonPath(CL, m), a])),
+  };
+};
+
+beforeEach(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  [asked, answers] = [[], []];
+  box = document.createElement("div");
+  document.body.append(box);
+  root = createRoot(box);
+  const fetchMock = vi.fn(async (url: RequestInfo | URL) =>
+    String(url).endsWith("/identity") ? new Response(`{"mode":"normal"}`, { headers: { "Content-Type": "application/json", "Bronzeward-Epoch": "e1" } }) : answers[0]!.clone());
+  writes = new Writes(() => "p", async () => {});
+  writes.client = new Client({ token: () => "SYNTH-token", fetch: fetchMock as unknown as typeof fetch });
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  box.remove();
+});
+
+const section = () => box.querySelector('section[aria-label="What each machine would get"]');
+const words = () => section()?.textContent ?? "";
+const entries = () => [...section()!.querySelectorAll("details.machine-gets")] as HTMLDetailsElement[];
+const summaries = () => entries().map((d) => d.querySelector("summary")!.textContent);
+const entry = (name: string) => entries().find((d) => d.querySelector("summary b")!.textContent === name)!;
+const comparisons = () => asked.filter((p) => p.includes("/comparison?"));
+const press = async (el: Element) => {
+  await act(async () => void (el as HTMLElement).click());
+  await settle();
+};
+const one = async (a: Comparison, items = [change("chg_1")]) => {
+  serve(items, [mch("mch_w1", "w1")], { mch_w1: a });
+  await mount();
+  if (!entry("w1").open) await press(entry("w1").querySelector("summary")!);
+  return entry("w1").textContent!;
+};
+
+describe("one machine", () => {
+  test("a setting that changes shows today's value and its source, the new one and what it beats", async () => {
+    const t = await one(answer("mch_w1", { settings: [takes] }));
+    expect(summaries()).toEqual(["w1 1 setting changes"]);
+    expect(t).toContain("Today: 110");
+    expect(t).toContain("all machines, fragment platform");
+    expect(t).toContain("With the changes: 150");
+    expect(t).toContain("a change that waits at All machines");
+    expect(entry("w1").querySelector("s")!.textContent).toBe("110");
+  });
+
+  test("a change that a narrower setting wins over says the setting stays and that the machine keeps its own", async () => {
+    const t = await one(answer("mch_w1", { settings: [keeps] }));
+    expect(summaries()).toEqual(["w1 Nothing changes"]);
+    expect(t).toContain("Stays: 60");
+    expect(t).toContain("its own settings");
+    expect(t).toContain("This machine keeps its own.");
+    expect(entry("w1").querySelector("s")!.textContent).toBe("150");
+    expect(t).not.toContain("With the changes:");
+  });
+
+  test("a setting that is left out reads so, and one that no text would give reads not set", async () => {
+    const t = await one(answer("mch_w1", { settings: [
+      setting({ stored: is("110", fragment("110")), would: { deleted: true, decidedBy: "place", from: typed("", { value: undefined, deleted: true }) }, changed: true }),
+      setting({ pointer: "/machine/env/B", stored: is("x", own("x")), changed: true }),
+    ] }));
+    expect(t).toContain("With the changes: left out here");
+    expect(t).toContain("With the changes: not set");
+    expect(summaries()).toEqual(["w1 2 settings change"]);
+  });
+
+  // The server calls such a block unchanged: nothing and a delete are the same to it, and its settings have rows of their own.
+  test("a block that no text says today and a waiting change leaves out is not said to stay", async () => {
+    const t = await one(answer("mch_w1", { settings: [
+      setting({ would: { deleted: true, decidedBy: "place", from: typed("", { value: undefined, deleted: true }) }, changed: false }),
+    ] }));
+    expect(t).toContain("With the changes: left out here");
+    expect(t).not.toContain("Stays:");
+    expect(t).not.toContain("Today:");
+  });
+
+  test("only the settings that a change touches or changes are listed", async () => {
+    const t = await one(answer("mch_w1", { settings: [takes, setting({ pointer: "/machine/env/UNTOUCHED", stored: is("1", own("1")), would: is("1", own("1")), changed: false, changes: [] })] }));
+    expect(t).not.toContain("UNTOUCHED");
+  });
+
+  test.each([
+    ["stored secret", setting({ stored: { secret: true, decidedBy: "place", from: own("", { value: undefined, secret: true }) }, would: is("150", typed("150")), changed: true })],
+    ["new secret", setting({ stored: is("110", fragment("110")), would: { secret: true, decidedBy: "place" }, changed: true })],
+  ])("a %s is said to be a secret and shows no value of its own", async (_, s) => {
+    expect(await one(answer("mch_w1", { settings: [s] }))).toContain("secret, kept in OpenBao");
+  });
+
+  test.each(Object.keys(REASON_WORDS))("not compared for %s says why and never that nothing changes", async (reason) => {
+    const t = await one(answer("mch_w1", { compared: false, reason, unreadable: "stored" }));
+    expect(t).toContain(`Not compared: ${(REASON_WORDS as Record<string, string>)[reason]}`);
+    expect(t).not.toContain("Nothing changes");
+  });
+
+  test("not compared on the side with the changes says so", async () => {
+    expect(await one(answer("mch_w1", { compared: false, reason: "not-settings", unreadable: "changes" }))).toContain("Not compared: with the waiting changes, a text cannot be read as settings");
+  });
+
+  test("under today's order the settings and the changes are named, without a new value", async () => {
+    const t = await one(answer("mch_w1", { compared: false, reason: "todays-order", settings: [setting({ stored: is("110", fragment("110"), { decidedBy: "order" }) })] }));
+    expect(t).toContain("env A");
+    expect(t).toContain("Today: 110");
+    expect(t).toContain("Decided by the order in which the texts are put together today, not by their place.");
+    expect(t).toContain("A change at All machines meets it.");
+    expect(t).not.toContain("With the changes:");
+  });
+
+  test("a person who may not read the settings is told so and gets the names, no value", async () => {
+    const t = await one(answer("mch_w1", { withheld: true, compared: undefined, settings: [setting({})] }));
+    expect(summaries()).toEqual(["w1 Not compared for you"]);
+    expect(t).toContain("env A");
+    expect(t).toContain("A change at All machines meets it.");
+    expect(t).not.toContain("Nothing changes");
+  });
+
+  test("a machine without a recorded role says what does not reach it", async () => {
+    const t = await one(answer("mch_w1", { machine: { id: "mch_w1", name: "w1", role: null }, changes: [{ id: "chg_1", revision: 7, reaches: false }] }), [change("chg_1", { place: "worker" })]);
+    expect(summaries()).toEqual(["w1 No waiting change reaches it."]);
+    expect(t).toContain("This machine's role is not recorded: changes at Control planes and Workers do not reach it.");
+  });
+
+  test.each([["named", "chg_1"], ["not named", undefined]])("blocked, with the change %s, says why and where", async (_, id) => {
+    const t = await one(answer("mch_w1", { blocked: [{ kind: "does-not-fit", message: "/machine/env/A: this change does not fit what the cluster holds now.", settings: [{ document: "", pointer: "/machine/env/A" }], ...(id && { change: id }) }] }));
+    expect(summaries()).toEqual(["w1 Cannot be saved: a change does not fit what the cluster holds now"]);
+    expect(t).toContain("this change does not fit what the cluster holds now.");
+    expect(t).toContain("env A");
+    expect(t.includes("To undo it: machine.env A, All machines, in the list above.")).toBe(id !== undefined);
+  });
+
+  test("a refused fragment is named", async () => {
+    const t = await one(answer("mch_w1", { refused: [{ cause: "no-revision", fragment: "gpu" }] }));
+    expect(summaries()).toEqual(["w1 Cannot be saved: a publication would refuse a fragment or profile"]);
+    expect(t).toContain("fragment gpu is selected and has no revision");
+  });
+
+  test.each([
+    [{ id: "rel_1", sameTexts: true }, "What was last verified on the machine was made from these texts."],
+    [{ id: "rel_1", sameTexts: false }, "What was last verified on the machine can differ from what is shown here."],
+    [null, "No release is applied to this machine yet."],
+  ])("the release %j is said", async (release, said) => {
+    expect(await one(answer("mch_w1", { release }))).toContain(said);
+  });
+
+  test("the section says what today means and what is not in it", async () => {
+    await one(answer("mch_w1"));
+    expect(words()).toContain("“Today” is what the published texts give. A machine can still run an older release. Changes made on the machine outside Bronzeward are not in this.");
+  });
+
+  test("no value reaches an address, a title, an identifier or the browser's storage", async () => {
+    await one(answer("mch_w1", { settings: [setting({ stored: is(SYNTHETIC, own(SYNTHETIC)), would: is(SYNTHETIC, own(SYNTHETIC), { beats: [typed(SYNTHETIC)] }), changed: false })] }));
+    const attributes = [...box.querySelectorAll("*")].flatMap((e) => [...e.attributes].map((a) => a.value));
+    expect([...asked, ...attributes, location.href, JSON.stringify([localStorage, sessionStorage])].join(" ")).not.toContain(SYNTHETIC);
+  });
+});
+
+describe("many machines", () => {
+  const workers = [mch("mch_w2", "w2"), mch("mch_w10", "w10"), mch("mch_w1", "w1")];
+  const same = (id: string) => answer(id, { settings: [keeps] });
+  const news = (id: string) => answer(id, { settings: [takes] });
+
+  test("every machine is asked, stands by name, and the first that a change does something to is open", async () => {
+    serve([change("chg_1")], workers, { mch_w1: same("mch_w1"), mch_w2: news("mch_w2"), mch_w10: news("mch_w10") });
+    await mount();
+    expect(summaries()).toEqual(["w1 Nothing changes", "w2 1 setting changes", "w10 1 setting changes"]);
+    expect(entries().map((d) => d.open)).toEqual([false, true, false]);
+    expect(comparisons()).toHaveLength(3);
+  });
+
+  test("nothing opens before every machine above it is answered, and never after the person opened one", async () => {
+    let give!: (r: unknown) => void;
+    serve([change("chg_1")], workers, { mch_w2: news("mch_w2"), mch_w10: news("mch_w10") });
+    served[comparisonPath(CL, "mch_w1")] = () => new Promise((r) => void (give = r));
+    await mount();
+    expect(summaries()[0]).toBe("w1 Reading...");
+    expect(entries().map((d) => d.open)).toEqual([false, false, false]);
+    await press(entry("w10").querySelector("summary")!);
+    await act(async () => give({ kind: "ok", data: same("mch_w1") }));
+    await settle();
+    expect(entries().map((d) => d.open)).toEqual([false, false, true]);
+  });
+
+  test("changes for single machines ask those machines only and count the rest", async () => {
+    serve([change("chg_1", { place: "machine", machine: "mch_w2" })], workers, { mch_w2: news("mch_w2") });
+    await mount();
+    expect(comparisons()).toEqual([comparisonPath(CL, "mch_w2")]);
+    expect(summaries()).toEqual(["w2 1 setting changes"]);
+    expect(words()).toContain("The other 2 machines keep what they get today.");
+  });
+
+  test("a change at a role asks every machine, and one outside it says no change reaches it", async () => {
+    serve([change("chg_1", { place: "controlplane" })], [mch("mch_w1", "w1")], { mch_w1: answer("mch_w1", { changes: [] }) });
+    await mount();
+    expect(summaries()).toEqual(["w1 No waiting change reaches it."]);
+  });
+
+  test("a request that fails says so beside the ones that answered", async () => {
+    serve([change("chg_1")], workers, { mch_w2: news("mch_w2"), mch_w10: news("mch_w10") });
+    await mount();
+    expect(summaries()).toEqual(["w1 Could not be read.", "w2 1 setting changes", "w10 1 setting changes"]);
+    expect(words()).not.toContain("Nothing changes");
+    expect(entries().map((d) => d.open)).toEqual([false, true, false]);
+  });
+});
+
+describe("when the list moves", () => {
+  const two = [change("chg_1"), change("chg_2", { pointer: "/machine/env/B" })];
+  const both = [{ id: "chg_1", revision: 7, reaches: true }, { id: "chg_2", revision: 7, reaches: true }];
+
+  test("after an Undo the machines are read again and the open one stays open", async () => {
+    serve(two, [mch("mch_w1", "w1")], { mch_w1: answer("mch_w1", { changes: both, settings: [takes] }) });
+    await mount();
+    expect(entry("w1").open).toBe(true);
+    served[LIST] = { items: [two[1]] };
+    served[comparisonPath(CL, "mch_w1")] = answer("mch_w1", { changes: [both[1]] });
+    answers = [new Response(null, { status: 204, headers: { "Bronzeward-Epoch": "e1" } })];
+    await press(box.querySelector("button[data-undo]")!);
+    await until(() => summaries()[0] === "w1 Nothing changes", box);
+    expect(entry("w1").open).toBe(true);
+    expect(comparisons().length).toBeGreaterThanOrEqual(2);
+  });
+
+  test("after an Undo an answer of the list before is not shown while the new one is read", async () => {
+    serve(two, [mch("mch_w1", "w1")], { mch_w1: answer("mch_w1", { changes: both, settings: [takes] }) });
+    await mount();
+    served[LIST] = { items: [two[1]] };
+    served[comparisonPath(CL, "mch_w1")] = () => new Promise(() => {});
+    answers = [new Response(null, { status: 204, headers: { "Bronzeward-Epoch": "e1" } })];
+    await press(box.querySelector("button[data-undo]")!);
+    await until(() => summaries()[0] === "w1 Reading...", box);
+    expect(words()).not.toContain("With the changes:");
+    expect(entry("w1").open).toBe(true);
+  });
+
+  test.each([
+    ["another person added",[...both, { id: "chg_3", revision: 1, reaches: true }]],
+    ["another person rewrote", [both[0], { id: "chg_2", revision: 9, reaches: true }]],
+    ["another person undid", [both[0]]],
+  ])("an answer with a change %s shows no line and offers to read again", async (_, changes) => {
+    serve(two, [mch("mch_w1", "w1")], { mch_w1: answer("mch_w1", { changes, settings: [takes] }) });
+    await mount();
+    expect(summaries()).toEqual(["w1 The changes that wait moved since this list was read."]);
+    expect(words()).not.toContain("With the changes:");
+    served[comparisonPath(CL, "mch_w1")] = answer("mch_w1", { changes: both, settings: [takes] });
+    await press([...section()!.querySelectorAll("button")].find((b) => b.textContent === "Read again")!);
+    await until(() => summaries()[0] === "w1 1 setting changes", box);
+  });
+});
+
+describe("when there is nothing to ask", () => {
+  test("no change waits: no section and no request", async () => {
+    serve([], [mch("mch_w1", "w1")]);
+    await mount();
+    expect(section()).toBeNull();
+    expect(comparisons()).toEqual([]);
+  });
+
+  test("a server below revision 62 is named and nothing is asked", async () => {
+    serve([change("chg_1")], [mch("mch_w1", "w1")]);
+    await mount(61);
+    expect(box.textContent).toContain("This server serves API revision 61; comparing needs revision 62.");
+    expect(comparisons()).toEqual([]);
+  });
+});
+
+describe("the server's words", () => {
+  type Schema = { enum?: string[]; type?: string; properties?: Record<string, Schema>; items?: Schema };
+  const spec = parse(readFileSync(`${import.meta.dirname}/../../api/openapi.yaml`, "utf8")) as { components: { schemas: Record<string, Schema> } };
+  const { Comparison: comparison, ComparisonValue: value } = spec.components.schemas;
+
+  test.each([
+    ["reason", comparison?.properties?.["reason"]?.enum, REASON_WORDS],
+    ["kind", comparison?.properties?.["blocked"]?.items?.properties?.["kind"]?.enum, BLOCKED_WORDS],
+    ["decidedBy", value?.properties?.["decidedBy"]?.enum, DECIDED_BY_WORDS],
+  ] as const)("every %s of the description has its words", (_, values, has) => {
+    expect(values?.length).toBeGreaterThan(1);
+    expect([...values!].sort()).toEqual(Object.keys(has).sort());
+  });
+});

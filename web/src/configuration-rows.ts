@@ -14,7 +14,8 @@ export type MachineAnswer = S["ConfigurationBody"];
 export type Outcome = { readonly kind: "value"; readonly text: string } | { readonly kind: "secret" | "left-out" | "undecided" | "withheld" | "not-told" };
 // What one text says of a setting: a fragment, or the machine's own (`own`). `at` names the setting it speaks of where that
 // is not the row's own, such as a removed block above it.
-export type Said = { readonly place: Side["place"]; readonly own?: boolean; readonly fragment?: string | undefined; readonly profile?: string | undefined; readonly revision: string; readonly at?: string | undefined; readonly outcome: Outcome };
+// `waiting` marks what a change that waits wrote: it has no revision.
+export type Said = { readonly place: Side["place"]; readonly own?: boolean | undefined; readonly waiting?: boolean | undefined; readonly fragment?: string | undefined; readonly profile?: string | undefined; readonly revision?: string | undefined; readonly at?: string | undefined; readonly outcome: Outcome };
 export type Row = {
   readonly document: string;
   readonly pointer: string;
@@ -35,7 +36,7 @@ export type Row = {
 
 export const settingWords = (document: string, pointer: string) => `${document || "v1alpha1"} ${pointer}`;
 
-const outcomeOf = (x: { value?: string; secret?: boolean; deleted?: boolean }): Outcome =>
+export const outcomeOf = (x: { value?: string; secret?: boolean; deleted?: boolean }): Outcome =>
   x.secret ? { kind: "secret" } : x.deleted ? { kind: "left-out" } : x.value === undefined ? { kind: "not-told" } : { kind: "value", text: x.value };
 
 const said = (x: Side | S["ConfigurationOverride"], of: { document: string; pointer: string }): Said => ({

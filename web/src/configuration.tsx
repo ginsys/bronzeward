@@ -186,6 +186,7 @@ function PlaceItem({ cluster, place }: { cluster: string; place: Place }) {
           <Unread answer={here} what="What stands here" view={view} />
           <Refused answer={here} view={view} />
           <Waiting onPage={onPage} wider={place === "all" ? [] : [{ place: "all" }]} contract={c.kind === "ok" ? c.data.contract : ""} />
+          <AddSetting onPage={onPage} contract={c.kind === "ok" ? c.data.contract : ""} />
           {here.readable && (
             <section className="near" aria-label={place === "all" ? "For all machines" : `Only for ${TITLES[place]}`}>
               <h3>{place === "all" ? "For all machines" : `Only for ${TITLES[place]}`}</h3>
@@ -194,7 +195,6 @@ function PlaceItem({ cluster, place }: { cluster: string; place: Place }) {
               <Sheets groups={near} view={view} role={role} />
             </section>
           )}
-          <AddSetting onPage={onPage} contract={c.kind === "ok" ? c.data.contract : ""} />
           {/* What the role takes off all machines' lines is in its own answer. */}
           {wider !== undefined && here.readable && (
             <details className="far" key={place}>
@@ -272,7 +272,8 @@ export const shown = (name: string | undefined): string => safeWord(name ?? "");
 export const roleWords = (roles: readonly string[]) =>
   roles.map((r) => (r === "controlplane" ? "control planes" : r === "worker" ? "workers" : "the machine's role")).join(" and ");
 
-const fragmentLink = (name: string | undefined, revision: string) => <Ref to={`/fragment-revisions/${encodeURIComponent(revision)}`}>{shown(name)}</Ref>;
+const fragmentLink = (name: string | undefined, revision: string | undefined) =>
+  revision === undefined ? shown(name) : <Ref to={`/fragment-revisions/${encodeURIComponent(revision)}`}>{shown(name)}</Ref>;
 
 const UNREAD_REASON: Record<string, string> = { "not-settings": "a text cannot be read as settings" };
 
@@ -387,6 +388,7 @@ function SettingRow({ row, name, help, view, role }: { row: Named; name: string;
 }
 
 export function Source({ said, role }: { said: Said; role: string }) {
+  if (said.waiting) return <>a change that waits {said.place === "machine" ? "for this machine" : `at ${said.place === "all" ? TITLES.all : role === roleWords(["worker"]) ? TITLES.worker : TITLES.controlplane}`}{said.at !== undefined && ` at ${shown(said.at)}`}</>;
   if (said.own) return <>its own settings{said.at !== undefined && ` at ${shown(said.at)}`}</>;
   return (
     <>

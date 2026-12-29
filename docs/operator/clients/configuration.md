@@ -176,7 +176,7 @@ client makes one.
 
 Use this for a setting that the page does not show yet.
 
-1. On the page of a place or a machine, press **Add a setting** under the settings.
+1. On the page of a place or a machine, press **Add a setting** above the settings.
 2. In **Find a setting**, type part of its name, for example `certSAN` or `sysctl`. Or open a
    subject.
 3. Press the setting.
@@ -212,6 +212,32 @@ A change that waits has not been sent to a machine. Only the web client lists su
 - "Set to a value not shown to you" means that you may not read the value.
 - If somebody changed the line in the meantime, nothing is undone. The page says so.
 - What you change in a draft is not listed here.
+
+## See what each machine would get
+
+The page **Changes** also shows what the changes that wait would do to each machine. Only the web
+client shows this. Reading it changes nothing.
+
+1. Open the cluster and press **Changes**.
+2. Below the changes, read **What each machine would get**. Each machine has one line: how many
+   settings change, that nothing changes, or why it is not compared or cannot be saved.
+3. Press a machine to open it. A setting that would change shows **Today** and **With the changes**,
+   each with the text that gives the value.
+
+- **Today** is what the published texts give. A machine can still run an older release.
+- **Stays** means that a change touches the setting and the machine keeps its value. A value that
+  loses is struck through, also one that waits.
+- "Not compared" never means that nothing changes.
+- "Cannot be saved" says why. Where one change is the cause, the page names the change to undo.
+- "Not compared for you" means that you may not read the machine's own settings. The page names the
+  settings that the changes touch, without values.
+- "No waiting change reaches it." means that the changes are for other places. A change at the
+  control planes or the workers does not reach a machine with no recorded role.
+- "Could not be read." means that the request for this machine failed. Load the page again.
+- "The changes that wait moved since this list was read." means that somebody added, changed or
+  undid a change. Press **Read again**.
+- Where every change that waits is for one machine each, the page lists only those machines and says
+  how many others keep what they get today.
 
 ## What this does not do
 

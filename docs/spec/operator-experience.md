@@ -2527,7 +2527,10 @@ The page links **Changes** too (`/clusters/{id}/changes`, `web/src/changes.tsx`,
 [#1731](https://github.com/ginsys/bronzeward/issues/1731)), which needs API revision 55: the changes that wait
 ([persistence and API §3.7](persistence-api.md#37-changes-that-wait-partly-built)), by place, each with the
 setting, what happens to it, the value where the person may read it, who wrote it and when, and **Undo** for an
-`author`. The page says that what a person changes in a draft is not listed there. The page **Configuration**
+`author`. The page says that what a person changes in a draft is not listed there. Below the list it shows what each
+machine would get with these changes (`web/src/comparison.tsx`, API revision 62): setting by setting, today's value
+and the new one, each with the text that gives it, and what cannot be compared or saved, with the reason
+([persistence and API §3.7](persistence-api.md#the-comparison)). The page **Configuration**
 writes such a change beside the setting it shows (`web/src/change-form.tsx`, API revision 58), and for a
 setting that it does not show, under **Add a setting** (`web/src/add-setting.tsx`). No page saves
 one, and nothing is sent to a machine.
@@ -2868,7 +2871,7 @@ floor: every role above it qualifies too ([§3](#3-roles-humans-and-automation))
 | `assignment set` / `rm` | `PUT` / `DELETE /drafts/{id}/assignments/{machine}` | author | no | yes |
 | `draft discard` | `POST /drafts/{id}/discard` | author | no | yes |
 | `config show` ([§5.12](#512-what-each-machine-gets-and-from-where)) | `GET /clusters/{id}/configuration` | any; the values of a machine's own settings: who may read its imported configuration | no | no |
-| none (web only: the page Changes of a cluster and its **Undo**, [§6](#6-web-interface)) | `GET /clusters/{id}/changes`, `DELETE /clusters/{id}/changes/{change}` | any to read; author to undo | no | no |
+| none (web only: the page Changes of a cluster and its **Undo**, [§6](#6-web-interface)) | `GET /clusters/{id}/changes`, `GET /clusters/{id}/changes/comparison`, `DELETE /clusters/{id}/changes/{change}` | any to read; author to undo | no | no |
 | `proposal list` / `show` (web: Share settings between machines, [§5.11](#511-sharing-settings-between-machines)) | `GET /clusters/{id}/proposals` | author | yes | no |
 | `proposal accept` (web: **Accept**; makes a draft with `POST /drafts` where none is offered) | `POST /drafts/{id}/proposal-acceptances` | warden | yes | yes |
 | `publish` | `POST /drafts/{id}/publications` | publisher | no | yes |

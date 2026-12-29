@@ -1043,10 +1043,17 @@ ginsys/bronzeward#1731), reached from the cluster's page.
 - **Shows:** one table, by place: All machines, Control planes, Workers, then each machine. Setting, what happens, who, when. That
   nothing is sent to a machine, that saving comes later and that a change made in a draft is not listed.
 - **Actions:** **Undo** on each row (author), one press. **Empty:** "No change waits in this cluster." with a link to Configuration (API revision 56).
+- **Compared** (API revision 62, any role): below the table, **What each machine would get**, one closed section per machine by
+  name (`web/src/comparison.tsx`), with one line: how many settings change, **Nothing changes**, or why it is not compared or
+  cannot be saved. Open, it shows each setting that a change touches: today's value and the one with the changes, each with the
+  text that gives it, or what **Stays** and the value that loses. The first machine, by name, that the changes do something to
+  opens by itself, never after the person opened or closed one. Machines are read a few at a time, each time the list is read.
+  An answer about other changes than the list holds shows no line and offers **Read again**. Where every waiting change is for
+  one machine, only those machines are read, and the page says how many others keep what they get today.
 - **Made on:** the page Configuration (API revision 58, `author`): **Change** beside a setting, and on a machine's page
   **Remove this machine's setting**. The row shows what waits, with **Undo**. While a field holds typed text, that page can hold back a
   newer configuration answer and then offers **Read again**. It does not hold back every answer: one that hides a value from this person, for example, can come up. Then a panel can close or move, and its text can be gone or stand under another row of the same setting.
-- **Adding:** **Add a setting** under the settings of that page finds one by part of its name among the settings that the
+- **Adding:** **Add a setting** above the settings of that page finds one by part of its name among the settings that the
   schema of the cluster's Talos version describes (`web/src/setting-list.ts`), takes a document name or key where the setting
   needs one, and writes it with one press. A password or key, a list that holds one, a network card, a machine's role, a block
   that cannot be typed here and a kind with no secret-field list are found and not offered, each with its reason. A block
