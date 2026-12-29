@@ -121,6 +121,8 @@ export const NO_ASSIST = { autoComplete: "off", spellCheck: false, autoCorrect: 
 
 // The editors holding text not saved, each by what it edits (#339): never stored, only guarded.
 export const unsaved = new Set<string>();
+// Two editors can name the same thing: the name goes with the last of them.
+const held = new Map<string, number>();
 // Told when an editor starts or stops holding unsaved text, for the notice that names them.
 const textListeners = new Set<() => void>();
 const textChanged = () => {
@@ -134,9 +136,13 @@ const named = () => [...unsaved].join(" and ");
 export function useUnsaved(what: string, dirty: boolean): void {
   useEffect(() => {
     if (!dirty) return;
+    held.set(what, (held.get(what) ?? 0) + 1);
     unsaved.add(what);
     textChanged();
     return () => {
+      const left = held.get(what)! - 1;
+      if (left > 0) return void held.set(what, left);
+      held.delete(what);
       unsaved.delete(what);
       textChanged();
     };

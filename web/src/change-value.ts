@@ -29,16 +29,18 @@ function held(node: unknown, type: PlainType["type"]): string | undefined {
 }
 
 // What the server's YAML reader can take for a yes or no, a number or a time where this page's reader reads a text.
-const NOT_TEXT = /^(?:yes|no|on|off|y|n)$|^[-+]?\.?\d[\d_]*(?:\.[\d_]*)?(?:e[-+]?\d+)?$|^[-+]?0[box][\da-f_]+$|^\d{4}-\d/i;
+const NOT_TEXT = /^(?:yes|no|on|off|y|n)$|^[-+]?\.?\d[\d_]*(?:\.[\d_]*)?(?:e[-+]?\d[\d_]*)?$|^[-+]?0[box][\da-f_]+$|^\d{4}-\d\d?-\d\d?(?:$|[t\s])/i;
 const textual = (node: unknown): boolean =>
   isScalar(node) && typeof node.value === "string" && node.value !== "" && !(node.type === "PLAIN" && NOT_TEXT.test(node.value));
 
 // The field of the value `from` (undefined where there is none or it is not shown) at a setting that takes `takes`
 // (undefined where the schema does not say).
 export function fieldFor(takes: Takes | undefined, from: string | undefined): Field {
+  // A value that cannot be shown as it is starts no field: an edit would send the stand-ins for what is hidden.
+  if (from !== undefined && safeLines(from) !== from) return { kind: "yaml", text: "", from: undefined };
   const doc = from === undefined ? undefined : parseDocument(from);
   const node = doc !== undefined && doc.errors.length === 0 ? doc.contents : undefined;
-  const yaml: Field = { kind: "yaml", text: safeLines(from ?? ""), from };
+  const yaml: Field = { kind: "yaml", text: from ?? "", from };
   // Where the schema says nothing, a shown text or list of texts decides; an empty or absent value decides nothing.
   if (takes === undefined) {
     if (textual(node)) return fieldFor({ type: "string" }, from);
@@ -64,12 +66,13 @@ export function fieldFor(takes: Takes | undefined, from: string | undefined): Fi
   return { kind: text.includes("\n") ? "lines" : "text", text, from, type };
 }
 
-// Plain only where the text starts with a letter or a slash and reads back as itself; else double-quoted, so that no list
-// of what must be quoted can miss one.
+// Plain only where the text starts with a letter or a slash, holds no control character and reads back as itself; else
+// double-quoted, so that no list of what must be quoted can miss one. JSON leaves DEL and the C1 controls as they are.
 function spell(value: string, type: PlainType["type"]): string | undefined {
   if (type !== "string") return value;
   if (UNWRITABLE.test(value)) return undefined;
-  return /^[A-Za-z/]/.test(value) && !NOT_TEXT.test(value) && plainSafe(value) ? value : JSON.stringify(value);
+  if (/^[A-Za-z/]/.test(value) && !/\p{Cc}/u.test(value) && !NOT_TEXT.test(value) && plainSafe(value)) return value;
+  return JSON.stringify(value).replace(/[\x7f-\x9f]/g, (c) => `\\u00${c.charCodeAt(0).toString(16)}`);
 }
 
 const NOTHING = "Type a value.";

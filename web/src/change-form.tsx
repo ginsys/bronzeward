@@ -96,13 +96,14 @@ const covers = (outer: string, inner: string) => inner === outer || inner.starts
 function left(row: Row, role: string, changes: readonly Change[]): ReactNode {
   const elsewhere = changes.some((c) => c.machine === undefined && (c.pointer === undefined || (c.document ?? "") === row.document && (covers(c.pointer, row.pointer) || covers(row.pointer, c.pointer))));
   const others = [row.from, ...row.beats, ...row.sides, ...(row.same ?? [])].filter((s): s is Said => s !== undefined && s.own !== true);
-  const [first] = others;
-  const one = new Set(others.map((s) => JSON.stringify(s.outcome))).size === 1;
+  const [first, second] = others;
   const decide = "the other lines here then decide.";
   if (elsewhere || row.note !== undefined) return decide;
-  if (first === undefined) return "no other place sets it, so it is then not set.";
-  if (one && first.outcome.kind === "value") return <>it is then <Value of={first.outcome} />, from <Source said={first} role={role} />.</>;
-  if (one && first.outcome.kind === "left-out") return <>it is then left out, by <Source said={first} role={role} />.</>;
+  if (first === undefined) return "no other place sets it.";
+  // Only one other text, and of this very setting, says what is left: a release or a block can give more.
+  if (second !== undefined || first.at !== undefined) return decide;
+  if (first.outcome.kind === "value") return <>it is then <Value of={first.outcome} />, from <Source said={first} role={role} />.</>;
+  if (first.outcome.kind === "left-out") return <>it is then left out, by <Source said={first} role={role} />.</>;
   return decide;
 }
 
@@ -120,6 +121,8 @@ function Changeable({ editing, row, role }: { editing: Editing; row: Named; role
   const [before, setBefore] = useState<Write>();
   const [refused, setRefused] = useState<string>();
   const [undone, setUndone] = useState<{ change: Change; label: string }>();
+  // The revision of the waiting change as the person saw it when the panel opened, which the server checks.
+  const [seen, setSeen] = useState<number>();
 
   const { kind, path, title } = settingName(row.document, row.pointer);
   const label = `${shown(title)} ${shown(row.name)}`;
@@ -127,10 +130,11 @@ function Changeable({ editing, row, role }: { editing: Editing; row: Named; role
     .reduce<Change | undefined>((a, b) => (a === undefined || b.revision > a.revision ? b : a), undefined);
   const secret = row.outcome.kind === "secret";
   const roleRow = row.document === "" && row.pointer === "/machine/type";
-  // A whole document takes no value.
+  // A whole document takes no value, and can still be left out.
   const canSet = row.pointer !== "" && row.outcome.kind !== "not-told";
+  const canLeave = row.outcome.kind !== "left-out" && row.outcome.kind !== "not-told";
   const canRemove = "machine" in target && ownSpeaks(row);
-  const offered = may && !secret && !roleRow && (canSet || canRemove);
+  const offered = may && !secret && !roleRow && (canSet || canLeave || canRemove);
   const sending = w !== undefined && !startsNew(writes, w);
   const answered = w === before ? undefined : w;
 
@@ -160,6 +164,7 @@ function Changeable({ editing, row, role }: { editing: Editing; row: Named; role
     setText(opened.text);
     setBefore(w);
     setRefused(undefined);
+    setSeen(mine?.revision);
     go.current = "field";
   };
   const close = () => {
@@ -180,12 +185,16 @@ function Changeable({ editing, row, role }: { editing: Editing; row: Named; role
       value = t.yaml;
     }
     setRefused(undefined);
+    // After a refusal for a stale base the panel has named the change that waits now, so the next press is about that one.
+    const told = answered?.outcome?.kind === "refused" && answered.outcome.problem?.["rule"] === "stale-base";
+    const base = told ? mine?.revision : seen;
+    setSeen(base);
     send({
       method: "POST", path: changesPath(cluster), resource: changesPath(cluster),
       body: {
         ...("machine" in target ? { machine: target.machine } : { place: target.place }), act,
         ...(row.document !== "" && { document: row.document }), pointer: row.pointer,
-        ...(value !== undefined && { value }), ...(mine !== undefined && { baseRevision: mine.revision }),
+        ...(value !== undefined && { value }), ...(base !== undefined && { baseRevision: base }),
       },
       settled: (o) => {
         if (o.kind === "done") close();
@@ -196,21 +205,22 @@ function Changeable({ editing, row, role }: { editing: Editing; row: Named; role
   };
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (canSet && ready && !reading && off === undefined) write("set");
+    if (canSet && !held) write("set");
   };
 
   const undo = (change: Change) => {
     const named = `${shown(words(change) ?? `the change "${what(change)}"`)}, ${placeTitle(change, target)}`;
     setUndone({ change, label: named });
     sendUndo(undoSpec(cluster, change, () => editing.removed(change.id), () => {
-      if (field === undefined) go.current = "row";
+      if (change.id === mine?.id) setSeen(undefined);
+      go.current = field === undefined ? "row" : "field";
       editing.reload();
     }));
   };
   const undoing = u !== undefined && !startsNew(writes, u);
   const undoButton = (change: Change) => author && (
     <button type="button" className="outline" aria-label={`Undo ${words(change) === undefined ? label : shown(words(change)!)}, ${placeTitle(change, target)}`}
-      disabled={off !== undefined || undoing} onClick={() => undo(change)}>Undo</button>
+      disabled={off !== undefined || sending || undoing} onClick={() => undo(change)}>Undo</button>
   );
   const now = changes.find((c) => c.id === undone?.change.id);
 
@@ -225,12 +235,12 @@ function Changeable({ editing, row, role }: { editing: Editing; row: Named; role
         const rule = o.status === 409 ? o.problem?.["rule"] : undefined;
         if ((rule === "stale-base" || rule === "overlaps") && (reading || !ready)) return <Status role="alert">Not changed: the changes that wait were not as shown.</Status>;
         if (rule === "stale-base") {
-          return mine === undefined ? <Status role="alert">What waited here is gone. Press again.</Status>
+          return mine === undefined ? <Status role="alert">Not changed: what waits here was not as shown. Press again.</Status>
             : <Status role="alert"><Who id={mine.author} /> changed this at {when(mine.at)}. Read it above; press again to replace it.</Status>;
         }
         if (rule === "overlaps") {
           const other = changes.find((c) => c.id === o.problem?.["change"]);
-          return other === undefined ? <Status role="alert">What was in the way is gone. Press again.</Status> : (
+          return other === undefined ? <Status role="alert">Not changed: a change that waits was in the way. Press again.</Status> : (
             <>
               <Status role="alert">A change that waits holds this setting or is inside it. Waiting at {shown(words(other) ?? "")}: <Happens change={other} />. Undo it first.</Status>
               {undoButton(other)}
@@ -247,9 +257,9 @@ function Changeable({ editing, row, role }: { editing: Editing; row: Named; role
     }
   };
 
-  const held = !ready || reading || off !== undefined;
+  const held = !ready || reading || undoing || !may || off !== undefined;
   const hint = field === undefined ? undefined
-    : field.kind === "list" ? "One value on each line."
+    : field.kind === "list" ? "One value on each line. Spaces around a value and empty lines are left out."
     : field.kind === "yaml" ? "Write it as YAML: a text that looks like a number takes quotes, such as \"110\"."
     : undefined;
   const set = (value: string) => {
@@ -287,7 +297,7 @@ function Changeable({ editing, row, role }: { editing: Editing; row: Named; role
             )}
             <p className="acts">
               {canSet && <button type="submit" disabled={held}>Change</button>}
-              {row.outcome.kind !== "left-out" && <button type="button" className="outline" disabled={held} onClick={() => write("leave-out")}>Leave it out here</button>}
+              {canLeave && <button type="button" className="outline" disabled={held} onClick={() => write("leave-out")}>Leave it out here</button>}
               {canRemove && <button type="button" className="outline" aria-describedby={then} disabled={held} onClick={() => write("unset")}>Remove this machine's setting</button>}
               <button type="button" className="outline" ref={canSet ? undefined : (input as never)} onClick={close}>Cancel</button>
             </p>

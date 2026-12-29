@@ -151,17 +151,21 @@ client makes one.
 3. Type or choose the new value and press **Change**. The line now shows what waits, with **Undo**.
 
 - You need the role `author`.
-- You can change only a setting that the page shows. A password or key cannot be typed here, and a
-  machine's role is not changed here.
+- You can change only a setting that the page shows. A line that holds a password or key offers no
+  change, and a machine's role is not changed here.
+- Do not type a password or key into any field. Where nothing marks a setting as secret, the server
+  stores what you type as text.
 - Type a text without quotes, also `true` or `110`. In a box that asks for YAML, put quotes around
-  such a text: `"110"`. In a list, put one item on each line.
+  such a text: `"110"`. In a list, put one item on each line; spaces around an item and empty lines
+  are left out.
 - **Leave it out here** removes the setting at this place, also where a wider place gives it.
 - On the page of one machine, **Remove this machine's setting** takes out what the machine's own
   settings say. The page says what the machine gets then, where it knows. There you can change
   something only if you may read the machine's own settings.
 - Where the server refuses, its sentence stands below the field. Your text stays there until you press
   **Cancel** or leave the page.
-- If somebody changed the line in the meantime, nothing is written. Read the line and press again.
+- If somebody changed what waits for the line since you pressed **Change**, nothing is written. Read
+  the line and press again.
 
 ## See the changes that wait, and undo one
 
