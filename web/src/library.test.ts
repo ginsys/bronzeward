@@ -136,6 +136,15 @@ describe("the Library", () => {
     expect(box.textContent).not.toContain("s3cret");
   });
 
+  test("names nothing a text only removes: a deleted document, a deleted block, and a document that holds only deletes", async () => {
+    library();
+    answers["/fragment-revisions/frv_ntp"] = { id: "frv_ntp", document: "apiVersion: v1alpha1\nkind: HostnameConfig\n$patch: delete\n---\napiVersion: v1alpha1\nkind: KubeNodeConfig\nlabels:\n  example.test/rack:\n    $patch: delete\n---\nmachine:\n  nodeLabels:\n    example.test/zone:\n      $patch: delete\n  time:\n    disabled: true\n" };
+    answers["/fragment-revisions/frv_dns"] = { id: "frv_dns", document: "apiVersion: v1alpha1\nkind: HostnameConfig\n$patch: delete\n" };
+    await mount();
+    await until(() => cells(FRAGMENTS, "ntp")[0] === "machine.time.disabled");
+    await until(() => cells(FRAGMENTS, "dns")[0] === "nothing");
+  });
+
   test("shows no name that could reorder the line, and says where a text was not read or cannot be", async () => {
     library();
     answers["/fragment-revisions/frv_ntp"] = { id: "frv_ntp", document: "machine:\n  nodeLabels:\n    \"a\\u202eb\": x\n" };

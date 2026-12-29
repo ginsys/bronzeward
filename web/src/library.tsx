@@ -75,7 +75,16 @@ const USED = "Used in the clusters you may see";
 
 const NAMES_SHOWN = 3;
 
-// The settings a text speaks of, by name alone and never a value: each path of the old form, and each other document by its
+// What a value sets once its removals (`$patch: delete`, compilation §6.4) are taken away; undefined where it only removes.
+function kept(v: unknown): unknown {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) return v;
+  if ((v as { $patch?: unknown }).$patch === "delete") return undefined;
+  const all = Object.entries(v);
+  const left = all.map(([k, x]) => [k, kept(x)] as const).filter(([, x]) => x !== undefined);
+  return all.length > 0 && left.length === 0 ? undefined : Object.fromEntries(left);
+}
+
+// The settings a text sets, by name alone and never a value: each path of the old form, and each other document by its
 // kind and name. Undefined where the text cannot be read.
 function settingsOf(text: string): string[] | undefined {
   const names: string[] = [];
@@ -87,10 +96,11 @@ function settingsOf(text: string): string[] | undefined {
   try {
     for (const doc of parseAllDocuments(text)) {
       if (doc.errors.length > 0) return undefined;
-      const body = (doc.toJS() ?? {}) as Record<string, unknown>;
-      if (typeof body.kind === "string") names.push(settingName(typeof body.name === "string" ? `${body.kind}/${body.name}` : body.kind, "").title);
-      // `version` says which form the text is in; it sets nothing.
-      else paths([], Object.fromEntries(Object.entries(body).filter(([k]) => k !== "version")));
+      // `version` says which form the text is in, and the other three name a document: none of them is a setting.
+      const { apiVersion: _, version: __, kind, name, ...rest } = (doc.toJS() ?? {}) as Record<string, unknown>;
+      const left = kept(rest);
+      if (typeof kind !== "string") paths([], left);
+      else if (left !== undefined) names.push(settingName(typeof name === "string" ? `${kind}/${name}` : kind, "").title);
     }
   } catch {
     return undefined;
@@ -98,10 +108,14 @@ function settingsOf(text: string): string[] | undefined {
   return names;
 }
 
+// Each read text is parsed once: every later answer draws the whole list again.
+const NAMES = new WeakMap<object, readonly string[] | undefined>();
+
 function sets(read: unknown) {
   if (read === undefined) return "reading";
   if (read === null) return "not read";
-  const names = settingsOf((read as { document: string }).document);
+  if (!NAMES.has(read as object)) NAMES.set(read as object, settingsOf((read as { document: string }).document));
+  const names = NAMES.get(read as object);
   if (names === undefined) return "not shown";
   const more = names.length - NAMES_SHOWN;
   return `${names.slice(0, NAMES_SHOWN).map(called).join(", ") || "nothing"}${more > 0 ? ` and ${more} more` : ""}`;

@@ -1153,7 +1153,7 @@ library save never touches the cluster's, and adopting it there meets
 | New fragment | "For more than one cluster. For one cluster only, add it in a change of that cluster." |
 | New profile, with no fragment | what a profile is, its name, and "Make a fragment first." |
 | after a save of something no cluster uses | "No machine has changed. No cluster uses it yet. To use it, adopt it in a change of a cluster." |
-| after a save of a fragment a cluster uses | "No machine has changed. No cluster gets it before it takes it." |
+| after a save of a fragment a cluster uses | "No machine has changed. A cluster keeps what it has until it takes the new version." |
 
 The command line has `fragment save <name> --file <f>`, with `--contract`,
 `--base` and `--profile <name>[=<prv>]`; `profile save <name> --fragments

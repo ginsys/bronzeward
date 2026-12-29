@@ -21,7 +21,7 @@ import { ClusterLink } from "./titles.tsx";
 import { inSection } from "./where.tsx";
 import {
   libraryBase, libraryNeedsRevision, libraryOneSetting, libraryProfileKeeps, libraryProfileSaved, libraryProfileTakes, librarySaved,
-  LIBRARY_BAD_NAME, LIBRARY_FIRST_NAME, LIBRARY_FIRST_SETTING, LIBRARY_HOLDERS, LIBRARY_NAME_EXISTS, LIBRARY_NAMED_HERE,
+  LIBRARY_BAD_NAME, LIBRARY_CHANGE_OR_CLEAR, LIBRARY_FIRST_NAME, LIBRARY_FIRST_SETTING, LIBRARY_HOLDERS, LIBRARY_NAME_EXISTS, LIBRARY_NAMED_HERE,
   LIBRARY_NO_SECRET, LIBRARY_NONE_TICKED, LIBRARY_NOT_USED, LIBRARY_STORED_NOTHING, LIBRARY_TAKEN_OUT, LIBRARY_TEXT_NOT_READ,
   LIBRARY_THEIR_TEXT, LIBRARY_TOO_MANY, LIBRARY_UNCHANGED, LIBRARY_USED, NAME_NOT_SHOWN, NEW_FRAGMENT_HEADING, NEW_FRAGMENT_NAME,
   NEW_FRAGMENT_NO_VERSION, NEW_FRAGMENT_NOTE, NEW_FRAGMENT_VERSION, NONE_YOU_MAY_SEE,
@@ -51,11 +51,11 @@ export const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x
 
 // The settings a refused overlap names, each as its sheet and its name there, with the fragments that speak of it. No value
 // comes with it.
-export function overlaps(settings: unknown): string[] {
+export function overlaps(settings: unknown, then: string): string[] {
   if (!Array.isArray(settings)) return [];
   return (settings as { document?: unknown; pointer?: unknown; fragments?: unknown }[]).map((s) => {
     const at = settingName(String(s.document ?? ""), String(s.pointer ?? ""));
-    return libraryOneSetting(strings(s.fragments).map(called), called(at.title), called(at.name));
+    return libraryOneSetting(strings(s.fragments).map(called), called(at.title), called(at.name), then);
   });
 }
 
@@ -147,7 +147,7 @@ function Editor({ name, head, contract, opened, initial, holders, onSaved, onSta
   const on = (p: Holder) => choice.get(p.profile) ?? (!many && p.fragmentRevision === base);
   const ticked = offered.filter(on);
   const problem = o?.kind === "refused" ? o.problem : null;
-  const settings = overlaps(problem?.["settings"]);
+  const settings = overlaps(problem?.["settings"], LIBRARY_CHANGE_OR_CLEAR);
 
   async function readTheirs() {
     const f = await read<Fragment>(`/fragments/${enc(head!)}`);
@@ -198,12 +198,11 @@ function Editor({ name, head, contract, opened, initial, holders, onSaved, onSta
       )}
       {holders !== undefined && holders !== null && (
         <div>
-          <h3>{LIBRARY_HOLDERS}</h3>
+          <h4>{LIBRARY_HOLDERS}</h4>
           {many && <p>{LIBRARY_NONE_TICKED}</p>}
           <Holders holders={holders} ticks={{ on, set: (p, yes) => setChoice((c) => new Map(c).set(p.profile, yes)), disabled: locked, named: problem?.["profile"] }} />
         </div>
       )}
-      {settings.length > 0 && <ul aria-label="Settings two fragments speak of">{settings.map((s) => <li key={s}>{s}</li>)}</ul>}
       <p className="after-form">
         <button type="button" onClick={save} disabled={gate !== undefined || blocked !== undefined || sending} aria-describedby={gate !== undefined || blocked !== undefined ? reason : undefined}>Save</button>
         {(gate ?? blocked) !== undefined && <span id={reason}> {gate ?? blocked}</span>}
@@ -211,6 +210,7 @@ function Editor({ name, head, contract, opened, initial, holders, onSaved, onSta
       {note !== undefined && <Status testid="editor-note">{note}</Status>}
       <div data-testid="library-write">
         <WriteResult w={w} done={(data) => <Saved kind="fragments" name={name} body={data as Fragment} />} />
+        {settings.length > 0 && <ul aria-label="Settings two fragments speak of">{settings.map((s) => <li key={s}>{s}</li>)}</ul>}
         {o?.kind === "refused" && <p>{LIBRARY_STORED_NOTHING}</p>}
         {isStaleBase(o) && head === undefined && <p>{LIBRARY_NAME_EXISTS} <Ref to="/sources">Open the Library</Ref>.</p>}
       </div>
