@@ -185,7 +185,7 @@ function PlaceItem({ cluster, place }: { cluster: string; place: Place }) {
           {here.withoutRole.length > 0 && <Status>Left out, since no role is recorded for them: {view.list(here.withoutRole.map((m) => m.id))}.</Status>}
           <Unread answer={here} what="What stands here" view={view} />
           <Refused answer={here} view={view} />
-          <Waiting onPage={onPage} wider={place === "all" ? [] : [{ place: "all" }]} />
+          <Waiting onPage={onPage} wider={place === "all" ? [] : [{ place: "all" }]} contract={c.kind === "ok" ? c.data.contract : ""} />
           {here.readable && (
             <section className="near" aria-label={place === "all" ? "For all machines" : `Only for ${TITLES[place]}`}>
               <h3>{place === "all" ? "For all machines" : `Only for ${TITLES[place]}`}</h3>

@@ -280,6 +280,99 @@ describe("what waits without a line of its own", () => {
   });
 });
 
+describe("a waiting change of a setting that cannot be typed here", () => {
+  test.each<[string, Partial<Change>]>([
+    ["a password or key", { document: "KubeNodeConfig", pointer: "/annotations/team", value: "a\n" }],
+    ["a network card", { document: "LinkConfig/eth0", pointer: "/mtu", value: "1500\n" }],
+  ])("%s has Undo and no Change", async (_, over) => {
+    serve([], [change("chg_1", over)]);
+    await mount();
+    await until(() => button("Add a setting") !== undefined, box);
+    const li = waitsHere()!.querySelector("li.setting")!;
+    expect(button("Undo", li)).toBeDefined();
+    expect(button("Change", li)).toBeUndefined();
+  });
+});
+
+describe("the panel that wrote, and the name it wrote", () => {
+  test("a late answer to an earlier panel leaves the one picked since", async () => {
+    let answerNow!: (r: Response) => void;
+    const waiting = change("chg_1", { document: "SysctlConfig", pointer: "/params/vm.z", value: "1\n" });
+    serve([], [waiting]);
+    await mount();
+    await until(() => button("Change", waitsHere() ?? box) !== undefined, box);
+    await press(button("Change", waitsHere()!)!);
+    await put(waitsHere()!.querySelector("input, textarea")!, "2");
+    await pick("certsan", "v1alpha1 · machine.certSANs");
+    await put(adding().querySelector("textarea")!, "a.example");
+    answers = [(() => new Promise<Response>((r) => (answerNow = r))) as unknown as () => Response];
+    await add();
+    // The page reads again, and Read again on the other panel closes every field, the one that is writing too.
+    serve([line("/machine/sysctls/b")], [waiting]);
+    await mount("place=all", ["viewer", "author"], { ...reads, again: 200 });
+    await press(button("Read again", waitsHere()!)!);
+    await put(labelled("Find a setting"), "sysctl");
+    await press(hit("SysctlConfig · params"));
+    await put(labelled("New value"), TYPED);
+    await act(async () => answerNow(made({})()));
+    await settle();
+    expect(labelled("New value").value).toBe(TYPED);
+  });
+
+  test("a refusal of one name goes when another name is typed, and the value stays", async () => {
+    serve();
+    await mount();
+    await pick("sysctl", "SysctlConfig · params");
+    await put(labelled("Name"), "vm.a");
+    await put(labelled("New value"), TYPED);
+    answers = [refusal(422, "validation-failed", { rule: "not-decodable", detail: "Talos does not take this." })];
+    await add();
+    expect(adding().textContent).toContain("Talos does not take this.");
+    await put(labelled("Name"), "vm.b");
+    expect(adding().textContent).not.toContain("Talos does not take this.");
+    expect(labelled("New value").value).toBe(TYPED);
+  });
+
+  test("the waiting change that a refusal named is no base of a write under another name", async () => {
+    const other = { document: "SysctlConfig", pointer: "/params/vm.a", value: "1\n" };
+    serve();
+    await mount();
+    await pick("sysctl", "SysctlConfig · params");
+    await put(labelled("Name"), "vm.a");
+    await put(labelled("New value"), "2");
+    answers = [() => {
+      served[LIST] = { items: [change("chg_1", other)] };
+      return refusal(409, "conflict", { rule: "stale-base", change: "chg_1", revision: 7 });
+    }];
+    await add();
+    await put(labelled("Name"), "vm.b");
+    answers = [made({ document: "SysctlConfig", pointer: "/params/vm.b" })];
+    await add();
+    expect(body()).toMatchObject({ pointer: "/params/vm.b" });
+    expect(body()).not.toHaveProperty("baseRevision");
+  });
+
+  test("Cancel forgets the words that were typed to find", async () => {
+    serve();
+    await mount();
+    await find("vm.max_map_count");
+    await press(button("Cancel", adding())!);
+    await press(button("Add a setting")!);
+    expect(labelled("Find a setting").value).toBe("");
+  });
+
+  test("Go to it for a line that went since the pick goes back to the list", async () => {
+    let times = 100;
+    serve([line("/machine/certSANs", { value: "- a.example\n" })]);
+    await mount();
+    await pick("certsan", "v1alpha1 · machine.certSANs");
+    serve();
+    await mount("place=all", ["viewer", "author"], { ...reads, again: ++times });
+    await press(button("Go to it", adding())!);
+    expect(box.querySelector("section.adding input[type=search]")).not.toBeNull();
+  });
+});
+
 describe("what is typed to find, and what is typed under it", () => {
   test("words that find a setting under a typed name are not said to find nothing", async () => {
     serve();

@@ -90,7 +90,7 @@ function MachineItem({ cluster, machine, listed }: { cluster: string; machine: s
         <div key={machine} ref={column} tabIndex={-1}><Changing cluster={cluster} target={{ machine, name }} schema={schema} hold={hold} unable={one.ownText === "read" ? undefined : NOT_HERE}>
           <p>{role == null ? "no role recorded" : safeWord(roleWord(role))}, in cluster {safeWord(c.data.name)}. <Ref to={`/machines/${encodeURIComponent(machine)}`}>Page of this machine</Ref></p>
           <Sentences answer={one} rows={[...rows.machine, ...rows.role, ...rows.all]} notRead={all?.notRead.filter((n) => n.machines.includes(machine)) ?? []} view={view} role={roleOf} />
-          <Waiting onPage={onPage} wider={above} />
+          <Waiting onPage={onPage} wider={above} contract={c.data.contract} />
           {rows.machine.length > 0 && (
             <section className="near" aria-label={`Only for ${name}`}>
               <h3>Only for {name}</h3>

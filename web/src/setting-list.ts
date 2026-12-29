@@ -66,9 +66,9 @@ export function findable(schema: FormSchema, secrets: SecretFields): Findable[] 
       if (kind === "" && path.join("/") === "machine/type") return one("role");
       // One text or a list of texts is typed as a text.
       if (Array.isArray(s["oneOf"])) return one(s["oneOf"].some((o) => obj(o)["type"] === "string") ? undefined : "block");
+      // The schema shows a block here and the decoder reads a list of blocks, so nothing typed below it would be taken.
+      if (kind === "" && path.join("/") === "machine/acceptedCAs") return one("block");
       const choices = s["enum"];
-      // A setting that the schema allows one value for names what the document is.
-      if (Array.isArray(choices) && choices.length <= 1) return one("naming");
       if (s["type"] === "array") return one(secrets.listedBelow(def, path) ? "secret-list" : resolve(s["items"], defs) === undefined ? "block" : undefined);
       const props = obj(s["properties"]);
       if (Object.keys(props).length > 0) return Object.entries(props).forEach(([name, p]) => walk(p, [...path, name], own, depth + 1));
@@ -89,6 +89,13 @@ export function targetOf(s: Findable, name: string, key: string): { document: st
     document: s.named ? `${s.kind}/${name}` : s.kind,
     pointer: s.path.map((p) => `/${escapePointer(p === "*" ? key : p)}`).join(""),
   };
+}
+
+/** Whether `document` and `pointer` name a setting that can be typed here. */
+export function addable(all: readonly Findable[], document: string, pointer: string): boolean {
+  const kind = document.split("/")[0]!;
+  const at = pointer.split("/").slice(1);
+  return all.some((s) => s.not === undefined && s.kind === kind && s.path.length === at.length && s.path.every((p, i) => p === "*" || p === at[i]));
 }
 
 // What the search reads of a setting: its kind, its dotted path and the first line of its help.

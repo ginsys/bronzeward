@@ -7,7 +7,7 @@ import { Changeable, type Editing, here, type Target, useChanging } from "./chan
 import { type Named, type Row, settingWords, sheets } from "./configuration-rows.ts";
 import { firstLine } from "./config-tree.ts";
 import { SettingName, shown, TITLES } from "./configuration.tsx";
-import { type Findable, findable, has, search, targetOf, type Why } from "./setting-list.ts";
+import { addable, type Findable, findable, has, search, targetOf, type Why } from "./setting-list.ts";
 import { focusLost } from "./shell.tsx";
 import { secretFieldsFor } from "./talos-secret-fields.ts";
 
@@ -31,26 +31,34 @@ const emptyRow = (document: string, pointer: string): Row => ({
 const idOf = (s: Findable) => `${s.def} ${s.path.join("/")}`;
 const nameOf = (s: Findable) => `${s.kind || "v1alpha1"} · ${s.path.filter((p) => p !== "*").join(".")}`;
 
-// The lines of the page that carry a setting: the one that names `setting` is opened and takes the cursor.
-function goTo(from: Element, setting: string): void {
+// The lines of the page that carry a setting: the one that names `setting` is opened and takes the cursor. Whether there is one.
+function goTo(from: Element, setting: string): boolean {
   const li = [...from.closest(".configuration")!.querySelectorAll<HTMLElement>("[data-setting]")].find((e) => e.dataset["setting"] === setting);
-  if (li === undefined) return;
+  if (li === undefined) return false;
   for (let d = li.closest("details"); d !== null; d = d.parentElement!.closest("details")) d.open = true;
   const change = li.querySelector<HTMLButtonElement>("button[aria-expanded]");
-  if (change === null) return li.focus();
-  change.focus();
-  change.click();
+  if (change === null) li.focus();
+  else {
+    change.focus();
+    change.click();
+  }
+  return true;
 }
 
-export function AddSetting({ onPage, contract }: { onPage: ReadonlySet<string>; contract: string }) {
-  const editing = useChanging();
-  const schema = editing?.schema;
+// The settings of a Talos version: nothing while the list of secret fields loads, and no `all` where there is no list.
+function useSettings(contract: string, schema: Editing["schema"]): { all: readonly Findable[] | undefined } | undefined {
   const [list, setList] = useState<{ contract: string; all: readonly Findable[] | undefined }>();
   useEffect(() => {
     let live = true;
     void secretFieldsFor(contract).then((s) => live && setList({ contract, all: s.list && schema !== undefined ? findable(schema, s) : undefined }));
     return () => void (live = false);
   }, [contract, schema]);
+  return list?.contract === contract ? list : undefined;
+}
+
+export function AddSetting({ onPage, contract }: { onPage: ReadonlySet<string>; contract: string }) {
+  const editing = useChanging();
+  const list = useSettings(contract, editing?.schema);
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const [picked, setPicked] = useState<{ setting: Findable; there: boolean }>();
@@ -65,7 +73,7 @@ export function AddSetting({ onPage, contract }: { onPage: ReadonlySet<string>; 
     to.focus();
   });
   if (editing === undefined || !editing.may) return null;
-  if (list?.contract !== contract) return null;
+  if (list === undefined) return null;
   const all = list.all;
   if (all === undefined) return <p className="note">This page has no list of settings for Talos {shown(contract)}, so none can be added here.</p>;
 
@@ -89,10 +97,14 @@ export function AddSetting({ onPage, contract }: { onPage: ReadonlySet<string>; 
     setPicked(undefined);
     go.current = "finder";
   };
-  const done = (setting: string) => {
+  // Closes the whole of it, with the words that were typed to find.
+  const close = () => {
     setPicked(undefined);
     setOpen(false);
     setTyped("");
+  };
+  const done = (setting: string) => {
+    close();
     editing.land(setting);
     go.current = "opener";
   };
@@ -101,10 +113,7 @@ export function AddSetting({ onPage, contract }: { onPage: ReadonlySet<string>; 
       <h4>Add a setting</h4>
       {picked !== undefined ? (
         // Words that the setting does not itself carry are taken for the name that the person wants under it.
-        <Picked key={idOf(picked.setting)} editing={editing} {...picked} given={picked.setting.path.includes("*") && !has(picked.setting, typed) ? typed.trim() : ""} stands={stands} done={done} back={back} leave={() => {
-          setPicked(undefined);
-          setOpen(false);
-        }} />
+        <Picked key={idOf(picked.setting)} editing={editing} {...picked} given={picked.setting.path.includes("*") && !has(picked.setting, typed) ? typed.trim() : ""} stands={stands} done={done} back={back} leave={close} />
       ) : (
         <>
           <label>Find a setting <small>Part of its name, for example certSAN or sysctl.</small>
@@ -112,7 +121,7 @@ export function AddSetting({ onPage, contract }: { onPage: ReadonlySet<string>; 
           </label>
           <Found all={all} typed={typed} pick={pick} />
           <p><button type="button" className="outline" onClick={() => {
-            setOpen(false);
+            close();
             go.current = "opener";
           }}>Cancel</button></p>
         </>
@@ -171,8 +180,8 @@ function Found({ all, typed, pick }: { all: readonly Findable[]; typed: string; 
   );
 }
 
-// `there`: the setting had a line when it was picked. `given` starts the Name field. `leave` closes the whole of it and leaves
-// the cursor alone.
+// `there`: the setting had a line when it was picked; that line can have gone since. `given` starts the Name field. `leave`
+// closes the whole of it and leaves the cursor alone.
 function Picked({ editing, setting, there, given, stands, done, back, leave }: {
   editing: Editing; setting: Findable; there: boolean; given: string; stands: (setting: string) => boolean; done: (setting: string) => void; back: () => void; leave: () => void;
 }) {
@@ -196,9 +205,15 @@ function Picked({ editing, setting, there, given, stands, done, back, leave }: {
   const taken = missing === undefined && stands(words);
   // With nothing typed here there is nothing to keep; a typed name keeps its fields.
   const goToIt = (from: Element) => {
-    goTo(from, words);
-    if (there) leave();
+    const found = goTo(from, words);
+    if (there) (found ? leave : back)();
   };
+  // A write's late answer closes the panel that sent it and no other.
+  const drawn = useRef(false);
+  useEffect(() => {
+    drawn.current = true;
+    return () => void (drawn.current = false);
+  }, []);
   const enter = (set: (v: string) => void, other: string) => (value: string) => {
     typing(naming, value !== "" || other !== "");
     set(value);
@@ -237,7 +252,7 @@ function Picked({ editing, setting, there, given, stands, done, back, leave }: {
       {head}
       <div ref={value}>
         <Changeable editing={editing} row={{ ...emptyRow(doc, pointer), name: setting.path.join("."), help: undefined }} role="" added={{
-          fields, typed: name !== "" || key !== "", check: () => missing ?? (taken ? STANDS : undefined), done: () => done(words), close: back,
+          fields, typed: name !== "" || key !== "", check: () => missing ?? (taken ? STANDS : undefined), done: () => drawn.current && done(words), close: back,
         }} />
       </div>
     </>
@@ -246,9 +261,11 @@ function Picked({ editing, setting, there, given, stands, done, back, leave }: {
 
 type Waits = Row & { readonly at: Target; readonly id: string };
 
-// What waits for a setting that no line of the page names: at this place, and at the wider ones that reach it.
-export function Waiting({ onPage, wider }: { onPage: ReadonlySet<string>; wider: readonly Target[] }) {
+// What waits for a setting that no line of the page names: at this place, and at the wider ones that reach it. A line
+// offers Change only for a setting that can be typed here.
+export function Waiting({ onPage, wider, contract }: { onPage: ReadonlySet<string>; wider: readonly Target[]; contract: string }) {
   const editing = useChanging();
+  const all = useSettings(contract, editing?.schema)?.all;
   // A line that the person acted on stays, with what it says, after its change is gone.
   const [kept, setKept] = useState<ReadonlyMap<string, Waits>>(new Map());
   if (editing === undefined) return null;
@@ -273,7 +290,7 @@ export function Waiting({ onPage, wider }: { onPage: ReadonlySet<string>; wider:
                 <h5>{shown(s.title)}</h5>
                 <ul>
                   {(s.rows as readonly (Named & Waits)[]).map((r) => (
-                    <Line key={r.id} editing={editing} row={r} own={JSON.stringify(r.at) === JSON.stringify(editing.target)} touched={() => setKept((k) => new Map(k).set(r.id, r))} />
+                    <Line key={r.id} editing={editing} row={r} own={JSON.stringify(r.at) === JSON.stringify(editing.target)} typable={all !== undefined && addable(all, r.document, r.pointer)} touched={() => setKept((k) => new Map(k).set(r.id, r))} />
                   ))}
                 </ul>
               </section>
@@ -285,7 +302,7 @@ export function Waiting({ onPage, wider }: { onPage: ReadonlySet<string>; wider:
   );
 }
 
-function Line({ editing, row, own, touched }: { editing: Editing; row: Named & Waits; own: boolean; touched: () => void }) {
+function Line({ editing, row, own, typable, touched }: { editing: Editing; row: Named & Waits; own: boolean; typable: boolean; touched: () => void }) {
   const li = useRef<HTMLLIElement>(null);
   const setting = settingWords(row.document, row.pointer);
   useEffect(() => {
@@ -299,7 +316,7 @@ function Line({ editing, row, own, touched }: { editing: Editing; row: Named & W
       <SettingName name={row.name} />
       <div className="setting-said" />
       {row.help !== undefined && <p className="help">{firstLine(row.help)}</p>}
-      <Changeable editing={own ? editing : { ...editing, target: row.at, may: false }} row={row} role="" bare
+      <Changeable editing={{ ...editing, target: row.at, may: own && typable && editing.may }} row={row} role="" bare
         waits={own || "machine" in row.at ? undefined : TITLES[row.at.place]} touched={touched} />
     </li>
   );
