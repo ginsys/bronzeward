@@ -90,6 +90,9 @@ var spreadCases = []struct {
 	{"a deep list just under", under(deepest("l: " + ones(15396))...), ""},
 	{"a list aliased deep", aliasedList(5), ruleTooLarge},
 	{"a list aliased deep just under", aliasedList(4), ""},
+	// The list alone counts under the limit, and the alias at the top counts it once more.
+	{"an alias less deep than its anchor", under(append(deepest("l: &s "+ones(10000)), "t: *s")...), ruleTooLarge},
+	{"a list under a long key of tildes", underKey(strings.Repeat("~", 300000), 7), ruleTooLarge},
 	// An item counts 31 and the digits of its index at the anchor, and 236 more at the alias.
 	{"an alias deeper than its anchor", under(append([]string{"s: &s " + ones(13633)}, deepest("l: *s")...)...), ruleTooLarge},
 	{"an alias deeper than its anchor just under", under(append([]string{"s: &s " + ones(13632)}, deepest("l: *s")...)...), ""},
@@ -169,11 +172,22 @@ func TestSpreadEmbedded(t *testing.T) {
 		}
 		return manifests(b.String())
 	}
+	// aliased is n entries in a string near the top and an alias of it under a key of 500,000 bytes.
+	aliased := func(n int) (string, Declarations) {
+		lines := []string{"a: &d |"}
+		for i := range n {
+			lines = append(lines, fmt.Sprintf("  a%d: 1", i))
+		}
+		lines = append(lines, "? "+strings.Repeat("k", 500000), ": {b: *d}")
+		return under(lines...), Declarations{Embedded: []Embedded{{Path: "doc[0]/machine/kubelet/extraConfig/a", Format: "yaml"}}}
+	}
 	for _, c := range []struct {
 		name string
 		text func() (string, Declarations)
 		want Rule
 	}{
+		{"its entries at an alias under a long key", func() (string, Declarations) { return aliased(7) }, ruleTooLarge},
+		{"its entries at an alias under a long key just under", func() (string, Declarations) { return aliased(6) }, ""},
 		{"many lines in a deep place", func() (string, Declarations) { return deep(17200) }, ruleTooLarge},
 		{"many lines in a deep place just under", func() (string, Declarations) { return deep(17000) }, ""},
 		{"many entries of its own", func() (string, Declarations) { return wide(4200) }, ruleTooLarge},

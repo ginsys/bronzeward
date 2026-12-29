@@ -499,7 +499,8 @@ give a node a path that reads as an embedded document's.
    value, and each line of a comment above or below a key or a value, counts 2
    for each list or block that it stands in. An identified embedded document
    counts as the larger of the further lines of its string where it stands and
-   its own entries, whose paths begin with its holder's. Where a text is taken,
+   its own entries, whose paths begin with its holder's. An alias counts where
+   it stands, and as its anchor does where it stands less deep. Where a text is taken,
    the refusal of this bound says that it has too many settings or list items, or
    that they stand too deep or under too long names, and to split it in two texts
    or nest less. No text nests more than 128 lists and
