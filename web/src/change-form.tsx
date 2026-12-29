@@ -144,16 +144,16 @@ function Changeable({ editing, row, role }: { editing: Editing; row: Named; role
   const input = useRef<HTMLElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const answer = useRef<HTMLDivElement>(null);
-  // Where the cursor goes at the next drawing: kept where the person moved on to another row or control meanwhile.
-  const go = useRef<"field" | "row">(undefined);
+  // Whether the cursor comes back at the next drawing, to the field where a panel is open then and else to the row; not
+  // where the person moved on to another row or control meanwhile.
+  const go = useRef(false);
   useEffect(() => {
-    const to = go.current;
-    if (to === undefined) return;
+    if (!go.current) return;
     const at = document.activeElement;
-    if (!focusLost(at, document.body) && !box.current!.contains(at)) return void (go.current = undefined);
-    const next = to === "field" ? input.current : opener.current ?? answer.current;
+    if (!focusLost(at, document.body) && !box.current!.contains(at)) return void (go.current = false);
+    const next = input.current ?? opener.current ?? answer.current;
     if (next === null || next.matches(":disabled, fieldset:disabled *")) return;
-    go.current = undefined;
+    go.current = false;
     next.focus();
   });
 
@@ -165,11 +165,11 @@ function Changeable({ editing, row, role }: { editing: Editing; row: Named; role
     setBefore(w);
     setRefused(undefined);
     setSeen(mine?.revision);
-    go.current = "field";
+    go.current = true;
   };
   const close = () => {
     setField(undefined);
-    go.current = "row";
+    go.current = true;
   };
 
   const write = (act: Act) => {
@@ -179,15 +179,15 @@ function Changeable({ editing, row, role }: { editing: Editing; row: Named; role
       if ("refused" in t) {
         setRefused(t.refused);
         setBefore(w);
-        go.current = "field";
+        go.current = true;
         return;
       }
       value = t.yaml;
     }
     setRefused(undefined);
     // After a refusal for a stale base the panel has named the change that waits now, so the next press is about that one.
-    const told = answered?.outcome?.kind === "refused" && answered.outcome.problem?.["rule"] === "stale-base";
-    const base = told ? mine?.revision : seen;
+    const o = answered?.outcome;
+    const base = o?.kind === "refused" && o.problem?.["rule"] === "stale-base" ? (o.problem["revision"] as number | undefined) : seen;
     setSeen(base);
     send({
       method: "POST", path: changesPath(cluster), resource: changesPath(cluster),
@@ -198,7 +198,7 @@ function Changeable({ editing, row, role }: { editing: Editing; row: Named; role
       },
       settled: (o) => {
         if (o.kind === "done") close();
-        else go.current = "field";
+        else go.current = true;
         editing.reload();
       },
     });
@@ -211,9 +211,11 @@ function Changeable({ editing, row, role }: { editing: Editing; row: Named; role
   const undo = (change: Change) => {
     const named = `${shown(words(change) ?? `the change "${what(change)}"`)}, ${placeTitle(change, target)}`;
     setUndone({ change, label: named });
-    sendUndo(undoSpec(cluster, change, () => editing.removed(change.id), () => {
+    sendUndo(undoSpec(cluster, change, () => {
+      editing.removed(change.id);
       if (change.id === mine?.id) setSeen(undefined);
-      go.current = field === undefined ? "row" : "field";
+    }, () => {
+      go.current = true;
       editing.reload();
     }));
   };
@@ -257,7 +259,7 @@ function Changeable({ editing, row, role }: { editing: Editing; row: Named; role
     }
   };
 
-  const held = !ready || reading || undoing || !may || off !== undefined;
+  const held = !ready || reading || undoing || !offered || off !== undefined;
   const hint = field === undefined ? undefined
     : field.kind === "list" ? "One value on each line. Spaces around a value and empty lines are left out."
     : field.kind === "yaml" ? "Write it as YAML: a text that looks like a number takes quotes, such as \"110\"."

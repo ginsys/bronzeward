@@ -29,9 +29,9 @@ function held(node: unknown, type: PlainType["type"]): string | undefined {
 }
 
 // What the server's YAML reader can take for a yes or no, a number or a time where this page's reader reads a text.
-const NOT_TEXT = /^(?:yes|no|on|off|y|n)$|^[-+]?\.?\d[\d_]*(?:\.[\d_]*)?(?:e[-+]?\d[\d_]*)?$|^[-+]?0[box][\da-f_]+$|^\d{4}-\d\d?-\d\d?(?:$|[t\s])/i;
+const NOT_TEXT = /^(?:yes|no|on|off|y|n)$|^[-+]?\.?\d[\d_]*(?:\.[\d_]*)?(?:e[-+]?\d[\d_]*)?$|^[-+]?0[box][\da-f_]+$|^\d{4}-\d\d?-\d\d?(?:$|[t ]\d\d?:\d)/i;
 const textual = (node: unknown): boolean =>
-  isScalar(node) && typeof node.value === "string" && node.value !== "" && !(node.type === "PLAIN" && NOT_TEXT.test(node.value));
+  isScalar(node) && typeof node.value === "string" && node.value !== "" && !(node.type === "PLAIN" && NOT_TEXT.test(node.value.replace(/_/g, "")));
 
 // The field of the value `from` (undefined where there is none or it is not shown) at a setting that takes `takes`
 // (undefined where the schema does not say).

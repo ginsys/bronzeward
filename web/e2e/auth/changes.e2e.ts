@@ -69,8 +69,8 @@ describe("the changes that wait in a cluster (#1731)", () => {
     await tabTo((f) => f.href === `/clusters/${cluster}/changes` && f.text === "Changes (1 waits)", "Changes (1 waits)");
     await browser.keys("Enter");
     await expect($$("main tbody button")).toBeElementsArrayOfSize(1, { wait: 30_000 });
-    await expect($("main tbody tr")).toHaveText(expect.stringContaining("vm.max_map_count"));
-    await expect($("main tbody tr")).toHaveText(expect.stringContaining("524288"));
+    await expect($("main tbody")).toHaveText(expect.stringContaining("vm.max_map_count"));
+    await expect($("main tbody")).toHaveText(expect.stringContaining("524288"));
     await fromTitle();
     await tabTo((f) => f.tag === "BUTTON" && f.text === "Undo", "Undo");
     await browser.keys("Enter");

@@ -633,3 +633,65 @@ test("the list field says what it leaves out", async () => {
   await press(button("Change", rows()[0]!));
   expect(rows()[0]!.querySelector("form small")!.textContent).toBe(" One value on each line. Spaces around a value and empty lines are left out.");
 });
+
+test("the press after a stale base names the revision that refusal named, not a later one", async () => {
+  serve([line(A), line("/machine/sysctls/b")], [change("chg_1")]);
+  await mount();
+  await open("a");
+  served[LIST] = { items: [change("chg_1", { revision: 8 })] };
+  answers = [refusal(409, "conflict", { rule: "stale-base", change: "chg_1", revision: 8 })];
+  await press(row("a").querySelector<HTMLButtonElement>('form button[type="submit"]')!);
+  await open("b");
+  served[LIST] = { items: [change("chg_1", { revision: 9 })] };
+  answers = [made({ pointer: "/machine/sysctls/b" })];
+  await press(row("b").querySelector<HTMLButtonElement>('form button[type="submit"]')!);
+  await press(row("a").querySelector<HTMLButtonElement>('form button[type="submit"]')!);
+  expect(body()).toMatchObject({ pointer: A, baseRevision: 8 });
+});
+
+test("an Undo that was refused keeps the base the panel was opened with", async () => {
+  serve([line(A)], [change("chg_1")]);
+  await mount();
+  await open();
+  answers = [refusal(403, "forbidden", { detail: "no" })];
+  await press(button("Undo"));
+  answers = [made()];
+  await submit();
+  expect(body()).toMatchObject({ baseRevision: 7 });
+});
+
+test("an open panel sends nothing once its row is a secret", async () => {
+  serve([line(A)]);
+  await mount();
+  await open();
+  await type(TYPED);
+  serve([line(A, { value: undefined, secret: true })]);
+  await mount("place=all", ["viewer", "author"], 58, { ...reads, again: 1 });
+  await act(async () => void form().requestSubmit());
+  await settle();
+  expect(sent).toEqual([]);
+});
+
+test("an Undo answered after the panel was opened leaves the cursor in the field", async () => {
+  serve([line(A)], [change("chg_1")]);
+  await mount();
+  let done!: (r: Response) => void;
+  answers = [() => new Promise<Response>((r) => void (done = r))];
+  await press(button("Undo"));
+  await open();
+  served[LIST] = { items: [] };
+  await act(async () => done(undone()));
+  await settle();
+  expect(document.activeElement).toBe(field());
+});
+
+test("a place that is no place and a machine of the same name are two pages", async () => {
+  serve([line(A)]);
+  await mount();
+  await open();
+  await type(TYPED);
+  const asks = vi.fn((_: string) => false);
+  vi.stubGlobal("confirm", asks);
+  expect(leaving(writes, `${AT}?machine=mch_1`, false, `${AT}?place=mch_1`)).toBe(false);
+  vi.unstubAllGlobals();
+});
