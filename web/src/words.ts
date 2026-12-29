@@ -82,8 +82,12 @@ export const SOURCES_NOTE = "The fragments and profiles that more than one clust
 // A revision as a person says it (design console-pages §3): its number, never its identifier. A revision whose number
 // is not read yet or not served (a server before API revision 33 is refused at sign-in, so only a failed read) says "a revision".
 export const revisionWords = (n: number | null | undefined): string => (typeof n === "number" && n >= 1 ? `revision ${n}` : "a revision");
-export const sourceNote = (kind: string) => `This is one ${kind}, with its revisions below. Open a revision to read that saved state of it.`;
-export const revisionNote = (kind: string) => `A revision is one saved state of a ${kind}. This shows it as it was saved.`;
+// A library entry's saved state is a "version" wherever its pages name it (ginsys/bronzeward#1732); a cluster's own entry
+// stays a "revision" until step 4 of the way of working.
+export const versionWords = (n: number | null | undefined): string => (typeof n === "number" && n >= 1 ? `version ${n}` : "a version");
+const state = (library: boolean) => (library ? "version" : "revision");
+export const sourceNote = (kind: string, library = false) => `This is one ${kind}, with its ${state(library)}s below. Open a ${state(library)} to read that saved state of it.`;
+export const revisionNote = (kind: string, library = false) => `A ${state(library)} is one saved state of a ${kind}. This shows it as it was saved.`;
 export const DEPENDENCIES_NOTE = "Secrets and keys outside Bronzeward that a release needs to be read and applied again. Each row says what the outside thing is, where it is kept, its version and state, and the releases that need it; the alerts raised for them follow.";
 export const NO_DEPENDENCIES = "Nothing outside Bronzeward is needed yet.";
 export const DEPENDENCY_NOTE = "A dependency is an outside thing of which Bronzeward records a version, by provider and object. Below: the releases that depend on it and the alerts raised for it.";
@@ -294,7 +298,7 @@ export const CONTROL_PLANE_NOTE = "A control plane machine is chosen. Applying t
 export const NO_ROLE_NOTE = "A machine imported before its role was stored shows none until it is imported again.";
 /** Shared fragments and profiles (ginsys/bronzeward#1193): the draft page's reach block and the shared page. */
 export const SHARED_REACH_NOTE = "A shared entry reaches no other cluster by itself: each cluster takes it in its own draft and reads it in its own plan. This shows what the draft's entries change for the machines of this cluster, and which other clusters stay as they are. It renders no configuration.";
-export const SHARED_PAGE_NOTE = "A change to a shared fragment or profile reaches no cluster by itself. This page changes no cluster: a cluster takes a revision when it adopts it in its own draft. A cluster marked behind is on an older revision than the shared head.";
+export const SHARED_PAGE_NOTE = "A change to a shared fragment or profile reaches no cluster by itself. This page changes no cluster: a cluster takes a version when it adopts it in its own draft. A cluster marked behind is on an older version than the shared head.";
 /** The apply page's shared block (ginsys/bronzeward#1193): what the release moved, here, and the other clusters as information. */
 export const APPLY_SHARED_NOTE = "This release moved the shared names below for this cluster. Other clusters are named for information only: nothing here chooses, plans or approves anything for them, because one apply is for one cluster. Each cluster takes a shared change in its own draft and reads it in its own plan.";
 export const APPLY_SHARED_UNKNOWN = "Some machines could not be read, so the list may be short.";

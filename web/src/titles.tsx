@@ -35,13 +35,13 @@ export function useBody<T>(path: string | undefined): T | null | undefined {
 
 // A fragment, profile or assignment revision by its number, read once through the page's store: "a revision" until the
 // read answers or where it gave none, never the identifier (console-pages design section 3).
-export function RevisionNumber({ id }: { id: string }) {
+export function RevisionNumber({ id, words = revisionWords }: { id: string; words?: (n: number | undefined) => string }) {
   const view = viewOf(id);
   const body = useBody<{ number?: number }>(view === "fragment-revisions" || view === "profile-revisions" || view === "assignment-revisions" ? `/${view}/${encodeURIComponent(id)}` : undefined);
   // An import-base revision (a provenance source can be one) has no number: it is the imported configuration.
   if (view === "import-base-revisions") return <ImportBaseRef id={id} />;
   // An identifier that is no revision's has no view to link to: say "a revision" instead.
-  return view === undefined ? <>{revisionWords(undefined)}</> : <Id id={id} text={revisionWords(body?.number)} />;
+  return view === undefined ? <>{words(undefined)}</> : <Id id={id} text={words(body?.number)} />;
 }
 
 // A revision named by what it belongs to, for a place where that is not already beside it (a provenance row, ginsys/bronzeward#1409):
