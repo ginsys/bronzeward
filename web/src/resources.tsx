@@ -17,6 +17,7 @@ import { ReleaseItem, ReleaseList } from "./release-page.tsx";
 export { ReleaseItem };
 import { draftRoute, pageKey } from "./draft-paths.ts";
 import { LibraryFragment, NewFragment } from "./library-fragment.tsx";
+import { LibraryProfile, NewProfile } from "./library-profile.tsx";
 import { LibraryLists } from "./library.tsx";
 import { StartChange } from "./start-change.tsx";
 import { DriftItem, driftId } from "./drift.tsx";
@@ -295,7 +296,7 @@ export function Sources() {
       <ListHead heading={LIBRARY} note={SOURCES_NOTE} />
       <div className="start">
         <Action label="New fragment" needs={["author"]} scope="installation" variant="secondary" onClick={() => go("/fragments/new")} />{" "}
-        <StartChange target={{ kind: "profile", name: "", shared: false }} cluster={null} what="New profile" label="New profile" variant="secondary" />
+        <Action label="New profile" needs={["author"]} scope="installation" variant="secondary" onClick={() => go("/profiles/new")} />
       </div>
       {fragments.kind !== "ok" || profiles.kind !== "ok" ? (waitFragments ?? waitProfiles) : (
         <>
@@ -355,7 +356,9 @@ export function SourceItem({ kind, id, opened = false }: { kind: Kind; id: strin
       {(s) => (
         <>
           <Note line={firstSentence(sourceNote(kind))} parts={[sourceNote(kind)]} />
-          {kind === "fragment" && s.cluster === null ? <LibraryFragment key={s.id} head={s as S["FragmentBody"]} onSaved={() => saved((n) => n + 1)} /> : <EditSource kind={kind} s={s} opened={opened} />}
+          {kind === "fragment" && s.cluster === null ? <LibraryFragment key={s.id} head={s as S["FragmentBody"]} onSaved={() => saved((n) => n + 1)} />
+            : kind === "profile" && s.cluster === null ? <LibraryProfile key={s.id} head={s as S["ProfileBody"]} onSaved={() => saved((n) => n + 1)} />
+            : <EditSource kind={kind} s={s} opened={opened} />}
           <Panel title="Details">
             <Fields rows={[
               ["Cluster", <Owner cluster={s.cluster} />],
@@ -842,6 +845,8 @@ export function view(path: string, query: string, go: (to: string) => void): Rea
   if (id === "new" && kind === "clusters") return <AddCluster />;
   // A fragment name is never "new" either: the page that starts a shared fragment from a Talos version (ginsys/bronzeward#1543).
   if (id === "new" && kind === "fragments") return <NewFragment />;
+  // Nor is a profile name in a path: the page that starts a library profile.
+  if (id === "new" && kind === "profiles") return <NewProfile />;
   // Not an identifier either: every cluster's starts with cl_.
   if (id === "onboard" && kind === "clusters") return <OnboardCluster />;
   if (id === "new" && kind === "machines") return <RecordMachine query={query} />;

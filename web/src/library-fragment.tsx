@@ -33,7 +33,7 @@ const enc = encodeURIComponent;
 const SAVE_REVISION = 57;
 
 // A source name as the server takes it (internal/api): a name it would refuse goes into no request address.
-const validName = (name: string) => name.length <= 63 && /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(name);
+export const validName = (name: string) => name.length <= 63 && /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(name);
 
 // The versions this console can list documents for, newest last by their numbers (v1.9 before v1.14), never by their text.
 export const sortVersions = (list: readonly string[]) =>
@@ -43,7 +43,7 @@ export const sortVersions = (list: readonly string[]) =>
     return ax - bx || ay - by;
   });
 
-const called = (name: string) => safeText(name) ?? NAME_NOT_SHOWN;
+export const called = (name: string) => safeText(name) ?? NAME_NOT_SHOWN;
 
 // What the head holds now, read after a Save was refused as stale.
 type Theirs = { base: string | undefined; number: number | null; document: string };
@@ -143,7 +143,7 @@ function Editor({ name, head, contract, opened, initial, onSaved, onOpen }: { na
       </p>
       {note !== undefined && <Status testid="editor-note">{note}</Status>}
       <div data-testid="library-write">
-        <WriteResult w={w} done={(data) => <Saved name={name} body={data as Fragment} />} />
+        <WriteResult w={w} done={(data) => <Saved kind="fragments" name={name} body={data as Fragment} />} />
         {o?.kind === "refused" && <p>{LIBRARY_STORED_NOTHING}</p>}
         {isStaleBase(o) && head === undefined && <p>{LIBRARY_NAME_EXISTS} <Ref to="/sources">Open the Library</Ref>.</p>}
       </div>
@@ -159,14 +159,14 @@ function Editor({ name, head, contract, opened, initial, onSaved, onOpen }: { na
 
 // What a Save says: the version the answer names, and whether a cluster uses the name. The adoptions are read after the save,
 // because a name brought back to the library may still be adopted; where they are not read, nothing is said of them.
-function Saved({ name, body }: { name: string; body: Fragment }) {
+export function Saved({ kind, name, body }: { kind: "fragments" | "profiles"; name: string; body: Fragment | S["ProfileBody"] }) {
   const read = useSettled();
   const [used, setUsed] = useState<boolean>();
   useEffect(() => {
     let live = true;
-    void read<{ items: S["ClusterAdoptionBody"][] }>(`/fragments/${enc(body.id)}/adoptions`, () => live).then((r) => live && r?.kind === "ok" && setUsed(r.data.items.length > 0));
+    void read<{ items: S["ClusterAdoptionBody"][] }>(`/${kind}/${enc(body.id)}/adoptions`, () => live).then((r) => live && r?.kind === "ok" && setUsed(r.data.items.length > 0));
     return () => void (live = false);
-  }, [read, body.id, body.revision]);
+  }, [read, kind, body.id, body.revision]);
   return <>{librarySaved(called(name), body.revisionNumber)}{used !== undefined && ` ${used ? LIBRARY_USED : LIBRARY_NOT_USED}`}</>;
 }
 

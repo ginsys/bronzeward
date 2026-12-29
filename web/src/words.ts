@@ -264,7 +264,7 @@ export const CONNECT_THIS_CLUSTER = "Connect this cluster";
 /** Under an imported configuration's text: why a worker's machine.ca.key is empty. */
 export const CA_KEY_WORKER_NOTE = "The configuration of a worker shows machine.ca.key as an empty value. Talos writes it empty for a worker: only a control-plane machine holds the CA key of the cluster, and that one is shown as a reference.";
 /** The empty lists of one cluster's fragments and profiles say why they are empty and what adds one (ginsys/bronzeward#1542). */
-export const noSources = (kind: "fragment" | "profile") => `No ${kind} belongs to one cluster yet. An import records one imported configuration for each machine, not ${kind}s. ${kind === "fragment" ? "To add one, use Add fragment on a draft's page." : "To add one, press New profile at the top of this page."} A ${kind} in an open draft is listed here only once that draft is published.`;
+export const noSources = (kind: "fragment" | "profile") => `No ${kind} belongs to one cluster yet. An import records one imported configuration for each machine, not ${kind}s. ${kind === "fragment" ? "To add one, use Add fragment on a draft's page." : "To add one, use Add profile on a draft's page."} A ${kind} in an open draft is listed here only once that draft is published.`;
 export const LIBRARY_EMPTY = "Nothing here yet. A fragment holds a few settings, for more than one cluster. A profile holds fragments. Start with New fragment: saving it changes no machine. The settings of an imported machine stay with its cluster; they are not here.";
 export const NONE_YOU_MAY_SEE = "None you may see";
 
@@ -351,6 +351,21 @@ export const LIBRARY_THEIR_TEXT = "The saved text now:";
 export const libraryBase = (version: number | null) => (version === null ? "Save my text anyway" : `Base my text on version ${version}`);
 export const LIBRARY_TAKEN_OUT = "This fragment was taken out of the library.";
 export const libraryProfileKeeps = (version: number) => `holds version ${version} and keeps it when you save.`;
+// New profile and a profile's Save (ginsys/bronzeward#1732, part 2).
+export const NEW_PROFILE_HEADING = "New profile";
+export const NEW_PROFILE_NOTE = "A profile holds fragments, for more than one cluster. Saving it changes no machine.";
+export const LIBRARY_FIRST_PROFILE_NAME = "Give the profile a name first.";
+export const LIBRARY_FIRST_FRAGMENT = "Add a fragment first.";
+export const LIBRARY_PROFILE_NAME_EXISTS = "The library holds a profile with this name already. Choose another name, or change that one.";
+export const LIBRARY_PROFILE_STORED_NOTHING = "The server stored nothing. Your list stays on this page until you leave it.";
+export const LIBRARY_PROFILE_TAKEN_OUT = "This profile was taken out of the library.";
+export const LIBRARY_LIST_NOT_READ = "The fragments could not be read.";
+export const LIBRARY_PIN_NOT_READ = "a fragment whose name is not read yet";
+export const LIBRARY_NONE_TO_ADD = "No other fragment of the library to add.";
+export const LIBRARY_NAMED_HERE = "(the refusal names this one)";
+export const LIBRARY_THEIR_LIST = "The saved fragments now:";
+export const libraryListBase = (version: number | null) => (version === null ? "Save my list anyway" : `Base my list on version ${version}`);
+export const libraryOneSetting = (fragments: readonly string[], sheet: string, setting: string) => `${fragments.join(" and ")} speak of one setting: ${sheet}, ${setting}. Take one of them out.`;
 export const NEW_FRAGMENT_TAKEN = "A shared fragment with this name exists already. To change it, open it from the Fragments list; to make a new one, choose another name.";
 /** The editor of a shared fragment says which version its documents are for. */
 export const madeForWords = (made: string) => `Made for Talos ${made}. The documents you can add are those of that version.`;
