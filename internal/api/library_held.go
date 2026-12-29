@@ -205,9 +205,9 @@ func withHeldBy(ctx context.Context, tx *sql.Tx, may readable, b *fragmentBody) 
 	return rows.Err()
 }
 
-// fragmentItem answers one fragment head, a shared one with its holders.
+// fragmentItem answers one fragment head, a shared one with its holders, both of one state.
 func fragmentItem(a *API, w http.ResponseWriter, q *request) {
-	item(id.Fragment, func(ctx context.Context, tx *sql.Tx, v string) (string, any, error) {
+	itemOn(readSnapshot, id.Fragment, func(ctx context.Context, tx *sql.Tx, v string) (string, any, error) {
 		b, err := scanFragment(tx.QueryRowContext(ctx, selectFragment+` WHERE id = $1`, v))
 		if err == nil {
 			err = withHeldBy(ctx, tx, readableBy(q), b)

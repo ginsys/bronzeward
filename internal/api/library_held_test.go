@@ -463,6 +463,42 @@ func TestLibrarySaveWithProfilesDuplicateInFlight(t *testing.T) {
 
 // Test 10: each reader sees the library profiles and those of the clusters they may read, and no
 // more of another cluster's, in a read or in an answer of a save.
+func TestLibraryHeldByOneState(t *testing.T) {
+	ie := newFragmentEnv(t, options{})
+	tier := ie.pinned(t, "tier", tierDoc, "v1.14", "")
+	zone := ie.pinned(t, "zone", zoneDoc, "v1.14", "")
+	without := ie.profiled(t, "one", zone)
+	token := ie.human("h-author")
+	ie.savedProfile(t, ie.saveProfile(token, "one", pinsBody(t, *without.Revision, tier), "k-library-one-state-0001"), http.StatusOK)
+	var head string
+	if err := ie.db.QueryRow(`SELECT id FROM fragment WHERE name = 'tier' AND cluster IS NULL`).Scan(&head); err != nil {
+		t.Fatal(err)
+	}
+	// The read waits for the profile table after it has read the fragment; the holder moves meanwhile.
+	writer, err := ie.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = writer.Rollback() }()
+	if _, err := writer.Exec(`LOCK TABLE profile IN ACCESS EXCLUSIVE MODE`); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		done <- ie.do(ie.api, call{method: "GET", path: prefix + "/fragments/" + head, token: token})
+	}()
+	waitForLockWaits(t, ie.db, 1)
+	if _, err := writer.Exec(`UPDATE profile SET head_revision_id = $1 WHERE name = 'one'`, *without.Revision); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if got := heldAs(t, <-done, http.StatusOK); !slices.Equal(got.names(), []string{"one"}) {
+		t.Fatalf("heldBy %v of the state the fragment was read in; want one", got.names())
+	}
+}
+
 func TestLibraryHeldByScope(t *testing.T) {
 	ie := newFragmentEnv(t, options{})
 	tier := ie.pinned(t, "tier", tierDoc, "v1.14", "")
