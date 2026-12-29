@@ -3233,20 +3233,26 @@ all.
 
 - `would` is the stored result, today's order of composition included, with the
   decision of the place rules at each setting where they decide the texts with
-  the rows otherwise, or give what a row wrote. So a row that does not win moves
-  nothing. A side that a row wrote says `waiting: true` and names no revision.
+  the rows otherwise, or give what a row wrote, or where a place's own text was a
+  source of the stored one and is none with the rows. So a row that does not win
+  moves nothing. A side that a row wrote says `waiting: true` and names no
+  revision.
 - Where a side that a row wrote takes part in what the place rules refuse, the
   setting reads `would.decidedBy: undecided` and stands under `blocked`, also
   where the typed value is the stored one.
 - A block that holds settings is neither taken from the rows nor listed, unless a
   row names it.
-- A stored row is judged again: a value that the write would no longer take, a
-  pointer of more than 64 steps, or a setting beside a secret is
-  `does-not-fit`. The other rows are compared.
+- A stored row is judged again, by the checks of the write and over the machines
+  that the write reads: a row that the write would no longer take, a pointer of
+  more than 64 steps among them, is `does-not-fit`, with no word on which machine
+  or text is the reason. The other rows are compared.
 - The result with the rows is written out, composed alone and read again. Where
   the finished text does not say each value that the comparison shows, says a
   value where it shows one left out, or says one that it does not show, nothing
-  is compared (`differs`). An empty list or block that Talos writes is no value.
+  is compared (`differs`). An empty list or block that Talos writes is no value,
+  and a value that Talos spells otherwise for that setting alone (an unquoted
+  `123` as `"123"`) is the same value. What the place rules refused stays under
+  `blocked`.
 - Where the stored texts of the rows that reach a machine total more than 2 MiB,
   nothing is compared (`too-large`, `unreadable: changes`): the rows are listed
   and their texts are not read. A page tells the person to undo some of the
