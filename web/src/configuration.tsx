@@ -113,8 +113,8 @@ export function useHold<T>(got: readonly Load<T>[] | undefined, atOnce: (shown: 
 
 const HIDDEN = ["secret", "withheld", "not-told"];
 
-// Whether a newer pair of answers cannot wait, since it can hide a value that the page drew. There are three ways, and
-// an answer field that gives a fourth has its place here: the outcome of a drawn row or of a text under it
+// Whether a newer pair of answers is taken without waiting, since it can hide a value that the page drew. It looks at
+// three things, and an answer field that gives a fourth has its place here: the outcome of a row or of a text under it
 // (turnsHidden); a machine's own settings no longer read (ownText); an answer that is not readable. `given` are the
 // newer answers that give the page its rows. One that is not readable holds none, whatever its reason, so nothing says
 // what turned hidden.
@@ -122,11 +122,11 @@ export function cannotWait(given: readonly (Answer | MachineAnswer)[], before: r
   return given.some((a) => a.readable !== true || ("ownText" in a && a.ownText !== "read")) || turnsHidden(before, after);
 }
 
-// Whether the newer rows hide anything that the shown ones did not: a line, or a text under it, that is secret,
-// withheld or not told. It may say yes where no value left the screen, and must never say no where one did. It takes the
-// rows as the page draws them: a row that the answer holds and the page leaves out was never shown.
+// Whether `after` holds a hidden entry that `before` does not. An entry is a row, or a text under it, that is secret,
+// withheld or not told: its setting, who says it, how it is hidden and for which machines. It may say yes where no value
+// left the screen. A place page asks it over the rows it draws and over all rows of the answers: a row that the page left
+// out can come to be drawn, and a newer hidden row can be one that the page leaves out.
 function turnsHidden(before: readonly Row[], after: readonly Row[]): boolean {
-  // One entry for each hidden line or text: its setting, who says it, how it is hidden and for which machines.
   const hidden = (rows: readonly Row[]) => rows.flatMap((r) => [
     { who: [] as unknown[], outcome: r.outcome, machines: r.machines },
     ...[r.from, ...r.beats, ...r.sides, ...r.otherwise, ...(r.same ?? [])].flatMap((s: (Said & { machines?: readonly string[] }) | undefined) => (s === undefined ? []
@@ -156,7 +156,8 @@ function PlaceItem({ cluster, place }: { cluster: string; place: Place }) {
   const item = `/clusters/${encodeURIComponent(cluster)}`;
   const c = useItem<S["ClusterBody"]>(item);
   const paths = [`${item}/configuration?place=all`, ...(place === "all" ? [] : [`${item}/configuration?place=${place}`])];
-  const [got, hold, column] = useHold(useAnswers<Answer>(paths), (was, now) => cannotWait(now, drawn(place, was).flat(), drawn(place, now).flat()));
+  const [got, hold, column] = useHold(useAnswers<Answer>(paths), (was, now) =>
+    cannotWait(now, drawn(place, was).flat(), drawn(place, now).flat()) || cannotWait(now, was.flatMap(placeRows), now.flatMap(placeRows)));
   const { done, schema } = useSchema(c.kind === "ok" ? c.data.contract : undefined);
   const failed = got?.find((l) => l.kind !== "ok");
   const pending = usePending(failed ?? c, failed === undefined ? "the cluster" : "the configuration");
