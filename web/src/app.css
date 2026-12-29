@@ -80,17 +80,18 @@ header > :not(h1, p, button) { flex: 1 0 100%; }
 header h1 { display: flex; align-items: center; margin: 0; font-size: 1.25rem; }
 header p, header button { margin: 0; }
 header button { margin-inline-start: auto; }
-nav { grid-area: nav; background-color: var(--card); border-right: 1px solid var(--border); padding: var(--s4) var(--s3); }
-nav .group { margin: var(--s4) 0 var(--s2); padding-inline: var(--s3); font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-foreground); }
-nav div:first-child .group { margin-top: 0; }
-nav a { display: flex; align-items: center; gap: var(--s3); padding: var(--s2) var(--s3); border-radius: 0.25rem; text-decoration: none; }
-nav a:hover { background-color: var(--muted); }
-nav a[aria-current="page"] { background-color: #10301f; font-weight: bold; box-shadow: inset 3px 0 0 var(--primary); }
+/* The main navigation only: the path above a page's title is a nav too. */
+.shell > nav { grid-area: nav; background-color: var(--card); border-right: 1px solid var(--border); padding: var(--s4) var(--s3); }
+.shell > nav .group { margin: var(--s4) 0 var(--s2); padding-inline: var(--s3); font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-foreground); }
+.shell > nav div:first-child .group { margin-top: 0; }
+.shell > nav a { display: flex; align-items: center; gap: var(--s3); padding: var(--s2) var(--s3); border-radius: 0.25rem; text-decoration: none; }
+.shell > nav a:hover { background-color: var(--muted); }
+.shell > nav a[aria-current="page"] { background-color: #10301f; font-weight: bold; box-shadow: inset 3px 0 0 var(--primary); }
 main { grid-area: main; min-width: 0; max-width: 90rem; padding: var(--s5) var(--s6); }
 footer { grid-area: foot; padding: var(--s3) var(--s5); border-top: 1px solid var(--border); color: var(--muted-foreground); }
 @media (max-width: 68rem) {
   .shell.with-nav { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "nav" "main" "foot"; grid-template-rows: auto auto 1fr auto; }
-  nav { border-right: 0; border-bottom: 1px solid var(--border); }
+  .shell > nav { border-right: 0; border-bottom: 1px solid var(--border); }
   header, footer { padding-inline: var(--s4); }
   main { padding: var(--s4); }
 }
