@@ -780,7 +780,7 @@ Built in both clients; item 2's rule over every other enumeration was not traced
    26 added the hide of a stored copy ([persistence and API §3.2.1](persistence-api.md#321-hiding-a-stored-copy)); at 25
    the role ladder changed the role values in place ([persistence and API
    §10.3.4](persistence-api.md#1034-the-role-ladder)); every route and request field a client uses
-   without a gate  is at or below the minimum, `skipStandingRules` (24) among them, `web/src/shell.tsx:26-36`,
+   without a gate is at or below the minimum, `skipStandingRules` (24) among them, `web/src/shell.tsx:26-36`,
    `web/src/shell.tsx:493`, `internal/client/client.go:18-21`. A server
    below 44 is refused once, with both revisions named, when the client reads `GET /server`
    (`internal/client/client.go:203-205`): before the command's first write, and before `apply`

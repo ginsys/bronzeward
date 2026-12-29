@@ -15,7 +15,7 @@ import { Status } from "./states.tsx";
 import { inSection } from "./where.tsx";
 import {
   libraryListBase, libraryNeedsRevision, LIBRARY_BAD_NAME, LIBRARY_FIRST_FRAGMENT, LIBRARY_FIRST_PROFILE_NAME,
-  LIBRARY_LIST_NOT_READ, LIBRARY_NAMED_HERE, LIBRARY_NONE_TO_ADD, LIBRARY_PIN_NOT_READ, LIBRARY_PROFILE_NAME_EXISTS,
+  LIBRARY_LIST_NOT_READ, LIBRARY_NAMED_HERE, LIBRARY_NONE_TO_ADD, LIBRARY_PIN_NOT_READ, LIBRARY_PROFILE_NAME_EXISTS, LIBRARY_TAKE_ONE_OUT,
   LIBRARY_PROFILE_STORED_NOTHING, LIBRARY_PROFILE_TAKEN_OUT, LIBRARY_THEIR_LIST, LIBRARY_UNCHANGED, NEW_FRAGMENT_NAME,
   NEW_PROFILE_HEADING, NEW_PROFILE_NOTE,
 } from "./words.ts";
@@ -124,7 +124,7 @@ function Editor({ name, head, opened, initial, onSaved, onOpen }: { name: string
   });
 
   const problem = o?.kind === "refused" ? o.problem : null;
-  const settings = overlaps(problem?.["settings"]);
+  const settings = overlaps(problem?.["settings"], LIBRARY_TAKE_ONE_OUT);
   const namedByRefusal = [...strings(problem?.["fragments"]), ...strings([problem?.["fragment"]])];
   const rows = pins.map((r) => ({ revision: r, pin: pinOf(r), head: library?.find((f) => f.name === pinOf(r)?.name) }));
   const unread = rows.some((r) => r.pin === null);
@@ -155,7 +155,7 @@ function Editor({ name, head, opened, initial, onSaved, onOpen }: { name: string
 
   return (
     <div ref={lists}>
-      <h3>In this profile</h3>
+      <h4>In this profile</h4>
       {pins.length === 0 ? <p>Nothing yet.</p> : (
         <ul aria-label="Fragments in this profile">
           {rows.map(({ revision: r, pin, head: at }) => {
@@ -175,7 +175,7 @@ function Editor({ name, head, opened, initial, onSaved, onOpen }: { name: string
         </ul>
       )}
       {unread && <p><button type="button" className="outline" onClick={readAgain}>Read the names again</button></p>}
-      <h3>Fragments to add</h3>
+      <h4>Fragments to add</h4>
       {addable === undefined ? <p role="status">{list.kind === "loading" || (library !== undefined && !unread) ? "Reading the fragments." : LIBRARY_LIST_NOT_READ}</p>
         : addable.length === 0 ? <p>{LIBRARY_NONE_TO_ADD}</p> : (
           <ul aria-label="Fragments to add">
@@ -188,7 +188,6 @@ function Editor({ name, head, opened, initial, onSaved, onOpen }: { name: string
           </ul>
         )}
       <p><Ref to="/fragments/new">New fragment</Ref></p>
-      {settings.length > 0 && <ul aria-label="Settings two fragments speak of">{settings.map((s) => <li key={s}>{s}</li>)}</ul>}
       <p className="after-form">
         <button type="button" onClick={save} disabled={gate !== undefined || blocked !== undefined || sending} aria-describedby={gate !== undefined || blocked !== undefined ? reason : undefined}>Save</button>
         {(gate ?? blocked) !== undefined && <span id={reason}> {gate ?? blocked}</span>}
@@ -196,6 +195,7 @@ function Editor({ name, head, opened, initial, onSaved, onOpen }: { name: string
       {note !== undefined && <Status testid="editor-note">{note}</Status>}
       <div data-testid="library-write">
         <Result w={w} done={(data) => <Saved kind="profiles" name={name} body={data as Profile} />} />
+        {settings.length > 0 && <ul aria-label="Settings two fragments speak of">{settings.map((s) => <li key={s}>{s}</li>)}</ul>}
         {o?.kind === "refused" && <p>{LIBRARY_PROFILE_STORED_NOTHING}</p>}
         {isStaleBase(o) && head === undefined && <p>{LIBRARY_PROFILE_NAME_EXISTS} <Ref to="/sources">Open the Library</Ref>.</p>}
       </div>

@@ -174,6 +174,7 @@ describe("a profile's page", () => {
     await press("Add dns");
     await press("Save");
     await says("ntp and dns speak of one setting: machine.time, servers. Take one of them out.");
+    expect(box.querySelector('[data-testid="library-write"] ul[aria-label="Settings two fragments speak of"]')).not.toBeNull();
     await says("The server stored nothing. Your list stays on this page until you leave it.");
     expect(inProfile()).toEqual(["ntp", "dns"]);
   });

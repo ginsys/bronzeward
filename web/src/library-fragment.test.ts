@@ -235,13 +235,13 @@ describe("a fragment's page", () => {
     expect(document_()!.value).toBe(CHANGED);
   });
 
-  test("says that no cluster gets it before it takes it, where one uses the name", async () => {
+  test("says that a cluster keeps what it has, where one uses the name", async () => {
     answers["/fragments/frg_ntp/adoptions"] = { items: [{ cluster: "cl_a", revision: "frv_1" }] };
     replies = [json(200, head("frv_2", 2))];
     await page(head("frv_1", 1));
     await write(CHANGED);
     await press("Save");
-    await says("ntp saved as version 2. No machine has changed. No cluster gets it before it takes it.");
+    await says("ntp saved as version 2. No machine has changed. A cluster keeps what it has until it takes the new version.");
   });
 
   test("keeps the text it holds when a later read of the fragment names another revision", async () => {
@@ -481,7 +481,9 @@ describe("a fragment's page", () => {
     await write(CHANGED);
     await press("Save");
     await says("(the refusal names this one)");
-    await says("ntp and dns speak of one setting: machine.time, servers. Take one of them out.");
+    await says("ntp and dns speak of one setting: machine.time, servers. Change the setting here, or clear that profile's tick.");
+    // It explains the refusal, so it stands with it.
+    expect(box.querySelector('[data-testid="library-write"] ul[aria-label="Settings two fragments speak of"]')).not.toBeNull();
     expect(onSaved).toHaveBeenCalled();
     expect(document_()!.value).toBe(CHANGED);
   });
