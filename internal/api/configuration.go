@@ -322,6 +322,9 @@ type placedAnswer struct {
 	marked map[int][]ingest.Path // by text, the places that the pinned machinery calls secret
 	// waiting reports whether a waiting change wrote what text i says at k; nil where no text holds one.
 	waiting func(i int, k places.Key) bool
+	// hidden is the settings that are secret in the own text as stored. Written out with a change in it,
+	// that text names no alias, so what was secret by one is marked here.
+	hidden []places.Key
 }
 
 // mark notes the secret places of text i, and is false where it cannot be read.
@@ -364,7 +367,8 @@ func (a placedAnswer) said(r places.Result, s places.Side, text int) (v configur
 	switch {
 	case s.Deletes():
 		v.Deleted = true
-	case r.Secret(s) || slices.ContainsFunc(a.marked[text], s.Stands):
+	case r.Secret(s) || slices.ContainsFunc(a.marked[text], s.Stands),
+		(text == 0 || text == together) && slices.ContainsFunc(a.hidden, s.Key.Meets):
 		v.Secret = true
 	default:
 		var value string

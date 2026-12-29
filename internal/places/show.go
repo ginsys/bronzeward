@@ -149,6 +149,21 @@ func Keys(t Text) ([]Key, error) {
 	return slices.Compact(out), oneName(r.heads)
 }
 
+// At is the key of each setting of t that stands at, inside or around one of paths.
+func At(t Text, paths []ingest.Path) ([]Key, error) {
+	r, err := read(0, t, breaks{nullCounts: true})
+	if err != nil {
+		return nil, err
+	}
+	var out []Key
+	for _, s := range r.sides {
+		if slices.ContainsFunc(paths, s.Stands) {
+			out = append(out, s.Key)
+		}
+	}
+	return out, nil
+}
+
 // Shown is every key that stands in the documents of b, the blocks around a setting included. It is nil
 // where b does not parse. It follows no alias, which can go round: Talos writes none.
 func Shown(b []byte) map[Key]bool {
