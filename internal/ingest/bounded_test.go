@@ -54,7 +54,7 @@ func boundedCases() []struct {
 	}{
 		{"aliases write out over the limit", expanding(sizeMarker + long), ruleTooLarge},
 		{"ordinary aliases", "machine:\n  env:\n    A: &a " + sizeMarker + "\n    B: *a\n", ""},
-		{"the same length with no alias", "machine:\n  env:\n    A: " + sizeMarker + long + "\n", ""},
+		{"the same length with no alias", "machine:\n  env:\n    A: " + sizeMarker + strings.Repeat("x", len(expanding(long))) + "\n", ""},
 		{"long with no alias", "machine:\n  env:\n    A: " + strings.Repeat("x", 600<<10) + "\n", ""},
 		{"at the limit", twice(MaxDocument/2 - 8), ""},
 		{"one byte over the limit", twice(MaxDocument/2-8) + "    c: d\n", ruleTooLarge},
@@ -187,6 +187,30 @@ func TestAliasedEmbeddedBounds(t *testing.T) {
 	}
 }
 
+// Tracing puts a stand-in of five digits for a number. A text that resolves to just the limit is
+// still traced.
+func TestTraceAtTheBound(t *testing.T) {
+	decl := Declarations{References: map[string]Reference{
+		"long": {Kind: provider.KindString, Version: 1}, "n": {Kind: provider.KindInteger, Version: 1},
+	}}
+	s, err := Stored("machine:\n  env:\n    a: !bwref long\n    b: &b !bwref n\n    c: *b\n", decl)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for length := MaxDocument; ; length-- {
+		values := map[string]provider.Value{
+			"long": value(t, provider.KindString, strings.Repeat("x", length)), "n": value(t, provider.KindInteger, 1),
+		}
+		if _, err := Resolve(s, values); err != nil {
+			continue
+		}
+		if _, _, _, err := Trace(s, values, 0, -1); err != nil {
+			t.Fatalf("resolved with %d bytes, but not traced: %v", length, err)
+		}
+		return
+	}
+}
+
 // A publication places the secret at every alias of its reference, so the resolved text is held to
 // the bounds too. The refusal gives no line and no size.
 func TestResolvedBounds(t *testing.T) {
@@ -207,13 +231,10 @@ func TestResolvedBounds(t *testing.T) {
 				t.Fatal(err)
 			}
 			values := map[string]provider.Value{"token": value(t, provider.KindString, c.value)}
-			_, resolved := Resolve(s, values)
-			_, _, _, traced := Trace(s, values, 1, -1)
-			for _, err := range []error{resolved, traced} {
-				checkRefusal(t, err, c.want)
-				if r, ok := OverBounds(err); ok && len(r.Paths) > 0 {
-					t.Errorf("the refusal gives %q", r.Paths)
-				}
+			_, err = Resolve(s, values)
+			checkRefusal(t, err, c.want)
+			if r, ok := OverBounds(err); ok && len(r.Paths) > 0 {
+				t.Errorf("the refusal gives %q", r.Paths)
 			}
 		})
 	}

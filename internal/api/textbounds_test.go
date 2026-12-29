@@ -214,6 +214,19 @@ func TestOverBoundTextPublication(t *testing.T) {
 	}
 }
 
+// An adopted machine's import is judged on its own also where a fragment is over a bound.
+func TestOverBoundTextAdoptedLibraryCheck(t *testing.T) {
+	b := newBuildEnv(t)
+	b.network = b.fragment("network", "site", "machine:\n  sysctls:\n    vm.a: \"1\"\n")
+	rel, base := b.published()
+	b.adopted(rel, base)
+	overwrite(t, b, "fragment_revision", b.network, oversized())
+	n, report := b.checkLibrary()
+	if n.Checked != 2 || n.Refused != 1 || n.NotChecked != 0 {
+		t.Errorf("%+v: %s", n, report)
+	}
+}
+
 // The text that a machine was imported with is named as its machine's, not as a fragment.
 func TestOverBoundRootNamesItsMachine(t *testing.T) {
 	s := snapshot{machines: []snapshotMachine{{machine: "mch_a", importBase: "ibr_now", root: "ibr_first"}},
@@ -304,7 +317,9 @@ func TestOverBoundTextLeavesHideAndRemoval(t *testing.T) {
 // ordinary one with aliases. Thinning takes no text of its own: there the base it reads is over.
 func TestOverBoundTextWrites(t *testing.T) {
 	deep := "machine:\n  sysctls:\n    a: " + strings.Repeat("[", 130) + overMarker + strings.Repeat("]", 130) + "\n"
-	const plain = "machine:\n  sysctls:\n    a: &a x\n    b: *a\n"
+	// The controls: ordinary aliases, and no alias at the length of the text that is refused.
+	controls := []string{"machine:\n  sysctls:\n    a: &a x\n    b: *a\n",
+		"machine:\n  sysctls:\n    a: " + strings.Repeat("x", len(oversized())) + "\n"}
 	over := map[ingest.Rule]string{ingest.RuleTextTooLarge: oversized(), ingest.RuleTextTooDeep: deep}
 	stored := func(db *sql.DB) (rows string) {
 		t.Helper()
@@ -348,8 +363,10 @@ func TestOverBoundTextWrites(t *testing.T) {
 				return r.error["rule"], fmt.Sprint(r.state, r.error)
 			})
 		}
-		if r := imported(plain); r.state != "succeeded" {
-			t.Errorf("the control: %s %v", r.state, r.error)
+		for _, text := range controls {
+			if r := imported(text); r.state != "succeeded" {
+				t.Errorf("the control: %s %v", r.state, r.error)
+			}
 		}
 	})
 	t.Run("cluster fragment", func(t *testing.T) {
@@ -361,7 +378,12 @@ func TestOverBoundTextWrites(t *testing.T) {
 		for rule, text := range over {
 			refused(t, ie.db, rule, func() (any, string) { return put(text, "k-over-"+string(rule), http.StatusOK) })
 		}
-		put(plain, "k-over-control-fragment", http.StatusOK)
+		for i, text := range controls {
+			ie.etag = ie.currentETag(t) // the write before moved the draft
+			if rule, answer := put(text, fmt.Sprintf("k-over-control-fragment-%d", i), http.StatusOK); rule != nil {
+				t.Errorf("the control %d: %.300s", i, answer)
+			}
+		}
 	})
 	t.Run("library fragment", func(t *testing.T) {
 		ie := newFragmentEnv(t, options{})
@@ -372,7 +394,12 @@ func TestOverBoundTextWrites(t *testing.T) {
 		for rule, text := range over {
 			refused(t, ie.db, rule, func() (any, string) { return save(text, "k-library-"+string(rule), http.StatusCreated) })
 		}
-		save(plain, "k-library-over-control", http.StatusCreated)
+		for i, text := range controls {
+			if rule, answer := answered(t, ie.save(ie.human("h-author"), fmt.Sprintf("control-%d", i), saveBody(t, text, "v1.14", ""),
+				fmt.Sprintf("k-library-over-control-%d", i)), http.StatusCreated); rule != nil {
+				t.Errorf("the control %d: %.300s", i, answer)
+			}
+		}
 	})
 	t.Run("machine's own text", func(t *testing.T) {
 		e := newThinEnv(t)

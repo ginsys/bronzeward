@@ -411,6 +411,7 @@ func TraceKeeping(s Sanitized, values map[string]provider.Value, first, flip int
 	// holds at a path q: an alias is a place of its own, restored only where the schema holds a
 	// secret. An alias of a container is a copy of it, made from these.
 	sites := map[*yaml.Node]func(Path) *yaml.Node{}
+	// Not held to the bounds: the resolved text already is, and a number's stand-in is longer than it.
 	r, err := resolveWith(s, func(name string, ref Reference, p Path, site *yaml.Node) (*yaml.Node, error) {
 		n, rule := placed(name, ref, values)
 		if rule != "" {
@@ -518,7 +519,7 @@ func TraceKeeping(s Sanitized, values map[string]provider.Value, first, flip int
 			*a = *f(q)
 			sites[a] = f
 		}
-	}, true)
+	}, false)
 	if err != nil {
 		return Resolved{}, nil, nil, err
 	}
