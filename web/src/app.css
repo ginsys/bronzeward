@@ -193,7 +193,8 @@ main:has(.page-head) .alert p, main:has(.page-head) .panel-head p { max-width: n
 .actions button, .actions > span { margin: 0; }
 /* What a later read adds takes a row of its own and no width, so it moves no button that is already there. The margin
    takes back the one gap a further item adds to the row's width. */
-.actions > .own-row { flex-basis: 100%; width: 0; margin-inline-start: calc(-1 * var(--s3)); }
+.actions > .own-row { flex-basis: calc(100% + var(--s3)); width: 0; margin-inline-start: calc(-1 * var(--s3)); }
+.own-row { display: flex; justify-content: flex-end; } /* it ends where the row above it ends */
 .own-row > * { margin-inline-start: var(--s3); }
 .lede { margin: 0 0 var(--s2); }
 details.about { margin: 0 0 var(--s5); }

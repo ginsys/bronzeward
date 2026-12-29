@@ -150,7 +150,7 @@ describe("the page of one machine", () => {
   });
 
   test.each([
-    ["no-import-base", "its configuration was not imported yet"],
+    ["no-import-base", "no imported configuration is in use for it yet"],
     ["not-settings", "a text cannot be read as settings"],
     ["secret-not-text", "a text names a secret that is not plain text, so what it does is not known without its value"],
     ["not-composed", "its texts cannot be put together in this read"],
@@ -180,13 +180,14 @@ describe("the page of one machine", () => {
   test("two forms, what a publication refuses, a host name to be filled in, and the release", async () => {
     await mount(answer([], {
       twoForms: [{ old: "machine.sysctls", kind: "SysctlConfig", oldIn: [own()], newerIn: [side("role", { profile: "nodes" })] }],
-      refused: [{ cause: "no-revision", fragment: "empty" }],
+      refused: [{ cause: "no-revision", fragment: "empty" }, { cause: "other-layer", fragment: "moved", layer: "override" }],
       hostname: "birch",
       release: { id: "rel_1", sameTexts: false },
     }));
     expect(text()).toContain("machine.sysctls stands in two forms: the old field, in its own settings, and the document SysctlConfig, in workers, fragment role-texts of profile nodes.");
     expect(text()).toContain("Not complete, and a publication would refuse it: fragment empty is selected and has no revision.");
-    expect(text()).toContain("These texts together give no host name. A release made now fills in the machine's name: birch.");
+    expect(text()).toContain("fragment moved does not stand in the layer that it is selected in, override.");
+    expect(text()).toContain("These texts together give no host name. A release fills in the machine's name: birch.");
     expect(text()).toContain("No setting is named.");
     expect(box.querySelector("a[href='/releases/rel_1']")).not.toBeNull();
     expect(text()).toContain("What was last verified on the machine can differ from what is shown here.");
