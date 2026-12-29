@@ -110,6 +110,7 @@ func TestDocBlocks(t *testing.T) {
 		{"publication, import, adoption, tracking and plans", docPublication},
 		{"shared fragments", docShared},
 		{"drift", docDrift},
+		{"configuration", docConfiguration},
 		{"recovery", docRecovery},
 	} {
 		t.Run(s.name, func(t *testing.T) { s.run(t, blocks, ran) })
@@ -137,6 +138,17 @@ func docEditing(t *testing.T, blocks map[string]string, ran map[string]bool) {
 	p.set("<node id>", standInNodeID)
 	p.must("editing-db-1", "")
 	p.must("inventory-db-1", "")
+}
+
+// docConfiguration runs the configuration page's reads on an adopted machine.
+func docConfiguration(t *testing.T, blocks map[string]string, ran map[string]bool) {
+	e := newWatchEnv(t)
+	p := onPlanEnv(t, e.planEnv, blocks, ran)
+	p.set("<cluster>", e.s.cluster)
+	p.set("<machine>", e.s.machine)
+	p.must("configuration-db-1", "")
+	p.must("configuration-db-2", "")
+	p.must("configuration-db-3", "")
 }
 
 func docConnect(t *testing.T, blocks map[string]string, ran map[string]bool) {

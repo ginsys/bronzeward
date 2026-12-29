@@ -36,6 +36,7 @@ nav:
     - Import and adopt a machine: operator/clients/protected-import.md
   - Daily work:
     - Inventory: operator/clients/inventory.md
+    - Configuration: operator/clients/configuration.md
     - Edit: operator/clients/editing.md
     - Share fragments: operator/clients/shared-fragments.md
     - Publish: operator/clients/publication.md
