@@ -16,7 +16,8 @@ The guide has three parts:
   [command line](clients/quick-start-cli.md) or the [web interface](clients/quick-start-web.md).
   The journeys follow: [sign in and renewal](clients/sign-in-and-renewal.md),
   [connect a cluster](clients/connect-a-cluster.md),
-  [the inventory](clients/inventory.md), [editing](clients/editing.md),
+  [the inventory](clients/inventory.md),
+  [why a machine has another value](clients/configuration.md), [editing](clients/editing.md),
   [sharing a fragment between clusters](clients/shared-fragments.md),
   [protected import](clients/protected-import.md), [publication](clients/publication.md),
   [plans and approval](clients/plan-and-approval.md),

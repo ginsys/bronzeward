@@ -156,4 +156,5 @@ KubeNodeConfig  /labels/tier                         standard  all machines, fra
 | "no machine is named `<name>`" | Give a name or an ID that the cluster holds: `machine list --cluster <cluster>`. |
 | "--place or --machine, not both" | Run the command once for each. |
 | "the server serves API revision `<n>`; reading a configuration by --machine needs revision 54 or later; nothing was sent" | The server is older than the client. `--place` needs revision 56. The web page says it too. |
+
 Next: [change a setting](editing.md), then [publish](publication.md).
