@@ -348,6 +348,7 @@ ul.approval-rows pre.diff { max-height: 14rem; }
 /* A row's change takes the row's whole width, its button at the right beside the value. */
 .setting .changing { grid-column: 1 / -1; text-align: end; }
 .setting .changing form, .setting .changing .waiting, .setting .changing .note { margin: var(--s2) 0 0; text-align: start; }
+.setting .changing .then { margin: var(--s2) 0 0; }
 .setting .changing fieldset { margin: 0; }
 .setting .changing label { display: block; }
 .setting .changing input, .setting .changing textarea, .setting .changing select { display: block; width: 100%; font-family: var(--font-mono, monospace); }
