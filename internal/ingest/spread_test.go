@@ -129,11 +129,12 @@ func TestSpreadBounds(t *testing.T) {
 			}
 			err = bounded(docs, nil)
 			checkRefusal(t, err, c.want)
-			if c.want == "" {
-				return
-			}
-			if r, ok := OverBounds(err); !ok || r.Detail != "the text has too many settings or list items, or they stand too deep or under too long names, so split it in two texts or nest less" || len(r.Paths) != 1 {
+			if r, ok := OverBounds(err); c.want != "" && (!ok || r.Detail != "the text has too many settings or list items, or they stand too deep or under too long names, so split it in two texts or nest less" || len(r.Paths) != 1) {
 				t.Errorf("the refusal says %+v", r)
+			}
+			// A text inside the bounds is taken where one is stored and where one is sent too.
+			if c.want == "" && strings.Contains(c.text, "\nkind: K\n") {
+				return // no schema loads a kind K, so only the count takes this one
 			}
 			_, err = Stored(c.text, Declarations{})
 			checkRefusal(t, err, c.want)
