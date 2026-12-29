@@ -264,7 +264,8 @@ export function NewProfile() {
       <Note line={NEW_PROFILE_NOTE} parts={[NEW_PROFILE_NOTE]} />
       <Panel title={NEW_PROFILE_HEADING}>
         <p><label htmlFor={`${id}-n`}>{NEW_FRAGMENT_NAME}</label>{" "}<input id={`${id}-n`} type="text" value={name} readOnly={fixed} onChange={(e) => setName(e.target.value.trim())} {...NO_ASSIST} /></p>
-        <Editor name={name} head={saved?.id} initial={[]} onSaved={setSaved} onOpen={setOpen} />
+        {/* A later save whose answer cannot be read names no profile: the one already saved stays. */}
+        <Editor name={name} head={saved?.id} initial={[]} onSaved={(p) => p !== undefined && setSaved(p)} onOpen={setOpen} />
         {saved !== undefined && <p><Ref to={`/profiles/${enc(saved.id)}`}>Open {called(saved.name)}</Ref></p>}
       </Panel>
     </>
