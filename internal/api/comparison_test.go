@@ -179,17 +179,17 @@ func TestComparisonSettings(t *testing.T) {
 		{"the value it has", "", "set", "", "/machine/env/BW_OWN", "a",
 			own + " => place a; from machine waiting a | false 1", nil},
 		{"its own value where the fragment wins today", "", "set", comparedTier, "/labels/tier", "mine",
-			tier + " => place mine; from machine waiting mine; beats all shared | true 1", []string{comparedTier + " /labels/tier"}},
+			tier + " => none | ? 1", nil},
 		{"typed at all machines where the machine says its own", "all", "set", "", "/machine/env/BW_OWN", "z",
 			own + " => place a; from machine a; beats all waiting z | false 1", nil},
 		{"left out where nothing says it", "", "leave-out", comparedTier, "/labels/gone", "",
 			"none => place (deleted); from machine waiting (deleted) | false 1", nil},
 		{"left out here", "", "leave-out", comparedTier, "/labels/tier", "",
-			tier + " => place (deleted); from machine waiting (deleted); beats all shared | true 1", []string{comparedTier + " /labels/tier"}},
+			tier + " => none | ? 1", nil},
 		{"the wider value where there is none", "", "unset", "", "/machine/env/BW_OWN", "",
 			own + " => none | true 1", []string{" /machine/env/BW_OWN"}},
 		{"the wider value over the fragment", "", "unset", comparedTier, "/labels/tier", "",
-			tier + " => place shared; from all shared | false 1", nil},
+			tier + " => none | ? 1", nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			e := comparisonEnv{configurationEnv{e.buildEnv}}
@@ -203,7 +203,12 @@ func TestComparisonSettings(t *testing.T) {
 			if got := b.changed(); !slices.Equal(got, c.changed) {
 				t.Errorf("changed %q; want %q", got, c.changed)
 			}
-			if b.Compared == nil || !*b.Compared || b.Withheld || len(b.Changes) != 1 || b.Changes[0].ID != change || !b.Changes[0].Reaches ||
+			// Today's order gives the tier where the rules of places give another: nothing is compared there.
+			today := strings.HasPrefix(c.want, tier)
+			if today != (b.Reason == unreadTodaysOrder) || today && len(b.Settings) != 1 || b.Unreadable != "" {
+				t.Errorf("reason %q %s", b.Reason, raw)
+			}
+			if b.Compared == nil || *b.Compared == today || b.Withheld || len(b.Changes) != 1 || b.Changes[0].ID != change || !b.Changes[0].Reaches ||
 				b.Blocked == nil || len(b.Blocked) != 0 || b.Refused == nil || b.Release == nil {
 				t.Errorf("answer %s", raw)
 			}
@@ -217,7 +222,7 @@ func TestComparisonBlocked(t *testing.T) {
 	author := e.human("h-author")
 	const sentinel = "BWSYNTH-typed-value"
 	unfit := []string{
-		e.row("", "set", "", "/machine/certSANs", "[&x "+sentinel+", *x]"),      // stored before an alias was refused
+		e.row("", "set", "", "/machine/udev/rules", "[&x "+sentinel+", *x]"),    // stored before an alias was refused
 		e.row("", "set", "", "/machine/kubelet/extraConfig"+deep(62), sentinel), // and before a pointer had a bound
 		e.row("", "unset", "", "/machine/env/BW_GONE", ""),                      // the own text says nothing there
 		e.row("", "set", "", "/machine/type", "controlplane"),                   // the role is not changed here
@@ -255,20 +260,21 @@ func TestComparisonBlocked(t *testing.T) {
 
 func deep(steps int) string { return strings.Repeat("/a", steps) }
 
-// What the rules of places refuse of the result cannot be saved, also where the typed value is the
-// one that the text holds already (§6.4).
+// What the rules of places refuse of the result cannot be saved, and the first row that takes part is
+// named (§3.7).
 func TestComparisonUndecided(t *testing.T) {
-	e := newComparisonEnv(t, comparisonImport(t, "a"), comparisonFragment(), "")
+	e := newComparisonEnv(t, comparisonImport(t, "a"), label("tier", "shared"), "")
 	author := e.human("h-author")
 	for name, text := range map[string]string{"another list": "[c.example]", "the list it has": "[a.example]"} {
 		e.empty()
-		change := e.row("", "set", "", "/machine/certSANs", text)
+		e.row("", "set", "", "/machine/certSANs", text)
+		first := e.row("all", "set", "", "/machine/certSANs", "[b.example]")
 		raw, b := e.compare(author)
-		if len(b.Blocked) != 1 || b.Blocked[0].Kind != blockedPlace || b.Blocked[0].Change != change || b.Blocked[0].Message == "" {
+		if len(b.Blocked) != 1 || b.Blocked[0].Kind != blockedPlace || b.Blocked[0].Change != first || b.Blocked[0].Message == "" {
 			t.Errorf("%s: blocked %+v", name, b.Blocked)
 		}
 		if line := b.line("", "/machine/certSANs"); !strings.Contains(line, " => undecided -") || !strings.Contains(line, "sides machine waiting") ||
-			!strings.HasSuffix(line, "| true 1") {
+			!strings.HasSuffix(line, "| true 2") {
 			t.Errorf("%s: %s\n%s", name, line, raw)
 		}
 	}
@@ -303,6 +309,9 @@ func TestComparisonWithheld(t *testing.T) {
 			t.Errorf("a value is shown: %s", raw)
 		}
 		answers[i] = identifier.ReplaceAllString(raw, "$1")
+		// Those rows stand where today's order decides, which tells nothing of the machine's own setting.
+		e.empty()
+		e.row("", "set", "", "/machine/env/BW_OWN", "typed")
 		controls[i] = identifier.ReplaceAllString(func() string { r, _ := e.compare(e.human("h-author")); return r }(), "$1")
 		e.hide(e.ibr)
 		if raw, b := e.compare(e.human("h-author")); b.Settings == nil || strings.Contains(raw, "BWSYNTH") {
@@ -469,52 +478,71 @@ func waiting(id, place, act, pointer, text string) waitingRow {
 	return waitingRow{id: id, place: place, act: act, key: places.Key{Pointer: pointer}, text: text}
 }
 
-// What the own text added to a list goes with it, also where the list reads the same without it.
+// What the own text no longer says is shown so, also where the value reads the same without it. A list
+// that two texts give is put together today: nothing is compared there.
 func TestComparisonSourceGone(t *testing.T) {
-	const rules = "version: v1alpha1\nmachine:\n  udev:\n    rules: [A]\n"
-	raw, b := comparedUnit(t, storedShape{extra: rules, fragments: []shapeText{{"cluster", rules}}},
-		waiting("r", "machine", "unset", "/machine/udev/rules", ""))
-	if line := b.line("", "/machine/udev/rules"); !strings.Contains(line, "=> place [A]") || !strings.HasSuffix(line, "| true 1") {
+	env := "version: v1alpha1\nmachine:\n  env: {A: v}\n"
+	raw, b := comparedUnit(t, storedShape{extra: env, fragments: []shapeText{{"cluster", env}}},
+		waiting("r", "machine", "unset", "/machine/env/A", ""))
+	if line := b.line("", "/machine/env/A"); !strings.HasSuffix(line, "=> place v; from all v | false 1") || !strings.Contains(line, "machine v") {
 		t.Errorf("%s\n%s", line, raw)
 	}
-	if got := b.changed(); !slices.Equal(got, []string{" /machine/udev/rules"}) {
-		t.Errorf("changed %q\n%s", got, raw)
+	rules := "version: v1alpha1\nmachine:\n  udev:\n    rules: [A]\n"
+	raw, b = comparedUnit(t, storedShape{extra: rules, fragments: []shapeText{{"cluster", rules}}},
+		waiting("r", "machine", "unset", "/machine/udev/rules", ""))
+	if *b.Compared || b.Reason != "todays-order" {
+		t.Errorf("a list: %s", raw)
+	}
+}
+
+// Where a row stands at, around or inside a setting that today's order still decides, nothing is compared,
+// and only those settings are listed. A row beside it is compared (§3.7).
+func TestComparisonTodaysOrder(t *testing.T) {
+	const x = "/machine/kubelet/extraConfig/X"
+	kubelet := func(v string) string {
+		return "version: v1alpha1\nmachine:\n  kubelet: {extraConfig: {X: " + v + "}}\n"
+	}
+	two := func(a, b string) []shapeText { return []shapeText{{"role", kubelet(a)}, {"role", kubelet(b)}} }
+	cases := map[string]struct {
+		fragments []shapeText
+		rows      []waitingRow
+	}{
+		"a leave-out inside what a later text gives": {append([]shapeText{{"cluster", kubelet("{child: old}")}}, two("{$patch: delete}", "second")...),
+			[]waitingRow{waiting("r", "machine", "leave-out", x+"/child", "")}},
+		"an empty block over a child that two texts give": {two("{child: old}", "{child: other}"),
+			[]waitingRow{waiting("r", "all", "set", x, "{}")}},
+		"two leave-outs over an uncovered pair": {append([]shapeText{{"cluster", kubelet("{child: old}")}, {"cluster", kubelet("{$patch: delete}")}},
+			two("first", "second")...),
+			[]waitingRow{waiting("cause", "worker", "leave-out", x+"/child", ""), waiting("other", "machine", "leave-out", x+"/unused", "")}},
+	}
+	for _, pair := range [][2]string{{"first", "second"}, {"[first]", "[second]"}, {"first", "{$patch: delete}"}, {"{}", "{$patch: delete}"}} {
+		for _, below := range []string{"", "/child", "/child/deeper"} {
+			cases[fmt.Sprint(pair, below)] = struct {
+				fragments []shapeText
+				rows      []waitingRow
+			}{two(pair[0], pair[1]), []waitingRow{waiting("r", "worker", "leave-out", x+below, "")}}
+		}
+	}
+	for name, c := range cases {
+		raw, b := comparedUnit(t, storedShape{fragments: c.fragments}, c.rows...)
+		if *b.Compared || b.Reason != "todays-order" || b.Unreadable != "" || len(b.Blocked) != 0 || len(b.Settings) == 0 ||
+			slices.ContainsFunc(b.Settings, func(s comparisonSetting) bool { return s.Would != nil || s.Changed != nil || len(s.Changes) == 0 }) {
+			t.Errorf("%s: %s", name, raw)
+		}
+		raw, b = comparedUnit(t, storedShape{fragments: c.fragments}, waiting("beside", "machine", "set", "/machine/env/A", "v"))
+		if !*b.Compared || !slices.Equal(b.changed(), []string{" /machine/env/A"}) {
+			t.Errorf("%s, a row beside: %s", name, raw)
+		}
 	}
 }
 
 // A setting left out inside a value takes nothing away, also not the value.
 func TestComparisonLeftOutInsideAValue(t *testing.T) {
-	kubelet := func(v string) string {
-		return "version: v1alpha1\nmachine:\n  kubelet: {extraConfig: {X: " + v + "}}\n"
-	}
-	raw, b := comparedUnit(t, storedShape{extra: kubelet("mine"), fragments: []shapeText{{"cluster", kubelet("shared")}}},
+	mine := "version: v1alpha1\nmachine:\n  kubelet: {extraConfig: {X: mine}}\n"
+	raw, b := comparedUnit(t, storedShape{extra: mine, fragments: []shapeText{{"cluster", mine}}},
 		waiting("r", "all", "leave-out", "/machine/kubelet/extraConfig/X/child", ""))
 	if line := b.line("", "/machine/kubelet/extraConfig/X"); !*b.Compared || !strings.HasSuffix(line, "| false 1") || len(b.changed()) != 0 {
 		t.Errorf("%s\n%s", line, raw)
-	}
-	// Nor where the rules refuse the setting around it and today's order decides it: two texts as strong
-	// as each other give two values or two lists, or a later one leaves out what the first gives. Beside
-	// it stands a setting that today's order decides.
-	for _, texts := range [][2]string{{"first", "second"}, {"[first]", "[second]"}, {"first", "{$patch: delete}"},
-		{"{other: v}", "{$patch: delete}"}, {"{}", "{$patch: delete}"}} {
-		for _, below := range []string{"/child", "/child/deeper"} {
-			raw, b = comparedUnit(t, storedShape{fragments: []shapeText{{"cluster", kubelet(texts[0] + ", Y: y")}, {"cluster", kubelet(texts[1])}}},
-				waiting("r", "worker", "leave-out", "/machine/kubelet/extraConfig/X"+below, ""),
-				waiting("y", "worker", "leave-out", "/machine/kubelet/extraConfig/Y"+below, ""))
-			if !*b.Compared || len(b.changed()) != 0 || len(b.Blocked) != 0 {
-				t.Errorf("%v %s: %v %q %s", texts, below, *b.Compared, b.changed(), raw)
-			}
-		}
-	}
-	// Nor where the stored texts already leave out what the change leaves out: the value beside that
-	// delete still stands.
-	for _, inner := range []string{"{child: old}", "{child: {deeper: old}}"} {
-		raw, b = comparedUnit(t, storedShape{fragments: []shapeText{{"cluster", kubelet(inner)},
-			{"role", kubelet("{$patch: delete}")}, {"role", kubelet("second")}}},
-			waiting("r", "machine", "leave-out", "/machine/kubelet/extraConfig/X/child", ""))
-		if !*b.Compared || len(b.changed()) != 0 || len(b.Blocked) != 0 {
-			t.Errorf("already left out %s: %v %q %s", inner, *b.Compared, b.changed(), raw)
-		}
 	}
 }
 
@@ -544,7 +572,8 @@ func TestComparisonSpelledByTalos(t *testing.T) {
 	}
 }
 
-// What cannot be saved names a row whose value takes part, and else the row that removed one.
+// What cannot be saved names the first row whose own value or leave-out takes part, and none where no row
+// does: its setting then lists the rows that stand there.
 func TestComparisonBlamedRow(t *testing.T) {
 	list := func(name string) string { return "version: v1alpha1\nmachine:\n  certSANs: [" + name + "]\n" }
 	env := func(v string) string { return "version: v1alpha1\nmachine:\n  env: {A: " + v + "}\n" }
@@ -558,41 +587,36 @@ func TestComparisonBlamedRow(t *testing.T) {
 		rows  []waitingRow
 		want  []string
 	}{
-		{"beside a row that does not fit", storedShape{extra: list("a.example"), fragments: []shapeText{{"cluster", list("b.example")}}},
+		{"beside a row that does not fit", storedShape{extra: list("a.example")},
 			[]waitingRow{waiting("unfit", "all", "set", "/machine/certSANs", "[&x c.example, *x]"),
-				waiting("takes", "machine", "set", "/machine/certSANs", "[c.example]")},
+				waiting("takes", "worker", "set", "/machine/certSANs", "[c.example]")},
 			[]string{blockedDoesNotFit + " unfit", blockedPlace + " takes"}},
-		{"not a sibling that leaves out", storedShape{fragments: []shapeText{{"site", "version: v1alpha1\nmachine:\n  kubelet: {extraConfig: {X: old}}\n"}}},
+		{"the first of two that take part", storedShape{extra: list("a.example")},
+			[]waitingRow{waiting("second", "machine", "set", "/machine/certSANs", "[c.example]"),
+				waiting("first", "all", "set", "/machine/certSANs", "[b.example]")},
+			[]string{blockedPlace + " first"}},
+		{"not a sibling that leaves out", storedShape{fragments: []shapeText{{"site", kubeletX("old")}}},
 			[]waitingRow{waiting("sibling", "all", "leave-out", x+"/unused", ""), waiting("child", "worker", "set", x+"/child", "new")},
 			[]string{blockedPlace + " child"}},
-		{"not a leave-out that lost", storedShape{fragments: []shapeText{{"cluster", "version: v1alpha1\nmachine:\n  kubelet: {extraConfig: {X: old}}\n"}}},
+		{"not a leave-out that lost", storedShape{fragments: []shapeText{{"cluster", kubeletX("old")}}},
 			[]waitingRow{waiting("leave", "all", "leave-out", x+"/child", ""), waiting("child", "worker", "set", x+"/child", "new")},
 			[]string{blockedPlace + " child"}},
-		{"a removed value", storedShape{extra: env("mine"), fragments: []shapeText{{"cluster", env("x")}, {"cluster", env("y")}}},
+		{"a removed value", storedShape{extra: env("y"), fragments: []shapeText{{"cluster", env("x")}, {"cluster", env("y")}}},
 			[]waitingRow{waiting("other", "machine", "set", "/machine/env/B", "b"), waiting("removes", "machine", "unset", "/machine/env/A", "")},
-			[]string{blockedPlace + " removes"}},
-		{"not a weaker value beside what is uncovered", storedShape{extra: env("mine"), fragments: []shapeText{{"role", env("x")}, {"role", env("y")}}},
+			[]string{blockedPlace + " "}},
+		{"a removed value, beside a weaker one", storedShape{extra: env("y"), fragments: []shapeText{{"role", env("x")}, {"role", env("y")}}},
 			[]waitingRow{waiting("wider", "all", "set", "/machine/env/A", "z"), waiting("removes", "machine", "unset", "/machine/env/A", "")},
-			[]string{blockedPlace + " removes"}},
-		{"a wider value that takes part, beside a removed one", storedShape{extra: kubeletX("mine"), fragments: []shapeText{{"site", kubeletX("old")}}},
-			[]waitingRow{waiting("removes", "machine", "unset", x, ""), waiting("child", "worker", "set", x+"/child", "new")},
-			[]string{blockedPlace + " child"}},
-		{"a leave-out that uncovers another refusal", storedShape{fragments: []shapeText{{"cluster", kubeletX("{child: old}")},
-			{"site", kubeletX("{$patch: delete}")}, {"role", kubeletX("first")}, {"role", kubeletX("second")}}},
-			[]waitingRow{waiting("uncovers", "machine", "leave-out", x+"/child", "")},
-			[]string{blockedPlace + " uncovers"}},
-		{"the removal of the own value, not a leave-out beside it", storedShape{extra: kubeletX("mine"), fragments: []shapeText{{"role", kubeletX("x")}, {"role", kubeletX("y")}}},
-			[]waitingRow{waiting("beside", "all", "leave-out", x+"/child", ""), waiting("removes", "machine", "unset", x, "")},
-			[]string{blockedPlace + " removes"}},
-		{"an empty block that removes the own value", storedShape{extra: kubeletX("{child: old}"),
-			fragments: []shapeText{{"cluster", kubeletX("{child: old}")}, {"role", kubeletX("{child: old}")}, {"role", kubeletX("{$patch: delete}")}}},
-			[]waitingRow{waiting("empties", "machine", "set", x, "{}")},
-			[]string{blockedPlace + " empties"}},
+			[]string{blockedPlace + " "}},
 	} {
 		raw, b := comparedUnit(t, c.shape, c.rows...)
 		var got []string
 		for _, x := range b.Blocked {
 			got = append(got, x.Kind+" "+x.Change)
+			if x.Kind == blockedPlace && !slices.ContainsFunc(b.Settings, func(s comparisonSetting) bool {
+				return s.configurationKey == x.Settings[0] && len(s.Changes) > 0
+			}) {
+				t.Errorf("%s: %v lists no row\n%s", c.name, x.Settings, raw)
+			}
 		}
 		slices.Sort(got)
 		if !*b.Compared || !slices.Equal(got, c.want) {
@@ -900,7 +924,7 @@ func TestComparisonOrder(t *testing.T) {
 		{"", "set", "", "/machine/env/BW_A", "one"},
 		{"", "set", "", "/machine/env/BW_B", "two"},
 		{"all", "set", "", "/machine/env/BW_A", "three"},
-		{"worker", "leave-out", comparedTier, "/labels/tier", ""},
+		{"worker", "leave-out", comparedTier, "/labels/gone", ""},
 	}
 	var got [2]string
 	for i := range got {
