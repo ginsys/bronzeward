@@ -422,7 +422,7 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   sentence) last.
 - **States:** the six stages of the first time; after it "n up to date", "n wait for approval", "n changed on the
   machine", "n frozen", "recovery".
-- **Actions:** the next step's button; Add machine (warden); Create draft (author); Standing approval rules;
+- **Actions:** the next step's button; Add machine (warden); Create draft (author); Changes; Standing approval rules;
   Administrator access: Download talosconfig and Download kubeconfig (warden).
 - **Empty / one / ten:** "No machine recorded. Connect with a talosconfig, or add one." / one row / ten rows.
 - **Wrong today:** a count sentence with overlapping states, a Node column, no next step. **[model]** (open drafts).
@@ -1033,6 +1033,16 @@ ginsys/bronzeward#1419). The navigation shows it under Records, after Audit, to 
   reason, and any page where no deletion exists, keeps its own words ("name unavailable"). The deletions are read once for the page, and only
   then; the console reads the first 500 and the command line follows every page.
 - **Actions:** none. **Empty:** "No cluster has been deleted."
+
+### 5.28 Changes: `/clusters/{id}/changes`
+
+The changes that wait ([persistence and API §3.7](../spec/persistence-api.md#37-changes-that-wait-partly-built), API revision 55,
+ginsys/bronzeward#1731), reached from the cluster's page.
+
+- **Shows:** one table, by place: All machines, Control planes, Workers, then each machine. Setting, what happens, who, when. That
+  nothing is sent to a machine, that saving comes later and that a change made in a draft is not listed.
+- **Actions:** **Undo** on each row (author), one press. **Empty:** "No change waits in this cluster." with a link to Configuration.
+- **Not built:** making and saving a change.
 
 ## 6. No machine-made identifier is shown
 
