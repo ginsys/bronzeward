@@ -762,7 +762,8 @@ Built in both clients; item 2's rule over every other enumeration was not traced
    shared Save sends no `contract` there. The web client gates one read too: the kinds a cluster's machines set
    (`GET /clusters/{id}/document-kinds`, revision 48), which its new-document chooser asks only of a server that serves
    it. The web client also asks for the identities a revocation is chosen from
-   (`GET /identities`, revision 50) only of a server that serves them). The other fields below were
+   (`GET /identities`, revision 50) only of a server that serves them; `bronzewardctl fragment uses` lists the profiles holding a
+   fragment where the head's answer carries `heldBy` (revision 61), and says that it cannot where it does not). The other fields below were
    each added at or below the minimum. 33 added the number
    of a revision on the heads, release sources and draft entries that name one ([persistence and API §3.1](persistence-api.md#31-sources-drafts-and-heads)). 30 added an adoption
    write's `adoptedRevision` ([persistence and API §3.1.1](persistence-api.md#311-shared-fragments-and-profiles-the-library-scope));

@@ -86,7 +86,7 @@ const ThinnedMoved = "the configuration it was thinned from is no longer the one
 func staleAdoptionNext(x *Context, head, name string) string {
 	for prefix, noun := range map[string]string{"frg_": "fragment", "prf_": "profile"} {
 		if strings.HasPrefix(head, prefix) {
-			return fmt.Sprintf("read what this cluster follows now with %s, then run the command again with --following <the revision shown for this cluster>, or without --following where it shows the cluster follows none.", x.Command(noun+" adoptions "+ShellWord(name)))
+			return fmt.Sprintf("read what this cluster follows now with %s, then run the command again with --following <the revision shown for this cluster>, or without --following where it shows the cluster follows none.", x.Command(noun+" uses "+ShellWord(name)))
 		}
 	}
 	return "this cluster's adoption of the shared name changed after you read it: run the command again with the revision it holds now in --following, or without it where it holds none."

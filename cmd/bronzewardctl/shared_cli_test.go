@@ -84,6 +84,8 @@ func (f *sharedFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{"items":[{"id":"prf_base","name":"base-set","cluster":null,"revision":"prv_base1"}]}`)
 	case "GET /profiles/prf_base/adoptions":
 		fmt.Fprint(w, `{"items":[{"cluster":"cl_other","revision":"prv_base1","adoptionRevision":1,"behind":false,"release":"rel_2","via":null,"machines":["mch_z"]}]}`)
+	case "GET /fragments/frg_ntp":
+		io.WriteString(w, `{"id":"frg_ntp","name":"ntp","cluster":null,"revision":"frv_ntp3","heldBy":[]}`)
 	case "GET /fragments/frg_ntp/adoptions":
 		rows := `{"cluster":"cl_bwsynthaaaaaaaaaaaaaaaaaaa","revision":"frv_via","adoptionRevision":null,"behind":true,"release":null,"via":"prf_x","machines":["mch_c"]},` +
 			`{"cluster":"cl_bwsynthaaaaaaaaaaaaaaaaaaa","revision":"frv_ntp1","adoptionRevision":2,"behind":true,"release":"rel_1","via":null,"machines":["mch_a","mch_b"]},` +
@@ -385,15 +387,15 @@ func (f *sharedFake) readRoutes() string {
 	return strings.Join(f.reads, "\n")
 }
 
-// adoptions lists each cluster on a shared name with its revision, the head, the release and the machines; a
+// uses lists each cluster on a shared name with its revision, the head, the release and the machines; a
 // row that reaches the name through a profile says which; --behind sends the query and nothing is written.
-func TestSharedAdoptions(t *testing.T) {
+func TestSharedUses(t *testing.T) {
 	f := sharedServer(t)
-	code, out, errText := sharedRun(t, f, "fragment", "adoptions", "ntp")
+	code, out, errText := sharedRun(t, f, "fragment", "uses", "ntp")
 	if code != 0 {
 		t.Fatalf("exit %d, stderr %s", code, errText)
 	}
-	wantAll(t, "fragment adoptions", out, "CLUSTER ADOPTED HEAD RELEASE MACHINES VIA",
+	wantAll(t, "fragment uses", out, "CLUSTER ADOPTED HEAD RELEASE MACHINES VIA",
 		"lab-a frv_via frv_ntp3 - 1 prf_x", "lab-a frv_ntp1 frv_ntp3 rel_1 2 -", "prod frv_ntp3 frv_ntp3 rel_2 1 -")
 	if reads := f.readRoutes(); !strings.Contains(reads, "GET /fragments/frg_ntp/adoptions") || strings.Contains(reads, "behind") {
 		t.Errorf("reads %q: want the unfiltered adoptions read", reads)
@@ -402,7 +404,7 @@ func TestSharedAdoptions(t *testing.T) {
 		t.Errorf("a read sent %q", got)
 	}
 
-	code, out, errText = sharedRun(t, f, "fragment", "adoptions", "ntp", "--behind")
+	code, out, errText = sharedRun(t, f, "fragment", "uses", "ntp", "--behind")
 	if code != 0 || !strings.Contains(f.readRoutes(), "GET /fragments/frg_ntp/adoptions?behind=true") {
 		t.Errorf("--behind: exit %d, reads %q, stderr %s", code, f.readRoutes(), errText)
 	}
@@ -412,19 +414,19 @@ func TestSharedAdoptions(t *testing.T) {
 	}
 	f.took()
 
-	code, out, errText = sharedRun(t, f, "profile", "adoptions", "base-set")
+	code, out, errText = sharedRun(t, f, "profile", "uses", "base-set")
 	if code != 0 {
-		t.Fatalf("profile adoptions: exit %d, stderr %s", code, errText)
+		t.Fatalf("profile uses: exit %d, stderr %s", code, errText)
 	}
-	wantAll(t, "profile adoptions", out, "CLUSTER ADOPTED HEAD RELEASE MACHINES VIA", "prod prv_base1 prv_base1 rel_2 1 -")
+	wantAll(t, "profile uses", out, "CLUSTER ADOPTED HEAD RELEASE MACHINES VIA", "prod prv_base1 prv_base1 rel_2 1 -")
 
 	// A cluster's own name has no shared head: the sentence names it, and no adoptions are read.
 	f.took()
-	code, _, errText = sharedRun(t, f, "fragment", "adoptions", "own")
+	code, _, errText = sharedRun(t, f, "fragment", "uses", "own")
 	if code != 1 || !strings.Contains(errText, "there is no shared fragment 'own'") || strings.Contains(f.readRoutes(), "/adoptions") {
 		t.Errorf("a cluster's own name: exit %d, reads %q, stderr %s", code, f.readRoutes(), errText)
 	}
-	code, _, errText = sharedRun(t, f, "profile", "adoptions", "absent")
+	code, _, errText = sharedRun(t, f, "profile", "uses", "absent")
 	if code != 1 || !strings.Contains(errText, "there is no shared profile 'absent'") {
 		t.Errorf("an absent profile: exit %d, stderr %s", code, errText)
 	}

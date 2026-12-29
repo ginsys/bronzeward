@@ -939,7 +939,8 @@ else: no adoption, release or machine.
 **Built:** `PUT` and `DELETE /library/fragments/{name}` (API revision 57), the
 same two routes for a profile (API revision 59), and a fragment saved together
 with profiles and `heldBy` (API revision 61), each with every check, role and
-refusal of this section. **Specified, not built:** a command and a web page.
+refusal of this section. **Built in `bronzewardctl`:** the reads `fragment list`, `profile list`, `show <name>` and
+`uses`. **Specified, not built:** the commands that save and remove, and a web page.
 
 #### What is stored
 
@@ -1154,9 +1155,10 @@ library save never touches the cluster's, and adopting it there meets
 The command line has `fragment save <name> --file <f>`, with `--contract`,
 `--base` and `--profile <name>=<prv>`; `profile save <name> --fragments <frv,...>`
 with `--base`; `fragment uses` and `profile uses`, which take `--behind`; and
-`fragment rm` and `profile rm` with `--base` and no `--draft`. The names are
-proposals until built. The `--library` forms of `set` and `rm`, and `adoptions`,
-go; `adopt` and `detach` stay.
+`fragment rm` and `profile rm` with `--base` and no `--draft`. The names of `save`
+and of this `rm` are proposals until built, and the `--library` forms of `set` and
+`rm` go with them. `uses` is built and `adoptions` is gone; `adopt` and `detach`
+stay.
 
 #### Open drafts and the release before
 

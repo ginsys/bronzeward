@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-// adoptionRow is one row of fragment adoptions as the API serves it: a cluster, whether it is behind the shared head,
+// adoptionRow is one row of fragment uses as the API serves it: a cluster, whether it is behind the shared head,
 // and its machines that hold the name.
 type adoptionRow struct {
 	Cluster  string
@@ -124,7 +124,7 @@ func TestSharedJourney(t *testing.T) {
 	holds := func(out, what string) bool { return strings.Contains(out, what) }
 	// The reads as the API's own resources (-o json): clusters by identifier, machines by identifier.
 	adoptions := func(behind bool) []adoptionRow {
-		args := []string{"--context", "human", "-o", "json", "fragment", "adoptions", "ntp"}
+		args := []string{"--context", "human", "-o", "json", "fragment", "uses", "ntp"}
 		if behind {
 			args = append(args, "--behind")
 		}
@@ -132,7 +132,7 @@ func TestSharedJourney(t *testing.T) {
 		f.want(r, 0)
 		var page struct{ Items []adoptionRow }
 		if err := json.Unmarshal([]byte(r.out), &page); err != nil {
-			t.Fatalf("fragment adoptions: %v\n%s", err, r.out)
+			t.Fatalf("fragment uses: %v\n%s", err, r.out)
 		}
 		return page.Items
 	}
