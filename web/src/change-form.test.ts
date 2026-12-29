@@ -732,11 +732,10 @@ test("a machine's page is the same page whatever place the address also names", 
 test.each<[string, string[], string[]]>([
   ["added above it", [A], ["/machine/sysctls/0", A]],
   ["removed above it", ["/machine/sysctls/0", A], [A]],
-])("a reread with a setting %s keeps the row, its panel and its text", async (_, before, after) => {
+])("a reread with a setting %s keeps the row and its open panel", async (_, before, after) => {
   serve(before.map((p) => line(p)));
   await mount();
   await open();
-  await type(TYPED);
   const parts = () => [row(), row().closest("section.sheet"), row().closest(".sheet-group"), field()];
   const held = parts();
   // The shell reads again when the browser is back online; this answer comes late.
@@ -749,9 +748,175 @@ test.each<[string, string[], string[]]>([
   await settle();
   expect(rows()).toHaveLength(after.length);
   expect(parts().every((e, i) => e === held[i])).toBe(true);
-  expect(field().value).toBe(TYPED);
-  const asks = vi.fn((_: string) => false);
-  vi.stubGlobal("confirm", asks);
-  expect(leaving(writes, `${AT}?place=worker`, false, `${AT}?place=all`)).toBe(false);
-  vi.unstubAllGlobals();
+});
+
+describe("a reread does not lose or move what is typed", () => {
+  const HELD = "The page read a newer answer and holds it back while you type. Read again shows it now: the open fields close, and what you typed in them is gone.";
+  let times = 0;
+  const reread = (query = "place=all") => mount(query, ["viewer", "author"], 58, { ...reads, again: ++times });
+  const serveWorker = (all: object[], worker: object[]) => {
+    serve(all);
+    served[`${AT}?place=worker`] = answer("worker", worker);
+  };
+  const b = "/machine/sysctls/b";
+  const typeAt = async (under: Element, value: string) => act(async () => {
+    const f = under.querySelector("input")!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(f, value);
+    f.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  // The panel of `a` holds typed text while a reread adds the setting `b`.
+  const held = async () => {
+    serve([line(A)]);
+    await mount();
+    await open();
+    await type(TYPED);
+    serve([line(A), line(b)]);
+    await reread();
+  };
+
+  test("the shown answer stays and the panel says so, with Read again", async () => {
+    await held();
+    expect(rows()).toHaveLength(1);
+    expect(field().value).toBe(TYPED);
+    expect(form().querySelector('[data-testid="status"]')!.textContent).toBe(HELD);
+    expect(buttons()).toContain("Read again");
+  });
+
+  test("Read again closes the fields, shows the newer answer and leaves the cursor on the row", async () => {
+    await held();
+    await press(button("Read again"));
+    expect(rows()).toHaveLength(2);
+    expect(row().querySelector("form")).toBeNull();
+    expect(unsaved.size).toBe(0);
+    await until(() => document.activeElement === button("Change"), box);
+  });
+
+  test("Cancel shows the newer answer by itself", async () => {
+    await held();
+    await press(button("Cancel"));
+    expect(rows()).toHaveLength(2);
+  });
+
+  test("a press that succeeded shows the newer answer by itself", async () => {
+    await held();
+    answers = [made()];
+    await submit();
+    expect(rows()).toHaveLength(2);
+  });
+
+  test("the text put back by hand shows the newer answer by itself, with the panel open", async () => {
+    await held();
+    await type("standard");
+    await settle();
+    expect(rows()).toHaveLength(2);
+    expect(field().value).toBe("standard");
+    expect(text()).not.toContain("holds it back");
+  });
+
+  test("the hold counts for the page: one of two typing panels closed still holds", async () => {
+    serve([line(A), line(b)]);
+    await mount();
+    await open("a");
+    await open("b");
+    await typeAt(row("a"), TYPED);
+    await typeAt(row("b"), TYPED);
+    serve([line(A), line(b), line("/machine/sysctls/c")]);
+    await reread();
+    await press(button("Cancel", row("a")));
+    expect(rows()).toHaveLength(2);
+    await press(button("Cancel", row("b")));
+    expect(rows()).toHaveLength(3);
+  });
+
+  test("an answer that says the same is taken and nothing is said", async () => {
+    serve([line(A)]);
+    await mount();
+    await open();
+    await type(TYPED);
+    serve([line(A)]);
+    await reread();
+    expect(text()).not.toContain("holds it back");
+  });
+
+  test("a winner that moves to a wider place does not move the row", async () => {
+    serveWorker([line(A)], [line(A, { from: side(A, { place: "role" }) })]);
+    await mount("place=worker");
+    await open();
+    await type(TYPED);
+    const section = row().closest("section.near");
+    serveWorker([line(A)], []);
+    await reread("place=worker");
+    expect(row().closest("section.near")).toBe(section);
+    expect(field().value).toBe(TYPED);
+  });
+
+  test("a machine's line that moves to another part of its page stays where it is", async () => {
+    serveMachine([line(A, { value: "mine", from: own(A) })]);
+    await mount("machine=mch_2");
+    await open();
+    await type(TYPED);
+    const section = row().closest("section.near");
+    serveMachine([line(A)]);
+    await reread("machine=mch_2");
+    expect(row().closest("section.near")).toBe(section);
+    expect(field().value).toBe(TYPED);
+  });
+
+  test("with two rows of one setting the open panel does not move to the other", async () => {
+    const second = line(A, { value: "other", machines: ["mch_2"] });
+    serve([line(A, { machines: ["mch_1"] }), second]);
+    await mount();
+    await press(button("Change", rows()[1]!));
+    await typeAt(rows()[1]!, TYPED);
+    serve([second]);
+    await reread();
+    expect(rows()).toHaveLength(2);
+    expect(rows()[1]!.querySelector("input")!.value).toBe(TYPED);
+  });
+
+  test.each<[string, Record<string, unknown>, string]>([
+    ["is not told", { value: undefined }, "not told"],
+    ["turns secret", { value: undefined, secret: true }, "secret, kept in OpenBao"],
+  ])("an answer in which the typed row %s is shown at once", async (_, over, says) => {
+    await held();
+    serve([line(A, over)]);
+    await reread();
+    expect(row().textContent).toContain(says);
+  });
+
+  test("an answer that hides the machine's own settings is shown at once", async () => {
+    serveMachine([line(A)]);
+    await mount("machine=mch_2");
+    await open();
+    await type(TYPED);
+    serveMachine([line(A)], [], { ownText: "hidden", ownTextNotRead: true, readable: null });
+    await reread("machine=mch_2");
+    expect(text()).toContain("a warden hid them");
+  });
+});
+
+describe("Undo and what another panel or refusal says", () => {
+  test("Undo of the waiting change keeps a refusal that has nothing to do with it", async () => {
+    serve([line(A)], [change("chg_1")]);
+    await mount();
+    await open();
+    answers = [refusal(422, "validation-failed", { rule: "not-decodable", detail: "Talos cannot read this value." })];
+    await submit();
+    served[LIST] = { items: [] };
+    answers = [undone()];
+    await press(button("Undo"));
+    expect(said()).toContain("Talos cannot read this value.");
+  });
+
+  test("Undo from a second row of the setting costs the first panel no refused press", async () => {
+    serve([line(A, { machines: ["mch_1"] }), line(A, { value: "other", machines: ["mch_2"] })], [change("chg_1")]);
+    await mount();
+    await press(button("Change", rows()[0]!));
+    served[LIST] = { items: [] };
+    answers = [undone()];
+    await press(button("Undo", rows()[1]!));
+    answers = [made()];
+    await press(rows()[0]!.querySelector<HTMLButtonElement>('form button[type="submit"]')!);
+    expect(body()).not.toHaveProperty("baseRevision");
+  });
 });
