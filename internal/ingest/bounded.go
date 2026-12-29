@@ -144,7 +144,8 @@ func (w *writtenOut) walk(n *yaml.Node, p spot) (levels int) {
 		w.nests(n, p.above+e.levels)
 		w.spread.entries = min(w.spread.entries+e.spread.entries, saturated)
 		w.spread.lines = min(w.spread.lines+e.spread.lines, saturated)
-		w.stands(n, max(0, e.spread.sum+times(e.spread.entries, p.path-e.at.path)+times(e.spread.lines, 2*(p.above-e.at.above))))
+		// Never less than at the anchor: what a document in a string counts does not shrink line by line.
+		w.stands(n, e.spread.sum+times(e.spread.entries, max(0, p.path-e.at.path))+times(e.spread.lines, 2*max(0, p.above-e.at.above)))
 		return e.levels
 	}
 	if n.Style&yaml.TaggedStyle != 0 {
@@ -157,7 +158,9 @@ func (w *writtenOut) walk(n *yaml.Node, p spot) (levels int) {
 		w.document(n, p.path)
 		w.add(n, max(0, len(n.Value)-(w.size-size))) // a read writes the string too, and it can be longer
 		own := w.spread.sum - held.sum               // of the embedded document; the string's lines count if larger
+		entries := w.spread.entries - held.entries   // an alias of the string counts their paths again
 		w.spread = held
+		w.spread.entries = min(held.entries+entries, saturated)
 		lines := breaks(n.Value)
 		w.indented(n, p, lines)
 		w.stands(n, max(0, own-times(2*p.above, lines)))

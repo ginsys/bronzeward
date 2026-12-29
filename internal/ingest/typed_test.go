@@ -115,9 +115,15 @@ func TestTypeRefusesAValueOverTheBound(t *testing.T) {
 		"many items and a password": {"[{auth: {password: x}}, " + items + "]", TypedTooLarge},
 		"many items in a block":     {"{a: [" + items + "]}", TypedNotASetting},
 	} {
+		loads := 0
+		machineryLoaded = func() { loads++ }
 		got, err := Type(Unresolved{s: &c.value}, "", long, func([]byte) (string, error) { return "", nil })
+		machineryLoaded = nil
 		if err != nil || got.Fault != c.want || got.Text != "" && c.want != "" || got.Reason != "" {
 			t.Errorf("%s: fault %q, reason %q, %v; want %q", name, got.Fault, got.Reason, err, c.want)
+		}
+		if (loads == 0) != (c.want == TypedTooLarge) && c.want != TypedNotASetting {
+			t.Errorf("%s: the secret search loaded the machinery %d times", name, loads)
 		}
 	}
 }

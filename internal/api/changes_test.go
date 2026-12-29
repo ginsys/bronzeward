@@ -583,7 +583,7 @@ func TestChangeLimits(t *testing.T) {
 	acts := count(t, c.db, "SELECT count(*) FROM act")
 	rec = c.post(author, many)
 	if p := wantProblem(t, rec, 422, "validation-failed"); p["rule"] != "text-too-large" || p["path"] != deep(64)+"x" ||
-		p["detail"] != "This value has too many list items, or they stand too deep, to be kept." ||
+		p["detail"] != "This value is too large to be kept at this place." ||
 		strings.Contains(rec.Body.String(), changeSentinel) || c.logged(changeSentinel) {
 		t.Errorf("many items: %v", p)
 	}
