@@ -74,6 +74,7 @@ const (
 
 	unreadableStored  = "stored"
 	unreadableChanges = "changes"
+	unreadTodaysOrder = "todays-order"
 
 	// Above this the waiting texts that reach a machine are not compared: reading and writing them
 	// as settings costs seconds and hundreds of MiB.
@@ -420,6 +421,20 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 	if err != nil {
 		return err
 	}
+	// What a change does where today's order still decides is not computed: only those settings are
+	// listed, each with the changes that stand there.
+	before := map[places.Key]*comparedValue{}
+	for _, s := range stored {
+		before[places.Key(s.configurationKey)] = compared(s)
+	}
+	for _, k := range slices.SortedFunc(maps.Keys(read.by), places.Key.Compare) {
+		if at := touching(rows, k); len(at) > 0 {
+			b.Settings = append(b.Settings, comparisonSetting{configurationKey: configurationKey(k), Stored: before[k], Changes: at})
+		}
+	}
+	if len(b.Settings) > 0 {
+		return b.unread(unreadTodaysOrder, "")
+	}
 
 	edited, written, applied, ok, err := b.withChanges(texts, contract, rows, refs)
 	if errors.Is(err, places.ErrTooLong) {
@@ -474,9 +489,9 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 	return b.settings(read, rows, stored, next, decided, would, got, taken, refused)
 }
 
-// partaking is the first row whose own value is a side of f, and a row that writes before one that
-// leaves out, which can have lost and take no part. A refusal that a removed value uncovers
-// has none: it is then a row at or around f, the one that can take most away.
+// partaking is the first row whose own value or leave-out is a side of f, and a row that writes before one
+// that leaves out, which can have lost and take no part. "" where no row is a side, as where a change
+// removes what hid the refusal.
 func partaking(f places.Refusal, rows []waitingRow) string {
 	for _, deletes := range []bool{false, true} {
 		for _, r := range rows {
@@ -487,30 +502,13 @@ func partaking(f places.Refusal, rows []waitingRow) string {
 			}
 		}
 	}
-	// A row at a stronger place takes away more than one at a weaker: the machine's, then the role's, then
-	// the one for all machines. At one place an unset is named before a leave-out, and that before a value,
-	// which takes away what was inside a block that it replaces.
-	near := slices.DeleteFunc(slices.Clone(rows), func(r waitingRow) bool { return !r.key.Meets(f.Key) })
-	if len(near) == 0 {
-		return ""
-	}
-	rank := func(r waitingRow) int {
-		at := 1
-		switch r.place {
-		case "machine":
-			at = 0
-		case "all":
-			at = 2
-		}
-		return 3*at + slices.Index([]places.Act{places.ActUnset, places.ActLeaveOut, places.ActSet}, places.Act(r.act))
-	}
-	return slices.MinFunc(near, func(a, b waitingRow) int { return rank(a) - rank(b) }).id
+	return ""
 }
 
 // moved is the settings at which the rules decide the texts with the changes otherwise than the
 // stored ones, lose what the own text said, or give what a row wrote: there the stored result takes
 // their decision, and nowhere else, so that a row that does not win moves nothing. refused is those of
-// them that the rules refuse, also where the value that a row wrote is the one that stood there.
+// them that the rules refuse with the changes and did not refuse before.
 func (a placedAnswer) moved(stored, edited places.Result) (taken map[places.Key]bool, refused map[places.Key]places.Refusal) {
 	taken, refused = map[places.Key]bool{}, map[places.Key]places.Refusal{}
 	was, is := winners(stored), winners(edited)
@@ -518,13 +516,16 @@ func (a placedAnswer) moved(stored, edited places.Result) (taken map[places.Key]
 	wasBlocks, isBlocks := holding(was), holding(is)
 	block := func(k places.Key) bool { return wasBlocks[k] || isBlocks[k] }
 	// The own text is the one stored text that a change edits. Where it was a source of a setting and is
-	// none now, today's composition can still hold what it added, also where the value reads the same.
+	// none now, the setting takes the decision, also where the value reads the same.
 	had, has := ownSources(stored), ownSources(edited)
-	// below is whether k is inside a value or a list of is, or inside a setting that today's order still
-	// decides, where a delete takes nothing away, and none that goes puts anything back.
+	// below is whether k is inside a value or a list of is, or inside a setting that the rules refuse with
+	// the changes, where a delete takes nothing away, and none that goes puts anything back.
 	below := func(k places.Key) bool {
 		for b := range k.Blocks() {
-			if _, ok := is[b]; ok || slices.ContainsFunc(edited.Refusals, func(f places.Refusal) bool { return f.Key == b }) {
+			if _, ok := is[b]; ok {
+				return true
+			}
+			if slices.ContainsFunc(edited.Refusals, func(f places.Refusal) bool { return f.Key == b }) {
 				return true
 			}
 		}
@@ -540,20 +541,10 @@ func (a placedAnswer) moved(stored, edited places.Result) (taken map[places.Key]
 			taken[k] = true
 		}
 	}
-	same := func(x, y places.Refusal) bool {
-		return x.Key == y.Key && x.Rule == y.Rule && len(x.Sides) == len(y.Sides) && !slices.ContainsFunc(x.Sides, func(s places.Side) bool {
-			return !slices.ContainsFunc(y.Sides, func(o places.Side) bool { return o.Text == s.Text && o.Key == s.Key && o.Says(s) })
-		})
-	}
+	// A stored refusal stays as it is: no row stands at, around or inside it, or nothing is compared.
 	for _, f := range edited.Refusals {
-		if slices.ContainsFunc(f.Sides, func(s places.Side) bool { return a.waiting(s.Text, s.Key) }) ||
-			!slices.ContainsFunc(stored.Refusals, func(o places.Refusal) bool { return same(f, o) }) {
+		if !slices.ContainsFunc(stored.Refusals, func(o places.Refusal) bool { return o.Key == f.Key }) {
 			taken[f.Key], refused[f.Key] = true, f
-		}
-	}
-	for _, f := range stored.Refusals {
-		if !slices.ContainsFunc(edited.Refusals, func(o places.Refusal) bool { return same(f, o) }) {
-			taken[f.Key] = true
 		}
 	}
 	return taken, refused
@@ -741,7 +732,7 @@ func (b *comparisonBody) settings(read readPlaces, rows []waitingRow, stored []c
 			var s configurationSetting
 			var err error
 			switch {
-			case open && !taken[k]: // today's order still decides it
+			case open && !taken[k]: // a block around what today's order decides, a row beside that
 				s, err = next.today(decided, would, k, i, gets)
 			case says && (gets == nil && win.Deletes() || gets != nil && win.Says(*gets)):
 				n := slices.IndexFunc(decided.Settings, func(s places.Setting) bool { return s.Key == k })

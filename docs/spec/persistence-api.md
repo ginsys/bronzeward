@@ -3222,7 +3222,7 @@ all.
 | `machine` | identifier, name and role |
 | `changes` | the identifier and revision of each row of a place that the machine is in; for a machine with no recorded role also each row at `controlplane` or `worker`, with `reaches: false`. Where the list differs, the answer is outdated |
 | `release` | the `Applied` release, or `null`, and `sameTexts`, below |
-| `compared`, `reason`, `unreadable` | `false` with `no-release`, `no-import-base`, `too-large` or a reason of compilation §6.4. Nothing is then compared, and the page never says "no change". `unreadable` names the side that cannot be read, `stored` or `changes` |
+| `compared`, `reason`, `unreadable` | `false` with `no-release`, `no-import-base`, `too-large`, `todays-order` or a reason of compilation §6.4. Nothing is then compared, and the page never says "no change". `unreadable` names the side that cannot be read, `stored` or `changes` |
 | `settings` | each setting with what is `stored`, what the machine `runs` and what it `would` get, each with `from`, `beats` and `same`, or with `sides`; `changed`, and the rows that touch it |
 | `published` | every setting in which the stored cluster, without the rows, differs from what the machine `runs`, whatever `sameTexts` says: "published, not on this machine yet" |
 | `blocked` | "Cannot be saved": what Talos refuses in the result and not in the stored cluster, what the place rules refuse (`kind` `place`), and each stored row that the write would no longer take (`does-not-fit`), with its `settings`, its `change` and a `message` that holds no value |
@@ -3230,6 +3230,12 @@ all.
 | `warnings` | the table below |
 | `configuration` | what the machine would get, as YAML, secrets as their names |
 
+- Where a row that reaches the machine stands at, around or inside a setting that
+  today's order still decides (compilation §6.4), what the row does there is not
+  computed: nothing is compared (`todays-order`, with no `unreadable`), the other
+  rows of the machine included. `settings` then holds only those settings that a
+  row meets, each with what is `stored` where it has a value there and the rows
+  that stand there, with no `would` and no `changed`.
 - `would` is the stored result, today's order of composition included, with the
   decision of the place rules at each setting where they decide the texts with
   the rows otherwise, or give what a row wrote, or where a place's own text was a
@@ -3238,10 +3244,12 @@ all.
   revision.
 - Where a side that a row wrote takes part in what the place rules refuse, the
   setting reads `would.decidedBy: undecided` and stands under `blocked`, also
-  where the typed value is the stored one. Its `change` is the first such row;
-  where a removed value uncovers the refusal, the row that removed it. A row that
-  writes a value is named before one that leaves out. A setting below a refused
-  one is not itself said to be refused, and can read as it is stored.
+  where the typed value is the stored one. Its `change` is the first row whose own
+  value or leave-out takes part, a row that writes a value before one that leaves
+  out. Where no row takes part, as where a change removes what hid the refusal,
+  there is no `change`, and the setting's `changes` in `settings` list the rows
+  that stand there. A setting below a refused one is not itself said to be
+  refused, and can read as it is stored.
 - A block that holds settings is neither taken from the rows nor listed, unless a
   row names it, a refusal stands at it, or a value, or a list with something in
   it, that stood there is gone. What is only left out inside a value makes no
