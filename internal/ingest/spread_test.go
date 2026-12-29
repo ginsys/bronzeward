@@ -59,13 +59,18 @@ func underKey(key string, n int) string {
 }
 
 // longName is a second document whose kind and name are 500,002 bytes of every path in it, with n
-// settings beside those two.
-func longName(n int) string {
-	text := under("x: 1") + "---\nkind: K\nname: " + strings.Repeat("n", 500000) + "\n"
+// settings beside those two. A path writes the name as it is, a "/" in it too.
+func longName(char string, n int) string {
+	text := under("x: 1") + "---\nkind: K\nname: " + strings.Repeat(char, 500000) + "\n"
 	for i := range n {
 		text += fmt.Sprintf("a%d: 1\n", i)
 	}
 	return text
+}
+
+// aliasKey is a key of 200,000 bytes, and n items under an alias of it in another mapping.
+func aliasKey(n int) string {
+	return under("a:", "  ? &k "+strings.Repeat("k", 200000), "  : 1", "b:", "  ? *k", "  : "+ones(n))
 }
 
 // aliasedKeys is a mapping of n keys near the top and an alias of it under a key of 1,000 bytes:
@@ -104,8 +109,12 @@ var spreadCases = []struct {
 	{"a list under a long key just under", underKey(strings.Repeat("k", 500000), 7), ""},
 	// A path writes each "/" of a key as two bytes.
 	{"a list under a long key of slashes", underKey(strings.Repeat("/", 300000), 7), ruleTooLarge},
-	{"settings of a document with a long name", longName(7), ruleTooLarge},
-	{"settings of a document with a long name just under", longName(6), ""},
+	{"settings of a document with a long name", longName("n", 7), ruleTooLarge},
+	{"settings of a document with a long name just under", longName("n", 6), ""},
+	{"settings of a document with a long name of slashes just under", longName("/", 6), ""},
+	// An alias as a key adds what its anchor does: each item under it counts 200,000 and more.
+	{"a list under a long key written as an alias", aliasKey(19), ruleTooLarge},
+	{"a list under a long key written as an alias just under", aliasKey(18), ""},
 	{"a value of many lines", under(deepest(`v: "` + strings.Repeat(`x\n`, 17200) + `"`)...), ruleTooLarge},
 	{"a value of many lines just under", under(deepest(`v: "` + strings.Repeat(`x\n`, 17000) + `"`)...), ""},
 	{"a comment of many lines", under(slices.Insert(deepest("v: 1"), 118, slices.Repeat([]string{"#"}, 17200)...)...), ruleTooLarge},
