@@ -3279,9 +3279,12 @@ all.
   nothing is compared (`too-large`, `unreadable: changes`): the rows are listed
   and their texts are not read. So is it (`too-large`) where the own text of a
   place with its rows in it is longer than 4 MiB as it is written out: each line
-  carries the indentation of its depth. A page tells the person to undo some of the
-  changes. Nothing stored is lost. At this bound, with 450 KiB of imported
-  settings, one read took under 5 s and 80 MiB.
+  carries the indentation of its depth; and where that text is over a bound of
+  compilation §2.3 step 2, also where each row alone is inside them. A page tells
+  the person to undo some of the changes. Nothing stored is lost. Measured once:
+  14 waiting lists of short items, 9,433 in each, just inside the bounds, were
+  compared in 6 s, and the test program that did it held at most about 320 MiB of
+  resident memory, 47 MiB of it before the comparison.
 - `runs` is the `Applied` release read as places from the import base, the
   assignment and the fragment and profile revisions that it records. That these
   records rebuild its texts is **read, not run**, until the change that builds
