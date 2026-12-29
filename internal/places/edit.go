@@ -272,7 +272,9 @@ func (e *editor) apply(c Change) string {
 		var named []*yaml.Node
 		for i := 0; i+1 < len(top.Content); i += 2 {
 			if names(c.Key.Document, top.Content[i].Value) {
-				named = append(named, top.Content[i], top.Content[i+1])
+				// As text, also where the stored name is a plain number: the search of a
+				// delete takes names that are strings.
+				named = append(named, top.Content[i], str(top.Content[i+1].Value))
 			}
 		}
 		if c.Act == ActUnset {
