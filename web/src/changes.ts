@@ -29,7 +29,8 @@ export const words = (c: Change): string | undefined => {
 export function what(c: Change): string {
   const taken = c.fragment !== undefined ? "a fragment" : "a profile";
   switch (c.act) {
-    case "unset": return "Uses the wider value";
+    // Not "uses the wider value": a setting only this place says is absent afterwards, and a library item here may count.
+    case "unset": return "Removes this place's own setting";
     case "leave-out": return "Left out here";
     case "attach": return `Attaches ${taken}`;
     case "detach": return `Detaches ${taken}`;
@@ -44,7 +45,8 @@ export type PlaceGroup = { readonly key: string; readonly title: string; readonl
 // The changes of each place, the wider places first and then each machine by its title; within a place by setting name.
 export function byPlace(changes: readonly Change[], titleOf: (c: Change) => string): PlaceGroup[] {
   const groups = new Map<string, Change[]>();
-  for (const c of changes) {
+  // A change written again between two pages is read twice; the later page holds what it says now.
+  for (const c of new Map(changes.map((c) => [c.id, c])).values()) {
     const key = c.machine ?? c.place;
     groups.set(key, [...(groups.get(key) ?? []), c]);
   }

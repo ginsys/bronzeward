@@ -1041,7 +1041,7 @@ ginsys/bronzeward#1731), reached from the cluster's page.
 
 - **Shows:** one table, by place: All machines, Control planes, Workers, then each machine. Setting, what happens, who, when. That
   nothing is sent to a machine, that saving comes later and that a change made in a draft is not listed.
-- **Actions:** **Undo** on each row (author), one press. **Empty:** "No change waits in this cluster." with a link to Configuration.
+- **Actions:** **Undo** on each row (author), one press. **Empty:** "No change waits in this cluster." with a link to Configuration (API revision 56).
 - **Not built:** making and saving a change.
 
 ## 6. No machine-made identifier is shown
