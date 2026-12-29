@@ -254,7 +254,7 @@ func (b *comparisonBody) touched(m standingMachine, rows []waitingRow) error {
 		if a := (placedAnswer{texts: []placedText{t}}); !a.mark(0) {
 			continue
 		}
-		keys, err := places.Keys(t.Text)
+		keys, err := places.Given(t.Text)
 		if err != nil {
 			continue // a text that cannot be read as settings names none
 		}
@@ -461,7 +461,7 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 	plain := make([]places.Text, len(edited))
 	for i, t := range edited {
 		plain[i] = t.Text
-		if !next.mark(i) {
+		if !next.markBy(i, ingest.SecretPathsPastDeletes) {
 			return b.unread(unreadText, unreadableChanges)
 		}
 	}
