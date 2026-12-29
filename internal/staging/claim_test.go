@@ -337,20 +337,23 @@ func TestCreateDeadlinesFromInsertion(t *testing.T) {
 	c := Claim{ID: id.New(id.Ingestion), Kind: "import", Mode: "transient", Cluster: f.cluster, Machine: f.machine, Gen: 1}
 	o := Owner{ID: "a/4242/start-1", Epoch: currentEpoch(t, f.db)}
 	short := Timers{Lease: time.Second, AbsoluteExpiry: time.Hour}
+	var late bool
 	if err := inTx(t.Context(), f.db, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(t.Context(), `SELECT pg_sleep(1.2)`); err != nil {
 			return err
 		}
-		return Create(t.Context(), tx, o, short, c, f.human, "k-late-0123456789")
+		if err := Create(t.Context(), tx, o, short, c, f.human, "k-late-0123456789"); err != nil {
+			return err
+		}
+		// now() is the transaction's start: a lease counted from it ends 1 s after it, and one
+		// counted from the insert at least 2.2 s after it, however slow the machine is.
+		return tx.QueryRowContext(t.Context(), `SELECT lease_until >= now() + interval '2.2 seconds'
+			FROM staging_claim WHERE id = $1`, c.ID).Scan(&late)
 	}); err != nil {
 		t.Fatal(err)
 	}
-	var live bool
-	if err := f.db.QueryRow(`SELECT lease_until > clock_timestamp() FROM staging_claim WHERE id = $1`, c.ID).Scan(&live); err != nil {
-		t.Fatal(err)
-	}
-	if !live {
-		t.Fatal("the claim was created with its lease already passed")
+	if !late {
+		t.Fatal("the claim's lease was not counted from its insert")
 	}
 }
 
