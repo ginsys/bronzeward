@@ -238,6 +238,10 @@ func (a *API) resume(ctx context.Context, j job) (imported, *refusal, error) {
 		return imported{}, nil, errStop
 	}
 	st, err := ingest.Open(plain, j.resume.sum)
+	if over, ok := ingest.OverBounds(err); ok {
+		return imported{}, refuse(http.StatusUnprocessableEntity, "validation-failed",
+			"the staged document is too large or too deeply nested to be read; the claim is abandoned").with("rule", string(over.Rule)), nil
+	}
 	if err != nil {
 		a.o.logf("ingestion %s: opening the staged envelope: %v", j.claim.ID, err)
 		return imported{}, refuse(http.StatusInternalServerError, "internal-error",

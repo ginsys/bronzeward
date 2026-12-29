@@ -821,6 +821,8 @@ error over it (API revision 59,
 | The proposals | the machines that get it are not composed; the others are judged |
 | A change write at a place that the text counts for | `422 validation-failed` with the rule. The source is not named: the route names none, and the caller may not read every one |
 | Thinning an import base that is over a bound | `422 validation-failed` with the rule, `machine` and `source` |
+| The review of a paused ingestion whose staged document is over a bound | `422 validation-failed` with the rule; the claim is unchanged |
+| The resume of an ingestion whose staged document is over a bound | the operation fails `validation-failed` with the rule; the claim is abandoned |
 
 Hiding an import's copy and removing a cluster read no stored text, and work as
 before. A fragment is repaired by saving it again, an import base by importing the
@@ -3109,12 +3111,12 @@ a hide or a publication cannot change them between two of its checks.
 | `409 conflict`, `rule: comes-with-profile` | `attach` of another version of a fragment that a profile brings to a machine of the place, judged with the waiting changes counted in | "PROFILE brings it. Attach a newer PROFILE or detach it." |
 | `422 validation-failed`, `rule: role-not-here` | `set`, `unset` or `leave-out` of `machine.type`, or of a block that holds it | "A machine's role is not changed here." |
 | `422 validation-failed`, `rule: secret-not-here` | see [Secrets](#secrets) | "Passwords and keys cannot be typed here yet." |
+| `422 validation-failed`, `rule: text-too-large` or `text-too-deep` | a stored text that counts for the place is over a bound (§3.1.2, API revision 59), and no other of them holds a reference there. The source is not named | "A stored text that counts here is too large or too deeply nested to be read, so this change cannot be checked." |
 | `409 conflict`, `rule: nothing-here` | `unset` where the place's **stored** own text says nothing at or inside the setting, also where a waiting `set` does. A list or a value around the setting says nothing of the setting itself | "This place says nothing of its own here.", with Leave it out here, Detach or typing, and Undo where a change waits there. Where the own text leaves out a block around the setting: "This place leaves out BLOCK as a whole. Use the wider value there." |
 | `422 validation-failed`, `rule: not-a-setting` | `value` is empty (`null`), is more than one document, or holds an alias, a merge key, a `$patch` or a block with something in it (each setting is a row of its own, compilation §6.4); nests more than 64 lists and blocks deep; or `pointer` names what names a document or has the step `$patch`. A value with an alias, or nested that deep, is not searched for secrets, so `secret-not-here` answers before this one only for `!bwref`. The refusal gives the pointer as `path` | "Type the value itself." |
 | `422 validation-failed`, `rule: contract` | this build does not render the cluster's Talos version; nothing decodes the value, and no stored text is read | "This build cannot check values for this cluster's Talos version." |
 | `422 validation-failed`, `rule: not-decodable` | a wrong type or an unknown field for the cluster's Talos version | Talos's reason, with the typed text taken out (§9.4) |
 | `422 validation-failed`, a rule of [typed values](#rules-for-typed-values) | as listed there | as listed there |
-| `422 validation-failed`, `rule: text-too-large` or `text-too-deep` | a stored text that counts for the place is over a bound (§3.1.2, API revision 59). The source is not named | "A stored text that counts here is too large or too deeply nested to be read, so this change cannot be checked." |
 | `409 conflict`, `rule: list-full` | a new row where the cluster has 1,000 | "Undo a change first." |
 
 Before the table's order, a `document` over 512 bytes, a `pointer` over 1,024

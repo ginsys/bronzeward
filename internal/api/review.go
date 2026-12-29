@@ -72,6 +72,11 @@ func getIngestionReview(a *API, w http.ResponseWriter, q *request) {
 		return
 	}
 	st, err := ingest.Open(plain, sum)
+	if over, ok := ingest.OverBounds(err); ok {
+		a.fail(w, q, refuse(http.StatusUnprocessableEntity, "validation-failed",
+			"the staged document is too large or too deeply nested to be read; the claim is unchanged").with("rule", string(over.Rule)))
+		return
+	}
 	if err != nil {
 		a.o.logf("%s: ingestion %s: opening the staged envelope for the review: %v", q.id, claim, err)
 		a.fail(w, q, refuse(http.StatusInternalServerError, "internal-error", "the staged envelope is incomplete or does not match its digest; the claim is unchanged"))

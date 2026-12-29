@@ -518,7 +518,7 @@ func TraceKeeping(s Sanitized, values map[string]provider.Value, first, flip int
 			*a = *f(q)
 			sites[a] = f
 		}
-	})
+	}, true)
 	if err != nil {
 		return Resolved{}, nil, nil, err
 	}

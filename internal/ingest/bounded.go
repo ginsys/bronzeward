@@ -3,6 +3,7 @@ package ingest
 import (
 	"errors"
 	"fmt"
+	"strconv"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -16,8 +17,8 @@ const (
 // value that nests MaxSteps deep (persistence-api.md §3.7).
 const maxLevels = 2 * MaxSteps
 
-// saturated is far over any limit: a size stops there, so that it cannot overflow.
-const saturated = 1 << 30
+// saturated is far over any limit: a size stops there, so that two of them add up in an int.
+const saturated = 1 << 29
 
 // OverBounds is the refusal of err where it is one of the two bounds of a text.
 func OverBounds(err error) (*Refusal, bool) {
@@ -38,41 +39,26 @@ type writtenOut struct {
 	aliased         bool
 	anchored        map[*yaml.Node]extent
 	largeAt, deepAt int // the line at which a limit is first passed, or 0
+
+	declared map[string]bool // the paths of the identified embedded documents
+	at       Path            // of the node being walked, while it can hold one
 }
 
 // bounded holds a text to MaxDocument bytes with its aliases written out, and to maxLevels
 // (compilation.md §2.3). It writes nothing out: an alias adds what its anchor came to. A text with
-// no alias is never too large. The identified embedded documents count into the same total, and
-// their levels from their own tops. The refusal names a line of docs.
+// no alias is never too large. An identified embedded document counts where it stands, so an alias
+// of it, or of what holds it, adds the document and not the string; its levels count from its own
+// top. The refusal names a line of docs.
 func bounded(docs []*yaml.Node, embedded []Embedded) error {
-	w := writtenOut{anchored: map[*yaml.Node]extent{}}
-	for _, d := range docs {
-		w.walk(d, 0)
-	}
-	met := map[*yaml.Node]bool{}
+	w := writtenOut{anchored: map[*yaml.Node]extent{}, declared: map[string]bool{}}
 	for _, e := range embedded {
-		p, err := ParsePath(e.Path)
-		if err != nil {
-			continue // the declarations' own check refuses it
+		if p, err := ParsePath(e.Path); err == nil { // else the declarations' own check refuses it
+			w.declared[p.String()] = true
 		}
-		n, ok := resolve(docs, p.Doc, p.Pointer)
-		if !ok || met[n] {
-			continue
-		}
-		met[n] = true
-		inner, err := embeddedDocument(n)
-		if err != nil {
-			continue
-		}
-		large, deep := w.largeAt, w.deepAt
-		w.size -= len(n.Value) // written out, the document stands for the string that holds it
-		w.walk(inner, 0)
-		if w.largeAt != large {
-			w.largeAt = n.Line
-		}
-		if w.deepAt != deep {
-			w.deepAt = n.Line
-		}
+	}
+	for i, d := range docs {
+		w.at = Path{Doc: i}
+		w.walk(d, 0)
 	}
 	switch {
 	case w.deepAt > 0:
@@ -100,7 +86,9 @@ func (w *writtenOut) walk(n *yaml.Node, above int) (levels int) {
 	collection := 0
 	switch n.Kind {
 	case yaml.ScalarNode:
-		w.add(n, len(n.Value))
+		if !w.document(n) {
+			w.add(n, len(n.Value))
+		}
 	case yaml.MappingNode:
 		collection = 1
 		w.add(n, len(n.Content)/2)
@@ -109,14 +97,45 @@ func (w *writtenOut) walk(n *yaml.Node, above int) (levels int) {
 		w.add(n, len(n.Content))
 	}
 	w.nests(n, above+collection)
-	for _, c := range n.Content {
+	for i, c := range n.Content {
+		depth := len(w.at.Pointer)
+		switch {
+		case n.Kind == yaml.SequenceNode:
+			w.at.Pointer = append(w.at.Pointer, strconv.Itoa(i))
+		case n.Kind == yaml.MappingNode && i%2 == 1:
+			w.at.Pointer = append(w.at.Pointer, keyToken(n.Content[i-1]))
+		}
 		levels = max(levels, w.walk(c, above+collection))
+		w.at.Pointer = w.at.Pointer[:depth]
 	}
 	levels += collection
 	if n.Anchor != "" {
 		w.anchored[n] = extent{w.size - before, levels}
 	}
 	return levels
+}
+
+// document walks the embedded document that n holds, where one is identified there, and says whether
+// it did: written out, the document stands for the string. What it nests is its own.
+func (w *writtenOut) document(n *yaml.Node) bool {
+	if len(w.declared) == 0 || !w.declared[w.at.String()] {
+		return false
+	}
+	inner, err := embeddedDocument(n)
+	if err != nil {
+		return false // the declarations' own check refuses it
+	}
+	declared, large, deep := w.declared, w.largeAt, w.deepAt
+	w.declared = nil // a document holds no other identified one
+	w.walk(inner, 0)
+	w.declared = declared
+	if w.largeAt != large {
+		w.largeAt = n.Line
+	}
+	if w.deepAt != deep {
+		w.deepAt = n.Line
+	}
+	return true
 }
 
 func (w *writtenOut) add(n *yaml.Node, bytes int) {

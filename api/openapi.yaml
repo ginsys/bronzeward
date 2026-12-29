@@ -527,7 +527,8 @@ paths:
         (persistence and API §3.7). Nothing is published, planned or applied from it. This revision stores `set`,
         `unset` and `leave-out` of a setting that configures no network card; `attach`, `detach` or a card's setting
         is `422 validation-failed` `rule: not-built`. A member that only the unbuilt acts and the card addresses
-        take, a `value` with `unset` or `leave-out`, or a `value` over 512 KiB, is `400 invalid-request`. The other
+        take, a `value` of at most 64 KiB with `unset` or `leave-out`, or a `value` over 512 KiB, is
+        `400 invalid-request`. The other
         refusals are `403` (role; `rule: own-text`), `404`, `409 conflict` (`stale-base`, `overlaps`,
         `nothing-here`, `list-full`) and `422` (`role-not-here`, `secret-not-here`, `not-a-setting`, `contract`,
         `not-decodable`, `too-long`, and `text-too-large` or `text-too-deep` for a stored text).

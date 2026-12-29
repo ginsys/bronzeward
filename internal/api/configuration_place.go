@@ -94,7 +94,7 @@ func configurationAt(ctx context.Context, tx *sql.Tx, cluster, place string) (co
 	for _, f := range faults.all {
 		body.Refused = append(body.Refused, configurationPlaceFault{f.what, f.machines})
 	}
-	p := placeReader{map[string]placedText{}, map[string][]ingest.Path{}, map[string]bool{}, map[string]*placeDecision{}}
+	p := placeReader{map[string]placedText{}, map[string][]ingest.Path{}, map[string]bool{}, map[string]bool{}, map[string]*placeDecision{}}
 	var lines told[configurationSetting]
 	var notRead told[[]configurationFragment]
 	narrower := map[string]*placeDecision{} // by machine
@@ -206,6 +206,7 @@ type placeReader struct {
 	texts   map[string]placedText
 	marked  map[string][]ingest.Path
 	odd     map[string]bool // the fragments whose secrets cannot be found
+	over    map[string]bool // the fragments over the size or nesting bound
 	decided map[string]*placeDecision
 }
 
@@ -235,19 +236,22 @@ func (p placeReader) decide(m standingMachine, wanted func(places.Kind) bool) (*
 			continue
 		}
 		t, ok := p.texts[revision]
-		if !ok {
+		if !ok && !p.over[revision] {
 			var err error
 			t, err = revisionText(revision, m.sources[revision])
 			if isOverBounds(err) {
-				s := m.sources[revision]
-				over = append(over, []configurationFragment{{s.name, s.layer, revision}})
-				continue
-			}
-			if err != nil {
+				p.over[revision] = true
+			} else if err != nil {
 				return nil, err
+			} else {
+				marked, err := ingest.SecretPaths(t.Body)
+				p.texts[revision], p.marked[revision], p.odd[revision] = t, marked, err != nil
 			}
-			marked, err := ingest.SecretPaths(t.Body)
-			p.texts[revision], p.marked[revision], p.odd[revision] = t, marked, err != nil
+		}
+		if p.over[revision] {
+			s := m.sources[revision]
+			over = append(over, []configurationFragment{{s.name, s.layer, revision}})
+			continue
 		}
 		odd = odd || p.odd[revision]
 		t.At, t.profile = place, m.profiles[revision]
@@ -258,6 +262,9 @@ func (p placeReader) decide(m standingMachine, wanted func(places.Kind) bool) (*
 	}
 	if len(over) > 0 {
 		d.notRead = over
+		if _, err := places.Decide(at, nil, texts); odd || err != nil {
+			d.notRead = append(over, p.notRead(at, d.answer.texts)...)
+		}
 		return d, nil
 	}
 	key := strings.Join(same, " ")

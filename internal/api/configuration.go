@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -162,7 +163,14 @@ func configurationOf(ctx context.Context, tx *sql.Tx, q *request, m standingMach
 		return body, err
 	}
 	at, texts, err := storedTexts(m)
-	// A text over the size or nesting bound cannot be read as settings: there are no texts then.
+	// A text over the size or nesting bound cannot be read as settings: there are no texts then. For a
+	// caller who does not read it, the own text counts for its keys alone, and over a bound it gives
+	// none, as a text that holds no setting: the fragments are still read (persistence-api §3.1.2).
+	if !reads && isOverBounds(err) {
+		m.sources = maps.Clone(m.sources)
+		m.sources[m.importBase] = storedSource{document: "{}\n"}
+		at, texts, err = storedTexts(m)
+	}
 	over := isOverBounds(err)
 	if err != nil && !over {
 		return body, err

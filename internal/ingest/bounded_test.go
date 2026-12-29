@@ -4,6 +4,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/ginsys/bronzeward/internal/provider"
 )
 
 const (
@@ -162,6 +164,57 @@ func TestEmbeddedBounds(t *testing.T) {
 			checkRefusal(t, err, c.want)
 			_, err = Stored(text, decl)
 			checkRefusal(t, err, c.want)
+		})
+	}
+}
+
+// An alias of an identified embedded document stands for the parsed document, as a read by place
+// parses it at every alias: its size is what counts, not that of the string.
+func TestAliasedEmbeddedBounds(t *testing.T) {
+	many := "a: &a " + sizeMarker + strings.Repeat("x", 3000) + "\n        b: [" + strings.Repeat("*a, ", 100) + "*a]"
+	for _, c := range []struct {
+		name, holder string
+		want         Rule
+	}{
+		{"a small text that writes out large", "&c |\n        " + many, ruleTooLarge},
+		{"a long text that is a small document", `&c "a: x` + strings.Repeat(" ", 600<<10) + `"`, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			text := "cluster:\n  inlineManifests:\n    - name: m\n      contents: " + c.holder + "\n  copies: [*c, *c, *c]\n"
+			_, err := Stored(text, Declarations{Embedded: []Embedded{{Path: "doc[0]/cluster/inlineManifests/0/contents", Format: "yaml"}}})
+			checkRefusal(t, err, c.want)
+		})
+	}
+}
+
+// A publication places the secret at every alias of its reference, so the resolved text is held to
+// the bounds too. The refusal gives no line and no size.
+func TestResolvedBounds(t *testing.T) {
+	decl := Declarations{References: map[string]Reference{"token": {Kind: provider.KindString, Version: 1}}}
+	aliased := "machine:\n  env:\n    a: &a !bwref token\n  certSANs: [" + strings.Repeat("*a, ", 100) + "*a]\n"
+	long := sizeMarker + strings.Repeat("x", 6000)
+	for _, c := range []struct {
+		name, text, value string
+		want              Rule
+	}{
+		{"a short secret", aliased, "short", ""},
+		{"a long secret at many aliases", aliased, long, ruleTooLarge},
+		{"a long secret and no alias", "machine:\n  env:\n    a: !bwref token\n", strings.Repeat("x", 600<<10), ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s, err := Stored(c.text, decl)
+			if err != nil {
+				t.Fatal(err)
+			}
+			values := map[string]provider.Value{"token": value(t, provider.KindString, c.value)}
+			_, resolved := Resolve(s, values)
+			_, _, _, traced := Trace(s, values, 1, -1)
+			for _, err := range []error{resolved, traced} {
+				checkRefusal(t, err, c.want)
+				if r, ok := OverBounds(err); ok && len(r.Paths) > 0 {
+					t.Errorf("the refusal gives %q", r.Paths)
+				}
+			}
 		})
 	}
 }
