@@ -83,6 +83,37 @@ describe("the configuration of a cluster by place (#1730)", () => {
   });
 });
 
+describe("adding a setting on the page Configuration (#1731)", () => {
+  it("finds one by part of its name and adds it, all by keyboard", async function () {
+    this.timeout(240_000);
+    await open("places");
+    await expect($("main .add button")).toExist({ wait: 30_000 });
+    await fromTitle();
+    await tabTo((f) => f.tag === "BUTTON" && f.text === "Add a setting", "Add a setting");
+    await browser.keys("Enter");
+    await expect($("main .adding input[type=search]")).toBeFocused();
+    await browser.keys([..."sysctl"]);
+    await tabTo((f) => f.text.startsWith("SysctlConfig · params"), "the kernel settings");
+    await browser.keys("Enter");
+    // The cursor stands on the name that the setting needs, and Tab reaches the value.
+    await expect($("main .adding input[type=text]")).toBeFocused();
+    await browser.keys([..."net.core.somaxconn"]);
+    await browser.keys("Tab");
+    await browser.keys([..."1024"]);
+    let seen = await measure();
+    expect(seen.contrast).toBeGreaterThanOrEqual(4.5);
+    expect(seen.small).toBe(0);
+    await tabTo((f) => f.tag === "BUTTON" && f.text === "Add", "Add");
+    await browser.keys("Enter");
+
+    await expect($("main .waits-here")).toHaveText(expect.stringContaining("params.net.core.somaxconn"), { wait: 30_000 });
+    await expect($("main .waits-here li.setting")).toBeFocused();
+    seen = await measure();
+    expect(seen.contrast).toBeGreaterThanOrEqual(4.5);
+    expect(seen.small).toBe(0);
+  });
+});
+
 // The link to share settings comes into the header once the machines' positions are read. It moved "Configuration" from
 // under a press: onto its place in a narrow window, and the whole row down at 1280 pixels.
 describe("the cluster page's header (#1730)", () => {
