@@ -3098,7 +3098,7 @@ type Comparison struct {
 		Revision int  `json:"revision"`
 	} `json:"changes"`
 
-	// Compared False where nothing is compared
+	// Compared False where nothing is compared, which never means no change.
 	Compared *bool `json:"compared,omitempty"`
 	Machine  struct {
 		Id   string  `json:"id"`

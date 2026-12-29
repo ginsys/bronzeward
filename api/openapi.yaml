@@ -5438,7 +5438,7 @@ components:
           - {$ref: '#/components/schemas/ConfigurationRelease'}
           - {type: 'null'}
         withheld: {type: boolean, description: The caller may not read the machine's own settings.}
-        compared: {type: boolean, description: False where nothing is compared, which never means no change.}
+        compared: {type: boolean, description: 'False where nothing is compared, which never means no change.'}
         reason:
           type: string
           enum: [no-import-base, secret-not-text, not-composed, differs, not-settings, too-large]
