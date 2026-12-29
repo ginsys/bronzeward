@@ -158,6 +158,15 @@ export function Changeable({ editing, row, role, added, bare = added !== undefin
   const [seen, setSeen] = useState<{ id: string; revision: number }>();
   // Which opening of the panel this is: the answer to a write of an earlier one says nothing of its base.
   const opening = useRef(0);
+  // Under another typed name the panel writes another setting, of which what was answered for the one before says nothing.
+  const writing = `${row.document} ${row.pointer}`;
+  const [answeredFor, setAnsweredFor] = useState(writing);
+  if (answeredFor !== writing) {
+    setAnsweredFor(writing);
+    setBefore(w);
+    setRefused(undefined);
+    setSeen(undefined);
+  }
 
   const { kind, path, title } = settingName(row.document, row.pointer);
   const label = `${shown(title)} ${shown(row.name)}`;

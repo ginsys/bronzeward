@@ -35,6 +35,16 @@
       "kind": "k8s.KubeNodeConfigV1Alpha1",
       "path": "/annotations/*",
       "reason": "An annotation value is free text that Talos does not mark secret (compilation.md section 2.4)."
+    },
+    {
+      "kind": "siderolink.ConfigV1Alpha1",
+      "path": "/apiUrl",
+      "reason": "The URL can carry a join token, which Talos redacts inside the URL, so the generated list cannot name the field."
+    },
+    {
+      "kind": "k8s.KubeExternalManifestConfigV1Alpha1",
+      "path": "/headers/*",
+      "reason": "A header value is free text that Talos does not mark secret, and it can hold a credential for the download (compilation.md section 2.4)."
     }
   ]
 }

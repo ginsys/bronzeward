@@ -693,9 +693,12 @@ function propAt(schema: FormSchema, kind: string, path: readonly string[]): { de
 export type PlainType = { readonly type: "string" | "integer" | "boolean"; readonly choices?: readonly Value[] };
 export type Takes = PlainType | { readonly type: "list"; readonly item: PlainType };
 
+const branch = (s: Sch | undefined, type: string): boolean => Array.isArray(s?.["oneOf"]) && s["oneOf"].some((o) => isObj(o) && o["type"] === type);
+
 const scalarOf = (s: Sch | undefined): PlainType | undefined => {
-  // One text or a list of texts takes a text here; a list that stands there is read as it is.
-  if (Array.isArray(s?.["oneOf"]) && s["oneOf"].some((o) => isObj(o) && o["type"] === "string")) return { type: "string" };
+  // One text or a list of texts takes a text here; a list that stands there is read as it is. A number or a text, such as a
+  // port or a range of ports, is typed as YAML, so that a number stays a number.
+  if (branch(s, "string") && !branch(s, "integer")) return { type: "string" };
   if (s === undefined || s["oneOf"] !== undefined || s["anyOf"] !== undefined) return undefined;
   const type = s["type"];
   const choices = Array.isArray(s["enum"]) && s["enum"].length > 1 ? (s["enum"] as Value[]) : undefined;

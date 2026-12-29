@@ -25,11 +25,37 @@ describe.each(contractsWithForm())("the settings of Talos %s that can be added",
 });
 
 describe("the list of Talos v1.14", () => {
-  test("offers 251 settings, 15 of them under a name that the person types", async () => {
+  test("offers 254 settings, 14 of them under a name that the person types", async () => {
     const { all } = await load("v1.14");
     const offered = all.filter((s) => s.not === undefined);
-    expect(offered).toHaveLength(251);
-    expect(offered.filter((s) => s.path.includes("*"))).toHaveLength(15);
+    expect(offered).toHaveLength(254);
+    expect(offered.filter((s) => s.path.includes("*"))).toHaveLength(14);
+  });
+
+  // What is typed for a setting of another shape than the decoder's is refused by every press.
+  test("every offered setting has the shape that Talos's decoder reads", async () => {
+    type Read = { kind: string; fields?: Record<string, Read>; elem?: Read };
+    const decoder = JSON.parse(readFileSync(new URL("../../internal/compile/decodeschema/v1.14.json", import.meta.url), "utf8")) as Record<string, Record<string, Read>>;
+    const { schema, all } = await load("v1.14");
+    const wrong = all.filter((s) => s.not === undefined).filter((s) => {
+      let read: Read | undefined = s.kind === "" ? decoder["v1alpha1"]![""] : decoder[s.kind]!["v1alpha1"];
+      for (const t of s.path) read = t === "*" ? read?.elem : read?.fields?.[t];
+      const takes = takesAt(schema, s.kind, s.path);
+      // A certificate is bytes to the decoder, typed as one text. Where no plain value is taken, the value is typed as YAML.
+      return read === undefined || (takes !== undefined && s.path.at(-1) !== "crt" && (read.kind === "list") !== (takes.type === "list"));
+    });
+    expect(wrong.map(word)).toEqual([]);
+  });
+
+  test.each(["ExternalVolumeConfig /filesystemType", "VolumeConfig /encryption/provider", "RAIDArrayConfig /level"])("%s, for which the schema allows one value, is a setting", async (name) => {
+    const { all } = await load("v1.14");
+    const found = all.find((s) => word(s) === name)!;
+    expect(found.not).toBeUndefined();
+  });
+
+  test("a list of port numbers and ranges is typed as YAML, so that a number stays a number", async () => {
+    const { schema } = await load("v1.14");
+    expect(takesAt(schema, "NetworkRuleConfig", ["portSelector", "ports"])).toBeUndefined();
   });
 
   test.each<[string, string]>([
@@ -43,6 +69,10 @@ describe("the list of Talos v1.14", () => {
     ["VolumeConfig /name", "naming"],
     ["KubeletConfig /config", "block"],
     ["KubeSpanEndpoints /extraAnnouncedEndpoints", "unlisted"],
+    ["SideroLinkConfig /apiUrl", "secret"],
+    ["KubeExternalManifestConfig /headers/*", "secret"],
+    // The schema shows a block; the decoder reads a list of blocks.
+    ["v1alpha1 /machine/acceptedCAs", "block"],
   ])("%s is found and not offered: %s", async (name, why) => {
     const { all } = await load("v1.14");
     expect(all.find((s) => word(s) === name)?.not).toBe(why);
@@ -98,7 +128,7 @@ describe("the list of Talos v1.14", () => {
     const found = search(all, "vm.max_map_count");
     expect(found.hits).toEqual([]);
     expect(found.keyed.map(word)).toContain("SysctlConfig /params/*");
-    expect(found.keyed).toHaveLength(15);
+    expect(found.keyed).toHaveLength(14);
   });
 
   test("a setting that takes one text or a list of texts takes a text", async () => {

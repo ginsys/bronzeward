@@ -3,7 +3,7 @@
 // Every value is synthetic.
 
 import { describe, expect, test } from "vitest";
-import { documentKinds, firstLine, KIND_GROUPS, kindGroup, OTHER_KINDS, schemaText, type KindChoice } from "./config-tree.ts";
+import { buildConfigView, documentKinds, firstLine, KIND_GROUPS, kindGroup, type Node, OTHER_KINDS, schemaText, type KindChoice } from "./config-tree.ts";
 import { schemaFor, type FormSchema } from "./talos-schema.ts";
 
 import { secretFieldsFor, type SecretFields } from "./talos-secret-fields.ts";
@@ -156,5 +156,25 @@ describe("the list of kinds a new document can be", () => {
     const all = JSON.stringify(Object.values(schema.schema.$defs).map((d) => (d as { description?: string }).description ?? ""));
     expect(all).toContain("\\\\n");
     expect(schemaText(all)).not.toContain("\\n");
+  });
+});
+
+// Two settings can carry a password or key that Talos's own list does not name, so the addendum names them (ginsys/bronzeward#1731).
+describe("a join token in a URL and a credential in a header are references in the form", () => {
+  const fieldsOf = async (text: string) => {
+    const { schema, secrets } = await loaded();
+    const v = buildConfigView(text, schema, { edits: { secrets } });
+    if (!v.ok) throw new Error(v.code);
+    return v.docs[0]!.fields;
+  };
+
+  test("the SideroLink API URL", async () => {
+    const url = (await fieldsOf("apiVersion: v1alpha1\nkind: SideroLinkConfig\napiUrl: https://siderolink.example.test/?jointoken=synth\n")).find((f) => f.name === "apiUrl")!;
+    expect(url.node.kind).toBe("secret");
+  });
+
+  test("a header of an external manifest", async () => {
+    const headers = (await fieldsOf("apiVersion: v1alpha1\nkind: KubeExternalManifestConfig\nname: cni\nheaders:\n  Authorization: synth-value\n")).find((f) => f.name === "headers")!;
+    expect((headers.node as Extract<Node, { kind: "map" }>).rows.map((r) => r.node.kind)).toEqual(["secret"]);
   });
 });
