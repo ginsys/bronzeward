@@ -3,6 +3,7 @@ package places
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -132,6 +133,37 @@ func TestOverlapsNames(t *testing.T) {
 
 // A document that holds only a version is no second document beside the one of the old form, which
 // has no kind either (ginsys/bronzeward#1732).
+// The editor puts its changes in the settings' document, also where a version stands alone before or
+// after it.
+func TestEditBesideAVersionDocument(t *testing.T) {
+	const version, settings = "version: v1alpha1\n", "machine:\n  env:\n    A: a\n    B: b\n"
+	for order, text := range map[string]string{"version first": version + "---\n" + settings, "version last": settings + "---\n" + version} {
+		for name, c := range map[string]struct {
+			change Change
+			under  string // what Says then names
+		}{
+			"unset":     {unset("/machine/env/A"), ""},
+			"leave-out": {leaveOut("/machine/env/A"), ""},
+		} {
+			t.Run(order+", "+name, func(t *testing.T) {
+				got, unfit := edited(t, text, c.change)
+				if len(unfit) != 0 {
+					t.Fatalf("unfit %v", unfit)
+				}
+				if strings.Contains(got, "A: a") || !strings.Contains(got, "B: b") || !strings.Contains(got, "version: v1alpha1") {
+					t.Fatalf("got %q", got)
+				}
+				if _, _, err := Says(storedOwn(t, got), c.change.Key); err != nil {
+					t.Fatalf("got %q: %v", got, err)
+				}
+				if again, unfit := edited(t, got, c.change); len(unfit) != 0 || again != got {
+					t.Fatalf("a second run: %q, unfit %v", again, unfit)
+				}
+			})
+		}
+	}
+}
+
 func TestVersionDocumentIsNoSecondDocument(t *testing.T) {
 	const version, settings = "version: v1alpha1\n", "machine:\n  env:\n    A: a\n"
 	for _, text := range []string{version + "---\n" + settings, settings + "---\n" + version, version + "---\n" + version + "---\n" + settings} {
