@@ -2,12 +2,12 @@
 // and each library fragment with its profiles, both with the clusters that use them. The names stand at once; what a row's own
 // reads say follows, a few reads at a time, "reading" until it is in and "not read" where it failed, never "none".
 
-import { Fragment as Group, type ReactNode, useEffect, useState } from "react";
+import { Fragment as Group, type ReactNode } from "react";
 import { parseAllDocuments } from "yaml";
 import type { components } from "./api/v1";
 import { settingName } from "./configuration-rows.ts";
 import { Panel } from "./layout.tsx";
-import { Ref, useReads, useSettled } from "./list.tsx";
+import { Ref, useEach } from "./list.tsx";
 import { Rows } from "./resources.tsx";
 import { safeText } from "./safe.ts";
 import { useServerRevision } from "./shell.tsx";
@@ -23,40 +23,6 @@ const enc = encodeURIComponent;
 
 // The first API revision whose fragment item names the profiles that hold it (`heldBy`).
 const HELD_BY_REVISION = 61;
-const AT_ONCE = 4;
-
-// What each path answers: a list's items, every page of it, else the body; null where it was not read, absent while it is read.
-function useEach(paths: readonly string[]): ReadonlyMap<string, unknown> {
-  const read = useSettled();
-  const { again, view } = useReads();
-  const [got, setGot] = useState<ReadonlyMap<string, unknown>>(new Map());
-  const key = paths.join("\n");
-  useEffect(() => {
-    let live = true;
-    const left = key === "" ? [] : key.split("\n");
-    const whole = async (path: string): Promise<unknown> => {
-      const items: unknown[] = [];
-      for (let cursor: string | undefined; ; ) {
-        const r = await read<{ items?: unknown[]; next?: string }>(cursor === undefined ? path : `${path}?cursor=${enc(cursor)}`, () => live);
-        if (!live || r?.kind !== "ok") return null;
-        if (r.data.items === undefined) return r.data;
-        items.push(...r.data.items);
-        if (r.data.next === undefined) return items;
-        cursor = r.data.next;
-      }
-    };
-    const worker = async () => {
-      for (let path = left.shift(); path !== undefined && live; path = left.shift()) {
-        const body = await whole(path);
-        const at = path;
-        if (live) setGot((m) => new Map(m).set(at, body));
-      }
-    };
-    for (let i = 0; i < AT_ONCE; i++) void worker();
-    return () => void (live = false);
-  }, [read, key, again, view]);
-  return got;
-}
 
 const called = (name: string) => safeText(name) ?? NAME_NOT_SHOWN;
 const named = (kind: "fragment" | "profile", head: { id: string; name: string; revision: string | null }) => (

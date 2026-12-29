@@ -221,6 +221,41 @@ export function useSettled() {
   return useCallback(<T,>(path: string, live?: () => boolean, held?: () => boolean) => settledRead<T>({ client, settle, undropped }, path, live, held), [client, settle, undropped]);
 }
 
+const AT_ONCE = 4;
+
+// What each path answers: a list's items, every page of it, else the body; null where it was not read, absent while it is read.
+export function useEach(paths: readonly string[]): ReadonlyMap<string, unknown> {
+  const read = useSettled();
+  const { again, view } = useReads();
+  const [got, setGot] = useState<ReadonlyMap<string, unknown>>(new Map());
+  const key = paths.join("\n");
+  useEffect(() => {
+    let live = true;
+    const left = key === "" ? [] : key.split("\n");
+    const whole = async (path: string): Promise<unknown> => {
+      const items: unknown[] = [];
+      for (let cursor: string | undefined; ; ) {
+        const r = await read<{ items?: unknown[]; next?: string }>(cursor === undefined ? path : `${path}?cursor=${encodeURIComponent(cursor)}`, () => live);
+        if (!live || r?.kind !== "ok") return null;
+        if (r.data.items === undefined) return r.data;
+        items.push(...r.data.items);
+        if (r.data.next === undefined) return items;
+        cursor = r.data.next;
+      }
+    };
+    const worker = async () => {
+      for (let path = left.shift(); path !== undefined && live; path = left.shift()) {
+        const body = await whole(path);
+        const at = path;
+        if (live) setGot((m) => new Map(m).set(at, body));
+      }
+    };
+    for (let i = 0; i < AT_ONCE; i++) void worker();
+    return () => void (live = false);
+  }, [read, key, again, view]);
+  return got;
+}
+
 // No page shows an identifier (docs/design/console-pages.md §6): a link has no title attribute, and a name that is not
 // read says so in words, never as the identifier. Quiet is on everywhere; the context stays only until the code that
 // still asks it is gone.
