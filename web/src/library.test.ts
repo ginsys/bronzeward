@@ -63,6 +63,8 @@ const library = () => {
   answers["/fragments/frg_ntp/adoptions"] = { items: [{ cluster: "cl_a", revision: "frv_ntp", via: "common" }] };
   answers["/fragments/frg_dns/adoptions"] = { items: [] };
   answers["/profiles/prf_common/adoptions"] = { items: [{ cluster: "cl_a", revision: "prv_1", via: null }] };
+  answers["/fragment-revisions/frv_ntp"] = { id: "frv_ntp", document: "machine:\n  time:\n    servers:\n      - private-value.example.test\n" };
+  answers["/fragment-revisions/frv_dns"] = { id: "frv_dns", document: "apiVersion: v1alpha1\nkind: DummyLinkConfig\nname: dummy0\n" };
 };
 
 describe("the Library", () => {
@@ -77,8 +79,8 @@ describe("the Library", () => {
     library();
     await mount();
     await until(() => cells(PROFILES, "common").join("|") === "ntp|orchard");
-    await until(() => cells(FRAGMENTS, "ntp").join("|") === "v1.14|common|orchard");
-    await until(() => cells(FRAGMENTS, "dns").join("|") === "v1.14|None you may see|None you may see");
+    await until(() => cells(FRAGMENTS, "ntp").join("|") === "machine.time.servers|v1.14|common|orchard");
+    await until(() => cells(FRAGMENTS, "dns").join("|") === "DummyLinkConfig dummy0|v1.14|None you may see|None you may see");
     expect(row(FRAGMENTS, "own-fragment")).toBeUndefined();
     expect(row("The fragment list", "own-fragment")).toBeDefined();
     expect(row("The profile list", "own-profile")).toBeDefined();
@@ -94,7 +96,7 @@ describe("the Library", () => {
     answers["/fragments/frg_dns"] = head("frg_dns", "dns", null, { heldBy: held_(["prf_common", "common"]) });
     await mount();
     await until(() => cells(PROFILES, "common")[0] === "dns, ntp");
-    await until(() => cells(FRAGMENTS, "ntp")[1] === "common, rack");
+    await until(() => cells(FRAGMENTS, "ntp")[2] === "common, rack");
     const names = (panel: string) => [...table(panel)!.querySelectorAll("tbody th")].map((th) => th.textContent);
     expect(names(PROFILES)).toEqual(["common", "rack"]);
     expect(names(FRAGMENTS)).toEqual(["dns", "ntp"]);
@@ -104,7 +106,7 @@ describe("the Library", () => {
     library();
     answers["/fragments/frg_dns"] = head("frg_dns", "dns", null, { heldBy: [{ profile: "prf_own", cluster: "cl_a", name: "own-profile", revision: "prv_2", fragmentRevision: "frv_dns", number: 1 }] });
     await mount();
-    await until(() => cells(FRAGMENTS, "dns")[1] === "own-profile of orchard");
+    await until(() => cells(FRAGMENTS, "dns")[2] === "own-profile of orchard");
   });
 
   test("shows the names at once, says reading until a row's read is in, and not read where it failed", async () => {
@@ -113,7 +115,7 @@ describe("the Library", () => {
     delete answers["/fragments/frg_dns"];
     delete answers["/fragments/frg_dns/adoptions"];
     await mount();
-    await until(() => cells(FRAGMENTS, "dns").join("|") === "v1.14|not read|not read");
+    await until(() => cells(FRAGMENTS, "dns").join("|") === "DummyLinkConfig dummy0|v1.14|not read|not read");
     expect(cells(FRAGMENTS, "ntp").at(-1)).toBe("reading");
     await until(() => cells(PROFILES, "common")[0] === "not read");
   });
@@ -121,9 +123,31 @@ describe("the Library", () => {
   test("asks a server below API revision 61 for no holders and lists the fragments flat", async () => {
     library();
     await mount(60);
-    await until(() => cells(FRAGMENTS, "ntp").join("|") === "v1.14|orchard");
+    await until(() => cells(FRAGMENTS, "ntp").join("|") === "machine.time.servers|v1.14|orchard");
     expect(cells(PROFILES, "common")).toEqual(["orchard"]);
     expect(asked).not.toContain("/fragments/frg_ntp");
+  });
+
+  test("says what each fragment sets by the names alone: the first three, then how many more", async () => {
+    library();
+    answers["/fragment-revisions/frv_ntp"] = { id: "frv_ntp", document: "version: v1alpha1\nmachine:\n  nodeLabels:\n    example.test/rack: s3cret-a\n  sysctls:\n    net.core.somaxconn: s3cret-b\n  time:\n    disabled: true\n    servers: [s3cret-c]\n---\napiVersion: v1alpha1\nkind: DummyLinkConfig\nname: dummy0\n" };
+    await mount();
+    await until(() => cells(FRAGMENTS, "ntp")[0] === "machine.nodeLabels.example.test/rack, machine.sysctls.net.core.somaxconn, machine.time.disabled and 2 more");
+    expect(box.textContent).not.toContain("s3cret");
+  });
+
+  test("shows no name that could reorder the line, and says where a text was not read or cannot be", async () => {
+    library();
+    answers["/fragment-revisions/frv_ntp"] = { id: "frv_ntp", document: "machine:\n  nodeLabels:\n    \"a\\u202eb\": x\n" };
+    delete answers["/fragment-revisions/frv_dns"];
+    await mount();
+    await until(() => cells(FRAGMENTS, "ntp")[0] === "(name not shown)");
+    await until(() => cells(FRAGMENTS, "dns")[0] === "not read");
+    answers["/fragment-revisions/frv_ntp"] = { id: "frv_ntp", document: "machine: [\n" };
+    await act(async () => root.unmount());
+    root = createRoot(box);
+    await mount();
+    await until(() => cells(FRAGMENTS, "ntp")[0] === "not shown");
   });
 
   test("offers New fragment to an author of the whole installation only", async () => {
