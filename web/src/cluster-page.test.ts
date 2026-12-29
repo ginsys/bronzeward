@@ -226,6 +226,16 @@ describe("what stands below the next step", () => {
     expect(bar()).toBeUndefined();
     expect(box.querySelector('[data-testid="path"]')).toBeNull();
   });
+  test.each([["/releases", "/drafts"], ["/drafts", "/releases"], ["/machines", "/drafts"]])("a %s read that failed does not show it while the %s read is unanswered", async (failed, pending) => {
+    serve(2);
+    delete served[failed];
+    const restore = unanswered(pending);
+    await settled(draw(0));
+    restore();
+    expect(hidden("Machines")).toBe(true);
+    await settled(draw(1));
+    expect(hidden("Machines")).toBe(false);
+  });
 });
 
 // A first read of the drafts or of the releases that failed leaves the machines as read, and the bar says which read failed
