@@ -29,7 +29,7 @@ type route struct {
 	exclusive                    bool     // the transaction takes the installation state FOR UPDATE (§5)
 	normalStartOnly              bool     // a recovery start refuses it after its entry too (ruling X3, §12.2)
 	query                        []string // a list's query parameters, limit and cursor first (§9.1), which page refuses any other; a batch read's one
-	requiredQuery                []string // the query parameters a request must carry, among query: a batch read's
+	requiredQuery                []string // the query parameters a request must carry, among query
 	action                       string   // the act's action (§10.5)
 	// scoped marks a mutating route that takes the scope query (§9.2), and base, a removal, one that
 	// takes the baseRevision query, an identifier of this kind; adopted marks an adoption removal or
@@ -158,8 +158,8 @@ func routes() []*route {
 		rt.query = append([]string{"limit", "cursor"}, filters...)
 		return rt
 	}
-	// batch is an unpaged read of the identifiers its one parameter names, required and repeated
-	// (§9.2).
+	// batch is an unpaged read with one required parameter (§9.2): the identifiers it names, repeated,
+	// or the one machine of a comparison.
 	batch := func(p string, fn readFunc, param string) *route {
 		rt := read(g(p), fn)
 		rt.query, rt.requiredQuery = []string{param}, []string{param}
@@ -247,7 +247,7 @@ func routes() []*route {
 		read(inventory(readOnlyPost(m(post, "/discoveries", warden), func() input { return &discoveryInput{} })), postDiscovery),
 		draftCreation().on(scopedTo(fromBodyCluster, m(post, "/drafts", author))),
 		scopedTo(fromCluster, list("/clusters/{id}/changes", listChanges)),
-		scopedTo(fromCluster, read(g("/clusters/{id}/changes/comparison"), getComparison)),
+		scopedTo(fromCluster, batch("/clusters/{id}/changes/comparison", getComparison, "machine")),
 		changeWrite().on(scopedTo(fromCluster, m(post, "/clusters/{id}/changes", author))),
 		changeUndo().on(scopedTo(fromCluster, m(del, "/clusters/{id}/changes/{change}", author))),
 		// A deletion is installation-wide and a person's (§3.6). It takes the installation state FOR

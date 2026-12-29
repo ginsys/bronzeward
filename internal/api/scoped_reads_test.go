@@ -24,7 +24,7 @@ import (
 var scopedReadOps = []scopedOp{
 	{"GET /clusters/{id}", "cluster"}, {"GET /clusters/{id}/document-kinds", "cluster"},
 	{"GET /clusters/{id}/configuration", "cluster"},
-	{"GET /clusters/{id}/changes", "cluster"},
+	{"GET /clusters/{id}/changes", "cluster"}, {"GET /clusters/{id}/changes/comparison", "cluster"},
 	{"GET /machines/{id}", "machine"}, {"GET /machines/{id}/position", "machine"},
 	{"GET /machines/{id}/observations", "machine"}, {"GET /machines/{id}/timeline", "machine"},
 	{"GET /drafts/{id}", "draft"}, {"GET /drafts/{id}/impact", "openDraft"}, {"GET /ingestions/{id}", "ingestion"},
@@ -123,7 +123,7 @@ func (s *env) roleless() string {
 func (s *scopedEnv) readRequest(op, res, token string) call {
 	method, pattern, _ := strings.Cut(op, " ")
 	p := strings.NewReplacer("{id}", res, "{m}", s.machine).Replace(pattern)
-	if strings.HasSuffix(p, "/configuration") {
+	if strings.HasSuffix(p, "/configuration") || strings.HasSuffix(p, "/comparison") {
 		p += "?machine=" + s.machine
 	}
 	return call{method: method, path: prefix + p, token: token}
