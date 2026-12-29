@@ -21,7 +21,7 @@ type S = components["schemas"];
 // The first server revision whose configuration read takes a machine.
 const MACHINE_REVISION = 54;
 
-const UNREAD_WORDS: Record<NonNullable<MachineAnswer["reason"]>, string> = {
+export const UNREAD_WORDS: Record<NonNullable<MachineAnswer["reason"]>, string> = {
   "no-import-base": "no imported configuration is in use for it yet",
   "not-settings": "a text cannot be read as settings",
   "secret-not-text": "a text names a secret that is not plain text, so what it does is not known without its value",
@@ -91,13 +91,13 @@ function MachineItem({ cluster, machine, listed }: { cluster: string; machine: s
           <p>{role == null ? "no role recorded" : safeWord(roleWord(role))}, in cluster {safeWord(c.data.name)}. <Ref to={`/machines/${encodeURIComponent(machine)}`}>Page of this machine</Ref></p>
           <Sentences answer={one} rows={[...rows.machine, ...rows.role, ...rows.all]} notRead={all?.notRead.filter((n) => n.machines.includes(machine)) ?? []} view={view} role={roleOf} />
           <Waiting onPage={onPage} wider={above} contract={c.data.contract} />
+          <AddSetting onPage={onPage} contract={c.data.contract} />
           {rows.machine.length > 0 && (
             <section className="near" aria-label={`Only for ${name}`}>
               <h3>Only for {name}</h3>
               <Sheets groups={groups.machine} view={view} role={roleOf} />
             </section>
           )}
-          <AddSetting onPage={onPage} contract={c.data.contract} />
           {wider.map(([key, title]) => rows[key].length > 0 && (
             // A line that no place decides is not left in a closed section.
             <details className="far" key={key} open={rows[key].some((r) => r.open)}>
@@ -119,7 +119,7 @@ function Sentences({ answer: b, rows, notRead, view, role }: { answer: MachineAn
   const texts = (all: readonly S["ConfigurationText"][]) => all.map((t, i) => <span key={i}>{i > 0 && " and "}<Source said={text(t)} role={role} /></span>);
   return (
     <>
-      {b.release === null ? <p>No release is applied to this machine yet.</p> : <Applied release={b.release.id} same={b.release.sameTexts} />}
+      <ReleaseSaid release={b.release} />
       {b.readable === false && (
         <Status>
           This machine cannot be read setting by setting: {b.reason === null ? "the server gives no reason" : UNREAD_WORDS[b.reason] ?? safeWord(b.reason)}.
@@ -143,6 +143,9 @@ function Sentences({ answer: b, rows, notRead, view, role }: { answer: MachineAn
     </>
   );
 }
+
+export const ReleaseSaid = ({ release }: { release: MachineAnswer["release"] }) =>
+  release === null ? <p>No release is applied to this machine yet.</p> : <Applied release={release.id} same={release.sameTexts} />;
 
 // The Applied release, named as the other pages name a release.
 function Applied({ release, same }: { release: string; same: boolean }) {

@@ -40,6 +40,46 @@ describe("the changes that wait in a cluster (#1731)", () => {
     expect((await writes()).filter((w) => w.startsWith("DELETE "))).toHaveLength(5);
   });
 
+  it("shows what each machine would get, and follows an undo, by keyboard", async function () {
+    this.timeout(240_000);
+    const at = await disposable("start=normal&seed=places-changes");
+    const { cluster } = (await (await fetch(`${CONTROL}/seeded`)).json()) as Seed;
+    expect(await fixtureSignIn("h-all", {}, { upstream: at })).toMatch(SERVER);
+    await $('nav[aria-label="Main"]').$("a=Clusters").click();
+    await $(`main a[href="/clusters/${cluster}"]`).click();
+    await $("main .page-head").$("a=Changes").click();
+    const machine = (name: string) => $(`//main//details[contains(@class,"machine-gets")][summary/b[text()="${name}"]]`);
+    await expect($$("main details.machine-gets")).toBeElementsArrayOfSize(5, { wait: 30_000 });
+    await browser.waitUntil(async () => !(await $("main .comparisons").getText()).includes("Reading..."), { timeout: 30_000, timeoutMsg: "a machine is still being read" });
+
+    // The change at All machines that a control plane takes and a worker does not.
+    const open = async (name: string) => {
+      if ((await machine(name).getAttribute("open")) !== null) return;
+      await fromTitle();
+      await tabTo((f) => f.tag === "SUMMARY" && f.text.startsWith(name), name);
+      await browser.keys("Enter");
+      await expect(machine(name)).toHaveAttribute("open", expect.anything());
+    };
+    const line = (name: string) => machine(name).$(`.//li[contains(@class,"setting")][contains(.,"max-pods")]`);
+    await open("cp-2");
+    await expect(line("cp-2")).toHaveText(expect.stringContaining("With the changes: 150"));
+    await open("w-1");
+    await expect(line("w-1")).toHaveText(expect.stringContaining("Stays: \"200\""));
+    await expect(line("w-1")).toHaveText(expect.stringContaining("a change that waits at All machines"));
+    const seen = await measure();
+    expect(seen.contrast).toBeGreaterThanOrEqual(4.5);
+    expect(seen.small).toBe(0);
+
+    const undo = "Undo machine.kubelet extraArgs.max-pods, All machines";
+    await fromTitle();
+    await tabTo((f) => f.label === undo, undo);
+    await browser.keys("Enter");
+    await expect($$("main tbody button")).toBeElementsArrayOfSize(4, { wait: 30_000 });
+    await browser.waitUntil(async () => !(await machine("cp-2").getText()).includes("max-pods"), { timeout: 30_000, timeoutMsg: "cp-2 still shows the undone change" });
+    await expect(machine("cp-2")).toHaveAttribute("open", expect.anything());
+    expect((await writes()).map((w) => w.split(" ")[0])).toEqual(["DELETE"]);
+  });
+
   it("changes a setting by keyboard, shows it waiting on its row, and Changes undoes it", async function () {
     this.timeout(240_000);
     const at = await disposable("start=normal&seed=places");

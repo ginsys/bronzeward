@@ -136,6 +136,13 @@ const body = () => sent.at(-1)!.body;
 const waitsHere = () => box.querySelector<HTMLElement>("section.waits-here");
 
 describe("finding and adding a setting", () => {
+  test("the button stands above the settings, so a long page needs no scrolling to find it", async () => {
+    serve();
+    await mount();
+    await until(() => button("Add a setting") !== undefined, box);
+    expect(button("Add a setting")!.compareDocumentPosition(box.querySelector("section.near")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   test("part of a name finds it, one press writes it, and it stands on the page with Undo", async () => {
     serve();
     await mount();

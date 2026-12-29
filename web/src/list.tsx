@@ -224,10 +224,12 @@ export function useSettled() {
 const AT_ONCE = 4;
 
 // What each path answers: a list's items, every page of it, else the body; null where it was not read, absent while it is read.
-export function useEach(paths: readonly string[]): ReadonlyMap<string, unknown> {
+// What was read before stays up while it is read again, except where `of` changes: those answers are of something else.
+export function useEach(paths: readonly string[], of = ""): ReadonlyMap<string, unknown> {
   const read = useSettled();
   const { again, view } = useReads();
-  const [got, setGot] = useState<ReadonlyMap<string, unknown>>(new Map());
+  const [held, setHeld] = useState<{ of: string; got: ReadonlyMap<string, unknown> }>({ of, got: new Map() });
+  if (held.of !== of) setHeld({ of, got: new Map() });
   const key = paths.join("\n");
   useEffect(() => {
     let live = true;
@@ -247,13 +249,13 @@ export function useEach(paths: readonly string[]): ReadonlyMap<string, unknown> 
       for (let path = left.shift(); path !== undefined && live; path = left.shift()) {
         const body = await whole(path);
         const at = path;
-        if (live) setGot((m) => new Map(m).set(at, body));
+        if (live) setHeld((h) => ({ of: h.of, got: new Map(h.got).set(at, body) }));
       }
     };
     for (let i = 0; i < AT_ONCE; i++) void worker();
     return () => void (live = false);
-  }, [read, key, again, view]);
-  return got;
+  }, [read, key, of, again, view]);
+  return held.got;
 }
 
 // No page shows an identifier (docs/design/console-pages.md §6): a link has no title attribute, and a name that is not
