@@ -121,6 +121,23 @@ func TestClassesAndWhatNeverMoves(t *testing.T) {
 	}
 }
 
+// The thinned base of a proposal reads back, also where the base holds an empty document
+// (ginsys/bronzeward#1780).
+func TestThinnedReadsBackBesideAnEmptyDocument(t *testing.T) {
+	base, err := ingest.Stored("a: 1\n---\n---\ndata: \"k: x\"\n",
+		ingest.Declarations{Embedded: []ingest.Embedded{{Path: "doc[2]/data", Format: "yaml"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	thin, err := Thinned(base, []string{"doc[0]"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ingest.Stored(string(thin.Documents()), thin.Declarations()); err != nil {
+		t.Errorf("%q with %+v does not read back: %v", thin.Documents(), thin.Declarations().Embedded, err)
+	}
+}
+
 // The control of R2: with no reference beside it, the type is common to the role and moves.
 func TestClassesControlWithoutTheReference(t *testing.T) {
 	plans, _, err := Classify(machines(t, false))

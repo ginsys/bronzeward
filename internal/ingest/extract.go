@@ -688,8 +688,7 @@ func unloadedRefusals(docs []*yaml.Node) error {
 		if err != nil {
 			return err
 		}
-		// Nothing, or a comment alone, parses back as no document.
-		if errors.Is(yaml.NewDecoder(bytes.NewReader(one)).Decode(new(yaml.Node)), io.EOF) {
+		if noDocument(one) {
 			empty = append(empty, fmt.Sprintf("doc[%d]", i))
 		}
 		lost, err := droppedDocs(one)
@@ -718,6 +717,20 @@ func unloadedRefusals(docs []*yaml.Node) error {
 		return &Refusal{Rule: RuleSchemaUnloadable, Paths: empty, Detail: "the stream holds only empty documents"}
 	}
 	return nil
+}
+
+// noDocument reports whether a written text parses back as no document: nothing, or a comment alone.
+func noDocument(written []byte) bool {
+	return errors.Is(yaml.NewDecoder(bytes.NewReader(written)).Decode(new(yaml.Node)), io.EOF)
+}
+
+// writesNothing reports whether d, written alone, is no document.
+func writesNothing(d *yaml.Node) (bool, error) {
+	one, err := encodeStream([]*yaml.Node{d})
+	if err != nil {
+		return false, err
+	}
+	return noDocument(one), nil
 }
 
 // encodeStable writes the documents as encodeStream does, then writes their parse again until the
