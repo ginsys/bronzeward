@@ -234,7 +234,8 @@ func TestLibraryNames(t *testing.T) {
 		if code != 1 {
 			t.Errorf("%s absent: exit %d", verb, code)
 		}
-		wantAll(t, verb+" absent", errText, "there is no shared fragment 'absent'", "fragment list", "fragment save makes one", "help fragment save")
+		wantAll(t, verb+" absent", errText, "there is no shared fragment 'absent'", "fragment list")
+		lacks(t, verb+" absent", errText, "save makes one")
 
 		code, _, errText = lib("fragment", verb, "own")
 		if code != 1 {
@@ -247,7 +248,8 @@ func TestLibraryNames(t *testing.T) {
 		wantAll(t, verb+" a cluster's own profile", ownProfile, "there is no shared profile 'edge'", "a cluster has its own", "profile show 'prf_edge'", "prod")
 
 		_, _, errText = lib("profile", verb, "absent")
-		wantAll(t, verb+" an absent profile", errText, "there is no shared profile 'absent'", "profile save makes one", "help profile save")
+		wantAll(t, verb+" an absent profile", errText, "there is no shared profile 'absent'", "profile list")
+		lacks(t, verb+" an absent profile", errText, "save makes one")
 	}
 	lacks(t, "reads", reads(), "/adoptions", "-revisions/")
 }

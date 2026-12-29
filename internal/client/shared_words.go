@@ -62,11 +62,13 @@ func libraryNext(x *Context, route, code string, doc map[string]any) string {
 	show := func(noun, name string) string { return x.Command(noun + " show " + ShellWord(name)) }
 	switch rule := s("rule"); {
 	case code == "conflict" && rule == "stale-base" && s("profile") != "":
-		return fmt.Sprintf("read the profile with %s, then run the command again with --profile %s.", show("profile", s("profile")), ShellWord(s("profile")))
+		return fmt.Sprintf("read the profile with %s, then run the command again with --profile %s, or without it where the profile is taken out or does not exist.", show("profile", s("profile")), ShellWord(s("profile")))
 	case code == "conflict" && rule == "stale-base" && method == "DELETE":
 		return fmt.Sprintf("read it with %s, then run the command again with --base <the revision it shows>. To remove a cluster's own %s instead, give --draft <draft>.", show(noun, s("name")), noun)
 	case code == "conflict" && rule == "stale-base":
 		return fmt.Sprintf("read it with %s, make your change from what it shows, then run the command again with --base <the revision it shows>, or without --base where the name has none or is taken out.", show(noun, s("name")))
+	case code == "not-found" && method == "DELETE":
+		return fmt.Sprintf("%s shows what the library holds. To remove a cluster's own %s instead, give --draft <draft>.", x.Command(noun+" list"), noun)
 	case code != "validation-failed":
 		return ""
 	case rule == "pin-not-head":

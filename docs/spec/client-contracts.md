@@ -227,7 +227,7 @@ no role included (`internal/api/api.go:339`).
 | The six writes above, over a published head | `--base <revision ID>` in the CLI; the revision the pane showed in the web. Sent as `baseRevision` (a body member, or the `DELETE` query), never looked up by the client for the write ([persistence and API §3.1](persistence-api.md#31-sources-drafts-and-heads)) | | | | `409 conflict` `rule: stale-base` | | |
 | `fragment adopt`, `profile adopt`; `adopt --remove` | `PUT` / `DELETE /drafts/{id}/adoptions/{kind}/{name}`, `kind` `fragments` or `profiles` | author | | yes | 200, ETag | | |
 | `fragment detach`, `profile detach` | `POST /drafts/{id}/adoptions/{kind}/{name}/detachments` | author | | yes | 200, ETag | | |
-| The four adoption writes above and the web editor's Save or Remove of a shared entry, over a cluster that follows a name | `--following <revision ID>` in the CLI; the revision of the cluster's own row that the adoption page, or the shared editor's sentence, showed in the web. Sent as `adoptedRevision` (a body member, or the query of the `DELETE` and the detachment's `POST`), never looked up by the client for the write ([persistence and API §3.1.1](persistence-api.md#311-shared-fragments-and-profiles-the-library-scope)) | | | | `409 conflict` `rule: stale-base` `scope: adoption` | | |
+| The four adoption writes above and the web editor's Save of a shared entry, over a cluster that follows a name | `--following <revision ID>` in the CLI; the revision of the cluster's own row that the adoption page, or the shared editor's sentence, showed in the web. Sent as `adoptedRevision` (a body member, or the query of the `DELETE` and the detachment's `POST`), never looked up by the client for the write ([persistence and API §3.1.1](persistence-api.md#311-shared-fragments-and-profiles-the-library-scope)) | | | | `409 conflict` `rule: stale-base` `scope: adoption` | | |
 | `draft discard` | `POST /drafts/{id}/discard` | author | | yes | 200 | | |
 | `publish` | `POST /drafts/{id}/publications` | publisher | | yes | 202 | | |
 | `fragment save`, `profile save` (CLI only; [persistence and API §3.1.3](persistence-api.md#313-saving-in-the-library-part-built)). `baseRevision` is a body member: the revision the name holds, absent where it holds none | `PUT /library/fragments/{name}`, `/library/profiles/{name}` | author; a service publisher | | | 200, 201 where the name is new, ETag | `document` (a fragment's) | |
@@ -725,10 +725,11 @@ say that such a test exists.
    The same test runs every command in `-o json` and fails on a raw character of these kinds,
    on a raw C0 character that is not a line feed, or on a document that is not valid JSON.
 
-   **YAML output.** `-o yaml` writes each DEL, C1 and bidirectional control character as
-   `\uNNNN` too, inside a double-quoted string, which reads back as the same text; a tab and a
+   **YAML output.** `-o yaml` writes no DEL, C1 or bidirectional control character raw either:
+   each is an escape inside a double-quoted string, which reads back as the same text. A tab and a
    line feed stay, as they are YAML's layout. A write's answer that cannot be read is printed as
-   served, with the same escape in both formats.
+   served in both formats, with these and each C0 control but a tab and a line feed escaped, and each
+   byte that is not UTF-8 as `\xNN`.
 
    **Alternatives and reasons.** (a) Escape only fields that hold free text, and show IDs and
    enumerations raw. The schemas give most of those members as plain strings, and a server that does

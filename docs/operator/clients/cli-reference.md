@@ -819,9 +819,10 @@ revision of a name needs it, and a later one names the same version or leaves it
 one taken out. A save that names another revision is refused, so what another person saved is not overwritten.
 --profile saves a library profile with the fragment, all or nothing: its current revision with the new text in place of
 the old. Give it once for each profile; a repeat gives <name>=<prv_ ID> as the outcome-unknown block printed it.
-fragment save runs on Linux only. Saving takes author on the whole installation; repeat a save with the outcome-unknown block's flags.
+fragment save runs on Linux only. Saving takes author on the whole installation, and a service takes publisher there; repeat a save with the
+outcome-unknown block's flags.
 
-Roles: author.
+Roles: author (a service: publisher).
 
 Flags: --base, --contract, --expect-epoch, --expect-principal, --file, --idempotency-key, --profile
 
@@ -873,7 +874,7 @@ A write to a draft sends the ETag of the last draft show or write of that draft,
 changed since, it saves nothing and says so. Draft writes take author; repeat one with the outcome-unknown block's flags,
 --if-match included.
 
-Roles: author.
+Roles: author (out of the library, a service: publisher).
 
 Flags: --base, --draft, --expect-epoch, --expect-principal, --idempotency-key, --if-match
 
@@ -1018,9 +1019,10 @@ saves the shared profile at once: no draft, no cluster, and no machine changes. 
 library holds now; a revision ID pins that one, which is the newest or one the profile holds now.
 --base is the revision ID you read, as `show <name>` or the last save printed it. Leave it out for a new name and for
 one taken out. A save that names another revision is refused, so what another person saved is not overwritten.
-Saving takes author on the whole installation; repeat a save with the outcome-unknown block's flags.
+Saving takes author on the whole installation, and a service takes publisher there; repeat a save with the
+outcome-unknown block's flags.
 
-Roles: author.
+Roles: author (a service: publisher).
 
 Flags: --base, --expect-epoch, --expect-principal, --fragments, --idempotency-key
 
@@ -1070,7 +1072,7 @@ A write to a draft sends the ETag of the last draft show or write of that draft,
 changed since, it saves nothing and says so. Draft writes take author; repeat one with the outcome-unknown block's flags,
 --if-match included.
 
-Roles: author.
+Roles: author (out of the library, a service: publisher).
 
 Flags: --base, --draft, --expect-epoch, --expect-principal, --idempotency-key, --if-match
 

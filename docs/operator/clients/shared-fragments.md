@@ -10,8 +10,8 @@ a change it has not read. Editing a draft is [another journey](editing.md), publ
 [a third](publication.md), and applying is [a fourth](plan-and-approval.md). Other words of the guide
 are in [the word list](terms.md).
 
-**You need** the `author` role on the whole installation to save in the library, and on the cluster
-to adopt in its draft. You need the `publisher` role to publish. Reading needs at least one role.
+**You need** the `author` role on the whole installation to save in the library (a service needs
+`publisher` there), and `author` on the cluster to adopt in its draft. You need the `publisher` role to publish. Reading needs at least one role.
 A fragment that holds a secret cannot be shared: it stays in one cluster.
 
 The rules this page rests on:
@@ -55,7 +55,8 @@ bronzewardctl publish <draft>
 
 The machine here already has a published assignment, so `assignment set` names the revision you
 read (`--base <asr_ ID>`, the current revision `assignment show` prints). Leave `--base` out where
-the machine has no published assignment.
+the machine has no published assignment. `assignment set` replaces what the machine selects, so name
+there every profile and fragment it is to keep.
 
 To change the fragment, read its current text. The command also prints the revision ID of that
 text. Add `> ntp.yaml` to write the text to the file.
