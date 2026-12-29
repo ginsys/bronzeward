@@ -85,8 +85,8 @@ const serveMachine = (settings: object[], waiting: Change[] = [], over: object =
   serve([], waiting);
   served[`${AT}?machine=mch_2`] = one(settings, over);
 };
-const mount = async (query = "place=all", roles: Role[] = ["viewer", "author"], revision = 58) => {
-  await act(async () => void root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles, offline: false, revision } as never }, h(ReadsProvider, { value: reads }, view(AT, query, () => {}))))));
+const mount = async (query = "place=all", roles: Role[] = ["viewer", "author"], revision = 58, by: Reads = reads) => {
+  await act(async () => void root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles, offline: false, revision } as never }, h(ReadsProvider, { value: by }, view(AT, query, () => {}))))));
   await until(() => box.querySelector(".configuration") !== null, box);
   await settle();
 };
@@ -259,7 +259,9 @@ describe("the three acts", () => {
   });
 
   test.each<[string, object, Change[], string]>([
-    ["no other text", { from: own(A) }, [], "no other place sets it, so it is then not set."],
+    ["no other text", { from: own(A) }, [], "no other place sets it."],
+    ["one value inside the setting", { from: own(A), beats: [side(`${A}/x`, { value: "1" })] }, [], "the other lines here then decide."],
+    ["the same value twice", { from: own(A), beats: [side(A, { value: "1" }), side(A, { value: "1", place: "role" })] }, [], "the other lines here then decide."],
     ["two values", { from: own(A), beats: [side(A, { value: "1" }), side(A, { value: "2", place: "role" })] }, [], "the other lines here then decide."],
     ["another change at a wider place", { from: own(A), beats: [side(A, { value: "1" })] }, [change("chg_w")], "the other lines here then decide."],
     ["a change of the block at a wider place", { from: own(A) }, [change("chg_w", { act: "leave-out", value: undefined, pointer: "/machine/sysctls" })], "the other lines here then decide."],
@@ -392,7 +394,7 @@ describe("a refusal stands at the field, which keeps the typed text", () => {
     served[LIST] = { items: [] };
     answers = [refusal(409, "conflict", { rule: "stale-base" })];
     await submit();
-    expect(said()).toBe("What waited here is gone. Press again.");
+    expect(said()).toBe("Not changed: what waits here was not as shown. Press again.");
     answers = [made()];
     await submit();
     expect(body()).not.toHaveProperty("baseRevision");
@@ -413,6 +415,7 @@ describe("a refusal stands at the field, which keeps the typed text", () => {
     expect(sent.at(-1)).toMatchObject({ method: "DELETE", path: `${LIST}/chg_9?baseRevision=3` });
     expect((field() as HTMLInputElement).value).toBe(TYPED);
     expect(text()).toContain("Undone: machine sysctls, All machines.");
+    await until(() => document.activeElement === field(), box);
   });
 
   test.each<[string, string | undefined, string]>([
@@ -434,7 +437,7 @@ describe("a refusal stands at the field, which keeps the typed text", () => {
     await open();
     answers = [refusal(409, "conflict", { rule: "overlaps", change: "chg_9" })];
     await submit();
-    expect(said()).toBe("What was in the way is gone. Press again.");
+    expect(said()).toBe("Not changed: a change that waits was in the way. Press again.");
   });
 
   test("an answer that did not arrive is not called changed, and a second press sends the same", async () => {
@@ -513,4 +516,120 @@ describe("a typed value", () => {
     await open();
     expect((field() as HTMLInputElement).value).toBe("standard");
   });
+});
+
+describe("a write says what the person saw", () => {
+  const send = (name: string) => press(row(name).querySelector<HTMLButtonElement>('form button[type="submit"]')!);
+
+  test.each<[string, Change[], Record<string, unknown>]>([
+    ["nothing waited", [], {}],
+    ["a change waited", [change("chg_1")], { baseRevision: 7 }],
+  ])("the base is taken as the panel opens, also where the list is read again since: %s", async (_, waiting, base) => {
+    serve([line(A), line("/machine/sysctls/b")], waiting);
+    await mount();
+    await open("a");
+    await open("b");
+    served[LIST] = { items: [change("chg_1", { revision: 8, value: "theirs" })] };
+    answers = [made({ pointer: "/machine/sysctls/b" })];
+    await send("b");
+    await send("a");
+    expect(body()).toEqual({ place: "all", act: "set", pointer: A, value: waiting.length === 0 ? "standard" : "waiting", ...base });
+  });
+
+  test("after its own Undo the form writes anew", async () => {
+    serve([line(A)], [change("chg_1")]);
+    await mount();
+    await open();
+    served[LIST] = { items: [] };
+    answers = [undone()];
+    await press(button("Undo"));
+    answers = [made()];
+    await submit();
+    expect(body()).not.toHaveProperty("baseRevision");
+  });
+
+  test("Undo waits while the row's write is open, and the write while Undo is", async () => {
+    serve([line(A)], [change("chg_1")]);
+    await mount();
+    await open();
+    let done!: (r: Response) => void;
+    answers = [() => new Promise<Response>((r) => void (done = r))];
+    await submit();
+    expect(button("Undo").disabled).toBe(true);
+    await act(async () => done(made()));
+    await settle();
+    await open();
+    answers = [() => new Promise<Response>((r) => void (done = r))];
+    await press(button("Undo"));
+    expect(form().querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true);
+    await act(async () => done(undone()));
+    await settle();
+  });
+});
+
+describe("what is typed is not lost or sent by surprise", () => {
+  test.each<[string, string]>([
+    ["place=all", "place=worker"],
+    ["machine=mch_2", "machine=mch_1"],
+    ["place=all", "machine=mch_1"],
+  ])("going from %s to %s asks first", async (from, to) => {
+    serve([line(A)]);
+    await mount();
+    await open();
+    await type(TYPED);
+    const asks = vi.fn((_: string) => false);
+    vi.stubGlobal("confirm", asks);
+    expect(leaving(writes, `${AT}?${to}`, false, `${AT}?${from}`)).toBe(false);
+    expect(leaving(writes, `${AT}?${from}`, false, `${AT}?${from}`)).toBe(true);
+    expect(asks).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
+  });
+
+  test("closing one of two panels of one setting keeps the other's text guarded", async () => {
+    serve([line(A, { machines: ["mch_1"] }), line(A, { value: "other", machines: ["mch_2"] })]);
+    await mount();
+    for (const i of [0, 1]) {
+      await press(button("Change", rows()[i]!));
+      const f = rows()[i]!.querySelector("input")!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(f, TYPED);
+        f.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    }
+    await press(button("Cancel", rows()[0]!));
+    expect(unsaved.size).toBe(1);
+    await press(button("Cancel", rows()[1]!));
+    expect(unsaved.size).toBe(0);
+  });
+
+  test("an open panel sends nothing once the machine's own settings may not be read", async () => {
+    serveMachine([line(A)]);
+    await mount("machine=mch_2");
+    await open();
+    await type(TYPED);
+    serveMachine([line(A)], [], { ownText: "hidden", ownTextNotRead: true, readable: null });
+    await mount("machine=mch_2", ["viewer", "author"], 58, { ...reads, again: 1 });
+    expect(text()).toContain("You cannot change a setting of this machine here.");
+    await act(async () => void form().requestSubmit());
+    await settle();
+    expect(sent).toEqual([]);
+    expect([...form().querySelectorAll("button")].filter((b) => b.textContent !== "Cancel").every((b) => b.disabled)).toBe(true);
+  });
+});
+
+test("a whole document that is shown can be left out", async () => {
+  serve([line("", { document: "UnknownConfig/x", value: "{}\n" })]);
+  await mount();
+  await press(button("Change", rows()[0]!));
+  expect(rows()[0]!.querySelector("form input, form textarea, form select")).toBeNull();
+  answers = [made({ act: "leave-out" })];
+  await press(button("Leave it out here", rows()[0]!));
+  expect(body()).toEqual({ place: "all", act: "leave-out", document: "UnknownConfig/x", pointer: "" });
+});
+
+test("the list field says what it leaves out", async () => {
+  serve([line("/machine/certSANs", { value: "- a.example\n" })]);
+  await mount();
+  await press(button("Change", rows()[0]!));
+  expect(rows()[0]!.querySelector("form small")!.textContent).toBe(" One value on each line. Spaces around a value and empty lines are left out.");
 });

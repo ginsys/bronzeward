@@ -39,6 +39,9 @@ export const pageKey = (draft: string, page: DraftPage) =>
  */
 export function samePage(a: URL, b: URL): boolean {
   if (a.pathname !== b.pathname) return false;
+  // The page Configuration is another page for each place and machine: what is typed on a row goes with the move.
+  const item = (u: URL) => u.searchParams.get("machine") ?? u.searchParams.get("place") ?? "all";
+  if (a.pathname.endsWith("/configuration") && item(a) !== item(b)) return false;
   const x = draftRoute(a.pathname, a.search)?.page;
   const y = draftRoute(b.pathname, b.search)?.page;
   if (x?.is !== "entry" || y?.is !== "entry") return true;
