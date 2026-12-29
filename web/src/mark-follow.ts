@@ -14,6 +14,7 @@ export type Unconfirmed = { readonly line: string; readonly why: "removed" | "un
 
 const INDEX = /^(0|[1-9]\d*)$/;
 const escape = (t: string): string => t.replace(/~/g, "~0").replace(/\//g, "~1");
+export { escape as escapePointer };
 // `doc[n]`, then an optional pointer, then an optional embedded-document tail (`|yaml/...`), which is never read.
 const MARK = /^doc\[(\d+)\](\/[^|]*)?(\|[\s\S]*)?$/;
 

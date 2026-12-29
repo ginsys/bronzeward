@@ -13,7 +13,7 @@ const schema = async (): Promise<FormSchema> => {
   return r;
 };
 // A list that names nothing: these cases measure the splice on every single field, secret or not. The secret view has its own cases.
-const NOTHING_LISTED = { list: true as const, contract: "v1.14", secretAt: () => null, coverage: () => "complete" as const };
+const NOTHING_LISTED = { list: true as const, contract: "v1.14", secretAt: () => null, listedBelow: () => false, coverage: () => "complete" as const };
 const viewOf = async (text: string) => buildConfigView(text, await schema(), { edits: { secrets: NOTHING_LISTED } });
 const docsOf = async (text: string): Promise<readonly DocView[]> => {
   const v = await viewOf(text);
