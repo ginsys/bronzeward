@@ -22,8 +22,9 @@ const (
 	TypedNotDecodable TypedFault = "not-decodable"
 )
 
-// MaxSteps is how many steps the pointer of a typed value may have. The document that states the
-// value indents it once for each, so a caller of Type keeps this bound (persistence-api.md §3.7).
+// MaxSteps is how many steps the pointer of a typed value may have, and how many levels its value
+// may nest (persistence-api.md §3.7). The document that states the value indents it once for each
+// step, so a caller of Type keeps that bound; Type holds the value to its own.
 const MaxSteps = 64
 
 // extracted is how many documents of one value extraction reads.
@@ -50,8 +51,8 @@ func HoldsReference(n *yaml.Node) bool {
 // or Kind/name): it builds the document that states this one setting and runs extraction over it,
 // with no mark and no declaration, and writes nothing. decodes is given that document where the
 // value holds no secret, and its answer holds nothing of it. Of several faults the first in the
-// order secret, not a setting, not decodable answers. A value with an alias is not run through
-// extraction, so only a reference answers before it.
+// order secret, not a setting, not decodable answers. A value with an alias, or nested more than
+// MaxSteps deep, is not run through extraction, so only a reference answers before that.
 func Type(value Unresolved, document string, path []string, decodes func([]byte) (string, error)) (Typed, error) {
 	// A value no parser takes is first no setting, where the pointer says that alone.
 	unread := TypedNotDecodable
@@ -72,33 +73,37 @@ func Type(value Unresolved, document string, path []string, decodes func([]byte)
 		return Typed{Fault: unread}, nil
 	}
 	v := docs[0].Content[0]
-	reference, alias, shape := false, false, len(docs) > 1 || v.ShortTag() == "!!null" || slices.Contains(path, "$patch")
+	reference, alias, deep, shape := false, false, false, len(docs) > 1 || v.ShortTag() == "!!null" || slices.Contains(path, "$patch")
 	// A null says nothing, so a block that holds only nulls is an empty block (compilation §6.4).
 	for i := 1; v.Kind == yaml.MappingNode && i < len(v.Content); i += 2 {
 		shape = shape || v.Content[i].ShortTag() != "!!null"
 	}
-	var walk func(*yaml.Node)
-	walk = func(n *yaml.Node) { // an alias is not followed: what it names was walked
+	var walk func(*yaml.Node, int)
+	walk = func(n *yaml.Node, levels int) { // an alias is not followed: what it names was walked
 		reference = reference || HoldsReference(n)
 		alias = alias || n.Kind == yaml.AliasNode
+		if n.Kind == yaml.MappingNode || n.Kind == yaml.SequenceNode {
+			levels++
+			deep = deep || levels > MaxSteps
+		}
 		for i, c := range n.Content {
 			if n.Kind == yaml.MappingNode && i%2 == 0 {
 				shape = shape || c.ShortTag() == "!!merge" || c.Value == "$patch"
 			}
-			walk(c)
+			walk(c, levels)
 		}
 		n.HeadComment, n.LineComment, n.FootComment = "", "", ""
 	}
 	for _, doc := range docs { // every one: the secret rule goes first, wherever the text stands
-		walk(doc)
+		walk(doc, 0)
 	}
 	if reference {
 		return Typed{Fault: TypedSecret}, nil
 	}
 
-	// An alias can make a few typed bytes stand for a value of any size, so it is refused here, before
-	// the value is written out.
-	if alias || len(path) == 0 || naming(document, path) {
+	// An alias can make a few typed bytes stand for a value of any size, and extraction costs the
+	// square of a value's depth, so both are refused here, before the value is written out.
+	if alias || deep || len(path) == 0 || naming(document, path) {
 		return Typed{Fault: TypedNotASetting}, nil
 	}
 

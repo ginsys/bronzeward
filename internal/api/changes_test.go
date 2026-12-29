@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -562,6 +563,28 @@ func TestChangeLimits(t *testing.T) {
 		}
 	}
 	decode[map[string]any](t, c.post(author, set("worker", "", deep(64), "v")), http.StatusCreated)
+
+	// A value nests at most 64 deep: a deeper one is no setting, and no answer or log holds it.
+	nested := func(levels int, v string) string {
+		return strings.Repeat("[", levels) + v + strings.Repeat("]", levels)
+	}
+	rec := c.post(author, set("all", "", "/machine/certSANs", nested(65, changeSentinel)))
+	if p := wantProblem(t, rec, 422, "validation-failed"); p["rule"] != "not-a-setting" || p["path"] != "/machine/certSANs" ||
+		strings.Contains(rec.Body.String(), changeSentinel) || c.logged(changeSentinel) {
+		t.Errorf("65 deep: %v", p)
+	}
+	if p := wantProblem(t, c.post(author, set("all", "", "/machine/certSANs", nested(64, "a"))), 422, "validation-failed"); p["rule"] != "not-decodable" {
+		t.Errorf("64 deep: %v", p)
+	}
+	// Both bounds at once, with a value of nearly 64 KiB: the largest request that is taken.
+	largest := set("worker", "", deep(64)+"x", nested(64, "a"+strings.Repeat(", a", (64<<10-129)/3)))
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	start := time.Now()
+	taken := c.post(author, largest)
+	runtime.ReadMemStats(&after)
+	stored := decode[map[string]any](t, taken, http.StatusCreated)["value"].(string)
+	t.Logf("largest change: %d MB allocated, %s, %d bytes stored", (after.TotalAlloc-before.TotalAlloc)>>20, time.Since(start).Round(time.Millisecond), len(stored))
 	mustExec(t, c.db, `DELETE FROM waiting_change`)
 
 	held := decode[map[string]any](t, c.post(author, set("all", "", "/machine/env/BW_X", "one")), http.StatusCreated)

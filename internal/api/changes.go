@@ -356,7 +356,7 @@ func writeChange(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, e
 	switch {
 	case typed.Fault == ingest.TypedNotASetting:
 		return result{}, refuse(http.StatusUnprocessableEntity, "validation-failed", "Type the value itself.").
-			with("rule", string(typed.Fault))
+			with("rule", string(typed.Fault)).with("path", *in.Pointer)
 	case !rendered: // nothing decodes the value
 		return result{}, refuse(http.StatusUnprocessableEntity, "validation-failed",
 			"This build cannot check values for this cluster's Talos version.").with("rule", string(compile.RuleContract))
