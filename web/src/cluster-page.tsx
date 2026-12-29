@@ -230,8 +230,8 @@ export function ClusterItem({ id }: { id: string }) {
   const c = useItem<Cluster>(`/clusters/${encodeURIComponent(id)}`);
   const pending = usePending(c, "the cluster");
   const [machines] = useList<Machine>("/machines", new URLSearchParams({ cluster: id }).toString(), true);
-  const [drafts] = useList<Draft>("/drafts", "", true);
-  const [releases] = useList<Release>("/releases", "", true);
+  const [drafts, , draftsReading] = useList<Draft>("/drafts", "", true);
+  const [releases, , releasesReading] = useList<Release>("/releases", "", true);
   const machinesPending = usePending(machines, "machines");
   const draftsPending = usePending(drafts, "drafts");
   const releasesPending = usePending(releases, "releases");
@@ -259,7 +259,8 @@ export function ClusterItem({ id }: { id: string }) {
   // The panels stand below content whose height only the facts give, so nothing in them is offered before that is
   // final (ginsys/bronzeward#1773). Once shown they stay: a later read must not take away what a person typed there.
   // A failed read ends its own wait only: a list still being read would push what stands below it when it arrives.
-  const listed = drafts.kind !== "loading" && releases.kind !== "loading";
+  // A list read again keeps its earlier result, a failure included, so whether it is being read counts too.
+  const listed = drafts.kind !== "loading" && releases.kind !== "loading" && !draftsReading && !releasesReading;
   if (listed && (facts !== undefined || failedRead(machines.kind))) settled.current = d.id;
   const shown = settled.current === d.id;
   const waiting = machinesPending ?? (failedRead(drafts.kind) ? undefined : draftsPending) ?? (failedRead(releases.kind) ? undefined : releasesPending)

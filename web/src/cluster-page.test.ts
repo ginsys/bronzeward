@@ -236,6 +236,20 @@ describe("what stands below the next step", () => {
     await settled(draw(1));
     expect(hidden("Machines")).toBe(false);
   });
+  // A list read again keeps what it showed, an earlier failure included, until it answers.
+  test("an earlier failure of a list does not show it while that list is being read again", async () => {
+    serve(2);
+    delete served["/drafts"];
+    let restore = unanswered("/releases");
+    await settled(draw(0));
+    restore();
+    restore = unanswered("/drafts");
+    await settled(draw(1));
+    restore();
+    expect(hidden("Machines")).toBe(true);
+    await settled(draw(2));
+    expect(hidden("Machines")).toBe(false);
+  });
 });
 
 // A first read of the drafts or of the releases that failed leaves the machines as read, and the bar says which read failed
