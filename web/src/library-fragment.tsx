@@ -7,22 +7,22 @@ import type { components } from "./api/v1";
 import { ConfigFields, type Places } from "./config-fields.tsx";
 import { NewDocument } from "./config-new-document.tsx";
 import { doneOnce, EMPTY, formEdits, type Held, NO_SETTINGS, WriteResult } from "./drafts.tsx";
-import { NO_ASSIST, useSend, useUnsaved } from "./forms.tsx";
+import { NO_ASSIST, startsNew, useSend, useUnsaved, useWrites } from "./forms.tsx";
 import { Note, PageHead, Panel } from "./layout.tsx";
 import { Ref, useSettled } from "./list.tsx";
 import { useParsed } from "./parsed-document.ts";
 import { isStaleBase } from "./published.tsx";
 import { safeText } from "./safe.ts";
-import { useGate, useServerRevision } from "./shell.tsx";
+import { useGate, useRolesFor, useServerRevision } from "./shell.tsx";
 import { Status } from "./states.tsx";
 import { contractsWithForm } from "./talos-schema.ts";
 import { ClusterLink } from "./titles.tsx";
 import { inSection } from "./where.tsx";
 import {
-  libraryBase, libraryNeedsRevision, libraryProfileKeeps, librarySaved, LIBRARY_FIRST_NAME, LIBRARY_FIRST_SETTING,
+  libraryBase, libraryNeedsRevision, libraryProfileKeeps, librarySaved, LIBRARY_BAD_NAME, LIBRARY_FIRST_NAME, LIBRARY_FIRST_SETTING,
   LIBRARY_NAME_EXISTS, LIBRARY_NO_SECRET, LIBRARY_NOT_USED, LIBRARY_STORED_NOTHING, LIBRARY_TAKEN_OUT, LIBRARY_TEXT_NOT_READ,
   LIBRARY_THEIR_TEXT, LIBRARY_UNCHANGED, LIBRARY_USED, NAME_NOT_SHOWN, NEW_FRAGMENT_HEADING, NEW_FRAGMENT_NAME,
-  NEW_FRAGMENT_NO_VERSION, NEW_FRAGMENT_NOTE, NEW_FRAGMENT_VERSION,
+  NEW_FRAGMENT_NO_VERSION, NEW_FRAGMENT_NOTE, NEW_FRAGMENT_VERSION, NONE_YOU_MAY_SEE,
 } from "./words.ts";
 
 type S = components["schemas"];
@@ -31,6 +31,9 @@ const enc = encodeURIComponent;
 
 // The first API revision with PUT /library/fragments/{name}.
 const SAVE_REVISION = 57;
+
+// A source name as the server takes it (internal/api): a name it would refuse goes into no request address.
+const validName = (name: string) => name.length <= 63 && /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(name);
 
 // The versions this console can list documents for, newest last by their numbers (v1.9 before v1.14), never by their text.
 export const sortVersions = (list: readonly string[]) =>
@@ -46,12 +49,14 @@ const called = (name: string) => safeText(name) ?? NAME_NOT_SHOWN;
 type Theirs = { base: string | undefined; number: number | null; document: string };
 
 // The editor of one library fragment. It holds its own text from the first read, and no later answer replaces it.
-// `head` is the fragment's identifier, undefined for a new name. `opened` is the revision whose text `initial` is.
-function Editor({ name, head, contract, opened, initial, onSaved }: { name: string; head?: string | undefined; contract: string; opened?: string | undefined; initial: string; onSaved: (saved: Fragment) => void }) {
+// `head` is the fragment's identifier, undefined for a new name. `opened` is the revision whose text `initial` is. `onSaved`
+// is told of every save the server took, with its answer where that was readable; `onOpen` whether a save is still open.
+function Editor({ name, head, contract, opened, initial, onSaved, onOpen }: { name: string; head?: string | undefined; contract: string; opened?: string | undefined; initial: string; onSaved: (saved?: Fragment) => void; onOpen?: (open: boolean) => void }) {
   const revision = useServerRevision();
   const read = useSettled();
   const gate = useGate(["author"], "installation");
-  const locked = gate === "Needs author";
+  const locked = !useRolesFor("installation").includes("author");
+  const writes = useWrites()!;
   const [held, hold] = useState<Held>({ ...EMPTY, document: initial });
   const [saved, setSaved] = useState(initial);
   const [base, setBase] = useState(opened);
@@ -61,6 +66,7 @@ function Editor({ name, head, contract, opened, initial, onSaved }: { name: stri
   const [asText, setAsText] = useState(false);
   const [w, send] = useSend();
   const places = useRef<Places>(new WeakMap());
+  // The text of the open write: a press while it is open sends nothing, so it does not change this.
   const sent = useRef("");
   const reason = useId();
   const parsed = useParsed(held.document, contract, true, "");
@@ -74,15 +80,16 @@ function Editor({ name, head, contract, opened, initial, onSaved }: { name: stri
   useUnsaved(`fragment ${label} of the library`, held.document !== saved);
 
   const o = w?.outcome;
+  const open = !startsNew(writes, w);
+  useEffect(() => onOpen?.(open), [open]);
   useEffect(() => {
     const done = doneOnce(w);
     const body = done?.data as Partial<Fragment> | null | undefined;
     if (done !== undefined) {
       setSaved(sent.current);
-      if (typeof body?.revision === "string") {
-        setBase(body.revision);
-        onSaved(body as Fragment);
-      }
+      const named = typeof body?.revision === "string" ? (body as Fragment) : undefined;
+      if (named !== undefined) setBase(named.revision!);
+      onSaved(named);
     }
     if (isStaleBase(o) && head !== undefined) void readTheirs();
   }, [o]);
@@ -98,6 +105,7 @@ function Editor({ name, head, contract, opened, initial, onSaved }: { name: stri
 
   const blocked = revision !== undefined && revision < SAVE_REVISION ? libraryNeedsRevision(revision, SAVE_REVISION)
     : name === "" ? LIBRARY_FIRST_NAME
+    : head === undefined && !validName(name) ? LIBRARY_BAD_NAME
     : held.document.trim() === "" ? LIBRARY_FIRST_SETTING
     : head !== undefined && base !== undefined && held.document === saved ? LIBRARY_UNCHANGED
     : undefined;
@@ -105,7 +113,7 @@ function Editor({ name, head, contract, opened, initial, onSaved }: { name: stri
   const save = () => {
     setNote();
     setTheirs(undefined);
-    sent.current = held.document;
+    if (startsNew(writes, w)) sent.current = held.document;
     send({
       method: "PUT", path: `/library/fragments/${enc(name)}`, ingests: true, resource: head === undefined ? "/sources" : `/fragments/${head}`,
       body: { document: held.document, contract, ...(base !== undefined && { baseRevision: base }) },
@@ -166,7 +174,7 @@ function Saved({ name, body }: { name: string; body: Fragment }) {
 function Holders({ holders }: { holders: NonNullable<Fragment["heldBy"]> }) {
   return (
     <Panel title="Profiles that hold it">
-      {holders.length === 0 ? <p>No profile holds it.</p> : (
+      {holders.length === 0 ? <p>{NONE_YOU_MAY_SEE}.</p> : (
         <ul>
           {holders.map((p) => (
             <li key={p.profile}>
@@ -187,7 +195,6 @@ export function LibraryFragment({ head, onSaved }: { head: Fragment; onSaved?: (
   const [opened] = useState(head.revision);
   const [text, setText] = useState<string | null>();
   const [attempt, retry] = useState(0);
-  const [saved, setSaved] = useState<Fragment>();
   useEffect(() => {
     if (opened === null) return;
     let live = true;
@@ -199,7 +206,8 @@ export function LibraryFragment({ head, onSaved }: { head: Fragment; onSaved?: (
   const [chosen, choose] = useState(versions.at(-1) ?? "");
   const contract = head.contract ?? chosen;
   const id = useId();
-  const holders = saved?.heldBy ?? head.heldBy;
+  // The last read of the head, never a save's answer: it names what the reader may see now.
+  const holders = head.heldBy;
   return (
     <>
       <Panel title="Settings">
@@ -209,7 +217,7 @@ export function LibraryFragment({ head, onSaved }: { head: Fragment; onSaved?: (
           : (
             <>
               {head.contract === null && <p><label htmlFor={`${id}-v`}>{NEW_FRAGMENT_VERSION}</label>{" "}<select id={`${id}-v`} value={chosen} onChange={(e) => choose(e.target.value)}>{versions.map((v) => <option key={v} value={v}>{v}</option>)}</select></p>}
-              <Editor name={head.name} head={head.id} contract={contract} opened={opened} initial={text} onSaved={(f) => { setSaved(f); onSaved?.(); }} />
+              <Editor name={head.name} head={head.id} contract={contract} opened={opened} initial={text} onSaved={() => onSaved?.()} />
             </>
           )}
       </Panel>
@@ -224,6 +232,9 @@ export function NewFragment() {
   const [version, setVersion] = useState(known.at(-1) ?? "");
   const [name, setName] = useState("");
   const [saved, setSaved] = useState<Fragment>();
+  // The name and the version stay as sent while a save is open, and for good once one is answered with the fragment.
+  const [open, setOpen] = useState(false);
+  const fixed = !useRolesFor("installation").includes("author") || open || saved !== undefined;
   return (
     <>
       <PageHead heading={NEW_FRAGMENT_HEADING} where={inSection("/sources")} />
@@ -231,9 +242,9 @@ export function NewFragment() {
       <Panel title={NEW_FRAGMENT_HEADING}>
         {known.length === 0 ? <p role="status">{NEW_FRAGMENT_NO_VERSION}</p> : (
           <>
-            <p><label htmlFor={`${id}-n`}>{NEW_FRAGMENT_NAME}</label>{" "}<input id={`${id}-n`} type="text" value={name} readOnly={saved !== undefined} onChange={(e) => setName(e.target.value.trim())} {...NO_ASSIST} /></p>
-            <p><label htmlFor={`${id}-v`}>{NEW_FRAGMENT_VERSION}</label>{" "}<select id={`${id}-v`} value={version} disabled={saved !== undefined} onChange={(e) => setVersion(e.target.value)}>{known.map((v) => <option key={v} value={v}>{v}</option>)}</select></p>
-            <Editor name={name} head={saved?.id} contract={version} initial="" onSaved={setSaved} />
+            <p><label htmlFor={`${id}-n`}>{NEW_FRAGMENT_NAME}</label>{" "}<input id={`${id}-n`} type="text" value={name} readOnly={fixed} onChange={(e) => setName(e.target.value.trim())} {...NO_ASSIST} /></p>
+            <p><label htmlFor={`${id}-v`}>{NEW_FRAGMENT_VERSION}</label>{" "}<select id={`${id}-v`} value={version} disabled={fixed} onChange={(e) => setVersion(e.target.value)}>{known.map((v) => <option key={v} value={v}>{v}</option>)}</select></p>
+            <Editor name={name} head={saved?.id} contract={version} initial="" onSaved={setSaved} onOpen={setOpen} />
             {saved !== undefined && <p><Ref to={`/fragments/${enc(saved.id)}`}>Open {called(saved.name)}</Ref></p>}
           </>
         )}

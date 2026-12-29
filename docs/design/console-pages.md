@@ -52,9 +52,9 @@ Inventory beside the machines. The groups below follow what a person came to do 
 
 | Group | Pages | A person looks here to |
 | --- | --- | --- |
-| Work | Clusters, Machines, Drafts and releases, Plans | see where things stand and act |
+| Work | Clusters, Machines, Drafts and releases, Plans, Approve plans | see where things stand and act |
 | Configuration | Library | see and change what machines get |
-| Records | Operations, Dependencies, Audit, Grants (admin), Recovery (admin or in recovery) | check what happened and who may do what |
+| Records | Operations, Dependencies, Audit, Deleted clusters, Grants (admin), Recovery (admin or in recovery) | check what happened and who may do what |
 
 Clusters comes first and is where the root address leads: a cluster is what a person connected, and its page carries
 the next step. `/` keeps working and shows the cluster list (it showed the machine list until
@@ -86,8 +86,8 @@ Recovery are placed by the sidebar; one deletion's record names "Deleted cluster
 record holds none to link; the Imports list is reached from the Drafts and releases page (§5.16), stays out of the sidebar and
 draws no line either. The machine page's "Imports of this machine" link opens the Imports list filtered to that machine.
 Entering recovery, which the shell shows at every address before recovery
-is entered, is the Recovery page itself and draws none. A fragment, profile or assignment page and its revision name "Fragments and
-profiles" only, because a revision does not carry the identifier of the object it belongs to. A page that opens
+is entered, is the Recovery page itself and draws none. A fragment, profile or assignment page and its revision name "Library" only,
+because a revision does not carry the identifier of the object it belongs to. A page that opens
 outside the shell, and the Not found page, have no line.
 
 **A button that approves what is shown stands after it**, never above: Approve at the end of the change it approves,
@@ -870,7 +870,8 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   clusters that `GET /fragments/{id}/adoptions` or `GET /profiles/{id}/adoptions` names, among those the reader may
   see; where it names none the cell says "None you may see". The names show at once. A column that needs a read of its
   own says "reading" until the answer is in and "not read" where the read failed. A fragment's profiles and a profile's
-  fragments come from `heldBy` (API revision 61); a server below it shows neither column.
+  fragments come from `heldBy` (API revision 61); a server below it shows neither column. A cluster's own profile that
+  holds a library fragment is named with its cluster; one in a cluster the reader may not read is not listed.
 - **Actions:** **New fragment** opens a page of its own, which saves into the library and goes through no draft. A
   shared fragment's page has its text, **Save** and the profiles that hold it. **New profile**, and **Edit** on what
   belongs to one cluster, make or pick a draft in the same step and say so. Removing from the library is the command

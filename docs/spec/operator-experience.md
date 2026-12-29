@@ -1067,9 +1067,11 @@ replaces no editor. The command line has no equal form: `draft create` and `--dr
 **A fragment of the library (web).** **New fragment** opens a page of its own, which starts from a name and a Talos
 version and not from a cluster, and asks for no draft and no layer. The versions are those the console has a document
 list for. **Save** puts the text into the library ([persistence and API §3.1.3](persistence-api.md#313-saving-in-the-library-part-built)),
-and the same page saves the next version. A shared fragment's own page has the same editor and names the profiles that
-hold it. Each Save names the revision whose text the page read, so a name that another person saved meanwhile is not
-overwritten: the page keeps the typed text, shows the saved one beside it and offers to base the text on that version.
+and the same page saves the next version. A shared fragment's own page has the same editor and, from API revision 61,
+names the profiles that hold it. Each Save names the revision whose text the page read, so a fragment that another person
+saved meanwhile is not overwritten: the page keeps the typed text, shows the saved one beside it and offers to base the
+text on that version. A first Save under a name the library already holds is refused too: the page keeps the typed text
+and links to the Library.
 Only an author of the whole installation may save; any other reader sees the text read-only. A server below API revision
 57 does not serve the route, and the page says so beside **Save**. The command line has `fragment save --contract`, which
 names the version the same way.

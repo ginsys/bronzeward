@@ -78,7 +78,7 @@ describe("the Library", () => {
     await mount();
     await until(() => cells(PROFILES, "common").join("|") === "ntp|orchard");
     await until(() => cells(FRAGMENTS, "ntp").join("|") === "v1.14|common|orchard");
-    await until(() => cells(FRAGMENTS, "dns").join("|") === "v1.14|none|None you may see");
+    await until(() => cells(FRAGMENTS, "dns").join("|") === "v1.14|None you may see|None you may see");
     expect(row(FRAGMENTS, "own-fragment")).toBeUndefined();
     expect(row("The fragment list", "own-fragment")).toBeDefined();
     expect(row("The profile list", "own-profile")).toBeDefined();
@@ -98,6 +98,13 @@ describe("the Library", () => {
     const names = (panel: string) => [...table(panel)!.querySelectorAll("tbody th")].map((th) => th.textContent);
     expect(names(PROFILES)).toEqual(["common", "rack"]);
     expect(names(FRAGMENTS)).toEqual(["dns", "ntp"]);
+  });
+
+  test("names a cluster's own profile that holds a library fragment, with its cluster", async () => {
+    library();
+    answers["/fragments/frg_dns"] = head("frg_dns", "dns", null, { heldBy: [{ profile: "prf_own", cluster: "cl_a", name: "own-profile", revision: "prv_2", fragmentRevision: "frv_dns", number: 1 }] });
+    await mount();
+    await until(() => cells(FRAGMENTS, "dns")[1] === "own-profile of orchard");
   });
 
   test("shows the names at once, says reading until a row's read is in, and not read where it failed", async () => {

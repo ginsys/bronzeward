@@ -96,7 +96,8 @@ export function LibraryLists(own: { fragments: readonly Fragment[]; profiles: re
     const read = got.get(item(f)) as Fragment | null | undefined;
     if (read === undefined) return "reading";
     if (read === null) return "not read";
-    return listed(byName((read.heldBy ?? []).filter((h) => h.cluster === null)).map((h) => <Ref to={`/profiles/${enc(h.profile)}`}>{called(h.name)}</Ref>), "none");
+    // A cluster's own profile may hold a library fragment; one in a cluster the reader may not read is not listed.
+    return listed(byName(read.heldBy ?? []).map((h) => <><Ref to={`/profiles/${enc(h.profile)}`}>{called(h.name)}</Ref>{h.cluster !== null && <> of <ClusterLink id={h.cluster} /></>}</>), NONE_YOU_MAY_SEE);
   };
   const profileCols: Col<Profile>[] = [
     ["Profile", (p) => named("profile", p)],

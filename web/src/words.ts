@@ -338,6 +338,7 @@ export const NEW_FRAGMENT_NO_VERSION = "This web console has no document list fo
 export const LIBRARY_NO_SECRET = "No secret belongs in the library.";
 export const LIBRARY_STORED_NOTHING = "The server stored nothing. Your text stays on this page until you leave it.";
 export const LIBRARY_FIRST_NAME = "Give the fragment a name first.";
+export const LIBRARY_BAD_NAME = "A name has 1 to 63 of the letters a to z, digits and hyphens, and does not start or end with a hyphen.";
 export const LIBRARY_FIRST_SETTING = "Add a setting first.";
 export const LIBRARY_UNCHANGED = "No change to save.";
 export const libraryNeedsRevision = (serves: number, needs: number) => `This server serves API revision ${serves}; saving in the library needs revision ${needs} or later.`;

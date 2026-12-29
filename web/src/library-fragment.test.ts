@@ -157,6 +157,33 @@ describe("New fragment", () => {
     expect(button("Save")!.disabled).toBe(true);
     expect(sent).toEqual([]);
   });
+
+  test.each(["machine: {}", "Ntp", "-ntp", "ntp.a", "a".repeat(64)])("a name the server cannot take goes into no request: %s", async (name) => {
+    await mount(h(NewFragment));
+    await write(TEXT);
+    await type('input[type="text"]', name);
+    await says("A name has 1 to 63 of the letters a to z, digits and hyphens, and does not start or end with a hyphen.");
+    expect(button("Save")!.disabled).toBe(true);
+    expect(sent).toEqual([]);
+  });
+
+  test("keeps the name and the version as they were sent while the save has no answer", async () => {
+    replies = [new Error("offline")];
+    await mount(h(NewFragment));
+    await type('input[type="text"]', "ntp");
+    await write(TEXT);
+    await press("Save");
+    await says("See the notice at the top of the page");
+    expect((box.querySelector('input[type="text"]') as HTMLInputElement).readOnly).toBe(true);
+    expect((box.querySelector("select") as HTMLSelectElement).disabled).toBe(true);
+  });
+
+  test("a reader of the whole installation's library types no name and no version", async () => {
+    await mount(h(NewFragment), { roles: [] });
+    await says("Needs author");
+    expect((box.querySelector('input[type="text"]') as HTMLInputElement).readOnly).toBe(true);
+    expect((box.querySelector("select") as HTMLSelectElement).disabled).toBe(true);
+  });
 });
 
 describe("a fragment's page", () => {
@@ -304,6 +331,54 @@ describe("a fragment's page", () => {
     expect(new Set(sent.map((s) => s.key)).size).toBe(1);
     expect(sent.every((s) => (s.body as { document: string }).document === CHANGED)).toBe(true);
     expect(document_()!.value).toBe(CHANGED);
+  });
+
+  test("a save repeated after more typing leaves the later text unsaved", async () => {
+    replies = [new Error("offline")];
+    await page(head("frv_1", 1));
+    await write(CHANGED);
+    await press("Save");
+    await says("See the notice at the top of the page");
+    await write(TEXT + "debug: true\n");
+    await press("Save");
+    replies = [json(200, head("frv_2", 2))];
+    await act(async () => void (await writes.submit(writes.notices[0]!)));
+    await says("saved as version 2");
+    expect(sent.every((s) => (s.body as { document: string }).document === CHANGED)).toBe(true);
+    expect([...unsaved]).toEqual(["fragment ntp of the library"]);
+    expect(button("Save")!.disabled).toBe(false);
+  });
+
+  test("a save whose answer is cut off still reads the fragment again", async () => {
+    answers["/fragments/frg_ntp"] = head("frv_1", 1);
+    answers["/fragments/frg_ntp/revisions"] = { items: [] };
+    replies = [new Response("{", { status: 200, headers: { "Content-Type": "application/json", "Bronzeward-Epoch": "e1" } })];
+    await mount(h(SourceItem, { kind: "fragment", id: "frg_ntp" }));
+    await write(CHANGED);
+    answers["/fragments/frg_ntp"] = head("frv_2", 2);
+    await press("Save");
+    await says("revision 2");
+  });
+
+  test("names the holders the last read of the fragment names, not the ones a save answered", async () => {
+    const holder = { profile: "prf_own", cluster: null, name: "own", revision: "prv_2", fragmentRevision: "frv_1", number: 1 };
+    answers["/fragments/frg_ntp"] = head("frv_1", 1, { heldBy: [holder] });
+    answers["/fragments/frg_ntp/revisions"] = { items: [] };
+    replies = [json(200, head("frv_2", 2, { heldBy: [holder] }))];
+    await mount(h(SourceItem, { kind: "fragment", id: "frg_ntp" }));
+    await says("own holds version 1");
+    await write(CHANGED);
+    answers["/fragments/frg_ntp"] = head("frv_2", 2, { heldBy: [] });
+    await press("Save");
+    await says("revision 2");
+    await says("None you may see.");
+    expect(box.textContent).not.toContain("own holds version 1");
+  });
+
+  test("a reader who is offline still reads the text read-only", async () => {
+    await page(head("frv_1", 1), { roles: [], offline: true });
+    await press("Edit as text");
+    expect((box.querySelector("textarea") as HTMLTextAreaElement).readOnly).toBe(true);
   });
 
   test("leaving with typed text is asked about, and not once it is saved", async () => {
