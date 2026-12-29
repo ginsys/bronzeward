@@ -108,6 +108,12 @@ describe("the page of one machine", () => {
     expect(near()).toBeNull();
   });
 
+  test("a short value keeps its runs of spaces, where it wins and where it is beaten", async () => {
+    await mount(answer([line("/machine/sysctls/spaced", { value: "a  b", from: own({ value: "a  b" }), beats: [side("all", { value: "a b" })] })]));
+    const row = rowOf("spaced");
+    expect([row.querySelector(".value .exact")!.textContent, row.querySelector("s .exact")!.textContent]).toEqual(["a  b", "a b"]);
+  });
+
   test("a removed setting, a value of several lines and a secret", async () => {
     const block = "|\n  first line\n  second line\n";
     await mount(answer([
