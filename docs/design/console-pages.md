@@ -865,17 +865,19 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 ### 5.18 Library: `/sources`, `/fragments`, `/profiles`
 
 - **Who:** an author who wants to see, add or change a piece of configuration.
-- **Shows:** the library first: its profiles (name, fragments, used in) and its fragments (name, Talos version, in
-  profiles, used in), both listed by name. Below them, the fragments, profiles and assignments that belong to one cluster. "Used in" is the
+- **Shows:** the library first: its profiles (name, fragments, used in) and its fragments (name, what it sets, Talos
+  version, in profiles, used in), both listed by name. "What it sets" is the first three setting names of the fragment's
+  current version, then how many more; it shows no value. Below them, the fragments, profiles and assignments that belong to one cluster. "Used in" is the
   clusters that `GET /fragments/{id}/adoptions` or `GET /profiles/{id}/adoptions` names, among those the reader may
   see; where it names none the cell says "None you may see". The names show at once. A column that needs a read of its
   own says "reading" until the answer is in and "not read" where the read failed. A fragment's profiles and a profile's
   fragments come from `heldBy` (API revision 61); a server below it shows neither column. A cluster's own profile that
   holds a library fragment is named with its cluster; one in a cluster the reader may not read is not listed.
-- **Actions:** **New fragment** opens a page of its own, which saves into the library and goes through no draft. A
-  shared fragment's page has its text, **Save** and the profiles that hold it. **New profile**, and **Edit** on what
-  belongs to one cluster, make or pick a draft in the same step and say so. Removing from the library is the command
-  line's.
+- **Actions:** **New fragment** and **New profile** each open a page of their own, which saves into the library and
+  goes through no draft. A shared fragment's page has its text, **Save** and the profiles that hold it, each library
+  profile with a tick to save it with the fragment. A library profile's page has its fragments, to add, take out or move
+  to their newer version, and **Save**. **Edit** on what belongs to one cluster makes or picks a draft in the same step
+  and says so. Removing from the library is the command line's.
 - **Empty:** the words of [persistence and API §3.1.3](../spec/persistence-api.md#313-saving-in-the-library-part-built).
 
 ![The design picture of this page, drawn under its earlier name](console-pages/new-sources-1280.webp)
@@ -887,6 +889,8 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   **Built (row 4):** a revision's list row, heading ("Fragment ntp revision 3, saved 19 Nov, 11:00"), a head's Current
   revision and a release's Built from say "revision n"; the head's Head revision row, which showed the publication counter
   next to it, is gone.
+  A library fragment's and profile's pages say "version" for these, and their Details name no cluster, no scope and
+  not the widest layer.
 - **Actions:** **Edit** (author), filled: opens the editor on the published text, in a draft the person sees and can
   change ([ginsys/bronzeward#1355](https://github.com/ginsys/bronzeward/issues/1355)). The sanitized-text notice stays.
   **Built (row 6):** a fragment's, profile's and assignment's page has Edit, not on a removed one. The draft's editor

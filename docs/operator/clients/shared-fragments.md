@@ -128,9 +128,12 @@ To save a shared fragment:
 2. Type the **Name:** and choose the **Talos version**. Under **Choose a document**, press a kind,
    such as **DummyLinkConfig**, fill in its fields and press **Add this document**. Press **Save**.
    The page says which version it saved, and that no machine has changed.
-3. To change it, open its name from the **Library**. Change the text and press **Save**. The page
-   says the new version. From API revision 61, **Profiles that hold it** names each profile that
-   keeps an older one.
+3. To make a profile of it, press **New profile** on the **Library**. Type the **Name:**, press
+   **Add** beside the fragment and press **Save**.
+4. To change the fragment, open its name from the **Library**. Change the text and press **Save**.
+   The page says the new version. From API revision 61, **Profiles that hold it** names each profile
+   with the version it holds. A ticked library profile is saved with the fragment; clear its tick
+   and it keeps the older version.
 
 No secret belongs in the library. Where the server refuses your text, it stores nothing, and the text
 stays on the page until you leave it.

@@ -1056,9 +1056,9 @@ followed the revision, was moved off it and back before the write has the state 
 is accepted.
 
 **Starting a change from the object (web).** The page of a published profile or assignment, and of a cluster's own
-fragment, has **Edit**, a machine's page has **Edit what it gets**, and the Library has **New profile** and an Edit link
+fragment, has **Edit**, a machine's page has **Edit what it gets**, and the Library has an Edit link
 on the row of each published fragment and profile of one cluster (an assignment's Edit is on its own page). Each asks
-which draft takes the change: the open drafts of the object's cluster (every cluster's for a shared name or a new one),
+which draft takes the change: the open drafts of the object's cluster,
 a draft that already changes the entry saying so, or a new one. One open
 draft is shown chosen; of several none is; a draft is made only on the press that says it makes one. The draft's page
 then opens that editor, when it is first read and the draft is open; an address that changes later on the same page
@@ -1068,7 +1068,10 @@ replaces no editor. The command line has no equal form: `draft create` and `--dr
 version and not from a cluster, and asks for no draft and no layer. The versions are those the console has a document
 list for. **Save** puts the text into the library ([persistence and API §3.1.3](persistence-api.md#313-saving-in-the-library-part-built)),
 and the same page saves the next version. A shared fragment's own page has the same editor and, from API revision 61,
-names the profiles that hold it. Each Save names the revision whose text the page read, so a fragment that another person
+names the profiles that hold it, each library profile with a tick: a ticked one is saved with the fragment and gets the
+new version, and one not ticked keeps the older one. **New profile** and a library profile's page hold its list of
+fragments: add one, take one out, or take a fragment's newer version, then **Save**. A Save refused because two
+fragments speak of one setting names them and the setting, and stores nothing. Each Save names the revision the page read, so a fragment that another person
 saved meanwhile is not overwritten: the page keeps the typed text, shows the saved one beside it and offers to base the
 text on that version. A first Save under a name the library already holds is refused too: the page keeps the typed text
 and links to the Library.
