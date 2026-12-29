@@ -243,7 +243,23 @@ func TestSharedFragmentNeedsItsContract(t *testing.T) {
 	r := save("--contract", "v1.14")
 	a.f.want(r, 0, "Saved shared fragment versioned, revision 1.", "No cluster you may see uses it yet.")
 	first := frvID.FindString(r.out)
-	a.f.want(save("--base", first), 0, "revision 2.")
+	r = save("--base", first)
+	a.f.want(r, 0, "revision 2.")
+	second := frvID.FindString(r.out[strings.Index(r.out, "To change it"):])
+
+	// A text that holds a secret is refused, no part of the value is shown, and the library keeps its revision.
+	secret := filepath.Join(t.TempDir(), "secret.yaml")
+	if err := os.WriteFile(secret, []byte("machine:\n  token: "+docSecret+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r = a.ctl(append(h, "fragment", "save", "versioned", "--file", secret, "--contract", "v1.14", "--base", second)...)
+	a.f.want(r, 1, "422", "library-reference")
+	for _, part := range []string{docSecret, "BWSYNTH", "doc-secret"} {
+		if strings.Contains(r.out+r.err, part) {
+			t.Errorf("the refusal shows %q of the value: %s%s", part, r.out, r.err)
+		}
+	}
+	a.f.want(a.ctl(append(h, "fragment", "show", "versioned")...), 0, second, "(revision 2)")
 
 	// The cluster has its own fragment of the same name; --draft is forgotten.
 	d := a.draftWith(t, "own", []string{"fragment", "set", "versioned", "--draft", "<draft>", "--layer", "role", "--file", doc})

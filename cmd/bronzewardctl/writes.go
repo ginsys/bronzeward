@@ -151,8 +151,8 @@ func (e *env) writeWith(c *client.Client, prep func(*client.Client) error, w *cl
 	var out []byte
 	if err == nil && e.output != "table" {
 		// say can succeed without reading the answer: one that is not JSON, an empty one included, is
-		// the same unreadable answer, which -o yaml would otherwise convert or fail on. Every write
-		// route answers with a body.
+		// the same unreadable answer, which -o yaml would otherwise convert or fail on. Of the write
+		// routes only a library removal, taken above, answers with no body.
 		if !json.Valid(r.Body) {
 			err = errors.New("the answer is not JSON")
 		} else {
@@ -164,13 +164,10 @@ func (e *env) writeWith(c *client.Client, prep func(*client.Client) error, w *cl
 		if e.output == "table" {
 			return nil
 		}
-		// The answer as served, unconverted for -o json and yaml alike (#347) but for the escape that
-		// -o json gets (-o yaml has none; client-contracts.md §6 item 8), chosen in memory, so it
-		// is written once and a write failure is reported.
-		out = r.Body
-		if e.output == "json" {
-			out = client.EscapeJSON(out)
-		}
+		// The answer as served, unconverted for -o json and yaml alike (#347) but for the escape both
+		// get (client-contracts.md §6 item 8), chosen in memory, so it is written once and a write
+		// failure is reported.
+		out = client.EscapeJSON(r.Body)
 		if !bytes.HasSuffix(out, []byte("\n")) {
 			out = append(out, '\n')
 		}
