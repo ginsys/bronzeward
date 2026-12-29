@@ -63,6 +63,8 @@ describe("the cluster page's buttons stay where they are", () => {
               return ADD in now && DRAFT in now && DOWNLOAD in now;
             }, { timeout: 30_000, timeoutMsg: `${ADD}, ${DRAFT} and ${DOWNLOAD} were not shown after the ${what} was read` });
             await $('[data-testid="cluster-state"]').waitForExist({ timeout: 30_000 });
+            // The Talos access line has answered too: it is what stands above the download buttons.
+            await browser.waitUntil(async () => /Talos access key (held|not supplied|was deleted)|Cannot tell whether/.test(await text()), { timeout: 30_000, timeoutMsg: "the Talos access line did not answer" });
             const late = await places();
             moved.push(...Object.entries(early).filter(([name, was]) => late[name] !== was).map(([name, was]) => `${width}: ${name} from ${was} to ${late[name]}`));
             // Something was there to compare.
