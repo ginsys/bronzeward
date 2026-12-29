@@ -96,7 +96,7 @@ describe("adding a setting on the page Configuration (#1731)", () => {
     await tabTo((f) => f.text.startsWith("SysctlConfig · params"), "the kernel settings");
     await browser.keys("Enter");
     // The cursor stands on the name that the setting needs, and Tab reaches the value.
-    await expect($("main .adding input[type=text]")).toBeFocused();
+    await expect($("main .adding").$("label*=Name").$("input")).toBeFocused();
     await browser.keys([..."net.core.somaxconn"]);
     await browser.keys("Tab");
     await browser.keys([..."1024"]);
