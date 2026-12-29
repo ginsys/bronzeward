@@ -163,10 +163,11 @@ client makes one.
   settings say. The page says what the machine gets then, where it knows. There you can change
   something only if you may read the machine's own settings.
 - Where the server refuses, its sentence stands below the field, and your text stays in the field.
-- If the page reads a newer answer while you type, it holds that answer back and says so below the
-  field. **Read again** shows it: the open fields close, and the text that you typed is gone. An answer
-  that hides a value from you, or that cannot be read setting by setting, is shown at once, and a read
-  that the server refuses replaces the page. Then a field can close or move, and the text in it is gone.
+- While you type, the page can hold back a newer answer of the server. It then says so below the
+  field, and **Read again** shows it: the open fields close, and the text that you typed is gone. The
+  page does not hold back every answer. One that hides a value from you, for example, can come up
+  while you type, and a read that the server refuses replaces the page. Then a field can close or move,
+  and the text in it is gone.
 - If somebody changed what waits for the line since you pressed **Change**, nothing is written. Read
   the line and press again.
 

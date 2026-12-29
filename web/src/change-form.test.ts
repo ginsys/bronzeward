@@ -1009,6 +1009,21 @@ describe("a reread does not lose or move what is typed", () => {
     expect(text()).not.toContain("SYNTH-OLD");
   });
 
+  test.each([["stays in", true], ["leaves", false]])("a wider value that turns secret while its machine %s the role is shown at once", async (_, stays) => {
+    const give = (over: object, members: boolean) => {
+      serve([line(A, { ...over, machines: ["mch_2"] }), line(b)]);
+      served[`${AT}?place=worker`] = { ...answer("worker", []), ...(members ? {} : { machines: [] }) };
+    };
+    give({ value: "SYNTH-OLD" }, true);
+    await mount("place=worker");
+    expect(text()).toContain("SYNTH-OLD");
+    await open("b");
+    await typeAt(row("b"), TYPED);
+    give(hidden, stays);
+    await reread("place=worker");
+    expect(text()).not.toContain("SYNTH-OLD");
+  });
+
   test("an override that another fragment replaces with a secret is shown at once", async () => {
     const over = (o: object, from: object = {}) => line(A, { overriddenBy: [{ ...side(A, { place: "role", ...from }), machines: ["mch_2"], ...o }] });
     serve([over({ value: "SYNTH-OVERRIDE" }), line(b)]);
