@@ -552,9 +552,10 @@ func TestComparisonDocumentDeleteSearch(t *testing.T) {
 			t.Errorf("document %d: %v %v", doc, err, paths)
 		}
 	}
-	// A stored name can be a plain number: the delete that an edit writes still names it as text.
-	for _, s := range []string{yamlDoc("UserVolumeConfig", "name: 123\n"), yamlDoc("UserVolumeConfig", "name: true\n")} {
-		stored := storedAs(t, s)
+	// A stored name can be a plain number or date: the delete that an edit writes still names it as
+	// text. A binary name is read otherwise than it is written, so its delete stays refused.
+	for name, read := range map[string]bool{"123": true, "true": true, "2026-01-01": true, "!!binary YXBw": false} {
+		stored := storedAs(t, yamlDoc("UserVolumeConfig", "name: "+name+"\n"))
 		keys, err := places.Keys(places.Text{Body: stored})
 		if err != nil {
 			t.Fatal(err)
@@ -563,8 +564,8 @@ func TestComparisonDocumentDeleteSearch(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := ingest.SecretPathsPastDeletes(body); err != nil {
-			t.Errorf("%v\n%s", err, body.Documents())
+		if _, err := ingest.SecretPathsPastDeletes(body); (err == nil) != read {
+			t.Errorf("name %s: %v\n%s", name, err, body.Documents())
 		}
 	}
 	if _, err := ingest.SecretPaths(text(deleted)); err == nil {
