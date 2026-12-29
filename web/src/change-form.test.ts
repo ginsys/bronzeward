@@ -917,6 +917,27 @@ describe("a reread does not lose or move what is typed", () => {
     expect(rows()[1]!.querySelector("form")).toBeNull();
   });
 
+  test("the typed row turns secret while the other row of its setting stops being one", async () => {
+    serve([line(A, { ...hidden, machines: ["mch_1"] }), line(A, { value: "other", machines: ["mch_2"] })]);
+    await mount();
+    await press(button("Change", rows()[1]!));
+    await typeAt(rows()[1]!, TYPED);
+    serve([line(A, { machines: ["mch_1"] }), line(A, { ...hidden, machines: ["mch_2"] })]);
+    await reread();
+    expect(rows()[1]!.textContent).toContain(SECRET);
+    expect(rows()[1]!.querySelector("form")).toBeNull();
+  });
+
+  test("a machine that joins a secret row does not end the hold", async () => {
+    serve([line(A), line(b, { ...hidden, machines: ["mch_1"] })]);
+    await mount();
+    await open();
+    await type(TYPED);
+    serve([line(A), line(b, { ...hidden, machines: ["mch_1", "mch_2"] }), line("/machine/sysctls/c")]);
+    await reread();
+    expect(rows()).toHaveLength(2);
+  });
+
   test("an override under a row that turns secret is shown at once", async () => {
     const over = (o: object) => line(A, { overriddenBy: [{ ...side(A, { place: "role" }), machines: ["mch_2"], ...o }] });
     serve([over({ value: "SYNTH-OVERRIDE" }), line(b)]);
@@ -1015,6 +1036,25 @@ describe("Undo and what another panel or refusal says", () => {
     await press(button("Undo", rows()[1]!));
     answers = [made()];
     await press(rows()[0]!.querySelector<HTMLButtonElement>('form button[type="submit"]')!);
+    expect(body()).not.toHaveProperty("baseRevision");
+  });
+
+  test("a value refused on this page does not bring back the base of before a stale-base refusal", async () => {
+    serve([line(A, { value: "{a: 1}\n" })], [change("chg_1", { value: "{a: 2}\n" })]);
+    await mount();
+    await open();
+    served[LIST] = { items: [change("chg_2", { revision: 9 })] };
+    answers = [refusal(409, "conflict", { rule: "stale-base", change: "chg_2", revision: 9 })];
+    await submit();
+    await type("  ");
+    await submit();
+    expect(said()).toBe("Type a value.");
+    served[LIST] = { items: [] };
+    answers = [undone()];
+    await press(button("Undo"));
+    answers = [made()];
+    await type("{a: 3}");
+    await submit();
     expect(body()).not.toHaveProperty("baseRevision");
   });
 

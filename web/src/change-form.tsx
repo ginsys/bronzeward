@@ -207,12 +207,8 @@ function Changeable({ editing, row, role }: { editing: Editing; row: Named; role
       value = t.yaml;
     }
     setRefused(undefined);
-    // After a refusal for a stale base the panel has named the change that waits now, so the next press is about that one.
-    const o = w === before ? undefined : w?.outcome;
-    const named = o?.kind === "refused" && o.problem?.["rule"] === "stale-base" ? stale : seen;
     // A change that was undone here, from this row or another, is no base any more.
-    const base = named !== undefined && !gone.has(named.id) ? named : undefined;
-    setSeen(base);
+    const base = seen !== undefined && !gone.has(seen.id) ? seen : undefined;
     send({
       method: "POST", path: changesPath(cluster), resource: changesPath(cluster),
       body: {
@@ -221,6 +217,10 @@ function Changeable({ editing, row, role }: { editing: Editing; row: Named; role
         ...(value !== undefined && { value }), ...(base !== undefined && { baseRevision: base.revision }),
       },
       settled: (o) => {
+        // A refusal for a stale base names the change that waits now, so the next press is about that one.
+        if (o.kind === "refused" && o.problem?.["rule"] === "stale-base") {
+          setSeen(typeof o.problem["change"] === "string" ? { id: o.problem["change"], revision: o.problem["revision"] as number } : undefined);
+        }
         if (o.kind === "done") close();
         else go.current = true;
         editing.reload();
