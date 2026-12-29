@@ -22,7 +22,7 @@ export const comparisonPath = (cluster: string, machine: string) =>
 export const REASON_WORDS: Record<NonNullable<Comparison["reason"]>, string> = {
   ...UNREAD_WORDS,
   "too-large": "the texts are too large to compare",
-  "todays-order": "the order of the texts today, not their place, decides a setting that a change meets",
+  "todays-order": "the order of the texts today, not their place, decides a setting that a change touches",
 };
 
 export const BLOCKED_WORDS: Record<Blocked["kind"], string> = {
