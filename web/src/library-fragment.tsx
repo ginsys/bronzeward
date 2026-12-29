@@ -244,7 +244,8 @@ export function NewFragment() {
           <>
             <p><label htmlFor={`${id}-n`}>{NEW_FRAGMENT_NAME}</label>{" "}<input id={`${id}-n`} type="text" value={name} readOnly={fixed} onChange={(e) => setName(e.target.value.trim())} {...NO_ASSIST} /></p>
             <p><label htmlFor={`${id}-v`}>{NEW_FRAGMENT_VERSION}</label>{" "}<select id={`${id}-v`} value={version} disabled={fixed} onChange={(e) => setVersion(e.target.value)}>{known.map((v) => <option key={v} value={v}>{v}</option>)}</select></p>
-            <Editor name={name} head={saved?.id} contract={version} initial="" onSaved={setSaved} onOpen={setOpen} />
+            {/* A later save whose answer cannot be read names no fragment: the one already saved stays. */}
+            <Editor name={name} head={saved?.id} contract={version} initial="" onSaved={(f) => f !== undefined && setSaved(f)} onOpen={setOpen} />
             {saved !== undefined && <p><Ref to={`/fragments/${enc(saved.id)}`}>Open {called(saved.name)}</Ref></p>}
           </>
         )}
