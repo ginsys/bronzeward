@@ -17,6 +17,7 @@ import type { Outcome } from "./write.ts";
 const UNSAID = "Nothing is sent to a machine. Saving comes later.";
 const DRAFTS_APART = "What you change in a draft is not listed here.";
 const EMPTY = "No change waits in this cluster. Making one on these pages comes later.";
+const UNREAD = "The list has not been read again yet.";
 const gone = (label: string) => `Nothing was undone. This was gone already: ${label}.`;
 const UNKNOWN = "It is not known whether this was undone.";
 const SEE_NOTICE = "See the notice at the top of the page.";
@@ -77,13 +78,17 @@ function Waiting({ cluster }: { cluster: string }) {
   const answer = useRef<HTMLDivElement>(null);
   const moved = useRef<Outcome>(undefined);
   // The keyboard goes to the same row where it stayed, else to the row in its place, else to the answer; only where focus was lost.
+  // Again where a later read takes away what was given the focus.
+  const given = useRef<HTMLElement>(undefined);
   useEffect(() => {
-    if (!arrived || moved.current === o) return;
+    if (!arrived || (moved.current === o && given.current?.isConnected !== false)) return;
     moved.current = o;
+    given.current = undefined;
     if (!focusLost(document.activeElement, document.body)) return;
     const buttons = [...box.current!.querySelectorAll<HTMLButtonElement>("button[data-undo]")];
     const next = buttons[now >= 0 ? now : Math.min(pressed.index, buttons.length - 1)];
-    (next !== undefined && !next.disabled ? next : answer.current!).focus();
+    given.current = next !== undefined && !next.disabled ? next : answer.current!;
+    given.current.focus();
   });
 
   const undo = (change: Change, label: string) => {
@@ -121,7 +126,8 @@ function Waiting({ cluster }: { cluster: string }) {
       <div ref={answer} tabIndex={-1} data-testid="undo-answer">{said()}</div>
       {list.kind === "ok" && list.data.restarted && <Status testid="restarted">{RESTARTED}</Status>}
       {pending ?? (items.length === 0
-        ? <Status>{EMPTY}{(revision === undefined || revision >= PLACE_REVISION) && <> See what each machine gets today: <Ref to={configurationPath(cluster)}>Configuration</Ref></>}</Status>
+        // Rows hidden here because the server said they are gone are no read of an empty list: another may wait by now.
+        ? list.kind === "ok" && list.data.items.length > 0 ? <Status>{UNREAD}</Status> : <Status>{EMPTY}{(revision === undefined || revision >= PLACE_REVISION) && <> See what each machine gets today: <Ref to={configurationPath(cluster)}>Configuration</Ref></>}</Status>
         : <>
           {machinesPending}
           {gate !== undefined && <p id={why}>{gate}</p>}

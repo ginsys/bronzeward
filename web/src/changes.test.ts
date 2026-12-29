@@ -329,6 +329,28 @@ describe("Undo", () => {
     await until(() => document.activeElement === undo(0), box);
   });
 
+  test("the focus stays on the page when the read after an Undo takes the focused row away too", async () => {
+    serve(two);
+    await mount();
+    let answer!: (r: unknown) => void;
+    served[LIST] = () => new Promise((r) => void (answer = r));
+    answers = [undone()];
+    await press(0);
+    expect(document.activeElement).toBe(undo(0));
+    await act(async () => answer({ kind: "ok", data: { items: [] } }));
+    await settle();
+    await until(() => document.activeElement === box.querySelector('[data-testid="undo-answer"]'), box);
+  });
+
+  test("an empty table is not said to be an empty list before the list is read again", async () => {
+    serve([two[0]!]);
+    await mount();
+    answers = [undone()];
+    await press(0);
+    expect(text()).not.toContain("No change waits");
+    expect(text()).toContain("The list has not been read again yet.");
+  });
+
   test("an epoch that moved on is said as nothing undone, not as unknown", async () => {
     serve(two);
     await mount();
