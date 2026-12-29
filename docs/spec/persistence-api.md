@@ -815,7 +815,7 @@ error over it (API revision 60,
 
 | Where it is read | Answer |
 |---|---|
-| The read of a machine or of a place | `200`, `readable: false` with `not-settings`, as for a text that cannot be read as settings. The read of a place names the fragment in `notRead`. A machine or a place that does not get the text is read as before |
+| The read of a machine or of a place | `200`, `readable: false` with `not-settings`, as for a text that cannot be read as settings. The read of a place names the fragment in `notRead`. A machine or a place that does not get the text is read as before. Where only the machine's own text is over a bound, a caller who does not read that text gets what only the fragments give: no key of it is named, and there is no error and no other sign ([Who reads the machine's own text](#who-reads-the-machines-own-text)) |
 | A publication, and the library check | refused `422 validation-failed` with the rule `text-too-large` or `text-too-deep`, `source`, `paths` (the line), and `machine` or `fragment` and `layer` |
 | A save of a library profile that pins one | `422 validation-failed`, `rule: profile-unreadable`, naming the fragments (§3.1.3) |
 | The equivalence check | `cannot-decide`, `not-composed` |

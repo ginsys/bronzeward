@@ -438,18 +438,26 @@ func TestOverBoundSecretInAPublication(t *testing.T) {
 	}
 
 	rec := b.do(a, call{method: "GET", path: prefix + "/operations/" + op, token: b.human("h-viewer")})
-	read := decode[struct{ Error map[string]any }](t, rec, http.StatusOK)
-	if read.Error["rule"] != string(ingest.RuleTextTooLarge) || read.Error["fragment"] != "network" || read.Error["layer"] != "site" {
-		t.Errorf("%v", read.Error)
+	// The operation's own times hold digits, so sizes are looked for in the error alone.
+	read := decode[struct{ Error json.RawMessage }](t, rec, http.StatusOK)
+	var problem map[string]any
+	if err := json.Unmarshal(read.Error, &problem); err != nil {
+		t.Fatal(err)
 	}
-	if paths, _ := read.Error["paths"].([]any); len(paths) != 0 {
+	if problem["rule"] != string(ingest.RuleTextTooLarge) || problem["fragment"] != "network" || problem["layer"] != "site" {
+		t.Errorf("%v", problem)
+	}
+	if paths, _ := problem["paths"].([]any); len(paths) != 0 {
 		t.Errorf("paths %v", paths)
 	}
-	noneOf(t, rec.Body.String(), overMarker, "line ", "800") // the value holds 8018 bytes
-	for _, part := range []string{overMarker, "line ", "8018"} {
-		if b.logged(part) {
-			t.Errorf("the server log holds %q", part)
-		}
+	noneOf(t, string(read.Error), "line ", "800") // the value holds 8018 bytes
+	noneOf(t, rec.Body.String(), overMarker)
+	// The server writes no line for this refusal. The control shows that the log takes lines.
+	b.logf("control")
+	if !b.logged("control") || b.logged(overMarker) || b.logged(op) || b.logged(string(ingest.RuleTextTooLarge)) {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		t.Errorf("the server log: %q", b.logs)
 	}
 }
 
