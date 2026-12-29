@@ -85,8 +85,9 @@ function Editor({ name, head, opened, initial, onSaved, onOpen }: { name: string
   const library = list.kind === "ok" ? list.data.items.filter((f) => f.cluster === null) : undefined;
   const [pinOf, readAgain] = usePins([...pins, ...(theirs?.pins ?? [])], library);
   const label = name === "" ? "(new)" : called(name);
-  // A new profile's typed name is work to lose too.
-  useUnsaved(`profile ${label} of the library`, !same(pins, saved) || (head === undefined && name !== ""));
+  // A new profile's typed name is work to lose too, until a save stores it.
+  const [savedName, setSavedName] = useState("");
+  useUnsaved(`profile ${label} of the library`, !same(pins, saved) || (head === undefined && name !== savedName));
 
   const o = w?.outcome;
   const open = !startsNew(writes, w);
@@ -96,6 +97,7 @@ function Editor({ name, head, opened, initial, onSaved, onOpen }: { name: string
     const body = done?.data as Partial<Profile> | null | undefined;
     if (done !== undefined) {
       setSaved(sent.current);
+      setSavedName(name);
       const named = typeof body?.revision === "string" ? (body as Profile) : undefined;
       if (named !== undefined) setBase(named.revision!);
       onSaved(named);
@@ -170,7 +172,7 @@ function Editor({ name, head, opened, initial, onSaved, onOpen }: { name: string
                 {at !== undefined && at.revision !== null && at.revision !== r && (
                   <>{" "}<button type="button" className="outline" disabled={locked} aria-label={`Take version ${at.revisionNumber} of ${who}`} onClick={() => { focus.current = `Take ${who} out`; setPins(pins.map((x) => (x === r ? at.revision! : x))); }}>Take version {at.revisionNumber}</button></>
                 )}
-                {" "}<button type="button" className="outline" disabled={locked} aria-label={`Take ${who} out`} onClick={() => { focus.current = pin && at?.revision ? `Add ${called(pin.name)}` : "In this profile"; setPins(pins.filter((x) => x !== r)); }}>Take out</button>
+                {" "}<button type="button" className="outline" disabled={locked} aria-label={`Take ${who} out`} onClick={() => { focus.current = pin && at?.revision && rows.every((x) => x.revision === r || x.pin) ? `Add ${called(pin.name)}` : "In this profile"; setPins(pins.filter((x) => x !== r)); }}>Take out</button>
               </li>
             );
           })}

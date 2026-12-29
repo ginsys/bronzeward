@@ -40,7 +40,8 @@ let sent: { method: string; path: string; body: unknown }[];
 let writes: Writes;
 let asked: string[];
 const go = vi.fn();
-const read = async (path: string) => (asked.push(path), Object.hasOwn(answers, path) ? { kind: "ok", data: answers[path] } : { kind: "refused", status: 404, problem: null });
+// An answer of "pending" never comes.
+const read = async (path: string) => (asked.push(path), answers[path] === "pending" ? new Promise(() => {}) : Object.hasOwn(answers, path) ? { kind: "ok", data: answers[path] } : { kind: "refused", status: 404, problem: null });
 const settle = (res: unknown, set: (r: unknown) => void, live: () => boolean) => (live() && set(res), true);
 const reads = { client: { read }, settle, undropped: () => () => true, view: "", again: 0, regained: 0, go, failure: () => null } as unknown as Reads;
 
@@ -130,6 +131,16 @@ describe("New profile", () => {
     await mount(h(NewProfile));
     await typeName("common");
     expect([...unsaved]).toEqual(["profile common of the library"]);
+  });
+
+  test("a first save whose answer cannot be read leaves no unsaved name", async () => {
+    replies = [unreadable()];
+    await mount(h(NewProfile));
+    await typeName("common");
+    await press("Add ntp");
+    await press("Save");
+    await says("but its answer could not be read");
+    await until(() => unsaved.size === 0);
   });
 
   test("an empty library says to make a fragment first", async () => {
@@ -247,14 +258,22 @@ describe("a profile's page", () => {
     await until(() => document.activeElement?.textContent === "In this profile");
   });
 
+  test("a removal beside a pin that is not named leaves the focus on the list's heading, as nothing is offered", async () => {
+    await page(["frv_ntp1", "frv_gone"]);
+    await press("Take ntp out");
+    await until(() => document.activeElement?.textContent === "In this profile");
+  });
+
   test("a pinned fragment that is not read is a version, not a revision", async () => {
     answers["/profiles/prf_common"] = profile("prv_1", 1);
     answers["/profiles/prf_common/revisions"] = { items: [] };
     answers["/profiles/prf_common/adoptions"] = { items: [] };
     answers["/profile-revisions/prv_1"] = pinned("prv_1", 1, ["frv_gone"]);
+    answers["/fragment-revisions/frv_gone"] = "pending";
     await mount(h(SourceItem, { kind: "profile", id: "prf_common" }));
     await until(() => box.querySelector('[data-testid="pinned-fragment"] h4') !== null);
     expect(box.querySelector('[data-testid="pinned-fragment"] h4')!.textContent).toBe("a version");
+    await until(() => box.querySelector('[data-testid="pinned-fragment"]')!.textContent!.includes("the fragment version"));
   });
 
   test("a pinned revision that cannot be read is said so, offers nothing to add, and is read again on request", async () => {

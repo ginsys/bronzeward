@@ -119,8 +119,9 @@ function Editor({ name, head, contract, opened, initial, holders, onSaved, onSta
   const why = parsed?.state === "none" ? parsed.sentence : parsed?.state === "fields" && !hasForm && !starting ? NO_SETTINGS : undefined;
   const { edited, rowsEdited, added, secrets, addedDocument } = formEdits({ held, hold, setNote, shared: true, parsed });
   const label = name === "" ? "(new)" : called(name);
-  // A new fragment's typed name is work to lose too.
-  useUnsaved(`fragment ${label} of the library`, held.document !== saved || (head === undefined && name !== ""));
+  // A new fragment's typed name is work to lose too, until a save stores it.
+  const [savedName, setSavedName] = useState("");
+  useUnsaved(`fragment ${label} of the library`, held.document !== saved || (head === undefined && name !== savedName));
 
   const o = w?.outcome;
   const open = !startsNew(writes, w);
@@ -130,9 +131,11 @@ function Editor({ name, head, contract, opened, initial, holders, onSaved, onSta
     const body = done?.data as Partial<Fragment> | null | undefined;
     if (done !== undefined) {
       setSaved(sent.current);
+      setSavedName(name);
       const named = typeof body?.revision === "string" ? (body as Fragment) : undefined;
       if (named !== undefined) setBase(named.revision!);
       setChoice(new Map());
+      setAsSent(false);
       onSaved(named);
     }
     const profile = o?.kind === "refused" ? o.problem?.["profile"] : undefined;
@@ -143,9 +146,11 @@ function Editor({ name, head, contract, opened, initial, holders, onSaved, onSta
   // What the person ticked or cleared. Else a library profile is ticked where it holds the revision whose text they read, and
   // none is where that would be more than one save takes.
   const [choice, setChoice] = useState<ReadonlyMap<string, boolean>>(new Map());
+  // Set while a Save is not confirmed: a profile first seen after that press was not part of it, so it is not ticked.
+  const [asSent, setAsSent] = useState(false);
   const offered = (holders ?? []).filter((p) => p.cluster === null);
   const many = offered.filter((p) => p.fragmentRevision === base).length > MOST_PROFILES;
-  const on = (p: Holder) => choice.get(p.profile) ?? (!many && p.fragmentRevision === base);
+  const on = (p: Holder) => choice.get(p.profile) ?? (!asSent && !many && p.fragmentRevision === base);
   const ticked = offered.filter(on);
   const problem = o?.kind === "refused" ? o.problem : null;
   const settings = overlaps(problem?.["settings"], LIBRARY_CHANGE_OR_CLEAR);
@@ -174,6 +179,7 @@ function Editor({ name, head, contract, opened, initial, holders, onSaved, onSta
       sent.current = held.document;
       // What is ticked now stays ticked, though a refusal reads the profiles again.
       setChoice(new Map(offered.map((p) => [p.profile, on(p)])));
+      setAsSent(true);
     }
     send({
       method: "PUT", path: `/library/fragments/${enc(name)}`, ingests: true, resource: head === undefined ? "/sources" : `/fragments/${head}`,

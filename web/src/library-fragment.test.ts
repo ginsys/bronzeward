@@ -171,6 +171,16 @@ describe("New fragment", () => {
     expect([...unsaved]).toEqual(["fragment ntp of the library"]);
   });
 
+  test("a first save whose answer cannot be read leaves no unsaved name", async () => {
+    replies = [new Response("{", { status: 200, headers: { "Content-Type": "application/json", "Bronzeward-Epoch": "e1" } })];
+    await mount(h(NewFragment));
+    await type('input[type="text"]', "ntp");
+    await write(CHANGED);
+    await press("Save");
+    await says("but its answer could not be read");
+    await until(() => unsaved.size === 0);
+  });
+
   test("an empty text is not sent", async () => {
     await mount(h(NewFragment));
     await type('input[type="text"]', "ntp");
@@ -514,6 +524,19 @@ describe("a fragment's page", () => {
     await press("Save");
     await until(() => sent.length === 2);
     expect(sent[1]!.body).toEqual({ document: CHANGED, contract: "v1.14", baseRevision: "frv_1", profiles: [{ name: "common", baseRevision: "prv_new" }] });
+  });
+
+  test("a profile first seen after a refused Save is not ticked, so the next Save leaves it", async () => {
+    replies = [refusal(409, "conflict", { rule: "stale-base", name: "common", profile: "common" })];
+    await page(head("frv_1", 1, { heldBy: [holder("common", "frv_1", 1)] }));
+    await write(CHANGED);
+    await press("Save");
+    await says("(the refusal names this one)");
+    await page(head("frv_1", 1, { heldBy: [holder("common", "frv_1", 1), holder("late", "frv_1", 1)] }));
+    expect(tick("late")!.checked).toBe(false);
+    await press("Save");
+    await until(() => sent.length === 2);
+    expect((sent[1]!.body as { profiles: { name: string }[] }).profiles.map((p) => p.name)).toEqual(["common"]);
   });
 
   test("a profile that moved is read again and leaves the fragment's text and base alone", async () => {
