@@ -113,29 +113,18 @@ export function useHold<T>(got: readonly Load<T>[] | undefined, atOnce: (shown: 
 
 const HIDDEN = ["secret", "withheld", "not-told"];
 
-// Whether the newer rows hide what was shown: for a machine, more of a setting's lines or texts from one place are
-// secret, withheld or not told than before, and that place showed a value.
+// Whether the newer rows hide anything that the shown ones did not: a line, or a text under it, that is secret,
+// withheld or not told. It may say yes where no value left the screen, and must never say no where one did.
 export function turnsHidden(before: readonly Row[], after: readonly Row[]): boolean {
-  // How many lines and texts there are by setting, place that says them and machine, which tells two rows of a setting
-  // apart and finds a text again that another fragment gives now.
-  const count = (rows: readonly Row[], is: (kind: string) => boolean) => {
-    const of = new Map<string, number>();
-    for (const r of rows) {
-      const texts = [r.from, ...r.beats, ...r.sides, ...r.otherwise, ...(r.same ?? [])].flatMap((s: (Said & { machines?: readonly string[] }) | undefined) => (s === undefined ? []
-        : [{ who: `${s.place} ${s.own}`, outcome: s.outcome, machines: s.machines ?? r.machines }]));
-      for (const t of [{ who: "", outcome: r.outcome, machines: r.machines }, ...texts]) {
-        if (!is(t.outcome.kind)) continue;
-        for (const m of t.machines.length > 0 ? t.machines : [""]) {
-          const key = JSON.stringify([settingWords(r.document, r.pointer), t.who, m]);
-          of.set(key, (of.get(key) ?? 0) + 1);
-        }
-      }
-    }
-    return of;
-  };
-  const hides = (kind: string) => HIDDEN.includes(kind);
-  const [shown, was] = [count(before, (k) => k === "value"), count(before, hides)];
-  return [...count(after, hides)].some(([key, n]) => shown.has(key) && n > (was.get(key) ?? 0));
+  // One entry for each hidden line or text: its setting, who says it, how it is hidden and for which machines.
+  const hidden = (rows: readonly Row[]) => rows.flatMap((r) => [
+    { who: [] as unknown[], outcome: r.outcome, machines: r.machines },
+    ...[r.from, ...r.beats, ...r.sides, ...r.otherwise, ...(r.same ?? [])].flatMap((s: (Said & { machines?: readonly string[] }) | undefined) => (s === undefined ? []
+      : [{ who: [s.place, s.own, s.fragment, s.profile, s.at], outcome: s.outcome, machines: s.machines ?? r.machines }])),
+  ].filter((t) => HIDDEN.includes(t.outcome.kind))
+    .map((t) => JSON.stringify([settingWords(r.document, r.pointer), t.who, t.outcome.kind, [...t.machines].sort()])));
+  const was = new Set(hidden(before));
+  return hidden(after).some((entry) => !was.has(entry));
 }
 
 // The schema of the cluster's contract, for the groups and the help; `done` once it is known whether there is one.
