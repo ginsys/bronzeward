@@ -446,8 +446,10 @@ func TestOverBoundSecretInAPublication(t *testing.T) {
 		t.Errorf("paths %v", paths)
 	}
 	noneOf(t, rec.Body.String(), overMarker, "line ", "800") // the value holds 8018 bytes
-	if b.logged(overMarker) {
-		t.Error("the server log holds the value")
+	for _, part := range []string{overMarker, "line ", "8018"} {
+		if b.logged(part) {
+			t.Errorf("the server log holds %q", part)
+		}
 	}
 }
 
