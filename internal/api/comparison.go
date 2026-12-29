@@ -478,10 +478,9 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 // leaves out, which can have lost and take no part. A refusal that a removed value uncovers
 // has none: it is the first row that removed at f, "" where no row did.
 func partaking(f places.Refusal, rows []waitingRow) string {
-	sides := slices.Concat(f.Sides, f.Beside)
 	for _, deletes := range []bool{false, true} {
 		for _, r := range rows {
-			if r.act != string(places.ActUnset) && slices.ContainsFunc(sides, func(s places.Side) bool {
+			if r.act != string(places.ActUnset) && slices.ContainsFunc(f.Sides, func(s places.Side) bool {
 				return s.Deletes() == deletes && s.Text == r.in && within(s.Key, r.key)
 			}) {
 				return r.id
@@ -514,10 +513,11 @@ func (a placedAnswer) moved(stored, edited places.Result) (taken map[places.Key]
 			taken[k] = true
 		}
 	}
-	// below is whether k is inside a value or a list of is, where a delete takes nothing away.
+	// below is whether k is inside a value or a list of is, or inside a setting that today's order still
+	// decides, where a delete takes nothing away.
 	below := func(k places.Key) bool {
 		for b := range k.Blocks() {
-			if _, ok := is[b]; ok {
+			if _, ok := is[b]; ok || slices.ContainsFunc(edited.Refusals, func(f places.Refusal) bool { return f.Key == b }) {
 				return true
 			}
 		}
