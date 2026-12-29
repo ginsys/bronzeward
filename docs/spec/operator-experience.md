@@ -2443,7 +2443,7 @@ narrower fragment says something else.
 | a value longer than 48 characters or one line | its first line, cut, with "..."; `-o yaml` prints it whole. Who gives a setting is never cut |
 | a secret | "secret, kept in OpenBao" |
 | a setting that a text removes | "left out here" |
-| `undecided` | "not decided here", with each text that speaks of it under FROM |
+| `undecided` | "not decided here", with the texts that the answer names under FROM |
 | `withheld` | "not shown to you", with the same. Neither the value nor its length is shown |
 | more than four machines in one cell, or more than four entries under SET OTHERWISE BY in one cell | their number; `-o yaml` names them |
 

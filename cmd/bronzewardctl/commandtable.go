@@ -167,7 +167,7 @@ var cmdTable = []cmdEntry{
 		notes: "<cluster> is an identifier or the name of one cluster. --place reads what the fragments give all machines, the default, or the\n" +
 			"machines of one role. --machine reads what one machine gets, by its name or its ID (mch_...). It reads what is published, with no draft,\n" +
 			"and changes nothing. FROM is the text that gives a setting, with any that says the same, and BEATS what that text beats. Where no\n" +
-			"single text is named, FROM lists every text that speaks of the setting. What the answer does not say stands above the table. The\n" +
+			"single text is named, FROM lists the texts that the answer names. What the answer does not say stands above the table. The\n" +
 			"values of a machine's own settings are shown only to a person who may read its imported configuration, for which the role author\n" +
 			"is needed and not always enough. A long value is cut; -o yaml prints it whole. --place needs API revision 56 or later, --machine 54."},
 
