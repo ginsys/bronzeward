@@ -87,6 +87,7 @@ type waitingRow struct {
 	key                  places.Key
 	revision             int64
 	size                 int // bytes of the stored text, which is read only where it is compared
+	in                   int // the position of the text that holds it, once it is in the texts
 }
 
 // getComparison is GET /clusters/{id}/changes/comparison?machine= (§3.7). It opens no secret and
@@ -365,6 +366,7 @@ func (b *comparisonBody) withChanges(stored []placedText, contract string, rows 
 				b.doesNotFit(r, unfit[n].Reason)
 				continue
 			}
+			r.in = i
 			applied = append(applied, r)
 			if r.act != string(places.ActUnset) {
 				written[i] = append(written[i], r.key)
@@ -378,6 +380,8 @@ func (b *comparisonBody) withChanges(stored []placedText, contract string, rows 
 			texts = append(texts, t)
 		}
 	}
+	// The order in which the rows were listed, which is the order of the answer.
+	slices.SortStableFunc(applied, func(a, b waitingRow) int { return strings.Compare(a.place, b.place) })
 	return texts, written, applied, true, nil
 }
 
@@ -433,13 +437,12 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 
 	taken, refused := next.moved(read.decided.Lift(), decided)
 	would := read.result.TakeAll(slices.Collect(maps.Keys(taken)), decided)
-	// What the rules refuse is known whatever the read-back finds. It names a row that takes part.
+	// What the rules refuse is known whatever the read-back finds. It names a row whose value takes
+	// part, and else the row that removed what stood there.
 	for _, k := range slices.SortedFunc(maps.Keys(refused), places.Key.Compare) {
 		blocked := comparisonBlocked{Kind: blockedPlace, Message: strings.TrimSpace(k.Document+" "+k.Pointer) + ": " + refusedBy[refused[k].Rule],
 			Settings: []configurationKey{configurationKey(k)}}
-		if ids := touching(applied, k); len(ids) > 0 {
-			blocked.Change = ids[0]
-		}
+		blocked.Change = partaking(refused[k], applied)
 		b.Blocked = append(b.Blocked, blocked)
 	}
 	// What the rules refuse stands in no text: the rest is read back without it.
@@ -454,6 +457,23 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 	return b.settings(read, rows, stored, next, decided, would, got, taken, refused)
 }
 
+// partaking is the first row whose own value is a side of f. A refusal that a removed value uncovers
+// has none: it is the first row that removed at f, "" where no row did.
+func partaking(f places.Refusal, rows []waitingRow) string {
+	sides := slices.Concat(f.Sides, f.Beside)
+	for _, r := range rows {
+		if r.act != string(places.ActUnset) && slices.ContainsFunc(sides, func(s places.Side) bool { return s.Text == r.in && within(s.Key, r.key) }) {
+			return r.id
+		}
+	}
+	for _, r := range rows {
+		if r.act == string(places.ActUnset) && r.key.Meets(f.Key) {
+			return r.id
+		}
+	}
+	return ""
+}
+
 // moved is the settings at which the rules decide the texts with the changes otherwise than the
 // stored ones, lose what the own text said, or give what a row wrote: there the stored result takes
 // their decision, and nowhere else, so that a row that does not win moves nothing. refused is those of
@@ -462,7 +482,7 @@ func (a placedAnswer) moved(stored, edited places.Result) (taken map[places.Key]
 	taken, refused = map[places.Key]bool{}, map[places.Key]places.Refusal{}
 	was, is := winners(stored), winners(edited)
 	// A block that holds settings is not taken by itself: that would take everything inside it.
-	wasBlocks, isBlocks := blocks(was), blocks(is)
+	wasBlocks, isBlocks := holding(was), holding(is)
 	block := func(k places.Key) bool { return wasBlocks[k] || isBlocks[k] }
 	// The own text is the one stored text that a change edits. Where it was a source of a setting and is
 	// none now, today's composition can still hold what it added, also where the value reads the same.
@@ -517,10 +537,14 @@ func ownSources(r places.Result) map[places.Key]bool {
 	return out
 }
 
-// blocks is every key that has one of all inside it.
-func blocks[V any](all map[places.Key]V) map[places.Key]bool {
+// holding is every key with a setting of all inside it. What is only left out there takes nothing
+// away, so it makes a block of nothing: a value stays a value.
+func holding(all map[places.Key]places.Side) map[places.Key]bool {
 	out := map[places.Key]bool{}
-	for k := range all {
+	for k, s := range all {
+		if s.Deletes() {
+			continue
+		}
 		for b := range k.Blocks() {
 			out[b] = true
 		}
@@ -580,25 +604,26 @@ func finished(at places.Machine, would places.Result) (places.Result, string) {
 // Talos writes. rendered is what Talos writes for some settings of would without the rest.
 func gives(would, now places.Result, rendered func(map[places.Key]bool) map[places.Key]places.Side) bool {
 	said, got := winners(would), winners(now)
-	saidBlocks, gotBlocks := blocks(said), blocks(got)
+	saidBlocks, gotBlocks := holding(said), holding(got)
 	spelled := map[places.Key]bool{}
 	for k, s := range said {
 		if s.Deletes() || saidBlocks[k] {
 			continue // a block is checked by what it holds
 		}
-		o, ok := got[k]
-		if ok && o.Says(s) || s.Empty() && gotBlocks[k] {
+		if o, ok := got[k]; ok && o.Says(s) || s.Empty() && gotBlocks[k] {
 			continue
-		}
-		if !ok {
-			return false
 		}
 		spelled[k] = true
 	}
 	if len(spelled) > 0 { // composed once, however many there are
 		alone := rendered(spelled)
+		if alone == nil {
+			return false
+		}
+		// Talos can also write nothing for a value, as for an empty text.
 		for k := range spelled {
-			if r, ok := alone[k]; !ok || !got[k].Says(r) {
+			r, written := alone[k]
+			if o, ok := got[k]; ok != written || ok && !o.Says(r) {
 				return false
 			}
 		}
@@ -620,31 +645,45 @@ func (b *comparisonBody) settings(read readPlaces, rows []waitingRow, stored []c
 	for _, s := range stored {
 		before[places.Key(s.configurationKey)], keys[places.Key(s.configurationKey)] = compared(s), true
 	}
-	has, is, was := winners(decided), winners(would), winners(read.result)
+	has, is := winners(decided), winners(would)
+	// What Talos writes for the stored result: what differs from it, and nothing else, is changed.
+	today := winners(read.today)
 	for k := range is {
 		keys[k] = true
 	}
 	for k := range refused {
 		keys[k] = true
 	}
+	around := holding(winners(read.result))
+	maps.Copy(around, holding(is))
+	for k := range refused {
+		for b := range k.Blocks() {
+			around[b] = true
+		}
+	}
+	// A row that touches no setting has one of its own, and so has a block that a row writes.
 	for _, r := range rows {
 		met := false
 		for k := range keys {
 			met = met || r.key.Meets(k)
 		}
-		if !met {
+		if _, written := has[r.key]; !met || written {
 			keys[r.key] = true
 		}
 	}
-	around := blocks(keys)
 	for _, k := range slices.SortedFunc(maps.Keys(keys), places.Key.Compare) {
-		// A block around other settings says nothing by itself, unless a row or a refusal names it.
-		if _, ok := refused[k]; !ok && around[k] && !slices.ContainsFunc(rows, func(r waitingRow) bool { return within(k, r.key) }) {
+		// A block around other settings says nothing by itself, unless a row or a refusal names it, or
+		// a value that stood there goes.
+		if _, ok := refused[k]; !ok && around[k] && !differs(today, got, k) && !slices.ContainsFunc(rows, func(r waitingRow) bool { return within(k, r.key) }) {
 			continue
 		}
 		out := comparisonSetting{configurationKey: configurationKey(k), Stored: before[k], Would: before[k], Changes: touching(rows, k)}
-		had, stood := was[k]
 		gives, stands := is[k]
+		// The empty block that a row writes beside other settings is not taken into the result, which
+		// would take those settings with it. It is shown as the places give it.
+		if win, says := has[k]; !stands && says && around[k] && win.Empty() {
+			gives, stands = win, true
+		}
 		changed := false
 		if f, ok := refused[k]; ok {
 			sides, err := next.sides(decided, slices.Concat(f.Sides, f.Beside))
@@ -653,11 +692,7 @@ func (b *comparisonBody) settings(read readPlaces, rows []waitingRow, stored []c
 			}
 			out.Would, changed = &comparedValue{DecidedBy: byUndecided, Sides: sides}, true
 		} else if taken[k] || len(out.Changes) > 0 {
-			// What a machine gets differs: nothing and a delete are the same to it.
-			gone, going := !stood || had.Deletes(), !stands || gives.Deletes()
-			// A value that Talos writes as the stored one is no change.
-			now, back := got[k]
-			changed = gone != going || !gone && !had.Says(gives) && !(back && had.Says(now))
+			changed = differs(today, got, k)
 			var gets *places.Side
 			if stands {
 				gets = &gives
@@ -687,6 +722,15 @@ func (b *comparisonBody) settings(read readPlaces, rows []waitingRow, stored []c
 		b.Settings = append(b.Settings, out.with(changed))
 	}
 	return nil
+}
+
+// differs reports whether a machine gets another thing at k. Nothing, a delete and an empty list or
+// block are the same to it.
+func differs(was, is map[places.Key]places.Side, k places.Key) bool {
+	a, stood := was[k]
+	b, stands := is[k]
+	stood, stands = stood && !a.Deletes() && !a.Empty(), stands && !b.Deletes() && !b.Empty()
+	return stood != stands || stood && !a.Says(b)
 }
 
 var refusedBy = map[places.Rule]string{
