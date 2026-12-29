@@ -179,7 +179,8 @@ describe("one machine", () => {
     expect(t).toContain("env A");
     expect(t).toContain("Today: 110");
     expect(t).toContain("Decided by the order in which the texts are put together today, not by their place.");
-    expect(t).toContain("A change at All machines meets it.");
+    expect(t).toContain("A change at All machines touches it.");
+    expect(t).toContain("a setting that a change touches");
     expect(t).not.toContain("With the changes:");
   });
 
@@ -187,7 +188,7 @@ describe("one machine", () => {
     const t = await one(answer("mch_w1", { withheld: true, compared: undefined, settings: [setting({})] }));
     expect(summaries()).toEqual(["w1 Not compared for you"]);
     expect(t).toContain("env A");
-    expect(t).toContain("A change at All machines meets it.");
+    expect(t).toContain("A change at All machines touches it.");
     expect(t).not.toContain("Nothing changes");
   });
 
@@ -197,12 +198,24 @@ describe("one machine", () => {
     expect(t).toContain("This machine's role is not recorded: changes at Control planes and Workers do not reach it.");
   });
 
-  test.each([["named", "chg_1"], ["not named", undefined]])("blocked, with the change %s, says why and where", async (_, id) => {
-    const t = await one(answer("mch_w1", { blocked: [{ kind: "does-not-fit", message: "/machine/env/A: this change does not fit what the cluster holds now.", settings: [{ document: "", pointer: "/machine/env/A" }], ...(id && { change: id }) }] }));
+  const unfit = { kind: "does-not-fit", message: "/machine/env/A: this change does not fit what the cluster holds now.", settings: [{ document: "", pointer: "/machine/env/A" }] };
+
+  test("blocked by a change that is named says it once, with the setting and the place, and where to undo it", async () => {
+    const t = await one(answer("mch_w1", { blocked: [{ ...unfit, change: "chg_1" }] }));
     expect(summaries()).toEqual(["w1 Cannot be saved: a change does not fit what the cluster holds now"]);
-    expect(t).toContain("this change does not fit what the cluster holds now.");
-    expect(t).toContain("env A");
-    expect(t.includes("To undo it: machine.env A, All machines, in the list above.")).toBe(id !== undefined);
+    expect(t).toContain("Cannot be saved: a change does not fit what the cluster holds now: machine.env A, All machines. Undo it in the list above.");
+    expect(t).not.toContain("/machine/env/A");
+    expect(t).not.toContain("At:");
+  });
+
+  test.each([
+    ["no change is named", unfit, "a change does not fit what the cluster holds now"],
+    ["the kind is another, though the change is named", { ...unfit, kind: "place", change: "chg_1" }, BLOCKED_WORDS.place],
+  ])("blocked where %s keeps the server's message and the settings", async (_, blocked, why) => {
+    const t = await one(answer("mch_w1", { blocked: [blocked] }));
+    expect(t).toContain(`Cannot be saved: ${why}. /machine/env/A: this change does not fit`);
+    expect(t).toContain("At: machine.env A.");
+    expect(t).not.toContain("Undo it in the list above.");
   });
 
   test("a refused fragment is named", async () => {

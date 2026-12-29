@@ -107,11 +107,11 @@ function One({ cluster, answer: a, changes, placeOf }: { cluster: string; answer
   const readAt = useMemo(() => new Date().toISOString(), [a]);
   const role = roleWords([a.machine.role ?? ""]);
   const change = (id: string) => changes.find((c) => c.id === id);
-  // Each place of the changes that meet a setting, once.
-  const meets = (ids: readonly string[]) => [...new Set(ids.map((id) => {
+  // Each place of the changes that touch a setting, once.
+  const touches = (ids: readonly string[]) => [...new Set(ids.map((id) => {
     const c = change(id);
     return c === undefined ? undefined : c.machine !== undefined ? "for this machine" : `at ${placeOf(c)}`;
-  }).filter((p) => p !== undefined))].map((p) => <div key={p} className="from">A change {p} meets it.</div>);
+  }).filter((p) => p !== undefined))].map((p) => <div key={p} className="from">A change {p} touches it.</div>);
   return (
     <div className="machine-said">
       <p className="from">Read {when(readAt)}. <Ref to={machineConfigurationPath(cluster, a.machine.id)}>Configuration of this machine</Ref></p>
@@ -120,6 +120,8 @@ function One({ cluster, answer: a, changes, placeOf }: { cluster: string; answer
       {a.withheld && <p>You may not read this machine's own settings, so it is not compared for you.</p>}
       {(a.blocked ?? []).map((b, i) => {
         const named = b.change === undefined ? undefined : change(b.change);
+        // A change that does not fit and is named says the whole of it: the server's message would say it twice more.
+        if (b.kind === "does-not-fit" && named !== undefined) return <Status key={i}>Cannot be saved: {BLOCKED_WORDS[b.kind]}: {shown(words(named) ?? "the change")}, {placeOf(named)}. Undo it in the list above.</Status>;
         return (
           <Status key={i}>
             Cannot be saved: {BLOCKED_WORDS[b.kind]}. {safeSentence(b.message)}
@@ -130,7 +132,7 @@ function One({ cluster, answer: a, changes, placeOf }: { cluster: string; answer
       })}
       <Refused answer={{ refused: a.refused ?? [] }} view={NO_MACHINES} />
       <ul>
-        {listed(a).map((s) => <Line key={JSON.stringify([s.document, s.pointer])} setting={s} role={role} meets={meets} />)}
+        {listed(a).map((s) => <Line key={JSON.stringify([s.document, s.pointer])} setting={s} role={role} touches={touches} />)}
       </ul>
     </div>
   );
@@ -167,7 +169,7 @@ function Side({ label, value: v, of, role }: { label: string; value: Compared | 
   );
 }
 
-function Line({ setting: s, role, meets }: { setting: ComparedSetting; role: string; meets: (ids: readonly string[]) => React.ReactNode }) {
+function Line({ setting: s, role, touches }: { setting: ComparedSetting; role: string; touches: (ids: readonly string[]) => React.ReactNode }) {
   // Without `changed` nothing is compared: under today's order only today's side is told, to a person who may not read the
   // settings neither side.
   const keepsOwn = s.changed === false && s.would?.from?.own === true && (s.would.beats?.some((b) => b.waiting) ?? false);
@@ -180,7 +182,7 @@ function Line({ setting: s, role, meets }: { setting: ComparedSetting; role: str
         {s.changed === false && <Side label={s.stored === undefined && s.would?.deleted ? "With the changes" : "Stays"} value={s.would} of={s} role={role} />}
         {keepsOwn && <p className="note">This machine keeps its own.</p>}
         {s.changed === undefined && s.stored !== undefined && <Side label="Today" value={s.stored} of={s} role={role} />}
-        {s.changed === undefined && meets(s.changes)}
+        {s.changed === undefined && touches(s.changes)}
       </div>
     </li>
   );
