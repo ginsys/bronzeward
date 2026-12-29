@@ -552,6 +552,21 @@ func TestComparisonDocumentDeleteSearch(t *testing.T) {
 			t.Errorf("document %d: %v %v", doc, err, paths)
 		}
 	}
+	// A stored name can be a plain number: the delete that an edit writes still names it as text.
+	for _, s := range []string{yamlDoc("UserVolumeConfig", "name: 123\n"), yamlDoc("UserVolumeConfig", "name: true\n")} {
+		stored := storedAs(t, s)
+		keys, err := places.Keys(places.Text{Body: stored})
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _, err := places.Edit(stored, []places.Change{{Act: places.ActLeaveOut, Key: places.Key{Document: keys[0].Document}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ingest.SecretPathsPastDeletes(body); err != nil {
+			t.Errorf("%v\n%s", err, body.Documents())
+		}
+	}
 	if _, err := ingest.SecretPaths(text(deleted)); err == nil {
 		t.Error("the search of a stored text reads the delete")
 	}
