@@ -217,11 +217,11 @@ func TestComparisonBlocked(t *testing.T) {
 	author := e.human("h-author")
 	const sentinel = "BWSYNTH-typed-value"
 	unfit := []string{
-		e.row("", "set", "", "/machine/certSANs", "[&x "+sentinel+", *x]"),        // stored before an alias was refused
-		e.row("", "set", "", "/machine/kubelet/extraConfig"+deep(62), sentinel),   // and before a pointer had a bound
-		e.row("", "unset", "", "/machine/env/BW_GONE", ""),                        // the own text says nothing there
-		e.row("", "set", "", "/machine/type", "controlplane"),                     // the role is not changed here
-		e.row("", "set", "LinkConfig/eth0", "/mtu", "1400"),                       // a card is not built
+		e.row("", "set", "", "/machine/certSANs", "[&x "+sentinel+", *x]"),      // stored before an alias was refused
+		e.row("", "set", "", "/machine/kubelet/extraConfig"+deep(62), sentinel), // and before a pointer had a bound
+		e.row("", "unset", "", "/machine/env/BW_GONE", ""),                      // the own text says nothing there
+		e.row("", "set", "", "/machine/type", "controlplane"),                   // the role is not changed here
+		e.row("", "set", "LinkConfig/eth0", "/mtu", "1400"),                     // a card is not built
 		e.row("all", "set", "", "/machine/nosuch", sentinel),
 		e.row("worker", "set", "", "/machine/time/disabled", sentinel),
 		e.row("", "set", "", "/machine/env/BW_OWN/deeper", sentinel),
@@ -478,7 +478,9 @@ func TestComparisonSourceGone(t *testing.T) {
 
 // A setting left out inside a value takes nothing away, also not the value.
 func TestComparisonLeftOutInsideAValue(t *testing.T) {
-	kubelet := func(v string) string { return "version: v1alpha1\nmachine:\n  kubelet: {extraConfig: {X: " + v + "}}\n" }
+	kubelet := func(v string) string {
+		return "version: v1alpha1\nmachine:\n  kubelet: {extraConfig: {X: " + v + "}}\n"
+	}
 	raw, b := comparedUnit(t, storedShape{extra: kubelet("mine"), fragments: []shapeText{{"cluster", kubelet("shared")}}},
 		waiting("r", "all", "leave-out", "/machine/kubelet/extraConfig/X/child", ""))
 	if line := b.line("", "/machine/kubelet/extraConfig/X"); !*b.Compared || !strings.HasSuffix(line, "| false 1") || len(b.changed()) != 0 {
