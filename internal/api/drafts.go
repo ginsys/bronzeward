@@ -641,11 +641,16 @@ func (in *profileInput) check(*API) error {
 	if err := in.AdoptedRevision.checkAdopted(id.ProfileRevision, in.Scope); err != nil {
 		return err
 	}
-	if len(in.Fragments) == 0 || len(in.Fragments) > 256 {
+	return checkPins(in.Fragments)
+}
+
+// checkPins holds a profile's list of pins to its form.
+func checkPins(pins []string) error {
+	if len(pins) == 0 || len(pins) > 256 {
 		return errors.New("fragments must list 1 to 256 fragment revisions")
 	}
 	seen := map[string]bool{}
-	for i, f := range in.Fragments {
+	for i, f := range pins {
 		if id.MustHave(f, id.FragmentRevision) != nil {
 			return fmt.Errorf("fragments[%d] must be an frv identifier", i)
 		}

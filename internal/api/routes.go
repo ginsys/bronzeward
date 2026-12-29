@@ -270,6 +270,8 @@ func routes() []*route {
 		// from publisher.
 		librarySave().on(services(publisher, m(put, "/library/fragments/{name}", author))),
 		libraryRemoval().on(services(publisher, m(del, "/library/fragments/{name}", author))),
+		libraryProfileSave().on(services(publisher, m(put, "/library/profiles/{name}", author))),
+		libraryProfileRemoval().on(services(publisher, m(del, "/library/profiles/{name}", author))),
 	)
 	rs = append(rs,
 		draftDiscard().on(ifm(scopedTo(fromDraft, m(post, "/drafts/{id}/discard", author)))),

@@ -91,7 +91,8 @@ func TestRestoredTokenInRecoveryMode(t *testing.T) {
 		"POST " + drafts + "/adoptions/{kind}/{name}/detachments", "POST " + drafts + "/discard",
 		"POST " + drafts + "/publications", "POST /plans", "POST /plans/{id}/cancellations",
 		"POST /machines/{id}/freezes", "POST /clusters/{id}/changes", "DELETE /clusters/{id}/changes/{change}",
-		"PUT /library/fragments/{name}", "DELETE /library/fragments/{name}", renewal,
+		"PUT /library/fragments/{name}", "DELETE /library/fragments/{name}",
+		"PUT /library/profiles/{name}", "DELETE /library/profiles/{name}", renewal,
 	}
 	var walked []*route
 	for _, rt := range routes() {

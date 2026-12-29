@@ -80,7 +80,9 @@ func read(i int, t Text, brk breaks) (*reader, error) {
 		if err != nil {
 			return nil, fmt.Errorf("places: text %d: %w", i, err)
 		}
-		if says {
+		// A document that holds only a version is not counted: it has no kind and would look like a
+		// second v1alpha1 document.
+		if says && !(id == "" && onlyNames(top, id)) {
 			seen[id] = append(seen[id], Side{Text: i, Key: Key{Document: id}, Node: top})
 		}
 	}
@@ -198,6 +200,16 @@ func (r *reader) document(top *yaml.Node, at ingest.Path, id string) (says bool,
 	}
 	r.heads = append(r.heads, h)
 	return true, r.setting(body, at, id)
+}
+
+// onlyNames reports whether the document top holds nothing but what names it.
+func onlyNames(top *yaml.Node, id string) bool {
+	for i := 0; i < len(top.Content); i += 2 {
+		if !names(id, deref(top.Content[i]).Value) {
+			return false
+		}
+	}
+	return true
 }
 
 // names reports whether the key of a document says which document it is, and is no setting. Only the

@@ -28,7 +28,17 @@ func librarySave() effectRoute {
 
 func libraryRemoval() effectRoute {
 	return effectRoute{action: "library.fragment.remove", input: func() input { return &noBody{} },
-		base: id.FragmentRevision, effect: removeLibrary}
+		base: id.FragmentRevision, effect: removeLibrary("fragment")}
+}
+
+func libraryProfileSave() effectRoute {
+	return effectRoute{action: "library.profile.save", input: func() input { return &libraryProfileInput{} },
+		prepare: prepareLibraryProfile, effect: saveLibraryProfile}
+}
+
+func libraryProfileRemoval() effectRoute {
+	return effectRoute{action: "library.profile.remove", input: func() input { return &noBody{} },
+		base: id.ProfileRevision, effect: removeLibrary("profile")}
 }
 
 type libraryInput struct {
@@ -52,8 +62,8 @@ func (in *libraryInput) keyedDigest(ctx context.Context, h ingest.HMAC, material
 	return ingest.Fingerprint(ctx, h, material, in.Document, version)
 }
 
-func libraryKey(ctx context.Context, tx *sql.Tx, q *request) (sourceKey, error) {
-	k, err := keyOf(ctx, tx, q, lockedDraft{}, "fragment")
+func libraryKey(ctx context.Context, tx *sql.Tx, q *request, kind string) (sourceKey, error) {
+	k, err := keyOf(ctx, tx, q, lockedDraft{}, kind)
 	k.shared = true
 	return k, err
 }
@@ -67,7 +77,7 @@ func prepareLibrary(ctx context.Context, a *API, q *request) error {
 	var contract string
 	if err := a.inTx(ctx, func(tx *sql.Tx) error {
 		replay, contract = false, ""
-		k, err := libraryKey(ctx, tx, q)
+		k, err := libraryKey(ctx, tx, q, "fragment")
 		if err != nil {
 			return err
 		}
@@ -247,16 +257,20 @@ func libraryProblem(detail, rule string, paths []string) *refusal {
 	return refuse(http.StatusUnprocessableEntity, "validation-failed", said).with("rule", rule).with("paths", paths)
 }
 
-// libraryHead is the shared fragment head of a name, locked. id is "" where the name has none,
-// revision where the name is new or taken out.
+// libraryHead is the shared head of a name, locked. id is "" where the name has none, revision
+// where the name is new or taken out, layer for a profile.
 type libraryHead struct {
 	id, revision, layer string
 	counter             int
 }
 
-func lockLibraryHead(ctx context.Context, tx *sql.Tx, name string) (h libraryHead, err error) {
+func lockLibraryHead(ctx context.Context, tx *sql.Tx, kind, name string) (h libraryHead, err error) {
 	var revision sql.NullString
-	err = tx.QueryRowContext(ctx, `SELECT id, head_revision_id, head_revision, layer FROM fragment
+	layer := "layer"
+	if kind != "fragment" {
+		layer = "''"
+	}
+	err = tx.QueryRowContext(ctx, `SELECT id, head_revision_id, head_revision, `+layer+` FROM `+headKinds[kind].table+`
 		WHERE owner = 'library' AND name = $1 FOR UPDATE`, name).Scan(&h.id, &revision, &h.counter, &h.layer)
 	if errors.Is(err, sql.ErrNoRows) {
 		return libraryHead{layer: "global"}, nil
@@ -281,11 +295,11 @@ func staleSave(name, head string) *refusal {
 // then the name's revision number lock, then, in the caller, the act.
 func saveLibrary(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, error) {
 	in := q.input.(*libraryInput)
-	k, err := libraryKey(ctx, tx, q)
+	k, err := libraryKey(ctx, tx, q, "fragment")
 	if err != nil {
 		return result{}, err
 	}
-	head, err := lockLibraryHead(ctx, tx, k.name)
+	head, err := lockLibraryHead(ctx, tx, "fragment", k.name)
 	if err != nil {
 		return result{}, err
 	}
@@ -328,28 +342,31 @@ func saveLibrary(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, e
 	return res, nil
 }
 
-// removeLibrary takes a fragment out: its head stays with no revision (§3.1.1, a library removal).
-func removeLibrary(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, error) {
-	k, err := libraryKey(ctx, tx, q)
-	if err != nil {
-		return result{}, err
+// removeLibrary takes a fragment or a profile out: its head stays with no revision (§3.1.1, a
+// library removal).
+func removeLibrary(kind string) func(context.Context, *API, *sql.Tx, *request) (result, error) {
+	return func(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, error) {
+		k, err := libraryKey(ctx, tx, q, kind)
+		if err != nil {
+			return result{}, err
+		}
+		head, err := lockLibraryHead(ctx, tx, kind, k.name)
+		switch {
+		case err != nil:
+			return result{}, err
+		case head.revision == "":
+			return result{}, refuse(http.StatusNotFound, "not-found", "no such "+kind+" in the library")
+		case q.r.URL.Query().Get(baseQuery) != head.revision:
+			return result{}, staleSave(k.name, head.id)
+		}
+		h := &sourceHead{kind: kind, key: k.name, head: head.id, base: head.counter, shared: true}
+		moved, err := moveHead(ctx, tx, "", h)
+		switch {
+		case err != nil:
+			return result{}, err
+		case moved != nil: // the head is locked, so it has not moved; a 204 here would report no change as done
+			return result{}, staleSave(k.name, "")
+		}
+		return result{status: http.StatusNoContent, subjects: []string{head.id}}, nil
 	}
-	head, err := lockLibraryHead(ctx, tx, k.name)
-	switch {
-	case err != nil:
-		return result{}, err
-	case head.revision == "":
-		return result{}, refuse(http.StatusNotFound, "not-found", "no such fragment in the library")
-	case q.r.URL.Query().Get(baseQuery) != head.revision:
-		return result{}, staleSave(k.name, head.id)
-	}
-	h := &sourceHead{kind: "fragment", key: k.name, head: head.id, base: head.counter, shared: true}
-	moved, err := moveHead(ctx, tx, "", h)
-	switch {
-	case err != nil:
-		return result{}, err
-	case moved != nil: // the head is locked, so it has not moved; a 204 here would report no change as done
-		return result{}, staleSave(k.name, "")
-	}
-	return result{status: http.StatusNoContent, subjects: []string{head.id}}, nil
 }

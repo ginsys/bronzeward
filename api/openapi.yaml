@@ -2486,6 +2486,78 @@ paths:
             Bronzeward-Recovery-Mode: {$ref: '#/components/headers/RecoveryMode'}
             Idempotent-Replayed: {$ref: '#/components/headers/IdempotentReplayed'}
         default: {$ref: '#/components/responses/Problem'}
+  /library/profiles/{name}:
+    put:
+      operationId: putLibraryProfilesName
+      tags: [profiles]
+      x-bronzeward-roles: [author, publisher, warden, admin]
+      x-bronzeward-service-role: publisher
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema: {type: string}
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      - {$ref: '#/components/parameters/ExpectedEpoch'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LibraryProfileInput'}
+      responses:
+        '200':
+          description: Saved; the head had a profile, or one taken out.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            Bronzeward-Request-ID: {$ref: '#/components/headers/RequestID'}
+            Bronzeward-Epoch: {$ref: '#/components/headers/Epoch'}
+            ETag: {$ref: '#/components/headers/ETag'}
+            Bronzeward-Recovery-Mode: {$ref: '#/components/headers/RecoveryMode'}
+            Idempotent-Replayed: {$ref: '#/components/headers/IdempotentReplayed'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProfileBody'}
+        '201':
+          description: Saved under a new name.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            Bronzeward-Request-ID: {$ref: '#/components/headers/RequestID'}
+            Bronzeward-Epoch: {$ref: '#/components/headers/Epoch'}
+            ETag: {$ref: '#/components/headers/ETag'}
+            Location: {$ref: '#/components/headers/Location'}
+            Bronzeward-Recovery-Mode: {$ref: '#/components/headers/RecoveryMode'}
+            Idempotent-Replayed: {$ref: '#/components/headers/IdempotentReplayed'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProfileBody'}
+        default: {$ref: '#/components/responses/Problem'}
+    delete:
+      operationId: deleteLibraryProfilesName
+      tags: [profiles]
+      x-bronzeward-roles: [author, publisher, warden, admin]
+      x-bronzeward-service-role: publisher
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema: {type: string}
+      - name: baseRevision
+        in: query
+        required: false
+        schema: {type: string}
+        description: 'The profile revision (prv) the author read, as the head holds it (persistence and API §3.1.3).'
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      - {$ref: '#/components/parameters/ExpectedEpoch'}
+      responses:
+        '204':
+          description: Taken out; the head stays with no revision.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            Bronzeward-Request-ID: {$ref: '#/components/headers/RequestID'}
+            Bronzeward-Epoch: {$ref: '#/components/headers/Epoch'}
+            Bronzeward-Recovery-Mode: {$ref: '#/components/headers/RecoveryMode'}
+            Idempotent-Replayed: {$ref: '#/components/headers/IdempotentReplayed'}
+        default: {$ref: '#/components/responses/Problem'}
   /machines:
     get:
       operationId: getMachines
@@ -5484,6 +5556,13 @@ components:
         document: {type: string, minLength: 1, description: 'The YAML document, at most 512 KiB. It holds no secret and no reference.'}
         contract: {type: string, pattern: '^v[0-9]{1,4}\.[0-9]{1,4}$', description: 'The Talos contract the fragment is made for, as a shared draft entry names it (persistence and API §3.1.1): required with the first revision stored for the name, kept after that.'}
         baseRevision: {type: string, description: 'The fragment revision (frv) the author read, as the head holds it. Absent for a new name and for one taken out (persistence and API §3.1.3).'}
+      additionalProperties: false
+    LibraryProfileInput:
+      type: object
+      required: [fragments]
+      properties:
+        fragments: {type: array, minItems: 1, maxItems: 256, items: {type: string}, description: 'The pins: library fragment revisions (frv), each named once, one of a fragment, each the fragment''s newest or one the profile holds now. Their texts hold at most 4 MiB together and no two speak of one setting (persistence and API §3.1.3).'}
+        baseRevision: {type: string, description: 'The profile revision (prv) the author read, as the head holds it. Absent for a new name and for one taken out (persistence and API §3.1.3).'}
       additionalProperties: false
     FragmentRevisionBody:
       type: object
