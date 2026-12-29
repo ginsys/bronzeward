@@ -248,22 +248,33 @@ describe("the three acts", () => {
     await mount("machine=mch_2");
     await open();
     expect(form().textContent).toContain("For birch only.");
-    expect(form().textContent).toContain("It is then wide, from all machines, fragment base.");
+    // The sentence stands under the buttons and describes the one that removes.
+    const remove = button("Remove this machine's setting");
+    const then = document.getElementById(remove.getAttribute("aria-describedby")!)!;
+    expect(then.textContent).toBe("If you remove this machine's setting: it is then wide, from all machines, fragment base.");
+    expect(remove.compareDocumentPosition(then) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     answers = [made({ place: "machine", machine: "mch_2", act: "unset" })];
     await press(button("Remove this machine's setting"));
     expect(body()).toEqual({ machine: "mch_2", act: "unset", pointer: A });
   });
 
   test.each<[string, object, Change[], string]>([
-    ["no other text", { from: own(A) }, [], "No other place sets it, so it is then not set."],
-    ["two values", { from: own(A), beats: [side(A, { value: "1" }), side(A, { value: "2", place: "role" })] }, [], "The other lines here then decide."],
-    ["another change at a wider place", { from: own(A), beats: [side(A, { value: "1" })] }, [change("chg_w")], "The other lines here then decide."],
-    ["a change of the block at a wider place", { from: own(A) }, [change("chg_w", { act: "leave-out", value: undefined, pointer: "/machine/sysctls" })], "The other lines here then decide."],
+    ["no other text", { from: own(A) }, [], "no other place sets it, so it is then not set."],
+    ["two values", { from: own(A), beats: [side(A, { value: "1" }), side(A, { value: "2", place: "role" })] }, [], "the other lines here then decide."],
+    ["another change at a wider place", { from: own(A), beats: [side(A, { value: "1" })] }, [change("chg_w")], "the other lines here then decide."],
+    ["a change of the block at a wider place", { from: own(A) }, [change("chg_w", { act: "leave-out", value: undefined, pointer: "/machine/sysctls" })], "the other lines here then decide."],
   ])("remove with %s", async (_, over, waiting, sentence) => {
     serveMachine([line(A, { value: "mine", ...over })], waiting);
     await mount("machine=mch_2");
     await open();
-    expect(form().querySelector(".then")!.textContent).toBe(sentence);
+    expect(form().querySelector(".then")!.textContent).toBe(`If you remove this machine's setting: ${sentence}`);
+  });
+
+  test("remove with a wider place that leaves it out", async () => {
+    serveMachine([line(A, { value: "mine", from: own(A), beats: [side(A, { deleted: true, value: undefined })] })]);
+    await mount("machine=mch_2");
+    await open();
+    expect(form().querySelector(".then")!.textContent).toBe("If you remove this machine's setting: it is then left out, by all machines, fragment base.");
   });
 
   test("remove is not offered where the machine's own text does not speak of the row", async () => {

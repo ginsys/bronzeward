@@ -2,7 +2,7 @@
 // that waits at the page's place, with Undo, and opens a panel that writes one. The server decides what may be written; the
 // page shows its sentence. A typed value goes to the write and nowhere else.
 
-import { createContext, type FormEvent, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import { createContext, type FormEvent, type ReactNode, useContext, useEffect, useId, useRef, useState } from "react";
 import { fieldFor, type Field, typed } from "./change-value.ts";
 import { type Change, CHANGES_REVISION, changesPath, what, words } from "./changes.ts";
 import { Happens, staleUndo, UndoSaid, undoSpec } from "./changes.tsx";
@@ -93,16 +93,16 @@ const covers = (outer: string, inner: string) => inner === outer || inner.starts
 
 // What is left once the machine's own setting is removed, said only where the answer shows it and no other change can
 // alter it.
-function Then({ row, role, changes }: { row: Row; role: string; changes: readonly Change[] }) {
+function left(row: Row, role: string, changes: readonly Change[]): ReactNode {
   const elsewhere = changes.some((c) => c.machine === undefined && (c.pointer === undefined || (c.document ?? "") === row.document && (covers(c.pointer, row.pointer) || covers(row.pointer, c.pointer))));
   const others = [row.from, ...row.beats, ...row.sides, ...(row.same ?? [])].filter((s): s is Said => s !== undefined && s.own !== true);
   const [first] = others;
   const one = new Set(others.map((s) => JSON.stringify(s.outcome))).size === 1;
-  const decide = <p className="then">The other lines here then decide.</p>;
+  const decide = "the other lines here then decide.";
   if (elsewhere || row.note !== undefined) return decide;
-  if (first === undefined) return <p className="then">No other place sets it, so it is then not set.</p>;
-  if (one && first.outcome.kind === "value") return <p className="then">It is then <Value of={first.outcome} />, from <Source said={first} role={role} />.</p>;
-  if (one && first.outcome.kind === "left-out") return <p className="then">It is then left out, by <Source said={first} role={role} />.</p>;
+  if (first === undefined) return "no other place sets it, so it is then not set.";
+  if (one && first.outcome.kind === "value") return <>it is then <Value of={first.outcome} />, from <Source said={first} role={role} />.</>;
+  if (one && first.outcome.kind === "left-out") return <>it is then left out, by <Source said={first} role={role} />.</>;
   return decide;
 }
 
@@ -111,6 +111,7 @@ type Act = "set" | "unset" | "leave-out";
 function Changeable({ editing, row, role }: { editing: Editing; row: Named; role: string }) {
   const { cluster, target, changes, may, author, off, ready, reading } = editing;
   const writes = useWrites()!;
+  const then = useId();
   const [w, send] = useSend();
   const [u, sendUndo] = useSend();
   const [field, setField] = useState<Field>();
@@ -284,13 +285,13 @@ function Changeable({ editing, row, role }: { editing: Editing; row: Named; role
                   : <textarea {...common} rows={Math.min(12, Math.max(3, text.split("\n").length + 1))} onChange={(e) => set(e.target.value)} />}
               </label>
             )}
-            {canRemove && <Then row={row} role={role} changes={changes} />}
             <p className="acts">
               {canSet && <button type="submit" disabled={held}>Change</button>}
               {row.outcome.kind !== "left-out" && <button type="button" className="outline" disabled={held} onClick={() => write("leave-out")}>Leave it out here</button>}
-              {canRemove && <button type="button" className="outline" disabled={held} onClick={() => write("unset")}>Remove this machine's setting</button>}
+              {canRemove && <button type="button" className="outline" aria-describedby={then} disabled={held} onClick={() => write("unset")}>Remove this machine's setting</button>}
               <button type="button" className="outline" ref={canSet ? undefined : (input as never)} onClick={close}>Cancel</button>
             </p>
+            {canRemove && <p className="then" id={then}>If you remove this machine's setting: {left(row, role, changes)}</p>}
           </fieldset>
         </form>
       )}
