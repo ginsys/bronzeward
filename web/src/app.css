@@ -319,7 +319,7 @@ ul.approval-rows pre.diff { max-height: 14rem; }
 .places a[aria-current="page"] { background-color: var(--muted); font-weight: bold; box-shadow: inset 3px 0 0 var(--primary); }
 .places .count, .subjects, .setting .from, .setting .help, .beaten small { color: var(--muted-foreground); }
 .places h4, .places .machines li { padding-inline: var(--s3); }
-.places h4, .sheet-group > h4 { font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-foreground); }
+.places h4, .sheet-group > h4, h4.part { font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-foreground); }
 .places h4 { margin: var(--s4) 0 var(--s2); }
 .places .machines { display: grid; grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); }
 .places .machines li { padding-block: var(--s1); overflow-wrap: anywhere; }
