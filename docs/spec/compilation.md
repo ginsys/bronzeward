@@ -501,9 +501,9 @@ give a node a path that reads as an embedded document's.
    over a bound answers); a route that returns the stored string as it is parses
    nothing. A publication applies them once more to each text with the secret
    values in place, as every alias of a reference repeats its value (§6 step 4).
-   That refusal gives the rule and the source, and no line or size. Whoever sees
-   it learns something about the length of a secret that the text places: whether
-   it, repeated as often as the text repeats it, passes the bound.
+   That refusal gives the rule and the source, and no line or size. Whoever may
+   read the failed operation, so any role on the cluster, learns from it that a
+   secret, repeated as often as the text repeats it, passes the bound.
 
    Three texts are refused here too, before the machinery loads any document
    **(choice §16.57)**. The refusal names the documents and what is wrong, never a

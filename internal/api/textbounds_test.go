@@ -1,9 +1,11 @@
 package api
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -11,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/ginsys/bronzeward/internal/ingest"
+	"github.com/ginsys/bronzeward/internal/provider"
 )
 
 // A stored text over the size or nesting bound (compilation.md §2.3): no read and no publication
@@ -383,6 +386,91 @@ func TestOverBoundTextWrites(t *testing.T) {
 			})
 		}
 	})
+}
+
+// A save of a library profile that pins a text stored over a bound is refused and names the fragment.
+func TestOverBoundTextProfile(t *testing.T) {
+	ie := newFragmentEnv(t, options{})
+	a := ie.pinned(t, "a", "machine:\n  env:\n    A: x\n", "v1.14", "")
+	b := ie.pinned(t, "b", "machine:\n  env:\n    B: y\n", "v1.14", "")
+	mustExec(t, ie.db, `ALTER TABLE fragment_revision DISABLE TRIGGER USER`)
+	mustExec(t, ie.db, `UPDATE fragment_revision SET document = $2 WHERE id = $1`, a, oversized())
+	mustExec(t, ie.db, `ALTER TABLE fragment_revision ENABLE TRIGGER USER`)
+	before := ie.rowsOf(t, "profile", "profile_revision", "profile_revision_fragment")
+	rec := ie.saveProfile(ie.human("h-author"), "p", pinsBody(t, "", a, b), "k-library-over-bound-01")
+	p := wantProblem(t, rec, http.StatusUnprocessableEntity, "validation-failed")
+	if p["rule"] != "profile-unreadable" || fmt.Sprint(p["fragments"]) != "[a]" {
+		t.Errorf("%v", p)
+	}
+	noneOf(t, rec.Body.String(), overMarker)
+	if after := ie.rowsOf(t, "profile", "profile_revision", "profile_revision_fragment"); !maps.Equal(before, after) {
+		t.Error("a refusal stored a profile")
+	}
+}
+
+// A secret that a text repeats past the bound fails the publication (compilation §2.3). Any role reads
+// the failed operation: the rule and the source, and neither the value, a size nor a line.
+func TestOverBoundSecretInAPublication(t *testing.T) {
+	b := newBuildEnv(t)
+	mustExec(t, b.db, `DELETE FROM operation WHERE id = $1`, b.job.op)
+	var env strings.Builder
+	env.WriteString("  env:\n")
+	for i := range 100 {
+		fmt.Fprintf(&env, "    BW_%d: *secret\n", i)
+	}
+	b.network = b.fragment("network", "site", buildFragment(env.String()))
+	long, err := provider.NewValue(provider.KindString, overMarker+strings.Repeat("x", 8000))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for gen, held := range b.held.values { // the value grew at the provider
+		if s, err := held.Decode(); err == nil && s == buildHeld {
+			b.held.values[gen] = long
+		}
+	}
+	life, stop := context.WithCancel(t.Context())
+	a := b.worker("run-1/1/worker", life, idle)
+	a.startPublisher()
+	defer stopping(a, stop)
+	op := decode[operationBody](t, b.publish(a, b.etag, b.key(), `{}`), http.StatusAccepted).ID
+	if state, _, _ := b.ended(op); state != "failed" {
+		t.Fatalf("operation %s", state)
+	}
+
+	rec := b.do(a, call{method: "GET", path: prefix + "/operations/" + op, token: b.human("h-viewer")})
+	read := decode[struct{ Error map[string]any }](t, rec, http.StatusOK)
+	if read.Error["rule"] != string(ingest.RuleTextTooLarge) || read.Error["fragment"] != "network" || read.Error["layer"] != "site" {
+		t.Errorf("%v", read.Error)
+	}
+	if paths, _ := read.Error["paths"].([]any); len(paths) != 0 {
+		t.Errorf("paths %v", paths)
+	}
+	noneOf(t, rec.Body.String(), overMarker, "line ", "800") // the value holds 8018 bytes
+	if b.logged(overMarker) {
+		t.Error("the server log holds the value")
+	}
+}
+
+// Where the release shows keys of the machine's own text, a caller who does not read it gets them
+// with their "own" sides, and none once the text is over a bound (persistence-api §3.1.2).
+func TestOverBoundOwnTextKeys(t *testing.T) {
+	e := newConfigurationEnv(t, importedText(t, generatedConfig(t, "1.37.1"), label("tier", "mine")+"---\n"+label("own", "yes")),
+		label("tier", "shared"), "")
+	viewer := e.human("h-viewer")
+	said := func() string {
+		t.Helper()
+		b := e.read(viewer)
+		return reading(b) + " | " + b.line("KubeNodeConfig", "/labels/tier") + " | " + b.line("KubeNodeConfig", "/labels/own")
+	}
+	const before = "keys true null null | withheld -; sides machine  -withheld; sides all network shared | withheld -; sides machine  -withheld"
+	if got := said(); got != before {
+		t.Fatalf("control: %s", got)
+	}
+	mustExec(t, e.db, `ALTER TABLE import_base_revision DISABLE TRIGGER USER`)
+	mustExec(t, e.db, `UPDATE import_base_revision SET document = $2, embedded = '[]' WHERE id = $1`, e.ibr, oversized())
+	if got, want := said(), "keys true null null | place shared | "; got != want {
+		t.Errorf("got %s\nwant %s", got, want)
+	}
 }
 
 // A claim staged before the bounds can hold a document over one: the review and the resume answer

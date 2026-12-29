@@ -810,13 +810,14 @@ not the facts recorded beside it (§3.2.1).
 
 A text that was stored before the bounds of compilation §2.3 step 2 (size written
 out, nesting) may be over one. No route writes it out, and none ends in a server
-error over it (API revision 59,
+error over it (API revision 60,
 [ginsys/bronzeward#1767](https://github.com/ginsys/bronzeward/issues/1767)):
 
 | Where it is read | Answer |
 |---|---|
 | The read of a machine or of a place | `200`, `readable: false` with `not-settings`, as for a text that cannot be read as settings. The read of a place names the fragment in `notRead`. A machine or a place that does not get the text is read as before |
 | A publication, and the library check | refused `422 validation-failed` with the rule `text-too-large` or `text-too-deep`, `source`, `paths` (the line), and `machine` or `fragment` and `layer` |
+| A save of a library profile that pins one | `422 validation-failed`, `rule: profile-unreadable`, naming the fragments (§3.1.3) |
 | The equivalence check | `cannot-decide`, `not-composed` |
 | The proposals | the machines that get it are not composed; the others are judged |
 | A change write at a place that the text counts for | `422 validation-failed` with the rule. The source is not named: the route names none, and the caller may not read every one |
@@ -1618,7 +1619,7 @@ both are empty for the `v1alpha1` document, which has neither.
 | `import-base` | the release's import base for the machine is neither the `Applied` release's nor a thinned revision whose parent is it (§3.2.2) |
 | `renderer` | either release records a target contract the running build does not compose (compilation §10.2) |
 | `unsupported-reference` | on either side, composition would touch a key, or a reference is one a stand-in cannot stand for (compilation §6.2, "Which compositions are decided") |
-| `not-composed` | a side does not compose with the stand-ins (one that holds a merge key beside a key that is not a plain string, a null key, or a document that the library would drop, never does, compilation §6 step 5), its layers set a key that a node merges otherwise than the running build's library, compilation §6.2 cannot compare the two results, a stored text of a side is over a bound (§3.1.2, API revision 59), or the deadline passes |
+| `not-composed` | a side does not compose with the stand-ins (one that holds a merge key beside a key that is not a plain string, a null key, or a document that the library would drop, never does, compilation §6 step 5), its layers set a key that a node merges otherwise than the running build's library, compilation §6.2 cannot compare the two results, a stored text of a side is over a bound (§3.1.2, API revision 60), or the deadline passes |
 | `key-differs` | the two compositions differ and a differing node holds a stand-in |
 
 The first three are decided from stored records before anything is composed.
@@ -3111,7 +3112,7 @@ a hide or a publication cannot change them between two of its checks.
 | `409 conflict`, `rule: comes-with-profile` | `attach` of another version of a fragment that a profile brings to a machine of the place, judged with the waiting changes counted in | "PROFILE brings it. Attach a newer PROFILE or detach it." |
 | `422 validation-failed`, `rule: role-not-here` | `set`, `unset` or `leave-out` of `machine.type`, or of a block that holds it | "A machine's role is not changed here." |
 | `422 validation-failed`, `rule: secret-not-here` | see [Secrets](#secrets) | "Passwords and keys cannot be typed here yet." |
-| `422 validation-failed`, `rule: text-too-large` or `text-too-deep` | a stored text that counts for the place is over a bound (§3.1.2, API revision 59), and no other of them holds a reference there. The source is not named | "A stored text that counts here is too large or too deeply nested to be read, so this change cannot be checked." |
+| `422 validation-failed`, `rule: text-too-large` or `text-too-deep` | a stored text that counts for the place is over a bound (§3.1.2, API revision 60), and no other of them holds a reference there. The source is not named | "A stored text that counts here is too large or too deeply nested to be read, so this change cannot be checked." |
 | `409 conflict`, `rule: nothing-here` | `unset` where the place's **stored** own text says nothing at or inside the setting, also where a waiting `set` does. A list or a value around the setting says nothing of the setting itself | "This place says nothing of its own here.", with Leave it out here, Detach or typing, and Undo where a change waits there. Where the own text leaves out a block around the setting: "This place leaves out BLOCK as a whole. Use the wider value there." |
 | `422 validation-failed`, `rule: not-a-setting` | `value` is empty (`null`), is more than one document, or holds an alias, a merge key, a `$patch` or a block with something in it (each setting is a row of its own, compilation §6.4); nests more than 64 lists and blocks deep; or `pointer` names what names a document or has the step `$patch`. A value with an alias, or nested that deep, is not searched for secrets, so `secret-not-here` answers before this one only for `!bwref`. The refusal gives the pointer as `path` | "Type the value itself." |
 | `422 validation-failed`, `rule: contract` | this build does not render the cluster's Talos version; nothing decodes the value, and no stored text is read | "This build cannot check values for this cluster's Talos version." |
