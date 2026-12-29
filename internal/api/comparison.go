@@ -457,13 +457,18 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 	return b.settings(read, rows, stored, next, decided, would, got, taken, refused)
 }
 
-// partaking is the first row whose own value is a side of f. A refusal that a removed value uncovers
+// partaking is the first row whose own value is a side of f, and a row that writes before one that
+// leaves out, which can have lost and take no part. A refusal that a removed value uncovers
 // has none: it is the first row that removed at f, "" where no row did.
 func partaking(f places.Refusal, rows []waitingRow) string {
 	sides := slices.Concat(f.Sides, f.Beside)
-	for _, r := range rows {
-		if r.act != string(places.ActUnset) && slices.ContainsFunc(sides, func(s places.Side) bool { return s.Text == r.in && within(s.Key, r.key) }) {
-			return r.id
+	for _, deletes := range []bool{false, true} {
+		for _, r := range rows {
+			if r.act != string(places.ActUnset) && slices.ContainsFunc(sides, func(s places.Side) bool {
+				return s.Deletes() == deletes && s.Text == r.in && within(s.Key, r.key)
+			}) {
+				return r.id
+			}
 		}
 	}
 	for _, r := range rows {
@@ -628,8 +633,9 @@ func gives(would, now places.Result, rendered func(map[places.Key]bool) map[plac
 			}
 		}
 	}
+	// Talos also writes an empty text for some settings that no text gives.
 	for k, o := range got {
-		if s, ok := said[k]; (!ok || s.Deletes()) && !gotBlocks[k] && !o.Empty() {
+		if s, ok := said[k]; (!ok || s.Deletes()) && !gotBlocks[k] && !o.Empty() && !emptyText(o) {
 			return false
 		}
 	}
@@ -648,6 +654,9 @@ func (b *comparisonBody) settings(read readPlaces, rows []waitingRow, stored []c
 	has, is := winners(decided), winners(would)
 	// What Talos writes for the stored result: what differs from it, and nothing else, is changed.
 	today := winners(read.today)
+	// An empty text that Talos writes by itself is nothing where the other side has nothing.
+	dropUnsaid(today, winners(read.result), got)
+	dropUnsaid(got, is, today)
 	for k := range is {
 		keys[k] = true
 	}
@@ -731,6 +740,24 @@ func differs(was, is map[places.Key]places.Side, k places.Key) bool {
 	b, stands := is[k]
 	stood, stands = stood && !a.Deletes() && !a.Empty(), stands && !b.Deletes() && !b.Empty()
 	return stood != stands || stood && !a.Says(b)
+}
+
+func emptyText(s places.Side) bool {
+	y, err := s.YAML()
+	return err == nil && y == `""`
+}
+
+// dropUnsaid takes out of a composed text each empty text that said, what it was written from, does
+// not give, where the other composed text has nothing.
+func dropUnsaid(composed, said, other map[places.Key]places.Side) {
+	for k, s := range composed {
+		if _, ok := other[k]; ok {
+			continue
+		}
+		if w, ok := said[k]; (!ok || w.Deletes()) && emptyText(s) {
+			delete(composed, k)
+		}
+	}
 }
 
 var refusedBy = map[places.Rule]string{
