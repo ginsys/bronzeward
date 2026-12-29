@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -54,10 +55,11 @@ func boundedCases() []struct {
 	}{
 		{"aliases write out over the limit", expanding(sizeMarker + long), ruleTooLarge},
 		{"ordinary aliases", "machine:\n  env:\n    A: &a " + sizeMarker + "\n    B: *a\n", ""},
-		{"the same length with no alias", "machine:\n  env:\n    A: " + sizeMarker + strings.Repeat("x", len(expanding(long))) + "\n", ""},
+		{"the same length with no alias", "machine:\n  env:\n    A: " + sizeMarker +
+			strings.Repeat("x", len(expanding(sizeMarker+long))-len("machine:\n  env:\n    A: \n")-len(sizeMarker)) + "\n", ""},
 		{"long with no alias", "machine:\n  env:\n    A: " + strings.Repeat("x", 600<<10) + "\n", ""},
 		{"at the limit", twice(MaxDocument/2 - 8), ""},
-		{"one byte over the limit", twice(MaxDocument/2-8) + "    c: d\n", ruleTooLarge},
+		{"three over the limit", twice(MaxDocument/2-8) + "    c: d\n", ruleTooLarge},
 		{"a repeated comment", "machine:\n  env:\n    A: &a x # " + sizeMarker + strings.Repeat("c", 2000) +
 			"\n  certSANs: [" + strings.Repeat("*a, ", 400) + "*a]\n", ruleTooLarge},
 		{"128 levels", nested(128), ""},
@@ -168,19 +170,23 @@ func TestEmbeddedBounds(t *testing.T) {
 	}
 }
 
-// An alias of an identified embedded document stands for the parsed document, as a read by place
-// parses it at every alias: its size is what counts, not that of the string.
+// A read by place parses an identified embedded document, and writes its string, at every alias:
+// the larger of the two counts.
 func TestAliasedEmbeddedBounds(t *testing.T) {
 	many := "a: &a " + sizeMarker + strings.Repeat("x", 3000) + "\n        b: [" + strings.Repeat("*a, ", 100) + "*a]"
+	padded := func(n int) string { return `&c "a: x` + strings.Repeat(" ", n) + `"` }
 	for _, c := range []struct {
-		name, holder string
-		want         Rule
+		name, holder, copies string
+		want                 Rule
 	}{
-		{"a small text that writes out large", "&c |\n        " + many, ruleTooLarge},
-		{"a long text that is a small document", `&c "a: x` + strings.Repeat(" ", 600<<10) + `"`, ""},
+		{"a small text that writes out large", "&c |\n        " + many, "[*c, *c, *c]", ruleTooLarge},
+		{"a long text that is a small document", padded(600 << 10), "[*c, *c, *c]", ruleTooLarge},
+		{"the same as a key", padded(600 << 10), "[{*c : 1}]", ruleTooLarge},
+		{"ordinary aliases of a shorter one", padded(100 << 10), "[*c, *c, {*c : 1}]", ""},
+		{"the long one with no alias", padded(600 << 10), "[a]", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			text := "cluster:\n  inlineManifests:\n    - name: m\n      contents: " + c.holder + "\n  copies: [*c, *c, *c]\n"
+			text := "cluster:\n  inlineManifests:\n    - name: m\n      contents: " + c.holder + "\n  copies: " + c.copies + "\n"
 			_, err := Stored(text, Declarations{Embedded: []Embedded{{Path: "doc[0]/cluster/inlineManifests/0/contents", Format: "yaml"}}})
 			checkRefusal(t, err, c.want)
 		})
@@ -240,11 +246,125 @@ func TestResolvedBounds(t *testing.T) {
 	}
 }
 
+// A secret at the aliases of a JSON embedded document is written out when the document is written
+// back, so it is counted before that.
+func TestResolvedEmbeddedBounds(t *testing.T) {
+	text, decl := manifests(`{"a": &a !bwref token, "b": [` + strings.Repeat("*a, ", 100) + "*a]}\n")
+	decl.Embedded[0].Format = "json"
+	decl.References = map[string]Reference{"token": {Kind: provider.KindString, Version: 1}}
+	s, err := Stored(text, decl)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		value string
+		want  Rule
+	}{{"short", ""}, {sizeMarker + strings.Repeat("x", 6000), ruleTooLarge}} {
+		_, err = Resolve(s, map[string]provider.Value{"token": value(t, provider.KindString, c.value)})
+		checkRefusal(t, err, c.want)
+	}
+}
+
+// A mapping that resolution places has no line of its own, and still counts its level.
+func TestResolvedDepth(t *testing.T) {
+	decl := Declarations{References: map[string]Reference{"m": {Kind: provider.KindMapping, Version: 1}}}
+	values := map[string]provider.Value{"m": value(t, provider.KindMapping, map[string]any{"k": "v"})}
+	for _, c := range []struct {
+		levels int
+		want   Rule
+	}{{128, ""}, {129, ruleTooDeep}} {
+		// The top, machine and kubelet, the mappings, and the one the reference names.
+		s, err := Stored("machine:\n  kubelet:\n    extraConfig: "+strings.Replace(deepMapping(c.levels-4), "1", "!bwref m", 1)+"\n", decl)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = Resolve(s, values)
+		checkRefusal(t, err, c.want)
+	}
+}
+
+// allocates is what f allocates.
+func allocates(f func()) uint64 {
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	f()
+	runtime.ReadMemStats(&after)
+	return after.TotalAlloc - before.TotalAlloc
+}
+
+// With embedded documents declared, a long key over many values costs nothing for each of them.
+func TestBoundsPathsAllocateLittle(t *testing.T) {
+	docs, err := parseStream([]byte("? " + strings.Repeat("k", 200<<10) + "\n: [" + strings.Repeat("1,", 2000) + "1]\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := allocates(func() { err = bounded(docs, []Embedded{{Path: "doc[0]/none", Format: "yaml"}}) })
+	checkRefusal(t, err, "")
+	if got > 16<<20 {
+		t.Errorf("the check allocated %d bytes, want at most 16 MiB", got)
+	}
+}
+
+// A reference used many times decodes its value once, so the refusal costs little.
+func TestResolvedBoundsAllocateLittle(t *testing.T) {
+	s, err := Stored("machine:\n  env:\n    a: &a x\n    b: *a\n  certSANs: ["+strings.Repeat("!bwref token, ", 199)+"!bwref token]\n",
+		Declarations{References: map[string]Reference{"token": {Kind: provider.KindString, Version: 1}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	values := map[string]provider.Value{"token": value(t, provider.KindString, strings.Repeat("x", 1<<20))}
+	got := allocates(func() { _, err = Resolve(s, values) })
+	checkRefusal(t, err, ruleTooLarge)
+	if got > 32<<20 {
+		t.Errorf("the refusal allocated %d bytes, want at most 32 MiB", got)
+	}
+}
+
+// The uses of a reference share what one decoding gave. Each place still holds the value, and is
+// traced.
+func TestSharedValuePlaces(t *testing.T) {
+	decl := Declarations{References: map[string]Reference{
+		"m": {Kind: provider.KindMapping, Version: 1}, "token": {Kind: provider.KindString, Version: 1},
+	}}
+	s, err := Stored("machine:\n  nodeLabels: !bwref m\n  nodeTaints: !bwref m\n  certSANs: [!bwref token, !bwref token]\n", decl)
+	if err != nil {
+		t.Fatal(err)
+	}
+	values := map[string]provider.Value{
+		"m":     value(t, provider.KindMapping, map[string]any{"k": "held-member"}),
+		"token": value(t, provider.KindString, "held-token"),
+	}
+	r, err := Resolve(s, values)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(r.bytes()); strings.Count(got, "held-member") != 2 || strings.Count(got, "held-token") != 2 {
+		t.Errorf("resolved:\n%s", got)
+	}
+	_, tracers, _, err := Trace(s, values, 0, -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var paths []string
+	for _, tr := range tracers {
+		paths = append(paths, tr.p.at.path.String())
+	}
+	want := []string{"doc[0]/machine/nodeLabels", "doc[0]/machine/nodeTaints", "doc[0]/machine/certSANs/0", "doc[0]/machine/certSANs/1"}
+	if !slices.Equal(paths, want) {
+		t.Errorf("traced at %q, want %q", paths, want)
+	}
+}
+
 // Thinning reads a stored import base without Stored.
 func TestThinBounds(t *testing.T) {
 	text := expanding(sizeMarker+strings.Repeat("x", 6000)) + "  env:\n    A: a\n"
 	_, err := Thin([]byte(text), Declarations{}, []string{"doc[0]/machine/env/A"})
 	checkRefusal(t, err, ruleTooLarge)
+	// The control: no alias, at the length of the text that is refused.
+	const head, tail = "machine:\n  env:\n    B: ", "    A: a\n"
+	plain := head + strings.Repeat("x", len(text)-len(head)-len(tail)-1) + "\n" + tail
+	_, err = Thin([]byte(plain), Declarations{}, []string{"doc[0]/machine/env/A"})
+	checkRefusal(t, err, "")
 }
 
 // A resume reads a staged document without Stored.

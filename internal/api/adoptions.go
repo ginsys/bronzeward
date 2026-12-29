@@ -3,10 +3,13 @@ package api
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/ginsys/bronzeward/internal/id"
+	"github.com/ginsys/bronzeward/internal/ingest"
 )
 
 // The routes of a draft's adoption entries (persistence-api.md §3.1.1, §9.2, §9.3): adopt a shared
@@ -301,9 +304,25 @@ func (s adoptionState) copyOf(ctx context.Context, tx *sql.Tx, source, author st
 	case other:
 		return "", nil, layerRefusal("The cluster's fragment of this name keeps the layer it was published in.", s.name)
 	}
+	// The copy stores the text again, so it is held to the bounds as a save holds it.
+	var stored string
+	var embedded []byte
+	if err := tx.QueryRowContext(ctx, `SELECT document, embedded FROM fragment_revision WHERE id = $1`, source).Scan(&stored, &embedded); err != nil {
+		return "", nil, err
+	}
+	var decl ingest.Declarations // a shared revision holds no reference
+	if err := json.Unmarshal(embedded, &decl.Embedded); err != nil {
+		return "", nil, err
+	}
+	_, err := ingest.Stored(stored, decl)
+	if over, ok := ingest.OverBounds(err); ok {
+		return "", nil, refuse(http.StatusUnprocessableEntity, "validation-failed",
+			fmt.Sprintf("Detachment refused: the fragment was refused (%s).", over.Rule)).
+			with("rule", string(over.Rule)).with("paths", over.Paths).with("name", s.name)
+	}
 	frv := id.New(id.FragmentRevision)
 	var document string
-	err := tx.QueryRowContext(ctx, `INSERT INTO fragment_revision (id, cluster, name, layer, document, author, created_at, embedded)
+	err = tx.QueryRowContext(ctx, `INSERT INTO fragment_revision (id, cluster, name, layer, document, author, created_at, embedded)
 		SELECT $1, $2, name, layer, document, $3, now(), embedded FROM fragment_revision WHERE id = $4 RETURNING document`,
 		frv, s.d.cluster, author, source).Scan(&document)
 	return frv, &document, err

@@ -135,7 +135,7 @@ func (a *API) compileSources(s snapshot, pins pinned) (map[string]compile.Source
 		st := s.sources[rev]
 		text, err := ingest.Stored(st.document, st.declarations)
 		if over, ok := ingest.OverBounds(err); ok {
-			return nil, sourceRefusal(s, rev, over), nil
+			return nil, sourceRefusal(s, rev, over, pins), nil
 		}
 		err = a.fault("stored-source", err)
 		if err != nil {
@@ -155,8 +155,8 @@ func isOverBounds(err error) bool {
 
 // sourceRefusal is a publication's refusal of the stored source rev, naming the machine whose import
 // base it is or was, or else the fragment. Its line is one of the document that a read of the source
-// shows.
-func sourceRefusal(s snapshot, rev string, over *ingest.Refusal) *refusal {
+// shows. The fragment's name is redacted against every pinned value, as namingFragment's is.
+func sourceRefusal(s snapshot, rev string, over *ingest.Refusal, pins pinned) *refusal {
 	ref := refuse(http.StatusUnprocessableEntity, "validation-failed",
 		fmt.Sprintf("Publication refused: a stored source was refused (%s).", over.Rule)).
 		with("rule", string(over.Rule)).with("source", rev).with("paths", over.Paths)
@@ -165,7 +165,11 @@ func sourceRefusal(s snapshot, rev string, over *ingest.Refusal) *refusal {
 			return ref.with("machine", m.machine)
 		}
 	}
-	return ref.with("fragment", s.sources[rev].name).with("layer", s.sources[rev].layer)
+	var in compile.Input
+	for _, values := range pins.values {
+		in.Fragments = append(in.Fragments, compile.Source{Values: values})
+	}
+	return ref.with("fragment", compile.SaidName(in, s.sources[rev].name)).with("layer", s.sources[rev].layer)
 }
 
 // compileMachine compiles m in its platform mode and reads the Kubernetes version its output names. A
