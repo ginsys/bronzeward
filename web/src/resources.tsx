@@ -413,7 +413,7 @@ const SanitizedNotice = () => <p id={NOTICE_ID} data-testid="sanitized-notice">{
 // `words` is what the profile calls a saved state, for a pinned fragment that is not read.
 function PinnedFragment({ id, words }: { id: string; words: typeof versionWords }) {
   const item = useItem<S["FragmentRevisionBody"]>(`/fragment-revisions/${encodeURIComponent(id)}`);
-  const pending = usePending(item, "the fragment revision");
+  const pending = usePending(item, words === versionWords ? "the fragment version" : "the fragment revision");
   const f = item.kind === "ok" ? item.data : undefined;
   return (
     <div data-testid="pinned-fragment">
@@ -438,7 +438,7 @@ function PinnedFragments({ ids, words }: { ids: readonly string[]; words: typeof
 // The profile page's own documents: those of its current revision, read here so the page that was opened shows them.
 function CurrentDocuments({ id, words }: { id: string; words: typeof versionWords }) {
   const item = useItem<S["ProfileRevisionBody"]>(`/profile-revisions/${encodeURIComponent(id)}`);
-  const pending = usePending(item, "the profile revision");
+  const pending = usePending(item, words === versionWords ? "the profile version" : "the profile revision");
   return item.kind === "ok" ? <PinnedFragments ids={item.data.fragments} words={words} /> : pending;
 }
 
