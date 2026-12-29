@@ -151,6 +151,57 @@ describe("a position read again", () => {
   });
 });
 
+// The panels stand below content whose height the facts give, so they are not offered before (ginsys/bronzeward#1773).
+describe("what stands below the next step", () => {
+  const hidden = (label: string) => box.querySelector(`section[aria-label="${label}"]`)!.closest("[hidden]") !== null;
+  const bar = () => box.querySelector('[data-testid="next-step-bar"]')?.textContent;
+  const draw = (again: number) => h(ReadsProvider, { value: { ...reads, again } }, h(ShellContext, { value: { roles: ["warden"], offline: false } as never }, h(ClusterItem, { id: CL })));
+  const settled = async (e: ReactNode) => {
+    await act(async () => void root.render(e));
+    for (let i = 0; i < 6; i++) await act(async () => await Promise.resolve());
+  };
+  const unanswered = (at: string) => {
+    const read = reads.client.read;
+    reads.client.read = ((path: string) => (path.split("?")[0] === at ? new Promise(() => {}) : read(path))) as typeof read;
+    return () => void (reads.client.read = read);
+  };
+
+  test("it is shown once the positions are read, and the bar and a loading line say so until then", async () => {
+    serve(2);
+    const restore = unanswered("/machines/mch_1x/position");
+    await settled(draw(0));
+    restore();
+    expect(hidden("Machines")).toBe(true);
+    expect(bar()).toContain("Reading the next step.");
+    expect(box.querySelector('[data-testid="path"]')).not.toBeNull();
+    expect([...box.querySelectorAll("p")].some((p) => !p.closest("[hidden]") && p.textContent === "Loading each machine's state")).toBe(true);
+    await settled(draw(1));
+    expect(hidden("Machines")).toBe(false);
+    expect(bar()).not.toContain("Reading the next step.");
+  });
+  test("once shown it stays through a later read, with what was typed", async () => {
+    serve(2);
+    await settled(draw(0));
+    const hours = box.querySelector<HTMLInputElement>('input[name="hours"]')!;
+    hours.value = "7";
+    serve(3);
+    const restore = unanswered("/machines/mch_2x/position");
+    await settled(draw(1));
+    restore();
+    expect(box.querySelector('input[name="hours"]')).toBe(hours);
+    expect(hours.value).toBe("7");
+    expect(hidden("Machines")).toBe(false);
+  });
+  test("a machines read that failed shows it, with no next step", async () => {
+    serve(2);
+    delete served["/machines"];
+    await settled(draw(0));
+    expect(hidden("Machines")).toBe(false);
+    expect(bar()).toBeUndefined();
+    expect(box.querySelector('[data-testid="path"]')).toBeNull();
+  });
+});
+
 // A first read of the drafts or of the releases that failed leaves the machines as read, and the bar says which read failed
 // (ginsys/bronzeward#1352).
 describe("a first read of the drafts or releases that failed", () => {

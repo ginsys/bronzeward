@@ -150,6 +150,8 @@ export type Lacking = "drafts" | "releases" | "drafts and releases";
 export const lacking = (drafts: string, releases: string): Lacking | undefined =>
   failedRead(drafts) ? (failedRead(releases) ? "drafts and releases" : "drafts") : failedRead(releases) ? "releases" : undefined;
 export const listsNotRead = (what: Lacking): Bar => say(undefined, `The ${what} of this cluster could not be read, so no step is named for the cluster.`);
+// What the cluster page's bar says until the lists and the positions answered.
+export const READING_STEP: Bar = say(undefined, "Reading the next step.");
 
 // Undefined where there is no cluster-wide fact to say anything from.
 export function clusterBar(f: Facts): Bar | undefined {

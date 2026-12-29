@@ -434,6 +434,11 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   list. The next-step bar names no step and says which read failed ("The releases of this cluster could not be read, so no
   step is named for the cluster."), the strip is not drawn, a release applied that the releases read did not return is named "a release not read", and the
   failure is shown above the table. A machines read that failed still shows no table.
+- **While it loads** ([ginsys/bronzeward#1773](https://github.com/ginsys/bronzeward/issues/1773)): until the lists and
+  the machines' positions are read, the bar says "Reading the next step.", the strip, where the lists say it is shown,
+  has no stage, and the panels are not shown; a line says what is being read. So no button under the bar is offered
+  before its place is final. Once shown, the panels stay through a later read. A machines read that failed shows them,
+  with no bar and no strip.
 - **A read again** of the machines' positions is used only once every one of them has answered, a failed read counting
   as not read: no answer of an unfinished read is shown beside older ones. A list that shows more rows ("Show more")
   keeps the answers it has and reads only the positions it has none for, those of the new rows and of any row whose read
