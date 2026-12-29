@@ -144,18 +144,17 @@ func (a *API) checkState(ctx context.Context, st checkedState, version string, p
 			notChecked(all, ref, err)
 			continue
 		}
-		sources, ref, err := a.compileSources(one, pins)
-		if ref != nil { // a source over a bound, which a publication refuses
-			n.Checked++
-			refused(all, ref)
-			continue
-		}
-		if err != nil {
-			notChecked(all, nil, err)
-			continue
-		}
 		judge := func(at string, m snapshotMachine) {
-			_, _, ref, err := a.compileMachine(m, one, sources)
+			// Only the texts that m composes: a fragment over a bound leaves the import alone judged.
+			own := one
+			own.sources = map[string]storedSource{m.importBase: one.sources[m.importBase]}
+			for _, frv := range m.fragments {
+				own.sources[frv] = one.sources[frv]
+			}
+			sources, ref, err := a.compileSources(own, pins)
+			if ref == nil && err == nil {
+				_, _, ref, err = a.compileMachine(m, own, sources)
+			}
 			if err != nil {
 				notChecked(at, nil, err)
 				return

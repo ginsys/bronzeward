@@ -495,7 +495,8 @@ give a node a path that reads as an embedded document's.
    blocks deep, aliases written out (rule `text-too-deep`); an embedded document
    counts its own levels. 128 is twice the 64 steps that the pointer of a change,
    and the 64 levels that its value, may have (persistence-api §3.7). The refusal
-   names a line, never a key or a value. The bounds are applied to the input, to
+   names no key and no value, and a line of the text sent; where only the form to
+   be stored is over a bound, it names no line. The bounds are applied to the input, to
    the form that would be stored, and each time a stored text is parsed to be
    read as settings or composed (persistence-api §3.1.2 says what a text stored
    over a bound answers); a route that returns the stored string as it is parses

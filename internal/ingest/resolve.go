@@ -83,8 +83,8 @@ func Resolve(s Sanitized, values map[string]provider.Value) (Resolved, error) {
 // resolveWith replaces each reference of s, in walk order, by the node value gives for its name,
 // declaration and path, keeping its anchor, and writes each identified embedded document back,
 // telling hosted (if set) the document's format and written text. It gives aliased (if set) each
-// alias outside a key, with its path, to replace. Where the values are secrets, bound is set: every
-// alias of a reference repeats its value, so the text is held to the bounds with the values in place.
+// alias outside a key, with its path, to replace. Resolve sets bound: every alias of a reference
+// repeats its value, so the text is held to the bounds with the values in place.
 func resolveWith(s Sanitized, value func(name string, r Reference, p Path, site *yaml.Node) (*yaml.Node, error), hosted func(format, text string), aliased func(a *yaml.Node, p Path), bound bool) (Resolved, error) {
 	if err := s.Check(); err != nil {
 		return Resolved{}, err
