@@ -119,9 +119,24 @@ the cluster's changes in a new one.
 
 ## Web
 
-Steps:
+To save a shared fragment:
 
-<!-- bw-web-steps: shared-fragments -->
+<!-- bw-web-steps: shared-fragments-1 -->
+
+1. Open **Library** in the navigation. It lists the shared profiles and fragments. Press
+   **New fragment**.
+2. Type the **Name:** and choose the **Talos version**. Under **Choose a document**, press a kind,
+   fill in its fields and press **Add this document**. Press **Save**. The page says that the name
+   is saved as version 1, and that no machine has changed.
+3. To change it, open its name from the **Library**. Change the text and press **Save**. The page
+   says the new version. **Profiles that hold it** names each profile that keeps the older one.
+
+No secret belongs in the library. Where the server refuses your text, it stores nothing, and the text
+stays on the page until you leave it.
+
+To use a shared entry in a cluster:
+
+<!-- bw-web-steps: shared-fragments-2 -->
 
 1. Open a draft and its **Change** step, then its **Shared names** panel, and press **Show shared names** in the panel's title bar. Each shared
    fragment and profile shows what this cluster uses of it: the revision it follows and whether

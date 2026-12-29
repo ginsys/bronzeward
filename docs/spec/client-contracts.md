@@ -764,8 +764,9 @@ Built in both clients; item 2's rule over every other enumeration was not traced
    only to a server that serves them, so a window on a server below the revision is refused before anything is sent and
    a start or a rule with no window is unchanged; the CLI asks the library's routes only of a server that serves them,
    a fragment's from revision 57, a profile's from 59 and a fragment saved with profiles from 61; the web client does the same for the
-   Talos version of a shared fragment (revision 47): its New fragment page is not offered below 47 and a
-   shared Save sends no `contract` there. The web client gates one read too: the kinds a cluster's machines set
+   Talos version of a shared fragment in a draft (revision 47): a shared Save sends no `contract` there. Its New fragment
+   page and a shared fragment's page save into the library only to a server of revision 57 or later, and show the profiles
+   that hold a fragment only where the head carries `heldBy` (61). The web client gates one read too: the kinds a cluster's machines set
    (`GET /clusters/{id}/document-kinds`, revision 48), which its new-document chooser asks only of a server that serves
    it. The web client also asks for the identities a revocation is chosen from
    (`GET /identities`, revision 50) only of a server that serves them; `bronzewardctl fragment uses` lists the profiles holding a
@@ -2653,7 +2654,7 @@ the client's rule wins wherever the two meet.
 6. **The desktop shell** (ginsys/bronzeward#973, on the owner's feedback of 2026-11-20; designed and reviewed at 1280 and 1600 CSS pixels, with no design
    effort below that). A top bar holds the product name, the principal line, the banners and Sign
    out, in the order they already have, so Tab order after the skip link does not change. A left
-   navigation, one `nav` landmark and no `aside`, groups the pages as Work (Clusters, Machines, Drafts and releases, Plans), Configuration (Fragments and profiles) and Records (Operations, Dependencies, Audit, Grants, Recovery; Grants for an `admin`; [console pages §2.1](../design/console-pages.md#21-navigation), ginsys/bronzeward#1408) and marks the
+   navigation, one `nav` landmark and no `aside`, groups the pages as Work (Clusters, Machines, Drafts and releases, Plans), Configuration (Library) and Records (Operations, Dependencies, Audit, Grants, Recovery; Grants for an `admin`; [console pages §2.1](../design/console-pages.md#21-navigation), ginsys/bronzeward#1408) and marks the
    current page by `aria-current`, a bar and a bold label, never by colour alone. The page sits in a
    column of at most 90 rem. Below 68 rem the navigation stacks above the page, which keeps the
    reflow of 1.4.10 at 320 CSS pixels. One spacing scale (`--s1` to `--s6`, 0.25 to 2 rem) is the only
@@ -2663,7 +2664,7 @@ the client's rule wins wherever the two meet.
    actions above a list sit in one wrapping row (the `toolbar` class), each action keeping its refusal
    note beside it, with the markup order unchanged. The web client's words for what a person meets
    ([#1055](https://github.com/ginsys/bronzeward/issues/1055); the specification states the words and sentences once, for both clients, and `bronzewardctl` prints the three machine state words and the sentences of operator experience §2.4, [#1071](https://github.com/ginsys/bronzeward/issues/1071); "Not adopted yet" is the console's word for a machine with no Desired and no Applied, which the command prints as `-` when no other state applies):
-   "Drafts and releases" is the page that lists both, and `/drafts` and `/releases` open it; "Fragments and profiles"
+   "Drafts and releases" is the page that lists both, and `/drafts` and `/releases` open it; "Library"
    is the page the word "sources" named, and a release's count of what it is built from is headed "Built from"; the
    buttons read "Enter a cluster by hand" (it records a cluster Bronzeward did not create) and "Add machine"; a
    machine's state badges read "Changed on the machine", "Release not applied yet" (with "Differs in form only
@@ -2690,7 +2691,7 @@ the client's rule wins wherever the two meet.
    ([ginsys/bronzeward#1257](https://github.com/ginsys/bronzeward/issues/1257)): the line is the first sentence of the page's note,
    and a note of one sentence (the operation page's) is its own line, so it is drawn as the plain page note with no disclosure. The
    seven list pages draw theirs the same way ([ginsys/bronzeward#1259](https://github.com/ginsys/bronzeward/issues/1259)): Drafts and
-   releases, Plans, Operations, Imports, Fragments and profiles, Dependencies and Audit show the first sentence of the page's note as the line, and
+   releases, Plans, Operations, Imports, Library, Dependencies and Audit show the first sentence of the page's note as the line, and
    the whole note, with the link Plans' note carries, behind the disclosure. The plan page, the apply page and the drift page draw
    theirs the same way ([ginsys/bronzeward#1261](https://github.com/ginsys/bronzeward/issues/1261)): the first sentence of the page's
    note is the line, and the whole note, with the open part and the link back that the drift page's note carries, is behind the

@@ -44,7 +44,7 @@ The steps are numbered. Each one names what you do and what you should see.
    Work, Configuration and Records (step 5), and the first page is Clusters.
 
 5. **Look around.** The left navigation has three groups. Work holds Clusters, Machines, Drafts
-   and releases and Plans. Configuration holds Fragments and profiles. Records holds Operations,
+   and releases and Plans. Configuration holds Library. Records holds Operations,
    Dependencies, Audit and, for an `admin`, Grants and, for an `admin` or while the installation is
    in recovery mode, Recovery. Seeing a link does not mean you may change anything there. Press a name to open it.
    This page only asks you to read: stop at any page that shows a button for a change.

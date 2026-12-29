@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // The six list pages as the console layout design draws them (docs/design/console-layout.md §4 group B, ginsys/bronzeward#1259): Drafts and
-// releases, Plans, Operations, Imports, Fragments and profiles and Audit. Each has a page header (with its one filled button where it has
+// releases, Plans, Operations, Imports, Library and Audit. Each has a page header (with its one filled button where it has
 // one), the note as one visible line with the whole note behind "What is this page?", and every table in a panel with the filters as a
 // toolbar row under the band. Each case reads the markup a person's Tab order and the browser cases meet; the words are the console's own.
 
@@ -86,7 +86,7 @@ const pages = [
   { name: "Plans", page: () => h(Plans, { query: "", go }), title: "Plans", note: PLANS_NOTE, panels: ["The plan list"], filters: [], filled: [] },
   { name: "Operations", page: () => h(Operations, { query: "", go }), title: "Operations", note: OPERATIONS_NOTE, panels: ["The operation list"], filters: ["Kind", "State"], filled: [] },
   { name: "Imports", page: () => h(Imports, { query: "", go }), title: "Imports", note: IMPORTS_NOTE, panels: ["The import list"], filters: ["State"], filled: ["Start import"] },
-  { name: "Fragments and profiles", page: () => h(Sources, {}), title: "Fragments and profiles", note: SOURCES_NOTE, panels: ["The fragment list", "The profile list", "The assignment list"], filters: [], filled: [] },
+  { name: "Library", page: () => h(Sources, {}), title: "Library", note: SOURCES_NOTE, panels: ["The fragment list", "The profile list", "The assignment list"], filters: [], filled: [] },
   { name: "Dependencies", page: () => h(Dependencies, { query: "", go }), title: "Dependencies", note: DEPENDENCIES_NOTE, panels: ["The dependency list", "The dependency alert list"], filters: ["State"], filled: [] },
   { name: "Audit", page: () => h(Audit, {}), title: "Audit", note: AUDIT_NOTE, panels: ["The act list"], filters: [], filled: [] },
 ] as const;
@@ -122,7 +122,7 @@ describe.each(pages)("$name", (p) => {
   test("the first panel's filters are a toolbar row, the first thing under its band", async () => {
     await shown(p.page());
     const first = panel(p.panels[0]!);
-    if (p.name !== "Fragments and profiles" && p.name !== "Audit") {
+    if (p.name !== "Library" && p.name !== "Audit") {
       expect(kids(first).slice(0, 2)).toEqual(["band", "toolbar"]);
       expect([...first.querySelectorAll(".toolbar label")].map((l) => text(l).split(":")[0])).toEqual(p.filters);
     }
@@ -220,10 +220,10 @@ describe("a filter set by a link from another view stays the first thing in the 
   });
 });
 
-describe("Fragments and profiles keeps its three panels, and Dependencies its State filter and last-pass line", () => {
+describe("Library keeps its panels, and Dependencies its State filter and last-pass line", () => {
   test("the panel titles, in order", async () => {
     await shown(h(Sources, {}));
-    expect([...box.querySelectorAll(":scope > .panel > .panel-head > h3")].map(text)).toEqual(["Fragments", "Profiles", "Assignments"]);
+    expect([...box.querySelectorAll(":scope > .panel > .panel-head > h3")].map(text)).toEqual(["Fragments of one cluster", "Profiles of one cluster", "Assignments"]);
     expect(box.querySelectorAll(":scope > h3")).toHaveLength(0);
   });
   test("the State filter is the toolbar of the dependencies panel, the last-pass line follows it, then the table or its status", async () => {
@@ -236,8 +236,8 @@ describe("Fragments and profiles keeps its three panels, and Dependencies its St
   test("each table region keeps its own label, distinct from its panel's", async () => {
     served["/fragments"] = { items: [fragment], next: undefined };
     await shown(h(Sources, {}));
-    expect(panel("The fragment list").querySelector('.scroll[aria-label="Fragments"] table')).not.toBeNull();
-    expect(box.querySelectorAll('[aria-label="Fragments"]')).toHaveLength(1);
+    expect(panel("The fragment list").querySelector('.scroll[aria-label="Fragments of one cluster"] table')).not.toBeNull();
+    expect(box.querySelectorAll('[aria-label="Fragments of one cluster"]')).toHaveLength(1);
   });
 });
 
