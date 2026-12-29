@@ -3237,9 +3237,13 @@ all.
   revision.
 - Where a side that a row wrote takes part in what the place rules refuse, the
   setting reads `would.decidedBy: undecided` and stands under `blocked`, also
-  where the typed value is the stored one.
+  where the typed value is the stored one. Its `change` is the first such row;
+  where a removed value uncovers the refusal, the row that removed it.
 - A block that holds settings is neither taken from the rows nor listed, unless a
-  row names it.
+  row names it, a refusal stands at it, or a value or list that stood there is
+  gone. What is only left out inside a value makes no block of it.
+- `changed` compares what Talos writes for the stored cluster and for `would`.
+  Nothing, a delete and an empty list or block are the same there.
 - A stored row is judged again, by the checks of the write and over the machines
   that the write reads: a row that the write would no longer take, a pointer of
   more than 64 steps among them, is `does-not-fit`, with no word on which machine
@@ -3249,8 +3253,9 @@ all.
   value where it shows one left out, or says one that it does not show, nothing
   is compared (`differs`). An empty list or block that Talos writes is no value,
   and a value that Talos spells otherwise where it writes those settings without
-  the rest (an unquoted `123` as `"123"`) is the same value. What the place rules
-  refused stays under `blocked`.
+  the rest (an unquoted `123` as `"123"`) is the same value. So is one that Talos
+  does not write there either, as an empty text. What the place rules refused
+  stays under `blocked`.
 - Where the stored texts of the rows that reach a machine total more than 2 MiB,
   nothing is compared (`too-large`, `unreadable: changes`): the rows are listed
   and their texts are not read. A page tells the person to undo some of the
