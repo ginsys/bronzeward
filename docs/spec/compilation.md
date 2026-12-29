@@ -430,10 +430,9 @@ accepts: it has no string, formatting or serialization method that yields the
 bytes, and it can be passed only to the parser inside the ingestion package.
 Every ordinary persistence function accepts only a **sanitized** value, and the
 sanitized type is constructed only inside the ingestion package, by an
-unexported constructor, along three paths: extraction, the staging resume path
-(§3), and a rebuild from text by `ingest.Stored`. The third checks the form of
-the stream and its declarations only; it cannot run the guard. No request input
-reaches it: it rebuilds a text that ingestion passed, or one that the server
+unexported constructor. A rebuild from text by `ingest.Stored` checks the form
+of the stream, its declarations and the bounds of §2.3 step 2; it cannot run
+the guard. No request input reaches it: it rebuilds a text that ingestion passed, or one that the server
 made. Publication rebuilds a source revision from its stored text, which passed
 the guard when it was ingested. The compiler builds its own hostname patch
 (§6.1) from the machine's recorded name, checked against the name grammar; the
@@ -490,7 +489,8 @@ give a node a path that reads as an embedded document's.
    text that holds an alias counts at most 512 KiB (rule `text-too-large`). The
    count is the length of each key, value, comment and written tag, plus one for
    each entry of a list or a block; an identified embedded document (§5.4) counts
-   in place of the string that holds it, towards the same total. A text with no
+   as the larger of the string that holds it and itself written out, towards the
+   same total. A text with no
    alias is not refused for its size. No text nests more than 128 lists and
    blocks deep, aliases written out (rule `text-too-deep`); an embedded document
    counts its own levels. 128 is twice the 64 steps that the pointer of a change,

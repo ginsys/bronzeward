@@ -71,11 +71,18 @@ func (r Resolved) Patch() (configpatcher.Patch, error) {
 // written back whole (§5.4). Every reference resolves or nothing does; a refusal names paths
 // only. The caller supplies exactly the pinned versions; Resolve selects none.
 func Resolve(s Sanitized, values map[string]provider.Value) (Resolved, error) {
+	// Each name is decoded once: its uses share the text, so many of them cost little before the
+	// bounds are applied.
+	decoded := map[string]*yaml.Node{}
 	return resolveWith(s, func(name string, r Reference, p Path, _ *yaml.Node) (*yaml.Node, error) {
+		if v := decoded[name]; v != nil {
+			return v, nil
+		}
 		v, rule := placed(name, r, values)
 		if rule != "" {
 			return nil, refuse(rule, p.String())
 		}
+		decoded[name] = v
 		return v, nil
 	}, nil, nil, true)
 }
@@ -104,6 +111,8 @@ func resolveWith(s Sanitized, value func(name string, r Reference, p Path, site 
 	}
 	var place visit
 	wroteEmbedded := false
+	// Writing a document back as JSON writes its aliases out, so each is counted before that.
+	documents := writtenOut{anchored: map[*yaml.Node]extent{}}
 	place = func(n *yaml.Node, p Path, key bool, _ *yaml.Node) error {
 		if n.Kind == yaml.AliasNode {
 			if aliased != nil && !key {
@@ -138,6 +147,13 @@ func resolveWith(s Sanitized, value func(name string, r Reference, p Path, site 
 		}
 		if err := walkEmbedded(inner, p, format, place); err != nil {
 			return err
+		}
+		if bound {
+			documents.walk(inner, 0)
+			if err := documents.refusal(); err != nil {
+				err.(*Refusal).Paths = nil
+				return err
+			}
 		}
 		text, err := encodeEmbedded(inner, format)
 		if err != nil {

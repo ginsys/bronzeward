@@ -816,11 +816,13 @@ error over it (API revision 60,
 | Where it is read | Answer |
 |---|---|
 | The read of a machine or of a place | `200`, `readable: false` with `not-settings`, as for a text that cannot be read as settings. The read of a place names the fragment in `notRead`. A machine or a place that does not get the text is read as before. Where only the machine's own text is over a bound, a caller who does not read that text gets what only the fragments give: no key of it is named, and there is no error and no other sign ([Who reads the machine's own text](#who-reads-the-machines-own-text)) |
-| A publication, and the library check | refused `422 validation-failed` with the rule `text-too-large` or `text-too-deep`, `source`, `paths` (the line), and `machine` or `fragment` and `layer` |
+| A publication | refused `422 validation-failed` with the rule `text-too-large` or `text-too-deep`, `source`, `paths` (the line), and `machine` or `fragment` and `layer` |
+| The library check | counts the machine as refused and reports the rule |
+| A detachment of a shared fragment | `422 validation-failed` with the rule, `paths` and `name`; no copy is stored |
 | A save of a library profile that pins one | `422 validation-failed`, `rule: profile-unreadable`, naming the fragments (§3.1.3) |
 | The equivalence check | `cannot-decide`, `not-composed` |
 | The proposals | the machines that get it are not composed; the others are judged |
-| A change write at a place that the text counts for | `422 validation-failed` with the rule. The source is not named: the route names none, and the caller may not read every one |
+| A change write at a place that the text counts for | `422 validation-failed` with the rule, in the order of §3.7. The source is not named: the route names none, and the caller may not read every one |
 | Thinning an import base that is over a bound | `422 validation-failed` with the rule, `machine` and `source` |
 | The review of a paused ingestion whose staged document is over a bound | `422 validation-failed` with the rule; the claim is unchanged |
 | The resume of an ingestion whose staged document is over a bound | the operation fails `validation-failed` with the rule; the claim is abandoned |
@@ -839,7 +841,8 @@ of `GET /import-base-revisions/{id}/document` (§9.2) for the import base in use
 the importer of a file import, who continued its review, and on a hidden base a
 permitted reader (§3.2.1). Any other caller is not refused. The answer is made
 another way, so that **a value of that text changes nothing in it beyond what the
-release already shows to any role**:
+release already shows to any role** (a text stored over a bound aside, as
+above):
 
 - Nothing is composed and `compared` is `false`. `readable`, `reason`, `at`,
   `twoForms` and `hostname` are always `null`, which means that nobody looked and
@@ -3132,8 +3135,9 @@ never `nothing-here`, at every place.
 
 `unset` and `leave-out` take a whole document too, with an empty `pointer`.
 `leave-out` is `not-decodable` where Talos has no setting at the path for the
-cluster's version, inside a list included. An own text that cannot be read as
-settings refuses no write: the comparison is to say why it cannot be read.
+cluster's version, inside a list included. An own text within the bounds of
+§3.1.2 that cannot be read as settings refuses no write: the comparison is to
+say why it cannot be read.
 
 A repeat of a write at a machine (§7.2) by a caller who no longer passes answers
 `403 own-text` and not the stored row, which holds the value. A stored answer

@@ -231,7 +231,7 @@ func TestOverBoundTextAdoptedLibraryCheck(t *testing.T) {
 func TestOverBoundRootNamesItsMachine(t *testing.T) {
 	s := snapshot{machines: []snapshotMachine{{machine: "mch_a", importBase: "ibr_now", root: "ibr_first"}},
 		sources: map[string]storedSource{"ibr_first": {}}}
-	ref := sourceRefusal(s, "ibr_first", &ingest.Refusal{Rule: ingest.RuleTextTooLarge})
+	ref := sourceRefusal(s, "ibr_first", &ingest.Refusal{Rule: ingest.RuleTextTooLarge}, pinned{})
 	if ref.extra["machine"] != "mch_a" || ref.extra["fragment"] != nil {
 		t.Errorf("%v", ref.extra)
 	}
@@ -318,8 +318,11 @@ func TestOverBoundTextLeavesHideAndRemoval(t *testing.T) {
 func TestOverBoundTextWrites(t *testing.T) {
 	deep := "machine:\n  sysctls:\n    a: " + strings.Repeat("[", 130) + overMarker + strings.Repeat("]", 130) + "\n"
 	// The controls: ordinary aliases, and no alias at the length of the text that is refused.
-	controls := []string{"machine:\n  sysctls:\n    a: &a x\n    b: *a\n",
-		"machine:\n  sysctls:\n    a: " + strings.Repeat("x", len(oversized())) + "\n"}
+	plain := func(tail string) string {
+		const head = "machine:\n  sysctls:\n    a: "
+		return head + strings.Repeat("x", len(oversized())-len(head)-len(tail)-1) + "\n" + tail
+	}
+	controls := []string{"machine:\n  sysctls:\n    a: &a x\n    b: *a\n", plain("")}
 	over := map[ingest.Rule]string{ingest.RuleTextTooLarge: oversized(), ingest.RuleTextTooDeep: deep}
 	stored := func(db *sql.DB) (rows string) {
 		t.Helper()
@@ -432,6 +435,64 @@ func TestOverBoundTextProfile(t *testing.T) {
 	noneOf(t, rec.Body.String(), overMarker)
 	if after := ie.rowsOf(t, "profile", "profile_revision", "profile_revision_fragment"); !maps.Equal(before, after) {
 		t.Error("a refusal stored a profile")
+	}
+}
+
+// Detaching copies the shared revision that is followed into a new one, so it holds it to the bounds
+// as a save does.
+func TestOverBoundTextDetachment(t *testing.T) {
+	d := newDraftEnv(t)
+	p := &publishEnv{draftEnv: d}
+	f := p.sharedFragment("ntp")
+	p.adopt("fragment", "ntp", f.head, f.newer, 4)
+	mustExec(t, d.db, `ALTER TABLE fragment_revision DISABLE TRIGGER USER`)
+	mustExec(t, d.db, `UPDATE fragment_revision SET document = $2 WHERE id = $1`, f.newer, oversized())
+	mustExec(t, d.db, `ALTER TABLE fragment_revision ENABLE TRIGGER USER`)
+	rows := func() (n int) {
+		t.Helper()
+		if err := d.db.QueryRow(`SELECT (SELECT count(*) FROM fragment_revision) + (SELECT count(*) FROM draft_source_entry)`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	before := rows()
+	rec := d.detaches("fragments", "ntp", d.etag, d.key())
+	if p := wantProblem(t, rec, http.StatusUnprocessableEntity, "validation-failed"); p["rule"] != string(ingest.RuleTextTooLarge) || p["name"] != "ntp" {
+		t.Errorf("%v", p)
+	}
+	noneOf(t, rec.Body.String(), overMarker)
+	if after := rows(); after != before {
+		t.Errorf("rows %d, before %d", after, before)
+	}
+}
+
+// The source that a publication names is redacted as its other refusals redact a fragment: its name
+// is not said where it is a value of the composition.
+func TestOverBoundFragmentNamedAsAValue(t *testing.T) {
+	b := newBuildEnv(t)
+	mustExec(t, b.db, `DELETE FROM operation WHERE id = $1`, b.job.op)
+	value, err := provider.NewValue(provider.KindString, "network")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for gen, held := range b.held.values {
+		if s, err := held.Decode(); err == nil && s == buildHeld {
+			b.held.values[gen] = value
+		}
+	}
+	overwrite(t, b, "fragment_revision", b.network, oversized())
+	life, stop := context.WithCancel(t.Context())
+	a := b.worker("run-1/1/worker", life, idle)
+	a.startPublisher()
+	defer stopping(a, stop)
+	op := decode[operationBody](t, b.publish(a, b.etag, b.key(), `{}`), http.StatusAccepted).ID
+	if state, _, _ := b.ended(op); state != "failed" {
+		t.Fatalf("operation %s", state)
+	}
+	rec := b.do(a, call{method: "GET", path: prefix + "/operations/" + op, token: b.human("h-viewer")})
+	problem := decode[struct{ Error map[string]any }](t, rec, http.StatusOK).Error
+	if problem["rule"] != string(ingest.RuleTextTooLarge) || problem["fragment"] == nil || problem["fragment"] == "network" {
+		t.Errorf("%v", problem)
 	}
 }
 
