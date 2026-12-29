@@ -127,7 +127,35 @@ func TestAnEmptyListKeepsItsDocumentWholeAndTheProposalIsOffered(t *testing.T) {
 	}
 }
 
-// PA §3.2.4, assignment-full: a machine in the group of all alone takes one name more, a machine with a role two,
+// PA §3.2.2: the thinning a proposal makes can be refused too, here for the size of what it would write.
+// The answer is an ordinary one: nothing is offered, and each machine is left out as not composed.
+func TestAProposalWhoseThinningIsOverTheBoundsIsNotOffered(t *testing.T) {
+	text := "data: # " + strings.Repeat("c", 200<<10) + "\n  &v x\nuses: [*v, *v]\ncut: 1\n"
+	ids := []string{"mch_a", "mch_b"}
+	s := &proposalSet{cluster: "clu_x"}
+	moves := map[string][]string{}
+	for _, id := range ids {
+		s.machines = append(s.machines, &proposalMachine{id: id, name: id, base: storedText(t, text), composed: &propose.Applied{}})
+		moves[id] = []string{"doc[0]/cut"}
+	}
+	s.plans = []propose.Plan{{Group: propose.Group{Name: propose.ClusterName, Layer: propose.LayerCluster, Machines: ids},
+		Fragment: storedText(t, "cut: 1\n"), Moves: moves}}
+	_, err := propose.Thinned(s.machines[0].base, moves["mch_a"])
+	if _, ok := ingest.OverBounds(err); !ok {
+		t.Fatalf("the control, the thinning: %v", err)
+	}
+	got := s.body(context.Background())
+	if len(got.Proposals) != 0 || len(got.NotOffered) != 1 || len(got.NotOffered[0].LeftOut) != 2 {
+		t.Fatalf("the answer: %+v", got)
+	}
+	for _, l := range got.NotOffered[0].LeftOut {
+		if l.Verdict != compile.VerdictCannotDecide || l.Reason != compile.ReasonNotComposed {
+			t.Errorf("a machine: %+v", l)
+		}
+	}
+}
+
+// PA §3.2.4, assignment-full:a machine in the group of all alone takes one name more, a machine with a role two,
 // and an assignment holds 256. So the one-group machine is left out from 256 names, the one with a role from 255.
 func TestAssignmentFullAtTheLimit(t *testing.T) {
 	for _, c := range []struct {

@@ -1453,7 +1453,11 @@ that loses its last key stays, empty. A document with no content, nothing or a
 comment alone, counts as none for this. The documents keep their order; those
 with no content that stand first are not stored
 ([ginsys/bronzeward#1780](https://github.com/ginsys/bronzeward/issues/1780)), and
-the positions in the kept declarations are renumbered.
+the positions in the kept declarations are renumbered. A result that would
+itself be over the size or nesting bound of a stored text
+([§3.1.2](#a-stored-text-over-a-bound)) is not stored: the route answers
+`422 validation-failed` with the rule `text-too-large` or `text-too-deep`,
+`machine` and `source`.
 
 **Who may write.** The caller needs `warden` and must also pass the read of the
 root's document (§9.2, choice §17.41, and the hide of §3.2.1). One who does not
