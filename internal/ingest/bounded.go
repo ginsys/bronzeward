@@ -51,6 +51,7 @@ type extent struct {
 	size, levels int
 	spread       spread
 	at           spot
+	named        int // what it adds to a path as a key
 }
 
 // writtenOut is what a text comes to with its aliases written out: the bytes of its keys, values,
@@ -190,24 +191,25 @@ func (w *writtenOut) walk(n *yaml.Node, p spot) (levels int) {
 			below.path = min(p.path+1+len(strconv.Itoa(i)), saturated)
 			w.entry(c, below.path)
 		case n.Kind == yaml.MappingNode && i%2 == 0:
-			w.entry(c, min(p.path+named(c), saturated))
+			w.entry(c, min(p.path+w.named(c), saturated))
 		case n.Kind == yaml.MappingNode:
-			below.path = min(p.path+named(n.Content[i-1]), saturated)
+			below.path = min(p.path+w.named(n.Content[i-1]), saturated)
 		}
 		levels = max(levels, w.walk(c, below))
 	}
 	w.at = at
 	levels += collection
 	if n.Anchor != "" {
-		w.anchored[n] = extent{w.size - before, levels, spread{w.spread.sum - was.sum, w.spread.entries - was.entries, w.spread.lines - was.lines}, p}
+		w.anchored[n] = extent{w.size - before, levels, spread{w.spread.sum - was.sum, w.spread.entries - was.entries, w.spread.lines - was.lines}, p, w.named(n)}
 	}
 	return levels
 }
 
-// named is what a key adds to the path of what stands under it.
-func named(key *yaml.Node) int {
+// named is what a key adds to the path of what stands under it. An alias adds what its anchor does,
+// which was counted once: a long key is not read again for each of its aliases.
+func (w *writtenOut) named(key *yaml.Node) int {
 	if key.Kind == yaml.AliasNode {
-		key = key.Alias
+		return w.anchored[key.Alias].named
 	}
 	return max(2, written(key.Value)+1)
 }
@@ -230,7 +232,7 @@ func identity(d *yaml.Node) int {
 	}
 	n := written(kind.Value)
 	if name := deref(mappingValue(top, "name")); name != nil && name.Value != "" {
-		n += 1 + written(name.Value)
+		n += 1 + len(name.Value) // a path writes the name as it is
 	}
 	return min(n, saturated)
 }
