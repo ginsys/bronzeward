@@ -63,7 +63,7 @@ KubeNodeConfig  /labels/tier                         gpu    one machine, fragmen
 
 In the place of a value you can also read:
 
-- **left out here**: a text removes the setting.
+- **left out here**: the texts that were read, put together, do not hold the setting.
 - **not decided here**: this read does not say which text wins.
 - **not shown to you**: you may not read the value.
 
@@ -109,7 +109,6 @@ not by their place:" and the settings.
 | "What was last verified on the machine was made from these texts." | The machine's last verified configuration was made from the same texts. This is not a new read of the machine. |
 | "What was last verified on the machine can differ from what is shown here." | Bronzeward cannot say that it was made from the same texts. |
 | "No release is applied to this machine yet." | Bronzeward has not verified a release on the machine yet. |
-| "Put together by Talos, so no single text is named as the one that gives it:" | Talos made the value while it put the texts together. |
 | "... stands in two forms: the old field ... and the document ..." | One thing is set in the old form and in the new document. |
 | "These texts together give no host name. A release fills in the machine's name:" | The host name comes from the release, not from a text. |
 | "Not complete, and a publication would refuse it:" | A selected fragment or profile is in a state that a publication refuses. The sentence names it. |
@@ -130,8 +129,7 @@ bronzewardctl config show <cluster> --place worker
 
 This shows what the fragments give that place. It reads no machine's own settings. Under **SET
 OTHERWISE BY** stand narrower fragments that speak of the setting, with their machines: look at those
-machines. More than four machines or fragments in one cell are only counted; the page and `-o yaml`
-name them.
+machines. The command can give a count instead of names; `-o yaml` names them all.
 
 ```text
 Configuration of all machines of cluster office: 5 machines.
