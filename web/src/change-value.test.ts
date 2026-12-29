@@ -84,7 +84,7 @@ describe("a setting the schema does not describe", () => {
     expect(typed(field, "a.example")).toEqual({ yaml: "- a.example\n" });
   });
 
-  test.each(["standard", "/var/lib/x", "192.0.2.7", '"yes"', "'110'", "|\n  a\n  b\n", "2026-1widget", "2026-12-29-a", "2026-12-29 tomorrow", "o_n"])("%j is text", (shown) => {
+  test.each(["standard", "/var/lib/x", "192.0.2.7", '"yes"', "'110'", "|\n  a\n  b\n", "2026-1widget", "2026-12-29-a", "2026-12-29 tomorrow", "2026-12-2_9", "o_n"])("%j is text", (shown) => {
     expect(["text", "lines"]).toContain(fieldFor(undefined, shown).kind);
   });
 

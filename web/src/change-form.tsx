@@ -7,8 +7,8 @@ import { fieldFor, type Field, typed } from "./change-value.ts";
 import { type Change, CHANGES_REVISION, changesPath, what, words } from "./changes.ts";
 import { Happens, staleUndo, UndoSaid, undoSpec } from "./changes.tsx";
 import { takesAt } from "./config-tree.ts";
-import { type Named, type Row, type Said, settingName } from "./configuration-rows.ts";
-import { shown, Source, TITLES, Value } from "./configuration.tsx";
+import { type Named, type Row, type Said, settingName, settingWords } from "./configuration-rows.ts";
+import { type Hold, shown, Source, TITLES, Value } from "./configuration.tsx";
 import { startsNew, useSend, useUnsaved, useWrites, NO_ASSIST } from "./forms.tsx";
 import { Ref, useList } from "./list.tsx";
 import { Who } from "./principals.tsx";
@@ -36,7 +36,10 @@ interface Editing {
   readonly reading: boolean;
   readonly changes: readonly Change[];
   readonly reload: () => void;
+  // The changes that were undone on this page, which `changes` no longer names.
+  readonly gone: ReadonlySet<string>;
   readonly removed: (id: string) => void;
+  readonly hold: Hold;
 }
 
 const Context = createContext<Editing | undefined>(undefined);
@@ -45,7 +48,7 @@ const UNREAD = "The changes that wait could not be read, so no setting can be ch
 
 // The changes of the cluster for the rows under it, and what the page says of them once. `unable` is why nobody may type
 // here, where that is so.
-export function Changing({ cluster, target, schema, unable, children }: { cluster: string; target: Target; schema: FormSchema | undefined; unable?: string | undefined; children: ReactNode }) {
+export function Changing({ cluster, target, schema, hold, unable, children }: { cluster: string; target: Target; schema: FormSchema | undefined; hold: Hold; unable?: string | undefined; children: ReactNode }) {
   const revision = useServerRevision();
   const on = revision === undefined || revision >= ACTS_REVISION;
   const [n, setN] = useState(0);
@@ -59,7 +62,7 @@ export function Changing({ cluster, target, schema, unable, children }: { cluste
   const changes = list.kind === "ok" ? [...new Map(list.data.items.map((c) => [c.id, c])).values()].filter((c) => !gone.has(c.id)) : [];
   const count = changes.length === 0 ? "none waits" : changes.length === 1 ? "1 waits" : `${changes.length} wait`;
   const value: Editing = {
-    cluster, target, schema, author, off, ready, reading, changes, may: author && unable === undefined,
+    cluster, target, schema, author, off, ready, reading, changes, gone, hold, may: author && unable === undefined,
     reload: () => setN((x) => x + 1), removed: (id) => setGone((g) => new Set(g).add(id)),
   };
   return (
@@ -110,19 +113,20 @@ function left(row: Row, role: string, changes: readonly Change[]): ReactNode {
 type Act = "set" | "unset" | "leave-out";
 
 function Changeable({ editing, row, role }: { editing: Editing; row: Named; role: string }) {
-  const { cluster, target, changes, may, author, off, ready, reading } = editing;
+  const { cluster, target, changes, may, author, off, ready, reading, gone, hold } = editing;
   const writes = useWrites()!;
   const then = useId();
   const [w, send] = useSend();
   const [u, sendUndo] = useSend();
-  const [field, setField] = useState<Field>();
+  const [opened, setOpened] = useState<{ field: Field; dropped: number }>();
+  const field = opened?.dropped === hold.dropped ? opened.field : undefined;
   const [text, setText] = useState("");
   // The write that stood when the panel was opened, whose answer is not this panel's.
   const [before, setBefore] = useState<Write>();
   const [refused, setRefused] = useState<string>();
   const [undone, setUndone] = useState<{ change: Change; label: string }>();
-  // The revision of the waiting change as the person saw it when the panel opened, which the server checks.
-  const [seen, setSeen] = useState<number>();
+  // The waiting change as the person saw it when the panel opened, whose revision the server checks.
+  const [seen, setSeen] = useState<{ id: string; revision: number }>();
 
   const { kind, path, title } = settingName(row.document, row.pointer);
   const label = `${shown(title)} ${shown(row.name)}`;
@@ -136,9 +140,17 @@ function Changeable({ editing, row, role }: { editing: Editing; row: Named; role
   const canRemove = "machine" in target && ownSpeaks(row);
   const offered = may && !secret && !roleRow && (canSet || canLeave || canRemove);
   const sending = w !== undefined && !startsNew(writes, w);
-  const answered = w === before ? undefined : w;
+  // The change that a refusal for a stale base named.
+  const stale = w?.outcome?.kind === "refused" && w.outcome.problem?.["rule"] === "stale-base" && typeof w.outcome.problem["change"] === "string"
+    ? { id: w.outcome.problem["change"], revision: w.outcome.problem["revision"] as number } : undefined;
+  // Once that change is undone here, the refusal says nothing any more.
+  const answered = w === before || (stale !== undefined && gone.has(stale.id)) ? undefined : w;
 
-  useUnsaved(`the setting ${label}`, field !== undefined && text !== field.text);
+  const dirty = field !== undefined && text !== field.text;
+  useUnsaved(`the setting ${label}`, dirty);
+  const setting = settingWords(row.document, row.pointer);
+  const { typing } = hold;
+  useEffect(() => (dirty ? typing(setting) : undefined), [dirty, setting, typing]);
 
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLElement>(null);
@@ -159,17 +171,22 @@ function Changeable({ editing, row, role }: { editing: Editing; row: Named; role
 
   const openPanel = () => {
     const from = mine?.act === "set" ? mine.value : mine === undefined && row.outcome.kind === "value" ? row.outcome.text : undefined;
-    const opened = fieldFor(editing.schema && takesAt(editing.schema, kind, path), from);
-    setField(opened);
-    setText(opened.text);
+    const start = fieldFor(editing.schema && takesAt(editing.schema, kind, path), from);
+    setOpened({ field: start, dropped: hold.dropped });
+    setText(start.text);
     setBefore(w);
     setRefused(undefined);
-    setSeen(mine?.revision);
+    setSeen(mine && { id: mine.id, revision: mine.revision });
     go.current = true;
   };
   const close = () => {
-    setField(undefined);
+    setOpened(undefined);
     go.current = true;
+  };
+
+  const readAgain = () => {
+    go.current = true;
+    hold.readAgain();
   };
 
   const write = (act: Act) => {
@@ -187,14 +204,16 @@ function Changeable({ editing, row, role }: { editing: Editing; row: Named; role
     setRefused(undefined);
     // After a refusal for a stale base the panel has named the change that waits now, so the next press is about that one.
     const o = answered?.outcome;
-    const base = o?.kind === "refused" && o.problem?.["rule"] === "stale-base" ? (o.problem["revision"] as number | undefined) : seen;
+    const named = o?.kind === "refused" && o.problem?.["rule"] === "stale-base" ? stale : seen;
+    // A change that was undone here, from this row or another, is no base any more.
+    const base = named !== undefined && !gone.has(named.id) ? named : undefined;
     setSeen(base);
     send({
       method: "POST", path: changesPath(cluster), resource: changesPath(cluster),
       body: {
         ...("machine" in target ? { machine: target.machine } : { place: target.place }), act,
         ...(row.document !== "" && { document: row.document }), pointer: row.pointer,
-        ...(value !== undefined && { value }), ...(base !== undefined && { baseRevision: base }),
+        ...(value !== undefined && { value }), ...(base !== undefined && { baseRevision: base.revision }),
       },
       settled: (o) => {
         if (o.kind === "done") close();
@@ -211,14 +230,7 @@ function Changeable({ editing, row, role }: { editing: Editing; row: Named; role
   const undo = (change: Change) => {
     const named = `${shown(words(change) ?? `the change "${what(change)}"`)}, ${placeTitle(change, target)}`;
     setUndone({ change, label: named });
-    sendUndo(undoSpec(cluster, change, () => {
-      editing.removed(change.id);
-      // Neither the revision the panel saw nor one a refusal named is there any more.
-      if (change.id === mine?.id) {
-        setSeen(undefined);
-        setBefore(w);
-      }
-    }, () => {
+    sendUndo(undoSpec(cluster, change, () => editing.removed(change.id), () => {
       go.current = true;
       editing.reload();
     }));
@@ -300,6 +312,12 @@ function Changeable({ editing, row, role }: { editing: Editing; row: Named; role
                   ? <input {...common} type="text" inputMode={field.kind === "whole" ? "numeric" : undefined} onChange={(e) => set(e.target.value)} />
                   : <textarea {...common} rows={Math.min(12, Math.max(3, text.split("\n").length + 1))} onChange={(e) => set(e.target.value)} />}
               </label>
+            )}
+            {hold.waits && dirty && (
+              <>
+                <Status>The page read a newer answer and holds it back while you type. Read again shows it now: the open fields close, and what you typed in them is gone.</Status>
+                <p><button type="button" className="outline" onClick={readAgain}>Read again</button></p>
+              </>
             )}
             <p className="acts">
               {canSet && <button type="submit" disabled={held}>Change</button>}

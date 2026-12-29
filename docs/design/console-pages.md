@@ -1043,7 +1043,8 @@ ginsys/bronzeward#1731), reached from the cluster's page.
   nothing is sent to a machine, that saving comes later and that a change made in a draft is not listed.
 - **Actions:** **Undo** on each row (author), one press. **Empty:** "No change waits in this cluster." with a link to Configuration (API revision 56).
 - **Made on:** the page Configuration (API revision 58, `author`): **Change** beside a setting, and on a machine's page
-  **Remove this machine's setting**. The row shows what waits, with **Undo**.
+  **Remove this machine's setting**. The row shows what waits, with **Undo**. While a field holds typed text, that page holds back a
+  newer configuration answer and offers **Read again**; an answer that hides the value from this person is shown at once.
 - **Not built:** saving a change, and adding a setting that the page does not show.
 
 ## 6. No machine-made identifier is shown

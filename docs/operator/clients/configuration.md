@@ -162,8 +162,10 @@ client makes one.
 - On the page of one machine, **Remove this machine's setting** takes out what the machine's own
   settings say. The page says what the machine gets then, where it knows. There you can change
   something only if you may read the machine's own settings.
-- Where the server refuses, its sentence stands below the field. Your text stays there until you press
-  **Cancel** or leave the page.
+- Where the server refuses, its sentence stands below the field, and your text stays in the field.
+- If the page reads a newer answer while you type, it holds that answer back and says so below the
+  field. **Read again** shows it: the open fields close, and the text that you typed is gone. An answer
+  that hides the value from you is shown at once.
 - If somebody changed what waits for the line since you pressed **Change**, nothing is written. Read
   the line and press again.
 
