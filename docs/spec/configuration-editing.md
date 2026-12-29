@@ -116,10 +116,11 @@ Three accepted rules bound this specification and stay as they are:
   2. **A hand-kept addendum** (built, item 5a): `<contract>.addendum.json`, a short table of the known gaps of
      the generated list, each row with the kind, the path and the reason. Most rows are the classes Talos does
      not mark ([compilation §2.4](compilation.md#24-what-identification-does-not-promise)), where the schema
-     describes them: a file's content, an inline manifest, a registry user name and an annotation. One row is a
-     secret Talos does mark and the generator cannot reach: the etcd encryption document
-     (`k8s.KubeEtcdEncryptionConfigV1Alpha1`) redacts every key named `secret`, at any depth, inside its
-     free-form `config`, so the row names the whole `/config`. A field the schema does not describe is never a
+     describes them: a file's content, an inline manifest, a registry user name, an annotation and a header of an
+     external manifest's download. Two rows are secrets Talos does mark and the generator cannot reach: the etcd
+     encryption document (`k8s.KubeEtcdEncryptionConfigV1Alpha1`) redacts every key named `secret`, at any depth,
+     inside its free-form `config`, so the row names the whole `/config`; and the SideroLink document redacts the
+     join token inside its `apiUrl`, so the row names the whole URL. A field the schema does not describe is never a
      form field (it shows under *Other settings*), so it needs no row. A test fails when a row names a kind or a
      path the schema lacks.
   3. **A pre-save list of the other text values, and the person's own marking** (built, item 5b). Directly
