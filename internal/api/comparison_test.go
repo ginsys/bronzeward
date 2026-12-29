@@ -375,6 +375,7 @@ func TestComparisonTypedAgain(t *testing.T) {
 func TestComparisonNoPublicationReadsARow(t *testing.T) {
 	imported := generatedConfig(t, "1.37.1")
 	generations := regexp.MustCompile(`s-[a-z0-9]{26}`)
+	instants := regexp.MustCompile(`\d{4}-\d\d-\d\dT[0-9:.]+(Z|\+\d\d:\d\d)`)
 	published := func(rows bool, tier string) string {
 		e := comparisonEnv{configurationEnv{newBuildEnv(t)}}
 		e.ibr = e.importBase(e.machine, imported)
@@ -390,11 +391,11 @@ func TestComparisonNoPublicationReadsARow(t *testing.T) {
 			Scan(&release); err != nil {
 			t.Fatal(err)
 		}
-		evidence, err := json.Marshal(plan.Evidence)
+		body, err := json.Marshal(plan)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return generations.ReplaceAllString(identifier.ReplaceAllString(release+string(evidence), "$1"), "s")
+		return instants.ReplaceAllString(generations.ReplaceAllString(identifier.ReplaceAllString(release+string(body), "$1"), "s"), "t")
 	}
 	without := published(false, "shared")
 	if with := published(true, "shared"); with != without {
@@ -514,20 +515,57 @@ func TestComparisonSpelledByTalos(t *testing.T) {
 	}
 }
 
-// What cannot be saved names a row that takes part, and stays beside what the result cannot say.
+// What cannot be saved names a row whose value takes part, and else the row that removed one.
 func TestComparisonBlamedRow(t *testing.T) {
 	list := func(name string) string { return "version: v1alpha1\nmachine:\n  certSANs: [" + name + "]\n" }
-	raw, b := comparedUnit(t, storedShape{extra: list("a.example"), fragments: []shapeText{{"cluster", list("b.example")}}},
-		waiting("unfit", "all", "set", "/machine/certSANs", "[&x c.example, *x]"),
-		waiting("takes", "machine", "set", "/machine/certSANs", "[c.example]"),
-		waiting("number", "machine", "set", "/machine/env/A", "123"))
-	var got []string
-	for _, x := range b.Blocked {
-		got = append(got, x.Kind+" "+x.Change)
+	env := func(v string) string { return "version: v1alpha1\nmachine:\n  env: {A: " + v + "}\n" }
+	const x = "/machine/kubelet/extraConfig/X"
+	for _, c := range []struct {
+		name  string
+		shape storedShape
+		rows  []waitingRow
+		want  []string
+	}{
+		{"beside a row that does not fit", storedShape{extra: list("a.example"), fragments: []shapeText{{"cluster", list("b.example")}}},
+			[]waitingRow{waiting("unfit", "all", "set", "/machine/certSANs", "[&x c.example, *x]"),
+				waiting("takes", "machine", "set", "/machine/certSANs", "[c.example]")},
+			[]string{blockedDoesNotFit + " unfit", blockedPlace + " takes"}},
+		{"not a sibling that leaves out", storedShape{fragments: []shapeText{{"site", "version: v1alpha1\nmachine:\n  kubelet: {extraConfig: {X: old}}\n"}}},
+			[]waitingRow{waiting("sibling", "all", "leave-out", x+"/unused", ""), waiting("child", "worker", "set", x+"/child", "new")},
+			[]string{blockedPlace + " child"}},
+		{"a removed value", storedShape{extra: env("mine"), fragments: []shapeText{{"cluster", env("x")}, {"cluster", env("y")}}},
+			[]waitingRow{waiting("other", "machine", "set", "/machine/env/B", "b"), waiting("removes", "machine", "unset", "/machine/env/A", "")},
+			[]string{blockedPlace + " removes"}},
+	} {
+		raw, b := comparedUnit(t, c.shape, c.rows...)
+		var got []string
+		for _, x := range b.Blocked {
+			got = append(got, x.Kind+" "+x.Change)
+		}
+		slices.Sort(got)
+		if !*b.Compared || !slices.Equal(got, c.want) {
+			t.Errorf("%s: blocked %q; want %q\n%s", c.name, got, c.want, raw)
+		}
 	}
-	slices.Sort(got)
-	if want := []string{blockedDoesNotFit + " unfit", blockedPlace + " takes"}; !slices.Equal(got, want) {
-		t.Errorf("blocked %q; want %q\n%s", got, want, raw)
+}
+
+// A value that Talos writes as the stored one is no change, and one that it does not write at all, as
+// an empty text, does not keep the machine from being compared.
+func TestComparisonWrittenByTalos(t *testing.T) {
+	const host = "version: v1alpha1\nmachine:\n  network: {hostname: \"\"}\n"
+	raw, b := comparedUnit(t, storedShape{fragments: []shapeText{{"cluster", "version: v1alpha1\nmachine:\n  env: {B: 123}\n"}}},
+		waiting("quoted", "machine", "set", "/machine/env/B", `"123"`))
+	if !*b.Compared || len(b.changed()) != 0 {
+		t.Errorf("quoted number: %s", raw)
+	}
+	raw, b = comparedUnit(t, storedShape{fragments: []shapeText{{"cluster", host}}})
+	if !*b.Compared {
+		t.Errorf("stored empty text: %s", raw)
+	}
+	raw, b = comparedUnit(t, storedShape{}, waiting("image", "machine", "set", "/machine/kubelet/image", `""`),
+		waiting("labels", "machine", "set", "/machine/nodeLabels", "{}"))
+	if !*b.Compared || len(b.Blocked) != 0 {
+		t.Errorf("empty values of rows: %s", raw)
 	}
 }
 

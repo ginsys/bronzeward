@@ -37,6 +37,7 @@ type readPlaces struct {
 	// twoForms are the settings that a publication refuses: an old field and its newer document.
 	twoForms []compile.TwoForms
 	composed compile.Composed // today's composition
+	today    places.Result    // composed, read as places
 }
 
 const (
@@ -95,6 +96,7 @@ func readAsPlaces(machine places.Machine, texts []placedText) (readPlaces, error
 	if err != nil {
 		return out, fmt.Errorf("today's composition: %w", err)
 	}
+	out.today = today
 	singles := make([]*places.Result, len(texts)) // read when asked for
 	single := func(i int) (places.Result, error) {
 		if singles[i] == nil {
