@@ -351,6 +351,7 @@ ul.approval-rows pre.diff { max-height: 14rem; }
 .setting .changing .then { margin: var(--s2) 0 0; }
 .setting .changing fieldset { margin: 0; }
 .setting .changing label { display: block; }
+.setting .changing fieldset .alert { margin-block: var(--s2); }
 .setting .changing input, .setting .changing textarea, .setting .changing select { display: block; width: 100%; font-family: var(--font-mono, monospace); }
 .setting .changing .acts { display: flex; flex-wrap: wrap; gap: var(--s2); margin-block: var(--s2) 0; }
 .setting .changing [data-testid="change-answer"] { text-align: start; }
