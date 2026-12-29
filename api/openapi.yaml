@@ -579,7 +579,7 @@ paths:
         setting (persistence and API §3.7). A caller who may not read the machine's own settings gets `machine`,
         `changes`, `release`, `withheld: true` and the settings that a change touches, with no value. It opens no
         secret, writes nothing and asks no node or Talos validation. It does not say what the machine runs. API
-        revision 60.
+        revision 62.
       x-bronzeward-roles: [viewer, author, publisher, warden, admin]
       parameters:
       - name: id
