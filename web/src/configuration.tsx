@@ -114,7 +114,8 @@ export function useHold<T>(got: readonly Load<T>[] | undefined, atOnce: (shown: 
 const HIDDEN = ["secret", "withheld", "not-told"];
 
 // Whether the newer rows hide anything that the shown ones did not: a line, or a text under it, that is secret,
-// withheld or not told. It may say yes where no value left the screen, and must never say no where one did.
+// withheld or not told. It may say yes where no value left the screen, and must never say no where one did. It takes the
+// rows as the page draws them: a row that the answer holds and the page leaves out was never shown.
 export function turnsHidden(before: readonly Row[], after: readonly Row[]): boolean {
   // One entry for each hidden line or text: its setting, who says it, how it is hidden and for which machines.
   const hidden = (rows: readonly Row[]) => rows.flatMap((r) => [
@@ -139,11 +140,14 @@ export function useSchema(contract: string | undefined): { done: boolean; schema
   return { done: got !== undefined && got.contract === contract, schema: got?.schema };
 }
 
+// The rows that the page of a place draws: its own, and on a role's page those of All machines that reach the role.
+const drawn = (place: Place, [all, here = all]: readonly Answer[]) => [placeRows(here!), place === "all" ? [] : widerRows(all!, here!)] as const;
+
 function PlaceItem({ cluster, place }: { cluster: string; place: Place }) {
   const item = `/clusters/${encodeURIComponent(cluster)}`;
   const c = useItem<S["ClusterBody"]>(item);
   const paths = [`${item}/configuration?place=all`, ...(place === "all" ? [] : [`${item}/configuration?place=${place}`])];
-  const [got, hold, column] = useHold(useAnswers<Answer>(paths), (was, now) => turnsHidden(was.flatMap(placeRows), now.flatMap(placeRows)));
+  const [got, hold, column] = useHold(useAnswers<Answer>(paths), (was, now) => turnsHidden(drawn(place, was).flat(), drawn(place, now).flat()));
   const { done, schema } = useSchema(c.kind === "ok" ? c.data.contract : undefined);
   const failed = got?.find((l) => l.kind !== "ok");
   const pending = usePending(failed ?? c, failed === undefined ? "the cluster" : "the configuration");
@@ -152,8 +156,9 @@ function PlaceItem({ cluster, place }: { cluster: string; place: Place }) {
   const [all, here = all] = (got ?? []).map((l) => (l as { data: Answer }).data);
   if (all === undefined || here === undefined || !done) return <>{head}<Loading what="the configuration" /></>;
   const view = viewOf(cluster, [...all.machines, ...all.withoutRole]);
-  const near = sheets(placeRows(here), schema);
-  const wider = place === "all" ? undefined : sheets(widerRows(all, here), schema);
+  const [nearRows, widerOnes] = drawn(place, [all, here]);
+  const near = sheets(nearRows, schema);
+  const wider = place === "all" ? undefined : sheets(widerOnes, schema);
   const role = place === "all" ? "" : roleWords([place]);
   return (
     <>
