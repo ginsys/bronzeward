@@ -4283,13 +4283,13 @@ key independently. The record stores:
 | `operation_id` | for a `202`, the operation it created |
 
 The fingerprint is SHA-256, except for a route whose body can carry
-unextracted input (a draft source update, a library save, an ingestion request or
-a mark on a paused ingestion, whose paths can name a secret mapping key): its
-fingerprint is HMAC-SHA-256 under compilation's digest key, computed inside the
-ingestion package (compilation §4.1). It covers the same parts, with the member
-that carries that input (`document`, or a mark's `marks`) taken out of the
-canonical body and put after them; a library fragment save's `baseRevision` and
-`contract` stay in the body. The record names the key version, and a
+unextracted input (a draft source update, a library fragment save, a change, an
+ingestion request, a first key or a mark on a paused ingestion, whose paths can
+name a secret mapping key): its fingerprint is HMAC-SHA-256 under compilation's
+digest key, computed inside the ingestion package (compilation §4.1). It covers
+the same parts, with the member that carries that input (`document`, a change's
+`value` or a mark's `marks`) taken out of the canonical body and put after them;
+a library fragment save's `baseRevision` and `contract` stay in the body. The record names the key version, and a
 retry's fingerprint is recomputed under that version, not the current one, so a
 rotation of the digest key does not turn a retry into
 `422 idempotency-key-reused`. If the provider can no longer compute under that

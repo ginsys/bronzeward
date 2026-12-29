@@ -154,9 +154,12 @@ func readPins(ctx context.Context, tx *sql.Tx, profile string, pins []string) ([
 		if err := r.Scan(&frv, &p.document, &embedded); err != nil {
 			return err
 		}
+		if err := json.Unmarshal(embedded, &p.embedded); err != nil {
+			return err
+		}
 		p.name = names[frv]
 		read[frv] = p
-		return json.Unmarshal(embedded, &p.embedded)
+		return nil
 	}); err != nil {
 		return nil, err
 	}
