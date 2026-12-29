@@ -227,6 +227,8 @@ func TestComparisonBlocked(t *testing.T) {
 		e.row("", "set", "", "/machine/env/BW_OWN/deeper", sentinel),
 		e.row("", "set", "", "/machine/token", sentinel), // a secret stands there
 		e.row("all", "unset", "", "/machine/token", ""),
+		e.row("", "set", "", "/machine/env/BW_INT", "!!int x"), // tags that the text does not fit
+		e.row("all", "set", "", "/machine/env/BW_TAG", "!foo x"),
 	}
 	good := e.row("", "set", "", "/machine/env/BW_GOOD", "fine")
 	e.row("all", "set", "", "/machine/kubelet/extraConfig"+deep(61), "fine") // at the bound
@@ -391,6 +393,9 @@ func TestComparisonNoPublicationReadsARow(t *testing.T) {
 			Scan(&release); err != nil {
 			t.Fatal(err)
 		}
+		if plan.Release != rel {
+			t.Errorf("the plan is for %s, not for %s", plan.Release, rel)
+		}
 		body, err := json.Marshal(plan)
 		if err != nil {
 			t.Fatal(err)
@@ -533,6 +538,9 @@ func TestComparisonBlamedRow(t *testing.T) {
 		{"not a sibling that leaves out", storedShape{fragments: []shapeText{{"site", "version: v1alpha1\nmachine:\n  kubelet: {extraConfig: {X: old}}\n"}}},
 			[]waitingRow{waiting("sibling", "all", "leave-out", x+"/unused", ""), waiting("child", "worker", "set", x+"/child", "new")},
 			[]string{blockedPlace + " child"}},
+		{"not a leave-out that lost", storedShape{fragments: []shapeText{{"cluster", "version: v1alpha1\nmachine:\n  kubelet: {extraConfig: {X: old}}\n"}}},
+			[]waitingRow{waiting("leave", "all", "leave-out", x+"/child", ""), waiting("child", "worker", "set", x+"/child", "new")},
+			[]string{blockedPlace + " child"}},
 		{"a removed value", storedShape{extra: env("mine"), fragments: []shapeText{{"cluster", env("x")}, {"cluster", env("y")}}},
 			[]waitingRow{waiting("other", "machine", "set", "/machine/env/B", "b"), waiting("removes", "machine", "unset", "/machine/env/A", "")},
 			[]string{blockedPlace + " removes"}},
@@ -566,6 +574,56 @@ func TestComparisonWrittenByTalos(t *testing.T) {
 		waiting("labels", "machine", "set", "/machine/nodeLabels", "{}"))
 	if !*b.Compared || len(b.Blocked) != 0 {
 		t.Errorf("empty values of rows: %s", raw)
+	}
+}
+
+// Talos writes some settings as an empty text where no text gives them: the machine is compared, the
+// setting reads as one that nothing stands at or that is left out, and nothing and that text are the same.
+func TestComparisonEmptyText(t *testing.T) {
+	entry := func(b comparisonBody, doc, pointer string) (comparisonSetting, bool) {
+		i := slices.IndexFunc(b.Settings, func(s comparisonSetting) bool { return s.Document == doc && s.Pointer == pointer })
+		if i < 0 {
+			return comparisonSetting{}, false
+		}
+		return b.Settings[i], true
+	}
+	gone := func(name string, s storedShape, doc, pointer, act, place string) {
+		t.Helper()
+		row := waiting("r", place, act, pointer, "")
+		row.key.Document = doc
+		raw, b := comparedUnit(t, s, row)
+		x, ok := entry(b, doc, pointer)
+		if !*b.Compared || !ok || x.Stored == nil || x.Stored.Value == nil || *x.Stored.Value == `""` ||
+			x.Would != nil && (!x.Would.Deleted || x.Would.Value != nil) || !*x.Changed {
+			t.Errorf("%s: %s %s", name, act, raw)
+		}
+	}
+	for _, s := range [][2]string{{"KubeletConfig", "/image"}, {"KubeNetworkConfig", "/dnsDomain"}, {"KubeClusterConfig", "/clusterName"}} {
+		for _, act := range []string{"unset", "leave-out"} {
+			gone(s[0], storedShape{}, s[0], s[1], act, "machine")
+		}
+	}
+	const domain = "/cluster/network/dnsDomain"
+	old := func(body string) storedShape {
+		return storedShape{fragments: []shapeText{{"cluster", "version: v1alpha1\ncluster:\n  network: {" + body + "}\n"}}}
+	}
+	for _, place := range []string{"all", "machine"} {
+		gone("an old form at "+place, old("dnsDomain: example.test"), "", domain, "leave-out", place)
+	}
+
+	raw, b := comparedUnit(t, storedShape{}, waiting("subnets", "all", "set", "/cluster/network/podSubnets", "[10.9.0.0/16]"),
+		waiting("domain", "all", "leave-out", domain, ""))
+	if x, ok := entry(b, "", domain); !*b.Compared || !ok || *x.Changed {
+		t.Errorf("nothing stood: %s", raw)
+	}
+	raw, b = comparedUnit(t, old("podSubnets: [10.9.0.0/16]"))
+	if x, ok := entry(b, "", "/cluster/network/podSubnets"); !*b.Compared || !ok || *x.Changed {
+		t.Errorf("an old form beside the newer document: %s", raw)
+	}
+	// An empty text that a row types is a value like another.
+	raw, b = comparedUnit(t, storedShape{}, waiting("env", "machine", "set", "/machine/env/BW_EMPTY", `""`))
+	if x, ok := entry(b, "", "/machine/env/BW_EMPTY"); !*b.Compared || !ok || x.Would == nil || x.Would.Value == nil || !*x.Changed {
+		t.Errorf("a typed empty text: %s", raw)
 	}
 }
 
@@ -672,8 +730,8 @@ func TestComparisonSecretElsewhere(t *testing.T) {
 	}
 }
 
-// A finished text read again has to say every value of the result and no more: an empty list or
-// block that Talos writes beside them is no value.
+// A finished text read again has to say every value of the result and no more: an empty list, block
+// or text that Talos writes beside them is no value.
 func TestComparisonReadBack(t *testing.T) {
 	const gone = "version: v1alpha1\nmachine:\n  env:\n    A: a\n    B:\n      $patch: delete\n"
 	read := func(text string) places.Result {
@@ -698,6 +756,9 @@ func TestComparisonReadBack(t *testing.T) {
 		"a block where it is left out":  {gone, "version: v1alpha1\nmachine:\n  env:\n    A: a\n    B:\n      C: c\n", false},
 		"a value that it does not name": {gone, "version: v1alpha1\nmachine:\n  env:\n    A: a\n    C: c\n", false},
 		"a list that it does not name":  {gone, "version: v1alpha1\nmachine:\n  env:\n    A: a\n  certSANs: [c]\n", false},
+		"an empty text added":           {gone, "version: v1alpha1\nmachine:\n  env:\n    A: a\n    C: \"\"\n", true},
+		"an empty text where left out":  {gone, "version: v1alpha1\nmachine:\n  env:\n    A: a\n    B: \"\"\n", true},
+		"an empty text for a value":     {gone, "version: v1alpha1\nmachine:\n  env:\n    A: \"\"\n", false},
 		"another value":                 {gone, "version: v1alpha1\nmachine:\n  env:\n    A: c\n", false},
 		"a value that is missing":       {gone, "version: v1alpha1\nmachine:\n  env: {}\n", false},
 	} {

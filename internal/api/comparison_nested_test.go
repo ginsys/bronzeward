@@ -194,6 +194,21 @@ func TestComparisonNested(t *testing.T) {
 						}
 					}
 
+					// A leave-out that wins, with nothing staying inside its setting, is listed as one.
+					for _, s := range decided.Settings {
+						k := s.Key
+						stays := slices.ContainsFunc(decided.Settings, func(o places.Setting) bool {
+							return o.Key.Document == "" && strings.HasPrefix(o.Key.Pointer, k.Pointer+"/") && !o.Winner.Deletes()
+						})
+						if k.Document != "" || !s.Winner.Deletes() || stays || blocked(k.Pointer) ||
+							!slices.ContainsFunc(waits, func(w waitingRow) bool { return w.key == k && w.act == string(places.ActLeaveOut) }) {
+							continue
+						}
+						if l, ok := listed[k.Pointer]; !ok || l.Would == nil || !l.Would.Deleted {
+							fault("left out", "%s is not listed as left out", k.Pointer)
+						}
+					}
+
 					// a. would says at each setting what the places give, or the setting is blocked.
 					want := map[string]any{}
 					for _, s := range decided.Settings {

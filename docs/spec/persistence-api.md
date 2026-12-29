@@ -3240,12 +3240,17 @@ all.
 - Where a side that a row wrote takes part in what the place rules refuse, the
   setting reads `would.decidedBy: undecided` and stands under `blocked`, also
   where the typed value is the stored one. Its `change` is the first such row;
-  where a removed value uncovers the refusal, the row that removed it.
+  where a removed value uncovers the refusal, the row that removed it. A row that
+  writes a value is named before one that leaves out. A setting below a refused
+  one is not itself said to be refused, and can read as it is stored.
 - A block that holds settings is neither taken from the rows nor listed, unless a
-  row names it, a refusal stands at it, or a value or list that stood there is
-  gone. What is only left out inside a value makes no block of it.
+  row names it, a refusal stands at it, or a value, or a list with something in
+  it, that stood there is gone. What is only left out inside a value makes no
+  block of it.
 - `changed` compares what Talos writes for the stored cluster and for `would`.
-  Nothing, a delete and an empty list or block are the same there.
+  Nothing, a delete and an empty list or block are the same there, and so are
+  nothing and an empty text that Talos writes by itself. A setting that the place
+  rules refuse reads `changed: true`: nothing is composed at it.
 - A stored row is judged again, by the checks of the write and over the machines
   that the write reads: a row that the write would no longer take, a pointer of
   more than 64 steps among them, is `does-not-fit`, with no word on which machine
@@ -3253,11 +3258,11 @@ all.
 - The result with the rows is written out, composed alone and read again. Where
   the finished text does not say each value that the comparison shows, says a
   value where it shows one left out, or says one that it does not show, nothing
-  is compared (`differs`). An empty list or block that Talos writes is no value,
-  and a value that Talos spells otherwise where it writes those settings without
-  the rest (an unquoted `123` as `"123"`) is the same value. So is one that Talos
-  does not write there either, as an empty text. What the place rules refused
-  stays under `blocked`.
+  is compared (`differs`). An empty list, block or text that Talos writes by
+  itself is no value, and a value that Talos spells otherwise where it writes
+  those settings without the rest (an unquoted `123` as `"123"`) is the same
+  value. So is one that Talos does not write there either, as an empty text. What
+  the place rules refused stays under `blocked`.
 - Where the stored texts of the rows that reach a machine total more than 2 MiB,
   nothing is compared (`too-large`, `unreadable: changes`): the rows are listed
   and their texts are not read. A page tells the person to undo some of the
