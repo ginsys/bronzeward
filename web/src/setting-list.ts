@@ -106,7 +106,7 @@ export function search(all: readonly Findable[], typed: string): { hits: Findabl
     const name = names(s);
     const read = `${name} ${firstLine(schemaText(s.help ?? "")).toLowerCase()}`;
     if (!words.every((w) => read.includes(w))) return undefined;
-    return (s.not === undefined ? 0 : 4) + (words.every((w) => name.includes(w)) ? 0 : 2) + (s.kind === "" ? 1 : 0);
+    return (s.not === undefined ? 0 : s.not === "naming" ? 8 : 4) +(words.every((w) => name.includes(w)) ? 0 : 2) + (s.kind === "" ? 1 : 0);
   };
   const keyed = all.filter((s) => s.not === undefined && s.path.includes("*"));
   const hits = all.filter((s) => !keyed.includes(s))
@@ -116,5 +116,5 @@ export function search(all: readonly Findable[], typed: string): { hits: Findabl
     })
     .sort((a, b) => a.r - b.r)
     .map(({ s }) => s);
-  return { hits, keyed: [...keyed].sort((a, b) => (rank(a) ?? 8) - (rank(b) ?? 8)) };
+  return { hits, keyed: [...keyed].sort((a, b) => (rank(a) ?? 12) - (rank(b) ?? 12)) };
 }
