@@ -77,6 +77,12 @@ describe("the list of Talos v1.14", () => {
     expect(search(all, "  ").keyed).toEqual([]);
   });
 
+  test("what names a document comes after every other hit", async () => {
+    const { all } = await load("v1.14");
+    const hits = search(all, "kubeletconfig").hits;
+    expect(hits.slice(-2).map(word)).toEqual(["KubeletConfig /apiVersion", "KubeletConfig /kind"]);
+  });
+
   test("a name that stands in no schema finds the settings that take a name, and nothing else", async () => {
     const { all } = await load("v1.14");
     const found = search(all, "vm.max_map_count");

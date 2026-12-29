@@ -342,12 +342,16 @@ export function Sheets({ groups, view, role }: { groups: readonly Group[]; view:
   ));
 }
 
+// A long name breaks after a dot before it breaks inside a word.
+export const SettingName = ({ name }: { name: string }) => (
+  <span className="setting-name">{shown(name).split(".").map((part, i) => <Fragment key={i}>{i > 0 && <>.<wbr /></>}{part}</Fragment>)}</span>
+);
+
 // `role` is the role whose place is shown; what stands at a role on the page of all machines is named by its machines' roles.
 function SettingRow({ row, name, help, view, role }: { row: Named; name: string; help: string | undefined; view: View; role: string }) {
   return (
     <li className="setting" data-setting={settingWords(row.document, row.pointer)} tabIndex={-1}>
-      {/* A long name breaks after a dot before it breaks inside a word. */}
-      <span className="setting-name">{shown(name).split(".").map((part, i) => <Fragment key={i}>{i > 0 && <>.<wbr /></>}{part}</Fragment>)}</span>
+      <SettingName name={name} />
       <div className="setting-said">
         {row.beats.map((b, i) => (
           <div className="beaten" key={i}>

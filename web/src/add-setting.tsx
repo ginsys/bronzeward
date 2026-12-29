@@ -6,7 +6,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Changeable, type Editing, here, type Target, useChanging } from "./change-form.tsx";
 import { type Named, type Row, settingWords, sheets } from "./configuration-rows.ts";
 import { firstLine } from "./config-tree.ts";
-import { shown, TITLES } from "./configuration.tsx";
+import { SettingName, shown, TITLES } from "./configuration.tsx";
 import { type Findable, findable, search, targetOf, type Why } from "./setting-list.ts";
 import { focusLost } from "./shell.tsx";
 import { secretFieldsFor } from "./talos-secret-fields.ts";
@@ -290,7 +290,7 @@ function Line({ editing, row, own, touched }: { editing: Editing; row: Named & W
   });
   return (
     <li className="setting" ref={li} data-setting={setting} tabIndex={-1}>
-      <span className="setting-name">{shown(row.name)}</span>
+      <SettingName name={row.name} />
       <div className="setting-said" />
       {row.help !== undefined && <p className="help">{firstLine(row.help)}</p>}
       <Changeable editing={own ? editing : { ...editing, target: row.at, may: false }} row={row} role="" bare
