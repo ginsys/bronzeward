@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -497,6 +498,96 @@ func TestComparisonSourceGone(t *testing.T) {
 		waiting("r", "machine", "unset", "/machine/udev/rules", ""))
 	if *b.Compared || b.Reason != "todays-order" {
 		t.Errorf("a list: %s", raw)
+	}
+}
+
+// A row can leave a whole document out. The text with it holds a delete of the document, which has no
+// value: it is compared like any other, and a secret in a document after it stays one.
+func TestComparisonDocumentLeftOut(t *testing.T) {
+	key := base64.StdEncoding.EncodeToString([]byte("BWSYNTH-wireguard-key-0123456789"))
+	shape := storedShape{extra: label("keep", "a") + "---\n" +
+		yamlDoc("WireguardConfig", "name: wg0\nprivateKey: "+key+"\nlistenPort: 51820\n")}
+	leaveOut := func(place, document string) waitingRow {
+		return waitingRow{id: "r", place: place, act: "leave-out", key: places.Key{Document: document}}
+	}
+	// At the workers the document comes from all machines: a machine's own text would win over them.
+	wider := storedShape{extra: yamlDoc("WireguardConfig", "name: wg0\nprivateKey: "+key+"\nlistenPort: 51820\n"),
+		fragments: []shapeText{{"cluster", label("keep", "a")}}}
+	for place, shape := range map[string]storedShape{"worker": wider, "machine": shape} {
+		raw, b := comparedUnit(t, shape, leaveOut(place, "KubeNodeConfig"))
+		line := b.line("KubeNodeConfig", "/labels/keep")
+		// Nothing of the setting is left: no value, only the leave-out where a side says it.
+		want := map[string]string{"worker": "place a; from all a => place (deleted); from role waiting (deleted); beats all a | true 1",
+			"machine": "place a; from machine a => none | true 1"}[place]
+		if !*b.Compared || line != want {
+			t.Errorf("at %s: compared %v %q", place, *b.Compared, line)
+		}
+		if strings.Contains(raw, key) || !strings.Contains(b.line("WireguardConfig/wg0", "/privateKey"), "(secret)") {
+			t.Errorf("at %s, the key: %q", place, b.line("WireguardConfig/wg0", "/privateKey"))
+		}
+	}
+	raw, b := comparedUnit(t, shape, leaveOut("all", "KubeAuditPolicyConfig"))
+	if !*b.Compared || len(b.changed()) > 0 || len(b.Blocked) > 0 {
+		t.Errorf("a document that is stored nowhere: %s", raw)
+	}
+}
+
+// The search of a text with waiting changes passes over a delete of a whole document where it stands: a
+// secret after it is marked at its own place, also behind empty documents. A delete beside anything else
+// stays refused, and so does the delete itself for the search of a stored text.
+func TestComparisonDocumentDeleteSearch(t *testing.T) {
+	text := func(s string) ingest.Sanitized {
+		out, err := ingest.Rebuilt(s, ingest.Declarations{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	deleted := yamlDoc("KubeNodeConfig", "$patch: delete\n")
+	secret := yamlDoc("WireguardConfig", "name: wg0\nprivateKey: c3ludGhldGlj\n")
+	for doc, s := range map[int]string{1: deleted + "---\n" + secret, 2: "---\n---\n" + deleted + "---\n" + secret} {
+		paths, err := ingest.SecretPathsPastDeletes(text(s))
+		elsewhere := func(p ingest.Path) bool { return p.Doc != doc || !slices.Equal(p.Pointer, []string{"privateKey"}) }
+		if err != nil || len(paths) == 0 || slices.ContainsFunc(paths, elsewhere) {
+			t.Errorf("document %d: %v %v", doc, err, paths)
+		}
+	}
+	if _, err := ingest.SecretPaths(text(deleted)); err == nil {
+		t.Error("the search of a stored text reads the delete")
+	}
+	for name, s := range map[string]string{
+		"a member beside it":  yamlDoc("KubeNodeConfig", "$patch: delete\nlabels: {a: b}\n"),
+		"a version no string": "apiVersion: 1\nkind: KubeNodeConfig\n$patch: delete\n",
+	} {
+		if _, err := ingest.SecretPathsPastDeletes(text(s)); err == nil {
+			t.Errorf("%s: read", name)
+		}
+	}
+}
+
+// A stored text that starts with empty documents keeps its password hidden where a row leaves it out.
+func TestComparisonSecretBehindEmptyDocuments(t *testing.T) {
+	const password = "BWSYNTH-behind"
+	const pointer = "/machine/registries/config/reg.example.test/auth/password"
+	text := "---\n---\n" + yamlDoc("HostnameConfig", "$patch: delete\n") +
+		"---\nversion: v1alpha1\nmachine:\n  registries: {config: {reg.example.test: {auth: {password: " + password + "}}}}\n"
+	raw, b := comparedUnit(t, storedShape{fragments: []shapeText{{"cluster", text}}}, waiting("r", "worker", "leave-out", pointer, ""))
+	if !*b.Compared || strings.Contains(raw, password) || !strings.Contains(b.line("", pointer), "(secret)") {
+		t.Errorf("compared %v %q", *b.Compared, b.line("", pointer))
+	}
+}
+
+// A null of a library text gives no setting, so a leave-out of its block meets none there.
+func TestComparisonLibraryNull(t *testing.T) {
+	m := storedShape{fragments: []shapeText{{"cluster", yamlDoc("KubeNodeConfig", "labels: {keep: a, gone: null}\n")}}}.
+		build(t, shapeBase(t, "v1.14", machine.TypeWorker))
+	b := comparisonBody{Settings: []comparisonSetting{}}
+	row := waitingRow{id: "r", place: "worker", act: "leave-out", key: places.Key{Document: "KubeNodeConfig", Pointer: "/labels"}}
+	if err := b.touched(m, []waitingRow{row}); err != nil {
+		t.Fatal(err)
+	}
+	if len(b.Settings) != 1 || b.Settings[0].Pointer != "/labels/keep" {
+		t.Errorf("%+v", b.Settings)
 	}
 }
 

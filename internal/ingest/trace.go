@@ -324,7 +324,14 @@ type SecretLeaves struct{ paths []Path }
 // and no reference, with each other place that is or holds the same node by an alias. A stored text has
 // none unless it was stored before the machinery knew the field. A key that is such a node is refused, and so
 // is a document's kind or name: they name each setting of the document.
-func SecretPaths(s Sanitized) ([]Path, error) {
+func SecretPaths(s Sanitized) ([]Path, error) { return secretPaths(s, false) }
+
+// SecretPathsPastDeletes is SecretPaths without looking into a document that only leaves a whole
+// document out, which holds no value. It is for a text with waiting changes in it, where such a
+// delete can stand for any kind (persistence-api.md §3.7); the machinery takes it for one kind alone.
+func SecretPathsPastDeletes(s Sanitized) ([]Path, error) { return secretPaths(s, true) }
+
+func secretPaths(s Sanitized, pastDeletes bool) ([]Path, error) {
 	docs, err := parseStream(s.Documents())
 	if err != nil {
 		return nil, err
@@ -332,6 +339,9 @@ func SecretPaths(s Sanitized) ([]Path, error) {
 	var out []Path
 	held := map[*yaml.Node]bool{}
 	for i, d := range docs {
+		if pastDeletes && wholeDelete(root(d)) {
+			continue
+		}
 		pointers, err := schemaPointers(d, i, nil)
 		if err != nil {
 			return nil, err
@@ -362,6 +372,24 @@ func SecretPaths(s Sanitized) ([]Path, error) {
 		return nil
 	})
 	return out, err
+}
+
+// wholeDelete reports whether n holds what names a document, `$patch: delete`, and nothing else, each
+// a plain string.
+func wholeDelete(n *yaml.Node) bool {
+	if n == nil || n.Kind != yaml.MappingNode {
+		return false
+	}
+	seen := map[string]string{}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		k, v := n.Content[i], n.Content[i+1]
+		if !slices.Contains([]string{"apiVersion", "kind", "name", "$patch"}, k.Value) ||
+			v.Kind != yaml.ScalarNode || v.ShortTag() != "!!str" || v.Anchor != "" {
+			return false
+		}
+		seen[k.Value] = v.Value
+	}
+	return seen["kind"] != "" && seen["$patch"] == "delete"
 }
 
 // SchemaSecretLeaves is the places of s, with its values resolved, that hold a secret field of the

@@ -136,8 +136,14 @@ func (r Result) Secret(s Side) bool {
 
 // Keys is the key of each setting that t holds, in order. A null has its key too, as
 // else a null could be told from a value. An error is a text that cannot be read as settings.
-func Keys(t Text) ([]Key, error) {
-	r, err := read(0, t, breaks{nullCounts: true})
+func Keys(t Text) ([]Key, error) { return keys(t, breaks{nullCounts: true}) }
+
+// Given is Keys without the nulls, which give no setting (compilation §6.4): for a text whose nulls the
+// caller may tell from a value.
+func Given(t Text) ([]Key, error) { return keys(t, breaks{}) }
+
+func keys(t Text, brk breaks) ([]Key, error) {
+	r, err := read(0, t, brk)
 	if err != nil {
 		return nil, err
 	}

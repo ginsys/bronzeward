@@ -328,8 +328,11 @@ type placedAnswer struct {
 }
 
 // mark notes the secret places of text i, and is false where it cannot be read.
-func (a *placedAnswer) mark(i int) bool {
-	p, err := ingest.SecretPaths(a.texts[i].Body)
+func (a *placedAnswer) mark(i int) bool { return a.markBy(i, ingest.SecretPaths) }
+
+// markBy is mark with the search that finds the places.
+func (a *placedAnswer) markBy(i int, search func(ingest.Sanitized) ([]ingest.Path, error)) bool {
+	p, err := search(a.texts[i].Body)
 	if a.marked == nil {
 		a.marked = map[int][]ingest.Path{}
 	}
