@@ -936,11 +936,10 @@ way of working (ginsys/bronzeward#1732): a person saves a library fragment or
 profile with no draft and no cluster. A save moves a library head and nothing
 else: no adoption, release or machine.
 
-**Built:** `PUT` and `DELETE /library/fragments/{name}` (API revision 57) and
-the same two routes for a profile (API revision 59), each with every check, role
-and refusal of this section that concerns one item. **Specified, not built:** a
-fragment saved together with profiles (the `profiles` body member, unknown
-today, and the answer's `profiles`), `heldBy`, a command, and a web page.
+**Built:** `PUT` and `DELETE /library/fragments/{name}` (API revision 57), the
+same two routes for a profile (API revision 59), and a fragment saved together
+with profiles and `heldBy` (API revision 60), each with every check, role and
+refusal of this section. **Specified, not built:** a command and a web page.
 
 #### What is stored
 
@@ -1052,11 +1051,25 @@ document is not found: the function knows no Talos field, and the publication
 that composes them refuses them, as today. A profile that already breaks the rule
 stays and composes as today; its next save is refused.
 
-**A fragment saved together with profiles** is all or nothing. After the
-fragment's own checks, each named profile, in name order, is refused where its
-`baseRevision` is not its current revision, where it holds no revision of this
-fragment (`rule: profile-not-holding`), or where it then breaks the rule above.
-The refusal names that profile.
+**A fragment saved together with profiles** is all or nothing. `profiles` names
+library profiles only, at most 64, each once and each with its `baseRevision`,
+or the request is `400 invalid-request`; an empty list is as none. The new text
+takes the place of the one of its name in each. After the fragment's own checks
+(its text, then its `baseRevision` and `contract`), each named profile, in name
+order, is refused:
+
+1. where its `baseRevision` is not its current revision, as for a profile that
+   is taken out or unknown (`rule: stale-base`);
+2. where it holds no revision of this fragment (`rule: profile-not-holding`);
+3. where its texts, the new one included, hold more than 4 MiB
+   (`rule: profile-too-large`), or those of the profiles up to it, the new one
+   counted once for each, do (`rule: profiles-too-large`), both path `profiles`
+   and counted before that profile's texts are read;
+4. where it then breaks the rule above.
+
+The first that fails answers, and the refusal names that `profile`. The pins a
+profile keeps need not be their fragments' newest. The answer carries `profiles`
+where some were named.
 
 #### Refusals
 
@@ -1069,7 +1082,9 @@ The refusal names that profile.
 
 #### The transaction
 
-The text's checks run outside the transaction (§5 rule 1). The transaction takes,
+The text's checks run outside the transaction (§5 rule 1), and so does the check
+of each profile named with a fragment: a base that passes names pins that never
+change, and the transaction reads every head's base again. The transaction takes,
 in the order of §5 rule 5:
 
 1. the idempotency-key lock and the installation state `FOR SHARE`;
@@ -1107,9 +1122,15 @@ pages have no button for taking out; the command line has it.
 
 #### Where an item is used
 
-- A library fragment's head gains `heldBy`: each profile whose current revision
-  holds a revision of the name, with `profile`, `name`, `revision`,
-  `fragmentRevision` and that revision's `number`.
+- A library fragment's head gains `heldBy`, on its item and on a save's answer,
+  not in lists: each profile the reader may read whose current revision holds a
+  revision of the name. That is every library profile, and a cluster's own where
+  the reader may read that cluster; one they may not read is not listed and not
+  counted. Each has `profile`, `cluster` (null for a library profile), `name`,
+  `revision`, `fragmentRevision` and that revision's `number`. The list has no
+  limit. A save's `profiles` takes library profiles only, so a client offers for
+  it the entries whose `cluster` is null. The head's `ETag` does not move when
+  `heldBy` does.
 - Clusters are read as today (`GET /fragments/{id}/adoptions` and
   `/profiles/{id}/adoptions`). A cluster the reader may not read is not listed and
   not counted (choice §17.70), and a page then says "in the clusters you may
@@ -4992,6 +5013,7 @@ API revisions:
 | 58 | Changes that wait, "Use the wider value" and "Leave it out here" (§3.7, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `POST /clusters/{id}/changes` takes the acts `unset` and `leave-out`, which an earlier server answers `422` `rule: not-built`. A `set` whose value holds a YAML alias or nests more than 64 deep, taken since revision 55, is now refused `422` `rule: not-a-setting`, and so is a change whose `pointer` has more than 64 steps, taken by revisions 55 to 57, `422` `rule: too-long`; a client of an earlier revision is otherwise unaffected, and no client minimum moves |
 | 59 | Saving a library profile with no draft (§3.1.3, [ginsys/bronzeward#1732](https://github.com/ginsys/bronzeward/issues/1732)): `PUT` and `DELETE /library/profiles/{name}`. A client of an earlier revision is unaffected, and a client that uses them first reads `apiRevision`: an earlier server answers `404`. No client minimum moves |
 | 60 | Bounds on a stored text (compilation §2.3 step 2, §3.1.2, [ginsys/bronzeward#1767](https://github.com/ginsys/bronzeward/issues/1767)): the rules `text-too-large` and `text-too-deep`. A text with an alias that writes out to more than 512 KiB, or one that nests more than 128 deep, is refused where it is taken, and where it is already stored the reads and writes of §3.1.2 say so instead of writing it out; no client minimum moves |
+| 60 | A fragment saved together with its profiles, and who holds it (§3.1.3, [ginsys/bronzeward#1732](https://github.com/ginsys/bronzeward/issues/1732)): the optional `profiles` body member of `PUT /library/fragments/{name}`, the answer's `profiles`, and `heldBy` on a shared fragment's item and on that answer. A client of an earlier revision is unaffected, and a client that sends `profiles` first reads `apiRevision`: an earlier server answers `400`. No client minimum moves |
 
 ### 9.2 Resources and routes
 
@@ -5065,7 +5087,7 @@ the first-key supply and the talos-access read name the two key permissions,
 | `PUT` or `DELETE /drafts/{id}/fragments/{name}`, `/profiles/{name}`, `/assignments/{machine}`. The body of a fragment or profile entry may carry `scope`: `cluster` (the default) or `library` (a library entry, §3.1.1; API revision 19); a `DELETE` of a fragment or profile takes no body and selects its scope by the query parameter `scope` (`cluster`, the default, or `library`, a removal of the library head; any other value is `400 invalid-request`), `404 not-found` where that scope holds no such name. A `PUT` body's `baseRevision`, and the `baseRevision` query of a `DELETE` of any of the three, name the revision the author read (§3.1; API revision 28): an identifier of the entry's revision kind, once, else `400 invalid-request`, a `null` or empty one included; where the write takes a base from the head and it is not the head's current revision, or is absent where the head holds one, `409 conflict` with `rule: stale-base`, naming `draft`, `name` or `machine`, and `head`. The `PUT` body of a library fragment (`scope: library`) takes `contract` (API revision 47, §3.1.1): required with the name's first revision, kept by a later one; a body at cluster scope that names it is refused. The `PUT` body of a library entry (`scope: library`) also takes `adoptedRevision` (§3.1.1; API revision 30): an identifier of the entry's revision kind, once, else `400 invalid-request`, as `baseRevision`, and on a library entry alone (`400` with any other scope, and on a `DELETE`); where it is not the revision the cluster's adoption of the name holds, or is absent where it holds one, `409 conflict` with `rule: stale-base` and `scope: adoption`, naming `draft`, `name` and `head` | 200, ETag | `author`; `If-Match` |
 | `PUT` or `DELETE /drafts/{id}/adoptions/{kind}/{name}`, `kind` `fragments` or `profiles` (an adoption entry, §3.1.1; API revision 19): the `PUT` body names `revision`, any existing revision of that library name, and `adoptedRevision`, the library revision the cluster's adoption held when its author read it (absent: none; API revision 30; the entry's `base` is recorded by the server from that read, §3.1.1); a `DELETE` takes `adoptedRevision` as its one query parameter, with the same meaning; `adoptedRevision` is once, an identifier of the kind's revision, else `400 invalid-request`, a `null` or empty one included, and where it is not the revision the adoption holds, `409 conflict` with `rule: stale-base` and `scope: adoption`, naming `draft`, `name` and `head`, before any other refusal of the entry; `DELETE` removes the adoption (revision none, counter advanced, recording the entry's `base`), `404 not-found` where it holds no revision, an adoption this draft introduced is dropped (the checks of each case are the table in §3.1.1), refused `422` at publication when the cluster's view of the name is then none and a pin or selection needs it; a library revision with reference rows is `422 validation-failed` with rule `library-reference` when written; an entry that makes the name both adopted and cluster-scope is refused at publication with rule `name-in-two-scopes`; a name whose library head has no revision as published is refused with rule `library-removed`, whatever revision the entry names; an adoption entry, adoption removal or detachment replaces any other entry of that kind and name in the draft, and so does a library entry (§3.1.1, "One slot per name"; §3.1.1 lists which rules are update-time and which publication-only) | 200, ETag | `author`; `If-Match` |
 | `POST /drafts/{id}/adoptions/{kind}/{name}/detachments` (stop following a library name, §3.1.1; API revision 19; no body, and the query `adoptedRevision`, the library revision the cluster's adoption held when its author read it, as for an adoption removal, API revision 30): in one draft transaction writes a cluster-scope entry of that name from the adopted revision's text and the removal of the adoption; `404 not-found` where the cluster has no adoption of the name (a removed one is none; an adoption this draft introduced is dropped, §3.1.1 table); it replaces any other entry of the name in the draft (§3.1.1); `422 validation-failed` with rule `detach-pin-not-in-view` at publication, for a profile whose pins the cluster's view does not hold | 200, ETag | `author`; `If-Match` |
-| `PUT /library/fragments/{name}` (saves a library fragment with no draft, §3.1.3; API revision 57; body `document`, `baseRevision` and `contract`, as §3.1.3 says). The route is keyed (§7.1) and takes no `If-Match` | 201 for a new name, else 200; the head as its `GET` gives it, ETag | installation-wide: `author` from a person, `publisher` from a service |
+| `PUT /library/fragments/{name}` (saves a library fragment with no draft, §3.1.3; API revision 57; body `document`, `baseRevision`, `contract` and, from API revision 60, `profiles`, as §3.1.3 says). The route is keyed (§7.1) and takes no `If-Match` | 201 for a new name, else 200; the head as its `GET` gives it, ETag | installation-wide: `author` from a person, `publisher` from a service |
 | `DELETE /library/fragments/{name}?baseRevision=` (takes a library fragment out, §3.1.3; API revision 57; no body): `404 not-found` for no such head or one taken out, `409 conflict` with `rule: stale-base` | 204 | installation-wide: `author` from a person, `publisher` from a service |
 | `PUT /library/profiles/{name}` (saves a library profile with no draft, §3.1.3; API revision 59; body `fragments` and `baseRevision`). It takes no `If-Match` | 201 for a new name, else 200; the head as its `GET` gives it, ETag | installation-wide: `author` from a person, `publisher` from a service |
 | `DELETE /library/profiles/{name}?baseRevision=` (takes a library profile out, §3.1.3; API revision 59; no body): `404 not-found` for no such head or one taken out, `409 conflict` with `rule: stale-base` | 204 | installation-wide: `author` from a person, `publisher` from a service |
@@ -7834,7 +7856,7 @@ entry is published with `publisher` installation-wide; any other draft needs
 `publisher` on its cluster. Not chosen: any `author` writing a library entry in
 any draft, as today; `publisher` on the draft's cluster for such a draft, on the
 ground that an installation-wide `author` wrote the entry. A save with no draft
-(§3.1.3; built for a fragment) needs `author` installation-wide from a person
+(§3.1.3) needs `author` installation-wide from a person
 and `publisher` installation-wide from a service.
 
 **The role an act records** (choice §17.69). §10.3.4's rule holds on the cluster
