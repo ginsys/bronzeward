@@ -3,7 +3,7 @@
 // and never "working": a held key is one a node accepted when it was supplied, and a later CA
 // replacement can make it stale. The words are for a person: no status token, no path, no policy.
 
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import type { components } from "./api/v1";
 import { type Load, Ref, useItem } from "./list.tsx";
 import { useRoles } from "./shell.tsx";
@@ -76,12 +76,17 @@ export function TalosAccessView({ load }: { load: Load<TalosAccess> }) {
 
 // The read runs only where this component is mounted, and it is mounted only for a warden: a hook
 // cannot be conditional, so the gate is the parent's.
-function TalosAccessRead({ cluster }: { cluster: string }) {
-  return <TalosAccessView load={useItem<TalosAccess>(`/clusters/${encodeURIComponent(cluster)}/talos-access`)} />;
+function TalosAccessRead({ cluster, onEnd }: { cluster: string; onEnd?: ((cluster: string) => void) | undefined }) {
+  const load = useItem<TalosAccess>(`/clusters/${encodeURIComponent(cluster)}/talos-access`);
+  // Told when the read has ended, a failed one included: what stands under this line waits for that.
+  const ended = load.kind !== "loading";
+  useEffect(() => { if (ended) onEnd?.(cluster); }, [ended, cluster, onEnd]);
+  return <TalosAccessView load={load} />;
 }
 
 // The sign for a cluster: nothing, and no request, unless the roles hold warden, a person's floor for the read. The
 // server's refusal stays authoritative; this only keeps the page from asking what it will be refused.
-export function TalosAccessSign({ cluster }: { cluster: string }) {
-  return useRoles().includes("warden") ? <TalosAccessRead cluster={cluster} /> : null;
+export function TalosAccessSign({ cluster, onEnd }: { cluster: string; onEnd?: (cluster: string) => void }) {
+  // Keyed, so that another cluster's answer never ends this one's wait.
+  return useRoles().includes("warden") ? <TalosAccessRead key={cluster} cluster={cluster} onEnd={onEnd} /> : null;
 }

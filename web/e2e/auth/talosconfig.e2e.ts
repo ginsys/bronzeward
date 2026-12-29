@@ -87,7 +87,9 @@ describe("the administrator talosconfig and kubeconfig", () => {
     await connect();
     await $('nav[aria-label="Main"]').$("a=Clusters").click();
     await $("main").$(`a=${CLUSTER}`).click();
-    await expect($("button=Download talosconfig")).toBeEnabled({ wait: 30_000 });
+    // Shown once the Talos access read above it has ended (ginsys/bronzeward#1773).
+    await expect($("button=Download talosconfig")).toBeDisplayed({ wait: 30_000 });
+    await expect($("button=Download talosconfig")).toBeEnabled();
     await expect($("button=Download kubeconfig")).toBeEnabled();
     // Counts what the page puts on the clipboard from here on, and notes a console line that holds a key or certificate.
     await browser.execute((pem: string) => {

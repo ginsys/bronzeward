@@ -9,6 +9,7 @@ import { ClusterItem } from "./cluster-page.tsx";
 import { ReadsProvider, type Reads } from "./list.tsx";
 import { view } from "./resources.tsx";
 import { type Role, ShellContext } from "./shell.tsx";
+import { StatusPage } from "./states.tsx";
 
 const ID = /\b(cl|mch|drf|rel|pln|op|ing|ibr|asg|asr)_[a-z0-9]+/;
 const CL = "cl_aaaa";
@@ -186,11 +187,36 @@ describe("what stands below the next step", () => {
     hours.value = "7";
     serve(3);
     const restore = unanswered("/machines/mch_2x/position");
+    const restoreTalos = unanswered(`/clusters/${CL}/talos-access`);
     await settled(draw(1));
+    restoreTalos();
     restore();
     expect(box.querySelector('input[name="hours"]')).toBe(hours);
     expect(hours.value).toBe("7");
     expect(hidden("Machines")).toBe(false);
+    expect(hidden("Administrator access")).toBe(false);
+  });
+  test("for a warden, administrator access waits for the Talos access read, and a failed read ends the wait", async () => {
+    serve(2);
+    const restore = unanswered(`/clusters/${CL}/talos-access`);
+    await settled(draw(0));
+    restore();
+    expect(hidden("Machines")).toBe(false);
+    expect(hidden("Administrator access")).toBe(true);
+    delete served[`/clusters/${CL}/talos-access`];
+    await settled(draw(1));
+    expect(hidden("Administrator access")).toBe(false);
+  });
+  test("the next step is announced once, when it is known", async () => {
+    serve(2);
+    const said = () => [...box.querySelectorAll('[data-testid="page-status"] p')].map((p) => p.textContent);
+    const restore = unanswered("/machines/mch_1x/position");
+    await settled(h(StatusPage, null, draw(0)));
+    restore();
+    expect(said().join()).not.toContain("Reading the next step.");
+    await settled(h(StatusPage, null, draw(1)));
+    const step = box.querySelector('[data-testid="next-step-bar"] p')!.textContent;
+    expect(said().filter((s) => s === step)).toHaveLength(1);
   });
   test("a machines read that failed shows it, with no next step", async () => {
     serve(2);
