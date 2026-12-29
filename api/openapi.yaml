@@ -3994,7 +3994,7 @@ components:
           type: string
           maxLength: 512
           description: Kind or Kind/name; empty for the v1alpha1 document.
-        pointer: {type: string, maxLength: 1024, description: 'The setting, a JSON pointer.'}
+        pointer: {type: string, maxLength: 1024, description: 'The setting, a JSON pointer of at most 64 steps.'}
         value: {type: string, maxLength: 65536, description: The value as YAML text.}
         baseRevision:
           type: integer

@@ -68,9 +68,11 @@ func (in *changeInput) check(*API) error {
 		return errors.New("act is set, unset, leave-out, attach or detach")
 	case in.BaseRevision != nil && *in.BaseRevision < 1:
 		return errors.New("baseRevision is a change's revision")
-	case len(in.Document) > maxChangeDocument, in.Pointer != nil && len(*in.Pointer) > maxChangePointer, in.Value.Size() > maxChangeValue:
+	case len(in.Document) > maxChangeDocument, in.Value.Size() > maxChangeValue,
+		in.Pointer != nil && (len(*in.Pointer) > maxChangePointer || strings.Count(*in.Pointer, "/") > ingest.MaxSteps):
 		return refuse(http.StatusUnprocessableEntity, "validation-failed", fmt.Sprintf(
-			"a document is at most %d bytes, a pointer %d and a value %d", maxChangeDocument, maxChangePointer, maxChangeValue)).
+			"a document is at most %d bytes, a pointer %d bytes and %d steps, and a value %d bytes",
+			maxChangeDocument, maxChangePointer, ingest.MaxSteps, maxChangeValue)).
 			with("rule", "too-long")
 	case in.Act == "attach" || in.Act == "detach":
 		return nil // refused in the transaction, after the checks that come first

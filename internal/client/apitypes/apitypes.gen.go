@@ -2877,7 +2877,7 @@ type ChangeInput struct {
 	Machine  *string           `json:"machine,omitempty"`
 	Place    *ChangeInputPlace `json:"place,omitempty"`
 
-	// Pointer The setting, a JSON pointer.
+	// Pointer The setting, a JSON pointer of at most 64 steps.
 	Pointer *string `json:"pointer,omitempty"`
 
 	// Value The value as YAML text.
