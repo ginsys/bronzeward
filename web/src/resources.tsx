@@ -118,13 +118,15 @@ function ListOf<T>({ label, path, query = "", cols, empty, keyOf = byId, head, s
 // `actions` are the page's header actions, and `lines` the lines under its title, drawn once the item is read.
 // `where` is the page's line of links above the title (where.tsx), drawn once the item is read; `unread` is the line before that and when
 // the read failed, which names only the section, because that does not depend on the item.
-// `keeps`, for a page that holds typed text: where a later read fails, what was read stays, under the reason.
-function ItemOf<T>({ path, what, title, children, n, onSettled, head = false, actions, lines, where, unread, keeps = false }: { path: string; what: string; title: (t: T | undefined) => ReactNode; children: (t: T) => ReactNode; n?: number; onSettled?: () => void; head?: boolean; actions?: (t: T) => ReactNode; lines?: (t: T) => ReactNode; where?: (t: T) => ReactNode; unread?: ReactNode; keeps?: boolean }) {
+// `keeps` says by what was read whether it stays, under the reason, where a later read fails. A library entry's page asks
+// for it, for the text a person types there: the library is read with a role on any one cluster (persistence and API §10.6),
+// not only on the cluster a refusal is about.
+function ItemOf<T>({ path, what, title, children, n, onSettled, head = false, actions, lines, where, unread, keeps }: { path: string; what: string; title: (t: T | undefined) => ReactNode; children: (t: T) => ReactNode; n?: number; onSettled?: () => void; head?: boolean; actions?: (t: T) => ReactNode; lines?: (t: T) => ReactNode; where?: (t: T) => ReactNode; unread?: ReactNode; keeps?: (t: T) => boolean }) {
   const item = useItem<T>(path, undefined, n, onSettled);
   const pending = usePending(item, what);
   const last = useRef<T>(undefined);
   if (item.kind === "ok") last.current = item.data;
-  const t = item.kind === "ok" ? item.data : keeps ? last.current : undefined;
+  const t = item.kind === "ok" ? item.data : last.current !== undefined && keeps?.(last.current) === true ? last.current : undefined;
   const line = t === undefined ? unread : where?.(t);
   return <>{head ? <PageHead heading={title(t)} where={line} actions={t === undefined ? undefined : actions?.(t)}>{t === undefined ? undefined : lines?.(t)}</PageHead> : <>{line}<h2>{title(t)}</h2></>}{t === undefined ? pending : <>{pending}{children(t)}</>}</>;
 }
@@ -349,7 +351,7 @@ export function SourceItem({ kind, id, opened = false }: { kind: Kind; id: strin
   // Counts the saves made on this page: each one reads the item, its revisions and its adoptions again.
   const [saves, saved] = useState(0);
   return (
-    <ItemOf<Source> n={saves} keeps={kind === "fragment"} path={path} what={`the ${kind}`} head where={() => inSection("/sources")} unread={inSection("/sources")} title={(s) => s !== undefined && "name" in s ? `${cap(kind)} ${s.name}` : cap(kind)}>
+    <ItemOf<Source> n={saves} keeps={(s) => s.cluster === null}path={path} what={`the ${kind}`} head where={() => inSection("/sources")} unread={inSection("/sources")} title={(s) => s !== undefined && "name" in s ? `${cap(kind)} ${s.name}` : cap(kind)}>
       {(s) => (
         <>
           <Note line={firstSentence(sourceNote(kind))} parts={[sourceNote(kind)]} />
