@@ -247,6 +247,7 @@ func routes() []*route {
 		read(inventory(readOnlyPost(m(post, "/discoveries", warden), func() input { return &discoveryInput{} })), postDiscovery),
 		draftCreation().on(scopedTo(fromBodyCluster, m(post, "/drafts", author))),
 		scopedTo(fromCluster, list("/clusters/{id}/changes", listChanges)),
+		scopedTo(fromCluster, read(g("/clusters/{id}/changes/comparison"), getComparison)),
 		changeWrite().on(scopedTo(fromCluster, m(post, "/clusters/{id}/changes", author))),
 		changeUndo().on(scopedTo(fromCluster, m(del, "/clusters/{id}/changes/{change}", author))),
 		// A deletion is installation-wide and a person's (§3.6). It takes the installation state FOR

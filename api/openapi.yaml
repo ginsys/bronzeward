@@ -570,6 +570,38 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ChangeBody'}
         default: {$ref: '#/components/responses/Problem'}
+  /clusters/{id}/changes/comparison:
+    get:
+      operationId: getClustersIdChangesComparison
+      tags: [clusters]
+      description: >-
+        For one machine, what the stored cluster gives it and what it would get with the waiting changes, setting by
+        setting (persistence and API §3.7). A caller who may not read the machine's own settings gets `machine`,
+        `changes`, `release`, `withheld: true` and the settings that a change touches, with no value. It opens no
+        secret, writes nothing and asks no node or Talos validation. It does not say what the machine runs. API
+        revision 60.
+      x-bronzeward-roles: [viewer, author, publisher, warden, admin]
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string}
+      - name: machine
+        in: query
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            Bronzeward-Request-ID: {$ref: '#/components/headers/RequestID'}
+            Bronzeward-Epoch: {$ref: '#/components/headers/Epoch'}
+            Bronzeward-Recovery-Mode: {$ref: '#/components/headers/RecoveryMode'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Comparison'}
+        default: {$ref: '#/components/responses/Problem'}
   /clusters/{id}/changes/{change}:
     delete:
       operationId: deleteClustersIdChangesChange
@@ -5375,6 +5407,122 @@ components:
         revision: {type: string}
         layer: {type: string}
         profile: {type: string}
+      additionalProperties: false
+    Comparison:
+      type: object
+      required: [machine, changes, release, settings]
+      properties:
+        machine:
+          type: object
+          required: [id, name, role]
+          properties:
+            id: {type: string}
+            name: {type: [string, 'null']}
+            role: {type: [string, 'null']}
+          additionalProperties: false
+        changes:
+          description: >-
+            Each waiting change of a place that the machine is in. Where the list of changes differs, the answer is
+            outdated.
+          type: array
+          items:
+            type: object
+            required: [id, revision, reaches]
+            properties:
+              id: {type: string}
+              revision: {type: integer}
+              reaches: {type: boolean, description: False at a role for a machine whose role is not recorded.}
+            additionalProperties: false
+        release:
+          oneOf:
+          - {$ref: '#/components/schemas/ConfigurationRelease'}
+          - {type: 'null'}
+        withheld: {type: boolean, description: The caller may not read the machine's own settings.}
+        compared: {type: boolean, description: False where nothing is compared, which never means no change.}
+        reason:
+          type: string
+          enum: [no-import-base, secret-not-text, not-composed, differs, not-settings, too-large]
+          description: too-large says that the waiting texts that reach the machine pass 2 MiB.
+        unreadable:
+          type: string
+          enum: [stored, changes]
+          description: Which side cannot be read, the stored cluster or the one with the changes.
+        settings:
+          type: array
+          items: {$ref: '#/components/schemas/ComparisonSetting'}
+        blocked:
+          description: Why the changes cannot be saved. Talos is not asked yet.
+          type: array
+          items:
+            type: object
+            required: [kind, message]
+            properties:
+              kind: {type: string, enum: [does-not-fit, place]}
+              message: {type: string}
+              settings:
+                type: array
+                items:
+                  type: object
+                  required: [document, pointer]
+                  properties:
+                    document: {type: string}
+                    pointer: {type: string}
+                  additionalProperties: false
+              change: {type: string}
+            additionalProperties: false
+        refused:
+          type: array
+          items: {$ref: '#/components/schemas/ConfigurationFault'}
+      additionalProperties: false
+    ComparisonSetting:
+      type: object
+      required: [document, pointer, changes]
+      properties:
+        document: {type: string}
+        pointer: {type: string}
+        stored: {$ref: '#/components/schemas/ComparisonValue', description: Absent where no text says the setting.}
+        would: {$ref: '#/components/schemas/ComparisonValue', description: Absent where no text would say it.}
+        changed: {type: boolean}
+        changes:
+          description: The waiting changes that touch the setting.
+          type: array
+          items: {type: string}
+      additionalProperties: false
+    ComparisonValue:
+      type: object
+      required: [decidedBy]
+      properties:
+        value: {type: string}
+        deleted: {type: boolean}
+        secret: {type: boolean}
+        decidedBy: {type: string, enum: [place, order, together, undecided]}
+        from: {$ref: '#/components/schemas/ComparisonSide'}
+        beats:
+          type: array
+          items: {$ref: '#/components/schemas/ComparisonSide'}
+        same:
+          type: array
+          items: {$ref: '#/components/schemas/ComparisonSide'}
+        sides:
+          type: array
+          items: {$ref: '#/components/schemas/ComparisonSide'}
+      additionalProperties: false
+    ComparisonSide:
+      type: object
+      required: [place, own, document, pointer]
+      properties:
+        place: {type: string, enum: [all, role, machine]}
+        own: {type: boolean}
+        fragment: {type: string}
+        revision: {type: string, description: Absent for what a waiting change wrote.}
+        layer: {type: string}
+        profile: {type: string}
+        document: {type: string}
+        pointer: {type: string}
+        value: {type: string}
+        deleted: {type: boolean}
+        secret: {type: boolean}
+        waiting: {type: boolean, description: A waiting change wrote it.}
       additionalProperties: false
     ConfigurationForms:
       type: object

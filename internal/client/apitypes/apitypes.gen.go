@@ -290,6 +290,117 @@ func (e ClusterDeletionBodyRole) Valid() bool {
 	}
 }
 
+// Defines values for ComparisonBlockedKind.
+const (
+	ComparisonBlockedKindDoesNotFit ComparisonBlockedKind = "does-not-fit"
+	ComparisonBlockedKindPlace      ComparisonBlockedKind = "place"
+)
+
+// Valid indicates whether the value is a known member of the ComparisonBlockedKind enum.
+func (e ComparisonBlockedKind) Valid() bool {
+	switch e {
+	case ComparisonBlockedKindDoesNotFit:
+		return true
+	case ComparisonBlockedKindPlace:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ComparisonReason.
+const (
+	ComparisonReasonDiffers       ComparisonReason = "differs"
+	ComparisonReasonNoImportBase  ComparisonReason = "no-import-base"
+	ComparisonReasonNotComposed   ComparisonReason = "not-composed"
+	ComparisonReasonNotSettings   ComparisonReason = "not-settings"
+	ComparisonReasonSecretNotText ComparisonReason = "secret-not-text"
+	ComparisonReasonTooLarge      ComparisonReason = "too-large"
+)
+
+// Valid indicates whether the value is a known member of the ComparisonReason enum.
+func (e ComparisonReason) Valid() bool {
+	switch e {
+	case ComparisonReasonDiffers:
+		return true
+	case ComparisonReasonNoImportBase:
+		return true
+	case ComparisonReasonNotComposed:
+		return true
+	case ComparisonReasonNotSettings:
+		return true
+	case ComparisonReasonSecretNotText:
+		return true
+	case ComparisonReasonTooLarge:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ComparisonUnreadable.
+const (
+	ComparisonUnreadableChanges ComparisonUnreadable = "changes"
+	ComparisonUnreadableStored  ComparisonUnreadable = "stored"
+)
+
+// Valid indicates whether the value is a known member of the ComparisonUnreadable enum.
+func (e ComparisonUnreadable) Valid() bool {
+	switch e {
+	case ComparisonUnreadableChanges:
+		return true
+	case ComparisonUnreadableStored:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ComparisonSidePlace.
+const (
+	ComparisonSidePlaceAll     ComparisonSidePlace = "all"
+	ComparisonSidePlaceMachine ComparisonSidePlace = "machine"
+	ComparisonSidePlaceRole    ComparisonSidePlace = "role"
+)
+
+// Valid indicates whether the value is a known member of the ComparisonSidePlace enum.
+func (e ComparisonSidePlace) Valid() bool {
+	switch e {
+	case ComparisonSidePlaceAll:
+		return true
+	case ComparisonSidePlaceMachine:
+		return true
+	case ComparisonSidePlaceRole:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ComparisonValueDecidedBy.
+const (
+	ComparisonValueDecidedByOrder     ComparisonValueDecidedBy = "order"
+	ComparisonValueDecidedByPlace     ComparisonValueDecidedBy = "place"
+	ComparisonValueDecidedByTogether  ComparisonValueDecidedBy = "together"
+	ComparisonValueDecidedByUndecided ComparisonValueDecidedBy = "undecided"
+)
+
+// Valid indicates whether the value is a known member of the ComparisonValueDecidedBy enum.
+func (e ComparisonValueDecidedBy) Valid() bool {
+	switch e {
+	case ComparisonValueDecidedByOrder:
+		return true
+	case ComparisonValueDecidedByPlace:
+		return true
+	case ComparisonValueDecidedByTogether:
+		return true
+	case ComparisonValueDecidedByUndecided:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ConfigurationBodyOwnText.
 const (
 	ConfigurationBodyOwnTextHidden   ConfigurationBodyOwnText = "hidden"
@@ -2965,6 +3076,108 @@ type ClusterInput struct {
 	TalosClusterId string `json:"talosClusterId"`
 }
 
+// Comparison defines model for Comparison.
+type Comparison struct {
+	// Blocked Why the changes cannot be saved. Talos is not asked yet.
+	Blocked *[]struct {
+		Change   *string               `json:"change,omitempty"`
+		Kind     ComparisonBlockedKind `json:"kind"`
+		Message  string                `json:"message"`
+		Settings *[]struct {
+			Document string `json:"document"`
+			Pointer  string `json:"pointer"`
+		} `json:"settings,omitempty"`
+	} `json:"blocked,omitempty"`
+
+	// Changes Each waiting change of a place that the machine is in. Where the list of changes differs, the answer is outdated.
+	Changes []struct {
+		Id string `json:"id"`
+
+		// Reaches False at a role for a machine whose role is not recorded.
+		Reaches  bool `json:"reaches"`
+		Revision int  `json:"revision"`
+	} `json:"changes"`
+
+	// Compared False where nothing is compared
+	Compared *bool `json:"compared,omitempty"`
+	Machine  struct {
+		Id   string  `json:"id"`
+		Name *string `json:"name"`
+		Role *string `json:"role"`
+	} `json:"machine"`
+
+	// Reason too-large says that the waiting texts that reach the machine pass 2 MiB.
+	Reason   *ComparisonReason     `json:"reason,omitempty"`
+	Refused  *[]ConfigurationFault `json:"refused,omitempty"`
+	Release  *ConfigurationRelease `json:"release"`
+	Settings []ComparisonSetting   `json:"settings"`
+
+	// Unreadable Which side cannot be read, the stored cluster or the one with the changes.
+	Unreadable *ComparisonUnreadable `json:"unreadable,omitempty"`
+
+	// Withheld The caller may not read the machine's own settings.
+	Withheld *bool `json:"withheld,omitempty"`
+}
+
+// ComparisonBlockedKind defines model for Comparison.Blocked.Kind.
+type ComparisonBlockedKind string
+
+// ComparisonReason too-large says that the waiting texts that reach the machine pass 2 MiB.
+type ComparisonReason string
+
+// ComparisonUnreadable Which side cannot be read, the stored cluster or the one with the changes.
+type ComparisonUnreadable string
+
+// ComparisonSetting defines model for ComparisonSetting.
+type ComparisonSetting struct {
+	Changed *bool `json:"changed,omitempty"`
+
+	// Changes The waiting changes that touch the setting.
+	Changes  []string         `json:"changes"`
+	Document string           `json:"document"`
+	Pointer  string           `json:"pointer"`
+	Stored   *ComparisonValue `json:"stored,omitempty"`
+	Would    *ComparisonValue `json:"would,omitempty"`
+}
+
+// ComparisonSide defines model for ComparisonSide.
+type ComparisonSide struct {
+	Deleted  *bool               `json:"deleted,omitempty"`
+	Document string              `json:"document"`
+	Fragment *string             `json:"fragment,omitempty"`
+	Layer    *string             `json:"layer,omitempty"`
+	Own      bool                `json:"own"`
+	Place    ComparisonSidePlace `json:"place"`
+	Pointer  string              `json:"pointer"`
+	Profile  *string             `json:"profile,omitempty"`
+
+	// Revision Absent for what a waiting change wrote.
+	Revision *string `json:"revision,omitempty"`
+	Secret   *bool   `json:"secret,omitempty"`
+	Value    *string `json:"value,omitempty"`
+
+	// Waiting A waiting change wrote it.
+	Waiting *bool `json:"waiting,omitempty"`
+}
+
+// ComparisonSidePlace defines model for ComparisonSide.Place.
+type ComparisonSidePlace string
+
+// ComparisonValue defines model for ComparisonValue.
+type ComparisonValue struct {
+	Beats     *[]ComparisonSide        `json:"beats,omitempty"`
+	DecidedBy ComparisonValueDecidedBy `json:"decidedBy"`
+	Deleted   *bool                    `json:"deleted,omitempty"`
+	From      *ComparisonSide          `json:"from,omitempty"`
+	Same      *[]ComparisonSide        `json:"same,omitempty"`
+	Secret    *bool                    `json:"secret,omitempty"`
+	Sides     *[]ComparisonSide        `json:"sides,omitempty"`
+	Value     *string                  `json:"value,omitempty"`
+}
+
+// ComparisonValueDecidedBy defines model for ComparisonValue.DecidedBy.
+type ComparisonValueDecidedBy string
+
 // ConfigurationBody What one machine gets (persistence and API §3.1.2). A null in readable, at or twoForms is something that the server did not look at for this caller.
 type ConfigurationBody struct {
 	// At The settings that the reason is about.
@@ -5371,6 +5584,11 @@ type PostClustersIdChangesParams struct {
 
 	// BronzewardExpectedEpoch Optional; the epoch identity the client expects. When the key has no record and this names another epoch, the request is refused 412 epoch-mismatch and its own transaction commits nothing. An empty one or two of them are 400 invalid-request (API revision 2; persistence and API §7.2, §9.1).
 	BronzewardExpectedEpoch *ExpectedEpoch `json:"Bronzeward-Expected-Epoch,omitempty"`
+}
+
+// GetClustersIdChangesComparisonParams defines parameters for GetClustersIdChangesComparison.
+type GetClustersIdChangesComparisonParams struct {
+	Machine string `form:"machine" json:"machine"`
 }
 
 // DeleteClustersIdChangesChangeParams defines parameters for DeleteClustersIdChangesChange.

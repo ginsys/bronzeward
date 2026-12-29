@@ -8,21 +8,25 @@ import (
 // Take is r with what other says at k: the setting k, what is inside it and the values it is inside of.
 // Where other says nothing there, the setting is left out. A refusal of r at such a key is lifted. It is
 // for a setting that the rules do not decide, or decide otherwise than wanted; Beats and Same are other's.
-func (r Result) Take(k Key, other Result) Result {
+func (r Result) Take(k Key, other Result) Result { return r.TakeAll([]Key{k}, other) }
+
+// TakeAll is Take at each of keys, in one pass: a comparison takes as many as a cluster has changes.
+func (r Result) TakeAll(keys []Key, other Result) Result {
+	meets := func(k Key) bool { return slices.ContainsFunc(keys, k.meets) }
 	out := Result{texts: slices.Concat(r.texts, other.texts), heads: slices.Concat(r.heads, other.heads), embedded: maps.Clone(r.embedded)}
 	maps.Copy(out.embedded, other.embedded)
 	for _, s := range r.Settings {
-		if !k.meets(s.Key) {
+		if !meets(s.Key) {
 			out.Settings = append(out.Settings, s)
 		}
 	}
 	for _, f := range r.Refusals {
-		if !k.meets(f.Key) {
+		if !meets(f.Key) {
 			out.Refusals = append(out.Refusals, f)
 		}
 	}
 	for _, s := range other.Settings {
-		if k.meets(s.Key) {
+		if meets(s.Key) {
 			s.Winner.Text += len(r.texts)
 			for _, sides := range []*[]Side{&s.Beats, &s.Same} {
 				*sides = slices.Clone(*sides)

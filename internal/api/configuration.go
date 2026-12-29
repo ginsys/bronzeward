@@ -66,7 +66,7 @@ type configurationText struct {
 	Place    string `json:"place"`
 	Own      bool   `json:"own"`
 	Fragment string `json:"fragment,omitempty"`
-	Revision string `json:"revision"`
+	Revision string `json:"revision,omitempty"` // none for what a waiting change wrote
 	Layer    string `json:"layer,omitempty"`
 	Profile  string `json:"profile,omitempty"`
 }
@@ -76,6 +76,7 @@ type configurationSide struct {
 	configurationKey // where the side says it: a delete can stand at a block around the setting
 	configurationValue
 	Withheld bool `json:"withheld,omitempty"`
+	Waiting  bool `json:"waiting,omitempty"` // a waiting change wrote it (§3.7)
 }
 
 type configurationForms struct {
@@ -319,6 +320,8 @@ type placedAnswer struct {
 	texts  []placedText
 	first  int                   // the position in texts of a decision's first text
 	marked map[int][]ingest.Path // by text, the places that the pinned machinery calls secret
+	// waiting reports whether a waiting change wrote what text i says at k; nil where no text holds one.
+	waiting func(i int, k places.Key) bool
 }
 
 // mark notes the secret places of text i, and is false where it cannot be read.
@@ -374,7 +377,11 @@ func (a placedAnswer) said(r places.Result, s places.Side, text int) (v configur
 func (a placedAnswer) side(r places.Result, s places.Side) (configurationSide, error) {
 	i := a.first + s.Text
 	v, err := a.said(r, s, i)
-	return configurationSide{configurationText: a.text(i), configurationKey: configurationKey(s.Key), configurationValue: v}, err
+	out := configurationSide{configurationText: a.text(i), configurationKey: configurationKey(s.Key), configurationValue: v}
+	if a.waiting != nil && a.waiting(i, s.Key) {
+		out.Waiting, out.Revision = true, ""
+	}
+	return out, err
 }
 
 func (a placedAnswer) sides(r places.Result, sides []places.Side) (out []configurationSide, err error) {
