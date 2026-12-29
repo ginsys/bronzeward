@@ -120,12 +120,12 @@ func getComparison(a *API, w http.ResponseWriter, q *request) {
 		if err != nil {
 			return "", nil, err
 		}
-		body, err := comparisonOf(ctx, tx, q.cluster, all[0], may)
+		body, err := comparisonOf(ctx, tx, q, q.cluster, all[0], may)
 		return "", body, err
 	})
 }
 
-func comparisonOf(ctx context.Context, tx *sql.Tx, cluster string, m standingMachine, may bool) (comparisonBody, error) {
+func comparisonOf(ctx context.Context, tx *sql.Tx, q *request, cluster string, m standingMachine, may bool) (comparisonBody, error) {
 	body := comparisonBody{Machine: configurationMachine{ID: m.machine, Name: optional(m.name), Role: optional(m.role)},
 		Changes: []comparisonChange{}, Settings: []comparisonSetting{}}
 	rows, err := waitingRows(ctx, tx, cluster, m.machine)
@@ -159,8 +159,7 @@ func comparisonOf(ctx context.Context, tx *sql.Tx, cluster string, m standingMac
 		body.Refused = append(body.Refused, configurationFault{f.cause, f.profile, f.fragment, f.layer, f.revision, f.sources})
 	}
 	if m.importBase == "" {
-		body.Reason = noBase
-		return body, nil
+		return body, body.unread(noBase, unreadableStored)
 	}
 	total := 0
 	for _, r := range reaching {
@@ -176,7 +175,20 @@ func comparisonOf(ctx context.Context, tx *sql.Tx, cluster string, m standingMac
 	if err := tx.QueryRowContext(ctx, `SELECT contract FROM cluster WHERE id = $1`, cluster).Scan(&contract); err != nil {
 		return body, err
 	}
-	return body, body.compare(m, contract, reaching)
+	// The references of a place are read once, over the machines and the callers that the write reads.
+	held := map[string][]places.Key{}
+	return body, body.compare(m, contract, reaching, func(place string) ([]places.Key, error) {
+		if keys, ok := held[place]; ok {
+			return keys, nil
+		}
+		machine := ""
+		if place == "machine" {
+			machine = m.machine
+		}
+		keys, err := referencesAt(ctx, tx, q, cluster, place, machine)
+		held[place] = keys
+		return keys, err
+	})
 }
 
 func waitingRows(ctx context.Context, tx *sql.Tx, cluster, machine string) ([]waitingRow, error) {
@@ -261,40 +273,32 @@ func (b *comparisonBody) touched(m standingMachine, rows []waitingRow) error {
 // within reports whether k is the setting o or inside it.
 func within(k, o places.Key) bool { return k.Meets(o) && len(k.Pointer) >= len(o.Pointer) }
 
-// stillMakes is the change that a stored row makes, and whether it makes one: a row can be older
-// than a rule of the write, and the cluster's Talos version can have changed under it.
-func stillMakes(r waitingRow, contract string) (places.Change, bool, error) {
+// admitted is the change that a stored row makes, and whether the write would still take it: a row can
+// be older than a rule of the write, and the cluster can have changed under it.
+func admitted(r waitingRow, contract string, refs func() ([]places.Key, error), here func() error) (places.Change, bool, error) {
 	c := places.Change{Act: places.Act(r.act), Key: r.key}
-	if strings.Count(r.key.Pointer, "/") > ingest.MaxSteps {
+	if strings.Count(r.key.Pointer, "/") > ingest.MaxSteps || notBuiltChange(r.act, r.key.Document, r.key.Pointer) != "" {
 		return c, false, nil
 	}
-	path, ok := ingest.PointerTokens(r.key.Pointer)
-	if !ok {
+	if _, ok := ingest.PointerTokens(r.key.Pointer); !ok {
 		return c, false, nil
 	}
-	if c.Act == places.ActUnset {
-		return c, true, nil // it adds no text, so there is nothing to decode
-	}
-	if _, rendered := compile.DecodeData[contract]; !rendered {
-		return c, false, nil
-	}
-	decodes := func(doc []byte) (string, error) { return compile.Setting(contract, doc) }
-	var typed ingest.Typed
-	var err error
-	switch c.Act {
-	case places.ActSet:
-		in, readErr := ingest.Read(strings.NewReader(r.text), ingest.MaxDocument)
-		if readErr != nil {
+	var value ingest.Unresolved
+	if c.Act == places.ActSet {
+		var err error
+		if value, err = ingest.Read(strings.NewReader(r.text), ingest.MaxDocument); err != nil {
 			return c, false, nil //nolint:nilerr // a text that the write would not take
 		}
-		typed, err = ingest.Type(in, r.key.Document, path, decodes)
-		c.Value = typed.Text
-	case places.ActLeaveOut:
-		typed, err = ingest.Untyped(r.key.Document, path, decodes)
-	default: // attach and detach are not built
+	}
+	typed, err := admit(r.act, value, contract, r.key, refs, here)
+	var no *refusal
+	if errors.As(err, &no) {
 		return c, false, nil
 	}
-	return c, typed.Fault == "", err
+	if c.Act == places.ActSet {
+		c.Value = typed.Text
+	}
+	return c, err == nil, err
 }
 
 func (b *comparisonBody) doesNotFit(r waitingRow, message string) {
@@ -314,17 +318,9 @@ func (b *comparisonBody) unread(reason, side string) error {
 // withChanges is the texts of a machine with the waiting changes in them: its own text edited, and
 // after the stored ones an own text of all machines and of its role, where rows stand there. They
 // never enter today's composition. written is the settings that rows wrote, by the position of the
-// text that holds them.
-func (b *comparisonBody) withChanges(machine places.Machine, stored []placedText, contract string, rows []waitingRow) (
-	texts []placedText, written map[int][]places.Key, ok bool, err error) {
-	var secrets []places.Key
-	for _, t := range stored {
-		refs, err := places.References(t.Body)
-		if err != nil {
-			return nil, nil, false, err
-		}
-		secrets = append(secrets, refs...)
-	}
+// text that holds them, and applied the rows that are in the texts.
+func (b *comparisonBody) withChanges(stored []placedText, contract string, rows []waitingRow,
+	refs func(place string) ([]places.Key, error)) (texts []placedText, written map[int][]places.Key, applied []waitingRow, ok bool, err error) {
 	texts, written = slices.Clone(stored), map[int][]places.Key{}
 	for _, at := range []struct {
 		row   string
@@ -337,12 +333,17 @@ func (b *comparisonBody) withChanges(machine places.Machine, stored []placedText
 			if r.place != at.row {
 				continue
 			}
-			c, fits, err := stillMakes(r, contract)
-			if err != nil {
-				return nil, nil, false, err
+			// The own text of a wider place is none that is stored: it says nothing.
+			own := &stored[0].Body
+			if r.place != "machine" {
+				own = nil
 			}
-			// The write's rule for a secret, over the texts of this machine: one can have been attached since.
-			if !fits || slices.ContainsFunc(secrets, r.key.Meets) {
+			c, fits, err := admitted(r, contract, func() ([]places.Key, error) { return refs(r.place) },
+				func() error { return saysHere(own, r.key) })
+			if err != nil {
+				return nil, nil, nil, false, err
+			}
+			if !fits {
 				b.doesNotFit(r, "")
 				continue
 			}
@@ -357,14 +358,15 @@ func (b *comparisonBody) withChanges(machine places.Machine, stored []placedText
 		}
 		body, unfit, err := places.Edit(t.Body, changes)
 		if err != nil {
-			return nil, nil, false, nil //nolint:nilerr // the text with the changes cannot be read
+			return nil, nil, nil, false, nil //nolint:nilerr // the text with the changes cannot be read
 		}
 		for _, r := range of {
-			n := slices.IndexFunc(unfit, func(u places.Unfit) bool { return u.Change.Key == r.key })
-			switch {
-			case n >= 0:
+			if n := slices.IndexFunc(unfit, func(u places.Unfit) bool { return u.Change.Key == r.key }); n >= 0 {
 				b.doesNotFit(r, unfit[n].Reason)
-			case r.act != string(places.ActUnset):
+				continue
+			}
+			applied = append(applied, r)
+			if r.act != string(places.ActUnset) {
 				written[i] = append(written[i], r.key)
 			}
 		}
@@ -376,10 +378,11 @@ func (b *comparisonBody) withChanges(machine places.Machine, stored []placedText
 			texts = append(texts, t)
 		}
 	}
-	return texts, written, true, nil
+	return texts, written, applied, true, nil
 }
 
-func (b *comparisonBody) compare(m standingMachine, contract string, rows []waitingRow) error {
+func (b *comparisonBody) compare(m standingMachine, contract string, rows []waitingRow,
+	refs func(place string) ([]places.Key, error)) error {
 	at, texts, err := storedTexts(m)
 	if err != nil {
 		return err
@@ -400,7 +403,7 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 		return err
 	}
 
-	edited, written, ok, err := b.withChanges(at, texts, contract, rows)
+	edited, written, applied, ok, err := b.withChanges(texts, contract, rows, refs)
 	if err != nil {
 		return err
 	}
@@ -430,34 +433,56 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 
 	taken, refused := next.moved(read.decided.Lift(), decided)
 	would := read.result.TakeAll(slices.Collect(maps.Keys(taken)), decided)
+	// What the rules refuse is known whatever the read-back finds. It names a row that takes part.
+	for _, k := range slices.SortedFunc(maps.Keys(refused), places.Key.Compare) {
+		blocked := comparisonBlocked{Kind: blockedPlace, Message: strings.TrimSpace(k.Document+" "+k.Pointer) + ": " + refusedBy[refused[k].Rule],
+			Settings: []configurationKey{configurationKey(k)}}
+		if ids := touching(applied, k); len(ids) > 0 {
+			blocked.Change = ids[0]
+		}
+		b.Blocked = append(b.Blocked, blocked)
+	}
 	// What the rules refuse stands in no text: the rest is read back without it.
 	rest := would
 	rest.Refusals = nil
-	if reason := readBack(at, rest); reason != "" {
+	got, reason := readBack(at, rest)
+	if reason != "" {
 		return b.unread(reason, unreadableChanges)
 	}
 
 	*b.Compared = true
-	return b.settings(read, rows, stored, next, decided, would, taken, refused)
+	return b.settings(read, rows, stored, next, decided, would, got, taken, refused)
 }
 
 // moved is the settings at which the rules decide the texts with the changes otherwise than the
-// stored ones, or give what a row wrote: there the stored result takes their decision, and nowhere
-// else, so that a row that does not win moves nothing. refused is those of them that the rules
-// refuse, also where the value that a row wrote is the one that stood there.
+// stored ones, lose what the own text said, or give what a row wrote: there the stored result takes
+// their decision, and nowhere else, so that a row that does not win moves nothing. refused is those of
+// them that the rules refuse, also where the value that a row wrote is the one that stood there.
 func (a placedAnswer) moved(stored, edited places.Result) (taken map[places.Key]bool, refused map[places.Key]places.Refusal) {
 	taken, refused = map[places.Key]bool{}, map[places.Key]places.Refusal{}
 	was, is := winners(stored), winners(edited)
 	// A block that holds settings is not taken by itself: that would take everything inside it.
 	wasBlocks, isBlocks := blocks(was), blocks(is)
 	block := func(k places.Key) bool { return wasBlocks[k] || isBlocks[k] }
+	// The own text is the one stored text that a change edits. Where it was a source of a setting and is
+	// none now, today's composition can still hold what it added, also where the value reads the same.
+	had, has := ownSources(stored), ownSources(edited)
 	for k, s := range was {
-		if o, ok := is[k]; (!ok || !s.Says(o)) && !block(k) {
+		if o, ok := is[k]; (!ok || !s.Says(o) || had[k] && !has[k]) && !block(k) {
 			taken[k] = true
 		}
 	}
+	// below is whether k is inside a value or a list of is, where a delete takes nothing away.
+	below := func(k places.Key) bool {
+		for b := range k.Blocks() {
+			if _, ok := is[b]; ok {
+				return true
+			}
+		}
+		return false
+	}
 	for k, s := range is {
-		if _, ok := was[k]; (!ok || a.waiting(s.Text, s.Key)) && !block(k) {
+		if _, ok := was[k]; (!ok && !(s.Deletes() && below(k)) || ok && a.waiting(s.Text, s.Key)) && !block(k) {
 			taken[k] = true
 		}
 	}
@@ -480,13 +505,24 @@ func (a placedAnswer) moved(stored, edited places.Result) (taken map[places.Key]
 	return taken, refused
 }
 
+// ownSources is the settings of r that the own text, the first one, says something of.
+func ownSources(r places.Result) map[places.Key]bool {
+	out := map[places.Key]bool{}
+	own := func(s places.Side) bool { return s.Text == 0 }
+	for _, s := range r.Settings {
+		if own(s.Winner) || slices.ContainsFunc(s.Beats, own) || slices.ContainsFunc(s.Same, own) {
+			out[s.Key] = true
+		}
+	}
+	return out
+}
+
 // blocks is every key that has one of all inside it.
 func blocks[V any](all map[places.Key]V) map[places.Key]bool {
 	out := map[places.Key]bool{}
 	for k := range all {
-		for p := k.Pointer; p != ""; {
-			p = p[:max(0, strings.LastIndexByte(p, '/'))]
-			out[places.Key{Document: k.Document, Pointer: p}] = true
+		for b := range k.Blocks() {
+			out[b] = true
 		}
 	}
 	return out
@@ -500,39 +536,61 @@ func winners(r places.Result) map[places.Key]places.Side {
 	return out
 }
 
-// readBack writes the result out, composes it alone and reads it again, and says why it does not give
-// what it holds, "" where it does.
-func readBack(at places.Machine, would places.Result) string {
+// readBack writes the result out, composes it alone and reads it again. got is what that says, and
+// reason why it does not give what the result holds, "" where it does.
+func readBack(at places.Machine, would places.Result) (got map[places.Key]places.Side, reason string) {
+	now, reason := finished(at, would)
+	if reason != "" {
+		return nil, reason
+	}
+	// Talos can spell a value otherwise, as a number where it takes a text: the setting alone shows
+	// what Talos writes for it.
+	if !gives(would, now, func(k places.Key) (places.Side, bool) {
+		alone, reason := finished(at, would.Only(k))
+		s, ok := winners(alone)[k]
+		return s, ok && reason == ""
+	}) {
+		return nil, unreadDifferent
+	}
+	return winners(now), ""
+}
+
+// finished is what Talos makes of would, read again.
+func finished(at places.Machine, would places.Result) (places.Result, string) {
 	text, keys, err := would.WriteOut()
 	if err != nil {
-		return unreadDifferent
+		return places.Result{}, unreadDifferent
 	}
 	var preview compile.Preview
 	composed, err := preview.Compose([]compile.Part{{Text: text, Keys: keys}})
 	if err != nil {
-		return unreadToday
+		return places.Result{}, unreadToday
 	}
 	now, err := places.Decide(at, nil, []places.Text{{Body: composed.Text, Keys: composed.Keys}})
 	if err != nil {
-		return unreadDifferent
+		return places.Result{}, unreadDifferent
 	}
-	if !gives(would, now.Lift()) {
-		return unreadDifferent
-	}
-	return ""
+	return now.Lift(), ""
 }
 
 // gives reports whether now, a finished text read again, says what would holds: every value of it,
 // nothing where it leaves a setting out, and beside them no more than the empty lists and blocks that
-// Talos writes.
-func gives(would, now places.Result) bool {
+// Talos writes. rendered is what Talos writes for one setting of would.
+func gives(would, now places.Result, rendered func(places.Key) (places.Side, bool)) bool {
 	said, got := winners(would), winners(now)
 	saidBlocks, gotBlocks := blocks(said), blocks(got)
 	for k, s := range said {
 		if s.Deletes() || saidBlocks[k] {
 			continue // a block is checked by what it holds
 		}
-		if o, ok := got[k]; !(ok && o.Says(s)) && !(s.Empty() && gotBlocks[k]) {
+		o, ok := got[k]
+		if ok && o.Says(s) || s.Empty() && gotBlocks[k] {
+			continue
+		}
+		if !ok {
+			return false
+		}
+		if r, alike := rendered(k); !alike || !o.Says(r) {
 			return false
 		}
 	}
@@ -547,7 +605,7 @@ func gives(would, now places.Result) bool {
 // settings puts the two readings side by side, one entry for each setting of either, and one for a
 // row that touches none of them.
 func (b *comparisonBody) settings(read readPlaces, rows []waitingRow, stored []configurationSetting, next placedAnswer,
-	decided, would places.Result, taken map[places.Key]bool, refused map[places.Key]places.Refusal) error {
+	decided, would places.Result, got map[places.Key]places.Side, taken map[places.Key]bool, refused map[places.Key]places.Refusal) error {
 	before := map[places.Key]*comparedValue{}
 	keys := map[places.Key]bool{}
 	for _, s := range stored {
@@ -588,7 +646,9 @@ func (b *comparisonBody) settings(read readPlaces, rows []waitingRow, stored []c
 		} else if taken[k] || len(out.Changes) > 0 {
 			// What a machine gets differs: nothing and a delete are the same to it.
 			gone, going := !stood || had.Deletes(), !stands || gives.Deletes()
-			changed = gone != going || !gone && !had.Says(gives)
+			// A value that Talos writes as the stored one is no change.
+			now, back := got[k]
+			changed = gone != going || !gone && !had.Says(gives) && !(back && had.Says(now))
 			var gets *places.Side
 			if stands {
 				gets = &gives
@@ -616,14 +676,6 @@ func (b *comparisonBody) settings(read readPlaces, rows []waitingRow, stored []c
 			out.Would = compared(s)
 		}
 		b.Settings = append(b.Settings, out.with(changed))
-	}
-	for _, k := range slices.SortedFunc(maps.Keys(refused), places.Key.Compare) {
-		blocked := comparisonBlocked{Kind: blockedPlace, Message: strings.TrimSpace(k.Document+" "+k.Pointer) + ": " + refusedBy[refused[k].Rule],
-			Settings: []configurationKey{configurationKey(k)}}
-		if ids := touching(rows, k); len(ids) > 0 {
-			blocked.Change = ids[0]
-		}
-		b.Blocked = append(b.Blocked, blocked)
 	}
 	return nil
 }
