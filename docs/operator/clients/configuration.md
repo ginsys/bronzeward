@@ -60,6 +60,13 @@ KubeNodeConfig  /labels/tier                         gpu    one machine, fragmen
 | struck through | `BEATS` | what that text beats |
 | "the same in ..." | "the same in ..." under `FROM` | another text says the same |
 
+In the place of a value you can also read:
+
+- **left out here**: a text removes the setting, so the machine does not get it.
+- **not decided here**: this read does not say which text wins. The texts that speak of the setting are
+  named.
+- **not shown to you**: you may not read the value. The texts that speak of the setting are named.
+
 A text is named by its place and its fragment. The fragment's layer gives the place:
 
 - **all machines**: a fragment of layer `global`, `cluster` or `site`.
