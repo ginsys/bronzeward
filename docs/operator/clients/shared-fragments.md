@@ -126,10 +126,11 @@ To save a shared fragment:
 1. Open **Library** in the navigation. It lists the shared profiles and fragments. Press
    **New fragment**.
 2. Type the **Name:** and choose the **Talos version**. Under **Choose a document**, press a kind,
-   fill in its fields and press **Add this document**. Press **Save**. The page says that the name
-   is saved as version 1, and that no machine has changed.
+   such as **DummyLinkConfig**, fill in its fields and press **Add this document**. Press **Save**.
+   The page says which version it saved, and that no machine has changed.
 3. To change it, open its name from the **Library**. Change the text and press **Save**. The page
-   says the new version. **Profiles that hold it** names each profile that keeps the older one.
+   says the new version. From API revision 61, **Profiles that hold it** names each profile that
+   keeps an older one.
 
 No secret belongs in the library. Where the server refuses your text, it stores nothing, and the text
 stays on the page until you leave it.
@@ -164,7 +165,7 @@ information only.
 - A shared change is never applied to a cluster that has not adopted it. The page shows that this
   holds in the plans of the cluster, which is where an operator reads it; it does not read what a
   machine runs.
-- The web steps have a browser case each against recorded server answers, not against a server with
-  two clusters.
+- The web steps that use a shared entry in a cluster have a browser case each against recorded
+  server answers, not against a server with two clusters.
 
 Next: [apply the release](plan-and-approval.md).

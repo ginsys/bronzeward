@@ -44,9 +44,9 @@ The steps are numbered. Each one names what you do and what you should see.
    Work, Configuration and Records (step 5), and the first page is Clusters.
 
 5. **Look around.** The left navigation has three groups. Work holds Clusters, Machines, Drafts
-   and releases and Plans. Configuration holds Library. Records holds Operations,
-   Dependencies, Audit and, for an `admin`, Grants and, for an `admin` or while the installation is
-   in recovery mode, Recovery. Seeing a link does not mean you may change anything there. Press a name to open it.
+   and releases, Plans and Approve plans. Configuration holds Library. Records holds Operations,
+   Dependencies, Audit, Deleted clusters and, for an `admin`, Grants and, for an `admin` or while the
+   installation is in recovery mode, Recovery. Seeing a link does not mean you may change anything there. Press a name to open it.
    This page only asks you to read: stop at any page that shows a button for a change.
 6. **Read the versions.** At the bottom of every page the footer reads "Server" with the server's
    version, then "API revision" and its number. The page needs a minimum API revision. A server

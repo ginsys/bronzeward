@@ -765,8 +765,8 @@ Built in both clients; item 2's rule over every other enumeration was not traced
    a start or a rule with no window is unchanged; the CLI asks the library's routes only of a server that serves them,
    a fragment's from revision 57, a profile's from 59 and a fragment saved with profiles from 61; the web client does the same for the
    Talos version of a shared fragment in a draft (revision 47): a shared Save sends no `contract` there. Its New fragment
-   page and a shared fragment's page save into the library only to a server of revision 57 or later, and show the profiles
-   that hold a fragment only where the head carries `heldBy` (61). The web client gates one read too: the kinds a cluster's machines set
+   page and a shared fragment's page save into the library only to a server of revision 57 or later; a shared fragment's page
+   shows the profiles that hold it only where the head carries `heldBy` (61). The web client gates one read too: the kinds a cluster's machines set
    (`GET /clusters/{id}/document-kinds`, revision 48), which its new-document chooser asks only of a server that serves
    it. The web client also asks for the identities a revocation is chosen from
    (`GET /identities`, revision 50) only of a server that serves them; `bronzewardctl fragment uses` lists the profiles holding a
@@ -783,9 +783,8 @@ Built in both clients; item 2's rule over every other enumeration was not traced
    `web/src/shell.tsx:493`, `internal/client/client.go:18-21`. A server
    below 44 is refused once, with both revisions named, when the client reads `GET /server`
    (`internal/client/client.go:203-205`): before the command's first write, and before `apply`
-   makes a plan. A command's reads before that point are not refused. Apart from the window
-   of an apply start, the window of a rule, the Talos version of a shared fragment and the web client's
-   kinds and identities reads, neither client has a per-command or per-page gate.)
+   makes a plan. A command's reads before that point are not refused. Apart from the gates
+   this item names, neither client has a per-command or per-page gate.)
 2. A client ignores unknown response fields, and never maps an unknown enumeration value to a
    known state or to success. It shows a start mode as `unknown` ([§6](#6-tls-trust) item 4) and
    any other such value as the text it received. In the CLI's human output, [§6](#6-tls-trust)
@@ -809,9 +808,7 @@ Built in both clients; item 2's rule over every other enumeration was not traced
    plan at once, so what both clients say about approving would be false against such a server, and below 44 `approve`
    with several plans and the **Approve plans** page have no route. A
    client of this version therefore needs a server of this version, and no command or page checks a
-   lower revision of its own, except that a window on the start of an apply (revision 45, item 1), a window on a rule (revision 46) and the Talos version of a shared fragment (revision 47, both clients, item 1) are
-   sent only to a server that serves them, and the web client asks for a cluster's machines' document kinds (revision 48, item 1) only of
-   a server that serves them, and for the identities a revocation chooses from (revision 50, item 1) likewise. (Built in the CLI: the declared minimum, the read on context use and the refusal
+   lower revision of its own, except for the gates item 1 names. (Built in the CLI: the declared minimum, the read on context use and the refusal
    naming both revisions, `internal/client/client.go:18-23`, `internal/client/client.go:180-200`;
    before a write, `internal/client/write.go:252-253`; the recovery-start exception,
    `internal/client/write.go:253`. Built in the web client: `web/src/shell.tsx:36-42`,
@@ -2654,7 +2651,7 @@ the client's rule wins wherever the two meet.
 6. **The desktop shell** (ginsys/bronzeward#973, on the owner's feedback of 2026-11-20; designed and reviewed at 1280 and 1600 CSS pixels, with no design
    effort below that). A top bar holds the product name, the principal line, the banners and Sign
    out, in the order they already have, so Tab order after the skip link does not change. A left
-   navigation, one `nav` landmark and no `aside`, groups the pages as Work (Clusters, Machines, Drafts and releases, Plans), Configuration (Library) and Records (Operations, Dependencies, Audit, Grants, Recovery; Grants for an `admin`; [console pages §2.1](../design/console-pages.md#21-navigation), ginsys/bronzeward#1408) and marks the
+   navigation, one `nav` landmark and no `aside`, groups the pages as Work (Clusters, Machines, Drafts and releases, Plans, Approve plans), Configuration (Library) and Records (Operations, Dependencies, Audit, Deleted clusters, Grants, Recovery; Grants for an `admin`; [console pages §2.1](../design/console-pages.md#21-navigation), ginsys/bronzeward#1408) and marks the
    current page by `aria-current`, a bar and a bold label, never by colour alone. The page sits in a
    column of at most 90 rem. Below 68 rem the navigation stacks above the page, which keeps the
    reflow of 1.4.10 at 320 CSS pixels. One spacing scale (`--s1` to `--s6`, 0.25 to 2 rem) is the only
