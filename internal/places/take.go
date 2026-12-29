@@ -61,9 +61,9 @@ func (r Result) TakeAll(keys []Key, other Result) Result {
 	return out
 }
 
-// Only is r with the setting k alone.
-func (r Result) Only(k Key) Result {
-	r.Settings = slices.DeleteFunc(slices.Clone(r.Settings), func(s Setting) bool { return s.Key != k })
+// Only is r with those settings alone and nothing refused.
+func (r Result) Only(keys map[Key]bool) Result {
+	r.Settings = slices.DeleteFunc(slices.Clone(r.Settings), func(s Setting) bool { return !keys[s.Key] })
 	r.Refusals = nil
 	return r
 }

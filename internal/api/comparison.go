@@ -543,12 +543,14 @@ func readBack(at places.Machine, would places.Result) (got map[places.Key]places
 	if reason != "" {
 		return nil, reason
 	}
-	// Talos can spell a value otherwise, as a number where it takes a text: the setting alone shows
-	// what Talos writes for it.
-	if !gives(would, now, func(k places.Key) (places.Side, bool) {
-		alone, reason := finished(at, would.Only(k))
-		s, ok := winners(alone)[k]
-		return s, ok && reason == ""
+	// Talos can spell a value otherwise, as a number where it takes a text: such settings without the
+	// rest show what Talos writes for them.
+	if !gives(would, now, func(keys map[places.Key]bool) map[places.Key]places.Side {
+		alone, reason := finished(at, would.Only(keys))
+		if reason != "" {
+			return nil
+		}
+		return winners(alone)
 	}) {
 		return nil, unreadDifferent
 	}
@@ -575,10 +577,11 @@ func finished(at places.Machine, would places.Result) (places.Result, string) {
 
 // gives reports whether now, a finished text read again, says what would holds: every value of it,
 // nothing where it leaves a setting out, and beside them no more than the empty lists and blocks that
-// Talos writes. rendered is what Talos writes for one setting of would.
-func gives(would, now places.Result, rendered func(places.Key) (places.Side, bool)) bool {
+// Talos writes. rendered is what Talos writes for some settings of would without the rest.
+func gives(would, now places.Result, rendered func(map[places.Key]bool) map[places.Key]places.Side) bool {
 	said, got := winners(would), winners(now)
 	saidBlocks, gotBlocks := blocks(said), blocks(got)
+	spelled := map[places.Key]bool{}
 	for k, s := range said {
 		if s.Deletes() || saidBlocks[k] {
 			continue // a block is checked by what it holds
@@ -590,8 +593,14 @@ func gives(would, now places.Result, rendered func(places.Key) (places.Side, boo
 		if !ok {
 			return false
 		}
-		if r, alike := rendered(k); !alike || !o.Says(r) {
-			return false
+		spelled[k] = true
+	}
+	if len(spelled) > 0 { // composed once, however many there are
+		alone := rendered(spelled)
+		for k := range spelled {
+			if r, ok := alone[k]; !ok || !got[k].Says(r) {
+				return false
+			}
 		}
 	}
 	for k, o := range got {
