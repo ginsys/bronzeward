@@ -395,13 +395,26 @@ describe("a refusal stands at the field, which keeps the typed text", () => {
     served[LIST] = { items: [change("chg_9", { act: "leave-out", value: undefined, pointer: "/machine/sysctls", revision: 3 })] };
     answers = [refusal(409, "conflict", { rule: "overlaps", change: "chg_9" })];
     await submit();
-    expect(said()).toContain("A change that waits holds this setting or is inside it: machine sysctls, Left out here.");
+    expect(said()).toContain("A change that waits holds this setting or is inside it. Waiting at machine sysctls: Left out here. Undo it first.");
     served[LIST] = { items: [] };
     answers = [undone()];
     await press(button("Undo", row().querySelector('[data-testid="change-answer"]')!));
     expect(sent.at(-1)).toMatchObject({ method: "DELETE", path: `${LIST}/chg_9?baseRevision=3` });
     expect((field() as HTMLInputElement).value).toBe(TYPED);
     expect(text()).toContain("Undone: machine sysctls, All machines.");
+  });
+
+  test.each<[string, string | undefined, string]>([
+    ["shown", '"8"', 'Set to "8"'],
+    ["not shown", undefined, "Set to a value not shown to you"],
+  ])("a value set in the way, %s, is said as it is", async (_, value, happens) => {
+    serve([line(A)]);
+    await mount();
+    await open();
+    served[LIST] = { items: [change("chg_9", { value, pointer: "/machine/sysctls" })] };
+    answers = [refusal(409, "conflict", { rule: "overlaps", change: "chg_9" })];
+    await submit();
+    expect(said()).toContain(`Waiting at machine sysctls: ${happens}. Undo it first.`);
   });
 
   test("a change in the way that is gone by the time the list is read", async () => {
