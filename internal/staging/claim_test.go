@@ -345,15 +345,16 @@ func TestCreateDeadlinesFromInsertion(t *testing.T) {
 		if err := Create(t.Context(), tx, o, short, c, f.human, "k-late-0123456789"); err != nil {
 			return err
 		}
-		// now() is the transaction's start: a lease counted from it ends 1 s after it, and one
-		// counted from the insert at least 2.2 s after it, however slow the machine is.
+		// now() is the transaction's start and the insert at least 1.2 s after it, so a lease or an
+		// expiry counted from the start ends sooner than this, however slow the machine is.
 		return tx.QueryRowContext(t.Context(), `SELECT lease_until >= now() + interval '2.2 seconds'
+			AND expires_at >= now() + interval '1 hour 1.2 seconds'
 			FROM staging_claim WHERE id = $1`, c.ID).Scan(&late)
 	}); err != nil {
 		t.Fatal(err)
 	}
 	if !late {
-		t.Fatal("the claim's lease was not counted from its insert")
+		t.Fatal("the claim's lease and expiry were not both counted from its insert")
 	}
 }
 
