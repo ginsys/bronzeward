@@ -303,7 +303,7 @@ type decision struct {
 	sides *[]apitypes.ConfigurationSide
 }
 
-// cells is VALUE, FROM and BEATS. Where the answer names no winner, FROM lists every text that speaks of the setting.
+// cells is VALUE, FROM and BEATS. Where the answer names no winner, FROM lists the texts that the answer names.
 func (o decision) cells(document, pointer, role string) []string {
 	list := func(sides *[]apitypes.ConfigurationSide) string {
 		return orDash(strings.Join(each(listed(sides), func(s apitypes.ConfigurationSide) string { return sideWords(s, document, pointer, role) }), "; "))

@@ -13,11 +13,12 @@ workers. Identifiers are replaced by `<...>`, and rows that the text does not sp
 
 ## Why has `w-2` another value than the others?
 
-The worker `w-2` allows 60 pods, the other workers allow 200, and the control planes 110.
+The published fragments give the worker `w-2` 60 pods, the other workers 200, and the control planes
+110.
 
 ### In the web client
 
-1. Open the cluster and press **Configuration**. The places and the machines stand on the left.
+1. Open the cluster and press **Configuration**. The page lists the places and the machines.
 2. Press **w-2**.
 3. Read the box **Only for w-2**, at the line `extraArgs.max-pods`.
 
@@ -55,36 +56,35 @@ KubeNodeConfig  /labels/tier                         gpu    one machine, fragmen
 
 | On the page | In the command's table | What it is |
 | --- | --- | --- |
-| the value | `VALUE` | what these texts give the machine |
+| the value | `VALUE` | what the texts that were read give |
 | under the value | `FROM` | the text that gives it |
 | struck through | `BEATS` | what that text beats |
 | "the same in ..." | "the same in ..." under `FROM` | another text says the same |
 
 In the place of a value you can also read:
 
-- **left out here**: a text removes the setting, so the machine does not get it.
-- **not decided here**: this read does not say which text wins. The texts that speak of the setting are
-  named.
-- **not shown to you**: you may not read the value. The texts that speak of the setting are named.
+- **left out here**: a text removes the setting.
+- **not decided here**: this read does not say which text wins.
+- **not shown to you**: you may not read the value.
 
 A text is named by its place and its fragment. The fragment's layer gives the place:
 
 - **all machines**: a fragment of layer `global`, `cluster` or `site`.
 - **workers** or **control planes**: a fragment of layer `role`.
-- **one machine**: a fragment of layer `override`.
+- **one machine**: a fragment of layer `workload` or `override`.
 - **its own settings**: the configuration imported from this machine.
 
 "of profile `<name>`" says that a profile brings the fragment.
 
 The page puts a setting by the place of the text that gives it: **Only for `<machine>`** holds what
-comes from its own settings or from a fragment for this one machine, **From Workers** (or **From
-Control planes**) and **From All machines** hold the rest. The last two are closed until you press
-them, unless a line in them is not decided by place. An imported machine has many settings of its own,
-so **Only for** can be long.
+comes from its own settings or from a fragment for this one machine, **From Workers** (**From Control
+planes**, or **From its role** where no role is recorded) and **From All machines** hold the rest.
+Where no text is named as the giver, the line stands at the narrowest place of the texts listed under
+it. The last two boxes are closed until you press them, unless a line in them is not decided by place.
+An imported machine has many settings of its own, so **Only for** can be long.
 
-The page folds a value longer than 60 characters or of more than one line; press it to read it whole.
-The command cuts a value at 48 characters or its first line, and `-o yaml` prints it whole. A secret
-reads "secret, kept in OpenBao" and is never shown.
+The page folds a long value; press it to read it whole. The command cuts a long value, marked with
+`...`, and `-o yaml` prints it whole. A secret reads "secret, kept in OpenBao" and is never shown.
 
 ## Other cases
 
@@ -109,11 +109,11 @@ not by their place:" and the settings.
 | "What was last verified on the machine was made from these texts." | The machine's last verified configuration was made from the same texts. This is not a new read of the machine. |
 | "What was last verified on the machine can differ from what is shown here." | Bronzeward cannot say that it was made from the same texts. |
 | "No release is applied to this machine yet." | Bronzeward has not verified a release on the machine yet. |
-| "Put together by Talos, so no single text is named as the one that gives it:" | Talos built the value from several texts. They are listed. |
+| "Put together by Talos, so no single text is named as the one that gives it:" | Talos made the value while it put the texts together. |
 | "... stands in two forms: the old field ... and the document ..." | One thing is set in the old form and in the new document. |
 | "These texts together give no host name. A release fills in the machine's name:" | The host name comes from the release, not from a text. |
 | "Not complete, and a publication would refuse it:" | A selected fragment or profile is in a state that a publication refuses. The sentence names it. |
-| "This machine cannot be read setting by setting:" | The reason follows, for example "no imported configuration is in use for it yet". Nothing is shown that could be wrong. |
+| "This machine cannot be read setting by setting:" | The reason follows, for example "no imported configuration is in use for it yet". |
 | "You may not read this machine's own settings..." | The page shows what the fragments give. The machine's own settings can give more, and other values. |
 
 ## All machines, or one role
@@ -129,8 +129,9 @@ bronzewardctl config show <cluster> --place worker
 ```
 
 This shows what the fragments give that place. It reads no machine's own settings. Under **SET
-OTHERWISE BY** the table names the narrower fragments that say something else, and their machines, so
-it is a way to find which machines differ. The page says the same under each line.
+OTHERWISE BY** stand narrower fragments that speak of the setting, with their machines: look at those
+machines. More than four machines or fragments in one cell are only counted; the page and `-o yaml`
+name them.
 
 ```text
 Configuration of all machines of cluster office: 5 machines.
@@ -155,6 +156,6 @@ KubeNodeConfig  /labels/tier                         standard  all machines, fra
 | --- | --- |
 | "no machine is named `<name>`" | Give a name or an ID that the cluster holds: `machine list --cluster <cluster>`. |
 | "--place or --machine, not both" | Run the command once for each. |
-| "the server serves API revision `<n>`; reading a configuration by --machine needs revision 54 or later; nothing was sent" | The server is older than the client. `--place` needs revision 56. The web page says it too. |
+| "the server serves API revision `<n>`; reading a configuration by --machine needs revision 54 or later; nothing was sent" | The server is older than the client. `--place` needs revision 56. In the web client, the **Configuration** button of a machine's own page reads that machine from revision 54. |
 
 Next: [change a setting](editing.md), then [publish](publication.md).
