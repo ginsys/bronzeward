@@ -627,6 +627,22 @@ func TestComparisonEmptyText(t *testing.T) {
 	}
 }
 
+// Each line of a deep setting carries its indentation, so a short row can write out very long: the
+// text with the rows in it is held to a length before it is read again.
+func TestComparisonGrown(t *testing.T) {
+	var rows []waitingRow // each writes out to about 1 MiB
+	for _, name := range []string{"a", "b", "c", "d", "e"} {
+		rows = append(rows, waiting(name, "all", "set", "/machine/kubelet/extraConfig/"+name+deep(60), strings.Repeat("- a\n", 8<<10)))
+	}
+	if _, b := comparedUnit(t, storedShape{}, rows[:1]...); !*b.Compared {
+		t.Errorf("under the bound: %s", b.Reason)
+	}
+	_, b := comparedUnit(t, storedShape{}, rows...)
+	if *b.Compared || b.Reason != unreadLarge || b.Unreadable != unreadableChanges || len(b.Settings)+len(b.Blocked) != 0 {
+		t.Errorf("over the bound: %v %q %q %d", *b.Compared, b.Reason, b.Unreadable, len(b.Settings))
+	}
+}
+
 // An empty block beside the settings that other texts give inside it takes none of them away.
 func TestComparisonEmptyBlock(t *testing.T) {
 	m := storedShape{extra: label("tier", "mine"), fragments: []shapeText{{"cluster", yamlDoc("KubeNodeConfig", "labels: {}\n")}}}

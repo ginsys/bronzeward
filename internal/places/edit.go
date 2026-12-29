@@ -39,10 +39,17 @@ type Unfit struct {
 	Reason string
 }
 
+// maxEdited is the longest text that Edit gives: each line carries the indentation of its depth, so a
+// short value can be written very long.
+const maxEdited = 8 * ingest.MaxDocument
+
+// ErrTooLong is changes that make a text longer than that.
+var ErrTooLong = errors.New("places: the changes make the text too long")
+
 // Edit gives the own text of one place with its waiting changes applied, and the changes that do not
 // fit it. body is the zero value where the place has no own text, and so is the result where nothing
 // is left. The references keep their names. The stored text does not change. An error is a text that
-// cannot be read as settings.
+// cannot be read as settings, or ErrTooLong.
 //
 // The Value of a set is one that ingest.Type let through (see Change). Only a reference is looked for
 // again. The write refuses an alias since API revision 58; a row stored before it can still hold one,
@@ -401,6 +408,9 @@ func (e *editor) write() (ingest.Sanitized, error) {
 	}
 	if n == 0 {
 		return ingest.Sanitized{}, nil
+	}
+	if b.Len() > maxEdited { // before it is parsed again
+		return ingest.Sanitized{}, ErrTooLong
 	}
 	out, err := ingest.Rebuilt(b.String(), decl)
 	if err != nil {

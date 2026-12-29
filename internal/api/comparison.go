@@ -358,6 +358,9 @@ func (b *comparisonBody) withChanges(stored []placedText, contract string, rows 
 			t, i = texts[0], 0
 		}
 		body, unfit, err := places.Edit(t.Body, changes)
+		if errors.Is(err, places.ErrTooLong) {
+			return nil, nil, nil, false, err
+		}
 		if err != nil {
 			return nil, nil, nil, false, nil //nolint:nilerr // the text with the changes cannot be read
 		}
@@ -408,6 +411,9 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 	}
 
 	edited, written, applied, ok, err := b.withChanges(texts, contract, rows, refs)
+	if errors.Is(err, places.ErrTooLong) {
+		return b.unread(unreadLarge, unreadableChanges)
+	}
 	if err != nil {
 		return err
 	}
