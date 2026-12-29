@@ -178,7 +178,7 @@ button.outline.chip[aria-pressed="true"] { background-color: var(--muted); font-
 /* The plan list's groups: one heading row over the plans of a group (§5.13). */
 tbody th[scope="rowgroup"] { background-color: var(--muted); font-size: 0.8125rem; letter-spacing: 0.06em; text-transform: uppercase; }
 /* The page Changes: one heading row per place, apart from the rows above it. A machine's name keeps its own letters. */
-tbody tr.place th { background-color: var(--muted); border-top: 2px solid var(--border); color: var(--foreground); font-size: 1rem; font-weight: bold; }
+tbody tr.place th { background-color: var(--muted); border-top: 2px solid var(--border); color: var(--foreground); font-size: 1rem; font-weight: bold; letter-spacing: normal; text-transform: none; }
 .panel > .chips + p.muted { margin-block: 0 var(--s3); }
 .panel > .scroll table { font-size: 0.9375rem; }
 dd > small { display: block; color: var(--muted-foreground); }

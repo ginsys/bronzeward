@@ -41,7 +41,9 @@ const read = async (path: string) => {
     const want = new URL(path, "http://x").searchParams.getAll("id");
     return { kind: "ok", data: { items: want.map((id) => ({ id, kind: "human", display: "Anna Example", subject: "s", issuer: "https://idp.example.test", service: null })) } };
   }
-  return path in served ? { kind: "ok", data: served[path] } : { kind: "refused", status: 404, problem: null };
+  const answer = served[path];
+  if (typeof answer === "function") return (answer as () => unknown)();
+  return path in served ? { kind: "ok", data: answer } : { kind: "refused", status: 404, problem: null };
 };
 const reads: Reads = {
   client: { read } as unknown as Reads["client"],
@@ -91,7 +93,7 @@ afterEach(async () => {
 });
 
 const text = () => box.textContent ?? "";
-const groups = () => [...box.querySelectorAll('th[scope="colgroup"]')].map((c) => c.textContent);
+const groups = () => [...box.querySelectorAll('th[scope="rowgroup"]')].map((c) => c.textContent);
 // The rows of changes, without the row that heads each place.
 const rows = () => [...box.querySelectorAll("tbody tr")].filter((tr) => tr.querySelector("td") !== null);
 const cells = () => rows().map((tr) => [...tr.children].slice(0, 2).map((c) => c.textContent));
@@ -127,7 +129,7 @@ describe("the list", () => {
     await mount();
     expect(new Set(cells().map(([setting, what]) => `${setting} | ${what}`))).toEqual(new Set([
       "machine.kubelet extraArgs.max-pods | Set to 110",
-      "KubeNodeConfig labels.tier | Uses the wider value",
+      "KubeNodeConfig labels.tier | Removes this place's own setting",
       "machine.sysctls b | Left out here",
       "none | Attaches a fragment",
       "none | Detaches a profile",
@@ -160,7 +162,7 @@ describe("the list", () => {
     ], [{ id: "mch_1", name: "alder" }, { id: "mch_2", name: null, talosEndpoint: "192.0.2.12:50000" }]);
     await mount();
     expect(groups()).toEqual(["All machines", "Control planes", "Workers", "192.0.2.12", "alder"]);
-    expect([...box.querySelectorAll('th[scope="colgroup"] a')].map((a) => a.getAttribute("href"))).toEqual(["/machines/mch_2", "/machines/mch_1"]);
+    expect([...box.querySelectorAll('th[scope="rowgroup"] a')].map((a) => a.getAttribute("href"))).toEqual(["/machines/mch_2", "/machines/mch_1"]);
     expect(cells().map((c) => c[0])).toEqual(["machine.sysctls a", "machine.sysctls a", "machine.sysctls a", "machine.sysctls b", "machine.sysctls a", "machine.sysctls a"]);
     // The first part of a setting's name, the sheet's, stands apart from the second.
     expect(rows()[0]!.querySelector("th .muted")!.textContent).toBe("machine.sysctls");
@@ -202,6 +204,33 @@ describe("the list", () => {
     served[`${LIST}?cursor=c1`] = { items: [change("chg_2", { pointer: "/machine/sysctls/b" })] };
     await mount();
     expect(rows()).toHaveLength(2);
+  });
+
+  test("a change written again between two pages stands once, with what it says now", async () => {
+    serve([]);
+    served[LIST] = { items: [change("chg_1", { value: "1" })], next: "c1" };
+    served[`${LIST}?cursor=c1`] = { items: [change("chg_1", { value: "2", revision: 8 })] };
+    await mount();
+    expect(cells().map((c) => c[1])).toEqual(["Set to 2"]);
+  });
+
+  test("a list read again from its start says so, also where nothing is left", async () => {
+    serve([]);
+    served[LIST] = { items: [change("chg_1")], next: "c1" };
+    served[`${LIST}?cursor=c1`] = () => {
+      served[LIST] = { items: [] };
+      return { kind: "restart" };
+    };
+    await mount();
+    expect(text()).toContain("it was read again from its start.");
+    expect(text()).toContain("No change waits in this cluster.");
+  });
+
+  test("an empty list points to Configuration only on a server that has it", async () => {
+    serve([]);
+    await mount(["viewer"], 55);
+    expect(text()).toContain("No change waits in this cluster.");
+    expect([...box.querySelectorAll("a")].some((a) => a.textContent === "Configuration")).toBe(false);
   });
 
   test("a server below the revision of the list is named, and nothing is read", async () => {
@@ -285,6 +314,37 @@ describe("Undo", () => {
     served[LIST] = { items: [two[1]] };
     await press(0);
     expect(note()).toBe("Nothing was undone. This was gone already: machine.sysctls a, All machines.");
+  });
+
+  test.each([
+    ["undone", undone(), "Undone: machine.sysctls a, All machines."],
+    ["gone", refusal(404, "not-found"), "Nothing was undone. This was gone already: machine.sysctls a, All machines."],
+  ])("a change that is %s leaves the table although the list read again still holds it", async (_, answer, said) => {
+    serve(two);
+    await mount();
+    answers = [answer];
+    await press(0);
+    expect(note()).toBe(said);
+    expect(cells().map((c) => c[0])).toEqual(["machine.sysctls b"]);
+    await until(() => document.activeElement === undo(0), box);
+  });
+
+  test("an epoch that moved on is said as nothing undone, not as unknown", async () => {
+    serve(two);
+    await mount();
+    answers = [refusal(412, "epoch-mismatch")];
+    await press(0);
+    expect(note()).toMatch(/^Not undone: /);
+  });
+
+  test("an unknown outcome stops pointing to its notice once the notice is dismissed", async () => {
+    serve(two);
+    await mount();
+    answers = [new Error("cut")];
+    await press(0);
+    await act(async () => writes.dismiss(writes.notices[0]!));
+    await settle();
+    expect(note()).toBe("It is not known whether this was undone.");
   });
 
   test("another refusal is shown as every refusal is", async () => {

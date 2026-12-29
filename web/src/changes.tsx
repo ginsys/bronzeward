@@ -3,10 +3,10 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { byPlace, type Change, CHANGES_REVISION, changesPath, setting, what, words } from "./changes.ts";
-import { configurationPath, shown, TITLES, Value } from "./configuration.tsx";
+import { configurationPath, PLACE_REVISION, shown, TITLES, Value } from "./configuration.tsx";
 import { useSend, useWrites, startsNew } from "./forms.tsx";
 import { PageHead } from "./layout.tsx";
-import { Head, Ref, Scroll, useList, usePending } from "./list.tsx";
+import { Head, Ref, RESTARTED, Scroll, useList, usePending } from "./list.tsx";
 import { type Machine, machineText, sharedAddresses } from "./machines.tsx";
 import { Who } from "./principals.tsx";
 import { focusLost, useGate, useServerRevision } from "./shell.tsx";
@@ -18,7 +18,8 @@ const UNSAID = "Nothing is sent to a machine. Saving comes later.";
 const DRAFTS_APART = "What you change in a draft is not listed here.";
 const EMPTY = "No change waits in this cluster. Making one on these pages comes later.";
 const gone = (label: string) => `Nothing was undone. This was gone already: ${label}.`;
-const UNKNOWN = "It is not known whether this was undone. See the notice at the top of the page.";
+const UNKNOWN = "It is not known whether this was undone.";
+const SEE_NOTICE = "See the notice at the top of the page.";
 
 export function ChangesPage({ cluster }: { cluster: string }) {
   const revision = useServerRevision();
@@ -40,12 +41,15 @@ export function ChangesPage({ cluster }: { cluster: string }) {
 type Pressed = { change: Change; label: string; index: number };
 
 function Waiting({ cluster }: { cluster: string }) {
+  const revision = useServerRevision();
   const [n, setN] = useState(0);
   const [list] = useList<Change>(changesPath(cluster), "", true, undefined, n);
   const [machines] = useList<Machine>("/machines", `cluster=${cluster}`, true);
   const pending = usePending(list, "changes");
   const machinesPending = usePending(machines, "machines");
-  const items = list.kind === "ok" ? list.data.items : [];
+  // The changes the server said are gone: they leave the table though the list in hand may still hold them.
+  const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
+  const items = list.kind === "ok" ? list.data.items.filter((c) => !removed.has(c.id)) : [];
   const known = machines.kind === "ok" ? machines.data.items : [];
   const shared = sharedAddresses(known);
   const placeOf = (c: Change) => c.machine !== undefined
@@ -86,7 +90,10 @@ function Waiting({ cluster }: { cluster: string }) {
     setPressed({ change, label, index: order.findIndex((c) => c.id === change.id) });
     send({
       method: "DELETE", path: `${changesPath(cluster)}/${encodeURIComponent(change.id)}?baseRevision=${change.revision}`,
-      body: undefined, resource: changesPath(cluster), settled: () => setN((x) => x + 1),
+      body: undefined, resource: changesPath(cluster), settled: (o) => {
+        if (o.kind === "done" || (o.kind === "refused" && o.status === 404)) setRemoved((r) => new Set(r).add(change.id));
+        setN((x) => x + 1);
+      },
     });
   };
 
@@ -102,15 +109,19 @@ function Waiting({ cluster }: { cluster: string }) {
         if (now < 0) return <Status role="alert">{gone(pressed.label)}</Status>;
         return <Status role="alert">Nothing was undone: <Who id={order[now]!.author} /> changed {pressed.label} at {when(order[now]!.at)}.</Status>;
       case "not-done": return <Status role="alert">Not undone: {o.why}.</Status>;
-      default: return <Status role="alert">{UNKNOWN}</Status>;
+      case "set-aside":
+        if (!o.ambiguous) return <Status role="alert">Not undone: {o.why}.</Status>;
+      // falls through
+      default: return <Status role="alert">{UNKNOWN}{writes.notices.includes(w) && ` ${SEE_NOTICE}`}</Status>;
     }
   };
 
   return (
     <div ref={box}>
       <div ref={answer} tabIndex={-1} data-testid="undo-answer">{said()}</div>
+      {list.kind === "ok" && list.data.restarted && <Status testid="restarted">{RESTARTED}</Status>}
       {pending ?? (items.length === 0
-        ? <Status>{EMPTY} See what each machine gets today: <Ref to={configurationPath(cluster)}>Configuration</Ref></Status>
+        ? <Status>{EMPTY}{(revision === undefined || revision >= PLACE_REVISION) && <> See what each machine gets today: <Ref to={configurationPath(cluster)}>Configuration</Ref></>}</Status>
         : <>
           {machinesPending}
           {gate !== undefined && <p id={why}>{gate}</p>}
@@ -118,7 +129,7 @@ function Waiting({ cluster }: { cluster: string }) {
             <Head cols={["Setting", "What happens", "Who", "When", "Undo"]} />
             {groups.map((g) => (
               <tbody key={g.key}>
-                <tr className="place"><th scope="colgroup" colSpan={5}>{g.machine === undefined ? g.title : <Ref to={`/machines/${g.machine}`}>{g.title}</Ref>}</th></tr>
+                <tr className="place"><th scope="rowgroup" colSpan={5}>{g.machine === undefined ? g.title : <Ref to={`/machines/${g.machine}`}>{g.title}</Ref>}</th></tr>
                 {g.changes.map((c) => {
                   const named = setting(c);
                   const label = `${shown(words(c) ?? `the change "${what(c)}"`)}, ${g.title}`;
