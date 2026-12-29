@@ -602,7 +602,7 @@ describe("what is typed is not lost or sent by surprise", () => {
     expect(unsaved.size).toBe(0);
   });
 
-  test("an open panel sends nothing once the machine's own settings may not be read", async () => {
+  test("an open panel closes once the machine's own settings may not be read", async () => {
     serveMachine([line(A)]);
     await mount("machine=mch_2");
     await open();
@@ -610,10 +610,9 @@ describe("what is typed is not lost or sent by surprise", () => {
     serveMachine([line(A)], [], { ownText: "hidden", ownTextNotRead: true, readable: null });
     await mount("machine=mch_2", ["viewer", "author"], 58, { ...reads, again: 1 });
     expect(text()).toContain("You cannot change a setting of this machine here.");
-    await act(async () => void form().requestSubmit());
-    await settle();
+    expect(row().querySelector("form")).toBeNull();
+    expect(unsaved.size).toBe(0);
     expect(sent).toEqual([]);
-    expect([...form().querySelectorAll("button")].filter((b) => b.textContent !== "Cancel").every((b) => b.disabled)).toBe(true);
   });
 });
 
@@ -660,15 +659,15 @@ test("an Undo that was refused keeps the base the panel was opened with", async 
   expect(body()).toMatchObject({ baseRevision: 7 });
 });
 
-test("an open panel sends nothing once its row is a secret", async () => {
+test("an open panel closes once its row is a secret", async () => {
   serve([line(A)]);
   await mount();
   await open();
   await type(TYPED);
   serve([line(A, { value: undefined, secret: true })]);
   await mount("place=all", ["viewer", "author"], 58, { ...reads, again: 1 });
-  await act(async () => void form().requestSubmit());
-  await settle();
+  expect(row().querySelector("form")).toBeNull();
+  expect(unsaved.size).toBe(0);
   expect(sent).toEqual([]);
 });
 
@@ -874,24 +873,123 @@ describe("a reread does not lose or move what is typed", () => {
     expect(rows()[1]!.querySelector("input")!.value).toBe(TYPED);
   });
 
+  const hidden = { value: undefined, secret: true };
+  const SECRET = "secret, kept in OpenBao";
+
   test.each<[string, Record<string, unknown>, string]>([
     ["is not told", { value: undefined }, "not told"],
-    ["turns secret", { value: undefined, secret: true }, "secret, kept in OpenBao"],
-  ])("an answer in which the typed row %s is shown at once", async (_, over, says) => {
-    await held();
+    ["turns secret", hidden, SECRET],
+  ])("an answer in which the typed row %s is shown at once, and its panel closes", async (_, over, says) => {
+    serve([line(A)]);
+    await mount();
+    await open();
+    await type("standard1");
     serve([line(A, over)]);
     await reread();
     expect(row().textContent).toContain(says);
+    expect(row().querySelector("form")).toBeNull();
+    expect(unsaved.size).toBe(0);
+    serve([line(A, over), line(b)]);
+    await reread();
+    expect(rows()).toHaveLength(2);
   });
 
-  test("an answer that hides the machine's own settings is shown at once", async () => {
-    serveMachine([line(A)]);
+  test("another row that turns secret is shown at once, and the typed panel stays", async () => {
+    serve([line(A), line(b)]);
+    await mount();
+    await open();
+    await type(TYPED);
+    serve([line(A), line(b, hidden)]);
+    await reread();
+    expect(row("b").textContent).toContain(SECRET);
+    expect(field().value).toBe(TYPED);
+  });
+
+  test("the typed row of two of one setting turns secret while the other is secret already", async () => {
+    const first = line(A, { ...hidden, machines: ["mch_1"] });
+    serve([first, line(A, { value: "other", machines: ["mch_2"] })]);
+    await mount();
+    await press(button("Change", rows()[1]!));
+    await typeAt(rows()[1]!, TYPED);
+    serve([first, line(A, { ...hidden, machines: ["mch_2"] })]);
+    await reread();
+    expect(rows()[1]!.textContent).toContain(SECRET);
+    expect(rows()[1]!.querySelector("form")).toBeNull();
+  });
+
+  test("an override under a row that turns secret is shown at once", async () => {
+    const over = (o: object) => line(A, { overriddenBy: [{ ...side(A, { place: "role" }), machines: ["mch_2"], ...o }] });
+    serve([over({ value: "SYNTH-OVERRIDE" }), line(b)]);
+    await mount();
+    await open("b");
+    await typeAt(row("b"), TYPED);
+    expect(text()).toContain("SYNTH-OVERRIDE");
+    serve([over(hidden), line(b)]);
+    await reread();
+    expect(text()).not.toContain("SYNTH-OVERRIDE");
+  });
+
+  test("a setting that is secret from its first answer does not end the hold", async () => {
+    serve([line(A)]);
+    await mount();
+    await open();
+    await type(TYPED);
+    serve([line(A), line(b, hidden)]);
+    await reread();
+    expect(rows()).toHaveLength(1);
+  });
+
+  test("an answer that hides the machine's own settings is shown at once, and the panel closes", async () => {
+    serveMachine([line(A, { value: "mine", from: own(A) })]);
     await mount("machine=mch_2");
     await open();
     await type(TYPED);
     serveMachine([line(A)], [], { ownText: "hidden", ownTextNotRead: true, readable: null });
     await reread("machine=mch_2");
     expect(text()).toContain("a warden hid them");
+    expect(box.querySelector("form")).toBeNull();
+  });
+
+  test.each<[string, () => Promise<void>]>([
+    ["Read again", () => press(button("Read again"))],
+    ["Cancel", () => press(button("Cancel"))],
+    ["a press that succeeded", async () => {
+      answers = [made()];
+      await submit();
+    }],
+  ])("after %s a row that moves leaves the cursor in the page's column", async (_, act_) => {
+    serveWorker([line(A)], [line(A, { from: side(A, { place: "role" }) })]);
+    await mount("place=worker");
+    await open();
+    await type(TYPED);
+    serveWorker([line(A)], []);
+    await reread("place=worker");
+    await act_();
+    expect(row().closest("details.far")).not.toBeNull();
+    await until(() => document.activeElement === box.querySelector(".configuration > div"), box);
+  });
+
+  // Outside act, as a browser delivers it: the answer is set and not yet drawn when the character arrives.
+  test("a newer answer that arrives with the first typed character is held", async () => {
+    serve([line(A)]);
+    await mount();
+    await open();
+    let give!: (v: unknown) => void;
+    served[`${AT}?place=all`] = () => new Promise((r) => void (give = r));
+    await reread();
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    env.IS_REACT_ACT_ENVIRONMENT = false;
+    give({ kind: "ok", data: answer("all", [line(A), line(b)]) });
+    for (let i = 0; i < 30; i++) await null;
+    const f = field();
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(f), "value")!.set!.call(f, TYPED);
+    f.dispatchEvent(new Event("input", { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 50));
+    env.IS_REACT_ACT_ENVIRONMENT = true;
+    expect(rows()).toHaveLength(1);
+    // The answer had arrived.
+    await press(button("Cancel"));
+    expect(rows()).toHaveLength(2);
   });
 });
 
@@ -917,6 +1015,22 @@ describe("Undo and what another panel or refusal says", () => {
     await press(button("Undo", rows()[1]!));
     answers = [made()];
     await press(rows()[0]!.querySelector<HTMLButtonElement>('form button[type="submit"]')!);
+    expect(body()).not.toHaveProperty("baseRevision");
+  });
+
+  test("Undo from a second row of the change that a refusal named costs no further refused press", async () => {
+    serve([line(A, { machines: ["mch_1"] }), line(A, { value: "other", machines: ["mch_2"] })], [change("chg_1")]);
+    await mount();
+    await press(button("Change", rows()[0]!));
+    served[LIST] = { items: [change("chg_2", { revision: 9 })] };
+    answers = [refusal(409, "conflict", { rule: "stale-base", change: "chg_2", revision: 9 })];
+    const send = () => press(rows()[0]!.querySelector<HTMLButtonElement>('form button[type="submit"]')!);
+    await send();
+    served[LIST] = { items: [] };
+    answers = [undone()];
+    await press(button("Undo", rows()[1]!));
+    answers = [made()];
+    await send();
     expect(body()).not.toHaveProperty("baseRevision");
   });
 });

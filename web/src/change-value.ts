@@ -31,7 +31,6 @@ function held(node: unknown, type: PlainType["type"]): string | undefined {
 // What the server's YAML reader can take for a yes or no, a number or a time where this page's reader reads a text.
 const NOT_TEXT = /^(?:yes|no|on|off|y|n)$|^[-+]?\.?\d[\d_]*(?:\.[\d_]*)?(?:e[-+]?\d[\d_]*)?$|^[-+]?0[box][\da-f_]+$/i;
 const DATE = /^\d{4}-\d\d?-\d\d?(?:$|[t ]\d\d?:\d)/i;
-const notText = (v: string) => NOT_TEXT.test(v) || DATE.test(v);
 // The server drops underscores only where it reads a number, in what starts with a digit, a sign or a point; a time is
 // read with them.
 const unspaced = (v: string) => (/^[-+.\d]/.test(v) ? v.replace(/_/g, "") : v);
@@ -76,7 +75,7 @@ export function fieldFor(takes: Takes | undefined, from: string | undefined): Fi
 function spell(value: string, type: PlainType["type"]): string | undefined {
   if (type !== "string") return value;
   if (UNWRITABLE.test(value)) return undefined;
-  if (/^[A-Za-z/]/.test(value) && !/\p{Cc}/u.test(value) && !notText(value) && plainSafe(value)) return value;
+  if (/^[A-Za-z/]/.test(value) && !/\p{Cc}/u.test(value) && !NOT_TEXT.test(value) && plainSafe(value)) return value;
   return JSON.stringify(value).replace(/[\x7f-\x9f]/g, (c) => `\\u00${c.charCodeAt(0).toString(16)}`);
 }
 
