@@ -6,7 +6,7 @@
 import { Fragment, type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import type { components } from "./api/v1";
 import { Changing, RowChange } from "./change-form.tsx";
-import { type Answer, type Group, type Named, type Outcome, placeRows, type Row, type Said, settingWords, sheets, widerRows } from "./configuration-rows.ts";
+import { type Answer, type Group, type MachineAnswer, type Named, type Outcome, placeRows, type Row, type Said, settingWords, sheets, widerRows } from "./configuration-rows.ts";
 import { firstLine } from "./config-tree.ts";
 import { PageHead } from "./layout.tsx";
 import { type Load, Ref, settledRead, useItem, usePending, useReads } from "./list.tsx";
@@ -113,10 +113,19 @@ export function useHold<T>(got: readonly Load<T>[] | undefined, atOnce: (shown: 
 
 const HIDDEN = ["secret", "withheld", "not-told"];
 
+// Whether a newer pair of answers cannot wait, since it can hide a value that the page drew. There are three ways, and
+// an answer field that gives a fourth has its place here: the outcome of a drawn row or of a text under it
+// (turnsHidden); a machine's own settings no longer read (ownText); an answer that is not readable. `given` are the
+// newer answers that give the page its rows. One that is not readable holds none, whatever its reason, so nothing says
+// what turned hidden.
+export function cannotWait(given: readonly (Answer | MachineAnswer)[], before: readonly Row[], after: readonly Row[]): boolean {
+  return given.some((a) => a.readable !== true || ("ownText" in a && a.ownText !== "read")) || turnsHidden(before, after);
+}
+
 // Whether the newer rows hide anything that the shown ones did not: a line, or a text under it, that is secret,
 // withheld or not told. It may say yes where no value left the screen, and must never say no where one did. It takes the
 // rows as the page draws them: a row that the answer holds and the page leaves out was never shown.
-export function turnsHidden(before: readonly Row[], after: readonly Row[]): boolean {
+function turnsHidden(before: readonly Row[], after: readonly Row[]): boolean {
   // One entry for each hidden line or text: its setting, who says it, how it is hidden and for which machines.
   const hidden = (rows: readonly Row[]) => rows.flatMap((r) => [
     { who: [] as unknown[], outcome: r.outcome, machines: r.machines },
@@ -147,7 +156,7 @@ function PlaceItem({ cluster, place }: { cluster: string; place: Place }) {
   const item = `/clusters/${encodeURIComponent(cluster)}`;
   const c = useItem<S["ClusterBody"]>(item);
   const paths = [`${item}/configuration?place=all`, ...(place === "all" ? [] : [`${item}/configuration?place=${place}`])];
-  const [got, hold, column] = useHold(useAnswers<Answer>(paths), (was, now) => turnsHidden(drawn(place, was).flat(), drawn(place, now).flat()));
+  const [got, hold, column] = useHold(useAnswers<Answer>(paths), (was, now) => cannotWait(now, drawn(place, was).flat(), drawn(place, now).flat()));
   const { done, schema } = useSchema(c.kind === "ok" ? c.data.contract : undefined);
   const failed = got?.find((l) => l.kind !== "ok");
   const pending = usePending(failed ?? c, failed === undefined ? "the cluster" : "the configuration");
