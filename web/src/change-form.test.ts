@@ -993,6 +993,22 @@ describe("a reread does not lose or move what is typed", () => {
     expect(text()).toContain(SECRET);
   });
 
+  test.each([["place=all", "not-settings"], ["machine=mch_2", "secret-not-text"]])("an answer that is no longer readable is shown at once (%s)", async (query, reason) => {
+    const give = (settings: object[], over: object) => {
+      if (query !== "place=all") return serveMachine(settings, [], over);
+      serve([]);
+      served[`${AT}?place=all`] = { ...answer("all", settings), ...over };
+    };
+    give([line(A, { value: "SYNTH-OLD", from: side(A, { value: "SYNTH-OLD" }), machines: ["mch_2"] }), line(b)], {});
+    await mount(query);
+    expect(text()).toContain("SYNTH-OLD");
+    await open("b");
+    await typeAt(row("b"), TYPED);
+    give([], { readable: false, reason });
+    await reread(query);
+    expect(text()).not.toContain("SYNTH-OLD");
+  });
+
   test("an override that another fragment replaces with a secret is shown at once", async () => {
     const over = (o: object, from: object = {}) => line(A, { overriddenBy: [{ ...side(A, { place: "role", ...from }), machines: ["mch_2"], ...o }] });
     serve([over({ value: "SYNTH-OVERRIDE" }), line(b)]);
