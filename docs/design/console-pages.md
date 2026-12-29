@@ -438,7 +438,8 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   the machines' positions are read, the bar says "Reading the next step.", the strip, where the lists say it is shown,
   has no stage, and the panels are not shown; a line says what is being read. So no button under the bar is offered
   before its place is final. Once shown, the panels stay through a later read. A machines read that failed shows them,
-  with no bar and no strip.
+  with no bar and no strip. For a warden, "Administrator access" and what stands under it are also not shown until the
+  Talos access read above them has ended, a failed read included; the line says that it is checking.
 - **A read again** of the machines' positions is used only once every one of them has answered, a failed read counting
   as not read: no answer of an unfinished read is shown beside older ones. A list that shows more rows ("Show more")
   keeps the answers it has and reads only the positions it has none for, those of the new rows and of any row whose read

@@ -18,7 +18,7 @@ import { configurationPath } from "./configuration.tsx";
 import { SHARE_LINK } from "./proposal-state.ts";
 import { ruleListPath } from "./rule-paths.ts";
 import { safeWord } from "./safe.ts";
-import { Action, useGate } from "./shell.tsx";
+import { Action, useGate, useRoles } from "./shell.tsx";
 import { Status, useAnnounced } from "./states.tsx";
 import { TalosAccessSign } from "./talosaccess.tsx";
 import { AdminAccess } from "./handout.tsx";
@@ -237,6 +237,9 @@ export function ClusterItem({ id }: { id: string }) {
   const releasesPending = usePending(releases, "releases");
   const positions = usePositions(machines.kind === "ok" ? machines.data.items.map((m) => m.id) : undefined);
   const settled = useRef("");
+  const warden = useRoles().includes("warden");
+  // The cluster whose Talos access read has ended.
+  const [checked, setChecked] = useState("");
   if (c.kind !== "ok") return <><h2>Cluster</h2>{pending}</>;
   const d = c.data;
   // A drafts or releases read that failed keeps the machines as read: their states need neither list, the step needs both and is not named.
@@ -283,8 +286,11 @@ export function ClusterItem({ id }: { id: string }) {
           <dt>Kubernetes endpoint</dt><dd>{d.endpoint}</dd>
           <dt>Talos contract</dt><dd>{d.contract} <small>{CONTRACT_MEANS}</small></dd>
         </dl>
-        <TalosAccessSign cluster={d.id} />
+        <TalosAccessSign cluster={d.id} onEnd={setChecked} />
       </Panel>
+      </div>
+      {/* Under the warden's Talos access line, so it waits for that read too. */}
+      <div hidden={!shown || (warden && checked !== d.id)}>
       <AdminAccess cluster={d.id} name={d.name} />
       <DeleteCluster cluster={d.id} />
       <Note line={firstSentence(CLUSTER_NOTE)} parts={[CLUSTER_NOTE]} />
