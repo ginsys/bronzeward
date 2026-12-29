@@ -3,13 +3,17 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
+	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/siderolabs/talos/pkg/machinery/config/machine"
 
+	"github.com/ginsys/bronzeward/internal/auth"
 	"github.com/ginsys/bronzeward/internal/compile"
 	"github.com/ginsys/bronzeward/internal/id"
 	"github.com/ginsys/bronzeward/internal/ingest"
@@ -213,8 +217,11 @@ func TestComparisonBlocked(t *testing.T) {
 	author := e.human("h-author")
 	const sentinel = "BWSYNTH-typed-value"
 	unfit := []string{
-		e.row("", "set", "", "/machine/env/BW_ALIAS", "[&x "+sentinel+", *x]"), // stored before an alias was refused
-		e.row("", "set", "", "/machine"+strings.Repeat("/a", 64), sentinel),    // and before a pointer had a bound
+		e.row("", "set", "", "/machine/certSANs", "[&x "+sentinel+", *x]"),        // stored before an alias was refused
+		e.row("", "set", "", "/machine/kubelet/extraConfig"+deep(62), sentinel),   // and before a pointer had a bound
+		e.row("", "unset", "", "/machine/env/BW_GONE", ""),                        // the own text says nothing there
+		e.row("", "set", "", "/machine/type", "controlplane"),                     // the role is not changed here
+		e.row("", "set", "LinkConfig/eth0", "/mtu", "1400"),                       // a card is not built
 		e.row("all", "set", "", "/machine/nosuch", sentinel),
 		e.row("worker", "set", "", "/machine/time/disabled", sentinel),
 		e.row("", "set", "", "/machine/env/BW_OWN/deeper", sentinel),
@@ -222,6 +229,7 @@ func TestComparisonBlocked(t *testing.T) {
 		e.row("all", "unset", "", "/machine/token", ""),
 	}
 	good := e.row("", "set", "", "/machine/env/BW_GOOD", "fine")
+	e.row("all", "set", "", "/machine/kubelet/extraConfig"+deep(61), "fine") // at the bound
 	raw, b := e.compare(author)
 	var got []string
 	for _, x := range b.Blocked {
@@ -232,7 +240,7 @@ func TestComparisonBlocked(t *testing.T) {
 	}
 	slices.Sort(got)
 	slices.Sort(unfit)
-	if !slices.Equal(got, unfit) || len(b.Changes) != len(unfit)+1 {
+	if !slices.Equal(got, unfit) || len(b.Changes) != len(unfit)+2 {
 		t.Errorf("blocked %v; want %v\n%s", got, unfit, raw)
 	}
 	if line := b.line("", "/machine/env/BW_GOOD"); line != "none => place fine; from machine waiting fine | true 1" {
@@ -242,6 +250,8 @@ func TestComparisonBlocked(t *testing.T) {
 		t.Errorf("a value that was not applied is shown: %s", raw)
 	}
 }
+
+func deep(steps int) string { return strings.Repeat("/a", steps) }
 
 // What the rules of places refuse of the result cannot be saved, also where the typed value is the
 // one that the text holds already (§6.4).
@@ -327,7 +337,7 @@ func TestComparisonNothingCompared(t *testing.T) {
 	e.machine = decode[machineBody](t, e.do(e.api,
 		machineCall(e.human("h-importer"), "k-machine-none-0123456", e.cluster, "2c6b7d2f-3e4a-4f60-9b0c-1d2e3f4a5b6c")), http.StatusCreated).ID
 	raw, b = e.compare(author)
-	if b.Compared == nil || *b.Compared || b.Reason != noBase || b.Release != nil || len(b.Settings) != 0 {
+	if b.Compared == nil || *b.Compared || b.Reason != noBase || b.Unreadable != unreadableStored || b.Release != nil || len(b.Settings) != 0 {
 		t.Errorf("no import base: %s", raw)
 	}
 }
@@ -361,24 +371,36 @@ func TestComparisonTypedAgain(t *testing.T) {
 	}
 }
 
-// No publication reads a waiting row.
+// Publications, plans and releases are the same with and without waiting rows (§3.7, test 1).
 func TestComparisonNoPublicationReadsARow(t *testing.T) {
-	e := comparisonEnv{configurationEnv{newBuildEnv(t)}}
-	build := func() [32]byte {
-		u, ref := e.build()
-		if ref != nil || len(u.machines) != 1 {
-			t.Fatalf("%v %d", ref, len(u.machines))
+	imported := generatedConfig(t, "1.37.1")
+	generations := regexp.MustCompile(`s-[a-z0-9]{26}`)
+	published := func(rows bool, tier string) string {
+		e := comparisonEnv{configurationEnv{newBuildEnv(t)}}
+		e.ibr = e.importBase(e.machine, imported)
+		e.fragment("network", "site", label("tier", tier))
+		if rows {
+			e.row("", "set", "", "/machine/env/BW_NEW", "typed")
+			e.row("all", "leave-out", "", "/machine/certSANs", "")
 		}
-		return u.machines[0].configuration
+		rel, _ := e.published()
+		plan := decode[planBody](t, e.plan(e.robot, "k-comparison-plan-0123", adoptBody(rel, e.machine, "")), http.StatusCreated)
+		var release string
+		if err := e.db.QueryRow(`SELECT redacted::text FROM release_machine WHERE release = $1 AND machine = $2`, rel, e.machine).
+			Scan(&release); err != nil {
+			t.Fatal(err)
+		}
+		evidence, err := json.Marshal(plan.Evidence)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return generations.ReplaceAllString(identifier.ReplaceAllString(release+string(evidence), "$1"), "s")
 	}
-	before := build()
-	e.row("", "set", "", "/machine/env/BW_NEW", "typed")
-	e.row("all", "leave-out", "", "/machine/certSANs", "")
-	if build() != before {
-		t.Error("a release holds a waiting change")
+	without := published(false, "shared")
+	if with := published(true, "shared"); with != without {
+		t.Errorf("with rows:\n%s\nwithout:\n%s", with, without)
 	}
-	e.fragment("network", "site", label("tier", "drafted"))
-	if build() == before {
+	if published(false, "drafted") == without {
 		t.Error("the control: a drafted change does not change the release")
 	}
 }
@@ -419,6 +441,181 @@ func TestComparisonSecretAlias(t *testing.T) {
 	raw, err := json.Marshal(b)
 	if err != nil || !*b.Compared || strings.Contains(string(raw), plain) {
 		t.Errorf("%v %s", err, raw)
+	}
+}
+
+// comparedUnit is the comparison of one stored shape with rows, whose places hold no reference.
+func comparedUnit(t *testing.T, s storedShape, rows ...waitingRow) (string, comparisonBody) {
+	t.Helper()
+	m := s.build(t, shapeBase(t, "v1.14", machine.TypeWorker))
+	b := comparisonBody{Settings: []comparisonSetting{}, Blocked: []comparisonBlocked{}, Compared: new(bool)}
+	if err := b.compare(m, "v1.14", rows, noReferences); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw), b
+}
+
+func waiting(id, place, act, pointer, text string) waitingRow {
+	return waitingRow{id: id, place: place, act: act, key: places.Key{Pointer: pointer}, text: text}
+}
+
+// What the own text added to a list goes with it, also where the list reads the same without it.
+func TestComparisonSourceGone(t *testing.T) {
+	const rules = "version: v1alpha1\nmachine:\n  udev:\n    rules: [A]\n"
+	raw, b := comparedUnit(t, storedShape{extra: rules, fragments: []shapeText{{"cluster", rules}}},
+		waiting("r", "machine", "unset", "/machine/udev/rules", ""))
+	if line := b.line("", "/machine/udev/rules"); !strings.Contains(line, "=> place [A]") || !strings.HasSuffix(line, "| true 1") {
+		t.Errorf("%s\n%s", line, raw)
+	}
+	if got := b.changed(); !slices.Equal(got, []string{" /machine/udev/rules"}) {
+		t.Errorf("changed %q\n%s", got, raw)
+	}
+}
+
+// A setting left out inside a value takes nothing away, also not the value.
+func TestComparisonLeftOutInsideAValue(t *testing.T) {
+	kubelet := func(v string) string { return "version: v1alpha1\nmachine:\n  kubelet: {extraConfig: {X: " + v + "}}\n" }
+	raw, b := comparedUnit(t, storedShape{extra: kubelet("mine"), fragments: []shapeText{{"cluster", kubelet("shared")}}},
+		waiting("r", "all", "leave-out", "/machine/kubelet/extraConfig/X/child", ""))
+	if line := b.line("", "/machine/kubelet/extraConfig/X"); !*b.Compared || !strings.HasSuffix(line, "| false 1") || len(b.changed()) != 0 {
+		t.Errorf("%s\n%s", line, raw)
+	}
+}
+
+// A number where Talos takes a text is written as one, by a row or by a fragment.
+func TestComparisonSpelledByTalos(t *testing.T) {
+	stored := storedShape{fragments: []shapeText{{"cluster", "version: v1alpha1\nmachine:\n  env: {B: 123}\n"}}}
+	raw, b := comparedUnit(t, stored, waiting("r", "machine", "set", "/machine/env/A", "123"))
+	if !*b.Compared || !slices.Equal(b.changed(), []string{" /machine/env/A"}) {
+		t.Errorf("a row: %s", raw)
+	}
+	raw, b = comparedUnit(t, stored, waiting("r", "machine", "set", "/machine/env/B", "123"))
+	if !*b.Compared || len(b.changed()) != 0 {
+		t.Errorf("a fragment: %s", raw)
+	}
+}
+
+// What cannot be saved names a row that takes part, and stays beside what the result cannot say.
+func TestComparisonBlamedRow(t *testing.T) {
+	list := func(name string) string { return "version: v1alpha1\nmachine:\n  certSANs: [" + name + "]\n" }
+	raw, b := comparedUnit(t, storedShape{extra: list("a.example"), fragments: []shapeText{{"cluster", list("b.example")}}},
+		waiting("unfit", "all", "set", "/machine/certSANs", "[&x c.example, *x]"),
+		waiting("takes", "machine", "set", "/machine/certSANs", "[c.example]"),
+		waiting("number", "machine", "set", "/machine/env/A", "123"))
+	var got []string
+	for _, x := range b.Blocked {
+		got = append(got, x.Kind+" "+x.Change)
+	}
+	slices.Sort(got)
+	if want := []string{blockedDoesNotFit + " unfit", blockedPlace + " takes"}; !slices.Equal(got, want) {
+		t.Errorf("blocked %q; want %q\n%s", got, want, raw)
+	}
+}
+
+// An empty block beside the settings that other texts give inside it takes none of them away.
+func TestComparisonEmptyBlock(t *testing.T) {
+	m := storedShape{extra: label("tier", "mine"), fragments: []shapeText{{"cluster", yamlDoc("KubeNodeConfig", "labels: {}\n")}}}
+	raw, b := comparedUnit(t, m, waitingRow{id: "r", place: "all", act: "set", key: places.Key{Document: "KubeNodeConfig", Pointer: "/labels"}, text: "{}"})
+	// The block is shown as the configuration read shows it for the stored texts, and nothing changes.
+	const block = "place {}; from all {} => place {}; from all waiting {}; same all {} | false 1"
+	if !*b.Compared || len(b.changed()) != 0 || b.line("KubeNodeConfig", "/labels") != block {
+		t.Errorf("%s\n%s", b.line("KubeNodeConfig", "/labels"), raw)
+	}
+}
+
+// memberNames is the names of the members of a JSON object.
+func memberNames(t *testing.T, raw json.RawMessage) string {
+	t.Helper()
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	return strings.Join(slices.Sorted(maps.Keys(m)), " ")
+}
+
+// Who is answered with values, by the readers of the configuration route. Another is answered with the
+// rows and the settings that they touch, by the names of the members and no more.
+func TestComparisonReaders(t *testing.T) {
+	e := newComparisonEnv(t, comparisonImport(t, "a"), comparisonFragment(), "")
+	elsewhere := e.createCluster(e.api, e.human("h-importer"), "k-cluster-b-0123456789")
+	e.grant("h-viewer", auth.Author, elsewhere)
+	e.row("", "set", "", "/machine/env/BW_OWN", "typed")
+	const (
+		full     = "blocked changes compared machine refused release settings"
+		withheld = "changes machine release settings withheld"
+	)
+	expect := func(when string, want map[string]string) {
+		t.Helper()
+		for _, name := range slices.Sorted(maps.Keys(want)) {
+			token := e.robot
+			if name != "service" {
+				token = e.human(name)
+			}
+			raw, _ := e.compare(token)
+			var answer struct{ Settings []json.RawMessage }
+			if err := json.Unmarshal([]byte(raw), &answer); err != nil {
+				t.Fatal(err)
+			}
+			if got := memberNames(t, []byte(raw)); got != want[name] || (want[name] == withheld) != (len(answer.Settings) == 1) {
+				t.Errorf("%s, %s: %q %d", when, name, got, len(answer.Settings))
+			} else if want[name] == withheld && memberNames(t, answer.Settings[0]) != "changes document pointer" {
+				t.Errorf("%s, %s: %s", when, name, answer.Settings[0])
+			}
+		}
+	}
+	mustExec(t, e.db, `ALTER TABLE import_base_revision DISABLE TRIGGER USER`)
+	mustExec(t, e.db, `UPDATE import_base_revision SET author = $2 WHERE id = $1`, e.ibr, e.principalOf("h-importer"))
+	expect("read from the machine", map[string]string{"h-viewer": withheld, "h-author": full, "h-approver": full, "service": withheld})
+	mustExec(t, e.db, `UPDATE staging_claim SET mode = 'encrypted', source = 'document', review = 'continued', continued_by = $2
+		WHERE id = (SELECT ingestion FROM operation WHERE result ->> 'importBaseRevision' = $1)`, e.ibr, e.principalOf("h-importer"))
+	expect("a file", map[string]string{"h-importer": full, "h-author": withheld, "h-approver": withheld})
+	e.hide(e.ibr)
+	expect("a hidden file", map[string]string{"h-importer": full, "h-author": withheld, "h-viewer": withheld, "h-approver": withheld, "service": withheld})
+}
+
+// What today's composition refuses of the machine's library is told as the configuration read tells it.
+func TestComparisonRefused(t *testing.T) {
+	e := comparisonEnv{configurationEnv{newConfigurationEnv(t, generatedConfig(t, "1.37.1"), label("tier", "a"), "").buildEnv}}
+	e.readableBase(e.ibr)
+	mustExec(t, e.db, `UPDATE assignment SET head_revision_id = $2, head_revision = head_revision + 1 WHERE machine = $1`, e.machine,
+		e.publishEnv.assignmentRevision([]string{"gone-set"}, "role/network", "site/gone"))
+	author := e.human("h-author")
+	_, b := e.compare(author)
+	want := e.read(author).Refused
+	if len(want) == 0 || !reflect.DeepEqual(b.Refused, want) {
+		t.Errorf("refused %+v; want %+v", b.Refused, want)
+	}
+}
+
+// Talos's own validation of the whole refuses nothing here: it is a publication's.
+func TestComparisonNoValidation(t *testing.T) {
+	e := newComparisonEnv(t, comparisonImport(t, "a"), comparisonFragment(), "")
+	e.row("all", "set", "", "/cluster/network/dnsDomain", "not a domain")
+	raw, b := e.compare(e.human("h-author"))
+	if !*b.Compared || len(b.Blocked) != 0 || memberNames(t, []byte(raw)) != "blocked changes compared machine refused release settings" {
+		t.Errorf("%q %v %v", memberNames(t, []byte(raw)), *b.Compared, b.Blocked)
+	}
+}
+
+// A row at a wider place is judged over every machine that the write reads: a text attached to another
+// machine since can hold a secret at its setting.
+func TestComparisonSecretElsewhere(t *testing.T) {
+	e := newComparisonEnv(t, comparisonImport(t, "a"), comparisonFragment(), "")
+	author := e.human("h-author")
+	change := e.row("all", "set", "", "/machine/env/BW_OTHER", "v")
+	if raw, b := e.compare(author); b.Compared == nil || !*b.Compared || len(b.Blocked) != 0 {
+		t.Fatalf("the control: %s", raw)
+	}
+	others := placeEnv{buildEnv: e.buildEnv, names: map[string]string{}}
+	others.text("other", "site", "version: v1alpha1\nmachine:\n  env:\n    BW_OTHER: BWSYNTH-elsewhere\n",
+		ingest.Path{Pointer: []string{"machine", "env", "BW_OTHER"}})
+	others.joins("other", "worker", false, "site/other")
+	if raw, b := e.compare(author); len(b.Blocked) != 1 || b.Blocked[0].Kind != blockedDoesNotFit || b.Blocked[0].Change != change {
+		t.Errorf("%s", raw)
 	}
 }
 
@@ -486,21 +683,28 @@ func TestComparisonOrder(t *testing.T) {
 	e := newComparisonEnv(t, comparisonImport(t, "a"), comparisonFragment(), "")
 	author := e.human("h-author")
 	rows := [][]string{
-		{"", "set", "", "/machine/env/BW_A", "1"},
-		{"", "set", "", "/machine/env/BW_B", "2"},
-		{"all", "set", "", "/machine/env/BW_A", "3"},
+		{"", "set", "", "/machine/env/BW_A", "one"},
+		{"", "set", "", "/machine/env/BW_B", "two"},
+		{"all", "set", "", "/machine/env/BW_A", "three"},
 		{"worker", "leave-out", comparedTier, "/labels/tier", ""},
 	}
 	var got [2]string
 	for i := range got {
 		e.empty()
+		of := map[string]string{} // a row's identifier, by what it changes
 		for _, r := range rows {
-			e.row(r[0], r[1], r[2], r[3], r[4])
+			of[e.row(r[0], r[1], r[2], r[3], r[4])] = r[0] + " " + r[3]
 		}
-		_, b := e.compare(author)
+		raw, b := e.compare(author)
+		if b.Compared == nil || !*b.Compared || b.line("", "/machine/env/BW_B") != "none => place two; from machine waiting two | true 1" {
+			t.Fatalf("not compared: %s", raw)
+		}
 		b.Changes = nil
 		for j := range b.Settings {
-			b.Settings[j].Changes = nil
+			for n, change := range b.Settings[j].Changes {
+				b.Settings[j].Changes[n] = of[change]
+			}
+			slices.Sort(b.Settings[j].Changes)
 		}
 		out, err := json.Marshal(b)
 		if err != nil {
