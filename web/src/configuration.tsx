@@ -113,17 +113,29 @@ export function useHold<T>(got: readonly Load<T>[] | undefined, atOnce: (shown: 
 
 const HIDDEN = ["secret", "withheld", "not-told"];
 
-// Whether the newer rows hide what was shown: a line or a text under it that a machine had as a value turns secret,
-// withheld or not told.
+// Whether the newer rows hide what was shown: for a machine, more of a setting's lines or texts from one place are
+// secret, withheld or not told than before, and that place showed a value.
 export function turnsHidden(before: readonly Row[], after: readonly Row[]): boolean {
-  // Each line and text by its setting, who says it and each of its machines, which tells two rows of a setting apart.
-  const said = (rows: readonly Row[], is: (kind: string) => boolean) => rows.flatMap((r) => [
-    { who: "", outcome: r.outcome, machines: r.machines },
-    ...[r.from, ...r.beats, ...r.sides, ...r.otherwise, ...(r.same ?? [])].flatMap((s: (Said & { machines?: readonly string[] }) | undefined) => (s === undefined ? []
-      : [{ who: `${s.place} ${s.own} ${s.fragment}`, outcome: s.outcome, machines: s.machines ?? r.machines }])),
-  ].filter((t) => is(t.outcome.kind)).flatMap((t) => (t.machines.length > 0 ? t.machines : [""]).map((m) => JSON.stringify([settingWords(r.document, r.pointer), t.who, m]))));
-  const shown = new Set(said(before, (k) => k === "value"));
-  return said(after, (k) => HIDDEN.includes(k)).some((s) => shown.has(s));
+  // How many lines and texts there are by setting, place that says them and machine, which tells two rows of a setting
+  // apart and finds a text again that another fragment gives now.
+  const count = (rows: readonly Row[], is: (kind: string) => boolean) => {
+    const of = new Map<string, number>();
+    for (const r of rows) {
+      const texts = [r.from, ...r.beats, ...r.sides, ...r.otherwise, ...(r.same ?? [])].flatMap((s: (Said & { machines?: readonly string[] }) | undefined) => (s === undefined ? []
+        : [{ who: `${s.place} ${s.own}`, outcome: s.outcome, machines: s.machines ?? r.machines }]));
+      for (const t of [{ who: "", outcome: r.outcome, machines: r.machines }, ...texts]) {
+        if (!is(t.outcome.kind)) continue;
+        for (const m of t.machines.length > 0 ? t.machines : [""]) {
+          const key = JSON.stringify([settingWords(r.document, r.pointer), t.who, m]);
+          of.set(key, (of.get(key) ?? 0) + 1);
+        }
+      }
+    }
+    return of;
+  };
+  const hides = (kind: string) => HIDDEN.includes(kind);
+  const [shown, was] = [count(before, (k) => k === "value"), count(before, hides)];
+  return [...count(after, hides)].some(([key, n]) => shown.has(key) && n > (was.get(key) ?? 0));
 }
 
 // The schema of the cluster's contract, for the groups and the help; `done` once it is known whether there is one.

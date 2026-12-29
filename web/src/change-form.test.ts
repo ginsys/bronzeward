@@ -950,6 +950,29 @@ describe("a reread does not lose or move what is typed", () => {
     expect(text()).not.toContain("SYNTH-OVERRIDE");
   });
 
+  test("a secret that the workers' answer held before does not end the hold", async () => {
+    const worker = [line(A, { ...hidden, from: side(A, { place: "role" }), machines: ["mch_2"] })];
+    serveWorker([line(A), line(b)], worker);
+    await mount("place=worker");
+    await open("b");
+    await typeAt(row("b"), TYPED);
+    const before = rows().length;
+    serveWorker([line(A), line(b), line("/machine/sysctls/c")], worker);
+    await reread("place=worker");
+    expect(rows()).toHaveLength(before);
+  });
+
+  test("an override that another fragment replaces with a secret is shown at once", async () => {
+    const over = (o: object, from: object = {}) => line(A, { overriddenBy: [{ ...side(A, { place: "role", ...from }), machines: ["mch_2"], ...o }] });
+    serve([over({ value: "SYNTH-OVERRIDE" }), line(b)]);
+    await mount();
+    await open("b");
+    await typeAt(row("b"), TYPED);
+    serve([over(hidden, { fragment: "vault", revision: "frv_vault" }), line(b)]);
+    await reread();
+    expect(text()).not.toContain("SYNTH-OVERRIDE");
+  });
+
   test("a setting that is secret from its first answer does not end the hold", async () => {
     serve([line(A)]);
     await mount();
@@ -1056,6 +1079,32 @@ describe("Undo and what another panel or refusal says", () => {
     await type("{a: 3}");
     await submit();
     expect(body()).not.toHaveProperty("baseRevision");
+  });
+
+  test("the answer to a write of before does not change the base of a panel opened since", async () => {
+    let times = 0;
+    const reread = () => mount("place=all", ["viewer", "author"], 58, { ...reads, again: ++times });
+    serve([line(A), line("/machine/sysctls/b")], [change("chg_1")]);
+    await mount();
+    await open();
+    let give!: (r: Response) => void;
+    answers = [() => new Promise<Response>((r) => void (give = r))];
+    await submit();
+    await open("b");
+    await act(async () => {
+      const f = row("b").querySelector("input")!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(f, TYPED);
+      f.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    serve([line(A), line("/machine/sysctls/b"), line("/machine/sysctls/c")], [change("chg_1")]);
+    await reread();
+    await press(button("Read again", row("b")));
+    await open();
+    await act(async () => give(refusal(409, "conflict", { rule: "stale-base", change: "chg_1", revision: 8 })));
+    await settle();
+    answers = [made()];
+    await submit();
+    expect(body()).toMatchObject({ pointer: A, baseRevision: 7 });
   });
 
   test("Undo from a second row of the change that a refusal named costs no further refused press", async () => {

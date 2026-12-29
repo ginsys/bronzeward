@@ -133,6 +133,8 @@ function Changeable({ editing, row, role }: { editing: Editing; row: Named; role
   const [undone, setUndone] = useState<{ change: Change; label: string }>();
   // The waiting change as the person saw it when the panel opened, whose revision the server checks.
   const [seen, setSeen] = useState<{ id: string; revision: number }>();
+  // Which opening of the panel this is: the answer to a write of an earlier one says nothing of its base.
+  const opening = useRef(0);
 
   const { kind, path, title } = settingName(row.document, row.pointer);
   const label = `${shown(title)} ${shown(row.name)}`;
@@ -182,6 +184,7 @@ function Changeable({ editing, row, role }: { editing: Editing; row: Named; role
     setBefore(w);
     setRefused(undefined);
     setSeen(mine && { id: mine.id, revision: mine.revision });
+    opening.current++;
     go.current = true;
   };
   const close = () => {
@@ -209,6 +212,7 @@ function Changeable({ editing, row, role }: { editing: Editing; row: Named; role
     setRefused(undefined);
     // A change that was undone here, from this row or another, is no base any more.
     const base = seen !== undefined && !gone.has(seen.id) ? seen : undefined;
+    const sentFrom = opening.current;
     send({
       method: "POST", path: changesPath(cluster), resource: changesPath(cluster),
       body: {
@@ -218,7 +222,7 @@ function Changeable({ editing, row, role }: { editing: Editing; row: Named; role
       },
       settled: (o) => {
         // A refusal for a stale base names the change that waits now, so the next press is about that one.
-        if (o.kind === "refused" && o.problem?.["rule"] === "stale-base") {
+        if (sentFrom === opening.current && o.kind === "refused" && o.problem?.["rule"] === "stale-base") {
           setSeen(typeof o.problem["change"] === "string" ? { id: o.problem["change"], revision: o.problem["revision"] as number } : undefined);
         }
         if (o.kind === "done") close();
