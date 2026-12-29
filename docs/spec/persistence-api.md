@@ -942,7 +942,7 @@ same two routes for a profile (API revision 59), and a fragment saved together
 with profiles and `heldBy` (API revision 61), each with every check, role and
 refusal of this section. **Built in `bronzewardctl`:** the reads `fragment list`, `profile list`, `show <name>` and
 `uses`, and the commands `save` and `rm` that save and remove. **Built in the web console:** the Library page,
-New fragment and Save on a shared fragment's page. **Specified, not built:** the web pages that save a profile.
+New fragment, New profile, and Save on a shared fragment's and profile's page.
 
 #### What is stored
 

@@ -5,7 +5,7 @@
 // and cluster B of the page are CL and OTHER here. Every value is synthetic.
 import { $, $$, browser, expect } from "@wdio/globals";
 import { FIXTURE_PAGE } from "../auth.conf.ts";
-import { api, disposable, fixtureSignIn, hex, itNarrow, measure, narrow, overflows, writes } from "./helpers.ts";
+import { api, disposable, fixtureSignIn, focusIn, fromTitle, hex, itNarrow, measure, narrow, overflows, tabTo, writes } from "./helpers.ts";
 
 const SERVER = /^Server .+, API revision \d+$/;
 // A well-formed identifier (128-bit lower-case base32, so the last character is one whose low two bits are zero): the server
@@ -34,46 +34,79 @@ describe("shared fragments on the draft page and the shared fragment page (#1193
   // The breadcrumb links to the Library too, so the link is the main navigation's.
   const library = () => $('nav[aria-label="Main"]').$("a=Library").click();
   const written = () => $('main [data-testid="library-write"]');
-  const save = () => $("main").$("button=Save");
   const listed = () => $('section[aria-label="The library fragment list"]').$(`a=${name}`);
 
-  it("a shared fragment is made on New fragment, then changed on its own page, and the profile that keeps the old version is named [step shared-fragments-1.1] [step shared-fragments-1.2] [step shared-fragments-1.3]", async function () {
-    this.timeout(180_000);
+  it("by keyboard, from an empty library: a fragment, a profile of it, and a change of the fragment saved with that profile [step shared-fragments-1.1] [step shared-fragments-1.2] [step shared-fragments-1.3] [step shared-fragments-1.4]", async function () {
+    this.timeout(240_000);
+    // Tab to a control by its text or accessible name and press it.
+    const press = async (words: string) => {
+      await tabTo((f) => f.tag === "BUTTON" && (f.label === words || f.text === words), words);
+      await browser.keys("Enter");
+    };
+    const follow = async (words: string) => {
+      await tabTo((f) => f.tag === "A" && f.text === words, words);
+      await browser.keys("Enter");
+    };
+    const field = (tag: string, what: string) => tabTo((f) => f.tag === tag, what);
+    const toLibrary = async () => {
+      await fromTitle();
+      await follow("Library");
+      await expect($("main h2")).toHaveText("Library");
+    };
+    const contrast = async () => expect((await measure()).contrast).toBeGreaterThanOrEqual(4.5);
+
     await signIn();
-    await library();
-    await expect($("main h2")).toHaveText("Library");
-    await $("main").$("button=New fragment").click();
+    await toLibrary();
+    await expect($("main")).toHaveText(expect.stringContaining("Nothing here yet."), { wait: 20_000 });
+    await press("New fragment");
     await expect($("main h2")).toHaveText("New fragment");
-    await $('main input[id$="-n"]').setValue(name);
+    await field("INPUT", "the name");
+    await browser.keys(name);
     await $("main").$("label=Search the kinds").waitForExist({ timeout: 20_000 });
-    await $("main section[aria-label='New document'] input").setValue("dummylink");
-    await $("main").$("button=DummyLinkConfig").click();
-    await $('main [data-testid="required-name"] input').setValue("dummy0");
-    await $("main").$("button=Add this document").click();
-    await save().click();
+    await field("INPUT", "the search of the kinds");
+    await browser.keys("dummylink");
+    await tabTo((f) => f.tag === "BUTTON" && f.text.startsWith("DummyLinkConfig"), "DummyLinkConfig");
+    await browser.keys("Enter");
+    await $('main [data-testid="required-name"] input').waitForExist({ timeout: 20_000 });
+    if (!(await focusIn('main [data-testid="required-name"]'))) await field("INPUT", "the document's name");
+    await browser.keys("dummy0");
+    await expect($('main [data-testid="required-name"] input')).toHaveValue("dummy0");
+    await press("Add this document");
+    await press("Save");
     await expect(written()).toHaveText(expect.stringContaining(`${name} saved as version 1. No machine has changed.`), { wait: 30_000 });
-    expect((await measure()).contrast).toBeGreaterThanOrEqual(4.5);
+    await contrast();
 
-    const items = (await api(at, "h-all", "GET", "/fragments")).body!["items"] as { name: string; revision: string }[];
-    const revision = items.find((f) => f.name === name)!.revision;
-    expect((await api(at, "h-all", "PUT", `/library/profiles/${profile}`, { fragments: [revision] })).status).toBe(201);
+    await toLibrary();
+    await press("New profile");
+    await expect($("main h2")).toHaveText("New profile");
+    await field("INPUT", "the profile's name");
+    await browser.keys(profile);
+    await $(`main button[aria-label="Add ${name}"]`).waitForEnabled({ timeout: 20_000 });
+    await press(`Add ${name}`);
+    await press("Save");
+    await expect(written()).toHaveText(expect.stringContaining(`${profile} saved as version 1. No machine has changed.`), { wait: 30_000 });
+    await contrast();
 
-    await library();
+    await toLibrary();
     await listed().waitForExist({ timeout: 20_000 });
     await expect($('section[aria-label="The library fragment list"]')).toHaveText(expect.stringContaining(profile), { wait: 20_000 });
-    expect((await measure()).contrast).toBeGreaterThanOrEqual(4.5);
-    await listed().click();
-    const holders = () => $('main section[aria-label="Profiles that hold it"]');
-    await expect(holders()).toHaveText(expect.stringContaining(`${profile} holds version 1 and keeps it when you save.`), { wait: 20_000 });
-    await $("main").$("button=Edit as text").click();
-    await $("main textarea").setValue("apiVersion: v1alpha1\nkind: DummyLinkConfig\nname: dummy1\n");
-    await save().click();
+    await contrast();
+    await follow(name);
+    const holders = () => $('main ul[aria-label="Profiles that hold it"]');
+    await expect(holders()).toHaveText(expect.stringContaining(`${profile} holds version 1 and gets your change when you save.`), { wait: 20_000 });
+    await press("Edit as text");
+    await field("TEXTAREA", "the text");
+    await browser.keys(["Control", "a"]);
+    await browser.keys("{apiVersion: v1alpha1, kind: DummyLinkConfig, name: dummy1}");
+    await press("Save");
     await expect(written()).toHaveText(expect.stringContaining(`${name} saved as version 2. No machine has changed.`), { wait: 30_000 });
-    await expect(holders()).toHaveText(expect.stringContaining("holds version 1"));
-    expect((await measure()).contrast).toBeGreaterThanOrEqual(4.5);
+    await expect(written()).toHaveText(expect.stringContaining(`${profile} saved as version 2 too.`));
+    await contrast();
+    const profiles = (await api(at, "h-all", "GET", "/profiles")).body!["items"] as { name: string; revisionNumber: number }[];
+    expect(profiles.find((x) => x.name === profile)!.revisionNumber).toBe(2);
   });
 
-  itNarrow("reflow at 320 CSS pixels: the Library, New fragment and a shared fragment's page do not scroll sideways", async function () {
+  itNarrow("reflow at 320 CSS pixels: the Library, New fragment, New profile and a library entry's page do not scroll sideways", async function () {
     this.timeout(120_000);
     await signIn();
     await narrow(async () => {
@@ -87,6 +120,14 @@ describe("shared fragments on the draft page and the shared fragment page (#1193
       await $("main").$("button=New fragment").click();
       await expect($("main h2")).toHaveText("New fragment");
       expect(["New fragment", await overflows()]).toEqual(["New fragment", 0]);
+      await library();
+      await $("main").$("button=New profile").click();
+      await $(`main button[aria-label="Add ${name}"]`).waitForExist({ timeout: 20_000 });
+      expect(["New profile", await overflows()]).toEqual(["New profile", 0]);
+      await library();
+      await $('section[aria-label="The library profile list"]').$(`a=${profile}`).click();
+      await $(`main button[aria-label="Take ${name} out"]`).waitForExist({ timeout: 20_000 });
+      expect(["the profile", await overflows()]).toEqual(["the profile", 0]);
     });
   });
 
