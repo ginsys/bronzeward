@@ -676,3 +676,23 @@ func TestLargestChangeStaysWithinTheBounds(t *testing.T) {
 	again := set("all", "", pointer, rows[0]["value"].(string), held["revision"].(float64))
 	decode[map[string]any](t, c.post(author, again), http.StatusOK)
 }
+
+// Waiting values can each be inside the bounds and not all of them together: the comparison answers
+// for the text that they make as for a too long one. The edges are in internal/places.
+func TestComparisonEditedOverBound(t *testing.T) {
+	list := "[" + strings.Repeat("a,", 9999) + "a]"
+	var rows []waitingRow
+	for _, p := range []string{
+		"/machine/certSANs", "/cluster/apiServer/certSANs", "/machine/kubelet/clusterDNS",
+		"/cluster/network/podSubnets", "/cluster/network/serviceSubnets", "/machine/time/servers",
+		"/machine/network/nameservers", "/machine/network/searchDomains", "/cluster/extraManifests",
+		"/cluster/etcd/advertisedSubnets", "/cluster/etcd/listenSubnets", "/machine/install/extraKernelArgs",
+		"/machine/kubelet/nodeIP/validSubnets", "/machine/udev/rules",
+	} {
+		rows = append(rows, waiting(p, "machine", "set", p, list))
+	}
+	_, b := comparedUnit(t, storedShape{}, rows...)
+	if *b.Compared || b.Reason != unreadLarge || b.Unreadable != unreadableChanges || len(b.Blocked) != 0 {
+		t.Errorf("%v %q %q %v", *b.Compared, b.Reason, b.Unreadable, b.Blocked)
+	}
+}

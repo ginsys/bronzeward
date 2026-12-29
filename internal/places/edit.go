@@ -43,7 +43,8 @@ type Unfit struct {
 // short value can be written very long.
 const maxEdited = 8 * ingest.MaxDocument
 
-// ErrTooLong is changes that make a text longer than that.
+// ErrTooLong is changes that make a text longer than that, or one over a bound of a text
+// (compilation.md §2.3).
 var ErrTooLong = errors.New("places: the changes make the text too long")
 
 // Edit gives the own text of one place with its waiting changes applied, and the changes that do not
@@ -412,7 +413,11 @@ func (e *editor) write() (ingest.Sanitized, error) {
 	if b.Len() > maxEdited { // before it is parsed again
 		return ingest.Sanitized{}, ErrTooLong
 	}
-	out, err := ingest.Rebuilt(b.String(), decl)
+	// With the bounds: each change can be inside them and not all of them together.
+	out, err := ingest.Stored(b.String(), decl)
+	if _, over := ingest.OverBounds(err); over {
+		return ingest.Sanitized{}, ErrTooLong
+	}
 	if err != nil {
 		return ingest.Sanitized{}, fmt.Errorf("places: the edited text: %w", err)
 	}

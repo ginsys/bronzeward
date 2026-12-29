@@ -1,6 +1,7 @@
 package places
 
 import (
+	"errors"
 	"maps"
 	"reflect"
 	"slices"
@@ -506,5 +507,44 @@ func TestEditDecided(t *testing.T) {
 	}
 	if string(base.Documents()) != one {
 		t.Errorf("the stored base changed:\n%s", base.Documents())
+	}
+}
+
+// The changes of a place can each be inside the bounds of a text and not all of them together: the
+// edited text is then a too long one. A stored text just inside them is written out inside them.
+func TestEditOverBound(t *testing.T) {
+	list := func(n int) string { return "[" + strings.Repeat("a,", n-1) + "a]" }
+	// About 9,440 items in each of 14 lists, or 179,400 in one, reach the bound on what stands
+	// before the entries: each case is some 1 % from it.
+	for items, want := range map[int]error{9340: nil, 9530: ErrTooLong} {
+		var changes []Change
+		for _, p := range []string{
+			"/machine/certSANs", "/cluster/apiServer/certSANs", "/machine/kubelet/clusterDNS",
+			"/cluster/network/podSubnets", "/cluster/network/serviceSubnets", "/machine/time/servers",
+			"/machine/network/nameservers", "/machine/network/searchDomains", "/cluster/extraManifests",
+			"/cluster/etcd/advertisedSubnets", "/cluster/etcd/listenSubnets", "/machine/install/extraKernelArgs",
+			"/machine/kubelet/nodeIP/validSubnets", "/machine/udev/rules",
+		} {
+			changes = append(changes, setTo(p, list(items)))
+		}
+		if _, unfit, err := Edit(ingest.Sanitized{}, changes); !errors.Is(err, want) || len(unfit) != 0 {
+			t.Errorf("%d items in each list: %v %v", items, err, unfit)
+		}
+	}
+
+	stored, err := ingest.Stored("version: v1alpha1\nmachine:\n  certSANs: "+list(177500)+"\n  sysctls: {vm.x: y}\n",
+		ingest.Declarations{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, unfit, err := Edit(stored, []Change{unset("/machine/sysctls/vm.x")})
+	if err != nil || len(unfit) != 0 || strings.Contains(string(out.Documents()), "vm.x") {
+		t.Errorf("the stored text: %v %v", err, unfit)
+	}
+
+	// Nesting too. No row that the write takes nests so deep.
+	deep := strings.Repeat("[", 130) + strings.Repeat("]", 130)
+	if _, _, err := Edit(ingest.Sanitized{}, []Change{setTo("/machine/env/A", deep)}); !errors.Is(err, ErrTooLong) {
+		t.Errorf("too deep: %v", err)
 	}
 }
