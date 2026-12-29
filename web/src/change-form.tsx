@@ -22,7 +22,7 @@ const ACTS_REVISION = Math.max(CHANGES_REVISION, 58);
 
 export type Target = { readonly place: "all" | "controlplane" | "worker" } | { readonly machine: string; readonly name: string };
 
-interface Editing {
+export interface Editing {
   readonly cluster: string;
   readonly target: Target;
   readonly schema: FormSchema | undefined;
@@ -42,6 +42,9 @@ interface Editing {
   readonly gone: ReadonlySet<string>;
   readonly removed: (id: string) => void;
   readonly hold: Hold;
+  // The setting that was just added here, whose line takes the cursor when it is drawn.
+  readonly landed: string | undefined;
+  readonly land: (setting: string | undefined) => void;
 }
 
 const Context = createContext<Editing | undefined>(undefined);
@@ -56,6 +59,7 @@ export function Changing({ cluster, target, schema, hold, unable, children }: { 
   const [n, setN] = useState(0);
   const [list, , reading] = useList<Change>(on ? changesPath(cluster) : "", "", true, undefined, n);
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
+  const [landed, land] = useState<string>();
   const author = useRolesFor({ cluster }).includes("author");
   const off = useGate(["author"], { cluster });
   if (!on) return <>{children}</>;
@@ -64,7 +68,7 @@ export function Changing({ cluster, target, schema, hold, unable, children }: { 
   const changes = list.kind === "ok" ? [...new Map(list.data.items.map((c) => [c.id, c])).values()].filter((c) => !gone.has(c.id)) : [];
   const count = changes.length === 0 ? "none waits" : changes.length === 1 ? "1 waits" : `${changes.length} wait`;
   const value: Editing = {
-    cluster, target, schema, author, off, ready, reading, changes, gone, hold, may: author && unable === undefined, shut: unable !== undefined,
+    cluster, target, schema, author, off, ready, reading, changes, gone, hold, landed, land, may: author && unable === undefined, shut: unable !== undefined,
     reload: () => setN((x) => x + 1), removed: (id) => setGone((g) => new Set(g).add(id)),
   };
   return (
@@ -77,13 +81,15 @@ export function Changing({ cluster, target, schema, hold, unable, children }: { 
   );
 }
 
+export const useChanging = (): Editing | undefined => useContext(Context);
+
 export function RowChange({ row, role }: { row: Named; role: string }) {
   const editing = useContext(Context);
   return editing === undefined ? null : <Changeable editing={editing} row={row} role={role} />;
 }
 
 const ACTS = ["set", "unset", "leave-out"];
-const here = (c: Change, t: Target) => ("machine" in t ? c.machine === t.machine : c.machine === undefined && c.place === t.place);
+export const here = (c: Change, t: Target) =>("machine" in t ? c.machine === t.machine : c.machine === undefined && c.place === t.place);
 const placeTitle = (c: Change, t: Target) => (c.machine !== undefined ? ("name" in t ? t.name : "one machine") : (TITLES as Record<string, string>)[c.place] ?? shown(c.place));
 const forWords = (t: Target) =>
   "machine" in t ? `For ${t.name} only.` : t.place === "all" ? "For all machines." : t.place === "worker" ? "For the workers only." : "For the control planes only.";
@@ -114,19 +120,36 @@ function left(row: Row, role: string, changes: readonly Change[]): ReactNode {
 
 type Act = "set" | "unset" | "leave-out";
 
-function Changeable({ editing, row, role }: { editing: Editing; row: Named; role: string }) {
+// A setting that has no line yet: its panel is open from the start, with the fields that name it above the value.
+export interface Added {
+  readonly fields: ReactNode;
+  // Whether something stands in those fields.
+  readonly typed: boolean;
+  // Why this cannot be sent as named.
+  readonly check: () => string | undefined;
+  readonly done: () => void;
+  readonly close: () => void;
+}
+
+// `bare` is a line that no place gives, so nothing can be left out or removed there; `waits` says where its change waits,
+// when that is not this page's place; `touched` tells that the person acted on it.
+export function Changeable({ editing, row, role, added, bare = added !== undefined, waits, touched }: { editing: Editing; row: Named; role: string; added?: Added | undefined; bare?: boolean; waits?: string | undefined; touched?: (() => void) | undefined }) {
   const { cluster, target, changes, may, shut, author, off, ready, reading, gone, hold } = editing;
   const writes = useWrites()!;
   const then = useId();
   const [w, send] = useSend();
   const [u, sendUndo] = useSend();
-  const [opened, setOpened] = useState<{ field: Field; dropped: number; hides: boolean }>();
+  const start = () => {
+    const { kind, path } = settingName(row.document, row.pointer);
+    return fieldFor(editing.schema && takesAt(editing.schema, kind, path), undefined);
+  };
+  const [opened, setOpened] = useState<{ field: Field; dropped: number; hides: boolean } | undefined>(() => (added === undefined ? undefined : { field: start(), dropped: hold.dropped, hides: false }));
   const secret = row.outcome.kind === "secret";
   const hides = secret || row.outcome.kind === "withheld" || row.outcome.kind === "not-told";
   // A panel goes, with its text, once the value that it opened on is hidden from this person.
   if (opened !== undefined && (shut || (hides && !opened.hides))) setOpened(undefined);
   const field = opened?.dropped === hold.dropped ? opened.field : undefined;
-  const [text, setText] = useState("");
+  const [text, setText] = useState(() => opened?.field.text ?? "");
   // The write that stood when the panel was opened, whose answer is not this panel's.
   const [before, setBefore] = useState<Write>();
   const [refused, setRefused] = useState<string>();
@@ -143,7 +166,7 @@ function Changeable({ editing, row, role }: { editing: Editing; row: Named; role
   const roleRow = row.document === "" && row.pointer === "/machine/type";
   // A whole document takes no value, and can still be left out.
   const canSet = row.pointer !== "" && row.outcome.kind !== "not-told";
-  const canLeave = row.outcome.kind !== "left-out" && row.outcome.kind !== "not-told";
+  const canLeave = !bare && row.outcome.kind !== "left-out" && row.outcome.kind !== "not-told";
   const canRemove = "machine" in target && ownSpeaks(row);
   const offered = may && !secret && !roleRow && (canSet || canLeave || canRemove);
   const sending = w !== undefined && !startsNew(writes, w);
@@ -153,8 +176,12 @@ function Changeable({ editing, row, role }: { editing: Editing; row: Named; role
   // Once that change is undone here, the refusal says nothing any more.
   const answered = w === before || (stale !== undefined && gone.has(stale.id)) ? undefined : w;
 
-  const dirty = field !== undefined && text !== field.text;
-  useUnsaved(`the setting ${label}`, dirty);
+  const dirty = field !== undefined && (text !== field.text || added?.typed === true);
+  // A name that the person typed stands in no other words than the field's.
+  useUnsaved(added === undefined ? `the setting ${label}` : "the setting that you add", dirty);
+  // A panel for an added setting that would close closes the whole of it.
+  const closeAdded = field === undefined ? added?.close : undefined;
+  useEffect(() => closeAdded?.(), [closeAdded]);
   const panel = useId();
   const { typing } = hold;
   useEffect(() => (dirty ? () => typing(panel, false) : undefined), [dirty, panel, typing]);
@@ -178,16 +205,18 @@ function Changeable({ editing, row, role }: { editing: Editing; row: Named; role
 
   const openPanel = () => {
     const from = mine?.act === "set" ? mine.value : mine === undefined && row.outcome.kind === "value" ? row.outcome.text : undefined;
-    const start = fieldFor(editing.schema && takesAt(editing.schema, kind, path), from);
-    setOpened({ field: start, dropped: hold.dropped, hides });
-    setText(start.text);
+    const opens = fieldFor(editing.schema && takesAt(editing.schema, kind, path), from);
+    setOpened({ field: opens, dropped: hold.dropped, hides });
+    setText(opens.text);
     setBefore(w);
     setRefused(undefined);
     setSeen(mine && { id: mine.id, revision: mine.revision });
     opening.current++;
     go.current = true;
+    touched?.();
   };
   const close = () => {
+    if (added !== undefined) return added.close();
     setOpened(undefined);
     go.current = true;
   };
@@ -199,14 +228,16 @@ function Changeable({ editing, row, role }: { editing: Editing; row: Named; role
 
   const write = (act: Act) => {
     let value: string | undefined;
+    const no = (why: string) => {
+      setRefused(why);
+      setBefore(w);
+      go.current = true;
+    };
+    const unnamed = added?.check();
+    if (unnamed !== undefined) return no(unnamed);
     if (act === "set") {
       const t = typed(field!, text);
-      if ("refused" in t) {
-        setRefused(t.refused);
-        setBefore(w);
-        go.current = true;
-        return;
-      }
+      if ("refused" in t) return no(t.refused);
       value = t.yaml;
     }
     setRefused(undefined);
@@ -225,8 +256,9 @@ function Changeable({ editing, row, role }: { editing: Editing; row: Named; role
         if (sentFrom === opening.current && o.kind === "refused" && o.problem?.["rule"] === "stale-base") {
           setSeen(typeof o.problem["change"] === "string" ? { id: o.problem["change"], revision: o.problem["revision"] as number } : undefined);
         }
-        if (o.kind === "done") close();
-        else go.current = true;
+        if (o.kind !== "done") go.current = true;
+        else if (added !== undefined) added.done();
+        else close();
         editing.reload();
       },
     });
@@ -239,6 +271,7 @@ function Changeable({ editing, row, role }: { editing: Editing; row: Named; role
   const undo = (change: Change) => {
     const named = `${shown(words(change) ?? `the change "${what(change)}"`)}, ${placeTitle(change, target)}`;
     setUndone({ change, label: named });
+    touched?.();
     sendUndo(undoSpec(cluster, change, () => editing.removed(change.id), () => {
       go.current = true;
       editing.reload();
@@ -298,8 +331,8 @@ function Changeable({ editing, row, role }: { editing: Editing; row: Named; role
 
   return (
     <div className="changing" ref={box}>
-      {mine !== undefined && (
-        <p className="waiting"><b>Waits:</b> <Happens change={mine} />, by <Who id={mine.author} />, {when(mine.at)}. {undoButton(mine)}</p>
+      {mine !== undefined && added === undefined && (
+        <p className="waiting"><b>{waits === undefined ? "Waits:" : `Waits at ${waits}:`}</b> <Happens change={mine} />, by <Who id={mine.author} />, {when(mine.at)}. {undoButton(mine)}</p>
       )}
       {may && secret && <p className="note">A password or key cannot be typed here yet.</p>}
       {may && roleRow && <p className="note">A machine's role is not changed here.</p>}
@@ -309,8 +342,9 @@ function Changeable({ editing, row, role }: { editing: Editing; row: Named; role
       {field !== undefined && (
         <form className="change" onSubmit={submit} noValidate>
           <fieldset disabled={sending}>
-            <legend className="sr-only">Change {label}</legend>
-            <p>{forWords(target)}{mine !== undefined && <> A change by <Who id={mine.author} /> waits here.</>}</p>
+            <legend className="sr-only">{added === undefined ? `Change ${label}` : "The setting that you add"}</legend>
+            <p>{forWords(target)}{mine !== undefined && added === undefined && <> A change by <Who id={mine.author} /> waits here.</>}</p>
+            {added?.fields}
             {canSet && (
               <label>New value{hint !== undefined && <small> {hint}</small>}
                 {field.kind === "choice" ? (
@@ -330,7 +364,7 @@ function Changeable({ editing, row, role }: { editing: Editing; row: Named; role
               </>
             )}
             <p className="acts">
-              {canSet && <button type="submit" disabled={held}>Change</button>}
+              {canSet && <button type="submit" disabled={held}>{added === undefined ? "Change" : "Add"}</button>}
               {canLeave && <button type="button" className="outline" disabled={held} onClick={() => write("leave-out")}>Leave it out here</button>}
               {canRemove && <button type="button" className="outline" aria-describedby={then} disabled={held} onClick={() => write("unset")}>Remove this machine's setting</button>}
               <button type="button" className="outline" ref={canSet ? undefined : (input as never)} onClick={close}>Cancel</button>

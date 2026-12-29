@@ -361,6 +361,18 @@ ul.approval-rows pre.diff { max-height: 14rem; }
 .setting details > summary { cursor: pointer; }
 .far > summary { cursor: pointer; overflow-wrap: anywhere; }
 .far > summary .subjects { margin-inline-start: var(--s3); }
+.waits-here, .adding { margin: 0 0 var(--s5); padding: var(--s4); border: 1px solid var(--border); border-radius: 0.375rem; }
+.waits-here > h3, .adding > h4 { margin: 0 0 var(--s4); }
+.add { margin: 0 0 var(--s5); }
+.adding input { display: block; width: 100%; font-family: var(--font-mono, monospace); }
+.adding details > summary { cursor: pointer; padding-block: var(--s1); }
+.adding .hits { margin: var(--s2) 0; padding: 0; list-style: none; }
+.adding .hit { display: block; width: 100%; margin-block-start: var(--s1); text-align: start; overflow-wrap: anywhere; }
+.adding .hit .help { display: block; font-size: 0.875rem; font-weight: normal; color: var(--muted-foreground); }
+.adding .changing textarea, .adding .changing select { display: block; width: 100%; font-family: var(--font-mono, monospace); }
+.adding .changing fieldset { margin: 0; }
+.adding .changing label { display: block; }
+.adding .acts { display: flex; flex-wrap: wrap; gap: var(--s2); margin-block: var(--s2) 0; }
 @media (max-width: 68rem) {
   .configuration, .sheet-group, .setting { grid-template-columns: minmax(0, 1fr); }
   .setting-said { text-align: start; }

@@ -135,7 +135,7 @@ function placeIn(view: DocView, at: readonly string[]): Place | undefined {
   return row ?? (at.length === 0 ? view : undefined);
 }
 
-type Sch = { readonly [k: string]: unknown };
+export type Sch = { readonly [k: string]: unknown };
 type Pairs = { readonly items: readonly { readonly key: unknown; readonly value: unknown }[] };
 const isObj = (v: unknown): v is Sch => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -166,7 +166,7 @@ function commentSpans(text: string): [number, number][] {
 }
 
 // The schema node a `$ref` names, with the referring node's own words (title, description) over the definition's.
-function resolve(s: unknown, defs: Sch): Sch | undefined {
+export function resolve(s: unknown, defs: Sch): Sch | undefined {
   if (!isObj(s)) return undefined;
   const ref = s["$ref"];
   if (typeof ref !== "string") return s;
@@ -367,13 +367,13 @@ export const schemaText = (description: string): string => description.replace(/
 export const firstLine = (text: string): string => text.split("\n").map((l) => l.trim()).find((l) => l !== "") ?? "";
 
 // The schema's description of a property: the referring node's own, else the definition's.
-const helpOf = (prop: unknown, resolved: Sch | undefined): string | undefined => {
+export const helpOf = (prop: unknown, resolved: Sch | undefined): string | undefined => {
   const d = strOf(prop, "description") ?? strOf(resolved, "description");
   return d === undefined ? undefined : schemaText(d);
 };
 
 // The schema of a map's values.
-const valuesOf = (s: Sch): Sch | undefined => {
+export const valuesOf = (s: Sch): Sch | undefined => {
   const v = isObj(s["additionalProperties"]) ? s["additionalProperties"] : isObj(s["patternProperties"]) ? Object.values(s["patternProperties"])[0] : undefined;
   return isObj(v) ? v : undefined;
 };
@@ -694,6 +694,8 @@ export type PlainType = { readonly type: "string" | "integer" | "boolean"; reado
 export type Takes = PlainType | { readonly type: "list"; readonly item: PlainType };
 
 const scalarOf = (s: Sch | undefined): PlainType | undefined => {
+  // One text or a list of texts takes a text here; a list that stands there is read as it is.
+  if (Array.isArray(s?.["oneOf"]) && s["oneOf"].some((o) => isObj(o) && o["type"] === "string")) return { type: "string" };
   if (s === undefined || s["oneOf"] !== undefined || s["anyOf"] !== undefined) return undefined;
   const type = s["type"];
   const choices = Array.isArray(s["enum"]) && s["enum"].length > 1 ? (s["enum"] as Value[]) : undefined;

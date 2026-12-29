@@ -31,6 +31,8 @@ export type SecretFields = {
   readonly contract: string;
   /** Whether the field at `at` (names, list indexes and map keys, relative to the document) of the document kind `def` is secret. */
   readonly secretAt: (def: string, at: readonly string[]) => SecretSource | null;
+  /** Whether either list names a path below `at`, whatever the schema describes there. */
+  readonly listedBelow: (def: string, at: readonly string[]) => boolean;
   readonly coverage: (def: string) => Coverage;
 };
 
@@ -124,6 +126,8 @@ export async function secretFieldsFor(
         if (gap !== undefined && p.gaps.get(gap)!.some((t) => matches(t, at))) return "gap";
         return null;
       },
+      listedBelow: (def, at) =>
+        [...(p.generated.get(def)?.paths ?? []), ...(p.gaps.get(def) ?? [])].some((t) => t.length > at.length && matches(t.slice(0, at.length), at)),
       coverage: (def) => p.generated.get(def)?.status ?? "unknown",
     };
   } catch {

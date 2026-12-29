@@ -131,7 +131,7 @@ describe("the list of kinds a new document can be", () => {
         },
       },
     } as unknown as FormSchema;
-    const secrets: SecretFields = { list: true, contract: "v9", coverage: () => "complete", secretAt: (_def, at) => (at.length === 3 && at[0] === "settings" && at[2] === "password" ? "talos" : null) };
+    const secrets: SecretFields = { list: true, contract: "v9", coverage: () => "complete", listedBelow: () => false, secretAt: (_def, at) => (at.length === 3 && at[0] === "settings" && at[2] === "password" ? "talos" : null) };
     const own = documentKinds(schema, secrets, false);
     expect(own.map((k) => [k.name, k.route])).toEqual([["A", { form: true }], ["B", { form: false, why: "nested", names: ["settings"] }]]);
     expect(documentKinds(schema, secrets, true)[0]!.route).toMatchObject({ form: false, why: "shared-secret", names: ["settings"] });

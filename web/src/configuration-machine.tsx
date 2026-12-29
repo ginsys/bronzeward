@@ -2,6 +2,7 @@
 // the machine gets, the text that gives it and what that text beats, in the words of `config show --machine`. The page
 // concludes nothing that the server's answer does not say.
 
+import { AddSetting, Waiting } from "./add-setting.tsx";
 import type { components } from "./api/v1";
 import { Changing } from "./change-form.tsx";
 import { type Answer, type MachineAnswer, type MachineRow, machineRows, type Said, settingWords, sheets, UNDECIDED_BY_PLACE } from "./configuration-rows.ts";
@@ -75,6 +76,8 @@ function MachineItem({ cluster, machine, listed }: { cluster: string; machine: s
   const rows = machineRows(one);
   const groups = { machine: sheets(rows.machine, schema), role: sheets(rows.role, schema), all: sheets(rows.all, schema) };
   const roleOf = roleWords([role ?? ""]);
+  const onPage = new Set(Object.values(rows).flat().map((r) => settingWords(r.document, r.pointer)));
+  const above = (["all", "controlplane", "worker"] as const).filter((p) => p === "all" || p === role).map((place) => ({ place }));
   const wider = [
     ["role", role === "controlplane" ? "From Control planes" : role === "worker" ? "From Workers" : "From its role"],
     ["all", "From All machines"],
@@ -87,12 +90,14 @@ function MachineItem({ cluster, machine, listed }: { cluster: string; machine: s
         <div key={machine} ref={column} tabIndex={-1}><Changing cluster={cluster} target={{ machine, name }} schema={schema} hold={hold} unable={one.ownText === "read" ? undefined : NOT_HERE}>
           <p>{role == null ? "no role recorded" : safeWord(roleWord(role))}, in cluster {safeWord(c.data.name)}. <Ref to={`/machines/${encodeURIComponent(machine)}`}>Page of this machine</Ref></p>
           <Sentences answer={one} rows={[...rows.machine, ...rows.role, ...rows.all]} notRead={all?.notRead.filter((n) => n.machines.includes(machine)) ?? []} view={view} role={roleOf} />
+          <Waiting onPage={onPage} wider={above} />
           {rows.machine.length > 0 && (
             <section className="near" aria-label={`Only for ${name}`}>
               <h3>Only for {name}</h3>
               <Sheets groups={groups.machine} view={view} role={roleOf} />
             </section>
           )}
+          <AddSetting onPage={onPage} contract={c.data.contract} />
           {wider.map(([key, title]) => rows[key].length > 0 && (
             // A line that no place decides is not left in a closed section.
             <details className="far" key={key} open={rows[key].some((r) => r.open)}>

@@ -4,6 +4,7 @@
 // of one machine.
 
 import { Fragment, type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { AddSetting, Waiting } from "./add-setting.tsx";
 import type { components } from "./api/v1";
 import { Changing, RowChange } from "./change-form.tsx";
 import { type Answer, type Group, type MachineAnswer, type Named, type Outcome, placeRows, type Row, type Said, settingWords, sheets, widerRows } from "./configuration-rows.ts";
@@ -170,6 +171,9 @@ function PlaceItem({ cluster, place }: { cluster: string; place: Place }) {
   const near = sheets(nearRows, schema);
   const wider = place === "all" ? undefined : sheets(widerOnes, schema);
   const role = place === "all" ? "" : roleWords([place]);
+  // The settings that have a line here.
+  const onPage = new Set((here.readable ? [...placeRows(here), ...(place !== "all" && all.readable ? widerRows(all, here) : [])] : [])
+    .map((r) => settingWords(r.document, r.pointer)));
   return (
     <>
       {head}
@@ -181,6 +185,7 @@ function PlaceItem({ cluster, place }: { cluster: string; place: Place }) {
           {here.withoutRole.length > 0 && <Status>Left out, since no role is recorded for them: {view.list(here.withoutRole.map((m) => m.id))}.</Status>}
           <Unread answer={here} what="What stands here" view={view} />
           <Refused answer={here} view={view} />
+          <Waiting onPage={onPage} wider={place === "all" ? [] : [{ place: "all" }]} />
           {here.readable && (
             <section className="near" aria-label={place === "all" ? "For all machines" : `Only for ${TITLES[place]}`}>
               <h3>{place === "all" ? "For all machines" : `Only for ${TITLES[place]}`}</h3>
@@ -189,6 +194,7 @@ function PlaceItem({ cluster, place }: { cluster: string; place: Place }) {
               <Sheets groups={near} view={view} role={role} />
             </section>
           )}
+          <AddSetting onPage={onPage} contract={c.kind === "ok" ? c.data.contract : ""} />
           {/* What the role takes off all machines' lines is in its own answer. */}
           {wider !== undefined && here.readable && (
             <details className="far" key={place}>
@@ -339,7 +345,7 @@ export function Sheets({ groups, view, role }: { groups: readonly Group[]; view:
 // `role` is the role whose place is shown; what stands at a role on the page of all machines is named by its machines' roles.
 function SettingRow({ row, name, help, view, role }: { row: Named; name: string; help: string | undefined; view: View; role: string }) {
   return (
-    <li className="setting">
+    <li className="setting" data-setting={settingWords(row.document, row.pointer)} tabIndex={-1}>
       {/* A long name breaks after a dot before it breaks inside a word. */}
       <span className="setting-name">{shown(name).split(".").map((part, i) => <Fragment key={i}>{i > 0 && <>.<wbr /></>}{part}</Fragment>)}</span>
       <div className="setting-said">

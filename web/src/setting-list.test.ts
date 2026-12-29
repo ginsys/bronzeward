@@ -1,0 +1,92 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, test } from "vitest";
+import { takesAt } from "./config-tree.ts";
+import { CARD_KINDS, type Findable, findable, search, targetOf } from "./setting-list.ts";
+import { contractsWithForm, type FormSchema, schemaFor } from "./talos-schema.ts";
+import { type SecretFields, secretFieldsFor } from "./talos-secret-fields.ts";
+
+async function load(contract: string) {
+  const schema = (await schemaFor(contract)) as FormSchema;
+  const secrets = (await secretFieldsFor(contract)) as SecretFields;
+  return { schema, secrets, all: findable(schema, secrets) };
+}
+
+const word = (s: Findable) => `${s.kind || "v1alpha1"} /${s.path.join("/")}`;
+
+describe.each(contractsWithForm())("the settings of Talos %s that can be added", (contract) => {
+  test("each offered one names one path, and none is a password or key", async () => {
+    const { secrets, all } = await load(contract);
+    const offered = all.filter((s) => s.not === undefined);
+    const targets = offered.map((s) => targetOf(s, "one", "key"));
+    expect(new Set(targets.map((t) => `${t.document} ${t.pointer}`)).size).toBe(offered.length);
+    expect(targets.every((t) => t.pointer.startsWith("/") && !t.pointer.includes("*"))).toBe(true);
+    expect(offered.filter((s) => secrets.secretAt(s.def, s.path) !== null).map(word)).toEqual([]);
+  });
+});
+
+describe("the list of Talos v1.14", () => {
+  test("offers 251 settings, 15 of them under a name that the person types", async () => {
+    const { all } = await load("v1.14");
+    const offered = all.filter((s) => s.not === undefined);
+    expect(offered).toHaveLength(251);
+    expect(offered.filter((s) => s.path.includes("*"))).toHaveLength(15);
+  });
+
+  test.each<[string, string]>([
+    ["v1alpha1 /machine/token", "secret"],
+    ["KubeNodeConfig /annotations/*", "secret"],
+    ["VolumeConfig /encryption/keys", "secret-list"],
+    ["BGPInstanceConfig /neighbors", "secret-list"],
+    ["LinkConfig /mtu", "card"],
+    ["v1alpha1 /machine/type", "role"],
+    ["SysctlConfig /apiVersion", "naming"],
+    ["VolumeConfig /name", "naming"],
+    ["KubeletConfig /config", "block"],
+    ["KubeSpanEndpoints /extraAnnouncedEndpoints", "unlisted"],
+  ])("%s is found and not offered: %s", async (name, why) => {
+    const { all } = await load("v1.14");
+    expect(all.find((s) => word(s) === name)?.not).toBe(why);
+  });
+
+  test("a key with / and ~ is escaped, and a document that takes a name carries it", async () => {
+    const { all } = await load("v1.14");
+    const one = (name: string) => all.find((s) => word(s) === name)!;
+    expect(targetOf(one("KubeNodeConfig /labels/*"), "", "a/b~c")).toEqual({ document: "KubeNodeConfig", pointer: "/labels/a~1b~0c" });
+    expect(targetOf(one("KubeExternalManifestConfig /headers/*"), "cni", "Accept")).toEqual({ document: "KubeExternalManifestConfig/cni", pointer: "/headers/Accept" });
+    expect(targetOf(one("v1alpha1 /machine/certSANs"), "", "")).toEqual({ document: "", pointer: "/machine/certSANs" });
+  });
+
+  test("the network card documents are the ones the server refuses", () => {
+    const go = readFileSync(new URL("../../internal/api/changes.go", import.meta.url), "utf8");
+    const list = /var cardKinds = \[\]string\{([^}]*)\}/.exec(go)![1]!;
+    expect(CARD_KINDS).toEqual([...list.matchAll(/"([^"]+)"/g)].map((m) => m[1]));
+  });
+
+  test("a setting that needs others says which its kind also needs", async () => {
+    const { all } = await load("v1.14");
+    expect(all.find((s) => word(s) === "KubeClusterConfig /endpoint")?.needs).toEqual(["clusterName"]);
+  });
+
+  test("a setting is found by part of its name, newer documents before the old form", async () => {
+    const { all } = await load("v1.14");
+    expect(search(all, "Kubelet ima").hits.map(word)[0]).toBe("KubeletConfig /image");
+    expect(search(all, "certsans").hits.map(word)).toContain("v1alpha1 /machine/certSANs");
+    const args = search(all, "extraargs").keyed.map(word);
+    expect(args.indexOf("KubeletConfig /extraArgs/*")).toBeLessThan(args.indexOf("v1alpha1 /cluster/etcd/extraArgs/*"));
+    expect(search(all, "  ").hits).toEqual([]);
+    expect(search(all, "  ").keyed).toEqual([]);
+  });
+
+  test("a name that stands in no schema finds the settings that take a name, and nothing else", async () => {
+    const { all } = await load("v1.14");
+    const found = search(all, "vm.max_map_count");
+    expect(found.hits).toEqual([]);
+    expect(found.keyed.map(word)).toContain("SysctlConfig /params/*");
+    expect(found.keyed).toHaveLength(15);
+  });
+
+  test("a setting that takes one text or a list of texts takes a text", async () => {
+    const { schema } = await load("v1.14");
+    expect(takesAt(schema, "KubeletConfig", ["extraArgs", "max-pods"])).toEqual({ type: "string" });
+  });
+});
