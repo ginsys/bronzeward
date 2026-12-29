@@ -685,7 +685,7 @@ describe("the read-only lists and items", () => {
     expect(await fixtureSignIn("h-viewer", {}, { upstream: at })).toMatch(SERVER);
     await nav("Library");
     await loaded();
-    expect(await texts('main [data-testid="status"]')).toEqual(expect.arrayContaining([expect.stringMatching(/^No fragment belongs to one cluster yet\. .* use Add fragment on a draft's page\./), expect.stringMatching(/^No profile belongs to one cluster yet\. .* press New profile at the top of this page\./), "No assignments recorded yet."]));
+    expect(await texts('main [data-testid="status"]')).toEqual(expect.arrayContaining([expect.stringMatching(/^No cluster you may see has a fragment of its own yet\. .* use Add fragment on a draft's page\./), expect.stringMatching(/^No cluster you may see has a profile of its own yet\. .* use Add profile on a draft's page\./), "No assignment recorded yet in a cluster you may see."]));
     // The dependencies moved to their own page (ginsys/bronzeward#1353).
     await nav("Dependencies");
     await loaded();

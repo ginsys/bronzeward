@@ -132,6 +132,11 @@ describe("the fragment, profile and assignment pages", () => {
     expect(shared.querySelector('.scroll[aria-label="Clusters using this name"] table')).not.toBeNull();
     expect(shared.querySelector(":scope > p")).not.toBeNull();
   });
+  test("a shared fragment with no adoption the reader may see says so of those clusters only", async () => {
+    serve("fragment", "frg_s", { cluster: null, scope: "library" });
+    await shown(h(SourceItem, { kind: "fragment", id: "frg_s" }));
+    expect(text(panel("Clusters using this fragment"))).toContain("No cluster you may see uses this name yet.");
+  });
   const terms = () => [...panel("Details").querySelectorAll(":scope > dl > dt")].map(text);
   const version = { id: "frv_a", number: 2, author: "p0", createdAt: AT };
   test("a library entry's saved states are versions wherever its page names them, and its Details name no cluster, scope or layer", async () => {

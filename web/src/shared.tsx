@@ -137,7 +137,7 @@ export function SharedClusters({ kind, head }: { kind: "fragment" | "profile"; h
   return (
     <Panel title={`Clusters using this ${kind}`}>
       <p>{SHARED_PAGE_NOTE}</p>
-      {list.kind !== "ok" ? pending : list.data.items.length === 0 && more === undefined ? <EmptyList list={list.data} text="No cluster uses this name yet." /> : (
+      {list.kind !== "ok" ? pending : list.data.items.length === 0 && more === undefined ? <EmptyList list={list.data} text="No cluster you may see uses this name yet." /> : (
         <><AdoptionRows rows={list.data.items} /><More list={list.data} shown={list.data.items.length} more={more} busy={busy} /></>
       )}
     </Panel>

@@ -311,7 +311,7 @@ export function Sources() {
         </>
       )}
       <Panel title="Assignments" label="The assignment list">
-        <ListOf label="Assignments" path="/assignments" cols={ASSIGNMENTS} empty="No assignments recorded yet." />
+        <ListOf label="Assignments" path="/assignments" cols={ASSIGNMENTS} empty="No assignment recorded yet in a cluster you may see." />
       </Panel>
     </>
   );

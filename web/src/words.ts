@@ -268,7 +268,7 @@ export const CONNECT_THIS_CLUSTER = "Connect this cluster";
 /** Under an imported configuration's text: why a worker's machine.ca.key is empty. */
 export const CA_KEY_WORKER_NOTE = "The configuration of a worker shows machine.ca.key as an empty value. Talos writes it empty for a worker: only a control-plane machine holds the CA key of the cluster, and that one is shown as a reference.";
 /** The empty lists of one cluster's fragments and profiles say why they are empty and what adds one (ginsys/bronzeward#1542). */
-export const noSources = (kind: "fragment" | "profile") => `No ${kind} belongs to one cluster yet. An import records one imported configuration for each machine, not ${kind}s. ${kind === "fragment" ? "To add one, use Add fragment on a draft's page." : "To add one, use Add profile on a draft's page."} A ${kind} in an open draft is listed here only once that draft is published.`;
+export const noSources = (kind: "fragment" | "profile") => `No cluster you may see has a ${kind} of its own yet. An import records one imported configuration for each machine, not ${kind}s. ${kind === "fragment" ? "To add one, use Add fragment on a draft's page." : "To add one, use Add profile on a draft's page."} A ${kind} in an open draft is listed here only once that draft is published.`;
 export const LIBRARY_EMPTY = "Nothing here yet. A fragment holds a few settings, for more than one cluster. A profile holds fragments. Start with New fragment: saving it changes no machine. The settings of an imported machine stay with its cluster; they are not here.";
 export const NONE_YOU_MAY_SEE = "None you may see";
 

@@ -380,3 +380,8 @@ test("the empty fragment and profile lists say an open draft's one is not listed
   expect(noSources("fragment")).toContain("A fragment in an open draft is listed here only once that draft is published.");
   expect(noSources("profile")).toContain("A profile in an open draft is listed here only once that draft is published.");
 });
+
+test("an empty list of what belongs to one cluster speaks of the clusters the reader may see", () => {
+  expect(noSources("fragment")).toMatch(/^No cluster you may see has a fragment of its own yet\./);
+  expect(noSources("profile")).toMatch(/^No cluster you may see has a profile of its own yet\./);
+});
