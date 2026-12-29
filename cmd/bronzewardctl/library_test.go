@@ -144,11 +144,11 @@ func TestEmptyLibraryList(t *testing.T) {
 	libraryServer(t, 61, a)
 	_, out, _ := lib("fragment", "list")
 	wantAll(t, "fragment list", out, "Nothing here yet. A fragment is a piece of Talos configuration about one subject.",
-		"Make one, on Linux, with:", "fragment set <name> --library", "--contract <vX.Y>", "A cluster's own fragments are not listed.")
+		"Make one, on Linux, with:", "fragment save <name> --file <path> --contract <vX.Y>", "A cluster's own fragments are not listed.")
 	lacks(t, "fragment list", out, "None found.", "NAME")
 	_, out, _ = lib("profile", "list")
 	wantAll(t, "profile list", out, "Nothing here yet. A profile is a set of library fragments under one name; where the library holds none, make a fragment first.",
-		"profile set <name> --library", "A cluster's own profiles are not listed.")
+		"profile save <name> --fragments <name>[,...]", "A cluster's own profiles are not listed.")
 }
 
 func TestLibraryShowByName(t *testing.T) {
@@ -158,7 +158,7 @@ func TestLibraryShowByName(t *testing.T) {
 		t.Fatalf("exit %d, stderr %s", code, errText)
 	}
 	wantAll(t, "fragment show ntp", out, "Fragment ntp, layer global, made for Talos v1.14", "shared library",
-		"Revision frv_ntp2 (revision 2): give frv_ntp2 as --base when you change this text", "servers: [ntp.example.com]")
+		"Revision frv_ntp2 (revision 2): give frv_ntp2 as --base to fragment save when you change this text", "servers: [ntp.example.com]")
 
 	code, out, errText = lib("-o", "json", "fragment", "show", "ntp")
 	if code != 0 || strings.TrimSpace(out) != libraryAnswers()["/fragment-revisions/frv_ntp2"] {
@@ -169,7 +169,7 @@ func TestLibraryShowByName(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("profile show base: exit %d, stderr %s", code, errText)
 	}
-	wantAll(t, "profile show base", out, "Profile base", "Revision prv_base1 (revision 1): give prv_base1 as --base when you change it",
+	wantAll(t, "profile show base", out, "Profile base", "Revision prv_base1 (revision 1): give prv_base1 as --base to profile save when you change it",
 		"FRAGMENT PINNED LIBRARY NOW", "ntp revision 1 (frv_ntp1) revision 2", "resolvers revision 1 (frv_res1) revision 1")
 
 	code, out, errText = lib("fragment", "show", "gone")
@@ -194,7 +194,7 @@ func TestLibraryShowDocument(t *testing.T) {
 	if code != 0 || out != "machine:\n  time:\n    servers: [ntp.example.com]\n" {
 		t.Fatalf("exit %d, stdout %q, stderr %s", code, out, errText)
 	}
-	wantAll(t, "--document", errText, "ntp revision 2: give frv_ntp2 as --base when you change this text.")
+	wantAll(t, "--document", errText, "ntp revision 2: give frv_ntp2 as --base to fragment save when you change this text.")
 
 	code, out, errText = lib("-o", "json", "fragment", "show", "ntp", "--document")
 	if code != 2 || out != "" || !strings.Contains(errText, "--document prints the text alone") {
@@ -234,7 +234,7 @@ func TestLibraryNames(t *testing.T) {
 		if code != 1 {
 			t.Errorf("%s absent: exit %d", verb, code)
 		}
-		wantAll(t, verb+" absent", errText, "there is no shared fragment 'absent'", "fragment list", "--library makes one", "help fragment set")
+		wantAll(t, verb+" absent", errText, "there is no shared fragment 'absent'", "fragment list", "fragment save makes one", "help fragment save")
 
 		code, _, errText = lib("fragment", verb, "own")
 		if code != 1 {
@@ -247,7 +247,7 @@ func TestLibraryNames(t *testing.T) {
 		wantAll(t, verb+" a cluster's own profile", ownProfile, "there is no shared profile 'edge'", "a cluster has its own", "profile show 'prf_edge'", "prod")
 
 		_, _, errText = lib("profile", verb, "absent")
-		wantAll(t, verb+" an absent profile", errText, "there is no shared profile 'absent'", "--library makes one", "help profile set")
+		wantAll(t, verb+" an absent profile", errText, "there is no shared profile 'absent'", "profile save makes one", "help profile save")
 	}
 	lacks(t, "reads", reads(), "/adoptions", "-revisions/")
 }
@@ -375,26 +375,15 @@ func TestLibraryUsesPages(t *testing.T) {
 	}
 }
 
-// Below revision 47 a fragment has no Talos version, so the command an empty library names has none.
+// Below the revision that serves a save, an empty library names no command that the server would refuse.
 func TestEmptyLibraryOlderServer(t *testing.T) {
 	a := libraryAnswers()
-	a["/fragments"] = `{"items":[]}`
-	libraryServer(t, 44, a)
+	a["/fragments"], a["/profiles"] = `{"items":[]}`, `{"items":[]}`
+	libraryServer(t, 56, a)
 	_, out, _ := lib("fragment", "list")
-	wantAll(t, "fragment list", out, "fragment set <name> --library --draft <draft>")
-	lacks(t, "fragment list", out, "--contract")
-}
-
-// The old command is refused with the new one's name, and reads nothing.
-func TestAdoptionsIsUses(t *testing.T) {
-	reads := libraryServer(t, 61, libraryAnswers())
-	for _, noun := range []string{"fragment", "profile"} {
-		code, out, errText := lib(noun, "adoptions", "ntp", "--behind")
-		if code != 2 || out != "" || !strings.Contains(errText, noun+" adoptions is now "+noun+" uses") {
-			t.Errorf("%s adoptions: exit %d, stdout %q, stderr %s", noun, code, out, errText)
-		}
-	}
-	if got := reads(); got != "" {
-		t.Errorf("read %q", got)
-	}
+	wantAll(t, "fragment list", out, "Making one needs a server at API revision 57 or later.")
+	lacks(t, "fragment list", out, "fragment save")
+	_, out, _ = lib("profile", "list")
+	wantAll(t, "profile list", out, "Making one needs a server at API revision 59 or later.")
+	lacks(t, "profile list", out, "profile save")
 }

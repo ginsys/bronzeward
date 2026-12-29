@@ -377,6 +377,8 @@ func (e *env) fragmentCmd(args []string) error {
 		return err
 	} else if v == "set" {
 		return e.fragmentSet(rest)
+	} else if v == "save" {
+		return e.fragmentSave(rest)
 	} else if v == "rm" {
 		return e.sourceRm(apitypes.SourceEntryKindFragment, rest)
 	} else if v == "adopt" {
@@ -413,6 +415,8 @@ func (e *env) profileCmd(args []string) error {
 		return err
 	} else if v == "set" {
 		return e.profileSet(rest)
+	} else if v == "save" {
+		return e.profileSave(rest)
 	} else if v == "rm" {
 		return e.sourceRm(apitypes.SourceEntryKindProfile, rest)
 	} else if v == "adopt" {

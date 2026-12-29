@@ -189,17 +189,26 @@ var cmdTable = []cmdEntry{
 	{path: "fragment show", line: "show a fragment by name, or a head or revision", synopsis: "fragment show <name> [--document]\nfragment show <head or revision ID>", roles: "any", not: "limit cursor all",
 		notes: "with a name: the library's current revision, and its text. --document prints the text alone, for a file to edit."},
 	{path: "fragment history", line: "a fragment's revisions", synopsis: "fragment history <head ID>", roles: "any"},
+	{path: "fragment save", line: "save a shared fragment in the library", roles: "author",
+		synopsis: "fragment save <name> --file <path or -> [--contract <vX.Y>] [--base <frv_ ID>] [--profile <name or name=prv_ ID>]...",
+		notes: "saves the shared fragment at once: no draft, no cluster, and no machine changes. The text comes from a file, or - for\n" +
+			"standard input. --contract is the Talos version the fragment is made for, as a cluster names it (v1.14): the first\n" +
+			"revision of a name needs it, and a later one names the same version or leaves it out.\n" + saveBaseNote +
+			"--profile saves a library profile with the fragment, all or nothing: its current revision with the new text in place of\n" +
+			"the old. Give it once for each profile; a repeat gives <name>=<prv_ ID> as the outcome-unknown block printed it.\n" +
+			"fragment save runs on Linux only. " + saveNote},
 	{path: "fragment set", line: "set a fragment in a draft", roles: "author",
 		synopsis: "fragment set <name> --draft <draft> --layer <layer> --file <path or -> [--declarations <path>]\n" +
-			"             [--marks] [--library [--contract <vX.Y>] [--following <frv_ ID>]] [--base <frv_ ID>] [--ingest-wait <duration>]",
+			"             [--marks] [--base <frv_ ID>] [--ingest-wait <duration>]",
 		ifMatch: true,
 		notes: "the document comes from a file, or - for standard input; --marks reads one mark per line from a prompt or standard input\n" +
 			"until an empty line. fragment set runs on Linux only. A repeat waits while the first request still ingests, for\n" +
-			"--ingest-wait (2m) or the server's claim lease, whichever is longer.\n" + libraryNote +
-			"--contract is the Talos version the shared fragment is made for, as a cluster names it (v1.14). The first revision of a shared\n" +
-			"name needs it; a later one names the same version or leaves it out.\n" + baseNote + followingNote + draftWrite},
-	{path: "fragment rm", line: "remove a fragment from a draft", synopsis: "fragment rm <name> --draft <draft> [--library] [--base <frv_ ID>]", roles: "author", ifMatch: true,
-		notes: "--library removes the shared fragment's head; no cluster loses it by that, each keeps its adoption.\n" + baseNote + draftWrite},
+			"--ingest-wait (2m) or the server's claim lease, whichever is longer.\n" + baseNote + draftWrite},
+	{path: "fragment rm", line: "take a shared fragment out of the library, or a cluster's own out in a draft", roles: "author", ifMatch: true,
+		synopsis: "fragment rm <name> --base <frv_ ID>\nfragment rm <name> --draft <draft> [--base <frv_ ID>]",
+		notes: "without --draft: takes the shared fragment out of the library at once. No machine changes, and clusters that adopted it\n" +
+			"and profiles that hold it keep their revision. --base is then required, and -o json and yaml print nothing.\n" +
+			"With --draft: removes the cluster's own fragment in that draft.\n" + baseNote + draftWrite},
 	{path: "fragment adopt", line: "adopt a shared fragment in a draft", roles: "author", ifMatch: true,
 		synopsis: "fragment adopt <name> --draft <draft> [--revision <frv_ ID>] [--following <frv_ ID>]\nfragment adopt <name> --draft <draft> --remove [--following <frv_ ID>]",
 		notes: "the draft's cluster takes the shared fragment at --revision, the head's revision when none is given, and prints the machines it\n" +
@@ -217,13 +226,20 @@ var cmdTable = []cmdEntry{
 	{path: "profile show", line: "show a profile by name, or a head or revision", synopsis: "profile show <name, head ID or revision ID>", roles: "any", not: "limit cursor all",
 		notes: "with a name: the library's current revision, and what it pins."},
 	{path: "profile history", line: "a profile's revisions", synopsis: "profile history <head ID>", roles: "any"},
+	{path: "profile save", line: "save a shared profile in the library", roles: "author",
+		synopsis: "profile save <name> --fragments <name or frv_ ID>[,...] [--base <prv_ ID>]",
+		notes: "saves the shared profile at once: no draft, no cluster, and no machine changes. A fragment name pins the revision the\n" +
+			"library holds now; a revision ID pins that one, which is the newest or one the profile holds now.\n" + saveBaseNote + saveNote},
 	{path: "profile set", line: "set a profile in a draft", roles: "author",
-		synopsis: "profile set <name> --draft <draft> --fragments <name or frv_ ID>[,...] [--library [--following <prv_ ID>]] [--base <prv_ ID>]",
+		synopsis: "profile set <name> --draft <draft> --fragments <name or frv_ ID>[,...] [--base <prv_ ID>]",
 		ifMatch:  true,
 		notes: "a fragment name pins the revision this cluster composes for it: the draft's own or adopted entry, else the cluster's own\n" +
-			"head revision, else the revision the cluster adopted. With --library a name pins the shared fragment's revision instead.\n" + libraryNote + baseNote + followingNote + draftWrite},
-	{path: "profile rm", line: "remove a profile from a draft", synopsis: "profile rm <name> --draft <draft> [--library] [--base <prv_ ID>]", roles: "author", ifMatch: true,
-		notes: "--library removes the shared profile's head; no cluster loses it by that, each keeps its adoption.\n" + baseNote + draftWrite},
+			"head revision, else the revision the cluster adopted.\n" + baseNote + draftWrite},
+	{path: "profile rm", line: "take a shared profile out of the library, or a cluster's own out in a draft", roles: "author", ifMatch: true,
+		synopsis: "profile rm <name> --base <prv_ ID>\nprofile rm <name> --draft <draft> [--base <prv_ ID>]",
+		notes: "without --draft: takes the shared profile out of the library at once. No machine changes, and clusters that adopted it\n" +
+			"keep their revision. --base is then required, and -o json and yaml print nothing.\n" +
+			"With --draft: removes the cluster's own profile in that draft.\n" + baseNote + draftWrite},
 	{path: "profile adopt", line: "adopt a shared profile in a draft", roles: "author", ifMatch: true,
 		synopsis: "profile adopt <name> --draft <draft> [--revision <prv_ ID>] [--following <prv_ ID>]\nprofile adopt <name> --draft <draft> --remove [--following <prv_ ID>]",
 		notes: "the draft's cluster takes the shared profile at --revision, the head's revision when none is given, and prints the machines it\n" +
@@ -468,16 +484,18 @@ var cmdTable = []cmdEntry{
 			"rules that person wrote on the clusters it covered."},
 }
 
-// libraryNote is the note of the leaves that take --library.
-const libraryNote = "--library writes a shared entry instead of the cluster's own: publishing the draft moves this cluster to it and no other cluster.\n" +
-	"A shared document holds no secret reference, so a fragment with a secret stays in one cluster.\n"
+// saveBaseNote and saveNote are the notes of the leaves that save in the library (§3.1.3).
+const saveBaseNote = "--base is the revision ID you read, as `show <name>` or the last save printed it. Leave it out for a new name and for\n" +
+	"one taken out. A save that names another revision is refused, so what another person saved is not overwritten.\n"
+
+const saveNote = "Saving takes author on the whole installation; repeat a save with the outcome-unknown block's flags."
 
 // adoptNote is the note of the adopt leaves on what an adoption does not move.
 const adoptNote = "A profile of this cluster that pins the name keeps its pin: set it again to use the new revision."
 
 // baseNote is the note of the leaves that write a draft entry (§3.1, baseRevision).
 const baseNote = "--base is the revision ID whose content you read, the current one show printed for the head. It is required where the\n" +
-	"write would be the draft's first of that name or machine (every write of a shared one) and something is published\n" +
+	"write would be the draft's first of that name or machine and something is published\n" +
 	"there; leave it out where nothing is. A write that names another revision, or none where one is needed, is refused,\n" +
 	"so a change published since you read is not overwritten; the refusal names the head.\n"
 

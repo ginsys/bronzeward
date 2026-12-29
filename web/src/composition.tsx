@@ -109,7 +109,7 @@ function viewOf(draft: { cluster: string; entries: Draft["entries"] }, kind: "fr
 export function choices(draft: { cluster: string; entries: Draft["entries"] }, fragments: Fragment[], followed: Followed = NONE): Choice[] {
   return [...viewOf(draft, "fragment", fragments, followed, "pin").values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
-// What a shared profile can pin (`profile set --library`): the revision the draft saves as shared for a fragment, else the
+// What a draft's shared profile (scope library) can pin: the revision the draft saves as shared for a fragment, else the
 // shared fragment's head revision (api: updateProfile). A shared fragment the draft removes has none; a cluster's fragment
 // is not offered to a shared profile, as a shared one is not offered to a cluster's.
 export function libraryChoices(draft: { entries: Draft["entries"] }, fragments: Fragment[]): Choice[] {

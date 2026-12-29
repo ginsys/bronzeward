@@ -144,6 +144,10 @@ func (e *env) writeWith(c *client.Client, prep func(*client.Client) error, w *cl
 		e.collect.record(r.Body, err)
 		return nil
 	}
+	// A library removal answers 204: there is no resource to print.
+	if w.Method == http.MethodDelete && len(r.Body) == 0 && strings.HasPrefix(w.Path, "/library/") && e.output != "table" {
+		return nil
+	}
 	var out []byte
 	if err == nil && e.output != "table" {
 		// say can succeed without reading the answer: one that is not JSON, an empty one included, is

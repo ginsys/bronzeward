@@ -429,10 +429,11 @@ bronzewardctl
   machine freeze | unfreeze           --reason required
 
   draft create | list | show | discard
-  fragment set | rm | show | history  set reads the document from a file or stdin, never argv; --library writes a shared one
-  fragment list | uses                the shared library's names; where one is used; show takes a library name too
+  fragment save | set | rm            save and rm --base write the library; set and rm --draft a draft; a document comes from a file or stdin, never argv
+  fragment show | history             show takes a library name too
+  fragment list | uses                the shared library's names; where one is used
   fragment adopt | detach             a shared fragment in this cluster's draft (adopt --remove stops following it); uses lists the holding profiles and the clusters on each revision (--behind)
-  profile set | rm | show | history   (the same --library, list, show, uses, adopt and detach for a shared profile)
+  profile save | set | rm | show      (the same history, list, uses, adopt and detach for a shared profile)
   draft impact                        what the draft changes and reaches, before publishing (API revision 19)
   assignment set | rm | show | history
   proposal list | show | accept       settings that machines share (§5.11); show prints a proposal's text on a terminal only; accept puts ticked ones into a draft
@@ -1046,8 +1047,7 @@ published at `frv_1ab…`; `workers` and the machine's assignment are new, so th
 
 **What the author read of an adoption (`--following`, API revision 30).** The cluster's adoption of a
 shared name is a base too. A write over it (`fragment adopt` and `profile adopt`, with or without
-`--remove`, `fragment detach` and `profile detach`, and a shared `fragment set` or `profile set`
-with `--library`) names the library revision the cluster followed when its author read it
+`--remove`, `fragment detach` and `profile detach`, and the web editor's Save of a shared entry) names the library revision the cluster followed when its author read it
 ([persistence and API §3.1.1](persistence-api.md#311-shared-fragments-and-profiles-the-library-scope)),
 or it is refused `409 conflict` `rule: stale-base` `scope: adoption` and saves nothing. In the CLI the operator
 gives it as `--following`, the revision `fragment uses` or `profile uses` prints in this cluster's row
@@ -1073,7 +1073,7 @@ again from the draft's entries or from the published fragment, it takes the vers
 ([persistence and API §3.1.1](persistence-api.md#311-shared-fragments-and-profiles-the-library-scope)). A draft still belongs to one cluster,
 so publishing it adopts the fragment for that cluster only, and where that cluster is on another version the editor says so
 ("this draft's cluster is on Talos v1.15") and refuses nothing: the cluster compiles the fragment on its own version.
-The command line has `fragment set --library --contract`, which names the version the same way.
+The command line has `fragment save --contract`, which names the version the same way.
 
 **What an open draft changes (web).** Under its entries the draft's page shows each one's difference against what is
 published now, or, for an adoption, against what the cluster follows: a fragment's layer and declarations with its
@@ -1111,12 +1111,16 @@ name of any published pin is unread, and a failed name has its own read-again co
 #### Shared fragments and profiles
 
 A fragment or profile that several clusters use is **shared** ([persistence and API §3.1.1](persistence-api.md#311-shared-fragments-and-profiles-the-library-scope), choice §17.28). A
-change to it reaches no cluster by itself: this cluster takes it in its own draft, and reads it in its own plan.
+change to it reaches no cluster by itself: it is saved in the library ([persistence and API §3.1.3](persistence-api.md#313-saving-in-the-library-part-built)),
+a cluster takes it in its own draft, and reads it in its own plan.
 
 ```text
-$ bronzewardctl fragment set ntp-servers --library --draft drf_8kdq…z6pa --layer global --file ntp.yaml
-Shared fragment ntp-servers saved in draft drf_8kdq…z6pa as frv_6tn…2qba (revision 3); draft revision 5. Publishing this draft
-moves cluster cl_9fd… (lab-a) to it. No other cluster changes.
+$ bronzewardctl fragment save ntp-servers --file ntp.yaml --base frv_1ab… --profile workers
+Saved shared fragment ntp-servers, revision 3; profile workers revision 2.
+No machine has changed. Clusters that use it stay on their version: bronzewardctl --context 'lab' fragment uses 'ntp-servers' --behind
+To change it, give --base frv_6tn…2qba to fragment save.
+$ bronzewardctl fragment adopt ntp-servers --draft drf_8kdq…z6pa --following frv_1ab…
+Cluster lab-a adopts fragment ntp-servers frv_6tn…2qba, was frv_1ab… (draft revision 5). Reaches 4 machines.
 $ bronzewardctl draft impact drf_8kdq…z6pa
 fragment ntp-servers  shared  gains in lab-a: 4 machines (mch_b3c…aa2q and 3 more; assignment)
                               stays unchanged: lab-b on frv_1ab…, prod on frv_1ab…
@@ -1151,7 +1155,7 @@ reference ([persistence and API §3.1.1](persistence-api.md#311-shared-fragments
 that does is refused, and a fragment with a secret stays in one cluster. `draft impact` reads the source graph and
 renders nothing (G5): the configuration still appears only after publication. In `profile set`, a fragment name pins
 the revision this cluster composes for it (the draft's own entry, its adoption or shared edit, the cluster's own head,
-then the revision it adopted); with `--library` it pins the shared fragment's revision, the draft's shared edit first.
+then the revision it adopted); in `profile save` it pins the revision the library holds.
 
 The web editor shows the same: a fragment or profile list marks the shared ones, a draft's Entries list names the
 machines each entry reaches, its Change step lists each adoption and each shared entry with the machines it reaches here
@@ -2845,7 +2849,8 @@ floor: every role above it qualifies too ([§3](#3-roles-humans-and-automation))
 | `import mark` / `continue` / `takeover` / `abandon` | `POST /ingestions/{id}/marks` / `continuations` / `takeovers` / `abandonments` | warden | yes | no |
 | `import status` | `GET /ingestions/{id}` | any | no | no |
 | `draft create` | `POST /drafts` | author | no | no |
-| `fragment set` / `rm`, `profile set` / `rm` (`--library`: a shared entry, API revision 19; `--base`: the published revision read, API revision 28, also on `assignment set` / `rm`; `--following`, with `--library` on `set`: the adoption read, API revision 30; `--contract`, with `--library` on `set`: the Talos version a shared fragment is made for, API revision 47) | `PUT` / `DELETE /drafts/{id}/fragments/{name}`, `/drafts/{id}/profiles/{name}` | author | no | yes |
+| `fragment set` / `rm`, `profile set` / `rm` (a cluster's own entry in a draft; `--base`: the published revision read, API revision 28, also on `assignment set` / `rm`) | `PUT` / `DELETE /drafts/{id}/fragments/{name}`, `/drafts/{id}/profiles/{name}` | author | no | yes |
+| `fragment save` (`--contract`, `--base`, `--profile`), `profile save` (`--fragments`, `--base`); `fragment rm`, `profile rm` with `--base` and no `--draft`. A fragment's from API revision 57, a profile's from 59, with `--profile` from 61 | `PUT` / `DELETE /library/fragments/{name}`, `/library/profiles/{name}` | author; a service publisher | no | no |
 | `fragment adopt`, `profile adopt` (`--remove`: the removal of an adoption; `--following`: the adoption read, API revision 30) | `PUT` / `DELETE /drafts/{id}/adoptions/{kind}/{name}` | author | no | yes |
 | `fragment detach`, `profile detach` (`--following`: the adoption read, API revision 30) | `POST /drafts/{id}/adoptions/{kind}/{name}/detachments` | author | no | yes |
 | `fragment list`, `profile list` (the library's names only, every page); `fragment show <name>`, `profile show <name>` (the library's current revision; `--document`: a fragment's text alone) | `GET /fragments`, `GET /profiles`, `GET /fragment-revisions/{id}`, `GET /profile-revisions/{id}` | any | no | no |

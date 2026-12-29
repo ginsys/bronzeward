@@ -201,7 +201,6 @@ func TestDraftWritesSendBase(t *testing.T) {
 		{[]string{"profile", "set", "w", "--fragments", "frv_BWSYNTH-pin"}, `"baseRevision":"` + base + `"`, "baseRevision"},
 		{[]string{"assignment", "set", machine, "--none"}, `"baseRevision":"` + base + `"`, "baseRevision"},
 		{[]string{"fragment", "rm", "w"}, "/fragments/w?baseRevision=" + base + " ", "baseRevision"},
-		{[]string{"fragment", "rm", "w", "--library"}, "/fragments/w?baseRevision=" + base + "&scope=library ", "baseRevision"},
 		{[]string{"profile", "rm", "w"}, "/profiles/w?baseRevision=" + base + " ", "baseRevision"},
 		{[]string{"assignment", "rm", machine}, "/assignments/" + machine + "?baseRevision=" + base + " ", "baseRevision"},
 	} {

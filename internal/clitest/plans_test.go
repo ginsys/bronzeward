@@ -256,9 +256,6 @@ func (e *planEnv) based(t *testing.T, step []string) []string {
 	if step[0] == "assignment" {
 		column = "machine"
 	}
-	if slices.Contains(step, "--library") {
-		owner, of = "scope", "library"
-	}
 	var revision string
 	err := e.f.db.QueryRow(`SELECT coalesce(head_revision_id, '') FROM `+step[0]+` WHERE `+owner+` = $1 AND `+column+` = $2`,
 		of, step[2]).Scan(&revision)
@@ -273,14 +270,14 @@ func (e *planEnv) based(t *testing.T, step []string) []string {
 
 // following is a draft write's command with --following, the library revision the cluster's adoption of
 // the name holds now, as an author who read it gives it, for a command that takes the adoption as a base
-// (adopt, detach, and a shared set), and step itself where the cluster follows none or step takes no
+// (adopt and detach), and step itself where the cluster follows none or step takes no
 // adoption (persistence-api.md §3.1.1).
 func (e *planEnv) following(t *testing.T, step []string) []string {
 	t.Helper()
 	if len(step) < 3 || step[0] != "fragment" && step[0] != "profile" {
 		return step
 	}
-	if step[1] != "adopt" && step[1] != "detach" && !(step[1] == "set" && slices.Contains(step, "--library")) {
+	if step[1] != "adopt" && step[1] != "detach" {
 		return step
 	}
 	var revision string

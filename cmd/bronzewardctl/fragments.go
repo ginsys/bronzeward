@@ -37,10 +37,6 @@ var stdin = os.Stdin
 // ttyPath is the controlling terminal, which tests point elsewhere because a test process can have one.
 var ttyPath = "/dev/tty"
 
-// contractRevision is the API revision that takes a shared fragment's contract. A client's minimum is lower, so
-// --contract goes only to a server that serves it (client contracts §7 item 1).
-const contractRevision = 47
-
 // fragmentSet puts a fragment in a draft (PUT /drafts/{id}/fragments/{name}). The document comes
 // from --file, a path or - for standard input, and the declarations from --declarations; with
 // --marks, marks come one per line from the prompt or standard input (decision T12 of #256), never
@@ -49,21 +45,20 @@ const contractRevision = 47
 // for, up to --ingest-wait or the server's claim lease, whichever is longer (client-contracts.md
 // §8.4 item 2).
 func (e *env) fragmentSet(args []string) error {
-	var draft, layer, file, decl, base, following string
-	var contract *string // set when the flag is given, empty or not
-	var marks, library bool
+	var draft, layer, file, decl, base string
+	var marks bool
 	wait := 2 * time.Minute
 	var rf repeatFlags
+	if err := goneFlag("fragment set", "save a shared fragment with fragment save <name> --file <path>", args, "library", "following", "contract"); err != nil {
+		return err
+	}
 	pos, err := e.parse("fragment set", args, 1, func(fs *flag.FlagSet) {
 		fs.StringVar(&draft, "draft", "", "")
 		fs.StringVar(&layer, "layer", "", "")
 		fs.StringVar(&file, "file", "", "")
 		fs.StringVar(&decl, "declarations", "", "")
 		fs.BoolVar(&marks, "marks", false, "")
-		fs.BoolVar(&library, "library", false, "")
 		fs.StringVar(&base, "base", "", "")
-		fs.StringVar(&following, "following", "", "")
-		fs.Func("contract", "", func(s string) error { contract = &s; return nil })
 		fs.DurationVar(&wait, "ingest-wait", wait, "")
 		rf.flags(fs)
 	})
@@ -72,12 +67,6 @@ func (e *env) fragmentSet(args []string) error {
 	}
 	if draft == "" || layer == "" || file == "" {
 		return usageError{errors.New("fragment set needs --draft, --layer and --file")}
-	}
-	if following != "" && !library {
-		return usageError{errors.New("--following names the adoption a shared fragment is written over: it goes with --library")}
-	}
-	if contract != nil && !library {
-		return usageError{errors.New("--contract names the Talos version a shared fragment is made for: it goes with --library")}
 	}
 	if u := stdinUsers(file, decl, e.tokenStdin); len(u) > 1 {
 		return usageError{fmt.Errorf("%s read standard input, which only one of them can: give the others from a file, the token with --token-file", strings.Join(u, " and "))}
@@ -91,28 +80,17 @@ func (e *env) fragmentSet(args []string) error {
 	}
 	w := &client.Write{Method: http.MethodPut, Path: "/drafts/" + url.PathEscape(draft) + "/fragments/" + url.PathEscape(pos[0]),
 		Draft: draft, IfMatch: rf.ifMatch.v, Repeat: rp, Ingests: true, Wait: wait, Check: "draft show " + client.ShellWord(draft),
-		Read: entryReadScoped(draft, apitypes.SourceEntryKindFragment, pos[0], library)}
+		Read: entryRead(draft, apitypes.SourceEntryKindFragment, pos[0])}
 	in := apitypes.FragmentInput{Layer: apitypes.FragmentInputLayer(layer)}
-	if library {
-		in.Scope = ptr(apitypes.FragmentInputScopeLibrary)
-	}
-	in.Contract = contract
 	in.BaseRevision = baseOf(base)
-	in.AdoptedRevision = baseOf(following)
-	if contract != nil {
-		w.NeedsRevision = contractRevision
-	}
 	return e.writeAfter(func(*client.Client) (err error) {
 		w.Body, err = e.fragmentBody(in, file, decl, marks)
 		return err
-	}, w, func(c *client.Client, r *client.Response) ([]string, error) {
+	}, w, func(_ *client.Client, r *client.Response) ([]string, error) {
 		var x apitypes.SourceUpdate
 		err := json.Unmarshal(r.Body, &x)
-		saved := sf("%s %s saved in draft %s as %s; draft revision %s.", map[bool]string{true: "Shared fragment", false: "Fragment"}[library], pos[0], x.Draft,
+		saved := sf("Fragment %s saved in draft %s as %s; draft revision %s.", pos[0], x.Draft,
 			revisionOf(x.Entry.Revision, x.Entry.Number, "none"), client.DraftRevision(r.Header.Get("ETag")))
-		if library {
-			saved += sf(" Publishing this draft moves cluster %s to it. No other cluster changes.", clusterWords(c, draftCluster(c, x.Draft)))
-		}
 		return []string{saved}, err
 	})
 }
