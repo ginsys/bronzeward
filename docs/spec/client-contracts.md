@@ -209,7 +209,7 @@ no role included (`internal/api/api.go:339`).
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `cluster add` | `POST /clusters` | warden; a service author and `inventory` | no | | 201 | | |
 | none (web only: **Undo** on the page Changes of a cluster); API revision 55 | `DELETE /clusters/{id}/changes/{change}`, with the query `baseRevision` | author | | | 204 | | |
-| none (web only: **Change**, **Leave it out here** and **Remove this machine's setting** on the page Configuration, which asks API revision 58) | `POST /clusters/{id}/changes` | author | | | 201; 200 where it replaces a change | `value` | |
+| none (web only: **Change**, **Add a setting**, **Leave it out here** and **Remove this machine's setting** on the page Configuration, which asks API revision 58) | `POST /clusters/{id}/changes` | author | | | 201; 200 where it replaces a change | `value` | |
 | `machine add` | `POST /machines` | warden; a service author and `inventory` | no | | 201 | | |
 | `machine set-endpoint` | `POST /machines/{id}/talos-endpoints` | warden; a service author and `inventory` | no | | 201 | | |
 | `machine rename` (served from API revision 10, [persistence and API §3.5](persistence-api.md#35-a-machines-name)) | `POST /machines/{id}/names` | warden; a service author and `inventory` | no | | 201 | | |

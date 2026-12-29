@@ -1039,8 +1039,13 @@ ginsys/bronzeward#1731), reached from the cluster's page.
 - **Actions:** **Undo** on each row (author), one press. **Empty:** "No change waits in this cluster." with a link to Configuration (API revision 56).
 - **Made on:** the page Configuration (API revision 58, `author`): **Change** beside a setting, and on a machine's page
   **Remove this machine's setting**. The row shows what waits, with **Undo**. While a field holds typed text, that page can hold back a
-  newer configuration answer and then offers **Read again**. It does not hold back every answer: one that hides a value from this person, for example, can come up, and then a panel can close or move and its text is gone.
-- **Not built:** saving a change, and adding a setting that the page does not show.
+  newer configuration answer and then offers **Read again**. It does not hold back every answer: one that hides a value from this person, for example, can come up. Then a panel can close or move, and its text can be gone or stand under another row of the same setting.
+- **Adding:** **Add a setting** under the settings of that page finds one by part of its name among the settings that the
+  schema of the cluster's Talos version describes (`web/src/setting-list.ts`), takes a document name or key where the setting
+  needs one, and writes it with one press. A password or key, a list that holds one, a network card, a machine's role, a block
+  of settings and a kind with no secret-field list are found and not offered, each with its reason. A waiting change whose
+  setting has no line stands above the settings under **Waits here**, with **Undo**.
+- **Not built:** saving a change.
 
 ## 6. No machine-made identifier is shown
 

@@ -151,8 +151,9 @@ client makes one.
 3. Type or choose the new value and press **Change**. The line now shows what waits, with **Undo**.
 
 - You need the role `author`.
-- You can change only a setting that the page shows. A line that holds a password or key offers no
-  change, and a machine's role is not changed here.
+- **Change** stands beside a setting that the page shows. For another one, see
+  [Add a setting](#add-a-setting). A line that holds a password or key offers no change, and a
+  machine's role is not changed here.
 - Do not type a password or key into any field. Where nothing marks a setting as secret, the server
   stores what you type as text.
 - Type a text without quotes, also `true` or `110`. In a box that asks for YAML, put quotes around
@@ -170,6 +171,30 @@ client makes one.
   and the text in it is gone.
 - If somebody changed what waits for the line since you pressed **Change**, nothing is written. Read
   the line and press again.
+
+## Add a setting
+
+Use this for a setting that the page does not show yet.
+
+1. On the page of a place or a machine, press **Add a setting** under the settings.
+2. In **Find a setting**, type part of its name, for example `certsan`. Or open a subject.
+3. Press the setting.
+4. Where the page asks for a **Document name** or a **Name**, type it, for example
+   `vm.max_map_count` for a kernel setting.
+5. Type the value and press **Add**.
+
+The change now waits under **Waits here**, above the settings, with **Undo**.
+
+- You need what you need to change a setting. The page must also have a list of settings for the
+  Talos version of the cluster. Where it has none, it says so.
+- The search reads the kind of document, the name of the setting and the first line of its help. A
+  setting under a name that you type, such as a kernel setting or a node label, stands under
+  **Under a name that you type**.
+- Where the setting has a line on the page already, the page says so. **Go to it** goes to that line.
+- The page does not add a password or key, a list that holds one, a network card, a machine's role or
+  a block of settings. It says why.
+- **Waits here** also shows what somebody else added. On the page of a role or a machine, a change
+  that waits at a wider place says where it waits, and offers **Undo** only.
 
 ## See the changes that wait, and undo one
 
