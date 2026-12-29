@@ -1048,7 +1048,8 @@ ginsys/bronzeward#1731), reached from the cluster's page.
 - **Adding:** **Add a setting** under the settings of that page finds one by part of its name among the settings that the
   schema of the cluster's Talos version describes (`web/src/setting-list.ts`), takes a document name or key where the setting
   needs one, and writes it with one press. A password or key, a list that holds one, a network card, a machine's role, a block
-  of settings and a kind with no secret-field list are found and not offered, each with its reason. A waiting change whose
+  that cannot be typed here and a kind with no secret-field list are found and not offered, each with its reason. A block
+  whose settings are offered one by one has no entry of its own: its name finds them. A waiting change whose
   setting has no line stands above the settings under **Waits here**, with **Undo**.
 - **Not built:** saving a change.
 

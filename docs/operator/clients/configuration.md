@@ -193,8 +193,9 @@ The change now waits under **Waits here**, above the settings, with **Undo**.
   setting under a name that you type, such as a kernel setting or a node label, stands under
   **Under a name that you type**.
 - Where the setting has a line on the page already, the page says so. **Go to it** goes to that line.
-- The page does not add a password or key, a list that holds one, a network card, a machine's role or
-  a block of settings. It says why.
+- The page does not add a password or key, a list that holds one, a network card or a machine's role.
+  It says why. A block of settings is not typed as a whole: search for its name to find its settings,
+  or the reason why it is not added.
 - **Waits here** also shows what somebody else added. On the page of a role or a machine, a change
   that waits at a wider place says where it waits, and offers **Undo** only.
 
