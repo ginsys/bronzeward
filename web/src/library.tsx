@@ -3,7 +3,9 @@
 // reads say follows, a few reads at a time, "reading" until it is in and "not read" where it failed, never "none".
 
 import { Fragment as Group, type ReactNode, useEffect, useState } from "react";
+import { parseAllDocuments } from "yaml";
 import type { components } from "./api/v1";
+import { settingName } from "./configuration-rows.ts";
 import { Panel } from "./layout.tsx";
 import { Ref, useReads, useSettled } from "./list.tsx";
 import { Rows } from "./resources.tsx";
@@ -71,6 +73,40 @@ function usedIn(uses: unknown) {
 }
 const USED = "Used in the clusters you may see";
 
+const NAMES_SHOWN = 3;
+
+// The settings a text speaks of, by name alone and never a value: each path of the old form, and each other document by its
+// kind and name. Undefined where the text cannot be read.
+function settingsOf(text: string): string[] | undefined {
+  const names: string[] = [];
+  const paths = (at: readonly string[], v: unknown) => {
+    const inside = typeof v === "object" && v !== null && !Array.isArray(v) ? Object.entries(v) : [];
+    if (inside.length > 0) for (const [k, x] of inside) paths([...at, k], x);
+    else if (at.length > 0) names.push(at.join("."));
+  };
+  try {
+    for (const doc of parseAllDocuments(text)) {
+      if (doc.errors.length > 0) return undefined;
+      const body = (doc.toJS() ?? {}) as Record<string, unknown>;
+      if (typeof body.kind === "string") names.push(settingName(typeof body.name === "string" ? `${body.kind}/${body.name}` : body.kind, "").title);
+      // `version` says which form the text is in; it sets nothing.
+      else paths([], Object.fromEntries(Object.entries(body).filter(([k]) => k !== "version")));
+    }
+  } catch {
+    return undefined;
+  }
+  return names;
+}
+
+function sets(read: unknown) {
+  if (read === undefined) return "reading";
+  if (read === null) return "not read";
+  const names = settingsOf((read as { document: string }).document);
+  if (names === undefined) return "not shown";
+  const more = names.length - NAMES_SHOWN;
+  return `${names.slice(0, NAMES_SHOWN).map(called).join(", ") || "nothing"}${more > 0 ? ` and ${more} more` : ""}`;
+}
+
 const byName = <T extends { name: string }>(list: readonly T[]) => [...list].sort((a, b) => a.name.localeCompare(b.name));
 
 // `fragments` and `profiles` are the library's own, out of the two lists. Both are listed by name, and so are the names
@@ -82,7 +118,9 @@ export function LibraryLists(own: { fragments: readonly Fragment[]; profiles: re
   const holds = revision === undefined || revision >= HELD_BY_REVISION;
   const item = (f: Fragment) => `/fragments/${enc(f.id)}`;
   const uses = (kind: "fragments" | "profiles", id: string) => `/${kind}/${enc(id)}/adoptions`;
-  const got = useEach([...(holds ? fragments.map(item) : []), ...fragments.map((f) => uses("fragments", f.id)), ...profiles.map((p) => uses("profiles", p.id))]);
+  const textOf = (f: Fragment) => (f.revision === null ? undefined : `/fragment-revisions/${enc(f.revision)}`);
+  const texts = fragments.map(textOf).filter((path) => path !== undefined);
+  const got = useEach([...(holds ? fragments.map(item) : []), ...fragments.map((f) => uses("fragments", f.id)), ...profiles.map((p) => uses("profiles", p.id)), ...texts]);
   if (fragments.length === 0 && profiles.length === 0) return <p>{LIBRARY_EMPTY}</p>;
 
   const items = fragments.map((f) => got.get(item(f)) as Fragment | null | undefined);
@@ -106,6 +144,7 @@ export function LibraryLists(own: { fragments: readonly Fragment[]; profiles: re
   ];
   const fragmentCols: Col<Fragment>[] = [
     ["Fragment", (f) => named("fragment", f)],
+    ["What it sets", (f) => (textOf(f) === undefined ? "nothing" : sets(got.get(textOf(f)!)))],
     ["Talos version", (f) => (f.contract === null ? "none" : called(f.contract))],
     ...(holds ? [["In profiles", profilesOf] as Col<Fragment>] : []),
     [USED, (f) => usedIn(got.get(uses("fragments", f.id)))],
