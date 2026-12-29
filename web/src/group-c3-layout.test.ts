@@ -127,10 +127,43 @@ describe("the fragment, profile and assignment pages", () => {
     serve("fragment", "frg_s", { cluster: null, scope: "shared" });
     served["/fragments/frg_s/adoptions"] = list([{ cluster: "cl_a", revision: "frr_a", behind: false, via: null, release: null, machines: [], adoptionRevision: "aer_a" }]);
     await shown(h(SourceItem, { kind: "fragment", id: "frg_s" }));
-    expect(titles()).toEqual(["Settings", "Details", "Clusters using this fragment", "Revisions"]);
+    expect(titles()).toEqual(["Settings", "Details", "Clusters using this fragment", "Versions"]);
     const shared = panel("Clusters using this fragment");
     expect(shared.querySelector('.scroll[aria-label="Clusters using this name"] table')).not.toBeNull();
     expect(shared.querySelector(":scope > p")).not.toBeNull();
+  });
+  const terms = () => [...panel("Details").querySelectorAll(":scope > dl > dt")].map(text);
+  const version = { id: "frv_a", number: 2, author: "p0", createdAt: AT };
+  test("a library entry's saved states are versions wherever its page names them, and its Details name no cluster, scope or layer", async () => {
+    serve("fragment", "frg_s", { cluster: null, scope: "library", layer: "global", revision: "frv_a", revisionNumber: 2 });
+    served["/fragments/frg_s/revisions"] = list([version]);
+    served["/fragment-revisions/frv_a"] = { ...version, cluster: null, name: "base", layer: "global", document: "a: 1", declarations: { references: {}, embedded: [] } };
+    served["/fragments/frg_s/adoptions"] = list([{ cluster: "cl_a", revision: "frv_a", behind: false, via: null, release: null, machines: [], adoptionRevision: "aer_a" }]);
+    await shown(h(SourceItem, { kind: "fragment", id: "frg_s" }));
+    noteOf(sourceNote("fragment", true));
+    expect(terms()).toEqual(["Current version", "Created"]);
+    expect(text(panel("Details"))).toContain("version 2");
+    expect([...panel("Clusters using this fragment").querySelectorAll("thead th")].map(text)[1]).toBe("Version");
+    expect(text(panel("The version list").querySelector("tbody"))).toContain("version 2");
+    // Nothing a person reads on the page says "revision"; the panel of the settings is the editor's own.
+    expect([...panels().slice(1), box.querySelector('[data-testid="page-note"]')!].map(text).join(" ")).not.toMatch(/revision/i);
+  });
+  test("a library fragment in a layer of its own still names it: a machine's assignment picks a fragment under its layer", async () => {
+    serve("fragment", "frg_s", { cluster: null, scope: "library", layer: "role" });
+    await shown(h(SourceItem, { kind: "fragment", id: "frg_s" }));
+    expect(terms()).toEqual(["Layer", "Current version", "Created"]);
+  });
+  test("a library profile's documents and versions are named as versions", async () => {
+    // A profile has no layer.
+    serve("profile", "prf_s", { cluster: null, scope: "library", layer: undefined, revision: "prv_a", revisionNumber: 1 });
+    served["/profile-revisions/prv_a"] = { id: "prv_a", number: 1, cluster: null, name: "workers", fragments: ["frv_a"], author: "p0", createdAt: AT };
+    served["/fragment-revisions/frv_a"] = { ...version, cluster: null, name: "base", layer: "global", document: "a: 1", declarations: { references: {}, embedded: [] } };
+    await shown(h(SourceItem, { kind: "profile", id: "prf_s" }));
+    expect(terms()).toEqual(["Current version", "Created"]);
+    const pinned = panel("Documents of the current version").querySelector('[data-testid="pinned-fragment"]')!;
+    expect(text(pinned.querySelector("h4"))).toBe("base");
+    expect(text(pinned.querySelector("p"))).toBe("Version 2");
+    expect(titles().slice(-2)).toEqual(["Documents of the current version", "Versions"]);
   });
   test("a profile adds the documents of its current revision in a panel", async () => {
     serve("profile", "prf_a", { revision: "prr_a" });
@@ -170,6 +203,14 @@ describe("the revision pages", () => {
     expect(doc.querySelector('pre[data-testid="document"]')!.getAttribute("aria-describedby")).toBe("sanitized-notice");
     expect(panel("The declared reference list").querySelector('.scroll[aria-label="Declared references"] table')).not.toBeNull();
     expect(filled(box)).toEqual([]);
+  });
+  test("a library entry's saved state is headed and explained as a version, with no cluster or layer to name", async () => {
+    served["/fragment-revisions/frv_a"] = { id: "frv_a", number: 2, cluster: null, name: "base", layer: "global", document: "a: 1", declarations: { references: {}, embedded: [] }, author: "p0", createdAt: AT };
+    await shown(h(RevisionItem, { kind: "fragment", id: "frv_a" }));
+    noteOf(revisionNote("fragment", true));
+    expect(text(box.querySelector(".page-head h2"))).toContain("Fragment base version 2");
+    expect([...panel("Details").querySelectorAll(":scope > dl > dt")].map(text)).toEqual(["Author", "Created"]);
+    expect(text(box)).not.toMatch(/revision/i);
   });
   test("a profile revision has Details and its pinned fragments; an assignment revision has Details only", async () => {
     served["/profile-revisions/prr_a"] = { id: "prr_a", cluster: "cl_a", name: "workers", fragments: [], author: "p0", createdAt: AT };

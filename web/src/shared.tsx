@@ -9,7 +9,7 @@ import { EmptyList, Head, Id, More, Scroll, useItem, useList, usePending } from 
 import { safeText, safeWord } from "./safe.ts";
 import { when } from "./states.tsx";
 import { ClusterLink, MachineById, Named, RevisionNumber } from "./titles.tsx";
-import { NAME_NOT_SHOWN, NO_MACHINE_OF_CLUSTER, SHARED_PAGE_NOTE, SHARED_REACH_NOTE } from "./words.ts";
+import { NAME_NOT_SHOWN, NO_MACHINE_OF_CLUSTER, SHARED_PAGE_NOTE, SHARED_REACH_NOTE, versionWords } from "./words.ts";
 
 type S = components["schemas"];
 type Item = S["ImpactItem"];
@@ -107,15 +107,15 @@ export const useOf = (a: Pick<Adoption, "behind" | "via">): string => {
   return a.via !== null ? `through the shared profile ${safeText(a.via) ?? NAME_NOT_SHOWN} (not an adoption), ${head}` : head;
 };
 
-export function AdoptionRows({ rows, kind = "fragment" }: { rows: readonly Adoption[]; kind?: "fragment" | "profile" }) {
+export function AdoptionRows({ rows }: { rows: readonly Adoption[] }) {
   return (
     <Scroll label="Clusters using this name">
-      <Head cols={["Cluster", "Revision", "Use", "Release", "Machines"]} />
+      <Head cols={["Cluster", "Version", "Use", "Release", "Machines"]} />
       <tbody>
         {rows.map((a) => (
           <tr key={`${a.cluster}:${a.via ?? ""}`}>
             <th scope="row"><ClusterLink id={a.cluster} /></th>
-            <td><SavedRevision kind={kind} id={a.revision} /></td>
+            <td><RevisionNumber id={a.revision} words={versionWords} /></td>
             <td>{useOf(a)}</td>
             <td><Named id={a.release} none="none yet" /></td>
             <td>{a.machines.length}</td>
@@ -138,7 +138,7 @@ export function SharedClusters({ kind, head }: { kind: "fragment" | "profile"; h
     <Panel title={`Clusters using this ${kind}`}>
       <p>{SHARED_PAGE_NOTE}</p>
       {list.kind !== "ok" ? pending : list.data.items.length === 0 && more === undefined ? <EmptyList list={list.data} text="No cluster uses this name yet." /> : (
-        <><AdoptionRows rows={list.data.items} kind={kind} /><More list={list.data} shown={list.data.items.length} more={more} busy={busy} /></>
+        <><AdoptionRows rows={list.data.items} /><More list={list.data} shown={list.data.items.length} more={more} busy={busy} /></>
       )}
     </Panel>
   );

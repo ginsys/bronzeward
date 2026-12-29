@@ -65,7 +65,7 @@ import { nextCell } from "./import-state.ts";
 import { inCluster, inSection, MachineWhere, objectLink } from "./where.tsx";
 import {
   AUDIT_NOTE, BUILT_FROM, CHANGES_NOTE, DEPENDENCIES_NOTE, DEPENDENCY_NOTE, DIFFERS_IN_FORM_ONLY, DRAFTS_AND_RELEASES, LIBRARY, IMPORTED_NOTE, IMPORTS_NOTE, OPEN_A_MACHINE, OPERATION_NOTE, OPERATIONS_NOTE, PLAN_NOTE,
-  NAME_NOT_SHOWN, NO_ACTS, NO_DEPENDENCIES, NO_OPERATIONS, noSources, PLANS_NOTE, PLANS_NOTE_END, RELEASE_NOTE, revisionNote, revisionWords, SOURCES_NOTE, sourceNote, THE_MACHINE, VIA_WORDS,
+  NAME_NOT_SHOWN, NO_ACTS, NO_DEPENDENCIES, NO_OPERATIONS, noSources, PLANS_NOTE, PLANS_NOTE_END, RELEASE_NOTE, revisionNote, revisionWords, SOURCES_NOTE, sourceNote, THE_MACHINE, versionWords, VIA_WORDS,
   SANITIZED_NOTICE,
 } from "./words.ts";
 
@@ -344,8 +344,16 @@ export function Dependencies({ query, go }: { query: string; go: (to: string) =>
 
 type Source = S["FragmentBody"] | S["ProfileBody"] | S["AssignmentBody"];
 type Revision = { id: string; number: number; author: string; createdAt: string };
-export const REVISIONS: readonly Col<Revision>[] = [["Revision", (r) => <Id id={r.id} text={revisionWords(r.number)} />], ["Author", (r) => <Who id={r.author} />], CREATED];
+const revisionCols = (words: typeof revisionWords, head: string): readonly Col<Revision>[] => [[head, (r) => <Id id={r.id} text={words(r.number)} />], ["Author", (r) => <Who id={r.author} />], CREATED];
+export const REVISIONS = revisionCols(revisionWords, "Revision");
+// A library entry's saved states are "versions" on its pages (ginsys/bronzeward#1732).
+const VERSIONS = revisionCols(versionWords, "Version");
 type Kind = "fragment" | "profile" | "assignment";
+// Cluster, scope and layer say nothing about a library entry. A layer other than the widest still stands: until step 4 a
+// machine's assignment picks a fragment under its layer.
+const where = (s: { cluster: string | null; scope?: string; layer?: string }) =>
+  s.cluster === null ? (s.layer === undefined || s.layer === "global" ? [] : [["Layer", s.layer] as const])
+    : [["Cluster", <Owner cluster={s.cluster} />] as const, ...(s.scope === undefined ? [] : [["Scope", scopeWords(s.scope)] as const]), ...(s.layer === undefined ? [] : [["Layer", s.layer] as const])];
 
 export function SourceItem({ kind, id, opened = false }: { kind: Kind; id: string; opened?: boolean | undefined }) {
   const path = `/${kind}s/${encodeURIComponent(id)}`;
@@ -353,32 +361,35 @@ export function SourceItem({ kind, id, opened = false }: { kind: Kind; id: strin
   const [saves, saved] = useState(0);
   return (
     <ItemOf<Source> n={saves} keeps={(s) => s.cluster === null}path={path} what={`the ${kind}`} head where={() => inSection("/sources")} unread={inSection("/sources")} title={(s) => s !== undefined && "name" in s ? `${cap(kind)} ${s.name}` : cap(kind)}>
-      {(s) => (
-        <>
-          <Note line={firstSentence(sourceNote(kind))} parts={[sourceNote(kind)]} />
-          {kind === "fragment" && s.cluster === null ? <LibraryFragment key={s.id} head={s as S["FragmentBody"]} onSaved={() => saved((n) => n + 1)} />
-            : kind === "profile" && s.cluster === null ? <LibraryProfile key={s.id} head={s as S["ProfileBody"]} onSaved={() => saved((n) => n + 1)} />
-            : <EditSource kind={kind} s={s} opened={opened} />}
-          <Panel title="Details">
-            <Fields rows={[
-              ["Cluster", <Owner cluster={s.cluster} />],
-              ...("scope" in s ? [["Scope", scopeWords(s.scope)] as const] : []), ...("layer" in s ? [["Layer", s.layer] as const] : []),
-              ...("machine" in s ? [["Machine", <MachineById id={s.machine} />] as const] : []),
-              ["Current revision", <Id id={s.revision} none="removed" text={revisionWords(s.revisionNumber)} />], ["Created", when(s.createdAt)],
-            ]} />
-          </Panel>
-          {s.cluster === null && (kind === "fragment" || kind === "profile") && <SharedClusters key={saves} kind={kind} head={s.id} />}
-          {kind === "profile" && (
-            <Panel title="Documents of the current revision">
-              {s.revision === null ? <p>No revision yet.</p> : <CurrentDocuments key={s.revision} id={s.revision} />}
+      {(s) => {
+        const library = s.cluster === null && kind !== "assignment";
+        const [words, one, many] = library ? [versionWords, "version", "versions"] : [revisionWords, "revision", "revisions"];
+        return (
+          <>
+            <Note line={firstSentence(sourceNote(kind, library))} parts={[sourceNote(kind, library)]} />
+            {kind === "fragment" && s.cluster === null ? <LibraryFragment key={s.id} head={s as S["FragmentBody"]} onSaved={() => saved((n) => n + 1)} />
+              : kind === "profile" && s.cluster === null ? <LibraryProfile key={s.id} head={s as S["ProfileBody"]} onSaved={() => saved((n) => n + 1)} />
+              : <EditSource kind={kind} s={s} opened={opened} />}
+            <Panel title="Details">
+              <Fields rows={[
+                ...where(s),
+                ...("machine" in s ? [["Machine", <MachineById id={s.machine} />] as const] : []),
+                [`Current ${one}`, <Id id={s.revision} none="removed" text={words(s.revisionNumber)} />], ["Created", when(s.createdAt)],
+              ]} />
             </Panel>
-          )}
-          {/* Each panel's name differs from its table region's, so a screen reader never meets two regions of one name. */}
-          <Panel title="Revisions" label="The revision list">
-            <ListOf<Revision> key={saves} label="Revisions" path={`${path}/revisions`} cols={REVISIONS} empty="No revisions recorded." />
-          </Panel>
-        </>
-      )}
+            {s.cluster === null && (kind === "fragment" || kind === "profile") && <SharedClusters key={saves} kind={kind} head={s.id} />}
+            {kind === "profile" && (
+              <Panel title={`Documents of the current ${one}`}>
+                {s.revision === null ? <p>No {one} yet.</p> : <CurrentDocuments key={s.revision} id={s.revision} />}
+              </Panel>
+            )}
+            {/* Each panel's name differs from its table region's, so a screen reader never meets two regions of one name. */}
+            <Panel title={cap(many)} label={`The ${one} list`}>
+              <ListOf<Revision> key={saves} label={cap(many)} path={`${path}/revisions`} cols={library ? VERSIONS : REVISIONS} empty={`No ${many} recorded.`} />
+            </Panel>
+          </>
+        );
+      }}
     </ItemOf>
   );
 }
@@ -405,8 +416,8 @@ function PinnedFragment({ id }: { id: string }) {
   const f = item.kind === "ok" ? item.data : undefined;
   return (
     <div data-testid="pinned-fragment">
-      <h4>{f === undefined ? <Id id={id} text={revisionWords(undefined)} /> : `${f.name} (${f.layer})`}</h4>
-      {f === undefined ? pending : <><p><Id id={id} text={cap(revisionWords(f.number))} /></p><pre data-testid="fragment-document" aria-describedby={NOTICE_ID}>{f.document}</pre></>}
+      <h4>{f === undefined ? <Id id={id} text={revisionWords(undefined)} /> : f.cluster === null && f.layer === "global" ? f.name : `${f.name} (${f.layer})`}</h4>
+      {f === undefined ? pending : <><p><Id id={id} text={cap((f.cluster === null ? versionWords : revisionWords)(f.number))} /></p><pre data-testid="fragment-document" aria-describedby={NOTICE_ID}>{f.document}</pre></>}
     </div>
   );
 }
@@ -442,7 +453,7 @@ function RevisionHeading({ kind, id, r }: { kind: Kind; id: string; r: AnyRevisi
   const name = r !== undefined && "name" in r ? safeText(r.name) : undefined;
   // Where the name (or the machine) is not safe or not read, the kind stands in for it: the number and the day are still known.
   const what = r === undefined ? undefined : "name" in r ? name === undefined ? cap(kind) : `${cap(kind)} ${name}` : machine === undefined ? cap(kind) : assignmentName(machine);
-  return <>{r === undefined || what === undefined ? `${cap(kind)} revision` : savedTitle(`${what} ${revisionWords(r.number)}`, r.createdAt)}</>;
+  return <>{r === undefined || what === undefined ? `${cap(kind)} revision` : savedTitle(`${what} ${(r.cluster === null ? versionWords : revisionWords)(r.number)}`, r.createdAt)}</>;
 }
 
 export function RevisionItem({ kind, id }: { kind: Kind; id: string }) {
@@ -451,10 +462,10 @@ export function RevisionItem({ kind, id }: { kind: Kind; id: string }) {
       head where={() => inSection("/sources")} unread={inSection("/sources")} title={(r) => <RevisionHeading kind={kind} id={id} r={r} />}>
       {(r) => (
         <>
-          <Note line={firstSentence(revisionNote(kind))} parts={[revisionNote(kind)]} />
+          <Note line={firstSentence(revisionNote(kind, r.cluster === null))} parts={[revisionNote(kind, r.cluster === null)]} />
           <Panel title="Details">
             <Fields rows={[
-              ["Cluster", <Owner cluster={r.cluster} />], ...("layer" in r ? [["Layer", r.layer] as const] : []),
+              ...where(r),
               ...("machine" in r ? [["Machine", <MachineById id={r.machine} />] as const] : []),
               ...("profiles" in r ? [["Profiles", r.profiles.join(", ") || "none"] as const] : []),
               ...("fragments" in r && !Array.isArray(r.fragments)

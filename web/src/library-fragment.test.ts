@@ -224,13 +224,13 @@ describe("a fragment's page", () => {
     answers["/fragments/frg_ntp/revisions"] = { items: [] };
     replies = [json(200, head("frv_2", 2))];
     await mount(h(SourceItem, { kind: "fragment", id: "frg_ntp" }));
-    await says("revision 1");
+    await says("version 1");
     await write(CHANGED);
     const listed = () => asked.filter((p) => p.startsWith("/fragments/frg_ntp/revisions")).length;
     const before = listed();
     answers["/fragments/frg_ntp"] = head("frv_2", 2);
     await press("Save");
-    await says("revision 2");
+    await says("Current versionversion 2");
     await until(() => listed() > before);
     expect(document_()!.value).toBe(CHANGED);
   });
@@ -372,7 +372,7 @@ describe("a fragment's page", () => {
     await write(CHANGED);
     answers["/fragments/frg_ntp"] = head("frv_2", 2);
     await press("Save");
-    await says("revision 2");
+    await says("Current versionversion 2");
   });
 
   test("names the holders the last read of the fragment names, not the ones a save answered", async () => {
@@ -385,7 +385,7 @@ describe("a fragment's page", () => {
     await write(CHANGED);
     answers["/fragments/frg_ntp"] = head("frv_2", 2, { heldBy: [] });
     await press("Save");
-    await says("revision 2");
+    await says("Current versionversion 2");
     await says("None you may see.");
     expect(box.textContent).not.toContain("own holds version 1");
   });
