@@ -80,7 +80,7 @@ bronzewardctl fragment uses ntp --behind
 `fragment adopt` prints the machines of the draft's cluster it reaches. `--revision <frv_ ID>`
 adopts an older revision than the head. `--remove` stops following the name, and `fragment detach`
 copies the adopted revision into the cluster as its own fragment and stops following. Each of the
-three takes `--following <frv_ ID>`, the revision `fragment uses --all` prints in your cluster's row
+three takes `--following <frv_ ID>`, the revision `fragment uses <name> --all` prints in your cluster's row
 with `-` under `VIA`, and is refused where your cluster follows another revision now; leave it out
 where your cluster follows none, as in the first `fragment adopt` above. A profile of
 your cluster that pins the name keeps its pin: set it again to use the new revision. `profile set`,

@@ -824,9 +824,9 @@ write would be the draft's first of that name or machine (every write of a share
 there; leave it out where nothing is. A write that names another revision, or none where one is needed, is refused,
 so a change published since you read is not overwritten; the refusal names the head.
 --following is the revision ID of the shared name that this cluster follows, as `uses` prints it in the
-cluster's row with - under VIA; leave it out where no page of `uses` has such a row. It must be the revision the
-cluster holds now: a write that names another one, or none where one is held, is refused, so an adoption changed
-since you read it is not replaced; the refusal names the shared head.
+cluster's row with - under VIA; leave it out where the whole `uses <name>` list has no such row. It must be the
+revision the cluster holds now: a write that names another one, or none where one is held, is refused, so an
+adoption changed since you read it is not replaced; the refusal names the shared head.
 A write to a draft sends the ETag of the last draft show or write of that draft, or --if-match <etag>; if the draft
 changed since, it saves nothing and says so. Draft writes take author; repeat one with the outcome-unknown block's flags,
 --if-match included.
@@ -872,9 +872,9 @@ adopt a shared fragment in a draft.
 the draft's cluster takes the shared fragment at --revision, the head's revision when none is given, and prints the machines it
 reaches. --remove stops following it, and the cluster loses the name unless it holds its own. A profile of this cluster that pins the name keeps its pin: set it again to use the new revision.
 --following is the revision ID of the shared name that this cluster follows, as `uses` prints it in the
-cluster's row with - under VIA; leave it out where no page of `uses` has such a row. It must be the revision the
-cluster holds now: a write that names another one, or none where one is held, is refused, so an adoption changed
-since you read it is not replaced; the refusal names the shared head.
+cluster's row with - under VIA; leave it out where the whole `uses <name>` list has no such row. It must be the
+revision the cluster holds now: a write that names another one, or none where one is held, is refused, so an
+adoption changed since you read it is not replaced; the refusal names the shared head.
 A write to a draft sends the ETag of the last draft show or write of that draft, or --if-match <etag>; if the draft
 changed since, it saves nothing and says so. Draft writes take author; repeat one with the outcome-unknown block's flags,
 --if-match included.
@@ -895,9 +895,9 @@ copy an adopted fragment into the cluster and stop following it.
 
 one step of the draft: the adopted revision becomes the cluster's own fragment of that name.
 --following is the revision ID of the shared name that this cluster follows, as `uses` prints it in the
-cluster's row with - under VIA; leave it out where no page of `uses` has such a row. It must be the revision the
-cluster holds now: a write that names another one, or none where one is held, is refused, so an adoption changed
-since you read it is not replaced; the refusal names the shared head.
+cluster's row with - under VIA; leave it out where the whole `uses <name>` list has no such row. It must be the
+revision the cluster holds now: a write that names another one, or none where one is held, is refused, so an
+adoption changed since you read it is not replaced; the refusal names the shared head.
 A write to a draft sends the ETag of the last draft show or write of that draft, or --if-match <etag>; if the draft
 changed since, it saves nothing and says so. Draft writes take author; repeat one with the outcome-unknown block's flags,
 --if-match included.
@@ -1003,9 +1003,9 @@ write would be the draft's first of that name or machine (every write of a share
 there; leave it out where nothing is. A write that names another revision, or none where one is needed, is refused,
 so a change published since you read is not overwritten; the refusal names the head.
 --following is the revision ID of the shared name that this cluster follows, as `uses` prints it in the
-cluster's row with - under VIA; leave it out where no page of `uses` has such a row. It must be the revision the
-cluster holds now: a write that names another one, or none where one is held, is refused, so an adoption changed
-since you read it is not replaced; the refusal names the shared head.
+cluster's row with - under VIA; leave it out where the whole `uses <name>` list has no such row. It must be the
+revision the cluster holds now: a write that names another one, or none where one is held, is refused, so an
+adoption changed since you read it is not replaced; the refusal names the shared head.
 A write to a draft sends the ETag of the last draft show or write of that draft, or --if-match <etag>; if the draft
 changed since, it saves nothing and says so. Draft writes take author; repeat one with the outcome-unknown block's flags,
 --if-match included.
@@ -1051,9 +1051,9 @@ adopt a shared profile in a draft.
 the draft's cluster takes the shared profile at --revision, the head's revision when none is given, and prints the machines it
 reaches. --remove stops following it.
 --following is the revision ID of the shared name that this cluster follows, as `uses` prints it in the
-cluster's row with - under VIA; leave it out where no page of `uses` has such a row. It must be the revision the
-cluster holds now: a write that names another one, or none where one is held, is refused, so an adoption changed
-since you read it is not replaced; the refusal names the shared head.
+cluster's row with - under VIA; leave it out where the whole `uses <name>` list has no such row. It must be the
+revision the cluster holds now: a write that names another one, or none where one is held, is refused, so an
+adoption changed since you read it is not replaced; the refusal names the shared head.
 A write to a draft sends the ETag of the last draft show or write of that draft, or --if-match <etag>; if the draft
 changed since, it saves nothing and says so. Draft writes take author; repeat one with the outcome-unknown block's flags,
 --if-match included.
@@ -1074,9 +1074,9 @@ copy an adopted profile into the cluster and stop following it.
 
 one step of the draft: the adopted revision becomes the cluster's own profile of that name.
 --following is the revision ID of the shared name that this cluster follows, as `uses` prints it in the
-cluster's row with - under VIA; leave it out where no page of `uses` has such a row. It must be the revision the
-cluster holds now: a write that names another one, or none where one is held, is refused, so an adoption changed
-since you read it is not replaced; the refusal names the shared head.
+cluster's row with - under VIA; leave it out where the whole `uses <name>` list has no such row. It must be the
+revision the cluster holds now: a write that names another one, or none where one is held, is refused, so an
+adoption changed since you read it is not replaced; the refusal names the shared head.
 A write to a draft sends the ETag of the last draft show or write of that draft, or --if-match <etag>; if the draft
 changed since, it saves nothing and says so. Draft writes take author; repeat one with the outcome-unknown block's flags,
 --if-match included.

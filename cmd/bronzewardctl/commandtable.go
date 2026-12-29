@@ -484,9 +484,9 @@ const baseNote = "--base is the revision ID whose content you read, the current 
 // followingNote is the note of the leaves that write over the cluster's adoption of a shared name
 // (§3.1.1, adoptedRevision).
 const followingNote = "--following is the revision ID of the shared name that this cluster follows, as `uses` prints it in the\n" +
-	"cluster's row with - under VIA; leave it out where no page of `uses` has such a row. It must be the revision the\n" +
-	"cluster holds now: a write that names another one, or none where one is held, is refused, so an adoption changed\n" +
-	"since you read it is not replaced; the refusal names the shared head.\n"
+	"cluster's row with - under VIA; leave it out where the whole `uses <name>` list has no such row. It must be the\n" +
+	"revision the cluster holds now: a write that names another one, or none where one is held, is refused, so an\n" +
+	"adoption changed since you read it is not replaced; the refusal names the shared head.\n"
 
 // draftWrite is the note of every leaf that writes to a draft.
 const draftWrite = "A write to a draft sends the ETag of the last draft show or write of that draft, or --if-match <etag>; if the draft\n" +
