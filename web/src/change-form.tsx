@@ -231,7 +231,7 @@ function Changeable({ editing, row, role }: { editing: Editing; row: Named; role
           const other = changes.find((c) => c.id === o.problem?.["change"]);
           return other === undefined ? <Status role="alert">What was in the way is gone. Press again.</Status> : (
             <>
-              <Status role="alert">A change that waits holds this setting or is inside it: {shown(words(other) ?? "")}, {what(other)}. Undo it first.</Status>
+              <Status role="alert">A change that waits holds this setting or is inside it. Waiting at {shown(words(other) ?? "")}: <Happens change={other} />. Undo it first.</Status>
               {undoButton(other)}
             </>
           );
