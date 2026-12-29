@@ -155,7 +155,7 @@ function Editor({ name, head, opened, initial, onSaved, onOpen }: { name: string
 
   return (
     <div ref={lists}>
-      <h4>In this profile</h4>
+      <h4 className="part">In this profile</h4>
       {pins.length === 0 ? <p>Nothing yet.</p> : (
         <ul aria-label="Fragments in this profile">
           {rows.map(({ revision: r, pin, head: at }) => {
@@ -175,7 +175,7 @@ function Editor({ name, head, opened, initial, onSaved, onOpen }: { name: string
         </ul>
       )}
       {unread && <p><button type="button" className="outline" onClick={readAgain}>Read the names again</button></p>}
-      <h4>Fragments to add</h4>
+      <h4 className="part">Fragments to add</h4>
       {addable === undefined ? <p role="status">{list.kind === "loading" || (library !== undefined && !unread) ? "Reading the fragments." : LIBRARY_LIST_NOT_READ}</p>
         : addable.length === 0 ? <p>{LIBRARY_NONE_TO_ADD}</p> : (
           <ul aria-label="Fragments to add">

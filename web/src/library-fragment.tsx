@@ -198,7 +198,7 @@ function Editor({ name, head, contract, opened, initial, holders, onSaved, onSta
       )}
       {holders !== undefined && holders !== null && (
         <div>
-          <h4>{LIBRARY_HOLDERS}</h4>
+          <h4 className="part">{LIBRARY_HOLDERS}</h4>
           {many && <p>{LIBRARY_NONE_TICKED}</p>}
           <Holders holders={holders} ticks={{ on, set: (p, yes) => setChoice((c) => new Map(c).set(p.profile, yes)), disabled: locked, named: problem?.["profile"] }} />
         </div>
