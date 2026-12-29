@@ -555,7 +555,7 @@ jobs:
       matrix:
         browser: [chrome, edge, firefox, firefox-esr]
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 50
     env:
       BW_BROWSERS: ${{ matrix.browser }}
     steps:
