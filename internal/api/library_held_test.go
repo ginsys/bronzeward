@@ -317,7 +317,17 @@ func TestLibrarySaveWithProfilesTooLarge(t *testing.T) {
 	}
 	// Control: eight of the holders together fit.
 	rec := ie.save(ie.human("h-author"), "big", withProfiles(t, large("BIG", 500<<10), big, holders[:8]...), "k-library-total-fits-001")
-	if got := heldAs(t, rec, http.StatusOK); len(got.Profiles) != 8 {
+	got := heldAs(t, rec, http.StatusOK)
+	if len(got.Profiles) != 8 {
+		t.Fatalf("%+v", got.Profiles)
+	}
+	// The limits count the saved text, never the one it replaces: nine holders of 500 KiB pins take a
+	// small text in their place.
+	for i, saved := range got.Profiles {
+		holders[i].BaseRevision = saved.Revision
+	}
+	rec = ie.save(ie.human("h-author"), "big", withProfiles(t, large("BIG", 1), *got.Revision, holders...), "k-library-total-small-001")
+	if got := heldAs(t, rec, http.StatusOK); len(got.Profiles) != 9 {
 		t.Fatalf("%+v", got.Profiles)
 	}
 }
@@ -391,6 +401,45 @@ func TestLibrarySaveWithProfilesConcurrent(t *testing.T) {
 		if err := ie.db.QueryRow(`SELECT head_revision_id FROM fragment WHERE owner = 'library' AND name = 'zone'`).Scan(&zone); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// A duplicate whose identical twin commits between its key lookup and its base checks answers as the
+// twin did (§7.2), never stale-base; another key with a stale base is refused as before.
+func TestLibrarySaveWithProfilesDuplicateInFlight(t *testing.T) {
+	var between func()
+	ie := newFragmentEnv(t, options{beforeHolders: func() {
+		if f := between; f != nil {
+			between = nil
+			f()
+		}
+	}})
+	author := ie.human("h-author")
+	tier := ie.pinned(t, "tier", tierDoc, "v1.14", "")
+	p := ie.profiled(t, "one", tier)
+	body := withProfiles(t, tierCore, tier, holderInput{"one", *p.Revision})
+	var twin *httptest.ResponseRecorder
+	var rows [5]int
+	between = func() {
+		twin = ie.save(author, "tier", body, "k-library-inflight-00001")
+		rows = ie.libraryRows(t)
+	}
+	dup := ie.save(author, "tier", body, "k-library-inflight-00001")
+	if twin == nil || twin.Code != http.StatusOK {
+		t.Fatalf("the twin %+v", twin)
+	}
+	if dup.Code != http.StatusOK || dup.Body.String() != twin.Body.String() {
+		t.Fatalf("the duplicate %d %s, the twin %s", dup.Code, dup.Body, twin.Body)
+	}
+	if now := ie.libraryRows(t); now != rows {
+		t.Fatalf("the duplicate stored more: %v, was %v", now, rows)
+	}
+	// Another key, the fragment's base current and the profile's stale.
+	saved := heldAs(t, twin, http.StatusOK)
+	pr := ie.refusedWhole(t, "tier", withProfiles(t, tierCore, *saved.Revision, holderInput{"one", *p.Revision}),
+		"k-library-inflight-00002", 409, "conflict")
+	if pr["rule"] != "stale-base" || pr["profile"] != "one" {
+		t.Fatalf("%v", pr)
 	}
 }
 

@@ -1053,7 +1053,7 @@ stays and composes as today; its next save is refused.
 
 **A fragment saved together with profiles** is all or nothing. `profiles` names
 library profiles only, at most 64, each once and each with its `baseRevision`,
-or the request is `400 invalid-request`; an empty list is as none. The new text
+or the request is `400 invalid-request`; an empty list or `null` is as none. The new text
 takes the place of the one of its name in each. After the fragment's own checks
 (its text, then its `baseRevision` and `contract`), each named profile, in name
 order, is refused:
@@ -5013,7 +5013,7 @@ API revisions:
 | 58 | Changes that wait, "Use the wider value" and "Leave it out here" (§3.7, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `POST /clusters/{id}/changes` takes the acts `unset` and `leave-out`, which an earlier server answers `422` `rule: not-built`. A `set` whose value holds a YAML alias or nests more than 64 deep, taken since revision 55, is now refused `422` `rule: not-a-setting`, and so is a change whose `pointer` has more than 64 steps, taken by revisions 55 to 57, `422` `rule: too-long`; a client of an earlier revision is otherwise unaffected, and no client minimum moves |
 | 59 | Saving a library profile with no draft (§3.1.3, [ginsys/bronzeward#1732](https://github.com/ginsys/bronzeward/issues/1732)): `PUT` and `DELETE /library/profiles/{name}`. A client of an earlier revision is unaffected, and a client that uses them first reads `apiRevision`: an earlier server answers `404`. No client minimum moves |
 | 60 | Bounds on a stored text (compilation §2.3 step 2, §3.1.2, [ginsys/bronzeward#1767](https://github.com/ginsys/bronzeward/issues/1767)): the rules `text-too-large` and `text-too-deep`. A text with an alias that writes out to more than 512 KiB, or one that nests more than 128 deep, is refused where it is taken, and where it is already stored the reads and writes of §3.1.2 say so instead of writing it out; no client minimum moves |
-| 60 | A fragment saved together with its profiles, and who holds it (§3.1.3, [ginsys/bronzeward#1732](https://github.com/ginsys/bronzeward/issues/1732)): the optional `profiles` body member of `PUT /library/fragments/{name}`, the answer's `profiles`, and `heldBy` on a shared fragment's item and on that answer. A client of an earlier revision is unaffected, and a client that sends `profiles` first reads `apiRevision`: an earlier server answers `400`. No client minimum moves |
+| 60 | A fragment saved together with its profiles, and who holds it (§3.1.3, [ginsys/bronzeward#1732](https://github.com/ginsys/bronzeward/issues/1732)): the optional `profiles` body member of `PUT /library/fragments/{name}`, the answer's `profiles`, and `heldBy` on a shared fragment's item and on that answer. A client of an earlier revision is unaffected, and a client that sends `profiles` first reads `apiRevision`. No client minimum moves |
 
 ### 9.2 Resources and routes
 

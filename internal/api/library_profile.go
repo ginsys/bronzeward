@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/ginsys/bronzeward/internal/id"
@@ -172,8 +173,11 @@ func readPins(ctx context.Context, tx *sql.Tx, profile string, pins []string, sa
 			maxProfileText), "profiles-too-large")
 	}
 
+	// The text saved replaces is not fetched.
+	replaced := func(frv string) bool { return saved != nil && names[frv] == saved.name }
 	read := map[string]pinText{}
-	if err := eachRow(ctx, tx, `SELECT id, document, embedded`+library, all, func(r *sql.Rows) error {
+	kept := strings.Join(slices.DeleteFunc(slices.Clone(pins), replaced), ",")
+	if err := eachRow(ctx, tx, `SELECT id, document, embedded`+library, kept, func(r *sql.Rows) error {
 		var frv string
 		var p pinText
 		var embedded []byte
@@ -191,7 +195,7 @@ func readPins(ctx context.Context, tx *sql.Tx, profile string, pins []string, sa
 	}
 	out := make([]pinText, len(pins))
 	for i, frv := range pins {
-		if out[i] = read[frv]; saved != nil && out[i].name == saved.name {
+		if out[i] = read[frv]; replaced(frv) {
 			out[i] = *saved
 		}
 	}
