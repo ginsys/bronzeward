@@ -1,13 +1,14 @@
 // What each machine would get, below the changes that wait on the page Changes (ginsys/bronzeward#1731). One request for each
-// machine, a few at a time; an answer is read each time the list is, and is never kept to show later.
+// machine, a few at a time, each time the list is read and again when a person opens a machine: no answer is kept to show
+// later.
 
 import { Fragment, useMemo, useState } from "react";
 import { type Change, words } from "./changes.ts";
-import { asked, BLOCKED_WORDS, type Compared, type ComparedSetting, type Comparison, comparisonPath, COMPARISON_REVISION, DECIDED_BY_WORDS, lineOf, listed, NONE_REACHES, NOTHING_CHANGES, outdated } from "./comparison.ts";
+import { acts, asked, BLOCKED_WORDS, type Compared, type ComparedSetting, type Comparison, comparisonPath, COMPARISON_REVISION, DECIDED_BY_WORDS, lineOf, listed, outdated, unknown } from "./comparison.ts";
 import { ReleaseSaid } from "./configuration-machine.tsx";
 import { outcomeOf, type Said, settingName, settingWords } from "./configuration-rows.ts";
 import { machineConfigurationPath, Refused, roleWords, shown, Source, Value, type View } from "./configuration.tsx";
-import { Ref, useEach } from "./list.tsx";
+import { Ref, useEachAgain, useReads } from "./list.tsx";
 import { byName } from "./machine-name.ts";
 import { type Machine, machineText, sharedAddresses } from "./machines.tsx";
 import { safeSentence } from "./safe.ts";
@@ -19,6 +20,8 @@ const MOVED = "The changes that wait moved since this list was read.";
 const UNREAD = "Could not be read.";
 const READING = "Reading...";
 const NO_ROLE = "This machine's role is not recorded: changes at Control planes and Workers do not reach it.";
+// How the server ends its message for a change that does not fit where it gives no reason of its own.
+const NO_REASON = ": this change does not fit what the cluster holds now.";
 const TODAY = "“Today” is what the published texts give. A machine can still run an older release. Changes made on the machine outside Bronzeward are not in this.";
 // No fault of one machine's answer names other machines, so none are listed.
 const NO_MACHINES: View = { list: () => null, role: () => "" };
@@ -50,7 +53,8 @@ function Section({ cluster, changes, machines, placeOf, read, readAgain }: Props
     .sort((a, b) => byName(a.name, b.name));
   const others = machines.length - reached.length;
   const signature = changes.map((c) => `${c.id}:${c.revision}`).sort().join(" ");
-  const got = useEach(reached.map((m) => comparisonPath(cluster, m.id)), `${read} ${signature}`);
+  const { again } = useReads();
+  const [got, reread] = useEachAgain(reached.map((m) => comparisonPath(cluster, m.id)), `${read} ${again} ${signature}`);
   const state = reached.map((m) => {
     const body = got.get(comparisonPath(cluster, m.id)) as Comparison | null | undefined;
     const moved = body != null && outdated(body, changes);
@@ -63,17 +67,20 @@ function Section({ cluster, changes, machines, placeOf, read, readAgain }: Props
   // Whether what stands open is settled: one machine opened by itself, or the person opened or closed one.
   const [settled, setSettled] = useState(false);
   if (!settled) {
-    for (const m of state) {
-      if (m.body === undefined) break;
-      if (m.answer !== undefined && m.line !== NONE_REACHES && m.line !== NOTHING_CHANGES) {
-        setSettled(true);
-        setOpen(new Set([m.id]));
-        break;
-      }
+    const unread = state.findIndex((m) => m.body === undefined);
+    // The first machine that the changes are known to do something to; once all are read, else the first that is not known.
+    const first = state.slice(0, unread < 0 ? state.length : unread).find((m) => m.answer !== undefined && acts(m.answer))
+      ?? (unread < 0 ? state.find((m) => m.answer !== undefined && unknown(m.answer)) : undefined);
+    if (first !== undefined) {
+      setSettled(true);
+      setOpen(new Set([first.id]));
     }
   }
   const toggle = (id: string) => {
     setSettled(true);
+    const path = comparisonPath(cluster, id);
+    // Read each time it is shown: a publication moves what a machine gets without a change to the list.
+    if (!open.has(id) && got.get(path) !== undefined) reread(path);
     setOpen((was) => {
       const next = new Set(was);
       if (!next.delete(id)) next.add(id);
@@ -121,7 +128,14 @@ function One({ cluster, answer: a, changes, placeOf }: { cluster: string; answer
       {(a.blocked ?? []).map((b, i) => {
         const named = b.change === undefined ? undefined : change(b.change);
         // A change that does not fit and is named says the whole of it: the server's message would say it twice more.
-        if (b.kind === "does-not-fit" && named !== undefined) return <Status key={i}>Cannot be saved: {BLOCKED_WORDS[b.kind]}: {shown(words(named) ?? "the change")}, {placeOf(named)}. Undo it in the list above.</Status>;
+        if (b.kind === "does-not-fit" && named !== undefined) {
+          return (
+            <Status key={i}>
+              Cannot be saved: {BLOCKED_WORDS[b.kind]}: {shown(words(named) ?? "the change")}, {placeOf(named)}. Undo it in the list above.
+              {!b.message.endsWith(NO_REASON) && <><br />{safeSentence(b.message)}</>}
+            </Status>
+          );
+        }
         return (
           <Status key={i}>
             Cannot be saved: {BLOCKED_WORDS[b.kind]}. {safeSentence(b.message)}
@@ -172,14 +186,17 @@ function Side({ label, value: v, of, role }: { label: string; value: Compared | 
 function Line({ setting: s, role, touches }: { setting: ComparedSetting; role: string; touches: (ids: readonly string[]) => React.ReactNode }) {
   // Without `changed` nothing is compared: under today's order only today's side is told, to a person who may not read the
   // settings neither side.
-  const keepsOwn = s.changed === false && s.would?.from?.own === true && (s.would.beats?.some((b) => b.waiting) ?? false);
+  // `own` also marks what the roles and All machines typed: only a text at the machine's own place is its own.
+  const from = s.would?.from;
+  const keepsOwn = s.changed === false && from?.place === "machine" && from.waiting !== true && (s.would?.beats?.some((b) => b.waiting) ?? false);
+  // Nothing, a delete and an empty block are the same to the server: they "stay" only where both sides are of one kind.
+  const stays = s.changed === false && (s.stored === undefined) === (s.would === undefined) && s.stored?.deleted === s.would?.deleted;
   return (
     <li className="setting">
       <span className="setting-name"><Name document={s.document} pointer={s.pointer} /></span>
       <div className="setting-said">
-        {s.changed === true && <><Side label="Today" value={s.stored} of={s} role={role} /><Side label="With the changes" value={s.would} of={s} role={role} /></>}
-        {/* The server counts nothing and a delete as the same: a block that a change leaves out, its settings on rows of their own, does not stay. */}
-        {s.changed === false && <Side label={s.stored === undefined && s.would?.deleted ? "With the changes" : "Stays"} value={s.would} of={s} role={role} />}
+        {s.changed !== undefined && !stays && <><Side label="Today" value={s.stored} of={s} role={role} /><Side label="With the changes" value={s.would} of={s} role={role} /></>}
+        {stays && <Side label="Stays" value={s.would} of={s} role={role} />}
         {keepsOwn && <p className="note">This machine keeps its own.</p>}
         {s.changed === undefined && s.stored !== undefined && <Side label="Today" value={s.stored} of={s} role={role} />}
         {s.changed === undefined && touches(s.changes)}

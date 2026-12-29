@@ -21,9 +21,11 @@ export const comparisonPath = (cluster: string, machine: string) =>
 
 export const REASON_WORDS: Record<NonNullable<Comparison["reason"]>, string> = {
   ...UNREAD_WORDS,
-  "too-large": "the texts are too large to compare",
+  "too-large": "the texts are too large to compare: undo some of the waiting changes",
   "todays-order": "the order of the texts today, not their place, decides a setting that a change touches",
 };
+// The texts with the changes are not set beside today's configuration: their own words where those would be untrue.
+const WITH_CHANGES: Partial<typeof REASON_WORDS> = { differs: "the texts put together do not give the values they say" };
 
 export const BLOCKED_WORDS: Record<Blocked["kind"], string> = {
   "does-not-fit": "a change does not fit what the cluster holds now",
@@ -55,21 +57,36 @@ export function outdated(a: Comparison, changes: readonly Change[]): boolean {
   return mine.length !== said.size || mine.some((c) => said.get(c.id) !== c.revision);
 }
 
-export const NONE_REACHES = "No waiting change reaches it.";
-export const NOTHING_CHANGES = "Nothing changes";
+const NONE_REACHES = "No waiting change reaches it.";
+
+const reached = (a: Comparison) => a.changes.some((c) => c.reaches);
+// The changes do something to the machine that is known.
+export const acts = (a: Comparison) => !a.withheld && (a.settings.some((s) => s.changed === true) || (a.blocked?.length ?? 0) > 0 || (a.refused?.length ?? 0) > 0);
+// A change reaches the machine and what it does is not known.
+export const unknown = (a: Comparison) => reached(a) && (a.withheld || a.compared !== true);
+
+function notCompared(a: Comparison): string | false {
+  if (a.withheld || a.compared === true) return false;
+  const why = a.reason === undefined ? "the server gives no reason" : (a.unreadable === "changes" ? WITH_CHANGES[a.reason] : undefined) ?? REASON_WORDS[a.reason];
+  return `Not compared: ${a.unreadable === "changes" ? "with the waiting changes, " : ""}${why}`;
+}
 
 // The one line of a machine. It reads "Nothing changes" only where the answer compared and found no difference.
 export function lineOf(a: Comparison): string {
-  if (!a.changes.some((c) => c.reaches)) return NONE_REACHES;
+  const unread = notCompared(a);
+  if (!reached(a)) return unread === false ? NONE_REACHES : `${NONE_REACHES} ${unread}`;
   if (a.withheld) return "Not compared for you";
   const changed = a.settings.filter((s) => s.changed === true).length;
   const why = a.blocked?.[0] !== undefined ? BLOCKED_WORDS[a.blocked[0].kind] : (a.refused?.length ?? 0) > 0 ? "a publication would refuse a fragment or profile" : undefined;
   const parts = [
     changed > 0 && (changed === 1 ? "1 setting changes" : `${changed} settings change`),
-    a.compared !== true && `Not compared: ${a.unreadable === "changes" ? "with the waiting changes, " : ""}${a.reason === undefined ? "the server gives no reason" : REASON_WORDS[a.reason]}`,
+    unread,
     why !== undefined && `Cannot be saved: ${why}`,
   ].filter((p) => p !== false);
-  return parts.length === 0 ? NOTHING_CHANGES : parts.join(". ");
+  // A change at a role is listed as not reaching where no role is recorded: the line then never reads "Nothing changes" alone.
+  const whole = a.changes.every((c) => c.reaches);
+  const said = parts.length > 0 ? parts.join(". ") : whole ? "Nothing changes" : "Nothing changes by the changes that reach it";
+  return whole ? said : `${said}. Its role is not recorded`;
 }
 
 // The settings that the page lists: those that differ, and those that a change touches and that stay.

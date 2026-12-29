@@ -223,40 +223,57 @@ export function useSettled() {
 
 const AT_ONCE = 4;
 
-// What each path answers: a list's items, every page of it, else the body; null where it was not read, absent while it is read.
-// What was read before stays up while it is read again, except where `of` changes: those answers are of something else.
-export function useEach(paths: readonly string[], of = ""): ReadonlyMap<string, unknown> {
+// A list's items, every page of it, else the body; null where it was not read.
+async function whole(read: ReturnType<typeof useSettled>, path: string, live: () => boolean): Promise<unknown> {
+  const items: unknown[] = [];
+  for (let cursor: string | undefined; ; ) {
+    const r = await read<{ items?: unknown[]; next?: string }>(cursor === undefined ? path : `${path}?cursor=${encodeURIComponent(cursor)}`, live);
+    if (!live() || r?.kind !== "ok") return null;
+    if (r.data.items === undefined) return r.data;
+    items.push(...r.data.items);
+    if (r.data.next === undefined) return items;
+    cursor = r.data.next;
+  }
+}
+
+// What each path answers, absent while it is read, and a way to read one path again, without its old answer. What was read
+// before stays up while it is read again, except where `of` changes: those answers are of something else.
+export function useEachAgain(paths: readonly string[], of = ""): readonly [ReadonlyMap<string, unknown>, (path: string) => void] {
   const read = useSettled();
   const { again, view } = useReads();
   const [held, setHeld] = useState<{ of: string; got: ReadonlyMap<string, unknown> }>({ of, got: new Map() });
   if (held.of !== of) setHeld({ of, got: new Map() });
+  const now = useRef(of);
+  now.current = of;
+  // At most AT_ONCE paths are on the wire, those that a run before this one asked included.
+  const wire = useRef(new Set<Promise<unknown>>());
+  const take = useCallback(async (path: string, live: () => boolean) => {
+    while (wire.current.size >= AT_ONCE) await Promise.race(wire.current);
+    if (!live()) return;
+    const one: Promise<unknown> = whole(read, path, live).finally(() => wire.current.delete(one));
+    wire.current.add(one);
+    const body = await one;
+    if (live()) setHeld((h) => ({ of: h.of, got: new Map(h.got).set(path, body) }));
+  }, [read]);
   const key = paths.join("\n");
   useEffect(() => {
     let live = true;
     const left = key === "" ? [] : key.split("\n");
-    const whole = async (path: string): Promise<unknown> => {
-      const items: unknown[] = [];
-      for (let cursor: string | undefined; ; ) {
-        const r = await read<{ items?: unknown[]; next?: string }>(cursor === undefined ? path : `${path}?cursor=${encodeURIComponent(cursor)}`, () => live);
-        if (!live || r?.kind !== "ok") return null;
-        if (r.data.items === undefined) return r.data;
-        items.push(...r.data.items);
-        if (r.data.next === undefined) return items;
-        cursor = r.data.next;
-      }
-    };
     const worker = async () => {
-      for (let path = left.shift(); path !== undefined && live; path = left.shift()) {
-        const body = await whole(path);
-        const at = path;
-        if (live) setHeld((h) => ({ of: h.of, got: new Map(h.got).set(at, body) }));
-      }
+      for (let path = left.shift(); path !== undefined && live; path = left.shift()) await take(path, () => live);
     };
     for (let i = 0; i < AT_ONCE; i++) void worker();
     return () => void (live = false);
-  }, [read, key, of, again, view]);
-  return held.got;
+  }, [take, key, of, again, view]);
+  const reread = useCallback((path: string) => {
+    const at = now.current;
+    setHeld((h) => ({ of: h.of, got: new Map([...h.got].filter(([p]) => p !== path)) }));
+    void take(path, () => now.current === at);
+  }, [take]);
+  return [held.got, reread];
 }
+
+export const useEach = (paths: readonly string[], of = "") => useEachAgain(paths, of)[0];
 
 // No page shows an identifier (docs/design/console-pages.md §6): a link has no title attribute, and a name that is not
 // read says so in words, never as the identifier. Quiet is on everywhere; the context stays only until the code that

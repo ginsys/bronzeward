@@ -143,6 +143,13 @@ describe("finding and adding a setting", () => {
     expect(button("Add a setting")!.compareDocumentPosition(box.querySelector("section.near")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  test("the button stands above the changes that wait here too", async () => {
+    serve([], [change("chg_1")]);
+    await mount();
+    await until(() => waitsHere() !== null && button("Add a setting") !== undefined, box);
+    expect(button("Add a setting")!.compareDocumentPosition(waitsHere()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   test("part of a name finds it, one press writes it, and it stands on the page with Undo", async () => {
     serve();
     await mount();

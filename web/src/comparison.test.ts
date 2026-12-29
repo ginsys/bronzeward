@@ -65,8 +65,8 @@ const reads: Reads = {
 const settle = async () => {
   for (let i = 0; i < 5; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 10))));
 };
-const mount = async (revision = 62) => {
-  await act(async () => void root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["viewer", "author"], offline: false, revision } as never }, h(ReadsProvider, { value: reads }, view(LIST, "", () => {}))))));
+const mount = async (revision = 62, again = 0) => {
+  await act(async () => void root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["viewer", "author"], offline: false, revision } as never }, h(ReadsProvider, { value: { ...reads, again } }, view(LIST, "", () => {}))))));
   await settle();
 };
 const serve = (items: Change[], machines: ReturnType<typeof mch>[], comparisons: Record<string, unknown> = {}) => {
@@ -147,9 +147,54 @@ describe("one machine", () => {
     const t = await one(answer("mch_w1", { settings: [
       setting({ would: { deleted: true, decidedBy: "place", from: typed("", { value: undefined, deleted: true }) }, changed: false }),
     ] }));
+    expect(t).toContain("Today: not set");
     expect(t).toContain("With the changes: left out here");
     expect(t).not.toContain("Stays:");
-    expect(t).not.toContain("Today:");
+  });
+
+  // Nothing, a delete and an empty list or block are the same to the server, not to the person who reads them.
+  test("an empty block that a change writes where nothing stands is not said to stay", async () => {
+    const t = await one(answer("mch_w1", { settings: [setting({ would: is("{}", typed("{}")), changed: false })] }));
+    expect(t).toContain("Today: not set");
+    expect(t).toContain("With the changes: {}");
+    expect(t).not.toContain("Stays:");
+  });
+
+  test.each([
+    ["Workers", { place: "role", own: true }],
+    ["a waiting change for this machine", { place: "machine", own: true, waiting: true }],
+  ])("a value that %s gives is not called the machine's own", async (_, from) => {
+    const t = await one(answer("mch_w1", { settings: [setting({ stored: is("60", { ...fragment("60"), ...from }), would: is("60", { ...fragment("60"), ...from }, { beats: [typed("150")] }), changed: false })] }));
+    expect(t).toContain("Stays: 60");
+    expect(t).not.toContain("This machine keeps its own.");
+  });
+
+  test("with the changes, texts that read otherwise are not said to differ from today", async () => {
+    const t = await one(answer("mch_w1", { compared: false, reason: "differs", unreadable: "changes" }));
+    expect(t).toContain("Not compared: with the waiting changes, the texts put together do not give the values they say");
+    expect(t).not.toContain("than today");
+  });
+
+  test("texts too large to compare say what a person does about it", async () => {
+    expect(await one(answer("mch_w1", { compared: false, reason: "too-large", unreadable: "changes" }))).toContain("the texts are too large to compare: undo some of the waiting changes");
+  });
+
+  test.each([
+    [keeps, "w1 Nothing changes by the changes that reach it. Its role is not recorded"],
+    [takes, "w1 1 setting changes. Its role is not recorded"],
+  ])("with no recorded role and a role's change waiting, the line says that the role is not recorded", async (s, line) => {
+    await one(answer("mch_w1", { machine: { id: "mch_w1", name: "w1", role: null }, settings: [s], changes: [{ id: "chg_1", revision: 7, reaches: true }, { id: "chg_2", revision: 7, reaches: false }] }), [change("chg_1"), change("chg_2", { place: "worker" })]);
+    expect(summaries()).toEqual([line]);
+  });
+
+  test("a machine that nothing reaches still says why it cannot be compared", async () => {
+    await one(answer("mch_w1", { machine: { id: "mch_w1", name: "w1", role: null }, compared: false, reason: "no-import-base", unreadable: "stored", changes: [{ id: "chg_1", revision: 7, reaches: false }] }), [change("chg_1", { place: "worker" })]);
+    expect(summaries()).toEqual([`w1 No waiting change reaches it. Not compared: ${REASON_WORDS["no-import-base"]}`]);
+  });
+
+  test("a change that was read twice between two pages does not make the answer outdated", async () => {
+    await one(answer("mch_w1", { settings: [takes], changes: [{ id: "chg_1", revision: 8, reaches: true }] }), [change("chg_1"), change("chg_1", { revision: 8 })]);
+    expect(summaries()).toEqual(["w1 1 setting changes"]);
   });
 
   test("only the settings that a change touches or changes are listed", async () => {
@@ -205,6 +250,13 @@ describe("one machine", () => {
     expect(summaries()).toEqual(["w1 Cannot be saved: a change does not fit what the cluster holds now"]);
     expect(t).toContain("Cannot be saved: a change does not fit what the cluster holds now: machine.env A, All machines. Undo it in the list above.");
     expect(t).not.toContain("/machine/env/A");
+    expect(t).not.toContain("At:");
+  });
+
+  test("where the server gives its own reason for a named change, the reason stands below the sentence", async () => {
+    const message = "/machine/env/A: /machine/env holds a value or a list, so nothing stands inside it";
+    const t = await one(answer("mch_w1", { blocked: [{ ...unfit, message, change: "chg_1" }] }));
+    expect(t).toContain(`Undo it in the list above.${message}`);
     expect(t).not.toContain("At:");
   });
 
@@ -270,6 +322,34 @@ describe("many machines", () => {
     expect(entries().map((d) => d.open)).toEqual([false, false, true]);
   });
 
+  const withheld = (id: string) => answer(id, { withheld: true, compared: undefined, settings: [setting({})] });
+
+  test("a machine whose effect is not known does not open before one that a change does something to", async () => {
+    serve([change("chg_1")], workers, { mch_w1: withheld("mch_w1"), mch_w2: news("mch_w2"), mch_w10: news("mch_w10") });
+    await mount();
+    expect(entries().map((d) => d.open)).toEqual([false, true, false]);
+  });
+
+  test("where no machine is known to change, the first that is not compared opens", async () => {
+    serve([change("chg_1")], workers, { mch_w1: same("mch_w1"), mch_w2: withheld("mch_w2"), mch_w10: withheld("mch_w10") });
+    await mount();
+    expect(entries().map((d) => d.open)).toEqual([false, true, false]);
+  });
+
+  test("a machine is read again each time it is opened, the one that opened by itself not twice", async () => {
+    serve([change("chg_1")], workers, { mch_w1: news("mch_w1"), mch_w2: news("mch_w2"), mch_w10: news("mch_w10") });
+    await mount();
+    expect(comparisons()).toHaveLength(3);
+    const toggle = (name: string) => press(entry(name).querySelector("summary")!);
+    await toggle("w2");
+    expect(comparisons()).toHaveLength(4);
+    await toggle("w1");
+    served[comparisonPath(CL, "mch_w1")] = answer("mch_w1", { settings: [setting({ stored: is("110", fragment("110")), would: is("170", typed("170")), changed: true })] });
+    await toggle("w1");
+    expect(comparisons()).toHaveLength(5);
+    expect(entry("w1").textContent).toContain("With the changes: 170");
+  });
+
   test("changes for single machines ask those machines only and count the rest", async () => {
     serve([change("chg_1", { place: "machine", machine: "mch_w2" })], workers, { mch_w2: news("mch_w2") });
     await mount();
@@ -320,6 +400,32 @@ describe("when the list moves", () => {
     await until(() => summaries()[0] === "w1 Reading...", box);
     expect(words()).not.toContain("With the changes:");
     expect(entry("w1").open).toBe(true);
+  });
+
+  test("when the page reads again, an answer of before is not shown while the new one is read", async () => {
+    serve(two, [mch("mch_w1", "w1")], { mch_w1: answer("mch_w1", { changes: both, settings: [takes] }) });
+    await mount();
+    served[comparisonPath(CL, "mch_w1")] = () => new Promise(() => {});
+    await mount(62, 1);
+    expect(summaries()).toEqual(["w1 Reading..."]);
+    expect(words()).not.toContain("With the changes:");
+  });
+
+  test("no more than four requests are on the wire, those of the list before included", async () => {
+    const six = [1, 2, 3, 4, 5, 6].map((n) => mch(`mch_w${n}`, `w${n}`));
+    const wire: ((r: unknown) => void)[] = [];
+    serve(two, six);
+    for (const m of six) served[comparisonPath(CL, m.id)] = () => new Promise((r) => void wire.push(r));
+    await mount();
+    expect(comparisons()).toHaveLength(4);
+    served[LIST] = { items: [two[1]] };
+    answers = [new Response(null, { status: 204, headers: { "Bronzeward-Epoch": "e1" } })];
+    await press(box.querySelector("button[data-undo]")!);
+    expect(box.querySelectorAll("button[data-undo]")).toHaveLength(1);
+    expect(comparisons()).toHaveLength(4);
+    await act(async () => wire.splice(0).forEach((r) => r({ kind: "ok", data: answer("mch_w1") })));
+    await settle();
+    expect(comparisons()).toHaveLength(8);
   });
 
   test.each([
