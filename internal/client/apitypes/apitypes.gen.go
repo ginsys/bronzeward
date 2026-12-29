@@ -3604,10 +3604,16 @@ type FragmentBody struct {
 	Contract     *string   `json:"contract"`
 	CreatedAt    time.Time `json:"createdAt"`
 	HeadRevision int       `json:"headRevision"`
-	Id           string    `json:"id"`
-	Layer        string    `json:"layer"`
-	Name         string    `json:"name"`
-	Revision     *string   `json:"revision"`
+
+	// HeldBy On a shared fragment's item and on a library save's answer, never in a list: the profiles the reader may read whose current revision holds a revision of the name (persistence and API §3.1.3). The head's ETag does not move when this does.
+	HeldBy *[]HeldByBody `json:"heldBy,omitempty"`
+	Id     string        `json:"id"`
+	Layer  string        `json:"layer"`
+	Name   string        `json:"name"`
+
+	// Profiles On the answer of a library save that named profiles: each profile it saved.
+	Profiles *[]SavedProfileBody `json:"profiles,omitempty"`
+	Revision *string             `json:"revision"`
 
 	// RevisionNumber The number of `revision` (persistence and API §3.1), null with it. It is not headRevision.
 	RevisionNumber *int   `json:"revisionNumber"`
@@ -3760,6 +3766,23 @@ type Hardware struct {
 	Serial      *string `json:"serial"`
 	SmbiosUuid  *string `json:"smbiosUuid"`
 	TalosNodeId *string `json:"talosNodeId"`
+}
+
+// HeldByBody defines model for HeldByBody.
+type HeldByBody struct {
+	// Cluster Null for a library profile.
+	Cluster *string `json:"cluster"`
+
+	// FragmentRevision The fragment revision it holds.
+	FragmentRevision string `json:"fragmentRevision"`
+	Name             string `json:"name"`
+
+	// Number The number of `fragmentRevision`.
+	Number  int    `json:"number"`
+	Profile string `json:"profile"`
+
+	// Revision The profile's current revision.
+	Revision string `json:"revision"`
 }
 
 // HiddenBody A hide as the summary shows it; the reason only to a person who holds warden.
@@ -4015,6 +4038,13 @@ type KubeconfigInput struct {
 // LayerFragments The fragments one layer selects, by name.
 type LayerFragments = []SourceName
 
+// LibraryFragmentHolder defines model for LibraryFragmentHolder.
+type LibraryFragmentHolder struct {
+	// BaseRevision The profile revision (prv) the author read, as its head holds it.
+	BaseRevision string `json:"baseRevision"`
+	Name         string `json:"name"`
+}
+
 // LibraryFragmentInput defines model for LibraryFragmentInput.
 type LibraryFragmentInput struct {
 	// BaseRevision The fragment revision (frv) the author read, as the head holds it. Absent for a new name and for one taken out (persistence and API §3.1.3).
@@ -4025,6 +4055,9 @@ type LibraryFragmentInput struct {
 
 	// Document The YAML document, at most 512 KiB. It holds no secret and no reference.
 	Document string `json:"document"`
+
+	// Profiles Library profiles that get a new version holding the saved revision in place of the one of this name they hold, each named once. The fragment and every profile are saved, or nothing is. Their texts, this one counted once for each, hold at most 4 MiB together (persistence and API §3.1.3).
+	Profiles *[]LibraryFragmentHolder `json:"profiles,omitempty"`
 }
 
 // LibraryProfileInput defines model for LibraryProfileInput.
@@ -4903,6 +4936,13 @@ type RevocationInput struct {
 
 // Role defines model for Role.
 type Role string
+
+// SavedProfileBody defines model for SavedProfileBody.
+type SavedProfileBody struct {
+	Name     string `json:"name"`
+	Number   int    `json:"number"`
+	Revision string `json:"revision"`
+}
 
 // ScopeAccounted defines model for ScopeAccounted.
 type ScopeAccounted struct {

@@ -5519,6 +5519,33 @@ components:
         contract: {type: [string, 'null'], description: 'The contract of `revision` (persistence and API §3.1.1): the Talos version a shared fragment is made for, null for a cluster''s own fragment and with `revision`.'}
         headRevision: {type: integer}
         createdAt: {type: string, format: date-time}
+        heldBy:
+          type: array
+          items: {$ref: '#/components/schemas/HeldByBody'}
+          description: 'On a shared fragment''s item and on a library save''s answer, never in a list: the profiles the reader may read whose current revision holds a revision of the name (persistence and API §3.1.3). The head''s ETag does not move when this does.'
+        profiles:
+          type: array
+          items: {$ref: '#/components/schemas/SavedProfileBody'}
+          description: 'On the answer of a library save that named profiles: each profile it saved.'
+      additionalProperties: false
+    HeldByBody:
+      type: object
+      required: [profile, cluster, name, revision, fragmentRevision, number]
+      properties:
+        profile: {type: string}
+        cluster: {type: [string, 'null'], description: 'Null for a library profile.'}
+        name: {type: string}
+        revision: {type: string, description: 'The profile''s current revision.'}
+        fragmentRevision: {type: string, description: 'The fragment revision it holds.'}
+        number: {type: integer, minimum: 1, description: 'The number of `fragmentRevision`.'}
+      additionalProperties: false
+    SavedProfileBody:
+      type: object
+      required: [name, revision, number]
+      properties:
+        name: {type: string}
+        revision: {type: string}
+        number: {type: integer, minimum: 1}
       additionalProperties: false
     FragmentDeclarations:
       type: object
@@ -5557,6 +5584,18 @@ components:
         document: {type: string, minLength: 1, description: 'The YAML document, at most 512 KiB. It holds no secret and no reference.'}
         contract: {type: string, pattern: '^v[0-9]{1,4}\.[0-9]{1,4}$', description: 'The Talos contract the fragment is made for, as a shared draft entry names it (persistence and API §3.1.1): required with the first revision stored for the name, kept after that.'}
         baseRevision: {type: string, description: 'The fragment revision (frv) the author read, as the head holds it. Absent for a new name and for one taken out (persistence and API §3.1.3).'}
+        profiles:
+          type: array
+          maxItems: 64
+          items: {$ref: '#/components/schemas/LibraryFragmentHolder'}
+          description: 'Library profiles that get a new version holding the saved revision in place of the one of this name they hold, each named once. The fragment and every profile are saved, or nothing is. Their texts, this one counted once for each, hold at most 4 MiB together (persistence and API §3.1.3).'
+      additionalProperties: false
+    LibraryFragmentHolder:
+      type: object
+      required: [name, baseRevision]
+      properties:
+        name: {type: string}
+        baseRevision: {type: string, description: 'The profile revision (prv) the author read, as its head holds it.'}
       additionalProperties: false
     LibraryProfileInput:
       type: object

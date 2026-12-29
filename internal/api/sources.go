@@ -32,7 +32,11 @@ type fragmentBody struct {
 	Contract     *string   `json:"contract"`
 	HeadRevision int       `json:"headRevision"`
 	CreatedAt    time.Time `json:"createdAt"`
-	token        string
+	// HeldBy is set for a shared fragment on its item and a save's answer, not in a list, and
+	// Profiles on the answer of a save that named profiles (§3.1.3).
+	HeldBy   *[]heldByBody      `json:"heldBy,omitempty"`
+	Profiles []savedProfileBody `json:"profiles,omitempty"`
+	token    string
 }
 
 type profileBody struct {
@@ -331,9 +335,8 @@ func revisionItem[T any](p id.Prefix, query string, scan func(scanner) (T, error
 
 // sourceReads are the routes' read functions by pattern.
 var sourceReads = map[string]readFunc{
-	"/fragments": headList(id.Fragment, selectFragment, true, scanFragment),
-	"/fragments/{id}": headItem(id.Fragment, selectFragment, scanFragment,
-		func(b *fragmentBody) string { return etag(b.HeadRevision, b.token) }),
+	"/fragments":      headList(id.Fragment, selectFragment, true, scanFragment),
+	"/fragments/{id}": fragmentItem,
 	"/fragments/{id}/revisions": revisionsOf(id.Fragment, id.FragmentRevision, "fragment", selectFragmentRevision+
 		` JOIN fragment h ON h.owner = r.owner AND h.name = r.name WHERE h.id = $3
 		AND r.number > COALESCE((SELECT c.number FROM fragment_revision c WHERE c.id = $1 AND c.owner = h.owner AND c.name = h.name), 0)

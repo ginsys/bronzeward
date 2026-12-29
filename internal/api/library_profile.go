@@ -57,17 +57,23 @@ func prepareLibraryProfile(ctx context.Context, a *API, q *request) error {
 			replay = true
 			return nil
 		}
-		stored, err = readPins(ctx, tx, name, in.Fragments)
+		stored, _, err = readPins(ctx, tx, name, in.Fragments, nil, maxProfileText)
 		return err
 	}); err != nil || replay {
 		return err
 	}
-
 	in.names = make([]string, len(stored))
+	for i, p := range stored {
+		in.names[i] = p.name
+	}
+	return holdPins(name, stored)
+}
+
+// holdPins holds the pinned texts of the profile name to the profile rule.
+func holdPins(name string, stored []pinText) error {
 	texts := make([]places.Text, len(stored))
 	var unread []int
 	for i, p := range stored {
-		in.names[i] = p.name
 		// A library revision holds no reference (§3.1.1).
 		body, err := ingest.Stored(p.document, ingest.Declarations{Embedded: p.embedded})
 		if err != nil {
@@ -85,7 +91,7 @@ func prepareLibraryProfile(ctx context.Context, a *API, q *request) error {
 	fragments := func(at []int) []string {
 		out := make([]string, len(at))
 		for i, n := range at {
-			out[i] = in.names[n]
+			out[i] = stored[n].name
 		}
 		return out
 	}
@@ -109,10 +115,12 @@ type pinText struct {
 	embedded       []ingest.Embedded
 }
 
-// readPins reads the revisions pins names, in their order. It refuses one that is no revision of a
-// library fragment, two of one fragment, and more text than maxProfileText, the last before a text is
-// read.
-func readPins(ctx context.Context, tx *sql.Tx, profile string, pins []string) ([]pinText, error) {
+// readPins reads the revisions pins names, in their order, and the bytes of their texts. It refuses
+// one that is no revision of a library fragment, two of one fragment, more text than maxProfileText,
+// and more than room, what a save of several profiles has left, the last two before a text is read.
+// saved, where not nil, is a text not stored yet: it takes the place of the pin of its name, and a
+// profile with no such pin is refused.
+func readPins(ctx context.Context, tx *sql.Tx, profile string, pins []string, saved *pinText, room int) ([]pinText, int, error) {
 	const library = ` FROM fragment_revision WHERE cluster IS NULL AND id = ANY (string_to_array($1, ','))`
 	all := strings.Join(pins, ",")
 	names, size := map[string]string{}, map[string]int{}
@@ -125,25 +133,43 @@ func readPins(ctx context.Context, tx *sql.Tx, profile string, pins []string) ([
 		names[frv], size[frv] = name, n
 		return nil
 	}); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	seen := map[string]bool{}
-	total := 0
+	total, path := 0, "fragments"
 	for i, frv := range pins {
 		name, ok := names[frv]
 		switch {
 		case !ok:
-			return nil, pinRefusal("a pin of a library profile must be a revision of a library fragment", profile, i, frv)
+			return nil, 0, pinRefusal("a pin of a library profile must be a revision of a library fragment", profile, i, frv)
 		case seen[name]:
-			return nil, pinRefusal("two pins are of one fragment", profile, i, frv).
+			return nil, 0, pinRefusal("two pins are of one fragment", profile, i, frv).
 				with("rule", "library-pin-conflict").with("fragment", name)
 		}
-		seen[name], total = true, total+size[frv]
+		n := size[frv]
+		if saved != nil && name == saved.name {
+			n = len(saved.document)
+		}
+		seen[name], total = true, total+n
 	}
-	if total > maxProfileText {
-		return nil, refuse(http.StatusUnprocessableEntity, "validation-failed",
-			fmt.Sprintf("the pinned texts of a profile hold at most %d bytes together", maxProfileText)).
-			with("rule", "profile-too-large").with("profile", profile).with("path", "fragments")
+	tooLarge := func(detail, rule string) *refusal {
+		return refuse(http.StatusUnprocessableEntity, "validation-failed", detail).
+			with("rule", rule).with("profile", profile).with("path", path)
+	}
+	if saved != nil {
+		path = "profiles"
+		if !seen[saved.name] {
+			return nil, 0, refuse(http.StatusUnprocessableEntity, "validation-failed",
+				"a profile saved with a fragment holds a revision of it").with("rule", "profile-not-holding").with("profile", profile)
+		}
+	}
+	switch {
+	case total > maxProfileText:
+		return nil, 0, tooLarge(fmt.Sprintf("the pinned texts of a profile hold at most %d bytes together", maxProfileText),
+			"profile-too-large")
+	case total > room:
+		return nil, 0, tooLarge(fmt.Sprintf("the pinned texts of the profiles saved with a fragment hold at most %d bytes together",
+			maxProfileText), "profiles-too-large")
 	}
 
 	read := map[string]pinText{}
@@ -161,13 +187,42 @@ func readPins(ctx context.Context, tx *sql.Tx, profile string, pins []string) ([
 		read[frv] = p
 		return nil
 	}); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	out := make([]pinText, len(pins))
 	for i, frv := range pins {
-		out[i] = read[frv]
+		if out[i] = read[frv]; saved != nil && out[i].name == saved.name {
+			out[i] = *saved
+		}
 	}
-	return out, nil
+	return out, total, nil
+}
+
+// writeProfile writes a revision of the library profile name holding pins, in their order, and
+// moves head, which the caller locked or found absent, to it: the head's id, and the revision's id
+// and number.
+func writeProfile(ctx context.Context, tx *sql.Tx, author string, head libraryHead, name string, pins []string) (string, string, int, error) {
+	prv := id.New(id.ProfileRevision)
+	var number int
+	if err := tx.QueryRowContext(ctx, `INSERT INTO profile_revision (id, cluster, name, author, created_at)
+		VALUES ($1, NULL, $2, $3, now()) RETURNING number`, prv, name, author).Scan(&number); err != nil {
+		return "", "", 0, err
+	}
+	// One statement: a save of several profiles holds their heads while it writes their pins.
+	if _, err := tx.ExecContext(ctx, `INSERT INTO profile_revision_fragment (revision, cluster, position, fragment_revision)
+		SELECT $1, NULL, t.n - 1, t.frv FROM unnest(string_to_array($2, ',')) WITH ORDINALITY AS t(frv, n)`,
+		prv, strings.Join(pins, ",")); err != nil {
+		return "", "", 0, err
+	}
+	h := &sourceHead{kind: "profile", key: name, head: head.id, revision: prv, base: head.counter, shared: true}
+	moved, err := moveHead(ctx, tx, "", h)
+	switch {
+	case err != nil:
+		return "", "", 0, err
+	case moved != nil: // another save or a publication introduced the name meanwhile
+		return "", "", 0, staleSave(name, "")
+	}
+	return h.head, prv, number, nil
 }
 
 // saveLibraryProfile writes the revision and moves the head (§3.1.3, "The transaction"): the pinned
@@ -212,32 +267,17 @@ func saveLibraryProfile(ctx context.Context, _ *API, tx *sql.Tx, q *request) (re
 		}
 	}
 
-	prv := id.New(id.ProfileRevision)
-	if _, err := tx.ExecContext(ctx, `INSERT INTO profile_revision (id, cluster, name, author, created_at)
-		VALUES ($1, NULL, $2, $3, now())`, prv, k.name, q.principal.ID); err != nil {
-		return result{}, err
-	}
-	for i, frv := range in.Fragments {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO profile_revision_fragment (revision, cluster, position, fragment_revision)
-			VALUES ($1, NULL, $2, $3)`, prv, i, frv); err != nil {
-			return result{}, err
-		}
-	}
-	h := &sourceHead{kind: "profile", key: k.name, head: head.id, revision: prv, base: head.counter, shared: true}
-	moved, err := moveHead(ctx, tx, "", h)
-	switch {
-	case err != nil:
-		return result{}, err
-	case moved != nil: // another save or a publication introduced the name meanwhile
-		return result{}, staleSave(k.name, "")
-	}
-	body, err := scanProfile(tx.QueryRowContext(ctx, selectProfile+` WHERE id = $1`, h.head))
+	prf, prv, _, err := writeProfile(ctx, tx, q.principal.ID, head, k.name, in.Fragments)
 	if err != nil {
 		return result{}, err
 	}
-	res := result{status: http.StatusOK, etag: etag(body.HeadRevision, body.token), body: body, subjects: []string{h.head, prv}}
+	body, err := scanProfile(tx.QueryRowContext(ctx, selectProfile+` WHERE id = $1`, prf))
+	if err != nil {
+		return result{}, err
+	}
+	res := result{status: http.StatusOK, etag: etag(body.HeadRevision, body.token), body: body, subjects: []string{prf, prv}}
 	if head.id == "" {
-		res.status, res.location = http.StatusCreated, prefix+"/profiles/"+h.head
+		res.status, res.location = http.StatusCreated, prefix+"/profiles/"+prf
 	}
 	return res, nil
 }

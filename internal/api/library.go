@@ -45,14 +45,19 @@ type libraryInput struct {
 	Contract     contractMember    `json:"contract"`
 	Document     ingest.Unresolved `json:"document"`
 	BaseRevision baseMember        `json:"baseRevision"`
+	Profiles     []holderInput     `json:"profiles"`
 
 	stored  ingest.Sanitized // the checked text in its stored form, set by prepare
 	checked string           // the contract prepare checked it against, "" where it had none to check
+	holders []holder         // the profiles to write, in name order, set by prepare
 }
 
 func (in *libraryInput) check(*API) error {
 	if in.Document.Size() == 0 {
 		return errors.New("document is required")
+	}
+	if err := checkHolders(in.Profiles); err != nil {
+		return err
 	}
 	return in.BaseRevision.check(id.FragmentRevision)
 }
@@ -74,13 +79,14 @@ func libraryKey(ctx context.Context, tx *sql.Tx, q *request, kind string) (sourc
 func prepareLibrary(ctx context.Context, a *API, q *request) error {
 	in := q.input.(*libraryInput)
 	var replay bool
-	var contract string
+	var contract, name string
 	if err := a.inTx(ctx, func(tx *sql.Tx) error {
 		replay, contract = false, ""
 		k, err := libraryKey(ctx, tx, q, "fragment")
 		if err != nil {
 			return err
 		}
+		name = k.name
 		if err := a.lockKey(ctx, tx, q); err != nil {
 			return err
 		}
@@ -128,7 +134,10 @@ func prepareLibrary(ctx context.Context, a *API, q *request) error {
 		return err
 	}
 	in.stored, in.checked = stored, contract
-	return nil
+	if len(in.Profiles) == 0 {
+		return nil
+	}
+	return prepareHolders(ctx, a, q, pinText{name: name, document: string(stored.Documents()), embedded: stored.Declarations().Embedded})
 }
 
 // secretRules are the extraction's refusals that say the text holds a secret value or a written
@@ -291,8 +300,9 @@ func staleSave(name, head string) *refusal {
 	return r
 }
 
-// saveLibrary writes the revision and moves the head (§3.1.3, "The transaction"): the head locked,
-// then the name's revision number lock, then, in the caller, the act.
+// saveLibrary writes the revision and moves the head (§3.1.3, "The transaction"): the head locked
+// and then the named profiles' (frg_ before prf_), then the revision number locks, the fragment's and
+// each profile's in name order, then, in the caller, the act.
 func saveLibrary(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, error) {
 	in := q.input.(*libraryInput)
 	k, err := libraryKey(ctx, tx, q, "fragment")
@@ -305,6 +315,12 @@ func saveLibrary(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, e
 	}
 	if string(in.BaseRevision) != head.revision {
 		return result{}, staleSave(k.name, head.id)
+	}
+	var profiles map[string]libraryHead
+	if len(in.holders) > 0 {
+		if profiles, err = lockHolders(ctx, tx, in.holders); err != nil {
+			return result{}, err
+		}
 	}
 	contract, ref, err := revisionContract(ctx, tx, in.Contract, k)
 	switch {
@@ -331,11 +347,26 @@ func saveLibrary(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, e
 	case moved != nil: // another save or a publication introduced the name meanwhile
 		return result{}, staleSave(k.name, "")
 	}
+	subjects := []string{h.head, frv}
+	var saved []savedProfileBody
+	for _, p := range in.holders {
+		p.pins[p.at] = frv
+		moved, prv, number, err := writeProfile(ctx, tx, q.principal.ID, profiles[p.name], p.name, p.pins)
+		if err != nil {
+			return result{}, err
+		}
+		subjects = append(subjects, moved, prv)
+		saved = append(saved, savedProfileBody{Name: p.name, Revision: prv, Number: number})
+	}
 	body, err := scanFragment(tx.QueryRowContext(ctx, selectFragment+` WHERE id = $1`, h.head))
 	if err != nil {
 		return result{}, err
 	}
-	res := result{status: http.StatusOK, etag: etag(body.HeadRevision, body.token), body: body, subjects: []string{h.head, frv}}
+	if err := withHeldBy(ctx, tx, readableBy(q), body); err != nil {
+		return result{}, err
+	}
+	body.Profiles = saved
+	res := result{status: http.StatusOK, etag: etag(body.HeadRevision, body.token), body: body, subjects: subjects}
 	if head.id == "" {
 		res.status, res.location = http.StatusCreated, prefix+"/fragments/"+h.head
 	}
