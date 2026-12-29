@@ -60,8 +60,8 @@ prints the current revision ID and the command that shows that revision's text: 
 and give the revision ID as `--base`.
 
 Cluster A also follows `ntp`, and publishing the change moves it to the new revision, so the write
-names the revision A follows as well: `--following <frv_ ID>`, the revision `fragment uses ntp`
-prints for A. A write without `--following`, or with an older one, saves nothing, so an adoption of
+names the revision A follows as well: `--following <frv_ ID>`, the revision `fragment uses ntp --all`
+prints in A's row with `-` under `VIA`. A write without `--following`, or with an older one, saves nothing, so an adoption of
 A that another publication moved meanwhile is not replaced. Leave `--following` out where the cluster
 follows no revision of the name.
 
@@ -80,9 +80,9 @@ bronzewardctl fragment uses ntp --behind
 `fragment adopt` prints the machines of the draft's cluster it reaches. `--revision <frv_ ID>`
 adopts an older revision than the head. `--remove` stops following the name, and `fragment detach`
 copies the adopted revision into the cluster as its own fragment and stops following. Each of the
-three takes `--following <frv_ ID>`, the revision `fragment uses` printed for your cluster, and
-is refused where your cluster follows another revision now; leave it out where your cluster follows
-none, as in the first `fragment adopt` above. A profile of
+three takes `--following <frv_ ID>`, the revision `fragment uses --all` prints in your cluster's row
+with `-` under `VIA`, and is refused where your cluster follows another revision now; leave it out
+where your cluster follows none, as in the first `fragment adopt` above. A profile of
 your cluster that pins the name keeps its pin: set it again to use the new revision. `profile set`,
 `profile adopt`, `profile detach` and `profile uses` do the same for a shared profile.
 

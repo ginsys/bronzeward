@@ -483,10 +483,10 @@ const baseNote = "--base is the revision ID whose content you read, the current 
 
 // followingNote is the note of the leaves that write over the cluster's adoption of a shared name
 // (§3.1.1, adoptedRevision).
-const followingNote = "--following is the revision ID of the shared name that this cluster follows, as `uses` printed it for the cluster;\n" +
-	"leave it out where the cluster follows none. It must be the revision the cluster holds now: a write that names another\n" +
-	"one, or none where one is held, is refused, so an adoption changed since you read it is not replaced; the refusal\n" +
-	"names the shared head.\n"
+const followingNote = "--following is the revision ID of the shared name that this cluster follows, as `uses` prints it in the\n" +
+	"cluster's row with - under VIA; leave it out where no page of `uses` has such a row. It must be the revision the\n" +
+	"cluster holds now: a write that names another one, or none where one is held, is refused, so an adoption changed\n" +
+	"since you read it is not replaced; the refusal names the shared head.\n"
 
 // draftWrite is the note of every leaf that writes to a draft.
 const draftWrite = "A write to a draft sends the ETag of the last draft show or write of that draft, or --if-match <etag>; if the draft\n" +
@@ -498,7 +498,7 @@ const draftWrite = "A write to a draft sends the ETag of the last draft show or 
 const globalTopic = `global flags, before or after the command:
   --context <name>      else BRONZEWARD_CONTEXT, else the current context
   -o table|json|yaml    json and yaml print the API resource unchanged, but for drift adopt, which
-                        prints one object for its steps; uses, which joins two answers; and fragment list
+                        prints one object for its steps; fragment uses, which joins two answers; and fragment list
                         and profile list, which keep the library's items only
   --token-file <path>   the automation token, from an owner-only file; else the context's
                         automation.tokenFile, else the path in BRONZEWARD_TOKEN_FILE
