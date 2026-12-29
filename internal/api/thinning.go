@@ -76,6 +76,11 @@ func thinImportBase(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result
 		return result{}, err
 	}
 	thinned, err := ingest.Thin([]byte(body.Document), decl, in.Remove)
+	if over, ok := ingest.OverBounds(err); ok {
+		return result{}, refuse(http.StatusUnprocessableEntity, "validation-failed",
+			"this import base is too large or too deeply nested to be read").
+			with("rule", string(over.Rule)).with("machine", k.machine).with("source", root.String)
+	}
 	if ref := (*ingest.Refusal)(nil); errors.As(err, &ref) {
 		r := refuse(http.StatusUnprocessableEntity, "validation-failed", "a path cannot be removed from this import base").with("rule", "import-base")
 		if len(ref.Paths) > 0 {

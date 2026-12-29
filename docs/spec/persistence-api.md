@@ -806,6 +806,26 @@ not the facts recorded beside it (§3.2.1).
   fragments that it reads, not at an import base, and composes nothing. The read
   of the machine tells.
 
+#### A stored text over a bound
+
+A text that was stored before the bounds of compilation §2.3 step 2 (size written
+out, nesting) may be over one. No route writes it out, and none ends in a server
+error over it (API revision 59,
+[ginsys/bronzeward#1767](https://github.com/ginsys/bronzeward/issues/1767)):
+
+| Where it is read | Answer |
+|---|---|
+| The read of a machine or of a place | `200`, `readable: false` with `not-settings`, as for a text that cannot be read as settings. The read of a place names the fragment in `notRead`. A machine or a place that does not get the text is read as before |
+| A publication, and the library check | refused `422 validation-failed` with the rule `text-too-large` or `text-too-deep`, `source`, `paths` (the line), and `machine` or `fragment` and `layer` |
+| The equivalence check | `cannot-decide`, `not-composed` |
+| The proposals | the machines that get it are not composed; the others are judged |
+| A change write at a place that the text counts for | `422 validation-failed` with the rule. The source is not named: the route names none, and the caller may not read every one |
+| Thinning an import base that is over a bound | `422 validation-failed` with the rule, `machine` and `source` |
+
+Hiding an import's copy and removing a cluster read no stored text, and work as
+before. A fragment is repaired by saving it again, an import base by importing the
+machine again.
+
 #### Who reads the machine's own text
 
 The accepted design gives a `viewer` which settings stand in an own fragment and
@@ -1596,7 +1616,7 @@ both are empty for the `v1alpha1` document, which has neither.
 | `import-base` | the release's import base for the machine is neither the `Applied` release's nor a thinned revision whose parent is it (§3.2.2) |
 | `renderer` | either release records a target contract the running build does not compose (compilation §10.2) |
 | `unsupported-reference` | on either side, composition would touch a key, or a reference is one a stand-in cannot stand for (compilation §6.2, "Which compositions are decided") |
-| `not-composed` | a side does not compose with the stand-ins (one that holds a merge key beside a key that is not a plain string, a null key, or a document that the library would drop, never does, compilation §6 step 5), its layers set a key that a node merges otherwise than the running build's library, compilation §6.2 cannot compare the two results, or the deadline passes |
+| `not-composed` | a side does not compose with the stand-ins (one that holds a merge key beside a key that is not a plain string, a null key, or a document that the library would drop, never does, compilation §6 step 5), its layers set a key that a node merges otherwise than the running build's library, compilation §6.2 cannot compare the two results, a stored text of a side is over a bound (§3.1.2, API revision 59), or the deadline passes |
 | `key-differs` | the two compositions differ and a differing node holds a stand-in |
 
 The first three are decided from stored records before anything is composed.
@@ -3094,6 +3114,7 @@ a hide or a publication cannot change them between two of its checks.
 | `422 validation-failed`, `rule: contract` | this build does not render the cluster's Talos version; nothing decodes the value, and no stored text is read | "This build cannot check values for this cluster's Talos version." |
 | `422 validation-failed`, `rule: not-decodable` | a wrong type or an unknown field for the cluster's Talos version | Talos's reason, with the typed text taken out (§9.4) |
 | `422 validation-failed`, a rule of [typed values](#rules-for-typed-values) | as listed there | as listed there |
+| `422 validation-failed`, `rule: text-too-large` or `text-too-deep` | a stored text that counts for the place is over a bound (§3.1.2, API revision 59). The source is not named | "A stored text that counts here is too large or too deeply nested to be read, so this change cannot be checked." |
 | `409 conflict`, `rule: list-full` | a new row where the cluster has 1,000 | "Undo a change first." |
 
 Before the table's order, a `document` over 512 bytes, a `pointer` over 1,024
@@ -4956,7 +4977,7 @@ API revisions:
 | 57 | Saving a library fragment with no draft (§3.1.3, [ginsys/bronzeward#1732](https://github.com/ginsys/bronzeward/issues/1732)): `PUT` and `DELETE /library/fragments/{name}`. A client of an earlier revision is unaffected, and a client that uses them first reads `apiRevision`: an earlier server answers `404`. No client minimum moves |
 | 58 | Changes that wait, "Use the wider value" and "Leave it out here" (§3.7, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `POST /clusters/{id}/changes` takes the acts `unset` and `leave-out`, which an earlier server answers `422` `rule: not-built`. A `set` whose value holds a YAML alias or nests more than 64 deep, taken since revision 55, is now refused `422` `rule: not-a-setting`, and so is a change whose `pointer` has more than 64 steps, taken by revisions 55 to 57, `422` `rule: too-long`; a client of an earlier revision is otherwise unaffected, and no client minimum moves |
 | 59 | Saving a library profile with no draft (§3.1.3, [ginsys/bronzeward#1732](https://github.com/ginsys/bronzeward/issues/1732)): `PUT` and `DELETE /library/profiles/{name}`. A client of an earlier revision is unaffected, and a client that uses them first reads `apiRevision`: an earlier server answers `404`. No client minimum moves |
-
+| 60 | Bounds on a stored text (compilation §2.3 step 2, §3.1.2, [ginsys/bronzeward#1767](https://github.com/ginsys/bronzeward/issues/1767)): the rules `text-too-large` and `text-too-deep`. A text with an alias that writes out to more than 512 KiB, or one that nests more than 128 deep, is refused where it is taken, and where it is already stored the reads and writes of §3.1.2 say so instead of writing it out; no client minimum moves |
 ### 9.2 Resources and routes
 
 "Any role" means any authenticated principal holding at least one role: every

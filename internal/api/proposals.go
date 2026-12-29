@@ -160,14 +160,27 @@ func loadProposals(ctx context.Context, tx *sql.Tx, q *request, cluster string, 
 			continue
 		}
 		// A release of a contract this build does not compose: its machine has a base and no verdict.
-		if full(m.id) && compile.CheckContract(version, m.rec.contract) == nil {
+		whole := full(m.id) && compile.CheckContract(version, m.rec.contract) == nil
+		if whole {
 			side, starts, err := equivalenceSideOf(ctx, tx, m.rec, m.id)
+			switch {
+			case err == nil:
+				m.base, m.composed = side.Base, &propose.Applied{Side: side, Start: starts}
+			case isOverBounds(err): // a fragment over the size or nesting bound, or the base
+				whole = false
+			default:
+				return nil, err
+			}
+		}
+		if !whole { // a base and no verdict, so that the grouping is the same with and without one
+			m.base, err = baseOf(ctx, tx, m.rec)
+			if isOverBounds(err) { // the base itself: in no group
+				m.reason = compile.ReasonNotComposed
+				continue
+			}
 			if err != nil {
 				return nil, err
 			}
-			m.base, m.composed = side.Base, &propose.Applied{Side: side, Start: starts}
-		} else if m.base, err = baseOf(ctx, tx, m.rec); err != nil {
-			return nil, err
 		}
 		in = append(in, propose.Machine{ID: m.id, Name: m.name, Role: m.role, Base: m.base})
 	}

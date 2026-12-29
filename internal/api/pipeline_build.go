@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"runtime"
 	"slices"
@@ -59,9 +60,9 @@ func (a *API) buildRelease(ctx context.Context, j publishJob, c publishClients) 
 	if err := a.step("publish-pins"); err != nil { // the resolved values held
 		return releaseUnit{}, nil, err
 	}
-	sources, err := a.compileSources(s, pins)
-	if err != nil {
-		return releaseUnit{}, nil, err
+	sources, ref, err := a.compileSources(s, pins)
+	if err != nil || ref != nil {
+		return releaseUnit{}, ref, err
 	}
 
 	u := releaseUnit{unchanged: s.unchanged, statuses: pins.statuses}
@@ -127,18 +128,43 @@ func (a *API) buildRelease(ctx context.Context, j publishJob, c publishClients) 
 }
 
 // compileSources is each composed source revision of s as the compiler takes it, with its pinned values.
-func (a *API) compileSources(s snapshot, pins pinned) (map[string]compile.Source, error) {
+// A source over the size or nesting bound is a refusal.
+func (a *API) compileSources(s snapshot, pins pinned) (map[string]compile.Source, *refusal, error) {
 	sources := map[string]compile.Source{}
-	for rev, st := range s.sources {
+	for _, rev := range slices.Sorted(maps.Keys(s.sources)) { // the refusal names the first
+		st := s.sources[rev]
 		text, err := ingest.Stored(st.document, st.declarations)
+		if over, ok := ingest.OverBounds(err); ok {
+			return nil, sourceRefusal(s, rev, over), nil
+		}
 		err = a.fault("stored-source", err)
 		if err != nil {
-			return nil, fmt.Errorf("source %s: %w", rev, err)
+			return nil, nil, fmt.Errorf("source %s: %w", rev, err)
 		}
 		sum := sha256.Sum256([]byte(st.document))
 		sources[rev] = compile.Source{Revision: rev, Digest: hex.EncodeToString(sum[:]), Text: text, Values: pins.values[rev], Name: st.name}
 	}
-	return sources, nil
+	return sources, nil, nil
+}
+
+// sourceRefusal is a publication's refusal of the stored source rev, naming the machine whose import
+// base it is, or else the fragment. Its line is one of the document that a read of the source shows.
+// isOverBounds says whether err is a text over its size or nesting bound.
+func isOverBounds(err error) bool {
+	_, ok := ingest.OverBounds(err)
+	return ok
+}
+
+func sourceRefusal(s snapshot, rev string, over *ingest.Refusal) *refusal {
+	ref := refuse(http.StatusUnprocessableEntity, "validation-failed",
+		fmt.Sprintf("Publication refused: a stored source was refused (%s).", over.Rule)).
+		with("rule", string(over.Rule)).with("source", rev).with("paths", over.Paths)
+	for _, m := range s.machines {
+		if m.importBase == rev {
+			return ref.with("machine", m.machine)
+		}
+	}
+	return ref.with("fragment", s.sources[rev].name).with("layer", s.sources[rev].layer)
 }
 
 // compileMachine compiles m in its platform mode and reads the Kubernetes version its output names. A

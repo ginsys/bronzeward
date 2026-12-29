@@ -162,7 +162,9 @@ func configurationOf(ctx context.Context, tx *sql.Tx, q *request, m standingMach
 		return body, err
 	}
 	at, texts, err := storedTexts(m)
-	if err != nil {
+	// A text over the size or nesting bound cannot be read as settings: there are no texts then.
+	over := isOverBounds(err)
+	if err != nil && !over {
 		return body, err
 	}
 	a := placedAnswer{texts: texts}
@@ -172,16 +174,21 @@ func configurationOf(ctx context.Context, tx *sql.Tx, q *request, m standingMach
 			return body, err
 		}
 		body.OwnText, body.OwnTextNotRead = &own, true
-		fragments, ok := a.fragments(at)
-		if !ok {
-			body.unread(unreadText, nil)
-			return body, nil
+		if !over {
+			if fragments, ok := a.fragments(at); ok {
+				body.Settings, err = a.withheld(fragments, ownKeysOf(texts[0], shown))
+				return body, err
+			}
 		}
-		body.Settings, err = a.withheld(fragments, ownKeysOf(texts[0], shown))
-		return body, err
+		body.unread(unreadText, nil)
+		return body, nil
 	}
 	own := ownRead
 	body.OwnText = &own
+	if over {
+		body.unread(unreadText, nil)
+		return body, nil
+	}
 	if _, ok := a.fragments(at); !ok || !a.mark(0) {
 		body.unread(unreadText, nil)
 		return body, nil

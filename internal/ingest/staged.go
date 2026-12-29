@@ -125,6 +125,9 @@ func Open(plaintext []byte, sum [32]byte) (Staged, error) {
 	if err != nil {
 		return Staged{}, errEnvelope
 	}
+	if err := bounded(docs, e.Declarations.Embedded); err != nil {
+		return Staged{}, err
+	}
 	if err := validate(docs, e.Declarations); err != nil {
 		return Staged{}, errEnvelope
 	}
