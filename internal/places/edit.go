@@ -272,9 +272,14 @@ func (e *editor) apply(c Change) string {
 		var named []*yaml.Node
 		for i := 0; i+1 < len(top.Content); i += 2 {
 			if names(c.Key.Document, top.Content[i].Value) {
-				// As text, also where the stored name is a plain number: the search of a
-				// delete takes names that are strings.
-				named = append(named, top.Content[i], str(top.Content[i+1].Value))
+				// As text also where the stored name is a plain number, boolean or date, which
+				// Talos reads as written: the search of a delete takes names that are strings.
+				// Any other kind stays as it is, and its delete stays refused.
+				name := top.Content[i+1]
+				if slices.Contains([]string{"!!int", "!!bool", "!!float", "!!timestamp"}, name.ShortTag()) {
+					name = str(name.Value)
+				}
+				named = append(named, top.Content[i], name)
 			}
 		}
 		if c.Act == ActUnset {
