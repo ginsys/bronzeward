@@ -312,8 +312,8 @@ const NO_VALUE = { secret: "secret, kept in OpenBao", "left-out": "left out here
 function Value({ of }: { of: Outcome }) {
   if (of.kind !== "value") return NO_VALUE[of.kind];
   const text = safeLines(of.text);
-  if (text.length <= VALUE_WIDTH && !text.trimEnd().includes("\n")) return text;
-  return <details className="long"><summary>{preview(text)}</summary><pre>{text}</pre></details>;
+  if (text.length <= VALUE_WIDTH && !text.trimEnd().includes("\n")) return <span className="exact">{text}</span>;
+  return <details className="long"><summary className="exact">{preview(text)}</summary><pre>{text}</pre></details>;
 }
 
 function Names({ ids, view }: { ids: readonly string[]; view: View }) {
