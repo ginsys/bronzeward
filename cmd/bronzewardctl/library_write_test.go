@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"net/http"
@@ -23,6 +24,8 @@ type sent struct {
 	mu     sync.Mutex
 	reads  []string
 	writes []string
+	// epochs is the epoch a route answers with where it is not ep_BWSYNTH-1; set before the command runs.
+	epochs map[string]string
 }
 
 func (s *sent) read() string  { s.mu.Lock(); defer s.mu.Unlock(); return strings.Join(s.reads, "\n") }
@@ -45,7 +48,7 @@ func writeLibrary(t *testing.T, revision int, gets map[string]string, writes map
 			s.writes = append(s.writes, strings.TrimSpace(r.Method+" "+route+" "+string(body)))
 		}
 		s.mu.Unlock()
-		w.Header().Set("Bronzeward-Epoch", "ep_BWSYNTH-1")
+		w.Header().Set("Bronzeward-Epoch", cmp.Or(s.epochs[route], "ep_BWSYNTH-1"))
 		w.Header().Set("Content-Type", "application/json")
 		if route == "/server" {
 			fmt.Fprintf(w, `{"version":"BWSYNTH","apiRevision":%d,"startMode":"normal"}`, revision)
@@ -330,5 +333,34 @@ func TestLibraryRefusalWords(t *testing.T) {
 			wantAll(t, tc.name, errText, tc.want...)
 			lacks(t, tc.name, errText, "BWSYNTHVALUE", "publish again")
 		})
+	}
+}
+
+// A new epoch on the list a profile or a pin was read from refuses the save, though the answer after it shows
+// the old epoch again (client-contracts.md §8.5).
+func TestLibrarySaveBindsToTheListsEpoch(t *testing.T) {
+	file := textFile(t, "machine: {}\n")
+	for _, tc := range []struct {
+		list, route string
+		args        []string
+	}{
+		{"/profiles", "PUT /library/fragments/ntp", []string{"fragment", "save", "ntp", "--file", file, "--profile", "base"}},
+		{"/fragments", "PUT /library/profiles/web", []string{"profile", "save", "web", "--fragments", "ntp"}},
+	} {
+		// The control, where the epoch holds, sends the write.
+		for _, moved := range []bool{false, true} {
+			s := writeLibrary(t, 61, libraryAnswers(), map[string]answer{tc.route: refused(409, "conflict", `"rule":"stale-base"`)})
+			// An earlier command leaves the context at the old epoch, which the list's answer then moves.
+			if code, _, errText := lib("fragment", "list"); code != 0 {
+				t.Fatalf("fragment list: exit %d: %s", code, errText)
+			}
+			if moved {
+				s.epochs = map[string]string{tc.list: "ep_BWSYNTH-2"}
+			}
+			_, _, errText := lib(tc.args...)
+			if nothing := s.write() == ""; nothing != moved || moved && !strings.Contains(errText, "the epoch changed") {
+				t.Errorf("%s, epoch moved %v: sent %q: %s", tc.list, moved, s.write(), errText)
+			}
+		}
 	}
 }

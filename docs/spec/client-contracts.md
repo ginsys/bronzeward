@@ -230,10 +230,8 @@ no role included (`internal/api/api.go:339`).
 | The four adoption writes above and the web editor's Save or Remove of a shared entry, over a cluster that follows a name | `--following <revision ID>` in the CLI; the revision of the cluster's own row that the adoption page, or the shared editor's sentence, showed in the web. Sent as `adoptedRevision` (a body member, or the query of the `DELETE` and the detachment's `POST`), never looked up by the client for the write ([persistence and API §3.1.1](persistence-api.md#311-shared-fragments-and-profiles-the-library-scope)) | | | | `409 conflict` `rule: stale-base` `scope: adoption` | | |
 | `draft discard` | `POST /drafts/{id}/discard` | author | | yes | 200 | | |
 | `publish` | `POST /drafts/{id}/publications` | publisher | | yes | 202 | | |
-| `fragment save`, `profile save`; `fragment rm`, `profile rm` with `--base` and no `--draft` (CLI only; [persistence and API §3.1.3](persistence-api.md#313-saving-in-the-library-part-built)). `baseRevision` is the revision the name holds, absent where it holds none | `PUT` / `DELETE /library/fragments/{name}`, `/library/profiles/{name}` | author; a service publisher | | | 200, 201 where the name is new, ETag; 204 for a `DELETE` | `document` (a fragment's `PUT`) | |
-| none, as above; `baseRevision` is a query, part of the key's fingerprint. It must name the revision the name holds (else `409`; a name that holds none is `404`), and that revision stays stored | `DELETE /library/fragments/{name}` | author; a service publisher | | | 204 | | |
-| none, as above | `PUT /library/profiles/{name}` | author; a service publisher | | | 200, 201 where the name is new, ETag | | |
-| none, as above; `baseRevision` as for a fragment | `DELETE /library/profiles/{name}` | author; a service publisher | | | 204 | | |
+| `fragment save`, `profile save` (CLI only; [persistence and API §3.1.3](persistence-api.md#313-saving-in-the-library-part-built)). `baseRevision` is a body member: the revision the name holds, absent where it holds none | `PUT /library/fragments/{name}`, `/library/profiles/{name}` | author; a service publisher | | | 200, 201 where the name is new, ETag | `document` (a fragment's) | |
+| `fragment rm`, `profile rm` with `--base` and no `--draft` (CLI only). `baseRevision` is a query, part of the key's fingerprint. It must name the revision the name holds (else `409`; a name that holds none is `404`), and that revision stays stored | `DELETE /library/fragments/{name}`, `/library/profiles/{name}` | author; a service publisher | | | 204 | | |
 | `plan create`, `drift revert` | `POST /plans` | publisher | | | 201 | | normal |
 | `plan cancel` | `POST /plans/{id}/cancellations` | publisher (its own plan), else warden | | | 200 | | |
 | `approve` | `POST /plans/{id}/approvals` | warden | yes | | 201 | | normal |
@@ -727,7 +725,10 @@ say that such a test exists.
    The same test runs every command in `-o json` and fails on a raw character of these kinds,
    on a raw C0 character that is not a line feed, or on a document that is not valid JSON.
 
-   **Limit.** `-o yaml` passes the values through the YAML encoder. This item does not cover it.
+   **YAML output.** `-o yaml` writes each DEL, C1 and bidirectional control character as
+   `\uNNNN` too, inside a double-quoted string, which reads back as the same text; a tab and a
+   line feed stay, as they are YAML's layout. A write's answer that cannot be read is printed as
+   served, with the same escape in both formats.
 
    **Alternatives and reasons.** (a) Escape only fields that hold free text, and show IDs and
    enumerations raw. The schemas give most of those members as plain strings, and a server that does

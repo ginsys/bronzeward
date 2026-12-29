@@ -149,10 +149,9 @@ func (e *env) holders(c *client.Client, w *client.Write, profiles []string) ([]a
 		if !given {
 			if heads == nil {
 				var err error
-				if heads, _, err = readHeads(c, profileKind); err != nil {
+				if heads, err = boundHeads(c, w, profileKind); err != nil {
 					return nil, err
 				}
-				w.ReadsFrom(c)
 			}
 			h := libraryHead(heads, name)
 			if h == nil || h.Revision == nil {
@@ -240,10 +239,9 @@ func libraryPins(c *client.Client, w *client.Write, names []string) ([]string, e
 		}
 		if heads == nil {
 			var err error
-			if heads, _, err = readHeads(c, fragmentKind); err != nil {
+			if heads, err = boundHeads(c, w, fragmentKind); err != nil {
 				return nil, err
 			}
-			w.ReadsFrom(c)
 		}
 		switch h := libraryHead(heads, n); {
 		case h == nil:

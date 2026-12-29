@@ -305,8 +305,8 @@ func TestRemoteTextInSignInClaims(t *testing.T) {
 }
 
 // TestRemoteTextInUnreadableAnswer: a write whose answer cannot be read prints the answer as served,
-// but -o json, and only it, writes DEL, C1 and bidirectional controls as backslash-u escapes
-// (client-contracts.md section 6 item 8); -o yaml prints the answer unchanged.
+// but -o json and yaml write DEL, C1 and bidirectional controls as backslash-u escapes
+// (client-contracts.md section 6 item 8).
 func TestRemoteTextInUnreadableAnswer(t *testing.T) {
 	served := "{\"id\":[\"a\x7f\xc2\x85\xe2\x80\xaeb\"]}"
 	escaped := "{\"id\":[\"a" + fmt.Sprintf(`\u%04x\u%04x\u%04x`, 0x7f, 0x85, 0x202e) + "b\"]}\n"
@@ -325,7 +325,7 @@ func TestRemoteTextInUnreadableAnswer(t *testing.T) {
 	}))
 	defer srv.Close()
 	automationContext(t, srv.URL)
-	for o, want := range map[string]string{"json": escaped, "yaml": served + "\n", "table": ""} {
+	for o, want := range map[string]string{"json": escaped, "yaml": escaped, "table": ""} {
 		var out, errb bytes.Buffer
 		if code := run([]string{"-o", o, "cluster", "add", "--name", "lab-a"}, &out, &errb); code != 0 || out.String() != want {
 			t.Errorf("-o %s: exit %d, stdout %q, want %q (stderr %q)", o, code, out.String(), want, errb.String())

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -47,13 +48,29 @@ func readHeads(c *client.Client, k sharedKind) ([]sourceHead, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
+	heads, err := decodeHeads(k, items)
+	return heads, epoch, err
+}
+
+// boundHeads reads a kind's heads and binds w to the epoch and the move count of that answer: the client's
+// may be past both, by the refresh that follows a new epoch (client-contracts.md section 8.5).
+func boundHeads(c *client.Client, w *client.Write, k sharedKind) ([]sourceHead, error) {
+	items, epoch, moves, err := c.ListBound("/" + k.plural)
+	if err != nil {
+		return nil, err
+	}
+	w.ReadsAt(cmp.Or(epoch, c.Context.LastEpoch), moves)
+	return decodeHeads(k, items)
+}
+
+func decodeHeads(k sharedKind, items []json.RawMessage) ([]sourceHead, error) {
 	heads := make([]sourceHead, len(items))
 	for i, raw := range items {
 		if err := json.Unmarshal(raw, &heads[i]); err != nil {
-			return nil, "", ef("GET /api/v1/%s: item %d cannot be read: %w", k.plural, i, err)
+			return nil, ef("GET /api/v1/%s: item %d cannot be read: %w", k.plural, i, err)
 		}
 	}
-	return heads, epoch, nil
+	return heads, nil
 }
 
 // libraryHead is the shared head of a name, nil when the library has none.
