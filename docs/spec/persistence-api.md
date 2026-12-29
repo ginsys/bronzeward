@@ -3012,8 +3012,8 @@ a network card, and a change in a document that configures a network card (or in
 `machine.network`) answer `422 validation-failed`, `rule: not-built`. The members that only those take (`card`, `addresses`,
 `gateway`, `dhcp`, `fragment`, `profile`, `revision`) are not read yet: a body
 with one is `400 invalid-request`. The comparison, the
-[rules for typed values](#rules-for-typed-values), the clients and the command
-line are not built. A row stored before a rule exists stays: the comparison and
+[rules for typed values](#rules-for-typed-values) and the command line are not
+built; of the clients, the web client lists these changes and undoes them. A row stored before a rule exists stays: the comparison and
 the typed-value rules must judge it too, and no later part may trust that a
 stored row passed them.
 

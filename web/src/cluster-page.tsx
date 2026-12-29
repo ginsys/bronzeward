@@ -15,6 +15,7 @@ import { type Cluster, type Machine, machineAddress, machineText, openDrafts, Re
 import type { Position } from "./nextstep.tsx";
 import { proposalsPath } from "./proposal-paths.ts";
 import { configurationPath } from "./configuration.tsx";
+import { changesPath } from "./changes.ts";
 import { SHARE_LINK } from "./proposal-state.ts";
 import { ruleListPath } from "./rule-paths.ts";
 import { safeWord } from "./safe.ts";
@@ -267,7 +268,7 @@ export function ClusterItem({ id }: { id: string }) {
     ?? (facts === undefined ? <Status>Loading each machine's state</Status> : undefined);
   return (
     <>
-      <PageHead heading={d.name} where={inSection("/clusters")} actions={<><Ref to={configurationPath(d.id)} button="outline">Configuration</Ref><Ref to={ruleListPath(d.id)} button="outline">{RULES_LINK}</Ref>{share && <span className="own-row"><ShareLink cluster={d.id} /></span>}</>}>
+      <PageHead heading={d.name} where={inSection("/clusters")} actions={<><Ref to={configurationPath(d.id)} button="outline">Configuration</Ref><Ref to={changesPath(d.id)} button="outline">Changes</Ref><Ref to={ruleListPath(d.id)} button="outline">{RULES_LINK}</Ref>{share && <span className="own-row"><ShareLink cluster={d.id} /></span>}</>}>
         {/* Drawn empty until the state is known: its place keeps a long name's lines the same. */}
         <p className="beside-name" data-testid={state && "cluster-state"}>{state !== undefined && <StateBadge of={state} />}</p>
       </PageHead>

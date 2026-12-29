@@ -112,20 +112,26 @@ export type Group = { readonly group: string; readonly sheets: readonly Sheet[] 
 
 const unescaped = (s: string) => s.replaceAll("~1", "/").replaceAll("~0", "~");
 
-// A sheet per document. The old form is one document for everything, so there a sheet is a block, such as machine.kubelet.
+// A setting's name: the sheet it stands on and its name there. The old form is one document for everything, so there a
+// sheet is a block, such as machine.kubelet.
+export function settingName(document: string, pointer: string) {
+  const slash = document.indexOf("/");
+  const kind = unescaped(slash < 0 ? document : document.slice(0, slash));
+  const path = pointer.split("/").slice(1).map(unescaped);
+  const block = document !== "" ? [] : path.slice(0, path.length > 1 ? Math.min(2, path.length - 1) : 1);
+  const title = document === ""
+    ? block.join(".") || "v1alpha1"
+    : slash < 0 ? kind : `${kind} ${document.slice(slash + 1)}`;
+  return { kind, path, title, name: path.slice(block.length).join(".") || path.join(".") || "the whole document" };
+}
+
+// A sheet per document.
 export function sheets(rows: readonly Row[], schema: FormSchema | undefined): Group[] {
   const groups = new Map<string, Map<string, Sheet["rows"][number][]>>();
   for (const row of rows) {
-    const slash = row.document.indexOf("/");
-    const kind = unescaped(slash < 0 ? row.document : row.document.slice(0, slash));
-    const path = row.pointer.split("/").slice(1).map(unescaped);
-    const block = row.document !== "" ? [] : path.slice(0, path.length > 1 ? Math.min(2, path.length - 1) : 1);
-    const title = row.document === ""
-      ? block.join(".") || "v1alpha1"
-      : slash < 0 ? kind : `${kind} ${row.document.slice(slash + 1)}`;
+    const { kind, path, title, name } = settingName(row.document, row.pointer);
     const found = schema && settingHelp(schema, kind, path);
     const group = kindGroup(kind === "" ? legacyDef : found?.def ?? "");
-    const name = path.slice(block.length).join(".") || path.join(".") || "the whole document";
     const of = groups.get(group) ?? new Map<string, Sheet["rows"][number][]>();
     groups.set(group, of);
     of.set(title, [...(of.get(title) ?? []), { ...row, name, help: found?.help }]);

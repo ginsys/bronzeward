@@ -39,6 +39,8 @@ import { MachineItem } from "./machine.tsx";
 import { ClusterItem } from "./cluster-page.tsx";
 import { MachineConfigurationPage } from "./configuration-machine.tsx";
 import { configurationId, ConfigurationPage } from "./configuration.tsx";
+import { ChangesPage } from "./changes.tsx";
+import { changesId } from "./changes.ts";
 import { Clusters } from "./cluster-list.tsx";
 import { Filter, Machines } from "./machines.tsx";
 import { OperationTimeline } from "./operation.tsx";
@@ -800,6 +802,8 @@ export function view(path: string, query: string, go: (to: string) => void): Rea
     const machine = new URLSearchParams(query).get("machine");
     return machine === null ? <ConfigurationPage key={configured} cluster={configured} query={query} /> : <MachineConfigurationPage key={configured} cluster={configured} machine={machine} />;
   }
+  const changing = changesId(path);
+  if (changing !== undefined) return <ChangesPage key={changing} cluster={changing} />;
   const sharing = proposalsId(path);
   if (sharing !== undefined) return <ProposalsPage key={path} id={sharing} />;
   // A draft's pages (ginsys/bronzeward#1542), keyed by the page's identity, which the leave guard compares too: a move to another page,

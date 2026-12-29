@@ -2505,6 +2505,13 @@ The page also links **Standing approval rules** ([§5.10](#510-standing-approval
 `web/src/cluster-page.tsx`, [#1318](https://github.com/ginsys/bronzeward/issues/1318)); the link reads
 nothing.
 
+The page links **Changes** too (`/clusters/{id}/changes`, `web/src/changes.tsx`,
+[#1731](https://github.com/ginsys/bronzeward/issues/1731)), which needs API revision 55: the changes that wait
+([persistence and API §3.7](persistence-api.md#37-changes-that-wait-partly-built)), by place, each with the
+setting, what happens to it, the value where the person may read it, who wrote it and when, and **Undo** for an
+`author`. No page makes or saves such a change, and nothing is sent to a machine. The page says that what a
+person changes in a draft is not listed there.
+
 Below the cluster's facts the page has the **Administrator access** panel
 (`web/src/handout.tsx`, [#1481](https://github.com/ginsys/bronzeward/issues/1481),
 [#1486](https://github.com/ginsys/bronzeward/issues/1486)): what each file gives, that nothing revokes
@@ -2839,6 +2846,7 @@ floor: every role above it qualifies too ([§3](#3-roles-humans-and-automation))
 | `assignment set` / `rm` | `PUT` / `DELETE /drafts/{id}/assignments/{machine}` | author | no | yes |
 | `draft discard` | `POST /drafts/{id}/discard` | author | no | yes |
 | `config show` ([§5.12](#512-what-each-machine-gets-and-from-where)) | `GET /clusters/{id}/configuration` | any; the values of a machine's own settings: who may read its imported configuration | no | no |
+| none (web only: the page Changes of a cluster and its **Undo**, [§6](#6-web-interface)) | `GET /clusters/{id}/changes`, `DELETE /clusters/{id}/changes/{change}` | any to read; author to undo | no | no |
 | `proposal list` / `show` (web: Share settings between machines, [§5.11](#511-sharing-settings-between-machines)) | `GET /clusters/{id}/proposals` | author | yes | no |
 | `proposal accept` (web: **Accept**; makes a draft with `POST /drafts` where none is offered) | `POST /drafts/{id}/proposal-acceptances` | warden | yes | yes |
 | `publish` | `POST /drafts/{id}/publications` | publisher | no | yes |

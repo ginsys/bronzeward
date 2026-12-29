@@ -170,6 +170,7 @@ no role included (`internal/api/api.go:339`).
 | --- | --- | --- | --- | --- |
 | cluster list / show | `GET /clusters`, `/clusters/{id}` | list | no | |
 | new-document kind marks (web only) | `GET /clusters/{id}/document-kinds` | no | no | API revision 48, asked only of a server that serves it ([§7](#7-compatibility-and-versioning) item 1); `Cache-Control: no-store` ([persistence and API §3.2.5](persistence-api.md#325-the-document-kinds-a-clusters-machines-set)) |
+| the changes that wait (web only: the page Changes of a cluster) | `GET /clusters/{id}/changes` | yes | no | API revision 55; the web client reads every page; `value` only for a caller who may read it; `Cache-Control: no-store` ([persistence and API §3.7](persistence-api.md#37-changes-that-wait-partly-built)) |
 | machine list / show | `GET /machines`, `/machines/{id}` | list | no | filter `cluster`; `pendingConvergence` (G24), `formOnly` (API revision 13, persistence and API choice §17.48) and `contentEqual` (API revision 49, choice §17.87) (`internal/api/reads.go:199-218`) |
 | machine position | `GET /machines/{id}/position` | no | no | one snapshot (G25, [persistence and API §9.3](persistence-api.md#93-examples)) |
 | machine observations | `GET /machines/{id}/observations` | yes | no | |
@@ -207,6 +208,7 @@ no role included (`internal/api/api.go:339`).
 | Client action | Route | Roles | Human | `If-Match` | Success | Keyed | Start mode |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `cluster add` | `POST /clusters` | warden; a service author and `inventory` | no | | 201 | | |
+| none (web only: **Undo** on the page Changes of a cluster); API revision 55 | `DELETE /clusters/{id}/changes/{change}`, with the query `baseRevision` | author | | | 204 | | |
 | `machine add` | `POST /machines` | warden; a service author and `inventory` | no | | 201 | | |
 | `machine set-endpoint` | `POST /machines/{id}/talos-endpoints` | warden; a service author and `inventory` | no | | 201 | | |
 | `machine rename` (served from API revision 10, [persistence and API §3.5](persistence-api.md#35-a-machines-name)) | `POST /machines/{id}/names` | warden; a service author and `inventory` | no | | 201 | | |

@@ -1,0 +1,144 @@
+// The page Changes of a cluster (ginsys/bronzeward#1731, persistence-api.md §3.7): the changes that wait, by place, each with
+// Undo. Nothing is sent to a machine from here. A value the server did not give is said to be not shown, never empty.
+
+import { useEffect, useId, useRef, useState } from "react";
+import { byPlace, type Change, CHANGES_REVISION, changesPath, setting, what, words } from "./changes.ts";
+import { configurationPath, shown, TITLES, Value } from "./configuration.tsx";
+import { useSend, useWrites, startsNew } from "./forms.tsx";
+import { PageHead } from "./layout.tsx";
+import { Head, Ref, Scroll, useList, usePending } from "./list.tsx";
+import { type Machine, machineText, sharedAddresses } from "./machines.tsx";
+import { Who } from "./principals.tsx";
+import { focusLost, useGate, useServerRevision } from "./shell.tsx";
+import { Refused, Status, when } from "./states.tsx";
+import { inRules } from "./where.tsx";
+import type { Outcome } from "./write.ts";
+
+const UNSAID = "Nothing is sent to a machine. Saving comes later.";
+const DRAFTS_APART = "What you change in a draft is not listed here.";
+const EMPTY = "No change waits in this cluster. Making one on these pages comes later.";
+const gone = (label: string) => `Nothing was undone. This was gone already: ${label}.`;
+const UNKNOWN = "It is not known whether this was undone. See the notice at the top of the page.";
+
+export function ChangesPage({ cluster }: { cluster: string }) {
+  const revision = useServerRevision();
+  const old = revision !== undefined && revision < CHANGES_REVISION;
+  return (
+    <>
+      <PageHead heading="Changes" where={inRules(cluster, false)}>
+        <p>{UNSAID}</p>
+        <p>{DRAFTS_APART} <Ref to={`/clusters/${cluster}`}>Open drafts of this cluster</Ref></p>
+      </PageHead>
+      {old
+        ? <Status>This server serves API revision {revision}; the list of changes needs revision {CHANGES_REVISION} or later.</Status>
+        : <Waiting cluster={cluster} />}
+    </>
+  );
+}
+
+// The change whose Undo was pressed, with its words and its row's position at the press.
+type Pressed = { change: Change; label: string; index: number };
+
+function Waiting({ cluster }: { cluster: string }) {
+  const [n, setN] = useState(0);
+  const [list] = useList<Change>(changesPath(cluster), "", true, undefined, n);
+  const [machines] = useList<Machine>("/machines", `cluster=${cluster}`, true);
+  const pending = usePending(list, "changes");
+  const machinesPending = usePending(machines, "machines");
+  const items = list.kind === "ok" ? list.data.items : [];
+  const known = machines.kind === "ok" ? machines.data.items : [];
+  const shared = sharedAddresses(known);
+  const placeOf = (c: Change) => c.machine !== undefined
+    ? machineText(known.find((m) => m.id === c.machine) ?? { id: c.machine }, shared)
+    : (TITLES as Record<string, string>)[c.place] ?? shown(c.place);
+  const groups = byPlace(items, placeOf);
+  const order = groups.flatMap((g) => g.changes);
+
+  const [w, send] = useSend();
+  const writes = useWrites()!;
+  const gate = useGate(["author"], { cluster });
+  const why = useId();
+  const busy = w !== undefined && !startsNew(writes, w);
+  const [pressed, setPressed] = useState<Pressed>();
+  const o = w?.outcome;
+  const now = order.findIndex((c) => c.id === pressed?.change.id);
+  const stale = o?.kind === "refused" && o.status === 409 && o.problem?.["rule"] === "stale-base";
+  // What is read after the answer is in: the row is gone, a refused one stands at another revision, or the list cannot be read.
+  const read = list.kind === "ok";
+  const arrived = pressed !== undefined && o !== undefined && (stale
+    ? !read || now < 0 || order[now]!.revision !== pressed.change.revision
+    : (o.kind === "done" || (o.kind === "refused" && o.status === 404) ? now < 0 : true));
+
+  const box = useRef<HTMLDivElement>(null);
+  const answer = useRef<HTMLDivElement>(null);
+  const moved = useRef<Outcome>(undefined);
+  // The keyboard goes to the same row where it stayed, else to the row in its place, else to the answer; only where focus was lost.
+  useEffect(() => {
+    if (!arrived || moved.current === o) return;
+    moved.current = o;
+    if (!focusLost(document.activeElement, document.body)) return;
+    const buttons = [...box.current!.querySelectorAll<HTMLButtonElement>("button[data-undo]")];
+    const next = buttons[now >= 0 ? now : Math.min(pressed.index, buttons.length - 1)];
+    (next !== undefined && !next.disabled ? next : answer.current!).focus();
+  });
+
+  const undo = (change: Change, label: string) => {
+    setPressed({ change, label, index: order.findIndex((c) => c.id === change.id) });
+    send({
+      method: "DELETE", path: `${changesPath(cluster)}/${encodeURIComponent(change.id)}?baseRevision=${change.revision}`,
+      body: undefined, resource: changesPath(cluster), settled: () => setN((x) => x + 1),
+    });
+  };
+
+  const said = () => {
+    if (pressed === undefined || w === undefined) return null;
+    if (o === undefined) return <Status>Undoing</Status>;
+    switch (o.kind) {
+      case "done": return <Status>Undone: {pressed.label}.</Status>;
+      case "refused":
+        if (o.status === 404) return <Status role="alert">{gone(pressed.label)}</Status>;
+        if (!stale) return <Refused problem={o.problem} status={o.status} verb="undone" cut={o.cut === true} />;
+        if (!arrived || !read) return <Status role="alert">Nothing was undone: somebody changed {pressed.label}.</Status>;
+        if (now < 0) return <Status role="alert">{gone(pressed.label)}</Status>;
+        return <Status role="alert">Nothing was undone: <Who id={order[now]!.author} /> changed {pressed.label} at {when(order[now]!.at)}.</Status>;
+      case "not-done": return <Status role="alert">Not undone: {o.why}.</Status>;
+      default: return <Status role="alert">{UNKNOWN}</Status>;
+    }
+  };
+
+  return (
+    <div ref={box}>
+      <div ref={answer} tabIndex={-1} data-testid="undo-answer">{said()}</div>
+      {pending ?? (items.length === 0
+        ? <Status>{EMPTY} See what each machine gets today: <Ref to={configurationPath(cluster)}>Configuration</Ref></Status>
+        : <>
+          {machinesPending}
+          {gate !== undefined && <p id={why}>{gate}</p>}
+          <Scroll label="Changes that wait">
+            <Head cols={["Setting", "What happens", "Who", "When", "Undo"]} />
+            {groups.map((g) => (
+              <tbody key={g.key}>
+                <tr className="place"><th scope="colgroup" colSpan={5}>{g.machine === undefined ? g.title : <Ref to={`/machines/${g.machine}`}>{g.title}</Ref>}</th></tr>
+                {g.changes.map((c) => {
+                  const named = setting(c);
+                  const label = `${shown(words(c) ?? `the change "${what(c)}"`)}, ${g.title}`;
+                  return (
+                    <tr key={c.id}>
+                      <th scope="row">{named === undefined ? "none" : <><span className="muted">{shown(named.title)}</span> {shown(named.name)}</>}</th>
+                      <td>{c.act !== "set" ? what(c) : c.value === undefined ? "Set to a value not shown to you" : <>Set to <Value of={{ kind: "value", text: c.value }} /></>}</td>
+                      <td><Who id={c.author} /></td>
+                      <td>{when(c.at)}</td>
+                      <td>
+                        <button type="button" className="outline" data-undo aria-label={`Undo ${label}`} aria-describedby={gate === undefined ? undefined : why}
+                          disabled={gate !== undefined || busy} onClick={() => undo(c, label)}>Undo</button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            ))}
+          </Scroll>
+        </>)}
+    </div>
+  );
+}

@@ -141,9 +141,24 @@ v1alpha1        /machine/kubelet/extraArgs/max-pods  "110"     all machines, fra
 KubeNodeConfig  /labels/tier                         standard  all machines, fragment platform  -      workers, fragment compute: compute (w-1, w-3, w-2); one machine, fragment gpu: gpu (w-2)
 ```
 
+## See the changes that wait, and undo one
+
+A change that waits has not been sent to a machine. Saving such changes comes later. The web client
+and the command do not make one yet.
+
+1. Open the cluster and press **Changes**.
+2. Read the lines. Each stands under its place: all machines, the control planes, the workers or one
+   machine. It shows the setting, what happens to it, who wrote it and when.
+3. Press **Undo** to take one change away. The page does not ask first.
+
+- You need the role `author` to press **Undo**.
+- "Set to a value not shown to you" means that you may not read the value.
+- If somebody changed the line in the meantime, nothing is undone. The page says so.
+- What you change in a draft is not listed here.
+
 ## What this does not do
 
-- It changes nothing.
+- Reading a configuration changes nothing.
 - It reads the published texts, not the machine. A change made by hand on the machine is not marked
   here; see [drift](drift.md).
 - A draft that is not published is not read.
