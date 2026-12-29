@@ -462,7 +462,12 @@ func TestComparisonSecretAlias(t *testing.T) {
 // comparedUnit is the comparison of one stored shape with rows, whose places hold no reference.
 func comparedUnit(t *testing.T, s storedShape, rows ...waitingRow) (string, comparisonBody) {
 	t.Helper()
-	m := s.build(t, shapeBase(t, "v1.14", machine.TypeWorker))
+	return comparedOn(t, machine.TypeWorker, s, rows...)
+}
+
+func comparedOn(t *testing.T, kind machine.Type, s storedShape, rows ...waitingRow) (string, comparisonBody) {
+	t.Helper()
+	m := s.build(t, shapeBase(t, "v1.14", kind))
 	b := comparisonBody{Settings: []comparisonSetting{}, Blocked: []comparisonBlocked{}, Compared: new(bool)}
 	if err := b.compare(m, "v1.14", rows, noReferences); err != nil {
 		t.Fatal(err)
@@ -533,6 +538,30 @@ func TestComparisonTodaysOrder(t *testing.T) {
 		if !*b.Compared || !slices.Equal(b.changed(), []string{" /machine/env/A"}) {
 			t.Errorf("%s, a row beside: %s", name, raw)
 		}
+	}
+}
+
+// A stored setting that the read answers by today's order stands around the key where that order was
+// found: a row inside it and beside that key is not compared either.
+func TestComparisonTodaysOrderAround(t *testing.T) {
+	const x = "/configuration/X"
+	audit := func(v string) string { return yamlDoc("KubeAuditPolicyConfig", "configuration: {X: "+v+"}\n") }
+	raw, b := comparedOn(t, machine.TypeControlPlane,
+		storedShape{extra: audit("{}"), fragments: []shapeText{{"role", audit("{child: first}")}, {"role", audit("{child: second}")}, {"machine", audit("scalar")}}},
+		waitingRow{id: "r", place: "machine", act: "leave-out", key: places.Key{Document: "KubeAuditPolicyConfig", Pointer: x + "/other"}})
+	if *b.Compared || b.Reason != "todays-order" || len(b.Blocked) != 0 || len(b.Settings) != 1 || b.Settings[0].Pointer != x {
+		t.Errorf("%s", raw)
+	}
+}
+
+// A block that a row names is listed, also where it holds settings and nothing of it changes (§3.7).
+func TestComparisonNamedBlock(t *testing.T) {
+	const x = "/machine/kubelet/extraConfig/X"
+	kubelet := "version: v1alpha1\nmachine:\n  kubelet: {extraConfig: {X: {child: old}}}\n"
+	raw, b := comparedUnit(t, storedShape{extra: kubelet, fragments: []shapeText{{"cluster", kubelet}}},
+		waiting("r", "machine", "unset", x, ""))
+	if line := b.line("", x); line != "none => none | false 1" {
+		t.Errorf("%q\n%s", line, raw)
 	}
 }
 

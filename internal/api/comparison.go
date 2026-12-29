@@ -422,12 +422,17 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 		return err
 	}
 	// What a change does where today's order still decides is not computed: only those settings are
-	// listed, each with the changes that stand there.
-	before := map[places.Key]*comparedValue{}
+	// listed, each with the changes that stand there. A stored setting that stands around where that order
+	// was found is answered by it too.
+	before, open := map[places.Key]*comparedValue{}, maps.Clone(read.by)
 	for _, s := range stored {
-		before[places.Key(s.configurationKey)] = compared(s)
+		k := places.Key(s.configurationKey)
+		before[k] = compared(s)
+		if i, ok := read.openAt(k); ok {
+			open[k] = i
+		}
 	}
-	for _, k := range slices.SortedFunc(maps.Keys(read.by), places.Key.Compare) {
+	for _, k := range slices.SortedFunc(maps.Keys(open), places.Key.Compare) {
 		if at := touching(rows, k); len(at) > 0 {
 			b.Settings = append(b.Settings, comparisonSetting{configurationKey: configurationKey(k), Stored: before[k], Changes: at})
 		}
@@ -695,7 +700,7 @@ func (b *comparisonBody) settings(read readPlaces, rows []waitingRow, stored []c
 		for k := range keys {
 			met = met || r.key.Meets(k)
 		}
-		if _, written := has[r.key]; !met || written {
+		if _, written := has[r.key]; !met || written || around[r.key] {
 			keys[r.key] = true
 		}
 	}
@@ -726,13 +731,10 @@ func (b *comparisonBody) settings(read readPlaces, rows []waitingRow, stored []c
 				gets = &gives
 			}
 			out.Would = nil
-			i, open := read.openAt(k)
 			win, says := has[k]
 			var s configurationSetting
 			var err error
 			switch {
-			case open && !taken[k]: // a block around what today's order decides, a row beside that
-				s, err = next.today(decided, would, k, i, gets)
 			case says && (gets == nil && win.Deletes() || gets != nil && win.Says(*gets)):
 				n := slices.IndexFunc(decided.Settings, func(s places.Setting) bool { return s.Key == k })
 				s, err = next.decided(decided, k, byPlace, win, slices.Concat(decided.Settings[n].Beats, decided.Settings[n].Same))
