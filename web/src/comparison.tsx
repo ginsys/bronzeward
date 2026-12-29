@@ -4,7 +4,7 @@
 
 import { Fragment, useMemo, useState } from "react";
 import { type Change, words } from "./changes.ts";
-import { acts, asked, BLOCKED_WORDS, type Compared, type ComparedSetting, type Comparison, comparisonPath, COMPARISON_REVISION, DECIDED_BY_WORDS, lineOf, listed, outdated, unknown } from "./comparison.ts";
+import { acts, asked, BLOCKED_WORDS, type Compared, type ComparedSetting, type Comparison, comparisonPath, COMPARISON_REVISION, DECIDED_BY_WORDS, lineOf, listed, outdated, unsure } from "./comparison.ts";
 import { ReleaseSaid } from "./configuration-machine.tsx";
 import { outcomeOf, type Said, settingName, settingWords } from "./configuration-rows.ts";
 import { machineConfigurationPath, Refused, roleWords, shown, Source, Value, type View } from "./configuration.tsx";
@@ -68,9 +68,10 @@ function Section({ cluster, changes, machines, placeOf, read, readAgain }: Props
   const [settled, setSettled] = useState(false);
   if (!settled) {
     const unread = state.findIndex((m) => m.body === undefined);
-    // The first machine that the changes are known to do something to; once all are read, else the first that is not known.
+    // The first machine that the changes are known to do something to; once all are read, else the first with something
+    // else to read.
     const first = state.slice(0, unread < 0 ? state.length : unread).find((m) => m.answer !== undefined && acts(m.answer))
-      ?? (unread < 0 ? state.find((m) => m.answer !== undefined && unknown(m.answer)) : undefined);
+      ?? (unread < 0 ? state.find((m) => m.answer !== undefined && unsure(m.answer)) : undefined);
     if (first !== undefined) {
       setSettled(true);
       setOpen(new Set([first.id]));
@@ -78,9 +79,8 @@ function Section({ cluster, changes, machines, placeOf, read, readAgain }: Props
   }
   const toggle = (id: string) => {
     setSettled(true);
-    const path = comparisonPath(cluster, id);
     // Read each time it is shown: a publication moves what a machine gets without a change to the list.
-    if (!open.has(id) && got.get(path) !== undefined) reread(path);
+    if (!open.has(id)) reread(comparisonPath(cluster, id));
     setOpen((was) => {
       const next = new Set(was);
       if (!next.delete(id)) next.add(id);
@@ -188,10 +188,10 @@ function Line({ setting: s, role, touches }: { setting: ComparedSetting; role: s
   // settings neither side.
   // `own` also marks what the roles and All machines typed: only a text at the machine's own place is its own.
   const from = s.would?.from;
-  const keepsOwn = s.changed === false && from?.place === "machine" && from.waiting !== true && (s.would?.beats?.some((b) => b.waiting) ?? false);
-  // Nothing, a delete and an empty block are the same to the server: they "stay" only where both sides are of one kind. On
-  // such a row an absent side is never "not set": at a block it says only that no text speaks at that exact place.
-  const stays = s.changed === false && s.would !== undefined && s.stored !== undefined && s.stored.deleted === s.would.deleted;
+  const keepsOwn = s.changed === false && from?.place === "machine" && from.own === true && from.waiting !== true && (s.would?.beats?.some((b) => b.waiting) ?? false);
+  // Nothing, a delete and an empty list or block are the same to the server: they "stay" only where both sides read the
+  // same. On such a row an absent side is never "not set": at a block it says only that no text speaks at that exact place.
+  const stays = s.changed === false && s.would !== undefined && s.stored !== undefined && s.stored.deleted === s.would.deleted && s.stored.value === s.would.value;
   const moves = s.changed === false && !stays;
   return (
     <li className="setting">
