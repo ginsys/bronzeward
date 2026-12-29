@@ -586,9 +586,14 @@ func TestLibraryProfileFromADraft(t *testing.T) {
 		t.Fatal(err)
 	}
 	put("/profiles/pair", "k-profile-clash-01234", `{"scope":"library","fragments":`+string(list)+`}`)
+	// A declared embedded document, whose comment reads as a reference where the declaration is lost.
+	manifest := put("/fragments/manifest", "k-fragment-manifest-01", `{"scope":"library","contract":"v1.14","layer":"cluster",`+
+		`"document":"cluster:\n  inlineManifests:\n    - name: a\n      contents: |\n        # !bwref example\n        kind: ConfigMap\n",`+
+		`"marks":[],"declarations":{"embedded":[{"path":"doc[0]/cluster/inlineManifests/0/contents","format":"yaml"}]}}`)
+	put("/profiles/shown", "k-profile-manifest-012", `{"scope":"library","fragments":["`+manifest+`"]}`)
 	mustExec(t, d.db, `UPDATE draft SET revision = 1 WHERE id = $1`, d.draft)
 	b := buildOn(t, d)
-	b.selectToo([]string{"pair"})
+	b.selectToo([]string{"pair"}) // nothing selects "shown", whose text no publication composes
 	u, ref := b.build()
 	if ref != nil {
 		t.Fatalf("buildRelease refused: %v %v", ref, ref.extra)
@@ -604,6 +609,13 @@ func TestLibraryProfileFromADraft(t *testing.T) {
 		body: pinsBody(t, head, pins...)}), http.StatusUnprocessableEntity, "validation-failed")
 	if p["rule"] != "profile-overlap" {
 		t.Fatalf("%v", p)
+	}
+	if err := d.db.QueryRow(`SELECT head_revision_id FROM profile WHERE owner = 'library' AND name = 'shown'`).Scan(&head); err != nil {
+		t.Fatal(err)
+	}
+	if rec := d.do(api, call{method: "PUT", path: profilePath("shown"), token: author, key: "k-library-shown-012345",
+		body: pinsBody(t, head, manifest)}); rec.Code != http.StatusOK {
+		t.Fatalf("a pin with a declared embedded document: %d %s", rec.Code, rec.Body)
 	}
 }
 

@@ -74,6 +74,8 @@ func TestOverlaps(t *testing.T) {
 		{"a document with nothing but its names", doc("SideroLinkConfig", ""), doc("SideroLinkConfig", ""), []string{"SideroLinkConfig "}, ""},
 		{"a version beside each", version + env("    A: a\n"), version + env("    B: a\n"), nil,
 			"the rules give both the empty v1alpha1 document; a version is no setting"},
+		{"a null alone in each", "machine: null\n", "cluster: null\n", nil,
+			"the rules give both the empty v1alpha1 document; a null says nothing"},
 		{"a value against a block that only deletes", env("    A: a\n"), env("    A:\n      b:\n        $patch: delete\n"),
 			[]string{" /machine/env/A"}, "the rules refuse no delete that takes away nothing set; §3.1.3 names a value against a block"},
 	} {
