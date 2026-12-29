@@ -85,7 +85,7 @@ export function lineOf(a: Comparison): string {
   ].filter((p) => p !== false);
   // A change at a role is listed as not reaching where no role is recorded: the line then never reads "Nothing changes" alone.
   const whole = a.changes.every((c) => c.reaches);
-  const said = parts.length > 0 ? parts.join(". ") : whole ? "Nothing changes" : "Nothing changes by the changes that reach it";
+  const said = parts.length > 0 ? parts.join(". ") : whole ? "Nothing changes" : "The changes that reach it change nothing";
   return whole ? said : `${said}. Its role is not recorded`;
 }
 

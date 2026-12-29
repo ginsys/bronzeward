@@ -142,22 +142,19 @@ describe("one machine", () => {
     expect(summaries()).toEqual(["w1 2 settings change"]);
   });
 
-  // The server calls such a block unchanged: nothing and a delete are the same to it, and its settings have rows of their own.
-  test("a block that no text says today and a waiting change leaves out is not said to stay", async () => {
-    const t = await one(answer("mch_w1", { settings: [
-      setting({ would: { deleted: true, decidedBy: "place", from: typed("", { value: undefined, deleted: true }) }, changed: false }),
-    ] }));
-    expect(t).toContain("Today: not set");
-    expect(t).toContain("With the changes: left out here");
-    expect(t).not.toContain("Stays:");
-  });
-
-  // Nothing, a delete and an empty list or block are the same to the server, not to the person who reads them.
-  test("an empty block that a change writes where nothing stands is not said to stay", async () => {
-    const t = await one(answer("mch_w1", { settings: [setting({ would: is("{}", typed("{}")), changed: false })] }));
-    expect(t).toContain("Today: not set");
-    expect(t).toContain("With the changes: {}");
-    expect(t).not.toContain("Stays:");
+  // The server calls such a row unchanged: nothing, a delete and an empty list or block are the same to it, not to the
+  // person who reads them. No value at a block says only that no text speaks at that place: its settings can be set.
+  const leftOut = { deleted: true, decidedBy: "place" as const, from: typed("", { value: undefined, deleted: true }) };
+  test.each([
+    ["leaves out where no text speaks", { would: leftOut }, ["With the changes: left out here"], ["Today:"]],
+    ["writes empty where no text speaks", { would: is("{}", typed("{}")) }, ["With the changes: {}"], ["Today:"]],
+    ["no longer leaves out", { stored: leftOut }, ["Today: left out here", "With the changes: no longer left out"], []],
+    ["no longer writes empty", { stored: is("{}", own("{}")) }, ["Today: {}", "With the changes: no longer written here"], []],
+    ["leaves nothing on either side", {}, ["touches it."], ["Today:", "With the changes:"]],
+  ])("a row that is unchanged to the server and %s says neither that it stays nor that it is not set", async (_, over, has, hasNot) => {
+    const t = await one(answer("mch_w1", { settings: [setting({ ...over, changed: false })] }));
+    for (const s of has) expect(t).toContain(s);
+    for (const s of [...hasNot, "Stays:", "not set"]) expect(t).not.toContain(s);
   });
 
   test.each([
@@ -180,7 +177,7 @@ describe("one machine", () => {
   });
 
   test.each([
-    [keeps, "w1 Nothing changes by the changes that reach it. Its role is not recorded"],
+    [keeps, "w1 The changes that reach it change nothing. Its role is not recorded"],
     [takes, "w1 1 setting changes. Its role is not recorded"],
   ])("with no recorded role and a role's change waiting, the line says that the role is not recorded", async (s, line) => {
     await one(answer("mch_w1", { machine: { id: "mch_w1", name: "w1", role: null }, settings: [s], changes: [{ id: "chg_1", revision: 7, reaches: true }, { id: "chg_2", revision: 7, reaches: false }] }), [change("chg_1"), change("chg_2", { place: "worker" })]);

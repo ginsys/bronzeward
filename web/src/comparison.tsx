@@ -189,17 +189,22 @@ function Line({ setting: s, role, touches }: { setting: ComparedSetting; role: s
   // `own` also marks what the roles and All machines typed: only a text at the machine's own place is its own.
   const from = s.would?.from;
   const keepsOwn = s.changed === false && from?.place === "machine" && from.waiting !== true && (s.would?.beats?.some((b) => b.waiting) ?? false);
-  // Nothing, a delete and an empty block are the same to the server: they "stay" only where both sides are of one kind.
-  const stays = s.changed === false && (s.stored === undefined) === (s.would === undefined) && s.stored?.deleted === s.would?.deleted;
+  // Nothing, a delete and an empty block are the same to the server: they "stay" only where both sides are of one kind. On
+  // such a row an absent side is never "not set": at a block it says only that no text speaks at that exact place.
+  const stays = s.changed === false && s.would !== undefined && s.stored !== undefined && s.stored.deleted === s.would.deleted;
+  const moves = s.changed === false && !stays;
   return (
     <li className="setting">
       <span className="setting-name"><Name document={s.document} pointer={s.pointer} /></span>
       <div className="setting-said">
-        {s.changed !== undefined && !stays && <><Side label="Today" value={s.stored} of={s} role={role} /><Side label="With the changes" value={s.would} of={s} role={role} /></>}
+        {s.changed === true && <><Side label="Today" value={s.stored} of={s} role={role} /><Side label="With the changes" value={s.would} of={s} role={role} /></>}
+        {moves && s.stored !== undefined && <Side label="Today" value={s.stored} of={s} role={role} />}
+        {moves && s.would !== undefined && <Side label="With the changes" value={s.would} of={s} role={role} />}
+        {moves && s.would === undefined && s.stored !== undefined && <div>With the changes: no longer {s.stored.deleted ? "left out" : "written here"}</div>}
         {stays && <Side label="Stays" value={s.would} of={s} role={role} />}
         {keepsOwn && <p className="note">This machine keeps its own.</p>}
         {s.changed === undefined && s.stored !== undefined && <Side label="Today" value={s.stored} of={s} role={role} />}
-        {s.changed === undefined && touches(s.changes)}
+        {(s.changed === undefined || (moves && s.would === undefined && s.stored === undefined)) && touches(s.changes)}
       </div>
     </li>
   );
