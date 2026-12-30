@@ -74,10 +74,9 @@ of it, the first or a renewal, was not confirmed. The server tries again at its 
 `ingestion.heartbeat`, and one such line asks nothing of you. A line that repeats at every heartbeat
 says that no write is confirmed: look at the database now, because the other line appears only once a
 renewal succeeds again.
-`instance registration: it had lapsed; renewed` is the line to act on: the server found its registration
-expired, after a whole `ingestion.lease` with no renewal taking effect, or gone, as after a database
-restore. Look for a database that was slow or unreachable, or a server that was paused. Where the
-database is slow only at times, a longer `ingestion.lease` lets more renewals in a row go unconfirmed
+`instance registration: it had lapsed; renewed` is the line to act on: when the server renewed its
+registration, it found it already expired, or gone, as after a database restore. Look for a database that
+was slow or unreachable, or a server that was paused. Where the database is slow only at times, a longer `ingestion.lease` lets more renewals in a row go unconfirmed
 before the registration lapses. It costs time: a stopped server's work is taken over later, and a step
 that failed is tried again later. It must stay shorter than `ingestion.absoluteExpiry`. Each try is cut
 off after one `ingestion.heartbeat`, so where every renewal takes longer than that, a longer lease alone

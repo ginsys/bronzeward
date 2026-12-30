@@ -1224,30 +1224,33 @@ func TestReplicaRenewalDatesFromItsOneReading(t *testing.T) {
 func TestReplicaRenewalNotConfirmed(t *testing.T) {
 	t.Parallel()
 	const heartbeat = 500 * time.Millisecond
-	for name, fail := range map[string]func(*sql.Tx) error{
-		"the commit outlasts the heartbeat": func(tx *sql.Tx) error {
-			time.Sleep(2 * heartbeat) // the try's deadline, set before this, has passed
-			return tx.Commit()
-		},
-		"the commit fails at once": func(*sql.Tx) error { return errors.New("connection reset") },
+	for _, c := range []struct {
+		name, cause string
+		slow        bool // the database holds the first renewal's COMMIT for two heartbeats
+	}{
+		{"the commit outlasts the heartbeat", "timeout: context deadline exceeded", true},
+		{"the commit fails at once", "connection reset", false},
 	} {
-		t.Run(name, func(t *testing.T) {
+		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			xe := newExecEnv(t)
+			if c.slow { // a deferred trigger runs inside COMMIT
+				mustExec(t, xe.db, `CREATE SEQUENCE slow_once`)
+				mustExec(t, xe.db, `CREATE FUNCTION slow_commit() RETURNS trigger LANGUAGE plpgsql AS
+					$$ BEGIN IF nextval('slow_once') = 1 THEN PERFORM pg_sleep(1); END IF; RETURN NULL; END $$`)
+				mustExec(t, xe.db, `CREATE CONSTRAINT TRIGGER slow_commit AFTER UPDATE ON instance
+					DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION slow_commit()`)
+			}
 			var (
-				logs    logLines
-				a       *API
-				commits atomic.Int32
-				before  time.Time
-				once    sync.Once
+				logs   logLines
+				failed atomic.Bool
+				once   sync.Once
+				before time.Time
 			)
 			renewed := make(chan struct{})
-			a = observer(t, xe.env, &fakeExecutor{}, options{logf: logs.add, commit: func(tx *sql.Tx) error {
-				if commits.Add(1) == 1 {
-					if err := xe.db.QueryRow(`SELECT expires_at FROM instance WHERE id = $1`, a.d.owner.ID).Scan(&before); err != nil {
-						t.Error(err)
-					}
-					return fail(tx)
+			a := observer(t, xe.env, &fakeExecutor{}, options{logf: logs.add, commit: func(tx *sql.Tx) error {
+				if !c.slow && !failed.Swap(true) {
+					return errors.New(c.cause)
 				}
 				err := tx.Commit()
 				if err == nil {
@@ -1258,7 +1261,10 @@ func TestReplicaRenewalNotConfirmed(t *testing.T) {
 			a.d.timers = config.Ingestion{Heartbeat: heartbeat, Lease: time.Hour}
 			ctx, cancel := context.WithCancel(t.Context())
 			t.Cleanup(func() { stopping(a, cancel) })
-			a.startRegistration(ctx)
+			<-a.startRegistration(ctx)
+			if err := xe.db.QueryRow(`SELECT expires_at FROM instance WHERE id = $1`, a.d.owner.ID).Scan(&before); err != nil {
+				t.Fatal(err)
+			}
 			select {
 			case <-renewed:
 			case <-time.After(30 * time.Second):
@@ -1269,9 +1275,9 @@ func TestReplicaRenewalNotConfirmed(t *testing.T) {
 			}
 			lines := logs.all()
 			t.Logf("logged %q", lines)
-			const want = "instance registration: not confirmed; trying again at the next heartbeat: COMMIT: "
-			if len(lines) == 0 || !strings.HasPrefix(lines[0], want) {
-				t.Errorf("logged %q, want first a line starting %q", lines, want)
+			want := "instance registration: not confirmed; trying again at the next heartbeat: COMMIT: " + c.cause
+			if !slices.Contains(lines, want) {
+				t.Errorf("logged %q, want the line %q", lines, want)
 			}
 			for _, l := range lines {
 				if strings.Contains(l, "the run stops") {
