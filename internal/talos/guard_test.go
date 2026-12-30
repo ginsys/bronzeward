@@ -1202,7 +1202,7 @@ var discoverSurface = []string{
 	"Member.Candidates", "Member.Hostname",
 	"Member.NodeID", "Member.Platform", "Member.Role", "Member.SMBIOSUUID", "Member.Uncertain", "OneContext", "ResolveEndpoint", "Result", "Result.ClusterID", "Result.Contract",
 	"Result.Cut", "Result.Endpoint", "Result.KubernetesEndpoint", "Result.Members", "Result.ResolvedFrom", "Result.Supported", "Result.Version",
-	"TooManyMembers", "TooManyMembers.Error", "TooManyMembers.Limit", "node.close",
+	"SupportedContracts", "TooManyMembers", "TooManyMembers.Error", "TooManyMembers.Limit", "node.close",
 	"shared.alone", "shared.endpoint", "shared.is", "shared.listed",
 }
 
