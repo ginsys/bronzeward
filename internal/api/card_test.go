@@ -226,7 +226,7 @@ func TestChangeCardRefusals(t *testing.T) {
 	for name, body := range map[string]string{
 		"no dhcp":               cardBody(c.machine, "eth0", list("192.0.2.10/24"), nil, nil),
 		"no addresses":          cardBody(c.machine, "eth0", nil, nil, true),
-		"a card and a document": with(`"card":"eth0","addresses":[],"dhcp":true,"document":""`),
+		"a card and a document": with(`"card":"eth0","addresses":[],"dhcp":true,"document":"LinkConfig/eth0"`),
 		"a card and a pointer":  with(`"card":"eth0","addresses":[],"dhcp":true,"pointer":"/machine/env/A"`),
 		"a card and a value":    with(`"card":"eth0","addresses":[],"dhcp":true,"value":"x"`),
 		"an empty card":         with(`"card":"","addresses":[],"dhcp":true`),
