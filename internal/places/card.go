@@ -163,13 +163,22 @@ func word(block *yaml.Node, name string) string {
 	return ""
 }
 
-// plainTags are the tags of a node whose text is what Talos decodes.
-var plainTags = []string{"!!str", "!!int", "!!bool", "!!float", "!!null", "!!map", "!!seq"}
+// scalarTags are the tags of a value whose text is what Talos decodes; a date is read as its text.
+var scalarTags = []string{"!!str", "!!int", "!!bool", "!!float", "!!null", "!!timestamp"}
 
-// disguised reports whether n stands under a tag such as !!binary. An opened text has no alias left, and
-// the place rules take no merge key and no document named by a reference.
+// disguised reports whether n stands under a tag that is not of its kind, as !!binary or !!null on a list:
+// Talos then reads other than what stands there. An opened text has no alias left, and the place rules
+// take no merge key and no document named by a reference.
 func disguised(n *yaml.Node) bool {
-	return n.Tag != refTag && !slices.Contains(plainTags, n.ShortTag())
+	switch {
+	case n.Tag == refTag:
+		return false
+	case n.Kind == yaml.MappingNode:
+		return n.ShortTag() != "!!map"
+	case n.Kind == yaml.SequenceNode:
+		return n.ShortTag() != "!!seq"
+	}
+	return !slices.Contains(scalarTags, n.ShortTag())
 }
 
 func disguisedWithin(n *yaml.Node) bool {
@@ -192,15 +201,15 @@ func (e *editor) indirect() bool {
 	if at >= 0 && e.docs[at] != nil {
 		n := e.docs[at]
 		for _, step := range []string{"machine", "network", "interfaces"} {
-			if n.Kind == yaml.MappingNode && keys(n) {
+			if disguised(n) || n.Kind == yaml.MappingNode && keys(n) {
 				return true
 			}
 			if n = member(n, step); n == nil {
 				break
 			}
-			if disguised(n) || step == "interfaces" && disguisedWithin(n) {
-				return true
-			}
+		}
+		if n != nil && disguisedWithin(n) {
+			return true
 		}
 	}
 	for i, d := range e.docs {

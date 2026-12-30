@@ -23,7 +23,7 @@ type shapedText struct {
 }
 
 // spellings are the ways a member can be written; "" leaves it out.
-var spellings = []string{"absent", "null", "empty", "plain", "quoted", "alias", "binary", "reference", "reference above"}
+var spellings = []string{"absent", "null", "empty", "plain", "quoted", "alias", "binary", "reference", "reference above", "null tag"}
 
 // scalar writes the member name with the plain value v.
 func (s *shapedText) scalar(name, v string) string {
@@ -50,6 +50,14 @@ func (s *shapedText) scalar(name, v string) string {
 	return name + ": " + v
 }
 
+// tagged writes the block name under a null tag where field names it, which Talos reads all the same.
+func (s *shapedText) tagged(field, name, value string) string {
+	if s.shape == "null tag" && s.field == field {
+		return name + ": !!null " + value
+	}
+	return name + ": " + value
+}
+
 // list writes the member name with its items.
 func (s *shapedText) list(name string, items ...string) string {
 	all := name + ": [" + strings.Join(items, ", ") + "]"
@@ -71,6 +79,8 @@ func (s *shapedText) list(name string, items ...string) string {
 		return name + ": !!binary " + base64.StdEncoding.EncodeToString([]byte(items[0]))
 	case "reference":
 		return name + ": !bwref r"
+	case "null tag":
+		return name + ": !!null [" + strings.Join(items, ", ") + "]"
 	}
 	return all
 }
@@ -93,7 +103,7 @@ func (s *shapedText) oldList() string {
 	entry := block(s.scalar("interface", "eth0"), "mtu: 9000", s.scalar("dhcp", "true"), s.scalar("ignore", "false"),
 		s.scalar("deviceSelector", "null"), s.list("addresses", "192.0.2.5/24"),
 		s.above("routes", s.list("routes", route, "{network: 10.0.0.0/8, gateway: 192.0.2.254, metric: 5}"), "network", "gateway"))
-	network := s.above("network", "network: {interfaces: ["+entry+", {interface: eth1, addresses: [198.51.100.9/24], dhcp: true}]}",
+	network := s.above("network", s.tagged("netblock", "network", "{"+s.tagged("interfaces", "interfaces", "["+entry+", {interface: eth1, addresses: [198.51.100.9/24], dhcp: true}]")+"}"),
 		"interface", "dhcp", "ignore", "deviceSelector", "addresses", "routes")
 	env := ""
 	if len(s.env) > 0 {
@@ -188,7 +198,7 @@ func TestEditCardSpellings(t *testing.T) {
 		return s, err == nil
 	}
 	// The old list's route has no table in Talos.
-	oldFields := []string{"interface", "addresses", "routes", "network", "gateway", "dhcp", "ignore", "deviceSelector"}
+	oldFields := []string{"interface", "addresses", "routes", "network", "gateway", "dhcp", "ignore", "deviceSelector", "interfaces", "netblock"}
 	docFields := []string{"name", "addresses", "address", "routes", "destination", "gateway", "table"}
 	rows := []*Card{card("eth0", false), card("eth0", false, "203.0.113.10/24", "203.0.113.1"), card("eth0", true)}
 	taken, seen := 0, map[string]int{}
