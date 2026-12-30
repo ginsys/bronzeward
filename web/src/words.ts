@@ -332,6 +332,7 @@ export const LAYER_USE: Readonly<Record<(typeof LAYERS)[number], string>> = {
 export const NEW_FRAGMENT_HEADING = "New fragment";
 export const NEW_FRAGMENT_NOTE = "For more than one cluster. For one cluster only, add it in a change of that cluster.";
 export const NEW_FRAGMENT_VERSION = "Talos version (it decides which documents you can add):";
+export const NEW_FRAGMENT_CHOOSE_VERSION = "Choose a version";
 export const NEW_FRAGMENT_NAME = "Name:";
 export const NEW_FRAGMENT_NO_VERSION = "This web console has no document list for any Talos version, so a fragment cannot be started here.";
 // Saving in the library (persistence-api §3.1.3, ginsys/bronzeward#1732).

@@ -8,7 +8,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { components } from "./api/v1";
 import { unsaved, WritesProvider } from "./forms.tsx";
-import { LibraryFragment, NewFragment, sortVersions } from "./library-fragment.tsx";
+import { LibraryFragment, NewFragment, sortVersions, startVersion } from "./library-fragment.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import { Client } from "./request.ts";
 import { SourceItem } from "./resources.tsx";
@@ -105,7 +105,35 @@ describe("the versions offered", () => {
   });
 });
 
+describe("the version a shared fragment starts on", () => {
+  const two = ["v1.14", "v1.15"];
+  test("is the only one the console knows, whatever the clusters have", () => {
+    for (const inUse of [undefined, [], ["v1.15"], ["v1.14", "v1.15"]]) expect(startVersion(["v1.14"], inUse)).toBe("v1.14");
+  });
+  test("is the one version every cluster the reader sees has", () => {
+    expect(startVersion(two, ["v1.14"])).toBe("v1.14");
+    expect(startVersion(two, ["v1.15", "v1.15"])).toBe("v1.15");
+  });
+  test.each([
+    ["two versions are in use", ["v1.14", "v1.15"]],
+    ["the reader sees no cluster", []],
+    ["the clusters are not read", undefined],
+    ["the console has no document list for the version in use", ["v1.13"]],
+    ["one cluster of two has such a version", ["v1.14", "v1.13"]],
+  ])("is none where %s", (_, inUse) => {
+    expect(startVersion(two, inUse)).toBe("");
+  });
+});
+
 describe("New fragment", () => {
+  test("reads no cluster where the console knows one version, which it starts on", async () => {
+    await mount(h(NewFragment));
+    await until(() => box.querySelector("select") !== null);
+    expect((box.querySelector("select") as HTMLSelectElement).value).toBe("v1.14");
+    expect([...box.querySelectorAll("option")].map((o) => o.value)).toEqual(["v1.14"]);
+    expect(asked).not.toContain("/clusters");
+  });
+
   test("saves in the library with a name, a version and a text, no base and no layer, and says what that did", async () => {
     replies = [json(201, head("frv_1", 1))];
     await mount(h(NewFragment));

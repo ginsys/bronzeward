@@ -10,7 +10,7 @@ import { settingName } from "./configuration-rows.ts";
 import { doneOnce, EMPTY, formEdits, type Held, NO_SETTINGS, WriteResult } from "./drafts.tsx";
 import { NO_ASSIST, startsNew, useSend, useUnsaved, useWrites } from "./forms.tsx";
 import { Note, PageHead, Panel } from "./layout.tsx";
-import { Ref, useSettled } from "./list.tsx";
+import { Ref, useList, useSettled } from "./list.tsx";
 import { useParsed } from "./parsed-document.ts";
 import { isStaleBase } from "./published.tsx";
 import { safeText } from "./safe.ts";
@@ -24,7 +24,7 @@ import {
   LIBRARY_BAD_NAME, LIBRARY_CHANGE_OR_CLEAR, LIBRARY_FIRST_NAME, LIBRARY_FIRST_SETTING, LIBRARY_HOLDERS, LIBRARY_NAME_EXISTS, LIBRARY_NAMED_HERE,
   LIBRARY_NO_SECRET, LIBRARY_NONE_TICKED, LIBRARY_NOT_USED, LIBRARY_STORED_NOTHING, LIBRARY_TAKEN_OUT, LIBRARY_TEXT_NOT_READ,
   LIBRARY_THEIR_TEXT, LIBRARY_TOO_MANY, LIBRARY_UNCHANGED, LIBRARY_USED, NAME_NOT_SHOWN, NEW_FRAGMENT_HEADING, NEW_FRAGMENT_NAME,
-  NEW_FRAGMENT_NO_VERSION, NEW_FRAGMENT_NOTE, NEW_FRAGMENT_VERSION, NONE_YOU_MAY_SEE,
+  NEW_FRAGMENT_CHOOSE_VERSION, NEW_FRAGMENT_NO_VERSION, NEW_FRAGMENT_NOTE, NEW_FRAGMENT_VERSION, NONE_YOU_MAY_SEE,
 } from "./words.ts";
 
 type S = components["schemas"];
@@ -44,6 +44,40 @@ export const sortVersions = (list: readonly string[]) =>
     const [bx = 0, by = 0] = /^v(\d+)\.(\d+)$/.exec(b)?.slice(1).map(Number) ?? [];
     return ax - bx || ay - by;
   });
+
+// The version a shared fragment with none of its own starts on: the only one the console knows, else the one version
+// every cluster the reader sees has, and "" where there is no such version. `inUse` is undefined until the clusters are read.
+export function startVersion(known: readonly string[], inUse: readonly string[] | undefined): string {
+  if (known.length === 1) return known[0]!;
+  const [only = "", other] = new Set(inUse);
+  return other === undefined && known.includes(only) ? only : "";
+}
+
+// The choice of that version. The clusters are read only where there is something to choose; the first answer decides
+// the start, and no later one replaces it or what the person chose.
+function useVersionChoice(needed: boolean) {
+  const known = sortVersions(contractsWithForm());
+  const [clusters] = useList<S["ClusterBody"]>(needed && known.length > 1 ? "/clusters" : "", "", true);
+  const [found, setFound] = useState<string>();
+  const [picked, pick] = useState<string>();
+  useEffect(() => {
+    if (clusters.kind === "ok") setFound((f) => f ?? startVersion(known, clusters.data.items.map((c) => c.contract)));
+  }, [clusters]);
+  return { known, version: picked ?? found ?? startVersion(known, undefined), pick };
+}
+
+function VersionChoice({ choice: { known, version, pick }, disabled }: { choice: ReturnType<typeof useVersionChoice>; disabled?: boolean }) {
+  const id = useId();
+  return (
+    <p>
+      <label htmlFor={id}>{NEW_FRAGMENT_VERSION}</label>{" "}
+      <select id={id} value={version} disabled={disabled} onChange={(e) => pick(e.target.value)}>
+        {version === "" && <option value="" disabled>{NEW_FRAGMENT_CHOOSE_VERSION}</option>}
+        {known.map((v) => <option key={v} value={v}>{v}</option>)}
+      </select>
+    </p>
+  );
+}
 
 export const called = (name: string) => safeText(name) ?? NAME_NOT_SHOWN;
 
@@ -264,13 +298,11 @@ export function LibraryFragment({ head, onSaved }: { head: Fragment; onSaved?: (
     void read<S["FragmentRevisionBody"]>(`/fragment-revisions/${enc(opened)}`, () => live).then((r) => live && setText(r?.kind === "ok" ? r.data.document : null));
     return () => void (live = false);
   }, [read, opened, attempt]);
-  const versions = sortVersions(contractsWithForm());
-  const [chosen, choose] = useState(versions.at(-1) ?? "");
-  const contract = head.contract ?? chosen;
-  const id = useId();
+  const choice = useVersionChoice(head.contract === null);
+  const contract = head.contract ?? choice.version;
   // The last read of the head, never a save's answer: it names what the reader may see now.
   const holders = head.heldBy;
-  const editing = opened !== null && typeof text === "string";
+  const editing = opened !== null && typeof text === "string" && contract !== "";
   return (
     <>
       <Panel title="Settings">
@@ -279,8 +311,10 @@ export function LibraryFragment({ head, onSaved }: { head: Fragment; onSaved?: (
           : text === null ? <p role="status">{LIBRARY_TEXT_NOT_READ} <button type="button" onClick={() => retry((n) => n + 1)}>Read it again</button></p>
           : (
             <>
-              {head.contract === null && <p><label htmlFor={`${id}-v`}>{NEW_FRAGMENT_VERSION}</label>{" "}<select id={`${id}-v`} value={chosen} onChange={(e) => choose(e.target.value)}>{versions.map((v) => <option key={v} value={v}>{v}</option>)}</select></p>}
-              <Editor name={head.name} head={head.id} contract={contract} opened={opened} initial={text} holders={holders} onSaved={() => onSaved?.()} onStale={() => onSaved?.()} />
+              {head.contract === null && <VersionChoice choice={choice} />}
+              {contract === ""
+                ? <p><label>Document <textarea value={text} readOnly rows={16} cols={80} {...NO_ASSIST} /></label></p>
+                : <Editor name={head.name} head={head.id} contract={contract} opened={opened} initial={text} holders={holders} onSaved={() => onSaved?.()} onStale={() => onSaved?.()} />}
             </>
           )}
       </Panel>
@@ -291,13 +325,15 @@ export function LibraryFragment({ head, onSaved }: { head: Fragment; onSaved?: (
 
 export function NewFragment() {
   const id = useId();
-  const known = sortVersions(contractsWithForm());
-  const [version, setVersion] = useState(known.at(-1) ?? "");
+  const choice = useVersionChoice(true);
+  const { known, version } = choice;
   const [name, setName] = useState("");
   const [saved, setSaved] = useState<Fragment>();
   // The name and the version stay as sent while a save is open, and for good once one is answered with the fragment.
   const [open, setOpen] = useState(false);
   const fixed = !useRolesFor("installation").includes("author") || open || saved !== undefined;
+  // Without a version there is no editor to hold the name as unsaved work.
+  useUnsaved("fragment (new) of the library", version === "" && name !== "");
   return (
     <>
       <PageHead heading={NEW_FRAGMENT_HEADING} where={inSection("/sources")} />
@@ -306,9 +342,9 @@ export function NewFragment() {
         {known.length === 0 ? <p role="status">{NEW_FRAGMENT_NO_VERSION}</p> : (
           <>
             <p><label htmlFor={`${id}-n`}>{NEW_FRAGMENT_NAME}</label>{" "}<input id={`${id}-n`} type="text" value={name} readOnly={fixed} onChange={(e) => setName(e.target.value.trim())} {...NO_ASSIST} /></p>
-            <p><label htmlFor={`${id}-v`}>{NEW_FRAGMENT_VERSION}</label>{" "}<select id={`${id}-v`} value={version} disabled={fixed} onChange={(e) => setVersion(e.target.value)}>{known.map((v) => <option key={v} value={v}>{v}</option>)}</select></p>
+            <VersionChoice choice={choice} disabled={fixed} />
             {/* A later save whose answer cannot be read names no fragment: the one already saved stays. */}
-            <Editor name={name} head={saved?.id} contract={version} initial="" onSaved={(f) => f !== undefined && setSaved(f)} onOpen={setOpen} />
+            {version !== "" && <Editor name={name} head={saved?.id} contract={version} initial="" onSaved={(f) => f !== undefined && setSaved(f)} onOpen={setOpen} />}
             {saved !== undefined && <p><Ref to={`/fragments/${enc(saved.id)}`}>Open {called(saved.name)}</Ref></p>}
           </>
         )}
