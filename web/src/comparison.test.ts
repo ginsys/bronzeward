@@ -462,6 +462,55 @@ describe("when the list moves", () => {
     expect(words()).not.toContain("With the changes:");
   });
 
+  test.each([
+    ["without an answer", { kind: "transport" }],
+    ["for recovery mode", { kind: "refused", status: 409, problem: { type: "urn:bronzeward:problem:recovery-mode-active" } }],
+  ])("an earlier read of a machine that ends %s does not reach the shell after a later one was asked", async (_, late) => {
+    // The shell takes what a read says about the connection and the start mode only while the read is live.
+    const taken: string[] = [];
+    const spy = vi.spyOn(reads, "settle").mockImplementation(((res: { kind: string }, set: (r: unknown) => void, live: () => boolean) => {
+      if (live()) (taken.push(res.kind), set(res));
+      return false;
+    }) as never);
+    const wire: ((r: unknown) => void)[] = [];
+    serve(two, [mch("mch_w1", "w1")]);
+    served[comparisonPath(CL, "mch_w1")] = () => new Promise((r) => void wire.push(r));
+    await mount();
+    await press(entry("w1").querySelector("summary")!);
+    await act(async () => wire[1]!({ kind: "ok", data: answer("mch_w1") }));
+    await act(async () => wire[0]!(late));
+    await settle();
+    spy.mockRestore();
+    expect(taken).toContain("ok");
+    expect(taken).not.toContain(late.kind);
+  });
+
+  const moved = async () => {
+    serve(two, [mch("mch_w1", "w1")], { mch_w1: answer("mch_w1", { changes: [] }) });
+    await mount();
+  };
+  const readAgain = () => press([...box.querySelectorAll("button")].find((b) => b.textContent === "Read again")!);
+
+  test("a machine added meanwhile, with a waiting change of its own, gets its line after Read again", async () => {
+    await moved();
+    const own = change("chg_3", { place: "machine", machine: "mch_w2" });
+    served[LIST] = { items: [...two, own] };
+    served[MACHINES] = { items: [mch("mch_w1", "w1"), mch("mch_w2", "w2")] };
+    served[comparisonPath(CL, "mch_w2")] = answer("mch_w2", { changes: [...both, { id: "chg_3", revision: own.revision, reaches: true }] });
+    await readAgain();
+    expect(summaries().map((s) => s.split(" ")[0])).toEqual(["w1", "w2"]);
+    expect(summaries()[1]).not.toContain("moved");
+  });
+
+  test("the table and the comparisons stay up when the machines cannot be read again", async () => {
+    await moved();
+    served[MACHINES] = () => ({ kind: "refused", status: 500, problem: null });
+    await readAgain();
+    expect(box.querySelectorAll("button[data-undo]")).toHaveLength(2);
+    expect(summaries().map((s) => s.split(" ")[0])).toEqual(["w1"]);
+    expect(box.textContent).toContain("FAILED 500");
+  });
+
   test("the list reads four machines at a time, and a machine that a person opens is asked at once", async () => {
     const six = [1, 2, 3, 4, 5, 6].map((n) => mch(`mch_w${n}`, `w${n}`));
     serve(two, six);

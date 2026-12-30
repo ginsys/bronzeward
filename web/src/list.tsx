@@ -250,8 +250,10 @@ export function useEachAgain(paths: readonly string[], of = ""): readonly [Reado
   const take = useCallback(async (path: string, live: () => boolean) => {
     const turn = (last.current.get(path) ?? 0) + 1;
     last.current.set(path, turn);
-    const body = await whole(read, path, live);
-    if (live() && last.current.get(path) === turn) setHeld((h) => ({ of: h.of, got: new Map(h.got).set(path, body) }));
+    // A superseded read is not live: the shell takes nothing of it but a refusal of the credentials.
+    const latest = () => live() && last.current.get(path) === turn;
+    const body = await whole(read, path, latest);
+    if (latest()) setHeld((h) => ({ of: h.of, got: new Map(h.got).set(path, body) }));
   }, [read]);
   const key = paths.join("\n");
   useEffect(() => {
