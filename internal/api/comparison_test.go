@@ -392,9 +392,19 @@ func TestComparisonNoPublicationReadsARow(t *testing.T) {
 		e := comparisonEnv{configurationEnv{newBuildEnv(t)}}
 		e.ibr = e.importBase(e.machine, imported)
 		e.fragment("network", "site", label("tier", tier))
+		extra := (&itemEnv{comparisonEnv: e}).item(true, "extra", "cluster", labels("extra", "x"))
 		if rows {
 			e.row("", "set", "", "/machine/env/BW_NEW", "typed")
 			e.row("all", "leave-out", "", "/machine/certSANs", "")
+			var network string
+			if err := e.db.QueryRow(`SELECT id FROM fragment WHERE cluster = $1 AND name = 'network'`, e.cluster).Scan(&network); err != nil {
+				t.Fatal(err)
+			}
+			for _, r := range [][]any{{"detach", network, nil, 901}, {"attach", extra.head, extra.revision, 902}} {
+				mustExec(t, e.db, `INSERT INTO waiting_change (id, cluster, act, place, fragment, item_revision, text, author, at, revision)
+					VALUES ($1, $2, $3, 'all', $4, $5, '', $6, now(), $7)`,
+					id.New(id.Change), e.cluster, r[0], r[1], r[2], e.principalOf("h-author"), r[3])
+			}
 		}
 		rel, _ := e.published()
 		plan := decode[planBody](t, e.plan(e.robot, "k-comparison-plan-0123", adoptBody(rel, e.machine, "")), http.StatusCreated)

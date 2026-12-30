@@ -1,6 +1,7 @@
 package api
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -111,15 +112,24 @@ func (e *itemEnv) stored(body string) map[string]any {
 
 func (e *itemEnv) refused(name, token, body string, status int, rule string) map[string]any {
 	e.t.Helper()
-	before := count(e.t, e.db, "SELECT count(*) FROM waiting_change")
+	before := e.rows()
 	code, out, raw := e.post(token, body, "")
 	if got, _ := out["rule"].(string); code != status || got != rule {
 		e.t.Errorf("%s: %d rule %q; want %d %q (%s)", name, code, got, status, rule, raw)
 	}
-	if after := count(e.t, e.db, "SELECT count(*) FROM waiting_change"); after != before {
-		e.t.Errorf("%s: the rows went from %d to %d", name, before, after)
+	if after := e.rows(); after != before {
+		e.t.Errorf("%s: the rows went from %s to %s", name, before, after)
 	}
 	return out
+}
+
+// rows is every stored change, whole.
+func (e *itemEnv) rows() (all string) {
+	e.t.Helper()
+	if err := e.db.QueryRow(`SELECT coalesce(string_agg(w::text, ';' ORDER BY w.id), '') FROM waiting_change w`).Scan(&all); err != nil {
+		e.t.Fatal(err)
+	}
+	return all
 }
 
 func (e *itemEnv) waiting() comparisonBody {
@@ -204,6 +214,14 @@ func TestItemRefusals(t *testing.T) {
 	gone := e.item(false, "dropped", "cluster", labels("dropped", "d1"))
 	mustExec(t, e.db, `UPDATE fragment SET head_revision_id = NULL, head_revision = 2 WHERE id = $1`, gone.head)
 	body := func(m map[string]any) string { return changeAt("all", m) }
+	profile, prv := e.adoptedSharedProfile("set")
+	foreign := id.New(id.Profile)
+	mustExec(t, e.db, `INSERT INTO profile (id, cluster, scope, name, head_revision_id, head_revision, etag_token, created_at)
+		VALUES ($1, $2, 'cluster', 'theirs', NULL, 1, 'm3oxmlfh6phr7aigshdydcb4ji', now())`, foreign, elsewhere)
+	detachProfile := func(head string) string { return body(map[string]any{"act": "detach", "profile": head}) }
+	attachProfile := func(revision string) string {
+		return body(map[string]any{"act": "attach", "profile": profile, "revision": revision})
+	}
 	for _, tc := range []struct{ name, body string }{
 		{"no item", body(map[string]any{"act": "detach"})},
 		{"two items", body(map[string]any{"act": "detach", "fragment": own.head, "profile": id.New(id.Profile)})},
@@ -238,6 +256,12 @@ func TestItemRefusals(t *testing.T) {
 		{"a shared revision in another layer", author, attach("all", moved), 422, ""},
 		{"a shared revision with a secret", author, attach("all", referencing), 422, "library-reference"},
 		{"a base where no row is", author, attach("all", shared, 7), 409, "stale-base"},
+		// not-built answers after not-found.
+		{"an unknown profile", author, detachProfile(id.New(id.Profile)), 404, ""},
+		{"another cluster's profile", author, detachProfile(foreign), 404, ""},
+		{"an unknown profile revision", author, attachProfile(id.New(id.ProfileRevision)), 404, ""},
+		{"a profile's detach", author, detachProfile(profile), 422, "not-built"},
+		{"a profile's attach", author, attachProfile(prv), 422, "not-built"},
 	} {
 		e.refused(tc.name, tc.token, tc.body, tc.status, tc.rule)
 	}
@@ -422,23 +446,176 @@ func TestItemComesWithProfile(t *testing.T) {
 func TestItemReferencesAndReaders(t *testing.T) {
 	e := newItemEnv(t)
 	author := e.human("h-author")
-	pass := libItem{revision: e.revision(false, "creds", "cluster", labels("pw", "not-a-real-secret"),
-		ingest.Path{Pointer: []string{"machine", "nodeLabels", "pw"}})}
-	pass.head = e.head(false, "creds", "cluster", pass.revision)
+	// The secret is taken out of the stored text; the other value stays in it.
+	pass := e.referencing("creds", "pw", "seen", "sentinel-plain")
 	typed := set("all", "", nodeLabel("pw"), "v")
-	e.stored(typed)
-	row := e.stored(attach("all", pass))
-	if b := e.waiting(); !slices.ContainsFunc(b.Blocked, func(x comparisonBlocked) bool { return x.Kind == blockedDoesNotFit }) {
-		t.Errorf("a value beside an attached reference fits: %+v", b.Blocked)
+	value := e.stored(typed)["id"]
+	e.stored(attach("all", pass))
+	if b := e.waiting(); !slices.ContainsFunc(b.Blocked, func(x comparisonBlocked) bool {
+		return x.Kind == blockedDoesNotFit && x.Change == value
+	}) {
+		t.Errorf("the typed value beside an attached reference fits: %+v", b.Blocked)
 	}
 	e.empty()
-	row = e.stored(attach("all", pass))
-	e.refused("a value over an attached reference", author, typed, 422, "secret-not-here")
+	row := e.stored(attach("all", pass))
+	refusal := e.refused("a value over an attached reference", author, typed, 422, "secret-not-here")
 
 	body, b := e.compare(e.robot)
-	if !b.Withheld || len(b.Settings) != 1 || b.Settings[0].Pointer != nodeLabel("pw") || b.Settings[0].Would != nil ||
-		!slices.Equal(b.Settings[0].Changes, []string{row["id"].(string)}) || strings.Contains(body, "not-a-real-secret") {
-		t.Errorf("%s", body)
+	said, err := json.Marshal(refusal)
+	if err != nil || !b.Withheld || len(b.Settings) != 2 || b.Settings[0].Pointer != nodeLabel("pw") || b.Settings[0].Would != nil ||
+		!slices.Equal(b.Settings[0].Changes, []string{row["id"].(string)}) {
+		t.Errorf("%v %s", err, body)
+	}
+	for _, text := range []string{body, string(said)} {
+		if strings.Contains(text, "sentinel-plain") || strings.Contains(text, "not-a-real-secret") {
+			t.Errorf("a value of an attached text is told: %s", text)
+		}
+	}
+}
+
+// referencing is a fragment of the cluster's own whose label mark holds a reference, beside the
+// labels of more.
+func (e *itemEnv) referencing(name, mark string, more ...string) libItem {
+	e.t.Helper()
+	i := libItem{revision: e.revision(false, name, "cluster", labels(append([]string{mark, "not-a-real-secret"}, more...)...),
+		ingest.Path{Pointer: []string{"machine", "nodeLabels", mark}})}
+	i.head = e.head(false, name, "cluster", i.revision)
+	return i
+}
+
+// A row that the write would no longer take brings no reference: it is not applied.
+func TestItemStaleAttachBringsNoReference(t *testing.T) {
+	e := newItemEnv(t)
+	author := e.human("h-author")
+	first, second := e.referencing("first", "one"), e.referencing("second", "two")
+	e.stored(attach("all", first))
+	e.stored(attach("all", second))
+	for _, label := range []string{"one", "two"} {
+		e.refused("a value over the reference of "+label, author, set("all", "", nodeLabel(label), "v"), 422, "secret-not-here")
+	}
+	mustExec(t, e.db, "UPDATE fragment SET head_revision_id = $2 WHERE id = $1", first.head,
+		e.revision(false, "first", "cluster", labels("one", "plain")))
+	e.stored(set("all", "", nodeLabel("one"), "v"))
+	e.refused("a value over the reference that still comes", author, set("all", "", nodeLabel("two"), "v"), 422, "secret-not-here")
+}
+
+// A write and a save or a taking out of its library item wait for one another, in both orders.
+func TestItemAttachAndTakingOut(t *testing.T) {
+	e := newItemEnv(t)
+	author := e.human("h-author")
+	type answer struct {
+		code int
+		raw  string
+	}
+	write := func(body string) <-chan answer {
+		out := make(chan answer, 1)
+		go func() {
+			code, _, raw := e.post(author, body, "")
+			out <- answer{code, raw}
+		}()
+		return out
+	}
+	begin := func() *sql.Tx {
+		tx, err := e.db.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = tx.Rollback() })
+		return tx
+	}
+
+	gone := e.item(true, "ntp", "cluster", labels("ntp", "l1"))
+	tx := begin()
+	mustExec(t, tx, `UPDATE fragment SET head_revision_id = NULL, head_revision = 2 WHERE id = $1`, gone.head)
+	attached := write(attach("all", gone))
+	waitForLockWaits(t, e.db, 1)
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if a := <-attached; a.code != http.StatusUnprocessableEntity || !strings.Contains(a.raw, "library-removed") {
+		t.Errorf("an attach behind a taking out: %d %s", a.code, a.raw)
+	}
+
+	// The write first: it is stopped at its row, by an uncommitted row of the same target.
+	for i, tc := range []struct {
+		name, method string
+		status       int
+	}{{"logs", "DELETE", http.StatusNoContent}, {"time", "PUT", http.StatusOK}} {
+		kept := e.item(true, tc.name, "cluster", labels(tc.name, "g1"))
+		tx = begin()
+		mustExec(t, tx, `INSERT INTO waiting_change (id, cluster, act, place, fragment, text, author, at, revision)
+			VALUES ($1, $2, 'detach', 'all', $3, '', $4, now(), $5)`,
+			id.New(id.Change), e.cluster, kept.head, e.principalOf("h-author"), 1000000+i)
+		attached = write(attach("all", kept))
+		waitForLockWaits(t, e.db, 1)
+		then := call{method: tc.method, path: libraryPath(tc.name), token: author, key: "k-item-library-0000" + tc.name}
+		if tc.method == "DELETE" {
+			then.path += "?baseRevision=" + kept.revision
+		} else {
+			body, err := json.Marshal(map[string]any{"document": labels(tc.name, "g2"), "contract": "v1.14", "baseRevision": kept.revision})
+			if err != nil {
+				t.Fatal(err)
+			}
+			then.body = string(body)
+		}
+		moved := make(chan answer, 1)
+		go func() {
+			rec := e.do(e.api, then)
+			moved <- answer{rec.Code, rec.Body.String()}
+		}()
+		waitForLockWaits(t, e.db, 2)
+		if err := tx.Rollback(); err != nil {
+			t.Fatal(err)
+		}
+		if a := <-attached; a.code != http.StatusCreated {
+			t.Errorf("the attach before a %s: %d %s", tc.method, a.code, a.raw)
+		}
+		if a := <-moved; a.code != tc.status {
+			t.Errorf("the %s behind an attach: %d %s", tc.method, a.code, a.raw)
+		}
+	}
+}
+
+// Once a role is recorded a detach and an attach of one name can reach one machine: the detach stands
+// as one that does not fit.
+func TestItemDetachBesideAttachOfName(t *testing.T) {
+	e := newItemEnv(t)
+	own := e.item(false, "ntp", "cluster", labels("ntp", "o1"))
+	e.assign(nil, "cluster/ntp")
+	detach := e.stored(detaches("worker", own))["id"]
+	e.stored(attach("controlplane", e.item(true, "ntp", "cluster", labels("ntp", "l1"))))
+	mustExec(t, e.db, "UPDATE waiting_change SET place = 'all'")
+	b := e.waiting()
+	if len(b.Blocked) != 1 || b.Blocked[0].Kind != blockedDoesNotFit || b.Blocked[0].Change != detach {
+		t.Errorf("blocked %+v", b.Blocked)
+	}
+}
+
+// Detaching a fragment that a profile also brings takes nothing away, so its row lists nothing.
+func TestItemDetachBesideProfileCopy(t *testing.T) {
+	e := newItemEnv(t)
+	ntp := e.item(true, "ntp", "cluster", labels("ntp", "l1"))
+	e.adoptedSharedProfile("base", ntp.revision)
+	e.adopt("fragment", "ntp", ntp.head, ntp.revision, 1)
+	e.assign([]string{"base"}, "cluster/ntp")
+	e.stored(detaches("all", ntp))
+	if raw, b := e.compare(e.robot); len(b.Changes) != 1 || len(b.Settings) != 0 {
+		t.Errorf("%.600s", raw)
+	}
+}
+
+// A row that names no head of the cluster or the library does not fit; the rest is compared.
+func TestItemRowWithNoHead(t *testing.T) {
+	e := newItemEnv(t)
+	row := e.stored(attach("all", e.item(true, "ntp", "cluster", labels("ntp", "l1"))))["id"]
+	e.stored(set("all", "", "/machine/env/BW_Y", "v"))
+	mustExec(t, e.db, "UPDATE waiting_change SET fragment = $1 WHERE id = $2", id.New(id.Fragment), row)
+	b := e.waiting()
+	if len(b.Blocked) != 1 || b.Blocked[0].Kind != blockedDoesNotFit || b.Blocked[0].Change != row || b.line("", "/machine/env/BW_Y") == "" {
+		t.Errorf("blocked %+v settings %+v", b.Blocked, b.Settings)
+	}
+	if _, w := e.compare(e.robot); !w.Withheld || len(w.Changes) != 2 {
+		t.Errorf("%+v", w)
 	}
 }
 
@@ -458,15 +635,15 @@ func TestItemOrder(t *testing.T) {
 			ids = append(ids, e.stored(bodies[n])["id"].(string))
 		}
 		b := e.waiting()
-		var lines []string
-		for _, s := range b.Settings {
-			line := b.line(s.Document, s.Pointer)
-			for n, id := range ids {
-				line = strings.ReplaceAll(line, id, "row"+string(rune('0'+order[n])))
-			}
-			lines = append(lines, s.Pointer+" "+line)
+		raw, err := json.Marshal([]any{b.Settings, b.Blocked})
+		if err != nil {
+			t.Fatal(err)
 		}
-		answers = append(answers, strings.Join(lines, "\n"))
+		said := string(raw)
+		for n, id := range ids {
+			said = strings.ReplaceAll(said, id, "row"+string(rune('0'+order[n])))
+		}
+		answers = append(answers, said)
 	}
 	if answers[0] != answers[1] || answers[0] != answers[2] || !strings.Contains(answers[0], nodeLabel("ntp")) {
 		t.Errorf("by order:\n%s\n--\n%s\n--\n%s", answers[0], answers[1], answers[2])

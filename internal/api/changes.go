@@ -563,22 +563,38 @@ func referencesAt(ctx context.Context, tx *sql.Tx, q *request, cluster, place, m
 	if err != nil {
 		return nil, err
 	}
-	more, err := r.readRevisions(attached)
-	if err != nil {
-		return nil, err
-	}
-	maps.Copy(sources, more)
-	bodies, over, err := storedSources(sources)
-	if err != nil {
-		return nil, err
-	}
 	var out []places.Key
-	for _, revision := range slices.Sorted(maps.Keys(bodies)) {
-		refs, err := places.References(bodies[revision])
+	var over *ingest.Refusal
+	look := func(sources map[string]storedSource) error {
+		bodies, tooBig, err := storedSources(sources)
 		if err != nil {
-			return nil, fmt.Errorf("source %s: %w", revision, err)
+			return err
 		}
-		out = append(out, refs...)
+		over = cmp.Or(over, tooBig)
+		for _, revision := range slices.Sorted(maps.Keys(bodies)) {
+			refs, err := places.References(bodies[revision])
+			if err != nil {
+				return fmt.Errorf("source %s: %w", revision, err)
+			}
+			out = append(out, refs...)
+		}
+		return nil
+	}
+	if err := look(sources); err != nil {
+		return nil, err
+	}
+	// One attached text at a time, so that one is in memory: the list can bring 1,000 of them.
+	for _, revision := range slices.Compact(attached) {
+		if _, read := sources[revision]; read {
+			continue
+		}
+		more, err := r.readRevisions([]string{revision})
+		if err != nil {
+			return nil, err
+		}
+		if err := look(more); err != nil {
+			return nil, err
+		}
 	}
 	if over != nil {
 		return out, textOverBound(over)
