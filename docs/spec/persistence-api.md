@@ -3056,8 +3056,9 @@ what the machine `runs`, `published`, `warnings` and `configuration` are not
 built, and Talos is not asked about the result, so `blocked` holds no refusal of
 Talos. Of the [rules for typed values](#rules-for-typed-values), those of one
 card's address are built. The web client and the command line write, list, compare
-and undo changes of settings. Neither types a card's address; the web client lists
-a card's row by what it sets. A row stored before a rule exists stays: the comparison and
+and undo changes of settings. Neither types a card's address; both list a card's row by
+what it sets, and `changes undo` takes it away. A row stored before a rule exists stays:
+the comparison and
 the typed-value rules must judge it too, and no later part may trust that a
 stored row passed them.
 
