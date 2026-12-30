@@ -250,6 +250,9 @@ func TestIdentifyRefusesDeleteTalosReadsOtherwise(t *testing.T) {
 		"a delete under a merge key":    {"merge key", "machine:\n  env:\n    <<: {$patch: delete}\n"},
 		"a delete deeper under one":     {"merge key", "machine:\n  sysctls:\n    <<: {x: {$patch: delete}}\n"},
 		"a delete in the second of two": {"YAML alias", "machine:\n  env: {B: keep}\n---\nmachine:\n  env: &d {$patch: delete}\n  sysctls: *d\n"},
+		"a name and no kind":            {"name line", "name: other\nmachine:\n  env: {A: {$patch: delete}}\n"},
+		"a name and an empty kind":      {"name line", "kind: \"\"\nname: other\nmachine:\n  sysctls: {$patch: delete}\n"},
+		"a name and the version key":    {"name line", "version: v1alpha1\nname: other\nmachine:\n  env: {$patch: delete}\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := identifyText(t, c.text)
@@ -267,10 +270,25 @@ func TestIdentifyRefusesDeleteTalosReadsOtherwise(t *testing.T) {
 		"no delete through it and none":  "machine:\n  env: {A: &v keep}\n  sysctls: {$patch: *v}\n",
 		"the delete in another document": "machine:\n  env: {A: &a keep, B: *a}\n---\nmachine:\n  sysctls: {$patch: delete}\n",
 		"a key spelled like a merge key": "machine:\n  env:\n    \"<<\": {$patch: delete}\n",
+		"an empty name and no kind":      "name: \"\"\nmachine:\n  env: {A: {$patch: delete}}\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := identifyText(t, text); err != nil {
 				t.Fatal(err)
+			}
+		})
+	}
+	// A name that no document of the type has, and a name beside other settings without a kind, the
+	// machinery refuses itself.
+	for name, text := range map[string]string{
+		"a typed document with a stray name": "apiVersion: v1alpha1\nkind: TimeSyncConfig\nname: other\nbootTimeout: {$patch: delete}\n",
+		"a name beside other settings":       "name: other\nmachine:\n  env: {A: {$patch: delete}}\n  type: worker\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := identifyText(t, text)
+			var r *Refusal
+			if !errors.As(err, &r) || r.Rule != RuleSchemaUnloadable {
+				t.Fatalf("got %v", err)
 			}
 		})
 	}

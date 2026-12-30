@@ -204,6 +204,7 @@ func plainDeletes(n *yaml.Node) bool {
 // does not enter an aliased value, takes an aliased key for its anchor's name, and takes "<<" for a key.
 // The spellings are too many to list, and a missed one removes the wrong setting, so any alias in a
 // document with a delete refuses it. Nodes are read where they are written, which holds every anchor.
+// A delete can also be read well and then find nothing to delete: see namedNowhere.
 func unlikeTalos(doc *yaml.Node) string {
 	alias := func(n *yaml.Node) bool { return n.Kind == yaml.AliasNode }
 	switch {
@@ -213,8 +214,26 @@ func unlikeTalos(doc *yaml.Node) string {
 	case holds(doc, mergedDelete):
 		return "this document writes a delete under a merge key (<<), which Talos does not merge: write the " +
 			"delete where the setting is"
+	case holds(doc, directive) && namedNowhere(doc):
+		return "this document deletes a setting and has a name line but no kind: Talos then looks for a " +
+			"document of that name and skips the delete, so take the name line out"
 	}
 	return ""
+}
+
+// namedNowhere reports whether doc has a name and neither a kind nor an apiVersion, each the first
+// member of that key, as the machinery reads them. It is then the old configuration, which has no name,
+// and a delete in it is applied to a document of that name.
+func namedNowhere(doc *yaml.Node) bool {
+	head := map[string]string{}
+	for _, root := range doc.Content {
+		for i := 0; i+1 < len(root.Content); i += 2 {
+			if _, ok := head[root.Content[i].Value]; !ok {
+				head[root.Content[i].Value] = root.Content[i+1].Value
+			}
+		}
+	}
+	return head["name"] != "" && head["kind"] == "" && head["apiVersion"] == ""
 }
 
 // holds reports whether is holds for n or a node written under it.
