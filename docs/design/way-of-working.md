@@ -262,7 +262,7 @@ Two rules hold in every step. Nothing reaches a machine without an approved plan
 - **Replaces:** drafts, assignments, layers, publishing, and making an imported configuration thinner. An import still takes its steps of today, adoption included. Only the step that published a draft now saves a version, and what was read goes into the own fragments. Today's proposals of shared fragments write into drafts, so they stop here; step 6 brings the new way.
 - **Open drafts:** publish or discard them before you install the first release with this step, which comes after step 6. The check before the update names each one, and does not stop the update. A draft that is still open after it can only be read and discarded.
 - **Standing approval rules** stay until step 13, but match less often from here on. A rule approves only the exact versions of fragments and profiles that it names. A person approves every change in an own fragment. The manual says so.
-- **To settle in the build:** how a rule is checked without assignments and import bases; what happens to changes from step 2 that still wait when this step is installed.
+- **Settled, not built:** a rule [compares the own texts of each place and the attached versions](../spec/persistence-api.md#plans-and-rules-for-a-version) with what the machine runs. Changes from step 2 that still wait [stay and are checked again](../spec/persistence-api.md#waiting-changes-and-open-drafts-at-the-update).
 
 ### Step 5. Import in one step
 
