@@ -152,12 +152,13 @@ func TestSavedClusterReleaseReadsOwnText(t *testing.T) {
 	cases := []struct {
 		name, stored string
 		listed       bool
+		overridden   bool // the own text stands as the override, else as the source
 		status       int
 	}{
-		{"a source at an own text", record(own, output), true, http.StatusOK},
-		{"an override by an own text", record("{ibr}", override), true, http.StatusOK},
-		{"a source at an own text of no release", record(own, output), false, http.StatusInternalServerError},
-		{"an override by an own text of no release", record("{ibr}", override), false, http.StatusInternalServerError},
+		{"a source at an own text", record(own, output), true, false, http.StatusOK},
+		{"an override by an own text", record("{ibr}", override), true, true, http.StatusOK},
+		{"a source at an own text of no release", record(own, output), false, false, http.StatusInternalServerError},
+		{"an override by an own text of no release", record("{ibr}", override), false, true, http.StatusInternalServerError},
 	}
 	var reviews []string
 	for i, c := range cases {
@@ -189,7 +190,8 @@ func TestSavedClusterReleaseReadsOwnText(t *testing.T) {
 				continue
 			}
 			p := decode[reviewBody](t, rec, http.StatusOK).Provenance
-			if len(p) != 1 || p[0].Source.Revision != own && (p[0].OverriddenBy == nil || p[0].OverriddenBy.Revision != own) {
+			if len(p) != 1 || (p[0].Source.Revision == own) == c.overridden ||
+				(p[0].OverriddenBy != nil && p[0].OverriddenBy.Revision == own) != c.overridden {
 				t.Errorf("saved %v, %s: %s", saved, c.name, rec.Body)
 			}
 		}
