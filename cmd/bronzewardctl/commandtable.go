@@ -161,7 +161,31 @@ var cmdTable = []cmdEntry{
 	{path: "machine unfreeze", line: "lift a machine's freeze", synopsis: "machine unfreeze <machine> --reason <text> [--cluster <cluster>]", roles: "warden",
 		notes: machineByNameNote + "\na server started for recovery, or a scope still pre-restore unaccounted, refuses an unfreeze."},
 
+	{path: "changes", line: "the changes that wait in a cluster"},
+	{path: "changes show", line: "the changes that wait", roles: "any",
+		synopsis: "changes show <cluster>",
+		notes: "<cluster> is an identifier or the name of one cluster. It lists the changes that wait; it does not say what a machine would get,\n" +
+			"which is on the page Changes of the web console. -o json and -o yaml print {changes}, each as the server answered. What you change\n" +
+			"in a draft is not listed. It needs API revision 55 or later."},
+	{path: "changes undo", line: "take a waiting change away", roles: "author",
+		synopsis: "changes undo <cluster> <change> --base <revision>",
+		notes: "<change> and <revision> are what changes show prints in CHANGE and REVISION. A change that was written again since is not undone.\n" +
+			"-o json and -o yaml print nothing, as the server answers with no body."},
+
 	{path: "config", line: "what each machine gets, and from where"},
+	{path: "config set", line: "set one setting, as a change that waits", roles: "author",
+		synopsis: "config set <cluster> <setting> <value> (--place all|controlplane|worker | --machine <machine>) [--document <Kind[/name]>] [--base <revision>]",
+		notes: "Nothing is sent to a machine: the change waits. <setting> is what the SETTING column of config show prints, and --document what its\n" +
+			"DOCUMENT column prints; leave --document out, or give v1alpha1, for the main document. The value is written as YAML: a text that looks\n" +
+			"like a number or true takes quotes, such as '\"110\"'. Give it with --file <path|->, in place of <value>, for several lines, or to keep it\n" +
+			"out of the shell history; a value that begins with - stands after --. Where a change waits at this setting already, the command is\n" +
+			"refused and prints it, with the command that replaces it: --base names the revision you saw. It needs API revision 55 or later."},
+	{path: "config unset", line: "remove what a place says of a setting, as a change that waits", roles: "author",
+		synopsis: "config unset <cluster> <setting> (--place all|controlplane|worker | --machine <machine>) [--document <Kind[/name]>] [--base <revision>]",
+		notes:    "Nothing is sent to a machine: the change waits. The arguments are those of config set, with no value. It needs API revision 58 or later."},
+	{path: "config leave-out", line: "leave a setting out at a place, as a change that waits", roles: "author",
+		synopsis: "config leave-out <cluster> <setting> (--place all|controlplane|worker | --machine <machine>) [--document <Kind[/name]>] [--base <revision>]",
+		notes:    "Nothing is sent to a machine: the change waits. The arguments are those of config set, with no value. It needs API revision 58 or later."},
 	{path: "config show", line: "each setting of a machine or a place, what gives it and what that beats", roles: "any",
 		synopsis: "config show <cluster> [--place all|controlplane|worker | --machine <machine>]",
 		notes: "<cluster> is an identifier or the name of one cluster. --place reads what the fragments give all machines, the default, or the\n" +
@@ -576,7 +600,7 @@ const helpFooter = "Run bronzewardctl help <command> for a command's flags, note
 // on that line, no flags.
 func indexText() string {
 	var b strings.Builder
-	b.WriteString("usage: bronzewardctl [global flags] <command> [arguments]\n\ncommands:\n")
+	b.WriteString("usage: bronzewardctl [global flags] <command> [arguments]\ncommands:\n") // one screen of 35 lines
 	for _, name := range topLevel() {
 		x := lookup(name)
 		what := x.line

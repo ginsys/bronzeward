@@ -32,11 +32,14 @@ const valueWidth = 48
 const importedRelease = "the release with this machine's imported configuration"
 
 func (e *env) configCmd(args []string) error {
-	_, rest, err := e.verb("config", args, verbsOf("config")...)
+	v, rest, err := e.verb("config", args, verbsOf("config")...)
 	if err != nil {
 		return err
 	}
-	return e.configShow(rest)
+	if v == "show" {
+		return e.configShow(rest)
+	}
+	return e.configWrite(v, rest)
 }
 
 func (e *env) configShow(args []string) error {

@@ -145,8 +145,8 @@ func (e *env) writeWith(c *client.Client, prep func(*client.Client) error, w *cl
 		e.collect.record(r.Body, err)
 		return nil
 	}
-	// A library removal answers 204: there is no resource to print.
-	if w.Method == http.MethodDelete && len(r.Body) == 0 && strings.HasPrefix(w.Path, "/library/") && e.output != "table" {
+	// A library removal and the undo of a waiting change answer 204: there is no resource to print.
+	if w.Method == http.MethodDelete && len(r.Body) == 0 && (strings.HasPrefix(w.Path, "/library/") || strings.Contains(w.Path, "/changes/")) && e.output != "table" {
 		return nil
 	}
 	var out []byte

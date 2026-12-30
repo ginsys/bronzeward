@@ -1,0 +1,270 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// The changes that wait (ginsys/bronzeward#1731) against a server that answers as given; internal/clitest has the
+// same commands against the real one.
+
+const changesPath = "/api/v1/clusters/" + clusterA + "/changes"
+
+func waitingRow(id, place, machine, act, pointer, value string, revision string) string {
+	row := `{"id":"` + id + `","place":"` + place + `","act":"` + act + `","document":"","pointer":"` + pointer +
+		`","author":"svc_BWSYNTH","at":"2026-12-30T05:00:00Z","revision":` + revision
+	if machine != "" {
+		row += `,"machine":"` + machine + `"`
+	}
+	if value != "" {
+		row += `,"value":` + value
+	}
+	return row + "}"
+}
+
+func listOf(items ...string) string { return `{"items":[` + strings.Join(items, ",") + `]}` }
+
+func changesAnswers(rows ...string) map[string]string {
+	machine := func(id, name, role string) string {
+		return `{"id":"` + id + `","cluster":"` + clusterA + `","name":"` + name + `","platform":"metal","talosEndpoint":"10.0.0.2","role":` + role + `}`
+	}
+	a := clusterAnswers()
+	a["GET "+changesPath] = listOf(rows...)
+	a["GET /api/v1/machines"] = listOf(machine("mch_w", "w-1", `"worker"`), machine("mch_c", "cp-1", `"controlplane"`), machine("mch_n", "new-1", "null"))
+	return a
+}
+
+func changeRefusal(status, code, members string) string {
+	return status + " " + problemHead + code + `","title":"Refused","status":` + status + "," + members + `"detail":"d"` + problemTail
+}
+
+func changesServer(t *testing.T, revision int, answers map[string]string, post string) func() []string {
+	setServerFacts(t, revision, nil)
+	resetPosted()
+	return recoveryServer(t, answers, post)
+}
+
+var setRow = waitingRow("chg_a", "worker", "", "set", "/machine/kubelet/maxPods", `"120"`, "7")
+
+func TestConfigWrite(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "v")
+	if err := os.WriteFile(file, []byte("- a\n- b\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range []struct {
+		name  string
+		args  []string
+		stdin string
+		row   string
+		body  string
+		want  []string
+	}{
+		{"set at a role", []string{"config", "set", "alpha", "/machine/kubelet/maxPods", "120", "--place", "worker"}, "", setRow,
+			`{"act":"set","place":"worker","pointer":"/machine/kubelet/maxPods","value":"120"}`,
+			[]string{"Waits at the workers: v1alpha1 /machine/kubelet/maxPods, set to 120.", "Nothing is sent to a machine. Saving comes later.",
+				seeEffect, "changes show '" + clusterA + "'", "changes undo '" + clusterA + "' 'chg_a' --base 7"}},
+		{"set for all machines from a file, the main document named", []string{"config", "set", clusterA, "/a", "--file", file, "--place", "all", "--document", "v1alpha1"}, "",
+			waitingRow("chg_b", "all", "", "set", "/a", `"- a\n- b\n"`, "2"),
+			`{"act":"set","place":"all","pointer":"/a","value":"- a\n- b\n"}`,
+			[]string{"Waits at all machines: v1alpha1 /a, set to:", "  - a", "  - b"}},
+		{"set at a machine by name from standard input, in a named document", []string{"config", "set", "alpha", "/a~1b", "--file", "-", "--machine", "w-1", "--document", "Kind/n", "--base", "3"}, "true\n",
+			waitingRow("chg_c", "machine", "mch_w", "set", "/a~1b", `"true\n"`, "4"),
+			`{"act":"set","baseRevision":3,"document":"Kind/n","machine":"mch_w","pointer":"/a~1b","value":"true\n"}`,
+			[]string{"Waits at machine w-1:", "set to true."}},
+		{"a value that begins with a dash", []string{"config", "set", "alpha", "/a", "--place", "controlplane", "--", "-1"}, "",
+			waitingRow("chg_d", "controlplane", "", "set", "/a", `"-1"`, "1"),
+			`{"act":"set","place":"controlplane","pointer":"/a","value":"-1"}`,
+			[]string{"Waits at the control planes: v1alpha1 /a, set to -1."}},
+		{"unset at a machine", []string{"config", "unset", "alpha", "/a", "--machine", "mch_w"}, "",
+			waitingRow("chg_e", "machine", "mch_w", "unset", "/a", "", "1"),
+			`{"act":"unset","machine":"mch_w","pointer":"/a"}`,
+			[]string{"Waits at machine mch_w: v1alpha1 /a, removes this machine's setting."}},
+		{"leave out at a role", []string{"config", "leave-out", "alpha", "/a", "--place", "worker"}, "",
+			waitingRow("chg_f", "worker", "", "leave-out", "/a", "", "1"),
+			`{"act":"leave-out","place":"worker","pointer":"/a"}`,
+			[]string{"Waits at the workers: v1alpha1 /a, left out here."}},
+		{"a value the caller is not shown", []string{"config", "set", "alpha", "/a", "1", "--place", "all"}, "",
+			waitingRow("chg_g", "all", "", "set", "/a", "", "1"), `{"act":"set","place":"all","pointer":"/a","value":"1"}`,
+			[]string{"set to a value not shown to you."}},
+	} {
+		t.Run(x.name, func(t *testing.T) {
+			changesServer(t, 62, changesAnswers(), x.row)
+			var out string
+			withStdin(t, x.stdin, func() { out = ctl(t, x.args...) })
+			if got := posted(); len(got) != 1 || got[0] != x.body {
+				t.Errorf("sent %q; want %s", got, x.body)
+			}
+			for _, w := range x.want {
+				wantIn(t, out, squashed(w))
+			}
+		})
+	}
+	t.Run("-o json is the answer", func(t *testing.T) {
+		changesServer(t, 62, changesAnswers(), setRow)
+		code, out, errOut := runDrift(t, "config", "set", "alpha", "/a", "1", "--place", "all", "-o", "json")
+		if code != 0 || strings.TrimSpace(out) != setRow {
+			t.Errorf("exit %d, %q, %q", code, out, errOut)
+		}
+	})
+}
+
+func TestConfigWriteNotSent(t *testing.T) {
+	for _, x := range []struct {
+		args, want string
+		revision   int
+	}{
+		{"config set alpha /a 1", "--place or --machine, one of the two", 62},
+		{"config set alpha /a 1 --place all --machine w-1", "--place or --machine, one of the two", 62},
+		{"config set alpha /a 1 --place workers", "--place is all, controlplane or worker, not workers", 62},
+		{"config set alpha /a --place all", "a cluster, a setting and a value", 62},
+		{"config set alpha /a 1 --file x --place all", "takes a cluster and a setting, got 3", 62},
+		{"config unset alpha /a 1 --place all", "takes a cluster and a setting, got 3", 62},
+		{"config set alpha /a 1 --place all --base 0", "--base is the revision that changes show prints", 62},
+		{"config set alpha /a 1 --place all", "needs revision 55", 54},
+		{"config unset alpha /a --place all", "needs revision 58", 57},
+		{"config leave-out alpha /a --place all", "needs revision 58", 57},
+		{"changes show alpha", "needs revision 55", 54},
+		{"changes undo alpha chg_a", "changes undo takes --base", 62},
+		{"changes undo alpha chg_a --base 1", "needs revision 55", 54},
+	} {
+		changesServer(t, x.revision, changesAnswers(), setRow)
+		code, out, errOut := runDrift(t, strings.Fields(x.args)...)
+		if code == 0 || out != "" || !strings.Contains(errOut, x.want) || len(posted()) != 0 {
+			t.Errorf("%s: exit %d, stdout %q, stderr %q, posted %q; want %q", x.args, code, out, errOut, posted(), x.want)
+		}
+	}
+	changesServer(t, 62, changesAnswers(), setRow)
+	code, _, errOut := runDrift(t, "config", "set", "alpha", "/a", "a: 1\nb: 2", "--place", "all")
+	if code != 2 || !strings.Contains(errOut, "is given with --file") || len(posted()) != 0 {
+		t.Errorf("a value of two lines as an argument: exit %d, %q", code, errOut)
+	}
+}
+
+func TestConfigWriteRefused(t *testing.T) {
+	row := `"change":"chg_a","revision":7,"author":"svc_BWSYNTH","at":"2026-12-30T05:00:00Z",`
+	for _, x := range []struct {
+		name, act, members, status, code string
+		extra                            []string
+		want, not                        []string
+	}{
+		{"a change waits there", "set", `"rule":"stale-base",` + row, "409", "conflict", nil,
+			[]string{"svc_BWSYNTH changed this at 2026-12-30T05:00:00Z: Set to 120.", "To replace it: bronzewardctl --context lab config set '" + clusterA + "'", "'121' --base '7'"}, []string{"Waits at", "Next:"}},
+		{"it moved", "set", `"rule":"stale-base",` + row, "409", "conflict", []string{"--base", "3"},
+			[]string{"To replace it:", "--base '7'"}, []string{"--base '3'"}},
+		{"nothing waits any more", "set", `"rule":"stale-base",`, "409", "conflict", []string{"--base", "3"},
+			[]string{"what waits here was not as shown", "config set"}, []string{"To replace", "--base '", "Next:"}},
+		{"held by another", "set", `"rule":"overlaps","change":"chg_a",`, "409", "conflict", nil,
+			[]string{"A change that waits holds this setting or is inside it. Waiting at v1alpha1 /machine/kubelet/maxPods: Set to 120. Undo it first.", "changes undo '" + clusterA + "' 'chg_a' --base 7"}, nil},
+		{"nothing here", "unset", `"rule":"nothing-here",`, "409", "conflict", nil,
+			[]string{"To leave it out here instead: bronzewardctl --context lab config leave-out '" + clusterA + "'"}, nil},
+		{"own text", "set", `"rule":"own-text",`, "403", "forbidden", nil, []string{"own-text"}, []string{"To replace"}},
+	} {
+		t.Run(x.name, func(t *testing.T) {
+			a := changesAnswers(setRow)
+			a["POST "+changesPath] = changeRefusal(x.status, x.code, x.members)
+			changesServer(t, 62, a, "")
+			args := []string{"config", x.act, "alpha", "/machine/kubelet/maxPods", "--place", "worker"}
+			if x.act == "set" {
+				args = append(args, "121")
+			}
+			code, out, errOut := runDrift(t, append(args, x.extra...)...)
+			if code != 1 || out != "" || len(posted()) != 1 {
+				t.Errorf("exit %d, stdout %q, posted %q", code, out, posted())
+			}
+			shown := strings.ReplaceAll(errOut, "bronzewardctl '--context' 'lab'", "bronzewardctl")
+			for _, w := range x.want {
+				if !strings.Contains(shown, w) {
+					t.Errorf("stderr lacks %q:\n%s", w, errOut)
+				}
+			}
+			for _, w := range x.not {
+				if strings.Contains(shown, w) {
+					t.Errorf("stderr holds %q:\n%s", w, errOut)
+				}
+			}
+		})
+	}
+}
+
+// TestConfigWriteUnknown: the line that repeats a write names the cluster and the machine by identifier and asks for
+// the value on standard input again.
+func TestConfigWriteUnknown(t *testing.T) {
+	a := changesAnswers()
+	a["POST "+changesPath] = changeRefusal("500", "internal", "")
+	changesServer(t, 62, a, "")
+	var code int
+	var errOut string
+	withStdin(t, "120\n", func() {
+		code, _, errOut = runDrift(t, "config", "set", "alpha", "/a", "--file", "-", "--machine", "w-1")
+	})
+	for _, w := range []string{"outcome unknown", "give the value on standard input again", "'" + clusterA + "'", "--machine 'mch_w'", "--file '-'"} {
+		if code != 3 || !strings.Contains(errOut, w) {
+			t.Errorf("exit %d, stderr lacks %q:\n%s", code, w, errOut)
+		}
+	}
+}
+
+func TestChangesUndo(t *testing.T) {
+	undo := "DELETE " + changesPath + "/chg_a"
+	for _, x := range []struct {
+		name, answer string
+		code         int
+		want         string
+	}{
+		{"done", "204 ", 0, "Undone: v1alpha1 /machine/kubelet/maxPods, Workers."},
+		{"gone", strings.Replace(changeRefusal("404", "not-found", ""), `"detail":"d`, `"detail":"no such change`, 1), 1, "Nothing was undone. This was gone already."},
+		{"written again", changeRefusal("409", "conflict", `"rule":"stale-base","change":"chg_a","revision":7,`), 1,
+			"Nothing was undone: svc_BWSYNTH changed v1alpha1 /machine/kubelet/maxPods, Workers at 2026-12-30T05:00:00Z.\nIt is now: Set to 120.\nTo undo it as it is now: bronzewardctl"},
+	} {
+		t.Run(x.name, func(t *testing.T) {
+			a := changesAnswers(setRow)
+			a[undo] = x.answer
+			changesServer(t, 62, a, "")
+			code, out, errOut := runDrift(t, "changes", "undo", "alpha", "chg_a", "--base", "6")
+			if code != x.code || !strings.Contains(out+errOut, x.want) {
+				t.Errorf("exit %d, stdout %q, stderr %q; want %q", code, out, errOut, x.want)
+			}
+			if !strings.Contains(strings.Join(uris(), "\n"), undo+"?baseRevision=6") {
+				t.Errorf("sent %q", uris())
+			}
+		})
+	}
+	a := changesAnswers(setRow)
+	a[undo] = "204 "
+	changesServer(t, 62, a, "")
+	if code, out, errOut := runDrift(t, "changes", "undo", "alpha", "chg_a", "--base", "7", "-o", "json"); code != 0 || out != "" {
+		t.Errorf("-o json: exit %d, %q, %q", code, out, errOut)
+	}
+}
+
+// TestChangesShow: the list of what waits, the wider places first, a machine by its name; it says nothing of what a
+// machine would get, and reads no comparison.
+func TestChangesShow(t *testing.T) {
+	here := waitingRow("chg_m", "machine", "mch_w", "unset", "/b", "", "9")
+	changesServer(t, 62, changesAnswers(here, setRow), "")
+	out := ctl(t, "changes", "show", "alpha")
+	wantIn(t, out, "CHANGE REVISION PLACE DOCUMENT SETTING WHAT WHO WHEN",
+		"chg_a 7 Workers v1alpha1 /machine/kubelet/maxPods Set to 120 svc_BWSYNTH 2026-12-30T05:00:00Z",
+		"chg_m 9 w-1 v1alpha1 /b Removes this machine's setting", "Nothing is sent to a machine. Saving comes later.",
+		"What you change in a draft is not listed here.", seeEffect, "To undo one:")
+	if strings.Index(out, "chg_a") > strings.Index(out, "chg_m") || strings.Contains(out, "Nothing changes") ||
+		strings.Contains(strings.Join(uris(), " "), "comparison") {
+		t.Errorf("the order, or a comparison:\n%s", out)
+	}
+	for _, x := range []struct {
+		rows []string
+		want string
+	}{{[]string{here, setRow}, `{"changes":[` + here + "," + setRow + `]}`}, {nil, `{"changes":[]}`}} {
+		changesServer(t, 62, changesAnswers(x.rows...), "")
+		code, out, errOut := runDrift(t, "changes", "show", "alpha", "-o", "json")
+		if code != 0 || strings.TrimSpace(out) != x.want {
+			t.Errorf("-o json: exit %d, %q, %q; want %q", code, errOut, out, x.want)
+		}
+	}
+	t.Run("nothing waits", func(t *testing.T) {
+		changesServer(t, 55, changesAnswers(), "")
+		wantIn(t, ctl(t, "changes", "show", "alpha"), "No change waits in this cluster.")
+	})
+}
