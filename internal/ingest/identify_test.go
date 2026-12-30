@@ -231,26 +231,56 @@ func TestIdentifyAcceptsDeleteDirectives(t *testing.T) {
 	}
 }
 
-// The machinery takes a delete only where $patch and delete are written out: through an alias they are
-// settings, which a reader here would show as left out. So a new text that writes either so is refused,
-// and a stored one is read as before.
-func TestIdentifyRefusesAliasedDelete(t *testing.T) {
-	for name, text := range map[string]string{
-		"value in a map of free names":        "machine:\n  env: {A: &d delete}\n  sysctls: {$patch: *d}\n",
-		"value and a member":                  "machine:\n  env: {A: &d delete}\n  sysctls: {$patch: *d, y: a}\n",
-		"key":                                 "machine:\n  env: {A: &p $patch}\n  sysctls: {*p : delete}\n",
-		"value in a typed block":              "machine:\n  env: {A: &d delete}\n  network: {$patch: *d}\n",
-		"value and a member in a typed block": "machine:\n  env: {A: &d delete}\n  network: {$patch: *d, hostname: a}\n",
-		"key in a typed block":                "machine:\n  env: {A: &p $patch}\n  network: {*p : delete}\n",
-		"value in a list entry":               "machine:\n  env: {A: &d delete}\n  certSANs: [{$patch: *d}]\n",
+// The machinery follows no alias and no merge key where it reads a delete, and a reader here follows an
+// alias. So a new document that holds a delete beside an alias, or under a merge key, is refused and the
+// person is told what to write; a stored one is read as before.
+func TestIdentifyRefusesDeleteTalosReadsOtherwise(t *testing.T) {
+	for name, c := range map[string]struct{ says, text string }{
+		"value through an alias":        {"YAML alias", "machine:\n  env: {A: &d delete}\n  sysctls: {$patch: *d}\n"},
+		"value and a member":            {"YAML alias", "machine:\n  env: {A: &d delete}\n  sysctls: {$patch: *d, y: a}\n"},
+		"key through an alias":          {"YAML alias", "machine:\n  env: {A: &p $patch}\n  sysctls: {*p : delete}\n"},
+		"value in a typed block":        {"YAML alias", "machine:\n  env: {A: &d delete}\n  network: {$patch: *d}\n"},
+		"key in a typed block":          {"YAML alias", "machine:\n  env: {A: &p $patch}\n  network: {*p : delete}\n"},
+		"value in a list entry":         {"YAML alias", "machine:\n  env: {A: &d delete}\n  certSANs: [{$patch: *d}]\n"},
+		"a whole delete used again":     {"YAML alias", "machine:\n  env: &d {$patch: delete}\n  sysctls: *d\n"},
+		"an aliased key above a delete": {"YAML alias", "machine:\n  env: {A: &n target}\n  sysctls: {*n : {$patch: delete}}\n"},
+		"no delete through it, one by":  {"YAML alias", "machine:\n  env: {A: &v keep, B: {$patch: delete}}\n  sysctls: {$patch: *v}\n"},
+		"an aliased name beside one":    {"YAML alias", "machine:\n  env: {A: &n first}\n  sysctls: {$patch: delete}\nname: *n\n"},
+		"an alias far from the delete":  {"YAML alias", "machine:\n  certSANs: [&a a.example.test, *a]\ncluster:\n  apiServer: {env: {$patch: delete}}\n"},
+		"a delete under a merge key":    {"merge key", "machine:\n  env:\n    <<: {$patch: delete}\n"},
+		"a delete deeper under one":     {"merge key", "machine:\n  sysctls:\n    <<: {x: {$patch: delete}}\n"},
+		"a delete in the second of two": {"YAML alias", "machine:\n  env: {B: keep}\n---\nmachine:\n  env: &d {$patch: delete}\n  sysctls: *d\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := identifyText(t, text)
+			_, err := identifyText(t, c.text)
 			var r *Refusal
-			if !errors.As(err, &r) || r.Rule != RuleSchemaUnloadable {
+			if !errors.As(err, &r) || r.Rule != RuleSchemaUnloadable || !strings.Contains(r.Detail, c.says) {
 				t.Fatalf("got %v", err)
 			}
 		})
+	}
+	// An alias with no delete in its document says the same to both readers: also "$patch" written as an
+	// alias of a word that deletes nothing, which the input check now takes (a library save still refuses
+	// it, as any "$patch" that is no delete).
+	for name, text := range map[string]string{
+		"an alias and no delete":         "machine:\n  env: {A: &a keep, B: *a}\n",
+		"no delete through it and none":  "machine:\n  env: {A: &v keep}\n  sysctls: {$patch: *v}\n",
+		"the delete in another document": "machine:\n  env: {A: &a keep, B: *a}\n---\nmachine:\n  sysctls: {$patch: delete}\n",
+		"a key spelled like a merge key": "machine:\n  env:\n    \"<<\": {$patch: delete}\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := identifyText(t, text); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+	// The machinery loads no merge key here, delete or not, so the rule alone is asked.
+	var merging yaml.Node
+	if err := yaml.Unmarshal([]byte("machine:\n  env:\n    <<: {A: keep}\n  sysctls: {$patch: delete}\n"), &merging); err != nil {
+		t.Fatal(err)
+	}
+	if why := unlikeTalos(&merging); why != "" {
+		t.Errorf("a merge key with no delete in it: %s", why)
 	}
 	stored, err := Stored("machine:\n  env: {A: &d delete}\n  sysctls: {$patch: *d}\n", Declarations{})
 	if err != nil {

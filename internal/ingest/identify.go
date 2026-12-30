@@ -45,8 +45,8 @@ func identify(docs []*yaml.Node, marks []Path) ([]*target, error) {
 	}
 	for i := range docs {
 		// Here and not in plainDeletes, which also reads what is stored already.
-		if aliasedDelete(docs[i]) {
-			return nil, refuse(RuleSchemaUnloadable, fmt.Sprintf("doc[%d]", i))
+		if why := unlikeTalos(docs[i]); why != "" {
+			return nil, &Refusal{Rule: RuleSchemaUnloadable, Paths: []string{fmt.Sprintf("doc[%d]", i)}, Detail: why}
 		}
 		pointers, err := schemaPointers(docs[i], i, nil)
 		if err != nil {
@@ -199,19 +199,51 @@ func plainDeletes(n *yaml.Node) bool {
 	return true
 }
 
-// aliasedDelete reports whether a mapping under n writes the key "$patch", or its value, as an alias.
-// The machinery reads neither as a directive but as a setting, while a reader that follows aliases
-// takes it for a delete. Aliases are not followed: the node they name is checked where it is written.
-func aliasedDelete(n *yaml.Node) bool {
+// unlikeTalos says why a document is refused whose delete the machinery can read otherwise than it is
+// written to be read, or "". Where the machinery reads a delete it follows no alias and no merge key: it
+// does not enter an aliased value, takes an aliased key for its anchor's name, and takes "<<" for a key.
+// The spellings are too many to list, and a missed one removes the wrong setting, so any alias in a
+// document with a delete refuses it. Nodes are read where they are written, which holds every anchor.
+func unlikeTalos(doc *yaml.Node) string {
+	alias := func(n *yaml.Node) bool { return n.Kind == yaml.AliasNode }
+	switch {
+	case holds(doc, alias) && holds(doc, deleteWhereFollowed):
+		return "this document deletes a setting and also uses a YAML alias (written *name): Talos can read " +
+			"the two together differently, so write the aliased value out"
+	case holds(doc, mergedDelete):
+		return "this document writes a delete under a merge key (<<), which Talos does not merge: write the " +
+			"delete where the setting is"
+	}
+	return ""
+}
+
+// holds reports whether is holds for n or a node written under it.
+func holds(n *yaml.Node, is func(*yaml.Node) bool) bool {
+	return is(n) || slices.ContainsFunc(n.Content, func(c *yaml.Node) bool { return holds(c, is) })
+}
+
+// deleteWhereFollowed reports whether n is a delete directive to a reader that follows aliases.
+func deleteWhereFollowed(n *yaml.Node) bool {
 	if n.Kind == yaml.MappingNode {
 		for i := 0; i+1 < len(n.Content); i += 2 {
-			k, v := n.Content[i], n.Content[i+1]
-			if deref(k).Value == "$patch" && (k.Kind == yaml.AliasNode || v.Kind == yaml.AliasNode) {
+			if deref(n.Content[i]).Value == "$patch" && deref(n.Content[i+1]).Value == "delete" {
 				return true
 			}
 		}
 	}
-	return slices.ContainsFunc(n.Content, aliasedDelete)
+	return false
+}
+
+// mergedDelete reports whether a merge key of n holds a delete directive.
+func mergedDelete(n *yaml.Node) bool {
+	if n.Kind == yaml.MappingNode {
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			if n.Content[i].ShortTag() == "!!merge" && holds(n.Content[i+1], directive) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // documentSelector reports whether the root of a document is the delete selector for a HostnameConfig:

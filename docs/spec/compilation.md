@@ -652,8 +652,14 @@ give a node a path that reads as an embedded document's.
    without ever being loaded. A directive in a list entry refuses the input
    too, since the member that selects the entry is dropped unloaded and could
    hold a schema secret; list-element overrides by selector are not run (§15).
-   A `$patch` whose key or value is written as a YAML alias refuses the input
-   as well: the machinery reads it as a setting, not as a directive.
+   Where the machinery reads a delete it follows neither a YAML alias nor a
+   merge key: it does not enter an aliased value, takes an aliased key for its
+   anchor's name, and takes `<<` for a key, so it can remove another setting
+   than the one the text reads as removing. A document that holds a delete and
+   writes a YAML alias anywhere, or writes a delete under a merge key,
+   therefore refuses the input. The cost is that an alias which both would have
+   read alike refuses it too; the aliased value is then written out. Each
+   document of a stream counts alone.
    One document is accepted whole: the delete selector for a `HostnameConfig`,
    whose root holds exactly `$patch: delete`, `apiVersion: v1alpha1` and
    `kind: HostnameConfig`, each a plain string (the form §6.1 item 5 deletes the
