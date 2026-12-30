@@ -22,6 +22,8 @@ import (
 type shapedText struct {
 	field, shape string
 	env          []string // the anchors that the aliases point at
+	second       string   // what the second card, eth1, holds: "addresses", "mtu", or "" for one card alone
+	table        bool     // eth0's document has a second default route, in another table
 }
 
 // spellings are the ways a member can be written; "" leaves it out.
@@ -105,7 +107,13 @@ func (s *shapedText) oldList() string {
 	entry := block(s.scalar("interface", "eth0"), "mtu: 9000", s.scalar("dhcp", "true"), s.scalar("ignore", "false"),
 		s.scalar("deviceSelector", "null"), s.list("addresses", "192.0.2.5/24"),
 		s.above("routes", s.list("routes", route, "{network: 10.0.0.0/8, gateway: 192.0.2.254, metric: 5}"), "network", "gateway"))
-	network := s.above("network", s.tagged("netblock", "network", "{"+s.tagged("interfaces", "interfaces", "["+entry+", {interface: eth1, addresses: [198.51.100.9/24], dhcp: true}]")+"}"),
+	switch s.second {
+	case "addresses":
+		entry += ", {interface: eth1, addresses: [198.51.100.9/24], dhcp: true}"
+	case "mtu":
+		entry += ", {interface: eth1, mtu: 9000}"
+	}
+	network := s.above("network", s.tagged("netblock", "network", "{"+s.tagged("interfaces", "interfaces", "["+entry+"]")+"}"),
 		"interface", "dhcp", "ignore", "deviceSelector", "addresses", "routes")
 	env := ""
 	if len(s.env) > 0 {
@@ -116,12 +124,23 @@ func (s *shapedText) oldList() string {
 
 // document is a LinkConfig of eth0 beside one of eth1, without the v1alpha1 document before them.
 func (s *shapedText) document() string {
-	route := block(s.scalar("destination", "0.0.0.0/0"), s.scalar("gateway", "192.0.2.1"), s.scalar("table", "main"))
+	routes := []string{block(s.scalar("destination", "0.0.0.0/0"), s.scalar("gateway", "192.0.2.1"), s.scalar("table", "main")),
+		"{destination: 10.0.0.0/8, gateway: 192.0.2.254, metric: 5}"}
+	if s.table {
+		routes = append(routes, `{gateway: 192.0.2.2, table: "100"}`)
+	}
 	lines := []string{"apiVersion: v1alpha1", "kind: LinkConfig", s.scalar("name", "eth0"), "mtu: 9000",
 		s.above("addresses", s.list("addresses", block(s.scalar("address", "192.0.2.5/24"))), "address"),
-		s.above("routes", s.list("routes", route, "{destination: 10.0.0.0/8, gateway: 192.0.2.254, metric: 5}"), "destination", "gateway", "table")}
-	return strings.Join(slices.DeleteFunc(lines, func(l string) bool { return l == "" }), "\n") +
-		"\n---\napiVersion: v1alpha1\nkind: LinkConfig\nname: eth1\naddresses: [{address: 198.51.100.9/24}]\n"
+		s.above("routes", s.list("routes", routes...), "destination", "gateway", "table")}
+	out := strings.Join(slices.DeleteFunc(lines, func(l string) bool { return l == "" }), "\n") + "\n"
+	const second = "---\napiVersion: v1alpha1\nkind: LinkConfig\nname: eth1\n"
+	switch s.second {
+	case "addresses":
+		out += second + "addresses: [{address: 198.51.100.9/24}]\n"
+	case "mtu":
+		out += second + "mtu: 9000\n"
+	}
+	return out
 }
 
 // rest is what Talos reads of the card name that a row does not state.
@@ -216,10 +235,39 @@ func TestEditCardSpellings(t *testing.T) {
 	docFields := []string{"name", "addresses", "address", "routes", "destination", "gateway", "table"}
 	rows := []cardText{{list(), list(), false}, {list("203.0.113.10/24"), list("203.0.113.1"), false}, {list(), list(), true}}
 	taken, seen := 0, map[string]int{}
-	for where, fields := range map[string][]string{"own list": oldFields, "own document": docFields, "library document": docFields} {
+	type variant struct {
+		where, second, card string
+		table               bool
+	}
+	// Every member is spelled in turn for a write of eth0 beside an eth1 with an address. The other
+	// layouts are written plain: with one card, with a second card that the write can move ahead of, and
+	// with a second default route in another table.
+	variants := map[variant][]string{
+		{"own list", "addresses", "eth0", false}:         oldFields,
+		{"own document", "addresses", "eth0", false}:     docFields,
+		{"library document", "addresses", "eth0", false}: docFields,
+	}
+	for _, where := range []string{"own list", "own document", "library document"} {
+		for _, second := range []string{"addresses", "mtu", ""} {
+			for _, card := range []string{"eth0", "eth1"} {
+				// The old list's routes have no table.
+				for _, table := range []bool{false, where != "own list"} {
+					if v := (variant{where, second, card, table}); variants[v] == nil && (card == "eth0" || second != "") {
+						variants[v] = []string{""}
+					}
+				}
+			}
+		}
+	}
+	for v, fields := range variants {
+		where, card := v.where, v.card
 		for _, field := range fields {
-			for _, shape := range spellings {
-				s := &shapedText{field: field, shape: shape}
+			shapes := spellings
+			if field == "" {
+				shapes = []string{"plain"}
+			}
+			for _, shape := range shapes {
+				s := &shapedText{field: field, shape: shape, second: v.second, table: v.table}
 				var own, library string
 				switch where {
 				case "own list":
@@ -229,7 +277,7 @@ func TestEditCardSpellings(t *testing.T) {
 				default:
 					own, library = "version: v1alpha1\nmachine:\n  type: worker\n", s.document()
 				}
-				name := strings.Join([]string{where, field, shape}, ", ")
+				name := fmt.Sprintf("%v, %s, %s", v, field, shape)
 				ownText, ok := stored(own)
 				libraryText, libraryOK := ingest.Sanitized{}, true
 				if library != "" {
@@ -257,7 +305,7 @@ func TestEditCardSpellings(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					c.Name, c.Documents = "eth0", true
+					c.Name, c.Documents = card, true
 					c.Around = []ingest.Sanitized{libraryText}
 					texts := []ingest.Sanitized{ownText, libraryText}
 					out, unfit, err := places.Edit(ownText, []places.Change{{Act: places.ActSet, Key: places.CardList, Card: &c}})
@@ -265,7 +313,7 @@ func TestEditCardSpellings(t *testing.T) {
 						t.Errorf("%s: %v", name, err)
 						continue
 					}
-					if len(unfit) > 0 || places.CardReference(texts[:1+min(1, len(library))], "eth0") {
+					if len(unfit) > 0 || places.CardReference(texts[:1+min(1, len(library))], card) {
 						seen["refused"]++
 						continue
 					}
@@ -279,25 +327,29 @@ func TestEditCardSpellings(t *testing.T) {
 						continue
 					}
 					taken++
-					card, others := split(placestest.TalosReads(t, after), "eth0 ")
-					_, was := split(placestest.TalosReads(t, before), "eth0 ")
+					of, others := split(placestest.TalosReads(t, after), card+" ")
+					had, was := split(placestest.TalosReads(t, before), card+" ")
 					var want []string
 					for _, a := range c.Addresses {
-						want = append(want, "eth0 address "+a.String())
+						want = append(want, card+" address "+a.String())
 					}
 					for _, g := range c.Gateways {
-						want = append(want, "eth0 route default via "+g.String())
+						want = append(want, card+" route default via "+g.String())
+					}
+					// The route in another table stays; Talos' reading here does not name the table.
+					if other := card + " route default via 192.0.2.2"; slices.Contains(had, other) {
+						want = append(want, other)
 					}
 					if c.DHCP {
-						want = append(want, "eth0 dhcp4")
+						want = append(want, card+" dhcp4")
 					}
-					stated := slices.DeleteFunc(card, func(line string) bool {
+					stated := slices.DeleteFunc(of, func(line string) bool {
 						return strings.Contains(line, " dhcp6") || strings.Contains(line, " route ") && !strings.Contains(line, " route default ")
 					})
 					slices.Sort(want)
-					if !slices.Equal(stated, want) || !slices.Equal(others, was) || rest(t, after, "eth0") != rest(t, before, "eth0") {
+					if !slices.Equal(stated, want) || !slices.Equal(others, was) || rest(t, after, card) != rest(t, before, card) {
 						t.Errorf("%s, row %s: card %q want %q; others %q were %q; rest %q was %q", name, strconv.Itoa(n),
-							stated, want, others, was, rest(t, after, "eth0"), rest(t, before, "eth0"))
+							stated, want, others, was, rest(t, after, card), rest(t, before, card))
 					}
 				}
 			}
