@@ -189,7 +189,8 @@ func projectHostname(source string, name sql.NullString, recorded bool, node sql
 // projection must encode back to the stored value exactly: the decoder matches a field name in any
 // case and reads a null as absent, and either would otherwise answer a record that was not stored.
 // A source is the machine's own import base or one of the release's fragment source revisions, and
-// an override one of those fragment revisions (compilation §8.2).
+// an override one of those fragment revisions (compilation §8.2). fragments holds the release's own
+// texts too, which a later release compiles from (persistence-api.md §11.1).
 func projectProvenance(stored []byte, importBase string, fragments []string) ([]provenanceRecord, error) {
 	dec := json.NewDecoder(bytes.NewReader(stored))
 	dec.DisallowUnknownFields()
@@ -361,8 +362,9 @@ func getReview(a *API, w http.ResponseWriter, q *request) {
 		// not a permitted reader (persistence and API §3.2.1).
 		err := tx.QueryRowContext(ctx, `SELECT release, machine, mode, CASE WHEN NOT w.hidden THEN redacted END,
 				CASE WHEN w.hidden THEN '[]' ELSE provenance::text END, import_base_revision,
-				COALESCE((SELECT string_agg(fragment_revision, ',') FROM release_source s
-					WHERE s.release = m.release AND fragment_revision IS NOT NULL), ''), hostname_source, hostname_name,
+				COALESCE((SELECT string_agg(revision, ',') FROM (
+					SELECT fragment_revision AS revision FROM release_source s WHERE s.release = m.release AND fragment_revision IS NOT NULL
+					UNION ALL SELECT own_text FROM release_own_text o WHERE o.release = m.release) a), ''), hostname_source, hostname_name,
 				node_name_recorded, node_name, w.hidden
 			FROM release_machine m, LATERAL (SELECT NOT $3::boolean AND import_base_hidden(m.import_base_revision) AS hidden) w
 			WHERE release = $1 AND machine = $2`, rel, m, permittedReader(q, cluster)).Scan(&b.Release, &b.Machine, &b.Mode,

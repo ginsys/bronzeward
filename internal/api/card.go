@@ -320,6 +320,10 @@ func storeChange(ctx context.Context, tx *sql.Tx, cluster string, same *changeBo
 		}
 		status, b.ID = http.StatusCreated, id.New(id.Change)
 	}
+	// The row takes a new text, so the secret references of its old one go (§11.1).
+	if _, err := tx.ExecContext(ctx, `DELETE FROM waiting_change_reference WHERE change = $1`, b.ID); err != nil {
+		return result{}, err
+	}
 	if err := tx.QueryRowContext(ctx, `INSERT INTO waiting_change (id, cluster, act, place, machine, document, pointer, card, text, author, at, revision)
 		VALUES ($1, $2, $3, $4, nullif($5, ''), $6, $7, $8, $9, $10, now(), $11)
 		ON CONFLICT (cluster, place, machine, document, pointer, card, fragment, profile)

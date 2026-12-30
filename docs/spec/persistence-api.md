@@ -186,7 +186,7 @@ rel_fgqvcvz3ck7h7234ljgdbzsj6m
 | `ep` | recovery epoch | `act` | act record |
 | `req` | API request | `rul` | standing approval rule (§10.3.3) |
 | `grt` | stored grant (§10.6) | `cdl` | cluster deletion (§3.6) |
-| `chg` | change that waits (§3.7) | | |
+| `chg` | change that waits (§3.7) | `own` | own text of a version (§11) |
 
 A collision is not checked for beyond the primary-key constraint, which refuses
 it. The manager machine ID of design §4.4, a "stable UUID allocated by this
@@ -235,7 +235,9 @@ statement.
 
 | Entity | Kind | Holds | Owner of semantics |
 | --- | --- | --- | --- |
-| Cluster | mutable, revisioned | name, endpoint, Talos cluster ID (unique, §7.3), contract, status | this contract |
+| Cluster | mutable, revisioned | name, endpoint, Talos cluster ID (unique, §7.3), contract, status, whether a later release saved it (§11.1) | this contract |
+| WaitingChangeReference | mutable | the secret references of a waiting change's text; written by no route yet (§11.1) | this contract |
+| OwnTextReference, ReleaseOwnText | immutable | the secret references of a version's own text, and the own texts a release was compiled from; written by no route yet (§11.1) | this contract |
 | Machine | mutable, revisioned | `mch` id, identity key: its SMBIOS UUID or, for a machine that reports none, its Talos node ID, fixed at inventory (unique, §7.3), hardware evidence, cluster membership, an optional name, unique within the cluster (§3.5), Talos endpoint (§3.3), platform mode: `metal`, `container` or `cloud`, required at inventory with no default and fixed there, the mode its configuration validates in and its release machines record (compilation §6 step 8; choice §17.32), current freeze and recovery scope state (projected from their facts), machine revision counter (§5, T7) | this contract; freeze and scope state are execution and recovery's |
 | MachineEndpointChange | immutable | a machine's previous Talos endpoint and new one, who changed it, role, epoch, time (§3.3) | this contract |
 | FirstKeyAct | immutable | a cluster's first-key supply or replacement: the cluster, the kind, whether it replaced a key, the CA certificate's fingerprint, the CA key's version identity (path, version, `created_time`), who, role, epoch, time; never a value (§3.4) | this contract |
@@ -4430,7 +4432,9 @@ Handling in the PoC:
   reference rows naming those paths and the claims their claim components name
   in one statement, inside a read-only transaction, so that both come from one snapshot under read committed
   (rule 3 of §5): read apart, a draft transaction committing between the two
-  reads would show a generation unreferenced and its claim `released`. It
+  reads would show a generation unreferenced and its claim `released`. The
+  reference rows are those of import base and fragment revisions, of waiting
+  changes and of own texts (§11.1). It
   reports each listed path that no committed reference row names and whose
   claim row does not record `held`, `resumed` or `paused`, with
   the claim's id and, where its row exists, its state, creation time and
@@ -6326,7 +6330,7 @@ counter, not the ETag token, so the token is not named.
 | 403 | `identity-revoked` | the principal was revoked (§10.4) |
 | 404 | `not-found` | no such resource or route |
 | 409 | `stale-input` | a publication input moved, or a name the draft introduces was introduced first (§4.2); also T3 refusing missing, misbound or superseded publication evidence, including changed endpoints and higher-basis unread or contradicting observations (§6.1.1) |
-| 409 | `conflict` | the resource is in a state that refuses the act (a published draft: a publication request's refusal also names its release, and the refusal of a draft update, a removal or a discard names the draft only; an update or discard of a draft with a `queued` or `running` publish operation, which the body names (§3.1); a plan that is not `proposed` and not awaiting re-approval in the current epoch, or whose expiry passed before the approval's time, the body naming the plan and its state (`expired` for the latter); a second approval in one epoch; a revocation of an approval already revoked, naming the approval; a revocation of an approval rule that has a recorded end (§10.3.3); a cancellation of a plan that reads `revoked`, `cancelled` or `expired` at the time read after the act-order lock, or of a committed plan whose cancellation is already recorded, naming the plan and that state; a draft entry retry while the first request's claim is live (§7.2); an ingestion for a draft revision that has one `running` (§7.3); an inventory request for an SMBIOS UUID or Talos node ID already recorded, naming its machine, or for a Talos cluster ID already recorded, naming its cluster (§7.3); a key whose record is from an earlier epoch (§7.2); an entry whose key has a record other than this recovery start's own entry (§12.4); a second entry in one recovery start (§12.2); a publish operation whose draft is no longer `open` at the revision it bound, naming the draft, or whose draft revision has a release with other content, naming it (§6.2); a draft write that takes a base from a head and does not name that head's current revision in `baseRevision`, with `rule: stale-base`, naming the draft, the `name` or `machine` and the `head` where there is one (§3.1); a draft write that takes the cluster's adoption counter as a base and does not name the revision that adoption holds now in `adoptedRevision`, with `rule: stale-base` and `scope: adoption`, naming the draft, the `name` and the shared `head` (§3.1.1)) |
+| 409 | `conflict` | the resource is in a state that refuses the act (a published draft: a publication request's refusal also names its release, and the refusal of a draft update, a removal or a discard names the draft only; an update or discard of a draft with a `queued` or `running` publish operation, which the body names (§3.1); a plan that is not `proposed` and not awaiting re-approval in the current epoch, or whose expiry passed before the approval's time, the body naming the plan and its state (`expired` for the latter); a second approval in one epoch; a revocation of an approval already revoked, naming the approval; a revocation of an approval rule that has a recorded end (§10.3.3); a cancellation of a plan that reads `revoked`, `cancelled` or `expired` at the time read after the act-order lock, or of a committed plan whose cancellation is already recorded, naming the plan and that state; a draft entry retry while the first request's claim is live (§7.2); an ingestion for a draft revision that has one `running` (§7.3); an inventory request for an SMBIOS UUID or Talos node ID already recorded, naming its machine, or for a Talos cluster ID already recorded, naming its cluster (§7.3); a key whose record is from an earlier epoch (§7.2); an entry whose key has a record other than this recovery start's own entry (§12.4); a second entry in one recovery start (§12.2); a publish operation whose draft is no longer `open` at the revision it bound, naming the draft, or whose draft revision has a release with other content, naming it (§6.2); a draft write that takes a base from a head and does not name that head's current revision in `baseRevision`, with `rule: stale-base`, naming the draft, the `name` or `machine` and the `head` where there is one (§3.1); a draft write that takes the cluster's adoption counter as a base and does not name the revision that adoption holds now in `adoptedRevision`, with `rule: stale-base` and `scope: adoption`, naming the draft, the `name` and the shared `head` (§3.1.1); a publication request, or a publish operation, for a cluster that a later release saved, with `rule: saved-cluster` (§11.1)) |
 | 409 | `machine-identity-mismatch` | the error of a failed `ingest` operation: its `source: machine` read reached a node whose identity key is not the machine record's or whose Talos cluster ID is not its cluster record's, whose identity read failed, or whose SMBIOS UUID is absent for a machine recorded by one or present for a machine recorded by node ID (§3.3); its claim is abandoned and nothing read is kept. The body names the machine and, when the node's identity differed, a `cause` member with the field: `smbios-uuid`, `node-id` or `cluster-id`, a closed set of field names and never a value. A failed identity read has no `cause` member |
 | 409 | `ingestion-abandoned` | the error of a failed `ingest` operation whose staging claim was abandoned: by an operator's abandonment, by the sweep at the claim's absolute expiry or, under transient staging, at its lease lapse, by an ingestion start of the same draft revision once the claim is due, by a takeover with nothing to decrypt, or by recovery-mode entry (§8.2); the generations it created are orphans (§6.4) |
 | 409 | `recovery-mode-entered` | the error of a failed `publish` operation that was `queued` or `running` when recovery-mode entry committed (§8.2, §12.2); nothing it compiled was published |
@@ -6948,7 +6952,8 @@ then identifier, that fits the plan; where one does, the same transaction writes
 the approval and the plan is answered `approved`. Where none does, the plan is
 `proposed` and waits for a person: that is no refusal and has no problem code. A
 rule approves no plan that existed before it was written; the publisher creates
-a new plan.
+a new plan. No rule approves a plan of a cluster that a later release saved
+(§11.1): such a plan is created `proposed`.
 
 **Skipping the rules** (the lead's choice, §17.57). A creation whose body holds
 `skipStandingRules` `true` (API revision 24) creates the plan `proposed`
@@ -8273,6 +8278,44 @@ test-only migration on top of the current schema stands for the next release.
 DB tested the engine properties only. No v1 migration tool, online migration
 of a large table or downgrade was attempted
 ([DB §6.2](../design/research/20260924-database-semantics.md#62-criterion-2-intent-ownership-queue-claims-migrations-restored-state)).
+
+### 11.1 A cluster a later release saved
+
+The next release adds saving in a cluster
+([way of working](../design/way-of-working.md#the-build-order)). Rule 8 has this
+release know a saved cluster before the next one writes one. **Nothing sets the
+mark yet**, and no route writes a row of the three reference tables.
+
+`cluster.saved` marks a cluster that a later release saved. This release knows
+neither the shown names nor the saved items of such a cluster, so for a marked
+cluster it:
+
+- publishes no draft. A publication request is refused `409 conflict` with
+  `rule: saved-cluster`. A publish operation that a server claims ends `failed`
+  with that problem before anything is compiled, and the publication commit
+  checks the mark again. A retry of a commit that already made its release is
+  still answered with it.
+- approves no plan by a standing rule (§10.3.3). A person can approve one.
+
+For every cluster it also:
+
+- counts the reference rows of waiting changes and of own texts in the orphan
+  report (§6.4);
+- reads a release in which a secret's source or override is an own text that
+  the release was compiled from;
+- removes the reference rows of a waiting change that a write replaces.
+
+The release that sets the mark has two duties:
+
+1. A save sets the mark while it holds every MachineState of the cluster
+   `FOR UPDATE`, so a publication commit or a plan creation that waited for one
+   sees it.
+2. A save inserts its publish operation already `running` under its server's
+   lease. A server of this release then takes it only when the lease has lapsed,
+   and ends it `failed` as above.
+
+A save that fails leaves the mark. This release then publishes no draft of that
+cluster, although nothing was saved.
 
 ## 12. Restored state and the recovery epoch
 

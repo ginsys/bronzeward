@@ -33,11 +33,11 @@ func requestPublication(ctx context.Context, a *API, tx *sql.Tx, q *request) (re
 	if id.MustHave(draft, id.Draft) != nil {
 		return result{}, refuse(http.StatusNotFound, "not-found", "no such draft") // §9.4: the path's text is not repeated
 	}
-	var state, token string
+	var cluster, state, token string
 	var revision int
 	var release sql.NullString
-	switch err := tx.QueryRowContext(ctx, `SELECT state, revision, etag_token, release FROM draft WHERE id = $1 FOR UPDATE`,
-		draft).Scan(&state, &revision, &token, &release); {
+	switch err := tx.QueryRowContext(ctx, `SELECT cluster, state, revision, etag_token, release FROM draft WHERE id = $1 FOR UPDATE`,
+		draft).Scan(&cluster, &state, &revision, &token, &release); {
 	case errors.Is(err, sql.ErrNoRows):
 		return result{}, refuse(http.StatusNotFound, "not-found", "no such draft").with("draft", draft)
 	case err != nil:
@@ -52,6 +52,11 @@ func requestPublication(ctx context.Context, a *API, tx *sql.Tx, q *request) (re
 	// §10.6 "The library": with the draft held, a library entry written since the request's first
 	// check still needs publisher installation-wide.
 	if ref, err := libraryPublication(ctx, tx, q, draft); err != nil {
+		return result{}, err
+	} else if ref != nil {
+		return result{}, ref
+	}
+	if ref, err := savedCluster(ctx, tx, cluster); err != nil {
 		return result{}, err
 	} else if ref != nil {
 		return result{}, ref

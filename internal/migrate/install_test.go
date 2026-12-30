@@ -176,13 +176,13 @@ func TestEveryTableClassified(t *testing.T) {
 		"machine_freeze", "observation",
 		"observation_start", "operation_event", "plan", "plan_cancellation",
 		"profile_revision", "profile_revision_fragment", "recovery_epoch", "recovery_exit", "recovery_restore", "release", "release_machine", "release_source",
-		"role_grant", "role_grant_end",
+		"role_grant", "role_grant_end", "own_text_reference", "release_own_text",
 		"schema_migrations", "scope_accounting", "scope_release", "talosconfig_handout"}
 	// plan_state is updated only along its transitions and never deleted (TestPlanStateTransitions).
 	mutable := []string{"assignment", "automation_token", "cluster", "dependency_monitor", "dependency_status", "draft", "draft_entry",
 		"drift_record",
 		"draft_source_entry", "fragment", "installation_state", "instance", "library_adoption", "machine", "machine_state", "operation", "plan_state",
-		"principal", "profile", "schema_floor", "staging_claim", "waiting_change"}
+		"principal", "profile", "schema_floor", "staging_claim", "waiting_change", "waiting_change_reference"}
 	rows, err := db.Query("SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename")
 	if err != nil {
 		t.Fatal(err)
