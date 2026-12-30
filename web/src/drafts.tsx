@@ -1211,6 +1211,7 @@ export const NO_SETTINGS = "This fragment holds no settings to show as fields ye
 export const NOT_WRITTEN = "Not changed: that value cannot be written in this field. Edit the text.";
 export const NOT_ADDED = "Not added: this cannot be written beside what the text holds here. Edit the text.";
 export const ADD_ALREADY_NAMED = "Not added: a mark or a declared embedded document already names the place this would take. Remove that mark or declaration, or edit the text.";
+export const ADD_UNREAD = "Not added: the published fragment is not read yet, and it may be for another Talos version.";
 export const ROW_NOT_CHANGED = "Not changed: this row cannot be moved or removed here. Edit the text.";
 export const ROW_HOLDS_EMBEDDED = "Not changed: an embedded document is declared at a row this change would move or renumber, and its declaration names the row by position. Edit the text and its declaration.";
 /** A declaration the server refuses is not sent: the table takes a version of 0 while it is typed, and Save names the reference (ginsys/bronzeward#1443). */
@@ -1406,6 +1407,12 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
   const contractOf = parsed?.state === "fields" ? (parsed.contract ?? "") : "";
   const why = parsed?.state === "none" ? parsed.sentence : parsed?.state === "fields" && !hasForm && !starting ? NO_SETTINGS : undefined;
   const { edited, rowsEdited, mark, added, secrets, addedDocument } = formEdits({ held, hold, setNote, shared, parsed });
+  // The fields kept for a version that is not read now stay to be typed in, and nothing of them goes into the text (ginsys/bronzeward#1801).
+  const addRead: typeof addedDocument = (...args) => {
+    if (!unanswered || madeFor === undefined) return addedDocument(...args);
+    setNote(ADD_UNREAD);
+    return false;
+  };
   const unconfirmed = held.unconfirmed ?? [];
   const decide =(u: Unconfirmed, keep: boolean) => hold({ ...held, marks: keep ? withMark(held.marks, u.line) : held.marks, unconfirmed: unconfirmed.filter((x) => x !== u) });
   useEffect(() => {
@@ -1426,7 +1433,8 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
 
   useEffect(() => {
     const revision = entry?.revision;
-    if (revision == null) return;
+    // A removed entry, or one that left, has no revision: the version the last one named goes with it.
+    if (revision == null) return setEntryContract(undefined);
     let live = true;
     setFailed(false);
     act({ kind: "reading", on: true });
@@ -1661,7 +1669,7 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
       )}
       {/* One place for the chooser, so that what its fields hold stays, disabled, where the entry leaves and the text shows.
           The key starts it anew as the fragment gains its first document or loses its last. */}
-      {kinds !== undefined && !asText && <NewDocument key={hasForm ? "more" : "first"} what={what} kinds={kinds} contract={contractOf} cluster={draft.cluster} ownVersion={madeFor !== undefined} shared={shared} secrets={secrets} disabled={!editable} first={!hasForm} onAdd={addedDocument} onText={() => setAsText(true)} />}
+      {kinds !== undefined && !asText && <NewDocument key={hasForm ? "more" : "first"} what={what} kinds={kinds} contract={contractOf} cluster={draft.cluster} ownVersion={madeFor !== undefined} shared={shared} secrets={secrets} disabled={!editable} first={!hasForm} onAdd={addRead} onText={() => setAsText(true)} />}
       <p><label>Marks, one path per line <textarea ref={marks} value={held.marks} onChange={(e) => hold({ ...held, marks: e.target.value })} readOnly={!editable} rows={3} cols={80} {...NO_ASSIST} /></label></p>
       {unconfirmed.length > 0 && (
         <div role="group" aria-label="Marks to confirm" data-testid="marks-unconfirmed">
