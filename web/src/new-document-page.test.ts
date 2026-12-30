@@ -55,8 +55,8 @@ describe("a new fragment as a form", () => {
     box.remove();
     vi.restoreAllMocks();
   });
-  const mount = (draft: never = draftOf(), revision?: number, entry?: unknown) =>
-    act(async () => root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["author"], offline: false, ...(revision !== undefined && { revision }) } }, h(ReadsProvider, { value: reads }, h(FragmentPane, { draft, entry: entry as never, seeChange: () => {} }))))));
+  const mount = (draft: never = draftOf(), revision?: number, entry?: unknown, initial?: { name: string; shared: boolean }) =>
+    act(async () => root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["author"], offline: false, ...(revision !== undefined && { revision }) } }, h(ReadsProvider, { value: reads }, h(FragmentPane, { draft, entry: entry as never, seeChange: () => {}, ...(initial !== undefined && { initial }) }))))));
   // A shared fragment the draft holds, its text still empty, so the pane shows the chooser: a draft makes no new shared one.
   const heldShared = (contract?: string) => {
     answers["/fragment-revisions/frv_s"] = { id: "frv_s", name: "net", layer: "role", document: "", declarations: { references: {}, embedded: [] }, ...(contract !== undefined && { contract }) };
@@ -464,6 +464,33 @@ describe("a new fragment as a form", () => {
     expect(chooser()!.textContent).toContain("privateKey");
     expect(button("Add this document")).toBeUndefined();
     expect(box.textContent).toContain("other clusters");
+  });
+
+  // ginsys/bronzeward#1732: the kinds are those of the version the pane reads, and the chooser names whose that version is.
+  test("a shared fragment's chooser names the version the fragment is for where the fragment records one", async () => {
+    await mount(draftOf(), undefined, heldShared("v1.14"));
+    await until(() => rows().length > 0);
+    expect(chooser()!.textContent).toContain(NEW_DOCUMENT_CONTRACT("v1.14", false));
+  });
+
+  test("a shared fragment that records no version says that the kinds are those of the draft's cluster", async () => {
+    await mount(draftOf(), undefined, heldShared());
+    await until(() => rows().length > 0);
+    expect(chooser()!.textContent).toContain(NEW_DOCUMENT_CONTRACT("v1.14"));
+  });
+
+  test("an entry that leaves the draft keeps what a new document's fields hold, disabled, and still asks", async () => {
+    const entry = heldShared("v1.14");
+    const initial = { name: "net", shared: true };
+    await mount({ ...(draftOf() as object), entries: [entry] } as never, undefined, entry, initial);
+    await choose("DummyLinkConfig");
+    await type(control("name"), "dummy0");
+    await mount({ ...(draftOf() as object), revision: 4 } as never, undefined, undefined, initial);
+    await until(() => box.querySelector('[data-testid="entry-gone"]') !== null);
+    expect([control("name").value, control("name").disabled]).toEqual(["dummy0", true]);
+    expect(button("Add this document")!.disabled).toBe(true);
+    expect(box.querySelector<HTMLTextAreaElement>("textarea[rows='16']")!.readOnly).toBe(true);
+    expect([...unsaved]).toHaveLength(1);
   });
 
   test("a contract with no schema in the build says so and offers the text, with no chooser", async () => {

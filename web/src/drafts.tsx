@@ -175,8 +175,9 @@ export function change(e: Changed): string {
 // once a draft read shows it. The pane then reads that entry's revisions and conflicts
 // (ginsys/bronzeward#517 H1).
 export function paneEntry(sources: Source[], selected: string | undefined, claimed: string | undefined) {
-  const k = (selected === "fragment:" || selected === "profile:" || selected === "assignment:") && claimed !== undefined ? `${selected}${claimed}` : selected;
-  return sources.find((e) => keyOf(e) === k);
+  // A claimed name is the cluster's own entry. It is compared as a name, never put into a key: a typed name holds any text.
+  if ((selected === "fragment:" || selected === "profile:" || selected === "assignment:") && claimed !== undefined) return sources.find((e) => `${e.kind}:` === selected && nameOf(e) === claimed && !isShared(e));
+  return sources.find((e) => keyOf(e) === selected);
 }
 
 // Whether the draft already holds an entry of this kind and name, a removed one included: a PUT to
@@ -556,6 +557,10 @@ function EntryView({ f, target }: { f: Frame; target: Target }) {
   }, [d]);
   const sources = d?.entries.filter(isSource) ?? [];
   const entry = initial === undefined ? paneEntry(sources, selected, claimed) : named(sources);
+  // A later read that holds the entry opens its editor, which then stays as any open one does.
+  useEffect(() => {
+    if (notHeld && entry !== undefined) setNotHeld(false);
+  }, [notHeld, entry]);
   const noun = target.kind === "profile" ? "profile" : "fragment";
   const Pane = target.kind === "fragment" ? FragmentPane : target.kind === "profile" ? ProfilePane : AssignmentPane;
   return (
@@ -1525,6 +1530,9 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
     if (startsNew(writes!, w)) act({ kind: "send", removes: true });
     send({ method: "DELETE", path: `${path}${removalQuery(shared, named.base)}`, ifMatch: m, resource: `/drafts/${draft.id}`, body: undefined, settled, released: releasedSent(act) });
   };
+  // Whether the entry left the draft, for a revert whose reads answer later.
+  const left = useRef(gone);
+  left.current = gone;
   // The reducer applies the base text only if nothing changed the text or the conflict since the
   // click (sweep).
   const revert = async () => {
@@ -1537,7 +1545,9 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
     if (f.data.headRevision !== entry.base) return setNote(`No base text to restore: the published text changed since this entry's base.`);
     const r = await read<Revision>(`/fragment-revisions/${enc(f.data.revision)}`);
     if (r?.kind !== "ok") return setNote("The base revision could not be read.");
-    act({ kind: "revert", at, text: fromRevision(r.data), note: `The base text (${revisionWords(r.data.number)}) is in the editor, not saved. Save writes it as a new revision of this entry; the entry stays in the draft.` });
+    // The text of a pane whose entry left is read-only.
+    if (left.current) return;
+    act({ kind: "revert", at,text: fromRevision(r.data), note: `The base text (${revisionWords(r.data.number)}) is in the editor, not saved. Save writes it as a new revision of this entry; the entry stays in the draft.` });
   };
   const marksSent = sent?.text?.marks ?? sent?.marks;
   const goTo = async () => {
@@ -1624,23 +1634,28 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
       {waits && (failed
         ? <p><button type="button" onClick={() => retry((x) => x + 1)}>Read the entry again</button></p>
         : <Status>Reading the entry's text.</Status>)}
-      {/* Their text showed before the entry left: the person's own, kept aside, is in no other field. */}
-      {gone && conflict?.phase === "theirs" && <p><label>Your text <textarea readOnly value={conflict.mine.document} rows={8} cols={60} {...NO_ASSIST} /></label></p>}
+      {/* Their text showed before the entry left: the person's own text and marks, kept aside, are in no other field. */}
+      {gone && conflict?.phase === "theirs" && (
+        <>
+          <p><label>Your text <textarea readOnly value={conflict.mine.document} rows={8} cols={60} {...NO_ASSIST} /></label></p>
+          {conflict.mine.marks !== "" && <p><label>Your marks <textarea readOnly value={conflict.mine.marks} rows={3} cols={80} {...NO_ASSIST} /></label></p>}
+        </>
+      )}
       {(hasForm || kinds !== undefined) && !gone && <p><button type="button" className="outline" onClick={() => setAsText((t) => !t)}>{form || starting ? "Edit as text" : "Edit as fields"}</button></p>}
       {form ? (
         <>
           <p data-testid="form-secret-note">{FORM_SECRET_NOTE}</p>
           <ConfigFields docs={docs} label={`Fields of fragment ${called || "(new)"}`} ref={region} change={edited} rows={rowsEdited} secrets={secrets} add={added} places={places.current} disabled={!editable} />
-          {kinds !== undefined && <NewDocument what={what} kinds={kinds} contract={contractOf} cluster={draft.cluster} shared={shared} secrets={secrets} disabled={!editable} first={false} onAdd={addedDocument} onText={() => setAsText(true)} />}
         </>
-      ) : starting ? (
-        <NewDocument what={what} kinds={kinds} contract={contractOf} cluster={draft.cluster} shared={shared} secrets={secrets} disabled={!editable} first onAdd={addedDocument} onText={() => setAsText(true)} />
-      ) : (
+      ) : !starting && (
         <>
           {why !== undefined && <p data-testid="no-form">{why}</p>}
           <p><label>Document <textarea ref={text} value={held.document} onChange={(e) => { setAsText(true); hold({ ...held, document: e.target.value }); }} readOnly={!editable} rows={16} cols={80} {...NO_ASSIST} /></label></p>
         </>
       )}
+      {/* One place for the chooser, so that what its fields hold stays, disabled, where the entry leaves and the text shows.
+          The key starts it anew as the fragment gains its first document or loses its last. */}
+      {kinds !== undefined && !asText && <NewDocument key={hasForm ? "more" : "first"} what={what} kinds={kinds} contract={contractOf} cluster={draft.cluster} ownVersion={madeFor !== undefined} shared={shared} secrets={secrets} disabled={!editable} first={!hasForm} onAdd={addedDocument} onText={() => setAsText(true)} />}
       <p><label>Marks, one path per line <textarea ref={marks} value={held.marks} onChange={(e) => hold({ ...held, marks: e.target.value })} readOnly={!editable} rows={3} cols={80} {...NO_ASSIST} /></label></p>
       {unconfirmed.length > 0 && (
         <div role="group" aria-label="Marks to confirm" data-testid="marks-unconfirmed">

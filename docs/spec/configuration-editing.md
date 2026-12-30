@@ -336,10 +336,10 @@ Three accepted rules bound this specification and stay as they are:
       line each for *global*, *site* and *workload*. These are conventions of use, which nothing enforces: reach is decided by
       the assignments alone; the line for *override* says only that the layer is merged last, because two fragments of one
       layer are ordered by position and the later one wins.
-    - **The contract** is the draft cluster's, as section 3 decided: a fragment revision records none, and the editor says
-      which Talos version the kinds are from. A shared fragment made for another version than the draft's cluster says so.
-      In a draft no control chooses a contract apart from a cluster; New fragment in the library asks for the Talos
-      version and no cluster ([operator experience](operator-experience.md)).
+    - **The contract** of a cluster's own fragment is the draft cluster's, as section 3 decided, and its revision records
+      none. A shared fragment whose revision records a version is read with that one, and its editor says so. The editor
+      says which Talos version the kinds are from. In a draft no control chooses a contract; New fragment in the library
+      asks for the Talos version and no cluster ([operator experience](operator-experience.md)).
     - **One press writes the document**: its `apiVersion` and `kind` (never typed, never edited afterwards, as in item 3)
       and every field the kind requires, in the schema's order, each with the control an add of item 3 would give it (a value, a
       first list row, a first key of a map, a reference where the list names a secret). The press takes the fields as they stand:

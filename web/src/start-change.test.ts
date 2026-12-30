@@ -132,7 +132,7 @@ describe("the choice of the draft", () => {
     expect(button("Edit")!.disabled).toBe(true);
   });
 
-  test("no choice by cluster is asked before the clusters are read", async () => {
+  test("no choice of a draft is shown before the clusters are read", async () => {
     delete answers["/clusters"];
     answers["/drafts"] = { items: [draft(DRF, "workers", "cl_a")] };
     await mount(chooser());

@@ -47,6 +47,8 @@ type Props = {
   readonly contract: string;
   /** The draft's cluster, whose machines' kinds are marked; a library fragment has none. */
   readonly cluster?: string;
+  /** The contract is the fragment's own version, not the one of the draft's cluster. */
+  readonly ownVersion?: boolean;
   readonly shared: boolean;
   readonly secrets: Secrets;
   readonly disabled: boolean;
@@ -223,7 +225,7 @@ export function NewDocument(props: Props) {
       {open && (
         <section aria-label="New document">
           <h4>{props.first ? "Choose a document" : "Add another document"}</h4>
-          <p className="help">{NEW_DOCUMENT_CONTRACT(props.contract, props.cluster !== undefined)}{props.shared && ` ${NEW_DOCUMENT_SHARED}`}</p>
+          <p className="help">{NEW_DOCUMENT_CONTRACT(props.contract, props.cluster !== undefined && props.ownVersion !== true)}{props.shared && ` ${NEW_DOCUMENT_SHARED}`}</p>
           {kind !== undefined ? <Fill key={kind.def} kind={kind} props={props} back={() => pick(undefined)} done={finish} /> : (
             <>
               <p><label htmlFor={`${id}-q`}>Search the kinds</label>{" "}<input id={`${id}-q`} type="text" {...NO_ASSIST} value={query} onChange={(e) => search(e.target.value)} /></p>
