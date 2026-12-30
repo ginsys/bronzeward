@@ -239,7 +239,8 @@ client shows this. Reading it changes nothing.
 - "The changes that wait moved since this list was read." means that somebody added, changed or
   undid a change. Press **Read again**.
 - Where every change that waits is for one machine each, the page lists only those machines and says
-  how many others keep what they get today.
+  how many others keep what they get today. Where the list of machines could not be read again, the
+  page does not say how many.
 
 ## What this does not do
 

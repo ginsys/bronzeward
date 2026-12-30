@@ -265,10 +265,16 @@ export function useEachAgain(paths: readonly string[], of = ""): readonly [Reado
     for (let i = 0; i < AT_ONCE; i++) void worker();
     return () => void (live = false);
   }, [take, key, of, again, view]);
+  // A read that a person started ends with the view that showed it.
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => void (gone.current = true);
+  }, []);
   const reread = useCallback((path: string) => {
     const at = now.current;
     setHeld((h) => ({ of: h.of, got: new Map([...h.got].filter(([p]) => p !== path)) }));
-    void take(path, () => now.current === at);
+    void take(path, () => !gone.current && now.current === at);
   }, [take]);
   return [held.got, reread];
 }

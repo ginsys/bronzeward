@@ -511,6 +511,59 @@ describe("when the list moves", () => {
     expect(box.textContent).toContain("FAILED 500");
   });
 
+  test("how many other machines keep theirs is not said where the machines cannot be read again", async () => {
+    const mine = [change("chg_1", { place: "machine", machine: "mch_w1" })];
+    serve(mine, [mch("mch_w1", "w1"), mch("mch_w2", "w2")], { mch_w1: answer("mch_w1") });
+    await mount();
+    expect(words()).toContain("The other machine keeps what it gets today.");
+    served[MACHINES] = () => ({ kind: "refused", status: 500, problem: null });
+    await mount(62, 1);
+    expect(box.textContent).toContain("FAILED 500");
+    expect(summaries().map((s) => s.split(" ")[0])).toEqual(["w1"]);
+    expect(words()).not.toContain("keeps what it gets today");
+  });
+
+  test("a machine that a person opened does not reach the shell once the page is gone", async () => {
+    const taken: string[] = [];
+    const spy = vi.spyOn(reads, "settle").mockImplementation(((res: { kind: string }, set: (r: unknown) => void, live: () => boolean) => {
+      if (live()) (taken.push(res.kind), set(res));
+      return false;
+    }) as never);
+    const wire: ((r: unknown) => void)[] = [];
+    serve(two, [mch("mch_w1", "w1")]);
+    served[comparisonPath(CL, "mch_w1")] = () => new Promise((r) => void wire.push(r));
+    await mount();
+    await press(entry("w1").querySelector("summary")!);
+    await act(async () => root.unmount());
+    await act(async () => wire[1]!({ kind: "transport" }));
+    await settle();
+    spy.mockRestore();
+    expect(wire).toHaveLength(2);
+    expect(taken).not.toContain("transport");
+  });
+
+  const refused = setting({ pointer: "/machine/env/B", stored: is("110", fragment("110")), would: { decidedBy: "undecided", sides: [] }, changed: true });
+  const blocked = (over: object = {}) => [{ kind: "place", message: "SYNTH refused", settings: [{ document: "", pointer: "/machine/env/B" }], ...over }];
+
+  test.each([
+    ["alone", [refused], "w1 Cannot be saved: the rules of places do not allow it"],
+    ["beside one that moves", [takes, refused], "w1 1 setting changes. Cannot be saved: the rules of places do not allow it"],
+  ])("a setting that the place rules refuse, %s, is not counted as one that changes", async (_, settings, line) => {
+    await one(answer("mch_w1", { settings, blocked: blocked() }));
+    expect(summaries()).toEqual([line]);
+    expect(words()).toContain("env B");
+  });
+
+  test("a refused setting whose refusal names no change says where the changes that touch it are", async () => {
+    expect(await one(answer("mch_w1", { settings: [refused], blocked: blocked() }))).toContain("A change at All machines touches it.");
+  });
+
+  test("a refused setting whose refusal names the change says it once", async () => {
+    const t = await one(answer("mch_w1", { settings: [refused], blocked: blocked({ change: "chg_1" }) }));
+    expect(t).toContain("To undo it:");
+    expect(t).not.toContain("touches it.");
+  });
+
   test("the list reads four machines at a time, and a machine that a person opens is asked at once", async () => {
     const six = [1, 2, 3, 4, 5, 6].map((n) => mch(`mch_w${n}`, `w${n}`));
     serve(two, six);

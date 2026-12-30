@@ -1051,7 +1051,8 @@ ginsys/bronzeward#1731), reached from the cluster's page.
   read a few at a time, each time the list is read, and a machine again each time the person opens it.
   An answer about other changes than the list holds shows no line and offers **Read again**, which reads the changes, the
   machines of the cluster and their answers. Where every waiting change is for
-  one machine, only those machines are read, and the page says how many others keep what they get today.
+  one machine, only those machines are read, and the page says how many others keep what they get today, except where the
+  list of machines could not be read again.
 - **Made on:** the page Configuration (API revision 58, `author`): **Change** beside a setting, and on a machine's page
   **Remove this machine's setting**. The row shows what waits, with **Undo**. While a field holds typed text, that page can hold back a
   newer configuration answer and then offers **Read again**. It does not hold back every answer: one that hides a value from this person, for example, can come up. Then a panel can close or move, and its text can be gone or stand under another row of the same setting.
