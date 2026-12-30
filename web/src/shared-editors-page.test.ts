@@ -134,6 +134,37 @@ describe("the scope of the draft's editors", () => {
     expect(button("Save")).toBeDefined();
   });
 
+  // After "Show their change" the field holds their text and the person's own is kept aside, with no button left to show it.
+  test("an entry that leaves while their change shows leaves the person's own text on the page", async () => {
+    submit.mockImplementation(async (w: unknown) => {
+      (w as { outcome: unknown }).outcome = { kind: "refused", status: 412, problem: null, replayed: false, cut: false };
+      return (w as { outcome: never }).outcome;
+    });
+    const theirs = { ...sharedFragment, revision: "frv_t" };
+    answers[`/drafts/${DRF}`] = { id: DRF, cluster: "cl_a", title: "t", state: "open", revision: 4, entries: [theirs] };
+    answers["/fragment-revisions/frv_t"] = { ...revision("frv_t"), document: "ntp: theirs\n" };
+    try {
+      await mount(gonePane(draftOf([sharedFragment]), sharedFragment));
+      await settled();
+      await act(async () => void button("Edit as text")?.click());
+      await type(field("textarea"), "ntp: mine\n");
+      await act(async () => void button("Save")!.click());
+      await settled();
+      await act(async () => void button("Show their change")!.click());
+      await mount(gonePane(revised([theirs], 4), theirs));
+      await settled();
+      expect((box.querySelector("textarea") as HTMLTextAreaElement).value).toBe("ntp: theirs\n");
+      await mount(gonePane(revised([], 5)));
+      await settled();
+      const own = [...box.querySelectorAll("label")].find((l) => l.textContent!.startsWith("Your text"))!.querySelector("textarea")!;
+      expect([own.value, own.readOnly]).toEqual(["ntp: mine\n", true]);
+      expect(["Save", "Show their change", "Copy my text into the new revision"].filter((l) => button(l) !== undefined)).toEqual([]);
+    } finally {
+      delete answers[`/drafts/${DRF}`];
+      delete answers["/fragment-revisions/frv_t"];
+    }
+  });
+
   // Guard, green before the change: the draft keeps a removal of a name it introduced as an entry with no revision.
   test("the person's own Remove keeps the editor, the answer and the sentence that it is removed", async () => {
     submit.mockImplementation(async (w: unknown) => {
@@ -479,6 +510,36 @@ describe("the scope of the draft's editors", () => {
       expect(submit).not.toHaveBeenCalled();
     } finally {
       delete answers["/profile-revisions/prv_s"];
+    }
+  });
+
+  test("a profile that leaves while their change shows leaves the person's own list on the page", async () => {
+    submit.mockImplementation(async (w: unknown) => {
+      (w as { outcome: unknown }).outcome = { kind: "refused", status: 412, problem: null, replayed: false, cut: false };
+      return (w as { outcome: never }).outcome;
+    });
+    const shared = { kind: "profile", name: "edge", scope: "library", head: "prf_s", base: 1, revision: "prv_s", adoptionBase: null };
+    const theirs = { ...shared, revision: "prv_t" };
+    answers["/profile-revisions/prv_s"] = { id: "prv_s", name: "edge", number: 1, fragments: [] };
+    answers["/profile-revisions/prv_t"] = { id: "prv_t", name: "edge", number: 2, fragments: ["frv_L2"] };
+    answers[`/drafts/${DRF}`] = { id: DRF, cluster: "cl_a", title: "t", state: "open", revision: 4, entries: [theirs] };
+    const pane = (entries: unknown[], at: number, e?: unknown) => h(ProfilePane, { draft: { id: DRF, cluster: "cl_a", title: "t", state: "open", revision: at, entries } as never, entry: e as never, seeChange: () => {}, claim, initial: { name: "edge", shared: true } });
+    try {
+      await mount(pane([shared], 3, shared));
+      await settled();
+      await pinFirst("frv_L1");
+      await act(async () => void button("Save")!.click());
+      await settled();
+      await act(async () => void button("Show their change")!.click());
+      await mount(pane([theirs], 4, theirs));
+      await settled();
+      expect(box.querySelector('ol[aria-label="Pinned fragment revisions"]')!.textContent).toContain("motd");
+      await mount(pane([], 5));
+      await settled();
+      expect(box.querySelector('ol[aria-label="Your pins"]')!.textContent).toContain("ntp-servers");
+      expect(["Save", "Show their change", "Copy my text into the new revision"].filter((l) => button(l) !== undefined)).toEqual([]);
+    } finally {
+      for (const path of ["/profile-revisions/prv_s", "/profile-revisions/prv_t", `/drafts/${DRF}`]) delete answers[path];
     }
   });
 });

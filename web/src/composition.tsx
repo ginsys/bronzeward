@@ -393,7 +393,8 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
     hold(withPin(pins, pick));
     setPick("");
   };
-  const conflictView = (role?: "alert") => conflict !== undefined && (
+  // Nothing to show or copy into once the entry left the draft: "Show their change" would replace the person's list.
+  const conflictView = (role?: "alert") => !gone && conflict !== undefined && (
     <>
       <Conflict what="draft" role={role} onShow={() => {
         if (conflict.awaits === true) retry((x) => x + 1);
