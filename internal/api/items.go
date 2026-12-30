@@ -283,8 +283,10 @@ func comesWithProfile(ctx context.Context, tx *sql.Tx, r *snapshotReader, machin
 
 // attachedAt is the revisions that waiting rows attach to a machine of the place.
 func attachedAt(ctx context.Context, tx *sql.Tx, cluster, place, machine string, roles map[string]string) ([]string, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT place, coalesce(machine, ''), item_revision FROM waiting_change
-		WHERE cluster = $1 AND fragment IS NOT NULL AND act = 'attach' ORDER BY item_revision`, cluster)
+	// Only a revision with a row in fragment_reference holds a reference: no other text is read.
+	rows, err := tx.QueryContext(ctx, `SELECT place, coalesce(machine, ''), item_revision FROM waiting_change w
+		WHERE cluster = $1 AND fragment IS NOT NULL AND act = 'attach'
+			AND EXISTS (SELECT 1 FROM fragment_reference f WHERE f.revision = w.item_revision) ORDER BY item_revision`, cluster)
 	if err != nil {
 		return nil, err
 	}
@@ -320,7 +322,7 @@ func itemsOf(ctx context.Context, tx *sql.Tx, cluster string, m standingMachine,
 	w := waitingItems{heads: map[string]itemHead{}, attach: map[string]placedText{}, gone: map[string]bool{}}
 	for i := range rows {
 		if rows[i].isItem() {
-			w.rows, rows[i].keys = append(w.rows, &rows[i]), []places.Key{}
+			w.rows = append(w.rows, &rows[i])
 		}
 	}
 	if len(w.rows) == 0 {
@@ -400,7 +402,10 @@ func itemsOf(ctx context.Context, tx *sql.Tx, cluster string, m standingMachine,
 		}
 		t.At = placeOfRow(row.place, m.machine)
 		w.attach[row.id] = t
-		row.keys = union(row.keys, namesOf(t))
+		row.keys = append(row.keys, namesOf(t)...)
+	}
+	for _, row := range w.rows {
+		row.index()
 	}
 	return w, nil
 }
@@ -414,17 +419,8 @@ func (r *waitingRow) touch(revision string, s storedSource) error {
 	if err != nil {
 		return err
 	}
-	r.keys = union(r.keys, namesOf(t))
+	r.keys = append(r.keys, namesOf(t)...)
 	return nil
-}
-
-func union(a, b []places.Key) []places.Key {
-	for _, k := range b {
-		if !slices.Contains(a, k) {
-			a = append(a, k)
-		}
-	}
-	return a
 }
 
 // namesOf is the settings that a fragment's text gives, none where a secret names one of them or the

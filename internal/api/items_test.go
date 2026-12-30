@@ -2,13 +2,16 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ginsys/bronzeward/internal/id"
 	"github.com/ginsys/bronzeward/internal/ingest"
+	"github.com/ginsys/bronzeward/internal/places"
 )
 
 // Attach and detach of a fragment or a profile as a change that waits (persistence-api.md §3.7).
@@ -257,13 +260,19 @@ func TestItemRefusals(t *testing.T) {
 // it gets the first answer.
 func TestItemRepeatNeedsNoOwnText(t *testing.T) {
 	e := newItemEnv(t)
-	body := attach(e.machine, e.item(true, "ntp", "cluster", labels("ntp", "l1")))
+	ntp := e.item(true, "ntp", "cluster", labels("ntp", "l1"))
+	body := attach(e.machine, ntp)
 	code, _, first := e.post(e.robot, body, "k-item-repeat-000001")
 	if code != http.StatusCreated {
 		t.Fatalf("%d %s", code, first)
 	}
 	if code, _, again := e.post(e.robot, body, "k-item-repeat-000001"); code != http.StatusCreated || again != first {
 		t.Fatalf("repeat: %d %s; want %s", code, again, first)
+	}
+	other := attach(e.machine, libItem{ntp.head, e.revision(true, "ntp", "cluster", labels("ntp", "l2"))})
+	if code, _, raw := e.post(e.robot, other, "k-item-repeat-000001"); code != http.StatusUnprocessableEntity ||
+		!strings.Contains(raw, "idempotency-key-reused") {
+		t.Errorf("the key with another revision: %d %s", code, raw)
 	}
 	e.refused("a typed value by the same caller", e.robot, set(e.machine, "", "/machine/env/BW_Y", "v"), 403, "own-text")
 }
@@ -466,6 +475,12 @@ func TestItemOrder(t *testing.T) {
 	if after, _ := e.compare(e.human("h-importer")); after != before {
 		t.Errorf("with no row the comparison differs:\n%s\n%s", before, after)
 	}
+	// Rows for the control planes do not reach the worker: it is answered as before, byte for byte.
+	e.stored(attach("controlplane", ntp))
+	e.stored(set("controlplane", "", nodeLabel("ntp"), "typed"))
+	if after, _ := e.compare(e.human("h-importer")); after != before {
+		t.Errorf("rows that do not reach the machine change the comparison:\n%s\n%s", before, after)
+	}
 }
 
 // §3.7: a stored attach that the write would no longer take stands under blocked, with its name, and
@@ -484,6 +499,105 @@ func TestItemDoesNotFit(t *testing.T) {
 	}
 	if got := b.line("", nodeLabel("ntp")); strings.Contains(got, "l1") {
 		t.Errorf("the refused row is applied: %q", got)
+	}
+}
+
+// overBound is rows that attach more text than a comparison reads, beside a typed row. The stored
+// texts are changed after the writes so that reading one fails the request.
+func overBound(t *testing.T) (*itemEnv, []string) {
+	t.Helper()
+	e := newItemEnv(t)
+	ids := []string{e.stored(set("all", "", "/machine/env/BW_Y", "v"))["id"].(string)}
+	broken := e.item(false, "broken", "cluster", labels("broken", "b1"))
+	big := e.item(false, "big", "cluster", labels("big", "g1"))
+	for _, i := range []libItem{broken, big} {
+		ids = append(ids, e.stored(attach("all", i))["id"].(string))
+	}
+	overwrite(t, e.buildEnv, "fragment_revision", broken.revision, "\t: [")
+	overwrite(t, e.buildEnv, "fragment_revision", big.revision, "# "+strings.Repeat("x", maxComparedText)+"\n")
+	return e, ids
+}
+
+// §3.7: the attached texts are counted before one of them is read.
+func TestItemBoundBeforeRead(t *testing.T) {
+	e, ids := overBound(t)
+	raw, b := e.compare(e.human("h-importer"))
+	if b.Compared == nil || *b.Compared || b.Reason != unreadLarge || b.Unreadable != unreadableChanges ||
+		len(b.Settings) != 0 || len(b.Changes) != len(ids) {
+		t.Errorf("%.600s", raw)
+	}
+	// An attached text that holds no reference is not read for a typed value either.
+	e.stored(set("all", "", "/machine/env/BW_Z", "w"))
+}
+
+// A caller who does not pass has the same bound: over it, the settings are those of the typed rows.
+func TestItemBoundBeforeReadWithheld(t *testing.T) {
+	e, ids := overBound(t)
+	raw, b := e.compare(e.robot)
+	if !b.Withheld || len(b.Changes) != len(ids) || len(b.Settings) != 1 || b.Settings[0].Pointer != "/machine/env/BW_Y" ||
+		!slices.Equal(b.Settings[0].Changes, ids[:1]) {
+		t.Errorf("%.600s", raw)
+	}
+}
+
+// The settings of an item's row are collected and asked about in time that grows with their number,
+// not with its square. The limit is far above what that takes, on a loaded runner too.
+func TestItemManySettings(t *testing.T) {
+	const n, limit = 100000, 12 * time.Second
+	keys := make([]places.Key, n)
+	for i := range keys {
+		keys[i] = places.Key{Pointer: fmt.Sprintf("/machine/env/K%06d", i)}
+	}
+	row := waitingRow{id: "row", act: "attach", fragment: "item"}
+	start := time.Now()
+	row.keys = append(append(row.keys, keys...), keys...)
+	row.index()
+	var b comparisonBody
+	if err := b.touched(standingMachine{}, []waitingRow{row}); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range keys {
+		if !row.covers(k) || !row.covers(places.Key{Pointer: k.Pointer + "/sub"}) {
+			t.Fatalf("%v is not covered", k)
+		}
+	}
+	if row.covers(places.Key{Pointer: "/machine/env"}) || !row.meets(places.Key{Pointer: "/machine/env"}) {
+		t.Error("the block around the settings")
+	}
+	took := time.Since(start)
+	t.Log(took.Round(10 * time.Millisecond))
+	if len(b.Settings) != n || took > limit {
+		t.Errorf("%d settings in %v, want %d in %v at most", len(b.Settings), took, n, limit)
+	}
+}
+
+// Two fragments attached at one place that give one setting two values: it is blocked.
+func TestItemTwoFragmentsDisagree(t *testing.T) {
+	e := newItemEnv(t)
+	first := e.stored(attach("all", e.item(true, "first", "cluster", labels("same", "a"))))["id"].(string)
+	second := e.stored(attach("all", e.item(true, "second", "cluster", labels("same", "b"))))["id"].(string)
+	b := e.waiting()
+	if !slices.ContainsFunc(b.Blocked, func(x comparisonBlocked) bool {
+		return (x.Change == first || x.Change == second) &&
+			slices.ContainsFunc(x.Settings, func(k configurationKey) bool { return k.Pointer == nodeLabel("same") })
+	}) {
+		t.Errorf("blocked %+v", b.Blocked)
+	}
+}
+
+// Where another stored fragment gives the same value, a detach leaves it, and the answer names that
+// one.
+func TestItemDetachLeavesAnother(t *testing.T) {
+	e := newItemEnv(t)
+	first := e.item(false, "first", "cluster", labels("same", "a"))
+	e.item(false, "second", "cluster", labels("same", "a"))
+	e.assign(nil, "cluster/first", "cluster/second")
+	e.stored(detaches("all", first))
+	b := e.waiting()
+	i := slices.IndexFunc(b.Settings, func(s comparisonSetting) bool { return s.Pointer == nodeLabel("same") })
+	if i < 0 || b.Settings[i].Would == nil || b.Settings[i].Would.From == nil || b.Settings[i].Would.From.Fragment != "second" ||
+		outcome(b.Settings[i].Would.configurationValue) != "a" {
+		t.Errorf("%+v blocked %+v", b.Settings, b.Blocked)
 	}
 }
 

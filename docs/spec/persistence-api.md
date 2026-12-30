@@ -3288,13 +3288,15 @@ reference.
 
 | Case | Result |
 | --- | --- |
-| extraction would make a reference, or refuses what it found as one (of a value of several documents it reads the first 16); the value holds `!bwref`, as a tag or in a text, however it is written and in whichever of its documents; or a text that counts for a machine of the place holds a reference at, under or around the setting. The texts looked at are the attached fragments, the cluster's own and shared ones, those that a waiting `attach` brings to a machine of the place included, and the import bases for which the caller passes, never another | `422` `secret-not-here` for `set`, `unset` and `leave-out`. The answer holds the rule and nothing of what was found. No generation is committed: nothing goes to OpenBao, there is no claim and no row, and no log holds the value |
+| extraction would make a reference, or refuses what it found as one (of a value of several documents it reads the first 16); the value holds `!bwref`, as a tag or in a text, however it is written and in whichever of its documents; or a text that counts for a machine of the place holds a reference at, under or around the setting. The texts looked at are the attached fragments, the cluster's own and shared ones, those that a waiting `attach` brings to a machine of the place included (one with no reference is not read, so its size refuses nothing), and the import bases for which the caller passes, never another | `422` `secret-not-here` for `set`, `unset` and `leave-out`. The answer holds the rule and nothing of what was found. No generation is committed: nothing goes to OpenBao, there is no claim and no row, and no log holds the value |
 | for a card: what states its addresses, routes or DHCP, in a text that counts for the machine, holds a reference | `422` `secret-not-here`. A key elsewhere in the card stays as it is, and neither the row nor an answer holds anything of it |
 | a secret typed where nothing marks it | stored as text, as in any source today ([compilation §2.4](compilation.md#24-what-identification-does-not-promise)) |
 
 `attach` looks at no text. So a value typed first and a fragment with a
 reference attached over it are both stored, and the comparison marks the value
-`does-not-fit`.
+`does-not-fit`. So is a card typed after an attached fragment that holds a
+reference for that card: the write looks at stored texts only for a card, and
+the comparison blocks the row.
 
 Step 4 takes a typed secret before it removes today's way of giving one.
 
@@ -3395,7 +3397,10 @@ all.
   the place rules refused stays under `blocked`.
 - Where the stored texts of the rows that reach a machine total more than 2 MiB,
   nothing is compared (`too-large`, `unreadable: changes`): the rows are listed
-  and their texts are not read. So is it (`too-large`) where the own text of a
+  and their texts are not read. A caller who does not pass is held to the same
+  total before an attached text is read: over it, the rows are listed in
+  `changes` and `settings` holds what the typed rows touch, nothing of an item.
+  So is it (`too-large`) where the own text of a
   place with its rows in it is longer than 4 MiB as it is written out: each line
   carries the indentation of its depth; and where that text is over a bound of
   compilation §2.3 step 2, also where each row alone is inside them. A page tells
