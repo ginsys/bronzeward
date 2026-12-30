@@ -593,16 +593,43 @@ func TestChangesShowStructuredEmpty(t *testing.T) {
 	}
 }
 
-// TestChangesShowNoAnswer: the first read that gets no answer ends the comparison, and the rest are counted.
+// TestChangesShowNoAnswer: a read that gets no answer, or an answer that is not about this one machine, ends the
+// comparison; the rest are counted and nothing says that the server was silent where it answered.
 func TestChangesShowNoAnswer(t *testing.T) {
-	a := changesAnswers(setRow)
-	a["GET "+comparePath+"?machine=mch_c"] = "hang up"
+	for _, first := range []string{"hang up", changeRefusal("503", "unavailable", "")} {
+		a := changesAnswers(setRow)
+		a["GET "+comparePath+"?machine=mch_c"] = first
+		changesServer(t, 62, a, "")
+		code, out, errOut := runDrift(t, "changes", "show", "alpha")
+		if code != 1 || !strings.Contains(out, "cp-1: Could not be read.\n2 more machines were not read.\n") {
+			t.Errorf("%q: exit %d, %q:\n%s", first, code, errOut, out)
+		}
+		if got := strings.Join(uris(), " "); strings.Contains(got, "machine=mch_w") || strings.Contains(got, "machine=mch_n") {
+			t.Errorf("%q: another machine was asked: %s", first, got)
+		}
+	}
+}
+
+// TestChangesShowMissingMachine: a machine that a change names and the list of machines does not hold is asked all
+// the same, so the command never ends well without it.
+func TestChangesShowMissingMachine(t *testing.T) {
+	a := changesAnswers(waitingRow("chg_m", "machine", "mch_gone", "unset", "/b", "", "9"))
+	a["GET "+comparePath] = changeRefusal("404", "not-found", "")
 	changesServer(t, 62, a, "")
 	code, out, errOut := runDrift(t, "changes", "show", "alpha")
-	if code != 1 || !strings.Contains(out, "cp-1: Could not be read.\nThe server did not answer: 2 more machines were not read.\n") {
+	if code == 0 || !strings.Contains(out, "mch_gone: Could not be read.") {
 		t.Errorf("exit %d, %q:\n%s", code, errOut, out)
 	}
-	if got := strings.Join(uris(), " "); strings.Contains(got, "machine=mch_w") || strings.Contains(got, "machine=mch_n") {
-		t.Errorf("another machine was asked: %s", got)
+	if code, out, _ := runDrift(t, "changes", "show", "alpha", "-o", "json"); code == 0 || out != "" {
+		t.Errorf("-o json: exit %d, %q", code, out)
+	}
+}
+
+// TestChangesShowReadsNoMachines: -o json below the revision that compares reads the list alone.
+func TestChangesShowReadsNoMachines(t *testing.T) {
+	changesServer(t, 61, changesAnswers(setRow), "")
+	code, _, errOut := runDrift(t, "changes", "show", "alpha", "-o", "json")
+	if got := strings.Join(uris(), " "); code != 0 || strings.Contains(got, "/machines") {
+		t.Errorf("exit %d, %q, read %s", code, errOut, got)
 	}
 }

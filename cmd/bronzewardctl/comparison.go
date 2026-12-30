@@ -74,10 +74,10 @@ func (e *env) changesShow(args []string) error {
 		compares := srv.ApiRevision >= comparisonRevision
 		var machines []apitypes.MachineBody
 		var unread error // the list of changes stands where the machines cannot be read
-		if len(rows) > 0 || one != "" {
+		if (len(rows) > 0 || one != "") && (compares || e.output == "table") {
 			machines, unread = machineList(c, cl.Id)
 		}
-		if unread != nil && compares && e.output != "table" {
+		if errors.As(unread, new(*client.Interrupted)) || unread != nil && compares && e.output != "table" {
 			return unread
 		}
 		show := changesView{e: e, c: c, cluster: cl.Id, rows: rows, names: map[string]string{}}
@@ -118,14 +118,19 @@ type changesView struct {
 
 func (v changesView) name(machine string) string { return cmp.Or(v.names[machine], machine) }
 
-// asked are the machines that are compared: every one where a change stands at a wider place, else those that a
-// change names. A machine's role is not judged here: the server does that.
+// asked are the machines that are compared: every one where a change stands at a wider place, and every one that a
+// change names, also where the list of machines does not hold it. A machine's role is not judged here: the server does
+// that.
 func asked(rows []apitypes.ChangeBody, machines []apitypes.MachineBody) []string {
-	wider := slices.ContainsFunc(rows, func(r apitypes.ChangeBody) bool { return r.Machine == nil })
 	var out []string
-	for _, m := range machines {
-		if wider || slices.ContainsFunc(rows, func(r apitypes.ChangeBody) bool { return deref(r.Machine) == m.Id }) {
+	if slices.ContainsFunc(rows, func(r apitypes.ChangeBody) bool { return r.Machine == nil }) {
+		for _, m := range machines {
 			out = append(out, m.Id)
+		}
+	}
+	for _, r := range rows {
+		if r.Machine != nil && !slices.Contains(out, *r.Machine) {
+			out = append(out, *r.Machine)
 		}
 	}
 	return out
@@ -235,13 +240,13 @@ func (v changesView) table(reach []string, one bool, revision int) error {
 				return err
 			}
 		}
-		// Without an answer the next read would wait as long and fail the same way.
+		// Where the failure is not about this one machine, the next read would fail the same way.
 		if rest := len(reach) - i - 1; rest > 0 && err != nil && raw == nil && !refusedOne(err) {
 			left := sf("%d more machines were not read", rest)
 			if rest == 1 {
 				left = "1 more machine was not read"
 			}
-			if err := tf(out, "The server did not answer: %s.\n", left); err != nil {
+			if err := tf(out, "%s.\n", left); err != nil {
 				return err
 			}
 			break

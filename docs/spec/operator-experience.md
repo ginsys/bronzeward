@@ -2509,10 +2509,11 @@ undoes this change.
 | `nothing-here`, for `unset` | the same command as `leave-out` |
 
 **`changes show <cluster>`** prints CHANGE, REVISION, PLACE, DOCUMENT, SETTING, WHAT, WHO and WHEN, the
-wider places first. Below it, **What each machine would get** has one line for each machine that a change can
-reach, in the words of the page Changes, and `--machine <machine>` reads one machine and prints each setting of it
-today and with the changes. It asks the server for one machine at a time and judges nothing itself: every winner
-and every reason is the server's. It prints "Nothing changes" only where the server compared and no change fails to
+wider places first. Below it, **What each machine would get** has one line for each machine of the cluster, or,
+where every change is for one machine, for those machines, in the words of the page Changes. `--machine <machine>`
+reads one machine and prints each setting of it that a change touches or changes, today and with the changes. It
+asks the server for one machine at a time and judges nothing itself: every winner and every reason is the
+server's. It prints "Nothing changes" only where the server compared and no change that its answer lists fails to
 reach the machine. It exits 1 where a machine could not be read, or where an answer is of other changes than the
 list above it, and then it says so in that machine's line. `-o json` and `-o yaml` print `{changes, machines}`, each
 as the server answered, and with `--machine` that one answer; where a read failed they print nothing.
