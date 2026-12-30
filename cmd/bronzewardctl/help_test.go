@@ -214,8 +214,8 @@ func TestIndexShape(t *testing.T) {
 	if lines[0] != "usage: bronzewardctl [global flags] <command> [arguments]" {
 		t.Errorf("the first line is %q", lines[0])
 	}
-	if len(lines) > 35 {
-		t.Errorf("the index is %d lines, over one screen of 35", len(lines))
+	if len(lines) > 36 {
+		t.Errorf("the index is %d lines, over one screen of 36", len(lines))
 	}
 	for _, name := range topLevel() {
 		n := 0

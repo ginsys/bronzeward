@@ -154,7 +154,7 @@ func TestConfigWriteRefused(t *testing.T) {
 		{"it moved", "set", `"rule":"stale-base",` + row, "409", "conflict", []string{"--base", "3"},
 			[]string{"To replace it:", "--base '7'"}, []string{"--base '3'"}},
 		{"nothing waits any more", "set", `"rule":"stale-base",`, "409", "conflict", []string{"--base", "3"},
-			[]string{"what waits here was not as shown", "config set"}, []string{"To replace", "--base '", "Next:"}},
+			[]string{"Not changed: nothing waits here now.", "config set"}, []string{"To replace", "--base '", "Next:"}},
 		{"held by another", "set", `"rule":"overlaps","change":"chg_a",`, "409", "conflict", nil,
 			[]string{"A change that waits holds this setting or is inside it. Waiting at v1alpha1 /machine/kubelet/maxPods: Set to 120. Undo it first.", "changes undo '" + clusterA + "' 'chg_a' --base 7"}, nil},
 		{"nothing here", "unset", `"rule":"nothing-here",`, "409", "conflict", nil,
@@ -236,6 +236,43 @@ func TestChangesUndo(t *testing.T) {
 	changesServer(t, 62, a, "")
 	if code, out, errOut := runDrift(t, "changes", "undo", "alpha", "chg_a", "--base", "7", "-o", "json"); code != 0 || out != "" {
 		t.Errorf("-o json: exit %d, %q, %q", code, out, errOut)
+	}
+}
+
+// TestConfigWriteReadAgain: the line that replaces a change says where a value from --file is read from again.
+func TestConfigWriteReadAgain(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "v")
+	if err := os.WriteFile(file, []byte("121\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a := changesAnswers(setRow)
+	a["POST "+changesPath] = changeRefusal("409", "conflict", `"rule":"stale-base","change":"chg_a","revision":7,`)
+	for from, want := range map[string]string{
+		file: "The value is read again from " + file + " when you run it.",
+		"-":  "It asks for input again: give the value on standard input again.",
+	} {
+		changesServer(t, 62, a, "")
+		setStdin(t, "121\n")
+		code, _, errOut := runDrift(t, "config", "set", "alpha", "/machine/kubelet/maxPods", "--file", from, "--place", "worker")
+		if code != 1 || !strings.Contains(errOut, "--base '7'") || !strings.Contains(errOut, want) {
+			t.Errorf("--file %s: exit %d, %q; want %q", from, code, errOut, want)
+		}
+	}
+}
+
+// TestChangesUndoMachine: undo names a machine by its name, and by its identifier where it has none.
+func TestChangesUndoMachine(t *testing.T) {
+	for _, x := range []struct{ machine, want string }{
+		{"mch_w", "Undone: v1alpha1 /b, w-1."},
+		{"mch_gone", "Undone: v1alpha1 /b, mch_gone."},
+	} {
+		a := changesAnswers(waitingRow("chg_m", "machine", x.machine, "unset", "/b", "", "9"))
+		a["DELETE "+changesPath+"/chg_m"] = "204 "
+		changesServer(t, 62, a, "")
+		code, out, errOut := runDrift(t, "changes", "undo", "alpha", "chg_m", "--base", "9")
+		if code != 0 || !strings.Contains(out, x.want) {
+			t.Errorf("%s: exit %d, %q, %q; want %q", x.machine, code, errOut, out, x.want)
+		}
 	}
 }
 

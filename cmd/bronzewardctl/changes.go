@@ -184,12 +184,12 @@ func (e *env) configWrite(act string, args []string) (err error) {
 			seeEffect,
 			"Undo it: "+undoLine(c, cluster, b.Id, b.Revision)), nil
 	})
-	return e.writeRefused(c, err, cluster, act, machine.set)
+	return e.writeRefused(c, err, cluster, act, file, machine.set)
 }
 
 // writeRefused adds to a refusal of a write what the page says below it, and the command that goes on from there. It
-// reads the list for that, and looks up no revision to send by itself.
-func (e *env) writeRefused(c *client.Client, err error, cluster, act string, atMachine bool) error {
+// reads the list for that, and looks up no revision to send by itself. file is --file as given.
+func (e *env) writeRefused(c *client.Client, err error, cluster, act string, file given, atMachine bool) error {
 	var p *client.Problem
 	if !errors.As(err, &p) {
 		return err
@@ -210,18 +210,29 @@ func (e *env) writeRefused(c *client.Client, err error, cluster, act string, atM
 		}
 		return client.CommandLine(line)
 	}
+	// readAgain stands below a line that writes again: it holds where the value comes from, not the value.
+	readAgain := func() []string {
+		switch {
+		case !file.set:
+			return nil
+		case file.v == "-" || isStdin(file.v):
+			return []string{"It asks for input again: give " + strings.Join(e.again(nil), " and ") + " again."}
+		}
+		return []string{sf("The value is read again from %s when you run it.", file.v)}
+	}
 	var more []string
 	switch rule {
 	case "stale-base":
 		row := e.waiting(c, cluster, id)
 		switch {
 		case id == "":
-			more = []string{"Not changed: what waits here was not as shown. Run it again without --base: " + again(0)}
+			more = append([]string{"Not changed: nothing waits here now. Run it again without --base: " + again(0)}, readAgain()...)
 		case row == nil:
 			more = []string{"A change waits here, and it could not be read. See what waits: " + c.Context.Command("changes show "+client.ShellWord(cluster))}
 		default:
 			more = []string{sf("%s changed this at %s: ", e.who(row.Author), row.At.Format(time.RFC3339)) + client.Printable(changeWords(*row, atMachine)) + ".",
 				"To replace it: " + again(row.Revision)}
+			more = append(more, readAgain()...)
 		}
 	case "overlaps":
 		if row := e.waiting(c, cluster, id); row != nil {
@@ -395,20 +406,11 @@ func (e *env) changesTable(c *client.Client, cluster string, rows []apitypes.Cha
 	if len(rows) == 0 {
 		return tf(e.out, "No change waits in this cluster.\nWhat you change in a draft is not listed here.\n")
 	}
-	names := map[string]string{} // by machine
+	var names map[string]string
 	if slices.ContainsFunc(rows, func(r apitypes.ChangeBody) bool { return r.Machine != nil }) {
-		raw, err := c.List("/machines?" + url.Values{"cluster": {cluster}, "limit": {"500"}}.Encode())
-		if err != nil {
+		var err error
+		if names, err = machineNames(c, cluster); err != nil {
 			return err
-		}
-		machines, err := decode[apitypes.MachineBody](c, raw...)
-		if err != nil {
-			return err
-		}
-		for _, m := range machines {
-			if m.Name != nil {
-				names[m.Id] = *m.Name
-			}
 		}
 	}
 	name := func(machine *string) string {
@@ -493,7 +495,7 @@ func (e *env) changesUndo(args []string) (err error) {
 		// The row is read before it goes, to name it afterwards; a failed read leaves the identifier.
 		prep = func(c *client.Client) error {
 			if row := e.waiting(c, cluster, change); row != nil {
-				label = rowLabel(*row, deref(row.Machine))
+				label = namedLabel(c, cluster, *row)
 			}
 			return nil
 		}
@@ -514,11 +516,39 @@ func (e *env) changesUndo(args []string) (err error) {
 			return withLines(err, []string{sf("Nothing was undone: somebody changed %s. See what waits: ", label) + c.Context.Command("changes show "+client.ShellWord(cluster))})
 		}
 		return withLines(err, []string{
-			sf("Nothing was undone: %s changed %s at %s.", e.who(row.Author), rowLabel(*row, deref(row.Machine)), row.At.Format(time.RFC3339)),
+			sf("Nothing was undone: %s changed %s at %s.", e.who(row.Author), namedLabel(c, cluster, *row), row.At.Format(time.RFC3339)),
 			sf("It is now: %s.", changeWords(*row, row.Machine != nil)),
 			"To undo it as it is now: " + undoLine(c, cluster, row.Id, row.Revision)})
 	}
 	return err
+}
+
+// machineNames are the names of the cluster's machines, by identifier.
+func machineNames(c *client.Client, cluster string) (map[string]string, error) {
+	raw, err := c.List("/machines?" + url.Values{"cluster": {cluster}, "limit": {"500"}}.Encode())
+	if err != nil {
+		return nil, err
+	}
+	machines, err := decode[apitypes.MachineBody](c, raw...)
+	if err != nil {
+		return nil, err
+	}
+	names := map[string]string{}
+	for _, m := range machines {
+		if m.Name != nil {
+			names[m.Id] = *m.Name
+		}
+	}
+	return names, nil
+}
+
+// namedLabel is rowLabel with a machine by its name, or by its identifier where the read fails or it has none.
+func namedLabel(c *client.Client, cluster string, b apitypes.ChangeBody) string {
+	if b.Machine == nil {
+		return rowLabel(b, "")
+	}
+	names, _ := machineNames(c, cluster) // it only words a message
+	return rowLabel(b, cmp.Or(names[*b.Machine], *b.Machine))
 }
 
 // rowLabel names a row: its setting, then its place. machine is what a row at a machine calls it.

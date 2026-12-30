@@ -8,6 +8,7 @@ prints for that command.
 
 ```text
 usage: bronzewardctl [global flags] <command> [arguments]
+
 commands:
   help         this index, a group's leaves, or one command's flags, notes and roles
   completion   print the shell completion script for bash, zsh or fish

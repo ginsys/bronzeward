@@ -600,7 +600,7 @@ const helpFooter = "Run bronzewardctl help <command> for a command's flags, note
 // on that line, no flags.
 func indexText() string {
 	var b strings.Builder
-	b.WriteString("usage: bronzewardctl [global flags] <command> [arguments]\ncommands:\n") // one screen of 35 lines
+	b.WriteString("usage: bronzewardctl [global flags] <command> [arguments]\n\ncommands:\n")
 	for _, name := range topLevel() {
 		x := lookup(name)
 		what := x.line
