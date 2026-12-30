@@ -3164,6 +3164,12 @@ DHCPv6 on where it was off. A default route keeps its other members, but loses a
 card addresses or a default route, and the row has none, the own document leaves
 that list out, or the fragment's would count.
 
+A gateway here is that of a default route in the main routing table; a route in
+another table stays as it is. Two cards may both have a default gateway: Talos
+1.15 then installs only the first of the same metric, and the write does not
+refuse it, because a row is judged alone and a gateway that moves from one card
+to another takes two rows.
+
 **In which form it is written.** Talos states a card in the old list
 `machine.network.interfaces`, or in documents (`LinkConfig` or another link
 document, and `DHCPv4Config`).
@@ -3171,10 +3177,10 @@ document, and `DHCPv4Config`).
 - A card that the place's own text states keeps its form: the list where the
   list names it, else its documents.
 - A card that the own text does not state goes into documents only where a
-  stored text that counts for the machine already has a link document or a
-  `DHCPv4Config`, and else into the list. One such document stops Talos from
-  running DHCP by default on **every** card that no text states, so the first
-  one on a machine could take the address from its other cards.
+  stored text that counts for the machine already has a link document, a
+  `DHCPv4Config` or a `DHCPv6Config`, and else into the list. One such document
+  stops Talos from running DHCP by default on **every** card that no text states,
+  so the first one on a machine could take the address from its other cards.
 - A list, or a setting of the card, that the place's own text gives and that
   differs from a wider place's is refused by rule 5 of compilation §6.4: the
   comparison then says that this cannot be saved.
@@ -3208,9 +3214,14 @@ When the typed values are checked, the write is also refused, `422`
 `not-built`, where the machine's stored texts with this row alone, read by the
 places rules of compilation §6.4 and composed, would not give the card exactly
 what is typed or would change anything else of what the machine gets, or where
-those rules read today's network cards otherwise than today's order does. Where
-today's texts do not compose, this is not asked: the comparison refuses that
-machine. A stored row is checked the same way when it is compared.
+those rules read today's network cards otherwise than today's order does. The
+order of the documents counts, but the card's own link and `DHCPv4Config`
+documents may come to stand elsewhere, but a document that lists ports or has a
+peer keeps its place. Every route
+that Talos 1.15 installs for another card before the write is still installed
+after it, except a default route of an address family whose gateway the row
+changes. Where today's texts do not compose, this is not asked: the comparison
+refuses that machine. A stored row is checked the same way when it is compared.
 
 A card's row is compared as one: the comparison names it at each setting that
 states the card. To a caller who does not pass, it is a change of the list

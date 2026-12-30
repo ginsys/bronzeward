@@ -10,6 +10,8 @@ import (
 	talos "github.com/siderolabs/talos/pkg/machinery/config"
 	"github.com/siderolabs/talos/pkg/machinery/config/config"
 	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
+	"github.com/siderolabs/talos/pkg/machinery/nethelpers"
+	"github.com/siderolabs/talos/pkg/machinery/resources/network"
 	"go.yaml.in/yaml/v3"
 
 	"github.com/ginsys/bronzeward/internal/compile"
@@ -90,10 +92,86 @@ func cardKeeps(k *cardCheck, c places.Card) string {
 	before, after := cardReads(was.config, c.Name), cardReads(is.config, c.Name)
 	if !sameSet(after.addresses, c.Addresses) || !sameSet(after.gateways, c.Gateways) || after.dhcp4 != c.DHCP ||
 		after.dhcp6 != before.dhcp6 || is.config.RunDefaultDHCPOperators() != was.config.RunDefaultDHCPOperators() ||
-		!reflect.DeepEqual(besideCard(is.text, c), besideCard(was.text, c)) {
+		!reflect.DeepEqual(cardLast(besideCard(is.text, c), c.Name), cardLast(besideCard(was.text, c), c.Name)) {
 		return cardNotKept
 	}
+	// Where the documents stand decides which of two routes Talos installs: another card keeps its routes,
+	// but for a default route of a family whose gateway the row changes.
+	changed := map[bool]bool{}
+	for _, six := range []bool{false, true} {
+		other := func(g netip.Addr) bool { return g.Is6() != six }
+		changed[six] = !sameSet(slices.DeleteFunc(slices.Clone(before.gateways), other), slices.DeleteFunc(slices.Clone(c.Gateways), other))
+	}
+	now := documentRoutes(is.config)
+	for key, r := range documentRoutes(was.config) {
+		byDefault := key.table == nethelpers.TableMain && !key.to.IsValid()
+		if r.link != c.Name && !(byDefault && changed[key.six]) && now[key] != r {
+			return cardNotKept
+		}
+	}
 	return ""
+}
+
+// cardLast is docs with the written card's own documents at the end: the write can move them ahead of a
+// fragment's. A document that lists other links keeps its place, which decides who gets a link.
+func cardLast(docs []any, name string) []any {
+	var others, own []any
+	for _, d := range docs {
+		doc, _ := d.(map[string]any)
+		kind, _ := doc["kind"].(string)
+		if doc["name"] == name && places.ConfiguresCards(kind) && kind != "DHCPv6Config" &&
+			doc["links"] == nil && doc["peer"] == nil {
+			own = append(own, d)
+		} else {
+			others = append(others, d)
+		}
+	}
+	slices.SortStableFunc(own, func(a, b any) int {
+		return strings.Compare(a.(map[string]any)["kind"].(string), b.(map[string]any)["kind"].(string))
+	})
+	return append(others, own...)
+}
+
+// routeKey is what Talos installs one route for. Its installedRoute is the link and gateway it gets.
+type routeKey struct {
+	table  nethelpers.RoutingTable
+	six    bool
+	to     netip.Prefix // invalid for a default route
+	metric uint32
+}
+
+type installedRoute struct {
+	link    string
+	gateway netip.Addr
+}
+
+// documentRoutes is the routes of the documents that Talos 1.15 installs: of one table, family,
+// destination and metric the first document's (route_config.go of Talos). The old list needs no look: its
+// cards stand by their names and a document's route counts over one of theirs, so no write moves them.
+func documentRoutes(cfg talos.Provider) map[routeKey]installedRoute {
+	out := map[routeKey]installedRoute{}
+	for _, l := range cfg.NetworkCommonLinkConfigs() {
+		for _, r := range l.Routes() {
+			g, _ := r.Gateway().Get()
+			to, _ := r.Destination().Get()
+			key := routeKey{table: routeTable(r), six: g.Is6() || to.Addr().Is6(), metric: r.Metric().ValueOr(network.DefaultRouteMetric)}
+			if to.Bits() > 0 {
+				key.to = to.Masked()
+			}
+			if _, taken := out[key]; !taken {
+				out[key] = installedRoute{l.Name(), g}
+			}
+		}
+	}
+	return out
+}
+
+// routeTable is the table of r; one that is left out or unspecified is the main table.
+func routeTable(r config.NetworkRouteConfig) nethelpers.RoutingTable {
+	if t := r.Table().ValueOr(nethelpers.TableMain); t != nethelpers.TableUnspec {
+		return t
+	}
+	return nethelpers.TableMain
 }
 
 // composedMachine is what a machine gets, as text and as Talos loads it.
@@ -192,7 +270,7 @@ func cardReads(cfg talos.Provider, name string) (out cardState) {
 			out.addresses = append(out.addresses, a.Address())
 		}
 		for _, r := range l.Routes() {
-			if d, ok := r.Destination().Get(); !ok || d.Bits() == 0 {
+			if d, ok := r.Destination().Get(); (!ok || d.Bits() == 0) && routeTable(r) == nethelpers.TableMain {
 				g, _ := r.Gateway().Get()
 				out.gateways = append(out.gateways, g)
 			}

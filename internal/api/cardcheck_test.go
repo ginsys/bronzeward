@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -74,6 +75,92 @@ func TestCardKeeps(t *testing.T) {
 				t.Errorf("answered %q, want %q", got, c.want)
 			}
 		})
+	}
+}
+
+// §3.7: a write may move the written card's own documents, as long as no other card loses a route that
+// Talos installs for it, and a route in another table is not one of the card's gateways.
+func TestCardKeepsOrderAndRoutes(t *testing.T) {
+	const worker = "version: v1alpha1\nmachine:\n  type: worker\n"
+	link := func(name, settings string) string {
+		return "---\napiVersion: v1alpha1\nkind: LinkConfig\nname: " + name + "\n" + settings
+	}
+	bond := func(name, port string) string {
+		return "---\napiVersion: v1alpha1\nkind: BondConfig\nname: " + name + "\nbondMode: active-backup\nlinks: [" +
+			port + "]\n"
+	}
+	route := func(gateway string, settings string) string {
+		return "routes:\n  - gateway: " + gateway + "\n" + settings
+	}
+	old := func(entries string) string { return worker + "  network:\n    interfaces:\n" + entries }
+	entry := func(name, gateway string) string {
+		s := "      - interface: " + name + "\n        mtu: 9000\n"
+		if gateway != "" {
+			s += "        routes:\n          - network: 0.0.0.0/0\n            gateway: " + gateway + "\n"
+		}
+		return s
+	}
+	addressed := cardText{list("192.0.2.10/24"), list(), false}
+	routed := cardText{list("192.0.2.10/24"), list("192.0.2.1"), false}
+	const mtu = "mtu: 9000\n"
+	for name, c := range map[string]struct {
+		own, library, card string
+		row                cardText
+		want               string
+	}{
+		"the second card of a fragment": {worker, link("eth0", mtu) + link("eth1", mtu), "eth1", addressed, ""},
+		"a route in another table": {worker + link("eth0", route("192.0.2.1", "  - gateway: 192.0.2.2\n    table: \"100\"\n")),
+			"", "eth0", routed, ""},
+		"a new gateway beside another card's": {worker, link("eth0", route("198.51.100.1", "")), "eth1", routed, ""},
+		"an address that would switch the default route": {worker,
+			link("eth0", route("198.51.100.1", "")) + link("eth1", route("192.0.2.1", "")), "eth1", routed, cardNotKept},
+		"the same where the second card has other settings": {worker,
+			link("eth0", route("198.51.100.1", "")) + link("eth1", mtu+route("192.0.2.1", "")), "eth1", routed, cardNotKept},
+		"a card with ports keeps its place": {worker, bond("bond0", "enp1") + bond("bond1", "enp2"), "bond1", addressed, cardNotKept},
+		"an old list, a new gateway beside another card's": {old(entry("eth0", "198.51.100.1") + entry("eth1", "")),
+			"", "eth1", routed, ""},
+		// The old list's cards stand in the order of their names, so no write switches a route.
+		"an old list, an address beside two gateways": {old(entry("eth0", "198.51.100.1") + entry("eth1", "192.0.2.1")),
+			"", "eth1", routed, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			read := func(text string) ingest.Sanitized {
+				if text == "" {
+					return ingest.Sanitized{}
+				}
+				s, err := ingest.Stored(text, ingest.Declarations{References: map[string]ingest.Reference{}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return s
+			}
+			library := read(strings.TrimPrefix(c.library, "---\n"))
+			card, err := parseCard(c.row)
+			if err != nil {
+				t.Fatal(err)
+			}
+			card.Name, card.Documents, card.Around = c.card, true, []ingest.Sanitized{library}
+			check := &cardCheck{at: places.Machine{Name: "walnut", Role: "worker"}, texts: stored2(read(c.own), library)}
+			// A case that the writer or the composition refuses says nothing about the check.
+			if _, unfit, err := places.Edit(check.texts[0].Body, []places.Change{{Act: places.ActSet, Key: places.CardList, Card: &card}}); err != nil || len(unfit) > 0 || !check.standing() {
+				t.Fatal("the case does not reach the check:", unfit, err)
+			}
+			if got := cardKeeps(check, card); got != c.want {
+				t.Errorf("answered %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+// A route in another table is no part of what a row states: a text that lost it is not the same beside the
+// card.
+func TestBesideCardKeepsOtherTables(t *testing.T) {
+	const text = "version: v1alpha1\nmachine:\n  type: worker\n---\napiVersion: v1alpha1\nkind: LinkConfig\nname: eth0\nmtu: 9000\n" +
+		"routes:\n  - gateway: 192.0.2.1\n"
+	card := places.Card{Name: "eth0"}
+	with := besideCard([]byte(text+"  - gateway: 192.0.2.2\n    table: \"100\"\n"), card)
+	if reflect.DeepEqual(with, besideCard([]byte(text), card)) {
+		t.Errorf("the lost route is not seen: %v", with)
 	}
 }
 
