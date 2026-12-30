@@ -19,8 +19,8 @@ import (
 	"github.com/ginsys/bronzeward/internal/client/apitypes"
 )
 
-// The changes that wait (persistence-api.md §3.7): config set, unset and leave-out write one, changes show lists them,
-// and changes undo takes one away. The words are those of the page Changes of a cluster. Nothing is sent to a machine by
+// The changes that wait (persistence-api.md §3.7): config set, unset and leave-out write one, changes show lists them
+// with what each machine would get (comparison.go), and changes undo takes one away. The words are those of the page Changes of a cluster. Nothing is sent to a machine by
 // any of these.
 
 // The API revisions that serve the list with set and undo, and unset with leave-out.
@@ -29,11 +29,7 @@ const (
 	changeActRevision = 58
 )
 
-const (
-	savesLater = "Nothing is sent to a machine. Saving comes later."
-	// seeEffect stands where nothing is said of what a machine would get, so that nobody takes the list for a comparison.
-	seeEffect = "What each machine would get is on the page Changes of the web console."
-)
+const savesLater = "Nothing is sent to a machine. Saving comes later."
 
 // configWrite is config set, unset and leave-out.
 func (e *env) configWrite(act string, args []string) (err error) {
@@ -186,7 +182,6 @@ func (e *env) configWrite(act string, args []string) (err error) {
 		}
 		return append(lines, savesLater,
 			"See what waits: "+c.Context.Command("changes show "+client.ShellWord(cluster)),
-			seeEffect,
 			"Undo it: "+undoLine(c, cluster, b.Id, b.Revision)), nil
 	})
 	return e.writeRefused(c, err, cluster, act, file, machine.set)
@@ -419,39 +414,10 @@ func (e *env) changesCmd(args []string) error {
 	return e.changesUndo(rest)
 }
 
-// changesShow lists the changes that wait; -o json and -o yaml print {changes}, each row as served.
-func (e *env) changesShow(args []string) error {
-	pos, err := e.parse("changes show", args, 1, nil)
-	if err != nil {
-		return err
-	}
-	return e.session(func(c *client.Client, _ *client.Response, srv *apitypes.ServerBody) error {
-		if srv.ApiRevision < changesRevision {
-			return usageError{fmt.Errorf("the server serves API revision %d; this needs revision %d or later; nothing was sent", srv.ApiRevision, changesRevision)}
-		}
-		cl, _, err := clusterByRef(c, pos[0])
-		if err != nil {
-			return err
-		}
-		rows, items, err := readChanges(c, cl.Id)
-		if err != nil {
-			return err
-		}
-		if e.output != "table" {
-			return e.printComposite(map[string]any{"changes": append([]json.RawMessage{}, items...)})
-		}
-		return e.changesTable(c, cl.Id, rows)
-	})
-}
-
 // changesTable prints the changes that wait, the wider places first.
-func (e *env) changesTable(c *client.Client, cluster string, rows []apitypes.ChangeBody) error {
+func (e *env) changesTable(c *client.Client, cluster string, rows []apitypes.ChangeBody, names map[string]string) error {
 	if len(rows) == 0 {
 		return tf(e.out, "No change waits in this cluster.\nWhat you change in a draft is not listed here.\n")
-	}
-	var names map[string]string
-	if slices.ContainsFunc(rows, func(r apitypes.ChangeBody) bool { return r.Machine != nil }) {
-		names, _ = machineNames(c, cluster) // identifiers stand where the read fails
 	}
 	name := func(machine *string) string {
 		if machine == nil {
@@ -480,7 +446,7 @@ func (e *env) changesTable(c *client.Client, cluster string, rows []apitypes.Cha
 	if err := flush(); err != nil {
 		return err
 	}
-	return tf(e.out, "%s\nWhat you change in a draft is not listed here.\n%s\nTo undo one: %s\n", savesLater, seeEffect,
+	return tf(e.out, "%s\nWhat you change in a draft is not listed here.\nTo undo one: %s\n", savesLater,
 		c.Context.Command("changes undo "+client.ShellWord(cluster)+" <CHANGE> --base <REVISION>"))
 }
 
@@ -568,13 +534,17 @@ func (e *env) changesUndo(args []string) (err error) {
 	return err
 }
 
-// machineNames are the names of the cluster's machines, by identifier.
-func machineNames(c *client.Client, cluster string) (map[string]string, error) {
+func machineList(c *client.Client, cluster string) ([]apitypes.MachineBody, error) {
 	raw, err := c.List("/machines?" + url.Values{"cluster": {cluster}, "limit": {"500"}}.Encode())
 	if err != nil {
 		return nil, err
 	}
-	machines, err := decode[apitypes.MachineBody](c, raw...)
+	return decode[apitypes.MachineBody](c, raw...)
+}
+
+// machineNames are the names of the cluster's machines, by identifier.
+func machineNames(c *client.Client, cluster string) (map[string]string, error) {
+	machines, err := machineList(c, cluster)
 	if err != nil {
 		return nil, err
 	}

@@ -11,7 +11,7 @@ import (
 // TestChanges runs the commands of the changes that wait against a server: an author writes, reads and undoes them,
 // the server's refusals reach the person with their words, and a viewer reads no machine's own value.
 func TestChanges(t *testing.T) {
-	e := newWatchEnv(t)
+	e := newWatchEnv(t) // its machine is adopted, so a comparison has an imported configuration
 	f := e.f
 	file := filepath.Join(f.home, "viewer.json")
 	f.store(file, f.mint("h-viewer", ""), "")
@@ -42,7 +42,9 @@ func TestChanges(t *testing.T) {
 	chg, base := written(r)
 
 	r = author("changes", "show", "lab-a")
-	f.want(r, 0, chg, "All machines", "Set to BWSYNTH-r1")
+	f.want(r, 0, chg, "All machines", "Set to BWSYNTH-r1", "1 setting changes")
+	r = author("changes", "show", "lab-a", "--machine", e.s.machine)
+	f.want(r, 0, setting, "With the changes: BWSYNTH-r1")
 
 	r = author("config", "set", "lab-a", setting, "BWSYNTH-r2", "--place", "all")
 	f.want(r, 1, "changed this at", "Set to BWSYNTH-r1", "To replace it:", "--base '"+base+"'")
@@ -56,15 +58,15 @@ func TestChanges(t *testing.T) {
 	const secret = "BWSYNTH-mine"
 	f.want(author("config", "set", "lab-a", own, secret, "--machine", e.s.machine), 0, "set to "+secret+".")
 	r = as("viewer", "changes", "show", "lab-a")
-	f.want(r, 0, "Set to a value not shown to you")
+	f.want(r, 0, "Set to a value not shown to you", "Not compared for you")
 	if strings.Contains(r.out+r.err, secret) {
 		t.Errorf("the viewer reads the machine's own value:\n%s", r.out)
 	}
 	r = as("viewer", "-o", "json", "changes", "show", "lab-a")
 	f.want(r, 0)
-	var b struct{ Changes []json.RawMessage }
-	if err := json.Unmarshal([]byte(r.out), &b); err != nil || len(b.Changes) != 2 || strings.Contains(r.out, secret) {
-		t.Errorf("%v, %d changes:\n%s", err, len(b.Changes), r.out)
+	var b struct{ Changes, Machines []json.RawMessage }
+	if err := json.Unmarshal([]byte(r.out), &b); err != nil || len(b.Changes) != 2 || len(b.Machines) != 1 || strings.Contains(r.out, secret) {
+		t.Errorf("%v, %d changes, %d machines:\n%s", err, len(b.Changes), len(b.Machines), r.out)
 	}
 	f.want(as("viewer", "config", "set", "lab-a", setting, "x", "--place", "all"), 1, "403")
 
