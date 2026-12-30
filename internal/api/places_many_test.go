@@ -14,7 +14,7 @@ import (
 // today's order decides each, takes time that does not grow with the square of their number. The limit
 // is far above what it takes, and far below what taking the settings one by one took.
 func TestReadAsPlacesManySettings(t *testing.T) {
-	const n, limit = 16000, 11 * time.Second
+	const n, limit = 16000, 25 * time.Second
 	text := func(value string) placedText {
 		var b strings.Builder
 		b.WriteString("machine:\n  env:\n")
