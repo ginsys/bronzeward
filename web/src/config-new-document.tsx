@@ -4,14 +4,14 @@
 // is empty is named and nothing is written, so no empty or placeholder node reaches the text; a field that takes a secret takes a
 // reference only (config-add.tsx), and a kind the form cannot write says why and leaves the text editor to the person.
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { components } from "./api/v1";
 import { type DocumentToAdd, type Entry, type NewValue, UNWRITABLE } from "./config-edit.ts";
 import { type Live, LiveOffer, NOT_A_CHOICE, NOT_WHOLE, SEPARATOR } from "./config-live-fields.tsx";
 import type { Adding, Secrets } from "./config-fields.tsx";
 import { KIND_GROUPS, kindGroup, type KindChoice, type KindRoute, LEGACY_NAME, type Setting } from "./config-tree.ts";
 import type { Declaration } from "./declaration.tsx";
-import { NO_ASSIST } from "./forms.tsx";
+import { NO_ASSIST, useUnsaved } from "./forms.tsx";
 import { useServerRevision } from "./shell.tsx";
 import { useBody } from "./titles.tsx";
 import { KIND_SET, KIND_SET_LEGEND, KIND_SET_NOT_READ } from "./words.ts";
@@ -41,6 +41,8 @@ export function textForKind(why: Exclude<KindRoute, { form: true }>["why"], name
 }
 
 type Props = {
+  /** What the leave question names while a field of the new document holds something. */
+  readonly what: string;
   readonly kinds: readonly KindChoice[];
   readonly contract: string;
   /** The draft's cluster, whose machines' kinds are marked; a library fragment has none. */
@@ -113,6 +115,13 @@ function Fill({ kind, props, back, done }: { kind: KindChoice; props: Props; bac
   const [held, update] = useState<Held>(NONE);
   const [status, setStatus] = useState<string>();
   const adding: Adding = { add: () => false, secrets: props.secrets, disabled: props.disabled };
+  // What the fields hold is in the document only after the press, so leaving drops it: the page asks while a control the
+  // person changed is still there and not empty. A field prefilled by the form is not theirs.
+  const changed = useRef(new Set<Element>());
+  const [, touch] = useState(0);
+  const [typed, setTyped] = useState(false);
+  useEffect(() => setTyped([...changed.current].some((el) => el.isConnected && (el as HTMLInputElement).value !== "")));
+  useUnsaved(props.what, typed);
   const route = kind.route;
   if (!route.form) {
     return (
@@ -156,7 +165,7 @@ function Fill({ kind, props, back, done }: { kind: KindChoice; props: Props; bac
     if (props.onAdd({ head: kind.head, entries }, declarations)) done();
   };
   return (
-    <div role="group" aria-label={`Add ${kind.name}`}>
+    <div role="group" aria-label={`Add ${kind.name}`} onChange={(e) => { changed.current.add(e.target as Element); touch((n) => n + 1); }}>
       <h4>Add {kind.name}</h4>
       <p className="help">{kind.line}</p>
       {kind.required.map((s) => <Required key={s.name} s={s} held={held} update={update} adding={adding} disabled={props.disabled} />)}

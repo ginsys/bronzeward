@@ -313,8 +313,6 @@ export const REMOVED_NAME_NOTE = "The shared name was removed from the library: 
 /** An entry staged before this cluster's adoption changed (another draft changed it first): publication would refuse it, and pressing again records the current one. */
 export const AGAIN_ADOPT = "The cluster's adoption may have changed since this was staged: Adopt again to record the current one.";
 export const AGAIN_STOP = "The cluster's adoption changed since this was staged: Stop following again to record the current one.";
-/** The shared choice of the fragment and profile editors: what Save and Remove record for a shared entry, in this draft only. */
-export const SHARED_CHOICE = "Shared (library)";
 // The fragment form in plain words (ginsys/bronzeward#1543, docs/spec/configuration-editing.md §4 item 11). Reach comes from the assignments
 // (persistence-api §3.1), never from the fragment: no sentence below says a fragment targets machines.
 /** Who gets a fragment, before the layer: the assignment selects it, so saving it sends it nowhere. */
@@ -330,8 +328,6 @@ export const LAYER_USE: Readonly<Record<(typeof LAYERS)[number], string>> = {
   workload: "For settings of the machines that run one kind of workload.",
   override: "For the settings of one machine; this layer is merged last.",
 };
-/** When to share a fragment, before the box (persistence-api §3.1.1): a cluster takes a shared fragment only by adopting it, or a shared profile that pins it. */
-export const SHARED_FRAGMENT_SENTENCE = "Share it when more than one cluster should use the same text. A cluster takes a shared fragment only by adopting it, or a shared profile that pins it, and publishing it moves only this draft's cluster. A shared fragment holds no secret.";
 // The New fragment page (ginsys/bronzeward#1543, step 2): a shared fragment starts from a Talos version, not from a cluster.
 export const NEW_FRAGMENT_HEADING = "New fragment";
 export const NEW_FRAGMENT_NOTE = "For more than one cluster. For one cluster only, add it in a change of that cluster.";
@@ -347,7 +343,7 @@ export const LIBRARY_FIRST_SETTING = "Add a setting first.";
 export const LIBRARY_UNCHANGED = "No change to save.";
 export const libraryNeedsRevision = (serves: number, needs: number) => `This server serves API revision ${serves}; saving in the library needs revision ${needs} or later.`;
 export const librarySaved = (name: string, version: number | null) => `${name} saved${version === null ? "" : ` as version ${version}`}. No machine has changed.`;
-export const LIBRARY_NOT_USED = "No cluster uses it yet. To use it, adopt it in a change of a cluster.";
+export const LIBRARY_NOT_USED = "No cluster that you may see uses it yet. To use it, adopt it in a change of a cluster.";
 export const LIBRARY_USED = "A cluster keeps what it has until it takes the new version.";
 export const LIBRARY_NAME_EXISTS = "The library holds a fragment with this name already. Choose another name, or change that one.";
 export const LIBRARY_TEXT_NOT_READ = "The text could not be read.";
@@ -378,7 +374,6 @@ export const libraryListBase = (version: number | null) => (version === null ? "
 export const LIBRARY_TAKE_ONE_OUT = "Take one of them out.";
 export const LIBRARY_CHANGE_OR_CLEAR = "Change the setting here, or clear that profile's tick.";
 export const libraryOneSetting = (fragments: readonly string[], sheet: string, setting: string, then: string) => `${fragments.join(" and ")} speak of one setting: ${sheet}, ${setting}. ${then}`;
-export const NEW_FRAGMENT_TAKEN = "A shared fragment with this name exists already. To change it, open it from the Fragments list; to make a new one, choose another name.";
 /** The editor of a shared fragment says which version its documents are for. */
 export const madeForWords = (made: string) => `Made for Talos ${made}. The documents you can add are those of that version.`;
 /** Where the version of a shared fragment is not the one of the draft's cluster: said, never refused (persistence-api §3.1.1). */
@@ -395,11 +390,8 @@ export const WHICH_DRAFT = "choose the draft that collects this change";
 export const STARTS_IN_A_DRAFT = "A change is first collected in a draft. It takes effect only when that draft is published.";
 /** An assignment the draft adds that selects no profile and no fragment: told in words, not as a diff line (ginsys/bronzeward#1542). */
 export const ASSIGNMENT_SELECTS_NOTHING = "This assignment selects no profile and no fragment yet.";
-export const SHARED_MOVES_ONE = "Publishing the draft moves only its cluster to what you save; no other cluster changes.";
 export const ALREADY_CHANGES = "already changes this";
 export const NEW_DRAFT_CHOICE = "A new draft";
-/** A new fragment's cluster question: the cluster's Talos version decides which documents the fragment can hold (ginsys/bronzeward#1359). */
-export const NEW_FRAGMENT_CLUSTER = "Cluster (its Talos version decides which documents you can add):";
 export const EDIT_IN_DRAFT = "Edit in this draft";
 export const MAKE_AND_EDIT = "Make the draft and edit";
 export const DRAFT_MADE = "Draft made.";
@@ -425,6 +417,11 @@ export const followedNotRead = (what: "fragments" | "profiles" | "profiles and f
 export const READ_FOLLOWED_AGAIN = "Read the followed names again";
 export const SHARED_SAVE_SENTENCE ="Save records a shared revision in this draft. Publishing the draft moves this cluster to it; no other cluster changes.";
 export const SHARED_REMOVE_SENTENCE = "Remove records, in this draft, that the shared name leaves the library. Clusters that adopted it keep their revision.";
+// A draft makes no new shared entry (ginsys/bronzeward#1732): an address can name one the draft does not hold, and another
+// person's change can take one out of the draft while its editor is open.
+export const NOT_HELD_SHARED = (noun: "fragment" | "profile", name: string) => `This draft does not hold a shared ${noun} named ${name}.`;
+export const SHARED_ARE_LIBRARY = (noun: "fragment" | "profile") => `Shared ${noun}s are made and changed in the`;
+export const SHARED_LEFT_DRAFT = (noun: "fragment" | "profile") => `This draft no longer holds this shared ${noun}, so nothing is sent from here.`;
 export const SHARED_PROFILE_PINS = "A shared profile pins shared fragment revisions: the ones this draft saves as shared first, else each shared fragment's current revision.";
 export const ADOPT_PIN_NOTE = "A profile of this cluster that pins the name keeps its pin: set it again to use the new revision.";
 export const APPLY_NEEDS_PUBLISHER = "Show apply makes the plans, which needs the publisher role. A publisher can prepare them and a warden can then apply them from this page.";

@@ -275,22 +275,17 @@ describe("a Save names the published revision the pane showed", () => {
       expect(bodies[1]).toMatchObject({ adoptedRevision: "frv_mid" });
     });
 
-    // A name read, left for another and typed again: the answer held for it from the first time is the adoption as it was then,
-    // so it must not make the Save ready while the read the second time is still out.
-    test("coming back to a name, nothing is sent until its adoption is read again, and then the Save names what that read shows", async () => {
-      answers["/fragments"] = { items: [head("ntp", null, "frv_lib", 4), head("chrony", null, "frv_chrony", 5)] };
-      answers["/fragment-revisions/frv_chrony"] = fragmentRevision("frv_chrony", "chrony: library\n");
-      answers["/fragments/frg_chrony/adoptions"] = { items: [use("cl_a", "frv_chrony", null)] };
-      await mount(fragmentPane());
-      await act(async () => void box.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
-      await type(nameField(), "ntp");
-      // The read of chrony is still out when ntp is typed again, so the answer held is still ntp's first.
-      held.set("/fragments/frg_chrony/adoptions", []);
-      await type(nameField(), "chrony");
-      // Another publication moves the adoption of ntp, and its read waits when the name is typed again.
+    // The entry leaves the draft and comes back: the adoption held from before is as it was then, so it must not make the
+    // Save ready while the read is still out.
+    test("an entry that left the draft and came back sends nothing until its adoption is read again", async () => {
+      const pane = (e?: typeof entry) => h(FragmentPane, { draft: draftOf(e === undefined ? [] : [e]), entry: e as never, seeChange: () => {}, claim: () => {}, initial: { name: "ntp", shared: true } });
+      await mount(pane(entry));
+      await settled();
+      await mount(pane());
       answers["/fragments/frg_ntp/adoptions"] = { items: [use("cl_a", "frv_mid", null)] };
       held.set("/fragments/frg_ntp/adoptions", []);
-      await type(nameField(), "ntp");
+      await mount(pane(entry));
+      await settled();
       await press("Save");
       expect(submit).not.toHaveBeenCalled();
       expect(note()).toBe(notReading("fragment"));

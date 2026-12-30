@@ -116,13 +116,6 @@ describe("the repairs of the first review", () => {
     expect(press().find((b) => b.textContent === "Adopt these machines")?.disabled).toBe(true);
     expect(box.textContent).toContain("Needs publisher");
   });
-  test("editing a known library object needs an author of the whole installation; a new one is offered for a role held anywhere", async () => {
-    const edit = (name: string) => h(StartChange, { target: { kind: "fragment", name, shared: true }, cluster: null, what: "ntp", label: "Edit" });
-    await shown(edit("ntp"), "author");
-    expect(press().find((b) => b.textContent === "Edit")?.disabled).toBe(true);
-    await shown(edit(""), "author");
-    expect(press().find((b) => b.textContent === "Edit")?.disabled).toBe(false);
-  });
   test("Start import on an imports list pinned to a machine is judged on that machine's cluster", async () => {
     await shown(h(Imports, { query: `machine=${MCH_B}`, go: () => {} }), "warden");
     expect(press().find((b) => b.textContent === "Start import")?.disabled).toBe(true);

@@ -9,16 +9,16 @@
 
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { components } from "./api/v1";
-import { change, declaredOf, doneOnce, editor, EMPTY, FRESH, type Held, holdsUnsaved, inUse, inUseShared, isShared, keptETag, NO_ETAG, rows, sendRefusal, SHARED_LIBRARY, settledFragment, staleRead, unread, WriteResult, type Initial } from "./drafts.tsx";
+import { change, declaredOf, doneOnce, editor, EntryGone, EMPTY, FRESH, type Held, holdsUnsaved, inUse, isShared, keptETag, NO_ETAG, rows, sendRefusal, SHARED_LIBRARY, settledFragment, staleRead, unread, WriteResult, type Initial } from "./drafts.tsx";
 import { startsNew, useSend, useUnsaved, useWrites } from "./forms.tsx";
 import { LAYERS } from "./layers.ts";
 import { type Listed, type Load, readPages, useList, usePending, useReads, useSettled } from "./list.tsx";
 import { machineOption, machineText, sharedAddresses } from "./machines.tsx";
 import { draftCalled } from "./titles.ts";
 import { safeText } from "./safe.ts";
-import { adoptedMember, baseMember, claimedName, removalQuery, scopeMember } from "./shared-writes.ts";
+import { adoptedMember, baseMember, removalQuery, scopeMember } from "./shared-writes.ts";
 import { FollowedNow, followedSentence, isStaleBase, PublishedView, READ_PUBLISHED_AGAIN, readingOf, readsPublished, usePrefill, usePublished } from "./published.tsx";
-import { DRAFT_HOLDS_TEXT, followedNotRead, NAME_NOT_SHOWN,READ_FOLLOWED_AGAIN, revisionWords, SHARED_CHOICE, SHARED_PROFILE_PINS, SHARED_REMOVE_SENTENCE, SHARED_SAVE_SENTENCE, THE_MACHINE } from "./words.ts";
+import { DRAFT_HOLDS_TEXT, followedNotRead, NAME_NOT_SHOWN,READ_FOLLOWED_AGAIN, revisionWords, SHARED_PROFILE_PINS, SHARED_REMOVE_SENTENCE, SHARED_SAVE_SENTENCE, THE_MACHINE } from "./words.ts";
 import { type EmbeddedPath, references } from "./position.ts";
 import { Action } from "./shell.tsx";
 import { Conflict, Status } from "./states.tsx";
@@ -199,9 +199,9 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
   const [openedHeld] = useState(initial !== undefined && entry !== undefined);
   // The name as a person reads it, a server's name only where it is safe text; `name` stays raw for the request and the identity.
   const called = name === "" ? "" : (safeText(name) ?? NAME_NOT_SHOWN);
-  // Whether the entry is the shared (library) one: chosen for a new entry, fixed by the entry it opens.
-  const [sharedNew, setSharedNew] = useState(initial?.shared ?? false);
-  const shared = entry === undefined ? sharedNew : isShared(entry);
+  // A draft makes no new shared entry: a shared pane with no entry is one whose entry left the draft.
+  const gone = entry === undefined && initial?.shared === true;
+  const shared = entry === undefined ? gone : isShared(entry);
   const [attempt, retry] = useState(0);
   const [{ held, saved, conflict, writes: done = 0, note }, act] = useReducer(editor, FRESH);
   const hold = (pins: string[]) => act({ kind: "type", held: pinned(held, pins) });
@@ -211,7 +211,7 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
   const [failed, setFailed] = useState(false);
   const waits = unread(entry?.revision, loaded);
   const open = draft.state === "open";
-  const editable = open && !waits;
+  const editable = open && !waits && !gone;
   const unsavedList = holdsUnsaved(held, saved, conflict?.mine);
   useUnsaved(`profile ${called || "(new)"} of draft ${draftCalled(draft)}`, unsavedList);
   const drafted = useRef(draft.revision);
@@ -235,9 +235,9 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
   const label = (revision: string) => safeText(known.get(revision) ?? (names[revision] || PIN_NAME_NOT_READ)) ?? NAME_NOT_SHOWN;
   // The published profile, where this pane's Save or Remove has to name it (published.tsx).
   const [rereads, setRereads] = useState(0);
-  const published = usePublished<S["ProfileRevisionBody"]>("profile", readsPublished(entry, shared) ? name : "", shared, draft.cluster, rereads);
+  const published = usePublished<S["ProfileRevisionBody"]>("profile", !gone && readsPublished(entry, shared) ? name : "", shared, draft.cluster, rereads);
   const publishedPins = published.state === "shown" ? published.content.fragments : undefined;
-  const prefilled = usePrefill(initial !== undefined && entry === undefined, published, (r) => act({ kind: "load", text: pinned(EMPTY, r.fragments) }));
+  const prefilled = usePrefill(initial !== undefined && entry === undefined && !gone, published, (r) => act({ kind: "load", text: pinned(EMPTY, r.fragments) }));
   const named = readingOf("profile", entry, shared, published, prefilled);
   // A published pin is named, never shown by its identifier: one whose name is not read says so.
   const nameOfPin = (revision: string) => known.get(revision) ?? names[revision];
@@ -339,7 +339,7 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
     if (name === "") return setNote("Not sent: name the profile first.");
     const refusal = sendRefusal(waits, conflict, shown);
     if (refusal !== undefined) return setNote(refusal);
-    if (entry === undefined && (shared ? inUseShared(draft, name, "profile") : inUse(draft, name, "profile"))) return setNote(`Not sent: this draft already holds ${shared ? "shared " : ""}profile ${name}. Open it from Entries to change it.`);
+    if (entry === undefined && inUse(draft, name, "profile")) return setNote(`Not sent: this draft already holds profile ${name}. Open it from Entries to change it.`);
     const bad = pinRefusal(pins);
     if (bad !== undefined) return setNote(bad);
     if (m === undefined) return setNote(NO_ETAG);
@@ -348,7 +348,7 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
     setNote(undefined);
     if (startsNew(writes!, w)) {
       act({ kind: "send" });
-      if (entry === undefined) claim(claimedName(name, shared));
+      if (entry === undefined) claim(name);
     }
     send({ method: "PUT", path, ifMatch: m, resource: `/drafts/${draft.id}`, body: { ...scopeMember(shared), ...baseMember(named.base), ...adoptedMember(shared, named.adopted), ...profileBody(pins) }, settled });
   };
@@ -378,6 +378,12 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
     hold(move(pins, i, by));
   };
 
+  const yourList = () => conflict !== undefined && (
+    <div>
+      <h4>Your list</h4>
+      <ol aria-label="Your pins">{pinsOf(conflict.mine).map((r) => <li key={r}>{label(r)} {revisionWords(numberOf(r))}</li>)}</ol>
+    </div>
+  );
   const [chosen, setPick] = useState("");
   const free = options.filter((c) => !pins.includes(c.revision));
   // A revision the list no longer offers (a draft read replaced it) is not chosen any more.
@@ -394,12 +400,7 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
         act({ kind: "show" });
         seeChange();
       }} />
-      {conflict.revision === draft.revision && (
-        <div>
-          <h4>Your list</h4>
-          <ol aria-label="Your pins">{pinsOf(conflict.mine).map((r) => <li key={r}>{label(r)} {revisionWords(numberOf(r))}</li>)}</ol>
-        </div>
-      )}
+      {conflict.revision === draft.revision && yourList()}
       <button type="button" onClick={() => act({ kind: "copy" })} disabled={conflict.phase !== "theirs" || conflict.awaits === true || waits || conflict.revision !== draft.revision}>
         Copy my text into the new revision
       </button>
@@ -408,10 +409,9 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
   const pending = usePending(fragments, "fragments");
   return (
     <section className="editor" aria-label={`Profile ${called || "(new)"}`}>
-      <h3>Profile{entry === undefined && shared && ` (${SHARED_LIBRARY})`} {entry === undefined ? <label>name <input value={name} onChange={(e) => setName(e.target.value)} readOnly={initial !== undefined} autoComplete="off" required /></label> : <>{called}{shared && ` (${SHARED_LIBRARY})`}</>}</h3>
-      {openedHeld && <p>{DRAFT_HOLDS_TEXT}</p>}
-      {entry === undefined && initial === undefined && <p><label><input type="checkbox" checked={sharedNew} onChange={(e) => setSharedNew(e.target.checked)} /> {SHARED_CHOICE}</label></p>}
-      <p>{entry === undefined ? "new" : change(entry)}{unsavedList && " (unsaved)"}</p>
+      <h3>Profile {entry === undefined && !gone ? <label>name <input value={name} onChange={(e) => setName(e.target.value)} readOnly={initial !== undefined} autoComplete="off" required /></label> : <>{called}{shared && ` (${SHARED_LIBRARY})`}</>}</h3>
+      {gone ? <EntryGone noun="profile" /> : openedHeld && <p>{DRAFT_HOLDS_TEXT}</p>}
+      <p>{entry !== undefined ? change(entry) : !gone && "new"}{unsavedList && " (unsaved)"}</p>
       <p>{shared ? SHARED_PROFILE_PINS : PINS_STATEMENT}</p>
       {entry?.revision === null && <Status>Removed in this draft.</Status>}
       {waits && (failed
@@ -443,8 +443,8 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
       )}
       {open && pending}
       {!shared && followed === null && <FollowedNotRead what="fragments" again={() => followAgain((x) => x + 1)} />}
-      {open && shared && <p data-testid="shared-sentence">{SHARED_SAVE_SENTENCE}{entry !== undefined && entry.revision !== null && ` ${SHARED_REMOVE_SENTENCE}`}</p>}
-      {open && shared && name !== "" && <FollowedNow sentence={followedSentence("profile", called, published)} />}
+      {open && entry !== undefined && shared && <p data-testid="shared-sentence">{SHARED_SAVE_SENTENCE}{entry.revision !== null && ` ${SHARED_REMOVE_SENTENCE}`}</p>}
+      {open && !gone && shared && name !== "" && <FollowedNow sentence={followedSentence("profile", called, published)} />}
       {open && published.state === "failed" && <p><button type="button" onClick={() => setRereads((x) => x + 1)}>{READ_PUBLISHED_AGAIN}</button></p>}
       {open && pinsNotRead &&<p><button type="button" onClick={readPinNamesAgain}>{READ_PIN_NAMES_AGAIN}</button></p>}
       {open && named.ready && named.view !== undefined && (
@@ -452,7 +452,7 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
           <ol aria-label="Published pins">{(publishedPins ?? []).map((r) => <li key={r}>{publishedLabel(r)}{publishedNote(r)}</li>)}</ol>
         </PublishedView>
       )}
-      {open && (
+      {open && !gone && (
         <p>
           <Action label="Save" needs={["author"]} scope={shared ? "installation" : { cluster: draft.cluster }} onClick={save} busy={w !== undefined && w.outcome === undefined} />{" "}
           {entry !== undefined && entry.revision !== null && <Action label="Remove" needs={["author"]} scope={shared ? "installation" : { cluster: draft.cluster }} onClick={remove} />}
@@ -460,6 +460,8 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
       )}
       {note !== undefined && <Status testid="editor-note">{note}</Status>}
       {!(o?.kind === "refused" && o.status === 412) && conflictView()}
+      {/* Their list showed before the entry left: the person's own, kept aside, is in no other place. */}
+      {gone && conflict?.phase === "theirs" && yourList()}
       <WriteResult w={w} conflict={conflictView("alert") || undefined} done={() => `Profile ${called} ${w?.spec.method === "DELETE" ? "removed from" : "saved in"} draft ${draftCalled(draft)}.`} />
     </section>
   );

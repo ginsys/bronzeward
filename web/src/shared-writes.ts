@@ -26,6 +26,3 @@ export const CONTRACT_REVISION = 47;
  *  fragment the pane was opened to create, never a cluster's own entry. */
 export const contractMember = (shared: boolean, contract: string | undefined, revision: number | undefined) =>
   shared && contract !== undefined && (revision === undefined || revision >= CONTRACT_REVISION) ? { contract } : {};
-
-/** The name a new entry's Save claims: a shared entry has its own key, apart from the cluster's entry of the name. */
-export const claimedName = (name: string, shared: boolean) => (shared ? `${name}:library` : name);
