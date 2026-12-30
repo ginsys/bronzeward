@@ -663,7 +663,8 @@ give a node a path that reads as an embedded document's.
    It also applies a delete only to a document of the same `name`. A document
    with neither `kind` nor `apiVersion` is the old configuration, which has no
    name, so a delete in one that has a `name` finds nothing and is skipped.
-   Such a document that holds a delete refuses the input.
+   Such a document that holds a delete refuses the input. An empty `name`,
+   `kind` or `apiVersion` counts as none.
    One document is accepted whole: the delete selector for a `HostnameConfig`,
    whose root holds exactly `$patch: delete`, `apiVersion: v1alpha1` and
    `kind: HostnameConfig`, each a plain string (the form §6.1 item 5 deletes the
