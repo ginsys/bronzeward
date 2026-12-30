@@ -57,9 +57,10 @@ export function startVersion(known: readonly string[], inUse: readonly string[] 
 // the start, and no later one replaces it or what the person chose.
 function useVersionChoice(needed: boolean) {
   const known = sortVersions(contractsWithForm());
-  const [clusters] = useList<S["ClusterBody"]>(needed && known.length > 1 ? "/clusters" : "", "", true);
   const [found, setFound] = useState<string>();
   const [picked, pick] = useState<string>();
+  const unsettled = found === undefined && picked === undefined;
+  const [clusters] = useList<S["ClusterBody"]>(needed && known.length > 1 && unsettled ? "/clusters" : "", "", true);
   useEffect(() => {
     if (clusters.kind === "ok") setFound((f) => f ?? startVersion(known, clusters.data.items.map((c) => c.contract)));
   }, [clusters]);
@@ -302,8 +303,11 @@ export function LibraryFragment({ head, onSaved }: { head: Fragment; onSaved?: (
     void read<S["FragmentRevisionBody"]>(`/fragment-revisions/${enc(opened)}`, () => live).then((r) => live && setText(r?.kind === "ok" ? r.data.document : null));
     return () => void (live = false);
   }, [read, opened, attempt]);
-  const choice = useVersionChoice(head.contract === null);
-  const contract = head.contract ?? choice.version;
+  // The opened revision's version stays, as its text does: a later head of a fragment that was taken out names none.
+  const [openedVersion] = useState(head.contract);
+  const own = head.contract ?? openedVersion;
+  const choice = useVersionChoice(opened !== null && own === null);
+  const contract = own ?? choice.version;
   // The last read of the head, never a save's answer: it names what the reader may see now.
   const holders = head.heldBy;
   const editing = opened !== null && typeof text === "string" && contract !== "";
@@ -315,7 +319,7 @@ export function LibraryFragment({ head, onSaved }: { head: Fragment; onSaved?: (
           : text === null ? <p role="status">{LIBRARY_TEXT_NOT_READ} <button type="button" onClick={() => retry((n) => n + 1)}>Read it again</button></p>
           : (
             <>
-              {head.contract === null && <VersionChoice choice={choice} />}
+              {own === null && <VersionChoice choice={choice} />}
               {contract === ""
                 ? <p><label>Document <textarea value={text} readOnly rows={16} cols={80} {...NO_ASSIST} /></label></p>
                 : <Editor name={head.name} head={head.id} contract={contract} opened={opened} initial={text} holders={holders} onSaved={() => onSaved?.()} onStale={() => onSaved?.()} />}
