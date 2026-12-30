@@ -91,7 +91,7 @@ func TestChangeCard(t *testing.T) {
 		t.Errorf("replaced %v", again)
 	}
 	// Another card is another row.
-	other := show(importer, cardBody(c.machine, "eth1", list("2001:db8::10/64"), list("2001:db8::1"), false), 201)
+	other := show(importer, cardBody(c.machine, "wg0", list("2001:db8::10/64"), list("2001:db8::1"), false), 201)
 	if other["id"] == row["id"] || c.rows() != 2 {
 		t.Errorf("two cards: %v", other)
 	}
@@ -102,7 +102,7 @@ func TestChangeCard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := fmt.Sprintf(`{"act":"set","card":"eth1","machine":%q,"place":"machine"}`, c.machine); string(act) != want {
+	if want := fmt.Sprintf(`{"act":"set","card":"wg0","machine":%q,"place":"machine"}`, c.machine); string(act) != want {
 		t.Errorf("act %s, want %s", act, want)
 	}
 	if strings.Contains(rec.Body.String(), "2001:db8") || strings.Contains(rec.Body.String(), "192.0.2.") {
