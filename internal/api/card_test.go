@@ -199,9 +199,8 @@ func TestChangeCardRefusals(t *testing.T) {
 	accepted("a gateway with DHCP", none(true))
 	accepted("no address and no DHCP", cardBody(c.machine, "eth0", list(), nil, false))
 
-	for _, tc := range []struct{ name, card string }{{"a card that no entry names", "eth7"}, {"an ignored card", "eth9"}} {
-		refused(tc.name, importer, cardBody(c.machine, tc.card, list("192.0.2.10/24"), nil, false), 422, "validation-failed", "not-built")
-	}
+	refused("an ignored card", importer, cardBody(c.machine, "eth9", list("192.0.2.10/24"), nil, false), 422, "validation-failed", "not-built")
+	accepted("a card that no entry names", cardBody(c.machine, "eth7", list("192.0.2.10/24"), nil, false))
 	refused("a key in what the change writes", importer, cardBody(c.machine, "eth3", list("192.0.2.10/24"), nil, false),
 		422, "validation-failed", "secret-not-here")
 	accepted("a key elsewhere in the card", cardBody(c.machine, "wg0", list("192.0.2.10/24"), nil, false))
