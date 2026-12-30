@@ -173,11 +173,17 @@ func clusterRoles(ctx context.Context, tx *sql.Tx, cluster string) (*snapshotRea
 // writeItem is writeChange for attach and detach. It reads no text of a machine, so it asks no more
 // than the route does: `author` on the cluster.
 func writeItem(ctx context.Context, tx *sql.Tx, q *request, in *changeInput, cluster, place, machine string, revision int64) (result, error) {
-	if in.Profile != nil {
-		return result{}, refuse(http.StatusUnprocessableEntity, "validation-failed",
-			"a profile is not attached or detached here yet").with("rule", "not-built")
+	kind, item := "fragment", in.Fragment
+	if item == nil {
+		kind, item = "profile", in.Profile
 	}
-	h, err := readItemHead(ctx, tx, cluster, "fragment", *in.Fragment)
+	// The head is held until the write ends, so that a save, a taking out or a publication of the name
+	// waits, or is waited for and then read.
+	if _, err := tx.ExecContext(ctx, `SELECT FROM `+kind+` WHERE id = $1 AND (cluster IS NULL OR cluster = $2) FOR SHARE`,
+		*item, cluster); err != nil {
+		return result{}, err
+	}
+	h, err := readItemHead(ctx, tx, cluster, kind, *item)
 	if err != nil {
 		return result{}, err
 	}
@@ -188,10 +194,16 @@ func writeItem(ctx context.Context, tx *sql.Tx, q *request, in *changeInput, clu
 		if err != nil {
 			return result{}, err
 		}
+		b.ItemRevisionNumber = &n
+	}
+	if kind == "profile" { // after not-found, as §3.7 orders them
+		return result{}, refuse(http.StatusUnprocessableEntity, "validation-failed",
+			"a profile is not attached or detached here yet").with("rule", "not-built")
+	}
+	if in.Revision != nil {
 		if err := h.takes(ctx, tx, *in.Revision); err != nil {
 			return result{}, err
 		}
-		b.ItemRevisionNumber = &n
 	}
 	var same *changeBody
 	var row changeBody
@@ -283,10 +295,12 @@ func comesWithProfile(ctx context.Context, tx *sql.Tx, r *snapshotReader, machin
 
 // attachedAt is the revisions that waiting rows attach to a machine of the place.
 func attachedAt(ctx context.Context, tx *sql.Tx, cluster, place, machine string, roles map[string]string) ([]string, error) {
-	// Only a revision with a row in fragment_reference holds a reference: no other text is read.
-	rows, err := tx.QueryContext(ctx, `SELECT place, coalesce(machine, ''), item_revision FROM waiting_change w
-		WHERE cluster = $1 AND fragment IS NOT NULL AND act = 'attach'
-			AND EXISTS (SELECT 1 FROM fragment_reference f WHERE f.revision = w.item_revision) ORDER BY item_revision`, cluster)
+	// Only a revision with a row in fragment_reference holds a reference: no other text is read. The
+	// write takes such a revision only where its head holds it, so a row behind its head brings none.
+	rows, err := tx.QueryContext(ctx, `SELECT w.place, coalesce(w.machine, ''), w.item_revision FROM waiting_change w
+		JOIN fragment h ON h.id = w.fragment AND h.head_revision_id = w.item_revision
+		WHERE w.cluster = $1 AND w.act = 'attach'
+			AND EXISTS (SELECT 1 FROM fragment_reference f WHERE f.revision = w.item_revision) ORDER BY w.item_revision`, cluster)
 	if err != nil {
 		return nil, err
 	}
@@ -341,19 +355,24 @@ func itemsOf(ctx context.Context, tx *sql.Tx, cluster string, m standingMachine,
 		return w, err
 	}
 	var attached []string
+	names := map[string]bool{} // those that a row attaches
 	for _, row := range w.rows {
 		if row.fragment == "" { // no write stores a row about a profile yet
 			w.refused = append(w.refused, row)
 			continue
 		}
+		var no *refusal
 		h, err := readItemHead(ctx, tx, cluster, "fragment", row.fragment)
+		if errors.As(err, &no) {
+			w.refused = append(w.refused, row)
+			continue
+		}
 		if err != nil {
 			return w, fmt.Errorf("change %s: %w", row.id, err)
 		}
 		w.heads[row.id] = h
 		if row.act == "attach" {
 			err := h.takes(ctx, tx, row.itemRevision)
-			var no *refusal
 			if errors.As(err, &no) {
 				w.refused = append(w.refused, row)
 				continue
@@ -362,6 +381,14 @@ func itemsOf(ctx context.Context, tx *sql.Tx, cluster string, m standingMachine,
 				return w, err
 			}
 			attached = append(attached, row.itemRevision)
+			names[h.name] = true
+		}
+	}
+	// A detach can reach the machine beside an attach of its name, once a role is recorded after both
+	// were written. The write would not take the two, and the attach takes every other version away.
+	for _, row := range w.rows {
+		if h, ok := w.heads[row.id]; ok && row.act == "detach" && names[h.name] {
+			w.refused = append(w.refused, row)
 		}
 	}
 	sources, err := r.readRevisions(slices.Clone(attached))
@@ -382,9 +409,10 @@ func itemsOf(ctx context.Context, tx *sql.Tx, cluster string, m standingMachine,
 				row.act == "detach" && shared[frv] != h.shared {
 				continue
 			}
-			if m.profiles[frv] == "" {
-				w.gone[frv] = true
+			if m.profiles[frv] != "" { // a profile's copy stays
+				continue
 			}
+			w.gone[frv] = true
 			if err := row.touch(frv, m.sources[frv]); err != nil {
 				return w, err
 			}

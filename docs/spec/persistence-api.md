@@ -3231,7 +3231,11 @@ caller **passes**, it means this.
 
 The first that applies answers. Nothing is stored. A write holds the rows and
 MachineStates of its machine, or of each the cluster has when it begins, so that
-a hide or a publication cannot change them between two of its checks.
+a hide or a publication cannot change them between two of its checks. `attach`
+and `detach` then hold the item's head `FOR SHARE` to their commit, so a save, a
+taking out (§3.1.3) or a publication of the name waits for them, or they wait
+for it and judge the head it left. The library's two routes take no lock of a
+cluster or a machine, so neither order can deadlock.
 
 | Answer | When | The page says |
 | --- | --- | --- |
@@ -3288,7 +3292,7 @@ reference.
 
 | Case | Result |
 | --- | --- |
-| extraction would make a reference, or refuses what it found as one (of a value of several documents it reads the first 16); the value holds `!bwref`, as a tag or in a text, however it is written and in whichever of its documents; or a text that counts for a machine of the place holds a reference at, under or around the setting. The texts looked at are the attached fragments, the cluster's own and shared ones, those that a waiting `attach` brings to a machine of the place included (one with no reference is not read, so its size refuses nothing), and the import bases for which the caller passes, never another | `422` `secret-not-here` for `set`, `unset` and `leave-out`. The answer holds the rule and nothing of what was found. No generation is committed: nothing goes to OpenBao, there is no claim and no row, and no log holds the value |
+| extraction would make a reference, or refuses what it found as one (of a value of several documents it reads the first 16); the value holds `!bwref`, as a tag or in a text, however it is written and in whichever of its documents; or a text that counts for a machine of the place holds a reference at, under or around the setting. The texts looked at are the attached fragments, the cluster's own and shared ones, those that a waiting `attach` brings to a machine of the place included, where the write would still take that row (one with no reference is not read, so its size refuses nothing), and the import bases for which the caller passes, never another | `422` `secret-not-here` for `set`, `unset` and `leave-out`. The answer holds the rule and nothing of what was found. No generation is committed: nothing goes to OpenBao, there is no claim and no row, and no log holds the value |
 | for a card: what states its addresses, routes or DHCP, in a text that counts for the machine, holds a reference | `422` `secret-not-here`. A key elsewhere in the card stays as it is, and neither the row nor an answer holds anything of it |
 | a secret typed where nothing marks it | stored as text, as in any source today ([compilation §2.4](compilation.md#24-what-identification-does-not-promise)) |
 
@@ -3363,7 +3367,9 @@ all.
   takes away, never of the machine's own text; a row that changes none of them
   is listed in `changes` only. The attached texts count towards the 2 MiB below.
 - A row of an item that the write would no longer take stands under `blocked` as
-  `does-not-fit` and is not applied.
+  `does-not-fit` and is not applied. So does a `detach` that reaches the machine
+  beside an `attach` of its name, which a role recorded after both were written
+  can bring about.
 - Where an attach leaves a machine with two versions of one fragment, because a
   profile brings one or a row at another place attaches one, it stands under
   `blocked` with `kind` `place` and that row as its `change`.

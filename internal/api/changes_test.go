@@ -213,8 +213,8 @@ func TestChangeRefusals(t *testing.T) {
 		{"a name for a card", author, set("all", "LinkAliasConfig/net0", "/selector/match", "x"), 422, "validation-failed", "not-built"},
 		{"a card's shared address", author, set("all", "HCloudVIPConfig/10.0.0.1", "/link", "eth0"), 422, "validation-failed", "not-built"},
 		{"the old card list", author, set("all", "", "/machine/network/interfaces", "x"), 422, "validation-failed", "not-built"},
-		{"attach a profile", author, `{"place":"all","act":"attach","profile":"prf_aaaaaaaaaaaaaaaaaaaaaaaaaa","revision":"prv_aaaaaaaaaaaaaaaaaaaaaaaaaa"}`, 422, "validation-failed", "not-built"},
-		{"detach a profile", author, `{"place":"all","act":"detach","profile":"prf_aaaaaaaaaaaaaaaaaaaaaaaaaa"}`, 422, "validation-failed", "not-built"},
+		{"attach an unknown profile", author, `{"place":"all","act":"attach","profile":"prf_aaaaaaaaaaaaaaaaaaaaaaaaaa","revision":"prv_aaaaaaaaaaaaaaaaaaaaaaaaaa"}`, 404, "not-found", ""},
+		{"detach an unknown profile", author, `{"place":"all","act":"detach","profile":"prf_aaaaaaaaaaaaaaaaaaaaaaaaaa"}`, 404, "not-found", ""},
 	} {
 		before := c.rows()
 		rec := c.post(tc.token, tc.body)
