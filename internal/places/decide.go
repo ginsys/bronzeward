@@ -65,6 +65,14 @@ func (k Key) compare(o Key) int {
 	return cmp.Or(cmp.Compare(k.Document, o.Document), cmp.Compare(k.Pointer, o.Pointer))
 }
 
+// insideOf is the keys of sorted, in the order of compare, that are inside b. They stand together there:
+// all that begin with b's pointer and a "/", up to the first that would begin with the byte after it.
+func insideOf(sorted []Key, b Key) []Key {
+	from, _ := slices.BinarySearchFunc(sorted, Key{b.Document, b.Pointer + "/"}, Key.compare)
+	to, _ := slices.BinarySearchFunc(sorted, Key{b.Document, b.Pointer + string('/'+1)}, Key.compare)
+	return sorted[from:to]
+}
+
 // Side is what one text says: its position in the texts, and the key and the node it says it with. The
 // key is not the setting's own where a delete of a whole block or document is meant.
 type Side struct {
@@ -162,6 +170,7 @@ func decide(m Machine, groups []Group, texts []Text, brk breaks) (Result, error)
 		res.texts[i].Keys = maps.Clone(t.Keys) // WriteOut names the secrets of this decision
 	}
 	held := map[Key][]Side{}
+	twice := map[Key]int{} // where in res.Refusals a document that stands twice is
 	for i, t := range texts {
 		if !stands(t.At, m, groups) {
 			continue
@@ -172,9 +181,10 @@ func decide(m Machine, groups []Group, texts []Text, brk breaks) (Result, error)
 		}
 		if !brk.refusalsOff {
 			for _, r := range r.twice {
-				if i := slices.IndexFunc(res.Refusals, func(o Refusal) bool { return o.Key == r.Key }); i >= 0 {
+				if i, ok := twice[r.Key]; ok {
 					res.Refusals[i].Sides = append(res.Refusals[i].Sides, r.Sides...)
 				} else {
+					twice[r.Key] = len(res.Refusals)
 					res.Refusals = append(res.Refusals, r)
 				}
 			}
@@ -193,12 +203,11 @@ func decide(m Machine, groups []Group, texts []Text, brk breaks) (Result, error)
 	said := map[Key]spoken{}
 	for _, k := range keys {
 		sides := slices.Clone(held[k])
-		for _, b := range keys { // a delete of a block or document speaks of everything inside it
-			if k.inside(b) {
-				for _, s := range held[b] {
-					if s.absent {
-						sides = append(sides, s)
-					}
+		// A delete of a block or document speaks of everything inside it; the widest first.
+		for _, b := range slices.Backward(slices.Collect(k.blocks())) {
+			for _, s := range held[b] {
+				if s.absent {
+					sides = append(sides, s)
 				}
 			}
 		}
@@ -266,28 +275,71 @@ func clash(s, o Side) bool {
 }
 
 // hide takes out of held each side that clashes with one that hides it, and gives what each key took.
-// A side stays, marked, where its text says something else of that setting too: that is refused.
+// A side stays, marked, where its text says something else of that setting too: that is refused. The
+// sides of each key are in the order of the texts.
 func hide(held map[Key][]Side, texts []Text, brk breaks) map[Key][]Side {
 	taken := map[Key][]Side{}
-	all := slices.Concat(slices.Collect(maps.Values(held))...)
-	slices.SortStableFunc(all, func(a, b Side) int {
-		return cmp.Or(cmp.Compare(a.Text, b.Text), cmp.Compare(a.Key.Pointer, b.Key.Pointer))
-	})
-	for _, s := range all {
-		for _, o := range all {
-			if hides(texts[o.Text], texts[s.Text], brk) && (clash(s, o) || clash(o, s)) {
-				taken[o.Key] = add(taken[o.Key], s)
-				if slices.ContainsFunc(all, func(x Side) bool { return s.disputes(x) }) {
-					for i, x := range held[s.Key] {
-						held[s.Key][i].hidden = x.hidden || x.Text == s.Text && !x.absent // a delete is no value: it stays
-					}
+	// Only a side of a text that another one hides can be taken.
+	hidden := make([]bool, len(texts))
+	for i, a := range texts {
+		hidden[i] = slices.ContainsFunc(texts, func(b Text) bool { return hides(b, a, brk) })
+	}
+	if !slices.Contains(hidden, true) {
+		return taken
+	}
+	keys := slices.SortedFunc(maps.Keys(held), Key.compare)
+	next := make([]int, len(keys)) // by key, its first side that is not judged yet
+	gone := map[Key][]int{}        // the texts that lose a key, taken out once every side is judged
+	for i := range texts {
+		for n, k := range keys {
+			for sides := held[k]; next[n] < len(sides) && sides[next[n]].Text == i; next[n]++ {
+				s := sides[next[n]]
+				if !hidden[i] || s.absent {
 					continue
 				}
-				held[s.Key] = slices.DeleteFunc(held[s.Key], func(x Side) bool { return x.Text == s.Text })
+				// What takes s: a value at a block around it, or, where s is a value, what is inside it.
+				takes := func(o Side) bool {
+					return hides(texts[o.Text], texts[i], brk) && (clash(s, o) || clash(o, s))
+				}
+				var by []Key
+				for b := range k.blocks() {
+					if slices.ContainsFunc(held[b], takes) {
+						by = append(by, b)
+					}
+				}
+				if s.Node.Kind != yaml.MappingNode {
+					for _, in := range insideOf(keys, k) {
+						if slices.ContainsFunc(held[in], takes) {
+							by = append(by, in)
+						}
+					}
+				}
+				if by == nil {
+					continue
+				}
+				for _, at := range by { // once, though two documents of one name give it
+					if t := taken[at]; len(t) == 0 || t[len(t)-1].named() != s.named() {
+						taken[at] = append(t, s)
+					}
+				}
+				disputed := slices.ContainsFunc(sides, s.disputes)
+				for b := range k.blocks() {
+					disputed = disputed || slices.ContainsFunc(held[b], s.disputes)
+				}
+				if !disputed {
+					gone[k] = append(gone[k], i)
+					continue
+				}
+				for j, x := range sides {
+					sides[j].hidden = x.hidden || x.Text == i && !x.absent // a delete is no value: it stays
+				}
 			}
 		}
-		if len(held[s.Key]) == 0 {
-			delete(held, s.Key)
+	}
+	for k, from := range gone {
+		left := slices.DeleteFunc(held[k], func(x Side) bool { return slices.Contains(from, x.Text) })
+		if held[k] = left; len(left) == 0 {
+			delete(held, k)
 		}
 	}
 	return taken
@@ -357,46 +409,61 @@ func blocks(keys []Key, all map[Key]spoken) []Refusal {
 		if values == 0 {
 			continue
 		}
-		at := []Key{k}
-		for _, in := range keys {
-			if w, ok := all[in]; ok && in.inside(k) && len(w.stand) > 0 { // what is deleted there is no side
-				at = append(at, in)
+		var refused []spoken
+		for _, in := range insideOf(keys, k) {
+			if w, ok := all[in]; ok && len(w.stand) > 0 { // what is deleted there is no side
+				refused = append(refused, w)
+				delete(all, in)
 				r.Sides = append(r.Sides, w.stand...)
 			}
 		}
 		if len(r.Sides) == values {
 			continue
 		}
-		for _, in := range at {
-			r.beside(all[in])
-			delete(all, in)
-		}
+		r.beside(append([]spoken{all[k]}, refused...)...)
+		delete(all, k)
 		out = append(out, r)
 	}
 	return out
 }
 
-// beside adds what speaks of a refused setting and is no side of the refusal.
-func (r *Refusal) beside(w spoken) {
-	for _, s := range slices.Concat(w.sides, w.taken) {
-		if !holds(r.Sides, s) {
-			r.Beside = add(r.Beside, s)
-		}
-	}
+// named tells one side from another: its text and the key it speaks with.
+type named struct {
+	text int
+	key  Key
 }
 
-// add appends each of more that sides does not hold.
-func add(sides []Side, more ...Side) []Side {
+func (s Side) named() named { return named{s.Text, s.Key} }
+
+// namesOf is the sides of sides, to look one up without going through them.
+func namesOf(sides []Side) map[named]bool {
+	out := make(map[named]bool, len(sides))
+	for _, s := range sides {
+		out[s.named()] = true
+	}
+	return out
+}
+
+// add appends each of more that have, the names of sides, does not hold, and notes it there.
+func add(sides []Side, have map[named]bool, more ...Side) []Side {
 	for _, s := range more {
-		if !holds(sides, s) {
+		if !have[s.named()] {
+			have[s.named()] = true
 			sides = append(sides, s)
 		}
 	}
 	return sides
 }
 
-func holds(sides []Side, s Side) bool {
-	return slices.ContainsFunc(sides, func(o Side) bool { return o.Text == s.Text && o.Key == s.Key })
+// beside adds what speaks of a refused setting and is no side of the refusal.
+func (r *Refusal) beside(ws ...spoken) {
+	have := namesOf(r.Sides)
+	for _, s := range r.Beside {
+		have[s.named()] = true
+	}
+	for _, w := range ws {
+		r.Beside = add(add(r.Beside, have, w.sides...), have, w.taken...)
+	}
 }
 
 // settle decides one setting between the sides that speak of it.
@@ -475,12 +542,10 @@ func fold(keys []Key, decided map[Key]Setting) {
 		}
 		var inside []Key
 		stays := false
-		for _, k := range keys {
-			if k.inside(b) {
-				s, ok := decided[k]
-				stays = stays || !ok || !s.Winner.absent // not decided is refused: it is still there
-				inside = append(inside, k)
-			}
+		for _, k := range insideOf(keys, b) {
+			s, ok := decided[k]
+			stays = stays || !ok || !s.Winner.absent // not decided is refused: it is still there
+			inside = append(inside, k)
 		}
 		if block.Winner.Key != b || stays { // a wider delete covers it, or something stays
 			if len(block.Beats) == 0 && len(inside) > 0 {
@@ -488,17 +553,15 @@ func fold(keys []Key, decided map[Key]Setting) {
 			}
 			continue
 		}
+		beaten, same := namesOf(block.Beats), namesOf(block.Same)
+		same[block.Winner.named()] = true
 		for _, k := range inside {
 			s := decided[k]
 			if s.Winner.Key != b {
 				continue // a narrower delete, or own over library: what it beats is its own
 			}
-			block.Beats = add(block.Beats, s.Beats...)
-			for _, o := range append(s.Same, s.Winner) {
-				if !holds([]Side{block.Winner}, o) {
-					block.Same = add(block.Same, o)
-				}
-			}
+			block.Beats = add(block.Beats, beaten, s.Beats...)
+			block.Same = add(add(block.Same, same, s.Same...), same, s.Winner)
 			delete(decided, k)
 		}
 		decided[b] = block

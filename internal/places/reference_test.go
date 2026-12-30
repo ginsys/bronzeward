@@ -1,0 +1,368 @@
+package places
+
+import (
+	"cmp"
+	"fmt"
+	"maps"
+	"math/rand"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"go.yaml.in/yaml/v3"
+)
+
+// The functions below are the rules as they were before they were made to take less time, comparing each
+// setting with every other one. They are the reference of TestDecideAsBefore. When a rule changes on
+// purpose, the reference changes with it. What they call is not copied, so read is the same for both and
+// names documents that stand twice in the order of their keys for both.
+
+func decideBefore(m Machine, groups []Group, texts []Text, brk breaks) (Result, error) {
+	res := Result{texts: slices.Clone(texts), embedded: map[*yaml.Node]string{}}
+	for i, t := range texts {
+		res.texts[i].Keys = maps.Clone(t.Keys) // WriteOut names the secrets of this decision
+	}
+	held := map[Key][]Side{}
+	for i, t := range texts {
+		if !stands(t.At, m, groups) {
+			continue
+		}
+		r, err := read(i, t, brk)
+		if err != nil {
+			return Result{}, err
+		}
+		if !brk.refusalsOff {
+			for _, r := range r.twice {
+				if i := slices.IndexFunc(res.Refusals, func(o Refusal) bool { return o.Key == r.Key }); i >= 0 {
+					res.Refusals[i].Sides = append(res.Refusals[i].Sides, r.Sides...)
+				} else {
+					res.Refusals = append(res.Refusals, r)
+				}
+			}
+		}
+		res.heads = append(res.heads, r.heads...)
+		maps.Copy(res.embedded, r.embedded)
+		for _, s := range r.sides {
+			held[s.Key] = append(held[s.Key], s)
+		}
+	}
+	if err := oneName(res.heads); err != nil {
+		return Result{}, err
+	}
+	taken := hideBefore(held, texts, brk)
+	keys := slices.SortedFunc(maps.Keys(held), Key.compare)
+	said := map[Key]spoken{}
+	for _, k := range keys {
+		sides := slices.Clone(held[k])
+		for _, b := range keys { // a delete of a block or document speaks of everything inside it
+			if k.inside(b) {
+				for _, s := range held[b] {
+					if s.absent {
+						sides = append(sides, s)
+					}
+				}
+			}
+		}
+		slices.SortStableFunc(sides, func(a, b Side) int { return cmp.Compare(a.Text, b.Text) })
+		said[k] = weigh(sides, taken[k], texts, brk)
+	}
+	for i, r := range res.Refusals { // a document that stands there twice
+		if w, ok := said[r.Key]; ok {
+			res.Refusals[i].besideBefore(w)
+			if s, refused := w.settleBefore(r.Key, brk); refused == nil {
+				res.empty = append(res.empty, s)
+			} else {
+				res.split = append(res.split, *refused)
+			}
+			delete(said, r.Key)
+		}
+	}
+	if !brk.refusalsOff {
+		res.Refusals = append(res.Refusals, blocksBefore(keys, said)...)
+	}
+	decided := map[Key]Setting{}
+	for _, k := range keys {
+		w, ok := said[k]
+		if !ok {
+			continue
+		}
+		if s, refused := w.settleBefore(k, brk); refused != nil {
+			res.Refusals = append(res.Refusals, *refused)
+		} else {
+			decided[k] = s
+		}
+	}
+	foldBefore(keys, decided)
+	for _, k := range keys {
+		if s, ok := decided[k]; ok {
+			res.Settings = append(res.Settings, s)
+		}
+	}
+	slices.SortStableFunc(res.Refusals, func(a, b Refusal) int { return a.Key.compare(b.Key) })
+	return res, nil
+}
+
+// hideBefore takes out of held each side that clashes with one that hides it, and gives what each key took.
+// A side stays, marked, where its text says something else of that setting too: that is refused.
+func hideBefore(held map[Key][]Side, texts []Text, brk breaks) map[Key][]Side {
+	taken := map[Key][]Side{}
+	all := slices.Concat(slices.Collect(maps.Values(held))...)
+	slices.SortStableFunc(all, func(a, b Side) int {
+		return cmp.Or(cmp.Compare(a.Text, b.Text), cmp.Compare(a.Key.Pointer, b.Key.Pointer))
+	})
+	for _, s := range all {
+		for _, o := range all {
+			if hides(texts[o.Text], texts[s.Text], brk) && (clash(s, o) || clash(o, s)) {
+				taken[o.Key] = addBefore(taken[o.Key], s)
+				if slices.ContainsFunc(all, func(x Side) bool { return s.disputes(x) }) {
+					for i, x := range held[s.Key] {
+						held[s.Key][i].hidden = x.hidden || x.Text == s.Text && !x.absent // a delete is no value: it stays
+					}
+					continue
+				}
+				held[s.Key] = slices.DeleteFunc(held[s.Key], func(x Side) bool { return x.Text == s.Text })
+			}
+		}
+		if len(held[s.Key]) == 0 {
+			delete(held, s.Key)
+		}
+	}
+	return taken
+}
+
+// blocksBefore refuses each value and list that stands where a setting inside a block stands too, and takes
+// what it refuses out of all.
+func blocksBefore(keys []Key, all map[Key]spoken) []Refusal {
+	var out []Refusal
+	for _, k := range keys {
+		r := Refusal{Rule: RuleValueAndBlock, Key: k}
+		for _, s := range all[k].stand {
+			if s.Node.Kind != yaml.MappingNode {
+				r.Sides = append(r.Sides, s)
+			}
+		}
+		values := len(r.Sides)
+		if values == 0 {
+			continue
+		}
+		at := []Key{k}
+		for _, in := range keys {
+			if w, ok := all[in]; ok && in.inside(k) && len(w.stand) > 0 { // what is deleted there is no side
+				at = append(at, in)
+				r.Sides = append(r.Sides, w.stand...)
+			}
+		}
+		if len(r.Sides) == values {
+			continue
+		}
+		for _, in := range at {
+			r.besideBefore(all[in])
+			delete(all, in)
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+// besideBefore adds what speaks of a refused setting and is no side of the refusal.
+func (r *Refusal) besideBefore(w spoken) {
+	for _, s := range slices.Concat(w.sides, w.taken) {
+		if !holdsBefore(r.Sides, s) {
+			r.Beside = addBefore(r.Beside, s)
+		}
+	}
+}
+
+// addBefore appends each of more that sides does not hold.
+func addBefore(sides []Side, more ...Side) []Side {
+	for _, s := range more {
+		if !holdsBefore(sides, s) {
+			sides = append(sides, s)
+		}
+	}
+	return sides
+}
+
+func holdsBefore(sides []Side, s Side) bool {
+	return slices.ContainsFunc(sides, func(o Side) bool { return o.Text == s.Text && o.Key == s.Key })
+}
+
+// settleBefore decides one setting between the sides that speak of it.
+func (w spoken) settleBefore(k Key, brk breaks) (Setting, *Refusal) {
+	var strongest, lists, twice []Side
+	for _, s := range w.stand {
+		if w.rank(s) == w.top {
+			strongest = append(strongest, s)
+		}
+		if s.Node.Kind == yaml.SequenceNode && w.at(s).Kind != Base {
+			lists = append(lists, s)
+		}
+	}
+	for _, s := range w.sides { // one text can give it twice, in two documents of one name
+		if slices.ContainsFunc(w.sides, s.disputes) {
+			twice = append(twice, s)
+		}
+	}
+	refuse := func(rule Rule, sides []Side) (Setting, *Refusal) {
+		r := &Refusal{Rule: rule, Key: k, Sides: sides}
+		r.besideBefore(w)
+		return Setting{}, r
+	}
+	switch {
+	case brk.refusalsOff:
+	case len(w.stand) > 0 && w.delete.Text >= 0 && w.rank(w.delete) == w.top:
+		for _, s := range w.absent {
+			if w.rank(s) == w.top {
+				strongest = append(strongest, s)
+			}
+		}
+		return refuse(RuleDeletedAndSet, strongest)
+	case differ(lists) && slices.ContainsFunc(lists, func(s Side) bool { return w.at(s) != w.at(lists[0]) }):
+		return refuse(RuleListsDiffer, lists)
+	case differ(strongest):
+		return refuse(RuleDiffers, strongest)
+	case slices.ContainsFunc(twice, func(s Side) bool { return s.absent }):
+		return refuse(RuleDeletedAndSet, twice)
+	case len(twice) > 0:
+		return refuse(RuleDiffers, twice)
+	}
+	if len(w.stand) == 0 {
+		return w.against(k, w.delete), nil
+	}
+	return w.against(k, strongest[0]), nil
+}
+
+// foldBefore shows a delete of a block or document once where nothing stays inside: its setting takes over
+// what is beaten there, and what says the same. Where something stays, each setting inside speaks for
+// itself, and the block only for what the delete beat at the block itself.
+func foldBefore(keys []Key, decided map[Key]Setting) {
+	for _, b := range keys {
+		block, ok := decided[b]
+		if !ok || !block.Winner.absent {
+			continue
+		}
+		var inside []Key
+		stays := false
+		for _, k := range keys {
+			if k.inside(b) {
+				s, ok := decided[k]
+				stays = stays || !ok || !s.Winner.absent // not decided is refused: it is still there
+				inside = append(inside, k)
+			}
+		}
+		if block.Winner.Key != b || stays { // a wider delete covers it, or something stays
+			if len(block.Beats) == 0 && len(inside) > 0 {
+				delete(decided, b)
+			}
+			continue
+		}
+		for _, k := range inside {
+			s := decided[k]
+			if s.Winner.Key != b {
+				continue // a narrower delete, or own over library: what it beats is its own
+			}
+			block.Beats = addBefore(block.Beats, s.Beats...)
+			for _, o := range append(s.Same, s.Winner) {
+				if !holdsBefore([]Side{block.Winner}, o) {
+					block.Same = addBefore(block.Same, o)
+				}
+			}
+			delete(decided, k)
+		}
+		decided[b] = block
+	}
+}
+
+// keyedBlock is a value, or a block whose keys sort between a block and what is inside it (in the order of
+// bytes: "a", then "a-b", then "a.b", then "a/…"), one of them empty.
+func keyedBlock(r *rand.Rand, depth int, keys, leaves []string) string {
+	if depth > 0 && r.Intn(5) < 3 {
+		var parts []string
+		for _, k := range keys {
+			if r.Intn(3) == 0 {
+				parts = append(parts, k+": "+keyedBlock(r, depth-1, keys, leaves))
+			}
+		}
+		return "{" + strings.Join(parts, ", ") + "}"
+	}
+	return leaves[r.Intn(len(leaves))]
+}
+
+// kindred weighs the texts of one run towards one kind of refusal; without it some kinds are rare.
+type kindred struct {
+	keys, leaves []string
+	depth, docs  int // docs: one more document in one of docs cases, none where 0
+	places       int // how many of the places the texts stand at: the fewer, the more are equally strong
+}
+
+var kinds = []kindred{
+	{[]string{"a", "a-b", "a.b", `""`, "b", "a/b"}, []string{"v", "w", "[v]", "[w]", "{}", "null", gone, gone}, 3, 3, 4},
+	{nil, []string{"[v]", "[w]"}, 0, 0, 4},
+	{nil, []string{"v", "w"}, 0, 0, 2},
+}
+
+func keyedText(r *rand.Rand, k kindred) string {
+	doc := func() string {
+		name := []string{"A", "B"}[r.Intn(2)]
+		if k.docs > 0 {
+			switch r.Intn(12) {
+			case 0:
+				return "kind: " + name + "\n$patch: delete\n"
+			case 1:
+				return "kind: " + name + "\nx: null\n"
+			}
+		}
+		return "kind: " + name + "\nx: " + keyedBlock(r, k.depth, k.keys, k.leaves) + "\n"
+	}
+	docs := []string{doc()}
+	for k.docs > 0 && r.Intn(k.docs) == 0 {
+		docs = append(docs, doc())
+	}
+	return strings.Join(docs, "---\n")
+}
+
+// TestDecideAsBefore runs random texts through the rules and through the reference: the whole results are
+// equal, settings, refusals, sides and their order, also lifted and with a control of breaks. The texts
+// hold deeper blocks, the keys "a", "a-b", "a.b", "a/b" and the empty one, own text beside library text at
+// one place, a document twice in a text, deletes at several depths, and lists.
+func TestDecideAsBefore(t *testing.T) {
+	r := rand.New(rand.NewSource(1774))
+	at := []Place{{Kind: Base}, {Kind: All}, {Kind: Role, Name: "controlplane"}, {Kind: One, Name: "m"}}
+	m := Machine{Name: "m", Role: "controlplane"}
+	const runs, floor = 15000, 1000
+	met := map[Rule]int{}
+	for i := range runs {
+		texts := make([]Text, 1+r.Intn(5))
+		var given []string
+		for n := range texts {
+			x := keyedText(r, kinds[i%len(kinds)])
+			texts[n] = Text{At: at[r.Intn(kinds[i%len(kinds)].places)], Own: r.Intn(2) == 0}
+			texts[n].Body, _ = body(t, x)
+			given = append(given, fmt.Sprintf("%v own=%v:\n%s", texts[n].At, texts[n].Own, x))
+		}
+		brk := breaks{}
+		if i%10 == 9 {
+			brk = []breaks{{widestWins: true}, {refusalsOff: true}, {libraryFirst: true}, {deleteUnseen: true}, {nullCounts: true}}[r.Intn(5)]
+		}
+		same := func(what string, got, want any) {
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("%s differs\n%s\nbrk %+v\nnow  %+v\nwas  %+v", what, strings.Join(given, "---- text\n"), brk, got, want)
+			}
+		}
+		now, err := decide(m, nil, texts, brk)
+		was, wasErr := decideBefore(m, nil, texts, brk)
+		same("the error", fmt.Sprint(err), fmt.Sprint(wasErr))
+		same("the result", now, was)
+		same("the result lifted", now.Lift(), was.Lift())
+		for _, f := range now.Refusals {
+			met[f.Rule]++
+		}
+	}
+	t.Log(runs, "runs, refusals", met)
+	for _, rule := range []Rule{RuleDiffers, RuleListsDiffer, RuleDeletedAndSet, RuleValueAndBlock, RuleDocumentTwice} {
+		if met[rule] < floor {
+			t.Errorf("%d refusals %s, want %d at least: the texts no longer try that rule", met[rule], rule, floor)
+		}
+	}
+}
