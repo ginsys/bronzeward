@@ -25,6 +25,7 @@ import (
 	"github.com/ginsys/bronzeward/internal/id"
 	"github.com/ginsys/bronzeward/internal/migrate"
 	"github.com/ginsys/bronzeward/internal/staging"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // replica is one serving instance over an execEnv's database, with registration timers of its
@@ -1215,6 +1216,85 @@ func TestReplicaRenewalDatesFromItsOneReading(t *testing.T) {
 	if n := count(t, xe.db, `SELECT count(*) FROM instance WHERE id = $1 AND expires_at > $2 AND expires_at - lease < $2`,
 		a.d.owner.ID, expiry); n != 1 {
 		t.Fatal("not extended, or extended as unbroken from a time after it had expired")
+	}
+}
+
+// A renewal whose commit is not confirmed is tried again at the next heartbeat, and its line says
+// so: no run stops.
+func TestReplicaRenewalNotConfirmed(t *testing.T) {
+	t.Parallel()
+	const heartbeat = 500 * time.Millisecond
+	for name, fail := range map[string]func(*sql.Tx) error{
+		"the commit outlasts the heartbeat": func(tx *sql.Tx) error {
+			time.Sleep(2 * heartbeat) // the try's deadline, set before this, has passed
+			return tx.Commit()
+		},
+		"the commit fails at once": func(*sql.Tx) error { return errors.New("connection reset") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			xe := newExecEnv(t)
+			var (
+				logs    logLines
+				a       *API
+				commits atomic.Int32
+				before  time.Time
+				once    sync.Once
+			)
+			renewed := make(chan struct{})
+			a = observer(t, xe.env, &fakeExecutor{}, options{logf: logs.add, commit: func(tx *sql.Tx) error {
+				if commits.Add(1) == 1 {
+					if err := xe.db.QueryRow(`SELECT expires_at FROM instance WHERE id = $1`, a.d.owner.ID).Scan(&before); err != nil {
+						t.Error(err)
+					}
+					return fail(tx)
+				}
+				err := tx.Commit()
+				if err == nil {
+					once.Do(func() { close(renewed) })
+				}
+				return err
+			}})
+			a.d.timers = config.Ingestion{Heartbeat: heartbeat, Lease: time.Hour}
+			ctx, cancel := context.WithCancel(t.Context())
+			t.Cleanup(func() { stopping(a, cancel) })
+			a.startRegistration(ctx)
+			select {
+			case <-renewed:
+			case <-time.After(30 * time.Second):
+				t.Fatalf("no renewal after the one not confirmed: %q", logs.all())
+			}
+			if n := count(t, xe.db, `SELECT count(*) FROM instance WHERE id = $1 AND expires_at > $2`, a.d.owner.ID, before); n != 1 {
+				t.Error("the next renewal did not extend the registration")
+			}
+			lines := logs.all()
+			t.Logf("logged %q", lines)
+			const want = "instance registration: not confirmed; trying again at the next heartbeat: COMMIT: "
+			if len(lines) == 0 || !strings.HasPrefix(lines[0], want) {
+				t.Errorf("logged %q, want first a line starting %q", lines, want)
+			}
+			for _, l := range lines {
+				if strings.Contains(l, "the run stops") {
+					t.Errorf("logged %q", l)
+				}
+			}
+		})
+	}
+}
+
+// An unconfirmed commit answers an error that is errStop and its cause, and that says of no run
+// that it stops: the caller's line does, where one does.
+func TestCommitErrorNamesNoRun(t *testing.T) {
+	t.Parallel()
+	xe := newExecEnv(t)
+	cause := &pgconn.PgError{Severity: "ERROR", Code: "40001", Message: "could not serialize access"}
+	a := observer(t, xe.env, &fakeExecutor{}, options{commit: func(*sql.Tx) error { return cause }})
+	err := a.attemptTx(t.Context(), func(*sql.Tx) error { return nil })
+	if !errors.Is(err, errStop) || !errors.Is(err, cause) || !isSerialization(err) {
+		t.Fatalf("%v is not errStop and its cause", err)
+	}
+	if want := "COMMIT: " + cause.Error(); err.Error() != want {
+		t.Errorf("error %q, want %q", err, want)
 	}
 }
 

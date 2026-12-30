@@ -57,7 +57,7 @@ func (a *API) startRegistration(ctx context.Context) <-chan struct{} {
 			case ctx.Err() != nil:
 				return
 			case err != nil:
-				a.o.logf("instance registration: %v", err)
+				a.o.logf("instance registration: not confirmed; trying again at the next heartbeat: %v", err)
 			case lapsed:
 				a.o.logf("instance registration: it had lapsed; renewed")
 			}

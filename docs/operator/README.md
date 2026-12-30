@@ -68,6 +68,22 @@ registers nothing, so what it left is taken over with no wait. You run,
 secure and back up PostgreSQL, OpenBao and the store holding Bronzeward's provider tokens yourself
 (design §7.7, "Operator responsibilities").
 
+A server logs two lines about its own registration.
+`instance registration: not confirmed; trying again at the next heartbeat: <cause>` says that one write
+of it, the first or a renewal, was not confirmed. The server tries again at its next
+`ingestion.heartbeat`, and one such line asks nothing of you. A line that repeats at every heartbeat
+says that no write is confirmed: look at the database now, because the other line appears only once a
+renewal succeeds again.
+`instance registration: it had lapsed; renewed` is the line to act on: the server found its registration
+expired, after a whole `ingestion.lease` with no renewal taking effect, or gone, as after a database
+restore. Look for a database that was slow or unreachable, or a server that was paused. Where the
+database is slow only at times, a longer `ingestion.lease` lets more renewals in a row go unconfirmed
+before the registration lapses. It costs time: a stopped server's work is taken over later, and a step
+that failed is tried again later. It must stay shorter than `ingestion.absoluteExpiry`. Each try is cut
+off after one `ingestion.heartbeat`, so where every renewal takes longer than that, a longer lease alone
+does not help. Raise the heartbeat too, and keep the lease several times as long; the server then also
+looks for work less often.
+
 ## Two ways to run it
 
 - **The disposable fixture** ([`fixtures/`](../../fixtures/README.md)): a two-node Talos cluster,
