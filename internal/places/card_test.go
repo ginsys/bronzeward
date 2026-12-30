@@ -9,6 +9,7 @@ import (
 
 	"github.com/siderolabs/talos/pkg/machinery/config/config"
 	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
+	"github.com/siderolabs/talos/pkg/machinery/nethelpers"
 
 	"github.com/ginsys/bronzeward/internal/ingest"
 )
@@ -121,6 +122,8 @@ func TestEditCard(t *testing.T) {
 			"eth0 address 192.0.2.10/32\neth0 dhcp6\ndefault DHCP true"},
 		"old list, DHCPv4 comes where it was off": {worker + "  network:\n    interfaces:\n      - interface: eth0\n" +
 			"        dhcpOptions:\n          ipv4: false\n", nil, card("eth0", true), "eth0 dhcp4\ndefault DHCP true"},
+		"old list, DHCPv4 comes and DHCPv6 stays off": {worker + "  network:\n    interfaces:\n      - interface: eth0\n" +
+			"        dhcp: false\n        dhcpOptions:\n          ipv6: true\n", nil, card("eth0", true), "eth0 dhcp4\ndefault DHCP true"},
 		"nowhere and no document: the old list, so that other cards keep their DHCP": {worker, nil, card("eth1", false, "192.0.2.10/31"),
 			"eth1 address 192.0.2.10/31\ndefault DHCP true"},
 		"nowhere, no address and no DHCP": {worker, nil, card("eth1", false), "default DHCP true"},
@@ -205,6 +208,53 @@ func TestEditCardOverLibraryDHCP(t *testing.T) {
 	}
 }
 
+func TestEditCardOverLibraryLists(t *testing.T) {
+	const (
+		head      = "apiVersion: v1alpha1\nkind: LinkConfig\nname: eth0\n"
+		byDefault = "routes:\n  - gateway: 192.0.2.1\n"
+		other     = "routes:\n  - destination: 10.0.0.0/8\n    gateway: 192.0.2.254\n"
+		addressed = head + "addresses:\n  - address: 192.0.2.5/24\n"
+		at, via   = "LinkConfig/eth0|/addresses", "LinkConfig/eth0|/routes"
+	)
+	edit := func(own, library string, c *Card) ingest.Sanitized {
+		t.Helper()
+		c.Around = []ingest.Sanitized{storedOwn(t, library)}
+		out, unfit, err := Edit(storedOwn(t, own), []Change{setCard(c)})
+		if err != nil || len(unfit) > 0 {
+			t.Fatalf("Edit: %v, %v", unfit, err)
+		}
+		return out
+	}
+	// What the machine gets, the library item at a wider place under its own text.
+	decided := func(library string, out ingest.Sanitized) map[string]string {
+		t.Helper()
+		return gets(t, Text{At: Place{Kind: All}, Body: storedOwn(t, library)},
+			Text{At: Place{Kind: One, Name: "walnut"}, Own: true, Body: out})
+	}
+	for name, c := range map[string]struct {
+		library           string
+		card              *Card
+		addresses, routes bool // whether the machine is left without the library's list
+	}{
+		"nothing typed":               {addressed + byDefault, card("eth0", false), true, true},
+		"DHCP on with no address":     {addressed + byDefault, card("eth0", true), true, true},
+		"a gateway goes":              {head + byDefault, card("eth0", false, "192.0.2.10/24"), false, true},
+		"other routes of the library": {addressed + other, card("eth0", false), true, false},
+	} {
+		got := decided(c.library, edit(worker, c.library, c.card))
+		if (got[at] == "left out") != c.addresses || (got[via] == "left out") != c.routes {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+	// A list that is left out is typed again.
+	gone := edit(worker, addressed+byDefault, card("eth0", false))
+	again := edit(string(gone.Documents()), addressed+byDefault, card("eth0", false, "192.0.2.10/24", "192.0.2.9"))
+	const want = "eth0 address 192.0.2.10/24\neth0 route default via 192.0.2.9\ndefault DHCP false"
+	if got := talosReads(t, again); got != want {
+		t.Errorf("Talos reads\n%s\nwant\n%s\ntext:\n%s", got, want, again.Documents())
+	}
+}
+
 func TestEditCardOrder(t *testing.T) {
 	for _, own := range []string{worker, listed, documents} {
 		a, b := card("eth0", false, "192.0.2.20/24"), card("eth5", true)
@@ -241,13 +291,22 @@ func TestCardUnsupported(t *testing.T) {
 		"library document beside the list":   {listed, lib("apiVersion: v1alpha1\nkind: LinkConfig\nname: eth0\nmtu: 9000\n"), "eth0", "library"},
 		"library document beside a document": {documents, lib("apiVersion: v1alpha1\nkind: LinkConfig\nname: eth0\nmtu: 9000\n"), "eth0", ""},
 		"no own text":                        {"", nil, "eth0", ""},
+		"library's default route":            {worker, lib("apiVersion: v1alpha1\nkind: LinkConfig\nname: eth0\nroutes:\n  - gateway: 192.0.2.1\n"), "eth0", ""},
+		"library's default route and another": {worker, lib("apiVersion: v1alpha1\nkind: LinkConfig\nname: eth0\nroutes:\n" +
+			"  - gateway: 192.0.2.1\n  - destination: 10.0.0.0/8\n    gateway: 192.0.2.254\n"), "eth0", "other routes"},
+		"library chooses by hardware":         {worker, lib(list("      - deviceSelector:\n          hardwareAddr: \"aa:*\"\n")), "eth0", "by its hardware"},
+		"library chooses, own names the card": {listed, lib(list("      - deviceSelector:\n          hardwareAddr: \"aa:*\"\n")), "eth0", ""},
+		"library's nested VLAN":               {worker, lib(list("      - interface: eth0\n        vlans:\n          - vlanId: 10\n")), "eth0.10", "VLAN"},
+		"VLAN ID spelled another way":         {list("      - interface: eth0\n        vlans:\n          - vlanId: 0x0a\n"), nil, "eth0.10", "VLAN"},
+		"VLAN of a long parent": {list("      - interface: enx001122334455\n        vlans:\n          - vlanId: 100\n"), nil,
+			nethelpers.VLANLinkName("enx001122334455", 100), "VLAN"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var around []ingest.Sanitized
 			for _, a := range c.around {
 				around = append(around, storedOwn(t, a))
 			}
-			why := CardUnsupported(storedOwn(t, c.own), around, c.card)
+			why := CardUnsupported(storedOwn(t, c.own), around, c.card, true)
 			if c.why == "" && why != "" || c.why != "" && !strings.Contains(why, c.why) {
 				t.Errorf("why = %q, want %q", why, c.why)
 			}

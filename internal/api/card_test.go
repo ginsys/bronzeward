@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -240,6 +241,28 @@ func TestChangeCardRefusals(t *testing.T) {
 	}
 }
 
+// A gateway of a library item goes only with its whole list of routes: where the list holds another
+// route too, the write without a gateway is refused and says so.
+func TestChangeCardOverLibraryRoutes(t *testing.T) {
+	c := newChangeEnv(t, &seededBase{document: "version: v1alpha1\nmachine:\n  type: worker\n", embedded: "[]", references: []string{}})
+	c.imported("document", "h-importer")
+	importer := c.human("h-importer")
+	c.attach("routes", "version: v1alpha1\nmachine:\n  env:\n    BW_PASS: !bwref frag\n---\napiVersion: v1alpha1\nkind: LinkConfig\n"+
+		"name: eth0\nroutes:\n  - gateway: 192.0.2.1\n  - destination: 10.0.0.0/8\n    gateway: 192.0.2.254\n", "frag")
+	body := func(gateways string) string {
+		return fmt.Sprintf(`{"machine":%q,"act":"set","card":"eth0","addresses":["192.0.2.10/24"],"gateways":%s,"dhcp":false}`, c.machine, gateways)
+	}
+	rec := c.post(importer, body(`[]`))
+	t.Logf("POST changes %s\n  -> %d %s", body(`[]`), rec.Code, rec.Body)
+	p := wantProblem(t, rec, http.StatusUnprocessableEntity, "validation-failed")
+	if p["rule"] != "not-built" || !strings.Contains(fmt.Sprint(p["detail"]), "library item") || c.rows() != 0 {
+		t.Errorf("%v, %d rows", p, c.rows())
+	}
+	if rec := c.post(importer, body(`["192.0.2.1"]`)); rec.Code != http.StatusCreated {
+		t.Errorf("with a gateway: %d %s", rec.Code, rec.Body)
+	}
+}
+
 // §3.7 "overlaps": a setting row that holds the old list and a card of the machine do not stand
 // together, in either order.
 func TestChangeCardOverlaps(t *testing.T) {
@@ -294,6 +317,9 @@ func TestComparisonCard(t *testing.T) {
 		"documents": {documents, comparisonFragment(), typed, []string{"DHCPv4Config/eth0 ", "LinkConfig/eth0 /addresses", "LinkConfig/eth0 /routes"}, ""},
 		"DHCP on in documents": {yamlDoc("LinkConfig", "name: eth0\nmtu: 9000\n"), comparisonFragment(),
 			`{"addresses":[],"gateways":[],"dhcp":true}`, []string{"DHCPv4Config/eth0 "}, ""},
+		"a library's address and gateway typed away": {documents, comparisonFragment() + "---\n" +
+			yamlDoc("LinkConfig", "name: eth0\naddresses:\n  - address: 192.0.2.5/24\nroutes:\n  - gateway: 192.0.2.1\n"),
+			`{"addresses":[],"gateways":[],"dhcp":true}`, []string{"LinkConfig/eth0 /addresses", "LinkConfig/eth0 /routes"}, ""},
 		"neither": {"version: v1alpha1\nmachine:\n  env: {A: a}\n", comparisonFragment(), typed, []string{list}, ""},
 		"a library list for another card": {"version: v1alpha1\nmachine:\n  env: {A: a}\n",
 			"version: v1alpha1\nmachine:\n  network:\n    interfaces:\n      - interface: eth1\n        dhcp: true\n", typed, nil, "two places give two lists"},
