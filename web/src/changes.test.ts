@@ -117,6 +117,23 @@ describe("the route", () => {
 });
 
 describe("the list", () => {
+  test("a card's row names the card and says what it sets, or that it is not shown", async () => {
+    const card = (id: string, name: string, over: Record<string, unknown>) =>
+      change(id, { place: "machine", machine: "mch_one", document: undefined, pointer: undefined, value: undefined, card: name, ...over });
+    serve([
+      card("chg_1", "eth0", { addresses: ["192.0.2.10/24", "2001:db8::10/64"], gateways: ["192.0.2.1"], dhcp: false }),
+      card("chg_2", "eth1", { addresses: [], gateways: [], dhcp: true }),
+      card("chg_3", "eth2", {}),
+    ]);
+    await mount();
+    expect(cells()).toEqual([
+      ["Network card eth0", "Set to 192.0.2.10/24, 2001:db8::10/64, gateway 192.0.2.1, DHCP off"],
+      ["Network card eth1", "Set to no fixed address, DHCP on"],
+      ["Network card eth2", "Set to a value not shown to you"],
+    ]);
+    expect(undo(0).getAttribute("aria-label")).toMatch(/^Undo Network card eth0, /);
+  });
+
   test("a row of each act says the setting by the Configuration page's words and what happens to it", async () => {
     serve([
       change("chg_1", { pointer: "/machine/kubelet/extraArgs/max-pods" }),

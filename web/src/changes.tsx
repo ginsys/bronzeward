@@ -2,7 +2,7 @@
 // Undo. Nothing is sent to a machine from here. A value the server did not give is said to be not shown, never empty.
 
 import { useEffect, useId, useRef, useState } from "react";
-import { byPlace, type Change, CHANGES_REVISION, changesPath, setting, what, words } from "./changes.ts";
+import { byPlace, cardSets, type Change, CHANGES_REVISION, changesPath, setting, what, words } from "./changes.ts";
 import { Comparisons } from "./comparison.tsx";
 import { configurationPath, PLACE_REVISION, shown, TITLES, Value } from "./configuration.tsx";
 import { useSend, useWrites, startsNew } from "./forms.tsx";
@@ -42,9 +42,12 @@ export function ChangesPage({ cluster }: { cluster: string }) {
 // The change whose Undo was pressed, with its words and its row's position at the press.
 type Pressed = { change: Change; label: string; index: number };
 
-// What a change does, a `set` with its value where it is shown to the caller.
+// What a change does, a `set` with its value, or what a card's row sets, where it is shown to the caller.
 export function Happens({ change: c }: { change: Change }) {
-  return <>{c.act !== "set" ? what(c) : c.value === undefined ? "Set to a value not shown to you" : <>Set to <Value of={{ kind: "value", text: c.value }} /></>}</>;
+  if (c.act !== "set") return <>{what(c)}</>;
+  const text = c.card === undefined ? c.value : cardSets(c);
+  if (text === undefined) return <>Set to a value not shown to you</>;
+  return <>Set to {c.card === undefined ? <Value of={{ kind: "value", text }} /> : shown(text)}</>;
 }
 
 // Undo of the change as it was seen. `gone` where the server no longer holds it, `settled` after every answer.
