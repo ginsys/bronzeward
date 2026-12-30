@@ -128,10 +128,11 @@ To save a shared fragment:
 
 1. Open **Library** in the navigation. It lists the shared profiles and fragments. Press
    **New fragment**.
-2. Type the **Name:** and choose the **Talos version**. The page chooses it for you where there is
-   only one, or where every cluster that you see has the same one. Under **Choose a document**,
-   press a kind, such as **DummyLinkConfig**, fill in its fields and press **Add this document**.
-   Press **Save**. The page says which version it saved, and that no machine has changed.
+2. Type the **Name:** and choose the **Talos version**. The page chooses it for you where the list
+   has only one, or where every cluster that you see has the same one and the list has it. Under
+   **Choose a document**, press a kind, such as **DummyLinkConfig**, fill in its fields and press
+   **Add this document**. Press **Save**. The page says which version it saved, and that no machine
+   has changed.
 3. To make a profile of it, press **New profile** on the **Library**. Type the **Name:**, press
    **Add** beside the fragment and press **Save**. The save needs API revision 59.
 4. To change the fragment, open its name from the **Library**. Change a field, or press

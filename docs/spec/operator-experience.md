@@ -1067,7 +1067,7 @@ replaces no editor. The command line has no equal form: `draft create` and `--dr
 **A fragment of the library (web).** **New fragment** opens a page of its own, which starts from a name and a Talos
 version and not from a cluster, and asks for no draft and no layer. The versions are those the console has a document
 list for. Where there is one, the page starts on it. Where there are more, it starts on the version every cluster the
-reader sees has; where those clusters have two versions, or none is read, the reader chooses before a document is added.
+reader sees has, if that is one of them; else the reader chooses before a document is added.
 A shared fragment whose revision records no version is read the same way, its text read-only until there is a version.
 **Save** puts the text into the library ([persistence and API §3.1.3](persistence-api.md#313-saving-in-the-library)),
 and the same page saves the next version. A shared fragment's own page has the same editor and, from API revision 61,
