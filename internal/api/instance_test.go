@@ -1259,12 +1259,14 @@ func TestReplicaRenewalNotConfirmed(t *testing.T) {
 				return err
 			}})
 			a.d.timers = config.Ingestion{Heartbeat: heartbeat, Lease: time.Hour}
-			ctx, cancel := context.WithCancel(t.Context())
-			t.Cleanup(func() { stopping(a, cancel) })
-			<-a.startRegistration(ctx)
+			// The registration is there before the loop starts, so this expiry precedes every renewal.
+			xe.registerAs(t, a.d.owner.ID, time.Hour, time.Hour)
 			if err := xe.db.QueryRow(`SELECT expires_at FROM instance WHERE id = $1`, a.d.owner.ID).Scan(&before); err != nil {
 				t.Fatal(err)
 			}
+			ctx, cancel := context.WithCancel(t.Context())
+			t.Cleanup(func() { stopping(a, cancel) })
+			a.startRegistration(ctx)
 			select {
 			case <-renewed:
 			case <-time.After(30 * time.Second):
