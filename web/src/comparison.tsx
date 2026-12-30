@@ -2,7 +2,7 @@
 // machine, a few at a time, each time the list is read and again when a person opens a machine: no answer is kept to show
 // later.
 
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useState } from "react";
 import { type Change, words } from "./changes.ts";
 import { acts, asked, BLOCKED_WORDS, type Compared, type ComparedSetting, type Comparison, comparisonPath, COMPARISON_REVISION, DECIDED_BY_WORDS, lineOf, listed, outdated, unsure } from "./comparison.ts";
 import { ReleaseSaid } from "./configuration-machine.tsx";
@@ -33,8 +33,6 @@ interface Props {
   readonly machines: readonly Machine[];
   // The place of a change, as the list above names it.
   readonly placeOf: (c: Change) => string;
-  // The last read of the machines failed: `machines` is from the one before.
-  readonly stale: boolean;
   // How often the list was asked for again.
   readonly read: number;
   readonly readAgain: () => void;
@@ -48,17 +46,20 @@ export function Comparisons(props: Props) {
   return <Section {...props} />;
 }
 
-function Section({ cluster, changes, machines, placeOf, stale, read, readAgain }: Props) {
+// When each answer came in: a machine says when it was read, whenever it is opened.
+const READ_AT = new WeakMap<Comparison, string>();
+
+function Section({ cluster, changes, machines, placeOf, read, readAgain }: Props) {
   const shared = sharedAddresses(machines);
   const reached = asked(changes, machines)
     .map((m) => ({ id: m.id, name: machineText(m, shared) }))
     .sort((a, b) => byName(a.name, b.name));
-  const others = machines.length - reached.length;
   const signature = changes.map((c) => `${c.id}:${c.revision}`).sort().join(" ");
   const { again } = useReads();
   const [got, reread] = useEachAgain(reached.map((m) => comparisonPath(cluster, m.id)), `${read} ${again} ${signature}`);
   const state = reached.map((m) => {
     const body = got.get(comparisonPath(cluster, m.id)) as Comparison | null | undefined;
+    if (body != null && !READ_AT.has(body)) READ_AT.set(body, new Date().toISOString());
     const moved = body != null && outdated(body, changes);
     const line = body === undefined ? READING : body === null ? UNREAD : moved ? MOVED : lineOf(body);
     const answer = body == null || moved ? undefined : body;
@@ -101,7 +102,7 @@ function Section({ cluster, changes, machines, placeOf, stale, read, readAgain }
           {open.has(m.id) && m.answer !== undefined && <One cluster={cluster} answer={m.answer} changes={changes} placeOf={placeOf} />}
         </details>
       ))}
-      {others > 0 && !stale && <p>{others === 1 ? "The other machine keeps what it gets today." : `The other ${others} machines keep what they get today.`}</p>}
+      {changes.every((c) => c.machine !== undefined) && <p>Only the machines that a change above names are shown.</p>}
     </section>
   );
 }
@@ -113,7 +114,6 @@ const Name = ({ document, pointer }: { document: string; pointer: string }) => {
 };
 
 function One({ cluster, answer: a, changes, placeOf }: { cluster: string; answer: Comparison; changes: readonly Change[]; placeOf: Props["placeOf"] }) {
-  const readAt = useMemo(() => new Date().toISOString(), [a]);
   const role = roleWords([a.machine.role ?? ""]);
   const change = (id: string) => changes.find((c) => c.id === id);
   // Each place of the changes that touch a setting, once.
@@ -126,7 +126,7 @@ function One({ cluster, answer: a, changes, placeOf }: { cluster: string; answer
     && !(a.blocked ?? []).some((b) => b.change !== undefined && b.settings?.some((x) => x.document === s.document && x.pointer === s.pointer));
   return (
     <div className="machine-said">
-      <p className="from">Read {when(readAt)}. <Ref to={machineConfigurationPath(cluster, a.machine.id)}>Configuration of this machine</Ref></p>
+      <p className="from">Read {when(READ_AT.get(a)!)}. <Ref to={machineConfigurationPath(cluster, a.machine.id)}>Configuration of this machine</Ref></p>
       <ReleaseSaid release={a.release} />
       {a.machine.role === null && a.changes.some((c) => !c.reaches) && <p>{NO_ROLE}</p>}
       {a.withheld && <p>You may not read this machine's own settings, so it is not compared for you.</p>}

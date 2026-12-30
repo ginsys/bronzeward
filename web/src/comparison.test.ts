@@ -401,18 +401,20 @@ describe("many machines", () => {
     expect(entry("w1").textContent).toContain("With the changes: 170");
   });
 
-  test("changes for single machines ask those machines only and count the rest", async () => {
+  test("changes for single machines ask those machines only and say that no other is shown", async () => {
     serve([change("chg_1", { place: "machine", machine: "mch_w2" })], workers, { mch_w2: news("mch_w2") });
     await mount();
     expect(comparisons()).toEqual([comparisonPath(CL, "mch_w2")]);
     expect(summaries()).toEqual(["w2 1 setting changes"]);
-    expect(words()).toContain("The other 2 machines keep what they get today.");
+    expect(words()).toContain("Only the machines that a change above names are shown.");
+    expect(words()).not.toContain("keep what");
   });
 
   test("a change at a role asks every machine, and one outside it says no change reaches it", async () => {
     serve([change("chg_1", { place: "controlplane" })], [mch("mch_w1", "w1")], { mch_w1: answer("mch_w1", { changes: [] }) });
     await mount();
     expect(summaries()).toEqual(["w1 No waiting change reaches it."]);
+    expect(words()).not.toContain("Only the machines");
   });
 
   test("a request that fails says so beside the ones that answered", async () => {
@@ -511,16 +513,25 @@ describe("when the list moves", () => {
     expect(box.textContent).toContain("FAILED 500");
   });
 
-  test("how many other machines keep theirs is not said where the machines cannot be read again", async () => {
-    const mine = [change("chg_1", { place: "machine", machine: "mch_w1" })];
-    serve(mine, [mch("mch_w1", "w1"), mch("mch_w2", "w2")], { mch_w1: answer("mch_w1") });
+  test("a machine says when its answer came, also when it is opened later, and a new time once it is read again", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-20T12:00:00"));
+    let first!: (r: unknown) => void;
+    serve(two, [mch("mch_w1", "w1"), mch("mch_w2", "w2")], { mch_w2: answer("mch_w2", { changes: both, settings: [takes] }) });
+    served[comparisonPath(CL, "mch_w1")] = () => new Promise((r) => (first = r));
     await mount();
-    expect(words()).toContain("The other machine keeps what it gets today.");
-    served[MACHINES] = () => ({ kind: "refused", status: 500, problem: null });
-    await mount(62, 1);
-    expect(box.textContent).toContain("FAILED 500");
-    expect(summaries().map((s) => s.split(" ")[0])).toEqual(["w1"]);
-    expect(words()).not.toContain("keeps what it gets today");
+    vi.setSystemTime(new Date("2026-12-20T12:02:00"));
+    await act(async () => first({ kind: "ok", data: answer("mch_w1", { changes: both }) }));
+    await settle();
+    expect(entry("w2").open).toBe(true);
+    expect(entry("w2").textContent).toContain("12:00");
+    expect(entry("w2").textContent).not.toContain("12:02");
+    await press(entry("w2").querySelector("summary")!);
+    served[comparisonPath(CL, "mch_w2")] = answer("mch_w2", { changes: both, settings: [takes] });
+    await press(entry("w2").querySelector("summary")!);
+    vi.useRealTimers();
+    expect(entry("w2").textContent).toContain("12:02");
+    expect(entry("w2").textContent).not.toContain("12:00");
   });
 
   test("a machine that a person opened does not reach the shell once the page is gone", async () => {

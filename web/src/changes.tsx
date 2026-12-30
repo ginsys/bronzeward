@@ -171,7 +171,7 @@ function Waiting({ cluster }: { cluster: string }) {
               </tbody>
             ))}
           </Scroll>
-          {had !== undefined && <Comparisons cluster={cluster} changes={order} machines={known} stale={machines.kind !== "ok" && machines.kind !== "loading"} placeOf={placeOf} read={n} readAgain={() => setN((x) => x + 1)} />}
+          {had !== undefined && <Comparisons cluster={cluster} changes={order} machines={known} placeOf={placeOf} read={n} readAgain={() => setN((x) => x + 1)} />}
         </>)}
     </div>
   );
