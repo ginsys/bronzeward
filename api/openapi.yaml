@@ -5489,16 +5489,16 @@ components:
           enum: [no-import-base, secret-not-text, not-composed, differs, not-settings, too-large, todays-order]
           description: >-
             too-large says that the waiting texts that reach the machine pass 2 MiB, or that the text of a place
-            with the changes in it is over 4 MiB as written out. todays-order says that a waiting row stands at,
-            around or inside a setting that today's order of composition still decides.
+            with the changes in it is over 4 MiB as written out. Only an older server gives todays-order: a
+            waiting row stands at, around or inside a setting that today's order of composition still decides.
         unreadable:
           type: string
           enum: [stored, changes]
           description: Which side cannot be read, the stored cluster or the one with the changes.
         settings:
           description: >-
-            Where the reason is todays-order, only the settings that today's order decides and a waiting row meets,
-            each with stored and changes and neither would nor changed.
+            Where an older server gives the reason todays-order, only the settings that today's order decides and a
+            waiting row meets, each with stored and changes and neither would nor changed.
           type: array
           items: {$ref: '#/components/schemas/ComparisonSetting'}
         blocked:

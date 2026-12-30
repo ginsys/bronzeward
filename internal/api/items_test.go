@@ -412,11 +412,11 @@ func TestItemComesWithProfile(t *testing.T) {
 	e := newItemEnv(t)
 	ntp := e.item(true, "ntp", "cluster", labels("ntp", "l2"))
 	pinned := e.revision(true, "ntp", "cluster", labels("ntp", "l1"))
-	e.adoptedSharedProfile("base", pinned)
+	base, _ := e.adoptedSharedProfile("base", pinned)
 	e.assign([]string{"base"})
 	for _, place := range []string{"all", "worker", e.machine} {
 		p := e.refused("attach at "+place, e.human("h-author"), attach(place, ntp), 409, "comes-with-profile")
-		if profile, _ := p["profile"].(map[string]any); profile["name"] != "base" || profile["id"] == nil {
+		if profile, _ := p["profile"].(map[string]any); profile["name"] != "base" || profile["id"] != base {
 			t.Errorf("the refusal names %v", p["profile"])
 		}
 	}
@@ -510,7 +510,9 @@ func TestItemStaleAttachBringsNoReference(t *testing.T) {
 	e.stored(set("all", "", nodeLabel("three"), "v"))
 }
 
-// A write and a save or a taking out of its library item wait for one another, in both orders.
+// A write and a save or a taking out of its library item wait for one another, in both orders. A save
+// that comes first holds the lock on the item's head that a taking out holds, so it has no case of its
+// own.
 func TestItemAttachAndTakingOut(t *testing.T) {
 	e := newItemEnv(t)
 	author := e.human("h-author")
@@ -936,34 +938,44 @@ func TestItemBoundBeforeReadWithheld(t *testing.T) {
 	}
 }
 
-// The settings of an item's row are collected and asked about in time that grows with their number,
-// not with its square. The limit is far above what that takes, on a loaded runner too.
+// The settings of items' rows are collected and asked about in time that grows with their number, not
+// with its square, in one row or shared out over many. The limit is far above what that takes, on a
+// loaded runner too.
 func TestItemManySettings(t *testing.T) {
 	const n, limit = 100000, 12 * time.Second
 	keys := make([]places.Key, n)
 	for i := range keys {
 		keys[i] = places.Key{Pointer: fmt.Sprintf("/machine/env/K%06d", i)}
 	}
-	row := waitingRow{id: "row", act: "attach", fragment: "item"}
-	start := time.Now()
-	row.keys = append(append(row.keys, keys...), keys...)
-	row.index()
-	var b comparisonBody
-	if err := b.touched(standingMachine{}, []waitingRow{row}); err != nil {
-		t.Fatal(err)
-	}
-	for _, k := range keys {
-		if !row.covers(k) || !row.covers(places.Key{Pointer: k.Pointer + "/sub"}) {
-			t.Fatalf("%v is not covered", k)
-		}
-	}
-	if row.covers(places.Key{Pointer: "/machine/env"}) || !row.meets(places.Key{Pointer: "/machine/env"}) {
-		t.Error("the block around the settings")
-	}
-	took := time.Since(start)
-	t.Log(took.Round(10 * time.Millisecond))
-	if len(b.Settings) != n || took > limit {
-		t.Errorf("%d settings in %v, want %d in %v at most", len(b.Settings), took, n, limit)
+	for _, count := range []int{1, 100} {
+		t.Run(fmt.Sprintf("%d rows", count), func(t *testing.T) {
+			per := n / count
+			rows := make([]waitingRow, count)
+			start := time.Now()
+			for i := range rows {
+				rows[i] = waitingRow{id: fmt.Sprintf("row%d", i), act: "attach", fragment: "item"}
+				rows[i].keys = append(append(rows[i].keys, keys[i*per:(i+1)*per]...), keys[i*per:(i+1)*per]...)
+				rows[i].index()
+			}
+			var b comparisonBody
+			if err := b.touched(standingMachine{}, rows); err != nil {
+				t.Fatal(err)
+			}
+			for i, k := range keys {
+				row := rows[i/per]
+				if !row.covers(k) || !row.covers(places.Key{Pointer: k.Pointer + "/sub"}) {
+					t.Fatalf("%v is not covered", k)
+				}
+			}
+			if rows[0].covers(places.Key{Pointer: "/machine/env"}) || !rows[0].meets(places.Key{Pointer: "/machine/env"}) {
+				t.Error("the block around the settings")
+			}
+			took := time.Since(start)
+			t.Log(took.Round(10 * time.Millisecond))
+			if len(b.Settings) != n || took > limit {
+				t.Errorf("%d settings in %v, want %d in %v at most", len(b.Settings), took, n, limit)
+			}
+		})
 	}
 }
 
