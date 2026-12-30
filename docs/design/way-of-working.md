@@ -241,7 +241,7 @@ Two rules hold in every step. Nothing reaches a machine without an approved plan
 - **Pages:** Configuration to change, Changes to compare. **Manual:** the page on configuration grows.
 - **Replaces:** nothing yet. Until step 11 you take a newer version of a fragment by attaching that version in place of the older one.
 - **Passwords and keys** are refused in this step. Step 4 takes them.
-- **Settled, for addresses** ([the contract](../spec/persistence-api.md#37-changes-that-wait-partly-built), the address rules not built yet): the address of the network itself, the broadcast address, a loopback address and a gateway of the other address family are refused. One card's addresses, gateway and DHCP choice are one change. Two default gateways of one priority, and a machine that no card gives an address, are warnings in the comparison.
+- **Settled, for addresses** ([the contract](../spec/persistence-api.md#37-changes-that-wait-partly-built)): the address of the network itself, the broadcast address, a loopback address and a gateway of the other address family are refused. One card's addresses, gateway and DHCP choice are one change. Two default gateways of one priority, and a machine that no card gives an address, are warnings in the comparison.
 - **Settled, for the rest:** a certificate name typed twice is refused. A device setting is typed as a path below `/sys`. The page says how the two address orders of Talos differ, and warns when eviction limits switch others off. "Leave it out here" removes what a wider place gives. The cursor stays on the row that you changed. The configuration that a machine would get can be read as YAML.
 - **At a machine whose own settings you may not read,** you cannot type.
 

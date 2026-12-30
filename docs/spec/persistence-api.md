@@ -3042,20 +3042,22 @@ The read of the cluster as it stands is
 **One list for each cluster,** shared by everybody. No publication, plan or
 release reads it, and today's drafts work as before.
 
-**What is built** (API revision 62): the table, the list, Undo, the write of a
-`set`, `unset` or `leave-out` of a setting, and the
-[comparison](#the-comparison) of the stored cluster with the cluster that has
-the waiting changes. `attach`, `detach`, the address of
-a network card, and a change in a document that configures a network card (or in
-`machine.network.interfaces`, or an `unset` or `leave-out` of the whole
-`machine.network`) answer `422 validation-failed`, `rule: not-built`. The members that only those take (`card`, `addresses`,
-`gateway`, `dhcp`, `fragment`, `profile`, `revision`) are not read yet: a body
-with one is `400 invalid-request`. Of the comparison, what the machine `runs`,
-`published`, `warnings` and `configuration` are not built, and Talos is not
-asked about the result, so `blocked` holds no refusal of Talos. The
-[rules for typed values](#rules-for-typed-values) are not built. The web client
-and the command line write, list, compare and undo these changes. A row stored
-before a rule exists stays: the comparison and
+**What is built** (API revision 64): the table, the list, Undo, the write of a
+`set`, `unset` or `leave-out` of a setting, the write of the
+[address of one network card](#the-address-of-a-network-card) at a machine, and
+the [comparison](#the-comparison) of the stored cluster with the cluster that has
+the waiting changes. `attach`, `detach`, DHCP for a card at another place than a
+machine, and a change by its path in a document that configures a network card
+(or in `machine.network.interfaces`, or an `unset` or `leave-out` of the whole
+`machine.network`) answer `422 validation-failed`, `rule: not-built`. The
+members that only `attach` and `detach` take (`fragment`, `profile`, `revision`)
+are not read yet: a body with one is `400 invalid-request`. Of the comparison,
+what the machine `runs`, `published`, `warnings` and `configuration` are not
+built, and Talos is not asked about the result, so `blocked` holds no refusal of
+Talos. Of the [rules for typed values](#rules-for-typed-values), those of one
+card's address are built. The web client and the command line write, list, compare
+and undo changes of settings. Neither types a card's address; the web client lists
+a card's row by what it sets. A row stored before a rule exists stays: the comparison and
 the typed-value rules must judge it too, and no later part may trust that a
 stored row passed them.
 
@@ -3070,7 +3072,7 @@ row for a place and a target.
 | `place`, `machine` | `all`, `controlplane`, `worker`, or `machine` with the machine |
 | `act` | `set`, `unset`, `leave-out`, `attach` or `detach` |
 | `target` | for the first three, a document (kind and name) and a path, or a card's name; for the last two, a fragment or a profile |
-| `text` | the typed value, after extraction; empty for the other acts |
+| `text` | the typed value, after extraction, or a card's addresses, gateways and DHCPv4 choice; empty for the other acts |
 | `item_revision` | the revision that `attach` names |
 | `author`, `time` | who wrote the row last, and when |
 | `revision` | a number from one counter of the cluster, never used twice |
@@ -3097,7 +3099,7 @@ The body of the `POST`:
 | `place` or `machine` | exactly one: `all`, `controlplane` or `worker`, or a machine's identifier |
 | `act` | as above |
 | `document`, `pointer` | for `set`, `unset` and `leave-out`: the setting, as compilation §6.4 names it. A `document` with an empty kind, or an empty name after its `/`, is `400 invalid-request` |
-| `card`, `addresses`, `gateway`, `dhcp` | instead of those two, for the address of one network card |
+| `card`, `addresses`, `gateways`, `dhcp` | instead of `document`, `pointer` and `value`, with `act: set`: [the address of one network card](#the-address-of-a-network-card) |
 | `value` | for `set` of a setting: the value as YAML text |
 | `fragment` or `profile`, `revision` | for `attach`, the identifiers of the item and of its revision, never a name: a name can stand in the cluster and in the library at once. `detach` names no revision |
 | `baseRevision` | the revision of the row that the caller saw at this place and target; left out where it saw none |
@@ -3123,15 +3125,60 @@ The body of the `POST`:
 - A place has **one own text**. The rows change it and never add a second one,
   which rule 4 of compilation §6.4 would refuse. At a machine it is the import
   base in use, which stays stored as it is; elsewhere it starts empty.
-- A **card address** is one row: addresses, gateway and the DHCPv4 choice
-  together. It is written in the form in which the place's own text already
-  states that card, and else in the newer documents.
+- A **card address** is one row, which states the card's addresses, default
+  gateways and DHCPv4 choice whole
+  ([the address of a network card](#the-address-of-a-network-card)).
 - A change takes away only what is **stored**, never what another waiting change
   attaches. So the same rows give the same result in every order.
 - **A row is never removed by itself.** A row that says what already stands
   stays: the comparison says that nothing changes, and Undo takes it away.
 - A write to the same place and target replaces the row. Undo removes it, so
   what was there before comes back exactly.
+
+#### The address of a network card
+
+| Member | Content |
+| --- | --- |
+| `card` | the card's name. Empty, over 512 bytes, or with `/`, white space or a control character, it is `400 invalid-request` |
+| `addresses` | required: each address with its prefix length, as `192.0.2.10/24`; empty for none |
+| `gateways` | at most one default gateway for each address family; left out or empty for none |
+| `dhcp` | required: whether DHCPv4 runs on the card. Left out it would switch DHCP off without a word |
+
+The row states the card whole, so a write replaces what the place's own text
+said of its addresses, default gateways and DHCPv4. A card with no address and
+`dhcp: false` is taken: it is right for a member of a bond. Other routes of the
+card, its other settings and DHCPv6 stay. A default route keeps its other
+members, but loses a `source` that is not one of the typed addresses.
+
+**In which form it is written.** Talos states a card in the old list
+`machine.network.interfaces`, or in documents (`LinkConfig` or another link
+document, and `DHCPv4Config`).
+
+- A card that the place's own text states keeps its form: the list where the
+  list names it, else its documents.
+- A card that the own text does not state goes into documents only where a
+  stored text that counts for the machine already has a link document or a
+  `DHCPv4Config`, and else into the list. One such document stops Talos from
+  running DHCP by default on **every** card that no text states, so the first
+  one on a machine could take the address from its other cards.
+- A list at a machine and a different list from a wider place or the library
+  are refused by rule 5 of compilation §6.4: the comparison then says that this
+  cannot be saved.
+
+The write does not ask whether the machine has a card of that name. These cards
+are refused, `422` `not-built`, after `overlaps` and before `secret-not-here`,
+because what is typed for them would not be what Talos does:
+
+- a card that the own text tells Talos to leave alone (`ignore`), or lists twice;
+- a VLAN that stands inside another card's entry;
+- a card that the own list does not name, where an entry of that list chooses
+  its card by hardware (`deviceSelector`);
+- the other end of a virtual pair (`VethConfig`);
+- a card that a fragment sets up too, which Talos would add to what is typed.
+
+A card's row is compared as one: the comparison names it at each setting that
+states the card. To a caller who does not pass, it is a change of the list
+`machine.network.interfaces`.
 
 #### Who may read a machine's own text
 
@@ -3167,9 +3214,11 @@ a hide or a publication cannot change them between two of its checks.
 | `409 conflict`, `rule: list-full` | a new row where the cluster has 1,000 | "Undo a change first." |
 
 Before the table's order, a `document` over 512 bytes, a `pointer` over 1,024
-bytes or of more than 64 steps, or a `value` over 64 KiB is
-`422 validation-failed`, `rule: too-long`, whatever the act, and
-`rule: not-built` answers right after `404 not-found`. A `value` over 512 KiB
+bytes or of more than 64 steps, a `value` over 64 KiB, or a card's addresses and
+gateways over 64 KiB together is `422 validation-failed`, `rule: too-long`,
+whatever the act, and `rule: not-built` answers right after `404 not-found`, as
+does `card-one-machine`; only a card that cannot be changed is `not-built`
+later. A `value` over 512 KiB
 is `400 invalid-request`: the request decoder's bound on a member that can hold
 a secret. So is a `value` of at most 64 KiB with `unset` or `leave-out`.
 
@@ -3196,6 +3245,7 @@ reference.
 | Case | Result |
 | --- | --- |
 | extraction would make a reference, or refuses what it found as one (of a value of several documents it reads the first 16); the value holds `!bwref`, as a tag or in a text, however it is written and in whichever of its documents; or a text that counts for a machine of the place holds a reference at, under or around the setting. The texts looked at are the attached fragments, the cluster's own and shared ones, and the import bases for which the caller passes, never another | `422` `secret-not-here` for `set`, `unset` and `leave-out`. The answer holds the rule and nothing of what was found. No generation is committed: nothing goes to OpenBao, there is no claim and no row, and no log holds the value |
+| for a card: what states its addresses, routes or DHCP, in a text that counts for the machine, holds a reference | `422` `secret-not-here`. A key elsewhere in the card stays as it is, and neither the row nor an answer holds anything of it |
 | a secret typed where nothing marks it | stored as text, as in any source today ([compilation §2.4](compilation.md#24-what-identification-does-not-promise)) |
 
 Step 4 takes a typed secret before it removes today's way of giving one.
@@ -3211,10 +3261,18 @@ alone.
 | the broadcast address (IPv4 /30 and wider) | "This is the broadcast address of the network." | accepts |
 | a loopback card address, gateway or shared address | "A loopback address stays inside the machine." | accepts |
 | a gateway and a destination of different families | "The gateway and the destination are not of the same kind." | accepts |
+| two default gateways of one family for one card | "One gateway for IPv4 and one for IPv6 at most." | accepts |
+| a card address that is no address with a prefix length, or the unspecified address | "Type an address with its prefix length, as 192.0.2.10/24." | refuses some |
 | a card address with an IPv4 gateway, no IPv4 address and no DHCPv4 | "This card has no IPv4 address for that gateway." | accepts |
 | a fixed card address at another place than a machine. A shared virtual address of the control planes is allowed | "A fixed card address is for one machine at a time." | cannot see it |
 | the same name twice in the certificate names | "This name is in the list already." | accepts |
 | a device setting written `/…`, `sys/…` or with `..` | "Type the path below /sys." | refuses only an empty key |
+
+For a card the rules are `network-address`, `broadcast-address`,
+`loopback-address`, `gateway-without-address`, `gateway-twice`,
+`card-one-machine` and `not-decodable`. A refusal of one address or gateway says
+which by `path`, as `/addresses/1`, and holds no value. One bad address refuses
+the whole write.
 
 #### The comparison
 
@@ -3321,7 +3379,7 @@ all.
 
 | Read | A caller who passes | Every other caller (a viewer, a service, an author who does not pass) |
 | --- | --- | --- |
-| a row in the list | with its value | setting or item, place, author and time; no value |
+| a row in the list | with its value, or a card's addresses, gateways and DHCPv4 choice | setting, card or item, place, author and time; no value |
 | the comparison | all members above | `machine`, `changes`, `release`, `withheld: true`, and in `settings` every setting that a row touches, changed or not, taken from the rows and the library texts alone: the library's settings at or inside a row's setting, else the row's own. No values, `from`, `beats` or `same`; no `compared`, `reason`, `unreadable`, `refused`, `published`, `blocked`, `warnings` or `configuration`. The page says "not compared for you" |
 
 For a row at another place than a machine, `author` on the cluster, as a person,
@@ -3343,8 +3401,8 @@ reads the value.
   treats one as a draft (§12.3).
 - Deleting a cluster (§3.6) deletes its rows.
 - The list, the write of a `set` and Undo are API revision 55, the write of
-  `unset` and `leave-out` is API revision 58, the comparison is API revision 62
-  (§9.1). The list shows a
+  `unset` and `leave-out` is API revision 58, the comparison is API revision 62,
+  the address of a card is API revision 64 (§9.1). The list shows a
   machine's value under the same test as the read of its import base (§3.2.1).
 
 #### Tests the contract requires
