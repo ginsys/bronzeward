@@ -502,7 +502,7 @@ func unmoved(row *changeBody, base *int64) error {
 	if row == nil && base == nil || row != nil && base != nil && *base == row.Revision {
 		return nil
 	}
-	ref := refuse(http.StatusConflict, "conflict", "the change at this setting is not the one you saw; read the list again").
+	ref := refuse(http.StatusConflict, "conflict", "the change at this place and target is not the one you saw; read the list again").
 		with("rule", "stale-base")
 	if row != nil {
 		ref = ref.with("change", row.ID).with("revision", row.Revision).with("author", row.Author).with("at", row.At)

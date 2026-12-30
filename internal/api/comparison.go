@@ -87,12 +87,13 @@ type waitingRow struct {
 	id, place, act, text string
 	key                  places.Key   // of a card's row, the list of network cards
 	card                 string       // the network card that the row types an address for, "" for a setting
-	keys                 []places.Key // the settings that state the card in the texts
+	keys                 []places.Key // the settings that state the card in the texts, or that an item touches
 	revision             int64
 	size                 int // bytes of the stored text, which is read only where it is compared
 	in                   int // the position of the text that holds it, once it is in the texts
 
-	fragment, profile, itemRevision string // what a row about an item of the library names
+	fragment, profile, itemRevision string      // what a row about an item of the library names
+	set                             *places.Set // of an item's row, over its keys: they are many
 }
 
 func (r waitingRow) isItem() bool { return r.fragment != "" || r.profile != "" }
@@ -158,12 +159,19 @@ func comparisonOf(ctx context.Context, tx *sql.Tx, q *request, cluster string, m
 			return body, err
 		}
 	}
-	items, err := itemsOf(ctx, tx, cluster, m, reaching)
-	if err != nil {
-		return body, err
+	// The texts that rows bring are counted before one of them is read.
+	total := 0
+	for _, r := range reaching {
+		total += r.size
 	}
+	over := total > maxComparedText
 	if !may {
 		body.Withheld = true
+		if !over {
+			if _, err := itemsOf(ctx, tx, cluster, m, reaching); err != nil {
+				return body, err
+			}
+		}
 		return body, body.touched(m, reaching)
 	}
 	body.Compared, body.Blocked, body.Refused = new(bool), []comparisonBlocked{}, []configurationFault{}
@@ -173,12 +181,12 @@ func comparisonOf(ctx context.Context, tx *sql.Tx, q *request, cluster string, m
 	if m.importBase == "" {
 		return body, body.unread(noBase, unreadableStored)
 	}
-	total := 0
-	for _, r := range reaching {
-		total += r.size
-	}
-	if total > maxComparedText {
+	if over {
 		return body, body.unread(unreadLarge, unreadableChanges)
+	}
+	items, err := itemsOf(ctx, tx, cluster, m, reaching)
+	if err != nil {
+		return body, err
 	}
 	if err := waitingTexts(ctx, tx, reaching); err != nil {
 		return body, err
@@ -229,6 +237,9 @@ func waitingRows(ctx context.Context, tx *sql.Tx, cluster, machine string) ([]wa
 		if r.card != "" {
 			r.key = places.CardList
 		}
+		if r.isItem() {
+			r.keys = []places.Key{} // none until its texts are read: an item types no setting of its own
+		}
 		out = append(out, r)
 	}
 	return out, rows.Err()
@@ -252,11 +263,39 @@ func (r waitingRow) settingsOf() []places.Key {
 	return []places.Key{r.key}
 }
 
-func (r waitingRow) meets(k places.Key) bool { return slices.ContainsFunc(r.settingsOf(), k.Meets) }
+func (r waitingRow) meets(k places.Key) bool {
+	if r.set != nil {
+		return r.set.Meets(k)
+	}
+	return slices.ContainsFunc(r.settingsOf(), k.Meets)
+}
 
 // covers reports whether k is a setting of the row or inside one.
 func (r waitingRow) covers(k places.Key) bool {
-	return slices.ContainsFunc(r.settingsOf(), func(o places.Key) bool { return within(k, o) })
+	if r.set == nil {
+		return slices.ContainsFunc(r.settingsOf(), func(o places.Key) bool { return within(k, o) })
+	}
+	has := func(o places.Key) bool {
+		_, ok := slices.BinarySearchFunc(r.keys, o, places.Key.Compare)
+		return ok
+	}
+	if has(k) {
+		return true
+	}
+	for b := range k.Blocks() {
+		if has(b) {
+			return true
+		}
+	}
+	return false
+}
+
+// index takes the settings of an item's row, each once and in order.
+func (r *waitingRow) index() {
+	slices.SortFunc(r.keys, places.Key.Compare)
+	r.keys = slices.Compact(r.keys)
+	set := places.SetOf(slices.Values(r.keys))
+	r.set = &set
 }
 
 // stateCard finds the settings of a card's row: those that state the card in one of texts, else the list.
