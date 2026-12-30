@@ -1049,7 +1049,8 @@ ginsys/bronzeward#1731), reached from the cluster's page.
   text that gives it, or what **Stays**, the same value from the same text, and the value that loses. The first machine, by name, that the changes are known to do
   something to opens by itself, else the first that is not compared or that a publication would refuse, never after the person opened or closed one. Machines are
   read a few at a time, each time the list is read, and a machine again each time the person opens it.
-  An answer about other changes than the list holds shows no line and offers **Read again**. Where every waiting change is for
+  An answer about other changes than the list holds shows no line and offers **Read again**, which reads the changes, the
+  machines of the cluster and their answers. Where every waiting change is for
   one machine, only those machines are read, and the page says how many others keep what they get today.
 - **Made on:** the page Configuration (API revision 58, `author`): **Change** beside a setting, and on a machine's page
   **Remove this machine's setting**. The row shows what waits, with **Undo**. While a field holds typed text, that page can hold back a
