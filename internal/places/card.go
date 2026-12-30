@@ -188,6 +188,9 @@ func reads(block *yaml.Node, name string, want bool) bool {
 	return n != nil && n.Decode(&b) == nil && b == want
 }
 
+// ConfiguresCards says whether a document of kind configures network cards.
+func ConfiguresCards(kind string) bool { return switches(kind) || kind == aliasConfig }
+
 // switches says whether a document of kind switches off the DHCP that Talos runs by default.
 func switches(kind string) bool {
 	return slices.Contains(linkKinds, kind) || kind == dhcp4Config || kind == dhcp6Config

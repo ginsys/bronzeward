@@ -370,6 +370,7 @@ func (b *comparisonBody) unread(reason, side string) error {
 func (b *comparisonBody) withChanges(at places.Machine, stored []placedText, contract string, rows []waitingRow,
 	refs func(place string) ([]places.Key, error)) (texts []placedText, written map[int][]places.Key, applied []waitingRow, ok bool, err error) {
 	texts, written = slices.Clone(stored), map[int][]places.Key{}
+	cards := &cardCheck{at: at, texts: stored}
 	for _, stand := range []struct {
 		row   string
 		place places.Place
@@ -384,7 +385,7 @@ func (b *comparisonBody) withChanges(at places.Machine, stored []placedText, con
 			var c places.Change
 			var fits bool
 			if r.card != "" {
-				c, fits, err = admittedCard(r, contract, at, stored)
+				c, fits, err = admittedCard(r, contract, cards)
 			} else {
 				// The own text of a wider place is none that is stored: it says nothing.
 				own := &stored[0].Body
