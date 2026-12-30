@@ -169,7 +169,7 @@ func TestComparisonNested(t *testing.T) {
 						continue
 					}
 					b := comparisonBody{Settings: []comparisonSetting{}, Blocked: []comparisonBlocked{}, Compared: new(bool)}
-					if err := b.compare(m, "v1.14", waits, noReferences); err != nil {
+					if err := b.compare(m, "v1.14", waits, waitingItems{}, noReferences); err != nil {
 						t.Error(name, err)
 						continue
 					}

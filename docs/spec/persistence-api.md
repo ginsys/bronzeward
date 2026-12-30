@@ -3052,25 +3052,24 @@ release reads it, and today's drafts work as before. Step 4 saves the list as a
 version and takes a typed secret; [§3.8](#38-versions-decided-not-built), not
 built, says what then changes here.
 
-**What is built** (API revision 64): the table, the list, Undo, the write of a
+**What is built** (API revision 65): the table, the list, Undo, the write of a
 `set`, `unset` or `leave-out` of a setting, the write of the
-[address of one network card](#the-address-of-a-network-card) at a machine, and
-the [comparison](#the-comparison) of the stored cluster with the cluster that has
-the waiting changes. `attach`, `detach`, DHCP for a card at another place than a
-machine, and a change by its path in a document that configures a network card
-(or in `machine.network.interfaces`, or an `unset` or `leave-out` of the whole
-`machine.network`) answer `422 validation-failed`, `rule: not-built`. The
-members that only `attach` and `detach` take (`fragment`, `profile`, `revision`)
-are not read yet: a body with one is `400 invalid-request`. Of the comparison,
-what the machine `runs`, `published`, `warnings` and `configuration` are not
-built, and Talos is not asked about the result, so `blocked` holds no refusal of
-Talos. Of the [rules for typed values](#rules-for-typed-values), those of one
-card's address are built. The web client and the command line write, list, compare
-and undo changes of settings. Neither types a card's address; both list a card's row by
-what it sets, and `changes undo` takes it away. A row stored before a rule exists stays:
-the comparison and
-the typed-value rules must judge it too, and no later part may trust that a
-stored row passed them.
+[address of one network card](#the-address-of-a-network-card) at a machine,
+`attach` and `detach` of a fragment, and the [comparison](#the-comparison) of the
+stored cluster with the cluster that has the waiting changes. `attach` and
+`detach` of a `profile`, DHCP for a card at another place than a machine, and a
+change by its path in a document that configures a network card (or in
+`machine.network.interfaces`, or an `unset` or `leave-out` of the whole
+`machine.network`) answer `422 validation-failed`, `rule: not-built`. Of the
+comparison, what the machine `runs`, `published`, `warnings` and `configuration`
+are not built, and Talos is not asked about the result, so `blocked` holds no
+refusal of Talos. Of the [rules for typed values](#rules-for-typed-values),
+those of one card's address are built. The web client and the command line write,
+list, compare and undo changes of settings. Neither types a card's address or
+writes an `attach` or a `detach`; both list such a row, and `changes undo` takes
+it away. A row stored before a rule exists stays: the comparison and the
+typed-value rules must judge it too, and no later part may trust that a stored
+row passed them.
 
 #### What is stored
 
@@ -3123,10 +3122,15 @@ The body of the `POST`:
 | `unset` | Remove this machine's setting | takes out what the place's own text says; a library item at the same place then counts |
 | `leave-out` | Leave it out here | the own text gets `$patch: delete`: absent here, although a wider place or the library gives it (compilation §6.4 rule 6) |
 | `attach` | Attach | the item stands at the place, and every other version of that name goes from each machine of the place, wherever it stood |
-| `detach` | Detach | the whole item goes from each machine of the place: a profile with all its fragments; a fragment that is also attached directly stays |
+| `detach` | Detach | the whole item goes from each machine of the place: a profile with all its fragments; a fragment that is also attached directly stays, and so does a version that a profile brings when its fragment is detached |
 
 - A machine holds one item of a name: attaching the library's takes away the
-  cluster's own of that name, and the other way round.
+  cluster's own of that name, and the other way round. `detach` takes away the
+  stored versions of the item that it names, and no other of that name.
+- An attached fragment stands at the place of its row, whatever its layer says.
+  A revision of a shared name can be attached where an adoption could take it
+  (§3.1.1), adopted or not; of the cluster's own, the revision that the head
+  holds now.
 - A machine **with no recorded role** (§3.2, choice §17.49) is in neither
   `controlplane` nor `worker`, so a row at those places does not reach it. Its
   comparison says "This machine's role is not recorded: changes at Control
@@ -3234,10 +3238,12 @@ a hide or a publication cannot change them between two of its checks.
 | `403 forbidden` | no `author` on the cluster | the roles that would do (§9.4) |
 | `404 not-found` | no such cluster or machine; a fragment or profile that is neither this cluster's nor in the library, also where another cluster has it; a `revision` that is not that item's | not found |
 | `403 forbidden`, `rule: own-text` | `set`, `unset` or `leave-out` at a machine by a caller who does not pass. One fixed answer, given before anything looks at a text | "You may not read this machine's own settings, so you cannot type here." |
+| `422 validation-failed`, `rule: revision-not-current` | `attach` of a fragment of the cluster's own at another revision than the head holds, a removed head included | |
+| `422 validation-failed`, `rule: library-removed` or `library-reference`, or with no rule | `attach` of a shared revision that no adoption could take (§3.1.1): a removed name, a secret reference, another layer than its name | |
 | `409 conflict`, `rule: stale-base` | `baseRevision` is not the revision of the row that is there now: the row changed, went or appeared | "NAME changed this at TIME. Read it again." |
 | `409 conflict`, `rule: overlaps` | at one place, a path that holds, or is held by, the path of another row, or a card and a setting of that card | "Undo CHANGE first." |
 | `409 conflict`, `rule: overlaps` | two rows of one fragment name or of one profile name, the cluster's own and the library's counted as one, at places that share a machine. Control planes and workers share none | "Undo CHANGE first." |
-| `409 conflict`, `rule: comes-with-profile` | `attach` of another version of a fragment that a profile brings to a machine of the place, judged with the waiting changes counted in | "PROFILE brings it. Attach a newer PROFILE or detach it." |
+| `409 conflict`, `rule: comes-with-profile` | `attach` of another version of a fragment that a profile brings to a machine of the place, judged with the waiting changes counted in. The refusal gives the profile as `profile`, with `id` and `name` | "PROFILE brings it. Attach a newer PROFILE or detach it." |
 | `422 validation-failed`, `rule: role-not-here` | `set`, `unset` or `leave-out` of `machine.type`, or of a block that holds it | "A machine's role is not changed here." |
 | `422 validation-failed`, `rule: secret-not-here` | see [Secrets](#secrets) | "Passwords and keys cannot be typed here yet." |
 | `422 validation-failed`, `rule: text-too-large` or `text-too-deep` | a stored text that counts for the place is over a bound (§3.1.2, API revision 60), and no other of them holds a reference there. The source is not named | "A stored text that counts here is too large or too deeply nested to be read, so this change cannot be checked." |
@@ -3270,7 +3276,9 @@ say why it cannot be read.
 A repeat of a write at a machine (§7.2) by a caller who no longer passes answers
 `403 own-text` and not the stored row, which holds the value. A stored answer
 holds the value it was given with, so it stays in the caller's idempotency record
-after Undo and after the cluster is deleted, like any answer.
+after Undo and after the cluster is deleted, like any answer. `attach` and
+`detach` read no machine's own text and answer none, so they ask only for
+`author` on the cluster, on a repeat too.
 
 #### Secrets
 
@@ -3280,9 +3288,13 @@ reference.
 
 | Case | Result |
 | --- | --- |
-| extraction would make a reference, or refuses what it found as one (of a value of several documents it reads the first 16); the value holds `!bwref`, as a tag or in a text, however it is written and in whichever of its documents; or a text that counts for a machine of the place holds a reference at, under or around the setting. The texts looked at are the attached fragments, the cluster's own and shared ones, and the import bases for which the caller passes, never another | `422` `secret-not-here` for `set`, `unset` and `leave-out`. The answer holds the rule and nothing of what was found. No generation is committed: nothing goes to OpenBao, there is no claim and no row, and no log holds the value |
+| extraction would make a reference, or refuses what it found as one (of a value of several documents it reads the first 16); the value holds `!bwref`, as a tag or in a text, however it is written and in whichever of its documents; or a text that counts for a machine of the place holds a reference at, under or around the setting. The texts looked at are the attached fragments, the cluster's own and shared ones, those that a waiting `attach` brings to a machine of the place included, and the import bases for which the caller passes, never another | `422` `secret-not-here` for `set`, `unset` and `leave-out`. The answer holds the rule and nothing of what was found. No generation is committed: nothing goes to OpenBao, there is no claim and no row, and no log holds the value |
 | for a card: what states its addresses, routes or DHCP, in a text that counts for the machine, holds a reference | `422` `secret-not-here`. A key elsewhere in the card stays as it is, and neither the row nor an answer holds anything of it |
 | a secret typed where nothing marks it | stored as text, as in any source today ([compilation §2.4](compilation.md#24-what-identification-does-not-promise)) |
+
+`attach` looks at no text. So a value typed first and a fragment with a
+reference attached over it are both stored, and the comparison marks the value
+`does-not-fit`.
 
 Step 4 takes a typed secret before it removes today's way of giving one.
 
@@ -3342,8 +3354,17 @@ all.
   decision of the place rules at each setting where they decide the texts with
   the rows otherwise, or give what a row wrote, or where a place's own text was a
   source of the stored one and is none with the rows. So a row that does not win
-  moves nothing. A side that a row wrote says `waiting: true` and names no
-  revision.
+  moves nothing. A side that a typed row wrote says `waiting: true` and names
+  no revision; a side of an attached item says `waiting: true` and names its
+  fragment and revision.
+- The settings of a row of an item are those of the texts that it attaches and
+  takes away, never of the machine's own text; a row that changes none of them
+  is listed in `changes` only. The attached texts count towards the 2 MiB below.
+- A row of an item that the write would no longer take stands under `blocked` as
+  `does-not-fit` and is not applied.
+- Where an attach leaves a machine with two versions of one fragment, because a
+  profile brings one or a row at another place attaches one, it stands under
+  `blocked` with `kind` `place` and that row as its `change`.
 - Where a side that a row wrote takes part in what the place rules refuse, the
   setting reads `would.decidedBy: undecided` and stands under `blocked`, also
   where the typed value is the stored one. Its `change` is the first row whose own
@@ -3416,7 +3437,7 @@ all.
 | Read | A caller who passes | Every other caller (a viewer, a service, an author who does not pass) |
 | --- | --- | --- |
 | a row in the list | with its value, or a card's addresses, gateways and DHCPv4 choice | setting, card or item, place, author and time; no value |
-| the comparison | all members above | `machine`, `changes`, `release`, `withheld: true`, and in `settings` every setting that a row touches, changed or not, taken from the rows and the library texts alone: the library's settings at or inside a row's setting, else the row's own. No values, `from`, `beats` or `same`; no `compared`, `reason`, `unreadable`, `refused`, `published`, `blocked`, `warnings` or `configuration`. The page says "not compared for you" |
+| the comparison | all members above | `machine`, `changes`, `release`, `withheld: true`, and in `settings` every setting that a row touches, changed or not, taken from the rows and the library texts alone: the library's settings at or inside a row's setting, else the row's own; for a row of an item, the settings of the texts that it attaches and takes away. No values, `from`, `beats` or `same`; no `compared`, `reason`, `unreadable`, `refused`, `published`, `blocked`, `warnings` or `configuration`. The page says "not compared for you" |
 
 For a row at another place than a machine, `author` on the cluster, as a person,
 reads the value.
@@ -3438,7 +3459,8 @@ reads the value.
 - Deleting a cluster (§3.6) deletes its rows.
 - The list, the write of a `set` and Undo are API revision 55, the write of
   `unset` and `leave-out` is API revision 58, the comparison is API revision 62,
-  the address of a card is API revision 64 (§9.1). The list shows a
+  the address of a card is API revision 64, `attach` and `detach` of a fragment
+  API revision 65 (§9.1). The list shows a
   machine's value under the same test as the read of its import base (§3.2.1).
 
 #### Tests the contract requires
@@ -5485,6 +5507,7 @@ API revisions:
 | 62 | Changes that wait, the comparison of one machine (§3.7, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `GET /clusters/{id}/changes/comparison?machine=`, for any role on the cluster. A client of an earlier revision is unaffected, and a client that reads it first reads `apiRevision`: an earlier server answers `404` for the route. No client minimum moves |
 | 63 | A bound on what stands before the entries of a text (compilation §2.3 step 2, [ginsys/bronzeward#1774](https://github.com/ginsys/bronzeward/issues/1774)): a text in which the paths of the keys and list items, with the indentation of the further lines, come to more than 4 MiB, with aliases or without, is refused `text-too-large`, and so is a value of a change that is over the bound (§3.7); where it is already stored the reads and writes of §3.1.2 say so; no client minimum moves |
 | 64 | The address of a network card as one change (§3.7, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `POST /clusters/{id}/changes` takes `card`, `addresses`, `gateways` and `dhcp` at one machine, with the rules `card-one-machine`, `network-address`, `broadcast-address`, `loopback-address`, `gateway-without-address` and `gateway-twice`; the list gives the three for a card's row to a caller who may read them, and the comparison compares it. A client of an earlier revision is unaffected: it sends no `card`, and reads a card's row as one without a value. No client minimum moves |
+| 65 | Attach and detach of a fragment as a change that waits (§3.7, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `POST /clusters/{id}/changes` takes `fragment` and, with `attach`, `revision`, with the refusals `revision-not-current` and `comes-with-profile`; a row of the list and the answer to a write carry `itemName` and, for `attach`, `itemRevisionNumber`, and the comparison compares it. A client of an earlier revision is unaffected: it writes no such row, and reads one as a change with no value. No client minimum moves |
 
 ### 9.2 Resources and routes
 
@@ -5522,7 +5545,7 @@ the first-key supply and the talos-access read name the two key permissions,
 | `GET /machines/{id}/position` (where one machine stands in import, publish, plan, approve and apply, read in one snapshot; no query, no ETag, not paged; API revision 6, §9.3) | 200 | any role |
 | `GET /clusters/{id}/changes` (the changes that wait, paged, oldest first, §3.7; API revision 55); a value only for a caller who may read it | 200, `Cache-Control: no-store`; `404 not-found` for no such cluster | any role |
 | `GET /clusters/{id}/changes/comparison?machine=…` (the stored cluster against the cluster with the changes that wait, for one machine, §3.7; no ETag; API revision 62); a value only for a caller who may read it | 200, `Cache-Control: no-store`; `404 not-found` for no such machine in the cluster | any role |
-| `POST /clusters/{id}/changes` (writes a change, §3.7; keyed, §7.1; API revision 55, `unset` and `leave-out` 58) | 201 for a new row, 200 for a replaced one; the refusals of §3.7 | `author` |
+| `POST /clusters/{id}/changes` (writes a change, §3.7; keyed, §7.1; API revision 55, `unset` and `leave-out` 58, `attach` and `detach` of a fragment 65) | 201 for a new row, 200 for a replaced one; the refusals of §3.7 | `author` |
 | `DELETE /clusters/{id}/changes/{change}?baseRevision=n` (Undo, §3.7; API revision 55) | 204; `404 not-found`; `409 conflict` `rule: stale-base` | `author` |
 | `GET /fragments[/{id}]`, `/fragments/{id}/revisions`, `/fragment-revisions/{id}`; the same for profiles and assignments. A fragment or profile body carries `scope`, `cluster` for a cluster scope and `null` for the library (API revision 19); a library revision answers `cluster: null` too, and a release's library source answers `headRevision: null`. Each revision body carries its `number` (API revision 31, §3.1); each head body carries `revisionNumber`, the number of its `revision` (API revision 33), and a head's revisions come in the order of their numbers. A fragment revision body carries `contract`, and a fragment head body the `contract` of its `revision` (API revision 47, §3.1.1): the Talos contract a library fragment is made for, `null` for a cluster's own fragment and for a removed head | 200 | any role |
 | `GET /fragments/{id}/adoptions`, `GET /profiles/{id}/adoptions` (the clusters whose adoption of a library name holds a revision, §3.1.1, so a removed adoption is not listed; API revision 19; `behind=true` keeps those whose revision is not the head's, every one once the head is removed, and any other value of `behind` is `400 invalid-request`; paged like the list reads, in the order of cluster, `via` and revision): `items`, each `cluster`, `revision` (adopted), `adoptionRevision` (the counter), `behind`, `release` (the release that set the adoption at that counter, not a later one that holds it unchanged; `null` before one is published), `via` (`null`, or for a fragment a library profile revision pins, that profile's name: the cluster has no adoption of the fragment at that revision, and one it holds at another is an item of its own, `revision` is the pinned one, `adoptionRevision` and `release` are `null`, `behind` compares the pin with the head), `machines` (the machines of that cluster with an import base, choice §17.33, whose composition holds the item's revision, through the `via` profile where it is set; the composition is read from the cluster's current assignment and profile heads, and a machine published and not yet adopted or applied has no import base there, §3.2). `404 not-found` for a cluster-scope source | 200 | any role |

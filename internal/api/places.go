@@ -187,6 +187,7 @@ type standingMachine struct {
 	snapshotMachine
 	sources  map[string]storedSource
 	profiles map[string]string // by fragment revision, the profile that brings it, none where a name selects it
+	direct   map[string]bool   // the fragment revisions that a name selects, one that a profile brings too included
 	faults   []selectionFault  // what a publication refuses in its selections
 }
 
@@ -220,7 +221,7 @@ func standings(ctx context.Context, tx *sql.Tx, cluster string, own bool, wanted
 	for _, m := range machines {
 		if wanted(m) {
 			m.assignment = r.states["assignment"][m.machine].revision
-			out = append(out, standingMachine{snapshotMachine: m, profiles: map[string]string{}})
+			out = append(out, standingMachine{snapshotMachine: m, profiles: map[string]string{}, direct: map[string]bool{}})
 			if m.importBase != "" {
 				based = append(based, m)
 			}
@@ -237,7 +238,10 @@ func standings(ctx context.Context, tx *sql.Tx, cluster string, own bool, wanted
 			continue
 		}
 		s.faults = r.faults(sel, s.snapshotMachine)
-		sel.walk(r, s.assignment, func(frv, profile, _ string) {
+		sel.walk(r, s.assignment, func(frv, profile, selected string) {
+			if selected != "" && frv != "" {
+				s.direct[frv] = true
+			}
 			if _, ok := s.profiles[frv]; !ok && profile != "" {
 				s.profiles[frv] = profile
 			}

@@ -525,16 +525,19 @@ paths:
       description: >-
         Stores a change that waits, `201`, or replaces the change at the same place and setting or card, `200`
         (persistence and API §3.7). Nothing is published, planned or applied from it. This revision stores `set`,
-        `unset` and `leave-out` of a setting that configures no network card, and `set` of one card's `addresses`,
-        `gateways` and `dhcp` at one machine; `attach`, `detach` or a card's setting by its document is
-        `422 validation-failed` `rule: not-built`. A member that only the unbuilt acts take, a `value` of at most
-        64 KiB with `unset` or `leave-out`, or a `value` over 512 KiB, is `400 invalid-request`. A card's address
+        `unset` and `leave-out` of a setting that configures no network card, `set` of one card's `addresses`,
+        `gateways` and `dhcp` at one machine, and `attach` and `detach` of a `fragment`; `attach` or `detach` of a
+        `profile`, or a card's setting by its document, is `422 validation-failed` `rule: not-built`. A member that
+        the act does not take, a `value` of at most 64 KiB with `unset` or `leave-out`, or a `value` over 512 KiB,
+        is `400 invalid-request`. A card's address
         adds the rules `card-one-machine`, `network-address`, `broadcast-address`, `loopback-address`,
         `gateway-without-address` and `gateway-twice`, API revision 64. The other
         refusals are `403` (role; `rule: own-text`), `404`, `409 conflict` (`stale-base`, `overlaps`,
         `nothing-here`, `list-full`) and `422` (`role-not-here`, `secret-not-here`, `not-a-setting`, `contract`,
         `not-decodable`, `too-long`, `text-too-large` for a value that is over the bound of a text, and
-        `text-too-large` or `text-too-deep` for a stored text).
+        `text-too-large` or `text-too-deep` for a stored text). `attach` and `detach` read no machine's own text
+        and add `409 conflict` `rule: comes-with-profile`, with `profile`, and `422` `revision-not-current`,
+        `library-removed` and `library-reference`, API revision 65.
         API revision 55; `unset` and `leave-out`, API revision 58; the two rules of a stored text, API revision 60;
         `text-too-large` for a value, API revision 63.
       x-bronzeward-roles: [author, publisher, warden, admin]
@@ -4082,6 +4085,8 @@ components:
         fragment: {type: string}
         profile: {type: string}
         itemRevision: {type: string}
+        itemName: {type: string, description: 'The name of the fragment or profile. API revision 65.'}
+        itemRevisionNumber: {type: integer, description: 'The number of `itemRevision` within its name. API revision 65.'}
         value:
           type: string
           description: The typed value as YAML, absent for a caller who may not read it.
@@ -4132,10 +4137,19 @@ components:
         dhcp:
           type: boolean
           description: Whether DHCPv4 runs on the card. API revision 64.
+        fragment:
+          type: string
+          description: 'With `attach` and `detach`, the fragment''s identifier. API revision 65.'
+        profile:
+          type: string
+          description: 'With `attach` and `detach`, a profile''s identifier, instead of `fragment`. API revision 65.'
+        revision:
+          type: string
+          description: 'With `attach`, the identifier of the revision of the item. API revision 65.'
         baseRevision:
           type: integer
           minimum: 1
-          description: The revision of the change the caller saw at this place and setting or card; absent where it saw none.
+          description: The revision of the change the caller saw at this place and target; absent where it saw none.
       additionalProperties: false
     ChangePage:
       type: object

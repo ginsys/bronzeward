@@ -91,7 +91,11 @@ type waitingRow struct {
 	revision             int64
 	size                 int // bytes of the stored text, which is read only where it is compared
 	in                   int // the position of the text that holds it, once it is in the texts
+
+	fragment, profile, itemRevision string // what a row about an item of the library names
 }
+
+func (r waitingRow) isItem() bool { return r.fragment != "" || r.profile != "" }
 
 // getComparison is GET /clusters/{id}/changes/comparison?machine= (§3.7). It opens no secret and
 // writes nothing. A caller who may not read the machine's own text has none of it read.
@@ -154,6 +158,10 @@ func comparisonOf(ctx context.Context, tx *sql.Tx, q *request, cluster string, m
 			return body, err
 		}
 	}
+	items, err := itemsOf(ctx, tx, cluster, m, reaching)
+	if err != nil {
+		return body, err
+	}
 	if !may {
 		body.Withheld = true
 		return body, body.touched(m, reaching)
@@ -186,7 +194,7 @@ func comparisonOf(ctx context.Context, tx *sql.Tx, q *request, cluster string, m
 		err  error
 	}
 	held := map[string]references{}
-	return body, body.compare(m, contract, reaching, func(place string) ([]places.Key, error) {
+	return body, body.compare(m, contract, reaching, items, func(place string) ([]places.Key, error) {
 		if r, ok := held[place]; ok {
 			return r.keys, r.err
 		}
@@ -203,9 +211,10 @@ func comparisonOf(ctx context.Context, tx *sql.Tx, q *request, cluster string, m
 func waitingRows(ctx context.Context, tx *sql.Tx, cluster, machine string) ([]waitingRow, error) {
 	// By place and setting, not by time: the answer is the same in whatever order the rows were written.
 	rows, err := tx.QueryContext(ctx, `SELECT id, place, act, coalesce(document, ''), coalesce(pointer, ''), coalesce(card, ''),
-			octet_length(text), revision
+			octet_length(text) + coalesce((SELECT octet_length(document) FROM fragment_revision WHERE id = item_revision), 0),
+			revision, coalesce(fragment, ''), coalesce(profile, ''), coalesce(item_revision, '')
 		FROM waiting_change WHERE cluster = $1 AND (place <> 'machine' OR machine = $2)
-		ORDER BY place, document, pointer, card, id`, cluster, machine)
+		ORDER BY place, document, pointer, card, fragment, profile, id`, cluster, machine)
 	if err != nil {
 		return nil, err
 	}
@@ -213,7 +222,8 @@ func waitingRows(ctx context.Context, tx *sql.Tx, cluster, machine string) ([]wa
 	var out []waitingRow
 	for rows.Next() {
 		var r waitingRow
-		if err := rows.Scan(&r.id, &r.place, &r.act, &r.key.Document, &r.key.Pointer, &r.card, &r.size, &r.revision); err != nil {
+		if err := rows.Scan(&r.id, &r.place, &r.act, &r.key.Document, &r.key.Pointer, &r.card, &r.size, &r.revision, &r.fragment, &r.profile,
+			&r.itemRevision); err != nil {
 			return nil, err
 		}
 		if r.card != "" {
@@ -284,20 +294,23 @@ func (b *comparisonBody) touched(m standingMachine, rows []waitingRow) error {
 		if err != nil {
 			return err
 		}
-		// The check of names of the configuration read: where a secret names a setting, no name is taken.
-		if a := (placedAnswer{texts: []placedText{t}}); !a.mark(0) {
-			continue
-		}
-		keys, err := places.Given(t.Text)
-		if err != nil {
-			continue // a text that cannot be read as settings names none
-		}
-		library = append(library, keys...)
+		library = append(library, namesOf(t)...)
 	}
 	found := map[places.Key]bool{}
+	// An item's row touches the settings of the texts that it attaches and takes away.
+	for _, r := range rows {
+		if r.isItem() {
+			for _, k := range r.keys {
+				found[k] = true
+			}
+		}
+	}
 	// A row names the library's settings at or inside its own; a block or a list around it does not
 	// replace it.
 	for _, r := range rows {
+		if r.isItem() {
+			continue
+		}
 		met := false
 		for _, k := range library {
 			if within(k, r.key) {
@@ -353,8 +366,11 @@ func (b *comparisonBody) doesNotFit(r waitingRow, message string) {
 		}
 		message = what + ": this change does not fit what the cluster holds now."
 	}
-	b.Blocked = append(b.Blocked, comparisonBlocked{Kind: blockedDoesNotFit, Message: message,
-		Settings: []configurationKey{configurationKey(r.key)}, Change: r.id})
+	settings := []configurationKey{configurationKey(r.key)}
+	if r.isItem() {
+		settings = keysOf(r.keys)
+	}
+	b.Blocked = append(b.Blocked, comparisonBlocked{Kind: blockedDoesNotFit, Message: message, Settings: settings, Change: r.id})
 }
 
 // unread says why nothing is compared, and of which of the two readings.
@@ -379,7 +395,7 @@ func (b *comparisonBody) withChanges(at places.Machine, stored []placedText, con
 		var changes []places.Change
 		var of []int // the rows of changes
 		for n, r := range rows {
-			if r.place != stand.row {
+			if r.place != stand.row || r.isItem() {
 				continue
 			}
 			var c places.Change
@@ -449,7 +465,7 @@ func (b *comparisonBody) withChanges(at places.Machine, stored []placedText, con
 	return texts, written, applied, true, nil
 }
 
-func (b *comparisonBody) compare(m standingMachine, contract string, rows []waitingRow,
+func (b *comparisonBody) compare(m standingMachine, contract string, rows []waitingRow, items waitingItems,
 	refs func(place string) ([]places.Key, error)) error {
 	at, texts, err := storedTexts(m)
 	if isOverBounds(err) { // as the configuration read answers it (§3.1.2)
@@ -497,7 +513,14 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 		return b.unread(unreadTodaysOrder, "")
 	}
 
-	edited, written, applied, ok, err := b.withChanges(at, texts, contract, rows, refs)
+	for _, r := range items.refused {
+		b.doesNotFit(*r, items.name(r.id)+": this change does not fit what the cluster holds now.")
+	}
+	if items.overSize {
+		return b.unread(unreadText, unreadableChanges)
+	}
+	with, added := items.apply(texts)
+	edited, written, applied, ok, err := b.withChanges(at, with, contract, rows, refs)
 	if errors.Is(err, places.ErrTooLong) {
 		return b.unread(unreadLarge, unreadableChanges)
 	}
@@ -512,7 +535,7 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 		return b.unread(unreadText, unreadableStored)
 	}
 	next := placedAnswer{texts: edited, hidden: hidden, waiting: func(i int, k places.Key) bool {
-		return slices.ContainsFunc(written[i], func(w places.Key) bool { return within(k, w) })
+		return added[i] || slices.ContainsFunc(written[i], func(w places.Key) bool { return within(k, w) })
 	}}
 	plain := make([]places.Text, len(edited))
 	for i, t := range edited {
@@ -530,6 +553,12 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 
 	taken, refused := next.moved(read.decided.Lift(), decided)
 	would := read.result.TakeAll(slices.Collect(maps.Keys(taken)), decided)
+	b.Blocked = append(b.Blocked, items.twoVersions(edited)...)
+	for _, r := range items.rows {
+		if _, ok := items.attach[r.id]; ok {
+			applied = append(applied, *r)
+		}
+	}
 	// What the rules refuse is known whatever the read-back finds.
 	for _, k := range slices.SortedFunc(maps.Keys(refused), places.Key.Compare) {
 		blocked := comparisonBlocked{Kind: blockedPlace, Message: strings.TrimSpace(k.Document+" "+k.Pointer) + ": " + refusedBy[refused[k].Rule],
@@ -763,6 +792,9 @@ func (b *comparisonBody) settings(read readPlaces, rows []waitingRow, stored []c
 	// A row that touches no setting has one of its own, and so has a block that a row writes. A card's row
 	// has none, but its DHCPv4 document where that comes or goes.
 	for _, r := range rows {
+		if r.isItem() {
+			continue // what it touches is a setting of a stored text or of an attached one
+		}
 		if r.card != "" {
 			// A DHCPv4 document with nothing but its name says something by being there.
 			k := places.Key{Document: "DHCPv4Config/" + r.card}

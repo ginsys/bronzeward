@@ -386,7 +386,10 @@ func (a placedAnswer) side(r places.Result, s places.Side) (configurationSide, e
 	v, err := a.said(r, s, i)
 	out := configurationSide{configurationText: a.text(i), configurationKey: configurationKey(s.Key), configurationValue: v}
 	if a.waiting != nil && a.waiting(i, s.Key) {
-		out.Waiting, out.Revision = true, ""
+		out.Waiting = true
+		if out.Own { // an attached text is a revision, an own text with a change in it is none
+			out.Revision = ""
+		}
 	}
 	return out, err
 }

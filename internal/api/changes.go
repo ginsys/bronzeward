@@ -24,7 +24,8 @@ import (
 
 // The changes that wait (persistence-api.md §3.7): one list for each cluster, which no publication,
 // plan or release reads. This part writes the acts `set`, `unset` and `leave-out` of a setting that
-// configures no network card; the list and Undo take a row of any act.
+// configures no network card, and `attach` and `detach` of a fragment (items.go); the list and Undo
+// take a row of any act.
 
 const (
 	maxChangeDocument = 512
@@ -59,6 +60,9 @@ type changeInput struct {
 	Addresses    *[]string         `json:"addresses"`
 	Gateways     textList          `json:"gateways"`
 	DHCP         *bool             `json:"dhcp"`
+	Fragment     *string           `json:"fragment"`
+	Profile      *string           `json:"profile"`
+	Revision     *string           `json:"revision"`
 	BaseRevision *int64            `json:"baseRevision"`
 }
 
@@ -88,12 +92,12 @@ func (in *changeInput) check(*API) error {
 			"a document is at most %d bytes, a pointer %d bytes and %d steps, and a value %d bytes",
 			maxChangeDocument, maxChangePointer, ingest.MaxSteps, maxChangeValue)).
 			with("rule", "too-long")
+	case in.Fragment != nil || in.Profile != nil || in.Revision != nil || in.Act == "attach" || in.Act == "detach":
+		return in.checkItem()
 	case in.Card != nil:
 		return in.checkCard()
 	case in.Addresses != nil || in.Gateways != nil || in.DHCP != nil:
 		return errors.New("addresses, gateways and dhcp are given with card only")
-	case in.Act == "attach" || in.Act == "detach":
-		return nil // refused in the transaction, after the checks that come first
 	case in.Act == "set" && in.Value.Size() == 0:
 		return errors.New("value is required")
 	case in.Act != "set" && in.Value.Size() > 0:
@@ -140,27 +144,35 @@ func changeUndo() effectRoute {
 
 // changeBody is a row as the list gives it to one caller.
 type changeBody struct {
-	ID           string    `json:"id"`
-	Place        string    `json:"place"`
-	Machine      string    `json:"machine,omitempty"`
-	Act          string    `json:"act"`
-	Document     *string   `json:"document,omitempty"`
-	Pointer      *string   `json:"pointer,omitempty"`
-	Card         *string   `json:"card,omitempty"`
-	Fragment     *string   `json:"fragment,omitempty"`
-	Profile      *string   `json:"profile,omitempty"`
-	ItemRevision *string   `json:"itemRevision,omitempty"`
-	Value        *string   `json:"value,omitempty"`
-	Addresses    *[]string `json:"addresses,omitempty"`
-	Gateways     *[]string `json:"gateways,omitempty"`
-	DHCP         *bool     `json:"dhcp,omitempty"`
-	Author       string    `json:"author"`
-	At           time.Time `json:"at"`
-	Revision     int64     `json:"revision"`
+	ID           string  `json:"id"`
+	Place        string  `json:"place"`
+	Machine      string  `json:"machine,omitempty"`
+	Act          string  `json:"act"`
+	Document     *string `json:"document,omitempty"`
+	Pointer      *string `json:"pointer,omitempty"`
+	Card         *string `json:"card,omitempty"`
+	Fragment     *string `json:"fragment,omitempty"`
+	Profile      *string `json:"profile,omitempty"`
+	ItemRevision *string `json:"itemRevision,omitempty"`
+	Value        *string `json:"value,omitempty"`
+	// ItemName and ItemRevisionNumber name the fragment or profile, and the revision that attach names.
+	ItemName           *string   `json:"itemName,omitempty"`
+	ItemRevisionNumber *int      `json:"itemRevisionNumber,omitempty"`
+	Addresses          *[]string `json:"addresses,omitempty"`
+	Gateways           *[]string `json:"gateways,omitempty"`
+	DHCP               *bool     `json:"dhcp,omitempty"`
+	Author             string    `json:"author"`
+	At                 time.Time `json:"at"`
+	Revision           int64     `json:"revision"`
 }
 
 const selectChange = `SELECT id, place, coalesce(machine, ''), act, document, pointer, card, fragment, profile, item_revision,
-	text, author, at, revision FROM waiting_change`
+	text, author, at, revision,
+	coalesce((SELECT name FROM fragment WHERE id = waiting_change.fragment),
+		(SELECT name FROM profile WHERE id = waiting_change.profile)),
+	coalesce((SELECT number FROM fragment_revision WHERE id = waiting_change.item_revision),
+		(SELECT number FROM profile_revision WHERE id = waiting_change.item_revision))
+	FROM waiting_change`
 
 // scanChange reads a row of selectChange with its value, which the caller drops for a reader who
 // may not have it.
@@ -168,7 +180,7 @@ func scanChange(r interface{ Scan(...any) error }) (changeBody, error) {
 	var b changeBody
 	var value string
 	err := r.Scan(&b.ID, &b.Place, &b.Machine, &b.Act, &b.Document, &b.Pointer, &b.Card, &b.Fragment, &b.Profile,
-		&b.ItemRevision, &value, &b.Author, &b.At, &b.Revision)
+		&b.ItemRevision, &value, &b.Author, &b.At, &b.Revision, &b.ItemName, &b.ItemRevisionNumber)
 	if b.Act == "set" {
 		b.typed(value)
 	}
@@ -251,10 +263,12 @@ func passesFor(ctx context.Context, db querier, q *request, cluster, machine str
 }
 
 // guardChangeReplay refuses a repeat of a write at a machine by a caller who no longer passes: the
-// stored answer holds the value (RULING-20261228-1157-291).
+// stored answer holds the value (RULING-20261228-1157-291). The answer of attach and detach holds
+// none.
 func guardChangeReplay(ctx context.Context, db rowsQuerier, q *request) error {
-	_, machine := q.input.(*changeInput).at()
-	if machine == "" {
+	in := q.input.(*changeInput)
+	_, machine := in.at()
+	if machine == "" || in.Act == "attach" || in.Act == "detach" {
 		return nil
 	}
 	ok, err := passesFor(ctx, db, q, q.r.PathValue("id"), machine)
@@ -298,6 +312,9 @@ func writeChange(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, e
 		if err != nil {
 			return result{}, err
 		}
+	}
+	if in.Act == "attach" || in.Act == "detach" {
+		return writeItem(ctx, tx, q, in, cluster, place, machine, revision)
 	}
 	var pointer string
 	if in.Pointer != nil {
@@ -353,9 +370,6 @@ func writeChange(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, e
 
 // notBuiltChange says what of a change is not built yet, "" for none.
 func notBuiltChange(act, document, pointer string) string {
-	if act == "attach" || act == "detach" {
-		return "an item of the library is not attached or detached here yet"
-	}
 	kind, _, _ := strings.Cut(document, "/")
 	// The block that holds the old interface list takes a value only when it is empty, and goes
 	// with the list otherwise.
@@ -534,12 +548,26 @@ func saysHere(body *ingest.Sanitized, target places.Key) error {
 }
 
 // referencesAt is what holds a reference in a text that counts for a machine of the place: every
-// attached fragment, and every import base for which the caller passes, never another.
+// attached fragment, those that a waiting row attaches included, and every import base for which the
+// caller passes, never another.
 func referencesAt(ctx context.Context, tx *sql.Tx, q *request, cluster, place, machine string) ([]places.Key, error) {
 	_, sources, err := sourcesAt(ctx, tx, q, cluster, place, machine)
 	if err != nil {
 		return nil, err
 	}
+	r, _, roles, err := clusterRoles(ctx, tx, cluster)
+	if err != nil {
+		return nil, err
+	}
+	attached, err := attachedAt(ctx, tx, cluster, place, machine, roles)
+	if err != nil {
+		return nil, err
+	}
+	more, err := r.readRevisions(attached)
+	if err != nil {
+		return nil, err
+	}
+	maps.Copy(sources, more)
 	bodies, over, err := storedSources(sources)
 	if err != nil {
 		return nil, err
