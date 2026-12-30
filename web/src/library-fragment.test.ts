@@ -117,7 +117,7 @@ describe("New fragment", () => {
     expect(button("Save")!.disabled).toBe(true);
     await type('input[type="text"]', "ntp");
     await press("Save");
-    await says("ntp saved as version 1. No machine has changed. No cluster uses it yet. To use it, adopt it in a change of a cluster.");
+    await says("ntp saved as version 1. No machine has changed. No cluster that you may see uses it yet. To use it, adopt it in a change of a cluster.");
     expect(sent).toMatchObject([{ ...PUT, body: { document: TEXT, contract: "v1.14" } }]);
     expect(Object.keys(sent[0]!.body as object)).toEqual(["document", "contract"]);
     await until(() => box.querySelector('a[href="/fragments/frg_ntp"]') !== null);

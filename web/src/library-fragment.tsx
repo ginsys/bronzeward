@@ -121,7 +121,8 @@ function Editor({ name, head, contract, opened, initial, holders, onSaved, onSta
   const label = name === "" ? "(new)" : called(name);
   // A new fragment's typed name is work to lose too, until a save stores it.
   const [savedName, setSavedName] = useState("");
-  useUnsaved(`fragment ${label} of the library`, held.document !== saved || (head === undefined && name !== savedName));
+  const what = `fragment ${label} of the library`;
+  useUnsaved(what, held.document !== saved || (head === undefined && name !== savedName));
 
   const o = w?.outcome;
   const open = !startsNew(writes, w);
@@ -197,10 +198,10 @@ function Editor({ name, head, contract, opened, initial, holders, onSaved, onSta
       {hasForm && !asText ? (
         <>
           <ConfigFields docs={docs} label={`Fields of fragment ${label}`} change={edited} rows={rowsEdited} secrets={secrets} add={added} places={places.current} disabled={locked} />
-          {kinds !== undefined && <NewDocument kinds={kinds} contract={contract} shared secrets={secrets} disabled={locked} first={false} onAdd={addedDocument} onText={() => setAsText(true)} />}
+          {kinds !== undefined && <NewDocument what={what} kinds={kinds} contract={contract} shared secrets={secrets} disabled={locked} first={false} onAdd={addedDocument} onText={() => setAsText(true)} />}
         </>
       ) : starting ? (
-        <NewDocument kinds={kinds} contract={contract} shared secrets={secrets} disabled={locked} first onAdd={addedDocument} onText={() => setAsText(true)} />
+        <NewDocument what={what} kinds={kinds} contract={contract} shared secrets={secrets} disabled={locked} first onAdd={addedDocument} onText={() => setAsText(true)} />
       ) : (
         <>
           {why !== undefined && <p data-testid="no-form">{why}</p>}

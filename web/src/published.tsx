@@ -71,8 +71,8 @@ export function usePublished<T>(noun: Noun, key: string, shared: boolean, cluste
         cursor = r.data.next;
       }
     })();
-    // A key read again starts as "reading": the answer held for it before is the adoption as it was then, and a name typed,
-    // left and typed again would otherwise show it as the current one while the new read is in flight.
+    // A key read again starts as "reading": the answer held for it before is the adoption as it was then, and an entry that
+    // left the draft and came back would otherwise show it as the current one while the new read is in flight.
     return () => {
       live = false;
       setAdoption(undefined);

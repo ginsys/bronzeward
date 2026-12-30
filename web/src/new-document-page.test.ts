@@ -55,8 +55,13 @@ describe("a new fragment as a form", () => {
     box.remove();
     vi.restoreAllMocks();
   });
-  const mount = (draft: never = draftOf(), revision?: number, initial?: { name: string; shared: boolean; contract: string }) =>
-    act(async () => root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["author"], offline: false, ...(revision !== undefined && { revision }) } }, h(ReadsProvider, { value: reads }, h(FragmentPane, { draft, entry: undefined, seeChange: () => {}, initial }))))));
+  const mount = (draft: never = draftOf(), revision?: number, entry?: unknown) =>
+    act(async () => root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["author"], offline: false, ...(revision !== undefined && { revision }) } }, h(ReadsProvider, { value: reads }, h(FragmentPane, { draft, entry: entry as never, seeChange: () => {} }))))));
+  // A shared fragment the draft holds, its text still empty, so the pane shows the chooser: a draft makes no new shared one.
+  const heldShared = (contract?: string) => {
+    answers["/fragment-revisions/frv_s"] = { id: "frv_s", name: "net", layer: "role", document: "", declarations: { references: {}, embedded: [] }, ...(contract !== undefined && { contract }) };
+    return { kind: "fragment", name: "net", scope: "library", head: "frg_s", base: 1, revision: "frv_s", adoptionBase: null };
+  };
   const until = (ok: () => boolean) => waitFor(ok, box);
   const chooser = () => box.querySelector('[data-testid="new-document"]');
   const rows = () => [...box.querySelectorAll('[data-testid="kinds"] li')];
@@ -80,6 +85,57 @@ describe("a new fragment as a form", () => {
     await act(async () => void [...box.querySelectorAll<HTMLElement>('[data-testid="kinds"] li button')].find((b) => b.textContent === kind)!.click());
   };
 
+  // ginsys/bronzeward#1732: what is typed in a new document's fields is not in the fragment's text yet, so the pane's own
+  // guard does not see it. The chooser asks by the page's words, and only while a field the person changed holds something.
+  describe("leaving while a new document's fields hold something", () => {
+    const fields = () => [...unsaved].includes('fragment (new) of draft "t"');
+    const chooserAlone = async () => {
+      await mount();
+      await choose("DummyLinkConfig");
+      expect(unsaved.size).toBe(0);
+    };
+
+    test("asks once a field is typed, not before, and no more once it is emptied", async () => {
+      await chooserAlone();
+      await type(control("name"), "dummy0");
+      expect(fields()).toBe(true);
+      await type(control("name"), "");
+      expect(unsaved.size).toBe(0);
+    });
+
+    test("counts a choice made in a select", async () => {
+      await mount();
+      await choose("v1alpha1 configuration");
+      expect(unsaved.size).toBe(0);
+      const setting = () => [...box.querySelectorAll("select")].find((s) => s.options[0]?.textContent === "Choose a setting")!;
+      await type(setting(), "machine");
+      expect(unsaved.size).toBe(1);
+      await type(setting(), "");
+      expect(unsaved.size).toBe(0);
+    });
+
+    test("asks no more once the person goes back to the list of kinds", async () => {
+      await chooserAlone();
+      await type(control("name"), "dummy0");
+      await press("Choose another kind");
+      expect(unsaved.size).toBe(0);
+    });
+
+    // The chooser alone, so that the pane's own guard of the added text does not hide the chooser's.
+    test("asks by the page's words, and no more once the document is added", async () => {
+      const thing = { def: "pkg.Thing", name: "Thing", line: "A document.", head: { apiVersion: "v1alpha1", kind: "Thing" }, required: [{ name: "name", help: undefined, offer: { kind: "value" as const, type: "string" as const } }], route: { form: true as const } };
+      const added = vi.fn(() => true);
+      const props = { what: "a chooser", kinds: [thing], contract: "v1.14", shared: false, secrets: {} as never, disabled: false, first: true, onAdd: added, onText: () => {} };
+      await act(async () => root.render(h(ShellContext, { value: { roles: ["author"], offline: false } }, h(ReadsProvider, { value: reads }, h(NewDocument, props)))));
+      await choose("Thing");
+      await type(control("name"), "one");
+      expect([...unsaved]).toEqual(["a chooser"]);
+      await press("Add this document");
+      expect(added).toHaveBeenCalledTimes(1);
+      expect(unsaved.size).toBe(0);
+    });
+  });
+
   test("an empty new fragment offers every kind of the cluster's contract by name and one line, and no text area for the document", async () => {
     await mount();
     await until(() => rows().length > 0);
@@ -94,7 +150,7 @@ describe("a new fragment as a form", () => {
   });
 
   // ginsys/bronzeward#1543, step 1: the form says in words who gets a fragment, what its layer does and when to share it.
-  test("the fragment form says who gets a fragment before Layer, what the layer does and when to share it", async () => {
+  test("the fragment form says who gets a fragment before Layer and what the layer does, and offers no sharing", async () => {
     await mount();
     await until(() => rows().length > 0);
     const who = box.querySelector('[data-testid="who-gets-fragment"]');
@@ -117,15 +173,8 @@ describe("a new fragment as a form", () => {
       await type(layers, layer);
       expect(use(), layer).toBe(line);
     }
-    const shared = () => box.querySelector('[data-testid="shared-fragment-sentence"]')?.textContent;
-    expect(shared()).toBe("Share it when more than one cluster should use the same text. A cluster takes a shared fragment only by adopting it, or a shared profile that pins it, and publishing it moves only this draft's cluster. A shared fragment holds no secret.");
-    // The sentence stands before its box and is the box's description.
-    const boxOf = box.querySelector('input[type="checkbox"]')!;
-    const sentence = box.querySelector('[data-testid="shared-fragment-sentence"]')!;
-    expect(boxOf.getAttribute("aria-describedby")).toBe(sentence.id);
-    expect(sentence.compareDocumentPosition(boxOf) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // The word on the box itself is the profile form's too, and stays.
-    expect(box.querySelector('input[type="checkbox"]')!.closest("label")!.textContent).toContain("Shared (library)");
+    expect(box.querySelector('input[type="checkbox"]')).toBeNull();
+    expect(box.querySelector("section.editor")!.textContent!.toLowerCase()).not.toContain("shared");
   });
 
   test("the kinds stand under named groups, each with its own list, and the search hides a group with no match", async () => {
@@ -409,9 +458,7 @@ describe("a new fragment as a form", () => {
   });
 
   test("in a shared fragment a kind that needs a secret goes to the text editor, and the other clusters' versions are named", async () => {
-    await mount();
-    await until(() => rows().length > 0);
-    await act(async () => void box.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+    await mount(draftOf(), undefined, heldShared());
     await until(() => rows().length > 0);
     await choose("WireguardConfig");
     expect(chooser()!.textContent).toContain("privateKey");
@@ -483,7 +530,7 @@ describe("a new fragment as a form", () => {
 
   test("a shared fragment made for another version than the draft's cluster shows that cluster's marks", async () => {
     answers[kindsPath("cl_old")] = { kinds: ["DummyLinkConfig"], legacy: false };
-    await mount(draftOf("cl_old"), 48, { name: "net", shared: true, contract: "v1.14" });
+    await mount(draftOf("cl_old"), 48, heldShared("v1.14"));
     await settled();
     expect(marked()).toEqual(["DummyLinkConfig"]);
     expect(markLine()).toBe(LEGEND);
@@ -507,7 +554,7 @@ describe("a new fragment as a form", () => {
   test("an entry with no document kind is never marked, even where the answer holds its definition's name", async () => {
     answers[kindsPath()] = { kinds: ["pkg.NoKind"], legacy: true };
     const noKind = { def: "pkg.NoKind", name: "pkg.NoKind", line: "A document.", head: null, required: [], route: { form: false as const, why: "no-list" as const, names: [] } };
-    const props = { kinds: [noKind], contract: "v1.14", cluster: "cl_a", shared: false, secrets: {} as never, disabled: false, first: true, onAdd: () => false, onText: () => {} };
+    const props = { kinds: [noKind], what: "a fragment", contract: "v1.14", cluster: "cl_a", shared: false, secrets: {} as never, disabled: false, first: true, onAdd: () => false, onText: () => {} };
     await act(async () => root.render(h(ShellContext, { value: { roles: ["author"], offline: false, revision: 48 } }, h(ReadsProvider, { value: reads }, h(NewDocument, props)))));
     await settled(1);
     expect([marked(), markLine()]).toEqual([[], undefined]);

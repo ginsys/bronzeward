@@ -105,15 +105,13 @@ describe("the fragment editor as a form", () => {
     expect(box.querySelector('[data-testid="form-secret-note"]')!.textContent).toBe(FORM_SECRET_NOTE);
   });
 
-  // ginsys/bronzeward#1543, step 1: an existing fragment's form says who gets it and what its layer does, and offers no sharing.
-  test("an existing fragment's form says who gets it and what its layer does, with the sentence for its own layer and none on sharing", async () => {
+  // ginsys/bronzeward#1543, step 1: an existing fragment's form says who gets it and what its layer does.
+  test("an existing fragment's form says who gets it and what its layer does, with the sentence for its own layer", async () => {
     await mount();
     await ready();
     expect(box.querySelector('[data-testid="who-gets-fragment"]')?.textContent).toContain("A machine gets a fragment only when its assignment selects the fragment");
     expect(box.querySelector('[data-testid="layer-sentence"]')?.textContent).toContain("from global first to override last");
-    expect(box.querySelector('[data-testid="layer-use"]')?.textContent).toBe("For settings of the control planes, or of the workers.");
-    expect(box.querySelector('[data-testid="shared-fragment-sentence"]')).toBeNull();
-  });
+    expect(box.querySelector('[data-testid="layer-use"]')?.textContent).toBe("For settings of the control planes, or of the workers.");  });
 
   // A held layer outside the six (the server accepts only the six) shows no line and never throws: "__proto__" once returned Object.prototype.
   test("a held layer that is no layer name shows no line for it and renders", async () => {

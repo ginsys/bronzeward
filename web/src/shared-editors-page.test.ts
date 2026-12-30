@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-// The fragment and profile editors with the Shared (library) choice (ginsys/bronzeward#1193 part 6b-2): a mounted pane with a
-// fake client, the request each Save and Remove sends, the sentence before the press, and the refusals before any send.
+// The fragment and profile editors on a cluster's own entry and on a shared one the draft holds (ginsys/bronzeward#1193
+// part 6b-2, ginsys/bronzeward#1732): a mounted pane with a fake client, the request each Save and Remove sends, the sentence
+// before the press, and the refusals before any send.
 
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -33,7 +34,7 @@ const answers: Record<string, unknown> = {
 };
 const follows = (cluster: string, revision: string) => ({ cluster, revision, adoptionRevision: 1, behind: false, release: null, via: null, machines: [] });
 
-describe("the shared choice of the editors", () => {
+describe("the scope of the draft's editors", () => {
   let box: HTMLDivElement;
   let root: Root;
   let writes: Writes;
@@ -69,28 +70,84 @@ describe("the shared choice of the editors", () => {
   const sent = (n = 0) => (submit.mock.calls[n]![0] as { spec: Record<string, unknown> }).spec;
   const fragmentPane = (draft: never, e?: unknown) => h(FragmentPane, { draft, entry: e as never, seeChange: () => {}, claim });
 
-  test("a new fragment saved as shared sends the scope in its body, and claims the shared key", async () => {
+  test("a new fragment offers no shared choice: it is saved as the cluster's own and claims its plain name", async () => {
     claim.mockClear();
     await mount(fragmentPane(draftOf([])));
-    expect(box.textContent).not.toContain("Save records a shared revision");
-    await type(field("label input[autocomplete]"), "ntp");
-    await type(field("textarea"), "ntp: pool\n");
-    await act(async () => void (box.querySelector('input[type="checkbox"]') as HTMLInputElement).click());
-    expect(box.textContent).toContain("Save records a shared revision in this draft. Publishing the draft moves this cluster to it; no other cluster changes.");
-    await act(async () => void button("Save")!.click());
-    expect(submit).toHaveBeenCalledTimes(1);
-    expect(sent()).toMatchObject({ method: "PUT", path: `/drafts/${DRF}/fragments/ntp`, ifMatch: '"5-t"', body: { scope: "library", layer: "role", document: "ntp: pool\n", marks: null, declarations: null } });
-    expect(claim).toHaveBeenCalledWith("ntp:library");
-  });
-
-  test("a cluster fragment sends no scope and claims its plain name", async () => {
-    claim.mockClear();
-    await mount(fragmentPane(draftOf([])));
+    expect(box.querySelector('input[type="checkbox"]')).toBeNull();
+    expect(box.textContent!.toLowerCase()).not.toContain("shared");
     await type(field("label input[autocomplete]"), "ntp");
     await type(field("textarea"), "ntp: pool\n");
     await act(async () => void button("Save")!.click());
+    expect(sent()).toMatchObject({ method: "PUT", path: `/drafts/${DRF}/fragments/ntp`, ifMatch: '"5-t"', body: { layer: "role", document: "ntp: pool\n", marks: null, declarations: null } });
     expect(Object.hasOwn(sent().body as object, "scope")).toBe(false);
     expect(claim).toHaveBeenCalledWith("ntp");
+  });
+
+  // A draft holds no shared entry that the person can make: one it holds leaves only by another person's adoption change
+  // (persistence-api §3.1.3). The pane then keeps what was typed, and nothing is sent from it.
+  const held = { name: "ntp", shared: true };
+  const gonePane = (draft: never, e?: unknown) => h(FragmentPane, { draft, entry: e as never, seeChange: () => {}, claim, initial: held });
+  const revised = (entries: unknown[], at: number) => ({ id: DRF, cluster: "cl_a", title: "t", state: "open", revision: at, entries }) as never;
+
+  test("an open shared editor whose entry leaves the draft keeps the typed text read-only, sends nothing and overwrites nothing", async () => {
+    const kept = answers["/fragments"];
+    // A published fragment of the name: a pane with no entry would fill itself from it, over what was typed.
+    answers["/fragments"] = { items: [head("frg_s", "ntp", null, "frv_s")] };
+    answers["/fragments/frg_s/adoptions"] = { items: [] };
+    try {
+      await mount(gonePane(draftOf([sharedFragment]), sharedFragment));
+      await settled();
+      await act(async () => void button("Edit as text")?.click());
+      await type(field("textarea"), "ntp: mine\n");
+      await mount(gonePane(revised([], 4)));
+      await settled();
+      expect(box.querySelector('[data-testid="entry-gone"]')!.textContent).toBe("This draft no longer holds this shared fragment, so nothing is sent from here. Change it in the Library.");
+      expect(box.querySelector('[data-testid="entry-gone"] a')!.getAttribute("href")).toBe("/sources");
+      const text = box.querySelector("textarea")!;
+      expect([text.value, text.readOnly]).toEqual(["ntp: mine\n", true]);
+      expect(box.querySelector("h3")!.textContent).toBe("Fragment ntp (shared library)");
+      expect(box.querySelector("h3 input")).toBeNull();
+      expect(["Save", "Remove", "Revert to base"].filter((l) => button(l) !== undefined)).toEqual([]);
+      expect(box.querySelector('[data-testid="shared-sentence"]')).toBeNull();
+      expect(box.querySelector('[data-testid="followed-now"]')).toBeNull();
+      expect(box.textContent).not.toContain("This draft already changes it");
+      expect(box.textContent).not.toContain("Publishing adopts it");
+      expect([...unsaved]).toHaveLength(1);
+      expect(submit).not.toHaveBeenCalled();
+    } finally {
+      answers["/fragments"] = kept;
+      delete answers["/fragments/frg_s/adoptions"];
+    }
+  });
+
+  test("the entry back in a later read makes the editor work again, the typed text kept", async () => {
+    await mount(gonePane(draftOf([sharedFragment]), sharedFragment));
+    await settled();
+    await act(async () => void button("Edit as text")?.click());
+    await type(field("textarea"), "ntp: mine\n");
+    await mount(gonePane(revised([], 4)));
+    await settled();
+    await mount(gonePane(revised([sharedFragment], 5), sharedFragment));
+    await settled();
+    expect(box.querySelector('[data-testid="entry-gone"]')).toBeNull();
+    expect((box.querySelector("textarea") as HTMLTextAreaElement).value).toBe("ntp: mine\n");
+    expect(button("Save")).toBeDefined();
+  });
+
+  // Guard, green before the change: the draft keeps a removal of a name it introduced as an entry with no revision.
+  test("the person's own Remove keeps the editor, the answer and the sentence that it is removed", async () => {
+    submit.mockImplementation(async (w: unknown) => {
+      (w as { outcome: unknown }).outcome = { kind: "done", status: 200, data: {}, replayed: false, etag: '"6-t"' };
+      return (w as { outcome: never }).outcome;
+    });
+    await mount(gonePane(draftOf([sharedFragment]), sharedFragment));
+    await settled();
+    await act(async () => void button("Remove")!.click());
+    await mount(gonePane(revised([{ ...sharedFragment, head: null, base: null, revision: null }], 4), { ...sharedFragment, head: null, base: null, revision: null }));
+    await settled();
+    expect(box.textContent).toContain("Removed in this draft.");
+    expect(box.querySelector('[data-testid="entry-gone"]')).toBeNull();
+    expect(box.querySelector('[data-testid="fragment-write"]')!.textContent).toContain('Fragment ntp removed from draft "t".');
   });
 
   test("an opened shared entry keeps its scope: Save sends it, Remove sends the scope query, and both are said before the press", async () => {
@@ -133,23 +190,21 @@ describe("the shared choice of the editors", () => {
     expect(box.querySelector('[data-testid="shared-sentence"]')).toBeNull();
   });
 
-  test("a draft that already holds the shared name refuses a second one, and holds none for a cluster fragment of the name", async () => {
+  test("a draft that holds the shared name takes a cluster's own fragment of that name, and no second one of the cluster's", async () => {
     await mount(fragmentPane(draftOf([sharedFragment])));
     await type(field("label input[autocomplete]"), "ntp");
     await type(field("textarea"), "a: 1\n");
-    await act(async () => void (box.querySelector('input[type="checkbox"]') as HTMLInputElement).click());
     await act(async () => void button("Save")!.click());
-    expect(submit).not.toHaveBeenCalled();
-    expect(box.textContent).toContain("Not sent: this draft already holds shared fragment ntp. Open it from Entries to change it.");
-    // The cluster's own fragment of the name is another slot: a shared one of that name is allowed beside it.
+    expect(submit).toHaveBeenCalledTimes(1);
     await act(async () => root.unmount());
     root = createRoot(box);
+    submit.mockClear();
     await mount(fragmentPane(draftOf([entry({})])));
     await type(field("label input[autocomplete]"), "ntp");
     await type(field("textarea"), "a: 1\n");
-    await act(async () => void (box.querySelector('input[type="checkbox"]') as HTMLInputElement).click());
     await act(async () => void button("Save")!.click());
-    expect(submit).toHaveBeenCalledTimes(1);
+    expect(submit).not.toHaveBeenCalled();
+    expect(box.textContent).toContain("Not sent: this draft already holds fragment ntp. Open it from Entries to change it.");
   });
 
   // ginsys/bronzeward#1355: a shared name the cluster follows is one of the choices, in both pickers.
@@ -359,32 +414,71 @@ describe("the shared choice of the editors", () => {
     });
   });
 
-  test("a new shared profile offers shared fragments only and saves them under the scope; a cluster profile offers the cluster's", async () => {
-    await mount(h(ProfilePane, { draft: draftOf([]), entry: undefined, seeChange: () => {}, claim }));
-    await settled();
-    const options = () => [...box.querySelectorAll("select option")].map((o) => o.textContent ?? "");
-    expect(options().join("|")).toContain("dns");
-    expect(options().join("|")).not.toContain("ntp-servers");
-    await act(async () => void (box.querySelector('input[type="checkbox"]') as HTMLInputElement).click());
-    await settled();
-    expect(box.textContent).toContain("A shared profile pins shared fragment revisions");
-    expect(options().join("|")).toContain("ntp-servers");
-    expect(options().join("|")).toContain("motd");
-    expect(options().join("|")).not.toContain("dns");
-    // A shared fragment named with a bidirectional control is offered as "(name not shown)", never by the raw name.
-    expect(options().join("|")).toContain("(name not shown)");
-    expect(box.textContent).not.toContain("‮");
-    // Switching the choice drops pins chosen for the other scope: a cluster's revision is no pin of a shared profile.
-    expect(box.textContent).toContain("None.");
-    await type(field("label input[autocomplete]"), "edge");
+  const options = () => [...box.querySelectorAll("select option")].map((o) => o.textContent ?? "").join("|");
+  const pinFirst = async (revision: string) => {
     const select = box.querySelector("select") as HTMLSelectElement;
     await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(select, "frv_L1");
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(select, revision);
       select.dispatchEvent(new Event("change", { bubbles: true }));
     });
     await act(async () => void button("Add to profile")!.click());
+  };
+
+  test("a new profile offers no shared choice, offers the cluster's fragments and sends no scope", async () => {
+    await mount(h(ProfilePane, { draft: draftOf([]), entry: undefined, seeChange: () => {}, claim }));
+    await settled();
+    expect(box.querySelector('input[type="checkbox"]')).toBeNull();
+    expect(box.querySelector("h3")!.textContent).not.toContain("shared");
+    expect(options()).toContain("dns");
+    expect(options()).not.toContain("ntp-servers");
+    await type(field("label input[autocomplete]"), "edge");
+    await pinFirst("frv_C1");
     await act(async () => void button("Save")!.click());
-    expect(sent()).toMatchObject({ method: "PUT", path: `/drafts/${DRF}/profiles/edge`, body: { scope: "library", fragments: ["frv_L1"] } });
-    expect(claim).toHaveBeenLastCalledWith("edge:library");
+    expect(sent()).toMatchObject({ method: "PUT", path: `/drafts/${DRF}/profiles/edge`, body: { fragments: ["frv_C1"] } });
+    expect(Object.hasOwn(sent().body as object, "scope")).toBe(false);
+    expect(claim).toHaveBeenLastCalledWith("edge");
+  });
+
+  // Guard, green before the change: a shared profile the draft holds keeps its scope.
+  test("a held shared profile offers shared fragments only and saves them under the scope", async () => {
+    const shared = { kind: "profile", name: "edge", scope: "library", head: "prf_s", base: 1, revision: "prv_s", adoptionBase: null };
+    answers["/profile-revisions/prv_s"] = { id: "prv_s", name: "edge", number: 1, fragments: [] };
+    try {
+      await mount(h(ProfilePane, { draft: draftOf([shared]), entry: shared as never, seeChange: () => {}, claim }));
+      await settled();
+      expect(box.textContent).toContain("A shared profile pins shared fragment revisions");
+      expect(options()).toContain("ntp-servers");
+      expect(options()).toContain("motd");
+      expect(options()).not.toContain("dns");
+      // A shared fragment named with a bidirectional control is offered as "(name not shown)", never by the raw name.
+      expect(options()).toContain("(name not shown)");
+      expect(box.textContent).not.toContain("‮");
+      await pinFirst("frv_L1");
+      await act(async () => void button("Save")!.click());
+      expect(sent()).toMatchObject({ method: "PUT", path: `/drafts/${DRF}/profiles/edge`, body: { scope: "library", fragments: ["frv_L1"] } });
+    } finally {
+      delete answers["/profile-revisions/prv_s"];
+    }
+  });
+
+  test("an open shared profile editor whose entry leaves the draft keeps its list and sends nothing", async () => {
+    const shared = { kind: "profile", name: "edge", scope: "library", head: "prf_s", base: 1, revision: "prv_s", adoptionBase: null };
+    answers["/profile-revisions/prv_s"] = { id: "prv_s", name: "edge", number: 1, fragments: [] };
+    const pane = (entries: unknown[], at: number, e?: unknown) => h(ProfilePane, { draft: { id: DRF, cluster: "cl_a", title: "t", state: "open", revision: at, entries } as never, entry: e as never, seeChange: () => {}, claim, initial: { name: "edge", shared: true } });
+    try {
+      await mount(pane([shared], 3, shared));
+      await settled();
+      await pinFirst("frv_L1");
+      await mount(pane([], 4));
+      await settled();
+      expect(box.querySelector('[data-testid="entry-gone"]')!.textContent).toBe("This draft no longer holds this shared profile, so nothing is sent from here. Change it in the Library.");
+      expect(box.querySelector('ol[aria-label="Pinned fragment revisions"]')!.textContent).toContain("ntp-servers");
+      expect([...box.querySelectorAll("button")].filter((b) => !b.disabled).map((b) => b.textContent)).toEqual([]);
+      expect([button("Save"), button("Remove"), box.querySelector('[data-testid="shared-sentence"]')]).toEqual([undefined, undefined, null]);
+      expect([...unsaved]).toHaveLength(1);
+      expect(submit).not.toHaveBeenCalled();
+    } finally {
+      delete answers["/profile-revisions/prv_s"];
+    }
   });
 });

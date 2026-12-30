@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
 import type { components } from "./api/v1";
 import { choices, libraryChoices } from "./composition.tsx";
-import { inUse, inUseShared, isShared, keyOf, paneEntry } from "./drafts.tsx";
-import { baseMember, claimedName, removalQuery, scopeMember } from "./shared-writes.ts";
+import { inUse, isShared, keyOf, paneEntry } from "./drafts.tsx";
+import { baseMember, removalQuery, scopeMember } from "./shared-writes.ts";
 
 type Source = components["schemas"]["SourceEntry"];
 type Fragment = components["schemas"]["FragmentBody"];
@@ -12,7 +12,7 @@ const shared = (name: string, kind = "fragment", over: Partial<Source> = {}) => 
 const head = (name: string, cluster: string | null, revision: string | null) => ({ id: `frg_${name}`, cluster, name, revision, scope: cluster === null ? "library" : "cluster", layer: "global", headRevision: 1, createdAt: "2026-11-02T00:00:00Z" }) as Fragment;
 
 describe("what a shared Save and Remove send", () => {
-  test("the scope member of the body, the scope query of a removal, and the claimed name", () => {
+  test("the scope member of the body and the scope query of a removal", () => {
     expect(scopeMember(true)).toEqual({ scope: "library" });
     expect(scopeMember(false)).toEqual({});
     expect(removalQuery(true)).toBe("?scope=library");
@@ -21,25 +21,18 @@ describe("what a shared Save and Remove send", () => {
     expect(removalQuery(false, "frv_a")).toBe("?baseRevision=frv_a");
     expect(baseMember("frv_a")).toEqual({ baseRevision: "frv_a" });
     expect(baseMember(undefined)).toEqual({});
-    expect(claimedName("ntp", true)).toBe("ntp:library");
-    expect(claimedName("ntp", false)).toBe("ntp");
   });
 
-  test("a new shared entry's claimed name finds it by the key its slot has, apart from the cluster's entry of the name", () => {
+  test("a new entry's claimed name finds the cluster's own, apart from the shared entry of the name", () => {
     const sources = [own("ntp"), shared("ntp")];
     expect(keyOf(shared("ntp"))).toBe("fragment:ntp:library");
-    expect(paneEntry(sources, "fragment:", claimedName("ntp", true))).toBe(sources[1]);
-    expect(paneEntry(sources, "fragment:", claimedName("ntp", false))).toBe(sources[0]);
-    expect(paneEntry(sources, "profile:", claimedName("ntp", true))).toBeUndefined();
+    expect(paneEntry(sources, "fragment:", "ntp")).toBe(sources[0]);
     // A shared entry is opened from the list by its own key.
     expect(paneEntry(sources, keyOf(shared("ntp")), undefined)).toBe(sources[1]);
   });
 
-  test("a draft holds a shared entry of a name apart from the cluster's, of its own kind", () => {
-    const entries = [own("ntp"), shared("dns"), shared("edge", "profile", { revision: null })];
-    expect([inUseShared({ entries }, "ntp", "fragment"), inUseShared({ entries }, "dns", "fragment"), inUseShared({ entries }, "dns", "profile")]).toEqual([false, true, false]);
-    // A removed shared entry still holds the slot.
-    expect(inUseShared({ entries }, "edge", "profile")).toBe(true);
+  test("a shared entry holds no slot of the cluster's", () => {
+    const entries = [own("ntp"), shared("dns")];
     expect([inUse({ entries }, "ntp"), inUse({ entries }, "dns")]).toEqual([true, false]);
     expect(isShared(shared("x"))).toBe(true);
     expect(isShared(own("x"))).toBe(false);

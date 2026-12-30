@@ -276,8 +276,9 @@ const NoSources = ({ kind }: { kind: "fragment" | "profile" }) => <>{noSources(k
 function EditSource({ kind, s, opened }: { kind: Kind; s: Source; opened: boolean }) {
   const machine = useMachineText("machine" in s ? s.machine : undefined);
   const what = "machine" in s ? `Change what ${machine ?? "a machine"} gets` : `Change ${kind} ${safeName(s.name)}`;
-  const target = { kind, name: "machine" in s ? s.machine : s.name, shared: s.cluster === null };
-  return s.revision === null ? null : <div className="start"><StartChange target={target} cluster={s.cluster} what={what} label="Edit" opened={opened} /></div>;
+  // A library entry is saved on its own page, never here: no draft starts from it.
+  const target = { kind, name: "machine" in s ? s.machine : s.name, shared: false };
+  return s.revision === null || s.cluster === null ? null : <div className="start"><StartChange target={target} cluster={s.cluster} what={what} label="Edit" opened={opened} /></div>;
 }
 // The list's way to the same choice: the object's page, with the choice open.
 const editColumn = <T extends { id: string; revision: string | null }>(kind: "fragment" | "profile"): Col<T> =>
