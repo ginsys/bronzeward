@@ -193,6 +193,12 @@ func recoveryServer(t *testing.T, answers map[string]string, post string) func()
 				key += "?order=" + o
 			}
 		}
+		// An answer keyed with "?machine=<id>" is sent only to the read of that machine.
+		if m := r.URL.Query().Get("machine"); m != "" {
+			if _, ok := answers[key+"?machine="+m]; ok {
+				key += "?machine=" + m
+			}
+		}
 		switch a, ok := answers[key]; {
 		case r.URL.Path == "/api/v1/server":
 			fmt.Fprintf(w, `{"version":"BWSYNTH","apiRevision":%d,"startMode":"recovery","settleFloorSeconds":30,"maxTransportDeadlineSeconds":120}`, revision)

@@ -648,7 +648,7 @@ usage: bronzewardctl [global flags] changes <command> [arguments]
 
 the changes that wait in a cluster
 
-  changes show                the changes that wait
+  changes show                the changes that wait, and what each machine would get
   changes undo                take a waiting change away
 
 Run bronzewardctl help changes <command> for a command's flags, notes and roles.
@@ -657,15 +657,19 @@ Run bronzewardctl help changes <command> for a command's flags, notes and roles.
 ### changes show
 
 ```text
-usage: bronzewardctl changes show <cluster>
+usage: bronzewardctl changes show <cluster> [--machine <machine>]
 
-the changes that wait.
+the changes that wait, and what each machine would get.
 
-<cluster> is an identifier or the name of one cluster. It lists the changes that wait; it does not say what a machine would get,
-which is on the page Changes of the web console. -o json and -o yaml print {changes}, each as the server answered. What you change
-in a draft is not listed. It needs API revision 55 or later.
+<cluster> is an identifier or the name of one cluster. It lists the changes that wait, and then asks the server for each machine
+that a change can reach, one at a time, and prints one line for it. --machine reads one machine, by its name or its ID (mch_...), and
+prints each setting of it today and with the changes. "Today" is what the published texts give. It exits 1 where a machine could not
+be read, or where the list moved while the machines were read. -o json and -o yaml print {changes, machines} as the server answered,
+and with --machine that one answer. It needs API revision 55 or later, comparing a machine 62. What you change in a draft is not listed.
 
 Roles: any.
+
+Flags: --machine
 
 Global flags and exit codes: bronzewardctl help global.
 ```

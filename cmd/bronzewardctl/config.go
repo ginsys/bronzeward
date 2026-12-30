@@ -42,6 +42,18 @@ func (e *env) configCmd(args []string) error {
 	return e.configWrite(v, rest)
 }
 
+// releaseSaid says which release is applied to a machine, and whether these texts made it.
+func releaseSaid(t *configTable, release *apitypes.ConfigurationRelease) {
+	switch {
+	case release == nil:
+		t.say("No release is applied to this machine yet.")
+	case !release.SameTexts:
+		t.say("Its Applied release is %s. What was last verified on the machine can differ from what is shown here.", release.Id)
+	default:
+		t.say("Its Applied release is %s. What was last verified on the machine was made from these texts.", release.Id)
+	}
+}
+
 func (e *env) configShow(args []string) error {
 	var place, machine given
 	pos, err := e.parse("config show", args, 1, func(fs *flag.FlagSet) {
@@ -148,14 +160,7 @@ func machineConfig(cluster string, b apitypes.ConfigurationBody) configTable {
 		role = roleWords(apitypes.MachineBodyRole(*b.Machine.Role))
 	}
 	t.say("Configuration of machine %s, %s, in cluster %s.", machineLabel(b.Machine.Id, b.Machine.Name), role, cluster)
-	switch {
-	case b.Release == nil:
-		t.say("No release is applied to this machine yet.")
-	case !b.Release.SameTexts:
-		t.say("Its Applied release is %s. What was last verified on the machine can differ from what is shown here.", b.Release.Id)
-	default:
-		t.say("Its Applied release is %s. What was last verified on the machine was made from these texts.", b.Release.Id)
-	}
+	releaseSaid(&t, b.Release)
 	if b.Readable != nil && !*b.Readable {
 		t.say("This machine cannot be read setting by setting: %s.", unreadWords(b.Reason))
 		if at := each(listed(b.At), func(k apitypes.ConfigurationKey) string { return settingWords(k.Document, k.Pointer) }); len(at) > 0 {

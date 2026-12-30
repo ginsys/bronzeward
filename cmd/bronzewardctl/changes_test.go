@@ -11,7 +11,10 @@ import (
 // The changes that wait (ginsys/bronzeward#1731) against a server that answers as given; internal/clitest has the
 // same commands against the real one.
 
-const changesPath = "/api/v1/clusters/" + clusterA + "/changes"
+const (
+	changesPath = "/api/v1/clusters/" + clusterA + "/changes"
+	comparePath = changesPath + "/comparison"
+)
 
 func waitingRow(id, place, machine, act, pointer, value string, revision string) string {
 	row := `{"id":"` + id + `","place":"` + place + `","act":"` + act + `","document":"","pointer":"` + pointer +
@@ -35,6 +38,16 @@ func changesAnswers(rows ...string) map[string]string {
 	a["GET "+changesPath] = listOf(rows...)
 	a["GET /api/v1/machines"] = listOf(machine("mch_w", "w-1", `"worker"`), machine("mch_c", "cp-1", `"controlplane"`), machine("mch_n", "new-1", "null"))
 	return a
+}
+
+// answered is one machine's comparison. changes are "id:revision:reaches"; rest is further members.
+func answered(machine, role, rest string, changes ...string) string {
+	var cs []string
+	for _, c := range changes {
+		p := strings.Split(c, ":")
+		cs = append(cs, `{"id":"`+p[0]+`","revision":`+p[1]+`,"reaches":`+p[2]+`}`)
+	}
+	return `{"machine":{"id":"` + machine + `","name":null,"role":` + role + `},"release":null,"changes":[` + strings.Join(cs, ",") + `],` + rest + `}`
 }
 
 func changeRefusal(status, code, members string) string {
@@ -65,7 +78,7 @@ func TestConfigWrite(t *testing.T) {
 		{"set at a role", []string{"config", "set", "alpha", "/machine/kubelet/maxPods", "120", "--place", "worker"}, "", setRow,
 			`{"act":"set","place":"worker","pointer":"/machine/kubelet/maxPods","value":"120"}`,
 			[]string{"Waits at the workers: v1alpha1 /machine/kubelet/maxPods, set to 120.", "Nothing is sent to a machine. Saving comes later.",
-				seeEffect, "changes show '" + clusterA + "'", "changes undo '" + clusterA + "' 'chg_a' --base 7"}},
+				"changes show '" + clusterA + "'", "changes undo '" + clusterA + "' 'chg_a' --base 7"}},
 		{"set for all machines from a file, the main document named", []string{"config", "set", clusterA, "/a", "--file", file, "--place", "all", "--document", "v1alpha1"}, "",
 			waitingRow("chg_b", "all", "", "set", "/a", `"- a\n- b\n"`, "2"),
 			`{"act":"set","place":"all","pointer":"/a","value":"- a\n- b\n"}`,
@@ -127,6 +140,7 @@ func TestConfigWriteNotSent(t *testing.T) {
 		{"config unset alpha /a --place all", "needs revision 58", 57},
 		{"config leave-out alpha /a --place all", "needs revision 58", 57},
 		{"changes show alpha", "needs revision 55", 54},
+		{"changes show alpha --machine w-1", "needs revision 62", 61},
 		{"changes undo alpha chg_a", "changes undo takes --base", 62},
 		{"changes undo alpha chg_a --base 1", "needs revision 55", 54},
 	} {
@@ -366,7 +380,7 @@ func TestChangesMovedPage(t *testing.T) {
 	a["GET "+changesPath] = `{"items":[` + setRow + `],"next":"p2"}`
 	later := waitingRow("chg_a", "worker", "", "set", "/machine/kubelet/maxPods", `"130"`, "8")
 	a["GET "+changesPath+"?cursor=p2"] = listOf(later)
-	changesServer(t, 62, a, "")
+	changesServer(t, 61, a, "") // the list alone: nothing is compared
 	if out := ctl(t, "changes", "show", "alpha"); strings.Count(out, "chg_a") != 1 || !strings.Contains(out, "Set to 130") {
 		t.Errorf("the table:\n%s", out)
 	}
@@ -391,40 +405,165 @@ func TestChangesGoneMeanwhile(t *testing.T) {
 	}
 }
 
-// TestChangesShowNoNames: a list whose machines cannot be read shows their identifiers.
+// TestChangesShowNoNames: a list whose machines cannot be read shows their identifiers. Where the server compares, the
+// command says that none was compared and fails.
 func TestChangesShowNoNames(t *testing.T) {
 	a := changesAnswers(waitingRow("chg_m", "machine", "mch_w", "unset", "/b", "", "9"))
 	a["GET /api/v1/machines"] = changeRefusal("403", "forbidden", "")
-	changesServer(t, 62, a, "")
+	changesServer(t, 61, a, "")
 	wantIn(t, ctl(t, "changes", "show", "alpha"), "chg_m 9 mch_w v1alpha1 /b")
+
+	changesServer(t, 62, a, "")
+	code, out, errOut := runDrift(t, "changes", "show", "alpha")
+	if code != 1 || !strings.Contains(out, "chg_m") || !strings.Contains(out, "The machines could not be read, so none is compared.") ||
+		!strings.Contains(errOut, "403") {
+		t.Errorf("exit %d, %q:\n%s", code, errOut, out)
+	}
+	if code, out, _ := runDrift(t, "changes", "show", "alpha", "-o", "json"); code != 1 || out != "" {
+		t.Errorf("-o json: exit %d, %q", code, out)
+	}
 }
 
-// TestChangesShow: the list of what waits, the wider places first, a machine by its name; it says nothing of what a
-// machine would get, and reads no comparison.
-func TestChangesShow(t *testing.T) {
-	here := waitingRow("chg_m", "machine", "mch_w", "unset", "/b", "", "9")
-	changesServer(t, 62, changesAnswers(here, setRow), "")
-	out := ctl(t, "changes", "show", "alpha")
-	wantIn(t, out, "CHANGE REVISION PLACE DOCUMENT SETTING WHAT WHO WHEN",
-		"chg_a 7 Workers v1alpha1 /machine/kubelet/maxPods Set to 120 svc_BWSYNTH 2026-12-30T05:00:00Z",
-		"chg_m 9 w-1 v1alpha1 /b Removes this machine's setting", "Nothing is sent to a machine. Saving comes later.",
-		"What you change in a draft is not listed here.", seeEffect, "To undo one:")
-	if strings.Index(out, "chg_a") > strings.Index(out, "chg_m") || strings.Contains(out, "Nothing changes") ||
-		strings.Contains(strings.Join(uris(), " "), "comparison") {
-		t.Errorf("the order, or a comparison:\n%s", out)
+// TestChangesShowLines: one machine's line says "Nothing changes" only where the answer compared and every change
+// reaches the machine.
+func TestChangesShowLines(t *testing.T) {
+	setting := func(changed, decided string) string {
+		return `{"document":"","pointer":"/a","changes":["chg_a"],"changed":` + changed + `,"would":{"decidedBy":"` + decided + `"}}`
 	}
-	for _, x := range []struct {
-		rows []string
-		want string
-	}{{[]string{here, setRow}, `{"changes":[` + here + "," + setRow + `]}`}, {nil, `{"changes":[]}`}} {
-		changesServer(t, 62, changesAnswers(x.rows...), "")
-		code, out, errOut := runDrift(t, "changes", "show", "alpha", "-o", "json")
-		if code != 0 || strings.TrimSpace(out) != x.want {
-			t.Errorf("-o json: exit %d, %q, %q; want %q", code, errOut, out, x.want)
+	for _, x := range []struct{ name, role, rest, reaches, want string }{
+		{"nothing changes", `"worker"`, `"compared":true,"settings":[]`, "true", "w-1: Nothing changes"},
+		{"one", `"worker"`, `"compared":true,"settings":[` + setting("true", "place") + `]`, "true", "w-1: 1 setting changes"},
+		{"two", `"worker"`, `"compared":true,"settings":[` + setting("true", "place") + "," + setting("true", "order") + `]`, "true", "w-1: 2 settings change"},
+		{"blocked", `"worker"`, `"compared":true,"settings":[` + setting("true", "undecided") + `],"blocked":[{"kind":"place","message":"m"}]`, "true",
+			"w-1: Cannot be saved: the rules of places do not allow it"},
+		{"refused", `"worker"`, `"compared":true,"settings":[],"refused":[{"cause":"no-revision","fragment":"f"}]`, "true",
+			"w-1: Cannot be saved: a publication would refuse a fragment or profile"},
+		{"not compared", `"worker"`, `"compared":false,"reason":"not-settings","unreadable":"changes","settings":[]`, "true",
+			"w-1: Not compared: with the waiting changes, a text cannot be read as settings"},
+		{"no reason", `"worker"`, `"compared":false,"settings":[]`, "true", "w-1: Not compared: the server gives no reason"},
+		{"not for you", `"worker"`, `"withheld":true,"settings":[]`, "true", "w-1: Not compared for you"},
+		{"no role", "null", `"compared":true,"settings":[]`, "false", "w-1: No waiting change reaches it. Its role is not recorded"},
+		{"does not reach, not compared", `"worker"`, `"compared":false,"reason":"no-import-base","settings":[]`, "false",
+			"w-1: No waiting change reaches it. Not compared: no imported configuration is in use for it yet"},
+	} {
+		a := changesAnswers(setRow)
+		a["GET /api/v1/machines"] = listOf(`{"id":"mch_w","cluster":"` + clusterA + `","name":"w-1","role":` + x.role + `}`)
+		a["GET "+comparePath] = answered("mch_w", x.role, x.rest, "chg_a:7:"+x.reaches)
+		changesServer(t, 62, a, "")
+		code, out, errOut := runDrift(t, "changes", "show", "alpha")
+		if code != 0 || !strings.Contains(out, "\n"+x.want+"\n") {
+			t.Errorf("%s: exit %d, stderr %q; want the line %q in:\n%s", x.name, code, errOut, x.want, out)
 		}
 	}
-	t.Run("nothing waits", func(t *testing.T) {
-		changesServer(t, 55, changesAnswers(), "")
-		wantIn(t, ctl(t, "changes", "show", "alpha"), "No change waits in this cluster.")
+}
+
+func TestChangesShow(t *testing.T) {
+	here := waitingRow("chg_m", "machine", "mch_w", "unset", "/b", "", "9")
+	full := func() map[string]string {
+		a := changesAnswers(here, setRow)
+		a["GET "+comparePath+"?machine=mch_w"] = answered("mch_w", `"worker"`, `"compared":true,"settings":[]`, "chg_a:7:true", "chg_m:9:true")
+		a["GET "+comparePath+"?machine=mch_c"] = answered("mch_c", `"controlplane"`, `"compared":true,"settings":[]`)
+		a["GET "+comparePath+"?machine=mch_n"] = answered("mch_n", "null", `"compared":true,"settings":[]`, "chg_a:7:false")
+		return a
+	}
+	changesServer(t, 62, full(), "")
+	code, out, errOut := runDrift(t, "changes", "show", "alpha")
+	got := squashed(out)
+	for _, w := range []string{"CHANGE REVISION PLACE DOCUMENT SETTING WHAT WHO WHEN",
+		"chg_a 7 Workers v1alpha1 /machine/kubelet/maxPods Set to 120 svc_BWSYNTH 2026-12-30T05:00:00Z",
+		"chg_m 9 w-1 v1alpha1 /b Removes this machine's setting", "Nothing is sent to a machine. Saving comes later.",
+		"What each machine would get", "“Today” is what the published texts give.", "cp-1: No waiting change reaches it.",
+		"new-1: No waiting change reaches it. Its role is not recorded", "w-1: Nothing changes"} {
+		if code != 0 || !strings.Contains(got, squashed(w)) {
+			t.Errorf("exit %d, %q, lacks %q:\n%s", code, errOut, w, out)
+		}
+	}
+	if strings.Index(out, "chg_a") > strings.Index(out, "chg_m") {
+		t.Errorf("the wider place is not first:\n%s", out)
+	}
+
+	t.Run("json", func(t *testing.T) {
+		changesServer(t, 62, full(), "")
+		code, out, errOut := runDrift(t, "changes", "show", "alpha", "-o", "json")
+		want := `{"changes":[` + here + "," + setRow + `],"machines":[` + full()["GET "+comparePath+"?machine=mch_c"] + ","
+		if code != 0 || !strings.HasPrefix(out, want) {
+			t.Errorf("exit %d, %q, %q; want it to begin %q", code, errOut, out, want)
+		}
 	})
+	t.Run("a machine that cannot be read", func(t *testing.T) {
+		a := full()
+		a["GET "+comparePath+"?machine=mch_c"] = changeRefusal("403", "forbidden", "")
+		changesServer(t, 62, a, "")
+		code, out, errOut := runDrift(t, "changes", "show", "alpha")
+		if code != 1 || !strings.Contains(out, "cp-1: Could not be read.\n") || !strings.Contains(out, "w-1: Nothing changes") || !strings.Contains(errOut, "403") {
+			t.Errorf("exit %d, %q:\n%s", code, errOut, out)
+		}
+		if code, out, _ := runDrift(t, "changes", "show", "alpha", "-o", "json"); code != 1 || out != "" {
+			t.Errorf("-o json: exit %d, %q", code, out)
+		}
+	})
+	t.Run("the list moved", func(t *testing.T) {
+		a := full()
+		a["GET "+comparePath+"?machine=mch_w"] = answered("mch_w", `"worker"`, `"compared":true,"settings":[]`, "chg_a:8:true", "chg_m:9:true")
+		changesServer(t, 62, a, "")
+		code, out, errOut := runDrift(t, "changes", "show", "alpha")
+		if code != 1 || !strings.Contains(out, "w-1: "+movedWords+"\n") || strings.Contains(out, "w-1: Nothing changes") || !strings.Contains(errOut, "run the command again") {
+			t.Errorf("exit %d, %q:\n%s", code, errOut, out)
+		}
+		if code, out, _ := runDrift(t, "changes", "show", "alpha", "-o", "json"); code != 1 || out != "" {
+			t.Errorf("-o json: exit %d, %q", code, out)
+		}
+	})
+	t.Run("a server that does not compare", func(t *testing.T) {
+		changesServer(t, 61, full(), "")
+		out := ctl(t, "changes", "show", "alpha")
+		wantIn(t, out, "This server serves API revision 61; comparing needs revision 62.")
+		if strings.Contains(out, "Nothing changes") || strings.Contains(strings.Join(uris(), " "), "comparison") {
+			t.Errorf("compared:\n%s", out)
+		}
+	})
+	t.Run("nothing waits", func(t *testing.T) {
+		changesServer(t, 62, changesAnswers(), "")
+		out := ctl(t, "changes", "show", "alpha")
+		wantIn(t, out, "No change waits in this cluster.")
+		if strings.Contains(out, "Nothing changes") {
+			t.Errorf("says nothing changes:\n%s", out)
+		}
+	})
+	t.Run("more machines than one page", func(t *testing.T) {
+		a := full()
+		a["GET /api/v1/machines"] = `{"items":[{"id":"mch_c","name":"cp-1"}],"next":"p2"}`
+		a["GET /api/v1/machines?cursor=p2"] = listOf(`{"id":"mch_w","name":"w-1","role":"worker"}`)
+		changesServer(t, 62, a, "")
+		out := ctl(t, "changes", "show", "alpha")
+		wantIn(t, out, "cp-1: No waiting change reaches it.", "w-1: Nothing changes")
+	})
+}
+
+func TestChangesShowMachine(t *testing.T) {
+	side := func(place, value, extra string) string {
+		return `{"place":"` + place + `","own":false,"fragment":"f","document":"","pointer":"/machine/kubelet/maxPods","value":"` + value + `"` + extra + `}`
+	}
+	settings := `"compared":true,"settings":[{"document":"","pointer":"/machine/kubelet/maxPods","changes":["chg_a"],"changed":true,` +
+		`"stored":{"decidedBy":"place","value":"110","from":` + side("all", "110", "") + `},` +
+		`"would":{"decidedBy":"place","value":"120","from":` + side("worker", "120", `,"waiting":true`) + `,"beats":[` + side("all", "110", "") + `]}}],` +
+		`"blocked":[{"kind":"does-not-fit","message":"why it does not fit","change":"chg_a"}]`
+	a := changesAnswers(setRow)
+	a["GET "+comparePath] = answered("mch_w", `"worker"`, settings, "chg_a:7:true")
+	changesServer(t, 62, a, "")
+	out := ctl(t, "changes", "show", "alpha", "--machine", "w-1")
+	for _, w := range []string{"w-1: 1 setting changes. Cannot be saved: a change does not fit what the cluster holds now",
+		"No release is applied to this machine yet.",
+		"Cannot be saved: a change does not fit what the cluster holds now: v1alpha1 /machine/kubelet/maxPods, Workers. Undo it in the list above.",
+		"why it does not fit", "To undo it: bronzewardctl", "Today: 110 (all machines, fragment f)",
+		"With the changes: 120 (a change that waits at Workers)", "beats 110 of all machines, fragment f"} {
+		wantIn(t, out, squashed(w))
+	}
+	if strings.Contains(out, "cp-1") {
+		t.Errorf("another machine is shown:\n%s", out)
+	}
+	code, raw, errOut := runDrift(t, "changes", "show", "alpha", "--machine", "w-1", "-o", "json")
+	if code != 0 || strings.TrimSpace(raw) != a["GET "+comparePath] {
+		t.Errorf("exit %d, %q, %q", code, errOut, raw)
+	}
 }

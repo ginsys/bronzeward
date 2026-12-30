@@ -454,7 +454,7 @@ bronzewardctl
   act list                            the audit record
   config show <cluster>               --place all|controlplane|worker or --machine <machine>: each setting, what gives it and what that beats (§5.12)
   config set | unset | leave-out <cluster> <setting>   a change that waits at a place or a machine (§5.13)
-  changes show <cluster> | undo <cluster> <change>     what waits, and undo of one (§5.13)
+  changes show <cluster> | undo <cluster> <change>     what waits, what each machine would get, and undo of one (§5.13)
   drift show <machine>
   drift adopt <machine>               composite: drift-adoption import, publish, then plan create
   drift revert <machine>              composite: read the machine, then plan create (apply-config) for desired
