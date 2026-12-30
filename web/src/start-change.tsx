@@ -43,7 +43,7 @@ export function StartChange({ target, cluster, what, label, except, opened = fal
   return <ReadsProvider value={{ ...reads, settle: reads.shell ?? reads.settle }}><Choice target={target} cluster={cluster} what={what} label={label} except={except} onBusy={onBusy} /></ReadsProvider>;
 }
 
-function Choice({ target, cluster, what, label, except, onBusy }: { target: Target; cluster: string;what: string; label: string; except: string | undefined; onBusy: ((busy: boolean) => void) | undefined }) {
+function Choice({ target, cluster, what, label, except, onBusy }: { target: Target; cluster: string; what: string; label: string; except: string | undefined; onBusy: ((busy: boolean) => void) | undefined }) {
   const { go } = useReads();
   const writes = useWrites();
   const [drafts] = useList<Draft>("/drafts", "", true);
