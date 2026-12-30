@@ -77,8 +77,9 @@ Results hold for that topology only. A cluster can also have Talos v1.15; the fi
 - **Leak scanning is exact-copy.** The checks that no secret value leaked look for exact copies of
   each value only.
 - **A credential in a field that Talos does not mark is not hidden by itself.** It is stored as text
-  and shown in the form, the review and the diff, unless you mark the value as secret
-  ([editing](clients/editing.md)). This holds for v1.14 and v1.15. Two examples:
+  and shown in the review and the diff, unless you mark the value as secret
+  ([editing](clients/editing.md)). A form shows it too, except in a field that the web client lists
+  as secret. This holds for v1.14 and v1.15. Two examples:
   - a password or token written in the user information or the query string of the `url` of a
     `KubeExternalManifestConfig`, or of an entry of `cluster.externalCloudProvider.manifests`;
   - a value of an environment variable: in the `env` of a `KubeAPIServerConfig`,
@@ -87,8 +88,9 @@ Results hold for that topology only. A cluster can also have Talos v1.15; the fi
     `ContainerConfig`, in the `variables` of an `EnvironmentConfig`, or in `machine.env`.
 
   Where the document has `headers`, as a `KubeExternalManifestConfig` does, put the download's
-  credential there: the form treats them as secret. A shared fragment holds no secret: keep such a
-  value in a cluster's own fragment.
+  credential there and mark it: the form takes no plain value in a header, but a header written in
+  the text editor without a mark is shown like any other value. A shared fragment holds no secret:
+  keep such a value in a cluster's own fragment.
 - **A scenario shows only the paths it drove.**
 
 ## Gaps the specification review recorded

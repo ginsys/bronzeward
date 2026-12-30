@@ -122,9 +122,9 @@ Three accepted rules bound this specification and stay as they are:
      inside its free-form `config`, so the row names the whole `/config`; and the SideroLink document redacts the
      join token inside its `apiUrl`, so the row names the whole URL. A manifest URL (`KubeExternalManifestConfig`,
      `cluster.externalCloudProvider.manifests`) can carry a credential too and has no row: it is almost always a
-     public address, a row would take the plain box from every one, and the review and the diff read Talos's
-     redaction, not this list. The same holds for any field Talos does not mark, an environment variable's value
-     among them ([limits](../operator/limits.md)). A field the schema does not describe is never a
+     public address, and a row would take the plain box from every one. An environment variable's value has none
+     either. A row changes the form only: the review and the diff hide what Talos redacts and what is marked, not
+     what this list names ([limits](../operator/limits.md)). A field the schema does not describe is never a
      form field (it shows under *Other settings*), so it needs no row. A test fails when a row names a kind or a
      path the schema lacks. The table of v1.15 has two rows more, for the cloud-init `metaData` and `networkConfig`
      of a virtual machine document.
