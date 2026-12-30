@@ -4,7 +4,8 @@ import (
 	"iter"
 	"maps"
 	"slices"
-	"strings"
+
+	"go.yaml.in/yaml/v3"
 )
 
 // Take is r with what other says at k: the setting k, what is inside it and the values it is inside of.
@@ -79,19 +80,30 @@ func (r Result) Lift() Result {
 	return r
 }
 
-// Gives reports whether everything that whole holds at k is what a text of r gives there too, so that no
-// other text is needed for it.
-func (r Result) Gives(k Key, whole Result) bool {
-	var given []Side
+// Gives is a test of a key: everything that whole holds at it is what a text of r gives there too, so
+// that no other text is needed for it.
+func (r Result) Gives(whole Result) func(Key) bool {
+	type value struct {
+		key   Key
+		value string
+	}
+	given := map[value]bool{}
 	for _, s := range r.Settings {
-		given = append(given, s.Winner)
+		given[value{s.Winner.Key, s.Winner.value}] = true
 	}
 	for _, f := range r.Refusals {
-		given = append(given, f.Sides...)
+		for _, g := range f.Sides {
+			given[value{g.Key, g.value}] = true
+		}
 	}
-	return !slices.ContainsFunc(whole.Settings, func(s Setting) bool {
-		return k.meets(s.Key) && !slices.ContainsFunc(given, func(g Side) bool { return g.Key == s.Key && g.value == s.Winner.value })
-	})
+	var other []Key // what whole holds and no text of r gives
+	for _, s := range whole.Settings {
+		if !given[value{s.Key, s.Winner.value}] {
+			other = append(other, s.Key)
+		}
+	}
+	missing := SetOf(slices.Values(other))
+	return func(k Key) bool { return !missing.Meets(k) }
 }
 
 // Differ is the keys at which two results do not give the same. Where they do and their documents stand in
@@ -132,22 +144,27 @@ func (r Result) documents() (out []string) {
 	return out
 }
 
-// Speaks reports whether r says something at k, inside it, or about a block or a value that k is inside of,
-// and whether it refuses that.
-func (r Result) Speaks(k Key) (says, refused bool) {
-	refused = slices.ContainsFunc(r.Refusals, func(f Refusal) bool { return k.meets(f.Key) })
-	return refused || slices.ContainsFunc(r.Settings, func(s Setting) bool { return s.Winner.about(k) }), refused
-}
-
-// blocks is every key that k is inside of, the nearest first.
-func (k Key) blocks() iter.Seq[Key] {
-	return func(yield func(Key) bool) {
-		for p := k.Pointer; p != ""; {
-			p = p[:max(0, strings.LastIndexByte(p, '/'))]
-			if !yield(Key{Document: k.Document, Pointer: p}) {
-				return
-			}
+// Speaks is a test of a key: r says something at it, inside it, or about a block or a value that it is
+// inside of, and whether r refuses that.
+func (r Result) Speaks() func(Key) (says, refused bool) {
+	refusals := Set{map[Key]bool{}, map[Key]bool{}}
+	for _, f := range r.Refusals {
+		refusals.add(f.Key)
+	}
+	// covers is the keys whose side speaks of what is inside too: all but an empty block.
+	said, covers := Set{map[Key]bool{}, map[Key]bool{}}, map[Key]bool{}
+	for _, s := range r.Settings {
+		w := s.Winner
+		said.add(w.Key)
+		covers[w.Key] = covers[w.Key] || w.absent || w.Node.Kind != yaml.MappingNode
+	}
+	return func(k Key) (says, refused bool) {
+		refused = refusals.Meets(k)
+		says = refused || said.at[k] || said.around[k]
+		for b := range k.blocks() {
+			says = says || covers[b]
 		}
+		return says, refused
 	}
 }
 

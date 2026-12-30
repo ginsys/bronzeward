@@ -704,6 +704,7 @@ func (b *comparisonBody) settings(read readPlaces, rows []waitingRow, stored []c
 			keys[r.key] = true
 		}
 	}
+	said := decided.Sides()
 	for _, k := range slices.SortedFunc(maps.Keys(keys), places.Key.Compare) {
 		// A block around other settings says nothing by itself, unless a row or a refusal names it, or
 		// a value that stood there goes.
@@ -739,7 +740,7 @@ func (b *comparisonBody) settings(read readPlaces, rows []waitingRow, stored []c
 				n := slices.IndexFunc(decided.Settings, func(s places.Setting) bool { return s.Key == k })
 				s, err = next.decided(decided, k, byPlace, win, slices.Concat(decided.Settings[n].Beats, decided.Settings[n].Same))
 			case gets != nil:
-				s, err = next.today(decided, would, k, together, gets)
+				s, err = next.today(decided, said(k), would, k, together, gets)
 			default:
 				b.Settings = append(b.Settings, out.with(changed))
 				continue

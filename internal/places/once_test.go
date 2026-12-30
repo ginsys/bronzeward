@@ -7,8 +7,8 @@ import (
 )
 
 // TestDecideDeleteWithMembers: a delete says delete, whatever else its mapping holds, so a text that
-// states it in several ways gives what each of them says. What stands beside it is not read: a reference
-// there whose secret is not given does not fail the read.
+// states it in several ways gives what each of them says. A reference beside a delete whose secret is not
+// given does not fail a decision.
 func TestDecideDeleteWithMembers(t *testing.T) {
 	decided := func(s string) Result {
 		b, _ := body(t, s)
@@ -20,7 +20,7 @@ func TestDecideDeleteWithMembers(t *testing.T) {
 	}
 	r := decided("x: {$patch: delete, y: 1}\n---\nx: v\n---\nx: {$patch: delete, y: 2}\n")
 	for _, last := range []string{"x: {$patch: delete, y: 1}\n", "x: {$patch: delete, y: 2}\n", "x: {$patch: delete}\n"} {
-		if !r.Gives(Key{Pointer: "/x"}, decided(last)) {
+		if !r.Gives(decided(last))(Key{Pointer: "/x"}) {
 			t.Errorf("not given: %q", last)
 		}
 	}
