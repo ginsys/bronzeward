@@ -554,16 +554,55 @@ func TestChangesShowMachine(t *testing.T) {
 	out := ctl(t, "changes", "show", "alpha", "--machine", "w-1")
 	for _, w := range []string{"w-1: 1 setting changes. Cannot be saved: a change does not fit what the cluster holds now",
 		"No release is applied to this machine yet.",
-		"Cannot be saved: a change does not fit what the cluster holds now: v1alpha1 /machine/kubelet/maxPods, Workers. Undo it in the list above.",
+		"Cannot be saved: a change does not fit what the cluster holds now: v1alpha1 /machine/kubelet/maxPods, Workers.",
 		"why it does not fit", "To undo it: bronzewardctl", "Today: 110 (all machines, fragment f)",
 		"With the changes: 120 (a change that waits at Workers)", "beats 110 of all machines, fragment f"} {
 		wantIn(t, out, squashed(w))
 	}
-	if strings.Contains(out, "cp-1") {
-		t.Errorf("another machine is shown:\n%s", out)
+	if strings.Contains(out, "cp-1") || strings.Contains(out, "list above") {
+		t.Errorf("another machine, or words about a list's button:\n%s", out)
 	}
+	a["GET "+comparePath] = answered("mch_w", `"worker"`, `"compared":true,"settings":[],"blocked":[{"kind":"place","message":"why not","change":"chg_a"}]`, "chg_a:7:true")
+	changesServer(t, 62, a, "")
+	if out := ctl(t, "changes", "show", "alpha", "--machine", "w-1"); !strings.Contains(out, "why not") || !strings.Contains(out, "To undo it: bronzewardctl") || strings.Contains(out, "list above") {
+		t.Errorf("blocked by place:\n%s", out)
+	}
+	a["GET "+comparePath] = answered("mch_w", `"worker"`, settings, "chg_a:7:true")
+	changesServer(t, 62, a, "")
 	code, raw, errOut := runDrift(t, "changes", "show", "alpha", "--machine", "w-1", "-o", "json")
 	if code != 0 || strings.TrimSpace(raw) != a["GET "+comparePath] {
 		t.Errorf("exit %d, %q, %q", code, errOut, raw)
+	}
+}
+
+// TestChangesShowStructuredEmpty: -o json of a cluster with nothing waiting is two empty lists, and below the
+// revision that compares it says on standard error that nothing was compared.
+func TestChangesShowStructuredEmpty(t *testing.T) {
+	for _, x := range []struct {
+		revision    int
+		out, errOut string
+	}{
+		{62, `{"changes":[],"machines":[]}`, ""},
+		{61, `{"changes":[]}`, "This server serves API revision 61; comparing needs revision 62."},
+	} {
+		changesServer(t, x.revision, changesAnswers(), "")
+		code, out, errOut := runDrift(t, "changes", "show", "alpha", "-o", "json")
+		if code != 0 || strings.TrimSpace(out) != x.out || !strings.Contains(errOut, x.errOut) || (x.errOut == "") != (errOut == "") {
+			t.Errorf("revision %d: exit %d, %q, %q; want %q and %q", x.revision, code, errOut, out, x.out, x.errOut)
+		}
+	}
+}
+
+// TestChangesShowNoAnswer: the first read that gets no answer ends the comparison, and the rest are counted.
+func TestChangesShowNoAnswer(t *testing.T) {
+	a := changesAnswers(setRow)
+	a["GET "+comparePath+"?machine=mch_c"] = "hang up"
+	changesServer(t, 62, a, "")
+	code, out, errOut := runDrift(t, "changes", "show", "alpha")
+	if code != 1 || !strings.Contains(out, "cp-1: Could not be read.\nThe server did not answer: 2 more machines were not read.\n") {
+		t.Errorf("exit %d, %q:\n%s", code, errOut, out)
+	}
+	if got := strings.Join(uris(), " "); strings.Contains(got, "machine=mch_w") || strings.Contains(got, "machine=mch_n") {
+		t.Errorf("another machine was asked: %s", got)
 	}
 }

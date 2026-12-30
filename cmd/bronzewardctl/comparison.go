@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/http"
 	"net/url"
 	"slices"
 	"strings"
@@ -26,6 +27,7 @@ const comparisonRevision = 62
 const (
 	movedWords   = "The changes that wait moved since this list was read."
 	noRoleWords  = "This machine's role is not recorded: changes at Control planes and Workers do not reach it."
+	notCompared  = "This server serves API revision %d; comparing needs revision %d."
 	todayWords   = "“Today” is what the published texts give. A machine can still run an older release. Changes made on the machine outside Bronzeward are not in this."
 	withheldSays = "You may not read this machine's own settings, so it is not compared for you."
 	// How the server ends its message for a change that does not fit where it gives no reason of its own.
@@ -91,7 +93,7 @@ func (e *env) changesShow(args []string) error {
 		}
 		slices.SortStableFunc(reach, func(a, b string) int { return strings.Compare(show.name(a), show.name(b)) })
 		if e.output != "table" {
-			return show.structured(items, reach, one != "", compares)
+			return show.structured(items, reach, one != "", srv.ApiRevision)
 		}
 		if unread != nil && compares {
 			if err := e.changesTable(c, cl.Id, rows, show.names); err != nil {
@@ -129,7 +131,14 @@ func asked(rows []apitypes.ChangeBody, machines []apitypes.MachineBody) []string
 	return out
 }
 
-// compare reads one machine. An answer of other changes than the list holds is errMoved.
+// refusedOne reports the server's refusal of one read: it says nothing of the next.
+func refusedOne(err error) bool {
+	var p *client.Problem
+	return errors.As(err, &p) && p.Status < http.StatusInternalServerError && p.Status != http.StatusUnauthorized
+}
+
+// compare reads one machine. An answer of other changes than the list holds is errMoved; raw is the answer wherever
+// one came.
 func (v changesView) compare(machine string) (a apitypes.Comparison, raw []byte, err error) {
 	path := "/clusters/" + url.PathEscape(v.cluster) + "/changes/comparison?" + url.Values{"machine": {machine}}.Encode()
 	r, err := v.c.Get(path)
@@ -137,7 +146,7 @@ func (v changesView) compare(machine string) (a apitypes.Comparison, raw []byte,
 		return a, nil, err
 	}
 	if err := json.Unmarshal(r.Body, &a); err != nil {
-		return a, nil, ef("%s: GET /api/v1%s cannot be read: %w", v.c.Context.Where(), path, err)
+		return a, r.Body, ef("%s: GET /api/v1%s cannot be read: %w", v.c.Context.Where(), path, err)
 	}
 	if outdated(a, v.rows) {
 		return a, r.Body, errMoved
@@ -167,23 +176,27 @@ func outdated(a apitypes.Comparison, rows []apitypes.ChangeBody) bool {
 }
 
 // structured prints what the server answered, unchanged: with --machine that answer, else the rows and each machine's
-// answer. It prints nothing where a read failed or an answer is of other changes.
-func (v changesView) structured(items []json.RawMessage, reach []string, one, compares bool) error {
-	answers := []json.RawMessage{}
-	if compares {
-		for _, m := range reach {
-			_, raw, err := v.compare(m)
-			if err != nil {
-				return err
-			}
-			if one {
-				return v.e.emit(raw, nil)
-			}
-			answers = append(answers, raw)
-		}
-		return v.e.printComposite(map[string]any{"changes": items, "machines": answers})
+// answer. It prints nothing where a read failed or an answer is of other changes. Where the server does not compare,
+// there is no "machines", and standard error says so.
+func (v changesView) structured(items []json.RawMessage, reach []string, one bool, revision int) error {
+	whole := map[string]any{"changes": append([]json.RawMessage{}, items...)}
+	if revision < comparisonRevision {
+		fmt.Fprintf(v.e.err, notCompared+"\n", revision, comparisonRevision)
+		return v.e.printComposite(whole)
 	}
-	return v.e.printComposite(map[string]any{"changes": items})
+	answers := []json.RawMessage{}
+	for _, m := range reach {
+		_, raw, err := v.compare(m)
+		if err != nil {
+			return err
+		}
+		if one {
+			return v.e.emit(raw, nil)
+		}
+		answers = append(answers, raw)
+	}
+	whole["machines"] = answers
+	return v.e.printComposite(whole)
 }
 
 func (v changesView) table(reach []string, one bool, revision int) error {
@@ -192,7 +205,7 @@ func (v changesView) table(reach []string, one bool, revision int) error {
 		return err
 	}
 	if revision < comparisonRevision {
-		return tf(out, "\nThis server serves API revision %d; comparing needs revision %d.\n", revision, comparisonRevision)
+		return tf(out, "\n"+notCompared+"\n", revision, comparisonRevision)
 	}
 	if len(reach) == 0 {
 		return nil
@@ -201,8 +214,8 @@ func (v changesView) table(reach []string, one bool, revision int) error {
 		return err
 	}
 	var failed, moved error
-	for _, m := range reach {
-		a, _, err := v.compare(m)
+	for i, m := range reach {
+		a, raw, err := v.compare(m)
 		var line string
 		switch {
 		case errors.Is(err, errMoved):
@@ -221,6 +234,17 @@ func (v changesView) table(reach []string, one bool, revision int) error {
 			if err := v.detail(a); err != nil {
 				return err
 			}
+		}
+		// Without an answer the next read would wait as long and fail the same way.
+		if rest := len(reach) - i - 1; rest > 0 && err != nil && raw == nil && !refusedOne(err) {
+			left := sf("%d more machines were not read", rest)
+			if rest == 1 {
+				left = "1 more machine was not read"
+			}
+			if err := tf(out, "The server did not answer: %s.\n", left); err != nil {
+				return err
+			}
+			break
 		}
 	}
 	if !one && !slices.ContainsFunc(v.rows, func(r apitypes.ChangeBody) bool { return r.Machine == nil }) {
@@ -352,12 +376,9 @@ func (v changesView) detail(a apitypes.Comparison) error {
 		for _, s := range listed(b.Settings) {
 			at = append(at, settingWords(s.Document, s.Pointer))
 		}
-		label := ""
-		if named != nil {
-			label = rowLabel(*named, v.name(deref(named.Machine)))
-		}
 		if b.Kind == "does-not-fit" && named != nil {
-			t.say("Cannot be saved: %s: %s. Undo it in the list above.", blockedWords(b.Kind), label)
+			label := rowLabel(*named, v.name(deref(named.Machine)))
+			t.say("Cannot be saved: %s: %s.", blockedWords(b.Kind), label)
 			if !strings.HasSuffix(b.Message, noReason) {
 				t.say("%s", b.Message)
 			}
@@ -365,9 +386,6 @@ func (v changesView) detail(a apitypes.Comparison) error {
 			said := sf("Cannot be saved: %s. %s", blockedWords(b.Kind), b.Message)
 			if len(at) > 0 {
 				said += sf(" At: %s.", strings.Join(at, ", "))
-			}
-			if named != nil {
-				said += sf(" To undo it: %s, in the list above.", label)
 			}
 			t.lines = append(t.lines, said)
 		}
