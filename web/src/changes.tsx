@@ -83,13 +83,16 @@ function Waiting({ cluster }: { cluster: string }) {
   const revision = useServerRevision();
   const [n, setN] = useState(0);
   const [list] = useList<Change>(changesPath(cluster), "", true, undefined, n);
-  const [machines] = useList<Machine>("/machines", `cluster=${cluster}`, true);
+  const [machines] = useList<Machine>("/machines", `cluster=${cluster}`, true, undefined, n);
   const pending = usePending(list, "changes");
   const machinesPending = usePending(machines, "machines");
   // The changes the server said are gone: they leave the table though the list in hand may still hold them.
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
   const items = list.kind === "ok" ? list.data.items.filter((c) => !removed.has(c.id)) : [];
-  const known = machines.kind === "ok" ? machines.data.items : [];
+  // The machines of the last read that answered: a later one that fails leaves the table and the comparisons up.
+  const [had, setHad] = useState<readonly Machine[]>();
+  if (machines.kind === "ok" && machines.data.items !== had) setHad(machines.data.items);
+  const known = had ?? [];
   const shared = sharedAddresses(known);
   const placeOf = (c: Change) => c.machine !== undefined
     ? machineText(known.find((m) => m.id === c.machine) ?? { id: c.machine }, shared)
@@ -168,7 +171,7 @@ function Waiting({ cluster }: { cluster: string }) {
               </tbody>
             ))}
           </Scroll>
-          {machines.kind === "ok" && <Comparisons cluster={cluster} changes={order} machines={known} placeOf={placeOf} read={n} readAgain={() => setN((x) => x + 1)} />}
+          {had !== undefined && <Comparisons cluster={cluster} changes={order} machines={known} placeOf={placeOf} read={n} readAgain={() => setN((x) => x + 1)} />}
         </>)}
     </div>
   );
