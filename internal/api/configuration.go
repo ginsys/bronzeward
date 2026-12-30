@@ -435,9 +435,9 @@ func (a placedAnswer) settings(read readPlaces) ([]configurationSetting, error) 
 		return nil, err
 	}
 	a.marked[together] = composed
-	said := texts.Sides()
+	said, openAt := texts.Sides(), read.opened()
 	for _, s := range read.result.Settings {
-		i, open := read.openAt(s.Key)
+		i, open := openAt(s.Key)
 		if !open {
 			o, err := a.decided(texts, s.Key, byPlace, s.Winner, slices.Concat(s.Beats, s.Same))
 			if err != nil {
@@ -452,8 +452,15 @@ func (a placedAnswer) settings(read readPlaces) ([]configurationSetting, error) 
 		}
 		out = append(out, o)
 	}
+	held := places.SetOf(func(yield func(places.Key) bool) {
+		for _, s := range read.result.Settings {
+			if !yield(s.Key) {
+				return
+			}
+		}
+	})
 	for k, i := range read.by { // what today's composition leaves out has no setting
-		if !slices.ContainsFunc(read.result.Settings, func(s places.Setting) bool { return k.Meets(s.Key) }) {
+		if !held.Meets(k) {
 			o, err := a.today(texts, said(k), read.result, k, i, nil)
 			if err != nil {
 				return nil, err
@@ -467,19 +474,31 @@ func (a placedAnswer) settings(read readPlaces) ([]configurationSetting, error) 
 	return out, nil
 }
 
-// openAt is the text that wins where today's order decides about k, and whether it does. Of several keys
-// of by around k the nearest counts.
-func (r readPlaces) openAt(k places.Key) (int, bool) {
-	var near *places.Key
+// opened is a lookup of the text that wins where today's order decides about a key, and whether it does.
+// Of several keys of by around or inside the key the nearest counts, the one with the longest pointer.
+func (r readPlaces) opened() func(places.Key) (int, bool) {
+	deepest := map[places.Key]places.Key{} // by a block, the key of by inside it that counts
 	for o := range r.by {
-		if o.Meets(k) && (near == nil || len(o.Pointer) > len(near.Pointer) || len(o.Pointer) == len(near.Pointer) && o.Compare(*near) < 0) {
-			near = &o
+		for b := range o.Blocks() {
+			if d, ok := deepest[b]; !ok || len(o.Pointer) > len(d.Pointer) || len(o.Pointer) == len(d.Pointer) && o.Compare(d) < 0 {
+				deepest[b] = o
+			}
 		}
 	}
-	if near == nil {
+	return func(k places.Key) (int, bool) {
+		if d, ok := deepest[k]; ok {
+			return r.by[d], true
+		}
+		if i, ok := r.by[k]; ok {
+			return i, true
+		}
+		for b := range k.Blocks() {
+			if i, ok := r.by[b]; ok {
+				return i, true
+			}
+		}
 		return 0, false
 	}
-	return r.by[*near], true
 }
 
 // today is the setting k as today's composition gives it, nil for a setting that it leaves out. Text i
@@ -514,17 +533,19 @@ func (a placedAnswer) withheld(fragments places.Result, own []places.Key) ([]con
 		sides, err := a.sides(fragments, said(k))
 		if by == byWithheld {
 			mine := []configurationSide{}
-			for _, o := range own {
-				if o.Meets(k) {
-					mine = append(mine, configurationSide{configurationText: a.text(0), configurationKey: configurationKey(o), Withheld: true})
-				}
+			for _, o := range places.Meeting(own, k) {
+				mine = append(mine, configurationSide{configurationText: a.text(0), configurationKey: configurationKey(o), Withheld: true})
 			}
 			sides = append(mine, sides...)
 		}
 		out = append(out, configurationSetting{configurationKey: configurationKey(k), DecidedBy: by, Sides: sides})
 		return err
 	}
-	meets := func(k places.Key) bool { return slices.ContainsFunc(own, k.Meets) }
+	owned := places.SetOf(slices.Values(own))
+	isOwn := func(k places.Key) bool {
+		_, ok := slices.BinarySearchFunc(own, k, places.Key.Compare)
+		return ok
+	}
 	for _, k := range own {
 		if err := add(k, byWithheld); err != nil {
 			return nil, err
@@ -532,8 +553,8 @@ func (a placedAnswer) withheld(fragments places.Result, own []places.Key) ([]con
 	}
 	for _, s := range fragments.Settings {
 		switch {
-		case slices.Contains(own, s.Key):
-		case meets(s.Key):
+		case isOwn(s.Key):
+		case owned.Meets(s.Key):
 			if err := add(s.Key, byWithheld); err != nil {
 				return nil, err
 			}
@@ -547,9 +568,9 @@ func (a placedAnswer) withheld(fragments places.Result, own []places.Key) ([]con
 	}
 	for _, f := range fragments.Refusals {
 		by := byUndecided
-		if slices.Contains(own, f.Key) {
+		if isOwn(f.Key) {
 			continue
-		} else if meets(f.Key) {
+		} else if owned.Meets(f.Key) {
 			by = byWithheld
 		}
 		if err := add(f.Key, by); err != nil {

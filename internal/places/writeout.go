@@ -22,7 +22,8 @@ type writer struct {
 	texts    []Text
 	embedded map[*yaml.Node]string // the embedded documents of the texts, with their formats
 	docs     []*yaml.Node
-	index    map[string]int // the place of a document in docs, by its identity
+	members  map[*yaml.Node]map[string]*yaml.Node // of the blocks that put has been in
+	index    map[string]int                       // the place of a document in docs, by its identity
 	secrets  map[string]target
 	decl     ingest.Declarations
 }
@@ -36,7 +37,8 @@ func (r Result) WriteOut() (ingest.Sanitized, map[string]string, error) {
 	if len(r.Refusals) > 0 {
 		return ingest.Sanitized{}, nil, fmt.Errorf("places: %d settings are refused", len(r.Refusals))
 	}
-	w := &writer{texts: r.texts, embedded: r.embedded, index: map[string]int{}, secrets: map[string]target{}}
+	w := &writer{texts: r.texts, embedded: r.embedded, index: map[string]int{}, secrets: map[string]target{},
+		members: map[*yaml.Node]map[string]*yaml.Node{}}
 	w.decl.References = map[string]ingest.Reference{}
 	written := map[string]bool{}
 	for _, s := range r.Settings {
@@ -84,10 +86,11 @@ func (r Result) kept(s Setting) [][]string {
 		return [][]string{s.Winner.at.Pointer}
 	}
 	var out [][]string
+	deletes := slices.DeleteFunc(append([]Side{s.Winner}, slices.Concat(s.Same, s.Beats)...), func(d Side) bool { return !d.absent })
 	for _, given := range s.Beats {
 		var widest *ingest.Path
-		for _, d := range append([]Side{s.Winner}, slices.Concat(s.Same, s.Beats)...) {
-			covers := d.absent && (d.Key == given.Key || given.Key.inside(d.Key))
+		for _, d := range deletes {
+			covers := d.Key == given.Key || given.Key.inside(d.Key)
 			a, b := r.texts[given.Text], r.texts[d.Text]
 			if covers && a.At.Kind <= b.At.Kind && !hides(a, b, breaks{}) && (widest == nil || len(d.at.Pointer) < len(widest.Pointer)) {
 				widest = &d.at
@@ -127,7 +130,15 @@ func (w *writer) put(s Setting, at []string) error {
 		} else if m.Kind != yaml.MappingNode {
 			return fmt.Errorf("places: no place for %v", s.Key)
 		}
-		child := member(m, token)
+		held := w.members[m]
+		if held == nil {
+			held = map[string]*yaml.Node{}
+			for j := len(m.Content) - 2; j >= 0; j -= 2 {
+				held[m.Content[j].Value] = m.Content[j+1]
+			}
+			w.members[m] = held
+		}
+		child := held[token]
 		if child == nil {
 			child = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"} // an empty block can get settings later
 			if n == len(at)-1 && !block {
@@ -137,6 +148,7 @@ func (w *writer) put(s Setting, at []string) error {
 				}
 			}
 			m.Content = append(m.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: token}, child)
+			held[token] = child
 		}
 		m = child
 	}
