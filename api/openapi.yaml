@@ -523,12 +523,14 @@ paths:
       operationId: postClustersIdChanges
       tags: [clusters]
       description: >-
-        Stores a change that waits, `201`, or replaces the change at the same place and setting, `200`
+        Stores a change that waits, `201`, or replaces the change at the same place and setting or card, `200`
         (persistence and API §3.7). Nothing is published, planned or applied from it. This revision stores `set`,
-        `unset` and `leave-out` of a setting that configures no network card; `attach`, `detach` or a card's setting
-        is `422 validation-failed` `rule: not-built`. A member that only the unbuilt acts and the card addresses
-        take, a `value` of at most 64 KiB with `unset` or `leave-out`, or a `value` over 512 KiB, is
-        `400 invalid-request`. The other
+        `unset` and `leave-out` of a setting that configures no network card, and `set` of one card's `addresses`,
+        `gateways` and `dhcp` at one machine; `attach`, `detach` or a card's setting by its document is
+        `422 validation-failed` `rule: not-built`. A member that only the unbuilt acts take, a `value` of at most
+        64 KiB with `unset` or `leave-out`, or a `value` over 512 KiB, is `400 invalid-request`. A card's address
+        adds the rules `card-one-machine`, `network-address`, `broadcast-address`, `loopback-address`,
+        `gateway-without-address` and `gateway-twice`, API revision 64. The other
         refusals are `403` (role; `rule: own-text`), `404`, `409 conflict` (`stale-base`, `overlaps`,
         `nothing-here`, `list-full`) and `422` (`role-not-here`, `secret-not-here`, `not-a-setting`, `contract`,
         `not-decodable`, `too-long`, `text-too-large` for a value that is over the bound of a text, and
@@ -4083,6 +4085,17 @@ components:
         value:
           type: string
           description: The typed value as YAML, absent for a caller who may not read it.
+        addresses:
+          type: array
+          items: {type: string}
+          description: 'Of a card: its addresses with their prefix lengths, absent for a caller who may not read them. API revision 64.'
+        gateways:
+          type: array
+          items: {type: string}
+          description: 'Of a card: its default gateways, absent for a caller who may not read them. API revision 64.'
+        dhcp:
+          type: boolean
+          description: 'Of a card: whether DHCPv4 runs on it, absent for a caller who may not read it. API revision 64.'
         author: {type: string}
         at: {type: string, format: date-time}
         revision: {type: integer, description: 'Of the cluster''s list; never used twice.'}
@@ -4091,8 +4104,9 @@ components:
       type: object
       required: [act]
       description: >-
-        Exactly one of `place` and `machine` is given, and `set` needs `pointer` and `value`. The limits of
-        `document`, `pointer` and `value` count UTF-8 bytes.
+        Exactly one of `place` and `machine` is given. `set` needs `pointer` and `value`, or else `card`, `addresses`
+        and `dhcp`, which are given without `document`, `pointer` and `value`. The limits of `document`, `pointer`,
+        `value` and `card` count UTF-8 bytes, and the addresses and gateways together are at most 64 KiB.
       properties:
         place: {type: string, enum: [all, controlplane, worker]}
         machine: {type: string}
@@ -4103,10 +4117,25 @@ components:
           description: Kind or Kind/name; empty for the v1alpha1 document.
         pointer: {type: string, maxLength: 1024, description: 'The setting, a JSON pointer of at most 64 steps.'}
         value: {type: string, maxLength: 65536, description: The value as YAML text.}
+        card:
+          type: string
+          maxLength: 512
+          description: The name of one network card, with no `/` and no white space. API revision 64.
+        addresses:
+          type: array
+          items: {type: string}
+          description: 'The card''s addresses with their prefix lengths, as 192.0.2.10/24; empty for none. API revision 64.'
+        gateways:
+          type: array
+          items: {type: string}
+          description: 'The card''s default gateways, at most one for each address family; absent for none. API revision 64.'
+        dhcp:
+          type: boolean
+          description: Whether DHCPv4 runs on the card. API revision 64.
         baseRevision:
           type: integer
           minimum: 1
-          description: The revision of the change the caller saw at this place and setting; absent where it saw none.
+          description: The revision of the change the caller saw at this place and setting or card; absent where it saw none.
       additionalProperties: false
     ChangePage:
       type: object

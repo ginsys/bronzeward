@@ -2953,12 +2953,21 @@ type ChangeActPlace string
 
 // ChangeBody defines model for ChangeBody.
 type ChangeBody struct {
-	Act          ChangeBodyAct   `json:"act"`
-	At           time.Time       `json:"at"`
-	Author       string          `json:"author"`
-	Card         *string         `json:"card,omitempty"`
-	Document     *string         `json:"document,omitempty"`
-	Fragment     *string         `json:"fragment,omitempty"`
+	Act ChangeBodyAct `json:"act"`
+
+	// Addresses Of a card: its addresses with their prefix lengths, absent for a caller who may not read them. API revision 64.
+	Addresses *[]string `json:"addresses,omitempty"`
+	At        time.Time `json:"at"`
+	Author    string    `json:"author"`
+	Card      *string   `json:"card,omitempty"`
+
+	// Dhcp Of a card: whether DHCPv4 runs on it, absent for a caller who may not read it. API revision 64.
+	Dhcp     *bool   `json:"dhcp,omitempty"`
+	Document *string `json:"document,omitempty"`
+	Fragment *string `json:"fragment,omitempty"`
+
+	// Gateways Of a card: its default gateways, absent for a caller who may not read them. API revision 64.
+	Gateways     *[]string       `json:"gateways,omitempty"`
 	Id           string          `json:"id"`
 	ItemRevision *string         `json:"itemRevision,omitempty"`
 	Machine      *string         `json:"machine,omitempty"`
@@ -2979,15 +2988,27 @@ type ChangeBodyAct string
 // ChangeBodyPlace defines model for ChangeBody.Place.
 type ChangeBodyPlace string
 
-// ChangeInput Exactly one of `place` and `machine` is given, and `set` needs `pointer` and `value`. The limits of `document`, `pointer` and `value` count UTF-8 bytes.
+// ChangeInput Exactly one of `place` and `machine` is given. `set` needs `pointer` and `value`, or else `card`, `addresses` and `dhcp`, which are given without `document`, `pointer` and `value`. The limits of `document`, `pointer`, `value` and `card` count UTF-8 bytes, and the addresses and gateways together are at most 64 KiB.
 type ChangeInput struct {
 	Act ChangeInputAct `json:"act"`
 
-	// BaseRevision The revision of the change the caller saw at this place and setting; absent where it saw none.
+	// Addresses The card's addresses with their prefix lengths, as 192.0.2.10/24; empty for none. API revision 64.
+	Addresses *[]string `json:"addresses,omitempty"`
+
+	// BaseRevision The revision of the change the caller saw at this place and setting or card; absent where it saw none.
 	BaseRevision *int `json:"baseRevision,omitempty"`
 
+	// Card The name of one network card, with no `/` and no white space. API revision 64.
+	Card *string `json:"card,omitempty"`
+
+	// Dhcp Whether DHCPv4 runs on the card. API revision 64.
+	Dhcp *bool `json:"dhcp,omitempty"`
+
 	// Document Kind or Kind/name; empty for the v1alpha1 document.
-	Document *string           `json:"document,omitempty"`
+	Document *string `json:"document,omitempty"`
+
+	// Gateways The card's default gateways, at most one for each address family; absent for none. API revision 64.
+	Gateways *[]string         `json:"gateways,omitempty"`
 	Machine  *string           `json:"machine,omitempty"`
 	Place    *ChangeInputPlace `json:"place,omitempty"`
 

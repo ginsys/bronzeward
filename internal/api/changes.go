@@ -55,6 +55,10 @@ type changeInput struct {
 	Document     string            `json:"document"`
 	Pointer      *string           `json:"pointer"`
 	Value        ingest.Unresolved `json:"value"`
+	Card         *string           `json:"card"`
+	Addresses    *[]string         `json:"addresses"`
+	Gateways     *[]string         `json:"gateways"`
+	DHCP         *bool             `json:"dhcp"`
 	BaseRevision *int64            `json:"baseRevision"`
 }
 
@@ -76,6 +80,10 @@ func (in *changeInput) check(*API) error {
 			"a document is at most %d bytes, a pointer %d bytes and %d steps, and a value %d bytes",
 			maxChangeDocument, maxChangePointer, ingest.MaxSteps, maxChangeValue)).
 			with("rule", "too-long")
+	case in.Card != nil:
+		return in.checkCard()
+	case in.Addresses != nil || in.Gateways != nil || in.DHCP != nil:
+		return errors.New("addresses, gateways and dhcp are given with card only")
 	case in.Act == "attach" || in.Act == "detach":
 		return nil // refused in the transaction, after the checks that come first
 	case in.Act == "set" && in.Value.Size() == 0:
@@ -135,6 +143,9 @@ type changeBody struct {
 	Profile      *string   `json:"profile,omitempty"`
 	ItemRevision *string   `json:"itemRevision,omitempty"`
 	Value        *string   `json:"value,omitempty"`
+	Addresses    *[]string `json:"addresses,omitempty"`
+	Gateways     *[]string `json:"gateways,omitempty"`
+	DHCP         *bool     `json:"dhcp,omitempty"`
 	Author       string    `json:"author"`
 	At           time.Time `json:"at"`
 	Revision     int64     `json:"revision"`
@@ -151,7 +162,7 @@ func scanChange(r interface{ Scan(...any) error }) (changeBody, error) {
 	err := r.Scan(&b.ID, &b.Place, &b.Machine, &b.Act, &b.Document, &b.Pointer, &b.Card, &b.Fragment, &b.Profile,
 		&b.ItemRevision, &value, &b.Author, &b.At, &b.Revision)
 	if b.Act == "set" {
-		b.Value = &value
+		b.typed(value)
 	}
 	b.At = b.At.UTC()
 	return b, err
@@ -284,7 +295,11 @@ func writeChange(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, e
 	if in.Pointer != nil {
 		pointer = *in.Pointer
 	}
-	if what := notBuiltChange(in.Act, in.Document, pointer); what != "" {
+	if in.Card != nil {
+		if err := notBuiltCard(in); err != nil {
+			return result{}, err
+		}
+	} else if what := notBuiltChange(in.Act, in.Document, pointer); what != "" {
 		return result{}, refuse(http.StatusUnprocessableEntity, "validation-failed", what).with("rule", "not-built")
 	}
 	if machine != "" {
@@ -295,6 +310,9 @@ func writeChange(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, e
 		if !ok {
 			return result{}, ownText()
 		}
+	}
+	if in.Card != nil {
+		return writeCard(ctx, tx, q, in, cluster, machine, contract, revision)
 	}
 	target := places.Key{Document: in.Document, Pointer: pointer}
 	held, err := heldAt(ctx, tx, cluster, place, machine, target)
@@ -315,39 +333,13 @@ func writeChange(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, e
 		return result{}, err
 	}
 
-	status, changeID := http.StatusOK, ""
-	if held.same != nil {
-		changeID = held.same.ID
-	} else {
-		var rows int
-		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM waiting_change WHERE cluster = $1`, cluster).Scan(&rows); err != nil {
-			return result{}, err
-		}
-		if rows >= maxChanges {
-			return result{}, refuse(http.StatusConflict, "conflict",
-				fmt.Sprintf("the cluster has %d changes that wait; undo one first", rows)).with("rule", "list-full")
-		}
-		status, changeID = http.StatusCreated, id.New(id.Change)
-	}
-	b := changeBody{ID: changeID, Place: place, Machine: machine, Act: in.Act, Document: &in.Document, Pointer: &pointer,
+	b := changeBody{Place: place, Machine: machine, Act: in.Act, Document: &in.Document, Pointer: &pointer,
 		Author: q.principal.ID, Revision: revision}
-	if in.Act == "set" {
+	// At a wider place only a person with `author` reads a value; at a machine the writer passed.
+	if in.Act == "set" && (machine != "" || authorHere(q, cluster)) {
 		b.Value = &typed.Text
 	}
-	if err := tx.QueryRowContext(ctx, `INSERT INTO waiting_change (id, cluster, act, place, machine, document, pointer, text, author, at, revision)
-		VALUES ($1, $2, $3, $4, nullif($5, ''), $6, $7, $8, $9, now(), $10)
-		ON CONFLICT (cluster, place, machine, document, pointer, card, fragment, profile)
-		DO UPDATE SET act = excluded.act, text = excluded.text, author = excluded.author, at = excluded.at,
-			revision = excluded.revision
-		RETURNING at`, b.ID, cluster, b.Act, b.Place, b.Machine, in.Document, pointer, typed.Text, b.Author, revision).Scan(&b.At); err != nil {
-		return result{}, err
-	}
-	b.At = b.At.UTC()
-	// At a wider place only a person with `author` reads a value; at a machine the writer passed.
-	if machine == "" && !authorHere(q, cluster) {
-		b.Value = nil
-	}
-	return result{status: status, body: b, subjects: []string{cluster, b.ID}, change: actOf(b)}, nil
+	return storeChange(ctx, tx, cluster, held.same, b, typed.Text)
 }
 
 // notBuiltChange says what of a change is not built yet, "" for none.
@@ -466,7 +458,19 @@ func heldAt(ctx context.Context, tx *sql.Tx, cluster, place, machine string, tar
 			out.other = b.ID
 		}
 	}
-	return out, rows.Err()
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return out, err
+	}
+	// A card of the machine holds the old list, which is in the document of no name.
+	if out.other != "" || machine == "" || target.Document != "" || !places.CardList.Meets(target) {
+		return out, nil
+	}
+	err = tx.QueryRowContext(ctx, `SELECT id FROM waiting_change WHERE cluster = $1 AND machine = $2 AND card IS NOT NULL
+		ORDER BY revision LIMIT 1`, cluster, machine).Scan(&out.other)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return out, err
 }
 
 // unmoved is §3.7's stale-base: base is the revision of the row that is there now, and none is given
@@ -523,13 +527,38 @@ func saysHere(body *ingest.Sanitized, target places.Key) error {
 // referencesAt is what holds a reference in a text that counts for a machine of the place: every
 // attached fragment, and every import base for which the caller passes, never another.
 func referencesAt(ctx context.Context, tx *sql.Tx, q *request, cluster, place, machine string) ([]places.Key, error) {
+	_, sources, err := sourcesAt(ctx, tx, q, cluster, place, machine)
+	if err != nil {
+		return nil, err
+	}
+	bodies, over, err := storedSources(sources)
+	if err != nil {
+		return nil, err
+	}
+	var out []places.Key
+	for _, revision := range slices.Sorted(maps.Keys(bodies)) {
+		refs, err := places.References(bodies[revision])
+		if err != nil {
+			return nil, fmt.Errorf("source %s: %w", revision, err)
+		}
+		out = append(out, refs...)
+	}
+	if over != nil {
+		return out, textOverBound(over)
+	}
+	return out, nil
+}
+
+// sourcesAt are the machines of the place, each with its attached fragments and with its import base
+// where the caller passes for it, and the texts of those.
+func sourcesAt(ctx context.Context, tx *sql.Tx, q *request, cluster, place, machine string) ([]snapshotMachine, map[string]storedSource, error) {
 	r := &snapshotReader{ctx: ctx, tx: tx, j: publishJob{cluster: cluster}}
 	if err := r.readStates(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	machines, err := r.clusterMachines()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	machines = slices.DeleteFunc(machines, func(m snapshotMachine) bool {
 		switch place {
@@ -545,7 +574,7 @@ func referencesAt(ctx context.Context, tx *sql.Tx, q *request, cluster, place, m
 	}
 	sel, _, err := r.loadSelections(machines)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for i := range machines {
 		m := &machines[i]
@@ -555,20 +584,20 @@ func referencesAt(ctx context.Context, tx *sql.Tx, q *request, cluster, place, m
 		}
 		ok, err := passes(ctx, tx, q, cluster, m.importBase)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if !ok {
 			m.importBase = ""
 		}
 	}
 	sources, err := r.readSources(machines)
-	if err != nil {
-		return nil, err
-	}
-	// Every text is looked at, in one order, so that the answer is the same every time: a reference
-	// wins, else the first text over a bound.
-	var over *ingest.Refusal
-	var out []places.Key
+	return machines, sources, err
+}
+
+// storedSources reads every text, in one order, so that the answer is the same every time: over is the
+// first one over a bound, which is left out.
+func storedSources(sources map[string]storedSource) (bodies map[string]ingest.Sanitized, over *ingest.Refusal, err error) {
+	bodies = map[string]ingest.Sanitized{}
 	for _, revision := range slices.Sorted(maps.Keys(sources)) {
 		s := sources[revision]
 		body, err := ingest.Stored(s.document, s.declarations)
@@ -577,20 +606,19 @@ func referencesAt(ctx context.Context, tx *sql.Tx, q *request, cluster, place, m
 			continue
 		}
 		if err != nil {
-			return nil, fmt.Errorf("source %s: %w", revision, err)
+			return nil, nil, fmt.Errorf("source %s: %w", revision, err)
 		}
-		refs, err := places.References(body)
-		if err != nil {
-			return nil, fmt.Errorf("source %s: %w", revision, err)
-		}
-		out = append(out, refs...)
+		bodies[revision] = body
 	}
-	if over != nil { // The source is not named: this route names none, and the caller may not read every one.
-		return out, refuse(http.StatusUnprocessableEntity, "validation-failed",
-			"A stored text that counts here is too large or too deeply nested to be read, so this change cannot be checked.").
-			with("rule", string(over.Rule))
-	}
-	return out, nil
+	return bodies, over, nil
+}
+
+// textOverBound refuses a write that cannot look at a stored text. The source is not named: this route
+// names none, and the caller may not read every one.
+func textOverBound(over *ingest.Refusal) *refusal {
+	return refuse(http.StatusUnprocessableEntity, "validation-failed",
+		"A stored text that counts here is too large or too deeply nested to be read, so this change cannot be checked.").
+		with("rule", string(over.Rule))
 }
 
 // undoChange is DELETE /clusters/{id}/changes/{change}: the row goes, whoever wrote it.
@@ -651,7 +679,7 @@ func listChanges(a *API, w http.ResponseWriter, q *request) {
 				may[m] = ok
 			}
 			if !ok {
-				out.Items[i].Value = nil
+				out.Items[i].hide()
 			}
 		}
 		return "", out, nil
