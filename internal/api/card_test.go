@@ -52,6 +52,9 @@ func TestChangeCard(t *testing.T) {
 		t.Helper()
 		rec := c.post(token, body)
 		t.Logf("POST changes %s\n  -> %d %s", body, rec.Code, strings.TrimSpace(rec.Body.String()))
+		if status >= 400 {
+			return wantProblem(t, rec, status, "conflict")
+		}
 		return decode[map[string]any](t, rec, status)
 	}
 	typed := cardBody(c.machine, "eth0", list("192.0.2.10/24"), list("192.0.2.1"), false)
@@ -240,7 +243,9 @@ func TestChangeCardRefusals(t *testing.T) {
 // §3.7 "overlaps": a setting row that holds the old list and a card of the machine do not stand
 // together, in either order.
 func TestChangeCardOverlaps(t *testing.T) {
-	c := newChangeEnv(t, cardOwn())
+	// No reference stands in this list: one would refuse the write of the block around it.
+	c := newChangeEnv(t, &seededBase{document: "version: v1alpha1\nmachine:\n  type: worker\n  network:\n    interfaces:\n" +
+		"      - interface: eth0\n        dhcp: true\n", embedded: "[]", references: []string{}})
 	c.imported("document", "h-importer")
 	importer := c.human("h-importer")
 	block := set(c.machine, "", "/machine/network", "{}")
@@ -287,7 +292,9 @@ func TestComparisonCard(t *testing.T) {
 	}{
 		"old list":  {oldList, comparisonFragment(), typed, []string{list}, ""},
 		"documents": {documents, comparisonFragment(), typed, []string{"DHCPv4Config/eth0 ", "LinkConfig/eth0 /addresses", "LinkConfig/eth0 /routes"}, ""},
-		"neither":   {"version: v1alpha1\nmachine:\n  env: {A: a}\n", comparisonFragment(), typed, []string{list}, ""},
+		"DHCP on in documents": {yamlDoc("LinkConfig", "name: eth0\nmtu: 9000\n"), comparisonFragment(),
+			`{"addresses":[],"gateways":[],"dhcp":true}`, []string{"DHCPv4Config/eth0 "}, ""},
+		"neither": {"version: v1alpha1\nmachine:\n  env: {A: a}\n", comparisonFragment(), typed, []string{list}, ""},
 		"a library list for another card": {"version: v1alpha1\nmachine:\n  env: {A: a}\n",
 			"version: v1alpha1\nmachine:\n  network:\n    interfaces:\n      - interface: eth1\n        dhcp: true\n", typed, nil, "two places give two lists"},
 		"an address that the rules refuse": {oldList, comparisonFragment(), `{"addresses":["192.0.2.0/24"],"gateways":[],"dhcp":false}`, nil,

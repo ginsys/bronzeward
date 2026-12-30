@@ -813,11 +813,13 @@ func (b *comparisonBody) settings(read readPlaces, rows []waitingRow, stored []c
 }
 
 // differs reports whether a machine gets another thing at k. Nothing, a delete and an empty list or
-// block are the same to it.
+// block are the same to it, but for a DHCPv4 document: with nothing but its name it runs DHCP on its
+// card.
 func differs(was, is map[places.Key]places.Side, k places.Key) bool {
 	a, stood := was[k]
 	b, stands := is[k]
-	stood, stands = stood && !a.Deletes() && !a.Empty(), stands && !b.Deletes() && !b.Empty()
+	document := k.Pointer == "" && strings.HasPrefix(k.Document, "DHCPv4Config/")
+	stood, stands = stood && !a.Deletes() && (document || !a.Empty()), stands && !b.Deletes() && (document || !b.Empty())
 	return stood != stands || stood && !a.Says(b)
 }
 
