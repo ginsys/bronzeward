@@ -741,7 +741,7 @@ describe("a name is sent as it stands, and discovery's failures are whole senten
 
   test("an unsupported contract and a cluster with no control-plane member answer in whole sentences", async () => {
     for (const [found, why] of [
-      [{ ...DISCOVERY, supported: false }, "Contract v1.14 is not the contract of the machinery in this server, so it would refuse the cluster."],
+      [{ ...DISCOVERY, contract: "v1.16", supported: false }, "Contract v1.16 is not one this server supports (supported: v1.14, v1.15), so it would refuse the cluster."],
       [{ ...DISCOVERY, members: MEMBERS.map((m) => ({ ...m, answered: false })) }, "No control-plane member answered, so no address can carry the first key. Run it again once one does."],
     ] as const) {
       const s = new Server();

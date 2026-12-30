@@ -30,6 +30,8 @@ const endpointsNote = "with no --endpoint, the context's endpoints are tried in 
 var (
 	discoverTyped  = discover.Discover
 	discoverListed = discover.DiscoverListed
+	// A test binary records no modules, so a test gives the list itself.
+	supportedContracts = discover.SupportedContracts
 )
 
 // discoverEach reads the cluster at the endpoint given with --endpoint, which is the only one tried. With none
@@ -237,7 +239,7 @@ func discoverLines(x *client.Context, res discover.Result, file, talosContext, o
 	out = append(out, "", "Members:")
 	out = append(out, strings.Split(strings.TrimRight(table.String(), "\n"), "\n")...)
 	if !res.Supported {
-		return append(out, "", sf("Not recorded: contract %s is not the contract of the machinery in this client, so the server would refuse the cluster.", res.Contract))
+		return append(out, "", sf("Not recorded: contract %s is not one this client supports (supported: %s), so the server would refuse the cluster.", res.Contract, strings.Join(supportedContracts(), ", ")))
 	}
 	endpoint := "<https url>"
 	if res.KubernetesEndpoint != "" {

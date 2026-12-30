@@ -92,6 +92,9 @@ var linkedMachinery = func() string {
 	return machineryVersion(bi)
 }
 
+// SupportedContracts are the contracts a Result of this build can call supported.
+func SupportedContracts() []string { return contract.Supported.Contracts(linkedMachinery()) }
+
 // machineryVersion is the version of the machinery module bi records, "" when there is none or a
 // replacement stands in for it: the linked version is then in Replace, and the server's renderer
 // refuses a replacement the same way.
