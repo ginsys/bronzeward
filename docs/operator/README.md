@@ -48,7 +48,7 @@ Bronzeward supports one deployment profile
 - PostgreSQL as the database (evidence on 17.11), one server;
 - OpenBao KV v2 and Transit as the secret and artifact-encryption provider (evidence on 2.6.1),
   one node, one unseal share;
-- Talos clusters reached directly through each node's Talos API (design baseline v1.14.7; a cluster's Talos version is v1.14 or v1.15; the fixture runs v1.14.7; a node label applied in no-reboot mode is evidenced as active on the v1.14.5 fixture and no other class is, ginsys/bronzeward#714).
+- Talos clusters reached directly through each node's Talos API (design baseline v1.14.7; a cluster's Talos version is v1.14 or v1.15; the fixture runs v1.14.7, and v1.15 was tested in [one run on disposable nodes](../design/research/20261230-talos-115-clusters.md); a node label applied in no-reboot mode is evidenced as active on the v1.14.5 fixture and no other class is, ginsys/bronzeward#714).
 
 No other database or provider is supported. Several Bronzeward instances can share one database: that is
 tested in CI, and two pods behind one Service were measured on a throwaway cluster
