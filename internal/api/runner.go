@@ -50,6 +50,14 @@ type imported struct {
 // the run's last write is unknown. The lease decides what happens next.
 var errStop = errors.New("the run stops")
 
+// commitError is a COMMIT that was not confirmed. errors.Is finds errStop in it, so a run ends
+// without an outcome, and finds its cause. Its text says nothing of a run: a loop that only tries
+// again logs it too.
+type commitError struct{ cause error }
+
+func (e commitError) Error() string   { return "COMMIT: " + e.cause.Error() }
+func (e commitError) Unwrap() []error { return []error{errStop, e.cause} }
+
 // errPaused ends a run whose claim paused for the operator's review (compilation §3.6): the
 // envelope is stored and the operation stays running until a mark or a continuation takes it.
 var errPaused = errors.New("the run paused for the operator's review")
@@ -544,7 +552,7 @@ func (a *API) attemptTx(ctx context.Context, fn func(*sql.Tx) error) error {
 		commit = a.o.commit
 	}
 	if err := commit(tx); err != nil {
-		return fmt.Errorf("%w: COMMIT: %w", errStop, err)
+		return commitError{err}
 	}
 	return nil
 }
