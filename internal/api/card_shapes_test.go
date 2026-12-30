@@ -356,9 +356,10 @@ func TestEditCardSpellings(t *testing.T) {
 		}
 	}
 	t.Log("taken", taken, seen)
-	// Far below the writes that are taken today, a form is refused as a whole.
-	if taken < 200 {
-		t.Errorf("only %d writes were taken", taken)
+	// The exact counts, so that a write that stops being taken is seen. A change that means to move one, or a
+	// new spelling or layout, states the new counts here.
+	if taken != 370 || seen["not kept"] != 5 {
+		t.Errorf("taken %d, not kept %d; want 370 and 5", taken, seen["not kept"])
 	}
 }
 
