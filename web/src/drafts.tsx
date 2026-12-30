@@ -1388,9 +1388,11 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
   // in this draft names, else the one it is published for; any other entry reads the draft's cluster.
   const clusterContract = useClusterContract(draft.cluster);
   const readFor = shared ? (entryContract ?? (published.state === "shown" ? (published.content.contract ?? undefined) : undefined)) : undefined;
-  // Once the entry left, the published fragment is read no more: the version its fields were read with stays.
+  // Once the entry left, the published fragment is read no more, and after a stale-base refusal it is read again: the version the
+  // fields were read with stays, until an answer names another or none (ginsys/bronzeward#1801).
   const lastFor = useRef(readFor);
-  if (!gone) lastFor.current = readFor;
+  const unanswered = readFor === undefined && (published.state === "reading" || published.state === "failed");
+  if (!gone && !unanswered) lastFor.current = readFor;
   const madeFor = lastFor.current;
   const parsed = useParsed(held.document, madeFor ?? clusterContract, true, held.marks);
   const docs = parsed?.state === "fields" ? parsed.docs : [];
