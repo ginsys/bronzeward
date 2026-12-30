@@ -50,12 +50,25 @@ describe("the list of kinds a new document can be", () => {
     expect((await kinds(true)).map((k) => k.def)).toEqual(want);
   });
 
+  // ginsys/bronzeward#1212: the server takes no InlineDataVolumeConfig (compilation.md §2.3), so the chooser offers none.
+  test("v1.15's list is every choice of its schema but InlineDataVolumeConfig, each in a named group", async () => {
+    const schema = await schemaFor("v1.15");
+    const secrets = await secretFieldsFor("v1.15");
+    if (!schema.form || !secrets.list) throw new Error("no schema or no secret list");
+    const all = schema.schema.oneOf.map((c) => c.$ref.replace(/^#\/\$defs\//, ""));
+    const refused = all.filter((d) => d.includes("InlineDataVolumeConfig"));
+    expect(refused).toHaveLength(1);
+    for (const shared of [false, true]) expect(documentKinds(schema, secrets, shared).map((k) => k.def)).toEqual(all.filter((d) => d !== refused[0]));
+    expect(all.filter((d) => kindGroup(d) === OTHER_KINDS)).toEqual([]);
+  });
+
   // ginsys/bronzeward#1543, step 1: the chooser groups the kinds by the package the schema names each in.
   test("every kind of v1.14 stands in one named group and none in Other", async () => {
     const list = await kinds();
     const count = new Map<string, number>();
     for (const k of list) count.set(kindGroup(k.def), (count.get(kindGroup(k.def)) ?? 0) + 1);
-    expect([...count.keys()].sort()).toEqual([...KIND_GROUPS].filter((g) => g !== OTHER_KINDS).sort());
+    // etcd and virtual machines have documents of their own from v1.15 on.
+    expect([...count.keys()].sort()).toEqual([...KIND_GROUPS].filter((g) => g !== OTHER_KINDS && g !== "etcd" && g !== "Virtual machines").sort());
     expect(count.has(OTHER_KINDS)).toBe(false);
     expect([...count.values()].reduce((a, b) => a + b, 0)).toBe(89);
     expect(kindGroup("network.BondConfigV1Alpha1")).toBe("Network");

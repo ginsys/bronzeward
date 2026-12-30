@@ -46,7 +46,7 @@ describe("the schema of a contract", () => {
     [undefined, "no-contract"],
     [null, "no-contract"],
     ["", "no-contract"],
-    ["v1.15", "unsupported-contract"],
+    ["v1.16", "unsupported-contract"],
     ["v1.13", "unsupported-contract"],
     ["v1.14.5", "unsupported-contract"],
     ["1.14", "unsupported-contract"],
@@ -64,7 +64,7 @@ describe("the schema of a contract", () => {
   });
 
   test("an unsupported contract is named in the result, a missing one is not", async () => {
-    expect(await schemaFor("v1.15")).toEqual({ form: false, reason: "unsupported-contract", contract: "v1.15" });
+    expect(await schemaFor("v1.16")).toEqual({ form: false, reason: "unsupported-contract", contract: "v1.16" });
     expect(await schemaFor(null)).toEqual({ form: false, reason: "no-contract" });
   });
 

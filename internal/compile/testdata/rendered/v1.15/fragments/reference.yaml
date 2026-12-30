@@ -1,0 +1,13 @@
+machine:
+  env:
+    SYNTHETIC_TOKEN: !bwref app/token
+cluster:
+  inlineManifests:
+    - name: app
+      contents: |
+        apiVersion: v1
+        kind: ConfigMap
+        metadata:
+          name: app
+        data:
+          token: !bwref app/token

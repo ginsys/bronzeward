@@ -370,20 +370,22 @@ func TestInventoryIdentityKeys(t *testing.T) {
 // §9.1, §9.4: inventory bodies are checked before any transaction, and neither the answer nor the
 // log repeats a submitted value.
 // A cluster is registered only with a contract on the list of supported contracts that this build's
-// machinery is not older than (compilation.md §10.2): v1.13 and v1.15 are refused, v1.14 is
-// accepted, and the message names the supported contracts. It needs no database.
+// machinery is not older than (compilation.md §10.2): v1.13 and v1.16 are refused, v1.14 and v1.15
+// are accepted, and the message names the supported contracts. It needs no database.
 func TestClusterContractIsOnTheList(t *testing.T) {
 	check := func(contract string) error {
 		in := &clusterInput{Name: "x", Endpoint: "https://a.test", Contract: contract, TalosClusterID: talosClusterID("contract")}
 		return in.check(nil)
 	}
-	if err := check("v1.14"); err != nil {
-		t.Fatalf("v1.14: %v", err)
+	for _, contract := range []string{"v1.14", "v1.15"} {
+		if err := check(contract); err != nil {
+			t.Errorf("%s: %v", contract, err)
+		}
 	}
-	for _, contract := range []string{"v1.13", "v1.15", "v2.14"} {
+	for _, contract := range []string{"v1.13", "v1.16", "v2.14"} {
 		err := check(contract)
-		if err == nil || !strings.Contains(err.Error(), "only v1.14") {
-			t.Errorf("%s: got %v, want a refusal naming v1.14", contract, err)
+		if err == nil || !strings.Contains(err.Error(), "only v1.14, v1.15") {
+			t.Errorf("%s: got %v, want a refusal naming v1.14 and v1.15", contract, err)
 		}
 	}
 	if err := check("1.14"); err == nil || strings.Contains(err.Error(), "not supported") {
@@ -416,7 +418,7 @@ func TestInventoryRefusals(t *testing.T) {
 		"empty port":                     {"/clusters", `{"name":"x","endpoint":"https://` + marker + `.test:","contract":"v1.14"` + tc + `}`, 400, "invalid-request"},
 		"contract patch":                 {"/clusters", `{"name":"x","endpoint":"https://a.test","contract":"v1.14.5-` + marker + `"` + tc + `}`, 400, "invalid-request"},
 		"contract of the previous minor": {"/clusters", `{"name":"x","endpoint":"https://a.test","contract":"v1.13"` + tc + `}`, 400, "invalid-request"},
-		"contract of the next minor":     {"/clusters", `{"name":"x","endpoint":"https://a.test","contract":"v1.15"` + tc + `}`, 400, "invalid-request"},
+		"contract of the next minor":     {"/clusters", `{"name":"x","endpoint":"https://a.test","contract":"v1.16"` + tc + `}`, 400, "invalid-request"},
 		"blank name":                     {"/clusters", `{"name":"  ","endpoint":"https://a.test","contract":"v1.14"` + tc + `}`, 400, "invalid-request"},
 		"name missing":                   {"/clusters", `{"endpoint":"https://a.test","contract":"v1.14"` + tc + `}`, 400, "invalid-request"},
 		"no talos endpoint":              {"/machines", `{"cluster":"` + cl + `","smbiosUuid":"` + uuidA + `","platform":"metal"}`, 400, "invalid-request"},

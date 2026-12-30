@@ -139,7 +139,7 @@ describe("the imported configuration page, parsed", () => {
   });
 
   test("a contract with no schema shows the text under one sentence, with no switch", async () => {
-    await open(serve(TEXT, "v1.15").reads);
+    await open(serve(TEXT, "v1.16").reads);
     expect(fields()).toBeNull();
     expect(box.querySelector('[data-testid="no-fields"]')!.textContent).toBe("There are no fields for this cluster's contract: the console holds the Talos schema of other versions only. The text is shown.");
     expect(textarea()!.value).toBe(TEXT);

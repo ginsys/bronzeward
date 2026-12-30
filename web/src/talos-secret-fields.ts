@@ -45,6 +45,10 @@ const assets: Readonly<Record<string, Loader>> = {
     list: (await import("./talos-secret-fields/v1.14.json?raw")).default,
     addendum: (await import("./talos-secret-fields/v1.14.addendum.json?raw")).default,
   }),
+  "v1.15": async () => ({
+    list: (await import("./talos-secret-fields/v1.15.json?raw")).default,
+    addendum: (await import("./talos-secret-fields/v1.15.addendum.json?raw")).default,
+  }),
 };
 
 /** The contracts that have a secret-field list in this build, in no promised order. */

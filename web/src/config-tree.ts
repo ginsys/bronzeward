@@ -606,8 +606,10 @@ export const OTHER_KINDS = "Other kinds";
 const GROUP_PACKAGES: readonly (readonly [string, readonly string[]])[] = [
   ["Network", ["network"]],
   ["Kubernetes", ["k8s"]],
+  ["etcd", ["etcd"]],
   ["Disks and volumes", ["block", "storage"]],
   ["System and runtime", ["runtime", "hardware", "extensions", "security", "container"]],
+  ["Virtual machines", ["hypervisor"]],
   ["Images and registries", ["cri"]],
   ["Discovery and SideroLink", ["cluster", "siderolink"]],
   ["The whole configuration, old form", ["v1alpha1"]],
@@ -619,15 +621,18 @@ export function kindGroup(def: string): string {
   return GROUP_PACKAGES.find(([, packages]) => packages.includes(pkg))?.[0] ?? OTHER_KINDS;
 }
 
+// The server takes no InlineDataVolumeConfig (compilation.md §2.3 step 2): its file names can be secret.
+const REFUSED_DEF = "block.InlineDataVolumeConfigV1Alpha1";
+
 /**
- * Every document kind of the schema's top-level choice, in the schema's order, whatever it takes to write: a kind the form cannot
- * write stays in the list, with the reason (`route`), so the list is the schema's and not the form's. What a required field takes is
+ * Every document kind of the schema's top-level choice that the server takes, in the schema's order, whatever it takes to write: a
+ * kind the form cannot write stays in the list, with the reason (`route`), so the list is the schema's and not the form's. What a required field takes is
  * decided by `offerAt` from its whole path, as for an add, so a listed secret takes a reference only and nothing is offered below it.
  */
 export function documentKinds(schema: FormSchema, secrets: SecretFields, shared: boolean): KindChoice[] {
   const defs = schema.schema.$defs as unknown as Sch;
-  return schema.schema.oneOf.map(({ $ref }): KindChoice => {
-    const def = $ref.replace(/^#\/\$defs\//, "");
+  const offered = schema.schema.oneOf.map(({ $ref }) => $ref.replace(/^#\/\$defs\//, "")).filter((def) => def !== REFUSED_DEF);
+  return offered.map((def): KindChoice => {
     const s: Sch = isObj(defs[def]) ? defs[def] : {};
     const props = isObj(s["properties"]) ? s["properties"] : {};
     const one = (p: string, v: string) => (isObj(props[p]) && Array.isArray(props[p]["enum"]) && typeof props[p]["enum"][0] === "string" ? (props[p]["enum"][0] as string) : v);

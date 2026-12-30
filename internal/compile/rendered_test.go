@@ -167,6 +167,8 @@ func renderedMaterial(t *testing.T, contract string) map[string]string {
 		"trustd-token": b.TrustdInfo.Token, "bootstrap-token": b.Secrets.BootstrapToken,
 		"os-ca-crt": e(b.Certs.OS.Crt), "os-ca-key": e(b.Certs.OS.Key),
 		"etcd-ca-crt": e(b.Certs.Etcd.Crt), "etcd-ca-key": e(b.Certs.Etcd.Key),
+		// v1.15 holds the etcd CA in a document of its own, as PEM.
+		"etcd-ca-pem-crt": string(b.Certs.Etcd.Crt), "etcd-ca-pem-key": string(b.Certs.Etcd.Key),
 		"cluster-id": b.Cluster.ID, "cluster-secret": b.Cluster.Secret,
 		"secretbox-secret": b.Secrets.SecretboxEncryptionSecret,
 		"k8s-ca-crt":       string(b.Certs.K8s.Crt), "k8s-ca-key": string(b.Certs.K8s.Key),

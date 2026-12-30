@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"github.com/siderolabs/talos/pkg/machinery/compatibility/talos114"
+	"github.com/siderolabs/talos/pkg/machinery/compatibility/talos115"
 )
 
 // Entry is one supported contract and the Kubernetes versions it runs: from Min, inclusive, to Max,
@@ -22,14 +23,19 @@ type Entry struct {
 // List is a list of supported contracts.
 type List []Entry
 
-// Supported is the list every place reads. It holds v1.14 only: a contract joins it with evidence
-// for it and with the checks compilation.md §10.2 names, never by being linkable. Its window is the
+// Supported is the list every place reads. It holds v1.14 and v1.15: a contract joins it with evidence
+// for it and with the checks compilation.md §10.2 names, never by being linkable. Each window is the
 // machinery's own constants for that minor, which stay in the module after the library moves on.
 var Supported = List{{
 	Contract: "v1.14",
 	Min:      [3]uint64{talos114.MinimumKubernetesVersion.Major, talos114.MinimumKubernetesVersion.Minor, talos114.MinimumKubernetesVersion.Patch},
 	Max:      [3]uint64{talos114.MaximumKubernetesVersion.Major, talos114.MaximumKubernetesVersion.Minor, talos114.MaximumKubernetesVersion.Patch},
 	Default:  [3]uint64{1, 37, 1},
+}, {
+	Contract: "v1.15",
+	Min:      [3]uint64{talos115.MinimumKubernetesVersion.Major, talos115.MinimumKubernetesVersion.Minor, talos115.MinimumKubernetesVersion.Patch},
+	Max:      [3]uint64{talos115.MaximumKubernetesVersion.Major, talos115.MaximumKubernetesVersion.Minor, talos115.MaximumKubernetesVersion.Patch},
+	Default:  [3]uint64{1, 38, 0},
 }}
 
 var (

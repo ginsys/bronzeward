@@ -239,6 +239,31 @@ func TestSecretFieldAssets(t *testing.T) {
 	}
 }
 
+// Talos v1.15 adds documents that hold credentials. The committed list names them through the
+// machinery's own redaction, so a fill or a bump that loses one fails here (ginsys/bronzeward#1212).
+func TestV115ListNamesItsCredentials(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join(listDir, "v1.15.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Kinds map[string]kindOf `json:"kinds"`
+	}
+	if err := json.Unmarshal(b, &doc); err != nil {
+		t.Fatal(err)
+	}
+	for def, p := range map[string]string{
+		"etcd.EtcdCAConfigV1Alpha1":                "/issuingCA/key",
+		"k8s.KubeAuthorizerConfigV1Alpha1":         "/kubeconfig",
+		"k8s.KubeCredentialProviderConfigV1Alpha1": "/configFiles/*/content",
+		"network.BGPInstanceConfigV1Alpha1":        "/neighbors/*/authPassword",
+	} {
+		if !slices.Contains(doc.Kinds[def].Secrets, p) {
+			t.Errorf("%s: no %s in %v", def, p, doc.Kinds[def].Secrets)
+		}
+	}
+}
+
 // kindOf is one kind of a generated list.
 type kindOf struct {
 	Status  string   `json:"status"`
@@ -252,7 +277,12 @@ type kindOf struct {
 
 func generated(t *testing.T) map[string]kindOf {
 	t.Helper()
-	b, err := Generate(readSchema(t, schemaDir, "v1.14"), "v1.14")
+	return generatedFor(t, "v1.14")
+}
+
+func generatedFor(t *testing.T, c string) map[string]kindOf {
+	t.Helper()
+	b, err := Generate(readSchema(t, schemaDir, c), c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -264,7 +294,7 @@ func generated(t *testing.T) map[string]kindOf {
 	if err := json.Unmarshal(b, &doc); err != nil {
 		t.Fatal(err)
 	}
-	if doc.Contract != "v1.14" {
+	if doc.Contract != c {
 		t.Fatalf("contract %q", doc.Contract)
 	}
 	// The file states what its words mean, so a reader of the file alone does not take
