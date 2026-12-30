@@ -76,14 +76,19 @@ Results hold for that topology only. A cluster can also have Talos v1.15; the fi
   ([protected import](clients/protected-import.md#a-secret-found-after-the-import-hide-the-stored-copy)).
 - **Leak scanning is exact-copy.** The checks that no secret value leaked look for exact copies of
   each value only.
-- **A credential inside a manifest URL is not hidden by itself.** This holds for v1.14 and v1.15. A
-  password or token written in the user information or the query string of the `url` of a
-  `KubeExternalManifestConfig`, or of an entry of `cluster.externalCloudProvider.manifests`, is
-  stored as text and shown in the form, the review and the diff, unless you mark the value as secret
-  ([editing](clients/editing.md)). For a `KubeExternalManifestConfig`, put the credential in the
-  document's `headers`, which the form treats as secret. `cluster.externalCloudProvider.manifests`
-  has no headers, so mark the value there. A shared fragment holds no secret: keep such a URL, or
-  its header, in a cluster's own fragment.
+- **A credential in a field that Talos does not mark is not hidden by itself.** It is stored as text
+  and shown in the form, the review and the diff, unless you mark the value as secret
+  ([editing](clients/editing.md)). This holds for v1.14 and v1.15. Two examples:
+  - a password or token written in the user information or the query string of the `url` of a
+    `KubeExternalManifestConfig`, or of an entry of `cluster.externalCloudProvider.manifests`;
+  - a value of an environment variable: in the `env` of a `KubeAPIServerConfig`,
+    `KubeControllerManagerConfig` or `KubeSchedulerConfig`, in the `configuration` of a
+    `KubeCredentialProviderConfig`, in the `environment` of an `ExtensionServiceConfig` or a
+    `ContainerConfig`, in the `variables` of an `EnvironmentConfig`, or in `machine.env`.
+
+  Where the document has `headers`, as a `KubeExternalManifestConfig` does, put the download's
+  credential there: the form treats them as secret. A shared fragment holds no secret: keep such a
+  value in a cluster's own fragment.
 - **A scenario shows only the paths it drove.**
 
 ## Gaps the specification review recorded
