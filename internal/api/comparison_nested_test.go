@@ -309,6 +309,20 @@ func TestComparisonNested(t *testing.T) {
 							plain = append(plain, places.Text{At: places.Place{Kind: places.All}, Own: true, Body: body, Keys: map[string]string{}})
 						}
 					}
+					// What today's order gives: of the stored texts after the item, and with the rows too.
+					baseToday, baseOK := compose(baseTexts)
+					edited, editedOK := compose(append([]places.Text{plain[0]}, list...))
+					// Texts that do not compose with the item are not compared, whatever the rows do.
+					if !*b.Compared && b.Reason == "not-composed" && b.Unreadable == unreadableChanges {
+						if _, all := compose(plain); baseOK && editedOK && all {
+							fault("not compared", "not-composed, and the texts compose")
+							return
+						}
+						mu.Lock()
+						defer mu.Unlock()
+						notCompared[b.Reason+" "+b.Unreadable]++
+						return
+					}
 					// A row that the write takes can still have no place in the stored text.
 					if slices.ContainsFunc(b.Blocked, func(x comparisonBlocked) bool { return x.Kind == blockedDoesNotFit }) != noPlace {
 						fault("does not fit", "an edit has no place: %v, blocked %v, reason %q", noPlace, b.Blocked, b.Reason)
@@ -424,13 +438,11 @@ func TestComparisonNested(t *testing.T) {
 						})
 					}
 
-					// What today's order gives: of the stored texts after the item, and with the rows too.
-					today, ok := compose(baseTexts)
-					if !ok {
+					today := baseToday
+					if !baseOK {
 						fault("compared", "the texts after the item do not compose")
 						return
 					}
-					edited, editedOK := compose(append([]places.Text{plain[0]}, list...))
 
 					// a. would says what the places give where a change wins, else what today's order gives.
 					want, wins := map[string]any{}, map[string]bool{}
@@ -439,8 +451,15 @@ func TestComparisonNested(t *testing.T) {
 							if blocks(f) {
 								continue
 							}
+							// Today's order stays; an unset takes its value out of it.
+							if !slices.ContainsFunc(waits[:typedRows], func(w waitingRow) bool {
+								return w.place == "machine" && w.act == string(places.ActUnset) && w.key.Meets(f.Key)
+							}) {
+								want[pointer] = composedAt(today, pointer)
+								continue
+							}
 							if !editedOK {
-								fault("compared", "the texts with the rows do not compose")
+								fault("compared", "the texts with the unset do not compose")
 								return
 							}
 							want[pointer] = composedAt(edited, pointer)
@@ -457,7 +476,16 @@ func TestComparisonNested(t *testing.T) {
 							own := func(x places.Side) bool { return x.Node != nil && x.Text == 0 }
 							return own(s.Winner) || slices.ContainsFunc(s.Beats, own) || slices.ContainsFunc(s.Same, own)
 						}
-						wins[pointer] = typed || appended || !reflect.DeepEqual(v, before) || ownIn(was) && !ownIn(s)
+						// A typed leave-out that wins takes all that is at and inside its setting.
+						left := v == nil && slices.ContainsFunc(decided.Settings, func(o places.Setting) bool {
+							k := o.Key.Pointer
+							return o.Key.Document == "" && (pointer == k || strings.HasPrefix(pointer, k+"/")) && o.Winner.Deletes() &&
+								slices.ContainsFunc(waits[:typedRows], func(w waitingRow) bool {
+									n, holds := in[w.id]
+									return holds && w.act == string(places.ActLeaveOut) && o.Winner.Text == n && within(o.Winner.Key, w.key)
+								})
+						})
+						wins[pointer] = typed || appended || left || !reflect.DeepEqual(v, before) || ownIn(was) && !ownIn(s)
 						if wins[pointer] {
 							want[pointer] = v
 						} else {
@@ -473,7 +501,8 @@ func TestComparisonNested(t *testing.T) {
 							if wins[pointer] && !emptyValue(want[pointer]) {
 								want[in] = nil
 							}
-							if wins[in] && want[in] != nil {
+							// An empty block that a change writes is shown as written, also beside what it holds.
+							if wins[in] && want[in] != nil && !(wins[pointer] && reflect.DeepEqual(want[pointer], map[string]any{})) {
 								want[pointer] = nil
 							}
 						}
