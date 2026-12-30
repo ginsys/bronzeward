@@ -166,6 +166,20 @@ describe("one machine", () => {
     expect(t).not.toContain("Stays:");
   });
 
+  test("the same value from another text is shown on both sides", async () => {
+    const t = await one(answer("mch_w1", { settings: [setting({ stored: is("60", own("60")), would: is("60", fragment("60")), changed: false })] }));
+    expect(t).toContain("Today: 60its own settings");
+    expect(t).toContain("With the changes: 60all machines, fragment platform");
+    expect(t).not.toContain("Stays:");
+  });
+
+  test("a refusal on a machine that no change reaches is told in its line and opens it", async () => {
+    serve([change("chg_1", { place: "worker" })], [mch("mch_w1", "w1", "controlplane")], { mch_w1: answer("mch_w1", { machine: { id: "mch_w1", name: "w1", role: "controlplane" }, changes: [], refused: [{ cause: "no-revision", fragment: "gpu" }] }) });
+    await mount();
+    expect(summaries()).toEqual(["w1 No waiting change reaches it. Cannot be saved: a publication would refuse a fragment or profile"]);
+    expect(entry("w1").open).toBe(true);
+  });
+
   test.each([
     ["a fragment for this machine", { place: "machine" }],
     ["Workers", { place: "role", own: true }],
@@ -448,36 +462,15 @@ describe("when the list moves", () => {
     expect(words()).not.toContain("With the changes:");
   });
 
-  test("no more than four requests are on the wire after the page was left and opened again", async () => {
+  test("the list reads four machines at a time, and a machine that a person opens is asked at once", async () => {
     const six = [1, 2, 3, 4, 5, 6].map((n) => mch(`mch_w${n}`, `w${n}`));
-    const wire: ((r: unknown) => void)[] = [];
-    serve([change("chg_1")], six);
-    for (const m of six) served[comparisonPath(CL, m.id)] = () => new Promise((r) => void wire.push(r));
-    await mount();
-    await act(async () => root.unmount());
-    root = createRoot(box);
-    await mount();
-    expect(comparisons()).toHaveLength(4);
-    await act(async () => wire.splice(0).forEach((r) => r({ kind: "ok", data: answer("mch_w1") })));
-    await settle();
-    expect(comparisons()).toHaveLength(8);
-  });
-
-  test("no more than four requests are on the wire, those of the list before included", async () => {
-    const six = [1, 2, 3, 4, 5, 6].map((n) => mch(`mch_w${n}`, `w${n}`));
-    const wire: ((r: unknown) => void)[] = [];
     serve(two, six);
-    for (const m of six) served[comparisonPath(CL, m.id)] = () => new Promise((r) => void wire.push(r));
+    for (const m of six) served[comparisonPath(CL, m.id)] = () => new Promise(() => {});
     await mount();
     expect(comparisons()).toHaveLength(4);
-    served[LIST] = { items: [two[1]] };
-    answers = [new Response(null, { status: 204, headers: { "Bronzeward-Epoch": "e1" } })];
-    await press(box.querySelector("button[data-undo]")!);
-    expect(box.querySelectorAll("button[data-undo]")).toHaveLength(1);
-    expect(comparisons()).toHaveLength(4);
-    await act(async () => wire.splice(0).forEach((r) => r({ kind: "ok", data: answer("mch_w1") })));
-    await settle();
-    expect(comparisons()).toHaveLength(8);
+    await press(entry("w5").querySelector("summary")!);
+    expect(comparisons().at(-1)).toBe(comparisonPath(CL, "mch_w5"));
+    expect(comparisons()).toHaveLength(5);
   });
 
   test.each([

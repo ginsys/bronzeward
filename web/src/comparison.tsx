@@ -190,8 +190,10 @@ function Line({ setting: s, role, touches }: { setting: ComparedSetting; role: s
   const from = s.would?.from;
   const keepsOwn = s.changed === false && from?.place === "machine" && from.own === true && from.waiting !== true && (s.would?.beats?.some((b) => b.waiting) ?? false);
   // Nothing, a delete and an empty list or block are the same to the server: they "stay" only where both sides read the
-  // same. On such a row an absent side is never "not set": at a block it says only that no text speaks at that exact place.
-  const stays = s.changed === false && s.would !== undefined && s.stored !== undefined && s.stored.deleted === s.would.deleted && s.stored.value === s.would.value;
+  // same and the same text gives them. On such a row an absent side is never "not set": at a block it says only that no
+  // text speaks at that exact place.
+  const gives = (v: Compared) => v.from && JSON.stringify(said(v.from, s));
+  const stays = s.changed === false && s.would !== undefined && s.stored !== undefined && s.stored.deleted === s.would.deleted && s.stored.value === s.would.value && gives(s.stored) === gives(s.would);
   const moves = s.changed === false && !stays;
   return (
     <li className="setting">

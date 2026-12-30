@@ -225,7 +225,8 @@ client shows this. Reading it changes nothing.
    shows **Today** and **With the changes**, each with the text that gives the value.
 
 - **Today** is what the published texts give. A machine can still run an older release.
-- **Stays** means that a change touches the setting and the machine keeps its value. A value that
+- **Stays** means that a change touches the setting, and the machine keeps its value from the same
+  text. Where the value is the same and another text gives it, the page shows both sides. A value that
   loses is struck through, also one that waits.
 - "Not compared" never means that nothing changes.
 - "Cannot be saved" says why. Where one change is the cause, the page names the change to undo.

@@ -1046,7 +1046,7 @@ ginsys/bronzeward#1731), reached from the cluster's page.
 - **Compared** (API revision 62, any role): below the table, **What each machine would get**, one closed section per machine by
   name (`web/src/comparison.tsx`), with one line: how many settings change, **Nothing changes**, or why it is not compared or
   cannot be saved. Open, it shows each setting that a change touches: today's value and the one with the changes, each with the
-  text that gives it, or what **Stays** and the value that loses. The first machine, by name, that the changes are known to do
+  text that gives it, or what **Stays**, the same value from the same text, and the value that loses. The first machine, by name, that the changes are known to do
   something to opens by itself, else the first that is not compared or that a publication would refuse, never after the person opened or closed one. Machines are
   read a few at a time, each time the list is read, and a machine again each time the person opens it.
   An answer about other changes than the list holds shows no line and offers **Read again**. Where every waiting change is for

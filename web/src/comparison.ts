@@ -62,9 +62,9 @@ const NONE_REACHES = "No waiting change reaches it.";
 const reached = (a: Comparison) => a.changes.some((c) => c.reaches);
 // The changes do something to the machine that is known.
 export const acts = (a: Comparison) => !a.withheld && (a.settings.some((s) => s.changed === true) || (a.blocked?.length ?? 0) > 0);
-// A change reaches the machine and there is something else to read: what it does is not known, or a publication would
-// refuse the machine, with or without the changes.
-export const unsure = (a: Comparison) => reached(a) && (a.withheld || a.compared !== true || (a.refused?.length ?? 0) > 0);
+// There is something else to read: what a change does that reaches the machine is not known, or a publication would refuse
+// the machine, with or without the changes.
+export const unsure = (a: Comparison) => (a.refused?.length ?? 0) > 0 || (reached(a) && (a.withheld || a.compared !== true));
 
 function notCompared(a: Comparison): string | false {
   if (a.withheld || a.compared === true) return false;
@@ -76,18 +76,15 @@ function notCompared(a: Comparison): string | false {
 export function lineOf(a: Comparison): string {
   const unread = notCompared(a);
   const noRole = "Its role is not recorded";
+  const why = a.blocked?.[0] !== undefined ? BLOCKED_WORDS[a.blocked[0].kind] : (a.refused?.length ?? 0) > 0 ? "a publication would refuse a fragment or profile" : undefined;
+  const cannot = why !== undefined && `Cannot be saved: ${why}`;
   if (!reached(a)) {
-    const more = [!a.machine.role && noRole, unread].filter((p) => p !== false).join(". ");
+    const more = [!a.machine.role && noRole, unread, cannot].filter((p) => p !== false).join(". ");
     return more === "" ? NONE_REACHES : `${NONE_REACHES} ${more}`;
   }
   if (a.withheld) return "Not compared for you";
   const changed = a.settings.filter((s) => s.changed === true).length;
-  const why = a.blocked?.[0] !== undefined ? BLOCKED_WORDS[a.blocked[0].kind] : (a.refused?.length ?? 0) > 0 ? "a publication would refuse a fragment or profile" : undefined;
-  const parts = [
-    changed > 0 && (changed === 1 ? "1 setting changes" : `${changed} settings change`),
-    unread,
-    why !== undefined && `Cannot be saved: ${why}`,
-  ].filter((p) => p !== false);
+  const parts = [changed > 0 && (changed === 1 ? "1 setting changes" : `${changed} settings change`), unread, cannot].filter((p) => p !== false);
   // A change at a role is listed as not reaching where no role is recorded: the line then never reads "Nothing changes" alone.
   const whole = a.changes.every((c) => c.reaches);
   const said = parts.length > 0 ? parts.join(". ") : whole ? "Nothing changes" : "The changes that reach it change nothing";

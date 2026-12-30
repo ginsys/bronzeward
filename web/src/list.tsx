@@ -222,8 +222,6 @@ export function useSettled() {
 }
 
 const AT_ONCE = 4;
-// The paths on the wire, for each client: a page that was left still has its requests there.
-const wires = new WeakMap<Reads["client"], Set<Promise<unknown>>>();
 
 // A list's items, every page of it, else the body; null where it was not read.
 async function whole(read: ReturnType<typeof useSettled>, path: string, live: () => boolean): Promise<unknown> {
@@ -242,26 +240,19 @@ async function whole(read: ReturnType<typeof useSettled>, path: string, live: ()
 // before stays up while it is read again, except where `of` changes: those answers are of something else.
 export function useEachAgain(paths: readonly string[], of = ""): readonly [ReadonlyMap<string, unknown>, (path: string) => void] {
   const read = useSettled();
-  const { client, again, view } = useReads();
+  const { again, view } = useReads();
   const [held, setHeld] = useState<{ of: string; got: ReadonlyMap<string, unknown> }>({ of, got: new Map() });
   if (held.of !== of) setHeld({ of, got: new Map() });
   const now = useRef(of);
   now.current = of;
   // The last time each path was asked: an answer to an earlier one is not taken.
   const last = useRef(new Map<string, number>());
-  // At most AT_ONCE paths are on the wire, those that a run or a page before this one asked included.
   const take = useCallback(async (path: string, live: () => boolean) => {
     const turn = (last.current.get(path) ?? 0) + 1;
     last.current.set(path, turn);
-    const wire = wires.get(client) ?? new Set<Promise<unknown>>();
-    wires.set(client, wire);
-    while (wire.size >= AT_ONCE) await Promise.race(wire);
-    if (!live()) return;
-    const one: Promise<unknown> = whole(read, path, live).finally(() => wire.delete(one));
-    wire.add(one);
-    const body = await one;
+    const body = await whole(read, path, live);
     if (live() && last.current.get(path) === turn) setHeld((h) => ({ of: h.of, got: new Map(h.got).set(path, body) }));
-  }, [read, client]);
+  }, [read]);
   const key = paths.join("\n");
   useEffect(() => {
     let live = true;
