@@ -328,11 +328,18 @@ func TestCompileMergesALayerThatHoldsTogetherOnlyWhole(t *testing.T) {
 }
 
 // A delete of a document that is not there deletes nothing, and so ends no key's history. Here the
-// library reads the delete's apiVersion as the alias's name, which makes it another document.
+// library reads the delete's apiVersion as the alias's name, which makes it another document. An input
+// check refuses such a text now; one stored before it still composes this way.
 func TestCompileKeepsTheHistoryUnderAnUnmatchedDelete(t *testing.T) {
 	newerLibrary(t, "v1.15.0")
-	other := "image: &other v1alpha1\napiVersion: *other\nkind: ContainerConfig\nname: web\nargs:\n  $patch: delete\n"
-	refusal(t, layers(t, webArgs, other, webArgs), RuleMerge)
+	other, err := ingest.Stored("image: &other v1alpha1\napiVersion: *other\nkind: ContainerConfig\nname: web\nargs:\n  $patch: delete\n",
+		ingest.Declarations{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := layers(t, webArgs, webArgs, webArgs)
+	in.Fragments[1].Text = other
+	refusal(t, in, RuleMerge)
 }
 
 // What a layer deletes no later layer merges with, and another name is another document.

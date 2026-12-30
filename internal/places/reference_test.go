@@ -420,6 +420,7 @@ func TestDecideAsBefore(t *testing.T) {
 	met := map[Rule]int{}
 	stated := 0  // runs in which a text states a delete again
 	members := 0 // runs in which a delete holds other members
+	var last, lastEvery Result
 	for i := range runs {
 		texts := make([]Text, 1+r.Intn(5))
 		bare := make([]Text, len(texts)) // texts with no other member beside a delete
@@ -462,6 +463,8 @@ func TestDecideAsBefore(t *testing.T) {
 		if withMembers(now) {
 			members++
 		}
+		same("what differs from another result", Differ(now, last), Differ(every, lastEvery))
+		last, lastEvery = now, every
 		without, _ := decide(m, nil, bare, brk)
 		same("what differs with the other members gone", len(Differ(now, without)), 0)
 		for _, s := range without.Settings {
