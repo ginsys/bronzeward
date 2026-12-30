@@ -66,7 +66,8 @@ func (a *API) buildRelease(ctx context.Context, j publishJob, c publishClients) 
 	}
 
 	u := releaseUnit{unchanged: s.unchanged, statuses: pins.statuses}
-	var kubernetes string
+	var kubernetes, first string // the version of the first machine, and what names that machine
+	var firstUnset bool
 	var claims []nodeClaim
 	artifacts := make([]compile.Materialized, 0, len(s.machines))
 	for _, m := range s.machines {
@@ -74,12 +75,18 @@ func (a *API) buildRelease(ctx context.Context, j publishJob, c publishClients) 
 		if ref != nil || err != nil {
 			return releaseUnit{}, ref, err
 		}
-		if kubernetes != "" && k != kubernetes {
-			return releaseUnit{}, refuse(http.StatusUnprocessableEntity, "validation-failed",
-				"Publication refused: the covered machines' configurations name different Kubernetes versions.").
+		if kubernetes == "" {
+			kubernetes, first, firstUnset = k, machineLabel(m.name, m.machine), compiled.KubeletImageUnset()
+		} else if k != kubernetes {
+			// Both versions are release tags that the redacted configuration or the contract's list holds.
+			detail := fmt.Sprintf("Publication refused: the covered machines' configurations name different Kubernetes versions: "+
+				"%s for machine %s and %s for machine %s.", kubernetes, first, k, machineLabel(m.name, m.machine))
+			if firstUnset || compiled.KubeletImageUnset() {
+				detail += " A configuration that sets no kubelet image counts as its contract's default version."
+			}
+			return releaseUnit{}, refuse(http.StatusUnprocessableEntity, "validation-failed", detail).
 				with("machine", m.machine).with("rule", string(compile.RuleKubernetes)), nil
 		}
-		kubernetes = k
 		um, err := machineRecords(m, compiled, s, pins)
 		err = a.fault("records", err)
 		if err != nil {

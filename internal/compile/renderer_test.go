@@ -158,16 +158,16 @@ func TestShownImage(t *testing.T) {
 		redacted, want string
 		hidden         bool
 	}{
-		"a string machine in another kind":        {legacy + "---\n" + other, "a", false},
-		"a string machine alone":                  {other, "", false},
-		"the KubeletConfig document":              {kubelet + "---\n" + other, "b", false},
-		"two images, one of each form":            {legacy + "---\n" + kubelet, "", true},
-		"a hidden key in the v1alpha1 document":   {"version: v1alpha1\nmachine:\n  \"<redacted:value>\": x\n  kubelet:\n    image: a\n", "", true},
-		"a hidden top key of the v1alpha1 one":    {"version: v1alpha1\n\"<redacted:value>\": x\n", "", true},
-		"a hidden kind key":                       {"apiVersion: v1alpha1\n\"<redacted:value>\": KubeletConfig\nimage: b\n", "", true},
-		"a hidden key of a KubeletConfig":         {"apiVersion: v1alpha1\nkind: KubeletConfig\n\"<redacted:value>\": x\nimage: b\n", "", true},
-		"a string machine in the v1alpha1 one":    {"version: v1alpha1\nmachine: q35\n", "", true},
-		"a hidden kind beside the v1alpha1 image": {legacy + "---\napiVersion: v1alpha1\nkind: \"<redacted:value>Config\"\nimage: b\n", "a", false},
+		"a string machine in another kind":      {legacy + "---\n" + other, "a", false},
+		"a string machine alone":                {other, "", false},
+		"the KubeletConfig document":            {kubelet + "---\n" + other, "b", false},
+		"two images, one of each form":          {legacy + "---\n" + kubelet, "", true},
+		"a hidden key in the v1alpha1 document": {"version: v1alpha1\nmachine:\n  \"<redacted:value>\": x\n  kubelet:\n    image: a\n", "", true},
+		"a hidden top key of the v1alpha1 one":  {"version: v1alpha1\n\"<redacted:value>\": x\n", "", true},
+		"a hidden kind key":                     {"apiVersion: v1alpha1\n\"<redacted:value>\": KubeletConfig\nimage: b\n", "", true},
+		"a hidden key of a KubeletConfig":       {"apiVersion: v1alpha1\nkind: KubeletConfig\n\"<redacted:value>\": x\nimage: b\n", "", true},
+		"a string machine in the v1alpha1 one":  {"version: v1alpha1\nmachine: q35\n", "", true},
+		"a hidden kind value is not read here":  {legacy + "---\napiVersion: v1alpha1\nkind: \"<redacted:value>Config\"\nimage: b\n", "a", false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, err := shownImage(c.redacted)

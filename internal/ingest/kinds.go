@@ -42,11 +42,12 @@ func DocumentKinds(docs []byte) (kinds []string, legacy bool) {
 	}
 }
 
-// volumeKind is the kind the save refuses (compilation.md §2.3 step 2): no supported contract knows it, and
-// its file names can be secret, which the library redacts by renaming the key, never as a value.
+// volumeKind is the kind the save refuses (compilation.md §2.3 step 2): its file names can be secret, which
+// the library redacts by renaming the key, never as a value, and a reference stands at a value only.
 const volumeKind = "InlineDataVolumeConfig"
 
-const volumeKindDetail = "no supported Talos version knows the document kind " + volumeKind
+const volumeKindDetail = "Bronzeward does not take a document of kind " + volumeKind + ": its file names can be secret, " +
+	"and Bronzeward cannot hold a file name as a secret. Take the document out, or leave the machine that needs it out of Bronzeward"
 
 // volumeKindDocs is every document ("doc[n]") of that kind, read as the machinery decodes it (through an alias, a
 // binary tag or a merge key) and also as written: the machinery drops a document of a kind and a name by the text

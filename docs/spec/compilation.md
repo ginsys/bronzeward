@@ -532,9 +532,12 @@ give a node a path that reads as an embedded document's.
      the machinery's own decoder: `yes` is a string, `1`, `true`, `~` and a date
      are not.
    - **A document of kind `InlineDataVolumeConfig`** (rule `schema-unloadable`).
-     No supported contract knows the kind, and its file names can be secret. The
-     machinery drops a document that holds only `version`, `kind` and `name`, so
-     such a one would be stored and then be missing from every release.
+     Its file names can be secret, and Bronzeward cannot hold a file name as a
+     secret: a reference stands at a value only. The refusal says so, and says
+     that the person can take the document out, or leave the machine that needs
+     it out of Bronzeward. The machinery drops a document that holds only
+     `version`, `kind` and `name`, so such a one would be stored and then be
+     missing from every release.
    - **A document that the machinery would drop although it says a kind or a
      name** (rule `schema-unloadable`): every key is `version`, `kind` or `name`,
      every key and value is a scalar, and `kind` or `name` is among the keys. The
@@ -3107,13 +3110,18 @@ outcomes through both implementations (E3 §4.3); the choice belongs to
   the documented tested path, and a stricter support policy is a
   separate decision (E3 §8). The version is the kubelet image tag of the
   validated configuration, the contract's default where none is set, and
-  every machine a release covers must name the same one **(choice §16.32)**.
+  every machine a release covers must name the same one **(choice §16.32)**. The
+  refusal of two names both machines, each by name where it has one and by
+  identifier where it has none, with its version, and where one of the two sets
+  no image it says that such a configuration counts as its contract's default.
   The window and the default are the contract's, held with its entry on the
   list, and not those of the machinery's minor: the window from the
   machinery's own constants for that minor, the default the one the machinery
   of that minor carries **(choice §16.54)**. An image is unset where neither a
   `KubeletConfig` document nor the older `machine.kubelet.image` field names
-  one (validation refuses a `KubeletConfig` document without an image); a newer
+  one (validation refuses a `KubeletConfig` document without an image). The older
+  field is read from the document without a `kind` alone: another document's key
+  of that name is not it. A newer
   machinery does not move the version judged and recorded then. Where the
   composed configuration sets an image and the redacted configuration shows none
   (redaction hides the document), publication refuses it (`kubernetes`), "the

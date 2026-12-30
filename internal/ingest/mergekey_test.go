@@ -90,7 +90,7 @@ func wantSave(t *testing.T, text string, rule Rule, at string) {
 	}
 }
 
-// No supported contract knows the kind, whose file names can be secret, and the library drops a document
+// The kind's file names can be secret, and the library drops a document
 // that holds only a kind and a name without a word. The save refuses every document of it.
 func TestSaveRefusesTheInlineDataVolumeKind(t *testing.T) {
 	const first = "machine:\n  env:\n    EXAMPLE: ok\n---\n"
@@ -113,7 +113,7 @@ func TestSaveRefusesTheInlineDataVolumeKind(t *testing.T) {
 			wantSave(t, first+doc, RuleSchemaUnloadable, "doc[1]")
 			var r *Refusal // the library refuses some of these too, and says nothing
 			if _, err := Extract(request(t, first+doc)); !errors.As(err, &r) || r.Detail != volumeKindDetail {
-				t.Errorf("%v does not say that no Talos version knows the kind", err)
+				t.Errorf("%v does not say why the kind is not taken", err)
 			}
 			wantSave(t, doc, RuleSchemaUnloadable, "doc[0]")
 		})
