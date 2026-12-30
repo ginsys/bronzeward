@@ -21,7 +21,7 @@ The fixture pins, in [`fixtures/versions.env`](../../fixtures/versions.env):
 | PostgreSQL | `postgres:17-alpine`, by digest |
 
 Its cluster is one control plane and one worker, in containers: no reboot, no disks, no installer.
-Results hold for that topology only. A cluster can also have Talos v1.15; the fixture does not run it. Results recorded before the move to v1.14.5 are from Talos v1.13.6 and say so; results recorded before the move to v1.14.7 are from v1.14.5 and say so; the fixture now runs v1.14.7.
+Results hold for that topology only. A cluster can also have Talos v1.15; the fixture does not run it, and [one run on disposable nodes](../design/research/20261230-talos-115-clusters.md) records what was tested there. Results recorded before the move to v1.14.5 are from Talos v1.13.6 and say so; results recorded before the move to v1.14.7 are from v1.14.5 and say so; the fixture now runs v1.14.7.
 
 ## Not covered
 
@@ -29,6 +29,8 @@ Results hold for that topology only. A cluster can also have Talos v1.15; the fi
 - Upgrades. Bronzeward never upgrades Talos, and the Upgrade/LifecycleClient path is deferred, so the
   E3 compatibility evidence is not complete E3
   ([specification review §8](../design/research/20260927-poc-specification-review.md)).
+- Changing the Talos version of an existing cluster in Bronzeward. The change from v1.14 to v1.15 is
+  open in [ginsys/bronzeward#1212](https://github.com/ginsys/bronzeward/issues/1212).
 - Remote transports, and recovery of a managed cluster's etcd.
 - Applying to a control plane: the acceptance tests applied only to worker machines, and applying to a
   control plane machine was not covered by them. The console's apply page labels each machine as a control
