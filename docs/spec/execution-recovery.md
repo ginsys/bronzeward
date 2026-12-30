@@ -1321,7 +1321,10 @@ state is being accepted (design §12.1).
    the previous name stays explicit (compilation contract §6.1 item 5).
    The baseline stays the exact input, so this step's comparison below is
    unchanged.
-2. **Publish.** The sanitized document becomes the machine's new import base,
+2. **Publish.** (**Decided, not built**: from step 4 the import waits and a save
+   makes the release, [persistence and API
+   §3.8](persistence-api.md#import-and-adoption-until-step-5).) The sanitized
+   document becomes the machine's new import base,
    and a release compiled from it is published (compilation contract §6, §11).
    Publication resolves nothing and authorizes nothing. A release compiled
    from a base with that document removed writes it again as `auto: off` with

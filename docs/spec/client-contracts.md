@@ -821,7 +821,10 @@ Built in both clients; item 2's rule over every other enumeration was not traced
 5. Each client prints its own version and the server's, with its API revision, in
    `bronzewardctl version` and in the web footer; the server's as "unknown" while the read is
    refused. (Built: CLI `cmd/bronzewardctl/commands.go:196-220`; web client `web/src/shell.tsx:203-210`.)
-6. While an update without a stop runs, servers of two releases answer behind one endpoint, and a
+6. (**Decided, not built**: the release with step 4 ends the routes that write a draft, an
+   exception to item 6.1 below, [persistence and API
+   §3.8](persistence-api.md#routes-that-end).)
+   While an update without a stop runs, servers of two releases answer behind one endpoint, and a
    browser can load the console from one and reach the other
    ([persistence and API §11](persistence-api.md#11-migrations) rule 9). From the release that
    rule 6 there names:

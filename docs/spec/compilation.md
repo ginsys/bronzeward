@@ -1467,6 +1467,12 @@ on unidentified embedded text: 210 rows, 0 differing from expectation
 This departs from design §6.9's stated preference for late resolution, which SR
 rules out on this evidence.
 
+**Decided, not built** ([persistence and API
+§3.8](persistence-api.md#38-versions-decided-not-built)): from step 4 a release
+takes its sources from the places of a version and not from assignments, and an
+own text is a source beside the import base and the fragment revisions, in
+provenance (§8.2) too.
+
 **The first composition input is the machine's import base.** The PoC excludes
 new-machine enrolment and cluster bootstrap
 ([design §18.2](../design/Talos_Configuration_and_Machine_Management_Design.md#182-phase-1---configuration-control-on-an-existing-cluster)),
@@ -2631,6 +2637,10 @@ read as places yet**, with one of these reasons. Its releases stay as they are.
 | `not-composed` | The texts do not compose in this read. Either today's composition refuses them too, or a secret stands in a field that Talos parses, such as a duration, where made-up text does not parse. Or Talos puts one value together from a part of a secret and a part of another text, as in the address of a manifest: no reference can stand for a part. Or a setting stands in two forms and its name is a secret |
 | `not-settings` | A text holds one of the errors above. Most of them cannot be saved. Two can, and are published today: another `version` in the document without a kind, and a `$patch` that is no delete where Talos takes any key, as in `machine.sysctls` |
 | `differs` | The two configurations still differ, at the settings named. Where only the order of their documents differs, the documents that stand elsewhere are named |
+
+**Decided, not built** ([persistence and API
+§3.8](persistence-api.md#a-machine-that-cannot-be-compared)): from step 4 such a
+machine can be saved where the result with the changes reads.
 
 A setting that stands in an old field and in its newer document is named beside
 the result, with the texts of each (§6 step 7). A text that gives both is named

@@ -288,6 +288,9 @@ not, is stored as an immutable revision first; design §7.2's "mutable drafts
 remain distinct from releases" is met by the draft being the only mutable
 record of unpublished work.
 
+**Decided, not built** ([§3.8](#38-versions-decided-not-built)): from step 4 no
+draft is published and no assignment selects; versions replace both.
+
 A head is created by the publication that first introduces its name. There is
 one head per kind, name and scope (a cluster or the library; an assignment's
 machine), backed by a unique index. A removal does not delete the head (§3): it
@@ -1316,6 +1319,9 @@ November 2026, 13:02 CET, which is not the owner's and which the owner may
 reverse. Below, a **hidden base** is an import base revision that has a hide
 record, and a **permitted reader** is a person who holds `warden`, `admin`
 included. A service is never one.
+
+**Decided, not built** ([§3.8](#who-reads-a-versions-texts)): a hide also
+covers the own text and result of every version that comes from the hidden base.
 
 **The record.** `ImportCopyHide` is immutable, and there is at most one per
 import base revision: the revision, which identifies the record; the reason, text
@@ -3040,7 +3046,9 @@ The read of the cluster as it stands is
 [§3.1.2](#312-reading-a-configuration-by-place).
 
 **One list for each cluster,** shared by everybody. No publication, plan or
-release reads it, and today's drafts work as before.
+release reads it, and today's drafts work as before. Step 4 saves the list as a
+version and takes a typed secret; [§3.8](#38-versions-decided-not-built), not
+built, says what then changes here.
 
 **What is built** (API revision 64): the table, the list, Undo, the write of a
 `set`, `unset` or `leave-out` of a setting, the write of the
@@ -3475,6 +3483,306 @@ Each with a control that can fail.
 | a row stays until Undo | removing a row that equals what stands: the removal would answer a guess about a hidden value |
 | typing at a machine needs the right to read its text | letting every author type: `unset`, the secret refusal and the result would answer guesses about that text |
 | no order among rows | the order of writing: a result that depends on it cannot be read from the list |
+
+### 3.8 Versions (decided, not built)
+
+**Decided, not built** (ginsys/bronzeward#1733). It is
+[step 4](../design/way-of-working.md#step-4-save-a-version) of the way of
+working: a person saves the changes that wait (§3.7) as a version, reads all
+versions and goes back to one. Today's plan and approval send a version. Until
+this is built, drafts and publication (§3.1, §6) work as written there. Places,
+and which text wins, are
+[compilation §6.4](compilation.md#64-which-text-gives-a-setting).
+
+#### A version
+
+| Rule | Test |
+| --- | --- |
+| A version is a release that has places. Every release of a cluster is a version, one made before this step too | the list of a cluster with older releases holds each |
+| Its number is its position among the cluster's releases, from 1, in the order of their publication times: each commit gives a later time than the cluster's last. The number is not stored | releases of both kinds; later saves move no earlier number |
+| A version never changes | the database refuses an update of its rows |
+| A save sends nothing. The version becomes the `Desired` release of each machine it covers, as a publication does | a save creates no plan and no operation that reaches a machine |
+| It covers each machine of the newest version and each machine with a waiting import | a machine never imported is in no version |
+| It is compiled and committed as a publication is (§6), with its sources taken from its places | the same texts give the dependency records and refusals of a publication |
+| Its release belongs to one draft of the cluster that no draft route lists or takes, so that a release still names a draft | `GET /drafts` does not list it |
+| A plan still binds an assignment revision. The first save that covers a machine moves its assignment to a revision that selects nothing | a plan of an earlier release of that machine is refused after the save |
+
+#### The two numbers of a machine
+
+| Shown | Read from |
+| --- | --- |
+| should run | the number of its `Desired` release |
+| runs | that same number where the machine is not pending convergence ([execution and recovery §1](execution-recovery.md)); else the number of its `Applied` release; "as imported" where an adoption set `Applied` and it is pending; nothing without `Applied` |
+
+Nothing is sent and `Applied` is not rewritten. The content-equal verdict
+(choice §17.87) compares a version's places where it compares an assignment's
+selection for a publication: the same own texts, reference for reference, and
+the same attached revisions. Else there is no verdict. Test: a version that
+changes only a typed secret gives no machine that runs the old one the new
+number.
+
+#### What a version stores
+
+| Stored | Holds |
+| --- | --- |
+| the save draft | one for each cluster |
+| the mark of a saved cluster (`cluster.saved`) | set when its first save is asked for. From then no draft of it is published, and the release before this step approves none of its plans by a standing rule |
+| a save's request | its operation, the base version, each waiting change and import it takes with its revision, the machines it covers, and those accepted without a comparison |
+| the places of a version | for `all`, `controlplane`, `worker` and each machine: the own text, sanitized, with its reference rows, and the attached revisions in order, each with the name it was shown under at the save |
+| the machines of a version | the role; the order of the machine's texts; its result, which is either "the texts of release X" or one sanitized text with its references; the import base revision that its own text comes from, which its release records too; whether it was saved without a comparison |
+| references | `waiting_change_reference` and `own_text_reference`, each with its generation. The orphan report (§6.4) counts them |
+| `release_own_text` | the own texts that a release was compiled from. Its read accepts them as a source or an override |
+
+The result of a machine is stored because the places alone do not always give it:
+a setting that today's order of composition decided, or that Talos put together,
+cannot be made again from them, and a comparison opens no secret.
+
+**Nothing is converted.** The places of a release made before this step are read
+from its records when they are asked for: its import base is the machine's own
+text, and its fragments and profiles stand where compilation §6.4 places them.
+No import base is ever changed.
+
+#### Who reads a version's texts
+
+A machine's own text in a version, and its result, come from one import base
+revision: the import, also for every later version whose text comes from it,
+and the new one from the version that saves a second import on. An older
+version keeps the old one.
+
+| Rule | Test |
+| --- | --- |
+| Where this section, §3.1.2 or §3.7 asks whether a caller may read a machine's own text of a version, the test is that of §3.7 with that revision: the importer of a file import, who continued its review, a hidden copy | each reader, for a version before and after a second import |
+| Hiding that revision (§3.2.1) hides the machine's own text and result in every version that comes from it, and the release review and plan diff of their releases | hide, then each read of an older version |
+| The own text of a wider place holds typed values only, and is read as a waiting row there (§3.7) | a viewer and an author |
+
+#### The routes of versions
+
+| Route | Does | Who |
+| --- | --- | --- |
+| `GET /clusters/{id}/versions` | the list, paged, newest first: release, number, author, time, and whether a save, going back or a publication made it | any role on the cluster, a service included |
+| `GET /clusters/{id}/versions/{release}` | its places and machines, with each own text for a caller who [may read it](#who-reads-a-versions-texts) | the same |
+| `POST /clusters/{id}/versions` | saves, or goes back: `202` with the operation, as a publication (§8) | `publisher` on the cluster, a service included |
+
+| Member of the `POST` | Content |
+| --- | --- |
+| `base` | the newest version that the caller read; left out where there is none |
+| `changes` | each waiting change with its `revision`, and each waiting import: all that wait |
+| `machines` | the machines that the version is to cover |
+| `notCompared` | the machines accepted [without a comparison](#a-machine-that-cannot-be-compared) |
+| `back` | to go back: the version to return to; then there is no `changes` |
+
+The write takes an `Idempotency-Key` (§7) and `Bronzeward-Expected-Epoch`
+(§9.1) and records an act (§10.5).
+
+#### Saving
+
+| Answer | When |
+| --- | --- |
+| `403 forbidden` | no `publisher` on the cluster |
+| `409 conflict` naming the operation | a save of the cluster is queued or running |
+| `409 conflict`, `rule: stale-base` | `base` is not the newest version, or `changes` or `machines` differ from what is there now |
+| `409 conflict`, `rule: changes-wait` | `back` while a change or an import waits |
+| `422 validation-failed`, `rule: too-large` | the waiting texts are over the bound of the comparison (§3.7): undo some of the changes |
+| `422 validation-failed`, `rule: no-machine` | the version would cover no machine |
+| `422 validation-failed`, `rule: not-saveable` | what the comparison puts under `blocked` (§3.7): a stored row that a write would no longer take, what the place rules refuse, what Talos refuses |
+| `422 validation-failed`, `rule: not-readable` | a machine cannot be read with the changes; the answer names the machine, the reason and [the way out](#a-machine-that-cannot-be-compared) |
+| `422 validation-failed`, `rule: not-compared` | a machine that is not compared is not in `notCompared` |
+| as a publication | §6.1 and §6.2 |
+
+| Rule of the commit | Test |
+| --- | --- |
+| it removes exactly the changes and imports that the request names, each at its revision | a row written while the save runs stays |
+| it fails `409` where one of them changed or went, or another version was committed since | both cases |
+| a save that fails, is refused or is interrupted keeps every row and import, and can be asked again | a restart between request and commit; OpenBao away |
+| the save sets the mark of a saved cluster while it holds every `MachineState` of the cluster `FOR UPDATE`, after the machines and before the cluster row. So a draft publication, or a plan that a rule would approve, commits wholly before the mark or sees it. A publication that commits first makes the save `stale-base` | both orders, held at the lock, for a publication and for a plan |
+| the save inserts its publish job already claimed, with its own server's lease, so a server of the release before never takes it. If that server dies and the lease lapses, the release before ends the job as failed with `rule: saved-cluster`, and the person saves again | a server of the release before beside a save, and a lapsed lease |
+| a save that fails leaves the mark | a failed first save: no draft of the cluster is published |
+| this release never runs a draft publication, a queued one included | a queued one at the update |
+
+Test each refusal of the first table: no row, version or release changes.
+
+#### The result of a machine
+
+A save starts from the newest version and applies the changes as the comparison
+(§3.7) computes `would`.
+
+| Rule | Test |
+| --- | --- |
+| A machine of which no setting changes keeps the texts of the newest version, so its configuration has the same bytes | equal digests across a save, on data written by `v0.1.0-alpha.1`, `v0.1.0-alpha.2` and the last release before this step |
+| Else its result is the finished text that the comparison writes out, and the release holds what that text composes to | the release equals `would`, setting by setting |
+| A machine with a waiting import takes the imported text as its own text, and what was typed at that machine before is gone. Attached items and waiting changes of its places apply, decided by the place rules alone: there is no old order to keep | a new machine, and one imported again |
+| A save never starts from the import base of the `Applied` release | import, save, change, save, all before an apply: the second version holds the imported settings (ginsys/bronzeward#1696) |
+
+**A setting that today's order still decides** is computed by the comparison
+before this step is built (ginsys/bronzeward#1731), and
+[§3.7](#the-comparison) holds the rule once it is:
+
+- a newer version of an attached item takes the place of the old one, in the
+  recorded order;
+- a typed value and a newly attached item are decided by the place rules; one
+  that does not win moves nothing, and the value of today stays, so a newly
+  attached item does not win over the machine's imported text;
+- a detach gives back what the remaining texts say, in the recorded order;
+- every other setting keeps its value.
+
+#### A machine that cannot be compared
+
+The save judges the result **with** the changes, by the comparison's `reason`
+and `unreadable` (§3.7):
+
+| The comparison of a machine | The save |
+| --- | --- |
+| `no-import-base`: the machine was never imported and no import waits | it is not covered |
+| `no-release`, or a new import: nothing was there before | saved as any other. It shows what the machine gets; nothing goes into `notCompared`, and rules work |
+| a reason of compilation §6.4 with `unreadable: stored`, and the result reads | saved without a comparison: named in `notCompared`. The comparison shows what it would get and says that what changes cannot be shown |
+| `not-composed` from the import itself, where the result is made with the real values | saved without a comparison, the same way |
+| the result cannot be read (`unreadable: changes`, or stored texts that the changes leave unreadable) | refused `not-readable`, with the way below |
+| `too-large` | refused `too-large` |
+| `todays-order` | no longer occurs: see [above](#the-result-of-a-machine) |
+
+The way out of `not-readable`:
+
+| Reason ([compilation §6.4](compilation.md#64-which-text-gives-a-setting)) | Cause in an attached item | Cause in the machine's own text |
+| --- | --- | --- |
+| `secret-not-text` | detach it, or attach a version without that secret | import again without the mark |
+| `not-composed` | detach it, or attach a newer version | from a mark: import again without it. Else the save reads the real values, below |
+| `not-settings` | detach it, or attach a newer version | **no way in Bronzeward**: change the node outside it and import again |
+| `differs` | detach it, or attach a newer version | set or leave out the settings that the refusal names |
+| a text over a bound | detach it, or attach a smaller version | typed: Undo. Imported: as `not-settings` |
+
+One such machine stops a save of a change that reaches it, and the refusal names
+it.
+
+| Rule for a machine saved without a comparison | Test |
+| --- | --- |
+| Where the import itself gives `not-composed` (identification, or Talos's joining), the save composes the result with the real values, in memory only | such an import is saved; no value is stored or logged |
+| The comparison names the machine as not compared, with the reason and the changes that reach it | the answer |
+| The request names it in `notCompared` | refused without it |
+| No standing rule approves a plan for it while any version after the one it runs, up to the planned one, saved it without a comparison. So a plan that a person approved must apply those texts first | a fitting rule, a later save, and after a person's apply |
+
+#### A typed secret
+
+| Rule | Test |
+| --- | --- |
+| A typed value is a secret where identification knows the field, where the write says `secret: true`, or where the setting holds a secret today, marked or not: that is how one is changed | each of the three |
+| "Holds a secret today" is judged from the texts that §3.7 looks at: the attached fragments, and the import bases for which the caller passes, never another. So a caller who does not pass gets the same answer, and the same row list, whatever a hidden text holds | two clusters that differ only in a secret of a hidden base |
+| Where the caller does not pass, the page says beside the field that a password or key must be marked as a secret, because the server does not tell them that one is there. Without the mark such a value is stored as plain text | the page of a caller who does not pass |
+| It goes through the ingress of a draft write ([compilation §2.3](compilation.md#23-pipeline)): a staging claim, one create-only generation, then a row with the sanitized text and its reference rows. The value is held in memory only | no value in the database |
+| No act, log or answer holds the value, its length or a digest of it, beyond the keyed fingerprint of the idempotency record (§7.1): a change's `value` is keyed there, and `secret: true` is part of the fingerprinted body. The comparison says "a new secret", never whether it equals the old one | every output, with a marked value |
+| A second value makes a new generation and removes the first one's reference rows in the same transaction; Undo removes them too. That generation is then a reported orphan, never used again | the orphan report |
+| A refused or failed save leaves the row and its generation | save again |
+| `!bwref` typed, a setting inside a value that is one secret, a network card whose addresses hold a secret, and a secret in the library stay refused | each |
+| Writing one needs what writing that change needs (§3.7) | a caller who does not pass |
+
+#### Going back
+
+A person compares first: `GET /clusters/{id}/changes/comparison?machine=<id>&back=<release>`
+is the comparison of §3.7, with its "Who gets what", where `would` is what going
+back gives. A machine that it does not compare goes into `notCompared` of the `POST`,
+as for a save.
+
+| Rule | Test |
+| --- | --- |
+| The comparison and going back are refused while a change or an import waits | `changes-wait` |
+| `would` is what the new version then holds | compare, go back, read |
+| A new version with the places and results of the chosen one. Nothing is sent | the chosen version does not change |
+| A machine imported since keeps its places and result of the newest version | one added machine |
+| Where the chosen version and the newest one both hold a secret at the same place and setting, or in the same machine's result at the same setting, the newest stays | a password replaced since stays new |
+| A setting that is no secret in the chosen one, or is not there, is as the chosen one says | a secret turned into text, and removed |
+| A release made before this step can be chosen | back to such a release |
+| An item renamed since shows its name of now where it can be changed; one taken out of the library comes back at its revision | both |
+
+#### Renaming a library item
+
+`POST /fragments/{id}/renames` and `POST /profiles/{id}/renames` take the new
+`name` and `baseName`, the name that the caller read. Who may is who may save in
+the library (§3.1.3). Only library items are renamed.
+
+| Rule | Test |
+| --- | --- |
+| It changes a shown name. The stored name stays the key, so versions, rules, waiting changes and adoptions follow, and no revision is made | a rule and a waiting `attach` before and after |
+| The name follows the rules of a new one, and no other library item of the kind may have it as a stored or a shown name: `409 conflict`, `rule: name-in-use` | each |
+| The pages of a version, release, plan and approval show the name at the save; a release from before this step shows the stored name | a version before and after |
+| The Library, Changes, Configuration, the rules and "where used" show the name of now | each |
+| The release before this step knows no shown name and can create an item under one while both run, or when started again. The new server then lists both as "name held twice" and refuses a command that names it, naming both identifiers. A rename ends it | created by the earlier release |
+
+#### Plans and rules for a version
+
+A plan and its approval bind release, machine and import base as today. A plan
+of a version is made only while that version is the machine's `Desired` release,
+else `409 conflict`, `rule: not-desired`. A standing rule (§10.3.3) keeps its
+other conditions and reads places in place of assignments:
+
+| Operation | It fits when | Test |
+| --- | --- | --- |
+| `apply-config` | the own texts at every place that reaches the machine (all, its role, the machine, the imported text included) are those of its `Applied` release, references included; every attached revision that reaches it is in the rule's content, and at least one is attached | an own text changed at each place; a changed secret; a newer library version that the rule does not name |
+| `adopt` | every attached revision that reaches the machine is in the rule's content | with and without one outside it |
+
+#### Waiting changes and open drafts at the update
+
+| Rule | Test |
+| --- | --- |
+| Waiting changes stay and are judged again. One that is refused reads `does-not-fit`, and Undo removes it | rows written by the release before |
+| An open draft is read and discarded, never published or changed | each draft route |
+| `check-library` (§11 rule 11) names every open draft, also of a cluster with no import base | such a cluster |
+| It names each machine for which a save with no change would give another configuration digest than its newest release | a seeded difference |
+| It names each machine whose imported text is `not-settings` or over a bound | such a machine |
+
+#### Import and adoption until step 5
+
+| Rule | Test |
+| --- | --- |
+| `POST /ingestions` takes no `draft`. Its commit writes the import into the save draft; it waits, Changes lists it, and Undo drops it. A later import of the machine replaces it | each |
+| Adoption is as today: a plan `adopt` and its approval, after the save | drift, and a new machine |
+| After an import the machine's own text holds all that the node runs, what fragments gave included. Own text wins, so a later change of a fragment or at a wider place does not reach the machine at those settings. The comparison shows both values, and the page says "This machine says this itself. Remove this machine's setting to take the other one." Nothing thins it by itself | a fragment changed after an import; then `unset` |
+
+#### Routes that end
+
+| Route | Answer |
+| --- | --- |
+| every write of a draft but discard, publication, thinning, the proposals, and `POST /ingestions` with `draft` | `409 conflict`, `rule: drafts-ended`, "Drafts ended. Change a place and save a version." |
+| the reads of drafts, and discard | as today |
+
+This is an exception to [client contracts
+§7](client-contracts.md#7-compatibility-and-versioning) item 6: the previous
+release's clients cannot write or publish a draft against this release. Their
+reads work. The first change after the release that holds step 6 removes the
+answer. Test: each route with the previous release's client.
+
+#### Versions and the rest of this contract
+
+- Recovery mode treats a save and going back as a publication (§12.2), and a
+  restore treats a version as a release (§12.3).
+- Deleting a cluster (§3.6) deletes its versions.
+- The configuration read (§3.1.2) and the comparison (§3.7) read the newest
+  version and not the heads.
+- What takes a release's sources through its assignment takes them from a
+  version's places: the content-equal verdict, the rules and "where an item is
+  used".
+- The schema only gains: tables, and columns that may be null or have a constant
+  default, the shown name among them (§11 rule 8). The release before this step
+  already reads the mark of a saved cluster, the new references and the own
+  texts of a release, so it can run beside this one and be started again.
+- Routes and members take the next free API revision (§9.1) when built, with
+  their rows in the tables of §9.2, §10.3.4 and §10.6.
+
+**Not solved:** one secret cannot be given at a second place by naming it; a
+fragment of one cluster cannot be edited between this step and step 6 (detach it
+and type); the memory that a save of a large cluster takes is not measured
+(ginsys/bronzeward#1784).
+
+#### Chosen for versions
+
+| Chosen | Not chosen, and why |
+| --- | --- |
+| a version is a release | a record with its own artifacts: a second way to apply |
+| the result of each machine is stored | places alone: some settings cannot be made again from them |
+| nothing is converted | rewriting releases: they are immutable, and it would open secrets |
+| a typed secret waits as a reference | holding the value until the save; keeping drafts for secrets |
+| a save takes all that waits | chosen rows: a state that nobody compared |
+| a shown name | a new head with copied revisions, or renamed stored revisions |
+| a rule reads the texts | the composed result: an own change could pass as equal |
+| the old routes answer `drafts-ended` | keeping them beside versions: two ways that contradict |
 
 ## 4. Revisions and optimistic concurrency
 
