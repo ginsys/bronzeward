@@ -2967,13 +2967,19 @@ type ChangeBody struct {
 	Fragment *string `json:"fragment,omitempty"`
 
 	// Gateways Of a card: its default gateways, absent for a caller who may not read them. API revision 64.
-	Gateways     *[]string       `json:"gateways,omitempty"`
-	Id           string          `json:"id"`
-	ItemRevision *string         `json:"itemRevision,omitempty"`
-	Machine      *string         `json:"machine,omitempty"`
-	Place        ChangeBodyPlace `json:"place"`
-	Pointer      *string         `json:"pointer,omitempty"`
-	Profile      *string         `json:"profile,omitempty"`
+	Gateways *[]string `json:"gateways,omitempty"`
+	Id       string    `json:"id"`
+
+	// ItemName The name of the fragment or profile. API revision 65.
+	ItemName     *string `json:"itemName,omitempty"`
+	ItemRevision *string `json:"itemRevision,omitempty"`
+
+	// ItemRevisionNumber The number of `itemRevision` within its name. API revision 65.
+	ItemRevisionNumber *int            `json:"itemRevisionNumber,omitempty"`
+	Machine            *string         `json:"machine,omitempty"`
+	Place              ChangeBodyPlace `json:"place"`
+	Pointer            *string         `json:"pointer,omitempty"`
+	Profile            *string         `json:"profile,omitempty"`
 
 	// Revision Of the cluster's list; never used twice.
 	Revision int `json:"revision"`
@@ -2995,7 +3001,7 @@ type ChangeInput struct {
 	// Addresses The card's addresses with their prefix lengths, as 192.0.2.10/24; empty for none. API revision 64.
 	Addresses *[]string `json:"addresses,omitempty"`
 
-	// BaseRevision The revision of the change the caller saw at this place and setting or card; absent where it saw none.
+	// BaseRevision The revision of the change the caller saw at this place and target; absent where it saw none.
 	BaseRevision *int `json:"baseRevision,omitempty"`
 
 	// Card The name of one network card, with no `/` and no white space. API revision 64.
@@ -3007,6 +3013,9 @@ type ChangeInput struct {
 	// Document Kind or Kind/name; empty for the v1alpha1 document.
 	Document *string `json:"document,omitempty"`
 
+	// Fragment With `attach` and `detach`, the fragment's identifier. API revision 65.
+	Fragment *string `json:"fragment,omitempty"`
+
 	// Gateways The card's default gateways, at most one for each address family; absent for none. API revision 64.
 	Gateways *[]string         `json:"gateways,omitempty"`
 	Machine  *string           `json:"machine,omitempty"`
@@ -3014,6 +3023,12 @@ type ChangeInput struct {
 
 	// Pointer The setting, a JSON pointer of at most 64 steps.
 	Pointer *string `json:"pointer,omitempty"`
+
+	// Profile With `attach` and `detach`, a profile's identifier, instead of `fragment`. API revision 65.
+	Profile *string `json:"profile,omitempty"`
+
+	// Revision With `attach`, the identifier of the revision of the item. API revision 65.
+	Revision *string `json:"revision,omitempty"`
 
 	// Value The value as YAML text.
 	Value *string `json:"value,omitempty"`

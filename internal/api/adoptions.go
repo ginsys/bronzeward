@@ -185,46 +185,13 @@ func putAdoption(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, e
 	if err != nil {
 		return result{}, err
 	}
-	invalid := func(detail string) *refusal {
-		return refuse(http.StatusUnprocessableEntity, "validation-failed", detail).with("path", "revision")
+	// A head exists wherever the library holds a revision; with none, adoptable refuses before it is read.
+	var head string
+	if s.current != nil {
+		head = *s.head
 	}
-	if s.current == nil {
-		return result{}, invalid("the library holds no revision of this name to adopt").
-			with("rule", "library-removed").with("kind", s.kind).with("name", s.name)
-	}
-	// A revision no publication wrote can carry another layer than the head's (two drafts that
-	// introduced the name), which the name does not keep.
-	query := `SELECT true, false FROM profile_revision WHERE id = $1 AND cluster IS NULL AND name = $2 AND $3 <> ''`
-	if s.kind == "fragment" {
-		query = `SELECT r.layer = h.layer, EXISTS (SELECT FROM fragment_reference f WHERE f.revision = r.id)
-			FROM fragment_revision r JOIN fragment h ON h.id = $3 WHERE r.id = $1 AND r.cluster IS NULL AND r.name = $2`
-	}
-	var layered, referencing bool
-	switch err := tx.QueryRowContext(ctx, query, in.Revision, s.name, *s.head).Scan(&layered, &referencing); {
-	case errors.Is(err, sql.ErrNoRows):
-		return result{}, invalid("revision must be a revision of this shared name").with("revision", in.Revision)
-	case err != nil:
+	if err := adoptable(ctx, tx, s.kind, head, s.name, s.current, in.Revision); err != nil {
 		return result{}, err
-	case !layered:
-		return result{}, invalid("the revision is in another layer than its name").with("revision", in.Revision)
-	case referencing:
-		return result{}, invalid("a shared revision with a secret reference cannot be adopted").with("rule", "library-reference")
-	}
-	if s.kind == "profile" {
-		// A revision no publication wrote was never held to its pins. Publication records each pin
-		// under its fragment's shared head, a removed one included, so each name needs one. A head
-		// is never deleted (§3.1), so this need not be checked again.
-		var headless string
-		switch err := tx.QueryRowContext(ctx, `SELECT f.name FROM profile_revision_fragment p
-			JOIN fragment_revision f ON f.id = p.fragment_revision
-			WHERE p.revision = $1 AND NOT EXISTS (SELECT FROM fragment h WHERE h.owner = 'library' AND h.name = f.name)
-			ORDER BY p.position LIMIT 1`, in.Revision).Scan(&headless); {
-		case err == nil:
-			return result{}, invalid("the profile pins a fragment the library has never published").
-				with("revision", in.Revision).with("fragment", headless)
-		case !errors.Is(err, sql.ErrNoRows):
-			return result{}, err
-		}
 	}
 	e := s.entry(&in.Revision)
 	if err := s.set(ctx, tx, e); err != nil {

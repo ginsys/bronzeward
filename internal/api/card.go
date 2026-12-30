@@ -324,12 +324,14 @@ func storeChange(ctx context.Context, tx *sql.Tx, cluster string, same *changeBo
 	if _, err := tx.ExecContext(ctx, `DELETE FROM waiting_change_reference WHERE change = $1`, b.ID); err != nil {
 		return result{}, err
 	}
-	if err := tx.QueryRowContext(ctx, `INSERT INTO waiting_change (id, cluster, act, place, machine, document, pointer, card, text, author, at, revision)
-		VALUES ($1, $2, $3, $4, nullif($5, ''), $6, $7, $8, $9, $10, now(), $11)
+	if err := tx.QueryRowContext(ctx, `INSERT INTO waiting_change (id, cluster, act, place, machine, document, pointer, card, text, author, at, revision,
+			fragment, profile, item_revision)
+		VALUES ($1, $2, $3, $4, nullif($5, ''), $6, $7, $8, $9, $10, now(), $11, $12, $13, $14)
 		ON CONFLICT (cluster, place, machine, document, pointer, card, fragment, profile)
 		DO UPDATE SET act = excluded.act, text = excluded.text, author = excluded.author, at = excluded.at,
-			revision = excluded.revision
-		RETURNING at`, b.ID, cluster, b.Act, b.Place, b.Machine, b.Document, b.Pointer, b.Card, text, b.Author, b.Revision).Scan(&b.At); err != nil {
+			revision = excluded.revision, item_revision = excluded.item_revision
+		RETURNING at`, b.ID, cluster, b.Act, b.Place, b.Machine, b.Document, b.Pointer, b.Card, text, b.Author, b.Revision,
+		b.Fragment, b.Profile, b.ItemRevision).Scan(&b.At); err != nil {
 		return result{}, err
 	}
 	b.At = b.At.UTC()

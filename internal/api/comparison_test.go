@@ -451,7 +451,7 @@ func TestComparisonSecretAlias(t *testing.T) {
 		{id: "all", place: "all", act: "set", key: places.Key{Pointer: "/machine/sysctls/vm.x"}, text: "other"},
 	}
 	b := comparisonBody{Settings: []comparisonSetting{}, Compared: new(bool)}
-	if err := b.compare(m, "v1.14", rows, noReferences); err != nil {
+	if err := b.compare(m, "v1.14", rows, waitingItems{}, noReferences); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := json.Marshal(b)
@@ -470,7 +470,7 @@ func comparedOn(t *testing.T, kind machine.Type, s storedShape, rows ...waitingR
 	t.Helper()
 	m := s.build(t, shapeBase(t, "v1.14", kind))
 	b := comparisonBody{Settings: []comparisonSetting{}, Blocked: []comparisonBlocked{}, Compared: new(bool)}
-	if err := b.compare(m, "v1.14", rows, noReferences); err != nil {
+	if err := b.compare(m, "v1.14", rows, waitingItems{}, noReferences); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := json.Marshal(b)
