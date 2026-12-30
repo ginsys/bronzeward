@@ -285,8 +285,9 @@ lists them and `changes undo` takes one away, as
 The page **Changes** and `changes show` say what the changes that wait would do to each machine.
 Reading it changes nothing.
 
-On the command line, `changes show <cluster>` prints one line for each machine below the list, and
-this prints each setting of one machine, today and with the changes:
+On the command line, `changes show <cluster>` prints one line for each machine of the cluster below
+the list; where every change that waits is for one machine, only for those machines. This prints
+each setting of one machine that a change touches or changes, today and with the changes:
 
 ```bash
 bronzewardctl changes show <cluster> --machine <machine>

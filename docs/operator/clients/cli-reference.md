@@ -662,8 +662,9 @@ usage: bronzewardctl changes show <cluster> [--machine <machine>]
 the changes that wait, and what each machine would get.
 
 <cluster> is an identifier or the name of one cluster. It lists the changes that wait, and then asks the server for each machine
-that a change can reach, one at a time, and prints one line for it. --machine reads one machine, by its name or its ID (mch_...), and
-prints each setting of it today and with the changes. "Today" is what the published texts give. It exits 1 where a machine could not
+of the cluster, one at a time, and prints one line for it; where every change that waits is for one machine, only for those machines.
+--machine reads one machine, by its name or its ID (mch_...), and prints each setting of it that a change touches or changes, today
+and with the changes. "Today" is what the published texts give. It exits 1 where a machine could not
 be read, or where the list moved while the machines were read. -o json and -o yaml print {changes, machines} as the server answered,
 and with --machine that one answer. It needs API revision 55 or later, comparing a machine 62. What you change in a draft is not listed.
 
