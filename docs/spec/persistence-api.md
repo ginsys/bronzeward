@@ -3169,10 +3169,10 @@ card addresses or a default route, and the row has none, the own document leaves
 that list out, or the fragment's would count.
 
 A gateway here is that of a default route in the main routing table; a route in
-another table stays as it is. Two cards may both have a default gateway: Talos
-1.15 then installs only the first of the same metric, and the write does not
-refuse it, because a row is judged alone and a gateway that moves from one card
-to another takes two rows.
+another table stays as it is. Two cards may both have a default gateway of one
+address family: Talos 1.15 then installs only one of those with the same metric,
+and the write does not refuse it, because a row is judged alone and a gateway
+that moves from one card to another takes two rows.
 
 **In which form it is written.** Talos states a card in the old list
 `machine.network.interfaces`, or in documents (`LinkConfig` or another link
@@ -3207,8 +3207,8 @@ does. The refusal says which of these it is:
 - every card, where one of those texts writes any setting, of the network or
   not, under a tag that is not of its kind, such as `!!binary`: it cannot be
   read here;
-- a card that the own text gives two default routes of one address family: a
-  typed gateway cannot say which of them it takes;
+- a card that the own text gives two default routes of one address family in the
+  main routing table: a typed gateway cannot say which of them it takes;
 - a card that a fragment's list names, or that a fragment sets up beside the own
   list;
 - a card to whose link document a fragment gives, in `addresses` or `routes`,

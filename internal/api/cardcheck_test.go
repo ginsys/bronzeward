@@ -152,15 +152,18 @@ func TestCardKeepsOrderAndRoutes(t *testing.T) {
 	}
 }
 
-// A route in another table is no part of what a row states: a text that lost it is not the same beside the
-// card.
+// A route in another table is no part of what a row states: a text that lost it, or holds it in another
+// table, is not the same beside the card.
 func TestBesideCardKeepsOtherTables(t *testing.T) {
 	const text = "version: v1alpha1\nmachine:\n  type: worker\n---\napiVersion: v1alpha1\nkind: LinkConfig\nname: eth0\nmtu: 9000\n" +
 		"routes:\n  - gateway: 192.0.2.1\n"
+	const other = "  - gateway: 192.0.2.2\n    table: "
 	card := places.Card{Name: "eth0"}
-	with := besideCard([]byte(text+"  - gateway: 192.0.2.2\n    table: \"100\"\n"), card)
-	if reflect.DeepEqual(with, besideCard([]byte(text), card)) {
-		t.Errorf("the lost route is not seen: %v", with)
+	with := besideCard([]byte(text+other+"\"100\"\n"), card)
+	for name, changed := range map[string]string{"lost": text, "moved": text + other + "\"101\"\n"} {
+		if reflect.DeepEqual(with, besideCard([]byte(changed), card)) {
+			t.Errorf("the %s route is not seen: %v", name, with)
+		}
 	}
 }
 
