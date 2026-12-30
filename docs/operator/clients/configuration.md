@@ -293,7 +293,9 @@ bronzewardctl changes show <cluster> --machine <machine>
 ```
 
 It exits 1 where a machine could not be read, or where the changes moved while it read; run it again
-then. The lines read as on the page:
+then. The lines read as on the page.
+
+On the page:
 
 1. Open the cluster and press **Changes**.
 2. Below the changes, read **What each machine would get**. Each machine has one line: how many
