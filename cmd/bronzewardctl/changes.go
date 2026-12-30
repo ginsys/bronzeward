@@ -20,8 +20,8 @@ import (
 )
 
 // The changes that wait (persistence-api.md §3.7): config set, unset and leave-out write one, changes show lists them
-// with what each machine would get (comparison.go), and changes undo takes one away. The words are those of the page Changes of a cluster. Nothing is sent to a machine by
-// any of these.
+// with what each machine would get (comparison.go), and changes undo takes one away. The words are those of the page
+// Changes of a cluster. Nothing is sent to a machine by any of these.
 
 // The API revisions that serve the list with set and undo, and unset with leave-out.
 const (
