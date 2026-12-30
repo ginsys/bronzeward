@@ -5,6 +5,22 @@ import (
 	"testing"
 )
 
+// TestWaitingChangeRefusalRoute: the shared next step is left out on the route of a cluster's waiting changes
+// alone, not on a route that has that word as a name.
+func TestWaitingChangeRefusalRoute(t *testing.T) {
+	for route, next := range map[string]bool{
+		"POST /api/v1/clusters/cl_a/changes":                        false,
+		"DELETE /api/v1/clusters/cl_a/changes/chg_a?baseRevision=1": false,
+		"PUT /api/v1/drafts/drf_a/fragments/changes":                true,
+	} {
+		p := &Problem{Status: 409, Route: route, Where: "lab", Context: &Context{Name: "lab"},
+			Doc: map[string]any{"type": problemPrefix + "conflict", "rule": "stale-base", "title": "t", "instance": "req_BWSYNTH"}}
+		if got := p.Error(); strings.Contains(got, "Next: ") != next {
+			t.Errorf("%s: %q; a next step %v", route, got, next)
+		}
+	}
+}
+
 // TestRecoveryRefusalWithoutScope checks that the refusal of a server started for recovery, which names no
 // scope, does not say that a restart ends it before the recovery entry is recorded: that restart is an
 // operator error until the entry has committed (execution-recovery.md §7.2).

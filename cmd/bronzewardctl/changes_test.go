@@ -276,6 +276,84 @@ func TestChangesUndoMachine(t *testing.T) {
 	}
 }
 
+// TestConfigWriteNotAsTyped: what standard input or an argument cannot carry unchanged is refused, and nothing is sent.
+func TestConfigWriteNotAsTyped(t *testing.T) {
+	for _, x := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--token-stdin", "config", "set", "alpha", "/a", "--file", "-", "--place", "all"}, "read standard input"},
+		{[]string{"config", "set", "alpha", "/a\xff", "v", "--place", "all"}, "not UTF-8"},
+		{[]string{"config", "set", "alpha", "/a", "v\xff", "--place", "all"}, "not UTF-8"},
+		{[]string{"config", "unset", "alpha", "/a", "--document", "K/n\xff", "--place", "all"}, "not UTF-8"},
+	} {
+		changesServer(t, 62, changesAnswers(), setRow)
+		setStdin(t, "120\n")
+		code, _, errOut := runDrift(t, x.args...)
+		if code != 2 || !strings.Contains(errOut, x.want) || len(posted()) != 0 {
+			t.Errorf("%q: exit %d, %q, posted %q; want %q", x.args, code, errOut, posted(), x.want)
+		}
+	}
+}
+
+// TestChangesRepeatRefused: a repeat that is refused leaves the first attempt's outcome unknown, so no advice says
+// that nothing happened or offers to send the change again.
+func TestChangesRepeatRefused(t *testing.T) {
+	repeat := []string{"--idempotency-key", "BWSYNTHkey0000000000AA", "--expect-epoch", recoveryEpochHeader, "--expect-principal", "svc_BWSYNTH"}
+	a := changesAnswers(setRow)
+	a["POST "+changesPath] = changeRefusal("409", "conflict", `"rule":"stale-base","change":"chg_a","revision":7,`)
+	a["DELETE "+changesPath+"/chg_a"] = strings.Replace(changeRefusal("404", "not-found", ""), `"detail":"d`, `"detail":"no such change`, 1)
+	for _, args := range [][]string{
+		{"config", "set", clusterA, "/machine/kubelet/maxPods", "121", "--place", "worker"},
+		{"changes", "undo", clusterA, "chg_a", "--base", "6"},
+	} {
+		changesServer(t, 62, a, "")
+		code, _, errOut := runDrift(t, append(args, repeat...)...)
+		if code != 3 || !strings.Contains(errOut, "outcome unknown") || strings.Contains(errOut, "To replace it") || strings.Contains(errOut, "Nothing was undone") {
+			t.Errorf("%q: exit %d, %q", args, code, errOut)
+		}
+	}
+}
+
+// TestChangesMovedPage: a change written again between two pages is read twice; the later page holds what it says now.
+func TestChangesMovedPage(t *testing.T) {
+	a := changesAnswers()
+	a["GET "+changesPath] = `{"items":[` + setRow + `],"next":"p2"}`
+	later := waitingRow("chg_a", "worker", "", "set", "/machine/kubelet/maxPods", `"130"`, "8")
+	a["GET "+changesPath+"?cursor=p2"] = listOf(later)
+	changesServer(t, 62, a, "")
+	if out := ctl(t, "changes", "show", "alpha"); strings.Count(out, "chg_a") != 1 || !strings.Contains(out, "Set to 130") {
+		t.Errorf("the table:\n%s", out)
+	}
+	if _, out, _ := runDrift(t, "changes", "show", "alpha", "-o", "json"); strings.TrimSpace(out) != `{"changes":[`+later+`]}` {
+		t.Errorf("-o json: %q", out)
+	}
+}
+
+// TestChangesGoneMeanwhile: a change that went between the refusal and the read is said to be gone.
+func TestChangesGoneMeanwhile(t *testing.T) {
+	a := changesAnswers()
+	a["POST "+changesPath] = changeRefusal("409", "conflict", `"rule":"stale-base","change":"chg_a","revision":7,`)
+	a["DELETE "+changesPath+"/chg_a"] = changeRefusal("409", "conflict", `"rule":"stale-base","change":"chg_a","revision":7,`)
+	changesServer(t, 62, a, "")
+	code, _, errOut := runDrift(t, "config", "set", "alpha", "/a", "1", "--place", "all", "--base", "3")
+	if code != 1 || !strings.Contains(errOut, "Not changed: the change that was there is gone. Run it again without --base:") || strings.Contains(errOut, "A change waits here") {
+		t.Errorf("set: exit %d, %q", code, errOut)
+	}
+	code, _, errOut = runDrift(t, "changes", "undo", "alpha", "chg_a", "--base", "6")
+	if code != 1 || !strings.Contains(errOut, "Nothing was undone. This was gone already: chg_a.") {
+		t.Errorf("undo: exit %d, %q", code, errOut)
+	}
+}
+
+// TestChangesShowNoNames: a list whose machines cannot be read shows their identifiers.
+func TestChangesShowNoNames(t *testing.T) {
+	a := changesAnswers(waitingRow("chg_m", "machine", "mch_w", "unset", "/b", "", "9"))
+	a["GET /api/v1/machines"] = changeRefusal("403", "forbidden", "")
+	changesServer(t, 62, a, "")
+	wantIn(t, ctl(t, "changes", "show", "alpha"), "chg_m 9 mch_w v1alpha1 /b")
+}
+
 // TestChangesShow: the list of what waits, the wider places first, a machine by its name; it says nothing of what a
 // machine would get, and reads no comparison.
 func TestChangesShow(t *testing.T) {

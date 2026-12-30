@@ -179,7 +179,7 @@ var cmdTable = []cmdEntry{
 			"DOCUMENT column prints; leave --document out, or give v1alpha1, for the main document. The value is written as YAML: a text that looks\n" +
 			"like a number or true takes quotes, such as '\"110\"'. Give it with --file <path|->, in place of <value>, for several lines, or to keep it\n" +
 			"out of the shell history; a value that begins with - stands after --. Where a change waits at this setting already, the command is\n" +
-			"refused and prints it, with the command that replaces it: --base names the revision you saw. It needs API revision 55 or later."},
+			"refused unless --base names that change's revision; the refusal prints the change and the command that replaces it. It needs API revision 55 or later."},
 	{path: "config unset", line: "remove what a place says of a setting, as a change that waits", roles: "author",
 		synopsis: "config unset <cluster> <setting> (--place all|controlplane|worker | --machine <machine>) [--document <Kind[/name]>] [--base <revision>]",
 		notes:    "Nothing is sent to a machine: the change waits. The arguments are those of config set, with no value. It needs API revision 58 or later."},

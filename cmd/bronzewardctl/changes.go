@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/ginsys/bronzeward/internal/client"
 	"github.com/ginsys/bronzeward/internal/client/apitypes"
@@ -66,6 +67,10 @@ func (e *env) configWrite(act string, args []string) (err error) {
 	switch {
 	case len(pos) != want:
 		return refused("%s takes %s, got %d argument(s)", name, takes, len(pos))
+	case len(stdinUsers(file.v, "", e.tokenStdin)) > 1:
+		return refused("--file and --token-stdin read standard input, which only one of them can: give the token with --token-file")
+	case slices.ContainsFunc(append([]string{document.v}, pos[1:]...), func(s string) bool { return !utf8.ValidString(s) }):
+		return refused("the setting, the value or the document is not UTF-8 text")
 	case place.set == machine.set:
 		return refused("%s takes --place or --machine, one of the two", name)
 	case machine.set && machine.v == "":
@@ -190,8 +195,9 @@ func (e *env) configWrite(act string, args []string) (err error) {
 // writeRefused adds to a refusal of a write what the page says below it, and the command that goes on from there. It
 // reads the list for that, and looks up no revision to send by itself. file is --file as given.
 func (e *env) writeRefused(c *client.Client, err error, cluster, act string, file given, atMachine bool) error {
+	var u *client.Unknown
 	var p *client.Problem
-	if !errors.As(err, &p) {
+	if errors.As(err, &u) || !errors.As(err, &p) {
 		return err
 	}
 	rule, _ := p.Doc["rule"].(string)
@@ -223,19 +229,21 @@ func (e *env) writeRefused(c *client.Client, err error, cluster, act string, fil
 	var more []string
 	switch rule {
 	case "stale-base":
-		row := e.waiting(c, cluster, id)
+		row, unread := e.waiting(c, cluster, id)
 		switch {
 		case id == "":
 			more = append([]string{"Not changed: nothing waits here now. Run it again without --base: " + again(0)}, readAgain()...)
-		case row == nil:
+		case unread != nil:
 			more = []string{"A change waits here, and it could not be read. See what waits: " + c.Context.Command("changes show "+client.ShellWord(cluster))}
+		case row == nil:
+			more = append([]string{"Not changed: the change that was there is gone. Run it again without --base: " + again(0)}, readAgain()...)
 		default:
 			more = []string{sf("%s changed this at %s: ", e.who(row.Author), row.At.Format(time.RFC3339)) + client.Printable(changeWords(*row, atMachine)) + ".",
 				"To replace it: " + again(row.Revision)}
 			more = append(more, readAgain()...)
 		}
 	case "overlaps":
-		if row := e.waiting(c, cluster, id); row != nil {
+		if row, _ := e.waiting(c, cluster, id); row != nil {
 			more = []string{sf("A change that waits holds this setting or is inside it. Waiting at %s: ", settingWords(deref(row.Document), deref(row.Pointer))) +
 				client.Printable(changeWords(*row, atMachine)) + ". Undo it first.",
 				"To undo it: " + undoLine(c, cluster, row.Id, row.Revision)}
@@ -261,23 +269,23 @@ func withLines(err error, more []string) error {
 	return errors.Join(all...)
 }
 
-// waiting is the row of the cluster's list with the identifier, nil where there is none or the list cannot be read:
-// it only words a message.
-func (e *env) waiting(c *client.Client, cluster, id string) *apitypes.ChangeBody {
+// waiting is the row of the cluster's list with the identifier, nil where there is none. An error says the list could
+// not be read. It only words a message.
+func (e *env) waiting(c *client.Client, cluster, id string) (*apitypes.ChangeBody, error) {
 	if id == "" {
-		return nil
+		return nil, nil
 	}
 	rows, _, err := readChanges(c, cluster)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	for i := range rows {
 		if rows[i].Id == id {
 			e.preload(c, rows[i].Author)
-			return &rows[i]
+			return &rows[i], nil
 		}
 	}
-	return nil
+	return nil, nil
 }
 
 // readChanges is the whole list of the cluster's waiting changes, oldest first, with each row as served.
@@ -287,7 +295,21 @@ func readChanges(c *client.Client, cluster string) ([]apitypes.ChangeBody, []jso
 		return nil, nil, err
 	}
 	rows, err := decode[apitypes.ChangeBody](c, items...)
-	return rows, items, err
+	if err != nil {
+		return nil, nil, err
+	}
+	// A change written again between two pages is read twice; the later page holds what it says now.
+	last := map[string]int{}
+	for i, r := range rows {
+		last[r.Id] = i
+	}
+	kept, raw := []apitypes.ChangeBody{}, []json.RawMessage{}
+	for i, r := range rows {
+		if last[r.Id] == i {
+			kept, raw = append(kept, r), append(raw, items[i])
+		}
+	}
+	return kept, raw, nil
 }
 
 // changeWords is what happens to the setting, on one line, as the page Changes says it.
@@ -408,10 +430,7 @@ func (e *env) changesTable(c *client.Client, cluster string, rows []apitypes.Cha
 	}
 	var names map[string]string
 	if slices.ContainsFunc(rows, func(r apitypes.ChangeBody) bool { return r.Machine != nil }) {
-		var err error
-		if names, err = machineNames(c, cluster); err != nil {
-			return err
-		}
+		names, _ = machineNames(c, cluster) // identifiers stand where the read fails
 	}
 	name := func(machine *string) string {
 		if machine == nil {
@@ -494,7 +513,7 @@ func (e *env) changesUndo(args []string) (err error) {
 	if e.output == "table" && rp == nil {
 		// The row is read before it goes, to name it afterwards; a failed read leaves the identifier.
 		prep = func(c *client.Client) error {
-			if row := e.waiting(c, cluster, change); row != nil {
+			if row, _ := e.waiting(c, cluster, change); row != nil {
 				label = namedLabel(c, cluster, *row)
 			}
 			return nil
@@ -503,17 +522,21 @@ func (e *env) changesUndo(args []string) (err error) {
 	err = e.writeWith(c, prep, w, func(*client.Client, *client.Response) ([]string, error) {
 		return []string{sf("Undone: %s.", label)}, nil
 	})
+	var u *client.Unknown
 	var p *client.Problem
-	if !errors.As(err, &p) {
+	if errors.As(err, &u) || !errors.As(err, &p) {
 		return err
 	}
 	switch rule, _ := p.Doc["rule"].(string); {
 	case p.Code() == "not-found" && p.Doc["detail"] == "no such change":
 		return withLines(err, []string{sf("Nothing was undone. This was gone already: %s.", label)})
 	case rule == "stale-base":
-		row := e.waiting(c, cluster, change)
-		if row == nil {
+		row, unread := e.waiting(c, cluster, change)
+		switch {
+		case unread != nil:
 			return withLines(err, []string{sf("Nothing was undone: somebody changed %s. See what waits: ", label) + c.Context.Command("changes show "+client.ShellWord(cluster))})
+		case row == nil:
+			return withLines(err, []string{sf("Nothing was undone. This was gone already: %s.", label)})
 		}
 		return withLines(err, []string{
 			sf("Nothing was undone: %s changed %s at %s.", e.who(row.Author), namedLabel(c, cluster, *row), row.At.Format(time.RFC3339)),

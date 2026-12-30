@@ -175,7 +175,8 @@ A change that you make here waits. No machine gets it. Saving such changes comes
 
 ### Change a setting on the command line
 
-You need the role `author`. This gives every worker the node label `rack` with the value `rack-a`.
+You need the role `author`. This writes a change that waits: at the workers, the node label `rack` with the
+value `rack-a`.
 
 ```bash {.bw-run .bw-db}
 bronzewardctl config set <cluster> /machine/nodeLabels/rack rack-a --place worker
@@ -223,7 +224,8 @@ Undone: v1alpha1 /machine/nodeLabels/rack, Workers.
   stores what you type as text.
 - `config leave-out` removes the setting at a place, also where a wider place gives it. `config unset`
   takes out what the place itself says.
-- Where a change waits at the setting already, the command is refused. It says who wrote what, and
+- Where a change waits at the setting already, the command is refused unless `--base` names that
+  change's revision. Where the list of what waits can be read, the refusal says who wrote what, and
   prints the same command with `--base`, which replaces that change.
 
 ## Add a setting
