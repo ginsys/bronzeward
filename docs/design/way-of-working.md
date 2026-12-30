@@ -250,9 +250,9 @@ Two rules hold in every step. Nothing reaches a machine without an approved plan
 - **After it** you make and change a fragment or a profile without a cluster, and see where it is used. The empty library says what to do first. Renaming comes with step 4.
 - **Server:** library versions are saved directly. A profile with two fragments that set the same thing is refused.
 - **Pages:** Library, one fragment, one profile. **Manual:** Share fragments.
-- **Replaces:** library entries in the draft of a cluster, and the question for a layer.
-- **Open drafts:** a library entry that already stands in an open draft is still published or discarded with that draft, as today, until step 4. New library changes are saved directly. If the same fragment or profile was saved in the library since, publishing the draft is refused, as today when another cluster changed it.
-- **Settled** ([the contract](../spec/persistence-api.md#313-saving-in-the-library-part-built), built for the server's save of one fragment or profile): a fragment or profile of a single cluster stays where it is and is listed apart in the library, with its cluster; a library name may be the same, and both stand. A new fragment gets the widest layer, and nobody is asked. Two fragments of a profile are refused also when they give one setting the same value. One that was made by mistake can be taken out of the library on the command line; clusters that have it keep it.
+- **Replaces:** library entries in the draft of a cluster, and the question for a layer in the library. A new fragment of one cluster, made in its draft, is still asked for a layer until step 4.
+- **Open drafts:** a library entry that already stands in an open draft can still be changed there, and is published or discarded with that draft, as today, until step 4. A draft takes no new one in the web console or on the command line. If the same fragment or profile was saved in the library since, publishing the draft is refused, as today when another cluster changed it.
+- **Settled** ([the contract](../spec/persistence-api.md#313-saving-in-the-library)): a fragment or profile of a single cluster stays where it is and is listed apart in the library, with its cluster; a library name may be the same, and both stand. A new fragment gets the widest layer, and nobody is asked. Two fragments of a profile are refused also when they give one setting the same value. One that was made by mistake can be taken out of the library on the command line; clusters that have it keep it.
 
 ### Step 4. Save a version
 

@@ -112,9 +112,9 @@ where your cluster follows none, as in the first `fragment adopt` above. A profi
 your cluster that pins the name keeps its pin: set it again to use the new revision. `profile adopt`,
 `profile detach` and `profile uses` do the same for a shared profile.
 
-A draft can still hold a shared entry, for example one written on the web page or by an earlier
-`bronzewardctl`. These commands do not edit or remove it: publish the draft or discard
-it. Where the name was saved in the library since, publishing is refused: discard the draft and make
+A draft can still hold a shared entry, for example one written by an earlier web console or
+`bronzewardctl`. These commands do not edit or remove it: the draft's page in the web console
+opens it, or publish the draft or discard it. Where the name was saved in the library since, publishing is refused: discard the draft and make
 the cluster's changes in a new one.
 
 ## Web

@@ -879,7 +879,7 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   profile with a tick to save it with the fragment. A library profile's page has its fragments, to add, take out or move
   to their newer version, and **Save**. **Edit** on what belongs to one cluster makes or picks a draft in the same step
   and says so. Removing from the library is the command line's.
-- **Empty:** the words of [persistence and API §3.1.3](../spec/persistence-api.md#313-saving-in-the-library-part-built).
+- **Empty:** the words of [persistence and API §3.1.3](../spec/persistence-api.md#313-saving-in-the-library).
 
 ![The design picture of this page, drawn under its earlier name](console-pages/new-sources-1280.webp)
 
@@ -906,19 +906,18 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 
 ### 5.20 A new fragment (in `/sources` and a draft)
 
-Three parts on one page: name, cluster, layer and the draft that takes it; **choose a document** from the Talos schema
-of the cluster's contract, searchable, with one line each; **fill its fields** with the form the console has. "Edit as
-text" stays one press away. A shared fragment asks for the contract
+Three parts on one page: the name, with the layer in a draft and the Talos version in the library; **choose a
+document** from the Talos schema of that version, searchable, with one line each; **fill its fields** with the form the
+console has. "Edit as text" stays one press away
 ([ginsys/bronzeward#1359](https://github.com/ginsys/bronzeward/issues/1359); the rules on secrets and references are
 unchanged).
 
-**Built (row 7):** where the fragment holds no document yet, the page shows the kinds of the draft cluster's Talos
-contract in place of the text box: every kind of the schema by name and one line, a search, and *Edit as text* one press
+**Built (row 7):** where the fragment holds no document yet, the page shows the kinds of that Talos version in place
+of the text box: every kind of the schema by name and one line, a search, and *Edit as text* one press
 away. Choosing one shows the fields it requires; one press, *Add this document*, writes it. A field left empty is named
 and nothing is written. Under the fields, *Add another document* does the same for a second document. A kind the form
-cannot write says why and leaves the text editor. A new fragment started from the list asks the cluster first, and the
-question says that the cluster's Talos version decides which documents it can hold; the page says which version the kinds
-are from. The text of the fragment is not typed first
+cannot write says why and leaves the text editor. New fragment in the library asks for the Talos version and no
+cluster; in a draft the version is the cluster's. The text of the fragment is not typed first
 ([the specification](../spec/configuration-editing.md#4-the-editing-model), item 11).
 
 ![A new fragment from a selectable schema](console-pages/new-new-fragment-1280.webp)

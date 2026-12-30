@@ -258,7 +258,7 @@ Entries panel, Discard draft alone in the last panel) is drawn by the [console l
 
 Fragment entry: the layer, and the document as fields or as text. Above the layer a sentence says who gets a fragment
 (only a machine whose assignment selects it), and under it a sentence says what the layer does, with a line for the chosen
-layer; a new fragment's Shared (library) box says when to share. The kinds of a new document stand under group headings.
+layer. The kinds of a new document stand under group headings.
 The drawing shows the fields. Where the draft's
 cluster has a Talos schema and a list of secret fields, and the text parses and holds settings, the entry opens as
 fields; otherwise it shows the text with one sentence that says why. [Edit as text] and [Edit as fields] switch

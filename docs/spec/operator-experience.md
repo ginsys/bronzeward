@@ -1066,7 +1066,7 @@ replaces no editor. The command line has no equal form: `draft create` and `--dr
 
 **A fragment of the library (web).** **New fragment** opens a page of its own, which starts from a name and a Talos
 version and not from a cluster, and asks for no draft and no layer. The versions are those the console has a document
-list for. **Save** puts the text into the library ([persistence and API §3.1.3](persistence-api.md#313-saving-in-the-library-part-built)),
+list for. **Save** puts the text into the library ([persistence and API §3.1.3](persistence-api.md#313-saving-in-the-library)),
 and the same page saves the next version. A shared fragment's own page has the same editor and, from API revision 61,
 names the profiles that hold it, each library profile with a tick: a ticked one is saved with the fragment and gets the
 new version, and one not ticked keeps the older one. **New profile** and a library profile's page hold its list of
@@ -1079,8 +1079,8 @@ Only an author of the whole installation may save; any other reader sees the tex
 57 does not serve the route, and the page says so beside **Save**. The command line has `fragment save --contract`, which
 names the version the same way.
 
-A draft that already holds a shared fragment keeps its editor: it says "Made for Talos v1.14", sends that version with
-every Save, and takes it from the revision when opened again
+A draft makes no new shared fragment or profile. One that already holds a shared fragment keeps its editor: it says
+"Made for Talos v1.14", sends that version with every Save, and takes it from the revision when opened again
 ([persistence and API §3.1.1](persistence-api.md#311-shared-fragments-and-profiles-the-library-scope)).
 
 **What an open draft changes (web).** Under its entries the draft's page shows each one's difference against what is
@@ -1107,7 +1107,7 @@ A shared entry whose head moved since its text
 shows the published content beside the person's text with a sentence that says what happened. A
 Save refused `stale-base` reads the name typed now again and shows what is published now; an answer
 for a name no longer typed only makes the pane read the name typed now again, and keeps no flag. A
-shared entry's pane also reads what this cluster follows of the name typed now, says so in one
+shared entry's pane also reads what this cluster follows of its name, says so in one
 sentence (the cluster follows the published revision, another one, or none) and names that adoption with
 its Save; nothing is sent while that read is pending or failed. The adoption page's Adopt and Stop
 following name the adoption of this cluster that the page shows, and a press the server refuses as
@@ -1119,7 +1119,7 @@ name of any published pin is unread, and a failed name has its own read-again co
 #### Shared fragments and profiles
 
 A fragment or profile that several clusters use is **shared** ([persistence and API §3.1.1](persistence-api.md#311-shared-fragments-and-profiles-the-library-scope), choice §17.28). A
-change to it reaches no cluster by itself: it is saved in the library ([persistence and API §3.1.3](persistence-api.md#313-saving-in-the-library-part-built)),
+change to it reaches no cluster by itself: it is saved in the library ([persistence and API §3.1.3](persistence-api.md#313-saving-in-the-library)),
 a cluster takes it in its own draft, and reads it in its own plan.
 
 ```text
@@ -1193,12 +1193,14 @@ happened to the adoption since, and the press records the counter it finds, whil
 again, since the removal of an adoption that is gone is refused `404`. The web offers
 no detach; `fragment detach` stays in the command line.
 
-The fragment and profile editors carry a **Shared (library)** choice for a new entry, and an existing shared entry in the
-draft's list opens its editor with the scope fixed. Save sends the shared entry (`scope: library` in the body) and Remove
+The fragment and profile editors of a draft make a new entry of the cluster only. A shared entry that the draft already
+holds opens its editor with the scope fixed. Save sends the shared entry (`scope: library` in the body) and Remove
 sends it as the removal's `scope` query; both say before the press what they record, in this draft and for this cluster
 only (the cluster takes the new revision when the draft is published, no other cluster changes, and clusters that adopted a
-removed name keep their revision). The cluster's own entry and the shared entry of one name are two entries with their own
-editors, and the draft refuses a second shared entry of the name as it does a second cluster entry. A shared profile pins
+removed name keep their revision). Where another person's change takes the entry out of the draft while its editor is
+open, the editor keeps its text and sends nothing. The address of a shared entry that the draft does not hold shows a
+sentence that says so, with a link to the Library. The cluster's own entry and the shared entry of one name are two
+entries with their own editors. A shared profile pins
 shared fragment revisions (the ones the draft saves as shared first, else each shared fragment's current revision) and a
 cluster's profile pins the cluster's; a document that holds a secret reference is refused by the server (`library-reference`),
 which the editor words with its next step.
