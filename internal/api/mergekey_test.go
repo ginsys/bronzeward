@@ -9,10 +9,11 @@ import (
 
 // A leak marker holds the digit 0, which no identifier can ([a-z2-7]), so a line's identifiers never hold one.
 const (
-	mixedKeys    = "machine:\n  kubelet:\n    extraConfig:\n      7316: qzx0explicit\n      <<: {\"7316\": qzx0inherited}\n"
-	mergeWayOut  = "write the key in quotes, or write the merged keys out"
-	volumeKind   = "machine:\n  env: {EXAMPLE: ok}\n---\nkind: InlineDataVolumeConfig\nname: qzx0app\n"
-	volumeSays   = "no supported Talos version knows the document kind InlineDataVolumeConfig"
+	mixedKeys   = "machine:\n  kubelet:\n    extraConfig:\n      7316: qzx0explicit\n      <<: {\"7316\": qzx0inherited}\n"
+	mergeWayOut = "write the key in quotes, or write the merged keys out"
+	volumeKind  = "machine:\n  env: {EXAMPLE: ok}\n---\nkind: InlineDataVolumeConfig\nname: qzx0app\n"
+	volumeSays  = "Bronzeward does not take a document of kind InlineDataVolumeConfig: its file names can be secret, " +
+		"and Bronzeward cannot hold a file name as a secret. Take the document out, or leave the machine that needs it out of Bronzeward"
 	droppedKind  = "machine:\n  env: {EXAMPLE: ok}\n---\nkind: qzx0Config\nname: qzx0app\n"
 	noAPIVersion = "has no apiVersion"
 )
