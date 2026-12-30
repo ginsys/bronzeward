@@ -68,13 +68,17 @@ function useVersionChoice(needed: boolean) {
 
 function VersionChoice({ choice: { known, version, pick }, disabled }: { choice: ReturnType<typeof useVersionChoice>; disabled?: boolean }) {
   const id = useId();
+  const gate = useGate(["author"], "installation");
+  // Without a version there is no editor, whose Save says why nothing can be saved: the choice says it then.
+  const reason = version === "" ? gate : undefined;
   return (
     <p>
       <label htmlFor={id}>{NEW_FRAGMENT_VERSION}</label>{" "}
-      <select id={id} value={version} disabled={disabled} onChange={(e) => pick(e.target.value)}>
+      <select id={id} value={version} disabled={disabled} onChange={(e) => pick(e.target.value)} aria-describedby={reason !== undefined ? `${id}-why` : undefined}>
         {version === "" && <option value="" disabled>{NEW_FRAGMENT_CHOOSE_VERSION}</option>}
         {known.map((v) => <option key={v} value={v}>{v}</option>)}
       </select>
+      {reason !== undefined && <span id={`${id}-why`}> {reason}</span>}
     </p>
   );
 }
