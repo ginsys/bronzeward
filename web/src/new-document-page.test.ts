@@ -524,6 +524,113 @@ describe("a new fragment as a form", () => {
     expect(box.querySelector("textarea[rows='16']")).not.toBeNull();
   });
 
+  // ginsys/bronzeward#1801: coming back online reads the page again, and the cluster's read answers nothing until then.
+  // What is typed in the pane's fields is held by the fields alone, so they must stay through it.
+  describe("the page reads again", () => {
+    const CLUSTER = "/clusters/cl_a";
+    const asked = (path: string) => read.mock.calls.filter(([p]) => p === path).length;
+    // The pane as after a read again, with the cluster's read held until the case answers it.
+    const readAgain = async (entry?: unknown, draft: never = draftOf()) => {
+      let answer!: (result: unknown) => void;
+      answers[CLUSTER] = new Promise((resolve) => (answer = resolve));
+      const before = asked(CLUSTER);
+      reads = { ...reads, again: reads.again + 1 };
+      await mount(draft, undefined, entry);
+      await until(() => asked(CLUSTER) > before);
+      return (result: unknown) => act(async () => answer(result));
+    };
+    const cluster = (contract = "v1.14") => ({ kind: "ok", data: { id: "cl_a", name: "office", endpoint: "https://10.5.0.1:6443", contract, talosClusterId: "tcid" } });
+    const publishedAt = (contract: string) => {
+      answers["/fragments"] = { items: [{ id: "frg_s", name: "net", cluster: null, headRevision: 1, revision: "frv_p" }] };
+      answers["/fragments/frg_s/adoptions"] = { items: [] };
+      answers["/fragment-revisions/frv_p"] = { id: "frv_p", name: "net", layer: "role", document: "", declarations: { references: {}, embedded: [] }, contract };
+    };
+    const focused = async (el: HTMLInputElement | HTMLSelectElement) => {
+      await act(async () => el.focus());
+      return el;
+    };
+    const stands = (el: HTMLInputElement | HTMLSelectElement, value: string) => expect([el.isConnected, el.value, document.activeElement === el]).toEqual([true, value, true]);
+
+    test.each([
+      ["a cluster's fragment", "v1.14", () => undefined],
+      ["a shared fragment that records no Talos version", "v1.14", () => heldShared()],
+      // Guards, green before the change too: the fragment's own version does not come from the cluster's read.
+      ["a shared fragment whose entry records a version", "v1.15", () => heldShared("v1.15")],
+      ["a shared fragment whose version only the published one records", "v1.15", () => (publishedAt("v1.15"), heldShared())],
+    ])("keeps the chosen kind, what is typed and the focus: %s", async (_, version, held) => {
+      const entry = held();
+      await mount(draftOf(), undefined, entry);
+      await until(() => chooser()?.textContent?.includes(version) === true);
+      await choose("DummyLinkConfig");
+      await type(control("name"), "dummy0");
+      const field = await focused(control("name"));
+      const answer = await readAgain(entry);
+      stands(field, "dummy0");
+      await answer(cluster());
+      stands(field, "dummy0");
+      expect(chooser()!.textContent).toContain(version);
+    });
+
+    test("keeps what is typed in a field of a document the fragment holds and that is not yet taken over", async () => {
+      answers["/fragment-revisions/frv_c"] = { id: "frv_c", name: "net", layer: "role", document: "apiVersion: v1alpha1\nkind: DummyLinkConfig\nname: dummy0\nmtu: 1500\n", declarations: { references: {}, embedded: [] } };
+      const entry = { kind: "fragment", name: "net", scope: "cluster", head: null, base: null, revision: "frv_c", adoptionBase: null };
+      const number = () => box.querySelector<HTMLInputElement>('input[inputmode="numeric"]');
+      await mount(draftOf(), undefined, entry);
+      await until(() => number() !== null);
+      await type(number()!, "15x");
+      const field = await focused(number()!);
+      const answer = await readAgain(entry);
+      stands(field, "15x");
+      await answer(cluster());
+      stands(field, "15x");
+    });
+
+    test("keeps the fields where the read again fails", async () => {
+      await mount();
+      await choose("DummyLinkConfig");
+      await type(control("name"), "dummy0");
+      const field = await focused(control("name"));
+      const answer = await readAgain();
+      await answer({ kind: "refused", status: 503, problem: null });
+      stands(field, "dummy0");
+      expect(box.querySelector('[data-testid="no-form"]')).toBeNull();
+    });
+
+    test("keeps the search in the list of kinds", async () => {
+      await mount();
+      await until(() => chooser() !== null);
+      await type(control("Search the kinds"), "dummylink");
+      const field = await focused(control("Search the kinds"));
+      const answer = await readAgain();
+      stands(field, "dummylink");
+      await answer(cluster());
+      stands(field, "dummylink");
+    });
+
+    // Guards, green before the change: each fails where the kept version is not the cluster's and the version's own.
+    test("another cluster never uses the fields of the one before", async () => {
+      await mount();
+      await choose("DummyLinkConfig");
+      await type(control("name"), "dummy0");
+      const field = control("name");
+      answers["/clusters/cl_b"] = new Promise(() => {});
+      await mount(draftOf("cl_b"));
+      await until(() => asked("/clusters/cl_b") > 0);
+      expect([field.isConnected, chooser()]).toEqual([false, null]);
+    });
+
+    test("another version answered for the cluster replaces the fields with that version's", async () => {
+      await mount();
+      await choose("DummyLinkConfig");
+      await type(control("name"), "dummy0");
+      const field = control("name");
+      const answer = await readAgain();
+      await answer(cluster("v1.15"));
+      await until(() => chooser()?.textContent?.includes(NEW_DOCUMENT_CONTRACT("v1.15")) === true);
+      expect(field.isConnected).toBe(false);
+    });
+  });
+
   // ginsys/bronzeward#1543, step 1: the chooser marks the kinds the cluster's machines already set, from the server's
   // summary (persistence-api §3.2.5). A mark is the only claim made: no mark never reads as "no machine sets this kind".
   const kindsPath = (cluster = "cl_a") => `/clusters/${cluster}/document-kinds`;

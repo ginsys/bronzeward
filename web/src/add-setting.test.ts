@@ -267,6 +267,8 @@ describe("what waits without a line of its own", () => {
     expect(li.textContent).toContain("certSANs");
     expect(li.textContent).toContain("Anna Example");
     expect(button("Undo", li)).toBeDefined();
+    // Change stands only once the list of secret fields has loaded.
+    await until(() => button("Change", li) !== undefined, box);
     await press(button("Change", li)!);
     expect(li.querySelector("textarea")!.value).toBe("a.example");
     expect(button("Leave it out here", li)).toBeUndefined();

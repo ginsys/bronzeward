@@ -6,7 +6,7 @@
 // is undefined as soon as the text is (Close, pagehide, sign-out, another import). The schema is all that stays loaded,
 // and it holds no value of any document. Until the text is open nothing is read and the schema chunk is not fetched.
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { components } from "./api/v1";
 import { buildConfigView, documentKinds, noFieldsWords, noParseWords, type ConfigView, type DocView, type KindChoice, type NoFieldsReason } from "./config-tree.ts";
 import { markLines } from "./marks.tsx";
@@ -42,13 +42,20 @@ export function useContract(machine: string | null | undefined, wanted: boolean)
 }
 
 /**
- * The contract of a cluster, as the cluster records it: undefined while the read is pending, null where the cluster gave no body
- * or none is named. A draft names its cluster itself, so the fragment editor reads it without a machine (ginsys/bronzeward#1271).
+ * The contract of a cluster, as the cluster records it: undefined while its first read is pending, null where the cluster gave no
+ * body or none is named. A draft names its cluster itself, so the fragment editor reads it without a machine (ginsys/bronzeward#1271).
  */
 export function useClusterContract(cluster: string | null | undefined): string | null | undefined {
   const c = useBody<S["ClusterBody"]>(cluster != null ? `/clusters/${enc(cluster)}` : undefined);
+  // A read again holds nothing until it answers, and a form drawn from nothing would drop what is typed in it, so the last
+  // answer for the same cluster stands meanwhile, and after a read again that failed (ginsys/bronzeward#1801).
+  const last = useRef<{ cluster: string; contract: string | null }>(undefined);
   if (cluster == null) return null;
-  return c === undefined || c === null ? c : c.contract;
+  if (c != null) {
+    last.current = { cluster, contract: c.contract };
+    return c.contract;
+  }
+  return last.current?.cluster === cluster ? last.current.contract : c;
 }
 
 type Schema = FormSchema | NoForm | { readonly form: false; readonly reason: NoFieldsReason };
