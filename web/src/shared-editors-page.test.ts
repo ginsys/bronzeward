@@ -101,7 +101,7 @@ describe("the scope of the draft's editors", () => {
       await type(field("textarea"), "ntp: mine\n");
       await mount(gonePane(revised([], 4)));
       await settled();
-      expect(box.querySelector('[data-testid="entry-gone"]')!.textContent).toBe("This draft no longer holds this shared fragment, so nothing is sent from here. Change it in the Library.");
+      expect(box.querySelector('[data-testid="entry-gone"]')!.textContent).toBe("This draft no longer holds this shared fragment, so nothing is sent from here. Shared fragments are made and changed in the Library.");
       expect(box.querySelector('[data-testid="entry-gone"] a')!.getAttribute("href")).toBe("/sources");
       const text = box.querySelector("textarea")!;
       expect([text.value, text.readOnly]).toEqual(["ntp: mine\n", true]);
@@ -502,7 +502,7 @@ describe("the scope of the draft's editors", () => {
       await pinFirst("frv_L1");
       await mount(pane([], 4));
       await settled();
-      expect(box.querySelector('[data-testid="entry-gone"]')!.textContent).toBe("This draft no longer holds this shared profile, so nothing is sent from here. Change it in the Library.");
+      expect(box.querySelector('[data-testid="entry-gone"]')!.textContent).toBe("This draft no longer holds this shared profile, so nothing is sent from here. Shared profiles are made and changed in the Library.");
       expect(box.querySelector('ol[aria-label="Pinned fragment revisions"]')!.textContent).toContain("ntp-servers");
       expect([...box.querySelectorAll("button")].filter((b) => !b.disabled).map((b) => b.textContent)).toEqual([]);
       expect([button("Save"), button("Remove"), box.querySelector('[data-testid="shared-sentence"]')]).toEqual([undefined, undefined, null]);

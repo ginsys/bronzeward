@@ -183,8 +183,6 @@ export function paneEntry(sources: Source[], selected: string | undefined, claim
 // it would replace that entry unread (ginsys/bronzeward#517 H4).
 export const inUse = (draft: Pick<Draft, "entries">, name: string, kind: "fragment" | "profile" | "assignment" = "fragment") => draft.entries.some((e) => isSource(e) && !isShared(e) && e.kind === kind && nameOf(e) === name);
 
-// Whether the draft already holds a shared entry of this kind and name, a removed one included.
-
 // A draft's next step in the list, or for a published one the release it became (design §5.7). The step is words: the
 // draft's name in the row is the one link to it.
 function DraftNext({ d, adoption, releases }: { d: Draft; adoption: ToAdopt; releases?: Load<Listed<Release>> | Dropped }) {
@@ -1221,7 +1219,7 @@ export interface Initial { name: string; shared: boolean }
 // A shared entry's editor whose entry another person's change took out of the draft (persistence-api §3.1.3): it keeps what
 // it holds and sends nothing.
 export function EntryGone({ noun }: { noun: "fragment" | "profile" }) {
-  return <p role="status" data-testid="entry-gone">{SHARED_LEFT_DRAFT(noun)} Change it in the <Ref to="/sources">Library</Ref>.</p>;
+  return <p role="status" data-testid="entry-gone">{SHARED_LEFT_DRAFT(noun)} {SHARED_ARE_LIBRARY(noun)} <Ref to="/sources">Library</Ref>.</p>;
 }
 
 // What a press in the fields does to the held text, for the draft's fragment editor and the library's (ginsys/bronzeward#1732).

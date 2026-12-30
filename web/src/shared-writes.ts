@@ -22,7 +22,7 @@ export const adoptedMember = (shared: boolean, adopted: string | undefined) => (
  *  only where the revision served is not below, and the New fragment page is not offered below it (client contracts §8.3, item 1). */
 export const CONTRACT_REVISION = 47;
 
-/** The body member that names the Talos contract a new shared fragment is made for (persistence and API §3.1.1): a shared Save of a
- *  fragment the pane was opened to create, never a cluster's own entry. */
+/** The body member that names the Talos contract a shared fragment is made for (persistence and API §3.1.1): a draft's Save of
+ *  a shared fragment it holds, never of a cluster's own entry. */
 export const contractMember = (shared: boolean, contract: string | undefined, revision: number | undefined) =>
   shared && contract !== undefined && (revision === undefined || revision >= CONTRACT_REVISION) ? { contract } : {};
