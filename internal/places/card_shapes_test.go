@@ -268,7 +268,8 @@ func TestEditCardSpellings(t *testing.T) {
 		}
 	}
 	t.Log("taken", taken, seen)
-	if taken < 60 {
+	// Far below the writes that are taken today, a form is refused as a whole.
+	if taken < 200 {
 		t.Errorf("only %d writes were taken", taken)
 	}
 }
