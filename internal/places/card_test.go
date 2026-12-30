@@ -1,0 +1,301 @@
+package places
+
+import (
+	"fmt"
+	"net/netip"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/siderolabs/talos/pkg/machinery/config/config"
+	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
+
+	"github.com/ginsys/bronzeward/internal/ingest"
+)
+
+// talosReads is what Talos' own loader takes from a text for each card: its addresses, routes and DHCP,
+// whatever form states them, and whether Talos still runs DHCP on cards that no text names.
+func talosReads(t *testing.T, text ingest.Sanitized) string {
+	t.Helper()
+	cfg, err := configloader.NewFromBytes(text.Documents())
+	if err != nil {
+		t.Fatalf("Talos does not load the edited text: %v\n%s", err, text.Documents())
+	}
+	route := func(card, destination, gateway string) string {
+		if destination == "" || strings.HasSuffix(destination, "/0") {
+			destination = "default"
+		}
+		return fmt.Sprintf("%s route %s via %s", card, destination, gateway)
+	}
+	var out []string
+	if m := cfg.Machine(); m != nil {
+		for _, d := range m.Network().Devices() {
+			for _, a := range d.Addresses() {
+				out = append(out, d.Interface()+" address "+a)
+			}
+			for _, r := range d.Routes() {
+				out = append(out, route(d.Interface(), r.Network(), r.Gateway()))
+			}
+			if d.DHCP() && d.DHCPOptions().IPv4() {
+				out = append(out, d.Interface()+" dhcp4")
+			}
+			if d.DHCP() && d.DHCPOptions().IPv6() {
+				out = append(out, d.Interface()+" dhcp6")
+			}
+		}
+	}
+	for _, l := range cfg.NetworkCommonLinkConfigs() {
+		for _, a := range l.Addresses() {
+			out = append(out, l.Name()+" address "+a.Address().String())
+		}
+		for _, r := range l.Routes() {
+			destination, gateway := "", ""
+			if d, ok := r.Destination().Get(); ok {
+				destination = d.String()
+			}
+			if g, ok := r.Gateway().Get(); ok {
+				gateway = g.String()
+			}
+			out = append(out, route(l.Name(), destination, gateway))
+		}
+	}
+	for _, d := range cfg.NetworkDHCPConfigs() {
+		kind := " dhcp6"
+		if _, ok := d.(config.NetworkDHCPv4Config); ok {
+			kind = " dhcp4"
+		}
+		out = append(out, d.Name()+kind)
+	}
+	slices.Sort(out)
+	return strings.Join(append(out, fmt.Sprintf("default DHCP %v", cfg.RunDefaultDHCPOperators())), "\n")
+}
+
+func card(name string, dhcp bool, addressesAndGateways ...string) *Card {
+	c := &Card{Name: name, DHCP: dhcp, Documents: true}
+	for _, s := range addressesAndGateways {
+		if strings.Contains(s, "/") {
+			c.Addresses = append(c.Addresses, netip.MustParsePrefix(s))
+		} else {
+			c.Gateways = append(c.Gateways, netip.MustParseAddr(s))
+		}
+	}
+	return c
+}
+
+func setCard(c *Card) Change { return Change{Act: ActSet, Key: CardList, Card: c} }
+
+const (
+	worker = "version: v1alpha1\nmachine:\n  type: worker\n"
+	listed = worker + "  network:\n    interfaces:\n" +
+		"      - interface: eth0\n        mtu: 9000\n        dhcp: true\n        routes:\n" +
+		"          - network: 10.0.0.0/8\n            gateway: 192.0.2.254\n" +
+		"      - interface: eth1\n        dhcp: true\n"
+	cut       = "---\napiVersion: v1alpha1\nkind: "
+	documents = worker +
+		cut + "LinkConfig\nname: eth0\nmtu: 9000\naddresses:\n  - address: 192.0.2.10/24\n    routePriority: 5\n" +
+		"routes:\n  - gateway: 192.0.2.1\n    metric: 100\n  - destination: 10.0.0.0/8\n    gateway: 192.0.2.254\n" +
+		cut + "LinkConfig\nname: eth1\naddresses:\n  - address: 198.51.100.10/24\n" +
+		cut + "DHCPv4Config\nname: eth0\n"
+)
+
+// §3.7 "A card address is one row": the form that the text has, the card stated whole, and every other
+// card and setting as it was.
+func TestEditCard(t *testing.T) {
+	const eth1 = "eth1 dhcp4\n"
+	for name, c := range map[string]struct {
+		own    string
+		around []string
+		card   *Card
+		want   string
+	}{
+		"old list, static": {listed, nil, card("eth0", false, "192.0.2.10/24", "192.0.2.1"),
+			"eth0 address 192.0.2.10/24\neth0 route 10.0.0.0/8 via 192.0.2.254\neth0 route default via 192.0.2.1\n" + eth1 + "default DHCP true"},
+		"old list, a default route that goes": {worker + "  network:\n    interfaces:\n      - interface: eth0\n        cidr: 192.0.2.5/24\n" +
+			"        routes:\n          - network: 0.0.0.0/0\n            gateway: 192.0.2.1\n", nil,
+			card("eth0", false, "2001:db8::10/64", "2001:db8::1"),
+			"eth0 address 2001:db8::10/64\neth0 route default via 2001:db8::1\ndefault DHCP true"},
+		"old list, DHCP comes": {listed, nil, card("eth1", true),
+			"eth0 dhcp4\neth0 route 10.0.0.0/8 via 192.0.2.254\n" + eth1 + "default DHCP true"},
+		"old list, DHCPv4 goes and DHCPv6 stays": {worker + "  network:\n    interfaces:\n      - interface: eth0\n        dhcp: true\n" +
+			"        dhcpOptions:\n          ipv6: true\n", nil, card("eth0", false, "192.0.2.10/32"),
+			"eth0 address 192.0.2.10/32\neth0 dhcp6\ndefault DHCP true"},
+		"old list, DHCPv4 comes where it was off": {worker + "  network:\n    interfaces:\n      - interface: eth0\n" +
+			"        dhcpOptions:\n          ipv4: false\n", nil, card("eth0", true), "eth0 dhcp4\ndefault DHCP true"},
+		"nowhere and no document: the old list, so that other cards keep their DHCP": {worker, nil, card("eth1", false, "192.0.2.10/31"),
+			"eth1 address 192.0.2.10/31\ndefault DHCP true"},
+		"nowhere, no address and no DHCP": {worker, nil, card("eth1", false), "default DHCP true"},
+		"nowhere on a cluster with no newer documents": {worker + cut + "LinkConfig\nname: eth0\n", nil,
+			&Card{Name: "eth1", DHCP: true}, "eth1 dhcp4\ndefault DHCP false"},
+		"documents, static": {documents, nil, card("eth0", false, "192.0.2.10/24", "192.0.2.2", "2001:db8::10/127"),
+			"eth0 address 192.0.2.10/24\neth0 address 2001:db8::10/127\neth0 route 10.0.0.0/8 via 192.0.2.254\n" +
+				"eth0 route default via 192.0.2.2\neth1 address 198.51.100.10/24\ndefault DHCP false"},
+		"documents, DHCP alone": {documents, nil, card("eth1", true),
+			"eth0 address 192.0.2.10/24\neth0 dhcp4\neth0 route 10.0.0.0/8 via 192.0.2.254\neth0 route default via 192.0.2.1\n" +
+				"eth1 dhcp4\ndefault DHCP false"},
+		"documents, a card with nothing": {documents, nil, card("eth0", false),
+			"eth0 route 10.0.0.0/8 via 192.0.2.254\neth1 address 198.51.100.10/24\ndefault DHCP false"},
+		"nowhere beside a document": {documents, nil, card("eth2", false, "203.0.113.10/24"),
+			"eth0 address 192.0.2.10/24\neth0 dhcp4\neth0 route 10.0.0.0/8 via 192.0.2.254\neth0 route default via 192.0.2.1\n" +
+				"eth1 address 198.51.100.10/24\neth2 address 203.0.113.10/24\ndefault DHCP false"},
+		"nowhere beside a library document": {worker, []string{"apiVersion: v1alpha1\nkind: LinkConfig\nname: eth0\nmtu: 1500\n"},
+			card("eth1", false, "192.0.2.10/24"), "eth1 address 192.0.2.10/24\ndefault DHCP false"},
+		"a bond": {worker + cut + "BondConfig\nname: bond0\nlinks: [eth0, eth1]\nbondMode: active-backup\n", nil,
+			card("bond0", false, "192.0.2.10/24"), "bond0 address 192.0.2.10/24\ndefault DHCP false"},
+		"a bond that the library states": {worker, []string{"apiVersion: v1alpha1\nkind: BondConfig\nname: bond0\nlinks: [eth0]\nbondMode: active-backup\n"},
+			card("bond0", true), "bond0 dhcp4\ndefault DHCP false"},
+		"both forms in the own text": {worker + "  network:\n    interfaces:\n      - interface: eth0\n        mtu: 9000\n" +
+			cut + "LinkConfig\nname: eth0\naddresses:\n  - address: 192.0.2.5/24\n", nil, card("eth0", false, "192.0.2.10/24"),
+			"eth0 address 192.0.2.10/24\ndefault DHCP false"},
+		"no own text": {"", nil, card("eth0", true), "eth0 dhcp4\ndefault DHCP true"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, a := range c.around {
+				c.card.Around = append(c.card.Around, storedOwn(t, a))
+			}
+			own := storedOwn(t, c.own)
+			out, unfit, err := Edit(own, []Change{setCard(c.card)})
+			if err != nil || len(unfit) > 0 {
+				t.Fatalf("Edit: %v, %v", unfit, err)
+			}
+			if got := talosReads(t, out); got != c.want {
+				t.Errorf("Talos reads\n%s\nwant\n%s\ntext:\n%s", got, c.want, out.Documents())
+			}
+		})
+	}
+}
+
+// What a change does not name stays in its place: other members of the card, of the kept address and of
+// the routes that stay.
+func TestEditCardKeeps(t *testing.T) {
+	text := func(own string, c *Card) string {
+		t.Helper()
+		out, unfit, err := Edit(storedOwn(t, own), []Change{setCard(c)})
+		if err != nil || len(unfit) > 0 {
+			t.Fatalf("Edit: %v, %v", unfit, err)
+		}
+		return string(out.Documents())
+	}
+	got := text(documents, card("eth0", false, "192.0.2.10/24", "192.0.2.2"))
+	for _, keep := range []string{"mtu: 9000", "routePriority: 5", "metric: 100", "destination: 10.0.0.0/8"} {
+		if !strings.Contains(got, keep) {
+			t.Errorf("%q went:\n%s", keep, got)
+		}
+	}
+	const sourced = worker + "  network:\n    interfaces:\n      - interface: eth0\n        addresses: [192.0.2.5/24]\n" +
+		"        routes:\n          - network: 0.0.0.0/0\n            gateway: 192.0.2.1\n            source: 192.0.2.5\n            metric: 7\n"
+	if got := text(sourced, card("eth0", false, "192.0.2.10/24", "192.0.2.1")); strings.Contains(got, "source") || !strings.Contains(got, "metric: 7") {
+		t.Errorf("a source that the card no longer has stays, or the metric went:\n%s", got)
+	}
+	if got := text(sourced, card("eth0", false, "192.0.2.5/24", "192.0.2.9")); !strings.Contains(got, "source: 192.0.2.5") {
+		t.Errorf("a source that the card keeps went:\n%s", got)
+	}
+}
+
+// A wider text that switches DHCPv4 on is answered by a delete in the own text.
+func TestEditCardOverLibraryDHCP(t *testing.T) {
+	c := card("eth0", false, "192.0.2.10/24")
+	c.Around = []ingest.Sanitized{storedOwn(t, "apiVersion: v1alpha1\nkind: DHCPv4Config\nname: eth0\n")}
+	out, unfit, err := Edit(storedOwn(t, worker), []Change{setCard(c)})
+	if err != nil || len(unfit) > 0 {
+		t.Fatalf("Edit: %v, %v", unfit, err)
+	}
+	const want = "kind: DHCPv4Config\nname: eth0\n$patch: delete\n"
+	if !strings.Contains(string(out.Documents()), want) {
+		t.Errorf("no delete of DHCPv4Config:\n%s", out.Documents())
+	}
+}
+
+func TestEditCardOrder(t *testing.T) {
+	for _, own := range []string{worker, listed, documents} {
+		a, b := card("eth0", false, "192.0.2.20/24"), card("eth5", true)
+		one, _ := edited(t, own, setCard(a), setCard(b))
+		two, _ := edited(t, own, setCard(b), setCard(a))
+		if one != two {
+			t.Errorf("the order of two cards changes the text:\n%s\n%s", one, two)
+		}
+	}
+}
+
+func TestCardUnsupported(t *testing.T) {
+	list := func(entries string) string { return worker + "  network:\n    interfaces:\n" + entries }
+	lib := func(body string) []string { return []string{body} }
+	for name, c := range map[string]struct {
+		own    string
+		around []string
+		card   string
+		why    string // part of the reason, "" where the card can be changed
+	}{
+		"listed":                             {listed, nil, "eth0", ""},
+		"another is left":                    {list("      - interface: eth9\n        ignore: true\n"), nil, "eth0", ""},
+		"ignored":                            {list("      - interface: eth0\n        ignore: true\n"), nil, "eth0", "leave this card alone"},
+		"selector":                           {list("      - deviceSelector:\n          hardwareAddr: \"aa:*\"\n        dhcp: true\n"), nil, "eth0", "by its hardware"},
+		"selector, named":                    {list("      - deviceSelector:\n          hardwareAddr: \"aa:*\"\n      - interface: eth0\n"), nil, "eth0", ""},
+		"nested VLAN":                        {list("      - interface: eth0\n        vlans:\n          - vlanId: 10\n"), nil, "eth0.10", "VLAN"},
+		"VLAN's parent":                      {list("      - interface: eth0\n        vlans:\n          - vlanId: 10\n"), nil, "eth0", ""},
+		"VLAN document":                      {worker + cut + "VLANConfig\nname: eth0.10\nvlanID: 10\nparent: eth0\n", nil, "eth0.10", ""},
+		"veth peer":                          {worker + cut + "VethConfig\nname: veth0\npeer:\n  name: veth1\n", nil, "veth1", "virtual pair"},
+		"veth":                               {worker + cut + "VethConfig\nname: veth0\npeer:\n  name: veth1\n", nil, "veth0", ""},
+		"listed twice":                       {list("      - interface: eth0\n      - interface: eth0\n"), nil, "eth0", "twice"},
+		"library lists it":                   {worker, lib(list("      - interface: eth0\n        dhcp: true\n")), "eth0", "library"},
+		"library lists another":              {worker, lib(list("      - interface: eth1\n        dhcp: true\n")), "eth0", ""},
+		"library document beside the list":   {listed, lib("apiVersion: v1alpha1\nkind: LinkConfig\nname: eth0\nmtu: 9000\n"), "eth0", "library"},
+		"library document beside a document": {documents, lib("apiVersion: v1alpha1\nkind: LinkConfig\nname: eth0\nmtu: 9000\n"), "eth0", ""},
+		"no own text":                        {"", nil, "eth0", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var around []ingest.Sanitized
+			for _, a := range c.around {
+				around = append(around, storedOwn(t, a))
+			}
+			why := CardUnsupported(storedOwn(t, c.own), around, c.card)
+			if c.why == "" && why != "" || c.why != "" && !strings.Contains(why, c.why) {
+				t.Errorf("why = %q, want %q", why, c.why)
+			}
+			ch := card(c.card, true)
+			ch.Around = around
+			_, unfit, err := Edit(storedOwn(t, c.own), []Change{setCard(ch)})
+			if err != nil || (len(unfit) > 0) != (c.why != "") {
+				t.Errorf("Edit: unfit %v, %v", unfit, err)
+			}
+		})
+	}
+}
+
+// §3.7 "Secrets": a key elsewhere in the list stays the same reference and stops nothing; one in what the
+// change writes does.
+func TestCardReference(t *testing.T) {
+	const own = worker + "  network:\n    interfaces:\n      - interface: eth0\n        addresses: [192.0.2.5/24]\n" +
+		"      - interface: wg0\n        wireguard:\n          privateKey: !bwref wgkey\n"
+	stored := storedOwn(t, own)
+	out, unfit, err := Edit(stored, []Change{setCard(card("eth0", false, "192.0.2.10/24"))})
+	if err != nil || len(unfit) > 0 {
+		t.Fatalf("Edit: %v, %v", unfit, err)
+	}
+	if !strings.Contains(string(out.Documents()), "privateKey: !bwref wgkey") || out.Declarations().References["wgkey"].Version != 1 {
+		t.Errorf("the reference elsewhere in the list changed:\n%s", out.Documents())
+	}
+	for name, want := range map[string]bool{"eth0": false, "wg0": false} {
+		if got := CardReference([]ingest.Sanitized{stored}, name); got != want {
+			t.Errorf("CardReference(%s) = %v", name, got)
+		}
+	}
+	for name, text := range map[string]string{
+		"in the list":   worker + "  network:\n    interfaces:\n      - interface: eth0\n        addresses: [!bwref a]\n",
+		"in a route":    worker + "  network:\n    interfaces:\n      - interface: eth0\n        routes:\n          - gateway: !bwref a\n",
+		"in a document": worker + cut + "LinkConfig\nname: eth0\naddresses:\n  - address: !bwref a\n",
+	} {
+		if !CardReference([]ingest.Sanitized{storedOwn(t, text)}, "eth0") {
+			t.Errorf("%s: no reference found", name)
+		}
+	}
+}
+
+func TestCardKeys(t *testing.T) {
+	got := CardKeys("eth0", storedOwn(t, documents), storedOwn(t, listed))
+	want := []Key{CardList, {Document: "DHCPv4Config/eth0"}, {Document: "LinkConfig/eth0", Pointer: "/addresses"},
+		{Document: "LinkConfig/eth0", Pointer: "/routes"}}
+	slices.SortFunc(want, Key.compare)
+	if !slices.Equal(got, want) {
+		t.Errorf("CardKeys = %v, want %v", got, want)
+	}
+}

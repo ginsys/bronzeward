@@ -25,11 +25,13 @@ const (
 )
 
 // Change is one waiting change of one place. Value is the text of a set: a value that ingest.Type let
-// through. Edit does not judge it again; what it does with another text is not defined.
+// through. Edit does not judge it again; what it does with another text is not defined. Card is a set
+// of one network card's address instead of a setting; its Key is then CardList.
 type Change struct {
 	Act   Act
 	Key   Key
 	Value string
+	Card  *Card
 }
 
 // Unfit is a change that the own text has no room for, and why. The reason names settings and never
@@ -61,13 +63,31 @@ func Edit(body ingest.Sanitized, changes []Change) (ingest.Sanitized, []Unfit, e
 	if err != nil {
 		return ingest.Sanitized{}, nil, err
 	}
+	name := func(c Change) string {
+		if c.Card == nil {
+			return ""
+		}
+		return c.Card.Name
+	}
 	sorted := slices.Clone(changes)
 	slices.SortFunc(sorted, func(a, b Change) int {
-		return cmp.Or(a.Key.compare(b.Key), cmp.Compare(a.Act, b.Act), cmp.Compare(a.Value, b.Value))
+		return cmp.Or(a.Key.compare(b.Key), cmp.Compare(a.Act, b.Act), cmp.Compare(a.Value, b.Value), cmp.Compare(name(a), name(b)))
 	})
+	stored := &editor{embedded: map[*yaml.Node]string{}}
+	if slices.ContainsFunc(sorted, func(c Change) bool { return c.Card != nil }) {
+		if stored, err = open(body); err != nil {
+			return ingest.Sanitized{}, nil, err
+		}
+	}
 	var unfit []Unfit
 	for _, c := range sorted {
-		if reason := e.apply(c); reason != "" {
+		var reason string
+		if c.Card != nil {
+			reason = e.card(c.Card, stored)
+		} else {
+			reason = e.apply(c)
+		}
+		if reason != "" {
 			unfit = append(unfit, Unfit{Change: c, Reason: reason})
 		}
 	}
