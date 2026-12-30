@@ -276,10 +276,10 @@ func (b *buildEnv) secondMachine(kubernetes string) string {
 func TestBuildReleaseKubernetesVersionsDiffer(t *testing.T) {
 	const unsetSays = " A configuration that sets no kubelet image counts as its contract's default version."
 	for _, c := range []struct {
-		label        string
-		first, other string // the Kubernetes version of each import base, "" for no kubelet image
-		versions     [2]string
-		unset        bool
+		label         string
+		first, second string // the Kubernetes version of each import base, in machine order, "" for no kubelet image
+		versions      [2]string
+		unset         bool
 	}{
 		{"both set", "1.37.1", "1.36.2", [2]string{"v1.37.1", "v1.36.2"}, false},
 		{"the first sets none", "", "1.36.2", [2]string{"v1.37.1", "v1.36.2"}, true},
@@ -287,9 +287,11 @@ func TestBuildReleaseKubernetesVersionsDiffer(t *testing.T) {
 	} {
 		t.Run(c.label, func(t *testing.T) {
 			b := newBuildEnv(t)
-			second := b.secondMachine("1.37.1")
-			mustExec(t, b.db, `UPDATE machine SET name = 'w1' WHERE id = $1`, second)
-			for machine, v := range map[string]string{b.machine: c.first, second: c.other} {
+			ids := []string{b.machine, b.secondMachine("1.37.1")}
+			slices.Sort(ids) // machine order, in which the release reads them
+			mustExec(t, b.db, `UPDATE machine SET name = NULL WHERE id = $1`, ids[0])
+			mustExec(t, b.db, `UPDATE machine SET name = 'w1' WHERE id = $1`, ids[1])
+			for machine, v := range map[string]string{ids[0]: c.first, ids[1]: c.second} {
 				text := generatedConfig(t, "1.37.1")
 				if v != "" {
 					text = generatedConfig(t, v)
@@ -304,17 +306,16 @@ func TestBuildReleaseKubernetesVersionsDiffer(t *testing.T) {
 			if ref == nil || ref.status != http.StatusUnprocessableEntity || ref.extra["rule"] != "kubernetes" {
 				t.Fatalf("got %+v, want a kubernetes refusal", ref)
 			}
-			a, w := c.versions[0]+" for machine "+b.machine, c.versions[1]+" for machine w1"
-			head := "Publication refused: the covered machines' configurations name different Kubernetes versions: "
-			tail := "."
+			want := "Publication refused: the covered machines' configurations come to different Kubernetes versions: " +
+				c.versions[0] + " for machine " + ids[0] + " and " + c.versions[1] + " for machine w1."
 			if c.unset {
-				tail += unsetSays
+				want += unsetSays
 			}
-			if ref.detail != head+a+" and "+w+tail && ref.detail != head+w+" and "+a+tail {
-				t.Errorf("detail %q", ref.detail)
+			if ref.detail != want {
+				t.Errorf("detail %q, want %q", ref.detail, want)
 			}
-			if m := ref.extra["machine"]; m != b.machine && m != second {
-				t.Errorf("machine %v", m)
+			if m := ref.extra["machine"]; m != ids[1] {
+				t.Errorf("machine %v, want %s, whose version differs", m, ids[1])
 			}
 		})
 	}

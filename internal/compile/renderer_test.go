@@ -153,11 +153,14 @@ func TestShownImage(t *testing.T) {
 		legacy  = "version: v1alpha1\nmachine:\n  kubelet:\n    image: a\n"
 		kubelet = "apiVersion: v1alpha1\nkind: KubeletConfig\nimage: b\n"
 		other   = "apiVersion: v1alpha1\nkind: VirtualMachineProfileConfig\nname: p\nmachine: q35\n"
+		nested  = "apiVersion: v1alpha1\nkind: ExampleConfig\nmachine:\n  kubelet:\n    image: c\n"
 	)
 	for name, c := range map[string]struct {
 		redacted, want string
 		hidden         bool
 	}{
+		"a nested image in another kind":        {nested, "", false},
+		"a nested image beside the real one":    {kubelet + "---\n" + nested, "b", false},
 		"a string machine in another kind":      {legacy + "---\n" + other, "a", false},
 		"a string machine alone":                {other, "", false},
 		"the KubeletConfig document":            {kubelet + "---\n" + other, "b", false},

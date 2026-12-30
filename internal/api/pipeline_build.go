@@ -79,7 +79,7 @@ func (a *API) buildRelease(ctx context.Context, j publishJob, c publishClients) 
 			kubernetes, first, firstUnset = k, machineLabel(m.name, m.machine), compiled.KubeletImageUnset()
 		} else if k != kubernetes {
 			// Both versions are release tags that the redacted configuration or the contract's list holds.
-			detail := fmt.Sprintf("Publication refused: the covered machines' configurations name different Kubernetes versions: "+
+			detail := fmt.Sprintf("Publication refused: the covered machines' configurations come to different Kubernetes versions: "+
 				"%s for machine %s and %s for machine %s.", kubernetes, first, k, machineLabel(m.name, m.machine))
 			if firstUnset || compiled.KubeletImageUnset() {
 				detail += " A configuration that sets no kubelet image counts as its contract's default version."
