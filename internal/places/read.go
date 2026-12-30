@@ -268,7 +268,11 @@ func (r *reader) setting(n *yaml.Node, at ingest.Path, id string) error {
 	if n.ShortTag() == "!!null" && !r.brk.nullCounts || deletes && r.brk.deleteUnseen {
 		return nil
 	}
-	value, err := r.canon(n)
+	said := n
+	if deletes {
+		said = deletion() // what else its mapping holds says nothing: every delete says the same
+	}
+	value, err := r.canon(said)
 	if err != nil {
 		return err
 	}

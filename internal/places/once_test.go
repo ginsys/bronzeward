@@ -6,7 +6,30 @@ import (
 	"testing"
 )
 
-// TestDecideEachDeleteOnce: a text whose documents delete one block again states that delete once, in
+// TestDecideDeleteWithMembers: a delete says delete, whatever else its mapping holds, so a text that
+// states it in several ways gives what each of them says. What stands beside it is not read: a reference
+// there whose secret is not given does not fail the read.
+func TestDecideDeleteWithMembers(t *testing.T) {
+	decided := func(s string) Result {
+		b, _ := body(t, s)
+		r, err := Decide(Machine{Name: "walnut", Role: "worker"}, nil, []Text{{At: Place{Kind: All}, Body: b}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	r := decided("x: {$patch: delete, y: 1}\n---\nx: v\n---\nx: {$patch: delete, y: 2}\n")
+	for _, last := range []string{"x: {$patch: delete, y: 1}\n", "x: {$patch: delete, y: 2}\n", "x: {$patch: delete}\n"} {
+		if !r.Gives(Key{Pointer: "/x"}, decided(last)) {
+			t.Errorf("not given: %q", last)
+		}
+	}
+	if d := Differ(decided("x: {$patch: delete, y: !bwref second}\n"), decided("x: {$patch: delete}\n")); len(d) != 0 {
+		t.Errorf("two deletes differ at %v", d)
+	}
+}
+
+// TestDecideEachDeleteOnce:a text whose documents delete one block again states that delete once, in
 // every list of sides.
 func TestDecideEachDeleteOnce(t *testing.T) {
 	const del = "machine:\n  env:\n    $patch: delete\n---\n"
