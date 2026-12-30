@@ -15,6 +15,7 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/config/encoder"
 
 	"github.com/ginsys/bronzeward/internal/compile"
+	"github.com/ginsys/bronzeward/internal/contract"
 )
 
 // The fill cannot set a field of free-form (interface) type, and a document's own Redact is code that can
@@ -130,19 +131,38 @@ func addendumRows(t *testing.T, contract string) map[string][]string {
 	return out
 }
 
+// Each supported contract is read against its own schema and its own addendum, so a row that one
+// contract's table has and another's lacks is found. An entry of readRedacts that no supported
+// contract's schema lists is stale.
 func TestRedactingKindsWithUnsetFieldsAreRead(t *testing.T) {
-	schema := readSchema(t, schemaDir, "v1.14")
-	unset := map[string]bool{}
-	for def, k := range generated(t) {
-		if k.Status == "partial" && redacting(t, schema, def) {
-			unset[def] = true
+	listed := map[string]bool{}
+	for _, e := range contract.Supported {
+		schema := readSchema(t, schemaDir, e.Contract)
+		defs := defsOf(schema)
+		table := map[string]readRedact{}
+		for def, r := range readRedacts {
+			if _, ok := defs[def]; ok {
+				table[def] = r
+				listed[def] = true
+			}
+		}
+		unset := map[string]bool{}
+		for def, k := range generatedFor(t, e.Contract) {
+			if k.Status == "partial" && redacting(t, schema, def) {
+				unset[def] = true
+			}
+		}
+		if len(unset) == 0 {
+			t.Fatalf("%s: no redacting kind with an unset field: the check would pass on nothing", e.Contract)
+		}
+		for _, p := range freeFormProblems(unset, table, addendumRows(t, e.Contract)) {
+			t.Errorf("%s: %s", e.Contract, p)
 		}
 	}
-	if len(unset) == 0 {
-		t.Fatal("no redacting kind with an unset field: the check would pass on nothing")
-	}
-	for _, p := range freeFormProblems(unset, readRedacts, addendumRows(t, "v1.14")) {
-		t.Error(p)
+	for def := range readRedacts {
+		if !listed[def] {
+			t.Errorf("readRedacts holds %s, which no supported contract's schema lists", def)
+		}
 	}
 }
 
@@ -199,8 +219,10 @@ config:
 	if !leaves[leaf] {
 		t.Fatalf("the machinery no longer redacts %s: %v. Read its Redact again", leaf, leaves)
 	}
-	listed := append(slices.Clone(generated(t)[def].Secrets), addendumRows(t, "v1.14")[def]...)
-	if !slices.ContainsFunc(listed, func(p string) bool { return strings.HasPrefix(strings.TrimPrefix(leaf, "doc[0]"), p+"/") }) {
-		t.Errorf("neither the list nor the addendum names a path at or above %s: %v", leaf, listed)
+	for _, e := range contract.Supported {
+		listed := append(slices.Clone(generatedFor(t, e.Contract)[def].Secrets), addendumRows(t, e.Contract)[def]...)
+		if !slices.ContainsFunc(listed, func(p string) bool { return strings.HasPrefix(strings.TrimPrefix(leaf, "doc[0]"), p+"/") }) {
+			t.Errorf("%s: neither the list nor the addendum names a path at or above %s: %v", e.Contract, leaf, listed)
+		}
 	}
 }

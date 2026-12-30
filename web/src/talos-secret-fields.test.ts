@@ -104,7 +104,7 @@ describe("a contract with no list, or a file that is no list", () => {
     [undefined, "no-contract"],
     [null, "no-contract"],
     ["", "no-contract"],
-    ["v1.15", "unsupported-contract"],
+    ["v1.16", "unsupported-contract"],
     ["v1.14.5", "unsupported-contract"],
     ["1.14", "unsupported-contract"],
     ["__proto__", "unsupported-contract"],

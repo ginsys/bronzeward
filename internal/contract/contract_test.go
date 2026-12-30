@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/siderolabs/talos/pkg/machinery/compatibility/talos114"
+	"github.com/siderolabs/talos/pkg/machinery/compatibility/talos115"
 )
 
 // A listed contract is supported when the library is not older than it (compilation.md §10.2): a
@@ -57,25 +58,37 @@ func TestContracts(t *testing.T) {
 	}
 }
 
-// The window is the contract's own, whatever the library: v1.14's is the machinery's talos114
-// window (compilation.md §10.2).
+// Each window is the contract's own, whatever the library: the machinery's constants of that minor
+// (compilation.md §10.2). The default of v1.15 is the version a v1.15.0 node runs with no kubelet
+// image set (ginsys/bronzeward#1212).
 func TestWindow(t *testing.T) {
-	min, max, ok := Supported.Window("v1.14")
-	wantMin := [3]uint64{talos114.MinimumKubernetesVersion.Major, talos114.MinimumKubernetesVersion.Minor, talos114.MinimumKubernetesVersion.Patch}
-	wantMax := [3]uint64{talos114.MaximumKubernetesVersion.Major, talos114.MaximumKubernetesVersion.Minor, talos114.MaximumKubernetesVersion.Patch}
-	if !ok || min != wantMin || max != wantMax {
-		t.Errorf("Window(v1.14) = %v %v %v, want %v %v", min, max, ok, wantMin, wantMax)
+	v := func(major, minor, patch uint64) [3]uint64 { return [3]uint64{major, minor, patch} }
+	min114, max114 := talos114.MinimumKubernetesVersion, talos114.MaximumKubernetesVersion
+	min115, max115 := talos115.MinimumKubernetesVersion, talos115.MaximumKubernetesVersion
+	for c, want := range map[string]struct{ min, max, def [3]uint64 }{
+		"v1.14": {v(min114.Major, min114.Minor, min114.Patch), v(max114.Major, max114.Minor, max114.Patch), v(1, 37, 1)},
+		"v1.15": {v(min115.Major, min115.Minor, min115.Patch), v(max115.Major, max115.Minor, max115.Patch), v(1, 38, 0)},
+	} {
+		min, max, ok := Supported.Window(c)
+		if !ok || min != want.min || max != want.max {
+			t.Errorf("Window(%s) = %v %v %v, want %v %v", c, min, max, ok, want.min, want.max)
+		}
+		if def, ok := Supported.Default(c); !ok || def != want.def {
+			t.Errorf("Default(%s) = %v %v, want %v", c, def, ok, want.def)
+		}
 	}
-	if _, _, ok := Supported.Window("v1.15"); ok {
+	if _, _, ok := Supported.Window("v1.16"); ok {
 		t.Error("a contract no entry names has a window")
 	}
 }
 
-// The list holds v1.14 only (ginsys/bronzeward#1213): a contract joins it with evidence for it
-// (ginsys/bronzeward#1212), never by being linkable.
-func TestSupportedHoldsV114Only(t *testing.T) {
-	if got := Supported.Contracts("v1.99.0"); !slices.Equal(got, []string{"v1.14"}) {
-		t.Errorf("the list holds %v, want [v1.14]", got)
+// The list holds v1.14 and v1.15, and no contract joins it by being linkable: each has its own
+// evidence (ginsys/bronzeward#1213, ginsys/bronzeward#1212). A library of v1.14 renders v1.14 alone.
+func TestSupportedHoldsV114AndV115(t *testing.T) {
+	for library, want := range map[string][]string{"v1.99.0": {"v1.14", "v1.15"}, "v1.14.5": {"v1.14"}} {
+		if got := Supported.Contracts(library); !slices.Equal(got, want) {
+			t.Errorf("the list holds %v for %s, want %v", got, library, want)
+		}
 	}
 }
 

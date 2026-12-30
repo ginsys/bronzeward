@@ -72,6 +72,7 @@ type Loader = () => Promise<{ readonly default: string }>;
 // list (checked by TestWebSchemaAssets).
 const assets: Readonly<Record<string, Loader>> = {
   "v1.14": () => import("./talos-schema/v1.14.json?raw"),
+  "v1.15": () => import("./talos-schema/v1.15.json?raw"),
 };
 
 /** The contracts that have a schema in this build, in no promised order. */

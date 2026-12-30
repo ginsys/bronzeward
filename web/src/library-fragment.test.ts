@@ -30,6 +30,9 @@ const revisionBody = (id: string, n: number, document: string) => ({ id, name: "
 const json = (status: number, body: unknown, type = "application/json") => new Response(JSON.stringify(body), { status, headers: { "Content-Type": type, "Bronzeward-Epoch": "e1" } });
 const refusal = (status: number, code: string, extra: Record<string, unknown> = {}) => json(status, { type: `urn:bronzeward:problem:${code}`, title: code, status, ...extra }, "application/problem+json");
 
+const clustersOn = (...contracts: string[]) => ({ items: contracts.map((contract, i) => ({ id: `cl_${i}`, contract })) });
+const TAKEN_OUT = { revision: null, revisionNumber: null, contract: null };
+
 let box: HTMLDivElement;
 let root: Root;
 let answers: Record<string, unknown>;
@@ -49,6 +52,7 @@ beforeEach(() => {
   answers = {
     "/fragment-revisions/frv_1": revisionBody("frv_1", 1, TEXT),
     "/fragments/frg_ntp/adoptions": { items: [] },
+    "/clusters": clustersOn("v1.14"),
   };
   replies = [];
   sent = [];
@@ -97,6 +101,14 @@ const write = async (text: string) => {
   if (document_() === null) await press("Edit as text");
   await type("textarea", text);
 };
+const version = () => box.querySelector("select") as HTMLSelectElement | null;
+const choose = async (value: string) => {
+  await until(() => version() !== null);
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(version(), value);
+    version()!.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+};
 const PUT = { method: "PUT", path: "/library/fragments/ntp" };
 
 describe("the versions offered", () => {
@@ -126,12 +138,66 @@ describe("the version a shared fragment starts on", () => {
 });
 
 describe("New fragment", () => {
-  test("reads no cluster where the console knows one version, which it starts on", async () => {
+  test("starts on the one version every cluster the reader sees has", async () => {
+    answers["/clusters"] = clustersOn("v1.15", "v1.15");
     await mount(h(NewFragment));
-    await until(() => box.querySelector("select") !== null);
-    expect((box.querySelector("select") as HTMLSelectElement).value).toBe("v1.14");
-    expect([...box.querySelectorAll("option")].map((o) => o.value)).toEqual(["v1.14"]);
+    await until(() => version()?.value === "v1.15");
+    expect([...box.querySelectorAll("option")].map((o) => o.value)).toEqual(["v1.14", "v1.15"]);
+  });
+
+  test("starts on no version where the clusters differ, and offers no text until one is chosen", async () => {
+    answers["/clusters"] = clustersOn("v1.14", "v1.15");
+    await mount(h(NewFragment));
+    await until(() => asked.includes("/clusters"));
+    expect(version()!.value).toBe("");
+    expect(button("Save")).toBeUndefined();
+    await type('input[type="text"]', "ntp");
+    expect([...unsaved]).toEqual(["fragment (new) of the library"]);
+    await choose("v1.15");
+    await until(() => button("Save") !== undefined);
+  });
+
+  test("leaves the choice to the person where the clusters' read fails", async () => {
+    delete answers["/clusters"];
+    await mount(h(NewFragment));
+    await until(() => asked.includes("/clusters"));
+    expect(version()!.value).toBe("");
+    await choose("v1.14");
+    await until(() => button("Save") !== undefined);
+  });
+
+  test("keeps what the person chose when the clusters answer afterwards", async () => {
+    let answer!: (res: unknown) => void;
+    const late = { ...reads, client: { read: (path: string) => (path === "/clusters" ? new Promise((r) => (answer = r)) : read(path)) } } as unknown as Reads;
+    await mount(h(NewFragment), {}, late);
+    await choose("v1.14");
+    await act(async () => answer({ kind: "ok", data: clustersOn("v1.15") }));
+    expect(version()!.value).toBe("v1.14");
+  });
+
+  test("reads the clusters once, however often the page reads again", async () => {
+    await mount(h(NewFragment));
+    await until(() => version()?.value === "v1.14");
+    await mount(h(NewFragment), {}, { ...reads, again: 1 });
+    expect(asked.filter((p) => p === "/clusters")).toHaveLength(1);
+  });
+
+  test("reads the clusters no more once the person has chosen", async () => {
+    answers["/clusters"] = clustersOn("v1.14", "v1.15");
+    await mount(h(NewFragment));
+    await until(() => asked.includes("/clusters"));
+    await choose("v1.15");
+    asked.length = 0;
+    await mount(h(NewFragment), {}, { ...reads, again: 1 });
     expect(asked).not.toContain("/clusters");
+  });
+
+  test("says beside the choice why a reader who may not author can save nothing", async () => {
+    answers["/clusters"] = clustersOn("v1.14", "v1.15");
+    await mount(h(NewFragment), { roles: [] });
+    await says("Needs author");
+    expect(version()!.disabled).toBe(true);
+    expect(version()!.value).toBe("");
   });
 
   test("saves in the library with a name, a version and a text, no base and no layer, and says what that did", async () => {
@@ -587,6 +653,30 @@ describe("a fragment's page", () => {
     for (const e of box.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')) await act(async () => e.click());
     await says("Clear some ticks.");
     expect(button("Save")!.disabled).toBe(true);
+  });
+
+  test("a fragment taken out of the library reads no cluster", async () => {
+    await page(head("frv_1", 1, TAKEN_OUT));
+    await says("This fragment was taken out of the library.");
+    expect(asked).not.toContain("/clusters");
+  });
+
+  test("keeps the typed text and its version where the fragment is taken out while the page is open", async () => {
+    await page(head("frv_1", 1));
+    await write(CHANGED);
+    await page(head("frv_1", 1, TAKEN_OUT));
+    expect(document_()?.value).toBe(CHANGED);
+    expect(version()).toBeNull();
+    expect(asked).not.toContain("/clusters");
+  });
+
+  test("a fragment whose revision records no version is read-only until there is one", async () => {
+    answers["/clusters"] = clustersOn("v1.14", "v1.15");
+    await page(head("frv_1", 1, { contract: null }));
+    await until(() => asked.includes("/clusters") && box.querySelector("textarea[readonly]") !== null);
+    expect(button("Save")).toBeUndefined();
+    await choose("v1.15");
+    await until(() => button("Save") !== undefined);
   });
 
   test("a fragment taken out of the library says so and has no text to change", async () => {

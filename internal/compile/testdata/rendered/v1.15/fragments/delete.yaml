@@ -1,0 +1,14 @@
+apiVersion: v1alpha1
+kind: HostnameConfig
+$patch: delete
+---
+apiVersion: v1alpha1
+kind: KubeNodeConfig
+labels:
+  node.kubernetes.io/exclude-from-external-load-balancers:
+    $patch: delete
+---
+apiVersion: v1alpha1
+kind: KmsgLogConfig
+name: remote
+url: tcp://192.0.2.30:5140

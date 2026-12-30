@@ -95,8 +95,13 @@ func TestCheckContract(t *testing.T) {
 			t.Errorf("machinery %s, contract v1.14: %v", library, err)
 		}
 	}
+	for _, library := range []string{"v1.15.0", "v1.15.0-beta.1"} {
+		if err := CheckContract(library, "v1.15"); err != nil {
+			t.Errorf("machinery %s, contract v1.15: %v", library, err)
+		}
+	}
 	for _, c := range [][2]string{
-		{"v1.14.5", "v1.15"}, {"v1.14.5", "v1.13"}, {"v1.15.0", "v1.15"}, {"v1.15.0", "v1.13"}, {"v1.14.5", "v2.14"},
+		{"v1.14.5", "v1.15"}, {"v1.14.5", "v1.13"}, {"v1.15.0", "v1.16"}, {"v1.15.0", "v1.13"}, {"v1.14.5", "v2.14"},
 		{"v1.14.5", "1.14"}, {"v1.14.5", "v1.14.5"}, {"v1.14.5", ""}, {"v1.14", "v1.14"}, {"", "v1.14"},
 		{"v1.13.6", "v1.14"},
 	} {
@@ -141,6 +146,17 @@ func TestKubernetesVersion(t *testing.T) {
 				t.Errorf("got %q, want %q", got, c.want)
 			}
 		})
+	}
+}
+
+// v1.15's window starts at 1.33 and holds 1.38, which v1.14's does not (ginsys/bronzeward#1212).
+func TestKubernetesVersionV115(t *testing.T) {
+	base := source(t, string(generatedBase(t)), ingest.Declarations{}, nil)
+	for _, version := range []string{"v1.33.0", "v1.38.0"} {
+		in := Input{Base: base, Fragments: []Source{kubelet(t, "ghcr.io/siderolabs/kubelet:"+version)}, Mode: ModeMetal, Contract: testContract}
+		if got, err := compiled(t, in).KubernetesVersion("v1.15"); err != nil || got != version {
+			t.Errorf("%s on v1.15: got %q, %v", version, got, err)
+		}
 	}
 }
 
@@ -271,7 +287,9 @@ func TestKubernetesVersionRefuses(t *testing.T) {
 		"a v tag that is not a version": {kubelet(t, "ghcr.io/siderolabs/kubelet:vnext"), "v1.14"},
 		"a prerelease":                  {kubelet(t, "ghcr.io/siderolabs/kubelet:v1.36.0-rc.1"), "v1.14"},
 		"an image a reference placed":   {placed, "v1.14"},
-		"a contract with no window":     {kubelet(t, "ghcr.io/siderolabs/kubelet:v1.36.2"), "v1.15"},
+		"a contract with no window":     {kubelet(t, "ghcr.io/siderolabs/kubelet:v1.36.2"), "v1.16"},
+		"Kubernetes 1.32 on v1.15":      {kubelet(t, "ghcr.io/siderolabs/kubelet:v1.32.9"), "v1.15"},
+		"Kubernetes 1.39 on v1.15":      {kubelet(t, "ghcr.io/siderolabs/kubelet:v1.39.0"), "v1.15"},
 		"a contract of no form":         {kubelet(t, "ghcr.io/siderolabs/kubelet:v1.36.2"), "devel"},
 		"a library version":             {kubelet(t, "ghcr.io/siderolabs/kubelet:v1.36.2"), "v1.14.5"},
 	} {
