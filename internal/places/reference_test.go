@@ -409,7 +409,7 @@ func withMembers(r Result) bool {
 
 // TestDecideAsBefore runs random texts through the rules and through the reference: the whole results are
 // equal, settings, refusals, sides and their order, also lifted and with a control of breaks, and Gives and
-// Differ answer for a result as for one that keeps every delete. The texts hold deeper blocks, the keys
+// Differ answer as they do with no other member beside a delete. The texts hold deeper blocks, the keys
 // "a", "a-b", "a.b", "a/b" and the empty one, own text beside library text at one place, a document twice
 // in a text, deletes at several depths, some with other members, and lists.
 func TestDecideAsBefore(t *testing.T) {
@@ -420,12 +420,13 @@ func TestDecideAsBefore(t *testing.T) {
 	met := map[Rule]int{}
 	stated := 0  // runs in which a text states a delete again
 	members := 0 // runs in which a delete holds other members
-	var last, lastEvery Result
 	for i := range runs {
 		texts := make([]Text, 1+r.Intn(5))
+		bare := make([]Text, len(texts)) // texts with no other member beside a delete
 		var given []string
 		for n := range texts {
 			x := keyedText(r, kinds[i%len(kinds)])
+			plain := x
 			for {
 				more := strings.Replace(x, gone, fmt.Sprintf("{$patch: delete, y: %d}", r.Intn(2)), 1)
 				if more == x || r.Intn(2) == 0 {
@@ -435,6 +436,8 @@ func TestDecideAsBefore(t *testing.T) {
 			}
 			texts[n] = Text{At: at[r.Intn(kinds[i%len(kinds)].places)], Own: r.Intn(2) == 0}
 			texts[n].Body, _ = body(t, x)
+			bare[n] = texts[n]
+			bare[n].Body, _ = body(t, plain)
 			given = append(given, fmt.Sprintf("%v own=%v:\n%s", texts[n].At, texts[n].Own, x))
 		}
 		brk := breaks{}
@@ -459,11 +462,11 @@ func TestDecideAsBefore(t *testing.T) {
 		if withMembers(now) {
 			members++
 		}
-		same("what differs from another result", Differ(now, last), Differ(every, lastEvery))
-		for _, s := range last.Settings {
-			same("what is given of another result", now.Gives(s.Key, last), every.Gives(s.Key, lastEvery))
+		without, _ := decide(m, nil, bare, brk)
+		same("what differs with the other members gone", len(Differ(now, without)), 0)
+		for _, s := range without.Settings {
+			same("what is given with the other members gone", now.Gives(without)(s.Key), without.Gives(without)(s.Key))
 		}
-		last, lastEvery = now, every
 		for _, f := range now.Refusals {
 			met[f.Rule]++
 		}

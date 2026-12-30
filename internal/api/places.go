@@ -98,13 +98,15 @@ func readAsPlaces(machine places.Machine, texts []placedText) (readPlaces, error
 	}
 	out.today = today
 	singles := make([]*places.Result, len(texts)) // read when asked for
+	speaks := make([]func(places.Key) (bool, bool), len(texts))
+	gives := make([]func(places.Key) bool, len(texts)) // made when asked for
 	single := func(i int) (places.Result, error) {
 		if singles[i] == nil {
 			r, err := alone(plain[i])
 			if err != nil {
 				return r, err
 			}
-			singles[i] = &r
+			singles[i], speaks[i] = &r, r.Speaks()
 		}
 		return *singles[i], nil
 	}
@@ -116,11 +118,16 @@ func readAsPlaces(machine places.Machine, texts []placedText) (readPlaces, error
 			if err != nil {
 				return today, i, err
 			}
-			if says, refused := r.Speaks(k); !says {
+			says, refused := speaks[i](k)
+			if !says {
 				continue
 			} else if !refused {
 				return r, i, nil
-			} else if r.Gives(k, today) {
+			}
+			if gives[i] == nil {
+				gives[i] = r.Gives(today)
+			}
+			if gives[i](k) {
 				return today, i, nil
 			}
 			return today, together, nil

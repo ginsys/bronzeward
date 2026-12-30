@@ -142,7 +142,7 @@ func configurationAt(ctx context.Context, tx *sql.Tx, cluster, place string) (co
 		var over told[configurationSide]
 		for _, m := range l.machines {
 			d := narrower[m]
-			said := d.result.Sides(places.Key(l.what.configurationKey))
+			said := d.said(places.Key(l.what.configurationKey))
 			sides, err := d.answer.sides(d.result, said)
 			if err != nil {
 				return body, err
@@ -214,7 +214,15 @@ type placeDecision struct {
 	answer  placedAnswer
 	result  places.Result
 	lines   []configurationSetting
-	notRead [][]configurationFragment // then there is no result
+	notRead [][]configurationFragment      // then there is no result
+	sides   func(places.Key) []places.Side // of result, made when asked for
+}
+
+func (d *placeDecision) said(k places.Key) []places.Side {
+	if d.sides == nil {
+		d.sides = d.result.Sides()
+	}
+	return d.sides(k)
 }
 
 // decide decides among the fragments of m whose place wanted accepts, in the order of their layers and then of
@@ -336,7 +344,7 @@ func (d *placeDecision) at(kind places.Kind) ([]configurationSetting, error) {
 		out = append(out, o)
 	}
 	for _, f := range d.result.Refusals {
-		sides := d.result.Sides(f.Key)
+		sides := d.said(f.Key)
 		if !stands(sides) {
 			continue
 		}

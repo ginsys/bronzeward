@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"errors"
 	"io"
+	"maps"
 	"slices"
 	"strings"
 
@@ -13,14 +14,14 @@ import (
 	"github.com/ginsys/bronzeward/internal/ingest"
 )
 
-// Sides is every side of r that speaks of k: at it, inside it, or about a block that it is inside of, in
-// the order of the texts.
-func (r Result) Sides(k Key) []Side {
-	var out []Side
+// Sides is a lookup of every side of r that speaks of a key: at it, inside it, or about a block that it
+// is inside of, in the order of the texts.
+func (r Result) Sides() func(Key) []Side {
+	held := map[Key][]Side{} // by the side's key, each thing that a text says there once
 	take := func(sides ...Side) {
 		for _, s := range sides {
-			if s.about(k) && !slices.ContainsFunc(out, func(o Side) bool { return o.Text == s.Text && o.Key == s.Key && o.Says(s) }) {
-				out = append(out, s)
+			if !slices.ContainsFunc(held[s.Key], func(o Side) bool { return o.Text == s.Text && o.Says(s) }) {
+				held[s.Key] = append(held[s.Key], s)
 			}
 		}
 	}
@@ -33,8 +34,18 @@ func (r Result) Sides(k Key) []Side {
 		take(f.Sides...)
 		take(f.Beside...)
 	}
-	slices.SortStableFunc(out, func(a, b Side) int { return cmp.Or(cmp.Compare(a.Text, b.Text), a.Key.compare(b.Key)) })
-	return out
+	keys := slices.SortedFunc(maps.Keys(held), Key.compare)
+	return func(k Key) (out []Side) {
+		for _, m := range Meeting(keys, k) {
+			for _, s := range held[m] {
+				if s.about(k) {
+					out = append(out, s)
+				}
+			}
+		}
+		slices.SortStableFunc(out, func(a, b Side) int { return cmp.Or(cmp.Compare(a.Text, b.Text), a.Key.compare(b.Key)) })
+		return out
+	}
 }
 
 // about reports whether s speaks of k. An empty block says nothing about what is inside it.

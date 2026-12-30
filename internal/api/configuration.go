@@ -435,6 +435,7 @@ func (a placedAnswer) settings(read readPlaces) ([]configurationSetting, error) 
 		return nil, err
 	}
 	a.marked[together] = composed
+	said := texts.Sides()
 	for _, s := range read.result.Settings {
 		i, open := read.openAt(s.Key)
 		if !open {
@@ -445,7 +446,7 @@ func (a placedAnswer) settings(read readPlaces) ([]configurationSetting, error) 
 			out = append(out, o)
 			continue
 		}
-		o, err := a.today(texts, read.result, s.Key, i, &s.Winner)
+		o, err := a.today(texts, said(s.Key), read.result, s.Key, i, &s.Winner)
 		if err != nil {
 			return nil, err
 		}
@@ -453,7 +454,7 @@ func (a placedAnswer) settings(read readPlaces) ([]configurationSetting, error) 
 	}
 	for k, i := range read.by { // what today's composition leaves out has no setting
 		if !slices.ContainsFunc(read.result.Settings, func(s places.Setting) bool { return k.Meets(s.Key) }) {
-			o, err := a.today(texts, read.result, k, i, nil)
+			o, err := a.today(texts, said(k), read.result, k, i, nil)
 			if err != nil {
 				return nil, err
 			}
@@ -483,8 +484,7 @@ func (r readPlaces) openAt(k places.Key) (int, bool) {
 
 // today is the setting k as today's composition gives it, nil for a setting that it leaves out. Text i
 // wins, or none.
-func (a placedAnswer) today(texts, result places.Result, k places.Key, i int, gets *places.Side) (configurationSetting, error) {
-	sides := texts.Sides(k)
+func (a placedAnswer) today(texts places.Result, sides []places.Side, result places.Result, k places.Key, i int, gets *places.Side) (configurationSetting, error) {
 	if at := slices.IndexFunc(sides, func(s places.Side) bool {
 		return s.Text == i && (gets == nil && s.Deletes() || gets != nil && s.Says(*gets))
 	}); at >= 0 {
@@ -509,8 +509,9 @@ func (a placedAnswer) today(texts, result places.Result, k places.Key, i int, ge
 func (a placedAnswer) withheld(fragments places.Result, own []places.Key) ([]configurationSetting, error) {
 	a.first = 1
 	out := []configurationSetting{}
+	said := fragments.Sides()
 	add := func(k places.Key, by string) error {
-		sides, err := a.sides(fragments, fragments.Sides(k))
+		sides, err := a.sides(fragments, said(k))
 		if by == byWithheld {
 			mine := []configurationSide{}
 			for _, o := range own {
