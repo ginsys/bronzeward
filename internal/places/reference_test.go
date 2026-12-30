@@ -15,8 +15,9 @@ import (
 
 // The functions below are the rules as they were before they were made to take less time, comparing each
 // setting with every other one. They are the reference of TestDecideAsBefore. When a rule changes on
-// purpose, the reference changes with it. What they call is not copied, so read is the same for both and
-// names documents that stand twice in the order of their keys for both.
+// purpose, the reference changes with it. What they call is not copied, so read is the same for both: it
+// names documents that stand twice in the order of their keys, and gives a delete one value, whatever
+// else its mapping holds.
 
 // every keeps each delete that a text states again, as the rules did before they counted it once.
 func decideBefore(m Machine, groups []Group, texts []Text, brk breaks, every bool) (Result, error) {
@@ -396,22 +397,42 @@ func keyedText(r *rand.Rand, k kindred) string {
 	return strings.Join(docs, "---\n")
 }
 
+// withMembers reports whether a delete among the sides of r holds more in its mapping than the delete.
+func withMembers(r Result) bool {
+	more := func(s Side) bool { return s.absent && len(deref(s.Node).Content) > 2 }
+	return slices.ContainsFunc(r.Settings, func(s Setting) bool {
+		return more(s.Winner) || slices.ContainsFunc(s.Same, more) || slices.ContainsFunc(s.Beats, more)
+	}) || slices.ContainsFunc(r.Refusals, func(f Refusal) bool {
+		return slices.ContainsFunc(f.Sides, more) || slices.ContainsFunc(f.Beside, more)
+	})
+}
+
 // TestDecideAsBefore runs random texts through the rules and through the reference: the whole results are
-// equal, settings, refusals, sides and their order, also lifted and with a control of breaks. The texts
-// hold deeper blocks, the keys "a", "a-b", "a.b", "a/b" and the empty one, own text beside library text at
-// one place, a document twice in a text, deletes at several depths, and lists.
+// equal, settings, refusals, sides and their order, also lifted and with a control of breaks, and Gives and
+// Differ answer for a result as for one that keeps every delete. The texts hold deeper blocks, the keys
+// "a", "a-b", "a.b", "a/b" and the empty one, own text beside library text at one place, a document twice
+// in a text, deletes at several depths, some with other members, and lists.
 func TestDecideAsBefore(t *testing.T) {
 	r := rand.New(rand.NewSource(1774))
 	at := []Place{{Kind: Base}, {Kind: All}, {Kind: Role, Name: "controlplane"}, {Kind: One, Name: "m"}}
 	m := Machine{Name: "m", Role: "controlplane"}
 	const runs, floor = 20000, 1000
 	met := map[Rule]int{}
-	stated := 0 // runs in which a text states a delete again
+	stated := 0  // runs in which a text states a delete again
+	members := 0 // runs in which a delete holds other members
+	var last, lastEvery Result
 	for i := range runs {
 		texts := make([]Text, 1+r.Intn(5))
 		var given []string
 		for n := range texts {
 			x := keyedText(r, kinds[i%len(kinds)])
+			for {
+				more := strings.Replace(x, gone, fmt.Sprintf("{$patch: delete, y: %d}", r.Intn(2)), 1)
+				if more == x || r.Intn(2) == 0 {
+					break
+				}
+				x = more
+			}
 			texts[n] = Text{At: at[r.Intn(kinds[i%len(kinds)].places)], Own: r.Intn(2) == 0}
 			texts[n].Body, _ = body(t, x)
 			given = append(given, fmt.Sprintf("%v own=%v:\n%s", texts[n].At, texts[n].Own, x))
@@ -435,13 +456,21 @@ func TestDecideAsBefore(t *testing.T) {
 		if !reflect.DeepEqual(now, every) {
 			stated++
 		}
+		if withMembers(now) {
+			members++
+		}
+		same("what differs from another result", Differ(now, last), Differ(every, lastEvery))
+		for _, s := range last.Settings {
+			same("what is given of another result", now.Gives(s.Key, last), every.Gives(s.Key, lastEvery))
+		}
+		last, lastEvery = now, every
 		for _, f := range now.Refusals {
 			met[f.Rule]++
 		}
 	}
-	t.Log(runs, "runs, refusals", met, "with a delete stated again", stated)
-	if stated < floor/10 {
-		t.Errorf("%d runs state a delete again, want %d at least", stated, floor/10)
+	t.Log(runs, "runs, refusals", met, "with a delete stated again", stated, "with other members", members)
+	if stated < floor/10 || members < floor/10 {
+		t.Errorf("%d runs state a delete again and %d hold one with other members, want %d at least of each", stated, members, floor/10)
 	}
 	for _, rule := range []Rule{RuleDiffers, RuleListsDiffer, RuleDeletedAndSet, RuleValueAndBlock, RuleDocumentTwice} {
 		if met[rule] < floor {
