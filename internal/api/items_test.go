@@ -497,6 +497,17 @@ func TestItemStaleAttachBringsNoReference(t *testing.T) {
 		e.revision(false, "first", "cluster", labels("one", "plain")))
 	e.stored(set("all", "", nodeLabel("one"), "v"))
 	e.refused("a value over the reference that still comes", author, set("all", "", nodeLabel("two"), "v"), 422, "secret-not-here")
+
+	// A row that names another cluster's fragment brings none either.
+	row := e.stored(attach("all", e.referencing("third", "three")))["id"]
+	elsewhere, here := id.New(id.Cluster), e.cluster
+	mustExec(t, e.db, `INSERT INTO cluster (id, name, endpoint, contract, talos_cluster_id, created_at)
+		VALUES ($1, 'other', 'https://other.test:6443', 'v1.14', 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=', now())`, elsewhere)
+	e.cluster = elsewhere
+	theirs := e.referencing("theirs", "three")
+	e.cluster = here
+	mustExec(t, e.db, "UPDATE waiting_change SET fragment = $2, item_revision = $3 WHERE id = $1", row, theirs.head, theirs.revision)
+	e.stored(set("all", "", nodeLabel("three"), "v"))
 }
 
 // A write and a save or a taking out of its library item wait for one another, in both orders.
@@ -541,13 +552,17 @@ func TestItemAttachAndTakingOut(t *testing.T) {
 	for i, tc := range []struct {
 		name, method string
 		status       int
-	}{{"logs", "DELETE", http.StatusNoContent}, {"time", "PUT", http.StatusOK}} {
+		body         func(libItem) string
+	}{
+		{"logs", "DELETE", http.StatusNoContent, func(i libItem) string { return attach("all", i) }},
+		{"time", "PUT", http.StatusOK, func(i libItem) string { return detaches("all", i) }},
+	} {
 		kept := e.item(true, tc.name, "cluster", labels(tc.name, "g1"))
 		tx = begin()
 		mustExec(t, tx, `INSERT INTO waiting_change (id, cluster, act, place, fragment, text, author, at, revision)
 			VALUES ($1, $2, 'detach', 'all', $3, '', $4, now(), $5)`,
 			id.New(id.Change), e.cluster, kept.head, e.principalOf("h-author"), 1000000+i)
-		attached = write(attach("all", kept))
+		attached = write(tc.body(kept))
 		waitForLockWaits(t, e.db, 1)
 		then := call{method: tc.method, path: libraryPath(tc.name), token: author, key: "k-item-library-0000" + tc.name}
 		if tc.method == "DELETE" {
@@ -569,10 +584,10 @@ func TestItemAttachAndTakingOut(t *testing.T) {
 			t.Fatal(err)
 		}
 		if a := <-attached; a.code != http.StatusCreated {
-			t.Errorf("the attach before a %s: %d %s", tc.method, a.code, a.raw)
+			t.Errorf("the write before a %s: %d %s", tc.method, a.code, a.raw)
 		}
 		if a := <-moved; a.code != tc.status {
-			t.Errorf("the %s behind an attach: %d %s", tc.method, a.code, a.raw)
+			t.Errorf("the %s behind a write: %d %s", tc.method, a.code, a.raw)
 		}
 	}
 }
@@ -584,11 +599,58 @@ func TestItemDetachBesideAttachOfName(t *testing.T) {
 	own := e.item(false, "ntp", "cluster", labels("ntp", "o1"))
 	e.assign(nil, "cluster/ntp")
 	detach := e.stored(detaches("worker", own))["id"]
-	e.stored(attach("controlplane", e.item(true, "ntp", "cluster", labels("ntp", "l1"))))
+	library := e.item(true, "ntp", "cluster", labels("ntp", "l1"))
+	attached := e.stored(attach("controlplane", library))["id"]
 	mustExec(t, e.db, "UPDATE waiting_change SET place = 'all'")
 	b := e.waiting()
 	if len(b.Blocked) != 1 || b.Blocked[0].Kind != blockedDoesNotFit || b.Blocked[0].Change != detach {
 		t.Errorf("blocked %+v", b.Blocked)
+	}
+	for _, s := range b.Settings {
+		if slices.Contains(s.Changes, detach.(string)) {
+			t.Errorf("the detach that does not fit touches %s", s.Pointer)
+		}
+	}
+
+	// The attach does not fit either once the library takes the name out, and the detach stays out.
+	mustExec(t, e.db, "UPDATE fragment SET head_revision_id = NULL, head_revision = 2 WHERE id = $1", library.head)
+	b = e.waiting()
+	blocked := []string{}
+	for _, x := range b.Blocked {
+		blocked = append(blocked, x.Change)
+	}
+	if len(blocked) != 2 || !slices.Contains(blocked, detach.(string)) || !slices.Contains(blocked, attached.(string)) || len(touchedSettings(b)) != 0 {
+		t.Errorf("blocked %+v moved %q", b.Blocked, touchedSettings(b))
+	}
+}
+
+// touchedSettings is the settings that a row touches or that change.
+func touchedSettings(b comparisonBody) (out []string) {
+	for _, s := range b.Settings {
+		if len(s.Changes) > 0 || s.Changed != nil && *s.Changed {
+			out = append(out, s.Document+" "+s.Pointer)
+		}
+	}
+	return out
+}
+
+// An attach of a text that already stands at its place changes nothing, so its row lists nothing.
+func TestItemAttachWhatStands(t *testing.T) {
+	e := newItemEnv(t)
+	ntp := e.item(false, "ntp", "cluster", labels("ntp", "o1"))
+	e.assign(nil, "cluster/ntp")
+	e.stored(attach("all", ntp))
+	if b := e.waiting(); len(b.Changes) != 1 || len(touchedSettings(b)) != 0 || len(b.Blocked) != 0 {
+		t.Errorf("blocked %+v moved %q", b.Blocked, touchedSettings(b))
+	}
+	if raw, b := e.compare(e.robot); len(b.Changes) != 1 || len(b.Settings) != 0 {
+		t.Errorf("%.600s", raw)
+	}
+	// The control: at the machine's own place it stands a second time, above.
+	e.empty()
+	e.stored(attach(e.machine, ntp))
+	if b := e.waiting(); !slices.Contains(touchedSettings(b), " "+nodeLabel("ntp")) {
+		t.Errorf("moved %q", touchedSettings(b))
 	}
 }
 
@@ -602,6 +664,10 @@ func TestItemDetachBesideProfileCopy(t *testing.T) {
 	e.stored(detaches("all", ntp))
 	if raw, b := e.compare(e.robot); len(b.Changes) != 1 || len(b.Settings) != 0 {
 		t.Errorf("%.600s", raw)
+	}
+	// A caller who passes sees the profile's value stay.
+	if b := e.waiting(); len(touchedSettings(b)) != 0 || len(b.Blocked) != 0 {
+		t.Errorf("blocked %+v moved %q", b.Blocked, touchedSettings(b))
 	}
 }
 
