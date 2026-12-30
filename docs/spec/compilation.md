@@ -652,6 +652,8 @@ give a node a path that reads as an embedded document's.
    without ever being loaded. A directive in a list entry refuses the input
    too, since the member that selects the entry is dropped unloaded and could
    hold a schema secret; list-element overrides by selector are not run (§15).
+   A `$patch` whose key or value is written as a YAML alias refuses the input
+   as well: the machinery reads it as a setting, not as a directive.
    One document is accepted whole: the delete selector for a `HostnameConfig`,
    whose root holds exactly `$patch: delete`, `apiVersion: v1alpha1` and
    `kind: HostnameConfig`, each a plain string (the form §6.1 item 5 deletes the

@@ -231,6 +231,36 @@ func TestIdentifyAcceptsDeleteDirectives(t *testing.T) {
 	}
 }
 
+// The machinery takes a delete only where $patch and delete are written out: through an alias they are
+// settings, which a reader here would show as left out. So a new text that writes either so is refused,
+// and a stored one is read as before.
+func TestIdentifyRefusesAliasedDelete(t *testing.T) {
+	for name, text := range map[string]string{
+		"value in a map of free names":        "machine:\n  env: {A: &d delete}\n  sysctls: {$patch: *d}\n",
+		"value and a member":                  "machine:\n  env: {A: &d delete}\n  sysctls: {$patch: *d, y: a}\n",
+		"key":                                 "machine:\n  env: {A: &p $patch}\n  sysctls: {*p : delete}\n",
+		"value in a typed block":              "machine:\n  env: {A: &d delete}\n  network: {$patch: *d}\n",
+		"value and a member in a typed block": "machine:\n  env: {A: &d delete}\n  network: {$patch: *d, hostname: a}\n",
+		"key in a typed block":                "machine:\n  env: {A: &p $patch}\n  network: {*p : delete}\n",
+		"value in a list entry":               "machine:\n  env: {A: &d delete}\n  certSANs: [{$patch: *d}]\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := identifyText(t, text)
+			var r *Refusal
+			if !errors.As(err, &r) || r.Rule != RuleSchemaUnloadable {
+				t.Fatalf("got %v", err)
+			}
+		})
+	}
+	stored, err := Stored("machine:\n  env: {A: &d delete}\n  sysctls: {$patch: *d}\n", Declarations{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SecretPaths(stored); err != nil {
+		t.Errorf("a stored text: %v", err)
+	}
+}
+
 func TestIdentifyAliasedNodeOnce(t *testing.T) {
 	got, err := identifyText(t, "machine:\n  token: &t "+secretText+"\ncluster:\n  token: *t\n")
 	if err != nil {

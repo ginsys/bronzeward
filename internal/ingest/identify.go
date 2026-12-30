@@ -44,6 +44,10 @@ func identify(docs []*yaml.Node, marks []Path) ([]*target, error) {
 		out = append(out, t)
 	}
 	for i := range docs {
+		// Here and not in plainDeletes, which also reads what is stored already.
+		if aliasedDelete(docs[i]) {
+			return nil, refuse(RuleSchemaUnloadable, fmt.Sprintf("doc[%d]", i))
+		}
 		pointers, err := schemaPointers(docs[i], i, nil)
 		if err != nil {
 			return nil, err
@@ -193,6 +197,21 @@ func plainDeletes(n *yaml.Node) bool {
 		}
 	}
 	return true
+}
+
+// aliasedDelete reports whether a mapping under n writes the key "$patch", or its value, as an alias.
+// The machinery reads neither as a directive but as a setting, while a reader that follows aliases
+// takes it for a delete. Aliases are not followed: the node they name is checked where it is written.
+func aliasedDelete(n *yaml.Node) bool {
+	if n.Kind == yaml.MappingNode {
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			k, v := n.Content[i], n.Content[i+1]
+			if deref(k).Value == "$patch" && (k.Kind == yaml.AliasNode || v.Kind == yaml.AliasNode) {
+				return true
+			}
+		}
+	}
+	return slices.ContainsFunc(n.Content, aliasedDelete)
 }
 
 // documentSelector reports whether the root of a document is the delete selector for a HostnameConfig:
