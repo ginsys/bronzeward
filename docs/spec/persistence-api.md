@@ -6483,12 +6483,13 @@ item read answers it. The review answers the redacted configuration and the
 provenance records publication stored (compilation §8.2, §8.3, §11), never
 traced again; neither to a caller a hide leaves out (§3.2.1). Each record carries §8.2's fields alone: `reference`,
 `version`, `encoding` (absent when none), `member` (absent for a scalar
-reference), `source` (the import base or fragment revision, the SHA-256 of
+reference), `source` (the import base or fragment revision, or the own text
+(§11.1), the SHA-256 of
 its stored sanitized text as `digest`, the occurrence's redacted `path`, and
 `occurrence`, its position among its source revision's occurrences, never
 below 0)
 and exactly one outcome, `output` (the redacted output path) or
-`overriddenBy` (the overriding fragment revision and its `digest`). A stored
+`overriddenBy` (the overriding fragment revision or own text, and its `digest`). A stored
 record with any other field, a `null`, a field name in another case, an
 encoding outside compilation §5.2's enum, a reference outside its grammar or
 a path that is neither a compilation §2.2 path nor `<redacted>` whole (§8.3)
