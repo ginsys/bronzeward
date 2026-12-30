@@ -335,15 +335,11 @@ Three accepted rules bound this specification and stay as they are:
       of the cluster takes, *role* for the control planes or the workers, *override* for one machine's own settings, and one
       line each for *global*, *site* and *workload*. These are conventions of use, which nothing enforces: reach is decided by
       the assignments alone; the line for *override* says only that the layer is merged last, because two fragments of one
-      layer are ordered by position and the later one wins. *When to share:* a sentence stands before a new fragment's
-      *Shared (library)* box, and is that box's description, saying that more than one cluster should use the same text, that
-      a cluster takes a shared fragment only by adopting it or a shared profile that pins it (persistence API, section
-      3.1.1), that publishing moves only the draft's own cluster, and that a shared fragment holds no secret. The profile
-      form's box keeps its word.
+      layer are ordered by position and the later one wins.
     - **The contract** is the draft cluster's, as section 3 decided: a fragment revision records none, and the editor says
-      which Talos version the kinds are from. A new fragment started from the list of fragments asks which cluster takes the
-      draft, and says that the cluster's Talos version decides the documents. A shared fragment adds a sentence that other
-      clusters that adopt it may run another version. No control chooses a contract apart from a cluster.
+      which Talos version the kinds are from. A shared fragment made for another version than the draft's cluster says so.
+      In a draft no control chooses a contract apart from a cluster; New fragment in the library asks for the Talos
+      version and no cluster ([operator experience](operator-experience.md)).
     - **One press writes the document**: its `apiVersion` and `kind` (never typed, never edited afterwards, as in item 3)
       and every field the kind requires, in the schema's order, each with the control an add of item 3 would give it (a value, a
       first list row, a first key of a map, a reference where the list names a secret). The press takes the fields as they stand:
@@ -431,7 +427,7 @@ the owner makes to one. It redesigns nothing in the layout: it only says where t
   sits under the Entries panel. The form's groups from section 4 are the content of that panel, in one column.
 - **The panel band** holds the panel's title (the fragment's name) and an *Edit as text* button, secondary.
   In text mode the same button reads *Edit as fields*. The layer list sits at the top of the panel body, under the
-  sentence on who gets a fragment (and, for a new fragment, beside the *Shared (library)* box and its sentence), and above
+  sentence on who gets a fragment, and above
   the sentence on what the layer does and the line for the chosen layer (section 4, item 11).
 - **The primary action.** *Publish this draft* is not on this page: press **Back to the draft**, then the draft's
   **Publish** step. *Save*, *Revert to base* and *Remove* stand together in one row at the end of the panel body,

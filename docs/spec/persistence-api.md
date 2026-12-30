@@ -930,7 +930,7 @@ fail:
 6. Nothing stored, no act, and no value of a secret in any answer.
 7. `Cache-Control: no-store` on a `200`, a `400`, a `403`, a `404` and a `503`.
 
-### 3.1.3 Saving in the library (part built)
+### 3.1.3 Saving in the library
 
 It is [step 3](../design/way-of-working.md#step-3-the-library-by-itself) of the
 way of working (ginsys/bronzeward#1732): a person saves a library fragment or
@@ -1152,7 +1152,7 @@ library save never touches the cluster's, and adopting it there meets
 | an empty Library | "Nothing here yet. A fragment holds a few settings, for more than one cluster. A profile holds fragments. Start with New fragment: saving it changes no machine. The settings of an imported machine stay with its cluster; they are not here." |
 | New fragment | "For more than one cluster. For one cluster only, add it in a change of that cluster." |
 | New profile, with no fragment | what a profile is, its name, and "Make a fragment first." |
-| after a save of something no cluster uses | "No machine has changed. No cluster uses it yet. To use it, adopt it in a change of a cluster." |
+| after a save of something no cluster uses | "No machine has changed. No cluster that you may see uses it yet. To use it, adopt it in a change of a cluster." |
 | after a save of a fragment a cluster uses | "No machine has changed. A cluster keeps what it has until it takes the new version." |
 
 The command line has `fragment save <name> --file <f>`, with `--contract`,
@@ -1169,7 +1169,9 @@ holds when the command reads it; a repeat gives the revisions that were sent.
   without the rule for profiles. A release serves what the previous release's
   clients use
   ([client contracts §7](client-contracts.md#7-compatibility-and-versioning) item
-  6); these routes end with drafts, at step 4. The new clients do not write them.
+  6); these routes end with drafts, at step 4. The new command line does not write
+  them. The new web client writes no new library entry there: it opens, changes and
+  removes one that an open draft holds.
 - Where the name was saved since, publishing such a draft is refused `409
   stale-input`. Writing the entry again names the new `baseRevision`.
 - The previous command line works against the new server as before. It has no
