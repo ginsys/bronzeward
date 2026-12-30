@@ -167,14 +167,19 @@ diff -u internal/client/apitypes/apitypes.gen.go "$out" || {
 
 [tasks.go]
 description = "Check the generated API types, then build, vet, format-check and test the root module and the Phase-0 experiment modules"
-# generate:check runs first, so CI's go job, which runs this task, fails on a stale generated file.
-depends = ["generate:check"]
-# The root module (cmd/, internal/, fixtures/oidc) comes first. Its go.mod ignores ./site and ./web,
+# The checks are in three parts, which CI runs as three jobs at once (ginsys/bronzeward#1798). Here
+# they run one after another (their `wait_for`), so no two of them load the machine together.
+# generate:check comes first. CI runs it in the go-seam job, in a step of its own.
+depends = ["generate:check", "go:root", "go:seam", "go:experiments"]
+
+[tasks."go:root"]
+description = "Build, vet, format-check and test the root module"
+wait_for = ["generate:check"]
+# The root module (cmd/, internal/, fixtures/oidc). Its go.mod ignores ./site and ./web,
 # which the site and web tasks rebuild in parallel under `mise run verify`, and carries `ignore ./experiments`, so
 # the root `./...` never sweeps disposable evidence code into the implementation: the nested
 # go.mod files alone do not suffice, since experiments/e3-talos-compatibility/machinery/src has
-# none. Each experiment is its own module, checked with `go -C <dir>`, one line per module.
-# `mod tidy -diff` fails instead of rewriting, so CI reports a stale go.mod rather than hiding it.
+# none. `mod tidy -diff` fails instead of rewriting, so CI reports a stale go.mod rather than hiding it.
 run = """
 gofmt -l cmd internal fixtures/oidc fixtures/webhost | { ! grep . ; }
 go mod verify
@@ -185,16 +190,29 @@ go vet ./...
 # compiles (ginsys/bronzeward#628). No cgo, as the release builds. vet also type-checks its tests.
 GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -o /dev/null ./cmd/bronzewardctl
 GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go vet ./internal/client ./cmd/bronzewardctl
-# -timeout 25m on both runs that include internal/api (go-db's 40m is for a database): go test's
+# -timeout 25m here and in go:seam, the runs that include internal/api (go-db's 40m is for a database): go test's
 # 10 min per package is below that package's runtime on a loaded host, where it ran 623 s to 791 s.
 go test -timeout 25m ./...
 # The client's dependency-closure test reads the closure through a child go list, which go test's
 # cache does not track, so a cached pass could hide a new forbidden import: it runs uncached.
 go test -count=1 -run '^Test(ClientClosure|Forbidden)' ./internal/client
+"""
+
+[tasks."go:seam"]
+description = "Vet with the tag fixtureinterrupt, and test the interruption seam and its callers with it"
+wait_for = ["go:root"]
+run = """
 # The fixture's instance C binary: the interruption seam (internal/seam) and its callers, built with
 # its tag; the tests of every other package also pass with the seam compiled in but not armed.
 go vet -tags fixtureinterrupt ./...
 go test -timeout 25m -tags fixtureinterrupt ./internal/seam ./internal/ingest ./internal/api
+"""
+
+[tasks."go:experiments"]
+description = "Build, vet, format-check and test the Phase-0 experiment modules"
+wait_for = ["go:seam"]
+# Each experiment is its own module, checked with `go -C <dir>`, one line per module.
+run = """
 gofmt -l experiments/e1-secret-ingress | { ! grep . ; }
 go -C experiments/e1-secret-ingress mod verify
 go -C experiments/e1-secret-ingress mod tidy -diff

@@ -1453,8 +1453,8 @@ global_got=$(HOME="$STATE/selftest-home" XDG_DATA_HOME="$global_data" isolated_r
 dry_tasks() { sed -n 's/^\[\([^]]*\)\] \$ .*/\1/p' | sort | tr '\n' ' '; }
 skip_base=$(isolated_run "$STATE/selftest-clone-home" mise run --dry-run verify 2>&1 | dry_tasks)
 skip_control=$( (cd -- "$STATE/selftest-clone-home" && MISE_TRUSTED_CONFIG_PATHS="$STATE/selftest-clone-home" \
-  MISE_TASK_SKIP=go MISE_TASK_SKIP_DEPENDS=true mise run --dry-run verify 2>&1) | dry_tasks)
-skip_got=$(MISE_TASK_SKIP=go MISE_TASK_SKIP_DEPENDS=true isolated_run "$STATE/selftest-clone-home" \
+  MISE_TASK_SKIP=go:root MISE_TASK_SKIP_DEPENDS=true mise run --dry-run verify 2>&1) | dry_tasks)
+skip_got=$(MISE_TASK_SKIP=go:root MISE_TASK_SKIP_DEPENDS=true isolated_run "$STATE/selftest-clone-home" \
   mise run --dry-run verify 2>&1 | dry_tasks)
 unset -f dry_tasks
 # The shell a task's script runs in: mise's inline shell set to true, or a BASH_ENV that exits,
@@ -1483,7 +1483,7 @@ rm -f -- "$clone_cfg" "$STATE/selftest-attributes" "$STATE/selftest-excludes"
 [ "$global_control" = global,conf.d ] ||
   fail "control: mise's global config.toml and conf.d did not set the tasks' environment ($global_control)"
 [ "$global_got" = , ] || fail "under isolated_run mise's global configuration reaches the tasks ($global_got)"
-[[ " $skip_base " == *" go "* ]] || fail "a dry run of verify in the clone does not list go: $skip_base"
+[[ " $skip_base " == *" go:root "* ]] || fail "a dry run of verify in the clone does not list go:root: $skip_base"
 [ "$skip_control" != "$skip_base" ] || fail "control: MISE_TASK_SKIP and MISE_TASK_SKIP_DEPENDS skipped nothing"
 [ "$skip_got" = "$skip_base" ] || fail "under isolated_run tasks are skipped: verify runs $skip_got, not $skip_base"
 [ "$shell_control" = 0 ] || fail "control: mise's inline shell set to true did not stop the test task's tests ($shell_control)"
