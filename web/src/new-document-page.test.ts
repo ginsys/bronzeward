@@ -629,6 +629,50 @@ describe("a new fragment as a form", () => {
       await until(() => chooser()?.textContent?.includes(NEW_DOCUMENT_CONTRACT("v1.15")) === true);
       expect(field.isConnected).toBe(false);
     });
+
+    // Somebody else published: the Save is refused, and the pane holds nothing of the published fragment while it reads it again.
+    const savedStale = async () => {
+      publishedAt("v1.15");
+      const entry = heldShared();
+      const stale = { kind: "refused", status: 409, replayed: false, problem: { type: "urn:bronzeward:problem:conflict", title: "t", status: 409, rule: "stale-base", name: "net", head: "frg_s", draft: DRF } };
+      submit.mockRestore();
+      vi.spyOn(writes as unknown as { run: () => Promise<unknown> }, "run").mockResolvedValue(stale);
+      await mount(draftOf(), undefined, entry);
+      await until(() => chooser()?.textContent?.includes("v1.15") === true);
+      await choose("DummyLinkConfig");
+      await type(control("name"), "dummy0");
+      const field = await focused(control("name"));
+      let answer!: (result: unknown) => void;
+      const heads = answers["/fragments"] as { items: object[] };
+      answers["/fragments"] = new Promise((resolve) => (answer = resolve));
+      const before = asked("/fragments");
+      await press("Save");
+      await until(() => asked("/fragments") > before);
+      return { field, heads, answer: (result: unknown) => act(async () => answer(result)) };
+    };
+
+    test.each([
+      ["answers", (heads: unknown) => ({ kind: "ok", data: heads })],
+      ["fails", () => ({ kind: "refused", status: 503, problem: null })],
+    ])("keeps the fields while a shared fragment's published one is read again after a stale-base refusal, and where that read %s", async (_, result) => {
+      const { field, heads, answer } = await savedStale();
+      stands(field, "dummy0");
+      await answer(result(heads));
+      stands(field, "dummy0");
+      expect(chooser()!.textContent).toContain("v1.15");
+    });
+
+    // Guards, green before the change: an answer that names another version, or no published fragment, ends the kept one.
+    test.each([
+      ["another version published meanwhile", [{ id: "frg_s", name: "net", cluster: null, headRevision: 2, revision: "frv_q" }]],
+      ["the published fragment no longer there", []],
+    ])("replaces the fields with the version answered: %s", async (_, items) => {
+      const { field, answer } = await savedStale();
+      answers["/fragment-revisions/frv_q"] = { ...(answers["/fragment-revisions/frv_p"] as object), id: "frv_q", contract: "v1.14" };
+      await answer({ kind: "ok", data: { items } });
+      await until(() => chooser()?.textContent?.includes("v1.14") === true);
+      expect(field.isConnected).toBe(false);
+    });
   });
 
   // ginsys/bronzeward#1543, step 1: the chooser marks the kinds the cluster's machines already set, from the server's
