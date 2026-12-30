@@ -246,12 +246,17 @@ func TestEditCardOverLibraryLists(t *testing.T) {
 			t.Errorf("%s: %v", name, got)
 		}
 	}
-	// A list that is left out is typed again.
-	gone := edit(worker, addressed+byDefault, card("eth0", false))
-	again := edit(string(gone.Documents()), addressed+byDefault, card("eth0", false, "192.0.2.10/24", "192.0.2.9"))
+	// A stored text that leaves the lists out: a typed address and gateway give the two lists, and none
+	// typed leaves both out as before.
+	const out = worker + cut + "LinkConfig\nname: eth0\naddresses:\n  $patch: delete\nroutes:\n  $patch: delete\n"
+	typed := edit(out, addressed+byDefault, card("eth0", false, "192.0.2.10/24", "192.0.2.9"))
 	const want = "eth0 address 192.0.2.10/24\neth0 route default via 192.0.2.9\ndefault DHCP false"
-	if got := talosReads(t, again); got != want {
-		t.Errorf("Talos reads\n%s\nwant\n%s\ntext:\n%s", got, want, again.Documents())
+	if got := talosReads(t, typed); got != want {
+		t.Errorf("Talos reads\n%s\nwant\n%s\ntext:\n%s", got, want, typed.Documents())
+	}
+	none := edit(out, addressed+byDefault, card("eth0", false))
+	if got := decided(addressed+byDefault, none); got[at] != "left out" || got[via] != "left out" {
+		t.Errorf("none typed again: %v\n%s", got, none.Documents())
 	}
 }
 
