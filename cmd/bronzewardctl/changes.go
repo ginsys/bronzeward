@@ -260,7 +260,7 @@ func (e *env) writeRefused(c *client.Client, err error, cluster, act string, fil
 		case row == nil:
 			more = append([]string{"Not changed: the change that was in the way is gone. Run it again: " + again(0)}, readAgain()...)
 		default:
-			more = []string{sf("A change that waits holds this setting or is inside it. Waiting at %s: ", settingWords(deref(row.Document), deref(row.Pointer))) +
+			more = []string{sf("A change that waits holds this setting or is inside it. Waiting at %s: ", rowWords(*row)) +
 				client.Printable(changeWords(*row, atMachine)) + ". Undo it first.",
 				"To undo it: " + undoLine(c, cluster, row.Id, row.Revision)}
 		}
@@ -336,6 +336,9 @@ func changeWords(b apitypes.ChangeBody, atMachine bool) string {
 	}
 	switch b.Act {
 	case "set":
+		if b.Card != nil && b.Addresses != nil && b.Dhcp != nil {
+			return "Set to " + strings.Join(cardSets(b), ", ")
+		}
 		if b.Value == nil {
 			return "Set to a value not shown to you"
 		}
@@ -353,6 +356,37 @@ func changeWords(b apitypes.ChangeBody, atMachine bool) string {
 		return "Detaches " + taken
 	}
 	return string(b.Act)
+}
+
+// cardSets is what a card's row sets, each address by itself: a long list is no reason to cut it.
+func cardSets(b apitypes.ChangeBody) []string {
+	sets := slices.Clone(listed(b.Addresses))
+	if len(sets) == 0 {
+		sets = []string{"no fixed address"}
+	}
+	for _, g := range listed(b.Gateways) {
+		sets = append(sets, "gateway "+g)
+	}
+	if *b.Dhcp {
+		return append(sets, "DHCP on")
+	}
+	return append(sets, "DHCP off")
+}
+
+// rowSetting names what a row changes: a setting of a document, or a network card, which types no one setting.
+func rowSetting(b apitypes.ChangeBody) (document, setting string) {
+	if b.Card != nil {
+		return "Network card", *b.Card
+	}
+	return configDocument(deref(b.Document)), orDash(deref(b.Pointer))
+}
+
+// rowWords is rowSetting on one line.
+func rowWords(b apitypes.ChangeBody) string {
+	if b.Card != nil {
+		return "Network card " + *b.Card
+	}
+	return settingWords(deref(b.Document), deref(b.Pointer))
 }
 
 func lowerFirst(s string) string {
@@ -430,7 +464,7 @@ func (e *env) changesTable(c *client.Client, cluster string, rows []apitypes.Cha
 	slices.SortStableFunc(rows, func(a, b apitypes.ChangeBody) int {
 		return cmp.Or(cmp.Compare(slices.Index(order, string(a.Place)), slices.Index(order, string(b.Place))),
 			strings.Compare(name(a.Machine), name(b.Machine)),
-			strings.Compare(settingWords(deref(a.Document), deref(a.Pointer)), settingWords(deref(b.Document), deref(b.Pointer))))
+			strings.Compare(rowWords(a), rowWords(b)))
 	})
 	authors := make([]string, len(rows))
 	for i, r := range rows {
@@ -440,8 +474,9 @@ func (e *env) changesTable(c *client.Client, cluster string, rows []apitypes.Cha
 	w, flush := e.newTable()
 	fmt.Fprintln(w, "CHANGE\tREVISION\tPLACE\tDOCUMENT\tSETTING\tWHAT\tWHO\tWHEN")
 	for _, r := range rows {
+		document, setting := rowSetting(r)
 		tf(w, "%s\t%d\t%s\t%s\t%s\t%s\t%s\t%s\n", r.Id, r.Revision, placeTitle(r, name(r.Machine)),
-			configDocument(deref(r.Document)), orDash(deref(r.Pointer)), changeWords(r, r.Machine != nil), e.who(r.Author), r.At.Format(time.RFC3339))
+			document, setting, changeWords(r, r.Machine != nil), e.who(r.Author), r.At.Format(time.RFC3339))
 	}
 	if err := flush(); err != nil {
 		return err
@@ -568,8 +603,8 @@ func namedLabel(c *client.Client, cluster string, b apitypes.ChangeBody) string 
 
 // rowLabel names a row: its setting, then its place. machine is what a row at a machine calls it.
 func rowLabel(b apitypes.ChangeBody, machine string) string {
-	what := settingWords(deref(b.Document), deref(b.Pointer))
-	if b.Pointer == nil {
+	what := rowWords(b)
+	if b.Pointer == nil && b.Card == nil {
 		what = "the change " + strconv.Quote(changeWords(b, b.Machine != nil))
 	}
 	return what + ", " + placeTitle(b, machine)
