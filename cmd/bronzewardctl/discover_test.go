@@ -192,12 +192,22 @@ func TestClusterDiscoverRecordsNoMemberItCannotName(t *testing.T) {
 		t.Errorf("machine add lines for members that cannot be named:\n%s", out)
 	}
 
-	res.Supported = false
+	res.Contract, res.Supported = "v1.16", false
 	discoverFixture(t, res, nil)
+	listContracts(t)
 	_, out, _ = runCtl(t, "cluster", "discover", "--talosconfig", c.file)
-	if strings.Contains(out, "bronzewardctl --context 'lab' cluster add") || strings.Contains(out, "cluster first-key") || !strings.Contains(out, "Not recorded: contract v1.13") {
+	want := "Not recorded: contract v1.16 is not one this client supports (supported: v1.14, v1.15), so the server would refuse the cluster."
+	if strings.Contains(out, "bronzewardctl --context 'lab' cluster add") || strings.Contains(out, "cluster first-key") || !strings.Contains(out, want) {
 		t.Errorf("an unsupported contract:\n%s", out)
 	}
+}
+
+// listContracts stands in for the list of the client's own build, which a test binary cannot read.
+func listContracts(t *testing.T) {
+	t.Helper()
+	was := supportedContracts
+	supportedContracts = func() []string { return []string{"v1.14", "v1.15"} }
+	t.Cleanup(func() { supportedContracts = was })
 }
 
 // TestClusterDiscoverFirstKeyCommand: the first-key command names the address the first control-plane

@@ -659,16 +659,21 @@ func TestOnboardSendsNothingForACallerBelowWarden(t *testing.T) {
 // TestOnboardStopsBeforeSendingWhenTheClusterCannotBeRecorded: a contract the machinery does not
 // support, and a proposed Kubernetes endpoint that is missing or not https, are exit 1 and send nothing.
 func TestOnboardStopsBeforeSendingWhenTheClusterCannotBeRecorded(t *testing.T) {
-	for name, edit := range map[string]func(*discover.Result){
-		"unsupported contract": func(r *discover.Result) { r.Supported = false },
-		"no proposal":          func(r *discover.Result) { r.KubernetesEndpoint = "" },
-		"proposal not https":   func(r *discover.Result) { r.KubernetesEndpoint = "http://10.0.0.1:6443" },
+	for name, c := range map[string]struct {
+		edit func(*discover.Result)
+		says string
+	}{
+		"unsupported contract": {func(r *discover.Result) { r.Contract, r.Supported = "v1.16", false },
+			"contract v1.16 is not one this client supports (supported: v1.14, v1.15), so the server would refuse the cluster. Nothing was recorded"},
+		"no proposal":        {func(r *discover.Result) { r.KubernetesEndpoint = "" }, ""},
+		"proposal not https": {func(r *discover.Result) { r.KubernetesEndpoint = "http://10.0.0.1:6443" }, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := newOnboard(t)
-			edit(&e.result)
+			listContracts(t)
+			c.edit(&e.result)
 			code, out, errOut := e.run()
-			if code != 1 || len(e.api.writes()) != 0 {
+			if code != 1 || len(e.api.writes()) != 0 || !strings.Contains(errOut, c.says) {
 				t.Errorf("exit %d, stdout %q, stderr %q, writes %q", code, out, errOut, e.api.writes())
 			}
 		})
