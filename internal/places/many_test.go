@@ -17,8 +17,12 @@ func numbered(head, format string, n int) string {
 	return b.String()
 }
 
-// manySettings is the text of ginsys/bronzeward#1774: 512 KiB, one block of 33,460 short settings.
-func manySettings() string { return numbered("machine:\n  env:\n", "    K%05d: vv\n", 33460) }
+// manySettings is the text of ginsys/bronzeward#1774: one block of 33,460 short settings, filled up to
+// 512 KiB with a comment.
+func manySettings() string {
+	s := numbered("machine:\n  env:\n", "    K%05d: vv\n", 33460)
+	return s + "#" + strings.Repeat("-", 512<<10-len(s)-2) + "\n"
+}
 
 // TestDecideManySettings: the time of the rules grows with the size of the texts, not with its square.
 // The limit is far above what they take, so that a loaded runner and the race detector stay under it,

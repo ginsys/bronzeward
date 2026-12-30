@@ -590,12 +590,10 @@ func fold(keys []Key, decided map[Key]Setting) {
 		if !ok || !block.Winner.absent {
 			continue
 		}
-		var inside []Key
-		stays := false
-		for _, k := range insideOf(keys, b) {
+		inside, stays := insideOf(keys, b), false
+		for _, k := range inside {
 			s, ok := decided[k]
 			stays = stays || !ok || !s.Winner.absent // not decided is refused: it is still there
-			inside = append(inside, k)
 		}
 		if block.Winner.Key != b || stays { // a wider delete covers it, or something stays
 			if len(block.Beats) == 0 && len(inside) > 0 {
