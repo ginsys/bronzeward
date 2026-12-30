@@ -253,6 +253,29 @@ func TestDecideReads(t *testing.T) {
 	}
 }
 
+// TestDecideNamesDocumentsHeldTwiceInOneOrder: what Lift refuses of documents that stand twice in a text
+// comes in the order of their names, the same on every call.
+func TestDecideNamesDocumentsHeldTwiceInOneOrder(t *testing.T) {
+	var docs []string
+	for _, kind := range []string{"C", "A", "B"} {
+		docs = append(docs, "kind: "+kind+"\n$patch: delete\n", "kind: "+kind+"\nz: null\n")
+	}
+	b, _ := body(t, strings.Join(docs, "---\n"))
+	for range 200 {
+		res, err := Decide(Machine{}, nil, []Text{{At: Place{Kind: All}, Body: b}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, f := range res.Lift().Refusals {
+			got = append(got, f.Key.Document+" "+ruleWords[f.Rule])
+		}
+		if want := []string{"A deleted", "B deleted", "C deleted"}; !slices.Equal(got, want) {
+			t.Fatalf("refused %q, want %q", got, want)
+		}
+	}
+}
+
 // BenchmarkDecide is one machine with the texts of the size a real one has: a whole generated control
 // plane as its own text, the generated base under it, and eight attached fragments.
 func BenchmarkDecide(b *testing.B) {

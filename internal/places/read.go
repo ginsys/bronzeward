@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -52,8 +53,8 @@ func read(i int, t Text, brk breaks) (*reader, error) {
 		var doc yaml.Node
 		err := d.Decode(&doc)
 		if errors.Is(err, io.EOF) {
-			for id, all := range seen {
-				if len(all) > 1 {
+			for _, id := range slices.Sorted(maps.Keys(seen)) { // the same order on every call
+				if all := seen[id]; len(all) > 1 {
 					r.twice = append(r.twice, Refusal{Rule: RuleDocumentTwice, Key: Key{Document: id}, Sides: all})
 				}
 			}
