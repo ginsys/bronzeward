@@ -1079,9 +1079,9 @@ Only an author of the whole installation may save; any other reader sees the tex
 57 does not serve the route, and the page says so beside **Save**. The command line has `fragment save --contract`, which
 names the version the same way.
 
-A draft makes no new shared fragment or profile. One that already holds a shared fragment keeps its editor: it says
-"Made for Talos v1.14", sends that version with every Save to a server of API revision 47 or later, and takes it from
-the revision when opened again
+A draft makes no new shared fragment or profile. One that already holds a shared fragment keeps its editor. Where the
+entry's revision in the draft records a Talos version, or else the published revision does, the editor says "Made for
+Talos v1.14" and sends that version with every Save to a server of API revision 47 or later
 ([persistence and API §3.1.1](persistence-api.md#311-shared-fragments-and-profiles-the-library-scope)).
 
 **What an open draft changes (web).** Under its entries the draft's page shows each one's difference against what is

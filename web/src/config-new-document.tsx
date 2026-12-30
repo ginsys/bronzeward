@@ -133,7 +133,7 @@ function Fill({ kind, props, back, done }: { kind: KindChoice; props: Props; bac
         <p>{textForKind(route.why, route.names)}</p>
         <p>
           <button type="button" onClick={props.onText}>{WRITE_IN_TEXT}</button>{" "}
-          <button type="button" className="outline" onClick={back}>Choose another kind</button>
+          <button type="button" className="outline" disabled={props.disabled} onClick={back}>Choose another kind</button>
         </p>
       </div>
     );
@@ -179,7 +179,7 @@ function Fill({ kind, props, back, done }: { kind: KindChoice; props: Props; bac
       )}
       <p>
         <button type="button" disabled={props.disabled} onClick={add}>Add this document</button>{" "}
-        <button type="button" className="outline" onClick={back}>Choose another kind</button>
+        <button type="button" className="outline" disabled={props.disabled} onClick={back}>Choose another kind</button>
       </p>
       {status !== undefined && <p role="status">{status}</p>}
     </div>

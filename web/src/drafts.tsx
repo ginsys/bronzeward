@@ -1387,7 +1387,11 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
   // A shared fragment is made for one version, whatever the draft's cluster runs (ginsys/bronzeward#1543): the one its own revision
   // in this draft names, else the one it is published for; any other entry reads the draft's cluster.
   const clusterContract = useClusterContract(draft.cluster);
-  const madeFor = shared ? (entryContract ?? (published.state === "shown" ? (published.content.contract ?? undefined) : undefined)) : undefined;
+  const readFor = shared ? (entryContract ?? (published.state === "shown" ? (published.content.contract ?? undefined) : undefined)) : undefined;
+  // Once the entry left, the published fragment is read no more: the version its fields were read with stays.
+  const lastFor = useRef(readFor);
+  if (!gone) lastFor.current = readFor;
+  const madeFor = lastFor.current;
   const parsed = useParsed(held.document, madeFor ?? clusterContract, true, held.marks);
   const docs = parsed?.state === "fields" ? parsed.docs : [];
   const hasForm = docs.length > 0;

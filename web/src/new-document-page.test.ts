@@ -488,8 +488,24 @@ describe("a new fragment as a form", () => {
     await mount({ ...(draftOf() as object), revision: 4 } as never, undefined, undefined, initial);
     await until(() => box.querySelector('[data-testid="entry-gone"]') !== null);
     expect([control("name").value, control("name").disabled]).toEqual(["dummy0", true]);
-    expect(button("Add this document")!.disabled).toBe(true);
+    expect([button("Add this document")!.disabled, button("Choose another kind")!.disabled]).toEqual([true, true]);
     expect(box.querySelector<HTMLTextAreaElement>("textarea[rows='16']")!.readOnly).toBe(true);
+    expect([...unsaved]).toHaveLength(1);
+  });
+
+  test("a removed entry that leaves the draft keeps the published version its fields were read with", async () => {
+    answers["/fragments"] = { items: [{ id: "frg_s", name: "net", cluster: null, headRevision: 1, revision: "frv_p" }] };
+    answers["/fragments/frg_s/adoptions"] = { items: [] };
+    answers["/fragment-revisions/frv_p"] = { id: "frv_p", name: "net", layer: "role", document: "", declarations: { references: {}, embedded: [] }, contract: "v1.14" };
+    const entry = { ...heldShared(), revision: null };
+    const initial = { name: "net", shared: true };
+    // The draft's cluster runs a version with no form, so only the published version gives one.
+    await mount({ ...(draftOf("cl_old") as object), entries: [entry] } as never, undefined, entry, initial);
+    await choose("DummyLinkConfig");
+    await type(control("name"), "dummy0");
+    await mount({ ...(draftOf("cl_old") as object), revision: 4 } as never, undefined, undefined, initial);
+    await until(() => box.querySelector('[data-testid="entry-gone"]') !== null);
+    expect(control("name")?.value).toBe("dummy0");
     expect([...unsaved]).toHaveLength(1);
   });
 
