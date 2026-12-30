@@ -78,8 +78,9 @@ Results hold for that topology only. A cluster can also have Talos v1.15; the fi
   each value only.
 - **A credential in a field that Talos does not mark is not hidden by itself.** It is stored as text
   and shown in the review and the diff, unless you mark the value as secret
-  ([editing](clients/editing.md)). A form shows it too, except in a field that the web client lists
-  as secret. This holds for v1.14 and v1.15. Two examples:
+  ([editing](clients/editing.md)). The diff may also hide an older value beside a redacted one. A
+  form shows the value too, except in a field that the web client lists as secret. This holds for
+  v1.14 and v1.15. Two examples:
   - a password or token written in the user information or the query string of the `url` of a
     `KubeExternalManifestConfig`, or of an entry of `cluster.externalCloudProvider.manifests`;
   - a value of an environment variable: in the `env` of a `KubeAPIServerConfig`,
