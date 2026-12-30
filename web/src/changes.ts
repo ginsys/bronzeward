@@ -12,9 +12,10 @@ export const CHANGES_REVISION = 55;
 export const changesPath = (cluster: string) => `/clusters/${encodeURIComponent(cluster)}/changes`;
 export const changesId = (path: string): string | undefined => /^\/clusters\/([^/]+)\/changes$/.exec(path)?.[1];
 
-// The setting as the Configuration page names it, in its two parts: the sheet's name and the setting's on it. Undefined for a
-// change that attaches or detaches.
+// The setting as the Configuration page names it, in its two parts: the sheet's name and the setting's on it. A card's row
+// types no one setting: the card names it. Undefined for a change that attaches or detaches.
 export function setting(c: Change): { readonly title: string; readonly name: string } | undefined {
+  if (c.card !== undefined) return { title: "Network card", name: c.card };
   if (c.document === undefined || c.pointer === undefined) return undefined;
   const { title, name } = settingName(c.document, c.pointer);
   return { title, name };
@@ -24,6 +25,13 @@ export const words = (c: Change): string | undefined => {
   const s = setting(c);
   return s === undefined ? undefined : `${s.title} ${s.name}`;
 };
+
+// What a card's row sets, undefined where the server did not give it.
+export function cardSets(c: Change): string | undefined {
+  if (c.addresses === undefined || c.dhcp === undefined) return undefined;
+  const at = c.addresses.length === 0 ? ["no fixed address"] : c.addresses;
+  return [...at, ...(c.gateways ?? []).map((g) => `gateway ${g}`), `DHCP ${c.dhcp ? "on" : "off"}`].join(", ");
+}
 
 // What happens to the setting; a `set` is said by the page, with its value.
 export function what(c: Change): string {
