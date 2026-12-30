@@ -27,10 +27,10 @@ export const words = (c: Change): string | undefined => {
 };
 
 // What a card's row sets, undefined where the server did not give it.
-export function cardSets(c: Change): string | undefined {
+export function cardSets(c: Change): readonly string[] | undefined {
   if (c.addresses === undefined || c.dhcp === undefined) return undefined;
   const at = c.addresses.length === 0 ? ["no fixed address"] : c.addresses;
-  return [...at, ...(c.gateways ?? []).map((g) => `gateway ${g}`), `DHCP ${c.dhcp ? "on" : "off"}`].join(", ");
+  return [...at, ...(c.gateways ?? []).map((g) => `gateway ${g}`), `DHCP ${c.dhcp ? "on" : "off"}`];
 }
 
 // What happens to the setting; a `set` is said by the page, with its value.

@@ -30,6 +30,16 @@ type cardText struct {
 	DHCP      bool     `json:"dhcp"`
 }
 
+// textList is an array of a body: nil where the member is absent, and null is no array.
+type textList []string
+
+func (l *textList) UnmarshalJSON(b []byte) error {
+	if string(b) == "null" {
+		return errors.New("an array is not null")
+	}
+	return json.Unmarshal(b, (*[]string)(l))
+}
+
 // cardName is a name that a link can have.
 func cardName(name string) bool {
 	return name != "" && len(name) <= maxChangeDocument && utf8.ValidString(name) &&
@@ -39,10 +49,24 @@ func cardName(name string) bool {
 // checkCard is changeInput.check for a body that names a card.
 func (in *changeInput) checkCard() error {
 	switch {
-	case in.Document != "" || in.Pointer != nil || in.Value.Size() > 0:
+	case in.Document != nil || in.Pointer != nil || in.Value.Size() > 0:
 		return errors.New("card is given without document, pointer and value")
 	case !cardName(*in.Card):
 		return errors.New("card is the name of a network card")
+	}
+	// The size comes before what the act refuses, as for every other row.
+	var addresses []string
+	if in.Addresses != nil {
+		addresses = *in.Addresses
+	}
+	size := 0
+	for _, s := range slices.Concat(addresses, in.Gateways) {
+		size += len(s) + 3
+	}
+	switch {
+	case size > maxChangeValue:
+		return refuse(http.StatusUnprocessableEntity, "validation-failed",
+			fmt.Sprintf("the addresses and gateways are at most %d bytes", maxChangeValue)).with("rule", "too-long")
 	case in.Act != "set":
 		return nil // refused in the transaction, after the checks that come first
 	case in.Addresses == nil:
@@ -50,22 +74,7 @@ func (in *changeInput) checkCard() error {
 	case in.DHCP == nil:
 		return errors.New("dhcp is required")
 	}
-	size := 0
-	for _, s := range slices.Concat(*in.Addresses, in.gateways()) {
-		size += len(s) + 3
-	}
-	if size > maxChangeValue {
-		return refuse(http.StatusUnprocessableEntity, "validation-failed",
-			fmt.Sprintf("the addresses and gateways are at most %d bytes", maxChangeValue)).with("rule", "too-long")
-	}
 	return nil
-}
-
-func (in *changeInput) gateways() []string {
-	if in.Gateways == nil {
-		return nil
-	}
-	return *in.Gateways
 }
 
 // notBuiltCard is the refusal of what a body with a card cannot do, at any machine, nil for none.
@@ -76,7 +85,7 @@ func notBuiltCard(in *changeInput) error {
 			"a card's address is typed or undone here, nothing else yet").with("rule", "not-built")
 	case in.Machine != nil:
 		return nil
-	case len(*in.Addresses) > 0 || len(in.gateways()) > 0:
+	case len(*in.Addresses) > 0 || len(in.Gateways) > 0:
 		return refuse(http.StatusUnprocessableEntity, "validation-failed", "A fixed card address is for one machine at a time.").
 			with("rule", "card-one-machine")
 	}
@@ -148,8 +157,7 @@ func admitCard(t cardText, name, contract string, own ingest.Sanitized, around [
 		return places.Card{}, refuse(http.StatusUnprocessableEntity, "validation-failed",
 			"This build cannot check values for this cluster's Talos version.").with("rule", string(compile.RuleContract))
 	case places.CardReference(append([]ingest.Sanitized{own}, around...), name):
-		return places.Card{}, refuse(http.StatusUnprocessableEntity, "validation-failed", "Passwords and keys cannot be typed here yet.").
-			with("rule", string(ingest.TypedSecret))
+		return places.Card{}, cardSecret()
 	}
 	c, err := parseCard(t)
 	c.Name, c.Around = name, around
@@ -157,6 +165,12 @@ func admitCard(t cardText, name, contract string, own ingest.Sanitized, around [
 	_, dhcp := decodes["DHCPv4Config"]
 	c.Documents = links && dhcp
 	return c, err
+}
+
+// cardSecret is the refusal of a card whose texts hold a reference in what the change writes.
+func cardSecret() error {
+	return refuse(http.StatusUnprocessableEntity, "validation-failed", "Passwords and keys cannot be typed here yet.").
+		with("rule", string(ingest.TypedSecret))
 }
 
 // cardTexts are a machine's own text and the other texts that count for it, for a caller who passes.
@@ -169,14 +183,14 @@ func cardTexts(ctx context.Context, tx *sql.Tx, q *request, cluster, machine str
 	if err != nil {
 		return own, nil, err
 	}
-	if over != nil {
-		return own, nil, textOverBound(over)
-	}
 	for _, m := range machines {
 		own = bodies[m.importBase]
 		for _, f := range m.fragments {
 			around = append(around, bodies[f])
 		}
+	}
+	if over != nil {
+		return own, around, textOverBound(over) // with the texts that can be read
 	}
 	return own, around, nil
 }
@@ -221,14 +235,19 @@ func writeCard(ctx context.Context, tx *sql.Tx, q *request, in *changeInput, clu
 	var around []ingest.Sanitized
 	if _, rendered := compile.DecodeData[contract]; rendered {
 		if own, around, err = cardTexts(ctx, tx, q, cluster, machine); err != nil {
+			// A reference in a text that can be read is said before a text that cannot.
+			var no *refusal
+			if errors.As(err, &no) && places.CardReference(append([]ingest.Sanitized{own}, around...), name) {
+				return result{}, cardSecret()
+			}
 			return result{}, err
 		}
 	}
 	// A card that cannot be changed is said before anything about the values.
-	if why := places.CardUnsupported(own, around, name, len(in.gateways()) == 0); why != "" {
+	if why := places.CardUnsupported(own, around, name); why != "" {
 		return result{}, refuse(http.StatusUnprocessableEntity, "validation-failed", why).with("rule", "not-built")
 	}
-	c, err := admitCard(cardText{*in.Addresses, in.gateways(), *in.DHCP}, name, contract, own, around)
+	c, err := admitCard(cardText{*in.Addresses, in.Gateways, *in.DHCP}, name, contract, own, around)
 	if err != nil {
 		return result{}, err
 	}
@@ -298,17 +317,23 @@ func (b *changeBody) hide() {
 // first, and whether the write would still take its value and its place.
 func admittedCard(r waitingRow, contract string, texts []placedText) (places.Change, bool, error) {
 	c := places.Change{Act: places.Act(r.act), Key: places.CardList}
-	var t cardText
+	// The write stores all three members, at one machine.
+	var t struct {
+		Addresses *[]string `json:"addresses"`
+		Gateways  *[]string `json:"gateways"`
+		DHCP      *bool     `json:"dhcp"`
+	}
 	d := json.NewDecoder(strings.NewReader(r.text))
 	d.DisallowUnknownFields()
-	if c.Act != places.ActSet || !cardName(r.card) || d.Decode(&t) != nil {
+	if c.Act != places.ActSet || r.place != "machine" || !cardName(r.card) || d.Decode(&t) != nil ||
+		t.Addresses == nil || t.Gateways == nil || t.DHCP == nil {
 		return c, false, nil
 	}
 	var around []ingest.Sanitized
 	for _, o := range texts[1:] {
 		around = append(around, o.Body)
 	}
-	card, err := admitCard(t, r.card, contract, texts[0].Body, around)
+	card, err := admitCard(cardText{*t.Addresses, *t.Gateways, *t.DHCP}, r.card, contract, texts[0].Body, around)
 	var no *refusal
 	if errors.As(err, &no) {
 		return c, false, nil

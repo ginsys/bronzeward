@@ -3164,23 +3164,29 @@ document, and `DHCPv4Config`).
   `DHCPv4Config`, and else into the list. One such document stops Talos from
   running DHCP by default on **every** card that no text states, so the first
   one on a machine could take the address from its other cards.
-- A list at a machine and a different list from a wider place or the library
-  are refused by rule 5 of compilation §6.4: the comparison then says that this
-  cannot be saved.
+- A list, or a setting of the card, that the place's own text gives and that
+  differs from a wider place's is refused by rule 5 of compilation §6.4: the
+  comparison then says that this cannot be saved.
 
-The write does not ask whether the machine has a card of that name. These cards
-are refused, `422` `not-built`, after `overlaps` and before `secret-not-here`,
-because what is typed for them would not be what Talos does:
+The write does not ask whether the machine has a card of that name. It is
+refused, `422` `not-built`, after `overlaps` and before `secret-not-here`, where
+it would change more than this card, or what is typed would not be what Talos
+does. The refusal says which of these it is:
 
-- a card that the own text tells Talos to leave alone (`ignore`), or lists twice;
-- a VLAN that stands inside another card's entry, in the own text or a
-  fragment's;
-- a card that the own list does not name, where an entry of that list or of a
-  fragment's chooses its card by hardware (`deviceSelector`);
-- the other end of a virtual pair (`VethConfig`);
-- a card that a fragment sets up too, which Talos would add to what is typed;
-- a change with no gateway, where a fragment gives the card a default route and
-  another route in one list: the gateway goes only with the whole list.
+- a card that the own text tells Talos to leave alone (`ignore`), lists twice,
+  or states both in the list and in documents;
+- a VLAN that stands inside another card's entry, or the other end of a virtual
+  pair (`VethConfig`), in the own text or a fragment's;
+- every card, where one of those texts chooses a card by its hardware
+  (`deviceSelector`) or gives one a second name (`LinkAliasConfig`);
+- every card, where a fragment gives a list of cards and the own text has none:
+  a first list of its own would take the fragment's cards from the machine;
+- every card, where a fragment removes a link document or a DHCP document
+  (`$patch: delete`);
+- a card that a fragment's list names, or that a fragment sets up beside the own
+  list;
+- a card to whose link document a fragment gives, in `addresses` or `routes`,
+  more than plain addresses and default routes with nothing but their gateway.
 
 A card's row is compared as one: the comparison names it at each setting that
 states the card. To a caller who does not pass, it is a change of the list
