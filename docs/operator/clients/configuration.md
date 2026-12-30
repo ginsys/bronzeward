@@ -233,6 +233,9 @@ Undone: v1alpha1 /machine/nodeLabels/rack, Workers.
 - Where a change waits at the setting already, the command is refused unless `--base` names that
   change's revision. The refusal says how to go on: who wrote what, with the same command and
   `--base`, which replaces that change; or that the change is gone or could not be read.
+- `--base` does not skip any other check. `config unset` is still refused where the published
+  configuration of that place says nothing at the setting, also where the change that waits there
+  sets it. To take that change away, use `changes undo`.
 
 ## Add a setting
 

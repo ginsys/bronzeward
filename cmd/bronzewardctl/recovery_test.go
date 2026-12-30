@@ -204,6 +204,8 @@ func recoveryServer(t *testing.T, answers map[string]string, post string) func()
 			fmt.Fprintf(w, `{"version":"BWSYNTH","apiRevision":%d,"startMode":"recovery","settleFloorSeconds":30,"maxTransportDeadlineSeconds":120}`, revision)
 		case r.URL.Path == "/api/v1/identity":
 			fmt.Fprint(w, `{"kind":"service","principal":"svc_BWSYNTH"}`)
+		case ok && a == "hang up": // no answer at all: the connection is cut
+			panic(http.ErrAbortHandler)
 		case ok:
 			// An answer that starts with a three-digit status and a space is sent with that status;
 			// a 3xx has a Location, an error is a problem document.
