@@ -134,6 +134,13 @@ describe("the list", () => {
     expect(undo(0).getAttribute("aria-label")).toMatch(/^Undo Network card eth0, /);
   });
 
+  test("a card's long list of addresses is shown, each by itself", async () => {
+    const addresses = Array.from({ length: 20 }, (_, i) => `2001:db8::${i + 1}/64`);
+    serve([change("chg_1", { place: "machine", machine: "mch_one", document: undefined, pointer: undefined, value: undefined, card: "eth0", addresses, gateways: [], dhcp: false })]);
+    await mount();
+    expect(cells().map((c) => c[1])).toEqual([`Set to ${addresses.join(", ")}, DHCP off`]);
+  });
+
   test("a row of each act says the setting by the Configuration page's words and what happens to it", async () => {
     serve([
       change("chg_1", { pointer: "/machine/kubelet/extraArgs/max-pods" }),

@@ -45,9 +45,11 @@ type Pressed = { change: Change; label: string; index: number };
 // What a change does, a `set` with its value, or what a card's row sets, where it is shown to the caller.
 export function Happens({ change: c }: { change: Change }) {
   if (c.act !== "set") return <>{what(c)}</>;
-  const text = c.card === undefined ? c.value : cardSets(c);
-  if (text === undefined) return <>Set to a value not shown to you</>;
-  return <>Set to {c.card === undefined ? <Value of={{ kind: "value", text }} /> : shown(text)}</>;
+  const hidden = <>Set to a value not shown to you</>;
+  if (c.card === undefined) return c.value === undefined ? hidden : <>Set to <Value of={{ kind: "value", text: c.value }} /></>;
+  // Each address by itself: a long list is no reason to show none of it.
+  const parts = cardSets(c);
+  return parts === undefined ? hidden : <>Set to {parts.map(shown).join(", ")}</>;
 }
 
 // Undo of the change as it was seen. `gone` where the server no longer holds it, `settled` after every answer.

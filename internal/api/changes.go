@@ -52,14 +52,22 @@ type changeInput struct {
 	Place        *string           `json:"place"`
 	Machine      *string           `json:"machine"`
 	Act          string            `json:"act"`
-	Document     string            `json:"document"`
+	Document     *string           `json:"document"`
 	Pointer      *string           `json:"pointer"`
 	Value        ingest.Unresolved `json:"value"`
 	Card         *string           `json:"card"`
 	Addresses    *[]string         `json:"addresses"`
-	Gateways     *[]string         `json:"gateways"`
+	Gateways     textList          `json:"gateways"`
 	DHCP         *bool             `json:"dhcp"`
 	BaseRevision *int64            `json:"baseRevision"`
+}
+
+// document is the document that the body names, "" for none.
+func (in *changeInput) document() string {
+	if in.Document == nil {
+		return ""
+	}
+	return *in.Document
 }
 
 func (in *changeInput) check(*API) error {
@@ -74,7 +82,7 @@ func (in *changeInput) check(*API) error {
 		return errors.New("act is set, unset, leave-out, attach or detach")
 	case in.BaseRevision != nil && *in.BaseRevision < 1:
 		return errors.New("baseRevision is a change's revision")
-	case len(in.Document) > maxChangeDocument, in.Value.Size() > maxChangeValue,
+	case len(in.document()) > maxChangeDocument, in.Value.Size() > maxChangeValue,
 		in.Pointer != nil && (len(*in.Pointer) > maxChangePointer || strings.Count(*in.Pointer, "/") > ingest.MaxSteps):
 		return refuse(http.StatusUnprocessableEntity, "validation-failed", fmt.Sprintf(
 			"a document is at most %d bytes, a pointer %d bytes and %d steps, and a value %d bytes",
@@ -92,11 +100,11 @@ func (in *changeInput) check(*API) error {
 		return errors.New("value is given with set only")
 	case in.Pointer == nil:
 		return errors.New("pointer is required")
-	case !utf8.ValidString(in.Document) || strings.ContainsFunc(in.Document, isControl):
+	case !utf8.ValidString(in.document()) || strings.ContainsFunc(in.document(), isControl):
 		return errors.New("document is Kind or Kind/name, or empty")
 	}
 	// An empty name would be a second spelling of the document that has none.
-	if kind, name, named := strings.Cut(in.Document, "/"); named && (kind == "" || name == "") {
+	if kind, name, named := strings.Cut(in.document(), "/"); named && (kind == "" || name == "") {
 		return errors.New("document is Kind or Kind/name, or empty")
 	}
 	if _, ok := ingest.PointerTokens(*in.Pointer); !ok || strings.ContainsFunc(*in.Pointer, isControl) {
@@ -295,11 +303,12 @@ func writeChange(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, e
 	if in.Pointer != nil {
 		pointer = *in.Pointer
 	}
+	document := in.document()
 	if in.Card != nil {
 		if err := notBuiltCard(in); err != nil {
 			return result{}, err
 		}
-	} else if what := notBuiltChange(in.Act, in.Document, pointer); what != "" {
+	} else if what := notBuiltChange(in.Act, document, pointer); what != "" {
 		return result{}, refuse(http.StatusUnprocessableEntity, "validation-failed", what).with("rule", "not-built")
 	}
 	if machine != "" {
@@ -314,7 +323,7 @@ func writeChange(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, e
 	if in.Card != nil {
 		return writeCard(ctx, tx, q, in, cluster, machine, contract, revision)
 	}
-	target := places.Key{Document: in.Document, Pointer: pointer}
+	target := places.Key{Document: document, Pointer: pointer}
 	held, err := heldAt(ctx, tx, cluster, place, machine, target)
 	if err != nil {
 		return result{}, err
@@ -333,7 +342,7 @@ func writeChange(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, e
 		return result{}, err
 	}
 
-	b := changeBody{Place: place, Machine: machine, Act: in.Act, Document: &in.Document, Pointer: &pointer,
+	b := changeBody{Place: place, Machine: machine, Act: in.Act, Document: &document, Pointer: &pointer,
 		Author: q.principal.ID, Revision: revision}
 	// At a wider place only a person with `author` reads a value; at a machine the writer passed.
 	if in.Act == "set" && (machine != "" || authorHere(q, cluster)) {

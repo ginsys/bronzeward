@@ -20,8 +20,7 @@ func cardOwn() *seededBase {
 		"      - interface: eth0\n        mtu: 9000\n        dhcp: true\n" +
 		"      - interface: wg0\n        wireguard:\n          privateKey: !bwref registry/pass\n" +
 		"      - interface: eth3\n        routes:\n          - network: 198.51.100.0/24\n            gateway: !bwref registry/pass\n" +
-		"      - interface: eth9\n        ignore: true\n" +
-		"      - deviceSelector:\n          driver: virtio\n        dhcp: true\n",
+		"      - interface: eth9\n        ignore: true\n",
 		embedded: "[]", references: []string{"registry/pass"}}
 }
 
@@ -221,45 +220,62 @@ func TestChangeCardRefusals(t *testing.T) {
 		refused(act+" of a card", importer, changeAt(c.machine, map[string]any{"act": act, "card": "eth0"}), 422, "validation-failed", "not-built")
 	}
 
+	// The size is said before what the act refuses.
+	long := list(slices.Repeat([]string{"192.0.2.10/24"}, 5000)...)
+	refused("unset of a long list", importer, changeAt(c.machine, map[string]any{"act": "unset", "card": "eth0", "addresses": long}),
+		422, "validation-failed", "too-long")
+
 	with := func(more string) string {
 		return fmt.Sprintf(`{"machine":%q,"act":"set",%s}`, c.machine, more)
 	}
 	for name, body := range map[string]string{
-		"no dhcp":               cardBody(c.machine, "eth0", list("192.0.2.10/24"), nil, nil),
-		"no addresses":          cardBody(c.machine, "eth0", nil, nil, true),
-		"a card and a document": with(`"card":"eth0","addresses":[],"dhcp":true,"document":"LinkConfig/eth0"`),
-		"a card and a pointer":  with(`"card":"eth0","addresses":[],"dhcp":true,"pointer":"/machine/env/A"`),
-		"a card and a value":    with(`"card":"eth0","addresses":[],"dhcp":true,"value":"x"`),
-		"an empty card":         with(`"card":"","addresses":[],"dhcp":true`),
-		"a card with a slash":   with(`"card":"a/b","addresses":[],"dhcp":true`),
-		"a card with a space":   with(`"card":"a b","addresses":[],"dhcp":true`),
-		"addresses and no card": with(`"document":"","pointer":"/machine/env/A","value":"x","addresses":[]`),
-		"dhcp and no card":      with(`"document":"","pointer":"/machine/env/A","value":"x","dhcp":false`),
-		"a gateway and no card": with(`"document":"","pointer":"/machine/env/A","value":"x","gateways":[]`),
+		"no dhcp":                cardBody(c.machine, "eth0", list("192.0.2.10/24"), nil, nil),
+		"no addresses":           cardBody(c.machine, "eth0", nil, nil, true),
+		"a card and a document":  with(`"card":"eth0","addresses":[],"dhcp":true,"document":"LinkConfig/eth0"`),
+		"a card and a pointer":   with(`"card":"eth0","addresses":[],"dhcp":true,"pointer":"/machine/env/A"`),
+		"a card and a value":     with(`"card":"eth0","addresses":[],"dhcp":true,"value":"x"`),
+		"an empty document":      with(`"card":"eth0","addresses":[],"dhcp":true,"document":""`),
+		"gateways that are null": with(`"card":"eth0","addresses":[],"dhcp":true,"gateways":null`),
+		"an empty card":          with(`"card":"","addresses":[],"dhcp":true`),
+		"a card with a slash":    with(`"card":"a/b","addresses":[],"dhcp":true`),
+		"a card with a space":    with(`"card":"a b","addresses":[],"dhcp":true`),
+		"addresses and no card":  with(`"document":"","pointer":"/machine/env/A","value":"x","addresses":[]`),
+		"dhcp and no card":       with(`"document":"","pointer":"/machine/env/A","value":"x","dhcp":false`),
+		"a gateway and no card":  with(`"document":"","pointer":"/machine/env/A","value":"x","gateways":[]`),
 	} {
 		refused(name, importer, body, 400, "invalid-request", "")
 	}
 }
 
-// A gateway of a library item goes only with its whole list of routes: where the list holds another
-// route too, the write without a gateway is refused and says so.
+// A library item that gives the card more than plain addresses and a plain gateway: the write is refused
+// and says so.
 func TestChangeCardOverLibraryRoutes(t *testing.T) {
 	c := newChangeEnv(t, &seededBase{document: "version: v1alpha1\nmachine:\n  type: worker\n", embedded: "[]", references: []string{}})
 	c.imported("document", "h-importer")
-	importer := c.human("h-importer")
 	c.attach("routes", "version: v1alpha1\nmachine:\n  env:\n    BW_PASS: !bwref frag\n---\napiVersion: v1alpha1\nkind: LinkConfig\n"+
 		"name: eth0\nroutes:\n  - gateway: 192.0.2.1\n  - destination: 10.0.0.0/8\n    gateway: 192.0.2.254\n", "frag")
-	body := func(gateways string) string {
-		return fmt.Sprintf(`{"machine":%q,"act":"set","card":"eth0","addresses":["192.0.2.10/24"],"gateways":%s,"dhcp":false}`, c.machine, gateways)
-	}
-	rec := c.post(importer, body(`[]`))
-	t.Logf("POST changes %s\n  -> %d %s", body(`[]`), rec.Code, rec.Body)
+	body := cardBody(c.machine, "eth0", list("192.0.2.10/24"), list("192.0.2.1"), false)
+	rec := c.post(c.human("h-importer"), body)
+	t.Logf("POST changes %s\n  -> %d %s", body, rec.Code, rec.Body)
 	p := wantProblem(t, rec, http.StatusUnprocessableEntity, "validation-failed")
-	if p["rule"] != "not-built" || !strings.Contains(fmt.Sprint(p["detail"]), "library item") || c.rows() != 0 {
+	if p["rule"] != "not-built" || !strings.Contains(fmt.Sprint(p["detail"]), "plain addresses") || c.rows() != 0 {
 		t.Errorf("%v, %d rows", p, c.rows())
 	}
-	if rec := c.post(importer, body(`["192.0.2.1"]`)); rec.Code != http.StatusCreated {
-		t.Errorf("with a gateway: %d %s", rec.Code, rec.Body)
+}
+
+// §3.7 "Secrets" comes before a stored text that cannot be read.
+func TestChangeCardOverDeepText(t *testing.T) {
+	c := newChangeEnv(t, cardOwn())
+	c.imported("document", "h-importer")
+	c.attach("deep", "version: v1alpha1\nmachine:\n  env:\n    BW_PASS: !bwref frag\n    BW_DEEP: "+
+		strings.Repeat("[", 300)+strings.Repeat("]", 300)+"\n", "frag")
+	importer := c.human("h-importer")
+	for card, rule := range map[string]string{"eth3": "secret-not-here", "eth0": "text-too-deep"} {
+		rec := c.post(importer, cardBody(c.machine, card, list("192.0.2.10/24"), nil, false))
+		t.Logf("POST changes, card %s -> %d %s", card, rec.Code, rec.Body)
+		if p := wantProblem(t, rec, http.StatusUnprocessableEntity, "validation-failed"); p["rule"] != rule {
+			t.Errorf("card %s: %v, want rule %s", card, p, rule)
+		}
 	}
 }
 
@@ -322,10 +338,12 @@ func TestComparisonCard(t *testing.T) {
 			`{"addresses":[],"gateways":[],"dhcp":true}`, []string{"LinkConfig/eth0 /addresses", "LinkConfig/eth0 /routes"}, ""},
 		"neither": {"version: v1alpha1\nmachine:\n  env: {A: a}\n", comparisonFragment(), typed, []string{list}, ""},
 		"a library list for another card": {"version: v1alpha1\nmachine:\n  env: {A: a}\n",
-			"version: v1alpha1\nmachine:\n  network:\n    interfaces:\n      - interface: eth1\n        dhcp: true\n", typed, nil, "two places give two lists"},
+			"version: v1alpha1\nmachine:\n  network:\n    interfaces:\n      - interface: eth1\n        dhcp: true\n", typed, nil, "lists this machine's network cards"},
 		"an address that the rules refuse": {oldList, comparisonFragment(), `{"addresses":["192.0.2.0/24"],"gateways":[],"dhcp":false}`, nil,
 			"card eth0: this change does not fit"},
 		"a text that is no card change": {oldList, comparisonFragment(), `{"addresses":"x"}`, nil, "card eth0: this change does not fit"},
+		"a row without its DHCP choice": {oldList, comparisonFragment(), `{"addresses":[],"gateways":[]}`, nil, "card eth0: this change does not fit"},
+		"a row that is null":            {oldList, comparisonFragment(), `null`, nil, "card eth0: this change does not fit"},
 		"a card that cannot be changed": {"version: v1alpha1\nmachine:\n  network:\n    interfaces:\n      - deviceSelector:\n          driver: virtio\n        dhcp: true\n",
 			comparisonFragment(), typed, nil, "chooses a card by its hardware"},
 	} {
@@ -358,6 +376,17 @@ func TestComparisonCard(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A card's row stands at one machine: one at a wider place does not fit.
+func TestComparisonCardAtAPlace(t *testing.T) {
+	e := newComparisonEnv(t, comparisonImport(t, "a"), comparisonFragment(), "")
+	change := e.cardRow("eth0", `{"addresses":[],"gateways":[],"dhcp":true}`)
+	mustExec(t, e.db, `UPDATE waiting_change SET place = 'all', machine = NULL WHERE id = $1`, change)
+	raw, b := e.compare(e.human("h-importer"))
+	if len(b.Blocked) != 1 || !strings.Contains(b.Blocked[0].Message, "card eth0: this change does not fit") {
+		t.Errorf("%s", raw)
 	}
 }
 
