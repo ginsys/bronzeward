@@ -15,44 +15,67 @@ func (r Result) Take(k Key, other Result) Result { return r.TakeAll([]Key{k}, ot
 
 // TakeAll is Take at each of keys, in one pass: a comparison takes as many as a cluster has changes.
 func (r Result) TakeAll(keys []Key, other Result) Result {
-	// Sets, not a search of keys: a comparison has as many keys as settings.
-	taken, around := map[Key]bool{}, map[Key]bool{}
-	for _, k := range keys {
-		taken[k] = true
-		for b := range k.blocks() {
-			around[b] = true
+	takes := make([]Taking, len(keys))
+	for i, k := range keys {
+		takes[i] = Taking{k, &other}
+	}
+	return r.TakeEach(takes)
+}
+
+// Taking is one Take.
+type Taking struct {
+	Key  Key
+	From *Result
+}
+
+// TakeEach is Take after Take, in one pass: the last one that meets a setting decides it.
+func (r Result) TakeEach(takes []Taking) Result {
+	// For each key, the number of the last take at it and of the last one inside it, counted from 1.
+	at, around := map[Key]int{}, map[Key]int{}
+	for i, t := range takes {
+		at[t.Key] = i + 1
+		for b := range t.Key.blocks() {
+			around[b] = i + 1
 		}
 	}
-	meets := func(k Key) bool {
-		if taken[k] || around[k] {
-			return true
-		}
+	last := func(k Key) int {
+		n := max(at[k], around[k])
 		for b := range k.blocks() {
-			if taken[b] {
-				return true
-			}
+			n = max(n, at[b])
 		}
-		return false
+		return n
 	}
-	out := Result{texts: slices.Concat(r.texts, other.texts), heads: slices.Concat(r.heads, other.heads), embedded: maps.Clone(r.embedded)}
-	maps.Copy(out.embedded, other.embedded)
+	out := Result{texts: slices.Clone(r.texts), heads: slices.Clone(r.heads), embedded: maps.Clone(r.embedded)}
 	for _, s := range r.Settings {
-		if !meets(s.Key) {
+		if last(s.Key) == 0 {
 			out.Settings = append(out.Settings, s)
 		}
 	}
 	for _, f := range r.Refusals {
-		if !meets(f.Key) {
+		if last(f.Key) == 0 {
 			out.Refusals = append(out.Refusals, f)
 		}
 	}
-	for _, s := range other.Settings {
-		if meets(s.Key) {
-			s.Winner.Text += len(r.texts)
+	added := map[*Result]bool{}
+	for _, t := range takes {
+		from := t.From
+		if added[from] {
+			continue
+		}
+		added[from] = true
+		offset := len(out.texts)
+		out.texts = append(out.texts, from.texts...)
+		out.heads = append(out.heads, from.heads...)
+		maps.Copy(out.embedded, from.embedded)
+		for _, s := range from.Settings {
+			if n := last(s.Key); n == 0 || takes[n-1].From != from {
+				continue
+			}
+			s.Winner.Text += offset
 			for _, sides := range []*[]Side{&s.Beats, &s.Same} {
 				*sides = slices.Clone(*sides)
 				for i := range *sides {
-					(*sides)[i].Text += len(r.texts)
+					(*sides)[i].Text += offset
 				}
 			}
 			out.Settings = append(out.Settings, s)

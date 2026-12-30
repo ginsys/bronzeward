@@ -425,10 +425,11 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 	// listed, each with the changes that stand there. A stored setting that stands around where that order
 	// was found is answered by it too.
 	before, open := map[places.Key]*comparedValue{}, maps.Clone(read.by)
+	openAt := read.opened()
 	for _, s := range stored {
 		k := places.Key(s.configurationKey)
 		before[k] = compared(s)
-		if i, ok := read.openAt(k); ok {
+		if i, ok := openAt(k); ok {
 			open[k] = i
 		}
 	}
@@ -522,6 +523,7 @@ func (a placedAnswer) moved(stored, edited places.Result) (taken map[places.Key]
 	// The own text is the one stored text that a change edits. Where it was a source of a setting and is
 	// none now, the setting takes the decision, also where the value reads the same.
 	had, has := ownSources(stored), ownSources(edited)
+	refusedBefore, refusedNow := refusedAt(stored), refusedAt(edited)
 	// below is whether k is inside a value or a list of is, or inside a setting that the rules refuse with
 	// the changes, where a delete takes nothing away, and none that goes puts anything back.
 	below := func(k places.Key) bool {
@@ -529,7 +531,7 @@ func (a placedAnswer) moved(stored, edited places.Result) (taken map[places.Key]
 			if _, ok := is[b]; ok {
 				return true
 			}
-			if slices.ContainsFunc(edited.Refusals, func(f places.Refusal) bool { return f.Key == b }) {
+			if refusedNow[b] {
 				return true
 			}
 		}
@@ -547,11 +549,20 @@ func (a placedAnswer) moved(stored, edited places.Result) (taken map[places.Key]
 	}
 	// A stored refusal stays as it is: no row stands at, around or inside it, or nothing is compared.
 	for _, f := range edited.Refusals {
-		if !slices.ContainsFunc(stored.Refusals, func(o places.Refusal) bool { return o.Key == f.Key }) {
+		if !refusedBefore[f.Key] {
 			taken[f.Key], refused[f.Key] = true, f
 		}
 	}
 	return taken, refused
+}
+
+// refusedAt is the keys that r refuses.
+func refusedAt(r places.Result) map[places.Key]bool {
+	out := make(map[places.Key]bool, len(r.Refusals))
+	for _, f := range r.Refusals {
+		out[f.Key] = true
+	}
+	return out
 }
 
 // ownSources is the settings of r that the own text, the first one, says something of.
@@ -737,7 +748,7 @@ func (b *comparisonBody) settings(read readPlaces, rows []waitingRow, stored []c
 			var err error
 			switch {
 			case says && (gets == nil && win.Deletes() || gets != nil && win.Says(*gets)):
-				n := slices.IndexFunc(decided.Settings, func(s places.Setting) bool { return s.Key == k })
+				n, _ := slices.BinarySearchFunc(decided.Settings, k, func(s places.Setting, k places.Key) int { return s.Key.Compare(k) })
 				s, err = next.decided(decided, k, byPlace, win, slices.Concat(decided.Settings[n].Beats, decided.Settings[n].Same))
 			case gets != nil:
 				s, err = next.today(decided, said(k), would, k, together, gets)

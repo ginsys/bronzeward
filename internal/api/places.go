@@ -100,23 +100,23 @@ func readAsPlaces(machine places.Machine, texts []placedText) (readPlaces, error
 	singles := make([]*places.Result, len(texts)) // read when asked for
 	speaks := make([]func(places.Key) (bool, bool), len(texts))
 	gives := make([]func(places.Key) bool, len(texts)) // made when asked for
-	single := func(i int) (places.Result, error) {
+	single := func(i int) (*places.Result, error) {
 		if singles[i] == nil {
 			r, err := alone(plain[i])
 			if err != nil {
-				return r, err
+				return nil, err
 			}
 			singles[i], speaks[i] = &r, r.Speaks()
 		}
-		return *singles[i], nil
+		return singles[i], nil
 	}
 	// last is what the last text in today's order that speaks of k says there. Where that text says two
 	// things, today's composition holds what counts: one of the two, or what Talos put together.
-	last := func(k places.Key) (places.Result, int, error) {
+	last := func(k places.Key) (*places.Result, int, error) {
 		for i := len(texts) - 1; i >= 0; i-- {
 			r, err := single(i)
 			if err != nil {
-				return today, i, err
+				return nil, i, err
 			}
 			says, refused := speaks[i](k)
 			if !says {
@@ -128,20 +128,20 @@ func readAsPlaces(machine places.Machine, texts []placedText) (readPlaces, error
 				gives[i] = r.Gives(today)
 			}
 			if gives[i](k) {
-				return today, i, nil
+				return &today, i, nil
 			}
-			return today, together, nil
+			return &today, together, nil
 		}
-		return today, together, nil
+		return &today, together, nil
 	}
 	open := []places.Key{}
 	for _, r := range out.result.Refusals {
 		open = append(open, r.Key)
 	}
 	for {
-		moved := len(open) == 0
+		takes := []places.Taking{}
 		for _, k := range open {
-			from, i := today, together
+			from, i := &today, together
 			if was, ok := out.by[k]; !ok {
 				if from, i, err = last(k); err != nil {
 					return out, err
@@ -150,9 +150,10 @@ func readAsPlaces(machine places.Machine, texts []placedText) (readPlaces, error
 				continue
 			}
 			out.by[k] = i
-			moved = true
-			out.result = out.result.Take(k, from)
+			takes = append(takes, places.Taking{Key: k, From: from})
 		}
+		moved := len(open) == 0 || len(takes) > 0
+		out.result = out.result.TakeEach(takes)
 		if !moved {
 			out.unread, out.at = unreadDifferent, open
 			return out, nil
