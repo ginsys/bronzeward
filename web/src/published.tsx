@@ -46,7 +46,11 @@ export function usePublished<T>(noun: Noun, key: string, shared: boolean, cluste
         cursor = r.data.next;
       }
     })();
-    return () => void (live = false);
+    // As for the adoption below: a list held from before a key was wanted again is not the current one.
+    return () => {
+      live = false;
+      setList(undefined);
+    };
   }, [read, noun, n, wanting]);
   const current = list?.n === n ? list : undefined;
   const head = current?.items === undefined ? undefined : headOf(current.items, key, shared, cluster);

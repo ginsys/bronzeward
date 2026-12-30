@@ -1,6 +1,6 @@
 // What the editors' Save and Remove send for a shared (library) fragment or profile (operator experience §5.4,
-// ginsys/bronzeward#1193): the scope member of the body, the scope query of a removal, and the key a new shared entry is
-// found by once its Save named it. A leaf module: the panes of drafts.tsx and composition.tsx both use it.
+// ginsys/bronzeward#1193): the scope member of the body and the scope query of a removal. A leaf module: the panes of
+// drafts.tsx and composition.tsx both use it.
 
 /** The body member that makes a fragment or profile write the shared (library) entry; absent writes the cluster's own. */
 export const scopeMember = (shared: boolean) => (shared ? ({ scope: "library" } as const) : {});

@@ -147,7 +147,9 @@ describe("the scope of the draft's editors", () => {
       await mount(gonePane(draftOf([sharedFragment]), sharedFragment));
       await settled();
       await act(async () => void button("Edit as text")?.click());
+      const boxOf = (label: string) => [...box.querySelectorAll("label")].find((l) => l.textContent!.startsWith(label))!.querySelector("textarea")!;
       await type(field("textarea"), "ntp: mine\n");
+      await type(boxOf("Marks"), "/ntp\n");
       await act(async () => void button("Save")!.click());
       await settled();
       await act(async () => void button("Show their change")!.click());
@@ -156,12 +158,38 @@ describe("the scope of the draft's editors", () => {
       expect((box.querySelector("textarea") as HTMLTextAreaElement).value).toBe("ntp: theirs\n");
       await mount(gonePane(revised([], 5)));
       await settled();
-      const own = [...box.querySelectorAll("label")].find((l) => l.textContent!.startsWith("Your text"))!.querySelector("textarea")!;
-      expect([own.value, own.readOnly]).toEqual(["ntp: mine\n", true]);
+      expect([boxOf("Your text").value, boxOf("Your text").readOnly]).toEqual(["ntp: mine\n", true]);
+      expect([boxOf("Your marks").value, boxOf("Your marks").readOnly]).toEqual(["/ntp\n", true]);
       expect(["Save", "Show their change", "Copy my text into the new revision"].filter((l) => button(l) !== undefined)).toEqual([]);
     } finally {
       delete answers[`/drafts/${DRF}`];
       delete answers["/fragment-revisions/frv_t"];
+    }
+  });
+
+  test("a revert still reading when the entry leaves does not write over the typed text", async () => {
+    answers["/fragments/frg_s"] = { id: "frg_s", revision: "frv_s", headRevision: 1 };
+    let answer!: () => void;
+    const gate = new Promise<void>((r) => (answer = r));
+    const plain = read.getMockImplementation()!;
+    read.mockImplementation(async (path: string) => {
+      if (path === "/fragments/frg_s") await gate;
+      return plain(path);
+    });
+    try {
+      await mount(gonePane(draftOf([sharedFragment]), sharedFragment));
+      await settled();
+      await act(async () => void button("Edit as text")?.click());
+      await type(field("textarea"), "ntp: mine\n");
+      await act(async () => void button("Revert to base")!.click());
+      await mount(gonePane(revised([], 4)));
+      await settled();
+      answer();
+      await settled();
+      expect((box.querySelector("textarea") as HTMLTextAreaElement).value).toBe("ntp: mine\n");
+    } finally {
+      read.mockImplementation(plain);
+      delete answers["/fragments/frg_s"];
     }
   });
 
@@ -171,10 +199,11 @@ describe("the scope of the draft's editors", () => {
       (w as { outcome: unknown }).outcome = { kind: "done", status: 200, data: {}, replayed: false, etag: '"6-t"' };
       return (w as { outcome: never }).outcome;
     });
-    await mount(gonePane(draftOf([sharedFragment]), sharedFragment));
+    const introduced = { ...sharedFragment, head: null, base: null };
+    await mount(gonePane(draftOf([introduced]), introduced));
     await settled();
     await act(async () => void button("Remove")!.click());
-    await mount(gonePane(revised([{ ...sharedFragment, head: null, base: null, revision: null }], 4), { ...sharedFragment, head: null, base: null, revision: null }));
+    await mount(gonePane(revised([{ ...introduced, revision: null }], 4), { ...introduced, revision: null }));
     await settled();
     expect(box.textContent).toContain("Removed in this draft.");
     expect(box.querySelector('[data-testid="entry-gone"]')).toBeNull();
@@ -187,6 +216,14 @@ describe("the scope of the draft's editors", () => {
     expect(box.querySelector("h3")!.textContent).toContain("shared library");
     expect(box.querySelector('input[type="checkbox"]')).toBeNull();
     expect(box.querySelector('[data-testid="shared-sentence"]')!.textContent).toContain("Remove records, in this draft, that the shared name leaves the library. Clusters that adopted it keep their revision.");
+    await act(async () => void button("Save")!.click());
+    expect(sent(0)).toMatchObject({ method: "PUT", path: `/drafts/${DRF}/fragments/ntp`, ifMatch: '"5-t"', body: { scope: "library" } });
+    // A pane of its own for the Remove: the Save above is still unanswered in this one.
+    await act(async () => root.unmount());
+    root = createRoot(box);
+    submit.mockClear();
+    await mount(fragmentPane(draftOf([sharedFragment]), sharedFragment));
+    await settled();
     await act(async () => void button("Remove")!.click());
     expect(sent(0)).toMatchObject({ method: "DELETE", path: `/drafts/${DRF}/fragments/ntp?scope=library`, ifMatch: '"5-t"' });
     expect(sent(0)["body"]).toBeUndefined();

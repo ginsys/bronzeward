@@ -31,6 +31,12 @@ describe("what a shared Save and Remove send", () => {
     expect(paneEntry(sources, keyOf(shared("ntp")), undefined)).toBe(sources[1]);
   });
 
+  test("a claimed name that holds the key's separator finds no shared entry", () => {
+    expect(paneEntry([shared("ntp")], "fragment:", "ntp:library")).toBeUndefined();
+    const mine = own("ntp:library");
+    expect(paneEntry([shared("ntp"), mine], "fragment:", "ntp:library")).toBe(mine);
+  });
+
   test("a shared entry holds no slot of the cluster's", () => {
     const entries = [own("ntp"), shared("dns")];
     expect([inUse({ entries }, "ntp"), inUse({ entries }, "dns")]).toEqual([true, false]);

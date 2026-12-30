@@ -293,6 +293,22 @@ describe("a Save names the published revision the pane showed", () => {
       await press("Save");
       expect(sent().body).toMatchObject({ scope: "library", adoptedRevision: "frv_mid" });
     });
+
+    test("an entry that left the draft and came back sends nothing until the published list is read again", async () => {
+      const pane = (e?: typeof entry) => h(FragmentPane, { draft: draftOf(e === undefined ? [] : [e]), entry: e as never, seeChange: () => {}, claim: () => {}, initial: { name: "ntp", shared: true } });
+      await mount(pane(entry));
+      await settled();
+      await mount(pane());
+      held.set("/fragments", []);
+      await mount(pane(entry));
+      await settled();
+      await press("Save");
+      expect(submit).not.toHaveBeenCalled();
+      expect(note()).toBe(notReading("fragment"));
+      await release("/fragments");
+      await press("Save");
+      expect(sent().body).toMatchObject({ scope: "library" });
+    });
   });
 
   test.each(["Save", "Remove"])("a shared entry whose head moved shows the published text, and the next %s names it", async (label) => {

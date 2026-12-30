@@ -11,7 +11,6 @@ import { type Reads, ReadsProvider } from "./list.tsx";
 import { NextBar } from "./cluster-page.tsx";
 import { Handover } from "./handover.tsx";
 import { Imports } from "./resources.tsx";
-import { StartChange } from "./start-change.tsx";
 import { ShellContext, shellRoles } from "./shell.tsx";
 import { Writes } from "./write.ts";
 

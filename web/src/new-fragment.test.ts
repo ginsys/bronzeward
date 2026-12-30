@@ -110,6 +110,19 @@ describe("the address of a shared entry that the draft does not hold", () => {
     expect(button("Save")).toBeUndefined();
   });
 
+  test("opens the editor where a later read of the draft holds the entry, and keeps it where the entry leaves again", async () => {
+    await mount(page(held));
+    await says("This draft does not hold a shared fragment named ntp.");
+    holds();
+    await mount(page(held), undefined, 1);
+    await until(() => box.querySelector("section.editor") !== null);
+    expect(box.textContent).not.toContain("does not hold a shared fragment");
+    answers[`/drafts/${DRF}`] = draft(DRF, "workers", "cl_a");
+    await mount(page(held), undefined, 2);
+    await until(() => box.querySelector('[data-testid="entry-gone"]') !== null);
+    expect(box.querySelector("section.editor")).not.toBeNull();
+  });
+
   test("shows the name only where it is safe text", async () => {
     await mount(page({ kind: "fragment", name: "a‮b", shared: true }));
     await says("This draft does not hold a shared fragment named (name not shown).");
