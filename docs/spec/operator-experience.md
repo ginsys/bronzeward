@@ -2509,8 +2509,13 @@ undoes this change.
 | `nothing-here`, for `unset` | the same command as `leave-out` |
 
 **`changes show <cluster>`** prints CHANGE, REVISION, PLACE, DOCUMENT, SETTING, WHAT, WHO and WHEN, the
-wider places first, and says that what each machine would get is on the page Changes. `-o json` and `-o yaml`
-print `{changes}`, each as the server answered.
+wider places first. Below it, **What each machine would get** has one line for each machine that a change can
+reach, in the words of the page Changes, and `--machine <machine>` reads one machine and prints each setting of it
+today and with the changes. It asks the server for one machine at a time and judges nothing itself: every winner
+and every reason is the server's. It prints "Nothing changes" only where the server compared and no change fails to
+reach the machine. It exits 1 where a machine could not be read, or where an answer is of other changes than the
+list above it, and then it says so in that machine's line. `-o json` and `-o yaml` print `{changes, machines}`, each
+as the server answered, and with `--machine` that one answer; where a read failed they print nothing.
 
 **`changes undo <cluster> <change> --base <revision>`** takes away the change that was read, and no newer
 one. Where somebody wrote it again, it says who and to what, with the command that undoes it as it is now;
@@ -2518,7 +2523,7 @@ where it is gone, it says so; where what it is now cannot be read, it says that 
 lists what waits.
 
 A server below API revision 55, or 58 for `unset` and `leave-out`, is named with its revision, and no change
-is written to it.
+is written to it. Below revision 62 `changes show` lists the changes and says which revision comparing needs.
 
 ## 6. Web interface
 
@@ -2912,8 +2917,7 @@ floor: every role above it qualifies too ([§3](#3-roles-humans-and-automation))
 | `draft discard` | `POST /drafts/{id}/discard` | author | no | yes |
 | `config show` ([§5.12](#512-what-each-machine-gets-and-from-where)) | `GET /clusters/{id}/configuration` | any; the values of a machine's own settings: who may read its imported configuration | no | no |
 | `config set`, `config unset`, `config leave-out` ([§5.13](#513-the-changes-that-wait)) | `POST /clusters/{id}/changes` | author | no | no |
-| `changes show`, `changes undo` ([§5.13](#513-the-changes-that-wait); web: the page Changes of a cluster) | `GET /clusters/{id}/changes`, `DELETE /clusters/{id}/changes/{change}` | any to read; author to undo | no | no |
-| none (web only: what each machine would get, on the page Changes, [§6](#6-web-interface)) | `GET /clusters/{id}/changes/comparison` | any | no | no |
+| `changes show`, `changes undo` ([§5.13](#513-the-changes-that-wait); web: the page Changes of a cluster) | `GET /clusters/{id}/changes`, `GET /clusters/{id}/changes/comparison`, `DELETE /clusters/{id}/changes/{change}` | any to read; author to undo | no | no |
 | `proposal list` / `show` (web: Share settings between machines, [§5.11](#511-sharing-settings-between-machines)) | `GET /clusters/{id}/proposals` | author | yes | no |
 | `proposal accept` (web: **Accept**; makes a draft with `POST /drafts` where none is offered) | `POST /drafts/{id}/proposal-acceptances` | warden | yes | yes |
 | `publish` | `POST /drafts/{id}/publications` | publisher | no | yes |

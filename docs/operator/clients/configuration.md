@@ -186,7 +186,6 @@ bronzewardctl config set <cluster> /machine/nodeLabels/rack rack-a --place worke
 Waits at the workers: v1alpha1 /machine/nodeLabels/rack, set to rack-a.
 Nothing is sent to a machine. Saving comes later.
 See what waits: bronzewardctl --context <context> changes show <cluster ID>
-What each machine would get is on the page Changes of the web console.
 Undo it: bronzewardctl --context <context> changes undo <cluster ID> <change> --base <revision>
 ```
 
@@ -201,8 +200,15 @@ CHANGE    REVISION    PLACE    DOCUMENT  SETTING                   WHAT         
 <change>  <revision>  Workers  v1alpha1  /machine/nodeLabels/rack  Set to rack-a  <person>  <time>
 Nothing is sent to a machine. Saving comes later.
 What you change in a draft is not listed here.
-What each machine would get is on the page Changes of the web console.
 To undo one: bronzewardctl --context <context> changes undo <cluster ID> <CHANGE> --base <REVISION>
+
+What each machine would get
+“Today” is what the published texts give. A machine can still run an older release. Changes made on the machine outside Bronzeward are not in this.
+cp-1: No waiting change reaches it.
+cp-2: No waiting change reaches it.
+w-1: 1 setting changes
+w-2: 1 setting changes
+w-3: 1 setting changes
 ```
 
 ```bash {.bw-run .bw-db}
@@ -273,8 +279,18 @@ lists them and `changes undo` takes one away, as
 
 ## See what each machine would get
 
-The page **Changes** also shows what the changes that wait would do to each machine. Only the web
-client shows this. Reading it changes nothing.
+The page **Changes** and `changes show` say what the changes that wait would do to each machine.
+Reading it changes nothing.
+
+On the command line, `changes show <cluster>` prints one line for each machine below the list, and
+this prints each setting of one machine, today and with the changes:
+
+```bash
+bronzewardctl changes show <cluster> --machine <machine>
+```
+
+It exits 1 where a machine could not be read, or where the changes moved while it read; run it again
+then. The lines read as on the page:
 
 1. Open the cluster and press **Changes**.
 2. Below the changes, read **What each machine would get**. Each machine has one line: how many
