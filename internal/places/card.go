@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/siderolabs/talos/pkg/machinery/nethelpers"
 	"go.yaml.in/yaml/v3"
 
 	"github.com/ginsys/bronzeward/internal/ingest"
@@ -47,9 +48,10 @@ var linkKinds = []string{linkConfig, "BondConfig", "BridgeConfig", "DummyLinkCon
 	"VRFConfig", "VXLANConfig", vethConfig, "WireguardConfig"}
 
 // CardUnsupported says why a card's address cannot be changed here yet, "" where it can. own is the
-// place's own text, the zero value where it has none. A text that cannot be read as settings says
-// nothing here: the comparison is to tell why it cannot be read.
-func CardUnsupported(own ingest.Sanitized, around []ingest.Sanitized, name string) string {
+// place's own text, the zero value where it has none. noGateway says that the change gives no gateway.
+// A text that cannot be read as settings says nothing here: the comparison is to tell why it cannot be
+// read.
+func CardUnsupported(own ingest.Sanitized, around []ingest.Sanitized, name string, noGateway bool) string {
 	mine, _ := opened(own)
 	var others []*editor
 	for _, t := range around {
@@ -57,7 +59,7 @@ func CardUnsupported(own ingest.Sanitized, around []ingest.Sanitized, name strin
 			others = append(others, e)
 		}
 	}
-	return unsupported(mine, others, name)
+	return unsupported(mine, others, name, noGateway)
 }
 
 // opened is a text that can be read as settings; the zero value is one with no document.
@@ -72,7 +74,7 @@ func opened(t ingest.Sanitized) (*editor, bool) {
 	return e, true
 }
 
-func unsupported(own *editor, around []*editor, name string) string {
+func unsupported(own *editor, around []*editor, name string, noGateway bool) string {
 	mine, selects := 0, false
 	for _, entry := range own.entries() {
 		if field(entry, entryName) == name {
@@ -81,10 +83,18 @@ func unsupported(own *editor, around []*editor, name string) string {
 				return "This machine's configuration tells Talos to leave this card alone, so it cannot be changed here."
 			}
 		}
-		selects = selects || member(entry, entrySelects) != nil
-		if vlans := member(entry, "vlans"); vlans != nil {
-			for _, v := range vlans.Content {
-				if field(entry, entryName)+"."+field(v, "vlanId") == name {
+	}
+	// Talos adds the entries of every text together: a card chosen by hardware, or a VLAN inside another
+	// card's entry, can be this card whichever text holds it.
+	for _, e := range append([]*editor{own}, around...) {
+		for _, entry := range e.entries() {
+			selects = selects || member(entry, entrySelects) != nil
+			for _, v := range items(entry, "vlans") {
+				var id uint16 // an entry without one is VLAN 0, and 0x0a is VLAN 10, as Talos decodes it
+				if n := member(v, "vlanId"); n != nil && n.Decode(&id) != nil {
+					continue
+				}
+				if nethelpers.VLANLinkName(field(entry, entryName), id) == name {
 					return "This card is a VLAN inside another card's setting, which cannot be changed here yet."
 				}
 			}
@@ -111,8 +121,34 @@ func unsupported(own *editor, around []*editor, name string) string {
 		if listed || mine > 0 && (e.linkDoc(name) != nil || e.document(dhcp4Config, name) != nil) {
 			return "A library item also sets up this card, which cannot be changed here yet."
 		}
+		// A gateway of another text goes only with that text's whole list of routes.
+		if gateway, other := routes(e.linkDoc(name)); noGateway && gateway && other {
+			return "A library item gives this card a default route and other routes in one list, so its gateway cannot be taken away here yet."
+		}
 	}
 	return ""
+}
+
+// items are the entries of the list that block gives at name, nil for none.
+func items(block *yaml.Node, name string) []*yaml.Node {
+	if block != nil && block.Kind == yaml.MappingNode {
+		if l := member(block, name); l != nil && l.Kind == yaml.SequenceNode {
+			return l.Content
+		}
+	}
+	return nil
+}
+
+// routes says whether the link document d gives a default route, and whether it gives another route.
+func routes(d *yaml.Node) (gateway, other bool) {
+	for _, r := range items(d, "routes") {
+		if _, ok := defaultRoute(r, "destination"); ok {
+			gateway = true
+		} else {
+			other = true
+		}
+	}
+	return gateway, other
 }
 
 // entries are the blocks of the old interface list.
@@ -174,7 +210,7 @@ func (e *editor) card(c *Card, stored *editor) string {
 		}
 	}
 	about := func(why string) string { return "card " + c.Name + ": " + why }
-	if why := unsupported(stored, around, c.Name); why != "" {
+	if why := unsupported(stored, around, c.Name, len(c.Gateways) == 0); why != "" {
 		return about(why)
 	}
 	for _, r := range e.twice {
@@ -207,15 +243,35 @@ func (e *editor) card(c *Card, stored *editor) string {
 			break
 		}
 	}
+	// A list that only another text gives counts for the machine, so what the row does not have is left
+	// out by name.
+	given, gateway := false, false
+	for _, o := range around {
+		n := o.linkDoc(c.Name)
+		byDefault, _ := routes(n)
+		given, gateway = given || len(items(n, "addresses")) > 0, gateway || byDefault
+	}
+	var gone []string
+	if given && len(c.Addresses) == 0 {
+		gone = append(gone, "addresses")
+	}
+	if gateway && len(c.Gateways) == 0 {
+		gone = append(gone, "routes")
+	}
 	d := e.document(kind, c.Name)
 	switch {
 	case d != nil && field(d, "$patch") == "delete":
 		return about(kind + " is left out as a whole by this place's own text")
-	case d == nil && (len(c.Addresses) > 0 || len(c.Gateways) > 0 || !c.DHCP):
+	case d == nil && (len(c.Addresses) > 0 || len(c.Gateways) > 0 || !c.DHCP || len(gone) > 0):
 		d = e.newDocument(kind, c.Name)
 	}
 	if d != nil {
 		cardDocument(d, c)
+		for _, list := range gone {
+			if member(d, list) == nil {
+				put(d, list, deletion())
+			}
+		}
 	}
 	e.cardDHCP(c, slices.ContainsFunc(around, func(o *editor) bool {
 		n := o.document(dhcp4Config, c.Name)
@@ -312,6 +368,10 @@ func (e *editor) cardEntry(c *Card) string {
 	options := member(entry, "dhcpOptions")
 	switch {
 	case c.DHCP:
+		// Switching DHCP on does not switch DHCPv6 on where it was off.
+		if options != nil && field(options, "ipv6") == "true" && field(entry, "dhcp") != "true" {
+			put(options, "ipv6", boolean(false))
+		}
 		put(entry, "dhcp", boolean(true))
 		if options != nil && field(options, "ipv4") == "false" {
 			remove(options, "ipv4")
@@ -330,15 +390,13 @@ func (e *editor) cardEntry(c *Card) string {
 // cardDocument writes the addresses and gateways into a link document. An address that stays keeps its
 // other members.
 func cardDocument(d *yaml.Node, c *Card) {
-	old := member(d, "addresses")
+	old := items(d, "addresses")
 	var addresses []*yaml.Node
 	for _, a := range c.Addresses {
 		item := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: []*yaml.Node{str("address"), str(a.String())}}
-		if old != nil {
-			for _, o := range old.Content {
-				if p, err := netip.ParsePrefix(field(o, "address")); err == nil && p == a {
-					item = o
-				}
+		for _, o := range old {
+			if p, err := netip.ParsePrefix(field(o, "address")); err == nil && p == a {
+				item = o
 			}
 		}
 		addresses = append(addresses, item)
@@ -353,25 +411,23 @@ func cardDocument(d *yaml.Node, c *Card) {
 func cardRoutes(block *yaml.Node, to string, c *Card) {
 	var out []*yaml.Node
 	rest := slices.Clone(c.Gateways)
-	if routes := member(block, "routes"); routes != nil {
-		for _, r := range routes.Content {
-			six, ok := defaultRoute(r, to)
-			if !ok {
-				out = append(out, r)
-				continue
-			}
-			i := slices.IndexFunc(rest, func(g netip.Addr) bool { return g.Is6() == six })
-			if i < 0 {
-				continue
-			}
-			put(r, "gateway", str(rest[i].String()))
-			rest = slices.Delete(rest, i, i+1)
-			if s, err := netip.ParseAddr(field(r, "source")); err == nil &&
-				!slices.ContainsFunc(c.Addresses, func(p netip.Prefix) bool { return p.Addr() == s }) {
-				remove(r, "source")
-			}
+	for _, r := range items(block, "routes") {
+		six, ok := defaultRoute(r, to)
+		if !ok {
 			out = append(out, r)
+			continue
 		}
+		i := slices.IndexFunc(rest, func(g netip.Addr) bool { return g.Is6() == six })
+		if i < 0 {
+			continue
+		}
+		put(r, "gateway", str(rest[i].String()))
+		rest = slices.Delete(rest, i, i+1)
+		if s, err := netip.ParseAddr(field(r, "source")); err == nil &&
+			!slices.ContainsFunc(c.Addresses, func(p netip.Prefix) bool { return p.Addr() == s }) {
+			remove(r, "source")
+		}
+		out = append(out, r)
 	}
 	for _, g := range rest {
 		r := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}

@@ -225,7 +225,7 @@ func writeCard(ctx context.Context, tx *sql.Tx, q *request, in *changeInput, clu
 		}
 	}
 	// A card that cannot be changed is said before anything about the values.
-	if why := places.CardUnsupported(own, around, name); why != "" {
+	if why := places.CardUnsupported(own, around, name, len(in.gateways()) == 0); why != "" {
 		return result{}, refuse(http.StatusUnprocessableEntity, "validation-failed", why).with("rule", "not-built")
 	}
 	c, err := admitCard(cardText{*in.Addresses, in.gateways(), *in.DHCP}, name, contract, own, around)

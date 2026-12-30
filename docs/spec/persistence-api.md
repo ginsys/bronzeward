@@ -3147,8 +3147,11 @@ The body of the `POST`:
 The row states the card whole, so a write replaces what the place's own text
 said of its addresses, default gateways and DHCPv4. A card with no address and
 `dhcp: false` is taken: it is right for a member of a bond. Other routes of the
-card, its other settings and DHCPv6 stay. A default route keeps its other
-members, but loses a `source` that is not one of the typed addresses.
+card, its other settings and DHCPv6 stay, and DHCP switched on does not switch
+DHCPv6 on where it was off. A default route keeps its other members, but loses a
+`source` that is not one of the typed addresses. Where only a fragment gives the
+card addresses or a default route, and the row has none, the own document leaves
+that list out, or the fragment's would count.
 
 **In which form it is written.** Talos states a card in the old list
 `machine.network.interfaces`, or in documents (`LinkConfig` or another link
@@ -3170,11 +3173,14 @@ are refused, `422` `not-built`, after `overlaps` and before `secret-not-here`,
 because what is typed for them would not be what Talos does:
 
 - a card that the own text tells Talos to leave alone (`ignore`), or lists twice;
-- a VLAN that stands inside another card's entry;
-- a card that the own list does not name, where an entry of that list chooses
-  its card by hardware (`deviceSelector`);
+- a VLAN that stands inside another card's entry, in the own text or a
+  fragment's;
+- a card that the own list does not name, where an entry of that list or of a
+  fragment's chooses its card by hardware (`deviceSelector`);
 - the other end of a virtual pair (`VethConfig`);
-- a card that a fragment sets up too, which Talos would add to what is typed.
+- a card that a fragment sets up too, which Talos would add to what is typed;
+- a change with no gateway, where a fragment gives the card a default route and
+  another route in one list: the gateway goes only with the whole list.
 
 A card's row is compared as one: the comparison names it at each setting that
 states the card. To a caller who does not pass, it is a change of the list
