@@ -144,6 +144,16 @@ func (c Compiled) KubernetesVersion(clusterContract string) (string, error) {
 	return tag, nil
 }
 
+// KubeletImageUnset reports that the configuration sets no kubelet image, so that the version
+// KubernetesVersion gives it is its contract's default.
+func (c Compiled) KubeletImageUnset() bool {
+	if c.m.s == nil {
+		return false
+	}
+	own, err := shownImage(string(c.m.bytes()))
+	return err == nil && own == ""
+}
+
 // number is a numeric part the version patterns matched: at most four digits, so it parses.
 func number(s string) uint64 {
 	n, _ := strconv.ParseUint(s, 10, 64)
@@ -159,9 +169,12 @@ func less(a, b [3]uint64) bool {
 	return false
 }
 
-// shownImage is the kubelet image the redacted configuration sets, "" when it sets none. A key on
-// its way that redaction replaced hides whether an image is set, so it refuses, as does a second
-// image.
+// shownImage is the kubelet image the redacted configuration sets, "" when it sets none: the image
+// of a KubeletConfig document, or machine.kubelet.image of the document without a kind, the
+// v1alpha1 one. No other document sets it, whatever its keys are called. A key on the way that
+// redaction replaced, the `kind` key included, hides whether an image is set, so it refuses, as
+// does a second image. A document whose kind value is hidden shows no image here;
+// KubernetesVersion refuses it where the configuration itself shows that one is set.
 func shownImage(redacted string) (string, error) {
 	errHidden := errors.New("compile: the kubelet image is hidden")
 	dec := yaml.NewDecoder(bytes.NewReader([]byte(redacted)))
@@ -179,11 +192,15 @@ func shownImage(redacted string) (string, error) {
 			continue
 		}
 		node := n.Content[0]
-		// v1.14 keeps the image in the KubeletConfig document, and in machine.kubelet of v1alpha1.
+		// Talos keeps the image in the KubeletConfig document, and in machine.kubelet of v1alpha1.
 		path := []string{"machine", "kubelet", "image"}
 		if node.Kind == yaml.MappingNode {
 			for i := 0; i+1 < len(node.Content); i += 2 {
-				if node.Content[i].Value == "kind" && node.Content[i+1].Value == "KubeletConfig" {
+				if node.Content[i].Value != "kind" {
+					continue
+				}
+				path = nil
+				if node.Content[i+1].Value == "KubeletConfig" {
 					path = []string{"image"}
 				}
 			}

@@ -21,13 +21,15 @@ type nodeClaim struct {
 	filled  bool
 }
 
-// label names the machine in words: by name where it has one, by identifier only where it has none.
-func (c nodeClaim) label() string {
-	if c.name != "" {
-		return c.name
+// machineLabel names a machine in words: by name where it has one, by identifier only where it has none.
+func machineLabel(name, machine string) string {
+	if name != "" {
+		return name
 	}
-	return c.machine
+	return machine
 }
+
+func (c nodeClaim) label() string { return machineLabel(c.name, c.machine) }
 
 // claimOf is the claim a built machine makes, and whether it makes one: a machine with no recorded node
 // name (no hostname, an empty derived name, an input held by a secret reference or hidden by the review)
