@@ -151,6 +151,18 @@ func (h sourceHead) sourced() bool { return h.revision != "" || h.adoption() || 
 // it: the operation, its act and events, and the observations already recorded stay (§9.4, §14).
 const noRelease = "no release or Desired change was committed"
 
+// savedCluster refuses to publish a draft of a cluster that a later release saved (§11.1): this
+// release knows neither its shown names nor its saved items, so its releases would leave them out.
+func savedCluster(ctx context.Context, tx *sql.Tx, cluster string) (*refusal, error) {
+	var saved bool
+	if err := tx.QueryRowContext(ctx, `SELECT saved FROM cluster WHERE id = $1`, cluster).Scan(&saved); err != nil || !saved {
+		return nil, err
+	}
+	return refuse(http.StatusConflict, "conflict",
+		"a later release saved this cluster, so this release does not publish its drafts; run that release to change it").
+		with("rule", "saved-cluster"), nil
+}
+
 // publishCommit is the publication commit (T3, persistence-api.md §6.2): the release, its machines,
 // sources and dependency records, the statuses it seeds, the heads moved, the covered machines'
 // Desired, the draft published and the operation succeeded naming the release, in one
@@ -360,6 +372,10 @@ func (a *API) commitRelease(ctx context.Context, tx *sql.Tx, j publishJob, u rel
 			map[string]any{"type": "succeeded", "release": existing})
 	case !errors.Is(err, sql.ErrNoRows):
 		return "", nil, err
+	}
+	// Read after the machine states are locked, so a save that held them is seen (§11.1).
+	if ref, err := savedCluster(ctx, tx, j.cluster); ref != nil || err != nil {
+		return "", ref, err
 	}
 	if ref, err := checkInputs(j, u, draftState, draftRev, heads, locked, bases, moved, thinned, scopes, names, held, recovery); ref != nil || err != nil {
 		return "", ref, err

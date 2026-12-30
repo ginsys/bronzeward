@@ -172,7 +172,16 @@ func (a *API) runPublish(ctx context.Context, j publishJob) {
 		a.o.logf("publication %s: %v", j.op, err)
 		return
 	}
-	u, ref, err := a.buildRelease(ctx, j, *a.d.pub)
+	// A job of a saved cluster ends here, before anything is read for its compilation (§11.1).
+	var u releaseUnit
+	var ref *refusal
+	err := a.inTx(ctx, func(tx *sql.Tx) (err error) {
+		ref, err = savedCluster(ctx, tx, j.cluster)
+		return err
+	})
+	if err == nil && ref == nil {
+		u, ref, err = a.buildRelease(ctx, j, *a.d.pub)
+	}
 	var bf *buildFault
 	if errors.As(err, &bf) && ctx.Err() == nil {
 		// A retry would meet the same stored data, so the operation fails rather than staying

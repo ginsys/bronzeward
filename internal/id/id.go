@@ -42,6 +42,7 @@ const (
 	Grant              Prefix = "grt"
 	ClusterDeletion    Prefix = "cdl"
 	Change             Prefix = "chg"
+	OwnText            Prefix = "own"
 )
 
 // all is persistence-api.md §2's prefix table. It stays unexported so no caller can change what
@@ -50,7 +51,7 @@ var all = []Prefix{
 	Cluster, Machine, Fragment, FragmentRevision, Profile, ProfileRevision, Assignment,
 	AssignmentRevision, ImportBase, Draft, Release, Epoch, Request, Plan, Approval, Operation,
 	Attempt, Observation, Principal, Token, Ingestion, Act, Dependency, DependencyAlert, ApprovalRule,
-	Grant, ClusterDeletion, Change,
+	Grant, ClusterDeletion, Change, OwnText,
 }
 
 // All returns a copy of every prefix of persistence-api.md §2's table.

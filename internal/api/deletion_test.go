@@ -100,6 +100,10 @@ func fullCluster(t *testing.T, e *env, frg, frv string) *commitEnv {
 	t.Helper()
 	d := newDraftEnvOn(e, "")
 	d.reproductions = true // a KV dependency status of the cluster's own generation path
+	own := id.New(id.OwnText)
+	d.releaseRows = func(tx *sql.Tx, rel string) { // written with its release
+		mustExec(t, tx, `INSERT INTO release_own_text (release, cluster, own_text) VALUES ($1, $2, $3)`, rel, d.cluster, own)
+	}
 	ce := &commitEnv{planEnv: newPlanEnvOn(d, "", "machine:\n  type: worker\n", "machine:\n  type: controlplane\n")}
 	b := decode[planBody](t, ce.plan(ce.robot, "k-apply-0123456789ab", applyBody(ce.target.rel, ce.machine, "")), http.StatusCreated)
 	ce.pid, ce.a = b.ID, observer(t, ce.env, &fakeExecutor{}, options{})
@@ -235,6 +239,10 @@ func fullCluster(t *testing.T, e *env, frg, frv string) *commitEnv {
 		VALUES ($1, $2, 'own-entry', 'override', 'machine: {}', $3, '[]', now())`, frvOwn, cluster, seed)
 	exec(`INSERT INTO fragment_reference (revision, name, kind, version, generation) VALUES ($1, 'registry/x', 'string', 1, $2)`,
 		frvOwn, generation)
+	exec(`INSERT INTO waiting_change_reference (change, name, kind, version, generation)
+		SELECT id, 'registry/x', 'string', 1, $2 FROM waiting_change WHERE cluster = $1`, cluster, generation)
+	exec(`INSERT INTO own_text_reference (own_text, cluster, name, kind, version, generation)
+		VALUES ($1, $2, 'registry/x', 'string', 1, $3)`, own, cluster, generation)
 	exec(`INSERT INTO profile_revision (id, cluster, name, author, created_at) VALUES ($1, $2, 'workers', $3, now())`, prv, cluster, seed)
 	exec(`INSERT INTO profile_revision_fragment (revision, cluster, position, fragment_revision) VALUES ($1, $2, 0, $3)`, prv, cluster, frvOwn)
 	exec(`INSERT INTO profile (id, cluster, scope, name, head_revision_id, head_revision, etag_token, created_at)
@@ -320,7 +328,8 @@ func TestClusterDeletion(t *testing.T) {
 	// Only these tables are deleted without a count of their own, as parts of another kind's record.
 	uncounted := []string{"assignment_revision_fragment", "assignment_revision_profile", "attempt_response", "draft_entry",
 		"draft_source_entry", "fragment_reference", "import_base_reference", "machine_state",
-		"observation_start", "operation_classification", "plan_state", "profile_revision_fragment", "release_machine", "release_source"}
+		"observation_start", "operation_classification", "own_text_reference", "plan_state", "profile_revision_fragment",
+		"release_machine", "release_own_text", "release_source", "waiting_change_reference"}
 	listed := map[string]bool{}
 	for _, r := range deletedRecords {
 		listed[r.table] = true

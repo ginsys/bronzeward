@@ -185,8 +185,9 @@ type row struct {
 	due bool
 }
 
-// read returns the listed paths no committed reference row names, an import base revision's or a
-// fragment revision's, each with its claim, in path order. One statement in a read-only transaction: reference rows and claims from one snapshot
+// read returns the listed paths no committed reference row names (of an import base revision, a
+// fragment revision, a waiting change or an own text), each with its claim, in path order. One
+// statement in a read-only transaction: reference rows and claims from one snapshot
 // under read committed (§5 rule 3), so a draft transaction releasing a claim with its reference
 // rows is seen whole or not at all.
 func read(ctx context.Context, db *sql.DB, listed []string, o options) ([]row, error) {
@@ -211,7 +212,9 @@ func read(ctx context.Context, db *sql.DB, listed []string, o options) ([]row, e
 			FROM unnest($1::text[]) AS l(path)
 			LEFT JOIN staging_claim c ON c.id = split_part(l.path, '/', 3)`
 		if !o.stateOnly {
-			q += ` WHERE NOT EXISTS (SELECT 1 FROM import_base_reference r WHERE r.generation = l.path)`
+			q += ` WHERE NOT EXISTS (SELECT 1 FROM import_base_reference r WHERE r.generation = l.path)
+				AND NOT EXISTS (SELECT 1 FROM waiting_change_reference w WHERE w.generation = l.path)
+				AND NOT EXISTS (SELECT 1 FROM own_text_reference t WHERE t.generation = l.path)`
 			if !o.oneKind {
 				q += ` AND NOT EXISTS (SELECT 1 FROM fragment_reference f WHERE f.generation = l.path)`
 			}
@@ -244,7 +247,9 @@ func scan(rows *sql.Rows, err error) ([]row, error) {
 
 // readSplit is the two-statement control: the reference rows, then the claims.
 func readSplit(ctx context.Context, tx *sql.Tx, listed []string, due string, o options) ([]row, error) {
-	q := `SELECT generation FROM import_base_reference WHERE generation = ANY($1::text[])`
+	q := `SELECT generation FROM import_base_reference WHERE generation = ANY($1::text[])
+		UNION SELECT generation FROM waiting_change_reference WHERE generation = ANY($1::text[])
+		UNION SELECT generation FROM own_text_reference WHERE generation = ANY($1::text[])`
 	if !o.oneKind {
 		q += ` UNION SELECT generation FROM fragment_reference WHERE generation = ANY($1::text[])`
 	}
