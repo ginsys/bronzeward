@@ -7,7 +7,7 @@
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { ADD_ALREADY_NAMED, forgetETag, FragmentPane, keepETag, NO_SETTINGS, notSentVersion } from "./drafts.tsx";
+import { ADD_ALREADY_NAMED, ADD_UNREAD, forgetETag, FragmentPane, keepETag, NO_SETTINGS, notSentVersion } from "./drafts.tsx";
 import { BAD_REFERENCE_PROBLEM, BAD_VERSION_PROBLEM } from "./config-fields.tsx";
 import { NOT_WHOLE, SEPARATOR } from "./config-live-fields.tsx";
 import { cannotWrite, emptyRequired, NEW_DOCUMENT_CONTRACT, NewDocument, textForKind, WRITE_IN_TEXT } from "./config-new-document.tsx";
@@ -660,6 +660,34 @@ describe("a new fragment as a form", () => {
       await answer(result(heads));
       stands(field, "dummy0");
       expect(chooser()!.textContent).toContain("v1.15");
+    });
+
+    test("uses no version of the entry's revision once a read again says the draft removes the entry", async () => {
+      publishedAt("v1.14");
+      const entry = heldShared("v1.15");
+      await mount(draftOf(), undefined, entry);
+      await until(() => chooser()?.textContent?.includes("v1.15") === true);
+      await mount({ ...(draftOf() as object), revision: 4 } as never, undefined, { ...entry, revision: null });
+      await until(() => chooser()?.textContent?.includes("v1.14") === true);
+    });
+
+    // The answer may name another version, so nothing of the kept fields goes into the text before it.
+    test.each([
+      ["is still out", false],
+      ["failed", true],
+    ])("adds no document from the kept fields while the published read %s", async (_, fails) => {
+      const { field, answer } = await savedStale();
+      if (fails) await answer({ kind: "refused", status: 503, problem: null });
+      await press("Add this document");
+      expect([field.isConnected, field.value, box.querySelector('[data-testid="editor-note"]')?.textContent]).toEqual([true, "dummy0", ADD_UNREAD]);
+    });
+
+    test("adds the document from the kept fields once the published read answers the same version", async () => {
+      const { field, heads, answer } = await savedStale();
+      await answer({ kind: "ok", data: heads });
+      await press("Add this document");
+      await until(() => !field.isConnected);
+      expect(box.querySelector('[data-testid="editor-note"]')).toBeNull();
     });
 
     // Guards, green before the change: an answer that names another version, or no published fragment, ends the kept one.
