@@ -180,17 +180,17 @@ func TestComparisonSettings(t *testing.T) {
 		{"the value it has", "", "set", "", "/machine/env/BW_OWN", "a",
 			own + " => place a; from machine waiting a | false 1", nil},
 		{"its own value where the fragment wins today", "", "set", comparedTier, "/labels/tier", "mine",
-			tier + " => none | ? 1", nil},
+			tier + " => place mine; from machine waiting mine; beats all shared | true 1", []string{comparedTier + " /labels/tier"}},
 		{"typed at all machines where the machine says its own", "all", "set", "", "/machine/env/BW_OWN", "z",
 			own + " => place a; from machine a; beats all waiting z | false 1", nil},
 		{"left out where nothing says it", "", "leave-out", comparedTier, "/labels/gone", "",
 			"none => place (deleted); from machine waiting (deleted) | false 1", nil},
 		{"left out here", "", "leave-out", comparedTier, "/labels/tier", "",
-			tier + " => none | ? 1", nil},
+			tier + " => place (deleted); from machine waiting (deleted); beats all shared | true 1", []string{comparedTier + " /labels/tier"}},
 		{"the wider value where there is none", "", "unset", "", "/machine/env/BW_OWN", "",
 			own + " => none | true 1", []string{" /machine/env/BW_OWN"}},
 		{"the wider value over the fragment", "", "unset", comparedTier, "/labels/tier", "",
-			tier + " => none | ? 1", nil},
+			tier + " => place shared; from all shared | false 1", nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			e := comparisonEnv{configurationEnv{e.buildEnv}}
@@ -204,12 +204,10 @@ func TestComparisonSettings(t *testing.T) {
 			if got := b.changed(); !slices.Equal(got, c.changed) {
 				t.Errorf("changed %q; want %q", got, c.changed)
 			}
-			// Today's order gives the tier where the rules of places give another: nothing is compared there.
-			today := strings.HasPrefix(c.want, tier)
-			if today != (b.Reason == unreadTodaysOrder) || today && len(b.Settings) != 1 || b.Unreadable != "" {
+			if b.Reason != "" || b.Unreadable != "" {
 				t.Errorf("reason %q %s", b.Reason, raw)
 			}
-			if b.Compared == nil || *b.Compared == today || b.Withheld || len(b.Changes) != 1 || b.Changes[0].ID != change || !b.Changes[0].Reaches ||
+			if b.Compared == nil || !*b.Compared || b.Withheld || len(b.Changes) != 1 || b.Changes[0].ID != change || !b.Changes[0].Reaches ||
 				b.Blocked == nil || len(b.Blocked) != 0 || b.Refused == nil || b.Release == nil {
 				t.Errorf("answer %s", raw)
 			}
@@ -498,7 +496,7 @@ func waiting(id, place, act, pointer, text string) waitingRow {
 }
 
 // What the own text no longer says is shown so, also where the value reads the same without it. A list
-// that two texts give is put together today: nothing is compared there.
+// that two texts give is put together today, and the own one of the two goes with it.
 func TestComparisonSourceGone(t *testing.T) {
 	env := "version: v1alpha1\nmachine:\n  env: {A: v}\n"
 	raw, b := comparedUnit(t, storedShape{extra: env, fragments: []shapeText{{"cluster", env}}},
@@ -509,8 +507,8 @@ func TestComparisonSourceGone(t *testing.T) {
 	rules := "version: v1alpha1\nmachine:\n  udev:\n    rules: [A]\n"
 	raw, b = comparedUnit(t, storedShape{extra: rules, fragments: []shapeText{{"cluster", rules}}},
 		waiting("r", "machine", "unset", "/machine/udev/rules", ""))
-	if *b.Compared || b.Reason != "todays-order" {
-		t.Errorf("a list: %s", raw)
+	if line := b.line("", "/machine/udev/rules"); !*b.Compared || !strings.HasSuffix(line, "| true 1") {
+		t.Errorf("a list: %s\n%s", line, raw)
 	}
 }
 
@@ -620,8 +618,8 @@ func TestComparisonLibraryNull(t *testing.T) {
 	}
 }
 
-// Where a row stands at, around or inside a setting that today's order still decides, nothing is compared,
-// and only those settings are listed. A row beside it is compared (§3.7).
+// A row that stands at, around or inside a setting that today's order still decides is compared, and so
+// is a row beside it (§3.7). TestComparisonOrderRules and TestComparisonNested read what the answers say.
 func TestComparisonTodaysOrder(t *testing.T) {
 	const x = "/machine/kubelet/extraConfig/X"
 	kubelet := func(v string) string {
@@ -650,8 +648,7 @@ func TestComparisonTodaysOrder(t *testing.T) {
 	}
 	for name, c := range cases {
 		raw, b := comparedUnit(t, storedShape{fragments: c.fragments}, c.rows...)
-		if *b.Compared || b.Reason != "todays-order" || b.Unreadable != "" || len(b.Blocked) != 0 || len(b.Settings) == 0 ||
-			slices.ContainsFunc(b.Settings, func(s comparisonSetting) bool { return s.Would != nil || s.Changed != nil || len(s.Changes) == 0 }) {
+		if !*b.Compared || b.Reason != "" || len(b.Settings) == 0 {
 			t.Errorf("%s: %s", name, raw)
 		}
 		raw, b = comparedUnit(t, storedShape{fragments: c.fragments}, waiting("beside", "machine", "set", "/machine/env/A", "v"))
@@ -662,14 +659,14 @@ func TestComparisonTodaysOrder(t *testing.T) {
 }
 
 // A stored setting that the read answers by today's order stands around the key where that order was
-// found: a row inside it and beside that key is not compared either.
+// found: a row inside it and beside that key takes nothing of it away.
 func TestComparisonTodaysOrderAround(t *testing.T) {
 	const x = "/configuration/X"
 	audit := func(v string) string { return yamlDoc("KubeAuditPolicyConfig", "configuration: {X: "+v+"}\n") }
 	raw, b := comparedOn(t, machine.TypeControlPlane,
 		storedShape{extra: audit("{}"), fragments: []shapeText{{"role", audit("{child: first}")}, {"role", audit("{child: second}")}, {"machine", audit("scalar")}}},
 		waitingRow{id: "r", place: "machine", act: "leave-out", key: places.Key{Document: "KubeAuditPolicyConfig", Pointer: x + "/other"}})
-	if *b.Compared || b.Reason != "todays-order" || len(b.Blocked) != 0 || len(b.Settings) != 1 || b.Settings[0].Pointer != x {
+	if !*b.Compared || len(b.Blocked) != 0 || len(b.changed()) != 0 {
 		t.Errorf("%s", raw)
 	}
 }

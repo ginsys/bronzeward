@@ -2,6 +2,7 @@ package api
 
 import (
 	"fmt"
+	"maps"
 	"reflect"
 	"runtime"
 	"slices"
@@ -17,12 +18,21 @@ import (
 	"github.com/ginsys/bronzeward/internal/places"
 )
 
-// TestComparisonNested: whatever stands at a setting and inside it, in the texts and in the rows, the
-// comparison says what the places decide for the edited texts and what Talos would write differently, and
-// a refusal names the first row that takes part. Where a row meets a setting that today's order decides,
-// nothing is compared. All are read here with no help from the comparison.
+// nestedItem is what one item row does to a stored fragment: its text, at the position old among the
+// stored ones, goes, and x, "" for a detach, is attached at the row's place.
+type nestedItem struct {
+	old      int
+	x, place string
+}
+
+// TestComparisonNested: whatever stands at a setting and inside it, in the texts, in the rows and in what
+// an item row attaches and takes away, the comparison says what the places decide where a change wins and
+// what today's order gives everywhere else, and a refusal names the first row that takes part. All that is
+// read here with places.Decide and the composition alone, with no help from the comparison.
 func TestComparisonNested(t *testing.T) {
-	const at, child, other = "/machine/kubelet/extraConfig/X", "/machine/kubelet/extraConfig/X/child", "/machine/kubelet/extraConfig/X/other"
+	const at = "/machine/kubelet/extraConfig/X"
+	const child, grand, other = at + "/child", at + "/child/grand", at + "/other"
+	pointers := []string{at, child, grand, other} // each before what is inside it
 	text := func(x string) string {
 		if x == "" {
 			return ""
@@ -36,10 +46,13 @@ func TestComparisonNested(t *testing.T) {
 	rows := []change{{}, {"set", at, "new"}, {"set", at, "[new]"}, {"set", at, "{}"}, {"set", at, "{child: new}"},
 		{"unset", at, ""}, {"leave-out", at, ""}, {"set", child, "new"}, {"set", child, "[new]"}, {"set", child, "{}"},
 		{"set", child, "{grand: new}"}, {"unset", child, ""}, {"leave-out", child, ""}, {"set", other, "new"}}
+	// What an item row attaches.
+	attached := []string{"new", "[new]", "{child: new}", "{$patch: delete}"}
 
 	base := shapeBase(t, "v1.14", machine.TypeWorker)
 	var mu sync.Mutex
-	var counted, refusedByWrite, todaysOrder, besideIt, decidedKeys, talosKeys, unplaced, refusals int
+	var counted, ordered, structural, refusedByWrite, unplaced, decidedKeys, changedKeys, refusals int
+	notCompared := map[string]int{}
 	faults := map[string][]string{}
 	count := func(n *int, by int) {
 		mu.Lock()
@@ -66,6 +79,52 @@ func TestComparisonNested(t *testing.T) {
 			}
 		}
 	}
+
+	// what a text, finished or one setting of a decision, holds at a pointer: nil for nothing and for a
+	// block with content, which the settings inside it tell.
+	leaf := func(v any) any {
+		if m, ok := v.(map[string]any); ok && len(m) > 0 {
+			return nil
+		}
+		return v
+	}
+	composedAt := func(x any, pointer string) any {
+		if pointer != at {
+			for _, name := range strings.Split(pointer[len(at)+1:], "/") {
+				x = inside(x, name)
+			}
+		}
+		return leaf(x)
+	}
+	placeAt := func(r places.Result, pointer string) (places.Setting, any) {
+		i := slices.IndexFunc(r.Settings, func(s places.Setting) bool { return s.Key == places.Key{Pointer: pointer} })
+		if i < 0 {
+			return places.Setting{}, nil
+		}
+		s := r.Settings[i]
+		if s.Winner.Deletes() {
+			return s, nil
+		}
+		y, err := s.Winner.YAML()
+		if err != nil {
+			panic(err)
+		}
+		return s, leaf(decodedYAML(t, y))
+	}
+	compose := func(texts []places.Text) (any, bool) {
+		parts := make([]compile.Part, len(texts))
+		for i, x := range texts {
+			parts[i] = compile.Part{Text: x.Body, Keys: x.Keys}
+		}
+		var preview compile.Preview
+		c, err := preview.Compose(parts)
+		if err != nil {
+			return nil, false
+		}
+		return extraX(t, c.Text), true
+	}
+	same := func(a, b any) bool { return emptyValue(a) && emptyValue(b) || reflect.DeepEqual(a, b) }
+
 	queue := make(chan stored)
 	var wg sync.WaitGroup
 	for range runtime.GOMAXPROCS(0) {
@@ -99,31 +158,40 @@ func TestComparisonNested(t *testing.T) {
 					count(&refusedByWrite, len(rows)*len(rows)) // texts that cannot be stored
 					continue
 				}
-				// Each stored refusal is a setting that today's order decides.
-				for _, f := range read.decided.Lift().Refusals {
-					if _, ok := read.by[f.Key]; !ok {
-						t.Errorf("own %q fragments %v: the refusal at %s is not decided by today's order", p.own, p.fragments, f.Key.Pointer)
-					}
+				storedPlain := make([]places.Text, len(texts))
+				for i, f := range texts {
+					storedPlain[i] = f.Text
 				}
-				// What the read of the stored machine answers by today's order, not by the rules of places.
-				answered := placedAnswer{texts: texts}
-				if !answered.mark(0) {
-					t.Error("the own text cannot be read")
-					continue
-				}
-				settings, err := answered.settings(read)
+				storedDecided, err := places.Decide(machineAt, nil, storedPlain)
 				if err != nil {
 					t.Error(err)
 					continue
 				}
-				var byToday []places.Key
-				for _, s := range settings {
-					if s.DecidedBy != byPlace {
-						byToday = append(byToday, places.Key(s.configurationKey))
-					}
+				storedDecided = storedDecided.Lift()
+				storedToday, ok := compose(storedPlain)
+				if !ok {
+					t.Error("the stored texts do not compose")
+					continue
 				}
-				for n := range len(rows) * len(rows) {
-					all, mine := rows[n/len(rows)], rows[n%len(rows)]
+				refusedAround := func(r places.Result, pointer string) (places.Refusal, bool) {
+					i := slices.IndexFunc(r.Refusals, func(f places.Refusal) bool {
+						return f.Key.Document == "" && (pointer == f.Key.Pointer || strings.HasPrefix(pointer, f.Key.Pointer+"/"))
+					})
+					if i < 0 {
+						return places.Refusal{}, false
+					}
+					return r.Refusals[i], true
+				}
+				// byOrder is whether today's order decides the stored setting at, around or inside k.
+				byOrder := func(k places.Key) bool {
+					return slices.ContainsFunc(storedDecided.Refusals, func(f places.Refusal) bool { return f.Key.Meets(k) }) ||
+						slices.ContainsFunc(pointers, func(pointer string) bool {
+							_, v := placeAt(storedDecided, pointer)
+							return k.Meets(places.Key{Pointer: pointer}) && !same(v, composedAt(storedToday, pointer))
+						})
+				}
+
+				run := func(all, mine change, item *nestedItem) {
 					var waits []waitingRow
 					for _, r := range []struct {
 						id, place string
@@ -134,13 +202,16 @@ func TestComparisonNested(t *testing.T) {
 						}
 					}
 					name := fmt.Sprintf("own %q fragments %v all %v machine %v", p.own, p.fragments, all, mine)
+					if item != nil {
+						name += fmt.Sprintf(" item %+v", *item)
+					}
 					fault := func(kind, format string, args ...any) {
 						mu.Lock()
 						defer mu.Unlock()
 						faults[kind] = append(faults[kind], name+": "+fmt.Sprintf(format, args...))
 					}
 					// The write's own checks say which rows there can be.
-					changes, taken := []places.Change{}, true
+					changes, admits := []places.Change{}, true
 					for _, w := range waits {
 						c := places.Change{Act: places.Act(w.act), Key: w.key}
 						var value ingest.Unresolved
@@ -156,7 +227,7 @@ func TestComparisonNested(t *testing.T) {
 						typed, err := admit(w.act, value, "v1.14", w.key, func() ([]places.Key, error) { return nil, nil },
 							func() error { return saysHere(own, w.key) })
 						if err != nil {
-							taken = false
+							admits = false
 							break
 						}
 						if c.Act == places.ActSet {
@@ -164,47 +235,63 @@ func TestComparisonNested(t *testing.T) {
 						}
 						changes = append(changes, c)
 					}
-					if !taken {
+					if !admits {
 						count(&refusedByWrite, 1)
-						continue
+						return
+					}
+					typedRows := len(waits)
+
+					// The fragments after the item: list in today's order, with a new text of the same
+					// place in the old one's position, and added what goes on top of them.
+					var list, added []places.Text
+					for _, f := range texts[1:] {
+						list = append(list, f.Text)
+					}
+					items := waitingItems{heads: map[string]itemHead{}, attach: map[string]placedText{}, gone: map[string]bool{}}
+					var newText *places.Text // what the item attaches, where it stands
+					if item != nil {
+						old := texts[item.old]
+						r := waitingRow{id: "item", place: item.place, act: "detach", fragment: "f"}
+						r.keys = namesOf(old)
+						items.gone[old.revision] = true
+						if item.x != "" {
+							n, err := revisionText("new", storedSource{name: old.name, layer: old.layer, document: text(item.x)})
+							if err != nil {
+								panic(fmt.Sprint(name, ": ", err))
+							}
+							n.At = placeOfRow(item.place, "m")
+							r.act, r.itemRevision = "attach", "new"
+							r.keys = append(r.keys, namesOf(n)...)
+							items.attach[r.id] = n
+							newText = &n.Text
+						}
+						switch {
+						case newText != nil && newText.At == old.At:
+							list[item.old-1] = *newText
+						default:
+							list = slices.Delete(list, item.old-1, item.old)
+							if newText != nil {
+								added = append(added, *newText)
+							}
+						}
+						r.index()
+						waits = append(waits, r)
+						items.rows = []*waitingRow{&waits[len(waits)-1]}
 					}
 					b := comparisonBody{Settings: []comparisonSetting{}, Blocked: []comparisonBlocked{}, Compared: new(bool)}
-					if err := b.compare(m, "v1.14", waits, waitingItems{}, noReferences); err != nil {
+					if err := b.compare(m, "v1.14", waits, items, noReferences); err != nil {
 						t.Error(name, err)
-						continue
+						return
 					}
-					// Where a row meets a setting that today's order decides, that is all the answer says.
-					var open []places.Key
-					for _, k := range byToday {
-						if slices.ContainsFunc(waits, func(w waitingRow) bool { return w.key.Meets(k) }) {
-							open = append(open, k)
-						}
-					}
-					if len(open) > 0 {
-						count(&todaysOrder, 1)
-						listed := func(k places.Key) bool {
-							return slices.ContainsFunc(b.Settings, func(s comparisonSetting) bool { return s.configurationKey == configurationKey(k) })
-						}
-						// Each open setting of the stored answer that a row meets is listed, and beside them only a key at
-						// which the read found today's order.
-						if *b.Compared || b.Reason != unreadTodaysOrder || len(b.Blocked) != 0 ||
-							slices.ContainsFunc(open, func(k places.Key) bool { return !listed(k) }) ||
-							slices.ContainsFunc(b.Settings, func(s comparisonSetting) bool {
-								k := places.Key(s.configurationKey)
-								_, found := read.by[k]
-								return !found && !slices.Contains(open, k) || len(s.Changes) == 0 || s.Would != nil || s.Changed != nil
-							}) {
-							fault("today's order", "compared %v, reason %q, settings %+v", *b.Compared, b.Reason, b.Settings)
-						}
-						continue
-					}
+
 					// The texts with the rows in them, edited here, and where each row's text stands.
-					plain := []places.Text{texts[0].Text}
-					for _, f := range texts[1:] {
-						plain = append(plain, f.Text)
-					}
+					baseTexts := append([]places.Text{storedPlain[0]}, list...)
+					plain := append(slices.Clone(baseTexts), added...)
 					in, noPlace := map[string]int{}, false
-					for i, w := range waits {
+					if newText != nil {
+						in["item"] = slices.IndexFunc(plain, func(x places.Text) bool { return reflect.DeepEqual(x, *newText) })
+					}
+					for i, w := range waits[:typedRows] {
 						var from ingest.Sanitized
 						if w.place == "machine" {
 							from = plain[0].Body
@@ -224,28 +311,83 @@ func TestComparisonNested(t *testing.T) {
 					}
 					// A row that the write takes can still have no place in the stored text.
 					if slices.ContainsFunc(b.Blocked, func(x comparisonBlocked) bool { return x.Kind == blockedDoesNotFit }) != noPlace {
-						fault("does not fit", "an edit has no place: %v, blocked %v", noPlace, b.Blocked)
-						continue
+						fault("does not fit", "an edit has no place: %v, blocked %v, reason %q", noPlace, b.Blocked, b.Reason)
+						return
 					}
 					if noPlace {
 						count(&unplaced, 1)
-						continue
+						return
+					}
+					touchesOrder := slices.ContainsFunc(waits, func(w waitingRow) bool {
+						keys := []places.Key{w.key}
+						if w.isItem() {
+							keys = w.keys
+						}
+						return slices.ContainsFunc(keys, byOrder)
+					})
+					if !*b.Compared {
+						// Where neither an item nor today's order is in the way, an answer is owed.
+						if !touchesOrder && item == nil {
+							fault("not compared", "%s %s", b.Reason, b.Unreadable)
+							return
+						}
+						mu.Lock()
+						defer mu.Unlock()
+						notCompared[b.Reason+" "+b.Unreadable]++
+						return
 					}
 					count(&counted, 1)
-					if len(byToday) > 0 {
-						count(&besideIt, 1)
+					if touchesOrder {
+						count(&ordered, 1)
 					}
-					if !*b.Compared {
-						fault("not compared", "%s %s", b.Reason, b.Unreadable)
-						continue
+					if item != nil {
+						count(&structural, 1)
 					}
 					decided, err := places.Decide(machineAt, nil, plain)
 					if err != nil {
 						panic(fmt.Sprint(name, ": ", err))
 					}
 					decided = decided.Lift()
+					baseDecided, err := places.Decide(machineAt, nil, baseTexts)
+					if err != nil {
+						panic(fmt.Sprint(name, ": ", err))
+					}
+					baseDecided = baseDecided.Lift()
 
-					// A refusal names the first row whose value or leave-out takes part, else none.
+					// The rows that take part in a refusal, in the order of the list.
+					sideOf := func(f places.Refusal) string {
+						for _, deletes := range []bool{false, true} {
+							for _, w := range waits {
+								n, holds := in[w.id]
+								if holds && w.act != string(places.ActUnset) && slices.ContainsFunc(f.Sides, func(s places.Side) bool {
+									return s.Text == n && s.Deletes() == deletes && (w.isItem() || within(s.Key, w.key))
+								}) {
+									return w.id
+								}
+							}
+						}
+						return ""
+					}
+					// A refusal that the stored places did not have blocks where a row takes part, and
+					// where today's order did not decide before. Every other one is that order's.
+					blocks := func(f places.Refusal) bool {
+						return !slices.ContainsFunc(storedDecided.Refusals, func(o places.Refusal) bool { return o.Key == f.Key }) &&
+							(sideOf(f) != "" || !byOrder(f.Key))
+					}
+					for _, f := range decided.Refusals {
+						isBlocked := slices.ContainsFunc(b.Blocked, func(x comparisonBlocked) bool {
+							return x.Kind == blockedPlace && x.Settings[0] == configurationKey(f.Key)
+						})
+						if isBlocked != blocks(f) {
+							fault("blocked", "the refusal at %s: blocked %v, want %v", f.Key.Pointer, isBlocked, blocks(f))
+							continue
+						}
+						if isBlocked && !slices.ContainsFunc(b.Settings, func(s comparisonSetting) bool {
+							return s.configurationKey == configurationKey(f.Key) && s.Would != nil && s.Would.DecidedBy == byUndecided && *s.Changed
+						}) {
+							fault("left unsaid", "the refusal at %s is not in the answer", f.Key.Pointer)
+						}
+					}
 					for _, x := range b.Blocked {
 						if x.Kind != blockedPlace {
 							continue
@@ -258,18 +400,7 @@ func TestComparisonNested(t *testing.T) {
 							fault("refused", "the places do not refuse %v: %s", x.Settings, x.Message)
 							continue
 						}
-						want := ""
-						for _, deletes := range []bool{false, true} {
-							for _, w := range waits { // "all" before "mine", the order of the answer
-								n, holds := in[w.id]
-								if want == "" && holds && w.act != string(places.ActUnset) && slices.ContainsFunc(decided.Refusals[i].Sides, func(s places.Side) bool {
-									return s.Text == n && s.Deletes() == deletes && within(s.Key, w.key)
-								}) {
-									want = w.id
-								}
-							}
-						}
-						if x.Change != want {
+						if want := sideOf(decided.Refusals[i]); x.Change != want {
 							fault("blamed", "%v names %q; want %q", x.Settings, x.Change, want)
 						}
 						if !slices.ContainsFunc(b.Settings, func(s comparisonSetting) bool {
@@ -292,13 +423,69 @@ func TestComparisonNested(t *testing.T) {
 							})
 						})
 					}
+
+					// What today's order gives: of the stored texts after the item, and with the rows too.
+					today, ok := compose(baseTexts)
+					if !ok {
+						fault("compared", "the texts after the item do not compose")
+						return
+					}
+					edited, editedOK := compose(append([]places.Text{plain[0]}, list...))
+
+					// a. would says what the places give where a change wins, else what today's order gives.
+					want, wins := map[string]any{}, map[string]bool{}
+					for _, pointer := range pointers {
+						if f, ok := refusedAround(decided, pointer); ok {
+							if blocks(f) {
+								continue
+							}
+							if !editedOK {
+								fault("compared", "the texts with the rows do not compose")
+								return
+							}
+							want[pointer] = composedAt(edited, pointer)
+							continue
+						}
+						s, v := placeAt(decided, pointer)
+						was, before := placeAt(baseDecided, pointer)
+						typed := slices.ContainsFunc(waits[:typedRows], func(w waitingRow) bool {
+							n, holds := in[w.id]
+							return holds && s.Winner.Text == n && s.Winner.Node != nil && within(s.Winner.Key, w.key)
+						})
+						appended := len(added) > 0 && s.Winner.Node != nil && s.Winner.Text == in["item"]
+						ownIn := func(s places.Setting) bool {
+							own := func(x places.Side) bool { return x.Node != nil && x.Text == 0 }
+							return own(s.Winner) || slices.ContainsFunc(s.Beats, own) || slices.ContainsFunc(s.Same, own)
+						}
+						wins[pointer] = typed || appended || !reflect.DeepEqual(v, before) || ownIn(was) && !ownIn(s)
+						if wins[pointer] {
+							want[pointer] = v
+						} else {
+							want[pointer] = composedAt(today, pointer)
+						}
+					}
+					// A value that wins takes what is inside it, and one that wins inside makes a block.
+					for i, pointer := range pointers {
+						for _, in := range pointers[i+1:] {
+							if !strings.HasPrefix(in, pointer+"/") {
+								continue
+							}
+							if wins[pointer] && !emptyValue(want[pointer]) {
+								want[in] = nil
+							}
+							if wins[in] && want[in] != nil {
+								want[pointer] = nil
+							}
+						}
+					}
+
 					// A leave-out that wins, with nothing staying inside its setting, is listed as one.
 					for _, s := range decided.Settings {
 						k := s.Key
 						stays := slices.ContainsFunc(decided.Settings, func(o places.Setting) bool {
 							return o.Key.Document == "" && strings.HasPrefix(o.Key.Pointer, k.Pointer+"/") && !o.Winner.Deletes()
 						})
-						if k.Document != "" || !s.Winner.Deletes() || stays || blocked(k.Pointer) ||
+						if k.Document != "" || !s.Winner.Deletes() || stays || blocked(k.Pointer) || byOrder(k) ||
 							!slices.ContainsFunc(waits, func(w waitingRow) bool { return w.key == k && w.act == string(places.ActLeaveOut) }) {
 							continue
 						}
@@ -307,107 +494,90 @@ func TestComparisonNested(t *testing.T) {
 						}
 					}
 
-					// a. would says at each setting what the places give, or the setting is blocked.
-					want := map[string]any{}
-					for _, s := range decided.Settings {
-						k := s.Key
-						if k.Document != "" || k.Pointer != at && !strings.HasPrefix(k.Pointer, at+"/") || s.Winner.Deletes() {
-							continue
-						}
-						y, err := s.Winner.YAML()
-						if err != nil {
-							panic(fmt.Sprint(name, ": ", err))
-						}
-						want[k.Pointer] = decodedYAML(t, y)
-					}
-					// Each refusal that the rows bring is in the answer, blocked and undecided.
-					for _, f := range decided.Refusals {
-						if slices.ContainsFunc(read.decided.Lift().Refusals, func(o places.Refusal) bool { return o.Key == f.Key }) {
-							continue
-						}
-						blockedThere := slices.ContainsFunc(b.Blocked, func(x comparisonBlocked) bool {
-							return x.Kind == blockedPlace && x.Settings[0] == configurationKey(f.Key)
-						})
-						if !blockedThere || !slices.ContainsFunc(b.Settings, func(s comparisonSetting) bool {
-							return s.configurationKey == configurationKey(f.Key) && s.Would != nil && s.Would.DecidedBy == byUndecided && *s.Changed
-						}) {
-							fault("left unsaid", "the refusal at %s is not in the answer", f.Key.Pointer)
-						}
-					}
-
-					// A setting that today's order decides, which no row meets here, stays as it is stored.
-					open = byToday
-					stays := func(pointer string) bool {
-						return slices.ContainsFunc(open, func(k places.Key) bool { return k.Meets(places.Key{Pointer: pointer}) })
-					}
-					for _, s := range b.Settings {
-						if slices.Contains(open, places.Key{Document: s.Document, Pointer: s.Pointer}) && s.Changed != nil && *s.Changed {
-							fault("stays", "%s is changed with no row at it", s.Pointer)
-						}
-					}
-					for _, pointer := range []string{at, child, other} {
-						if blocked(pointer) || stays(pointer) {
+					for _, pointer := range pointers {
+						if blocked(pointer) {
 							continue
 						}
 						var got any
-						if s, ok := listed[pointer]; ok && s.Would != nil && s.Would.Value != nil {
-							got = decodedYAML(t, *s.Would.Value)
+						s, ok := listed[pointer]
+						if ok && s.Would != nil && s.Would.Value != nil {
+							got = leaf(decodedYAML(t, *s.Would.Value))
 						}
 						given := want[pointer]
-						// An empty block or list is nothing, unless a row names its setting.
+						// An empty block or list is nothing, unless a row names its setting. A setting that
+						// no row meets is not listed, and then there is nothing to read.
 						named := slices.ContainsFunc(waits, func(w waitingRow) bool { return w.key.Pointer == pointer })
+						met := ok || slices.ContainsFunc(waits, func(w waitingRow) bool {
+							k := places.Key{Pointer: pointer}
+							if w.isItem() {
+								return slices.ContainsFunc(w.keys, k.Meets)
+							}
+							return w.key.Meets(k)
+						})
+						if !met {
+							if !same(given, composedAt(storedToday, pointer)) {
+								fault("unlisted", "%s is not listed, and changes to %#v", pointer, given)
+							}
+							continue
+						}
 						if !named && emptyValue(given) && emptyValue(got) || want[child] != nil && pointer == at && emptyValue(given) && emptyValue(got) {
 							given, got = nil, nil
 						}
 						count(&decidedKeys, 1)
 						if !reflect.DeepEqual(got, given) {
-							fault("would", "%s would be %#v, the places give %#v", pointer, got, given)
-						}
-					}
-
-					// b. changed is true exactly where what Talos writes differs.
-					if len(b.Blocked) > 0 || len(decided.Refusals) > 0 {
-						continue
-					}
-					written, keys, err := decided.WriteOut()
-					if err != nil {
-						panic(fmt.Sprint(name, ": ", err))
-					}
-					var preview compile.Preview
-					after, err := preview.Compose([]compile.Part{{Text: written, Keys: keys}})
-					if err != nil {
-						fault("not composed", "%v", err)
-						continue
-					}
-					was, is := extraX(t, read.composed.Text), extraX(t, after.Text)
-					for _, pointer := range []string{at, child, other} {
-						if stays(pointer) {
+							fault("would", "%s would be %#v, want %#v", pointer, got, given)
 							continue
 						}
-						a, b := was, is
-						switch pointer {
-						case child:
-							a, b = inside(was, "child"), inside(is, "child")
-						case other:
-							a, b = inside(was, "other"), inside(is, "other")
-						}
-						// A block with content on either side and no value is told by the settings inside it.
-						block := func(v any) bool { m, ok := v.(map[string]any); return ok && len(m) > 0 }
-						if pointer == at && (block(a) && (block(b) || emptyValue(b)) || block(b) && emptyValue(a)) {
+						// b. changed is true exactly where what the machine gets differs.
+						if len(b.Blocked) > 0 {
 							continue
 						}
+						was := composedAt(storedToday, pointer)
+						a, z := was, given
 						if emptyValue(a) {
 							a = nil
 						}
-						if emptyValue(b) {
-							b = nil
+						if emptyValue(z) {
+							z = nil
 						}
-						differs := !reflect.DeepEqual(a, b)
-						s, ok := listed[pointer]
+						// A block with content on either side and no value is told by the settings inside it.
+						full := func(x any) bool {
+							v := x
+							if pointer != at {
+								for _, name := range strings.Split(pointer[len(at)+1:], "/") {
+									v = inside(v, name)
+								}
+							}
+							m, ok := v.(map[string]any)
+							return ok && len(m) > 0
+						}
+						if full(storedToday) && z == nil {
+							continue
+						}
+						differs := !reflect.DeepEqual(a, z)
 						said := ok && s.Changed != nil && *s.Changed
-						count(&talosKeys, 1)
+						count(&changedKeys, 1)
 						if said != differs {
-							fault("changed", "%s changed %v, Talos writes %#v then %#v", pointer, said, a, b)
+							fault("changed", "%s changed %v, the machine gets %#v then %#v", pointer, said, a, z)
+						}
+					}
+				}
+
+				for n := range len(rows) * len(rows) {
+					run(rows[n/len(rows)], rows[n%len(rows)], nil)
+				}
+				// The item rows: a new text of the name at the old one's place, one at another place, and
+				// a detach, each alone and beside one typed row.
+				for old := 1; old < len(texts); old++ {
+					here := map[places.Kind]string{places.All: "all", places.Role: "worker"}[texts[old].At.Kind]
+					there := map[string]string{"all": "machine", "worker": "all"}[here]
+					cases := []nestedItem{{old: old}}
+					for _, x := range attached {
+						cases = append(cases, nestedItem{old, x, here}, nestedItem{old, x, there})
+					}
+					for _, c := range cases {
+						for _, mine := range rows {
+							run(change{}, mine, &c)
 						}
 					}
 				}
@@ -420,14 +590,17 @@ func TestComparisonNested(t *testing.T) {
 	close(queue)
 	wg.Wait()
 
-	t.Logf("compared %d, of those beside a setting that today's order decides %d; not compared for that reason %d, refused by the write or not storable %d, with a row that has no place %d; %d settings against the places, %d against Talos, %d refusals",
-		counted, besideIt, todaysOrder, refusedByWrite, unplaced, decidedKeys, talosKeys, refusals)
-	if counted < 900 || todaysOrder < 900 || besideIt < 40 || decidedKeys < 1500 || talosKeys < 1200 || refusals < 100 {
+	t.Logf("compared %d, of those %d at a setting that today's order decides and %d with an item row; refused by the write or not storable %d, with a row that has no place %d; %d settings for would, %d for changed, %d refusals",
+		counted, ordered, structural, refusedByWrite, unplaced, decidedKeys, changedKeys, refusals)
+	for _, reason := range slices.Sorted(maps.Keys(notCompared)) {
+		t.Logf("not compared, %s: %d", reason, notCompared[reason])
+	}
+	if counted < 2000 || ordered < 900 || structural < 1000 || decidedKeys < 1500 || changedKeys < 1200 || refusals < 100 {
 		t.Errorf("too few cases: the table runs nearly empty")
 	}
 	for kind, all := range faults {
 		slices.Sort(all)
-		t.Errorf("%s: %d cases, the first:\n%s", kind, len(all), strings.Join(all[:min(3, len(all))], "\n"))
+		t.Errorf("%s: %d cases, the first:\n%s", kind, len(all), strings.Join(all[:min(5, len(all))], "\n"))
 	}
 }
 
