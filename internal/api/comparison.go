@@ -344,8 +344,9 @@ func (b *comparisonBody) touched(m standingMachine, rows []waitingRow) error {
 			}
 		}
 	}
-	// A row names the library's settings at or inside its own; a block or a list around it does not
-	// replace it.
+	// A row names the library's settings at or inside its own, and those that an item's row brings; a
+	// block or a list around it does not replace it.
+	library = slices.AppendSeq(library, maps.Keys(found))
 	for _, r := range rows {
 		if r.isItem() {
 			continue

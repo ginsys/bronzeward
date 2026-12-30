@@ -248,7 +248,7 @@ func writeItem(ctx context.Context, tx *sql.Tx, q *request, in *changeInput, clu
 func rowOfName(ctx context.Context, tx *sql.Tx, cluster, place, machine string, h itemHead, roles map[string]string) (string, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT w.id, w.place, coalesce(w.machine, ''), h.id FROM waiting_change w
 		JOIN `+h.kind+` h ON h.id = w.`+h.kind+`
-		WHERE w.cluster = $1 AND h.name = $2 ORDER BY w.revision`, cluster, h.name)
+		WHERE w.cluster = $1 AND h.name = $2 AND (h.cluster IS NULL OR h.cluster = $1) ORDER BY w.revision`, cluster, h.name)
 	if err != nil {
 		return "", err
 	}
@@ -296,11 +296,11 @@ func comesWithProfile(ctx context.Context, tx *sql.Tx, r *snapshotReader, machin
 // attachedAt is the revisions that waiting rows attach to a machine of the place.
 func attachedAt(ctx context.Context, tx *sql.Tx, cluster, place, machine string, roles map[string]string) ([]string, error) {
 	// Only a revision with a row in fragment_reference holds a reference: no other text is read. The
-	// write takes such a revision only where its head, one that the cluster can name, holds it, so a row
-	// behind its head brings none.
+	// write takes such a revision (takes) only of the cluster's own head, while that holds it: never a
+	// shared one.
 	rows, err := tx.QueryContext(ctx, `SELECT w.place, coalesce(w.machine, ''), w.item_revision FROM waiting_change w
 		JOIN fragment h ON h.id = w.fragment AND h.head_revision_id = w.item_revision
-		WHERE w.cluster = $1 AND w.act = 'attach' AND (h.cluster IS NULL OR h.cluster = $1)
+		WHERE w.cluster = $1 AND w.act = 'attach' AND h.cluster = $1
 			AND EXISTS (SELECT 1 FROM fragment_reference f WHERE f.revision = w.item_revision) ORDER BY w.item_revision`, cluster)
 	if err != nil {
 		return nil, err
@@ -431,13 +431,15 @@ func itemsOf(ctx context.Context, tx *sql.Tx, cluster string, m standingMachine,
 		}
 		t.At = placeOfRow(row.place, m.machine)
 		w.attach[row.id] = t
-		// A text that already stands at the row's place is not attached: it changes no setting.
-		on := places.Machine{Name: m.machine, Role: m.role}
-		if !slices.Contains(m.fragments, row.itemRevision) || placeOf(t.layer, on) != t.At {
+	}
+	// What the rows take away is known now. A text that already stands at the row's place, and that no row
+	// takes, is not attached: it changes no setting.
+	on := places.Machine{Name: m.machine, Role: m.role}
+	for _, row := range w.rows {
+		t, ok := w.attach[row.id]
+		if ok && (w.gone[t.revision] || !slices.Contains(m.fragments, t.revision) || placeOf(t.layer, on) != t.At) {
 			row.keys = append(row.keys, namesOf(t)...)
 		}
-	}
-	for _, row := range w.rows {
 		row.index()
 	}
 	return w, nil

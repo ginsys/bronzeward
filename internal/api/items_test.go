@@ -666,8 +666,160 @@ func TestItemDetachBesideProfileCopy(t *testing.T) {
 		t.Errorf("%.600s", raw)
 	}
 	// A caller who passes sees the profile's value stay.
-	if b := e.waiting(); len(touchedSettings(b)) != 0 || len(b.Blocked) != 0 {
+	b := e.waiting()
+	i := slices.IndexFunc(b.Settings, func(s comparisonSetting) bool { return s.Pointer == nodeLabel("ntp") })
+	if b.Compared == nil || !*b.Compared || i < 0 || b.Settings[i].Would == nil || outcome(b.Settings[i].Would.configurationValue) != "l1" {
+		t.Fatalf("compared %v, settings %+v", b.Compared, b.Settings)
+	}
+	if len(touchedSettings(b)) != 0 || len(b.Blocked) != 0 {
 		t.Errorf("blocked %+v moved %q", b.Blocked, touchedSettings(b))
+	}
+}
+
+// A typed row around a setting that only an attached text gives adds no line of its own.
+func TestItemTypedRowAroundAttachWithheld(t *testing.T) {
+	e := newItemEnv(t)
+	e.stored(attach("all", e.item(true, "ntp", "cluster", labels("ntp", "l1"))))
+	e.stored(unvalued("leave-out", "all", "", "/machine/nodeLabels"))
+	raw, b := e.compare(e.robot)
+	if len(b.Settings) != 1 || b.Settings[0].Pointer != nodeLabel("ntp") || len(b.Settings[0].Changes) != 2 {
+		t.Errorf("%.600s", raw)
+	}
+}
+
+// An attach of a text that stands, which another row takes away, brings it again and lists it.
+func TestItemAttachBringsBackWhatAnotherTakes(t *testing.T) {
+	e := newItemEnv(t)
+	own := e.item(false, "ntp", "cluster", labels("ntp", "o1"))
+	e.assign(nil, "cluster/ntp")
+	stands := e.stored(attach("controlplane", own))["id"].(string)
+	e.stored(attach("worker", e.item(true, "ntp", "cluster", labels("ntp", "l1"))))
+	mustExec(t, e.db, "UPDATE waiting_change SET place = 'all' WHERE id = $1", stands) // as a role recorded later
+	for _, token := range []string{e.human("h-importer"), e.robot} {
+		raw, b := e.compare(token)
+		if i := slices.IndexFunc(b.Settings, func(s comparisonSetting) bool { return s.Pointer == nodeLabel("ntp") }); i < 0 ||
+			!slices.Contains(b.Settings[i].Changes, stands) {
+			t.Errorf("%.900s", raw)
+		}
+	}
+}
+
+// Each kind of attach row, and what the write and the three readers of the rows say of it: whether the
+// row's name stands, whether its text is taken, and whether it brings its references.
+func TestItemAttachRowKinds(t *testing.T) {
+	e := newItemEnv(t)
+	author := e.human("h-author")
+	seed := e.item(true, "seed", "cluster", labels("seed", "s"))
+	elsewhere, here := id.New(id.Cluster), e.cluster
+	mustExec(t, e.db, `INSERT INTO cluster (id, name, endpoint, contract, talos_cluster_id, created_at)
+		VALUES ($1, 'other', 'https://other.test:6443', 'v1.14', 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=', now())`, elsewhere)
+	save := func(i libItem, shared bool, name string) {
+		mustExec(t, e.db, "UPDATE fragment SET head_revision_id = $2 WHERE id = $1", i.head,
+			e.revision(shared, name, "cluster", labels(name, "later")))
+	}
+	shared := func(name string) libItem {
+		frv := e.revision(true, name, "cluster", labels(name, "not-a-real-secret"),
+			ingest.Path{Pointer: []string{"machine", "nodeLabels", name}})
+		return libItem{e.head(true, name, "cluster", frv), frv}
+	}
+	for _, c := range []struct {
+		name                     string
+		item                     func() libItem
+		shared                   bool // the scope of the item, which the detach beside it is not
+		status                   int
+		rule                     string
+		named, references, taken bool
+	}{
+		{"own-current", func() libItem { return e.item(false, "own-current", "cluster", labels("own-current", "v")) },
+			false, 201, "", true, false, true},
+		{"own-reference", func() libItem { return e.referencing("own-reference", "own-reference") },
+			false, 201, "", true, true, true},
+		{"own-stale", func() libItem {
+			i := e.referencing("own-stale", "own-stale")
+			save(i, false, "own-stale")
+			return i
+		}, false, 422, "revision-not-current", true, false, false},
+		{"shared-current", func() libItem { return e.item(true, "shared-current", "cluster", labels("shared-current", "v")) },
+			true, 201, "", true, false, true},
+		{"shared-older", func() libItem {
+			i := e.item(true, "shared-older", "cluster", labels("shared-older", "v"))
+			save(i, true, "shared-older")
+			return i
+		}, true, 201, "", true, false, true},
+		{"shared-reference", func() libItem { return shared("shared-reference") },
+			true, 422, "library-reference", true, false, false},
+		{"removed", func() libItem {
+			i := shared("removed")
+			mustExec(t, e.db, "UPDATE fragment SET head_revision_id = NULL, head_revision = 2 WHERE id = $1", i.head)
+			return i
+		}, true, 422, "library-removed", true, false, false},
+		{"foreign", func() libItem {
+			e.cluster = elsewhere
+			defer func() { e.cluster = here }()
+			return e.referencing("foreign", "foreign")
+		}, false, 404, "", false, false, false},
+	} {
+		item := c.item()
+		other := e.item(!c.shared, c.name, "cluster", labels(c.name, "other"))
+		e.empty()
+		code, out, raw := e.post(author, attach("all", item), "")
+		if rule, _ := out["rule"].(string); code != c.status || rule != c.rule {
+			t.Errorf("%s: the write answers %d %s", c.name, code, raw)
+		}
+		// The row as the list can hold it, whatever the write says of it now.
+		e.empty()
+		e.stored(attach("all", seed))
+		mustExec(t, e.db, "UPDATE waiting_change SET fragment = $1, item_revision = $2", item.head, item.revision)
+
+		tx, err := e.db.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx := t.Context()
+		_, _, roles, err := clusterRoles(ctx, tx, e.cluster)
+		if err != nil {
+			t.Fatal(err)
+		}
+		held, err := attachedAt(ctx, tx, e.cluster, "all", "", roles)
+		if err != nil {
+			t.Fatal(err)
+		}
+		beside, err := rowOfName(ctx, tx, e.cluster, "all", "", itemHead{kind: "fragment", id: "none", name: c.name}, roles)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, err := standing(ctx, tx, e.cluster, e.machine)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows, err := waitingRows(ctx, tx, e.cluster, e.machine)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// A detach of the name's other head does not fit where the comparison counts the attach's name.
+		items, err := itemsOf(ctx, tx, e.cluster, m, append(rows,
+			waitingRow{id: "detach", place: "all", act: "detach", fragment: other.head}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := tx.Rollback(); err != nil {
+			t.Fatal(err)
+		}
+		refused := func(change string) bool {
+			return slices.ContainsFunc(items.refused, func(r *waitingRow) bool { return r.id == change })
+		}
+		if got := slices.Contains(held, item.revision); got != c.references {
+			t.Errorf("%s: brings references %v", c.name, got)
+		}
+		if got := beside != ""; got != c.named {
+			t.Errorf("%s: the write counts the name %v", c.name, got)
+		}
+		if got := refused("detach"); got != c.named {
+			t.Errorf("%s: the comparison counts the name %v", c.name, got)
+		}
+		if got := !refused(rows[0].id); got != c.taken {
+			t.Errorf("%s: the comparison takes the text %v", c.name, got)
+		}
 	}
 }
 
