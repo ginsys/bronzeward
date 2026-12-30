@@ -155,7 +155,7 @@ func (p *Problem) Error() string {
 	next := libraryNext(p.Context, p.Route, p.Code(), p.Doc)
 	// A refusal of a waiting change (persistence-api.md §3.7) is worded by the command that sent it, which reads the list:
 	// the shared steps would tell of a published revision.
-	if next == "" && !strings.Contains(p.Route, "/changes") {
+	if next == "" && !changesRoute.MatchString(p.Route) {
 		next = SharedNext(p.Context, p.Code(), p.Doc)
 	}
 	if next != "" {
@@ -163,6 +163,9 @@ func (p *Problem) Error() string {
 	}
 	return s
 }
+
+// changesRoute is a route of a cluster's waiting changes.
+var changesRoute = regexp.MustCompile(`^[A-Z]+ /api/v1/clusters/[^/]+/changes($|[/?])`)
 
 // refusedPlanReasons say what a reason of a refused act (POST /approvals; persistence-api.md §9.2) means for its plan.
 var refusedPlanReasons = map[string]string{

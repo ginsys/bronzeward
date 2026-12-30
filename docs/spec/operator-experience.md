@@ -2497,7 +2497,7 @@ or with `--file <path|->` for several lines or to keep it out of the shell histo
 the value as the server's answer holds it, the command that lists what waits and the whole command that
 undoes this change.
 
-**A refused write never says that something waits.** It prints the server's refusal and then:
+**A refused write never reads as if the change now waits.** It prints the server's refusal and then:
 
 | Refusal | Added |
 | --- | --- |
@@ -2514,8 +2514,8 @@ print `{changes}`, each as the server answered.
 one. Where somebody wrote it again, it says who and to what, with the command that undoes it as it is now;
 where it is gone, it says so.
 
-A server below API revision 55, or 58 for `unset` and `leave-out`, is named with its revision, and nothing
-is sent to it.
+A server below API revision 55, or 58 for `unset` and `leave-out`, is named with its revision, and no change
+is written to it.
 
 ## 6. Web interface
 
