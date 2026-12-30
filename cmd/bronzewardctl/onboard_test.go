@@ -664,7 +664,7 @@ func TestOnboardStopsBeforeSendingWhenTheClusterCannotBeRecorded(t *testing.T) {
 		says string
 	}{
 		"unsupported contract": {func(r *discover.Result) { r.Contract, r.Supported = "v1.16", false },
-			"contract v1.16 is not one this client supports (supported: v1.14, v1.15), so the server would refuse the cluster. Nothing was recorded"},
+			"contract v1.16 is not one this client supports (supported: v1.14, v1.15). Nothing was recorded"},
 		"no proposal":        {func(r *discover.Result) { r.KubernetesEndpoint = "" }, ""},
 		"proposal not https": {func(r *discover.Result) { r.KubernetesEndpoint = "http://10.0.0.1:6443" }, ""},
 	} {

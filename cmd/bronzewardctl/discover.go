@@ -239,7 +239,7 @@ func discoverLines(x *client.Context, res discover.Result, file, talosContext, o
 	out = append(out, "", "Members:")
 	out = append(out, strings.Split(strings.TrimRight(table.String(), "\n"), "\n")...)
 	if !res.Supported {
-		return append(out, "", sf("Not recorded: contract %s is not one this client supports (supported: %s), so the server would refuse the cluster.", res.Contract, strings.Join(supportedContracts(), ", ")))
+		return append(out, "", sf("Not recorded: contract %s is not one this client supports (supported: %s).", res.Contract, strings.Join(supportedContracts(), ", ")))
 	}
 	endpoint := "<https url>"
 	if res.KubernetesEndpoint != "" {

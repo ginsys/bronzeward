@@ -196,7 +196,7 @@ func TestClusterDiscoverRecordsNoMemberItCannotName(t *testing.T) {
 	discoverFixture(t, res, nil)
 	listContracts(t)
 	_, out, _ = runCtl(t, "cluster", "discover", "--talosconfig", c.file)
-	want := "Not recorded: contract v1.16 is not one this client supports (supported: v1.14, v1.15), so the server would refuse the cluster."
+	want := "Not recorded: contract v1.16 is not one this client supports (supported: v1.14, v1.15).\n"
 	if strings.Contains(out, "bronzewardctl --context 'lab' cluster add") || strings.Contains(out, "cluster first-key") || !strings.Contains(out, want) {
 		t.Errorf("an unsupported contract:\n%s", out)
 	}

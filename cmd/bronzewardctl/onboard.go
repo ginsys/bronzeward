@@ -308,7 +308,7 @@ func (e *env) clusterOnboard(args []string) (err error) {
 		return err
 	}
 	if !res.Supported {
-		return fmt.Errorf("contract %s is not one this client supports (supported: %s), so the server would refuse the cluster. Nothing was recorded", client.Printable(res.Contract), strings.Join(supportedContracts(), ", "))
+		return fmt.Errorf("contract %s is not one this client supports (supported: %s). Nothing was recorded", client.Printable(res.Contract), strings.Join(supportedContracts(), ", "))
 	}
 	chosenNodes, err := chooseAddresses(&res, a.choices)
 	if err != nil {
