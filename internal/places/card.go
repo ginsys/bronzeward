@@ -92,6 +92,9 @@ func unsupported(own *editor, around []*editor, name string) string {
 		if i > 0 {
 			who, way = "A library item", " Change it in that item."
 		}
+		if slices.ContainsFunc(e.docs, disguised) {
+			return who + " writes a setting under a tag such as !!binary, which cannot be read here, so no card can be changed here yet." + way
+		}
 		for _, entry := range e.entries() {
 			if value(entry, entrySelects) != nil {
 				return who + " chooses a card by its hardware, not by its name, so no card can be changed here yet." + way
@@ -164,8 +167,34 @@ func unsupported(own *editor, around []*editor, name string) string {
 	return ""
 }
 
+// scalarTags are the tags of a value whose text is what Talos decodes; a date is read as its text.
+var scalarTags = []string{"!!str", "!!int", "!!bool", "!!float", "!!null", "!!timestamp"}
+
+// disguised reports whether n is, or holds, a node under a tag that is not of its kind, as !!binary, or
+// !!null on a list: Talos then reads other than what stands there. An opened text has no alias left, and
+// the place rules take no merge key and no document named by a reference.
+func disguised(n *yaml.Node) bool {
+	if n == nil || n.Tag == refTag {
+		return false
+	}
+	switch n.Kind {
+	case yaml.MappingNode:
+		if n.ShortTag() != "!!map" {
+			return true
+		}
+	case yaml.SequenceNode:
+		if n.ShortTag() != "!!seq" {
+			return true
+		}
+	default:
+		return !slices.Contains(scalarTags, n.ShortTag())
+	}
+	return slices.ContainsFunc(n.Content, disguised)
+}
+
 // value is the one reader of a member of the network's settings: nil where it is left out or null, which
-// Talos reads the same. A reference is told apart by CardReference.
+// Talos reads the same. A spelling that reads otherwise to Talos is refused before (disguised), and a
+// reference is told apart by CardReference.
 func value(block *yaml.Node, name string) *yaml.Node {
 	if n := member(block, name); n != nil && n.ShortTag() != "!!null" {
 		return n

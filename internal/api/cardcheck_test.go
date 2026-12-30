@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/ginsys/bronzeward/internal/ingest"
@@ -47,10 +48,8 @@ func TestCardKeeps(t *testing.T) {
 			cards("      - interface: eth1\n        addresses: [198.51.100.9/24]\n"), address, cardNotKept},
 		"a library's link document twice": {worker, link + "mtu: 9000\n---\n" + link +
 			"addresses:\n  - address: 203.0.113.5/24\nroutes:\n  - gateway: 203.0.113.1\n", address, cardNotKept},
-		"a null tag on the list": {worker + "  network:\n    interfaces: !!null [{interface: eth1, dhcp: true}]\n", "", address, cardOrdersDiffer},
-		"an encoded name":        {cards("      - interface: !!binary ZXRoMA==\n        addresses: [203.0.113.5/24]\n"), "", address, cardNotKept},
-		"a library's encoded name": {worker, "apiVersion: v1alpha1\nkind: LinkConfig\nname: !!binary ZXRoMA==\n" +
-			"addresses:\n  - address: 203.0.113.5/24\n", address, cardNotKept},
+		"two lists that the two orders read differently": {cards("      - interface: eth1\n        mtu: 9000\n"),
+			cards("      - interface: eth1\n        mtu: 1400\n"), address, cardOrdersDiffer},
 		"stored texts that do not compose": {worker, "apiVersion: v1alpha1\nkind: LinkConfig\nname: eth5\nnosuch: 1\n", static, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -75,6 +74,38 @@ func TestCardKeeps(t *testing.T) {
 				t.Errorf("answered %q, want %q", got, c.want)
 			}
 		})
+	}
+}
+
+// Kept addresses and gateways are matched by what they are, not by how they are spelled, so their other
+// settings stay.
+func TestCardKeepsAnotherSpelling(t *testing.T) {
+	own, err := ingest.Stored("version: v1alpha1\nmachine:\n  type: worker\n---\napiVersion: v1alpha1\nkind: LinkConfig\n"+
+		"name: eth0\naddresses:\n  - address: 2001:DB8:0:0:0:0:0:5/64\n    scope: host\n    routePriority: 5\n"+
+		"routes:\n  - gateway: 2001:db8::1\n    metric: 50\n", ingest.Declarations{References: map[string]ingest.Reference{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	card, err := parseCard(cardText{list("2001:db8::5/64"), list("2001:db8::2"), false})
+	if err != nil {
+		t.Fatal(err)
+	}
+	card.Name, card.Documents, card.Around = "eth0", true, []ingest.Sanitized{{}}
+	check := &cardCheck{at: places.Machine{Name: "walnut", Role: "worker"}, texts: stored2(own, ingest.Sanitized{})}
+	if why := cardKeeps(check, card); why != "" {
+		t.Fatal(why)
+	}
+	edited, unfit, err := places.Edit(own, []places.Change{{Act: places.ActSet, Key: places.CardList, Card: &card}})
+	if err != nil || len(unfit) > 0 {
+		t.Fatal(unfit, err)
+	}
+	plain := check.plain()
+	plain[0].Body = edited
+	got, _, ok := machineGets(&check.preview, check.at, plain)
+	for _, want := range []string{"scope: host", "routePriority: 5", "metric: 50", "gateway: 2001:db8::2"} {
+		if !ok || !strings.Contains(string(got.text), want) {
+			t.Errorf("no %q in\n%s", want, got.text)
+		}
 	}
 }
 
