@@ -3968,6 +3968,7 @@ Rules for every transaction:
    to read a name, choice §17.45; a commitment of an `apply-config` plan takes
    the cluster's rows in one pass, its own `FOR NO KEY UPDATE` at its own place in the
    order and the others `FOR SHARE`, execution and recovery §3.2 comparison 6a),
+   the cluster's row as the lock of its list of waiting changes (§3.7),
    heads by id, the
    draft, the revision-number lock of the series a source revision is stored
    in (§3.1: an advisory lock the database takes as it inserts the revision and
@@ -3991,7 +3992,8 @@ Rules for every transaction:
    cluster's for a wider place) and, in a statement of its own, their
    MachineStates, so a hide, a publication or a new import base waits for it,
    then the cluster's row, by raising its change counter, before it reads the
-   list, so the writes of one list run in turn. An Undo takes no machine row. A commitment then
+   list, so the writes of one list run in turn. An `attach` or a `detach` then
+   takes its item's head `FOR SHARE`. An Undo takes no machine row. A commitment then
    takes its cluster's rollout lock, which only commitments take (execution
    and recovery choice §10.29). The act-order lock comes last, just before the act is written, and is
    held to the end of the transaction, so acts become visible in recording

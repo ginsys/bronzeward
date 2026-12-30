@@ -536,7 +536,8 @@ func TestItemAttachAndTakingOut(t *testing.T) {
 		t.Errorf("an attach behind a taking out: %d %s", a.code, a.raw)
 	}
 
-	// The write first: it is stopped at its row, by an uncommitted row of the same target.
+	// The write first: it is stopped at its row, by an uncommitted row of the same target. A save that
+	// comes first takes the same head lock as a taking out, so that order has no case of its own.
 	for i, tc := range []struct {
 		name, method string
 		status       int
