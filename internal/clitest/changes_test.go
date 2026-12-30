@@ -70,7 +70,7 @@ func TestChanges(t *testing.T) {
 
 	f.want(author("changes", "undo", "lab-a", chg, "--base", base), 1, "Nothing was undone:", "It is now: Set to BWSYNTH-r2.", "--base "+moved)
 	f.want(author("changes", "undo", "lab-a", chg, "--base", moved), 0, "Undone: v1alpha1 "+setting+", All machines.")
-	f.want(author("changes", "undo", "lab-a", chg, "--base", moved), 1, "Nothing was undone. This was gone already.")
+	f.want(author("changes", "undo", "lab-a", chg, "--base", moved), 1, "Nothing was undone. This was gone already: "+chg+".")
 
 	r = author("config", "leave-out", "lab-a", "/cluster/network/dnsDomain", "--place", "controlplane")
 	f.want(r, 0, "Waits at the control planes", "left out here")

@@ -3053,8 +3053,10 @@ a network card, and a change in a document that configures a network card (or in
 with one is `400 invalid-request`. Of the comparison, what the machine `runs`,
 `published`, `warnings` and `configuration` are not built, and Talos is not
 asked about the result, so `blocked` holds no refusal of Talos. The
-[rules for typed values](#rules-for-typed-values) and the command line are not
-built; of the clients, the web client writes, lists, compares and undoes these changes. A row stored before a rule exists stays: the comparison and
+[rules for typed values](#rules-for-typed-values) and the comparison on the
+command line are not built. The web client writes, lists, compares and undoes
+these changes; the command line writes, lists and undoes them. A row stored
+before a rule exists stays: the comparison and
 the typed-value rules must judge it too, and no later part may trust that a
 stored row passed them.
 

@@ -507,11 +507,11 @@ func (e *env) changesUndo(args []string) (err error) {
 	}
 	switch rule, _ := p.Doc["rule"].(string); {
 	case p.Code() == "not-found" && p.Doc["detail"] == "no such change":
-		return withLines(err, []string{"Nothing was undone. This was gone already."})
+		return withLines(err, []string{sf("Nothing was undone. This was gone already: %s.", label)})
 	case rule == "stale-base":
 		row := e.waiting(c, cluster, change)
 		if row == nil {
-			return withLines(err, []string{"Nothing was undone: somebody changed it. See what waits: " + c.Context.Command("changes show "+client.ShellWord(cluster))})
+			return withLines(err, []string{sf("Nothing was undone: somebody changed %s. See what waits: ", label) + c.Context.Command("changes show "+client.ShellWord(cluster))})
 		}
 		return withLines(err, []string{
 			sf("Nothing was undone: %s changed %s at %s.", e.who(row.Author), rowLabel(*row, deref(row.Machine)), row.At.Format(time.RFC3339)),

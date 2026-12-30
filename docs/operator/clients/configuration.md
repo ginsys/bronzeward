@@ -143,8 +143,9 @@ KubeNodeConfig  /labels/tier                         standard  all machines, fra
 
 ## Change a setting
 
-A change that you make here waits. No machine gets it. Saving such changes comes later. Only the web
-client makes one.
+A change that you make here waits. No machine gets it. Saving such changes comes later.
+
+### In the web client
 
 1. Open the cluster and press **Configuration**.
 2. Press a place or a machine, then **Change** beside the setting.
@@ -171,6 +172,59 @@ client makes one.
   and the text in it can be gone, or stand under another line of the same setting.
 - If somebody changed what waits for the line since you pressed **Change**, nothing is written. Read
   the line and press again.
+
+### Change a setting on the command line
+
+You need the role `author`. This gives every worker the node label `rack` with the value `rack-a`.
+
+```bash {.bw-run .bw-db}
+bronzewardctl config set <cluster> /machine/nodeLabels/rack rack-a --place worker
+```
+
+```text
+Waits at the workers: v1alpha1 /machine/nodeLabels/rack, set to rack-a.
+Nothing is sent to a machine. Saving comes later.
+See what waits: bronzewardctl --context <context> changes show <cluster ID>
+What each machine would get is on the page Changes of the web console.
+Undo it: bronzewardctl --context <context> changes undo <cluster ID> <change> --base <revision>
+```
+
+`changes show` lists what waits, and the last line of the write takes this change away again:
+
+```bash {.bw-run .bw-db}
+bronzewardctl changes show <cluster>
+```
+
+```text
+CHANGE    REVISION    PLACE    DOCUMENT  SETTING                   WHAT           WHO       WHEN
+<change>  <revision>  Workers  v1alpha1  /machine/nodeLabels/rack  Set to rack-a  <person>  <time>
+Nothing is sent to a machine. Saving comes later.
+What you change in a draft is not listed here.
+What each machine would get is on the page Changes of the web console.
+To undo one: bronzewardctl --context <context> changes undo <cluster ID> <CHANGE> --base <REVISION>
+```
+
+```bash {.bw-run .bw-db}
+bronzewardctl changes undo <cluster> <change> --base <revision>
+```
+
+```text
+Undone: v1alpha1 /machine/nodeLabels/rack, Workers.
+```
+
+- `<setting>` and `--document` are what the columns SETTING and DOCUMENT of `config show` print.
+  Leave `--document` out for the main document, `v1alpha1`.
+- The place is `--place all`, `--place controlplane`, `--place worker` or `--machine <machine>`.
+- The value is read as YAML. Where Talos wants a text and it looks like a number or `true`, give it
+  in quotes inside quotes: `'"120"'`.
+- `--file <path|->` in place of the value takes several lines, or a value that must not stay in the
+  shell history. A value that begins with `-` stands after `--`.
+- Do not give a password or key as a value. Where nothing marks a setting as secret, the server
+  stores what you type as text.
+- `config leave-out` removes the setting at a place, also where a wider place gives it. `config unset`
+  takes out what the place itself says.
+- Where a change waits at the setting already, the command is refused. It says who wrote what, and
+  prints the same command with `--base`, which replaces that change.
 
 ## Add a setting
 
@@ -201,7 +255,9 @@ The change now waits under **Waits here**, above the settings, with **Undo**.
 
 ## See the changes that wait, and undo one
 
-A change that waits has not been sent to a machine. Only the web client lists such changes.
+A change that waits has not been sent to a machine. On the command line, `changes show <cluster>`
+lists them and `changes undo` takes one away, as
+[shown above](#change-a-setting-on-the-command-line).
 
 1. Open the cluster and press **Changes**.
 2. Read the lines. Each stands under its place: all machines, the control planes, the workers or one

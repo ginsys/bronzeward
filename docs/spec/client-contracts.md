@@ -170,7 +170,7 @@ no role included (`internal/api/api.go:339`).
 | --- | --- | --- | --- | --- |
 | cluster list / show | `GET /clusters`, `/clusters/{id}` | list | no | |
 | new-document kind marks (web only) | `GET /clusters/{id}/document-kinds` | no | no | API revision 48, asked only of a server that serves it ([§7](#7-compatibility-and-versioning) item 1); `Cache-Control: no-store` ([persistence and API §3.2.5](persistence-api.md#325-the-document-kinds-a-clusters-machines-set)) |
-| the changes that wait (web only: the pages Changes and Configuration) | `GET /clusters/{id}/changes` | yes | no | API revision 55; the web client reads every page; `value` only for a caller who may read it; `Cache-Control: no-store` ([persistence and API §3.7](persistence-api.md#37-changes-that-wait-partly-built)) |
+| the changes that wait (`changes show`; web: the pages Changes and Configuration) | `GET /clusters/{id}/changes` | yes | no | API revision 55; the web client reads every page; `value` only for a caller who may read it; `Cache-Control: no-store` ([persistence and API §3.7](persistence-api.md#37-changes-that-wait-partly-built)) |
 | what each machine would get with the changes that wait (web only: the page Changes) | `GET /clusters/{id}/changes/comparison`, with the query `machine` | no | no | API revision 62; one request for each machine of the cluster, or, where every waiting change is for one machine, for those machines only; a few at a time, and again when a person opens one; values only for a caller who may read them; `Cache-Control: no-store` ([persistence and API §3.7](persistence-api.md#the-comparison)) |
 | machine list / show | `GET /machines`, `/machines/{id}` | list | no | filter `cluster`; `pendingConvergence` (G24), `formOnly` (API revision 13, persistence and API choice §17.48) and `contentEqual` (API revision 49, choice §17.87) (`internal/api/reads.go:199-218`) |
 | machine position | `GET /machines/{id}/position` | no | no | one snapshot (G25, [persistence and API §9.3](persistence-api.md#93-examples)) |
@@ -209,8 +209,8 @@ no role included (`internal/api/api.go:339`).
 | Client action | Route | Roles | Human | `If-Match` | Success | Keyed | Start mode |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `cluster add` | `POST /clusters` | warden; a service author and `inventory` | no | | 201 | | |
-| none (web only: **Undo** on the page Changes of a cluster); API revision 55 | `DELETE /clusters/{id}/changes/{change}`, with the query `baseRevision` | author | | | 204 | | |
-| none (web only: **Change**, **Add a setting**, **Leave it out here** and **Remove this machine's setting** on the page Configuration, which asks API revision 58) | `POST /clusters/{id}/changes` | author | | | 201; 200 where it replaces a change | `value` | |
+| `changes undo`; **Undo** on the page Changes of a cluster; API revision 55 | `DELETE /clusters/{id}/changes/{change}`, with the query `baseRevision` | author | | | 204 | | |
+| `config set` (API revision 55), `config unset` and `config leave-out` (58); **Change**, **Add a setting**, **Leave it out here** and **Remove this machine's setting** on the page Configuration, which asks API revision 58 | `POST /clusters/{id}/changes` | author | | | 201; 200 where it replaces a change | `value` | |
 | `machine add` | `POST /machines` | warden; a service author and `inventory` | no | | 201 | | |
 | `machine set-endpoint` | `POST /machines/{id}/talos-endpoints` | warden; a service author and `inventory` | no | | 201 | | |
 | `machine rename` (served from API revision 10, [persistence and API §3.5](persistence-api.md#35-a-machines-name)) | `POST /machines/{id}/names` | warden; a service author and `inventory` | no | | 201 | | |
