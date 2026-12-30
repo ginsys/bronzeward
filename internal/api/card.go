@@ -233,19 +233,27 @@ func writeCard(ctx context.Context, tx *sql.Tx, q *request, in *changeInput, clu
 	}
 	var own ingest.Sanitized
 	var around []ingest.Sanitized
+	var over error // a stored text that cannot be read, said after what the others say
 	if _, rendered := compile.DecodeData[contract]; rendered {
-		if own, around, err = cardTexts(ctx, tx, q, cluster, machine); err != nil {
-			// A reference in a text that can be read is said before a text that cannot.
-			var no *refusal
-			if errors.As(err, &no) && places.CardReference(append([]ingest.Sanitized{own}, around...), name) {
-				return result{}, cardSecret()
-			}
+		own, around, err = cardTexts(ctx, tx, q, cluster, machine)
+		var no *refusal
+		if errors.As(err, &no) {
+			over, err = err, nil
+		}
+		if err != nil {
 			return result{}, err
 		}
 	}
-	// A card that cannot be changed is said before anything about the values.
-	if why := places.CardUnsupported(own, around, name); why != "" {
+	// A card that cannot be changed is said before anything about the values. Without the own text, what
+	// the others say of it would be a guess.
+	if why := places.CardUnsupported(own, around, name); why != "" && (over == nil || len(own.Documents()) > 0) {
 		return result{}, refuse(http.StatusUnprocessableEntity, "validation-failed", why).with("rule", "not-built")
+	}
+	if over != nil {
+		if places.CardReference(append([]ingest.Sanitized{own}, around...), name) {
+			return result{}, cardSecret()
+		}
+		return result{}, over
 	}
 	c, err := admitCard(cardText{*in.Addresses, in.Gateways, *in.DHCP}, name, contract, own, around)
 	if err != nil {
@@ -317,23 +325,20 @@ func (b *changeBody) hide() {
 // first, and whether the write would still take its value and its place.
 func admittedCard(r waitingRow, contract string, texts []placedText) (places.Change, bool, error) {
 	c := places.Change{Act: places.Act(r.act), Key: places.CardList}
-	// The write stores all three members, at one machine.
-	var t struct {
-		Addresses *[]string `json:"addresses"`
-		Gateways  *[]string `json:"gateways"`
-		DHCP      *bool     `json:"dhcp"`
-	}
-	d := json.NewDecoder(strings.NewReader(r.text))
-	d.DisallowUnknownFields()
-	if c.Act != places.ActSet || r.place != "machine" || !cardName(r.card) || d.Decode(&t) != nil ||
-		t.Addresses == nil || t.Gateways == nil || t.DHCP == nil {
+	// The write stores this JSON and no other, at one machine.
+	var t cardText
+	if c.Act != places.ActSet || r.place != "machine" || !cardName(r.card) || json.Unmarshal([]byte(r.text), &t) != nil ||
+		t.Addresses == nil || t.Gateways == nil {
 		return c, false, nil
+	}
+	if b, err := json.Marshal(t); err != nil || string(b) != r.text {
+		return c, false, err
 	}
 	var around []ingest.Sanitized
 	for _, o := range texts[1:] {
 		around = append(around, o.Body)
 	}
-	card, err := admitCard(cardText{*t.Addresses, *t.Gateways, *t.DHCP}, r.card, contract, texts[0].Body, around)
+	card, err := admitCard(t, r.card, contract, texts[0].Body, around)
 	var no *refusal
 	if errors.As(err, &no) {
 		return c, false, nil
