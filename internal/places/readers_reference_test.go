@@ -233,6 +233,25 @@ func answered(res Result) string {
 	return b.String()
 }
 
+// TestTakeAllOfNothing: with no key, what stands is written as before, with a header that only the
+// other result gives.
+func TestTakeAllOfNothing(t *testing.T) {
+	one := func(x string) Result {
+		b, _ := body(t, x)
+		r, err := decide(Machine{Name: "m", Role: "controlplane"}, nil, []Text{{At: Place{Kind: All}, Body: b}}, breaks{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r.Lift()
+	}
+	r, other := one("machine:\n  type: worker\n"), one("version: v1alpha1\nmachine:\n  env:\n    A: v\n")
+	got, _, err := r.TakeAll(nil, other).WriteOut()
+	want, _, wasErr := r.takeAllBefore(nil, other).writeOutBefore()
+	if err != nil || wasErr != nil || string(got.Documents()) != string(want.Documents()) {
+		t.Fatalf("%v %v\nnow %s\nwas %s", err, wasErr, got.Documents(), want.Documents())
+	}
+}
+
 // readerText is a random text; one in five also holds a document with an embedded one.
 func readerText(r *rand.Rand, k kindred) string {
 	x := keyedText(r, k)

@@ -19,7 +19,13 @@ func (r Result) TakeAll(keys []Key, other Result) Result {
 	for i, k := range keys {
 		takes[i] = Taking{k, &other}
 	}
-	return r.TakeEach(takes)
+	out := r.TakeEach(takes)
+	if len(keys) == 0 { // other's headers stand all the same: the writer fills a header from them
+		out.texts = append(out.texts, other.texts...)
+		out.heads = append(out.heads, other.heads...)
+		maps.Copy(out.embedded, other.embedded)
+	}
+	return out
 }
 
 // Taking is one Take.
@@ -28,7 +34,8 @@ type Taking struct {
 	From *Result
 }
 
-// TakeEach is Take after Take, in one pass: the last one that meets a setting decides it.
+// TakeEach is Take after Take, in one pass: the last one that meets a setting decides it. The texts of
+// one From stand once, so Sides of the outcome gives what two takes gave from it in the order of the keys.
 func (r Result) TakeEach(takes []Taking) Result {
 	// For each key, the number of the last take at it and of the last one inside it, counted from 1.
 	at, around := map[Key]int{}, map[Key]int{}
