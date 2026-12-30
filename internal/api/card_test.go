@@ -269,7 +269,8 @@ func TestChangeCardOverDeepText(t *testing.T) {
 	c.attach("deep", "version: v1alpha1\nmachine:\n  env:\n    BW_PASS: !bwref frag\n    BW_DEEP: "+
 		strings.Repeat("[", 300)+strings.Repeat("]", 300)+"\n", "frag")
 	importer := c.human("h-importer")
-	for card, rule := range map[string]string{"eth3": "secret-not-here", "eth0": "text-too-deep"} {
+	// The card that Talos leaves alone is refused as such before both.
+	for card, rule := range map[string]string{"eth9": "not-built", "eth3": "secret-not-here", "eth0": "text-too-deep"} {
 		rec := c.post(importer, cardBody(c.machine, card, list("192.0.2.10/24"), nil, false))
 		t.Logf("POST changes, card %s -> %d %s", card, rec.Code, rec.Body)
 		if p := wantProblem(t, rec, http.StatusUnprocessableEntity, "validation-failed"); p["rule"] != rule {
@@ -342,6 +343,8 @@ func TestComparisonCard(t *testing.T) {
 			"card eth0: this change does not fit"},
 		"a text that is no card change": {oldList, comparisonFragment(), `{"addresses":"x"}`, nil, "card eth0: this change does not fit"},
 		"a row without its DHCP choice": {oldList, comparisonFragment(), `{"addresses":[],"gateways":[]}`, nil, "card eth0: this change does not fit"},
+		"a row with more after it":      {oldList, comparisonFragment(), `{"addresses":[],"gateways":[],"dhcp":false}{}`, nil, "card eth0: this change does not fit"},
+		"a row with a member twice":     {oldList, comparisonFragment(), `{"addresses":[],"gateways":[],"dhcp":true,"dhcp":false}`, nil, "card eth0: this change does not fit"},
 		"a row that is null":            {oldList, comparisonFragment(), `null`, nil, "card eth0: this change does not fit"},
 		"a card that cannot be changed": {"version: v1alpha1\nmachine:\n  network:\n    interfaces:\n      - deviceSelector:\n          driver: virtio\n        dhcp: true\n",
 			comparisonFragment(), typed, nil, "chooses a card by its hardware"},

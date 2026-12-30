@@ -150,6 +150,8 @@ func TestEditCard(t *testing.T) {
 		"booleans and a table spelled another way": {worker + "  network:\n    interfaces:\n      - interface: eth0\n        dhcp: TRUE\n" +
 			"        dhcpOptions:\n          ipv6: TRUE\n        routes:\n          - network: 0.0.0.0/0\n            gateway: 192.0.2.1\n" +
 			"            table: MAIN\n", nil, card("eth0", false), "eth0 dhcp6\ndefault DHCP true"},
+		"a default route written with nulls": {worker + cut + "LinkConfig\nname: eth0\nroutes:\n  - destination: null\n    gateway: 192.0.2.1\n    table: ~\n", nil,
+			card("eth0", false), "default DHCP false"},
 		"a name with a tilde": {documents, nil, card("lan~1", false, "192.0.2.10/24"),
 			"eth0 address 192.0.2.10/24\neth0 dhcp4\neth0 route 10.0.0.0/8 via 192.0.2.254\neth0 route default via 192.0.2.1\n" +
 				"eth1 address 198.51.100.10/24\nlan~1 address 192.0.2.10/24\ndefault DHCP false"},
@@ -418,6 +420,12 @@ func TestCardUnsupported(t *testing.T) {
 		"list and addresses in documents":     {list("      - interface: eth0\n") + cut + "LinkConfig\nname: eth0\naddresses:\n  - address: 192.0.2.5/24\n", nil, "eth0", "both"},
 		"list and a DHCP document":            {list("      - interface: eth0\n") + cut + "DHCPv4Config\nname: eth0\n", nil, "eth0", "both"},
 		"list and a bare document":            {list("      - interface: eth0\n") + cut + "LinkConfig\nname: eth0\nmtu: 9000\n", nil, "eth0", ""},
+		"a selector that is null":             {list("      - interface: eth0\n        deviceSelector: null\n"), nil, "eth0", ""},
+		"library's lists that are null":       {worker, lib(link + "mtu: 9000\naddresses: null\nroutes: ~\n"), "eth0", ""},
+		"an encoded name":                     {list("      - interface: !!binary ZXRoMA==\n"), nil, "ZXRoMA==", "cannot be read here"},
+		"an encoded destination":              {worker + cut + "LinkConfig\nname: eth0\nroutes:\n  - destination: !!binary MC4wLjAuMC8w\n    gateway: 192.0.2.1\n", nil, "eth0", "cannot be read here"},
+		"library's encoded name":              {worker, lib("apiVersion: v1alpha1\nkind: LinkConfig\nname: !!binary ZXRoMA==\n"), "eth0", "cannot be read here"},
+		"the network as an alias":             {worker + "  env: &n {interfaces: [{interface: eth0}]}\n  network: *n\n", nil, "eth0", ""},
 		"ignored, spelled another way":        {list("      - interface: eth0\n        ignore: TRUE\n"), nil, "eth0", "leave this card alone"},
 		"library chooses by hardware":         {worker, lib(list("      - deviceSelector:\n          hardwareAddr: \"aa:*\"\n")), "eth0", "by its hardware"},
 		"library chooses, own names the card": {listed, lib(list("      - deviceSelector:\n          hardwareAddr: \"aa:*\"\n")), "eth0", "by its hardware"},
@@ -464,11 +472,13 @@ func TestCardReference(t *testing.T) {
 		}
 	}
 	for name, text := range map[string]string{
-		"in the list":   worker + "  network:\n    interfaces:\n      - interface: eth0\n        addresses: [!bwref a]\n",
-		"in a route":    worker + "  network:\n    interfaces:\n      - interface: eth0\n        routes:\n          - gateway: !bwref a\n",
-		"in a document": worker + cut + "LinkConfig\nname: eth0\naddresses:\n  - address: !bwref a\n",
-		"for the list":  worker + "  network:\n    interfaces: !bwref a\n",
-		"for an entry":  worker + "  network:\n    interfaces:\n      - !bwref a\n",
+		"in the list":       worker + "  network:\n    interfaces:\n      - interface: eth0\n        addresses: [!bwref a]\n",
+		"in a route":        worker + "  network:\n    interfaces:\n      - interface: eth0\n        routes:\n          - gateway: !bwref a\n",
+		"in a document":     worker + cut + "LinkConfig\nname: eth0\naddresses:\n  - address: !bwref a\n",
+		"for the list":      worker + "  network:\n    interfaces: !bwref a\n",
+		"for a card's name": worker + "  network:\n    interfaces:\n      - interface: !bwref a\n",
+		"for the network":   worker + "  network: !bwref a\n",
+		"for an entry":      worker + "  network:\n    interfaces:\n      - !bwref a\n",
 	} {
 		if !CardReference([]ingest.Sanitized{storedOwn(t, text)}, "eth0") {
 			t.Errorf("%s: no reference found", name)

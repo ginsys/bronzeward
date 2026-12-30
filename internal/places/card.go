@@ -78,7 +78,7 @@ func opened(t ingest.Sanitized) (*editor, bool) {
 func unsupported(own *editor, around []*editor, name string) string {
 	mine := 0
 	for _, entry := range own.entries() {
-		if field(entry, entryName) == name {
+		if word(entry, entryName) == name {
 			mine++
 			if reads(entry, "ignore", true) {
 				return "This machine's configuration tells Talos to leave this card alone, so it cannot be changed here."
@@ -92,16 +92,19 @@ func unsupported(own *editor, around []*editor, name string) string {
 		if i > 0 {
 			who, way = "A library item", " Change it in that item."
 		}
+		if e.indirect() {
+			return who + " writes a network setting under a tag such as !!binary, which cannot be read here, so no card can be changed here yet." + way
+		}
 		for _, entry := range e.entries() {
-			if member(entry, entrySelects) != nil {
+			if value(entry, entrySelects) != nil {
 				return who + " chooses a card by its hardware, not by its name, so no card can be changed here yet." + way
 			}
 			for _, v := range items(entry, "vlans") {
 				var id uint16 // an entry without one is VLAN 0, and 0x0a is VLAN 10, as Talos decodes it
-				if n := member(v, "vlanId"); n != nil && n.Decode(&id) != nil {
+				if n := value(v, "vlanId"); n != nil && n.Decode(&id) != nil {
 					continue
 				}
-				if nethelpers.VLANLinkName(field(entry, entryName), id) == name {
+				if nethelpers.VLANLinkName(word(entry, entryName), id) == name {
 					return "This card is a VLAN inside another card's setting, which cannot be changed here yet."
 				}
 			}
@@ -110,12 +113,12 @@ func unsupported(own *editor, around []*editor, name string) string {
 			if d == nil {
 				continue
 			}
-			switch kind := field(d, "kind"); {
+			switch kind := word(d, "kind"); {
 			case kind == aliasConfig:
 				return who + " gives a card a second name, so no card can be changed here yet." + way
-			case kind == vethConfig && member(d, "peer") != nil && field(member(d, "peer"), "name") == name:
+			case kind == vethConfig && value(d, "peer") != nil && word(value(d, "peer"), "name") == name:
 				return "This card is the other end of a virtual pair, which cannot be changed here yet."
-			case i > 0 && switches(kind) && field(d, "$patch") == "delete":
+			case i > 0 && switches(kind) && word(d, "$patch") == "delete":
 				return "A library item removes a network setting, so a card cannot be changed here yet." + way
 			}
 		}
@@ -123,13 +126,13 @@ func unsupported(own *editor, around []*editor, name string) string {
 	if mine > 1 {
 		return "This machine's configuration lists this card twice, so it cannot be changed here yet."
 	}
-	if d := own.linkDoc(name); mine > 0 && (own.document(dhcp4Config, name) != nil || d != nil && (member(d, "addresses") != nil || member(d, "routes") != nil)) {
+	if d := own.linkDoc(name); mine > 0 && (own.document(dhcp4Config, name) != nil || d != nil && (value(d, "addresses") != nil || value(d, "routes") != nil)) {
 		return "This machine's configuration sets this card up both in its interface list and in newer documents, so the card cannot be changed here yet."
 	}
 	// What another text says of the card stays beside what is typed here: Talos adds the two together. A list
 	// of the own text would win over another's whole, so the first one would take that one's cards.
 	for _, e := range around {
-		listed := slices.ContainsFunc(e.entries(), func(n *yaml.Node) bool { return field(n, entryName) == name })
+		listed := slices.ContainsFunc(e.entries(), func(n *yaml.Node) bool { return word(n, entryName) == name })
 		switch {
 		case len(own.entries()) == 0 && len(e.entries()) > 0:
 			return "A library item lists this machine's network cards, so a card cannot be changed here yet. Change it in that item."
@@ -142,11 +145,82 @@ func unsupported(own *editor, around []*editor, name string) string {
 	return ""
 }
 
+// value is the one reader of a member of the network's settings: nil where it is left out or null, which
+// Talos reads the same. A spelling that reads otherwise to Talos is refused before (indirect), and a
+// reference is told apart by CardReference.
+func value(block *yaml.Node, name string) *yaml.Node {
+	if n := member(block, name); n != nil && n.ShortTag() != "!!null" {
+		return n
+	}
+	return nil
+}
+
+// word is the text of the member of block at name, "" where there is none.
+func word(block *yaml.Node, name string) string {
+	if n := value(block, name); n != nil {
+		return n.Value
+	}
+	return ""
+}
+
+// plainTags are the tags of a node whose text is what Talos decodes.
+var plainTags = []string{"!!str", "!!int", "!!bool", "!!float", "!!null", "!!map", "!!seq"}
+
+// disguised reports whether n stands under a tag such as !!binary. An opened text has no alias left, and
+// the place rules take no merge key and no document named by a reference.
+func disguised(n *yaml.Node) bool {
+	return n.Tag != refTag && !slices.Contains(plainTags, n.ShortTag())
+}
+
+func disguisedWithin(n *yaml.Node) bool {
+	return disguised(n) || slices.ContainsFunc(n.Content, disguisedWithin)
+}
+
+// indirect reports whether the text writes what states the network so that this code can follow another
+// meaning than Talos does: the old list with the blocks around it, and the documents of the network.
+func (e *editor) indirect() bool {
+	// A disguised name of a member can stand for any name.
+	keys := func(n *yaml.Node) bool {
+		for i := 0; i < len(n.Content); i += 2 {
+			if disguised(n.Content[i]) {
+				return true
+			}
+		}
+		return false
+	}
+	at := e.find("")
+	if at >= 0 && e.docs[at] != nil {
+		n := e.docs[at]
+		for _, step := range []string{"machine", "network", "interfaces"} {
+			if n.Kind == yaml.MappingNode && keys(n) {
+				return true
+			}
+			if n = member(n, step); n == nil {
+				break
+			}
+			if disguised(n) || step == "interfaces" && disguisedWithin(n) {
+				return true
+			}
+		}
+	}
+	for i, d := range e.docs {
+		if d == nil || i == at {
+			continue
+		}
+		kind := word(d, "kind")
+		network := kind == "" || switches(kind) || kind == aliasConfig || kind == vethConfig
+		if network && disguisedWithin(d) || value(d, "kind") != nil && disguised(value(d, "kind")) {
+			return true
+		}
+	}
+	return false
+}
+
 // reads reports whether block gives the boolean want at name, as Talos decodes it.
 func reads(block *yaml.Node, name string, want bool) bool {
 	var b bool
-	n := member(block, name)
-	return n != nil && n.ShortTag() != "!!null" && n.Decode(&b) == nil && b == want
+	n := value(block, name)
+	return n != nil && n.Decode(&b) == nil && b == want
 }
 
 // switches says whether a document of kind switches off the DHCP that Talos runs by default.
@@ -161,7 +235,7 @@ func cardOnly(d *yaml.Node) bool {
 		return true
 	}
 	for _, list := range []string{"addresses", "routes"} {
-		l := member(d, list)
+		l := value(d, list)
 		if l == nil {
 			continue
 		}
@@ -169,17 +243,23 @@ func cardOnly(d *yaml.Node) bool {
 			return false
 		}
 		for _, n := range l.Content {
-			members, only := 1, "address"
+			want, only := 1, "address"
 			if list == "routes" {
 				if _, byDefault := defaultRoute(n, "destination"); !byDefault {
 					return false
 				}
 				only = "gateway"
-				if member(n, "destination") != nil {
-					members = 2
+				if value(n, "destination") != nil {
+					want = 2
 				}
 			}
-			if len(n.Content) != 2*members || member(n, only) == nil {
+			set := 0 // a member written as null is one left out
+			for i := 1; i < len(n.Content); i += 2 {
+				if n.Content[i].ShortTag() != "!!null" {
+					set++
+				}
+			}
+			if set != want || value(n, only) == nil {
 				return false
 			}
 		}
@@ -216,7 +296,7 @@ func (e *editor) list() (n *yaml.Node, covered bool) {
 	n = e.docs[at]
 	for _, step := range []string{"machine", "network", "interfaces"} {
 		if n = member(n, step); n == nil {
-			return nil, false
+			return nil, covered
 		}
 		covered = covered || ingest.HoldsReference(n)
 	}
@@ -226,7 +306,7 @@ func (e *editor) list() (n *yaml.Node, covered bool) {
 // document is the document of a kind that is named name, nil for none.
 func (e *editor) document(kind, name string) *yaml.Node {
 	for _, d := range e.docs {
-		if d != nil && field(d, "kind") == kind && field(d, "name") == name {
+		if d != nil && word(d, "kind") == kind && word(d, "name") == name {
 			return d
 		}
 	}
@@ -248,10 +328,10 @@ func (e *editor) linkDoc(name string) *yaml.Node {
 func hasDocuments(own *editor, around []*editor) bool {
 	for _, e := range append([]*editor{own}, around...) {
 		for _, d := range e.docs {
-			if d == nil || !switches(field(d, "kind")) || field(d, "$patch") == "delete" {
+			if d == nil || !switches(word(d, "kind")) || word(d, "$patch") == "delete" {
 				continue
 			}
-			if o := own.document(field(d, "kind"), field(d, "name")); o == nil || field(o, "$patch") != "delete" {
+			if o := own.document(word(d, "kind"), word(d, "name")); o == nil || word(o, "$patch") != "delete" {
 				return true
 			}
 		}
@@ -277,7 +357,7 @@ func (e *editor) card(c *Card, stored *editor) string {
 			return about("a document stands more than once in this place's own text")
 		}
 	}
-	listed := slices.ContainsFunc(stored.entries(), func(n *yaml.Node) bool { return field(n, entryName) == c.Name })
+	listed := slices.ContainsFunc(stored.entries(), func(n *yaml.Node) bool { return word(n, entryName) == c.Name })
 	documents := !listed && (stored.linkDoc(c.Name) != nil || stored.document(dhcp4Config, c.Name) != nil ||
 		c.Documents && hasDocuments(stored, around))
 	if !documents {
@@ -290,7 +370,7 @@ func (e *editor) card(c *Card, stored *editor) string {
 	kind := linkConfig
 	for _, o := range append([]*editor{stored}, around...) {
 		if d := o.linkDoc(c.Name); d != nil {
-			kind = field(d, "kind")
+			kind = word(d, "kind")
 			break
 		}
 	}
@@ -305,7 +385,7 @@ func (e *editor) card(c *Card, stored *editor) string {
 	slices.Sort(gone)
 	d := e.document(kind, c.Name)
 	switch {
-	case d != nil && field(d, "$patch") == "delete":
+	case d != nil && word(d, "$patch") == "delete":
 		return about(kind + " is left out as a whole by this place's own text")
 	case d == nil && (len(c.Addresses) > 0 || len(c.Gateways) > 0 || !c.DHCP || len(gone) > 0):
 		d = e.newDocument(kind, c.Name)
@@ -320,7 +400,7 @@ func (e *editor) card(c *Card, stored *editor) string {
 	}
 	e.cardDHCP(c, slices.ContainsFunc(around, func(o *editor) bool {
 		n := o.document(dhcp4Config, c.Name)
-		return n != nil && field(n, "$patch") != "delete"
+		return n != nil && word(n, "$patch") != "delete"
 	}))
 	return ""
 }
@@ -353,7 +433,7 @@ func (e *editor) cardDHCP(c *Card, given bool) {
 	case c.DHCP && d == nil:
 		e.newDocument(dhcp4Config, c.Name)
 	case c.DHCP:
-		if field(d, "$patch") == "delete" {
+		if word(d, "$patch") == "delete" {
 			drop(d, member(d, "$patch"))
 		}
 	case given:
@@ -375,7 +455,7 @@ func (e *editor) cardEntry(c *Card) string {
 	}
 	n := e.docs[at]
 	for i, step := range []string{"machine", "network", "interfaces"} {
-		if field(n, "$patch") == "delete" {
+		if word(n, "$patch") == "delete" {
 			return "this place's own text leaves out the network as a whole"
 		}
 		child := member(n, step)
@@ -393,7 +473,7 @@ func (e *editor) cardEntry(c *Card) string {
 	}
 	var entry *yaml.Node
 	for _, m := range n.Content {
-		if m.Kind == yaml.MappingNode && field(m, entryName) == c.Name {
+		if m.Kind == yaml.MappingNode && word(m, entryName) == c.Name {
 			entry = m
 		}
 	}
@@ -440,7 +520,7 @@ func cardDocument(d *yaml.Node, c *Card) {
 	for _, a := range c.Addresses {
 		item := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: []*yaml.Node{str("address"), str(a.String())}}
 		for _, o := range old {
-			if p, err := netip.ParsePrefix(field(o, "address")); err == nil && p == a {
+			if p, err := netip.ParsePrefix(word(o, "address")); err == nil && p == a {
 				item = o
 			}
 		}
@@ -468,7 +548,7 @@ func cardRoutes(block *yaml.Node, to string, c *Card) {
 		}
 		put(r, "gateway", str(rest[i].String()))
 		rest = slices.Delete(rest, i, i+1)
-		if s, err := netip.ParseAddr(field(r, "source")); err == nil &&
+		if s, err := netip.ParseAddr(word(r, "source")); err == nil &&
 			!slices.ContainsFunc(c.Addresses, func(p netip.Prefix) bool { return p.Addr() == s }) {
 			remove(r, "source")
 		}
@@ -496,12 +576,12 @@ func defaultRoute(r *yaml.Node, to string) (six, ok bool) {
 		return false, false
 	}
 	// No table, and the unspecified one, are the main table, whose number Talos also takes.
-	if t := field(r, "table"); t != "" && t != "254" {
+	if t := word(r, "table"); t != "" && t != "254" {
 		if table, err := nethelpers.RoutingTableString(t); err != nil || table != nethelpers.TableMain && table != nethelpers.TableUnspec {
 			return false, false
 		}
 	}
-	destination := field(r, to)
+	destination := word(r, to)
 	if destination != "" {
 		p, err := netip.ParsePrefix(destination)
 		if err != nil || p.Bits() != 0 {
@@ -509,14 +589,14 @@ func defaultRoute(r *yaml.Node, to string) (six, ok bool) {
 		}
 		six = p.Addr().Is6()
 	}
-	g, err := netip.ParseAddr(field(r, "gateway"))
+	g, err := netip.ParseAddr(word(r, "gateway"))
 	return six || err == nil && g.Is6(), true
 }
 
 // cardKeys are the settings of a text that state the card name.
 func cardKeys(e *editor, name string) []Key {
 	var out []Key
-	if slices.ContainsFunc(e.entries(), func(n *yaml.Node) bool { return field(n, entryName) == name }) {
+	if slices.ContainsFunc(e.entries(), func(n *yaml.Node) bool { return word(n, entryName) == name }) {
 		out = append(out, CardList)
 	}
 	if d := e.linkDoc(name); d != nil {
@@ -564,7 +644,8 @@ func CardReference(texts []ingest.Sanitized, name string) bool {
 			return true
 		}
 		for _, entry := range e.entries() {
-			if field(entry, entryName) == name && holds(entry, "addresses", "cidr", "routes", "dhcp", "dhcpOptions") {
+			// Which card an entry named by a reference is cannot be told.
+			if holds(entry, entryName) || word(entry, entryName) == name && holds(entry, "addresses", "cidr", "routes", "dhcp", "dhcpOptions", "ignore") {
 				return true
 			}
 		}
