@@ -291,6 +291,48 @@ func TestChangesUndoMachine(t *testing.T) {
 	}
 }
 
+// TestChangesCard: a card's row is named by its card and says what it sets, everywhere a row is worded. Values that the
+// server did not give are said to be not shown.
+func TestChangesCard(t *testing.T) {
+	cardRow := func(sets string) string {
+		return `{"id":"chg_c","place":"machine","machine":"mch_w","act":"set","card":"eth0","author":"svc_BWSYNTH","at":"2026-12-30T05:00:00Z","revision":9` + sets + "}"
+	}
+	full := cardRow(`,"addresses":["192.0.2.10/24","2001:db8::10/64"],"gateways":["192.0.2.1"],"dhcp":false`)
+	const sets = "Set to 192.0.2.10/24, 2001:db8::10/64, gateway 192.0.2.1, DHCP off"
+	for _, x := range []struct{ name, row, want string }{
+		{"shown", full, "chg_c 9 w-1 Network card eth0 " + sets + " svc_BWSYNTH"},
+		{"no address", cardRow(`,"addresses":[],"gateways":[],"dhcp":true`), "Network card eth0 Set to no fixed address, DHCP on"},
+		{"not shown", cardRow(""), "Network card eth0 Set to a value not shown to you"},
+	} {
+		changesServer(t, 61, changesAnswers(x.row), "") // the list alone: nothing is compared
+		if out := squashed(ctl(t, "changes", "show", "alpha")); !strings.Contains(out, x.want) {
+			t.Errorf("%s: lacks %q:\n%s", x.name, x.want, out)
+		}
+	}
+
+	refused := changeRefusal("409", "conflict", `"rule":"stale-base","change":"chg_c","revision":9,`)
+	for _, x := range []struct {
+		name, post, undo string
+		args             []string
+		code             int
+		want             string
+	}{
+		{"undone", "", "204 ", []string{"changes", "undo", "alpha", "chg_c", "--base", "9"}, 0, "Undone: Network card eth0, w-1."},
+		{"written again", "", refused, []string{"changes", "undo", "alpha", "chg_c", "--base", "8"}, 1,
+			"changed Network card eth0, w-1 at 2026-12-30T05:00:00Z.\nIt is now: " + sets + "."},
+		{"in the way", changeRefusal("409", "conflict", `"rule":"overlaps","change":"chg_c",`), "", []string{"config", "set", "alpha", "/machine/network", "{}", "--machine", "w-1"}, 1,
+			"Waiting at Network card eth0: " + sets + ". Undo it first."},
+	} {
+		a := changesAnswers(full)
+		a["POST "+changesPath], a["DELETE "+changesPath+"/chg_c"] = x.post, x.undo
+		changesServer(t, 64, a, "")
+		code, out, errOut := runDrift(t, x.args...)
+		if code != x.code || !strings.Contains(out+errOut, x.want) {
+			t.Errorf("%s: exit %d, stdout %q, stderr %q; want %q", x.name, code, out, errOut, x.want)
+		}
+	}
+}
+
 // TestConfigWriteNotAsTyped: what standard input or an argument cannot carry unchanged is refused, and nothing is sent.
 func TestConfigWriteNotAsTyped(t *testing.T) {
 	for _, x := range []struct {
