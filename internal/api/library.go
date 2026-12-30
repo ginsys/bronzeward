@@ -197,11 +197,11 @@ func checkLibraryText(s ingest.Sanitized, contract string) error {
 			return err != nil
 		}))
 	case len(decided.Refusals) > 0:
-		var paths []string
-		for _, r := range decided.Refusals {
-			paths = append(paths, places.Paths(s, r.Key)...)
+		keys := make([]places.Key, len(decided.Refusals))
+		for i, r := range decided.Refusals {
+			keys[i] = r.Key
 		}
-		return libraryRefusal("fragment-unreadable", paths)
+		return libraryRefusal("fragment-unreadable", places.Paths(s, keys...))
 	}
 	switch err := loadPatch(s); {
 	case errors.Is(err, ingest.ErrPatchLoad):

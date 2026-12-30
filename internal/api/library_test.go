@@ -370,9 +370,14 @@ func TestLibrarySaveChecks(t *testing.T) {
 		// The first document is empty and is not stored; the positions are still the submitted ones.
 		{"two versions", "---\n---\nversion: v1alpha1\nmachine:\n  env:\n    A: " + value + "\n---\nversion: v1beta1\n---\n", "fragment-unreadable",
 			[]string{"doc[1]/version", "doc[2]/version"}},
-		// The third document says nothing of the setting in dispute.
+		// The third document says nothing of the setting in dispute. The paths come document by document,
+		// within one a block before what is inside it, and each once.
 		{"a setting twice", "machine:\n  env:\n    A: a\n---\nmachine:\n  env:\n    A: " + value + "\n---\nmachine:\n  env:\n    B: b\n",
-			"fragment-unreadable", []string{"doc[0]", "doc[1]", "doc[2]", "doc[0]/machine/env/A", "doc[1]/machine/env/A"}},
+			"fragment-unreadable", []string{"doc[0]", "doc[0]/machine/env/A", "doc[1]", "doc[1]/machine/env/A", "doc[2]"}},
+		// Two settings are refused and both stand under each delete: each delete is named once.
+		{"a delete stated again", "machine:\n  env:\n    $patch: delete\n---\nmachine:\n  env:\n    $patch: delete\n---\nmachine:\n  env:\n    A: " + value + "\n    B: b\n",
+			"fragment-unreadable", []string{"doc[0]", "doc[0]/machine/env", "doc[1]", "doc[1]/machine/env",
+				"doc[2]", "doc[2]/machine/env/A", "doc[2]/machine/env/B"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if paths := refused(t, "later", c.doc, "k-library-later-"+string(rune('a'+i))+"-0123", c.rule); !slices.Equal(paths, c.paths) {
