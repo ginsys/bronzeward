@@ -372,6 +372,19 @@ func TestCardUnsupported(t *testing.T) {
 			"  - destination: 0.0.0.0/0\n    gateway: 192.0.2.2\n", nil, "eth0", "two default gateways"},
 		"a default gateway of each kind": {worker + cut + "LinkConfig\nname: eth0\nroutes:\n  - gateway: 192.0.2.1\n" +
 			"  - gateway: 2001:db8::1\n", nil, "eth0", ""},
+		"an encoded name over a VLAN": {list("      - interface: !!binary ZXRoMA==\n        vlans:\n          - vlanId: 10\n" +
+			"            dhcp: true\n"), nil, "eth0.10", "under a tag"},
+		"an encoded route source": {list("      - interface: eth0\n        routes:\n          - network: 0.0.0.0/0\n" +
+			"            gateway: 192.0.2.1\n            source: !!binary MTkyLjAuMi41\n"), nil, "eth0", "under a tag"},
+		"an encoded address": {worker + cut + "LinkConfig\nname: eth0\naddresses:\n  - address: !!binary MTkyLjAuMi41LzI0\n" +
+			"    scope: host\n", nil, "eth0", "under a tag"},
+		"an encoded gateway": {worker + cut + "LinkConfig\nname: eth0\nroutes:\n  - gateway: !!binary MjAwMTpkYjg6OjE=\n" +
+			"    metric: 50\n", nil, "eth0", "under a tag"},
+		"an encoded file content": {worker + "  files:\n    - path: /var/hello\n      op: create\n" +
+			"      content: !!binary aGVsbG8=\n", nil, "eth0", "This machine's configuration writes a setting under a tag"},
+		"a library's encoded file content": {listed, lib(worker + "  files:\n    - path: /var/hello\n      op: create\n" +
+			"      content: !!binary aGVsbG8=\n"), "eth0", "A library item writes a setting under a tag"},
+		"a secret reference":                  {worker + "  env: {A: !bwref r}\n  network:\n    interfaces:\n      - interface: eth0\n", nil, "eth0", ""},
 		"the network as an alias":             {worker + "  env: &n {interfaces: [{interface: eth0}]}\n  network: *n\n", nil, "eth0", ""},
 		"ignored, spelled another way":        {list("      - interface: eth0\n        ignore: TRUE\n"), nil, "eth0", "leave this card alone"},
 		"library chooses by hardware":         {worker, lib(list("      - deviceSelector:\n          hardwareAddr: \"aa:*\"\n")), "eth0", "by its hardware"},

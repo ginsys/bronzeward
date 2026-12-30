@@ -3183,6 +3183,9 @@ does. The refusal says which of these it is:
   a first list of its own would take the fragment's cards from the machine;
 - every card, where a fragment removes a link document or a DHCP document
   (`$patch: delete`);
+- every card, where one of those texts writes any setting, of the network or
+  not, under a tag that is not of its kind, such as `!!binary`: it cannot be
+  read here;
 - a card that the own text gives two default routes of one address family: a
   typed gateway cannot say which of them it takes;
 - a card that a fragment's list names, or that a fragment sets up beside the own
