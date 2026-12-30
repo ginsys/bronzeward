@@ -67,10 +67,10 @@ func (e *env) configWrite(act string, args []string) (err error) {
 	switch {
 	case len(pos) != want:
 		return refused("%s takes %s, got %d argument(s)", name, takes, len(pos))
-	case len(stdinUsers(file.v, "", e.tokenStdin)) > 1:
-		return refused("--file and --token-stdin read standard input, which only one of them can: give the token with --token-file")
-	case slices.ContainsFunc(append([]string{document.v}, pos[1:]...), func(s string) bool { return !utf8.ValidString(s) }):
-		return refused("the setting, the value or the document is not UTF-8 text")
+	case len(stdinUsers(file.v, "", false)) > 0 && e.tokenFromStdin():
+		return refused("--file and the token read standard input, which only one of them can: give the token in a file")
+	case slices.ContainsFunc(append([]string{document.v, machine.v}, pos[1:]...), func(s string) bool { return !utf8.ValidString(s) }):
+		return refused("the setting, the value, the document or the machine is not UTF-8 text")
 	case place.set == machine.set:
 		return refused("%s takes --place or --machine, one of the two", name)
 	case machine.set && machine.v == "":
@@ -192,6 +192,20 @@ func (e *env) configWrite(act string, args []string) (err error) {
 	return e.writeRefused(c, err, cluster, act, file, machine.set)
 }
 
+// tokenFromStdin reports that the automation token is read from what standard input is: --token-stdin, or a token file,
+// named where client.TokenInput is read from, that is the same file.
+func (e *env) tokenFromStdin() bool {
+	if e.tokenStdin {
+		return true
+	}
+	src := e.tokenFile
+	if x, err := e.selected(); src == "" && err == nil && x.Automation != nil {
+		src = x.Automation.TokenFile
+	}
+	src = cmp.Or(src, os.Getenv("BRONZEWARD_TOKEN_FILE"))
+	return src != "" && isStdin(src)
+}
+
 // writeRefused adds to a refusal of a write what the page says below it, and the command that goes on from there. It
 // reads the list for that, and looks up no revision to send by itself. file is --file as given.
 func (e *env) writeRefused(c *client.Client, err error, cluster, act string, file given, atMachine bool) error {
@@ -243,7 +257,14 @@ func (e *env) writeRefused(c *client.Client, err error, cluster, act string, fil
 			more = append(more, readAgain()...)
 		}
 	case "overlaps":
-		if row, _ := e.waiting(c, cluster, id); row != nil {
+		row, unread := e.waiting(c, cluster, id)
+		switch {
+		case id == "":
+		case unread != nil:
+			more = []string{"A change that waits is in the way, and it could not be read. See what waits: " + c.Context.Command("changes show "+client.ShellWord(cluster))}
+		case row == nil:
+			more = append([]string{"Not changed: the change that was in the way is gone. Run it again: " + again(0)}, readAgain()...)
+		default:
 			more = []string{sf("A change that waits holds this setting or is inside it. Waiting at %s: ", settingWords(deref(row.Document), deref(row.Pointer))) +
 				client.Printable(changeWords(*row, atMachine)) + ". Undo it first.",
 				"To undo it: " + undoLine(c, cluster, row.Id, row.Revision)}
@@ -534,7 +555,8 @@ func (e *env) changesUndo(args []string) (err error) {
 		row, unread := e.waiting(c, cluster, change)
 		switch {
 		case unread != nil:
-			return withLines(err, []string{sf("Nothing was undone: somebody changed %s. See what waits: ", label) + c.Context.Command("changes show "+client.ShellWord(cluster))})
+			return withLines(err, []string{sf("Nothing was undone: somebody changed %s, and what it is now could not be read. See what waits: ", label) +
+				c.Context.Command("changes show "+client.ShellWord(cluster))})
 		case row == nil:
 			return withLines(err, []string{sf("Nothing was undone. This was gone already: %s.", label)})
 		}

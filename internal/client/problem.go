@@ -165,7 +165,7 @@ func (p *Problem) Error() string {
 }
 
 // changesRoute is a route of a cluster's waiting changes.
-var changesRoute = regexp.MustCompile(`^[A-Z]+ /api/v1/clusters/[^/]+/changes($|[/?])`)
+var changesRoute = regexp.MustCompile(`^[A-Z]+ /api/v1/clusters/[^/?]+/changes($|[/?])`)
 
 // refusedPlanReasons say what a reason of a refused act (POST /approvals; persistence-api.md §9.2) means for its plan.
 var refusedPlanReasons = map[string]string{
