@@ -24,29 +24,34 @@ func TestCardKeeps(t *testing.T) {
 	for name, c := range map[string]struct {
 		own, library string
 		row          cardText
-		kept         bool
+		want         string
 	}{
 		"an old list": {cards("      - interface: eth0\n        mtu: 9000\n        dhcp: true\n        routes:\n" +
-			"          - network: 10.0.0.0/8\n            gateway: 192.0.2.254\n      - interface: eth1\n        dhcp: true\n"), "", static, true},
+			"          - network: 10.0.0.0/8\n            gateway: 192.0.2.254\n      - interface: eth1\n        dhcp: true\n"), "", static, ""},
 		"documents": {worker + cut + "LinkConfig\nname: eth0\nmtu: 9000\naddresses:\n  - address: 192.0.2.5/24\n" +
 			"routes:\n  - gateway: 192.0.2.254\n    metric: 100\n  - destination: 10.0.0.0/8\n    gateway: 192.0.2.254\n" +
 			cut + "LinkConfig\nname: eth1\naddresses:\n  - address: 198.51.100.10/24\n" +
-			cut + "DHCPv4Config\nname: eth0\nrouteMetric: 50\n", "", static, true},
-		"documents, DHCP stays with its settings": {worker + cut + "DHCPv4Config\nname: eth0\nrouteMetric: 50\n", "", dhcp, true},
-		"nowhere": {worker, "", static, true},
+			cut + "DHCPv4Config\nname: eth0\nrouteMetric: 50\n", "", static, ""},
+		"documents, DHCP stays with its settings": {worker + cut + "DHCPv4Config\nname: eth0\nrouteMetric: 50\n", "", dhcp, ""},
+		"nowhere": {worker, "", static, ""},
+		"link documents of two texts": {worker + cut + "LinkConfig\nname: eth2\nmtu: 9000\n",
+			"apiVersion: v1alpha1\nkind: LinkConfig\nname: eth1\nmtu: 1500\n", static, ""},
+		"a registry that the two orders read differently": {worker + cut + "RegistryMirrorConfig\nname: docker.io\n" +
+			"endpoints:\n  - url: https://own.example\n", "apiVersion: v1alpha1\nkind: RegistryMirrorConfig\nname: docker.io\n" +
+			"endpoints:\n  - url: https://library.example\n", static, ""},
 		"DHCPv4 comes and DHCPv6 stays off": {cards("      - interface: eth0\n        dhcp: false\n" +
-			"        dhcpOptions:\n          ipv6: true\n"), "", dhcp, true},
+			"        dhcpOptions:\n          ipv6: true\n"), "", dhcp, ""},
 		"DHCPv4 goes and DHCPv6 stays": {cards("      - interface: eth0\n        dhcp: true\n" +
-			"        dhcpOptions:\n          ipv6: true\n"), "", address, true},
+			"        dhcpOptions:\n          ipv6: true\n"), "", address, ""},
 		"a library's second list": {worker, "version: v1alpha1\nmachine:\n  env: {A: a}\n---\n" +
-			cards("      - interface: eth1\n        addresses: [198.51.100.9/24]\n"), address, false},
+			cards("      - interface: eth1\n        addresses: [198.51.100.9/24]\n"), address, cardNotKept},
 		"a library's link document twice": {worker, link + "mtu: 9000\n---\n" + link +
-			"addresses:\n  - address: 203.0.113.5/24\nroutes:\n  - gateway: 203.0.113.1\n", address, false},
-		"a null tag on the list": {worker + "  network:\n    interfaces: !!null [{interface: eth1, dhcp: true}]\n", "", address, false},
-		"an encoded name":        {cards("      - interface: !!binary ZXRoMA==\n        addresses: [203.0.113.5/24]\n"), "", address, false},
+			"addresses:\n  - address: 203.0.113.5/24\nroutes:\n  - gateway: 203.0.113.1\n", address, cardNotKept},
+		"a null tag on the list": {worker + "  network:\n    interfaces: !!null [{interface: eth1, dhcp: true}]\n", "", address, cardOrdersDiffer},
+		"an encoded name":        {cards("      - interface: !!binary ZXRoMA==\n        addresses: [203.0.113.5/24]\n"), "", address, cardNotKept},
 		"a library's encoded name": {worker, "apiVersion: v1alpha1\nkind: LinkConfig\nname: !!binary ZXRoMA==\n" +
-			"addresses:\n  - address: 203.0.113.5/24\n", address, false},
-		"stored texts that do not compose": {worker, "apiVersion: v1alpha1\nkind: LinkConfig\nname: eth5\nnosuch: 1\n", static, true},
+			"addresses:\n  - address: 203.0.113.5/24\n", address, cardNotKept},
+		"stored texts that do not compose": {worker, "apiVersion: v1alpha1\nkind: LinkConfig\nname: eth5\nnosuch: 1\n", static, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			read := func(text string) ingest.Sanitized {
@@ -66,8 +71,8 @@ func TestCardKeeps(t *testing.T) {
 			}
 			card.Name, card.Documents, card.Around = "eth0", true, []ingest.Sanitized{library}
 			texts := stored2(read(c.own), library)
-			if got := cardKeeps(places.Machine{Name: "walnut", Role: "worker"}, texts, card); got != c.kept {
-				t.Errorf("kept %v, want %v", got, c.kept)
+			if got := cardKeeps(&cardCheck{at: places.Machine{Name: "walnut", Role: "worker"}, texts: texts}, card); got != c.want {
+				t.Errorf("answered %q, want %q", got, c.want)
 			}
 		})
 	}
@@ -103,7 +108,7 @@ func TestCardRowNotWritten(t *testing.T) {
 		fits bool
 	}{{small, true}, {text, false}} {
 		row := waitingRow{act: "set", place: "machine", card: name, text: string(c.text)}
-		if _, fits, err := admittedCard(row, "v1.14", at, stored2(own, ingest.Sanitized{})); fits != c.fits || err != nil {
+		if _, fits, err := admittedCard(row, "v1.14", &cardCheck{at: at, texts: stored2(own, ingest.Sanitized{})}); fits != c.fits || err != nil {
 			t.Errorf("a row of %d bytes: fits %v, %v", len(c.text), fits, err)
 		}
 	}

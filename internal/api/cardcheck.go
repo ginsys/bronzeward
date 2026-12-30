@@ -16,45 +16,84 @@ import (
 	"github.com/ginsys/bronzeward/internal/places"
 )
 
-// cardKeeps reports whether writing c into a machine's own text, the first of texts, gives the card what c
-// states and changes nothing else of what the machine gets (persistence-api.md §3.7). Both sides are read
-// as the comparison reads them: by the place rules, composed by Talos, with one Preview, so that a secret
-// is the same text on both. Where the stored texts do not compose, or the row does not fit them, it has
-// nothing to say: the comparison tells why.
-func cardKeeps(at places.Machine, texts []placedText, c places.Card) bool {
-	own, unfit, err := places.Edit(texts[0].Body, []places.Change{{Act: places.ActSet, Key: places.CardList, Card: &c}})
-	if err != nil || len(unfit) > 0 {
-		return true
+// cardNotKept refuses a card whose write would not give the card what is typed, or would change something
+// else.
+const cardNotKept = "Writing this card would change something else of this machine's network, so it cannot be changed here yet."
+
+// cardOrdersDiffer refuses every card of a machine whose network cards the place rules read otherwise than
+// today's order does.
+const cardOrdersDiffer = "The texts of this machine give its network cards differently in today's order and by their place, " +
+	"so no card can be changed here yet."
+
+// cardCheck holds writes of cards against the texts of one machine, the own text first. What the machine
+// gets as they stand is composed once, for every card, with one Preview, so that a secret is the same text
+// in every composition.
+type cardCheck struct {
+	at      places.Machine
+	texts   []placedText
+	preview compile.Preview
+
+	composed, readable bool
+	today, was         composedMachine
+	refused            []places.Key
+}
+
+// standing composes the stored texts, in today's order and by the place rules, and reports whether both can
+// be read.
+func (k *cardCheck) standing() bool {
+	if k.composed {
+		return k.readable
 	}
-	plain := make([]places.Text, len(texts))
-	parts := make([]compile.Part, len(texts))
-	for i, t := range texts {
-		plain[i], parts[i] = t.Text, compile.Part{Text: t.Body, Keys: t.Keys}
+	k.composed = true
+	parts := make([]compile.Part, len(k.texts))
+	for i, t := range k.texts {
+		parts[i] = compile.Part{Text: t.Body, Keys: t.Keys}
 	}
-	var preview compile.Preview
-	today, ok := composedBy(&preview, parts)
-	if !ok {
-		return true
+	var ok bool
+	if k.today, ok = composedBy(&k.preview, parts); ok {
+		k.was, k.refused, k.readable = machineGets(&k.preview, k.at, k.plain())
 	}
-	was, stored, ok := machineGets(&preview, at, plain)
-	if !ok {
-		return true
+	return k.readable
+}
+
+// plain is the texts as the place rules take them.
+func (k *cardCheck) plain() []places.Text {
+	out := make([]places.Text, len(k.texts))
+	for i, t := range k.texts {
+		out[i] = t.Text
 	}
+	return out
+}
+
+// cardKeeps says why writing c into the machine's own text would not give the card what c states, or would
+// change something else of what the machine gets, "" where neither (persistence-api.md §3.7). Both sides
+// are read as the comparison reads them: by the place rules, composed by Talos. Where the stored texts do
+// not compose, or the row does not fit them, it has nothing to say: the comparison tells why.
+func cardKeeps(k *cardCheck, c places.Card) string {
+	own, unfit, err := places.Edit(k.texts[0].Body, []places.Change{{Act: places.ActSet, Key: places.CardList, Card: &c}})
+	if err != nil || len(unfit) > 0 || !k.standing() {
+		return ""
+	}
+	today, was := k.today, k.was
 	// What the place rules read otherwise than today's order, as a list under a null tag, they would read
 	// so on both sides.
 	if today.config.RunDefaultDHCPOperators() != was.config.RunDefaultDHCPOperators() ||
 		!reflect.DeepEqual(cardParts(besideCard(today.text, c)), cardParts(besideCard(was.text, c))) {
-		return false
+		return cardOrdersDiffer
 	}
+	plain := k.plain()
 	plain[0].Body = own
-	is, edited, ok := machineGets(&preview, at, plain)
-	if !ok || slices.ContainsFunc(edited, func(k places.Key) bool { return !slices.Contains(stored, k) }) {
-		return false
+	is, edited, ok := machineGets(&k.preview, k.at, plain)
+	if !ok || slices.ContainsFunc(edited, func(key places.Key) bool { return !slices.Contains(k.refused, key) }) {
+		return cardNotKept
 	}
 	before, after := cardReads(was.config, c.Name), cardReads(is.config, c.Name)
-	return sameSet(after.addresses, c.Addresses) && sameSet(after.gateways, c.Gateways) && after.dhcp4 == c.DHCP &&
-		after.dhcp6 == before.dhcp6 && is.config.RunDefaultDHCPOperators() == was.config.RunDefaultDHCPOperators() &&
-		reflect.DeepEqual(besideCard(is.text, c), besideCard(was.text, c))
+	if !sameSet(after.addresses, c.Addresses) || !sameSet(after.gateways, c.Gateways) || after.dhcp4 != c.DHCP ||
+		after.dhcp6 != before.dhcp6 || is.config.RunDefaultDHCPOperators() != was.config.RunDefaultDHCPOperators() ||
+		!reflect.DeepEqual(besideCard(is.text, c), besideCard(was.text, c)) {
+		return cardNotKept
+	}
+	return ""
 }
 
 // composedMachine is what a machine gets, as text and as Talos loads it.
@@ -94,13 +133,15 @@ func composedBy(p *compile.Preview, parts []compile.Part) (out composedMachine, 
 	return out, err == nil
 }
 
-// cardParts is what states network cards in the documents of besideCard: the old list and every document
-// beside the configuration.
+// cardParts is what states network cards in the documents of besideCard: the old list and the documents
+// that configure network cards.
 func cardParts(docs []any) (out []any) {
 	for _, d := range docs {
 		doc, _ := d.(map[string]any)
-		if doc["kind"] != nil {
-			out = append(out, doc)
+		if kind, _ := doc["kind"].(string); kind != "" {
+			if places.ConfiguresCards(kind) {
+				out = append(out, doc)
+			}
 			continue
 		}
 		machine, _ := doc["machine"].(map[string]any)
@@ -190,7 +231,8 @@ func besideCard(text []byte, c places.Card) []any {
 		default:
 			delete(doc, "addresses")
 			dropDefaultRoutes(doc, "destination")
-			if len(doc) == 3 { // apiVersion, kind and name: the write makes such a document
+			// apiVersion, kind and name are left of a document that the write makes.
+			if rest, _ := filled(doc).(map[string]any); len(rest) == 3 {
 				continue
 			}
 		}

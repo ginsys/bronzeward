@@ -269,7 +269,7 @@ func TestEditCardSpellings(t *testing.T) {
 						seen["refused"]++
 						continue
 					}
-					if !cardKeeps(places.Machine{Name: "walnut", Role: "worker"}, stored2(ownText, libraryText), c) {
+					if cardKeeps(&cardCheck{at: places.Machine{Name: "walnut", Role: "worker"}, texts: stored2(ownText, libraryText)}, c) != "" {
 						seen["not kept"]++
 						continue
 					}

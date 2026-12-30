@@ -191,9 +191,6 @@ func cardSecret() error {
 		with("rule", string(ingest.TypedSecret))
 }
 
-// cardNotKept refuses a card whose write cardKeeps does not take.
-const cardNotKept = "Writing this card would change something else of this machine's network, so it cannot be changed here yet."
-
 // cardTexts are a machine's own text and the other texts that count for it, for a caller who passes.
 func cardTexts(ctx context.Context, tx *sql.Tx, q *request, cluster, machine string) (at standingMachine, own ingest.Sanitized, around []ingest.Sanitized, err error) {
 	machines, sources, err := sourcesAt(ctx, tx, q, cluster, "machine", machine)
@@ -286,8 +283,10 @@ func writeCard(ctx context.Context, tx *sql.Tx, q *request, in *changeInput, clu
 	if err != nil {
 		return result{}, err
 	}
-	if len(texts) > 0 && !cardKeeps(at, texts, c) {
-		return result{}, refuse(http.StatusUnprocessableEntity, "validation-failed", cardNotKept).with("rule", "not-built")
+	if len(texts) > 0 {
+		if why := cardKeeps(&cardCheck{at: at, texts: texts}, c); why != "" {
+			return result{}, refuse(http.StatusUnprocessableEntity, "validation-failed", why).with("rule", "not-built")
+		}
 	}
 	stored := cardText{Addresses: []string{}, Gateways: []string{}, DHCP: c.DHCP}
 	for _, a := range c.Addresses {
@@ -353,7 +352,8 @@ func (b *changeBody) hide() {
 
 // admittedCard is the change that a stored card row makes over the texts of a machine, the own text
 // first, and whether the write would still take its value and its place.
-func admittedCard(r waitingRow, contract string, at places.Machine, texts []placedText) (places.Change, bool, error) {
+func admittedCard(r waitingRow, contract string, check *cardCheck) (places.Change, bool, error) {
+	texts := check.texts
 	c := places.Change{Act: places.Act(r.act), Key: places.CardList}
 	// The write stores this JSON and no other, at one machine.
 	t, ok := storedCard(r.text)
@@ -373,5 +373,5 @@ func admittedCard(r waitingRow, contract string, at places.Machine, texts []plac
 		return c, false, err
 	}
 	c.Card = &card
-	return c, cardKeeps(at, texts, card), nil
+	return c, cardKeeps(check, card) == "", nil
 }
