@@ -1831,7 +1831,7 @@ unmeasured.
    patch by the renderer's native merge, in `metal`, `container` and `cloud`
    alike: the document's validation reads no mode (line 115). Only the
    contracts the PoC compiles are concerned (§10.2: the supported contracts,
-   v1.14 only, all v1.12 or above for this document); the legacy `machine.network.hostname` is
+   v1.14 and v1.15, both v1.12 or above for this document); the legacy `machine.network.hostname` is
    never written. Alternatives: `metal` only, which leaves a named container
    or cloud node with a name and no effect and needs a second rule for no
    measured reason; the legacy field, which v1.14 refuses beside the document.
@@ -3096,7 +3096,7 @@ outcomes through both implementations (E3 §4.3); the choice belongs to
   v1.13 renderer's output was accepted by the v1.13.6 node and a v1.14
   renderer's was refused (E3 §8).
 - **The PoC compiles only the contracts on the list of supported contracts
-  (choices §16.25 and §16.33), and the list holds v1.14 only.** A v1.12
+  (choices §16.25 and §16.33), and the list holds v1.14 and v1.15.** A v1.12
   contract was also accepted, but v1.10 and v1.11 contracts were refused in
   immediate mode (E3 §4.3), and the PoC applies in `no-reboot` mode only.
   Adding a cluster, publication and discovery read the same list.
@@ -3867,7 +3867,7 @@ in place as
     Until ginsys/bronzeward#1213 the contract had to equal the machinery's
     minor, so moving the module would have refused every cluster on the
     earlier contract and the library could not move first. Now one list,
-    which holds v1.14 only, is read by adding a cluster, by publication and
+    which holds v1.14 and, since ginsys/bronzeward#1212, v1.15, is read by adding a cluster, by publication and
     by discovery. An entry newer than the machinery is refused, because the
     machinery renders a newer contract silently as its own (E3 §4.1). The
     Kubernetes window belongs to the entry. A contract joins the list with a

@@ -21,7 +21,7 @@ The fixture pins, in [`fixtures/versions.env`](../../fixtures/versions.env):
 | PostgreSQL | `postgres:17-alpine`, by digest |
 
 Its cluster is one control plane and one worker, in containers: no reboot, no disks, no installer.
-Results hold for that topology only. Results recorded before the move to v1.14.5 are from Talos v1.13.6 and say so; results recorded before the move to v1.14.7 are from v1.14.5 and say so; the fixture now runs v1.14.7.
+Results hold for that topology only. A cluster can also have Talos v1.15; the fixture does not run it. Results recorded before the move to v1.14.5 are from Talos v1.13.6 and say so; results recorded before the move to v1.14.7 are from v1.14.5 and say so; the fixture now runs v1.14.7.
 
 ## Not covered
 

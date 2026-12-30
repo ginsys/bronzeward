@@ -82,7 +82,7 @@ Three accepted rules bound this specification and stay as they are:
 - **Which version.** The version in use is the cluster's contract, for example `v1.14`. The cluster record
   holds it and the compiler pins it to the running minor of the nodes
   ([compilation §10.2](compilation.md#102-pinning-and-refusals)). The list of supported contracts holds
-  v1.14 only. Only a contract on that list has a schema in the web build.
+  v1.14 and v1.15. Only a contract on that list has a schema in the web build.
 - **How it reaches the page.** The content policy allows no third-party fetch
   ([client contracts §10.2](client-contracts.md#102-script-and-content-policy)). So the schema is a build
   asset of the web console, one per supported contract, copied from a Talos module of that contract's
@@ -122,7 +122,8 @@ Three accepted rules bound this specification and stay as they are:
      inside its free-form `config`, so the row names the whole `/config`; and the SideroLink document redacts the
      join token inside its `apiUrl`, so the row names the whole URL. A field the schema does not describe is never a
      form field (it shows under *Other settings*), so it needs no row. A test fails when a row names a kind or a
-     path the schema lacks.
+     path the schema lacks. The table of v1.15 has two rows more, for the cloud-init `metaData` and `networkConfig`
+     of a virtual machine document.
   3. **A pre-save list of the other text values, and the person's own marking** (built, item 5b). Directly
      above *Save*, in the form and in the text editor, the page lists every string value of the held text that
      is not empty, not a reference and that no mark takes in whole, not only the values changed in this edit. A string that
@@ -140,7 +141,8 @@ Three accepted rules bound this specification and stay as they are:
   the typed document that has a YAML name was set, and nothing more: it never means that every secret was
   found. `partial` lists the fields the fill could not set. `unfilled` is a kind that could not be loaded, with
   the reason. For contract v1.14, generated with machinery v1.15.0, of the 89 kinds in the schema: 73 are complete, 15
-  are partial and 1 is unfilled; 17 kinds hold secret fields (40 paths). Every partial kind misses only fields of
+  are partial and 1 is unfilled; 17 kinds hold secret fields (40 paths). For contract v1.15, of the 106 kinds in the
+  schema: 89 are complete, 16 are partial and 1 is unfilled; 21 kinds hold secret fields (45 paths). Every partial kind misses only fields of
   free-form interface type, such as a Kubernetes resource list or an audit policy body. **A document's own
   redaction can reach inside such a field**, and the generated list does not show it. So a test finds every kind
   that redacts and has a field the generator did not set, and fails unless a table in the test records what a
@@ -154,7 +156,8 @@ Three accepted rules bound this specification and stay as they are:
   hold no secret. The generated paths of the legacy document include some the module's schema does not
   describe (for example `/cluster/secret`); the form never meets those, because the schema cannot place them.
   The same holds for three paths that machinery v1.15.0 adds, fields that contract v1.14 does not have: an
-  authorizer's kubeconfig, a credential provider's file content and a BGP neighbor's password.
+  authorizer's kubeconfig, a credential provider's file content and a BGP neighbor's password. The list of v1.15 holds
+  them, as it holds the key of an etcd CA document.
   **No option promises that every secret is found:** a secret that Talos does not mark, the addendum does not
   name and nobody marks is stored as a plain value, exactly as in today's text box. A test in
   `internal/compile/secretgen` fails when the committed file differs from a fresh generation, when a contract
@@ -303,19 +306,20 @@ Three accepted rules bound this specification and stay as they are:
     fragment starts as a form: where the held text holds no document, the editor offers the kinds of document of the draft
     cluster's contract in place of the text box, and *Edit as text* stays one press away. Where it holds one, the same
     choice sits behind *Add another document* under the fields. The text of the document is never typed first.
-    - **The kinds** are every document kind of the schema's top-level choice (89 for v1.14, so the list is tested against the
-      schema), by name and the first line of its description, in the schema's order within a group, with a search over both.
-      The legacy `v1alpha1` document is one of them, named *v1alpha1 configuration*. The schema writes some line breaks of a
+    - **The kinds** are every document kind of the schema's top-level choice (89 for v1.14 and, without
+      `InlineDataVolumeConfig`, 105 for v1.15, so the list is tested against the schema), by name and the first line of its description, in the schema's order within a group, with a search over both.
+      The server takes no `InlineDataVolumeConfig`
+      ([compilation §2.3](compilation.md#23-pipeline), step 2), so it is not offered. The legacy `v1alpha1` document is one of them, named *v1alpha1 configuration*. The schema writes some line breaks of a
       description as the two characters backslash and `n`; the form reads them as line breaks, for these lines and for field
       help alike.
     - **The groups** ([ginsys/bronzeward#1543](https://github.com/ginsys/bronzeward/issues/1543)) put the kinds under
       headings, so a person who knows what they want to set finds it without reading 89 names. A kind stands in the group of
       the Talos package the schema names it in (the part of its definition name before the dot), so no kind is placed by hand:
-      *Network* (`network`), *Kubernetes* (`k8s`), *Disks and volumes* (`block`, `storage`), *System and runtime* (`runtime`,
-      `hardware`, `extensions`, `security`, `container`), *Images and registries* (`cri`), *Discovery and SideroLink*
+      *Network* (`network`), *Kubernetes* (`k8s`), *etcd* (`etcd`), *Disks and volumes* (`block`, `storage`), *System and
+      runtime* (`runtime`, `hardware`, `extensions`, `security`, `container`), *Virtual machines* (`hypervisor`), *Images and registries* (`cri`), *Discovery and SideroLink*
       (`cluster`, `siderolink`) and *The whole configuration, old form* (`v1alpha1`). A package no group names stands under
-      *Other kinds*, so a later Talos version's new package is listed and never lost; the v1.14 test asserts that none stands
-      there. A search hides a group with no match.
+      *Other kinds*, so a later Talos version's new package is listed and never lost; the tests of v1.14 and v1.15 assert that
+      none stands there. A search hides a group with no match.
     - **The marks** ([ginsys/bronzeward#1543](https://github.com/ginsys/bronzeward/issues/1543)). A kind that a machine of
       the draft's cluster already sets carries *already set*, read from `GET /clusters/{id}/document-kinds`
       ([persistence API, section 3.2.5](persistence-api.md#325-the-document-kinds-a-clusters-machines-set), API revision 48): the

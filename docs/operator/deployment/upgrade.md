@@ -238,7 +238,7 @@ ResourceSet's. It ran once on a cluster in use, without the volumes the two prog
 ### The update to the Talos v1.15 library
 
 `v0.1.0-alpha.2` brings the Talos library v1.15.0, which Bronzeward reads and checks configurations with. Your
-machines stay on Talos v1.14, and v1.14 stays the only Talos version a cluster can have. The update itself
+machines stay on Talos v1.14, and in `v0.1.0-alpha.2` v1.14 stays the only Talos version a cluster can have. The update itself
 changes nothing on a machine.
 
 Run the [library check](#check-the-stored-configurations) first. It names each stored configuration that the
