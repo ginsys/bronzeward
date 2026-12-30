@@ -83,7 +83,8 @@ export function lineOf(a: Comparison): string {
     return more === "" ? NONE_REACHES : `${NONE_REACHES} ${more}`;
   }
   if (a.withheld) return "Not compared for you";
-  const changed = a.settings.filter((s) => s.changed === true).length;
+  // Nothing is composed at a setting that the place rules refuse: the server says it changed, and no value is known.
+  const changed = a.settings.filter((s) => s.changed === true && s.would?.decidedBy !== "undecided").length;
   const parts = [changed > 0 && (changed === 1 ? "1 setting changes" : `${changed} settings change`), unread, cannot].filter((p) => p !== false);
   // A change at a role is listed as not reaching where no role is recorded: the line then never reads "Nothing changes" alone.
   const whole = a.changes.every((c) => c.reaches);

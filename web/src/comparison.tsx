@@ -33,6 +33,8 @@ interface Props {
   readonly machines: readonly Machine[];
   // The place of a change, as the list above names it.
   readonly placeOf: (c: Change) => string;
+  // The last read of the machines failed: `machines` is from the one before.
+  readonly stale: boolean;
   // How often the list was asked for again.
   readonly read: number;
   readonly readAgain: () => void;
@@ -46,7 +48,7 @@ export function Comparisons(props: Props) {
   return <Section {...props} />;
 }
 
-function Section({ cluster, changes, machines, placeOf, read, readAgain }: Props) {
+function Section({ cluster, changes, machines, placeOf, stale, read, readAgain }: Props) {
   const shared = sharedAddresses(machines);
   const reached = asked(changes, machines)
     .map((m) => ({ id: m.id, name: machineText(m, shared) }))
@@ -99,7 +101,7 @@ function Section({ cluster, changes, machines, placeOf, read, readAgain }: Props
           {open.has(m.id) && m.answer !== undefined && <One cluster={cluster} answer={m.answer} changes={changes} placeOf={placeOf} />}
         </details>
       ))}
-      {others > 0 && <p>{others === 1 ? "The other machine keeps what it gets today." : `The other ${others} machines keep what they get today.`}</p>}
+      {others > 0 && !stale && <p>{others === 1 ? "The other machine keeps what it gets today." : `The other ${others} machines keep what they get today.`}</p>}
     </section>
   );
 }
@@ -119,6 +121,9 @@ function One({ cluster, answer: a, changes, placeOf }: { cluster: string; answer
     const c = change(id);
     return c === undefined ? undefined : c.machine !== undefined ? "for this machine" : `at ${placeOf(c)}`;
   }).filter((p) => p !== undefined))].map((p) => <div key={p} className="from">A change {p} touches it.</div>);
+  // A setting that the place rules refuse, and whose refusal names no change to undo.
+  const unnamed = (s: ComparedSetting) => s.would?.decidedBy === "undecided"
+    && !(a.blocked ?? []).some((b) => b.change !== undefined && b.settings?.some((x) => x.document === s.document && x.pointer === s.pointer));
   return (
     <div className="machine-said">
       <p className="from">Read {when(readAt)}. <Ref to={machineConfigurationPath(cluster, a.machine.id)}>Configuration of this machine</Ref></p>
@@ -146,7 +151,7 @@ function One({ cluster, answer: a, changes, placeOf }: { cluster: string; answer
       })}
       <Refused answer={{ refused: a.refused ?? [] }} view={NO_MACHINES} />
       <ul>
-        {listed(a).map((s) => <Line key={JSON.stringify([s.document, s.pointer])} setting={s} role={role} touches={touches} />)}
+        {listed(a).map((s) => <Line key={JSON.stringify([s.document, s.pointer])} setting={s} role={role} unnamed={unnamed(s)} touches={touches} />)}
       </ul>
     </div>
   );
@@ -183,7 +188,7 @@ function Side({ label, value: v, of, role }: { label: string; value: Compared | 
   );
 }
 
-function Line({ setting: s, role, touches }: { setting: ComparedSetting; role: string; touches: (ids: readonly string[]) => React.ReactNode }) {
+function Line({ setting: s, role, unnamed, touches }: { setting: ComparedSetting; role: string; unnamed: boolean; touches: (ids: readonly string[]) => React.ReactNode }) {
   // Without `changed` nothing is compared: under today's order only today's side is told, to a person who may not read the
   // settings neither side.
   // `own` also marks what the roles and All machines typed: only a text at the machine's own place is its own.
@@ -206,7 +211,7 @@ function Line({ setting: s, role, touches }: { setting: ComparedSetting; role: s
         {stays && <Side label="Stays" value={s.would} of={s} role={role} />}
         {keepsOwn && <p className="note">This machine keeps its own.</p>}
         {s.changed === undefined && s.stored !== undefined && <Side label="Today" value={s.stored} of={s} role={role} />}
-        {(s.changed === undefined || (moves && s.would === undefined && s.stored === undefined)) && touches(s.changes)}
+        {(s.changed === undefined || unnamed || (moves && s.would === undefined && s.stored === undefined)) && touches(s.changes)}
       </div>
     </li>
   );
