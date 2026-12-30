@@ -5,7 +5,7 @@
 // and cluster B of the page are CL and OTHER here. Every value is synthetic.
 import { $, $$, browser, expect } from "@wdio/globals";
 import { FIXTURE_PAGE } from "../auth.conf.ts";
-import { api, disposable, fixtureSignIn, focusIn, fromTitle, hex, itNarrow, measure, narrow, overflows, tabTo, writes } from "./helpers.ts";
+import { api, disposable, fixtureSignIn, focusIn, fromTitle, hex, itNarrow, measure, narrow, overflows, pickByKeys, tabTo, writes } from "./helpers.ts";
 
 const SERVER = /^Server .+, API revision \d+$/;
 // A well-formed identifier (128-bit lower-case base32, so the last character is one whose low two bits are zero): the server
@@ -62,6 +62,9 @@ describe("shared fragments on the draft page and the shared fragment page (#1193
     await expect($("main h2")).toHaveText("New fragment");
     await field("INPUT", "the name");
     await browser.keys(name);
+    // An empty library has no cluster to take the version from, so the person picks it.
+    await field("SELECT", "the Talos version");
+    await pickByKeys("v1.14");
     await $("main").$("label=Search the kinds").waitForExist({ timeout: 20_000 });
     await field("INPUT", "the search of the kinds");
     await browser.keys("dummylink");
