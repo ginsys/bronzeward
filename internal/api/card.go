@@ -59,14 +59,9 @@ func (in *changeInput) checkCard() error {
 	if in.Addresses != nil {
 		addresses = *in.Addresses
 	}
-	size := 0
-	for _, s := range slices.Concat(addresses, in.Gateways) {
-		size += len(s) + 3
-	}
-	switch {
-	case size > maxChangeValue:
-		return refuse(http.StatusUnprocessableEntity, "validation-failed",
-			fmt.Sprintf("the addresses and gateways are at most %d bytes", maxChangeValue)).with("rule", "too-long")
+	switch err := cardTooLong(addresses, in.Gateways); {
+	case err != nil:
+		return err
 	case in.Act != "set":
 		return nil // refused in the transaction, after the checks that come first
 	case in.Addresses == nil:
@@ -75,6 +70,29 @@ func (in *changeInput) checkCard() error {
 		return errors.New("dhcp is required")
 	}
 	return nil
+}
+
+// cardTooLong is the refusal of a card over the bound of a value, nil where it fits.
+func cardTooLong(addresses, gateways []string) error {
+	size := 0
+	for _, s := range slices.Concat(addresses, gateways) {
+		size += len(s) + 3
+	}
+	if size <= maxChangeValue {
+		return nil
+	}
+	return refuse(http.StatusUnprocessableEntity, "validation-failed",
+		fmt.Sprintf("the addresses and gateways are at most %d bytes", maxChangeValue)).with("rule", "too-long")
+}
+
+// storedCard is the card that a row's text states, where it is the text that the write stores.
+func storedCard(text string) (cardText, bool) {
+	var t cardText
+	if json.Unmarshal([]byte(text), &t) != nil || t.Addresses == nil || t.Gateways == nil {
+		return t, false
+	}
+	b, err := json.Marshal(t)
+	return t, err == nil && string(b) == text
 }
 
 // notBuiltCard is the refusal of what a body with a card cannot do, at any machine, nil for none.
@@ -173,26 +191,30 @@ func cardSecret() error {
 		with("rule", string(ingest.TypedSecret))
 }
 
+// cardNotKept refuses a card whose write cardKeeps does not take.
+const cardNotKept = "Writing this card would change something else of this machine's network, so it cannot be changed here yet."
+
 // cardTexts are a machine's own text and the other texts that count for it, for a caller who passes.
-func cardTexts(ctx context.Context, tx *sql.Tx, q *request, cluster, machine string) (own ingest.Sanitized, around []ingest.Sanitized, err error) {
+func cardTexts(ctx context.Context, tx *sql.Tx, q *request, cluster, machine string) (at standingMachine, own ingest.Sanitized, around []ingest.Sanitized, err error) {
 	machines, sources, err := sourcesAt(ctx, tx, q, cluster, "machine", machine)
 	if err != nil {
-		return own, nil, err
+		return at, own, nil, err
 	}
 	bodies, over, err := storedSources(sources)
 	if err != nil {
-		return own, nil, err
+		return at, own, nil, err
 	}
 	for _, m := range machines {
+		at = standingMachine{snapshotMachine: m, sources: sources}
 		own = bodies[m.importBase]
 		for _, f := range m.fragments {
 			around = append(around, bodies[f])
 		}
 	}
 	if over != nil {
-		return own, around, textOverBound(over) // with the texts that can be read
+		return at, own, around, textOverBound(over) // with the texts that can be read
 	}
-	return own, around, nil
+	return at, own, around, nil
 }
 
 // writeCard is writeChange for a card at a machine, after the caller passed.
@@ -231,11 +253,12 @@ func writeCard(ctx context.Context, tx *sql.Tx, q *request, in *changeInput, clu
 		return result{}, refuse(http.StatusConflict, "conflict", "a change that waits holds the list of network cards; undo it first").
 			with("rule", "overlaps").with("change", other)
 	}
+	var stands standingMachine
 	var own ingest.Sanitized
 	var around []ingest.Sanitized
 	var over error // a stored text that cannot be read, said after what the others say
 	if _, rendered := compile.DecodeData[contract]; rendered {
-		own, around, err = cardTexts(ctx, tx, q, cluster, machine)
+		stands, own, around, err = cardTexts(ctx, tx, q, cluster, machine)
 		var no *refusal
 		if errors.As(err, &no) {
 			over, err = err, nil
@@ -258,6 +281,13 @@ func writeCard(ctx context.Context, tx *sql.Tx, q *request, in *changeInput, clu
 	c, err := admitCard(cardText{*in.Addresses, in.Gateways, *in.DHCP}, name, contract, own, around)
 	if err != nil {
 		return result{}, err
+	}
+	at, texts, err := storedTexts(stands)
+	if err != nil {
+		return result{}, err
+	}
+	if len(texts) > 0 && !cardKeeps(at, texts, c) {
+		return result{}, refuse(http.StatusUnprocessableEntity, "validation-failed", cardNotKept).with("rule", "not-built")
 	}
 	stored := cardText{Addresses: []string{}, Gateways: []string{}, DHCP: c.DHCP}
 	for _, a := range c.Addresses {
@@ -309,8 +339,8 @@ func (b *changeBody) typed(text string) {
 		b.Value = &text
 		return
 	}
-	var t cardText
-	if json.Unmarshal([]byte(text), &t) != nil {
+	t, ok := storedCard(text)
+	if !ok {
 		return // a text that the write would not store; the comparison says that it does not fit
 	}
 	b.Addresses, b.Gateways, b.DHCP = &t.Addresses, &t.Gateways, &t.DHCP
@@ -323,16 +353,12 @@ func (b *changeBody) hide() {
 
 // admittedCard is the change that a stored card row makes over the texts of a machine, the own text
 // first, and whether the write would still take its value and its place.
-func admittedCard(r waitingRow, contract string, texts []placedText) (places.Change, bool, error) {
+func admittedCard(r waitingRow, contract string, at places.Machine, texts []placedText) (places.Change, bool, error) {
 	c := places.Change{Act: places.Act(r.act), Key: places.CardList}
 	// The write stores this JSON and no other, at one machine.
-	var t cardText
-	if c.Act != places.ActSet || r.place != "machine" || !cardName(r.card) || json.Unmarshal([]byte(r.text), &t) != nil ||
-		t.Addresses == nil || t.Gateways == nil {
+	t, ok := storedCard(r.text)
+	if c.Act != places.ActSet || r.place != "machine" || !cardName(r.card) || !ok || cardTooLong(t.Addresses, t.Gateways) != nil {
 		return c, false, nil
-	}
-	if b, err := json.Marshal(t); err != nil || string(b) != r.text {
-		return c, false, err
 	}
 	var around []ingest.Sanitized
 	for _, o := range texts[1:] {
@@ -343,6 +369,9 @@ func admittedCard(r waitingRow, contract string, texts []placedText) (places.Cha
 	if errors.As(err, &no) {
 		return c, false, nil
 	}
+	if err != nil {
+		return c, false, err
+	}
 	c.Card = &card
-	return c, err == nil, err
+	return c, cardKeeps(at, texts, card), nil
 }

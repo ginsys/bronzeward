@@ -1,76 +1,19 @@
 package places
 
 import (
-	"fmt"
 	"net/netip"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/siderolabs/talos/pkg/machinery/config/config"
-	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
 	"github.com/siderolabs/talos/pkg/machinery/nethelpers"
 
 	"github.com/ginsys/bronzeward/internal/compile"
 	"github.com/ginsys/bronzeward/internal/ingest"
+	"github.com/ginsys/bronzeward/internal/places/placestest"
 )
 
-// talosReads is what Talos' own loader takes from a text for each card: its addresses, routes and DHCP,
-// whatever form states them, and whether Talos still runs DHCP on cards that no text names.
-func talosReads(t *testing.T, text ingest.Sanitized) string {
-	t.Helper()
-	cfg, err := configloader.NewFromBytes(text.Documents())
-	if err != nil {
-		t.Fatalf("Talos does not load the edited text: %v\n%s", err, text.Documents())
-	}
-	route := func(card, destination, gateway string) string {
-		if destination == "" || strings.HasSuffix(destination, "/0") {
-			destination = "default"
-		}
-		return fmt.Sprintf("%s route %s via %s", card, destination, gateway)
-	}
-	var out []string
-	if m := cfg.Machine(); m != nil {
-		for _, d := range m.Network().Devices() {
-			for _, a := range d.Addresses() {
-				out = append(out, d.Interface()+" address "+a)
-			}
-			for _, r := range d.Routes() {
-				out = append(out, route(d.Interface(), r.Network(), r.Gateway()))
-			}
-			if d.DHCP() && d.DHCPOptions().IPv4() {
-				out = append(out, d.Interface()+" dhcp4")
-			}
-			if d.DHCP() && d.DHCPOptions().IPv6() {
-				out = append(out, d.Interface()+" dhcp6")
-			}
-		}
-	}
-	for _, l := range cfg.NetworkCommonLinkConfigs() {
-		for _, a := range l.Addresses() {
-			out = append(out, l.Name()+" address "+a.Address().String())
-		}
-		for _, r := range l.Routes() {
-			destination, gateway := "", ""
-			if d, ok := r.Destination().Get(); ok {
-				destination = d.String()
-			}
-			if g, ok := r.Gateway().Get(); ok {
-				gateway = g.String()
-			}
-			out = append(out, route(l.Name(), destination, gateway))
-		}
-	}
-	for _, d := range cfg.NetworkDHCPConfigs() {
-		kind := " dhcp6"
-		if _, ok := d.(config.NetworkDHCPv4Config); ok {
-			kind = " dhcp4"
-		}
-		out = append(out, d.Name()+kind)
-	}
-	slices.Sort(out)
-	return strings.Join(append(out, fmt.Sprintf("default DHCP %v", cfg.RunDefaultDHCPOperators())), "\n")
-}
+var talosReads = placestest.TalosReads
 
 func card(name string, dhcp bool, addressesAndGateways ...string) *Card {
 	c := &Card{Name: name, DHCP: dhcp, Documents: true}
@@ -409,27 +352,26 @@ func TestCardUnsupported(t *testing.T) {
 		"library's default route":            {worker, lib("apiVersion: v1alpha1\nkind: LinkConfig\nname: eth0\nroutes:\n  - gateway: 192.0.2.1\n"), "eth0", ""},
 		"library's default route and another": {worker, lib("apiVersion: v1alpha1\nkind: LinkConfig\nname: eth0\nroutes:\n" +
 			"  - gateway: 192.0.2.1\n  - destination: 10.0.0.0/8\n    gateway: 192.0.2.254\n"), "eth0", "more than plain"},
-		"library's route with a metric":       {worker, lib(link + "routes:\n  - gateway: 192.0.2.1\n    metric: 9\n"), "eth0", "more than plain"},
-		"library's address with more":         {worker, lib(link + "addresses:\n  - address: 192.0.2.5/24\n    routePriority: 9\n"), "eth0", "more than plain"},
-		"library leaves a list out":           {worker, lib(link + "addresses:\n  $patch: delete\n"), "eth0", "more than plain"},
-		"library's plain lists and more":      {worker, lib(link + "mtu: 9000\naddresses:\n  - address: 192.0.2.5/24\nroutes:\n  - destination: 0.0.0.0/0\n    gateway: 192.0.2.1\n"), "eth0", ""},
-		"library removes a document":          {worker, lib(link + "$patch: delete\n"), "eth1", "removes a network setting"},
-		"own removes a document":              {worker + cut + "LinkConfig\nname: eth9\n$patch: delete\n", nil, "eth1", ""},
-		"own alias":                           {worker + cut + alias, nil, "eth0", "second name"},
-		"library's alias":                     {worker, lib("apiVersion: v1alpha1\nkind: " + alias), "eth0", "second name"},
-		"list and addresses in documents":     {list("      - interface: eth0\n") + cut + "LinkConfig\nname: eth0\naddresses:\n  - address: 192.0.2.5/24\n", nil, "eth0", "both"},
-		"list and a DHCP document":            {list("      - interface: eth0\n") + cut + "DHCPv4Config\nname: eth0\n", nil, "eth0", "both"},
-		"list and a bare document":            {list("      - interface: eth0\n") + cut + "LinkConfig\nname: eth0\nmtu: 9000\n", nil, "eth0", ""},
-		"a selector that is null":             {list("      - interface: eth0\n        deviceSelector: null\n"), nil, "eth0", ""},
-		"library's lists that are null":       {worker, lib(link + "mtu: 9000\naddresses: null\nroutes: ~\n"), "eth0", ""},
-		"an encoded name":                     {list("      - interface: !!binary ZXRoMA==\n"), nil, "ZXRoMA==", "cannot be read here"},
-		"an encoded destination":              {worker + cut + "LinkConfig\nname: eth0\nroutes:\n  - destination: !!binary MC4wLjAuMC8w\n    gateway: 192.0.2.1\n", nil, "eth0", "cannot be read here"},
-		"library's encoded name":              {worker, lib("apiVersion: v1alpha1\nkind: LinkConfig\nname: !!binary ZXRoMA==\n"), "eth0", "cannot be read here"},
-		"a null tag on the list":              {worker + "  network:\n    interfaces: !!null [{interface: eth1}]\n", nil, "eth0", "cannot be read here"},
-		"a text tag on the list":              {worker + "  network:\n    interfaces: !!str [{interface: eth1}]\n", nil, "eth0", "cannot be read here"},
-		"a null tag on the network":           {worker + "  network: !!null {interfaces: [{interface: eth1}]}\n", nil, "eth0", "cannot be read here"},
-		"a map tag on a list":                 {worker + cut + "LinkConfig\nname: eth0\naddresses: !!map [{address: 192.0.2.5/24}]\n", nil, "eth0", "cannot be read here"},
-		"a card named like a date":            {list("      - interface: eth0\n      - interface: 2026-12-30\n"), nil, "eth0", ""},
+		"library's route with a metric":   {worker, lib(link + "routes:\n  - gateway: 192.0.2.1\n    metric: 9\n"), "eth0", "more than plain"},
+		"library's address with more":     {worker, lib(link + "addresses:\n  - address: 192.0.2.5/24\n    routePriority: 9\n"), "eth0", "more than plain"},
+		"library leaves a list out":       {worker, lib(link + "addresses:\n  $patch: delete\n"), "eth0", "more than plain"},
+		"library's plain lists and more":  {worker, lib(link + "mtu: 9000\naddresses:\n  - address: 192.0.2.5/24\nroutes:\n  - destination: 0.0.0.0/0\n    gateway: 192.0.2.1\n"), "eth0", ""},
+		"library removes a document":      {worker, lib(link + "$patch: delete\n"), "eth1", "removes a network setting"},
+		"own removes a document":          {worker + cut + "LinkConfig\nname: eth9\n$patch: delete\n", nil, "eth1", ""},
+		"own alias":                       {worker + cut + alias, nil, "eth0", "second name"},
+		"library's alias":                 {worker, lib("apiVersion: v1alpha1\nkind: " + alias), "eth0", "second name"},
+		"list and addresses in documents": {list("      - interface: eth0\n") + cut + "LinkConfig\nname: eth0\naddresses:\n  - address: 192.0.2.5/24\n", nil, "eth0", "both"},
+		"list and a DHCP document":        {list("      - interface: eth0\n") + cut + "DHCPv4Config\nname: eth0\n", nil, "eth0", "both"},
+		"list and a bare document":        {list("      - interface: eth0\n") + cut + "LinkConfig\nname: eth0\nmtu: 9000\n", nil, "eth0", ""},
+		"a selector that is null":         {list("      - interface: eth0\n        deviceSelector: null\n"), nil, "eth0", ""},
+		"library's lists that are null":   {worker, lib(link + "mtu: 9000\naddresses: null\nroutes: ~\n"), "eth0", ""},
+		"a card named like a date":        {list("      - interface: eth0\n      - interface: 2026-12-30\n"), nil, "eth0", ""},
+		"two default gateways of one kind": {worker + "  network:\n    interfaces:\n      - interface: eth0\n        routes:\n" +
+			"          - gateway: 192.0.2.1\n          - gateway: 192.0.2.2\n", nil, "eth0", "two default gateways"},
+		"two default gateways in a document": {worker + cut + "LinkConfig\nname: eth0\nroutes:\n  - gateway: 192.0.2.1\n" +
+			"  - destination: 0.0.0.0/0\n    gateway: 192.0.2.2\n", nil, "eth0", "two default gateways"},
+		"a default gateway of each kind": {worker + cut + "LinkConfig\nname: eth0\nroutes:\n  - gateway: 192.0.2.1\n" +
+			"  - gateway: 2001:db8::1\n", nil, "eth0", ""},
 		"the network as an alias":             {worker + "  env: &n {interfaces: [{interface: eth0}]}\n  network: *n\n", nil, "eth0", ""},
 		"ignored, spelled another way":        {list("      - interface: eth0\n        ignore: TRUE\n"), nil, "eth0", "leave this card alone"},
 		"library chooses by hardware":         {worker, lib(list("      - deviceSelector:\n          hardwareAddr: \"aa:*\"\n")), "eth0", "by its hardware"},

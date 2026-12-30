@@ -3183,12 +3183,20 @@ does. The refusal says which of these it is:
   a first list of its own would take the fragment's cards from the machine;
 - every card, where a fragment removes a link document or a DHCP document
   (`$patch: delete`);
-- every card, where one of those texts writes a network setting under a tag such as `!!binary`, which
-  cannot be read here;
+- a card that the own text gives two default routes of one address family: a
+  typed gateway cannot say which of them it takes;
 - a card that a fragment's list names, or that a fragment sets up beside the own
   list;
 - a card to whose link document a fragment gives, in `addresses` or `routes`,
   more than plain addresses and default routes with nothing but their gateway.
+
+When the typed values are checked, the write is also refused, `422`
+`not-built`, where the machine's stored texts with this row alone, read by the
+places rules of compilation §6.4 and composed, would not give the card exactly
+what is typed or would change anything else of what the machine gets, or where
+those rules read today's network cards otherwise than today's order does. Where
+today's texts do not compose, this is not asked: the comparison refuses that
+machine. A stored row is checked the same way when it is compared.
 
 A card's row is compared as one: the comparison names it at each setting that
 states the card. To a caller who does not pass, it is a change of the list

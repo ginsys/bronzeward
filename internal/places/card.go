@@ -92,9 +92,6 @@ func unsupported(own *editor, around []*editor, name string) string {
 		if i > 0 {
 			who, way = "A library item", " Change it in that item."
 		}
-		if e.indirect() {
-			return who + " writes a network setting under a tag such as !!binary, which cannot be read here, so no card can be changed here yet." + way
-		}
 		for _, entry := range e.entries() {
 			if value(entry, entrySelects) != nil {
 				return who + " chooses a card by its hardware, not by its name, so no card can be changed here yet." + way
@@ -123,6 +120,28 @@ func unsupported(own *editor, around []*editor, name string) string {
 			}
 		}
 	}
+	// A gateway typed anew cannot say which of two routes it takes, and with it which metric.
+	twice := func(block *yaml.Node, to string) bool {
+		var seen [2]bool
+		for _, r := range items(block, "routes") {
+			if six, ok := defaultRoute(r, to); ok {
+				i := 0
+				if six {
+					i = 1
+				}
+				if seen[i] {
+					return true
+				}
+				seen[i] = true
+			}
+		}
+		return false
+	}
+	if twice(own.linkDoc(name), "destination") || slices.ContainsFunc(own.entries(), func(n *yaml.Node) bool {
+		return word(n, entryName) == name && twice(n, "network")
+	}) {
+		return "This machine's configuration gives this card two default gateways of one kind, so the card cannot be changed here yet."
+	}
 	if mine > 1 {
 		return "This machine's configuration lists this card twice, so it cannot be changed here yet."
 	}
@@ -146,8 +165,7 @@ func unsupported(own *editor, around []*editor, name string) string {
 }
 
 // value is the one reader of a member of the network's settings: nil where it is left out or null, which
-// Talos reads the same. A spelling that reads otherwise to Talos is refused before (indirect), and a
-// reference is told apart by CardReference.
+// Talos reads the same. A reference is told apart by CardReference.
 func value(block *yaml.Node, name string) *yaml.Node {
 	if n := member(block, name); n != nil && n.ShortTag() != "!!null" {
 		return n
@@ -161,68 +179,6 @@ func word(block *yaml.Node, name string) string {
 		return n.Value
 	}
 	return ""
-}
-
-// scalarTags are the tags of a value whose text is what Talos decodes; a date is read as its text.
-var scalarTags = []string{"!!str", "!!int", "!!bool", "!!float", "!!null", "!!timestamp"}
-
-// disguised reports whether n stands under a tag that is not of its kind, as !!binary or !!null on a list:
-// Talos then reads other than what stands there. An opened text has no alias left, and the place rules
-// take no merge key and no document named by a reference.
-func disguised(n *yaml.Node) bool {
-	switch {
-	case n.Tag == refTag:
-		return false
-	case n.Kind == yaml.MappingNode:
-		return n.ShortTag() != "!!map"
-	case n.Kind == yaml.SequenceNode:
-		return n.ShortTag() != "!!seq"
-	}
-	return !slices.Contains(scalarTags, n.ShortTag())
-}
-
-func disguisedWithin(n *yaml.Node) bool {
-	return disguised(n) || slices.ContainsFunc(n.Content, disguisedWithin)
-}
-
-// indirect reports whether the text writes what states the network so that this code can follow another
-// meaning than Talos does: the old list with the blocks around it, and the documents of the network.
-func (e *editor) indirect() bool {
-	// A disguised name of a member can stand for any name.
-	keys := func(n *yaml.Node) bool {
-		for i := 0; i < len(n.Content); i += 2 {
-			if disguised(n.Content[i]) {
-				return true
-			}
-		}
-		return false
-	}
-	at := e.find("")
-	if at >= 0 && e.docs[at] != nil {
-		n := e.docs[at]
-		for _, step := range []string{"machine", "network", "interfaces"} {
-			if disguised(n) || n.Kind == yaml.MappingNode && keys(n) {
-				return true
-			}
-			if n = member(n, step); n == nil {
-				break
-			}
-		}
-		if n != nil && disguisedWithin(n) {
-			return true
-		}
-	}
-	for i, d := range e.docs {
-		if d == nil || i == at {
-			continue
-		}
-		kind := word(d, "kind")
-		network := kind == "" || switches(kind) || kind == aliasConfig || kind == vethConfig
-		if network && disguisedWithin(d) || value(d, "kind") != nil && disguised(value(d, "kind")) {
-			return true
-		}
-	}
-	return false
 }
 
 // reads reports whether block gives the boolean want at name, as Talos decodes it.
