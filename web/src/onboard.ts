@@ -15,7 +15,6 @@ import { type Listed, readPages } from "./list.tsx";
 import { MACHINE_NAME } from "./machine-name.ts";
 import type { Problem, ReadResult } from "./request.ts";
 import { CHECK_STATE, problemSentences } from "./states.tsx";
-import { contractsWithForm } from "./talos-schema.ts";
 import { secretsLacked, type TalosAccess } from "./talosaccess.tsx";
 import { EPOCH_CHANGED_ASIDE, type Outcome, Write, type Writes, type WriteSpec } from "./write.ts";
 
@@ -389,10 +388,7 @@ export async function discoverCluster(env: Env, text: string, o: { context?: str
     return { ok: false, why: `${lead} ${said}${form}${cause}`.trim(), ...ref };
   }
   const found = out.data as Discovery;
-  // The list is this console's, the answer the server's: in a rolling update the two can be of different releases.
-  const listed = contractsWithForm().sort();
-  const named = listed.includes(found.contract) ? "" : ` (supported: ${listed.join(", ")})`;
-  if (!found.supported) return { ok: false, why: `Contract ${found.contract} is not one this server supports${named}, so it would refuse the cluster.` };
+  if (!found.supported) return { ok: false, why: `Contract ${found.contract} is not one this server supports, so it would refuse the cluster.` };
   if (keyAddress(found, {}) === undefined) return { ok: false, why: "No control-plane member answered, so no address can carry the first key. Run it again once one does." };
   return { ok: true, plan: { found, endpoint, name: "", kube: found.kubernetesEndpoint, document: cut.document, keyed: false, machines: {}, chosen: {}, imports: {}, assigned: {}, lines: [] } };
 }
