@@ -18,7 +18,8 @@ import (
 // purpose, the reference changes with it. What they call is not copied, so read is the same for both and
 // names documents that stand twice in the order of their keys for both.
 
-func decideBefore(m Machine, groups []Group, texts []Text, brk breaks) (Result, error) {
+// every keeps each delete that a text states again, as the rules did before they counted it once.
+func decideBefore(m Machine, groups []Group, texts []Text, brk breaks, every bool) (Result, error) {
 	res := Result{texts: slices.Clone(texts), embedded: map[*yaml.Node]string{}}
 	for i, t := range texts {
 		res.texts[i].Keys = maps.Clone(t.Keys) // WriteOut names the secrets of this decision
@@ -43,7 +44,14 @@ func decideBefore(m Machine, groups []Group, texts []Text, brk breaks) (Result, 
 		}
 		res.heads = append(res.heads, r.heads...)
 		maps.Copy(res.embedded, r.embedded)
+		deleted := map[Key]bool{}
 		for _, s := range r.sides {
+			if s.absent && !every {
+				if deleted[s.Key] {
+					continue
+				}
+				deleted[s.Key] = true
+			}
 			held[s.Key] = append(held[s.Key], s)
 		}
 	}
@@ -311,6 +319,34 @@ func foldBefore(keys []Key, decided map[Key]Setting) {
 	}
 }
 
+// eachDeleteOnce is r with a text's delete of one key once in each list of sides, the first of them.
+func eachDeleteOnce(r Result) Result {
+	once := func(sides []Side) []Side {
+		have := map[named]bool{}
+		return slices.DeleteFunc(slices.Clone(sides), func(s Side) bool {
+			if !s.absent {
+				return false
+			}
+			again := have[s.named()]
+			have[s.named()] = true
+			return again
+		})
+	}
+	r.Settings, r.empty = slices.Clone(r.Settings), slices.Clone(r.empty)
+	for _, settings := range [][]Setting{r.Settings, r.empty} {
+		for i := range settings {
+			settings[i].Beats, settings[i].Same = once(settings[i].Beats), once(settings[i].Same)
+		}
+	}
+	r.Refusals, r.split = slices.Clone(r.Refusals), slices.Clone(r.split)
+	for _, refusals := range [][]Refusal{r.Refusals, r.split} {
+		for i := range refusals {
+			refusals[i].Sides, refusals[i].Beside = once(refusals[i].Sides), once(refusals[i].Beside)
+		}
+	}
+	return r
+}
+
 // keyedBlock is a value, or a block whose keys sort between a block and what is inside it (in the order of
 // bytes: "a", then "a-b", then "a.b", then "a/…"), one of them empty.
 func keyedBlock(r *rand.Rand, depth int, keys, leaves []string) string {
@@ -370,6 +406,7 @@ func TestDecideAsBefore(t *testing.T) {
 	m := Machine{Name: "m", Role: "controlplane"}
 	const runs, floor = 20000, 1000
 	met := map[Rule]int{}
+	stated := 0 // runs in which a text states a delete again
 	for i := range runs {
 		texts := make([]Text, 1+r.Intn(5))
 		var given []string
@@ -389,15 +426,23 @@ func TestDecideAsBefore(t *testing.T) {
 			}
 		}
 		now, err := decide(m, nil, texts, brk)
-		was, wasErr := decideBefore(m, nil, texts, brk)
+		was, wasErr := decideBefore(m, nil, texts, brk, false)
 		same("the error", fmt.Sprint(err), fmt.Sprint(wasErr))
 		same("the result", now, was)
 		same("the result lifted", now.Lift(), was.Lift())
+		every, _ := decideBefore(m, nil, texts, brk, true)
+		same("the result but for a delete stated again", now, eachDeleteOnce(every))
+		if !reflect.DeepEqual(now, every) {
+			stated++
+		}
 		for _, f := range now.Refusals {
 			met[f.Rule]++
 		}
 	}
-	t.Log(runs, "runs, refusals", met)
+	t.Log(runs, "runs, refusals", met, "with a delete stated again", stated)
+	if stated < floor/10 {
+		t.Errorf("%d runs state a delete again, want %d at least", stated, floor/10)
+	}
 	for _, rule := range []Rule{RuleDiffers, RuleListsDiffer, RuleDeletedAndSet, RuleValueAndBlock, RuleDocumentTwice} {
 		if met[rule] < floor {
 			t.Errorf("%d refusals %s, want %d at least: the texts no longer try that rule", met[rule], rule, floor)

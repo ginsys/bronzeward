@@ -192,7 +192,14 @@ func decide(m Machine, groups []Group, texts []Text, brk breaks) (Result, error)
 		}
 		res.heads = append(res.heads, r.heads...)
 		maps.Copy(res.embedded, r.embedded)
+		deleted := map[Key]bool{} // each delete once: what a text's documents delete again is no other side
 		for _, s := range r.sides {
+			if s.absent {
+				if deleted[s.Key] {
+					continue
+				}
+				deleted[s.Key] = true
+			}
 			held[s.Key] = append(held[s.Key], s)
 		}
 	}

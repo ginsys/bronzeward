@@ -89,9 +89,18 @@ func read(i int, t Text, brk breaks) (*reader, error) {
 	}
 }
 
-// Paths is where k stands in the text s: its pointer in each document that k names and that holds it, or
-// the pointer of what holds it there, a delete or a block of text. They are in stream order.
-func Paths(s ingest.Sanitized, k Key) []string {
+// Paths is where keys stand in the text s: for each of them its pointer in each document that it names and
+// that holds it, or the pointer of what holds it there, a delete or a block of text. Each path is there
+// once, document by document in stream order; within a document a block is before what is inside it, and
+// that in the order of the text.
+func Paths(s ingest.Sanitized, keys ...Key) []string {
+	named := map[string]*asked{} // the keys of each document
+	for _, k := range keys {
+		if named[k.Document] == nil {
+			named[k.Document] = &asked{}
+		}
+		named[k.Document].add(strings.Split(k.Pointer, "/")[1:])
+	}
 	var out []string
 	d := yaml.NewDecoder(bytes.NewReader(s.Documents()))
 	for n := 0; ; n++ {
@@ -99,31 +108,53 @@ func Paths(s ingest.Sanitized, k Key) []string {
 		if d.Decode(&doc) != nil {
 			return out
 		}
-		if len(doc.Content) == 1 && doc.Content[0].Kind == yaml.MappingNode && len(doc.Content[0].Content) > 0 &&
-			documentID(doc.Content[0]) == k.Document {
-			if at, ok := standsAt(doc.Content[0], k.Pointer); ok {
-				out = append(out, fmt.Sprintf("doc[%d]%s", n, at))
-			}
+		if len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode || len(doc.Content[0].Content) == 0 {
+			continue
+		}
+		if a := named[documentID(doc.Content[0])]; a != nil {
+			a.stand(doc.Content[0], "", func(at string) { out = append(out, fmt.Sprintf("doc[%d]%s", n, at)) })
 		}
 	}
 }
 
-// standsAt is where the document top speaks of pointer, if it does.
-func standsAt(top *yaml.Node, pointer string) (at string, ok bool) {
-	n := top
-	for _, part := range strings.Split(pointer, "/")[1:] {
-		var next *yaml.Node
-		for i := 0; n.Kind == yaml.MappingNode && i+1 < len(n.Content); i += 2 {
-			if escape.Replace(deref(n.Content[i]).Value) == part {
-				next = deref(n.Content[i+1])
-			}
-		}
-		if next == nil {
-			return at, n.Kind == yaml.ScalarNode || field(n, "$patch") == "delete"
-		}
-		n, at = next, at+"/"+part
+// asked is some keys of one document, part by part, so that one walk over a document finds them all.
+type asked struct {
+	here  bool // a key ends here
+	below map[string]*asked
+}
+
+func (a *asked) add(parts []string) {
+	if len(parts) == 0 {
+		a.here = true
+		return
 	}
-	return at, n.ShortTag() != "!!null"
+	if a.below == nil {
+		a.below = map[string]*asked{}
+	}
+	if a.below[parts[0]] == nil {
+		a.below[parts[0]] = &asked{}
+	}
+	a.below[parts[0]].add(parts[1:])
+}
+
+// stand gives stood each place at or under n, which is at, where one of a's keys stands.
+func (a *asked) stand(n *yaml.Node, at string, stood func(string)) {
+	var held []string // the parts of a that n holds, in its order
+	var values []*yaml.Node
+	for i := 0; n.Kind == yaml.MappingNode && i+1 < len(n.Content); i += 2 {
+		if part := escape.Replace(deref(n.Content[i]).Value); a.below[part] != nil {
+			held, values = append(held, part), append(values, deref(n.Content[i+1]))
+		}
+	}
+	// A key ends here and n says something, or one goes on, n does not hold it and n takes its place: a
+	// delete or a block of text.
+	if a.here && n.ShortTag() != "!!null" ||
+		len(held) < len(a.below) && (n.Kind == yaml.ScalarNode || field(n, "$patch") == "delete") {
+		stood(at)
+	}
+	for i, part := range held {
+		a.below[part].stand(values[i], at+"/"+part, stood)
+	}
 }
 
 // embed finds the embedded documents under n. An alias of one is one too, as it is the same node.
