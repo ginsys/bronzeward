@@ -113,9 +113,10 @@ your cluster that pins the name keeps its pin: set it again to use the new revis
 `profile detach` and `profile uses` do the same for a shared profile.
 
 A draft can still hold a shared entry, for example one written by an earlier web console or
-`bronzewardctl`. These commands do not edit or remove it: the draft's page in the web console
-opens it, or publish the draft or discard it. Where the name was saved in the library since, publishing is refused: discard the draft and make
-the cluster's changes in a new one.
+`bronzewardctl`. These commands do not edit or remove it. Open it on the draft's page in the web
+console to change or remove it, or publish or discard the draft. Where the name was saved in the
+library since, publishing is refused: discard the draft and make the cluster's changes in a new
+one.
 
 ## Web
 
