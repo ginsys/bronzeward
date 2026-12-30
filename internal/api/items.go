@@ -483,13 +483,27 @@ func placeOfRow(place, machine string) places.Place {
 }
 
 // apply is the stored texts with the items: what a row takes away is gone, and what it attaches
-// stands at the row's place, not at its layer's. added is the positions of the attached texts, and
-// each attach row learns its own.
-func (w waitingItems) apply(stored []placedText) (texts []placedText, added map[int]bool) {
-	added = map[int]bool{}
+// stands at the row's place, not at its layer's. kept is the positions at which an attached text
+// stands for the text of its name that was there, and added is the positions of the other attached
+// texts, after all that is stored. Each attach row learns its own.
+func (w waitingItems) apply(stored []placedText) (texts []placedText, kept, added map[int]bool) {
+	kept, added = map[int]bool{}, map[int]bool{}
 	for i, t := range stored {
 		if i == 0 || !w.gone[t.revision] {
 			texts = append(texts, t)
+			continue
+		}
+		// A new version, or another item of the name, at the place where the old one stands takes its
+		// position in today's order.
+		for _, row := range w.rows {
+			n, ok := w.attach[row.id]
+			if ok && n.name == t.name && n.At == t.At && !slices.ContainsFunc(slices.Concat(stored, texts), func(o placedText) bool {
+				return !o.Own && o.revision == n.revision && o.At == n.At
+			}) {
+				kept[len(texts)] = true
+				texts = append(texts, n)
+				break
+			}
 		}
 	}
 	for _, row := range w.rows {
@@ -505,7 +519,7 @@ func (w waitingItems) apply(stored []placedText) (texts []placedText, added map[
 		}
 		row.in = at
 	}
-	return texts, added
+	return texts, kept, added
 }
 
 // name is what a message calls the item of a row, "an item" where the row's head was not read.
