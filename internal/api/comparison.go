@@ -85,7 +85,9 @@ const (
 // waitingRow is a row of a place that a machine is in.
 type waitingRow struct {
 	id, place, act, text string
-	key                  places.Key
+	key                  places.Key   // of a card's row, the list of network cards
+	card                 string       // the network card that the row types an address for, "" for a setting
+	keys                 []places.Key // the settings that state the card in the texts
 	revision             int64
 	size                 int // bytes of the stored text, which is read only where it is compared
 	in                   int // the position of the text that holds it, once it is in the texts
@@ -200,9 +202,10 @@ func comparisonOf(ctx context.Context, tx *sql.Tx, q *request, cluster string, m
 
 func waitingRows(ctx context.Context, tx *sql.Tx, cluster, machine string) ([]waitingRow, error) {
 	// By place and setting, not by time: the answer is the same in whatever order the rows were written.
-	rows, err := tx.QueryContext(ctx, `SELECT id, place, act, coalesce(document, ''), coalesce(pointer, ''), octet_length(text), revision
+	rows, err := tx.QueryContext(ctx, `SELECT id, place, act, coalesce(document, ''), coalesce(pointer, ''), coalesce(card, ''),
+			octet_length(text), revision
 		FROM waiting_change WHERE cluster = $1 AND (place <> 'machine' OR machine = $2)
-		ORDER BY place, document, pointer, id`, cluster, machine)
+		ORDER BY place, document, pointer, card, id`, cluster, machine)
 	if err != nil {
 		return nil, err
 	}
@@ -210,8 +213,11 @@ func waitingRows(ctx context.Context, tx *sql.Tx, cluster, machine string) ([]wa
 	var out []waitingRow
 	for rows.Next() {
 		var r waitingRow
-		if err := rows.Scan(&r.id, &r.place, &r.act, &r.key.Document, &r.key.Pointer, &r.size, &r.revision); err != nil {
+		if err := rows.Scan(&r.id, &r.place, &r.act, &r.key.Document, &r.key.Pointer, &r.card, &r.size, &r.revision); err != nil {
 			return nil, err
+		}
+		if r.card != "" {
+			r.key = places.CardList
 		}
 		out = append(out, r)
 	}
@@ -228,10 +234,38 @@ func waitingTexts(ctx context.Context, tx *sql.Tx, rows []waitingRow) error {
 	return nil
 }
 
+// settingsOf is what a row types: its setting, or the settings that state its card.
+func (r waitingRow) settingsOf() []places.Key {
+	if r.keys != nil {
+		return r.keys
+	}
+	return []places.Key{r.key}
+}
+
+func (r waitingRow) meets(k places.Key) bool { return slices.ContainsFunc(r.settingsOf(), k.Meets) }
+
+// covers reports whether k is a setting of the row or inside one.
+func (r waitingRow) covers(k places.Key) bool {
+	return slices.ContainsFunc(r.settingsOf(), func(o places.Key) bool { return within(k, o) })
+}
+
+// stateCard finds the settings of a card's row: those that state the card in one of texts, else the list.
+func (r *waitingRow) stateCard(texts []placedText, more ...ingest.Sanitized) {
+	if r.card == "" {
+		return
+	}
+	for _, t := range texts {
+		more = append(more, t.Body)
+	}
+	if r.keys = places.CardKeys(r.card, more...); len(r.keys) == 0 {
+		r.keys = []places.Key{places.CardList}
+	}
+}
+
 func touching(rows []waitingRow, k places.Key) []string {
 	out := []string{}
 	for _, r := range rows {
-		if r.key.Meets(k) {
+		if r.meets(k) {
 			out = append(out, r.id)
 		}
 	}
@@ -313,7 +347,11 @@ func admitted(r waitingRow, contract string, refs func() ([]places.Key, error), 
 
 func (b *comparisonBody) doesNotFit(r waitingRow, message string) {
 	if message == "" {
-		message = strings.TrimSpace(r.key.Document+" "+r.key.Pointer) + ": this change does not fit what the cluster holds now."
+		what := strings.TrimSpace(r.key.Document + " " + r.key.Pointer)
+		if r.card != "" {
+			what = "card " + r.card
+		}
+		message = what + ": this change does not fit what the cluster holds now."
 	}
 	b.Blocked = append(b.Blocked, comparisonBlocked{Kind: blockedDoesNotFit, Message: message,
 		Settings: []configurationKey{configurationKey(r.key)}, Change: r.id})
@@ -338,18 +376,24 @@ func (b *comparisonBody) withChanges(stored []placedText, contract string, rows 
 	}{{"machine", texts[0].At}, {"all", places.Place{Kind: places.All}}, {"worker", places.Place{Kind: places.Role, Name: "worker"}},
 		{"controlplane", places.Place{Kind: places.Role, Name: "controlplane"}}} {
 		var changes []places.Change
-		var of []waitingRow
-		for _, r := range rows {
+		var of []int // the rows of changes
+		for n, r := range rows {
 			if r.place != at.row {
 				continue
 			}
-			// The own text of a wider place is none that is stored: it says nothing.
-			own := &stored[0].Body
-			if r.place != "machine" {
-				own = nil
+			var c places.Change
+			var fits bool
+			if r.card != "" {
+				c, fits, err = admittedCard(r, contract, stored)
+			} else {
+				// The own text of a wider place is none that is stored: it says nothing.
+				own := &stored[0].Body
+				if r.place != "machine" {
+					own = nil
+				}
+				c, fits, err = admitted(r, contract, func() ([]places.Key, error) { return refs(r.place) },
+					func() error { return saysHere(own, r.key) })
 			}
-			c, fits, err := admitted(r, contract, func() ([]places.Key, error) { return refs(r.place) },
-				func() error { return saysHere(own, r.key) })
 			if err != nil {
 				return nil, nil, nil, false, err
 			}
@@ -357,7 +401,7 @@ func (b *comparisonBody) withChanges(stored []placedText, contract string, rows 
 				b.doesNotFit(r, "")
 				continue
 			}
-			changes, of = append(changes, c), append(of, r)
+			changes, of = append(changes, c), append(of, n)
 		}
 		if len(changes) == 0 {
 			continue
@@ -373,15 +417,22 @@ func (b *comparisonBody) withChanges(stored []placedText, contract string, rows 
 		if err != nil {
 			return nil, nil, nil, false, nil //nolint:nilerr // the text with the changes cannot be read
 		}
-		for _, r := range of {
-			if n := slices.IndexFunc(unfit, func(u places.Unfit) bool { return u.Change.Key == r.key }); n >= 0 {
-				b.doesNotFit(r, unfit[n].Reason)
+		for _, m := range of {
+			r := &rows[m]
+			if n := slices.IndexFunc(unfit, func(u places.Unfit) bool {
+				if u.Change.Card != nil {
+					return u.Change.Card.Name == r.card
+				}
+				return r.card == "" && u.Change.Key == r.key
+			}); n >= 0 {
+				b.doesNotFit(*r, unfit[n].Reason)
 				continue
 			}
 			r.in = i
-			applied = append(applied, r)
+			r.stateCard(stored, body)
+			applied = append(applied, *r)
 			if r.act != string(places.ActUnset) {
-				written[i] = append(written[i], r.key)
+				written[i] = append(written[i], r.settingsOf()...)
 			}
 		}
 		t.Body = body
@@ -431,6 +482,9 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 		if i, ok := read.openAt(k); ok {
 			open[k] = i
 		}
+	}
+	for i := range rows {
+		rows[i].stateCard(texts)
 	}
 	for _, k := range slices.SortedFunc(maps.Keys(open), places.Key.Compare) {
 		if at := touching(rows, k); len(at) > 0 {
@@ -500,7 +554,7 @@ func partaking(f places.Refusal, rows []waitingRow) string {
 	for _, deletes := range []bool{false, true} {
 		for _, r := range rows {
 			if r.act != string(places.ActUnset) && slices.ContainsFunc(f.Sides, func(s places.Side) bool {
-				return s.Deletes() == deletes && s.Text == r.in && within(s.Key, r.key)
+				return s.Deletes() == deletes && s.Text == r.in && r.covers(s.Key)
 			}) {
 				return r.id
 			}
@@ -694,8 +748,12 @@ func (b *comparisonBody) settings(read readPlaces, rows []waitingRow, stored []c
 			around[b] = true
 		}
 	}
-	// A row that touches no setting has one of its own, and so has a block that a row writes.
+	// A row that touches no setting has one of its own, and so has a block that a row writes. A card's row
+	// has none: it types no setting that the texts do not state.
 	for _, r := range rows {
+		if r.card != "" {
+			continue
+		}
 		met := false
 		for k := range keys {
 			met = met || r.key.Meets(k)
@@ -707,7 +765,7 @@ func (b *comparisonBody) settings(read readPlaces, rows []waitingRow, stored []c
 	for _, k := range slices.SortedFunc(maps.Keys(keys), places.Key.Compare) {
 		// A block around other settings says nothing by itself, unless a row or a refusal names it, or
 		// a value that stood there goes.
-		if _, ok := refused[k]; !ok && around[k] && !differs(today, got, k) && !slices.ContainsFunc(rows, func(r waitingRow) bool { return within(k, r.key) }) {
+		if _, ok := refused[k]; !ok && around[k] && !differs(today, got, k) && !slices.ContainsFunc(rows, func(r waitingRow) bool { return r.covers(k) }) {
 			continue
 		}
 		out := comparisonSetting{configurationKey: configurationKey(k), Stored: before[k], Would: before[k], Changes: touching(rows, k)}
